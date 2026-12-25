@@ -90,7 +90,9 @@ import { PRACTICE_LABEL } from './lesson-steps.ts';
 import { mountDraftOffer } from './draft-offer.ts';
 import { mountRecent } from './recent-ui.ts';
 import { mountFloorChip } from './floor-chip.ts';
-import { rememberRecent } from './recent.ts';
+import { rememberRecent, repicture } from './recent.ts';
+import { mountDrafts, mountMissing } from './recovery-ui.ts';
+import { pictureUrl, planThumb } from './home-logic.ts';
 import { saveProjectDialog } from './save-project-ui.ts';
 import { beforeSave } from './versions-store.ts';
 import { watchDisk } from './disk-watch.ts';
@@ -1248,6 +1250,7 @@ function loadText(text: string, source: files.Source, view: ViewMode = 'floor', 
     disk.opened(source, dirty ? null : text);
     looked.reset();
     draftOffer.hide();
+    missing.hide();
     guideLayer(ed).clear();
     // Merely opening an example must not overwrite an existing recovery draft.
     $('#restore').classList.add('hidden');
@@ -1269,17 +1272,28 @@ function setFloorDefault(): void {
   vp.floor = (levels.find((f: any) => f.z >= -0.01) ?? levels.at(-1))?.i ?? 0;
 }
 
-/** A house the person opened: offer its draft back and put it in Open recent (#398). */
-function openHouse(r: { text: string; source: files.Source }, view?: ViewMode): boolean {
+/** A house the person opened: offer its draft back, put it in Open recent (#398) and say what is missing (#305). */
+function openHouse(r: { text: string; source: files.Source }, view?: ViewMode, replaces?: string): boolean {
   if (!loadText(r.text, r.source, view)) return false;
   void draftOffer.offer(r.text, r.source);
-  void rememberRecent(r.source).then(recent.fillStart).catch(console.warn);
+  void missing.check();
+  setTimeout(() => remember(r.source, r.text, replaces), 0);      // drawing the card's picture waits for the house
   return true;
 }
+const examplePicture = (n: string) => `home-studio:example-picture:${n}`;
+function remember(source: files.Source, text: string, replaces?: string): void {
+  const picture = planThumb(text);
+  if (source.example && picture) try { localStorage.setItem(examplePicture(source.example), picture); } catch { /* full or blocked */ }
+  void rememberRecent(source, { picture, replaces }).then(recent.fillStart).catch(console.warn);
+}
+const missing = mountMissing(ed, $('#work'), (r) => openHouse(r));
 const draftOffer = mountDraftOffer(ed, $('#work'), (a) => {
   if (confirmDiscard() && ed.source) void restoreDraft(a, false, ed.source);
 });
-const recent = mountRecent({ confirmDiscard, open: openHouse, toast: (m) => ed.toast(m) }, $('#menu-recent'), $('#start-recent'));
+const recent = mountRecent({
+  confirmDiscard, open: (r, replaces) => openHouse(r, undefined, replaces), toast: (m) => ed.toast(m),
+  versions: (r) => void import('./versions.ts').then((m) => m.versionsDialog(ed, openVersion, r)),
+}, $('#menu-recent'), $('#start-recent'));
 
 async function openFile(): Promise<void> {
   if (!confirmDiscard()) return;
@@ -1388,7 +1402,7 @@ $('#menu-save-project').hidden = !files.canPickDir || new URLSearchParams(locati
 $('#menu-save-project').onclick = () => {
   if (!panel.commitPending()) return;
   saveProjectDialog(ed, {
-    moved: (source) => { draftOffer.hide(); panel.render(); void rememberRecent(source).then(recent.fillStart).catch(console.warn); },
+    moved: (source) => { draftOffer.hide(); missing.hide(); panel.render(); remember(source, ed.doc!.toString()); },
     toast: (m) => ed.toast(m),
   });
 };
@@ -1404,9 +1418,10 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
     const outcome = await ed.save(as, overwriteVersion === undefined ? undefined :
       (s, text) => files.save(s, text, false, { download: files.download, overwriteVersion }));
     if (outcome === 'written') keepVersion?.();
+    if (outcome === 'written' && ed.source) void repicture(ed.source, planThumb(doc!.toString())).catch(console.warn);
     if (source && (outcome === 'written' || outcome === 'downloaded')) void keepUnderlayImages(ed, source, outcome).catch((e) => ed.toast(t('Could not check the house\'s files: {n}', { n: (e as Error).message })));
     // saved under a new file: that is now the one to reopen
-    if (source && outcome === 'written' && ed.source && ed.source.handle !== source.handle && source.label !== PRACTICE_LABEL) void rememberRecent(ed.source).then(recent.fillStart).catch(console.warn);
+    if (source && outcome === 'written' && ed.source && ed.source.handle !== source.handle && source.label !== PRACTICE_LABEL) remember(ed.source, doc!.toString());
     if (outcome === 'written') ed.toast(ed.dirty ? t('Saved snapshot. Newer edits are unsaved.') : t('Saved {name}', { name: ed.source!.name }));
     if (outcome === 'downloaded') ed.toast(t('Download requested. Check your downloads before closing.'));
     if (outcome === 'busy') ed.toast(t('Save already in progress. Try again when it finishes.'));
@@ -1452,12 +1467,13 @@ $('#menu-versions').onclick = () => {
   if (!panel.commitPending()) return;
   if (!ed.doc) return ed.toast(t('Open a house first.'));
   fileButton.focus();      // closing the dialog returns focus here
-  void import('./versions.ts').then((m) => m.versionsDialog(ed, (text, source) => {
-    if (!confirmDiscard() || !loadText(text, source, 'plan', true)) return false;
-    ed.drafts.update(ed.doc!.toString(), ed.source);      // the copy is unsaved work: closing the tab keeps it
-    return true;
-  }));
+  void import('./versions.ts').then((m) => m.versionsDialog(ed, openVersion));
 };
+function openVersion(text: string, source: files.Source): boolean {
+  if (!confirmDiscard() || !loadText(text, source, 'plan', true)) return false;
+  ed.drafts.update(ed.doc!.toString(), ed.source);      // the copy is unsaved work: closing the tab keeps it
+  return true;
+}
 // Renovation and timeline (#436, #450): offered when the house has an alternative or dates, else a line saying why not.
 let renovationAsked = 0;
 async function fillRenovationMenu(): Promise<void> {
@@ -1547,7 +1563,9 @@ void files.listExamples().then((list) => {
     const b = h('button', { role: 'menuitem', 'data-example': n }, icon('house'), h('span', { class: 'menu-label' }, exampleLabel(n)));
     b.onclick = () => void openExample(n);
     $('#examples').append(b);
-    const c = h('button', { 'data-example': n }, exampleLabel(n));
+    let seen: string | null = null;      // a picture once it has been opened here: nothing is fetched for one
+    try { seen = localStorage.getItem(examplePicture(n)); } catch { /* blocked */ }
+    const c = h('button', { 'data-example': n }, ...(seen ? [h('img', { alt: '', src: pictureUrl(seen) })] : []), exampleLabel(n));
     c.onclick = () => void openExample(n);
     $('#start-examples').append(c);
   }
@@ -1614,7 +1632,7 @@ if (startExample) {
     if (t) setTool(t);
   }).catch((e) => ed.toast((e as Error).message));
 } else if (params.get('host') !== 'ha') {   // in Home Assistant the draft kept there opens; browser drafts stay in the File menu
-  void showDrafts();
+  void mountDrafts({ restore: restoreDraft, busy: () => !!ed.doc, toast: (m) => ed.toast(m) }, $('#restore')).show();
 }
 
 /** Open an autosaved draft (with the house's folder for its models when relink). `into`: the opened file it
@@ -1627,49 +1645,15 @@ async function restoreDraft(a: files.Autosave, relink: boolean, into?: files.Sou
     cancelPointer();
     tool.deactivate();
     tool.activate();
-    ed.load(a.text, into ?? { name: a.name, label: a.label || a.name, handle: null, readFile, project }, { dirty: true, draftId: a.id, base: a.base });
+    ed.load(a.text, into ?? { name: a.name, label: a.label || a.name, handle: null, readFile, project }, { dirty: true, draftId: a.id, base: a.base, baseText: a.baseText });
     draftOffer.hide();
     guideLayer(ed).clear();
     $('#restore').classList.add('hidden');
     setFloorDefault();
     panel.render();
+    void missing.check();
     return true;
   } catch (e) { ed.toast(String(e)); return false; }
-}
-
-async function showDrafts(): Promise<void> {
-  try {
-    const drafts = await files.autosave.list();
-    if (ed.doc || !drafts.length) return;
-    const el = $('#restore');
-    el.replaceChildren();
-    const list = document.createElement('select');
-    list.setAttribute('aria-label', t('Unsaved drafts'));
-    drafts.forEach((a,i) => list.add(new Option(`${i + 1}. ${a.label || a.name} · ${new Date(a.time).toLocaleString()}`, a.id)));
-    const restore = async (relink: boolean) => {
-      if (ed.doc) return;
-      if (await restoreDraft(drafts[list.selectedIndex], relink)) el.classList.add('hidden');
-    };
-    const yes = h('button', {}, t('Restore')), no = h('button', {}, t('Discard'));
-    yes.onclick = () => void restore(false);
-    el.append(h('h4', {}, t('Unsaved drafts')), list, yes);
-    if (files.canPickDir) {
-      const folder = h('button', {}, t('Restore with folder'));
-      folder.onclick = () => void restore(true);
-      el.append(folder);
-    }
-    no.onclick = async () => {
-      const a = drafts[list.selectedIndex];
-      if (!confirm(t('Discard the unsaved draft of {n}?', { n: a.label || a.name }))) return;
-      try {
-        await files.autosave.clear(a.id);
-        el.classList.add('hidden');
-        await showDrafts();
-      } catch (e) { ed.toast(String(e)); }
-    };
-    el.append(no);
-    el.classList.remove('hidden');
-  } catch (e) { ed.toast(t('Local recovery unavailable: {n}', { n: String(e) })); }
 }
 
 $('#export-drawing').onclick = async () => {

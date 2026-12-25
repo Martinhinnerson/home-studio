@@ -342,6 +342,12 @@ export interface Dormer {
   src: string;
 }
 
+/** A roof's outline (#546): the walls' outer faces, counter-clockwise. */
+export interface RoofOutline {
+  points: P2[];
+  against?: number;        // the edge (from this point to the next) that stands against the house: no slope or overhang
+}
+
 export interface Roof {
   name: string;
   type: 'gable' | 'hip' | 'flat' | 'shed';
@@ -366,6 +372,9 @@ export interface Roof {
   dormers?: Dormer[];
   windows?: RoofWindow[];  // roof windows in the slopes
   posts?: Posts | null;    // a canopy on posts (a porch roof, a carport): the posts under its free corners (#122)
+  follow?: boolean;        // a flat or hip roof: along the outer walls' outline (default: when one of them is curved), not their box
+  wall?: string | null;    // over one curved wall only (a bay, a round end): its id or src
+  outline?: RoofOutline;   // what it covers then, worked out from the walls
   src: string;
 }
 

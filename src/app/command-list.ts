@@ -143,6 +143,7 @@ export const WORDS: Record<string, string> = {
   'tab:furniture': 'furniture library|möbler',
   'tab:materials': 'materials|material',
   'tab:house': 'house|rooms|floors|hus|rum',
+  'tab:tree': 'contents|navigator|tree|outline|find hidden things|innehåll|navigator|trädvy|hitta dolda saker',
   'theme:system': 'theme system|appearance|tema system|utseende',
   'theme:light': 'light theme|light mode|ljust tema|ljust läge',
   'theme:dark': 'dark theme|dark mode|mörkt tema|mörkt läge',

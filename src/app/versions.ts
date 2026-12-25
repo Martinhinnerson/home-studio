@@ -42,13 +42,14 @@ async function copyOf(store: VersionStore, v: Version, from: Source, at = new Da
 
 let open = false;
 
-/** `restore` opens the copy, after asking about unsaved changes; false when it did not. */
-export async function versionsDialog(ed: Editor, restore: (text: string, source: Source) => boolean): Promise<void> {
-  const source = ed.source;
-  if (open || !ed.doc || !source) return;
+/** `restore` opens the copy, after asking about unsaved changes; false when it did not. `of` is a house that is not
+ *  open, from its card on the start screen (#305): its source and the file's text. */
+export async function versionsDialog(ed: Editor, restore: (text: string, source: Source) => boolean, of?: { text: string; source: Source }): Promise<void> {
+  const source = of?.source ?? ed.source;
+  if (open || !(of || ed.doc) || !source) return;
   open = true;
   const session = ed.session;
-  const current = () => ed.doc!.toString();
+  const current = () => (of ? of.text : ed.doc!.toString());
   const close = h('button', { type: 'button' }, t('Close'));
   const body = h('div', { class: 'ver-body' });
   const alert = h('p', { role: 'alert' });
@@ -157,8 +158,8 @@ export async function versionsDialog(ed: Editor, restore: (text: string, source:
   } catch (e) { fail(e); }
 }
 
-/** The version's plan, a tab per floor that has something drawn. */
-function picture(text: string): HTMLElement[] {
+/** A house text's plan, a tab per floor that has something drawn. */
+export function picture(text: string): HTMLElement[] {
   try {
     const floors = mainFloors(HouseDocument.parse(text).house({ dir: '.' }).floors).filter((f) => f.walls.length || f.rooms.length);
     if (!floors.length) return [h('p', {}, t('Nothing is drawn in this version.'))];

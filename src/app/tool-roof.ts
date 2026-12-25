@@ -13,6 +13,7 @@ import { rawRoofs, roofAt, roofRef, roofsPath } from '../core/roof-level.ts';
 import { inherited, summarize } from '../core/inherit.ts';
 import { mark } from './inherited-field.ts';
 import { roofPick } from './plan-roof.ts';
+import { bayOutline, eavesOf, hipFaces, hipLines } from '../geom/roof-outline.ts';
 import { outerBox } from '../geom/site.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor, Selection } from './editor.ts';
@@ -27,10 +28,14 @@ type P3 = [number, number, number];
 type Handle = { kind: 'pitch' | 'overhang' | 'dormer' | 'chimney'; at: P3; k?: number };
 
 /** The lines of a roof's wireframe: the eaves, the ridge and the edges between them, in house coordinates. */
-export function roofWire(r: Pick<Roof, 'type' | 'pitch' | 'overhang' | 'verge' | 'low'>, info: RoofInfo, z0: number): P3[][] {
+export function roofWire(r: Pick<Roof, 'type' | 'pitch' | 'overhang' | 'verge' | 'low' | 'outline'>, info: RoofInfo, z0: number): P3[][] {
   const [x0, y0, x1, y1] = info.rect, o = r.overhang, g = r.verge ?? o;
   const s = r.type === 'flat' ? 0 : Math.tan((r.pitch * Math.PI) / 180);
   const e = z0 + info.eave, lo = e - o * s;
+  if (r.outline) {                            // along the walls (#546)
+    const edge = eavesOf(r.outline, o), z = r.type === 'flat' ? e + 0.25 : lo;
+    return [[...edge, edge[0]].map(([x, y]): P3 => [x, y, z]), ...(r.type === 'hip' ? hipLines(hipFaces(edge, r.outline.against, lo, s)) : [])];
+  }
   if (r.type === 'flat') {
     const z = e + 0.25;
     return [[[x0 - o, y0 - o, z], [x1 + o, y0 - o, z], [x1 + o, y1 + o, z], [x0 - o, y1 + o, z], [x0 - o, y0 - o, z]]];
@@ -190,7 +195,7 @@ export class RoofTool extends Tool {
 
   // ---- drawing --------------------------------------------------------------------------------------
 
-  private draw(preview?: { roof: Pick<Roof, 'type' | 'pitch' | 'overhang' | 'verge' | 'low'>; info: RoofInfo } | null): void {
+  private draw(preview?: { roof: Pick<Roof, 'type' | 'pitch' | 'overhang' | 'verge' | 'low' | 'outline'>; info: RoofInfo } | null): void {
     const g = new THREE.Group();
     const cur = this.current;
     for (const { i, roof, info } of this.roofsHere()) {
@@ -474,6 +479,21 @@ function row(label: string, control: HTMLElement): HTMLElement {
   return el('div', { class: 'f' }, el('span', {}, label), el('div', { class: 'vals' }, control));
 }
 
+/** The roof.add for a curved outer wall that bends outwards and has no roof along it; pitched and covered like the
+ *  first sloped roof. Null: it needs none. */
+export function bayRoofCommand(ed: Editor, src: string): EditCommand | null {
+  const h = docHouse(ed), floor = h?.floors.find((f) => f.walls.some((w) => w.src === src)), wall = floor?.walls.find((w) => w.src === src);
+  if (!h || !floor || !wall?.arc || !wall.outer) return null;
+  const o = bayOutline(wall)!, q = outerBox({ ...floor, walls: floor.walls.filter((w) => !w.arc) });
+  const [a, b] = [o.points[o.against!], o.points[0]], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], tip = o.points[Math.floor(o.points.length / 2)];
+  const c = q ? [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2] : m;
+  if (q && (tip[0] - m[0]) * (m[0] - c[0]) + (tip[1] - m[1]) * (m[1] - c[1]) <= 0) return null;      // bends into the house
+  const along = (r: Roof) => !!r.outline?.points.some((p) => Math.hypot(p[0] - tip[0], p[1] - tip[1]) < 0.3);
+  if (h.site.roofs.some(along)) return null;
+  const like = h.site.roofs.findIndex((r) => r.type !== 'flat'), raw = like >= 0 ? rawRoofs(ed.raw)[like] : null;
+  return { op: 'roof.add', type: 'hip', wall: src, ...(raw?.pitch ? { pitch: raw.pitch } : {}), ...(raw?.material ? { material: raw.material } : {}) } as EditCommand;
+}
+
 /** The Roof (or Dormer) section of Properties: type, pitch, ridge height, overhang, eaves, ridge direction; a
  *  dormer's side, position and size; buttons for a dormer and a chimney. Each change is one command. */
 export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLElement[] {
@@ -554,6 +574,12 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
     return line;
   };
   const eaves = (v: number | null) => set({ overhang: v === null ? null : raw && typeof raw.overhang === 'object' ? { ...raw.overhang, eaves: v } : v });
+  // what it covers, where walls are curved (#546)
+  const coversRow = () => {
+    const now = roof.wall ? 'wall' : roof.outline ? 'walls' : 'box';
+    return choose(t('Covers'), [...(roof.wall ? [['wall', t('one curved wall')] as [string, string]] : []), ['walls', t('along the outer walls')], ['box', t('a rectangle')]], now,
+      (v) => { if (v !== 'wall') set({ follow: v === 'walls', ...(roof.wall ? { wall: null } : {}) }); });
+  };
   const rows = [
     choose(t('Type'), ROOF_TYPES.map((x) => [x, t(x)] as [string, string]), roof.type, (v) => set({ type: v })),
     roof.type !== 'flat' && own(t('Pitch'), 'pitch', '°', (v) => v !== null && set({ pitch: v }), () => set({ pitch: null })),
@@ -565,15 +591,16 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
     roof.type === 'gable' && num(t('Gable overhang'), roof.verge ?? null, 'm', (v) => set({ overhang: v === null ? roof.overhang : { eaves: roof.overhang, gables: v } })),
     num(t('Eaves height'), roof.eave ?? info?.eave ?? null, 'm', (v) => set({ eave: v })),
     (roof.type === 'gable' || roof.type === 'hip') && choose(t('Ridge'), [['', t('along the long side')], ['x', t('along x')], ['y', t('along y')]], roof.ridge && raw?.ridge ? roof.ridge : '', (v) => set({ ridge: v || null })),
+    (roof.type === 'flat' || roof.type === 'hip') && !!(roof.outline || roof.follow !== undefined) && coversRow(),
     roof.type === 'shed' && choose(t('Low side'), ['n', 's', 'e', 'w'].map((x) => [x, t(x)] as [string, string]), roof.low ?? 's', (v) => set({ low: v })),
   ].filter(Boolean) as HTMLElement[];
   const parts = el('div', { class: 'actions' });
-  if (roof.type !== 'flat') {
+  if (roof.type !== 'flat' && !roof.outline) {
     const b = el('button', { type: 'button' }, t('+ Dormer')) as HTMLButtonElement;
     b.onclick = () => { const cmd = dormerCommand(h, target.i); if (cmd) run(cmd as Record<string, unknown>); };
     parts.append(b);
   }
-  if (roof.type !== 'flat') {
+  if (roof.type !== 'flat' && !roof.outline) {
     const w = el('button', { type: 'button' }, t('+ Roof window')) as HTMLButtonElement;
     w.onclick = () => { const cmd = roofWindowCommand(h, target.i); if (cmd) run(cmd as Record<string, unknown>); };
     parts.append(w);

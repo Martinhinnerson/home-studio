@@ -3067,6 +3067,14 @@
      ],
      "description": "a cap along the ridge (and a hip roof's hips): a material id (wood_floor, brick ...) or \"#rrggbb\" (default none)"
     },
+    "follow": {
+     "type": "boolean",
+     "description": "a flat or hip roof without rect: true: along the outer walls' outline; false: over their bounding box (default: along them when one of them is curved)"
+    },
+    "wall": {
+     "type": ["string", "null"],
+     "description": "a flat or hip roof over one curved wall only (a bay, a round end), against the straight line between its ends: the wall's id"
+    },
     "gable_facade": {
      "type": "boolean",
      "description": "false: its gable walls are part of the roof, not the façade, so the card hides them in floor views (default true)"

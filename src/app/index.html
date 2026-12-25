@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="./renovation.css">
   <link rel="stylesheet" href="./history.css">
   <link rel="stylesheet" href="./sheets.css">
+  <link rel="stylesheet" href="./navigator.css">
 </head>
 <body>
   <header id="toolbar">
@@ -173,16 +174,16 @@
         <div class="start-card">
           <h2>Start a house</h2>
           <p class="muted">Open the house file and its folder, or try an example.</p>
+          <div id="restore" class="hidden"></div>
+          <div id="start-recent"></div>
           <div class="start-acts">
             <button id="new-house" class="primary"><svg class="i"><use href="#i-plus"/></svg>New house</button>
             <button id="start-open"><svg class="i"><use href="#i-open"/></svg>Open file…</button>
             <button id="start-folder"><svg class="i"><use href="#i-file"/></svg>Open folder…</button>
           </div>
           <button id="start-lesson">New here? Try the practice lesson</button>
-          <div id="start-recent"></div>
           <h4 id="start-examples-head">Examples</h4>
           <div id="start-examples" role="group" aria-labelledby="start-examples-head"></div>
-          <div id="restore" class="hidden"></div>
         </div>
       </div>
     </section>
@@ -195,6 +196,7 @@
         <button role="tab" data-tab="furniture" aria-selected="false">Furniture</button>
         <button role="tab" data-tab="materials" aria-selected="false">Materials</button>
         <button role="tab" data-tab="house" aria-selected="true">House</button>
+        <button role="tab" data-tab="tree" aria-selected="false" class="icon-btn" title="Contents: every floor, room and thing in the house" aria-label="Contents"><svg class="i"><use href="#i-tree"/></svg></button>
       </div>
       <div id="look-nav" role="group" aria-label="What you have looked at">
         <button id="look-back" class="ghost icon-btn" title="Back to what you looked at" aria-label="Back to what you looked at" disabled><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>

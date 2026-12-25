@@ -1,6 +1,7 @@
 import { describeChange, type Change } from './changes.ts';
 import { plainRefusal } from './refusals.ts';
 import { baseHash } from './draft-match.ts';
+import { withoutModels } from './home-logic.ts';
 // The editor's state: the house document, the selection, undo and redo, rebuilding the model after
 // each edit (debounced), autosave. Tools and the panel change the house only through edit().
 import type { ReadFile } from '../io/contracts.ts';
@@ -79,6 +80,9 @@ export class Editor {
   private savedText: string | null = null;
   /** fingerprint of the file's text this house started from or was last saved as (#398: whose draft is whose) */
   base: string | undefined;
+  baseText: string | undefined;     // that file's text, kept with drafts so their differences can be listed (#305)
+  /** Model files that are missing: what uses them is left out of the 3D model, not out of the file (#305). */
+  skipModels: ReadonlySet<string> = new Set();
   private generation = 0;
   /** counts the houses opened; a reload or edit of the same one keeps it */
   session = 0;
@@ -138,7 +142,7 @@ export class Editor {
   }
 
   /** Load a house file's text (a new document: history starts over unless keepHistory). */
-  load(text: string, source: Source | null, opts: { keepHistory?: boolean; dirty?: boolean; draftId?: string; base?: string } = {}): void {
+  load(text: string, source: Source | null, opts: { keepHistory?: boolean; dirty?: boolean; draftId?: string; base?: string; baseText?: string } = {}): void {
     let doc: HouseDocument;
     try { doc = HouseDocument.parse(text); } catch (e) {
       // the editor refuses this file: say why where tools can read it (studio.ed.error) and on the console (#128)
@@ -173,7 +177,11 @@ export class Editor {
     else this.states.sync(doc.raw(), previous);
     this.savedText = opts.dirty ? null : doc.toString();
     // a restored draft keeps the base it came with (none for drafts made before bases were kept)
-    if (!opts.keepHistory) this.base = opts.dirty ? opts.base : baseHash(text);
+    if (!opts.keepHistory) {
+      this.base = opts.dirty ? opts.base : baseHash(text);
+      this.baseText = opts.dirty ? opts.baseText : text;
+      this.skipModels = new Set();
+    }
     this.rebuild(true);
     this.emit('doc');
     this.validateSelection();
@@ -193,6 +201,7 @@ export class Editor {
       if (result.kind === 'written') {
         this.savedText = text;
         this.base = baseHash(text);
+        this.baseText = text;
         const { handle } = result;
         if (handle !== source.handle) {
           // Save As to another file is no longer the project's house (#398)
@@ -200,7 +209,7 @@ export class Editor {
           if (this.generation !== generation) return 'obsolete';
           this.source = same ? { ...source, handle } : { ...source, handle, name: handle.name, label: handle.name, project: undefined };
         }
-        this.drafts.update(this.dirty ? this.doc.toString() : null, this.source, this.base);
+        this.drafts.update(this.dirty ? this.doc.toString() : null, this.source, this.base, this.baseText);
         void this.drafts.flush();
         this.emit('status');
       }
@@ -221,6 +230,7 @@ export class Editor {
     this.generation++;          // a save still running belongs to the old place
     this.savedText = HouseDocument.parse(written).toString();
     this.base = baseHash(written);
+    this.baseText = written;
     this.builder.reset();
     this.builder.newFiles();
     this.changed(original);
@@ -327,6 +337,7 @@ export class Editor {
     this.doc = doc;
     this.savedText = saved;
     this.base = baseHash(disk);
+    this.baseText = disk;
     if (doc.toString() !== before) {
       this.history.push(before, { label: t('Updated from the file'), shifted: ['*'], disk: true });
       const i = (this.raw?.floors ?? []).findIndex((_: any, k: number) => floorId(this.raw, k) === floor);
@@ -343,7 +354,7 @@ export class Editor {
     this.rebuild();
     this.validateSelection();
     this.emit('doc');
-    this.drafts.update(this.dirty ? this.doc!.toString() : null, this.source, this.base);
+    this.drafts.update(this.dirty ? this.doc!.toString() : null, this.source, this.base, this.baseText);
   }
 
   /** The house opened, but names materials it does not define: say so on screen and in the console (once per set). */
@@ -459,7 +470,7 @@ export class Editor {
       };
       const t0 = performance.now();
       const shown = this.states.shown(house);
-      const built = await this.builder.build(shown, readFile);
+      const built = await this.builder.build(this.skipModels.size ? withoutModels(shown, this.skipModels) : shown, readFile);
       if (obsolete()) {
         // The worker now assumes its last hashes were installed, but we skipped them.
         this.builder.reset();

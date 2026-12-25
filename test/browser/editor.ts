@@ -876,10 +876,11 @@ try {
         });
         const recovery = await page.context().newPage();
         await recovery.goto(server.url.href);
-        const menu = recovery.getByLabel('Unsaved drafts');
-        await menu.waitFor({timeout: 5000});
-        assert.equal(await menu.locator('option').count(), 2);
-        await recovery.getByRole('button', {name:'Restore', exact:true}).click();
+        const list = recovery.locator('#restore .draft-list');
+        await list.waitFor({timeout: 5000});
+        assert.equal(await list.locator('li').count(), 2);
+        await list.locator('[data-act=restore]').first().click();
+        await recovery.waitForFunction(() => (window as any).studio.ed.raw?.house);
         const restored = await recovery.evaluate(() => (window as any).studio.ed.raw.house);
         assert(['First draft','Second draft'].includes(restored));
         await recovery.close();

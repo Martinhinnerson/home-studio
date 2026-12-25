@@ -40,13 +40,16 @@ class SizeLabels {
   private on = false;
   constructor(private ed: Editor) {}
 
+  /** The labels are on (Dimensions). */
+  get showing(): boolean { return this.on; }
+
   pose(poses: [string, { at: P; rot: number }][]): void {
     if (!poses.length && !this.poses.size) return;
     this.poses = new Map(poses);
     this.draw(this.on);
   }
 
-  private box(s: Selection): Box | null {
+  boxOf(s: Selection): Box | null {
     const ed = this.ed, house = ed.house!, vp = ed.vp;
     if (vp.site) {
       if (s.path[0] !== 'site' || s.path[1] !== 'outdoor') return null;
@@ -75,7 +78,7 @@ class SizeLabels {
     ed.overlay.clearLabels('size:');
     ed.overlay.set('size-box', null);
     if (!show || !ed.doc || !ed.house || !ed.selection || vp.roof || ed.bare) return;
-    const boxes = ed.selected.map((s) => this.box(s));
+    const boxes = ed.selected.map((s) => this.boxOf(s));
     if (boxes.some((b) => !b)) return;
     const many = boxes.length > 1, b = many ? commonBox(boxes as Box[]) : boxes[0]!;
     const flat = vp.drafting, z = flat ? vp.floorZ() + 0.03 : b.z0;

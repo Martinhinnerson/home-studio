@@ -15,10 +15,12 @@ import { lenText } from '../core/display-units.ts';
 import { Mesh, type V2, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import type { FloorBuild, SceneNode } from './scene.ts';
-import type { Dormer, Floor, House, Rect, Roof, Side } from '../core/spec.ts';
+import type { Dormer, Floor, House, P2, Rect, Roof, RoofOutline, Side } from '../core/spec.ts';
 import { ceilingOf, outerBox, topFloor } from './site.ts';
 import { bar, lift, minusRect, notUnder, slab, slab3, zAt, type Face, type Plane } from './roof-faces.ts';
 import { DORMER_WALL, dormerFrame, type DormerFrame } from './dormer.ts';
+import { eavesOf, growOutline, hipFaces, hipLines } from './roof-outline.ts';
+import { triangulate } from './triangulate.ts';
 import { roofWindowFrames, roofWindowMesh, type WinFrame } from './roofwin.ts';
 
 const T = 0.12;                                       // the roof's thickness
@@ -139,10 +141,58 @@ function flat(c: Ctx, nodes: SceneNode[]): null {
   const { x0, y0, x1, y1, over, eave } = c;
   const o = (sd: Side) => (c.against.has(sd) ? 0 : over);
   const mesh = new Mesh();
-  mesh.box(x0 - o('w'), y0 - o('s'), x1 + o('e'), y1 + o('n'), eave, eave + 0.25, c.m);
+  if (c.roof.outline) upright(mesh, eavesOf(c.roof.outline, over), eave, eave + 0.25, c.m);
+  else mesh.box(x0 - o('w'), y0 - o('s'), x1 + o('e'), y1 + o('n'), eave, eave + 0.25, c.m);
   nodes.push(node(c, c.names.roof, mesh, 'roof'));
   chimney(c, nodes, eave + 0.25 + 0.7);
   return null;
+}
+
+/** A solid with this outline in plan, from z0 up to z1. */
+function upright(b: Mesh, pts: P2[], z0: number, z1: number, m: Material): void {
+  const n = pts.length, at = [...pts.keys()];
+  b.poly([...pts.map(([x, y]) => [x, y, z0] as V3), ...pts.map(([x, y]) => [x, y, z1] as V3)],
+    [[...at].reverse(), at.map((i) => i + n), ...at.map((i) => [i, (i + 1) % n, ((i + 1) % n) + n, i + n])], m);
+}
+
+/** A hip roof over an outline (#546): a slope from every eave, gutters along them, downpipes by the corners. */
+function roundHip(c: Ctx, nodes: SceneNode[], o: RoofOutline): Record<string, unknown> {
+  const { over, slope, eave } = c, lo = eave - over * slope;
+  const edge = eavesOf(o, over), n = edge.length, faces = hipFaces(edge, o.against, lo, slope);
+  const b = new Mesh();
+  const verts: V3[] = [], sides: number[][] = [];
+  const onRim = (p: V2, q: V2) => edge.some((a, i) => {
+    const e = edge[(i + 1) % n], l = Math.hypot(e[0] - a[0], e[1] - a[1]) || 1;
+    return [p, q].every((v) => Math.abs((e[0] - a[0]) * (v[1] - a[1]) - (e[1] - a[1]) * (v[0] - a[0])) / l < 1e-6);
+  });
+  for (const f of faces) {
+    const at = verts.length, k = f.poly.length, idx = [...f.poly.keys()];
+    verts.push(...f.poly.map(([x, y]) => [x, y, zAt(f.plane, x, y)] as V3), ...f.poly.map(([x, y]) => [x, y, zAt(f.plane, x, y) + T] as V3));
+    sides.push(idx.map((i) => at + i).reverse(), idx.map((i) => at + k + i));
+    for (const i of idx) if (onRim(f.poly[i], f.poly[(i + 1) % k])) sides.push([at + i, at + ((i + 1) % k), at + k + ((i + 1) % k), at + k + i]);
+  }
+  b.poly(verts, sides, c.m);
+  const strip = (from: number, to: number, z0: number, z1: number, m: Material) => {
+    const [p, q] = [from, to].map((d) => growOutline(edge, (i) => (i === o.against ? 0 : d)));
+    edge.forEach((_, i) => { if (i !== o.against) upright(b, [p[i], q[i], q[(i + 1) % n], p[(i + 1) % n]], z0, z1, m); });
+  };
+  if (c.roof.fascia) strip(-0.025, 0, lo - 0.16, lo + T, c.mats.get(c.roof.fascia));
+  const metal = gutterMat(c);
+  if (metal) {
+    strip(0, 0.14, lo - 0.13, lo - 0.02, metal);
+    const by = growOutline(o.points, (i) => (i === o.against ? 0 : 0.09)), pipes: P2[] = [];
+    for (const [x, y] of [[c.x0, c.y0], [c.x1, c.y0], [c.x1, c.y1], [c.x0, c.y1]]) {
+      const p = by.reduce((m, q) => (Math.hypot(q[0] - x, q[1] - y) < Math.hypot(m[0] - x, m[1] - y) ? q : m));
+      if (pipes.every((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) > 1)) pipes.push(p);
+    }
+    for (const [px, py] of pipes) b.cyl(px, py, 0.04, c.g + 0.15, lo - 0.1, metal, 12);
+  }
+  if (c.roof.ridge_cap) for (const [p, q] of hipLines(faces)) ridgeCap(b, c, [p[0], p[1], p[2] + T], [q[0], q[1], q[2] + T]);
+  nodes.push(node(c, c.names.roof, b, 'roof'));
+  const top = Math.max(...verts.map((v) => v[2])) - T;
+  chimney(c, nodes, top + 0.7);
+  const axis = c.roof.ridge ?? (c.x1 - c.x0 >= c.y1 - c.y0 ? 'x' : 'y'), mid = axis === 'x' ? (c.y0 + c.y1) / 2 : (c.x0 + c.x1) / 2;
+  return { axis, ridge: r3(mid), half: r3((top - lo) / (slope || 1)), eave: r3(c.floor.z + lo), slope: r3(slope), type: 'hip' };
 }
 
 /** gutters along an eave edge (at `edge` across, outwards `out`), its fascia, and downpipes at both
@@ -260,6 +310,7 @@ function hipGeom(c: Ctx): HipGeom {
 
 /** A hip roof: four slopes, the ridge along the long side (a point on a square house), gutters all round. */
 function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
+  if (c.roof.outline) return roundHip(c, nodes, c.roof.outline);
   const { x0, y0, x1, y1 } = c;
   const { axis, X0, Y0, X1, Y1, lo, half, ridge, r0, r1, cx, cy } = hipGeom(c);
   const E: V2[] = [[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1]];
@@ -438,6 +489,13 @@ function shedWalls(c: Ctx, nodes: SceneNode[], G: ShedGeom, ends: [boolean, bool
 function facesOf(c: Ctx): { faces: Face[]; top: number; foot: Rect } {
   const { x0, y0, x1, y1, eave, slope, pitch } = c;
   const t = c.roof.type;
+  if (c.roof.outline) {
+    const edge = eavesOf(c.roof.outline, c.over);
+    const foot: Rect = [Math.min(...edge.map((p) => p[0])), Math.min(...edge.map((p) => p[1])), Math.max(...edge.map((p) => p[0])), Math.max(...edge.map((p) => p[1]))];
+    if (t === 'hip') return { faces: hipFaces(edge, c.roof.outline.against, eave - c.over * slope, slope), top: T, foot };
+    const flat: V3[] = edge.map(([x, y]) => [x, y, 0]);
+    return { faces: triangulate(flat, [0, 0, 1]).map((f) => ({ poly: f.map((i) => edge[i]), plane: { a: 0, b: 0, c: eave } })), top: 0.25, foot };
+  }
   if (t === 'flat') {
     const o = (sd: Side) => (c.against.has(sd) ? 0 : c.over);
     const foot: Rect = [x0 - o('w'), y0 - o('s'), x1 + o('e'), y1 + o('n')];

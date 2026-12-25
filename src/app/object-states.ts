@@ -165,6 +165,19 @@ export class ObjectStates {
     if (path[4] === 'openings') return this.lockedMarks.has(path.slice(0, 4));
     return path[2] === 'walls' && this.lockedMarks.present.some(k => k.path[4] === 'openings' && key(k.path.slice(0, 4)) === key(path));
   }
+  /** The uid and place of everything locked itself, for marking a long list without looking each thing up. */
+  lockedRefs(raw: any): Set<string> {
+    const out = new Set<string>(), present = this.lockedMarks.present;
+    if (!present.length) return out;
+    const ids = uids(raw);
+    for (const { path: p } of present) {
+      const sec = p[0] === 'site' ? 'site' : String(raw.floors[p[1]].id), [list, i, sub, j] = p[0] === 'site' ? p.slice(1) : p.slice(2);
+      out.add(i === undefined ? `${sec}.${list}` : `${sec}.${list}[${i}]${sub === undefined ? '' : `.${sub}[${j}]`}`);
+      const uid = sub === undefined ? ids.get(uidKey(sec, String(list), Number(i))) : undefined;
+      if (uid) out.add(uid);
+    }
+    return out;
+  }
   /** Every wall that may not move (its place, "main.walls[2]"), for group.move's `fixed`. */
   fixedWalls(raw: any): string[] {
     const out = new Set<string>();

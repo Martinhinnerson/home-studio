@@ -26,6 +26,8 @@ export interface Entry {
   place: string;
   /** a floor's id, 'site' or 'roof' */
   level?: string;
+  /** the id of the room it is in (the Contents tab, #215) */
+  room?: string;
   /** what choosing it selects: an item's uid or a place in the file */
   ref?: string;
   /** what to frame, in plan */
@@ -95,7 +97,7 @@ export function buildIndex(house: House, raw: any, els: Element[] = houseElement
     const room = opts.room && opts.room !== m.id ? rooms.get(opts.room)?.name : undefined;
     const floor = m.level ? floorNames.get(m.level) ?? m.level : undefined;
     const e: Entry = {
-      ...m, place: m.place ?? [room, floor].filter(Boolean).join(' · '),
+      ...m, ...(opts.room && opts.room !== m.id && rooms.has(opts.room) ? { room: opts.room } : {}), place: m.place ?? [room, floor].filter(Boolean).join(' · '),
       names: split(`${m.title} ${opts.names ?? ''}`), kinds: split(opts.kinds ?? ''), where: split(`${room ?? ''} ${floor ?? ''} ${m.level === 'site' ? 'site tomt trädgård' : ''}`),
     };
     entries.push(e);

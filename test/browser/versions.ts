@@ -147,8 +147,13 @@ try {
   await save(page);
   await page.waitForFunction(async () => {
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('cabin');
-    const index = await (await (await (await dir.getDirectoryHandle('house.history')).getFileHandle('index.json')).getFile()).text();
-    return index.includes('before-save');
+    const file = await (await (await dir.getDirectoryHandle('house.history')).getFileHandle('index.json')).getFile();
+    try {
+      return (await file.text()).includes('before-save');
+    } catch (e) {
+      if ((e as Error).name === 'NotReadableError') return false;   // the editor wrote the file while it was read: look again
+      throw e;
+    }
   });
   await rename(page, 'Cabin three');
   await save(page);

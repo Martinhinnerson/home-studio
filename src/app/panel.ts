@@ -41,6 +41,7 @@ import type { Path } from './document.ts';
 import type { Editor, Selection } from './editor.ts';
 import { itemPlace, wallLine } from './edits.ts';
 import { icon } from './icons.ts';
+import { showNavigator } from './navigator.ts';
 import { editRefusal, leastSize, keepFocus, MIXED, numberField, textField, watchFocus, type Field, type NumberRule, type Refusal } from './controls.ts';
 import { mountHaField } from './ha-picker.ts';
 import { describe, fmt, openingTitle } from './inspector.ts';
@@ -56,7 +57,7 @@ import { plantingSections } from './panel-planting.ts';
 import { isPlantingPath } from './planting-logic.ts';
 import { terrainSections } from './panel-terrain.ts';
 import { isTerrainPath } from './terrain-edit.ts';
-import { docHouse, roofSection } from './tool-roof.ts';
+import { bayRoofCommand, docHouse, roofSection } from './tool-roof.ts';
 import { roofAt, roofLevelIndex, roofRef } from '../core/roof-level.ts';
 import { COVERING_COLOURS } from '../geom/coverings.ts';
 import { t } from './i18n.ts';
@@ -90,7 +91,7 @@ export function swatchColor(ed: Editor, ref: string): string {
   return LIBRARY[like]?.[1] ?? 'transparent';
 }
 
-export type PanelTab = 'properties' | 'furniture' | 'materials' | 'house';
+export type PanelTab = 'properties' | 'furniture' | 'materials' | 'house' | 'tree';
 
 export interface PanelActions {
   remove: () => void;
@@ -175,9 +176,9 @@ export class Panel {
 
   /** Rebuild the tab; the control with the keyboard focus keeps it (#207). */
   render(): void {
-    const restore = keepFocus(this.el);
+    const restore = this.tab === 'tree' ? null : keepFocus(this.el);      // the tree stays as it is, focus and all
     this.draw();
-    restore();
+    restore?.();
   }
 
   private draw(): void {
@@ -186,7 +187,8 @@ export class Panel {
     // A new selection shows its properties (not while placing: each placed item is selected);
     // deselecting goes back to the house.
     if (s !== this.shown) {
-      if (s && tool !== 'place') this.tab = 'properties';
+      if (this.tab === 'tree') { /* it marks the selection itself (#215) */ }
+      else if (s && tool !== 'place') this.tab = 'properties';
       else if (!s && this.tab === 'properties' && tool !== 'paint') this.tab = 'house';
       this.shown = s;
     }
@@ -197,6 +199,7 @@ export class Panel {
     }
     const paint = document.getElementById('paint-options');
     if (paint) paint.hidden = this.tab !== 'properties';
+    if (this.tab === 'tree' && ed.doc) return showNavigator(ed, this.el);
     this.el.innerHTML = '';
     this.fieldId = 0;                        // the same ids after a re-render: keepFocus finds the field
     if (!ed.doc) return;
@@ -359,6 +362,7 @@ export class Panel {
         len !== null && this.row(t('Length'), h('span', { class: 'ro' }, showLength(len, (m) => fmt(Math.round(m * 1000) / 1000) + ' m'))),
         this.inheritNum(t('Thickness'), 'thickness', this.targets(s, 'thickness')),
         ed.selected.length === 1 && this.curveRow(s, arc),
+        ed.selected.length === 1 && !!arc && this.bayRoofRow(s),
         v.outer && this.row(t('Top'), this.num([...p, 'top'], v.top, 'm', 'next floor')),
         this.row(t('Kind'), this.seg([['inner', t('Inner')], ['outer', t('Outer')]], v.outer ? 'outer' : 'inner', k => this.set([...p, 'outer'], k === 'outer'))));
       if (Array.isArray(v.from) && Array.isArray(v.to)) add(t('Position'),
@@ -701,6 +705,15 @@ export class Panel {
     });
     field.input.title = t('How far the wall\'s middle stands off the straight line between its ends. Below zero: to the other side.');
     return this.row(t('Curve'), h('span', { class: 'unit' }, field.input, h('i', {}, fieldUnit())), ...(arc ? [h('span', { class: 'ro' }, t('radius {r}', { r: showLength(arc.radius) }))] : []), field.nodes[field.nodes.length - 1]!);
+  }
+
+  /** A roof of its own over a curved outer wall that no roof follows yet (#546). */
+  private bayRoofRow(s: Selection): HTMLElement | null {
+    const cmd = bayRoofCommand(this.ed, s.src!);
+    if (!cmd) return null;
+    const b = h('button', { type: 'button', 'data-act': 'bay-roof' }, t('+ Roof over it')) as HTMLButtonElement;
+    b.onclick = () => this.ed.edit((d) => { applyCommands(d, [cmd]); });
+    return this.row(t('Roof'), b);
   }
 
   private text(path: Path, value: unknown, placeholder: string): HTMLInputElement {

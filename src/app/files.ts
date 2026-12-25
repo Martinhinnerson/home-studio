@@ -347,11 +347,17 @@ export function downloadBytes(name: string, bytes: Uint8Array, type = 'applicati
 export interface Autosave {
   id: string; text: string; name: string; label: string; time: number;
   base?: string;          // fingerprint of the file's text the draft started from (draft-match.ts)
+  baseText?: string;      // and that text, to say what differs (#305)
   projectId?: string; house?: string;   // the project and its house file (#398)
 }
 
 export const autosave = {
-  write: (a: Autosave) => tx<void>('autosave', 'readwrite', s => s.put(a, a.id)),
+  // the file's text is extra: a full browser keeps the draft without it
+  write: (a: Autosave) => tx<void>('autosave', 'readwrite', s => s.put(a, a.id)).catch((error) => {
+    if (!a.baseText) throw error;
+    const { baseText: _, ...rest } = a;
+    return tx<void>('autosave', 'readwrite', s => s.put(rest, rest.id));
+  }),
   clear: (id: string) => tx<void>('autosave', 'readwrite', s => s.delete(id)),
   async list() {
     const drafts = await tx<Autosave[]>('autosave', 'readonly', s => s.getAll());
@@ -360,12 +366,16 @@ export const autosave = {
   },
 };
 
-/** A folder for a restored draft's models. A project folder keeps its private files unread. */
+/** Reads a folder's files for a house that is already open. A project folder keeps its private files unread. */
+export async function folderReader(dir: FileSystemDirectoryHandle): Promise<ReadFile> {
+  const project = await projectIn(dir);
+  return project ? (await projectFiles(dir, project)).readFile : dirReader(dir);
+}
+
+/** A folder for a restored draft's models. */
 export async function relinkFolder(): Promise<ReadFile | null> {
   try {
-    const dir = await w.showDirectoryPicker({ mode: 'read' });
-    const project = await projectIn(dir);
-    return project ? (await projectFiles(dir, project)).readFile : dirReader(dir);
+    return await folderReader(await w.showDirectoryPicker({ mode: 'read' }));
   } catch (e) {
     if ((e as Error).name === 'AbortError') return null;
     throw e;
@@ -388,7 +398,7 @@ export class DraftQueue {
     this.id = restoredId ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
   }
 
-  update(text: string | null, source: Source | null, base?: string): void {
+  update(text: string | null, source: Source | null, base?: string, baseText?: string): void {
     clearTimeout(this.timer);
     this.pending = null;
     if (text === null) {
@@ -397,7 +407,7 @@ export class DraftQueue {
       return;
     }
     this.pending = { id: this.id, text, name: source?.name ?? 'house.yaml', label: source?.label ?? '', time: Date.now(),
-      ...(base ? { base } : {}), ...(source?.project ? { projectId: source.project.id, house: source.project.house } : {}) };
+      ...(base ? { base } : {}), ...(baseText ? { baseText } : {}), ...(source?.project ? { projectId: source.project.id, house: source.project.house } : {}) };
     this.timer = setTimeout(() => void this.flush(), 600);
   }
 

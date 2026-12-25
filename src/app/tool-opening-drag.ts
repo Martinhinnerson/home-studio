@@ -76,7 +76,7 @@ export class OpeningSlider {
 
   private dimsHidden = false;
   /** #65: the plan's own dimensions of the selected opening describe its old place: hide them while it slides. */
-  private hideSelectionDims(): void {
+  hideSelectionDims(): void {
     if (this.dimsHidden) return;
     this.dimsHidden = true;
     this.ed.overlay.set('dims', null);

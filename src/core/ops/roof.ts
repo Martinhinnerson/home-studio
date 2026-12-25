@@ -17,6 +17,7 @@ import { parseLength } from '../units.ts';
 import { OpError, parseWallRef } from '../edit-ops.ts';
 import { buildRoofs } from '../../geom/roof.ts';
 import { ceilingOf, outerBox, topFloor } from '../../geom/site.ts';
+import { reachOf } from '../../geom/roof-outline.ts';
 import { Materials } from '../../geom/materials.ts';
 import type { FloorBuild } from '../../geom/scene.ts';
 import { rawRoofs, roofLevelIndex, roofsPath, roofSrcPrefix } from '../roof-level.ts';
@@ -26,11 +27,11 @@ export type RoofType = typeof ROOF_TYPES[number];
 const SIDES = ['n', 's', 'e', 'w'];
 const MATERIALS = ['material', 'gables', 'fascia', 'barge', 'ridge_cap'] as const;
 /** The keys roof.add and roof.set take beyond `roof`/`floor`: as in the file, plus the outline (walls, points) and ridge_height. */
-export const ROOF_FIELDS = ['name', 'floor', 'type', 'rect', 'walls', 'points', 'ridge', 'pitch', 'ridge_height', 'overhang', 'eave', 'low', 'against', 'joins',
+export const ROOF_FIELDS = ['name', 'floor', 'type', 'rect', 'walls', 'points', 'ridge', 'pitch', 'ridge_height', 'overhang', 'eave', 'low', 'against', 'joins', 'follow', 'wall',
   'material', 'gables', 'gutters', 'fascia', 'barge', 'ridge_cap', 'gable_facade', 'chimney'];
 export const DORMER_FIELDS = ['type', 'side', 'at', 'width', 'setback', 'eave', 'pitch', 'overhang', 'material', 'walls', 'window'];
 /** The order the keys are written in, so a roof reads the same however it was made. */
-const ROOF_ORDER = ['name', 'floor', 'type', 'rect', 'ridge', 'pitch', 'overhang', 'eave', 'low', 'against', 'joins', 'material', 'gables', 'gutters', 'fascia', 'barge', 'ridge_cap', 'gable_facade', 'chimney', 'dormers'];
+const ROOF_ORDER = ['name', 'floor', 'type', 'rect', 'wall', 'follow', 'ridge', 'pitch', 'overhang', 'eave', 'low', 'against', 'joins', 'material', 'gables', 'gutters', 'fascia', 'barge', 'ridge_cap', 'gable_facade', 'chimney', 'dormers'];
 
 export type RoofCommand = { op: string; [k: string]: unknown };
 /** A roof or dormer alias of the batch: the roof's index in site.roofs, and the dormer's. */
@@ -157,7 +158,7 @@ export function roofInfo(house: House, i: number): RoofInfo | null {
   const w = rect[2] - rect[0], d = rect[3] - rect[1];
   const axis: 'x' | 'y' = roof.ridge ?? (w >= d ? 'x' : 'y');
   // a shed roof rises across its whole width from its low side; the others to a ridge in the middle
-  const run = roof.type === 'shed' ? (roof.low === 'e' || roof.low === 'w' ? w : d) : (axis === 'x' ? d : w) / 2;
+  const run = roof.outline ? reachOf(roof.outline) : roof.type === 'shed' ? (roof.low === 'e' || roof.low === 'w' ? w : d) : (axis === 'x' ? d : w) / 2;
   const slope = roof.type === 'flat' ? 0 : Math.tan((roof.pitch * Math.PI) / 180);
   return { rect: rect.map(r3) as Rect, axis, eave, half: run, ridgeHeight: eave + run * slope, floor: floor.id };
 }
@@ -202,6 +203,22 @@ function outline(doc: HouseDocument, c: RoofCommand, floorId: string | null): { 
   return { floor: fl.id, rect: [Math.min(...rs.map((q) => q[0])), Math.min(...rs.map((q) => q[1])), Math.max(...rs.map((q) => q[2])), Math.max(...rs.map((q) => q[3]))].map(r3) as Rect };
 }
 
+/** `wall`: the curved wall's id, given one if it has none, so the roof stays on it when walls come and go. */
+function onWall(doc: HouseDocument, c: RoofCommand): { id: string; floor: string } | null {
+  if (typeof c.wall !== 'string' || !c.wall) return null;
+  if (c.rect || c.walls || c.points || c.follow) fail('give wall, follow or an outline, not two of them', 'wall');
+  const raw = doc.raw(), { fi, wi } = parseWallRef(raw, c.wall, 'wall'), w = raw.floors[fi].walls[wi];
+  if (!w.bulge) fail(`${c.wall} is not a curved wall`, 'wall');
+  let id = w.id as string | undefined;
+  if (!id) {
+    const taken = new Set(raw.floors.flatMap((f: any) => (f?.walls ?? []).map((x: any) => x?.id)));
+    id = 'bay';
+    for (let n = 2; taken.has(id); n++) id = `bay-${n}`;
+    doc.set(['floors', fi, 'walls', wi, 'id'], id);
+  }
+  return { id, floor: String(raw.floors[fi].id) };
+}
+
 // ---- the keys -----------------------------------------------------------------------------------
 
 /** The file keys a roof.add or roof.set gives (null: remove the key), checked one by one. */
@@ -233,6 +250,8 @@ function roofKeys(c: RoofCommand, type: RoofType): Record<string, unknown> {
   put('joins', (v) => { if (typeof v !== 'string' || !v) fail('joins is the name of the higher roof it runs into', 'joins'); return v; });
   for (const k of MATERIALS) put(k, (v) => (v === false && k !== 'material' && k !== 'gables' ? false : material(v, k)));
   put('gutters', (v) => (v === false ? false : material(v, 'gutters')));
+  put('follow', (v) => { if (typeof v !== 'boolean') fail('follow is true (along the outer walls) or false (their box)', 'follow'); return v; });
+  put('wall', (v) => { if (typeof v !== 'string' || !v) fail('wall is the id of a curved wall', 'wall'); return v; });
   put('gable_facade', (v) => { if (typeof v !== 'boolean') fail('gable_facade is true or false', 'gable_facade'); return v; });
   return out;
 }
@@ -316,7 +335,9 @@ export function addRoof(doc: HouseDocument, c: RoofCommand, aliases: Aliases = n
   }
   const type = (c.type ?? 'gable') as RoofType;
   if (!ROOF_TYPES.includes(type)) fail('type is gable, hip, shed or flat', 'type');
-  const shape = outline(doc, c, (c.floor as string | undefined) ?? null);
+  const over = onWall(doc, c);
+  if (over) c = { ...c, wall: over.id };
+  const shape = over ? { floor: over.floor, rect: undefined } : outline(doc, c, (c.floor as string | undefined) ?? null);
   const floorId = (c.floor as string | undefined) ?? shape.floor ?? String(topFloor(normalize(raw)).id);
   if (!shape.rect) {
     const fl = normalize(raw).floors.find((f: Floor) => f.id === floorId)!;
@@ -375,7 +396,9 @@ export function setRoof(doc: HouseDocument, c: RoofCommand, aliases: Aliases = n
       keys.floor = c.floor;
     }
   }
-  const shape = outline(doc, c, (keys.floor as string | undefined) ?? cur.floor ?? null);
+  const over = onWall(doc, c);
+  if (over) { keys.wall = over.id; keys.floor ??= over.floor; }
+  const shape: ReturnType<typeof outline> = over ? {} : outline(doc, c, (keys.floor as string | undefined) ?? cur.floor ?? null);
   if (shape.rect !== undefined) keys.rect = shape.rect;
   if (shape.floor && keys.floor === undefined) keys.floor = shape.floor;
   if (keys.name !== undefined) {
@@ -383,6 +406,11 @@ export function setRoof(doc: HouseDocument, c: RoofCommand, aliases: Aliases = n
     if (keys.name !== oldName && list.some((_, k) => k !== i && nameAt(list, k) === keys.name)) fail(`the roof name '${keys.name}' is taken`, 'name');
   }
   if (keys.type === null) keys.type = undefined;
+  // a rectangle, one curved wall and the walls' outline: the last one given stays
+  if (keys.rect) Object.assign(keys, { wall: null, ...(cur.follow ? { follow: null } : {}) });
+  else if (keys.wall || keys.follow) keys.rect = null;
+  if (keys.follow && c.wall === undefined) keys.wall = null;
+  if ((type === 'gable' || type === 'shed') && c.type !== undefined) for (const k of ['wall', 'follow'] as const) if (c[k] === undefined && cur[k] !== undefined) keys[k] = null;
   // a flat roof has no pitch to keep; a sloped one made from a flat one gets the default
   if (keys.type === 'flat' && cur.pitch !== undefined && c.pitch === undefined) keys.pitch = null;
   writeRoof(doc, i, keys);
@@ -550,7 +578,7 @@ export const ROOF_OPS = ['roof.add', 'roof.set', 'roof.delete', 'dormer.add', 'd
 
 /** The commands' help (COMMANDS in src/app/commands.ts). */
 export const ROOF_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
-  { op: 'roof.add', fields: ROOF_FIELDS, summary: 'add a roof: type gable|hip|shed|flat over its floor\'s outer walls, or over rect, the walls it rests on (their outer faces) or a rectangular outline of points; pitch or ridge_height (above the floor), overhang (metres or {eaves, gables}), eave, ridge x|y, low (shed), against, joins, materials (fascia, barge, ridge_cap, gables, gutters: false for none), chimney {at, size, material} or true. Default name Roof, Roof 2 …; alias names it', example: '{"op":"roof.add","floor":"upper","type":"gable","ridge":"x","pitch":38,"overhang":{"eaves":0.45,"gables":0.3},"chimney":{"at":[6,3.6]},"as":"roof"}' },
+  { op: 'roof.add', fields: ROOF_FIELDS, summary: 'add a roof: type gable|hip|shed|flat over its floor\'s outer walls, or over rect, the walls it rests on (their outer faces) or a rectangular outline of points; a flat or hip roof follows curved outer walls (follow: true|false says so), or covers one curved wall (wall: its id or ref); pitch or ridge_height (above the floor), overhang (metres or {eaves, gables}), eave, ridge x|y, low (shed), against, joins, materials (fascia, barge, ridge_cap, gables, gutters: false for none), chimney {at, size, material} or true. Default name Roof, Roof 2 …; alias names it', example: '{"op":"roof.add","floor":"upper","type":"gable","ridge":"x","pitch":38,"overhang":{"eaves":0.45,"gables":0.3},"chimney":{"at":[6,3.6]},"as":"roof"}' },
   { op: 'roof.set', fields: ['roof', ...ROOF_FIELDS], summary: 'change a roof (by name, "roof.roofs[0]" (its index on the roof level; "site.roofs[0]" too) or alias); null removes a key (rect null: back over the outer walls); renaming renames joins; chimney merges ({at} moves it), null removes it', example: '{"op":"roof.set","roof":"Roof","pitch":30,"overhang":0.5}' },
   { op: 'roof.delete', fields: ['roof'], summary: 'delete a roof with its dormers and chimney (refused while another roof joins it)', example: '{"op":"roof.delete","roof":"Roof 2"}' },
   { op: 'dormer.add', fields: ['roof', ...DORMER_FIELDS], summary: 'add a dormer to a roof\'s slope: side (the way the slope faces; default s, or e on a ridge along y, a shed roof\'s low side), at (its middle along the ridge; default the middle), width, type gable|shed, setback, eave, pitch, overhang, material, walls, window {width, sill, head} or false. Refused where the builder would fail (past the ridge, a hip or the walls). Alias names it', example: '{"op":"dormer.add","roof":"Roof","side":"s","at":5.4,"width":3.5,"pitch":27,"window":{"width":1.3}}' },

@@ -199,6 +199,43 @@ try {
     await page.close();
     console.log(`roof-level (${form}): ok`);
   }
+
+  // a round end (#546): the hip roof runs along it, can cover the box instead; a curved wall gets a roof of its own
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(server.url + '?example=workshop&view=plan');
+    const ready = () => page.waitForFunction(() => (window as any).studio.ed.ready, null, { timeout: 15000 });
+    await ready();
+    const text = `house: Round\nsite: {ground: false}\nfloors:\n  - id: ground\n    z: 0\n    walls:\n${walls.replace(/{from: \[0, 7\], /, '{from: [0, 7], bulge: -3.5, ')}\n  - {id: roof, kind: roof, roofs: [{name: Main, type: hip, pitch: 35}]}\n`;
+    await page.evaluate((t) => { const { ed } = (window as any).studio; ed.load(t, ed.source); }, text);
+    await ready();
+    const outline = () => page.evaluate(() => (window as any).studio.ed.house.site.roofs.map((r: any) => r.outline?.points.length ?? 0));
+    assert((await outline())[0] > 8);
+    const until = (fn: string) => page.waitForFunction(`(() => { const r = window.studio.ed.house.site.roofs.map((r) => r.outline?.points.length ?? 0); return ${fn}; })()`, null, { timeout: 8000 });
+    const select = (src: string) => page.evaluate((src) => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src })); }, src);
+    await page.click('#floors [data-roof]');
+    await page.waitForFunction(() => (window as any).studio.vp.roof, null, { timeout: 8000 });
+    await page.click('[role=tab][data-tab=properties]');
+    await select('roof.roofs[0]');
+    await page.screenshot({ path: join(shots, 'round-plan.png') });
+    assert.equal(await page.getByRole('button', { name: '+ Dormer' }).count(), 0);
+    await page.locator('#properties').getByLabel('Covers').selectOption('box');
+    await until('r.length === 1 && r[0] === 0');
+    await ready();
+    await select('ground.walls[3]');
+    await page.click('[data-act=bay-roof]');
+    await until('r[0] === 0 && r[1] > 8');
+    await ready();
+    assert.equal(await page.locator('[data-act=bay-roof]').count(), 0);
+    await page.keyboard.press('3');
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: join(shots, 'round-3d.png') });
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log('roof-level (round end): ok');
+  }
 } finally {
   await browser.close();
   server.stop(true);

@@ -86,6 +86,20 @@ export function showOne(ed: Editor, e: Element): void {
 /** Hidden itself, or with the wall it is on. */
 export const hiddenRef = (ed: Editor, ref: string | undefined): boolean => ed.states.hides(ref) || ed.states.hides(ref?.replace(/\.(openings|electrical)\[\d+\]$/, ''));
 
+/** Show a hidden thing again, only it, without touching what else is hidden; an isolated room is left first. Returns
+ *  what to say. */
+export function showRef(ed: Editor, sel: Selection, ref: string): string[] {
+  const said: string[] = [];
+  const hidden = () => hiddenRef(ed, ref);
+  if (hidden() && ed.states.room) { exitRoom(ed); said.push(t('The whole house is shown again.')); }
+  if (hidden()) {
+    ed.states.show(ed.raw, sel.path[4] ? sel.path.slice(0, 4) : sel.path);
+    ed.rebuild();
+    said.push(t('It was hidden and is shown again.'));
+  }
+  return said;
+}
+
 /** A search result: show its level, make it visible, select it and frame it. The house is not edited. */
 export function showEntry(ed: Editor, e: Entry): void {
   if (e.material) return hooks.material(e.material);
@@ -93,14 +107,7 @@ export function showEntry(ed: Editor, e: Entry): void {
   hooks.goTo(e.level);
   const sel = byRef(ed, e.ref);
   if (!sel) return ed.toast(t('That cannot be selected on screen.'));
-  const said: string[] = [];
-  const hidden = () => hiddenRef(ed, e.ref);
-  if (hidden() && ed.states.room) { exitRoom(ed); said.push(t('The whole house is shown again.')); }
-  if (hidden()) {
-    ed.states.show(ed.raw, sel.path[4] ? sel.path.slice(0, 4) : sel.path);
-    ed.rebuild();
-    said.push(t('It was hidden and is shown again.'));
-  }
+  const said = showRef(ed, sel, e.ref);
   take(ed, [sel]);
   said.push(hooks.reveal(sel));
   if (e.box) {

@@ -14,6 +14,7 @@ import { lightingProblem } from '../geom/photometry.ts';
 import { addWells, outlineRects } from '../geom/stairwell.ts';
 import { soilWarnings } from '../geom/settle.ts';
 import { arcOf, arcPoint, arcPolyline, edgeAlongArc, wallEnds } from '../geom/arc.ts';
+import { bayOutline, canHip, wallsOutline } from '../geom/roof-outline.ts';
 import type {
   Defaults, Door, FinishBand, Floor, House, Item, Covering, Opening, P2, Rect, Roof, RoofLevel, Room, Side, Site, Stair, Underlay, Wall, WallArc,
 } from './spec.ts';
@@ -981,6 +982,17 @@ function roofExtras(out: Roof, r: Record<string, any>, src: string, verge: numbe
     if (typeof r.gable_facade !== 'boolean') throw new HouseError(`${src}.gable_facade: true or false`);
     out.gable_facade = r.gable_facade;
   }
+  if (has(r, 'follow') && r.follow !== null) {
+    if (typeof r.follow !== 'boolean') throw new HouseError(`${src}.follow: true or false`);
+    if (r.follow && t !== 'flat' && t !== 'hip') throw new HouseError(`${src}.follow: only a flat or hip roof follows its walls`);
+    out.follow = r.follow;
+  }
+  if (has(r, 'wall') && r.wall !== null) {
+    if (typeof r.wall !== 'string' || !r.wall) throw new HouseError(`${src}.wall: the id of a curved wall`);
+    if (t !== 'flat' && t !== 'hip') throw new HouseError(`${src}.wall: only a flat or hip roof goes over a curved wall`);
+    if (out.rect) throw new HouseError(`${src}: give rect or wall, not both`);
+    out.wall = r.wall;
+  }
   if (has(r, 'against') && r.against !== null) {
     const list = Array.isArray(r.against) ? r.against : [r.against];
     for (const sd of list) if (!SIDES.includes(sd)) throw new HouseError(`${src}.against: sides are n, s, e and w (got ${JSON.stringify(sd)})`);
@@ -1002,6 +1014,28 @@ function roofExtras(out: Roof, r: Record<string, any>, src: string, verge: numbe
     if (t === 'flat') throw new HouseError(`${src}.windows: a flat roof has no slope for a roof window`);
     out.windows = r.windows.map((w: unknown, k: number) => roofWindow(w, `${src}.windows[${k}]`, out));
   }
+}
+
+/** The outline of a roof that follows its walls (#546), once the walls are known. */
+function followWalls(r: Roof, floors: Floor[], raw: any[]): void {
+  const top = mainFloors(floors).reduce((m, f) => (f.z > m.z ? f : m)), floor = floors.find((f) => f.id === (r.floor ?? top.id));
+  const slopes = (r.dormers?.length ?? 0) + (r.windows?.length ?? 0) > 0;
+  if (r.wall) {
+    const byId = raw.flatMap((f) => (Array.isArray(f?.walls) ? f.walls : []).flatMap((x: any, k: number) => (x?.id === r.wall ? [`${f.id}.walls[${k}]`] : [])))[0];
+    const w = floors.flatMap((f) => f.walls).find((x) => x.src === (byId ?? r.wall));
+    if (!w) throw new HouseError(`${r.src}.wall: there is no wall '${r.wall}' (this roof lies over it: remove the roof first, or give it another wall)`);
+    if (!w.arc) throw new HouseError(`${r.src}.wall: '${r.wall}' is not a curved wall (this roof lies over it: remove the roof first, or give it another wall)`);
+    if (slopes) throw new HouseError(`${r.src}: a roof over a curved wall takes no dormers or roof windows`);
+    r.outline = bayOutline(w)!;
+    const xs = r.outline.points.map((p) => p[0]), ys = r.outline.points.map((p) => p[1]);
+    r.rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    r.floor ??= floors.find((f) => f.walls.includes(w))!.id;
+    return;
+  }
+  if (r.follow && slopes) throw new HouseError(`${r.src}.follow: a roof with dormers or roof windows keeps to a rectangle`);
+  if (!floor || r.rect || slopes || r.posts || (r.type !== 'flat' && r.type !== 'hip') || !(r.follow ?? floor.walls.some((w) => w.outer && w.arc))) return;
+  const outline = wallsOutline(floor.walls);
+  if (outline && (r.type === 'flat' || canHip(outline))) r.outline = outline;
 }
 
 /** One roof window: {side, at, up, width, height}, a rectangle on the slope. */
@@ -1272,6 +1306,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   } else if (truthy(site0.roof)) {
     roofs = [roof(site0.roof, 'site.roof', floorIds)];
   }
+  for (const r of roofs) followWalls(r, outFloors, allFloors);
   const names = new Set<string>();
   roofs.forEach((r, i) => {
     if (!r.name) r.name = roofs.length > 1 ? `Roof ${i + 1}` : 'Roof';

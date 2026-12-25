@@ -398,9 +398,6 @@ details.adv .path { font-size: 12px; }
 .start-acts button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 6px; border-radius: 8px; }
 #start-examples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 #start-examples button { text-align: left; border-radius: 6px; }
-#restore { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-#restore h4 { width: 100%; margin-bottom: 0; }
-#restore select { flex: 1 1 100%; max-width: 100%; }
 .no-house #views, .no-house #display-options, .no-house #nav, .no-house #floors, .no-house #floor-chip, .no-house .scale-bar, .no-house #save { display: none !important; }
 @media (max-width: 520px) { .start-acts, #start-examples { grid-template-columns: 1fr 1fr; } }
 .no-house #context-bar > *, .no-house #panel-tabs, .no-house #status .chip { visibility: hidden; }
@@ -883,7 +880,7 @@ dialog.underlay-save button { margin-right: 8px; min-height: 40px; }
 /* a selected wall's handles with the Select tool (#354): the same size at any zoom; the press is the canvas's */
 .wall-handles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
 .wall-handle { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid #1769e0; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0004; }
-.wall-handle[data-part=mid] { border-radius: 3px; }
+.wall-handle[data-part=mid], .wall-handle[data-part=size] { border-radius: 3px; }
 .wall-handle[data-part=bend] { border-radius: 60% 60% 3px 3px; background: #dce9ff; }
 .wall-handle[hidden] { display: none; }
 #host-actions { display: inline-flex; align-items: center; gap: 6px; }   /* a host page's own buttons (#409) */
