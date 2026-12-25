@@ -44,14 +44,22 @@ export function matchEntries(before: any[], after: any[]): [number, number][] {
     const id = identity(before[i]), j = id ? named.get(id) : undefined;
     if (j !== undefined && right.has(j)) { pairs.push([i, j]); take(i, j); }
   }
+  // a room that got an id (an edit gives it one) still has its key
+  const key = (v: any) => (isObj(v) && typeof v.key === 'string' ? v.key : null);
+  for (const i of [...left]) {
+    const k = key(before[i]), j = k === null ? undefined : [...right].find((x) => key(after[x]) === k && !(before[i].id && after[x].id));
+    if (j !== undefined) { pairs.push([i, j]); take(i, j); }
+  }
   // the most alike of the rest; in a big rewrite, in order
   const even = left.size === right.size;
-  const may = (i: number, j: number) => !identity(before[i]) && !identity(after[j]) && before[i]?.type === after[j]?.type;
+  const may = (i: number, j: number) => !(identity(before[i]) && identity(after[j])) && before[i]?.type === after[j]?.type;
+  const oneNamed = (i: number, j: number) => !!identity(before[i]) !== !!identity(after[j]);
   if (left.size * right.size <= 10000) {
     const scored: [number, number, number][] = [];
     for (const i of left) for (const j of right) {
       if (!may(i, j)) continue;
       const score = alike(before[i], after[j]);
+      if (oneNamed(i, j) && score < 0.5) continue;           // it got an id or lost it; otherwise it must be much the same
       // nothing in common is one thing gone and another come, unless the counts say each was changed
       if (score > 0 || even) scored.push([score - Math.abs(i - j) * 1e-6, i, j]);
     }

@@ -689,13 +689,26 @@ details.adv .path { font-size: 12px; }
 .auto-row + .auto-row { border-top: 1px solid var(--line); padding-top: 4px; }
 .auto-ask { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
 .auto-ask p { flex: 1 0 100%; font-weight: 600; }
-.auto-problems { margin: 6px 0; padding-left: 18px; font-size: 12px; color: #a15c00; }
 .auto-result .auto-row { flex-direction: row; flex-wrap: wrap; gap: 4px; }
 .auto-result .auto-row + .auto-row, .auto-result p + .auto-row { border-top: 0; }
 .auto-lines { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 2px; }
 .auto-lines button { width: 100%; text-align: left; font-size: 12px; font-variant-numeric: tabular-nums; }
 .auto-lines button.on { background: var(--btn-on); color: #fff; }
-.auto-yaml { width: 100%; box-sizing: border-box; font: 11px monospace; }
+.auto-yaml { box-sizing: border-box; max-width: 100%; max-height: 260px; overflow: auto; margin: 4px 0; padding: 6px; font: 11px monospace; background: var(--btn); border-radius: 6px; user-select: text; }
+.auto-sentence { position: sticky; top: -10px; z-index: 1; background: var(--panel); border-block: 1px solid var(--line); padding: 6px 0; overflow-wrap: anywhere; }
+.render-auto .auto-problem { margin: 4px 0; font-size: 12px; font-weight: 600; color: var(--warn); }
+.auto-fold { margin: 4px 0; font-size: 12px; }
+.auto-fold code { display: block; overflow-wrap: anywhere; user-select: text; margin: 2px 0 6px; }
+.auto-fold ol { margin: 4px 0; padding-left: 18px; }
+.auto-kept, .auto-compare ul { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 6px; font-size: 12px; }
+.auto-kept > li > button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.auto-kept > li > button[aria-current] { font-weight: 700; }
+.auto-tools { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.auto-tools button { font-size: 11px; }
+.auto-badge { position: absolute; left: 12px; bottom: 12px; z-index: 6; max-width: min(360px, calc(100% - 340px)); background: var(--panel); border: 2px solid var(--warn); border-radius: 10px; padding: 6px 10px; font-size: 13px; pointer-events: none; }
+.auto-badge[hidden] { display: none; }
+.auto-badge small { display: block; }
+@container vp (max-width: 700px) { .auto-badge { bottom: auto; top: 64px; right: 12px; max-width: none; z-index: 9; } }
 .render-list { display: grid; gap: 1px; }
 .render-list .r { display: flex; align-items: center; gap: 6px; padding: 3px 2px; border-radius: 6px; }
 .render-list .r:hover { background: var(--btn); }
@@ -772,6 +785,20 @@ details.adv .path { font-size: 12px; }
 .render-inspect th { color: var(--muted); font-weight: 500; width: 40%; }
 .render-inspect .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .render-inspect input[type=range] { flex: 1; accent-color: var(--btn-on); }
+/* "Why did this change?" (#284): recorded, probable and unknown differ in mark, word and edge, not only in colour */
+.render-why { margin: 6px 0 8px; }
+.render-why ol { list-style: none; margin: 8px 0 0; padding: 0; }
+.render-why li { border-left: 3px solid var(--line); padding: 0 0 0 8px; margin: 0 0 10px; }
+.render-why li[data-why=recorded] { border-left-color: var(--btn-on); }
+.render-why li[data-why=probable] { border-left-style: dashed; border-left-color: var(--muted); }
+.render-why li[data-why=unknown], .render-why li[data-why=gap] { border-left-style: dotted; border-left-color: var(--muted); }
+.render-why .head { display: flex; flex-wrap: wrap; gap: 2px 8px; justify-content: space-between; font-weight: 600; }
+.render-why .tag { font-weight: 500; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.render-why li[data-why=recorded] .tag { color: inherit; }
+.render-why p { margin: 3px 0 0; line-height: 1.4; }
+.render-why .keep { white-space: nowrap; }
+.render-why button.link { border: 0; background: none; padding: 0; color: var(--link); text-decoration: underline; font: inherit; text-align: left; }
+@container vp (max-width: 700px) { .render-inspect { left: 12px; right: 12px; bottom: 12px; width: auto; max-height: 45%; } .render-why button.link { padding: 6px 0; } }
 .render-dialog { border: 0; border-radius: 14px; padding: 14px 18px; max-width: 440px; box-shadow: 0 10px 40px #0006; background: var(--panel); color: inherit; }
 .render-dialog h3 { margin: 0 0 8px; }
 .render-dialog h5 { margin: 10px 0 4px; font-size: 11px; color: var(--muted); text-transform: uppercase; }
@@ -1330,6 +1357,10 @@ body:has(#room-ask) #toast { bottom: auto; top: 58px; }
 .ask-dialog label { display: block; margin: 0 0 4px; }
 .ask-dialog input[type=text] { width: 100%; box-sizing: border-box; }
 .ask-dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.import-report { width: min(34em, 94vw); overflow-wrap: anywhere; }
+.import-report h4 { margin: 14px 0 4px; font-size: 14px; }
+.import-report ul { margin: 0; padding-left: 1.2em; color: var(--muted); }
+.import-report li { margin: 0 0 4px; }
 .ask-dialog .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
 
 /* the display buttons' own tip (#581, display-tips.ts) */

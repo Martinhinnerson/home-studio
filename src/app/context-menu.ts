@@ -16,6 +16,7 @@ import * as actions from './selection-actions.ts';
 import { visibleObjects } from './selection-draw.ts';
 import { refOf } from './selection-set.ts';
 import { startWallEdit } from './tool-wall-edit.ts';
+import { automatable } from './automation-start.ts';
 import { t } from './i18n.ts';
 import { keyText, written } from './shortcuts.ts';
 import { canMakeComponent, makeComponentFromSelection } from './component-actions.ts';
@@ -35,6 +36,8 @@ export interface MenuDeps {
   paste: null | ((at: PointerEvent | null) => void);
   canPaste: () => boolean;
   measure: () => void;
+  /** start an automation draft from the selected thing (#286) */
+  automate: () => void;
   properties: () => void;
   mergeRoom: () => void;
   splitRoom: () => void;
@@ -107,6 +110,7 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
       thisRoom: !!s && isIsolated(ed, s),
       canPaste: deps.canPaste(),
       atPoint: !!at,
+      automatable: on === 'selection' && sels.length === 1 && automatable(ed, s!),
       componentable: on === 'selection' && canMakeComponent(ed),
     };
   }
@@ -145,6 +149,7 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
       case 'lock': return { label: t('Lock'), key: keyText('sel:lock'), run: () => deps.selectionAction('lock') };
       case 'unlock': return { label: t('Unlock'), key: keyText('sel:lock'), run: () => deps.selectionAction('lock') };
       case 'make-component': return { label: t('Make a component from this…'), run: () => { void makeComponentFromSelection(ed); } };
+      case 'automate': return { label: t('Automation with this…'), run: deps.automate };
       case 'frame': return { label: t('Fit the selection'), key: keyText('fit-selection'), run: deps.fitSelection };
       default: return { label: t('Properties'), run: deps.properties };
     }

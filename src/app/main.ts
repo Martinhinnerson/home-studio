@@ -100,6 +100,7 @@ import { type Clip, copySelection, deleteSelection, keepVisible, pasteClip, past
 import { SelectionBar } from './selection-bar.ts';
 import { wallClash } from './wall-clash.ts';
 import { mountContextMenu, type ContextMenu } from './context-menu.ts';
+import { automationStart } from './automation-start.ts';
 import { exitRoom, frameRoom, mountRoomView } from './room-view.ts';
 import type { OpeningTool } from './tool-openings.ts';
 import { installPaletteDrop } from './palette-import.ts';
@@ -124,6 +125,7 @@ import { beforeSave } from './versions-store.ts';
 import { watchDisk } from './disk-watch.ts';
 import { mountCameraBack } from './camera-back.ts';
 import { HistoryFlash } from './history-flash.ts';
+import { mountAlternatives, openAlternatives } from './alternatives-panel.ts';
 import { mountHistoryList } from './history-list-ui.ts';
 import { canImportFolder, importFolder } from './folder-import.ts';
 import { askPosition, exportArchive, hasPosition } from './project-export.ts';
@@ -326,6 +328,7 @@ const audioView = new AudioView(ed, () => audioOn);      // #325: a selected spe
   ed.overlay.beforePlace = () => { rooms?.(); if (vp.site && vp.drafting) names.place(vp.drawn, vp.metresPerPixel()); };
 }
 function showRooms(): void {
+  if (ed.alternative && !ed.asTrial) return ed.asDrawn(showRooms);      // #388
   // Each view shows only its own toggles; the view switcher never changes.
   drawing.hidden = vp.mode !== 'plan';
   $('#show-layers').hidden = !vp.drafting || vp.site || vp.roof;
@@ -361,6 +364,7 @@ function showRooms(): void {
 // --- dimensions of the selected wall and the scale bar (P07): display only, never an edit ----------
 let dimsScale = 0;
 function showDims(): void {
+  if (ed.alternative && !ed.asTrial) return ed.asDrawn(showDims);
   ed.overlay.set('dims', null);
   ed.overlay.clearLabels('dim:');
   dimsScale = showDimensions(ed, dimsOn);
@@ -446,17 +450,20 @@ const toolAtLevel = (name: string) => !(vp.site ? FLOOR_TOOLS : SITE_TOOLS).incl
 function showToolLevel(): void {
   for (const b of document.querySelectorAll<HTMLElement>('#tools [data-level]')) b.hidden = b.dataset.level !== (vp.site ? 'site' : 'floor');
 }
+/** The house whose floors, roofs and plot are on screen: an alternative's own while one is shown (#388). */
+const onScreen = () => (ed.alternative ? ed.drawnHouse : ed.house);
 /** Frame the whole garden at the Site level, else the floor. */
 function fitView(): void {
-  if (!vp.site || !ed.house) {
+  const house = onScreen();
+  if (!vp.site || !house) {
     const image = underlay.shownOutline;             // a shown plan image is part of what Fit frames (#377)
     if (!image) return vp.frame();
     const box = vp.modelBox(true);
     for (const [x, y] of image) box.expandByPoint(new THREE.Vector3(x, y, vp.floorZ()));
     return vp.frame(box);
   }
-  let [x0, y0, x1, y1] = siteBounds(ed.house);
-  for (const [x, y] of ed.house.site.parcel?.outline ?? []) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+  let [x0, y0, x1, y1] = siteBounds(house);
+  for (const [x, y] of house.site.parcel?.outline ?? []) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
   vp.frame(new THREE.Box3(new THREE.Vector3(x0, y0, 0), new THREE.Vector3(x1, y1, 3)));
 }
 // The Site level has a camera of its own (#569): the whole plot the first time a view mode is shown there, then as
@@ -480,7 +487,7 @@ function setSite(): void {
   const keep = ['select', 'paint', 'measure'].includes(tool.name) ? tool.name : 'select';
   tool.deactivate();
   vp.setSite(true);
-  vp.siteZ = ed.house?.site.grade ?? 0;
+  vp.siteZ = onScreen()?.site.grade ?? 0;
   ed.select(null);
   showToolLevel();
   tool = tools.select;
@@ -499,6 +506,7 @@ function setTool(name: string): void {
   if (name === 'move') name = 'select';      // one tool since #360; old links and habits still work
   const next = tools[name];
   if (!next || !toolAtLevel(name)) return;
+  if (name !== 'select' && ed.lookOnly()) return;             // an alternative is only looked at (#388)
   if (vp.roof && !ROOF_TOOLS.includes(name)) setFloor(vp.floor);   // it needs a floor: the top one, under the roof
   cancelPointer();
   revealedLayer = '';
@@ -576,6 +584,7 @@ $('#delete').onclick = removeSelection;
 /** Ctrl/⌘ with C, V or D (#360). False leaves the key to the browser: text that is marked, or nothing to paste. */
 let clip: Clip | null = null;
 function clipboardKey(k: string): boolean {
+  if (ed.lookOnly()) return true;
   if (k === 'c') {
     if (!ed.selection || String(getSelection() ?? '')) return false;
     clip = copySelection(ed) ?? clip;
@@ -786,9 +795,9 @@ function openLevel(building: string | null, open: () => void, frame = () => vp.f
 /** The roof level (#423), the floor list's entry over the top floor: the floor under it stays the viewed one.
  *  It is one level for the whole house; `building` is the one it was opened from, framed and listed first (#598). */
 function setRoof(building = vp.roof ? vp.roofBuilding : buildingAt(vp.floors, vp.floor)): void {
-  const i = vp.floors.findIndex((f) => f.id === ed.house?.roofLevel?.on);
+  const house = onScreen(), i = vp.floors.findIndex((f) => f.id === house?.roofLevel?.on);
   if (i < 0 || (vp.roof && vp.roofBuilding === building)) return;
-  const frameRoofs = () => { if (ed.house && manyBuildings(vp.floors)) vp.frame(roofBox(ed.house, building)); };
+  const frameRoofs = () => { if (house && manyBuildings(vp.floors)) vp.frame(roofBox(house, building)); };
   if (vp.roof) {                                            // from one building's roofs to another's
     vp.roofBuilding = building;
     vp.updateVisibility();
@@ -825,7 +834,7 @@ function renderFloors(): void {
   if (!vp.floors.length) return updateFloorChip();
   // Like a lift panel: the highest floor on top.
   el.append(h('span', { class: 'lbl' }, t('Floor')));
-  const level = ed.house?.roofLevel;
+  const level = onScreen()?.roofLevel;
   if (vp.roof && level) {                                   // floors may have changed under the roof
     const on = vp.floors.findIndex((f) => f.id === level.on);
     if (on >= 0 && on !== vp.floor) vp.changeFloor(on);
@@ -964,13 +973,13 @@ function status(): void {
   if (ed.error) { hint.textContent = t('House file: {error}', { error: ed.error }); hint.className = 'error'; }
   else hint.className = note?.tool === tool.name ? note.kind : '';
   ($('#delete') as HTMLButtonElement).disabled = !ed.selection;
-  ($('#undo') as HTMLButtonElement).disabled = !ed.history.canUndo;
-  ($('#redo') as HTMLButtonElement).disabled = !ed.history.canRedo;
+  ($('#undo') as HTMLButtonElement).disabled = !ed.history.canUndo || !!ed.alternative;
+  ($('#redo') as HTMLButtonElement).disabled = !ed.history.canRedo || !!ed.alternative;
   document.title = `${ed.dirty ? '• ' : ''}${ed.raw?.house ?? 'home-studio'} — home-studio`;
   // The start screen: no tools, no view controls until there is a house.
   $('#empty').classList.toggle('hidden', !!ed.doc);
   document.body.classList.toggle('no-house', !ed.doc);
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) b.disabled = !ed.doc;
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) b.disabled = !ed.doc || (!!ed.alternative && b.dataset.tool !== 'select');
 }
 // #482: the canvas from the keyboard, and the selection said aloud (canvas-keys.ts)
 const canvasKeys = mountCanvasKeys(ed, {
@@ -992,6 +1001,7 @@ const contextMenu: ContextMenu = mountContextMenu(ed, {
   canPaste: () => !!clip,
   paste: (at) => { if (at) hovered = at; clipboardKey('v'); },
   measure: () => setTool('measure'),
+  automate: () => { const got = automationStart(ed); if (typeof got === 'string') render.automate(got); else ed.toast(got.why); },
   properties: () => panel.setTab('properties'),
   mergeRoom: () => {
     const s = ed.selection, room: any = s?.kind === 'room' ? ed.doc?.get(s.path) : null;
@@ -1021,7 +1031,7 @@ function showMissing(): void {
 useCommands({
   ed,
   list: () => commandList({ ed, tool: () => tool.name, setSite, setRoof: () => setRoof(), setFloor, setTool, fit: fitView, clipboard: clipboardKey,
-    canPaste: () => !!clip && !vp.roof, showMissing, context: contextMenu, selectionBar }),
+    canPaste: () => !!clip && !vp.roof, showMissing, automations: () => render.automate(), context: contextMenu, selectionBar }),
   opened: (redraw) => void fillRenovationMenu().then(redraw),
 });
 onToolNote(() => status());
@@ -1375,11 +1385,11 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (!ed.selection) exitRoom(ed); else ed.select(null); return; }
   if ((e.key === 'PageUp' || e.key === 'PageDown') && manyBuildings(vp.floors)) {      // inside the building (#598)
     const to = stepLevel(vp.floors, { site: vp.site, roof: vp.roof, floor: vp.floor, roofBuilding: vp.roofBuilding },
-      e.key === 'PageUp' ? 1 : -1, !!ed.house?.roofLevel);
+      e.key === 'PageUp' ? 1 : -1, !!onScreen()?.roofLevel);
     if (to?.to === 'floor') setFloor(to.floor); else if (to?.to === 'roof') setRoof(to.building); else if (to) setSite();
     return;
   }
-  if (e.key === 'PageUp') { if (!vp.site && vp.floor === vp.floors.length - 1 && ed.house?.roofLevel) setRoof(); else setFloor(vp.site ? vp.floors.length - 1 : vp.floor + 1); return; }
+  if (e.key === 'PageUp') { if (!vp.site && vp.floor === vp.floors.length - 1 && onScreen()?.roofLevel) setRoof(); else setFloor(vp.site ? vp.floors.length - 1 : vp.floor + 1); return; }
   if (e.key === 'PageDown') { if (vp.roof) setFloor(vp.floor); else if (!vp.site && vp.floor === 0) setSite(); else setFloor(vp.floor - 1); return; }
   if (e.key === 'Home') return vp.frame(vp.modelBox());
   if ((k === 'r' || k === 'x') && ed.selected.length > 1) return ed.toast(k === 'r' ? t('Turn several pieces of furniture with the Select tool{key}, then press R.', { key: inBrackets('tool:select') }) : t('Select one door to flip it.'));
@@ -1404,7 +1414,7 @@ async function confirmDiscard(): Promise<boolean> {
 let typing: EventTarget | null = null;       // a field with something typed in it that is not taken yet
 addEventListener('input', (e) => { typing = e.target; }, true);
 for (const done of ['change', 'focusout']) addEventListener(done, () => { typing = null; }, true);
-const disk = watchDisk(ed, $('#work'), () => !!downAt || ed.saving || !!tool.guidance?.cancel || !!document.querySelector('dialog[open]')
+const disk = watchDisk(ed, $('#work'), () => !!downAt || !!ed.alternative || ed.saving || !!tool.guidance?.cancel || !!document.querySelector('dialog[open]')
   || (!!typing && typing === document.activeElement));
 function loadText(text: string, source: files.Source, view: ViewMode = 'floor', dirty = false): boolean {
   try {
@@ -1465,9 +1475,30 @@ async function openFile(): Promise<void> {
   if (!await confirmDiscard()) return;
   try {
     const r = await files.openFile();
-    if (r) openHouse(r);
+    if (r && 'foreign' in r) await openForeign(r.foreign);
+    else if (r) openHouse(r);
   } catch (e) { ed.toast((e as Error).message); }
 }
+
+/** A Live Home 3D project (#504), picked or dropped: an unsaved new house, and what became of the drawing. It is read
+ *  and checked before the open house is replaced. */
+async function openForeign(file: File, ask = false): Promise<void> {
+  const { readForeign, foreignReport } = await import('./livehome-open.ts');
+  const made = await readForeign(file);
+  if (ask && !await confirmDiscard()) return;
+  if (!loadText(made.text, { name: 'house.yaml', label: made.name, handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan', true)) return;
+  ed.drafts.update(ed.doc!.toString(), ed.source, ed.base);   // closing the tab keeps it
+  foreignReport(made);
+}
+// before the drawing's own drop (a .glb) and the palettes' see the file
+document.addEventListener('drop', (ev) => {
+  const file = [...(ev.dataTransfer?.files ?? [])].find((f) => files.FOREIGN_FILE.test(f.name));
+  if (!file) return;
+  ev.preventDefault();
+  ev.stopImmediatePropagation();
+  vpEl.classList.remove('file-over');
+  if (!document.querySelector('dialog[open]')) void openForeign(file, true).catch((e) => ed.toast((e as Error).message));
+}, true);
 
 // --- the File menu --------------------------------------------------------------------------------
 const fileButton = $('#file-button'), fileMenu = $('#file-menu');
@@ -1584,7 +1615,8 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
     if (source && (outcome === 'written' || outcome === 'downloaded')) void keepUnderlayImages(ed, source, outcome).catch((e) => ed.toast(t('Could not check the house\'s files: {n}', { n: (e as Error).message })));
     // saved under a new file: that is now the one to reopen
     if (source && outcome === 'written' && ed.source && ed.source.handle !== source.handle && source.label !== PRACTICE_LABEL) remember(ed.source, doc!.toString());
-    if (outcome === 'written') ed.toast(ed.dirty ? t('Saved snapshot. Newer edits are unsaved.') : t('Saved {name}', { name: ed.source!.name }));
+    if (outcome === 'written' && ed.alternative) ed.toast(t('Saved your house in {file}. “{name}” is only shown and is not in it.', { file: ed.source!.name, name: ed.alternative }));
+    else if (outcome === 'written') ed.toast(ed.dirty ? t('Saved snapshot. Newer edits are unsaved.') : t('Saved {name}', { name: ed.source!.name }));
     if (outcome === 'downloaded') ed.toast(t('Download requested. Check your downloads before closing.'));
     if (outcome === 'busy') ed.toast(t('Save already in progress. Try again when it finishes.'));
   } catch (e) {
@@ -1657,6 +1689,11 @@ $('#menu-renovation').onclick = () => {
   cancelPointer();
   fileButton.focus();      // closing the view returns focus here
   void import('./renovation-view.ts').then((m) => m.renovationDialog(ed));
+};
+$('#menu-alternatives').onclick = () => {
+  if (!panel.commitPending()) return;
+  if (!ed.doc) return ed.toast(t('Open a house first.'));
+  openAlternatives(ed);
 };
 $('#menu-measure').onclick = () => { if (panel.commitPending()) openMeasurePanel(ed, () => panel.commitPending()); };
 $('#menu-assets').onclick = () => { if (panel.commitPending()) void showAssets(ed); };
@@ -1772,6 +1809,13 @@ mountNorthNeedle(ed);          // #603
 const cameraBack = mountCameraBack(ed, $<HTMLButtonElement>('#camera-back'), $<HTMLButtonElement>('#camera-forward'),     // #347
   { setView, goTo: goToLevel, rendering: () => render.active });
 Object.assign((window as any).studio, { historyFlash, cameraBack });
+mountAlternatives(ed, $('#work'), {        // #388
+  /** before one is drawn: what is half done is put to rest, and the editor's own view is on screen */
+  ready: () => { cancelPointer(); render.leave(); exitRoom(ed); setTool('select'); },
+  house: () => { if (vp.site || vp.roof) setFloor(vp.floor); panel.setTab('house'); },
+  point: (c, was, is) => historyFlash.point(c, was, is),
+  redraw: () => panel.render(),
+});
 placeGuideView(ed).setFloor = setFloor;    // "Place devices" (#420) shows the floor a device is suggested on
 mountFirstRoomCard(ed);                    // "Add your first room" on an empty floor (#402)
 mountLesson({ ed, setTool, setView, furniture: openFurniture,

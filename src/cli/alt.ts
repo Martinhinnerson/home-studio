@@ -5,16 +5,14 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parse } from 'yaml';
-import { applyUnlocks, certaintyCheck, parseUnlock, refusalText } from '../core/certainty.ts';
-import { HouseDocument } from '../core/document.ts';
+import { adoptionRefusal, assertAdoptable, originalAlt, planAdoption, takeOnto } from '../core/adopt.ts';
 import { loadHouse } from '../core/index.ts';
-import { AltError, ALT_NAME, altDir, carryIds, mergeAlt, stampIds, parseAlt, stringifyAlt, type Alternative, type MergeResult } from '../core/alternatives.ts';
+import { AltError, ALT_NAME, altDir, carryIds, stampIds, parseAlt, stringifyAlt, type Alternative, type MergeResult } from '../core/alternatives.ts';
 import { compareAlts, comparisonTable, metricsOf, type Costs } from '../core/compare-alts.ts';
 import { stageCommands } from '../app/commands.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
 import { recordRevision } from './inspect.ts';
 import { violationsOf } from './query.ts';
-import { pending } from '../core/capture-suggest.ts';
 import { autoSnapshot } from '../io/snapshots.ts';
 
 const HELP = `usage:
@@ -93,56 +91,47 @@ export async function listAlts(house: string) {
   const revision = digest(await readFile(house));
   const names = existsSync(altDir(house)) ? (await readdir(altDir(house))).filter((f) => f.endsWith('.yaml')).map((f) => f.slice(0, -5)).sort() : [];
   const out = [];
-  for (const n of names) { const a = await loadAlt(house, n); out.push({ name: n, created: a.created, base: a.base.revision, stale: a.base.revision !== revision, ...(a.adopted ? { adopted: a.adopted } : {}) }); }
+  for (const n of names) { const a = await loadAlt(house, n); out.push({ name: n, ...(a.title ? { title: a.title } : {}), ...(a.copy ? { copy: true } : {}), created: a.created, base: a.base.revision, stale: a.base.revision !== revision, ...(a.adopted ? { adopted: a.adopted } : {}) }); }
   return { revision, alternatives: out };
 }
 
 /** What adopting would do now. Writes nothing. */
 export async function planAdopt(house: string, name: string, only?: string[]) {
   const a = await loadAlt(house, name), bytes = await readFile(house), current = bytes.toString('utf8');
-  const merge: MergeResult = mergeAlt(a.base.text, altText(a), current, { only });
+  const merge: MergeResult = takeOnto(a, altText(a), current, { only });
   return { a, bytes, current, revision: digest(bytes), merge };
 }
 
 export interface AdoptOpts { only?: string[]; unlock?: string[]; reconfirm?: boolean }
 export interface AdoptResult { alternative: string; mode: MergeResult['mode']; baseRevision: string; revision: string; changes: MergeResult['changes']; conflicts: MergeResult['conflicts']; written: boolean; dryRun?: boolean; note?: string; newRevision?: string; original?: string; remaining?: MergeResult['changes']; refused?: string }
 export async function adoptAlt(house: string, name: string, write = true, o: AdoptOpts = {}): Promise<AdoptResult> {
-  const { a, bytes, current, revision, merge } = await planAdopt(house, name, o.only);
-  const cap = (a as any).capture;   // a capture alternative (#261) is adopted only once its uncertain dimensions are confirmed
-  if (write && cap && pending(cap).length) throw new AltError(`alternative '${name}' has ${pending(cap).length} unconfirmed capture dimension(s): ${pending(cap).map((d) => d.id).join(', ')} (capture confirm)`, 'conflict');
-  // a trial layout (#312) was compared on its base only: it is never rebased onto a house that changed since
-  if (a.trial && a.base.revision !== revision) throw new AltError(`trial ${a.trial.set}/${a.trial.layout} was made from revision ${a.base.revision} and the house is now ${revision}; nothing was written. Run the trials again from the current revision`, 'stale');
-  const chosen = o.only?.length ? merge.changes.filter((c) => !merge.skipped?.some((s) => s.key === c.key)) : merge.changes;
-  const base = { alternative: name, mode: merge.mode, baseRevision: a.base.revision, revision, changes: chosen, conflicts: merge.conflicts, ...(merge.skipped ? { remaining: merge.skipped } : {}) };
-  if (merge.mode === 'conflict') return { ...base, written: false };
-  if (merge.text === current) return { ...base, written: false, note: 'nothing to adopt: the house already matches' };
-  // confirmed measurements (#362): the alternative may not change one unless it is unlocked (the same guard as an edit)
-  let text = merge.text!;
-  const cert = certaintyCheck(parse(current), parse(text), (o.unlock ?? []).map((u) => parseUnlock(u, !!o.reconfirm)));
-  if (cert.violations.length) {
-    if (write) throw new AltError(refusalText(cert).replace('edit --unlock', 'alt adopt --unlock'), 'conflict');
-    return { ...base, written: false, dryRun: true, refused: refusalText(cert).replace('edit --unlock', 'alt adopt --unlock') };
+  const a = await loadAlt(house, name), bytes = await readFile(house), current = bytes.toString('utf8'), revision = digest(bytes);
+  assertAdoptable(a, revision, write);
+  const plan = planAdoption(a, altText(a), current, o), { merge } = plan;
+  const base = { alternative: name, mode: merge.mode, baseRevision: a.base.revision, revision, changes: plan.changes, conflicts: merge.conflicts, ...(merge.skipped ? { remaining: merge.skipped } : {}) };
+  if (plan.outcome === 'conflict') return { ...base, written: false };
+  if (plan.outcome === 'same') return { ...base, written: false, note: 'nothing to adopt: the house already matches' };
+  if (plan.outcome === 'refused') {
+    if (write) throw new AltError(adoptionRefusal(plan), 'conflict');
+    return { ...base, written: false, dryRun: true, refused: adoptionRefusal(plan) };
   }
-  if (cert.unlocked.length) { const d = HouseDocument.parse(text); applyUnlocks(d, cert); text = d.toString(); }
+  const text = plan.text!;
   loadHouse(text, { dir: dirname(house), lenient: true });
   if (!write) return { ...base, written: false, dryRun: true };
   const snap = autoSnapshot(house, 'before-adopt');
   if (snap.error) console.warn(`snapshot before adopt failed: ${snap.error}`);
-  const day = new Date().toISOString().slice(0, 10);
-  let keep = `original-${day}`;
-  for (let n = 2; existsSync(altPath(house, keep)); n++) keep = `original-${day}-${n}`;
-  const newRev = digest(text);
-  await saveAlt(house, { name: keep, created: new Date().toISOString(), base: { revision: newRev, text }, text: current });
+  const original = originalAlt(current, text, (n) => existsSync(altPath(house, n))), keep = original.name, newRev = original.base.revision;
+  await saveAlt(house, original);
   await commitHouse(house, bytes, text);
   recordRevision(house, text, newRev);
   const at = new Date().toISOString();
   let rest: string | null = null;
   if (merge.skipped?.length) {   // what was not taken stays an alternative, rebased on the house as it now is
-    const left = mergeAlt(a.base.text, altText(a), text, { only: merge.skipped.map((c) => c.key) });
+    const left = takeOnto(a, altText(a), text, { only: merge.skipped.map((c) => c.key) });
     if (left.mode !== 'conflict' && left.text) rest = left.text;
   }
   if (merge.skipped?.length) {
-    const { ops: _o, text: _t, ...keepRest } = a;
+    const { ops: _o, text: _t, copy: _c, ...keepRest } = a;
     await saveAlt(house, rest != null
       ? { ...keepRest, base: { revision: newRev, text }, text: rest, partial: { at, revision: newRev, adopted: o.only! } }
       : { ...a, partial: { at, revision: newRev, adopted: o.only! } });
@@ -166,10 +155,10 @@ export async function compareCli(house: string, names: string[], costsFile?: str
   for (const n of names) {
     const a = await loadAlt(house, n);
     let text = altText(a);
-    const m = mergeAlt(a.base.text, text, current);
+    const m = takeOnto(a, text, current);
     if (m.mode === 'conflict') notes.push(`${n}: conflicts with edits since its base; compared as it was made`);
     else if (m.mode === 'rebased') text = m.text!;
-    if (a.base.revision !== digest(current) && m.mode === 'direct') notes.push(`${n}: base is not the current house`);
+    if (a.base.revision !== digest(current) && m.mode === 'direct' && !a.copy) notes.push(`${n}: base is not the current house`);
     entries.push({ name: n, metrics: await metricsFor(house, text, costs) });
   }
   return { comparison: compareAlts(entries), metrics: Object.fromEntries(entries.map((e) => [e.name, e.metrics])), notes };

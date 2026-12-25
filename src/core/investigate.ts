@@ -14,11 +14,15 @@ import { readTraces, fromTrace } from './automation-trace.ts';
 import type { Gap, History } from './playback.ts';
 
 export interface Ctx { id?: string; parent_id?: string | null; user_id?: string | null }
-export interface HistoryEvent { entity: string; state: string; old?: string; at: string; ms: number; ctx: Ctx }
-export interface HistoryInput { history: Record<string, readonly { state: string; at: string; context?: Ctx | string | null }[]>; gaps?: Gap[] }
+export interface HistoryEvent { entity: string; state: string; old?: string; at: string; ms: number; ctx: Ctx; logged?: LoggedCause }
+/** What HA's logbook names as the direct cause of a change when its context id is not known (the logbook leaves the id out). */
+export interface LoggedCause { kind: 'run' | 'state' | 'service' | 'other'; entity?: string; label: string }
+export interface HistoryInput { history: Record<string, readonly { state: string; at: string; context?: Ctx | string | null; logged?: LoggedCause }[]>; gaps?: Gap[] }
+/** A run the logbook recorded. It outlives the trace: HA keeps only an automation's last few traces. */
+export interface LoggedRun { entity: string; name: string; at: string; context: Ctx; source?: string }
 
-export interface NodeRef { id: string; type: 'state' | 'automation' | 'user' | 'entity'; label: string; at?: string; entity?: string; automation?: string }
-export type LinkVia = 'context-id' | 'parent-id' | 'user' | 'trace-trigger' | 'proximity' | 'trace-action';
+export interface NodeRef { id: string; type: 'state' | 'automation' | 'user' | 'entity' | 'service' | 'other'; label: string; at?: string; entity?: string; automation?: string }
+export type LinkVia = 'context-id' | 'parent-id' | 'user' | 'trace-trigger' | 'proximity' | 'trace-action' | 'logbook';
 export interface Link {
   kind: 'recorded' | 'inferred';
   from: NodeRef; to: NodeRef; via: LinkVia;
@@ -27,11 +31,16 @@ export interface Link {
   evidence: string[];
 }
 export interface Place { thing?: string; room?: string; roomName?: string; via?: 'thing' | 'area' }
-export interface Run { id: string; automation: string; name: string; at: string; ms: number; ctx: Ctx; trigger?: string; actions: string[]; triggers: string[]; state?: string; error?: string }
+export interface Run { id: string; automation: string; name: string; at: string; ms: number; ctx: Ctx; trigger?: string; actions: string[]; triggers: string[]; state?: string; error?: string; /** known from the logbook only: the trace is gone */ logged?: true }
 export interface Entry {
   id: string; at: string; type: 'state' | 'automation'; entity?: string; from?: string; to?: string; automation?: string; label: string;
   place: Place; recorded: Link[]; inferred: Link[]; unknown: string[];
+  /** How the recorded chain of a state change ends. */
+  end?: ChainEnd;
 }
+/** user: a person. trigger: what started a run is recorded. no-cause: HA recorded none. trace-gone: a run without its trace,
+ *  so its steps are not known. parent-gone: a parent context that nothing recorded matches. */
+export type ChainEnd = 'user' | 'trigger' | 'no-cause' | 'trace-gone' | 'parent-gone';
 export interface ObjectTimeline { id: string; kind: 'thing' | 'room' | 'unplaced'; name?: string; room?: string; entries: string[] }
 export interface Investigation {
   window: { from?: string; to?: string; windowMs: number };
@@ -46,6 +55,9 @@ export interface WhyResult {
   /** Guesses, kept apart from `recorded`. */
   inferred: Link[];
   unknown: string[];
+  end?: ChainEnd;
+  /** The gap in the recording this change lies in, or came right after. */
+  gap?: { start: string; end: string };
 }
 export interface RoomResult { room: string; name?: string; from: string; to: string; entries: Entry[]; unknown: string[] }
 export interface InvestigateInput {
@@ -54,6 +66,8 @@ export interface InvestigateInput {
   history: HistoryInput;
   /** HA trace objects as automation-trace.ts reads them (list, {traces}, or map by automation id). Optional. */
   traces?: unknown;
+  /** Runs from the logbook; one whose trace is also given is ignored here. */
+  runs?: readonly LoggedRun[];
   from?: string; to?: string;
   /** Proximity window for inferred links (default 2000 ms). */
   windowMs?: number;
@@ -63,6 +77,8 @@ const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const iso = (ms: number) => new Date(ms).toISOString();
 const ctxOf = (c: unknown): Ctx => (typeof c === 'string' ? { id: c } : c && typeof c === 'object' ? { id: (c as Ctx).id ?? undefined, parent_id: (c as Ctx).parent_id ?? null, user_id: (c as Ctx).user_id ?? null } : {});
 export const DEFAULT_WINDOW_MS = 2000;
+/** After a gap things report again: a change this soon after one may really have happened inside it. */
+export const AFTER_GAP_MS = 5 * 60_000;
 const SENSOR = new Set(['binary_sensor', 'sensor', 'person', 'device_tracker', 'button', 'event']);
 const ACTUATOR = new Set(['light', 'switch', 'cover', 'climate', 'fan', 'lock', 'media_player', 'scene', 'script', 'vacuum', 'input_boolean', 'siren', 'humidifier']);
 const domain = (e: string) => e.slice(0, e.indexOf('.'));
@@ -74,7 +90,7 @@ export function historyEvents(h: HistoryInput): HistoryEvent[] {
     const sorted = pts.map((p) => ({ p, ms: Date.parse(p.at) })).filter((x) => Number.isFinite(x.ms)).sort((a, b) => a.ms - b.ms);
     sorted.forEach(({ p, ms }, i) => {
       if (i > 0 && sorted[i - 1].p.state === p.state) return;
-      out.push({ entity, state: p.state, old: i > 0 ? sorted[i - 1].p.state : undefined, at: iso(ms), ms, ctx: ctxOf(p.context) });
+      out.push({ entity, state: p.state, old: i > 0 ? sorted[i - 1].p.state : undefined, at: iso(ms), ms, ctx: ctxOf(p.context), ...(p.logged ? { logged: p.logged } : {}) });
     });
   }
   return out.sort((a, b) => a.ms - b.ms || byStr(a.entity, b.entity));
@@ -98,12 +114,19 @@ const stateNode = (e: HistoryEvent): NodeRef => ({ id: `state:${e.entity}@${e.at
 const runNode = (r: Run): NodeRef => ({ id: r.id, type: 'automation', label: `automation ${r.name}`, at: r.at, automation: r.automation });
 const userNode = (u: string): NodeRef => ({ id: `user:${u}`, type: 'user', label: `user ${u}` });
 
-interface Chain { links: Link[]; origin: WhyResult['origin']; unknown: string[] }
+interface Chain { links: Link[]; origin: WhyResult['origin']; unknown: string[]; end: ChainEnd }
 
 export function investigate(inp: InvestigateInput): Investigation {
   const windowMs = inp.windowMs ?? DEFAULT_WINDOW_MS;
   const all = historyEvents(inp.history);
   const runs = runsFrom(inp.traces);
+  const traced = new Set(runs.map((r) => r.ctx.id).filter(Boolean));
+  for (const l of inp.runs ?? []) {
+    const ms = Date.parse(l.at);
+    if (!Number.isFinite(ms) || (l.context.id && traced.has(l.context.id))) continue;
+    const trig = /^(?:numeric )?state of ([a-z0-9_]+\.[a-z0-9_]+)$/.exec(l.source ?? '')?.[1];
+    runs.push({ id: `run:${l.entity}@${iso(ms)}`, automation: l.entity, name: l.name, at: iso(ms), ms, ctx: ctxOf(l.context), trigger: l.source, actions: [], triggers: trig ? [trig] : [], logged: true });
+  }
   const from = inp.from ? Date.parse(inp.from) : -Infinity, to = inp.to ? Date.parse(inp.to) : Infinity;
   const warnings: string[] = [];
   const g = inp.graph;
@@ -146,7 +169,7 @@ export function investigate(inp: InvestigateInput): Investigation {
     for (let guard = 0; guard < 32; guard++) {
       if (ctx.user_id) {
         links.push({ kind: 'recorded', from: userNode(ctx.user_id), to: node, via: 'user', evidence: [`context.user_id = ${ctx.user_id}${ctx.id ? ` (context ${ctx.id})` : ''}: a person acted, not an automation`] });
-        return { links, origin: 'manual', unknown };
+        return { links, origin: 'manual', unknown, end: 'user' };
       }
       if (ctx.id) {
         const same = isEvent ? (runsByCtx.get(ctx.id) ?? []).filter((r) => r.ms <= ms + 1).sort((a, b) => b.ms - a.ms)[0] : undefined;
@@ -157,15 +180,27 @@ export function investigate(inp: InvestigateInput): Investigation {
         }
       }
       const pid = ctx.parent_id;
+      if (isEvent && node.type === 'state' && !links.length && ev.logged && !(pid && (runsByCtx.has(pid) || eventsByCtx.has(pid)))) {
+        const l = ev.logged;
+        links.push({ kind: 'recorded', from: { id: `logged:${l.entity ?? l.label}`, type: l.kind === 'run' ? 'automation' : l.kind === 'state' ? 'entity' : l.kind, label: l.label, entity: l.entity }, to: node, via: 'logbook',
+          evidence: [`Home Assistant's logbook names ${l.label} as what caused this change`] });
+        return { links, origin: 'trigger', unknown: l.kind === 'run' ? [`no trace of ${l.label} for this change: what started it is not known`] : [], end: l.kind === 'run' ? 'trace-gone' : 'trigger' };
+      }
+      const run0 = node.type === 'automation' ? runs.find((r) => r.id === node.id) : undefined;
+      if (run0?.logged && !pid) {
+        const trig = run0.triggers[0];
+        if (trig) links.push({ kind: 'recorded', from: { id: `entity:${trig}`, type: 'entity', label: `trigger ${trig} (named by the logbook)`, entity: trig }, to: node, via: 'logbook', evidence: [`the logbook entry of ${run0.name} at ${run0.at} says it was triggered by ${run0.trigger}`] });
+        return { links, origin: 'trigger', unknown: [`no trace of the run of ${run0.name} at ${run0.at}: it is no longer kept, so its steps are not known`], end: 'trace-gone' };
+      }
       if (!pid) {
-        if (isEvent && node.type === 'state' && !links.length) return { links, origin: 'no-recorded-cause', unknown: [`no user_id and no parent context: the change was made outside HA's context chain (a physical control, a device or an integration), or by HA itself`] };
+        if (isEvent && node.type === 'state' && !links.length) return { links, origin: 'no-recorded-cause', end: 'no-cause', unknown: [`no user_id and no parent context: the change was made outside HA's context chain (a physical control, a device or an integration), or by HA itself`] };
         if (node.type === 'automation') {
           const run = runs.find((r) => r.id === node.id)!;
           const trig = run.triggers[0];
-          if (trig) { links.push({ kind: 'recorded', from: { id: `entity:${trig}`, type: 'entity', label: `trigger ${trig} (named by the trace)`, entity: trig }, to: node, via: 'trace-trigger', evidence: [`the trace of ${run.name} at ${run.at} names ${trig} as its trigger`] }); return { links, origin: 'trigger', unknown }; }
-          return { links, origin: 'trigger', unknown: [`the run of ${run.name} at ${run.at} has no parent context and its trace names no trigger entity`] };
+          if (trig) { links.push({ kind: 'recorded', from: { id: `entity:${trig}`, type: 'entity', label: `trigger ${trig} (named by the trace)`, entity: trig }, to: node, via: 'trace-trigger', evidence: [`the trace of ${run.name} at ${run.at} names ${trig} as its trigger`] }); return { links, origin: 'trigger', unknown, end: 'trigger' }; }
+          return { links, origin: 'trigger', end: 'trigger', unknown: [`the run of ${run.name} at ${run.at} has no parent context and its trace names no trigger entity`] };
         }
-        return { links, origin: 'no-recorded-cause', unknown };
+        return { links, origin: 'no-recorded-cause', unknown, end: links.length ? 'trigger' : 'no-cause' };
       }
       const pr = (runsByCtx.get(pid) ?? []).filter((r) => r.ms <= ms + 1).sort((a, b) => b.ms - a.ms)[0];
       if (pr && !seen.has(pr.id)) {
@@ -186,9 +221,9 @@ export function investigate(inp: InvestigateInput): Investigation {
         if (trig) links.push({ kind: 'recorded', from: { id: `entity:${trig}`, type: 'entity', label: `trigger ${trig} (named by the trace)`, entity: trig }, to: node, via: 'trace-trigger', evidence: [`the trace of ${run.name} at ${run.at} names ${trig} as its trigger; the state change itself is not in the history`] });
       }
       unknown.push(`parent context ${pid} has no recorded state change or run: its trace may have expired, or the change lies outside the history or in a recorder gap`);
-      return { links, origin: 'unknown', unknown };
+      return { links, origin: 'unknown', unknown, end: 'parent-gone' };
     }
-    return { links, origin: 'unknown', unknown: [...unknown, 'context chain too long or cyclic; stopped'] };
+    return { links, origin: 'unknown', end: 'parent-gone', unknown: [...unknown, 'context chain too long or cyclic; stopped'] };
   };
 
   const inChain = (links: Link[]) => new Set(links.flatMap((l) => [l.from.id, l.to.id]));
@@ -226,7 +261,7 @@ export function investigate(inp: InvestigateInput): Investigation {
     if (ev.ms < from || ev.ms > to) continue;
     const place = placeOf(ev.entity), rec = chainOf(ev);
     entries.push({ id: stateNode(ev).id, at: ev.at, type: 'state', entity: ev.entity, from: ev.old, to: ev.state, label: stateNode(ev).label, place,
-      recorded: rec.links, inferred: inferredFor(ev, rec, place), unknown: rec.unknown });
+      recorded: rec.links, inferred: inferredFor(ev, rec, place), unknown: rec.unknown, end: rec.end });
   }
   for (const r of runs) {
     if (r.ms < from || r.ms > to) continue;
@@ -255,12 +290,16 @@ export function why(inv: Investigation, entity: string, at?: string): WhyResult 
   const cand = inv.entries.filter((e) => e.type === 'state' && e.entity === entity && Date.parse(e.at) <= ms).pop();
   if (!cand) return { entity, at, found: false, recorded: [], origin: 'unknown', inferred: [], unknown: [`no recorded change of ${entity}${at ? ` at or before ${at}` : ''} in the history window`] };
   const unknown = [...cand.unknown];
-  const gap = inv.gaps.find((x) => Date.parse(x.start) <= Date.parse(cand.at) && Date.parse(cand.at) <= Date.parse(x.end));
-  if (gap) unknown.push(`the change lies inside a recorder gap (${gap.start} to ${gap.end}): causes may be missing`);
+  const cms = Date.parse(cand.at);
+  const inside = inv.gaps.find((x) => Date.parse(x.start) <= cms && cms <= Date.parse(x.end));
+  const after = inside ? undefined : inv.gaps.find((x) => Date.parse(x.end) < cms && cms - Date.parse(x.end) <= AFTER_GAP_MS);
+  if (inside) unknown.push(`the change lies inside a recorder gap (${inside.start} to ${inside.end}): causes may be missing`);
+  if (after) unknown.push(`the change came right after a recorder gap (${after.start} to ${after.end}): it may have happened inside it`);
+  const gap = inside ?? after;
   const last = cand.recorded[cand.recorded.length - 1];
   const origin: WhyResult['origin'] = cand.unknown.some((u) => u.startsWith('parent context')) ? 'unknown'
     : last?.via === 'user' ? 'manual' : last ? 'trigger' : 'no-recorded-cause';
-  return { entity, at, found: true, change: cand, recorded: cand.recorded, origin, inferred: cand.inferred, unknown };
+  return { entity, at, found: true, change: cand, recorded: cand.recorded, origin, inferred: cand.inferred, unknown, ...(cand.end ? { end: cand.end } : {}), ...(gap ? { gap } : {}) };
 }
 
 /** What happened in a room (id `floor/key`, key or name) between from and to, in order, each with its links. */

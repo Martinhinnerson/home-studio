@@ -202,7 +202,7 @@ export class RealisticView implements Realistic {
     this.lampKey = key;
     this.shadowsDue = true;
     this.unglow();
-    const house = this.ed.shownHouse;
+    const house = this.ed.alternative ? this.ed.drawnHouse : this.ed.shownHouse;
     const floor = vp.floors[vp.floor]?.id;
     const lamps = k > 0 && house ? houseLamps(house).filter((l) => vp.site || l.floor === floor) : [];
     const target = vp.controls.target;

@@ -12,7 +12,7 @@ import { checkWidenDoor, type IslandResult, type WidenResult } from '../core/fea
 import { confirmedRefusal } from '../core/certainty.ts';
 import { uids } from '../core/normalize.ts';
 import type { Alternative } from '../core/alternatives.ts';
-import { mergeAlt } from '../core/alternatives.ts';
+import { takeOnto } from '../core/adopt.ts';
 import type { Renovation } from '../core/renovation.ts';
 import type { House, P2 } from '../core/spec.ts';
 import { floorScene, rotatedRect, type Poly } from '../geom/clearance.ts';
@@ -341,7 +341,7 @@ export function layoutSection(ed: Editor, rerender: () => void): HTMLElement | n
 
 export function comparisonTable(text: string, a: Alternative, r: Renovation): HTMLElement | null {
   try {
-    const altText = mergeAlt(a.base.text, altHouseText(a), text).text!;
+    const altText = takeOnto(a, altHouseText(a), text).text!;
     const read = (s: string) => ({ house: readText(s), clearance: clearanceCount(s) });
     const rows = compareRows(read(text), read(altText), { wallsDemolished: r.totals.wallsDemolished.length, wallsNew: r.totals.wallsNew.length, openingsRemoved: r.totals.openingsRemoved, openingsAdded: r.totals.openingsAdded });
     return h('div', { class: 'fits-compare' }, h('h3', {}, t('Layout checks')),

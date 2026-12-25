@@ -3,9 +3,9 @@
 // lines a person reads with what each line does to the simulated house. The rule itself is core's: resolveDraft
 // makes it and simulate runs it. Nothing here contacts Home Assistant.
 
-import { findPlace, seconds, type Draft, type ModelIndex, type Problem, type Resolved, type Thing } from '../core/automation-draft.ts';
+import { draftRefs, findPlace, seconds, SWITCHABLE, type Draft, type ModelIndex, type Problem, type Resolved, type Thing } from '../core/automation-draft.ts';
 import { checkCondition, fmt, type SimInput, type SimReport } from '../core/automation-sim.ts';
-import { t } from './i18n.ts';
+import { msg, t, tn } from './i18n.ts';
 
 export type Field = 'motion' | 'contact' | 'button' | 'dark' | 'target';
 export interface Entry { id: string; label: string }
@@ -17,7 +17,7 @@ const unnamed = (x: Thing) => x.name === x.id || /(\.walls\[|\[\d+\]|:[a-z]+:\d+
 const isMotion = (x: Thing) => x.type === 'motion' || x.entities.some((e) => /^binary_sensor\..*(motion|occupancy|presence)/.test(e));
 const isLux = (e: string) => /^sensor\..*(illuminance|lux|light_level)/.test(e);
 const isPlace = (x: Thing) => x.kind === 'room' || x.kind === 'floor';
-const switchable = (x: Thing) => x.type === 'lamp' || x.entities.some((e) => /^(light|switch|fan|input_boolean|media_player)\./.test(e));
+const switchable = (x: Thing) => x.type === 'lamp' || x.entities.some((e) => SWITCHABLE.includes(domain(e)));
 
 function roomOf(ix: ModelIndex, x: Thing): Thing | undefined {
   let p = x.parent ? ix.things.get(x.parent) : undefined;
@@ -64,7 +64,70 @@ export function choices(ix: ModelIndex, cat: Map<string, string>, field: Field):
     .sort((a, b) => order(a) - order(b) || cat.get(a.id)!.localeCompare(cat.get(b.id)!)).map((x) => ({ id: x.id, label: cat.get(x.id)! }));
 }
 
-export type Picked = { id: string } | { ask: Entry[] } | { none: Entry[] };
+/** Why a thing or place of the house cannot be chosen for a field, in words; null when it can. */
+export function whyNot(ix: ModelIndex, cat: Map<string, string>, field: Field, id: string): string | null {
+  if (choices(ix, cat, field).some((e) => e.id === id)) return null;
+  const x = ix.things.get(id), name = cat.get(id) ?? '';
+  if (!x) return t('That is not in the house.');
+  if (isPlace(x)) {
+    switch (field) {
+      case 'motion': return t('{name} has no motion sensor linked to Home Assistant.', { name });
+      case 'contact': return t('{name} has no door or window linked to Home Assistant.', { name });
+      case 'button': return t('{name} is a room. Choose a button.', { name });
+      case 'dark': return t('{name} has no light level sensor linked to Home Assistant.', { name });
+      default: return t('{name} has no lamp linked to Home Assistant.', { name });
+    }
+  }
+  if (!x.entities.length) return t('{name} is not linked to Home Assistant. Link it under Properties first.', { name });
+  switch (field) {
+    case 'motion': return t('{name} does not sense motion.', { name });
+    case 'contact': return t('{name} does not tell when it opens or closes.', { name });
+    case 'button': return t('{name} is not a button.', { name });
+    case 'dark': return t('{name} does not measure light.', { name });
+    default: return t('{name} cannot be turned on or off by a draft. Lights, switches, fans and media players can.', { name });
+  }
+}
+
+/** The things that would fit a field if they were linked: shown beside it, so nobody wonders where they went. */
+export function unlinked(ix: ModelIndex, cat: Map<string, string>, field: Field): Entry[] {
+  const kind: Record<Field, (x: Thing) => boolean> = {
+    motion: (x) => x.type === 'motion', contact: (x) => x.kind === 'opening' && x.type !== 'open', button: (x) => x.type === 'device', dark: () => false, target: (x) => x.type === 'lamp',
+  };
+  return [...ix.things.values()].filter((x) => !x.entities.length && kind[field](x)).map((x) => ({ id: x.id, label: cat.get(x.id)! })).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** What a draft names, so that something removed later is still called what it was. */
+export function keepNames(d: Draft, ix: ModelIndex, cat: Map<string, string>): void {
+  const names: Record<string, string> = {};
+  for (const { ref } of draftRefs(d)) {
+    const x = ix.things.get(ref), name = x ? (unnamed(x) || x.type === 'motion' ? cat.get(ref)! : x.name) : d.names?.[ref];
+    if (name) names[ref] = name;
+  }
+  if (Object.keys(names).length) d.names = names; else delete d.names;
+}
+
+/** A draft started from one thing or place: what it can start, or what it can switch. A reason when it can do neither. */
+export function startFrom(ix: ModelIndex, cat: Map<string, string>, id: string): { draft: Draft } | { why: string } {
+  const x = ix.things.get(id), can = (f: Field) => choices(ix, cat, f).some((e) => e.id === id);
+  const make = (trigger: Record<string, unknown>, action: Record<string, unknown>, title: string) => ({ draft: { ...emptyDraft(), title, name: slug(title), trigger: [trigger], actions: [action] } });
+  if (!x) return { why: t('That is not in the house.') };
+  const name = cat.get(id)!, room = x.parent && choices(ix, cat, 'target').some((e) => e.id === x.parent) ? x.parent : '';
+  if (isPlace(x)) {
+    if (!can('motion') && !can('target')) return { why: whyNot(ix, cat, 'target', id)! };
+    return make({ motion: can('motion') ? id : '' }, { turn_on: can('target') ? id : '', ...(can('motion') && can('target') ? { for: '5m' } : {}) }, t('Automation: {name}', { name }));
+  }
+  const title = t('Automation: {name}', { name });
+  if (can('motion')) return make({ motion: id }, { turn_on: room, for: '5m' }, title);
+  if (x.type === 'lamp' && can('target')) return make({ motion: choices(ix, cat, 'motion').some((e) => e.id === x.parent) ? x.parent : '' }, { turn_on: id }, title);
+  if (x.kind === 'opening' && can('contact')) return make({ opened: id }, { turn_on: room }, title);
+  if (can('target')) return make({ motion: '' }, { turn_on: id }, title);
+  if (can('button')) return make({ pressed: id }, { turn_on: room }, title);
+  if (can('contact')) return make({ opened: id }, { turn_on: room }, title);
+  return { why: x.entities.length ? t('{name} can neither start an automation nor be switched by one.', { name }) : whyNot(ix, cat, 'target', id)! };
+}
+
+/** `no`: it is in the house but cannot be chosen here, and why. */
+export type Picked = { id: string } | { ask: Entry[] } | { none: Entry[] } | { no: string };
 
 /** What a typed name means for a field: one thing, a question (several), or nothing (with what is close). */
 export function pick(ix: ModelIndex, cat: Map<string, string>, field: Field, text: string): Picked {
@@ -77,8 +140,14 @@ export function pick(ix: ModelIndex, cat: Map<string, string>, field: Field, tex
   if (named.length === 1) return { id: named[0]!.id };
   if (named.length > 1) return { ask: named };
   const found = findPlace(ix, text);
-  if ('id' in found) return cat.has(found.id) ? { id: found.id } : { none: [] };
-  if (found.error === 'ambiguous') return { ask: found.candidates.filter((id) => cat.has(id)).map(entry) };
+  const only = (id: string): Picked => { const no = whyNot(ix, cat, field, id); return no ? { no } : { id }; };
+  if ('id' in found) return cat.has(found.id) ? only(found.id) : { none: [] };
+  const labelled = [...cat].filter(([, l]) => l.toLowerCase() === low);
+  if (labelled.length === 1) return only(labelled[0]![0]);
+  if (found.error === 'ambiguous') {
+    const fits = found.candidates.filter((id) => list.some((e) => e.id === id));
+    return fits.length > 1 ? { ask: fits.map(entry) } : only(fits[0] ?? found.candidates[0]!);
+  }
   const near = low ? list.filter((e) => e.label.toLowerCase().includes(low)).slice(0, 6) : [];
   return near.length ? { ask: near } : { none: list.slice(0, 6) };
 }
@@ -112,9 +181,56 @@ export function problemText(p: Problem, name: string): string {
     case 'unbound': return p.severity === 'warning' ? t('{name} has no Home Assistant entity, so it is left out.', { name }) : t('{name}: nothing here has a Home Assistant entity.', { name });
     case 'empty': return t('{name} has nothing that fits.', { name });
     case 'no-sensor': return t('{name} has no light level sensor.', { name });
+    case 'never': return p.at.startsWith('trigger') ? t('This never happens while the conditions hold, so it never does anything.') : t('These conditions can never all hold at once, so nothing ever happens.');
     case 'unsupported': return p.severity === 'warning' ? t('{name}: some of it cannot be used this way.', { name }) : t('{name} cannot be used this way.', { name });
     default: return t('Something is missing or has a value that does not work.');
   }
+}
+
+// ---- what it does, in one sentence ---------------------------------------------------------------------
+
+/** "5 minutes", "1 hour 30 minutes", in the editor's language. */
+export function duration(v: unknown): string {
+  const all = Math.abs(Math.round(seconds(v)));
+  if (!Number.isFinite(all)) return '…';
+  const h = Math.floor(all / 3600), m = Math.floor(all / 60) % 60, s = all % 60;
+  return [h ? tn(h, '{n} hour', '{n} hours') : '', m ? tn(m, '{n} minute', '{n} minutes') : '', s ? tn(s, '{n} second', '{n} seconds') : ''].filter(Boolean).join(' ') || '…';
+}
+const joined = (parts: string[], last: string) => (parts.length < 2 ? parts.join('') : parts.slice(0, -1).join(', ') + last + parts.at(-1));
+
+function triggerText(s: Record<string, any>, place: (ref: string) => string, room: (ref: string) => boolean): string {
+  const time = s.for === undefined ? '' : duration(s.for);
+  const say = (ref: string, inRoom: string, thing: string) => t(room(ref) ? inRoom : thing, { name: place(ref), time });
+  if (s.sun) {
+    const off = s.offset === undefined ? 0 : seconds(s.offset), v = { time: duration(s.offset) };
+    if (!off) return s.sun === 'sunset' ? t('the sun sets') : t('the sun rises');
+    return s.sun === 'sunset' ? (off < 0 ? t('it is {time} before sunset', v) : t('it is {time} after sunset', v)) : off < 0 ? t('it is {time} before sunrise', v) : t('it is {time} after sunrise', v);
+  }
+  if (s.time !== undefined) return t('the clock says {time}', { time: s.time || '…' });
+  if (s.motion !== undefined) return say(s.motion, msg('there is motion in {name}'), msg('{name} sees motion'));
+  if (s.occupied !== undefined) return time ? say(s.occupied, msg('there has been motion in {name} for {time}'), msg('{name} has seen motion for {time}')) : say(s.occupied, msg('there is motion in {name}'), msg('{name} sees motion'));
+  if (s.vacant !== undefined) return time ? say(s.vacant, msg('there has been no motion in {name} for {time}'), msg('{name} has seen no motion for {time}')) : say(s.vacant, msg('the motion in {name} stops'), msg('{name} no longer sees motion'));
+  if (s.opened !== undefined) return time ? say(s.opened, msg('a door or window in {name} has been open for {time}'), msg('{name} has been open for {time}')) : say(s.opened, msg('a door or window in {name} opens'), msg('{name} opens'));
+  if (s.closed !== undefined) return time ? say(s.closed, msg('a door or window in {name} has been closed for {time}'), msg('{name} has been closed for {time}')) : say(s.closed, msg('a door or window in {name} closes'), msg('{name} closes'));
+  return t('{name} is pressed', { name: place(s.pressed ?? '') });
+}
+
+function actionText(s: Record<string, any>, place: (ref: string) => string, room: (ref: string) => boolean): string {
+  const verb = s.turn_off !== undefined ? 'turn_off' : s.toggle !== undefined ? 'toggle' : 'turn_on';
+  const what = joined(([s[verb]].flat() as string[]).map((ref) => (ref && room(ref) ? t(s.only === 'any' ? msg('what can be switched in {name}') : msg('the lamps in {name}'), { name: place(ref) }) : place(ref))), t(' and '));
+  const base = verb === 'turn_off' ? t('turn off {what}', { what }) : verb === 'toggle' ? t('switch {what} the other way', { what })
+    : s.brightness !== undefined ? t('turn on {what} at {pct}%', { what, pct: s.brightness }) : t('turn on {what}', { what });
+  return s.for === undefined ? base : base + (verb === 'turn_off' ? t(', and on again after {time}', { time: duration(s.for) }) : t(', and off again after {time}', { time: duration(s.for) }));
+}
+
+/** What a draft does, in a sentence. A gap ("…") stands where nothing is chosen yet. `name`: a reference's words. */
+export function sentence(d: Draft, ix: ModelIndex, name: (ref: string) => string): string {
+  const place = (ref: string) => (ref ? name(ref) : '…'), room = (ref: string) => { if (!ref) return true; const x = ix.things.get(ref); return x ? isPlace(x) : /\/|^floor:/.test(ref); };
+  const when = joined(d.trigger.map((s) => triggerText(s, place, room)), t(' or ')), only = joined(d.conditions.map((c) => conditionText(c, place)), t(' and '));
+  const act = joined(d.actions.map((s) => actionText(s, place, room)), t(' and '));
+  const main = only ? t('When {when}, and only if {only}: {act}.', { when, only, act }) : t('When {when}: {act}.', { when, act });
+  if (!d.actions.some((a) => a.for !== undefined)) return main;
+  return main + ' ' + (d.mode === 'single' ? t('If it happens again while waiting, nothing changes.') : t('If it happens again while waiting, the wait starts over.'));
 }
 
 // ---- trying it out -----------------------------------------------------------------------------------
@@ -165,7 +281,7 @@ const hm = (at: string) => at.slice(11, 19).replace(/:00$/, '');
 export function conditionText(c: Record<string, any>, name: (ref: string) => string): string {
   const end = (x: string) => (x === 'sunset' ? t('sunset') : x === 'sunrise' ? t('sunrise') : x);
   if (c.between) return t('it is between {from} and {to}', { from: end(c.between[0]), to: end(c.between[1]) });
-  if (c.dark !== undefined) return t('{name} is darker than {lux} lx', { name: name(c.sensor ?? c.dark), lux: c.below });
+  if (c.dark !== undefined) return t('{name} is darker than {lux} lx', { name: name(c.sensor ?? c.dark), lux: c.below || '…' });
   return c.nobody_home ? t('nobody is home') : t('someone is home');
 }
 
@@ -203,4 +319,21 @@ export function timeline(report: SimReport, input: SimInput, r: Resolved, draft:
     }
   }
   return out;
+}
+
+/** One action of the generated rule beside what the try-out did: `at` null when it never came to it. */
+export interface Compared { rule: string; at: string | null; same: boolean }
+
+/** The rule's own actions, in order, against the last run of the try-out: same things, same way, same waits. */
+export function compare(r: Resolved, lines: Line[], names: (entity: string) => string): Compared[] {
+  const start = lines.map((l) => l.kind).lastIndexOf('trigger');
+  const run = start < 0 ? [] : lines.slice(start + 1).filter((l) => l.kind === 'call' || l.kind === 'wait');
+  return (r.automation.actions as any[]).map((a, i) => {
+    const did = run[i], at = did ? hm(did.at) : null;
+    if (a.delay !== undefined) return { rule: t('Wait {time}', { time: duration(a.delay) }), at, same: did?.kind === 'wait' };
+    const list = (a.target.entity_id as string[]), what = list.map(names).join(', '), service = String(a.action).split('.')[1], pct = a.data?.brightness_pct as number | undefined;
+    const same = did?.kind === 'call' && did.switches.map((x) => x.entity).join() === list.join()
+      && did.switches.every((x) => service === 'toggle' || (x.on === (service === 'turn_on') && x.brightness === pct));
+    return { rule: service === 'turn_off' ? t('Turn off {what}', { what }) : service === 'toggle' ? t('Switch {what} the other way', { what }) : pct ? t('Turn on {what} at {pct}%', { what, pct }) : t('Turn on {what}', { what }), at, same };
+  });
 }

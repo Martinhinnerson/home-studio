@@ -141,20 +141,21 @@ export async function zipEntries(entries: [string, Uint8Array][]): Promise<Uint8
 // --- reading --------------------------------------------------------------------------------------
 export interface Unpacked { manifest: Manifest; files: Map<string, Uint8Array> }
 
-/** Reads and fully validates an archive. Throws ArchiveError before returning anything when a check fails. */
-export async function unpackArchive(bytes: Uint8Array, limits: Partial<ArchiveLimits> = {}): Promise<Unpacked> {
-  const L = { ...DEFAULT_LIMITS, ...limits };
+interface Ent { name: string; method: number; crc: number; csize: number; size: number; off: number }
+
+/** Every entry of a zip, checked against the limits before anything is unpacked. `foreign`: a zip another program wrote
+ *  (entry names need not be UTF-8, and one that looks like a credential is no reason to refuse it: nobody reads it). */
+function zipDirectory(bytes: Uint8Array, L: ArchiveLimits, what: string, foreign = false): { ents: Ent[]; cdOff: number } {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let eocd = -1;
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 65535); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) throw new ArchiveError('not a .hstudio archive (no zip directory)');
+  if (eocd < 0) throw new ArchiveError(`not a ${what} (no zip directory)`);
   const count = dv.getUint16(eocd + 10, true), cdSize = dv.getUint32(eocd + 12, true), cdOff = dv.getUint32(eocd + 16, true);
   if (count === 0xffff || cdSize === 0xffffffff || cdOff === 0xffffffff) throw new ArchiveError('ZIP64 archives are not supported');
   if (dv.getUint16(eocd + 4, true) !== 0) throw new ArchiveError('split archives are not supported');
   if (count > L.maxEntries) throw new ArchiveError(`too many entries (${count}, limit ${L.maxEntries})`);
   if (cdOff + cdSize > eocd) throw new ArchiveError('damaged zip directory');
 
-  interface Ent { name: string; method: number; crc: number; csize: number; size: number; off: number }
   const ents: Ent[] = [];
   let p = cdOff, total = 0;
   const seen = new Set<string>();
@@ -164,14 +165,17 @@ export async function unpackArchive(bytes: Uint8Array, limits: Partial<ArchiveLi
     const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
     if (p + 46 + nlen > eocd) throw new ArchiveError('damaged zip directory');
     let name: string;
-    try { name = td.decode(bytes.subarray(p + 46, p + 46 + nlen)); } catch { throw new ArchiveError('an entry name is not valid UTF-8'); }
+    try { name = td.decode(bytes.subarray(p + 46, p + 46 + nlen)); } catch {
+      if (!foreign) throw new ArchiveError('an entry name is not valid UTF-8');
+      name = new TextDecoder('latin1').decode(bytes.subarray(p + 46, p + 46 + nlen));
+    }
     const e: Ent = { name, method, crc: dv.getUint32(p + 16, true), csize: dv.getUint32(p + 20, true), size: dv.getUint32(p + 24, true), off: dv.getUint32(p + 42, true) };
     p += 46 + nlen + xlen + clen;
     if (name.endsWith('/')) continue;                                       // folder entries carry nothing
     if (flags & 1) throw new ArchiveError(`${name}: encrypted entries are not supported`);
     if (method !== 0 && method !== 8) throw new ArchiveError(`${name}: unsupported compression (${method})`);
     if (!safeRelativePath(name)) throw new ArchiveError(`unsafe path in archive: ${JSON.stringify(name)}`);
-    if (isCredentialPath(name)) throw new ArchiveError(`${name}: archives never carry credentials`);
+    if (!foreign && isCredentialPath(name)) throw new ArchiveError(`${name}: archives never carry credentials`);
     const key = name.toLowerCase();
     if (seen.has(key)) throw new ArchiveError(`${name}: listed twice`);
     seen.add(key);
@@ -182,17 +186,40 @@ export async function unpackArchive(bytes: Uint8Array, limits: Partial<ArchiveLi
     if (e.off + 30 > cdOff) throw new ArchiveError(`${name}: damaged entry offset`);
     ents.push(e);
   }
+  return { ents, cdOff };
+}
 
+/** One entry's bytes, its size and checksum compared with the directory. */
+async function unpackEntry(bytes: Uint8Array, e: Ent, cdOff: number): Promise<Uint8Array> {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.getUint32(e.off, true) !== 0x04034b50) throw new ArchiveError(`${e.name}: damaged entry`);
+  const start = e.off + 30 + dv.getUint16(e.off + 26, true) + dv.getUint16(e.off + 28, true);
+  if (start + e.csize > cdOff) throw new ArchiveError(`${e.name}: damaged entry`);
+  const raw = bytes.subarray(start, start + e.csize);
+  const data = e.method === 0 ? raw.slice() : await inflate(raw, e.size, e.name);
+  if (data.length !== e.size) throw new ArchiveError(`${e.name}: size does not match its directory entry`);
+  if (crc32(data) !== e.crc) throw new ArchiveError(`${e.name}: checksum mismatch`);
+  return data;
+}
+
+/** One file out of a zip another program wrote (#504): the first entry `pick` chooses from the names, or null. The whole
+ *  directory is checked (size, count, ratio, paths); the other entries are never unpacked. */
+export async function unpackOne(bytes: Uint8Array, pick: (names: string[]) => string | undefined, limits: ArchiveLimits, maxBytes: number): Promise<Uint8Array | null> {
+  const { ents, cdOff } = zipDirectory(bytes, limits, 'zip file', true);
+  const name = pick(ents.map((e) => e.name)), e = ents.find((x) => x.name === name);
+  if (!e) return null;
+  if (e.size > maxBytes) throw new ArchiveError(`${e.name}: ${e.size} bytes is over the ${maxBytes} byte limit`);
+  return unpackEntry(bytes, e, cdOff);
+}
+
+/** Reads and fully validates an archive. Throws ArchiveError before returning anything when a check fails. */
+export async function unpackArchive(bytes: Uint8Array, limits: Partial<ArchiveLimits> = {}): Promise<Unpacked> {
+  const L = { ...DEFAULT_LIMITS, ...limits };
+  const { ents, cdOff } = zipDirectory(bytes, L, '.hstudio archive');
   const files = new Map<string, Uint8Array>();
   let actual = 0;
   for (const e of ents) {
-    if (dv.getUint32(e.off, true) !== 0x04034b50) throw new ArchiveError(`${e.name}: damaged entry`);
-    const start = e.off + 30 + dv.getUint16(e.off + 26, true) + dv.getUint16(e.off + 28, true);
-    if (start + e.csize > cdOff) throw new ArchiveError(`${e.name}: damaged entry`);
-    const raw = bytes.subarray(start, start + e.csize);
-    const data = e.method === 0 ? raw.slice() : await inflate(raw, e.size, e.name);
-    if (data.length !== e.size) throw new ArchiveError(`${e.name}: size does not match its directory entry`);
-    if (crc32(data) !== e.crc) throw new ArchiveError(`${e.name}: checksum mismatch`);
+    const data = await unpackEntry(bytes, e, cdOff);
     actual += data.length;
     if (actual > L.maxTotalBytes) throw new ArchiveError(`archive expands past ${L.maxTotalBytes} bytes`);
     files.set(e.name, data);

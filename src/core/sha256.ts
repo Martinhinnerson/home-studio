@@ -35,3 +35,10 @@ export function sha256(bytes: Uint8Array): Uint8Array {
 
 /** As hex: what createHash('sha256').update(text).digest('hex') gives. */
 export const sha256Hex = (text: string): string => [...sha256(new TextEncoder().encode(text))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/** The revision of a house text, as the command line and the agent's copy name it (sha256, base64url). */
+export function revisionOf(text: string): string {
+  let s = '';
+  for (const b of sha256(new TextEncoder().encode(text))) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}

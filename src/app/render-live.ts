@@ -19,6 +19,7 @@ import { HistoryStateSource, playbackActions } from '../viewer/history-source.ts
 import { Playback, type History } from '../core/playback.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
+import { WhyBox } from './why-ui.ts';
 
 /** What /api/ha/status says about Live: available with the instance address, or why not. */
 export type HaAvailability = { ok: true; url: string } | { ok: false; why: string };
@@ -94,6 +95,7 @@ export class LiveSession {
   readonly panel: HTMLElement;
   closed = false;
   private pop: HTMLElement;
+  private why: WhyBox;
   private popEntity: string | null = null;
   private popElement: string | null = null;
   private lastAt: string | null = null;
@@ -115,6 +117,12 @@ export class LiveSession {
     this.panel = h('div', { class: 'render-live', 'data-live': 'panel' });
     this.pop = h('div', { class: 'render-inspect', 'data-live': 'inspect', role: 'dialog', 'aria-label': t('Inspect entity'), hidden: '' });
     host.stage.append(this.pop);
+    this.why = new WhyBox({                                    // "Why did this change?" (#284)
+      house, moment: () => this.history?.position ?? Date.now(),
+      known: (id) => id in this.viewStates.snapshot(), select: (id) => { this.inspect(id, null); this.why.focus(); },
+      reachable: (ms) => { const e = this.history?.engine; return e ? ms >= e.start && ms <= e.end : ms > Date.now() - HISTORY_HOURS * 3600_000; },
+      goTo: (ms) => void (async () => { if (!this.history) await this.openHistory(); this.history?.seek(ms); })(),
+    });
     this.tick = setInterval(() => this.host.changed(), 1000);
     this.offs.push(this.states.subscribe((e) => this.onStates(e)));
     this.offs.push(this.actions.onChange(() => { if (!this.actions.enabled) this.dispatch({ type: 'disabled' }); this.sync(); }));
@@ -213,7 +221,7 @@ export class LiveSession {
     this.offs = []; this.viewerOffs = [];
     this.states.close();
     if (wasOn) this.host.controlChanged(false);
-    this.pop.remove();
+    this.pop.remove(); this.why.clear();
     this.host.stage.querySelector('dialog.render-dialog')?.remove();
   }
 
@@ -406,7 +414,7 @@ export class LiveSession {
 
   closeInspect(): boolean {
     if (this.pop.hidden) return false;
-    this.pop.hidden = true; this.popEntity = this.popElement = null;
+    this.pop.hidden = true; this.popEntity = this.popElement = null; this.why.clear();
     return true;
   }
 
@@ -422,6 +430,7 @@ export class LiveSession {
       if (s) {
         kids.push(h('p', { class: 'state' }, t('State '), h('b', { 'data-live': 'inspect-state' }, String(s.state)),
           h('small', { class: 'muted' }, t(' · changed {time}', { time: ago(s.last_changed) }))));
+        kids.push(this.why.for(id));
         const rows = Object.entries(s.attributes ?? {}).filter(([k]) => k !== 'friendly_name');
         if (rows.length) {
           kids.push(h('table', { 'data-live': 'inspect-attrs' }, ...rows.map(([k, v]) =>
@@ -430,8 +439,10 @@ export class LiveSession {
       } else kids.push(h('p', { class: 'muted' }, t('Home Assistant does not report this entity.')));
       kids.push(...this.controls(id, s));
     } else kids.push(h('p', { class: 'muted' }, t('{popElement}: nothing bound to Home Assistant.', { popElement: String(this.popElement) })));
+    const focused = document.activeElement as HTMLElement | null, scrolled = this.pop.scrollTop;
     this.pop.replaceChildren(...kids);
     this.pop.hidden = false;
+    if (focused && focused !== document.activeElement && this.pop.contains(focused)) { focused.focus({ preventScroll: true }); this.pop.scrollTop = scrolled; }
   }
 
   private controls(id: string, s: EntityState | undefined): Node[] {

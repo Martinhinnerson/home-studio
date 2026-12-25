@@ -14,6 +14,7 @@
 //   GET  /api/ha/capabilities         what this instance and token can read, and why not
 //   GET  /api/ha/history?entities=a.b,c.d&start=&end=          on-demand state history (bounded)
 //   GET  /api/ha/statistics?ids=a.b&start=&end=&period=hour    on-demand long-term statistics (bounded)
+//   GET  /api/ha/why?house=&entity=a.b&at=   why an entity's last few changes came about (src/ha/why.ts, #284): reads only, nothing kept
 //   POST /api/ha/settings {url, token?} saves ~/.config/home-studio/ha.json (0600; no token keeps the saved one)
 // Same-origin requests from localhost only. Read only towards Home Assistant (see src/ha/client.ts), except the
 // registered light commands of the control session (src/ha/control.ts, docs/ha-connection.md).
@@ -28,6 +29,7 @@ import {
   MAX_HISTORY_DAYS, MAX_HISTORY_ENTITIES, MAX_STATISTICS_DAYS, SnapshotError, createSnapshotSource, parseRange, readHistory, readStatistics,
   type SnapshotSourceOptions,
 } from '../ha/snapshot-source.ts';
+import { readWhy } from '../ha/why.ts';
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 const MAX_BODY = 16 * 1024;
@@ -113,6 +115,22 @@ export function createHaApi(opts: HaApiOptions = {}) {
         if (e.code === 'not-configured') return fail(503, `${NOT_CONFIGURED}. The editor works offline without it.`, 'not-configured');
         return fail(e.code === 'auth' ? 401 : 502, safe(e.message, loadConfig(opts)?.token), e.code);
       }
+      throw e;
+    }
+  }
+
+  /** GET /api/ha/why (#284): what was recorded around a moment. The answer may name people: no-store, never logged. */
+  async function whyRoute(url: URL): Promise<Response> {
+    const q = url.searchParams, entity = q.get('entity') ?? '', at = q.get('at') ? Date.parse(q.get('at')!) : Date.now();
+    if (!isEntityId(entity)) return fail(400, 'name one entity: ?entity=light.a', 'invalid');
+    if (!Number.isFinite(at)) return fail(400, 'at must be an ISO time', 'invalid');
+    let house: unknown = null;
+    try { house = opts.houseRaw?.((q.get('house') ?? '').slice(0, 80)) ?? null; } catch { /* unreadable: answered without rooms */ }
+    try {
+      const snapshot = await source.get();
+      return json(await readWhy(await source.socket(), { entity, at: Math.min(at, Date.now()), snapshot, house, timeoutMs: opts.timeoutMs }));
+    } catch (e) {
+      if (e instanceof SnapshotError) return fail(e.code === 'not-configured' ? 503 : e.code === 'auth' ? 401 : 502, e.code === 'not-configured' ? NOT_CONFIGURED : safe(e.message, loadConfig(opts)?.token), e.code);
       throw e;
     }
   }
@@ -275,6 +293,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
       if (rest === 'control' || rest.startsWith('control/')) return await controlRoute(req, url, rest.slice('control'.length).replace(/^\//, ''));
       if (rest === 'live' && req.method === 'GET') return live(req, url, server);
       if (['snapshot', 'capabilities', 'history', 'statistics'].includes(rest) && req.method === 'GET') return await snapshotRoute(rest, url);
+      if (rest === 'why' && req.method === 'GET') return await whyRoute(url);
       if (rest === 'entities' && req.method === 'GET') return json(await read(url.searchParams.get('refresh') === '1'));
       if (rest === 'refresh' && req.method === 'POST') return json(await read(true));
       if (rest === 'test' && req.method === 'POST') {
@@ -298,7 +317,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
         lastError = null;
         return json(status());
       }
-      return ['status', 'location', 'instance', 'entities', 'refresh', 'test', 'settings', 'live', 'snapshot', 'capabilities', 'history', 'statistics'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
+      return ['status', 'location', 'instance', 'entities', 'refresh', 'test', 'settings', 'live', 'snapshot', 'capabilities', 'history', 'statistics', 'why'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
     } catch (e) {
       let token: string | undefined;
       try { token = loadConfig(opts)?.token; } catch { /* invalid config: no token to hide */ }

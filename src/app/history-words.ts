@@ -64,10 +64,13 @@ function sentence(verb: Verb, what: string): string {
   }
 }
 
+/** One change in plain words: "Moved Sofa". */
+export const changeWords = (c: Altered): string => sentence(verbOf(c), nameOf((c.after ?? c.before)!));
+
 const isRoom = (c: Altered) => (c.after ?? c.before)!.list === 'rooms';
 /** What the person did comes first: something put in or taken out (a new room before its walls), then what moved
  *  before what was only stretched to stay joined to it. */
-function weight(c: Altered): number {
+export function weight(c: Altered): number {
   if (c.kind !== 'altered') return isRoom(c) ? 0 : 1;
   return verbOf(c) === 'resized' ? 3 : 2;
 }

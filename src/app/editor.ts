@@ -137,12 +137,17 @@ export class Editor {
     return this.doc?.raw() ?? {};
   }
 
+  /** The floor on show, by its place in `raw`. An alternative (#388) lists floors of its own: then the same floor of the
+   *  house, or the nearest place in its list. */
   get floorIndex(): number {
-    return this.vp.floor;
+    if (!this.looking || this.asTrial) return this.vp.floor;
+    const floors: any[] = this.raw?.floors ?? [], id = this.vp.floors[this.vp.floor]?.id;
+    const i = floors.findIndex((_, k) => floorId(this.raw, k) === id);
+    return i >= 0 ? i : Math.max(0, Math.min(this.vp.floor, floors.length - 1));
   }
 
   get floorId(): string {
-    return floorId(this.raw, this.vp.floor);
+    return floorId(this.raw, this.floorIndex);
   }
 
   /** Load a house file's text (a new document: history starts over unless keepHistory). */
@@ -156,6 +161,7 @@ export class Editor {
       throw e;
     }
     if (!opts.keepHistory) this.drafts.open(opts.draftId);
+    this.looking = null;
     const previous = this.doc?.raw();
     this.doc = doc;
     if (source || !opts.keepHistory) this.source = source;
@@ -253,7 +259,7 @@ export class Editor {
 
   /** Take back the gesture's step, leaving nothing to redo. False: it has none that is still the newest. */
   cancelGroup(group: EditGroup): boolean {
-    if (!this.doc || group.start === undefined || group.after !== this.doc.toString() || this.history.top !== group.start) return false;
+    if (!this.doc || this.looking || group.start === undefined || group.after !== this.doc.toString() || this.history.top !== group.start) return false;
     this.history.drop();
     this.restore(group.start);
     return true;
@@ -267,7 +273,7 @@ export class Editor {
    *  batch in `fn` unlocked it; an unlocked quantity stays confirmed with `reconfirm`, else it becomes unmarked.
    *  `amend` adds the change to the last step instead of making a new one (rooms following the wall just drawn, #421). */
   edit(fn: (doc: HouseDocument) => void, opts: { unlock?: string[]; reconfirm?: boolean; amend?: boolean } = {}): boolean {
-    if (!this.doc) return false;
+    if (!this.doc || this.lookOnly()) return false;
     const before = this.doc.toString();
     const original = this.raw;
     let released = 0;
@@ -302,7 +308,7 @@ export class Editor {
   }
 
   undo(count = 1): void {
-    if (!this.doc) return;
+    if (!this.doc || this.lookOnly()) return;
     const disk = this.history.changes.slice(0, count).some((c) => c?.disk);
     const text = this.history.undo(this.doc.toString(), count);
     if (text === null) return;
@@ -311,7 +317,7 @@ export class Editor {
   }
 
   redo(count = 1): void {
-    if (!this.doc) return;
+    if (!this.doc || this.lookOnly()) return;
     const t = this.history.redo(this.doc.toString(), count);
     if (t !== null) this.stepTo(t);
   }
@@ -340,6 +346,7 @@ export class Editor {
    *  counts as saved. Throws, changing nothing, when either cannot be read. */
   takeFromDisk(text: string, disk: string): void {
     const doc = HouseDocument.parse(text), saved = HouseDocument.parse(disk).toString();
+    this.stopLooking();                  // before the floor is read: an alternative has floors of its own
     const before = this.doc!.toString(), original = this.raw, floor = this.floorId;
     this.doc = doc;
     this.savedText = saved;
@@ -347,10 +354,80 @@ export class Editor {
     this.baseText = disk;
     if (doc.toString() !== before) {
       this.history.push(before, { label: t('Updated from the file'), shifted: ['*'], disk: true });
-      const i = (this.raw?.floors ?? []).findIndex((_: any, k: number) => floorId(this.raw, k) === floor);
-      if (i >= 0 && i !== this.vp.floor && !this.vp.site && !this.vp.roof) this.vp.floor = i;
+      this.keepFloor(floor);
       this.changed(original);
     }
+    this.emit('status');
+  }
+  /** Stay on the floor with this id: another text may list the floors in another order. */
+  private keepFloor(id: string): void {
+    const i = (this.raw?.floors ?? []).findIndex((_: any, k: number) => floorId(this.raw, k) === id);
+    if (i >= 0 && i !== this.vp.floor && !this.vp.site && !this.vp.roof) this.vp.floor = i;
+  }
+
+  // --- a design alternative (#388) ----------------------------------------------------------------
+  // It is only drawn: `doc`, `house`, undo and the drafts stay the person's own house throughout, so saving, autosave,
+  // publishing, exports and a reload never see it. Nothing can be edited while one is shown.
+  private looking: { title: string; doc: HouseDocument; house: House; bare: true } | null = null;
+  private lookDrawn: (() => void)[] = [];
+
+  /** What the alternative on show is called; null while the house itself is shown. */
+  get alternative(): string | null { return this.looking?.title ?? null; }
+
+  /** Draw this house text in the plan and in 3D in place of the open house. Throws, changing nothing, when it cannot be
+   *  read. Resolves when the model is drawn, or when something else is shown instead. */
+  showAlternative(title: string, text: string): Promise<void> {
+    if (!this.doc) throw new Error(t('Open a house first.'));
+    const doc = HouseDocument.parse(text), house = doc.house({ dir: '.' });
+    this.settleLook();
+    this.looking = { title, doc, house, bare: true };
+    this.held = null;
+    this.endLive();
+    this.select(null);
+    for (const f of this.onLive) f();
+    this.emit('status');
+    return new Promise((done) => { this.lookDrawn.push(done); void this.runBuild(); });
+  }
+
+  /** Back to the house itself, as it was. */
+  leaveAlternative(): void {
+    if (!this.stopLooking()) return;
+    for (const f of this.onLive) f();
+    this.rebuild(true);
+    this.select(null);
+    this.emit('status');
+  }
+
+  private stopLooking(): boolean {
+    if (!this.looking) return false;
+    this.vp.floor = this.floorIndex;         // its floors were on show, perhaps more of them
+    this.looking = this.trial = null;
+    this.liveModel = false;
+    this.settleLook();
+    return true;
+  }
+  private settleLook(): void { for (const done of this.lookDrawn.splice(0)) done(); }
+
+  /** True, and said, while an alternative is shown: nothing may change the house behind it. */
+  lookOnly(): boolean {
+    if (!this.looking) return false;
+    this.refusal = t('You are looking at “{name}”. Go back to the house to change it.', { name: this.looking.title });
+    this.toast(this.refusal, { label: t('Back to the house'), run: () => this.leaveAlternative() });
+    return true;
+  }
+
+  /** An alternative was chosen: `text`, made from the house as it is (`from`), becomes the open house. One undo step.
+   *  Throws, changing nothing, when it cannot be read, a locked object would change or the house is another by now. */
+  takeAlternative(text: string, from: string, label: string): void {
+    const doc = HouseDocument.parse(text);
+    if (this.doc?.toString() !== from) throw new Error(t('The house was changed meanwhile. Look at the alternative once more.'));
+    this.states.guard(doc.raw());
+    this.stopLooking();
+    const original = this.raw, floor = this.floorId;
+    this.doc = doc;
+    if (doc.toString() !== from) this.history.push(from, { label, words: label, shifted: ['*'] });
+    this.keepFloor(floor);
+    this.changed(original);
     this.emit('status');
   }
 
@@ -390,6 +467,8 @@ export class Editor {
   // The release's own commands, tried on a copy: the plan and the 3D model show the copy while the drag lasts. The
   // document, undo and `house` stay as they are until the release commits, so tools go on measuring from there.
   private trial: { doc: HouseDocument; house: House; bare?: boolean } | null = null;
+  /** The marks are being drawn on the trial (asDrawn): `doc` and `house` are its own for the moment. */
+  asTrial = false;
   private liveKey = '';
   private liveNext: Draft | null = null;
   private held: Draft | null = null;
@@ -413,6 +492,7 @@ export class Editor {
   /** Show the house as `cmds` would leave it; null: as it is. What the commands refuse is not drawn: the last place
    *  that was allowed stays, and the tool says why. At most one trial per frame. */
   live(cmds: Draft | null): void {
+    if (this.looking) return;
     // nothing dragged: back to what is held for review, if anything
     if (this.held && (!cmds || (!('apply' in cmds) && !cmds.length))) cmds = this.held;
     if (!cmds) {
@@ -450,7 +530,8 @@ export class Editor {
     if (this.liveFrame) cancelAnimationFrame(this.liveFrame);
     this.liveFrame = 0;
     this.liveKey = '';
-    this.liveNext = this.trial = null;
+    this.liveNext = null;
+    this.trial = this.looking;           // an alternative stays on show
   }
   /** A copy of the house with `cmds` and the rules applied, as edit() would; null when it would be refused. */
   private tryOut(cmds: Draft): { doc: HouseDocument; house: House; bare?: boolean } | null {
@@ -472,7 +553,7 @@ export class Editor {
   /** While true the selection's marks and measurements would name the wrong things: draw none. */
   get bare(): boolean { return !!this.trial?.bare; }
   /** What the plan draws: the house, or while something is dragged the trial, without the hidden objects. */
-  get drawnHouse(): House | null { return this.trial ? this.states.shown(this.trial.house) : this.shownHouse; }
+  get drawnHouse(): House | null { return this.looking ? this.looking.house : this.trial ? this.states.shown(this.trial.house) : this.shownHouse; }
 
   private async runBuild(): Promise<void> {
     if (!this.doc) return;
@@ -480,6 +561,7 @@ export class Editor {
     this.building = true;
     const generation = this.generation, revision = this.revision;
     const live = this.trial;         // a trial may be shown a moment late, never in another house
+    const look = live && live === this.looking ? this.looking : null;
     const obsolete = () => generation !== this.generation || (!live && revision !== this.revision);
     try {
       const house = live?.house ?? this.doc.house({ dir: '.' });
@@ -492,7 +574,7 @@ export class Editor {
         return new Uint8Array(await r.arrayBuffer());
       };
       const t0 = performance.now();
-      const shown = this.states.shown(house);
+      const shown = look ? house : this.states.shown(house);      // an alternative is shown whole: what is hidden here is hidden in the house
       const built = await this.builder.build(this.skipModels.size ? withoutModels(shown, this.skipModels) : shown, readFile);
       if (obsolete()) {
         // The worker now assumes its last hashes were installed, but we skipped them.
@@ -502,6 +584,10 @@ export class Editor {
       if (!live) {
         this.house = house;
         this.reportBadMaterials();
+      }
+      if (look) {                        // the floor on show stays, wherever the alternative lists it
+        const i = shown.floors.findIndex((f) => f.id === this.vp.floors[this.vp.floor]?.id);
+        if (i >= 0) this.vp.floor = i;
       }
       this.vp.setFloors(shown.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height, building: f.building ?? null, ...(f.frame ? { frame: f.frame } : {}),
         siteLamps: new Set(f.lamps.filter(l => l.kind === 'bollard' || l.kind === 'lantern' || l.kind === 'spot').map(l => l.src)),
@@ -514,6 +600,11 @@ export class Editor {
         this.again = true;
         return;
       }
+      if (look && look === this.looking) {
+        this.drawSelection();
+        this.emit('model');               // its floors are the ones on show
+        this.settleLook();
+      }
       if (live) return this.drawSelection();
       const changed = built.roots.filter((r) => r.node).length;
       this.engine = `build${built.engine === 'worker' ? '' : ' (page)'} · ${Math.round(built.ms)} ms · ${changed}/${built.roots.length} ${t('floors')} · ${Math.round(performance.now() - t1)} ms`;
@@ -524,6 +615,11 @@ export class Editor {
       this.emit('status');
     } catch (e) {
       this.builder.reset();
+      if (look && look === this.looking) {
+        console.error('Build failed:', e);
+        this.leaveAlternative();
+        this.toast(t('Could not draw the alternative: {error}', { error: (e as Error).message }));
+      }
       if (live || obsolete()) return;
       this.error = (e as Error).message || String(e);
       console.error('Build failed:', this.error);
@@ -541,6 +637,7 @@ export class Editor {
 
   /** Select a thing, and with it the others of a multiple selection. */
   select(sel: Selection | null, others: Selection[] = []): void {
+    if (sel && this.lookOnly()) sel = null;          // the things of the house are not the ones drawn
     this.selection = sel;
     this.hovered = null;
     const seen = new Set(sel ? [refOf(sel)] : []);
@@ -668,10 +765,12 @@ export class Editor {
     if (!trial) return draw();
     this.doc = trial.doc;
     this.house = trial.house;
-    try { draw(); } finally { this.doc = doc; this.house = house; }
+    this.asTrial = true;
+    try { draw(); } finally { this.doc = doc; this.house = house; this.asTrial = false; }
   }
 
   hover(sel: Selection | null): void {
+    if (this.looking) sel = null;
     const ref = (s: Selection | null) => (s ? refOf(s) : '');
     if (this.selected.some((s) => ref(s) === ref(sel))) sel = null;
     if (ref(sel) === ref(this.hovered)) return;
@@ -682,7 +781,7 @@ export class Editor {
   /** The plan shape under the pointer, from the plan geometry (screen tolerance, visible layers,
    *  the active layer first). Null outside the vector plan. */
   planPick(ev: { clientX: number; clientY: number }, opts: Partial<PlanPickOptions> = {}): (PlanHit & { p: [number, number] }) | null {
-    if (!this.vp.drafting || !this.house || !this.doc) return null;
+    if (!this.vp.drafting || !this.house || !this.doc || this.looking) return null;
     const p = this.vp.floorPoint(ev);
     if (!p) return null;
     if (this.vp.roof) {                  // the roof plan: only roofs and what is on them (plan-roof.ts)
@@ -707,7 +806,7 @@ export class Editor {
 
   /** Every plan shape at a floor point, best first (#209: overlapping objects), without the hidden ones. */
   planPicksAt(p: [number, number], opts: Partial<PlanPickOptions> = {}): PlanHit[] {
-    if (this.vp.roof) return [];
+    if (this.vp.roof || this.looking) return [];
     const scene = planScene(this.raw, this.house?.floors[this.floorIndex] ?? null, this.floorIndex);
     const hidden = new Set([...this.vp.hiddenLayers, ...(opts.hidden ?? [])]);
     return planPicks(scene, p, { tol: 6 * this.vp.metresPerPixel(), active: this.vp.pickLayer, ...opts, hidden }).filter((h) => !this.states.hides(h.uid ?? h.src));
@@ -735,7 +834,7 @@ export class Editor {
 
   /** The selection from a pointer event over the viewport. */
   pickSelection(ev: { clientX: number; clientY: number }, opts: Partial<PlanPickOptions> = {}): Selection | null {
-    if (!this.ready) return null;
+    if (!this.ready || this.looking) return null;
     if (this.vp.drafting) {
       const s = this.selectionFromPlan(this.planPick(ev, opts));
       return opts.only ? s : this.fitting(s);

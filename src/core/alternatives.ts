@@ -12,6 +12,10 @@ import { openProject } from '../io/project.ts';
 
 export interface Alternative {
   name: string; created: string;
+  title?: string;              // what the person called it, when that cannot be a file name (`name` is one)
+  /** A whole copy of the house (`base.text`), not a change set: taking it onto a house gives that house back, whatever
+   *  was edited since (core/adopt.ts). Made in the editor. */
+  copy?: true;
   base: { revision: string; text: string };
   ops?: unknown[];
   text?: string;               // the alternative's full file text when it is a snapshot instead of ops
@@ -174,8 +178,11 @@ export function mergeAlt(baseText: string, altText: string, currentText: string,
     };
     if (ch.key.startsWith('top/')) { doc.set(want.path, want.value); continue; }
     if (ch.key.endsWith('/floor')) {
-      const fl = parse(altText).floors?.[want.path[1] as number];
-      doc.insert(['floors'], Infinity, fl);
+      const floors: Obj[] = parse(altText).floors ?? [], n = want.path[1] as number, fl = floors[n];
+      // at its place among the floors both have: the list runs from the lowest up, and the views read it so
+      const have: Obj[] = (doc.raw() as any).floors ?? [], at = (f: Obj) => have.findIndex((x) => x?.id !== undefined && x.id === f?.id);
+      const under = floors.slice(0, n).map(at).filter((i) => i >= 0).pop(), over = floors.slice(n + 1).map(at).find((i) => i >= 0);
+      doc.insert(['floors'], under !== undefined ? under + 1 : over ?? Infinity, fl);
       for (const k of ea.keys()) if (k.startsWith(ch.key.split('/')[0] + '/') && k !== ch.key) added.add(k);   // the whole floor came with it
       continue;
     }

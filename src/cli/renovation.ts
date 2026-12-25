@@ -3,7 +3,7 @@
 // and thickness), openings removed and added, floor area per room, with totals. Logic: core/renovation.ts.
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { mergeAlt } from '../core/alternatives.ts';
+import { takeOnto } from '../core/adopt.ts';
 import { renovation, renovationJson, renovationText, type Renovation } from '../core/renovation.ts';
 import { altText, loadAlt } from './alt.ts';
 
@@ -17,7 +17,7 @@ Drawings of the phases: home-studio drawing <house.yaml> --phase demolition|prop
 /** The existing house text (the file) and the proposed one (alternative `name` merged onto it). */
 export async function phaseTexts(house: string, name: string): Promise<{ existing: string; proposed: string }> {
   const existing = await readFile(house, 'utf8'), a = await loadAlt(house, name);
-  const m = mergeAlt(a.base.text, altText(a), existing);
+  const m = takeOnto(a, altText(a), existing);
   if (m.mode === 'conflict' || m.text == null) throw Error(`alternative '${name}' conflicts with the house as it stands (${m.conflicts.map((c) => c.key).join(', ')}); see alt apply-preview`);
   return { existing, proposed: m.text };
 }

@@ -7,11 +7,17 @@ const ALT_FILE = /^(alts|[^/]+\.alts)\/[^/]+\.ya?ml$/i;
 
 export interface AltFile { path: string; read: () => Promise<string> }
 
+/** The folder an opened house keeps them in; null when no folder is open. */
+export function alternativesFolder(source: Source): { root: FileSystemDirectoryHandle; name: string } | null {
+  const root = source.project?.root ?? source.dir;
+  return root ? { root, name: source.project?.root ? 'alts' : `${source.name.replace(/\.ya?ml$/i, '')}.alts` } : null;
+}
+
 export async function alternativeFiles(source: Source): Promise<AltFile[]> {
   const text = async (path: string) => new TextDecoder().decode(await source.readFile(path));
-  const root = source.project?.root ?? source.dir;
-  if (root) {
-    const name = source.project?.root ? 'alts' : `${source.name.replace(/\.ya?ml$/i, '')}.alts`;
+  const folder = alternativesFolder(source);
+  if (folder) {
+    const { root, name } = folder;
     let dir: FileSystemDirectoryHandle;
     try { dir = await root.getDirectoryHandle(name); } catch { return []; }
     const out: AltFile[] = [];

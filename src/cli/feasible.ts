@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { loadHouse } from '../core/index.ts';
-import { mergeAlt } from '../core/alternatives.ts';
+import { takeOnto } from '../core/adopt.ts';
 import type { Costs } from '../core/compare-alts.ts';
 import { renovation } from '../core/renovation.ts';
 import { compareFeasibility, feasibilityTable, type FeasInput } from '../core/feasibility-compare.ts';
@@ -80,7 +80,7 @@ async function compare(house: string, o: Record<string, string>, json: boolean):
     let a;
     try { a = await loadAlt(house, n); } catch (e) { throw new FeasibilityError('not_found', (e as Error).message); }
     let text = altText(a), note: string | undefined;
-    const m = mergeAlt(a.base.text, text, current);
+    const m = takeOnto(a, text, current);
     if (m.mode === 'conflict') note = 'conflicts with edits since its base; checked as it was made';
     else text = m.text!;
     inputs.push(await entry(n, text, { renovation: renovation(current, text, { dir }), status: a.status, planned: a.planned, date: a.date, note }));

@@ -20,19 +20,14 @@ import { healthReport, type HealthInput, type HealthReport } from '../core/healt
 import { loadHouse } from '../core/index.ts';
 import { readHouse, roomsOf } from '../core/recipes/common.ts';
 import { floorViolations } from '../geom/violations.ts';
-import { sha256 } from '../core/sha256.ts';
+import { revisionOf } from '../core/sha256.ts';
 import { plainRefusal } from './refusals.ts';
 import { groupPictures, type Pictures } from './proposal-pictures.ts';
 import { lang, msg, t, tn } from './i18n.ts';
 
 // ---- revisions -------------------------------------------------------------------------------------------------
 
-/** The revision of a house text, as the command line and the agent's copy name it (sha256, base64url). */
-export function revisionOf(text: string): string {
-  let s = '';
-  for (const b of sha256(new TextEncoder().encode(text))) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
+export { revisionOf };
 
 // ---- checking against the draft --------------------------------------------------------------------------------
 

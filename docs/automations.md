@@ -45,6 +45,7 @@ media_player entities. `new` and the MCP `draft` accept names and room keys ("Ha
 | `unbound` | warning / error | a thing has no entity: left out; an error when nothing bound remains |
 | `unsupported` | error | an action or trigger Studio does not offer, or an entity that cannot be switched |
 | `empty`, `no-sensor` | error | a place without lamps, motion sensors or light sensors |
+| `never` | warning | the conditions can never all hold, or never when this trigger happens (`core/automation-never.ts`) |
 | `invalid`, `not-found`, `ambiguous` | error | malformed draft; a name that matches nothing or several things (at `new`) |
 
 `resolve` and `explain` exit 2 when there is an error. `resolve` prints a **review hash** of the generated rule.
@@ -105,15 +106,23 @@ It is isolated: `src/core/scenario.ts` and `src/cli/scenario.ts` import nothing 
 `automations.yaml` and reload). It does not call Home Assistant; `installResolved(resolved, hash, adapter)` takes any
 `InstallAdapter` (the tests use a fake). MCP has no install.
 
-## In the editor (#429)
+## In the editor (#429, #286)
 
-Render ▸ Automation draft (`src/app/render-automation.ts`): write or pick a draft, try it in the simulated house, copy or
-download the HA YAML, save or open draft files (the CLI's and the MCP's too). It never installs or contacts Home Assistant.
+Render ▸ Automation draft (`src/app/render-automation.ts`). Ways in: *Automation with this…* in the menu of a selected
+lamp, sensor, device, door or room (right click, "more", Ctrl/⌘+K), *Automation drafts* in Ctrl/⌘+K, or the section
+itself. It never installs or contacts Home Assistant.
 
-## Editor hooks
+- **Rows**: things are typed by name or pointed at in the house (a lamp or door stands for its room where a room is
+  wanted; sensors and floors cannot be clicked). Only what is linked to an entity can be chosen; the rest is listed with the reason.
+- **Sentence** (`sentence`): what the draft does, always in sight. Problems stand in the row their `at` names.
+- **Try it**: `scenario` makes the events, core's `simulate` runs the generated rule, the simulated house shows each
+  step under a "Simulation" sign, and `compare` puts the rule's own actions beside what happened.
+- **Saved drafts**: open, copy, rename, delete. The files are the CLI's (`src/io/automation-store.ts`), through
+  `/api/automations` (`src/app/automations-api.ts`, desktop editor only) or the folder the house was opened from
+  (`src/app/automation-store.ts`). A write names the text it replaces, so a draft changed elsewhere is never lost.
+  Renaming changes the title; the file's name, which is the rule's id in Home Assistant, stays. Where there is no
+  folder (the online editor, Home Assistant) the section says so; making, trying and downloading still work.
+- **Show as YAML** and **How to install it**: the text to copy, and the two commands of the reviewed step above.
 
-Pure functions the editor can call with the open house: `modelIndex(house, raw)`, `findPlace(ix, text)` (picker →
-id), `readDraft(value)`, `canonicalize(draft, ix)`, `resolveDraft(house, raw, draft, ix)` → `{automation, problems,
-explain, review, names, ok}` (problems carry `at` like `actions[0]` and `ref` = the model id to highlight),
-`automationYaml(r)`, `draftYaml(d)`, `simulate(r.automation, input, {names, things})` → `{steps, runs, calls, blocked}`.
-A dev-server route would read and write drafts through `ProjectPaths.automations` like the CLI's `saveDraft`.
+Pure parts are in `src/app/automation-try.ts` (tests: `test/automation-try.test.ts`, `test/app-automations.test.ts`,
+`test:automation-try`).

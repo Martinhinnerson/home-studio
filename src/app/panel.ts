@@ -45,6 +45,7 @@ import { checksSection } from './panel-checks.ts';
 import { healthSection } from './layout-health.ts';
 import { buildupSection } from './panel-buildup.ts';
 import { houseSection, SIZE_LABELS } from './panel-house.ts';
+import { alternativesSection } from './alternatives-panel.ts';
 import { historyOwns, houseSources, installSection, provenanceSection } from './panel-history.ts';
 import { collectionsSection } from './collection-list.ts';
 import { infoSection, modelSize } from './element-info.ts';
@@ -216,6 +217,7 @@ export class Panel {
     }
     const paint = document.getElementById('paint-options');
     if (paint) paint.hidden = this.tab !== 'properties';
+    if (ed.alternative) return void this.el.replaceChildren(alternativesSection(ed, true));      // looked at, not edited (#388)
     if (this.tab === 'tree' && ed.doc) return showNavigator(ed, this.el);
     this.el.innerHTML = '';
     this.fieldId = 0;                        // the same ids after a re-render: keepFocus finds the field
@@ -1032,6 +1034,7 @@ export class Panel {
     if (ed.raw) this.el.append(houseSection(ed));        // house name, language, defaults, site scalars (#129)
     const sources = houseSources(ed, fi);                // how much of the house is checked (#430)
     if (sources) this.el.append(sources);
+    if (ed.raw) this.el.append(alternativesSection(ed));  // other designs of the house (#388)
     this.el.append(checksSection(ed) ?? '');              // far off things, floors in the same height (#580)
     this.el.append(healthSection(ed));                    // as last saved: blocked doors, things in walls (#584)
     if (!f) return;

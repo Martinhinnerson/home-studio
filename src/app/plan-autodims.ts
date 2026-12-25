@@ -68,7 +68,7 @@ export class AutoDims {
   /** Shown now: in the drawn plan of a floor, switched on or with saved dimensions on it. */
   get visible(): boolean {
     const vp = this.ed.vp, floor = this.ed.house?.floors[vp.floor];
-    return vp.drafting && !vp.site && !vp.roof && !vp.filming && !!floor && (this.on || !!floor.dimensions?.linked?.length);
+    return vp.drafting && !vp.site && !vp.roof && !vp.filming && !this.ed.alternative && !!floor && (this.on || !!floor.dimensions?.linked?.length);
   }
 
   private saved(floor: Floor | null): LinkedDim[] { return (floor?.dimensions?.linked ?? []) as LinkedDim[]; }

@@ -12,6 +12,7 @@ import type { House } from './spec.ts';
 import { modelFromHouse } from './home-graph-model.ts';
 import type { ModelNode } from './home-graph.ts';
 import { sha256Hex } from './sha256.ts';
+import { neverActs } from './automation-never.ts';
 
 export const DRAFT_FORMAT = 'home-studio-automation';
 export const NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -28,7 +29,7 @@ export interface Draft {
 }
 
 export type Severity = 'error' | 'warning';
-export type ProblemCode = 'invalid' | 'not-found' | 'ambiguous' | 'removed' | 'unbound' | 'unsupported' | 'empty' | 'no-sensor';
+export type ProblemCode = 'invalid' | 'not-found' | 'ambiguous' | 'removed' | 'unbound' | 'unsupported' | 'empty' | 'no-sensor' | 'never';
 export interface Problem { severity: Severity; code: ProblemCode; at: string; ref?: string; message: string }
 
 export const TRIGGERS = ['motion', 'occupied', 'vacant', 'opened', 'closed', 'pressed', 'sun', 'time'] as const;
@@ -401,6 +402,13 @@ export function resolveDraft(house: House, raw: any, draft: Draft, ix = modelInd
     }
     doText.push(line);
   });
+
+  // a rule that can never act, whatever happens (each trigger made one HA trigger, so the places agree)
+  if (triggers.length === d.trigger.length && conditions.length === d.conditions.length) {
+    for (const at of neverActs({ triggers, conditions })) {
+      say('warning', 'never', at, at.startsWith('trigger') ? 'this never gets past the conditions, at any time of the year' : 'the conditions can never all hold at once, so nothing happens');
+    }
+  }
 
   const mode = d.mode ?? (timed ? 'restart' : 'single');
   const title = d.title || d.name;

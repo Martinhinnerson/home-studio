@@ -62,7 +62,7 @@ async function load(path: string, strict = false) {
 }
 
 /** Commands that take a folder as a folder; every other command reads a project folder argument as its house file. */
-const FOLDER_AWARE = new Set(['mcp', 'pack', 'unpack', 'task', 'library', 'project', 'new', 'templates', 'share']);
+const FOLDER_AWARE = new Set(['mcp', 'pack', 'unpack', 'task', 'library', 'project', 'new', 'import', 'templates', 'share']);
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
@@ -97,6 +97,7 @@ async function main() {
   if (cmd === 'preview') return (await import('./preview.ts')).runPreview(rest);
   if (cmd === 'palette') { process.exitCode = await (await import('./palette.ts')).runPalette(rest); return; }
   if (cmd === 'new') { process.exitCode = await (await import('./new.ts')).runNew(rest); return; }
+  if (cmd === 'import') { process.exitCode = await (await import('./import.ts')).runImport(rest); return; }
   if (cmd === 'templates') { process.exitCode = (await import('./new.ts')).runTemplates(rest); return; }
   if (cmd === 'project') { process.exitCode = await (await import('./project.ts')).runProject(rest); return; }
   if (cmd === 'pack' || cmd === 'unpack') { process.exitCode = await (await import('./archive.ts')).runArchive(cmd, rest); return; }

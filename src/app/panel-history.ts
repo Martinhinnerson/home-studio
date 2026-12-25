@@ -147,7 +147,7 @@ const SOURCES: Record<ProvenanceKind, string> = {
   confirmed: t('Confirmed|source'), measured: t('Measured|source'), imported: t('Imported|source'), specified: t('Specified|source'),
   estimated: t('Estimated|source'), calculated: t('Calculated|source'), live: t('From Home Assistant|source'),
 };
-const QUANTITY: Record<string, string> = {
+export const QUANTITY: Record<string, string> = {
   length: t('Length'), height: t('Height'), thickness: t('Thickness'), position: t('Position'), angle: t('Angle|measure'),
   width: t('Width'), sill: t('Sill'), offset: t('Place along wall'), z: t('Floor level'), size: t('Size'), area: t('Area'), rot: t('Direction|measure'),
 };

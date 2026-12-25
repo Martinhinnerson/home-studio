@@ -1,0 +1,33 @@
+/* Design alternatives (#388): the House tab's section, the line over the drawing, the choice. */
+#panel .alts .alt-list { list-style: none; margin: 8px 0; padding: 0; }
+#panel .alts .alt-list > li { padding: 8px 0; border-top: 1px solid var(--line); }
+#panel .alts .alt-list > li.shown { margin-inline: -8px; padding-inline: 8px; background: var(--soft); border-radius: 8px; }
+#panel .alts .alt-list strong { display: block; overflow-wrap: anywhere; }
+#panel .alts .alt-list small { color: var(--muted); }
+#panel .alts .actions { margin-top: 6px; }
+#panel .alts [aria-expanded=true] { background: var(--soft); border-color: var(--btn-on); }
+#panel .alts h4 { margin: 12px 0 2px; font-size: 13px; }
+#panel .alt-compare table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+#panel .alt-compare :is(th, td) { padding: 3px 0 3px 8px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; font-weight: 400; }
+#panel .alt-compare :is(th, td):first-child { padding-left: 0; text-align: left; overflow-wrap: anywhere; }
+#panel .alt-compare thead th { color: var(--muted); font-size: 12px; }
+#panel .alt-compare td small { display: block; }
+#panel .alt-compare ul, .alt-dialog ul { margin: 4px 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+#panel .alt-compare .alt-things { padding: 0; list-style: none; }
+#panel .alt-things button { width: 100%; text-align: left; white-space: normal; }
+#panel .alt-things li { margin: 4px 0; }
+
+#work:has(> #alternative-shown) { grid-template-rows: auto minmax(0, 1fr); }
+#work:has(> #alternative-shown ~ :is(#draft-offer, #disk-offer, #missing-files)) { grid-template-rows: auto auto minmax(0, 1fr); }
+#alternative-shown { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px 16px; padding: 8px 14px; background: var(--soft); border-bottom: 2px solid var(--btn-on); }
+#alternative-shown > div:first-child { flex: 1 1 0; min-width: 0; }
+#alternative-shown strong { overflow-wrap: anywhere; }
+#alternative-shown p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+#alternative-shown .primary { background: var(--btn-on); color: var(--on-accent); }
+
+.alt-dialog { width: min(480px, calc(100vw - 24px)); box-sizing: border-box; }
+.alt-dialog .alt-parts { max-height: 56dvh; overflow: auto; }
+.alt-dialog .alt-measured { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.alt-dialog .alt-measured label { justify-content: flex-start; }
+.alt-dialog .sub { color: var(--muted); font-size: 13px; }
+@media (max-width: 520px) { #alternative-shown { padding: 6px 10px; } #alternative-shown p { font-size: 12px; } }

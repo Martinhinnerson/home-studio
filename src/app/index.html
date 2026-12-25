@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="./find.css">
   <link rel="stylesheet" href="./fits.css">
   <link rel="stylesheet" href="./renovation.css">
+  <link rel="stylesheet" href="./alternatives.css">
   <link rel="stylesheet" href="./history.css">
   <link rel="stylesheet" href="./version-plan.css">
   <link rel="stylesheet" href="./history-list.css">
@@ -48,7 +49,7 @@
         <div role="group" aria-labelledby="menu-head-open">
           <div class="head" id="menu-head-open">Open</div>
           <button id="menu-new" role="menuitem"><svg class="i"><use href="#i-plus"/></svg>New house</button>
-          <button id="open" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Open file…<kbd data-shortcut="open">Ctrl+O</kbd></button>
+          <button id="open" role="menuitem" title="Open a house file (.yaml) or a Live Home 3D project (.lhzd)"><svg class="i"><use href="#i-open"/></svg>Open file…<kbd data-shortcut="open">Ctrl+O</kbd></button>
           <button id="open-folder" role="menuitem" title="Open the house's folder: the house file and its models"><svg class="i"><use href="#i-file"/></svg>Open house folder…</button>
           <button id="open-archive" role="menuitem" title="Open a .hstudio project archive: the house with its models, textures and palettes in one file"><svg class="i"><use href="#i-open"/></svg>Open project archive…</button>
           <div id="menu-recent"></div>
@@ -74,6 +75,7 @@
         </div>
         <div role="group" aria-labelledby="menu-head-project">
           <div class="head" id="menu-head-project">Project</div>
+          <button id="menu-alternatives" role="menuitem" title="Other designs of this house: look at one, compare it with the house and choose it"><svg class="i"><use href="#i-layers"/></svg>Alternatives…</button>
           <button id="menu-renovation" role="menuitem" hidden title="Existing, demolition and proposed plans, and the house at a date. View only."><svg class="i"><use href="#i-plan"/></svg>Renovation and timeline…</button>
           <button id="menu-measure" role="menuitem" title="Measure the house with a laser meter or a tape: one thing after another, or paste many values"><svg class="i"><use href="#i-list"/></svg>Measuring session…</button>
           <button id="menu-assets" role="menuitem" title="Models and textures the house uses: size, triangles, duplicates, bulk relink"><svg class="i"><use href="#i-list"/></svg>Assets…</button>
@@ -203,12 +205,12 @@
       <div id="empty" class="hidden">
         <div class="start-card">
           <h2>Start a house</h2>
-          <p class="muted">Open the house file and its folder, or try an example.</p>
+          <p class="muted">Open the house file and its folder, or try an example. A Live Home 3D project (.lhzd) opens as a new house.</p>
           <div id="restore" class="hidden"></div>
           <div id="start-recent"></div>
           <div class="start-acts">
             <button id="new-house" class="primary"><svg class="i"><use href="#i-plus"/></svg>New house</button>
-            <button id="start-open"><svg class="i"><use href="#i-open"/></svg>Open file…</button>
+            <button id="start-open" title="Open a house file (.yaml) or a Live Home 3D project (.lhzd)"><svg class="i"><use href="#i-open"/></svg>Open file…</button>
             <button id="start-folder"><svg class="i"><use href="#i-file"/></svg>Open folder…</button>
           </div>
           <button id="start-lesson">New here? Try the practice lesson</button>

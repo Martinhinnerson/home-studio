@@ -34,6 +34,7 @@ export interface CommandDeps {
   clipboard: (key: 'c' | 'v') => unknown;
   canPaste: () => boolean;
   showMissing: () => void;
+  automations: () => void;
   context: ContextMenu;
   selectionBar: SelectionBar;
 }
@@ -99,6 +100,7 @@ export const WORDS: Record<string, string> = {
   'save-as': 'save as|download|spara som|ladda ner',
   'menu-save-project': 'save as project|spara som projekt',
   'menu-versions': 'earlier versions|history|backup|tidigare versioner|historik',
+  'menu-alternatives': 'alternatives|designs|options|variants|compare|choose|alternativ|förslag|varianter|jämför|välj',
   'menu-renovation': 'renovation and timeline|demolition|renovering tidslinje|rivning',
   'export-archive': 'export project archive|exportera projektarkiv',
   'export-drawing': 'export drawing|pdf svg|print|exportera ritning|skriv ut',
@@ -137,6 +139,8 @@ export const WORDS: Record<string, string> = {
   unlock: 'unlock|lås upp',
   frame: 'fit selection|zoom to selection|anpassa markering|zooma till',
   'make-component': 'make component|new component|reusable|definition|style|skapa komponent|ny komponent|återanvändbar',
+  automate: 'automation with this|motion light|automatisera|automation med den här',
+  automations: 'automation drafts|automations|rule|when motion then light|utkast till automation|automationer|regel',
   properties: 'properties|inspector|egenskaper',
   'show-all': 'show all|unhide|visa alla',
   'unlock-all': 'unlock all|lås upp alla',
@@ -178,6 +182,7 @@ const SELECTION: [string, string][] = [
   ['turn', msg('Select one piece of furniture first')], ['turn-back', msg('Select one piece of furniture first')],
   ['duplicate', msg('Select something that can be copied')], ['delete', msg('Select something first')], ['hide', msg('Select something first')], ['isolate', msg('Select something first')],
   ['lock', msg('Select something unlocked first')], ['unlock', msg('Select something locked first')], ['frame', msg('Select something first')], ['properties', msg('Select something first')],
+  ['automate', msg('Select a lamp, a sensor, a door or a room first')],
   ['make-component', msg('Select furniture, lamps, stairs or garden things first.')],
 ];
 
@@ -269,6 +274,7 @@ export function commandList(deps: CommandDeps): Command[] {
     add(id, t('Panel'), t('Open the {name} tab', { name: name(b) }), () => { b.click(); b.focus(); }, { words: `${name(b)}|${WORDS[id]}|${WORDS.tab}`, reason: noHouse });
   }
   add('missing', t('House'), t('Lights without a Home Assistant link'), deps.showMissing, { reason: noHouse });
+  add('automations', t('House'), t('Automation drafts'), deps.automations, { reason: noHouse });
   add('place-devices', t('House'), t('Place devices…'), () => {
     deps.setTool('devices');
     const b = one<HTMLButtonElement>('.place-guide-open');
@@ -276,7 +282,7 @@ export function commandList(deps: CommandDeps): Command[] {
   }, { reason: noHouse || (!hasHa ? t('Needs Home Assistant on the local server') : vp.site ? t('Go to a floor first') : '') });
 
   // --- files ---
-  const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'menu-handbook', 'menu-share', 'menu-sheets', 'menu-measure', 'menu-assets', 'changes'];
+  const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-alternatives', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'menu-handbook', 'menu-share', 'menu-sheets', 'menu-measure', 'menu-assets', 'changes'];
   for (const id of ['menu-new', 'open', 'open-folder', 'open-archive', ...needsHouse, 'menu-ha', 'menu-designer']) {
     const b = one<HTMLButtonElement>(`#${id}`);
     if (!b) continue;

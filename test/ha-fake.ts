@@ -132,10 +132,13 @@ export interface FakeStudio {
   posts: { authorized: boolean; fields: Record<string, string> }[];
 }
 
+/** Recorded history, logbook and traces (test/ha-recorder.ts): answers a message, or undefined when it is not its own. */
+export interface FakeRecorder { answer(m: any): { result: unknown } | undefined; config?: { time_zone?: string } }
+
 const STUDIO_FILES = ['house.glb', 'twin.json', 'building.json', 'house.yaml', 'sun.json', 'derived-entities.json'];
 const hex = async (b: Uint8Array) => new Bun.CryptoHasher('sha256').update(b).digest('hex');
 
-export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[]; studio?: boolean } = {}): FakeHa {
+export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[]; studio?: boolean; recorder?: FakeRecorder } = {}): FakeHa {
   const received: any[] = [];
   const studio: FakeStudio = { versions: new Map(), active: null, draft: { text: null, revision: 0 }, viewer: '1.8.0', fail: null, refuse: null, posts: [] };
   let clock = 0;
@@ -229,6 +232,8 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
         if (denied.has(m.type) || (m.type === 'subscribe_events' && denied.has(`subscribe_events:${m.event_type}`))) {
           return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'unauthorized', message: 'Unauthorized' } }));
         }
+        const recorded = o.recorder?.answer(m);
+        if (recorded) return ok(recorded.result);
         switch (m.type) {
           case 'ping': return void ws.send(JSON.stringify({ id: m.id, type: 'pong' }));
           case 'get_states': return ok(states);
@@ -237,7 +242,7 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
           case 'config/entity_registry/list': return ok(registry);
           case 'config/floor_registry/list': return o.full ? ok(FLOORS) : unknown();
           case 'config/label_registry/list': return o.full ? ok(LABELS) : unknown();
-          case 'get_config': return o.full ? ok(CONFIG) : unknown();
+          case 'get_config': return o.full ? ok({ ...CONFIG, ...o.recorder?.config }) : unknown();
           case 'get_services': return o.full ? ok(SERVICES) : unknown();
           case 'history/history_during_period': {
             if (!o.full) return unknown();

@@ -1,0 +1,76 @@
+// Taking a design alternative onto the house (#260, #388): the one place that decides what would change and whether it
+// may, for the command line (cli/alt.ts), the local server and the editor. Pure: texts in, texts out, nothing written.
+import { parse } from 'yaml';
+import { AltError, ALT_NAME, diffElements, mergeAlt, type Alternative, type Change, type MergeResult } from './alternatives.ts';
+import { applyUnlocks, certaintyCheck, parseUnlock, refusalText, type CertaintyResult } from './certainty.ts';
+import { HouseDocument } from './document.ts';
+import { revisionOf } from './sha256.ts';
+
+/** The house with the alternative taken onto it. `text` is the alternative's own house text. A change set is merged
+ *  with what was edited since its base; a whole copy (`copy: true`) replaces the house, so it never conflicts. */
+export function takeOnto(a: Pick<Alternative, 'base' | 'copy'>, text: string, current: string, opts: { only?: string[] } = {}): MergeResult {
+  if (!a.copy) return mergeAlt(a.base.text, text, current, opts);
+  if (opts.only?.length) return mergeAlt(current, text, current, opts);
+  return { mode: 'direct', changes: diffElements(parse(current), parse(text)), conflicts: [], text };
+}
+
+/** Why this alternative may not be adopted onto the house at `revision` whatever it changes; nothing when it may. */
+export function assertAdoptable(a: Alternative, revision: string, write = true): void {
+  // a capture alternative (#261) is adopted only once its uncertain dimensions are confirmed
+  const capture = (a as { capture?: { suggestions?: { dims?: { id: string; status: string; confirmed?: unknown }[] }[] } }).capture;
+  const open = (capture?.suggestions ?? []).flatMap((s) => s.dims ?? []).filter((d) => d.status === 'needs_confirmation' && !d.confirmed);
+  if (write && open.length) throw new AltError(`alternative '${a.name}' has ${open.length} unconfirmed capture dimension(s): ${open.map((d) => d.id).join(', ')} (capture confirm)`, 'conflict');
+  // a trial layout (#312) was compared on its base only: it is never rebased onto a house that changed since
+  if (a.trial && a.base.revision !== revision) throw new AltError(`trial ${a.trial.set}/${a.trial.layout} was made from revision ${a.base.revision} and the house is now ${revision}; nothing was written. Run the trials again from the current revision`, 'stale');
+}
+
+export interface AdoptOptions { only?: string[]; unlock?: string[]; reconfirm?: boolean }
+export interface AdoptionPlan {
+  /** ready: `text` is the house that comes out; same: the house already has it; refused: it changes confirmed
+   *  measurements that `unlock` does not name; conflict: both changed the same things. */
+  outcome: 'ready' | 'same' | 'conflict' | 'refused';
+  merge: MergeResult;
+  /** what is taken (all of it, or what `only` names) */
+  changes: Change[];
+  text?: string;
+  certainty?: CertaintyResult;
+}
+export function planAdoption(a: Alternative, text: string, current: string, o: AdoptOptions = {}): AdoptionPlan {
+  const merge = takeOnto(a, text, current, { only: o.only });
+  const changes = o.only?.length ? merge.changes.filter((c) => !merge.skipped?.some((s) => s.key === c.key)) : merge.changes;
+  if (merge.mode === 'conflict' || merge.text === undefined) return { outcome: 'conflict', merge, changes };
+  if (merge.text === current) return { outcome: 'same', merge, changes };
+  // confirmed measurements (#362): the alternative may not change one unless it is unlocked (the same guard as an edit)
+  const certainty = certaintyCheck(parse(current), parse(merge.text), (o.unlock ?? []).map((u) => parseUnlock(u, !!o.reconfirm)));
+  if (certainty.violations.length) return { outcome: 'refused', merge, changes, certainty };
+  let out = merge.text;
+  if (certainty.unlocked.length) { const d = HouseDocument.parse(out); applyUnlocks(d, certainty); out = d.toString(); }
+  return { outcome: 'ready', merge, changes, text: out, certainty };
+}
+
+/** The refusal of a `refused` plan, as the command line says it. */
+export const adoptionRefusal = (p: AdoptionPlan): string => refusalText(p.certainty!).replace('edit --unlock', 'alt adopt --unlock');
+
+/** `stem`, or `stem-2`, `stem-3` ... : the first name nobody has. */
+export function freeName(stem: string, taken: (name: string) => boolean): string {
+  let name = stem;
+  for (let n = 2; taken(name); n++) name = `${stem}-${n}`;
+  return name;
+}
+
+/** The house as it was before an alternative was taken: itself an alternative, against the house that came out. */
+export function originalAlt(current: string, text: string, taken: (name: string) => boolean, now = new Date()): Alternative {
+  return { name: freeName(`original-${now.toISOString().slice(0, 10)}`, taken), created: now.toISOString(), base: { revision: revisionOf(text), text }, text: current };
+}
+
+/** A person's title as an alternative's name, which is also its file's: "Större kök" is storre-kok. */
+export function altNameFor(title: string): string {
+  const s = title.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48).replace(/-+$/, '');
+  return ALT_NAME.test(s) ? s : 'alternative';
+}
+
+/** A whole copy of the house as it is, under the name the person gave. */
+export function copyAlt(title: string, house: string, taken: (name: string) => boolean, now = new Date()): Alternative {
+  const name = freeName(altNameFor(title), taken);
+  return { name, ...(name === title ? {} : { title }), created: now.toISOString(), copy: true, base: { revision: revisionOf(house), text: house } };
+}

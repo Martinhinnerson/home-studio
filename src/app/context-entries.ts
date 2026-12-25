@@ -24,6 +24,8 @@ export interface MenuContext {
   atPoint: boolean;
   /** the selection can become a component (#549): all furniture and garden things, all lamps or all stairs */
   componentable?: boolean;
+  /** the selected thing can be part of an automation, or would if it were linked to Home Assistant (#286) */
+  automatable?: boolean;
 }
 
 export interface Entry {
@@ -65,6 +67,7 @@ export function menuEntries(c: MenuContext): Entry[] {
   if (c.turnable) { add(1, 'turn', any); add(1, 'turn-back', any); }
   if (c.duplicable) add(1, 'duplicate');
   if (c.componentable) add(1, 'make-component', any);
+  if (c.automatable) add(1, 'automate');
   add(1, 'delete', all);
   // a door or window hides with its wall; a roof stays in sight
   if (c.level !== 'roof' && !c.kinds.every((k) => k === 'opening')) {

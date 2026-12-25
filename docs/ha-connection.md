@@ -71,6 +71,8 @@ task list's API.
 | `GET /api/ha/history?entities=a.b,c.d&start=&end=` | `{start, end, history: {entity_id: [{state, at}]}}`; at most 24 entities and 7 days |
 | `GET /api/ha/statistics?ids=sensor.a&start=&end=&period=hour` | `{start, end, period, statistics: {id: [{start, mean, min, max, sum, state}]}}`; at most 31 days |
 
+| `GET /api/ha/why?house=<id>&entity=a.b&at=<ISO>` | why an entity's last five changes up to a moment came about (#284, below) |
+
 Errors are `{error, code}`: `not-configured` (503), `auth` (401, the token was refused), `connect` or `timeout`
 (502), `invalid` (400), `busy` (429, more than 8 open streams).
 
@@ -123,6 +125,29 @@ Changing house or bindings means closing the stream and opening another (`create
 adapter clears the old states first. The browser adapter `src/app/ha-live.ts` implements `StateSource` of
 `src/viewer/contract.ts` (`live`, `stale` or `disconnected`; never simulated) and reads the stream with fetch.
 Limits: a page switch briefly reopens the HA socket; weather forecasts and entity registry rows are not streamed.
+
+## Why did this change?
+
+Task #284. In Render · Live, and in its playback of the last 24 hours, a chosen thing has **Why did this change?**: its last five changes up to
+the moment shown, each marked **Recorded** (Home Assistant's records name the person, automation, script or service),
+**Only probable** (something in the same room changed within two seconds before: a guess, and said to be one) or **Not known**
+(with the reason). A named thing can be chosen and a time shown in playback. `src/ha/why.ts` reads, `src/core/investigate.ts`
+decides, `src/core/why-answer.ts` is the answer's shape and `src/app/why-words.ts` its sentences.
+
+Everything is read when asked, with four read-only messages: `history/history_during_period`, `logbook/get_events`, `trace/contexts`
+and `trace/get` (the last three added to `READ_ONLY` for this). Bounds: one entity, a day back (a week when that holds no
+change), five changes, 12 runs. Nothing is kept or logged; people are named by their `person` entity, their user ids and the
+traces' configuration never reach the page.
+
+- History and logbook give no context id for a change. The logbook names the automation; asking it for each run's context
+  shows which run made the change; the kept trace says what started it. Without the trace the logbook's own words are used.
+- Traces need an administrator's token and only an automation's last few are kept. Without them the automation is still
+  named, and what is missing is said.
+- An account without a `person` is said to be one. A change with neither person nor automation (a wall switch, the device's
+  own app) is **Not known**, never a cause.
+- Gaps: at each start Home Assistant writes `sun.sun` anew, and the logbook confirms the start and shows the silence before it.
+  Without the `sun` integration gaps are not seen.
+- Guesses need the house to be open on the dev server (its rooms); otherwise there are none.
 
 ## Controlling bound lights and window coverings
 

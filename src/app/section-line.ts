@@ -76,7 +76,7 @@ export class SectionLines {
   /** On screen now: the layer on, in the drawn plan of a floor. */
   get visible(): boolean {
     const vp = this.ed.vp;
-    return !!this.ed.doc && this.shown && vp.drafting && !vp.site && !vp.roof && !vp.filming;
+    return !!this.ed.doc && !this.ed.alternative && this.shown && vp.drafting && !vp.site && !vp.roof && !vp.filming;
   }
   get selected(): string | null { return this.selectedId; }
 

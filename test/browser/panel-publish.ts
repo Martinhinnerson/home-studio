@@ -76,13 +76,22 @@ try {
   page.on('console', (m) => { if (m.type() === 'warning') warnings.push(m.text()); });
 
   /** Opens `text` as the draft in the panel, publishes it, and returns what Home Assistant stored. */
-  const publish = async (text: string, unbuilt = false) => {
+  const publish = async (text: string, unbuilt = false, shown?: string) => {
     ha.studio.draft = { text, revision: ha.studio.draft.revision + 1 };
     await page.goto(`http://127.0.0.1:${server.port}/`);
     const frame = page.frameLocator('#f');
     await frame.locator('.ha-host-status', { hasText: 'Draft in Home Assistant' }).waitFor();
     const before = ha.studio.versions.size;
     const button = frame.getByRole('button', { name: 'Publish', exact: true });
+    // `shown`: an alternative is on screen meanwhile (#388)
+    if (shown) {
+      await button.evaluate(async (_b, shown) => {
+        const { ed } = (window as any).studio;
+        while (!ed.ready) await new Promise((r) => setTimeout(r, 50));
+        await ed.showAlternative('Other', shown);
+      }, shown);
+      await frame.locator('#alternative-shown').waitFor();
+    }
     // `unbuilt`: pressed before the editor's first build, as right after opening
     if (unbuilt) await button.evaluate((b) => { (window as any).studio.ed.house = null; (b as HTMLButtonElement).click(); });
     else await button.click();
@@ -111,6 +120,13 @@ try {
   assert.equal(json(all.files.get('sun.json')!).revision, json(all.files.get('twin.json')!).build.id);
   assert.equal(json(all.files.get('sun.json')!).available, true);
   assert(!all.said.includes('·'), all.said);
+
+  // an alternative on show is not what is published: the same files as without it (#388)
+  const meanwhile = await publish(sensorHouse(), false, sensorHouse({ geo: false }).replace(/^house: .*$/m, 'house: The other design').replaceAll('[8, 5]', '[8, 7]').replaceAll('[0, 5]', '[0, 7]').replace('[0, 0, 8, 5]', '[0, 0, 8, 7]'));
+  assert.deepEqual(meanwhile.names, all.names);
+  // but for when each was built
+  const undated = (b: Uint8Array) => new TextDecoder('latin1').decode(b).replaceAll(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'then');
+  for (const n of ['house.yaml', 'house.glb', 'building.json']) assert(undated(meanwhile.files.get(n)!) === undated(all.files.get(n)!), `${n} while an alternative is shown`);
 
   const nowhere = await publish(sensorHouse({ geo: false }));
   assert.equal(json(nowhere.files.get('sun.json')!).available, false);

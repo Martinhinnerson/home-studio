@@ -125,9 +125,9 @@ export class RenderMode {
       if (!this.active) return;
       if (e.key === 'Escape') {
         e.preventDefault(); e.stopImmediatePropagation();
-        const dlg = this.stage?.querySelector<HTMLDialogElement>('dialog[open]');
+        const dlg = this.stage?.querySelector<HTMLDialogElement>('dialog[open]') ?? document.querySelector<HTMLDialogElement>('dialog[data-ask-dialog][open]');
         if (dlg) dlg.close();                                  // Escape closes the dialog, then the inspector, the walk, then Render
-        else if (!this.live?.closeInspect()) { if (this.walking.active || (this.wanted && this.fromEditor)) this.leaveWalk(); else this.leave(); }
+        else if (!this.live?.closeInspect() && !this.automation?.stopPointing()) { if (this.walking.active || (this.wanted && this.fromEditor)) this.leaveWalk(); else this.leave(); }
         return;
       }
       if (this.walking.key(e)) return;
@@ -160,6 +160,22 @@ export class RenderMode {
     this.startWalk();
   }
 
+  /** The automation drafts (#286), with a new one from this thing or room (a model id) when given. */
+  automate(id: string | null = null): void {
+    if (!this.active) this.enter();
+    if (!this.active) return;
+    this.setSource('simulated');
+    this.wantedAutomation = { id };
+    this.startAutomation();
+  }
+  private wantedAutomation: { id: string | null } | null = null;
+  private startAutomation(): void {
+    const w = this.wantedAutomation;
+    if (!w || !this.shown || !this.automation) return;
+    this.wantedAutomation = null;
+    void this.automation.begin(w.id);
+  }
+
   private startWalk(): void {
     const w = this.wanted;
     if (!w || !this.stage || !this.viewer || !this.shown) return;
@@ -186,7 +202,7 @@ export class RenderMode {
 
   enter(): void {
     const { ed } = this.host;
-    if (this.active || !ed.doc) return;
+    if (this.active || !ed.doc || ed.lookOnly()) return;      // Render shows the house itself (#388)
     this.active = true;
     this.session++;
     this.discarded = 0;
@@ -217,6 +233,7 @@ export class RenderMode {
     this.session++;
     this.walking.leave();
     this.wanted = null;
+    this.wantedAutomation = null;
     this.fromEditor = false;
     this.closeLive();
     this.source = 'simulated';
@@ -224,8 +241,8 @@ export class RenderMode {
     this.viewer = null;
     this.sim = null;
     cancelAnimationFrame(this.seasonFrame);
-    this.automation?.dispose();
-    this.automation = null;
+    this.automation?.left();                             // the draft stays for the next time
+    this.simEl = null;
     this.builder?.dispose();
     this.builder = null;
     if (this.url) URL.revokeObjectURL(this.url);
@@ -476,6 +493,7 @@ export class RenderMode {
     this.viewer = v;
     this.mounts++;
     v.on('layers', (e) => { if (this.viewer === v) { this.layers = e.layers; this.drawLayers(); } });
+    v.on('select', (e) => { if (this.viewer === v) this.automation?.pointed(e.entityId); });
     v.on('profile', () => { if (this.viewer === v) this.drawQuality(); });
     live?.attach(v);
     try {
@@ -501,6 +519,7 @@ export class RenderMode {
     this.floors(pair.twin.floors as Record<string, { name?: string }>, v);
     this.drawWalk();
     this.startWalk();
+    this.startAutomation();
   }
 
   // --- the state source: Simulated or Live ------------------------------------------------------------
@@ -636,7 +655,7 @@ export class RenderMode {
     if (this.automation && this.automationHouse !== this.houseKey()) { this.automation.dispose(); this.automation = null; }
     this.automationHouse = this.houseKey();
     this.automation ??= new AutomationTry({
-      ed: this.host.ed, sim: () => (this.source === 'simulated' ? this.sim : null),
+      ed: this.host.ed, stage: () => this.stage, sim: () => (this.source === 'simulated' ? this.sim : null),
       starting: () => { if (this.season !== 'off') this.setSeasonChoice('off'); },
       changed: () => { if (this.simEl && this.sim) syncBoxes(this.simEl, this.sim); this.sun?.sync(); },
     });

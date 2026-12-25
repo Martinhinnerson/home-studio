@@ -159,7 +159,7 @@ export class HiddenLayer {
   /** On screen now: on, over a floor (not the site, the roof or a film), and no front view over it. */
   get visible(): boolean {
     const vp = this.ed.vp;
-    return this.on && !!this.ed.doc && !vp.site && !vp.roof && !vp.filming && !document.getElementById('section-view');
+    return this.on && !!this.ed.doc && !this.ed.alternative && !vp.site && !vp.roof && !vp.filming && !document.getElementById('section-view');
   }
 
   render(): void {

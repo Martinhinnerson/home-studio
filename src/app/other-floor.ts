@@ -66,7 +66,7 @@ export class OtherFloors {
   /** On the drawn plan of a floor. */
   private get drafting(): boolean {
     const { vp, house } = this.ed;
-    return vp.drafting && !vp.site && !vp.roof && !vp.filming && !!house?.floors[vp.floor];
+    return vp.drafting && !vp.site && !vp.roof && !vp.filming && !this.ed.alternative && !!house?.floors[vp.floor];
   }
 
   private on(which: Which): boolean { return this.rows[which].box.checked && !!this.refs[which]; }

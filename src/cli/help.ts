@@ -18,7 +18,7 @@ export const EVERYDAY: Record<string, string> = {
 export const GROUPS: Record<string, string[]> = {
   everyday: Object.keys(EVERYDAY),
   change: ['do', 'propose', 'recipe', 'building', 'confirm', 'guess', 'unmark', 'alt', 'trial', 'snapshot', 'timeline', 'renovation'],
-  files: ['templates', 'project', 'pack', 'unpack', 'assets', 'relink', 'library', 'materials', 'palette', 'convert', 'migrate'],
+  files: ['import', 'templates', 'project', 'pack', 'unpack', 'assets', 'relink', 'library', 'materials', 'palette', 'convert', 'migrate'],
   look: ['find', 'related', 'dimensions', 'constraints', 'collection', 'marks', 'views', 'annotations', 'schedule', 'confidence', 'completeness', 'tour', 'cost'],
   drawings: ['drawing', 'drawings', 'sheets', 'section', 'elevation', 'profile', 'handbook', 'share', 'seasons'],
   ground: ['terrain', 'register', 'import-parcel', 'geo', 'cutfill', 'foundation', 'runoff', 'suggest-walls'],
@@ -55,6 +55,7 @@ export const USAGE: Record<string, string> = {
   palette: `  home-studio palette <import|list|search|remove> ...  (palette --help)`,
   materials: `  home-studio materials <house.yaml> [--search q] [--kind K] [--used] [--usage ID] [--swatch ID -o f.png]  (catalogue; materials --help)`,
   new: `  home-studio new     <Name.hstudio|house.yaml> [--template villa] [--width 10 --depth 8 --storeys 2 --roof gable --bedrooms 3 ...]  (new --help)`,
+  import: `  home-studio import  <plan.lhzd> <Name.hstudio|house.yaml> [--name NAME] [--force] [--dry-run]  (a new house from a Live Home 3D project; import --help)`,
   templates: `  home-studio templates [--json]  (villa, two-storey, hillside, apartment, cottage, garage, empty and their parameters)`,
   project: `  home-studio project migrate <house.yaml> [--to Name.hstudio] [--dry-run] [--move] | unmigrate <Name.hstudio> [--to DIR]`,
   pack: `  home-studio pack    <house.yaml|folder> [--out x.hstudio] [--private] [--history]`,

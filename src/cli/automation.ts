@@ -2,14 +2,15 @@
 // Automation drafts chosen by place, kept in the project's private automations folder (private/automations/ of a
 // project folder, `<stem>.automations/` beside a loose house). Nothing here contacts Home Assistant: `install`
 // writes the reviewed YAML to a file and says how to add it. The logic is core/automation-draft.ts and -sim.ts.
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { loadHouse, problemText } from '../core/index.ts';
 import { openProject } from '../io/project.ts';
+import { checkName, DraftStoreError, readStoredText, storedNames, writeDraft, type StoreCode } from '../io/automation-store.ts';
 import { CliFailure } from './failure.ts';
 import {
-  ACTIONS, automationYaml, canonicalize, CONDITIONS, draftYaml, modelIndex, NAME_RE, readDraft, resolveDraft, TRIGGERS,
+  ACTIONS, automationYaml, canonicalize, CONDITIONS, draftYaml, modelIndex, readDraft, resolveDraft, TRIGGERS,
   type Draft, type ModelIndex, type Problem, type Resolved,
 } from '../core/automation-draft.ts';
 import { simulate, SimError, simText, type SimInput, type SimReport } from '../core/automation-sim.ts';
@@ -55,33 +56,21 @@ export function loadFor(houseFile: string): Loaded {
   return { file, house: loaded.house, raw, ix: modelIndex(loaded.house, raw), dir: openProject(file).paths.automations };
 }
 
-/** The drafts folder, refusing a link anywhere in it (it is private and written to). */
-function draftDir(l: Loaded, create = false): string {
-  if (existsSync(l.dir)) {
-    if (lstatSync(l.dir).isSymbolicLink()) throw fail(2, 'path_refused', 'the automations folder is a symlink');
-  } else if (create) mkdirSync(l.dir, { recursive: true, mode: 0o700 });
-  return l.dir;
+const EXIT: Record<StoreCode, number> = { invalid_input: 2, path_refused: 2, not_found: 1, exists: 1, changed: 1, invalid_draft: 2 };
+/** The store's refusal as the CLI's. */
+function stored<T>(run: () => T): T {
+  try { return run(); } catch (e) { throw e instanceof DraftStoreError ? fail(EXIT[e.code], e.code, e.message) : e; }
 }
-const checkName = (name: string | undefined): string => {
-  if (!name || !NAME_RE.test(name)) throw fail(2, 'invalid_input', 'a draft name is lower case letters, digits and -, up to 64 characters (hall-motion-lights)');
-  return name;
-};
-const draftFile = (l: Loaded, name: string) => join(draftDir(l), `${checkName(name)}.yaml`);
 
 export function readStored(l: Loaded, name: string): Draft {
-  const f = draftFile(l, name);
-  if (!existsSync(f)) throw fail(1, 'not_found', `no draft '${name}'. automation <house> list shows them`);
-  if (lstatSync(f).isSymbolicLink()) throw fail(2, 'path_refused', `draft '${name}' is a symlink`);
+  const text = stored(() => readStoredText(l.dir, name));
   let v: unknown;
-  try { v = parse(readFileSync(f, 'utf8')); } catch (e) { throw fail(2, 'invalid_draft', `${name}: ${(e as Error).message}`); }
+  try { v = parse(text); } catch (e) { throw fail(2, 'invalid_draft', `${name}: ${(e as Error).message}`); }
   return readDraft(v, name).draft;
 }
 
 export function listDrafts(l: Loaded): { name: string; title: string; ok: boolean; errors: number; warnings: number; explain: string }[] {
-  const dir = draftDir(l);
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir).filter((f) => f.endsWith('.yaml') && !f.endsWith('.ha.yaml') && NAME_RE.test(f.slice(0, -5))).sort().map((f) => {
-    const name = f.slice(0, -5);
+  return stored(() => storedNames(l.dir)).map((name) => {
     const r = resolveDraft(l.house, l.raw, readStored(l, name), l.ix);
     return { name, title: r.title, ok: r.ok, errors: r.problems.filter((p) => p.severity === 'error').length, warnings: r.problems.filter((p) => p.severity === 'warning').length, explain: r.explain.split('\n')[0] };
   });
@@ -89,15 +78,12 @@ export function listDrafts(l: Loaded): { name: string; title: string; ok: boolea
 
 /** Store a draft (its places turned into model ids). Refuses one that does not read or names unknown places. */
 export function saveDraft(l: Loaded, value: unknown, name: string, force = false): { file: string; draft: Draft; resolved: Resolved } {
-  checkName(name);
+  stored(() => checkName(name));
   const { draft, problems } = readDraft({ ...(value as object), name }, name);
   const all: Problem[] = [...problems, ...canonicalize(draft, l.ix)];
   const bad = all.filter((p) => p.severity === 'error');
   if (bad.length) throw new CliFailure(2, { code: 'invalid_draft', message: bad.map((p) => `${p.at}: ${p.message}`).join('; ').slice(0, 1200), problems: bad });
-  const file = join(draftDir(l, true), `${name}.yaml`);
-  if (existsSync(file) && !force) throw fail(1, 'exists', `draft '${name}' exists; --force replaces it`);
-  if (existsSync(file) && lstatSync(file).isSymbolicLink()) throw fail(2, 'path_refused', `draft '${name}' is a symlink`);
-  writeFileSync(file, draftYaml(draft), { mode: 0o600 });
+  const file = stored(() => writeDraft(l.dir, draft, force ? undefined : null));
   return { file, draft, resolved: resolveDraft(l.house, l.raw, draft, l.ix) };
 }
 
@@ -228,7 +214,7 @@ export async function runAutomation(argv: string[]): Promise<number> {
     }
     if (cmd === 'install') {
       const r = resolveDraft(l.house, l.raw, readStored(l, name), l.ix);
-      const out = typeof opt.out === 'string' ? resolve(opt.out) : join(draftDir(l, true), `${name}.ha.yaml`);
+      const out = typeof opt.out === 'string' ? resolve(opt.out) : join(l.dir, `${name}.ha.yaml`);
       const done = await installResolved(r, typeof opt.reviewed === 'string' ? opt.reviewed : undefined, fileAdapter(out));
       console.log(json ? JSON.stringify({ version: 1, ...done, file: out }) : `wrote ${out} (review ${done.review})\n${INSTALL_HOW(out, done.id)}`);
       return 0;

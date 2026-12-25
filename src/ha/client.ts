@@ -10,7 +10,11 @@ export const READ_ONLY = new Set(['auth', 'get_states', 'config/area_registry/li
   'config/entity_registry/list', 'subscribe_events', 'ping',
   // the full snapshot (task #278, src/ha/snapshot-source.ts): stock commands, no App or custom integration
   'get_config', 'get_services', 'config/floor_registry/list', 'config/label_registry/list',
-  'history/history_during_period', 'recorder/statistics_during_period', 'recorder/list_statistic_ids']);
+  'history/history_during_period', 'recorder/statistics_during_period', 'recorder/list_statistic_ids',
+  // "why did this change?" (task #284, src/ha/why.ts). All three only read what is already recorded:
+  'logbook/get_events',      // logbook entries of a period: each change with the person, run or service named as its cause
+  'trace/contexts',          // which automation and script runs still have a trace: {context id: {domain, item_id, run_id}}
+  'trace/get']);             // one kept trace: when it ran, what triggered it and its context. Never runs anything
 
 /** The only events this client ever subscribes to: state changes and registry updates. */
 export const READ_EVENTS = new Set(['state_changed', 'area_registry_updated', 'device_registry_updated', 'entity_registry_updated',

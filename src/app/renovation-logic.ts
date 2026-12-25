@@ -1,6 +1,7 @@
 // #436 / #450: the DOM-free part of the renovation view. What an alternative's standing is, the house it would give,
 // the existing/proposed pair, and the dates the timeline scrubber stops at. Pure: texts in, data out.
-import { mergeAlt, type Alternative } from '../core/alternatives.ts';
+import { takeOnto } from '../core/adopt.ts';
+import type { Alternative } from '../core/alternatives.ts';
 import { renovation, type Renovation } from '../core/renovation.ts';
 import type { TimelineEvent, TimelinePhase } from '../core/timeline.ts';
 import { stageCommands } from './commands.ts';
@@ -8,7 +9,9 @@ import { stageCommands } from './commands.ts';
 /** The alternative's own house text: its snapshot, or its ops replayed on its base (as cli/alt.ts altText). */
 export function altHouseText(a: Alternative): string {
   if (a.text != null) return a.text;
-  return a.ops?.length ? stageCommands(a.base.text, a.ops as never, false).document.toString() : a.base.text;
+  if (!a.ops?.length) return a.base.text;
+  const maxOps = (a as { capture?: unknown }).capture && a.ops.length > 100 ? { maxOps: a.ops.length } : {};      // a traced plan is a long batch (#612)
+  return stageCommands(a.base.text, a.ops as never, false, maxOps).document.toString();
 }
 
 /** Where an alternative stands. `idea`: no status, so nothing is decided. */
@@ -21,7 +24,7 @@ export type PhasePlan = { renovation: Renovation; proposed: string } | { conflic
 /** The house as open (`existing`) and with the alternative taken onto it. Nothing is written. */
 export function phasePlan(existing: string, a: Alternative): PhasePlan {
   try {
-    const m = mergeAlt(a.base.text, altHouseText(a), existing);
+    const m = takeOnto(a, altHouseText(a), existing);
     if (m.mode === 'conflict' || m.text == null) return { conflicts: m.conflicts.map((c) => c.key) };
     return { renovation: renovation(existing, m.text, { dir: '.' }), proposed: m.text };
   } catch (e) { return { error: (e as Error).message }; }

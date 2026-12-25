@@ -41,7 +41,7 @@ export class GuideLayer {
   get floor(): string { return floorId(this.ed.raw, this.ed.vp.floor); }
   /** The guides on screen now: those of the viewed floor, in plan. */
   shown(): readonly Guide[] {
-    return !this.hidden && this.ed.doc && this.ed.vp.mode === 'plan' && !this.ed.vp.site ? this.guides.list(this.floor) : [];
+    return !this.hidden && this.ed.doc && !this.ed.alternative && this.ed.vp.mode === 'plan' && !this.ed.vp.site ? this.guides.list(this.floor) : [];
   }
 
   /** Hide or show the guides, without clearing them. */

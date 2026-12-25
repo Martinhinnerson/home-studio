@@ -17,6 +17,8 @@ import { floorObjects, siteObjects, type P, type PlanObject } from './selection-
 /** How long the marks stay, and the fading end of it (ms). */
 export const SHOWN_MS = 1200;
 const FADE_MS = 500;
+/** A difference that was asked for stays longer: the view moves there first. */
+const POINTED_MS = 4000;
 /** With more changes than this only their number is said. */
 export const MANY = 40;
 const CHANGED = '#e8590c', GONE = '#c2255c';
@@ -43,7 +45,7 @@ function boxer(ed: Editor, raw: any, house: House) {
   };
   return (thing: Thing): Box | null => {
     const uid = uidOf(thing.src);
-    if (ed.states.hides(uid ?? thing.src)) return null;
+    if (!ed.alternative && ed.states.hides(uid ?? thing.src)) return null;        // an alternative is shown whole (#388)
     if (thing.level === 'roof') {
       const i = /\[(\d+)\]$/.exec(thing.src)?.[1], shape = roofShapes(house)[Number(i ?? 0)];
       const z = house.floors.find((f) => f.id === house.roofLevel?.on) ?? house.floors.at(-1);
@@ -221,7 +223,23 @@ export class HistoryFlash {
     if (this.ed.ready) run(); else this.pending = run;
   }
 
-  private draw(marks: Mark[]): void {
+  /** Go to one difference between two houses and mark it (#388): what the drawn house `is` has, outlined; what only the
+   *  other (`was`) has, as a dashed ghost at its place. False: it has no place to show here. */
+  point(c: Altered, was: { raw: any; house: House }, is: { raw: any; house: House }): boolean {
+    this.clear();
+    const thing = c.after ?? c.before!, side = c.after ? is : was, level = thing.level;
+    if (level !== 'site' && level !== 'roof' && !this.ed.vp.floors.some((f) => f.id === level)) return false;
+    this.host.goTo(level);
+    const at = boxer(this.ed, side.raw, side.house)(thing);
+    if (!at) return false;
+    const box = new THREE.Box3();
+    for (const [x, y] of at.polys.flat()) box.expandByPoint(new THREE.Vector3(x, y, at.z0)).expandByPoint(new THREE.Vector3(x, y, at.z1));
+    this.host.frame(box.expandByVector(new THREE.Vector3(2, 2, 0)));
+    this.draw([{ level, ghost: !c.after, src: thing.src, box: at }], POINTED_MS);
+    return true;
+  }
+
+  private draw(marks: Mark[], ms = SHOWN_MS): void {
     this.clear();
     const changed = marks.filter((m) => !m.ghost), ghosts = marks.filter((m) => m.ghost);
     const dash = 7 * this.ed.vp.metresPerPixel();
@@ -233,14 +251,14 @@ export class HistoryFlash {
     this.session = this.ed.session;
     this.shown = { changed: changed.map((m) => m.src), ghosts: ghosts.map((m) => m.src) };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      this.timer = setTimeout(() => this.clear(), SHOWN_MS);
+      this.timer = setTimeout(() => this.clear(), ms);
       return;
     }
     const start = performance.now();
     const fade = () => {
       const age = performance.now() - start;
-      if (age >= SHOWN_MS) return this.clear();
-      const opacity = Math.min(1, (SHOWN_MS - age) / FADE_MS);
+      if (age >= ms) return this.clear();
+      const opacity = Math.min(1, (ms - age) / FADE_MS);
       let changedNow = false;
       group.traverse((o) => {
         const m = (o as THREE.Mesh).material as THREE.Material | undefined;

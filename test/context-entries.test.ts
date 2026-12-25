@@ -55,3 +55,9 @@ test('type-ahead', () => {
   expect(typeAhead(labels, 0, 'del')).toBe(2);
   expect(typeAhead(labels, 2, 'z')).toBe(-1);
 });
+
+test('an automation starts from what can be part of one, locked or not (#286)', () => {
+  expect(ids({ kinds: ['item'], automatable: true, locked: 'all' })).toContain('automate');
+  expect(held({ kinds: ['item'], automatable: true, locked: 'all' })).not.toContain('automate');
+  expect(ids({ kinds: ['item'] })).not.toContain('automate');
+});

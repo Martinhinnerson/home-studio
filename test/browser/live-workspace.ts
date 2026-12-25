@@ -179,7 +179,7 @@ try {
   await tapLamp(page, 'light.living_room_ceiling');
   await page.waitForSelector('[data-live=inspect]:not([hidden])');
   assert.match(await page.textContent('[data-live=inspect]') ?? '', /nothing can be pressed/);
-  assert.equal(await page.locator('[data-live=inspect] button:not([data-live=inspect-close]), [data-live=inspect] input').count(), 0);
+  assert.equal(await page.locator('[data-live=inspect] button:not([data-live=inspect-close], [data-why=ask]), [data-live=inspect] input').count(), 0);
   assert.equal(await force(page), 'denied');
   await shot(page, '6-historical');
   await page.click('[data-history=next]');

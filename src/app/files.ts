@@ -34,6 +34,10 @@ const noFiles: ReadFile = async (p) => { throw new Error(`no folder to read ${p}
 
 const YAML_TYPES = [{ description: t('House file'), accept: { 'text/yaml': ['.yaml', '.yml'] } }];
 
+/** Another program's project that opens as a new house (#504). */
+export const FOREIGN_FILE = /\.lhzd$/i;
+const OPEN_TYPES = [{ description: t('House file or Live Home 3D project'), accept: { 'text/yaml': ['.yaml', '.yml'], 'application/zip': ['.lhzd'] } }];
+
 // Compare actual YAML, so same-size changes and timestamp quirks are handled.
 const baselines = new WeakMap<FileSystemFileHandle, string>();
 
@@ -52,11 +56,12 @@ export class DiskConflict extends Error {
   }
 }
 
-/** Pick a house file. Returns its text and where it came from, or null when cancelled. */
-export async function openFile(): Promise<{ text: string; source: Source } | null> {
+/** Pick a house file. Returns its text and where it came from, or null when cancelled; another program's project comes back as the file. */
+export async function openFile(): Promise<{ text: string; source: Source } | { foreign: File } | null> {
   if (canPick) {
     try {
-      const [handle] = await w.showOpenFilePicker({ types: YAML_TYPES, multiple: false });
+      const [handle] = await w.showOpenFilePicker({ types: OPEN_TYPES, multiple: false });
+      if (FOREIGN_FILE.test(handle.name)) return { foreign: await handle.getFile() };
       return { text: await readHouse(handle), source: { name: handle.name, label: handle.name, handle, readFile: noFiles } };
     } catch (e) {
       if ((e as Error).name === 'AbortError') return null;
@@ -66,10 +71,11 @@ export async function openFile(): Promise<{ text: string; source: Source } | nul
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.yaml,.yml,text/yaml';
+    input.accept = '.yaml,.yml,text/yaml,.lhzd';
     input.onchange = async () => {
       const f = input.files?.[0];
       if (!f) return resolve(null);
+      if (FOREIGN_FILE.test(f.name)) return resolve({ foreign: f });
       resolve({ text: await f.text(), source: { name: f.name, label: f.name, handle: null, readFile: noFiles } });
     };
     input.click();

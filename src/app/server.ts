@@ -24,8 +24,10 @@ import { createAgentApi, isLoopbackHost, type AgentApiOptions } from './agent-ap
 import { checkHost } from './host-check.ts';
 import { handleLibrary } from './library-api.ts';
 import { handlePlaceGuide } from './place-guide-api.ts';
+import { handleAlternatives } from './alternatives-api.ts';
 import { handleVersions, type VersionsHouses } from './versions-api.ts';
 import { handleRecords } from './records-api.ts';
+import { handleAutomations } from './automations-api.ts';
 import { handleMeasure } from './measure-api.ts';
 import { pdfjsFiles } from './pdfjs-server.ts';
 
@@ -165,7 +167,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       // Features of this server, so the page can ask without provoking a failed request.
       '/api/project-files': (req: Request) => handleProjectFiles(req, houseDirOf(req)),   // names of palettes/, models/ ... for .hstudio export (#304)
       '/api/share-runtime': async () => new Response(await (await import('../share/bundle.ts')).shareRuntime(), { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),   // the shared page's code (#631)
-      '/api/features': () => Response.json({ tasks: dev, ha: dev, agent: !!agent?.enabled, library, versions: library, records: library }),
+      '/api/features': () => Response.json({ tasks: dev, ha: dev, agent: !!agent?.enabled, library, versions: library, alternatives: library, records: library, automations: library }),
       // The task list is a development tool: no routes in a production run.
       '/api/tasks': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       '/api/tasks/*': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
@@ -185,8 +187,12 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       '/api/library/models/*': (req: Request, srv: any) => library ? handleLibrary(req, srv) : new Response('not found', { status: 404 }),
       '/api/measure': (req: Request, srv: any) => library ? handleMeasure(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),
       '/api/records': (req: Request, srv: any) => library ? handleRecords(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),
+      '/api/automations': (req: Request, srv: any) => library ? handleAutomations(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),   // drafts only (#286)
       '/api/versions': (req: Request, srv: any) => library ? handleVersions(req, srv, versioned) : new Response('not found', { status: 404 }),
       '/api/versions/*': (req: Request, srv: any) => library ? handleVersions(req, srv, versioned) : new Response('not found', { status: 404 }),
+      // design alternatives of a served house (#388): made, taken onto the open house, deleted
+      '/api/alternatives': (req: Request, srv: any) => library ? handleAlternatives(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),
+      '/api/alternatives/*': (req: Request, srv: any) => library ? handleAlternatives(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),
       '/dev/ha': dev ? haHarness : new Response('not found', { status: 404 }),   // a test page for the entity picker
       // The dashboard designer (L9): saved views previewed in the card at phone, tablet and desktop sizes. Development only.
       '/designer': dev ? designer : new Response('not found', { status: 404 }),

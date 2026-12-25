@@ -86,3 +86,12 @@ describe('what a step of history changed', () => {
     expect(performance.now() - t).toBeLessThan(2000);
   });
 });
+
+// an edit through the operations gives a thing an id; it is still that thing, not one gone and one come (#388)
+test('a room or a wall that got an id is the same one', () => {
+  expect(matchEntries([{ key: 'hall', rects: [[0, 0, 1, 1]] }, { key: 'bath', rects: [[1, 0, 2, 1]] }], [{ key: 'hall', id: 'room-1', rects: [[0, 0, 3, 1]] }, { key: 'bath', rects: [[1, 0, 2, 1]] }])).toEqual([[0, 0]]);
+  expect(matchEntries([{ from: [0, 0], to: [4, 0] }], [{ from: [0, 0], to: [4, 0], id: 'w-1' }])).toEqual([[0, 0]]);
+  // named apart, or with little in common: two things
+  expect(matchEntries([{ key: 'a', id: 'r1' }], [{ key: 'a', id: 'r2' }])).toEqual([[0, -1], [-1, 0]]);
+  expect(matchEntries([{ type: 'sofa', at: [0, 0], size: [2, 1] }], [{ type: 'sofa', at: [5, 5], size: [1, 1], id: 'x' }])).toEqual([[0, -1], [-1, 0]]);
+});
