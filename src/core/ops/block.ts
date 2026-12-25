@@ -4,7 +4,6 @@
 // block.push moves a side or the top, and block.cut.add/.set/.delete edit its recesses and holes (#223);
 // a cut is its block and its number in `cuts`.
 import type { HouseDocument, Path } from '../document.ts';
-import { normalize } from '../normalize.ts';
 import { OpError, floorIndex } from '../edit-ops.ts';
 import { cutVolumes, keptCuts, pushOutline, rectOutline, sideIndex, type CutSpec } from '../../geom/block-solid.ts';
 import type { P2 } from '../spec.ts';
@@ -22,7 +21,7 @@ type Len = (v: unknown, field: string, signed?: boolean) => number;
 
 const REF = /^([^.\s]+)\.blocks\[(\d+)\]$/;
 const src = (raw: any, fi: number, k: number) => `${raw.floors[fi].id}.blocks[${k}]`;
-const check = (doc: HouseDocument) => { try { normalize(doc.raw()); } catch (e) { throw new OpError((e as Error).message); } };
+const check = (doc: HouseDocument) => { try { doc.house(); } catch (e) { throw new OpError((e as Error).message); } };
 
 function target(doc: HouseDocument, v: unknown, aliases: Aliases): { fi: number; k: number } {
   if (typeof v !== 'string' || !v) throw new OpError('block is "ground.blocks[0]" or an alias', 'block');
@@ -151,7 +150,7 @@ export function blockCommand(doc: HouseDocument, c: BlockCommand, aliases: Alias
   const t = target(doc, c.block, aliases);
   const path: Path = ['floors', t.fi, 'blocks', t.k];
   const id = src(raw, t.fi, t.k);
-  const floorHeight = () => normalize(doc.raw()).floors[t.fi]!.height;
+  const floorHeight = () => doc.house().floors[t.fi]!.height;
   if (c.op === 'block.push' || c.op.startsWith('block.cut.')) {
     const H = floorHeight();
     const change = c.op === 'block.push' ? { id, fields: push(doc, c, t, H, len) } : { id, ...cutCommand(doc, c, t, len) };

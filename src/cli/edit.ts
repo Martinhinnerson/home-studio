@@ -58,6 +58,8 @@ export interface EditRequest {
   legends?: string[]; image?: string;
   /** The operations, read only once the revision has been checked. Errors count as invalid input. */
   batch: () => Promise<unknown>;
+  /** For a batch our own code builds (#642, CommandHooks.maxOps); never taken from a request. */
+  maxOps?: number;
 }
 
 async function failure(e: unknown, status: number, file?: string): Promise<CliFailure> {
@@ -73,7 +75,7 @@ async function failure(e: unknown, status: number, file?: string): Promise<CliFa
 }
 
 /** Stage a batch on a house file, and commit it with `write`. Throws CliFailure. */
-export async function editHouse({ file, expected, write = false, preview, view = 'plan', floor, batch, unlock, reconfirm, legends = [], image }: EditRequest) {
+export async function editHouse({ file, expected, write = false, preview, view = 'plan', floor, batch, unlock, reconfirm, legends = [], image, maxOps }: EditRequest) {
   let status = 1;
   try {
     status = 2;
@@ -102,13 +104,13 @@ export async function editHouse({ file, expected, write = false, preview, view =
     try {
       expanded = expandSelectBatch(commands, (prefix, origin) => {
         if (!prefix.length) return HouseDocument.parse(text).raw();
-        try { return stageWithConstraints(text, prefix, explicit).document.raw(); } catch (e) { throw back(e, prefix, origin); }
+        try { return stageWithConstraints(text, prefix, explicit, { maxOps }).document.raw(); } catch (e) { throw back(e, prefix, origin); }
       });
     } catch (e) { throw e instanceof SelectError ? new CommandError(e.index, '', e.message, e.field) : e; }
     const { ops: planned, origin, selected } = expanded;
     let staged;
     if (!planned.length && selected.length) staged = { document: HouseDocument.parse(text), changes: [], warnings: [] as string[] };   // the select ops found nothing to do
-    else try { staged = stageWithConstraints(text, planned, explicit); } catch (e) { throw back(e, planned, origin); }
+    else try { staged = stageWithConstraints(text, planned, explicit, { maxOps }); } catch (e) { throw back(e, planned, origin); }
     const { document, changes } = staged;
     // what this batch brought far off, or into another floor's height (#580), first: the list is cut short
     const warnings = changes.length ? [...newChecks(() => HouseDocument.parse(text).raw(), document.raw(), dirname(file)), ...staged.warnings] : staged.warnings;

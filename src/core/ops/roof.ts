@@ -167,7 +167,7 @@ export function roofInfo(house: House, i: number): RoofInfo | null {
 /** Normalize, then build the roofs: what the builder refuses (a dormer past a hip, on the wrong slope) is refused here. */
 function check(doc: HouseDocument, field?: string): House {
   let house: House;
-  try { house = normalize(doc.raw()); } catch (e) { return fail((e as Error).message, field); }
+  try { house = doc.house(); } catch (e) { return fail((e as Error).message, field); }
   const floors = house.floors.map((f) => ({ key: f.id, knee: ceilingOf(f, house)?.knee ?? null }) as unknown as FloorBuild);
   try { buildRoofs(house, floors, new Materials(house.materials)); } catch (e) { fail((e as Error).message, field); }
   return house;
@@ -485,7 +485,7 @@ export function addDormer(doc: HouseDocument, c: RoofCommand, aliases: Aliases =
   migrate(doc);
   const i = roofIndex(doc, c.roof, aliases);
   const keys = dormerKeys(c);
-  const house0 = normalize(doc.raw());
+  const house0 = doc.house();
   const roof: Roof = house0.site.roofs[i];
   const info = roofInfo(house0, i);
   if (roof.type === 'flat') fail(`'${roof.name}' is a flat roof: it has no slope for a dormer`, 'roof');

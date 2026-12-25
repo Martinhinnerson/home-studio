@@ -34,7 +34,6 @@ export function settleSection(ed: Editor, f: any): HTMLElement | null {
   sec.append(h('h4', {}, building ? t('Building · {building}', { building }) : t('House and ground')), h('div', { class: 'actions' }, sit, pad));
   const warns = soilWarnings(house).filter((m) => stack.some((x) => m.includes(`on ${x.id}.`)));
   for (const m of warns) sec.append(h('div', { class: 'err', 'data-soil': '' }, m));
-  if (!building) sec.append(foundationBlock(ed));                    // how the house meets the ground (#379)
-  else sec.append(h('div', { class: 'sub', 'data-foundation-main-only': '' }, t('Foundation settings are for the main house only.')));
+  sec.append(foundationBlock(ed, building));                         // how it meets the ground (#379, #640)
   return sec;
 }

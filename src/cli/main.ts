@@ -62,7 +62,7 @@ async function load(path: string, strict = false) {
 }
 
 /** Commands that take a folder as a folder; every other command reads a project folder argument as its house file. */
-const FOLDER_AWARE = new Set(['mcp', 'pack', 'unpack', 'task', 'library', 'project', 'new', 'templates']);
+const FOLDER_AWARE = new Set(['mcp', 'pack', 'unpack', 'task', 'library', 'project', 'new', 'templates', 'share']);
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
@@ -164,6 +164,7 @@ async function main() {
   if (cmd === 'section') { process.exitCode = await (await import('./section.ts')).runSection(rest); return; }
   if (cmd === 'elevation') { process.exitCode = await (await import('./section.ts')).runElevation(rest); return; }
   if (cmd === 'profile') { process.exitCode = await (await import('./profile.ts')).runProfile(rest); return; }
+  if (cmd === 'share') { process.exitCode = await (await import('./share.ts')).runShare(rest); return; }
   if (cmd === 'handbook') { process.exitCode = await (await import('./handbook.ts')).runHandbook(rest); return; }
   if (cmd === 'sheets') { process.exitCode = await (await import('./sheets.ts')).runSheets(rest); return; }
   if (cmd === 'drawings') { process.exitCode = await (await import('./drawings.ts')).runDrawings(rest); return; }

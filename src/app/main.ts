@@ -1833,6 +1833,13 @@ $('#export-drawing-set').onclick = async () => {
   fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
   drawingSetDialog(() => ({ house: ed.doc!.house({ dir: '.' }), raw: ed.raw, text: ed.doc!.toString() }), (m) => ed.toast(m), ed.source);
 };
+$('#menu-share').onclick = async () => {
+  if (!panel.commitPending()) return;
+  if (!ed.doc) return ed.toast(t('Open a house first.'));
+  const { shareDialog } = await import('./share-export.ts');
+  fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
+  shareDialog(() => ed.doc!.house({ dir: '.' }), (m) => ed.toast(m), ed.source);
+};
 $('#menu-handbook').onclick = async () => {
   if (!panel.commitPending()) return;
   if (!ed.doc) return ed.toast(t('Open a house first.'));

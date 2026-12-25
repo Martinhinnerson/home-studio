@@ -22,6 +22,7 @@ cd home-studio && bun install && bun run dev    # needs Bun 1.5 or later
 - **Shape the garden** with paths, fences, lawns, decks, ponds and sloping terrain.
 - **See it at any hour** in Render, with simulated sun, weather and lamps.
 - **Export** drawings as PDF, SVG or PNG, and the model as GLB or IFC for other 3D and BIM tools.
+- **Share a view** as one file that opens in a web browser: a read-only 3D view for a partner, a carpenter or an estate agent, without private details.
 - **Connect Home Assistant** (optional) to link lamps and sensors to the house and see their live state, find faulty devices by room, and spot drift between the model and HA.
 - **Let agents edit** through checked commands, dry runs and proposals, over the CLI or the optional [MCP server](docs/mcp.md). Measurements marked confirmed are protected from changes.
 - **Study the house**: hours of sun per window, room lighting, runoff, cut and fill, and design alternatives side by side.
@@ -76,6 +77,7 @@ The same model builds without a browser, which suits scripts and AI agents:
 bun src/cli/main.ts check   examples/small-villa/house.yaml                   # find mistakes
 bun src/cli/main.ts build   examples/small-villa/house.yaml --out out/villa --ifc
 bun src/cli/main.ts preview examples/small-villa/house.yaml --view plan --out villa.png
+bun src/cli/main.ts share   examples/small-villa/house.yaml --out out/view --single-file   # a read-only 3D view to send
 bun src/cli/main.ts query   examples/small-villa/house.yaml contents living   # what is in the living room?
 ```
 

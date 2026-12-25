@@ -9,7 +9,7 @@
 // Identity: a feature is its uid (`site:path:front-path`, or its `id`), its name, "site.features[i]" or an
 // alias; a gate "<feature>.gates[k]" or an alias.
 import type { HouseDocument } from '../document.ts';
-import { HouseError, normalize } from '../normalize.ts';
+import { HouseError } from '../normalize.ts';
 import type { House, SiteFeature } from '../spec.ts';
 import { parseLength } from '../units.ts';
 import { OpError } from '../edit-ops.ts';
@@ -48,7 +48,7 @@ const featuresOf = (doc: HouseDocument): any[] => (Array.isArray(doc.raw()?.site
 
 /** The house as the normalizer reads it; its message, when it refuses, becomes the op's. */
 function read(doc: HouseDocument, field?: string): House {
-  try { return normalize(doc.raw()); } catch (e) { if (e instanceof HouseError || e instanceof Error) return fail(e.message, field); throw e; }
+  try { return doc.house(); } catch (e) { if (e instanceof HouseError || e instanceof Error) return fail(e.message, field); throw e; }
 }
 
 function featureIndex(doc: HouseDocument, v: unknown, aliases: Aliases, field = 'feature'): number {

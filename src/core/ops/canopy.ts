@@ -2,7 +2,6 @@
 // carport): a roof on the roof level (#368) made by roof.add (src/core/ops/roof.ts, so every roof key works and
 // roof.set/roof.delete change it afterwards) with a `posts` key. canopy.set changes the posts.
 import type { HouseDocument } from '../document.ts';
-import { normalize } from '../normalize.ts';
 import { OpError } from '../edit-ops.ts';
 import { Materials } from '../../geom/materials.ts';
 import { buildOutbuild } from '../../geom/outbuild.ts';
@@ -58,7 +57,7 @@ function postsValue(c: CanopyCommand, old: unknown, len: Len): unknown {
 
 function check(doc: HouseDocument, field: string): void {
   try {
-    const house = normalize(doc.raw());
+    const house = doc.house();
     buildOutbuild(house, new Materials(house.materials));
   } catch (e) { fail((e as Error).message, field); }
 }
@@ -71,7 +70,7 @@ function writePosts(doc: HouseDocument, i: number, v: unknown): void {
 }
 
 function report(doc: HouseDocument, i: number, change: Record<string, unknown>): Record<string, unknown> {
-  const roof = normalize(doc.raw()).site.roofs[i];
+  const roof = doc.house().site.roofs[i];
   return { ...change, posts: roof.posts ? { at: roof.posts.at, size: roof.posts.size, base: roof.posts.base } : null };
 }
 

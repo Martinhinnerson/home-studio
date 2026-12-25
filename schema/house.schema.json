@@ -88,7 +88,8 @@
      "rot": {
       "type": "number",
       "description": "degrees, counter-clockwise; 0 when left out"
-     }
+     },
+     "foundation": {"$ref": "#/properties/foundation", "description": "the building's own foundation (#640), the same keys as the house's; level is absolute, axis and steps are in the coordinates its floors are written in"}
     }
    }
   },

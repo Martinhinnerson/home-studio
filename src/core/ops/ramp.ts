@@ -2,7 +2,6 @@
 // garage door between retaining walls (src/core/outbuild.ts reads it, src/geom/outbuild.ts builds it).
 // Identity: a ramp is its uid (site:ramp:<name>, or its id), its name, "site.ramps[i]" or an alias.
 import type { HouseDocument } from '../document.ts';
-import { normalize } from '../normalize.ts';
 import type { Ramp } from '../spec.ts';
 import { OpError } from '../edit-ops.ts';
 import { rampLength, rampSlope } from '../outbuild.ts';
@@ -44,7 +43,7 @@ function rampAt(doc: HouseDocument, v: unknown, aliases: Aliases): number {
   const list = rampsOf(doc.raw());
   if (m) { if (!isObj(list[Number(m[1])])) fail(`there is no ramp ${v}`, 'ramp'); return Number(m[1]); }
   let rs: Ramp[] = [];
-  try { rs = normalize(doc.raw()).site.ramps ?? []; } catch (e) { fail((e as Error).message, 'ramp'); }
+  try { rs = doc.house().site.ramps ?? []; } catch (e) { fail((e as Error).message, 'ramp'); }
   const i = rs.findIndex((r) => r.uid === v || r.name === v);
   if (i < 0) fail(`there is no ramp '${v}'${rs.length ? `; the ramps are ${rs.map((r) => r.name).join(', ')}` : ''}`, 'ramp');
   return i;
@@ -113,7 +112,7 @@ function entryOf(c: RampCommand, cur: Record<string, any>, len: Len): Record<str
 function check(doc: HouseDocument, i: number, field?: string): Record<string, unknown> {
   let r: Ramp;
   try {
-    const house = normalize(doc.raw());
+    const house = doc.house();
     r = house.site.ramps![i];
     buildOutbuild(house, new Materials(house.materials));   // an unknown material is refused here, not in the editor's build
   } catch (e) { return fail((e as Error).message, field); }

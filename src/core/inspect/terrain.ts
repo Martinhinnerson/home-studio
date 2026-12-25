@@ -73,8 +73,10 @@ export function terrainFindings(house: House): Finding[] {
   const height = (x: number, y: number) => (grid ? groundAt(grid, x, y) : house.site.grade);
   const holes = grid ? terrainHoles(house) as P2[][] : [];
   const out: Finding[] = padPathFindings(house);
-  const piered = house.foundation && ['piers', 'raised', 'walkout'].includes(house.foundation.type);
   for (const f of house.floors) {
+    // the building's own foundation (#640), else the house's
+    const type = ((f.building && house.buildingFoundations?.[f.building]) || house.foundation)?.type;
+    const piered = !!type && ['piers', 'raised', 'walkout'].includes(type);
     const lowest = stackOf(house.floors, f).reduce((a, b) => (b.z < a.z ? b : a), f) === f;
     const ground = onSite(f, height);                // under a turned building too (#603)
     for (const room of f.rooms) {

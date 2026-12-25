@@ -19,6 +19,7 @@ import { markedElements, type Unlock } from '../certainty.ts';
 import { rawRoofs, roofLevelIndex, roofsPath } from '../roof-level.ts';
 import { OpError, parseOpeningRef } from '../edit-ops.ts';
 import { renameBuilding, strip, stripped } from './building-rename.ts';
+import { foundationOfBuilding, hasSteps, shiftedFoundation, shiftFoundation, writeFoundation } from '../building-foundation.ts';
 import type { House, P2, Rect } from '../spec.ts';
 
 export type Len = (v: unknown, field: string, signed?: boolean) => number;
@@ -209,13 +210,14 @@ function rigid(doc: HouseDocument, s: Building, f: Frame, c: Command, to?: SiteF
     if (k.kind === 'offset' && dz) follow.push(`${k.terrace} follows floor ${k.floor} up or down (constraint ${k.id}) and stays where it is in plan`);
   });
   const grid = s.raw.grid;
+  shiftFoundation(doc, s.b, f, dz);                    // its own (#640): level and steps follow
   if (to) setFrame(doc, s.b, to);
   if (isObj(grid) && s.ids.includes(String(grid.floor))) {
     const now = clone(grid);
     for (const key of ['at', 'entry']) if (Array.isArray(now[key])) { const [x, y] = boxAfter(f, [now[key][0], now[key][1], now[key][0], now[key][1]]); now[key] = [x, y, ...(now[key].length > 2 ? [r3(now[key][2] + dz)] : [])]; }
     write(doc, ['grid'], grid, now);
   }
-  try { normalize(doc.raw()); } catch (e) { fail((e as Error).message, 'building'); }
+  try { doc.house(); } catch (e) { fail((e as Error).message, 'building'); }
   return {
     change: { building: s.b, floors: s.ids, ...(s.roofs.length ? { roofs: s.roofs.length } : {}), ...(dz ? { raised: dz } : {}), ...(stays.length ? { stays } : {}), ...(follow.length ? { follows: follow } : {}) },
     frames, building: s.b, fi: s.fis[0]!,
@@ -236,7 +238,7 @@ export function turnBuilding(doc: HouseDocument, c: Command): ShiftResult {
   const s = read(doc, c.building);
   const deg = Number(c.deg);
   if (c.deg === undefined || c.deg === null || !Number.isFinite(deg)) fail('deg is degrees, counter-clockwise: 90, 180, -24', 'deg');
-  if (s.frame || Math.abs(deg % 90) > 1e-9) {
+  if (s.frame || Math.abs(deg % 90) > 1e-9 || hasSteps(s.raw, s.b)) {
     const to = turnedTo(s, (s.frame?.rot ?? 0) + deg), r = rigid(doc, s, STAY, c, to);
     Object.assign(r.change, { deg, at: to.at, rot: to.rot });
     return r;
@@ -292,6 +294,8 @@ export function copyBuilding(doc: HouseDocument, c: Command, len: Len): ShiftRes
   // under the roof level, which stays last
   for (const e of floors) insertFloor(doc, e);
   if (to) setFrame(doc, name, to);
+  const own = foundationOfBuilding(raw, s.b);
+  if (own) writeFoundation(doc, name, shiftedFoundation(own, f, dz));
   for (const e of roofs) doc.insert(roofsPath(doc.raw()), rawRoofs(doc.raw()).length, e);
 
   // relationships wholly inside the building hold for the copy too
@@ -309,7 +313,7 @@ export function copyBuilding(doc: HouseDocument, c: Command, len: Len): ShiftRes
     doc.insert(['constraints'], doc.raw().constraints.length, e);
     constraints++;
   }
-  try { normalize(doc.raw()); } catch (e) { fail((e as Error).message, 'building'); }
+  try { doc.house(); } catch (e) { fail((e as Error).message, 'building'); }
 
   const notCopied = [
     ...list(raw.circuits).some((k) => [...list(k?.points), ...list(k?.lamps)].some((x) => ids.has(String(x)))) ? ['circuits'] : [],

@@ -11,6 +11,7 @@ import type { HouseDocument, Path } from '../document.ts';
 import { DEFAULTS, HouseError } from '../normalize.ts';
 import type { House } from '../spec.ts';
 import { OpError, floorIndex } from '../edit-ops.ts';
+import { dropEmptyEntry } from '../building-foundation.ts';
 import { stackOf } from '../outbuild.ts';
 import { floorReached } from '../../geom/stairwell.ts';
 import { isRoofLevel, roofLevelIndex } from '../roof-level.ts';
@@ -291,6 +292,7 @@ export function deleteFloor(doc: HouseDocument, c: { floor: string; force?: bool
   const lost: Record<string, number> = {};
   for (const [k, v] of Object.entries(f)) if (Array.isArray(v) && v.length) lost[k] = v.length;
   doc.remove(['floors', floorIndex(doc.raw(), fid)]);
+  if (f.building) dropEmptyEntry(doc, f.building);      // the building's last floor takes its foundation along (#640)
   // close the gap: the floors over it come down by its pitch (the lowest gone: the rest stay put)
   const rest = s.filter((l) => l.id !== fid);
   const moved = rest.length ? restack(doc, rest, p === 0 ? s[1].z : s[0].z) : [];

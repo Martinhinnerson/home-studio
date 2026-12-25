@@ -22,6 +22,7 @@ import { LIBRARY } from '../../geom/materials.ts';
 import { shiftFloor, shiftRoof } from '../building-shift.ts';
 import { insertFloor, setFrame } from './building-move.ts';
 import { renameBuilding, strip, stripped } from './building-rename.ts';
+import { foundationOfBuilding, hasPlace, shiftedFoundation, writeFoundation } from '../building-foundation.ts';
 import type { Frame } from '../rigid.ts';
 import type { House, P2, Rect } from '../spec.ts';
 
@@ -53,6 +54,8 @@ export interface ImportPlan {
   at: P2;
   rot: number;
   frame?: SiteFrame;
+  /** its own foundation, moved along (#640) */
+  foundation?: Record<string, any>;
   floors: any[];
   roofs: any[];
   /** definitions to add: [kind, id, value] */
@@ -235,7 +238,7 @@ export function planImport(raw: any, c: Command, len: Len = plainLen): ImportPla
 
   // what stays behind
   if (isObj(sraw.site) && Object.keys(sraw.site).length) dropped.site = Object.keys(sraw.site);
-  if (isObj(sraw.site?.geo) || (b && list(sraw.buildings).some((e) => isObj(e) && e.name === b))) dropped.map_position = true;
+  if (isObj(sraw.site?.geo) || (b && hasPlace(sraw, b))) dropped.map_position = true;
   if (gone.entities.length) dropped.entities = [...new Set(gone.entities)];
   if (gone.areas.length) dropped.areas = [...new Set(gone.areas)];
   const rest = b ? [...others.filter((x) => x !== b), ...(floors.some((x) => isObj(x) && !x.building && x.kind !== 'roof') ? ['the house'] : [])] : others;
@@ -258,9 +261,12 @@ export function planImport(raw: any, c: Command, len: Len = plainLen): ImportPla
   const ids: Record<string, string> = {};
   for (const [a, z] of named.floorId) if (a !== z) ids[a] = z;
   for (const [a, z] of named.ids) ids[a] = z;
+  const ownFoundation = b ? foundationOfBuilding(sraw, b) : isObj(sraw.foundation) ? sraw.foundation : undefined;
   return {
     name, rect, at: A, rot, ...(frame ? { frame } : {}), floors: named.floors, roofs: named.roofs, defs, ids, dropped,
     needs: [...needs], raised, stays,
+    // its foundation comes with it (#640): the building's own, or for a whole house the house's
+    ...(ownFoundation ? { foundation: shiftedFoundation(ownFoundation, f, raised) } : {}),
   };
 }
 
@@ -275,6 +281,7 @@ export function importBuilding(doc: HouseDocument, c: Command, len?: Len): { cha
   const p = planImport(doc.raw(), c, len);
   for (const e of p.floors) insertFloor(doc, e);
   if (p.frame) setFrame(doc, p.name, p.frame);
+  if (p.foundation) writeFoundation(doc, p.name, p.foundation);
   if (p.roofs.length) {
     if (roofLevelIndex(doc.raw()) < 0) moveRoofsToLevel(doc, { create: true });
     for (const e of p.roofs) doc.insert(roofsPath(doc.raw()), rawRoofs(doc.raw()).length, e);
@@ -283,7 +290,7 @@ export function importBuilding(doc: HouseDocument, c: Command, len?: Len): { cha
     if (isObj(doc.raw()[kind])) doc.set([kind, id], v);
     else doc.set([kind], { [id]: v });
   }
-  try { normalize(doc.raw()); } catch (e) { fail((e as Error).message, 'name'); }
+  try { doc.house(); } catch (e) { fail((e as Error).message, 'name'); }
   return {
     change: {
       building: p.name, floors: p.floors.map((x) => String(x.id)), roofs: p.roofs.length, ids: p.ids, dropped: p.dropped,

@@ -164,6 +164,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       },
       // Features of this server, so the page can ask without provoking a failed request.
       '/api/project-files': (req: Request) => handleProjectFiles(req, houseDirOf(req)),   // names of palettes/, models/ ... for .hstudio export (#304)
+      '/api/share-runtime': async () => new Response(await (await import('../share/bundle.ts')).shareRuntime(), { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),   // the shared page's code (#631)
       '/api/features': () => Response.json({ tasks: dev, ha: dev, agent: !!agent?.enabled, library, versions: library, records: library }),
       // The task list is a development tool: no routes in a production run.
       '/api/tasks': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),

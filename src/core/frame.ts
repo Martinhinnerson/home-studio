@@ -59,7 +59,7 @@ export function betweenFrames(from: SiteFrame | undefined, to: SiteFrame | undef
 }
 export const frameKey = (f: Framed): string => (f.frame ? `${f.frame.at[0]},${f.frame.at[1]},${f.frame.rot}` : '');
 
-const KEYS = ['name', 'at', 'rot'];
+const KEYS = ['name', 'at', 'rot', 'foundation'];   // foundation: the building's own (#640), read by normalize.ts
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 

@@ -119,6 +119,7 @@ export class HouseDocument {
   // parts of raw(). Whatever changes `doc` (reparse, patchNumbers: `id: 5` is a number too) must call forget().
   private floorAt: Map<string, number> | null = null;   // floor id -> its index in `floors`
   private placeOf: Map<string, string> | null = null;   // uid -> its key in uids()
+  private read: House | null = null;   // normalize(raw()) of this state (#642); never handed out, only copies of it
 
   private constructor(text: string) {
     this.text = text;
@@ -162,7 +163,7 @@ export class HouseDocument {
   }
 
   private forget() {
-    this.floorAt = this.placeOf = null;
+    this.floorAt = this.placeOf = this.read = null;
   }
 
   private floorIndex(raw?: any): Map<string, number> {
@@ -204,9 +205,12 @@ export class HouseDocument {
     return this.doc.toJS({ maxAliasCount: -1 }) ?? {};
   }
 
-  /** normalize(raw()) */
+  /** normalize(raw()). Read once per state of the file (#642), so the checks of a batch's commands share it; the
+   *  caller gets a copy of its own. A house that does not load is read again each time, as is one asked for its
+   *  warnings. (opts.dir is not read by normalize.) */
   house(opts?: NormalizeOptions): House {
-    return normalize(this.raw(), opts);
+    if (opts?.warnings) return normalize(this.raw(), opts);
+    return structuredClone(this.read ??= normalize(this.raw(), opts));
   }
 
   get(path: Path): unknown {

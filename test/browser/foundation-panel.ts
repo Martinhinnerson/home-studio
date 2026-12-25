@@ -2,9 +2,10 @@
 // fields, one change one undo step, a refused value by its field, comments kept, step rows, the 3D foundation,
 // Swedish and a 390 px phone. Screenshots: SHOT_DIR.
 import { strict as assert } from 'node:assert';
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { stageCommands, type EditCommand } from '../../src/app/commands.ts';
 import { chromium, deadline, serveEditor, stepTimeout, type Page } from './guard.ts';
 
 deadline(240000);
@@ -13,7 +14,14 @@ const shots = process.env.SHOT_DIR;
 if (shots) mkdirSync(shots, { recursive: true });
 const temp = mkdtempSync(join(tmpdir(), 'hs-foundation-'));
 cpSync(join(import.meta.dir, '../../examples/hillside-house'), join(temp, 'hill'), { recursive: true });
-const server = serveEditor(() => new Map([['hill', join(temp, 'hill')]]));
+// the same house with a garage turned 30° down the slope (#640)
+cpSync(join(temp, 'hill'), join(temp, 'garage'), { recursive: true });
+const garageFile = join(temp, 'garage', 'house.yaml');
+writeFileSync(garageFile, stageCommands(readFileSync(garageFile, 'utf8'), [
+  { op: 'building.add', building: 'Garage', rect: [13, -11, 20, -5], z: -2 },
+  { op: 'building.turn', building: 'Garage', deg: 30, keep_z: true },
+] as EditCommand[]).document.toString());
+const server = serveEditor(() => new Map([['hill', join(temp, 'hill')], ['garage', join(temp, 'garage')]]));
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] }).catch((e) => { server.stop(true); throw e; });
 const errors: string[] = [];
 
@@ -46,11 +54,14 @@ const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: join(shots, name + '.png') });
 };
 
-async function open(page: Page, floor = 'Entry level'): Promise<void> {
-  await page.goto(server.url + '?example=hill&view=3d');
+async function open(page: Page, floor = 'Entry level', example = 'hill'): Promise<void> {
+  await page.goto(server.url + `?example=${example}&view=3d`);
   await ready(page);
   const chip = page.locator('#floors button', { hasText: floor });
-  if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click();
+  if ((await chip.getAttribute('aria-pressed')) !== 'true') {
+    if (await page.locator('#floor-chip').isVisible()) await page.click('#floor-current');   // a phone's floor list is a popover (#481)
+    await chip.click();
+  }
   if (!(await page.locator('#panel-tabs [data-tab=house]').isVisible())) await page.click('#panel-toggle');
   await page.click('#panel-tabs [data-tab=house]');
   const block = page.locator('[data-house-more=foundation]');
@@ -162,6 +173,70 @@ try {
   await page.waitForFunction(() => (window as any).studio.ed.raw.foundation?.slab === 0.25);
   await redrawn(page, null);
   await context.close();
+
+  // a detached building (#640): its own block, at its place and angle, one change one step, the house untouched
+  for (const width of [1440, 390]) {
+    const narrow = width < 500;
+    const c = await browser.newContext({ viewport: { width, height: narrow ? 844 : 900 }, hasTouch: narrow, isMobile: narrow, reducedMotion: 'reduce' });
+    const p = await c.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await open(p, 'Garage', 'garage');
+    const block = p.locator('[data-house-more=foundation]');
+    assert.equal((await block.locator('summary').textContent())!.trim(), 'Foundation of Garage');
+    assert.match((await p.textContent('[data-foundation-whose]'))!, /For Garage only/);
+    assert.equal(await p.inputValue('#fnd-type'), 'slab');
+    assert.equal(await p.getAttribute('#fnd-level', 'placeholder'), '-2');
+    const house = await foundation(p), was = await drawn(p), plain = await text(p), count = await undos(p);
+    await set(p, 'fnd-slab', '0.25');
+    await p.waitForFunction(() => (window as any).studio.ed.raw.buildings.find((b: any) => b.name === 'Garage').foundation?.slab === 0.25);
+    assert.equal(await undos(p), count + 1);
+    assert.deepEqual(await foundation(p), house);
+    assert.notEqual(await redrawn(p, was), was);
+    await ready(p);
+    await p.locator('[data-foundation-figures]').waitFor();
+    assert.match((await p.textContent('[data-foundation-figures]'))!, /Concrete.*Floor level \(Garage\)/);
+    await shot(p, `${width}-garage`);
+    await p.locator('[data-foundation-figures]').evaluate((e) => e.scrollIntoView({ block: 'end' }));
+    if (shots) await p.screenshot({ path: join(shots, `${width}-garage-figures.png`) });
+    assert.deepEqual(await p.$eval('[data-house-more=foundation]', (d) => [...d.querySelectorAll('select, input, button, dt, dd, .sub, .err, summary')]
+      .filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -0.5 || r.right > innerWidth + 0.5); }).map((e) => e.outerHTML.slice(0, 80))), []);
+    if (!narrow) {
+      await p.selectOption('#fnd-type', 'stepped');
+      await p.locator('#fnd-axis option', { hasText: 'Along its own x' }).waitFor({ state: 'attached' });
+      await p.locator('#fnd-type').selectOption('slab');
+      await p.waitForFunction(() => (window as any).studio.ed.raw.buildings[0].foundation.type === 'slab');
+      await p.evaluate(() => (window as any).studio.ed.undo(3));
+      for (let i = 0; i < 3 && (await text(p)) !== plain; i++) await p.evaluate(() => (window as any).studio.ed.undo());
+      assert.equal(await text(p), plain);
+      await ready(p);
+      // the house's block says whose it is, and that the garage has its own
+      await open(p, 'Entry level', 'garage');
+      assert.equal((await block.locator('summary').textContent())!.trim(), 'Foundation of the house');
+      assert.match((await p.textContent('[data-foundation-whose]'))!, /For the house only/);
+      const own = await drawn(p);
+      await p.evaluate(() => (window as any).studio.ed.edit((d: any) => { d.set(['buildings', 0, 'foundation'], { type: 'slab' }); }));
+      await redrawn(p, own);
+      await ready(p);
+      // on the house's floor the garage is shown where it stands: its foundation is turned with it, 7 by 6 m at 30° takes 9.06 by 8.70 m
+      const span = await p.evaluate(() => {
+        let out: number[] = [];
+        (window as any).studio.vp.model.updateMatrixWorld(true);
+        (window as any).studio.vp.model.traverse((o: any) => {
+          if (o.userData?.role !== 'foundation' || !o.name.includes('Garage')) return;
+          o.traverse((m: any) => {
+            if (!m.isMesh) return;
+            m.geometry.computeBoundingBox();
+            const b = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld);
+            out = out.length ? [Math.min(out[0]!, b.min.x), Math.min(out[1]!, b.min.z), Math.max(out[2]!, b.max.x), Math.max(out[3]!, b.max.z)] : [b.min.x, b.min.z, b.max.x, b.max.z];
+          });
+        });
+        return out;
+      });
+      assert.ok(Math.abs(span[2]! - span[0]! - 9.06) < 0.1 && Math.abs(span[3]! - span[1]! - 8.7) < 0.1, `turned with the garage: ${span}`);
+      assert.ok(Math.abs((span[0]! + span[2]!) / 2 - 16.5) < 0.1 && Math.abs((span[1]! + span[3]!) / 2 - 8) < 0.1, `where the garage stands: ${span}`);
+    }
+    await c.close();
+  }
 
   // phone
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });

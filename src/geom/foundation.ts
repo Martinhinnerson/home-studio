@@ -83,14 +83,14 @@ export function baseFootprint(house: House): { floor: House['floors'][number]; r
 
 const area = (p: P2[]) => Math.abs(p.reduce((a, q, i) => { const n = p[(i + 1) % p.length]; return a + q[0] * n[1] - n[0] * q[1]; }, 0)) / 2;
 
-/** One strategy's numbers. `override` replaces the house's own foundation (for comparing). */
 /** The house as if one detached building were all there is, straight in its own metres, and the ground as it sees it (#604).
- *  The house's `foundation:` is the main house's: a detached building starts from a slab. */
+ *  Its foundation is its own (`buildings:` entry, #640), else a slab: the house's `foundation:` is the main house's. */
 export function buildingAlone(house: House, name: string, ground: Surface = siteSurface(house.site)): { house: House; ground: Surface; frame?: SiteFrame } {
   const floors = house.floors.filter((f) => f.building === name), frame = floors[0]?.frame;
-  return { frame, ground: onSite({ frame }, ground), house: { ...house, foundation: undefined, floors: floors.map((f) => ({ ...f, building: undefined, frame: undefined })) } as House };
+  return { frame, ground: onSite({ frame }, ground), house: { ...house, foundation: house.buildingFoundations?.[name], buildingFoundations: undefined, floors: floors.map((f) => ({ ...f, building: undefined, frame: undefined })) } as House };
 }
 
+/** One strategy's numbers. `override` replaces the house's own foundation (for comparing). */
 export function analyseFoundation(house: House, override?: Partial<Foundation> & { type?: FoundationType }, ground: Surface = siteSurface(house.site)): FoundationReport | null {
   const base = baseFootprint(house);
   if (!base) return null;

@@ -164,7 +164,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'car.set', fields: ['name', 'charger_mode', 'presence', 'windows', 'doors', 'label', 'cable', 'floor'], summary: 'extra data of the car device: name, charger_mode, presence, windows, doors, label [x,y,z], cable [[x,y,z],...], floor; null removes a key', example: '{"op":"car.set","name":"Car","presence":"device_tracker.car","cable":[[1,2,1],[3,2,0.5]]}' },
   { op: 'twin.set', fields: ['path', 'value'], summary: 'other data passed to the viewer as it is: path (dotted, e.g. mower.zones) and value (null removes it)', example: '{"op":"twin.set","path":"mower.zones","value":[1,2]}' },
   { op: 'site.set', fields: [...settings.SITE_FIELDS], summary: 'set the site\'s grade, plot [x0,y0,x1,y1], ground (material or false), geo {lat, lon, north_deg, anchor} (where the house is on the earth: lat/lon in WGS84 degrees of the model point anchor [x, y], default 0,0; north_deg the compass bearing of +y; keys given merge into what is there; null removes the position), center, outdoor_center, lift, latitude, longitude (old names: they update geo when it exists); null removes a key (roofs and features have their own commands)', example: '{"op":"site.set","grade":-0.8,"ground":false,"plot":[-5,-5,20,15]}' },
-  { op: 'foundation.set', fields: [...foundationOps.FOUNDATION_FIELDS], summary: 'how the house meets the ground: type slab|stepped|walkout|piers|raised, level, axis, steps [{at, level}], spacing, crawl, sill, slab (thickness, default 15 cm), wall (perimeter wall thickness); null removes a key', example: '{"op":"foundation.set","type":"raised","slab":"20 cm"}' },
+  { op: 'foundation.set', fields: ['building', ...foundationOps.FOUNDATION_FIELDS], summary: 'how the house (building: a detached building instead) meets the ground: type slab|stepped|walkout|piers|raised, level, axis, steps [{at, level}], spacing, crawl, sill, slab (thickness, default 15 cm), wall (perimeter wall thickness); null removes a key', example: '{"op":"foundation.set","type":"raised","slab":"20 cm"}' },
   { op: 'floor.add', fields: ['id', 'z', 'height', 'name', 'facade'], summary: 'add a floor (z defaults to on top of the last one; facade defaults to that of the floor under it)', example: '{"op":"floor.add","id":"ground","height":2.6}' },
   { op: 'floor.insert', fields: ['above', 'below', 'id', 'name', 'height', 'shift', 'facade', 'gap'], summary: 'insert a floor above or below one; the floors over it move up (under the lowest: a basement, the rest stay unless shift). Its facade is that of the floor under it, else over it, unless given; gap is the slab between it and its neighbour (default 0)', example: '{"op":"floor.insert","below":"ground","id":"basement","height":2.3}' },
   { op: 'floor.copy', fields: ['from', 'above', 'below', 'id', 'name', 'height', 'gap', 'what', 'openings'], summary: 'a new floor above or below one (default above `from`) with the walls of `from`: what is outer (its outer walls and one room, the default), walls (all walls and rooms) or all (furniture, lamps and devices too). openings on the outer walls: none (default), windows (default for all) or all. New ids, no Home Assistant entities, no certainty marks (`dropped`); stairs, voids and balconies are not copied. On top of a building its roof and sloping ceiling move up', example: '{"op":"floor.copy","from":"upper","id":"attic","what":"outer"}' },
@@ -1004,6 +1004,9 @@ function unknownUses(tree: Tree) {
 export interface CommandHooks {
   before?(index: number, command: Record<string, unknown>, doc: HouseDocument): Record<string, unknown> | void;
   after?(index: number, doc: HouseDocument): void;
+  /** For a batch our own code built (#642): how many operations it may hold, instead of 100. Never taken from a
+   *  request: the limit bounds how long one outside call can keep the program busy. */
+  maxOps?: number;
 }
 
 /** The message for an op that does not exist: the closest name, else the ops of the same family. */
@@ -1016,8 +1019,9 @@ function unknownOp(op: string): string {
 
 // Caller owns the transaction. Use inside Editor.edit or on a temporary document.
 export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[], requireExplicit = false, hooks: CommandHooks = {}) {
-  if (!Array.isArray(batch) || !batch.length || batch.length > 100) {
-    throw new CommandError(-1, '', 'expected an array of 1 to 100 operations');
+  const max = hooks.maxOps ?? 100;
+  if (!Array.isArray(batch) || !batch.length || batch.length > max) {
+    throw new CommandError(-1, '', `expected an array of 1 to ${max} operations`);
   }
   const run = new Run(doc, requireExplicit);
   const unlocks = () => batch.flatMap((c: any) => c?.op !== 'unlock' ? [] : (Array.isArray(c.quantities) ? c.quantities : [c.quantities]).map((q: unknown) => parseUnlock(q, c.reconfirm === true)));
@@ -1051,7 +1055,7 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
   const problems = validate(raw);
   const last = batch.length - 1;
   if (problems.length) throw new CommandError(last, targetOf(batch[last] as any), problemText(problems));
-  try { normalize(raw); } catch (e) { throw new CommandError(last, targetOf(batch[last] as any), (e as Error).message); }
+  try { doc.house(); } catch (e) { throw new CommandError(last, targetOf(batch[last] as any), (e as Error).message); }
   // a material the house does not define, in an entry that did not use it that often before
   const badMaterial = !tree ? materialOps.unknownMaterials(raw)[0] : unknownUses(tree).find(({ key }) => {
     const left = unknownBefore.get(key) ?? 0;

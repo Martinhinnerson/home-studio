@@ -10,7 +10,7 @@ export type Step = { at: number; level: number };
 
 export const TYPE_NAMES: Record<FoundationType, string> = { slab: msg('Slab'), stepped: msg('Stepped'), walkout: msg('Walk-out'), piers: msg('Piers'), raised: msg('Raised') };
 export const TYPE_LINES: Record<FoundationType, string> = {
-  slab: msg('A flat concrete slab under the house, with a wall round the edge where the ground is lower.'),
+  slab: msg('A flat concrete slab, with a wall round the edge where the ground is lower.'),
   stepped: msg('The floor steps up or down in one direction to follow the slope.'),
   walkout: msg('The lowest floor is dug into the slope and opens onto the ground on the low side. Its wall holds back the hill.'),
   piers: msg('The floor rests on a grid of piers, with a crawl space under it.'),
@@ -56,10 +56,10 @@ export interface Summary { figures: [string, string][]; problems: string[] }
 
 const span = (a: number, b: number) => (Math.abs(a - b) < 0.005 ? lenText(a) : t('{low} to {high}', { low: showLength(a, (x) => x.toFixed(2)), high: lenText(b) }));
 
-export function summaryOf(r: FoundationReport, floor: string, foundation: Foundation | undefined): Summary {
+export function summaryOf(r: FoundationReport, floor: string, foundation: Foundation | undefined, detached = false): Summary {
   const figures: [string, string][] = [
     [t('Concrete'), volText(r.quantities.concrete)],
-    [t('Ground under the house'), span(r.ground.min, r.ground.max)],
+    [detached ? t('Ground under the building') : t('Ground under the house'), span(r.ground.min, r.ground.max)],
     [t('Floor level ({floor})', { floor }), span(r.floor.min, r.floor.max)],
     [t('Floor above the ground at the edge'), span(r.exposed.min, r.exposed.max)],
   ];

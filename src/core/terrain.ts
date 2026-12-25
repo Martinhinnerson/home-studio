@@ -43,9 +43,24 @@ const segments = (l: Pick<TerrainLine, 'points' | 'closed'>): [P2, P2][] => {
 
 /** Do two contour lines cross or touch? */
 export function linesMeet(a: Pick<TerrainLine, 'points' | 'closed'>, b: Pick<TerrainLine, 'points' | 'closed'>): boolean {
-  for (const [p, q] of segments(a)) for (const [r, s] of segments(b)) if (segsMeet(p, q, r, s)) return true;
+  // Lines and segments whose boxes are apart cannot meet. Every house read compares all the lines, so this counts (#642).
+  if (apart(boxOf(a.points), boxOf(b.points))) return false;
+  const others = segments(b).map(([r, s]) => [r, s, boxOf([r, s])] as const);
+  for (const [p, q] of segments(a)) {
+    const box = boxOf([p, q]);
+    for (const [r, s, other] of others) if (!apart(box, other) && segsMeet(p, q, r, s)) return true;
+  }
   return false;
 }
+
+function boxOf(points: P2[]): Rect {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of points) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return [x0, y0, x1, y1];
+}
+
+/** Further apart than segsMeet's tolerance can bridge. */
+const apart = (a: Rect, b: Rect) => a[0] > b[2] + 1e-3 || b[0] > a[2] + 1e-3 || a[1] > b[3] + 1e-3 || b[1] > a[3] + 1e-3;
 
 function inRing(x: number, y: number, poly: P2[]): boolean {
   let ins = false;

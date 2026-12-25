@@ -616,6 +616,8 @@ export interface House {
   site: Site;
   hiddenExport?: boolean;    // `hidden_export: true`: public exports may carry the hidden runs (#268)
   foundation?: Foundation;   // only when the file has one (#248)
+  /** detached buildings' own, by name (`buildings: [{name, foundation}]`, #640); only the ones the file gives */
+  buildingFoundations?: Record<string, Foundation>;
   materials: Record<string, import('../geom/materials.ts').MaterialSpec>;
   /** the house's own furniture models (`model: house:<id>`, #418); only the valid ones */
   models?: Record<string, import('./model-spec.ts').ModelSpec>;

@@ -1,6 +1,6 @@
 // Exports never include private files (#398 step 6): referencedFiles, the export reader, publish drafts.
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { referencedFiles } from '../src/io/project-deps.ts';
@@ -34,6 +34,13 @@ describe('exports leave private files out', () => {
     await expect(read('assets/references/link.png')).rejects.toThrow(/private/);
     await expect(read('../elsewhere.png')).rejects.toThrow(/outside/);
     expect(await read('library:models/x.glb')).toEqual(new Uint8Array([1]));
+  });
+  test('and does so for a loose house file, not in a project folder (#644)', async () => {
+    const root = project();
+    rmSync(join(root, 'project.yaml'));
+    const read = exportReader(join(root, 'house.yaml'), async () => new Uint8Array([1]));
+    expect(await read('assets/references/plan.png')).toEqual(new Uint8Array([1]));
+    for (const p of ['private/photo.png', 'Private/photo.png', 'assets/references/link.png', 'history/a.glb']) await expect(read(p)).rejects.toThrow(/private/);
   });
   test('a publish draft holds no private file and strips the leading assets/', async () => {
     const root = project(), d = await makeDraft(root + '/house.yaml');

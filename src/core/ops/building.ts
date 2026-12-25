@@ -14,6 +14,7 @@ import { rectRing, ringToSite } from '../frame.ts';
 import { terrainCommand } from './terrain.ts';
 import { SHIFT_COMMANDS } from './building-move.ts';
 import { IMPORT_COMMAND } from './building-import.ts';
+import { buildingEntry, dropEmptyEntry, hasPlace, shiftFoundation } from '../building-foundation.ts';
 
 export type BuildingCommand = { op: string; [k: string]: unknown };
 export type BuildingTarget = { kind: 'building'; name: string };
@@ -59,11 +60,8 @@ function members(raw: any, b: string): number[] {
   return out;
 }
 
-/** Its entry in `buildings:` (#603), or -1. */
-const entryOf = (raw: any, b: unknown): number => (Array.isArray(raw.buildings) ? raw.buildings.findIndex((e: any) => isObj(e) && e.name === b) : -1);
-
 function check(doc: HouseDocument, field?: string): void {
-  try { normalize(doc.raw()); } catch (e) { fail((e as Error).message, field); }
+  try { doc.house(); } catch (e) { fail((e as Error).message, field); }
 }
 
 export function addBuilding(doc: HouseDocument, c: BuildingCommand, len: Len) {
@@ -118,16 +116,19 @@ export function setBuilding(doc: HouseDocument, c: BuildingCommand) {
     const fi = floorIndex(raw, String(c.floor));
     if (c.building === null) {
       if (raw.floors[fi].building === undefined) fail(`floor ${c.floor} is not in a detached building`, 'floor');
-      if (entryOf(raw, raw.floors[fi].building) >= 0) fail(`${raw.floors[fi].building} is written in its own metres (buildings:), so its floors cannot join the house`, 'floor');
+      const left = raw.floors[fi].building;
+      if (hasPlace(raw, left)) fail(`${raw.floors[fi].building} is written in its own metres (buildings:), so its floors cannot join the house`, 'floor');
       doc.remove(['floors', fi, 'building']);
+      const lost = dropEmptyEntry(doc, left);
       check(doc, 'floor');
-      return { change: { id: String(c.floor), building: null } };
+      return { change: { id: String(c.floor), building: null, ...(lost ? { foundation_removed: left } : {}) } };
     }
     const b = name(c.building), was = raw.floors[fi].building;
-    if (was !== b && (entryOf(raw, b) >= 0 || entryOf(raw, was) >= 0)) fail(`${entryOf(raw, b) >= 0 ? b : was} is written in its own metres (buildings:), so a floor cannot move in or out of it: its numbers would mean another place`, 'floor');
+    if (was !== b && (hasPlace(raw, b) || hasPlace(raw, was))) fail(`${hasPlace(raw, b) ? b : was} is written in its own metres (buildings:), so a floor cannot move in or out of it: its numbers would mean another place`, 'floor');
     doc.set(['floors', fi, 'building'], b);
+    const lost = was !== undefined && was !== b && dropEmptyEntry(doc, was);
     check(doc, 'floor');
-    return { change: { id: String(c.floor), building: b } };
+    return { change: { id: String(c.floor), building: b, ...(lost ? { foundation_removed: was } : {}) } };
   }
   const b = name(c.building);
   const list = members(raw, b);
@@ -137,7 +138,7 @@ export function setBuilding(doc: HouseDocument, c: BuildingCommand) {
     doc.set(['floors', fi, 'building'], to);
     if (raw.floors[fi].name === b) doc.set(['floors', fi, 'name'], to);
   }
-  if (entryOf(raw, b) >= 0) doc.set(['buildings', entryOf(raw, b), 'name'], to);
+  if (buildingEntry(raw, b) >= 0) doc.set(['buildings', buildingEntry(raw, b), 'name'], to);
   check(doc);
   return { change: { building: to, from: b, floors: list.map((fi) => String(raw.floors[fi].id)) } };
 }
@@ -162,7 +163,7 @@ export function deleteBuilding(doc: HouseDocument, c: BuildingCommand) {
   if (gone.length && gone.length === roofs.length) doc.remove(base);
   else for (const i of [...gone].reverse()) doc.remove([...base, i]);
   for (const fi of [...list].reverse()) doc.remove(['floors', fi]);
-  const e = entryOf(raw, b);                           // its place on the site (#603)
+  const e = buildingEntry(raw, b);                           // its place on the site (#603)
   if (e >= 0) doc.remove(raw.buildings.length > 1 ? ['buildings', e] : ['buildings']);
   check(doc);
   return { change: { building: b, floors: ids, roofs: gone.length } };
@@ -194,6 +195,8 @@ export function settleBuilding(doc: HouseDocument, c: BuildingCommand) {
   if (Math.abs(dz) > 1e-9) {
     const raw = doc.raw();
     for (const f of s.stack) doc.set(['floors', floorIndex(raw, f.id), 'z'], r3(f.z + dz));
+    if (s.b) shiftFoundation(doc, s.b, { q: 0, k: [0, 0] }, dz);       // the foundation's level follows (#640, #643)
+    else if (typeof raw.foundation?.level === 'number') doc.set(['foundation', 'level'], r3(raw.foundation.level + dz));
   }
   check(doc);
   return { change: { building: s.label, z: target, moved: dz, floors: s.stack.map((f) => f.id) } };

@@ -3,7 +3,7 @@
 // rescaled or another species, by its index) and planting.delete, on site.plantings. The plants themselves are
 // grown at build time (src/geom/planting.ts); these change only the planting's entry. They throw OpError.
 import type { HouseDocument } from '../document.ts';
-import { HouseError, normalize } from '../normalize.ts';
+import { HouseError } from '../normalize.ts';
 import type { House } from '../spec.ts';
 import { OpError } from '../edit-ops.ts';
 import { SPECIES, type Planting } from '../plantings.ts';
@@ -31,7 +31,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const listOf = (doc: HouseDocument): any[] => (Array.isArray(doc.raw()?.site?.plantings) ? doc.raw().site.plantings : []);
 
 function read(doc: HouseDocument, field?: string): House {
-  try { return normalize(doc.raw()); } catch (e) { if (e instanceof HouseError || e instanceof Error) return fail(e.message, field); throw e; }
+  try { return doc.house(); } catch (e) { if (e instanceof HouseError || e instanceof Error) return fail(e.message, field); throw e; }
 }
 
 function indexOf(doc: HouseDocument, v: unknown): number {

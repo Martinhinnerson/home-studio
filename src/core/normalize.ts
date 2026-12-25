@@ -136,21 +136,21 @@ function rect(v: unknown, where: string): Rect {
 }
 
 /** site.registration (#255): {units, rigid?, datum, controls: [{name?, local: [x, y], survey: [E, N], local_z?, survey_z?}]}. */
-function foundationOf(v: unknown): import('./spec.ts').Foundation {
-  const bad = (m: string) => { throw new HouseError(`foundation: ${m}`); };
+function foundationOf(v: unknown, at = 'foundation'): import('./spec.ts').Foundation {
+  const bad = (m: string) => { throw new HouseError(`${at}: ${m}`); };
   if (!isObj(v)) return bad('must be a mapping {type, level, steps, spacing, crawl, sill, slab, wall}');
   const types = ['slab', 'stepped', 'walkout', 'piers', 'raised'] as const;
   const type = has(v, 'type') ? String(v.type) : 'slab';
   if (!(types as readonly string[]).includes(type)) return bad(`type must be one of ${types.join(', ')}, got ${JSON.stringify(v.type)}`);
   const out: import('./spec.ts').Foundation = { type: type as (typeof types)[number] };
-  if (has(v, 'level')) out.level = num(v.level, 'foundation.level');
+  if (has(v, 'level')) out.level = num(v.level, `${at}.level`);
   if (has(v, 'axis')) { if (v.axis !== 'x' && v.axis !== 'y') return bad('axis must be x or y'); out.axis = v.axis; }
   if (has(v, 'steps')) {
     if (!Array.isArray(v.steps)) return bad('steps must be a list of {at, level}');
-    out.steps = v.steps.map((s, i) => { if (!isObj(s)) return bad(`steps[${i}] must be {at, level}`); return { at: num(s.at, `foundation.steps[${i}].at`), level: num(s.level, `foundation.steps[${i}].level`) }; }).sort((a, b) => a.at - b.at);
+    out.steps = v.steps.map((s, i) => { if (!isObj(s)) return bad(`steps[${i}] must be {at, level}`); return { at: num(s.at, `${at}.steps[${i}].at`), level: num(s.level, `${at}.steps[${i}].level`) }; }).sort((a, b) => a.at - b.at);
   }
-  for (const k of ['spacing', 'crawl', 'sill'] as const) if (has(v, k)) { const n = num(v[k], `foundation.${k}`); if (n < 0 || (k === 'spacing' && n === 0)) return bad(`${k} must be ${k === 'spacing' ? 'above' : 'at least'} 0`); out[k] = n; }
-  for (const k of ['slab', 'wall'] as const) if (has(v, k)) { const n = num(v[k], `foundation.${k}`); if (!(n > 0) || n > 2) return bad(`${k} must be above 0 and at most 2 m`); out[k] = n; }
+  for (const k of ['spacing', 'crawl', 'sill'] as const) if (has(v, k)) { const n = num(v[k], `${at}.${k}`); if (n < 0 || (k === 'spacing' && n === 0)) return bad(`${k} must be ${k === 'spacing' ? 'above' : 'at least'} 0`); out[k] = n; }
+  for (const k of ['slab', 'wall'] as const) if (has(v, k)) { const n = num(v[k], `${at}.${k}`); if (!(n > 0) || n > 2) return bad(`${k} must be above 0 and at most 2 m`); out[k] = n; }
   return out;
 }
 
@@ -1272,8 +1272,12 @@ export interface NormalizeOptions {
   warnings?: string[];
 }
 
+/** How many times a whole house has been read; tests hold a batch of edits to it (#642). */
+export const readings = { count: 0 };
+
 /** The normalized house (src/core/spec.ts) from a house file read as plain data. Throws HouseError. */
 export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
+  readings.count++;
   if (!isObj(raw)) throw new HouseError('the house file must be a mapping');
   const badInstalls = installProblems(raw);   // installation history (#319)
   if (badInstalls.length) throw new HouseError(badInstalls.join('\n'));
@@ -1526,6 +1530,8 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   }
   const language = get(house, 'language', 'en');
   const foundation = has(house, 'foundation') && house.foundation !== null ? foundationOf(house.foundation) : null;
+  // a detached building's own (#640): on its entry in `buildings:`, which framesOf has checked
+  const ofBuildings = Object.fromEntries(((house.buildings ?? []) as any[]).flatMap((e, i) => (e.foundation === undefined || e.foundation === null ? [] : [[String(e.name).trim(), foundationOf(e.foundation, `buildings[${i}].foundation`)]])));
   let views: ReturnType<typeof viewsOf> = [], paths: ReturnType<typeof pathsOf> = [], sections: ReturnType<typeof sectionsOf> = [], sheets: ReturnType<typeof sheetsOf> = [];
   try { views = viewsOf(house.views); paths = pathsOf(house.paths, views); sections = sectionsOf(house.sections); sheets = sheetsOf(house.sheets); } catch (e) { throw new HouseError((e as Error).message); }
   const haEnt = haEntitiesOf(house.ha_entities), haSens = haSensorsOf(house.ha_sensors);
@@ -1536,6 +1542,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     defaults: d,
     site,
     ...(foundation ? { foundation } : {}),
+    ...(Object.keys(ofBuildings).length ? { buildingFoundations: ofBuildings } : {}),
     materials: mats,
     ...(Object.keys(models).length ? { models } : {}),
     floors: outFloors,

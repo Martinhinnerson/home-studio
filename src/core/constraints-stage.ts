@@ -13,12 +13,14 @@ const isConstraintOp = (c: unknown) => !!c && typeof c === 'object' && CONSTRAIN
 /** applyCommands with constraint fix-ups after each op, and the constraint ops. Same errors (CommandError). */
 export function applyWithConstraints(doc: HouseDocument, batch: readonly EditCommand[], requireExplicit = false, hooks: CommandHooks = {}) {
   const ch = constraintHooks();
+  const max = hooks.maxOps ?? 100;
   const wrap = (origin: (k: number) => number): CommandHooks => ({
+    maxOps: hooks.maxOps,
     before(k, c, d) { const r = hooks.before?.(origin(k), c, d); ch.before(k, r ?? c, d); return r; },
     after(k, d) { hooks.after?.(origin(k), d); ch.after(k, d); },
   });
   if (!Array.isArray(batch) || !batch.some(isConstraintOp)) return applyCommands(doc, batch, requireExplicit, wrap((k) => k));
-  if (batch.length > 100) throw new CommandError(-1, '', 'expected an array of 1 to 100 operations');
+  if (batch.length > max) throw new CommandError(-1, '', `expected an array of 1 to ${max} operations`);
   // Ordinary ops run in runs between the constraint ops; each run takes the batch's unlocks along.
   const unlockAt = batch.flatMap((c: any, i) => (c?.op === 'unlock' ? [i] : []));
   let unlocks: Unlock[] = [];

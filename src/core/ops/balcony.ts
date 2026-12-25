@@ -4,7 +4,6 @@
 // The doors to it are ordinary openings in that wall (opening.add, type door). A balcony is
 // "<floor>.balconies[k]" or an alias.
 import type { HouseDocument, Path } from '../document.ts';
-import { normalize } from '../normalize.ts';
 import type { House, Rect } from '../spec.ts';
 import { OpError, floorIndex, parseWallRef } from '../edit-ops.ts';
 import { balconyRailing } from '../site-features.ts';
@@ -24,7 +23,7 @@ type Len = (v: unknown, field: string, signed?: boolean) => number;
 
 const REF = /^([^.\s]+)\.balconies\[(\d+)\]$/;
 const src = (raw: any, fi: number, k: number) => `${raw.floors[fi].id}.balconies[${k}]`;
-const house = (doc: HouseDocument): House => { try { return normalize(doc.raw()); } catch (e) { throw new OpError((e as Error).message); } };
+const house = (doc: HouseDocument): House => { try { return doc.house(); } catch (e) { throw new OpError((e as Error).message); } };
 
 function target(doc: HouseDocument, v: unknown, aliases: Aliases): { fi: number; k: number } {
   if (typeof v !== 'string' || !v) throw new OpError('balcony is "ground.balconies[0]" or an alias', 'balcony');

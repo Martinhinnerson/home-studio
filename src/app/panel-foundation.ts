@@ -7,32 +7,39 @@ import { h } from './panel.ts';
 import { collapsible } from './panel-layout.ts';
 import { docHouse } from './tool-roof.ts';
 import { t } from './i18n.ts';
-import { analyseFoundation, baseFootprint, FOUNDATION_TYPES, type FoundationType } from '../geom/foundation.ts';
+import { analyseFoundation, baseFootprint, buildingAlone, FOUNDATION_TYPES, type FoundationType } from '../geom/foundation.ts';
+import type { Surface } from '../geom/cut-fill.ts';
 import { addStep, defaultOf, editStep, FIELD_NAMES, fieldsFor, removeStep, summaryOf, TYPE_LINES, TYPE_NAMES, type Step } from './foundation-logic.ts';
 
-export function foundationBlock(ed: Editor): HTMLElement {
-  const el = collapsible(h('details', { class: 'house-more foundation', 'data-house-more': 'foundation' }) as HTMLDetailsElement, 'house:foundation');
-  el.append(h('summary', {}, t('Foundation')));
-  const fill = () => { if (el.open && el.children.length === 1) el.append(body(ed)); };
+/** `building`: a detached building's own foundation (#640), null the house's. */
+export function foundationBlock(ed: Editor, building: string | null = null): HTMLElement {
+  const el = collapsible(h('details', { class: 'house-more foundation', 'data-house-more': 'foundation', 'data-foundation-of': building ?? '' }) as HTMLDetailsElement, 'house:foundation');
+  const others = !!ed.house?.floors.some((x) => x.building);
+  el.append(h('summary', {}, building ? t('Foundation of {building}', { building }) : others ? t('Foundation of the house') : t('Foundation')));
+  const fill = () => { if (el.open && el.children.length === 1) el.append(body(ed, building)); };
   el.addEventListener('toggle', fill);
   fill();
   return el;
 }
 
-function body(ed: Editor): HTMLElement {
+function body(ed: Editor, building: string | null): HTMLElement {
   const root = h('div', { class: 'foundation-body' });
-  const house = docHouse(ed);                 // of the file as it is now: ed.house follows only when rebuilt
+  const whole = docHouse(ed);                 // of the file as it is now: ed.house follows only when rebuilt
+  // a detached building is looked at alone, straight in its own metres, over the ground as it sees it
+  const alone = whole && building ? buildingAlone(whole, building) : null;
+  const house = alone?.house ?? whole, ground: Surface | undefined = alone?.ground;
   const base = house && baseFootprint(house);
   if (!house || !base) {
-    root.append(h('div', { class: 'sub' }, t('Draw the outer walls of the house first.')));
+    root.append(h('div', { class: 'sub' }, building ? t('Draw the outer walls of the building first.') : t('Draw the outer walls of the house first.')));
     return root;
   }
   const f = house.foundation, type: FoundationType = f?.type ?? 'slab';
   const send = (fields: Record<string, unknown>): Refusal | undefined =>
-    editRefusal(ed, ed.edit((d) => { applyCommands(d, [{ op: 'foundation.set', ...fields } as EditCommand]); }));
+    editRefusal(ed, ed.edit((d) => { applyCommands(d, [{ op: 'foundation.set', ...(building ? { building } : {}), ...fields } as EditCommand]); }));
   const row = (label: string, id: string, ...nodes: Node[]) => h('div', { class: 'row' }, h('label', { for: id }, label), h('div', { class: 'vals' }, ...nodes));
 
-  if (house.floors.some((x) => x.building)) root.append(h('div', { class: 'sub', 'data-foundation-main-only': '' }, t('For the main house only. The other buildings are not changed.')));
+  if (building) root.append(h('div', { class: 'sub', 'data-foundation-whose': '' }, t('For {building} only. The house and the other buildings are not changed.', { building })));
+  else if (house.floors.some((x) => x.building)) root.append(h('div', { class: 'sub', 'data-foundation-whose': '' }, t('For the house only. Each other building has its own: choose its floor.')));
 
   const select = h('select', { id: 'fnd-type', 'aria-label': t('Foundation type') }) as HTMLSelectElement;
   for (const k of FOUNDATION_TYPES) select.append(h('option', { value: k }, !f && k === 'slab' ? t('Slab (default)') : t(TYPE_NAMES[k])));
@@ -45,7 +52,7 @@ function body(ed: Editor): HTMLElement {
   root.append(row(t('Type'), 'fnd-type', select, selectError.el), h('div', { class: 'sub', 'data-foundation-line': '' }, t(TYPE_LINES[type])));
 
   let report: ReturnType<typeof analyseFoundation> = null, failed = '';
-  try { report = analyseFoundation(house); } catch (e) { failed = e instanceof Error ? e.message : String(e); }
+  try { report = analyseFoundation(house, undefined, ground); } catch (e) { failed = e instanceof Error ? e.message : String(e); }
 
   for (const key of fieldsFor(type)) {
     const field = numberField({
@@ -59,7 +66,9 @@ function body(ed: Editor): HTMLElement {
 
   if (type === 'stepped') {
     const axis = h('select', { id: 'fnd-axis', 'aria-label': t('Steps run along') }) as HTMLSelectElement;
-    axis.append(h('option', { value: 'x' }, t('West to east (x)')), h('option', { value: 'y' }, t('South to north (y)')));
+    // in a building at an angle x and y are its own, not the compass's
+    const turned = !!alone?.frame?.rot;
+    axis.append(h('option', { value: 'x' }, turned ? t('Along its own x') : t('West to east (x)')), h('option', { value: 'y' }, turned ? t('Along its own y') : t('South to north (y)')));
     axis.value = f?.axis ?? 'x';
     axis.onchange = () => { send({ axis: axis.value }); };
     root.append(row(t('Steps run along'), 'fnd-axis', axis));
@@ -84,12 +93,12 @@ function body(ed: Editor): HTMLElement {
   }
 
   root.append(h('div', { class: 'sub', 'data-foundation-drawn': '' }, f
-    ? t('3D draws the slab and the wall round the house at the floor\'s own height. Levels, steps and piers show only in the figures.')
+    ? t('3D draws the slab and the wall round the edge at the floor\'s own height. Levels, steps and piers show only in the figures.')
     : t('Nothing is written in the file yet: a slab is assumed, and 3D draws no foundation until you set something here.')));
 
   if (failed) root.append(h('div', { class: 'err' }, failed));
   if (report) {
-    const s = summaryOf(report, base.floor.name, f);
+    const s = summaryOf(report, base.floor.name, f, !!building);
     const list = h('dl', { class: 'foundation-figures', 'data-foundation-figures': '' });
     for (const [name, value] of s.figures) list.append(h('dt', {}, name), h('dd', {}, value));
     root.append(list);

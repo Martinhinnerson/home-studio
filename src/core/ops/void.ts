@@ -3,7 +3,6 @@
 // slab and room floors like a stairwell (geom/stairwell.ts); a void has a balustrade along its open
 // edges unless `guard: false`. A void is its id, "<floor>.voids[k]" or an alias.
 import type { HouseDocument, Path } from '../document.ts';
-import { normalize } from '../normalize.ts';
 import { OpError, floorIndex } from '../edit-ops.ts';
 import { roomFloorArea } from '../../geom/stairwell.ts';
 import { railingComponentProblem } from '../components.ts';
@@ -78,7 +77,7 @@ function target(doc: HouseDocument, v: unknown, aliases: Aliases): { fi: number;
 /** What the void does once the file is normalized: its rects, balustrade length and the rooms' areas (whole, open, left). */
 function report(doc: HouseDocument, fi: number, k: number) {
   let h;
-  try { h = normalize(doc.raw()); } catch (e) { throw new OpError((e as Error).message); }
+  try { h = doc.house(); } catch (e) { throw new OpError((e as Error).message); }
   const f = h.floors[fi], s = `${f.id}.voids[${k}]`, w = f.wells?.find((x) => x.src === s);
   const rail = w ? r3(w.rail.reduce((a, [x0, y0, x1, y1]) => a + Math.hypot(x1 - x0, y1 - y0), 0)) : 0;
   const rooms = f.rooms.map((r) => ({ room: r.key, ...roomFloorArea(f, r) })).filter((r) => r.open > 1e-4);
@@ -128,7 +127,7 @@ export function voidCommand(doc: HouseDocument, c: VoidCommand, aliases: Aliases
       if (v.kind !== 'void' || v.fi !== t.fi) continue;
       if (v.k === t.k) aliases.delete(a); else if ((v.k as number) > t.k) aliases.set(a, { ...v, k: (v.k as number) - 1 });
     }
-    try { normalize(doc.raw()); } catch (e) { throw new OpError((e as Error).message); }
+    try { doc.house(); } catch (e) { throw new OpError((e as Error).message); }
     return { change: { id, removed: true } };
   }
   const fields = Object.keys(given);

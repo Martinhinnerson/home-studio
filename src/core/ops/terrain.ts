@@ -3,7 +3,6 @@
 // Heights are above site.grade. Identity: a control is its uid (site:terrain:<name>, or its id), its name,
 // "site.terrain.points[i]" / "site.terrain.lines[i]" or an alias.
 import type { HouseDocument } from '../document.ts';
-import { normalize } from '../normalize.ts';
 import type { Terrain } from '../spec.ts';
 import { OpError } from '../edit-ops.ts';
 import { TERRAIN_DEFAULTS, TERRAIN_LIMITS } from '../terrain.ts';
@@ -58,7 +57,7 @@ const KIND = { points: 'terrain.point', lines: 'terrain.line' } as const;
 const WHAT = { points: 'spot height', lines: 'contour line' } as const;
 
 function normalized(doc: HouseDocument, field?: string): Terrain | null {
-  try { return normalize(doc.raw()).site.terrain ?? null; } catch (e) { return fail((e as Error).message, field); }
+  try { return doc.house().site.terrain ?? null; } catch (e) { return fail((e as Error).message, field); }
 }
 
 /** The index of the control a command names. */
@@ -195,7 +194,7 @@ function sculpt(doc: HouseDocument, c: TerrainCommand, len: Len): Record<string,
   const brush = c.brush as Brush;
   if (!BRUSHES.includes(brush)) fail(`brush is one of ${BRUSHES.join(', ')}`, 'brush');
   let house;
-  try { house = normalize(doc.raw()); } catch (e) { return fail((e as Error).message, 'points'); }
+  try { house = doc.house(); } catch (e) { return fail((e as Error).message, 'points'); }
   const [x0, y0, x1, y1] = house.site.plot;
   if (!Array.isArray(c.points) || !c.points.length || c.points.length > TERRAIN_LIMITS.path) fail(`points is the stroke's path: 1 to ${TERRAIN_LIMITS.path} [x, y] inside the plot`, 'points');
   const points = (c.points as unknown[]).map((p) => {
@@ -246,7 +245,7 @@ function setHeight(doc: HouseDocument, c: TerrainCommand, aliases: Aliases, len:
   const key = c.handle;
   if (typeof key !== 'string' || !key) fail('handle is a spot height or contour line: its uid or name', 'handle');
   const t = normalized(doc, 'handle');
-  const grade = normalize(doc.raw()).site.grade;
+  const grade = doc.house().site.grade;
   const pi = t?.points.findIndex((p) => p.uid === key || p.name === key) ?? -1;
   const li = pi >= 0 ? -1 : t?.lines.findIndex((l) => l.uid === key || l.name === key) ?? -1;
   if (pi < 0 && li < 0) {

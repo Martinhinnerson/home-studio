@@ -7,7 +7,6 @@
 // normalizer and the roof builder (a window past the ridge or the walls is refused with its message).
 // Identity: "roof.roofs[0].windows[1]" ("site.roofs[0].windows[1]" too), "<roof name>.windows[1]" or an alias.
 import type { HouseDocument } from '../document.ts';
-import { normalize } from '../normalize.ts';
 import { parseLength } from '../units.ts';
 import { OpError } from '../edit-ops.ts';
 import { checkRoofs, migrateRoofs, roofAt, roofIndex, roofInfo, roofNameAt, roofsOf, roofSrc, type RoofTarget } from './roof.ts';
@@ -65,7 +64,7 @@ export function addRoofWindow(doc: HouseDocument, c: RoofWinCommand, aliases: Al
   migrateRoofs(doc);
   const i = roofIndex(doc, c.roof, aliases);
   const keys = keysOf(c);
-  const house0 = normalize(doc.raw());
+  const house0 = doc.house();
   const roof = house0.site.roofs[i];
   const info = roofInfo(house0, i);
   if (roof.type === 'flat') fail(`'${roof.name}' is a flat roof: it has no slope for a roof window`, 'roof');

@@ -14,25 +14,26 @@ export function runoffBarriers(house: House): Barriers {
   const solid: P2[][] = [], lines: [P2, P2][] = [];
   const rect = ([a, b, c, d]: number[]): P2[] => [[a, b], [c, b], [c, d], [a, d]];
   const floors = house.floors as Floor[];
-  if (house.foundation?.type !== 'piers' && house.foundation?.type !== 'raised') {
-    const zs = mainFloors(floors).map(f => f.z), above = zs.filter(z => z >= -1e-6);
-    const base = Math.min(...(above.length ? above : zs));
-    for (const f of floors) {
-      // as the lawns are cut: the base floor and those below it, and a detached building's lowest floor
-      if (f.building ? f !== buildings(floors).get(f.building)![0] : f.z > base + 1e-6) continue;
-      const add = (ring: P2[]) => { solid.push(ringToSite(f.frame, ring) as P2[]); };
-      for (const w of f.walls) {
-        if (!w.outer) continue;
-        if (w.angle != null && w.origin && w.length != null) {
-          const a = w.angle * Math.PI / 180, u: P2 = [Math.cos(a), Math.sin(a)], h = (w.thickness ?? 0.2) / 2;
-          const at = (s: number, t: number): P2 => [w.origin![0] + u[0] * s - u[1] * t, w.origin![1] + u[1] * s + u[0] * t];
-          add([at(0, -h), at(w.length, -h), at(w.length, h), at(0, h)]);
-        } else add(rect(w.rect));
-      }
-      for (const r of f.rooms) {
-        if (r.points?.length) add(r.points as P2[]);
-        else for (const q of r.rects) add(rect(q));
-      }
+  const zs = mainFloors(floors).map(f => f.z), above = zs.filter(z => z >= -1e-6);
+  const base = Math.min(...(above.length ? above : zs));
+  for (const f of floors) {
+    // water runs under a floor on piers or raised: the building's own foundation (#640), else the house's
+    const type = ((f.building && house.buildingFoundations?.[f.building]) || house.foundation)?.type;
+    if (type === 'piers' || type === 'raised') continue;
+    // as the lawns are cut: the base floor and those below it, and a detached building's lowest floor
+    if (f.building ? f !== buildings(floors).get(f.building)![0] : f.z > base + 1e-6) continue;
+    const add = (ring: P2[]) => { solid.push(ringToSite(f.frame, ring) as P2[]); };
+    for (const w of f.walls) {
+      if (!w.outer) continue;
+      if (w.angle != null && w.origin && w.length != null) {
+        const a = w.angle * Math.PI / 180, u: P2 = [Math.cos(a), Math.sin(a)], h = (w.thickness ?? 0.2) / 2;
+        const at = (s: number, t: number): P2 => [w.origin![0] + u[0] * s - u[1] * t, w.origin![1] + u[1] * s + u[0] * t];
+        add([at(0, -h), at(w.length, -h), at(w.length, h), at(0, h)]);
+      } else add(rect(w.rect));
+    }
+    for (const r of f.rooms) {
+      if (r.points?.length) add(r.points as P2[]);
+      else for (const q of r.rects) add(rect(q));
     }
   }
   for (const f of house.site.features ?? []) {

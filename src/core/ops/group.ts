@@ -4,7 +4,7 @@
 // What a command cannot take (a window without its wall, a roof) is left alone and reported in `skipped`,
 // never silently. A copy gets new ids and no Home Assistant binding of any kind.
 import type { HouseDocument, Path } from '../document.ts';
-import { normalize, uidKey, uids } from '../normalize.ts';
+import { uidKey, uids } from '../normalize.ts';
 import type { P2 } from '../spec.ts';
 import { ensureStableId, stableIds } from '../stable-ids.ts';
 import { DOMAINS, ENTITY_ID } from '../../ha/match.ts';
@@ -125,7 +125,7 @@ export function moveGroup(doc: HouseDocument, refs: unknown, by: P2, fixed: unkn
   return { moved, by: [r3(by[0]), r3(by[1])], ...(rooms.length ? { rooms } : {}), ...(left.length ? { rooms_left: left } : {}), ...(skipped.length ? { skipped } : {}) };
 }
 
-function check(doc: HouseDocument) { try { normalize(doc.raw()); } catch (e) { throw new OpError((e as Error).message); } }
+function check(doc: HouseDocument) { try { doc.house(); } catch (e) { throw new OpError((e as Error).message); } }
 
 /** The entry without anything that names a Home Assistant entity (at any depth) or area; what went is in `dropped`. */
 export function unbound(value: any, dropped: string[]): any {

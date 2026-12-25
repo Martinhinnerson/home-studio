@@ -3,7 +3,6 @@
 // A point is named by its id (one is made when none is given: sw-1, outlet-2 ...) or its place "ground.walls[3].electrical[0]".
 // Deleting a point, or renaming it, also fixes the circuits that list it.
 import type { HouseDocument } from '../document.ts';
-import { normalize } from '../normalize.ts';
 import type { House } from '../spec.ts';
 import { OpError, parseWallRef, wallSrc, type WallT } from '../edit-ops.ts';
 import { POINT_TYPES, findLamp } from '../electrical.ts';
@@ -11,7 +10,7 @@ import { POINT_TYPES, findLamp } from '../electrical.ts';
 type Len = (v: unknown, field: string, signed?: boolean) => number;
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
-const house = (doc: HouseDocument): House => { try { return normalize(doc.raw()); } catch (e) { throw new OpError((e as Error).message); } };
+const house = (doc: HouseDocument): House => { try { return doc.house(); } catch (e) { throw new OpError((e as Error).message); } };
 const ID = /^[A-Za-z][\w-]{0,40}$/;
 const CID = /^[A-Za-z0-9][\w-]{0,40}$/;
 const POINT_KEYS = ['type', 'offset', 'height', 'side', 'gang', 'dimmer', 'usb', 'outdoor', 'id', 'name'] as const;

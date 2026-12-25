@@ -12,7 +12,9 @@ import { analyseFoundation, buildingAlone, compareFoundations, FOUNDATION_TYPES,
 const HELP = `usage: home-studio foundation <house.yaml> [--building NAME] [--compare slab,piers] [--json]
 How the house meets the solved ground under its footprint (the house's \`foundation:\`, default slab): exposed foundation height
 round the perimeter, cut and fill, door thresholds against the ground outside (level, step, stairs, buried), piers, and ground above
-the floor inside the footprint (needs excavation). --compare lists strategies (${FOUNDATION_TYPES.join(', ')}) side by side. --building looks at a detached building instead of the main house, from a slab. Read-only.`;
+the floor inside the footprint (needs excavation). Each detached building with a \`foundation:\` of its own (its \`buildings:\` entry)
+follows the house, with the concrete of them all. --compare lists strategies (${FOUNDATION_TYPES.join(', ')}) side by side. --building looks at
+one detached building instead (its own foundation, else a slab). Read-only.`;
 
 /** A bare number in metres / cubic metres (no unit word), or the length / volume with its unit in the others. */
 const lenOnly = (m: number) => (displayUnits() !== 'm' ? showLength(m) : String(m));
@@ -66,7 +68,14 @@ export function runFoundation(argv: string[]): number {
     }
     const r = analyseFoundation(house, undefined, ground);
     if (!r) { console.error(`the ${what} has no outer walls to put a foundation under`); return 2; }
-    if (json) console.log(JSON.stringify(placed(r), null, 2)); else console.log(show(r).join('\n'));
+    // without --building: each detached building with a foundation of its own follows the house (#640)
+    const own = building !== null ? [] : Object.keys(house.buildingFoundations ?? {}).flatMap((name) => {
+      const b = buildingAlone(house, name), x = analyseFoundation(b.house, undefined, b.ground);
+      return x ? [{ name, report: { ...x, doors: x.doors.map((d) => ({ ...d, at: toSite(b.frame, d.at) })) } }] : [];
+    });
+    const concrete = Math.round(own.reduce((a, b) => a + b.report.quantities.concrete, r.quantities.concrete) * 1000) / 1000;
+    if (json) console.log(JSON.stringify(own.length ? { ...placed(r), buildings: own.map((b) => ({ building: b.name, ...b.report })), concreteTotal: concrete } : placed(r), null, 2));
+    else console.log([...show(r), ...own.flatMap((b) => [`building ${b.name}:`, ...show(b.report).map((l) => `  ${l}`)]), ...(own.length ? [`concrete in all foundations ${volRaw(concrete)}`] : [])].join('\n'));
     return 0;
   } catch (e) { console.error(e instanceof Error ? e.message : String(e)); return 2; }
 }

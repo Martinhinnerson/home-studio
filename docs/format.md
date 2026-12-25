@@ -541,6 +541,18 @@ buildings:
 
 Its floors, and the roofs on them, are then written in the building's own metres, straight along x and y, and the entry puts them on the site: `at` is where the building's own `[0, 0]` is, `rot` turns it counter-clockwise (degrees). `z` is the site's as always. `building.place {building, rot, at}` writes the entry; `rot` alone turns the building about the middle of its footprint and works out `at`. `building.move`, `building.copy` and `building.turn` change only the entry of a building that has one; `building.set` renames it and `building.delete` removes it. A floor cannot be moved in or out of such a building, since its numbers would mean another place. A house without `buildings:` is read as before. In the editor its floors are drawn square to the screen, with a needle to north; on the site plan it is turned with the round handle (steps of 15 degrees, free with Alt) or a typed angle.
 
+**A building's own foundation (#640).** The same entry may carry `foundation:`, with the keys of the house's (`type: slab | stepped | walkout | piers | raised`, `level`, `axis`, `steps`, `spacing`, `crawl`, `sill`, `slab`, `wall`; docs/agent-guide.md, Foundation strategies). `at` and `rot` may be left out:
+
+```yaml
+buildings:
+  - name: Garage
+    foundation: {type: raised, crawl: 0.5}
+```
+
+It is measured under that building's lowest floor, at its place and angle. `level` is an absolute height; `axis` and `steps[].at` are in the coordinates its floors are written in, so `building.move`, `copy`, `settle` and `import` move `level` and `steps` along (a building with steps is turned by giving it a place, its numbers unchanged). `building.delete`, and taking the building's last floor away, remove it. Importing a whole house brings that house's `foundation:` as the new building's. Set it with `foundation.set {building, ...}`. A building without one is as before: the house's `foundation:` is the house's (the check for floating floors and the run-off still go by it there).
+
+An entry's `at` and `rot` are what give a building coordinates of its own; an entry with only a `foundation:` does not.
+
 Everything follows the entry: setbacks, planting, run-off, sun hours, `query` and `find`, sections, IFC and the drawings. A drawing (or DXF) of one of its floors is square to the paper, with the north arrow turned; a point given with `--floor` is in that floor's own coordinates.
 
 A floor can override any of the `defaults` (`wall`, `outer_wall`, `sill`, `head`, `door_height`, `cut`, `height`). Floors below ground (`z` < 0) get no façade unless you ask for one.
