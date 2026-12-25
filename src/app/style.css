@@ -1304,3 +1304,14 @@ body:has(#room-ask) #toast { bottom: auto; top: 58px; }
 .foundation-figures { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; margin: 8px 0 4px; }
 .foundation-figures dt { color: var(--muted); }
 .foundation-figures dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* the published site's notes: a new version, offline (#632, pwa.ts) */
+body:has(> #site-note) { grid-template-rows: auto auto 1fr auto; }      /* a row of its own: covers no button */
+#site-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px; padding: 8px 12px; background: var(--soft); color: var(--fg); border-bottom: 1px solid var(--line); }
+#site-note .primary { background: var(--btn-on); color: var(--on-accent); }
+@media (max-width: 820px) { #site-note { justify-content: flex-end; } #site-note span { flex: 1 1 200px; } }
+
+/* #376: with a guide selected, a phone's one row of options is its distance and Remove; the rest is behind the button */
+@media (max-width: 520px) and (pointer: coarse) {
+  #context-bar[data-tool=guides]:has(#guide-distance:enabled) :is(#ctx-tool, #guide-direction, #guide-from, #guide-pull, #guide-clear, #guide-hide) { order: 1; }
+}

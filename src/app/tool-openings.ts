@@ -118,9 +118,9 @@ export class OpeningTool extends Tool {
     }
     this.vp.el.style.cursor = '';
     const L = wallLength(h.wall), width = Math.min(this.widthFor(), L);
-    const centre = this.slider.centreAt(h.wall, h.t, width, ev.altKey, this.tol(10));
+    const { centre, guide } = this.slider.settle(h.wall, h.t, width, ev.altKey, this.tol(10));
     this.spot = { src: h.wall.src, centre, side: h.side };
-    this.preview(h.wall, centre, width, this.kind, undefined, h.side);
+    this.slider.preview(h.wall, centre, width, this.kind, undefined, h.side, {}, guide);
     // in 3D the outline is enough: a hole under the pointer would leave no wall to point at (#495)
     if (this.vp.mode === 'plan') this.ed.live([this.addCommand(h.wall.src, { centre: +centre.toFixed(3) }, width, h.side)]);
   }

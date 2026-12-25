@@ -66,7 +66,7 @@ Open the address it prints. To list your own houses next to the samples, name th
 
 ### Online or local?
 
-The online version is the same editor. Your house stays in your browser: nothing is uploaded, and Save writes to your disk (or downloads the file, depending on the browser). Running it locally adds the Home Assistant connection, importing paint colours, and the command line.
+The online version is the same editor. Your house stays in your browser: nothing is uploaded, and Save writes to your disk (or downloads the file, depending on the browser). After one visit it also opens without a network, and the browser can install it as an app ([how](docs/offline-site.md)). Running it locally adds the Home Assistant connection, importing paint colours, and the command line.
 
 ## Command line
 

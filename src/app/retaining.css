@@ -1,0 +1,38 @@
+/* Suggested retaining walls (#383): the review in the tool bar, as the traced walls' (#590). */
+.retain-review { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; width: min(680px, 100%); white-space: normal; }
+.retain-review p { margin: 0; }
+.retain-review p:empty { display: none; }
+.retain-summary { font-weight: 600; }
+.retain-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.retain-note, .retain-facts { flex: 1 1 100%; font-size: 12px; line-height: 1.3; }
+.retain-facts { color: var(--muted); }
+.retain-list { flex: 1 1 100%; box-sizing: border-box; margin: 0; padding: 2px 6px; list-style: none; max-height: 132px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+.retain-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; padding: 4px 0; }
+.retain-list li + li { border-top: 1px solid var(--line); }
+.retain-list label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.retain-words { min-width: 0; overflow-wrap: anywhere; }
+.retain-why { grid-column: 1 / -1; padding-left: 22px; color: var(--muted); line-height: 1.3; }
+.retain-why.bad { color: var(--fg); }
+.retain-list li.held { border-left: 3px solid #c2410c; padding-left: 6px; }
+.retain-fields { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 4px 0 2px 22px; }
+.retain-fields label { flex-wrap: wrap; }
+.retain-fields input { width: 6em; }
+.retain-fields .unit { border: 0; background: none; }
+.retain-fields .unit:empty { display: none; }
+#context-bar[data-tool=retaining] #hint:not(.error):not(.warning) { display: none; }
+
+/* the plan is what is looked at: on a narrow screen the side panel steps aside, as for the underlay (#377) */
+@media (max-width: 820px) {
+  main:has(#context-bar[data-tool=retaining]) { grid-template-rows: 1fr; }
+  main:has(#context-bar[data-tool=retaining]) > #panel { display: none; }
+}
+/* on a phone the review takes the width, and scrolls as one */
+@container vp (max-width: 700px) {
+  #viewport #context-bar[data-tool=retaining] { left: 8px !important; right: 8px !important; width: auto !important; max-width: none !important; max-height: 48% !important; overflow: hidden auto !important; padding: 6px 8px !important; flex-wrap: wrap !important; }
+  #viewport #context-bar[data-tool=retaining] #tool-options { display: block !important; flex: 1 1 100% !important; min-width: 0; overflow: visible !important; white-space: normal; }
+  #viewport #context-bar[data-tool=retaining] :is(#bar-more, #ctx-tool) { display: none !important; }
+  #viewport:has(#nav) #context-bar[data-tool=retaining].has-more { padding-right: 8px !important; }      /* no fold here, so no room for its button */
+  .retain-review { width: 100%; }
+  .retain-list { max-height: none; overflow: visible; }
+  #viewport:has(#context-bar[data-tool=retaining])[style*="--ctx-h"] #nav { bottom: calc(var(--ctx-h) + 18px) !important; }
+}

@@ -17,6 +17,7 @@ function load(): Promise<any> {
     return pdfjs;
   }).catch(() => {
     library = null;
+    if (navigator.onLine === false) throw new PdfError(t('You are offline, and the PDF reader has not been downloaded yet. Open a PDF once while online and it also works offline.'));
     throw new PdfError(t('The PDF reader could not be loaded. Reload the page and try again.'));
   });
 }

@@ -12,6 +12,7 @@ import * as actions from './selection-actions.ts';
 import type { SelectionBar } from './selection-bar.ts';
 import { exitRoom } from './room-view.ts';
 import { keyText, toggleHelp } from './shortcuts.ts';
+import { hasTerrain, suggestRetaining } from './tool-retaining.ts';
 import { msg, t } from './i18n.ts';
 
 export interface Command extends Searchable {
@@ -59,6 +60,7 @@ export const WORDS: Record<string, string> = {
   'tool:building': 'building|add building house cottage garage shed outbuilding template|byggnad|lägg till byggnad hus stuga garage förråd mall',
   'tool:planting': 'planting|trees shrubs|växter|plantera|träd buskar',
   'tool:terrain': 'terrain|ground level|terräng|marknivå',
+  'suggest-retaining': 'suggest retaining walls|steep ground|slope|föreslå stödmurar|stödmur|brant mark|slänt',
   'view:floor': '3d view|3d vy|tredimensionell',
   'view:plan': 'plan view|2d|planvy|ritning',
   render: 'render|preview dashboard|rendera|förhandsvisa',
@@ -205,6 +207,9 @@ export function commandList(deps: CommandDeps): Command[] {
       reason: noHouse || (level === 'floor' && vp.site ? t('Go to a floor first') : level === 'site' && !vp.site ? t('Go to the site first') : ''),
     });
   }
+
+  add('suggest-retaining', t('Tools'), t('Suggest retaining walls'), () => suggestRetaining(ed), {
+    reason: noHouse || (!vp.site ? t('Go to the site first') : !hasTerrain(ed) ? t('Only on the site, where there is terrain') : '') });
 
   // --- views and floors ---
   for (const b of all<HTMLButtonElement>('#views [data-view]')) add(`view:${b.dataset.view}`, t('View'), name(b), () => b.click(), { key: key(`view:${b.dataset.view}`), reason: noHouse });

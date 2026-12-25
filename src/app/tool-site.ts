@@ -20,6 +20,7 @@ import { dist, project, r3, snapGrid, type P } from './snap.ts';
 import { optionBar } from './option-bar.ts';
 import { onAxis, Tool } from './tool-base.ts';
 import { sitePick } from './site-pick.ts';
+import { hasTerrain, suggestRetaining } from './tool-retaining.ts';
 import * as THREE from 'three';
 import { t } from './i18n.ts';
 import { inBrackets } from './shortcuts.ts';
@@ -163,7 +164,9 @@ export class SiteTool extends Tool {
     // Redraw / Simplify edit its points; each is one command, one undo step, the id unchanged
     const redrawBtn = bar.button({ id: 'site-redraw', label: t('Redraw'), title: t('Sketch a new outline for the selected feature (same id, name and properties)'), onClick: () => { this.redraw = !this.redraw; sync(); } });
     const simplifyBtn = bar.button({ id: 'site-simplify', label: t('Simplify'), title: t('Fewer corners: removes the points that barely change the shape'), onClick: () => { const f = this.editTarget(); if (f) this.simplify(f); } });
+    const retaining = bar.button({ id: 'site-retaining', label: t('Suggest retaining walls'), title: t('Look for steep ground beside flat pads, paths, decks and ramps, and choose which walls to add'), onClick: () => suggestRetaining(this.ed) });
     const sync = () => {
+      retaining.el.hidden = this.type !== 'wall' || !hasTerrain(this.ed);
       const sel = this.target(), edit = this.editTarget();
       if (!edit) this.redraw = false;
       chips.set(sel ? String(sel.raw.type) : this.type);

@@ -4,7 +4,7 @@
 // Each suggestion carries its height profile and a check at both ends. Insertion is `suggestionCommands`: ordinary
 // `feature.add` ops, so it goes through the edit/undo system and the caller decides which suggestions to accept.
 import { lenRaw, lenText } from '../core/display-units.ts';
-import type { House, P2, Retain } from '../core/spec.ts';
+import type { House, P2, Retain, SiteFeature } from '../core/spec.ts';
 import { groundAt, segInBox, solveTerrain, type TerrainGrid } from './terrain.ts';
 import { highestUnder } from './terrain-drape.ts';
 import { ccw, inside } from './site-shape.ts';
@@ -47,13 +47,19 @@ export interface WallSuggestion {
   warnings: string[];
   /** The wall's parapet above its higher side (#160 `height`, default 0) and its thickness (default: a garden wall's). */
   parapet?: number; thickness?: number;
-  /** Why it cannot be inserted (outside the parcel, across the house); empty when it can. */
+  /** Why it cannot be inserted (outside the parcel, across the house, a pit or mound beside it); empty when it can. */
   rejected: string[];
 }
 
 interface Station { p: P2; q: P2; n: P2; at: number; corner: boolean }
 /** `levelAt`: a source that stands above the ground (a deck, a ramp) has its own level at a point, above grade. */
 interface Source { id: string; name: string; kind: 'pad' | 'path' | 'deck' | 'ramp'; pts: P2[]; closed: boolean; levelAt?: (p: P2) => number }
+
+/** The least and most a suggested wall's thickness may be set to, m. */
+export const THICKNESS: readonly [number, number] = [0.1, 1];
+/** The highest ground the wall holds, above grade: its top stands there, or higher by its parapet. */
+export const heldTop = (s: Pick<WallSuggestion, 'retain'>): number =>
+  Math.max(s.retain.upper, s.retain.lower, ...(s.retain.stations ?? []).flatMap((t) => [t.upper, t.lower]));
 
 const D = 0.5;   // window the slope is measured over, m (about a grid cell)
 const sub = (a: P2, b: P2): P2 => [a[0] - b[0], a[1] - b[1]];
@@ -164,27 +170,131 @@ function wallAhead(walls: P2[][], p: P2, n: P2): number {
   return best;
 }
 
+const wallsOf = (site: House['site']): P2[][] => (site.features ?? []).filter((f) => f.type === 'wall' && f.retain).map((f) => f.closed ? [...f.points, f.points[0]] : f.points);
+
+interface Controls { lines: P2[][]; points: P2[] }
+const controlsOf = (site: House['site'], own = ''): Controls => ({
+  lines: (site.terrain?.lines ?? []).filter((l) => l.uid !== own).map((l): P2[] => (l.closed ? [...l.points, l.points[0]] : l.points)),
+  points: (site.terrain?.points ?? []).map((q) => q.at),
+});
+
+/** How far from p along the unit direction n the ground is next held by something of its own, or Infinity (#638): a
+ *  contour line or another pad's outline it crosses, or a spot height within `near` of the way. The ground bends there,
+ *  so what lies past it says nothing about the ground at the edge. The source's own line is not among the controls. */
+function controlAhead(controls: Controls, p: P2, n: P2, near: number): number {
+  let best = wallAhead(controls.lines, p, n);
+  for (const at of controls.points) {
+    const d = sub(at, p), t = d[0] * n[0] + d[1] * n[1];
+    if (t > 1e-9 && Math.abs(d[0] * n[1] - d[1] * n[0]) <= near) best = Math.min(best, t);
+  }
+  return best;
+}
+
+/** A suggested wall may move the ground by at most this beyond `band` metres from it, m (#638). A wall steepens the ground
+ *  at itself, and the slope beyond eases to it: up to about 0.5 m for a wall of 1.5 m. More is a pit or a mound the
+ *  heights round it make, not what the wall is for. */
+export const GROUND_MOVES = 0.6;
+
+/** How far a point is from the suggestion's line, m. */
+export function toWall(s: Pick<WallSuggestion, 'path' | 'closed'>, p: P2): number {
+  let least = Infinity;
+  for (let i = s.closed ? 0 : 1; i < s.path.length; i++) {
+    const a = s.path[i ? i - 1 : s.path.length - 1], d = sub(s.path[i], a), q = sub(p, a);
+    const u = Math.max(0, Math.min(1, (q[0] * d[0] + q[1] * d[1]) / (d[0] * d[0] + d[1] * d[1] || 1)));
+    least = Math.min(least, len([q[0] - u * d[0], q[1] - u * d[1]]));
+  }
+  return least;
+}
+
+/** Solves the ground with these walls in it and says which move it too far, too far away (the nearest wall answers). */
+function movers(house: House, grid: TerrainGrid, walls: WallSuggestion[], band: number): Map<WallSuggestion, { by: number; at: P2 }> {
+  const features: SiteFeature[] = walls.map((s) => ({ uid: s.id, src: '', type: 'wall', shape: 'line', name: s.id, points: s.path, closed: s.closed, radius: 0, material: 'stone', z: 0, retain: s.retain }));
+  const next = solveTerrain({ ...house.site, features: [...(house.site.features ?? []), ...features] }), out = new Map<WallSuggestion, { by: number; at: P2 }>();
+  if (!next) return out;
+  const [x0, y0, x1, y1] = house.site.plot;
+  for (let k = 0; k < grid.h.length; k++) {
+    const by = next.h[k] - grid.h[k];
+    if (Math.abs(by) <= GROUND_MOVES) continue;
+    const at: P2 = [grid.x0 + (k % grid.nx) * grid.step, grid.y0 + Math.floor(k / grid.nx) * grid.step];
+    if (at[0] < x0 || at[0] > x1 || at[1] < y0 || at[1] > y1) continue;
+    let near = walls[0], least = Infinity;
+    for (const s of walls) { const d = toWall(s, at); if (d < least) { least = d; near = s; } }
+    if (least > band && Math.abs(by) > Math.abs(out.get(near)?.by ?? 0)) out.set(near, { by, at });
+  }
+  return out;
+}
+
+const MOVES = 'moves the ground';
+const movesText = ({ by, at }: { by: number; at: P2 }, band: number, together: boolean) =>
+  `${MOVES} by ${lenText(Math.abs(by), 2)} at ${r3(at[0])}, ${r3(at[1])}, more than ${lenText(band, 2)} from it${together ? ', together with the other walls' : ''} (limit ${lenText(GROUND_MOVES, 2)})`;
+
+/** Holds back the suggestions that would move the ground beyond their own band (#638): each alone, then those left all
+ *  together. Walls far apart do not reach each other, so they share a solve. One solve a step. */
+function* holdBack(house: House, all: WallSuggestion[], grid: TerrainGrid, band: number): Generator<void, void> {
+  const box = (s: WallSuggestion) => { const x = s.path.map((p) => p[0]), y = s.path.map((p) => p[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; };
+  const apart = (a: number[], b: number[]) => Math.max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]) >= 4 * band;
+  const groups: { walls: WallSuggestion[]; boxes: number[][] }[] = [];
+  for (const s of all.filter((q) => !q.rejected.length)) {
+    const b = box(s), g = groups.find((q) => q.boxes.every((o) => apart(o, b)));
+    if (g) { g.walls.push(s); g.boxes.push(b); } else groups.push({ walls: [s], boxes: [b] });
+  }
+  for (const g of groups) {
+    yield;
+    for (const [s, m] of movers(house, grid, g.walls, band)) s.rejected.push(movesText(m, band, false));
+  }
+  for (let again = groups.length > 1; again;) {
+    const left = all.filter((q) => !q.rejected.length);
+    if (left.length < 2) return;
+    yield;
+    const found = movers(house, grid, left, band);
+    for (const [s, m] of found) s.rejected.push(movesText(m, band, true));
+    again = found.size > 0;
+  }
+}
+
+/** The exact set about to be added, solved once together (#638): the walls that would move the ground too far, by id, each
+ *  with the reason. Leaving a wall out or moving one changes what the others do, so only the whole of `all` (what
+ *  `suggestWalls` gave and checked), unchanged, needs no solve. */
+export function checkSet(house: House, set: WallSuggestion[], all: WallSuggestion[], opt: SuggestOptions = {}, grid: TerrainGrid | null = solveTerrain(house.site)): Map<string, string> {
+  const ground = (l: WallSuggestion[]) => JSON.stringify(l.map((s) => [s.id, s.path, s.closed, s.retain]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+  if (!grid || !set.length || ground(set) === ground(all.filter((s) => !s.rejected.length))) return new Map();
+  const band = opt.band ?? 2;
+  return new Map([...movers(house, grid, set, band)].map(([s, m]) => [s.id, movesText(m, band, set.length > 1)]));
+}
+
 /** Suggested retaining walls for the house's pads and graded paths, longest first. */
 export function suggestWalls(house: House, opt: SuggestOptions = {}, grid: TerrainGrid | null = solveTerrain(house.site)): WallSuggestion[] {
+  const steps = suggestInSteps(house, opt, grid);
+  for (;;) { const s = steps.next(); if (s.done) return s.value; }
+}
+
+/** The same in steps of about one solve of the ground each, for a page that must stay awake meanwhile. */
+export function* suggestInSteps(house: House, opt: SuggestOptions = {}, grid: TerrainGrid | null = solveTerrain(house.site)): Generator<void, WallSuggestion[]> {
+  const all = findWalls(house, opt, grid);
+  if (grid) yield* holdBack(house, all, grid, opt.band ?? 2);
+  return all;
+}
+
+function findWalls(house: House, opt: SuggestOptions, grid: TerrainGrid | null): WallSuggestion[] {
   if (!grid) return [];
   const maxSlope = opt.maxSlope ?? 0.5, band = opt.band ?? 2, spacing = opt.spacing ?? 0.5;
   const offset = opt.offset ?? Math.max(0.25, house.site.terrain?.step ?? grid.step);
   const minDrop = opt.minDrop ?? 0.5, endTol = opt.endTol ?? 0.15, splitTol = opt.splitTol ?? 0.3, minLength = opt.minLength ?? 1;
   const G = house.site.grade, ground = (x: number, y: number) => groundAt(grid, x, y) - G;
-  const existing: P2[][] = (house.site.features ?? []).filter((f) => f.type === 'wall' && f.retain).map((f) => f.closed ? [...f.points, f.points[0]] : f.points);
+  const existing = wallsOf(house.site);
   const out: WallSuggestion[] = [];
   const used = new Set((house.site.features ?? []).map((f) => f.uid));
   /** An id by where the run starts along its edge (stable when other suggestions are accepted), unused by any feature. */
   const uniq = (id: string) => { let k = id, n = 1; while (used.has(k)) k = `${id}-${++n}`; used.add(k); return k; };
 
   for (const src of sources(house, grid)) {
-    const st = stationsOf(src.pts, src.closed, spacing, offset);
+    const st = stationsOf(src.pts, src.closed, spacing, offset), controls = controlsOf(house.site, src.id);
     // per station: the level at the edge, the ground at the band's end, and the steepest slope in between
     const info = st.map((s) => {
       if (nearWall(existing, s.p[0], s.p[1], offset + grid.step)) return null;
       const at = (d: number) => ground(s.p[0] + s.n[0] * d, s.p[1] + s.n[1] * d);
       // an existing wall within the band is a breakline: read the ground only up to just before it (#518)
-      const reach = Math.min(band, wallAhead(existing, s.p, s.n) - 0.05);
+      const reach = Math.min(band, wallAhead(existing, s.p, s.n) - 0.05, controlAhead(controls, s.p, s.n, grid.step));
       if (reach < D / 2) return null;
       const outer = at(reach);
       if (src.levelAt) {   // a deck or ramp edge standing above the ground beside it
@@ -319,7 +429,7 @@ export interface SuggestionEdit {
 export function editSuggestion(house: House, s: WallSuggestion, e: SuggestionEdit, opt: SuggestOptions = {}, grid: TerrainGrid | null = solveTerrain(house.site)): WallSuggestion {
   const out: WallSuggestion = { ...s, warnings: [...s.warnings], rejected: [] };
   if (e.thickness !== undefined) {
-    if (!(e.thickness >= 0.1 && e.thickness <= 1)) throw new Error('thickness must be between 0.1 and 1 m');
+    if (!(e.thickness >= THICKNESS[0] && e.thickness <= THICKNESS[1])) throw new Error(`thickness must be between ${THICKNESS[0]} and ${THICKNESS[1]} m`);
     out.thickness = e.thickness;
   }
   if (e.path) {
@@ -328,6 +438,7 @@ export function editSuggestion(house: House, s: WallSuggestion, e: SuggestionEdi
     const spacing = opt.spacing ?? 0.5, band = opt.band ?? 2, offset = opt.offset ?? Math.max(0.25, house.site.terrain?.step ?? grid.step), G = house.site.grade;
     const closed = s.closed, ring = closed ? [...e.path, e.path[0]] : e.path;
     const ground = (x: number, y: number) => groundAt(grid, x, y) - G;
+    const existing = wallsOf(house.site), controls = controlsOf(house.site);
     const pts: { p: P2; at: number; upper: number; lower: number }[] = [];
     let at = 0;
     for (let k = 1; k < ring.length; k++) {
@@ -337,7 +448,8 @@ export function editSuggestion(house: House, s: WallSuggestion, e: SuggestionEdi
       for (let j = 0; j <= n; j++) {
         if (j === n && k < ring.length - 1) break;   // the next segment starts there
         const p: P2 = [a[0] + d[0] * L * j / n, a[1] + d[1] * L * j / n];
-        pts.push({ p, at: at + L * j / n, upper: ground(p[0] + nl[0] * offset, p[1] + nl[1] * offset), lower: ground(p[0] - nl[0] * (band - offset), p[1] - nl[1] * (band - offset)) });
+        const out: P2 = [-nl[0], -nl[1]], reach = Math.max(0, Math.min(band - offset, wallAhead(existing, p, out) - 0.05, controlAhead(controls, p, out, grid.step)));   // as a suggestion's (#518, #638)
+        pts.push({ p, at: at + L * j / n, upper: ground(p[0] + nl[0] * offset, p[1] + nl[1] * offset), lower: ground(p[0] + out[0] * reach, p[1] + out[1] * reach) });
       }
       at += L;
     }
@@ -361,10 +473,13 @@ export function editSuggestion(house: House, s: WallSuggestion, e: SuggestionEdi
   }
   if (e.top !== undefined) {
     if (!Number.isFinite(e.top)) throw new Error('top must be a number (m above grade)');
-    const hi = Math.max(out.retain.upper, out.retain.lower, ...(out.retain.stations ?? []).flatMap((t) => [t.upper, t.lower]));
+    const hi = heldTop(out);
     if (e.top < hi - 1e-6) throw new Error(`top ${lenRaw(e.top)} is below the higher ground the wall holds (${lenText(hi, 2)} above grade)`);
     out.parapet = r3(e.top - hi);
   }
   out.rejected = crossCheck(house, out.path, out.closed, out.thickness);
+  // the ground depends on the line and its heights, not on the parapet or the thickness
+  if (!e.path) out.rejected.push(...s.rejected.filter((w) => w.startsWith(MOVES)));
+  else if (grid && !out.rejected.length) for (const m of movers(house, grid, [out], opt.band ?? 2).values()) out.rejected.push(movesText(m, opt.band ?? 2, false));
   return out;
 }

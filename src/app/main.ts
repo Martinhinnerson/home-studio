@@ -39,6 +39,7 @@ import { makeSiteTools } from './tool-site.ts';
 import { PlantingTool } from './tool-planting.ts';
 import { BuildingTool } from './tool-building.ts';
 import { makeTerrainTool } from './tool-terrain.ts';
+import { RetainingTool } from './tool-retaining.ts';
 import { PLAN_LAYERS, planScene, type PlanLayer } from './plan-pick.ts';
 import { alongWall, lengthLabel, scaleBar, wallDims } from './plan-dims.ts';
 import { typeLength } from './type-length.ts';
@@ -149,6 +150,7 @@ Object.assign(tools, makeSiteTools(ed));      // the Site level's tools (tool-si
 tools.building = new BuildingTool(ed, setTool);   // add a building: drawn, from a template or a file (#602)
 tools.planting = new PlantingTool(ed);       // the planting brush (#448)
 Object.assign(tools, makeTerrainTool(ed));    // and its Terrain tool (tool-terrain.ts, #154)
+tools.retaining = new RetainingTool(ed, setTool, () => updateGuide());   // suggested retaining walls (#383)
 const underlay = new UnderlayTool(ed, () => showRooms(), () => setView('plan'), () => updateGuide());   // plan image to trace over (#224)
 tools.underlay = underlay;
 let tool: Tool = tools.select;
@@ -421,8 +423,10 @@ const SITE_TOOLS = ['building', 'paths', 'fences', 'areas', 'planting', 'terrain
 FLOOR_TOOLS.push('roof');                       // the Roof tool (tool-roof.ts) puts roofs on a floor's walls
 FLOOR_TOOLS.push('underlay');
 FLOOR_TOOLS.push('wall-edit', 'room-split');
+guideLayer(ed).mount($<HTMLInputElement>('#guides-shown'));      // shown or hidden, also with other tools (#376)
 FLOOR_TOOLS.push('guides');                     // construction guides (tool-guides.ts, #211)
 FLOOR_TOOLS.push('section');                    // section lines (tool-section.ts, #439)
+SITE_TOOLS.push('retaining');                   // from the Ground section, not the rail (tool-retaining.ts, #383)
 const DRAWING_LAYERS: Partial<Record<string, PlanLayer>> = {
   walls: 'walls', rooms: 'rooms', openings: 'openings', place: 'items', devices: 'devices', stairs: 'stairs',
 };
@@ -506,14 +510,14 @@ function setTool(name: string): void {
   // The hidden place tool belongs to the Furniture button, so a tool is always lit.
   $('#tools-more').setAttribute('aria-expanded', 'false');
   $('#tools-more').classList.toggle('on', name === 'paint' || name === 'measure' || name === 'dimension' || name === 'underlay' || name === 'guides' || name === 'section');
-  const lit = name === 'place' ? 'furniture' : name === 'wall-edit' || name === 'room-split' ? 'select' : name;
+  const lit = name === 'place' ? 'furniture' : name === 'wall-edit' || name === 'room-split' ? 'select' : name === 'retaining' ? 'terrain' : name;
   for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
     b.classList.toggle('on', b.dataset.tool === lit);
     b.setAttribute('aria-pressed', String(b.dataset.tool === lit));
   }
   const tb = document.querySelector<HTMLButtonElement>(`#tools [data-tool="${lit}"]`);
   $('#ctx-tool').replaceChildren(...(tb ? [icon(tb.dataset.icon ?? ''), tb.querySelector('.txt')!.textContent!] : []));
-  $('#ctx-tool').hidden = name === 'place' || name === 'wall-edit' || name === 'room-split';      // their options name what they do
+  $('#ctx-tool').hidden = name === 'retaining' || name === 'place' || name === 'wall-edit' || name === 'room-split';      // their options name what they do
   const opts = $('#tool-options');
   opts.innerHTML = '';
   const paint = $('#paint-options');

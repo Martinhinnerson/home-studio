@@ -14,6 +14,8 @@ import { ERROR, toolOverlay, type ToolOverlay } from './tool-overlay.ts';
 import { offsetsOf, openingHost, settleOffset, type OpeningHost, type OpeningValidation } from '../geom/openings.ts';
 import type { House } from '../core/spec.ts';
 import { followersOf } from './follow-preview.ts';
+import { guideLayer } from './guide-layer.ts';
+import { alongWall as crossesAt } from './guides.ts';
 import { t } from './i18n.ts';
 
 export type OpeningKind = 'window' | 'door' | 'open';
@@ -71,6 +73,7 @@ export class OpeningSlider {
   clear(): void {
     this.ov.clear('op');
     this.ov.note(null);
+    guideLayer(this.ed).highlight([]);
     this.restoreSelectionDims();
   }
 
@@ -91,7 +94,8 @@ export class OpeningSlider {
   /** Ghost, free spans either side (with dimension lines) and the distances from both ends of an
    *  opening centred `centre` m along wall w; its validation. `side`: the face the pointer is on
    *  (+1 left, -1 right): a door's swing shows there. */
-  preview(w: WallLine, centre: number, width: number, kind: OpeningKind, ignore?: number, side = 0, o: any = {}): OpeningValidation | null {
+  preview(w: WallLine, centre: number, width: number, kind: OpeningKind, ignore?: number, side = 0, o: any = {}, guide: string | null = null): OpeningValidation | null {
+    guideLayer(this.ed).highlight(guide ? [guide] : []);
     const h = this.host(w.src);
     const off = centre - width / 2;
     const { sill, head } = this.heights(kind, o);
@@ -126,7 +130,7 @@ export class OpeningSlider {
       this.ov.tag('op-after', after.width > 0.005 ? `${showLength(after.width)}` : null, this.at3(along((after.from + after.to) / 2, face), dz), 'dim');
     }
     const centred = Math.abs(centre - L / 2) < 0.0005;
-    this.ov.tag('op-at', lengthsIn(t('{a} m from the start · {b} m from the end', { a: off.toFixed(2), b: (L - off - width).toFixed(2) }), [off, L - off - width]) + (centred ? t(' · centred') : ''), this.at3(along(centre), head + 0.2), ok ? 'plain' : 'error');
+    this.ov.tag('op-at', lengthsIn(t('{a} m from the start · {b} m from the end', { a: off.toFixed(2), b: (L - off - width).toFixed(2) }), [off, L - off - width]) + (centred ? t(' · centred') : '') + (guide ? t(' · on a guide') : ''), this.at3(along(centre), head + 0.2), ok ? 'plain' : 'error');
     const errors = v?.issues.filter((i) => i.severity === 'error') ?? [];
     const warnings = v?.issues.filter((i) => i.severity === 'warning') ?? [];
     this.ov.note(errors.length ? errors.map((i) => i.message).join('; ') : warnings.length ? warnings.map((i) => i.message).join('; ') : null, errors.length ? 'error' : 'warning');
@@ -143,9 +147,29 @@ export class OpeningSlider {
 
   /** The centre for a pointer `t` along w: the near edge on the grid (unless free), on the wall, and
    *  pulled to the wall's middle within `tol` metres. */
-  centreAt(w: WallLine, t: number, width: number, free: boolean, tol = 0): number {
+  centreAt(w: WallLine, t: number, width: number, free: boolean, tol = 0): number { return this.settle(w, t, width, free, tol).centre; }
+
+  /** The same, and the construction guide a side or the middle of the opening then stands on (#376): the nearer
+   *  of a guide and the wall's middle wins. */
+  settle(w: WallLine, t: number, width: number, free: boolean, tol = 0): { centre: number; guide: string | null } {
+    const L = wallLength(w), h = this.host(w.src), snap = !free && tol > 0;
+    const middle = snap && Math.abs(t - L / 2) <= tol && width <= L ? Math.abs(t - L / 2) : Infinity;
+    let best: { centre: number; guide: string } | null = null, bd = Math.min(middle, 12 * this.vp.metresPerPixel());
+    for (const g of snap ? guideLayer(this.ed).shown() : []) {
+      const at = crossesAt(g, w);
+      for (const c of at === null ? [] : [at, at - width / 2, at + width / 2]) {
+        const off = c - width / 2;
+        if (Math.abs(c - t) >= bd - 1e-9 || off < -1e-6 || off + width > L + 1e-6) continue;
+        if (h?.solids.length && Math.abs(settleOffset(h.solids, L, off, width) - off) > 1e-6) continue;      // held off by a joining wall
+        bd = Math.abs(c - t);
+        best = { centre: Math.round(c * 1e6) / 1e6, guide: g.id };
+      }
+    }
+    return best ?? { centre: middle < Infinity ? L / 2 : this.gridCentre(w, t, width, free), guide: null };
+  }
+
+  private gridCentre(w: WallLine, t: number, width: number, free: boolean): number {
     const L = wallLength(w);
-    if (!free && tol > 0 && Math.abs(t - L / 2) <= tol && width <= L) return L / 2;
     const c = slideCentre(L, width, t, free ? 0 : this.ed.gridStep, free);
     // up to the inner face of a joining wall, not the centre line of the joint (#353)
     const h = this.host(w.src);
@@ -179,9 +203,10 @@ export class OpeningSlider {
     const w = this.walls.find((x) => x.src === s.src);
     const t = w && this.alongWall(ev, w, s.mid - 0.3, s.mid + 0.3);
     if (!w || t === null || t === undefined) return;
-    s.centre = this.centreAt(w, t - s.grab, s.width, ev.altKey, ev.altKey ? 0 : tol);
+    const to = this.settle(w, t - s.grab, s.width, ev.altKey, ev.altKey ? 0 : tol);
+    s.centre = to.centre;
     const o = this.ed.doc!.get([...this.ed.doc!.pathOf(s.src), 'openings', s.j]) as any;
-    this.preview(w, s.centre, s.width, s.kind, s.ops, 0, o);
+    this.preview(w, s.centre, s.width, s.kind, s.ops, 0, o, to.guide);
     this.ed.live([{ op: 'opening.move', opening: `${s.src}.openings[${s.j}]`, centre: +s.centre.toFixed(3) }]);
     // a rule that holds it says so while it is slid, not only on release
     const held = Math.abs(s.centre - (s.start + s.width / 2)) < 0.0005 ? null

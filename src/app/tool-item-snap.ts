@@ -3,6 +3,7 @@
 // side (as the old HA card's gizmo showed it), a typed clearance, and the turn steps.
 import { lengthInput } from './length-input.ts';
 import { footprintCorners, project, snapCandidates, type P, type SnapCandidate, type SnapContext, type SnapItem, type WallLine } from './snap.ts';
+import { guideLine, toLine, type Guide } from './guides.ts';
 import { t } from './i18n.ts';
 
 const clean = (v: number): number => Math.round(v * 1e9) / 1e9 + 0;
@@ -99,6 +100,56 @@ export function snapFootprint(it: SnapItem, ctx: SnapContext, opts: { tolerance:
     }
   }
   return { at: [clean(at[0]), clean(at[1])], ...(x ? { x } : {}), ...(y ? { y } : {}) };
+}
+
+/** An item's snap with the construction guides in it (#376): `x` and `y` are what is left of the snap given. */
+export interface GuidedSnap<S> { at: P; x?: S; y?: S; guides: { id: string; at: P }[] }
+
+/** Put an item's corner, side or centre on the guides near it. `base` is where it snaps without them (what set x
+ *  and y; the same thing for both when it is a face at an angle), `it` the item where the pointer has it. The nearer
+ *  wins, a tie goes to `base`; then the nearest thing that can be met as well, so two guides, or a guide and a wall,
+ *  give their crossing. `axis`: the item keeps to that axis (`it` is on it already). Null: no guide is taken. */
+export function footprintToGuides<S extends object>(it: SnapItem, base: { at: P; x?: S; y?: S }, guides: readonly Guide[], o: { tolerance: number; axis?: 'x' | 'y' | null }): GuidedSnap<S> | null {
+  /** The move m has n·m = c. */
+  type Hold = { n: P; c: number; cost: number; guide?: { id: string; from: P }; set?: 'x' | 'y' | 'both' };
+  const near: Hold[] = [], pool: Hold[] = [], along: P | null = o.axis ? (o.axis === 'x' ? [1, 0] : [0, 1]) : null;
+  const points = guides.length ? features(it) : [];
+  for (const g of guides) {
+    const l = guideLine(g), n: P = [-l.u[1], l.u[0]], k = along ? Math.abs(n[0] * along[0] + n[1] * along[1]) : 1;
+    if (k < 0.01) continue;
+    for (const f of points) {
+      const d = toLine(f.p, l).d, cost = Math.abs(d) / k;
+      if (cost <= o.tolerance + AXIS_EPS) near.push({ n, c: -d, cost, guide: { id: g.id, from: f.p } });
+    }
+  }
+  if (!near.length) return null;
+  const bx = base.at[0] - it.at[0], by = base.at[1] - it.at[1], L = Math.hypot(bx, by);
+  if (along) pool.push({ n: [along[1], along[0]], c: 0, cost: -1 });
+  if (base.x && base.x === base.y) {
+    if (L < AXIS_EPS) return null;
+    pool.push({ n: [bx / L, by / L], c: L, cost: L, set: 'both' });
+  } else {
+    if (base.x) pool.push({ n: [1, 0], c: bx, cost: Math.abs(bx), set: 'x' });
+    if (base.y) pool.push({ n: [0, 1], c: by, cost: Math.abs(by), set: 'y' });
+  }
+  pool.push(...near);
+  const first = pool.reduce((a, b) => (b.cost < a.cost - AXIS_EPS ? b : a));
+  let m: P = [first.n[0] * first.c, first.n[1] * first.c], second: Hold | null = null, reach = o.tolerance * (along ? 1 : Math.SQRT2) + AXIS_EPS;
+  for (const h of pool) {
+    const den = first.n[0] * h.n[1] - first.n[1] * h.n[0];
+    if (Math.abs(den) < 0.01) continue;
+    const q: P = [(first.c * h.n[1] - h.c * first.n[1]) / den, (h.c * first.n[0] - first.c * h.n[0]) / den], far = Math.hypot(...q);
+    if (far < reach - (second ? AXIS_EPS : 0)) { reach = far; m = q; second = h; }
+  }
+  const held = second ? [first, second] : [first], on = held.filter((h) => h.guide);
+  if (!on.length) return null;
+  const at: P = [it.at[0] + m[0], it.at[1] + m[1]];
+  // one guide along x or y leaves the other to the grid, as a wall does
+  if (!second && Math.abs(first.n[1]) < AXIS_EPS) at[1] = base.at[1];
+  if (!second && Math.abs(first.n[0]) < AXIS_EPS) at[0] = base.at[0];
+  const moved: P = [at[0] - it.at[0], at[1] - it.at[1]], kept = (a: 'x' | 'y') => (held.some((h) => h.set === a || h.set === 'both') ? base[a] : undefined);
+  const x = kept('x'), y = kept('y');
+  return { at: [clean(at[0]), clean(at[1])], ...(x ? { x } : {}), ...(y ? { y } : {}), guides: on.map(({ guide: g }) => ({ id: g!.id, at: [g!.from[0] + moved[0], g!.from[1] + moved[1]] as P })) };
 }
 
 export type Side = 'e' | 'w' | 'n' | 's';

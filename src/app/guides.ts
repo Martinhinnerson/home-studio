@@ -1,7 +1,7 @@
 // Construction guides (#211): endless helper lines parallel to a wall, at a distance from its face or
 // centre line. Pure geometry in house metres, plus the session's list of guides. Guides are editor state:
 // they are never written to the house file, never an undo step and never exported.
-import { dist, project, r3, snapAxis, snapKey, type P, type SnapCandidate, type WallLine } from './snap.ts';
+import { dist, project, r3, snapAxis, snapKey, wallFrame, wallLength, type P, type SnapCandidate, type WallLine } from './snap.ts';
 import { t } from './i18n.ts';
 
 /** What a guide's distance is measured from. */
@@ -15,6 +15,9 @@ export interface GuideSpec {
   from: GuideFrom;
   /** metres, 0 or more */
   offset: number;
+  /** `wall` is not a wall but a line without thickness (#376): the one square to a wall through its end
+   *  (left of it is into the wall), or another guide as it was. */
+  of?: 'end' | 'guide';
 }
 export interface Guide extends GuideSpec { id: string }
 
@@ -54,6 +57,40 @@ export function pull(p: P, wall: GuideSpec['wall'], from: GuideFrom, step = 0): 
   const { d } = project(p, wall);
   const raw = Math.max(0, Math.abs(d) - (from === 'face' ? wall.thickness / 2 : 0));
   return { wall, side: d < 0 ? -1 : 1, from, offset: r3(step > 0 ? Math.round(raw / step) * step : raw) };
+}
+
+/** The line square to a wall through the end nearest `t` metres along it, for guides square to the wall. */
+export function squareBase(w: WallLine, t: number): Pick<GuideSpec, 'wall' | 'of'> {
+  const L = wallLength(w), far = t > L / 2, { p, u } = wallFrame(w, far ? L : 0), k = far ? 1 : -1;
+  const v: P = [-u[1] * k, u[0] * k];
+  return { of: 'end', wall: { src: w.src, from: [p[0] - v[0], p[1] - v[1]], to: [p[0] + v[0], p[1] + v[1]], thickness: 0 } };
+}
+
+/** The line of a guide, for another guide pulled from it. */
+export function guideBase(g: GuideSpec): Pick<GuideSpec, 'wall' | 'of'> {
+  const { o, u } = guideLine(g), len = dist(g.wall.from, g.wall.to);
+  return { of: 'guide', wall: { src: g.wall.src, from: o, to: [o[0] + u[0] * len, o[1] + u[1] * len], thickness: 0 } };
+}
+
+/** How far a wall dragged `k` metres along its normal `n` goes so that its centre line or a face lies on a
+ *  guide that runs along it: the nearest within tol, or null. */
+export function wallOnGuide(w: Pick<WallLine, 'from' | 'to' | 'thickness'>, n: P, k: number, guides: readonly Guide[], tol: number): { k: number; id: string } | null {
+  let best: { k: number; id: string } | null = null, bd = tol;
+  const L = dist(w.from, w.to), mid: P = [(w.from[0] + w.to[0]) / 2, (w.from[1] + w.to[1]) / 2];
+  for (const g of guides) {
+    const l = guideLine(g);
+    if (Math.abs(l.u[0] * n[0] + l.u[1] * n[1]) * L > 0.002) continue;       // not along the wall
+    const { foot } = toLine(mid, l), at = (foot[0] - mid[0]) * n[0] + (foot[1] - mid[1]) * n[1];
+    for (const c of [at, at - w.thickness / 2, at + w.thickness / 2]) if (Math.abs(c - k) < bd - EPS) { bd = Math.abs(c - k); best = { k: c, id: g.id }; }
+  }
+  return best;
+}
+
+/** Where a guide crosses a straight wall's centre line, in metres along it; a guide nearly along the wall doesn't. */
+export function alongWall(g: GuideSpec, w: WallLine): number | null {
+  if (w.arc) return null;
+  const l = guideLine(g), c = parallel(w, 0), at = Math.abs(l.u[0] * c.u[1] - l.u[1] * c.u[0]) > 0.1 ? cross(l, c) : null;
+  return at && project(at, w).t;
 }
 
 /** The guide nearest p within tol metres. */

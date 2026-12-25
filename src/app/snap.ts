@@ -154,6 +154,10 @@ export function snapAxis(a: P, p: P, deg = 8): P {
 /** An item of footprint w × d (turned by rot degrees) centred near c: if one of its sides comes
  *  within tol of a wall face, push it flush against that face (axis-aligned walls and arbitrary rotations). */
 export function snapToWalls(c: P, size: [number, number], rot: number, walls: WallLine[], tol = 0.2): P {
+  return snappedToWalls(c, size, rot, walls, tol).at;
+}
+/** The same, and which of x and y a wall set. */
+export function snappedToWalls(c: P, size: [number, number], rot: number, walls: WallLine[], tol = 0.2): { at: P; x: boolean; y: boolean } {
   const radians = rot * Math.PI / 180;
   const cos = Math.abs(Math.cos(radians)), sin = Math.abs(Math.sin(radians));
   const hw = (size[0] * cos + size[1] * sin) / 2;
@@ -184,7 +188,7 @@ export function snapToWalls(c: P, size: [number, number], rot: number, walls: Wa
   }
   if (nx !== null) x = nx;
   if (ny !== null) y = ny;
-  return [r3(x), r3(y)];
+  return { at: [r3(x), r3(y)], x: nx !== null, y: ny !== null };
 }
 
 /** The side of a wall a point is on, as the house file names a face: n/s on an east-west wall,

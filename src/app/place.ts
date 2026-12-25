@@ -4,7 +4,9 @@ import type { HouseDocument } from './document.ts';
 import type { Editor } from './editor.ts';
 import { Tool } from './tools.ts';
 import { CATALOGUE, footprint, insertFurniture } from './catalogue.ts';
-import { snapGrid, snapToWalls, r3, type P } from './snap.ts';
+import { snapGrid, snappedToWalls, r3, type P } from './snap.ts';
+import { guideLayer } from './guide-layer.ts';
+import { footprintToGuides } from './tool-item-snap.ts';
 import { rememberPlaced } from './library.ts';
 import { putInHouse } from './my-models.ts';
 import type { ModelSpec } from '../core/model-spec.ts';
@@ -112,7 +114,15 @@ export class PlaceTool extends Tool {
     if (!p) return null;
     let at = snapGrid(p, ev.altKey ? 0 : this.ed.gridStep);
     const [w,d] = this.item.size;
-    if (!this.vp.site && !ev.altKey) at = snapToWalls(at, [w,d], this.rotation, this.walls, this.tol(14));
+    let on: string[] = [];
+    if (!this.vp.site && !ev.altKey) {
+      const s = snappedToWalls(at, [w,d], this.rotation, this.walls, this.tol(14));
+      const guides = guideLayer(this.ed).shown(), g = guides.length ? footprintToGuides({ id: '', at: [p[0], p[1]], size: [w,d], rot: this.rotation }, { at: s.at, ...(s.x ? { x: { by: 'x' } } : {}), ...(s.y ? { y: { by: 'y' } } : {}) },
+        guides, { tolerance: this.tolAt(p) }) : null;     // construction guides (#376)
+      at = g?.at ?? s.at;
+      on = g?.guides.map((x) => x.id) ?? [];
+    }
+    guideLayer(this.ed).highlight(on);
     return [r3(at[0]),r3(at[1])];
   }
 

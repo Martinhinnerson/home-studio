@@ -30,13 +30,33 @@ export class GuideLayer {
   /** The guide the Guides tool has selected. */
   selected: string | null = null;
   private hot = '';
+  /** Out of sight (every floor's), and then nothing snaps to them (#376). */
+  hidden = false;
+  /** The Guides tool, while it is on. */
+  onHide: (() => void) | null = null;
+  private box: HTMLInputElement | null = null;
 
   constructor(private ed: Editor) {}
 
   get floor(): string { return floorId(this.ed.raw, this.ed.vp.floor); }
   /** The guides on screen now: those of the viewed floor, in plan. */
   shown(): readonly Guide[] {
-    return this.ed.doc && this.ed.vp.mode === 'plan' && !this.ed.vp.site ? this.guides.list(this.floor) : [];
+    return !this.hidden && this.ed.doc && this.ed.vp.mode === 'plan' && !this.ed.vp.site ? this.guides.list(this.floor) : [];
+  }
+
+  /** Hide or show the guides, without clearing them. */
+  hide(on: boolean): void {
+    this.hidden = on;
+    if (on) { this.selected = null; this.hot = ''; }
+    if (this.box) this.box.checked = !on;
+    this.draw();
+    this.onHide?.();
+  }
+  /** The Layers menu's checkbox. */
+  mount(box: HTMLInputElement): void {
+    this.box = box;
+    box.checked = !this.hidden;
+    box.onchange = () => this.hide(!box.checked);
   }
 
   /** Light up the guides the pointer snaps to. */
@@ -51,7 +71,7 @@ export class GuideLayer {
     this.guides.clear();
     this.selected = null;
     this.hot = '';
-    this.draw();
+    this.hide(false);
   }
 
   draw(): void {

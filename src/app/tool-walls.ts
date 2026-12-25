@@ -12,7 +12,7 @@ import { DRAW, ACCENT, polyline, prismEdges } from './overlay.ts';
 import { dist, endToCentre, r3, snapAxis, wallAt, wallFrame, wallLength, wallShape, type P, type WallLine } from './snap.ts';
 import { optionBar } from './option-bar.ts';
 import { guideLayer } from './guide-layer.ts';
-import { axisOnGuide } from './guides.ts';
+import { axisOnGuide, wallOnGuide } from './guides.ts';
 import { Tool, type ToolSnap } from './tool-base.ts';
 import { drawnWallPlan } from './room-choices.ts';
 import { roomsFollow } from './room-ask.ts';
@@ -120,6 +120,7 @@ export class WallTool extends Tool {
     this.ov.note(null);
     this.ed.overlay.set('tool-snap', null);
     this.ov.tag('snap', null);
+    guideLayer(this.ed).highlight([]);
     this.ed.overlay.set('tool-line', null);
     this.ed.overlay.label('tool-len', null);
   }
@@ -420,7 +421,7 @@ export class WallTool extends Tool {
     this.ov.track(ev);
     const w0 = this.walls.find((w) => w.src === g.src);
     if (!w0) return;
-    let f: P, to: P;
+    let f: P, to: P, onGuide: ReturnType<typeof wallOnGuide> = null;
     if (g.kind === 'end') {
       const s0 = this.snap(ev, g.src);
       if (!s0) return;
@@ -450,10 +451,14 @@ export class WallTool extends Tool {
         const L = dist(w0.from, w0.to) || 1;
         const nx = -(w0.to[1] - w0.from[1]) / L, ny = (w0.to[0] - w0.from[0]) / L;
         let k = d[0] * nx + d[1] * ny;
-        if (this.ed.gridStep > 0) k = Math.round(k / this.ed.gridStep) * this.ed.gridStep;
+        // its centre line or a face on a construction guide (#376), else the grid
+        onGuide = w0.arc ? null : wallOnGuide(w0, [nx, ny], k, guideLayer(this.ed).shown(), this.tolAt(p));
+        if (onGuide) k = onGuide.k;
+        else if (this.ed.gridStep > 0) k = Math.round(k / this.ed.gridStep) * this.ed.gridStep;
         d = [r3(nx * k), r3(ny * k)];
       }
       g.by = d;
+      guideLayer(this.ed).highlight(onGuide ? [onGuide.id] : []);
       f = [w0.from[0] + d[0], w0.from[1] + d[1]];
       to = [w0.to[0] + d[0], w0.to[1] + d[1]];
     }
@@ -462,7 +467,7 @@ export class WallTool extends Tool {
     this.previewBulge = line.arc?.bulge ?? 0;
     this.ov.set('move-wall', prismEdges(wallShape(line), this.fz, this.fz + 0.05, DRAW));
     const label = g.kind === 'bend' ? line.arc ? curveText(line.arc) : t('straight') : g.kind === 'end' ? `${showLength(wallLength(line))}` : displayUnits() === 'm' ? t('moved {d} m', { d: Math.hypot(g.by[0], g.by[1]).toFixed(2) }) : t('moved {length}', { length: showLength(Math.hypot(g.by[0], g.by[1])) });
-    this.ov.tag('move-len', label + (g.detach ? t(' · on its own') : ''), this.at3(wallFrame(line, wallLength(line) / 2).p), 'dim');
+    this.ov.tag('move-len', label + (onGuide ? t(' · on a guide') : '') + (g.detach ? t(' · on its own') : ''), this.at3(wallFrame(line, wallLength(line) / 2).p), 'dim');
     clearTimeout(this.timer);
     const cmd = this.moveCmd(g);
     this.follows.show([cmd]);
@@ -536,6 +541,7 @@ export class WallTool extends Tool {
     this.ov.clear('move');
     this.ov.tag('snap', null);
     this.ed.overlay.set('tool-snap', null);
+    guideLayer(this.ed).highlight([]);
     if (!g) return;
     if (!moved) return this.click(ev);
     const w0 = this.walls.find((w) => w.src === g.src);

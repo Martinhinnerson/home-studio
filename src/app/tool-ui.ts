@@ -41,5 +41,6 @@ export const TOOL_KEYS: { tool: string; show: string; label: string }[] = [
   { tool: 'rooms', show: t('[Backspace] · [Enter]'), label: t('Remove the last corner · finish the outline') },
   { tool: 'rooms', show: '[Del]', label: t('Remove the room corner under the pointer') },
   { tool: 'guides', show: '[0-9]', label: t('Type the distance of the clicked edge or guide') },
+  { tool: 'guides', show: t('[Mod]-drag'), label: t('Pull a new guide out of a guide') },
   { tool: 'guides', show: '[Del]', label: t('Remove the selected guide') },
 ];

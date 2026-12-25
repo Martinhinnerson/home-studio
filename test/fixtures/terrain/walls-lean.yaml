@@ -1,0 +1,21 @@
+# Three flat pads round a hollow, whose suggested retaining walls lean on each other (#638): all of them together leave the
+# ground beyond them as it was, but without the wall at Pad 2's west side (rw-p1-105) the one at Pad 1 moves it 0.68 m.
+house: Three terraces
+site:
+  grade: 0
+  plot: [-10, -8, 10, 8]
+  ground: grass
+  terrain:
+    corners: [-0.5, 0, 0.25, 0.25]
+    step: 0.5
+    lines:
+      - {id: p0, name: Pad 1, points: [[-6.5, -3], [-2.5, -3], [-2.5, 1], [-6.5, 1]], closed: true, flat: true, h: 2.75}
+      - {id: p1, name: Pad 2, points: [[2.5, -3], [6.5, -3], [6.5, 1], [2.5, 1]], closed: true, flat: true, h: 1}
+      - {id: p2, name: Pad 3, points: [[-2, 5], [2, 5], [2, 7.5], [-2, 7.5]], closed: true, flat: true, h: -1.5}
+floors:
+  - id: ground
+    z: 0
+    walls:
+      - {from: [20, 20], to: [21, 20], outer: true}
+      - {from: [21, 20], to: [21, 21], outer: true}
+      - {from: [21, 21], to: [20, 20], outer: true}

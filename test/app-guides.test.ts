@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { HouseDocument } from '../src/core/document.ts';
 import { floorId, floorWalls } from '../src/app/edits.ts';
 import { GuideLayer } from '../src/app/guide-layer.ts';
-import { axisOnGuide, cross, guideAt, guideCandidates, guideLine, GuideSet, guidesOf, parallel, pull, snapName, toLine, type Guide, type GuideSpec } from '../src/app/guides.ts';
-import { bestSnap, buildSnapContext, dist, type P, type WallLine } from '../src/app/snap.ts';
+import { alongWall, axisOnGuide, cross, guideAt, guideBase, guideCandidates, guideLine, GuideSet, guidesOf, parallel, pull, snapName, squareBase, toLine, wallOnGuide, type Guide, type GuideSpec } from '../src/app/guides.ts';
+import { bestSnap, buildSnapContext, dist, project, type P, type SnapItem, type WallLine } from '../src/app/snap.ts';
+import { footprintToGuides, snapFootprint } from '../src/app/tool-item-snap.ts';
 
 const wall = (src: string, from: P, to: P, thickness = 0.2): WallLine => ({ src, index: 0, from, to, thickness, outer: false });
 const south = wall('s', [0, 0], [6, 0]);
@@ -39,6 +40,120 @@ describe('guide geometry', () => {
     near(cross(guideLine(guide(south, 1, 1, '', 'centre')), guideLine(guide(west, -1, 2, '', 'centre')))!, [2, 1]);
     expect(cross(guideLine(guide(south, 1, 1)), guideLine(guide(south, 1, 2)))).toBeNull();
     expect(cross(guideLine(guide(slope, 1, 1)), parallel(wall('b', [3, 4], [0, 0]), 2))).toBeNull();
+  });
+});
+
+describe('square to a wall, and from another guide (#376)', () => {
+  test('through the nearer end, square to the wall, into the wall on its left', () => {
+    for (const [t, end] of [[1, [0, 0]], [4, [3, 4]]] as [number, P][]) {
+      const g: GuideSpec = { ...squareBase(slope, t), side: 1, from: 'centre', offset: 0 }, l = guideLine(g);
+      expect(Math.abs(toLine(end, l).d)).toBeCloseTo(0, 9);
+      expect(l.u[0] * 0.6 + l.u[1] * 0.8).toBeCloseTo(0, 9);
+      const into = guideLine({ ...g, offset: 1 });
+      const at = cross(into, parallel(slope, 0))!;
+      expect(dist(at, end)).toBeCloseTo(1, 9);
+      expect(project(at, slope).t).toBeCloseTo(t < 2.5 ? 1 : 4, 9);       // in the wall, not past its end
+    }
+  });
+
+  test('pulled along the wall it measures from that end, past the end too', () => {
+    const base = squareBase(south, 5);
+    expect({ ...base, ...pull([4.52, 0.03], base.wall, 'centre', 0.05) }).toMatchObject({ of: 'end', side: 1, offset: 1.5 });
+    expect(pull([6.4, 0], base.wall, 'centre', 0.05)).toMatchObject({ side: -1, offset: 0.4 });
+  });
+
+  test('a guide from a guide: its distance to that one, and it stays when that one moves', () => {
+    const s = new GuideSet(), a = s.add('main', guide(slope, 1, 1)), base = guideBase(a);
+    const b = s.add('main', { ...base, side: a.side, from: 'centre', offset: 0.75 });
+    expect(Math.abs(toLine(guideLine(b).o, guideLine(a)).d)).toBeCloseTo(0.75, 9);
+    expect(toLine(slope.from, guideLine(b)).d).toBeCloseTo(-(1.1 + 0.75), 9);
+    const line = guideLine(b);
+    s.update('main', a.id, guide(slope, 1, 2));
+    expect(guideLine(s.list('main')[1]!)).toEqual(line);
+    // no distance: the guide itself, not a second one on top of it
+    expect(s.add('main', { ...guideBase(b), side: 1, from: 'centre', offset: 0 }).id).toBe(b.id);
+  });
+});
+
+describe('furniture, openings and whole walls on guides (#376)', () => {
+  const item = (at: P, size: P = [1, 0.6], rot = 0): SnapItem => ({ id: 'me', at, size, rot });
+  /** As the Select tool does it: the snap without guides, then the guides. */
+  const drop = (it: SnapItem, guides: Guide[], walls: WallLine[] = [], o: { tolerance?: number; axis?: 'x' | 'y' } = {}) => {
+    const tolerance = o.tolerance ?? 0.1, base = snapFootprint(it, buildSnapContext({ walls, grid: 0.05 }), { tolerance });
+    return { base, g: footprintToGuides(it, base, guides, { tolerance, axis: o.axis }) };
+  };
+  const level = guide(south, 1, 2, 'guide-1', 'centre'), upright = guide(west, -1, 3, 'guide-2', 'centre');     // y = 2, x = 3
+
+  test('a side or the middle goes on the guide, whichever is nearest; the rest keeps to the grid', () => {
+    const side = drop(item([1.02, 1.66]), [level]).g!;                       // its far side at 1.96
+    near(side.at, [1, 1.7]);
+    expect(side.guides.map((x) => x.id)).toEqual(['guide-1']);
+    near(drop(item([1.02, 2.04]), [level]).g!.at, [1, 2]);                   // its middle
+    expect(drop(item([1.02, 1.55]), [level]).g).toBeNull();                  // out of reach: as without guides
+  });
+
+  test('two guides: the corner on their crossing', () => {
+    const r = drop(item([2.46, 1.66]), [level, upright]).g!;
+    near(r.at, [2.5, 1.7]);
+    expect(r.guides.map((x) => x.id).sort()).toEqual(['guide-1', 'guide-2']);
+  });
+
+  test('a nearer wall keeps the item; a guide across it is met as well', () => {
+    const w = wall('n', [0, 2.15], [6, 2.15]);                                // face at y = 2.05, 5 cm past the guide
+    const wins = drop(item([1, 1.74]), [level], [w]);                         // side at 2.04: wall 1 cm, guide 4 cm
+    expect(wins.g).toBeNull();
+    near(wins.base.at, [1, 1.75]);
+    near(drop(item([1, 1.71]), [level], [w]).g!.at, [1, 1.7]);                // side at 2.01: the guide is nearer
+    const both = drop(item([2.46, 1.74]), [level, upright], [w]).g!;
+    near(both.at, [2.5, 1.75]);
+    expect(both.guides.map((x) => x.id)).toEqual(['guide-2']);
+    expect(both.y).toBeDefined();
+    expect(both.x).toBeUndefined();
+  });
+
+  test('a guide on a wall face changes nothing: the wall has it', () => {
+    expect(drop(item([2, 0.42]), [guide(south, 1, 0)], [south]).g).toBeNull();
+  });
+
+  test('a guide at an angle: exactly on it, and flush with a wall on the way', () => {
+    const g = guide(slope, -1, 1, 'guide-1', 'centre'), it = item([2.9, 2.1], [0.4, 0.4]);
+    const free = drop(it, [g], [], { tolerance: 0.3 }).g!;
+    expect(toLine(free.guides[0]!.at, guideLine(g)).d).toBeCloseTo(0, 9);
+    const flush = item([1.6, 0.31], [0.4, 0.4]), r = drop(flush, [g], [south], { tolerance: 0.2 }).g!;
+    expect(r.at[1]).toBeCloseTo(0.3, 9);
+    expect(toLine(r.guides[0]!.at, guideLine(g)).d).toBeCloseTo(0, 9);
+    expect(r.y).toBeDefined();
+  });
+
+  test('kept to an axis it slides along it to the guide, and never off it', () => {
+    const g = guide(slope, -1, 1, 'guide-1', 'centre'), it = item([2.55, 1.5], [0.4, 0.4]);
+    const base = { at: [2.55, 1.5] as P }, r = footprintToGuides(it, base, [g], { tolerance: 0.4, axis: 'x' })!;
+    expect(r.at[1]).toBe(1.5);
+    expect(toLine(r.guides[0]!.at, guideLine(g)).d).toBeCloseTo(0, 9);
+    expect(footprintToGuides(item([1, 1.66]), { at: [1, 1.66] }, [level], { tolerance: 0.1, axis: 'x' })).toBeNull();
+  });
+
+  test('a turned item: its nearest corner', () => {
+    const r = drop(item([1, 2.45], [0.6, 0.6], 45), [level]).g!;              // its corner at 2.45 - 0.424
+    expect(r.at[1]).toBeCloseTo(2 + 0.3 * Math.SQRT2, 6);
+  });
+
+  test('a whole wall: its centre line or a face, the nearest; not a guide across it', () => {
+    const n: P = [0, 1], to = (k: number, g = [level]) => wallOnGuide(south, n, k, g, 0.08);
+    expect(to(1.97)).toMatchObject({ k: 2, id: 'guide-1' });
+    expect(to(1.88)!.k).toBeCloseTo(1.9, 9);
+    expect(to(2.12)!.k).toBeCloseTo(2.1, 9);
+    expect(to(1.8)).toBeNull();
+    expect(to(2, [upright])).toBeNull();
+    // at an angle
+    const g = guide(slope, 1, 1, 'guide-1', 'centre');
+    expect(wallOnGuide(slope, [-0.8, 0.6], 0.96, [g], 0.08)!.k).toBeCloseTo(1, 9);
+  });
+
+  test('where a guide crosses a wall, for its doors and windows', () => {
+    expect(alongWall(upright, south)).toBeCloseTo(3, 9);
+    expect(alongWall(guide(slope, -1, 1, 'guide-1', 'centre'), south)).toBeCloseTo(1.25, 9);
+    expect(alongWall(level, south)).toBeNull();
   });
 });
 
@@ -146,6 +261,12 @@ describe('the guides of a session', () => {
     vp.mode = 'floor';
     expect(layer.shown()).toEqual([]);          // out of sight in 3D, so nothing snaps to them there
     vp.mode = 'plan';
+    // hidden: kept, but neither drawn nor there to snap to (#376)
+    const n = layer.shown().length;
+    layer.hide(true);
+    expect([layer.shown().length, drawn, layer.guides.count]).toEqual([0, 0, n]);
+    layer.hide(false);
+    expect([layer.shown().length, drawn]).toEqual([n, n]);
     layer.clear();
     expect(drawn).toBe(0);
     expect(doc.toString()).toBe(text);

@@ -11,6 +11,7 @@ import { fmt } from './inspector.ts';
 import { h } from './panel.ts';
 import type { SiteUi } from './panel-site.ts';
 import { cornersSlope, DIR_NAMES, DIRS, slopeCorners, type Dir } from './terrain-edit.ts';
+import { suggestRetaining } from './tool-retaining.ts';
 import { msg, t } from './i18n.ts';
 
 const CORNERS = ['SW', 'SE', 'NE', 'NW'];
@@ -118,6 +119,11 @@ export function terrainOverview(el: HTMLElement, ed: Editor): void {
     const clear = h('button', { id: 'terrain-unsculpt', title: t('Take away what the brushes added to the ground') }, t('Remove sculpting')) as HTMLButtonElement;
     clear.onclick = () => run(ed, { op: 'terrain.set', sculpt: null });
     sec.append(clear);
+  }
+  if (raw) {
+    const walls = h('button', { id: 'suggest-retaining', title: t('Look for steep ground beside flat pads, paths, decks and ramps, and choose which walls to add') }, t('Suggest retaining walls')) as HTMLButtonElement;
+    walls.onclick = () => suggestRetaining(ed);
+    sec.append(walls);
   }
   // the controls
   const ground = site.terrain;

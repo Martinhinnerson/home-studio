@@ -21,7 +21,7 @@ import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import { wallFrame, buildSnapContext, footprintCorners, r3, type P, type SnapContext, type SnapItem } from './snap.ts';
 import { onAxis, Tool } from './tool-base.ts';
 import { FloatInput } from './tool-input.ts';
-import { clearanceMove, parseClearance, snapFootprint, snapTurn, wallClearances, type FootprintSnap } from './tool-item-snap.ts';
+import { clearanceMove, footprintToGuides, parseClearance, snapFootprint, snapTurn, wallClearances, type FootprintSnap } from './tool-item-snap.ts';
 import { OK } from './tool-overlay.ts';
 import { openRepeat } from './tool-repeat.ts';
 import { OpeningSlider } from './tool-opening-drag.ts';
@@ -30,6 +30,7 @@ import { FollowPreview, tiedTo } from './follow-preview.ts';
 import { byRef, moveSelection } from './selection-actions.ts';
 import { refOf } from './selection-set.ts';
 import { LISTS, uidKey, uids } from '../core/normalize.ts';
+import { guideLayer } from './guide-layer.ts';
 import { t } from './i18n.ts';
 
 interface Member {
@@ -323,6 +324,12 @@ export abstract class MoveTool extends Tool {
     const axis = this.axis ?? (ev.shiftKey ? (onAxis(lead.at, free)[1] === lead.at[1] ? 'x' : 'y') : null);
     if (axis === 'x') { at[1] = lead.at[1]; if (d.snap) d.snap.y = undefined; }
     if (axis === 'y') { at[0] = lead.at[0]; if (d.snap) d.snap.x = undefined; }
+    const layer = guideLayer(this.ed), guides = ev.altKey ? [] : layer.shown();
+    const g = !guides.length ? null : footprintToGuides({ id: lead.uid, at: axis === 'x' ? [free[0], lead.at[1]] : axis === 'y' ? [lead.at[0], free[1]] : free, size: lead.size, rot: lead.rot },
+      { at, x: d.snap?.x, y: d.snap?.y }, guides, { tolerance: this.tolAt(at), axis });     // construction guides (#376)
+    if (g) { at = g.at; d.snap = g; }
+    layer.highlight(g?.guides.map((x) => x.id) ?? []);
+    this.ov.set('mv-on-guide', g && this.guideMarks(g.guides.map((x) => x.at)));
     d.to = [r3(at[0]), r3(at[1])];
     d.copy = ev.ctrlKey || ev.metaKey;
     this.previewMove(d.members, [d.to[0] - lead.at[0], d.to[1] - lead.at[1]], d.copy);
@@ -656,6 +663,7 @@ export abstract class MoveTool extends Tool {
   }
 
   private restorePreview(): void {
+    guideLayer(this.ed).highlight([]);
     wallClash(this.ed).moved([]);
     for (const m of this.drag0?.members ?? []) {
       this.vp.moveSymbol(m.uid, 0, 0);
@@ -685,6 +693,12 @@ export abstract class MoveTool extends Tool {
     this.ov.set('mv-ring', polyline(pts, hot ? ACCENT : DRAW, true));
     const a = rad(m.rot + 45);
     this.ov.set('mv-knob', marker([c[0] + R * Math.cos(a), c[1] + R * Math.sin(a), z + 0.03], hot ? ACCENT : DRAW, Math.max(0.04, this.tol(5))));
+  }
+
+  private guideMarks(at: P[]): THREE.Group {
+    const marks = new THREE.Group();
+    for (const p of at) marks.add(marker(this.at3(p, 0.05), ACCENT, 5 * this.vp.metresPerPixel()));
+    return marks;
   }
 
   private showGuides(s: FootprintSnap | null): void {

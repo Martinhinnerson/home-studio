@@ -1,17 +1,112 @@
 // The online demo: `bun run build:site [folder]` (default out/site) writes the editor, the model library, the
 // example houses and the project page (site/, as about/) as plain files. .github/workflows/pages.yml publishes it on GitHub Pages. It works in any subfolder.
+// It can be installed as an app and works without a network after one visit (#632, docs/offline-site.md).
 // The few answers the page asks a server for (src/app/server.ts) are files here: no tasks, no Home Assistant, no palettes.
-import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { build } from '../src/build.ts';
+import { HouseDocument } from '../src/core/document.ts';
+import { hashOf, type Listed, type SiteFiles } from '../src/app/sw-logic.ts';
+import { LIB } from '../src/geom/furniture.ts';
+import { pathOf } from '../src/geom/furniture-library.ts';
+import { iconPng } from './site-icons.ts';
 import { listExamples } from '../src/app/server.ts';
 import { copyPdfjs } from '../src/app/pdfjs-server.ts';
 
 const root = resolve(import.meta.dir, '..');
 
-export async function buildSite(out: string): Promise<void> {
+/** The way out: false publishes a sw.js that clears the kept files and removes itself, and pages that no longer ask for
+ *  one. Never delete sw.js from the site instead: browsers then keep the old one. See docs/offline-site.md. */
+export const OFFLINE = true;
+/** The most that library models, their pictures and the PDF reader may take in the browser, together. */
+export const LATER_LIMIT = 20 * 1048576;
+
+export const MANIFEST = {
+  name: 'Home Studio', short_name: 'Home Studio',
+  description: 'Draw your house in 2D and 3D. It stays on this device.',
+  // relative, so that a copy in any folder is its own app; without `id` the start address is the identity
+  start_url: './', scope: './', display: 'standalone',
+  theme_color: '#1d5c4b', background_color: '#efefe9',
+  icons: [
+    { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ],
+};
+
+/** The model library's files kept from the first visit: what the example houses are drawn with, and what a plain
+ *  `type: sofa` is drawn with (one of those missing could not be left out, as its item names no model). */
+async function firstModels(examples: string[]): Promise<Set<string>> {
+  const used = new Set<string>();
+  for (const [pick] of Object.values(LIB)) for (const m of typeof pick === 'string' ? [pick] : [pick(0.9, 2), pick(1.6, 2)]) used.add(pathOf(m).glb.replace('library:', 'library/'));
+  for (const n of examples) {
+    const dir = join(root, 'examples', n), house = HouseDocument.parse(readFileSync(join(dir, 'house.yaml'), 'utf8')).house({ dir: '.' });
+    await build(house, { lenient: true, readFile: async (p) => {
+      if (!p.startsWith('library:')) return new Uint8Array(readFileSync(join(dir, p)));
+      const path = 'library/' + p.slice('library:'.length);
+      used.add(path);
+      return new Uint8Array(readFileSync(join(root, path)));
+    } });
+  }
+  return used;
+}
+
+/** Which files the service worker keeps from the first visit (`shell`) and which when first used (`later`). */
+export async function siteFiles(out: string, first: ReadonlySet<string>): Promise<Pick<SiteFiles, 'shell' | 'later'>> {
+  const shell: SiteFiles['shell'] = {}, later: SiteFiles['later'] = {};
+  const paths = (readdirSync(out, { recursive: true, withFileTypes: true })).filter((f) => f.isFile())
+    .map((f) => join(f.parentPath, f.name).slice(out.length + 1).replaceAll('\\', '/')).sort();
+  for (const p of paths) {
+    if (p === 'sw.js' || p.startsWith('about/')) continue;      // the project page is an ordinary web page
+    const bytes = new Uint8Array(readFileSync(join(out, p)));
+    const listed: Listed = [await hashOf(bytes), bytes.length];
+    if (/^(library|pdfjs)\//.test(p) && !first.has(p)) later[p] = listed; else shell[p] = listed;
+  }
+  return { shell, later };
+}
+
+async function script(entry: string): Promise<string> {
+  const r = await Bun.build({ entrypoints: [join(root, 'src/app', entry)], target: 'browser', minify: true, format: 'iife' });
+  if (!r.success) throw new Error(r.logs.map(String).join('\n'));
+  return r.outputs[0]!.text();
+}
+
+/** The manifest and icons, and sw.js: the service worker, or with `offline` false the one that removes it. */
+async function addApp(out: string, examples: string[], offline: boolean): Promise<void> {
+  mkdirSync(join(out, 'icons'), { recursive: true });
+  for (const [name, size, corner] of [['icon-192', 192, 8], ['icon-512', 512, 8], ['maskable-512', 512, 0], ['apple-180', 180, 0]] as const)
+    writeFileSync(join(out, 'icons', `${name}.png`), iconPng(size, corner));
+  writeFileSync(join(out, 'manifest.webmanifest'), JSON.stringify(MANIFEST));
+  const page = join(out, 'index.html'), html = readFileSync(page, 'utf8');
+  const head = (version: string) => {
+    const add = `<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-180.png">`
+      + `<meta name="theme-color" content="#fdfcf9" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1b201d" media="(prefers-color-scheme: dark)">`
+      + (offline ? `<meta name="home-studio-version" content="${version}"><script type="module" src="./pwa.js"></script>` : '');
+    const with_ = html.replace('<script type="module"', (m) => add + m);      // pwa.js runs before the editor's own script
+    if (with_ === html) throw new Error('index.html has no module script to put the app before');
+    writeFileSync(page, with_);
+  };
+  if (!offline) {
+    rmSync(join(out, 'pwa.js'), { force: true });
+    head('');
+    writeFileSync(join(out, 'sw.js'), await script('sw-remove.ts'));
+    return;
+  }
+  const models = await firstModels(examples), worker = await script('sw.ts');
+  // the version is what all of it adds up to: the same content is the same version, whenever it is built
+  const { shell, later } = await siteFiles(out, models);
+  const version = await hashOf(new TextEncoder().encode(JSON.stringify([shell, later, LATER_LIMIT, worker])));
+  head(version);
+  const bytes = new Uint8Array(readFileSync(page));
+  shell['index.html'] = [await hashOf(bytes), bytes.length];
+  const files: SiteFiles = { version, shell, later, limit: LATER_LIMIT };
+  writeFileSync(join(out, 'sw.js'), `const HOME_STUDIO_SITE=${JSON.stringify(files)};\n${worker}`);
+}
+
+export async function buildSite(out: string, { offline = OFFLINE, change }: { offline?: boolean; /** tests: edits the files as a later deploy would */ change?: (out: string) => void } = {}): Promise<void> {
   mkdirSync(out, { recursive: true });
   const app = await Bun.build({
-    entrypoints: [join(root, 'src/app/index.html'), join(root, 'src/app/build-worker.ts')],
+    entrypoints: [join(root, 'src/app/index.html'), join(root, 'src/app/build-worker.ts'), join(root, 'src/app/pwa.ts')],
     outdir: out, target: 'browser', minify: true, splitting: true,   // the language packs are their own files (#405)
     naming: { entry: '[name].[ext]' },
   });
@@ -27,6 +122,8 @@ export async function buildSite(out: string): Promise<void> {
   answer('examples', examples);
   answer('features', { tasks: false, ha: false });
   answer('palettes', { palettes: [], warnings: [], readOnly: true });
+  change?.(out);
+  await addApp(out, examples, offline);
 }
 
 if (import.meta.main) {
