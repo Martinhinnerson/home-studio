@@ -565,7 +565,8 @@ export interface Parcel {
  *  Only inputs are stored; the transform is refitted on load (src/io/registration.ts). z_local = z_survey - datum. */
 export interface SiteRegistration {
   units: 'm' | 'mm' | 'cm' | 'ft';   // units of the survey coordinates and heights
-  rigid?: boolean;                    // true: rotation and translation only, scale fixed at 1
+  crs?: string;                       // the coordinate system of the survey coordinates, `EPSG:3011`; absent: not known (#674)
+  rigid?: boolean;                    // true: rotation and translation only, lengths as in the survey (with crs: as on the ground)
   datum: number;                      // metres subtracted from survey heights to get project z
   controls: { name?: string; local: P2; survey: P2; local_z?: number; survey_z?: number }[];
 }

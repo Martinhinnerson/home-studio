@@ -2,8 +2,9 @@
 // share. Pure: no file access, nothing leaves the computer. Only the corners in the house's own metres are written,
 // never the file's coordinates, its names or its properties.
 import type { HouseDocument } from '../core/document.ts';
-import type { P2, Parcel } from '../core/spec.ts';
-import { detectUnits, openRing, toLocal, UNIT_FACTOR, type Registration, type Units } from './registration.ts';
+import type { P2, Parcel, Rect } from '../core/spec.ts';
+import { geoJsonSystem } from './crs.ts';
+import { detectUnits, inSurvey, openRing, systemHint, toLocal, UNIT_FACTOR, type Registration, type SystemHint, type Units } from './registration.ts';
 
 /** Writes an outline from `importParcel`: the corners and the copy that tells hand edits apart at the next import.
  *  Setbacks stay as they are, but for those of sides the new line no longer has (the file would not load). */
@@ -31,9 +32,29 @@ export const FAR_METRES = 5000;
  *  degrees: latitude and longitude. unregistered: survey coordinates and no registration to place them by.
  *  misfit: far from the house even through its registration. */
 export function placeProblem(points: P2[], reg: Registration | null, units?: Units): 'degrees' | 'unregistered' | 'misfit' | null {
-  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
-  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-  if (span < 1 && xs.every((x) => Math.abs(x) <= 180) && ys.every((y) => Math.abs(y) <= 90)) return 'degrees';
-  if (localCorners(points, reg, units).some((p) => Math.abs(p[0]) > FAR_METRES || Math.abs(p[1]) > FAR_METRES)) return reg ? 'misfit' : 'unregistered';
+  if (degrees(points)) return 'degrees';
+  if (!localCorners(points, reg, units).every((p) => Math.abs(p[0]) <= FAR_METRES && Math.abs(p[1]) <= FAR_METRES)) return reg ? 'misfit' : 'unregistered';
   return null;
+}
+
+const degrees = (points: P2[]) => {
+  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+  return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < 1 && xs.every((x) => Math.abs(x) <= 180) && ys.every((y) => Math.abs(y) <= 90);
+};
+/** The coordinate system a file names (#674). GeoJSON that names none is in latitude and longitude (RFC 7946), when its
+ *  numbers can be that; a CSV never says. */
+export function outlineSystem(text: string, points: P2[]): string | undefined {
+  const s = text.replace(/^\uFEFF/, '').trim();
+  if (!s.startsWith('{')) return undefined;
+  try { return geoJsonSystem(JSON.parse(s)) ?? (points.length && degrees(points) ? 'EPSG:4326' : undefined); } catch { return undefined; }
+}
+
+/** For corners that land far away: which coordinate system, or order of the coordinates, would put them near (#674). */
+export const parcelHint = (points: P2[], reg: Registration, from: string | null, named: string | undefined): SystemHint | null =>
+  systemHint(reg, from, named, (r, as, swap) => placeProblem(inSurvey(swap ? points.map(([x, y]) => [y, x]) : points, r, as), r) === null);
+
+/** Metres between an outline and the plot, by their outer edges; 0 where they meet. */
+export function gapToPlot(ring: P2[], [x0, y0, x1, y1]: Rect): number {
+  const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+  return Math.hypot(Math.max(0, Math.min(...xs) - x1, x0 - Math.max(...xs)), Math.max(0, Math.min(...ys) - y1, y0 - Math.max(...ys)));
 }

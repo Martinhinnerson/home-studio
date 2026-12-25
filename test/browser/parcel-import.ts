@@ -1,15 +1,17 @@
 // #653: "Bring in from a file…" for the property line. The file is shown on the plan with its area and sides before
 // anything changes; cancel; one undo step; several parcels; a confirmed line; files that cannot be placed or read; a
 // registered house; the survey points, entered from the file's dialog and in the House tab (#655): picked on the
-// plan, by mouse, finger and keyboard, checked, changed, removed; and no request leaves the page. At 1440 px, and at 390 px in Swedish, feet and dark. Invented
+// plan, by mouse, finger and keyboard, checked, changed, removed; a file in another coordinate system than the points
+// (#674); and no request leaves the page. At 1440 px, and at 390 px in Swedish, feet and dark. Invented
 // coordinates. Run with bun test/browser/parcel-import.ts. Screenshots: PARCEL_SHOTS.
 import { strict as assert } from 'node:assert';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { converter, systemOf } from '../../src/io/crs.ts';
 import { chromium, deadline, serveEditor, track } from './guard.ts';
 
-deadline(280000);
+deadline(300000);
 const dir = await mkdtemp(join(tmpdir(), 'parcel-import-'));
 track(() => rm(dir, { recursive: true, force: true }));
 const shots = process.env.PARCEL_SHOTS ?? join(dir, 'shots');
@@ -35,6 +37,17 @@ const REGISTERED = `${HOUSE}site:
 const LOCAL = 'x,y\n-6,-5\n14,-5\n14,10\n-6,10\n';
 const SURVEY = 'x,y\n500090,6500190\n500120,6500190\n500120,6500220\n500090,6500220\n';
 const ring = (a: number, b: number) => [[a, a], [b, a], [b, b], [a, b], [a, a]];
+/** Points in SWEREF 99 18 00 that do not say so, and a line 30 m square in SWEREF 99 TM that does. */
+const ZONE = `${HOUSE}site:
+  registration:
+    units: m
+    rigid: true
+    controls:
+      - {local: [0, 0], survey: [153200, 6581400]}
+      - {local: [10, 0], survey: [153210, 6581400]}
+`;
+const NATIONAL = JSON.stringify({ type: 'Polygon', crs: { type: 'name', properties: { name: 'urn:ogc:def:crs:EPSG::3006' } },
+  coordinates: [([[-10, -10], [20, -10], [20, 20], [-10, 20], [-10, -10]] as const).map(([x, y]) => converter(systemOf('EPSG:3011')!, systemOf('EPSG:3006')!)([153200 + x, 6581400 + y]))] });
 const TWO = JSON.stringify({ type: 'FeatureCollection', features: [
   { type: 'Feature', properties: { beteckning: 'Test 1:2 <b>' }, geometry: { type: 'Polygon', coordinates: [ring(-8, 16)] } },
   { type: 'Feature', properties: { beteckning: 'Test 1:3' }, geometry: { type: 'Polygon', coordinates: [ring(20, 30)] } },
@@ -163,6 +176,48 @@ try {
     // the House tab offers it too
     await byScript('[data-tool=select]');
     assert.ok(await page.locator('[data-parcel-act=import]').count() >= 1, 'in the House tab');
+
+    // ---- a file in the national system, the points in a local zone ----------------------------------------
+    await open(ZONE);
+    await give('national.geojson', NATIONAL);
+    assert.equal(await page.locator('dialog[open] #parcel-crs').count(), 0, 'nothing is converted while the points do not say their system');
+    assert.match(await dialog(), phone ? /samma koordinatsystem/ : /same coordinate system/);
+    assert.match(await dialog(), /SWEREF 99 18 00/, 'the file tells which one the points fit');
+    assert.ok(await ok.isDisabled());
+    await shot('system-unknown');
+    await page.click('dialog[open] [data-parcel-points]');
+    await page.waitForSelector('dialog.survey-points[open]');
+    const mine = page.locator('dialog[open] #survey-crs');
+    assert.equal(await mine.inputValue(), '', 'not guessed');
+    await mine.selectOption('EPSG:3006');
+    assert.deepEqual(await page.locator('dialog[open] [data-survey-trouble]').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.surveyTrouble)), ['outside']);
+    await page.locator('dialog[open] [data-survey-trouble]').scrollIntoViewIfNeeded();
+    await shot('system-outside');
+    await mine.selectOption('EPSG:3011');
+    assert.equal(await page.locator('dialog[open] [data-survey-trouble]').count(), 0);
+    assert.ok(await fits(), 'the systems fit the screen');
+    await shot('system-points');
+    await ok.click();
+    // back with the same file, now converted
+    await page.waitForSelector('dialog[open] [data-parcel-area]');
+    const theirs = page.locator('dialog[open] #parcel-crs');
+    assert.equal(await theirs.inputValue(), 'EPSG:3006', 'the file names its own system');
+    assert.match(await page.locator('dialog[open] [data-parcel-area]').innerText(), phone ? /9\s?688 ft²/ : /900 m²/);
+    assert.match(await page.locator('dialog[open] [data-parcel-system]').first().innerText(), /SWEREF 99 TM .*SWEREF 99 18 00/);
+    assert.ok(await fits());
+    await shot('system-converted');
+    await theirs.selectOption('');
+    assert.ok(await ok.isDisabled());
+    assert.match(await page.locator('dialog[open] [data-parcel-problem]').innerText(), /SWEREF 99 TM/, 'what would put it right');
+    await shot('system-wrong');
+    await theirs.selectOption('EPSG:3006');
+    await ok.click();
+    const line: [number, number][] = (await parcel()).outline;
+    [[-10, -10], [20, -10], [20, 20], [-10, 20]].forEach(([x, y], i) => assert.ok(Math.hypot(line[i]![0] - x!, line[i]![1] - y!) < 0.003, `corner ${i}: ${line[i]}`));
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.site.registration.crs), 'EPSG:3011');
+    await byScript('#undo');
+    await byScript('#undo');
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.doc.toString()), ZONE, 'one step each');
 
     // ---- the survey points, entered from the file's dialog -----------------------------------------------
     const points = () => page.evaluate(() => (window as any).studio.ed.raw.site?.registration ?? null);

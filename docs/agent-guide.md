@@ -656,8 +656,8 @@ Code: `src/core/troubleshoot.ts`, `src/cli/troubleshoot.ts`, `src/cli/troublesho
 
 ## Survey registration and parcel import (F10, #255, first slice)
 `hs register house.yaml --control "x,y=E,N" --control ... [--units m|mm|cm|ft] [--rigid] [--datum H] [--points file] [--write]` fits project-local from survey coordinates (e.g. SWEREF 99 TM) by least squares (rotation, translation, scale; `--rigid` fixes scale 1) and prints transform, per-point residuals and RMS. Heights: `"x,y,z=E,N,h"` fits the vertical datum (project z = survey height - datum), or give `--datum`. `--points` previews a CSV/GeoJSON: detected units (hint, else span over 2000 means mm; feet need `--units ft`), raw and transformed bounds, warnings (large residual, only 2 controls, bounds far from the plot). Dry run unless `--write`, which stores `site.registration: {units, rigid?, datum, controls: [{name?, local, survey, local_z?, survey_z?}]}` (inputs only; the transform is refitted on load).
-`hs import-parcel house.yaml outline.csv|.geojson [--default-setback M] [--write]` converts a world-coordinate polygon through the stored (or given `--control`) registration into `site.parcel.outline`. Reimport rule: only the outline is replaced; `setbacks` (default and per-edge overrides) are kept, overrides for edges that no longer exist are dropped with a warning, and a changed corner count warns. Code: `src/io/registration.ts` (pure), `src/cli/register.ts`. Control points can come from a file: `--controls file.csv` (`name,x,y,east,north[,z,h]`, header optional, `,` `;` or tab, decimal comma with `;`/tab; errors name the line). Reimport also keeps hand-moved corners: `site.parcel.imported` stores the last imported outline, corners that differ from it are kept and reported (`keptCorners`), `--replace` overwrites all; without a stored copy or with a changed corner count the outline is replaced with a warning. `hs terrain import ... --dry` (alias `--preview`, the default) prints counts, extent and the stored registration's RMS/residuals. Not yet: reprojection between CRSs (the property line, the ground heights and the control points can be entered in the editor: "Bring in from a file…" and "Survey points…" in the House tab at the Site level, #655; new points from the editor are `rigid`).
-`hs terrain import house.yaml heights.asc|.tif|.geojson [--units U] [--interval M] [--datum H] [--replace] [--write]` places ground heights through the stored registration (#385; `--origin E,N` still places them by hand). `--datum` is the height above the sea of the garden's level (`site.grade`); it is needed only when the registration has neither a `datum` nor points with heights: ask the owner, never guess it. Read `summary.groundAtHouse` (metres from the house's zero, beside `grade`), `covered` and `warnings` in the dry run before `--write`: a wrong datum or unit shows there. Hand-made corners, points, lines, pads and sculpting stay (`summary.kept`); `--replace` takes only `source: import`. Same file and points system required.
+`hs import-parcel house.yaml outline.csv|.geojson [--default-setback M] [--write]` converts a world-coordinate polygon through the stored (or given `--control`) registration into `site.parcel.outline`. Reimport rule: only the outline is replaced; `setbacks` (default and per-edge overrides) are kept, overrides for edges that no longer exist are dropped with a warning, and a changed corner count warns. Code: `src/io/registration.ts` (pure), `src/cli/register.ts`. Control points can come from a file: `--controls file.csv` (`name,x,y,east,north[,z,h]`, header optional, `,` `;` or tab, decimal comma with `;`/tab; errors name the line). Reimport also keeps hand-moved corners: `site.parcel.imported` stores the last imported outline, corners that differ from it are kept and reported (`keptCorners`), `--replace` overwrites all; without a stored copy or with a changed corner count the outline is replaced with a warning. `hs terrain import ... --dry` (alias `--preview`, the default) prints counts, extent and the stored registration's RMS/residuals. `register --crs EPSG:3011` stores the points' coordinate system (alone it is added to stored points; new `--control` points without it are stored without one), and `import-parcel` then converts a file in another system: GeoJSON names its own, else `--crs EPSG:3006` (#674, `src/io/crs.ts`). Without a stored `crs` nothing is converted. The property line, the ground heights and the control points can be entered in the editor ("Bring in from a file…" and "Survey points…" in the House tab at the Site level, #655; new points from the editor are `rigid`).
+`hs terrain import house.yaml heights.asc|.tif|.geojson [--units U] [--interval M] [--datum H] [--replace] [--write]` places ground heights through the stored registration (#385; `--origin E,N` still places them by hand). `--datum` is the height above the sea of the garden's level (`site.grade`); it is needed only when the registration has neither a `datum` nor points with heights: ask the owner, never guess it. Read `summary.groundAtHouse` (metres from the house's zero, beside `grade`), `covered` and `warnings` in the dry run before `--write`: a wrong datum or unit shows there. Hand-made corners, points, lines, pads and sculpting stay (`summary.kept`); `--replace` takes only `source: import`. `--crs EPSG:n` names the file's coordinate system when it does not (a GeoTIFF does); it is converted when the survey points have a `crs` (`register --crs`), else both must be in the same one. `converted` in the output says what was done, and a file far from the plot says which system would fit: check that with the owner, do not guess.
 
 ## Suggested retaining walls: `suggest-walls` (F7, #252, first slice)
 `bun src/cli/main.ts suggest-walls <house.yaml> [--max-slope PCT] [--band M] [--offset M] [--accept ID[,ID]|all] [--dry-run] [--json]` samples the solved ground outward from the edges of flat pads (`site.terrain.lines` with `flat`) and of graded paths/driveways (those with `profile`), and where the ground within `--band` m (default 2) is steeper than `--max-slope` % (default 50 = 1:2) suggests a #160 retaining wall along the run, `--offset` m outside the edge (default the grid step). Each suggestion has an id (stable: source and where along its edge the run starts), the path (the pad/path on its left), `retain {upper, lower}` (pad side, ground beyond), the height profile (start/end/max/mean), length, steepest slope, a reason, and a check at both ends: `meets-ground` (step at most 0.15 m), `open` (a step remains; the ground eases out over 1 m past the wall), or `joins-previous/next` (another suggestion continues it). Where the heights change along a run the wall gets `retain.stations` (`at` metres along it, linear between). Raised deck/terrace outlines and ramp edges standing more than `minDrop` (0.5 m) above the ground are sources too (kinds `deck`, `ramp`).
@@ -914,22 +914,45 @@ hs notes done r2 "Façade set to brick" --register register.json     # reply "Ag
 hs notes ask 1 "Which side is the glass strip?" --todo todo.house_model   # reply, left open for the owner
 ```
 
-The editor's development server shows the register's wishes too (**Tasks → Wishes**, or File → Wishes…): show the
+The editor shows the register's wishes too (**Tasks → Wishes**, or File → Wishes…), for a house its development server
+serves and for a house opened as a folder (**Open house folder…**, a project folder or a plain one): show the
 thing on the plan, reply, tick off, undo, and add one for the selected room, door, window or piece of furniture. It
 reads the first that exists of `private/register.json` (a project folder), `register.json` beside the house and
 `out/register.json`; a new one is `private/register.json` in a project folder, else `register.json`.
 `--register` takes that house file or folder as well as the file. The register is private: no export, share, archive
 (without `--private`) or served folder includes it. A wish added in the editor for furniture, a lamp or a device is
-filed under the item's uid; for rooms, doors and windows under the twin's element id, as the card does. Both write only
-if the file is still as they read it.
+filed under the item's uid; for rooms, doors and windows under the twin's element id, as the card does. Every writer
+reads the file again just before it writes and makes its one change in what it finds then. In an opened folder the
+browser does the writing: it cannot set a file's permissions, so check them if others use the computer. A single
+opened file, a new house and the online demo have nowhere to keep wishes: the section says so and offers **Open house
+folder…** and **Save as project…**.
 
 The same list shows the open items of one Home Assistant to-do list, marked **From Home Assistant** and placed by
 their first description line. Pick the list under the wishes; the choice is kept on this computer with the Home
-Assistant settings, per house, never in the house file. It is read only (`todo.get_items` for that list and no other
+Assistant settings, per house, never in the house file. Only a house the server serves has this list. It is read only (`todo.get_items` for that list and no other
 service): answer and tick off those in Home Assistant, or with `notes --todo`. Home Assistant is asked only while the
 Wishes section is open.
 
 Find the element with `inspect` and change the house as usual; `done` only after the change is written. Home
 Assistant is reached for `todo.get_items` and `todo.update_item` only (HA_URL/HA_TOKEN or the editor's settings).
 Code: `src/core/notes.ts`, `src/core/wish-targets.ts` (pure), `src/io/register-file.ts`, `src/io/wish-list.ts`, `src/ha/todo.ts`, `src/cli/notes.ts`,
-`src/app/wishes-panel.ts` and `wishes-api.ts`.
+`src/app/wishes-panel.ts`, `wishes-store.ts` and `wishes-api.ts`.
+
+## What the card shows about a part: `card-info` (#396)
+
+Tap a door, a window, a floor or a zone in the Home Assistant card and it shows the properties and links kept in the
+register (`items.<id>.props`, `items.<id>.links`). The editor's **Properties, links & notes** are something else: they
+are written in the house file (`info`) and the card does not read them.
+
+```
+hs card-info list [<id>] --register <house or register.json> [--json]
+hs card-info set door:front-door "Maker=Acme" --link "Manual=https://example.org/m" --register … [--dry-run]
+hs card-info remove door:front-door --prop Maker --link Manual --register … [--dry-run]
+```
+
+`<id>` is the element's id as in twin.json; given a house, a new id must be one of its doors, windows or floors (an id
+the register already has, or a zone's, is taken as it is). Sizes, notes, layers, zones and wishes are kept untouched.
+The register the card reads in Home Assistant is `<config>/home_studio/register.json`: a house's own
+`private/register.json` is not sent there. Zones (`zones`, areas of a floor the card can tap) have no command: nothing
+but hand editing ever made them; for a part of a floor with layers of its own use `buildup_zones` in the house file.
+Code: `src/core/card-info.ts`, `src/cli/card-info.ts`.

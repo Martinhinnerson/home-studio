@@ -136,7 +136,7 @@ function rect(v: unknown, where: string): Rect {
   return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
 }
 
-/** site.registration (#255): {units, rigid?, datum, controls: [{name?, local: [x, y], survey: [E, N], local_z?, survey_z?}]}. */
+/** site.registration (#255): {units, crs?, rigid?, datum, controls: [{name?, local: [x, y], survey: [E, N], local_z?, survey_z?}]}. */
 function foundationOf(v: unknown, at = 'foundation'): import('./spec.ts').Foundation {
   const bad = (m: string) => { throw new HouseError(`${at}: ${m}`); };
   if (!isObj(v)) return bad('must be a mapping {type, level, steps, spacing, crawl, sill, slab, wall}');
@@ -159,6 +159,8 @@ function registrationOf(v: unknown): import('./spec.ts').SiteRegistration {
   if (!isObj(v)) throw new HouseError('site.registration must be a mapping {units, controls}');
   const units = v.units === undefined ? 'm' : String(v.units);
   if (!['m', 'mm', 'cm', 'ft'].includes(units)) throw new HouseError(`site.registration.units: m, mm, cm or ft, got ${JSON.stringify(v.units)}`);
+  const crs = v.crs === undefined || v.crs === null ? null : /^(?:EPSG:)?(\d{4,6})$/i.exec(String(v.crs).trim());
+  if (crs === null && v.crs !== undefined && v.crs !== null) throw new HouseError(`site.registration.crs: a coordinate system such as EPSG:3006, got ${JSON.stringify(v.crs)}`);
   if (!Array.isArray(v.controls) || v.controls.length < 2) throw new HouseError('site.registration.controls: a list of at least 2 control points');
   const controls = v.controls.map((c, i) => {
     const w = `site.registration.controls[${i}]`;
@@ -169,7 +171,7 @@ function registrationOf(v: unknown): import('./spec.ts').SiteRegistration {
       ...(has(c, 'local_z') ? { local_z: num(c.local_z, `${w}.local_z`) } : {}), ...(has(c, 'survey_z') ? { survey_z: num(c.survey_z, `${w}.survey_z`) } : {}),
     };
   });
-  return { units: units as any, ...(v.rigid ? { rigid: true } : {}), datum: v.datum === undefined ? 0 : num(v.datum, 'site.registration.datum'), controls };
+  return { units: units as any, ...(crs ? { crs: `EPSG:${Number(crs[1])}` } : {}), ...(v.rigid ? { rigid: true } : {}), datum: v.datum === undefined ? 0 : num(v.datum, 'site.registration.datum'), controls };
 }
 
 /** site.parcel (#253): {outline: [[x, y] ...], setbacks: 4 | {default: 4, edges: {0: 6}}}. */

@@ -23,7 +23,7 @@ export const GROUPS: Record<string, string[]> = {
   drawings: ['drawing', 'drawings', 'sheets', 'section', 'elevation', 'profile', 'handbook', 'share', 'seasons'],
   ground: ['terrain', 'register', 'import-parcel', 'geo', 'cutfill', 'foundation', 'runoff', 'suggest-walls'],
   analysis: ['quantities', 'heatloss', 'feasible', 'sun', 'lighting', 'audio', 'coverage', 'electrical', 'hidden'],
-  records: ['measure', 'capture', 'replace', 'history', 'inventory', 'records', 'notes', 'task'],
+  records: ['measure', 'capture', 'replace', 'history', 'inventory', 'records', 'notes', 'card-info', 'task'],
   'home-assistant': ['entities', 'sensors', 'place-guide', 'commission', 'drift', 'ha', 'publish', 'troubleshoot', 'playback', 'investigate', 'automation', 'scenario'],
   agents: ['mcp'],
 };
@@ -96,6 +96,7 @@ export const USAGE: Record<string, string> = {
   home-studio ha draft <project|house.yaml> status|pull|push [--force] [--dry-run] [--json]  (keep the project and HA's Studio draft in step; never publishes; ha draft --help)`,
   'place-guide': `  home-studio place-guide <house.yaml> --snapshot f list|next|skip <id>|unskip <id>|place <id> --at x,y [--floor f]  (HA devices not yet in the house, room by room; place-guide --help)`,
   notes: `  home-studio notes   list|done <N> "text"|ask <N> "text" --register register.json | --todo todo.x  (wishes left in the viewer; notes --help)`,
+  'card-info': `  home-studio card-info list|set|remove [<id>] --register house  (properties and links the card shows for a door, window or floor; card-info --help)`,
   commission: `  home-studio commission <house.yaml> --snapshot f [--json] [--approve id,id|--approve-all-above 0.8] [--dry-run]  (commission --help)`,
   runoff: `  home-studio runoff  <house.yaml> [--step M] [--json]  (slope, downhill flow, depressions, doors at risk from runoff)`,
   'suggest-walls': `  home-studio suggest-walls <house.yaml> [--max-slope PCT] [--accept id|all] [--json]  (steep ground beside pads/paths: suggested retaining walls, preview by default)`,

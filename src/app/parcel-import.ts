@@ -6,9 +6,10 @@ import { showArea, showLength } from '../core/display-units.ts';
 import { HouseDocument } from '../core/document.ts';
 import type { House, P2 } from '../core/spec.ts';
 import { outlineProblem, signedArea } from '../geom/setbacks.ts';
-import { localCorners, placeProblem, writeImportedParcel } from '../io/parcel-import.ts';
-import { detectUnits, fromSpec, importParcel, MAX_RESIDUAL, parseOutlines, residualsOf, type FileOutline, type Registration, type Units } from '../io/registration.ts';
+import { gapToPlot, localCorners, outlineSystem, parcelHint, placeProblem, writeImportedParcel } from '../io/parcel-import.ts';
+import { detectUnits, fromSpec, importParcel, inSurvey, MAX_RESIDUAL, parseOutlines, residualsOf, type FileOutline, type Registration, type Units } from '../io/registration.ts';
 import { askCareful } from './ask-dialog.ts';
+import { degreeWords, farWords, fileSystem, systemWords } from './coordinate-system.ts';
 import { refusalWords, type Editor } from './editor.ts';
 import { t, tn } from './i18n.ts';
 import { h } from './panel.ts';
@@ -50,35 +51,44 @@ export function bringInParcel(ed: Editor): void {
     try { text = await file.text(); } catch { return refuse(t('The file could not be read.')); }
     const found = readOutlines(file.name, text);
     if (typeof found === 'string') return refuse(found);
-    preview(ed, file.name, found);
+    preview(ed, file.name, found, outlineSystem(text, found.flatMap((o) => o.points)));
   };
   document.body.append(input);     // in the page, so that a test can give it a file
   input.click();
 }
 
-const problemText = (p: 'degrees' | 'unregistered' | 'misfit'): string =>
+const problemText = (p: 'degrees' | 'unregistered'): string =>
   p === 'degrees' ? t('The corners are latitude and longitude, which cannot be placed on the plan. Ask for the file in the survey system, in metres (in Sweden SWEREF 99).')
-    : p === 'unregistered' ? t('The corners are survey coordinates, and the house does not say where its plan lies in that system. Enter at least two survey points: spots known both on the plan and in the survey. Then the line is placed by them.')
-      : t('With the house\'s survey points the corners land more than 5 km away. The file is probably in another system or unit than the survey points, or has north before east.');
+    : t('The corners are survey coordinates, and the house does not say where its plan lies in that system. Enter at least two survey points: spots known both on the plan and in the survey. Then the line is placed by them.');
 
-/** `was`: the parcel chosen before the survey points were entered. */
-function preview(ed: Editor, fileName: string, outlines: FileOutline[], was = -1): void {
+/** `named`: the coordinate system the file names. `was`: the parcel and the system chosen before the survey points were
+ *  entered. */
+function preview(ed: Editor, fileName: string, file: FileOutline[], named: string | undefined, was: { parcel: number; system?: string } = { parcel: -1 }): void {
   if (!ed.doc || ed.alternative !== null) return;
   const house = (): House => ed.doc!.house();
   const registered = house().site.registration;
   let reg: Registration | null = null;
   try { reg = registered ? fromSpec(registered) : null; } catch { return refuse(t('The survey could not be read.')); }
 
-  let chosen = outlines.length === 1 ? 0 : was;
+  let chosen = file.length === 1 ? 0 : was.parcel;
+  let ownSystem = was.system;
+  const system = fileSystem('parcel-crs', reg, named, ownSystem);
+  // the file's corners in the survey points' system
+  let from = system?.select.value ?? '', outlines = file;
+  const convert = () => { from = system?.select.value ?? ''; outlines = file.map((o) => ({ ...o, points: inSurvey(o.points, reg, from) })); };
+  convert();
   let units: Units | null = null;       // the person's choice; else read from the size of the outline
   const unitsOf = (o: FileOutline): Units => reg?.units ?? units ?? detectUnits(o.points).units;
 
   const pick = h('select', { id: 'parcel-pick' }, h('option', { value: '-1' }, t('Choose…'))) as HTMLSelectElement;
-  outlines.forEach((o, i) => {
-    const ring = localCorners(o.points, reg, unitsOf(o)), size = placeProblem(o.points, reg, unitsOf(o)) ? '' : `, ${areaText(ring)}`;
-    pick.append(h('option', { value: String(i) }, `${o.name ?? t('Parcel {n}', { n: i + 1 })}${size}`));
-  });
-  pick.value = String(chosen);
+  const names = () => {
+    pick.replaceChildren(pick.options[0]!, ...outlines.map((o, i) => {
+      const size = placeProblem(o.points, reg, unitsOf(o)) ? '' : `, ${areaText(localCorners(o.points, reg, unitsOf(o)))}`;
+      return h('option', { value: String(i) }, `${o.name ?? t('Parcel {n}', { n: i + 1 })}${size}`);
+    }));
+    pick.value = String(chosen);
+  };
+  names();
   const unit = h('select', { id: 'parcel-units' }, ...unitOptions()) as HTMLSelectElement;
   const replace = h('input', { type: 'checkbox', id: 'parcel-overwrite' }) as HTMLInputElement;
   const body = h('div', { 'data-parcel-preview': '' });
@@ -101,16 +111,18 @@ function preview(ed: Editor, fileName: string, outlines: FileOutline[], was = -1
     // the points are entered in a dialog of their own; then this one is back with the same file
     const points = (o: FileOutline, text: string) => {
       const b = h('button', { type: 'button', 'data-parcel-points': '' }, text) as HTMLButtonElement;
-      b.onclick = () => { dialog.close(); editSurveyPoints(ed, { units: unitsOf(o), done: () => preview(ed, fileName, outlines, chosen) }); };
+      b.onclick = () => { dialog.close(); editSurveyPoints(ed, { units: unitsOf(o), done: () => preview(ed, fileName, file, named, { parcel: chosen, system: ownSystem }) }); };
       body.append(b);
     };
     // when no parcel of the file can be placed yet, that is said before one is chosen
-    const o = outlines[chosen] ?? (outlines.every((x) => placeProblem(x.points, reg, unitsOf(x)) === 'unregistered') ? outlines[0] : undefined);
+    const o = outlines[chosen] ?? (outlines.every((x) => placeProblem(x.points, reg, unitsOf(x))) ? outlines[0] : undefined);
     if (o) unit.value = unitsOf(o);
     if (!o) { body.append(plot(house(), outlines.filter((x) => !placeProblem(x.points, reg, unitsOf(x))).map((x) => localCorners(x.points, reg, unitsOf(x))), null)); return; }
     const problem = placeProblem(o.points, reg, unitsOf(o));
     if (problem) {
-      alert(problemText(problem));
+      const hint = problem === 'misfit' ? farWords(reg!, parcelHint(file[outlines.indexOf(o)]!.points, reg!, from || null, named)) : problem === 'degrees' ? degreeWords(reg) : '';
+      if (problem === 'misfit') alert(`${t('With the house\'s survey points the corners land more than 5 km away.')} ${hint}`);
+      else alert(hint || problemText(problem));
       if (problem !== 'degrees') points(o, reg ? t('Survey points…') : t('Enter the survey points…'));
       return;
     }
@@ -134,6 +146,9 @@ function preview(ed: Editor, fileName: string, outlines: FileOutline[], was = -1
       const off = Math.max(...residualsOf(reg)), size = scaleWords(reg);
       if (off > MAX_RESIDUAL) alert(t('The survey points do not agree: the line may lie {length} wrong or more.', { length: showLength(off, (m) => `${m.toFixed(2)} m`) }));
       note(t('Placed with the house\'s survey points.'));
+      for (const w of systemWords(reg, from, named)) if (w.alert) alert(w.text); else body.append(h('p', { class: 'parcel-note', 'data-parcel-system': '' }, w.text));
+      const gap = gapToPlot(ring, house().site.plot);
+      if (reg.crs && gap > 0) alert(t('The line does not reach the plot: {length} lie between them. Check the coordinate systems and the survey points.', { length: showLength(gap, (m) => `${Math.round(m)} m`) }));
       if (size) note(size);
       points(o, t('Survey points…'));
     }
@@ -157,9 +172,10 @@ function preview(ed: Editor, fileName: string, outlines: FileOutline[], was = -1
     h('p', { class: 'parcel-note' }, fileName),
     ...(outlines.length > 1 ? [h('label', {}, t('Parcel in the file'), pick)] : []),
     ...(reg ? [] : [h('label', {}, t('Units in the file'), unit)]),
-    body, h('div', { class: 'actions' }, cancel, go));
+    ...(system ? [system.field] : []), body, h('div', { class: 'actions' }, cancel, go));
   const dialog = h('dialog', { class: 'sheet-dialog ask-dialog parcel-import', 'aria-labelledby': 'parcel-import-title' }, form) as HTMLDialogElement;
   pick.onchange = () => { chosen = Number(pick.value); replace.checked = false; draw(); };
+  if (system) system.select.onchange = () => { ownSystem = system.select.value; convert(); names(); replace.checked = false; draw(); };
   unit.onchange = () => { units = unit.value as Units; draw(); };
   replace.onchange = () => { draw(); replace.focus(); };
   form.onsubmit = (e) => {

@@ -6,19 +6,20 @@ import { parseArgs } from 'node:util';
 import { HouseDocument } from '../core/document.ts';
 import { normalize } from '../core/normalize.ts';
 import type { P2 } from '../core/spec.ts';
-import { bearing, contextBuildings, CRS, geoFromProjected, geoProblem, modelToLatLon, overpassQuery, overpassToGeoJSON, type SiteGeo } from '../core/geo.ts';
+import { bearing, contextBuildings, geoFromProjected, geoProblem, modelToLatLon, overpassQuery, overpassToGeoJSON, type SiteGeo } from '../core/geo.ts';
+import { systemId, systemOf } from '../io/crs.ts';
 import { applyTransform, fromSpec, invertTransform } from '../io/registration.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
 
 const HELP = `home-studio geo <house.yaml> show
 home-studio geo <house.yaml> set --lat N --lon E [--north DEG] [--anchor x,y] [--write]
-home-studio geo <house.yaml> from-registration [--crs sweref99tm|utm32n..utm37n] [--anchor x,y] [--write]
+home-studio geo <house.yaml> from-registration [--crs EPSG:3006] [--anchor x,y] [--write]
 home-studio geo <house.yaml> fetch-context [--radius 150] [--out file.geojson] [--endpoint URL] [--write]
 Where the house is on the earth: site.geo {lat, lon, north_deg, anchor}. lat/lon (WGS84 degrees) is where the model point
   anchor (default 0,0) stands; north_deg is the compass bearing of the model's +y axis (0: +y is north).
 show prints the placement, the plot's corners as lat/lon and a map link.
-from-registration works the placement out from site.registration (survey E/N in a projected system, default SWEREF 99
-  TM): the anchor's lat/lon and the true bearing of +y (the grid rotation plus the meridian convergence).
+from-registration works the placement out from site.registration (survey E/N in the system that the survey points
+  name, else --crs: EPSG:3006-3018, sweref99tm, sweref991800, utm33n; default SWEREF 99 TM): the anchor's lat/lon and the true bearing of +y (the grid rotation plus the meridian convergence).
 fetch-context downloads the building outlines within --radius metres from OpenStreetMap through the Overpass API (the
   only network call; nothing is fetched otherwise) into a GeoJSON file next to the house (default <house>.context.geojson).
   Map data © OpenStreetMap contributors, ODbL. With --write the house's site.context is pointed at it.
@@ -78,9 +79,9 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch } = {}
       out = { version: 1, command: 'geo set', dryRun: !values.write, geo: geoData(g), map: mapLink(g.lat, g.lon) };
     } else if (sub === 'from-registration') {
       if (!site.registration) throw new Error('the house has no site.registration (home-studio register --control ... --write)');
-      const name = (values.crs ?? 'sweref99tm').toLowerCase().replace(/[^a-z0-9]/g, '');
-      const crs = CRS[name];
-      if (!crs) throw new Error(`unknown --crs ${values.crs} (${Object.keys(CRS).join(', ')})`);
+      const said = systemOf(site.registration.crs), system = values.crs === undefined ? said ?? systemOf('EPSG:3006')! : systemOf(systemId(values.crs)), crs = system?.tm;
+      if (!crs) throw new Error(`unknown --crs ${values.crs} (EPSG:3006 to 3018, sweref99tm, sweref991800, utm28n to utm38n)`);
+      const name = values.crs === undefined ? (said ? said.id : 'sweref99tm') : values.crs.toLowerCase().replace(/[^a-z0-9]/g, '');
       const reg = fromSpec(site.registration), inv = invertTransform(reg.transform);   // the transform maps survey metres to local
       const g = geoFromProjected((p) => applyTransform(inv, p), crs, values.anchor ? pair(values.anchor, '--anchor') : site.geo?.anchor ?? [0, 0]);
       const why = geoProblem(g.lat, g.lon, g.north);

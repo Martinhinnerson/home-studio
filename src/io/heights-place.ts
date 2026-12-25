@@ -10,33 +10,59 @@ import { groundAt, solveTerrain, walls } from '../geom/terrain.ts';
 import { TERRAIN_DEFAULTS } from '../core/terrain.ts';
 import type { HeightFile, HeightSummary } from './heights-file.ts';
 import { FAR_METRES } from './parcel-import.ts';
-import { applyTransform, fitDatum, invertTransform, UNIT_FACTOR, type Registration, type Transform, type Units } from './registration.ts';
+import { converter, inDegrees, systemOf } from './crs.ts';
+import { applyTransform, conversion, fitDatum, invertTransform, systemHint, UNIT_FACTOR, type Registration, type SystemHint, type Transform, type Units } from './registration.ts';
 import { HeightFileError, sample, simplify, traceLevel, type SurveyFeature, type SurveyGrid } from './terrain-grid.ts';
 
-/** How the file's coordinates become the plan's: to metres, then through the survey points (null: as they stand). */
-export interface Place { factor: number; transform: Transform | null }
-export const placeOf = (reg: Registration | null, units: Units): Place => ({ factor: UNIT_FACTOR[units], transform: reg?.transform ?? null });
-const onPlan = ({ factor, transform }: Place, [e, n]: P2): P2 => (transform ? applyTransform(transform, [e * factor, n * factor]) : [e * factor, n * factor]);
-const inFile = ({ factor, transform }: Place, p: P2): P2 => { const q = transform ? applyTransform(invertTransform(transform), p) : p; return [q[0] / factor, q[1] / factor]; };
+/** How the file's coordinates become the plan's: to metres, from the file's system to that of the survey points when
+ *  they differ (#674), then through the survey points (null: as they stand). */
+export interface Place { factor: number; transform: Transform | null; systems?: { from: string; to: string } }
+/** `from`: the file's coordinate system, when it is known. A file that is converted is in metres, or in degrees. */
+export function placeOf(reg: Registration | null, units: Units, from?: string | null): Place {
+  const systems = conversion(reg, from);
+  return { factor: systems ? 1 : UNIT_FACTOR[units], transform: reg?.transform ?? null, ...(systems ? { systems } : {}) };
+}
+const onPlan = ({ factor, transform, systems }: Place, [e, n]: P2): P2 => {
+  let p: P2 = [e * factor, n * factor];
+  if (systems) p = converter(systemOf(systems.from)!, systemOf(systems.to)!)(p);
+  return transform ? applyTransform(transform, p) : p;
+};
+const inFile = ({ factor, transform, systems }: Place, p: P2): P2 => {
+  let q = transform ? applyTransform(invertTransform(transform), p) : p;
+  if (systems) q = converter(systemOf(systems.to)!, systemOf(systems.from)!)(q);
+  return [q[0] / factor, q[1] / factor];
+};
 const cornersOf = ([x0, y0, x1, y1]: Rect): P2[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 const boxOf = (p: P2[]): Rect => [Math.min(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1])), Math.max(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1]))];
 
-/** The file's edges on the plan. */
-export const extentOnPlan = (s: HeightSummary, place: Place): P2[] => cornersOf(s.extent).map((p) => onPlan(place, p));
+/** The file's edges on the plan; bent when the file is in another system. */
+export function extentOnPlan(s: HeightSummary, place: Place): P2[] {
+  const c = cornersOf(s.extent), n = place.systems ? 8 : 1;
+  return c.flatMap((a, i) => { const b = c[(i + 1) % 4]!; return Array.from({ length: n }, (_, k) => onPlan(place, [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n])); });
+}
 
 /** Metres from the plot to what the file covers; 0 where they meet. */
 function gapTo(s: HeightSummary, place: Place, plot: Rect): number {
   const [x0, y0, x1, y1] = boxOf(cornersOf(plot).map((p) => inFile(place, p))), [a0, b0, a1, b1] = s.extent;
-  return Math.hypot(Math.max(0, a0 - x1, x0 - a1), Math.max(0, b0 - y1, y0 - b1)) * place.factor * (place.transform?.scale ?? 1);
+  const gap = Math.hypot(Math.max(0, a0 - x1, x0 - a1), Math.max(0, b0 - y1, y0 - b1)) * place.factor * (place.transform?.scale ?? 1);
+  if (Number.isNaN(gap)) return Infinity;       // no place on the earth
+  return place.systems && inDegrees(systemOf(place.systems.from)) ? gap * 111_000 : gap;
 }
 
 /** Why the file cannot be placed, or null. degrees: latitude and longitude. unregistered: survey coordinates and no
  *  survey points. misfit: far away even through them. beside: near, but not on the plot. */
 export function heightsProblem(s: HeightSummary, place: Place, plot: Rect): 'degrees' | 'unregistered' | 'misfit' | 'beside' | null {
-  if (s.degrees) return 'degrees';
+  if (s.degrees && !(place.systems && s.kind === 'lines' && inDegrees(systemOf(place.systems.from)))) return 'degrees';
   const gap = gapTo(s, place, plot);
   return !gap ? null : gap <= FAR_METRES ? 'beside' : place.transform ? 'misfit' : 'unregistered';
 }
+
+/** For a file that lands far away: which coordinate system, or order of the coordinates, would put it near (#674). */
+export const heightsHint = (s: HeightSummary, reg: Registration, units: Units, from: string | null, plot: Rect): SystemHint | null =>
+  systemHint(reg, from, s.crs, (r, as, swap) => {
+    const [a, b, c, d] = s.extent, turned: HeightSummary = swap ? { ...s, extent: [b, a, d, c] } : s, place = placeOf(r, units, as);
+    return heightsProblem(turned, place, plot) !== 'degrees' && gapTo(turned, place, plot) <= FAR_METRES;
+  });
 
 /** The unit of the file: what it says, else the survey points', else the first that puts it on the plot. */
 export function unitsOfFile(s: HeightSummary, reg: Registration | null, plot: Rect): Units {

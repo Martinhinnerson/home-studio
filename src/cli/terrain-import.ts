@@ -7,16 +7,18 @@ import { HouseDocument } from '../core/document.ts';
 import { normalize } from '../core/normalize.ts';
 import type { P2 } from '../core/spec.ts';
 import { MAX_FILE, readContours, readHeights, summaryOf } from '../io/heights-file.ts';
-import { clip, clippedLines, cutHeights, groundNow, groundRound, heightsProblem, MAX_CONTROLS, placeOf, planHeights, roundIn, unitsOfFile, writeHeights, zeroOf } from '../io/heights-place.ts';
-import { boundsOf, fromSpec, isUnits, MAX_RESIDUAL, residualsOf } from '../io/registration.ts';
+import { clip, clippedLines, cutHeights, groundNow, groundRound, heightsHint, heightsProblem, MAX_CONTROLS, placeOf, planHeights, roundIn, unitsOfFile, writeHeights, zeroOf } from '../io/heights-place.ts';
+import { systemId, systemName, systemOf } from '../io/crs.ts';
+import { boundsOf, conversion, fromSpec, isUnits, MAX_RESIDUAL, residualsOf } from '../io/registration.ts';
 import { gridFeatures, readAsciiGrid, type SurveyFeature } from '../io/terrain-grid.ts';
 import { readGeoTiff } from '../io/terrain-tiff.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
 
-const help = `home-studio terrain import <house.yaml> <survey.asc|survey.tif|contours.geojson> [--units m|mm|cm|ft]
+const help = `home-studio terrain import <house.yaml> <survey.asc|survey.tif|contours.geojson> [--units m|mm|cm|ft] [--crs EPSG:3006]
   [--interval 0.25] [--field elev] [--datum H] [--dry | --write] [--replace]
 Places the file by the house's survey points (site.registration, see register): position, rotation, units and height.
-The file and the survey points must be in the same coordinate system: nothing is converted between systems.
+A file in another coordinate system than the survey points is converted when both systems are known: the points' from
+register --crs, the file's from itself (GeoTIFF, GeoJSON) or --crs. Else both must be the same. Heights are never converted.
 --datum H is the height above the sea of the garden's level (site.grade), needed when the survey points have no heights.
 The heights are clipped to the plot and thinned to at most ${MAX_CONTROLS} lines and spots (--interval chooses the distance).
 --replace takes the heights of an earlier file away; what was made by hand always stays.
@@ -70,9 +72,11 @@ async function readSurvey(path: string) {
 }
 
 /** The form without --origin: placed by site.registration, with the same code as the editor (#385). */
-async function byRegistration(housePath: string, surveyPath: string, o: { units?: string; datum?: string; interval?: string; field?: string; rotate?: string; replace?: boolean; write?: boolean }) {
+async function byRegistration(housePath: string, surveyPath: string, o: { units?: string; crs?: string; datum?: string; interval?: string; field?: string; rotate?: string; replace?: boolean; write?: boolean }) {
   if (o.rotate) throw new Error('--rotate goes with --origin; the survey points give the rotation');
   if (o.units !== undefined && !isUnits(o.units)) throw new Error(`unknown units "${o.units}" (m, mm, cm, ft)`);
+  const given = o.crs === undefined ? undefined : systemOf(systemId(o.crs))?.id;
+  if (o.crs !== undefined && !given) throw new Error(`unknown --crs ${o.crs} (EPSG:3006 to 3018, sweref99tm, sweref991800, utm28n to utm38n, EPSG:4326)`);
   const interval = o.interval === undefined ? undefined : argNum(o.interval, 'interval');
   if (interval !== undefined && interval < 0.001) throw new Error('interval must be at least 0.001 m');
   const source = await readFile(housePath), doc = HouseDocument.parse(source.toString('utf8')), before = doc.raw(), house = normalize(before);
@@ -84,10 +88,17 @@ async function byRegistration(housePath: string, surveyPath: string, o: { units?
   const level = o.datum === undefined ? zero! + site.grade : argNum(o.datum, 'datum');
   const file = await readHeights(surveyPath, await readSurvey(surveyPath), o.field), summary = summaryOf(file);
   if (summary.metres && o.units && o.units !== 'm') throw new Error('the file says that it is in metres');
-  const units = o.units ?? unitsOfFile(summary, reg, site.plot), place = placeOf(reg, units);
+  if (given && !systemOf(reg.crs)) throw new Error('the survey points do not say which system they are in: register <house.yaml> --crs EPSG:n --write');
+  const from = given ?? summary.crs ?? null, change = conversion(reg, from);
+  if (change && o.units && o.units !== 'm') throw new Error('a file that is converted is in metres: leave --units out');
+  const units = change ? 'm' : o.units ?? unitsOfFile(summary, reg, site.plot), place = placeOf(reg, units, from);
+  const hint = () => {
+    const h = heightsHint(summary, reg, units, from, site.plot);
+    return !h ? '' : h.kind === 'swapped' ? '; it fits with east and north the other way round' : `; it fits if the ${h.kind === 'file' ? 'file is' : 'survey points are'} in ${systemName(h.system)} (${h.system})`;
+  };
   const problem = heightsProblem(summary, place, site.plot);
   if (problem) throw new Error({ degrees: 'the file is in latitude and longitude: expected projected coordinates in the system of the survey points',
-    unregistered: '', misfit: 'the file lands far from the plot: it is probably in another coordinate system or unit than the survey points, or has north before east',
+    unregistered: '', misfit: 'the file lands far from the plot: it is probably in another coordinate system or unit than the survey points, or has north before east' + (problem === 'misfit' ? hint() : ''),
     beside: 'the file does not reach the plot' }[problem]);
   const cut = cutHeights(file, place, site.plot, site.footprint, site.terrain?.step);
   const { hand, imported } = groundNow(before);
@@ -95,13 +106,15 @@ async function byRegistration(housePath: string, surveyPath: string, o: { units?
   const plan = planHeights(cut, house, before, { level, interval });
   writeHeights(doc, plan);
   assertCertainty(before, doc.raw());
-  const warnings: string[] = [], after = normalize(doc.raw(), { warnings });
+  const warnings: string[] = summary.crs && !systemOf(reg.crs) ? [`the file says ${summary.crs} and the survey points do not say their system: both must be the same, nothing is converted (register --crs)`]
+    : summary.crs && !given && !systemOf(summary.crs) ? [`the file says ${summary.crs}, which cannot be converted: it is taken to be in ${systemName(reg.crs!)}`] : [];
+  const after = normalize(doc.raw(), { warnings });
   if (o.write) await commitHouse(housePath, source, doc.toString());
   const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0, round = groundRound(after), residuals = residualsOf(reg), worst = Math.max(...residuals);
   if (worst > MAX_RESIDUAL) warnings.unshift(`the survey points do not agree: the heights may lie ${worst} m wrong or more`);
   if (cut.covered < 0.98) warnings.unshift(`the file has heights for ${Math.round(cut.covered * 100)} % of the plot`);
   console.log(JSON.stringify({
-    version: 1, dryRun: !o.write, datum: r3(level), units, ...(summary.epsg ? { epsg: summary.epsg } : {}),
+    version: 1, dryRun: !o.write, datum: r3(level), units, ...(summary.epsg ? { epsg: summary.epsg } : {}), ...(change ? { converted: change } : {}),
     summary: {
       points: plan.points.length, lines: plan.lines.length, vertices: plan.vertices, interval: plan.interval, replaced: imported, kept: hand,
       extent: boundsOf([...plan.points.map((p) => p.at), ...plan.lines.flatMap((l) => l.points)]), covered: r3(cut.covered),
@@ -126,7 +139,7 @@ export async function runTerrainImport(args: string[]) {
     }
     const { values, positionals } = parseArgs({
       args: normalizedArgs, allowPositionals: true, options: {
-        origin: { type: 'string' }, units: { type: 'string' }, rotate: { type: 'string' }, datum: { type: 'string' }, interval: { type: 'string' }, field: { type: 'string' },
+        origin: { type: 'string' }, units: { type: 'string' }, crs: { type: 'string' }, rotate: { type: 'string' }, datum: { type: 'string' }, interval: { type: 'string' }, field: { type: 'string' },
         preview: { type: 'boolean' }, dry: { type: 'boolean' }, write: { type: 'boolean' }, replace: { type: 'boolean' },
       },
     });
@@ -135,6 +148,7 @@ export async function runTerrainImport(args: string[]) {
     if ((values.preview || values.dry) && values.write) throw new Error('choose either --dry or --write');
     if (!values.origin) return await byRegistration(housePath, surveyPath, values);
     if (values.units) throw new Error('--units goes with the survey points, not with --origin');
+    if (values.crs) throw new Error('--crs goes with the survey points, not with --origin');
     const origin = values.origin.split(',');
     if (origin.length !== 2) throw new Error('origin must be E,N');
     const east = argNum(origin[0], 'origin east'), north = argNum(origin[1], 'origin north');

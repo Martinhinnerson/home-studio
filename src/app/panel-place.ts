@@ -10,6 +10,7 @@ import { onHaEntities } from './ha-data.ts';
 import { haAvailability } from './render-live.ts';
 import { h } from './panel.ts';
 import { bearing, CRS, geoFromProjected, geoProblem } from '../core/geo.ts';
+import { systemOf } from '../io/crs.ts';
 import { applyTransform, fromSpec, invertTransform } from '../io/registration.ts';
 import { t } from './i18n.ts';
 
@@ -131,9 +132,10 @@ export function placeSection(ed: Editor): HTMLElement {
       const toSurvey = (p: [number, number]) => applyTransform(inv, p);
       const [e, n] = toSurvey([0, 0]);
       // SWEREF 99 TM's own extent: a local or another country's grid would land somewhere else entirely
-      if (!(e > 200000 && e < 1000000 && n > 6100000 && n < 7700000)) { status.textContent = t('The survey coordinates are not SWEREF 99 TM. Use “home-studio geo from-registration” with --crs.'); return; }
-      const g = geoFromProjected(toSurvey, CRS.sweref99tm!, geo?.anchor ?? [0, 0]);
-      offer({ from: t('From the survey (SWEREF 99 TM):'), lat: g.lat, lon: g.lon, north: g.north, anchor: g.anchor });
+      const known = systemOf(reg.crs);
+      if (!known && !(e > 200000 && e < 1000000 && n > 6100000 && n < 7700000)) { status.textContent = t('The survey coordinates are not SWEREF 99 TM. Use “home-studio geo from-registration” with --crs.'); return; }
+      const g = geoFromProjected(toSurvey, known?.tm ?? CRS.sweref99tm!, geo?.anchor ?? [0, 0]);
+      offer({ from: t('From the survey ({system}):', { system: known?.name ?? 'SWEREF 99 TM' }), lat: g.lat, lon: g.lon, north: g.north, anchor: g.anchor });
     } catch { status.textContent = t('The survey could not be read.'); }
   }, { 'data-place': 'survey' }));
   if (site.geo !== undefined || site.latitude !== undefined || site.longitude !== undefined) {

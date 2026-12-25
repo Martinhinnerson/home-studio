@@ -158,7 +158,8 @@ async function mount(): Promise<void> {
     name => api('/marks?house=' + encodeURIComponent(name)), () => saveDraft());
   body.after(marks.controls);
   // Instructions for agents (#314): their own section under the form, saved beside the house.
-  const annotations = mountAnnotations((window as any).studio.ed, drawer, () => String(captureContext().house ?? ''));
+  // only a house the server serves has them: a file or folder opened in the browser has no name there
+  const annotations = mountAnnotations((window as any).studio.ed, drawer, () => { const s = (window as any).studio.ed.source; return s?.example && !s.handle ? s.example : ''; });
   form.after(annotations.section);
   // Wishes about rooms and things (#396), from the house's register: above the task form, folded away.
   const wishes = mountWishes((window as any).studio.ed, drawer, () => { if (drawer.classList.contains('hidden')) button.click(); }, () => close.click());

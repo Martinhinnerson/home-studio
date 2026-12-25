@@ -3,6 +3,7 @@
 // Pure: no file access. Survey coordinates are converted to metres first (`unitFactor`), then mapped to project-local.
 import type { P2, Parcel, Rect, SiteRegistration } from '../core/spec.ts';
 import { outlineProblem } from '../geom/setbacks.ts';
+import { converter, sameSystem, scaleAt, SYSTEMS, systemOf } from './crs.ts';
 
 export type Units = 'm' | 'mm' | 'cm' | 'ft';
 export const UNIT_FACTOR: Record<Units, number> = { m: 1, mm: 0.001, cm: 0.01, ft: 0.3048 };
@@ -13,6 +14,8 @@ export interface Transform { scale: number; rotation: number /* degrees, counter
 export interface ControlPoint { name?: string; local: P2; survey: P2; /** project z */ localZ?: number; /** survey height */ surveyZ?: number }
 export interface Registration {
   units: Units;
+  /** the coordinate system of the control points, `EPSG:3011`; absent: not known, and nothing is converted (#674) */
+  crs?: string;
   rigid?: boolean;
   controls: ControlPoint[];
   transform: Transform;
@@ -38,9 +41,9 @@ export function invertTransform(t: Transform): Transform {
   return { scale: k, rotation: -t.rotation, translate: [-(c * t.translate[0] - s * t.translate[1]), -(s * t.translate[0] + c * t.translate[1])] };
 }
 
-/** Least-squares similarity (rotation, translation and, unless `rigid`, uniform scale) mapping `survey` (metres) onto `local`.
+/** Least-squares similarity (rotation, translation and, unless `rigid`, uniform scale; `scale` is the one a rigid fit keeps, 1) mapping `survey` (metres) onto `local`.
  *  Needs at least 2 distinct survey points. Residuals are the local distance between each fitted and given point. */
-export function fitSimilarity(pairs: { local: P2; survey: P2 }[], opts: { rigid?: boolean } = {}): Fit {
+export function fitSimilarity(pairs: { local: P2; survey: P2 }[], opts: { rigid?: boolean; scale?: number } = {}): Fit {
   if (pairs.length < 2) throw new Error('registration needs at least 2 control points');
   const n = pairs.length;
   const mean = (f: (p: { local: P2; survey: P2 }) => P2): P2 => [pairs.reduce((s, p) => s + f(p)[0], 0) / n, pairs.reduce((s, p) => s + f(p)[1], 0) / n];
@@ -55,8 +58,9 @@ export function fitSimilarity(pairs: { local: P2; survey: P2 }[], opts: { rigid?
   let ar = re / den, ai = im / den;
   const mag = Math.hypot(ar, ai);
   if (mag < 1e-12) throw new Error('control points do not determine a rotation (local points coincide or are unrelated)');
-  if (opts.rigid) { ar /= mag; ai /= mag; }
-  const rot = Math.atan2(ai, ar), scale = opts.rigid ? 1 : mag;
+  const fixed = opts.scale ?? 1;
+  if (opts.rigid) { ar *= fixed / mag; ai *= fixed / mag; }
+  const rot = Math.atan2(ai, ar), scale = opts.rigid ? fixed : mag;
   const c = Math.cos(rot) * scale, s = Math.sin(rot) * scale;
   const transform: Transform = { scale: r12(scale), rotation: r12(rot * 180 / Math.PI), translate: [r6(ml[0] - (c * ms[0] - s * ms[1])), r6(ml[1] - (s * ms[0] + c * ms[1]))] };
   const residuals = pairs.map(p => { const q = applyTransform({ scale, rotation: rot * 180 / Math.PI, translate: [ml[0] - (c * ms[0] - s * ms[1]), ml[1] - (s * ms[0] + c * ms[1])] }, p.survey); return r6(Math.hypot(q[0] - p.local[0], q[1] - p.local[1])); });
@@ -87,11 +91,14 @@ export function fitDatum(controls: ControlPoint[], factor = 1): number {
   return d.length ? r6(d.reduce((a, b) => a + b, 0) / d.length) : 0;
 }
 
-/** Fits a registration from control points whose survey coordinates are in `units`. */
-export function register(controls: ControlPoint[], opts: { units?: Units; rigid?: boolean; datum?: number } = {}): Registration {
-  const units = opts.units ?? 'm', f = UNIT_FACTOR[units];
-  const fit = fitSimilarity(controls.map(c => ({ local: c.local, survey: [c.survey[0] * f, c.survey[1] * f] as P2 })), { rigid: opts.rigid });
-  return { units, ...(opts.rigid ? { rigid: true } : {}), controls, transform: fit.transform, datum: opts.datum ?? fitDatum(controls, f), rms: fit.rms };
+/** Fits a registration from control points whose survey coordinates are in `units`. A rigid fit keeps the survey's
+ *  lengths; when the system is known, the lengths on the ground, which a projection such as SWEREF 99 TM shortens. */
+export function register(controls: ControlPoint[], opts: { units?: Units; crs?: string; rigid?: boolean; datum?: number } = {}): Registration {
+  const units = opts.units ?? 'm', f = UNIT_FACTOR[units], system = systemOf(opts.crs), n = controls.length;
+  const middle = (i: 0 | 1) => controls.reduce((s, c) => s + c.survey[i] * f, 0) / n;
+  const scale = opts.rigid && system && n ? 1 / scaleAt(system, [middle(0), middle(1)]) : undefined;
+  const fit = fitSimilarity(controls.map(c => ({ local: c.local, survey: [c.survey[0] * f, c.survey[1] * f] as P2 })), { rigid: opts.rigid, scale });
+  return { units, ...(opts.crs ? { crs: opts.crs } : {}), ...(opts.rigid ? { rigid: true } : {}), controls, transform: fit.transform, datum: opts.datum ?? fitDatum(controls, f), rms: fit.rms };
 }
 export function residualsOf(reg: Registration): number[] {
   return reg.controls.map(c => { const q = toLocal(reg, c.survey); return r6(Math.hypot(q[0] - c.local[0], q[1] - c.local[1])); });
@@ -99,6 +106,38 @@ export function residualsOf(reg: Registration): number[] {
 export const toLocal = (reg: Registration, p: P2): P2 => applyTransform(reg.transform, [p[0] * UNIT_FACTOR[reg.units], p[1] * UNIT_FACTOR[reg.units]]);
 export const toSurvey = (reg: Registration, p: P2): P2 => { const q = applyTransform(invertTransform(reg.transform), p); return [q[0] / UNIT_FACTOR[reg.units], q[1] / UNIT_FACTOR[reg.units]]; };
 export const heightToLocal = (reg: Registration, h: number): number => r6(h * UNIT_FACTOR[reg.units] - reg.datum);
+
+// ---- a file in another coordinate system (#674) --------------------------------------------------------------------
+
+/** The systems a file is converted between, or null when nothing is: one of them is not known, or they are the same. */
+export function conversion(reg: Registration | null, from: string | null | undefined): { from: string; to: string } | null {
+  const a = systemOf(from), b = systemOf(reg?.crs);
+  return a && b && !sameSystem(a, b) ? { from: a.id, to: b.id } : null;
+}
+/** A file's points as the survey points give theirs: in their system and unit. Untouched when nothing is converted. */
+export function inSurvey(points: P2[], reg: Registration | null, from: string | null | undefined): P2[] {
+  const c = conversion(reg, from);
+  if (!c) return points;
+  const run = converter(systemOf(c.from)!, systemOf(c.to)!), f = UNIT_FACTOR[reg!.units];
+  return points.map((p) => { const q = run(p); return [q[0] / f, q[1] / f]; });
+}
+
+/** What would bring a file that lands far away near the plot. */
+export type SystemHint = { kind: 'swapped' } | { kind: 'file' | 'points'; system: string };
+/** Looks for it, to be said and never done. `named`: the system the file itself gives. `near` tells whether the file
+ *  lands near the plot with these survey points, read as `from`, with its two coordinates the other way round or not. */
+export function systemHint(reg: Registration, from: string | null, named: string | undefined, near: (reg: Registration, from: string | null, swap: boolean) => boolean): SystemHint | null {
+  const file = from ?? reg.crs ?? null;
+  if (near(reg, file, true)) return { kind: 'swapped' };
+  const said = systemOf(named);
+  // the points' system is right, and the file was read as another than it says
+  if (said && systemOf(reg.crs) && near(reg, said.id, false)) return { kind: 'file', system: said.id };
+  const points = (as: string) => SYSTEMS.find((s) => s.tm && near({ ...reg, crs: s.id }, as, false));
+  const other = said ? points(said.id) : undefined;
+  if (other) return { kind: 'points', system: other.id };
+  const own = systemOf(reg.crs) && SYSTEMS.find((s) => near(reg, s.id, false));
+  return own ? { kind: 'file', system: own.id } : null;
+}
 
 // ---- reading points / outlines ------------------------------------------------------------------------------------
 
@@ -279,6 +318,7 @@ export function importParcel(existing: Parcel | undefined, survey: P2[], reg: Re
 export function registrationToData(r: Registration): SiteRegistration {
   return {
     units: r.units,
+    ...(r.crs ? { crs: r.crs } : {}),
     ...(r.rigid ? { rigid: true } : {}),
     datum: r.datum,
     controls: r.controls.map(c => ({ ...(c.name ? { name: c.name } : {}), local: c.local, survey: c.survey, ...(c.localZ !== undefined ? { local_z: c.localZ } : {}), ...(c.surveyZ !== undefined ? { survey_z: c.surveyZ } : {}) })),
@@ -287,5 +327,5 @@ export function registrationToData(r: Registration): SiteRegistration {
 /** Refits a stored site.registration (deterministic). */
 export function fromSpec(s: SiteRegistration): Registration {
   const controls: ControlPoint[] = s.controls.map(c => ({ ...(c.name ? { name: c.name } : {}), local: c.local, survey: c.survey, ...(c.local_z !== undefined ? { localZ: c.local_z } : {}), ...(c.survey_z !== undefined ? { surveyZ: c.survey_z } : {}) }));
-  return register(controls, { units: s.units, rigid: s.rigid, datum: s.datum });
+  return register(controls, { units: s.units, crs: s.crs, rigid: s.rigid, datum: s.datum });
 }

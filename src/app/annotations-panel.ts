@@ -242,7 +242,7 @@ export function mountAnnotations(ed: Editor, drawer: HTMLElement, house: () => s
         el('div', {}, el('strong', { textContent: a.id + ' ' }), a.text || t('(no text)')),
         el('small', { textContent: `${shapeText(a)} · ${where}${a.revision !== rev ? ' · ' + t('drawn on an earlier revision') : ''}` }),
         el('div', { class: 'task-mark-controls' }, showB, camB, doneB, delB));
-    }) : [el('p', { class: 'muted', textContent: t('No instructions for this house.') })]));
+    }) : [el('p', { class: 'muted', textContent: house() ? t('No instructions for this house.') : t('Instructions are saved beside a served house: open one with ?example=.') })]));
   }
 
   function resolveAll() {
@@ -253,7 +253,7 @@ export function mountAnnotations(ed: Editor, drawer: HTMLElement, house: () => s
   async function refresh() {
     const current = ++generation, name = house();
     if (name !== key) { key = name; items = []; }
-    if (!name) { renderList(); draw(); return; }
+    if (!name) { say(''); renderList(); draw(); return; }
     try {
       const f = await api<{ annotations: Annotation[] }>(name);
       if (current !== generation) return;

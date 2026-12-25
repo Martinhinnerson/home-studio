@@ -3,6 +3,8 @@
 // thing on the plan (or says it is gone); reply, done and undo write the file; a change made meanwhile is not written
 // over; a wish is added for the selected room; Swedish, dark, on a phone. A to-do list of the fake Home Assistant: asked
 // for only with the section open, picked, listed beside the file's wishes and shown on the plan, only todo.get_items.
+// A house opened as a folder (handles from the browser's private file system): the same list from the browser, a change
+// made meanwhile kept, a new register; a single file says where wishes can be kept and offers it.
 import { strict as assert } from 'node:assert';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -164,6 +166,131 @@ try {
   await row('glass strip').locator('.wish-what').click();
   await page.waitForSelector('#tasks-drawer.hidden', { state: 'attached' });
   assert.equal((await selection())?.[0], 'opening');
+  // A house opened in the browser, with no server's help. The folders are real handles of the browser's private file
+  // system; the pickers hand one out by name.
+  const own = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  own.on('pageerror', e => errors.push(e.message));
+  own.on('console', m => { if (m.type() === 'error' && !/409|503|404/.test(m.text())) errors.push(m.text()); });
+  const used: string[] = [];
+  own.on('request', (r) => { if (r.url().includes('/api/wishes') || r.url().includes('/api/ha/wishes')) used.push(r.url()); });
+  await own.addInitScript(() => {
+    const w = window as any, at = () => navigator.storage.getDirectory();
+    w.showDirectoryPicker = async () => (await at()).getDirectoryHandle(sessionStorage.getItem('pick')!, { create: true });
+    w.showOpenFilePicker = async () => [await (await (await at()).getDirectoryHandle('Single', { create: true })).getFileHandle('house.yaml')];
+    const p = (w.FileSystemHandle ?? {}).prototype;
+    if (p) { p.queryPermission = async () => 'granted'; p.requestPermission = async () => 'granted'; }
+  });
+  await own.goto(String(server.url));
+  await own.waitForSelector('#new-house');
+  const put = (path: string, text: string) => own.evaluate(async ([path, text]) => {
+    const parts = path!.split('/');
+    let d = await navigator.storage.getDirectory();
+    for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create: true });
+    const out = await (await d.getFileHandle(parts.at(-1)!, { create: true })).createWritable();
+    await out.write(text!);
+    await out.close();
+  }, [path, text]);
+  const get = (path: string) => own.evaluate(async (path) => {
+    const parts = path.split('/');
+    try {
+      let d = await navigator.storage.getDirectory();
+      for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p);
+      return await (await (await d.getFileHandle(parts.at(-1)!)).getFile()).text();
+    } catch { return null; }
+  }, path);
+  const yaml = readFileSync(join(dir, 'house.yaml'), 'utf8'), register = 'Villa.hstudio/private/register.json';
+  await put('Villa.hstudio/project.yaml', 'format: home-studio-project\nversion: 1\nid: villa-1\nname: Villa\n');
+  await put('Villa.hstudio/house.yaml', yaml);
+  await put(register, JSON.stringify({ version: 1, custom: { kept: true }, items: { 'door:front-door': { requests: [open('Folder wish', { flag: 7 })] } } }));
+  await put('Plain/house.yaml', yaml);
+  await put('Single/house.yaml', yaml);
+  const theirs = async () => JSON.parse((await get(register))!);
+  const openFolder = async (name: string) => {
+    const was = await own.evaluate((n) => { sessionStorage.setItem('pick', n); return (window as any).studio.ed.session as number; }, name);
+    await own.evaluate(() => (document.getElementById('open-folder') as HTMLButtonElement).click());
+    await own.waitForFunction((w) => { const ed = (window as any).studio.ed; return ed.ready && ed.session !== w && ed.source?.dir; }, was);
+    if (!await own.locator('#tasks-drawer:not(.hidden)').count()) await own.click('#tasks-button');
+  };
+  const list = own.locator('.wish'), one = (text: string) => list.filter({ hasText: text });
+  const count = (n: number) => own.waitForFunction((n) => document.querySelectorAll('.wish').length === n, n);
+
+  await openFolder('Villa.hstudio');
+  await own.click('.wishes summary');
+  await own.waitForSelector('.wish-where:text("Kept in private/register.json")');
+  await count(1);
+  await one('Folder wish').locator('button:text("Reply")').click();
+  await own.fill('.wish textarea', 'Which black?');
+  await own.click('.wish button:text("Send")');
+  await own.waitForSelector('.wish-reply:text("Which black?")');
+  assert.deepEqual((await theirs()).items['door:front-door'].requests[0], open('Folder wish', { flag: 7, replies: ['Which black?'] }));
+  // another program writes meanwhile: its change is kept beside the one made here
+  const other = await theirs();
+  other.items['floor:ground:kitchen'] = { requests: [open('From the card')] };
+  await put(register, JSON.stringify(other));
+  await one('Folder wish').locator('button:text("Done")').click();
+  await own.waitForSelector('.wish-what:has-text("From the card")');
+  let now = await theirs();
+  assert.equal(now.items['door:front-door'].requests[0].status, 'done');
+  assert.equal(now.items['floor:ground:kitchen'].requests[0].text, 'From the card');
+  assert.deepEqual(now.custom, { kept: true });
+  await own.click('.wish-message button:text("Undo")');
+  await count(2);
+  // the wish itself was changed meanwhile: not written over
+  now = await theirs();
+  now.items['floor:ground:kitchen'].requests[0].replies = ['Agent: oak?'];
+  await put(register, JSON.stringify(now));
+  await one('From the card').locator('button:text("Done")').click();
+  await own.waitForSelector('.wish-reply:text("Agent: oak?")');
+  assert.match(await own.textContent('.wish-message') ?? '', /changed somewhere else/);
+  assert.equal((await theirs()).items['floor:ground:kitchen'].requests[0].status, 'open');
+  await own.click('.wish-what:has-text("Folder wish")');
+  await own.fill('#wish-new', 'A hook by the door');
+  await own.click('.wish-add button');
+  await count(3);
+  assert.equal((await theirs()).items['door:front-door'].requests[1].text, 'A hook by the door');
+  assert.equal(await own.evaluate(() => (window as any).studio.ed.history.canUndo), false);
+  await put(register, '{broken');
+  await own.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await own.waitForSelector('.wish-message:has-text("private/register.json could not be read")');
+  if (shots) await own.screenshot({ path: join(shots, 'wishes-folder-unreadable.png') });
+  assert.equal(await get(register), '{broken');
+
+  // a plain folder with no register yet: the first wish makes one beside the house
+  await openFolder('Plain');
+  await own.waitForSelector('.wish-where:text("A new wish is kept in register.json")');
+  await own.waitForSelector('.wish-list li:text("No open wishes.")');
+  assert.equal(await get('Plain/register.json'), null);
+  await own.evaluate(() => (window as any).studio.ed.select({ kind: 'room', src: 'ground.rooms[0]', path: ['floors', 0, 'rooms', 0], label: 'Room' }));
+  await own.fill('#wish-new', 'First wish here');
+  await own.click('.wish-add button');
+  await count(1);
+  assert.equal(Object.values(JSON.parse((await get('Plain/register.json'))!).items as object)[0].requests[0].text, 'First wish here');
+  assert.match(await own.textContent('.wish-where') ?? '', /^Kept in register\.json/);
+
+  // a single file: said plainly, with the two ways on; saving as a project gives the wishes a place
+  const session = await own.evaluate(() => (window as any).studio.ed.session as number);
+  await own.evaluate(() => (document.getElementById('open') as HTMLButtonElement).click());
+  await own.waitForFunction((was) => { const ed = (window as any).studio.ed; return ed.ready && ed.session !== was && !ed.source?.dir; }, session);
+  await own.waitForSelector('.wish-hint:has-text("opened as a single file")');
+  assert.equal(await own.locator('.wish').count(), 0);
+  assert.ok(await own.locator('.wish-ways button:text("Open house folder…")').isVisible());
+  assert.ok(await own.locator('.wish-add').isHidden());
+  // the instructions for agents say it too, and ask the server nothing about a house that it does not have
+  await own.waitForSelector('.annotation-list:has-text("saved beside a served house")');
+  assert.equal(await own.locator('.annotations .task-message').textContent(), '');
+  if (shots) await own.screenshot({ path: join(shots, 'wishes-single-file.png') });
+  await own.setViewportSize({ width: 390, height: 780 });
+  await own.locator('.wish-ways').scrollIntoViewIfNeeded();
+  assert.equal(await own.evaluate(() => { const d = document.getElementById('tasks-drawer')!; return d.scrollWidth <= d.clientWidth; }), true);
+  if (shots) await own.screenshot({ path: join(shots, 'wishes-single-file-phone.png') });
+  await own.setViewportSize({ width: 1280, height: 800 });
+  await own.evaluate(() => sessionStorage.setItem('pick', 'Homes'));
+  await own.click('.wish-ways button:text("Save as project…")');
+  await own.fill('#pj-name', 'Saved');
+  await own.click('.pj-dialog button[type=submit]');
+  await own.waitForSelector('.wish-where:text("A new wish is kept in private/register.json")');
+  assert.ok(await own.locator('.wish-ways').isHidden());
+  assert.deepEqual(used, [], 'no server is asked for a house opened in the browser');
   assert.deepEqual(errors, []);
   console.log('wishes: ok');
 } finally {

@@ -99,6 +99,34 @@ export function editedWish(wish: RawWish, change: { reply?: string; done?: boole
   return { ...wish, ...(reply ? { replies: [...(Array.isArray(wish.replies) ? wish.replies : []), reply] } : {}), ...(change.done ? { status: 'done' } : {}) };
 }
 
+// ---- What the editor asks for, the same whether the server writes the file or the browser does (an opened folder)
+
+export type ListedWish = Wish & { wish: RawWish };                     // `wish`: as the file has it, sent back to change it
+export const listedWishes = (register: unknown): ListedWish[] =>
+  openWishes(register).map((w) => ({ ...w, wish: ((register as { items: Json }).items[w.el] as { requests: RawWish[] }).requests[w.index]! }));
+
+export interface WishSwap { el: string; before: RawWish | null; after: RawWish | null }
+export const MAX_WISH = 4000;
+const isWish = (v: unknown): v is RawWish => !!obj(v) && typeof (v as RawWish).text === 'string';
+
+/** Now, to the minute, in this computer's time, as the card writes it. */
+export const wishStamp = (d = new Date()): string => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
+/** One change asked for, `{op:'add', el, text, at?} | {op:'reply'|'done', el, wish, text?} | {op:'undo', el, before,
+ *  after}`, as the swap to make with swapWish. */
+export function wishChange(body: unknown, created = wishStamp()): WishSwap {
+  const b = obj(body) as any, bad = () => new NotesError('invalid', 'send {op, el, ...}');
+  if (!b || typeof b.el !== 'string' || (b.text !== undefined && (typeof b.text !== 'string' || b.text.length > MAX_WISH))) throw bad();
+  if (b.op === 'add') {
+    const at = Array.isArray(b.at) && b.at.length === 3 && b.at.every(Number.isFinite) ? b.at as number[] : null;
+    return { el: b.el, before: null, after: newWish(b.text ?? '', at, created) };
+  }
+  if ((b.op === 'reply' || b.op === 'done') && isWish(b.wish)) return { el: b.el, before: b.wish, after: editedWish(b.wish, { reply: b.text, done: b.op === 'done' }) };
+  // taken back: what is there now is what the change left
+  if (b.op === 'undo' && (b.before === null || isWish(b.before)) && (b.after === null || isWish(b.after))) return { el: b.el, before: b.after, after: b.before };
+  throw bad();
+}
+
 // ---- Home Assistant to-do notes
 
 export interface TodoItem { uid: string; summary: string; status?: string; description?: string | null; [k: string]: unknown }

@@ -58,7 +58,7 @@ nothing (exit 3); `--force` writes it outlined in red.
 **Check on site** (#396): every drawing sheet's title block says "Check measurements on site" beside the date,
 "Kontrollera måtten på plats" when the house's `language` is `sv`. A note of your own (`--note`, or Note in File >
 Export drawing) takes its place; `--no-check` (`drawing`, `drawings`, `section`, `elevation`, `sheets`) or the
-dialogs' tick leaves it out. Composed sheets exported from the editor always carry it.
+dialogs' tick leaves it out (File > Drawing sheets has the same tick under the preview).
 
 The editor lays sheets out under File > Drawing sheets (#444). Edit ops: `sheet.add`, `sheet.set`, `sheet.delete`,
 `sheet.view.add`, `sheet.view.set`, `sheet.view.delete` (a view is named by its `index` in the sheet's list).
@@ -184,11 +184,11 @@ Optional, for the viewer: `center` (`[x, y]`, the middle of the house it turns r
 ```
 home-studio geo house.yaml show                                     # the placement, the plot's corners as lat/lon, a map link
 home-studio geo house.yaml set --lat 59.32507 --lon 18.07078 --north 12 [--anchor x,y] --write
-home-studio geo house.yaml from-registration [--crs sweref99tm|utm33n ...] --write   # from site.registration's survey E/N
+home-studio geo house.yaml from-registration [--crs EPSG:3006|utm33n ...] --write   # from site.registration's survey E/N
 home-studio geo house.yaml fetch-context --radius 150 --write       # OpenStreetMap buildings through Overpass
 ```
 
-Every command is a dry run without `--write`. `from-registration` converts the registration's projected coordinates (SWEREF 99 TM by default, or an ETRS89 UTM zone) to WGS84 and measures the true bearing of +y (the grid rotation plus the meridian convergence). `fetch-context` is the only command that goes on the network, and only when run: it sends the house's position and the radius to the Overpass API (`--endpoint` for another server), writes `<house>.context.geojson` next to the house (map data © OpenStreetMap contributors, ODbL) and, with `--write`, points `site.context` at it.
+Every command is a dry run without `--write`. `from-registration` converts the registration's projected coordinates (in the system its `crs` names, else `--crs`, else SWEREF 99 TM) to WGS84 and measures the true bearing of +y (the grid rotation plus the meridian convergence). `fetch-context` is the only command that goes on the network, and only when run: it sends the house's position and the radius to the Overpass API (`--endpoint` for another server), writes `<house>.context.geojson` next to the house (map data © OpenStreetMap contributors, ODbL) and, with `--write`, points `site.context` at it.
 
 The map under the house in the viewer is a viewer setting, not part of the house file: `map: {tiles: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"}` (see docs/viewer-contract.md, 1.8). It is off by default. Privacy: once it is on, the tile server learns which area is being looked at (from the tile coordinates) and the viewer's IP address.
 
@@ -204,7 +204,13 @@ The `parcel` drawing layer draws the outline (dash-dot), the setback guide (thin
 
 ### Survey points
 
-`site.registration: {units: m|mm|cm|ft, rigid?: true, datum: 0, controls: [{name?, local: [x, y], survey: [E, N], local_z?, survey_z?}, ...]}`: at least two spots known both on the plan (`local`, metres) and in a survey such as SWEREF 99 (`survey`, east first, in `units`). Written by `home-studio register --write` or by **Survey points…** in the editor; each reads the other's. `datum` is the height above the sea of the house's zero (`local_z` is `survey_z - datum`), which places ground heights from a file. Only the points are stored, the fit is made again on every load. `rigid` keeps the survey's lengths (what the editor writes for new points); without it the fit may also change the size of what is brought in, which the editor says. The house itself is never scaled. The points say where the house is: they go when a project is shared without its location.
+`site.registration: {units: m|mm|cm|ft, crs?: EPSG:3011, rigid?: true, datum: 0, controls: [{name?, local: [x, y], survey: [E, N], local_z?, survey_z?}, ...]}`: at least two spots known both on the plan (`local`, metres) and in a survey such as SWEREF 99 (`survey`, east first, in `units`). Written by `home-studio register --write` or by **Survey points…** in the editor; each reads the other's. `datum` is the height above the sea of the house's zero (`local_z` is `survey_z - datum`), which places ground heights from a file. Only the points are stored, the fit is made again on every load. `rigid` keeps the survey's lengths (what the editor writes for new points); without it the fit may also change the size of what is brought in, which the editor says. The house itself is never scaled. The points say where the house is: they go when a project is shared without its location.
+
+`crs` (#674) is the coordinate system of the `survey` coordinates, as an EPSG number: `EPSG:3006` is SWEREF 99 TM and `EPSG:3007` to `EPSG:3018` its local zones (12 00, 13 30, 15 00, 16 30, 18 00, 14 15, 15 45, 17 15, 18 45, 20 15, 21 45, 23 15 in that order); the ETRS89 (`EPSG:258xx`) and WGS 84 (`EPSG:326xx`, `EPSG:327xx`) UTM zones are known too. It is chosen in **Survey points…** or given with `register --crs`. With it:
+- a property line or a height file in another known system (latitude and longitude too, but not for a grid) is converted, point by point. A GeoTIFF and GeoJSON name their system; for other files it is chosen in the dialog or given with `--crs`;
+- a `rigid` fit keeps the lengths on the ground. SWEREF 99 TM shortens them by up to 0.04 % (4 cm in 100 m), and without `crs` that stays in what is brought in.
+
+Without `crs` nothing is converted and nothing is guessed: the file and the points must be in the same system. A number that is not among these is kept and treated the same way. The numbers are longitudes and latitudes or eastings and northings, east first. SWEREF 99, ETRS89 and WGS 84 are taken as one, which can be up to a metre off for positions measured in WGS 84 itself. Heights are never converted: they must be in the height system of the house's zero (in Sweden often RH 2000).
 
 ### Balconies
 

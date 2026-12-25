@@ -2,7 +2,8 @@
 // through (wishes-api.ts, core/notes.ts). A section of the task drawer: the open wishes, each with what it is about;
 // show it, tick it off, answer, undo, and add one for the selected room or thing. Never edits the house. All text is
 // set as textContent. Wishes in a Home Assistant to-do list the person picks are listed with them, read only
-// (/api/ha/wishes), and asked for only while the section is open.
+// (/api/ha/wishes), and asked for only while the section is open. The register is read and written by the server for a
+// house it serves, and by the browser for a house opened as a folder (wishes-store.ts); HA's lists only when served.
 import { Box3, Vector3 } from 'three';
 import { twinElements } from '../build.ts';
 import { selectionTarget, wishTarget, type Lookup, type Target, type TwinElement } from '../core/wish-targets.ts';
@@ -10,9 +11,12 @@ import type { Editor } from './editor.ts';
 import { elementName, floorName, hooks, showRef } from './find-select.ts';
 import { fetchFeatures } from './hosted.ts';
 import { byRef } from './selection-actions.ts';
+import { canPickDir, type Source } from './files.ts';
 import { docHouse } from './tool-roof.ts';
 import type { HaWishes } from './ha-api.ts';
-import type { ListedWish } from './wishes-api.ts';
+import type { ListedWish } from '../core/notes.ts';
+import { folderWishes, serverWishes, type WishState as State, type WishStore } from './wishes-store.ts';
+import { inFolder } from './versions-store.ts';
 import { t } from './i18n.ts';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]) => {
@@ -24,7 +28,6 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
 const button = (text: string, onclick: () => void, cls = '') => el('button', { type: 'button', textContent: text, onclick, ...(cls ? { class: cls } : {}) });
 
 type Undo = { el: string; before: unknown; after: unknown };
-interface State { wishes: ListedWish[]; file: string; exists: boolean }
 type Place = { el: string; floor: string; at: number[] | null };
 type HaNote = NonNullable<HaWishes['notes']>[number];
 
@@ -54,14 +57,22 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
   const pickBox = el('div', { class: 'wish-pick' }, el('label', { htmlFor: 'wish-list-pick', textContent: t('To-do list in Home Assistant') }), pick);
   const haSaid = el('p', { class: 'muted wish-ha-said', role: 'status' });
   const haBox = el('div', { class: 'wish-ha' }, pickBox, haSaid);
-  const section = el('details', { class: 'wishes', hidden: true }, summary, where, list, hint, addBox, message, haBox) as HTMLDetailsElement;
+  // a house with nowhere to keep wishes: the two ways to get there, the same as in the File menu
+  const openFolder = button(t('Open house folder…'), () => document.getElementById('open-folder')!.click());
+  const saveProject = button(t('Save as project…'), () => document.getElementById('menu-save-project')!.click());
+  const ways = el('div', { class: 'wish-actions wish-ways', hidden: true }, openFolder, saveProject);
+  const section = el('details', { class: 'wishes', hidden: true }, summary, where, list, hint, ways, addBox, message, haBox) as HTMLDetailsElement;
 
   let ha: HaWishes | null = null, haGeneration = 0, options = '';
-  let served = false, state: State | null = null, house = '', generation = 0, busy = false;
+  let state: State | null = null, generation = 0, finding = 0, busy = false, serverHas = false;
+  // where this house's wishes are: undefined while finding out, null when there is nowhere; `served`: the server's name for it
+  let store: WishStore | null | undefined, served = '', source: Source | null | undefined;
   const undos: Undo[] = [], replying = new Map<string, string>();      // wish key -> the reply being written
   let cache: { text: string; lookup: Lookup } | null = null;
 
   const example = () => (ed.source?.example && !ed.source.handle ? ed.source.example : '');
+  /** Another house, or the same one somewhere else (Save as project, Open house folder). A plain save is neither. */
+  const moved = () => source === undefined || ed.source?.handle !== source?.handle || ed.source?.dir !== source?.dir || ed.source?.example !== source?.example;
   const keyOf = (w: ListedWish) => `${w.el}\n${w.created ?? ''}\n${w.text}`;
   const say = (text: string, bad = false) => { said.textContent = text; message.classList.toggle('bad', bad); undoButton.hidden = !undos.length || bad; };
   say('');
@@ -120,29 +131,23 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
     if (narrow) closeDrawer();
   }
 
-  async function call(body?: unknown): Promise<any> {
-    const r = await fetch(`api/wishes?house=${encodeURIComponent(house)}`, body === undefined ? { cache: 'no-store' }
-      : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(), { status: r.status, data });
-    return data;
-  }
   const failure = (e: any): string => e?.status === 409 ? t('This was changed somewhere else. The latest is shown now; make your change again.')
     : e?.data?.unreadable ? t('{file} could not be read: it is not valid JSON.', { file: e.data.file }) : t('The wishes could not be read or written.');
 
-  /** One change: the server writes it and answers with the list as it is. */
+  /** One change: it is written and answered with the list as it is. */
   async function change(body: Record<string, unknown>, done: string, keep = true): Promise<boolean> {
-    if (busy || ed.alternative) return false;
+    if (busy || ed.alternative || !store) return false;
     busy = true;
-    const mine = house;
+    const mine = store;
     try {
-      const data = await call(body);
-      if (mine !== house) return false;
+      const data = await mine.change(body);
+      if (mine !== store) return false;
       state = data;
       if (keep) undos.push(data.undo); else undos.pop();
       say(done);
       return true;
     } catch (e: any) {
+      if (mine !== store) return false;
       if (e?.data?.wishes) state = e.data;
       if (e?.status === 409 && !keep) undos.pop();
       say(failure(e), true);
@@ -222,14 +227,16 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
     const notes = ha?.notes ?? [], count = (state?.wishes.length ?? 0) + notes.length;
     summary.textContent = count ? t('Wishes ({n})', { n: count }) : t('Wishes');
     if (!shown()) return;
-    const alt = !!ed.alternative, l = !alt && served ? lookup() : null;
+    const alt = !!ed.alternative, l = !alt && store ? lookup() : null;
     list.hidden = !l || (!state && !notes.length);
     addBox.hidden = where.hidden = !l || !state;
     drawHa();
     if (!l) haBox.hidden = true;
+    ways.hidden = true;
     hint.hidden = false;
     if (alt) { hint.textContent = t('Wishes are not shown while a design alternative is shown.'); return; }
-    if (!served) { hint.textContent = t('Wishes are shown for a house this server serves.'); return; }
+    if (store === null && ed.doc) return nowhere();
+    if (!store) { hint.hidden = true; return; }
     if (!l || !state) { hint.hidden = true; if (l) list.replaceChildren(...notes.map((n) => haRow(n, l))); return; }
     where.textContent = state.exists ? t('Kept in {file}', { file: state.file }) : t('A new wish is kept in {file}', { file: state.file });
     const active = list.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
@@ -246,10 +253,19 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
     else hint.textContent = t('Select a room, a door, a window or a piece of furniture to add a wish for it.');
   }
 
+  /** A single file, a new house or the online demo: say so, and offer what there is. */
+  function nowhere(): void {
+    if (!canPickDir) { hint.textContent = t('This browser cannot write into folders, so it cannot keep wishes. Use Chrome or Edge and open the house folder.'); return; }
+    hint.textContent = ed.source?.handle ? t('This house was opened as a single file, so there is nowhere to keep wishes. Open its folder, or save it as a project folder.')
+      : t('Wishes are kept in the house’s folder, and this house is not in one. Open its folder, or save it as a project folder.');
+    ways.hidden = false;
+    saveProject.hidden = (document.getElementById('menu-save-project') as HTMLButtonElement | null)?.hidden ?? true;
+  }
+
   /** Asks Home Assistant, only while the section is on screen. `choose`: remember this list first. */
   async function refreshHa(choose?: string): Promise<void> {
     if (!served || !shown() || ed.alternative) return;
-    const mine = ++haGeneration, of = house;
+    const mine = ++haGeneration, of = served;
     let data: HaWishes | null = null;
     try {
       const r = await fetch(`api/ha/wishes?house=${encodeURIComponent(of)}`, choose === undefined ? { cache: 'no-store' }
@@ -257,7 +273,7 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
       if (r.ok) data = await r.json();                       // no such route: the block stays away
       else if (choose !== undefined) say(t('The choice could not be saved.'), true);
     } catch { /* this server is not there: said by the wishes themselves */ }
-    if (mine !== haGeneration || of !== house) return;
+    if (mine !== haGeneration || of !== served) return;
     ha = data;
     draw();
   }
@@ -265,13 +281,19 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
 
   /** Reads the file again: it may have been changed by the command line or the card. */
   async function refresh(): Promise<void> {
-    const now = example(), mine = ++generation;
-    if (now !== house) { house = now; state = null; ha = null; haGeneration++; undos.length = 0; replying.clear(); addText.value = ''; say(''); }
-    served = !!house;
-    if (!served || drawer.classList.contains('hidden')) return draw();
-    void refreshHa();
+    if (moved()) {
+      source = ed.source; store = undefined; served = ''; state = null; ha = null; haGeneration++;
+      generation++; undos.length = 0; replying.clear(); addText.value = ''; say(''); list.replaceChildren();   // nothing of the old house
+      const mine = ++finding, from = ed.source, here = !!from && await inFolder(from).catch(() => false);
+      if (mine !== finding) return;                                      // another house meanwhile
+      served = !here && serverHas ? example() : '';
+      store = here ? folderWishes(from!) : served ? serverWishes(served) : null;
+    }
+    if (!store || drawer.classList.contains('hidden')) return draw();
+    if (served) void refreshHa();
+    const mine = ++generation;
     try {
-      const data = await call();
+      const data = await store.load();
       if (mine !== generation) return;
       state = data;
       if (message.classList.contains('bad')) say('');
@@ -290,14 +312,17 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
   window.addEventListener('focus', () => { if (shown()) void refresh(); });
   let pending = 0;
   ed.on((what) => {
-    if (example() !== house) { if (!section.hidden) void refresh(); return; }
+    if (moved()) { if (!section.hidden) void refresh(); return; }
     if (what === 'model') return;
     if (!shown() || pending) return;
     pending = requestAnimationFrame(() => { pending = 0; draw(); });
   });
 
-  void fetchFeatures().then(async (r) => {
-    if (!r.ok || (await r.json()).wishes !== true) return;
+  // Shown everywhere but in the Home Assistant panel, unless its server has them: a folder needs no server
+  const inHa = new URLSearchParams(location.search).get('host') === 'ha';
+  void fetchFeatures().then(async (r) => r.ok && (await r.json()).wishes === true).catch(() => false).then((has) => {
+    serverHas = has;
+    if (!has && inHa) return;
     section.hidden = false;
     section.open = remembered();
     const menu = document.getElementById('menu-wishes') as HTMLButtonElement | null;
@@ -305,8 +330,9 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
       menu.hidden = false;
       menu.onclick = () => { showDrawer(); section.open = true; section.scrollIntoView({ block: 'nearest' }); summary.focus(); };
     }
+    source = undefined;                                      // found out anew, now that the server has answered
     void refresh();
-  }).catch(() => {});
+  });
 
   return { section, refresh, draw };
 }

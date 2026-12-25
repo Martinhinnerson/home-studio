@@ -184,6 +184,15 @@ try {
   const svg = file.bytes.toString();
   assert.match(svg, /width="594mm"/);
   assert.match(svg, /Downstairs/);
+  assert.match(svg, />Check measurements on site</);
+  // the line can be left out of a composed sheet too: the preview and the file both, and it is remembered
+  const tick = s.getByRole('checkbox', { name: '“Check measurements on site” line' });
+  await tick.focus();
+  await page.keyboard.press('Space');
+  assert.equal(await tick.isChecked(), false);
+  assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.key), 'check');
+  assert.ok(!(await s.locator('.sl-preview').evaluate((i: HTMLImageElement) => fetch(i.src).then((r) => r.text()))).includes('Check measurements on site'));
+  assert.ok(!(await download(page, () => s.locator('[data-key=svg]').click())).bytes.toString().includes('Check measurements on site'));
   const picture = await (await browser.newContext({ viewport: { width: 1600, height: 1131 } })).newPage();
   await picture.setContent(`<body style="margin:0">${svg.replace(/width="[\d.]+mm" height="[\d.]+mm"/, 'width="1600" height="1131"')}</body>`);
   await picture.screenshot({ path: join(shots, 'exported-sheet.png') });
@@ -198,6 +207,9 @@ try {
   await s.locator('[data-key=undo]').click();
   assert.equal((await sheets(page)).length, 2);
   assert.match(await text(page), /# keep me/);
+  assert.equal(await tick.isChecked(), false);
+  assert.equal(await page.evaluate(() => localStorage.getItem('home-studio:sheet-check')), '0');
+  await tick.check();
   await s.locator('[data-key=close]').click();
   await page.waitForSelector('.sheet-layout', { state: 'detached' });
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'file-button');

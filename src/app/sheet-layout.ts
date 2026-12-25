@@ -20,6 +20,8 @@ import { freeSpot, fullBox, pageOf, problemsOf, viewName, wallChoices, type Wall
 const KINDS = { plan: msg('Floor plan'), section: msg('Section'), elevation: msg('Wall elevation') };
 type Kind = keyof typeof KINDS;
 const HIDDEN: DrawingLayer[] = ['north', 'scalebar'];      // a view on a sheet has its own scale bar
+const CHECK = 'home-studio:sheet-check';      // '0': leave "Check measurements on site" out, remembered on this computer
+const checkKept = () => { try { return localStorage.getItem(CHECK) !== '0'; } catch { return true; } };
 const fileBase = (name: string) => name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[\s.]+|\s+$/g, '') || 'house';
 
 const button = (text: string, attrs: Record<string, string>, fn: () => void) => {
@@ -109,17 +111,31 @@ export function sheetsDialog(ed: Editor): void {
     render();
   }
 
+  // the title block's line, as in the other two export dialogs; the preview shows the choice
+  let check = checkKept();
+  function checkBox(): HTMLElement {
+    const box = h('input', { type: 'checkbox', name: 'check', 'data-key': 'check' }) as HTMLInputElement;
+    box.checked = check;
+    box.onchange = () => {
+      check = box.checked;
+      try { localStorage.setItem(CHECK, check ? '1' : '0'); } catch { /* private mode */ }
+      said = failed = '';
+      render();
+    };
+    return h('label', { class: 'sl-check' }, box, h('span', {}, t('“Check measurements on site” line')));
+  }
+
   function exportFile(what: 'pdf' | 'svg' | 'all'): void {
     try {
       const now = ed.doc!.house({ dir: '.' }), title = now.name || 'House';
       let name: string, problems: number;
       if (what === 'all') {
-        const set = sheetSet(now, ed.raw);
+        const set = sheetSet(now, ed.raw, { check });
         name = `${fileBase(title)}-sheets.pdf`;
         problems = set.problems.length;
         downloadBytes(name, set.pdf, 'application/pdf');
       } else {
-        const c = composeSheet(now, ed.raw, now.sheets!.find((s) => s.id === sheetId)!);
+        const c = composeSheet(now, ed.raw, now.sheets!.find((s) => s.id === sheetId)!, { check });
         name = `${fileBase(title)}-sheet-${fileBase(c.number)}.${what}`;
         problems = c.problems.length;
         if (what === 'svg') downloadBytes(name, new TextEncoder().encode(c.svg), 'image/svg+xml');
@@ -171,6 +187,7 @@ export function sheetsDialog(ed: Editor): void {
     stage.replaceChildren(paper,
       h('p', { class: 'sl-info' }, `${spec.size} ${spec.orientation === 'landscape' ? t('Landscape') : t('Portrait')} · ${t('Print at 100% for accurate measurements.')}`),
       ...(problems.length ? [h('ul', { class: 'sl-problems', role: 'alert' }, ...problems.map((p) => h('li', {}, p)))] : []),
+      checkBox(),
       h('div', { class: 'sl-export' },
         button(t('Download PDF'), { 'data-key': 'pdf', class: 'on' }, () => exportFile('pdf')),
         button(t('Download SVG'), { 'data-key': 'svg' }, () => exportFile('svg')),
@@ -285,7 +302,7 @@ export function sheetsDialog(ed: Editor): void {
       const spec = sheet();
       selected = Math.max(0, Math.min(selected, (spec?.views.length ?? 1) - 1));
       if (hasElevation()) wallList();
-      composed = spec ? composeSheet(house, ed.raw, spec) : null;
+      composed = spec ? composeSheet(house, ed.raw, spec, { check }) : null;
       drawHead();
       drawList();
       drawStage(spec);

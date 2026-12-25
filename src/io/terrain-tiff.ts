@@ -1,6 +1,7 @@
 // Heights in a GeoTIFF (docs/terrain-plan.md, Import of elevation data): the same reader in the browser and on the
 // command line, so no node imports.
 import { HeightFileError, MAX_SAMPLES, type HeightFileProblem, type SurveyGrid } from './terrain-grid.ts';
+import { unpackLzw } from './tiff-lzw.ts';
 
 const maxSamples = MAX_SAMPLES;
 const typeSize: Record<number, number> = { 2: 1, 3: 2, 4: 4, 12: 8 };
@@ -45,17 +46,40 @@ export async function parseGeoTiff(bytes: Uint8Array): Promise<{ grid: SurveyGri
   function bounded(offset: number, length: number) {
     if (!Number.isSafeInteger(length) || offset > bytes.length - length) fail('truncated TIFF data', 'truncated');
   }
-  const ifd = u32(4);
-  if (ifd < 8) fail('invalid image directory offset');
-  bounded(ifd, 2);
-  const entries = u16(ifd);
-  bounded(ifd + 2, entries * 12 + 4);
-  const tags = new Map<number, number>();
-  for (let i = 0; i < entries; i++) {
-    const at = ifd + 2 + i * 12;
-    const id = u16(at);
-    if (tags.has(id)) fail(`duplicate tag ${id}`);
-    tags.set(id, at);
+  /** The tags of one image, and where the next image is described. */
+  function directory(at: number): { tags: Map<number, number>; next: number } {
+    if (at < 8) fail('invalid image directory offset');
+    bounded(at, 2);
+    const entries = u16(at), tags = new Map<number, number>();
+    bounded(at + 2, entries * 12 + 4);
+    for (let i = 0; i < entries; i++) {
+      const entry = at + 2 + i * 12, id = u16(entry);
+      if (tags.has(id)) fail(`duplicate tag ${id}`);
+      tags.set(id, entry);
+    }
+    return { tags, next: u32(at + 2 + entries * 12) };
+  }
+  const tags = fullImage();
+
+  /** A file may also hold smaller copies of the image (overviews) and masks: the largest image that is neither. */
+  function fullImage(): Map<number, number> {
+    const seen = new Set<number>();
+    let best: { tags: Map<number, number>; rank: number; area: number } | undefined, cut = false;
+    for (let at = u32(4); (at || !seen.size) && !seen.has(at) && seen.size < 64;) {
+      seen.add(at);
+      let image: ReturnType<typeof directory>;
+      try { image = directory(at); } catch (e) { if (seen.size === 1) throw e; cut = true; break; }
+      const whole = (id: number) => {
+        const entry = image.tags.get(id), type = entry === undefined ? 0 : u16(entry + 2);
+        return type === 3 ? u16(entry! + 8) : type === 4 ? u32(entry! + 8) : 0;
+      };
+      const kind = whole(254), mask = !!(kind & 4), copy = !!(kind & 1) || whole(255) === 2;
+      const rank = mask ? 0 : (copy ? 1 : 3) + (image.tags.has(34735) ? 1 : 0), area = whole(256) * whole(257);
+      if (!best || rank > best.rank || (rank === best.rank && area > best.area)) best = { tags: image.tags, rank, area };
+      at = image.next;
+    }
+    if (cut && best!.rank < 3) fail('truncated TIFF data', 'truncated');
+    return best!.tags;
   }
 
   function field(id: number, types: number[], limit: number) {
@@ -87,7 +111,7 @@ export async function parseGeoTiff(bytes: Uint8Array): Promise<{ grid: SurveyGri
     fail('unsupported integer or floating-point sample size');
   }
   const compression = scalar(259, 1), predictor = scalar(317, 1);
-  if (![1, 8, 32946].includes(compression)) fail('expected uncompressed or Deflate data', 'compression');
+  if (![1, 5, 8, 32946].includes(compression)) fail('expected uncompressed, LZW or Deflate data', 'compression');
   if (!(predictor === 1 || predictor === 2 && format !== 3 || predictor === 3 && format === 3)) {
     fail('unsupported predictor for sample format');
   }
@@ -161,15 +185,27 @@ export async function parseGeoTiff(bytes: Uint8Array): Promise<{ grid: SurveyGri
   const lengths = numbers(tiled ? 325 : 279, [3, 4], count);
   if (offsets.length !== count || lengths.length !== count) fail('missing strip or tile offsets or byte counts');
 
+  const blockOf = (i: number) => {
+    const y = Math.floor(i / across) * rows, blockRows = tiled ? rows : Math.min(rows, height - y);
+    return { x: (i % across) * columns, y, blockRows, expected: columns * blockRows * sampleBytes };
+  };
+  // every block is looked at before room is made for the heights: a small file must not claim much memory or time
+  for (let i = 0; i < count; i++) {
+    const { expected } = blockOf(i), length = lengths[i];
+    bounded(offsets[i], length);
+    if (compression === 1 ? length !== expected : length > expected * 2 + 1024) fail('unexpected strip or tile byte count');
+    if (compression !== 1 && expected > length * 4096) fail('invalid compressed block or decoded size', 'truncated');
+  }
+
   const values = new Float64Array(width * height);
   for (let i = 0; i < count; i++) {
-    const x = (i % across) * columns, y = Math.floor(i / across) * rows;
-    const blockRows = tiled ? rows : Math.min(rows, height - y);
-    const expected = columns * blockRows * sampleBytes;
-    const offset = offsets[i], length = lengths[i];
-    bounded(offset, length);
-    let block = bytes.subarray(offset, offset + length);
-    if (compression !== 1) {
+    const { x, y, blockRows, expected } = blockOf(i);
+    let block = bytes.subarray(offsets[i], offsets[i] + lengths[i]);
+    if (compression === 5) {
+      // an older LZW, with the lowest bit first, begins like this
+      if (block[0] === 0 && block[1] & 1) fail('expected uncompressed, LZW or Deflate data', 'compression');
+      block = unpackLzw(block, expected) ?? fail('invalid LZW block or decoded size', 'truncated');
+    } else if (compression !== 1) {
       try {
         block = await inflate(block, expected);
       } catch {

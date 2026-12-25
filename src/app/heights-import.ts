@@ -6,11 +6,12 @@ import { displayUnits, feetInches, fieldLength, fieldUnit, imperial, showLength 
 import { HouseDocument } from '../core/document.ts';
 import type { House } from '../core/spec.ts';
 import { HEIGHT_FILES, MAX_FILE, type HeightSummary } from '../io/heights-file.ts';
-import { extentOnPlan, groundNow, groundRound, heightsProblem, placeOf, planHeights, unitsOfFile, writeHeights, zeroOf, type HeightCut, type HeightPlan } from '../io/heights-place.ts';
-import { fromSpec, MAX_RESIDUAL, residualsOf, type Registration, type Units } from '../io/registration.ts';
+import { extentOnPlan, groundNow, groundRound, heightsHint, heightsProblem, placeOf, planHeights, unitsOfFile, writeHeights, zeroOf, type HeightCut, type HeightPlan } from '../io/heights-place.ts';
+import { conversion, fromSpec, MAX_RESIDUAL, residualsOf, type Registration, type Units } from '../io/registration.ts';
 import { HeightFileError } from '../io/terrain-grid.ts';
 import { askCareful } from './ask-dialog.ts';
 import { inlineError, readNumber } from './controls.ts';
+import { degreeWords, farWords, fileSystem, systemWords } from './coordinate-system.ts';
 import { refusalWords, type Editor } from './editor.ts';
 import { HeightSession } from './heights-read.ts';
 import { t, tn } from './i18n.ts';
@@ -35,7 +36,7 @@ export function fileWords(e: unknown): string {
     case 'size': return t('The file is too large (more than 64 MB or 10 million heights). Cut out the part round your plot, or choose a coarser grid.');
     case 'degrees': return degrees();
     case 'units': return t('The file is not in metres, or does not say so. Ask for it in metres.');
-    case 'compression': return t('The GeoTIFF is packed in a way that cannot be read here. Save it without compression, or with Deflate.');
+    case 'compression': return t('The GeoTIFF is packed in a way that cannot be read here. Save it without compression, or with LZW or Deflate.');
     case 'empty': return t('The file has no heights on the plot.');
     default: return `${t('The file could not be read.')} ${takes}`;
   }
@@ -99,7 +100,7 @@ function dialogOf(title: string, fileName: string, body: Node[], ok: HTMLButtonE
   return { dialog, form };
 }
 
-interface Kept { units?: Units; text?: string }
+interface Kept { units?: Units; text?: string; system?: string }
 
 function preview(ed: Editor, session: HeightSession, fileName: string, summary: HeightSummary, was: Kept = {}): void {
   if (!open(ed)) return session.close();
@@ -107,12 +108,17 @@ function preview(ed: Editor, session: HeightSession, fileName: string, summary: 
   let reg: Registration | null;
   try { reg = site.registration ? fromSpec(site.registration) : null; } catch { session.close(); return refuse(t('The survey could not be read.')); }
   const known = zeroOf(reg), now = groundNow(raw), hand = now.hand;
+  let ownSystem = was.system;
+  const system = summary.degrees && summary.kind === 'grid' ? null : fileSystem('heights-crs', reg, summary.crs, ownSystem);
+  let from = system?.select.value ?? '';
   let units = was.units && !summary.metres ? was.units : unitsOfFile(summary, reg, site.plot);
+  const place = () => placeOf(reg, units, from);
   let cut: HeightCut | null = null, plan: HeightPlan | null = null, asked = 0;
 
   const go = h('button', { type: 'submit', class: 'primary', 'data-ask': 'ok' }, now.imported ? t('Replace the heights') : t('Add the heights')) as HTMLButtonElement;
   const unit = h('select', { id: 'heights-units' }, ...unitOptions()) as HTMLSelectElement;
   unit.value = units;
+  const unitField = h('label', {}, t('Units in the file'), unit);
   const facts = h('div'), result = h('div', { 'data-heights-result': '', role: 'status' });
   const note = (to: HTMLElement, words: string, attrs: Record<string, string> = {}) => to.append(h('p', { class: 'parcel-note', ...attrs }, words));
   const alert = (to: HTMLElement, words: string, attrs: Record<string, string> = {}) => to.append(h('p', { role: 'alert', ...attrs }, words));
@@ -146,7 +152,7 @@ function preview(ed: Editor, session: HeightSession, fileName: string, summary: 
     b.onclick = () => {
       leaving = false;
       dialog.close();
-      editSurveyPoints(ed, { units, done: () => preview(ed, session, fileName, summary, known === null ? { text: zero.value } : {}) });
+      editSurveyPoints(ed, { units, done: () => preview(ed, session, fileName, summary, { ...(known === null ? { text: zero.value } : {}), system: ownSystem }) });
     };
     return b;
   };
@@ -187,18 +193,19 @@ function preview(ed: Editor, session: HeightSession, fileName: string, summary: 
     if (copy.toString() === text) return note(result, t('These are the heights you already have.'));
     go.disabled = false;
   };
-  const drawing = () => groundPlot(house, extentOnPlan(summary, placeOf(reg, units)), plan ? plan.lines : [], plan ? plan.points.map((p) => p.at) : []);
+  const drawing = () => groundPlot(house, extentOnPlan(summary, place()), plan ? plan.lines : [], plan ? plan.points.map((p) => p.at) : []);
 
   /** Where the file lies, and what of it is on the plot. */
   const look = async () => {
-    const mine = ++asked, place = placeOf(reg, units), problem = heightsProblem(summary, place, site.plot);
+    const mine = ++asked, at = place(), problem = heightsProblem(summary, at, site.plot);
     cut = plan = null;
+    unitField.hidden = !!conversion(reg, from);       // a system that is converted is in metres
     facts.textContent = result.textContent = '';
     level.hidden = replaces.hidden = go.disabled = true;
     if (problem) {
-      alert(facts, problem === 'degrees' ? degrees()
+      alert(facts, problem === 'degrees' ? (system && degreeWords(reg)) || degrees()
         : problem === 'unregistered' ? t('The file is in survey coordinates, and the house does not say where its plan lies in that system. Enter at least two survey points: spots known both on the plan and in the survey. Then the heights are placed by them.')
-          : problem === 'misfit' ? t('With the house\'s survey points the file lands more than 5 km away. It is probably in another coordinate system or unit than the survey points, or has north before east. Nothing is converted between systems.')
+          : problem === 'misfit' ? `${t('With the house\'s survey points the file lands more than 5 km away.')} ${farWords(reg!, heightsHint(summary, reg!, units, from || null, site.plot))}`
             : t('The file does not reach the plot. Choose the file for the area where the house is.'), { 'data-heights-problem': problem });
       if (problem === 'beside') facts.append(drawing());
       if (problem !== 'degrees') facts.append(pointsButton(reg ? t('Survey points…') : t('Enter the survey points…')));
@@ -206,7 +213,7 @@ function preview(ed: Editor, session: HeightSession, fileName: string, summary: 
     }
     note(facts, t('Finding the plot in the file…'));
     let found: HeightCut;
-    try { found = await session.cut(place, site.plot, site.footprint, site.terrain?.step); } catch (e) {
+    try { found = await session.cut(at, site.plot, site.footprint, site.terrain?.step); } catch (e) {
       if (mine !== asked || session.closed) return;
       facts.textContent = '';
       return alert(facts, fileWords(e), { 'data-heights-problem': 'empty' });
@@ -217,13 +224,16 @@ function preview(ed: Editor, session: HeightSession, fileName: string, summary: 
     facts.append(drawing());
     note(facts, t('Thin lines are the new contour lines. The plot is dashed.'));
     facts.append(h('p', { 'data-heights-range': '' }, t('On the plot the ground lies from {low} to {high} above sea level.', { low: length(cut.lo), high: length(cut.hi) })));
-    const [w, d] = [(summary.extent[2] - summary.extent[0]) * place.factor, (summary.extent[3] - summary.extent[1]) * place.factor];
+    const covers = extentOnPlan(summary, at), n = covers.length / 4, along = (a: number, b: number) => Math.hypot(covers[b]![0] - covers[a]![0], covers[b]![1] - covers[a]![1]);
+    const [w, d] = summary.degrees ? [along(0, n), along(n, 2 * n)] : [(summary.extent[2] - summary.extent[0]) * at.factor, (summary.extent[3] - summary.extent[1]) * at.factor];
     note(facts, t('The file covers {width} × {depth} and has {all} heights. {n} of them are on the plot, the others are left out.', { width: side(w), depth: side(d), all: cut.count.toLocaleString(document.documentElement.lang || 'en'), n: cut.inside.toLocaleString(document.documentElement.lang || 'en') }), { 'data-heights-clipped': '' });
     if (cut.covered < 0.98) alert(facts, t('The file has heights for only {n} % of the plot. The rest is shaped after what is nearest.', { n: Math.max(1, Math.round(cut.covered * 100)) }), { 'data-heights-part': '' });
     if (reg) {
       const off = Math.max(...residualsOf(reg)), size = scaleWords(reg);
       if (off > MAX_RESIDUAL) alert(facts, t('The survey points do not agree: the heights may lie {length} wrong or more.', { length: length(off) }));
-      note(facts, t('Placed with the house\'s survey points. They must be in the same coordinate system as the file: nothing is converted between systems.') + (summary.epsg ? ` ${t('The file says EPSG:{n}.', { n: summary.epsg })}` : ''));
+      note(facts, t('Placed with the house\'s survey points.'));
+      for (const w of systemWords(reg, from, summary.crs)) (w.alert ? alert : note)(facts, w.text, { 'data-heights-system': '' });
+      if (conversion(reg, from)) note(facts, t('The heights themselves are not converted.'));
       if (size) note(facts, size);
     } else note(facts, t('The coordinates are taken as positions on this plan, measured from its origin.'));
     facts.append(pointsButton(reg ? t('Survey points…') : t('Enter the survey points…')));
@@ -232,9 +242,10 @@ function preview(ed: Editor, session: HeightSession, fileName: string, summary: 
     work();
   };
 
-  const { dialog, form } = dialogOf(t('Bring in ground heights'), fileName, [...(summary.metres ? [] : [h('label', {}, t('Units in the file'), unit)]), facts, level, replaces, result], go);
+  const { dialog, form } = dialogOf(t('Bring in ground heights'), fileName, [...(summary.metres ? [] : [unitField]), ...(system ? [system.field] : []), facts, level, replaces, result], go);
   let leaving = true, timer: ReturnType<typeof setTimeout> | undefined;      // false while the survey points are entered
   dialog.addEventListener('close', () => { clearTimeout(timer); asked++; if (leaving) session.close(); });
+  if (system) system.select.onchange = () => { ownSystem = from = system.select.value; void look(); };
   unit.onchange = () => { units = unit.value as Units; void look(); };
   removeHand.onchange = work;
   zero.oninput = () => { clearTimeout(timer); go.disabled = true; timer = setTimeout(work, 250); };

@@ -4,8 +4,10 @@
 import { fieldLength, showLength } from '../core/display-units.ts';
 import type { House, P2, SiteRegistration } from '../core/spec.ts';
 import { houseFootprints } from '../geom/setbacks.ts';
+import { systemName, systemOf } from '../io/crs.ts';
 import { fromSpec, MAX_RESIDUAL, residualsOf, type Registration, type Units } from '../io/registration.ts';
 import { blocks, checkPoints, writeSurveyPoints, type PointsCheck, type SurveyPoint, type Trouble } from '../io/survey-points.ts';
+import { systemSelect } from './coordinate-system.ts';
 import { inlineError, readNumber, type Parsed } from './controls.ts';
 import type { Editor } from './editor.ts';
 import { pickOnPlan } from './geo-pick.ts';
@@ -41,7 +43,8 @@ export function readCoordinates(text: string): [number, number] | null {
 
 /** What is said when the registration changes sizes; null when it does not. */
 export function scaleWords(reg: Registration): string | null {
-  const from = length(100), to = length(100 * reg.transform.scale);
+  const from = length(100), to = length(100 * reg.transform.scale), system = systemOf(reg.crs);
+  if (system && reg.rigid) return from === to ? null : t('In {system} {ground} on the ground is {grid} here. That is corrected, so lengths are as on the ground.', { system: system.name, ground: from, grid: length(100 / reg.transform.scale) });
   return from === to ? null : t('The survey points change the size of what is brought in: {survey} in the survey becomes {plan} on the plan.', { survey: from, plan: to });
 }
 
@@ -54,6 +57,7 @@ function troubleWords(x: Trouble): string {
     case 'units': return t('The points fit if the unit is another: {unit}.', { unit: unitWord(x.units) });
     case 'size': return t('The distances differ: {plan} on the plan is {survey} in the survey. Check the coordinates, the unit and that the plan is drawn to scale.', { plan: length(x.plan), survey: length(x.survey) });
     case 'odd': return t('Point {n} does not agree with the others. Check its spot and its coordinates.', { n: x.point + 1 });
+    case 'outside': return t('These coordinates are not where {system} is used. Check the coordinate system, the unit and the coordinates.', { system: systemName(x.system) });
     case 'disagree': return t('The points contradict each other. Check the spots and the coordinates.');
     case 'close': return t('The points are only {length} apart. A small error then turns the whole line: choose spots further from each other.', { length: length(x.spread) });
   }
@@ -91,6 +95,7 @@ export function editSurveyPoints(ed: Editor, o: { units?: Units; done?: () => vo
     return { ...(p?.from !== undefined ? { from: p.from } : {}), ...(name ? { name } : {}), text, value: v };
   };
   const rows: Row[] = stored ? stored.controls.map((c, from) => row({ local: c.local, survey: c.survey, from }, c.name)) : [row(), row()];
+  let crs = stored?.crs ?? '';
   let units: Units = stored?.units ?? o.units ?? 'm';
   // new points keep the survey's own lengths; a size change is only there when `register` stored one
   let rigid = stored ? !!stored.rigid : true;
@@ -107,6 +112,7 @@ export function editSurveyPoints(ed: Editor, o: { units?: Units; done?: () => vo
   const list = h('div'), drawing = h('div'), report = h('div', { 'data-survey-report': '', 'aria-live': 'polite' });
   const unit = h('select', { id: 'survey-units' }, ...unitOptions()) as HTMLSelectElement;
   unit.value = units;
+  const system = systemSelect('survey-crs', t('I do not know'), crs, false);
   const keep = h('input', { type: 'checkbox', id: 'survey-rigid' }) as HTMLInputElement;
   const cancel = h('button', { type: 'button', 'data-ask': 'cancel' }, t('Cancel')) as HTMLButtonElement;
   const go = h('button', { type: 'submit', class: 'primary', 'data-ask': 'ok' }, t('Save')) as HTMLButtonElement;
@@ -127,7 +133,7 @@ export function editSurveyPoints(ed: Editor, o: { units?: Units; done?: () => vo
 
   /** The fit, what is wrong with it, and whether it can be saved. */
   const check = (): PointsCheck => {
-    const { used, ready, points } = read(), c = checkPoints(points, units, rigid);
+    const { used, ready, points } = read(), c = checkPoints(points, units, rigid, crs || undefined);
     drawing.replaceChildren(plot(house(), [], house().site.parcel?.outline ?? null, rows.map(spot)));
     const said = h('div');
     const say = (text: string) => said.append(h('p', { class: 'parcel-note' }, text));
@@ -148,7 +154,7 @@ export function editSurveyPoints(ed: Editor, o: { units?: Units; done?: () => vo
     const clear = c.troubles.every((x) => x.kind === 'close');
     if (c.reg && clear && !(ready.length === 2 && !rigid)) said.append(h('p', { 'data-survey-fit': '' }, t('The points agree to within {length}.', { length: within(c.max) })));
     if (c.reg && clear && ready.length === 2) say(t('With two points a mistake can go unseen. A third one shows it.'));
-    const size = c.reg && !rigid ? scaleWords(c.reg) : null;
+    const size = c.reg && (!rigid || (crs && clear)) ? scaleWords(c.reg) : null;
     if (size) say(size);
     // only when it says something else: a screen reader reads it out
     if (said.innerHTML !== report.innerHTML) report.replaceChildren(...said.childNodes);
@@ -230,7 +236,8 @@ export function editSurveyPoints(ed: Editor, o: { units?: Units; done?: () => vo
   }, { 'data-survey-add': '' });
   const form = h('form', {}, h('h3', { id: 'survey-title' }, t('Survey points')),
     h('p', { class: 'parcel-note' }, t('Give at least two spots that are known both on the plan and in the survey, as far from each other as you can.')),
-    h('label', {}, t('Unit of the coordinates'), unit), list, add, report, drawing,
+    h('label', {}, t('Unit of the coordinates'), unit), h('label', {}, t('Coordinate system'), system),
+    h('p', { class: 'parcel-note' }, t('It is in the papers of the survey. When it is known, a file in another system can be converted.')), list, add, report, drawing,
     ...(stored && !stored.rigid ? [h('label', { class: 'parcel-check' }, keep, t('Keep the lengths of the survey'))] : []),
     h('p', { class: 'parcel-note' }, t('The survey points say where the house is. They stay in the house file, and are left out when you share the project without its position.')),
     h('div', { class: 'actions' }, cancel, go)) as HTMLFormElement;
@@ -238,6 +245,7 @@ export function editSurveyPoints(ed: Editor, o: { units?: Units; done?: () => vo
   let leaving = true;        // false while the dialog steps aside for a pick
   const finish = () => { dialog.remove(); };
 
+  system.onchange = () => { crs = system.value; check(); };
   unit.onchange = () => { units = unit.value as Units; check(); };
   keep.onchange = () => { rigid = keep.checked; check(); };
   form.onsubmit = (e) => {
@@ -245,7 +253,7 @@ export function editSurveyPoints(ed: Editor, o: { units?: Units; done?: () => vo
     if (go.disabled || ed.alternative !== null) return;
     const { points } = read(), line = !!house().site.parcel?.imported;
     const before = ed.doc!.toString();
-    if (!ed.edit((doc) => writeSurveyPoints(doc, points, units, rigid, stored))) {
+    if (!ed.edit((doc) => writeSurveyPoints(doc, points, units, rigid, stored, crs || null))) {
       return void report.append(h('p', { role: 'alert' }, ed.refusal));
     }
     if (ed.doc!.toString() !== before && !o.done) {

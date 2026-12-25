@@ -1,6 +1,7 @@
 // #385: "Bring in heights from a file…" for the ground. A file in survey coordinates leads to the survey points and goes
 // on with the same file; the height above the sea is asked for and what it does to the ground is said; one undo step;
-// an earlier file is replaced and what is made by hand stays; a deflated GeoTIFF; files that cannot be used; nothing
+// an earlier file is replaced and what is made by hand stays; a deflated GeoTIFF, and one packed with LZW in
+// another coordinate system than the survey points (#674, #675); files that cannot be used; nothing
 // while a design alternative is shown; no request leaves the page. At 1440 px, and at 390 px in Swedish, feet and dark.
 // Invented coordinates. Run with bun test/browser/heights-import.ts. Screenshots: HEIGHTS_SHOTS.
 import { strict as assert } from 'node:assert';
@@ -8,6 +9,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
+import { converter, systemOf } from '../../src/io/crs.ts';
+import { packLzw } from '../lzw-encode.ts';
 import { chromium, deadline, serveEditor, track } from './guard.ts';
 
 deadline(240000);
@@ -44,16 +47,29 @@ const MADE = house(`site:
     lines:
       - {name: Patio, points: [[1, -8], [7, -8], [7, -3], [1, -3]], closed: true, flat: true, h: -0.1}
 `);
+/** The same house with its points in SWEREF 99 15 00, as the municipality gives them. */
+const zone = ([x, y]: [number, number]) => converter(systemOf('EPSG:3006')!, systemOf('EPSG:3009')!)([E0 + x, N0 + y]).map((v) => v.toFixed(3)).join(', ');
+const ZONE = house(`site:
+  plot: [-20, -20, 30, 25]
+  registration:
+    units: m
+    crs: EPSG:3009
+    rigid: true
+    datum: ${UP}
+    controls:
+      - {local: [0, 0], survey: [${zone([0, 0])}]}
+      - {local: [8, 0], survey: [${zone([8, 0])}]}
+`);
 /** The hill, above the sea, by the plan's x and y. */
 const hill = (x: number, y: number) => UP - 0.4 + 0.05 * x - 0.08 * y + 1.5 * Math.exp(-((x - 18) ** 2 + (y + 8) ** 2) / 60);
 /** `n` x `n` heights 1 m apart round the house. */
 const asc = (n: number, h = hill) => `ncols ${n}\nnrows ${n}\nxllcorner ${E0 - n / 2}\nyllcorner ${N0 - n / 2}\ncellsize 1\nNODATA_value -9999\n${
   Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => h(c + 0.5 - n / 2, n / 2 - r - 0.5).toFixed(2)).join(' ')).join('\n')}\n`;
-/** The same as a GeoTIFF: 32-bit floats in one deflated strip, SWEREF 99 TM. */
-function tif(n: number): Buffer {
+/** The same as a GeoTIFF: 32-bit floats in one packed strip, SWEREF 99 TM. */
+function tif(n: number, lzw = false): Buffer {
   const data = Buffer.alloc(n * n * 4);
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) data.writeFloatLE(hill(c + 0.5 - n / 2, n / 2 - r - 0.5), (r * n + c) * 4);
-  const packed = deflateSync(data), head = Buffer.alloc(1024);
+  const packed = lzw ? Buffer.from(packLzw(data)) : deflateSync(data), head = Buffer.alloc(1024);
   head.write('II'); head.writeUInt16LE(42, 2); head.writeUInt32LE(8, 4);
   let at = 10, extra = 512, count = 0;
   const tag = (id: number, type: 3 | 4 | 12, values: number[]) => {
@@ -64,7 +80,7 @@ function tif(n: number): Buffer {
     if (long) extra += values.length * size;
     at += 12; count++;
   };
-  tag(256, 4, [n]); tag(257, 4, [n]); tag(258, 3, [32]); tag(259, 3, [8]); tag(273, 4, [1024]); tag(278, 4, [n]); tag(279, 4, [packed.length]); tag(339, 3, [3]);
+  tag(256, 4, [n]); tag(257, 4, [n]); tag(258, 3, [32]); tag(259, 3, [lzw ? 5 : 8]); tag(273, 4, [1024]); tag(278, 4, [n]); tag(279, 4, [packed.length]); tag(339, 3, [3]);
   tag(33550, 12, [1, 1, 0]); tag(33922, 12, [0, 0, 0, E0 - n / 2, N0 + n / 2, 0]);
   tag(34735, 3, [1, 1, 0, 3, 1024, 0, 1, 1, 1025, 0, 1, 1, 3072, 0, 1, 3006]);
   head.writeUInt16LE(count, 8);
@@ -205,6 +221,27 @@ try {
     await byScript('#panel-tabs [data-tab=house]');
     await page.locator('[data-terrain-act=import]').first().evaluate((e) => e.scrollIntoView({ block: 'center' }));
     await shot('house-tab');
+
+    // ---- the points in a local zone, the file in the national system ----------------------------------------
+    await open(ZONE);
+    await give('national.tif', tif(120, true), GROUND);
+    const system = page.locator('dialog[open] #heights-crs');
+    assert.equal(await system.inputValue(), 'EPSG:3006', 'the file says it');
+    assert.match(await page.locator('dialog[open] [data-heights-system]').first().innerText(), /SWEREF 99 TM .*SWEREF 99 15 00/);
+    assert.ok(await fits());
+    await shot('converted');
+    await system.selectOption('');
+    await page.waitForSelector(PROBLEM);
+    assert.match(await page.locator(PROBLEM).innerText(), /SWEREF 99 TM/, 'what would put it right');
+    await shot('converted-wrong');
+    await system.selectOption('EPSG:3006');
+    await page.waitForSelector(GROUND);
+    await ok.click();
+    await page.waitForFunction(() => (window as any).studio.ed.raw.site.terrain?.lines?.length > 3);
+    // each contour line lies where the hill has its height, in the file's own system
+    for (const l of (await site()).terrain.lines) for (const [x, y] of l.points) assert.ok(Math.abs(hill(x, y) - UP - l.h) < 0.09, `${x}, ${y}: ${l.h}`);
+    await letGo();
+    await open(MADE);
 
     // ---- what cannot be used ------------------------------------------------------------------------------
     await byScript('[data-tool=terrain]');

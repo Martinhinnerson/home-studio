@@ -1,6 +1,6 @@
 // Where a house's register (register.json: the wishes people wrote, and what the card keeps about each element) is,
 // and the one way it is written, shared by `home-studio notes` and the editor (#396).
-import { chmodSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { openProject } from './project.ts';
 
@@ -25,8 +25,9 @@ const read = (path: string): string | null => (existsSync(path) ? readFileSync(p
 
 /** Reads the register, applies `change` and writes what it returns. Nothing waits in between, and a file that changed
  *  meanwhile is read again, so another program's change is not written over. No file: `change` gets null. Throws
- *  SyntaxError when the file is not JSON. */
-export function updateRegister(path: string, change: (register: unknown) => unknown): unknown {
+ *  SyntaxError when the file is not JSON. A link is followed: the file it points to is written, the link stays. */
+export function updateRegister(given: string, change: (register: unknown) => unknown): unknown {
+  const path = existsSync(given) ? realpathSync(given) : given;
   for (let tries = 0; ; tries++) {
     const text = read(path);
     const next = change(text === null ? null : JSON.parse(text));
