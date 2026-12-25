@@ -222,6 +222,10 @@
         "type": "string",
         "description": "a library model (lib:<id>), a model of the house (house:<id>, see models), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
        },
+       "keep_materials": {
+        "type": "boolean",
+        "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
+       },
        "facing": {
         "description": "n, s, e or w turns a model; a camera: the direction it points, degrees counter-clockwise from east",
         "anyOf": [
@@ -1345,6 +1349,10 @@
          "type": "string",
          "description": "a library model (lib:<id>), a model of the house (house:<id>, see models), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
         },
+        "keep_materials": {
+         "type": "boolean",
+         "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
+        },
         "facing": {
          "description": "n, s, e or w turns a model; a camera: the direction it points, degrees counter-clockwise from east",
          "anyOf": [
@@ -1680,6 +1688,10 @@
         "model": {
          "type": "string",
          "description": "a library model (lib:<id>), a model of the house (house:<id>, see models), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
+        },
+        "keep_materials": {
+         "type": "boolean",
+         "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
         },
         "facing": {
          "description": "n, s, e or w turns a model; a camera: the direction it points, degrees counter-clockwise from east",
@@ -2069,6 +2081,10 @@
          "type": "number",
          "minimum": 0,
          "maximum": 100
+        },
+        "keep_materials": {
+         "type": "boolean",
+         "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
         },
         "facing": {
          "description": "direction it points, degrees counter-clockwise from east; default: the middle of its room",
@@ -2841,6 +2857,10 @@
   "installs": {"type": "array", "description": "installation history (#319): the fixture position is the identity; each entry is a device that was in this place. The current binding is the latest confirmed entry without `to`; an element with only `entity` works as before", "items": {"type": "object", "required": ["entity"], "additionalProperties": false, "properties": {"entity": {"type": "string", "description": "the HA entity of this device"}, "device": {"type": "string", "description": "the HA device id or a free name (bulb model)"}, "from": {"anyOf": [{"type": "string", "pattern": "^\\d{4}(-\\d{2}(-\\d{2}([T ][\\d:.]+(Z|[+-][\\d:]+)?)?)?)?$"}, {"type": "integer"}], "description": "installed: YYYY, YYYY-MM or YYYY-MM-DD; absent: not known"}, "to": {"anyOf": [{"type": "string", "pattern": "^(\\d{4}(-\\d{2}(-\\d{2}([T ][\\d:.]+(Z|[+-][\\d:]+)?)?)?)?|unknown)$"}, {"type": "integer"}], "description": "removed or replaced: a date like from, or unknown; absent: still there"}, "note": {"type": "string"}, "confirmed": {"type": "boolean", "description": "false: a replacement waiting for confirmation; live controls and the twin do not use it yet (default true)"}}}},
   "spatialFilter": {"type": "object", "additionalProperties": false, "description": "the O6 filter (docs/mcp.md, Find things by description); every key narrows, a list means any of", "properties": {
    "kind": {"type": "array", "items": {"type": "string"}}, "floor": {"type": "array", "items": {"type": "string"}}, "room": {"type": "array", "items": {"type": "string"}},
+   "keep_materials": {
+    "type": "boolean",
+    "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
+   },
    "facing": {"type": "object", "required": ["dir"], "additionalProperties": false, "properties": {"dir": {"enum": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]}, "tolerance": {"type": "number"}}},
    "state": {"type": "array", "items": {"enum": ["open", "closed", "on", "off", "unavailable", "available"]}},
    "near": {"type": "object", "required": ["target"], "additionalProperties": false, "properties": {"target": {"type": "string"}, "distance": {"type": "number"}}},

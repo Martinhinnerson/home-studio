@@ -4,6 +4,7 @@
 
 import { displayUnits, showLength } from '../core/display-units.ts';
 import { CATALOGUE, LIBRARY_MODELS, searchCatalogue, searchLibraryModels, libraryPlacement, type LibraryModel } from './catalogue.ts';
+import { canPickModel, pickModel } from './own-model-ui.ts';
 import { thumbUrl } from './thumbs.ts';
 import { icon } from './icons.ts';
 import { t } from './i18n.ts';
@@ -143,7 +144,7 @@ function houseCard(m: ReturnType<typeof houseModels>[number], place: (type: stri
   const url = own?.ok ? modelPicture(own.spec) : thumbUrl('kenney:' + m.model);
   const img = el('img', 'pic');
   if (url) { img.src = url; img.alt = ''; img.loading = 'lazy'; img.draggable = false; }
-  b.append(url ? img : e ? picture(e, 'pic') : el('div', 'pic noimg', t('model')), el('b', '', m.name), el('small', '', own?.ok ? `${size(own.spec.size[0])} × ${size(own.spec.size[1])} m` : m.model.startsWith('lib:') ? t('Library model') : m.model.endsWith('.glb') ? t('Own model file') : t('Kit model')));
+  b.append(url ? img : e ? picture(e, 'pic') : el('div', 'pic noimg', t('model')), el('b', '', m.name), el('small', '', own?.ok ? sizes(own.spec.size.slice(0, 2)) : m.model.startsWith('lib:') ? t('Library model') : m.model.endsWith('.glb') ? t('Own model file') : t('Kit model')));
   b.onclick = () => place(m.type, { model: m.model, ...(m.size ? { size: m.size } : {}) });
   return b;
 }
@@ -388,7 +389,12 @@ export function furnitureLibrary(place: PlaceItem, raw?: any): HTMLElement {
   drawChips();
   update();
   refreshTab = () => { if (root.isConnected) update(); };
-  root.append(searchBox, create, chips, results);
+  const file = el('button', 'own-model');
+  file.type = 'button';
+  file.append(icon('file'), el('span', '', t('Model file (.glb)…')));
+  file.title = t('Place a 3D model of your own. You can also drop the file on the drawing.');
+  file.onclick = pickModel;
+  root.append(searchBox, create, ...(canPickModel() ? [file] : []), chips, results);
   return root;
 }
 

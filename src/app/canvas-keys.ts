@@ -1,6 +1,7 @@
 // The canvas from the keyboard (#482): one focusable region, Tab and Shift+Tab step through what can be selected
 // on the floor (or the site), Enter goes to the properties and Escape comes back, and every change of the selection
 // is said once in a polite live region. Order and wording are in canvas-order.ts.
+import { wallLength } from './snap.ts';
 import { showLength } from '../core/display-units.ts';
 import { floorWalls } from './edits.ts';
 import type { Editor, Selection } from './editor.ts';
@@ -72,7 +73,7 @@ export function words(ed: Editor, s: Selection): string {
     const src = `${ed.raw.floors?.[fi]?.id}.walls[${s.path[3]}]`;
     const w = floorWalls(ed.raw, fi).find((x) => x.src === src);
     const n = Array.isArray(value) ? 0 : value?.openings?.length ?? 0;
-    return sentence({ name: wallTitle(value), extra: [...(w ? [`${showLength(Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]))}`] : []), ...(n ? [tn(n, '{n} opening', '{n} openings')] : []), ...extra], floor });
+    return sentence({ name: wallTitle(value), extra: [...(w ? [`${showLength(wallLength(w))}`] : []), ...(n ? [tn(n, '{n} opening', '{n} openings')] : []), ...extra], floor });
   }
   if (s.kind === 'opening') {
     const kind = value?.type === 'door' ? t('Door') : value?.type === 'open' ? t('Opening') : t('Window');

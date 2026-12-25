@@ -2,12 +2,14 @@
 // the doors and windows a centre rule moves are drawn where the release will put them. It runs the release's own
 // commands and rules, on a small copy of the house (walls, rooms and only the things the rules are about), so it
 // is quick enough to do once per frame.
+import type { WallArc } from '../core/spec.ts';
+import { wallShape } from './snap.ts';
 import * as THREE from 'three';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { HouseDocument } from './document.ts';
 import { refusalWords, type Editor } from './editor.ts';
 import { floorWalls } from './edits.ts';
-import { prismEdges, polyline, wallPoly } from './overlay.ts';
+import { prismEdges, polyline } from './overlay.ts';
 import { OK, toolOverlay, WARN } from './tool-overlay.ts';
 import { assertCertainty, takeGrantedUnlocks } from '../core/certainty.ts';
 import { constraintSnap, enforceConstraints, readConstraints, releaseGone } from '../core/constraints.ts';
@@ -17,7 +19,7 @@ import { t } from './i18n.ts';
 
 type P = [number, number];
 export interface FollowedItem { uid: string; name: string; by: P; ring: P[]; floor: number | null }
-export interface FollowedOpening { floor: number; wall: number; index: number; offset: number; width: number; type: string; from: P; to: P; thickness: number }
+export interface FollowedOpening { floor: number; wall: number; index: number; offset: number; width: number; type: string; from: P; to: P; thickness: number; arc?: WallArc }
 export interface Followers { items: FollowedItem[]; openings: FollowedOpening[]; refusal: string | null }
 
 const NONE: Followers = { items: [], openings: [], refusal: null };
@@ -114,7 +116,7 @@ function difference(a: any, b: any): Followers {
       const old = was?.walls?.[wi]?.openings?.[j];
       if (!old || old.offset === o.offset) return;
       const line = floorWalls(b, floor).find((x) => x.index === wi);
-      if (line) out.openings.push({ floor, wall: wi, index: j, offset: +o.offset, width: +(o.width ?? (o.type === 'door' ? 0.9 : 1.2)), type: String(o.type ?? 'window'), from: line.from, to: line.to, thickness: line.thickness });
+      if (line) out.openings.push({ floor, wall: wi, index: j, offset: +o.offset, width: +(o.width ?? (o.type === 'door' ? 0.9 : 1.2)), type: String(o.type ?? 'window'), from: line.from, to: line.to, thickness: line.thickness, ...(line.arc ? { arc: line.arc } : {}) });
     }));
   }
   return out;
@@ -191,7 +193,7 @@ export class FollowPreview {
     }
     for (const o of this.shown.openings) {
       if (o.floor !== vp.floor) continue;
-      ov.set(`${this.name}-o${o.wall}-${o.index}`, prismEdges(wallPoly(o.from, o.to, o.thickness + 0.08, o.offset, o.offset + o.width), z, z + 0.45, WARN));
+      ov.set(`${this.name}-o${o.wall}-${o.index}`, prismEdges(wallShape(o, o.thickness + 0.08, o.offset, o.offset + o.width), z, z + 0.45, WARN));
     }
     vp.requestRender();
   }

@@ -18,7 +18,7 @@ import { findEnclosure, type Enclosure } from '../geom/enclosure.ts';
 import { blockWalls, inBlock } from '../geom/block.ts';
 import { ACCENT, DRAW, marker, polyline, prismEdges, wallPoly } from './overlay.ts';
 import { guidesOf } from './guides.ts';
-import { dist, project, type P } from './snap.ts';
+import { wallShape, dist, project, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { dryRun } from './tool-dry.ts';
 import {
@@ -292,7 +292,7 @@ export class RoomTool extends Tool {
         this.ov.tag(`room-drag-room-${o.key}`, `${m2(o.from)} → ${m2(o.to)}`, this.at3(o.at, 0.1), 'plain');
       }
       const moving: string[] = r.changes[0].walls ?? [];
-      for (const w of floorWalls(raw, fi)) if (moving.includes(w.src)) walls.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.02), this.fz, this.fz + 0.06, OK));
+      for (const w of floorWalls(raw, fi)) if (moving.includes(w.src)) walls.add(prismEdges(wallShape(w, w.thickness + 0.02), this.fz, this.fz + 0.06, OK));
       this.ov.set('room-drag-rooms', others.length ? rooms : null);
       this.ov.set('room-drag-walls', walls.children.length ? walls : null);
     }, 30);

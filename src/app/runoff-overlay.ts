@@ -2,6 +2,7 @@
 // runs to (geom/runoff-barriers.ts), with a card that lists them and says what is assumed. Only with terrain, off by
 // default. A view setting kept in this browser, never in the house file, and drawn in the viewport's 3D overlay, so
 // drawing exports do not have it.
+import { displayUnits, saidIn, showArea, showLength, showVolume } from '../core/display-units.ts';
 import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -19,8 +20,13 @@ const WATER = '#14508c', RISK = '#a3360f';
 /** At most about 20 000 points over the plot, 0.5 m apart or more. */
 export const runoffStep = ([x0, y0, x1, y1]: number[]) => Math.max(0.5, Math.ceil(Math.sqrt(((x1 - x0) * (y1 - y0)) / 20000) * 10) / 10);
 
-export const basinText = (d: Depression) => d.enclosed ? t('{area} m², walled in: no way out', { area: d.area.toFixed(0) })
-  : t('{area} m², {depth} cm deep, about {volume} m³', { area: d.area.toFixed(0), depth: (d.depth! * 100).toFixed(0), volume: d.volume! < 0.1 ? t('under 0.1') : d.volume!.toFixed(1) });
+export const basinText = (d: Depression): string => {
+  const area = d.area.toFixed(0), said: [string, number, 'm²' | 'm³'][] = [[area, d.area, 'm²']];
+  if (d.enclosed) return saidIn(t('{area} m², walled in: no way out', { area }), said);
+  const cm = (d.depth! * 100).toFixed(0), volume = d.volume! < 0.1 ? t('under 0.1') : d.volume!.toFixed(1);
+  if (displayUnits() === 'm') return t('{area} m², {depth} cm deep, about {volume} m³', { area, depth: cm, volume });
+  return t('{area}, {depth} deep, about {volume}', { area: showArea(d.area), depth: showLength(d.depth!), volume: showVolume(d.volume!) });
+};
 
 export const doorName = (house: House, d: DoorRunoff) =>
   t('{name} ({floor}, faces {direction})', { name: d.name ?? t('Door'), floor: house.floors.find(f => f.id === d.floor)?.name ?? d.floor, direction: t(compass(d.facing)!) });

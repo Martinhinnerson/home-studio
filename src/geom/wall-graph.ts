@@ -3,7 +3,8 @@
 // thickness is carried along. Openings are ignored on purpose: a door or window gap never breaks
 // connectivity, because the host wall is one segment.
 import { lenText } from '../core/display-units.ts';
-import type { P2, Wall } from '../core/spec.ts';
+import type { P2, Wall, WallArc } from '../core/spec.ts';
+import { arcLocal, arcMeets, arcPoint, arcPolyline } from './arc.ts';
 
 export interface WallRef { index: number; id: string }
 
@@ -20,7 +21,11 @@ export interface WallSeg {
   angled: boolean;
   /** how far the built wall runs past the centre line at [from, to] (half a thickness when `extend` is on) */
   ext: [number, number];
+  /** a curved wall's arc (#476): a, b, length and dir are then the straight line between its ends */
+  arc?: WallArc;
 }
+/** How long a wall runs along its centre line. */
+export const runOf = (s: WallSeg): number => s.arc?.length ?? s.length;
 
 /** A wall's id: its own `id` when the house file ever gives one, else its `src` ("ground.walls[3]"). */
 export function wallId(w: Wall): string { return (w as { id?: string }).id ?? w.src; }
@@ -47,7 +52,7 @@ export function wallSegment(w: Wall, index: number): WallSeg {
   }
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
   return {
-    index, id: wallId(w), a, b, thickness: t, length, outer: w.outer, angled: w.angle != null, ext,
+    index, id: wallId(w), a, b, thickness: t, length, outer: w.outer, angled: w.angle != null, ext, ...(w.arc ? { arc: w.arc } : {}),
     dir: length > 0 ? [(b[0] - a[0]) / length, (b[1] - a[1]) / length] : [1, 0],
   };
 }
@@ -61,9 +66,29 @@ export const cross2 = (u: P2, v: P2) => u[0] * v[1] - u[1] * v[0];
 
 /** Distance from p to the segment, the parameter along it in metres (clamped) and the nearest point. */
 export function nearestOnSeg(s: WallSeg, p: P2): { d: number; u: number; at: P2 } {
+  if (s.arc) {
+    const u = Math.max(0, Math.min(s.arc.length, arcLocal(s.arc, p).u)), at = arcPoint(s.arc, u);
+    return { d: dist(p, at), u, at };
+  }
   const u = Math.max(0, Math.min(s.length, (p[0] - s.a[0]) * s.dir[0] + (p[1] - s.a[1]) * s.dir[1]));
   const at: P2 = [s.a[0] + s.dir[0] * u, s.a[1] + s.dir[1] * u];
   return { d: dist(p, at), u, at };
+}
+
+/** Where two walls' centre lines meet when one of them, or both, are curved. */
+function curvedMeets(s: WallSeg, o: WallSeg): P2[] {
+  const arc = s.arc ?? o.arc!, other = s.arc ? o : s;
+  const line = other.arc ? arcPolyline(other.arc, 0, other.arc.length, 0, 0.0005) : [other.a, other.b];
+  const out: P2[] = [];
+  for (let k = 0; k + 1 < line.length; k++) {
+    const [p, q] = [line[k], line[k + 1]], L = dist(p, q);
+    if (L < 1e-9) continue;
+    for (const x of arcMeets(arc, p, q)) {
+      const u = ((x[0] - p[0]) * (q[0] - p[0]) + (x[1] - p[1]) * (q[1] - p[1])) / L;
+      if (u > -1e-6 && u < L + 1e-6 && !out.some((y) => dist(x, y) < 0.01)) out.push(x);
+    }
+  }
+  return out;
 }
 
 // ---- the graph -----------------------------------------------------------------------------
@@ -172,7 +197,7 @@ export function analyzeWalls(walls: readonly Wall[], opts: WallGraphOptions = {}
     if (live(i)) for (const o of segs) {
       if (o.index === i || !live(o.index) || joinSet.has(o.index)) continue;
       const q = nearestOnSeg(o, at);
-      if (q.d <= tol && q.u > tol && q.u < o.length - tol) {
+      if (q.d <= tol && q.u > tol && q.u < runOf(o) - tol) {
         hosts.push(refs[o.index]);
         tJunctions.push({ stem: refs[i], end: e ? 'to' : 'from', host: refs[o.index], at, hostOffset: q.u });
       }
@@ -191,6 +216,16 @@ export function analyzeWalls(walls: readonly Wall[], opts: WallGraphOptions = {}
     const s = segs[i], o = segs[j];
     const c = cross2(s.dir, o.dir);
     const sameEnds = (p: P2, q: P2) => dist(p, q) <= tol;
+    if (s.arc || o.arc) {                              // a curved wall: the same when its middle is too, else where the lines cross
+      const mid = (w: WallSeg): P2 => (w.arc ? arcPoint(w.arc, w.arc.length / 2) : [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2]);
+      if (((sameEnds(s.a, o.a) && sameEnds(s.b, o.b)) || (sameEnds(s.a, o.b) && sameEnds(s.b, o.a))) && sameEnds(mid(s), mid(o))) {
+        duplicates.push({ walls: [refs[i], refs[j]], sameThickness: Math.abs(s.thickness - o.thickness) <= 1e-6 });
+      } else for (const x of curvedMeets(s, o)) {
+        if (![s, o].every((w) => { const u = nearestOnSeg(w, x).u; return u > tol && u < runOf(w) - tol; })) continue;
+        crossings.push({ walls: [refs[i], refs[j]], at: x });
+      }
+      continue;
+    }
     if ((sameEnds(s.a, o.a) && sameEnds(s.b, o.b)) || (sameEnds(s.a, o.b) && sameEnds(s.b, o.a))) {
       duplicates.push({ walls: [refs[i], refs[j]], sameThickness: Math.abs(s.thickness - o.thickness) <= 1e-6 });
       continue;
@@ -221,7 +256,7 @@ export function analyzeWalls(walls: readonly Wall[], opts: WallGraphOptions = {}
       if (o.index === e.wall.index || !live(o.index)) continue;
       const q = nearestOnSeg(o, e.at);
       if (q.d > tol && q.d <= near && (!best || q.d < best.distance)) {
-        best = { wall: e.wall, end: e.end, at: e.at, target: refs[o.index], targetAt: q.at, targetKind: q.u <= tol || q.u >= o.length - tol ? 'end' : 'body', distance: q.d };
+        best = { wall: e.wall, end: e.end, at: e.at, target: refs[o.index], targetAt: q.at, targetKind: q.u <= tol || q.u >= runOf(o) - tol ? 'end' : 'body', distance: q.d };
       }
     }
     if (best) nearMisses.push(best);

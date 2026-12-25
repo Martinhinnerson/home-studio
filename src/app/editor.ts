@@ -157,6 +157,7 @@ export class Editor {
       this.history.clear();
       this.loggedBad = '';
       this.builder.reset();
+      this.builder.newFiles();
       this.vp.clearModel();
       this.vp.roof = false;
       if (this.house) this.vp.setFloors([]);
@@ -221,6 +222,7 @@ export class Editor {
     this.savedText = HouseDocument.parse(written).toString();
     this.base = baseHash(written);
     this.builder.reset();
+    this.builder.newFiles();
     this.changed(original);
     void this.drafts.flush();
     this.emit('status');

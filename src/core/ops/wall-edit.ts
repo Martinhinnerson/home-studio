@@ -5,11 +5,12 @@
 // tried on a copy: it reports what it would do and its conflicts, and the house file stays as it is.
 // wall.split (in edit-ops.ts) takes `preview` the same way through previewSplit.
 import { HouseDocument } from '../document.ts';
-import type { P2 } from '../spec.ts';
+import { arcMeets, arcPoint } from '../../geom/arc.ts';
+import type { P2, WallArc } from '../spec.ts';
 import { ensureStableId } from '../stable-ids.ts';
 import { wallRef } from '../human.ts';
 import {
-  OpError, applyEnds, cutFinish, deleteOpening, floorIssues, followWalls, guard, line, moveWall, moveWallEnd,
+  OpError, applyEnds, arcOfWall, cutFinish, deleteOpening, floorIssues, followWalls, guard, line, moveWall, moveWallEnd,
   openingSrc, splitWall, wallSegments, wallSrc, widthOf, type EndMove, type Pin, type WallT,
 } from '../edit-ops.ts';
 import { applyRoomChange, roomChangeFor, type RoomChange } from '../room-repair.ts';
@@ -30,6 +31,11 @@ const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'obj
 const JOINT = 0.005;
 /** How far past its ends a wall still counts as met. */
 const REACH = 0.01;
+
+/** What a curved wall (#476) cannot do yet, said plainly. */
+function straightOnly(raw: any, t: WallT, what: string): void {
+  if (arcOfWall(raw.floors[t.fi].walls[t.wi])) throw new OpError(`A curved wall cannot be ${what}. Make it straight first, or move its ends.`, 'wall', `${wallSrc(raw, t)} is curved`);
+}
 
 export interface Conflict { opening: string; id?: string; kind: string; span: [number, number]; why: string }
 
@@ -76,10 +82,14 @@ function cutBy(raw: any, t: WallT, at: WallT): { p: P2; u: number; L: number } {
   if (at.fi !== t.fi) throw new OpError(`${cap(wallRef(raw, at.fi, at.wi))} is on another floor.`, 'at', `${wallSrc(raw, at)} is on another floor`);
   if (at.wi === t.wi) throw new OpError('A wall cannot be trimmed by itself.', 'at', 'a wall cannot cut itself');
   const [a, b] = wallLine(raw, t), [c, d] = wallLine(raw, at);
-  const p = meet(a, b, c, d);
+  straightOnly(raw, t, 'trimmed');
+  const arc = arcOfWall(raw.floors[at.fi].walls[at.wi]), dir = unit(sub(b, a)), whole = dist(a, b);
+  const hits = arc ? arcMeets(arc, a, b).filter((q) => dot(sub(q, a), dir) > 0.05 && dot(sub(q, a), dir) < whole - 0.05) : [];
+  const p = arc ? hits[0] ?? null : meet(a, b, c, d);
+  if (!p && arc) throw new OpError(`${cap(wallRef(raw, at.fi, at.wi))} does not reach ${wallRef(raw, t.fi, t.wi)}.`, 'at', `${wallSrc(raw, at)} does not reach ${wallSrc(raw, t)}`);
   if (!p) throw new OpError(`${cap(wallRef(raw, at.fi, at.wi))} runs parallel to ${wallRef(raw, t.fi, t.wi)}, so they never meet.`, 'at', `${wallSrc(raw, at)} runs parallel to ${wallSrc(raw, t)}: they never meet`);
   const L = dist(a, b), u = r3(dot(sub(p, a), unit(sub(b, a))));
-  if (!within(p, c, d)) throw new OpError(`${cap(wallRef(raw, at.fi, at.wi))} does not reach ${wallRef(raw, t.fi, t.wi)}.`, 'at', `${wallSrc(raw, at)} does not reach ${wallSrc(raw, t)}: their lines meet at ${fmt(p)}`);
+  if (!arc && !within(p, c, d)) throw new OpError(`${cap(wallRef(raw, at.fi, at.wi))} does not reach ${wallRef(raw, t.fi, t.wi)}.`, 'at', `${wallSrc(raw, at)} does not reach ${wallSrc(raw, t)}: their lines meet at ${fmt(p)}`);
   if (!(u > 0.05 && u < L - 0.05)) throw new OpError(`${cap(wallRef(raw, at.fi, at.wi))} meets ${wallRef(raw, t.fi, t.wi)} at its end, not along it: there is nothing to trim.`, 'at', `${wallSrc(raw, at)} meets ${wallSrc(raw, t)} at ${fmt(p)}, not inside it: nothing to trim (wall.extend runs a wall on)`);
   return { p: rp(p), u, L };
 }
@@ -135,14 +145,18 @@ function reachTo(raw: any, t: WallT, end: 'from' | 'to', to: { wall: WallT } | {
   const [a, b] = wallLine(raw, t);
   const fixed = end === 'from' ? b : a, moving = end === 'from' ? a : b;
   const dir = unit(sub(moving, fixed));
+  straightOnly(raw, t, 'extended');
   let p: P2;
   if ('wall' in to) {
     if (to.wall.fi !== t.fi) throw new OpError(`${wallSrc(raw, to.wall)} is on another floor`, 'to');
     if (to.wall.wi === t.wi) throw new OpError('a wall cannot meet itself', 'to');
     const [c, d] = wallLine(raw, to.wall);
-    const hit = meet(a, b, c, d);
+    const arc = arcOfWall(raw.floors[to.wall.fi].walls[to.wall.wi]);
+    const reach = (q: P2) => dot(sub(q, fixed), dir), ahead = arc ? arcMeets(arc, fixed, moving).filter((q) => reach(q) > dist(a, b) + 0.001) : [];
+    if (arc && !ahead.length) throw new OpError(`${wallSrc(raw, t)} does not meet ${wallSrc(raw, to.wall)} past its ${end} end`, 'to');
+    const hit = arc ? ahead[0]! : meet(a, b, c, d);
     if (!hit) throw new OpError(`${wallSrc(raw, to.wall)} runs parallel to ${wallSrc(raw, t)}: they never meet`, 'to');
-    if (!within(hit, c, d)) throw new OpError(`${wallSrc(raw, t)} would meet the line of ${wallSrc(raw, to.wall)} at ${fmt(hit)}, past its ends: extend that wall first`, 'to');
+    if (!arc && !within(hit, c, d)) throw new OpError(`${wallSrc(raw, t)} would meet the line of ${wallSrc(raw, to.wall)} at ${fmt(hit)}, past its ends: extend that wall first`, 'to');
     p = hit;
   } else {
     if (Math.abs(cross(sub(to.point, fixed), dir)) > 0.5) throw new OpError(`point ${fmt(to.point)} is not on or next to the line of ${wallSrc(raw, t)}`, 'to');
@@ -234,6 +248,8 @@ export function offsetWall(doc: HouseDocument, t: WallT, distance: number, o: Of
   const d = signed(raw, t, distance, o.side);
   if (Math.abs(d) < 0.01) throw new OpError('distance must be at least 1 cm', 'distance');
   const id = wallSrc(raw, t);
+  const own = arcOfWall(raw.floors[t.fi].walls[t.wi]);
+  if (own || (o.chain && chainOf(raw, t.fi, t.wi).walls.some((x) => arcOfWall(raw.floors[t.fi].walls[x.wi])))) return offsetArc(doc, t, own, d, o);
   const c: Chain = o.chain ? chainOf(raw, t.fi, t.wi) : { walls: [{ wi: t.wi, rev: false }], pts: wallLine(raw, t), closed: false };
   const run = c.walls.find((x) => x.wi === t.wi)!.rev ? -d : d;   // left of the chain's run
   const q = offsetPoints(c, run).map(rp);
@@ -275,6 +291,23 @@ export function offsetWall(doc: HouseDocument, t: WallT, distance: number, o: Of
   guard(doc, before, t.fi);
   doc.house();
   return { id, ...side, chain, new: c.walls.map((_, i) => wallSrc(raw, { fi: t.fi, wi: n0 + i })), wis: c.walls.map((_, i) => n0 + i) };
+}
+
+/** A copy of a curved wall at the same distance all along: on a circle round the same centre. */
+function offsetArc(doc: HouseDocument, t: WallT, arc: WallArc | null, d: number, o: OffsetOptions) {
+  if (!arc || (o.chain && chainOf(doc.raw(), t.fi, t.wi).walls.length > 1)) throw new OpError('A run with a curved wall in it cannot be offset as one. Offset its walls one by one.', 'chain');
+  if (o.copy === false) throw new OpError('A curved wall cannot be moved by an offset. Copy it, or drag it.', 'copy');
+  const raw = doc.raw(), radius = arc.radius + (arc.sweep < 0 ? d : -d);
+  if (radius < 0.1) throw new OpError('The curve is too tight for that distance.', 'distance');
+  const { id: _i, from: _f, to: _t, bulge: _b, openings: _o, confirmed: _c, guessed: _g, finish, ...keys } = raw.floors[t.fi].walls[t.wi];
+  const plain = isObj(finish) ? Object.entries(finish).filter(([, v]) => !Array.isArray(v)) : [];
+  const n = raw.floors[t.fi].walls.length, before = floorIssues(doc.house(), raw, t.fi);
+  doc.insert(['floors', t.fi, 'walls'], n, { from: rp(arcPoint(arc, 0, d)), to: rp(arcPoint(arc, arc.length, d)), bulge: r3(arc.bulge * radius / arc.radius), ...keys, ...(plain.length ? { finish: Object.fromEntries(plain) } : {}) });
+  ensureStableId(doc, 'wall', ['floors', t.fi, 'walls', n]);
+  guard(doc, before, t.fi);
+  doc.house();
+  const id = wallSrc(raw, t);
+  return { id, distance: r3(Math.abs(d)), side: d > 0 ? 'left' : 'right', chain: [id], new: [wallSrc(raw, { fi: t.fi, wi: n })], wis: [n] };
 }
 
 /** Moves a chain's walls to the points `q`: other walls' ends at its points go to the new ones, stems on

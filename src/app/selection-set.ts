@@ -1,6 +1,7 @@
 // What a selection of several things is made of (#209), without DOM: how a selected thing is followed
 // through edits, and the floor's (or the garden's) objects with their footprints, for the selection box,
 // "all of this type" and "everything in this room". Tested in test/selection-set.test.ts.
+import { wallShape } from './snap.ts';
 import { isPlantingPath } from './planting-logic.ts';
 import type { Floor, House } from '../core/spec.ts';
 import { findStable, srcOf, type StableKind } from '../core/stable-ids.ts';
@@ -125,12 +126,6 @@ export interface PlanObject {
 
 const rectPoly = (r: readonly number[]): P[] => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
 const ring = (c: P, r: number): P[] => Array.from({ length: 12 }, (_, i): P => [c[0] + r * Math.cos(i * Math.PI / 6), c[1] + r * Math.sin(i * Math.PI / 6)]);
-/** A stretch of a wall as a rectangle, u metres along it. */
-function stretch(from: P, to: P, t: number, u0: number, u1: number): P[] {
-  const L = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, x = (to[0] - from[0]) / L, y = (to[1] - from[1]) / L;
-  const at = (u: number, s: number): P => [from[0] + x * u - y * s * t / 2, from[1] + y * u + x * s * t / 2];
-  return [at(u0, -1), at(u1, -1), at(u1, 1), at(u0, 1)];
-}
 function middle(polys: P[][]): P {
   const all = polys.flat(), xs = all.map(p => p[0]), ys = all.map(p => p[1]);
   return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
@@ -150,12 +145,11 @@ export function floorObjects(raw: any, floor: Floor, fi: number): PlanObject[] {
   const out: PlanObject[] = [];
   const walls = floorWalls(raw, fi), scene = planScene(raw, floor, fi);
   for (const w of walls) {
-    const L = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]);
-    out.push(make(w.src, 'walls', 'wall', [stretch(w.from, w.to, w.thickness, -w.thickness / 2, L + w.thickness / 2)]));
+    out.push(make(w.src, 'walls', 'wall', [wallShape(w)]));
   }
   for (const o of scene.openings) {
     const w = walls.find(x => x.src === o.wall)!;
-    out.push(make(`${o.wall}.openings[${o.index}]`, 'openings', 'opening:' + o.type, [stretch(w.from, w.to, w.thickness, o.a, o.b)]));
+    out.push(make(`${o.wall}.openings[${o.index}]`, 'openings', 'opening:' + o.type, [wallShape(w, w.thickness, o.a, o.b)]));
   }
   for (const r of floor.rooms) out.push(make(r.src, 'rooms', 'room', r.points?.length ? [r.points as P[]] : r.rects.map(rectPoly)));
   for (const s of floor.stairs) out.push(make(s.src, 'stairs', 'stair', [rectPoly(s.rect)]));

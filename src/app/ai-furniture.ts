@@ -26,9 +26,9 @@ export interface AskedPiece { entry: LibraryEntry; place: boolean }
 /** Open the window; `entry`: a piece of the person's own to change, `words`: what the description starts as.
  *  `kept` is told what was saved. */
 export async function openFurnitureAI(kept: (p: AskedPiece) => void, entry?: LibraryEntry, words = ''): Promise<void> {
-  if (document.querySelector('.ai-dialog')) return;
+  if (document.querySelector('.ai-dialog[open]')) return;
   const providers = await taskProviders();
-  if (document.querySelector('.ai-dialog') || (!providers.length && !entry)) return;
+  if (document.querySelector('.ai-dialog[open]') || (!providers.length && !entry)) return;
   let provider = providers.find((p) => p.id === saved()) ?? providers[0];
   let photos: Encoded[] = [], versions: ModelSpec[] = entry ? [entry.spec] : [], running: AbortController | null = null;
   let view: ModelView | null = null;

@@ -26,6 +26,14 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string };
 /** `ambiguousAbove`: a unitless length over this many metres is refused as a likely cm or mm (default 50). */
 export interface NumberRule { unit?: string; min?: number; max?: number; required?: boolean; ambiguousAbove?: number }
 
+/** The least a size of the house may be, by its key (or a place in a `size` list); undefined for what may be below
+ *  zero (a height above the ground, a place) or is no size (#544). */
+export function leastSize(key: string | number | undefined, of?: string | number): number | undefined {
+  if (of === 'size' && typeof key === 'number') return 0.001;
+  if (['width', 'height', 'thickness', 'door.height'].includes(String(key))) return 0.001;
+  return ['sill', 'head', 'wall', 'outer_wall', 'door_height', 'door_width', 'window_width', 'cut', 'slab', 'knee'].includes(String(key)) ? 0 : undefined;
+}
+
 /** Why a commit was refused. `revert` also puts the old value back in the field. */
 export type Refusal = string | { message: string; revert: true };
 
@@ -59,6 +67,9 @@ export function readNumber(text: string, o: NumberRule = {}): Parsed<number | nu
 }
 
 let errorCount = 0;
+
+/** How to say something beside a field's input, for what puts a value there from outside (field-copy.ts). */
+export const fieldError = new WeakMap<HTMLInputElement, (message: string) => void>();
 
 /** The inline message for `input`: set('') clears it. role=alert, so a new message is read out. */
 export function inlineError(input: HTMLElement): { el: HTMLElement; set(message: string): void } {
@@ -118,6 +129,7 @@ export function textField<T>(o: FieldOptions<T>): Field {
   input.placeholder = s.placeholder;
   input.dataset.state = s.state;
   const error = inlineError(input);
+  fieldError.set(input, error.set);
   let committed = s.text;
   input.addEventListener('input', () => { if (input.value === committed || o.parse(input.value).ok) error.set(''); });
   input.addEventListener('keydown', (e) => {
@@ -151,7 +163,14 @@ export function textField<T>(o: FieldOptions<T>): Field {
 /** A number with a unit ("m", "°", ""). Empty commits null, unless `required`. */
 export function numberField(o: Omit<FieldOptions<number | null>, 'parse'> & NumberRule): Field {
   const step: StepKind = o.unit === 'm' ? 'length' : o.unit === '°' ? '°' : 'count';
-  return textField({ inputMode: 'decimal', step, ...o, parse: (t) => readNumber(t, o) });
+  const field = textField({ inputMode: 'decimal', step, ...o, parse: (t) => readNumber(t, o) }), input = field.input;
+  // what can be copied from it and pasted into it (#335): the value as the file has it, set or inherited
+  input.dataset.copy = o.unit === 'm' ? 'length' : o.unit === '°' ? 'angle' : 'number';
+  if (o.unit && o.unit !== 'm' && o.unit !== '°') input.dataset.copyUnit = o.unit;
+  input.dataset.copyShown = input.value || input.placeholder;
+  const exact = String(input.value ? o.value : o.placeholder ?? '').trim();
+  if (exact && Number.isFinite(Number(exact))) input.dataset.copyValue = exact;
+  return field;
 }
 
 /** A colour chip for a material. Mixed is striped, none is dashed. */

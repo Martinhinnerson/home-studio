@@ -16,7 +16,7 @@ import type { Editor, Selection } from './editor.ts';
 import { elevation } from './elevation.ts';
 import { itemPlace, itemSize } from './edits.ts';
 import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
-import { buildSnapContext, footprintCorners, r3, type P, type SnapContext, type SnapItem } from './snap.ts';
+import { wallFrame, buildSnapContext, footprintCorners, r3, type P, type SnapContext, type SnapItem } from './snap.ts';
 import { onAxis, Tool } from './tool-base.ts';
 import { FloatInput } from './tool-input.ts';
 import { clearanceMove, parseClearance, snapFootprint, snapTurn, wallClearances, type FootprintSnap } from './tool-item-snap.ts';
@@ -492,8 +492,7 @@ export abstract class MoveTool extends Tool {
     const w = this.walls.find((x) => x.src === (s.kind === 'wall' ? s.src : s.wall));
     if (!w) return false;
     if (s.kind === 'wall') { if (this.commit([{ op: 'wall.move', wall: w.src, by }])) this.ed.select(this.ed.selectionFrom({ src: w.src })); return true; }
-    const L = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]) || 1;
-    const along = (by[0] * (w.to[0] - w.from[0]) + by[1] * (w.to[1] - w.from[1])) / L;
+    const u = wallFrame(w, +(this.ed.doc!.get([...s.path, 'offset']) as number ?? 0)).u, along = by[0] * u[0] + by[1] * u[1];
     if (Math.abs(along) > 1e-3 && this.commit([{ op: 'opening.move', opening: `${w.src}.openings[${s.index}]`, by: r3(along) }])) this.ed.select(this.ed.openingSel(w.src, s.index!));
     return true;
   }

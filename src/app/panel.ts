@@ -1,13 +1,15 @@
-import { fieldUnit, showLength } from '../core/display-units.ts';
+import { fieldUnit, showLength, saidIn } from '../core/display-units.ts';
 import { inherited, objectClass, summarize, type Fallback, type Inherited } from '../core/inherit.ts';
 import { mark, materialName, shownValue } from './inherited-field.ts';
 import { wallActions } from './tool-wall-edit.ts';
 import { voidSections } from './panel-void.ts';
 import { relatedSection } from './related-panel.ts';
+import { mountFieldCopy } from './field-copy.ts';
 import { inventoryOverview, inventorySection } from './panel-records.ts';
 import { missingSection } from './missing-panel.ts';
 import { layoutSection, openIsland, openWiden } from './fits.ts';
-import { DEVICE_KINDS, DEVICE_TYPE, FACING_LAMPS, LAMP_KINDS, POWER_KINDS } from '../core/edit-ops.ts';
+import { DEVICE_KINDS, DEVICE_TYPE, FACING_LAMPS, LAMP_KINDS, POWER_KINDS, arcOfWall } from '../core/edit-ops.ts';
+import type { WallArc } from '../core/spec.ts';
 import { FLOOR_FIELDS } from '../core/ops/settings.ts';
 import { isDeviceSelection } from './tool-devices.ts';
 import { isPointSelection } from './electrical-view.ts';
@@ -39,7 +41,7 @@ import type { Path } from './document.ts';
 import type { Editor, Selection } from './editor.ts';
 import { itemPlace, wallLine } from './edits.ts';
 import { icon } from './icons.ts';
-import { editRefusal, keepFocus, MIXED, numberField, textField, watchFocus, type Field, type NumberRule, type Refusal } from './controls.ts';
+import { editRefusal, leastSize, keepFocus, MIXED, numberField, textField, watchFocus, type Field, type NumberRule, type Refusal } from './controls.ts';
 import { mountHaField } from './ha-picker.ts';
 import { describe, fmt, openingTitle } from './inspector.ts';
 import { beyondTrail, trail } from './trail-view.ts';
@@ -139,6 +141,7 @@ export class Panel {
 
   constructor(private el: HTMLElement, private ed: Editor, private actions: PanelActions) {
     watchFocus(el);
+    mountFieldCopy(ed);                   // copy a field's value and paste it in another (#335)
     // Let autocomplete consume keys first. Notes keep their native multiline behaviour.
     let before = '';
     this.el.addEventListener('focusin', e => {
@@ -350,10 +353,11 @@ export class Panel {
     if (s.kind === 'roof') { for (const sec of roofSection(ed, s, () => this.render())) this.el.append(sec); return true; }
     if (s.kind === 'wall') {
       const l = wallLine(v);
-      const len = l ? Math.hypot(l[1][0] - l[0][0], l[1][1] - l[0][1]) : null;
+      const arc = arcOfWall(v), len = l ? arc?.length ?? Math.hypot(l[1][0] - l[0][0], l[1][1] - l[0][1]) : null;
       add(t('Size'),
         len !== null && this.row(t('Length'), h('span', { class: 'ro' }, showLength(len, (m) => fmt(Math.round(m * 1000) / 1000) + ' m'))),
         this.inheritNum(t('Thickness'), 'thickness', this.targets(s, 'thickness')),
+        ed.selected.length === 1 && this.curveRow(s, arc),
         v.outer && this.row(t('Top'), this.num([...p, 'top'], v.top, 'm', 'next floor')),
         this.row(t('Kind'), this.seg([['inner', t('Inner')], ['outer', t('Outer')]], v.outer ? 'outer' : 'inner', k => this.set([...p, 'outer'], k === 'outer'))));
       if (Array.isArray(v.from) && Array.isArray(v.to)) add(t('Position'),
@@ -369,7 +373,8 @@ export class Panel {
       const list = h('div', { class: 'oplist' });
       ops.forEach((op, i) => {
         const b = btn('', () => ed.select(ed.openingSel(s.src!, i)));
-        b.append(h('span', {}, openingTitle(op)), h('small', {}, t('at {at} m · {width}', { at: fmt(Number(op?.offset ?? 0)), width: op?.width !== undefined ? t('{w} m wide', { w: fmt(Number(op.width)) }) : t('default width') })));
+        b.append(h('span', {}, openingTitle(op)), h('small', {}, saidIn(t('at {at} m · {width}', { at: fmt(Number(op?.offset ?? 0)), width: op?.width !== undefined ? t('{w} m wide', { w: fmt(Number(op.width)) }) : t('default width') }),
+          [[fmt(Number(op?.offset ?? 0)), Number(op?.offset ?? 0)], [fmt(Number(op?.width ?? 0)), Number(op?.width ?? 0)]])));
         list.append(b);
       });
       if (!ops.length) list.append(h('div', { class: 'sub' }, t('None. Use Doors & windows (O) to add one.')));
@@ -533,13 +538,14 @@ export class Panel {
     const plain = (v: unknown) => (typeof v === 'number' ? (unit === 'm' ? fmt(v) : String(v)) : typeof v === 'string' ? shownValue(this.ed.raw, key, v) : '');
     const value = s.mixed ? MIXED : s.set === 'none' ? '' : plain(s.value);
     const field = numberField({
-      id, label: unit, unit: unit === 'm' || unit === '°' ? unit : undefined, min: o.min, max: o.max, value, placeholder: s.set === 'none' ? plain(s.value) : '',
+      id, label: unit, unit: unit === 'm' || unit === '°' ? unit : undefined, min: o.min ?? (unit === 'm' ? leastSize(key) : undefined), max: o.max, value, placeholder: s.set === 'none' ? plain(s.value) : '',
       commit: (n) => {
         if (n !== null) return s.set === 'all' && !s.mixed && n === s.value ? undefined : this.write(targets, key, n);
         const set = targets.filter((x) => x.info.set);
         return set.length ? this.write(set, key, null) : undefined;
       },
     });
+    if (unit !== 'm' && unit !== '°') field.input.dataset.copyUnit = unit;
     const box = h('span', { class: 'unit' }, field.input, h('i', {}, unit === 'm' ? fieldUnit() : t(unit)));
     const row = this.row(label, box, field.nodes[field.nodes.length - 1]!);
     this.markRow(row, label, key, targets, field, [field.input], id);
@@ -565,6 +571,7 @@ export class Panel {
       els[0].style.background = colour;
       const picker = els.find((e) => e.getAttribute('type') === 'color') as HTMLInputElement;
       picker.value = colour.startsWith('#') && colour.length === 7 ? colour : '#ffffff';
+      inheritedCopy(input, picker, !s.mixed && typeof s.value === 'string' ? s.value : '', colour);
     }
     const row = this.row(label, ...els);
     this.markRow(row, label, key, targets, undefined, [input], id);
@@ -583,6 +590,7 @@ export class Panel {
       const value = !same ? MIXED : s.set === 'none' ? '' : fmt(lists[0][i]);
       const part = ['w', 'd', 'h'][i];
       const field = numberField({
+        min: leastSize(i, 'size'),
         id: fieldIdOf(at), label: part, unit: 'm', value, placeholder: s.set === 'none' ? fmt(lists[0][i]) : '', required: s.set !== 'none',
         commit: (n) => {
           if (n === null || (s.set === 'all' && same && n === lists[0][i])) return;
@@ -669,6 +677,7 @@ export class Panel {
     const rule: NumberRule = unit === '°' ? { unit } : COUNTS.has(unit) ? {} : { unit: 'm' };
     // a coordinate or a distance along something may well be over 50 m
     if (unit === 'x' || unit === 'y' || unit === 'm along' || last === 'offset') rule.ambiguousAbove = 1000;
+    if (unit !== '°' && !COUNTS.has(unit)) rule.min = leastSize(last, path[path.length - 2]);
     const field = numberField({
       ...rule, id: fieldIdOf(path), label: unit, value: shown, placeholder,
       required: typeof last === 'number' || last === 'offset' || last === 'at',
@@ -681,6 +690,16 @@ export class Panel {
     const out = document.createDocumentFragment();
     out.append(box, field.nodes[field.nodes.length - 1]!);       // the message goes outside the box
     return out;
+  }
+
+  /** How far a wall curves off the straight line between its ends (#543); empty or 0: straight. */
+  private curveRow(s: Selection, arc: WallArc | null): HTMLElement {
+    const field = numberField({
+      unit: 'm', id: 'wall-curve', label: t('Curve'), value: arc ? fmt(arc.bulge) : '', placeholder: '0',
+      commit: (n) => ((n || null) === (arc?.bulge ?? null) ? undefined : editRefusal(this.ed, this.ed.edit((d) => { applyCommands(d, [{ op: 'wall.set', wall: s.src!, bulge: n || null }]); }))),
+    });
+    field.input.title = t('How far the wall\'s middle stands off the straight line between its ends. Below zero: to the other side.');
+    return this.row(t('Curve'), h('span', { class: 'unit' }, field.input, h('i', {}, fieldUnit())), ...(arc ? [h('span', { class: 'ro' }, t('radius {r}', { r: showLength(arc.radius) }))] : []), field.nodes[field.nodes.length - 1]!);
   }
 
   private text(path: Path, value: unknown, placeholder: string): HTMLInputElement {
@@ -712,6 +731,7 @@ export class Panel {
       const colour = swatchColor(this.ed, inherited);
       els[0].style.background = colour;
       (els[2] as HTMLInputElement).value = colour === 'transparent' ? '#ffffff' : colour;
+      inheritedCopy(els[1].querySelector('input')!, els[2] as HTMLInputElement, inherited, colour);
     }
     return els;
   }
@@ -894,6 +914,7 @@ export class Panel {
     const col = swatchColor(this.ed, value);
     if (/^#[0-9a-f]{6}$/i.test(col)) c.value = col;
     c.onchange = () => set(c.value);
+    if (!/^#[0-9a-f]{6}$/i.test(col)) c.dataset.copyNone = '';
     const paint = this.ed.raw?.materials?.[value]?.paint;
     if (!paint) return [sw, menu!, c, error!];
     const label = h('small', { class: 'paint-ref', 'data-paint': value }, `${paint.name ?? value} (${paint.vendor} ${paint.code})`);
@@ -1012,6 +1033,14 @@ function parseScalar(s: string): unknown {
   if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s);
   if (s === 'true' || s === 'false') return s === 'true';
   return s;
+}
+
+/** A material field that shows what it inherits copies that (#335). */
+function inheritedCopy(input: HTMLInputElement, picker: HTMLInputElement, value: string, colour: string): void {
+  input.dataset.copyValue = value;
+  input.dataset.copyShown = input.value || input.placeholder;
+  if (/^#[0-9a-f]{6}$/i.test(colour)) delete picker.dataset.copyNone;
+  else picker.dataset.copyNone = '';
 }
 
 /** A Properties field's id: the same after a re-render, so it keeps the focus (#207). */

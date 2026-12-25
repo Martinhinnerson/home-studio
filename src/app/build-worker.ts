@@ -18,6 +18,8 @@ export type ToWorker =
    *  other files a publish sends (building.json, the sensor files, #490), for the panel's Publish. */
   | { type: 'pair'; id: number; house: House; ha?: { text: string; now: string } }
   | { type: 'reset' }
+  /** another house: a file of the same name there is another file (#343) */
+  | { type: 'files' }
   /** "Fit an island" (#462): the core's search takes seconds, so it runs here (fits-search.ts). */
   | { type: 'island'; id: number; source: string; options: IslandOptions }
   | { type: 'file'; rid: number; data?: Uint8Array; error?: string };
@@ -38,13 +40,15 @@ const sent = new Map<string, string>();
 const reads = new Map<number, { resolve: (d: Uint8Array) => void; reject: (e: Error) => void }>();
 let rid = 0;
 
-function readFile(path: string): Promise<Uint8Array> {
+// models are kept per reader (furniture-library.ts), so a new one for each house reads its own files
+const reader = () => (path: string): Promise<Uint8Array> => {
   return new Promise((resolve, reject) => {
     const i = ++rid;
     reads.set(i, { resolve, reject });
     scope.postMessage({ type: 'read', rid: i, path });
   });
-}
+};
+let readFile = reader();
 
 // builds run one at a time, in order
 let queue: Promise<void> = Promise.resolve();
@@ -55,6 +59,8 @@ scope.onmessage = (e) => {
     const r = reads.get(m.rid);
     reads.delete(m.rid);
     if (r) m.data ? r.resolve(m.data) : r.reject(new Error(m.error ?? 'no file'));
+  } else if (m.type === 'files') {
+    queue = queue.then(() => { readFile = reader(); });
   } else if (m.type === 'reset') {
     sent.clear();
   } else if (m.type === 'island') {

@@ -4,7 +4,7 @@
 // for the overhang, a dormer or the chimney to move it) and with the fields in the tool bar and in
 // Properties (roofSection). Every change is a roof.* or dormer.* command through the command layer
 // (this.commit: ed.edit + applyCommands), one undo step each.
-import { showLength } from '../core/display-units.ts';
+import { showLength, saidIn } from '../core/display-units.ts';
 import * as THREE from 'three';
 import { ROOF_PITCH_LIMIT, ROOF_TYPES, roofInfo, type RoofInfo, type RoofType } from '../core/ops/roof.ts';
 import { HouseDocument } from '../core/document.ts';
@@ -200,7 +200,7 @@ export class RoofTool extends Tool {
     if (preview) for (const line of roofWire(preview.roof, preview.info, this.base(preview.info))) g.add(polyline(line.map((p) => this.flat(p)), DRAW));
     this.ov.set('roofs', g.children.length ? g : null);
     const c = cur !== null ? this.house?.site.roofs[cur] : null, ci = cur !== null && this.house ? roofInfo(this.house, cur) : null;
-    this.ov.tag('roof', c && ci ? `${c.name} · ${t(c.type)}${c.type !== 'flat' ? t(' · {pitch}° · ridge {height} m', { pitch: r2(c.pitch), height: r2(ci.ridgeHeight) }) : ''} ${t('· overhang {o} m', { o: r2(c.overhang) })}` : null,
+    this.ov.tag('roof', c && ci ? `${c.name} · ${t(c.type)}${c.type !== 'flat' ? saidIn(t(' · {pitch}° · ridge {height} m', { pitch: r2(c.pitch), height: r2(ci.ridgeHeight) }), [[r2(ci.ridgeHeight), ci.ridgeHeight]]) : ''} ${saidIn(t('· overhang {o} m', { o: r2(c.overhang) }), [[r2(c.overhang), c.overhang]])}` : null,
       c && ci ? this.flat([ci.rect[2] + c.overhang, ci.rect[3] + c.overhang + 0.3, this.base(ci) + ci.eave]) : undefined, 'plain');   // beside the roof, clear of its handles
   }
 
@@ -291,7 +291,7 @@ export class RoofTool extends Tool {
     if (g.h.kind === 'pitch') {
       g.now = Math.round(Math.min(75, Math.max(3, g.value + (g.sy - ev.clientY) * 0.25)) * 2) / 2;
       const rh = info.eave + info.half * Math.tan(((g.now as number) * Math.PI) / 180);
-      this.ov.tag('grab', t('{pitch}° · ridge {height} m', { pitch: g.now, height: r2(rh) }), this.flat([g.h.at[0], g.h.at[1], this.base(info) + rh]), 'dim');
+      this.ov.tag('grab', saidIn(t('{pitch}° · ridge {height} m', { pitch: g.now, height: r2(rh) }), [[r2(rh), rh]]), this.flat([g.h.at[0], g.h.at[1], this.base(info) + rh]), 'dim');
       return;
     }
     if (!p) return;
@@ -485,6 +485,10 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
   const num = (label: string, value: number | null | undefined, unit: string, onSet: (v: number | null) => void) => {
     const i = el('input', { type: 'text', inputmode: 'decimal', 'aria-label': label, value: value === null || value === undefined ? '' : String(r2(value)) }) as HTMLInputElement;
     i.dataset.step = unit === '°' ? '°' : 'm';          // these show metres whatever the units
+    i.dataset.copy = unit === '°' ? 'angle' : 'length';  // copy and paste (#335), in metres here too
+    i.dataset.copyPlain = '';
+    i.dataset.copyShown = i.value;
+    if (value !== null && value !== undefined) i.dataset.copyValue = String(value);
     i.onchange = () => { const x = i.value.trim(); if (!x) return onSet(null); const v = Number(x.replace(',', '.')); if (Number.isFinite(v)) onSet(v); };
     return row(label, el('span', { class: 'unit' }, i, el('i', {}, unit)));
   };
@@ -540,7 +544,11 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
     const line = num(label, info && !info.set ? null : roof[key], unit, onSet);
     if (!info) return line;
     const input = line.querySelector('input')!;
-    if (!info.set) input.placeholder = String(info.value);
+    if (!info.set) {
+      input.placeholder = String(info.value);
+      input.dataset.copyShown = input.placeholder;
+      input.dataset.copyValue = String(info.value);
+    }
     mark({ row: line, label, key, raw: ed.raw, vals: line.querySelector<HTMLElement>('.vals')!, inputs: [input], summary: summarize([info]), reset });
     return line;
   };

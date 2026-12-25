@@ -3,7 +3,7 @@
 // (the plot's corner heights, the "falls X m towards ..." slope helper and the list of controls). Every change
 // is one terrain.* command (src/core/ops/terrain.ts) through applyCommands: one undo step.
 
-import { fieldUnit, showLength } from '../core/display-units.ts';
+import { fieldUnit, showLength, saidIn } from '../core/display-units.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { editRefusal, numberField, readNumber, type Refusal } from './controls.ts';
 import type { Editor, Selection } from './editor.ts';
@@ -44,7 +44,7 @@ export function terrainSections(ui: SiteUi, s: Selection, v: any): boolean {
   ui.add(what,
     ui.row(t('Name'), name),
     ui.row(t('Height'), ...numField(Number(v.h), t('Height above the garden\'s level'), `${src}-h`, (n) => typed({ h: n }))),
-    h('div', { class: 'sub' }, t('Metres above the garden\'s level (grade {g} m).', { g: fmt(ed.house?.site.grade ?? 0) }) + (point ? '' : t(' Every point on the line is at this height.'))));
+    h('div', { class: 'sub' }, saidIn(t('Metres above the garden\'s level (grade {g} m).', { g: fmt(ed.house?.site.grade ?? 0) }), [[fmt(ed.house?.site.grade ?? 0), ed.house?.site.grade ?? 0]]) + (point ? '' : t(' Every point on the line is at this height.'))));
   if (point) {
     const at: number[] = Array.isArray(v.at) ? v.at.map(Number) : [0, 0];
     ui.add(t('Where'),
@@ -73,7 +73,7 @@ export function terrainOverview(el: HTMLElement, ed: Editor): void {
   const sec = h('section', { class: 'room-list terrain-ground', 'aria-label': t('Ground') });
   sec.append(h('h4', {}, t('Ground')));
   const corners: number[] | null = Array.isArray(raw?.corners) && raw.corners.length === 4 ? raw.corners.map(Number) : null;
-  sec.append(h('div', { class: 'sub' }, t('Heights in metres above the garden\'s level (grade {g} m) at the plot\'s corners: a plain slope. Points, contour lines and pads: the Terrain tool.', { g: fmt(site.grade) })));
+  sec.append(h('div', { class: 'sub' }, saidIn(t('Heights in metres above the garden\'s level (grade {g} m) at the plot\'s corners: a plain slope. Points, contour lines and pads: the Terrain tool.', { g: fmt(site.grade) }), [[fmt(site.grade), site.grade]])));
   // the four corners, laid out as the plot is: north above south
   const cornerField = (k: number) => {
     const [box, error] = numField(corners?.[k], `${CORNERS[k]} corner height`, `terrain-corner-${CORNERS[k].toLowerCase()}`, (n) => {

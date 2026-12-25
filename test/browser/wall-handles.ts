@@ -63,7 +63,7 @@ try {
   await page.mouse.click(...await at(8, 1.5));
   assert.equal(await selected(), 'main.walls[4]');
   await handles.first().waitFor();
-  assert.equal(await handles.count(), 3, 'two ends and the middle');
+  assert.equal(await handles.count(), 4, 'two ends, the middle and the curve');
   const size = (await centre('to')).width;
   await shot('01-handles');
 

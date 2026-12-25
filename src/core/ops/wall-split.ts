@@ -5,8 +5,9 @@ import { certaintyCheck, type Unlock } from '../certainty.ts';
 import { HouseDocument } from '../document.ts';
 import { defaultOpeningWidth } from '../normalize.ts';
 import type { P2 } from '../spec.ts';
-import { analyzeWalls, type WallGraph } from '../../geom/wall-graph.ts';
-import { openingSrc, splitWall, wallSrc, type Pin } from '../edit-ops.ts';
+import { analyzeWalls, nearestOnSeg, runOf, type WallGraph } from '../../geom/wall-graph.ts';
+import { arcPoint } from '../../geom/arc.ts';
+import { arcOfWall, openingSrc, splitWall, wallSrc, type Pin } from '../edit-ops.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 /** A cut this near a wall's end, or another cut, is that one. */
@@ -26,10 +27,10 @@ function joints(g: WallGraph, wi: number, only?: Set<number>): number[] {
     ...g.tJunctions.filter((t) => t.host.index === wi && skew(t.stem.index) && counts(t.stem.index)).map((t) => t.hostOffset),
     ...g.crossings.flatMap((c) => {
       const other = c.walls[0].index === wi ? c.walls[1] : c.walls[1].index === wi ? c.walls[0] : null;
-      return other && counts(other.index) ? [(c.at[0] - s.a[0]) * s.dir[0] + (c.at[1] - s.a[1]) * s.dir[1]] : [];
+      return other && counts(other.index) ? [nearestOnSeg(s, c.at).u] : [];
     }),
   ].map(r3).sort((a, b) => a - b);
-  return at.filter((u, i) => u > NEAR && u < s.length - NEAR && !(i && u - at[i - 1] <= NEAR));
+  return at.filter((u, i) => u > NEAR && u < runOf(s) - NEAR && !(i && u - at[i - 1] <= NEAR));
 }
 
 /** Cuts wall `wi` at each of `at` (the last first, so the earlier ones keep their places). */
@@ -38,7 +39,8 @@ function cut(doc: HouseDocument, fi: number, wi: number, at: number[], out: Spli
     const raw = doc.raw(), w = raw.floors[fi].walls[wi];
     const [a, b]: P2[] = Array.isArray(w) ? [[+w[0], +w[1]], [+w[2], +w[3]]] : [[+w.from[0], +w.from[1]], [+w.to[0], +w.to[1]]];
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const point: P2 = [r3(a[0] + (b[0] - a[0]) * u / L), r3(a[1] + (b[1] - a[1]) * u / L)];
+    const arc = arcOfWall(w), on = arc && arcPoint(arc, u);
+    const point: P2 = on ? [r3(on[0]), r3(on[1])] : [r3(a[0] + (b[0] - a[0]) * u / L), r3(a[1] + (b[1] - a[1]) * u / L)];
     const openings: any[] = Array.isArray(w) ? [] : w.openings ?? [];
     const j = openings.findIndex((o) => {
       const width = Array.isArray(o.points) ? Math.max(...o.points.map((p: number[]) => +p[0])) : o.width ?? defaultOpeningWidth(raw, raw.floors[fi], o.type ?? 'window');

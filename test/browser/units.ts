@@ -93,6 +93,14 @@ try {
     assert.equal(await thick.getAttribute('aria-invalid'), 'true');
     await thick.press('Escape');
     assert.equal(await yaml(), original);
+    // a size cannot be nothing or less, in any units (#544)
+    for (const text of ['-1', '0']) {
+      await thick.fill(text);
+      await thick.press('Enter');
+      assert.equal(await thick.getAttribute('aria-invalid'), 'true', text);
+      assert.equal(await yaml(), original);
+    }
+    await select('main.walls[0]');
     assert.doesNotMatch((await page.locator('#properties').innerText()).split('Advanced')[0]!.split('ADVANCED')[0]!, METRIC);
 
     if (width === 1280) {

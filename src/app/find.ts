@@ -2,6 +2,7 @@
 // how it was read, asks when it is ambiguous, and lists the matches; choosing one selects it and brings it into view.
 // Rule-based matching (core/spatial-filter.ts, English and Swedish words): no AI, nothing is sent anywhere. The same
 // box is the command palette (#217): matching commands are listed first (command-box.ts), ">" shows commands only.
+import { saidIn } from '../core/display-units.ts';
 import { commandSection, type CommandSource } from './command-box.ts';
 import { addCollection, newId, savedFind } from './collection-data.ts';
 import { collectionsOf } from '../core/collections.ts';
@@ -40,7 +41,7 @@ export function understood(ed: Editor, f: Filter, els: Element[]): string[] {
     ...(x.state ? [t('State: {state}', { state: x.state.map((s) => STATE[s]!).join(', ') })] : []),
     ...(x.place ? [x.place === 'outside' ? t('Outside') : x.place === 'inside' ? t('Inside') : t('On the façade')] : []),
     ...(x.name ? [t('Named {name}', { name: x.name.join(', ') })] : []),
-    ...(x.near ? [t('Within {distance} m of {what}', { distance: x.near.distance ?? 2, what: x.near.target === 'entrance' ? t('the entrance') : named(x.near.target) })] : []),
+    ...(x.near ? [saidIn(t('Within {distance} m of {what}', { distance: x.near.distance ?? 2, what: x.near.target === 'entrance' ? t('the entrance') : named(x.near.target) }), [[x.near.distance ?? 2, x.near.distance ?? 2]])] : []),
     ...(x.with ? [t('Rooms with: {what}', { what: parts(x.with).join(', ') })] : []),
     ...(x.without ? [t('Rooms without: {what}', { what: parts(x.without).join(', ') })] : []),
   ];

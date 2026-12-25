@@ -5,7 +5,7 @@
 
 import { showLength, stepUnit } from '../core/display-units.ts';
 import type { PlanOpening } from './plan-pick.ts';
-import { project, type P, type WallLine } from './snap.ts';
+import { project, wallFrame, wallLength, type P, type WallLine } from './snap.ts';
 
 export interface Dim {
   kind: 'centre' | 'clear' | 'chain' | 'offset';
@@ -36,13 +36,13 @@ function segDist(p: P, a: P, b: P): number {
 
 /** How far the faces of the walls meeting this end reach into the wall, along it. */
 function endCut(w: WallLine, end: P, walls: WallLine[]): number {
-  const L = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]) || 1;
-  const ux = (w.to[0] - w.from[0]) / L, uy = (w.to[1] - w.from[1]) / L;
+  const [ux, uy] = wallFrame(w, end === w.from ? 0 : wallLength(w)).u;
   let cut = 0;
   for (const o of walls) {
-    if (o.src === w.src || segDist(end, o.from, o.to) > TOUCH) continue;
-    const ol = Math.hypot(o.to[0] - o.from[0], o.to[1] - o.from[1]) || 1;
-    const sin = Math.abs(ux * (o.to[1] - o.from[1]) / ol - uy * (o.to[0] - o.from[0]) / ol);
+    if (o.src === w.src) continue;
+    const at = project(end, o), t = Math.max(0, Math.min(at.len, at.t));
+    if (Math.hypot(at.d, at.t - t) > TOUCH) continue;
+    const v = wallFrame(o, t).u, sin = Math.abs(ux * v[1] - uy * v[0]);
     if (sin < 0.2) continue;          // a wall running on in line: no face here
     cut = Math.max(cut, o.thickness / 2 / sin);
   }
@@ -50,7 +50,7 @@ function endCut(w: WallLine, end: P, walls: WallLine[]): number {
 }
 
 export function wallDims(w: WallLine, walls: WallLine[], openings: PlanOpening[] = []): WallDims {
-  const centre = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]);
+  const centre = wallLength(w);
   const start = Math.min(centre, endCut(w, w.from, walls));
   const end = Math.max(start, centre - endCut(w, w.to, walls));
   const chain: WallDims['chain'] = [];
@@ -68,11 +68,12 @@ export function wallDims(w: WallLine, walls: WallLine[], openings: PlanOpening[]
 /** The nearest parallel wall on each side whose length overlaps this one: face to face, at the
  *  three tenths along the overlap. */
 function parallelOffsets(w: WallLine, walls: WallLine[]): Dim[] {
+  if (w.arc) return [];
   const L = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]) || 1;
   const ux = (w.to[0] - w.from[0]) / L, uy = (w.to[1] - w.from[1]) / L;
   const best = new Map<number, { gap: number; t: number; d: number; o: WallLine }>();
   for (const o of walls) {
-    if (o.src === w.src) continue;
+    if (o.src === w.src || o.arc) continue;
     const ol = Math.hypot(o.to[0] - o.from[0], o.to[1] - o.from[1]) || 1;
     if (Math.abs(ux * (o.to[1] - o.from[1]) / ol - uy * (o.to[0] - o.from[0]) / ol) > 0.02) continue;
     const pa = project(o.from, w), pb = project(o.to, w);
@@ -94,9 +95,7 @@ function parallelOffsets(w: WallLine, walls: WallLine[]): Dim[] {
 
 /** A point along the wall at t, shifted s metres to its left. */
 export function alongWall(w: WallLine, t: number, s = 0): P {
-  const L = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]) || 1;
-  const ux = (w.to[0] - w.from[0]) / L, uy = (w.to[1] - w.from[1]) / L;
-  return [w.from[0] + ux * t - uy * s, w.from[1] + uy * t + ux * s];
+  return wallFrame(w, t, s).p;
 }
 
 /** A length as a label: centimetres under 1 m, else metres with two decimals; or the units chosen (#474). */

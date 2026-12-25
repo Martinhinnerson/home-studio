@@ -42,7 +42,7 @@
 .ai-remove { color: var(--danger, #a32b25); }
 @media (max-width: 700px) { .ai-dialog.has-piece .ai-body { grid-template-columns: minmax(0, 1fr); } }
 /* the button and the person's own pieces in the Furniture tab */
-.library .ai-create { width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 10px; padding: 8px; border-radius: 8px; }
+.library .ai-create, .library .own-model { width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 10px; padding: 8px; border-radius: 8px; }
 .library .my-card { position: relative; display: grid; min-width: 0; }
 #panel .library .my-card .my-edit { position: absolute; top: 4px; left: 4px; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; border-radius: 8px; }
 .library .my-edit svg.i { width: 14px; height: 14px; }

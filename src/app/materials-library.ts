@@ -109,12 +109,16 @@ export interface MaterialFieldOptions { id: string; label: string; value: string
 
 /** A material field: the searchable menu of every material, or a typed #rrggbb. Empty is committed as ''. */
 export function materialField(ed: Editor, o: MaterialFieldOptions): Field {
-  return searchMenu({
+  const field = searchMenu({
     ...o,
     named: true,
     items: () => materialItems(ed.raw?.materials ?? {}),
     check: (t) => (!t || /^#[0-9a-f]{6}$/i.test(t) ? '' : `No material "${t}": pick one or type #rrggbb`),
   });
+  field.input.dataset.copy = 'material';                 // copy and paste its value (#335)
+  field.input.dataset.copyValue = o.value;
+  field.input.dataset.copyShown = field.input.value;
+  return field;
 }
 
 /** A new material from the dialog: a free id from its name, and the spec for `materials:`. */

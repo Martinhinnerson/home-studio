@@ -18,7 +18,7 @@ import { extendedWallPlan, planNeedsAsk, trimmedWallPlan } from './room-choices.
 import { roomsFollow } from './room-ask.ts';
 import { ACCENT, polyline, prismEdges, wallPoly } from './overlay.ts';
 import { optionBar, type LengthField } from './option-bar.ts';
-import { dist, project, r3, wallAt, type P, type WallLine } from './snap.ts';
+import { wallShape, dist, project, r3, wallAt, type P, type WallLine } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { FloatInput } from './tool-input.ts';
 import { roomShape, shapeRings } from './tool-logic.ts';
@@ -276,6 +276,7 @@ export class WallEditTool extends Tool {
   private planExtend(w: WallLine, p: P): Plan | null {
     const walls = this.walls, L = dist(w.from, w.to);
     if (L < 1e-6) return null;
+    if (w.arc) return this.blank(p, t('A curved wall cannot be extended. Drag its end instead.'));
     const u: P = [(w.to[0] - w.from[0]) / L, (w.to[1] - w.from[1]) / L];
     const along = (q: P) => (q[0] - w.from[0]) * u[0] + (q[1] - w.from[1]) * u[1];
     /** Where the wall's line meets another's, as metres from its from; null when parallel or past that wall's ends. */
@@ -316,6 +317,7 @@ export class WallEditTool extends Tool {
   }
 
   private planTrim(w: WallLine, p: P): Plan | null {
+    if (w.arc) return this.blank(p, t('A curved wall cannot be trimmed. Drag its end instead.'));
     const pr = project(p, w), tol = this.tolAt(p), L = pr.len;
     if (L < 1e-6 || Math.abs(pr.d) > w.thickness / 2 + tol || pr.t < -tol || pr.t > L + tol) return null;
     const u: P = [(w.to[0] - w.from[0]) / L, (w.to[1] - w.from[1]) / L];
@@ -410,13 +412,13 @@ export class WallEditTool extends Tool {
     const walls = new THREE.Group(), openings = new THREE.Group(), rooms = new THREE.Group();
     for (const w of floorWalls(raw, fi)) {
       if (same.has(`${w.index}:${w.from}:${w.to}`)) continue;
-      walls.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.02), z, z + 0.08, ACCENT));
+      walls.add(prismEdges(wallShape(w, w.thickness + 0.02), z, z + 0.08, ACCENT));
       // a wall where there was none is filled too: a copy, or where it moves to
-      if (!this.allWalls.some((o) => o.index === w.index && onOneLine(o, w))) walls.add(area(wallPoly(w.from, w.to, w.thickness), z + 0.08, ACCENT));
+      if (!this.allWalls.some((o) => o.index === w.index && onOneLine(o, w))) walls.add(area(wallShape(w), z + 0.08, ACCENT));
       else for (const part of added(this.allWalls.find((o) => o.index === w.index)!, w)) walls.add(area(wallPoly(...part, w.thickness + 0.02), z + 0.08, ACCENT));
       for (const o of raw.floors[fi].walls[w.index]?.openings ?? []) {
         const width = +(o.width ?? (o.type === 'door' ? 0.9 : 1.2)), off = +(o.offset ?? 0);
-        openings.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.06, off, off + width), z, z + 0.4, WARN));
+        openings.add(prismEdges(wallShape(w, w.thickness + 0.06, off, off + width), z, z + 0.4, WARN));
       }
     }
     const old = new Map((this.ed.raw.floors[fi].rooms ?? []).map((r: any) => [String(r?.key), JSON.stringify([r?.rects, r?.points])]));

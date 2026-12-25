@@ -164,7 +164,7 @@ try {
   // shortcut id → command id; the rest of the sheet are gestures and keys that mean nothing from a list
   const SAME: Record<string, string> = { furniture: 'tool:furniture', whole: 'whole', surroundings: 'surroundings', fit: 'fit', 'fit-selection': 'frame', 'fit-house': 'fit-house',
     'look:back': 'look-back', 'look:forward': 'look-forward', 'zoom-in': 'zoom-in', 'sel:type': 'sel:type', 'sel:hide': 'hide', 'sel:lock': 'lock', 'sel:restore': 'restore',
-    delete: 'delete', turn: 'turn', 'flip-door': 'flip-hinge', copy: 'copy', duplicate: 'duplicate', open: 'open', save: 'menu-save', undo: 'undo', help: 'help', site: 'site' };
+    delete: 'delete', turn: 'turn', 'flip-door': 'flip-hinge', copy: 'copy', duplicate: 'duplicate', open: 'open', save: 'menu-save', undo: 'undo', help: 'help', site: 'site', xray: 'xray' };
   Object.assign(SAME, { 'view-back': 'camera-back' });
   const NOT_COMMANDS = /^(draw:|bar:|cam:|canvas:|sel:(add|surface|box|next)$|floor$|nudge$|clearance$|deselect$|find$|task$)/;
   for (const s of SHORTCUTS.filter((x) => x.label)) {

@@ -99,6 +99,9 @@ export class ModelBuilder {
     this.worker?.postMessage({ type: 'reset' } satisfies ToWorker);
   }
 
+  /** The house's files are others now (another house, or its new folder). */
+  newFiles(): void { this.worker?.postMessage({ type: 'files' } satisfies ToWorker); }
+
   dispose(): void {
     this.worker?.terminate();
     this.worker = null;

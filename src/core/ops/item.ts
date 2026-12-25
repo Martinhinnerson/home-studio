@@ -20,7 +20,7 @@ const MATERIAL = /^(#[0-9a-fA-F]{6}|[A-Za-z][\w-]*)$/;
 
 /** Keys beyond the common ones that an item may carry, passed through as they are (see docs/format.md, Furniture). */
 export const ITEM_EXTRA_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'r', 'h', 'trunk', 'shape', 'alt', 'greens',
-  'leafy', 'roof', 'rim', 'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'points', 'lamp', 'role',
+  'leafy', 'roof', 'rim', 'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'points', 'lamp', 'role', 'keep_materials',
   // what a thing with an entity is to the viewer (screen, speaker ...), as on a device
   'kind',
   // kitchen run and closet (src/geom/furniture-built-in.ts)
@@ -56,6 +56,8 @@ export interface ItemFields {
 function checkCommon(f: ItemFields) {
   if (f.rot !== undefined && f.rot !== null && !Number.isFinite(f.rot)) throw new OpError('rot is degrees', 'rot');
   if (f.z !== undefined && f.z !== null && !Number.isFinite(f.z)) throw new OpError('z is a height in metres', 'z');
+  const keep = f.extra?.keep_materials;
+  if (keep !== undefined && keep !== null && typeof keep !== 'boolean') throw new OpError('keep_materials is true or false (null removes)', 'keep_materials');
   if (f.size !== undefined && f.size !== null && (!Array.isArray(f.size) || (f.size.length !== 3 && f.size.length !== 2) || !f.size.every((v) => Number.isFinite(v) && v > 0))) throw new OpError('size is [width, depth, height] in metres (the height may be left out)', 'size');
   if (f.material !== undefined && f.material !== null && (typeof f.material !== 'string' || !MATERIAL.test(f.material))) throw new OpError('material is a material id or "#rrggbb"', 'material');
   if (f.entity !== undefined && f.entity !== null && (typeof f.entity !== 'string' || !ENTITY.test(f.entity))) throw new OpError(`entity is an HA entity id like media_player.tv, not ${JSON.stringify(f.entity)}`, 'entity');

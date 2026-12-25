@@ -115,14 +115,16 @@ try {
   await shot('6-change');
   await dialog.locator('button', { hasText: 'Delete' }).click();
   await page.locator('.my-card').waitFor({ state: 'detached' });
+  await page.waitForFunction(() => !document.querySelector('.ai-dialog[open]'));       // it closes just after the card goes
   assert.deepEqual(readdirSync(join(config, 'library')), []);
   assert.equal(await page.locator('[data-recent="mine:hall-shelf"]').count(), 0, 'a deleted piece leaves the row');
 
   // a phone: nothing wider than the screen
   await page.setViewportSize({ width: 375, height: 760 });
   await page.evaluate(() => (document.querySelector('.ai-create') as HTMLButtonElement).click());
-  await dialog.waitFor();
-  assert.equal(await dialog.evaluate((d) => d.scrollWidth > d.clientWidth), false);
+  const again = page.locator('.ai-dialog[open]');
+  await again.waitFor();
+  assert.equal(await again.evaluate((d) => d.scrollWidth > d.clientWidth), false);
   await shot('7-phone');
   assert.deepEqual(errors, []);
   console.log('Create furniture with AI passed');

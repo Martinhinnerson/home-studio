@@ -5,9 +5,11 @@
 import { displayUnits, pairText, showArea, showLength } from '../core/display-units.ts';
 import type { EditCommand } from './commands.ts';
 import { floorSetting, floorWalls } from './edits.ts';
-import { WALL_THICKNESS } from '../core/edit-ops.ts';
-import { DRAW, ACCENT, polyline, prismEdges, wallPoly } from './overlay.ts';
-import { dist, endToCentre, r3, snapAxis, wallAt, type P, type WallLine } from './snap.ts';
+import { bulgeThrough, WALL_THICKNESS } from '../core/edit-ops.ts';
+import { arcOf } from '../geom/arc.ts';
+import type { WallArc } from '../core/spec.ts';
+import { DRAW, ACCENT, polyline, prismEdges } from './overlay.ts';
+import { dist, endToCentre, r3, snapAxis, wallAt, wallFrame, wallLength, wallShape, type P, type WallLine } from './snap.ts';
 import { optionBar } from './option-bar.ts';
 import { guideLayer } from './guide-layer.ts';
 import { axisOnGuide } from './guides.ts';
@@ -24,7 +26,19 @@ import { t, tn } from './i18n.ts';
 
 type Grab =
   | { kind: 'end'; src: string; end: 'from' | 'to'; to: P; detach: boolean }
-  | { kind: 'wall'; src: string; start: P; by: P; detach: boolean };
+  | { kind: 'wall'; src: string; start: P; by: P; detach: boolean }
+  | { kind: 'bend'; src: string; start: P; was: number; bulge: number; detach: boolean };
+
+/** A new line for a wall, with the curve it keeps (its bulge). */
+const lineAt = (w: WallLine, from: P, to: P, bulge = w.arc?.bulge ?? 0): WallLine => {
+  const { arc: _a, ...rest } = w;
+  return { ...rest, from, to, ...(Math.abs(bulge) > 1e-6 && dist(from, to) > 1e-6 ? { arc: arcOf(from, to, bulge) } : {}) };
+};
+
+/** Nothing would change. */
+const unmoved = (g: Grab, w: WallLine): boolean => (g.kind === 'end' ? dist(g.to, w[g.end]) < 1e-6 : g.kind === 'bend' ? Math.abs(g.bulge - g.was) < 1e-6 : Math.hypot(g.by[0], g.by[1]) < 1e-6);
+/** A curved wall's length and radius beside it. */
+const curveText = (arc: WallArc): string => t('{length} · radius {radius}', { length: showLength(arc.length), radius: showLength(arc.radius) });
 
 /** What to tell about drawn walls: the graph's warnings and the joints where a wall stayed whole. */
 const wallNotes = (changes: Record<string, any>[]): string[] => changes.flatMap((c) => [...c.warnings ?? [], ...(c.skipped ?? []).map((s: { wall: string; why: string }) => `${s.wall} stays whole: ${s.why}`)]);
@@ -32,6 +46,7 @@ const wallNotes = (changes: Record<string, any>[]): string[] => changes.flatMap(
 export class WallTool extends Tool {
   get guidance() {
     const n = this.chain.length;
+    if (this.curveEnd) return { step: t('Click a point the curve goes through.'), finish: false, cancel: true };
     return { step: !n ? t('Choose a wall start.') : n === 1 ? t('Pick an end or type a length.') : t('Continue or finish. Drawn walls stay.'),
       finish: n > 1, cancel: n > 0 };
   }
@@ -42,11 +57,16 @@ export class WallTool extends Tool {
   private grab: Grab | null = null;
   /** Where the wall being dragged would be, from and to. */
   preview: [P, P] | null = null;
+  /** ... and its bulge there (0: straight). */
+  previewBulge = 0;
   private outer = false;
   /** Solid-block mode (#87): two clicks, opposite corners, make a block.add rect instead of walls. */
   private block = false;
-  /** Draw mode (#198): Chain (click points) or Rectangle (two corners, four walls). */
-  private drawMode: 'chain' | 'rect' = 'chain';
+  /** Draw mode (#198): Chain (click points), Rectangle (two corners, four walls) or Curve (#543: start, end and a
+   *  point the wall goes through; the next one starts at the end). */
+  private drawMode: 'chain' | 'rect' | 'curve' = 'chain';
+  /** Curve: the end chosen, while the point it goes through is being picked. */
+  private curveEnd: P | null = null;
   private thickness = '';
   private cursor: P | null = null;
   private typed: Draft | null = null;
@@ -63,8 +83,8 @@ export class WallTool extends Tool {
         { value: 'block', label: t('Solid block'), title: t('Two clicks, opposite corners: a solid block (a chimney or closet core), not a ring of walls') }],
       onPick: (v) => { this.outer = v === 'outer'; this.block = v === 'block'; modes.el.hidden = this.block; this.finish(); } });
     const modes = bar.chips({ id: 'wall-modes', label: t('Draw'), value: this.drawMode,
-      options: [{ value: 'chain', label: t('Chain'), title: t('Click points; walls join end to end') }, { value: 'rect', label: t('Rectangle'), title: t('Two clicks, opposite corners: four walls') }],
-      onPick: (v) => { this.drawMode = v as 'chain' | 'rect'; this.finish(); } });
+      options: [{ value: 'chain', label: t('Chain'), title: t('Click points; walls join end to end') }, { value: 'rect', label: t('Rectangle'), title: t('Two clicks, opposite corners: four walls') }, { value: 'curve', label: t('Curve'), title: t('Three clicks: start, end and a point the curved wall goes through') }],
+      onPick: (v) => { this.drawMode = v as 'chain' | 'rect' | 'curve'; this.finish(); } });
     modes.el.hidden = this.block;
     const presets = bar.chips({ id: 'wall-presets', label: t('Thickness'), value: this.thickness,
       options: [{ value: '', label: t('Auto'), title: t('The floor\'s wall thickness') }, ...['0.08', '0.12', '0.2', '0.3'].map((v) => ({ value: v, label: showLength(+v, (m) => `${Math.round(m * 100)} cm`) }))],
@@ -107,6 +127,7 @@ export class WallTool extends Tool {
   /** Drop the pending segment; the walls drawn stay. */
   private finish(): void {
     this.chain = [];
+    this.curveEnd = null;
     this.typed = null;
     clearTimeout(this.timer);
     this.input?.close();
@@ -167,6 +188,7 @@ export class WallTool extends Tool {
   private pending(): [P, P] | null {
     if (!this.chain.length) return null;
     const a = this.chain[this.chain.length - 1];
+    if (this.curveEnd) return [a, this.curveEnd];
     const b = this.typed?.ok ? this.typed.p : this.cursor;
     return b ? this.joined(a, b, !this.typed?.ok) : null;
   }
@@ -200,11 +222,12 @@ export class WallTool extends Tool {
     if (!seg) { this.ov.clear('wall'); return; }
     const [a, b] = seg;
     const thick = this.defaultThickness;
-    const problem = segmentProblem(a, b, this.allWalls);
-    const typed = !!this.typed?.ok;
-    this.ov.set('wall-line', prismEdges(wallPoly(a, b, thick), this.fz, this.fz + 0.05, problem ? ERROR : typed ? ACCENT : DRAW));
-    const L = dist(a, b), deg = ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + 360) % 360;
-    this.ov.tag('wall-len', `${showLength(L)} · ${deg.toFixed(0)}°${typed ? t(' (typed)') : ''}`, this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), 'dim');
+    const bulge = this.curveEnd && this.cursor ? bulgeThrough(a, b, this.cursor) : 0;
+    const problem = bulge ? null : segmentProblem(a, b, this.allWalls);
+    const typed = !!this.typed?.ok && !this.curveEnd, line = lineAt({ src: '', index: -1, from: a, to: b, thickness: thick, outer: false }, a, b, bulge);
+    this.ov.set('wall-line', prismEdges(wallShape(line), this.fz, this.fz + 0.05, problem ? ERROR : typed ? ACCENT : DRAW));
+    const L = wallLength(line), deg = ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + 360) % 360;
+    this.ov.tag('wall-len', line.arc ? curveText(line.arc) : `${showLength(L)} · ${deg.toFixed(0)}°${typed ? t(' (typed)') : ''}`, this.at3(wallFrame(line, L / 2).p), 'dim');
     if (problem) {
       this.ov.clear('wall-join');
       this.ov.note(problem, 'error');
@@ -214,17 +237,17 @@ export class WallTool extends Tool {
     this.timer = setTimeout(() => {
       const now = this.pending();
       if (!now || dist(now[0], a) > 1e-9 || dist(now[1], b) > 1e-9) return;
-      const r = dryRun(this.ed.doc!.toString(), [this.addCmd(a, b)]);
+      const r = dryRun(this.ed.doc!.toString(), [this.addCmd(a, b, bulge)]);
       if (!r.ok) {
         this.ov.clear('wall-join');
-        this.ov.set('wall-line', prismEdges(wallPoly(a, b, thick), this.fz, this.fz + 0.05, ERROR));
+        this.ov.set('wall-line', prismEdges(wallShape(line), this.fz, this.fz + 0.05, ERROR));
         this.ov.note(r.message, 'error');
         return;
       }
       const c = r.changes[0];
       const joins: string[] = c.joins ?? [];
       const g = new THREE.Group();
-      for (const w of this.allWalls) if (joins.includes(w.src)) g.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.04), this.fz, this.fz + 0.08, OK));
+      for (const w of this.allWalls) if (joins.includes(w.src)) g.add(prismEdges(wallShape(w, w.thickness + 0.04), this.fz, this.fz + 0.08, OK));
       this.ov.set('wall-joins', joins.length ? g : null);
       this.ov.tag('wall-join-tag', joins.length ? t('joins {list}', { list: joins.map((s) => s.replace(/^.*\./, '')).join(', ') }) : null, this.at3(b, 0.1), 'ok');
       const warnings = wallNotes([c]);
@@ -232,21 +255,22 @@ export class WallTool extends Tool {
     }, 30);
   }
 
-  private addCmd(a: P, b: P): EditCommand {
+  private addCmd(a: P, b: P, bulge = 0): EditCommand {
     const cmd: EditCommand = { op: 'wall.add', floor: this.floorId, from: a, to: b, split: true };     // walls split where it meets them (#363)
     const t = parseFloat(this.thickness);
     if (t > 0) cmd.thickness = t;
     if (this.outer) cmd.outer = true;
+    if (bulge) cmd.bulge = bulge;
     return cmd;
   }
 
   /** Commit the segment a-b; the chain goes on from b (or ends when b closes it). */
-  private addSegment(a0: P, b0: P, typed = false): boolean {
+  private addSegment(a0: P, b0: P, typed = false, bulge = 0): boolean {
     const [a, b] = this.joined(a0, b0, !typed);
     if (this.chain.length === 1) this.chain[0] = a;
-    const problem = segmentProblem(a, b, this.allWalls);
+    const problem = bulge ? null : segmentProblem(a, b, this.allWalls);
     if (problem) { this.refused(problem); return false; }
-    const changes = this.commit([this.addCmd(a, b)]);
+    const changes = this.commit([this.addCmd(a, b, bulge)]);
     if (!changes) return false;
     const c = changes[0];
     const sel = this.ed.selectionFrom({ src: c.id });
@@ -293,7 +317,21 @@ export class WallTool extends Tool {
       return;
     }
     const a = this.chain[this.chain.length - 1];
+    if (this.curveEnd) {
+      const b = this.curveEnd, bulge = bulgeThrough(a, b, s.p);
+      this.curveEnd = null;
+      this.cursor = s.p;
+      if (!this.addSegment(a, b, true, bulge)) this.curveEnd = b;        // refused: another point
+      return;
+    }
     if (dist(a, s.p) < 0.02) return this.finish();
+    if (this.drawMode === 'curve') {
+      const [a1, b1] = this.joined(a, s.p);
+      if (this.chain.length === 1) this.chain[0] = a1;
+      this.curveEnd = b1;
+      this.input?.close();
+      return this.showPending();
+    }
     this.addSegment(a, s.p);
   }
 
@@ -356,17 +394,20 @@ export class WallTool extends Tool {
   }
 
   /** The same drag, taken on a handle of the selected wall (Select tool, #354). */
-  beginHandle(w: WallLine, part: 'from' | 'to' | 'mid', ev: PointerEvent): boolean {
+  beginHandle(w: WallLine, part: 'from' | 'to' | 'mid' | 'bend', ev: PointerEvent): boolean {
     this.ov.clearNote();
     const p = this.vp.floorPoint(ev);
     if (!p) return false;
     this.pressAlt = ev.altKey;
-    this.grab = part === 'mid' ? { kind: 'wall', src: w.src, start: p, by: [0, 0], detach: ev.altKey }
+    const bulge = w.arc?.bulge ?? 0;
+    this.grab = part === 'bend' ? { kind: 'bend', src: w.src, start: p, was: bulge, bulge, detach: false }
+      : part === 'mid' ? { kind: 'wall', src: w.src, start: p, by: [0, 0], detach: ev.altKey }
       : { kind: 'end', src: w.src, end: part, to: w[part], detach: ev.altKey };
     return true;
   }
 
   private moveCmd(g: Grab): EditCommand {
+    if (g.kind === 'bend') return { op: 'wall.set', wall: g.src, bulge: g.bulge || null };
     const detach = g.detach ? { detach: true } : {};
     return g.kind === 'end'
       ? { op: 'wall.move-end', wall: g.src, end: g.end, at: g.to, ...detach }
@@ -387,6 +428,19 @@ export class WallTool extends Tool {
       g.to = ev.shiftKey ? this.lock(s, ev, other)!.p : this.unsnapped(ev) || (s.kind !== 'grid' && s.kind !== 'none') ? s.p : (snapAxis(other, s.p) as P);
       [f, to] = g.end === 'from' ? [g.to, w0.to] : [w0.from, g.to];
       this.showSnap(s);
+    } else if (g.kind === 'bend') {
+      const p = this.vp.floorPoint(ev);
+      if (!p) return;
+      const u = wallFrame({ from: w0.from, to: w0.to }, 0).u, step = this.ed.gridStep, reach = dist(w0.from, w0.to) / 2;
+      let bulge = g.was + (p[1] - g.start[1]) * u[0] - (p[0] - g.start[0]) * u[1];      // off the straight line, + to the left
+      if (!this.unsnapped(ev)) {
+        const tol = this.tol() / 2;
+        if (Math.abs(bulge) < tol) bulge = 0;                                            // straight
+        else if (Math.abs(Math.abs(bulge) - reach) < tol) bulge = Math.sign(bulge) * reach;      // half a circle
+        else if (step > 0) bulge = Math.round(bulge / step) * step;
+      }
+      g.bulge = r3(bulge);
+      [f, to] = [w0.from, w0.to];
     } else {
       const p = this.vp.floorPoint(ev);
       if (!p) return;
@@ -404,9 +458,11 @@ export class WallTool extends Tool {
       to = [w0.to[0] + d[0], w0.to[1] + d[1]];
     }
     this.preview = [f, to];
-    this.ov.set('move-wall', prismEdges(wallPoly(f, to, w0.thickness), this.fz, this.fz + 0.05, DRAW));
-    const label = g.kind === 'end' ? `${showLength(dist(f, to))}` : displayUnits() === 'm' ? t('moved {d} m', { d: Math.hypot(g.by[0], g.by[1]).toFixed(2) }) : t('moved {length}', { length: showLength(Math.hypot(g.by[0], g.by[1])) });
-    this.ov.tag('move-len', label + (g.detach ? t(' · on its own') : ''), this.at3([(f[0] + to[0]) / 2, (f[1] + to[1]) / 2]), 'dim');
+    const line = lineAt(w0, f, to, g.kind === 'bend' ? g.bulge : undefined);
+    this.previewBulge = line.arc?.bulge ?? 0;
+    this.ov.set('move-wall', prismEdges(wallShape(line), this.fz, this.fz + 0.05, DRAW));
+    const label = g.kind === 'bend' ? line.arc ? curveText(line.arc) : t('straight') : g.kind === 'end' ? `${showLength(wallLength(line))}` : displayUnits() === 'm' ? t('moved {d} m', { d: Math.hypot(g.by[0], g.by[1]).toFixed(2) }) : t('moved {length}', { length: showLength(Math.hypot(g.by[0], g.by[1])) });
+    this.ov.tag('move-len', label + (g.detach ? t(' · on its own') : ''), this.at3(wallFrame(line, wallLength(line) / 2).p), 'dim');
     clearTimeout(this.timer);
     const cmd = this.moveCmd(g);
     this.follows.show([cmd]);
@@ -416,7 +472,7 @@ export class WallTool extends Tool {
 
   /** The walls that follow and the openings that go along, or the command's error. */
   private previewMove(g: Grab, cmd: EditCommand, w0: WallLine): void {
-    const zero = g.kind === 'end' ? dist(g.to, w0[g.end]) < 1e-6 : Math.hypot(g.by[0], g.by[1]) < 1e-6;
+    const zero = unmoved(g, w0);
     if (zero) { this.ov.clear('move-'); this.ov.note(null); return; }
     const r = dryRun(this.ed.doc!.toString(), [cmd]);
     const ruled = r.ok ? followersOf(this.ed.raw, [cmd]) : null;
@@ -439,12 +495,12 @@ export class WallTool extends Tool {
     let nOps = 0;
     for (const w of after) {
       if (!moved.includes(w.src)) continue;
-      if (w.src !== g.src) follow.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.02), this.fz, this.fz + 0.06, OK));
+      if (w.src !== g.src) follow.add(prismEdges(wallShape(w, w.thickness + 0.02), this.fz, this.fz + 0.06, OK));
       const rw = raw.floors[fi].walls[w.index];
       for (const o of Array.isArray(rw) ? [] : rw?.openings ?? []) {
         const width = +(o.width ?? (o.type === 'door' ? 0.9 : 1.2)), off = +(o.offset ?? 0);
         const top = o.type === 'window' ? (o.head ?? f?.head ?? 2.1) : (f?.door_height ?? 2.1);
-        ops.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.06, off, off + width), this.fz, this.fz + Math.min(top, 0.6), WARN));
+        ops.add(prismEdges(wallShape(w, w.thickness + 0.06, off, off + width), this.fz, this.fz + Math.min(top, 0.6), WARN));
         nOps++;
       }
     }
@@ -452,6 +508,7 @@ export class WallTool extends Tool {
     this.ov.set('move-openings', ops.children.length ? ops : null);
     const others = moved.filter((s) => s !== g.src).length;
     const nRooms = this.previewRooms(raw, r.changes[0].rooms ?? []);
+    if (g.kind === 'bend') { this.ov.tag('move-state', nRooms ? tn(nRooms, '{n} room follows', '{n} rooms follow') : null, this.at3(w0.from, 0.1), 'ok'); this.ov.clearNote(); return; }
     this.ov.tag('move-state', [others ? tn(others, '{n} joined wall follows', '{n} joined walls follow') : g.detach ? t('on its own') : t('nothing joined'), nOps ? tn(nOps, '{n} opening goes along', '{n} openings go along') : '', nRooms ? tn(nRooms, '{n} room follows', '{n} rooms follow') : ''].filter(Boolean).join(' · '),
       this.at3(g.kind === 'end' ? g.to : [(w0.from[0] + w0.to[0]) / 2 + g.by[0], (w0.from[1] + w0.to[1]) / 2 + g.by[1]], 0.1), 'ok');
     this.ov.clearNote();
@@ -482,7 +539,7 @@ export class WallTool extends Tool {
     if (!g) return;
     if (!moved) return this.click(ev);
     const w0 = this.walls.find((w) => w.src === g.src);
-    const zero = !w0 || (g.kind === 'end' ? dist(g.to, w0[g.end]) < 1e-6 : Math.hypot(g.by[0], g.by[1]) < 1e-6);
+    const zero = !w0 || unmoved(g, w0);
     if (!zero) this.commit([this.moveCmd(g)]);
     const sel = this.ed.selectionFrom({ src: g.src });
     if (sel) this.ed.select(sel);

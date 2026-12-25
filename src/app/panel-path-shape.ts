@@ -3,6 +3,7 @@
 // list; each drag or value is one step of undo. Slopes, the limit and the "too steep" words are those of the health
 // check (geom/path-profile.ts, #380). The logic is in path-shape-logic.ts.
 
+import { displayUnits, saidIn, showLength } from '../core/display-units.ts';
 import * as THREE from 'three';
 import type { Site, SiteFeature } from '../core/spec.ts';
 import { centreLine, pathProfile, pointAt, widthAt, type GroundFn, type PathProfileReport } from '../geom/path-profile.ts';
@@ -108,7 +109,7 @@ function drawGraph(svg: SVGSVGElement, d: Data, mode: Mode, sc: Scale, sel: numb
     out.push(s_('line', { class: 'grid', x1: L, x2: W - R, y1: sc.y(v), y2: sc.y(v) }));
     out.push(s_('text', { x: L - 4, y: sc.y(v) + 3, 'text-anchor': 'end' }, v.toFixed(1)));
   }
-  for (const s of [0, sc.length / 2, sc.length]) out.push(s_('text', { x: sc.x(s), y: H - 6, 'text-anchor': s === 0 ? 'start' : s === sc.length ? 'end' : 'middle' }, `${round(s, 0.1)} m`));
+  for (const s of [0, sc.length / 2, sc.length]) out.push(s_('text', { x: sc.x(s), y: H - 6, 'text-anchor': s === 0 ? 'start' : s === sc.length ? 'end' : 'middle' }, showLength(s, () => `${round(s, 0.1)} m`)));
   if (d.ground.length) {
     out.push(s_('path', { class: 'soil', d: `${path(sc, d.ground)}L${sc.x(sc.length)} ${H - B}L${sc.x(0)} ${H - B}Z` }));
     out.push(s_('path', { class: 'ground', d: path(sc, d.ground) }));
@@ -201,7 +202,7 @@ export function pathShape(ed: Editor, at: Path): HTMLElement | null {
       const next = preview(f, mode, drag.p.k, drag.s, drag.value);
       drawGraph(svg, dataOf(next, mode, g), mode, sc, drag.p.k);
       mark(ed, next, drag.s ?? drag.p.s);
-      readout.textContent = t('{at} m along it: {value} m', { at: fmt(round(drag.s ?? drag.p.s)), value: fmt(drag.value) });
+      readout.textContent = saidIn(t('{at} m along it: {value} m', { at: fmt(round(drag.s ?? drag.p.s)), value: fmt(drag.value) }), [[fmt(round(drag.s ?? drag.p.s)), drag.s ?? drag.p.s], [fmt(drag.value), drag.value]]);
     });
     svg.addEventListener('pointerup', (e) => {
       if (!drag || e.pointerId !== drag.id) return;
@@ -234,7 +235,7 @@ export function pathShape(ed: Editor, at: Path): HTMLElement | null {
     const report = d.report;
     if (mode === 'height' && report.violations.length) {
       const r = (x: number) => Math.round(x * 10) / 10;
-      const parts = report.violations.map((v) => t(v.slope > 0 ? msg('{slope} % uphill from {from} to {to} m along it') : msg('{slope} % downhill from {from} to {to} m along it'), { slope: r(Math.abs(v.slope)), from: r(v.from), to: r(v.to) }));
+      const parts = report.violations.map((v) => saidIn(t(v.slope > 0 ? msg('{slope} % uphill from {from} to {to} m along it') : msg('{slope} % downhill from {from} to {to} m along it'), { slope: r(Math.abs(v.slope)), from: displayUnits() === 'm' ? r(v.from) : showLength(v.from), to: r(v.to) }), [[r(v.to), v.to]]));
       box.append(h('div', { class: 'err too-steep', role: 'status' }, t('{type} {name} is steeper than its {limit} % limit: {parts}', { type: t(TYPE_NAMES[f.type]), name: f.name, limit: report.violations[0].limit, parts: parts.join('; ') })));
     }
 

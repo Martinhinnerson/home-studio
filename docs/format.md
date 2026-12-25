@@ -797,6 +797,7 @@ furniture:
 | `name` | The thing's name. |
 | `id` | Optional: the thing's stable id (also on devices, lamps and `site.outdoor` entries). Without one it is made from the floor, type and name (`ground:sofa:sofa`; a second sofa named the same on that floor is `ground:sofa:sofa-2`; a garden thing's starts with `site:`), so adding or removing other entries doesn't change it, but renaming does. Ids must be unique in the house. |
 | `model` | Draw it with a model, stretched to `size`: `lib:<id>`, a model from home-studio's model library; `house:<id>`, one of the house's own `models:` (see Models); a [Kenney Furniture Kit](https://kenney.nl/assets/furniture-kit) name (`loungeSofaCorner`, `bedBunk`, `kitchenStove` …); or your own `.glb` file (a path relative to the house file). |
+| `keep_materials` | For a `.glb` or library model: `true` draws the file's own colours (its pictures are not drawn), `false` paints its parts with the thing's materials. Default: `false` for your own `.glb`, what its `model.json` says for a library model. |
 | `facing` | For your own `.glb`: the side its front faces in the file (`s`, the glTF convention, by default). |
 | `style` | `simple` draws the plain built-in shape instead of the library model. |
 | `frame`, `fabric`, `soft`, `metal`, `legs`, `bedding` | Materials for a library model's parts: wood, upholstery, sheets and porcelain, metal. `material` paints the main part. |

@@ -1,6 +1,7 @@
 // Saving a house somewhere else takes its underlay images along (#377). A saved file handle says nothing
 // about its folder, so the person picks that folder once; where the images cannot be copied, they are told.
 import { underlayPathProblem } from '../core/underlay.ts';
+import { safeRelativePath } from '../io/project-deps.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import { canPickDir, dirReader, dirWriter, type Source } from './files.ts';
 import type { Editor } from './editor.ts';
@@ -12,6 +13,13 @@ export function underlayImages(raw: any): string[] {
   return [...new Set<string>(paths)];
 }
 
+/** The files beside the house that go with it: its underlay images and its own .glb models (#343). */
+export function houseFiles(raw: any): string[] {
+  const items = [...(raw?.floors ?? []).flatMap((f: any) => [...(f?.furniture ?? []), ...(f?.devices ?? [])]), ...(raw?.site?.outdoor ?? [])];
+  const models = items.map((x: any) => x?.model).filter((m: unknown): m is string => typeof m === 'string' && /\.glb$/i.test(m) && !/^\w+:/.test(m) && safeRelativePath(m));
+  return [...new Set([...underlayImages(raw), ...models])];
+}
+
 export interface Copied { copied: string[]; failed: { path: string; why: string }[] }
 
 /** Copies the images into `dir`. A file already there with other contents is never overwritten. */
@@ -19,7 +27,7 @@ export async function copyImages(paths: string[], read: ReadFile, dir: FileSyste
   const out: Copied = { copied: [], failed: [] }, there = dirReader(dir), write = dirWriter(dir);
   for (const path of paths) {
     let bytes: Uint8Array;
-    try { bytes = await read(path); } catch { out.failed.push({ path, why: t('the image cannot be read here') }); continue; }
+    try { bytes = await read(path); } catch { out.failed.push({ path, why: t('the file cannot be read here') }); continue; }
     try {
       let old: Uint8Array | null = null;
       try { old = await there(path); } catch (e) { if ((e as Error).name !== 'NotFoundError') throw e; }
@@ -38,11 +46,11 @@ const holds = async (dir: FileSystemDirectoryHandle, file: FileSystemFileHandle)
 
 /** After a save from `before`: where the house went to a new place, see that its underlay images go too. */
 export async function keepUnderlayImages(ed: Editor, before: Source, outcome: 'written' | 'downloaded'): Promise<void> {
-  const source = ed.source, images = underlayImages(ed.doc?.raw());
+  const source = ed.source, images = houseFiles(ed.doc?.raw());
   if (!source) return;
   const list = images.join(', ');
   if (outcome === 'downloaded') {
-    if (images.length) tell(t('The downloaded house file does not include its plan image: {list}. Keep it at that path next to the file, or use File > Export project archive, which includes it.', { list }));
+    if (images.length) tell(t('The downloaded house file does not include its own files: {list}. Keep them at that path next to the file, or use File > Export project archive, which includes them.', { list }));
     return;
   }
   const handle = source.handle;
@@ -55,7 +63,7 @@ export async function keepUnderlayImages(ed: Editor, before: Source, outcome: 'w
 
   const left = t('Not copied. {name} needs {list} in the same folder: copy it there yourself.', { name: source.name, list });
   if (!canPickDir) { tell(left); return; }
-  const dialog = tell(t('Saved {name}. Its plan image is a separate file ({list}). To copy it along, choose the folder you saved {name2} in.', { name: source.name, list, name2: source.name }), t('Not now'));
+  const dialog = tell(t('Saved {name}. Its plan images and models are separate files ({list}). To copy them along, choose the folder you saved {name2} in.', { name: source.name, list, name2: source.name }), t('Not now'));
   const text = dialog.querySelector('p')!, close = dialog.querySelector('button')!;
   const pick = document.createElement('button');
   pick.type = 'button';
@@ -90,7 +98,7 @@ export async function keepUnderlayImages(ed: Editor, before: Source, outcome: 'w
 function tell(message: string, closeLabel = 'OK'): HTMLDialogElement {
   const dialog = document.createElement('dialog'), p = document.createElement('p'), close = document.createElement('button');
   dialog.className = 'underlay-save';
-  dialog.setAttribute('aria-label', t('Plan image'));
+  dialog.setAttribute('aria-label', t('The house\'s files'));
   p.textContent = message;
   p.setAttribute('role', 'status');
   close.type = 'button';

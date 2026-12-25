@@ -1,5 +1,6 @@
+import { wallShape } from './snap.ts';
 import { mountUnits } from './units-setting.ts';      // first: labels and fields are made in the chosen units (#474)
-import { displayUnits, showArea, showLength } from '../core/display-units.ts';
+import { displayUnits, showArea, showLength, saidIn } from '../core/display-units.ts';
 import { showChanges } from './changes.ts';
 import { roomFloorArea } from '../geom/stairwell.ts';
 import './theme.ts';
@@ -42,6 +43,7 @@ import { WallEditTool } from './tool-wall-edit.ts';
 import { RoomSplitTool } from './tool-room-split.ts';
 import { mergeWith, roomsFollow } from './room-ask.ts';
 import { DRAG_TYPE, startMyFurniture } from './library.ts';
+import { ownModels } from './own-model-ui.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { spacingLabel } from './grid.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
@@ -52,6 +54,7 @@ import { removeAt } from './edits.ts';
 import * as files from './files.ts';
 import { Panel, h } from './panel.ts';
 import { makeTools, MoveTool, PaintTool, SelectTool, type Tool } from './tools.ts';
+import { mountXray } from './xray-ui.ts';
 import { Viewport, type ViewMode } from './viewport.ts';
 import { initViews } from './views-panel.ts';
 import { Gesture, HOLD_PX, LONG_PRESS_MS } from './gesture.ts';
@@ -319,6 +322,7 @@ function showDims(): void {
   const mpp = dimsScale = vp.metresPerPixel(), z = vp.floorZ() + 0.03, tick = 5 * mpp;
   const g = new THREE.Group();
   let n = 0;
+  const labels = () => n++;
   const dim = (a: [number, number], b: [number, number], text: string, color: string, cls = 'dim', side = 0, onClick?: () => void) => {
     const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L * tick, ny = dx / L * tick;
     g.add(polyline([[a[0], a[1], z], [b[0], b[1], z]], color));
@@ -326,10 +330,18 @@ function showDims(): void {
     const mid: [number, number, number] = [(a[0] + b[0]) / 2 + Math.sign(side) * nx * 2, (a[1] + b[1]) / 2 + Math.sign(side) * ny * 2, z];
     ed.overlay.label('dim:' + n++, text, mid, { className: cls, span: [[a[0], a[1], z], [b[0], b[1], z]], ...(onClick ? { onClick } : {}) });
   };
+  /** ... from u0 to u1 metres along the wall, s to its left: with the curve of a curved wall (#543). */
+  const run = (u0: number, u1: number, s: number, ...rest: [string, string, string, number, () => void]) => {
+    const { arc } = w, n = arc ? Math.max(2, Math.ceil((u1 - u0) / 0.25)) : 1;
+    if (!arc) return dim(alongWall(w, u0, s), alongWall(w, u1, s), ...rest);
+    const at = (k: number, off = 0): [number, number, number] => [...alongWall(w, u0 + (u1 - u0) * k / n, s + off), z];
+    g.add(polyline(Array.from({ length: n + 1 }, (_, k) => at(k)), rest[1]), polyline([at(0, -tick), at(0, tick)], rest[1]), polyline([at(n, -tick), at(n, tick)], rest[1]));
+    ed.overlay.label('dim:' + labels(), rest[0], at(n / 2, rest[3] * tick * 2), { className: rest[2], span: [at(0), at(n)], onClick: rest[4] });
+  };
   const near = w.thickness / 2 + 16 * mpp, far = w.thickness / 2 + 38 * mpp;
-  dim(alongWall(w, 0, -near), alongWall(w, d.centre, -near), t('centre {length}', { length: lengthLabel(d.centre) }), '#4f5f59', 'dim', -1, type(() => wallLengthSpan(w, walls, false)));
-  dim(alongWall(w, d.start, far), alongWall(w, d.end, far), t('clear {length}', { length: lengthLabel(d.clear) }), '#a0561a', 'dim clear', 1, type(() => wallLengthSpan(w, walls, true)));
-  if (d.chain.length > 1) for (const c of d.chain) dim(alongWall(w, c.a, near), alongWall(w, c.b, near), lengthLabel(c.b - c.a), c.opening === undefined ? '#4f5f59' : '#2c6f80', 'dim', 1, type(() => wallPieceSpan(w, openings, c.a, c.b)));
+  run(0, d.centre, -near, t('centre {length}', { length: lengthLabel(d.centre) }), '#4f5f59', 'dim', -1, type(() => wallLengthSpan(w, walls, false)));
+  run(d.start, d.end, far, t('clear {length}', { length: lengthLabel(d.clear) }), '#a0561a', 'dim clear', 1, type(() => wallLengthSpan(w, walls, true)));
+  if (d.chain.length > 1) for (const c of d.chain) run(c.a, c.b, near, lengthLabel(c.b - c.a), c.opening === undefined ? '#4f5f59' : '#2c6f80', 'dim', 1, type(() => wallPieceSpan(w, openings, c.a, c.b)));
   for (const o of d.offsets) dim(o.a, o.b, lengthLabel(o.length), '#4f5f59');
   ed.overlay.set('dims', g);
 }
@@ -551,6 +563,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]
 // Render (#79): the draft in the shared viewer with simulated states; leaving restores the editor as it was.
 const renderBtn = $<HTMLButtonElement>('#render-button');
 const render = new RenderMode({ ed, el: vpEl, changed: (on) => {
+  if (on) releaseXray();
   renderBtn.classList.toggle('on', on);
   renderBtn.setAttribute('aria-pressed', String(on));
   for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', !on && b.dataset.view === vp.mode);
@@ -608,8 +621,7 @@ function fitSelection(): boolean {
     const w = floorWalls(ed.raw, fi).find(x => x.src === (s.wall ?? s.src));
     if (!w) return false;
     const op = s.kind === 'opening' ? planScene(ed.raw, null, fi).openings.find(o => o.wall === s.wall && o.index === s.index) : null;
-    add(op ? [alongWall(w, op.a, -w.thickness / 2), alongWall(w, op.b, w.thickness / 2)]
-      : [alongWall(w, -w.thickness / 2, -w.thickness / 2), alongWall(w, Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]) + w.thickness / 2, w.thickness / 2)]);
+    add(op ? wallShape(w, w.thickness, op.a, op.b) : wallShape(w));
   } else {
     vp.root.updateMatrixWorld(true);
     const inv = vp.root.matrixWorld.clone().invert();
@@ -699,7 +711,7 @@ function renderFloors(): void {
     el.append(b);
   }
   for (const { f, i } of order) {
-    const b = h('button', { title: t('{id} · z {z} m · floor up, down: PageUp, PageDown', { id: f.id, z: f.z }) }, f.name) as HTMLButtonElement;
+    const b = h('button', { title: saidIn(t('{id} · z {z} m · floor up, down: PageUp, PageDown', { id: f.id, z: f.z }), [[f.z, f.z]]) }, f.name) as HTMLButtonElement;
     b.classList.toggle('on', i === vp.floor && !vp.site && !vp.roof);
     b.setAttribute('aria-pressed', String(i === vp.floor && !vp.site && !vp.roof));
     b.onclick = () => setFloor(i);
@@ -1072,6 +1084,8 @@ vpEl.addEventListener('drop', (ev) => {
   place.click(ev as unknown as PointerEvent);
 });
 
+ownModels(ed, vpEl, (model, at) => { place.chooseFile(model); setTool('place'); place.showAt(at); });      // a .glb of one's own (#343)
+
 // --- keys: the table in shortcuts.ts names them; run() does them --------------------------------------
 function run(id: string, e?: KeyboardEvent): void {
   const [kind, arg] = id.split(':');
@@ -1138,6 +1152,8 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]
   if (s) b.title = tip(b.title.replace(/\s*\([^)]*\)\s*$/, ''), s.id);
 }
 $('#help-button').onclick = () => toggleHelp();
+const releaseXray = mountXray({ vp, button: $<HTMLButtonElement>('#xray'), usable: () => !!ed.doc && !ed.error && !render.active,
+  busy: () => !!downAt || !!tool.guidance?.cancel });
 window.addEventListener('keyup', (e) => {
   if (e.code !== 'Space') return;
   if (spaceHeld) e.preventDefault();
@@ -1377,7 +1393,7 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
     const outcome = await ed.save(as, overwriteVersion === undefined ? undefined :
       (s, text) => files.save(s, text, false, { download: files.download, overwriteVersion }));
     if (outcome === 'written') keepVersion?.();
-    if (source && (outcome === 'written' || outcome === 'downloaded')) void keepUnderlayImages(ed, source, outcome).catch((e) => ed.toast(t('Could not check the plan image: {n}', { n: (e as Error).message })));
+    if (source && (outcome === 'written' || outcome === 'downloaded')) void keepUnderlayImages(ed, source, outcome).catch((e) => ed.toast(t('Could not check the house\'s files: {n}', { n: (e as Error).message })));
     // saved under a new file: that is now the one to reopen
     if (source && outcome === 'written' && ed.source && ed.source.handle !== source.handle && source.label !== PRACTICE_LABEL) void rememberRecent(ed.source).then(recent.fillStart).catch(console.warn);
     if (outcome === 'written') ed.toast(ed.dirty ? t('Saved snapshot. Newer edits are unsaved.') : t('Saved {name}', { name: ed.source!.name }));

@@ -1,6 +1,8 @@
 // The tools' pure logic: numeric draft input (G07), segment checks (W02), opening offsets (W04) and
 // room handles (R05). No DOM, no house document: tested in test/tool-logic.test.ts.
 import { lengthInput } from './length-input.ts';
+import { arcLocal, arcMeets } from '../geom/arc.ts';
+import type { WallArc } from '../core/spec.ts';
 import { t } from './i18n.ts';
 
 export type P = [number, number];
@@ -106,7 +108,11 @@ export function centreOf(at: OffsetAt, width: number, length: number): number {
  *  line. `lo` and `hi` are where the ray meets two horizontal planes (house x, y): in 3D the ray's
  *  track over the floor, so a door is slid by where the pointer is on the wall, not on the floor
  *  behind it (#49). Straight down (lo = hi), or a track along the wall: lo projected. */
-export function alongWallFromRay(lo: P, hi: P, w: { from: P; to: P }): number {
+export function alongWallFromRay(lo: P, hi: P, w: { from: P; to: P; arc?: WallArc }): number {
+  if (w.arc) {                                         // a curved wall: where the ray's track crosses its line, nearest the eye
+    const [p] = dist(lo, hi) > 1e-9 ? arcMeets(w.arc, lo, hi).sort((a, b) => dist(a, lo) - dist(b, lo)) : [];
+    return arcLocal(w.arc, p ?? lo).u;
+  }
   const L = dist(w.from, w.to) || 1e-9;
   const ux = (w.to[0] - w.from[0]) / L, uy = (w.to[1] - w.from[1]) / L;
   const along = (q: P) => (q[0] - w.from[0]) * ux + (q[1] - w.from[1]) * uy;

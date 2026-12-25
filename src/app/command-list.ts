@@ -71,6 +71,7 @@ export const WORDS: Record<string, string> = {
   'camera-forward': 'camera forward|next view|kamera framåt|nästa vy',
   'saved-views': 'saved views|camera|sparade vyer|kamera',
   whole: 'whole walls|full height walls|hela väggar',
+  xray: 'x-ray|xray|see through walls|röntgen|se genom väggar',
   'auto-half-walls': 'auto half walls|cutaway|halva väggar',
   surroundings: 'surroundings|context|omgivning',
   realistic: 'realistic|sun shadows|realistisk|sol skuggor',
@@ -229,6 +230,8 @@ export function commandList(deps: CommandDeps): Command[] {
       key: shortcut ? key(shortcut) : '', words: `${label}|${WORDS[id]}`, reason: noHouse || (b.hidden || b.disabled ? t('Not in this view') : ''),
     });
   }
+  const xray = one<HTMLButtonElement>('#xray')!;               // a command toggles; the key and a press hold
+  add('xray', t('View'), name(xray), () => xray.click(), { key: key('xray'), reason: noHouse || (xray.hidden ? t('Not in this view') : '') });
   const planOnly = vp.mode !== 'plan' || !!one('#plan-layers')?.hidden;
   for (const box of all<HTMLInputElement>('#plan-layers .layer-menu input[type=checkbox]')) {
     const id = `layer:${box.dataset.layer ?? (box.hasAttribute('data-audio-layer') ? 'audio' : 'sections')}`;

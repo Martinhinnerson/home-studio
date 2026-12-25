@@ -1,28 +1,33 @@
-// The Select tool's handles on a selected wall in plan (#354): one at each end and one in the middle.
+// The Select tool's handles on a selected wall in plan (#354): one at each end and one in the middle,
+// and one beside the middle that curves it (#543).
 // Dragging one is the Walls tool's own drag (same snapping, preview, commands and refusals, one undo
 // step); tapping an end takes an exact length, measured from the other end. The handles are HTML, so they
 // keep their size on the screen at any zoom. Locked and hidden walls have none.
 import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
 import { floorWalls } from './edits.ts';
-import type { P, WallLine } from './snap.ts';
+import { arcOf } from '../geom/arc.ts';
+import { readNumber } from './controls.ts';
+import { wallFrame, wallLength, type P, type WallLine } from './snap.ts';
 import { FloatInput } from './tool-input.ts';
 import { parseDraft } from './tool-logic.ts';
 import { toolOverlay } from './tool-overlay.ts';
 import { WallTool } from './tool-walls.ts';
 import { t } from './i18n.ts';
 
-const PARTS = ['from', 'to', 'mid'] as const;
+const PARTS = ['from', 'to', 'mid', 'bend'] as const;
 export type WallPart = (typeof PARTS)[number];
 /** How near a press counts as on a handle, screen pixels: a mouse, and a finger. */
 const REACH = 12, TOUCH_REACH = 24;
+/** The curve handle stands this far to the right of the wall's middle, screen pixels: past its length there. */
+const BESIDE = 52;
 
 export class WallHandles {
   private drag0: WallTool;
   private box: HTMLDivElement;
   private els: Record<WallPart, HTMLDivElement>;
   private input: FloatInput | null = null;
-  private typing: { src: string; end: 'from' | 'to' } | null = null;
+  private typing: { src: string; end: 'from' | 'to' | 'bend' } | null = null;
   private held: { part: WallPart } | null = null;
   private on = false;
 
@@ -64,8 +69,10 @@ export class WallHandles {
   }
 
   private points(w: WallLine): Record<WallPart, P> {
-    const [a, b] = this.drag0.preview ?? [w.from, w.to];
-    return { from: a, to: b, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+    const [a, b] = this.drag0.preview ?? [w.from, w.to], bulge = this.drag0.preview ? this.drag0.previewBulge : w.arc?.bulge ?? 0;
+    const line = { from: a, to: b, ...(Math.abs(bulge) > 1e-6 ? { arc: arcOf(a, b, bulge) } : {}) }, half = wallLength(line) / 2;
+    const beside = (w.thickness / 2 + BESIDE * this.ed.vp.metresPerPixel());
+    return { from: a, to: b, mid: wallFrame(line, half).p, bend: wallFrame(line, half, -beside).p };
   }
 
   private place(): void {
@@ -94,7 +101,7 @@ export class WallHandles {
 
   hover(ev: PointerEvent): boolean {
     const hit = this.under(ev);
-    if (hit) this.ed.vp.el.style.cursor = hit.part === 'mid' ? 'move' : 'grab';
+    if (hit) this.ed.vp.el.style.cursor = hit.part === 'mid' || hit.part === 'bend' ? 'move' : 'grab';
     return !!hit;
   }
 
@@ -134,7 +141,7 @@ export class WallHandles {
     this.ed.vp.requestRender();
   }
 
-  private askLength(end: 'from' | 'to', at: { clientX: number; clientY: number }): void {
+  private askLength(end: 'from' | 'to' | 'bend', at: { clientX: number; clientY: number }): void {
     const w = this.wall();
     if (!w) return;
     this.input ??= new FloatInput(this.ed.vp.el, t('length · 3.5 < 90 · x 2 y 1'), {
@@ -143,12 +150,17 @@ export class WallHandles {
       close: () => { this.typing = null; },
     }, 'wall-length');
     this.typing = { src: w.src, end };
+    this.input.el.placeholder = end === 'bend' ? t('how far the wall curves out · 0.5') : t('length · 3.5 < 90 · x 2 y 1');
     this.input.open('', at);
   }
 
   private typed(text: string) {
     const t = this.typing, w = this.wall();
     if (!t || !w || w.src !== t.src || !text.trim()) return null;
+    if (t.end === 'bend') {
+      const r = readNumber(text, { unit: 'm', required: true });
+      return r.ok ? { ok: true as const, bulge: r.value! } : { ok: false as const, message: r.message };
+    }
     return parseDraft(text, t.end === 'from' ? w.to : w.from, w[t.end]);
   }
 
@@ -157,7 +169,7 @@ export class WallHandles {
     const d = this.typed(text), t = this.typing;
     if (!d || !t) return false;
     if (!d.ok) { this.input?.error(d.message); return false; }
-    if (!this.commit([{ op: 'wall.move-end', wall: t.src, end: t.end, at: d.p }])) {
+    if (!this.commit([t.end === 'bend' ? { op: 'wall.set', wall: t.src, bulge: 'bulge' in d ? d.bulge || null : null } : { op: 'wall.move-end', wall: t.src, end: t.end, at: 'p' in d ? d.p : [0, 0] }])) {
       this.input?.error(toolOverlay(this.ed.vp).noteText ?? 'refused');
       return false;
     }

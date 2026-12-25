@@ -1,6 +1,8 @@
 // What "isolate room" hides (#345): everything but the room, the walls round and in it (their doors and windows
 // go with them) and what stands in it. Pure (no DOM): test/room-isolation.test.ts. The view and the way back are
 // in room-view.ts.
+import type { WallArc } from '../core/spec.ts';
+import { wallFrame, wallLength } from './snap.ts';
 import { uidKey, uids } from '../core/normalize.ts';
 import type { Path } from '../core/document.ts';
 import type { Floor } from '../core/spec.ts';
@@ -14,7 +16,7 @@ const NEAR = 0.12;
 /** A wall runs along an edge when they share at least this much of it: a corner touch is not enough. */
 const SHARED = 0.15;
 
-type Wall = { from: P; to: P; thickness: number };
+type Wall = { from: P; to: P; thickness: number; arc?: WallArc };
 
 /** Does the wall bound the room: along one of its edges, or standing inside it? */
 export function boundsRoom(w: Wall, polys: P[][]): boolean {
@@ -33,7 +35,7 @@ export function boundsRoom(w: Wall, polys: P[][]): boolean {
     if (Math.min(e!, L) - Math.max(s!, 0) > Math.min(SHARED, L / 2)) return true;
   }
   // a partition standing in the room
-  return [0.25, 0.5, 0.75].some((f) => polys.some((q) => insidePoly([w.from[0] + dx * f, w.from[1] + dy * f], q)));
+  return [0.25, 0.5, 0.75].some((f) => polys.some((q) => insidePoly(wallFrame(w, wallLength(w) * f).p, q)));
 }
 
 const middle = (pts: P[]): P => [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];

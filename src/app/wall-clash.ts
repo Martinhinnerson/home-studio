@@ -1,6 +1,7 @@
 // Furniture that a drag puts into a wall (#361): moving a wall, a room, a stair's walls or the furniture itself. Pieces
 // that get into a wall by the drag are outlined in red and named while it lasts, and once more after the release;
 // nothing is refused. What stood in or against a wall before is left out: a wall TV, a built-in cupboard.
+import { wallFrame, wallLength, wallShape } from './snap.ts';
 import { Group } from 'three';
 import { uidKey, uids } from '../core/normalize.ts';
 import { itemCorners } from '../core/ops/select.ts';
@@ -36,14 +37,19 @@ export function piecesOf(raw: any, fi: number, hidden: (id: string) => boolean =
 export function solidWalls(raw: any, fi: number): P[][] {
   const f = raw?.floors?.[fi], out: P[][] = [];
   for (const w of floorWalls(raw, fi)) {
-    const L = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]);
+    const L = wallLength(w);
     if (L < 0.01) continue;
-    const u: P = [(w.to[0] - w.from[0]) / L, (w.to[1] - w.from[1]) / L], h = w.thickness / 2, wall = f.walls[w.index];
+    const wall = f.walls[w.index];
     const gaps = (Array.isArray(wall) ? [] : wall.openings ?? []).filter((o: any) => o?.type === 'door' || o?.type === 'opening')
       .map((o: any): P => [+(o.offset ?? 0), +(o.offset ?? 0) + +(o.width ?? 0.9)]).sort((a: P, b: P) => a[0] - b[0]);
     let from = 0;
     for (const [a, b] of [...gaps, [L, L] as P]) {
-      if (a - from > 0.01) out.push([[from, h], [a, h], [a, -h], [from, -h]].map(([s, d]): P => [w.from[0] + u[0] * s! - u[1] * d!, w.from[1] + u[1] * s! + u[0] * d!]));
+      // a curved wall in short straight pieces: the check is for convex outlines
+      const n = w.arc ? Math.max(1, Math.ceil((a - from) / 0.3)) : 1, straight = { ...w, arc: undefined };
+      if (a - from > 0.01) for (let k = 0; k < n; k++) {
+        const s0 = from + (a - from) * k / n, s1 = from + (a - from) * (k + 1) / n;
+        out.push(n === 1 && !w.arc ? wallShape(straight, w.thickness, s0, s1).reverse() : [wallFrame(w, s0, w.thickness / 2).p, wallFrame(w, s1, w.thickness / 2).p, wallFrame(w, s1, -w.thickness / 2).p, wallFrame(w, s0, -w.thickness / 2).p]);
+      }
       from = Math.max(from, b);
     }
   }

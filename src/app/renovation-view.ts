@@ -1,6 +1,7 @@
 // "Renovation and timeline…" (#436, #450): the plan as it is, what an alternative takes down and what it builds, and
 // the house as it was or will be at a date. A modal view over the editor: nothing here edits the house, its history or
 // its draft, so closing it (Back to editing, Escape) leaves everything as it was.
+import { saidIn } from '../core/display-units.ts';
 import { houseAt, timelineEvents, type HouseAt, type TimelineEvent, type TimelinePhase } from '../core/timeline.ts';
 import type { PhaseMarks } from '../core/renovation.ts';
 import type { Alternative } from '../core/alternatives.ts';
@@ -180,8 +181,8 @@ export async function renovationDialog(ed: Editor): Promise<void> {
       const keys: Record<View, Key[]> = { existing: ['kept'], demolition: ['kept', 'demolished'], proposed: ['kept', idea ? 'proposal' : 'new'] };
       key.replaceChildren(legend(keys[view]));
       const x = r.totals;
-      facts.prepend(h('p', { class: 'reno-totals' }, t('Walls demolished {a} m, new {b} m. Openings removed {c}, added {d}.', {
-        a: meters(x.wallsDemolished.length), b: meters(x.wallsNew.length), c: x.openingsRemoved, d: x.openingsAdded })));
+      facts.prepend(h('p', { class: 'reno-totals' }, saidIn(t('Walls demolished {a} m, new {b} m. Openings removed {c}, added {d}.', {
+        a: meters(x.wallsDemolished.length), b: meters(x.wallsNew.length), c: x.openingsRemoved, d: x.openingsAdded }), [[meters(x.wallsDemolished.length), x.wallsDemolished.length], [meters(x.wallsNew.length), x.wallsNew.length]])));
       facts.append(comparisonTable(text, a, r) ?? '');   // #462: the same layout checks, now and in the alternative
       draw(view === 'existing' ? { house: r.existing, frame: both }
         : view === 'demolition' ? { house: r.existing, frame: both, phase: { view: 'demolition', marks: r.demolish } }

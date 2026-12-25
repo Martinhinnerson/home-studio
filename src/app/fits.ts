@@ -1,6 +1,7 @@
 // "Does it fit?" (#462), the UI for the feasibility checks (#266, #394): a room's "Fit an island…", a door's "Make it
 // wider…", House's "Check the layout" and the table beside a design alternative. Read only until "Place it here" or
 // "Widen the door", each one undo step of the core's own proposed ops. Plain words: fits-logic.ts.
+import { saidIn } from '../core/display-units.ts';
 import { collapsible } from './panel-layout.ts';
 import * as THREE from 'three';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
@@ -263,7 +264,7 @@ export function openWiden(ed: Editor, s: Selection): void {
 
     const shift = r.move!.by;
     const facts = [
-      t('Wall taken out: {length} ({area} m²).', { length: metres(q.removeLength), area: q.removeArea.toFixed(2) }),
+      saidIn(t('Wall taken out: {length} ({area} m²).', { length: metres(q.removeLength), area: q.removeArea.toFixed(2) }), [[q.removeArea.toFixed(2), q.removeArea, 'm²']]),
       ...(q.infillLength > 0.001 ? [t('Part of the old opening to build up: {length}.', { length: metres(q.infillLength) })] : []),
       ...(Math.abs(shift) > 0.001 ? [t('The door moves {length} along the wall to make room.', { length: metres(Math.abs(shift)) })] : []),
       t('Lintel: about {length} long. An assumption: the new opening plus 20 cm of bearing on each side.', { length: metres(q.lintelLength) }),

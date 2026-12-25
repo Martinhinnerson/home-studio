@@ -4,6 +4,7 @@
 
 import { roomOutline } from '../geom/room-geometry.ts';
 import type { Path } from './document.ts';
+import { arcOf } from '../geom/arc.ts';
 import { project, r3, type P, type WallLine } from './snap.ts';
 
 /** What the edits need of a HouseDocument. */
@@ -48,7 +49,8 @@ export function floorWalls(raw: any, fi: number): WallLine[] {
     const outer = !Array.isArray(w) && !!w.outer;
     const thickness = (!Array.isArray(w) && typeof w.thickness === 'number') ? w.thickness
       : floorSetting(raw, fi, outer ? 'outer_wall' : 'wall', outer ? DEF.outer_wall : DEF.wall);
-    out.push({ src: `${id}.walls[${i}]`, index: i, from: l[0], to: l[1], thickness, outer });
+    const bulge = Array.isArray(w) ? 0 : Number(w.bulge ?? 0), curved = Number.isFinite(bulge) && Math.abs(bulge) > 1e-6 && len(l[0], l[1]) > 1e-6;
+    out.push({ src: `${id}.walls[${i}]`, index: i, from: l[0], to: l[1], thickness, outer, ...(curved ? { arc: arcOf(l[0], l[1], bulge) } : {}) });
   });
   return out;
 }

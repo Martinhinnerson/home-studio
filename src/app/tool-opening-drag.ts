@@ -7,8 +7,8 @@ import { lengthsIn, showLength } from '../core/display-units.ts';
 import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
 import { floorSetting, floorWalls } from './edits.ts';
-import { DRAW, polyline, prismEdges, wallPoly } from './overlay.ts';
-import { dist, type P, type WallLine } from './snap.ts';
+import { DRAW, polyline, prismEdges } from './overlay.ts';
+import { wallFrame, wallLength, wallShape, dist, type P, type WallLine } from './snap.ts';
 import { alongWallFromRay, slideCentre } from './tool-logic.ts';
 import { ERROR, toolOverlay, type ToolOverlay } from './tool-overlay.ts';
 import { offsetsOf, openingHost, settleOffset, type OpeningHost, type OpeningValidation } from '../geom/openings.ts';
@@ -98,13 +98,11 @@ export class OpeningSlider {
     const v = h ? h.check({ kind, width, at: { centre } }, ignore !== undefined && ignore >= 0 ? ignore : undefined) : null;
     const ok = !v || v.ok;
     const col = ok ? DRAW : ERROR;
-    this.ov.set('op-ghost', prismEdges(wallPoly(w.from, w.to, w.thickness + 0.06, off, off + width), this.fz + sill, this.fz + head, col));
-    const L = dist(w.from, w.to);
-    const ux = (w.to[0] - w.from[0]) / L, uy = (w.to[1] - w.from[1]) / L;
-    const along = (t: number, out = 0): P => [w.from[0] + ux * t - uy * out, w.from[1] + uy * t + ux * out];
+    this.ov.set('op-ghost', prismEdges(wallShape(w, w.thickness + 0.06, off, off + width), this.fz + sill, this.fz + head, col));
+    const L = wallLength(w), along = (t: number, out = 0): P => wallFrame(w, t, out).p;
     // a door's leaf swung open on the face the pointer is on
     if (kind === 'door' && side) {
-      const k = side > 0 ? 1 : -1, r = width, hinge = along(off, (k * w.thickness) / 2);
+      const k = side > 0 ? 1 : -1, r = width, hinge = along(off, (k * w.thickness) / 2), [ux, uy] = wallFrame(w, off + width / 2).u;
       const pts: [number, number, number][] = [];
       for (let i = 0; i <= 12; i++) {
         const a = (i / 12) * (Math.PI / 2);
@@ -116,9 +114,9 @@ export class OpeningSlider {
     // dimension lines along the face: wall start → opening → wall end
     const face = (w.thickness / 2 + 0.12) * (side < 0 ? -1 : 1), dz = 0.05;
     const dim = (t0: number, t1: number): [number, number, number][] => {
-      const a = along(t0, face), b = along(t1, face), n: P = [-uy * 0.08, ux * 0.08];
-      return [[a[0] - n[0], a[1] - n[1], this.fz + dz], [a[0] + n[0], a[1] + n[1], this.fz + dz], [a[0], a[1], this.fz + dz],
-        [b[0], b[1], this.fz + dz], [b[0] + n[0], b[1] + n[1], this.fz + dz], [b[0] - n[0], b[1] - n[1], this.fz + dz]];
+      const at = (t: number, out = 0): [number, number, number] => [...along(t, face + out), this.fz + dz];
+      const between = w.arc ? Array.from({ length: 15 }, (_, i) => at(t0 + (t1 - t0) * (i + 1) / 16)) : [];
+      return [at(t0, -0.08), at(t0, 0.08), at(t0), ...between, at(t1), at(t1, 0.08), at(t1, -0.08)];
     };
     if (v) {
       const { before, after } = v.sides;
@@ -146,7 +144,7 @@ export class OpeningSlider {
   /** The centre for a pointer `t` along w: the near edge on the grid (unless free), on the wall, and
    *  pulled to the wall's middle within `tol` metres. */
   centreAt(w: WallLine, t: number, width: number, free: boolean, tol = 0): number {
-    const L = dist(w.from, w.to);
+    const L = wallLength(w);
     if (!free && tol > 0 && Math.abs(t - L / 2) <= tol && width <= L) return L / 2;
     const c = slideCentre(L, width, t, free ? 0 : this.ed.gridStep, free);
     // up to the inner face of a joining wall, not the centre line of the joint (#353)

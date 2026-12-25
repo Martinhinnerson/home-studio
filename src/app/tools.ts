@@ -1,4 +1,4 @@
-import { showLength } from '../core/display-units.ts';
+import { showLength, displayUnits, saidIn } from '../core/display-units.ts';
 import { DimensionTool } from './tool-dimension.ts';
 import { GuideTool } from './tool-guides.ts';
 import { DevicesTool } from './tool-devices.ts';
@@ -232,8 +232,9 @@ export class MeasureTool extends Tool {
     }
     if (pts.length < 2) return;
     const a = pts[pts.length - 2], b = pts[pts.length - 1];
-    const text = pts.length > 2 ? t('total {n} m · {n2} parts', { n: total.toFixed(3), n2: pts.length - 1 })
-      : `${total.toFixed(3)} m  (Δx ${Math.abs(b[0] - a[0]).toFixed(2)}, Δy ${Math.abs(b[1] - a[1]).toFixed(2)})`;
+    const text = pts.length > 2 ? saidIn(t('total {n} m · {n2} parts', { n: total.toFixed(3), n2: pts.length - 1 }), [[total.toFixed(3), total]])
+      : displayUnits() === 'm' ? `${total.toFixed(3)} m  (Δx ${Math.abs(b[0] - a[0]).toFixed(2)}, Δy ${Math.abs(b[1] - a[1]).toFixed(2)})`
+        : `${showLength(total)}  (Δx ${showLength(Math.abs(b[0] - a[0]))}, Δy ${showLength(Math.abs(b[1] - a[1]))})`;
     this.ed.overlay.label('tool-measure', text, this.at3(pts.length > 2 ? b : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0.05));
   }
 

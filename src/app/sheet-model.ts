@@ -1,6 +1,7 @@
 // The DOM-free part of the sheet layout (#444): the page's measures, where a new view fits, what a wall face is
 // called, and composeSheet's problems in plain words. sheet-layout.ts is the dialog.
 
+import { showLength } from '../core/display-units.ts';
 import type { SheetSpec, SheetViewSpec } from '../core/sheets.ts';
 import { roomAt } from '../core/sun-study.ts';
 import type { House, P2 } from '../core/spec.ts';
@@ -51,7 +52,7 @@ export function wallChoices(house: House, raw: unknown): WallChoice[] {
     const [x0, y0, x1, y1] = w.rect, off = Math.min(x1 - x0, y1 - y0) / 2 + 0.2, [dx, dy] = step[d.side]!;
     const room = face === 'outer' ? null : roomAt(f, [(x0 + x1) / 2 + dx * off, (y0 + y1) / 2 + dy * off]);
     const where = face === 'outer' ? outside[d.side] : inRoom[d.side];
-    const base = [f.name || f.id, room, `${where}, ${d.length.toFixed(1)} m`].filter(Boolean).join(' · ');
+    const base = [f.name || f.id, room, `${where}, ${showLength(d.length, (m) => `${m.toFixed(1)} m`)}`].filter(Boolean).join(' · ');
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
     return { wall: d.wall, face, floor, label: n > 1 ? `${base} (${n})` : base };

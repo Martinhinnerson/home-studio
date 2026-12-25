@@ -1,0 +1,63 @@
+// A file added to the house from the page: an underlay's image (#224), a model of one's own (#343). It goes beside
+// the house file when the source can write there; otherwise it is served from this page's memory (`Source.held`),
+// and the person is told. Never inside the YAML, and never over a different file.
+import { safeRelativePath } from '../io/project-deps.ts';
+import type { Source } from './files.ts';
+import { t } from './i18n.ts';
+
+/** `base`: "assets/" in a project folder, where the house's files live (#398). */
+export function assetName(dir: string, fileName: string, ext: string, fallback: string, n = 1, base = ''): string {
+  const stem = fileName.replace(/\.[^.]*$/, '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  // a name that reads as a credential would be left out of project archives
+  const name = stem && !/(^|-)(token|tokens|secret|secrets|credential|credentials|password|passwords)(-|$)/.test(stem) ? stem : fallback;
+  return `${base}${dir}/${name}${n > 1 ? `-${n}` : ''}.${ext}`;
+}
+
+const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** Where a file of that name goes: the first free path, or the one that already has these bytes. */
+export async function freePath(source: Source, dir: string, fileName: string, ext: string, fallback: string, bytes: Uint8Array): Promise<{ path: string; existing: boolean }> {
+  for (let n = 1; ; n++) {
+    const path = assetName(dir, fileName, ext, fallback, n, source.project ? 'assets/' : '');
+    if (!safeRelativePath(path)) throw new Error(`cannot store ${path}`);
+    let at: Uint8Array | null = null;
+    try { at = await source.readFile(path); } catch { /* free */ }
+    if (!at) return { path, existing: false };
+    if (same(at, bytes)) return { path, existing: true };
+    if (n > 99) throw new Error(t('too many files of that name in {dir}/', { dir }));
+  }
+}
+
+const served = new WeakMap<Source, Map<string, Uint8Array>>();
+/** Whether `path` is only in this page (served, and never written). */
+export const inMemory = (source: Source, path: string): boolean => !!served.get(source)?.has(path);
+
+/** Serve `bytes` as `path` from this source, so that it shows. Its path is not used again for other bytes. */
+export function serve(source: Source, path: string, bytes: Uint8Array): void {
+  let files = served.get(source);
+  if (!files) {
+    files = new Map();
+    served.set(source, files);
+    const read = source.readFile, mine = files;
+    source.readFile = async (p) => mine.get(p) ?? read(p);
+  }
+  files.set(path, bytes);
+}
+
+export interface Stored { path: string; written: boolean; why?: string }
+
+/** Write it beside the house; where that cannot be done it is held in memory and goes with a project archive. */
+export async function keep(source: Source, path: string, bytes: Uint8Array, fileName: string): Promise<Stored> {
+  let why: string | undefined;
+  if (source.writeFile) {
+    try {
+      await source.writeFile(path, bytes);
+      served.get(source)?.delete(path);
+      delete source.held?.[path];
+      return { path, written: true };
+    } catch (e) { why = (e as Error).message; }
+  }
+  (source.held ??= {})[path] = fileName;
+  serve(source, path, bytes);
+  return { path, written: false, why };
+}

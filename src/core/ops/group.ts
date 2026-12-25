@@ -10,6 +10,7 @@ import { ensureStableId, stableIds } from '../stable-ids.ts';
 import { DOMAINS, ENTITY_ID } from '../../ha/match.ts';
 import { roomGeometry } from '../../geom/room-geometry.ts';
 import { roomAt } from '../../ha/match.ts';
+import { lampPairs } from './rest.ts';
 import * as ops from '../edit-ops.ts';
 
 const { OpError } = ops;
@@ -62,6 +63,13 @@ function targets(raw: any, refs: unknown, field = 'refs'): GroupTarget[] {
   for (const r of refs) {
     const t = groupTarget(raw, r), key = t.path.join('/');
     if (!seen.has(key)) { seen.add(key); out.push(t); }
+  }
+  // a lamp drawn as a model is two entries: its light goes along (#545)
+  const pairs = out.some((t) => t.list === 'furniture') ? lampPairs(raw) : null;
+  if (pairs?.size) for (const t of [...out]) {
+    const pair = t.list === 'furniture' && t.path[0] === 'floors' ? pairs.get(uids(raw).get(uidKey(String(raw.floors[t.path[1] as number].id), 'furniture', t.path[3] as number))!) : undefined;
+    const light = pair && groupTarget(raw, pair.lampId), key = light?.path.join('/') ?? '';
+    if (light && !seen.has(key)) { seen.add(key); out.push(light); }
   }
   return out;
 }

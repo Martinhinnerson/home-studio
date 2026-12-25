@@ -4,7 +4,8 @@
 // ends. A full-height opening leaves a gap between adjacent segments.
 import type { P2, Wall } from '../core/spec.ts';
 import { openingSpan, resolveOpening, wallFrame, type FloorHeights } from './openings.ts';
-import { analyzeWalls, cross2, nearestOnSeg, refOf, type WallGraph, type WallRef } from './wall-graph.ts';
+import { arcFrame } from './arc.ts';
+import { analyzeWalls, cross2, nearestOnSeg, refOf, runOf, type WallGraph, type WallRef } from './wall-graph.ts';
 
 export type FaceSide = 'n' | 's' | 'e' | 'w' | 'left' | 'right';
 
@@ -46,9 +47,10 @@ function cutsOf(g: WallGraph, index: number, side: FaceSide): Cut[] {
   if (!s || s.length <= tol) return [];
   const N = sideNormal(s.dir, side);
   const out: Cut[] = [];
-  const inside = (u: number) => u > tol && u < s.length - tol;
+  const inside = (u: number) => u > tol && u < runOf(s) - tol;
   const dot = (p: P2, q: P2) => p[0] * q[0] + p[1] * q[1];
-  for (const o of g.segments) {
+  if (!s.arc) for (const o of g.segments) {         // (a curved wall is cut at its joints below)
+    if (o.arc) continue;
     if (o.index === index || o.length <= tol) continue;
     if (Math.abs(cross2(s.dir, o.dir)) < 1e-6) continue;           // parallel: never meets the face across it
     for (const [p, q] of [[o.a, o.b], [o.b, o.a]] as [P2, P2][]) {
@@ -66,12 +68,13 @@ function cutsOf(g: WallGraph, index: number, side: FaceSide): Cut[] {
   for (const t of g.tJunctions) {
     if (t.host.index !== index) continue;
     const o = g.segments[t.stem.index], far = t.end === 'from' ? o.b : o.a;
-    if (dot([far[0] - t.at[0], far[1] - t.at[1]], N) > tol && inside(t.hostOffset)) out.push({ u: t.hostOffset, by: t.stem });
+    const n = s.arc ? sideNormal(arcFrame(s.arc, t.hostOffset).t, side) : N;
+    if (dot([far[0] - t.at[0], far[1] - t.at[1]], n) > tol && inside(t.hostOffset)) out.push({ u: t.hostOffset, by: t.stem });
   }
   for (const c of g.crossings) {
     const k = c.walls.findIndex((r) => r.index === index);
     if (k < 0) continue;
-    const u = (c.at[0] - s.a[0]) * s.dir[0] + (c.at[1] - s.a[1]) * s.dir[1];
+    const u = nearestOnSeg(s, c.at).u;
     if (inside(u)) out.push({ u, by: c.walls[1 - k] });
   }
   out.sort((p, q) => p.u - q.u);
@@ -101,7 +104,7 @@ export function faceCuts(walls: readonly Wall[], index: number, side: FaceSide, 
 
 /** A face's solid segments, from the wall's `from` to its `to`. */
 export function faceSegments(walls: readonly Wall[], index: number, side: FaceSide, floor: FloorHeights, graph: WallGraph = analyzeWalls(walls)): FaceSegment[] {
-  const length = round(graph.segments[index].length);
+  const length = round(runOf(graph.segments[index]));
   const cuts = cutsOf(graph, index, side);
   const gaps = gapsOf(walls[index], floor, index);
   const edges: Cut[] = [{ u: 0, by: null }, ...cuts, { u: length, by: null }];
@@ -119,7 +122,7 @@ export function faceSegments(walls: readonly Wall[], index: number, side: FaceSi
 
 /** The solid segment containing an offset, including a jamb when the point is exactly on its edge. */
 export function faceSegmentAt(walls: readonly Wall[], index: number, side: FaceSide, u: number, floor: FloorHeights, graph: WallGraph = analyzeWalls(walls)): FaceSegment | undefined {
-  const at = round(Math.max(0, Math.min(graph.segments[index].length, u)));
+  const at = round(Math.max(0, Math.min(runOf(graph.segments[index]), u)));
   const all = faceSegments(walls, index, side, floor, graph);
   return all.find((s) => at >= s.a && at < s.b) ?? all.find((s) => at === s.b);
 }

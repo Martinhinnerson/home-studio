@@ -216,7 +216,7 @@ describe('underlay images in a folder on disk', () => {
       expect(new Uint8Array(read(join(root, 'to/references/plan.png')))).toEqual(bytes);
       const taken = await copyImages(['references/plan.png', 'gone.png'], from, diskDir(join(root, 'taken')));
       expect(taken.copied).toEqual([]);
-      expect(taken.failed.map((f) => f.why)).toEqual(['a different file of that name is already there', 'the image cannot be read here']);
+      expect(taken.failed.map((f) => f.why)).toEqual(['a different file of that name is already there', 'the file cannot be read here']);
       expect(read(join(root, 'taken/references/plan.png'), 'utf8')).toBe('mine');
     } finally { rmSync(root, { recursive: true, force: true }); }
   });

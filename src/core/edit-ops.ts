@@ -5,12 +5,13 @@
 // Identity: a wall is "<floor>.walls[i]", an opening "<floor>.walls[i].openings[j]" with j its YAML
 // index (openings are appended, never re-sorted), a room its key. Opening checks rebuild the wall's
 // ops in YAML order, so geom/openings.ts' `ignore` and indexes are YAML indexes here.
-import { arcOf, arcPoint } from '../geom/arc.ts';
+import { lampPairs } from './ops/rest.ts';
+import { arcLocal, arcOf, arcPoint } from '../geom/arc.ts';
 import { lightingProblem } from '../geom/photometry.ts';
 import type { HouseDocument, Path } from './document.ts';
 import { DEFAULTS, HouseError, defaultOpeningWidth, uidKey, uids } from './normalize.ts';
-import type { House, Opening, P2, Wall } from './spec.ts';
-import { analyzeWalls } from '../geom/wall-graph.ts';
+import type { House, Opening, P2, Wall, WallArc } from './spec.ts';
+import { analyzeWalls, runOf } from '../geom/wall-graph.ts';
 import { faceSegmentAt, type FaceSide } from '../geom/face-segment.ts';
 import { paintFace, type FaceValue } from '../geom/face-paint.ts';
 import { openingSpan, placeOpening, resolveOpening, solidSpans, validateOpening, wallFrame, type FloorHeights, type OpeningIssue } from '../geom/openings.ts';
@@ -428,7 +429,7 @@ export function moveWalls(doc: HouseDocument, fi: number, wis: number[], by: P2,
     const [a, b] = line(walls[wi]);
     const L = dist(a, b), dir: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
     const across = by[0] * -dir[1] + by[1] * dir[0], shift: P2 = [-dir[1] * across, dir[0] * across];
-    const moved: [P2, P2] = [add(a, by), add(b, by)];
+    const moved: [P2, P2] = [add(a, by), add(b, by)], arc = arcOfWall(walls[wi]);
     walls.forEach((w, k) => {
       if (stay.has(k)) return;
       const [p, q] = line(w);
@@ -439,6 +440,11 @@ export function moveWalls(doc: HouseDocument, fi: number, wis: number[], by: P2,
           const s = slid.get(String(dist(e, a) < 0.005 ? a : b));
           if (s) to(s); else if (!held.some((h) => dist(h, e) < 0.005)) set(by);
           stems.delete(`${k}:${end}`);
+          continue;
+        }
+        if (arc) {                                     // a wall ending on a curved one goes along with it
+          const at = arcLocal(arc, e);
+          if (Math.abs(at.v) < 0.005 && at.u > 0 && at.u < arc.length && !moves.get(k)?.[end]) stems.set(`${k}:${end}`, () => set(by));
           continue;
         }
         const u = (e[0] - a[0]) * dir[0] + (e[1] - a[1]) * dir[1], d = Math.abs((e[0] - a[0]) * dir[1] - (e[1] - a[1]) * dir[0]);
@@ -589,7 +595,7 @@ export function paintWall(doc: HouseDocument, t: WallT, side: string, material: 
   const index = walls.findIndex((x) => x.src === src);
   if (index < 0) throw new OpError(`there is no wall ${src}`, 'wall');
   const graph = analyzeWalls(walls);
-  const len = graph.segments[index].length;
+  const len = runOf(graph.segments[index]);
   const seg = at === null ? { a: 0, b: len, length: len, whole: true } : faceSegmentAt(walls, index, side as FaceSide, at, floor, graph);
   if (!seg) throw new OpError("There is no wall face at this offset", "at");
   if (Array.isArray(w)) { const [a, b] = line(w); doc.set(path, { from: a, to: b }); w = { from: a, to: b }; }
@@ -812,9 +818,17 @@ function check(doc: HouseDocument, t: WallT, cand: { kind: Opening['kind']; offs
 function offsetFor(at: At, width: number, length: number): number {
   return r3('centre' in at ? at.centre - width / 2 : 'fromStart' in at ? at.fromStart : length - at.fromEnd - width);
 }
-function wallLength(doc: HouseDocument, t: WallT) {
-  const [a, b] = line(doc.raw().floors[t.fi].walls[t.wi]);
-  return dist(a, b);
+/** A wall's arc as the file has it (#476), or null for a straight one. */
+export function arcOfWall(w: any): WallArc | null {
+  const bulge = isObj(w) ? Number(w.bulge ?? 0) : 0;
+  if (!Number.isFinite(bulge) || Math.abs(bulge) < 1e-6) return null;
+  const [a, b] = line(w);
+  return dist(a, b) > 1e-6 ? arcOf(a, b, bulge) : null;
+}
+/** How long a wall is along its centre line. */
+export function wallLength(doc: HouseDocument, t: WallT) {
+  const w = doc.raw().floors[t.fi].walls[t.wi], [a, b] = line(w);
+  return arcOfWall(w)?.length ?? dist(a, b);
 }
 
 export function addOpening(doc: HouseDocument, t: WallT, kind: Opening['kind'], at: At, f: OpeningFields = {}) {
@@ -1139,8 +1153,10 @@ export function copyItem(doc: HouseDocument, uid: string, to: { at: P2 } | { by:
   if (blocking.length && !dropRefs) {
     throw new OpError(`copying '${uid}' would duplicate ${blocking.map((r) => `${r.ref} (${r.at})`).join(', ')}; pass drop_refs: true to leave them off the copy`, 'drop_refs');
   }
+  const lamp = lampPairs(doc.raw()).get(uid)?.lamp;       // a lamp drawn as a model: its light comes too (#545)
   const copy: Record<string, any> = structuredClone(item);
   for (const r of blocking) delete copy[r.at.slice(r.at.lastIndexOf('.') + 1)];
+  if (lamp?.entity && copy.lamp === lamp.entity) delete copy.lamp;      // another lamp is another light
   delete copy.confirmed; delete copy.guessed; delete copy.provenance;   // a copy is a new thing nobody has measured (#362): unmarked
   if (copy.id !== undefined && copy.id !== null && copy.id !== '') {
     const taken = new Set(uids(doc.raw()).values());
@@ -1159,7 +1175,16 @@ export function copyItem(doc: HouseDocument, uid: string, to: { at: P2 } | { by:
   if (!place) throw new OpError('this item has no position to copy to', 'id');
   const at: P2 = 'at' in to ? to.at : [place[0] + to.by[0], place[1] + to.by[1]];
   doc.moveItem(id, rp(at));
-  return { id, from: uid, ...(blocking.length ? { refs: blocking.map((r) => ({ ...compactRef(r), effect: 'dropped' })) } : {}) };
+  const light = lamp && path[2] === 'furniture' ? copyLight(doc, path[1] as number, lamp, rp(at)) : undefined;
+  return { id, from: uid, ...(light ? { light } : {}), ...(blocking.length ? { refs: blocking.map((r) => ({ ...compactRef(r), effect: 'dropped' })) } : {}) };
+}
+
+/** A light like `lamp` in a copy of the model it is drawn with: no entity, no id of its own. */
+function copyLight(doc: HouseDocument, fi: number, lamp: Record<string, any>, at: P2): string {
+  const { id: _id, entity: _entity, confirmed: _c, guessed: _g, provenance: _p, ...light } = structuredClone(lamp);
+  const n = (doc.raw().floors[fi].lamps ?? []).length;
+  doc.insert(['floors', fi, 'lamps'], n, { ...light, points: [[...at, ...lamp.points[0].slice(2)]] });
+  return uids(doc.raw()).get(uidKey(String(doc.raw().floors[fi].id), 'lamps', n))!;
 }
 
 /** Delete an item; one with an HA entity or sensor needs dropRefs. */

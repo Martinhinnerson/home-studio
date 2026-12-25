@@ -193,6 +193,7 @@ try {
 
   // a history folder that cannot be written: the save works, and the dialog says why nothing was kept
   await write(page, 'broken/house.yaml', Buffer.from(house('Broken')));
+  await write(page, 'broken/models/table.glb', glb);
   await write(page, 'broken/house.history', Buffer.from('in the way'));
   await openFolder(page, 'broken', 'broken/house.yaml');
   await rename(page, 'Broken two');
@@ -209,6 +210,7 @@ try {
   // a project folder keeps them in history/
   await write(page, 'Proj.hstudio/project.yaml', Buffer.from('format: home-studio-project\nversion: 1\nid: abc\nname: Proj\n'));
   await write(page, 'Proj.hstudio/house.yaml', Buffer.from(house('Proj')));
+  await write(page, 'Proj.hstudio/models/table.glb', glb);
   await write(page, 'Proj.hstudio/alts/a.yaml', Buffer.from('name: a\n'));
   await openFolder(page, 'Proj.hstudio', 'Proj');
   await versions(page);

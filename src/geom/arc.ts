@@ -60,6 +60,17 @@ export function arcLocal(arc: WallArc, p: P2): { u: number; v: number } {
   return { u, v: sg < 0 ? r - arc.radius : arc.radius - r };
 }
 
+/** Where the endless line from a towards b meets the arc's centre line, in that order along it. */
+export function arcMeets(arc: WallArc, a: P2, b: P2): P2[] {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+  const m = (arc.centre[0] - a[0]) * u[0] + (arc.centre[1] - a[1]) * u[1];
+  const off = Math.hypot(a[0] + u[0] * m - arc.centre[0], a[1] + u[1] * m - arc.centre[1]);
+  if (off > arc.radius) return [];
+  const h = Math.sqrt(arc.radius ** 2 - off ** 2);
+  return [m - h, m + h].map((s): P2 => [a[0] + u[0] * s, a[1] + u[1] * s])
+    .filter((p) => { const l = arcLocal(arc, p); return Math.abs(l.v) < 0.005 && l.u > -0.01 && l.u < arc.length + 0.01; });
+}
+
 /** Stations along the arc (0 .. length, both ends included) no further apart than keeps a straight piece
  *  within tol of the arc at the radius reach (the far face), plus the given ones. */
 export function arcStations(arc: WallArc, tol = ARC_TOL, reach = 0, extra: number[] = []): number[] {

@@ -6,7 +6,7 @@ import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
 import { openingAt } from './edits.ts';
 import { optionBar } from './option-bar.ts';
-import { dist, faceSide, project, wallAt, type WallLine } from './snap.ts';
+import { wallLength, faceSide, project, wallAt, type WallLine, wallFrame } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { FloatInput } from './tool-input.ts';
 import { centreOf, parseOffset, type OffsetAt } from './tool-logic.ts';
@@ -33,8 +33,7 @@ export function wallHit(ed: Editor, ev: PointerEvent | MouseEvent, walls: WallLi
     const own = w && walls.find((x) => x.src === w.wall.src);
     if (own) {
       const q: [number, number] = [hit.point[0], hit.point[1]];
-      const L = dist(own.from, own.to) || 1;
-      const across = (hit.normal[1] * (own.to[0] - own.from[0]) - hit.normal[0] * (own.to[1] - own.from[1])) / L;
+      const u = wallFrame(own, project(q, own).t).u, across = hit.normal[1] * u[0] - hit.normal[0] * u[1];
       const near = ed.vp.floorPoint(ev, hit.point[2] + 1);       // up the ray: towards the camera
       const d = Math.abs(across) > 0.5 ? across : near ? project(near, own).d : project(q, own).d;
       return { wall: own, t: project(q, own).t, side: sideOf(own, d) };
@@ -118,7 +117,7 @@ export class OpeningTool extends Tool {
       return;
     }
     this.vp.el.style.cursor = '';
-    const L = dist(h.wall.from, h.wall.to), width = Math.min(this.widthFor(), L);
+    const L = wallLength(h.wall), width = Math.min(this.widthFor(), L);
     const centre = this.slider.centreAt(h.wall, h.t, width, ev.altKey, this.tol(10));
     this.spot = { src: h.wall.src, centre, side: h.side };
     this.preview(h.wall, centre, width, this.kind, undefined, h.side);
@@ -154,7 +153,7 @@ export class OpeningTool extends Tool {
     const raw = this.ed.doc!.get(this.ed.doc!.pathOf(h.wall.src)) as any;
     const j = openingAt(raw, h.t);
     if (j >= 0) return this.ed.select(this.ed.openingSel(h.wall.src, j));
-    const L = dist(h.wall.from, h.wall.to), width = Math.min(this.widthFor(), L);
+    const L = wallLength(h.wall), width = Math.min(this.widthFor(), L);
     this.add(h.wall.src, { centre: +this.slider.centreAt(h.wall, h.t, width, ev.altKey, this.tol(10)).toFixed(3) }, width, h.side);
   }
 
@@ -166,7 +165,7 @@ export class OpeningTool extends Tool {
     if (openingAt(raw, h.t) >= 0) return t('There is already an opening here.');
     const was = this.kind;
     this.kind = kind;
-    const width = Math.min(this.widthFor(kind), dist(h.wall.from, h.wall.to));
+    const width = Math.min(this.widthFor(kind), wallLength(h.wall));
     this.ov.clearNote();
     const ok = this.add(h.wall.src, { centre: +this.slider.centreAt(h.wall, h.t, width, false, this.tol(10)).toFixed(3) }, width, h.side);
     this.kind = was;
@@ -178,9 +177,7 @@ export class OpeningTool extends Tool {
     // a door opens towards the side it was added from
     const w = this.walls.find((x) => x.src === src);
     if (this.kind === 'door' && side && w) {
-      const L = dist(w.from, w.to) || 1, mid: [number, number] = [(w.from[0] + w.to[0]) / 2, (w.from[1] + w.to[1]) / 2];
-      const n: [number, number] = [-(w.to[1] - w.from[1]) / L, (w.to[0] - w.from[0]) / L];
-      (cmd as any).door = { opens: faceSide([mid[0] + n[0] * side, mid[1] + n[1] * side], w) };
+      (cmd as any).door = { opens: faceSide(wallFrame(w, wallLength(w) / 2, side * 0.1).p, w) };
     }
     return cmd;
   }
@@ -223,7 +220,7 @@ export class OpeningTool extends Tool {
       return { w, width, kind, move: { j: sel.j, ops: this.slider.opsIndex(sel.src, sel.j) } };
     }
     const w = this.spot && this.walls.find((x) => x.src === this.spot!.src);
-    return w ? { w, width: Math.min(this.widthFor(), dist(w.from, w.to)), kind: this.kind } : null;
+    return w ? { w, width: Math.min(this.widthFor(), wallLength(w)), kind: this.kind } : null;
   }
 
   private typedPreview(text: string): void {
@@ -232,7 +229,7 @@ export class OpeningTool extends Tool {
     const r = parseOffset(text);
     if (!r.ok) { this.input?.error(r.message); return; }
     this.input?.error(null);
-    this.preview(t.w, centreOf(r.at, t.width, dist(t.w.from, t.w.to)), t.width, t.kind, t.move?.ops);
+    this.preview(t.w, centreOf(r.at, t.width, wallLength(t.w)), t.width, t.kind, t.move?.ops);
   }
 
   private typedEnter(text: string): boolean {

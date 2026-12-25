@@ -1,11 +1,12 @@
 // What a typed length on the plan changes (#453): which dimension.edit (#208) a clicked figure stands for,
 // which ends can stay, a trial on a copy of the house, and the refusals in plain words. DOM-free.
+import { showArea } from '../core/display-units.ts';
 import { evalLength } from '../core/length-expr.ts';
 import { HouseDocument } from '../core/document.ts';
 import { constraintSnap, enforceConstraints } from '../core/constraints.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { wallDims } from './plan-dims.ts';
-import { project, type WallLine } from './snap.ts';
+import { project, wallFrame, type WallLine } from './snap.ts';
 import type { PlanOpening } from './plan-pick.ts';
 import { t } from './i18n.ts';
 
@@ -38,7 +39,7 @@ export interface LengthSpan {
 export type SpanOr = LengthSpan | { refused: string };
 
 const lerp = (a: P, b: P, k: number): P => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
-const along = (w: WallLine, u: number): P => lerp(w.from, w.to, u / (Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]) || 1));
+const along = (w: WallLine, u: number): P => wallFrame(w, u).p;
 
 /** Start, centre and end of a span that one command moves; `flipped`: the command's start is at b. */
 function threeWay(a: P, b: P, base: Record<string, unknown>, flipped = false): LengthChoice[] {
@@ -215,7 +216,7 @@ export function followLine(preview: Record<string, any>, name: (key: string) => 
   const sized = rooms.filter((r) => r.area && Math.abs(r.area[1] - r.area[0]) >= 0.005);
   const parts: string[] = [];
   if (sized.length) {
-    const list = sized.slice(0, 2).map((r) => `${name(r.room)} ${r.area![1] > r.area![0] ? '+' : '−'}${Math.abs(r.area![1] - r.area![0]).toFixed(1)} m²`).join(', ');
+    const list = sized.slice(0, 2).map((r) => `${name(r.room)} ${r.area![1] > r.area![0] ? '+' : '−'}${showArea(Math.abs(r.area![1] - r.area![0]), (a) => `${a.toFixed(1)} m²`)}`).join(', ');
     parts.push(t('Also resizes {rooms}', { rooms: list + (sized.length > 2 ? ` +${sized.length - 2}` : '') }));
   }
   const walls = preview.walls?.length ?? 0, openings = preview.openings?.length ?? 0, dims = preview.dimensions?.length ?? 0;

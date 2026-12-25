@@ -1,5 +1,6 @@
 // The practice lesson's steps (#402), read from the house itself: a step is done when the house shows it,
 // however it was made. Pure.
+import { wallFrame } from './snap.ts';
 import { floorWalls } from './edits.ts';
 import { insideShape, roomShape, shapeRings } from './tool-logic.ts';
 import { t } from './i18n.ts';
@@ -33,10 +34,9 @@ function doorBetween(raw: any, fi: number): boolean {
   const rooms: any[] = raw.floors[fi].rooms ?? [], walls = floorWalls(raw, fi);
   return walls.some((w) => (raw.floors[fi].walls[w.index]?.openings ?? []).some((o: any) => {
     if (o.type !== 'door' && o.type !== 'open') return false;
-    const L = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]), dx = (w.to[0] - w.from[0]) / L, dy = (w.to[1] - w.from[1]) / L;
     const u = Number(o.offset) + Number(o.width ?? 0.9) / 2, reach = w.thickness / 2 + 0.1;
     const [left, right] = [1, -1].map((side) => {
-      const p: [number, number] = [w.from[0] + dx * u - dy * reach * side, w.from[1] + dy * u + dx * reach * side];
+      const p = wallFrame(w, u, reach * side).p;
       return rooms.findIndex((r) => { const s = roomShape(r); return !!s && insideShape(s, p); });
     });
     return left! >= 0 && right! >= 0 && left !== right;

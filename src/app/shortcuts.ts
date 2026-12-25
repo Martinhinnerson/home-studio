@@ -52,6 +52,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'floor', group: 'View', label: t('Floor up · down'), show: '[PgUp] [PgDn]' },
   { id: 'whole', group: 'View', label: t('Whole walls (3D)'), show: '[H]', key: 'h', shift: false },
   { id: 'surroundings', group: 'View', label: t('Surroundings (3D)'), show: '[C]', key: 'c' },
+  // #337: no `key`, so the table never runs it; xray-ui.ts takes the key by its place, down and up
+  { id: 'xray', group: 'View', label: t('X-ray: see through walls and roofs (3D)'), show: t('hold [§] or [`]') },
   { id: 'fit', group: 'View', label: t('Fit the floor'), show: '[F]', key: 'f', shift: false },
   { id: 'fit-selection', group: 'View', label: t('Fit the selection'), show: '[Shift] [F]', key: 'f', shift: true },
   { id: 'fit-house', group: 'View', label: t('Fit the whole house'), show: '[Home]' },

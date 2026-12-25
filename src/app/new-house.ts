@@ -2,7 +2,7 @@
 // questions and a plan that redraws as they are answered. Built in the page, so it works in the static demo.
 // A template is one house file and nothing else; main.ts opens it exactly like the empty house.
 
-import { displayUnits, fieldUnit, showLength } from '../core/display-units.ts';
+import { displayUnits, fieldUnit, showLength, saidIn } from '../core/display-units.ts';
 import { HouseDocument } from '../core/document.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import type { House } from '../core/spec.ts';
@@ -62,13 +62,14 @@ export function readParam(p: TemplateParam, text: string): Parsed<number | strin
   return { ok: true, value: n };
 }
 
+const raised = (text: string, v: { from: string; to: string }) => saidIn(text, [[v.from, Number(v.from)], [v.to, Number(v.to)]]);
 /** What the template changed to make the answers fit, in the editor's language. */
 export function noteText(note: string): string | null {
   let m = /^depth raised from (\S+) m to (\S+) m to fit the rooms( and the stair)?$/.exec(note);
   if (m) {
     const vars = { from: m[1]!, to: m[2]! };
-    return m[3] ? t('The depth was raised from {from} m to {to} m to fit the rooms and the stair.', vars)
-      : t('The depth was raised from {from} m to {to} m to fit the rooms.', vars);
+    return m[3] ? raised(t('The depth was raised from {from} m to {to} m to fit the rooms and the stair.', vars), vars)
+      : raised(t('The depth was raised from {from} m to {to} m to fit the rooms.', vars), vars);
   }
   m = /^(\d+) bedrooms? fit, not (\d+): make the house wider( or add a storey)?$/.exec(note);
   if (m) {
@@ -79,11 +80,14 @@ export function noteText(note: string): string | null {
   m = /^plot width raised from (\S+) m to (\S+) m to fit the house( and the garage)?$/.exec(note);
   if (m) {
     const vars = { from: m[1]!, to: m[2]! };
-    return m[3] ? t('The plot width was raised from {from} m to {to} m to fit the house and the garage.', vars)
-      : t('The plot width was raised from {from} m to {to} m to fit the house.', vars);
+    return m[3] ? raised(t('The plot width was raised from {from} m to {to} m to fit the house and the garage.', vars), vars)
+      : raised(t('The plot width was raised from {from} m to {to} m to fit the house.', vars), vars);
   }
   m = /^plot depth raised from (\S+) m to (\S+) m to fit the house$/.exec(note);
-  if (m) return t('The plot depth was raised from {from} m to {to} m to fit the house.', { from: m[1]!, to: m[2]! });
+  if (m) {
+    const vars = { from: m[1]!, to: m[2]! };
+    return raised(t('The plot depth was raised from {from} m to {to} m to fit the house.', vars), vars);
+  }
   return null;
 }
 

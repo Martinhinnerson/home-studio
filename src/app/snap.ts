@@ -2,7 +2,8 @@
 // x east, y north), tested in test/app-snap.test.ts.
 
 import { analyzeWalls } from '../geom/wall-graph.ts';
-import type { Wall } from '../core/spec.ts';
+import { arcBand, arcFrame, arcLocal, arcPolyline } from '../geom/arc.ts';
+import type { Wall, WallArc } from '../core/spec.ts';
 
 export type P = [number, number];
 
@@ -13,7 +14,10 @@ export interface WallLine {
   to: P;
   thickness: number;
   outer: boolean;
+  /** a curved wall's arc (#476): lengths and offsets run along it */
+  arc?: WallArc;
 }
+type Line = { from: P; to: P; arc?: WallArc };
 
 export interface Snapped {
   p: P;
@@ -31,14 +35,40 @@ export function snapGrid(p: P, step: number): P {
 }
 
 /** Where p falls on the wall's centre line: t (metres from `from`, unclamped), the foot of the
- *  perpendicular, the signed distance (positive on the left, seen from `from`) and the length. */
-export function project(p: P, w: { from: P; to: P }): { t: number; foot: P; d: number; len: number } {
+ *  perpendicular, the signed distance (positive on the left, seen from `from`) and the length. Along the
+ *  arc of a curved wall. */
+export function project(p: P, w: Line): { t: number; foot: P; d: number; len: number } {
+  if (w.arc) {
+    const { u, v } = arcLocal(w.arc, p);
+    return { t: u, foot: arcFrame(w.arc, u).p as P, d: v, len: w.arc.length };
+  }
   const dx = w.to[0] - w.from[0], dy = w.to[1] - w.from[1];
   const len = Math.hypot(dx, dy) || 1e-9;
   const ux = dx / len, uy = dy / len;
   const t = (p[0] - w.from[0]) * ux + (p[1] - w.from[1]) * uy;
   const d = -(p[0] - w.from[0]) * uy + (p[1] - w.from[1]) * ux;
   return { t, foot: [w.from[0] + ux * t, w.from[1] + uy * t], d, len };
+}
+
+/** A wall's length along its centre line. */
+export const wallLength = (w: Line): number => (w.arc ? w.arc.length : dist(w.from, w.to));
+
+/** The point t metres along a wall and s to its left, with the direction the wall runs there. */
+export function wallFrame(w: Line, t: number, s = 0): { p: P; u: P } {
+  if (w.arc) { const f = arcFrame(w.arc, t, s); return { p: f.p as P, u: f.t as P }; }
+  const L = dist(w.from, w.to) || 1, u: P = [(w.to[0] - w.from[0]) / L, (w.to[1] - w.from[1]) / L];
+  return { p: [w.from[0] + u[0] * t - u[1] * s, w.from[1] + u[1] * t + u[0] * s], u };
+}
+
+/** A wall's footprint (or the part a..b of it) at this thickness: four corners, or a curved wall's band. */
+export function wallShape(w: Line & { thickness: number }, thickness = w.thickness, a = -w.thickness / 2, b = wallLength(w) + w.thickness / 2): P[] {
+  const h = thickness / 2;
+  if (!w.arc) return [wallFrame(w, a, -h).p, wallFrame(w, b, -h).p, wallFrame(w, b, h).p, wallFrame(w, a, h).p];
+  const L = w.arc.length, a1 = Math.max(0, Math.min(L, a)), b1 = Math.max(0, Math.min(L, b));
+  const ring = b1 - a1 > 1e-6 ? arcBand(w.arc, a1, b1, -h, h) as P[] : [];
+  // it runs on past an end along the tangent
+  const side = (s: number) => [...(a < a1 ? [wallFrame(w, a, s).p] : []), ...(ring.length ? arcPolyline(w.arc!, a1, b1, s) as P[] : []), ...(b > b1 ? [wallFrame(w, b, s).p] : [])];
+  return [...side(-h), ...side(h).reverse()];
 }
 
 /** The wall nearest p within tol of its body (its centre line plus half its thickness). */
@@ -96,15 +126,14 @@ export function snapPoint(p: P, walls: WallLine[], opts: { grid: number; tol: nu
   for (const w of ws) {
     const { t, d, len } = project(p, w);
     if (t < 0 || t > len) continue;
-    const dx = (w.to[0] - w.from[0]) / len, dy = (w.to[1] - w.from[1]) / len;
-    const nx = -dy, ny = dx;
     const g = opts.grid > 0 ? r3(Math.round(t / opts.grid) * opts.grid) : t;
     const tt = Math.min(len, Math.max(0, Math.abs(g - t) <= opts.tol ? g : t));
     for (const [off, kind] of [[0, 'line'], [w.thickness / 2, 'face'], [-w.thickness / 2, 'face']] as [number, 'line' | 'face'][]) {
       const e = Math.abs(d - off);
       if (e <= bd) {
         bd = e;
-        best = { p: [r3(w.from[0] + dx * tt + nx * off), r3(w.from[1] + dy * tt + ny * off)], kind, wall: w };
+        const q = wallFrame(w, tt, off).p;
+        best = { p: [r3(q[0]), r3(q[1])], kind, wall: w };
       }
     }
   }
@@ -160,7 +189,8 @@ export function snapToWalls(c: P, size: [number, number], rot: number, walls: Wa
 
 /** The side of a wall a point is on, as the house file names a face: n/s on an east-west wall,
  *  e/w on a north-south one, left/right (seen from `from`) on a wall at an angle. */
-export function faceSide(p: P, w: { from: P; to: P }): 'n' | 's' | 'e' | 'w' | 'left' | 'right' {
+export function faceSide(p: P, w: Line): 'n' | 's' | 'e' | 'w' | 'left' | 'right' {
+  if (w.arc) return project(p, w).d >= 0 ? 'left' : 'right';
   const dx = w.to[0] - w.from[0], dy = w.to[1] - w.from[1];
   if (Math.abs(dy) < 1e-6) return p[1] >= w.from[1] ? 'n' : 's';
   if (Math.abs(dx) < 1e-6) return p[0] >= w.from[0] ? 'e' : 'w';
@@ -237,12 +267,14 @@ export function wallLinesFromWalls(walls: readonly Wall[]): WallLine[] {
   const g = analyzeWalls(walls);
   return g.segments.filter((s) => s.length > MIN_LEN).map((s) => ({
     src: walls[s.index].src, index: s.index, from: [s.a[0], s.a[1]] as P, to: [s.b[0], s.b[1]] as P, thickness: s.thickness, outer: s.outer,
+    ...(walls[s.index].arc ? { arc: walls[s.index].arc! } : {}),
   }));
 }
 
 /** Where the centre lines of two walls meet, ends included (a T foot or a crossing); null when parallel or apart.
  *  A point that is the end of both walls (an L corner) is left to the endpoint class. */
 function meet(a: WallLine, b: WallLine): P | null {
+  if (a.arc || b.arc) return null;                  // a curved wall is met on its line or its ends
   const rx = a.to[0] - a.from[0], ry = a.to[1] - a.from[1], sx = b.to[0] - b.from[0], sy = b.to[1] - b.from[1];
   const den = rx * sy - ry * sx;
   const la = Math.hypot(rx, ry), lb = Math.hypot(sx, sy);
@@ -315,20 +347,17 @@ export function snapCandidates(p: P, ctx: SnapContext, opts: SnapOptions): SnapC
   // the normal of the wall the anchor stands on: a new wall square from it (#46)
   const normals: { src: string; a: P; n: P }[] = [];
   if (opts.anchor) for (const w of ctx.walls) {
-    const len = dist(w.from, w.to);
-    const a = project(opts.anchor, w);
+    const a = project(opts.anchor, w), len = a.len, u = wallFrame(w, a.t).u;
     if (len > MIN_LEN && Math.abs(a.d) <= w.thickness / 2 + EPS && a.t >= -EPS && a.t <= len + EPS)
-      normals.push({ src: w.src, a: opts.anchor, n: [-(w.to[1] - w.from[1]) / len, (w.to[0] - w.from[0]) / len] });
+      normals.push({ src: w.src, a: opts.anchor, n: [-u[1], u[0]] });
   }
 
   for (const w of ctx.walls) {
-    const len = dist(w.from, w.to);
-    if (len <= MIN_LEN) continue;
+    if (dist(w.from, w.to) <= MIN_LEN) continue;
     add(w.src, 'endpoint', pt(...w.from), 'from');
     add(w.src, 'endpoint', pt(...w.to), 'to');
-    add(w.src, 'midpoint', pt((w.from[0] + w.to[0]) / 2, (w.from[1] + w.to[1]) / 2));
-    const { t, foot, d } = project(p, w);
-    const ux = (w.to[0] - w.from[0]) / len, uy = (w.to[1] - w.from[1]) / len;
+    const { t, foot, d, len } = project(p, w), [ux, uy] = wallFrame(w, 0).u;
+    add(w.src, 'midpoint', pt(...wallFrame(w, len / 2).p));
     if (t >= 0 && t <= len) {
       // inside the wall's body its centre line or a face is always in reach, however far the view
       // is zoomed in (half a face-to-centre distance at most)
@@ -336,7 +365,7 @@ export function snapCandidates(p: P, ctx: SnapContext, opts: SnapOptions): SnapC
       const reach = inside ? Math.max(tol, w.thickness / 4) : tol;
       add(w.src, 'on-wall-line', pt(...foot), undefined, reach);
       for (const [side, off] of [['left', w.thickness / 2], ['right', -w.thickness / 2]] as const)
-        add(w.src, 'on-wall-face', pt(w.from[0] + ux * t - uy * off, w.from[1] + uy * t + ux * off), side, reach);
+        add(w.src, 'on-wall-face', pt(...wallFrame(w, t, off).p), side, reach);
     } else {
       add(w.src, 'extension', pt(...foot), t < 0 ? 'from' : 'to');
     }
@@ -346,7 +375,7 @@ export function snapCandidates(p: P, ctx: SnapContext, opts: SnapOptions): SnapC
     }
     // a square line from the anchor's wall meeting this wall's centre line or a face
     for (const nl of normals) {
-      if (nl.src === w.src) continue;
+      if (nl.src === w.src || w.arc) continue;
       for (const [detail, off] of [['line', 0], ['left', w.thickness / 2], ['right', -w.thickness / 2]] as const) {
         const ox = -uy * off, oy = ux * off;
         const den = nl.n[0] * uy - nl.n[1] * ux;
@@ -422,7 +451,7 @@ export function endToCentre(p: P, other: P, walls: readonly WallLine[]): P {
   for (const w of walls) {
     const { t, d, len, foot } = project(p, w);
     if (t < -EPS || t > len + EPS || Math.abs(Math.abs(d) - w.thickness / 2) > 1e-4) continue;
-    const ux = (w.to[0] - w.from[0]) / len, uy = (w.to[1] - w.from[1]) / len;
+    const [ux, uy] = wallFrame(w, t).u;
     const sin = Math.abs(((other[0] - p[0]) * uy - (other[1] - p[1]) * ux) / L);
     if (sin > 0.2) return [r3(foot[0]), r3(foot[1])];
   }

@@ -86,8 +86,15 @@ function wallSpan(doc: HouseDocument, c: Record<string, unknown>, h: Helpers): S
   const src = ops.wallSrc(doc.raw(), t);
   return {
     label: `${src} length`, measure: 'length', fi: t.fi, min: MIN_WALL, self: { wall: src },
-    current: (d) => { const [a, b] = wallLine(d, t); return dist(a, b); },
+    current: (d) => ops.wallLength(d, t),
     apply(d, v, keep) {
+      const arc = ops.arcOfWall(d.raw().floors[t.fi].walls[t.wi]);
+      if (arc) {                                       // a curved wall keeps its shape: its ends and its bulge grow alike
+        const k = v / arc.length, by = dist(...wallLine(d, t)) * (k - 1), out: Record<string, unknown>[] = [];
+        if (keep !== 'start') out.push(growEnd(d, t, 'from', keep === 'end' ? by : by / 2));
+        if (keep !== 'end') out.push(growEnd(d, t, 'to', keep === 'start' ? by : by / 2));
+        return [...out, { op: 'wall.set', ...ops.setWall(d, t, { bulge: Math.round(arc.bulge * k * 1e4) / 1e4 }) }];
+      }
       const [a, b] = wallLine(d, t), L = dist(a, b);
       if (keep === 'start') return [growEnd(d, t, 'to', v - L)];
       if (keep === 'end') return [growEnd(d, t, 'from', v - L)];
@@ -123,8 +130,7 @@ function openingSpan(doc: HouseDocument, c: Record<string, unknown>, h: Helpers)
       current: (d) => {
         const o = get(d);
         if (from === 'start') return +o.offset;
-        const [a, b] = ops.line(d.raw().floors[t.fi].walls[t.wi]);
-        return dist(a, b) - +o.offset - ops.widthOf(d.raw(), t.fi, o);
+        return ops.wallLength(d, t) - +o.offset - ops.widthOf(d.raw(), t.fi, o);
       },
       apply: (d, v) => [{ op: 'opening.move', ...ops.moveOpening(d, t, from === 'start' ? { fromStart: v } : { fromEnd: v }) }],
     };
@@ -354,7 +360,8 @@ export function dimensionEdit(doc0: HouseDocument, c: Record<string, unknown>, h
     if (L < MIN_WALL - 1e-9 && !short.has(String(wi))) fail(`${ops.wallSrc(doc.raw(), { fi: span.fi, wi })} would be ${r3(L)} m long; a wall must be at least ${MIN_WALL} m`, 'value');
   });
   const got = span.current(doc);
-  if (Math.abs(got - v) > EPS) fail(`${span.label} measures ${r3(got)} m after the edit, not ${r3(v)} m: something holds it (try another keep)`, 'value');
+  // (ends and bulge are whole millimetres in the file: a curved wall's length comes out a little off)
+  if (Math.abs(got - v) > (c.wall !== undefined && ops.arcOfWall(doc.raw().floors[span.fi].walls[h.wall(c.wall).wi]) ? 0.005 : EPS)) fail(`${span.label} measures ${r3(got)} m after the edit, not ${r3(v)} m: something holds it (try another keep)`, 'value');
   if (!preview) return { ...head, edits };
 
   // preview: the constraints' fix-up and the certainty guard as the real batch would run them, then what changed

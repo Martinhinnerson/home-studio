@@ -1,6 +1,7 @@
 // A lamp keeps its light, entity and place whatever it is drawn as (#493), and the light goes where its model goes.
 import { describe, expect, test } from 'bun:test';
-import { stageCommands } from '../src/app/commands.ts';
+import { applyCommands, stageCommands } from '../src/app/commands.ts';
+import { HouseDocument } from '../src/app/document.ts';
 import { LIBRARY_MODELS } from '../src/app/catalogue.ts';
 import { lampLooks, LOOKS, type Look } from '../src/core/device-looks.ts';
 import { uidKey, uids } from '../src/core/normalize.ts';
@@ -69,4 +70,33 @@ test('the light goes along when its model is moved, and up when that is put on a
   expect(restCommands(raw, [{ id: m.id, at: [6.1, 2] }, { id: 'one', at: [6.1, 2] }])).toEqual([
     { op: 'item.set', id: m.id, z: 0.74 }, { op: 'lamp.set', id: 'one', points: [[6.1, 2, Math.round((z + 0.74) * 1000) / 1000]] }]);
   expect(uids(raw).get(uidKey('g', 'lamps', 0))).toBe('one');
+});
+
+test('a lamp drawn as a model is copied and deleted with its light (#545)', () => {
+  const text = `house: Lamps
+floors:
+  - id: f
+    z: 0
+    height: 2.5
+    walls: [[0, 0, 6, 0], [6, 0, 6, 5], [6, 5, 0, 5], [0, 5, 0, 0]]
+    furniture:
+      - {id: m, type: box, name: Floor lamp, model: "lib:lamp-globe", at: [2, 2], size: [0.2, 0.2, 0.25], lamp: light.a}
+    lamps:
+      - {id: l, name: Floor lamp, mesh: false, points: [[2, 2, 0.2]], entity: light.a, lumens: 700}   # keep
+`;
+  const run = (cmds: any[]) => { const d = HouseDocument.parse(text); applyCommands(d, cmds); return d; };
+  for (const cmd of [{ op: 'item.copy', id: 'm', by: [1, 0], drop_refs: true }, { op: 'group.copy', refs: ['m'], floor: 'f', by: [1, 0] }]) {
+    const d = run([cmd]), f = d.raw().floors[0];
+    expect([f.furniture.length, f.lamps.length]).toEqual([2, 2]);
+    expect(f.lamps[1]).toMatchObject({ name: 'Floor lamp', mesh: false, points: [[3, 2, 0.2]], lumens: 700 });
+    expect([f.lamps[1].entity, f.furniture[1].lamp]).toEqual([undefined, undefined]);
+    expect(lampPairs(d.raw()).size).toBe(4);
+    expect(d.toString()).toContain('# keep');
+  }
+  const both = run([{ op: 'group.copy', refs: ['m', 'l'], floor: 'f', by: [1, 0] }]).raw().floors[0];
+  expect(both.lamps.length).toBe(2);
+  const gone = run([{ op: 'group.delete', refs: ['m'], drop_refs: true }]).raw().floors[0];
+  expect([gone.furniture?.length ?? 0, gone.lamps?.length ?? 0]).toEqual([0, 0]);
+  const moved = run([{ op: 'group.move', refs: ['m'], by: [1, 0] }]).raw().floors[0];
+  expect(moved.lamps[0].points).toEqual([[3, 2, 0.2]]);
 });

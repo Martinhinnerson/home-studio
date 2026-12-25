@@ -2,6 +2,7 @@
 // file through applyCommands. Each operation is parsed, applied to the document and checked; a failing
 // operation throws CommandError (with its index), and the caller drops the staged text, so a batch is
 // all or nothing. Wall, opening and room operations live in src/core/edit-ops.ts.
+import { lenText } from '../core/display-units.ts';
 import { styleIds } from '../geom/opening-styles.ts';
 import { didYouMean } from '../core/unrecognized.ts';
 import { HouseDocument, normalize, validate, problemText } from '../core/index.ts';
@@ -74,7 +75,7 @@ export type EditCommand = Base & (
   | { op: 'grid.set' | 'car.set' | 'twin.set'; [key: string]: unknown }
   | { op: 'floor.add'; id: string; z?: Len; height?: Len; name?: string }
   | floorOps.FloorCommand
-  | { op: 'wall.add'; floor: string; from?: Pt; to?: Pt; points?: Pt[]; closed?: boolean; thickness?: Len; outer?: boolean; material?: string; finish?: Record<string, string>; split?: boolean }
+  | { op: 'wall.add'; floor: string; from?: Pt; to?: Pt; points?: Pt[]; closed?: boolean; thickness?: Len; outer?: boolean; material?: string; finish?: Record<string, string>; split?: boolean; bulge?: Len; through?: Pt }
   | { op: 'wall.move-end'; wall: Ref; end: 'from' | 'to'; at: Pt; detach?: boolean; keep_rooms?: boolean }
   | { op: 'wall.move'; wall: Ref; by: Pt; detach?: boolean; keep_rooms?: boolean }
   | { op: 'wall.set'; wall: Ref; [field: string]: unknown }
@@ -162,7 +163,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'wall.add', fields: ['floor', 'from', 'to', 'points', 'closed', 'thickness', 'outer', 'material', 'finish', 'split'], summary: 'draw one wall (from, to) or a chain (points, closed); reports the walls it joins. split: true also splits walls where a new one meets or crosses them (split; a joint inside a door or window, or a confirmed length, is left whole: skipped). Alias @a is the first, @a.N the Nth (0-based)', example: '{"op":"wall.add","floor":"ground","points":[[0,0],[6,0],[6,4],[0,4]],"closed":true,"outer":true,"thickness":"30 cm","as":"shell"}' },
   { op: 'wall.move-end', fields: ['wall', 'end', 'at', 'detach', 'keep_rooms'], summary: 'drag one end; joined ends and the rooms along the walls follow (detach: neither; keep_rooms: rooms stay)', example: '{"op":"wall.move-end","wall":"ground.walls[0]","end":"to","at":[6.5,0]}' },
   { op: 'wall.move', fields: ['wall', 'by', 'detach', 'keep_rooms'], summary: 'translate a wall; joined walls and T-stems stretch, its openings go along, the rooms along it follow (detach: none of the others; keep_rooms: rooms stay)', example: '{"op":"wall.move","wall":"ground.walls[1]","by":[0.5,0]}' },
-  { op: 'wall.set', fields: ['wall', ...ops.WALL_FIELDS], summary: 'set thickness, outer, material, facade, plinth, top, out, extend, finish {side: material, a list of bands [{material, z: [from, to], offset, width}] or null}; null removes', example: '{"op":"wall.set","wall":"ground.walls[0]","thickness":0.3,"finish":{"n":"wall_tiles"}}' },
+  { op: 'wall.set', fields: ['wall', ...ops.WALL_FIELDS], summary: 'set thickness, outer, material, facade, plinth, top, out, extend, finish {side: material, a list of bands [{material, z: [from, to], offset, width}] or null}, bulge (a curved wall: metres its middle stands off the straight line between its ends, + to the left) or through (a point it passes); null removes', example: '{"op":"wall.set","wall":"ground.walls[0]","thickness":0.3,"finish":{"n":"wall_tiles"}}' },
   { op: 'wall.paint', fields: ['wall', 'side', 'material', 'at'], summary: 'paint a wall face; with `at` (metres from the wall\'s `from`) only the segment holding it, bounded by wall junctions and opening edges, as a full-height finish band; repainting replaces it, equal neighbours merge', example: '{"op":"wall.paint","wall":"ground.walls[3]","side":"s","material":"#c8d6e5","at":6}' },
   { op: 'wall.split', fields: ['wall', 'at', 'point', 'preview'], summary: 'split a wall at `at` (metres from its from) or the `point` [x, y] nearest on it: it keeps its id and the openings before the cut; a new wall (appended, with its own id) takes the rest. Every opening keeps its id. Alias @a names the new wall', example: '{"op":"wall.split","wall":"ground.walls[0]","at":2.5}' },
   { op: 'wall.split-joints', fields: ['wall', 'floor'], summary: 'split a `wall`, or every wall of a `floor`, where other walls end on it or cross it: each piece is a wall of its own, keeping openings, finishes and ids. Reports split, and skipped with why (a joint inside a door or window, a confirmed length without unlock)', example: '{"op":"wall.split-joints","wall":"ground.walls[0]"}' },
@@ -218,10 +219,10 @@ export function commandHelp(): string {
   return COMMANDS.map((c) => `  ${c.op}: ${c.summary}\n    ${c.example}`).join('\n');
 }
 
-COMMANDS.find((x) => x.op === 'wall.add')!.fields.push('extend', 'top', 'facade', 'out');
+COMMANDS.find((x) => x.op === 'wall.add')!.fields.push('extend', 'top', 'facade', 'out', 'bulge', 'through');
 COMMANDS.find((x) => x.op === 'wall.add')!.fields.push('id');
 for (const op of ['sensor.add', 'sensor.set']) { const d = COMMANDS.find((x) => x.op === op)!; d.fields.push('label'); d.summary += '; label (a power sensor\'s short text beside it in the plan and the viewer; null removes)'; }
-COMMANDS.find((x) => x.op === 'wall.add')!.summary += '; id names a single wall (stable; any op takes it as the wall, wall.set id changes it); extend, top, facade, out as wall.set (finish sides that do not suit a segment are skipped for it)';
+COMMANDS.find((x) => x.op === 'wall.add')!.summary += '; id names a single wall (stable; any op takes it as the wall, wall.set id changes it); extend, top, facade, out as wall.set (finish sides that do not suit a segment are skipped for it); bulge or through curves a single wall, as in wall.set';
 COMMANDS.find((x) => x.op === 'opening.add')!.fields.push('at');
 COMMANDS.find((x) => x.op === 'opening.add')!.summary += '; or at [x, y] (projected onto the wall); door hinge start|end or a compass side n|s|e|w (the wall end that lies that way)';
 
@@ -413,7 +414,7 @@ class Run {
       if (c.centre !== undefined || c.from_start !== undefined || c.from_end !== undefined) this.fail('give at or one of centre, from_start, from_end', 'at');
       const p = this.pt(c.at, 'at'), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
       const along = (p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1], off = Math.abs((p[0] - a[0]) * d[1] - (p[1] - a[1]) * d[0]);
-      if (off > 0.5) this.fail(`at [${p}] is ${off.toFixed(2)} m from the wall: give a point on or next to it`, 'at');
+      if (off > 0.5) this.fail(`at [${p}] is ${lenText(off)} from the wall: give a point on or next to it`, 'at');
       delete out.at;
       out.centre = Math.round(along * 1000) / 1000;
     }
@@ -503,6 +504,7 @@ class Run {
         if (c.points !== undefined && !Array.isArray(c.points)) this.fail('points is a list of [x, y]', 'points');
         const pts: P2[] = c.points !== undefined ? c.points.map((p: unknown) => this.pt(p, 'points')) : [this.pt(c.from, 'from'), this.pt(c.to, 'to')];
         if (pts.length < 2) this.fail('a wall needs two points', 'points');
+        for (const k of ['bulge', 'through']) if (c[k] !== undefined && (pts.length > 2 || c.closed)) this.fail(`${k} curves one wall: give it with from and to`, k);
         const thickness = this.optLen(c.thickness, 'thickness');
         if (thickness !== undefined && (thickness < ops.WALL_THICKNESS.min || thickness > ops.WALL_THICKNESS.max)) this.fail(ops.WALL_THICKNESS.message, 'thickness');
         if (c.material !== undefined) this.str(c.material, 'material');
@@ -513,7 +515,7 @@ class Run {
         for (const a of added) push(c.op, a);
         // extend, top, facade and out go on the new walls as wall.set would put them
         const extras: Record<string, unknown> = {};
-        for (const k of ['extend', 'top', 'facade', 'out']) if (c[k] !== undefined) extras[k] = k === 'extend' ? this.bool(c[k], k) : k === 'top' ? this.len(c[k], k, true) : this.str(c[k], k);
+        for (const k of ['extend', 'top', 'facade', 'out', 'bulge', 'through']) if (c[k] !== undefined) extras[k] = k === 'through' ? this.pt(c[k], k) : k === 'extend' ? this.bool(c[k], k) : k === 'bulge' ? this.len(c[k], k, true) : k === 'top' ? this.len(c[k], k, true) : this.str(c[k], k);
         if (Object.keys(extras).length) added.forEach((_, k) => ops.setWall(doc, { fi, wi: n0 + k }, extras));
         if (c.id !== undefined) ops.setWall(doc, { fi, wi: n0 }, { id: c.id });   // its stable id (#128)
         added.forEach((a, k) => { const id = stableIds.ensureStableId(doc, 'wall', ['floors', fi, 'walls', n0 + k]); if (id) (a as Record<string, unknown>).stable = id; });   // durable ids (D5)
@@ -544,7 +546,7 @@ class Run {
         const fields: Record<string, unknown> = {};
         for (const k of ops.WALL_FIELDS) {
           if (c[k] === undefined) continue;
-          fields[k] = c[k] !== null && k === 'thickness' ? this.len(c[k], k) : c[k] !== null && k === 'top' ? this.len(c[k], k, true) : c[k];
+          fields[k] = c[k] !== null && k === 'thickness' ? this.len(c[k], k) : c[k] !== null && (k === 'top' || k === 'bulge') ? this.len(c[k], k, true) : c[k] !== null && k === 'through' ? this.pt(c[k], k) : c[k];
         }
         if (!Object.keys(fields).length) this.fail(`give a field to set: ${ops.WALL_FIELDS.join(', ')}`, 'wall');
         push(c.op, { id: ops.wallSrc(raw(), t), ...ops.setWall(doc, t, fields) });

@@ -53,6 +53,20 @@ export function lengthsIn(text: string, metres: number[], digits = 2, u: Display
   return text;
 }
 
+/** The same for numbers the sentence was given in its own rounding: each `[as said, value]` in turn, a length ("2 m")
+ *  unless it says 'm²' or 'm³'. In metres the sentence stays as it is. */
+export function saidIn(text: string, said: readonly (readonly [string | number, number, ('m' | 'm²' | 'm³')?])[], u: DisplayUnits = current): string {
+  if (u === 'm') return text;
+  let done = '';
+  for (const [shown, value, unit = 'm'] of said) {
+    const what = `${shown} ${unit}`, i = text.indexOf(what);
+    if (i < 0) continue;
+    done += text.slice(0, i) + (unit === 'm' ? showLength(value, undefined, u) : unit === 'm²' ? showArea(value, undefined, u) : showVolume(value, undefined, u));
+    text = text.slice(i + what.length);
+  }
+  return done + text;
+}
+
 /** Two sides, or a place: "3.00 × 4.00 m" with the unit once in metres. */
 export const pairText = (a: number, b: number, between = ' × ', u: DisplayUnits = current): string =>
   u === 'm' ? `${a.toFixed(2)}${between}${b.toFixed(2)} m` : `${showLength(a, undefined, u)}${between}${showLength(b, undefined, u)}`;

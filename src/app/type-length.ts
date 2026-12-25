@@ -1,12 +1,13 @@
 // The field on the plan where a clicked length is typed again (#453): which end stays (a pin), what follows
 // (highlighted, from a trial on a copy), Enter applies as one undo step, Escape or a click elsewhere cancels.
+import { wallShape } from './snap.ts';
 import { plainRefusal as plainWords } from './refusals.ts';
 import * as THREE from 'three';
 import type { Editor } from './editor.ts';
 import { applyCommands } from './commands.ts';
 import { floorWalls } from './edits.ts';
 import { t } from './i18n.ts';
-import { ACCENT, DRAW, polyline, prismEdges, wallPoly } from './overlay.ts';
+import { ACCENT, DRAW, polyline, prismEdges } from './overlay.ts';
 import { lengthLabel } from './plan-dims.ts';
 import { roomShape, shapeRings } from './tool-logic.ts';
 import { errorPlace, followLine, plainRefusal, trialLength, typedLength, type LengthChoice, type LengthSpan, type Trial } from './type-length-logic.ts';
@@ -231,12 +232,12 @@ export class TypeLength {
       for (const w of floorWalls(trial.raw, fi)) {
         const old = was.get(w.index);
         const moved = !old || String([old.from, old.to]) !== String([w.from, w.to]);
-        if (moved) group.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.02), z, z + 0.1, ACCENT));
+        if (moved) group.add(prismEdges(wallShape(w, w.thickness + 0.02), z, z + 0.1, ACCENT));
         const before = this.ed.raw.floors[fi].walls[w.index]?.openings ?? [];
         (trial.raw.floors[fi].walls[w.index]?.openings ?? []).forEach((p: any, j: number) => {
           if (!moved && JSON.stringify(p) === JSON.stringify(before[j])) return;
           const width = +(p.width ?? (p.type === 'door' ? 0.9 : 1.2)), off = +(p.offset ?? 0);
-          group.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.08, off, off + width), z, z + 0.2, ACCENT));
+          group.add(prismEdges(wallShape(w, w.thickness + 0.08, off, off + width), z, z + 0.2, ACCENT));
         });
       }
       const rooms = new Map((this.ed.raw.floors[fi].rooms ?? []).map((r: any) => [String(r?.key), JSON.stringify([r?.rects, r?.points])]));

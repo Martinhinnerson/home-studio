@@ -15,6 +15,7 @@ import type { WireNode, WireRoot } from './wire.ts';
 import type { PlanLayer } from './plan-pick.ts';
 import { Cutaway, type CutWall } from './cutaway.ts';
 import { Highlight } from './highlight.ts';
+import { XRay } from './xray.ts';
 import { LOOK, createLook, type Look } from './look.ts';
 import { PROFILES, frameBox, orbitPosition } from '../viewer/profiles.ts';
 
@@ -135,6 +136,7 @@ export class Viewport {
   /** A tour or video is showing (film-stage.ts): no tool overlay, selection or grid; `size` draws that many pixels. */
   filming: { size?: [number, number] } | null = null;
   setFilming(filming: Viewport['filming']): void {
+    if (filming) this.xray.set(false);
     this.filming = filming;
     this.overlay.visible = !filming;
     this.renderer.setPixelRatio(filming?.size ? 1 : Math.min(PROFILES.studio.pixelRatioCap, window.devicePixelRatio || 1));
@@ -146,6 +148,8 @@ export class Viewport {
   modelVersion = 0;
   /** The outlines of the selection and of what the pointer is over. */
   readonly highlight: Highlight;
+  /** See-through walls and roofs while held (#337). */
+  readonly xray: XRay;
   private views = new Map<ViewMode, { target: THREE.Vector3; position: THREE.Vector3; floorZ: number; fov: number }>();
   onRender: (() => void) | null = null;
 
@@ -164,6 +168,12 @@ export class Viewport {
     this.root.add(this.model, this.overlay, this.grid.mesh);
     this.scene.add(this.root);
     this.highlight = new Highlight(this.renderer, this.model, this.root, (m) => this.cutaway.patch(m));
+    this.renderer.localClippingEnabled = true;      // X-ray's solid copy of a selected wall
+    this.xray = new XRay({
+      model: this.model, root: this.root, threeD: () => this.mode !== 'plan', outside: () => this.site || this.roof,
+      key: () => `${this.mode}|${this.floors[this.floor]?.id}|${this.site}|${this.roof}`, floors: () => this.floors,
+      selected: () => this.highlight.selected, cut: (m) => this.cutaway.patch(m), redraw: () => this.requestRender(),
+    });
     this.look = createLook(this.renderer, this.scene);
     this.look.setMode(this.mode);
     this.persp = new THREE.PerspectiveCamera(LOOK.fov, 1, 0.05, 2000);
@@ -184,6 +194,7 @@ export class Viewport {
       const cutting = this.runCutaway();
       if (cutting) this.dirty = true;
       this.updateGrid();
+      this.xray.sync();
       const real = this.realistic?.prepare(cutting || !!this.glide) ? this.realistic : null;
       this.look.sync(this.controls.target, this.overlay);
       const background = this.scene.background;
@@ -380,6 +391,7 @@ export class Viewport {
   applyRoots(roots: WireRoot[]): boolean {
     for (const r of roots) if (!r.node && this.roots.get(r.key)?.hash !== r.hash) return false;
     const next = new Map(roots.map((r) => [r.key, r]));
+    this.xray.restore();                       // updateVisibility below puts it on the new model
     for (const [k, v] of [...this.roots]) {
       if (next.get(k) && !next.get(k)!.node) continue;
       this.model.remove(v.obj);
@@ -406,6 +418,7 @@ export class Viewport {
 
   /** Take every floor root away (a new house is opened). */
   clearModel(): void {
+    this.xray.restore();
     for (const v of this.roots.values()) {
       this.model.remove(v.obj);
       dispose(v.obj);
@@ -628,6 +641,7 @@ export class Viewport {
       for (const c of root.children) walk(c, false);
     }
     this.modelVersion++;
+    this.xray.sync(true);
     this.requestRender();
   }
 
@@ -850,10 +864,11 @@ export class Viewport {
    *  views only the floor looked at (and the garden) can be picked. */
   pick(ev: { clientX: number; clientY: number }, filter?: (x: Record<string, any>) => boolean, surfaces = false): { obj: THREE.Object3D; extras: Record<string, any>; normal: [number, number, number]; point: [number, number, number] } | null {
     this.raycaster.setFromCamera(this.ndc(ev), this.camera);
+    this.xray.sync();
     const hits = this.raycaster.intersectObjects(this.model.children, true);
     const fid = this.floors[this.floor]?.id;
     for (const h of hits) {
-      if (!visible(h.object)) continue;
+      if (!visible(h.object) || this.xray.passes(h.object, h.point)) continue;
       if (h.object.userData.cutPatched && this.cutaway.hides(h.point)) continue;   // a lowered wall: only what is left of it
       const info = pickInfo(h.object) ?? (surfaces ? { obj: h.object, extras: h.object.userData } : null);
       if (!info) continue;

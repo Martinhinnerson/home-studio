@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { DISPLAY_UNITS, feetInches, fieldLength, lengthsIn, pairText, parseFeetInches, setDisplayUnits, showArea, showLength } from '../src/core/display-units.ts';
+import { DISPLAY_UNITS, feetInches, fieldLength, lengthsIn, pairText, parseFeetInches, saidIn, setDisplayUnits, showArea, showLength } from '../src/core/display-units.ts';
 import { lengthInput } from '../src/app/length-input.ts';
 import { lengthLabel, scaleBar } from '../src/app/plan-dims.ts';
 import { gridSpacing, spacingLabel } from '../src/app/grid.ts';
@@ -55,6 +55,13 @@ describe('display units (#474)', () => {
     expect([lengthLabel(3.81), showLength(1.2345), showArea(36)]).toEqual(['381 cm', '123.5 cm', '36.00 m²']);
     setDisplayUnits('mm');
     expect(lengthLabel(3.81)).toBe('3810 mm');
+  });
+  test('a translated sentence with numbers in its own rounding (#535)', () => {
+    const text = '2 m och 0.5 m, 12 m² och 2 m³', said = [[2, 2], ['0.5', 0.5], [12, 12.04, 'm²'], [2, 2, 'm³']] as const;
+    expect(saidIn(text, said)).toBe(text);
+    expect(saidIn(text, said, 'cm')).toBe('200 cm och 50 cm, 12.04 m² och 2.00 m³');
+    expect(saidIn('from 1 m to 1 m', [[1, 1], [1, 1.004]], 'mm')).toBe('from 1000 mm to 1004 mm');
+    expect(saidIn('nothing here', [[1, 1]], 'cm')).toBe('nothing here');
   });
   test('sentences, pairs, the grid and the scale bar', () => {
     expect([lengthsIn('flyttad 1.30 m', [1.3]), pairText(3, 4)]).toEqual(['flyttad 1.30 m', '3.00 × 4.00 m']);

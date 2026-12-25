@@ -1,6 +1,7 @@
 // Roof windows from the Openings tool (#202): with "Roof window" chosen, the roof under the pointer
 // (picked in 3D; in the plan the viewed floor's roof whose walls hold the pointer) shows a ghost of
 // the window centred on the pointer in the slope it is over, and a click writes roof_window.add.
+import { saidIn } from '../core/display-units.ts';
 import type { House, Roof } from '../core/spec.ts';
 import { roofInfo } from '../core/ops/roof.ts';
 import { roofIndexOfSrc, roofRef } from '../core/roof-level.ts';
@@ -97,7 +98,7 @@ export class RoofWindowPlacer {
     const pts = s.corners.map(([x, y, z]) => [x, y, flat ? this.ed.vp.floorZ() + 0.05 : z] as P3);
     this.ov.set('roofwin-ghost', polyline(pts, bad ? ACCENT : DRAW, true));
     const top = pts[2];
-    this.ov.tag('roofwin', bad ? t('Roof window: {why}', { why: bad.replace(/^[^.\s]+\.roofs\[\d+\]\.windows\[\d+\]: /, '') }) : t('Roof window · {name} · {side} slope · at {at} m · up {up} m', { name: s.roof.name, side: t(s.side), at: r2(s.at), up: r2(s.up) }), [top[0], top[1], top[2] + 0.2], bad ? 'warning' : 'plain');
+    this.ov.tag('roofwin', bad ? t('Roof window: {why}', { why: bad.replace(/^[^.\s]+\.roofs\[\d+\]\.windows\[\d+\]: /, '') }) : saidIn(t('Roof window · {name} · {side} slope · at {at} m · up {up} m', { name: s.roof.name, side: t(s.side), at: r2(s.at), up: r2(s.up) }), [[r2(s.at), s.at], [r2(s.up), s.up]]), [top[0], top[1], top[2] + 0.2], bad ? 'warning' : 'plain');
     return true;
   }
 

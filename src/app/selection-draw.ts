@@ -1,6 +1,7 @@
 // What the selection and the hover are drawn as (#373): the meshes highlight.ts outlines, or a stand-in
 // solid where the model has no mesh of its own (a wall, a door or window in its wall). Device symbols and
 // an area in the drawn site plan keep their strokes. Also the objects a box or a list selects from.
+import { wallShape } from './snap.ts';
 import { ExtrudeGeometry, Group, Mesh, Object3D, Shape, ShapeGeometry, Vector2 } from 'three';
 import { FEATURE_TYPES } from '../core/site-features.ts';
 import type { Editor, Selection } from './editor.ts';
@@ -8,7 +9,7 @@ import { floorWalls } from './edits.ts';
 import { roofAt } from '../core/roof-level.ts';
 import { boxRing, roofShapes } from './plan-roof.ts';
 import type { Mark } from './highlight.ts';
-import { selectionPrism, wallPoly } from './overlay.ts';
+import { selectionPrism } from './overlay.ts';
 import { isPointPath, SYMBOL_R } from './electrical-mark.ts';
 import { allPlants, isPlantingPath } from './planting-logic.ts';
 import { deviceSymbols } from './plan-devices.ts';
@@ -74,7 +75,7 @@ function markOf(ed: Editor, s: Selection, strokes: Group): Mark | null {
     const width = op.width ?? (op.type === 'door' ? ed.house!.defaults.door_width : ed.house!.defaults.window_width);
     const sill = op.type === 'door' || op.type === 'open' ? 0 : op.sill ?? f.sill;
     const head = op.head ?? (op.type === 'door' ? f.door_height : f.head);
-    const poly = wallPoly(wl.from, wl.to, wl.thickness + 0.04, op.offset ?? 0, (op.offset ?? 0) + width);
+    const poly = wallShape(wl, wl.thickness + 0.04, op.offset ?? 0, (op.offset ?? 0) + width);
     return { meshes: [solid(poly, f.z + Math.min(sill, top(f)), f.z + Math.min(head, top(f)), vp.wholeWalls)] };
   }
   if (vp.roof && vp.drafting && s.kind === 'roof') {     // the roof plan has no meshes to outline
@@ -146,7 +147,7 @@ function markOf(ed: Editor, s: Selection, strokes: Group): Mark | null {
   const fi = s.src ? ed.floorOfSrc(s.src) : 0, f = ed.house?.floors[fi];
   if (s.kind === 'wall' && f) {
     const wl = floorWalls(ed.raw, fi).find((w) => w.src === s.src);
-    if (wl) return { meshes: [solid(wallPoly(wl.from, wl.to, wl.thickness), f.z, f.z + top(f), vp.wholeWalls)] };
+    if (wl) return { meshes: [solid(wallShape(wl), f.z, f.z + top(f), vp.wholeWalls)] };
   }
   // anything else without a mesh (a room with no floor material): its footprint
   const polys = footprints(ed, [s]).get(refOf(s));

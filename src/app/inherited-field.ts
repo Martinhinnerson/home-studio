@@ -3,7 +3,7 @@
 // is not. The rules are core/inherit.ts; this only draws them. The slot for the button is always there, so
 // nothing moves when a marker appears.
 
-import { showLength } from '../core/display-units.ts';
+import { showLength, displayUnits } from '../core/display-units.ts';
 import { DEFAULTS } from '../core/normalize.ts';
 import type { Fallback, Summary, Value } from '../core/inherit.ts';
 import { icon } from './icons.ts';
@@ -21,7 +21,7 @@ export function materialName(raw: any, id: string): string {
 /** A value of property `key` as people read it. */
 export function shownValue(raw: any, key: string, v: Value): string {
   if (v === null) return t('its own material');
-  if (Array.isArray(v)) return v.map((x) => showLength(x, (m) => fmt(Math.round(m * 1000) / 1000))).join(' × ') + ' m';
+  if (Array.isArray(v)) return v.map((x) => showLength(x, (m) => fmt(Math.round(m * 1000) / 1000))).join(' × ') + (displayUnits() === 'm' ? ' m' : '');
   if (typeof v === 'string') return MATERIAL_KEYS.has(key) ? materialName(raw, v) : v === 'warm' ? t('warm white') : v === 'all round' ? t('all round') : v;
   if (key === 'lumens') return `${v} lm`;
   if (key === 'kelvin') return `${v} K`;

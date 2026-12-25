@@ -9,6 +9,8 @@ import { rememberPlaced } from './library.ts';
 import { putInHouse } from './my-models.ts';
 import type { ModelSpec } from '../core/model-spec.ts';
 import { prismEdges, polyline, DRAW } from './overlay.ts';
+import { keepModel, type PlacedFile } from './own-model-ui.ts';
+import { sizeIn, UNITS, type FileUnit } from './own-model.ts';
 import { t } from './i18n.ts';
 
 export class PlaceTool extends Tool {
@@ -21,6 +23,8 @@ export class PlaceTool extends Tool {
   private repeat = false;
   private extra: Record<string, unknown> | undefined;
   private piece: { id: string; spec: ModelSpec } | null = null;
+  private file: PlacedFile | null = null;
+  private unit: FileUnit = 'm';
 
   constructor(ed: Editor, private finish: () => void) { super(ed); }
 
@@ -28,11 +32,37 @@ export class PlaceTool extends Tool {
   choose(type: string, extra?: Record<string, unknown>, piece: { id: string; spec: ModelSpec } | null = null): void {
     this.extra = extra;
     this.piece = piece;
+    this.file = null;
+    // another of a model file the house has: drawn in the same way
+    const like = typeof extra?.model === 'string' && /\.glb$/i.test(extra.model) ? this.sameModel(extra.model) : undefined;
+    if (like?.keep_materials !== undefined) this.extra = { keep_materials: like.keep_materials, ...extra };
     this.item = CATALOGUE.find(x => x.type === type) ?? CATALOGUE[0];
     if (piece) this.item = { ...this.item, name: piece.spec.name, size: piece.spec.size };
     this.pointer = null;
     this.rotation = this.z = 0;
     this.repeat = false;
+  }
+
+  /** A .glb of the person's own (#343). */
+  chooseFile(file: PlacedFile): void {
+    this.choose('box');
+    this.file = file;
+    this.setUnit(file.unit);
+  }
+
+  /** Show it where a file was let go, before the pointer moves again. */
+  showAt(at?: PointerEvent): void { if (at) this.hover(at); }
+
+  private setUnit(unit: FileUnit): void {
+    this.unit = unit;
+    const size = sizeIn(this.file!.extent, unit);
+    this.item = { ...this.item, name: this.file!.name, size };
+    this.extra = { model: this.file!.path, size, keep_materials: true };
+  }
+
+  private sameModel(model: string): any {
+    const raw = this.ed.raw;
+    return [...(raw?.floors ?? []).flatMap((f: any) => f?.furniture ?? []), ...(raw?.site?.outdoor ?? [])].find((x: any) => x?.model === model);
   }
 
   deactivate(): void { this.pointer = null; super.deactivate(); }
@@ -43,6 +73,17 @@ export class PlaceTool extends Tool {
     const [rotate, cancel] = el.querySelectorAll('button');
     rotate.onclick = () => this.rotate(90);
     cancel.onclick = () => this.finish();
+    if (this.file) {            // glTF says metres; many files are not
+      const label = document.createElement('label'), unit = document.createElement('select'), size = document.createElement('output');
+      const names: Record<FileUnit, string> = { m: t('metres'), cm: t('centimetres'), mm: t('millimetres'), in: t('inches') };
+      for (const u of Object.keys(UNITS) as FileUnit[]) unit.append(new Option(names[u], u, false, u === this.unit));
+      const show = () => { size.textContent = this.item.size.map((v) => showLength(v)).join(' × '); };
+      unit.onchange = () => { this.setUnit(unit.value as FileUnit); show(); unit.blur(); if (this.pointer) this.hover(this.pointer); };
+      size.className = 'file-size';
+      show();
+      label.append(t('File is in') + ' ', unit);
+      el.querySelector('strong')!.after(label, size);
+    }
     const [base, repeat] = el.querySelectorAll('input');
     base.value = String(this.z);
     repeat.checked = this.repeat;
@@ -94,7 +135,7 @@ export class PlaceTool extends Tool {
 
   private insert(d: HouseDocument, p: P): string {
     const extra = this.piece ? { ...this.extra, model: putInHouse(d, this.piece.id, this.piece.spec), size: this.piece.spec.size } : this.extra;
-    return insertFurniture(d, this.vp.site ? 'site' : this.vp.floor, this.item.type, p, this.rotation, this.z, extra, this.piece?.spec.name);
+    return insertFurniture(d, this.vp.site ? 'site' : this.vp.floor, this.item.type, p, this.rotation, this.z, extra, this.piece?.spec.name ?? this.file?.name);
   }
 
   click(ev: PointerEvent): void {
@@ -103,6 +144,7 @@ export class PlaceTool extends Tool {
     let uid = '';
     if (!this.ed.edit(d => { uid = this.insert(d, p); })) return;
     rememberPlaced(this.item.type, this.extra, this.piece?.id);   // only a finished placement (#341)
+    if (this.file) void keepModel(this.ed, this.file).catch((e) => this.ed.toast((e as Error).message));
     this.ed.select(this.ed.selectionFrom({ uid }));
     if (!this.repeat) this.finish();
   }
