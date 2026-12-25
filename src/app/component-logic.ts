@@ -5,7 +5,7 @@
 import { applyComponent, COMPONENT_LOCAL_KEYS, componentHolders, COMPONENT_ID, KIND_LOCAL_KEYS, KIND_TYPE, railingValue, resolveComponents, type HolderKind, type RailingSlot } from '../core/components.ts';
 import { styleUses } from '../core/ops/component.ts';
 import { uidKey, uids } from '../core/normalize.ts';
-import { OPENING_STYLES, resolveStyles, styleIds } from '../geom/opening-styles.ts';
+import { OPENING_STYLES, resolveStyles, SLIDES, styleIds } from '../geom/opening-styles.ts';
 import type { EditCommand } from './commands.ts';
 
 type Obj = Record<string, any>;
@@ -229,6 +229,8 @@ export function keyControl(key: string, value: unknown, ctx: KeyContext): KeyCon
   if (ctx.lib === 'opening_style') {
     if (key === 'kind') return { kind: 'enum', options: ['door', 'window'] };
     if (key === 'handle') return { kind: 'bool' };
+    if (key === 'leaves') return { kind: 'number', whole: true };
+    if (key === 'slide') return { kind: 'enum', options: SLIDES };
     if (key === 'frame') return { kind: 'length' };
     if (STYLE_GROUPS[key] && (value === undefined || value === false || isObj(value))) return { kind: 'group', ...STYLE_GROUPS[key] };
   }

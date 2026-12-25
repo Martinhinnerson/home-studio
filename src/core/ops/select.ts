@@ -3,13 +3,18 @@
 // opening.set flip, item.copy ...) against the house as it stands, so validation, certainty, bindings and undo are
 // the ones those ops already have, and a batch stays one undo step. planSelect plans one command;
 // expandSelectBatch plans the select ops of a whole batch in order (each against the state the ops before it
-// leave). This slice takes items (furniture, devices, lamps, garden things), sensors and doors and windows
-// (along their own wall); walls, rooms and the rest are left alone and reported in `skipped`.
+// leave). They take items (furniture, devices, lamps, garden things), sensors and doors and windows (along their
+// own wall). select.mirror also takes walls and rooms, with what stands in them (ops/mirror.ts); align and
+// distribute leave walls and rooms alone and report them in `skipped`.
 import { DEFAULTS, defaultOpeningWidth, uidKey, uids } from '../normalize.ts';
 import { parseLength } from '../units.ts';
 import type { P2 } from '../spec.ts';
 import * as ops from '../edit-ops.ts';
 import { groupTarget, type GroupTarget, type Skipped } from './group.ts';
+import { mirrorShape } from '../mirror-shapes.ts';
+import { drawnFromModel } from '../../geom/furniture.ts';
+import { lampPairs } from './rest.ts';
+import { mirrorFrame, planStructure, structureOf, type Structure } from './mirror.ts';
 
 const { OpError } = ops;
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -28,7 +33,7 @@ export type SelectCommand =
 export const SELECT_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
   { op: 'select.align', fields: ['ids', 'edge', 'to'], summary: 'line up a selection: edge left|right|top|bottom (top is +y, north) or centre-x|centre-y of each footprint, to the selection\'s outer bounds (default; centre of the bounds for centre-x/y), the first or last id, or a coordinate {x} / {y}. Items, sensors, and doors and windows along their own wall (one that cannot get there without leaving its wall is `skipped`). Plans move / opening.move ops', example: '{"op":"select.align","ids":["cab-a","cab-b","cab-c"],"edge":"left"}' },
   { op: 'select.distribute', fields: ['ids', 'axis', 'mode', 'gap'], summary: 'space a selection along axis x|y, in its order along that axis: mode centres (default) spaces the centres evenly, gap the free space between footprints; the outermost two stay. With `gap` (a length) the first stays and each next one follows at that gap. Plans move / opening.move ops', example: '{"op":"select.distribute","ids":["cab-a","cab-b","cab-c"],"axis":"x","mode":"gap"}' },
-  { op: 'select.mirror', fields: ['ids', 'axis', 'pivot', 'copy'], summary: 'mirror a selection: axis "x" flips x (across the vertical line through `pivot`), "y" flips y, or {line: [[x,y],[x,y]]}; pivot defaults to the centre of the selection. Positions and rotations mirror (an item\'s rot becomes 2θ+180-rot for a line at θ; -rot for "x"), a device\'s or sensor\'s facing and a lamp\'s out turn too; a door\'s hinge and swing flip as the mirror reverses them, a polygon window\'s shape is reversed. Things keep their ids; copy: true leaves them and adds mirrored copies (new ids, no Home Assistant binding). A door or window that would leave its wall is `skipped`, as are walls and rooms (not in this slice)', example: '{"op":"select.mirror","ids":["front-door","hall-bench"],"axis":"x","pivot":[3,0]}' },
+  { op: 'select.mirror', fields: ['ids', 'axis', 'pivot', 'copy'], summary: 'mirror a selection: axis "x" flips x (across the vertical line through `pivot`), "y" flips y, or {line: [[x,y],[x,y]]} for any line; pivot defaults to the centre of the selection. Positions and rotations mirror (an item\'s rot becomes 2θ+180-rot for a line at θ; -rot for "x"), a device\'s or sensor\'s facing and a lamp\'s out turn too; a door\'s hinge and swing flip as the mirror reverses them, a polygon window\'s shape is reversed. A kitchen run\'s units and hob change ends, parts and house models are mirrored, a corner sofa swaps width and depth; a library model with a left and a right keeps its shape (`notes.kept`). Walls and rooms: with their doors, windows and the things in them, refused when something outside shares a wall (see structure.mirror). Things keep their ids; copy: true leaves them and adds mirrored copies (new ids, no Home Assistant binding). A door or window that would leave its wall is `skipped`', example: '{"op":"select.mirror","ids":["ground.rooms[0]"],"axis":{"line":[[6,0],[6,4]]},"copy":true}' },
   { op: 'select.move', fields: ['ids', 'dx', 'dy', 'fixed'], summary: 'move a selection by dx, dy: the same as group.move {refs, by: [dx, dy], fixed}', example: '{"op":"select.move","ids":["cab-a","cab-b"],"dx":0.5,"dy":0}' },
 ];
 export const SELECT_OPS = new Set(SELECT_COMMANDS.map((c) => c.op));
@@ -163,8 +168,9 @@ function plan(raw: any, c: Record<string, any>, tag: string): SelectPlan {
   if (c.op === 'select.move') {
     return done([{ op: 'group.move', refs: c.ids, by: [c.dx, c.dy], ...(c.fixed !== undefined ? { fixed: c.fixed } : {}) }]);
   }
+  if (c.op === 'select.mirror') return mirrorSelection(raw, c, skipped, done, tag);
   const list = things(raw, c.ids, skipped);
-  if (!list.length) throw new OpError(`nothing here can be ${c.op === 'select.mirror' ? 'mirrored' : c.op === 'select.align' ? 'aligned' : 'spaced'}: ${skipped.map((s) => `${s.ref} ${s.why}`).slice(0, 3).join('; ')}`, 'ids');
+  if (!list.length) throw new OpError(`nothing here can be ${c.op === 'select.align' ? 'aligned' : 'spaced'}: ${skipped.map((s) => `${s.ref} ${s.why}`).slice(0, 3).join('; ')}`, 'ids');
   const all = bounds(list.flatMap((t) => [t.min, t.max]));
   if (c.op === 'select.align') {
     const edges: Record<string, [0 | 1, (t: { min: P2; max: P2 }) => number]> = {
@@ -209,14 +215,30 @@ function plan(raw: any, c: Record<string, any>, tag: string): SelectPlan {
     const out = sorted.map((t, i) => shift(t, axisBy(k, a + step * i - mid(t)), skipped)).filter((o): o is Op => !!o);
     return done(out, { axis: c.axis, mode: 'centres', step: r3(step), ...(out.length ? {} : { already: true }) });
   }
-  if (c.op === 'select.mirror') return mirror(c, list, all, skipped, done, tag);
   throw new OpError(`unknown op ${c.op}`, 'op');
 }
 const axisBy = (k: number, v: number): P2 => (k === 0 ? [v, 0] : [0, v]);
 
-function mirror(c: Record<string, any>, list: Thing[], all: { min: P2; max: P2 }, skipped: Skipped[], done: (o: Op[], n?: Record<string, unknown>) => SelectPlan, tag: string): SelectPlan {
+/** Walls and rooms of the selection bring what stands in them; then the whole is mirrored about one line. */
+function mirrorSelection(raw: any, c: Record<string, any>, skipped: Skipped[], done: (o: Op[], n?: Record<string, unknown>) => SelectPlan, tag: string): SelectPlan {
   const copy = c.copy === undefined ? false : c.copy;
   if (typeof copy !== 'boolean') throw new OpError('copy is true or false', 'copy');
+  if (!Array.isArray(c.ids) || !c.ids.length) throw new OpError('ids is a list of ids (or places like "ground.walls[0].openings[1]")', 'ids');
+  const built = c.ids.filter((r: unknown) => ['walls', 'rooms'].includes(resolve(raw, r).list));
+  const rest = c.ids.filter((r: unknown) => !built.includes(r));
+  let structure: Structure | null = null, ids: unknown[] = rest;
+  if (built.length) {
+    structure = structureOf(raw, built);
+    const named = new Set(rest.map((r: unknown) => resolve(raw, r).path.join('/')));
+    let extra = structure.things.filter((r) => !named.has(resolve(raw, r).path.join('/')));
+    // a lamp drawn as a model is two entries: a copy of the model brings its light
+    if (copy) { const lights = new Set([...lampPairs(raw)].filter(([uid]) => extra.includes(uid)).map(([, p]) => p.lampId)); extra = extra.filter((r) => !lights.has(r)); }
+    ids = [...rest, ...extra];
+  }
+  const inWall = (t: Thing) => { const p = resolve(raw, t.ref).path; return !!structure && p[1] === structure.fi && structure.walls.includes(p[3] as number); };
+  const list = (ids.length ? things(raw, ids, skipped) : []).filter((t) => t.kind !== 'opening' || !inWall(t));
+  if (!list.length && !structure) throw new OpError(`nothing here can be mirrored: ${skipped.map((s) => `${s.ref} ${s.why}`).slice(0, 3).join('; ')}`, 'ids');
+  const all = bounds([...list.flatMap((t) => [t.min, t.max]), ...(structure?.points ?? [])]);
   // the mirror line: a point on it and its direction angle θ
   let p0: P2, theta: number;
   if (c.axis === 'x' || c.axis === 'y') {
@@ -228,18 +250,19 @@ function mirror(c: Record<string, any>, list: Thing[], all: { min: P2; max: P2 }
     if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-3) throw new OpError('the mirror line needs two different points', 'axis');
     p0 = a; theta = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
   } else throw new OpError('axis is "x", "y" or {line: [[x, y], [x, y]]}', 'axis');
-  const t = (theta * Math.PI) / 180, u: P2 = [Math.cos(t), Math.sin(t)];
-  const reflect = (p: P2): P2 => {
-    const v: P2 = [p[0] - p0[0], p[1] - p0[1]], s = v[0] * u[0] + v[1] * u[1];
-    return [r3(p0[0] + 2 * s * u[0] - v[0]), r3(p0[1] + 2 * s * u[1] - v[1])];
-  };
-  const reflectDir = (v: P2): P2 => { const s = v[0] * u[0] + v[1] * u[1]; return [2 * s * u[0] - v[0], 2 * s * u[1] - v[1]]; };
+  const out: Op[] = [];
+  if (structure) {
+    const line: [P2, P2] = [p0, [p0[0] + Math.cos((theta * Math.PI) / 180), p0[1] + Math.sin((theta * Math.PI) / 180)]];
+    skipped.push(...planStructure(raw, built, line, copy).skipped);
+    out.push({ op: 'structure.mirror', refs: built, line, copy });
+  }
+  const { point: reflect, dir: reflectDir } = mirrorFrame(p0, theta);
   const norm = (d: number) => { let v = ((d % 360) + 360) % 360; if (v > 180) v -= 360; return r3(v); };
   // an item's width runs along its local x and it is symmetric front to back about local y: rot -> 2θ + 180 - rot
   const rotOf = (rot: number) => norm(2 * theta + 180 - rot);
   const facingOf = (f: number) => r3((((2 * theta - f) % 360) + 360) % 360);   // as device.set and sensor.set keep it: 0..360
   const COMPASS: Record<string, P2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
-  const out: Op[] = [];
+  const kept: Skipped[] = [];
   list.forEach((th, n) => {
     const e = th.entry;
     if (th.kind === 'opening') {
@@ -270,9 +293,10 @@ function mirror(c: Record<string, any>, list: Thing[], all: { min: P2; max: P2 }
       const v = reflectDir(COMPASS[e.out]), hit = Object.entries(COMPASS).find(([, w]) => Math.abs(w[0] - v[0]) + Math.abs(w[1] - v[1]) < 1e-6);
       if (hit) set.out = hit[0];
     }
-    const turns = th.kind === 'item' && !set.points && (num(e.rot) || Array.isArray(e.size) || Array.isArray(e.rect) || num(e.r));
+    const shape = th.kind === 'item' && th.list !== 'lamps' ? mirrorShape(raw, copy ? { ...e, confirmed: undefined } : e) : {};
+    const turns = th.kind === 'item' && !set.points && (num(e.rot) || Array.isArray(e.size) || Array.isArray(e.rect) || num(e.r) || shape.turn !== undefined || drawnFromModel(e, raw.defaults?.furniture));
     const rot = num(e.rot) ? e.rot : 0;
-    let deg = turns ? norm(rotOf(rot) - rot) : 0;
+    let deg = turns ? norm(rotOf(rot) + (shape.turn ?? 0) - rot) : 0;
     if (deg !== 0 && Array.isArray(e.rect) && !Array.isArray(e.at)) {
       // a rect has no rot: a half turn changes nothing, a quarter turn swaps its sides, anything else cannot be
       if (Math.abs(deg) % 90 > 1e-6) { skipped.push({ ref: th.ref, why: `a rect cannot turn ${deg}°: mirrored in place only` }); deg = 0; }
@@ -281,12 +305,13 @@ function mirror(c: Record<string, any>, list: Thing[], all: { min: P2; max: P2 }
     let id = th.id;
     if (copy) {
       if (th.kind === 'sensor') { skipped.push({ ref: th.ref, why: 'a sensor is not copied by a mirror; add one with sensor.add' }); return; }
-      if (set.points) { skipped.push({ ref: th.ref, why: 'a group of points is not copied by a mirror yet' }); return; }
       const alias = `${tag}${n}`;
       out.push({ op: 'item.copy', id: th.id, at, drop_refs: true, as: alias });   // the copy has no Home Assistant binding (the change lists any dropped)
       id = '@' + alias;
     } else if (set.points === undefined && (Math.abs(at[0] - th.centre[0]) >= 5e-4 || Math.abs(at[1] - th.centre[1]) >= 5e-4)) out.push({ op: 'move', id, at });
     if (deg) out.push({ op: 'turn', id, deg });
+    if (shape.set || shape.model) out.push({ op: 'item.mirror-shape', id });
+    if (shape.note) kept.push({ ref: th.ref, why: shape.note });
     if (Object.keys(set).length) {
       if (th.kind === 'sensor') out.push({ op: 'sensor.set', sensor: id, ...set });
       else if (th.list === 'lamps') out.push({ op: 'lamp.set', id, ...set });
@@ -294,7 +319,7 @@ function mirror(c: Record<string, any>, list: Thing[], all: { min: P2; max: P2 }
       else out.push({ op: 'item.set', id, ...set });
     }
   });
-  return done(out, { line: { through: [r3(p0[0]), r3(p0[1])], deg: r3(norm(theta)) }, ...(copy ? { copy: true } : {}) });
+  return done(out, { line: { through: [r3(p0[0]), r3(p0[1])], deg: r3(norm(theta)) }, ...(copy ? { copy: true } : {}), ...(kept.length ? { kept } : {}) });
 }
 
 /** Plan one select command against the house as it stands (`raw`). Throws OpError (with the field) on bad input.

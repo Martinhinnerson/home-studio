@@ -940,7 +940,7 @@
              },
              "style": {
               "type": ["string", "object"],
-              "description": "a style from the openings library (#357): a door's flush, half-glass, full-glass, panel, glass-strip, transom-door, or a garage door's sectional, sectional-windows or up-and-over; a window's fixed, casement, two-pane or transom; or one of the house's own opening_styles (not a shaped window); or a style of its own (#222), {like: <style>, ...keys} with the keys of an opening_styles entry, checked like one. Without it the opening builds as before"
+              "description": "a style from the openings library (#357): a door's flush, half-glass, full-glass, panel, glass-strip, transom-door, two leaves (double), a sliding door (sliding, pocket, patio, bypass), or a garage door's sectional, sectional-windows or up-and-over; a window's fixed, casement, two-pane or transom; or one of the house's own opening_styles (not a shaped window); or a style of its own (#222), {like: <style>, ...keys} with the keys of an opening_styles entry, checked like one. Without it the opening builds as before"
              },
              "frame": {
               "const": false,
@@ -2390,6 +2390,14 @@
         "maximum": 1
        }
       }
+     },
+     "leaves": {
+      "enum": [1, 2, null],
+      "description": "door: 2: two leaves hinged at the two jambs, meeting in the middle and opening the same way (`like:` picks how each is built); null removes"
+     },
+     "slide": {
+      "enum": ["surface", "pocket", "patio", "bypass", null],
+      "description": "door: it slides (#357): `surface` beside the wall, `pocket` into it, `patio` one fixed and one sliding panel, `bypass` two leaves that pass each other. The door's `hinge` is the jamb it slides towards, `opens` the side of the wall; null removes"
      },
      "overhead": {
       "type": [

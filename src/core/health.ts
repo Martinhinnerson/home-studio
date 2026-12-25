@@ -65,6 +65,8 @@ export interface HealthInput {
   checks?: { code: string; message: string; ids: string[]; floor?: string }[];
   /** openingOverlaps() (core/house-checks.ts, #625): openings in one wall that overlap in span and height. */
   openingOverlaps?: { floor: string; wall: string; message: string; ids: string[] }[];
+  /** doorFormIssues() (core/door-form-checks.ts, #357): sliding, pocket and double doors that do not fit well. */
+  doorForms?: { code: string; floor: string; id: string; message: string }[];
   /** Layout and terrain-pad findings (what `check` prints as warnings): blocked doors, door swings that hit each other, covered windows. */
   layout?: { message: string; ref: string }[];
   /** Publishing readiness: no check exists yet, so the CLI passes nothing. */
@@ -97,6 +99,7 @@ export function healthReport(input: HealthInput): HealthReport {
   }
   for (const c of input.checks ?? []) add('geometry', 'warning', c.code, c.message, c.ids, c.code === 'far-off' ? 'Move it back, or delete it.' : 'Raise the upper floor, or lower the height of the floor below.', c.ids[0] && c.floor ? { kind: 'id', id: c.ids[0], floor: c.floor } : { kind: 'floor', floor: c.ids[c.ids.length - 1] ?? '' }, c.message);
   for (const o of input.openingOverlaps ?? []) add('geometry', 'error', 'opening-overlap', o.message, o.ids, 'Move or resize one of the openings, or raise one above the other.', { kind: 'id', id: o.wall, floor: o.floor }, o.message);
+  for (const d of input.doorForms ?? []) add('geometry', 'warning', d.code, d.message, [d.id], 'Slide it the other way, move the door or the other opening, or choose another door style.', { kind: 'id', id: d.id, floor: d.floor }, d.message);
   for (const l of input.layout ?? []) add('geometry', 'warning', 'layout', l.message, [l.ref], 'Move the item or door, or change the swing; all of them: home-studio tour.', { kind: 'id', id: l.ref }, l.message);
   for (const m of input.unknownMaterials ?? []) add('strict', 'error', 'unknown-material', m.text, [], 'Use a builder material id or a "#rrggbb" colour, or add the material under materials:.', { kind: 'yaml', path: m.at }, m.text);
 

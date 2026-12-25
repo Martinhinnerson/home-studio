@@ -24,7 +24,8 @@ import type { Material, Materials } from './materials.ts';
 import { editNew, roundedBox, snapshot, type Snapshot } from './floor-mesh.ts';
 import { between, clipOutline, cutAt, inset } from './opening-shapes.ts';
 import { buildCovering, coverPlace } from './coverings.ts';
-import { doorLeaf, lookupStyle, transomBoxes, windowBoxes, type DoorStyle, type OpeningStyle, type Transom, type WindowStyle } from './opening-styles.ts';
+import { doorFrame, LEAF_HALF, slidePanels } from './door-forms.ts';
+import { doorLeaf, lookupStyle, type StyleBox, transomBoxes, windowBoxes, type DoorStyle, type OpeningStyle, type Transom, type WindowStyle } from './opening-styles.ts';
 import { ROOM_FLOOR } from '../core/normalize.ts';
 import { bar, minusRect } from './roof-faces.ts';
 import { stairLayout } from './stair-layout.ts';
@@ -65,7 +66,7 @@ export const FLOOR_SLAB = 0.04;
 export const DOOR_WORD: Record<string, string> = { sv: 'Dörr' };
 
 type Kind = 'window' | 'door' | 'open';
-interface Op { a: number; b: number; kind: Kind; sill?: number; head?: number; frame?: boolean; shape?: string; outline?: V2[]; style?: string; covering?: Covering }
+interface Op { a: number; b: number; kind: Kind; sill?: number; head?: number; frame?: boolean; shape?: string; outline?: V2[]; style?: string; covering?: Covering; pocket?: 'a' | 'b' }
 /** A wall as the builder works on it: a copy (the mitre shortens it), with its mitred ends. */
 type W = Omit<Wall, 'rect'> & { rect: [number, number, number, number]; mitre: [number | null, number | null] };
 type Ceil = (x: number, y: number) => number;
@@ -259,7 +260,7 @@ class FloorBuilder {
     this.G = new Part('Window glass');
     this.mitre();
     for (const w of this.walls) this.wall(w);
-    for (const d of this.s.doors) this.door(d);
+    for (const d of this.s.doors) if (d.form) this.formDoor(d); else this.door(d);
     this.done(this.W, { role: 'walls' });
     if (this.WO) this.done(this.WO, { role: 'walls', shell: 1 });
     this.done(this.F, { role: 'window', shell: 1 });
@@ -896,8 +897,14 @@ class FloorBuilder {
         const d = st?.kind === 'door' ? st : undefined;
         const fw = d?.frame ?? 0.02, fm = d?.frame_material ? this.M.get(d.frame_material) : m;
         const c = (a0 + a1) / 2, [l0, l1] = d?.depth === undefined ? [a0, a1] : [c - d.depth / 2, c + d.depth / 2];
-        put(op.a, op.a + fw, l0, l1, 0, head, fm);
-        put(op.b - fw, op.b, l0, l1, 0, head, fm);
+        // a pocket door's leaf goes into one jamb (#357): that lining is in two, either side of its slot
+        const jamb = (u0: number, u1: number, pocket: boolean) => {
+          if (!pocket) return put(u0, u1, l0, l1, 0, head, fm);
+          put(u0, u1, l0, c - 0.028, 0, head, fm);
+          put(u0, u1, c + 0.028, l1, 0, head, fm);
+        };
+        jamb(op.a, op.a + fw, op.pocket === 'a');
+        jamb(op.b - fw, op.b, op.pocket === 'b');
         put(op.a, op.b, l0, l1, head - fw, head, fm);
         if (d?.threshold) {   // a threshold across the hole's foot, between the linings
           const th = d.threshold, [t0, t1] = th.depth === undefined ? [a0, a1] : [c - th.depth / 2, c + th.depth / 2];
@@ -1029,9 +1036,13 @@ class FloorBuilder {
    *  height and pressed into h (the leaf under the cut), so the outside view's stretch gives it back true. */
   styledLeaf(mesh: Mesh, st: DoorStyle, width: number, fullH: number, h: number, leaf: Material): void {
     // recessed panels a touch darker and grooves darker still, so a styled leaf reads without shadows (#527)
+    this.leafBoxes(mesh, doorLeaf(st, width, fullH), width, fullH, h, leaf);
+  }
+
+  leafBoxes(mesh: Mesh, boxes: StyleBox[], width: number, fullH: number, h: number, leaf: Material): void {
     const mat = { leaf, panel: this.M.shade(leaf, 0.92), frame: leaf, sill: leaf, groove: this.M.shade(leaf, 0.7), glass: this.m_glass, handle: this.M.get('steel') };
     const k = h / fullH;
-    for (const q of doorLeaf(st, width, fullH)) {
+    for (const q of boxes) {
       if (q.part === 'leaf' && q.u1 - q.u0 >= width - 1e-6 && q.z1 - q.z0 >= fullH - 1e-6) roundedBox(mesh, q.u0, q.v0, q.u1, q.v1, 0, h, leaf, 0.008);
       else mesh.box(q.u0, q.v0, q.u1, q.v1, q.z0 * k, q.z1 * k, mat[q.part]);
     }
@@ -1073,6 +1084,65 @@ class FloorBuilder {
                     height: tr ? fullH + tr.height + tr.bar : fullH, closed, dir: sign, dir_guess: false, outer: d.outer, entity: d.entity ?? null, src: d.src, ...(d.element ? { element: d.element } : {}) };
     this.bim.doors.push(entry);
     return ob;
+  }
+
+  /** A door with two leaves or a sliding one (#357, geom/door-forms.ts). Two hinged leaves are two door nodes on
+   *  one entity and element, so they swing together. A sliding door is a group turned along its wall with its
+   *  panels in it: the moving one is `kind: slide`, which the viewer moves along the group's x. */
+  formDoor(d: Door): void {
+    const element = d.element ?? 'door:' + doorSlug(d.name);
+    const reg = this.o.registerSizes?.[element] ?? {};
+    const word = DOOR_WORD[this.house.language] ?? 'Door';
+    const lower = d.name.toLowerCase();
+    const name = lower.startsWith('door') || lower.startsWith(word.toLowerCase()) ? d.name : word + ' ' + d.name;
+    const st = lookupStyle(d.style!, this.house.openingStyles) as DoorStyle;
+    const tr = this.doorTransom(st);
+    const fullH = (reg.height ?? d.height) - (tr ? tr.height + tr.bar : 0);
+    // a pocket door stops just under the cut: its top would lie in the wall's cap there
+    const h = Math.min(fullH, d.form === 'pocket' ? this.H - 0.004 : this.H);
+    const leaf = this.M.get(d.material), stretch = round(fullH / h, 4);
+    const { width, side } = doorFrame(d);
+    const [hx, hy] = d.hinge, closed = (Math.atan2(d.free[1] - hy, d.free[0] - hx) * 180) / Math.PI;
+    const shell = d.outer ? 1 : null;
+    let object = name;
+    if (d.form === 'double') {
+      const w = width / 2 - 0.002;
+      for (const second of [false, true]) {
+        const b = new Part(name, d.src);
+        this.styledLeaf(b.mesh, st, w, fullH, h, leaf);
+        const turn = second ? -side : side;
+        this.done(b, { role: 'door', stretch, element, shell, entity_id: d.entity || null, kind: 'door', swing: turn * Math.abs(d.swing) },
+          second ? [d.free[0], d.free[1], 0] : [hx, hy, 0], closed + (second ? 180 : 0) + turn * (d.open ?? 0));
+      }
+    } else {
+      const children: SceneNode[] = [];
+      const panels = slidePanels(d.form!, width, d.thick ?? 0.12);
+      panels.forEach((p, i) => {
+        const b = new Part(p.moving ? name : name + ' fixed', d.src);
+        // flush pulls instead of lever handles, which would catch on the wall and on the other panel
+        const boxes = doorLeaf({ ...st, handle: false }, p.w, fullH).map((q) => ({ ...q, v0: q.v0 * p.half / LEAF_HALF, v1: q.v1 * p.half / LEAF_HALF }));
+        if (st.handle && p.w >= 0.3) {
+          const hz = Math.min(1.0, fullH / 2), u = i === 0 ? p.w - 0.075 : 0.045;
+          for (const s of [1, -1]) boxes.push({ u0: u, u1: u + 0.025, v0: Math.min(s * p.half, s * (p.half + 0.0015)), v1: Math.max(s * p.half, s * (p.half + 0.0015)), z0: hz - 0.09, z1: hz + 0.09, part: 'handle' });
+        }
+        this.leafBoxes(b.mesh, boxes, p.w, fullH, h, leaf);
+        children.push({ name: b.name, loc: [p.u0, side * p.v, 0], mesh: b.mesh, extras: {
+          src: d.src, role: p.moving ? 'door' : 'trim', stretch, ...(shell ? { shell } : {}),
+          ...(p.moving ? { element, kind: 'slide', slide: round(p.dx, 4), ...(d.entity ? { entity_id: d.entity } : {}) } : {}) } });
+      });
+      if (d.form === 'sliding') {   // the track it hangs from, over the opening and where the leaf parks
+        const b = new Part(name + ' track', d.src), t = (d.thick ?? 0.12) / 2;
+        const [v0, v1] = [side * (t + 0.012), side * (t + 0.062)].sort((a, c) => a - c);
+        b.mesh.box(-width, v0, width, v1, h + 0.004 * h / fullH, h + 0.04 * h / fullH, this.M.get('steel'));
+        children.push({ name: b.name, loc: [0, 0, 0], mesh: b.mesh, extras: { src: d.src, role: 'trim', stretch, ...(shell ? { shell } : {}) } });
+      }
+      const node: SceneNode = { name: name + ' slides', loc: [hx, hy, this.Z], rot: closed, extras: { src: d.src }, children };
+      this.objects.push(node);
+      object = name;
+    }
+    const entry = { name: d.name, object, hinge: [round(hx, 4), round(hy, 4)] as [number, number], width: round(d.width, 4),
+      height: tr ? fullH + tr.height + tr.bar : fullH, closed, dir: side, dir_guess: false, outer: d.outer, entity: d.entity ?? null, src: d.src, ...(d.element ? { element: d.element } : {}) };
+    this.bim.doors.push(entry);
   }
 
   // ---------------------------------------------------------------- rooms

@@ -6,14 +6,15 @@ import { applyCommands } from './commands.ts';
 import type { Editor, Selection } from './editor.ts';
 import { wallLine } from './edits.ts';
 import { t } from './i18n.ts';
+import { lookupStyle, resolveInlineStyle, resolveStyles } from '../geom/opening-styles.ts';
 
 type Kind = 'window' | 'door' | 'open';
-export interface OpeningTypePreset { label: string; kind: Kind; width: number; sill?: number; head?: number }
+export interface OpeningTypePreset { label: string; kind: Kind; width: number; sill?: number; head?: number; double?: true }
 
 export const TYPE_PRESETS: readonly OpeningTypePreset[] = [
   { label: t('Door'), kind: 'door', width: 0.9, head: 2.1 },
   { label: t('Wide door'), kind: 'door', width: 1.0, head: 2.1 },
-  { label: t('Double door'), kind: 'door', width: 1.6, head: 2.1 },
+  { label: t('Double door'), kind: 'door', width: 1.6, head: 2.1, double: true },
   { label: t('Window'), kind: 'window', width: 1.2, sill: 0.9, head: 2.1 },
   { label: t('Small window'), kind: 'window', width: 0.6, sill: 1.5, head: 2.1 },
   { label: t('French window'), kind: 'window', width: 1.4, sill: 0.1, head: 2.1 },
@@ -24,7 +25,9 @@ export const DOOR_HEIGHTS = [2.0, 2.1, 2.3];
 export const WINDOW_HEIGHTS = [0.6, 1.0, 1.2, 1.5, 2.0];
 export const SILLS = [0.1, 0.3, 0.6, 0.9, 1.2, 1.5];
 
-export interface OpeningNow { kind: Kind; width: number; sill: number; head: number; offset: number; wallLength: number }
+export interface OpeningNow { kind: Kind; width: number; sill: number; head: number; offset: number; wallLength: number;
+  /** the style as the file has it, and what kind of door it makes: one leaf, two, or another (it slides, a garage door) */
+  style?: unknown; leaves?: 'one' | 'two' | 'other' }
 
 export type Preset =
   | { type: OpeningTypePreset } | { width: number } | { height: number } | { sill: number } | { centre: true };
@@ -39,11 +42,29 @@ export function presetCommands(ref: string, now: OpeningNow, p: Preset): EditCom
     const cmd: EditCommand = { op: 'opening.set', opening: ref, kind: t.kind, width: t.width };
     if (t.kind === 'window') { cmd.sill = t.sill ?? 0.9; cmd.head = t.head ?? 2.1; }
     else { cmd.sill = null; cmd.head = t.head ?? null; }
+    // a double door has two leaves, like the one leaf it had; the other door types take one of them away (#357)
+    const own = now.style && typeof now.style === 'object' ? now.style as Record<string, unknown> : null;
+    if (t.double && now.leaves !== 'two') {
+      cmd.style = now.leaves !== 'one' || !now.style ? 'double' : own ? { ...own, leaves: 2 } : { like: now.style, leaves: 2 };
+    } else if (t.kind === 'door' && !t.double && now.leaves === 'two') {
+      const { leaves, ...rest } = own ?? {};
+      cmd.style = leaves !== 2 ? null : Object.keys(rest).length === 1 && rest.like ? rest.like : rest;
+    }
+    // a door's style is no window's: another kind starts plain
+    if (t.kind !== now.kind && now.style && cmd.style === undefined) cmd.style = null;
     return [cmd];
   }
   if ('width' in p) return [{ op: 'opening.set', opening: ref, width: p.width }];
   if ('height' in p) return [{ op: 'opening.set', opening: ref, head: r3((now.kind === 'window' ? now.sill : 0) + p.height) }];
   return [{ op: 'opening.set', opening: ref, sill: p.sill, head: Math.max(now.head, r3(p.sill + 0.3)) }];
+}
+
+function leavesOf(ed: Editor, style: unknown): OpeningNow['leaves'] {
+  if (style === undefined || style === null) return 'one';
+  const own = resolveStyles((ed.raw as any)?.opening_styles).styles;
+  const st = typeof style === 'string' ? lookupStyle(style, own) : resolveInlineStyle(style, 'style', own).style;
+  if (st?.kind !== 'door') return 'other';
+  return st.leaves === 2 && !st.slide ? 'two' : st.slide || st.overhead ? 'other' : 'one';
 }
 
 /** The opening's kind, width, sill, head and offset with the defaults it falls back on. */
@@ -62,7 +83,7 @@ export function openingNow(ed: Editor, s: Selection): OpeningNow | null {
     sill: kind === 'window' ? +(o.sill ?? f?.sill ?? 0.9) : 0,
     head: +(o.head ?? (kind === 'door' ? f?.door_height ?? 2.1 : f?.head ?? 2.1)),
     offset: +(o.offset ?? 0),
-    wallLength,
+    wallLength, style: o.style, leaves: kind === 'door' ? leavesOf(ed, o.style) : undefined,
   };
 }
 
@@ -102,6 +123,7 @@ export function openingPresets(ed: Editor, s: Selection): HTMLElement {
   const m = (v: number) => (Math.round(v * 100) / 100).toString();
   sec.append(el('h4', '', t('Quick settings')));
   sec.append(row(t('Type'), TYPE_PRESETS.map((t) => [t.label, { type: t }, t.kind === now.kind && near(t.width, now.width)
+    && (t.kind !== 'door' || (now.leaves === 'two') === !!t.double)
     && (t.kind !== 'window' || (near(t.sill ?? 0.9, now.sill) && near(t.head ?? 2.1, now.head)))] as [string, Preset, boolean])));
   sec.append(row(t('Width'), WIDTHS.map((w) => [m(w), { width: w }, near(w, now.width)] as [string, Preset, boolean])));
   const height = now.head - now.sill;

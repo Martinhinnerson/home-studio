@@ -23,6 +23,7 @@
 #arrange-menu button:disabled { opacity: .35; }
 #arrange-menu .row[hidden] { display: none; }
 #arrange-menu .set.words button { width: auto; padding: 0 12px; white-space: nowrap; }
+#arrange-menu button.line { width: auto; padding: 0 12px; }
 #arrange-menu .i { width: 22px; height: 22px; }
 #arrange-menu label { display: flex; align-items: center; gap: 5px; margin-left: 6px; white-space: nowrap; }
 @media (max-width: 700px) { #arrange-button span { display: none; } }

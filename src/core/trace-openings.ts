@@ -10,6 +10,8 @@ export interface GapSeen {
   confidence: number;
   /** a single swing arc only: the jamb the leaf hangs on, and where its tip stands when open */
   hinge?: [number, number]; swing?: [number, number];
+  /** the drawing showed two hinged leaves, or two leaves sliding past each other (#357) */
+  leaves?: 'double' | 'sliding';
 }
 
 /** The widest of each: wider stays a gap. */
@@ -70,7 +72,9 @@ export function lookAtGap(g: InkGrid, s: number, c: number, t: number, u0: numbe
     }
     if (W >= 1) {   // two leaves, each half: a door, with no one hinge to name
       const two = best([0.45, 0.55]);
-      if (two.some((a) => a.end === 0 && two.some((b) => b.end === 1 && b.side === a.side))) return { kind: 'door', confidence: 0.75 };
+      // no one hinge to name, but both arcs show the side it opens to (the hinge given is the first jamb)
+      const first = two.find((a) => a.end === 0 && two.some((b) => b.end === 1 && b.side === a.side));
+      if (first) return { kind: 'door', confidence: 0.75, leaves: 'double', hinge: [u0, c], swing: [u0, c + first.side * first.r] };
     }
     return null;
   }
@@ -107,7 +111,7 @@ export function lookAtGap(g: InkGrid, s: number, c: number, t: number, u0: numbe
     if (full.length === 1) return { kind: 'open', confidence: 0.5 };
     // sliding leaves: one from each jamb, side by side, each about half
     const half = lines.filter((l) => l.b - l.a <= 0.8 * n);
-    if (lines.length === 2 && half.some((p) => p.a <= 0.08 * n && half.some((q) => q !== p && q.b >= 0.92 * n && Math.abs(q.y0 - p.y0) >= 2 && p.b >= q.a - 0.1 * n))) return { kind: 'door', confidence: 0.7 };
+    if (lines.length === 2 && half.some((p) => p.a <= 0.08 * n && half.some((q) => q !== p && q.b >= 0.92 * n && Math.abs(q.y0 - p.y0) >= 2 && p.b >= q.a - 0.1 * n))) return { kind: 'door', confidence: 0.7, leaves: 'sliding' };
     const clear = ink <= 0.01 * n * (bottom - top + 1);
     if (!clear || lines.length) return null;
     if (W >= 0.6 && W <= EMPTY_DOOR) return { kind: 'door', confidence: 0.55 };

@@ -11,6 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import { loadHouse, problemText, type Loaded } from '../core/index.ts';
 import { stairwellProblems } from '../core/overlay.ts';
 import { houseChecks, openingOverlaps } from '../core/house-checks.ts';
+import { houseDoorFormIssues } from '../core/door-form-checks.ts';
 import { healthReport, newSince, type HealthInput, type HealthIssue, type HealthReport } from '../core/health.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { inventory } from '../io/asset-inventory.ts';
@@ -51,6 +52,8 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
   const sw = stairwellProblems(loaded.house);
   if (sw.length) input.stairwells = sw;
   input.checks = houseChecks(loaded.house).map(c => c.code === 'far-off' ? { code: c.code, message: c.message, ids: [c.id], floor: c.floor } : { code: c.code, message: c.message, ids: [c.lower, c.upper] });
+  const df = houseDoorFormIssues(loaded.house);
+  if (df.length) input.doorForms = df;
   const oo = openingOverlaps(loaded.house);
   if (oo.length) input.openingOverlaps = oo;
   const lw = await layoutWarnings(loaded.house);

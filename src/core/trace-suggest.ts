@@ -106,6 +106,9 @@ export function traceSuggestions(raw: any, floor: string, trace: PlanTrace, plac
   return { ...set, trace: { gaps: trace.gaps - openings, existing, turned: Math.round(turned * 100) / 100 } };
 }
 
+/** A wall at least this thick is taken for an outer one, metres. */
+const PATIO_WALL = 0.2;
+
 /** An opening waiting to be put in: where the tracing saw it, and its gap in the house's metres. */
 export interface GapOpening { o: TracedOpening; index: number; from: P2; to: P2 }
 export interface Placed extends GapOpening { wall: CapWall; width: number }
@@ -156,9 +159,11 @@ function openingSuggestion(walls: Suggestion[], p: Placed, floor: string, file: 
     const left = (b[0] - a[0]) * (tip[1] - a[1]) - (b[1] - a[1]) * (tip[0] - a[0]) > 0;
     swing = { hinge: far(hinge) < far(other) ? 'start' : 'end', opens: horizontal ? (tip[1] > a[1] ? 'n' : 's') : vertical ? (tip[0] > a[0] ? 'e' : 'w') : left ? 'left' : 'right' };
   }
+  // the style only where the picture showed it: two arcs, or two leaves sliding (in a thick, outer wall: a patio door)
+  const style = p.o.leaves === 'double' ? 'double' : p.o.leaves === 'sliding' ? (p.wall.thickness! >= PATIO_WALL ? 'patio' : 'bypass') : undefined;
   return {
     id, kind: 'opening', action: 'new', label: `new ${p.o.kind} on ${w.data.id}`, source: [{ file, kind: 'opening', index: p.index }], confidence: p.o.confidence,
-    data: { floor, wall: w.data.id, on: w.id, kind: p.o.kind, centre: mm(((middle[0] - a[0]) * (b[0] - a[0]) + (middle[1] - a[1]) * (b[1] - a[1])) / L), at: [mm(middle[0]), mm(middle[1])], traced: true, ...(swing ? { swing } : {}) },
+    data: { floor, wall: w.data.id, on: w.id, kind: p.o.kind, centre: mm(((middle[0] - a[0]) * (b[0] - a[0]) + (middle[1] - a[1]) * (b[1] - a[1])) / L), at: [mm(middle[0]), mm(middle[1])], traced: true, ...(swing ? { swing } : {}), ...(style ? { style } : {}) },
     dims: [{ id: `${id}.width`, what: 'opening.width', value: p.width, model: null, delta: null, status: 'ok' }],
   };
 }

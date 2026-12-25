@@ -52,6 +52,7 @@ import { guideLayer } from './guide-layer.ts';
 import { polyline } from './overlay.ts';
 import { PlaceTool } from './place.ts';
 import { WallEditTool } from './tool-wall-edit.ts';
+import { MirrorLineTool } from './tool-mirror.ts';
 import { RoomSplitTool } from './tool-room-split.ts';
 import { mergeWith, roomsFollow } from './room-ask.ts';
 import { DRAG_TYPE, startMyFurniture } from './library.ts';
@@ -146,6 +147,7 @@ const place = new PlaceTool(ed, () => setTool('select'));
 tools.place = place;
 tools['wall-edit'] = new WallEditTool(ed, setTool);     // #433: from a selected wall's actions
 tools['room-split'] = new RoomSplitTool(ed, setTool);   // #421: from a selected room's actions
+tools['mirror-line'] = new MirrorLineTool(ed, () => setTool('select'));   // #210: from Arrange
 Object.assign(tools, makeSiteTools(ed));      // the Site level's tools (tool-site.ts)
 tools.building = new BuildingTool(ed, setTool);   // add a building: drawn, from a template or a file (#602)
 tools.planting = new PlantingTool(ed);       // the planting brush (#448)
@@ -498,6 +500,7 @@ function setTool(name: string): void {
     ed.select(null);
   }
   if (name === 'underlay') { setView('plan'); ed.select(null); }
+  if (name === 'mirror-line') setView('plan');      // the selection stays: it is what gets mirrored
   if (name === 'guides' || name === 'section') { setView('plan'); ed.select(null); }
   tool.deactivate();
   tool = next;
@@ -510,14 +513,14 @@ function setTool(name: string): void {
   // The hidden place tool belongs to the Furniture button, so a tool is always lit.
   $('#tools-more').setAttribute('aria-expanded', 'false');
   $('#tools-more').classList.toggle('on', name === 'paint' || name === 'measure' || name === 'dimension' || name === 'underlay' || name === 'guides' || name === 'section');
-  const lit = name === 'place' ? 'furniture' : name === 'wall-edit' || name === 'room-split' ? 'select' : name === 'retaining' ? 'terrain' : name;
+  const lit = name === 'place' ? 'furniture' : name === 'wall-edit' || name === 'room-split' || name === 'mirror-line' ? 'select' : name === 'retaining' ? 'terrain' : name;
   for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
     b.classList.toggle('on', b.dataset.tool === lit);
     b.setAttribute('aria-pressed', String(b.dataset.tool === lit));
   }
   const tb = document.querySelector<HTMLButtonElement>(`#tools [data-tool="${lit}"]`);
   $('#ctx-tool').replaceChildren(...(tb ? [icon(tb.dataset.icon ?? ''), tb.querySelector('.txt')!.textContent!] : []));
-  $('#ctx-tool').hidden = name === 'retaining' || name === 'place' || name === 'wall-edit' || name === 'room-split';      // their options name what they do
+  $('#ctx-tool').hidden = name === 'retaining' || name === 'place' || name === 'wall-edit' || name === 'room-split' || name === 'mirror-line';      // their options name what they do
   const opts = $('#tool-options');
   opts.innerHTML = '';
   const paint = $('#paint-options');
@@ -607,13 +610,14 @@ function removeSelection(): void {
 
 // Several things at once (#209): the Selection menu in the tool bar and the hidden / locked notice.
 const selectionBar = new SelectionBar(ed, tools.select as SelectTool, () => tool.name, setTool);
+selectionBar.mirrorTool = () => tools['mirror-line'] as MirrorLineTool;
 
 // --- views and floors ---------------------------------------------------------------------------
 function setView(mode: ViewMode): void {
   if (!['floor', 'plan'].includes(mode)) return;
   cancelPointer();
   if (mode !== 'plan') split.close();                     // side by side is the plan beside 3D (#220)
-  if (mode !== 'plan' && (tool.name === 'dimension' || tool.name === 'underlay' || tool.name === 'guides' || tool.name === 'section')) setTool('select');
+  if (mode !== 'plan' && (tool.name === 'dimension' || tool.name === 'underlay' || tool.name === 'guides' || tool.name === 'section' || tool.name === 'mirror-line')) setTool('select');
   if (vp.mode !== mode) {
     tool.deactivate();
     const wasPlan = vp.mode === 'plan';
@@ -1139,7 +1143,7 @@ vpEl.addEventListener('pointerdown', (ev) => {
         paint.sampleAt(ev);
       }, 550);
     }
-    if (finger || ['walls', 'rooms', 'dimension', 'measure', 'section'].includes(tool.name)) oneFingerPans();
+    if (finger || ['walls', 'rooms', 'dimension', 'measure', 'section', 'mirror-line'].includes(tool.name)) oneFingerPans();
   }
   if (taken) {
     vp.controls.enabled = false;
@@ -1170,7 +1174,7 @@ let hovered: PointerEvent | null = null;
 vpEl.addEventListener('pointerleave', () => {
   hovered = null;
   if (tool instanceof SelectTool) tool.leave();
-  if (!downAt) ed.live([]);         // what a click would place is only shown under the pointer (#495)
+  if (!downAt && !tool.holdsPreview) ed.live([]);         // what a click would place is only shown under the pointer (#495)
 });
 for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, e => {
   if (!['Shift', 'Alt', 'Control', 'Meta'].includes(e.key) || e.repeat || !ed.doc || ed.error) return;

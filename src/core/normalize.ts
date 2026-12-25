@@ -24,6 +24,7 @@ import { HOUSE_MODEL, MODEL_ID, type ModelSpec } from './model-spec.ts';
 import { parseModelSpec } from './model-spec-parse.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
 import { lookupStyle, resolveInlineStyle, resolveStyles, styleProblem, type OpeningStyle, type StyleLib } from '../geom/opening-styles.ts';
+import { formOf } from '../geom/door-forms.ts';
 import { balconyRailing, features, poolPads } from './site-features.ts';
 import { expandComponents } from './components.ts';
 import { kitchenProblem } from '../geom/furniture-built-in.ts';
@@ -468,6 +469,15 @@ function styleDetail(op: Opening, st: OpeningStyle | undefined) {
   if (st?.kind === 'door' && op.kind === 'door' && st.threshold) op.threshold = { height: st.threshold.height ?? 0.02, ...(st.threshold.depth !== undefined ? { depth: st.threshold.depth } : {}) };
 }
 
+/** A style with two leaves or a sliding one (#357): the door says so, with its wall's thickness; a pocket
+ *  door's opening notes which jamb the leaf goes into. */
+function doorForm(op: Opening, o: Record<string, any>, styles: StyleLib | undefined, thick: number, atLow: boolean): { form?: Door['form']; thick?: number } {
+  const st = o.style != null ? lookupStyle(styleIdOf(o), styles) : undefined;
+  const form = st?.kind === 'door' ? formOf(st) : undefined;
+  if (form === 'pocket') op.pocket = atLow ? 'a' : 'b';
+  return form ? { form, thick: round(thick, 4) } : {};
+}
+
 function doorCommon(dd: Record<string, any>, o: Record<string, any>, outer: boolean, width: number, d: FloorDefaults, ow: string, flId: string, i: number, j: number) {
   const entity = truthy(dd.entity) ? dd.entity : truthy(o.entity) ? o.entity : null;
   return {
@@ -615,6 +625,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
       }
       doors.push({
         ...doorCommon(dd, o, outer, width, d, ow, flId, i, j),
+        ...doorForm(op, o, styles, t, hu === lo),
         hinge: horiz ? [hu, c] : [c, hu],
         free: horiz ? [fu, c] : [c, fu],
         opens,
@@ -722,6 +733,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
       if (Math.abs(vx * lx + vy * ly) < 0.2) throw new HouseError(`${ow}: opens '${opens}' runs along the wall`);
       doors.push({
         ...doorCommon(dd, o, outer, width, d, ow, flId, i, j),
+        ...doorForm(op, o, styles, t, hu === lo),
         hinge: at(hu),
         free: at(fu),
         opens_vec: [vx, vy],

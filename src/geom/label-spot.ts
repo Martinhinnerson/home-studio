@@ -7,6 +7,7 @@ import { wallPoly } from '../export/section.ts';
 import { flatWalls } from './arc.ts';
 import { deviceSymbols, DEVICE_SYMBOL_RADIUS } from './plan-devices.ts';
 import { labelObstacles, placePowerLabel, powerLabelBox, swingPoly } from './plan-labels.ts';
+import { hasSwing, swingLeaves } from './door-forms.ts';
 
 /** A convex outline in the plan and how bad it is to cover, per m², when there is no free spot. */
 export interface Obstacle { pts: P2[]; cost: number }
@@ -25,7 +26,7 @@ export function floorObstacles(f: Floor, shown: Shown = {}): Obstacle[] {
   }
   for (const w of f.wells ?? []) for (const r of w.rects) out.push(boxObstacle(r as Rect, 2));
   if (shown.stairs !== false) for (const s of f.stairs ?? []) out.push(boxObstacle(s.rect as Rect, 2));
-  if (shown.openings !== false) for (const d of f.doors ?? []) if (!d.overhead) out.push({ pts: swingPoly(d), cost: 1 });
+  if (shown.openings !== false) for (const d of (f.doors ?? []).filter(hasSwing).flatMap(swingLeaves)) out.push({ pts: swingPoly(d), cost: 1 });
   for (const it of [...(shown.items === false ? [] : f.furniture ?? []), ...(shown.devices === false ? [] : f.devices ?? [])]) {
     if (it.type === 'rug') continue;
     const fp = itemFootprint(it);

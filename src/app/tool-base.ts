@@ -47,6 +47,8 @@ export abstract class Tool {
   private prevSnap: SnapCandidate | null = null;
 
   abstract readonly name: string;
+  /** What is shown waits for an answer (Finish), so it stays when the pointer leaves the drawing. */
+  get holdsPreview(): boolean { return false; }
   /** A drawing step can finish with Enter, cancel with Escape, or need another canvas point. */
   get guidance(): { step: string; finish: boolean; cancel: boolean } | null { return null; }
   abstract readonly hint: string;

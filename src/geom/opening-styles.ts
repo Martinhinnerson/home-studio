@@ -63,7 +63,15 @@ export interface DoorStyle extends StyleTrim {
   /** a garage door (#527): `sections` horizontal panels with grooves between them (1: one panel, an up-and-over
    *  door), `windows` lites in a row in the top section (0: none), vertical `ribs` that far apart (0: none) */
   overhead?: Overhead;
+  /** 2: two leaves hinged at the two jambs, meeting in the middle, both opening the same way (geom/door-forms.ts) */
+  leaves?: 1 | 2;
+  /** a door that slides: `surface` beside the wall, `pocket` into it, `patio` one fixed and one sliding panel,
+   *  `bypass` two leaves that pass each other. Its `hinge` is the jamb it slides towards, `opens` the side */
+  slide?: Slide;
 }
+
+export type Slide = 'surface' | 'pocket' | 'patio' | 'bypass';
+export const SLIDES: readonly Slide[] = ['surface', 'pocket', 'patio', 'bypass'];
 
 export interface Overhead { sections: number; windows: number; ribs: number }
 
@@ -102,6 +110,12 @@ export const OPENING_STYLES: Readonly<Record<string, OpeningStyle>> = {
   sectional: { kind: 'door', label: 'Sectional garage door', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, overhead: { sections: 4, windows: 0, ribs: 0 } },
   'sectional-windows': { kind: 'door', label: 'Sectional garage door with windows', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, overhead: { sections: 4, windows: 4, ribs: 0 } },
   'up-and-over': { kind: 'door', label: 'Up-and-over garage door', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, overhead: { sections: 1, windows: 0, ribs: 0.12 } },
+  // two leaves and sliding doors (#357): like: half-glass with leaves: 2 gives French doors, and so on
+  double: { kind: 'door', label: 'Double door', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, leaves: 2 },
+  sliding: { kind: 'door', label: 'Sliding door', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, slide: 'surface' },
+  pocket: { kind: 'door', label: 'Pocket door', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, slide: 'pocket' },
+  patio: { kind: 'door', label: 'Sliding patio door', stile: 0.07, rail: 0.07, bottom: 0.09, bands: [{ fill: 'glass', share: 1 }], handle: true, slide: 'patio' },
+  bypass: { kind: 'door', label: 'Bypass sliding doors', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, slide: 'bypass' },
   fixed: { kind: 'window', label: 'Fixed window', frame: 0.05, depth: 0.1, cols: 1, rows: 1, mullion: 0, sash: 0 },
   casement: { kind: 'window', label: 'Casement window', frame: 0.05, depth: 0.1, cols: 1, rows: 1, mullion: 0, sash: 0.05 },
   'two-pane': { kind: 'window', label: 'Two-pane window', frame: 0.05, depth: 0.1, cols: 2, rows: 1, mullion: 0.06, sash: 0.045 },
@@ -143,10 +157,10 @@ export function styleProblem(style: unknown, kind: string, shaped = false, local
 // removes an optional field (strip, transom). The house's id wins over a built-in one of the same name.
 
 const TRIM_KEYS = ['frame_material', 'casing'];
-const DOOR_KEYS = ['stile', 'rail', 'bottom', 'bands', 'handle', 'strip', 'transom', 'overhead', 'frame', 'depth', ...TRIM_KEYS, 'threshold'];
+const DOOR_KEYS = ['stile', 'rail', 'bottom', 'bands', 'handle', 'strip', 'transom', 'overhead', 'leaves', 'slide', 'frame', 'depth', ...TRIM_KEYS, 'threshold'];
 const WINDOW_KEYS = ['frame', 'depth', 'cols', 'rows', 'mullion', 'sash', 'transom', ...TRIM_KEYS, 'sill_board'];
 /** Keys whose null puts the builder's default back (an optional part or a trim key). */
-const DROPPABLE = ['strip', 'transom', 'overhead', 'frame_material', 'casing', 'sill_board', 'threshold'];
+const DROPPABLE = ['strip', 'transom', 'overhead', 'leaves', 'slide', 'frame_material', 'casing', 'sill_board', 'threshold'];
 /** Object keys whose fields override the base style's one by one ({like: x, casing: {outside: false}}). */
 const MERGED = ['overhead', 'casing', 'sill_board', 'threshold'];
 /** The keys an `opening_styles` entry may have, by kind (for the schema check). */
@@ -172,6 +186,8 @@ function fieldValue(key: string, v: unknown, at: string): { ok: true; v: unknown
   if (key in RANGE) why = num(v, ...RANGE[key]);
   else if (COUNT.includes(key)) why = count(v, at);
   else if (key === 'handle') why = typeof v === 'boolean' ? null : `handle is true or false (got ${JSON.stringify(v)})`;
+  else if (key === 'leaves') why = v === 1 || v === 2 ? null : `leaves is 1 or 2 (got ${JSON.stringify(v)})`;
+  else if (key === 'slide') why = SLIDES.includes(v as Slide) ? null : `slide is ${SLIDES.join(', ')} (got ${JSON.stringify(v)})`;
   else if (key === 'bands') {
     if (!Array.isArray(v) || v.length > 8) why = 'bands is a list of up to 8 {fill: glass|panel, share, cols, rows}, bottom to top';
     else for (let i = 0; i < v.length && !why; i++) {
@@ -273,6 +289,14 @@ export function resolveStyles(raw: unknown, base: StyleLib = {}, place: (id: str
     }
     if (ok && kind === 'door' && out.overhead && ((out.bands as unknown[]).length || out.strip)) {
       problems.push(`${at}.overhead: a garage door has no bands or strip (set bands: [] and strip: null, or overhead: null)`);
+      ok = false;
+    }
+    if (ok && kind === 'door' && out.slide && out.leaves === 2) {
+      problems.push(`${at}.slide: a sliding door has no leaves: 2 (set leaves: null, or slide: null)`);
+      ok = false;
+    }
+    if (ok && kind === 'door' && out.overhead && (out.slide || out.leaves === 2)) {
+      problems.push(`${at}.overhead: a garage door has no leaves or slide (set them to null, or overhead: null)`);
       ok = false;
     }
     if (ok && kind === 'door' && out.strip && (out.bands as unknown[]).length) {

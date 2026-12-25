@@ -37,6 +37,7 @@ export interface Opening {
   sill_board?: { depth: number; overhang: number };   // a window style's own sill board (#222), for the plan
   threshold?: { height: number; depth?: number };     // a door style's threshold (#222), for the plan
   thermal?: Thermal;       // a window's or door's u or construction (#591), when given
+  pocket?: 'a' | 'b';      // a pocket door's leaf slides into the wall at this end (#357)
 }
 
 export type CoveringType = 'venetian' | 'roller' | 'curtain' | 'shutter' | 'pleated';
@@ -111,6 +112,8 @@ export interface Door {
   glass?: [number, number] | null;   // a glass strip, metres from the hinge
   style?: string;          // the leaf's style from the openings library (#357): flush, half-glass, full-glass, panel, sectional, up-and-over ...
   entity?: string | null;  // pass-through for Home Assistant
+  form?: 'double' | 'sliding' | 'pocket' | 'patio' | 'bypass';   // its style has two leaves or slides (#357, geom/door-forms.ts)
+  thick?: number;          // with a form: its wall's thickness, metres
   overhead?: true;         // its style is an overhead (garage) door: the plan draws the raised leaf, not a swing (#552)
   lift?: number;           // an overhead (garage) door's rise when open, metres (default its height; #537)
   element?: string;        // its element id where the name alone would clash with another building's door (#609): door:<building>:<name>

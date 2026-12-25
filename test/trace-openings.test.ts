@@ -11,6 +11,7 @@ import { allOps, type Suggestion } from '../src/core/capture-suggest.ts';
 import { HouseDocument } from '../src/core/document.ts';
 import { openingsThatDoNotFit } from '../src/core/trace-fit.ts';
 import { openingWord, tracePlan } from '../src/core/trace-plan.ts';
+import { lookAtGap, type InkGrid } from '../src/core/trace-openings.ts';
 import { traceSuggestions } from '../src/core/trace-suggest.ts';
 import { draw, png, type Draw } from './fixtures/trace/draw.ts';
 import { compareOpenings, openingPlan, type OpeningCount } from './fixtures/trace/openings.ts';
@@ -54,6 +55,22 @@ test('a 2-line window flush with the faces of a double-line wall cannot be told 
   expect([c.found, c.missed, c.wrong]).toEqual([10, 7, 0]);
 }, 120000);
 
+test('two arcs are a double door with the side they swing to; two sliding lines are two sliding leaves (#357)', () => {
+  const s = 0.01, g: InkGrid = { w: 400, h: 200, ink: new Uint8Array(400 * 200) };
+  const dot = (u: number, v: number) => { const x = Math.floor(u / s), y = Math.floor(v / s); g.ink[y * g.w + x] = 1; g.ink[y * g.w + x + 1] = 1; };
+  for (let k = 0; k <= 200; k++) {   // a 1.6 m gap from 1.0 to 2.6 in a wall along y = 0.5, both leaves open downwards
+    const a = (k / 200) * Math.PI / 2;
+    dot(1 + 0.8 * Math.cos(a), 0.5 + 0.8 * Math.sin(a));
+    dot(2.6 - 0.8 * Math.cos(a), 0.5 + 0.8 * Math.sin(a));
+  }
+  const two = lookAtGap(g, s, 0.5, 0.12, 1, 2.6)!;
+  expect([two.kind, two.leaves, two.hinge, two.swing![1] > 1]).toEqual(['door', 'double', [1, 0.5], true]);
+  g.ink.fill(0);
+  for (let u = 1; u < 1.85; u += s) dot(u, 0.48);
+  for (let u = 1.75; u < 2.6; u += s) dot(u, 0.52);
+  expect(lookAtGap(g, s, 0.5, 0.12, 1, 2.6)).toEqual({ kind: 'door', confidence: 0.7, leaves: 'sliding' });
+});
+
 // ---- into the house ----------------------------------------------------------------------------------------------
 
 const mpp = 0.0125, picture = draw({ plan: openingPlan(), style: 'solid', mpp, dims: false, text: false });
@@ -82,6 +99,8 @@ test('one wall with openings, the house defaults for heights, a swing only where
   }
   expect(JSON.stringify(openings[0].provenance)).toContain('estimated');
   expect(openings.filter((o) => o.door?.hinge && o.door?.opens).length).toBe(7);
+  // the drawn sliding door (in the outer wall) gets a patio style; no other opening gets one (#357)
+  expect(openings.filter((o) => o.style).map((o) => [o.type, o.style, Math.round(o.width * 10) / 10])).toEqual([['door', 'patio', 2.4]]);
   // the north wall is one, with its three windows where they were drawn (its west end is the house's x 0)
   const north = walls.find((w) => Math.abs(w.from[1] - 9) < 0.03 && Math.abs(w.to[1] - 9) < 0.03)!;
   expect(Math.abs(north.to[0] - north.from[0])).toBeCloseTo(12, 1);

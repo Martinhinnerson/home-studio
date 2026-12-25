@@ -123,7 +123,8 @@ function doorFindings(c: Ctx): { out: Finding[]; blocked: Map<string, Set<string
         box: boxOf(c, [z.swing, z.passage, ...hits.map(h => c.bodies.get(h[0])?.shape ?? [])], z.height), interior: true,
       }));
     }
-    const walls = ks.filter(k => k.by.kind === 'wall').map(k => ({ id: k.by.id, depth: wallDepth(c, z, k.by.id) })).filter(w => w.depth > CLIP_TOL).sort((a, b) => b.depth - a.depth);
+    const leaves = c.sc.doors.filter(d => d.id === src);   // a double door: a zone for each leaf
+    const walls = ks.filter(k => k.by.kind === 'wall').map(k => ({ id: k.by.id, depth: Math.max(...leaves.map(l => wallDepth(c, l, k.by.id))) })).filter(w => w.depth > CLIP_TOL).sort((a, b) => b.depth - a.depth);
     if (walls.length) out.push(finding('doors', 'medium', walls[0].depth, {
       ref: src, floor: c.f.id, what: 'wall', ids: [src, ...walls.map(w => w.id)],
       reason: `${name[0].toUpperCase()}${name.slice(1)} hits a wall when it opens: its leaf swings ${cm(walls[0].depth)} into the wall beside it`,

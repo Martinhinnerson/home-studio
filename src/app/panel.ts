@@ -3,7 +3,8 @@ import { askYes } from './ask-dialog.ts';
 import { roofsByBuilding } from './building-view.ts';
 import { inherited, objectClass, summarize, type Fallback } from '../core/inherit.ts';
 import { mark, materialName, shownValue } from './inherited-field.ts';
-import { componentSection, definitionsSection, openingStyleRow } from './panel-components.ts';   // #547
+import { componentSection, definitionsSection, doorFormNotes, openingStyleRow } from './panel-components.ts';
+import { openingFormOf } from './opening-style-picker.ts';   // #547
 import { holderOf, mergedThing } from './component-logic.ts';
 import { wallActions } from './tool-wall-edit.ts';
 import { voidSections } from './panel-void.ts';
@@ -430,9 +431,11 @@ export class Panel {
     if (s.kind === 'opening') {
       const door = v.door && typeof v.door === 'object' ? v.door : null;
       add(t('Kind'), this.row(t('Kind'), this.seg([['window', t('Window')], ['door', t('Door')], ['open', t('Opening')]], v.type ?? 'window', k => {
-        // only a window has a covering (#479): changing the kind takes it off, in the same step
-        if (k === 'window' || !v.covering) this.set([...p, 'type'], k);
-        else this.outcome(ed.edit((d) => { d.remove([...p, 'covering']); d.set([...p, 'type'], k); }));
+        // only a window has a covering (#479), and a door's style is no window's (#357): what the new kind cannot
+        // have comes off in the same step
+        const off = [k !== 'window' && 'covering', k !== (v.type ?? 'window') && 'style'].filter((key): key is string => !!key && v[key] !== undefined);
+        if (!off.length) this.set([...p, 'type'], k);
+        else this.outcome(ed.edit((d) => { for (const key of off) d.remove([...p, key]); d.set([...p, 'type'], k); }));
       })), openingStyleRow(ed, s, v));
       add(t('Size'),
         this.inheritNum(t('Width'), 'width', this.targets(s, 'width')) ?? this.row(t('Width'), this.num([...p, 'width'], v.width, 'm')),
@@ -442,11 +445,14 @@ export class Panel {
       add(t('Position'), this.row(t('From the start'), this.num([...p, 'offset'], v.offset, 'm', '0')));
       this.el.append(keepCentred(ed, s));      // #438
       this.el.append(openingPresets(ed, s));   // #49: type, width, height, sill presets and centre on wall
-      if (door) add(t('Door'),
-        this.row(t('Name'), this.text([...p, 'door', 'name'], door.name, t('Door'))),
-        this.row(t('Hinge'), this.text([...p, 'door', 'hinge'], door.hinge, 'start')),
-        this.row(t('Opens to'), this.text([...p, 'door', 'opens'], door.opens, 'side')),
-        this.flipRow());
+      const form = openingFormOf(ed.raw, v);   // two leaves or a sliding door (#357)
+      const slides = !!form && form !== 'double';
+      if (door || form) add(t('Door'),
+        this.row(t('Name'), this.text([...p, 'door', 'name'], door?.name, t('Door'))),
+        this.row(slides ? t('Slides towards') : t('Hinge'), this.text([...p, 'door', 'hinge'], door?.hinge, 'start')),
+        form !== 'pocket' && this.row(slides ? t('Side|door') : t('Opens to'), this.text([...p, 'door', 'opens'], door?.opens, 'side')),
+        this.flipRow(form),
+        doorFormNotes(ed, s));
       if (v.type === 'door') add(t('Home Assistant'), this.row(t('Sensor'), this.ha([...p, 'door', 'entity'], door?.entity, 'entity', 'binary_sensor')));
       if ((v.type ?? 'window') === 'window') this.covering(p, v, add);
       return true;
@@ -660,7 +666,7 @@ export class Panel {
   }
 
   /** #93: flip the selected door's hinge or its swing (one undo step each). */
-  private flipRow(): HTMLElement {
+  private flipRow(form?: string): HTMLElement {
     const one = (text: string, what: 'hinge' | 'swing', title: string) => {
       const b = btn(text, () => { flipDoor(this.ed, what); });
       b.type = 'button';
@@ -668,7 +674,11 @@ export class Panel {
       b.title = title;
       return b;
     };
-    return this.row(t('Flip'), one(t('Hinge'), 'hinge', t('Hang the door on the other end of its gap (X)')), one(t('Swing'), 'swing', t('Open the door to the other side of the wall ({keys})', { keys: written('Shift+X') })));
+    if (form && form !== 'double') return this.row(t('Flip'), one(t('Slide direction'), 'hinge', t('Slide the door the other way (X)')),
+      ...(form === 'pocket' ? [] : [one(t('Side|door'), 'swing', t('Move the sliding leaf to the other side of the wall ({keys})', { keys: written('Shift+X') }))]));
+    const swing = one(t('Swing'), 'swing', t('Open the door to the other side of the wall ({keys})', { keys: written('Shift+X') }));
+    if (form === 'double') return this.row(t('Flip'), swing);
+    return this.row(t('Flip'), one(t('Hinge'), 'hinge', t('Hang the door on the other end of its gap (X)')), swing);
   }
 
   /** A window's blind, curtain or shutter (#479). Every change is one step. */

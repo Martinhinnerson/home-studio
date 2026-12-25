@@ -141,7 +141,7 @@ export function unbound(value: any, dropped: string[]): any {
   return walk(value) ?? {};
 }
 
-function freshName(base: string, taken: Set<string>, sep = '_'): string {
+export function freshName(base: string, taken: Set<string>, sep = '_'): string {
   const b = base.replace(/_\d+$/, '');
   for (let n = 2; ; n++) if (!taken.has(`${b}${sep}${n}`)) return `${b}${sep}${n}`;
 }

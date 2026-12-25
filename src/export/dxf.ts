@@ -8,6 +8,7 @@ import { blockSection } from '../app/plan-walls.ts';
 import type { Floor, House, Wall } from '../core/spec.ts';
 import { butted } from '../geom/butt.ts';
 import { overheadDoorPlan, wallSpan } from '../geom/plan-walls.ts';
+import { hasSwing, slideSymbol, swingLeaves } from '../geom/door-forms.ts';
 import { arcFrame, arcPoint } from '../geom/arc.ts';
 import { planDimensions, planOpenings, type DimChain } from '../core/auto-dims.ts';
 import { wallLinesFromWalls, type P } from '../app/snap.ts';
@@ -141,11 +142,17 @@ function floorPlan(W: Writer, house: House, f: Floor, on: Set<DrawingLayer>, uni
       }
     }
     for (const b of f.blocks ?? []) for (const loop of blockSection(b, f)) W.poly('WALLS', loop as P[]);
-    for (const d of f.doors) {            // the swing, as plan-walls draws it: leaf open at its angle, and the arc the free end sweeps
+    for (const d of f.doors.flatMap(swingLeaves)) {   // the swing, as plan-walls draws it: leaf open at its angle, and the arc the free end sweeps
       if (d.overhead) {                   // an overhead door: the closed leaf and the raised leaf's track (#552)
         const o = overheadDoorPlan(d);
         W.line('DOORS', o.leaf[0], o.leaf[1]);
         W.poly('DOORS', o.track);
+        continue;
+      }
+      if (!hasSwing(d)) {                 // a sliding door: its panels, where it goes and the arrow (#357)
+        const s = slideSymbol(d);
+        for (const p of [...s.panels, ...s.dashed, ...(s.slot ? [s.slot] : [])]) W.poly('DOORS', p);
+        for (const [a, b] of s.arrow) W.line('DOORS', a, b);
         continue;
       }
       const [x, y] = d.hinge, [u, v] = d.free, [nx, ny] = d.opens_vec ?? ({ n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] } as const)[d.opens];

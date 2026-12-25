@@ -1,4 +1,5 @@
 import type { Door, Floor, P2, Side, Wall } from '../core/spec.ts';
+import { slideSymbol } from './door-forms.ts';
 import { INK, PAPER, WEIGHT } from './plan-style.ts';
 import { arcBand, arcPoint, arcPolyline, wallEnds } from './arc.ts';
 
@@ -133,4 +134,16 @@ export function overheadDoorSvg(d: Door): string {
   const { leaf: [a, b], track: [p, q, r, s] } = overheadDoorPlan(d), pt = (k: P2) => `${n(k[0])} ${n(k[1])}`;
   return `<g class="plan-door plan-door-overhead" fill="none" stroke="${INK}"><path stroke-width="${WEIGHT.leaf}" d="M${pt(a)} L${pt(b)}"/>` +
     `<path stroke-width="${WEIGHT.swing}" stroke-dasharray="0.12 0.08" d="M${pt(p)} L${pt(q)} L${pt(r)} L${pt(s)}"/></g>`;
+}
+
+/** The plan symbol of a door that slides (#357): its panels, where it goes (dashed), its pocket in the wall and an
+ *  arrow. House metres. */
+export function slideDoorSvg(d: Door): string {
+  const { panels, dashed, slot, arrow } = slideSymbol(d);
+  const loop = (p: P2[]) => `M${p.map((k) => `${n(k[0])} ${n(k[1])}`).join(' L')} Z`;
+  return `<g class="plan-door plan-door-slide" fill="none" stroke="${INK}">` +
+    (slot ? `<path fill="${PAPER}" stroke-width="${WEIGHT.swing}" stroke-dasharray="0.08 0.05" d="${loop(slot)}"/>` : '') +
+    panels.map((p) => `<path class="plan-leaf" fill="${PAPER}" stroke-width="${WEIGHT.swing}" d="${loop(p)}"/>`).join('') +
+    dashed.map((p) => `<path stroke-width="${WEIGHT.swing}" stroke-dasharray="0.1 0.07" d="${loop(p)}"/>`).join('') +
+    `<path class="plan-arrow" stroke-width="${WEIGHT.swing}" d="${arrow.map(([a, b]) => `M${n(a[0])} ${n(a[1])} L${n(b[0])} ${n(b[1])}`).join(' ')}"/></g>`;
 }

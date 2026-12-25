@@ -320,7 +320,7 @@ export function commandList(deps: CommandDeps): Command[] {
   if (ed.doc) {
     for (const f of bar.copyFloors()) add(`copy-to:${f.id}`, t('Selection'), t('Copy to floor: {name}', { name: f.name }), f.run, { words: `${f.name}|${WORDS['copy-to']}`, reason: some });
     for (const a of bar.arrangements()) {
-      add(`arrange:${a.name}`, t('Selection'), a.label, a.run, { words: `${a.name.replace(/-/g, ' ')}|${WORDS.arrange}`, reason: ed.selected.length < 2 ? t('Select several things first') : !selecting ? t('Switch to the Select tool first') : a.on ? '' : t('Not for this selection') });
+      add(`arrange:${a.name}`, t('Selection'), a.label, a.run, { words: `${a.name.replace(/-/g, ' ')}|${WORDS.arrange}`, reason: ed.selected.length < 2 && !['wall', 'room'].includes(ed.selection?.kind ?? '') ? t('Select several things first') : !selecting ? t('Switch to the Select tool first') : a.on ? '' : t('Not for this selection') });
     }
   }
 

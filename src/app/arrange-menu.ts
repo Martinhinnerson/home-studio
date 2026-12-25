@@ -7,6 +7,7 @@ import { t } from './i18n.ts';
 import { menuPreview } from './menu-preview.ts';
 import { arrange, arrangeable, arrangePlan, type Arrangement } from './selection-actions.ts';
 
+type Counts = ReturnType<typeof arrangeable>;
 const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 
 export class ArrangeMenu {
@@ -15,17 +16,19 @@ export class ArrangeMenu {
   private copy = el('input') as HTMLInputElement;
   /** two pieces: "Keep this distance" (#441) */
   private distance!: HTMLElement;
-  private buttons: { b: HTMLButtonElement; off: (n: { free: number; copies: number }) => boolean }[] = [];
+  /** the rows that take several things */
+  private several: HTMLElement[] = [];
+  private buttons: { b: HTMLButtonElement; off: (n: Counts) => boolean }[] = [];
   /** what each arranging button asks for, to run and to preview (#340) */
   private whats = new Map<HTMLElement, () => Arrangement>();
   private unpreview!: () => void;
 
-  /** `after` is the bar button this one stands beside. */
-  constructor(private ed: Editor, after: HTMLElement) {
+  /** `after` is the bar button this one stands beside; `drawLine` starts the mirror line tool. */
+  constructor(private ed: Editor, after: HTMLElement, drawLine: (copy: boolean) => void) {
     this.open.type = 'button';
     this.open.id = 'arrange-button';
     this.open.hidden = true;
-    this.open.title = t('Align, space out or mirror the selected things');
+    this.open.title = t('Align, space out or mirror what is selected');
     this.open.setAttribute('aria-label', t('Arrange'));
     this.open.setAttribute('aria-haspopup', 'dialog');
     this.open.setAttribute('aria-controls', 'arrange-menu');
@@ -44,16 +47,17 @@ export class ArrangeMenu {
     const keep = el('label');
     keep.append(this.copy, t('Keep a copy'));
     this.menu.append(
-      this.row(t('Align'), [
+      this.several[0] = this.row(t('Align'), [
         this.align('left', t('Align left edges')), this.align('centre-x', t('Align centres in a column')), this.align('right', t('Align right edges')),
         this.align('top', t('Align top edges')), this.align('centre-y', t('Align centres in a row')), this.align('bottom', t('Align bottom edges')),
       ], 'align'),
-      this.row(t('Space out'), [
+      this.several[1] = this.row(t('Space out'), [
         this.button('space-x', t('Space out evenly, left to right (three or more)'), () => ({ op: 'select.distribute', axis: 'x' }), (n) => n.free < 3),
         this.button('space-y', t('Space out evenly, top to bottom (three or more)'), () => ({ op: 'select.distribute', axis: 'y' }), (n) => n.free < 3),
       ]),
       this.row(t('Mirror|verb'), [
         this.mirror('x', t('Mirror left to right')), this.mirror('y', t('Mirror top to bottom')), keep,
+        this.line(() => { this.show(false); drawLine(this.copy.checked); }),
       ]),
       this.distance = this.row(t('Rule'), [this.gap()], 'words'),
     );
@@ -76,7 +80,7 @@ export class ArrangeMenu {
     row.append(el('span', 'head', label), set);
     return row;
   }
-  private button(name: string, label: string, what: () => Arrangement, off: (n: { free: number; copies: number }) => boolean): HTMLButtonElement {
+  private button(name: string, label: string, what: () => Arrangement, off: (n: Counts) => boolean): HTMLButtonElement {
     const b = el('button') as HTMLButtonElement;
     b.type = 'button';
     b.dataset.arrange = name;
@@ -92,7 +96,16 @@ export class ArrangeMenu {
     return this.button('align-' + edge, label, () => ({ op: 'select.align', edge }), (n) => n.free < 2);
   }
   private mirror(axis: 'x' | 'y', label: string): HTMLButtonElement {
-    return this.button('mirror-' + axis, label, () => ({ op: 'select.mirror', axis, copy: this.copy.checked }), (n) => (this.copy.checked ? !n.copies : !n.free));
+    return this.button('mirror-' + axis, label, () => ({ op: 'select.mirror', axis, copy: this.copy.checked }), (n) => (this.copy.checked ? !n.copies : !n.mirrors));
+  }
+  private line(run: () => void): HTMLButtonElement {
+    const b = el('button', 'line', t('Mirror about a line…')) as HTMLButtonElement;
+    b.type = 'button';
+    b.dataset.arrange = 'mirror-line';
+    b.title = t('Mirror about a line…');
+    b.onclick = run;
+    this.buttons.push({ b, off: (n) => (this.copy.checked ? !n.copies : !n.mirrors) });
+    return b;
   }
 
   private gap(): HTMLButtonElement {
@@ -106,6 +119,7 @@ export class ArrangeMenu {
 
   private update(): void {
     this.distance.hidden = !gapPair(this.ed);
+    for (const row of this.several) row.hidden = this.ed.selected.length < 2;
     const n = arrangeable(this.ed);
     for (const { b, off } of this.buttons) b.disabled = off(n);
   }
@@ -146,7 +160,7 @@ export class ArrangeMenu {
       { name: 'keep-distance', label: keep.textContent!, on: !this.distance.hidden, run: () => keep.click() }];
   }
 
-  /** Shown while several things are selected with the Select tool. */
+  /** Shown while several things, or one that can be mirrored, are selected with the Select tool. */
   render(on: boolean): void {
     this.open.hidden = !on;
     if (!on) this.show(false);

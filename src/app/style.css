@@ -1326,6 +1326,20 @@ body:has(> #site-note) { grid-template-rows: auto auto 1fr auto; }      /* a row
   #context-bar[data-tool=guides]:has(#guide-distance:enabled) :is(#ctx-tool, #guide-direction, #guide-from, #guide-pull, #guide-clear, #guide-hide) { order: 1; }
 }
 
+/* the style picker's pictures (#357) */
+.style-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 4px; margin: 4px 0; }
+.style-pictures button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; min-width: 0; height: auto; padding: 4px 2px; font-size: 11px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
+.style-pictures button[aria-pressed='true'] { outline: 2px solid var(--accent, #2f6fde); outline-offset: -2px; }
+.style-pictures svg { width: 48px; height: 56px; flex: none; }
+.style-pictures .sp-opening { fill: none; stroke: currentColor; stroke-width: 0.03; }
+.style-pictures .sp-leaf, .style-pictures .sp-frame { fill: #c9b79c; stroke: none; }
+.style-pictures .sp-panel { fill: #ae9b7f; }
+.style-pictures .sp-groove { fill: #7d6c53; }
+.style-pictures .sp-glass { fill: #9cc4dc; }
+.style-pictures .sp-handle { fill: #3c3c3c; stroke: #3c3c3c; stroke-width: 0.02; }
+.style-pictures .sp-line { fill: none; stroke: currentColor; stroke-width: 0.05; }
+.door-form-note { color: #8a6100; margin: 2px 0 4px; }
+:root[data-theme='dark'] .door-form-note { color: #e0b35a; }
 /* a building placed from another house file (#641): where it came from, and a badge when that file changed */
 .building-source { margin: 4px 0 6px; font-size: 12px; opacity: 0.9; overflow-wrap: anywhere; }
 .building-source-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #a35c00; color: #fff; font-weight: 600; }

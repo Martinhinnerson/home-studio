@@ -3,7 +3,7 @@
 //
 // kitchen: size [length, depth, height with wall units]; `units` (fronts in the base row: a count, or a list of widths
 //   from the left, each a number or {w, kind: drawers|tall|corner|door, drawers}), `handle` (bar, knob or none), `plinth` (toe kick height), `counter` (worktop top height),
-//   `sink`, `hob` (drawn on the worktop), `upper` (wall units), `material` (fronts), `worktop` (material).
+//   `sink`, `hob` (drawn on the worktop: true at the left end seen from the front, `right` at the other), `upper` (wall units), `material` (fronts), `worktop` (material).
 // closet: size [width, depth, height]; `doors` (count), `door_style` (sliding or hinged), `material` (doors),
 //   `frame` (carcass), `sensor_doors` (1-based from the left: sliding doors an `entity` (binary_sensor) opens; each
 //   slides one door width towards its left neighbour, the first one to the right, while the sensor is on; left is as seen
@@ -26,7 +26,9 @@ const flag = (v: unknown, d: boolean): boolean => (v === undefined || v === null
  *  `tall` (a tall cabinet from the plinth to the wall units' top, no worktop over it) or `corner` (a blind corner:
  *  a plain panel where another run meets this one, no handle); a `filler` is the panel left over at the right. */
 export type KitchenUnitKind = 'door' | 'drawers' | 'tall' | 'corner' | 'filler';
-export const KITCHEN_UNIT_KINDS = ['door', 'drawers', 'tall', 'corner'] as const;
+export const KITCHEN_UNIT_KINDS = ['door', 'drawers', 'tall', 'corner', 'filler'] as const;
+/** The hob's middle along the run, from its middle (+x is the left seen from the front). */
+const hobX = (L: number, hob: unknown) => (hob === 'right' ? -1 : 1) * (L / 2 - 0.45);
 export interface KitchenUnit { cx: number; w: number; kind: KitchenUnitKind; drawers: number }
 
 /** A width of `units` (a number or {w, kind, drawers}), or NaN. */
@@ -67,14 +69,14 @@ export function kitchenProblem(it: Record<string, unknown>): string | null {
   const L = num((it.size as number[] | undefined)?.[0], it.type === 'island' ? 1.8 : 2.4);
   const u = it.units;
   if (Array.isArray(u)) {
-    const bad = 'units is a count or a list of front widths in metres (each 0.1 to 2), from the left as seen from the front; an entry may be {w, kind: drawers|tall|corner|door, drawers}';
+    const bad = 'units is a count or a list of front widths in metres (each 0.1 to 2), from the left as seen from the front; an entry may be {w, kind: drawers|tall|corner|door|filler, drawers}';
     if (!u.length) return bad;
     for (const e of u) {
       if (typeof e === 'number') { if (!(e >= 0.1 && e <= 2)) return bad; continue; }
       if (!e || typeof e !== 'object' || Array.isArray(e)) return bad;
       const o = e as Record<string, unknown>;
       for (const k of Object.keys(o)) if (!['w', 'kind', 'drawers'].includes(k)) return `units: '${k}' is not a key of a unit (w, kind, drawers)`;
-      if (!(typeof o.w === 'number' && o.w >= 0.1 && o.w <= 2)) return 'units: each unit\'s w is its width in metres, 0.1 to 2';
+      if (!(typeof o.w === 'number' && o.w >= (o.kind === 'filler' ? 0.001 : 0.1) && o.w <= (o.kind === 'filler' ? 12 : 2))) return 'units: each unit\'s w is its width in metres, 0.1 to 2';
       if (o.kind !== undefined && !(KITCHEN_UNIT_KINDS as readonly string[]).includes(String(o.kind))) return `units: kind is ${KITCHEN_UNIT_KINDS.join(', ')}, not ${JSON.stringify(o.kind)}`;
       if (o.drawers !== undefined && (o.kind !== 'drawers' || !(Number.isInteger(o.drawers) && (o.drawers as number) >= 1 && (o.drawers as number) <= 6))) return 'units: drawers is how many drawers a drawers unit has, 1 to 6';
       if (o.kind === 'tall' && it.type === 'island') return 'units: an island has no tall units';
@@ -83,10 +85,10 @@ export function kitchenProblem(it: Record<string, unknown>): string | null {
     if (sum > L + 0.005) return `units: the fronts add up to ${Math.round(sum * 1000) / 1000} m, more than the run's ${L} m`;
     if (hasKinds(u)) {   // a sink or hob can't stand where a tall unit has no worktop
       const tall = kitchenUnits(L, u).filter((x) => x.kind === 'tall');
-      const hx = L / 2 - 0.45;
+      const hx = hobX(L, it.hob);
       const over = (a: number, b: number) => tall.some((x) => a < x.cx + x.w / 2 - 1e-6 && b > x.cx - x.w / 2 + 1e-6);
       if (flag(it.sink, true) && over(-0.25, 0.25)) return 'units: a tall unit stands where the sink is (the middle of the run): move it to an end, or sink: false';
-      if (flag(it.hob, L > 1.4) && over(hx - 0.3, hx + 0.3)) return 'units: a tall unit stands where the hob is (0.45 m from the left end seen from the front): move it, or hob: false';
+      if (flag(it.hob, L > 1.4) && over(hx - 0.3, hx + 0.3)) return 'units: a tall unit stands where the hob is (0.45 m from the end it is at): move it, or hob: false';
     }
   } else if (u !== undefined && u !== null && !(typeof u === 'number' && Number.isInteger(u) && u >= 1 && u <= 40)) return 'units is a count (1 to 40) or a list of front widths in metres';
   if (it.plinth !== undefined && it.plinth !== null && !(typeof it.plinth === 'number' && it.plinth >= 0 && it.plinth <= 0.3)) return 'plinth is the toe kick height, 0 to 0.3 m';
@@ -156,7 +158,7 @@ export function kitchen(b: B, it: Item): void {
   }
   if (flag(it.sink, true)) b.box(-0.25, -0.15, 0.25, 0.2, zc(-0.005, 0.905), zc(0.002, 0.912), steel);
   if (flag(it.hob, L > 1.4)) {
-    const hx = L / 2 - 0.45;
+    const hx = hobX(L, it.hob);
     b.box(hx - 0.3, -0.25, hx + 0.3, 0.25, ct, zc(0.005, 0.915), black);
     for (const sx of [-0.14, 0.14]) for (const sy of [-0.12, 0.12]) b.cyl(hx + sx, sy, 0.07, zc(0.005, 0.915), zc(0.007, 0.917), grey, 0, 16);
   }

@@ -3,7 +3,8 @@
 Status: the first slice is built (the `style:` key, 4 door styles, 3 window styles, `opening.set style`). The second slice
 adds house-local `opening_styles:` (like + overrides, validated with the problem's place), `opening.add style`, and
 the styles `glass-strip`, `transom-door` and `transom` (one id per kind). Personal styles (~/.config) are designed, not built.
-Left: threshold, sliding-patio, double, GLB models, the inspector picker. The ops are built (#222): `opening_style.add/set/rename/delete`.
+Double and sliding doors are built as `leaves: 2` and `slide:` (`double`, `sliding`, `pocket`, `patio`, `bypass`;
+docs/format.md, `src/geom/door-forms.ts`), and the inspector has the pictures. Left: GLB models. The ops are built (#222): `opening_style.add/set/rename/delete`.
 
 ## How openings work today
 

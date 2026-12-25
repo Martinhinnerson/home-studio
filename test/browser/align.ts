@@ -77,7 +77,10 @@ try {
   // --- what is offered
   assert.equal(await button.isVisible(), false, 'nothing selected');
   await select(['a']);
-  assert.equal(await button.isVisible(), false, 'one thing');
+  // one thing: only what mirrors it
+  await openPanel();
+  assert.deepEqual(await page.$$eval('#arrange-menu .row', (rows) => rows.filter((r) => (r as HTMLElement).offsetParent).map((r) => r.getAttribute('aria-label'))), ['Mirror']);
+  assert.equal(await disabled('mirror-line'), false, 'one thing');
   await select(['a', 'main.walls[1]']);
   await openPanel();
   assert.deepEqual([await disabled('align-left'), await disabled('space-x'), await disabled('mirror-x')], [true, true, false]);

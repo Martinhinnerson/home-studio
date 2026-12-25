@@ -238,18 +238,18 @@ function prismSegments(poly: [number, number][], z0: number, z1: number): number
   return pts;
 }
 
-export function selectionPrism(poly: [number, number][], z0: number, z1: number): THREE.Group {
-  return selectionStroke(prismSegments(poly, z0, z1));
+export function selectionPrism(poly: [number, number][], z0: number, z1: number, color = HIGHLIGHT): THREE.Group {
+  return selectionStroke(prismSegments(poly, z0, z1), color);
 }
 
-function selectionStroke(segments: number[]): THREE.Group {
+function selectionStroke(segments: number[], color = HIGHLIGHT): THREE.Group {
   const group = new THREE.Group();
   if (!segments.length) return group;
   // Screen-space strokes keep their width through zoom and on high-DPI screens.
   // The white border gives the line contrast over both light and dark materials.
-  for (const [order, color, linewidth] of [[8, '#ffffff', 4], [9, HIGHLIGHT, 2]] as const) {
+  for (const [order, stroke, linewidth] of [[8, '#ffffff', 4], [9, color, 2]] as const) {
     const geometry = new LineSegmentsGeometry().setPositions(segments);
-    const material = new LineMaterial({ color, linewidth, depthTest: false, depthWrite: false, transparent: true, toneMapped: false });
+    const material = new LineMaterial({ color: stroke, linewidth, depthTest: false, depthWrite: false, transparent: true, toneMapped: false });
     const line = new LineSegments2(geometry, material);
     line.renderOrder = order;
     group.add(line);

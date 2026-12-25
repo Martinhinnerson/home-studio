@@ -49,6 +49,7 @@ import * as rampOps from '../core/ops/ramp.ts';
 import * as styleOps from '../core/ops/opening-style.ts';
 import * as terrainOps from '../core/ops/terrain.ts';
 import * as certaintyOps from '../core/ops/certainty.ts';
+import * as mirrorOps from '../core/ops/mirror.ts';
 import { CertaintyError, certaintyChange, certaintyGuard, parseUnlock, type Unlock } from '../core/certainty.ts';
 import { splitJoints } from '../core/ops/wall-split.ts';
 import * as wallEdit from '../core/ops/wall-edit.ts';
@@ -227,6 +228,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...terrainOps.TERRAIN_COMMANDS,
   ...groupOps.GROUP_COMMANDS,
   ...selectOps.SELECT_COMMANDS,
+  ...mirrorOps.MIRROR_COMMANDS,
   ...certaintyOps.CERTAINTY_COMMANDS,
 ];
 
@@ -494,6 +496,13 @@ class Run {
         this.aliases.clear();      // places have shifted: name things again
         return;
       }
+      case 'structure.mirror': {      // #210
+        if (this.explicit) for (const r of [c.refs].flat()) if (groupOps.groupTarget(raw(), r).derived) this.fail(`derived ID '${r}' requires --expect from inspect`, 'refs');
+        if (!Array.isArray(c.refs) || !c.refs.length) this.fail('refs are walls and rooms', 'refs');
+        if (!Array.isArray(c.line) || c.line.length !== 2) this.fail('line is [[x, y], [x, y]]', 'line');
+        return push(c.op, mirrorOps.mirrorStructure(doc, c.refs, [this.pt(c.line[0], 'line'), this.pt(c.line[1], 'line')], !!this.bool(c.copy, 'copy')));
+      }
+      case 'item.mirror-shape': return push(c.op, mirrorOps.mirrorItemShape(doc, this.itemOrAlias(c.id)));
       case 'select.align': case 'select.distribute': case 'select.mirror': case 'select.move': {      // #210, #422
         const p = selectOps.planSelect(raw(), c, `select${this.changes.length}_`);
         for (const o of p.ops) this.run(o as Record<string, any>);

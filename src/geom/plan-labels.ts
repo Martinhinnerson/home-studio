@@ -2,6 +2,7 @@
 // Hard obstacles are walls and device/lamp symbols; soft ones are furniture and stairs. Shared by the editor plan,
 // render-plan and the drawing export.
 import type { Door, Floor, P2, Rect, Room, Side } from '../core/spec.ts';
+import { hasSwing, swingLeaves } from './door-forms.ts';
 import { roomGeometry } from './room-geometry.ts';
 import { deviceSymbols, DEVICE_SYMBOL_RADIUS } from './plan-devices.ts';
 import { itemFootprint } from '../app/plan-items.ts';
@@ -97,7 +98,7 @@ export function placePowerLabel(f: Floor, text: string, px: number, py: number, 
   const r = DEVICE_SYMBOL_RADIUS, rooms = (f.rooms ?? []).filter(rm => roomGeometry(rm).contains([px, py]));
   const m = .035;   // clear gap to every symbol, its own included (about 4 px at plan scale)
   // door swings too (#571)
-  const swings: Rect[] = (f.doors ?? []).filter(d => !d.overhead).map((d) => {
+  const swings: Rect[] = (f.doors ?? []).filter(hasSwing).flatMap(swingLeaves).map((d) => {
     const pts = swingPoly(d), xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
     return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   });

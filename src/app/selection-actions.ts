@@ -8,6 +8,8 @@ import { applyCommands, type EditCommand } from './commands.ts';
 import { HouseDocument } from './document.ts';
 import { groupTarget } from '../core/ops/group.ts';
 import { planSelect, type Edge } from '../core/ops/select.ts';
+import { MirrorRefusal, structureOf } from '../core/ops/mirror.ts';
+import { showLength } from '../core/display-units.ts';
 import type { Editor, Selection } from './editor.ts';
 import { copyPoints, isPointSelection, pastePoints, pointPasteCommands, type PointClip } from './electrical-view.ts';
 import { visibleObjects } from './selection-draw.ts';
@@ -172,29 +174,49 @@ export function splitAtJoints(ed: Editor): void {
 export type Arrangement =
   | { op: 'select.align'; edge: Edge }
   | { op: 'select.distribute'; axis: 'x' | 'y' }
-  | { op: 'select.mirror'; axis: 'x' | 'y'; copy: boolean };
+  | { op: 'select.mirror'; axis: 'x' | 'y' | { line: [P, P] }; copy: boolean };
 
 /** Something with a place of its own: furniture and other items, a door or window, a sensor with a point. */
 const placed = (ed: Editor, s: Selection) => s.kind === 'opening' || (s.kind === 'item' && !!s.uid)
   || (/\.(motion|leaks|power)\[\d+\]$/.test(refOf(s)) && Array.isArray((ed.doc?.get(s.path) as any)?.at));
-/** How many selected things a button can work on. A mirrored copy takes items only, and leaves a locked original be. */
-export function arrangeable(ed: Editor): { free: number; copies: number } {
-  return { free: unlocked(ed).free.filter((s) => placed(ed, s)).length, copies: ed.selected.filter((s) => s.kind === 'item' && !!s.uid).length };
+/** Walls and rooms, which only mirroring takes. */
+export const isBuilt = (s: Selection) => (s.kind === 'wall' || s.kind === 'room') && s.path[0] === 'floors';
+/** How many selected things a button can work on: align and space out (`free`), mirroring in place (`mirrors`) and as
+ *  a copy (`copies`, which takes no door, window or sensor on its own and leaves a locked original be). */
+export function arrangeable(ed: Editor): { free: number; copies: number; mirrors: number } {
+  const free = unlocked(ed).free;
+  return { free: free.filter((s) => placed(ed, s)).length, mirrors: free.filter((s) => placed(ed, s) || isBuilt(s)).length,
+    copies: ed.selected.filter((s) => (s.kind === 'item' && !!s.uid) || isBuilt(s)).length };
 }
+
+/** Something selected can be mirrored: one thing with a place of its own is enough. A lone door or window is not. */
+export const canMirror = (ed: Editor): boolean => ed.selected.some((s) => s.kind !== 'opening' && (placed(ed, s) || isBuilt(s)));
 
 /** The core's reasons, in the editor's words. */
 function plain(why: string): string {
   if (/leave its wall/.test(why)) return t('a door or window stays on its wall');
-  if (/^a (wall|room) /.test(why)) return t('walls and rooms stay where they are');
+  if (/^a (wall|room) /.test(why) && /#210/.test(why)) return t('walls and rooms stay where they are');
   if (/not copied by a mirror/.test(why)) return t('doors, windows and sensors are not copied');
   if (/stands in its room|no position/.test(why)) return t('it has no place of its own');
+  if (/is not mirrored yet/.test(why)) return t('stairs, floor openings, blocks and balconies are not copied');
   return why === 'cannot be aligned, spaced or mirrored' ? t('it cannot be arranged') : why;
+}
+/** Why walls and rooms cannot be mirrored (ops/mirror.ts), in the editor's words. */
+function refused(e: MirrorRefusal): string {
+  const { length = 0, room = '' } = e.vars, v = { length: showLength(length), room };
+  if (e.kind === 'shared') return t('A wall ({length}) is also {room}’s, which is not selected. Select {room} too.', v);
+  if (e.kind === 'joined') return t('A wall ({length}) joins the selection and would be left behind. Select it too, or keep a copy.', v);
+  if (e.kind === 'stands') return t('Something in {room} cannot be mirrored yet (a stair, floor opening, block or balcony).', v);
+  if (e.kind === 'occupied') return t('{room} is already there. Mirror about another line.', v);
+  if (e.kind === 'outline') return t('{room} can only be mirrored across a horizontal, vertical or 45 degree line.', v);
+  return t('Select walls and rooms on one floor.');
 }
 const names = (ed: Editor, ref: string) => { try { groupTarget(ed.raw, ref); return true; } catch { return false; } };
 
-/** What arrange() runs, for the panel to preview too (#340), or why it cannot. */
-export function arrangePlan(ed: Editor, what: Arrangement): { cmd: EditCommand; refs: string[]; locked: number; left: { why: string }[] } | { why: string } {
-  const copy = what.op === 'select.mirror' && what.copy;
+type Planned = { cmd: EditCommand; refs: string[]; locked: number; left: { why: string }[] } | { why: string; wall?: [P, P] };
+/** What arrange() runs, for the panel and the mirror line to preview too (#340), or why it cannot. */
+export function arrangePlan(ed: Editor, what: Arrangement): Planned {
+  const mirror = what.op === 'select.mirror', copy = mirror && what.copy;
   const refs = ed.selected.map(refOf);
   const { free, locked } = copy ? { free: ed.selected, locked: 0 } : unlocked(ed);
   const ids = free.map(refOf).filter((ref) => names(ed, ref));
@@ -206,13 +228,30 @@ export function arrangePlan(ed: Editor, what: Arrangement): { cmd: EditCommand; 
       // even gaps between them, as they look; when they overlap there are none to give, so even centres
       const gaps: EditCommand = { ...what, ids, mode: 'gap' };
       try { planSelect(ed.raw, gaps); cmd = gaps; } catch { cmd = { ...what, ids, mode: 'centres' }; }
-    } else if (what.op === 'select.mirror' && what.copy) {
-      // the copies go beside the originals (to the right, or below), not on top of them
-      const items = ed.selected.filter((s) => s.kind === 'item' && !!s.uid).map(refOf);
-      const edge = Number(planSelect(ed.raw, { op: 'select.align', ids: items, edge: what.axis === 'x' ? 'right' : 'bottom' }).notes!.at);
-      cmd = { ...what, ids, pivot: what.axis === 'x' ? [edge, 0] : [0, edge] };
+    } else if (mirror) {
+      const built = free.filter(isBuilt).map(refOf), structure = built.length ? structureOf(ed.raw, built) : null;
+      // a room takes its walls and what stands in it: a lock on any of them holds the whole mirror in place
+      if (structure && !copy) {
+        const floor = String(ed.raw.floors[structure.fi].id);
+        const all = [...structure.walls.map((i) => `${floor}.walls[${i}]`), ...structure.rooms.map((i) => `${floor}.rooms[${i}]`), ...structure.things];
+        if (all.some((ref) => { const s = byRef(ed, ref); return !!s && ed.states.isLocked(s.path); })) return { why: t('Something here is locked. Unlock it first, or keep a copy.') };
+      }
+      if (what.copy && (what.axis === 'x' || what.axis === 'y')) {
+        // the copies go beside the originals (to the right, or below), not on top of them
+        const k = what.axis === 'x' ? 0 : 1, items = ed.selected.filter((s) => s.kind === 'item' && !!s.uid).map(refOf);
+        const edges = (structure?.points ?? []).map((p) => p[k]);
+        if (items.length) edges.push(Number(planSelect(ed.raw, { op: 'select.align', ids: items, edge: k ? 'bottom' : 'right' }).notes!.at));
+        if (edges.length) {
+          const edge = k ? Math.min(...edges) : Math.max(...edges);
+          cmd = { ...what, ids, pivot: k ? [0, edge] : [edge, 0] };
+        }
+      }
+      planSelect(ed.raw, cmd as any);
     }
-  } catch (e) { return { why: (e as Error).message }; }
+  } catch (e) {
+    if (e instanceof MirrorRefusal) return { why: refused(e), wall: e.vars.line };
+    return { why: (e as Error).message };
+  }
   return { cmd, refs, locked, left };
 }
 
@@ -226,14 +265,17 @@ export function arrange(ed: Editor, what: Arrangement): boolean {
   const changes = runAll(ed, [cmd]);
   if (!changes) return false;
   const done = changes.find((c) => c.op === what.op)!;
-  const copies: string[] = changes.filter((c) => c.op === 'item.copy').map((c) => String(c.id));
+  const structure = changes.find((c) => c.op === 'structure.mirror');
+  const copies: string[] = [...structure?.copies ?? [], ...changes.filter((c) => c.op === 'item.copy').map((c) => String(c.id))];
   selectObjects(ed, (copies.length ? copies : refs).map((ref) => ({ ref })));
   const skipped: { why: string }[] = [...left, ...(done.skipped ?? [])];
-  const unbound = changes.reduce((n, c) => n + (c.op === 'item.copy' ? c.refs?.length ?? 0 : 0), 0);
+  const unbound = changes.reduce((n, c) => n + (c.op === 'item.copy' ? c.refs?.length ?? 0 : 0), structure?.dropped?.length ?? 0);
   const out: string[] = [];
   if (!skipped.length && !locked && ed.doc.toString() === before) out.push(t('Nothing to move: they are already like that.'));
   if (locked) out.push(t('{n} locked, left in place', { n: locked }));
   if (skipped.length) out.push(t('{n} left out ({why})', { n: skipped.length, why: [...new Set(skipped.map((s) => plain(s.why)))].slice(0, 2).join('; ') }));
+  const kept = done.kept?.length ?? 0;
+  if (kept) out.push(tn(kept, '{n} kept its shape: there is no mirrored form of it', '{n} kept their shape: there is no mirrored form of them'));
   if (unbound) out.push(tn(unbound, '{n} Home Assistant link not copied', '{n} Home Assistant links not copied'));
   if (out.length) ed.toast(out.join(' · '));
   return true;

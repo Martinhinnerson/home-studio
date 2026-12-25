@@ -11,6 +11,7 @@ import { arcFrame, arcPoint } from '../geom/arc.ts';
 import { feetInches as feetInchesPlain, showArea } from '../core/display-units.ts';
 import { leafHeight } from '../geom/openings.ts';
 import { overheadDoorPlan } from '../geom/plan-walls.ts';
+import { hasSwing, slidePoints, swingLeaves } from '../geom/door-forms.ts';
 import { roomFloorArea } from '../geom/stairwell.ts';
 import type { Door, Floor, House, Rect, Side, Wall } from '../core/spec.ts';
 import { planLayers, type Layer } from '../cli/render-plan.ts';
@@ -464,8 +465,9 @@ export function buildingBounds(f: Floor): Rect {
 export function swingBounds(f: Floor): Rect | null {
   const dirs: Record<Side, P> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
   const xs: number[] = [], ys: number[] = [];
-  for (const d of f.doors) {
+  for (const d of f.doors.flatMap(swingLeaves)) {
     if (d.overhead) { for (const [px, py] of overheadDoorPlan(d).track) { xs.push(px); ys.push(py); } continue; }
+    if (!hasSwing(d)) { for (const [px, py] of slidePoints(d)) { xs.push(px); ys.push(py); } continue; }
     const [x, y] = d.hinge, [u, v] = d.free, [nx, ny] = d.opens_vec ?? dirs[d.opens];
     const dx = u - x, dy = v - y, sign = dx * ny - dy * nx > 0 ? 1 : -1;
     const angle = Math.min(180, Math.abs(d.swing)) * Math.PI / 180;

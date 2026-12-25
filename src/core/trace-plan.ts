@@ -37,6 +37,8 @@ export interface TracedOpening {
   confidence: number;
   /** a door with one swing arc: the jamb the leaf hangs on, and where its tip stands when open */
   hinge?: Px; swing?: Px;
+  /** a door drawn with two hinged leaves, or with two sliding past each other */
+  leaves?: GapSeen['leaves'];
 }
 export interface PlanTrace {
   walls: TracedWall[];
@@ -110,7 +112,7 @@ export function tracePlan(picture: Raster, mpp: number): PlanTrace {
   const found = seen.map(({ p, q, look }): TracedOpening => {
     const at = (u: number, v: number) => (p.axis ? back(v, u) : back(u, v));
     return { walls: [taken.indexOf(p), taken.indexOf(q)], from: at(p.b, p.c), to: at(q.a, p.c), kind: look.kind, confidence: look.confidence,
-      ...(look.hinge ? { hinge: at(...look.hinge), swing: at(...look.swing!) } : {}) };
+      ...(look.hinge ? { hinge: at(...look.hinge), swing: at(...look.swing!) } : {}), ...(look.leaves ? { leaves: look.leaves } : {}) };
   });
   return { walls, gaps: gaps.length, turned, ...(found.length ? { openings: found } : {}) };
 }

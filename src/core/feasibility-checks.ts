@@ -85,29 +85,35 @@ const walls = (sc: FloorScene): Ob[] => sc.pieces.map(p => ({ id: p.wall.id, kin
 export function doorConflicts(floor: Floor, sc: FloorScene = floorScene(floor, { nominal }), only?: Set<string>): DoorConflict[] {
   const out: DoorConflict[] = [];
   const pieces = walls(sc);
-  // an overhead garage door has no swing: only its way through counts, and never the lift device that drives it (#551)
-  const overhead = new Map(floor.doors.filter(d => d.overhead).map(d => [d.src, d]));
-  const swings = (id: string) => !overhead.has(id);
+  // an overhead garage door and a sliding door have no swing: only the way through counts, and never the lift
+  // device that drives a garage door (#551). A double door has two zones, one for each leaf, under one id (#357).
+  const swings = (z: DoorZone) => z.swing.length > 0;
   sc.doors.forEach((z, i) => {
     if (only && !only.has(z.id)) return;
     const own = wallIndexOf(z.id);
     for (const b of sc.bodies) {
       if (!standing(b) || b.z0 >= z.height || z.drivenBy?.has(b.uid)) continue;
       for (const zone of ['swing', 'passage'] as const) {
-        if (zone === 'swing' && !swings(z.id)) continue;
+        if (zone === 'swing' && !swings(z)) continue;
         const d = footprint(b).reduce<number | null>((m, sh) => { const k = penetration(sh, z[zone]); return k != null && (m == null || k > m) ? k : m; }, null);
         if (d != null && d > TOL) out.push({ door: z.id, name: z.name, zone, by: { id: b.id, kind: b.kind, depth: r3(d) } });
       }
     }
-    if (swings(z.id)) for (const h of hitsOf(z.swing, pieces, o => sc.pieces.find(p => p.wall.id === o.id)?.wall.index === own))
+    if (swings(z)) for (const h of hitsOf(z.swing, pieces, o => sc.pieces.find(p => p.wall.id === o.id)?.wall.index === own))
       out.push({ door: z.id, name: z.name, zone: 'swing', by: h });
     sc.doors.forEach((o: DoorZone, j) => {
-      if (j === i || !swings(z.id) || !swings(o.id)) return;
+      if (j === i || o.id === z.id || !swings(z) || !swings(o)) return;
       const d = penetration(z.swing, o.swing);
       if (d != null && d > TOL) out.push({ door: z.id, name: z.name, zone: 'swing', by: { id: o.id, kind: 'door-swing', depth: r3(d) } });
     });
   });
-  return out;
+  // one entry per door, zone and thing: the deepest of a double door's two leaves
+  const best = new Map<string, DoorConflict>();
+  for (const c of out) {
+    const key = `${c.door}|${c.zone}|${c.by.kind}|${c.by.id}`, had = best.get(key);
+    if (!had || c.by.depth > had.by.depth) best.set(key, c);
+  }
+  return [...best.values()];
 }
 
 function seatConflicts(sc: FloorScene, pullOut: number): SeatConflict[] {

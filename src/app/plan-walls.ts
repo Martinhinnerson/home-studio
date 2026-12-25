@@ -2,7 +2,8 @@ import type { Block, Door, Floor, P2, Side } from '../core/spec.ts';
 import { sectionLoops } from '../geom/block-solid.ts';
 import { INK, PAPER, WEIGHT } from './plan-style.ts';
 import { butted } from '../geom/butt.ts';
-import { overheadDoorSvg, wallParts } from '../geom/plan-walls.ts';
+import { overheadDoorSvg, slideDoorSvg, wallParts } from '../geom/plan-walls.ts';
+import { hasSwing, swingLeaves } from '../geom/door-forms.ts';
 
 export { wallParts, diagonalJoin } from '../geom/plan-walls.ts';
 
@@ -34,5 +35,5 @@ export function wallSvg(f: Floor): string {
   const loop = (pts: P2[]) => `M${pts.map(p => `${n(p[0])} ${n(p[1])}`).join('L')}Z`;
   const blocks = (f.blocks ?? []).map(b => `<path data-src="${b.src}" d="${blockSection(b, f).map(loop).join('')}"/>`).join('');
   return `<g class="plan-walls" fill="${INK}" stroke="none">${butted(f.walls).map(w => wallParts(w,f)).join('')}${blocks}</g>` +
-    f.doors.map(d => d.overhead ? overheadDoorSvg(d) : swingSvg(d)).join('');
+    f.doors.map(d => d.overhead ? overheadDoorSvg(d) : hasSwing(d) ? swingLeaves(d).map(swingSvg).join('') : slideDoorSvg(d)).join('');
 }

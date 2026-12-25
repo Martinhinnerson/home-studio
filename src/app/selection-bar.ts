@@ -52,7 +52,7 @@ export class SelectionBar {
     this.walls = wallActions(ed, 'wall-actions');
     this.walls.hidden = true;
     this.open.after(this.walls);
-    this.arrange = new ArrangeMenu(ed, this.open);
+    this.arrange = new ArrangeMenu(ed, this.open, (copy) => this.drawLine(copy));
     this.more.id = 'more-actions';
     this.more.title = t('More actions');
     this.more.setAttribute('aria-label', t('More actions'));
@@ -66,6 +66,15 @@ export class SelectionBar {
     }, true);
     this.render();
   }
+
+  /** "Mirror about a line…" (#210): the tool takes the selection as it is. */
+  private drawLine(copy: boolean): void {
+    const tool = this.mirrorTool?.();
+    if (tool) tool.copy = copy;
+    this.setTool('mirror-line');
+  }
+  /** main.ts gives it, so that the panel's "Keep a copy" goes along. */
+  mirrorTool?: () => { copy: boolean };
 
   /** "4 selected: 2 walls, 2 items" */
   summary(): string {
@@ -185,7 +194,7 @@ export class SelectionBar {
     if (this.open.hidden) this.show(false);
     this.more.hidden = this.open.hidden;
     this.walls.hidden = this.open.hidden || ed.selected.length !== 1 || ed.selection!.kind !== 'wall';
-    this.arrange.render(!this.open.hidden && ed.selected.length > 1);
+    this.arrange.render(!this.open.hidden && (ed.selected.length > 1 || actions.canMirror(ed)));
     const { hidden, locked, isolated } = ed.states;
     const room = isolatedRoom(ed);
     this.notice.hidden = !hidden && !locked && !room;

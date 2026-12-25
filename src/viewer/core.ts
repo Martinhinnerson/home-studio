@@ -811,7 +811,7 @@ export class HouseCore {
     model.traverse((o) => {
       const k = o.userData.kind;
       if (k === 'door' || k === 'slide' || k === 'lift') {
-        this._doors.push({ node: o, entity: o.userData.entity_id, kind: k,
+        this._doors.push({ node: o, entity: o.userData.entity_id, kind: k, slides: k === 'slide' && roleOf(o) === 'door',   // a sliding door opening (#357) taps like a door
                            amount: k === 'door' ? o.userData.swing : k === 'lift' ? o.userData.lift : o.userData.slide,
                            baseQ: o.quaternion.clone(), baseP: o.position.clone(), cur: 0, to: 0 });
       } else if (roleOf(o) === 'door' && !(o.parent && roleOf(o.parent) === 'door')) {
@@ -4207,8 +4207,8 @@ export class HouseCore {
         const pts = l.def.points.map(b2t), box = new THREE.Box3().setFromPoints(pts);
         this._acts.push({ entity: e, floor: l.floor, box, reach: 1.3, lamp: true });
       }
-      for (const [e, b] of Object.entries(this._boxes)) if (!this._lamps[e] && !this._doors.some((d) => d.entity === e && d.kind === 'door')) this._acts.push({ entity: e, floor: b.floor, box: b.box, reach: 0.75 });
-      for (const d of this._doors) if (d.kind === 'door' && d.floor) this._acts.push(this._doorAct(d));   // doors open and close
+      for (const [e, b] of Object.entries(this._boxes)) if (!this._lamps[e] && !this._doors.some((d) => d.entity === e && (d.kind === 'door' || d.slides))) this._acts.push({ entity: e, floor: b.floor, box: b.box, reach: 0.75 });
+      for (const d of this._doors) if ((d.kind === 'door' || d.slides) && d.floor) this._acts.push(this._doorAct(d));   // doors open and close
       // The family: whoever is home stands in a room (Home Assistant doesn't know where indoors,
       // so the spots are made up). The person logged in is the figure you steer.
       this._npcs = [];
@@ -4702,7 +4702,7 @@ export class HouseCore {
     for (const n of this._npcs) if (n.floor === g.floor && n.fig.visible) n.fig.traverse((m) => { if (m.userData.entity_id) things.push(m); });
     const hit = ray.intersectObjects([...things, ...(this._aimWalls[g.floor] || []).filter((m) => m.visible && m.parent.visible)], false)[0];
     const door = hit && hit.object.userData.doorIdx !== undefined && this._doors[hit.object.userData.doorIdx];
-    if (door && door.kind === 'door') return hit.distance < 3 ? this._doorAct(door) : null;
+    if (door && (door.kind === 'door' || door.slides)) return hit.distance < 3 ? this._doorAct(door) : null;
     const e = hit && hit.object.userData.entity_id;
     if (!e || (this._car && e === this._car.battery && !this._car.home)) return null;
     const a = this._acts.find((x) => x.entity === e) || (this._acts[this._acts.push({ entity: e, floor: g.floor, reach: 0.75,
@@ -4937,6 +4937,8 @@ export class HouseCore {
   // Open a closed door, close an open one (a door with a sensor follows it again when it next changes)
   _toggleDoor(d) {
     d.to = d.to > 0.5 ? 0 : 1;
+    const el = d.node.userData.element;   // a double door's two leaves go together (#357)
+    if (el) for (const o of this._doors) if (o.node.userData.element === el) o.to = d.to;
     this._invalidate();
   }
 
@@ -4977,7 +4979,7 @@ export class HouseCore {
       }
       if (!hit || hit.object.userData.occluder) return null;
       const u = hit.object.userData, door = u.doorIdx !== undefined && this._doors[u.doorIdx];
-      if (door && door.kind === 'door') return { door, entity: u.entity_id || null, element: u.element || null };
+      if (door && (door.kind === 'door' || door.slides)) return { door, entity: u.entity_id || null, element: u.element || null };
       return u.entity_id || u.element ? { entity: u.entity_id || null, element: u.element || null } : null;
     };
     // a door, window or floor: the card's information panel (house-3d-info.js); other hosts get a request

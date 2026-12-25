@@ -65,7 +65,7 @@ function problems(ctx: Ctx, lower: Floor, upper: Floor, face: Face, v: Values, g
     for (const b of scene.bodies) if (!b.covering && hits(shape, b.shape)) out.push(`${what}: ${b.id}`);
     for (const p of scene.pieces) if (hits(shape, p.body)) out.push(`${what}: wall ${wallName(ctx, f, p.wall.index)} on ${f.id}`);
     if (doors) {
-      for (const d of scene.doors) if (hits(shape, d.swing) || hits(shape, d.passage)) out.push(`${what}: the door ${d.id}`);
+      for (const id of new Set(scene.doors.filter(d => hits(shape, d.swing) || hits(shape, d.passage)).map(d => d.id))) out.push(`${what}: the door ${id}`);
       for (const o of openPassages(f)) if (hits(shape, o.poly)) out.push(`${what}: the opening ${o.id}`);
     }
     for (const s of f.stairs) if (hits(shape, poly(s.rect as Rect4))) out.push(`${what}: ${s.src}`);

@@ -34,7 +34,7 @@ function kitchenSymbol(w: number, d: number, it: Partial<Item> | undefined, isla
     out += rr(cx-bw/2, cy-bh/2, bw, bh, .04) + circ(cx, cy, .025) + `<path d="M${n(cx)} ${n(cy-bh/2)}v-.05" fill="none"/>`;
   }
   if (hob) {
-    const cx = Math.min(w-.35, Math.max(.35, w - .45)), hw = Math.min(.6, w*.4), hh = Math.min(.5, d*.7), r = Math.min(.07, hw*.2, hh*.2);
+    const cx = Math.min(w-.35, Math.max(.35, it?.hob === 'right' ? .45 : w - .45)), hw = Math.min(.6, w*.4), hh = Math.min(.5, d*.7), r = Math.min(.07, hw*.2, hh*.2);
     out += rr(cx-hw/2, cy-hh/2, hw, hh, .02);
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) out += circ(cx+sx*hw*.23, cy+sy*hh*.23, r);
   }

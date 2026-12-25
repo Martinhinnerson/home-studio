@@ -192,7 +192,9 @@ export function openingsSchedule(raw: any, h: House, cx = context(raw, h)): Sche
         if (door) {
           const dir: [number, number] = door.opens_vec ?? ({ n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] } as Record<string, [number, number]>)[door.opens];
           const into = cx.roomsOf(fi).find((r) => r.geo?.contains([p[0] + dir[0] * (t / 2 + 0.3), p[1] + dir[1] * (t / 2 + 0.3)]))?.label;
-          swing = `${door.opens}, ${Math.round(door.swing)}°${into ? ` into ${into}` : ''}`;
+          swing = door.form === 'pocket' ? 'slides into the wall'
+            : door.form && door.form !== 'double' ? `slides, on the ${door.opens} side${into ? ` (${into})` : ''}`
+            : `${door.opens}, ${Math.round(door.swing)}°${into ? ` into ${into}` : ''}`;
         }
         const m = (q: string) => markOf(el, q);
         rows.push([c(el.id), c(floorTitle(f)), c(kind), c(el.value.style != null ? styleText(el.value.style) : '—'),

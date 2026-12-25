@@ -21,6 +21,19 @@ describe('opening presets', () => {
     expect(o.sill).toBeUndefined();
     expect(o.door?.name).toBeTruthy();
   });
+  test('a double door gets two leaves like the one it had, and the other doors one again (#357)', () => {
+    const style = (n: Partial<OpeningNow>, label: string) => (presetCommands(ref, { ...now, kind: 'door', ...n }, { type: TYPE_PRESETS.find((t) => t.label === label)! })[0] as any).style;
+    expect(after(presetCommands(ref, now, { type: TYPE_PRESETS.find((t) => t.label === 'Double door')! })).style).toBe('double');
+    expect(style({ leaves: 'one', style: 'half-glass' }, 'Double door')).toEqual({ like: 'half-glass', leaves: 2 });
+    expect(style({ leaves: 'one', style: { like: 'panel', handle: false } }, 'Double door')).toEqual({ like: 'panel', handle: false, leaves: 2 });
+    expect(style({ leaves: 'other', style: 'sectional' }, 'Double door')).toBe('double');
+    expect(style({ leaves: 'two', style: 'double' }, 'Double door')).toBeUndefined();
+    expect(style({ leaves: 'two', style: 'double' }, 'Door')).toBeNull();
+    expect(style({ leaves: 'two', style: { like: 'half-glass', leaves: 2 } }, 'Door')).toBe('half-glass');
+    expect(style({ leaves: 'one', style: 'panel' }, 'Wide door')).toBeUndefined();
+    expect(style({ leaves: 'two', style: 'double' }, 'Small window')).toBeNull();
+    expect(style({ kind: 'window', style: 'casement' }, 'Door')).toBeNull();
+  });
   test('a small window type sets sill and head', () => {
     expect(after(presetCommands(ref, now, { type: TYPE_PRESETS.find((t) => t.label === 'Small window')! }))).toMatchObject({ type: 'window', width: 0.6, sill: 1.5, head: 2.1 });
   });

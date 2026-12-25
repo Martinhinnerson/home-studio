@@ -99,7 +99,7 @@ describe('the parametric boxes', () => {
   });
 
   test('styleProblem names the styles a kind takes', () => {
-    expect(styleIds('door')).toEqual(['flush', 'half-glass', 'full-glass', 'panel', 'glass-strip', 'transom-door', 'sectional', 'sectional-windows', 'up-and-over']);
+    expect(styleIds('door')).toEqual(['flush', 'half-glass', 'full-glass', 'panel', 'glass-strip', 'transom-door', 'sectional', 'sectional-windows', 'up-and-over', 'double', 'sliding', 'pocket', 'patio', 'bypass']);
     expect(styleIds('window')).toEqual(['fixed', 'casement', 'two-pane', 'transom']);
     expect(styleProblem('half-glass', 'door')).toBeNull();
     expect(styleProblem('two-pane', 'door')).toContain('is a window style');

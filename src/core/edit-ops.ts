@@ -1176,7 +1176,8 @@ export function copyItem(doc: HouseDocument, uid: string, to: { at: P2 } | { by:
   const sec = path[0] === 'site' ? 'site' : String(doc.raw().floors[path[1] as number].id);
   const id = uids(doc.raw()).get(uidKey(sec, String(list[list.length - 1]), n))!;
   const place = Array.isArray(item.at) ? [+item.at[0], +item.at[1]] as P2
-    : Array.isArray(item.rect) ? [(item.rect[0] + item.rect[2]) / 2, (item.rect[1] + item.rect[3]) / 2] as P2 : null;
+    : Array.isArray(item.rect) ? [(item.rect[0] + item.rect[2]) / 2, (item.rect[1] + item.rect[3]) / 2] as P2
+    : Array.isArray(item.points) && item.points.length ? [0, 1].map((k) => item.points.reduce((s: number, p: number[]) => s + +p[k], 0) / item.points.length) as P2 : null;
   if (!place) throw new OpError('this item has no position to copy to', 'id');
   const at: P2 = 'at' in to ? to.at : [place[0] + to.by[0], place[1] + to.by[1]];
   doc.moveItem(id, rp(at));
