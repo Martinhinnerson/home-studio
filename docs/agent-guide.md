@@ -648,3 +648,56 @@ Not yet: editor drawing and 3D/section view, runs through floors/ceilings (a ver
 ## Viewer styles (#259)
 
 The viewer draws the house in a style without changing it: `viewer.setStyle('white' | 'clay' | 'xray' | 'exploded' | 'material')`, `viewer.getStyle()` (viewer 1.6; see docs/viewer-contract.md). The pure style table is `src/viewer/styles.ts`; `bun run test:styles` checks that every style switches back to the original materials and positions. No CLI or URL option yet (`?style=` for shots is remaining scope); the editor's Render-mode UI for styles is not built yet.
+
+## Starting from a plan (#396; legacy skill "from a plan")
+
+For a house that is not modelled yet, from a floor plan (one image per floor; export a PDF page as PNG) and a few real
+measurements. Ask for: which floor each page is and where north is; one or two real lengths per floor (the outside
+length, a room's stated size: estate agents' plans are often not to scale); floor-to-floor and ceiling heights, a
+basement, the roof type.
+
+1. **Start** with `hs new Name.hstudio --width W --depth D --storeys N --roof gable|hip|flat` (`templates` lists the
+   rest), or `--template empty`. The template's rooms are placeholders: replace them.
+2. **Scale.** Measure the known length on the image in pixels; metres per pixel = real ÷ pixels, and the underlay's
+   `width` = image pixels × metres per pixel. Check a second length; more than 3 % apart means a distorted plan: ask
+   for another measurement. Put the image in the project folder and set it per floor with `underlay.set`
+   (`{image, at, width, rot, opacity}`), so the editor shows it under the plan.
+3. **Axes.** x east, y north, (0, 0) at the outer south-west corner. A plan whose top is not north: use `rot`.
+4. **Outer walls first** (`wall.add`, centre lines, corners sharing points), then inner walls, then openings on each
+   wall (`opening.add`: offset from the wall's start, width; doors with hinge and `opens` from the swing arc), then
+   rooms (`room.add`), stairs (`stair.add`, or `recipe run stairs`), then only the big furniture the plan shows.
+5. **Certainty.** What you scaled off the drawing is a guess: mark it `guess <house> <id> all` so the owner's
+   measurements later replace it (`certainty` shows what to measure next; `measure start` guides it on site).
+6. **Check** with `check --strict`, `preview --view plan --floor F --out p.png` beside the plan image, and `health`.
+   List what you guessed (door swings, sills, heights, furniture) for the owner.
+
+## Matching photos (#396; legacy skill "from photos")
+
+When the owner shares photos of the house, the garden or rooms.
+
+- Make small copies (about 1024 px) and look at those. Write one line per photo in a notes file beside the house
+  (which side or room, what it shows) so a photo is not opened twice.
+- **Façade and colours:** wall materials (`wall.paint`, `wall.set`), library materials with the owner's colour
+  (`material.add` with `like`); `materials --search` lists the catalogue.
+- **Roof:** `roof.set` type, pitch (rise ÷ half the gable's width), overhang, material; dormers, roof windows, the
+  chimney. **Windows and doors:** count them per wall from outside; sill and head from brick courses (about 7.5 cm).
+- **Garden:** `feature.add` (paving, deck, lawn, beds, paths), `planting.add`, fences and gates, positions estimated
+  from the house's own size in the photo.
+- **Compare:** `preview --floor all --out out.png` from outside, `preview --view elevation --wall ID --side s` for
+  one façade. Say what still differs and what you guessed; never add objects the photos do not show.
+
+## Wishes left in the viewer: `notes` (#396)
+
+People leave wishes on an element in the viewer ("the door is black with a glass strip"). Without Home Assistant they
+are in the register (`items.<element>.requests`), numbered r1, r2 …; with it, in the to-do list the card's `notes`
+option names, numbered 1, 2 … as the pins, the first description line carrying `el= obj= floor= room= at=`.
+
+```
+hs notes list --register register.json [--todo todo.house_model] [--json]
+hs notes done r2 "Façade set to brick" --register register.json     # reply "Agent: …" and close
+hs notes ask 1 "Which side is the glass strip?" --todo todo.house_model   # reply, left open for the owner
+```
+
+Find the element with `inspect` and change the house as usual; `done` only after the change is written. Home
+Assistant is reached for `todo.get_items` and `todo.update_item` only (HA_URL/HA_TOKEN or the editor's settings).
+Code: `src/core/notes.ts` (pure), `src/cli/notes.ts`.

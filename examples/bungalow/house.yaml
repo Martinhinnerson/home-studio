@@ -31,6 +31,12 @@ materials:
   outdoor_teak: {color: "#a07850", name: Teak}
   carport_black: {color: "#2f3236", name: Carport}
 
+# Reusable components (see docs/format.md, Components): change one and every thing that uses it follows.
+components:
+  green_kitchen: {material: cabinet_green, worktop: worktop_oak}   # the run's and the island's fronts and worktop
+  wall_cabinet: {type: box, model: kitchenCabinetUpperDouble, z: 1.45, size: [1.2, 0.34, 0.7], frame: cabinet_green, metal: steel}
+  terrace_rail: {type: fence, z: 0.95, size: [null, 0.05, 0.9], material: white}
+
 site:
   grade: -1.0                  # the bungalow stands on its basement, 1 m above the garden
   plot: [-12, -14, 26, 26]
@@ -61,10 +67,10 @@ site:
     - {type: paving, rect: [4.6, -3.6, 10.2, -0.15], material: decking_grey, name: Terrace, h: 0.95}
     - {type: paving, rect: [6.4, -4.2, 8.6, -3.6], material: decking_grey, name: Terrace step 2, h: 0.63}
     - {type: paving, rect: [6.4, -4.8, 8.6, -4.2], material: decking_grey, name: Terrace step 1, h: 0.31}
-    - {type: fence, at: [4.6, -1.9], rot: 90, size: [3.4, 0.05, 0.9], z: 0.95, material: white, name: Terrace rail west}
-    - {type: fence, at: [10.2, -1.9], rot: 90, size: [3.4, 0.05, 0.9], z: 0.95, material: white, name: Terrace rail east}
-    - {type: fence, at: [5.5, -3.6], size: [1.8, 0.05, 0.9], z: 0.95, material: white, name: Terrace rail south 1}
-    - {type: fence, at: [9.4, -3.6], size: [1.6, 0.05, 0.9], z: 0.95, material: white, name: Terrace rail south 2}
+    - {type: fence, component: terrace_rail, at: [4.6, -1.9], rot: 90, size: [3.4], name: Terrace rail west}
+    - {type: fence, component: terrace_rail, at: [10.2, -1.9], rot: 90, size: [3.4], name: Terrace rail east}
+    - {type: fence, component: terrace_rail, at: [5.5, -3.6], size: [1.8], name: Terrace rail south 1}
+    - {type: fence, component: terrace_rail, at: [9.4, -3.6], size: [1.6], name: Terrace rail south 2}
     - {type: table, at: [8.9, -2.1], size: [1.6, 0.9, 0.74], z: 0.95, frame: outdoor_teak, material: outdoor_teak, name: Terrace table}
     - {type: chair, model: chair, at: [8.5, -1.4], rot: 180, z: 0.95, size: [0.46, 0.5, 0.9], frame: outdoor_teak, name: Terrace chair 1}
     - {type: chair, model: chair, at: [9.3, -1.4], rot: 180, z: 0.95, size: [0.46, 0.5, 0.9], frame: outdoor_teak, name: Terrace chair 2}
@@ -311,11 +317,11 @@ floors:
       - {type: bookcase, at: [4.74, 0.8], rot: -90, size: [1.0, 0.35, 2.0]}
       - {type: plant, at: [6.75, 0.5], r: 0.22}
       # kitchen: a run along the north wall with the sink under the window, the hob on the island
-      - {type: kitchen, at: [9.765, 8.54], rot: 180, size: [4.17, 0.62], units: 7, sink: true, hob: false, upper: false, handle: bar, material: cabinet_green, worktop: worktop_oak, name: Kitchen run}
-      - {type: box, model: kitchenCabinetUpperDouble, at: [8.35, 8.68], rot: 180, z: 1.45, size: [1.2, 0.34, 0.7], frame: cabinet_green, metal: steel, name: Wall cabinet west}
-      - {type: box, model: kitchenCabinetUpperDouble, at: [11.15, 8.68], rot: 180, z: 1.45, size: [1.2, 0.34, 0.7], frame: cabinet_green, metal: steel, name: Wall cabinet east}
+      - {type: kitchen, component: green_kitchen, at: [9.765, 8.54], rot: 180, size: [4.17, 0.62], units: 7, sink: true, hob: false, upper: false, handle: bar, name: Kitchen run}
+      - {type: box, component: wall_cabinet, at: [8.35, 8.68], rot: 180, name: Wall cabinet west}
+      - {type: box, component: wall_cabinet, at: [11.15, 8.68], rot: 180, name: Wall cabinet east}
       - {type: box, model: kitchenCoffeeMachine, at: [8.0, 8.62], rot: 180, z: 0.91, size: [0.28, 0.32, 0.36], name: Coffee machine}
-      - {type: island, at: [9.5, 6.75], size: [2.0, 0.9], hob: true, material: cabinet_green, worktop: worktop_oak, name: Island}
+      - {type: island, component: green_kitchen, at: [9.5, 6.75], size: [2.0, 0.9], hob: true, name: Island}
       - {type: chair, model: stoolBar, at: [8.85, 6.0], size: [0.4, 0.38, 0.72], name: Stool 1}
       - {type: chair, model: stoolBar, at: [9.45, 6.0], size: [0.4, 0.38, 0.72], name: Stool 2}
       # hall: a coat closet, a bench, a doormat and a runner down the corridor

@@ -23,6 +23,8 @@ import { parseModelSpec } from './model-spec-parse.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
 import { resolveStyles, styleProblem, type StyleLib } from '../geom/opening-styles.ts';
 import { balconyRailing, features, poolPads } from './site-features.ts';
+import { expandComponents } from './components.ts';
+import { kitchenProblem } from '../geom/furniture-built-in.ts';
 import { plantings } from './plantings.ts';
 import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
 import { terrain } from './terrain.ts';
@@ -898,6 +900,10 @@ function items(list: unknown, sec: string, lst: string, ids: Map<string, string>
       if (!Array.isArray(d) || !d.every((k) => Number.isInteger(k) && k >= 1)) throw new HouseError(`${where}[${i}]: sensor_doors is a list of door numbers counted from the left, 1 or more (e.g. [2, 3])`);
     }
     if (lst === 'lamps') { const lp = lightingProblem(e); if (lp) throw new HouseError(`${where}[${i}]: ${lp}`); }
+    if (type === 'kitchen' || type === 'island') {     // a kitchen run's own keys, its component's included (#222)
+      const kp = kitchenProblem(e);
+      if (kp) throw new HouseError(`${where}[${i}]: ${kp}${typeof e.component === 'string' ? ` (with component '${e.component}')` : ''}`);
+    }
     return { ...e, type, uid: ids.get(uidKey(sec, lst, i))!, src: `${sec}.${lst}[${i}]` } as Item;
   });
 }
@@ -1140,7 +1146,8 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   if (!isObj(raw)) throw new HouseError('the house file must be a mapping');
   const badInstalls = installProblems(raw);   // installation history (#319)
   if (badInstalls.length) throw new HouseError(badInstalls.join('\n'));
-  const { raw: house, records: installs } = resolveInstalls(raw);   // each element bound to its current confirmed install
+  const { raw: installed, records: installs } = resolveInstalls(raw);   // each element bound to its current confirmed install
+  const house = expandComponents(installed, (m) => { throw new HouseError(m); });   // components: shared definitions (#222)
   const warn = (m: string) => opts.warnings?.push(m);
   if (has(house, 'format') && house.format !== 1) throw new HouseError(`format ${JSON.stringify(house.format)} is not known here (this program reads format 1)`);
   if (has(house, 'defaults') && house.defaults !== null && !isObj(house.defaults)) throw new HouseError('defaults must be a mapping');

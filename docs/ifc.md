@@ -19,6 +19,9 @@ It works from building.json (the walls, openings, doors, rooms and stairs the bu
   `room:<floor>:<room>`, furniture uid, `wall:<floor>:<src>` ...), so a re-export keeps identities.
 - Pset_WallCommon (Reference, IsExternal), IfcMaterial per wall material, and Pset_HomeStudio with ElementId, Source
   (the house file path), HAEntityId (doors, furniture with an entity), HAArea (rooms).
+- The legacy ha-house3d exporter wrote `Pset_House3D` {Material, Source} instead. Nothing reads that set (checked
+  2026-12-25: neither ha-house3d's card and integration nor this repository), so it is not written; the same
+  values are `Material` and `Source` in Pset_HomeStudio. A tool that keyed on `Pset_House3D` needs the new name (#396).
 
 ## What is not exported (yet)
 - Terrain/ground mesh, the lamps' light settings, devices without geometry, window/door models from the library

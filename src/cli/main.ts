@@ -72,6 +72,7 @@ const USAGE = `usage:
   home-studio cutfill <from.yaml> <to.yaml> [--boundary "x,y;..."] [--step M] [--json]  (cut and fill m³, cutfill --help)
   home-studio ha sync <house.yaml> --from old.json --to new.json [--json]  (renamed/moved/removed/new HA entities, proposed rebinds; ha sync --help)
   home-studio place-guide <house.yaml> --snapshot f list|next|skip <id>|unskip <id>|place <id> --at x,y [--floor f]  (HA devices not yet in the house, room by room; place-guide --help)
+  home-studio notes   list|done <N> "text"|ask <N> "text" --register register.json | --todo todo.x  (wishes left in the viewer; notes --help)
   home-studio commission <house.yaml> --snapshot f [--json] [--approve id,id|--approve-all-above 0.8] [--dry-run]  (commission --help)
   home-studio runoff  <house.yaml> [--step M] [--json]  (slope, downhill flow, depressions, doors at risk from runoff)
   home-studio suggest-walls <house.yaml> [--max-slope PCT] [--accept id|all] [--json]  (steep ground beside pads/paths: suggested retaining walls, preview by default)
@@ -180,6 +181,7 @@ async function main() {
   if (cmd === 'records') { process.exitCode = await (await import('./records.ts')).runRecords(rest); return; }
   if (cmd === 'ha' && rest[0] === 'sync') { process.exitCode = await (await import('./ha-sync.ts')).runHaSync(rest.slice(1)); return; }
   if (cmd === 'place-guide') { process.exitCode = await (await import('./place-guide.ts')).runPlaceGuide(rest); return; }
+  if (cmd === 'notes') { process.exitCode = await (await import('./notes.ts')).runNotes(rest); return; }
   if (cmd === 'commission') { process.exitCode = await (await import('./commission.ts')).runCommission(rest); return; }
   if (cmd === 'troubleshoot') { process.exitCode = await (await import('./troubleshoot.ts')).runTroubleshoot(rest); return; }
   if (cmd === 'views') { process.exitCode = await (await import('./views.ts')).runViews(rest); return; }

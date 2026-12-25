@@ -1,0 +1,13 @@
+{
+ "version": 1,
+ "custom": {"kept": true},
+ "items": {
+  "wall:ground:3": {"props": {"Paint": "white"}, "requests": [
+   {"text": "Make the wall brick red", "at": [2.5, 0, 1.2], "created": "2026-12-20T10:00", "status": "open"},
+   {"text": "Already handled", "status": "done", "replies": ["Agent: done"]}
+  ]},
+  "door:ground:front": {"requests": [
+   {"text": "The door is black with a glass strip", "at": [4, 0, 1], "status": "open", "flag": 7}
+  ]}
+ }
+}

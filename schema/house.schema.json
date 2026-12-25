@@ -131,6 +131,7 @@
       "properties": {
        "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
+        "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its keys apply under this thing's own, which override them; null on a key here drops the component's value"},
        "type": {
         "type": "string",
         "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; closet; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
@@ -1257,6 +1258,7 @@
         "ha": {"enum": ["none"], "description": "none: it has no Home Assistant entity or area, so completeness does not count it as missing (#318)"},
         "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
         "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
+        "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its keys apply under this thing's own, which override them; null on a key here drops the component's value"},
         "type": {
          "type": "string",
          "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
@@ -2170,6 +2172,19 @@
     }
    },
    "minItems": 1
+  },
+  "components": {
+   "type": "object",
+   "description": "reusable components of this house by id (#222): the keys many things share, used by furniture, garden things and site features with `component: <id>`. Change one definition and every thing that uses it follows; a thing's own keys override it. See docs/format.md, Components",
+   "propertyNames": {"pattern": "^[a-z0-9][a-z0-9_-]*$"},
+   "additionalProperties": {
+    "type": "object",
+    "description": "a component: any keys of the things that use it (material, worktop, handle, units, plinth, counter, model, size, z, style, height ...). Never placement, a name, an id or Home Assistant bindings (at, rect, points, rot, name, id, entity, sensor_doors, gates, ha, area, confirmed, guessed, provenance): those are each thing's own",
+    "properties": {
+     "type": {"type": "string", "description": "only things of this type may use it (kitchen, fence ...)"},
+     "like": {"type": "string", "description": "another component of this house to start from; its keys, then these"}
+    }
+   }
   },
   "opening_styles": {
    "type": "object",
@@ -3316,6 +3331,7 @@
    "properties": {
     "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
     "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
+        "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its keys apply under this thing's own, which override them; null on a key here drops the component's value"},
     "type": {
      "enum": [
       "path",

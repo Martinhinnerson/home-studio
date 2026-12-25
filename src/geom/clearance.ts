@@ -256,7 +256,7 @@ export function bodyOf(item: Item, kind: BodyKind, floor: string, opts: BodyOpti
   if (h == null) {
     h = kind === 'lamp' ? h : nominal?.[2];
     // a kitchen run without wall units is only worktop height (the catalogue's height includes the wall units)
-    if (item.type === 'kitchen' && raw.upper === false) h = KITCHEN_BASE_HEIGHT;
+    if (item.type === 'kitchen' && raw.upper === false) h = num(raw.counter) ? raw.counter as number : KITCHEN_BASE_HEIGHT;
     if (h == null) h = 0.5;
     if (kind !== 'lamp') flags.push('height-nominal');
   }

@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=../../../schema/house.schema.json
+# Reusable components (#222). A made-up one-storey box, 8 × 5 m: a kitchen run and an island that share one
+# component for their fronts and worktop, two wall cabinets from one component, and two fences from one
+# fence component (one overrides its height). Public fixture; no real house.
+house: Components
+
+defaults:
+  outer_wall: 0.3
+  wall: 0.12
+
+site:
+  ground: lawn
+  roof: {type: gable, ridge: x, pitch: 30, overhang: 0.3, material: roof_tiles}
+  features:
+    - {type: fence, component: picket_fence, name: West fence, points: [[-3, -2], [-3, 8]]}
+    - {type: fence, component: picket_fence, name: East fence, height: 1.4, points: [[11, -2], [11, 8]]}
+
+components:
+  fronts:                    # what the kitchen run and the island share
+    material: "#3d5a4a"
+    worktop: oak
+    handle: bar
+  run:                       # the run itself: fronts plus its own build
+    like: fronts
+    type: kitchen
+    plinth: 0.12
+    units: [0.6, 0.4, 0.8, 0.6]
+    upper: false
+    size: [null, 0.62]
+  wall_cabinet:
+    type: box
+    model: kitchenCabinetUpperDouble
+    z: 1.45
+    size: [1.2, 0.34, 0.7]
+    frame: "#3d5a4a"
+  picket_fence:
+    type: fence
+    style: picket
+    height: 1.0
+    material: white
+
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+    height: 2.5
+    facade: brick
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true, openings: [{type: door, offset: 1, width: 0.9, door: {name: Front, opens: n}}]}
+      - {from: [8, 0], to: [8, 5], outer: true}
+      - {from: [8, 5], to: [0, 5], outer: true, openings: [{type: window, offset: 6, width: 1.2}]}
+      - {from: [0, 5], to: [0, 0], outer: true}
+    rooms:
+      - {key: kitchen, name: Kitchen, rects: [[0, 0, 8, 5]]}
+    furniture:
+      - {type: kitchen, component: run, name: Kitchen run, at: [5.5, 4.54], rot: 180, size: [2.8]}
+      - {type: island, component: fronts, name: Island, at: [5.5, 2.6], size: [1.8, 0.9], hob: true}
+      - {type: box, component: wall_cabinet, name: Wall cabinet west, at: [4.6, 4.68], rot: 180}
+      - {type: box, component: wall_cabinet, name: Wall cabinet east, at: [6.4, 4.68], rot: 180, entity: binary_sensor.cabinet_door}

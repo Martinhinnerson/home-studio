@@ -29,6 +29,7 @@ import * as selectOps from '../core/ops/select.ts';
 import * as settings from '../core/ops/settings.ts';
 import * as foundationOps from '../core/ops/foundation.ts';
 import * as materialOps from '../core/ops/material.ts';
+import * as componentOps from '../core/ops/component.ts';   // #222
 import * as modelOps from '../core/ops/model.ts';
 import * as roomOps from '../core/ops/room.ts';
 import * as floorOps from '../core/ops/floor.ts';
@@ -205,6 +206,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...gardenOps.GARDEN_COMMANDS,
   ...plantingOps.PLANTING_COMMANDS,
   ...materialOps.MATERIAL_COMMANDS,
+  ...componentOps.COMPONENT_COMMANDS,   // #222
   ...modelOps.MODEL_COMMANDS,
   ...buildingOps.BUILDING_COMMANDS,
   ...canopyOps.CANOPY_COMMANDS,
@@ -769,6 +771,9 @@ class Run {
       }
       case 'material.add': case 'material.set': case 'material.delete': case 'material.replace': case 'material.favourite':
         return push(c.op, materialOps.materialCommand(doc, c as materialOps.MaterialCommand));
+      case 'component.add': case 'component.set': case 'component.rename': case 'component.delete': case 'component.use':
+      case 'opening_style.add': case 'opening_style.set': case 'opening_style.rename': case 'opening_style.delete':   // #222
+        return push(c.op, componentOps.componentCommand(doc, c as componentOps.ComponentCommand));
       case 'model.add': case 'model.set': case 'model.rename': case 'model.remove':
         return push(c.op, modelOps.modelCommand(doc, c as modelOps.ModelCommand));
       case 'feature.add': case 'feature.set': case 'feature.delete': case 'gate.add': case 'gate.set': case 'gate.delete': case 'ground.add': {

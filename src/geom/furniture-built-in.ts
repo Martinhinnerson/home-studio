@@ -1,7 +1,8 @@
 // Built-in storage that varies from house to house, kept simple on purpose (#125): a kitchen run and a closet.
 // Same conventions as furniture-shapes.ts: centred on (0, 0), base at z 0, length along x, back at -y, fronts to +y.
 //
-// kitchen: size [length, depth, height with wall units]; `units` (fronts in the base row), `handle` (bar or none),
+// kitchen: size [length, depth, height with wall units]; `units` (fronts in the base row: a count, or a list of widths
+//   from the left), `handle` (bar, knob or none), `plinth` (toe kick height), `counter` (worktop top height),
 //   `sink`, `hob` (drawn on the worktop), `upper` (wall units), `material` (fronts), `worktop` (material).
 // closet: size [width, depth, height]; `doors` (count), `door_style` (sliding or hinged), `material` (doors),
 //   `frame` (carcass), `sensor_doors` (1-based from the left: sliding doors an `entity` (binary_sensor) opens; each
@@ -21,28 +22,62 @@ const size = (it: Item, w: number, d: number, h: number): [number, number, numbe
 };
 const flag = (v: unknown, d: boolean): boolean => (v === undefined || v === null ? d : v !== false && v !== 0 && v !== 'false');
 
+/** A kitchen run's fronts, [centre x, width, has a handle], from its -x end: `units` a count (equal fronts) or a list
+ *  of widths in metres from the left as seen from the front (its +x end); a shorter list leaves a filler panel without
+ *  a handle at the right. */
+export function kitchenFronts(L: number, units: unknown): [number, number, boolean][] {
+  if (Array.isArray(units) && units.length) {
+    const out: [number, number, boolean][] = [];
+    let x = L / 2;
+    for (const w of units.map(Number)) { const x1 = Math.max(-L / 2, x - w); out.push([(x1 + x) / 2, x - x1, true]); x = x1; if (x <= -L / 2 + 1e-6) break; }
+    if (x > -L / 2 + 0.005) out.push([(x - L / 2) / 2, x + L / 2, false]);
+    return out.reverse();
+  }
+  const n = Math.max(1, Math.round(num(units, L / 0.6))), uw = L / n;
+  return Array.from({ length: n }, (_, k) => [-L / 2 + (k + 0.5) * uw, uw, true]);
+}
+
+/** Why a kitchen run's own keys (`units`, `plinth`, `counter`, `handle`) are wrong, or null. */
+export function kitchenProblem(it: Record<string, unknown>): string | null {
+  const L = num((it.size as number[] | undefined)?.[0], it.type === 'island' ? 1.8 : 2.4);
+  const u = it.units;
+  if (Array.isArray(u)) {
+    if (!u.length || !u.every((w) => typeof w === 'number' && w >= 0.1 && w <= 2)) return 'units is a count or a list of front widths in metres (each 0.1 to 2), from the left as seen from the front';
+    const sum = u.reduce((a: number, w) => a + (w as number), 0);
+    if (sum > L + 0.005) return `units: the fronts add up to ${Math.round(sum * 1000) / 1000} m, more than the run's ${L} m`;
+  } else if (u !== undefined && u !== null && !(typeof u === 'number' && Number.isInteger(u) && u >= 1 && u <= 40)) return 'units is a count (1 to 40) or a list of front widths in metres';
+  if (it.plinth !== undefined && it.plinth !== null && !(typeof it.plinth === 'number' && it.plinth >= 0 && it.plinth <= 0.3)) return 'plinth is the toe kick height, 0 to 0.3 m';
+  if (it.counter !== undefined && it.counter !== null && !(typeof it.counter === 'number' && it.counter >= 0.5 && it.counter <= 1.3)) return 'counter is the worktop\'s top height, 0.5 to 1.3 m';
+  if (it.handle !== undefined && it.handle !== null && !['bar', 'knob', 'none'].includes(String(it.handle))) return 'handle is bar, knob or none';
+  return null;
+}
+
 export function kitchen(b: B, it: Item): void {
   const [L, D, H] = size(it, 2.4, 0.62, 2.2);
   const front = b.M.get((it.material as string | undefined) ?? 'cabinet');
   const top = b.M.get((it.worktop as string | undefined) ?? 'worktop');
   const steel = b.M.get('steel'), black = b.M.get('black'), grey = b.M.get('grey');
-  const bars = String(it.handle ?? 'none') === 'bar';
-  const yb = D / 2, gap = 0.003, plinth = 0.1;
-  b.box(-L / 2, -D / 2, L / 2, yb - 0.02, plinth, 0.87, front);
-  b.box(-L / 2, -D / 2 + 0.05, L / 2, yb - 0.06, 0, plinth, black);
-  b.box(-L / 2, -D / 2, L / 2, yb + 0.008, 0.87, 0.91, top);
-  const units = Math.max(1, Math.round(num(it.units, L / 0.6)));
-  const uw = L / units;
-  for (let k = 0; k < units; k++) {
-    const cx = -L / 2 + (k + 0.5) * uw;
-    b.box(cx - uw / 2 + gap, yb - 0.02, cx + uw / 2 - gap, yb + 0.004, plinth + 0.005, 0.865, front);
-    if (bars) b.box(cx - Math.min(0.16, uw * 0.4), yb + 0.004, cx + Math.min(0.16, uw * 0.4), yb + 0.028, 0.80, 0.814, steel);
+  const handle = String(it.handle ?? 'none');
+  const yb = D / 2, gap = 0.003, plinth = num(it.plinth, 0.1);
+  const ct = num(it.counter, 0.91);                                // the worktop's top; 4 cm thick on the carcass
+  // a height `off` from the worktop's top; without `counter` the same literal as before it existed, so old files build byte for byte
+  const zc = (off: number, literal: number) => (it.counter == null ? literal : ct + off);
+  const body = zc(-0.04, 0.87);
+  b.box(-L / 2, -D / 2, L / 2, yb - 0.02, plinth, body, front);
+  if (plinth > 0) b.box(-L / 2, -D / 2 + 0.05, L / 2, yb - 0.06, 0, plinth, black);
+  b.box(-L / 2, -D / 2, L / 2, yb + 0.008, body, ct, top);
+  const hz = zc(-0.11, 0.8);              // handles 7 cm under the worktop
+  for (const [cx, uw, grip] of kitchenFronts(L, it.units)) {
+    b.box(cx - uw / 2 + gap, yb - 0.02, cx + uw / 2 - gap, yb + 0.004, plinth + 0.005, body - 0.005, front);
+    if (!grip) continue;
+    if (handle === 'bar') b.box(cx - Math.min(0.16, uw * 0.4), yb + 0.004, cx + Math.min(0.16, uw * 0.4), yb + 0.028, hz, zc(-0.096, 0.814), steel);
+    else if (handle === 'knob') b.box(cx - 0.012, yb + 0.004, cx + 0.012, yb + 0.03, hz - 0.005, hz + 0.019, steel);
   }
-  if (flag(it.sink, true)) b.box(-0.25, -0.15, 0.25, 0.2, 0.905, 0.912, steel);
+  if (flag(it.sink, true)) b.box(-0.25, -0.15, 0.25, 0.2, zc(-0.005, 0.905), zc(0.002, 0.912), steel);
   if (flag(it.hob, L > 1.4)) {
     const hx = L / 2 - 0.45;
-    b.box(hx - 0.3, -0.25, hx + 0.3, 0.25, 0.91, 0.915, black);
-    for (const sx of [-0.14, 0.14]) for (const sy of [-0.12, 0.12]) b.cyl(hx + sx, sy, 0.07, 0.915, 0.917, grey, 0, 16);
+    b.box(hx - 0.3, -0.25, hx + 0.3, 0.25, ct, zc(0.005, 0.915), black);
+    for (const sx of [-0.14, 0.14]) for (const sy of [-0.12, 0.12]) b.cyl(hx + sx, sy, 0.07, zc(0.005, 0.915), zc(0.007, 0.917), grey, 0, 16);
   }
   if (flag(it.upper, true) && H > 1.6) {
     const n = Math.max(1, Math.round(L / 0.6)), w = L / n;

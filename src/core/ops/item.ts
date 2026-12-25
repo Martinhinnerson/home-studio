@@ -12,6 +12,8 @@ import { OpError } from '../edit-ops.ts';
 import { referenceImpact } from '../references.ts';
 import { HOUSE_MODEL } from '../model-spec.ts';
 import { houseModel } from './model.ts';
+import { componentProblem } from './component.ts';
+import { resolveComponents } from '../components.ts';
 import modelIndex from '../../../library/models/index.json';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -24,7 +26,9 @@ export const ITEM_EXTRA_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'm
   // what a thing with an entity is to the viewer (screen, speaker ...), as on a device
   'kind',
   // kitchen run and closet (src/geom/furniture-built-in.ts)
-  'units', 'handle', 'worktop', 'doors', 'door_style', 'sensor_doors'] as const;
+  'units', 'handle', 'worktop', 'doors', 'door_style', 'sensor_doors', 'plinth', 'counter',
+  // the house's reusable definition it follows (#222, src/core/components.ts)
+  'component'] as const;
 /** Every field item.add takes besides the target (`floor` or `site`). */
 export const ITEM_ADD_FIELDS = ['type', 'model', 'at', 'rect', 'rot', 'z', 'size', 'material', 'name', 'id', 'entity', ...ITEM_EXTRA_KEYS] as const;
 export const ITEM_SET_FIELDS = ['model', 'at', 'rot', 'z', 'size', 'material', 'name', 'entity', ...ITEM_EXTRA_KEYS] as const;
@@ -71,8 +75,10 @@ const checkAt = (at: unknown) => {
 export function addItem(doc: HouseDocument, target: number | 'site', f: ItemFields) {
   checkCommon(f);
   const own = f.model === undefined ? undefined : modelSize(doc, f.model, f.type);
-  const type = f.type ?? (f.model ? 'box' : undefined);
+  const comp = f.extra?.component;
+  const type = f.type ?? (typeof comp === 'string' ? resolveComponents(doc.raw().components).defs[comp]?.type : undefined) ?? (f.model ? 'box' : undefined);
   if (!type) throw new OpError('give a type (or a model)', 'type');
+  if (comp !== undefined && comp !== null) { const why = componentProblem(doc.raw(), comp, type); if (why) throw new OpError(why, 'component'); }
   if (ITEM_TYPES.length && !ITEM_TYPES.includes(type)) throw new OpError(`unknown type '${type}'${didYouMean(type, ITEM_TYPES) || '; types are ' + ITEM_TYPES.join(', ')}`, 'type');
   const placed = [f.at, f.rect, f.extra?.points].filter((v) => v !== undefined).length;
   if (placed !== 1) throw new OpError('give at [x, y] or rect [x0, y0, x1, y1] (or points)', 'at');
@@ -119,6 +125,8 @@ export function setItem(doc: HouseDocument, uid: string, f: Omit<ItemFields, 'ty
   checkCommon(f);
   if (f.at !== undefined) checkAt(f.at);
   const { path, item } = itemHit(doc, uid);
+  const comp = f.extra?.component;
+  if (comp !== undefined && comp !== null) { const why = componentProblem(doc.raw(), comp, item.type); if (why) throw new OpError(why, 'component'); }
   if (f.entity === null && typeof item.entity === 'string' && item.entity && !f.dropRefs) {
     const blocking = referenceImpact(doc.raw(), { kind: 'item', id: uid }, 'delete').filter((r) => r.blocking);
     if (blocking.length) throw new OpError(`removing the entity of '${uid}' would drop ${item.entity}; pass drop_refs: true to drop it`, 'drop_refs');
