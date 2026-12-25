@@ -100,6 +100,7 @@ export const WORDS: Record<string, string> = {
   'export-drawing-set': 'export drawing set|pdf|exportera ritningsuppsättning',
   'menu-sheets': 'drawing sheets|layout|ritningsblad',
   'menu-assets': 'assets models textures|tillgångar modeller texturer',
+  'menu-measure': 'measuring session|laser meter readings paste measured values|lasermätare avstånd klistra in mått mätrunda',
   changes: 'changes|diff|ändringar',
   'menu-ha': 'home assistant settings|connection|inställningar anslutning',
   'menu-designer': 'dashboard designer|dashboard',
@@ -265,7 +266,7 @@ export function commandList(deps: CommandDeps): Command[] {
   }, { reason: noHouse || (!hasHa ? t('Needs Home Assistant on the local server') : vp.site ? t('Go to a floor first') : '') });
 
   // --- files ---
-  const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'menu-sheets', 'menu-assets', 'changes'];
+  const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'menu-sheets', 'menu-measure', 'menu-assets', 'changes'];
   for (const id of ['menu-new', 'open', 'open-folder', 'open-archive', ...needsHouse, 'menu-ha', 'menu-designer']) {
     const b = one<HTMLButtonElement>(`#${id}`);
     if (!b) continue;

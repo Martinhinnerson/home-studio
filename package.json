@@ -57,6 +57,7 @@
     "test:related": "bun test/browser/related.ts",
     "test:disk-watch": "bun test/browser/disk-watch.ts",
     "test:inventory": "bun test/browser/inventory.ts",
+    "test:measure-session": "bun test/browser/measure-session.ts",
     "test:install-history": "bun test/browser/install-history.ts",
     "test:planting": "bun test/browser/planting.ts",
     "test:path-profile": "bun test/browser/path-profile.ts",

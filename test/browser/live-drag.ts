@@ -104,7 +104,9 @@ try {
       await page.mouse.move(px, py);
       await page.mouse.down();
       await page.mouse.move(px, py - 40, { steps: 4 });
-      await settled('it follows again', async () => (await box('site.roofs[0]'))![5]! > roof[5]! + 0.3);
+      // the last step of the drag, built: under load an earlier step can already be past the first 0.3 m
+      const last = () => page.evaluate(() => { const { ed } = (window as any).studio; return ed.drawnHouse.site.roofs[0].pitch === 45 && !ed.liveNext && !ed.building; });
+      await settled('it follows again', async () => (await last()) && (await box('site.roofs[0]'))![5]! > roof[5]! + 0.3);
       const live = await box('site.roofs[0]');
       await page.mouse.up();
       await ready();

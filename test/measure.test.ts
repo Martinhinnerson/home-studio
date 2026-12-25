@@ -79,7 +79,7 @@ describe('H3 measurement sessions', () => {
     expect(readdirSync(join(house, '..')).filter((f) => f.endsWith('.tmp'))).toEqual([]);
     expect(rankTargets(raw, s2).find((x) => x.id === 'south' && x.what === 'wall.length')!.status).toBe('measured');
     expect(nextTarget(raw, s2)!.status).toBe('open');
-    expect(parseLog('garbage\n- {"k":"skip","target":"a","what":"wall.length","at":"x"}\n').skipped.size).toBe(1);
+    expect(parseLog('garbage\n- {"k":"skip","target":"a","what":"wall.length","at":"x"}\n').skipped.length).toBe(1);
   });
 
   test('mock laser input is recorded as source laser', async () => {
@@ -100,7 +100,7 @@ describe('H3 measurement sessions', () => {
     const s = appendEntries(house, [rec('south', 'wall.length', '5.9'), rec('win1', 'opening.width', '1.2'), rec('win1', 'opening.sill', '95 cm'), rec('ground', 'floor.ceiling', '2.6')]);
     const p = plan(raw, s);
     expect(p.ops.map((o) => o.op)).toEqual([
-      { op: 'wall.move-end', wall: 'south', end: 'to', at: [5.9, 0] },
+      { op: 'wall.move', wall: 'east', by: [-0.1, 0] },
       { op: 'opening.set', opening: 'win1', sill: 0.95 },
       { op: 'floor.set', floor: 'ground', height: 2.6 },
     ]);
@@ -109,7 +109,7 @@ describe('H3 measurement sessions', () => {
     applyOps(doc, p.ops.map((o) => o.op));
     const out = doc.raw();
     expect(out.floors[0].walls[0].to).toEqual([5.9, 0]);
-    expect(out.floors[0].walls[1].from).toEqual([5.9, 0]);   // the joined wall follows
+    expect(out.floors[0].walls[1]).toMatchObject({ from: [5.9, 0], to: [5.9, 4] });   // the wall there moves whole (#613)
     expect(out.floors[0].walls[0].openings[0].sill).toBe(0.95);
     expect(out.floors[0].height).toBe(2.6);
     expect(HOUSE).toContain('to: [6, 0]');   // nothing written by plan()
@@ -130,13 +130,16 @@ describe('H3 measurement sessions', () => {
     const { house, raw } = tmp();
     const s0 = loadSession(house);
     const t = resolveTarget(raw, s0, 'south', 'wall.length');
-    const s = appendEntries(house, [makeMeasurement(t, '2.1'), makeMeasurement(t, '2.5')]);
+    const s = appendEntries(house, [makeMeasurement(t, '2.1'), makeMeasurement(t, '2.5')]);   // too short for its openings: refused even with force
     const c = checks(raw, s)[0];
     expect(c.verdict).toBe('conflict');
     expect(c.notes[0]).toContain('readings disagree');
     expect(plan(raw, s).ops).toEqual([]);
     expect(plan(raw, s).skipped[0].why).toContain('conflicts');
-    expect(plan(raw, s, { force: true }).ops.length).toBe(1);
+    expect(plan(raw, s, { force: true }).skipped[0]).toMatchObject({ code: 'refused' });
+    const east = appendEntries(house, [makeMeasurement(resolveTarget(raw, s0, 'east', 'wall.length'), '2.5')]);
+    expect(plan(raw, east).ops).toEqual([]);
+    expect(plan(raw, east, { force: true }).ops.length).toBe(1);
   });
 
   test('CLI: start, next, record with photo, status, apply dry-run and write, resume', async () => {
@@ -158,11 +161,11 @@ describe('H3 measurement sessions', () => {
     q = await quiet(() => runMeasure([house, 'status']));
     expect(q.out).toContain(createHash('sha256').update('jpegbytes').digest('hex') + '.jpg'); expect(q.out).toContain('skipped');
     q = await quiet(() => runMeasure([house, 'apply', '--dry-run']));
-    expect(q.out).toContain('"wall.move-end"'); expect(q.out).toContain('conflicts');
+    expect(q.out).toContain('"wall.move"'); expect(q.out).toContain('conflicts');
     expect(readFileSync(house, 'utf8')).toBe(HOUSE);
     q = await quiet(() => runMeasure([house, 'apply']));
     expect(q.r).toBe(0);
-    expect(parse(readFileSync(house, 'utf8')).floors[0].walls[0].to).toEqual([5.9, 0]);
+    expect(parse(readFileSync(house, 'utf8')).floors[0].walls[0].to).toEqual([6.02, 0]);   // 5.9 between the faces of two 12 cm walls
     q = await quiet(() => runMeasure([house, 'apply']));
     expect(q.out).toContain('model already agrees');
     expect(existsSync(sidecarPath(house))).toBe(true);
@@ -201,7 +204,7 @@ floors:
     q = await quiet(() => runMeasure([house, 'apply']));
     expect(q.r).toBe(0);
     const w = parse(readFileSync(house, 'utf8')).floors[0].walls;
-    expect(w.find((x: any) => x.id === ids[2]).to).toEqual([0.1, 4]);
+    expect(w.find((x: any) => x.id === ids[2]).to).toEqual([-0.02, 4]);
   });
 
   test('room width: apply moves the wall that is not confirmed; both confirmed is a conflict', () => {

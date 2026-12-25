@@ -1,4 +1,5 @@
 import { wallShape } from './snap.ts';
+import { openMeasurePanel } from './measure-panel.ts';
 import { askYes } from './ask-dialog.ts';
 import { mountUnits } from './units-setting.ts';      // first: labels and fields are made in the chosen units (#474)
 import { fetchFeatures } from './hosted.ts';
@@ -1632,6 +1633,7 @@ $('#menu-renovation').onclick = () => {
   fileButton.focus();      // closing the view returns focus here
   void import('./renovation-view.ts').then((m) => m.renovationDialog(ed));
 };
+$('#menu-measure').onclick = () => { if (panel.commitPending()) openMeasurePanel(ed, () => panel.commitPending()); };
 $('#menu-assets').onclick = () => { if (panel.commitPending()) void showAssets(ed); };
 /** Go to where an element is (its floor, the site or the roof), select and frame it. */
 function showInHouse(s: Selection): void {

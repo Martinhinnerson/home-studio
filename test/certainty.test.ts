@@ -198,7 +198,7 @@ describe('report and measurement', () => {
     expect(g.unmarkedKey[0].value).toBe('2.50 m');
   });
   test('measure ranking skips confirmed quantities and puts guessed first', () => {
-    const ranked = rankTargets(HouseDocument.parse(HOUSE).raw(), { entries: [], targets: [], measurements: [], skipped: new Set(), dropped: 0 });
+    const ranked = rankTargets(HouseDocument.parse(HOUSE).raw(), { entries: [], targets: [], measurements: [], skipped: [], moved: new Map(), dropped: 0 });
     const keys = ranked.map((t) => `${t.id}|${t.what}`);
     expect(keys).not.toContain('south|wall.length');
     expect(keys).not.toContain('win1|opening.width');

@@ -62,7 +62,7 @@ export const USAGE: Record<string, string> = {
   cost: `  home-studio cost    <house.yaml|house.glb> [--profile phone|tablet|desktop] [--compare] [--json] [--frame]  (draw calls, triangles, textures vs device budgets; cost --help)`,
   entities: `  home-studio entities <house.yaml> [--snapshot f.json] [--target dir:<path>] [--json]  (opt-in HA entities the house exposes, K8)`,
   publish: `  home-studio publish <house.yaml> plan|apply --approve HASH|rollback|status --target dir:<path>  (matched model + viewer; publish --help)`,
-  measure: `  home-studio measure <house.yaml> start|next|record <target> <value>|skip|status|apply [--dry-run]  (guided measurement session in <house>.measure.yaml)`,
+  measure: `  home-studio measure <house.yaml> start|next|record <target> <value>|fill <file|-> [--dry-run]|skip|status|apply [--dry-run]  (guided measurement session in <house>.measure.yaml)`,
   certainty: `  home-studio certainty <house.yaml> [--floor F] [--json]  (confirmed / guessed / unmarked measurements; what to measure next)`,
   confidence: `  home-studio confidence <house.yaml> [--floor F] [--top N] [--json]  (share of wall lengths/heights/openings confirmed or measured, with denominators; most uncertain geometry)`,
   confirm: `  home-studio confirm <house.yaml> <id> <q,q|all> [--dry-run]  (a person measured it; certainty --help)

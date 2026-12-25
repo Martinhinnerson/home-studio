@@ -6,7 +6,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { extname, join } from 'node:path';
-import { MeasureError, type Measurement, type Session } from './measure.ts';
+import { MeasureError, namedReadings, type Measurement, type Session } from './measure.ts';
 import { openProject } from '../io/project.ts';
 
 /** The private folder next to the house file: `<house>.measure/` (its `photos/` holds the images). */
@@ -33,10 +33,12 @@ export function storePhoto(house: string, file: string): string {
 
 export interface PhotoRef { target: string; what: string; photo: string; path: string; present: boolean; source: string; taken_at: string; note?: string }
 
-/** The photos logged for a target (a stable id or room key; every quantity of it unless `what` is given), oldest first. */
-export function listPhotos(house: string, s: Session, target: string, what?: string): PhotoRef[] {
+/** The photos logged for a target (a stable id or room key; every quantity of it unless `what` is given), oldest first. With the
+ *  house (`raw`) a wall without an id is followed to its place now, and what cannot be told is left out (#616). */
+export function listPhotos(house: string, s: Session, target: string, what?: string, raw?: any): PhotoRef[] {
+  const name = raw && new Map(namedReadings(raw, s).map((x) => [x.measurement, x.name]));
   return s.measurements
-    .filter((m: Measurement) => m.photo && m.target === target && (!what || m.what === what))
+    .filter((m: Measurement) => m.photo && (name ? name.get(m) === target || (!m.place && m.target === target) : m.target === target) && (!what || m.what === what))
     .map((m) => ({ target: m.target, what: m.what, photo: m.photo!, path: join(photosDir(house), m.photo!), present: PHOTO_NAME.test(m.photo!) && existsSync(join(photosDir(house), m.photo!)), source: m.source, taken_at: m.taken_at, ...(m.note ? { note: m.note } : {}) }));
 }
 

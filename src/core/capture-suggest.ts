@@ -8,7 +8,7 @@ import { defaultOpeningWidth } from './normalize.ts';
 import { DEFAULTS, ITEM_TYPES_FALLBACK } from './capture-defaults.ts';
 import { stableIdAt } from './stable-ids.ts';
 import { findMarked } from './certainty.ts';
-import type { Session } from './measure.ts';
+import { namedReadings, type Session } from './measure-session.ts';
 import type { Capture, CapOpening, CapWall, P2, Src } from '../io/capture-import.ts';
 import { centroid, inPoly, polyArea, roomName, wallLoops } from './capture-rooms.ts';
 import { lenRaw, showArea, showLength } from './display-units.ts';
@@ -443,12 +443,15 @@ export function confirm(set: CaptureSet, id: string, value?: number, by: 'user' 
   return dims;
 }
 
-/** A measurement (#262) of the same target confirms a dimension, with the measured value. */
-export function syncMeasurements(set: CaptureSet, session: Session, now = new Date()): Dim[] {
+/** A measurement (#262) of the same target confirms a dimension, with the measured value. A wall's length here is its
+ *  centre line's: a reading between faces (#614) is another distance and confirms nothing. With the house (`raw`), readings
+ *  whose wall cannot be told confirm nothing either (#616). */
+export function syncMeasurements(set: CaptureSet, session: Session, now = new Date(), raw?: any): Dim[] {
   const done: Dim[] = [];
+  const readings = (raw ? namedReadings(raw, session) : session.measurements.map((m) => ({ name: m.target, measurement: m }))).reverse();
   for (const d of set.suggestions.flatMap((s) => s.dims)) {
     if (d.status !== 'needs_confirmation' || d.confirmed || !d.target) continue;
-    const m = [...session.measurements].reverse().find((x) => x.target === d.target!.id && x.what === d.target!.what);
+    const m = readings.find(({ name, measurement: x }) => name === d.target!.id && x.what === d.target!.what && (x.what !== 'wall.length' || !x.span || x.span === 'centre'))?.measurement;
     if (m) { d.confirmed = { by: 'measurement', value: r3(m.value), at: now.toISOString() }; done.push(d); }
   }
   return done;

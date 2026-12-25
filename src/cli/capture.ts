@@ -58,8 +58,9 @@ async function pick(house: string, name?: string): Promise<Alternative> {
 }
 /** Take guided measurements into account, rebuild the alternative's ops from the confirmed values and save. */
 async function refresh(house: string, a: Alternative): Promise<{ set: CaptureSet; measured: Dim[] }> {
-  const set = get(a)!, measured = syncMeasurements(set, loadSession(house));
-  a.ops = allOps(set, (() => { try { return parse(readFileSync(house, 'utf8')); } catch { return undefined; } })());
+  const raw = (() => { try { return parse(readFileSync(house, 'utf8')); } catch { return undefined; } })();
+  const set = get(a)!, measured = syncMeasurements(set, loadSession(house), undefined, raw);
+  a.ops = allOps(set, raw);
   await save(house, a);
   return { set, measured };
 }

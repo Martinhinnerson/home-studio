@@ -7,6 +7,7 @@
 //    the latest by the clock and not by which file was merged first;
 //  - two readings of the same target that disagree by more than DISAGREE metres are both kept and reported: the
 //    existing checks() note "readings disagree" and uses the latest, and the person decides (re-measure or skip).
+//    Two different distances of one wall (inside, outside: `span`, #614) are not compared here. A wall without an id is known by where it was, not by its number (#616).
 import { existsSync, readFileSync } from 'node:fs';
 import { parseLog, MeasureError, type Entry, type Measurement } from './measure.ts';
 
@@ -15,7 +16,7 @@ export interface Disagreement { target: string; what: string; readings: { value:
 export interface MergeResult { entries: Entry[]; added: number; duplicates: number; disagreements: Disagreement[] }
 
 const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
-const when = (e: Entry): string => (e.k === 'measure' ? e.taken_at : e.k === 'skip' || e.k === 'applied' ? e.at : '');
+const when = (e: Entry): string => (e.k === 'measure' ? e.taken_at : e.k === 'skip' || e.k === 'applied' || e.k === 'moved' || e.k === 'drop' ? e.at : '');
 
 export function mergeEntries(mine: Entry[], theirs: Entry[]): MergeResult {
   const seen = new Set<string>(), tkeys = new Set<string>();
@@ -35,7 +36,7 @@ export function mergeEntries(mine: Entry[], theirs: Entry[]): MergeResult {
   rest.sort(order); targets.sort(order);
   const entries = [...targets, ...rest];
   const by = new Map<string, Measurement[]>();
-  for (const e of rest) if (e.k === 'measure') { const k = `${e.target}|${e.what}`; (by.get(k) ?? by.set(k, []).get(k)!).push(e); }
+  for (const e of rest) if (e.k === 'measure') { const k = `${e.place && (e.place.line || e.place.wall) ? JSON.stringify(e.place) : e.target}|${e.what}|${e.span ?? ''}`; (by.get(k) ?? by.set(k, []).get(k)!).push(e); }
   const disagreements: Disagreement[] = [];
   for (const [k, ms] of by) {
     const spread = Math.max(...ms.map((m) => m.value)) - Math.min(...ms.map((m) => m.value));

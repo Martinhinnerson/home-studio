@@ -26,6 +26,7 @@ import { handleLibrary } from './library-api.ts';
 import { handlePlaceGuide } from './place-guide-api.ts';
 import { handleVersions, type VersionsHouses } from './versions-api.ts';
 import { handleRecords } from './records-api.ts';
+import { handleMeasure } from './measure-api.ts';
 import { pdfjsFiles } from './pdfjs-server.ts';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
@@ -181,6 +182,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       // The person's own library of pieces (<config>/library), shared by their houses (#418).
       '/api/library/models': (req: Request, srv: any) => library ? handleLibrary(req, srv) : new Response('not found', { status: 404 }),
       '/api/library/models/*': (req: Request, srv: any) => library ? handleLibrary(req, srv) : new Response('not found', { status: 404 }),
+      '/api/measure': (req: Request, srv: any) => library ? handleMeasure(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),
       '/api/records': (req: Request, srv: any) => library ? handleRecords(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),
       '/api/versions': (req: Request, srv: any) => library ? handleVersions(req, srv, versioned) : new Response('not found', { status: 404 }),
       '/api/versions/*': (req: Request, srv: any) => library ? handleVersions(req, srv, versioned) : new Response('not found', { status: 404 }),
