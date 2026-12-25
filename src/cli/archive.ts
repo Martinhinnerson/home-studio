@@ -4,7 +4,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { ARCHIVE_EXT, ArchiveError, packArchive, unpackArchive } from '../io/archive.ts';
 import { dependencyPaths, isCredentialPath } from '../io/project-deps.ts';
-import { MANIFEST as PROJECT_MANIFEST, parseManifest, PROJECT_FOLDERS, projectName, stripAnyLocation } from '../io/project-format.ts';
+import { MANIFEST as PROJECT_MANIFEST, parseManifest, PROJECT_FOLDERS, projectName, stripAnyLinks, stripAnyLocation, linkLeftOut } from '../io/project-format.ts';
 import { nodeWriter, folderPaths, loosePaths, openProject, privateMatch } from '../io/project.ts';
 import { altText, remap, SIDE_DIRS, SIDE_FILES } from './project.ts';
 import { projectFiles, relinkAssets, writeProjectFiles, type ProjectFile } from '../io/project-format.ts';
@@ -82,6 +82,18 @@ async function pack(src: string, out?: string, priv = false, history = false, lo
       if (s.contextFile) { const f = s.contextFile.split('/').filter((x) => x && x !== '.'); const k = [...dirname(p).split('/').filter((x) => x && x !== '.'), ...f].join('/'); if (files.delete(k)) stripped.push(k); }
     }
   }
+  // a placed building's link to its file (#641) names a path on this computer: only --private keeps it
+  const links: string[] = [];
+  if (!priv) {
+    for (const p of [...files.keys()]) {
+      if (p === PROJECT_MANIFEST || !/\.ya?ml$/i.test(p)) continue;
+      let s;
+      try { s = stripAnyLinks(new TextDecoder().decode(files.get(p)!)); } catch { continue; }
+      if (!s.links.length) continue;
+      links.push(...s.links);
+      files.set(p, new TextEncoder().encode(s.text));
+    }
+  }
   const missing = dependencyPaths(parse(new TextDecoder().decode(files.get(house)!))).filter((p) => !files.has(p));
   const folder = project.kind === 'folder';
   const { bytes, manifest, skipped } = await packArchive({ house, files, ...(folder ? { project: PROJECT_MANIFEST } : {}), private: priv, history });
@@ -93,6 +105,7 @@ async function pack(src: string, out?: string, priv = false, history = false, lo
   for (const p of skipped) console.warn(`skipped (credentials): ${p}`);
   for (const [p, n] of left) console.log(`left out (${isHistory(p) ? 'history, --history' : 'private, --private'} packs it): ${p}${p.endsWith('/') ? ` (${n} file${n === 1 ? '' : 's'})` : ''}`);
   if (stripped.length) console.log(`left out (location, --location packs it): ${stripped.join(', ')}`);
+  for (const l of new Set(links)) console.log(`${linkLeftOut(l)}; --private packs it`);
   for (const p of missing) console.warn(`warning: referenced file not found, not packed: ${p}`);
   return 0;
 }

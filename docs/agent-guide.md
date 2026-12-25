@@ -222,6 +222,7 @@ closes a loop. `home-studio constraints <house>` lists them with whether each ho
 use each other's `as` aliases. Code: `src/core/constraints.ts`.
 
 **Adding a building from a template or another file (#602).** `home-studio building import <house> <other.yaml | --template cottage> --name N [--at x,y] [--rot deg]` (or the op `building.import`). Read `dropped` and `needs` in the result.
+A building imported from a file keeps a link to it (#641): `home-studio building source <house> <building>` says whether the file changed since, and `home-studio building refresh <house> <building> [--dry-run]` brings its changes in (op `building.refresh {building, text}`). Show the owner `conflicts` (confirmed measurements here, kept) and `overwritten`/`warning` (edits made here that the file replaces) before writing.
 
 **Moving a whole building (#601).** `building.move {building, by|to}`, `building.turn {building, deg}` and
 `building.copy {building, name, by|to}` take a detached building with everything in it and its roofs, one undo step each.

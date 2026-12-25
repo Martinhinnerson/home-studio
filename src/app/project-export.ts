@@ -3,7 +3,7 @@
 // person asks for it (#411).
 import { parse } from 'yaml';
 import { packArchive } from '../io/archive.ts';
-import { MANIFEST, manifestText, newManifest, privatePrefixes, stripAnyLocation } from '../io/project-format.ts';
+import { MANIFEST, manifestText, newManifest, privatePrefixes, stripAnyLinks, stripAnyLocation } from '../io/project-format.ts';
 import { cleanPath, dependencyPaths, isPrivateName } from '../io/project-deps.ts';
 import { buildArchive, dirReader, projectList, type Source } from './files.ts';
 import { h } from './panel.ts';
@@ -22,7 +22,24 @@ const today = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSta
 export interface Exported {
   file: string; bytes: Uint8Array; skipped: string[]; missing: string[];
   hidden: boolean;        // a position was left out
+  links?: string[];       // placed buildings' links to their files, left out (#641)
   unreadable: string[];   // YAML that cannot be checked for a position: left out
+}
+
+/** Takes placed buildings' links to their files (#641) out of every YAML file of the archive: they are paths on this
+ *  computer. Returns the files they named. */
+function hideLinks(files: Map<string, Uint8Array>): string[] {
+  const links = new Set<string>();
+  for (const [path, bytes] of [...files]) {
+    if (path === MANIFEST || !/\.ya?ml$/i.test(path)) continue;
+    try {
+      const s = stripAnyLinks(new TextDecoder().decode(bytes));
+      if (!s.links.length) continue;
+      s.links.forEach((l) => links.add(l));
+      files.set(path, new TextEncoder().encode(s.text));
+    } catch { /* unreadable YAML: hidePositions decides */ }
+  }
+  return [...links];
 }
 
 /** Takes the position out of every house text in the archive: the house, its alternatives (which hold whole houses)
@@ -52,9 +69,9 @@ export async function exportArchive(source: Source, text: string, opts: { positi
   const project = source.project, now = opts.now ?? new Date();
   const shown = { hidden: false, unreadable: [] as string[] };
   if (!project) {
-    let found: Pick<Exported, 'hidden' | 'unreadable'> = shown;
-    const built = await buildArchive(source, text, (files) => { if (!opts.position) found = hidePositions(files, source.name); });
-    return { file: source.name.replace(/\.ya?ml$/i, '') + '.hstudio', ...built, ...found };
+    let found: Pick<Exported, 'hidden' | 'unreadable'> = shown, links: string[] = [];
+    const built = await buildArchive(source, text, (files) => { links = hideLinks(files); if (!opts.position) found = hidePositions(files, source.name); });
+    return { file: source.name.replace(/\.ya?ml$/i, '') + '.hstudio', ...built, ...found, ...(links.length ? { links } : {}) };
   }
 
   const enc = new TextEncoder(), prefix = project.house.slice(0, project.house.lastIndexOf('/') + 1);
@@ -79,9 +96,10 @@ export async function exportArchive(source: Source, text: string, opts: { positi
       files.set(path, local !== null && (!root || source.held?.[local]) ? await source.readFile(local) : await root!(path));
     } catch { missing.push(path); }
   }
+  const links = hideLinks(files);
   const found = opts.position ? shown : hidePositions(files, project.house, prefix);
   const { bytes, skipped } = await packArchive({ house: project.house, files, project: MANIFEST });
-  return { file: `${folderName(project.name) || 'project'}-${today(now)}.hstudio`, bytes, skipped, missing, ...found };
+  return { file: `${folderName(project.name) || 'project'}-${today(now)}.hstudio`, bytes, skipped, missing, ...found, ...(links.length ? { links } : {}) };
 }
 
 /** Does the export leave the position out unless asked? */

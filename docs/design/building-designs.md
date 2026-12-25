@@ -67,6 +67,25 @@ site metres; `rot` goes into the `buildings:` entry (#603), never into the walls
 
 When `at` is left out, the building goes where the replaced one was (the middle of its footprint).
 
+## Linked buildings (#641)
+
+A building can also be edited on its own, in a house file of its own, and placed in the whole-site design with
+`building.import {file, text}` (`home-studio building import site.yaml parts/cottage.yaml --name Cottage`). The placed
+copy keeps a link on its entry: `buildings: [{name, source: {file, building, hash, ids, copy_hash}}]`, with `file`
+relative to the site's house file (absolute and home paths are refused).
+
+- **Refresh, not live.** The copy is ordinary floors in the site file; the site file still loads, builds and
+  publishes alone. `building.refresh {building, text}` (`home-studio building refresh`, or "Update from file…" on the
+  building when the editor can read the file and its hash differs) re-imports it where it stands now, with the same
+  ids for the same elements (`ids`), as one undo step.
+- **What wins.** Confirmed measurements in the copy win and are listed as `conflicts`. Home Assistant bindings on
+  the copy are twin data and always stay. Other edits made in the copy are replaced by the file: `overwritten` names
+  them when they can be told apart; `copy_hash` (a fingerprint the same after a move or turn) says when the copy is
+  untouched, so most refreshes need no warning.
+- **Private.** The link names a path on the owner's computer, so archives for others leave it out and say so.
+- **With designs.** A design of a linked building is an alternative like any other; a refresh is one more change to
+  the house. Refreshing while a design of that building is shown is an open question.
+
 ## Compare per building
 
 `alt compare --building X a b` and the Designs panel show only that building's floors and rooms, by filtering

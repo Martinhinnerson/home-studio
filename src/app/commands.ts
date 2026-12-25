@@ -43,6 +43,7 @@ const onlyHa = (c: Record<string, unknown>, target: string[]) => Object.keys(c).
 import * as buildingOps from '../core/ops/building.ts';
 import { shiftCommand } from '../core/ops/building-move.ts';
 import { importBuilding } from '../core/ops/building-import.ts';
+import { refreshBuilding } from '../core/ops/building-refresh.ts';
 import * as canopyOps from '../core/ops/canopy.ts';
 import * as rampOps from '../core/ops/ramp.ts';
 import * as styleOps from '../core/ops/opening-style.ts';
@@ -853,6 +854,11 @@ class Run {
       }
       case 'building.import': {   // #602
         const r = importBuilding(doc, c as { op: string }, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        return this.bind(c, { kind: 'building', name: r.building });
+      }
+      case 'building.refresh': {   // #641
+        const r = refreshBuilding(doc, c as { op: string });
         push(c.op, r.change);
         return this.bind(c, { kind: 'building', name: r.building });
       }

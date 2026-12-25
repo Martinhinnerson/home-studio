@@ -33,10 +33,15 @@ export function shiftedFoundation(was: Record<string, any>, f: Frame, dz: number
 
 /** Writes `foundation` on building `b`'s entry, making the entry (a name alone) when there is none. */
 export function writeFoundation(doc: HouseDocument, b: string, foundation: Record<string, unknown>): void {
+  writeEntryKey(doc, b, 'foundation', foundation);
+}
+
+/** Writes one key of building `b`'s entry (`foundation`, `source` #641), making the entry (a name alone) when there is none. */
+export function writeEntryKey(doc: HouseDocument, b: string, key: string, value: unknown): void {
   const raw = doc.raw(), i = buildingEntry(raw, b);
-  if (i >= 0) doc.set(['buildings', i, 'foundation'], foundation);
-  else if (Array.isArray(raw.buildings) && raw.buildings.length) doc.insert(['buildings'], raw.buildings.length, { name: b, foundation });
-  else doc.set(['buildings'], [{ name: b, foundation }]);
+  if (i >= 0) doc.set(['buildings', i, key], value);
+  else if (Array.isArray(raw.buildings) && raw.buildings.length) doc.insert(['buildings'], raw.buildings.length, { name: b, [key]: value });
+  else doc.set(['buildings'], [{ name: b, [key]: value }]);
 }
 
 /** Shifts building `b`'s foundation in place, leaf by leaf, so its comments stay. */

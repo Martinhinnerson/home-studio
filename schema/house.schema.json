@@ -89,7 +89,21 @@
       "type": "number",
       "description": "degrees, counter-clockwise; 0 when left out"
      },
-     "foundation": {"$ref": "#/properties/foundation", "description": "the building's own foundation (#640), the same keys as the house's; level is absolute, axis and steps are in the coordinates its floors are written in"}
+     "foundation": {"$ref": "#/properties/foundation", "description": "the building's own foundation (#640), the same keys as the house's; level is absolute, axis and steps are in the coordinates its floors are written in"},
+     "source": {
+      "type": "object",
+      "description": "the house file the building was placed from (#641): building.refresh brings that file's later changes in. Left out of shares and archives for others",
+      "required": ["file"],
+      "additionalProperties": false,
+      "properties": {
+       "file": {"type": "string", "minLength": 1, "description": "the file's path, relative to this house file"},
+       "building": {"type": "string", "description": "the file's detached building it came from; left out: the file's main house"},
+       "hash": {"type": "string", "description": "the file's sha256 (hex) when it was placed or last refreshed"},
+       "keep_entities": {"type": "boolean", "description": "its Home Assistant entities came along"},
+       "copy_hash": {"type": "string", "description": "a fingerprint of the copy here when it was placed or last refreshed, the same after a move or turn: refresh knows whether it was edited since"},
+       "ids": {"type": "object", "additionalProperties": {"type": "string"}, "description": "the file's ids and floor ids -> this house's"}
+      }
+     }
     }
    }
   },

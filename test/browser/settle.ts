@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { chromium, serveEditor } from './guard.ts';
+import { stageCommands } from '../../src/app/commands.ts';
 
 const shots = process.env.SETTLE_SHOTS ?? join(import.meta.dir, '../../out/settle-shots');
 mkdirSync(shots, { recursive: true });
@@ -65,6 +66,30 @@ try {
   assert.equal(pad.flat, true);
   assert.equal(pad.closed, true);
   await page.screenshot({ path: join(shots, 'padded.png') });
+  // a building placed from another house file (#641): "From <file>", a badge when it changed, and the update
+  const shed = `house: Shed\nfloors:\n  - id: g\n    z: 0\n    walls:\n      - {id: s1, from: [0, 0], to: [4, 0], outer: true}\n      - {id: s2, from: [4, 0], to: [4, 3], outer: true}\n      - {id: s3, from: [4, 3], to: [0, 3], outer: true}\n      - {id: s4, from: [0, 3], to: [0, 0], outer: true}\n    rooms:\n      - {key: shed, name: Shed, rects: [[0, 0, 4, 3]]}\n`;
+  const edited = shed.replace('rects: [[0, 0, 4, 3]]}', 'rects: [[0, 0, 2.5, 3]]}\n      - {key: tools, name: Tools, rects: [[2.5, 0, 4, 3]]}');
+  const placed = stageCommands(await page.evaluate(() => (window as any).studio.ed.doc.toString()), [{ op: 'building.import', text: shed, file: 'parts/shed.yaml', name: 'Shed', at: [12, 0] }] as any).document.toString();
+  await page.evaluate(([text, edited]) => {
+    const { ed } = (window as any).studio;
+    ed.load(text, { ...ed.source, readFile: async (p: string) => { if (p !== 'parts/shed.yaml') throw new Error('no ' + p); return new TextEncoder().encode(edited); } });
+  }, [placed, edited]);
+  await ready();
+  await page.locator('#floors button', { hasText: 'Shed' }).click();
+  await page.click('#panel-tabs [data-tab=house]');
+  const from = page.locator('[data-building-source="Shed"]');
+  await from.waitFor({ timeout: 5000 });
+  assert.match(await from.innerText(), /From parts\/shed\.yaml/);
+  await page.locator('[data-source-changed]').waitFor({ timeout: 5000 });
+  await page.locator('[data-source-update]').click();
+  const dialog = page.locator('[data-ask-dialog]');
+  await dialog.waitFor({ timeout: 5000 });
+  assert.match(await dialog.innerText(), /tools/);
+  await page.screenshot({ path: join(shots, 'source-update.png') });
+  await dialog.locator('[data-ask=ok]').click();
+  await page.waitForFunction(() => (window as any).studio.ed.raw.floors.some((f: any) => f.building === 'Shed' && f.rooms.some((r: any) => r.key === 'tools')));
+  await ready();
+  assert.equal(await page.locator('[data-source-changed]').count(), 0);
   assert.deepEqual(errors, []);
   console.log('settle: ok');
 } finally {

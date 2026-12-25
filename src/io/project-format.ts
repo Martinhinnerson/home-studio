@@ -218,19 +218,64 @@ export function stripLocation(text: string): { text: string; removed: string[]; 
   const site = doc.get('site', true);
   const removed: string[] = [];
   let contextFile: string | undefined;
-  if (!isMap(site)) return { text, removed };
-  for (const key of ['geo', 'latitude', 'longitude', 'context']) {
-    if (!site.has(key)) continue;
-    if (key === 'context') { const c = site.get('context'); if (typeof c === 'string') contextFile = c; }
-    if (site.items[0] && isScalar(site.items[0].key) && site.items[0].key.value === key) site.commentBefore = undefined;   // a note above the first key lands on the map
-    site.delete(key);
-    removed.push(`site.${key}`);
+  if (isMap(site)) {
+    for (const key of ['geo', 'latitude', 'longitude', 'context']) {
+      if (!site.has(key)) continue;
+      if (key === 'context') { const c = site.get('context'); if (typeof c === 'string') contextFile = c; }
+      if (site.items[0] && isScalar(site.items[0].key) && site.items[0].key.value === key) site.commentBefore = undefined;   // a note above the first key lands on the map
+      site.delete(key);
+      removed.push(`site.${key}`);
+    }
+    // a comment line that was only a note on the last removed key can be left in the map's own comment: drop that too
+    if (removed.length && (isScalar(site) || site.comment)) site.comment = undefined;
   }
   if (!removed.length) return { text, removed };
-  // a comment line that was only a note on the last removed key can be left in the map's own comment: drop that too
-  if (isScalar(site) || site.comment) site.comment = undefined;
   return { text: String(doc), removed, ...(contextFile ? { contextFile } : {}) };
 }
+
+/** Keys of a house file that are the owner's own and never leave in an archive for others (#641):
+ *  `buildings[].source` names the owner's other house files and folders. */
+export const PRIVATE_HOUSE_KEYS = ['buildings[].source'] as const;
+
+/** A house file's text without its buildings' links to other files (`buildings[].source`, #641); `links` the files
+ *  they named. Comments and formatting elsewhere stay. */
+export function stripLinks(text: string): { text: string; links: string[] } {
+  const doc = parseDocument(text);
+  const links: string[] = [];
+  const list = doc.get('buildings', true);
+  if (list && Array.isArray((list as any).items)) for (const e of (list as any).items) {
+    if (!isMap(e) || !e.has('source')) continue;
+    const s = e.get('source', true);
+    const file = isMap(s) ? s.get('file') : undefined;
+    links.push(typeof file === 'string' ? file : '?');
+    e.delete('source');
+  }
+  return links.length ? { text: String(doc), links } : { text, links };
+}
+
+/** Any YAML text in a project: the links out of a house, or out of every house text in an alternative and the `file`
+ *  of its building.import ops. Throws on text that is not YAML. Pack and the editor's archive export call it. */
+export function stripAnyLinks(text: string): { text: string; links: string[] } {
+  const v = parse(text);
+  if (isAltFile(text)) {
+    const a = v as { base: { text: string }; text?: string; ops?: unknown[] };
+    const links = new Set<string>();
+    const one = (t: string) => { const s = stripLinks(t); s.links.forEach((l) => links.add(l)); return s.text; };
+    a.base.text = one(a.base.text);
+    if (typeof a.text === 'string') a.text = one(a.text);
+    for (const op of a.ops ?? []) {
+      const o = op as Record<string, unknown> | null;
+      if (o && typeof o === 'object' && o.op === 'building.import' && typeof o.file === 'string') { links.add(o.file); delete o.file; }
+    }
+    return links.size ? { text: stringify(a, { lineWidth: 0 }), links: [...links] } : { text, links: [] };
+  }
+  if (v && typeof v === 'object' && !Array.isArray(v) && 'floors' in v) return stripLinks(text);
+  return { text, links: [] };
+}
+
+/** The message for links left out of an archive. */
+export const linkLeftOut = (file: string) => `left out: the link to ${file} (a path on this computer)`;
+
 /** An alternative's file (#260) wraps house texts (base.text, text) and edit ops; it is told apart by those keys. */
 export function isAltFile(text: string): boolean {
   try { const a = parse(text); return !!a && typeof a === 'object' && typeof a.base?.text === 'string' && typeof a.name === 'string'; } catch { return false; }

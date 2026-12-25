@@ -59,7 +59,7 @@ export function betweenFrames(from: SiteFrame | undefined, to: SiteFrame | undef
 }
 export const frameKey = (f: Framed): string => (f.frame ? `${f.frame.at[0]},${f.frame.at[1]},${f.frame.rot}` : '');
 
-const KEYS = ['name', 'at', 'rot', 'foundation'];   // foundation: the building's own (#640), read by normalize.ts
+const KEYS = ['name', 'at', 'rot', 'foundation', 'source'];   // foundation: the building's own (#640), read by normalize.ts; source: the file it came from (#641)
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -80,6 +80,12 @@ export function framesOf(v: unknown, used: ReadonlySet<string>, fail: (m: string
     const at = e.at ?? [0, 0], rot = e.rot ?? 0;
     if (!Array.isArray(at) || at.length !== 2 || !at.every(finite)) fail(`${src}.at: [x, y] in metres, where the building's own [0, 0] is on the site`);
     if (!finite(rot)) fail(`${src}.rot: degrees, counter-clockwise`);
+    if (e.source !== undefined && e.source !== null) {   // #641: the house file it was placed from
+      const s = e.source;
+      if (!isObj(s) || typeof s.file !== 'string' || !s.file) fail(`${src}.source: {file, building, hash, ids}, the house file it was placed from (file relative to this one)`);
+      if (s.ids !== undefined && !isObj(s.ids)) fail(`${src}.source.ids: a mapping of the file's ids to this house's`);
+      if (s.hash !== undefined && typeof s.hash !== 'string') fail(`${src}.source.hash: the file's sha256 when it was placed`);
+    }
     const r = ((rot % 360) + 360) % 360;
     if (at[0] || at[1] || r) out.set(name, { at: [at[0], at[1]], rot: r });
   });

@@ -22,9 +22,10 @@ import { LIBRARY } from '../../geom/materials.ts';
 import { shiftFloor, shiftRoof } from '../building-shift.ts';
 import { insertFloor, setFrame } from './building-move.ts';
 import { renameBuilding, strip, stripped } from './building-rename.ts';
-import { foundationOfBuilding, hasPlace, shiftedFoundation, writeFoundation } from '../building-foundation.ts';
+import { foundationOfBuilding, hasPlace, shiftedFoundation, writeEntryKey, writeFoundation } from '../building-foundation.ts';
 import type { Frame } from '../rigid.ts';
 import type { House, P2, Rect } from '../spec.ts';
+import { copyHash, textHash } from './building-link.ts';
 
 type Command = { op: string; [k: string]: unknown };
 type Len = (v: unknown, field: string, signed?: boolean) => number;
@@ -65,32 +66,55 @@ export interface ImportPlan {
   needs: string[];
   raised: number;
   stays: string[];
+  /** where it came from, for building.refresh (#641): only a building from a file */
+  source?: BuildingSource;
 }
 
+/** A placed building's link to the house file it came from (#641): `buildings: [{name, source}]`. */
+export interface BuildingSource { file: string; building?: string; hash: string; keep_entities?: true; ids: Record<string, string>; copy_hash?: string }
+
+/** A link's `file`: a path relative to the house file, written with `/` (#641). Absolute and home paths are refused:
+ *  the house must not name places outside its own folders, and a link must keep working when the folders move together. */
+export function sourcePath(v: unknown, field = 'file'): string {
+  if (typeof v !== 'string' || !v.trim()) return fail('file is the other house file\'s path, relative to this house file (cottage/house.yaml)', field);
+  const p = v.trim().replace(/\\/g, '/');
+  if (p.startsWith('/') || /^[A-Za-z]:/.test(p) || p.startsWith('//')) fail(`file ${v} is an absolute path: give it relative to this house file`, field);
+  if (p.startsWith('~')) fail(`file ${v} starts at a home folder: give it relative to this house file`, field);
+  if (/[\u0000-\u001f]/.test(p) || /^[a-z][a-z0-9+.-]*:/i.test(p)) fail(`file ${v} is not a file path`, field);
+  const parts = p.split('/').filter((x) => x && x !== '.');
+  if (!parts.length || parts[parts.length - 1] === '..') fail(`file ${v} names a folder, not a house file`, field);
+  return parts.join('/');
+}
+
+export { textHash } from './building-link.ts';
+
+export interface Source { raw: any; house: House; what: string; text?: string; file?: string }
+
 /** The source house's raw data, from a template or a file's text. */
-function sourceOf(c: Command): { raw: any; house: House; what: string } {
-  const given = (['template', 'file', 'text'] as const).filter((k) => c[k] !== undefined && c[k] !== null);
+export function sourceOf(c: Command): Source {
+  const given = (['template', 'text'] as const).filter((k) => c[k] !== undefined && c[k] !== null);
+  if (c.file !== undefined && c.file !== null && c.text === undefined) fail('building.import reads no files: give the file\'s contents as text, and file as where it came from (home-studio building import and the editor do this for you)', 'file');
   if (given.length !== 1) fail('give one of template (a template\'s id, e.g. cottage) or text (a whole house file)', given[1] ?? 'template');
-  if (given[0] === 'file') fail('building.import reads no files: give the file\'s contents as text (home-studio building import and the editor do this for you)', 'file');
   if (c.params !== undefined && given[0] !== 'template') fail('params go with a template', 'params');
   if (c.params !== undefined && !isObj(c.params)) fail('params is a mapping of the template\'s parameters ({"width": 6})', 'params');
-  let text: string, what: string;
+  let text: string, what: string, file: string | undefined;
   if (given[0] === 'template') {
     if (typeof c.template !== 'string' || !c.template) return fail('template is a template\'s id (cottage)', 'template');
     try { text = makeHouse(c.template, (c.params ?? {}) as Record<string, unknown>, { name: typeof c.name === 'string' ? c.name : undefined }); }
     catch (e) { return fail(e instanceof TemplateError ? e.message : String((e as Error).message), 'template'); }
     what = `the template ${c.template}`;
   } else {
+    if (c.file !== undefined && c.file !== null) file = sourcePath(c.file);
     if (typeof c.text !== 'string' || !c.text.trim()) return fail('text is a whole house file (YAML), and this one is empty', 'text');
     text = c.text;
-    what = 'the house to import';
+    what = file ? `the house file ${file}` : 'the house to import';
   }
   let raw: any;
   try { raw = Doc.parse(migrateRoofLevel(text).text).raw(); } catch (e) { return fail(`${what} is not a house file: ${(e as Error).message}`, given[0]); }
   if (!isObj(raw) || !Array.isArray(raw.floors)) fail(`${what} has no floors: there is nothing to import`, given[0]);
   let house: House;
   try { house = normalize(raw); } catch (e) { return fail(`${what} does not load: ${(e as Error).message}`, given[0]); }
-  return { raw, house, what };
+  return { raw, house, what, ...(given[0] === 'text' ? { text } : {}), ...(file ? { file } : {}) };
 }
 
 /** Every string anywhere in a value. */
@@ -138,57 +162,32 @@ function freeSpot(house: House, raw: any, w: number, d: number): P2 {
   return [r3(p[0]), r3(p[1])];
 }
 
-/** Works out the whole import against the house `raw`, writing nothing. Throws OpError on a refusal. */
-export function planImport(raw: any, c: Command, len: Len = plainLen): ImportPlan {
-  if (typeof c.name !== 'string' || !c.name.trim()) fail('name is the new building\'s name (Guest cottage)', 'name');
-  const name = (c.name as string).trim();
-  if (list(raw?.floors).some((f) => f?.building === name)) fail(`there is already a building '${name}'`, 'name');
-  if (!list(raw?.floors).some((f) => isObj(f) && f.kind !== 'roof')) fail('draw the house first: a detached building stands beside it', 'name');
-  if (hasOldRoofs(raw)) fail('this house\'s roofs are written the old way (site.roofs): run home-studio migrate first', 'name');
-  for (const k of ['keep_entities'] as const) if (c[k] !== undefined && typeof c[k] !== 'boolean') fail(`${k} is true or false`, k);
-  const prefix = c.id_prefix === undefined ? '' : String(c.id_prefix);
-  if (prefix && !/^[A-Za-z][\w-]{0,23}$/.test(prefix)) fail('id_prefix starts with a letter, then letters, digits, _ or - (cottage1-)', 'id_prefix');
-  if (c.rot !== undefined && !(typeof c.rot === 'number' && Number.isFinite(c.rot))) fail('rot is degrees, counter-clockwise', 'rot');
-  const rot = r2((c.rot as number | undefined) ?? 0);
-  let at: P2 | undefined;
-  if (c.at !== undefined) {
-    if (!Array.isArray(c.at) || c.at.length !== 2) fail('at is [x, y]: the middle of its footprint on the site', 'at');
-    at = (c.at as unknown[]).map((n) => r3(len(n, 'at', true))) as P2;
-  }
-  let here: House;
-  try { here = normalize(raw); } catch (e) { return fail(`this house does not load: ${(e as Error).message}`, 'name'); }
+/** The part of a source that comes: its main house, or with `b` one of its detached buildings. */
+export interface Chosen { b: string | null; others: string[]; fis: number[]; fids: string[]; base: House['floors'][number]; box: Rect; top: string }
 
-  const src = sourceOf(c);
-  const sraw = src.raw, floors = list(sraw.floors);
-  const others = [...new Set(floors.map((f) => f?.building).filter((b) => typeof b === 'string' && b))] as string[];
-  const b = c.building === undefined || c.building === null ? null : String(c.building).trim();
-  if (b !== null && !others.includes(b)) fail(`${src.what} has no detached building '${b}'${others.length ? `; its buildings are ${others.join(', ')}` : ''}`, 'building');
+export function chooseIn(src: Source, b: string | null, field = 'building', emptyField?: string): Chosen {
+  const floors = list(src.raw.floors);
+  const others = [...new Set(floors.map((f) => f?.building).filter((x) => typeof x === 'string' && x))] as string[];
+  if (b !== null && !others.includes(b)) fail(`${src.what} has no detached building '${b}'${others.length ? `; its buildings are ${others.join(', ')}` : ''}`, field);
   const fis = floors.flatMap((f, i) => (isObj(f) && f.kind !== 'roof' && (b ? f.building === b : !f.building) ? [i] : []));
   const fids = fis.map((i) => String(floors[i].id));
   const stack = stackFloors(src.house.floors, b);
-  if (!fis.length || !stack.some((f) => f.walls.length)) fail(`${src.what} is empty: ${b ? `building ${b}` : 'its house'} has no floors with walls, so there is nothing to import`, b ? 'building' : c.template !== undefined ? 'template' : 'text');
+  if (!fis.length || !stack.some((f) => f.walls.length)) fail(`${src.what} is empty: ${b ? `building ${b}` : 'its house'} has no floors with walls, so there is nothing to import`, b ? field : emptyField ?? 'text');
   const base = baseFloorOf(stack, b);
   const box = floorBox(base) ?? fail(`${src.what}: its base floor ${base.id} has no walls`, 'text')!;
-  const top = stack[stack.length - 1]!.id;
+  return { b, others, fis, fids, base, box, top: stack[stack.length - 1]!.id };
+}
 
-  // where it goes
-  const mid: P2 = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
-  const turned = boxOnSite({ at: [0, 0], rot }, box);
-  const A = at ?? freeSpot(here, raw, turned[2] - turned[0], turned[3] - turned[1]);
-  let f: Frame = STAY, frame: SiteFrame | undefined, own: Rect;
-  if (rot) {
-    const [u, v] = toSite({ at: [0, 0], rot }, mid);
-    frame = { at: [r3(A[0] - u), r3(A[1] - v)], rot };
-    own = box;
-  } else {
-    f = { q: 0, k: [r3(A[0] - mid[0]), r3(A[1] - mid[1])] };
-    own = [box[0] + f.k[0], box[1] + f.k[1], box[2] + f.k[0], box[3] + f.k[1]];
-  }
-  const rect = boxOnSite(frame, own).map(r3) as Rect;
-  const raised = r3(highestGround(here.site, own, frame) - highestGround(src.house.site, box, base.frame));
+export interface Brought {
+  floors: any[]; roofs: any[]; defs: [string, string, any][]; ids: Record<string, string>; all: Record<string, string>;
+  dropped: Record<string, unknown>; needs: string[]; stays: string[];
+}
 
-  // what comes: its floors and the roofs on them
-  const keep = c.keep_entities === true;
+/** The chosen floors and the roofs on them, moved by `f` and raised by `raised`, with ids of their own in the house
+ *  `raw` (`pin`: the ids they had before, used again where free), and the definitions they use. Writes nothing. */
+export function bring(raw: any, src: Source, ch: Chosen, o: { name: string; f: Frame; raised: number; keep: boolean; prefix: string; pin?: Record<string, string> }): Brought {
+  const { name, f, raised, keep, prefix } = o, { b, fis, fids, top, others } = ch;
+  const sraw = src.raw, floors = list(sraw.floors);
   const gone = stripped();
   const stays: string[] = [];
   const height = sraw.defaults?.height;
@@ -208,7 +207,7 @@ export function planImport(raw: any, c: Command, len: Len = plainLen): ImportPla
       return e;
     });
   const named = renameBuilding({
-    raw, floors: fl, roofs: rf, to: name, prefix, roofFloor: b ? undefined : top,
+    raw, floors: fl, roofs: rf, to: name, prefix, roofFloor: b ? undefined : top, ...(o.pin ? { pin: o.pin } : {}),
     ...(b ? { from: b } : { floorName: (old: unknown, id: string, n: number) => (n === 1 ? name : `${name} ${typeof old === 'string' ? old.toLowerCase() : id}`) }),
   });
 
@@ -261,14 +260,67 @@ export function planImport(raw: any, c: Command, len: Len = plainLen): ImportPla
   const ids: Record<string, string> = {};
   for (const [a, z] of named.floorId) if (a !== z) ids[a] = z;
   for (const [a, z] of named.ids) ids[a] = z;
+  return { floors: named.floors, roofs: named.roofs, defs, ids, all: Object.fromEntries(named.all), dropped, needs: [...needs], stays };
+}
+
+/** Works out the whole import against the house `raw`, writing nothing. Throws OpError on a refusal. */
+export function planImport(raw: any, c: Command, len: Len = plainLen): ImportPlan {
+  if (typeof c.name !== 'string' || !c.name.trim()) fail('name is the new building\'s name (Guest cottage)', 'name');
+  const name = (c.name as string).trim();
+  if (list(raw?.floors).some((f) => f?.building === name)) fail(`there is already a building '${name}'`, 'name');
+  if (!list(raw?.floors).some((f) => isObj(f) && f.kind !== 'roof')) fail('draw the house first: a detached building stands beside it', 'name');
+  if (hasOldRoofs(raw)) fail('this house\'s roofs are written the old way (site.roofs): run home-studio migrate first', 'name');
+  for (const k of ['keep_entities'] as const) if (c[k] !== undefined && typeof c[k] !== 'boolean') fail(`${k} is true or false`, k);
+  const prefix = c.id_prefix === undefined ? '' : String(c.id_prefix);
+  if (prefix && !/^[A-Za-z][\w-]{0,23}$/.test(prefix)) fail('id_prefix starts with a letter, then letters, digits, _ or - (cottage1-)', 'id_prefix');
+  if (c.rot !== undefined && !(typeof c.rot === 'number' && Number.isFinite(c.rot))) fail('rot is degrees, counter-clockwise', 'rot');
+  const rot = r2((c.rot as number | undefined) ?? 0);
+  let at: P2 | undefined;
+  if (c.at !== undefined) {
+    if (!Array.isArray(c.at) || c.at.length !== 2) fail('at is [x, y]: the middle of its footprint on the site', 'at');
+    at = (c.at as unknown[]).map((n) => r3(len(n, 'at', true))) as P2;
+  }
+  let here: House;
+  try { here = normalize(raw); } catch (e) { return fail(`this house does not load: ${(e as Error).message}`, 'name'); }
+
+  const src = sourceOf(c);
+  const ch = chooseIn(src, c.building === undefined || c.building === null ? null : String(c.building).trim(), 'building', c.template !== undefined ? 'template' : 'text');
+  const { box, base, b } = ch;
+
+  // where it goes
+  const mid: P2 = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+  const turned = boxOnSite({ at: [0, 0], rot }, box);
+  const A = at ?? freeSpot(here, raw, turned[2] - turned[0], turned[3] - turned[1]);
+  let f: Frame = STAY, frame: SiteFrame | undefined, own: Rect;
+  if (rot) {
+    const [u, v] = toSite({ at: [0, 0], rot }, mid);
+    frame = { at: [r3(A[0] - u), r3(A[1] - v)], rot };
+    own = box;
+  } else {
+    f = { q: 0, k: [r3(A[0] - mid[0]), r3(A[1] - mid[1])] };
+    own = [box[0] + f.k[0], box[1] + f.k[1], box[2] + f.k[0], box[3] + f.k[1]];
+  }
+  const rect = boxOnSite(frame, own).map(r3) as Rect;
+  const raised = r3(highestGround(here.site, own, frame) - highestGround(src.house.site, box, base.frame));
+
+  const got = bring(raw, src, ch, { name, f, raised, keep: c.keep_entities === true, prefix });
+  const sraw = src.raw;
   const ownFoundation = b ? foundationOfBuilding(sraw, b) : isObj(sraw.foundation) ? sraw.foundation : undefined;
+  // a building from a file keeps a link to it (#641): building.refresh brings that file's later changes in
+  const link: BuildingSource | undefined = src.file && src.text !== undefined
+    ? { file: src.file, ...(b ? { building: b } : {}), hash: textHash(src.text), ...(keepsEntities(c) ? { keep_entities: true as const } : {}), ids: got.all,
+        copy_hash: copyHash(got.floors, got.roofs, f, raised) }
+    : undefined;
   return {
-    name, rect, at: A, rot, ...(frame ? { frame } : {}), floors: named.floors, roofs: named.roofs, defs, ids, dropped,
-    needs: [...needs], raised, stays,
+    name, rect, at: A, rot, ...(frame ? { frame } : {}), floors: got.floors, roofs: got.roofs, defs: got.defs, ids: got.ids, dropped: got.dropped,
+    needs: got.needs, raised, stays: got.stays,
     // its foundation comes with it (#640): the building's own, or for a whole house the house's
     ...(ownFoundation ? { foundation: shiftedFoundation(ownFoundation, f, raised) } : {}),
+    ...(link ? { source: link } : {}),
   };
 }
+
+const keepsEntities = (c: Command) => c.keep_entities === true;
 
 /** What building.import would bring and where, for the editor's outline under the pointer: nothing is written. */
 export function previewImport(raw: unknown, command: Command, len?: Len): { rect: Rect; at: P2; floors: string[]; dropped: Record<string, unknown>; needs: string[] } {
@@ -282,6 +334,7 @@ export function importBuilding(doc: HouseDocument, c: Command, len?: Len): { cha
   for (const e of p.floors) insertFloor(doc, e);
   if (p.frame) setFrame(doc, p.name, p.frame);
   if (p.foundation) writeFoundation(doc, p.name, p.foundation);
+  if (p.source) writeEntryKey(doc, p.name, 'source', p.source);
   if (p.roofs.length) {
     if (roofLevelIndex(doc.raw()) < 0) moveRoofsToLevel(doc, { create: true });
     for (const e of p.roofs) doc.insert(roofsPath(doc.raw()), rawRoofs(doc.raw()).length, e);
@@ -296,6 +349,7 @@ export function importBuilding(doc: HouseDocument, c: Command, len?: Len): { cha
       building: p.name, floors: p.floors.map((x) => String(x.id)), roofs: p.roofs.length, ids: p.ids, dropped: p.dropped,
       at: p.at, ...(p.rot ? { rot: p.rot } : {}), rect: p.rect, ...(p.raised ? { raised: p.raised } : {}),
       ...(p.needs.length ? { needs: p.needs } : {}), ...(p.stays.length ? { stays: p.stays } : {}),
+      ...(p.source ? { source: { file: p.source.file, hash: p.source.hash } } : {}),
     },
     building: p.name,
   };

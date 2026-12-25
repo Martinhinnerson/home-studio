@@ -1540,7 +1540,8 @@ $('#export-archive').onclick = async () => {
     const r = await exportArchive(source, text, answer);
     files.downloadBytes(r.file, r.bytes);
     const note = [r.missing.length ? t('{length} referenced file(s) not found', { length: r.missing.length }) : '', r.skipped.length ? t('{length} credential file(s) left out', { length: r.skipped.length }) : '',
-      r.unreadable.length ? t('{length} unreadable file(s) left out', { length: r.unreadable.length }) : '', r.hidden ? t('position left out') : ''].filter(Boolean).join('; ');
+      r.unreadable.length ? t('{length} unreadable file(s) left out', { length: r.unreadable.length }) : '', r.hidden ? t('position left out') : '',
+      ...(r.links ?? []).map((file) => t('left out: the link to {file} (a path on this computer)', { file }))].filter(Boolean).join('; ');
     ed.toast(t('Exported project archive') + (note ? ` (${note})` : ''));
   } catch (e) { ed.toast(t('Could not export: {n}', { n: (e as Error).message })); }
 };

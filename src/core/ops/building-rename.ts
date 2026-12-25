@@ -69,6 +69,8 @@ export interface RenameInput {
   floorName?: (old: unknown, id: string, count: number) => unknown;
   /** the floor a roof without `floor:` rests on (the source's main house top floor), as written */
   roofFloor?: string;
+  /** old id -> the new id it had before (building.refresh, #641): used again when it is free */
+  pin?: Record<string, string>;
 }
 
 export interface Renamed {
@@ -78,6 +80,8 @@ export interface Renamed {
   ids: Map<string, string>;
   /** old floor id -> new */
   floorId: Map<string, string>;
+  /** every old id, key and floor id -> its new one, kept ones too (a linked building's `source.ids`, #641) */
+  all: Map<string, string>;
   /** a reference written as an id or a place ("cottage.walls[2]", "cottage/hall"), renamed */
   ref: (v: unknown) => unknown;
 }
@@ -85,7 +89,9 @@ export interface Renamed {
 /** Renames ids, keys, floor ids, door and roof names where they clash with the house's (or every one, with a prefix),
  *  and the references between them. Changes the entries in place and returns them. */
 export function renameBuilding(o: RenameInput): Renamed {
-  const { raw, to: name, from, prefix = '' } = o;
+  const { raw, to: name, from, prefix = '', pin = {} } = o;
+  const pinned = (id: string): string | undefined => (Object.hasOwn(pin, id) && typeof pin[id] === 'string' ? pin[id] : undefined);
+  const all = new Map<string, string>();
   const taken = takenIds(raw);
   const fresh = (base: string, sep = '_') => {
     const b = base.replace(/[ _]\d+$/, '') || base;
@@ -100,10 +106,12 @@ export function renameBuilding(o: RenameInput): Renamed {
     if (ids.has(id)) return ids.get(id)!;
     if (seen.has(id)) return id;
     seen.add(id);
-    const want = prefix ? prefix + id : id;
+    const was = pinned(id);
+    const want = was !== undefined && !taken.has(was) ? was : prefix ? prefix + id : id;
     const out = taken.has(want) ? fresh(want) : want;
     taken.add(out);
     if (out !== id) ids.set(id, out);
+    all.set(id, out);
     return out;
   };
   const renew = (e: any, key = 'id') => {
@@ -116,11 +124,13 @@ export function renameBuilding(o: RenameInput): Renamed {
   const floorIds = new Set(list(raw.floors).map((x) => String(x?.id)));
   const floorId = new Map<string, string>();
   for (const id of oldIds) {
+    const was = pinned(id);
+    if (was !== undefined && !floorIds.has(was)) { floorIds.add(was); floorId.set(id, was); all.set(id, was); continue; }
     let want = prefix ? prefix + id : id;
     if (floorIds.has(want)) want = oldStem && id.startsWith(oldStem) ? stem + id.slice(oldStem.length) : oldIds.length === 1 ? stem : `${stem}_${id}`;
     let out = want;
     for (let n = 2; floorIds.has(out); n++) out = `${want}_${n}`;
-    floorIds.add(out); floorId.set(id, out);
+    floorIds.add(out); floorId.set(id, out); all.set(id, out);
   }
   const ref = (v: unknown) => {
     if (typeof v !== 'string') return v;
@@ -183,5 +193,5 @@ export function renameBuilding(o: RenameInput): Renamed {
     if (e.name !== undefined) e.name = roofName.get(e.name) ?? e.name;
     if (e.joins !== undefined) { const j = roofName.get(String(e.joins)); if (j) e.joins = j; }
   }
-  return { floors: o.floors, roofs: o.roofs, ids, floorId, ref };
+  return { floors: o.floors, roofs: o.roofs, ids, floorId, ref, all };
 }

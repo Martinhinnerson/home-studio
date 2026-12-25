@@ -1325,3 +1325,8 @@ body:has(> #site-note) { grid-template-rows: auto auto 1fr auto; }      /* a row
 @media (max-width: 520px) and (pointer: coarse) {
   #context-bar[data-tool=guides]:has(#guide-distance:enabled) :is(#ctx-tool, #guide-direction, #guide-from, #guide-pull, #guide-clear, #guide-hide) { order: 1; }
 }
+
+/* a building placed from another house file (#641): where it came from, and a badge when that file changed */
+.building-source { margin: 4px 0 6px; font-size: 12px; opacity: 0.9; overflow-wrap: anywhere; }
+.building-source-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #a35c00; color: #fff; font-weight: 600; }
+.building-source button { margin-left: 4px; }
