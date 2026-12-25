@@ -11,9 +11,12 @@ import { fmt } from './inspector.ts';
 import { h } from './panel.ts';
 import type { SiteUi } from './panel-site.ts';
 import { cornersSlope, DIR_NAMES, DIRS, slopeCorners, type Dir } from './terrain-edit.ts';
-import { t } from './i18n.ts';
+import { msg, t } from './i18n.ts';
 
 const CORNERS = ['SW', 'SE', 'NE', 'NW'];
+const CORNER: Record<string, [string, string]> = {
+  SW: [msg('SW'), msg('SW corner height')], SE: [msg('SE'), msg('SE corner height')], NE: [msg('NE'), msg('NE corner height')], NW: [msg('NW'), msg('NW corner height')],
+};
 
 /** Run one command: one undo step (a refusal shows as the editor's toast and changes nothing). */
 const run = (ed: Editor, c: Record<string, unknown>): boolean => ed.edit((d) => { applyCommands(d, [c as EditCommand]); });
@@ -76,13 +79,13 @@ export function terrainOverview(el: HTMLElement, ed: Editor): void {
   sec.append(h('div', { class: 'sub' }, saidIn(t('Heights in metres above the garden\'s level (grade {g} m) at the plot\'s corners: a plain slope. Points, contour lines and pads: the Terrain tool.', { g: fmt(site.grade) }), [[fmt(site.grade), site.grade]])));
   // the four corners, laid out as the plot is: north above south
   const cornerField = (k: number) => {
-    const [box, error] = numField(corners?.[k], `${CORNERS[k]} corner height`, `terrain-corner-${CORNERS[k].toLowerCase()}`, (n) => {
+    const [box, error] = numField(corners?.[k], t(CORNER[CORNERS[k]!]![1]), `terrain-corner-${CORNERS[k].toLowerCase()}`, (n) => {
       const next = (corners ?? [0, 0, 0, 0]).slice();
       next[k] = n;
       return editRefusal(ed, run(ed, { op: 'terrain.set', corners: next }));
     }, '0');
     box!.querySelector('input')!.setAttribute('data-corner', CORNERS[k].toLowerCase());
-    return h('label', { class: 'corner' }, h('span', {}, CORNERS[k]), box!, error!);
+    return h('label', { class: 'corner' }, h('span', {}, t(CORNER[CORNERS[k]!]![0])), box!, error!);
   };
   const grid = h('div', { class: 'terrain-corners', style: 'display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin:4px 0' },
     cornerField(3), cornerField(2), cornerField(0), cornerField(1));

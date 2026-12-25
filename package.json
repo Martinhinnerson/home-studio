@@ -141,6 +141,7 @@
     "test:realistic": "bun test/browser/realistic.ts",
     "test:ai-furniture": "bun test/browser/ai-furniture.ts",
     "test:swedish": "bun test/browser/swedish.ts",
+    "test:swedish-panels": "bun test/browser/swedish-panels.ts",
     "typecheck": "bun --bun tsc --noEmit"
   },
   "dependencies": {

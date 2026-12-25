@@ -143,3 +143,28 @@ floors:
     });
   }
 });
+
+test('a curved wall is written along its curve, its door and windows across their openings (#542)', async () => {
+  const { ifc, house } = await exportHouse(join(import.meta.dir, 'fixtures/arc/house.yaml'));
+  const { ents } = parse(ifc);
+  const nums = (id: number) => ents.get(id)!.args.replace(/[()]/g, '').split(',').map(Number);
+  const outlineOf = (e: Ent): [number, number][] => {                 // element → shape → body → solid → profile → polyline
+    let ids = [refs(e.args).find((i) => ents.get(i)!.type === 'IFCPRODUCTDEFINITIONSHAPE')!];
+    for (const t of ['IFCSHAPEREPRESENTATION', 'IFCEXTRUDEDAREASOLID', 'IFCARBITRARYCLOSEDPROFILEDEF', 'IFCPOLYLINE']) ids = refs(ents.get(ids[0])!.args).filter((i) => ents.get(i)!.type === t);
+    return refs(ents.get(ids[0])!.args).map((i) => nums(i) as [number, number]);
+  };
+  const walls = [...ents.values()].filter((e) => e.type === 'IFCWALL');
+  const curved = walls.filter((e) => { const sh = refs(e.args); return sh.some((i) => ents.get(i)!.type === 'IFCPRODUCTDEFINITIONSHAPE') && ifcProfile(e); });
+  function ifcProfile(e: Ent): boolean { try { return outlineOf(e).length > 5; } catch { return false; } }
+  const arcs = house.floors[0].walls.filter((w) => w.arc);
+  expect(curved.length).toBe(arcs.length);
+  // the round end: every corner of its outline 3.5 m ± half the wall from the middle of the half circle, or on its run-on
+  const apse = curved.map(outlineOf).find((p) => p.some(([x]) => x < -3))!;
+  for (const [x, y] of apse.filter(([x]) => x < -0.01)) expect(Math.abs(Math.abs(Math.hypot(x, y - 3.5) - 3.5) - 0.15)).toBeLessThan(0.002);
+  // a window in the round end stands at the curve, not on the line between the wall's ends
+  const at = [...ents.values()].filter((e) => e.type === 'IFCWINDOW').map((e) => {
+    const place = ents.get(refs(e.args).find((i) => ents.get(i)!.type === 'IFCLOCALPLACEMENT')!)!;
+    return nums(refs(ents.get(refs(place.args).at(-1)!)!.args)[0]);
+  });
+  expect(at.filter(([x]) => x < -2.5).length).toBe(2);
+});

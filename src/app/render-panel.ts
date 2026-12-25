@@ -81,7 +81,7 @@ export function simPanel(src: SimulatedStates, sun: HTMLElement, season: HTMLEle
     shut.onclick = () => all(false);
     const list = h('div', { class: 'render-list' });
     for (const o of e.openings) {
-      const row = check(`${o.label} open`, `opening:${o.entity}`, isOn(o.entity), (on) => src.toggle(o.entity, on));
+      const row = check(t('{name} open|sensor', { name: o.label }), `opening:${o.entity}`, isOn(o.entity), (on) => src.toggle(o.entity, on));
       row.title = `${o.kind} · ${o.entity}`;
       boxes.push(row.querySelector('input')!);
       list.append(row);
@@ -111,12 +111,12 @@ export function simPanel(src: SimulatedStates, sun: HTMLElement, season: HTMLEle
 
   // rooms: occupancy and sensors
   const rooms = h('div', { class: 'render-list' });
-  for (const m of e.motion) rooms.append(check(`${m.label} occupied`, `motion:${m.entity}`, isOn(m.entity), (on) => src.toggle(m.entity, on)));
-  for (const t of e.temperatures) {
-    const n = h('input', { type: 'number', step: '0.5', min: '-30', max: '45', 'data-sim': `temp:${t.entity}`, 'aria-label': `${t.label} temperature` }) as HTMLInputElement;
-    n.value = src.state(t.entity)?.state ?? '21';
-    n.onchange = () => { const v = Number(n.value); if (Number.isFinite(v)) src.setNumber(t.entity, v); };
-    rooms.append(h('label', { class: 'r num', title: t.entity }, h('span', {}, t.label), n, h('span', { class: 'muted' }, '°C')));
+  for (const m of e.motion) rooms.append(check(t('{name} occupied', { name: m.label }), `motion:${m.entity}`, isOn(m.entity), (on) => src.toggle(m.entity, on)));
+  for (const temp of e.temperatures) {
+    const n = h('input', { type: 'number', step: '0.5', min: '-30', max: '45', 'data-sim': `temp:${temp.entity}`, 'aria-label': t('{name} temperature', { name: temp.label }) }) as HTMLInputElement;
+    n.value = src.state(temp.entity)?.state ?? '21';
+    n.onchange = () => { const v = Number(n.value); if (Number.isFinite(v)) src.setNumber(temp.entity, v); };
+    rooms.append(h('label', { class: 'r num', title: temp.entity }, h('span', {}, temp.label), n, h('span', { class: 'muted' }, '°C')));
   }
   for (const l of e.leaks) rooms.append(check(`${l.label}: water`, `leak:${l.entity}`, isOn(l.entity), (on) => src.toggle(l.entity, on)));
   if (rooms.children.length) root.append(section(t('Rooms and sensors'), rooms));

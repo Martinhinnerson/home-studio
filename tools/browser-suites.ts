@@ -142,6 +142,7 @@ export const SUITES: Suite[] = [
   { name: 'rules', script: 'rules', secs: 12, paths: ['src/app/{panel-rules,panel-house,panel,editor,follow-preview,arrange-menu,tool-move,tool-group,tool-walls,tool-opening-drag}.ts', 'src/core/constraints*.ts', 'test/browser/rules.ts'] },
   { name: 'realistic', script: 'realistic', secs: 60, limit: 270, weight: 2, paths: ['src/app/realistic*', 'src/app/{viewport,look,main}.ts', 'src/app/index.html', 'src/viewer/ao.ts', 'test/browser/realistic.ts'] },
   { name: 'swedish', script: 'swedish', secs: 10, paths: ['src/app/i18n.ts', 'src/app/lang/**', 'src/app/{index.html,main.ts,room-dialog.ts,lesson.ts,panel.ts}', 'test/browser/swedish.ts'] },
+  { name: 'swedish-panels', script: 'swedish-panels', secs: 25, paths: ['src/app/i18n.ts', 'src/app/lang/**', 'src/app/{agent-panel,annotations-panel,chat-photos,palette-picker,task-marks,tasks-panel,proposal-review}.ts', 'test/browser/swedish-panels.ts'] },
   { name: 'views-panel', script: 'views-panel', secs: 8, paths: ['src/app/views-*', 'src/core/ops/view.ts', 'src/core/views.ts', 'src/app/{index.html,main.ts}', 'test/browser/views-panel.ts'] },
   { name: 'tour', script: 'tour', secs: 40, limit: 270, paths: ['src/app/film*', 'src/app/views-*', 'src/app/viewport.ts', 'test/browser/tour.ts'] },
   { name: 'views', script: 'views', secs: 30, limit: 150, paths: ['src/viewer/**', 'src/core/views.ts', 'test/browser/views.ts', 'test/views.test.ts'] },

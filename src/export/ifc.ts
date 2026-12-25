@@ -20,6 +20,7 @@ import { faceNormal, type V3 } from '../geom/mesh.ts';
 import { triangulate } from '../geom/triangulate.ts';
 import { makeElements, makeWalls, pyRound } from './elements.ts';
 import { roomFloorArea } from '../geom/stairwell.ts';
+import { arcBand, arcPoint } from '../geom/arc.ts';
 
 export interface IfcOptions {
   name: string;                  // the project / file name
@@ -315,7 +316,9 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
       const isSkin = w.kind === 'skin';
       let frame: Frame, z0 = 0, z1 = ceiling;
       const angled = w.angle !== undefined && w.angle !== null;
-      if (angled) {
+      const { arc } = w;
+      if (arc) frame = { place, len: arc.length + w.thickness!, t: w.thickness!, u0: 0, end: (u) => arcPoint(arc, u) };
+      else if (angled) {
         const r = (w.angle! * Math.PI) / 180, ux = Math.cos(r), uy = Math.sin(r), t = w.thickness!, [ox, oy] = w.origin!, L = w.length!, ext = t / 2;
         const org: Pt2 = [ox - ux * ext + (uy * t) / 2, oy - uy * ext - (ux * t) / 2];
         frame = { place: m.place(place, [org[0], org[1], 0], [ux, uy]), len: L + 2 * ext, t, u0: -ext,
@@ -326,7 +329,9 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
         else frame = { place: m.place(place, [xb, ya, 0], [0, 1]), len: yb - ya, t: xb - xa, u0: ya, end: (u) => [(xa + xb) / 2, u] };
       }
       if (isSkin) { z0 = w.z0 ?? 0; z1 = w.z1 ?? ceiling; }
-      const solid = m.box(0, 0, frame.len, frame.t, z0, z1);
+      // a curved wall's solids are drawn in the storey's coordinates, as fine polygons along the arc (#542)
+      const half = frame.t / 2, bent = (u0: number, u1: number, v: number) => arcBand(arc!, u0, u1, -v, v, 0.005);
+      const solid = arc ? m.prism(bent(-half, arc.length + half, half), z0, z1) : m.box(0, 0, frame.len, frame.t, z0, z1);
       const label = isSkin ? 'Cladding' : 'Wall';
       const el = isSkin
         ? m.root('IFCCOVERING', idKey, `${label} ${wi}`, null, null, frame.place, m.shape([solid]), null, en('CLADDING'))
@@ -346,9 +351,13 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
         if (isSkin && kind === 'door') oz0 = 0;
         const opKey = `${idKey}/op/${pyRound(a, 3)}-${pyRound(b, 3)}`;
         const op = m.root('IFCOPENINGELEMENT', opKey, 'Opening', null, null, frame.place,
-          m.shape([m.box(u0, -0.05, u1, frame.t + 0.05, oz0, oz1)]), null, en('OPENING'));
+          m.shape([arc ? m.prism(bent(a, b, half + 0.05), oz0, oz1) : m.box(u0, -0.05, u1, frame.t + 0.05, oz0, oz1)]), null, en('OPENING'));
         m.root('IFCRELVOIDSELEMENT', `${opKey}/void`, null, null, el, op);
         if (isSkin || kind === 'open') continue;
+        // what stands in it: a door or a window hangs straight, across the opening's chord
+        const [p, q] = [frame.end(a), frame.end(b)], width = arc ? Math.hypot(q[0] - p[0], q[1] - p[1]) : b - a;
+        const d: Pt2 = [(q[0] - p[0]) / width, (q[1] - p[1]) / width];
+        const inPlace = arc ? m.place(place, [p[0] + d[1] * half, p[1] - d[0] * half, oz0], d) : m.place(frame.place, [u0, 0, oz0]);
         if (kind === 'door') {
           const hinge = [frame.end(a), frame.end(b)];
           let best: { d: number; dr: Dr; k: number } | null = null;
@@ -362,30 +371,28 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
           const dr = found?.dr;
           const name = dr?.name ?? `Door ${++doorN}`;
           const id = (dr && doorId.get(`${key}|${dr.name}`)) || `door:${key}:${w.src}:${pyRound(a, 3)}`;
-          const width = b - a, height = dr?.height ?? fl.door_h;
+          const height = dr?.height ?? fl.door_h;
           const hh = Math.min(height, oz1 - oz0);
-          const dplace = m.place(frame.place, [u0, 0, oz0]);
           const mid = frame.t / 2;
           const lining = m.vring(0, 0, width, hh, 0.05, mid - 0.04, mid + 0.04);
           const leaf = m.vrect(0.05, 0, width - 0.05, hh - 0.05, mid - 0.02, mid + 0.02);
           m.style(lining, 'Door frame', [0.93, 0.93, 0.9]);
           m.style(leaf, 'Door leaf', [0.8, 0.7, 0.55]);
-          const d = m.root('IFCDOOR', id, name, null, null, dplace, m.shape([lining, leaf]), null,
+          const d = m.root('IFCDOOR', id, name, null, null, inPlace, m.shape([lining, leaf]), null,
             height, width, en('DOOR'), en(found && found.k === 1 ? 'SINGLE_SWING_RIGHT' : 'SINGLE_SWING_LEFT'), null);
           props(d, id, { ElementId: id, Source: dr?.src ?? w.src, HAEntityId: dr?.entity ?? undefined });
           m.root('IFCRELFILLSELEMENT', `${id}/fills`, null, null, op, d);
           add(key, d);
         } else {
-          const bx = w.horiz && !angled
-            ? [a, w.rect[1], z + fl.sill, b, w.rect[3], z + fl.head] : !angled ? [w.rect[0], a, z + fl.sill, w.rect[2], b, z + fl.head] : null;
+          const bx = w.horiz && !angled && !arc
+            ? [a, w.rect[1], z + fl.sill, b, w.rect[3], z + fl.head] : !angled && !arc ? [w.rect[0], a, z + fl.sill, w.rect[2], b, z + fl.head] : null;
           const id = (bx && winId.get(`${key}|${bx.map((q) => pyRound(q, 3)).join(',')}`)) || `window:${key}:${w.src}:${pyRound(a, 3)}`;
-          const width = b - a, height = fl.head - fl.sill, mid = frame.t / 2;
-          const wplace = m.place(frame.place, [u0, 0, oz0]);
+          const height = fl.head - fl.sill, mid = frame.t / 2;
           const lining = m.vring(0, 0, width, height, 0.05, mid - 0.035, mid + 0.035);
           const glass = m.vrect(0.05, 0.05, width - 0.05, height - 0.05, mid - 0.005, mid + 0.005);
           m.style(lining, 'Window frame', [0.95, 0.95, 0.95]);
           m.style(glass, 'Glass', [0.7, 0.85, 0.95], 0.35);
-          const win = m.root('IFCWINDOW', id, `Window ${++winN}`, null, null, wplace, m.shape([lining, glass]), null,
+          const win = m.root('IFCWINDOW', id, `Window ${++winN}`, null, null, inPlace, m.shape([lining, glass]), null,
             height, width, en('WINDOW'), en('SINGLE_PANEL'), null);
           props(win, id, { ElementId: id, Source: w.src });
           m.root('IFCRELFILLSELEMENT', `${id}/fills`, null, null, op, win);

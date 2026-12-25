@@ -26,7 +26,7 @@ export function underlaySvg(u: Underlay, picture: Picture | 'missing'): string {
   const w = u.width, h = u.width * (picture === 'missing' ? 0.707 : picture.aspect);
   const box = `x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}"`;
   const inner = picture === 'missing'
-    ? `<rect ${box} fill="none" stroke="#b3541e" stroke-width=".03" stroke-dasharray=".2 .15"/><text text-anchor="middle" font-family="system-ui, sans-serif" font-size=".22" fill="#8a3d12">Image missing: ${esc(u.image)}</text>`
+    ? `<rect ${box} fill="none" stroke="#b3541e" stroke-width=".03" stroke-dasharray=".2 .15"/><text text-anchor="middle" font-family="system-ui, sans-serif" font-size=".22" fill="#8a3d12">${esc(t('Image missing: {name}', { name: u.image }))}</text>`
     : `<image class="underlay-image" href="${esc(picture.url)}" ${box} preserveAspectRatio="none" opacity="${u.opacity}"/>`;
   return `<g transform="scale(1 -1)" class="plan-underlay" pointer-events="none"><g class="underlay-place" transform="${imageTransform(u)}">${inner}</g></g>`;
 }

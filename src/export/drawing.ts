@@ -753,6 +753,32 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     S.push('</g>');
   }
 
+  // the radius of each curved wall, to its centre line, beside a stretch of it without openings (#542)
+  if (!site && dims && layers.has('openings')) {
+    const f = floor!, size = 1.9 * ts, done = new Set<string>();
+    S.push('<g data-layer="openings">');
+    for (const w of f.walls) {
+      if (!w.arc) continue;
+      const { arc } = w, circle = [...arc.centre, arc.radius].map((v) => v.toFixed(2)).join();
+      if (done.has(circle)) continue;              // the parts of one round wall say it once
+      const text = `R ${lengthText(arc.radius, units)}`, cuts = [0, ...w.ops.flatMap((o) => [o.a, o.b]).sort((p, q) => p - q), arc.length];
+      const free = cuts.flatMap((c, i) => i % 2 ? [] : [[c, cuts[i + 1]]]).sort((p, q) => (q[1] - q[0]) - (p[1] - p[0])).map(([p, q]) => (p + q) / 2);
+      const off = w.thickness! / 2 + (1.2 + size * .4) / K, out = inRoom(f, arcPoint(arc, free[0], off + .3)) ? -1 : 1;
+      for (const [u, side] of [out, -out].flatMap((sd) => free.map((m) => [m, sd]))) {
+        const fr = arcFrame(arc, u, side * off), at = toSheet(fr.p);
+        let rot = -Math.atan2(fr.t[1], fr.t[0]) * 180 / Math.PI;
+        if (rot <= -90) rot += 180; if (rot > 90) rot -= 180;
+        const box = textBox(at, text, size, rot);
+        if (!clear(box)) continue;
+        boxes.push({ what: `radius ${w.src}`, box });
+        S.text(at, text, size, { rot, halo: true, data: `data-radius="${esc(w.src)}"` });
+        done.add(circle);
+        break;
+      }
+    }
+    S.push('</g>');
+  }
+
   // door and window codes, on the openings, as in the measurement list
   if (!site && layers.has('codes')) {
     const f = floor!, lines = wallLinesFromWalls(f.walls), ops = planOpenings(f.walls, lines);

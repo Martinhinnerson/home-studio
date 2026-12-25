@@ -56,10 +56,10 @@ export function selectionRoom(ed: Editor): PlanObject | null {
 export function selectInRoom(ed: Editor): void {
   const room = selectionRoom(ed);
   if (!room) return ed.toast(t('Select a room, or something standing in one, first.'));
-  const name = ed.house?.floors[ed.vp.floor]?.rooms.find((r) => r.src === room.ref)?.name ?? 'this room';
+  const name = ed.house?.floors[ed.vp.floor]?.rooms.find((r) => r.src === room.ref)?.name ?? t('this room');
   const things = inRoom(visibleObjects(ed), room);
   if (!things.length) return ed.toast(t('Nothing stands in {name}.', { name }));
-  ed.toast(`${count(selectObjects(ed, things))} in ${name} selected`);
+  ed.toast(t('{what} in {name} selected', { what: count(selectObjects(ed, things)), name }));
 }
 
 export function hideSelection(ed: Editor): void {
@@ -93,7 +93,7 @@ export function toggleLock(ed: Editor): void {
   if (allLocked(ed)) {
     ed.states.unlock(sels);
     const held = sels.filter((s) => ed.states.isLocked(s.path)).length;
-    ed.toast(held ? tn(held, '{what} still locked with its wall or door.', '{what} still locked with their wall or door.', { what: count(held) }) : `${count(sels.length)} unlocked`);
+    ed.toast(held ? tn(held, '{what} still locked with its wall or door.', '{what} still locked with their wall or door.', { what: count(held) }) : t('{what} unlocked', { what: count(sels.length) }));
   } else {
     ed.states.lock(ed.raw, sels);
     ed.toast(tn(sels.length, '{what} locked: it can’t be moved, edited or deleted.', '{what} locked: they can’t be moved, edited or deleted.', { what: count(sels.length) }));
@@ -108,8 +108,8 @@ export function unlocked(ed: Editor, sels = ed.selected): { free: Selection[]; l
   return { free, locked: sels.length - free.length };
 }
 /** "3 objects moved. 1 locked object left in place, 1 window ...": what was done and what was not. */
-function report(done: number, verb: string, locked: number, skipped: { ref: string; why: string }[]): string {
-  const out = [`${count(done)} ${verb}`];
+function report(done: string, locked: number, skipped: { ref: string; why: string }[]): string {
+  const out = [done];
   if (locked) out.push(t('{n} locked, left in place', { n: locked }));
   if (skipped.length) out.push(t('{n} left out ({why})', { n: skipped.length, why: [...new Set(skipped.map((s) => s.why))].slice(0, 2).join('; ') }));
   return out.join(' · ');
@@ -129,7 +129,7 @@ export function moveSelection(ed: Editor, by: P): boolean {
   const r = run(ed, { op: 'group.move', refs: named.map(refOf), by, fixed: ed.states.fixedWalls(ed.raw) });
   if (!r) return false;
   selectObjects(ed, refs.map((ref) => ({ ref })));       // moving renames nothing, but gives walls their durable ids
-  if (locked || r.skipped || !r.moved.length) ed.toast(report(r.moved.length, 'moved', locked, r.skipped ?? []));
+  if (locked || r.skipped || !r.moved.length) ed.toast(report(t('{what} moved', { what: count(r.moved.length) }), locked, r.skipped ?? []));
   return true;
 }
 
@@ -139,7 +139,7 @@ export function copyToFloor(ed: Editor, floor: string): string[] {
   const r = run(ed, { op: 'group.copy', refs: named.map(refOf), floor });
   if (!r) return [];
   const name = ed.raw.floors.find((f: any) => String(f.id) === floor)?.name ?? floor;
-  ed.toast(report(r.copies.length, `copied to ${name}`, 0, r.skipped ?? []) + (r.dropped ? tn(r.dropped.length, ' · {n} Home Assistant link not copied', ' · {n} Home Assistant links not copied') : ''));
+  ed.toast(report(t('{what} copied to {name}', { what: count(r.copies.length), name }), 0, r.skipped ?? []) + (r.dropped ? tn(r.dropped.length, ' · {n} Home Assistant link not copied', ' · {n} Home Assistant links not copied') : ''));
   return r.copies.map((c: { id: string }) => c.id);
 }
 
@@ -255,12 +255,12 @@ function centreOf(ed: Editor, sels: Selection[]): P | null {
 export function copySelection(ed: Editor, quiet = false): Clip | null {
   if (ed.selected.length && ed.selected.every(isPointSelection)) {    // sockets and switches (#435)
     const points = copyPoints(ed);
-    if (!quiet) ed.toast(`${count(points.length)} copied`);
+    if (!quiet) ed.toast(t('{what} copied', { what: count(points.length) }));
     return { floor: ed.vp.floor, things: [], points, center: null, pastes: 0 };
   }
   const clip = clipOf(ed);
   if ('why' in clip) { ed.toast(clip.why); return null; }
-  if (!quiet) ed.toast(`${count(clip.things.length)} copied`);
+  if (!quiet) ed.toast(t('{what} copied', { what: count(clip.things.length) }));
   return clip;
 }
 function clipOf(ed: Editor): Clip | { why: string } {
@@ -316,7 +316,7 @@ export function pasteClip(ed: Editor, clip: Clip, to: P | null): boolean {
   const ids: string[] = [...changes.filter((c) => c.op === 'item.copy').map((c) => String(c.id)), ...group.copies.map((c: { id: string }) => c.id)];
   selectObjects(ed, ids.map((ref) => ({ ref })));
   const gone = clip.things.length - plan.here, lost = group.dropped?.length ?? 0;
-  if (gone || lost || group.skipped) ed.toast(report(ids.length, 'pasted', 0, group.skipped ?? []) + (gone ? t(' · {gone} no longer in the house', { gone }) : '') + (lost ? tn(lost, ' · {n} Home Assistant link not copied', ' · {n} Home Assistant links not copied') : ''));
+  if (gone || lost || group.skipped) ed.toast(report(t('{what} pasted', { what: count(ids.length) }), 0, group.skipped ?? []) + (gone ? t(' · {gone} no longer in the house', { gone }) : '') + (lost ? tn(lost, ' · {n} Home Assistant link not copied', ' · {n} Home Assistant links not copied') : ''));
   return true;
 }
 
@@ -329,7 +329,7 @@ export function deleteSelection(ed: Editor): void {
   if (!r) return;
   const left = ed.selected.filter((s) => ed.states.isLocked(s.path));
   ed.select(left[0] ?? null, left.slice(1));
-  ed.toast(report(refs.length, 'deleted', locked, []));
+  ed.toast(report(t('{what} deleted', { what: count(refs.length) }), locked, []));
   if (walls.length) roomsFollow(ed, walls.map((w) => () => goneWallPlan(ed.doc!, w.floor, w.wall)));
 }
 

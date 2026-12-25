@@ -13,7 +13,7 @@ import { resolveLinked } from './linked-dims.ts';
 import { lightingProblem } from '../geom/photometry.ts';
 import { addWells, outlineRects } from '../geom/stairwell.ts';
 import { soilWarnings } from '../geom/settle.ts';
-import { arcOf, arcPoint, arcPolyline, edgeAlongArc } from '../geom/arc.ts';
+import { arcOf, arcPoint, arcPolyline, edgeAlongArc, wallEnds } from '../geom/arc.ts';
 import type {
   Defaults, Door, FinishBand, Floor, House, Item, Covering, Opening, P2, Rect, Roof, RoofLevel, Room, Side, Site, Stair, Underlay, Wall, WallArc,
 } from './spec.ts';
@@ -744,24 +744,34 @@ function room(r: any, i: number, flId: string): Room {
 
 /** A room by a curved wall (#476): an edge of its outline (points, or a lone rect) that runs along the
  *  wall's chord, its ends by the wall's ends, takes the wall's arc at the same distance off its centre line,
- *  so its outline, area, floor and ceiling follow the curve. The file keeps the straight edge. */
+ *  so its outline, area, floor and ceiling follow the curve. So does one that ends part-way along the chord,
+ *  where another wall meets the curve (#542). Not where a
+ *  straight wall stands on the chord too: the room ends at that one. The file keeps the straight edge. */
 function roomArcs(r: Room, walls: Wall[]): Room {
-  const curved = walls.filter((w) => w.arc);
+  const straight = walls.filter((w) => !w.arc).map((w) => wallEnds(w).map(([p]) => p));
+  const closed = (w: Wall) => straight.some(([a, b]) => {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    return [w.origin!, arcPoint(w.arc!, w.arc!.length)].every((c) => {
+      const x = c[0] - a[0], y = c[1] - a[1], s = x * u[0] + y * u[1];
+      return Math.abs(y * u[0] - x * u[1]) < 0.1 && s > -0.2 && s < l + 0.2;
+    });
+  });
+  const curved = walls.filter((w) => w.arc && !closed(w));
   if (!curved.length || (!r.points && r.rects.length !== 1)) return r;
   const src: P2[] = r.points ?? (([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as P2[])(r.rects[0]);
-  const out: P2[] = [];
+  const corners = [...src], between: P2[][] = [], n = src.length;
   const used = new Set<Wall>();
-  for (let k = 0; k < src.length; k++) {
-    const p = src[k], q = src[(k + 1) % src.length];
-    out.push(p);
+  for (let k = 0; k < n; k++) {
+    const p = src[k], q = src[(k + 1) % n], runs: P2[] = [];
+    between.push(runs);
     // every curved wall along this edge, in order along it (a wall already taken by another edge last: two
     // half circles on one chord make a round room)
     const hits = curved.map((w) => {
       const arc = w.arc!, from = w.origin!, to = arcPoint(arc, arc.length);
-      const pts = edgeAlongArc(arc, from, to, p, q, (w.thickness ?? 0.12) / 2 + 0.05);
-      const s = pts ? Math.min(...[from, to].map((c) => (c[0] - p[0]) * (q[0] - p[0]) + (c[1] - p[1]) * (q[1] - p[1]))) : 0;
-      return { w, pts, s };
-    }).filter((h) => h.pts);
+      const run = edgeAlongArc(arc, from, to, p, q, src[(k + n - 1) % n], src[(k + 2) % n], (w.thickness ?? 0.12) / 2 + 0.05);
+      const s = run ? Math.min(...[from, to].map((c) => (c[0] - p[0]) * (q[0] - p[0]) + (c[1] - p[1]) * (q[1] - p[1]))) : 0;
+      return { w, run, s };
+    }).filter((h) => h.run);
     const fresh = hits.filter((h) => !used.has(h.w));
     const take = (fresh.length ? fresh : hits).sort((a, b) => a.s - b.s);
     const seen: Wall[] = [];
@@ -769,10 +779,14 @@ function roomArcs(r: Room, walls: Wall[]): Room {
       if (seen.some((o) => o.origin![0] === h.w.origin![0] && o.origin![1] === h.w.origin![1] && o.length === h.w.length)) continue;   // one of two on the same chord
       if (seen.length && Math.abs(h.s - take[0].s) < 1e-6) continue;
       seen.push(h.w); used.add(h.w);
-      out.push(...h.pts!.map((m) => [round(m[0], 4), round(m[1], 4)] as P2));
+      const at = (m: P2): P2 => [round(m[0], 4), round(m[1], 4)];
+      runs.push(...h.run!.pts.map(at));
+      if (h.run!.p) corners[k] = at(h.run!.p);
+      if (h.run!.q) corners[(k + 1) % n] = at(h.run!.q);
     }
   }
   if (!used.size) return r;
+  const out = corners.flatMap((c, k) => [c, ...between[k]]);
   let area = 0;
   for (let k = 0; k < out.length; k++) { const p = out[k], q = out[(k + 1) % out.length]; area += p[0] * q[1] - q[0] * p[1]; }
   if (area < 0) out.reverse();

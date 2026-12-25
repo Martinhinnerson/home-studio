@@ -47,14 +47,14 @@ export function lampLightSection(ed: Editor, v: any, update: (fields: Record<str
     input.onchange = () => onChange(input.value);
     row(label, id, [input]);
   };
-  if (strip) number('lm_m', t('Output per metre'), 'lm/m', 'not set', 1, 100000);
-  else number('lumens', Array.isArray(v.points) ? t('Output, each') : t('Output'), 'lm', v.watts !== undefined ? `${Math.round(Number(v.watts) * 90)}` : 'not set', 1, 1000000);
-  number('kelvin', t('Colour|light'), 'K', 'warm', 1000, 20000);
+  if (strip) number('lm_m', t('Output per metre'), 'lm/m', t('not set'), 1, 100000);
+  else number('lumens', Array.isArray(v.points) ? t('Output, each') : t('Output'), 'lm', v.watts !== undefined ? `${Math.round(Number(v.watts) * 90)}` : t('not set'), 1, 1000000);
+  number('kelvin', t('Colour|light'), 'K', t('warm|light'), 1000, 20000);
   if (strip) {
     select('lamp-dir', t('Shines'), STRIP_DIRS.map((d) => [d, DIR_WORDS[d]!]), v.dir ?? 'down', (dir) => update({ dir: dir === 'down' ? null : dir, ...(dir === 'out' ? {} : { out: null }) }));
     if (v.dir === 'out') select('lamp-out', t('Faces'), [['n', t('North')], ['e', t('East')], ['s', t('South')], ['w', t('West')]], v.out ?? 's', (out) => update({ out }));
   } else {
-    number('beam', t('Beam angle'), '°', v.kind === 'spots' && v.profile === undefined ? '60' : 'all round', 1, 180);
+    number('beam', t('Beam angle'), '°', v.kind === 'spots' && v.profile === undefined ? '60' : t('all round'), 1, 180);
     const table = Array.isArray(v.profile);
     select('lamp-profile', t('Profile'), [['', t('From the beam angle')], ...Object.keys(BUILTIN_PROFILES).map((p): [string, string] => [p, p]), ...(table ? [['table', t('Table in the file')] as [string, string]] : [])],
       table ? 'table' : v.profile ?? '', (p) => { if (p !== 'table') update({ profile: p || null }); });

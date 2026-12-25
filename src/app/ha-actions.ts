@@ -4,6 +4,7 @@
 // forgets it, and nothing here stores, queues or retries a command. The server has the last word.
 
 import type { Action, ActionAdapter, ActionResult, ActionSpec } from '../viewer/contract.ts';
+import { t } from './i18n.ts';
 
 export interface HaActionsOptions { base?: string; fetch?: typeof fetch; waitMs?: number }
 export type EnableResult = { ok: true; instance: string; expiresInMs: number } | { ok: false; error: string };
@@ -42,11 +43,11 @@ export function createHaActions(o: HaActionsOptions = {}): HaActions {
       try {
         const res = await post('enable', { house, confirm });
         const d: any = await res.json().catch(() => ({}));
-        if (!res.ok || typeof d.grant !== 'string') return { ok: false, error: String(d.error ?? `the server answered ${res.status}`) };
+        if (!res.ok || typeof d.grant !== 'string') return { ok: false, error: String(d.error ?? t('the server answered {status}', { status: res.status })) };
         grant = d.grant; instance = String(d.instance ?? ''); allowed = d.allowed ?? [];
         changed();
         return { ok: true, instance, expiresInMs: Number(d.expiresInMs) || 0 };
-      } catch { return { ok: false, error: 'the editor server did not answer' }; }
+      } catch { return { ok: false, error: t('the editor server did not answer') }; }
     },
     async disable() {
       const g = grant;

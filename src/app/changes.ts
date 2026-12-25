@@ -1,6 +1,6 @@
 import { uidKey, uids } from '../core/normalize.ts';
 import type { Editor, Selection } from './editor.ts';
-import { t } from './i18n.ts';
+import { msg, t } from './i18n.ts';
 
 export interface Change {
   label: string;
@@ -11,6 +11,12 @@ export interface Change {
   disk?: boolean;
 }
 
+// the kinds named in a change; the fields that changed keep the house file's own words
+const LISTS: Record<string, string> = {
+  walls: msg('walls|change'), openings: msg('openings|change'), rooms: msg('rooms|change'), furniture: msg('furniture|change'), devices: msg('devices|change'),
+  stairs: msg('stairs|change'), roofs: msg('roofs|change'), floors: msg('floors|change'), materials: msg('materials|change'), site: msg('site|change'),
+};
+const named = (key: string) => (Object.hasOwn(LISTS, key) ? t(LISTS[key]!) : key);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const keys = (a: any, b: any) => new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
 
@@ -21,7 +27,7 @@ export function describeChange(before: any, after: any): Change {
   try {
     const floors = (after.floors ?? []).map((f: any) => String(f.id));
     if (new Set(floors).size !== floors.length || floors.includes('site')) {
-      return { label: 'Edited YAML', shifted: ['*'] };
+      return { label: t('Edited YAML'), shifted: ['*'] };
     }
     const ids = uids(after);
     const oldIds = uids(before);
@@ -31,7 +37,7 @@ export function describeChange(before: any, after: any): Change {
         if (same(x, y)) continue;
         const prefix = floor + ' · ';
         if (!Array.isArray(x ?? []) || !Array.isArray(y ?? [])) {
-          labels.push(prefix + 'Changed ' + list);
+          labels.push(prefix + t('Changed {what}', { what: named(list) }));
           continue;
         }
         const left = x ?? [], right = y ?? [];
@@ -53,8 +59,8 @@ export function describeChange(before: any, after: any): Change {
           const uid = (removed ? oldIds : ids).get(uidKey(floor, list, index));
           const id = uid ?? item?.key ?? item?.id ?? '[' + index + ']';
           const fields = [...keys(prev, next)].filter(k => !same(prev?.[k], next?.[k]));
-          const action = removed ? 'Removed' : added ? 'Added' : 'Changed ' + fields.join(', ') + ' on';
-          labels.push(prefix + action + ' ' + list + ' ' + id);
+          const what = { list: named(list), id };
+          labels.push(prefix + (removed ? t('Removed {list} {id}', what) : added ? t('Added {list} {id}', what) : t('Changed {fields} on {list} {id}', { ...what, fields: fields.join(', ') })));
           if (!removed && !fields.includes('openings') && (uid || ['walls', 'rooms', 'stairs', 'roofs'].includes(list))) {
             target = { floor, list, index, uid };
           }
@@ -67,15 +73,15 @@ export function describeChange(before: any, after: any): Change {
       else if (key === 'floors') {
         const a = before.floors ?? [], b = after.floors ?? [];
         if (!same(a.map((f: any) => f.id), b.map((f: any) => f.id))) {
-          labels.push('Changed floors');
+          labels.push(t('Changed {what}', { what: named('floors') }));
           shifted.push('*');
         } else b.forEach((f: any, i: number) => section(String(f.id), a[i], f));
-      } else labels.push('Changed ' + key);
+      } else labels.push(t('Changed {what}', { what: named(key) }));
     }
-    const label = (labels[0] ?? 'Edited YAML') + (labels.length > 1 ? ' (+' + (labels.length - 1) + ')' : '');
+    const label = (labels[0] ?? t('Edited YAML')) + (labels.length > 1 ? ' (+' + (labels.length - 1) + ')' : '');
     return { label, shifted, target: labels.length === 1 ? target : undefined };
   } catch {
-    return { label: 'Edited YAML', shifted: ['*'] };
+    return { label: t('Edited YAML'), shifted: ['*'] };
   }
 }
 
@@ -93,7 +99,7 @@ export function showChanges(ed: Editor, go: (s: Selection) => void): void {
   const dialog = document.createElement('dialog');
   dialog.className = 'sheet-dialog changes';
   dialog.setAttribute('aria-label', t('Changes'));
-  dialog.innerHTML = '<header><strong>Changes</strong><button>Close</button></header>';
+  dialog.innerHTML = `<header><strong>${t('Changes')}</strong><button>${t('Close')}</button></header>`;
   dialog.querySelector('button')!.onclick = () => dialog.close();
   dialog.onkeydown = e => e.stopPropagation();
   dialog.onclose = () => dialog.remove();

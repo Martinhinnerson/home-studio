@@ -8,6 +8,7 @@ import type { Editor } from './editor.ts';
 import { paletteDrift, searchPalettes, type Palette, type PaletteColour } from '../core/palette.ts';
 import { LIBRARY } from '../geom/materials.ts';
 import { PALETTE_FILE, PALETTES_CHANGED, houseQuery, importPaletteFiles } from './palette-import.ts';
+import { t, tn } from './i18n.ts';
 
 const SHOWN = 60;
 const FILTER_KEY = 'home-studio.palette-filter';
@@ -78,20 +79,20 @@ export function usePaintColour(ed: Editor, vendor: string, colour: PaletteColour
 export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePicker {
   const el = document.createElement('section');
   el.className = 'palette-picker';
-  el.innerHTML = `<h4>Paint colours</h4>
-    <div class="pp-house" hidden><span class="pp-sub">This house</span><div class="pp-row"></div></div>
+  el.innerHTML = `<h4>${t('Paint colours')}</h4>
+    <div class="pp-house" hidden><span class="pp-sub">${t('This house')}</span><div class="pp-row"></div></div>
     <div class="pp-drift" hidden></div>
-    <div class="pp-import"><button type="button" class="pp-import-btn">Import file…</button>
+    <div class="pp-import"><button type="button" class="pp-import-btn">${t('Import file…')}</button>
       <input type="file" class="pp-file" accept=".csv,.tsv,.json,.ase,.gpl" multiple hidden>
-      <a class="pp-template" href="/api/palettes/template.csv" download="palette-template.csv">CSV template</a></div>
+      <a class="pp-template" href="/api/palettes/template.csv" download="palette-template.csv">${t('CSV template')}</a></div>
     <div class="pp-filter" hidden>
-      <div class="pp-chips pp-vendors" role="group" aria-label="Palettes"></div>
-      <div class="pp-chips pp-collections" role="group" aria-label="Collections" hidden></div>
+      <div class="pp-chips pp-vendors" role="group" aria-label="${t('Palettes')}"></div>
+      <div class="pp-chips pp-collections" role="group" aria-label="${t('Collections')}" hidden></div>
     </div>
-    <input type="search" class="pp-search" placeholder="Search name, code or NCS" aria-label="Search paint colours" autocomplete="off" spellcheck="false">
+    <input type="search" class="pp-search" placeholder="${t('Search name, code or NCS')}" aria-label="${t('Search paint colours')}" autocomplete="off" spellcheck="false">
     <div class="pp-grid" role="list"></div>
     <p class="pp-note"></p>
-    <p class="pp-diff">The 3D colour will differ from the swatch: lighting and tone mapping (ACES) change how it looks. A physical sample is the reference.</p>`;
+    <p class="pp-diff">${t('The 3D colour will differ from the swatch: lighting and tone mapping (ACES) change how it looks. A physical sample is the reference.')}</p>`;
   const search = el.querySelector<HTMLInputElement>('.pp-search')!;
   const grid = el.querySelector<HTMLElement>('.pp-grid')!;
   const note = el.querySelector<HTMLElement>('.pp-note')!;
@@ -104,7 +105,7 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
     const list = [...(fileInput.files ?? [])];
     fileInput.value = '';
     const ok = list.filter((f) => PALETTE_FILE.test(f.name));
-    if (list.length > ok.length) ed.toast('Only .csv, .json, .ase and .gpl files can be imported.');
+    if (list.length > ok.length) ed.toast(t('Only .csv, .json, .ase and .gpl files can be imported.'));
     if (ok.length) void importPaletteFiles(ed, ok);
   };
   const driftBox = el.querySelector<HTMLElement>('.pp-drift')!;
@@ -171,11 +172,11 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
       row.className = 'pp-drift-row';
       row.dataset.material = d.id;
       const text = document.createElement('span');
-      text.textContent = `${ed.raw.materials[d.id]?.paint?.name ?? ed.raw.materials[d.id]?.name ?? d.id}: the palette (${d.vendor} ${d.code}) now says ${d.hex}, the house has ${d.color}. `;
+      text.textContent = t('{name}: the palette ({vendor} {code}) now says {hex}, the house has {color}.', { name: ed.raw.materials[d.id]?.paint?.name ?? ed.raw.materials[d.id]?.name ?? d.id, vendor: d.vendor, code: d.code, hex: d.hex, color: d.color }) + ' ';
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pp-update';
-      b.textContent = 'Update colour';
+      b.textContent = t('Update colour');
       b.onclick = () => { ed.edit((doc) => { applyCommands(doc, [{ op: 'material.set', id: d.id, color: d.hex }]); }); };
       row.append(text, b);
       return row;
@@ -189,12 +190,12 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
     grid.replaceChildren();
     diff.hidden = true;
     search.hidden = false;
-    if (failed) { search.hidden = true; note.textContent = 'The palettes could not be loaded (is the dev server running?).'; return; }
-    if (!palettes) { note.textContent = 'Loading palettes…'; return; }
+    if (failed) { search.hidden = true; note.textContent = t('The palettes could not be loaded (is the dev server running?).'); return; }
+    if (!palettes) { note.textContent = t('Loading palettes…'); return; }
     if (!palettes.some(p => p.colours.length)) {
       search.hidden = true;
-      if (readOnly) { note.textContent = 'Importing paint colours needs Home Studio running on your own computer.'; return; }
-      note.innerHTML = 'No paint colours yet. Use <b>Import file…</b> (or drop a .csv, .ase or .gpl file on the editor) to add colours you own to this house. Start from the CSV template.';
+      if (readOnly) { note.textContent = t('Importing paint colours needs Home Studio running on your own computer.'); return; }
+      note.innerHTML = t('No paint colours yet. Use {button} (or drop a .csv, .ase or .gpl file on the editor) to add colours you own to this house. Start from the CSV template.', { button: `<b>${t('Import file…')}</b>` });
       return;
     }
     diff.hidden = false;
@@ -213,12 +214,15 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pp-more';
-      b.textContent = `${more} more…`;
+      b.textContent = t('{n} more…', { n: more });
       b.onclick = () => { limit += SHOWN * 4; render(); };
       grid.append(b);
     }
-    const nothing = filter.vendors.length || filter.collections.length ? ' in the chosen palettes' : '';
-    note.textContent = !all.length ? (q ? `No colour matches “${q}”${nothing}.` : `No colours${nothing}.`) : more > 0 ? `Showing ${shown.length} of ${all.length}${q ? '' : ': search or pick a palette to narrow'}.` : `${all.length} colour${all.length === 1 ? '' : 's'}.`;
+    const chosen = filter.vendors.length > 0 || filter.collections.length > 0;
+    const counts = { n: shown.length, total: all.length };
+    note.textContent = !all.length
+      ? (q ? (chosen ? t('No colour matches “{q}” in the chosen palettes.', { q }) : t('No colour matches “{q}”.', { q })) : chosen ? t('No colours in the chosen palettes.') : t('No colours.'))
+      : more > 0 ? (q ? t('Showing {n} of {total}.', counts) : t('Showing {n} of {total}: search or pick a palette to narrow.', counts)) : tn(all.length, '{n} colour.', '{n} colours.');
   };
 
   /** "All" plus a chip per palette (count, "house" for the open house's own) and per collection of the chosen palettes. */
@@ -230,8 +234,8 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
     const reset = () => { limit = SHOWN; saveFilter(filter); render(); };
     filterBox.hidden = ps.filter(p => p.colours.length).length < 2 && !filter.vendors.length;
     vendorChips.replaceChildren(
-      chip('All', !filter.vendors.length, () => { filter.vendors = []; filter.collections = []; reset(); }, 'all'),
-      ...ps.map(p => chip(`${p.label ?? p.vendor} · ${p.colours.length}${own.has(p.vendor) ? ' · house' : ''}`, filter.vendors.includes(p.vendor), () => { toggle(filter.vendors, p.vendor); reset(); }, p.vendor)));
+      chip(t('All'), !filter.vendors.length, () => { filter.vendors = []; filter.collections = []; reset(); }, 'all'),
+      ...ps.map(p => chip(`${p.label ?? p.vendor} · ${p.colours.length}${own.has(p.vendor) ? ' · ' + t('house|palette') : ''}`, filter.vendors.includes(p.vendor), () => { toggle(filter.vendors, p.vendor); reset(); }, p.vendor)));
     const chosen = filter.vendors.length ? ps.filter(p => filter.vendors.includes(p.vendor)) : ps;
     const colls = [...new Set(chosen.flatMap(p => p.colours.map(c => c.collection).filter((c): c is string => !!c)))].sort();
     filter.collections = filter.collections.filter(c => colls.includes(c));

@@ -21,6 +21,8 @@ import { loadHouse } from '../core/index.ts';
 import { readHouse, roomsOf } from '../core/recipes/common.ts';
 import { floorViolations } from '../geom/violations.ts';
 import { sha256 } from '../core/sha256.ts';
+import { plainRefusal } from './refusals.ts';
+import { lang, msg, t, tn } from './i18n.ts';
 
 // ---- revisions -------------------------------------------------------------------------------------------------
 
@@ -57,13 +59,13 @@ export function assess(text: string, original: Proposal): Assessment {
   if (revision === original.revision) return { revision, stale: false, proposal: original, checks: [], conflicts: [], usable: all };
   const pick = (ids: string[]): Proposal => ({ ...original, groups: original.groups.filter((g) => ids.includes(g.id)), pins: Object.fromEntries(ids.map((id) => [id, original.pins[id]])) });
   const r = recheckProposal(text, revision, original);
-  const conflicts = r.groups.filter((g) => !g.ok).map((g) => ({ group: g.id, message: g.error?.message ?? 'no longer applies', confirmed: isConfirmed(g.error?.message ?? '') }));
+  const conflicts = r.groups.filter((g) => !g.ok).map((g) => ({ group: g.id, message: g.error?.message ?? msg('no longer applies'), confirmed: isConfirmed(g.error?.message ?? '') }));
   const base = { revision, stale: true, checks: r.groups, conflicts };
   if (r.ok) return { ...base, proposal: r.proposal!, usable: all };
   const ok = r.groups.filter((g) => g.ok).map((g) => g.id);
-  if (r.error || !ok.length) return { ...base, proposal: original, usable: [], error: r.error?.message ?? 'no group applies to the draft as it is now' };
+  if (r.error || !ok.length) return { ...base, proposal: original, usable: [], error: r.error?.message ?? msg('no group applies to the draft as it is now') };
   const again = recheckProposal(text, revision, pick(ok));
-  if (!again.ok) return { ...base, proposal: original, usable: [], error: again.error?.message ?? 'the remaining groups no longer apply together' };
+  if (!again.ok) return { ...base, proposal: original, usable: [], error: again.error?.message ?? msg('the remaining groups no longer apply together') };
   return { ...base, proposal: again.proposal!, usable: ok };
 }
 
@@ -87,7 +89,7 @@ export type StageResult = { ok: true; value: Staged } | { ok: false; code: strin
 
 /** Stages the chosen groups on the draft. Nothing in the editor changes. */
 export function stageChosen(text: string, a: Assessment, chosen: readonly string[]): StageResult {
-  if (!chosen.length) return { ok: false, code: 'invalid_input', message: 'choose at least one group', confirmed: false };
+  if (!chosen.length) return { ok: false, code: 'invalid_input', message: msg('choose at least one group'), confirmed: false };
   try {
     const all = a.proposal.groups.length === chosen.length;
     const staged = stageProposal(text, a.revision, a.proposal, all ? undefined : chosen);
@@ -117,12 +119,12 @@ export function healthOf(text: string, staged: StagedProposal): NonNullable<Prop
 
 /** Applies staged groups to the editor's draft as one undo step. The result must be exactly the staged text. */
 export function acceptStaged(ed: Editor, staged: StagedProposal): { ok: true } | { ok: false; message: string } {
-  if (!ed.doc) return { ok: false, message: 'no house is open' };
+  if (!ed.doc) return { ok: false, message: msg('no house is open') };
   const ok = ed.edit((d) => {
     applyCommands(d, staged.ops as EditCommand[]);
-    if (d.toString() !== staged.text) throw new Error('the draft would not become what was reviewed. Nothing was changed');
+    if (d.toString() !== staged.text) throw new Error(t('the draft would not become what was reviewed. Nothing was changed'));
   });
-  return ok ? { ok: true } : { ok: false, message: ed.refusal || 'the editor refused the change' };
+  return ok ? { ok: true } : { ok: false, message: ed.refusal || msg('the editor refused the change') };
 }
 
 /** The editor selection for a changed object, in the draft as it is now; null when it is not there. */
@@ -193,7 +195,13 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
   for (const k of kids) if (k !== null && k !== false && k !== undefined) e.append(k);
   return e;
 }
-const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+/** A reason as the page shows it: this file's own are translated, the edit commands' refusals by refusals.ts. */
+const why = (message: string) => (lang === 'en' ? message : plainRefusal(t(message)));
+const CHANGES: Record<string, string> = { added: msg('added'), changed: msg('changed'), removed: msg('removed') };
+const KINDS: Record<string, string> = {
+  walls: msg('walls|kind'), openings: msg('openings|kind'), rooms: msg('rooms|kind'), furniture: msg('furniture|kind'), devices: msg('devices|kind'),
+  stairs: msg('stairs|kind'), roofs: msg('roofs|kind'), materials: msg('materials|kind'), floors: msg('floors|kind'), house: msg('house|kind'),
+};
 const show = (v: unknown): string => {
   if (v === null || v === undefined) return '—';
   const s = typeof v === 'string' ? v : JSON.stringify(v);
@@ -210,7 +218,7 @@ type State = 'open' | 'stale' | 'conflict' | 'accepted' | 'rejected';
  *  Fires `proposal-accepted` {groups, proposal} and `proposal-rejected` {proposal} (bubbling) on itself. */
 export function proposalCard(ed: Editor, proposal: Proposal, opts: CardOptions = {}): HTMLElement {
   if (typeof document !== 'undefined') ensureStyle();
-  const card = el('section', { class: 'proposal-card', 'aria-label': 'Proposal' });
+  const card = el('section', { class: 'proposal-card', 'aria-label': t('Proposal') });
   card.dataset.proposal = proposal.id;
   let text = '', a: Assessment | null = null, chosen: string[] = [], wanted = proposal.groups.map((g) => g.id), stage: StageResult | null = null;
   let state: State = 'open', dropOk = false, note = '', health: Staged['staged']['review']['health'] | 'pending' | 'failed' = 'pending';
@@ -238,7 +246,7 @@ export function proposalCard(ed: Editor, proposal: Proposal, opts: CardOptions =
     text = now;
     if (state === 'rejected') return render();
     if (state === 'accepted' && accepted) {
-      if (text === accepted.before) { state = 'open'; accepted = null; note = 'Undone. You can accept it again.'; }
+      if (text === accepted.before) { state = 'open'; accepted = null; note = t('Undone. You can accept it again.'); }
       else return render();
     }
     try { a = assess(text, proposal); } catch (e) { a = { revision: '', stale: true, proposal, checks: [], conflicts: [], usable: [], error: (e as Error).message }; }
@@ -263,7 +271,7 @@ export function proposalCard(ed: Editor, proposal: Proposal, opts: CardOptions =
     // the draft may have changed since the last check: never apply what was not reviewed
     if (ed.doc?.toString() !== text) { check(); return; }
     const before = text, result = acceptStaged(ed, stage.value.staged);
-    if (!result.ok) { note = `Not accepted: ${result.message}`; return render(); }
+    if (!result.ok) { note = t('Not accepted: {why}', { why: why(result.message) }); return render(); }
     accepted = { groups: stage.value.staged.groups, before, after: ed.doc!.toString() };
     text = accepted.after;
     state = 'accepted';
@@ -290,15 +298,16 @@ export function proposalCard(ed: Editor, proposal: Proposal, opts: CardOptions =
     const staged = stage?.ok ? stage.value : null, review = staged?.staged.review;
     const head = el('header', {},
       el('h3', {}, proposal.title),
-      el('div', { class: 'pr-by' }, [proposal.by ? `by ${proposal.by}` : 'Proposal', plural(groups.length, 'group'), review ? plural(review.objects.length, 'change') : ''].filter(Boolean).join(' · ')));
+      el('div', { class: 'pr-by' }, [proposal.by ? t('by {name}', { name: proposal.by }) : t('Proposal'), tn(groups.length, '{n} group', '{n} groups'), review ? tn(review.objects.length, '{n} change', '{n} changes') : ''].filter(Boolean).join(' · ')));
     const status = el('div', { class: 'pr-status', role: 'status' });
     const n = accepted?.groups.length ?? 0;
     status.textContent =
-      state === 'accepted' ? `Accepted ${n === groups.length ? 'all groups' : plural(n, 'group')} into the draft as one undo step. Not saved.${text !== accepted?.after ? ' The draft has changed since.' : ''}`
-      : state === 'rejected' ? 'Rejected. The draft was not changed.'
-      : a?.error ? `This no longer applies to the draft: ${a.error}`
-      : state === 'conflict' ? `The draft changed since this was proposed. ${plural(a!.conflicts.length, 'group')} no longer ${a!.conflicts.length === 1 ? 'applies' : 'apply'}; the others were rechecked.`
-      : state === 'stale' ? 'The draft changed since this was proposed. Rechecked: every group still applies.'
+      state === 'accepted' ? (n === groups.length ? t('Accepted all groups into the draft as one undo step. Not saved.') : tn(n, 'Accepted {n} group into the draft as one undo step. Not saved.', 'Accepted {n} groups into the draft as one undo step. Not saved.'))
+        + (text !== accepted?.after ? ' ' + t('The draft has changed since.') : '')
+      : state === 'rejected' ? t('Rejected. The draft was not changed.')
+      : a?.error ? t('This no longer applies to the draft: {why}', { why: why(a.error) })
+      : state === 'conflict' ? tn(a!.conflicts.length, 'The draft changed since this was proposed. {n} group no longer applies; the others were rechecked.', 'The draft changed since this was proposed. {n} groups no longer apply; the others were rechecked.')
+      : state === 'stale' ? t('The draft changed since this was proposed. Rechecked: every group still applies.')
       : note;
     if (note && state !== 'open') status.textContent += ` ${note}`;
 
@@ -312,58 +321,58 @@ export function proposalCard(ed: Editor, proposal: Proposal, opts: CardOptions =
       box.onchange = () => { wanted = toggleGroup(proposal, wanted, g.id, box.checked); chosen = wanted.filter((x) => usable.has(x)); restage(); render(); };
       const followed = a?.checks.find((c) => c.id === g.id)?.followed;
       groupList.append(el('li', { class: ok ? '' : 'bad' },
-        el('label', {}, box, el('span', {}, g.title), el('small', {}, plural(g.ops.length, 'edit') + (g.requires.length ? ` · needs ${g.requires.join(', ')}` : ''))),
-        conflict && el('div', { class: conflict.confirmed ? 'pr-bad pr-confirmed' : 'pr-bad' }, (conflict.confirmed ? 'Confirmed measurement: ' : 'Conflict: ') + conflict.message),
-        followed?.length ? el('small', {}, 'Followed: ' + followed.map((f) => `${f.from} → ${f.to}`).join(', ')) : null));
+        el('label', {}, box, el('span', {}, g.title), el('small', {}, tn(g.ops.length, '{n} edit', '{n} edits') + (g.requires.length ? ' · ' + t('needs {groups}', { groups: g.requires.join(', ') }) : ''))),
+        conflict && el('div', { class: conflict.confirmed ? 'pr-bad pr-confirmed' : 'pr-bad' }, conflict.confirmed ? t('Confirmed measurement: {why}', { why: why(conflict.message) }) : t('Conflict: {why}', { why: why(conflict.message) })),
+        followed?.length ? el('small', {}, t('Followed: {list}', { list: followed.map((f) => `${f.from} → ${f.to}`).join(', ') })) : null));
     }
 
     const body: (Node | null)[] = [];
-    if (stage && !stage.ok) body.push(el('p', { class: stage.confirmed ? 'pr-error pr-confirmed' : 'pr-error' }, (stage.confirmed ? 'Refused, a confirmed measurement would change: ' : 'Cannot apply: ') + stage.message));
+    if (stage && !stage.ok) body.push(el('p', { class: stage.confirmed ? 'pr-error pr-confirmed' : 'pr-error' }, stage.confirmed ? t('Refused, a confirmed measurement would change: {why}', { why: why(stage.message) }) : t('Cannot apply: {why}', { why: why(stage.message) })));
     if (review) {
       const list = el('ul', {});
       const shown: Selection[] = [];
       for (const c of review.objects.slice(0, 40)) {
         const target = state === 'accepted' || c.change !== 'added' ? selectionFor(ed, c) : null;
         if (target) shown.push(target);
-        const link = el('button', { type: 'button', class: 'pr-link', title: target ? 'Show on the plan' : 'Not in the draft yet' }, c.id);
+        const link = el('button', { type: 'button', class: 'pr-link', title: target ? t('Show on the plan') : t('Not in the draft yet') }, c.id);
         link.disabled = !target;
         link.onclick = () => { if (target) goTo(target); };
         const fields = c.fields ? el('dl', { class: 'pr-fields' }, ...Object.entries(c.fields).slice(0, 12).flatMap(([k, [from, to]]) => [el('dt', {}, k), el('dd', {}, el('del', {}, show(from)), ' → ', el('ins', {}, show(to)))])) : null;
-        list.append(el('li', { class: 'pr-obj', 'data-object': c.id }, el('span', { class: `pr-kind ${c.change}` }, c.change), link,
-          el('small', {}, [c.kind, c.floor].filter(Boolean).join(' · ') + (groups.length > 1 && c.groups.length ? ` · ${c.groups.join(', ')}` : '')), fields));
+        list.append(el('li', { class: 'pr-obj', 'data-object': c.id }, el('span', { class: `pr-kind ${c.change}` }, CHANGES[c.change] ? t(CHANGES[c.change]!) : c.change), link,
+          el('small', {}, [c.kind && KINDS[c.kind] ? t(KINDS[c.kind]!) : c.kind, c.floor].filter(Boolean).join(' · ') + (groups.length > 1 && c.groups.length ? ` · ${c.groups.join(', ')}` : '')), fields));
       }
-      if (review.objects.length > 40) list.append(el('li', {}, el('small', {}, `and ${review.objects.length - 40} more`)));
-      const all = el('button', { type: 'button', class: 'pr-link pr-show-all' }, 'Select them on the plan');
+      if (review.objects.length > 40) list.append(el('li', {}, el('small', {}, t('and {n} more', { n: review.objects.length - 40 }))));
+      const all = el('button', { type: 'button', class: 'pr-link pr-show-all' }, t('Select them on the plan'));
       all.disabled = !shown.length;
       all.onclick = () => { goTo(shown[0]); ed.select(shown[0], shown.slice(1)); };
-      body.push(el('details', { class: 'pr-changes', ...(review.objects.length <= 8 ? { open: '' } : {}) }, el('summary', {}, `What changes (${review.objects.length})`), list, shown.length > 1 ? all : null));
+      body.push(el('details', { class: 'pr-changes', ...(review.objects.length <= 8 ? { open: '' } : {}) }, el('summary', {}, t('What changes ({n})', { n: review.objects.length })), list, shown.length > 1 ? all : null));
 
       const { lost, added, kept, renamed } = review.refs;
       if (lost.length || added.length || renamed.length || kept.length) {
         const refs = el('ul', {});
-        for (const l of lost) refs.append(el('li', { class: l.to ? 'pr-warn' : 'pr-lost' }, l.to ? `Home Assistant: ${l.ref} replaced by ${l.to} (${l.at})` : `Home Assistant binding removed: ${l.ref} (${l.at})`));
-        for (const x of added) refs.append(el('li', { class: 'pr-good' }, `Home Assistant binding added: ${x.ref} (${x.at})`));
-        if (kept.length) refs.append(el('li', {}, el('small', {}, `${plural(kept.length, 'binding')} kept on changed objects: ${kept.map((k) => k.ref).join(', ')}`)));
-        for (const r of renamed.slice(0, 10)) refs.append(el('li', {}, el('small', {}, `Reference renamed: ${r.from} → ${r.to}`)));
-        if (renamed.length > 10) refs.append(el('li', {}, el('small', {}, `and ${renamed.length - 10} more renamed`)));
-        body.push(el('details', { class: 'pr-refs', ...(lost.length ? { open: '' } : {}) }, el('summary', {}, `References and bindings${lost.length ? ` (${lost.length} lost)` : ''}`), refs));
+        for (const l of lost) refs.append(el('li', { class: l.to ? 'pr-warn' : 'pr-lost' }, l.to ? t('Home Assistant: {ref} replaced by {to} ({at})', { ref: l.ref, to: l.to, at: l.at }) : t('Home Assistant binding removed: {ref} ({at})', { ref: l.ref, at: l.at })));
+        for (const x of added) refs.append(el('li', { class: 'pr-good' }, t('Home Assistant binding added: {ref} ({at})', { ref: x.ref, at: x.at })));
+        if (kept.length) refs.append(el('li', {}, el('small', {}, tn(kept.length, '{n} binding kept on changed objects: {list}', '{n} bindings kept on changed objects: {list}', { list: kept.map((k) => k.ref).join(', ') }))));
+        for (const r of renamed.slice(0, 10)) refs.append(el('li', {}, el('small', {}, t('Reference renamed: {from} → {to}', { from: r.from, to: r.to }))));
+        if (renamed.length > 10) refs.append(el('li', {}, el('small', {}, t('and {n} more renamed', { n: renamed.length - 10 }))));
+        body.push(el('details', { class: 'pr-refs', ...(lost.length ? { open: '' } : {}) }, el('summary', {}, lost.length ? t('References and bindings ({n} lost)', { n: lost.length }) : t('References and bindings')), refs));
       }
       const { unlocked, deleted } = staged!.certainty;
       if (unlocked.length || deleted.length) {
         const c = el('ul', { class: 'pr-certainty' });
-        for (const u of unlocked) c.append(el('li', { class: 'pr-warn' }, `Unlocks confirmed ${u.id} ${u.quantity}: ${u.from} → ${u.to}${u.now === 'confirmed' ? ' (stays confirmed)' : ' (becomes unmarked)'}`));
-        for (const d of deleted) c.append(el('li', { class: 'pr-warn' }, `Deletes ${d.id}, measured and confirmed: ${d.confirmed.join(', ')}`));
-        body.push(el('div', { class: 'pr-confirmed' }, el('strong', {}, 'Confirmed measurements'), c));
+        for (const u of unlocked) c.append(el('li', { class: 'pr-warn' }, u.now === 'confirmed' ? t('Unlocks confirmed {id} {quantity}: {from} → {to} (stays confirmed)', { id: u.id, quantity: u.quantity, from: u.from, to: u.to }) : t('Unlocks confirmed {id} {quantity}: {from} → {to} (becomes unmarked)', { id: u.id, quantity: u.quantity, from: u.from, to: u.to })));
+        for (const d of deleted) c.append(el('li', { class: 'pr-warn' }, t('Deletes {id}, measured and confirmed: {list}', { id: d.id, list: d.confirmed.join(', ') })));
+        body.push(el('div', { class: 'pr-confirmed' }, el('strong', {}, t('Confirmed measurements')), c));
       }
       const h = health;
       const hb = el('details', { class: 'pr-health' });
-      if (h === 'pending') hb.append(el('summary', {}, 'Health: checking…'));
-      else if (h === 'failed' || !h) hb.append(el('summary', {}, 'Health: could not be checked'));
+      if (h === 'pending') hb.append(el('summary', {}, t('Health: checking…')));
+      else if (h === 'failed' || !h) hb.append(el('summary', {}, t('Health: could not be checked')));
       else {
-        hb.append(el('summary', {}, `Health: ${plural(h.new.length, 'new issue')}, ${h.resolved.length} resolved`));
+        hb.append(el('summary', {}, tn(h.new.length, 'Health: {n} new issue, {resolved} resolved', 'Health: {n} new issues, {resolved} resolved', { resolved: h.resolved.length })));
         const ul = el('ul', {});
-        for (const i of h.new.slice(0, 12)) ul.append(el('li', { class: i.severity === 'error' ? 'pr-bad' : 'pr-warn' }, `New: ${i.message}`));
-        for (const i of h.resolved.slice(0, 12)) ul.append(el('li', { class: 'pr-good' }, `Resolved: ${i.message}`));
+        for (const i of h.new.slice(0, 12)) ul.append(el('li', { class: i.severity === 'error' ? 'pr-bad' : 'pr-warn' }, t('New: {what}', { what: i.message })));
+        for (const i of h.resolved.slice(0, 12)) ul.append(el('li', { class: 'pr-good' }, t('Resolved: {what}', { what: i.message })));
         hb.append(ul);
         if (h.new.length) hb.open = true;
       }
@@ -376,23 +385,23 @@ export function proposalCard(ed: Editor, proposal: Proposal, opts: CardOptions =
         const tick = el('input', { type: 'checkbox', class: 'pr-drop-ok' });
         tick.checked = dropOk;
         tick.onchange = () => { dropOk = tick.checked; render(); };
-        body.push(el('label', { class: 'pr-drop pr-lost' }, tick, `Remove ${plural(staged.dropped.length, 'Home Assistant binding')}: ${staged.dropped.map((d) => d.ref).join(', ')}`));
+        body.push(el('label', { class: 'pr-drop pr-lost' }, tick, tn(staged.dropped.length, 'Remove {n} Home Assistant binding: {list}', 'Remove {n} Home Assistant bindings: {list}', { list: staged.dropped.map((d) => d.ref).join(', ') })));
       }
       const all = chosen.length === a?.proposal.groups.length && chosen.length === groups.length;
-      const acc = el('button', { type: 'button', class: 'pr-accept' }, all ? 'Accept all' : `Accept ${plural(chosen.length, 'group')}`);
+      const acc = el('button', { type: 'button', class: 'pr-accept' }, all ? t('Accept all') : tn(chosen.length, 'Accept {n} group', 'Accept {n} groups'));
       acc.disabled = !staged || (!!staged.dropped.length && !dropOk);
       acc.onclick = accept;
-      const rej = el('button', { type: 'button', class: 'pr-reject' }, 'Reject');
+      const rej = el('button', { type: 'button', class: 'pr-reject' }, t('Reject'));
       rej.onclick = reject;
       actions.append(acc, rej);
     } else if (state === 'accepted') {
-      const u = el('button', { type: 'button', class: 'pr-undo' }, 'Undo');
+      const u = el('button', { type: 'button', class: 'pr-undo' }, t('Undo'));
       u.disabled = ed.doc?.toString() !== accepted?.after;
       u.onclick = undo;
       actions.append(u);
     }
     card.replaceChildren(head, el('p', { class: 'pr-reason' }, proposal.reason), status, groupList, ...body.filter(Boolean) as Node[], actions,
-      decided ? '' : el('p', { class: 'pr-note' }, 'Accepting changes the unsaved draft as one undo step. Nothing is saved or published.'));
+      decided ? '' : el('p', { class: 'pr-note' }, t('Accepting changes the unsaved draft as one undo step. Nothing is saved or published.')));
   }
 
   check();

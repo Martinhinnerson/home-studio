@@ -74,6 +74,9 @@ body.rendering > main.chat-open { grid-template-columns: 64px minmax(0, 1fr); }
   #chat { grid-area: panel; border-left: 0; border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -4px 16px #0001; }
   body.rendering > main.chat-open { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 58px; }
   .chat-input { max-height: 16vh; }
+  /* photos and their sizes fill the half screen: they scroll, Send stays in reach */
+  .chat-form { min-height: 0; overflow: auto; padding-bottom: 0; grid-auto-rows: max-content; }
+  .chat-actions { position: sticky; bottom: 0; background: var(--panel); padding-bottom: 8px; }
   #chat-button .txt { display: none; }
 }
 /* the narrowest bars have no room for one more button (with Tasks): the logo and the rule step aside */

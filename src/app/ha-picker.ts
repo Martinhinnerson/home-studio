@@ -9,6 +9,17 @@
 
 import { entityIdProblem, haFieldFor, pathLabel, rankAreas, rankEntities, usedAreas, usedEntities, type HaKind, type HaSnapshot, type Path } from '../ha/match.ts';
 import { haEntities, onHaEntities } from './ha-data.ts';
+import { lang, t } from './i18n.ts';
+
+/** entityIdProblem's words (ha/match.ts, shared with the command line) in the page's language. */
+function shownProblem(problem: string, value: string, kind: HaKind): string {
+  if (lang === 'en') return problem;
+  const domain = value.slice(0, value.indexOf('.'));
+  if (problem.startsWith('an area id')) return t('an area id is lower case letters, digits and _');
+  if (problem.startsWith('an entity id')) return t('an entity id looks like light.kitchen: domain, a dot, then lower case letters, digits and _');
+  if (problem.startsWith('unknown domain')) return t('unknown domain “{domain}”', { domain });
+  return t('this field does not take {domain}.*', { domain });
+}
 
 export interface PickerOptions {
   kind: HaKind;
@@ -89,7 +100,7 @@ export function mountEntityPicker(input: HTMLInputElement, o: PickerOptions): Pi
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-controls', box.id);
   input.setAttribute('aria-expanded', 'false');
-  if (!input.placeholder) input.placeholder = o.kind === 'area' ? 'area id' : 'entity id';
+  if (!input.placeholder) input.placeholder = o.kind === 'area' ? t('area id') : t('entity id');
 
   let snap: HaSnapshot | null = null, rows: Row[] = [], active = -1, typed = false;
   const raw = () => (typeof o.house === 'function' ? (o.house as () => unknown)() : o.house);
@@ -97,8 +108,9 @@ export function mountEntityPicker(input: HTMLInputElement, o: PickerOptions): Pi
   function validate(): void {
     const problem = entityIdProblem(input.value, o.kind);
     input.classList.toggle('ha-invalid', !!problem);
-    input.setCustomValidity(problem ?? '');
-    input.title = problem ?? '';
+    const said = problem ? shownProblem(problem, input.value.trim(), o.kind) : '';
+    input.setCustomValidity(said);
+    input.title = said;
   }
 
   function place(): void {
@@ -112,7 +124,7 @@ export function mountEntityPicker(input: HTMLInputElement, o: PickerOptions): Pi
 
   function render(): void {
     box.replaceChildren();
-    if (!rows.length) { box.append(el('div', 'ha-note', snap ? 'no matching entities' : '')); }
+    if (!rows.length) { box.append(el('div', 'ha-note', snap ? t('no matching entities') : '')); }
     rows.forEach((r, i) => {
       const row = el('div', `ha-row${i === active ? ' active' : ''}${r.second ? ' second' : ''}`);
       row.setAttribute('role', 'option');

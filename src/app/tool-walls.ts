@@ -41,7 +41,7 @@ const unmoved = (g: Grab, w: WallLine): boolean => (g.kind === 'end' ? dist(g.to
 const curveText = (arc: WallArc): string => t('{length} · radius {radius}', { length: showLength(arc.length), radius: showLength(arc.radius) });
 
 /** What to tell about drawn walls: the graph's warnings and the joints where a wall stayed whole. */
-const wallNotes = (changes: Record<string, any>[]): string[] => changes.flatMap((c) => [...c.warnings ?? [], ...(c.skipped ?? []).map((s: { wall: string; why: string }) => `${s.wall} stays whole: ${s.why}`)]);
+const wallNotes = (changes: Record<string, any>[]): string[] => changes.flatMap((c) => [...c.warnings ?? [], ...(c.skipped ?? []).map((s: { wall: string; why: string }) => t('{wall} stays whole: {why}', { wall: s.wall, why: s.why }))]);
 
 export class WallTool extends Tool {
   get guidance() {

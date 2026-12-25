@@ -170,7 +170,7 @@ export class SiteTool extends Tool {
       redrawBtn.el.setAttribute('aria-pressed', String(this.redraw));
       if (edit) simplifyBtn.el.disabled = edit.points.length <= (this.isLineOf(edit) ? 2 : 3);
       modes?.set(this.mode);
-      bar.hint(this.hint + ' Space-drag pans.');
+      bar.hint(this.hint + ' ' + t('Space-drag pans.'));
       width.input.placeholder = String(this.def.width ?? '');
       width.el.hidden = !this.isLine;
       for (const { type, row } of presetRows) {
@@ -421,7 +421,7 @@ export class SiteTool extends Tool {
       this.ov.track(ev);
       this.ov.set('site-grab', polyline(f.points.map((p) => this.at3([p[0] + dx, p[1] + dy], 0.08)), ACCENT, f.closed));
       this.ed.live(dx || dy ? [this.pointsCommand(f, f.points.map((p) => [r3(p[0] + dx), r3(p[1] + dy)]))] : []);
-      this.ov.tag('site-len', `moved ${showLength(Math.hypot(dx, dy))}`, this.at3([q[0], q[1]], 0.08), 'dim');
+      this.ov.tag('site-len', t('moved {length}', { length: showLength(Math.hypot(dx, dy)) }), this.at3([q[0], q[1]], 0.08), 'dim');
       return;
     }
     if (!this.grab || !f) return;

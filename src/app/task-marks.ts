@@ -2,6 +2,7 @@ import { Plane, Raycaster, Vector2, Vector3 } from 'three';
 import { cleanAnchor, cleanSketch, MAX_POINTS, type Anchor, type P3, type Sketch, type Stroke, type Surface } from '../tasks/sketch.ts';
 import type { Editor } from './editor.ts';
 import { floorOf } from './three-scene.ts';
+import { t } from './i18n.ts';
 
 type Marks = { anchor?: Anchor; sketch?: Sketch };
 type Saved = Marks & { id: number; title: string };
@@ -65,7 +66,7 @@ export function mountMarks(ed: Editor, drawer: HTMLElement, open: (id:number) =>
   vp.el.append(layer);
   const controls = document.createElement('div');
   controls.className = 'task-mark-controls';
-  controls.innerHTML = '<button type="button" data-kind="pin">Pin</button><button type="button" data-kind="rect">Rectangle</button><button type="button" data-kind="line">Freehand</button><button type="button" data-kind="text">Text</button><input type="color" aria-label="Sketch colour" value="#ca391e"><button type="button" class="undo-mark">Undo mark</button><span></span>';
+  controls.innerHTML = `<button type="button" data-kind="pin">${t('Pin|mark')}</button><button type="button" data-kind="rect">${t('Rectangle')}</button><button type="button" data-kind="line">${t('Freehand')}</button><button type="button" data-kind="text">${t('Text')}</button><input type="color" aria-label="${t('Sketch colour')}" value="#ca391e"><button type="button" class="undo-mark">${t('Undo mark')}</button><span></span>`;
   const color = controls.querySelector('input')!;
   const undo = controls.querySelector<HTMLButtonElement>('.undo-mark')!;
   const hint = controls.querySelector('span')!;
@@ -103,7 +104,7 @@ export function mountMarks(ed: Editor, drawer: HTMLElement, open: (id:number) =>
         layer.append(svg);
       }
     }
-    function render(m: Marks, t?: Saved) {
+    function render(m: Marks, task?: Saved) {
       m.sketch?.strokes.forEach(paint);
       const a = m.anchor;
       if (!a || !show(a.floor)) return;
@@ -111,13 +112,13 @@ export function mountMarks(ed: Editor, drawer: HTMLElement, open: (id:number) =>
       const pin = document.createElement('button');
       pin.type = 'button';
       pin.style.left = x+'px'; pin.style.top = y+'px';
-      pin.textContent = t ? '#' + t.id : '●';
-      pin.title = t?.title ?? 'Draft pin';
-      if (t) pin.onclick = () => open(t.id);
+      pin.textContent = task ? '#' + task.id : '●';
+      pin.title = task?.title ?? t('Draft pin');
+      if (task) pin.onclick = () => open(task.id);
       else pin.disabled = true;
       layer.append(pin);
     }
-    for (const t of records) render(t,t);
+    for (const task of records) render(task,task);
     if (draftHouse === activeHouse) render(pending);
     if (draft) paint(draft);
   }
@@ -136,7 +137,7 @@ export function mountMarks(ed: Editor, drawer: HTMLElement, open: (id:number) =>
   void refresh();
   function update() {
     undo.disabled = !pending.anchor && !pending.sketch?.strokes.length;
-    hint.textContent = undo.disabled ? '' : (pending.anchor ? 'Pinned · ' : '') + (pending.sketch?.strokes.length ?? 0) + ' strokes';
+    hint.textContent = undo.disabled ? '' : (pending.anchor ? t('Pinned|mark') + ' · ' : '') + t('{n} strokes', { n: pending.sketch?.strokes.length ?? 0 });
     draw();
   }
   function stop() {
@@ -148,13 +149,13 @@ export function mountMarks(ed: Editor, drawer: HTMLElement, open: (id:number) =>
   }
   cancel.onclick = stop;
   for (const b of controls.querySelectorAll<HTMLButtonElement>('[data-kind]')) b.onclick = () => {
-    if (!ed.ready) return ed.toast('Open a house and wait for it to load.');
-    if (draftHouse && draftHouse !== house()) return ed.toast('Return to the original house or undo the draft marks.');
+    if (!ed.ready) return ed.toast(t('Open a house and wait for it to load.'));
+    if (draftHouse && draftHouse !== house()) return ed.toast(t('Return to the original house or undo the draft marks.'));
     mode = b.dataset.kind as Mode;
     drawer.classList.add('hidden');
     layer.classList.add('drawing');
     cancel.hidden = false;
-    cancel.textContent = (mode === 'rect' || mode === 'line' ? 'Drag on a surface' : 'Click a surface') + ' · Cancel (Esc)';
+    cancel.textContent = mode === 'rect' || mode === 'line' ? t('Drag on a surface · Cancel (Esc)') : t('Click a surface · Cancel (Esc)');
   };
   document.addEventListener('keydown', ev => {
     if (!mode) return;
@@ -210,12 +211,12 @@ export function mountMarks(ed: Editor, drawer: HTMLElement, open: (id:number) =>
       const anchor = cleanAnchor({ floor, point: points[0], target: surface.uid ?? surface.src });
       if (mode === 'pin') return accept({ ...pending, anchor });
       if (mode === 'text') {
-        const text = prompt('Label (up to 80 characters)');
+        const text = prompt(t('Label (up to 80 characters)'));
         if (!text) return stop();
         draft.text = text;
       }
       if (mode === 'rect' && (points.length !== 4 || [1,3].some(i=>vector(points[i]).distanceTo(vector(points[0])) < .002)))
-        throw new Error('Drag to draw a larger rectangle.');
+        throw new Error(t('Drag to draw a larger rectangle.'));
       const sketch = cleanSketch({ strokes: [...(pending.sketch?.strokes ?? []),draft] });
       accept({ anchor: pending.anchor ?? anchor, sketch });
     } catch (e) { stop(); ed.toast((e as Error).message); }
@@ -225,7 +226,7 @@ export function mountMarks(ed: Editor, drawer: HTMLElement, open: (id:number) =>
     controls, refresh, draw,
     snapshot: () => ({ pending, draftHouse }),
     payload() {
-      if (draftHouse && draftHouse !== house()) throw new Error('Draft marks belong to another house.');
+      if (draftHouse && draftHouse !== house()) throw new Error(t('Draft marks belong to another house.'));
       return pending;
     },
     restore(value?: { pending: Marks; draftHouse: string }) {

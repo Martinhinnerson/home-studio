@@ -2,6 +2,7 @@
 // The file goes to POST /api/palettes/import, which writes <house folder>/palettes/<name>.json on the dev server.
 // Used by the "Import file" button of the palette picker and by dropping a file on the editor.
 import type { Editor } from './editor.ts';
+import { t, tn } from './i18n.ts';
 
 /** File types the importer reads. */
 export const PALETTE_FILE = /\.(csv|tsv|json|ase|gpl)$/i;
@@ -16,10 +17,10 @@ export const houseQuery = (ed: Editor) => (ed.source?.example ? `house=${encodeU
 /** Send one file. Throws an Error with the server's message (a readable reason) when it was refused. */
 export async function importPaletteFile(ed: Editor, file: File): Promise<ImportOutcome> {
   const house = houseQuery(ed);
-  if (!house) throw new Error('This house is not a folder on the dev server, so there is no palettes folder to import into. Open it from the examples list, or import with the command line.');
+  if (!house) throw new Error(t('This house is not a folder on the dev server, so there is no palettes folder to import into. Open it from the examples list, or import with the command line.'));
   const r = await fetch(`/api/palettes/import?${house}&file=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'x-home-studio': '1' }, body: file });
   const body = await r.json().catch(() => ({} as any));
-  if (!r.ok || !body.ok) throw new Error(body.error ?? `import failed (HTTP ${r.status})`);
+  if (!r.ok || !body.ok) throw new Error(body.error ?? t('import failed (HTTP {status})', { status: r.status }));
   document.dispatchEvent(new CustomEvent(PALETTES_CHANGED));
   return { vendor: body.vendor, kept: body.kept, skipped: body.skipped?.length ?? 0, warnings: body.warnings?.length ?? 0 };
 }
@@ -29,7 +30,8 @@ export async function importPaletteFiles(ed: Editor, files: File[]): Promise<voi
   for (const f of files) {
     try {
       const o = await importPaletteFile(ed, f);
-      ed.toast(`Imported ${o.kept} colour${o.kept === 1 ? '' : 's'} as “${o.vendor}” into this house's palettes${o.skipped ? ` (${o.skipped} rows skipped)` : ''}`);
+      ed.toast(tn(o.kept, 'Imported {n} colour as “{vendor}” into this house\'s palettes', 'Imported {n} colours as “{vendor}” into this house\'s palettes', { vendor: o.vendor })
+        + (o.skipped ? ' ' + t('({n} rows skipped)', { n: o.skipped }) : ''));
     } catch (e) {
       ed.toast(`${f.name}: ${(e as Error).message}`);
     }

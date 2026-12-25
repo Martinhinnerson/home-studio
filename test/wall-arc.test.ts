@@ -1,12 +1,13 @@
 // Curved walls (#476): the arc's geometry, loading and checking `bulge`, rooms that follow a curved wall, openings
 // along the arc, and the built wall lying on its arc. Fixture: a made-up cottage with a round-ended living room, a
 // bay window and a round store (test/fixtures/arc/house.yaml).
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadHouse } from '../src/core/index.ts';
 import { build } from '../src/build.ts';
 import { arcFrame, arcLocal, arcOf, arcPieces, arcPoint, arcStations } from '../src/geom/arc.ts';
+import { drawingSvg } from '../src/export/drawing.ts';
 import type { P2 } from '../src/core/spec.ts';
 import type { SceneNode } from '../src/geom/scene.ts';
 
@@ -194,4 +195,51 @@ test('edit ops: wall.set takes bulge or a point it passes through, wall.split cu
   const m = run(half, { op: 'wall.move', wall: 'c', by: [1, 1] }).raw().floors[0].walls[0];
   expect(m.bulge).toBe(2);
   expect(m.from).toEqual([1, 1]);
+});
+
+describe('rooms by part of a curve (#542)', () => {
+  const load = (walls: string, rooms: string) => loadHouse(`house: T
+defaults: {outer_wall: 0.3, wall: 0.12}
+floors:
+  - id: g
+    z: 0
+    height: 2.6
+    walls:
+      - {id: s, from: [0, 0], to: [8, 0], bulge: -1.6, outer: true}
+      - {id: e, from: [8, 0], to: [8, 5], outer: true}
+      - {id: n, from: [8, 5], to: [0, 5], outer: true}
+      - {id: w, from: [0, 5], to: [0, 0], outer: true}
+${walls}    rooms:
+${rooms}`).house.floors[0].rooms;
+  const area = (p: number[][]) => Math.abs(p.reduce((s, a, k) => { const b = p[(k + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+  const R = (16 + 1.6 ** 2) / 3.2, half = Math.asin(4 / R), segment = R * R * (half - Math.sin(half) * Math.cos(half));
+
+  test('a wall that ends on the curve divides it: each side takes its part, whichever way it is drawn', () => {
+    const rooms = load('      - {id: a, from: [2, 5], to: [2, -1.236]}\n', `      - {key: one, name: One, rects: [[0, 0, 2, 5]]}
+      - {key: two, name: Two, points: [[8, 0], [2, 0], [2, 5], [8, 5]]}
+`);
+    expect(rooms.every((r) => r.arcs)).toBe(true);
+    expect(area(rooms[0].points!) + area(rooms[1].points!)).toBeCloseTo(40 + segment, 1);
+    const corner = (r: { points?: number[][] }) => Math.min(...r.points!.filter(([x]) => Math.abs(x - 2) < 1e-6).map(([, y]) => y));
+    expect(corner(rooms[0])).toBeCloseTo(-1.2443, 3);
+    expect(corner(rooms[1])).toBeCloseTo(-1.2443, 3);
+  });
+
+  test('a slanting side goes on in its own direction', () => {
+    const [one] = load('      - {id: a, from: [3, 5], to: [2, 0]}\n', '      - {key: one, name: One, points: [[0, 0], [2, 0], [3, 5], [0, 5]]}\n');
+    const low = one.points!.filter(([, y]) => y < -0.01).sort((a, b) => b[0] - a[0])[0];
+    expect((low[0] - 2) * 5).toBeCloseTo(low[1] * 1, 2);          // still on the line through (2, 0) and (3, 5)
+  });
+
+  test('a wall across the bay keeps the room straight', () => {
+    const [one] = load('      - {id: across, from: [0, 0], to: [8, 0]}\n', '      - {key: one, name: One, rects: [[0, 0, 8, 5]]}\n');
+    expect(one.arcs).toBeUndefined();
+  });
+});
+
+test('a drawing writes each curve\'s radius once, without the dimensions not at all (#542)', () => {
+  const house = loadHouse(readFileSync(join(import.meta.dir, 'fixtures/arc/house.yaml'), 'utf8'), {}).house;
+  const radii = (svg: string) => [...svg.matchAll(/<text[^>]*data-radius="[^"]*"[^>]*>([^<]*)</g)].map((m) => m[1]).sort();
+  expect(radii(drawingSvg(house, { floor: 'ground' }).svg)).toEqual(['R 1100', 'R 1573', 'R 3500']);
+  expect(radii(drawingSvg(house, { floor: 'ground', layers: ['rooms', 'walls', 'openings'] }).svg)).toEqual([]);
 });

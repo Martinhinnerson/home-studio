@@ -64,8 +64,8 @@ export async function showAssets(ed: Editor): Promise<void> {
         t('{files} files, {missing} missing, {size}, {triangles} triangles, {memory} texture memory', { files: totals.files, missing: totals.missing, size: fmtBytes(totals.bytes), triangles: totals.triangles.toLocaleString(lang), memory: fmtBytes(totals.textureBytes) }) +
         (totals.duplicateBytes ? t(', {size} in duplicates', { size: fmtBytes(totals.duplicateBytes) }) : '')));
       const rows = inv.assets.map((a) => {
-        const notes = [a.status !== 'ok' ? a.status : '', a.duplicateOf ? `same as ${a.duplicateOf.join(', ')}` : '',
-          a.replacement ? `library: ${a.replacement.model} (${a.replacement.licence}${a.replacement.why === 'identical' ? ', identical' : ''})` : ''].filter(Boolean).join('; ');
+        const notes = [a.status === 'missing' ? t('missing|asset') : a.status === 'unsafe' ? t('unsafe|asset') : '', a.duplicateOf ? t('same as {list}', { list: a.duplicateOf.join(', ') }) : '',
+          a.replacement ? (a.replacement.why === 'identical' ? t('library: {model} ({licence}, identical)', { model: a.replacement.model, licence: a.replacement.licence }) : t('library: {model} ({licence})', { model: a.replacement.model, licence: a.replacement.licence })) : ''].filter(Boolean).join('; ');
         const tr = el('tr', { className: a.status !== 'ok' ? 'bad' : '' },
           el('td', { className: 'path', title: a.usedAt.join('\n') }, a.path),
           el('td', {}, String(a.usedAt.length)),

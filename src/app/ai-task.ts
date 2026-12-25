@@ -2,6 +2,7 @@
 // asking and the checking (src/agent/tasks/); this only shows what comes back.
 import type { AgentInfo, ProviderInfo } from '../agent/protocol.ts';
 import type { TaskEvent, TaskRequest } from '../agent/task-protocol.ts';
+import { t } from './i18n.ts';
 
 let able: Promise<ProviderInfo[]> | null = null;
 /** The AIs that can be asked from a tool; none without a local server or a signed-in AI. */
@@ -40,6 +41,6 @@ export async function runTask(req: TaskRequest, step: (e: TaskEvent) => void, si
       if (done) break;
     }
   } finally { void reader.cancel().catch(() => {}); }
-  if (!result) throw new TaskFailure('provider_failed', 'no answer');
+  if (!result) throw new TaskFailure('provider_failed', t('no answer'));
   return result;
 }

@@ -2,6 +2,7 @@ import { PRIORITIES, taskPriority } from '../tasks/priority.ts';
 import { mountMarks } from './task-marks.ts';
 import { mountAnnotations } from './annotations-panel.ts';
 import { describeAnchor, type Anchor } from '../tasks/sketch.ts';
+import { lang, msg, t } from './i18n.ts';
 // The editor's task drawer (development server only): quick-add form, the task list and a task's log.
 // Mounted from index.html on its own, so it needs nothing from main.ts except what window.studio already
 // exposes (ed, vp). Tasks live in tasks/*.md, written by the dev server (tasks-api.ts) and the `task` CLI.
@@ -16,6 +17,19 @@ interface TaskView {
 
 const LABELS = ['bug', 'idea', 'question', 'agent-ready', 'needs-owner'];
 const STATUSES = ['open', 'taken', 'done', 'dropped'];
+// how the built-in ones are shown; the task files keep the English words, and other labels are the user's own
+const SHOWN: Record<string, string> = {
+  bug: msg('bug|label'), idea: msg('idea|label'), question: msg('question|label'), 'agent-ready': msg('agent-ready|label'), 'needs-owner': msg('needs-owner|label'),
+  open: msg('open|task'), taken: msg('taken|task'), done: msg('done|task'), dropped: msg('dropped|task'),
+};
+const word = (value: string) => (Object.hasOwn(SHOWN, value) ? t(SHOWN[value]!) : value);
+/** An anchor (describeAnchor, tasks/sketch.ts) in the page's language. */
+function anchorText(a: Anchor): string {
+  if (lang === 'en') return describeAnchor(a);
+  const n = (x: number) => (Math.round(x * 100) / 100 + 0).toLocaleString(lang, { maximumFractionDigits: 2, useGrouping: false });
+  const at = { x: n(a.point[0]), y: n(a.point[1]), z: n(a.point[2]), floor: a.floor };
+  return a.target ? t('{target} at x {x}, y {y}, z {z} [{floor}]', { ...at, target: a.target }) : t('at x {x}, y {y}, z {z} [{floor}]', at);
+}
 const MAX_SHOT_WIDTH = 1600;
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { class?: string } = {}, ...kids: (Node | string)[]) => {
@@ -28,7 +42,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 };
 
 function prioritySelect(id: string, value?: string) {
-  const select = el('select', { id }, el('option', { value: '', textContent: 'No priority' }),
+  const select = el('select', { id }, el('option', { value: '', textContent: t('No priority') }),
     ...PRIORITIES.map(priority => el('option', { value: priority, textContent: priority })));
   select.value = value ?? '';
   return select;
@@ -104,32 +118,32 @@ async function mount(): Promise<void> {
       const tasks = await api<TaskView[]>('?status=open');
       count.textContent = String(tasks.length);
       count.hidden = !tasks.length;
-      count.setAttribute('aria-label', tasks.length + ' open');
+      count.setAttribute('aria-label', t('{n} open|tasks', { n: tasks.length }));
     } catch { count.hidden = true; }
   }
   void updateCount();
 
-  const title = el('input', { type: 'text', placeholder: 'Task, issue or idea…', id: 'task-title', maxLength: 200 });
-  const body = el('textarea', { placeholder: 'Details (optional)', id: 'task-body', rows: 3 });
-  const chips = LABELS.map((l) => el('button', { type: 'button', class: 'chip', textContent: l, ariaPressed: 'false' }));
+  const title = el('input', { type: 'text', placeholder: t('Task, issue or idea…'), id: 'task-title', maxLength: 200 });
+  const body = el('textarea', { placeholder: t('Details (optional)'), id: 'task-body', rows: 3 });
+  const chips = LABELS.map((l) => el('button', { type: 'button', class: 'chip', value: l, textContent: word(l), ariaPressed: 'false' }));
   for (const c of chips) c.onclick = () => { const on = c.getAttribute('aria-pressed') !== 'true'; c.setAttribute('aria-pressed', String(on)); c.classList.toggle('on', on); };
   const priority = prioritySelect('task-priority');
   const shot = el('input', { type: 'checkbox', checked: true, id: 'task-shot' });
   const ctxBox = el('input', { type: 'checkbox', checked: true, id: 'task-ctx' });
-  const add = el('button', { type: 'submit', textContent: 'Add task', class: 'on' });
+  const add = el('button', { type: 'submit', textContent: t('Add task'), class: 'on' });
   const message = el('div', { class: 'task-message' });
   const form = el('form', { class: 'task-form' }, title, body, el('div', { class: 'chips' }, ...chips),
-    el('label', {}, 'Priority ', priority), el('label', {}, shot, ' attach screenshot of the view'), el('label', {}, ctxBox, ' attach context'), add, message);
+    el('label', {}, t('Priority') + ' ', priority), el('label', {}, shot, ' ' + t('attach screenshot of the view')), el('label', {}, ctxBox, ' ' + t('attach context')), add, message);
 
-  const filter = el('select', { id: 'task-filter' }, el('option', { value: '', textContent: 'all' }),
-    ...STATUSES.map((s) => el('option', { value: s, textContent: s })));
+  const filter = el('select', { id: 'task-filter' }, el('option', { value: '', textContent: t('all|tasks') }),
+    ...STATUSES.map((s) => el('option', { value: s, textContent: word(s) })));
   filter.value = 'open';
   const list = el('div', { class: 'task-list' });
   const detail = el('div', { class: 'task-detail hidden' });
-  const close = el('button', { type: 'button', textContent: '✕', title: 'Close (Esc)', class: 'task-close' });
+  const close = el('button', { type: 'button', textContent: '✕', title: t('Close (Esc)'), class: 'task-close' });
   const drawer = el('aside', { id: 'tasks-drawer', class: 'hidden' },
-    el('div', { class: 'task-head' }, el('strong', { textContent: 'Tasks' }), close),
-    form, el('div', { class: 'task-filter' }, 'Show ', filter), list, detail);
+    el('div', { class: 'task-head' }, el('strong', { textContent: t('Tasks') }), close),
+    form, el('div', { class: 'task-filter' }, t('Show') + ' ', filter), list, detail);
   document.body.append(drawer);
   const marks = mountMarks((window as any).studio.ed, drawer, id => {
     drawer.classList.remove('hidden');
@@ -143,7 +157,7 @@ async function mount(): Promise<void> {
   form.after(annotations.section);
   (window as any).studio.annotations = annotations;
 
-  const say = (t: string, bad = false) => { message.textContent = t; message.classList.toggle('bad', bad); };
+  const say = (text: string, bad = false) => { message.textContent = text; message.classList.toggle('bad', bad); };
   const fmt = (iso: string) => iso.replace('T', ' ').slice(0, 16);
 
   async function refresh() {
@@ -154,22 +168,22 @@ async function mount(): Promise<void> {
       const tasks = await api<TaskView[]>(filter.value ? `?status=${filter.value}` : '');
       const ordered = tasks.sort((a, b) =>
         (taskPriority(a.labels) ?? 'P4').localeCompare(taskPriority(b.labels) ?? 'P4') || b.id - a.id);
-      list.replaceChildren(...(ordered.length ? ordered.map((t) => {
-        const priority = taskPriority(t.labels);
+      list.replaceChildren(...(ordered.length ? ordered.map((task) => {
+        const priority = taskPriority(task.labels);
         const b = el('button', { type: 'button', class: 'task-row' },
-          el('span', { class: 'task-id', textContent: '#' + t.id }), el('span', { class: 'task-title', textContent: t.title }),
-          el('small', { textContent: [...(priority ? [priority] : []), t.status + (t.taken_by ? ' ' + t.taken_by : ''), ...t.labels.filter(label => !taskPriority([label]))].join(' · ') }));
-        b.onclick = () => open(t.id);
+          el('span', { class: 'task-id', textContent: '#' + task.id }), el('span', { class: 'task-title', textContent: task.title }),
+          el('small', { textContent: [...(priority ? [priority] : []), word(task.status) + (task.taken_by ? ' ' + task.taken_by : ''), ...task.labels.filter(label => !taskPriority([label])).map(word)].join(' · ') }));
+        b.onclick = () => open(task.id);
         return b;
-      }) : [el('p', { class: 'muted', textContent: 'No tasks.' })]));
+      }) : [el('p', { class: 'muted', textContent: t('No tasks.') })]));
     } catch (e) { list.textContent = String((e as Error).message); }
   }
 
   async function open(id: number) {
-    const t = await api<TaskView>('/' + id);
-    const status = el('select', {}, ...STATUSES.map((s) => el('option', { value: s, textContent: s, selected: s === t.status })));
+    const task = await api<TaskView>('/' + id);
+    const status = el('select', {}, ...STATUSES.map((s) => el('option', { value: s, textContent: word(s), selected: s === task.status })));
     status.onchange = async () => { await api('/' + id, { method: 'PATCH', body: { status: status.value } }); await open(id); await refresh(); };
-    const currentPriority = taskPriority(t.labels);
+    const currentPriority = taskPriority(task.labels);
     const editPriority = prioritySelect('task-detail-priority', currentPriority);
     const priorityError = el('div', { class: 'task-message bad', role: 'alert' });
     editPriority.onchange = async () => {
@@ -189,50 +203,50 @@ async function mount(): Promise<void> {
         priorityError.textContent = (e as Error).message;
       } finally { editPriority.disabled = false; }
     };
-    const note = el('input', { type: 'text', placeholder: 'Add a note, Enter to save' });
+    const note = el('input', { type: 'text', placeholder: t('Add a note, Enter to save') });
     note.onkeydown = async (ev) => {
       if (ev.key !== 'Enter' || !note.value.trim()) return;
       ev.preventDefault(); ev.stopPropagation();
       await api('/' + id, { method: 'PATCH', body: { note: note.value } }); await open(id);
     };
-    const mine = new Set(t.labels);
-    const labelChips = [...new Set([...LABELS, ...t.labels.filter(label => !taskPriority([label]))])].map((l) => el('button', { type: 'button', class: 'chip' + (mine.has(l) ? ' on' : ''), textContent: l, ariaPressed: String(mine.has(l)) }));
+    const mine = new Set(task.labels);
+    const labelChips = [...new Set([...LABELS, ...task.labels.filter(label => !taskPriority([label]))])].map((l) => el('button', { type: 'button', class: 'chip' + (mine.has(l) ? ' on' : ''), value: l, textContent: word(l), ariaPressed: String(mine.has(l)) }));
     for (const c of labelChips) c.onclick = async () => {
-      const l = c.textContent ?? '';
+      const l = c.value;
       if (mine.has(l)) mine.delete(l); else mine.add(l);
       await api('/' + id, { method: 'PATCH', body: { labels: [...mine] } }); await open(id); await refresh();
     };
-    const back = el('button', { type: 'button', textContent: '← List' });
+    const back = el('button', { type: 'button', textContent: t('← List') });
     back.onclick = () => { detail.classList.add('hidden'); list.classList.remove('hidden'); form.classList.remove('hidden'); };
-    detail.replaceChildren(back, el('h3', { textContent: `#${t.id} ${t.title}` }),
-      el('div', { class: 'task-meta', textContent: `${fmt(t.created)} by ${t.by}` }),
+    detail.replaceChildren(back, el('h3', { textContent: `#${task.id} ${task.title}` }),
+      el('div', { class: 'task-meta', textContent: t('{when} by {name}', { when: fmt(task.created), name: task.by }) }),
       el('div', { class: 'chips task-labels' }, ...labelChips),
-      el('label', {}, 'Status ', status),
-      el('label', {}, 'Priority ', editPriority), priorityError,
-      ...(t.anchor ? [el('div', { class: 'task-meta', textContent: describeAnchor(t.anchor) })] : []),
-      ...(t.sketch ? [el('div', { class: 'task-meta', textContent: t.sketch })] : []),
-      ...(t.body ? [el('p', { class: 'task-text', textContent: t.body })] : []),
-      ...(t.context ? [el('pre', { class: 'task-context', textContent: JSON.stringify(t.context) })] : []),
-      ...t.attachments.map((a) => el('a', { href: '/api/tasks/' + a, target: '_blank' }, el('img', { src: '/api/tasks/' + a, alt: 'screenshot', class: 'task-shot' }))),
-      el('h4', { textContent: 'Log' }),
-      ...t.log.map((e) => el('div', { class: 'task-log' }, el('small', { textContent: `${fmt(e.time)} ${e.author}` }), el('div', { textContent: e.text }))),
+      el('label', {}, t('Status') + ' ', status),
+      el('label', {}, t('Priority') + ' ', editPriority), priorityError,
+      ...(task.anchor ? [el('div', { class: 'task-meta', textContent: anchorText(task.anchor) })] : []),
+      ...(task.sketch ? [el('div', { class: 'task-meta', textContent: task.sketch })] : []),
+      ...(task.body ? [el('p', { class: 'task-text', textContent: task.body })] : []),
+      ...(task.context ? [el('pre', { class: 'task-context', textContent: JSON.stringify(task.context) })] : []),
+      ...task.attachments.map((a) => el('a', { href: '/api/tasks/' + a, target: '_blank' }, el('img', { src: '/api/tasks/' + a, alt: t('screenshot'), class: 'task-shot' }))),
+      el('h4', { textContent: t('Log') }),
+      ...task.log.map((e) => el('div', { class: 'task-log' }, el('small', { textContent: `${fmt(e.time)} ${e.author}` }), el('div', { textContent: e.text }))),
       note);
     detail.classList.remove('hidden'); list.classList.add('hidden'); form.classList.add('hidden');
   }
 
   form.onsubmit = async (ev) => {
     ev.preventDefault();
-    if (!title.value.trim()) { say('A title is needed.', true); return; }
-    add.disabled = true; say('Saving…');
+    if (!title.value.trim()) { say(t('A title is needed.'), true); return; }
+    add.disabled = true; say(t('Saving…'));
     try {
       const annotations = marks.payload();
       const context = captureContext();
       const screenshot = shot.checked ? await captureViewport().catch(() => null) : null;
       const created = await api<TaskView>('', { method: 'POST', body: {
-        title: title.value, body: body.value, priority: priority.value || null, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.textContent),
+        title: title.value, body: body.value, priority: priority.value || null, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.value),
         ...annotations, ...(ctxBox.checked ? { context } : annotations.anchor ? { context: { house: context.house } } : {}), ...(screenshot ? { screenshot } : {}),
       } });
-      title.value = ''; body.value = ''; priority.value = ''; marks.restore(); clearDraft(); say(`Added #${created.id}.`);
+      title.value = ''; body.value = ''; priority.value = ''; marks.restore(); clearDraft(); say(t('Added #{id}.', { id: created.id }));
       await refresh();
     } catch (e) { say((e as Error).message, true); }
     finally { add.disabled = false; title.focus(); }
@@ -252,7 +266,7 @@ async function mount(): Promise<void> {
   // labels, priority and whether the drawer was open are kept in localStorage until the task is added.
   const DRAFT = 'home-studio:task-draft';
   const saveDraft = () => {
-    const d = { marks: marks.snapshot(), title: title.value, body: body.value, priority: priority.value || null, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.textContent),
+    const d = { marks: marks.snapshot(), title: title.value, body: body.value, priority: priority.value || null, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.value),
                 open: !drawer.classList.contains('hidden') };
     try {
       if (d.title || d.body || d.priority || d.labels.length || d.open || d.marks.draftHouse) localStorage.setItem(DRAFT, JSON.stringify(d));
@@ -273,11 +287,11 @@ async function mount(): Promise<void> {
       marks.restore(d.marks);
       priority.value = d.priority ?? '';
       title.value = d.title ?? ''; body.value = d.body ?? '';
-      for (const c of chips) if (d.labels?.includes(c.textContent ?? '')) { c.classList.add('on'); c.setAttribute('aria-pressed', 'true'); }
+      for (const c of chips) if (d.labels?.includes(c.value)) { c.classList.add('on'); c.setAttribute('aria-pressed', 'true'); }
       if (d.open || d.title || d.body || d.priority) {
         setOpen(true);
         title.value = d.title ?? ''; body.value = d.body ?? '';
-        if (d.title || d.body || d.priority) say('Draft restored after a reload.');
+        if (d.title || d.body || d.priority) say(t('Draft restored after a reload.'));
       }
     }
   } catch { /* a broken draft is ignored */ }

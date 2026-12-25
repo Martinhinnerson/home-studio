@@ -205,7 +205,7 @@ export class LiveSession {
     }
     this.dryBox.checked = dry.on;
     this.dryBox.disabled = dry.pinned;
-    ctl.append(h('label', { class: 'r', title: dry.pinned ? t('Dry run is fixed on by the page address') : t('Try the controls without sending anything to Home Assistant') }, this.dryBox, ' Dry run'));
+    ctl.append(h('label', { class: 'r', title: dry.pinned ? t('Dry run is fixed on by the page address') : t('Try the controls without sending anything to Home Assistant') }, this.dryBox, ' ' + t('Dry run')));
     if (this.notice) ctl.append(h('p', { class: 'render-live-notice', 'data-live': 'notice' }, this.notice));
     const last = this.log.at(-1);
     if (last) ctl.append(h('p', { class: `render-outcome o-${last.outcome}`, 'data-live': 'outcome', 'data-outcome': last.outcome },

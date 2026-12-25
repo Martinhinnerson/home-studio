@@ -14,7 +14,7 @@ import { Tool } from './tool-base.ts';
 import type { House, Wall } from '../core/spec.ts';
 import { faceSegmentAt, sideNormal, type FaceSegment, type FaceSide } from '../geom/face-segment.ts';
 import { analyzeWalls, type WallGraph } from '../geom/wall-graph.ts';
-import { t } from './i18n.ts';
+import { msg, t } from './i18n.ts';
 
 const RECENT_COLOURS = 'studio-recent-colours';
 const RECENT_LIMIT = 8;
@@ -32,6 +32,8 @@ function loadRecentColours(): string[] {
 }
 
 /** A wall face under the pointer: the wall, its side and how far along it (metres from `from`). */
+const SETS: Record<string, string> = { Linen: msg('Linen|colours'), Jewel: msg('Jewel|colours'), Grove: msg('Grove|colours'), Clay: msg('Clay|colours'), Mist: msg('Mist|colours'), Graphite: msg('Graphite|colours') };
+const SIDE: Record<string, string> = { left: msg('left|side'), right: msg('right|side'), n: msg('n|side'), s: msg('s|side'), e: msg('e|side'), w: msg('w|side') };
 interface FaceHit { wall: WallLine; side: FaceSide; t: number }
 
 /** The material showing on a face value at `t` metres along it: the last full-height band there, else the face's own. */
@@ -108,7 +110,7 @@ export class PaintTool extends Tool {
     const picker = palettePicker(this.ed, { onPick: (id, colour) => { this.take(id, colour.name ?? colour.code); } });
     el.querySelector('.palettes')!.before(picker.el);
     const buttons = new Map<string, HTMLButtonElement>();
-    for (const [name, colours] of Object.entries({
+    for (const [english, colours] of Object.entries({
       Linen: ['#f6f3eb', '#e9dfce', '#d2bd9f', '#b09a80', '#665649'],
       Jewel: ['#f3e5c7', '#166560', '#ae394b', '#eab342', '#263e48'],
       Grove: ['#e9eadb', '#bbc7af', '#758568', '#485b47', '#293d36'],
@@ -118,6 +120,7 @@ export class PaintTool extends Tool {
     })) {
       const row = document.createElement('fieldset');
       const legend = document.createElement('legend');
+      const name = t(SETS[english]!);
       legend.textContent = name;
       row.append(legend);
       for (const colour of colours) {
@@ -228,7 +231,9 @@ export class PaintTool extends Tool {
     const c = changes[0] ?? {};
     this.lastPainted = { src: h.wall.src, side: h.side, a: c.a, b: c.b, whole: !!c.whole };
     this.ed.select(this.ed.selectionFrom({ src: h.wall.src }));
-    this.ed.toast(`${h.wall.src}: ${h.side} ${c.whole ? 'face' : `${displayUnits() === 'm' ? `${(+c.a).toFixed(2)}–${(+c.b).toFixed(2)} m` : `${showLength(+c.a)}–${showLength(+c.b)}`}`} = ${this.material}`);
+    const range = displayUnits() === 'm' ? `${(+c.a).toFixed(2)}–${(+c.b).toFixed(2)} m` : `${showLength(+c.a)}–${showLength(+c.b)}`;
+    const said = { wall: h.wall.src, side: SIDE[h.side] ? t(SIDE[h.side]!) : h.side, material: this.material };
+    this.ed.toast(c.whole ? t('{wall}: {side} face = {material}', said) : t('{wall}: {side} {range} = {material}', { ...said, range }));
   }
 
   sampleAt(ev: PointerEvent): void {

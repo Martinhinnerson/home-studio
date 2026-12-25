@@ -203,7 +203,7 @@ export class RoomTool extends Tool {
         g.add(marker(this.at3(l.at, 0.05), ERROR, Math.max(0.04, this.tol(5))));
       }
       this.ov.set('room-find-gap', g);
-      (e.leaks ?? []).slice(0, 4).forEach((l, k) => this.ov.tag('room-find-gap-' + k, `gap ${showLength(l.width)}`, this.at3(l.at, 0.1), 'error'));
+      (e.leaks ?? []).slice(0, 4).forEach((l, k) => this.ov.tag('room-find-gap-' + k, t('gap {length}', { length: showLength(l.width) }), this.at3(l.at, 0.1), 'error'));
       this.ov.tag('room-find-tag', t('the walls round here leak'), this.at3(p, 0.1), 'error');
     } else {
       this.ov.tag('room-find-tag', null);

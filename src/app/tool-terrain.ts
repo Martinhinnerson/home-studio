@@ -81,7 +81,7 @@ export class TerrainTool extends Tool {
       kind.value = this.mode;
       el.querySelector<HTMLElement>('#terrain-ring-l')!.hidden = this.mode !== 'line';
       const hint = document.getElementById('hint');
-      if (hint) { hint.textContent = this.hint + ' Space-drag pans.'; hint.title = hint.textContent; }
+      if (hint) { hint.textContent = this.hint + ' ' + t('Space-drag pans.'); hint.title = hint.textContent; }
     };
     const choose = (m: TerrainMode) => { this.mode = m; this.placed = null; if (this.pts.length) this.drop(); sync(); this.preview(); };
     h.value = String(this.height);

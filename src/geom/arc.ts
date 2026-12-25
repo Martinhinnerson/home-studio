@@ -152,24 +152,42 @@ export function arcPieces(w: Wall, tol = 0.02): Wall[] {
 /** Every wall of a list with the curved ones as their chord pieces. */
 export const flatWalls = (walls: readonly Wall[], tol = 0.02): Wall[] => walls.flatMap((w) => arcPieces(w, tol));
 
-/** A room edge from p to q that runs along a curved wall's chord (from .. to: both chord ends within `reach`
- *  of the edge's line and between its ends, parallel to it): the points the edge takes instead, from p to
- *  q without p and q, the arc at the edge's own distance off the centre line; null when it is not along it. */
-export function edgeAlongArc(arc: WallArc, from: P2, to: P2, p: P2, q: P2, reach: number, tol = 0.005): P2[] | null {
-  const ex = q[0] - p[0], ey = q[1] - p[1], el = Math.hypot(ex, ey);
+/** A room edge from p to q that runs along a curved wall's chord (from .. to, within `reach` of its line): the
+ *  points it takes instead between its ends, the arc at the edge's own distance off the centre line. An end
+ *  part-way along the chord (another wall ends on the curve there, #542) moves to the arc along the room's side
+ *  there: `prev` → p, or q → `next`; the new ends are given. Null when the edge is not along the chord. */
+export function edgeAlongArc(arc: WallArc, from: P2, to: P2, p: P2, q: P2, prev: P2, next: P2, reach: number, tol = 0.005): { pts: P2[]; p?: P2; q?: P2 } | null {
+  const el = Math.hypot(q[0] - p[0], q[1] - p[1]);
   if (el < 1e-6) return null;
-  const ux = ex / el, uy = ey / el;
-  const along = (r: P2) => (r[0] - p[0]) * ux + (r[1] - p[1]) * uy;
-  const across = (r: P2) => -(r[0] - p[0]) * uy + (r[1] - p[1]) * ux;
+  const e: P2 = [(q[0] - p[0]) / el, (q[1] - p[1]) / el];
+  const along = (r: P2) => (r[0] - p[0]) * e[0] + (r[1] - p[1]) * e[1];
+  const across = (r: P2) => -(r[0] - p[0]) * e[1] + (r[1] - p[1]) * e[0];
   if (Math.abs(across(from)) > reach + 1e-6 || Math.abs(across(to)) > reach + 1e-6) return null;
-  const sa = along(from), sb = along(to);
-  if (Math.min(sa, sb) < -reach - 1e-6 || Math.max(sa, sb) > el + reach + 1e-6) return null;
+  const sa = along(from), sb = along(to), lo = Math.min(sa, sb), hi = Math.max(sa, sb);
+  if (Math.min(hi, el) - Math.max(lo, 0) < 0.1) return null;          // beside the wall, not along it
   // the edge's distance off the centre line, to the chord's left
   const cx = to[0] - from[0], cy = to[1] - from[1], cl = Math.hypot(cx, cy);
   const v = ((p[0] - from[0]) * -cy + (p[1] - from[1]) * cx) / cl;
   if (Math.abs(v) > reach + 1e-6) return null;
-  const pts = sa < sb ? arcPolyline(arc, 0, arc.length, v, tol) : arcPolyline(arc, arc.length, 0, v, tol);
-  return pts.filter((r) => Math.hypot(r[0] - p[0], r[1] - p[1]) > 0.02 && Math.hypot(r[0] - q[0], r[1] - q[1]) > 0.02);
+  /** Where the room's side from `far` to its corner c meets the arc (metres along it), going on or cut short. */
+  const meet = (far: P2, c: P2): number | null => {
+    let d: P2 = [c[0] - far[0], c[1] - far[1]];
+    const l = Math.hypot(...d);
+    d = l < 1e-6 || Math.abs(d[0] * e[1] - d[1] * e[0]) < 0.2 * l ? [-e[1], e[0]] : [d[0] / l, d[1] / l];
+    const r = arc.radius + (arc.sweep < 0 ? v : -v), m = (arc.centre[0] - c[0]) * d[0] + (arc.centre[1] - c[1]) * d[1];
+    const off2 = (c[0] + d[0] * m - arc.centre[0]) ** 2 + (c[1] + d[1] * m - arc.centre[1]) ** 2;
+    if (off2 > r * r) return null;
+    const h = Math.sqrt(r * r - off2);
+    return [m - h, m + h].filter((s) => s > -l).sort((a, b) => Math.abs(a) - Math.abs(b))
+      .map((s) => arcLocal(arc, [c[0] + d[0] * s, c[1] + d[1] * s])).find((a) => Math.abs(a.v - v) < 0.01 && a.u >= 0 && a.u <= arc.length)?.u ?? null;
+  };
+  const inP = lo < -reach - 1e-6, inQ = hi > el + reach + 1e-6, back = sa > sb;       // an end part-way; the arc runs against the edge
+  const uP = inP ? meet(prev, p) : back ? arc.length : 0, uQ = inQ ? meet(next, q) : back ? 0 : arc.length;
+  if (uP === null || uQ === null || (back ? uP <= uQ : uQ <= uP)) return null;
+  const ends = { ...(inP ? { p: arcPoint(arc, uP, v) } : {}), ...(inQ ? { q: arcPoint(arc, uQ, v) } : {}) };
+  const a = ends.p ?? p, b = ends.q ?? q;
+  const pts = arcPolyline(arc, uP, uQ, v, tol).filter((r) => Math.hypot(r[0] - a[0], r[1] - a[1]) > 0.02 && Math.hypot(r[0] - b[0], r[1] - b[1]) > 0.02);
+  return { pts, ...ends };
 }
 
 /** Sample count helper for tests and drawings: the arc's sweep in degrees, unsigned. */

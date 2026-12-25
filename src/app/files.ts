@@ -31,7 +31,7 @@ export const canPickDir = typeof w.showDirectoryPicker === 'function';
 
 const noFiles: ReadFile = async (p) => { throw new Error(`no folder to read ${p} from: open the house's folder`); };
 
-const YAML_TYPES = [{ description: 'House file', accept: { 'text/yaml': ['.yaml', '.yml'] } }];
+const YAML_TYPES = [{ description: t('House file'), accept: { 'text/yaml': ['.yaml', '.yml'] } }];
 
 // Compare actual YAML, so same-size changes and timestamp quirks are handled.
 const baselines = new WeakMap<FileSystemFileHandle, string>();
@@ -281,7 +281,7 @@ export async function openArchive(): Promise<{ text: string; source: Source } | 
   let file: File | null = null;
   if (canPick) {
     try {
-      const [handle] = await w.showOpenFilePicker({ types: [{ description: 'Home Studio project', accept: { 'application/zip': [ARCHIVE_EXT] } }], multiple: false });
+      const [handle] = await w.showOpenFilePicker({ types: [{ description: t('Home Studio project'), accept: { 'application/zip': [ARCHIVE_EXT] } }], multiple: false });
       file = await handle.getFile();
     } catch (e) {
       if ((e as Error).name === 'AbortError') return null;

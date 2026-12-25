@@ -256,7 +256,7 @@ export class OpeningTool extends Tool {
       const flip = e.shiftKey ? 'swing' : 'hinge';
       if (this.commit([{ op: 'opening.set', opening: `${sel.src}.openings[${sel.j}]`, flip: [flip] }])) {
         this.ed.select(this.ed.openingSel(sel.src, sel.j));
-        this.ov.note(flip === 'hinge' ? 'hinge flipped' : 'swing flipped', 'info', 2000);
+        this.ov.note(flip === 'hinge' ? t('hinge flipped') : t('swing flipped'), 'info', 2000);
       }
       return true;
     }

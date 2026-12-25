@@ -9,10 +9,28 @@ import type { Editor } from './editor.ts';
 import { revisionOf } from './proposal-review.ts';
 import { planePoint, startAt } from './task-marks.ts';
 import { cameraNow, moveCamera } from './views-camera.ts';
+import { lang, msg, t } from './i18n.ts';
 
 type Draft = { kind: AnnotationKind; floor: string; points: P3[]; surface: Surface; pointer: number };
 const SVG = 'http://www.w3.org/2000/svg';
 const COLOR = '#2457c5';
+const KINDS = [['circle', msg('Circle'), msg('Draw a circle on the model')], ['arrow', msg('Arrow'), msg('Draw an arrow on the model')], ['note', msg('Note'), msg('Draw a note on the model')]] as const;
+/** A number as the page writes it, to the centimetre. */
+const num = (x: number) => (Math.round(x * 100) / 100 + 0).toLocaleString(lang, { maximumFractionDigits: 2, useGrouping: false });
+/** describeShape and describeTarget (tasks/annotations.ts) in the page's language; agents read theirs in English. */
+function shapeText(a: Annotation): string {
+  if (lang === 'en') return describeShape(a);
+  const [p, q] = a.points, at = { x: num(p[0]), y: num(p[1]), z: num(p[2]), floor: a.floor };
+  if (a.kind === 'circle') return t('circle r {r} m at x {x}, y {y}, z {z} [{floor}]', { ...at, r: num(Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2])) });
+  if (a.kind === 'arrow') return t('arrow from x {x}, y {y}, z {z} to x {x2}, y {y2}, z {z2} [{floor}]', { ...at, x2: num(q[0]), y2: num(q[1]), z2: num(q[2]) });
+  return t('note at x {x}, y {y}, z {z} [{floor}]', at);
+}
+function targetText(s: TargetState): string {
+  if (lang === 'en') return describeTarget(s);
+  if (!('now' in s)) return s.status === 'missing' ? t('{ref}: no longer there', { ref: s.ref }) : t('{ref}: more than one thing could be meant', { ref: s.ref });
+  const name = s.now !== s.ref ? t('{now} (was {ref})', { now: s.now, ref: s.ref }) : s.now;
+  return s.status === 'changed' ? t('{what}: changed since', { what: name }) : name;
+}
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]) => {
   const e = document.createElement(tag);
@@ -50,18 +68,18 @@ export function mountAnnotations(ed: Editor, drawer: HTMLElement, house: () => s
   const vp = ed.vp, studio = () => (window as any).studio ?? {};
   const layer = el('div', { class: 'annotation-marks' });
   vp.el.append(layer);
-  const text = el('textarea', { id: 'annotation-text', rows: 2, maxLength: 1000, placeholder: 'Instruction for an agent, then draw where (optional for circles and arrows)' }) as HTMLTextAreaElement;
-  const buttons = (['circle', 'arrow', 'note'] as const).map((k) => el('button', { type: 'button', textContent: k[0].toUpperCase() + k.slice(1), title: `Draw a ${k} on the model` }) as HTMLButtonElement);
+  const text = el('textarea', { id: 'annotation-text', rows: 2, maxLength: 1000, placeholder: t('Instruction for an agent, then draw where (optional for circles and arrows)') }) as HTMLTextAreaElement;
+  const buttons = KINDS.map(([, label, title]) => el('button', { type: 'button', textContent: t(label), title: t(title) }) as HTMLButtonElement);
   const message = el('div', { class: 'task-message', role: 'status' });
   const list = el('div', { class: 'annotation-list' });
-  const section = el('section', { class: 'annotations' }, el('h4', { textContent: 'Instructions for agents' }), text,
+  const section = el('section', { class: 'annotations' }, el('h4', { textContent: t('Instructions for agents') }), text,
     el('div', { class: 'task-mark-controls' }, ...buttons), message, list);
   const cancel = el('button', { type: 'button', class: 'task-mark-cancel', hidden: true }) as HTMLButtonElement;
   vp.el.append(cancel);
 
   let items: Annotation[] = [], states = new Map<string, TargetState[]>(), key = '', generation = 0;
   let mode: AnnotationKind | null = null, draft: Draft | null = null;
-  const say = (t: string, bad = false) => { message.textContent = t; message.classList.toggle('bad', bad); };
+  const say = (text: string, bad = false) => { message.textContent = text; message.classList.toggle('bad', bad); };
   const revision = () => { try { return ed.doc ? revisionOf(ed.doc.toString()) : ''; } catch { return ''; } };
 
   // ---- drawing on the view ----------------------------------------------------------------------------------
@@ -82,7 +100,7 @@ export function mountAnnotations(ed: Editor, drawer: HTMLElement, house: () => s
     }
     if (!label) return;
     const [x, y] = kind === 'circle' ? vp.toScreen(points[0]) : pts[0];   // a circle's centre, an arrow's tail
-    const b = el('button', { type: 'button', textContent: label.text, title: 'Show this instruction' }) as HTMLButtonElement;
+    const b = el('button', { type: 'button', textContent: label.text, title: t('Show this instruction') }) as HTMLButtonElement;
     Object.assign(b.style, { left: x + 'px', top: y + 'px', background: color });
     if (label.onclick) b.onclick = label.onclick; else b.disabled = true;
     layer.append(b);
@@ -109,15 +127,15 @@ export function mountAnnotations(ed: Editor, drawer: HTMLElement, house: () => s
   }
   cancel.onclick = stop;
   buttons.forEach((b, i) => b.onclick = () => {
-    if (!ed.ready) return ed.toast('Open a house and wait for it to load.');
-    if (!house()) return ed.toast('Instructions are saved beside a served house: open one with ?example=.');
-    const kind = (['circle', 'arrow', 'note'] as const)[i];
-    if (kind === 'note' && !text.value.trim()) { say('Write the note first.', true); text.focus(); return; }
+    if (!ed.ready) return ed.toast(t('Open a house and wait for it to load.'));
+    if (!house()) return ed.toast(t('Instructions are saved beside a served house: open one with ?example=.'));
+    const kind = KINDS[i]![0];
+    if (kind === 'note' && !text.value.trim()) { say(t('Write the note first.'), true); text.focus(); return; }
     mode = kind;
     drawer.classList.add('hidden');
     layer.classList.add('drawing');
     cancel.hidden = false;
-    cancel.textContent = (kind === 'note' ? 'Click where' : kind === 'circle' ? 'Drag from the centre' : 'Drag from tail to head') + ' · Cancel (Esc)';
+    cancel.textContent = kind === 'note' ? t('Click where · Cancel (Esc)') : kind === 'circle' ? t('Drag from the centre · Cancel (Esc)') : t('Drag from tail to head · Cancel (Esc)');
   });
   document.addEventListener('keydown', (ev) => {
     if (!mode) return;
@@ -161,7 +179,7 @@ export function mountAnnotations(ed: Editor, drawer: HTMLElement, house: () => s
         camera: cameraNow(vp), view: vp.mode === 'plan' ? 'plan' : 'floor', revision: revision(), ...pinned,
       } });
       text.value = '';
-      say(`Saved ${a.id}${a.targets.length ? ' on ' + a.targets.map((t) => t.label).join(', ') : ''}.`);
+      say(a.targets.length ? t('Saved {id} on {targets}.', { id: a.id, targets: a.targets.map((x) => x.label).join(', ') }) : t('Saved {id}.', { id: a.id }));
       await refresh();
     } catch (e) { say((e as Error).message, true); }
   }
@@ -181,18 +199,18 @@ export function mountAnnotations(ed: Editor, drawer: HTMLElement, house: () => s
     goTo(a);
     const st = resolveTargets(ed.raw, a);
     states.set(a.id, st);
-    const found = st.find((t): t is Extract<TargetState, { now: string }> => t.status === 'ok' || t.status === 'changed');
-    const gone = st.filter((t) => t.status === 'missing' || t.status === 'ambiguous');
+    const found = st.find((x): x is Extract<TargetState, { now: string }> => x.status === 'ok' || x.status === 'changed');
+    const gone = st.filter((x) => x.status === 'missing' || x.status === 'ambiguous');
     let said = '';
     if (!camera && found) {
       const sel = ed.selectionFrom({ uid: found.now }) ?? ed.selectionFrom({ src: found.now });
-      if (sel) { ed.select(sel); if (studio().fitSelection?.()) said = `${a.id}: framed ${found.now}.`; }
+      if (sel) { ed.select(sel); if (studio().fitSelection?.()) said = t('{id}: framed {target}.', { id: a.id, target: found.now }); }
     }
     if (!said) {
       moveCamera(vp, a.camera, null);
-      said = `${a.id}: the camera it was drawn from.`;
+      said = t('{id}: the camera it was drawn from.', { id: a.id });
     }
-    if (gone.length) said += ' ' + gone.map(describeTarget).join('; ') + ' Not retargeted.';
+    if (gone.length) said += ' ' + gone.map(targetText).join('; ') + ' ' + t('Not retargeted.');
     say(said, gone.length > 0);
     renderList();
     return said;
@@ -209,21 +227,21 @@ export function mountAnnotations(ed: Editor, drawer: HTMLElement, house: () => s
     const rev = revision();
     list.replaceChildren(...(items.length ? items.map((a) => {
       const st = states.get(a.id) ?? [];
-      const bad = st.filter((t) => t.status === 'missing' || t.status === 'ambiguous');
-      const where = st.length ? st.map(describeTarget).join('; ') : 'no target';
-      const showB = el('button', { type: 'button', textContent: 'Show', title: 'Frame its target' }) as HTMLButtonElement;
+      const bad = st.filter((x) => x.status === 'missing' || x.status === 'ambiguous');
+      const where = st.length ? st.map(targetText).join('; ') : t('no target');
+      const showB = el('button', { type: 'button', textContent: t('Show'), title: t('Frame its target') }) as HTMLButtonElement;
       showB.onclick = () => show(a);
-      const camB = el('button', { type: 'button', textContent: 'View', title: 'The camera it was drawn from' }) as HTMLButtonElement;
+      const camB = el('button', { type: 'button', textContent: t('View'), title: t('The camera it was drawn from') }) as HTMLButtonElement;
       camB.onclick = () => show(a, true);
-      const doneB = el('button', { type: 'button', textContent: a.status === 'done' ? 'Reopen' : 'Done' }) as HTMLButtonElement;
+      const doneB = el('button', { type: 'button', textContent: a.status === 'done' ? t('Reopen') : t('Done') }) as HTMLButtonElement;
       doneB.onclick = () => setStatus(a, a.status === 'done' ? 'open' : 'done');
-      const delB = el('button', { type: 'button', textContent: '✕', title: 'Remove', ariaLabel: `Remove ${a.id}` }) as HTMLButtonElement;
-      delB.onclick = () => { if (confirm(`Remove ${a.id}?`)) void setStatus(a, 'delete'); };
+      const delB = el('button', { type: 'button', textContent: '✕', title: t('Remove'), ariaLabel: t('Remove {name}', { name: a.id }) }) as HTMLButtonElement;
+      delB.onclick = () => { if (confirm(t('Remove {name}?', { name: a.id }))) void setStatus(a, 'delete'); };
       return el('div', { class: 'annotation-row' + (a.status === 'done' ? ' done' : '') + (bad.length ? ' gone' : '')},
-        el('div', {}, el('strong', { textContent: a.id + ' ' }), a.text || '(no text)'),
-        el('small', { textContent: `${describeShape(a)} · ${where}${a.revision !== rev ? ' · drawn on an earlier revision' : ''}` }),
+        el('div', {}, el('strong', { textContent: a.id + ' ' }), a.text || t('(no text)')),
+        el('small', { textContent: `${shapeText(a)} · ${where}${a.revision !== rev ? ' · ' + t('drawn on an earlier revision') : ''}` }),
         el('div', { class: 'task-mark-controls' }, showB, camB, doneB, delB));
-    }) : [el('p', { class: 'muted', textContent: 'No instructions for this house.' })]));
+    }) : [el('p', { class: 'muted', textContent: t('No instructions for this house.') })]));
   }
 
   function resolveAll() {

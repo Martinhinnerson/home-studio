@@ -5,6 +5,7 @@ import { evalLength } from '../core/length-expr.ts';
 // A number without a unit is in the units the person chose (#474); `defaultUnit` fixes it, as commands do ('m').
 import { bareSum, displayUnits, imperial, parseFeetInches, showLength } from '../core/display-units.ts';
 import { formatLength, parseLength, type ParseOptions, type ParseResult } from '../core/units.ts';
+import { t } from './i18n.ts';
 
 export function lengthInput(text: string, opts: ParseOptions = {}): ParseResult {
   const feet = parseFeetInches(text), units = displayUnits();
@@ -22,9 +23,9 @@ export function lengthInput(text: string, opts: ParseOptions = {}): ParseResult 
 
 /** The limits, said in the units shown. */
 function within(m: number, opts: ParseOptions): ParseResult {
-  if (m < 0 && !opts.signed) return { ok: false, code: 'negative', message: 'a negative length is not allowed here' };
+  if (m < 0 && !opts.signed) return { ok: false, code: 'negative', message: t('a negative length is not allowed here') };
   const min = opts.min ?? -1000, max = opts.max ?? 1000;
-  if (m < min || m > max) return { ok: false, code: 'out-of-range', message: `${showLength(m, formatLength)} is outside ${showLength(min, formatLength)} .. ${showLength(max, formatLength)}` };
+  if (m < min || m > max) return { ok: false, code: 'out-of-range', message: t('{length} is outside {min} .. {max}', { length: showLength(m, formatLength), min: showLength(min, formatLength), max: showLength(max, formatLength) }) };
   return { ok: true, metres: m, unit: null };
 }
 
@@ -39,9 +40,9 @@ function metric(text: string, opts: ParseOptions): ParseResult {
   // keep parseLength's words where the text was not an attempt at a sum
   if (!r.ok) return /[+*/()'"]|\d\s*-/.test(s) ? { ok: false, code: r.code === 'unknown-unit' ? 'unknown-unit' : 'syntax', message: r.message } : one;
   const m = r.metres;
-  if (m < 0 && !opts.signed) return { ok: false, code: 'negative', message: 'a negative length is not allowed here' };
-  if (unitless && Math.abs(m) > (opts.ambiguousAbove ?? 50)) return { ok: false, code: 'ambiguous-unit', message: `"${text}" is ambiguous: write the unit (cm, mm or m)` };
+  if (m < 0 && !opts.signed) return { ok: false, code: 'negative', message: t('a negative length is not allowed here') };
+  if (unitless && Math.abs(m) > (opts.ambiguousAbove ?? 50)) return { ok: false, code: 'ambiguous-unit', message: t('"{text}" is ambiguous: write the unit (cm, mm or m)', { text }) };
   const min = opts.min ?? -1000, max = opts.max ?? 1000;
-  if (m < min || m > max) return { ok: false, code: 'out-of-range', message: `${formatLength(m)} is outside ${formatLength(min)} .. ${formatLength(max)}` };
+  if (m < min || m > max) return { ok: false, code: 'out-of-range', message: t('{length} is outside {min} .. {max}', { length: formatLength(m), min: formatLength(min), max: formatLength(max) }) };
   return { ok: true, metres: m, unit: null };
 }

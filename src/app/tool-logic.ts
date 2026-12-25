@@ -48,7 +48,7 @@ export function parseDraft(text: string, from: P, toward: P | null): Draft {
     for (let i = 0; i < flat.length; i += 2) {
       const axis = flat[i].toLowerCase().replace(/^d/, '');
       if (axis !== 'x' && axis !== 'y') return { ok: false, message: t('"{word}": use x and y, as in x 2 y 1', { word: flat[i]! }) };
-      if (d[axis] !== undefined) return { ok: false, message: `${axis} given twice` };
+      if (d[axis] !== undefined) return { ok: false, message: t('{axis} given twice', { axis }) };
       if (flat[i + 1] === undefined) return { ok: false, message: t('{axis} needs a distance', { axis: axis! }) };
       const v = lengthInput(flat[i + 1], { signed: true });
       if (!v.ok) return { ok: false, message: `${axis}: ${v.message}` };
