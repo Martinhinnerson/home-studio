@@ -2,6 +2,7 @@
 //  - floating: a thing whose bottom is more than 2 cm above its floor with nothing under it (another thing, a
 //    block) and no wall within 6 cm to hang on, and not hung from the ceiling (top near the ceiling, `mount: ceiling`). Lamps and devices hang by design and are left out.
 //  - clipping: two things that collide (not stacked, tucked or touching), or a thing inside a wall, beyond 3 cm.
+import { areaRaw, showLength } from '../display-units.ts';
 import type { Floor, House, Item } from '../spec.ts';
 import { bodyPenetration, comparePair, findPairs, footprint, floorScene, overlapArea, penetration, wallDistances, wallIntrusions, type Body, type BodyOptions, type Poly } from '../../geom/clearance.ts';
 import { openingSpan, wallFrame } from '../../geom/openings.ts';
@@ -86,7 +87,7 @@ export function itemFindings(house: House, opts: BodyOptions = {}): Finding[] {
       const severity = sure(gap >= 0.3 ? 'high' : gap >= 0.05 ? 'medium' : 'low', [b]);
       out.push(finding('floating', severity, gap, {
         ref: b.id, place: b.src !== b.id ? b.src : undefined, floor: f.id, ids: [b.id], uids: [b.uid],
-        reason: `${b.type} floats ${Math.round(gap * 100)} cm above ${under ? 'what is under it' : 'the floor'} with nothing under it${guessNote([b])}`,
+        reason: `${b.type} floats ${showLength(gap, (v) => `${Math.round(v * 100)} cm`)} above ${under ? 'what is under it' : 'the floor'} with nothing under it${guessNote([b])}`,
         box: boxOf([b.shape], f.z + under, f.z + b.z1), group: `floating:${f.id}:${groupOf(b, items.get(b.uid))}`, interior: true,
       }));
     }
@@ -99,7 +100,7 @@ export function itemFindings(house: House, opts: BodyOptions = {}): Finding[] {
       const severity = sure(depth >= 0.15 ? 'high' : depth >= 0.06 ? 'medium' : 'low', [a, b]);
       out.push(finding('clipping', severity, depth, {
         ref: a.id, place: a.src !== a.id ? a.src : undefined, floor: f.id, ids: [a.id, b.id], uids: [a.uid, b.uid], what: b.id,
-        reason: `${a.type} ${a.id} and ${b.type} ${b.id} intersect by ${Math.round(depth * 100)} cm (${r3(overlapArea(a.shape, b.shape))} m² in plan)${guessNote([a, b])}`,
+        reason: `${a.type} ${a.id} and ${b.type} ${b.id} intersect by ${showLength(depth, (v) => `${Math.round(v * 100)} cm`)} (${areaRaw(r3(overlapArea(a.shape, b.shape)))} in plan)${guessNote([a, b])}`,
         box: boxOf([a.shape, b.shape], f.z + Math.min(a.z0, b.z0), f.z + Math.max(a.z1, b.z1)),
         group: `clipping:${f.id}:${groupOf(a, items.get(a.uid))}+${groupOf(b, items.get(b.uid))}`, interior: true,
       }));
@@ -112,7 +113,7 @@ export function itemFindings(house: House, opts: BodyOptions = {}): Finding[] {
         const severity = sure(w.depth >= 0.15 ? 'high' : w.depth >= 0.06 ? 'medium' : 'low', [b], true);
         out.push(finding('clipping', severity, w.depth, {
           ref: b.id, place: b.src !== b.id ? b.src : undefined, floor: f.id, ids: [b.id, w.wall.id], uids: [b.uid], what: w.wall.id,
-          reason: `${b.type} goes ${Math.round(w.depth * 100)} cm into wall ${w.wall.id}${guessNote([b], true)}`,
+          reason: `${b.type} goes ${showLength(w.depth, (v) => `${Math.round(v * 100)} cm`)} into wall ${w.wall.id}${guessNote([b], true)}`,
           box: boxOf([b.shape], f.z + b.z0, f.z + Math.max(b.z1, 1)), group: `clipping:${f.id}:${groupOf(b, items.get(b.uid))}+wall`, interior: true,
         }));
       }

@@ -1,6 +1,7 @@
 // home-studio capture <house.yaml> import <file>|list|confirm <id> [value]|adopt   (H2, #261, first slice)
 // Suggestions from a room-scan JSON or a measured-plan CSV become a #260 alternative `<house>.alts/capture-<date>.yaml`
 // (the suggestion set, with sources, confidences and confirmations, is its `capture:` block). Logic: core/capture-suggest.ts, io/capture-import.ts.
+import { lenRaw } from '../core/display-units.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
@@ -53,9 +54,9 @@ async function refresh(house: string, a: Alternative): Promise<{ set: CaptureSet
   return { set, measured };
 }
 
-const dimText = (d: Dim) => `${d.id} ${d.what.split('.')[1]} ${d.value} m${d.model !== null ? ` (house ${d.model}, ${d.delta! >= 0 ? '+' : ''}${d.delta})` : ''} ${d.confirmed ? `CONFIRMED ${d.confirmed.value} by ${d.confirmed.by}` : d.status}${d.reason && !d.confirmed ? ': ' + d.reason : ''}`;
+const dimText = (d: Dim) => `${d.id} ${d.what.split('.')[1]} ${lenRaw(d.value)}${d.model !== null ? ` (house ${d.model}, ${d.delta! >= 0 ? '+' : ''}${d.delta})` : ''} ${d.confirmed ? `CONFIRMED ${d.confirmed.value} by ${d.confirmed.by}` : d.status}${d.reason && !d.confirmed ? ': ' + d.reason : ''}`;
 export function describe(set: CaptureSet): string {
-  const lines = [`${set.file}: ${set.suggestions.length} suggestion(s), threshold ${set.threshold}, tolerance ${set.tolerance} m, floor${set.floors && set.floors.length > 1 ? 's ' + set.floors.join(', ') : ' ' + set.floor}`];
+  const lines = [`${set.file}: ${set.suggestions.length} suggestion(s), threshold ${set.threshold}, tolerance ${lenRaw(set.tolerance)}, floor${set.floors && set.floors.length > 1 ? 's ' + set.floors.join(', ') : ' ' + set.floor}`];
   for (const s of set.suggestions) {
     lines.push(`  ${s.id.padEnd(4)} ${s.action.padEnd(6)} ${s.label}  [${s.source.map((r) => `${basename(r.file)}:${r.kind}[${r.index}]`).join(', ')}] confidence ${s.confidence}`);
     for (const d of s.dims) if (d.status !== 'ok' || d.confirmed) lines.push(`         ${dimText(d)}`);
@@ -147,7 +148,7 @@ export async function runCapture(argv: string[]): Promise<number> {
       try { done = confirm(set, arg, value); } catch (e) { throw new CaptureError((e as Error).message); }
       await refresh(house, a);
       const p = pending(set);
-      show({ confirmed: done.map((d) => d.id), pending: p.map((d) => d.id) }, `confirmed ${done.map((d) => `${d.id} = ${d.confirmed!.value} m`).join(', ')}\n` + (p.length ? `${p.length} still need confirmation: ${p.map((d) => d.id).join(', ')}` : 'nothing needs confirmation: ready to adopt'));
+      show({ confirmed: done.map((d) => d.id), pending: p.map((d) => d.id) }, `confirmed ${done.map((d) => `${d.id} = ${lenRaw(d.confirmed!.value)}`).join(', ')}\n` + (p.length ? `${p.length} still need confirmation: ${p.map((d) => d.id).join(', ')}` : 'nothing needs confirmation: ready to adopt'));
     } else if (sub === 'adopt') {
       const a = await pick(house, flags.alt);
       const { set } = await refresh(house, a), p = pending(set);

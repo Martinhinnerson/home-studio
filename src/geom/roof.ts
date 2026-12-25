@@ -11,6 +11,7 @@
 // where they meet) and dormers (cut into the slope, with a front wall and a window). A roof that
 // joins another or has dormers is built from planar faces (roof-faces.ts); the others as before.
 
+import { lenText } from '../core/display-units.ts';
 import { Mesh, type V2, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import type { FloorBuild, SceneNode } from './scene.ts';
@@ -341,7 +342,7 @@ function hipDormers(c: Ctx, axis: 'x' | 'y'): [Dormer, DormerFrame][] {
     const need = Math.max(f.ve, f.holeEnd, f.end(ue[0]), f.end(ue[1]));
     const room = Math.min(f.uL - o - w0, w1 - (f.uR + o));
     if (need > room + 1e-6) {
-      throw new Error(`${d.src}: the dormer reaches ${need.toFixed(2)} m up the slope but only ${Math.max(0, room).toFixed(2)} m from the hip: move it towards the middle of the slope, or make it narrower or lower`);
+      throw new Error(`${d.src}: the dormer reaches ${lenText(need, 2)} up the slope but only ${lenText(Math.max(0, room), 2)} from the hip: move it towards the middle of the slope, or make it narrower or lower`);
     }
     return [d, f] as [Dormer, DormerFrame];
   });
@@ -541,7 +542,7 @@ function joinEnds(c: Ctx, axis: 'x' | 'y', u: number, z: number): { ext: [number
         const [x, y] = axis === 'x' ? [w, u] : [u, w];
         if (zTop(x, y) >= z) { ext[k] = w + dir * 0.02; return; }
       }
-      throw new Error(`${c.roof.src}.joins: its top (${(c.floor.z + z).toFixed(2)} m) is above '${t.roof.name}' all the way across: it cannot run into it`);
+      throw new Error(`${c.roof.src}.joins: its top (${lenText((c.floor.z + z), 2)}) is above '${t.roof.name}' all the way across: it cannot run into it`);
     });
   }
   if (ext[0] === null && ext[1] === null) {

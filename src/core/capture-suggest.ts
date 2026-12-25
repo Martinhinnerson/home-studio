@@ -4,13 +4,14 @@
 // tolerance are `tolerance` (confirmed by it). Adoption (a #260 alternative) is refused while any dimension still needs confirmation;
 // a confirmation is `capture confirm` or a guided measurement (#262) of the same target. Pure: no files here.
 import { basename } from 'node:path';
+import { defaultOpeningWidth } from './normalize.ts';
 import { DEFAULTS, ITEM_TYPES_FALLBACK } from './capture-defaults.ts';
 import { stableIdAt } from './stable-ids.ts';
 import { findMarked } from './certainty.ts';
 import type { Session } from './measure.ts';
 import type { Capture, CapOpening, CapWall, P2, Src } from '../io/capture-import.ts';
 import { centroid, inPoly, polyArea, roomName, wallLoops } from './capture-rooms.ts';
-import { showArea, showLength } from './display-units.ts';
+import { lenRaw, showArea, showLength } from './display-units.ts';
 
 export type DimWhat = 'wall.length' | 'opening.width' | 'opening.height' | 'opening.sill' | 'opening.offset' | 'object.size' | 'floor.height';
 export interface Dim {
@@ -118,8 +119,8 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
     const dim: Dim = { id, what, value: r3(value), model: model === null ? null : r3(model), delta, status: 'ok', ...(target ? { target } : {}) };
     const mag = model === null ? Infinity : Math.max(Math.abs(delta!), shift ?? 0);   // how far it is from the house
     if (mag > 0.005 && needs(conf)) { dim.status = 'needs_confirmation'; dim.reason = `confidence ${conf} is below ${threshold}`; }
-    else if (mag > tol && mag !== Infinity) { dim.status = 'needs_confirmation'; dim.reason = `differs from the house by ${r3(mag)} m (more than ${tol} m)`; }
-    else if (mag > 0.005 && mag !== Infinity) { dim.status = 'tolerance'; dim.reason = `differs from the house by ${r3(mag)} m, within ${tol} m`; }
+    else if (mag > tol && mag !== Infinity) { dim.status = 'needs_confirmation'; dim.reason = `differs from the house by ${r3(mag)} m (more than ${lenRaw(tol)})`; }
+    else if (mag > 0.005 && mag !== Infinity) { dim.status = 'tolerance'; dim.reason = `differs from the house by ${r3(mag)} m, within ${lenRaw(tol)}`; }
     return dim;
   };
 
@@ -133,7 +134,7 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
     if (hs.length) {
       const h = hs.length % 2 ? hs[hs.length >> 1] : (hs[hs.length / 2 - 1] + hs[hs.length / 2]) / 2;
       floorSg.source = cap.walls.filter((w) => w.height).map((w) => w.src).slice(0, 1);
-      if (!o.newFloor && held(floor).has('height') && Math.abs(h - model) > 0.0005) kept.push(`floor ${floor}: height ${model} m is confirmed in the house (the scan says ${r3(h)} m)`);
+      if (!o.newFloor && held(floor).has('height') && Math.abs(h - model) > 0.0005) kept.push(`floor ${floor}: height ${lenRaw(model)} is confirmed in the house (the scan says ${r3(h)} m)`);
       else {
         const dim = mk(`${id}.height`, 'floor.height', h, o.newFloor ? null : model, conf, o.newFloor ? undefined : { id: floor, what: 'floor.height' });
         floorSg.dims.push(dim);
@@ -209,7 +210,7 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
       const pr = along(h.a, h.b, op.at); sg.data.centre = r3(pr.t);
       (isObj(wall) ? wall.openings ?? [] : []).forEach((e: any, j: number) => {
         if (!isObj(e) || Array.isArray(e.points) || e.type !== kindName) return;
-        const width = typeof e.width === 'number' ? e.width : kindName === 'door' ? d.door_width : d.window_width;
+        const width = typeof e.width === 'number' ? e.width : defaultOpeningWidth(raw, fl, kindName);
         const centre = (+e.offset || 0) + width / 2;
         if (Math.abs(centre - pr.t) > 0.3 || (ex && Math.abs(ex.centre - pr.t) <= Math.abs(centre - pr.t))) return;
         const sill = kindName === 'door' ? 0 : typeof e.sill === 'number' ? e.sill : d.sill;

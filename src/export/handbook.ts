@@ -7,6 +7,7 @@
 //                             itself for entity ids, IP and MAC addresses that slipped past the tags.
 //   3. handbookHtml / handbookPdf  write it: HTML pages with relative links only; PDF pages through pdf.ts.
 import type { House, Item, Wall } from '../core/spec.ts';
+import { areaValue, areaWord, lengthValue, lengthWord, showArea, showLength } from '../core/display-units.ts';
 import { roomsSchedule, finishesSchedule } from '../core/schedules.ts';
 import { circuitReport, findLamp, lampAt, pointLabel, wallAxis } from '../core/electrical.ts';
 import { resolveInstalls, type InstallRecord } from '../core/installs.ts';
@@ -84,6 +85,10 @@ const PEOPLE_DOMAINS = /^(person|device_tracker)\./;
 
 // ---- helpers ----------------------------------------------------------------------------------------------------------
 
+/** A length / area as the table shows it: as it was in metres (`same`), else converted. */
+const L = (same: number, m: number) => (lengthWord() === 'm' ? same : lengthValue(m));
+const A = (same: number, m2: number) => (areaWord() === 'm²' ? same : areaValue(m2));
+const U = (sep: string, w: string) => (w ? sep + w : '');
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const val = (v: unknown, tags?: Sensitive[], extra: Partial<Val> = {}): Val => ({ v: v === undefined || v === null || v === '' ? '—' : String(v), ...(tags?.length ? { tags } : {}), ...extra });
 const isUrl = (s: string) => /^[a-z][a-z0-9+.-]*:/i.test(s);
@@ -130,14 +135,14 @@ export function handbook(input: HandbookInput): Handbook {
   // rooms with a void or hatch in their floor (#475): the areas here are what is left, said as the inspector does
   const opened = h.floors.flatMap((f) => f.rooms.flatMap((room) => {
     const a = roomFloorArea(f, room);
-    return a.open > 0.005 ? [`${f.name || f.id}, ${room.name || room.key}: ${a.area.toFixed(2)} m² outline, less ${a.open.toFixed(2)} m² open (voids and hatches).`] : [];
+    return a.open > 0.005 ? [`${f.name || f.id}, ${room.name || room.key}: ${showArea(a.area)} outline, less ${showArea(a.open)} open (voids and hatches).`] : [];
   }));
   const cover: Fact[] = [
     ...(input.address ? [{ label: 'Address', value: val(input.address, ['location']) }] : []),
     ...(geo?.lat != null ? [{ label: 'Position', value: val(`${geo.lat}, ${geo.lon}`, ['location']) }] : []),
     { label: 'Floors', value: val(h.floors.map((f) => f.name || f.id).join(', ')) },
     { label: 'Rooms', value: val(rooms.rows.length) },
-    { label: 'Floor area', value: val(`${area} m²${opened.length ? ' (floor voids and hatches left out)' : ''}`) },
+    { label: 'Floor area', value: val(`${area} ${areaWord()}${opened.length ? ' (floor voids and hatches left out)' : ''}`) },
   ];
 
   // plans
@@ -153,7 +158,7 @@ export function handbook(input: HandbookInput): Handbook {
 
   // rooms and finishes, a wall face at a time
   if (want.has('rooms')) {
-    const roomTable: Table = { title: 'Rooms', columns: ['Floor', 'Room', 'Area m²', 'Perimeter m', 'Ceiling m', 'Floor finish'], num: [2, 3, 4],
+    const roomTable: Table = { title: 'Rooms', columns: rooms.columns.slice(0, 6).map((x) => x.label), num: [2, 3, 4],
       rows: rooms.rows.map((r) => ({ cells: [val(r[0].v), val(r[1].v), val(r[2].v), val(r[3].v), val(r[4].v), val(r[5].v === '—' ? '—' : matName(String(r[5].v)))] })), note: [rooms.note, ...opened].join(' ') };
     const faces: Row[] = [];
     h.floors.forEach((f, fi) => f.walls.forEach((w) => {
@@ -169,7 +174,7 @@ export function handbook(input: HandbookInput): Handbook {
         }
         if (!found.size) continue;
         const fin = w.finish?.[side as keyof typeof w.finish] ?? w.material;
-        const bands = (w.bands?.[side as keyof typeof w.bands] ?? []).map((b) => `${matName(b.material)}${b.z0 != null || b.z1 != null ? ` ${r2(b.z0 ?? 0)}–${b.z1 != null ? r2(b.z1) : 'top'} m` : ''}`);
+        const bands = (w.bands?.[side as keyof typeof w.bands] ?? []).map((b) => `${matName(b.material)}${b.z0 != null || b.z1 != null ? (lengthWord() === 'm' ? ` ${r2(b.z0 ?? 0)}–${b.z1 != null ? r2(b.z1) : 'top'} m` : ` ${showLength(b.z0 ?? 0)}–${b.z1 != null ? showLength(b.z1) : 'top'}`) : ''}`);
         const paint = (raw?.materials?.[fin] as any)?.paint;
         faces.push({ cells: [val(f.name || f.id), val([...found].join(', ')), val((w as any).id ?? w.src), val(side), val(matName(fin), undefined, { swatch: mats.get(fin).color }),
           val(paint ? `${paint.vendor} ${paint.code}${paint.name ? ` ${paint.name}` : ''}${paint.ncs ? ` (NCS ${paint.ncs})` : ''}` : ''), val(bands.join('; '))] });
@@ -258,14 +263,14 @@ export function handbook(input: HandbookInput): Handbook {
     const facts: Fact[] = [], tables: Table[] = [], figures: Figure[] = [];
     for (const { name, r } of input.renovations ?? []) {
       const T = r.totals;
-      facts.push({ label: `${name}: walls`, value: val(`${T.wallsDemolished.length} m demolished, ${T.wallsNew.length} m new`) },
+      facts.push({ label: `${name}: walls`, value: val(`${showLength(T.wallsDemolished.length, (m) => `${m} m`)} demolished, ${showLength(T.wallsNew.length, (m) => `${m} m`)} new`) },
         { label: `${name}: openings`, value: val(`${T.openingsRemoved} removed, ${T.openingsAdded} added`) },
-        { label: `${name}: floor area`, value: val(`${r2(T.floorArea.existing)} → ${r2(T.floorArea.proposed)} m² (${T.floorArea.delta >= 0 ? '+' : ''}${r2(T.floorArea.delta)})`) });
+        { label: `${name}: floor area`, value: val(`${areaValue(T.floorArea.existing)} → ${areaValue(T.floorArea.proposed)} ${areaWord()} (${T.floorArea.delta >= 0 ? '+' : ''}${areaValue(T.floorArea.delta)})`) });
       const walls = [...r.walls.demolish.map((q) => ['demolish', q] as const), ...r.walls.new.map((q) => ['new', q] as const)];
-      tables.push({ title: `${name}: walls`, columns: ['Phase', 'Material', 'Thickness m', 'Count', 'Length m', 'Area m²'], num: [2, 3, 4, 5], rows: walls.map(([p, q]) => ({ cells: [val(p), val(matName(q.material)), val(q.thickness), val(q.count), val(q.length), val(q.area)] })) });
+      tables.push({ title: `${name}: walls`, columns: ['Phase', 'Material', `Thickness${U(' ', lengthWord())}`, 'Count', `Length${U(' ', lengthWord())}`, `Area ${areaWord()}`], num: [2, 3, 4, 5], rows: walls.map(([p, q]) => ({ cells: [val(p), val(matName(q.material)), val(L(q.thickness, q.thickness)), val(q.count), val(L(q.length, q.length)), val(A(q.area, q.area))] })) });
       const ops = [...r.openings.removed.map((o) => ['removed', o] as const), ...r.openings.added.map((o) => ['added', o] as const)];
-      tables.push({ title: `${name}: openings`, columns: ['Phase', 'Floor', 'Wall', 'Kind', 'Width m', 'Height m'], num: [4, 5], rows: ops.map(([p, o]) => ({ cells: [val(p), val(o.floor), val(o.wall), val(o.kind), val(r2(o.width)), val(r2(o.height))] })) });
-      tables.push({ title: `${name}: rooms`, columns: ['Floor', 'Room', 'Existing m²', 'Proposed m²', 'Change m²'], num: [2, 3, 4], rows: r.rooms.map((x) => ({ cells: [val(x.floor), val(x.name), val(x.existing ?? ''), val(x.proposed ?? ''), val(x.delta)] })) });
+      tables.push({ title: `${name}: openings`, columns: ['Phase', 'Floor', 'Wall', 'Kind', `Width${U(' ', lengthWord())}`, `Height${U(' ', lengthWord())}`], num: [4, 5], rows: ops.map(([p, o]) => ({ cells: [val(p), val(o.floor), val(o.wall), val(o.kind), val(L(r2(o.width), o.width)), val(L(r2(o.height), o.height))] })) });
+      tables.push({ title: `${name}: rooms`, columns: ['Floor', 'Room', `Existing ${areaWord()}`, `Proposed ${areaWord()}`, `Change ${areaWord()}`], num: [2, 3, 4], rows: r.rooms.map((x) => ({ cells: [val(x.floor), val(x.name), val(x.existing == null ? '' : A(x.existing, x.existing)), val(x.proposed == null ? '' : A(x.proposed, x.proposed)), val(A(x.delta, x.delta))] })) });
       const items = [...r.items.removed.map((o) => ['removed', o] as const), ...r.items.added.map((o) => ['added', o] as const)];
       if (items.length) tables.push({ title: `${name}: things`, columns: ['Phase', 'Floor', 'Type', 'Name'], rows: items.map(([p, o]) => ({ cells: [val(p), val(o.floor), val(o.type), val(o.name)] })) });
       try {
@@ -305,7 +310,7 @@ export function handbook(input: HandbookInput): Handbook {
         val(u?.[4]?.v ?? u?.[1].v ?? ''), val(u?.[2].v ?? ''), val(u?.[3].v ?? '')] };
     });
     sections.push({ id: 'materials', title: 'Materials and paint', intro: 'Every material the rooms use or the house defines, with its paint where one is named.', facts: [],
-      tables: [{ title: 'Materials', columns: ['Material', 'Id', 'Colour', 'Pattern', 'Paint', 'NCS', 'Floor m²', 'Wall m²', 'Rooms'], num: [6, 7], rows, note: fin.columns.length > 4 ? 'Wall area is the faces that look into a room, net of door and window openings. Outer faces are not counted. Floor area leaves out floor voids and hatches.' : fin.note }], figures: [] });
+      tables: [{ title: 'Materials', columns: ['Material', 'Id', 'Colour', 'Pattern', 'Paint', 'NCS', fin.columns[1].label, fin.columns[2].label, 'Rooms'], num: [6, 7], rows, note: fin.columns.length > 4 ? 'Wall area is the faces that look into a room, net of door and window openings. Outer faces are not counted. Floor area leaves out floor voids and hatches.' : fin.note }], figures: [] });
   }
 
   // photos: images the house file names, and (owner) the records' photos

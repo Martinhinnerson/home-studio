@@ -9,7 +9,7 @@ import { groundAt, solveTerrain } from '../../geom/terrain.ts';
 import { terrainHoles } from '../../geom/terrain-mesh.ts';
 import { stackOf } from '../outbuild.ts';
 import { pathProfile } from '../../geom/path-profile.ts';
-import { showLength } from '../display-units.ts';
+import { areaText, lenText, showLength } from '../display-units.ts';
 import { finding } from './items.ts';
 import type { Finding, InspectSeverity } from './types.ts';
 
@@ -89,7 +89,7 @@ export function terrainFindings(house: House): Finding[] {
           const severity: InspectSeverity = worst >= 0.3 ? 'high' : 'medium';
           const [x0, y0, x1, y1] = roomGeometry(room).bounds;
           out.push(finding('terrain', severity, worst, { ref: `${f.id}/${room.key}`, place: room.src, floor: f.id, ids: [`${f.id}/${room.key}`, room.key], what: 'through',
-            reason: `ground rises ${Math.round(worst * 100)} cm through the floor of ${room.name || room.key} (${(n * STEP * STEP).toFixed(1)} m²)`,
+            reason: `ground rises ${showLength(worst, (v) => `${Math.round(v * 100)} cm`)} through the floor of ${room.name || room.key} (${areaText((n * STEP * STEP), 1)})`,
             box: [x0, y0, f.z, x1, y1, f.z + worst + 0.5], interior: true }));
         }
       }
@@ -101,7 +101,7 @@ export function terrainFindings(house: House): Finding[] {
           const severity: InspectSeverity = gap >= 1.5 ? 'high' : 'medium';
           const [x0, y0, x1, y1] = roomGeometry(room).bounds;
           out.push(finding('terrain', severity, gap, { ref: `${f.id}/${room.key}`, place: room.src, floor: f.id, ids: [`${f.id}/${room.key}`, room.key], what: 'floating',
-            reason: `the floor of ${room.name || room.key} stands ${gap.toFixed(2)} m above the ground everywhere under it (lowest floor; no piers or raised foundation)`,
+            reason: `the floor of ${room.name || room.key} stands ${lenText(gap, 2)} above the ground everywhere under it (lowest floor; no piers or raised foundation)`,
             box: [x0, y0, f.z - gap, x1, y1, f.z + 0.5], interior: false }));
         }
       }

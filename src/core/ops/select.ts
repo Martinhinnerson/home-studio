@@ -5,7 +5,7 @@
 // expandSelectBatch plans the select ops of a whole batch in order (each against the state the ops before it
 // leave). This slice takes items (furniture, devices, lamps, garden things), sensors and doors and windows
 // (along their own wall); walls, rooms and the rest are left alone and reported in `skipped`.
-import { DEFAULTS, uidKey, uids } from '../normalize.ts';
+import { DEFAULTS, defaultOpeningWidth, uidKey, uids } from '../normalize.ts';
 import { parseLength } from '../units.ts';
 import type { P2 } from '../spec.ts';
 import * as ops from '../edit-ops.ts';
@@ -68,10 +68,9 @@ function pt(v: unknown, field: string): P2 {
 function wallLine(w: any): [P2, P2] {
   return Array.isArray(w) ? [[+w[0], +w[1]], [+w[2], +w[3]]] : [[+w.from[0], +w.from[1]], [+w.to[0], +w.to[1]]];
 }
-function openingWidth(raw: any, o: any): number {
+function openingWidth(raw: any, floor: any, o: any): number {
   if (Array.isArray(o?.points)) return Math.max(...o.points.map((p: any) => +p[0]));
-  const d = { ...DEFAULTS, ...(raw.defaults ?? {}) } as any;
-  return num(o?.width) ? o.width : (o?.type ?? 'window') === 'door' ? d.door_width : d.window_width;
+  return num(o?.width) ? o.width : defaultOpeningWidth(raw, floor, o?.type ?? 'window');
 }
 
 /** An item's footprint corners: a rect, a turned `at` + size (or r), a point group, or just its point. */
@@ -134,7 +133,7 @@ function things(raw: any, ids: unknown, skipped: Skipped[]): Thing[] {
       const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (length < EPS) { skipped.push({ ref: t.ref, why: 'its wall has no length' }); continue; }
       const d: P2 = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-      const width = openingWidth(raw, entry), off = +entry.offset;
+      const width = openingWidth(raw, raw.floors[t.path[1] as number], entry), off = +entry.offset;
       const p = (s: number): P2 => [a[0] + d[0] * s, a[1] + d[1] * s];
       const bb = bounds([p(off), p(off + width)]);
       out.push({ ref: t.ref, kind: 'opening', list: 'openings', id: t.ref, entry, ...bb, centre: p(off + width / 2), wall: { a, d, length }, width });

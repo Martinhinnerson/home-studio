@@ -1,6 +1,7 @@
 // Room lighting report (G2, #257): per room lux min/avg/max/uniformity from the lamps that state their output
 // (`lumens`, `lm_m`, or `watts` at LIGHT_EFFICACY lm/W when a lamp has neither). Direct light only, blocked by walls
 // (geom/light-blocking.ts, #386); see geom/photometry.ts. The plan overlay draws the same grids.
+import { areaText, lenRaw } from './display-units.ts';
 import type { Floor, House, Item, P2 } from './spec.ts';
 import { loadHouse, problemText } from './index.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
@@ -144,12 +145,12 @@ export function loadForLighting(source: string): House {
 
 const f0 = (v: number) => String(Math.round(v));
 export function lightingText(r: LightingReport): string {
-  const out = [`illuminance on the plane ${r.plane} m above the floor (advisory)`];
+  const out = [`illuminance on the plane ${lenRaw(r.plane)} above the floor (advisory)`];
   for (const x of r.rooms) {
     const t = x.target ? ` target ${x.target.label} ${x.target.lux[0]}-${x.target.lux[1]} lx` : '';
-    if (!x.lux) { out.push(`${x.floor}/${x.room}: ${x.name} ${x.area.toFixed(1)} m²: no rated lamps${t}`); continue; }
+    if (!x.lux) { out.push(`${x.floor}/${x.room}: ${x.name} ${areaText(x.area, 1)}: no rated lamps${t}`); continue; }
     const w = x.wattsPerM2 === null ? '' : `, ${x.watts!.toFixed(0)} W = ${x.wattsPerM2.toFixed(1)} W/m²`;
-    out.push(`${x.floor}/${x.room}: ${x.name} ${x.area.toFixed(1)} m²: min ${f0(x.lux.min)} avg ${f0(x.lux.avg)} max ${f0(x.lux.max)} lx, uniformity ${x.lux.uniformity.toFixed(2)}, ${x.lamps ? `${f0(x.lumens)} lm in ${x.lamps} lamp(s)` : 'light from other rooms only'}${w}${t} -> ${x.advice}`);
+    out.push(`${x.floor}/${x.room}: ${x.name} ${areaText(x.area, 1)}: min ${f0(x.lux.min)} avg ${f0(x.lux.avg)} max ${f0(x.lux.max)} lx, uniformity ${x.lux.uniformity.toFixed(2)}, ${x.lamps ? `${f0(x.lumens)} lm in ${x.lamps} lamp(s)` : 'light from other rooms only'}${w}${t} -> ${x.advice}`);
     for (const n of x.notes) out.push(`    note: ${n}`);
   }
   if (r.unrated.length) out.push(`${r.unrated.length} lamp(s) without lumens, lm_m or watts (or without a fitting): not counted`);

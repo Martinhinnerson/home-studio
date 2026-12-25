@@ -1,4 +1,5 @@
 // home-studio runoff <house.yaml> [--step M] [--json]   (#251, F6)
+import { areaText, lenRaw, volText } from '../core/display-units.ts';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
@@ -31,9 +32,9 @@ export function runRunoff(argv: string[]): number {
       console.log(JSON.stringify({ ...rest, depressions: depressions.map(({ cells, ...d }) => d), maxAccumulationArea: maxAcc * r.step * r.step }, null, 2));
       return 0;
     }
-    console.log(`runoff on a ${r.step} m grid (${r.nx}×${r.ny}); max slope ${r.maxSlopePct.toFixed(1)}% (${r.maxSlopeDeg.toFixed(1)}°), mean ${r.meanSlopePct.toFixed(1)}%`);
+    console.log(`runoff on a ${lenRaw(r.step)} grid (${r.nx}×${r.ny}); max slope ${r.maxSlopePct.toFixed(1)}% (${r.maxSlopeDeg.toFixed(1)}°), mean ${r.meanSlopePct.toFixed(1)}%`);
     console.log(r.depressions.length ? `basins (${r.depressions.length}):` : 'no basins');
-    for (const d of r.depressions.slice(0, 10)) console.log(`  at ${d.x.toFixed(1)}, ${d.y.toFixed(1)}  area ${d.area.toFixed(1)} m²  ${d.enclosed ? 'walled in, no way out' : `depth ${(d.depth! * 100).toFixed(1)} cm  about ${d.volume!.toFixed(2)} m³`}`);
+    for (const d of r.depressions.slice(0, 10)) console.log(`  at ${d.x.toFixed(1)}, ${d.y.toFixed(1)}  area ${areaText(d.area, 1)}  ${d.enclosed ? 'walled in, no way out' : `depth ${(d.depth! * 100).toFixed(1)} cm  about ${volText(d.volume!, 2)}`}`);
     console.log(r.doors.length ? `exterior doors (${r.doors.length}):` : 'no exterior doors');
     for (const d of r.doors) console.log(`  ${d.atRisk ? 'AT RISK' : 'ok     '} ${d.name ? d.name + ' (' + d.id + ')' : d.id} facing ${compass(d.facing)}  ${d.reason}`);
     console.log('assumptions:'); for (const a of r.assumptions) console.log(`  - ${a}`);

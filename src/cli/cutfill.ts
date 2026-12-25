@@ -1,4 +1,5 @@
 // home-studio cutfill <from.yaml> <to.yaml> [--boundary "x,y;x,y;..."] [--step M] [--json]   (#250, F5)
+import { areaText, lenRaw, volText, imperial } from '../core/display-units.ts';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
@@ -27,7 +28,9 @@ export function parseBoundary(s: string): P2[] {
   return pts as P2[];
 }
 
-const fmt = (r: CutFill) => `cut ${r.cut.toFixed(2)} m³  fill ${r.fill.toFixed(2)} m³  net ${r.net.toFixed(2)} m³  area ${r.area.toFixed(1)} m²  step ${r.resolution} m  ±${r.errorEstimate.toFixed(3)} m³`;
+/** A volume without its unit word in metres (the column heads say it), with it in feet. */
+const vn = (v: number) => (imperial() ? volText(v) : v.toFixed(2));
+const fmt = (r: CutFill) => `cut ${volText(r.cut, 2)}  fill ${volText(r.fill, 2)}  net ${volText(r.net, 2)}  area ${areaText(r.area, 1)}  step ${lenRaw(r.resolution)}  ±${volText(r.errorEstimate, 3)}`;
 
 function loadSite(text: string, dir: string, label: string): Site {
   const l = loadHouse(text, { dir, lenient: true });
@@ -83,9 +86,9 @@ export function runCutFill(argv: string[]): number {
     console.log(fmt(r));
     if (r.swell !== 1 || r.shrink !== 1) {
       const v = r.volumes;
-      console.log(`bank cut ${v.cutBank.toFixed(2)}  loose cut ${v.cutLoose.toFixed(2)}  compacted fill ${v.fillCompacted.toFixed(2)}  fill from bank ${v.fillBank.toFixed(2)} m³  ->  net haul ${Math.abs(r.haul.loose).toFixed(2)} m³ loose (${r.haul.direction}; ${Math.abs(r.haul.bank).toFixed(2)} m³ bank)`);
-    } else if (r.haul.direction !== 'balanced') console.log(`net haul ${Math.abs(r.haul.bank).toFixed(2)} m³ (${r.haul.direction})`);
-    for (const z of r.zones ?? []) console.log(`  ${z.name.padEnd(16)} area ${z.area.toFixed(1).padStart(7)} m²  cut ${z.cut.toFixed(2).padStart(8)}  fill ${z.fill.toFixed(2).padStart(8)}  net ${z.net.toFixed(2).padStart(8)}`);
+      console.log(`bank cut ${vn(v.cutBank)}  loose cut ${vn(v.cutLoose)}  compacted fill ${vn(v.fillCompacted)}  fill from bank ${volText(v.fillBank, 2)}  ->  net haul ${volText(Math.abs(r.haul.loose), 2)} loose (${r.haul.direction}; ${volText(Math.abs(r.haul.bank), 2)} bank)`);
+    } else if (r.haul.direction !== 'balanced') console.log(`net haul ${volText(Math.abs(r.haul.bank), 2)} (${r.haul.direction})`);
+    for (const z of r.zones ?? []) console.log(`  ${z.name.padEnd(16)} area ${imperial() ? areaText(z.area, 1).padStart(10) : `${z.area.toFixed(1).padStart(7)} m²`}  cut ${vn(z.cut).padStart(8)}  fill ${vn(z.fill).padStart(8)}  net ${vn(z.net).padStart(8)}`);
     return 0;
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);

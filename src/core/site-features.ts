@@ -2,6 +2,7 @@
 // (lawns, paving, decks, beds, ponds, terraces). Reads the house file's list into SiteFeature
 // (src/core/spec.ts) with every default filled in, and says clearly what is wrong with an entry.
 
+import { lenRaw, lenText } from './display-units.ts';
 import type { AreaFeatureType, Gate, PathProfile, Railing, Retain, LineFeatureType, P2, Side, SiteFeature } from './spec.ts';
 import { selfCrossing } from '../geom/opening-shapes.ts';
 import { ccw, clean, lengthOf } from '../geom/site-shape.ts';
@@ -401,13 +402,13 @@ function gates(v: unknown, f: SiteFeature, fail: Fail): Gate[] {
       gate.entity = g.entity;
     }
     const lo = gate.at - width / 2, hi = gate.at + width / 2;
-    if (!f.closed && (lo < -1e-6 || hi > L + 1e-6)) fail(`${gw} (${lo.toFixed(2)} to ${hi.toFixed(2)} m along) is not on the line (0 to ${L.toFixed(2)} m)`);
-    if (f.closed && (gate.at < 0 || gate.at > L)) fail(`${gw}.at ${gate.at} is not on the line (0 to ${L.toFixed(2)} m round it)`);
+    if (!f.closed && (lo < -1e-6 || hi > L + 1e-6)) fail(`${gw} (${lo.toFixed(2)} to ${lenText(hi, 2)} along) is not on the line (0 to ${lenText(L, 2)})`);
+    if (f.closed && (gate.at < 0 || gate.at > L)) fail(`${gw}.at ${gate.at} is not on the line (0 to ${lenText(L, 2)} round it)`);
     return gate;
   });
   const s = [...out].sort((a, b) => a.at - b.at);
   for (let k = 1; k < s.length; k++) {
-    if (s[k].at - s[k].width / 2 < s[k - 1].at + s[k - 1].width / 2 + 0.05) fail(`the gates at ${s[k - 1].at} and ${s[k].at} m overlap`);
+    if (s[k].at - s[k].width / 2 < s[k - 1].at + s[k - 1].width / 2 + 0.05) fail(`the gates at ${s[k - 1].at} and ${lenRaw(s[k].at)} overlap`);
   }
   return out;
 }

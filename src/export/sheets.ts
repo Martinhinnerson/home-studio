@@ -6,7 +6,7 @@
 
 import type { House } from '../core/spec.ts';
 import type { SheetSpec, SheetViewSpec } from '../core/sheets.ts';
-import { SHEETS, drawingSvg, textWidth, type DrawingScale, type Units } from './drawing.ts';
+import { SHEETS, drawingSvg, scaleLabel, textWidth, type DrawingScale, type Units } from './drawing.ts';
 import { parseOverlay } from '../core/overlay.ts';
 import { presetOf, presetOptions } from './presets.ts';
 import { sectionSvg } from './section.ts';
@@ -97,9 +97,9 @@ export function composeSheet(house: House, raw: unknown, spec: SheetSpec, o: She
     const ty = y + d.h + 5, name = v.title ?? d.name;
     S.push(`<g data-caption="${n}">`);
     S.text([x, ty], `${n}  ${name}`, 3.2, { weight: 700, anchor: 'start' });
-    S.text([x + textWidth(`${n}  ${name}`, 3.2, true) + 3, ty], `1:${v.scale}`, 2.6, { anchor: 'start', data: 'data-caption-scale=""' });
+    S.text([x + textWidth(`${n}  ${name}`, 3.2, true) + 3, ty], scaleLabel(v.scale), 2.6, { anchor: 'start', data: 'data-caption-scale=""' });
     S.line([x, ty + 1.2], [x + Math.min(bw, Math.max(d.w, 40)), ty + 1.2], .25, INK);
-    scaleBar(S, x, ty + 5, v.scale as DrawingScale, '');
+    scaleBar(S, x, ty + 5, v.scale as DrawingScale, '', o.units);
     S.push('</g>');
     const ox = x, oy = y;
     views.push({ index: n, kind, name, scale: v.scale as DrawingScale, ...(d.preset ? { preset: d.preset } : {}), box, toSheet: (p, q) => { const s = d.toSheet(p, q); return [s[0] + ox, s[1] + oy]; } });
@@ -107,7 +107,7 @@ export function composeSheet(house: House, raw: unknown, spec: SheetSpec, o: She
   const scales = [...new Set(views.map((v) => v.scale))];
   const P: Placement = { scale: scales[0] ?? 50, orientation: spec.orientation, W, H, x0: area.x0, y0: area.y0, x1: area.x1, y1: area.y1, k: 1000 / (scales[0] ?? 50) };
   frame(S, P, { sheet: spec.size, title, subject: spec.title ?? `Sheet ${spec.number}`, date: o.date, units: o.units ?? 'mm', number: spec.number,
-    scaleText: scales.length === 1 ? `Scale 1:${scales[0]}` : 'Scales as shown' });   // each view has its own scale bar
+    scaleText: scales.length === 1 ? `Scale ${scaleLabel(scales[0])}` : 'Scales as shown' });   // each view has its own scale bar
   const svg = svgDoc(P, spec.size, `${title} · ${spec.number} ${spec.title ?? ''}`.trim(), S.parts, ` data-sheet-number="${esc(spec.number)}"`);
   return { id: spec.id, number: spec.number, title: spec.title ?? `Sheet ${spec.number}`, svg, views, problems };
 }

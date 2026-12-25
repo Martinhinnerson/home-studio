@@ -1,3 +1,4 @@
+import { lenRaw } from './display-units.ts';
 // D6 · One project health report. Pure: the checks' plain results go in, one list of issues comes out, so the CLI
 // (`health`) and a later editor Problems list show the same thing. Nothing here reads files or the clock.
 // Each issue: a stable id (to tell new from old), severity, the affected ids, a suggested action and a Go-to target.
@@ -92,10 +93,10 @@ export function healthReport(input: HealthInput): HealthReport {
 
   for (const v of input.violations ?? []) {
     const f: GoTo = { kind: 'floor', floor: v.floor };
-    for (const o of v.overlaps ?? []) add('clearance', 'warning', 'overlap', `${o.a} overlaps ${o.b} by ${o.depth} m`, [o.a, o.b], 'Move one of them apart or mark one as built in.', { kind: 'id', id: o.a, floor: v.floor });
+    for (const o of v.overlaps ?? []) add('clearance', 'warning', 'overlap', `${o.a} overlaps ${o.b} by ${lenRaw(o.depth)}`, [o.a, o.b], 'Move one of them apart or mark one as built in.', { kind: 'id', id: o.a, floor: v.floor });
     for (const d of v.doors ?? []) add('clearance', 'warning', 'door-blocked', `${d.name || d.door} swing or approach is blocked by ${d.by.map(b => b.id).join(', ')}`, [d.door, ...d.by.map(b => b.id)], 'Move the item out of the door zone.', { kind: 'id', id: d.door, floor: v.floor });
     for (const o of v.outside ?? []) add('geometry', 'warning', 'outside-rooms', `${o.id} (${o.kind}) is not inside any room`, [o.id], 'Move it into a room or add a room around it.', { kind: 'id', id: o.id, floor: v.floor });
-    for (const w of v.inWalls ?? []) add('clearance', 'warning', 'in-wall', `${w.id} intrudes ${w.depth} m into wall ${w.wall}`, [w.id, w.wall], 'Move the item off the wall.', { kind: 'id', id: w.id, floor: v.floor });
+    for (const w of v.inWalls ?? []) add('clearance', 'warning', 'in-wall', `${w.id} intrudes ${lenRaw(w.depth)} into wall ${w.wall}`, [w.id, w.wall], 'Move the item off the wall.', { kind: 'id', id: w.id, floor: v.floor });
     for (const w of v.walls ?? []) add('geometry', w.severity === 'error' ? 'error' : 'warning', `wall-${w.code}`, w.message, w.walls, 'Fix the wall endpoints or joins named.', w.walls[0] ? { kind: 'id', id: w.walls[0], floor: v.floor } : f, w.message);
   }
 
@@ -104,7 +105,7 @@ export function healthReport(input: HealthInput): HealthReport {
     const who = b.building ?? 'the house', id = `building:${b.building ?? 'house'}`;
     const msg = b.status === 'outside'
       ? `${who} crosses or lies outside the parcel boundary`
-      : `${who} is ${b.minDistance} m from parcel edge ${b.nearestEdge}, ${b.short} m inside its ${b.setback} m setback`;
+      : `${who} is ${lenRaw(b.minDistance)} from parcel edge ${b.nearestEdge}, ${lenRaw(b.short)} inside its ${lenRaw(b.setback)} setback`;
     add('geometry', b.status === 'outside' ? 'error' : 'warning', b.status === 'outside' ? 'parcel-outside' : 'setback-encroachment', msg, [id],
       'Move the building, or change site.parcel.setbacks. Details: query <house> setbacks.', { kind: 'yaml', path: 'site.parcel' });
   }

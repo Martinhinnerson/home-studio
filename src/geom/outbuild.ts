@@ -1,6 +1,7 @@
 // Outbuildings (#122) as meshes: the posts under a canopy roof and the ramps (site.ramps) with their
 // retaining walls. A detached building itself needs nothing here: its floors, walls and roofs are
 // built as every floor is (src/core/outbuild.ts says how it stacks).
+import { lenRaw } from '../core/display-units.ts';
 import { Mesh, faceNormal, type V2, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import type { SceneNode } from './scene.ts';
@@ -118,7 +119,7 @@ export function buildOutbuild(house: House, mats: Materials): { exterior: SceneN
     if (!floor) continue;
     const p = roof.posts, s = p.size / 2, mesh = new Mesh(), mat = mats.get(p.material);
     const z0 = floor.z + p.base, z1 = floor.z + (roof.eave ?? floor.height) + 0.02;
-    if (z1 - z0 < 0.1) throw new Error(`${roof.src}.posts: their foot (${p.base} m above floor ${floor.id}) is not under the eaves`);
+    if (z1 - z0 < 0.1) throw new Error(`${roof.src}.posts: their foot (${lenRaw(p.base)} above floor ${floor.id}) is not under the eaves`);
     for (const [x, y] of p.at) {
       // on a sloped ground each post stands on the lowest ground under its corners (#155)
       const rise = riseAt(house.site, x, y);

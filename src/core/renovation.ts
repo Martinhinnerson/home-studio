@@ -6,6 +6,8 @@
 // Openings are compared per wall by position and kind: a moved or resized opening is a removed one plus a new one.
 // Nothing is stored and nothing is written: the existing house (its build, its twin and its HA bindings) stays as it
 // is until the alternative is adopted. Pure: house texts in, marks and quantities out.
+import { areaWord, imperial, showArea, showLength } from './display-units.ts';
+import { leafHeight } from '../geom/openings.ts';
 import { parse } from 'yaml';
 import { elements } from './alternatives.ts';
 import { loadHouse, problemText } from './index.ts';
@@ -46,7 +48,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const thick = (w: Wall) => w.thickness ?? w.line?.[2] ?? Math.min(w.rect[2] - w.rect[0], w.rect[3] - w.rect[1]);
 const wallSig = (w: Wall) => JSON.stringify([w.line?.slice(0, 2), r3(thick(w)), w.material, w.outer, w.top ?? null, w.angle ?? null, w.origin ?? null, w.length ?? null]);
 const opSig = (o: Opening) => JSON.stringify([o.a, o.b, o.kind, o.sill ?? null, o.head ?? null, o.shape ?? null]);
-const opHeight = (o: Opening, f: Floor) => (o.head ?? (o.kind === 'window' ? f.head : f.door_height)) - (o.sill ?? (o.kind === 'window' ? f.sill : 0));
+const opHeight = (o: Opening, f: Floor) => (o.kind === 'window' ? o.head ?? f.head : o.kind === 'door' ? leafHeight(o.head, f) : o.head ?? f.door_height) - (o.sill ?? (o.kind === 'window' ? f.sill : 0));
 
 function load(text: string, what: string, dir?: string): House {
   const l = loadHouse(text, { dir, lenient: true });
@@ -137,21 +139,21 @@ export function renovation(existingText: string, proposedText: string, opts: { d
 
 /** The quantities as plain text. */
 export function renovationText(r: Renovation): string {
-  const L: string[] = [], m = (n: number) => n.toFixed(2);
+  const L: string[] = [], m = (n: number) => n.toFixed(2), ml = (n: number) => showLength(n), ma = (n: number) => showArea(n);
   const wallLines = (title: string, l: WallQty[], t: { length: number; area: number }) => {
-    L.push(`${title}: ${m(t.length)} m, ${m(t.area)} m² (gross, floor height)`);
-    for (const q of l) L.push(`  ${q.material} ${Math.round(q.thickness * 1000)} mm: ${q.count} wall${q.count === 1 ? '' : 's'}, ${m(q.length)} m, ${m(q.area)} m²`);
+    L.push(`${title}: ${ml(t.length)}, ${ma(t.area)} (gross, floor height)`);
+    for (const q of l) L.push(`  ${q.material} ${showLength(q.thickness, (v) => `${Math.round(v * 1000)} mm`)}: ${q.count} wall${q.count === 1 ? '' : 's'}, ${ml(q.length)}, ${ma(q.area)}`);
   };
   wallLines('Walls demolished', r.walls.demolish, r.totals.wallsDemolished);
   wallLines('Walls new', r.walls.new, r.totals.wallsNew);
   const ops = (title: string, l: OpeningRow[]) => {
     L.push(`${title}: ${l.length}`);
-    for (const o of l) L.push(`  ${o.kind} ${Math.round(o.width * 1000)} x ${Math.round(o.height * 1000)} mm in ${o.wall}`);
+    for (const o of l) L.push(`  ${o.kind} ${imperial() ? `${showLength(o.width)} x ${showLength(o.height)}` : `${Math.round(o.width * 1000)} x ${Math.round(o.height * 1000)} mm`} in ${o.wall}`);
   };
   ops('Openings removed', r.openings.removed);
   ops('Openings added', r.openings.added);
-  L.push(`Floor area: ${m(r.totals.floorArea.existing)} -> ${m(r.totals.floorArea.proposed)} m² (${r.totals.floorArea.delta >= 0 ? '+' : ''}${m(r.totals.floorArea.delta)})`);
-  for (const x of r.rooms) L.push(`  ${x.floor}/${x.name}: ${x.existing == null ? 'new' : m(x.existing)} -> ${x.proposed == null ? 'gone' : m(x.proposed)} m² (${x.delta >= 0 ? '+' : ''}${m(x.delta)})`);
+  L.push(`Floor area: ${imperial() ? ma(r.totals.floorArea.existing) : m(r.totals.floorArea.existing)} -> ${ma(r.totals.floorArea.proposed)} (${r.totals.floorArea.delta >= 0 ? '+' : ''}${imperial() ? ma(r.totals.floorArea.delta) : m(r.totals.floorArea.delta)})`);
+  for (const x of r.rooms) L.push(`  ${x.floor}/${x.name}: ${x.existing == null ? 'new' : imperial() ? ma(x.existing) : m(x.existing)} -> ${x.proposed == null ? `gone ${areaWord()}` : ma(x.proposed)} (${x.delta >= 0 ? '+' : ''}${imperial() ? ma(x.delta) : m(x.delta)})`);
   if (r.items.removed.length || r.items.added.length) L.push(`Items removed: ${r.items.removed.length}, added: ${r.items.added.length}`);
   return L.join('\n');
 }

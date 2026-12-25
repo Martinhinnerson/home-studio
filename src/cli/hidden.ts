@@ -1,4 +1,5 @@
 // home-studio hidden <house.yaml> list [--floor F] | at <wall-id> <along> <height> [--clearance m] | section <wall-id> [--json]   (H9, #268)
+import { lenRaw, lenText, showLength } from '../core/display-units.ts';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -17,7 +18,7 @@ along is metres from the wall's start, height metres above the floor; clearance 
 its width). Exit 3 when something conflicts. Each run's position is confirmed, guessed or unmarked (certainty marks).
 Photos and receipts are kept in <house>.records.yaml (private), never in the house file or an export.`;
 
-const mm = (m: number) => `${Math.round(m * 1000)} mm`;
+const mm = (m: number) => showLength(m, (v) => `${Math.round(v * 1000)} mm`);
 const line = (i: BehindItem) => `${i.id} (${i.kind}${i.size ? ` ${mm(i.size)}` : ''})  distance ${mm(i.distance)}, gap ${mm(i.gap)}  position ${i.position}${i.depth != null ? `, depth ${mm(i.depth)} ${i.depthMark}` : ''}`;
 
 export async function runHidden(argv: string[]): Promise<number> {
@@ -48,12 +49,12 @@ export async function runHidden(argv: string[]): Promise<number> {
       if (clearance !== undefined && !(clearance >= 0)) { console.error('--clearance: metres, 0 or more'); return 1; }
       const r = drillCheck(loaded.house, raw, wall, along, height, clearance);
       const near = behind(loaded.house, raw, wall, along, height, 0.5).items;
-      out({ ...r, near }, `${wall} at ${along} m along, ${height} m up: ${r.safe ? 'no conflicts' : 'CONFLICTS'}\n${r.conflicts.map((c) => '  ! ' + line(c)).join('\n')}${r.conflicts.length ? '\n' : ''}${r.note}\nbehind within 0.5 m:\n${near.map((i) => '  ' + line(i)).join('\n') || '  nothing'}`);
+      out({ ...r, near }, `${wall} at ${lenRaw(along)} along, ${lenRaw(height)} up: ${r.safe ? 'no conflicts' : 'CONFLICTS'}\n${r.conflicts.map((c) => '  ! ' + line(c)).join('\n')}${r.conflicts.length ? '\n' : ''}${r.note}\nbehind within 0.5 m:\n${near.map((i) => '  ' + line(i)).join('\n') || '  nothing'}`);
       return r.safe ? 0 : 3;
     } else if (sub === 'section') {
       if (!rest[0]) { console.error(HELP); return 1; }
       const s = wallSection(loaded.house, raw, rest[0]);
-      out(s, `${rest[0]} (${s.frame.src}), ${s.frame.length.toFixed(2)} m long, ${s.frame.height} m high, ${mm(s.frame.thickness)} thick\n${s.runs.map((i) => `  ${i.along[0].toFixed(2)}..${i.along[1].toFixed(2)} m, ${i.z[0]}..${i.z[1]} m up  ${line(i)}`).join('\n') || '  no hidden runs cross this wall'}`);
+      out(s, `${rest[0]} (${s.frame.src}), ${lenText(s.frame.length, 2)} long, ${lenRaw(s.frame.height)} high, ${mm(s.frame.thickness)} thick\n${s.runs.map((i) => `  ${i.along[0].toFixed(2)}..${lenText(i.along[1], 2)}, ${i.z[0]}..${lenRaw(i.z[1])} up  ${line(i)}`).join('\n') || '  no hidden runs cross this wall'}`);
     } else { console.error(`hidden: unknown command ${sub}\n${HELP}`); return 1; }
     return 0;
   } catch (e) { console.error(`hidden: ${e instanceof Error ? e.message : e}`); return e instanceof HiddenError ? 1 : 2; }

@@ -1,4 +1,5 @@
 // home-studio confidence <house.yaml> [--floor F] [--top N] [--json]   how much of the house is checked (#317)
+import { areaRaw, lenRaw } from '../core/display-units.ts';
 import { readFile } from 'node:fs/promises';
 import { HouseDocument } from '../core/document.ts';
 import { confidenceReport, type Metric } from '../core/confidence.ts';
@@ -36,12 +37,12 @@ export async function runConfidence(args: string[]): Promise<number> {
       if (rep.floors.length > 1) out.push('', f.floor, ...f.metrics.map(line));
       if (f.walls.length) {
         out.push(`  least certain walls on ${f.floor} (longest first, ${f.walls.length} not fully verified):`);
-        out.push(...f.walls.slice(0, top).map((w) => `    ${w.id}  ${w.length} m long, ${w.height} m high: length ${w.lengthKind}, height ${w.heightKind}`));
+        out.push(...f.walls.slice(0, top).map((w) => `    ${w.id}  ${lenRaw(w.length)} long, ${lenRaw(w.height)} high: length ${w.lengthKind}, height ${w.heightKind}`));
         if (f.walls.length > top) out.push(`    … +${f.walls.length - top} more (--top N or --json)`);
       }
       if (f.rooms.length) {
         out.push(`  rooms whose area rests on unverified walls on ${f.floor} (most boundary first):`);
-        out.push(...f.rooms.slice(0, top).map((r) => `    ${r.id}${r.name ? ` (${r.name})` : ''}  ${r.area} m² (${r.areaKind}): ${r.why}`));
+        out.push(...f.rooms.slice(0, top).map((r) => `    ${r.id}${r.name ? ` (${r.name})` : ''}  ${areaRaw(r.area)} (${r.areaKind}): ${r.why}`));
         if (f.rooms.length > top) out.push(`    … +${f.rooms.length - top} more`);
       }
     }

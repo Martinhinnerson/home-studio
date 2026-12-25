@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import YAML from 'yaml';
 import { inherited, objectClass, summarize, type Inherited } from '../src/core/inherit.ts';
-import { DEFAULTS, ROOF_DEFAULTS, normalize } from '../src/core/normalize.ts';
+import { DEFAULTS, ROOF_DEFAULTS, defaultOpeningWidth, normalize } from '../src/core/normalize.ts';
 import { lampScene } from '../src/core/lighting.ts';
 import { resolveOpening } from '../src/geom/openings.ts';
 
@@ -51,7 +51,7 @@ describe('the fallbacks are the builder\'s', () => {
     for (const [j, i] of [[0, 0], [1, 1], [2, 2]]) expect(get(raw, O(j!), 'width').value).toBeCloseTo(ops[i!]!.b - ops[i!]!.a, 6);
     expect(get(raw, O(0), 'sill').value).toBe(r[0]!.sill);
     expect(get(raw, O(0), 'head').value).toBe(r[0]!.head);
-    expect(get(raw, O(1), 'head').value).toBe(r[1]!.head);               // a door's hole: the floor's head
+    expect(get(raw, O(1), 'head').value).toBe(r[1]!.head);               // a door's hole: its own head, else the floor's
     expect(get(raw, O(1), 'door.height').value).toBe(f.doors[0]!.height);
     expect(inherited(raw, O(2), 'sill')).toBeNull();                     // an open passage runs to the ceiling
     expect(get(raw, O(3), 'sill').value).toBe(ops[3]!.sill!);
@@ -67,9 +67,11 @@ test('where each comes from, and set here even when equal', () => {
   expect(get(raw, O(0), 'head')).toMatchObject({ set: false, value: 2.3, from: 'floor', fromRef: { floor: 0, key: 'head' } });
   raw.floors[0].walls[1].thickness = 0.15;
   expect(get(raw, W(1), 'thickness')).toMatchObject({ set: true, value: 0.15, from: 'here', back: { value: 0.15, from: 'house' } });
-  // the floor's own door width is not what an opening without one is built with (normalize.ts)
-  raw.floors[0].door_width = 0.7;
+  // an opening without a width takes its floor's (#534), then the house's
   expect(get(raw, O(1), 'width')).toMatchObject({ value: DEFAULTS.door_width, from: 'built-in' });
+  raw.floors[0].door_width = 0.7;
+  expect(get(raw, O(1), 'width')).toMatchObject({ set: false, value: 0.7, from: 'floor', fromRef: { floor: 0, key: 'door_width' } });
+  expect(get(raw, O(0), 'width')).toMatchObject({ value: DEFAULTS.window_width, from: 'built-in' });
   expect(get(raw, ['defaults'], 'wall')).toMatchObject({ set: true, value: 0.15, back: { value: 0.12, from: 'built-in' } });
   expect(get(raw, ['defaults'], 'head')).toMatchObject({ set: false, value: 2.1, from: 'built-in' });
 });
@@ -122,4 +124,47 @@ test('paths and several objects', () => {
   delete raw.floors[0].walls[1].thickness;
   expect(summarize(two())).toMatchObject({ set: 'none', mixed: false, back: null });
   expect(summarize([get(raw, W(0), 'thickness'), get(raw, W(1), 'thickness')])).toMatchObject({ mixed: true, from: null });
+});
+
+describe('a door\'s own head and a floor\'s own widths (#533, #534)', () => {
+  const small = (floor: string, doorExtra = '') => YAML.parse(`
+house: T
+site: {ground: false}
+defaults: {door_width: 0.9, window_width: 1.2}
+floors:
+  - id: main
+    z: 0${floor}
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true, openings: [{type: door, offset: 1${doorExtra}}, {type: window, offset: 4}, {type: door, offset: 6, width: 0.8}]}
+      - {from: [8, 0], to: [8, 5]}
+      - {from: [8, 5], to: [0, 5]}
+      - {from: [0, 5], to: [0, 0]}
+    rooms: [{key: a, rects: [[0, 0, 8, 5]]}]
+`);
+  test('a written head on a door is the top of its hole, then the floor\'s', () => {
+    const raw = small('\n    head: 2.3', ', head: 2.4');
+    const f = normalize(raw).floors[0], ops = f.walls[0]!.ops;
+    expect(ops[0]!.head).toBe(2.4);
+    expect(ops[2]!.head).toBeUndefined();
+    expect(resolveOpening(ops[0]!, f)).toMatchObject({ head: 2.4, height: 2.4, leaf: 2.15 });   // the leaf moves with the head: 2.05 + (2.4 - 2.3)
+    expect(resolveOpening(ops[2]!, f)).toMatchObject({ head: 2.3, leaf: 2.05 });
+    expect(f.doors[0]!.height).toBeCloseTo(2.15, 6);
+    expect(f.doors[1]!.height).toBe(2.05);
+    expect(get(raw, O(0), 'head')).toMatchObject({ set: true, value: 2.4, back: { value: 2.3, from: 'floor' } });
+    expect(get(raw, O(2), 'head')).toMatchObject({ set: false, value: 2.3, from: 'floor' });
+  });
+  test('a door\'s head and an explicit leaf height: the leaf stays as written', () => {
+    const f = normalize(small('', ', head: 2.4, door: {height: 2.0}')).floors[0];
+    expect(f.doors[0]!.height).toBe(2.0);
+  });
+  test('an opening without a width takes its floor\'s, then the house\'s', () => {
+    const f = normalize(small('\n    door_width: 1.0\n    window_width: 1.5')).floors[0], ops = f.walls[0]!.ops;
+    expect(ops[0]!.b - ops[0]!.a).toBeCloseTo(1.0, 6);
+    expect(ops[1]!.b - ops[1]!.a).toBeCloseTo(1.5, 6);
+    expect(ops[2]!.b - ops[2]!.a).toBeCloseTo(0.8, 6);                  // its own wins
+    const g = normalize(small('')).floors[0].walls[0]!.ops;
+    expect(g[0]!.b - g[0]!.a).toBeCloseTo(0.9, 6);
+    expect(g[1]!.b - g[1]!.a).toBeCloseTo(1.2, 6);
+    expect(defaultOpeningWidth(small('\n    door_width: 1.0'), small('\n    door_width: 1.0').floors[0], 'door')).toBe(1.0);
+  });
 });

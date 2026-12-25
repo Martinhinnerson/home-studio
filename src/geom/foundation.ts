@@ -4,6 +4,7 @@
 // It does not change the meshes yet. Heights are absolute (the floors' `z`, the terrain's solved heights).
 import type { Foundation, House, P2 } from '../core/spec.ts';
 import { cutFill, siteSurface, type Surface } from './cut-fill.ts';
+import { areaText, imperial, lenRaw, lenText, rangeText, volText } from '../core/display-units.ts';
 import { exteriorDoors } from './runoff.ts';
 import { Mesh } from './mesh.ts';
 import type { Material } from './materials.ts';
@@ -136,8 +137,8 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
   const storeyTop = above.length ? Math.min(...above) : baseZ + base.floor.height;
   const retained = f.type === 'walkout' && hArea > 0 && hMax + L0 <= storeyTop + 0.15;
   const holes = { area: r3(hArea), maxDepth: r3(hMax), needsExcavation: hArea > 0 && !retained, retained };
-  if (holes.needsExcavation && f.type === 'walkout') warnings.push(`ground rises ${holes.maxDepth.toFixed(2)} m above the walk-out floor, ${(hMax + L0 - storeyTop).toFixed(2)} m past its storey: the floor above is dug in too; needs excavation or a retaining wall`);
-  else if (holes.needsExcavation) warnings.push(`ground rises ${holes.maxDepth.toFixed(2)} m above the ${piered ? 'crawl space' : 'floor'} over ${holes.area.toFixed(1)} m²: needs excavation or a retaining wall`);
+  if (holes.needsExcavation && f.type === 'walkout') warnings.push(`ground rises ${lenText(holes.maxDepth)} above the walk-out floor, ${lenText(hMax + L0 - storeyTop)} past its storey: the floor above is dug in too; needs excavation or a retaining wall`);
+  else if (holes.needsExcavation) warnings.push(`ground rises ${lenText(holes.maxDepth)} above the ${piered ? 'crawl space' : 'floor'} over ${areaText(holes.area, 1)}: needs excavation or a retaining wall`);
 
   // doors
   const doors: DoorThreshold[] = [];
@@ -150,7 +151,7 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
     const kind: DoorThreshold['kind'] = rise < -LEVEL_TOL ? 'buried' : rise <= LEVEL_TOL ? 'level' : rise <= RISER + LEVEL_TOL ? 'step' : 'stairs';
     const steps = kind === 'step' || kind === 'stairs' ? Math.ceil((rise - LEVEL_TOL) / RISER) : 0;
     doors.push({ id: d.id, floor: d.floor, at: d.at, ground: r3(g), floorLevel: r3(lvl), rise: r3(rise), kind, steps, ramp: rise > LEVEL_TOL && rise <= 0.6, rampLength: rise > LEVEL_TOL ? r3(rise * RAMP_RATIO) : 0 });
-    if (kind === 'buried') warnings.push(`door ${d.id}: ground is ${(-rise).toFixed(2)} m above the threshold (needs a light well or regrading)`);
+    if (kind === 'buried') warnings.push(`door ${d.id}: ground is ${lenText(-rise)} above the threshold (needs a light well or regrading)`);
   }
 
   // piers
@@ -168,7 +169,7 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
     }
     const short = hs.filter((h) => h < crawl - 1e-6).length;
     piers = { count: hs.length, min: hs.length ? r3(Math.min(...hs)) : 0, max: hs.length ? r3(Math.max(...hs)) : 0, short, spacing: r3(Math.max((x1 - x0) / cx, (y1 - y0) / cy)) };
-    if (short) warnings.push(`${short} pier(s) shorter than the ${crawl} m crawl height`);
+    if (short) warnings.push(`${short} pier(s) shorter than the ${lenRaw(crawl)} crawl height`);
   }
 
   let fmin = Infinity, fmax = -Infinity;
@@ -195,14 +196,16 @@ export function compareFoundations(house: House, types: FoundationType[] = ['sla
   const ground = siteSurface(house.site);
   const rows: FoundationReport[] = [];
   for (const type of types) { const r = analyseFoundation(house, { type }, ground); if (!r) return null; rows.push(r); }
+  const ft = imperial(), mw = (m: string) => (ft ? '' : ` ${m}`);
+  const L = (m: number, d = 2) => (ft ? lenText(m) : m.toFixed(d));
   const cols: [string, (r: FoundationReport) => string][] = [
-    ['floor m', (r) => r.floor.min === r.floor.max ? r.floor.min.toFixed(2) : `${r.floor.min.toFixed(2)}..${r.floor.max.toFixed(2)}`],
-    ['exposed min..max m', (r) => `${r.exposed.min.toFixed(2)}..${r.exposed.max.toFixed(2)}`],
-    ['cut m³', (r) => r.cut.toFixed(1)], ['fill m³', (r) => r.fill.toFixed(1)],
-    ['concrete m³', (r) => r.quantities.concrete.toFixed(1)],
-    ['hole m²', (r) => r.holes.area.toFixed(1)],
-    ['door rises m', (r) => r.doors.map((d) => d.rise.toFixed(2)).join(' ') || '-'],
-    ['piers', (r) => r.piers ? `${r.piers.count} (${r.piers.min.toFixed(2)}..${r.piers.max.toFixed(2)} m)` : '-'],
+    [`floor${mw('m')}`, (r) => r.floor.min === r.floor.max ? L(r.floor.min) : `${L(r.floor.min)}..${L(r.floor.max)}`],
+    [`exposed min..max${mw('m')}`, (r) => `${L(r.exposed.min)}..${L(r.exposed.max)}`],
+    [ft ? 'cut' : 'cut m³', (r) => ft ? volText(r.cut) : r.cut.toFixed(1)], [ft ? 'fill' : 'fill m³', (r) => ft ? volText(r.fill) : r.fill.toFixed(1)],
+    [ft ? 'concrete' : 'concrete m³', (r) => ft ? volText(r.quantities.concrete) : r.quantities.concrete.toFixed(1)],
+    [ft ? 'hole' : 'hole m²', (r) => ft ? areaText(r.holes.area, 1) : r.holes.area.toFixed(1)],
+    [`door rises${mw('m')}`, (r) => r.doors.map((d) => L(d.rise)).join(' ') || '-'],
+    ['piers', (r) => r.piers ? `${r.piers.count} (${rangeText(r.piers.min, r.piers.max)})` : '-'],
     ['warnings', (r) => String(r.warnings.length)],
   ];
   const head = ['', ...rows.map((r) => r.type)];

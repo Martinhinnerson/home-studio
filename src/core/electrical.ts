@@ -15,6 +15,7 @@
 // `offset` is metres along the wall from its `from` point to the point's middle; `height` the middle's height above the
 // floor; `side` the face (left/right seen from `from`, or n/s/e/w). The top-level `grid` (the fuse box's place and its
 // power sensor, for the viewer's power-flow overlay) stays as it is: circuits are what that box feeds.
+import { lenText } from './display-units.ts';
 import type { Circuit, ElectricalPoint, ElectricalType, Floor, House, Item, P2, Wall } from './spec.ts';
 import { ID_RE } from './stable-ids.ts';
 
@@ -62,7 +63,7 @@ export function parsePoints(raw: unknown, w: Wall, floor: { id: string; height: 
     if (!POINT_TYPES.includes(type)) throw new ElectricalError(`${src}: type must be one of ${POINT_TYPES.join(', ')}`);
     if (p.id !== undefined && p.id !== null && (typeof p.id !== 'string' || !ID_RE.test(p.id))) throw new ElectricalError(`${src}: id is a letter, then letters, digits, - or _`);
     if (!fin(p.offset)) throw new ElectricalError(`${src}: offset is metres along the wall from its start`);
-    if (p.offset < -1e-6 || p.offset > ax.length + 1e-6) throw new ElectricalError(`${src}: offset ${p.offset} is off the wall (0 to ${ax.length.toFixed(2)} m)`);
+    if (p.offset < -1e-6 || p.offset > ax.length + 1e-6) throw new ElectricalError(`${src}: offset ${p.offset} is off the wall (0 to ${lenText(ax.length, 2)})`);
     const height = p.height === undefined || p.height === null ? DEFAULT_HEIGHT[type] : p.height;
     if (!fin(height) || height < 0 || height > floor.height + 1e-6) throw new ElectricalError(`${src}: height is metres above the floor, 0 to ${floor.height}`);
     const gang = p.gang === undefined || p.gang === null ? 1 : p.gang;

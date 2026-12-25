@@ -3,6 +3,7 @@
 // A port of ha-house3d's builder/house3d_builder/spec.py (normalize, _wall, _diagonal_wall, _finish,
 // uids, slug): the same uids, the same `src` strings, the same defaults. Runs in Bun and the browser.
 
+import { lenRaw, lenText } from './display-units.ts';
 import { HiddenError, parseHidden } from './hidden.ts';
 import { ElectricalError, parseCircuits, parsePoints } from './electrical.ts';
 import { checkMarks, MarkError } from './certainty-format.ts';
@@ -55,9 +56,9 @@ export const DEFAULTS: Defaults = {
   furniture: 'library',
 };
 
-/** The sizes a floor may set over the house's `defaults` for what is built on it. (A floor's door_width and
- *  window_width are not among them: an opening without a width takes the house's.) */
-export const FLOOR_OVERRIDES = ['wall', 'outer_wall', 'sill', 'head', 'door_height', 'cut', 'height'] as const;
+/** The sizes a floor may set over the house's `defaults` for what is built on it (an opening without a width takes
+ *  its floor's door_width or window_width, then the house's, #534). */
+export const FLOOR_OVERRIDES = ['wall', 'outer_wall', 'sill', 'head', 'door_height', 'door_width', 'window_width', 'cut', 'height'] as const;
 /** What a floor is built with: the built-in sizes, the house's `defaults` over them, the floor's own over those. */
 export function floorDefaults(house: unknown, floor?: unknown): FloorDefaults {
   const h = isObj(house) ? house : {};
@@ -66,6 +67,10 @@ export function floorDefaults(house: unknown, floor?: unknown): FloorDefaults {
   return out;
 }
 /** The default an opening of this kind takes its width from. */
+/** The width an opening of the raw house takes when it writes none: its floor's, else the house's. */
+export function defaultOpeningWidth(house: unknown, floor: unknown, kind: unknown): number {
+  return floorDefaults(house, floor)[openingWidthKey(kind)] as number;
+}
 export const openingWidthKey = (kind: unknown): 'door_width' | 'window_width' => (kind === 'door' ? 'door_width' : 'window_width');
 /** The default a wall takes its thickness from. */
 export const thicknessKey = (outer: unknown): 'outer_wall' | 'wall' => (truthy(outer) ? 'outer_wall' : 'wall');
@@ -404,6 +409,7 @@ function windowExtra(op: Opening, o: Record<string, any>, ow: string) {
   const covering = coveringSpec(o, ow, op.kind);
   if (covering) op.covering = covering;
   if (op.kind === 'door' && o.style != null) op.style = String(o.style);   // its transom is built with the wall
+  if (op.kind === 'door' && has(o, 'head')) op.head = num(o.head, `${ow} head`);   // its own head: the floor's is only the default (#533)
   if (op.kind !== 'window') return;
   for (const k of ['sill', 'head'] as const) if (has(o, k)) op[k] = num(o[k], `${ow} ${k}`);
   if (o.frame === false) op.frame = false;                 // the window itself is in an imported model
@@ -420,7 +426,8 @@ function doorCommon(dd: Record<string, any>, o: Record<string, any>, outer: bool
     outer: truthy(get(dd, 'outer', outer)),
     material: get(dd, 'material', outer ? 'door' : 'door_inner'),
     glass: dd.glass ?? null,
-    height: num(get(dd, 'height', d.door_height), `${ow} height`),
+    // a leaf not given a height keeps the floor's gap under the head: a door with its own head has a leaf as much higher or lower
+    height: num(get(dd, 'height', has(o, 'head') && o.head !== null ? d.door_height - (d.head - num(o.head, `${ow} head`)) : d.door_height), `${ow} height`),
     open: num(get(dd, 'open', 0), `${ow} open`),
     src: `${flId}.walls[${i}].openings[${j}]`,
     ...(o.style != null ? { style: String(o.style) } : {}),
@@ -761,13 +768,13 @@ function stair(s: any, i: number, flId: string): Stair {
   const along = up === 'n' || up === 's' ? y1 - y0 : x1 - x0, across = up === 'n' || up === 's' ? x1 - x0 : y1 - y0;
   if (shape !== 'straight') {
     const w = out.width ?? (shape === 'l' ? Math.min(across, along) / 2 : across / 2);
-    if (w > across + 1e-6 || (shape === 'u' && 2 * w > across + 1e-6)) throw new HouseError(`${where}: its flights (${w} m wide) do not fit across its rect (${across.toFixed(2)} m)`);
+    if (w > across + 1e-6 || (shape === 'u' && 2 * w > across + 1e-6)) throw new HouseError(`${where}: its flights (${lenRaw(w)} wide) do not fit across its rect (${lenText(across, 2)})`);
     const land = shape === 'u' ? (out.landing ?? w) : w;
-    if (along - land < 0.5) throw new HouseError(`${where}: no room for a flight before the landing (${along.toFixed(2)} m along, landing ${land.toFixed(2)} m)`);
-    if (shape === 'l' && across - w < 0.5) throw new HouseError(`${where}: no room for the flight after the turn (${across.toFixed(2)} m across, ${w} m used by the first flight)`);
+    if (along - land < 0.5) throw new HouseError(`${where}: no room for a flight before the landing (${lenText(along, 2)} along, landing ${lenText(land, 2)})`);
+    if (shape === 'l' && across - w < 0.5) throw new HouseError(`${where}: no room for the flight after the turn (${lenText(across, 2)} across, ${lenRaw(w)} used by the first flight)`);
     if (shape === 'l' && has(s, 'landing')) throw new HouseError(`${where}: an l stair's landing is the corner, as wide as its flights: leave landing out`);
   } else if (out.landing !== undefined && along - out.landing < 1.0) {
-    throw new HouseError(`${where}: a ${out.landing} m landing leaves less than 1 m for the flights (${along.toFixed(2)} m along)`);
+    throw new HouseError(`${where}: a ${lenRaw(out.landing)} landing leaves less than 1 m for the flights (${lenText(along, 2)} along)`);
   }
   if (has(s, 'flights') && s.flights !== null) {
     const n = shape === 'straight' && out.landing === undefined ? 1 : 2;
@@ -1128,7 +1135,8 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   for (const f of outFloors) {                       // saved associative dimensions, measured now (#227)
     if (!f.dimensions?.linked?.length) continue;
     const fi = allFloors.findIndex((x: any) => isObj(x) && pyStr(x.id) === f.id);
-    f.dimensions.linked = resolveLinked(house, fi, f, f.dimensions.linked, { door_width: num(d.door_width, 'door_width'), window_width: num(d.window_width, 'window_width') });
+    const fd = floorDefaults(house, allFloors[fi]);
+    f.dimensions.linked = resolveLinked(house, fi, f, f.dimensions.linked, { door_width: num(fd.door_width, 'door_width'), window_width: num(fd.window_width, 'window_width') });
   }
   if (new Set(floorIds).size !== floorIds.length) throw new HouseError('floor ids must be different');
   addWells(outFloors);                               // the openings stairs leave in the floors they climb to (#132)

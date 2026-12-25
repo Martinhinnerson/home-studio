@@ -2,6 +2,7 @@
 // Metres, plan coordinates (x east, y north). Walls are compared by their centre lines; the
 // thickness is carried along. Openings are ignored on purpose: a door or window gap never breaks
 // connectivity, because the host wall is one segment.
+import { lenText } from '../core/display-units.ts';
 import type { P2, Wall } from '../core/spec.ts';
 
 export interface WallRef { index: number; id: string }
@@ -251,7 +252,7 @@ export function analyzeWalls(walls: readonly Wall[], opts: WallGraphOptions = {}
   for (const d of duplicates) diagnostics.push({ code: 'duplicate', severity: 'error', walls: [...d.walls], at: segs[d.walls[0].index].a,
     message: `${lab(d.walls[0])} and ${lab(d.walls[1])} are the same wall${d.sameThickness ? '' : ' with different thicknesses'}` });
   for (const o of overlaps) diagnostics.push({ code: 'overlap', severity: 'error', walls: [...o.walls], at: o.from,
-    message: `${lab(o.walls[0])} and ${lab(o.walls[1])} overlap for ${o.length.toFixed(2)} m` });
+    message: `${lab(o.walls[0])} and ${lab(o.walls[1])} overlap for ${lenText(o.length, 2)}` });
   for (const c of crossings) diagnostics.push({ code: 'crossing', severity: 'warning', walls: [...c.walls], at: c.at,
     message: `${lab(c.walls[0])} crosses ${lab(c.walls[1])} without a joint` });
   for (const m of nearMisses) diagnostics.push({ code: 'near-miss', severity: 'warning', walls: [m.wall, m.target], at: m.at,

@@ -1,6 +1,7 @@
 // A wall elevation (#235): one face of a wall seen from a side, with its openings, the things standing
 // against it and their heights above the floor. Item boxes come from the same builder as the model, so
 // no Chrome is needed.
+import { lenText } from '../core/display-units.ts';
 import type { Floor, House, Item, P2, Rect, Side, Wall } from '../core/spec.ts';
 import { buildThing, type ThingContext } from '../geom/furniture.ts';
 import { Materials } from '../geom/materials.ts';
@@ -166,7 +167,7 @@ export async function elevationPreview(house: House, raw: any, opt: { wall: stri
   for (const z of [0, r3(height), ...objects.flatMap(o => [o.z1, o.z0])]) if (z >= 0 && heights.every(h => Math.abs(h - z) * k >= 13)) heights.push(z);
   for (const z of heights) body += `<path d="M${ml - 8} ${Y(z)}H${ml - 2}" stroke="#2f343c"/>` + label(ml - 11, Y(z) + 4, z.toFixed(2), 'text-anchor="end"');
   body += `<path d="M${X(0)} ${drawingBottom + 12}H${X(length)}M${X(0)} ${drawingBottom + 7}v10M${X(length)} ${drawingBottom + 7}v10" stroke="#2f343c" fill="none"/>` +
-    label((X(0) + X(length)) / 2, drawingBottom + 30, `${length.toFixed(2)} m · seen from the ${{ n: 'north', s: 'south', e: 'east', w: 'west' }[opt.side]} · heights above the floor`, 'text-anchor="middle"');
+    label((X(0) + X(length)) / 2, drawingBottom + 30, `${lenText(length, 2)} · seen from the ${{ n: 'north', s: 'south', e: 'east', w: 'west' }[opt.side]} · heights above the floor`, 'text-anchor="middle"');
   const targets = objects.map(o => ({ key: String(o.n), anchor: [X(o.left + o.width / 2), Y((o.z0 + o.z1) / 2)] as [number, number],
     box: [X(o.left), Y(o.z1), X(o.left + o.width), Y(o.z0)] as Rect }));
   const placed = placeBadges(targets, width, drawingBottom + 4, BADGE);

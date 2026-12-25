@@ -6,7 +6,8 @@
 // north up: y north). Pure: no file system, no DOM; the CLI (src/cli/drawing.ts) and the editor
 // (src/app/drawing-export.ts) call it. Tested in test/export-drawing.test.ts.
 
-import { feetInches, showArea } from '../core/display-units.ts';
+import { feetInches as feetInchesPlain, showArea } from '../core/display-units.ts';
+import { leafHeight } from '../geom/openings.ts';
 import { roomFloorArea } from '../geom/stairwell.ts';
 import type { Door, Floor, House, Rect, Side, Wall } from '../core/spec.ts';
 import { planLayers, type Layer } from '../cli/render-plan.ts';
@@ -30,8 +31,38 @@ import { OUTSIDE as PAPER_OUTSIDE } from '../app/plan-style.ts';
 
 export type SheetSize = 'A4' | 'A3' | 'A2' | 'A1';
 export type Orientation = 'landscape' | 'portrait';
-export type DrawingScale = 50 | 100 | 200 | 500;
+export type DrawingScale = 50 | 100 | 200 | 500 | 24 | 48 | 96 | 192;
 export const SCALES: DrawingScale[] = [50, 100, 200, 500];
+/** Architects' scales, most detailed first: 1/2", 1/4", 1/8" and 1/16" to the foot (#496). Offered with feet and inches. */
+export const IMPERIAL_SCALES: DrawingScale[] = [24, 48, 96, 192];
+/** A scale given in words: 50, "1:50", "1/4" = 1'-0"", "1/4in". Null: not a scale of ours (see SCALES, IMPERIAL_SCALES). */
+export function parseScale(text: string | number): DrawingScale | null {
+  const t = String(text).trim().replace(/\s+/g, '');
+  const m = /^1:(\d+)$/.exec(t) ?? /^(\d+)$/.exec(t);
+  const n = m ? Number(m[1]) : (() => {
+    const q = /^(?:(\d+)\/(\d+)|(\d+(?:\.\d+)?))(?:"|in|inch)?(?:=1(?:'|ft)(?:-?0(?:"|in)?)?)?$/.exec(t.replace(/[″”]/g, '"').replace(/[′’]/g, "'"));
+    if (!q) return NaN;
+    const inches = q[3] !== undefined ? Number(q[3]) : Number(q[1]) / Number(q[2]);
+    return inches > 0 ? Math.round(12 / inches) : NaN;
+  })();
+  return [...SCALES, ...IMPERIAL_SCALES].includes(n as DrawingScale) ? (n as DrawingScale) : null;
+}
+/** The scale as written on a sheet: 1:50, or 1/4" = 1'-0" for an architects' scale. */
+export function scaleLabel(scale: number): string {
+  const i = IMPERIAL_SCALES.indexOf(scale as DrawingScale);
+  return i < 0 ? `1:${scale}` : `${['1/2', '1/4', '1/8', '1/16'][i]}" = 1'-0"`;
+}
+/** The scales to choose from, most detailed first: the standard ones, with feet and inches the architects' first. */
+export const scalesFor = (units: Units | undefined, scale?: number): DrawingScale[] =>
+  units === 'ft-in' || IMPERIAL_SCALES.includes(scale as DrawingScale) ? [...IMPERIAL_SCALES, ...SCALES].sort((a, b) => a - b) : SCALES;
+/** A scale bar for 1:`scale`: segments of nice lengths (metres; feet with feet and inches) at least ~10 mm wide, 3 or 5 of them. */
+export function scaleBarSpec(scale: number, units: Units = 'mm'): { unit: number; n: number; seg: number; suffix: string } {
+  const metric = ({ 50: 1, 100: 1, 200: 2, 500: 5 } as Record<number, number>)[scale];
+  if (units !== 'ft-in' && metric) return { unit: metric, n: scale === 50 ? 3 : 5, seg: metric * 1000 / scale, suffix: 'm' };
+  const per = units === 'ft-in' ? 304.8 / scale : 1000 / scale;   // mm on the sheet per foot, or per metre
+  const unit = [1, 2, 5, 10, 20, 50, 100].find((u) => u * per >= 10) ?? 100, seg = unit * per;
+  return { unit, n: seg >= 18 ? 3 : 5, seg, suffix: units === 'ft-in' ? 'ft' : 'm' };
+}
 /** Landscape width x height, mm. */
 export const SHEETS: Record<SheetSize, [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594] };
 export type Units = 'mm' | 'm' | 'ft-in';
@@ -120,7 +151,7 @@ const INK = '#1d2321', THIN = '#56605c', DIM = '#1d2321', OPEN = '#0b4f8a', HEAD
 const f2 = (n: number) => String(Math.round(n * 100) / 100);
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 /** A length as a figure: millimetres, or metres with two decimals. */
-export const lengthText = (m: number, units: Units = 'mm') => units === 'm' ? m.toFixed(2) : units === 'ft-in' ? feetInches(m) : mmText(m);
+export const lengthText = (m: number, units: Units = 'mm') => units === 'm' ? m.toFixed(2) : units === 'ft-in' ? feetInchesPlain(m, 16, true) : mmText(m);
 export const areaLabel = (a: number, units: Units = 'mm') => showArea(a, (v) => `${v.toFixed(1)} m²`, units === 'ft-in' ? 'ft-in' : 'm');
 /** Millimetres, grouped in thousands with a thin space: 12 345. */
 export const mmText = (m: number) => { const v = String(Math.round(m * 1000)); return v.length <= 4 ? v : v.slice(0, -3) + ' ' + v.slice(-3); };
@@ -191,25 +222,26 @@ function fits(ext: Rect, rs: Reserve | ((scale: number) => Reserve), sheet: Shee
 
 function choose(ext: Rect, rs: (scale: number) => Reserve, o: DrawingOptions, sheet: SheetSize, what: string): { scale: DrawingScale; orientation: Orientation } {
   const orients: Orientation[] = o.orientation ? [o.orientation] : ['landscape', 'portrait'];
+  const SC = scalesFor(o.units, o.scale);
   const first = (scales: DrawingScale[], os: Orientation[]) => {
     for (const s of scales) for (const or of os) if (fits(ext, rs, sheet, or, s)) return { scale: s, orientation: or };
     return null;
   };
   if (o.scale) {
-    if (!SCALES.includes(o.scale)) throw Error(`Scale 1:${o.scale}: use one of ${SCALES.map((s) => '1:' + s).join(', ')}`);
+    if (!SC.includes(o.scale)) throw Error(`Scale 1:${o.scale}: use one of ${SC.map((s) => '1:' + s).join(', ')}`);
     const hit = first([o.scale], orients);
     if (hit) return hit;
-    const better = first(SCALES.filter((s) => s > o.scale!), orients) ?? (o.orientation ? first(SCALES.filter((s) => s >= o.scale!), ['landscape', 'portrait']) : null);
+    const better = first(SC.filter((s) => s > o.scale!), orients) ?? (o.orientation ? first(SC.filter((s) => s >= o.scale!), ['landscape', 'portrait']) : null);
     const K = 1000 / o.scale, a = area(sheet, orients[0]), r = rs(o.scale);
     const need = `${Math.round((ext[2] - ext[0]) * K + r.w + r.e)} x ${Math.round((ext[3] - ext[1]) * K + r.n + r.s)} mm`;
     const room = `${Math.round(a.x1 - a.x0)} x ${Math.round(a.y1 - a.y0)} mm`;
-    throw new DrawingFitError(`${what} does not fit ${sheet} ${orients.join(' or ')} at 1:${o.scale}: it needs ${need} with its dimensions, ` +
-      `the sheet has ${room}. ` + (better ? `The smallest scale that fits is 1:${better.scale} (${better.orientation}).` :
+    throw new DrawingFitError(`${what} does not fit ${sheet} ${orients.join(' or ')} at ${scaleLabel(o.scale)}: it needs ${need} with its dimensions, ` +
+      `the sheet has ${room}. ` + (better ? `The smallest scale that fits is ${scaleLabel(better.scale)} (${better.orientation}).` :
       sheet === 'A4' ? 'No standard scale fits; try --sheet A3.' : 'No standard scale fits.'), o.scale, better);
   }
-  const hit = first(SCALES, orients);
+  const hit = first(SC, orients);
   if (hit) return hit;
-  throw new DrawingFitError(`${what} does not fit ${sheet} at any standard scale${sheet === 'A4' ? '; try A3' : ''}`, SCALES[SCALES.length - 1], null);
+  throw new DrawingFitError(`${what} does not fit ${sheet} at any standard scale${sheet === 'A4' ? '; try A3' : ''}`, SC[SC.length - 1], null);
 }
 
 // --- geometry helpers --------------------------------------------------------------------------
@@ -287,7 +319,7 @@ export function measurementList(house: House, floor?: string): MeasureRow[] {
       const code = codes.get(`${op.wall}:${op.index}`);
       if (!code) continue;
       const w = f.walls[lines.find((l) => l.src === op.wall)!.index], o = w.ops[op.index];
-      const height = op.type === 'door' ? (o.head ?? f.door_height) - (o.sill ?? 0) : (o.head ?? f.head) - (o.sill ?? f.sill);
+      const height = op.type === 'door' ? leafHeight(o.head, f) : (o.head ?? f.head) - (o.sill ?? f.sill);
       rows.push({ ...base, code, what: op.type === 'door' ? 'Door' : 'Window', name: '', width: Math.round((op.b - op.a) * 1000), height: Math.round(height * 1000), wall: op.wall, index: op.index });
     }
     for (const r of f.rooms) {
@@ -590,7 +622,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   };
   const what = site ? 'The site' : `Floor '${floor!.id}'`;
   const bare = !!opts.bare;
-  if (bare && !SCALES.includes(opts.scale as DrawingScale)) throw Error(`A bare view needs a scale: one of ${SCALES.map((s) => '1:' + s).join(', ')}`);
+  if (bare && !scalesFor(units, opts.scale).includes(opts.scale as DrawingScale)) throw Error(`A bare view needs a scale: one of ${scalesFor(units, opts.scale).map((s) => '1:' + s).join(', ')}`);
   const { scale, orientation } = bare ? { scale: opts.scale!, orientation: 'landscape' as Orientation } : choose(ext, reserveAt, opts, sheet, what);
   const reserve = reserveAt(scale);
   const K = 1000 / scale;
@@ -740,7 +772,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
         const sizeText = sizes && Math.abs(bw * bh - g.area) < 0.005 * Math.max(1, g.area) ? `${lengthText(bw, units)} × ${lengthText(bh, units)}` : '';
         let size = 3 * ts;
         while (size > 1.6 && textWidth(name, size, true) > roomW) size -= .1;
-        const usable = headroom?.areas.get(room.key), usableText = usable === undefined ? '' : `≥ ${units === 'ft-in' ? feetInches(1.9) : '1.9 m'}: ${areaLabel(usable, units)}`;
+        const usable = headroom?.areas.get(room.key), usableText = usable === undefined ? '' : `≥ ${units === 'ft-in' ? feetInchesPlain(1.9, 16, true) : '1.9 m'}: ${areaLabel(usable, units)}`;
         const plate = Math.max(names ? textWidth(name, size, true) : 0, areas ? textWidth(areaText, size * .8) : 0, textWidth(usableText, size * .7), textWidth(sizeText, size * .7)) + 2;
         const top = names ? at[1] - size * 1.05 : at[1] - size * .5, h = (names && areas ? size * 2.35 : names ? size * 1.4 : size * 1.1) + (sizeText ? size * .9 : 0) + (usableText ? size * .9 : 0);
         plates.push(`<rect x="${f2(at[0] - plate / 2)}" y="${f2(top)}" width="${f2(plate)}" height="${f2(h)}" rx=".6" fill="#fff" fill-opacity=".85"/>`);
@@ -895,9 +927,9 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     while (tsz > 2.6 && textWidth(title, tsz, true) > TB[0] - 6) tsz -= .2;
     S.text([tx + 3, ty + 7.4], title, tsz, { weight: 700, anchor: 'start', data: 'data-tb="title"' });
     S.text([tx + 3, ty + 17], floorName, 3.4, { weight: 600, anchor: 'start', data: 'data-tb="floor"' });
-    S.text([tx + 61, ty + 17], `Scale 1:${scale}`, 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
+    S.text([tx + 61, ty + 17], `Scale ${scaleLabel(scale)}`, 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
     const phaseNote = opts.phase ? (opts.phase.view === 'demolition' ? 'Demolition plan' : 'Proposed plan') : '';
-    const extra = [phaseNote, opts.levels && floor ? `Level ${floor.z >= 0 ? '+' : ''}${units === 'ft-in' ? `${feetInches(floor.z)} · height ${feetInches(floor.height)}` : `${floor.z.toFixed(2)} m · height ${floor.height.toFixed(2)} m`}` : '', opts.note ?? ''].filter(Boolean).join(' · ');
+    const extra = [phaseNote, opts.levels && floor ? `Level ${floor.z >= 0 ? '+' : ''}${units === 'ft-in' ? `${feetInchesPlain(floor.z, 16, true)} · height ${feetInchesPlain(floor.height, 16, true)}` : `${floor.z.toFixed(2)} m · height ${floor.height.toFixed(2)} m`}` : '', opts.note ?? ''].filter(Boolean).join(' · ');
     S.text([tx + 3, extra ? ty + 24.4 : ty + 26.5], dateText(opts.date), 2.6, { anchor: 'start', data: 'data-tb="date"' });
     if (extra) {
       let nsz = 2.2;
@@ -923,20 +955,21 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
       S.text(north ? [nx + 8.2 * Math.sin(a), by + 2 - 8.2 * Math.cos(a)] : [nx, by - 7.2], 'N', 3, { weight: 700 });
       S.push('</g>');
     }
+    const bar = scaleBarSpec(scale, units);
     if (layers.has('scalebar')) {
-      const unit = ({ 50: 1, 100: 1, 200: 2, 500: 5 } as Record<number, number>)[scale], n = scale === 50 ? 3 : 5;
-      const sx = FRAME + 22, sy = by - .8, seg = unit * K;
+      const { unit, n, seg, suffix } = bar;
+      const sx = FRAME + 22, sy = by - .8;
       S.push(`<g data-layer="scalebar"><g data-scalebar="${unit}" data-scalebar-mm="${f2(seg)}">`);
       for (let i = 0; i < n; i++) S.push(`<rect x="${f2(sx + i * seg)}" y="${sy}" width="${f2(seg)}" height="1.6" fill="${i % 2 ? '#fff' : INK}" stroke="${INK}" stroke-width=".2"/>`);
       S.push('</g>');
       for (let i = 0; i <= n; i++) S.text([sx + i * seg, sy - 1.3], String(i * unit), 2.2);
-      S.text([sx + n * seg + 2, sy + 1.5], 'm', 2.4, { anchor: 'start' });
-      S.text([sx, sy + 6], `1:${scale}`, 2.4, { anchor: 'start', weight: 600 });
+      S.text([sx + n * seg + 2, sy + 1.5], suffix, 2.4, { anchor: 'start' });
+      S.text([sx, sy + 6], scaleLabel(scale), 2.4, { anchor: 'start', weight: 600 });
       S.push('</g>');
     }
 
     if (elecLayer) {
-      const lx = FRAME + 22 + (scale === 50 ? 3 : 5) * (({ 50: 1, 100: 1, 200: 2, 500: 5 } as Record<number, number>)[scale] * K) + 12;
+      const lx = FRAME + 22 + bar.n * bar.seg + 12;
       S.push(elecLayer.legend(lx, H - FRAME - STRIP, tx - 3 - lx, STRIP));
     }
   }

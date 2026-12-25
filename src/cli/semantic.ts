@@ -5,6 +5,7 @@
 //
 // Never a guess: when the intent fits more than one target the planner throws `ambiguous` with candidates
 // (ids included); when it cannot be done it throws `impossible` with the reason.
+import { lenRaw } from '../core/display-units.ts';
 import type { Floor, House, P2 } from '../core/spec.ts';
 import { HouseDocument } from '../core/document.ts';
 import { OpError, parseOpeningRef, parseWallRef, wallSrc } from '../core/edit-ops.ts';
@@ -304,7 +305,7 @@ function against(ctx: Ctx, target: string | undefined, opts: Record<string, stri
     for (const b of scene.bodies) if (!b.covering && b.z0 < 0.9 && (penetration(zone, b.shape) ?? 0) > TOL) hit.push(b.id);
     for (const p of scene.pieces) if ((penetration(zone, p.body) ?? 0) > TOL) hit.push(p.wall.id);
     const outside = !zone.every(p => room.geom.contains(p));
-    if (hit.length || outside) fail('impossible', `less than --clear ${clear} m free in front of ${target} at ${at.join(',')}: ${hit.length ? 'blocked by ' + [...new Set(hit)].slice(0, 6).join(', ') : 'the room ends'}`);
+    if (hit.length || outside) fail('impossible', `less than --clear ${lenRaw(clear)} free in front of ${target} at ${at.join(',')}: ${hit.length ? 'blocked by ' + [...new Set(hit)].slice(0, 6).join(', ') : 'the room ends'}`);
   }
   const turn = norm180(rot - body.rot);
   const ops: EditCommand[] = [];

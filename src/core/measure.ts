@@ -9,12 +9,13 @@
 // `confirmed` is left out of the ranking (a person measured it already), `guessed` ones come before unmarked
 // ones. `apply` marks what a manual or laser reading settled `confirmed` (also when the model already agreed);
 // a photo-only reading changes no mark.
+import { lenRaw } from './display-units.ts';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { parseLength, type Unit } from './units.ts';
 import { ensureStableId, fingerprint, stableIdAt } from './stable-ids.ts';
 import type { HouseDocument } from './document.ts';
-import { DEFAULTS } from './normalize.ts';
+import { DEFAULTS, defaultOpeningWidth } from './normalize.ts';
 import { moveWall, moveWallEnd, OpError, setOpening, parseWallRef, parseOpeningRef } from './edit-ops.ts';
 import { CertaintyError, certaintyGuard, findMarked, markOf, type Mark } from './certainty.ts';
 import { certaintyCommand } from './ops/certainty.ts';
@@ -107,10 +108,9 @@ function onEdge(box: [number, number, number, number], a: P2, b: P2) {
   if (Math.abs(a[0] - b[0]) < 0.02) return (Math.abs(a[0] - x0) < t || Math.abs(a[0] - x1) < t) && Math.min(a[1], b[1]) < y1 - t && Math.max(a[1], b[1]) > y0 + t;
   return false;
 }
-const openingWidth = (raw: any, o: any): number | null => {
-  const d = { ...DEFAULTS, ...(raw.defaults ?? {}) } as any;
+const openingWidth = (raw: any, floor: any, o: any): number | null => {
   if (Array.isArray(o.points)) return null;
-  return typeof o.width === 'number' ? o.width : o.type === 'door' ? d.door_width : d.window_width;
+  return typeof o.width === 'number' ? o.width : defaultOpeningWidth(raw, floor, o.type ?? 'window');
 };
 
 /**
@@ -159,7 +159,7 @@ export function buildTargets(raw: any): Ranked[] {
         const oid = (isObj(o) && o.id ? String(o.id) : `${wid}.openings[${j}]`);
         const opos = !(isObj(o) && o.id);
         const fp = opos ? { fp: fingerprint(o) } : {};
-        const ow = openingWidth(raw, o);
+        const ow = openingWidth(raw, f, o);
         if (ow !== null) add({ id: oid, what: 'opening.width', floor, label: `${oid} width`, score: 1 + (n - 1) - (typeof o.width === 'number' ? 1 : 0), reason: `${typeof o.width === 'number' ? 'given' : 'default'} width; ${n - 1} other opening(s) on the wall`, model: r3(ow), ...fp });
         if (o.type !== 'door' && !Array.isArray(o.points)) {
           const given = typeof o.sill === 'number';
@@ -363,7 +363,7 @@ export function plan(raw: any, s: Session, o: { force?: boolean } = {}): Plan {
   for (const e of s.entries) if (e.k === 'applied') applied.set(e.target, e.fp);
   for (const c of checks(raw, s)) {
     if (c.verdict === 'confirms') { p.skipped.push({ check: c, why: 'model already agrees' }); continue; }
-    if (c.verdict === 'conflict' && !o.force) { p.skipped.push({ check: c, why: `conflicts with the model by ${c.delta} m (use --force if the model is wrong)` }); continue; }
+    if (c.verdict === 'conflict' && !o.force) { p.skipped.push({ check: c, why: `conflicts with the model by ${lenRaw(c.delta as number)} (use --force if the model is wrong)` }); continue; }
     if (c.target.fp && c.target.fp !== currentFp(raw, c.target) && applied.get(c.target.id) !== currentFp(raw, c.target)) { p.skipped.push({ check: c, why: 'the house changed since the session started (stale target)' }); continue; }
     let op: MeasureOp | null = null;
     if (c.target.what === 'room.width') {

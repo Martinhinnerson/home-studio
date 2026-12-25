@@ -154,7 +154,7 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
   const units = opts.units ?? 'mm', sheet = opts.sheet ?? 'A3', title = opts.title ?? (house.name || 'House');
   const R = { n: 16, e: 30, s: 20, w: 24 };
   const name = `Elevation ${id} · ${face} face`;
-  const P = opts.bare ? placeBare(length, zTop - zBot, R, opts.scale) : place(length, zTop - zBot, R, { sheet, scale: opts.scale, orientation: opts.orientation }, `Elevation of ${id}`);
+  const P = opts.bare ? placeBare(length, zTop - zBot, R, opts.scale) : place(length, zTop - zBot, R, { sheet, scale: opts.scale, orientation: opts.orientation, units }, `Elevation of ${id}`);
   const K = P.k, dw = length * K, dh = (zTop - zBot) * K;
   const ox = P.x0 + R.w + ((P.x1 - P.x0) - R.w - R.e - dw) / 2, oy = P.y0 + R.n + ((P.y1 - P.y0) - R.n - R.s - dh) / 2;
   const X = (x: number) => ox + x * K, Y = (z: number) => oy + (zTop - z) * K;

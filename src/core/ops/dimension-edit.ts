@@ -112,7 +112,7 @@ function openingSpan(doc: HouseDocument, c: Record<string, unknown>, h: Helpers)
   if (poly && measure !== 'offset') fail(`${src} is a polygon: its ${measure} comes from its points (opening.set points)`, 'measure');
   if (measure === 'width') return {
     ...base, label: `${src} width`, min: 0.05,
-    current: (d) => ops.widthOf(d.raw(), get(d)),
+    current: (d) => ops.widthOf(d.raw(), t.fi, get(d)),
     apply: (d, v, keep) => [{ op: 'opening.set', ...ops.setOpening(d, t, { width: v, anchor: keep }) }],
   };
   if (measure === 'offset') {
@@ -124,7 +124,7 @@ function openingSpan(doc: HouseDocument, c: Record<string, unknown>, h: Helpers)
         const o = get(d);
         if (from === 'start') return +o.offset;
         const [a, b] = ops.line(d.raw().floors[t.fi].walls[t.wi]);
-        return dist(a, b) - +o.offset - ops.widthOf(d.raw(), o);
+        return dist(a, b) - +o.offset - ops.widthOf(d.raw(), t.fi, o);
       },
       apply: (d, v) => [{ op: 'opening.move', ...ops.moveOpening(d, t, from === 'start' ? { fromStart: v } : { fromEnd: v }) }],
     };

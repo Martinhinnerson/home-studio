@@ -15,6 +15,7 @@
 //
 // Node meshes are relative to the floor's level: every node's loc z is the floor's z.
 
+import { lenText } from '../core/display-units.ts';
 import type { Covering, Door, FinishBand, Floor, House, Side, Wall } from '../core/spec.ts';
 import type { BimFloor, BimWall, FloorBuild, SceneNode } from './scene.ts';
 import { Mesh, type V2, type V3 } from './mesh.ts';
@@ -434,7 +435,7 @@ class FloorBuilder {
         op.head = head;
       } else if (op.shape && op.outline && op.kind !== 'door') {   // a shaped one: its outline cut flat at the slope's lowest point
         const cut = clipOutline(op.outline, low, 0.3, () => new Error(
-          `${w.src}: the ${op.shape} ${op.kind} at ${op.a.toFixed(2)}–${op.b.toFixed(2)} m sticks out above the sloping ceiling (${low.toFixed(2)} m there) and its outline is hollow, so it cannot be cut; lower it or make it a convex shape`));
+          `${w.src}: the ${op.shape} ${op.kind} at ${op.a.toFixed(2)}–${lenText(op.b, 2)} sticks out above the sloping ceiling (${lenText(low, 2)} there) and its outline is hollow, so it cannot be cut; lower it or make it a convex shape`));
         if (!cut) continue;
         if (cut !== op.outline) {
           op.outline = cut;
@@ -583,9 +584,9 @@ class FloorBuilder {
         this.shaped(low, ub, horiz, op, horiz ? y0 : x0, horiz ? y1 : x1, m, TOP);
         if (op.kind === 'window' && (op.frame ?? true)) this.shapedWindow(horiz, op, mid);
       } else if (op.kind === 'door') {
-        solid(op.a, op.b, this.HEAD, H);
-        const tr = op.style ? this.doorTransom(lookupStyle(op.style, this.house.openingStyles)) : undefined;
-        if (tr && (op.frame ?? true)) this.transomLight(horiz, op.a, op.b, mid, tr, this.F, this.G, -Infinity, H);
+        solid(op.a, op.b, head, H);
+        const tr = op.style ? this.doorTransom(lookupStyle(op.style, this.house.openingStyles), head) : undefined;
+        if (tr && (op.frame ?? true)) this.transomLight(horiz, op.a, op.b, mid, tr, this.F, this.G, -Infinity, H, head);
       } else if (op.kind === 'window') {
         solid(op.a, op.b, 0, sill);
         solid(op.a, op.b, head, H);
@@ -617,14 +618,14 @@ class FloorBuilder {
         continue;
       }
       if (op.kind === 'window' && sill > H) upper(op.a, op.b, H, sill);   // a high window: the wall under it passes the cut
-      if (op.kind === 'door' || op.kind === 'window') upper(op.a, op.b, Math.max(op.kind === 'window' ? head : this.HEAD, H));
+      if (op.kind === 'door' || op.kind === 'window') upper(op.a, op.b, Math.max(head, H));
       else if (op.kind === 'open') upper(op.a, op.b, Math.max(this.FULL, H));   // up to the ceiling: only the slab's band above
-      if (op.kind === 'door' && op.style && this.HEAD > H) {
-        const tr = this.doorTransom(lookupStyle(op.style, this.house.openingStyles));
+      if (op.kind === 'door' && op.style && head > H) {
+        const tr = this.doorTransom(lookupStyle(op.style, this.house.openingStyles), head);
         if (tr) {
           this.FU ??= new Part('Window frames upper');
           this.GU ??= new Part('Window glass upper');
-          this.transomLight(horiz, op.a, op.b, mid, tr, this.FU, this.GU, H, Infinity);
+          this.transomLight(horiz, op.a, op.b, mid, tr, this.FU, this.GU, H, Infinity, head);
         }
       }
       if (op.kind === 'window' && head > H && (op.frame ?? true)) {
@@ -825,7 +826,7 @@ class FloorBuilder {
         continue;
       }
       put(cur, op.a - (op.kind === 'open' ? gap : 0), zBot, TOP);
-      if (op.kind === 'door') { put(op.a, op.b, zBot, 0); put(op.a, op.b, this.HEAD, TOP); }
+      if (op.kind === 'door') { put(op.a, op.b, zBot, 0); put(op.a, op.b, head, TOP); }
       else if (op.kind === 'window') { put(op.a, op.b, zBot, sill); put(op.a, op.b, head, TOP); }
       else put(op.a, op.b, Math.max(this.FULL, H + LIFT), TOP);
       cur = op.b + (op.kind === 'open' ? gap : 0);
@@ -850,7 +851,6 @@ class FloorBuilder {
       if (z1 > H && this.FULL > H) bx(up, u0, u1, v0, v1, z0 > H ? z0 : H - OVERLAP, z1);
     };
     const [a0, a1] = horiz ? [y0, y1] : [x0, x1];
-    const head = this.HEAD;
     for (const [v0, v1] of [[a0 - T, a0], [a1, a1 + T]]) {
       let cur = lo;
       for (const op of ops) {
@@ -862,11 +862,12 @@ class FloorBuilder {
       put(cur, hi, v0, v1, 0, BB);
       for (const op of ops) {
         if (op.kind === 'door') {
+          const head = op.head ?? this.HEAD;
           put(op.a - CW, op.a, v0, v1, 0, head + CW);
           put(op.b, op.b + CW, v0, v1, 0, head + CW);
           put(op.a - CW, op.b + CW, v0, v1, head, head + CW);
         } else if (op.kind === 'window' && !op.shape) {   // (a shaped window has no casing)
-          const sill = op.sill ?? this.SILL, wh = op.head ?? head;
+          const sill = op.sill ?? this.SILL, wh = op.head ?? this.HEAD;
           put(op.a - CW, op.a, v0, v1, sill - 0.03, wh + CW);
           put(op.b, op.b + CW, v0, v1, sill - 0.03, wh + CW);
           put(op.a - CW, op.b + CW, v0, v1, wh, wh + CW);
@@ -875,6 +876,7 @@ class FloorBuilder {
     }
     for (const op of ops) {
       if (op.kind === 'door') {
+        const head = op.head ?? this.HEAD;
         put(op.a, op.a + 0.02, a0, a1, 0, head);
         put(op.b - 0.02, op.b, a0, a1, 0, head);
         put(op.a, op.b, a0, a1, head - 0.02, head);
@@ -978,22 +980,22 @@ class FloorBuilder {
   }
 
   /** The transom of a door style (#357), when the hole is tall enough for it over a leaf of 1.5 m or more. */
-  doorTransom(st: OpeningStyle | undefined): Transom | undefined {
+  doorTransom(st: OpeningStyle | undefined, head = this.HEAD): Transom | undefined {
     const t = st?.kind === 'door' ? st.transom : undefined;
-    return t && this.HEAD - t.height - t.bar >= 1.5 ? t : undefined;
+    return t && head - t.height - t.bar >= 1.5 ? t : undefined;
   }
 
   /** The fixed light over a door's leaf, in the wall's frame and glass parts, from z lo up to hi. */
-  transomLight(horiz: boolean, a: number, b: number, c: number, t: Transom, Fp: Part, Gp: Part, lo: number, hi: number): void {
+  transomLight(horiz: boolean, a: number, b: number, c: number, t: Transom, Fp: Part, Gp: Part, lo: number, hi: number, head = this.HEAD): void {
     const before = snapshot(Gp.mesh);
-    for (const q of transomBoxes(t, a, b, this.HEAD)) {
+    for (const q of transomBoxes(t, a, b, head)) {
       const za = Math.max(q.z0, lo), zb = Math.min(q.z1, hi);
       if (zb - za < 1e-5) continue;
       const [bld, m] = q.part === 'glass' ? [Gp, this.m_glass] : [Fp, this.m_frame];
       if (horiz) bld.mesh.box(q.u0, c + q.v0, q.u1, c + q.v1, za, zb, m);
       else bld.mesh.box(c + q.v0, q.u0, c + q.v1, q.u1, za, zb, m);
     }
-    if (this.HEAD > this.H) editNew(Gp.mesh, before, (tr) => (tr.p.every((p) => Math.abs(p[2] - this.H) < 1e-4) ? null : undefined));
+    if (head > this.H) editNew(Gp.mesh, before, (tr) => (tr.p.every((p) => Math.abs(p[2] - this.H) < 1e-4) ? null : undefined));
   }
 
   /** A door leaf from the openings library (#357), hinge at the origin: leaf and panels in the door's material,

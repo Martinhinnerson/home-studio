@@ -21,7 +21,7 @@ export const imperial = (u: DisplayUnits = current): boolean => u === 'ft-in' ||
 export const bareMetres = (u: DisplayUnits = current): number => BARE[u];
 
 /** 12' 6 1/2", to the nearest 1/`denominator` inch; under a foot only the inches: 4 3/4". */
-export function feetInches(metres: number, denominator = 16): string {
+export function feetInches(metres: number, denominator = 16, architectural = false): string {
   if (!Number.isFinite(metres)) return 'NaN';
   const parts = Math.round(Math.abs(metres) / INCH * denominator + 1e-7);
   const sign = metres < 0 && parts ? '-' : '';
@@ -30,6 +30,8 @@ export function feetInches(metres: number, denominator = 16): string {
   let n = rest - whole * denominator, d = denominator;
   while (n && n % 2 === 0) { n /= 2; d /= 2; }
   const inches = [whole || !n ? String(whole) : '', n ? `${n}/${d}` : ''].filter(Boolean).join(' ') + '"';
+  // architectural: 12'-6 1/2", 12'-0" (drawing dimensions); else 12' 6 1/2", 12'
+  if (architectural) return sign + (feet ? `${feet}'-${inches}` : inches);
   return sign + (feet ? `${feet}'${rest ? ` ${inches}` : ''}` : inches);
 }
 
@@ -60,6 +62,26 @@ export function showArea(m2: number, metric: (a: number) => string = (a) => `${a
   if (!imperial(u)) return metric(m2);
   const ft2 = m2 / (FOOT * FOOT);
   return `${Math.abs(ft2) < 100 ? trimmed(ft2, 1) : Math.round(ft2)} ft²`;
+}
+
+const rd = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d;
+/** A length as a table value: a number in the shown unit (metres as they were), feet and inches as text. */
+export function lengthValue(metres: number, u: DisplayUnits = current): number | string {
+  if (u === 'm') return rd(metres, 2);
+  if (u === 'ft-in') return feetInches(metres);
+  return rd(metres / (u === 'cm' ? 0.01 : u === 'mm' ? 0.001 : FOOT), u === 'mm' ? 0 : u === 'cm' ? 1 : 2);
+}
+/** An area as a table value: square feet with feet, else square metres. */
+export const areaValue = (m2: number, u: DisplayUnits = current): number => (imperial(u) ? rd(m2 / (FOOT * FOOT), 1) : rd(m2, 2));
+/** What a table column of lengths / areas is headed with: "m" or "ft", "m²" or "ft²"; feet and inches have no unit word for lengths. */
+export const lengthWord = (u: DisplayUnits = current): string => (u === 'ft-in' ? '' : u);
+export const areaWord = (u: DisplayUnits = current): string => (imperial(u) ? 'ft²' : 'm²');
+
+/** A volume for reading: cubic feet under a cubic yard, else cubic yards (concrete is sold by the yard); else `metric`. */
+export function showVolume(m3: number, metric: (v: number) => string = (v) => `${v.toFixed(2)} m³`, u: DisplayUnits = current): string {
+  if (!imperial(u)) return metric(m3);
+  const ft3 = m3 / (FOOT * FOOT * FOOT);
+  return Math.abs(ft3) < 27 ? `${trimmed(ft3, 1)} ft³` : `${trimmed(ft3 / 27, 2)} yd³`;
 }
 
 /** The unit written after a length field; none in feet and inches, where the marks are part of the text. */
@@ -93,3 +115,15 @@ export function bareSum(text: string, u: DisplayUnits = current): number | null 
   const r = evalLength(text, { signed: true, min: -Infinity, max: Infinity });
   return r.ok ? Math.round(r.metres * BARE[u] * 1e6) / 1e6 : null;
 }
+
+// Messages and reports (#496): the same words with the number in the units shown. `d`: the decimals metres had.
+// Metres: exactly `${x.toFixed(d)} m`; the *Raw ones print the number as it is (`${x} m`).
+export const lenText = (m: number, d = 2, u: DisplayUnits = current): string => showLength(m, (x) => `${x.toFixed(d)} m`, u);
+export const lenRaw = (m: number, u: DisplayUnits = current): string => showLength(m, (x) => `${x} m`, u);
+export const areaText = (a: number, d = 2, u: DisplayUnits = current): string => showArea(a, (x) => `${x.toFixed(d)} m²`, u);
+export const areaRaw = (a: number, u: DisplayUnits = current): string => showArea(a, (x) => `${x} m²`, u);
+export const volText = (v: number, d = 2, u: DisplayUnits = current): string => showVolume(v, (x) => `${x.toFixed(d)} m³`, u);
+export const volRaw = (v: number, u: DisplayUnits = current): string => showVolume(v, (x) => `${x} m³`, u);
+/** "0.00..0.40 m": the unit once in metres, on each end otherwise. */
+export const rangeText = (a: number, b: number, d = 2, u: DisplayUnits = current): string =>
+  u === 'm' ? `${a.toFixed(d)}..${b.toFixed(d)} m` : `${showLength(a, undefined, u)}..${showLength(b, undefined, u)}`;

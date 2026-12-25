@@ -1,4 +1,5 @@
 // home-studio materials <house> (#256): the material catalogue, where a material is used, and swatches at real scale.
+import { areaRaw, lenRaw } from '../core/display-units.ts';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
@@ -45,8 +46,8 @@ export async function runMaterials(argv: string[]): Promise<number> {
     if (o.usage) {
       const u = materialUsage(raw, l.house, o.usage);
       if (json) { console.log(JSON.stringify(u, null, 2)); return 0; }
-      console.log(`${o.usage}: floors ${u.floorArea} m², walls ${u.wallArea} m² (net of openings), ${u.places.length} place${u.places.length === 1 ? '' : 's'} in the file`);
-      for (const r of u.rooms) console.log(`  ${r.floor} / ${r.room}: floor ${r.floorArea} m², walls ${r.wallArea} m²`);
+      console.log(`${o.usage}: floors ${areaRaw(u.floorArea)}, walls ${areaRaw(u.wallArea)} (net of openings), ${u.places.length} place${u.places.length === 1 ? '' : 's'} in the file`);
+      for (const r of u.rooms) console.log(`  ${r.floor} / ${r.room}: floor ${areaRaw(r.floorArea)}, walls ${areaRaw(r.wallArea)}`);
       for (const p of u.places) console.log(`  ${p}`);
       return 0;
     }
@@ -68,7 +69,7 @@ export async function runMaterials(argv: string[]): Promise<number> {
       const s = swatchSvg(opts);
       if (o.out.endsWith('.svg')) writeFileSync(o.out, s.svg);
       else await svgToPng(s.svg, s.widthPx, s.heightPx, o.out);
-      console.log(`wrote ${o.out} (${s.widthPx}×${s.heightPx} px, ${size[0]}×${size[1]} m${s.tileSize ? `, tile ${s.tileSize.map((v) => +v.toFixed(3)).join('×')} m, ${s.tiles} tiles` : ''})`);
+      console.log(`wrote ${o.out} (${s.widthPx}×${s.heightPx} px, ${size[0]}×${lenRaw(size[1])}${s.tileSize ? `, tile ${s.tileSize.map((v) => +v.toFixed(3)).join('×')} m, ${s.tiles} tiles` : ''})`);
       return 0;
     }
     const found = searchCatalogue(list, {

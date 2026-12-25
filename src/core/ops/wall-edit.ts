@@ -52,7 +52,7 @@ function within(p: P2, c: P2, d: P2): boolean {
 /** Openings across a cut `at` metres from the wall's from, and those on the part from `gone[0]` to `gone[1]`. */
 function conflicts(raw: any, t: WallT, at: number, gone?: [number, number]): Conflict[] {
   return openingsOf(raw, t).flatMap((o, j) => {
-    const lo = +o.offset, hi = lo + widthOf(raw, o);
+    const lo = +o.offset, hi = lo + widthOf(raw, t.fi, o);
     const base = { opening: openingSrc(raw, { ...t, j }), ...(o.id ? { id: String(o.id) } : {}), kind: String(o.type ?? 'window'), span: [r3(lo), r3(hi)] as [number, number] };
     if (lo < at - 1e-6 && hi > at + 1e-6) return [{ ...base, why: `across the cut at ${r3(at)} m` }];
     if (gone && lo >= gone[0] - 1e-6 && hi <= gone[1] + 1e-6) return [{ ...base, why: 'on the part that is taken away' }];

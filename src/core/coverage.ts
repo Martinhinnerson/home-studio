@@ -4,6 +4,7 @@
 // and for a room under a threshold the wall/corner position that would cover most of it.
 // Angles are degrees counter-clockwise from +x (east), like wall angles. Lighting, wireless, contact placement and
 // vacuum access are not modelled yet.
+import { lenRaw } from './display-units.ts';
 import type { House, Floor, Wall, Room, P2 } from './spec.ts';
 
 export type SensorKindFilter = 'motion' | 'camera';
@@ -163,7 +164,7 @@ export function floorCoverage(floor: Floor, opts: CoverageOptions = {}): FloorCo
   const pieces = floor.walls.flatMap(wallPieces);
   const skipped: string[] = [];
   const assumptions = [
-    `2D plan view: a sensor sees every floor cell in its fan regardless of height, furniture or the sensor's mounting height (${cell} m cells)`,
+    `2D plan view: a sensor sees every floor cell in its fan regardless of height, furniture or the sensor's mounting height (${lenRaw(cell)} cells)`,
     'walls block sight; doors and open passages let it through (doors are taken as open); windows block it',
     'defaults when not given: PIR 90°/7 m, mmWave presence 120°/6 m, camera 100°/10 m (fov/range); a sensor with no facing looks at the middle of its room',
     'angles are degrees counter-clockwise from east (+x); a sensor inside a wall (not just on its face) is not blocked by that wall',

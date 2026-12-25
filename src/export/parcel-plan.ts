@@ -1,6 +1,7 @@
 // The parcel layer of a drawing (#384, F8): the property outline (dash-dot), the setback guide (thin dashed, each edge
 // labelled with its distance), and every building corner inside a setback in red with its shortfall. Pure SVG strings
 // in sheet millimetres; `toSheet` maps house metres to the sheet. Nothing without a site.parcel.
+import { lenText } from '../core/display-units.ts';
 import type { House, P2 } from '../core/spec.ts';
 import { distPointSeg, setbackOf, setbackReport } from '../geom/setbacks.ts';
 
@@ -9,7 +10,7 @@ const f2 = (n: number) => String(Math.round(n * 100) / 100);
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const LINE = '#5a3d8a', BAD = '#d4231c';
 
-export function parcelLayer(house: House, toSheet: (p: P) => P, ts = 1, len: (m: number) => string = (m) => `${m.toFixed(2)} m`): string {
+export function parcelLayer(house: House, toSheet: (p: P) => P, ts = 1, len: (m: number) => string = (m) => `${lenText(m, 2)}`): string {
   const rep = setbackReport(house), parcel = house.site.parcel;
   if (!rep || !parcel) return '';
   const path = (pts: P2[]) => 'M' + pts.map((p) => toSheet(p as P).map(f2).join(' ')).join(' L') + ' Z';

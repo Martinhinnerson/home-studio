@@ -3,7 +3,7 @@
 // window, and a wall whose confirmed measurements would change, are left whole and reported.
 import { certaintyCheck, type Unlock } from '../certainty.ts';
 import { HouseDocument } from '../document.ts';
-import { DEFAULTS } from '../normalize.ts';
+import { defaultOpeningWidth } from '../normalize.ts';
 import type { P2 } from '../spec.ts';
 import { analyzeWalls, type WallGraph } from '../../geom/wall-graph.ts';
 import { openingSrc, splitWall, wallSrc, type Pin } from '../edit-ops.ts';
@@ -40,9 +40,8 @@ function cut(doc: HouseDocument, fi: number, wi: number, at: number[], out: Spli
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const point: P2 = [r3(a[0] + (b[0] - a[0]) * u / L), r3(a[1] + (b[1] - a[1]) * u / L)];
     const openings: any[] = Array.isArray(w) ? [] : w.openings ?? [];
-    const d = { ...DEFAULTS, ...(raw.defaults ?? {}) } as Record<string, any>;
     const j = openings.findIndex((o) => {
-      const width = Array.isArray(o.points) ? Math.max(...o.points.map((p: number[]) => +p[0])) : o.width ?? (o.type === 'door' ? d.door_width : d.window_width);
+      const width = Array.isArray(o.points) ? Math.max(...o.points.map((p: number[]) => +p[0])) : o.width ?? defaultOpeningWidth(raw, raw.floors[fi], o.type ?? 'window');
       return +o.offset < u - 1e-6 && +o.offset + +width > u + 1e-6;
     });
     if (j >= 0) {

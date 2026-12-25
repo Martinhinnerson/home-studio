@@ -1,5 +1,6 @@
 // `query <house> spans|adjacent|place|footprint ...` (D2): compact spatial answers on top of src/geom/spatial.ts.
 // Read-only. Output is bounded: --limit caps every list, --fields picks the keys of each list entry.
+import { lenRaw } from '../core/display-units.ts';
 import type { Floor, House, P2 } from '../core/spec.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
@@ -96,8 +97,8 @@ export function spatialQuery(house: House, a: SpatialArgs): { result: any; text:
   if (a.sub === 'setbacks') {
     const rep = setbackReport(house);
     if (!rep) throw new SpatialError('the house has no site.parcel (outline and setbacks)', 4);
-    const text = [`parcel: ${rep.outline.length} corners, setback ${rep.setbacks.default} m${Object.keys(rep.setbacks.edges).length ? ' (edges ' + Object.entries(rep.setbacks.edges).map(([k, v]) => `${k}: ${v}`).join(', ') + ')' : ''}${rep.guide ? '' : '; the setback guide folds (distances too large)'}`,
-      ...rep.buildings.map(b => `${b.building ?? 'house'}: ${b.status}, nearest parcel edge ${b.nearestEdge} at ${b.minDistance} m` + b.edges.filter(e => e.short > 0).map(e => `; edge ${e.edge} ${e.distance} m < ${e.setback} m (${e.short} m short)`).join(''))].join('\n');
+    const text = [`parcel: ${rep.outline.length} corners, setback ${lenRaw(rep.setbacks.default)}${Object.keys(rep.setbacks.edges).length ? ' (edges ' + Object.entries(rep.setbacks.edges).map(([k, v]) => `${k}: ${v}`).join(', ') + ')' : ''}${rep.guide ? '' : '; the setback guide folds (distances too large)'}`,
+      ...rep.buildings.map(b => `${b.building ?? 'house'}: ${b.status}, nearest parcel edge ${b.nearestEdge} at ${lenRaw(b.minDistance)}` + b.edges.filter(e => e.short > 0).map(e => `; edge ${e.edge} ${lenRaw(e.distance)} < ${lenRaw(e.setback)} (${lenRaw(e.short)} short)`).join(''))].join('\n');
     return { result: rep, text };
   }
 

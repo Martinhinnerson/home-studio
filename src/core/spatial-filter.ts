@@ -4,6 +4,7 @@
 // Pure and read-only, no LLM: parseQuery() reads English and Swedish phrases with fixed word lists and lists every
 // term it matched, what it assumed (a default distance) and what it cannot decide (which bedroom?) BEFORE anything
 // runs; runFilter() returns the matching elements, each with why it matched. Ids are the home graph's (K5).
+import { lenRaw } from './display-units.ts';
 import type { Floor, House, Item, P2, Rect, Wall } from './spec.ts';
 import { modelFromHouse } from './home-graph-model.ts';
 import { fromHaSnapshotV1, type HaGraphSnapshot } from './home-graph.ts';
@@ -320,7 +321,7 @@ export function runFilter(filter: Filter, house: House, raw: any, states?: Map<s
   }
   const decor = els.filter((e) => e.decorative && filter.decorative === undefined && !filter.ids && test({ ...e, decorative: undefined }, filter, { els, states, near }));
   if (decor.length) notes.push(`${decor.length} decorative light${decor.length > 1 ? 's' : ''} left out (${decor.slice(0, 4).map((e) => e.id).join(', ')}${decor.length > 4 ? ', …' : ''}); decorative: true includes them`);
-  if (near) notes.push(`near: ${near.at.id} (${near.at.name}), within ${near.distance} m ${near.at.bounds ? 'of its outline (box)' : 'centre to centre'}`);
+  if (near) notes.push(`near: ${near.at.id} (${near.at.name}), within ${lenRaw(near.distance)} ${near.at.bounds ? 'of its outline (box)' : 'centre to centre'}`);
   return { total: rows.length, rows, notes };
 }
 
@@ -430,7 +431,7 @@ export function parseQuery(text: string, house: House, raw: any, els = houseElem
     const num = Number(t[i]);
     if (Number.isFinite(num) && /^\d/.test(t[i])) {
       const unit = t[i + 1];
-      if (unit && ['m', 'meter', 'meters', 'metres', 'metre'].includes(unit)) { distance = num; nearPending = true; terms.push({ text: `${t[i]} ${unit}`, means: `within ${num} m` }); i += 2; continue; }
+      if (unit && ['m', 'meter', 'meters', 'metres', 'metre'].includes(unit)) { distance = num; nearPending = true; terms.push({ text: `${t[i]} ${unit}`, means: `within ${lenRaw(num)}` }); i += 2; continue; }
       if (unit && ['cm'].includes(unit)) { distance = num / 100; nearPending = true; terms.push({ text: `${t[i]} cm`, means: `within ${num / 100} m` }); i += 2; continue; }
       unknown.push(t[i]); i++; continue;
     }
@@ -514,7 +515,7 @@ export function parseQuery(text: string, house: House, raw: any, els = houseElem
   }
   if (nearPending && !cur.near) questions.push({ term: 'near', message: 'near what? Name the entrance, a room or a thing', options: ['entrance'] });
   if (cur.near && distance !== undefined) cur.near.distance = distance;
-  if (cur.near && cur.near.distance === undefined) { cur.near.distance = DEFAULT_NEAR; assumptions.push(`'near' with no distance: within ${DEFAULT_NEAR} m`); }
+  if (cur.near && cur.near.distance === undefined) { cur.near.distance = DEFAULT_NEAR; assumptions.push(`'near' with no distance: within ${lenRaw(DEFAULT_NEAR)}`); }
   if ((top.with || top.without) && !top.kind?.includes('room')) {
     if (!top.kind) { top.kind = ['room']; assumptions.push("'with'/'without' asks about rooms: looking at rooms"); }
     else questions.push({ term: top.with ? 'with' : 'without', message: "'with'/'without' needs rooms (what they hold)", options: ['rooms'] });

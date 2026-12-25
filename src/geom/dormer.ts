@@ -3,6 +3,7 @@
 // Coordinates along the slope: u along the ridge, d inwards from the roof's edge over the wall
 // (the eaves' wall line), z above the floor.
 
+import { lenText } from '../core/display-units.ts';
 import type { Dormer, Rect, Roof, Side } from '../core/spec.ts';
 
 export const DORMER_WALL = 0.1;          // its front and cheeks' thickness
@@ -61,7 +62,7 @@ export function dormerFrame(d: Dormer, roof: Roof, rect: Rect, eave: number, axi
   const zb = zp(vf);
   const zf = d.eave ?? (full !== null && full > zb + tp + 0.5 ? full : zb + tp + 1.2);
   if (zf < zb + tp + 0.4) {
-    throw new Error(`${d.src}: its eaves (${zf.toFixed(2)} m) must be at least 0.4 m above the roof at its front (${(zb + tp).toFixed(2)} m): raise eave or reduce setback`);
+    throw new Error(`${d.src}: its eaves (${lenText(zf, 2)}) must be at least 0.4 m above the roof at its front (${lenText((zb + tp), 2)}): raise eave or reduce setback`);
   }
   // ve: where its cheeks meet the slope's underside; end(u): where its roof's underside meets the
   // slope's underside (beyond that it would be inside the slope); holeEnd: where the slope's top
@@ -81,15 +82,15 @@ export function dormerFrame(d: Dormer, roof: Roof, rect: Rect, eave: number, axi
   }
   const reach = end(d.at);
   if (reach > span + 1e-6) {
-    throw new Error(`${d.src}: the dormer reaches ${reach.toFixed(2)} m up the slope, past the ${roof.type === 'shed' ? 'roof\'s high side' : 'ridge'} (${span.toFixed(2)} m): make it lower, narrower or flatter`);
+    throw new Error(`${d.src}: the dormer reaches ${lenText(reach, 2)} up the slope, past the ${roof.type === 'shed' ? 'roof\'s high side' : 'ridge'} (${lenText(span, 2)}): make it lower, narrower or flatter`);
   }
   let win: DormerFrame['window'] = null;
   if (d.window) {
     const sill = d.window.sill ?? zb + tp + 0.12;
     const head = d.window.head ?? zf - 0.12;
-    if (sill < zb + tp - 1e-6) throw new Error(`${d.src}.window: its sill (${sill.toFixed(2)} m) is below the roof at the dormer's front (${(zb + tp).toFixed(2)} m)`);
-    if (head > zf + 1e-6) throw new Error(`${d.src}.window: its head (${head.toFixed(2)} m) is above the dormer's eaves (${zf.toFixed(2)} m)`);
-    if (head - sill < 0.3) throw new Error(`${d.src}.window: from sill ${sill.toFixed(2)} to head ${head.toFixed(2)} m is less than 0.3 m`);
+    if (sill < zb + tp - 1e-6) throw new Error(`${d.src}.window: its sill (${lenText(sill, 2)}) is below the roof at the dormer's front (${lenText((zb + tp), 2)})`);
+    if (head > zf + 1e-6) throw new Error(`${d.src}.window: its head (${lenText(head, 2)}) is above the dormer's eaves (${lenText(zf, 2)})`);
+    if (head - sill < 0.3) throw new Error(`${d.src}.window: from sill ${sill.toFixed(2)} to head ${lenText(head, 2)} is less than 0.3 m`);
     win = { u0: d.at - d.window.width / 2, u1: d.at + d.window.width / 2, sill, head };
   }
   const at = (u: number, v: number, z: number): [number, number, number] =>

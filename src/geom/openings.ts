@@ -3,6 +3,7 @@
 // east-west wall, y on a north-south one, local u (0 .. length from `from`) on an angled wall. The tool
 // side speaks in offsets: metres from the wall's `from` end (0 .. length). A frame converts between them,
 // so reversed walls (to < from) and angled walls need no special cases in a tool.
+import { lenText } from '../core/display-units.ts';
 import type { Floor, Opening, P2, Wall } from '../core/spec.ts';
 import { analyzeWalls, cross2, dist, nearestOnSeg, refOf, wallSegment, type WallGraph, type WallRef, type WallSeg } from './wall-graph.ts';
 
@@ -156,16 +157,22 @@ export interface ResolvedOpening {
   a: number; b: number; width: number;
   /** the hole's bottom and top, relative to the floor level, as the builder cuts it */
   sill: number; head: number; height: number;
-  /** a door's leaf height (the floor's door_height), else null */
+  /** a door's leaf height (the floor's door_height, moved with its head), else null */
   leaf: number | null;
 }
 
-/** What the builder cuts for an opening: a window uses its own sill/head or the floor's; a door's hole runs from the floor to the floor's `head`
- *  (its own sill/head are not read); an open passage runs to the ceiling. */
+/** A door's leaf height: the floor's door_height, moved as much as the door's own `head` is from the floor's. */
+export const leafHeight = (head: number | undefined, floor: Pick<FloorHeights, 'head' | 'door_height'>): number => r6(floor.door_height - (floor.head - (head ?? floor.head)));
+
+/** What the builder cuts for an opening: a window uses its own sill/head or the floor's; a door's hole runs from the floor to its own `head`, else the floor's
+ *  (its sill is not read), and its leaf is the floor's door_height moved as much as its head is from the floor's; an open passage runs to the ceiling. */
 export function resolveOpening(op: Pick<Opening, 'a' | 'b' | 'kind' | 'sill' | 'head'>, floor: FloorHeights): ResolvedOpening {
   const width = r6(Math.abs(op.b - op.a));
   const base = { kind: op.kind, a: Math.min(op.a, op.b), b: Math.max(op.a, op.b), width };
-  if (op.kind === 'door') return { ...base, sill: 0, head: floor.head, height: floor.head, leaf: floor.door_height };
+  if (op.kind === 'door') {
+    const head = op.head ?? floor.head;
+    return { ...base, sill: 0, head, height: head, leaf: leafHeight(head, floor) };
+  }
   if (op.kind === 'open') return { ...base, sill: 0, head: floor.height, height: floor.height, leaf: null };
   const sill = op.sill ?? floor.sill, head = op.head ?? floor.head;
   return { ...base, sill, head, height: r6(head - sill), leaf: null };
@@ -294,7 +301,7 @@ export function validateOpening(wall: Wall, op: Opening, ctx: OpeningContext, in
   const issues: OpeningIssue[] = [];
   const err = (code: OpeningIssueCode, field: OpeningIssue['field'], message: string, other?: OpeningIssue['other']) => issues.push({ code, severity: 'error', field, message, ...(other !== undefined ? { other } : {}) });
   const warn = (code: OpeningIssueCode, field: OpeningIssue['field'], message: string) => issues.push({ code, severity: 'warning', field, message });
-  const m = (v: number) => `${v.toFixed(2)} m`;
+  const m = (v: number) => `${lenText(v, 2)}`;
 
   const nums = [op.a, op.b, op.sill, op.head].filter((v): v is number => v !== undefined);
   if (nums.some((v) => !Number.isFinite(v))) {

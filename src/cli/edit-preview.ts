@@ -1,5 +1,6 @@
 // `edit --preview out.png`: stage a dry-run batch in memory and draw before | after with identical framing.
 // Nothing is written to the house file; the only output is the PNG. Plan view needs no Chrome.
+import { lenRaw } from '../core/display-units.ts';
 import { featureBounds, siteBounds, sitePlanSvg } from '../app/plan-site.ts';
 import { rampOutline } from '../geom/outbuild.ts';
 import { boundsOf } from '../geom/site-shape.ts';
@@ -123,7 +124,7 @@ function terrainChanges(house: House, changes: Record<string, unknown>[], before
       : `<polyline points="${[...control.points, ...(control.closed ? [control.points[0]] : [])]
         .map(([px, py]) => `${px},${-py}`).join(' ')}" fill="none"/>`;
     const text = labels
-      ? `<text x="${x + .16}" y="${-y - .16}" fill="#243d35" stroke="none" font-size=".24">${esc(control.name)} (${control.h} m)</text>`
+      ? `<text x="${x + .16}" y="${-y - .16}" fill="#243d35" stroke="none" font-size=".24">${esc(control.name)} (${lenRaw(control.h)})</text>`
       : '';
     return `<g fill="#925127" stroke="#925127" stroke-width=".05">${shape}${text}</g>`;
   }).join('');

@@ -4,7 +4,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
-import { SCALES, SHEETS, type DrawingScale, type SheetSize, type Units } from '../export/drawing.ts';
+import { imperial } from '../core/display-units.ts';
+import { IMPERIAL_SCALES, parseScale, scaleLabel, SCALES, SHEETS, type DrawingScale, type SheetSize, type Units } from '../export/drawing.ts';
 import { drawingSet } from '../export/drawing-set.ts';
 
 const HELP = `usage: home-studio drawings <house.yaml> --pdf OUT.pdf [--paper A3|A4] [--scale 50] [--site] [--schedules] [--sections] [--units mm|m|ft-in] [--date TEXT] [--alt NAME] [--no-electrical] [--preset NAME] [--layers +a,-b]
@@ -28,8 +29,8 @@ export async function runDrawings(argv: string[]): Promise<number> {
   if (!pos[0] || !opt.pdf) { console.error(HELP); return 1; }
   const paper = (opt.paper ?? 'A3').toUpperCase() as SheetSize;
   if (!SHEETS[paper]) { console.error('--paper: A3 or A4'); return 1; }
-  const scale = opt.scale ? Number(opt.scale.replace(/^1:/, '')) as DrawingScale : undefined;
-  if (scale && !SCALES.includes(scale)) { console.error(`--scale: one of ${SCALES.join(', ')}`); return 1; }
+  const scale = opt.scale ? parseScale(opt.scale) ?? undefined : undefined;
+  if (opt.scale && !scale) { console.error(`--scale: one of ${[...SCALES, ...IMPERIAL_SCALES].join(', ')}, or e.g. 1/4"=1'-0"`); return 1; }
   const file = resolve(pos[0]);
   const loaded = loadHouse(await readFile(file, 'utf8'), { dir: dirname(file), lenient: true });
   if (loaded.problems.length) { console.error(`${file}: ${problemText(loaded.problems)}`); return 2; }
@@ -41,9 +42,9 @@ export async function runDrawings(argv: string[]): Promise<number> {
     try { (await import('../export/presets.ts')).presetOptions(opt.preset ?? 'drawing', opt.layers); } catch (e) { console.error((e as Error).message); return 1; }
   }
   const set = drawingSet(loaded.house, { preset: opt.preset, layers: opt.layers, renovation, paper, scale, site: flags.has('site'), schedules: flags.has('schedules'), sections: flags.has('sections'), ...(flags.has('no-electrical') ? { electrical: false } : {}), raw: loaded.document.raw(),
-    date: opt.date, units: opt.units as Units | undefined });
+    date: opt.date, units: (opt.units as Units | undefined) ?? (imperial() ? 'ft-in' : undefined) });
   await writeFile(resolve(opt.pdf), set.pdf);
-  for (const [i, p] of set.pages.entries()) console.log(`page ${i + 1}: ${p.name}${p.scale ? ` 1:${p.scale}` : ''}${p.reason ? ` (${p.reason})` : ''}`);
+  for (const [i, p] of set.pages.entries()) console.log(`page ${i + 1}: ${p.name}${p.scale ? ` ${scaleLabel(p.scale)}` : ''}${p.reason ? ` (${p.reason})` : ''}`);
   console.log(`${set.pages.length} page${set.pages.length === 1 ? '' : 's'}, ${paper} -> ${resolve(opt.pdf)}`);
   return 0;
 }

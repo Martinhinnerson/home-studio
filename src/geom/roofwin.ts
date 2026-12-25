@@ -2,6 +2,7 @@
 // rectangle (like a dormer's hole) and a frame and glass lie in the cut. Coordinates as dormer.ts:
 // u along the ridge, s up the slope from the wall line (slope length), z above the roof's floor.
 
+import { lenText } from '../core/display-units.ts';
 import type { Rect, Roof, RoofWindow } from '../core/spec.ts';
 import { slopeOf } from './dormer.ts';
 import { Mesh, type V3 } from './mesh.ts';
@@ -31,10 +32,10 @@ export function roofWindowFrames(roof: Roof, rect: Rect, axis: 'x' | 'y'): WinFr
     }
     const d0 = w.up * cos, d1 = (w.up + w.height) * cos;
     if (d1 > span - 0.05) {
-      throw new Error(`${w.src}: the window reaches ${(w.up + w.height).toFixed(2)} m up the slope, past the ${roof.type === 'shed' ? 'roof\'s high side' : 'ridge'} (the slope is ${(span / cos).toFixed(2)} m): lower it or make it shorter`);
+      throw new Error(`${w.src}: the window reaches ${lenText((w.up + w.height), 2)} up the slope, past the ${roof.type === 'shed' ? 'roof\'s high side' : 'ridge'} (the slope is ${lenText((span / cos), 2)}): lower it or make it shorter`);
     }
     if (roof.type === 'hip' && Math.max(d1, 0) > Math.min(uL - w0, w1 - uR) + 1e-6) {
-      throw new Error(`${w.src}: on a hip roof the window must lie clear of the hips (${Math.min(uL - w0, w1 - uR).toFixed(2)} m from the wall corner, it reaches ${d1.toFixed(2)} m up): move it towards the middle of the slope`);
+      throw new Error(`${w.src}: on a hip roof the window must lie clear of the hips (${lenText(Math.min(uL - w0, w1 - uR), 2)} from the wall corner, it reaches ${lenText(d1, 2)} up): move it towards the middle of the slope`);
     }
     const [a, b] = [edge + inn * d0, edge + inn * d1].sort((p, q) => p - q);
     const hole: Rect = axis === 'x' ? [uL, a, uR, b] : [a, uL, b, uR];

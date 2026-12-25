@@ -2,19 +2,34 @@
 // (✓ confirmed, ~ guessed, none unmarked; #362). Pure: a raw house and its normalized House go in; plain tables come
 // out, and `toCsv` / `toHtml` write them. A cell with several sources (a finish area over many walls) takes the
 // weakest mark of what it is made of.
+import { leafHeight } from '../geom/openings.ts';
 import type { House, Item, Room, Wall } from './spec.ts';
 import { markedElements, markOf, measureElement, MARK_SIGN, type MarkedElement } from './certainty.ts';
 import type { Mark } from './certainty-format.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { roomFloorArea } from '../geom/stairwell.ts';
+import { imperial, areaValue, areaWord, lengthValue, lengthWord } from './display-units.ts';
 
 export type ScheduleId = 'rooms' | 'finishes' | 'openings' | 'items';
 export const SCHEDULE_IDS: ScheduleId[] = ['rooms', 'finishes', 'openings', 'items'];
 export interface Cell { v: string | number; mark?: Mark }
-export interface Column { label: string; num?: boolean }
+/** `q`: a column of lengths or areas, headed with its unit in the units shown (#496): label "Area" is "Area m²" or "Area ft²". */
+export interface Column { label: string; num?: boolean; q?: 'len' | 'area' }
 export interface Schedule { id: ScheduleId; title: string; columns: Column[]; rows: Cell[][]; totals?: Cell[]; note?: string }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
+/** A schedule with its length and area columns in the units shown: headed with the unit, values converted. Metres: as built. */
+function unitised(s: Schedule): Schedule {
+  const withWord = (label: string, w: string) => (w ? `${label} ${w}` : label);
+  const columns = s.columns.map((x) => (x.q ? { ...x, label: withWord(x.label, x.q === 'area' ? areaWord() : lengthWord()) } : x));
+  const conv = (row: Cell[]) => row.map((x, i) => {
+    const q = s.columns[i].q;
+    if (!q || typeof x.v !== 'number') return x;
+    if (q === 'area') return imperial() ? { ...x, v: areaValue(x.v) } : x;
+    return lengthWord() === 'm' ? x : { ...x, v: lengthValue(x.v) };
+  });
+  return { ...s, columns, rows: s.rows.map(conv), ...(s.totals ? { totals: conv(s.totals) } : {}) };
+}
 const RANK: Record<Mark, number> = { unmarked: 0, guessed: 1, confirmed: 2 };
 /** The weakest mark of several (none at all: unmarked). */
 export const weakest = (marks: Mark[]): Mark => marks.reduce<Mark>((a, m) => (RANK[m] < RANK[a] ? m : a), marks.length ? 'confirmed' : 'unmarked');
@@ -72,7 +87,7 @@ function wallFaces(cx: Ctx, fi: number): FaceStat[] {
     const nrm: [number, number] = [-u[1], u[0]];
     const mark = weakest([markIn(cx.at.get(pathKey(fi, 'walls', wi)), ['length', 'height'])]);
     const H = w.top ?? f.height, n = Math.max(1, Math.ceil(len / step)), dl = len / n;
-    const sillHead = (o: Wall['ops'][number]) => [o.sill ?? (o.kind === 'window' ? f.sill : 0), o.head ?? (o.kind === 'window' ? f.head : f.door_height)];
+    const sillHead = (o: Wall['ops'][number]) => [o.sill ?? (o.kind === 'window' ? f.sill : 0), (o.kind === 'window' ? o.head ?? f.head : o.kind === 'door' ? leafHeight(o.head, f) : o.head ?? f.door_height)];
     for (let k = 0; k < n; k++) {
       const s = (k + 0.5) * dl;
       const p: [number, number] = [a[0] + u[0] * s, a[1] + u[1] * s];
@@ -120,12 +135,12 @@ export function roomsSchedule(raw: any, h: House, cx = context(raw, h)): Schedul
         c(mine.length ? mine.map((x) => x.material).join(', ') : '—', weakest(mine.map((x) => x.mark)))]);
     });
   });
-  return {
+  return unitised({
     id: 'rooms', title: 'Room schedule',
-    columns: [{ label: 'Floor' }, { label: 'Room' }, { label: 'Area m²', num: true }, { label: 'Perimeter m', num: true }, { label: 'Ceiling m', num: true }, { label: 'Floor finish' }, { label: 'Wall finishes' }],
+    columns: [{ label: 'Floor' }, { label: 'Room' }, { label: 'Area', num: true, q: 'area' }, { label: 'Perimeter', num: true, q: 'len' }, { label: 'Ceiling', num: true, q: 'len' }, { label: 'Floor finish' }, { label: 'Wall finishes' }],
     rows, totals: [c('Total'), c(`${rows.length} rooms`), c(r2(area), weakest(allMarks)), c(r2(perim)), c(''), c(''), c('')],
     note: 'Area leaves out floor voids and hatches. Perimeter follows the room outline, door spans included. Ceiling height is the floor height.',
-  };
+  });
 }
 
 export function finishesSchedule(raw: any, h: House, cx = context(raw, h)): Schedule {
@@ -144,13 +159,13 @@ export function finishesSchedule(raw: any, h: House, cx = context(raw, h)): Sche
     [c(m), c(e.floor ? r2(e.floor) : '', weakest(e.fm)), c(e.wall ? r2(e.wall) : '', weakest(e.wm)), c([...e.rooms].join(', ')),
       ...(cut ? [c(e.floor ? r2(e.floor - e.open) : '', weakest(e.fm))] : [])]);
   const sum = (i: number) => r2(rows.reduce((s, r) => s + (typeof r[i].v === 'number' ? (r[i].v as number) : 0), 0));
-  return {
+  return unitised({
     id: 'finishes', title: 'Finishes schedule',
-    columns: [{ label: 'Material' }, { label: 'Floor m²', num: true }, { label: 'Wall m²', num: true }, { label: 'Rooms' }, ...(cut ? [{ label: 'Floor net m²', num: true }] : [])],
+    columns: [{ label: 'Material' }, { label: 'Floor', num: true, q: 'area' }, { label: 'Wall', num: true, q: 'area' }, { label: 'Rooms' }, ...(cut ? [{ label: 'Floor net', num: true, q: 'area' as const }] : [])],
     rows, totals: [c('Total'), c(sum(1)), c(sum(2)), c(''), ...(cut ? [c(sum(4))] : [])],
     note: 'Wall area is the faces that look into a room, net of door and window openings. Outer faces are not counted.'
       + (cut ? ' Floor area is the rooms’ outlines; floor net leaves out floor voids and hatches.' : ''),
-  };
+  });
 }
 
 export function openingsSchedule(raw: any, h: House, cx = context(raw, h)): Schedule {
@@ -179,17 +194,17 @@ export function openingsSchedule(raw: any, h: House, cx = context(raw, h)): Sche
         }
         const m = (q: string) => markOf(el, q);
         rows.push([c(el.id), c(f.name || f.id), c(kind), c(el.value.style ?? '—'),
-          c(`${r2(width)} × ${r2(height)}`, weakest([m('width'), m('height')])), c(kind === 'window' || sill > 0 ? r2(sill) : '', kind === 'door' ? undefined : m('sill')),
+          c(`${lengthValue(width)} × ${lengthValue(height)}`, weakest([m('width'), m('height')])), c(kind === 'window' || sill > 0 ? r2(sill) : '', kind === 'door' ? undefined : m('sill')),
           c(wallEl?.id ?? w.src), c(rms.join(' / ') || '—'), c(swing)]);
       });
     });
   });
-  return {
+  return unitised({
     id: 'openings', title: 'Opening schedule',
-    columns: [{ label: 'Id' }, { label: 'Floor' }, { label: 'Type' }, { label: 'Style' }, { label: 'Width × height m' }, { label: 'Sill m', num: true }, { label: 'Wall' }, { label: 'Rooms' }, { label: 'Swing' }],
+    columns: [{ label: 'Id' }, { label: 'Floor' }, { label: 'Type' }, { label: 'Style' }, { label: 'Width × height', q: 'len' }, { label: 'Sill', num: true, q: 'len' }, { label: 'Wall' }, { label: 'Rooms' }, { label: 'Swing' }],
     rows, totals: [c('Total'), c(''), c(`${counts.door} doors, ${counts.window} windows, ${counts.open} open`), c(''), c(''), c(''), c(''), c(''), c('')],
     note: 'Sill is the height of the lower edge above the floor. Swing is the side the leaf opens to, its angle and the room it opens into.',
-  };
+  });
 }
 
 export function itemsSchedule(raw: any, h: House, cx = context(raw, h)): Schedule {

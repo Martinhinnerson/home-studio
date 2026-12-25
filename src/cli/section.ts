@@ -6,7 +6,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
 import { sectionOf } from '../core/sections.ts';
-import { DrawingFitError, SCALES, SHEETS, type DrawingScale, type SheetSize } from '../export/drawing.ts';
+import { imperial } from '../core/display-units.ts';
+import { DrawingFitError, IMPERIAL_SCALES, parseScale, SCALES, SHEETS, UNITS, type DrawingScale, type SheetSize, type Units } from '../export/drawing.ts';
 import { sectionSvg } from '../export/section.ts';
 import { elevationSvg, type Face } from '../export/elevation.ts';
 import { svgToPdf } from '../export/pdf.ts';
@@ -44,11 +45,11 @@ function args(argv: string[]) {
 }
 
 function common(opt: Record<string, string>) {
-  const o: { sheet?: SheetSize; scale?: DrawingScale; orientation?: 'landscape' | 'portrait'; title?: string; date?: string; note?: string; units?: 'mm' | 'm' } = {};
+  const o: { sheet?: SheetSize; scale?: DrawingScale; orientation?: 'landscape' | 'portrait'; title?: string; date?: string; note?: string; units?: Units } = {};
   if (opt.sheet) { const s = opt.sheet.toUpperCase() as SheetSize; if (!SHEETS[s]) throw Error('--sheet: A4 or A3'); o.sheet = s; }
-  if (opt.scale) { const s = Number(opt.scale.replace(/^1:/, '')) as DrawingScale; if (!SCALES.includes(s)) throw Error(`--scale: one of ${SCALES.map((x) => '1:' + x).join(', ')}`); o.scale = s; }
+  if (opt.scale) { const s = parseScale(opt.scale); if (!s) throw Error(`--scale: one of ${[...SCALES, ...IMPERIAL_SCALES].map((x) => '1:' + x).join(', ')}, or e.g. 1/4"=1'-0"`); o.scale = s; }
   if (opt.orientation) { if (opt.orientation !== 'landscape' && opt.orientation !== 'portrait') throw Error('--orientation: landscape or portrait'); o.orientation = opt.orientation; }
-  if (opt.units) { if (opt.units !== 'mm' && opt.units !== 'm') throw Error('--units: mm or m'); o.units = opt.units; }
+  if (opt.units) { if (!UNITS.includes(opt.units as Units)) throw Error('--units: mm, m or ft-in'); o.units = opt.units as Units; } else if (imperial()) o.units = 'ft-in';
   for (const k of ['title', 'date', 'note'] as const) if (opt[k]) o[k] = opt[k];
   return o;
 }

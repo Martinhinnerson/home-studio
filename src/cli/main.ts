@@ -15,6 +15,7 @@ import { HouseDocument, loadHouse, problemText } from '../core/index.ts';
 import { stripLocation } from '../io/project-format.ts';
 import { build, neighbours, structureErrors, writeHouseGlb } from '../build.ts';
 import { stringify } from 'yaml';
+import { DISPLAY_UNITS, isDisplayUnits, setDisplayUnits } from '../core/display-units.ts';
 import { exportReader, houseArgs, openProject } from '../io/project.ts';
 
 const USAGE = `usage:
@@ -143,6 +144,10 @@ const FOLDER_AWARE = new Set(['mcp', 'pack', 'unpack', 'task', 'library', 'proje
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
+  // lengths and areas in the units a person reads (#496): `--display-units m|cm|mm|ft-in|ft` or HOME_STUDIO_UNITS; metres by default
+  const du = rest.indexOf('--display-units');
+  const wanted = du >= 0 ? rest.splice(du, 2)[1] : process.env.HOME_STUDIO_UNITS;
+  if (wanted) { if (!isDisplayUnits(wanted)) { console.error(`--display-units: ${DISPLAY_UNITS.join(', ')}`); process.exit(1); } setDisplayUnits(wanted); }
   if (!FOLDER_AWARE.has(cmd)) rest.splice(0, rest.length, ...houseArgs(rest));   // a project folder names its house (#398)
   if (cmd === 'mcp') return (await import('./mcp/server.ts')).runMcp(rest);
   if (cmd === 'terrain') return (await import('./terrain-import.ts')).runTerrainImport(rest);

@@ -1,6 +1,7 @@
 // `home-studio constraints <house.yaml> [--json]` (A2, #213): the relationships the house keeps while geometry
 // moves (`constraints:` in the house file, core/constraints.ts), whether each holds now, and any conflict or
 // loop. Add and release them with the edit ops constraint.add / constraint.remove (edit --help).
+import { lenRaw } from '../core/display-units.ts';
 import { readFile } from 'node:fs/promises';
 import { HouseDocument } from '../core/document.ts';
 import { listConstraints } from '../core/constraints.ts';
@@ -23,7 +24,7 @@ export async function runConstraints(args: string[]): Promise<number> {
   try { out = listConstraints(HouseDocument.parse(text)); } catch (e) { console.error((e as Error).message); return 2; }
   if (json) { console.log(JSON.stringify({ version: 1, ...out })); return 0; }
   if (!out.constraints.length) { console.log('no constraints'); return 0; }
-  for (const c of out.constraints) console.log(`${c.id}  ${c.kind.padEnd(6)}  ${c.text}  ${c.holds ? 'holds' : c.off !== undefined ? `off by ${c.off} m` : 'cannot be read'}`);
+  for (const c of out.constraints) console.log(`${c.id}  ${c.kind.padEnd(6)}  ${c.text}  ${c.holds ? 'holds' : c.off !== undefined ? `off by ${lenRaw(c.off)}` : 'cannot be read'}`);
   for (const p of out.problems) console.log(`! ${p.code}: ${p.message}`);
   return 0;
 }

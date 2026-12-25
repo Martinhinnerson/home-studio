@@ -3,6 +3,7 @@
 //    terrace or balcony above it (a carport under the ground floor's deck, #524);
 //  - a stretch of a room's edge with no wall on it and no room beyond (a hole in the envelope; an opening is part
 //    of its wall, so a door or window never counts; a floor opening beside it is an open side too), and the near-misses where two walls almost meet.
+import { areaText, lenText } from '../display-units.ts';
 import type { Floor, House, P2, Rect } from '../spec.ts';
 import { roomGeometry } from '../../geom/room-geometry.ts';
 import { analyzeWalls, wallSegment, nearestOnSeg } from '../../geom/wall-graph.ts';
@@ -90,7 +91,7 @@ export function surfaceFindings(house: House): Finding[] {
       if (open >= MIN_AREA) {
         const severity: InspectSeverity = open >= g.area * 0.5 ? 'high' : 'medium';
         out.push(finding('surfaces', severity, Math.sqrt(open), { ref, place: room.src, floor: f.id, ids: [ref, room.key], what: 'ceiling',
-          reason: `${name} is open to the sky over ${open.toFixed(1)} m² (no floor, roof, deck or balcony above)`, box: roomBox, interior: false }));
+          reason: `${name} is open to the sky over ${areaText(open, 1)} (no floor, roof, deck or balcony above)`, box: roomBox, interior: false }));
       }
       // its edges: each stretch on a wall, or open to another room
       for (const [a, b] of edges(room)) {
@@ -113,7 +114,7 @@ export function surfaceFindings(house: House): Finding[] {
           const { len: l, from } = best as { len: number; from: number };
           const p0: P2 = [a[0] + (b[0] - a[0]) * from, a[1] + (b[1] - a[1]) * from], p1: P2 = [p0[0] + dir[0] * l, p0[1] + dir[1] * l];
           out.push(finding('surfaces', l >= 0.6 ? 'high' : 'medium', l, { ref, place: room.src, floor: f.id, ids: [ref, room.key], what: `edge@${p0.map(v => v.toFixed(2)).join(',')}`,
-            reason: `${name}'s edge has no wall for ${l.toFixed(2)} m from (${p0.map(v => v.toFixed(2)).join(', ')}) and no room beyond`,
+            reason: `${name}'s edge has no wall for ${lenText(l, 2)} from (${p0.map(v => v.toFixed(2)).join(', ')}) and no room beyond`,
             box: [Math.min(p0[0], p1[0]), Math.min(p0[1], p1[1]), f.z, Math.max(p0[0], p1[0]), Math.max(p0[1], p1[1]), f.z + f.height], interior: false, from: nrm }));
         }
       }

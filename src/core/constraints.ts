@@ -13,7 +13,7 @@
 import type { HouseDocument } from './document.ts';
 import { OpError, parseOpeningRef } from './edit-ops.ts';
 import * as ops from './edit-ops.ts';
-import { DEFAULTS, uidKey, uids } from './normalize.ts';
+import { defaultOpeningWidth, uidKey, uids } from './normalize.ts';
 import { itemCorners } from './ops/select.ts';
 import { roomRing, signedArea } from './ops/room-follow.ts';
 import { ensureStableId, findStable } from './stable-ids.ts';
@@ -61,13 +61,12 @@ function openingOf(raw: any, ref: string) {
     const w = raw.floors[t.fi].walls[t.wi];
     const line: [P2, P2] = Array.isArray(w) ? [[+w[0], +w[1]], [+w[2], +w[3]]] : [[+w.from[0], +w.from[1]], [+w.to[0], +w.to[1]]];
     const o = w.openings[t.j];
-    return { t, o, line, thickness: typeof w.thickness === 'number' ? w.thickness : null, width: openingWidth(raw, o), offset: +o.offset };
+    return { t, o, line, thickness: typeof w.thickness === 'number' ? w.thickness : null, width: openingWidth(raw, raw.floors[t.fi], o), offset: +o.offset };
   } catch { return null; }
 }
-function openingWidth(raw: any, o: any): number {
+function openingWidth(raw: any, floor: any, o: any): number {
   if (Array.isArray(o?.points)) return Math.max(...o.points.map((p: any) => +p[0]));
-  const d = { ...DEFAULTS, ...(raw.defaults ?? {}) } as any;
-  return typeof o?.width === 'number' ? o.width : (o?.type ?? 'window') === 'door' ? d.door_width : d.window_width;
+  return typeof o?.width === 'number' ? o.width : defaultOpeningWidth(raw, floor, o?.type ?? 'window');
 }
 
 /** An item (furniture, device, lamp, garden thing or feature) by uid: its entry, place and footprint. */

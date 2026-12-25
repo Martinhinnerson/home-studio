@@ -3,7 +3,7 @@
 // src/export/sheets.ts composes them; a view that does not fit at its scale is flagged, never rescaled.
 
 export type SheetPaper = 'A4' | 'A3' | 'A2' | 'A1';
-export type SheetScale = 50 | 100 | 200 | 500;
+export type SheetScale = 50 | 100 | 200 | 500 | 24 | 48 | 96 | 192;
 export interface SheetViewSpec {
   view: 'plan' | 'section' | 'elevation';
   floor?: string;          // plan: a floor id or 'site' (default the first floor); elevation: the wall's floor
@@ -29,7 +29,7 @@ export interface SheetSpec {
 }
 
 const PAPERS: SheetPaper[] = ['A4', 'A3', 'A2', 'A1'];
-const SCALES: SheetScale[] = [50, 100, 200, 500];
+const SCALES: SheetScale[] = [50, 100, 200, 500, 24, 48, 96, 192];   // the last four: 1/2", 1/4", 1/8", 1/16" to the foot (#496)
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown, at: string): string | undefined => {
   if (v === undefined || v === null) return undefined;

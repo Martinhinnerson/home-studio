@@ -3,6 +3,7 @@
 // (Sutherland-Hodgman of the boundary against the cell rectangle, valid for concave boundaries), and each cell's
 // clipped area is weighted by the height change at the clipped piece's centroid. Cut is where `from` lies above `to`
 // (ground removed), fill where `to` lies above `from` (ground added).
+import { lenRaw } from '../core/display-units.ts';
 import type { P2, Site, SiteFeature } from '../core/spec.ts';
 import { areaMinus, stripQuads } from './site-shape.ts';
 import { groundAt, segInBox, solveTerrain, splitAlong } from './terrain.ts';
@@ -142,7 +143,7 @@ export function cutFillAreas(from: Surface, to: Surface, polys: P2[][], step = 0
     volumes: { cutBank: fine.cut, cutLoose: fine.cut * swell, cutCompacted: fine.cut * shrink, fillCompacted: fine.fill, fillBank, fillLoose: fillBank * swell },
     haul: { bank: haulBank, loose: haulBank * swell, direction: Math.abs(haulBank) < 1e-9 ? 'balanced' : haulBank > 0 ? 'export' : 'import' },
     swell, shrink,
-    note: `centroid rule on a ${step} m grid, boundary clipped exactly per cell; cells whose height change is not planar, changes sign (cut/fill line) or is crossed by a breakline are quartered up to ${maxDepth} times, and a piece on a breakline is cut along it; error estimated from a ${step * 2} m grid run the same way. Exact for planar height changes.`,
+    note: `centroid rule on a ${lenRaw(step)} grid, boundary clipped exactly per cell; cells whose height change is not planar, changes sign (cut/fill line) or is crossed by a breakline are quartered up to ${maxDepth} times, and a piece on a breakline is cut along it; error estimated from a ${step * 2} m grid run the same way. Exact for planar height changes.`,
   };
 }
 

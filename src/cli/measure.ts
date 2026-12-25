@@ -1,4 +1,5 @@
 // home-studio measure <house.yaml> start|next|record|skip|status|apply   (H3, #262, first slice)
+import { lenRaw, showLength } from '../core/display-units.ts';
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
@@ -33,7 +34,7 @@ it has several (wall.length opening.width opening.sill opening.height room.width
 The session is an append-only log that survives a crash; nothing changes the house until apply (without --dry-run).`;
 
 const WHATS: What[] = ['wall.length', 'opening.width', 'opening.sill', 'opening.height', 'room.width', 'floor.ceiling'];
-const cm = (m: number | null) => (m === null ? '-' : `${Math.round(m * 1000) / 10} cm`);
+const cm = (m: number | null) => (m === null ? '-' : showLength(m, (v) => `${Math.round(v * 1000) / 10} cm`));
 
 function splitRef(ref: string): [string, What | undefined] {
   const i = ref.lastIndexOf(':');
@@ -95,7 +96,7 @@ export async function runMeasure(argv: string[]): Promise<number> {
       if (!s.targets.some((x) => targetKey(x) === targetKey(t))) appendEntries(house, [{ k: 'target', ...t }]);
       s = appendEntries(house, [e]);
       const c = checks(raw, s).find((x) => targetKey(x.target) === targetKey(t));
-      console.log(`${t.id}:${t.what} = ${(e as any).value} m (${source}) recorded${c ? `; model ${cm(c.model)} → ${c.verdict}${c.verdict === 'conflict' ? ' (check the target and the value)' : ''}` : ''}`);
+      console.log(`${t.id}:${t.what} = ${lenRaw((e as any).value)} (${source}) recorded${c ? `; model ${cm(c.model)} → ${c.verdict}${c.verdict === 'conflict' ? ' (check the target and the value)' : ''}` : ''}`);
       for (const n of c?.notes ?? []) console.log(`  note: ${n}`);
     } else if (sub === 'merge') {
       const [other0] = rest;
@@ -114,7 +115,7 @@ export async function runMeasure(argv: string[]): Promise<number> {
         writeFileSync(tmp, HEADER + r.entries.map((e) => `- ${JSON.stringify(e)}`).join('\n') + '\n'); renameSync(tmp, p);
       }
       console.log(`merged ${other0}: ${r.added} new entr${r.added === 1 ? 'y' : 'ies'}, ${r.duplicates} duplicate(s) skipped${photos ? `, ${photos} photo(s) copied` : ''}`);
-      for (const d of r.disagreements) console.log(`DISAGREE ${d.target}:${d.what}: ${d.readings.map((x) => `${x.value} m (${x.source})`).join(' vs ')} - spread ${Math.round(d.spread * 1000) / 10} cm; both kept, the latest is used; re-measure or skip`);
+      for (const d of r.disagreements) console.log(`DISAGREE ${d.target}:${d.what}: ${d.readings.map((x) => `${lenRaw(x.value)} (${x.source})`).join(' vs ')} - spread ${Math.round(d.spread * 1000) / 10} cm; both kept, the latest is used; re-measure or skip`);
     } else if (sub === 'photos') {
       const [ref] = rest;
       if (!ref) { console.error(HELP); return 1; }

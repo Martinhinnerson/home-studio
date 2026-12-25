@@ -505,7 +505,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   const zBot = Math.min(...zs) - 0.5, zTop = Math.max(...zs) + 0.3;
   const units = opts.units ?? 'mm', sheet = opts.sheet ?? 'A3';
   const title = opts.title ?? (house.name || 'House');
-  const P = opts.bare ? placeBare(L, zTop - zBot, { n: 6, e: 36, s: 20, w: 22 }, opts.scale) : place(L, zTop - zBot, { n: 6, e: 36, s: 20, w: 22 }, { sheet, scale: opts.scale, orientation: opts.orientation }, `Section ${cut.name}`);
+  const P = opts.bare ? placeBare(L, zTop - zBot, { n: 6, e: 36, s: 20, w: 22 }, opts.scale) : place(L, zTop - zBot, { n: 6, e: 36, s: 20, w: 22 }, { sheet, scale: opts.scale, orientation: opts.orientation, units }, `Section ${cut.name}`);
   const K = P.k, dw = L * K, dh = (zTop - zBot) * K;
   const ox = P.x0 + 22 + ((P.x1 - P.x0) - 22 - 36 - dw) / 2, oy = P.y0 + 6 + ((P.y1 - P.y0) - 6 - 20 - dh) / 2;
   const flip = cut.look === 'right';

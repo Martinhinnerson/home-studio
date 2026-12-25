@@ -6,6 +6,7 @@
 // would stand on the house (or another building), a path, road, driveway, paving, deck, terrace, pond, pool,
 // garden wall, hedge or fence, a ramp, outside the plot, or too close to a garden thing placed by hand (which
 // never moves). Too many places for the area are thinned by widening the spacing (with a warning).
+import { lenRaw } from '../core/display-units.ts';
 import type { House, Item, P2 } from '../core/spec.ts';
 import { SPECIES, type Planting } from '../core/plantings.ts';
 import { footprint, houseHoles, itemFootprint } from './site-features.ts';
@@ -95,7 +96,7 @@ export function plantInstances(house: House, p: Planting, obs: Obstacles = obsta
   const expected = (reg.area / (s * s * 0.866)) * p.density;
   if (expected > MAX_PLANTS) {
     s = Math.round(s * Math.sqrt(expected / MAX_PLANTS) * 1000) / 1000;
-    warning = `${p.src} (${p.id}): about ${Math.round(expected)} plants is more than ${MAX_PLANTS}; spacing widened to ${s} m`;
+    warning = `${p.src} (${p.id}): about ${Math.round(expected)} plants is more than ${MAX_PLANTS}; spacing widened to ${lenRaw(s)}`;
   }
   const [bx0, by0, bx1, by1] = reg.bounds, dy = s * Math.sqrt(3) / 2;
   const cols = Math.floor((bx1 - bx0) / s) + 2, rows = Math.floor((by1 - by0) / dy) + 1;

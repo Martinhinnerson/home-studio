@@ -11,8 +11,9 @@
 // Taking a mark off a confirmed quantity (guess, unmark, or removing it by hand) needs the same unlock.
 // Deleting an element is allowed: the result lists the confirmed quantities that went with it.
 // Guessed and unmarked quantities change freely.
+import { areaRaw, imperial, pairText, showLength } from './display-units.ts';
 import type { HouseDocument, Path } from './document.ts';
-import { normalize, uids } from './normalize.ts';
+import { defaultOpeningWidth, normalize, uids } from './normalize.ts';
 import type { House } from './spec.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { KEY_QUANTITIES, MARK_KEYS, marksOf, markValue, QUANTITIES, markablePlaces, type CertaintyKind, type Mark } from './certainty-format.ts';
@@ -130,7 +131,7 @@ export function measureElement(raw: any, h: House, el: MarkedElement): Values {
         sill = Math.min(...v.points.map((p: number[]) => +p[1]));
         height = Math.max(...v.points.map((p: number[]) => +p[1])) - sill;
       } else {
-        width = typeof v.width === 'number' ? v.width : kind === 'door' ? d.door_width : d.window_width;
+        width = typeof v.width === 'number' ? v.width : defaultOpeningWidth(raw, raw.floors[el.path[1] as number], kind);
         if (kind === 'door') { sill = 0; height = isObj(v.door) && typeof v.door.height === 'number' ? v.door.height : f.door_height; }
         else if (kind === 'open' && !(typeof v.sill === 'number' || typeof v.head === 'number')) { sill = 0; height = f.height; }
         else { sill = typeof v.sill === 'number' ? v.sill : f.sill; height = (typeof v.head === 'number' ? v.head : f.head) - sill; }
@@ -176,10 +177,10 @@ export function showValue(kind: CertaintyKind, q: string, v: number[]): string {
   if (!v.length) return '—';
   if (ANGLES.has(q)) return `${r3(v[0])}°`;
   if (kind === 'wall' && q === 'position') return `[${r3(v[0])}, ${r3(v[1])}]–[${r3(v[2])}, ${r3(v[3])}]`;
-  if (q === 'area') return `${r3(v[0])} m²`;
-  if (kind === 'room' && q === 'size') return `${m2(v[0])} × ${m2(v[1])} m`;
+  if (q === 'area') return areaRaw(r3(v[0]));
+  if (kind === 'room' && q === 'size') return imperial() ? pairText(v[0], v[1]) : `${m2(v[0])} × ${m2(v[1])} m`;
   if (q === 'position' || q === 'size') return `[${v.map(r3).join(', ')}]`;
-  return `${m2(v[0])} m`;
+  return showLength(v[0], () => `${m2(v[0])} m`);
 }
 /** Metres with at least two decimals and at most three: 4.20, 4.205. */
 const m2 = (v: number) => { const s = String(r3(v)); const d = s.split('.')[1]?.length ?? 0; return d >= 2 ? s : r3(v).toFixed(2); };

@@ -3,7 +3,7 @@
 // 45° ticks, and hatching as plain clipped lines (pdf.ts draws no SVG patterns). Sheet millimetres, y down.
 // Pure.
 
-import { DrawingFitError, SCALES, SHEETS, lengthText, textWidth, unitsText, type DrawingScale, type Orientation, type SheetSize, type Units } from './drawing.ts';
+import { DrawingFitError, SCALES, SHEETS, lengthText, scaleBarSpec, scaleLabel, scalesFor, textWidth, unitsText, type DrawingScale, type Orientation, type SheetSize, type Units } from './drawing.ts';
 
 export type Pt = [number, number];
 export const FRAME = 10, PAD = 5, TB: [number, number] = [100, 30], STRIP = 30;
@@ -102,23 +102,25 @@ function areaOf(sheet: SheetSize, o: Orientation) {
 
 /** The scale and orientation for a drawing `w` x `h` metres with `r` mm around it: the given scale (an error
  *  naming the one that fits when it does not), else the most detailed standard scale that fits. */
-export function place(w: number, h: number, r: Reserve, o: { sheet: SheetSize; scale?: number; orientation?: Orientation }, what: string): Placement {
+export function place(w: number, h: number, r: Reserve, o: { sheet: SheetSize; scale?: number; orientation?: Orientation; units?: Units }, what: string): Placement {
+  const SC = scalesFor(o.units, o.scale);
   const orients: Orientation[] = o.orientation ? [o.orientation] : ['landscape', 'portrait'];
   const fit = (s: number, or: Orientation) => { const a = areaOf(o.sheet, or), k = 1000 / s; return w * k + r.w + r.e <= a.x1 - a.x0 && h * k + r.n + r.s <= a.y1 - a.y0; };
   const first = (ss: DrawingScale[]) => { for (const s of ss) for (const or of orients) if (fit(s, or)) return { scale: s, orientation: or }; return null; };
-  if (o.scale !== undefined && !SCALES.includes(o.scale as DrawingScale)) throw Error(`Scale 1:${o.scale}: use one of ${SCALES.map((s) => '1:' + s).join(', ')}`);
-  const hit = o.scale ? first([o.scale as DrawingScale]) : first(SCALES);
+  if (o.scale !== undefined && !SC.includes(o.scale as DrawingScale)) throw Error(`Scale 1:${o.scale}: use one of ${SC.map((s) => '1:' + s).join(', ')}`);
+  const hit = o.scale ? first([o.scale as DrawingScale]) : first(SC);
   if (!hit) {
-    const better = o.scale ? first(SCALES.filter((s) => s > o.scale!)) : null;
+    const better = o.scale ? first(SC.filter((s) => s > o.scale!)) : null;
     throw new DrawingFitError(`${what} does not fit ${o.sheet}${o.scale ? ` at 1:${o.scale}` : ' at any standard scale'}` +
-      (better ? `; 1:${better.scale} fits` : o.sheet === 'A4' ? '; try A3' : ''), o.scale ?? SCALES[SCALES.length - 1], better);
+      (better ? `; 1:${better.scale} fits` : o.sheet === 'A4' ? '; try A3' : ''), o.scale ?? SC[SC.length - 1], better);
   }
   return { ...hit, ...areaOf(o.sheet, hit.orientation), k: 1000 / hit.scale };
 }
 
 /** A bare view (#230): a sheet exactly the drawing's size at `scale`, with `r` mm round it. */
 export function placeBare(w: number, h: number, r: Reserve, scale: DrawingScale | undefined): Placement {
-  if (!scale || !SCALES.includes(scale)) throw Error(`A bare view needs a scale: one of ${SCALES.map((s) => '1:' + s).join(', ')}`);
+  const SC = scalesFor('ft-in', scale);   // an architects' scale is accepted wherever the caller got it
+  if (!scale || !SC.includes(scale)) throw Error(`A bare view needs a scale: one of ${SCALES.map((s) => '1:' + s).join(', ')}`);
   const k = 1000 / scale, W = w * k + r.w + r.e, H = h * k + r.n + r.s;
   return { scale, orientation: 'landscape', W, H, x0: 0, y0: 0, x1: W, y1: H, k };
 }
@@ -149,7 +151,7 @@ export function frame(S: Ink, p: Placement, o: { sheet: SheetSize; title: string
   let ssz = 3.4;
   while (ssz > 2 && textWidth(o.subject, ssz, true) > 53) ssz -= .1;
   S.text([tx + 3, ty + 17], o.subject, ssz, { weight: 600, anchor: 'start', data: 'data-tb="subject"' });
-  S.text([tx + 61, ty + 17], o.scaleText ?? `Scale 1:${scale}`, o.scaleText ? 2.8 : 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
+  S.text([tx + 61, ty + 17], o.scaleText ?? `Scale ${scaleLabel(scale)}`, o.scaleText ? 2.8 : 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
   S.text([tx + 3, o.note ? ty + 24.4 : ty + 26.5], dateText(o.date), 2.6, { anchor: 'start', data: 'data-tb="date"' });
   if (o.note) {
     let nsz = 2.2;
@@ -161,20 +163,19 @@ export function frame(S: Ink, p: Placement, o: { sheet: SheetSize; title: string
   if (!o.number) S.text([tx + TB[0] - 2, ty + 3.6], 'home-studio', 1.8, { anchor: 'end', fill: THIN });
   S.push('</g>');
   // the scale bar, in the bottom band left of the title block
-  if (!o.scaleText) scaleBar(S, FRAME + 8, H - FRAME - STRIP / 2 - .8, scale);
+  if (!o.scaleText) scaleBar(S, FRAME + 8, H - FRAME - STRIP / 2 - .8, scale, undefined, o.units);
 }
 
 /** A scale bar for 1:`scale` with its left end at sheet mm (x, y): 3 or 5 segments of 1, 2 or 5 m, the
  *  figures over it, `1:n` under it (`label` instead when given). Returns its width, mm. */
-export function scaleBar(S: Ink, sx: number, sy: number, scale: DrawingScale, label?: string): number {
-  const unit = ({ 50: 1, 100: 1, 200: 2, 500: 5 } as Record<number, number>)[scale], n = scale === 50 ? 3 : 5;
-  const seg = unit * 1000 / scale;
+export function scaleBar(S: Ink, sx: number, sy: number, scale: DrawingScale, label?: string, units?: Units): number {
+  const { unit, n, seg, suffix } = scaleBarSpec(scale, units);
   S.push(`<g data-scalebar="${unit}" data-scalebar-mm="${f2(seg)}">`);
   for (let i = 0; i < n; i++) S.push(`<rect x="${f2(sx + i * seg)}" y="${f2(sy)}" width="${f2(seg)}" height="1.6" fill="${i % 2 ? '#fff' : INK}" stroke="${INK}" stroke-width=".2"/>`);
   S.push('</g>');
   for (let i = 0; i <= n; i++) S.text([sx + i * seg, sy - 1.3], String(i * unit), 2.2);
-  S.text([sx + n * seg + 2, sy + 1.5], 'm', 2.4, { anchor: 'start' });
-  if (label !== '') S.text([sx, sy + 6], label ?? `1:${scale}`, 2.4, { anchor: 'start', weight: 600 });
+  S.text([sx + n * seg + 2, sy + 1.5], suffix, 2.4, { anchor: 'start' });
+  if (label !== '') S.text([sx, sy + 6], label ?? scaleLabel(scale), 2.4, { anchor: 'start', weight: 600 });
   return n * seg + 5;
 }
 

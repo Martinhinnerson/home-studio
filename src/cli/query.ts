@@ -1,5 +1,6 @@
 // Focused spatial queries (A09): what is in a room, what is near a point or an item, what clears what, what is wrong.
 // Compact text by default, `--json` for machines. The geometry is src/geom/clearance.ts.
+import { areaRaw, showArea, showLength } from '../core/display-units.ts';
 import { certaintyField, LEGEND, MARK_SIGN, markedElements, type Mark, type MarkedElement } from '../core/certainty.ts';
 import { readFile } from 'node:fs/promises';
 import { defaultLinksFile } from '../io/project.ts';
@@ -63,6 +64,7 @@ const COMMANDS = ['contents', 'near', 'clearance', 'violations', 'ground', 'grap
 const SPOT_TOLERANCE = 0.05;
 const r3 = (v: number) => Math.round(v * 1e3) / 1e3;
 const f2 = (v: number) => String(+v.toFixed(2));
+const fm = (v: number) => showLength(v, () => `${f2(v)} m`), fa = (v: number) => showArea(v, () => `${f2(v)} m²`);
 const pt = (p: number[]) => f2(p[0]) + ',' + f2(p[1]);
 
 function parse(args: string[]) {
@@ -370,34 +372,34 @@ function textBody(command: string, r: any): string {
   const out: string[] = [];
   for (const m of r.matches) {
     if (command === 'contents') {
-      out.push(`${m.floor}/${m.room} "${m.name}" ${m.area ?? '?'} m²${m.open ? ` (net ${m.net} m², less ${m.open} open)` : ''} [${m.bounds?.map(f2).join(',')}]`);
+      out.push(`${m.floor}/${m.room} "${m.name}" ${m.area ?? '?'} m²${m.open ? ` (net ${areaRaw(m.net)}, less ${m.open} open)` : ''} [${m.bounds?.map(f2).join(',')}]`);
       for (const i of m.items) out.push(`  ${i.id} ${i.kind} ${i.type} @${pt(i.at)}${sg(i, 'position')}${i.rot ? ' rot' + i.rot + sg(i, 'rot') : ''}${i.size ? ' ' + f2(i.size[0]) + 'x' + f2(i.size[1]) + 'x' + f2(i.size[2]) + sg(i, 'size') : ''}${i.z ? ' z' + f2(i.z) : ''}${i.boundary ? ' also ' + i.boundary.join(',') : ''}${tilde(i.approx)}`);
       for (const o of m.openings) out.push(`  ${o.id} ${o.type} off ${f2(o.offset)}${sg(o, 'offset')} w ${f2(o.width)}${sg(o, 'width')}${o.also ? ' also ' + o.also.join(',') : ''}`);
       if (!m.items.length && !m.openings.length) out.push('  (empty)');
     } else if (command === 'near') {
-      out.push(`${m.floor} ${m.from.id ? m.from.id + ' ' : ''}@${pt(m.from.at)}${m.rooms.length ? ' in ' + m.rooms.join(',') : ''} r=${f2(m.radius)} m${tilde(m.from.approx)}`);
-      for (const w of m.walls) out.push(`  wall ${w.wall} ${w.face}${w.facing ? ' ' + w.facing : ''} ${f2(w.distance)} m`);
-      for (const i of m.items) out.push(`  item ${i.id} ${i.type} ${f2(i.distance)} m${tilde(i.approx)}`);
+      out.push(`${m.floor} ${m.from.id ? m.from.id + ' ' : ''}@${pt(m.from.at)}${m.rooms.length ? ' in ' + m.rooms.join(',') : ''} r=${fm(m.radius)}${tilde(m.from.approx)}`);
+      for (const w of m.walls) out.push(`  wall ${w.wall} ${w.face}${w.facing ? ' ' + w.facing : ''} ${fm(w.distance)}`);
+      for (const i of m.items) out.push(`  item ${i.id} ${i.type} ${fm(i.distance)}${tilde(i.approx)}`);
       if (m.more.walls || m.more.items) out.push(`  +${m.more.walls} walls, +${m.more.items} items beyond --limit`);
       if (!m.walls.length && !m.items.length) out.push('  nothing in range');
     } else if (command === 'clearance') {
       if (m.unmeasured) { out.push(`${m.floor} ${m.id}: ${m.unmeasured}`); continue; }
       out.push(`${m.floor} ${m.id} ${m.type} @${pt(m.at)}${sg(m, 'position')} rot${m.rot}${sg(m, 'rot')} ${f2(m.size[0])}x${f2(m.size[1])}x${f2(m.size[2])}${sg(m, 'size')} z${f2(m.z[0])}..${f2(m.z[1])}${m.rooms.length ? ' in ' + m.rooms.join(',') : ''}${tilde(m.approx)}`);
-      for (const w of m.walls) out.push(`  wall ${w.wall} ${w.face}${w.facing ? ' ' + w.facing : ''} ${f2(w.distance)} m`);
-      for (const w of m.inWalls) out.push(`  IN WALL ${w.wall} ${f2(w.depth)} m deep`);
-      for (const o of m.overlaps) out.push(`  ${o.kind.toUpperCase()} ${o.with}${o.above ? ' (above: ' + o.above + (o.assumed ? ', assumed' : '') + ')' : ''} depth ${f2(o.depth)} m area ${f2(o.area)} m² vert ${f2(o.vertical)} m${tilde(o.approx)}`);
+      for (const w of m.walls) out.push(`  wall ${w.wall} ${w.face}${w.facing ? ' ' + w.facing : ''} ${fm(w.distance)}`);
+      for (const w of m.inWalls) out.push(`  IN WALL ${w.wall} ${fm(w.depth)} deep`);
+      for (const o of m.overlaps) out.push(`  ${o.kind.toUpperCase()} ${o.with}${o.above ? ' (above: ' + o.above + (o.assumed ? ', assumed' : '') + ')' : ''} depth ${fm(o.depth)} area ${fa(o.area)} vert ${fm(o.vertical)}${tilde(o.approx)}`);
       if (m.contacts.length) out.push(`  touching ${m.contacts.join(',')}`);
-      for (const n of m.neighbours) out.push(`  gap ${n.id} ${f2(n.gap)} m`);
-      for (const d of m.doors) out.push(`  BLOCKS ${d.zone} of ${d.name} (${d.door}) ${f2(d.depth)} m`);
-      if (!m.walls.length && !m.neighbours.length) out.push('  nothing within ' + f2(m.radius) + ' m');
+      for (const n of m.neighbours) out.push(`  gap ${n.id} ${fm(n.gap)}`);
+      for (const d of m.doors) out.push(`  BLOCKS ${d.zone} of ${d.name} (${d.door}) ${fm(d.depth)}`);
+      if (!m.walls.length && !m.neighbours.length) out.push('  nothing within ' + fm(m.radius));
     } else {
       const c = m.counts;
       out.push(`${m.floor}: ${c.overlaps} overlap, ${c.doors} blocked door, ${c.outside} outside rooms, ${c.inWalls} in wall, ${c.walls} wall issue` +
         ` (${c.stacked} stacked, ${c.tucked} tucked, ${c.contacts} touching, ${c.info} info not shown)${m.truncated ? ' [truncated by --limit]' : ''}`);
-      for (const o of m.overlaps) out.push(`  overlap ${o.a} x ${o.b} depth ${f2(o.depth)} m area ${f2(o.area)} m² vert ${f2(o.vertical)} m${tilde(o.approx)}`);
-      for (const d of m.doors) out.push(`  door ${d.name} (${d.door}): ` + d.by.map((b: any) => `${b.id} in ${b.zone} ${f2(b.depth)} m${tilde(b.approx)}`).join('; '));
+      for (const o of m.overlaps) out.push(`  overlap ${o.a} x ${o.b} depth ${fm(o.depth)} area ${fa(o.area)} vert ${fm(o.vertical)}${tilde(o.approx)}`);
+      for (const d of m.doors) out.push(`  door ${d.name} (${d.door}): ` + d.by.map((b: any) => `${b.id} in ${b.zone} ${fm(b.depth)}${tilde(b.approx)}`).join('; '));
       for (const o of m.outside) out.push(`  outside ${o.id} ${o.kind} @${pt(o.at)}`);
-      for (const w of m.inWalls) out.push(`  in-wall ${w.id} ${w.wall} ${f2(w.depth)} m${tilde(w.approx)}`);
+      for (const w of m.inWalls) out.push(`  in-wall ${w.id} ${w.wall} ${fm(w.depth)}${tilde(w.approx)}`);
       for (const w of m.walls) out.push(`  wall ${w.severity} ${w.code} ${w.walls.join(',')}${w.at ? ' @' + pt(w.at) : ''}: ${w.message}`);
       if (m.unmeasured) out.push(`  not measured: ${m.unmeasured.join(',')}`);
     }

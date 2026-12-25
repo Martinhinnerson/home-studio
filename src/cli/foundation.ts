@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
+import { areaRaw, displayUnits, lenRaw, lenText, rangeText, showLength, showVolume, volRaw } from '../core/display-units.ts';
 import { analyseFoundation, compareFoundations, FOUNDATION_TYPES, type FoundationReport, type FoundationType } from '../geom/foundation.ts';
 
 const HELP = `usage: home-studio foundation <house.yaml> [--compare slab,piers] [--json]
@@ -9,16 +10,20 @@ How the house meets the solved ground under its footprint (the house's \`foundat
 round the perimeter, cut and fill, door thresholds against the ground outside (level, step, stairs, buried), piers, and ground above
 the floor inside the footprint (needs excavation). --compare lists strategies (${FOUNDATION_TYPES.join(', ')}) side by side. Read-only.`;
 
+/** A bare number in metres / cubic metres (no unit word), or the length / volume with its unit in the others. */
+const lenOnly = (m: number) => (displayUnits() !== 'm' ? showLength(m) : String(m));
+const volOnly = (v: number) => (displayUnits() !== 'm' ? showVolume(v) : String(v));
+
 function show(r: FoundationReport): string[] {
-  const o = [`foundation ${r.type}: floor ${r.floor.min.toFixed(2)}..${r.floor.max.toFixed(2)} m, footprint ${r.footprint.area} m²`];
-  o.push(`  exposed height ${r.exposed.min.toFixed(2)}..${r.exposed.max.toFixed(2)} m (buried ${r.exposed.buriedLength} m of ${r.exposed.perimeter} m perimeter)`);
-  o.push(`  cut ${r.cut} m³, fill ${r.fill} m³, net ${r.net} m³`);
-  o.push(r.holes.needsExcavation ? `  ground above floor: ${r.holes.area} m², up to ${r.holes.maxDepth} m (needs excavation)`
-    : r.holes.retained ? `  ground above floor: ${r.holes.area} m², up to ${r.holes.maxDepth} m (dug in by design: the walk-out's buried wall retains it)` : '  no ground above the floor');
-  for (const d of r.doors) o.push(`  door ${d.id}: ${d.kind}, rise ${d.rise.toFixed(2)} m${d.steps ? `, ${d.steps} step(s)` : ''}${d.ramp ? `, or a ${d.rampLength} m ramp` : ''}`);
-  if (r.piers) o.push(`  piers ${r.piers.count} at ~${r.piers.spacing} m, height ${r.piers.min.toFixed(2)}..${r.piers.max.toFixed(2)} m${r.piers.short ? `, ${r.piers.short} too short` : ''}`);
+  const o = [`foundation ${r.type}: floor ${rangeText(r.floor.min, r.floor.max)}, footprint ${areaRaw(r.footprint.area)}`];
+  o.push(`  exposed height ${rangeText(r.exposed.min, r.exposed.max)} (buried ${lenRaw(r.exposed.buriedLength)} of ${lenRaw(r.exposed.perimeter)} perimeter)`);
+  o.push(`  cut ${volRaw(r.cut)}, fill ${volRaw(r.fill)}, net ${volRaw(r.net)}`);
+  o.push(r.holes.needsExcavation ? `  ground above floor: ${areaRaw(r.holes.area)}, up to ${lenRaw(r.holes.maxDepth)} (needs excavation)`
+    : r.holes.retained ? `  ground above floor: ${areaRaw(r.holes.area)}, up to ${lenRaw(r.holes.maxDepth)} (dug in by design: the walk-out's buried wall retains it)` : '  no ground above the floor');
+  for (const d of r.doors) o.push(`  door ${d.id}: ${d.kind}, rise ${lenText(d.rise)}${d.steps ? `, ${d.steps} step(s)` : ''}${d.ramp ? `, or a ${lenRaw(d.rampLength)} ramp` : ''}`);
+  if (r.piers) o.push(`  piers ${r.piers.count} at ~${lenRaw(r.piers.spacing)}, height ${rangeText(r.piers.min, r.piers.max)}${r.piers.short ? `, ${r.piers.short} too short` : ''}`);
   const q = r.quantities;
-  o.push(`  concrete ${q.concrete} m³: slab ${q.slab.area} m² × ${q.slab.thickness} m = ${q.slab.volume}; perimeter wall ${q.wall.length} m × ${q.wall.height} m avg (max ${q.wall.maxHeight}) × ${q.wall.thickness} m = ${q.wall.volume}${q.retaining ? `; retaining wall ${q.retaining.length} m × ${q.retaining.height} m avg (max ${q.retaining.maxHeight}) × ${q.retaining.thickness} m = ${q.retaining.volume}` : ''}`);
+  o.push(`  concrete ${volRaw(q.concrete)}: slab ${areaRaw(q.slab.area)} × ${lenRaw(q.slab.thickness)} = ${volOnly(q.slab.volume)}; perimeter wall ${lenRaw(q.wall.length)} × ${lenRaw(q.wall.height)} avg (max ${lenOnly(q.wall.maxHeight)}) × ${lenRaw(q.wall.thickness)} = ${volOnly(q.wall.volume)}${q.retaining ? `; retaining wall ${lenRaw(q.retaining.length)} × ${lenRaw(q.retaining.height)} avg (max ${lenOnly(q.retaining.maxHeight)}) × ${lenRaw(q.retaining.thickness)} = ${volOnly(q.retaining.volume)}` : ''}`);
   for (const w of r.warnings) o.push(`  ! ${w}`);
   return o;
 }

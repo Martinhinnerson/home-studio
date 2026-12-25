@@ -1,5 +1,6 @@
 // H1 (#260) · Compare layouts. Pure: a loaded house (plus its clearance-violation count, which lives in the CLI layer)
 // goes in, plain metrics come out; `compareAlts` lines up base, A, B and gives each metric's delta against the first.
+import { leafHeight } from '../geom/openings.ts';
 import type { House, Item, Wall } from './spec.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
 
@@ -46,7 +47,7 @@ export function metricsOf(house: House, clearanceViolations: number, costs?: Cos
       const len = wallLength(w); let cut = 0;
       for (const o of w.ops) {
         openings[o.kind]++; openings.total++;
-        const sill = o.sill ?? (o.kind === 'window' ? f.sill : 0), head = o.head ?? (o.kind === 'window' ? f.head : f.door_height);
+        const sill = o.sill ?? (o.kind === 'window' ? f.sill : 0), head = (o.kind === 'window' ? o.head ?? f.head : o.kind === 'door' ? leafHeight(o.head, f) : o.head ?? f.door_height);
         cut += Math.max(0, o.b - o.a) * Math.max(0, head - sill);
       }
       const face = Math.max(0, len * f.height - cut);

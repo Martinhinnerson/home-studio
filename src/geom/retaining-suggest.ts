@@ -3,6 +3,7 @@
 // than a limit, and proposes a #160 retaining wall (`retain: {upper, lower}`) along each run, offset slightly outward.
 // Each suggestion carries its height profile and a check at both ends. Insertion is `suggestionCommands`: ordinary
 // `feature.add` ops, so it goes through the edit/undo system and the caller decides which suggestions to accept.
+import { lenRaw, lenText } from '../core/display-units.ts';
 import type { House, P2, Retain } from '../core/spec.ts';
 import { groundAt, segInBox, solveTerrain, type TerrainGrid } from './terrain.ts';
 import { highestUnder } from './terrain-drape.ts';
@@ -247,13 +248,13 @@ export function suggestWalls(house: House, opt: SuggestOptions = {}, grid: Terra
         for (let k = 1; k < is.length; k++) arcs.push(arcs[k - 1] + len(sub(is[k].q, is[k - 1].q)));
         retain.stations = thin(arcs, inf.map((v) => v.level), inf.map((v) => v.outer), 0.05).map((k) => ({ at: r3(arcs[k]), upper: r3(inf[k].level), lower: r3(inf[k].outer) }));
       }
-      for (const e of ends ?? []) if (e.status === 'open') warnings.push(`open end at ${e.at[0]}, ${e.at[1]}: a ${e.step.toFixed(2)} m step remains (the ground eases out over 1 m past it)`);
+      for (const e of ends ?? []) if (e.status === 'open') warnings.push(`open end at ${e.at[0]}, ${e.at[1]}: a ${lenText(e.step, 2)} step remains (the ground eases out over 1 m past it)`);
       const slope = Math.max(...inf.map((v) => v.slope));
       out.push({
         id: uniq(`${{ pad: 'rw', path: 'rwp', deck: 'rwd', ramp: 'rwr' }[src.kind]}-${slug(src.id)}-${Math.round(is[0].at * 10)}`), source: src.name, kind: src.kind, path, closed, retain, profile, heights, length: r3(length),
         slope: r3(slope), ends,
-        reason: src.levelAt ? `${src.name}: its edge stands ${heights.max.toFixed(2)} m above the ground beside it (limit ${minDrop.toFixed(2)} m)`
-          : `${src.name}: ground beyond the edge is ${(slope * 100).toFixed(0)}% steep (limit ${(maxSlope * 100).toFixed(0)}%), ${heights.max.toFixed(2)} m ${outer < level ? 'below' : 'above'} the ${src.kind === 'pad' ? 'pad' : 'path'}`,
+        reason: src.levelAt ? `${src.name}: its edge stands ${lenText(heights.max, 2)} above the ground beside it (limit ${lenText(minDrop, 2)})`
+          : `${src.name}: ground beyond the edge is ${(slope * 100).toFixed(0)}% steep (limit ${(maxSlope * 100).toFixed(0)}%), ${lenText(heights.max, 2)} ${outer < level ? 'below' : 'above'} the ${src.kind === 'pad' ? 'pad' : 'path'}`,
         warnings, rejected: crossCheck(house, path, closed, undefined),
       });
     });
@@ -341,7 +342,7 @@ export function editSuggestion(house: House, s: WallSuggestion, e: SuggestionEdi
       at += L;
     }
     const length = at;
-    if (length < (opt.minLength ?? 1)) throw new Error(`the path is ${length.toFixed(2)} m long; walls shorter than ${(opt.minLength ?? 1)} m are not suggested`);
+    if (length < (opt.minLength ?? 1)) throw new Error(`the path is ${lenText(length, 2)} long; walls shorter than ${(opt.minLength ?? 1)} m are not suggested`);
     const steps = pts.map((v) => v.lower - v.upper), abs = steps.map(Math.abs);
     if (Math.max(...abs) < 0.1) throw new Error('the ground has no level difference along that path (under 0.1 m): a retaining wall holds nothing there');
     const up = pts.map((v) => v.upper), lo = pts.map((v) => v.lower), keep = thin(pts.map((v) => v.at), up, lo, 0.05);
@@ -355,13 +356,13 @@ export function editSuggestion(house: House, s: WallSuggestion, e: SuggestionEdi
     const endTol = opt.endTol ?? 0.15, endOf = (k: number): WallEnd => ({ at: pts[k].p, step: r3(abs[k]), status: abs[k] <= endTol ? 'meets-ground' : 'open' });
     out.ends = closed ? null : [endOf(0), endOf(pts.length - 1)];
     out.slope = r3(Math.max(...abs) / band);
-    out.warnings = ['edited path: heights read again from the ground beside it', ...(out.ends ?? []).filter((x) => x.status === 'open').map((x) => `open end at ${x.at[0]}, ${x.at[1]}: a ${x.step.toFixed(2)} m step remains (the ground eases out over 1 m past it)`)];
-    out.reason = `${s.source}: path edited; ${out.heights.max.toFixed(2)} m level difference`;
+    out.warnings = ['edited path: heights read again from the ground beside it', ...(out.ends ?? []).filter((x) => x.status === 'open').map((x) => `open end at ${x.at[0]}, ${x.at[1]}: a ${lenText(x.step, 2)} step remains (the ground eases out over 1 m past it)`)];
+    out.reason = `${s.source}: path edited; ${lenText(out.heights.max, 2)} level difference`;
   }
   if (e.top !== undefined) {
     if (!Number.isFinite(e.top)) throw new Error('top must be a number (m above grade)');
     const hi = Math.max(out.retain.upper, out.retain.lower, ...(out.retain.stations ?? []).flatMap((t) => [t.upper, t.lower]));
-    if (e.top < hi - 1e-6) throw new Error(`top ${e.top} m is below the higher ground the wall holds (${hi.toFixed(2)} m above grade)`);
+    if (e.top < hi - 1e-6) throw new Error(`top ${lenRaw(e.top)} is below the higher ground the wall holds (${lenText(hi, 2)} above grade)`);
     out.parapet = r3(e.top - hi);
   }
   out.rejected = crossCheck(house, out.path, out.closed, out.thickness);

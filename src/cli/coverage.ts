@@ -1,4 +1,5 @@
 // home-studio coverage <house.yaml> [--floor F] [--kind motion|camera] [--threshold PCT] [--cell M] [--json]   (H5, #264)
+import { areaRaw, lenRaw } from '../core/display-units.ts';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { loadHouse } from '../core/index.ts';
@@ -36,10 +37,10 @@ async function run(argv: string[]): Promise<number> {
   if ('json' in opt) { console.log(JSON.stringify({ version: 1, floors }, null, 1)); return 0; }
   for (const f of floors) {
     console.log(`floor ${f.floor}: ${f.sensors.length} sensor(s)`);
-    for (const s of f.sensors) console.log(`  ${s.id.padEnd(24)} ${s.kind.padEnd(6)} at ${s.at.join(',')}  facing ${Math.round(s.facing)}° fov ${s.fov}° range ${s.range} m  sees ${s.covered} m²${s.assumed.length ? `  (default ${s.assumed.join(', ')})` : ''}`);
+    for (const s of f.sensors) console.log(`  ${s.id.padEnd(24)} ${s.kind.padEnd(6)} at ${s.at.join(',')}  facing ${Math.round(s.facing)}° fov ${s.fov}° range ${lenRaw(s.range)}  sees ${areaRaw(s.covered)}${s.assumed.length ? `  (default ${s.assumed.join(', ')})` : ''}`);
     for (const s of f.skipped) console.log(`  skipped ${s}`);
     for (const r of f.rooms) {
-      console.log(`  ${r.room.padEnd(16)} ${String(r.pct).padStart(5)}%  ${r.covered}/${r.area} m²  ${r.sensors} sensor(s)${r.uncoveredCount ? `  ${r.uncoveredCount} uncovered cells` : ''}`);
+      console.log(`  ${r.room.padEnd(16)} ${String(r.pct).padStart(5)}%  ${r.covered}/${areaRaw(r.area)}  ${r.sensors} sensor(s)${r.uncoveredCount ? `  ${r.uncoveredCount} uncovered cells` : ''}`);
       if (r.candidate) console.log(`    candidate: at ${r.candidate.at.join(',')} facing ${r.candidate.facing}° -> ${r.candidate.pct}% (+${r.candidate.gain})`);
       else if (r.pct < f.threshold) console.log('    no single position improves it');
     }

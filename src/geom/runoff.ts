@@ -1,6 +1,7 @@
 // Slope and rain runoff study (#251, F6). Pure: a height function in, grids and findings out.
 // Slope, aspect, D8 flow direction and accumulation, depressions (priority flood) and exterior doors with water
 // draining towards them. Assumptions are listed in the result, never hidden.
+import { areaRaw, areaText, lenRaw, lenText } from '../core/display-units.ts';
 import type { House, P2, Rect } from '../core/spec.ts';
 import { houseBox, wallFrame } from '../core/sun-study.ts';
 import type { Surface } from './cut-fill.ts';
@@ -172,7 +173,7 @@ export function runoff(surface: Surface, plot: Rect, opts: RunoffOptions = {}): 
     const upslope = cells * step * step;
     const toWall = gradientToWall >= minGradient;
     const atRisk = inDep || (toWall && upslope >= minArea);
-    const reason = inDep ? 'in a basin where water pools' : toWall ? (upslope >= minArea ? `ground rises ${(gradientToWall * 100).toFixed(1)}% away from the door and ${upslope.toFixed(0)} m² drains past it` : `ground rises towards the door but only ${upslope.toFixed(1)} m² drains past it`) : 'ground falls or is flat away from the door';
+    const reason = inDep ? 'in a basin where water pools' : toWall ? (upslope >= minArea ? `ground rises ${(gradientToWall * 100).toFixed(1)}% away from the door and ${areaText(upslope, 0)} drains past it` : `ground rises towards the door but only ${areaText(upslope, 1)} drains past it`) : 'ground falls or is flat away from the door';
     return { id: d.id, floor: d.floor, name: d.name, at, facing: d.facing, gradientToWall, upslopeArea: upslope, radius, inDepression: inDep, atRisk, reason };
   });
 
@@ -184,12 +185,12 @@ export function runoff(surface: Surface, plot: Rect, opts: RunoffOptions = {}): 
       'No drains, gutters, downpipes or soakaways: all rain stays on the ground surface.',
       'The ground is impermeable: no infiltration, soil type is not modelled.',
       'Rainfall is uniform over the plot; no intensity or duration is modelled, only where water goes.',
-      `The ground is read every ${step} m and water is followed downhill from point to point, so anything smaller than about ${(step * 2).toFixed(1)} m is missed.`,
+      `The ground is read every ${lenRaw(step)} and water is followed downhill from point to point, so anything smaller than about ${lenText((step * 2), 1)} is missed.`,
       opts.barriers
         ? 'Water goes round buildings, garden walls and board, panel or glass fences. Picket, mesh and bar fences, gates, hedges and kerbs let it through; ramps, decks and things standing outdoors are ignored. Water leaves the plot at its edge.'
         : 'Nothing blocks the flow; only the ground height is used. Water leaves the plot at its edge.',
-      `Basins shallower than ${(minDepth * 100).toFixed(0)} cm or smaller than ${minBasin} m² are left out; depth and volume are approximate.`,
-      `A door is at risk when it sits in a basin, or the ground rises towards it by at least ${(minGradient * 100).toFixed(0)}% and at least ${minArea} m² drains within ${radius} m of it.`,
+      `Basins shallower than ${(minDepth * 100).toFixed(0)} cm or smaller than ${areaRaw(minBasin)} are left out; depth and volume are approximate.`,
+      `A door is at risk when it sits in a basin, or the ground rises towards it by at least ${(minGradient * 100).toFixed(0)}% and at least ${areaRaw(minArea)} drains within ${lenRaw(radius)} of it.`,
     ],
   };
 }

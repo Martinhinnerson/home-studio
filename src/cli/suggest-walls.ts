@@ -1,4 +1,5 @@
 // home-studio suggest-walls <house.yaml> [--max-slope %] [--accept id|all] [--json]   (#252, F7)
+import { lenText } from '../core/display-units.ts';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
@@ -14,8 +15,8 @@ With one id, --path (new centre line, pad on its left; heights are read again), 
 A suggestion outside site.parcel or across the house footprint is rejected, with the reason, and not inserted.`;
 
 const fmt = (s: WallSuggestion) => {
-  const e = s.ends ? s.ends.map((x) => `${x.status}${x.status === 'meets-ground' || x.status === 'open' ? ` (${x.step.toFixed(2)} m step)` : ''}`).join(' / ') : 'closed loop';
-  return [`${s.id}  ${s.kind}  ${s.length.toFixed(1)} m  height ${s.heights.start.toFixed(2)} -> ${s.heights.end.toFixed(2)} (max ${s.heights.max.toFixed(2)}) m`,
+  const e = s.ends ? s.ends.map((x) => `${x.status}${x.status === 'meets-ground' || x.status === 'open' ? ` (${lenText(x.step, 2)} step)` : ''}`).join(' / ') : 'closed loop';
+  return [`${s.id}  ${s.kind}  ${lenText(s.length, 1)}  height ${s.heights.start.toFixed(2)} -> ${s.heights.end.toFixed(2)} (max ${s.heights.max.toFixed(2)}) m`,
     `    ${s.reason}`, ...s.rejected.map((w) => `    REJECTED: ${w}`), `    retain upper ${s.retain.upper} lower ${s.retain.lower}${s.retain.stations ? ` (${s.retain.stations.length} stations)` : ''}; path ${s.path.map((p) => `${p[0]},${p[1]}`).join(' ')}`, `    ends: ${e}`,
     ...s.warnings.map((w) => `    warning: ${w}`)].join('\n');
 };

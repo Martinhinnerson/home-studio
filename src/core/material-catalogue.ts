@@ -1,6 +1,7 @@
 // The material catalogue (#256, roadmap G1): every material a house can use (the builder's library, the house's own
 // `materials:` and plain #rrggbb colours it names), searchable by name, kind, vendor, code, colour, tags and favourites,
 // and "where is this used": rooms, wall faces and floors with their areas. Pure: a raw house and its normalized House in.
+import { leafHeight } from '../geom/openings.ts';
 import type { FinishBand, House, Wall } from './spec.ts';
 import { LIBRARY, PATTERNS, type MaterialSpec, type PaintRef } from '../geom/materials.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
@@ -174,7 +175,7 @@ export function wallFaces(h: House, fi: number, rooms = roomsOf(h, fi)): WallFac
     const angled = w.angle !== undefined && !w.line;
     const nrm: [number, number] = [-u[1], u[0]];
     const H = w.top ?? f.height, n = Math.max(1, Math.ceil(len / step)), dl = len / n;
-    const sillHead = (o: Wall['ops'][number]): [number, number] => [o.sill ?? (o.kind === 'window' ? f.sill : 0), o.head ?? (o.kind === 'window' ? f.head : f.door_height)];
+    const sillHead = (o: Wall['ops'][number]): [number, number] => [o.sill ?? (o.kind === 'window' ? f.sill : 0), (o.kind === 'window' ? o.head ?? f.head : o.kind === 'door' ? leafHeight(o.head, f) : o.head ?? f.door_height)];
     for (const left of [true, false]) {
       let side: string, keys: string[];
       if (angled) { side = left ? 'left' : 'right'; keys = [side]; }

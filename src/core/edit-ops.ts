@@ -7,7 +7,7 @@
 // ops in YAML order, so geom/openings.ts' `ignore` and indexes are YAML indexes here.
 import { lightingProblem } from '../geom/photometry.ts';
 import type { HouseDocument, Path } from './document.ts';
-import { DEFAULTS, HouseError, uidKey, uids } from './normalize.ts';
+import { DEFAULTS, HouseError, defaultOpeningWidth, uidKey, uids } from './normalize.ts';
 import type { House, Opening, P2, Wall } from './spec.ts';
 import { analyzeWalls } from '../geom/wall-graph.ts';
 import { faceSegmentAt, type FaceSide } from '../geom/face-segment.ts';
@@ -136,11 +136,9 @@ function heights(h: House, fi: number): FloorHeights {
   const f = h.floors[fi];
   return { height: f.height, sill: f.sill, head: f.head, door_height: f.door_height };
 }
-export function widthOf(raw: any, o: any): number {
+export function widthOf(raw: any, fi: number, o: any): number {
   if (Array.isArray(o?.points)) return Math.max(...o.points.map((p: any) => +p[0]));   // a polygon's width is its points' reach
-  const d = { ...DEFAULTS, ...(raw.defaults ?? {}) } as any;
-  const kind = o?.type ?? 'window';
-  return typeof o?.width === 'number' ? o.width : kind === 'door' ? d.door_width : d.window_width;
+  return typeof o?.width === 'number' ? o.width : defaultOpeningWidth(raw, raw.floors?.[fi], o?.type ?? 'window');
 }
 /** The normalized wall with its ops in YAML order. */
 function yamlWall(h: House, raw: any, t: WallT) {
@@ -148,7 +146,7 @@ function yamlWall(h: House, raw: any, t: WallT) {
   const frame = wallFrame(w, t.wi);
   const ops: Opening[] = rawOpenings(raw, t).map((o) => {
     const kind = (o?.type ?? 'window') as Opening['kind'];
-    const op = placeOpening(frame, { kind, width: widthOf(raw, o), at: { fromStart: +o.offset } });
+    const op = placeOpening(frame, { kind, width: widthOf(raw, t.fi, o), at: { fromStart: +o.offset } });
     if (kind === 'window') { if (typeof o.sill === 'number') op.sill = o.sill; if (typeof o.head === 'number') op.head = o.head; }
     return op;
   });
@@ -634,7 +632,7 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
   if (!(at > 0.05 && at < L - 0.05)) throw new OpError(`Cut the wall at least 5 cm from either end (it is ${len(L)} long).`, 'at', `at must be between 0.05 and ${r3(L - 0.05)} m from the wall's from`);
   const ops0 = rawOpenings(raw, t);
   const side = ops0.map((o, j) => {
-    const lo = +o.offset, hi = lo + widthOf(raw, o);
+    const lo = +o.offset, hi = lo + widthOf(raw, t.fi, o);
     if (hi <= at + 1e-6) return 0;
     if (lo >= at - 1e-6) return 1;
     throw new OpError(`Cannot cut here: ${openingRef(raw, t.fi, t.wi, j)} is in the way. Move it or cut elsewhere.`, 'at', `${openingSrc(raw, { ...t, j })} is across the cut at ${r3(at)} m`);
@@ -788,7 +786,7 @@ function wallLength(doc: HouseDocument, t: WallT) {
 
 export function addOpening(doc: HouseDocument, t: WallT, kind: Opening['kind'], at: At, f: OpeningFields = {}) {
   const raw = doc.raw();
-  const width = f.width ?? widthOf(raw, { type: kind });
+  const width = f.width ?? widthOf(raw, t.fi, { type: kind });
   const offset = offsetFor(at, width, wallLength(doc, t));
   const shaped = checkShape(kind, f.shape, f.rise);
   const poly = f.shape === 'polygon';
@@ -819,7 +817,7 @@ export function addOpening(doc: HouseDocument, t: WallT, kind: Opening['kind'], 
 export function moveOpening(doc: HouseDocument, t: OpeningT, at: At | { by: number }) {
   const raw = doc.raw();
   const o = rawOpenings(raw, t)[t.j];
-  const width = widthOf(raw, o);
+  const width = widthOf(raw, t.fi, o);
   const offset = 'by' in at ? r3(+o.offset + at.by) : offsetFor(at, width, wallLength(doc, t));
   const res = check(doc, t, { kind: o.type ?? 'window', offset, width, sill: o.sill, head: o.head }, t.j);
   doc.set([...wallPath(t), 'openings', t.j, 'offset'], offset);
@@ -834,7 +832,7 @@ export function setOpening(doc: HouseDocument, t: OpeningT, f: OpeningFields & {
   const path = [...wallPath(t), 'openings', t.j];
   const o = { ...rawOpenings(raw, t)[t.j] };
   const oldKind = o.type ?? 'window', kind = f.kind ?? oldKind;
-  const oldW = widthOf(raw, o), width = f.width ?? oldW;
+  const oldW = widthOf(raw, t.fi, o), width = f.width ?? oldW;
   if (f.flip?.length && kind !== 'door') throw new OpError('only a door has a hinge and a swing to flip', 'flip');
   if (oldKind === 'door' && kind !== 'door') {
     const refs = referenceImpact(raw, { kind: 'opening', floor: fid(raw, t.fi), wall: t.wi, index: t.j }, 'delete').filter((r) => r.kind === 'door');

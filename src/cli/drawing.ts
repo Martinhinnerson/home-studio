@@ -7,7 +7,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
 import type { House } from '../core/spec.ts';
-import { defaultLayers, DRAWING_LAYERS, DrawingFitError, drawingSvg, measurementCsv, measurementList, UNITS, type DrawingLayer, type DrawingOptions, type Units } from '../export/drawing.ts';
+import { defaultLayers, DRAWING_LAYERS, DrawingFitError, drawingSvg, measurementCsv, measurementList, parseScale, SCALES, IMPERIAL_SCALES, UNITS, type DrawingLayer, type DrawingOptions, type Units } from '../export/drawing.ts';
+import { imperial } from '../core/display-units.ts';
 import { parseOverlay } from '../core/overlay.ts';
 import { svgToPdf } from '../export/pdf.ts';
 import { PRESET_NAMES, overrideLayers, presetOptions } from '../export/presets.ts';
@@ -16,7 +17,7 @@ import { findFont, rasterise } from './render-plan.ts';
 const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf|.dxf [options]
   --floor ID|site        a floor id (default the first) or the site plan
   --sheet A4|A3          default A3
-  --scale 50|100|200|500 default: the most detailed that fits; a scale that does not fit is an error
+  --scale 50|100|200|500|1/4"=1'-0" default: the most detailed that fits; a scale that does not fit is an error
   --orientation landscape|portrait   default landscape, else portrait when only that fits
   --title TEXT           the title block's title (default the house's name)
   --dpi N                PNG resolution (default 200)
@@ -83,7 +84,7 @@ export async function runDrawing(argv: string[]) {
   const o: DrawingOptions = { floor: opt.floor, title: opt.title, phase: phaseOpt };
   if (phase === 'existing' && !opt.note) opt.note = 'Existing';
   if (opt.sheet) o.sheet = opt.sheet.toUpperCase() as DrawingOptions['sheet'];
-  if (opt.scale) o.scale = Number(opt.scale.replace(/^1:/, '')) as DrawingOptions['scale'];
+  if (opt.scale) { const sc = parseScale(opt.scale); if (!sc) { console.error(`--scale: ${[...SCALES, ...IMPERIAL_SCALES].map((x) => '1:' + x).join(', ')} or e.g. 1/4"=1'-0"`); process.exit(1); } o.scale = sc; }
   if (opt.orientation) {
     if (opt.orientation !== 'landscape' && opt.orientation !== 'portrait') { console.error('--orientation: landscape or portrait'); process.exit(1); }
     o.orientation = opt.orientation;
@@ -110,7 +111,7 @@ export async function runDrawing(argv: string[]) {
   if (opt.units) {
     if (!UNITS.includes(opt.units as Units)) { console.error('--units: mm, m or ft-in'); process.exit(1); }
     o.units = opt.units as Units;
-  }
+  } else if (imperial()) o.units = 'ft-in';
   if (opt.overlay) {
     try { o.overlay = parseOverlay(opt.overlay); } catch (e) { console.error(`--overlay: ${(e as Error).message}`); process.exit(1); }
   }

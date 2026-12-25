@@ -1,6 +1,7 @@
 // How much of a house is checked (#317): per floor and overall, the share of wall lengths, wall heights and opening
 // sizes that are confirmed or measured, and the most uncertain geometry. Every percentage comes with the sentence that
 // names its denominator. Pure: reads the raw house.
+import { lenRaw } from './display-units.ts';
 import { isVerified, provenanceOf, SOURCED_KINDS, type ProvenanceKind } from './provenance.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 
@@ -35,7 +36,7 @@ export interface Confidence { version: 1; overall: Metric[]; floors: FloorConfid
 
 const LEGEND = 'verified = confirmed (the owner checked it) or measured; sourced = imported, specified or live (has a source, not checked on site); estimated = hand-drawn or guessed. Calculated values (areas) are not counted.';
 
-const WALLS = `counting outer and inner walls with length > ${MIN_WALL_LENGTH} m`;
+const WALLS = `counting outer and inner walls with length > ${lenRaw(MIN_WALL_LENGTH)}`;
 const META: Record<Metric['id'], { label: string; counting: string }> = {
   'wall-length': { label: 'wall lengths', counting: WALLS },
   'wall-height': { label: 'wall heights', counting: `${WALLS}; a wall without its own top takes its floor's height` },

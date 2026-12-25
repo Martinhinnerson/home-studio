@@ -66,7 +66,6 @@ function fallback(raw: any, cls: ObjectClass, path: readonly (string | number)[]
   const fi = path[0] === 'floors' ? Number(path[1]) : -1;
   switch (cls) {
     case 'house': return key in DEFAULTS && key !== 'furniture' ? builtIn(DEFAULTS[key as 'wall']) : null;
-    // the builder takes a floor's door and window width from the house; the floor's own are for what the tools add
     case 'floor': return FLOOR_SIZES.includes(key) ? houseBack(raw, key as 'wall') : null;
     case 'wall': {
       if (key === 'thickness') return floorBack(raw, fi, thicknessKey(obj.outer));
@@ -83,9 +82,9 @@ function fallback(raw: any, cls: ObjectClass, path: readonly (string | number)[]
     case 'opening': {
       const kind = obj.type ?? 'window', polygon = obj.shape === 'polygon';
       const shaped = !!obj.shape && obj.shape !== 'rect';
-      if (key === 'width') return polygon ? null : houseBack(raw, openingWidthKey(kind));
+      if (key === 'width') return polygon ? null : floorBack(raw, fi, openingWidthKey(kind));
       if (key === 'door.height') return kind === 'door' ? floorBack(raw, fi, 'door_height') : null;
-      // a door's hole runs from the floor to the floor's head, an open passage's to the ceiling unless it has a shape
+      // a door's hole runs from the floor to its own head, else the floor's; an open passage's to the ceiling unless it has a shape
       if (polygon || (kind === 'open' && !shaped)) return null;
       if (key === 'sill') return kind === 'door' ? null : floorBack(raw, fi, 'sill');
       if (key === 'head') return floorBack(raw, fi, 'head');
