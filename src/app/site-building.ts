@@ -303,6 +303,12 @@ export class SiteBuildings {
     this.ed.toast(t('{name} deleted', { name: b.name }));
   }
 
+  /** The chosen building as the file has it now, ahead of the drawn house. */
+  private written(): SiteBuilding | null {
+    const house = this.current() && docHouse(this.ed);
+    return (house && siteBuildingsOf(house).find((b) => b.name === this.name)) || null;
+  }
+
   /** The bar shows while a building is chosen on the site plan. */
   private sync(): void {
     const b = this.current();
@@ -328,11 +334,12 @@ export class SiteBuildings {
     const angle = this.angle = h('input', { type: 'number', step: '1', inputmode: 'decimal', 'data-building-angle': '', 'aria-label': t('Angle of the building'), title: t('Degrees counter-clockwise. Or drag the round handle: steps of 15°, free with Alt.') }) as HTMLInputElement;
     angle.value = String(Math.round(b.rot * 100) / 100);
     angle.onchange = () => {
-      const now = this.current(), v = angle.value.trim() === '' ? NaN : Number(angle.value);
+      // the angle in the file: the drawn house can still be a step behind (just after an undo or a turn)
+      const now = this.written(), v = angle.value.trim() === '' ? NaN : Number(angle.value);
       if (!now) return;
       const by = near(v - now.rot);
       if (Number.isFinite(v) && Math.abs(by) > 0.005) this.turn(by);
-      angle.value = String(Math.round((this.current()?.rot ?? 0) * 100) / 100);
+      angle.value = String(Math.round((this.written()?.rot ?? 0) * 100) / 100);
     };
     angle.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); angle.blur(); } else if (e.key === 'Escape') { angle.value = String(this.current()?.rot ?? 0); angle.blur(); } e.stopPropagation(); };
     this.bar.replaceChildren(h('strong', {}, b.name),

@@ -325,7 +325,7 @@ function moveChain(doc: HouseDocument, fi: number, c: Chain, q: P2[]) {
     const [a, b] = line(walls[x.wi]);
     const s = dot(sub(from, a), unit(sub(b, a)));         // how far the from slid along the wall
     openingsOf(raw, { fi, wi: x.wi }).forEach((o, j) => { if (Math.abs(s) > 1e-9) doc.set(['floors', fi, 'walls', x.wi, 'openings', j, 'offset'], r3(+o.offset - s)); });
-    moves.set(x.wi, { from, to, keep: true });
+    moves.set(x.wi, { from, to, keep: true, slid: s });
   });
   walls.forEach((w, k) => {
     if (own.has(k)) return;

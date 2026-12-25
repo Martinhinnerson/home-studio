@@ -3,23 +3,34 @@
 // stage through here; the editor does the same for every edit, command or not, in Editor.edit
 // (src/app/editor.ts, #438). The batch stays one change on one document: one undo step.
 import { applyCommands, CommandError, type CommandHooks, type EditCommand } from '../app/commands.ts';
-import { assertCertainty, parseUnlock, type Unlock } from './certainty.ts';
+import { applyUnlocks, assertCertainty, parseUnlock, type Unlock } from './certainty.ts';
 import { HouseDocument } from './document.ts';
 import { normalize } from './normalize.ts';
-import { CONSTRAINT_OPS, ConstraintError, constraintHooks, runConstraintOp } from './constraints.ts';
+import { CONSTRAINT_OPS, ConstraintError, constraintHooks, describeConstraint, readConstraints, runConstraintOp, takePulled } from './constraints.ts';
 
 const isConstraintOp = (c: unknown) => !!c && typeof c === 'object' && CONSTRAINT_OPS.has(String((c as any).op));
 
 /** applyCommands with constraint fix-ups after each op, and the constraint ops. Same errors (CommandError). */
 export function applyWithConstraints(doc: HouseDocument, batch: readonly EditCommand[], requireExplicit = false, hooks: CommandHooks = {}) {
-  const ch = constraintHooks();
+  const ch = constraintHooks(batch);
+  const pristine = Array.isArray(doc.raw().constraints) ? doc.clone() : null;
   const max = hooks.maxOps ?? 100;
   const wrap = (origin: (k: number) => number): CommandHooks => ({
     maxOps: hooks.maxOps,
     before(k, c, d) { const r = hooks.before?.(origin(k), c, d); ch.before(k, r ?? c, d); return r; },
-    after(k, d) { hooks.after?.(origin(k), d); ch.after(k, d); },
+    after(k, d) { hooks.after?.(origin(k), d); ch.after(origin(k), d); },
   });
-  if (!Array.isArray(batch) || !batch.some(isConstraintOp)) return applyCommands(doc, batch, requireExplicit, wrap((k) => k));
+  // a confirmed measurement the batch leaves alone by itself, but a rule pulls: the refusal names the rule
+  const pulling = (e: unknown): unknown => {
+    const rules = takePulled(doc);
+    if (!(e instanceof CommandError) || !/is confirmed/.test(e.message) || !rules.length || !pristine) return e;
+    try { applyCommands(pristine, batch.filter((c) => !isConstraintOp(c)), requireExplicit); } catch { return e; }
+    const named = readConstraints(doc.raw()).filter((c) => rules.some((r) => r.id === c.id)).map((c) => `${c.id}: ${describeConstraint(c)}`);
+    return new CommandError(e.index, e.target, `${e.message} (it is moved by the rule ${named.join('; ')})`, e.field);
+  };
+  if (!Array.isArray(batch) || !batch.some(isConstraintOp)) {
+    try { return applyCommands(doc, batch, requireExplicit, wrap((k) => k)); } catch (e) { throw pulling(e); }
+  }
   if (batch.length > max) throw new CommandError(-1, '', `expected an array of 1 to ${max} operations`);
   // Ordinary ops run in runs between the constraint ops; each run takes the batch's unlocks along.
   const unlockAt = batch.flatMap((c: any, i) => (c?.op === 'unlock' ? [i] : []));
@@ -42,11 +53,11 @@ export function applyWithConstraints(doc: HouseDocument, batch: readonly EditCom
     if (!isConstraintOp(c)) { run.push(i); return; }
     flush();
     const before = doc.raw();
-    const target = String((c as any).id ?? (c as any).opening ?? (c as any).a ?? (c as any).terrace ?? '');
+    const target = String((c as any).id ?? (c as any).opening ?? (c as any).a ?? (c as any).terrace ?? (c as any).stair ?? (c as any).room ?? '');
     try {
       changes.push(runConstraintOp(doc, c as Record<string, unknown>));
       doc.house();
-      assertCertainty(before, doc.raw(), unlocks);
+      applyUnlocks(doc, assertCertainty(before, doc.raw(), unlocks));
     } catch (e) {
       throw new CommandError(i, target, (e as Error).message, e instanceof ConstraintError ? e.field : undefined);
     }

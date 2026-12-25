@@ -160,7 +160,7 @@ export function renameBuilding(o: RenameInput): Renamed {
       renew(r, 'key'); renew(r, 'id');
       if (r.name !== undefined) r.name = renamed(r.name);
     }
-    for (const k of ['furniture', 'devices', 'lamps', 'voids', 'hidden'] as const) for (const it of list(e[k])) { renew(it); renew(it, 'pair'); }
+    for (const k of ['furniture', 'devices', 'lamps', 'voids', 'stairs', 'hidden'] as const) for (const it of list(e[k])) { renew(it); renew(it, 'pair'); }
     for (const d of list(e.dimensions?.linked)) renew(d);
     for (const k of ['furniture', 'devices', 'motion'] as const) for (const it of list(e[k])) if (it?.room !== undefined) it.room = ref(it.room);
     for (const h of list(e.hidden)) if (h?.in_wall) h.in_wall.wall = ref(h.in_wall.wall);

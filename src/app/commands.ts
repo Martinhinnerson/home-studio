@@ -52,6 +52,7 @@ import * as certaintyOps from '../core/ops/certainty.ts';
 import * as mirrorOps from '../core/ops/mirror.ts';
 import { CertaintyError, certaintyChange, certaintyGuard, parseUnlock, type Unlock } from '../core/certainty.ts';
 import { splitJoints } from '../core/ops/wall-split.ts';
+import { takeRunsOff } from '../core/wall-runs.ts';
 import * as wallEdit from '../core/ops/wall-edit.ts';
 import * as viewOps from '../core/ops/view.ts';
 import * as sectionOps from '../core/ops/section.ts';
@@ -506,7 +507,7 @@ class Run {
         if (this.explicit) for (const r of [c.refs].flat()) if (groupOps.groupTarget(raw(), r).derived) this.fail(`derived ID '${r}' requires --expect from inspect`, 'refs');
         if (!Array.isArray(c.refs) || !c.refs.length) this.fail('refs are walls and rooms', 'refs');
         if (!Array.isArray(c.line) || c.line.length !== 2) this.fail('line is [[x, y], [x, y]]', 'line');
-        return push(c.op, mirrorOps.mirrorStructure(doc, c.refs, [this.pt(c.line[0], 'line'), this.pt(c.line[1], 'line')], !!this.bool(c.copy, 'copy')));
+        return push(c.op, mirrorOps.mirrorStructure(doc, c.refs, [this.pt(c.line[0], 'line'), this.pt(c.line[1], 'line')], !!this.bool(c.copy, 'copy'), this.frames));
       }
       case 'item.mirror-shape': return push(c.op, mirrorOps.mirrorItemShape(doc, this.itemOrAlias(c.id)));
       case 'select.align': case 'select.distribute': case 'select.mirror': case 'select.move': {      // #210, #422
@@ -1073,6 +1074,8 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
     }
     try {
       run.run(hooks.before?.(i, c, doc) ?? c);
+      const off = takeRunsOff(doc);              // runs a shortened wall no longer carries (#654)
+      if (off.length) Object.assign(run.changes[run.changes.length - 1]!, { runs_off: off });
       hooks.after?.(i, doc);
       if (tree) tree = nextTree(tree, doc.raw(), String(i)).tree;
     } catch (e) {

@@ -29,8 +29,9 @@ export const floorLabel = (raw: any, fi: number) => {
 };
 export const roomLabel = (r: any) => String(r?.name ?? r?.key ?? 'a room');
 
-/** Where a wall is, in words: the room it bounds, the side of it, and the stretch it covers. */
-export function wallPlace(raw: any, fi: number, wi: number) {
+/** Where a wall is, in words: the room it bounds, the side of it, and the stretch it covers. A wall between two rooms is
+ *  named after `from` (an index in rooms) when it bounds that one, else after the first it bounds. */
+export function wallPlace(raw: any, fi: number, wi: number, from?: number) {
   const fl = raw?.floors?.[fi];
   const l = wallLine(fl?.walls?.[wi]);
   if (!l) return { where: `a wall on ${floorLabel(raw, fi)}`, side: undefined as string | undefined, room: undefined as string | undefined, span: undefined as string | undefined, ref: 'a wall' };
@@ -38,7 +39,8 @@ export function wallPlace(raw: any, fi: number, wi: number) {
   const horiz = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]), vert = Math.abs(b[1] - a[1]) >= Math.abs(b[0] - a[0]);
   const straight = horiz !== vert;
   let box: [number, number, number, number] | null = null, room: string | undefined;
-  for (const r of fl?.rooms ?? []) {
+  const rooms: any[] = fl?.rooms ?? [], own = from === undefined ? undefined : rooms[from];
+  for (const r of own ? [own, ...rooms] : rooms) {
     const q = roomBox(r);
     if (q && mid[0] >= q[0] - 0.3 && mid[0] <= q[2] + 0.3 && mid[1] >= q[1] - 0.3 && mid[1] <= q[3] + 0.3) { box = q; room = roomLabel(r); break; }
   }

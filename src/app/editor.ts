@@ -28,7 +28,9 @@ import { anchor, follow, refOf, type SelectionAnchor } from './selection-set.ts'
 import { showSelection } from './selection-draw.ts';
 import { ObjectStates } from './object-states.ts';
 import { applyUnlocks, assertCertainty, parseUnlock, takeGrantedUnlocks } from '../core/certainty.ts';
-import { ConstraintError, constraintSnap, enforceConstraints, releaseGone } from '../core/constraints.ts';
+import { ConstraintError, constraintSnap, enforceConstraints, releaseGone, takePulled } from '../core/constraints.ts';
+import { blockedWords } from './rule-words.ts';
+import { linkRefusal } from './link-words.ts';
 import type { Viewport } from './viewport.ts';
 import { t, tn } from './i18n.ts';
 
@@ -46,7 +48,7 @@ export interface Selection {
 
 /** Why an edit was refused, as the user is told. */
 export function refusalWords(e: unknown): string {
-  return e instanceof ConstraintError && e.code === 'driven' ? t('A rule keeps this in place. To move it, remove the rule under House, Rules.') : (e as Error).message;
+  return linkRefusal(e) ?? (e instanceof ConstraintError && e.code === 'driven' ? t('A rule keeps this in place. To move it, remove the rule under House, Rules.') : (e as Error).message);
 }
 
 /** One gesture's edits: the house before its step of undo, and as it left it. */
@@ -276,19 +278,25 @@ export class Editor {
     if (!this.doc || this.lookOnly()) return false;
     const before = this.doc.toString();
     const original = this.raw;
-    let released = 0;
+    let released = 0, mid: any = null, unlocked: ReturnType<typeof takeGrantedUnlocks> = [];
+    takePulled(this.doc);
     try {
       const rules = constraintSnap(this.doc);   // relationships that hold (#213, #438): the same step moves what follows
       fn(this.doc);
-      if (rules) { released = releaseGone(this.doc, rules).length; enforceConstraints(this.doc, rules); }
+      if (rules) { released = releaseGone(this.doc, rules).length; mid = this.raw; enforceConstraints(this.doc, rules); }
       this.states.guard(this.raw);
       // confirmed measurements (#362): whatever changed the document (a command batch, the inspector's doc.set, a
       // removal) may not change a confirmed quantity unless a batch in this edit unlocked it
-      const unlocks = [...takeGrantedUnlocks(this.doc), ...(opts.unlock ?? []).map((u) => parseUnlock(u, !!opts.reconfirm))];
-      applyUnlocks(this.doc, assertCertainty(original, this.raw, unlocks));
+      unlocked = [...takeGrantedUnlocks(this.doc), ...(opts.unlock ?? []).map((u) => parseUnlock(u, !!opts.reconfirm))];
+      applyUnlocks(this.doc, assertCertainty(original, this.raw, unlocked));
     } catch (e) {
+      // name the rule only when the edit by itself would have been allowed: then it is the rule that pulls
+      const pulled = takePulled(this.doc);
+      let own = !!mid;
+      if (own) try { this.states.guard(mid); assertCertainty(original, mid, unlocked); } catch { own = false; }
+      const blocked = own ? blockedWords(e, this.doc, pulled) : null;
       this.doc = HouseDocument.parse(before);
-      this.refusal = refusalWords(e);
+      this.refusal = blocked ?? refusalWords(e);
       this.toast(this.refusal);
       return false;
     }

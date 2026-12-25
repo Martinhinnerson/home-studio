@@ -20,6 +20,7 @@ import { OpError, type OpeningT, type WallT } from '../edit-ops.ts';
 import { evalLength } from '../length-expr.ts';
 import { findStable } from '../stable-ids.ts';
 import { roomRing, signedArea } from './room-follow.ts';
+import { stairOf, wallOf } from '../constraints-links.ts';
 import { constraintSnap, enforceConstraints, readConstraints, describeConstraint, type Constraint } from '../constraints.ts';
 import { CertaintyError, certaintyGuard } from '../certainty.ts';
 import type { DimRef } from '../linked-dims.ts';
@@ -322,7 +323,9 @@ function fixedUp(list: Constraint[], mid: HouseDocument, end: HouseDocument): { 
     try {
       if (c.kind === 'centre') { const t = ops.parseOpeningRef(d.raw(), c.opening); return d.raw().floors[t.fi].walls[t.wi].openings[t.j].offset; }
       if (c.kind === 'gap') return [d.findItem(c.a)?.item.at, d.findItem(c.b)?.item.at];
-      return d.findItem(c.terrace)?.item.z;
+      if (c.kind === 'offset') return d.findItem(c.terrace)?.item.z;
+      if (c.kind === 'parallel') return [c.a, c.b].map((r) => { const w = wallOf(d.raw(), null, r); return w && [w.a, w.b]; });
+      return c.kind === 'stair' ? [c.stair, c.other].map((r) => stairOf(d.raw(), r)?.rect) : null;
     } catch { return null; }
   };
   return list.filter((c) => changed(val(mid, c), val(end, c))).map((c) => ({ id: c.id, what: describeConstraint(c) }));

@@ -6,6 +6,7 @@ import { buildGraph, fromHaSnapshotV1, type GraphModel } from '../core/home-grap
 import { modelFromHouse } from '../core/home-graph-model.ts';
 import { related } from '../core/related.ts';
 import { readConstraints, type Constraint } from '../core/constraints.ts';
+import { roomAt, stairOf, wallOf } from '../core/constraints-links.ts';
 import { parseOpeningRef } from '../core/edit-ops.ts';
 import { findLamp } from '../core/electrical.ts';
 import { houseElements, type Element } from '../core/spatial-filter.ts';
@@ -149,10 +150,16 @@ export function relatedGroups(s: Subject, { house, raw, snapshot, states, ruleWo
 
   // rules (#213): the other side of each rule that names this thing
   const openingId = (ref: string) => { try { const p = parseOpeningRef(raw, ref); return model.nodes.find((n) => n.src === `${wallSrc(floorOf(p.fi), p.wi)}.openings[${p.j}]`)?.id; } catch { return undefined; } };
+  const nodeAt = (src: string) => model.nodes.find((n) => n.src === src)?.id;
+  const wallId = (ref: unknown) => { const w = wallOf(raw, null, ref); return w ? nodeAt(wallSrc(floorOf(w.fi), w.wi)) : undefined; };
+  const stairId = (ref: unknown) => { const x = stairOf(raw, ref); return x ? nodeAt(`${raw.floors[x.fi].id}.stairs[${x.k}]`) : undefined; };
+  const roomId = (ref: string) => { const r = roomAt(raw, ref); return r ? nodeAt(`${raw.floors[r.fi].id}.rooms[${r.ri}]`) : undefined; };
   const isRoom: boolean = !!id && nodes.get(id)!.kind === 'room';
   if (id) for (const c of readConstraints(raw)) {
     const named = c.kind === 'centre' ? [openingId(c.opening), c.on === 'room-side' ? model.nodes.find((n) => n.kind === 'room' && n.id.endsWith('/' + c.room))?.id : undefined]
-      : c.kind === 'gap' ? [c.a, c.b] : c.kind === 'offset' ? [c.terrace, isRoom ? undefined : c.floor] : [];
+      : c.kind === 'gap' ? [c.a, c.b] : c.kind === 'offset' ? [c.terrace, isRoom ? undefined : c.floor]
+      : c.kind === 'parallel' ? [wallId(c.a), wallId(c.b)] : c.kind === 'stair' ? [stairId(c.stair), c.other !== undefined ? stairId(c.other) : wallId(c.wall)]
+      : c.kind === 'area' ? [roomId(c.room)] : [];
     if (!named.includes(id)) continue;
     const other = named.find((x) => x !== id && x !== undefined && there.has(x));
     add('rules', { name: ruleWords(c), ...(other ? { target: { to: 'element', id: other } as Target } : {}) }, c.id);

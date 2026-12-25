@@ -18,6 +18,7 @@ import { OpError } from '../edit-ops.ts';
 import { hasOldRoofs, rawRoofs, roofLevelIndex, roofsPath } from '../roof-level.ts';
 import { moveRoofsToLevel } from '../../migrate/roof-level.ts';
 import { certaintyCheck, findMarked, refusalText } from '../certainty.ts';
+import { hiddenRuns, showRun } from '../hidden-certainty.ts';
 import { diffElements } from '../alternatives.ts';
 import { at as turnAt, type Frame } from '../rigid.ts';
 import { buildingEntry } from '../building-foundation.ts';
@@ -109,6 +110,18 @@ const at = (root: any, path: (string | number)[]) => path.reduce((v: any, k) => 
 
 export interface Conflict { id: string; quantity?: string; here?: string; file?: string; removed_in_file?: true }
 
+/** A marked element by id, a hidden run too (its marks are its own: hidden-certainty.ts). */
+const find = (raw: any, id: string): { value: any; path: (string | number)[]; confirmed: Iterable<string> } | null =>
+  findMarked(raw, id) ?? ((r) => (r ? { value: r.value, path: r.path, confirmed: r.run.confirmed ?? [] } : null))(hiddenRuns(raw).get(id));
+
+/** A run kept as it is here keeps the wall it is in: one the file no longer has comes back with it, as for an opening. */
+function keepWall(trial: any, raw: any, id: string): void {
+  const was = hiddenRuns(raw).get(id);
+  if (!was?.wall || hiddenRuns(trial).get(id)?.wall) return;
+  const into = trial.floors.find((x: any) => isObj(x) && String(x.id) === was.floor);
+  if (into) (into.walls ??= []).push(clone(was.wall));
+}
+
 /** building.refresh into the document. A refusal throws before anything is written. */
 export function refreshBuilding(doc: HouseDocument, c: Command): { change: Record<string, unknown>; building: string } {
   if (typeof c.building !== 'string' || !c.building.trim()) fail('building is the placed building\'s name', 'building');
@@ -159,13 +172,14 @@ export function refreshBuilding(doc: HouseDocument, c: Command): { change: Recor
     if (!r.violations.length && !r.deleted.length) break;
     if (round === 4) fail(refusalText(r), 'text');
     for (const v of r.violations) {
-      const now = findMarked(trial, v.id), was = findMarked(raw, v.id);
+      const now = find(trial, v.id), was = find(raw, v.id);
       if (!now || !was || !isObj(now.value) || !isObj(was.value)) fail(refusalText(r), 'text');
       keepOwn(now!.value, was!.value);
+      if (v.kind === 'hidden') keepWall(trial, raw, v.id);
       if (v.why === 'changed' && !conflicts.some((x) => x.id === v.id && x.quantity === v.quantity)) conflicts.push({ id: v.id, quantity: v.quantity, here: v.from, file: v.to });
     }
     for (const d of r.deleted) {
-      const was = findMarked(raw, d.id);
+      const was = find(raw, d.id);
       if (!was || was.path[0] !== 'floors') continue;
       const floorId = String(raw.floors[was.path[1] as number]?.id);
       const into = trial.floors.find((x: any) => isObj(x) && String(x.id) === floorId);
@@ -178,8 +192,17 @@ export function refreshBuilding(doc: HouseDocument, c: Command): { change: Recor
         if (host) (host.openings ??= []).push(clone(was.value));
         else (into[rest[0] as string] ??= []).push(clone(wall));
       } else (into[rest[0] as string] ??= []).push(clone(was.value));
+      if (d.kind === 'hidden') keepWall(trial, raw, d.id);
       conflicts.push({ id: d.id, ...(d.confirmed.length ? { quantity: d.confirmed.join(',') } : {}), removed_in_file: true });
     }
+  }
+
+  // a confirmed run kept here must still fit the wall the file now has
+  for (const [id, at] of hiddenRuns(trial)) {
+    if (!at.wall || !hiddenRuns(raw).get(id)?.run.confirmed?.length) continue;
+    const al = at.run.in_wall!.along, end = Array.isArray(al) ? al[1] : al;
+    const [a, b] = Array.isArray(at.wall) ? [at.wall.slice(0, 2), at.wall.slice(2, 4)] : [at.wall.from, at.wall.to];
+    if (!at.wall.bulge && end > Math.hypot(b[0] - a[0], b[1] - a[1]) + 0.002) fail(`${id} is confirmed here (${showRun(at.run, 'position')}), and ${src.what} has that wall too short for it: unlock it or remove it here first`, 'text');
   }
 
   // what changes, element by element

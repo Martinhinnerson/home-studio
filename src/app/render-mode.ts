@@ -31,7 +31,14 @@ import { initialState } from './live-state.ts';
 import { StatusElement } from './render-state.ts';
 import { sunPosition } from '../core/solar.ts';
 import { mapCredit, surroundingsKey, surroundingsOptions, surroundingsSection } from './render-map.ts';
-import { t } from './i18n.ts';
+import { msg, t } from './i18n.ts';
+
+// What the viewer's problems layer says (#395, viewer/problems.ts); it looks them up in the same dictionaries (i18n.ts addWords).
+msg('Unavailable'); msg('Unavailable since {time}'); msg('No news from it'); msg('No news since {time}'); msg('Battery low'); msg('Battery low: {n} %');
+msg('{n} devices lost'); msg('{n} devices lost since at least {time}'); msg('{n} devices lost since at least {time}: {name}'); msg('Unavailable since at least {time}');
+msg('{n} devices lost since {time}'); msg('{n} devices lost: {name}'); msg('{n} devices lost since {time}: {name}');
+msg('Likely cause: {cause} ({confidence})'); msg('high confidence'); msg('medium confidence'); msg('low confidence');
+msg('integration outage'); msg('hub or router down'); msg('low battery'); msg('weak signal'); msg('only this sensor is silent'); msg('several sensors are silent'); msg('only this device is offline');
 
 const GRAPHICS_KEY = 'home-studio:render-graphics';
 
@@ -289,6 +296,7 @@ export class RenderMode {
       h('div', { class: 'render-floors float pill', role: 'group', 'aria-label': t('Render floors') }),
       h('aside', { class: 'render-panel', 'aria-label': t('Simulated states') },
         h('header', {}, h('h4', {}, t('Render')), walk, back),
+        h('div', { class: 'render-problems' }),          // the viewer's problems box (#395), clear of the view
         h('div', { class: 'seg render-source', role: 'group', 'aria-label': t('State source') }, sim, live),
         h('p', { class: 'render-live-why muted', hidden: '' }, ''),
         h('p', { class: 'render-info muted' }, ''),
@@ -339,7 +347,8 @@ export class RenderMode {
   private layerButtons(): HTMLElement {
     const names: [TwinLayer, string, string][] = [['lighting', t('Lighting'), t('Lamps glow as their states say')],
       ['temperature', t('Temperature'), t('Each room\'s own sensor, with unit and time; rooms without one show nothing')],
-      ['availability', t('Availability'), t('Marks devices that are unavailable, unknown or stale')]];
+      ['availability', t('Availability'), t('Marks devices that are unavailable, unknown or stale')],
+      ['problems', t('Problems'), t('Marks devices with a problem and groups those with one shared cause')]];
     const box = h('div', { class: 'seg render-layers', role: 'group', 'aria-label': t('Layers') },
       ...names.map(([id, text, title]) => {
         const b = h('button', { type: 'button', 'data-layer': id, title, 'aria-pressed': String(this.layers.includes(id)), class: this.layers.includes(id) ? 'on' : '' }, text);
@@ -488,6 +497,7 @@ export class RenderMode {
       model: { glbUrl: this.url, twin: pair.twin, buildId: expect },
       states: live ? live.viewStates : sim, actions: live?.controlOn ? live.adapter : undefined,
       strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()), layers: this.layers,
+      problemsBox: this.q('.render-problems'),
       camera: this.camera ? { ...this.camera, floor: this.floor } : this.floor !== 'all' ? { floor: this.floor } : undefined,
     });
     this.viewer = v;

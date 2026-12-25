@@ -661,6 +661,9 @@ details.adv .path { font-size: 12px; }
 .render-panel .seg { display: flex; gap: 2px; background: var(--btn); border-radius: 10px; padding: 3px; margin: 8px 0 2px; }
 .render-panel .seg button { flex: 1; border: 0; background: transparent; border-radius: 8px; padding: 5px 6px; }
 .render-panel .seg button.on, .render-panel .seg button[aria-checked=true] { background: var(--btn-on); color: #fff; }
+/* four layers do not fit one row of the panel in every language (#395) */
+.render-panel .render-layers { flex-wrap: wrap; }
+.render-panel .render-layers button { flex: 1 0 40%; }
 .render-info { font-size: 11px; margin: 4px 0 2px; overflow-wrap: anywhere; }
 .render-quality { font-size: 11px; margin: 4px 0 2px; }
 .render-info .render-address { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1126,6 +1129,15 @@ dialog.pdf-pages p { margin: 0; }
 .keep-centred { display:flex; align-items:center; gap:6px; margin:8px 0; }
 [data-rules] .rule { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:4px 0; }
 [data-rules] .rule span { overflow-wrap:anywhere; }
+[data-links] .rule { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:4px 0; }
+[data-links] .rule span { overflow-wrap:anywhere; }
+[data-links] .rule-pick { display:flex; flex-direction:column; gap:3px; margin:8px 0; min-width:0; }
+[data-links] select, [data-links] input { max-width:100%; min-width:0; }
+[data-links] button[data-act] { width:100%; white-space:normal; }
+[data-links] .rule, [data-rules] .rule { flex-wrap:wrap; }
+[data-links] .rule > span, [data-rules] .rule > span { flex:1 1 100%; }
+.rule .rule-distance { display:flex; align-items:center; gap:6px; margin-right:auto; }
+.rule .rule-distance input { width:6em; min-width:0; }
 @media (max-width: 820px) { #tool-options .phone-aside { display: none; } }   /* a small screen shows the plan instead (#435) */
 /* the planting brush (#454): on a small screen its box folds by hand, and steps off the plan while a stroke is painted */
 #tool-options #plant-fold { display: none; }

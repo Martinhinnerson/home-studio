@@ -5,6 +5,7 @@ import { askYes } from './ask-dialog.ts';
 import { goneWallPlan } from './room-choices.ts';
 import { roomsFollow } from './room-ask.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
+import { runNotes } from './run-notes.ts';
 import { HouseDocument } from './document.ts';
 import { groupTarget } from '../core/ops/group.ts';
 import { planSelect, type Edge } from '../core/ops/select.ts';
@@ -132,7 +133,8 @@ export function moveSelection(ed: Editor, by: P): boolean {
   const r = run(ed, { op: 'group.move', refs: named.map(refOf), by, fixed: ed.states.fixedWalls(ed.raw) });
   if (!r) return false;
   selectObjects(ed, refs.map((ref) => ({ ref })));       // moving renames nothing, but gives walls their durable ids
-  if (locked || r.skipped || !r.moved.length) ed.toast(report(t('{what} moved', { what: count(r.moved.length) }), locked, r.skipped ?? []));
+  const runs = runNotes([r]);
+  if (locked || r.skipped || !r.moved.length || runs.length) ed.toast([report(t('{what} moved', { what: count(r.moved.length) }), locked, r.skipped ?? []), ...runs].join(' · '));
   return true;
 }
 
@@ -277,6 +279,7 @@ export function arrange(ed: Editor, what: Arrangement): boolean {
   const kept = done.kept?.length ?? 0;
   if (kept) out.push(tn(kept, '{n} kept its shape: there is no mirrored form of it', '{n} kept their shape: there is no mirrored form of them'));
   if (unbound) out.push(tn(unbound, '{n} Home Assistant link not copied', '{n} Home Assistant links not copied'));
+  out.push(...runNotes(changes));
   if (out.length) ed.toast(out.join(' · '));
   return true;
 }

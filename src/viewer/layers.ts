@@ -6,7 +6,7 @@
 // is interpolated between sensors and a room without a sensor shows nothing. Every value carries its unit and the time
 // Home Assistant last heard of it, and unavailable, unknown and stale readings are said as such, never hidden or guessed.
 //
-// Layers so far: lighting, temperature, availability. Still to come (tracked in task #242): air quality, energy,
+// Layers so far: lighting, temperature, availability, problems (problems.ts, #395). Still to come (tracked in task #242): air quality, energy,
 // security, occupancy, water, network, maintenance.
 
 import { normalise, type Freshness } from '../core/capabilities.ts';
@@ -15,10 +15,10 @@ import type { TwinLayer } from './contract.ts';
 export type { TwinLayer };
 
 /** Every layer the viewer can switch, in menu order. */
-export const TWIN_LAYERS: readonly TwinLayer[] = ['lighting', 'temperature', 'availability'];
+export const TWIN_LAYERS: readonly TwinLayer[] = ['lighting', 'temperature', 'availability', 'problems'];
 /** Planned layers (not switchable yet). */
 export const PLANNED_LAYERS = ['air_quality', 'energy', 'security', 'occupancy', 'water', 'network', 'maintenance'] as const;
-/** On unless a host says otherwise: the lamps glow as they are; temperature and availability are opt-in. */
+/** On unless a host says otherwise: the lamps glow as they are; the other layers are opt-in. */
 export const DEFAULT_LAYERS: readonly TwinLayer[] = ['lighting'];
 /** A reading not heard of for this long is stale (6 hours; a host may pass its own). */
 export const STALE_AFTER_MS = 6 * 3600e3;

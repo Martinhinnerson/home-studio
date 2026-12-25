@@ -9,7 +9,9 @@
 // re-centres its window; the item of a gap that moved drags its partner (and on along a chain); a floor's
 // new level moves its terrace. Editing the driven value itself (sliding a centred window, raising a held
 // terrace) is refused, as is a change two constraints cannot both follow. Conflicting constraints and a
-// gap chain that loops are reported (checkConstraints) and refused when added.
+// gap chain that loops are reported (checkConstraints) and refused when added. Parallel walls, stairs and a
+// room's wanted area (kinds parallel, stair, area; op room.reach-area) are in constraints-links.ts.
+import { buildLink, checkLinks, describeLink, enforceLinks, isLink, linkOff, reachArea, type LinkConstraint, type LinkWhy } from './constraints-links.ts';
 import type { HouseDocument } from './document.ts';
 import { OpError, parseOpeningRef } from './edit-ops.ts';
 import * as ops from './edit-ops.ts';
@@ -26,17 +28,26 @@ export type Constraint =
   | { id: string; kind: 'centre'; opening: string; on: 'wall' }
   | { id: string; kind: 'centre'; opening: string; on: 'room-side'; room: string; side: Side }
   | { id: string; kind: 'gap'; a: string; b: string; axis: 'x' | 'y'; distance: number }
-  | { id: string; kind: 'offset'; terrace: string; floor: string; dz: number };
+  | { id: string; kind: 'offset'; terrace: string; floor: string; dz: number }
+  | LinkConstraint;
 
 /** A constraint op failed, or a constraint cannot hold: `code` says which. */
 export class ConstraintError extends OpError {
+  why?: LinkWhy;
   constructor(message: string, readonly code: 'invalid' | 'conflict' | 'cycle' | 'broken' | 'driven' | 'cannot-hold', field?: string) { super(message, field); }
 }
 
+/** The rules that moved something on a document since last asked: who is pulling, when a lock refuses the edit. */
+const pulledOn = new WeakMap<HouseDocument, Constraint[]>();
+const note = (doc: HouseDocument, c: Constraint) => { pulledOn.set(doc, [...(pulledOn.get(doc) ?? []), c]); };
+export function takePulled(doc: HouseDocument): Constraint[] { const out = pulledOn.get(doc) ?? []; pulledOn.delete(doc); return out; }
+
 export const CONSTRAINT_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
-  { op: 'constraint.add', fields: ['id', 'kind', 'opening', 'on', 'room', 'side', 'a', 'b', 'axis', 'distance', 'terrace', 'floor', 'dz'],
-    summary: 'keep a relationship while geometry moves (#213): kind centre {opening, on: wall | room-side (+ room, side n|e|s|w)} keeps a door or window centred; gap {a, b, axis x|y, distance (default: as now)} keeps two items\' clear gap, the partner of a moved one follows; offset {terrace, floor, dz (default: as now)} keeps a deck\'s or terrace\'s top dz above a floor\'s level. Applied at once; conflicts and gap loops are refused',
+  { op: 'constraint.add', fields: ['id', 'kind', 'opening', 'on', 'room', 'side', 'a', 'b', 'axis', 'distance', 'terrace', 'floor', 'dz', 'stair', 'wall', 'other', 'by', 'area'],
+    summary: 'keep a relationship while geometry moves (#213): kind centre {opening, on: wall | room-side (+ room, side n|e|s|w)} keeps a door or window centred; gap {a, b, axis x|y, distance (default: as now)} keeps two items\' clear gap, the partner of a moved one follows; offset {terrace, floor, dz (default: as now)} keeps a deck\'s or terrace\'s top dz above a floor\'s level; parallel {a, b (walls), distance (default: as now)} keeps the clear distance between two parallel walls, the other one follows; stair {stair, wall (+ distance) | other (a stair on the floor above or below, + by [dx, dy])} keeps a stair by a wall or over a stair; area {room, area (m²)} notes a wanted area (nothing moves). Applied at once; conflicts and loops are refused',
     example: '{"op":"constraint.add","kind":"centre","opening":"ground.walls[0].openings[0]","on":"wall"}' },
+  { op: 'constraint.set', fields: ['id', 'distance'], summary: 'change the distance a gap, parallel or stair-and-wall rule keeps (metres or "90 cm"); the follower moves (b, or the stair)', example: '{"op":"constraint.set","id":"c1","distance":1.2}' },
+  { op: 'room.reach-area', fields: ['room', 'floor', 'wall', 'area'], summary: 'move one wall of a room across itself until the room has `area` m² (default: its wanted area, constraint kind area); joined walls, rooms and rules follow; refused when it cannot be reached', example: '{"op":"room.reach-area","room":"hall","wall":"ground.walls[1]","area":14}' },
   { op: 'constraint.remove', fields: ['id'], summary: 'release a constraint by its id (constraints <house> lists them); the geometry stays where it is', example: '{"op":"constraint.remove","id":"c1"}' },
 ];
 export const CONSTRAINT_OPS = new Set(CONSTRAINT_COMMANDS.map((c) => c.op));
@@ -145,7 +156,7 @@ function gapOf(a: { centre: P2; min: P2; max: P2 }, b: { centre: P2; min: P2; ma
 export interface ConstraintProblem { id: string; code: ConstraintError['code']; message: string }
 
 const describe = (c: Constraint): string =>
-  c.kind === 'centre' ? `${c.opening} centred on ${c.on === 'wall' ? 'its wall' : `room ${c.room}'s ${c.side} side`}`
+  isLink(c) ? describeLink(c) : c.kind === 'centre' ? `${c.opening} centred on ${c.on === 'wall' ? 'its wall' : `room ${c.room}'s ${c.side} side`}`
   : c.kind === 'gap' ? `${c.a} – ${c.b} gap ${r3(+c.distance)} m along ${c.axis}`
   : c.kind === 'offset' ? `${c.terrace} top at floor ${c.floor} ${+c.dz >= 0 ? '+' : ''}${r3(+c.dz)} m` : `unknown kind ${(c as any).kind}`;
 export { describe as describeConstraint };
@@ -153,6 +164,7 @@ export { describe as describeConstraint };
 /** Every problem with the constraints: bad entries, references that are gone, conflicts and gap loops. */
 export function checkConstraints(raw: any, list = readConstraints(raw)): ConstraintProblem[] {
   const out: ConstraintProblem[] = [];
+  const idOf = (c: Constraint) => (typeof c.id === 'string' && c.id ? c.id : `constraints[${list.indexOf(c)}]`);
   const seen = new Map<string, string>();
   const ids = new Set<string>();
   const pairs = new Map<string, Constraint & { kind: 'gap' }>();
@@ -161,6 +173,7 @@ export function checkConstraints(raw: any, list = readConstraints(raw)): Constra
     const bad = (message: string, code: ConstraintError['code'] = 'invalid') => out.push({ id, code, message: `${id}: ${message}` });
     if (ids.has(id)) bad('the id is given twice');
     ids.add(id);
+    if (isLink(c)) continue;   // checkLinks, below
     if (c.kind === 'centre') {
       if (typeof c.opening !== 'string') { bad('a centre constraint names an opening'); continue; }
       if (c.on !== 'wall' && c.on !== 'room-side') { bad('on is wall or room-side'); continue; }
@@ -192,7 +205,7 @@ export function checkConstraints(raw: any, list = readConstraints(raw)): Constra
       const key = 't|' + c.terrace;
       if (seen.has(key)) bad(`conflicts with ${seen.get(key)}: ${c.terrace}'s height is already held by it`, 'conflict');
       else seen.set(key, id);
-    } else bad(`unknown kind '${(c as any).kind}': centre, gap or offset`);
+    } else bad(`unknown kind '${(c as any).kind}': centre, gap, offset, parallel, stair or area`);
   }
   // a gap chain that loops: union-find over the item pairs (two axes of one pair are one link)
   const parent = new Map<string, string>();
@@ -206,6 +219,7 @@ export function checkConstraints(raw: any, list = readConstraints(raw)): Constra
     if (ra === rb) { out.push({ id: g.id, code: 'cycle', message: `${g.id}: closes a loop of gaps through ${g.a} and ${g.b}: a chain of gaps must not come back to where it started; remove one of them` }); continue; }
     parent.set(ra, rb); if (!parent.has(rb)) parent.set(rb, rb);
   }
+  out.push(...checkLinks(raw, list.filter(isLink), idOf));
   return out;
 }
 
@@ -215,7 +229,7 @@ type Snap = { raw: any; house: any };
 function houseOf(doc: HouseDocument): any { try { return doc.house(); } catch { return null; } }
 const snap = (doc: HouseDocument): Snap => {
   const raw = doc.raw();
-  return { raw, house: readConstraints(raw).some((c) => c.kind === 'offset') ? houseOf(doc) : null };
+  return { raw, house: readConstraints(raw).some((c) => c.kind === 'offset' || c.kind === 'parallel' || c.kind === 'stair') ? houseOf(doc) : null };
 };
 
 /** Fix up the driven geometry after a change from `before` (null: nothing moved, as when a constraint is added).
@@ -230,10 +244,16 @@ export function enforceConstraints(doc: HouseDocument, before: Snap | null, only
   if (fresh) {
     const c = all.find((x) => x.id === fresh.id);
     if (fresh.code === 'broken' && before && c) throw new ConstraintError(`${fresh.message}: this edit breaks constraint ${c.id} (${describe(c)}); release it first (constraint.remove {"id":"${c.id}"})`, 'broken');
+    if (fresh.code === 'cannot-hold' && before && c && isLink(c)) {   // a wall that was turned, or bent
+      const e = new ConstraintError(`${fresh.message.replace('are not parallel', 'would no longer be parallel')}; release it first (constraint.remove {"id":"${c.id}"})`, 'cannot-hold');
+      e.why = { reason: 'skew' };
+      throw e;
+    }
     throw new ConstraintError(fresh.message, fresh.code);
   }
   const skip = new Set(problems.map((p) => p.id));
   const list = all.filter((c) => !skip.has(c.id) && (!only || c.id === only));
+  enforceLinks(doc, before, list.filter(isLink), (c) => note(doc, c));   // walls first: what is centred on them follows
   for (const c of list) if (c.kind === 'centre') centre(doc, before, c);
   gaps(doc, before, list.filter((c) => c.kind === 'gap') as any);
   for (const c of list) if (c.kind === 'offset') offset(doc, before, c);
@@ -250,6 +270,7 @@ function centre(doc: HouseDocument, before: Snap | null, c: Extract<Constraint, 
   }
   try { ops.moveOpening(doc, o.t, { fromStart: want.offset }); }
   catch (e) { throw new ConstraintError(`constraint ${c.id} (${describe(c)}) cannot hold: ${(e as Error).message}`, 'cannot-hold'); }
+  note(doc, c);
 }
 
 function offset(doc: HouseDocument, before: Snap | null, c: Extract<Constraint, { kind: 'offset' }>) {
@@ -266,6 +287,7 @@ function offset(doc: HouseDocument, before: Snap | null, c: Extract<Constraint, 
   }
   const { path, item } = doc.findItem(c.terrace)!;
   doc.set([...path, 'z'], r3((typeof item.z === 'number' ? item.z : 0) + delta));
+  note(doc, c);
 }
 
 type Foot = { centre: P2; min: P2; max: P2 };
@@ -327,6 +349,7 @@ function gaps(doc: HouseDocument, before: Snap | null, list: Extract<Constraint,
           const to = [r3(next.centre[0]), r3(next.centre[1])];
           try { doc.moveItem(v, Array.isArray(at) && at.length === 3 ? [...to, +at[2]] : to); }
           catch (e) { throw new ConstraintError(`constraint ${c.id} (${describe(c)}) cannot move ${v}: ${(e as Error).message}`, 'cannot-hold'); }
+          note(doc, c);
         }
         now.set(v, next);
         placed.set(v, [own[0] + total[0], own[1] + total[1]]);
@@ -351,13 +374,16 @@ export function releaseGone(doc: HouseDocument, before: Snap): Constraint[] {
 
 /** Hooks for applyCommands (src/app/commands.ts): each op's change is followed by the constraints' fix-up,
  *  inside the same batch (one undo step). Cheap when the house has no constraints. */
-export function constraintHooks() {
+export function constraintHooks(batch: readonly unknown[] = []) {
   let before: Snap | null = null;
+  const moves = (i: number) => (batch[i] as any)?.op === 'wall.move';
   return {
     before(_i: number, _c: Record<string, unknown>, doc: HouseDocument): void {
-      before = Array.isArray(doc.raw().constraints) && doc.raw().constraints.length ? snap(doc) : null;
+      before ??= Array.isArray(doc.raw().constraints) && doc.raw().constraints.length ? snap(doc) : null;
     },
-    after(_i: number, doc: HouseDocument): void {
+    after(i: number, doc: HouseDocument): void {
+      // wall.move ops in a row on a house with tied walls count as one move: moving both is not dragging one back
+      if (before && moves(i) && moves(i + 1) && readConstraints(doc.raw()).some((c) => c.kind === 'parallel' || c.kind === 'stair')) return;
       if (before) enforceConstraints(doc, before);
       before = null;
     },
@@ -394,17 +420,33 @@ export function runConstraintOp(doc: HouseDocument, c: Record<string, unknown>):
     if (raw.constraints.length === 1) doc.remove(['constraints']); else doc.remove(['constraints', raw.constraints.indexOf(raw.constraints.find((x: any) => isObj(x) && x.id === id))]);
     return { op: 'constraint.remove', id };
   }
+  if (c.op === 'room.reach-area') return reachArea(doc, c, (d, move) => { const was = snap(d); move(); enforceConstraints(d, was); });
+  if (c.op === 'constraint.set') {
+    const id = str(c.id, 'id');
+    const k = (Array.isArray(raw.constraints) ? raw.constraints : []).findIndex((x: any) => isObj(x) && x.id === id);
+    if (k < 0) throw new ConstraintError(`there is no constraint '${id}'`, 'invalid', 'id');
+    const rule = raw.constraints[k] as Constraint;
+    if (!(rule.kind === 'gap' || rule.kind === 'parallel' || (rule.kind === 'stair' && rule.wall !== undefined))) throw new ConstraintError(`constraint ${id} has no distance to set: gap, parallel and stair-and-wall rules do`, 'invalid', 'id');
+    const distance = r3(len(c.distance, 'distance'));
+    if (rule.kind === 'parallel' && distance < 0) throw new ConstraintError('distance is 0 or more', 'invalid', 'distance');
+    doc.set(['constraints', k, 'distance'], distance);
+    enforceConstraints(doc, snap(doc));   // nothing has moved yet: b, or the stair, goes
+    return { op: 'constraint.set', id, distance };
+  }
   if (c.op !== 'constraint.add') throw new ConstraintError(`unknown op ${String(c.op)}`, 'invalid', 'op');
-  const allowed: Record<string, string[]> = { centre: ['opening', 'on', 'room', 'side'], gap: ['a', 'b', 'axis', 'distance'], offset: ['terrace', 'floor', 'dz'] };
+  const allowed: Record<string, string[]> = { centre: ['opening', 'on', 'room', 'side'], gap: ['a', 'b', 'axis', 'distance'], offset: ['terrace', 'floor', 'dz'], parallel: ['a', 'b', 'distance'], stair: ['stair', 'wall', 'other', 'distance', 'by'], area: ['room', 'floor', 'area'] };
   const kind = c.kind as string;
-  if (!allowed[kind]) throw new ConstraintError('kind is centre, gap or offset', 'invalid', 'kind');
+  if (!allowed[kind]) throw new ConstraintError('kind is centre, gap, offset, parallel, stair or area', 'invalid', 'kind');
   for (const k of Object.keys(c)) if (!['op', 'as', 'id', 'kind', ...allowed[kind]].includes(k) && c[k] !== undefined) throw new ConstraintError(`${k} is not for a ${kind} constraint`, 'invalid', k);
   const taken = new Set(readConstraints(raw).map((x) => x.id));
   let id: string;
   if (c.id !== undefined) { id = str(c.id, 'id'); if (!/^[A-Za-z][\w-]{0,40}$/.test(id)) throw new ConstraintError('a constraint id is a short name starting with a letter', 'invalid', 'id'); if (taken.has(id)) throw new ConstraintError(`constraint id '${id}' is taken`, 'invalid', 'id'); }
   else { let n = 1; while (taken.has(`c${n}`)) n++; id = `c${n}`; }
   let entry: Constraint;
-  if (kind === 'centre') {
+  let was: Snap | null = null;
+  if (kind === 'parallel' || kind === 'stair' || kind === 'area') {
+    entry = buildLink(doc, c, id, len);
+  } else if (kind === 'centre') {
     const ref = str(c.opening, 'opening');
     let t;
     try { t = parseOpeningRef(raw, ref); } catch (e) { throw new ConstraintError((e as Error).message, 'broken', 'opening'); }
@@ -440,12 +482,15 @@ export function runConstraintOp(doc: HouseDocument, c: Record<string, unknown>):
     }
     entry = { id, kind: 'offset', terrace, floor, dz };
   }
+  if (entry.kind === 'parallel' || entry.kind === 'stair') was = { raw: doc.raw(), house: houseOf(doc) };   // references pinned, nothing moved yet
   const next = [...readConstraints(doc.raw()), entry];
   const mine = checkConstraints(doc.raw(), next).filter((p) => p.id === id);
   if (mine.length) throw new ConstraintError(mine[0].message, mine[0].code, mine[0].code === 'invalid' ? undefined : 'kind');
   if (Array.isArray(doc.raw().constraints)) doc.insert(['constraints'], doc.raw().constraints.length, entry);
   else doc.set(['constraints'], [entry]);
-  enforceConstraints(doc, null, id);   // make it hold now
+  // make it hold now; a moved wall or stair takes what other rules tie to it
+  if (was) enforceConstraints(doc, was);
+  else if (entry.kind !== 'area') enforceConstraints(doc, null, id);
   return { op: 'constraint.add', id, constraint: entry };
 }
 
@@ -460,6 +505,7 @@ export function listConstraints(doc: HouseDocument) {
     try {
       if (c.kind === 'centre') { const w = centredOffset(raw, c), o = openingOf(raw, c.opening); if (w && o) off = o.offset - w.offset; }
       else if (c.kind === 'gap') { const a = itemOf(raw, c.a), b = itemOf(raw, c.b); if (a?.centre && b?.centre) off = gapOf(a as Foot, b as Foot, AX[c.axis]).gap - c.distance; }
+      else if (isLink(c)) off = linkOff(doc, c);
       else if (c.kind === 'offset') { const fz = floorZ(house, c.floor), top = terraceTop(house, c.terrace); if (fz !== null && top !== null) off = top - (fz + c.dz); }
     } catch { off = null; }
     const own = problems.filter((p) => p.id === c.id).map((p) => p.message);

@@ -5,6 +5,7 @@
 // Identity: a wall is "<floor>.walls[i]", an opening "<floor>.walls[i].openings[j]" with j its YAML
 // index (openings are appended, never re-sorted), a room its key. Opening checks rebuild the wall's
 // ops in YAML order, so geom/openings.ts' `ignore` and indexes are YAML indexes here.
+import { dropRuns, fitRuns, runsIn, splitRuns } from './wall-runs.ts';
 import { ROLES } from './audio.ts';
 import { lampPairs } from './ops/rest.ts';
 import { arcLocal, arcOf, arcPoint } from '../geom/arc.ts';
@@ -209,7 +210,7 @@ function endsAt(raw: any, fi: number, p: P2, except: Set<number>): { wi: number;
   return out;
 }
 
-export type EndMove = { from?: P2; to?: P2; keep?: boolean };
+export type EndMove = { from?: P2; to?: P2; keep?: boolean; slid?: number };
 /** Moves wall ends; when `from` slides along its own line, openings keep their place in the plan. */
 export function applyEnds(doc: HouseDocument, fi: number, moves: Map<number, EndMove>) {
   for (const [wi, m] of moves) {
@@ -220,7 +221,8 @@ export function applyEnds(doc: HouseDocument, fi: number, moves: Map<number, End
     const na = rp(m.from ?? a), nb = rp(m.to ?? b);
     if (dist(na, nb) < 0.01) throw new OpError(`That would leave ${wallRef(raw, fi, wi)} with no length.`, undefined, `${src} would have zero length`);
     const ops = rawOpenings(raw, t);
-    if (m.from && !m.keep && ops.length) {
+    let slid = m.slid ?? 0;                    // how far `from` slid along the wall, for the runs in it (#654)
+    if (m.from && !m.keep) {
       const L = dist(a, b), dir: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
       const nl = dist(na, nb), nd: P2 = [(nb[0] - na[0]) / nl, (nb[1] - na[1]) / nl];
       const off: P2 = [na[0] - a[0], na[1] - a[1]];
@@ -228,9 +230,11 @@ export function applyEnds(doc: HouseDocument, fi: number, moves: Map<number, End
       const parallel = Math.abs(dir[0] * nd[1] - dir[1] * nd[0]) < 1e-6 && dir[0] * nd[0] + dir[1] * nd[1] > 0;
       const s = off[0] * dir[0] + off[1] * dir[1];
       if (onLine && parallel && Math.abs(s) > 1e-9) {
+        slid = s;
         ops.forEach((o, j) => doc.set([...wallPath(t), 'openings', j, 'offset'], r3(+o.offset - s)));
       }
     }
+    fitRuns(doc, fi, wi, { a, b, na, nb, slid });
     doc.setWallLine(src, na, nb);
   }
 }
@@ -678,6 +682,7 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
     throw new OpError(`Cannot cut here: ${openingRef(raw, t.fi, t.wi, j)} is in the way. Move it or cut elsewhere.`, 'at', `${openingSrc(raw, { ...t, j })} is across the cut at ${r3(at)} m`);
   });
   const floor = fid(raw, t.fi);
+  const inWall = runsIn(raw, t.fi, t.wi);
   const doors = ops0.map((o, j) => ({ name: generatedDoorName(o, floor, t.wi, j), entity: o?.door?.entity ?? o?.entity }));
   const before = floorIssues(house(doc), raw, t.fi);
   const id = ensureStableId(doc, 'wall', path, true);
@@ -729,10 +734,11 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
     doc.set(['floors', t.fi, 'walls', nw, 'openings', nj, 'door', 'name'], d.name);
     pins.push({ op: 'door.pin', id: `${floor}.walls[${nw}].openings[${nj}]`, name: d.name });
   });
+  const runs = splitRuns(doc, t.fi, inWall, at, String(second.id));
   guard(doc, known, t.fi);
   house(doc);
   raw = doc.raw();
-  return { change: { id: wallSrc(raw, t), stable: id, at: p, new: wallSrc(raw, { fi: t.fi, wi: ni }), new_stable: String(second.id),
+  return { change: { ...(runs.length ? { runs } : {}), id: wallSrc(raw, t), stable: id, at: p, new: wallSrc(raw, { fi: t.fi, wi: ni }), new_stable: String(second.id),
     ...(moved.length ? { moved: moved.map((o: any) => String(o.id)) } : {}) }, pins, wi: ni };
 }
 
@@ -742,10 +748,11 @@ export function deleteWall(doc: HouseDocument, t: WallT, dropRefs = false) {
   const refs = referenceImpact(raw, { kind: 'wall', floor: fid(raw, t.fi), index: t.wi }, 'delete');
   if (!dropRefs) refuse(refs, `deleting ${id}`);
   const openings = rawOpenings(raw, t).length;
+  const runs = dropRuns(doc, t.fi, t.wi);
   doc.remove(wallPath(t));
   const pins = pinDoors(doc, t.fi, refs, (wi, j) => [wi - 1, j]);
   house(doc);
-  return { change: { id, openings, ...(refs.length ? { refs: refs.map(compactRef) } : {}) }, pins };
+  return { change: { id, openings, ...(runs.length ? { runs_removed: runs } : {}), ...(refs.length ? { refs: refs.map(compactRef) } : {}) }, pins };
 }
 const compactRef = (r: RefImpact) => ({ kind: r.kind, ref: r.ref, effect: r.effect, ...(r.to ? { to: r.to } : {}) });
 

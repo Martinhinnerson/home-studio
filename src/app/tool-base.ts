@@ -4,6 +4,7 @@ import { displayUnits, showLength } from '../core/display-units.ts';
 import type { Editor } from './editor.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { dryRun } from './tool-dry.ts';
+import { runNotes } from './run-notes.ts';
 import { floorId, floorWalls } from './edits.ts';
 import { ACCENT, DRAW, marker } from './overlay.ts';
 import { bestSnap, buildSnapContext, dist, r3, type P, type SnapCandidate, type SnapContext, type Snapped, type WallLine } from './snap.ts';
@@ -186,6 +187,8 @@ export abstract class Tool {
     });
     if (!ok) { this.refusal = (error as Error | null)?.message ?? this.ed.refusal; this.ov.note((error as Error | null)?.message ?? (this.ed.refusal || t('the change was refused')), 'error', 6000); return null; }
     this.ov.clearNote();
+    const runs = runNotes(changes ?? []);       // wires and pipes a shortened wall no longer carries (#654)
+    if (runs.length) this.ed.toast(runs.join(' · '));
     return changes;
   }
 }

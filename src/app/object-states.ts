@@ -7,6 +7,8 @@ import { uidKey, uids } from '../core/normalize.ts';
 import type { Path } from '../core/document.ts';
 import type { Selection } from './editor.ts';
 import { t } from './i18n.ts';
+import { wallPlace } from '../core/human.ts';
+import { capital, wallName } from './link-words.ts';
 
 interface Kept { path: Path; floor: string | null; id: string | null; value: unknown; host: unknown; label: string; present: boolean }
 
@@ -31,6 +33,17 @@ function unchanged(a: any, b: any, under = ''): boolean {
 }
 
 export class LockedError extends Error {}
+
+/** What a refusal calls a locked wall or stair: where it is, not its place in the file. */
+function plainName(raw: any, s: Selection): string {
+  const [top, fi, list, i] = s.path;
+  if (top === 'floors' && s.path.length === 4 && list === 'walls') {
+    const place = wallPlace(raw, fi as number, i as number);
+    if (place.side && place.room) return capital(wallName(place));
+  }
+  if (top === 'floors' && s.path.length === 4 && list === 'stairs') { const f = raw.floors[fi as number]; return t('The stair on {floor}', { floor: String(f?.name ?? f?.id) }); }
+  return s.label;
+}
 
 class Marks {
   list: Kept[] = [];
@@ -155,7 +168,7 @@ export class ObjectStates {
     this.refresh(this.raw);
   }
 
-  lock(raw: any, sels: Selection[]): void { for (const s of sels) this.lockedMarks.add(raw, s.path, s.label); }
+  lock(raw: any, sels: Selection[]): void { for (const s of sels) this.lockedMarks.add(raw, s.path, plainName(raw, s)); }
   unlock(sels: Selection[]): void { for (const s of sels) this.lockedMarks.delete(s.path); }
   unlockAll(): void { this.lockedMarks = new Marks(); }
 

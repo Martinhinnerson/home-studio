@@ -7,6 +7,8 @@ import { HouseDocument } from '../core/document.ts';
 import { listConstraints } from '../core/constraints.ts';
 
 export const constraintsHelp = `home-studio constraints <house.yaml> [--json]
+  Also: two parallel walls a clear distance apart, a stair by a wall or over a stair, and a room's wanted
+  area (reported only; edit op room.reach-area moves one wall to reach it).
   Lists the house's constraints: a window or door centred on its wall or a room's side, a gap two items
   keep, a terrace's top held at an offset from a floor's level. Each edit (home-studio edit, MCP edit)
   fixes up what they drive in the same batch. Add with {"op":"constraint.add",...}, release with
@@ -24,7 +26,7 @@ export async function runConstraints(args: string[]): Promise<number> {
   try { out = listConstraints(HouseDocument.parse(text)); } catch (e) { console.error((e as Error).message); return 2; }
   if (json) { console.log(JSON.stringify({ version: 1, ...out })); return 0; }
   if (!out.constraints.length) { console.log('no constraints'); return 0; }
-  for (const c of out.constraints) console.log(`${c.id}  ${c.kind.padEnd(6)}  ${c.text}  ${c.holds ? 'holds' : c.off !== undefined ? `off by ${lenRaw(c.off)}` : 'cannot be read'}`);
+  for (const c of out.constraints) console.log(`${c.id}  ${c.kind.padEnd(6)}  ${c.text}  ${c.holds ? 'holds' : c.off !== undefined ? (c.kind === 'area' ? `now ${c.off > 0 ? '+' : ''}${c.off} m² from it` : `off by ${lenRaw(c.off)}`) : 'cannot be read'}`);
   for (const p of out.problems) console.log(`! ${p.code}: ${p.message}`);
   return 0;
 }

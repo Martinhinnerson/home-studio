@@ -142,6 +142,7 @@ import { boxOnSite, frameOfFloor, siteTwin, toOwn, toSite } from './frames.ts';
 import { baseOf, byHeight, floorUnder, stack, stackWith, standsBeside } from './floor-groups.ts';
 import { PROFILES, profileName, fitCaps, firstFramesVerdict, pixelRatioFor, stepDown, cameraFov, CAMERA } from './profiles.ts';
 import { DRY_RUN_KEY, dryRunNote, dryRunState, guardAction } from './dry-run.ts';
+import { ProblemLayer } from './problem-layer.ts';
 import { age, availabilityMarks, DEFAULT_LAYERS, lampReading, layerList, roomTemperatures, STALE_AFTER_MS } from './layers.ts';
 import { b2t, smooth } from './maths.ts';
 import { esc, picSrc } from './html.ts';
@@ -231,6 +232,8 @@ export class HouseCore {
     this._showAvail = startLayers.includes('availability');
     if (startLayers.includes('temperature')) this._showTemps = true;
     this._availTags = [];
+    this._showProblems = startLayers.includes('problems');
+    this._problemLayer = new ProblemLayer(this);
     this._site = siteFrom({});
     this._floor = this._config.floor;
     if (host._attachCore) host._attachCore(this);
@@ -576,6 +579,7 @@ export class HouseCore {
       r.domElement.remove();
     }
     if (this._statusEl) this._statusEl.remove();
+    this._problemLayer.clear();
     for (const el of this._tags || []) if (el && el.el && el.el.remove) el.el.remove();
     this._events.clear();
     this._detach();                                     // the host lets go (the bare host removes its wrap)
@@ -1419,6 +1423,7 @@ export class HouseCore {
     if (!this._where || (!this._showAvail && !this._availTags.length)) return;
     // a room's temperature sensor already says how it is on its label while temperature is shown: no second mark there
     const told = new Set(this._showTemps && !this._powerOn ? Object.values(this._tempReads(hass)).map((r) => r.entity) : []);
+    if (this._showProblems) for (const e of this._problemLayer.entities()) told.add(e);
     const marks = this._showAvail ? availabilityMarks(Object.keys(this._where).filter((e) => !told.has(e)), hass.states, this._freshOpts()) : [];
     const key = marks.map((m) => m.entity + ':' + m.freshness + ':' + this._ago(m.updated)).join();
     if (key === this._availKey) return;
@@ -1439,6 +1444,12 @@ export class HouseCore {
     for (const t of this._availTags) if (!keep.has(t)) { t.el.remove(); this._tags.splice(this._tags.indexOf(t), 1); }
     this._availTags = this._availTags.filter((t) => keep.has(t));
     this._invalidate();
+  }
+
+  // the problems layer (#395, problem-layer.ts). Not while the card's replay is collecting which entities it reads:
+  // this looks at all of them.
+  _applyProblems(hass) {
+    if (!this._recordIds && hass) this._problemLayer.apply(hass);
   }
 
   // Which layers are on, in menu order. Temperature is off while the power overlay is (they exclude each other).
@@ -1501,6 +1512,7 @@ export class HouseCore {
     if (this._lightLayer !== false) on.push('lighting');
     if (this._showTemps && !this._powerOn) on.push('temperature');
     if (this._showAvail) on.push('availability');
+    if (this._showProblems) on.push('problems');
     return on;
   }
 
@@ -1509,6 +1521,8 @@ export class HouseCore {
     const want = layerList(ids);
     this._lightLayer = want.includes('lighting');
     this._showAvail = want.includes('availability');
+    this._showProblems = want.includes('problems');
+    if (!this._showProblems) this._problemLayer.clear();
     const temps = want.includes('temperature');
     if (temps && this._powerOn) this._setPower(false);
     this._showTemps = temps;
@@ -1527,7 +1541,7 @@ export class HouseCore {
 
   // while temperature or availability is shown, their ages ('5 min ago') and staleness are refreshed every 30 s
   _layerClock() {
-    const want = !!(this._showTemps || this._showAvail) && !this._disposed;
+    const want = !!(this._showTemps || this._showAvail || this._showProblems) && !this._disposed;
     if (want === !!this._layerTimer) return;
     clearInterval(this._layerTimer);
     this._layerTimer = want ? setInterval(() => {
@@ -1535,6 +1549,7 @@ export class HouseCore {
       const h = this._simHass();
       this._applyTemps(h);
       this._applyTempLabels(h, (e, unit, dec) => { const st = e && h.states[e]; const v = st ? parseFloat(st.state) : NaN; return Number.isFinite(v) ? fnum(v, dec, dec) + unit : null; });
+      this._applyProblems(h);
       this._applyAvail(h);
       this._invalidate();
     }, 30000) : null;
@@ -2367,6 +2382,7 @@ export class HouseCore {
       return Number.isFinite(v) ? fnum(v, dec, dec) + unit : null;
     };
     this._applyTempLabels(hass, fmt);
+    this._applyProblems(hass);
     this._applyAvail(hass);
     this._layerClock();
     const persons = this._persons();
@@ -4949,6 +4965,8 @@ export class HouseCore {
     let down = null, holdTimer = 0;
     // what is under the pointer: { entity, element } (a lamp, a device, a door, a window, a floor ...)
     const pick = (ev) => {
+      const problem = this._problemLayer.pick(ev);      // a problem's mark (#395)
+      if (problem) return problem;
       for (const d of this._tapTags || []) {            // a now-playing or alert tag under the pointer
         if (!d.tag.show || d.tag.el.style.display === 'none') continue;
         const b = d.tag.el.getBoundingClientRect();
@@ -5029,6 +5047,8 @@ export class HouseCore {
         if (still) { if (this._roomPop) this._roomPop.close(); if (this._view && !this._lock) this._view.emptyTap(ev); }
         return;
       }
+      if (h.problem) return this._problemLayer.select(h.problem);   // what is wrong with it; no toggle
+      this._problemLayer.deselect();
       this._emit('select', { entityId: h.entity || null, elementId: h.element || null, floor: this._floor || null });
       if (h.tag) return this._request({ type: 'more-info', entityId: h.entity });
       if (h.wall) { this._togglePin(h.wall); return this._lockMarks(h.wall); }

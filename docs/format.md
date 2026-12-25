@@ -102,6 +102,10 @@ constraints:
   - {id: c2, kind: centre, opening: hall-window, on: room-side, room: hall, side: n}
   - {id: c3, kind: gap, a: desk, b: shelf, axis: x, distance: 0.3}          # clear gap between footprints
   - {id: c4, kind: offset, terrace: site:terrace:terrace, floor: ground, dz: -0.15}
+  - {id: c5, kind: parallel, a: w-1x8k2a, b: w-9fz31q, distance: 1.2}      # corridor width, face to face
+  - {id: c6, kind: stair, stair: s-1, wall: w-1x8k2a, distance: 0}         # the stair stays by the wall
+  - {id: c7, kind: stair, stair: s-2, other: s-1, by: [0, 0]}              # over the stair below
+  - {id: c8, kind: area, room: r-4kd02m, area: 14}                         # a wanted area, never enforced
 ```
 
 | Kind | Keys | Kept |
@@ -109,12 +113,19 @@ constraints:
 | `centre` | `opening` (its id; `constraint.add` gives it one), `on: wall`, or `on: room-side` with `room` and `side` (`n`, `e`, `s`, `w`) | the opening's middle at the middle of its wall's centre line, or of the room's side where it runs along the wall. A change to the wall, the room or the opening's width re-centres it. |
 | `gap` | `a`, `b` (item uids; an item without `id` is given its uid), `axis` (`x`, `y`), `distance` (m) | the clear gap between their footprints along `axis`. The one that moved drags the other (by its move, then along `axis` to the gap), on along a chain. |
 | `offset` | `terrace` (a terrace's or deck's uid), `floor`, `dz` (m) | the terrace's top at the floor's `z` + `dz`: a new floor level moves the terrace's `z`. |
+| `parallel` | `a`, `b` (wall ids; a wall without one is given one), `distance` (m) | the clear distance between the faces of two straight parallel walls on one floor. The one that moved (or got thicker) keeps its place and the other moves as `wall.move` moves it: joined walls, openings and rooms follow. With neither moved, `b` moves. Angled walls work; curved ones are refused. |
+| `stair` with `wall` | `stair` (its `id`, written when needed), `wall` (running east-west or north-south, on the stair's floor), `distance` (m, from the wall's face) | the stair moves with the wall. Moving the stair away from the wall is refused; along the wall it moves freely. One wall per stair and direction. |
+| `stair` with `other` | `stair`, `other` (a stair on another floor), `by` (`[dx, dy]`, the south-west corner of `stair` minus that of `other`) | the two keep their offset: whichever moves takes the other along. |
+| `area` | `room` (its id or key), `area` (m²) | nothing: `constraints` reports how far the room is from it. `room.reach-area {room, wall, area?}` moves one chosen wall until the room has it. |
 
 Editing a driven value directly (sliding a centred window, raising a held terrace) is refused; release the constraint
 first. Two constraints that cannot both hold (one opening centred twice, one terrace held twice, two gaps between one
-pair on one axis) and a gap that closes a loop are refused when added and listed by `home-studio constraints <house>`;
+pair on one axis, two walls on one side of a stair), and a loop of gaps, or of walls and stairs, are refused when added and listed by `home-studio constraints <house>`;
 in a file, a constraint with such a problem is left out until fixed. An edit that deletes something a constraint names
-is refused. Ops: `constraint.add {kind, ...}` (applied at once), `constraint.remove {id}` (the geometry stays).
+is refused (the editor removes the rule and says so). So is one that a confirmed measurement or a locked object stands
+in the way of. Ops: `constraint.add {kind, ...}` (applied at once), `constraint.set {id, distance}` (gap, parallel,
+stair with wall: the follower moves), `constraint.remove {id}` (the geometry stays). `wall.move` ops in a row on a house
+with tied walls count as one move: moving both by the same amount moves each once; different amounts are refused.
 
 ## Coordinates
 
@@ -948,6 +959,8 @@ voids:
 
 `rect`, or `points` whose edges run along x or y; `kind` `void` (default) or `hatch`; `guard` a balustrade (0.9 m, steel) along the edges not on a wall (default `true` for a void, `false` for a hatch; none between the void and a stairwell beside it; `{height, material}` for another, or `{component: <railing component>}`, #222); `id` and `name` are optional. It is cut like a stairwell: that floor's room floors, slab and build-up (the ceiling of the room below, which sees up into the space), drawn in its plan with the dashed edge and cross. A room's area in the room schedule leaves it out; `void.add` and `void.set` report each room's `area`, `open` and `net`. The stairwell check counts a void as an opening: a stair under one is open, and a void beside a stairwell is not that stairwell out of line. Commands `void.add`, `void.set`, `void.delete`.
 
+An `id` on a stair is its own name, written when a rule names it (Constraints).
+
 A stair between two floors climbs from its floor to the next one up: the editor's Stair tool and `stair.add` set `rise` to that gap (less `z`), so a stair on a basement whose floor above is 2.6 m up rises 2.6 m whatever the basement's own height. A **split-level** stair is two stairs: one from the floor to a landing (`rise` to the landing), one from the landing (`z`) to the floor above, or a `u` or `l` stair when its landing is between its flights.
 
 ### Furniture
@@ -1199,6 +1212,9 @@ floors:
 - `z`: metres above the floor, a number or `[low, high]`. Without it a run in a wall goes the whole height.
 - `in_wall.depth`: metres from the face named by `side` (`left` or `right`, seen from the wall's `from` towards its `to`). Without `side` the face is not noted and the editor says so.
 - `size`: diameter or width. `confirmed` / `guessed`: `position`, `depth`, `size` or `all`. `note`: kept in the house file; private notes and photos go in the records file under the run's id.
+- The runs follow what moves. `building.move` and `building.turn` take them along (a building with its own place keeps its coordinates); `building.copy`, `building.import` and `building.refresh` bring them with ids of their own. `group.move` moves a `path` that lies wholly in the walls and rooms that move as they are (every run when all the floor's walls move), and `structure.mirror` in place mirrors such a path and swaps `side`. A `path` only partly in them stays and is named (`runs_left`). `floor.copy`, `group.copy` and a mirrored copy bring no runs.
+- A run in a wall stays with the wall. `wall.split` gives each part to the wall it is now in and divides a run that crosses the cut (the further part gets a new id, `wire-1_2`). A trimmed or shortened wall keeps each run at its place in the plan; what no longer has wall under it becomes a `path` there (`runs_off`; a bent run keeps its height range as `z`, and its shape in `note`). `wall.delete` removes the wall's runs with it (`runs_removed`).
+- `confirmed` holds in every edit: changing a confirmed `position`, `depth` or `size` needs `unlock`, and `building.refresh` keeps it as it is here and lists it in `conflicts`.
 - `hidden_export: true` (top level) lets `twin.json` carry the runs, without notes. Nothing else exports them.
 
 ## Materials

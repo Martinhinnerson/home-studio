@@ -49,7 +49,7 @@ export const USAGE: Record<string, string> = {
   inspect: `  home-studio inspect <house.yaml> [filters]  (inspect --help for examples)`,
   query: `  home-studio query   <house.yaml> <contents|near|clearance|violations|ground|profile> ...  (query --help)`,
   find: `  home-studio find    <house.yaml> "west-facing open windows" [--snapshot f.json] [--json]  (spatial language, EN/SV; find --help)`,
-  constraints: `  home-studio constraints <house.yaml> [--json]  (kept relationships: centred windows, gaps, terrace offsets; add/release with edit ops constraint.add/remove)`,
+  constraints: `  home-studio constraints <house.yaml> [--json]  (kept relationships: centred windows, gaps, terrace offsets, parallel walls, stair alignment, wanted room areas; add/release with edit ops constraint.add/remove)`,
   dimensions: `  home-studio dimensions <house.yaml> [--json]  (saved dimensions on walls, openings, rooms; broken ones flagged; edit ops dimension.add/set/remove)`,
   collection: `  home-studio collection <house.yaml> list|save|show|preview|confirm|authorize   saved dynamic collections (collection --help)`,
   palette: `  home-studio palette <import|list|search|remove> ...  (palette --help)`,

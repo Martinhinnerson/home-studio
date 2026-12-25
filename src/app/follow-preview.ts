@@ -12,7 +12,8 @@ import { floorWalls } from './edits.ts';
 import { prismEdges, polyline } from './overlay.ts';
 import { OK, toolOverlay, WARN } from './tool-overlay.ts';
 import { assertCertainty, takeGrantedUnlocks } from '../core/certainty.ts';
-import { constraintSnap, enforceConstraints, readConstraints, releaseGone } from '../core/constraints.ts';
+import { constraintSnap, enforceConstraints, readConstraints, releaseGone, takePulled } from '../core/constraints.ts';
+import { blockedWords, lookingElsewhere } from './rule-words.ts';
 import { LISTS, uidKey, uids } from '../core/normalize.ts';
 import { itemCorners } from '../core/ops/select.ts';
 import { t } from './i18n.ts';
@@ -20,9 +21,12 @@ import { t } from './i18n.ts';
 type P = [number, number];
 export interface FollowedItem { uid: string; name: string; by: P; ring: P[]; floor: number | null }
 export interface FollowedOpening { floor: number; wall: number; index: number; offset: number; width: number; type: string; from: P; to: P; thickness: number; arc?: WallArc }
-export interface Followers { items: FollowedItem[]; openings: FollowedOpening[]; refusal: string | null }
+export interface FollowedWall { floor: number; wall: number; from: P; to: P; thickness: number; arc?: WallArc }
+export interface FollowedStair { floor: number; stair: number; rect: number[] }
+export interface Followers { items: FollowedItem[]; openings: FollowedOpening[]; walls: FollowedWall[]; stairs: FollowedStair[]; refusal: string | null }
 
-const NONE: Followers = { items: [], openings: [], refusal: null };
+const NONE: Followers = { items: [], openings: [], walls: [], stairs: [], refusal: null };
+const linked = (c: { kind: string }) => c.kind === 'parallel' || c.kind === 'stair';
 const ITEM_OPS = new Set(['move', 'turn']);
 
 /** Every piece a chain of gap rules ties to one of `ids`. */
@@ -41,7 +45,7 @@ type Need = 'items' | 'walls' | 'all';
 /** Only what the commands and the rules need: a dragged piece needs no walls, a dragged wall no furniture, other
  *  floors and no rooms unless a rule is about a side of one. Lists a command names by place keep their places. */
 function slim(raw: any, need: Need, keep: Set<string>, floor: string | null): any {
-  const ids = uids(raw), rules = readConstraints(raw).filter((c) => c.kind !== 'offset' && (need !== 'walls' || c.kind === 'centre') && (need !== 'items' || c.kind === 'gap'));
+  const ids = uids(raw), rules = readConstraints(raw).filter((c) => c.kind !== 'offset' && c.kind !== 'area' && (need !== 'walls' || c.kind === 'centre') && (need !== 'items' || c.kind === 'gap'));
   const lists = (holder: any, section: string) => Object.fromEntries(need === 'walls' ? [] : LISTS.filter((l) => Array.isArray(holder?.[l])).map((l) => [l,
     holder[l].flatMap((e: any, i: number) => {
       if (need === 'all') return [e];
@@ -61,7 +65,7 @@ function slim(raw: any, need: Need, keep: Set<string>, floor: string | null): an
   out.floors = (raw.floors ?? []).map((f: any) => {
     const base = Object.fromEntries(Object.entries(f).filter(([k]) => ['id', 'name', 'z', 'height', 'ceiling', 'cut', 'sill', 'head', 'door_height', 'door_width', 'window_width', 'thickness', 'outer_thickness'].includes(k)));
     if (need === 'items' || (floor !== null && String(f.id) !== floor)) return { ...base, walls: [{ from: [0, 0], to: [1, 0] }], rooms: [], ...lists(f, String(f.id)) };   // what a floor must have
-    return { ...base, walls: walls(f), rooms: rooms ? f.rooms ?? [] : [], ...lists(f, String(f.id)) };
+    return { ...base, walls: walls(f), rooms: rooms ? f.rooms ?? [] : [], ...(rules.some(linked) && f.stairs ? { stairs: f.stairs } : {}), ...lists(f, String(f.id)) };
   });
   if (raw.site && need !== 'walls') out.site = { ...(need === 'all' ? raw.site : {}), ...lists(raw.site, 'site') };
   out.constraints = rules;
@@ -70,18 +74,19 @@ function slim(raw: any, need: Need, keep: Set<string>, floor: string | null): an
 
 /** What the rules do on top of `cmds`, or null when no rule can be touched by them. */
 export function followersOf(raw: any, cmds: readonly EditCommand[]): Followers | null {
-  const rules = readConstraints(raw).filter((c) => c.kind !== 'offset');
+  const rules = readConstraints(raw).filter((c) => c.kind !== 'offset' && c.kind !== 'area');
   if (!rules.length || !cmds.length) return null;
   const gaps = rules.flatMap((c) => (c.kind === 'gap' ? [c.a, c.b] : []));
   const itemsOnly = cmds.every((c) => ITEM_OPS.has(c.op));
   const wallsOnly = cmds.every((c) => /^(wall|opening)\./.test(c.op));
   const named = new Set(cmds.map((c) => String((c as any).id ?? '')));
   if (itemsOnly && !gaps.some((u) => named.has(u))) return null;
-  if (wallsOnly && !rules.some((c) => c.kind === 'centre')) return null;
-  const need: Need = itemsOnly ? 'items' : wallsOnly ? 'walls' : 'all';
+  if (wallsOnly && !rules.some((c) => c.kind === 'centre' || linked(c))) return null;
+  // a wall or stair rule needs the rooms, the stairs and every floor
+  const need: Need = itemsOnly ? 'items' : wallsOnly && !rules.some(linked) ? 'walls' : 'all';
   // one floor, when every command names a wall or opening there
   const floors = new Set(cmds.map((c: any) => /^([^.\s]+)\.walls\[/.exec(String(c.wall ?? c.opening ?? ''))?.[1] ?? null));
-  const floor = wallsOnly && floors.size === 1 ? [...floors][0]! : null;
+  const floor = wallsOnly && need === 'walls' && floors.size === 1 ? [...floors][0]! : null;
   let doc: HouseDocument, snap: ReturnType<typeof constraintSnap>, plain: any, before: any;
   try {
     doc = HouseDocument.parse(JSON.stringify(slim(raw, need, new Set([...gaps, ...named]), floor), null, 1));
@@ -93,12 +98,12 @@ export function followersOf(raw: any, cmds: readonly EditCommand[]): Followers |
   try {
     if (snap) { releaseGone(doc, snap); enforceConstraints(doc, snap); }
     assertCertainty(before, doc.raw(), takeGrantedUnlocks(doc));
-  } catch (e) { return { ...NONE, refusal: refusalWords(e) }; }
+  } catch (e) { return { ...NONE, refusal: blockedWords(e, doc, takePulled(doc)) ?? refusalWords(e) }; }
   return difference(plain, doc.raw());
 }
 
 function difference(a: any, b: any): Followers {
-  const out: Followers = { items: [], openings: [], refusal: null };
+  const out: Followers = { items: [], openings: [], walls: [], stairs: [], refusal: null };
   const holders: [any, any, string, number | null][] = (b.floors ?? []).map((f: any, i: number) => [a.floors[i], f, String(f.id), i]);
   if (b.site) holders.push([a.site, b.site, 'site', null]);
   const ids = uids(b);
@@ -112,6 +117,14 @@ function difference(a: any, b: any): Followers {
       if (Math.hypot(...by) > 5e-4) out.items.push({ uid, name: String(e.name ?? e.type ?? uid), by, ring: c as P[], floor });
     });
     if (floor === null) continue;
+    (now.walls ?? []).forEach((w: any, wi: number) => {
+      if (JSON.stringify([w?.from ?? w, w?.to]) === JSON.stringify([was?.walls?.[wi]?.from ?? was?.walls?.[wi], was?.walls?.[wi]?.to])) return;
+      const line = floorWalls(b, floor).find((x) => x.index === wi);
+      if (line) out.walls.push({ floor, wall: wi, from: line.from, to: line.to, thickness: line.thickness, ...(line.arc ? { arc: line.arc } : {}) });
+    });
+    (now.stairs ?? []).forEach((s: any, k: number) => {
+      if (JSON.stringify(s?.rect) !== JSON.stringify(was?.stairs?.[k]?.rect)) out.stairs.push({ floor, stair: k, rect: s.rect.map(Number) });
+    });
     (now.walls ?? []).forEach((w: any, wi: number) => (Array.isArray(w) ? [] : w?.openings ?? []).forEach((o: any, j: number) => {
       const old = was?.walls?.[wi]?.openings?.[j];
       if (!old || old.offset === o.offset) return;
@@ -173,6 +186,7 @@ export class FollowPreview {
     if (key === this.key) return;
     this.key = key;
     this.erase();
+    if (lookingElsewhere(this.ed)) return;
     const found = followersOf(this.ed.raw, cmds);
     if (!found) return;
     const lockedPath = found.items.map((f) => this.ed.doc?.findItem(f.uid)?.path).find((p) => p && this.ed.states.isLocked(p));
@@ -190,6 +204,16 @@ export class FollowPreview {
       ov.set(`${this.name}-${f.uid}`, polyline(f.ring.map(([x, y]): [number, number, number] => [x, y, z + 0.05]), OK, true));
       const mid = f.ring.reduce((s, p) => [s[0] + p[0] / f.ring.length, s[1] + p[1] / f.ring.length] as P, [0, 0] as P);
       ov.tag(`${this.name}-${f.uid}-tag`, t('{name} follows', { name: f.name }), [mid[0], mid[1], z + 0.3], 'ok');
+    }
+    for (const w of this.shown.walls) {
+      if (w.floor !== vp.floor) continue;
+      const length = w.arc?.length ?? Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]);
+      ov.set(`${this.name}-w${w.wall}`, prismEdges(wallShape(w, w.thickness + 0.02, 0, length), z, z + 0.3, OK));
+    }
+    for (const s of this.shown.stairs) {
+      if (s.floor !== vp.floor) continue;
+      const [x0, y0, x1, y1] = s.rect as [number, number, number, number];
+      ov.set(`${this.name}-s${s.stair}`, polyline(([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]).map(([x, y]): [number, number, number] => [x!, y!, z + 0.05]), OK, true));
     }
     for (const o of this.shown.openings) {
       if (o.floor !== vp.floor) continue;

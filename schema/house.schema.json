@@ -1224,6 +1224,7 @@
         "rect"
        ],
        "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "a name of its own, written when a rule names the stair (constraints, kind stair)"},
         "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its look (a stair: materials, under, railing; a lamp: kind, z, color, watts, light; a device: model, materials, size) under this one's own keys; never where it is, how big a stair is, or what it is bound to"},
         "rect": {
          "type": "array",
@@ -2910,7 +2911,7 @@
   "views": {
    "type": "array",
    "description": "saved views, project scope (#258): camera, floor, cutaway and layers to recall",
-   "items": {"type": "object", "required": ["id", "camera"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string", "description": "a floor id, outdoor or all"}, "cutaway": {"type": "boolean", "description": "true: walls near the camera cut away"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability"]}, "description": "exactly these twin layers on"}, "travel": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour flies here from the view before; 0 cuts (default 3)"}, "hold": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour pauses here (default 1)"}}}
+   "items": {"type": "object", "required": ["id", "camera"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string", "description": "a floor id, outdoor or all"}, "cutaway": {"type": "boolean", "description": "true: walls near the camera cut away"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability", "problems"]}, "description": "exactly these twin layers on"}, "travel": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour flies here from the view before; 0 cuts (default 3)"}, "hold": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour pauses here (default 1)"}}}
   },
   "collections": {
    "type": "array",
@@ -2928,12 +2929,16 @@
    "description": "relationships kept while geometry moves (A2, #213): every edit fixes up what they drive in the same batch. Add and release with the edit ops constraint.add / constraint.remove; list with `home-studio constraints`",
    "items": {"type": "object", "required": ["id", "kind"], "properties": {
     "id": {"type": "string", "minLength": 1, "description": "c1, c2 ... unless given"},
-    "kind": {"enum": ["centre", "gap", "offset"]}
+    "kind": {"enum": ["centre", "gap", "offset", "parallel", "stair", "area"]}
    }, "oneOf": [
     {"additionalProperties": false, "required": ["opening", "on"], "properties": {"id": true, "kind": {"const": "centre"}, "opening": {"type": "string", "description": "the opening's id (or its place)"}, "on": {"const": "wall"}}},
     {"additionalProperties": false, "required": ["opening", "on", "room", "side"], "properties": {"id": true, "kind": {"const": "centre"}, "opening": {"type": "string"}, "on": {"const": "room-side"}, "room": {"type": "string", "description": "a room key or id"}, "side": {"enum": ["n", "e", "s", "w"]}}},
     {"additionalProperties": false, "required": ["a", "b", "axis", "distance"], "properties": {"id": true, "kind": {"const": "gap"}, "a": {"type": "string", "description": "an item's uid"}, "b": {"type": "string"}, "axis": {"enum": ["x", "y"]}, "distance": {"type": "number", "description": "the clear gap between their footprints along axis, metres"}}},
-    {"additionalProperties": false, "required": ["terrace", "floor", "dz"], "properties": {"id": true, "kind": {"const": "offset"}, "terrace": {"type": "string", "description": "a terrace's or deck's uid (site.features)"}, "floor": {"type": "string"}, "dz": {"type": "number", "description": "its top above the floor's level, metres"}}}
+    {"additionalProperties": false, "required": ["terrace", "floor", "dz"], "properties": {"id": true, "kind": {"const": "offset"}, "terrace": {"type": "string", "description": "a terrace's or deck's uid (site.features)"}, "floor": {"type": "string"}, "dz": {"type": "number", "description": "its top above the floor's level, metres"}}},
+    {"additionalProperties": false, "required": ["a", "b", "distance"], "properties": {"id": true, "kind": {"const": "parallel"}, "a": {"type": "string", "description": "a wall's id (or its place)"}, "b": {"type": "string", "description": "a wall parallel to a"}, "distance": {"type": "number", "minimum": 0, "description": "the clear distance between their faces, metres"}}},
+    {"additionalProperties": false, "required": ["stair", "wall", "distance"], "properties": {"id": true, "kind": {"const": "stair"}, "stair": {"type": "string", "description": "a stair's id (or its place)"}, "wall": {"type": "string", "description": "a wall running east-west or north-south"}, "distance": {"type": "number", "description": "from the wall's face to the stair, metres"}}},
+    {"additionalProperties": false, "required": ["stair", "other", "by"], "properties": {"id": true, "kind": {"const": "stair"}, "stair": {"type": "string"}, "other": {"type": "string", "description": "a stair on the floor above or below"}, "by": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "the stair's south-west corner minus the other's, metres"}}},
+    {"additionalProperties": false, "required": ["room", "area"], "properties": {"id": true, "kind": {"const": "area"}, "room": {"type": "string", "description": "a room's id or key"}, "area": {"type": "number", "exclusiveMinimum": 0, "description": "the wanted floor area, m². Reported, never enforced"}}}
    ]}
   },
   "paths": {
@@ -2942,7 +2947,7 @@
    "items": {"type": "object", "required": ["id"], "additionalProperties": false, "properties": {
     "id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "duration": {"type": "number", "exclusiveMinimum": 0},
     "views": {"type": "array", "items": {"type": "string"}},
-    "keyframes": {"type": "array", "items": {"type": "object", "required": ["at", "camera"], "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string"}, "cutaway": {"type": "boolean"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability"]}}}}}
+    "keyframes": {"type": "array", "items": {"type": "object", "required": ["at", "camera"], "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string"}, "cutaway": {"type": "boolean"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability", "problems"]}}}}}
    }}
   },
   "sections": {

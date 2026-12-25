@@ -17,6 +17,7 @@ import { defaultOpeningWidth, normalize, uids } from './normalize.ts';
 import type { House } from './spec.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { angle, at as framed, odd, type Frame } from './rigid.ts';
+import { compareRuns, dropRunMarks, hiddenRuns } from './hidden-certainty.ts';
 import { KEY_QUANTITIES, MARK_KEYS, marksOf, markValue, QUANTITIES, markablePlaces, type CertaintyKind, type Mark } from './certainty-format.ts';
 
 export { QUANTITIES, KEY_QUANTITIES, type CertaintyKind, type Mark } from './certainty-format.ts';
@@ -207,12 +208,12 @@ const m2 = (v: number) => { const s = String(r3(v)); const d = s.split('.')[1]?.
 
 /** `frame` (never from a file or a user): the element's building was moved or turned as one rigid thing (#601), so what
  *  is confirmed is expected moved along. Such an entry unlocks nothing: any other change is still refused. */
-export interface Unlock { id: string; quantity: string; reconfirm: boolean; frame?: Frame }
-export interface CertaintyChange { id: string; kind: CertaintyKind; quantity: string; from: string; to: string }
+export interface Unlock { id: string; quantity: string; reconfirm: boolean; frame?: Frame; swapped?: true }
+export interface CertaintyChange { id: string; kind: CertaintyKind | 'hidden'; quantity: string; from: string; to: string }
 export interface CertaintyResult {
   violations: (CertaintyChange & { why: 'changed' | 'unmarked' })[];
   unlocked: (CertaintyChange & { now: 'confirmed' | 'unmarked' })[];
-  deleted: { id: string; kind: CertaintyKind; confirmed: string[] }[];
+  deleted: { id: string; kind: CertaintyKind | 'hidden'; confirmed: string[] }[];
 }
 
 export class CertaintyError extends Error {
@@ -267,6 +268,7 @@ function moveAlong(kind: CertaintyKind, q: string, v: number[], f: Frame): numbe
 export function certaintyCheck(before: any, after: any, unlocks: Unlock[] = []): CertaintyResult {
   const res: CertaintyResult = { violations: [], unlocked: [], deleted: [] };
   const b0 = snap(before, null);
+  checkRuns(before, after, unlocks, res);
   if (!b0.size) return res;
   const hb = normalize(before), ha = normalize(after);
   const afterEls = markedElements(after);
@@ -292,7 +294,21 @@ export function certaintyCheck(before: any, after: any, unlocks: Unlock[] = []):
   return res;
 }
 
-const KIND_NAME: Record<CertaintyKind, string> = { wall: 'Wall', opening: 'Opening', floor: 'Floor', room: 'Room', item: 'Item', feature: 'Feature', parcel: 'Property line' };
+/** Confirmed hidden runs (#268, #654), which carry their own marks (hidden-certainty.ts). */
+function checkRuns(before: any, after: any, unlocks: Unlock[], res: CertaintyResult): void {
+  const r = compareRuns(before, after, (id) => unlocks.flatMap((u) => (u.frame && u.id === id ? [u.frame] : [])), (id) => unlocks.some((u) => u.swapped && u.id === id));
+  for (const d of r.deleted) res.deleted.push({ ...d, kind: 'hidden' });
+  for (const { id, quantity, changed, unmarked, from, to } of r.changes) {
+    const change = { id, kind: 'hidden' as const, quantity, from, to };
+    const u = unlocks.find((x) => x.id === id && (x.quantity === quantity || x.quantity === 'all'));
+    if (changed) {
+      if (u) res.unlocked.push({ ...change, now: u.reconfirm ? 'confirmed' : 'unmarked' });
+      else res.violations.push({ ...change, why: 'changed' });
+    } else if (unmarked && !u) res.violations.push({ ...change, why: 'unmarked' });
+  }
+}
+
+const KIND_NAME: Record<CertaintyKind | 'hidden', string> = { hidden: 'Hidden run', wall: 'Wall', opening: 'Opening', floor: 'Floor', room: 'Room', item: 'Item', feature: 'Feature', parcel: 'Property line' };
 
 const WOULD_CHANGE = '. Confirmed measurements would change: ';
 /** The short first sentence of a refusal by the guard (for beside a field); null when `message` is some other error. */
@@ -319,6 +335,7 @@ export function refusalText(r: CertaintyResult): string {
 export function applyUnlocks(doc: HouseDocument, r: CertaintyResult): void {
   const drop = r.unlocked.filter((u) => u.now === 'unmarked');
   if (!drop.length) return;
+  dropRunMarks(doc, drop.filter((u) => u.kind === 'hidden'));
   const els = markedElements(doc.raw());
   const by = new Map<string, Set<string>>();
   for (const u of drop) (by.get(u.id) ?? by.set(u.id, new Set()).get(u.id)!).add(u.quantity);
@@ -364,7 +381,7 @@ export function assertCertainty(before: any, after: any, unlocks: Unlock[] = [])
  */
 export function certaintyGuard(doc: HouseDocument) {
   const before = doc.raw();
-  const any = markedElements(before).some((e) => e.confirmed.size);
+  const any = markedElements(before).some((e) => e.confirmed.size) || [...hiddenRuns(before).values()].some((r) => r.run.confirmed?.length);
   return {
     finish(after: HouseDocument, unlocks: Unlock[] = []): CertaintyResult {
       const empty = { violations: [], unlocked: [], deleted: [] };

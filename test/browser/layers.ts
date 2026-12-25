@@ -153,12 +153,12 @@ try {
     await page.click('#render-button');
     await page.waitForFunction(() => { const r = (window as any).studio.render; return r.active && r.shown && r.shown === r.draftId(); }, null, { timeout: 90_000 });
     const pressed = () => page.evaluate(() => [...document.querySelectorAll('.render-layers button')].map((b: any) => b.dataset.layer + ':' + b.getAttribute('aria-pressed')).join());
-    assert.equal(await pressed(), 'lighting:true,temperature:false,availability:false');
+    assert.equal(await pressed(), 'lighting:true,temperature:false,availability:false,problems:false');
     await page.click('.render-floors [data-floor=ground]');
     await page.click('.render-layers [data-layer=temperature]');
     await page.click('.render-layers [data-layer=availability]');
     assert.deepEqual(await page.evaluate(() => (window as any).studio.render.viewer.getLayers()), ['lighting', 'temperature', 'availability']);
-    assert.equal(await pressed(), 'lighting:true,temperature:true,availability:true');
+    assert.equal(await pressed(), 'lighting:true,temperature:true,availability:true,problems:false');
     await frames(page, 8);
     const kitchen = await page.evaluate(() => [...document.querySelectorAll('.render-canvas .label')].find((e) => /^Kitchen/.test(e.textContent!))?.textContent ?? '');
     assert.match(kitchen, /^Kitchen 21[.,]0 °C just now$/, 'the simulated sensor with its unit and time: ' + kitchen);
@@ -168,7 +168,7 @@ try {
     await page.waitForFunction(() => { const r = (window as any).studio.render; return r.mounts >= 2 && r.shown && !document.querySelector('.render-msg:not([hidden])'); }, null, { timeout: 90_000 });
     assert.deepEqual(await page.evaluate(() => (window as any).studio.render.viewer.getLayers()), ['lighting', 'temperature', 'availability']);
     await page.click('.render-layers [data-layer=lighting]');
-    assert.equal(await pressed(), 'lighting:false,temperature:true,availability:true');
+    assert.equal(await pressed(), 'lighting:false,temperature:true,availability:true,problems:false');
     await page.close();
   }
 

@@ -9,6 +9,7 @@
 // files of their own and are not changed.
 //
 // Confirmed measurements keep their mark: the move is handed to the certainty guard, which expects them moved along.
+import { roomAt, stairOf, wallOf } from '../constraints-links.ts';
 import type { HouseDocument, Path } from '../document.ts';
 import { floorBox, baseFloorOf, highestGround, stackFloors } from '../../geom/settle.ts';
 import { normalize, uids } from '../normalize.ts';
@@ -16,6 +17,7 @@ import { shiftFloor, shiftRoof } from '../building-shift.ts';
 import { about, axis, odd, side, type Frame } from '../rigid.ts';
 import { boxOnSite, toSite, type SiteFrame } from '../frame.ts';
 import { markedElements, type Unlock } from '../certainty.ts';
+import { hiddenRuns } from '../hidden-certainty.ts';
 import { rawRoofs, roofLevelIndex, roofsPath } from '../roof-level.ts';
 import { OpError, parseOpeningRef } from '../edit-ops.ts';
 import { renameBuilding, strip, stripped } from './building-rename.ts';
@@ -133,6 +135,10 @@ function sides(s: Building, c: any): { inside: boolean[] } | null {
     try { return { inside: [s.fis.includes(parseOpeningRef(s.raw, String(c.opening)).fi)] }; } catch { return null; }
   }
   if (c.kind === 'offset') return { inside: [s.ids.includes(String(c.floor))] };
+  const inside = (hit: { fi: number } | null) => !!hit && s.fis.includes(hit.fi);
+  if (c.kind === 'parallel') return { inside: [c.a, c.b].map((r) => inside(wallOf(s.raw, null, r))) };
+  if (c.kind === 'stair') return { inside: [inside(stairOf(s.raw, c.stair)), inside(c.other !== undefined ? stairOf(s.raw, c.other) : wallOf(s.raw, null, c.wall))] };
+  if (c.kind === 'area') return { inside: [inside(roomAt(s.raw, c.room))] };
   return null;
 }
 
@@ -181,6 +187,11 @@ function rigid(doc: HouseDocument, s: Building, f: Frame, c: Command, to?: SiteF
     const at = sides(s, k)!.inside;
     if (at[0] !== at[1]) fail(`constraint ${k.id} keeps a gap between ${k.a} and ${k.b}, and only one of them is in ${s.b}: release it first (constraint.remove {"id":"${k.id}"})`, 'building');
   }
+  for (const k of constraints) {
+    if (!isObj(k) || k.kind !== 'stair' || k.other === undefined || !moves) continue;
+    const at = sides(s, k)!.inside;
+    if (at[0] !== at[1]) fail(`constraint ${k.id} aligns stair ${k.stair} with stair ${k.other}, and only one of them is in ${s.b}: release it first (constraint.remove {"id":"${k.id}"})`, 'building');
+  }
   const names = new Set(s.roofs.map((r) => String(r.value.name ?? '')).filter(Boolean));
   for (const r of rawRoofs(s.raw)) {
     if (!isObj(r) || !r.joins) continue;
@@ -190,6 +201,7 @@ function rigid(doc: HouseDocument, s: Building, f: Frame, c: Command, to?: SiteF
   const stays = leftBehind(s);
   const frames: Unlock[] = markedElements(s.raw).filter((e) => e.confirmed.size && s.ids.includes(e.floor))
     .map((e) => ({ id: e.id, quantity: '', reconfirm: true, frame: f }));
+  for (const [id, r] of hiddenRuns(s.raw)) if (r.run.confirmed?.length && s.ids.includes(r.floor)) frames.push({ id, quantity: '', reconfirm: true, frame: f });
   for (const fi of s.fis) {
     const was = s.raw.floors[fi], now = clone(was);
     for (const src of shiftFloor(now, f, dz)) stays.push(`${was.id}.${src} (a model drawn at its file's own coordinates)`);
@@ -207,6 +219,10 @@ function rigid(doc: HouseDocument, s: Building, f: Frame, c: Command, to?: SiteF
     if (!at?.[0]) return;
     if (k.kind === 'gap' && odd(f)) doc.set(['constraints', i, 'axis'], axis(f, k.axis));
     if (k.kind === 'centre' && k.on === 'room-side' && f.q) doc.set(['constraints', i, 'side'], side(f, k.side));
+    if (k.kind === 'stair' && k.other !== undefined && f.q) {   // the offset between the two turned with them
+      const a = stairOf(doc.raw(), k.stair), b = stairOf(doc.raw(), k.other);
+      if (a && b) doc.set(['constraints', i, 'by'], [r3(a.rect[0]! - b.rect[0]!), r3(a.rect[1]! - b.rect[1]!)]);
+    }
     if (k.kind === 'offset' && dz) follow.push(`${k.terrace} follows floor ${k.floor} up or down (constraint ${k.id}) and stays where it is in plan`);
   });
   const grid = s.raw.grid;
@@ -303,11 +319,11 @@ export function copyBuilding(doc: HouseDocument, c: Command, len: Len): ShiftRes
   const all = list(raw.constraints);
   const conIds = new Set(all.map((k) => String(k?.id)));
   for (const k of all) {
-    if (!isObj(k) || !['gap', 'centre'].includes(k.kind) || !sides(s, k)?.inside.every(Boolean)) continue;
+    if (!isObj(k) || !['gap', 'centre', 'parallel', 'stair', 'area'].includes(k.kind) || !sides(s, k)?.inside.every(Boolean)) continue;
     const e: Record<string, any> = clone(k);
     let n = 1; while (conIds.has(`c${n}`)) n++;
     e.id = `c${n}`; conIds.add(e.id);
-    for (const key of ['a', 'b', 'opening', 'room'] as const) if (e[key] !== undefined) e[key] = ref(e[key]);
+    for (const key of ['a', 'b', 'opening', 'room', 'stair', 'wall', 'other'] as const) if (e[key] !== undefined) e[key] = ref(e[key]);
     // an item named by its derived uid starts with its floor's id
     for (const key of ['a', 'b'] as const) if (typeof e[key] === 'string') { const m = /^([^:]+):(.*)$/.exec(e[key]); if (m && floorId.has(m[1]!)) e[key] = `${floorId.get(m[1]!)}:${m[2]}`; }
     doc.insert(['constraints'], doc.raw().constraints.length, e);

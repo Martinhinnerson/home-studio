@@ -192,7 +192,8 @@ export class LiveSession {
         this.log.push({ entity: e.action.data.entity_id, service: e.action.service, outcome: 'dry-run' });
         this.draw(); this.drawPop();
       }),
-      v.on('select', (e) => { if (e.entityId || e.elementId) this.inspect(e.entityId, e.elementId); }),
+      // a problem's mark says what is wrong in the view itself (#395): no second box over it
+      v.on('select', (e) => { if (e.problem) this.closeInspect(); else if (e.entityId || e.elementId) this.inspect(e.entityId, e.elementId); }),
       v.on('request', (r) => { if (r.type === 'more-info') this.inspect(r.entityId, null); else if (r.type === 'element') this.inspect(null, r.elementId); }),
     ];
   }

@@ -6,7 +6,9 @@
 // the wall is which) is written anew: a door's swing, faces' finishes, electrical points' sides, a curve's bulge.
 // A copy gets new ids and no Home Assistant entity or area, and no certainty marks.
 import type { HouseDocument, Path } from '../document.ts';
-import { DEFAULTS, uidKey, uids } from '../normalize.ts';
+import { uidKey, uids } from '../normalize.ts';
+import type { Unlock } from '../certainty.ts';
+import { from, inside, movePaths, pathRuns, rect, rings, segment, type Seg } from './hidden-carry.ts';
 import { roomGeometry } from '../../geom/room-geometry.ts';
 import type { P2 } from '../spec.ts';
 import { ensureStableId, stableIds } from '../stable-ids.ts';
@@ -40,30 +42,6 @@ export function lineFrame(line: [P2, P2]): Frame {
 
 // --- what the selection takes ----------------------------------------------------------------------
 
-interface Seg { a: P2; b: P2; u: P2; length: number; t: number }
-function segment(raw: any, floor: any, w: any): Seg {
-  const [a, b]: P2[] = Array.isArray(w) ? [[+w[0], +w[1]], [+w[2], +w[3]]] : [[+w.from[0], +w.from[1]], [+w.to[0], +w.to[1]]];
-  const key = !Array.isArray(w) && w.outer ? 'outer_wall' : 'wall';
-  const t = Number((!Array.isArray(w) && w.thickness) || floor[key] || raw.defaults?.[key] || DEFAULTS[key]);
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9;
-  return { a, b, u: [(b[0] - a[0]) / length, (b[1] - a[1]) / length], length, t };
-}
-const rect = (r: number[]): P2[] => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
-const rings = (r: any): P2[][] => (Array.isArray(r?.points) ? [r.points.map((p: any) => [+p[0], +p[1]] as P2)] : (r?.rects ?? []).map((x: any) => rect(x.map(Number))));
-function inRing(p: P2, ring: P2[]): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i]!, [xj, yj] = ring[j]!;
-    if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-const inside = (p: P2, room: any) => rings(room).some((ring) => inRing(p, ring));
-/** Distance from `p` to the wall's centre line, no further than its ends. */
-function from(s: Seg, p: P2): number {
-  const v: P2 = [p[0] - s.a[0], p[1] - s.a[1]], at = Math.max(0, Math.min(s.length, v[0] * s.u[0] + v[1] * s.u[1]));
-  return Math.hypot(v[0] - s.u[0] * at, v[1] - s.u[1] * at);
-}
 /** Whether a room's outline runs along this wall: parallel, on it or on its face, and for more than a corner. */
 function along(s: Seg, room: any): boolean {
   return rings(room).some((ring) => ring.some((a, i) => {
@@ -247,11 +225,13 @@ function write(doc: HouseDocument, path: Path, was: any, now: any) {
   doc.set(path, now);
 }
 
-export function mirrorStructure(doc: HouseDocument, refs: string[], line: [P2, P2], copy: boolean) {
+export function mirrorStructure(doc: HouseDocument, refs: string[], line: [P2, P2], copy: boolean, expected: Unlock[] = []) {
   const raw = doc.raw(), s = planStructure(raw, refs, line, copy), f = lineFrame(line);
   const floor = raw.floors[s.fi], fid = String(floor.id), base: Path = ['floors', s.fi];
   const dropped: string[] = [], copies: string[] = [], skipped = [...s.skipped];
+  let runs: string[] = [], left: string[] = [];
   if (!copy) {
+    ({ runs, left } = mirrorRuns(doc, s, f, expected));   // first: it looks at the walls where they are now
     for (const w of s.walls) {
       write(doc, [...base, 'walls', w], floor.walls[w], mirrorWall(floor.walls[w], f));
       if (!Array.isArray(floor.walls[w])) ensureStableId(doc, 'wall', [...base, 'walls', w]);
@@ -303,7 +283,25 @@ export function mirrorStructure(doc: HouseDocument, refs: string[], line: [P2, P
     }
   }
   try { doc.house(); } catch (e) { throw new OpError((e as Error).message, 'ids'); }
-  return { floor: fid, walls: s.walls.length, rooms: s.rooms.length, ...(copy ? { copies } : {}), ...(dropped.length ? { dropped: [...new Set(dropped)] } : {}), ...(skipped.length ? { skipped } : {}) };
+  return { floor: fid, walls: s.walls.length, rooms: s.rooms.length, ...(copy ? { copies } : {}), ...(runs.length ? { runs } : {}), ...(left.length ? { runs_left: left } : {}), ...(dropped.length ? { dropped: [...new Set(dropped)] } : {}), ...(skipped.length ? { skipped } : {}) };
+}
+/** The floor's hidden runs when its walls are mirrored in place (#654). A run in a mirrored wall keeps `along`, and its
+ *  `side` is now the other one. A path goes along when all of it is where things are taken (above), else it stays. A copy
+ *  gets no runs: nothing is installed in it. */
+function mirrorRuns(doc: HouseDocument, s: Structure, f: Frame, expected: Unlock[]): { runs: string[]; left: string[] } {
+  const raw = doc.raw(), floor = raw.floors[s.fi], fid = String(floor.id);
+  const segs: Seg[] = (floor.walls ?? []).map((w: any) => segment(raw, floor, w));
+  const walls = new Set(s.walls), allRooms: any[] = floor.rooms ?? [];
+  const taken = s.rooms.map((i) => allRooms[i]), others = allRooms.filter((_, i) => !s.rooms.includes(i));
+  (floor.hidden ?? []).forEach((r: any, i: number) => {
+    const w = r?.in_wall, side = w?.side;
+    if (!side || !s.walls.some((k) => w.wall === floor.walls[k]?.id || w.wall === `${fid}.walls[${k}]`)) return;
+    doc.set(['floors', s.fi, 'hidden', i, 'in_wall', 'side'], side === 'left' ? 'right' : 'left');
+    expected.push({ id: String(r.id), quantity: '', reconfirm: true, swapped: true });   // the same face, not a change
+  });
+  const found = pathRuns(floor, (p) => walls.size === segs.length || taken.some((r) => inside(p, r))
+    || (s.walls.some((w) => from(segs[w]!, p) <= segs[w]!.t / 2 + 0.05) && !others.some((r) => inside(p, r))));
+  return { runs: movePaths(doc, s.fi, found.whole, (p) => f.point(p)), left: found.partly };
 }
 function shaped(room: any, f: Frame): any {
   const { rects, points } = mirrorRoomShape(room, f);

@@ -174,7 +174,9 @@ export class ViewerError extends Error {
 
 export interface ViewerEvents {
   ready: { buildId: string | null; floors: string[] };
-  select: { entityId: string | null; elementId: string | null; floor: string | null };
+  /** `problem`: a mark of the problems layer was tapped (1.13); the viewer itself says what is wrong, so a host that
+   *  would open something of its own over the view can leave it. */
+  select: { entityId: string | null; elementId: string | null; floor: string | null; problem?: boolean };
   camera: CameraState;
   request: HostRequest;
   error: { code: ViewerErrorCode; message: string };
@@ -211,9 +213,10 @@ export interface ViewerFeatures {
 }
 
 /** A switchable digital twin layer (1.4, #242): lighting (lamps glow as they are), temperature (each room's own
- *  sensor, with unit and time; rooms without one show nothing) and availability (unavailable, unknown and stale
- *  devices marked). Several can be on at once. */
-export type TwinLayer = 'lighting' | 'temperature' | 'availability';
+ *  sensor, with unit and time; rooms without one show nothing), availability (unavailable, unknown and stale
+ *  devices marked) and problems (1.13, #395: a mark at each device that is unavailable, silent or low on battery,
+ *  those with one shared cause grouped). Several can be on at once. */
+export type TwinLayer = 'lighting' | 'temperature' | 'availability' | 'problems';
 /** How the house is drawn (#259, G4). 'material' is as built. (1.6) */
 export type ViewerStyle = 'material' | 'white' | 'clay' | 'xray' | 'exploded';
 
@@ -229,6 +232,9 @@ export interface SeasonInfo {
 
 export interface MountOptions {
   model: ModelSource;
+  /** An element of the host's own for the problems layer's box (1.13), for a host whose view has no free corner (Studio's
+   *  Render puts it in its panel). Absent: the box lies over the view, bottom left. The marks stay on the view. */
+  problemsBox?: HTMLElementLike;
   /** The layers on at start (1.4); absent: ['lighting'] plus whatever the host remembered. Unknown ids are ignored. */
   layers?: readonly TwinLayer[];
   states?: StateSource;            // absent: 'offline'

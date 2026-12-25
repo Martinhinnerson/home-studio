@@ -93,6 +93,22 @@ try {
       // a typed angle
       await p.evaluate(() => document.querySelector<HTMLElement>('button[data-building="Cottage"]')?.click());
       const angle = bar.locator('[data-building-angle]');
+      // typed in the same moment as an undo, before the drawn house has caught up: still the angle that was typed
+      await angle.fill('345');
+      await angle.press('Enter');
+      await rot(345, 'the first typed angle was not taken');
+      await still();
+      await p.evaluate(() => {
+        const { ed } = (window as any).studio, el = document.querySelector<HTMLInputElement>('[data-building-angle]')!;
+        ed.undo();
+        el.value = '336';
+        el.dispatchEvent(new Event('change'));
+      });
+      await rot(336, 'an angle typed right after an undo came out wrong');
+      await still();
+      await undo();
+      await p.waitForFunction(() => !(window as any).studio.ed.raw.buildings);
+      await still();
       await angle.fill('336');
       await angle.press('Enter');
       await rot(336, 'the typed angle was not taken');

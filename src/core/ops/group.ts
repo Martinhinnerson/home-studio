@@ -3,6 +3,8 @@
 // holds. A ref names a thing by its id, its uid, or its place ("ground.walls[2]", "ground.rooms[0]").
 // What a command cannot take (a window without its wall, a roof) is left alone and reported in `skipped`,
 // never silently. A copy gets new ids and no Home Assistant binding of any kind.
+import { takenIds } from './building-rename.ts';
+import { followMovedWalls } from './hidden-carry.ts';
 import type { HouseDocument, Path } from '../document.ts';
 import { uidKey, uids } from '../normalize.ts';
 import type { P2 } from '../spec.ts';
@@ -121,8 +123,9 @@ export function moveGroup(doc: HouseDocument, refs: unknown, by: P2, fixed: unkn
     moved.push(t.ref);
   }
   for (const t of list) if (['walls', 'rooms'].includes(t.list)) ensureStableId(doc, t.list === 'walls' ? 'wall' : 'room', t.path);
+  const runs = followMovedWalls(doc, raw, by);      // wires and pipes on the plan (#654)
   if (moved.length) check(doc);
-  return { moved, by: [r3(by[0]), r3(by[1])], ...(rooms.length ? { rooms } : {}), ...(left.length ? { rooms_left: left } : {}), ...(skipped.length ? { skipped } : {}) };
+  return { ...runs, moved, by: [r3(by[0]), r3(by[1])], ...(rooms.length ? { rooms } : {}), ...(left.length ? { rooms_left: left } : {}), ...(skipped.length ? { skipped } : {}) };
 }
 
 function check(doc: HouseDocument) { try { doc.house(); } catch (e) { throw new OpError((e as Error).message); } }
@@ -184,6 +187,8 @@ export function copyGroup(doc: HouseDocument, refs: unknown, floor: unknown, by:
     } else if (t.list === 'voids') {
       const taken = new Set<string>(now.floors.flatMap((f: any) => (f.voids ?? []).map((v: any) => String(v?.id))));
       if (e.id !== undefined && e.id !== null) e.id = freshName(String(e.id), taken);
+    } else if (t.list === 'stairs') {
+      if (e.id !== undefined && e.id !== null) e.id = freshName(String(e.id), takenIds(now));   // a rule may name the original
     } else if (e.id !== undefined && e.id !== null && e.id !== '') e.id = freshName(String(e.id), new Set(uids(now).values()));
     const n = (now.floors[to][t.list] ?? []).length;
     doc.insert(['floors', to, t.list], n, e);

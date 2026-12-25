@@ -166,6 +166,7 @@
     "test:why": "bun test/browser/why.ts",
     "test:coverings": "bun test/browser/coverings.ts",
     "test:layers": "bun test/browser/layers.ts",
+    "test:problems": "bun test/browser/problems.ts",
     "test:plan-dims": "bun test/browser/plan-dims.ts",
     "test:type-length": "bun test/browser/type-length.ts",
     "test:views": "bun test/browser/views.ts",

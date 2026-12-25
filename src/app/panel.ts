@@ -65,6 +65,7 @@ import { collapsible } from './panel-layout.ts';
 import { openFrontView } from './section-view.ts';
 import { openingPresets } from './tool-opening-presets.ts';
 import { keepCentred } from './panel-rules.ts';
+import { linkSection } from './panel-links.ts';
 import { flipDoor } from './door-flip.ts';
 import { exitRoom, isIsolated, isolateRoom } from './room-view.ts';
 import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
@@ -269,6 +270,8 @@ export class Panel {
       inheritMat: (...a) => this.inheritMat(...a), inheritSize: (x) => this.inheritSize(x), write: (...a) => this.write(...a),
       mark: (...a) => this.markRow(...a), materialInput: (...a) => this.materialInput(...a) }));
     const friendly = several || (obj ? this.sections(s, obj) : false);
+    const links = several ? null : linkSection(ed, s);   // #213: distances, stair alignment, wanted area
+    if (links) this.el.append(inGroup(links, s.kind === 'room' ? 'geometry' : 'relationships'));
     const comp = componentSection(ed, s);         // the component it follows, inherited and overridden keys (#547, #549: with several, they write to all)
     if (comp) this.el.append(inGroup(comp, 'relationships'));
     if (!several) for (const [sec, group] of [[installSection(ed, s, () => this.render()), 'ha'], [provenanceSection(ed, s), 'geometry'], [inventorySection(ed, s, () => this.render()), 'relationships']] as const) if (sec) this.el.append(inGroup(sec, group));   // #430

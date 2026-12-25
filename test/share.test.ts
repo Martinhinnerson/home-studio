@@ -52,7 +52,7 @@ function stuffed(dir: string): string {
   secrets.add('zzsecret_pixels');
   h.floors[0].buildup = [{ name: mark('layer'), thickness: 0.02, material: 'concrete' }];
   h.floors[0].devices.push({ type: 'camera', entity: `camera.${mark('cam')}`, at: [1, 1], z: 2 });
-  h.views = [{ id: mark('viewid'), name: 'Shown view </script>"', floor: h.floors[0].id, camera: { position: [-10, -10, 8], target: [4, 4, 1] } }];
+  h.views = [{ id: mark('viewid'), name: 'Shown view </script>"', floor: h.floors[0].id, layers: ['lighting', 'problems'], camera: { position: [-10, -10, 8], target: [4, 4, 1] } }];
   writeFileSync(join(dir, 'house.yaml'), stringify(h));
   writeFileSync(join(dir, 'house.records.yaml'), `records:\n  x1:\n    model: ${mark('record')}\n    serial: ${mark('serial')}\n`);
   mkdirSync(join(dir, 'private'), { recursive: true });
