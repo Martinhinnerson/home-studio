@@ -839,6 +839,9 @@ dialog.assets { width: min(980px, 96vw); max-height: 85vh; padding: 14px; overfl
 
 /* #224: the traced plan image shows through the room floors; the tool's options wrap */
 #viewport.has-underlay #plan-paper [data-room-index] { fill-opacity: .35; }
+/* #225: while points are picked on the other floor, this floor steps back */
+#viewport.underlay-picking #plan-paper > :not(.plan-reference) { opacity: .15; }
+.underlay-step, .underlay-ref { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .underlay-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .underlay-options form { display: flex; align-items: center; gap: 6px; margin: 0; }
 .underlay-options label { display: flex; align-items: center; gap: 4px; }
@@ -871,7 +874,9 @@ dialog.underlay-save button { margin-right: 8px; min-height: 40px; }
   #context-bar .underlay-options form label { flex: 1; }
   #context-bar .underlay-options form input { flex: 1; min-width: 0; height: 40px; box-sizing: border-box; font-size: 16px; }
   #context-bar .underlay-options .underlay-note { grid-column: 1 / -1; order: 2; }
-  #context-bar .underlay-options[data-mode] > :not(.on, form) { display: none; }
+  #context-bar .underlay-step, #context-bar .underlay-ref { grid-column: 1 / -1; min-width: 0; }
+  #context-bar .underlay-options select { min-height: 40px; min-width: 0; max-width: 100%; font-size: 16px; }
+  #context-bar .underlay-options[data-mode] > :not(.on, form, .underlay-step) { display: none; }
   #context-bar .underlay-options[data-mode] > .on { grid-column: 1 / -1; }
   #viewport:has(#context-bar[data-tool=underlay])[style*="--ctx-h"] :is(#nav, #floor-chip) { bottom: calc(var(--ctx-h) + 18px); }
   #viewport:has(#context-bar[data-tool=underlay])[style*="--ctx-h"] #display-options { bottom: calc(var(--ctx-h) + 68px); }

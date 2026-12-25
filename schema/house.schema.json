@@ -613,7 +613,8 @@
        "width": {"type": "number", "description": "the image's width in metres"},
        "rot": {"type": "number", "description": "degrees counter-clockwise"},
        "opacity": {"type": "number", "description": "0.05 to 1, default 0.5"},
-       "locked": {"type": "boolean"}
+       "locked": {"type": "boolean"},
+       "crop": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 0.95}, "minItems": 4, "maxItems": 4, "description": "[left, top, right, bottom]: the fraction cut from each edge; at and width still mean the whole picture"}
       }
      },
      "plan_dimensions": {

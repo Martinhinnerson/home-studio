@@ -125,7 +125,7 @@ tools['room-split'] = new RoomSplitTool(ed, setTool);   // #421: from a selected
 Object.assign(tools, makeSiteTools(ed));      // the Site level's tools (tool-site.ts)
 tools.planting = new PlantingTool(ed);       // the planting brush (#448)
 Object.assign(tools, makeTerrainTool(ed));    // and its Terrain tool (tool-terrain.ts, #154)
-const underlay = new UnderlayTool(ed, () => showRooms(), () => setView('plan'));   // plan image to trace over (#224)
+const underlay = new UnderlayTool(ed, () => showRooms(), () => setView('plan'), () => updateGuide());   // plan image to trace over (#224)
 tools.underlay = underlay;
 let tool: Tool = tools.select;
 const panel = new Panel($('#properties'), ed, {

@@ -7,7 +7,7 @@ import { lenRaw, lenText } from './display-units.ts';
 import { HiddenError, parseHidden } from './hidden.ts';
 import { ElectricalError, parseCircuits, parsePoints } from './electrical.ts';
 import { checkMarks, MarkError } from './certainty-format.ts';
-import { underlayPathProblem, UNDERLAY_OPACITY } from './underlay.ts';
+import { cropProblem, underlayPathProblem, UNDERLAY_OPACITY, type Crop } from './underlay.ts';
 import { dimsSettings } from './dims-settings.ts';
 import { resolveLinked } from './linked-dims.ts';
 import { lightingProblem } from '../geom/photometry.ts';
@@ -897,14 +897,17 @@ function stair(s: any, i: number, flId: string): Stair {
 /** A floor's plan image (#224): checked here so a path can never leave the house's folder. */
 function underlayOf(u: any, flId: string): Underlay {
   const where = `floor ${flId} underlay`;
-  if (!isObj(u)) throw new HouseError(`${where} must be a mapping {image, at, width, rot, opacity, locked}`);
+  if (!isObj(u)) throw new HouseError(`${where} must be a mapping {image, at, width, rot, opacity, locked, crop}`);
   const problem = underlayPathProblem(u.image);
   if (problem) throw new HouseError(`${where}: ${problem}`);
   const width = num(u.width, `${where} width`);
   if (!(width > 0)) throw new HouseError(`${where}: width must be more than 0 (metres)`);
   const at = u.at === undefined ? [0, 0] as P2 : pt(u.at, `${where} at`) as P2;
   const opacity = u.opacity === undefined ? UNDERLAY_OPACITY : num(u.opacity, `${where} opacity`);
-  return { image: u.image, at, width, rot: u.rot === undefined ? 0 : num(u.rot, `${where} rot`), opacity: Math.min(1, Math.max(0.05, opacity)), locked: u.locked === true };
+  const crop = u.crop === undefined || u.crop === null ? null : u.crop;
+  const cut = crop && cropProblem(crop);
+  if (cut) throw new HouseError(`${where}: ${cut}`);
+  return { ...((crop as Crop | null)?.some((v) => v > 0) ? { crop: [...crop] as Crop } : {}), image: u.image, at, width, rot: u.rot === undefined ? 0 : num(u.rot, `${where} rot`), opacity: Math.min(1, Math.max(0.05, opacity)), locked: u.locked === true };
 }
 
 function items(list: unknown, sec: string, lst: string, ids: Map<string, string>, where: string): Item[] {

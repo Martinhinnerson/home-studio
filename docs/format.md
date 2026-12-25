@@ -517,8 +517,9 @@ A scan or picture of a drawing, shown under the plan in the editor so walls can 
 | `rot` | Degrees counter-clockwise. Default 0. |
 | `opacity` | 0.05 to 1. Default 0.5. |
 | `locked` | `true`: the editor does not move or recalibrate it. |
+| `crop` | `[left, top, right, bottom]`: the fraction of the picture cut from each edge, for example `[0.1, 0, 0.25, 0]`. At least 5 % stays across and down. `at` and `width` still mean the whole picture, so cropping never moves the calibration. Not written when nothing is cut. |
 
-In the editor: Plan view, More → Underlay. A missing file keeps its calibration; put it back to see it again. Commands: `underlay.set` and `underlay.remove`. Project archives (`.hstudio`) carry the image. Save As into another folder offers to copy it there. PDF pages are not supported: export the page as an image.
+In the editor: Plan view, More → Underlay. **Crop** drags the edges and corners (**Whole picture** undoes it). **Line up with another floor** takes two points on this floor's picture and then the same two points on the floor below or above, and sets position and rotation, and the scale too when **Keep scale** is unticked. The other floor's picture and walls can be shown faintly underneath; which reference pictures show is not saved. Fit frames the pictures that show. A missing file keeps its calibration; put it back to see it again. Commands: `underlay.set` and `underlay.remove`. Project archives (`.hstudio`) carry the image. Save As into another folder offers to copy it there. PDF pages are not supported: export the page as an image.
 
 ### Plan dimensions
 

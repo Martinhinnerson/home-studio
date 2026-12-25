@@ -8,14 +8,14 @@ import { mkdirSync, mkdtempSync, readFileSync as read, rmSync, statSync, writeFi
 import { tmpdir } from 'node:os';
 import { dirReader, dirWriter } from '../src/app/files.ts';
 import { copyImages, underlayImages } from '../src/app/underlay-save.ts';
-import { alignLine, corners, moveBy, scaleByPoints, underlayPathProblem, type Placement, type Pt } from '../src/core/underlay.ts';
+import { alignLine, corners, cropDrag, cropProblem, fromImage as fromImage_, lineUp, moveBy, scaleByPoints, toImage, underlayPathProblem, type Placement, type Pt } from '../src/core/underlay.ts';
 import { HouseDocument, normalize, validate } from '../src/core/index.ts';
 import { applyCommands, type EditCommand } from '../src/app/commands.ts';
 import { build, writeHouseGlb } from '../src/build.ts';
 import { writeIfc } from '../src/export/ifc.ts';
 import { drawingSvg } from '../src/export/drawing.ts';
 import { planSvg } from '../src/app/plan.ts';
-import { underlaySvg } from '../src/app/underlay.ts';
+import { referenceSvg, underlaySvg } from '../src/app/underlay.ts';
 import { imageKind, storeImage, underlayName } from '../src/app/underlay-files.ts';
 import { inventory } from '../src/io/asset-inventory.ts';
 import { dependencyPaths } from '../src/io/project-deps.ts';
@@ -220,4 +220,109 @@ describe('underlay images in a folder on disk', () => {
       expect(read(join(root, 'taken/references/plan.png'), 'utf8')).toBe('mine');
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
+});
+
+// #225: crop, lining up with another floor, and the faint reference of another floor.
+describe('cropping', () => {
+  const p: Placement = { at: [5, 4], width: 10, rot: 30 };
+
+  test('fractions and house points go both ways, and the kept corners are inside the whole', () => {
+    for (const f of [[0, 0], [1, 1], [0.25, 0.8]] as Pt[]) close(toImage(p, 0.6, fromImage_(p, 0.6, f)), f);
+    const flat = { at: [0, 0] as Pt, width: 10, rot: 0 };
+    corners(flat, 0.5, [0.1, 0.2, 0.3, 0]).forEach((c, i) => close(c, ([[-4, 1.5], [2, 1.5], [2, -2.5], [-4, -2.5]] as Pt[])[i]));
+  });
+
+  test('a handle moves only its edges and stops short of the other side', () => {
+    expect(cropDrag([0, 0, 0, 0], -1, -1, [0.2, 0.3])).toEqual([0.2, 0.3, 0, 0]);
+    expect(cropDrag([0.2, 0, 0, 0], 1, 0, [0.9, 0.5])).toEqual([0.2, 0, 0.1, 0]);
+    expect(cropDrag([0.2, 0, 0, 0], 1, 0, [0, 0])).toEqual([0.2, 0, 0.75, 0]);
+    expect(cropDrag([0.2, 0.1, 0.1, 0], -1, 0, [-3, 0])).toEqual([0, 0.1, 0.1, 0]);
+    expect(cropProblem(cropDrag([0, 0, 0, 0], 0, 1, [0, -5]))).toBeNull();
+  });
+
+  test('written to the house, dropped when the picture is whole again, refused when it cuts too much', () => {
+    let doc = run(TEXT, [SET, { op: 'underlay.set', floor: floorId, crop: [0.1, 0, 0.25, 0.05] }]);
+    expect(doc.toString().startsWith('# keep me\n')).toBe(true);
+    expect(doc.raw().floors[0].underlay).toEqual({ image: 'references/plan.png', at: [3, 2], width: 12, crop: [0.1, 0, 0.25, 0.05] });
+    expect(validate(doc.raw())).toEqual([]);
+    expect(doc.house().floors[0].underlay).toMatchObject({ at: [3, 2], width: 12, crop: [0.1, 0, 0.25, 0.05] });
+    expect(HouseDocument.parse(doc.toString()).toString()).toBe(doc.toString());
+    doc = run(doc.toString(), [{ op: 'underlay.set', floor: floorId, crop: [0, 0, 0, 0] }]);
+    expect(doc.toString()).toBe(run(TEXT, [SET]).toString());
+    for (const bad of [[0.5, 0, 0.5, 0], [-0.1, 0, 0, 0], [0, 0, 0], 'left', [0, Number.NaN, 0, 0]]) {
+      expect(cropProblem(bad)).toBeTruthy();
+      expect(() => run(TEXT, [{ ...SET, crop: bad }])).toThrow(/crop/);
+    }
+    const raw = run(TEXT, [SET]).raw();
+    raw.floors[0].underlay.crop = [0.9, 0, 0.9, 0];
+    expect(() => normalize(raw)).toThrow(/crop/);
+  });
+
+  test('only the kept part is drawn, at the same place and size', () => {
+    const u = { image: 'a.png', at: [1, 2] as Pt, width: 4, rot: 0, opacity: 0.4, locked: false, crop: [0.25, 0, 0, 0.5] as [number, number, number, number] };
+    const svg = underlaySvg(u, { url: 'blob:x', aspect: 0.5 });
+    expect(svg).toContain('<svg x="-1" y="-1" width="3" height="1" viewBox="-1 -1 3 1"');
+    expect(svg).toContain('width="4" height="2"');
+    expect(svg).not.toContain('underlay-cut');
+    expect(underlaySvg(u, { url: 'blob:x', aspect: 0.5 }, true)).toContain('underlay-cut');
+  });
+});
+
+describe('lining up with another floor', () => {
+  const p: Placement = { at: [5, 4], width: 10, rot: 12 };
+  // where the same two picture places really are: turned 40 degrees, 1.5 times larger, somewhere else
+  const want: Placement = { at: [-2, 7], width: 15, rot: 52 };
+  const marks: [Pt, Pt] = [[0.2, 0.3], [0.8, 0.7]];
+  const on = (q: Placement) => marks.map((f) => fromImage_(q, 0.75, f)) as [Pt, Pt];
+
+  test('two point pairs give position, rotation and scale', () => {
+    const q = lineUp(p, on(p), on(want), false);
+    close(q.at, want.at);
+    expect(q.width).toBeCloseTo(15, 9);
+    expect(q.rot).toBeCloseTo(52, 9);
+    expect(q.factor).toBeCloseTo(1.5, 9);
+  });
+
+  test('with the scale kept only position and rotation change, the difference shared between both ends', () => {
+    const q = lineUp(p, on(p), on(want), true);
+    expect(q.width).toBe(10);
+    expect(q.rot).toBeCloseTo(52, 9);
+    const [a, b] = on(q), [c, d] = on(want);
+    close([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [(c[0] + d[0]) / 2, (c[1] + d[1]) / 2]);
+    expect(Math.hypot(a[0] - c[0], a[1] - c[1])).toBeCloseTo(Math.hypot(b[0] - d[0], b[1] - d[1]), 9);
+  });
+
+  test('points in the same place are refused, saying which picture', () => {
+    const two: [Pt, Pt] = [[0, 0], [3, 0]], one: [Pt, Pt] = [[1, 1], [1.01, 1]];
+    expect(() => lineUp(p, one, two, false)).toThrow(/this picture are in the same place/);
+    expect(() => lineUp(p, two, one, true)).toThrow(/other floor are in the same place/);
+    expect(() => lineUp(p, [[0, 0], [Number.NaN, 0]], two, true)).toThrow(/same place/);
+  });
+});
+
+test('a reference floor is a faint picture and walls of its own, never taking the pointer or the walls’ ids', () => {
+  const house = HouseDocument.parse(TEXT).house();
+  const u = { image: 'b.png', at: [1, 2] as Pt, width: 4, rot: 0, opacity: 0.9, locked: false };
+  const svg = referenceSvg(house.floors[0], u, { url: 'blob:y', aspect: 1 }, false);
+  expect(svg).toContain('class="plan-reference" pointer-events="none"');
+  expect(svg).toContain('class="reference-image"');
+  expect(svg).toContain('opacity="0.3"');
+  expect(svg).toContain('class="reference-walls"');
+  expect(svg).not.toContain('data-src');
+  expect(svg).not.toContain('plan-walls');
+  expect(referenceSvg(null, undefined, null, false)).toBe('');
+});
+
+test('no export or drawing holds a reference picture, cropped or not, on any floor', async () => {
+  const floors = HouseDocument.parse(TEXT).raw().floors.map((f: any) => String(f.id));
+  const text = run(TEXT, floors.map((floor: string, i: number) => ({ ...SET, floor, image: `references/level-${i}.png`, crop: [0.1, 0.1, 0.1, 0.1] }))).toString();
+  const all = async (t: string) => {
+    const house = HouseDocument.parse(t).house();
+    const r = await build(house, { readFile: async (p) => { throw new Error(`build read ${p}`); }, now: new Date(0) });
+    return [Buffer.from(writeHouseGlb(r)).toString('latin1'), JSON.stringify(r.twin), JSON.stringify(r.building), writeIfc(house, r, { name: 'u', now: new Date(0) }),
+      drawingSvg(house).svg, ...house.floors.map((f) => planSvg(f))];
+  };
+  const out = await all(text);
+  for (const o of out) expect(String(o)).not.toMatch(/references\/|level-\d\.png|<image|reference-/);
+  expect(out).toEqual(await all(TEXT));
 });

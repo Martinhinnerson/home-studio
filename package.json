@@ -98,6 +98,7 @@
     "test:versions": "bun test/browser/versions.ts",
     "test:archive": "bun test/browser/archive.ts",
     "test:underlay": "bun test/browser/underlay.ts",
+    "test:references": "bun test/browser/references.ts",
     "test:tools": "bun test/browser/tools.ts",
     "test:ha": "bun test/browser/ha.ts",
     "test:place-devices": "bun test/browser/place-devices.ts",

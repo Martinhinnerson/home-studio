@@ -223,7 +223,7 @@ export interface Ceiling {           // a floor under the roof
 }
 
 /** A plan image traced over in the editor (#224). Never built or exported. `at` is its centre, metres. */
-export interface Underlay { image: string; at: [number, number]; width: number; rot: number; opacity: number; locked: boolean }
+export interface Underlay { image: string; at: [number, number]; width: number; rot: number; opacity: number; locked: boolean; crop?: [number, number, number, number] }
 
 export interface Floor {
   id: string;

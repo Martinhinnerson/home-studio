@@ -3,14 +3,14 @@
 import type { HouseDocument } from '../document.ts';
 import { OpError, floorIndex } from '../edit-ops.ts';
 import { parseLength } from '../units.ts';
-import { UNDERLAY_OPACITY, normalDeg, underlayPathProblem } from '../underlay.ts';
+import { UNDERLAY_OPACITY, cropProblem, normalDeg, underlayPathProblem } from '../underlay.ts';
 
-export const UNDERLAY_FIELDS = ['image', 'at', 'width', 'rot', 'opacity', 'locked'] as const;
+export const UNDERLAY_FIELDS = ['image', 'at', 'width', 'rot', 'opacity', 'locked', 'crop'] as const;
 export type UnderlayCommand = { op: 'underlay.set' | 'underlay.remove'; floor?: string; [field: string]: unknown };
 
 /** For COMMANDS in src/app/commands.ts (edit --help). */
 export const UNDERLAY_COMMANDS = [
-  { op: 'underlay.set', fields: ['floor', ...UNDERLAY_FIELDS], summary: 'a plan image to trace over on a floor (editor only, never built or exported): image (PNG, JPEG or WebP path next to the house file), at [x, y] of its centre, width (metres), rot (degrees counter-clockwise), opacity (0.05 to 1, default 0.5), locked. image and width are needed the first time; later only what changes', example: '{"op":"underlay.set","floor":"ground","image":"references/plan.png","at":[5,4],"width":12}' },
+  { op: 'underlay.set', fields: ['floor', ...UNDERLAY_FIELDS], summary: 'a plan image to trace over on a floor (editor only, never built or exported): image (PNG, JPEG or WebP path next to the house file), at [x, y] of its centre, width (metres), rot (degrees counter-clockwise), opacity (0.05 to 1, default 0.5), locked, crop [left, top, right, bottom] as fractions cut from the picture\'s edges ([0,0,0,0]: the whole picture; at and width still mean the whole picture). image and width are needed the first time; later only what changes', example: '{"op":"underlay.set","floor":"ground","image":"references/plan.png","at":[5,4],"width":12}' },
   { op: 'underlay.remove', fields: ['floor'], summary: 'remove a floor\'s plan image and its calibration (the image file stays)', example: '{"op":"underlay.remove","floor":"ground"}' },
 ];
 
@@ -56,12 +56,17 @@ export function underlayCommand(doc: HouseDocument, c: UnderlayCommand) {
     } else if (k === 'opacity') {
       if (typeof v !== 'number' || !(v >= 0.05 && v <= 1)) throw new OpError('opacity is 0.05 to 1', k);
       out[k] = r3(v);
+    } else if (k === 'crop') {
+      const problem = cropProblem(v);
+      if (problem) throw new OpError(problem, k);
+      out[k] = (v as number[]).map((n) => Math.round(n * 10000) / 10000);
     } else {
       if (typeof v !== 'boolean') throw new OpError('locked is true or false', k);
       out[k] = v;
     }
   }
-  const isDefault = (k: string, v: unknown) => (k === 'rot' && v === 0) || (k === 'opacity' && v === UNDERLAY_OPACITY) || (k === 'locked' && v === false);
+  const isDefault = (k: string, v: unknown) => (k === 'rot' && v === 0) || (k === 'opacity' && v === UNDERLAY_OPACITY) || (k === 'locked' && v === false)
+    || (k === 'crop' && (v as number[] | undefined)?.every((n) => n === 0) === true);
   if (!before) {
     if (out.image === undefined || out.width === undefined) throw new OpError('a new underlay needs image and width', out.image === undefined ? 'image' : 'width');
     out.at ??= [0, 0];
