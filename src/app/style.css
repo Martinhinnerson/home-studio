@@ -1125,6 +1125,10 @@ dialog.pdf-pages p { margin: 0; }
 .place-compass text { fill: var(--fg); stroke: none; font: 700 11px sans-serif; dominant-baseline: middle; }
 .geo-pick { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 24px); padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px #0003; }
 .geo-picking canvas { cursor: crosshair; }
+.geo-pick-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.geo-pick-marks circle { fill: #ff7a1a; stroke: #fff; stroke-width: 2; }
+.geo-pick-marks circle.at { fill: none; stroke: #ff7a1a; stroke-width: 4; }
+.geo-pick-marks text { fill: #1b1206; font-size: 12px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
 
 /* Render ▸ Surroundings (#406) */
 .render-sec.surroundings label.r { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
@@ -1472,3 +1476,13 @@ body:has(> #site-note) { grid-template-rows: auto auto 1fr auto; }      /* a row
 .parcel-import .parcel-note { color:var(--muted); font-size:13px; }
 .parcel-import label { display:flex; align-items:center; margin-block:6px; justify-content:flex-start; gap:.6em; }
 .parcel-import select { min-width:0; max-width:100%; }
+/* the survey points, the same spots on the plan and in the survey (#655) */
+.parcel-import svg circle { fill:var(--fg); stroke:var(--panel); vector-effect:non-scaling-stroke; }
+.survey-point { min-width:0; margin:0 0 10px; padding:6px 10px 10px; border:1px solid var(--line); border-radius:8px; }
+.survey-point legend { padding:0 4px; font-weight:600; }
+.survey-point .pair { display:grid; grid-template-columns:1fr 1fr; gap:4px 10px; }
+.survey-point .pair label { display:block; margin:0; font-size:13px; }
+.survey-point .ctl-error { display:block; }
+.survey-point .acts { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
+.survey-point .off { margin-left:auto; font-size:13px; }
+.survey-points [data-survey-add] { margin-bottom:10px; }

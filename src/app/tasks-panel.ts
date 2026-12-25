@@ -4,6 +4,7 @@ import { canvasDark } from './canvas-theme.ts';
 import { fetchFeatures } from './hosted.ts';
 import { mountMarks } from './task-marks.ts';
 import { mountAnnotations } from './annotations-panel.ts';
+import { mountWishes } from './wishes-panel.ts';
 import { describeAnchor, type Anchor } from '../tasks/sketch.ts';
 import { lang, msg, t } from './i18n.ts';
 // The editor's task drawer (development server only): quick-add form, the task list and a task's log.
@@ -159,6 +160,9 @@ async function mount(): Promise<void> {
   // Instructions for agents (#314): their own section under the form, saved beside the house.
   const annotations = mountAnnotations((window as any).studio.ed, drawer, () => String(captureContext().house ?? ''));
   form.after(annotations.section);
+  // Wishes about rooms and things (#396), from the house's register: above the task form, folded away.
+  const wishes = mountWishes((window as any).studio.ed, drawer, () => { if (drawer.classList.contains('hidden')) button.click(); }, () => close.click());
+  form.before(wishes.section);
   (window as any).studio.annotations = annotations;
 
   const say = (text: string, bad = false) => { message.textContent = text; message.classList.toggle('bad', bad); };
@@ -167,6 +171,7 @@ async function mount(): Promise<void> {
   async function refresh() {
     void marks.refresh();
     void annotations.refresh();
+    void wishes.refresh();
     void updateCount();
     try {
       const tasks = await api<TaskView[]>(filter.value ? `?status=${filter.value}` : '');

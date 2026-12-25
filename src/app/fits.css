@@ -24,3 +24,7 @@
 .fits-compare table { border-collapse: collapse; width: 100%; max-width: 620px; }
 .fits-compare th, .fits-compare td { border-bottom: 1px solid var(--line); padding: 4px 8px 4px 0; text-align: left; vertical-align: top; }
 .fits-compare td { font-variant-numeric: tabular-nums; }
+
+/* layouts that reuse the furniture (#394) */
+.fits-layout li, .fits-stays li { overflow-wrap: anywhere; }
+.fits-stays summary { cursor: pointer; min-height: 34px; display: list-item; align-content: center; }

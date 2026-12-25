@@ -6,6 +6,7 @@ import { CATALOGUE } from './catalogue.ts';
 import { assess, type Assessment } from '../core/feasibility-checks.ts';
 import { compareFeasibility, type FeasColumn } from '../core/feasibility-compare.ts';
 import type { IslandResult, Limiter, Neighbour } from '../core/feasibility.ts';
+import type { LayoutResult, LayoutSuggestion, Named, RoomProblem } from '../core/layout-suggest.ts';
 import { metricsOf } from '../core/compare-alts.ts';
 import { readHouse, roomsOf } from '../core/recipes/common.ts';
 import type { House, P2 } from '../core/spec.ts';
@@ -14,7 +15,7 @@ import { floorViolations } from '../geom/violations.ts';
 import { openPassages } from '../geom/spatial.ts';
 import { wallFrame } from '../geom/openings.ts';
 import { wallId } from '../geom/wall-graph.ts';
-import { t } from './i18n.ts';
+import { t, tn } from './i18n.ts';
 
 /** The core's default walking space (checkIsland without `clearance`); the unit test holds the two together. */
 export const DEFAULT_WALKING = 1.1;
@@ -186,6 +187,44 @@ export function findings(house: House, a: Assessment = assess(house)): Finding[]
       at: rect ? [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2] : undefined, text: t('{room} has no window.', { room: room.name }) });
   }
   return out;
+}
+
+// ---- layouts that reuse the furniture (#394) ------------------------------------------------------------------
+
+export const thingName = (n: Named): string => n.name ?? typeName(n.type);
+
+/** One problem of the room as it is, named by the things in it. */
+export function layoutProblem(p: RoomProblem, house: House, floorId: string): string {
+  const m = things(house, floorId), what = nameOf(m, p.id);
+  switch (p.check) {
+    case 'doors': return t('{what} is in the way of a door.', { what });
+    case 'seating': return t('{what} has no room to be pulled out.', { what });
+    case 'appliances': return t('{what} has no room to open its door.', { what });
+    case 'windows': return t('{what} stands in front of a window.', { what });
+    case 'overlap': return t('{a} and {b} stand in each other.', { a: what, b: nameOf(m, p.ids.find((i) => i !== p.id) ?? p.id) });
+    case 'wall': return t('{what} stands in a wall.', { what });
+    case 'outside': return t('{what} stands outside the rooms.', { what });
+  }
+}
+
+export interface LayoutWords { why: string; moves: string[]; left: string; notes: string[] }
+/** One suggestion in plain words: why, what moves and how far, what finds no place, what is less good. */
+export function layoutWords(s: LayoutSuggestion, r: { problems: LayoutResult['problems'] }): LayoutWords {
+  const n = r.problems.length, { used, of } = s.reused, moved = used - s.unmoved;
+  const first = !n ? t('The room passes the checks as it is. This is another way to use it.')
+    : s.solves.length === n ? t('Everything passes the checks.') : t('What it uses passes the checks.');
+  const use = used === of ? tn(of, 'Uses the {n} thing that can be moved.', 'Uses all {n} things that can be moved.') : t('Uses {used} of the {of} things that can be moved.', { used, of });
+  const moves = s.moves.map((m) => {
+    const what = m.with.length ? tn(m.with.length, '{what} and {n} thing with it', '{what} and {n} things with it', { what: thingName(m) }) : thingName(m);
+    const deg = Math.round(Math.abs(m.turn)), far = m.by >= 0.005;
+    return deg && far ? t('{what}: {length}, turned {deg}°', { what, length: metres(m.by), deg }) : deg ? t('{what}: turned {deg}°', { what, deg }) : `${what}: ${metres(m.by)}`;
+  });
+  return {
+    why: `${first} ${use} ${tn(moved, '{n} is moved.', '{n} are moved.')}`, moves,
+    left: s.left.length ? t('Left over: {what}. It finds no place here. It stays where it stands in the drawing until you move it.', { what: s.left.map(thingName).join(', ') }) : '',
+    notes: s.notes.map((x) => { const what = x.type ? thingName(x as Named) : ''; return x.note === 'tv' ? t('{what} no longer faces the TV.', { what }) : x.note === 'wall' ? t('{what} stands out from the wall.', { what })
+      : x.note === 'tight' ? t('There is little room in front of {what}.', { what }) : t('There is less than {width} to walk between the doors.', { width: metres(0.6) }); }),
+  };
 }
 
 // ---- alternatives --------------------------------------------------------------------------------------------

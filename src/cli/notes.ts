@@ -3,9 +3,10 @@
 // a Home Assistant to-do list. Home Assistant is reached over REST for exactly two services, todo.get_items and
 // todo.update_item; the token is never printed.
 import { existsSync } from 'node:fs';
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import { registerArg, updateRegister } from '../io/register-file.ts';
 import { loadConfig, type HaConfig, type HaConfigOptions } from '../ha/config.ts';
-import { answerWish, NotesError, openWishes, placeText, todoAnswer, todoNotes, type TodoItem } from '../core/notes.ts';
+import { answerWish, NotesError, openWishes, placeText, todoAnswer, todoNotes, type TodoItem, type Wish } from '../core/notes.ts';
 
 const HELP = `usage: home-studio notes list [--register register.json] [--todo todo.list] [--json]
        home-studio notes done <N> "what was changed" [--register f] [--todo todo.list]
@@ -13,6 +14,8 @@ const HELP = `usage: home-studio notes list [--register register.json] [--todo t
 Wishes in the register (items.<element>.requests, as the viewer saves them without Home Assistant) are numbered
 r1, r2 …; notes in the Home Assistant to-do list named by --todo are numbered 1, 2 … as the card's pins.
 done adds "Agent: <text>" and closes it; ask adds the question and leaves it open for the owner to answer.
+--register also takes a house file or project folder: its private/register.json, register.json or out/register.json
+(the file the editor's Wishes list uses).
 Home Assistant: HA_URL and HA_TOKEN, else the editor's saved settings. Exit 1 I/O or HA, 2 invalid, 4 not found.`;
 
 export interface NotesDeps { fetch?: typeof fetch; config?: HaConfigOptions; ha?: HaConfig | null; print?: (s: string) => void }
@@ -58,6 +61,7 @@ export async function runNotes(argv: string[], deps: NotesDeps = {}): Promise<nu
   const text = words.join(' ');
   if (!cmd || !['list', 'done', 'ask'].includes(cmd) || (cmd === 'list' ? pos.length !== 1 : !n || !text)) { console.error(HELP); return 2; }
   if (!register && !todo) { console.error('notes: name the register (--register register.json) or a to-do list (--todo todo.x)'); return 2; }
+  if (register) register = registerArg(register);
   if (todo && !/^todo\.[a-z0-9_]+$/.test(todo)) { console.error(`notes: --todo must be a to-do entity, e.g. todo.house_model`); return 2; }
   const f = deps.fetch ?? fetch;
   const haConf = (): HaConfig => {
@@ -94,10 +98,9 @@ export async function runNotes(argv: string[], deps: NotesDeps = {}): Promise<nu
     const done = cmd === 'done';
     if (/^r\d+$/.test(n)) {
       if (!register) throw new Fail(2, `${n} is a register wish: name the register with --register`);
-      const { register: next, wish } = answerWish(await readRegister(register), n, text, done);
-      const tmp = `${register}.tmp`;
-      await writeFile(tmp, JSON.stringify(next, null, 1) + '\n');
-      await rename(tmp, register);
+      await readRegister(register);   // says so when there is none or it is not JSON
+      let wish!: Wish;
+      updateRegister(register, (now) => { const a = answerWish(now, n, text, done); wish = a.wish; return a.register; });
       print(json ? JSON.stringify({ version: 1, [cmd]: wish.n, el: wish.el, text: wish.text }) : `${done ? 'done' : 'asked on'}: ${wish.text}`);
       return 0;
     }

@@ -90,7 +90,7 @@ export const USAGE: Record<string, string> = {
   share: `  home-studio share   <house> --out DIR [--single-file] [--name TEXT]  (a read-only 3D view to send: no editing, no private details)`,
   handbook: `  home-studio handbook <house.yaml> -o DIR [--pdf f.pdf] [--copy contractor]  (house handbook, HTML + PDF)`,
   lighting: `  home-studio lighting <house.yaml> [--floor F] [--room R] [--plane 0.8] [--json]  (room lux min/avg/max/uniformity from lamps with lumens, advisory targets)`,
-  feasible: `  home-studio feasible <house.yaml> island --room R --size 2.0x0.9 [--clearance 1.1] | widen-door <opening id> --width 1.0 | --compare altA,altB [--json]  (renovation feasibility, feasible --help)`,
+  feasible: `  home-studio feasible <house.yaml> island --room R --size 2.0x0.9 [--clearance 1.1] | widen-door <opening id> --width 1.0 | layouts --room R [--pick N --write|--keep NAME] | --compare altA,altB [--json]  (renovation feasibility, feasible --help)`,
   cutfill: `  home-studio cutfill <from.yaml> <to.yaml> [--boundary "x,y;..."] [--step M] [--json]  (cut and fill m³, cutfill --help)`,
   ha: `  home-studio ha sync <house.yaml> --from old.json --to new.json [--json]  (renamed/moved/removed/new HA entities, proposed rebinds; ha sync --help)`,
   'place-guide': `  home-studio place-guide <house.yaml> --snapshot f list|next|skip <id>|unskip <id>|place <id> --at x,y [--floor f]  (HA devices not yet in the house, room by room; place-guide --help)`,

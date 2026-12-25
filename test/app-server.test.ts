@@ -42,7 +42,7 @@ test('a request for another name than this computer\'s is refused on every route
   const root = mkdtempSync(join(tmpdir(), 'hs-host-'));
   writeFileSync(join(root, 'house.yaml'), 'house: Made up\nfloors: []\n');
   const routes = ['/examples/made-up/house.yaml', '/api/examples', '/api/palettes?house=made-up', '/api/palettes/template.csv', '/api/project-files?house=made-up',
-    '/api/features', '/build-worker.js', '/library/none.glb', '/card/none.js', '/designer/none.js', '/api/tasks', '/api/annotations?house=made-up', '/api/ha/settings',
+    '/api/features', '/build-worker.js', '/library/none.glb', '/card/none.js', '/designer/none.js', '/api/tasks', '/api/annotations?house=made-up', '/api/wishes?house=made-up', '/api/ha/settings',
     '/api/agent', '/api/library/models', '/api/records?house=made-up', '/api/automations?house=made-up', '/api/alternatives?house=made-up', '/api/alternatives/none?house=made-up', '/api/versions?house=made-up', '/api/place-guide/none'];
   try {
     for (const dev of [false, true]) {

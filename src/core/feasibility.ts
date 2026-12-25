@@ -4,8 +4,8 @@
 // edit system runs, so a caller can stage them or later wrap them as an alternative.
 //
 // Checks: `checkIsland` (a free-standing island with working clearance) and `checkWidenDoor` (a wider opening).
-// The layout checks (door swings, seating, appliances, windows) are in feasibility-checks.ts. Not yet: layouts that reuse
-// existing furniture, structure/load-bearing (see docs/agent-guide.md, "Renovation feasibility").
+// The layout checks (door swings, seating, appliances, windows) are in feasibility-checks.ts, layouts that reuse a
+// room's furniture in layout-suggest.ts. Not yet: structure/load-bearing (see docs/agent-guide.md, "Renovation feasibility").
 import type { Floor, House, P2 } from './spec.ts';
 import { loadHouse, problemText } from './index.ts';
 import { parseOpeningRef } from './edit-ops.ts';
@@ -91,7 +91,7 @@ export interface IslandResult {
 
 interface Obstacle { id: string; kind: string; poly: Poly }
 
-function findRoomRef(house: House, name: string, floorId?: string): { floor: Floor; key: string; roomName: string; geom: RoomGeometry } {
+export function findRoomRef(house: House, name: string, floorId?: string): { floor: Floor; key: string; roomName: string; geom: RoomGeometry } {
   let key = name, fl = floorId;
   if (name.includes('/')) [fl, key] = name.split('/');
   const hits: { floor: Floor; key: string; roomName: string; geom: RoomGeometry }[] = [];

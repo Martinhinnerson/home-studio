@@ -112,7 +112,7 @@ export function askPosition(): Promise<{ position: boolean } | null> {
     const cancel = h('button', { type: 'button' }, t('Cancel'));
     const go = h('button', { type: 'submit', class: 'primary', autofocus: '' }, t('Export'));
     const form = h('form', {}, h('h3', { id: 'pj-export-title' }, t('Export project archive')),
-      h('p', {}, t('The house\'s position on the map, its north direction and the neighbouring buildings are left out, so the file does not say where the house is.')),
+      h('p', {}, t('The house\'s position on the map, its north direction, the survey points and the neighbouring buildings are left out, so the file does not say where the house is.')),
       h('label', { class: 'pj-check' }, include, t('Include the position')),
       h('div', { class: 'pj-acts' }, cancel, go)) as HTMLFormElement;
     const dialog = h('dialog', { class: 'pj-dialog', 'aria-labelledby': 'pj-export-title' }, form) as HTMLDialogElement;

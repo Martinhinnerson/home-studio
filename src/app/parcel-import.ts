@@ -2,16 +2,18 @@
 // on the plan with their area and side lengths before anything changes. The file is read in the page and sent
 // nowhere; only the corners in the house's metres go into the house, as one step of undo.
 import { assertCertainty } from '../core/certainty.ts';
-import { showArea } from '../core/display-units.ts';
+import { showArea, showLength } from '../core/display-units.ts';
 import { HouseDocument } from '../core/document.ts';
 import type { House, P2 } from '../core/spec.ts';
-import { houseFootprints, outlineProblem, signedArea } from '../geom/setbacks.ts';
+import { outlineProblem, signedArea } from '../geom/setbacks.ts';
 import { localCorners, placeProblem, writeImportedParcel } from '../io/parcel-import.ts';
-import { detectUnits, fromSpec, importParcel, parseOutlines, type FileOutline, type Registration, type Units } from '../io/registration.ts';
+import { detectUnits, fromSpec, importParcel, MAX_RESIDUAL, parseOutlines, residualsOf, type FileOutline, type Registration, type Units } from '../io/registration.ts';
 import { askCareful } from './ask-dialog.ts';
 import { refusalWords, type Editor } from './editor.ts';
 import { t, tn } from './i18n.ts';
 import { h } from './panel.ts';
+import { plot } from './parcel-plot.ts';
+import { editSurveyPoints, scaleWords, unitOptions } from './survey-points.ts';
 import { sideText } from './tool-parcel.ts';
 
 const MAX_BYTES = 5_000_000, MAX_CORNERS = 2000, MAX_PARCELS = 500;
@@ -56,16 +58,18 @@ export function bringInParcel(ed: Editor): void {
 
 const problemText = (p: 'degrees' | 'unregistered' | 'misfit'): string =>
   p === 'degrees' ? t('The corners are latitude and longitude, which cannot be placed on the plan. Ask for the file in the survey system, in metres (in Sweden SWEREF 99).')
-    : p === 'unregistered' ? t('The corners are survey coordinates, and the house does not say where its plan lies in that system. It needs a survey registration: at least two points known both on the plan and in the survey, added with “home-studio register” on the command line.')
-      : t('With the house\'s survey points the corners land more than 5 km away. The file is probably in another system or unit than the survey points.');
+    : p === 'unregistered' ? t('The corners are survey coordinates, and the house does not say where its plan lies in that system. Enter at least two survey points: spots known both on the plan and in the survey. Then the line is placed by them.')
+      : t('With the house\'s survey points the corners land more than 5 km away. The file is probably in another system or unit than the survey points, or has north before east.');
 
-function preview(ed: Editor, fileName: string, outlines: FileOutline[]): void {
+/** `was`: the parcel chosen before the survey points were entered. */
+function preview(ed: Editor, fileName: string, outlines: FileOutline[], was = -1): void {
+  if (!ed.doc || ed.alternative !== null) return;
   const house = (): House => ed.doc!.house();
   const registered = house().site.registration;
   let reg: Registration | null = null;
   try { reg = registered ? fromSpec(registered) : null; } catch { return refuse(t('The survey could not be read.')); }
 
-  let chosen = outlines.length === 1 ? 0 : -1;
+  let chosen = outlines.length === 1 ? 0 : was;
   let units: Units | null = null;       // the person's choice; else read from the size of the outline
   const unitsOf = (o: FileOutline): Units => reg?.units ?? units ?? detectUnits(o.points).units;
 
@@ -75,7 +79,7 @@ function preview(ed: Editor, fileName: string, outlines: FileOutline[]): void {
     pick.append(h('option', { value: String(i) }, `${o.name ?? t('Parcel {n}', { n: i + 1 })}${size}`));
   });
   pick.value = String(chosen);
-  const unit = h('select', { id: 'parcel-units' }, ...(['m', 'mm', 'cm', 'ft'] as const).map((u) => h('option', { value: u }, { m: t('Metres'), mm: t('Millimetres'), cm: t('Centimetres'), ft: t('Feet') }[u]))) as HTMLSelectElement;
+  const unit = h('select', { id: 'parcel-units' }, ...unitOptions()) as HTMLSelectElement;
   const replace = h('input', { type: 'checkbox', id: 'parcel-overwrite' }) as HTMLInputElement;
   const body = h('div', { 'data-parcel-preview': '' });
   const cancel = h('button', { type: 'button', 'data-ask': 'cancel' }, t('Cancel'));
@@ -94,11 +98,22 @@ function preview(ed: Editor, fileName: string, outlines: FileOutline[]): void {
     go.textContent = had ? t('Replace the line') : t('Add the line');
     go.disabled = true;
     const alert = (text: string) => body.append(h('p', { role: 'alert', 'data-parcel-problem': '' }, text));
-    const o = outlines[chosen];
+    // the points are entered in a dialog of their own; then this one is back with the same file
+    const points = (o: FileOutline, text: string) => {
+      const b = h('button', { type: 'button', 'data-parcel-points': '' }, text) as HTMLButtonElement;
+      b.onclick = () => { dialog.close(); editSurveyPoints(ed, { units: unitsOf(o), done: () => preview(ed, fileName, outlines, chosen) }); };
+      body.append(b);
+    };
+    // when no parcel of the file can be placed yet, that is said before one is chosen
+    const o = outlines[chosen] ?? (outlines.every((x) => placeProblem(x.points, reg, unitsOf(x)) === 'unregistered') ? outlines[0] : undefined);
     if (o) unit.value = unitsOf(o);
     if (!o) { body.append(plot(house(), outlines.filter((x) => !placeProblem(x.points, reg, unitsOf(x))).map((x) => localCorners(x.points, reg, unitsOf(x))), null)); return; }
     const problem = placeProblem(o.points, reg, unitsOf(o));
-    if (problem) return alert(problemText(problem));
+    if (problem) {
+      alert(problemText(problem));
+      if (problem !== 'degrees') points(o, reg ? t('Survey points…') : t('Enter the survey points…'));
+      return;
+    }
     const why = outlineProblem(localCorners(o.points, reg, unitsOf(o)));
     if (why) return alert(why === 'crosses itself' ? t('The outline crosses itself.') : t('The outline has no area.'));
 
@@ -115,7 +130,13 @@ function preview(ed: Editor, fileName: string, outlines: FileOutline[]): void {
     body.append(h('p', { 'data-parcel-replaces': '' }, had ? t('It replaces the property line you have (area {area}, dashed). Setbacks stay.', { area: areaText(had.outline) })
       : t('The house has no property line yet. No setback is set on the new one.')));
     const note = (text: string) => body.append(h('p', { class: 'parcel-note' }, text));
-    if (reg) note(t('Placed with the house\'s survey points.'));
+    if (reg) {
+      const off = Math.max(...residualsOf(reg)), size = scaleWords(reg);
+      if (off > MAX_RESIDUAL) alert(t('The survey points do not agree: the line may lie {length} wrong or more.', { length: showLength(off, (m) => `${m.toFixed(2)} m`) }));
+      note(t('Placed with the house\'s survey points.'));
+      if (size) note(size);
+      points(o, t('Survey points…'));
+    }
     else note(t('The coordinates are taken as positions on this plan, measured from its origin. Check that the line lies where it should.'));
     if (moved) {
       body.append(h('label', { class: 'parcel-check' }, replace, tn(moved, 'Also replace the corner you have moved by hand', 'Also replace the {n} corners you have moved by hand')));
@@ -158,37 +179,3 @@ function preview(ed: Editor, fileName: string, outlines: FileOutline[]): void {
 }
 
 const areaText = (ring: P2[]) => showArea(Math.abs(signedArea(ring)), (a) => `${Math.round(a)} m²`);
-
-/** The plot from above, north as on the plan: buildings, the line there is (dashed) and the file's line or lines. */
-function plot(house: House, rings: P2[][], old: P2[] | null): SVGSVGElement {
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  const buildings = houseFootprints(house).map((f) => f.poly ?? []).filter((p) => p.length > 2);
-  const all = [...rings.flat(), ...(old ?? []), ...buildings.flat()];
-  if (!all.length) return svg;
-  const x0 = Math.min(...all.map((p) => p[0])), x1 = Math.max(...all.map((p) => p[0]));
-  const y0 = Math.min(...all.map((p) => p[1])), y1 = Math.max(...all.map((p) => p[1]));
-  const size = Math.max(x1 - x0, y1 - y0) || 1, pad = size * 0.08;
-  svg.setAttribute('viewBox', `${x0 - pad} ${-y1 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`);
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', t('The property line on the plot'));
-  const shape = (ring: P2[], cls: string) => {
-    const path = document.createElementNS(NS, 'path');
-    path.setAttribute('d', `M${ring.map((p) => `${p[0]} ${-p[1]}`).join('L')}Z`);
-    path.setAttribute('class', cls);
-    svg.append(path);
-  };
-  for (const b of buildings) shape(b, 'house');
-  if (old) shape(old, 'old');
-  for (const ring of rings) shape(ring, 'new');
-  // side numbers, as in the list under the drawing
-  if (rings.length === 1 && rings[0]!.length <= 30) rings[0]!.forEach((a, i, ring) => {
-    const b = ring[(i + 1) % ring.length]!, text = document.createElementNS(NS, 'text');
-    text.setAttribute('x', String((a[0] + b[0]) / 2));
-    text.setAttribute('y', String(-(a[1] + b[1]) / 2));
-    text.setAttribute('font-size', String(size * 0.055));
-    text.textContent = String(i + 1);
-    svg.append(text);
-  });
-  return svg;
-}

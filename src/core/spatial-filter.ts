@@ -68,7 +68,7 @@ export const OUTDOOR_LAMPS = ['lantern', 'bollard', 'string', 'spot'];
 export const DECORATIVE_LAMPS = ['string'];
 const sensorKinds = (text: string) => SENSOR_TYPES.filter(([re]) => re.test(text)).map(([, k]) => k);
 
-function rawWallEnds(w: any): [P2, P2] | null {
+export function rawWallEnds(w: any): [P2, P2] | null {
   if (Array.isArray(w) && w.length >= 4) return [[+w[0], +w[1]], [+w[2], +w[3]]];
   if (w && Array.isArray(w.from) && Array.isArray(w.to)) return [[+w.from[0], +w.from[1]], [+w.to[0], +w.to[1]]];
   return null;

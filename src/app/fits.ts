@@ -29,13 +29,15 @@ import { byRef } from './selection-actions.ts';
 import { refOf } from './selection-set.ts';
 
 const disclaimer = () => h('p', { class: 'fits-note' }, t('Geometric checks only: not building regulations or structural advice.'));
-const readText = (text: string): House => loadHouse(text, { lenient: true }).house;
+/** Beside suggested layouts, which people may take for more than they are (#394). */
+const limits = () => h('p', { class: 'fits-note' }, t('It goes by the measurements in the drawing. It does not know which walls carry load, or the building rules.'));
+export const readText = (text: string): House => loadHouse(text, { lenient: true }).house;
 
 // ---- what is drawn on the plan -------------------------------------------------------------------------------
 
-const BLUE = '#1769e0', RED = '#d32f2f', GREY = '#6b7771';
+export const BLUE = '#1769e0', RED = '#d32f2f', GREY = '#6b7771';
 
-function line(points: P2[], z: number, color: string, o: { width?: number; dashed?: boolean; closed?: boolean } = {}): THREE.Object3D {
+export function line(points: P2[], z: number, color: string, o: { width?: number; dashed?: boolean; closed?: boolean } = {}): THREE.Object3D {
   const pts = o.closed ? [...points, points[0]!] : points;
   const geometry = new LineGeometry().setPositions(pts.flatMap((p) => [p[0], p[1], z]));
   const material = new LineMaterial({ color, linewidth: o.width ?? 2, dashed: !!o.dashed, dashSize: 0.12, gapSize: 0.08, depthTest: false, depthWrite: false, transparent: true, toneMapped: false });
@@ -43,7 +45,7 @@ function line(points: P2[], z: number, color: string, o: { width?: number; dashe
   l.computeLineDistances();
   return l;
 }
-const fill = (poly: Poly, z: number, color: string, opacity: number): THREE.Object3D => {
+export const fill = (poly: Poly, z: number, color: string, opacity: number): THREE.Object3D => {
   const mesh = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, y)))),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
   mesh.position.z = z;
@@ -54,27 +56,28 @@ const inTheWay = (g: THREE.Group, z: number, m: Map<string, Thing>, ids: string[
   for (const id of ids) for (const p of m.get(id)?.polys ?? []) g.add(fill(p, z, RED, 0.28), line(p, z, RED, { width: 3, closed: true }));
 };
 
-function show(ed: Editor, group: THREE.Group | null): void {
+export function show(ed: Editor, group: THREE.Group | null): void {
   ed.overlay.clearLabels('fits:');
   ed.overlay.set('fits', group);
 }
 
 // ---- the card ------------------------------------------------------------------------------------------------
 
-interface Card { body: HTMLElement; out: HTMLElement; close: () => void }
+export interface Card { root: HTMLElement; body: HTMLElement; out: HTMLElement; close: () => void }
 let current: Card | null = null;
+export const isOpen = (c: Card): boolean => current === c;
 
 /** A small floating panel for one question about the selected thing. It goes when the selection or the house changes. */
-function card(ed: Editor, kind: string, title: string, closing?: () => void): Card {
+export function card(ed: Editor, kind: string, title: string, closing?: () => void): Card {
   current?.close();
   const anchor = ed.selection ? refOf(ed.selection) : '', revision = ed.revision;
   const x = h('button', { type: 'button', class: 'fits-close', 'aria-label': t('Close') }, '×');
   const body = h('div', { class: 'fits-fields' }), out = h('div', { class: 'fits-out', 'aria-live': 'polite' });
   const root = h('div', { id: 'fits', role: 'dialog', 'aria-label': title, 'data-kind': kind, tabindex: '-1' },
-    h('header', {}, h('h3', {}, title), x), h('div', { class: 'fits-scroll' }, body, out, disclaimer()));
-  const watch = () => { if (ed.revision !== revision || !ed.selection || refOf(ed.selection) !== anchor) c.close(); };
+    h('header', {}, h('h3', {}, title), x), h('div', { class: 'fits-scroll' }, body, out, kind === 'layouts' ? limits() : disclaimer()));
+  const watch = () => { if (ed.revision !== revision || ed.alternative !== null || !ed.selection || refOf(ed.selection) !== anchor) c.close(); };
   const c: Card = {
-    body, out,
+    root, body, out,
     close: () => {
       if (current !== c) return;
       current = null;
@@ -103,7 +106,7 @@ function field(label: string, name: string, value: number, min: number, commit: 
   return h('div', { class: 'fits-row' }, l, h('div', {}, ...f.nodes));
 }
 
-const button = (text: string, act: string, fn: () => void, primary = false): HTMLButtonElement => {
+export const button = (text: string, act: string, fn: () => void, primary = false): HTMLButtonElement => {
   const b = h('button', { type: 'button', 'data-act': act, ...(primary ? { class: 'on' } : {}) }, text) as HTMLButtonElement;
   b.onclick = fn;
   return b;

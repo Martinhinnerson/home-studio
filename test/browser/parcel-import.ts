@@ -1,6 +1,7 @@
 // #653: "Bring in from a file…" for the property line. The file is shown on the plan with its area and sides before
 // anything changes; cancel; one undo step; several parcels; a confirmed line; files that cannot be placed or read; a
-// registered house; and no request leaves the page. At 1440 px, and at 390 px in Swedish, feet and dark. Invented
+// registered house; the survey points, entered from the file's dialog and in the House tab (#655): picked on the
+// plan, by mouse, finger and keyboard, checked, changed, removed; and no request leaves the page. At 1440 px, and at 390 px in Swedish, feet and dark. Invented
 // coordinates. Run with bun test/browser/parcel-import.ts. Screenshots: PARCEL_SHOTS.
 import { strict as assert } from 'node:assert';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -8,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, track } from './guard.ts';
 
-deadline(200000);
+deadline(280000);
 const dir = await mkdtemp(join(tmpdir(), 'parcel-import-'));
 track(() => rm(dir, { recursive: true, force: true }));
 const shots = process.env.PARCEL_SHOTS ?? join(dir, 'shots');
@@ -136,7 +137,7 @@ try {
 
     // ---- what cannot be placed or read --------------------------------------------------------------------
     for (const [name, content, words] of [
-      ['survey.csv', SURVEY, /home-studio register/],
+      ['survey.csv', SURVEY, phone ? /minst två inmätta punkter/ : /at least two survey points/],
       ['degrees.geojson', JSON.stringify({ type: 'Polygon', coordinates: [[[15.001, 59.001], [15.002, 59.001], [15.002, 59.002], [15.001, 59.001]]] }), /SWEREF 99/],
     ] as const) {
       await give(name, content);
@@ -162,6 +163,138 @@ try {
     // the House tab offers it too
     await byScript('[data-tool=select]');
     assert.ok(await page.locator('[data-parcel-act=import]').count() >= 1, 'in the House tab');
+
+    // ---- the survey points, entered from the file's dialog -----------------------------------------------
+    const points = () => page.evaluate(() => (window as any).studio.ed.raw.site?.registration ?? null);
+    const field = (i: number, k: string) => page.locator(`dialog[open] [data-survey-point="${i}"] [data-survey=${k}]`);
+    const trouble = () => page.locator('dialog[open] [data-survey-trouble]').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.surveyTrouble));
+    /** Where a spot of the house is on the screen. */
+    const onScreen = (x: number, y: number) => page.evaluate(([px, py]) => {
+      const { vp } = (window as any).studio, r = vp.renderer.domElement.getBoundingClientRect(), [a, b] = vp.toScreen([px, py, vp.floorZ()]);
+      return { x: r.left + a, y: r.top + b };
+    }, [x, y] as const);
+    /** Picks a spot, a little beside a corner. */
+    const pick = async (i: number, x: number, y: number) => {
+      await field(i, 'pick').click();
+      await page.waitForSelector('.geo-pick');
+      assert.equal(await page.locator('dialog[open]').count(), 0, 'the plan is free');
+      await page.waitForTimeout(400);       // the sheet has moved aside
+      const at = await onScreen(x, y);
+      if (phone) await page.touchscreen.tap(at.x + 5, at.y - 5); else await page.mouse.click(at.x + 5, at.y - 5);
+      await page.waitForSelector('dialog[open]');
+      assert.equal(await page.locator('.geo-pick').count(), 0);
+    };
+    await open(HOUSE);
+    const clean = await page.evaluate(() => (window as any).studio.ed.doc.toString());
+    await give('survey.csv', SURVEY);
+    await page.click('dialog[open] [data-parcel-points]');
+    await page.waitForSelector('dialog.survey-points[open]');
+    assert.equal(await page.locator('dialog[open]').count(), 1);
+    assert.ok(await ok.isDisabled(), 'two points are needed');
+    // cancelled: the file is still there, and nothing in the house
+    await byScript('dialog[open] [data-ask=cancel]');
+    await page.waitForSelector('dialog[open] [data-parcel-points]');
+    await page.click('dialog[open] [data-parcel-points]');
+    // the outer corners of the walls, which the pick takes
+    const [x0, y0, x1, y1] = await page.evaluate(() => {
+      const w = (window as any).studio.ed.house.floors[0].walls.map((k: any) => k.rect);
+      return [Math.min(...w.map((q: any) => q[0])), Math.min(...w.map((q: any) => q[1])), Math.max(...w.map((q: any) => q[2])), Math.max(...w.map((q: any) => q[3]))] as [number, number, number, number];
+    });
+    await pick(0, x0, y0);
+    assert.ok(await field(0, 'e').evaluate((e) => e === document.activeElement), 'on to the coordinates');
+    // a pair fills both fields; Escape in the pick comes back with what was typed
+    await field(0, 'e').fill(`${500100 + x0}, ${6500200 + y0}`);
+    await field(0, 'e').press('Tab');
+    assert.equal(await field(0, 'n').inputValue(), String(6500200 + y0));
+    await field(1, 'pick').click();
+    await page.waitForSelector('.geo-pick');
+    await page.waitForTimeout(400);
+    await shot('survey-pick');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[open]');
+    assert.equal(await field(0, 'n').inputValue(), String(6500200 + y0));
+    assert.equal(await field(1, 'x').inputValue(), '');
+    // the keyboard: step to a corner and take it
+    await field(1, 'pick').press('Enter');
+    await page.waitForSelector('.geo-pick');
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('ArrowRight');
+      const at = await onScreen(x1, y0), dot = page.locator('.geo-pick-marks .at');
+      const box = (await dot.boundingBox())!;
+      if (Math.hypot(box.x + box.width / 2 - at.x, box.y + box.height / 2 - at.y) < 3) break;
+    }
+    await shot('survey-corner');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('dialog[open]');
+    // swapped, as in many Swedish lists, and put right
+    await field(1, 'e').fill(String(6500200 + y0));
+    await field(1, 'n').fill(String(500100 + x1));
+    assert.deepEqual(await trouble(), ['swapped']);
+    await shot('survey-swapped');
+    await page.click('dialog[open] [data-survey-swap]');
+    assert.deepEqual(await trouble(), []);
+    assert.equal(await field(1, 'e').inputValue(), String(500100 + x1));
+    // a third point that does not agree, then one that does
+    await page.click('dialog[open] [data-survey-add]');
+    await pick(2, x1, y1);
+    await field(2, 'e').fill(String(500103 + x1));
+    await field(2, 'n').fill(String(6500200 + y1));
+    assert.deepEqual(await trouble(), ['odd']);
+    assert.match(await page.locator('dialog[open] [data-survey-off]').last().innerText(), /\d/);
+    assert.ok(await fits(), 'the points fit the screen');
+    await page.locator('dialog[open] [data-survey-trouble]').scrollIntoViewIfNeeded();
+    await shot('survey-odd');
+    await field(2, 'e').fill(String(500100 + x1));
+    assert.deepEqual(await trouble(), []);
+    assert.equal(await page.locator('dialog[open] [data-survey-fit]').count(), 1);
+    assert.equal(await page.locator('dialog[open] svg circle').count(), 3);
+    await page.locator('dialog[open] [data-survey-fit]').scrollIntoViewIfNeeded();
+    await shot('survey-good');
+    assert.equal(await points(), null, 'nothing is written before Save');
+    await ok.click();
+    // the same file goes on, now placed
+    await page.waitForSelector('dialog[open] [data-parcel-area]');
+    assert.equal((await points()).controls.length, 3);
+    assert.equal((await points()).rigid, true, 'the house and the line keep their sizes');
+    await shot('survey-placed');
+    await ok.click();
+    assert.deepEqual((await parcel()).outline, [[-10, -10], [20, -10], [20, 20], [-10, 20]]);
+    await byScript('#undo');
+    assert.equal(await parcel(), null, 'one step for the line');
+    assert.equal((await points()).controls.length, 3);
+    await byScript('#undo');
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.doc.toString()), clean, 'one step for the points');
+    await byScript('#redo');
+
+    // ---- and seen, changed and removed in the House tab ------------------------------------------------------
+    await byScript('[data-tool=select]');
+    await page.waitForFunction(() => /3/.test(document.querySelector('[data-survey-summary]')?.textContent ?? ''));
+    await byScript('#panel-tabs [data-tab=house]');
+    await page.locator('[data-parcel-act=points]').first().evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await shot('survey-house-tab');
+    const tab = async () => { await byScript('[data-parcel-act=points]'); await page.waitForSelector('dialog.survey-points[open]'); };
+    await tab();
+    await page.locator('dialog[open] [data-survey-remove]').first().click();
+    await cancel();
+    assert.equal((await points()).controls.length, 3, 'cancel changes nothing');
+    await tab();
+    await page.locator('dialog[open] [data-survey-remove]').first().click();
+    await ok.click();
+    assert.equal((await points()).controls.length, 2);
+    await tab();
+    for (let i = 0; i < 2; i++) await page.locator('dialog[open] [data-survey-remove]').first().click();
+    await ok.click();
+    assert.equal(await points(), null);
+    await byScript('#undo');
+    assert.equal((await points()).controls.length, 2, 'one step');
+
+    // ---- not while a design alternative is shown: the pick ends, and nothing of the house stays over it ---------
+    await tab();
+    await field(0, 'pick').click();
+    await page.waitForSelector('.geo-pick');
+    await page.evaluate(async () => { const { ed } = (window as any).studio; await ed.showAlternative('Other', ed.doc.toString()); });
+    assert.equal(await page.locator('.geo-pick, dialog[open], .geo-pick-marks circle').count(), 0);
+    assert.equal(await page.locator('[data-parcel-act=points]').count(), 0);
     await context.close();
   }
   assert.deepEqual(errors, []);

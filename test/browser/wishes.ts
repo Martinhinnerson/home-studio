@@ -1,0 +1,120 @@
+// Browser check of the Wishes list (#396): bun test/browser/wishes.ts (installed Chrome or CHROME_PATH).
+// A made-up register beside a copy of the small villa: the open wishes show what they are about, a click selects the
+// thing on the plan (or says it is gone); reply, done and undo write the file; a change made meanwhile is not written
+// over; a wish is added for the selected room; Swedish, dark, on a phone.
+import { strict as assert } from 'node:assert';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { chromium, serveEditor } from './guard.ts';
+
+const dir = mkdtempSync(join(tmpdir(), 'wishes-browser-')), file = join(dir, 'register.json');
+cpSync(join(import.meta.dir, '../../examples/small-villa/house.yaml'), join(dir, 'house.yaml'));
+const open = (text: string, more: object = {}) => ({ text, created: '2026-12-20T10:00', status: 'open', ...more });
+writeFileSync(file, JSON.stringify({ version: 1, custom: { kept: true }, items: {
+  'door:front-door': { requests: [open('The door is black with a glass strip', { flag: 7 })] },
+  'door:gone': { requests: [open('<img src=x onerror="window.__bad=1">')] },
+  'floor:ground:kitchen': { props: { Paint: 'white' }, requests: [open('A darker floor', { replies: ['Agent: how dark?'] })] },
+  'window:ground:kitchen:e1': { requests: [open('Wider window')] },
+} }, null, 1));
+const read = () => JSON.parse(readFileSync(file, 'utf8'));
+const shots = process.env.SHOTS;
+if (shots) mkdirSync(shots, { recursive: true });
+
+const server = serveEditor(() => new Map([['villa', dir]]), 0, true, join(dir, 'tasks'));
+const errors: string[] = [];
+const browser = await chromium.launch({
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
+  args: ['--enable-unsafe-swiftshader'],
+}).catch(e => { server.stop(true); throw e; });
+try {
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  // 409: the stale change below; 503: the panel asking a server without Home Assistant for entities
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/409|503/.test(m.text())) errors.push(m.text()); });
+  await page.goto(`${server.url}?example=villa&view=plan`);
+  await page.waitForFunction(() => (window as any).studio?.ed.ready);
+  await page.click('#tasks-button');
+  await page.click('.wishes summary');
+  await page.waitForSelector('.wish');
+  const rows = page.locator('.wish'), row = (text: string) => rows.filter({ hasText: text });
+  const selection = () => page.evaluate(() => { const s = (window as any).studio.ed.selection; return s ? [s.kind, s.src ?? s.uid ?? `${s.wall}#${s.index}`] : null; });
+  assert.equal(await page.textContent('.wishes summary'), 'Wishes (4)');
+  assert.match(await row('glass strip').textContent() ?? '', /Front door · Ground floor · 2026-12-20 10:00/);
+  assert.match(await row('darker floor').textContent() ?? '', /(?<!Floor )Kitchen and dining · Ground floor.*Agent: how dark\?/);
+  assert.match(await row('onerror').textContent() ?? '', /Not found in the house: door:gone/);
+  assert.equal(await page.evaluate(() => (window as any).__bad), undefined);
+
+  await row('glass strip').locator('.wish-what').click();
+  assert.deepEqual(await selection(), ['opening', 'ground.walls[4]#0']);
+  await row('darker floor').locator('.wish-what').click();
+  assert.equal((await selection())?.[0], 'room');
+  await row('Wider window').locator('.wish-what').click();
+  assert.match(String((await selection())?.[1]), /^ground\.walls\[3\]#\d$/);
+  await row('onerror').locator('.wish-what').click();
+  assert.match(await page.textContent('.wish-message') ?? '', /Not found in the house/);
+
+  // reply, tick off, undo
+  await row('glass strip').locator('button:text("Reply")').click();
+  await page.fill('.wish textarea', 'Left or right of the handle?');
+  await page.click('.wish button:text("Send")');
+  await page.waitForSelector('.wish-reply:text("Left or right of the handle?")');
+  assert.deepEqual(read().items['door:front-door'].requests[0].replies, ['Left or right of the handle?']);
+  await row('glass strip').locator('button:text("Done")').click();
+  await page.waitForFunction(() => document.querySelectorAll('.wish').length === 3);
+  assert.equal(read().items['door:front-door'].requests[0].status, 'done');
+  await page.click('.wish-message button:text("Undo")');
+  await page.waitForFunction(() => document.querySelectorAll('.wish').length === 4);
+  assert.deepEqual(read().items['door:front-door'].requests[0], open('The door is black with a glass strip', { flag: 7, replies: ['Left or right of the handle?'] }));
+  assert.deepEqual(read().custom, { kept: true });
+
+  // changed outside meanwhile: not written over, and the latest is shown
+  const outside = read();
+  outside.items['floor:ground:kitchen'].requests[0].replies.push('Agent: oak?');
+  writeFileSync(file, JSON.stringify(outside));
+  await row('darker floor').locator('button:text("Done")').click();
+  await page.waitForSelector('.wish-reply:text("Agent: oak?")');
+  assert.match(await page.textContent('.wish-message') ?? '', /changed somewhere else/);
+  assert.equal(read().items['floor:ground:kitchen'].requests[0].status, 'open');
+
+  // add one for the selected room
+  await row('darker floor').locator('.wish-what').click();
+  assert.match(await page.textContent('.wish-add label') ?? '', /New wish for .*Kitchen and dining/);
+  await page.fill('#wish-new', 'A shelf by the window');
+  await page.click('.wish-add button');
+  await page.waitForFunction(() => document.querySelectorAll('.wish').length === 5);
+  const added = read().items['floor:ground:kitchen'];
+  assert.equal(added.requests[1].text, 'A shelf by the window');
+  assert.equal(added.requests[1].status, 'open');
+  assert.equal(added.requests[1].at.length, 3);
+  assert.deepEqual(added.props, { Paint: 'white' });
+  if (shots) await page.screenshot({ path: join(shots, 'wishes-desktop.png') });
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.history.canUndo), false, 'the house is not edited');
+
+  // File > Wishes… opens the drawer on the list
+  await page.click('#tasks-drawer .task-close');
+  await page.click('#file-button');
+  await page.click('#menu-wishes');
+  await page.waitForSelector('#tasks-drawer:not(.hidden) .wishes[open] .wish');
+
+  // Swedish, dark, on a phone: nothing wider than the drawer, and a click closes it to show the thing
+  await page.evaluate(() => { localStorage.setItem('home-studio:language', 'sv'); localStorage.setItem('home-studio:theme', 'dark'); });
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.reload();
+  await page.waitForFunction(() => (window as any).studio?.ed.ready);
+  await page.waitForSelector('#tasks-drawer:not(.hidden)', { state: 'attached' }).catch(() => {});
+  if (!await page.locator('#tasks-drawer:not(.hidden)').count()) await page.evaluate(() => (document.getElementById('tasks-button') as HTMLButtonElement).click());
+  await page.waitForSelector('.wishes[open] .wish');
+  assert.match(await page.textContent('.wishes summary') ?? '', /Önskemål \(5\)/);
+  assert.equal(await page.evaluate(() => { const d = document.getElementById('tasks-drawer')!; return d.scrollWidth <= d.clientWidth; }), true);
+  if (shots) await page.screenshot({ path: join(shots, 'wishes-phone-sv-dark.png') });
+  await row('glass strip').locator('.wish-what').click();
+  await page.waitForSelector('#tasks-drawer.hidden', { state: 'attached' });
+  assert.equal((await selection())?.[0], 'opening');
+  assert.deepEqual(errors, []);
+  console.log('wishes: ok');
+} finally {
+  await browser.close();
+  server.stop(true);
+  rmSync(dir, { recursive: true, force: true });
+}

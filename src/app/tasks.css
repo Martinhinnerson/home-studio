@@ -39,3 +39,18 @@
 .annotation-row small { color: var(--muted); }
 .annotation-row.done { opacity: .6; }
 .annotation-row.gone small { color: #9c381e; }
+
+/* Wishes (#396) */
+#tasks-drawer .wishes { display: block; flex: none; padding-bottom: 8px; border-bottom: 1px solid var(--line, #d9dcd6); }
+#tasks-drawer .wishes[hidden], #tasks-drawer .wishes [hidden] { display: none; }
+.wishes summary { font-weight: 650; cursor: pointer; }
+.wishes p { margin: 6px 0; font-size: 12px; }
+.wish-list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
+.wish { display: grid; gap: 4px; padding: 6px; border: 1px solid var(--line, #d9dcd6); border-radius: 6px; }
+#tasks-drawer .wish-what { display: grid; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wish-what small { color: var(--muted); }
+.wish.gone .wish-what small { font-style: italic; }
+.wish-reply { border-left: 2px solid var(--line, #d9dcd6); padding-left: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wish-actions, .wish-message { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wish-add { display: grid; gap: 4px; }
+.wish-add button { justify-self: start; }

@@ -119,6 +119,9 @@ export function looseToProject(name: string, house: string, files: Map<string, U
   const td = new TextDecoder(), te = new TextEncoder();
   const side = new Map<string, string>();   // loose relative path (or folder prefix, ending /) -> project path
   for (const k of SIDE_FILES) side.set(norm(lp[k]), norm(fp[k]));
+  // wishes (#396): the one in use (registerOf) becomes the project's; an old one in out/ beside it is kept, not lost
+  side.set('register.json', 'private/register.json');
+  side.set('out/register.json', files.has(dir + 'register.json') ? 'private/register-out.json' : 'private/register.json');
   const dirs = SIDE_DIRS.map((k) => [norm(lp[k]) + '/', norm(fp[k]) + '/'] as const);
   const altsLoose = norm(lp.alts) + '/';
   const assets = new Map<string, Uint8Array>(), extra: [string, Uint8Array][] = [], alts: [string, Uint8Array][] = [];

@@ -20,9 +20,11 @@ cd home-studio && bun install && bun run dev    # needs Bun 1.5 or later
 - **Draw** straight and curved walls, rooms, doors, windows, stairs and roofs, in plan, in 3D or side by side, in metres or feet and inches.
 - **Start from what you have**: a picture of the plan that the editor suggests walls and doors from, a RoomPlan scan, or a Live Home 3D project (`.lhzd`).
 - **Furnish** from a built-in library or with your own 3D models, and paint walls, floors and items.
-- **Shape the plot** with paths, fences, lawns, decks, ponds, sloping terrain and more buildings. Draw the property line or bring it in from a file, and see what stands too close to it.
+- **Shape the plot** with paths, fences, lawns, decks, ponds, sloping terrain and more buildings. Draw the property line or bring it in from a file, also one in survey coordinates such as SWEREF 99, and see what stands too close to it.
+- **Suggest layouts** for a room with the furniture it already has: up to three ways that keep doors, windows and chairs free. It goes by the measurements, not by load-bearing walls or building rules.
 - **Keep other designs** of the house as alternatives: show, compare and choose one, and undo it if you change your mind.
 - **Note what is in the walls**: wires, pipes and studs, and what is behind a spot before you drill.
+- **Keep the household's wishes**: what someone wants for a room or a thing, listed in the editor (run on your computer), shown on the plan, answered and ticked off.
 - **See it at any hour** in Render, with simulated sun, weather and lamps.
 - **Export** drawings as PDF, SVG, PNG or DXF, and the model as GLB or IFC for other 3D and BIM tools.
 - **Share a view** as one file that opens in a web browser: a read-only 3D view for a partner, a carpenter or an estate agent, without private details. To send a link instead, put the file on a web host that lets other sites read it (CORS); the link is then `https://martinhinnerson.github.io/home-studio/view.html#view=https://example.com/house-view.html`.

@@ -44,6 +44,9 @@ const APPLIANCE: [RegExp, (w: number) => number][] = [
 const NOT_HABITABLE = /bath|wc|toilet|shower|hall|corridor|entr|lobby|stor|closet|wardrobe|utility|laundry|garage|cellar|basement|boiler|pantry|stair|sauna|porch|balcon|terrace|tech|badrum|dusch|förråd|tvätt|klädkammare|kapprum|pannrum|trapp|groventr|garderob/i;
 export const isHabitable = (key: string, name: string) => !NOT_HABITABLE.test(key) && !NOT_HABITABLE.test(name);
 
+/** Room to pull a chair out, metres; the strip in front of a window and the share of it that may be covered. */
+export const PULL_OUT = 0.75, WINDOW_REACH = 0.3, WINDOW_COVER = 0.25;
+
 interface Ob { id: string; kind: string; poly: Poly; z0?: number }
 /** What reaches into the zone, deepest first: one hit per obstacle id (a U-shaped sofa is several pieces, #529). */
 const hitsOf = (zone: Poly, obs: Ob[], skip: (o: Ob) => boolean = () => false): Hit[] => {
@@ -116,11 +119,13 @@ export function doorConflicts(floor: Floor, sc: FloorScene = floorScene(floor, {
   return [...best.values()];
 }
 
-function seatConflicts(sc: FloorScene, pullOut: number): SeatConflict[] {
-  const out: SeatConflict[] = [];
-  const seats = sc.bodies.filter(b => standing(b) && SEAT.test(b.type)), surfaces = sc.bodies.filter(b => standing(b) && SURFACE.test(b.type));
-  const obs: Ob[] = [...walls(sc), ...sc.bodies.filter(b => standing(b) && b.z0 < 0.5 && !SEAT.test(b.type)).flatMap(b => piecesOf(b)),
-    ...sc.doors.map(z => ({ id: `${z.id}:swing`, kind: 'door-swing', poly: z.swing }))];
+/** A strip of floor that must stay free: behind a seat at a table, or in front of an appliance's door. */
+export interface KeepClear { id: string; /** the table or desk a seat is at */ at?: string; type: string; zone: Poly; from: P2; dir: P2; need: number }
+
+/** The room each seat at a table, desk, island or counter needs to be pulled out. */
+export function seatZones(bodies: readonly Body[], pullOut = PULL_OUT): KeepClear[] {
+  const out: KeepClear[] = [];
+  const seats = bodies.filter(b => standing(b) && SEAT.test(b.type)), surfaces = bodies.filter(b => standing(b) && SURFACE.test(b.type));
   for (const s of seats) {
     // the surface it belongs to: the nearest one within 0.35 m
     let at: Body | undefined, edge: P2 | undefined, gap = Infinity, piece: Poly | undefined;
@@ -134,27 +139,65 @@ function seatConflicts(sc: FloorScene, pullOut: number): SeatConflict[] {
     const len = Math.hypot(dir[0], dir[1]);
     if (len < 1e-6) continue;
     dir = [dir[0] / len, dir[1] / len];
-    const start: P2 = insidePoly(piece, s.at) ? s.at : [s.at[0] - dir[0] * len, s.at[1] - dir[1] * len];   // the table edge in line with the seat
-    const zone = strip(start, dir, Math.min(s.size[0], s.size[1]), pullOut);
-    const by = hitsOf(zone, obs, o => o.id === at!.id);
-    if (by.length) out.push({ seat: s.id, at: at.id, need: pullOut, free: freeAlong(zone, start, dir, pullOut, by, obs), by });
+    const from: P2 = insidePoly(piece, s.at) ? s.at : [s.at[0] - dir[0] * len, s.at[1] - dir[1] * len];   // the table edge in line with the seat
+    out.push({ id: s.id, at: at.id, type: s.type, zone: strip(from, dir, Math.min(s.size[0], s.size[1]), pullOut), from, dir, need: pullOut });
   }
   return out;
 }
+/** Whether a body can be in a seat's way: other seats are pushed aside, and what starts at 0.5 m is above a knee. */
+export const blocksSeat = (b: Body): boolean => standing(b) && b.z0 < 0.5 && !SEAT.test(b.type);
+
+function seatConflicts(sc: FloorScene, pullOut: number): SeatConflict[] {
+  const obs: Ob[] = [...walls(sc), ...sc.bodies.filter(blocksSeat).flatMap(b => piecesOf(b)),
+    ...sc.doors.map(z => ({ id: `${z.id}:swing`, kind: 'door-swing', poly: z.swing }))];
+  return seatZones(sc.bodies, pullOut).flatMap(z => {
+    const by = hitsOf(z.zone, obs, o => o.id === z.at);
+    return by.length ? [{ seat: z.id, at: z.at!, need: pullOut, free: freeAlong(z.zone, z.from, z.dir, pullOut, by, obs), by }] : [];
+  });
+}
+
+/** The room each appliance's door needs in front of it. */
+export function applianceZones(bodies: readonly Body[]): KeepClear[] {
+  return bodies.flatMap(b => {
+    const rule = APPLIANCE.find(([re]) => re.test(b.type));
+    if (!rule || !standing(b)) return [];
+    const need = r3(rule[1](b.size[0])), a = b.rot * Math.PI / 180, dir: P2 = [-Math.sin(a), Math.cos(a)];   // front: +y at rot 0
+    const from: P2 = [b.at[0] + dir[0] * b.size[1] / 2, b.at[1] + dir[1] * b.size[1] / 2];
+    return [{ id: b.id, type: b.type, zone: strip(from, dir, b.size[0], need), from, dir, need }];
+  });
+}
 
 function applianceConflicts(sc: FloorScene): ApplianceConflict[] {
-  const out: ApplianceConflict[] = [];
   const obs: Ob[] = [...walls(sc), ...sc.bodies.filter(standing).flatMap(b => piecesOf(b, true)),
     ...sc.doors.map(z => ({ id: `${z.id}:swing`, kind: 'door-swing', poly: z.swing }))];
-  for (const b of sc.bodies) {
-    const rule = APPLIANCE.find(([re]) => re.test(b.type));
-    if (!rule || !standing(b)) continue;
-    const need = r3(rule[1](b.size[0])), a = b.rot * Math.PI / 180, dir: P2 = [-Math.sin(a), Math.cos(a)];   // front: +y at rot 0
-    const front: P2 = [b.at[0] + dir[0] * b.size[1] / 2, b.at[1] + dir[1] * b.size[1] / 2], zone = strip(front, dir, b.size[0], need);
-    const by = hitsOf(zone, obs, o => o.id === b.id || (o.z0 != null && o.z0 >= b.z1));
-    if (by.length) out.push({ item: b.id, type: b.type, need, free: freeAlong(zone, front, dir, need, by, obs), by });
-  }
+  return applianceZones(sc.bodies).flatMap(z => {
+    const b = sc.bodies.find(x => x.id === z.id)!, by = hitsOf(z.zone, obs, o => o.id === b.id || (o.z0 != null && o.z0 >= b.z1));
+    return by.length ? [{ item: z.id, type: z.type, need: z.need, free: freeAlong(z.zone, z.from, z.dir, z.need, by, obs), by }] : [];
+  });
+}
+
+/** The strip of floor in front of a window on one side, for what stands there. */
+export interface WindowZone { wall: number; from: number; width: number; at: P2; zone: Poly; sill: number; head: number; room: string }
+export function windowZones(floor: Floor, rooms: readonly { key: string; g: Pick<RoomGeometry, 'contains'> }[]): WindowZone[] {
+  const out: WindowZone[] = [];
+  floor.walls.forEach((w, wi) => {
+    const f = wallFrame(w, wi), t = f.seg.thickness, n: P2 = [-f.seg.dir[1], f.seg.dir[0]];
+    for (const op of w.ops) {
+      if (op.kind !== 'window') continue;
+      const s = openingSpan(f, op), mid = pointAt(f, (s.from + s.to) / 2), ro = resolveOpening(op, floor);
+      for (const sg of [1, -1]) {
+        const dir: P2 = [n[0] * sg, n[1] * sg], probe: P2 = [mid[0] + dir[0] * (t / 2 + 0.15), mid[1] + dir[1] * (t / 2 + 0.15)];
+        const room = rooms.find(r => r.g.contains(probe));
+        if (room) out.push({ wall: wi, from: s.from, width: s.width, at: mid, zone: strip([mid[0] + dir[0] * t / 2, mid[1] + dir[1] * t / 2], dir, s.width, WINDOW_REACH), sill: ro.sill, head: ro.head, room: room.key });
+      }
+    }
+  });
   return out;
+}
+/** The share of a window a body covers: 0 for what is too low, too high or no furniture. From WINDOW_COVER it blocks it. */
+export function windowCover(b: Body, w: WindowZone): number {
+  if (!standing(b) || b.kind !== 'furniture' || b.z1 <= w.sill + 0.05 || b.z0 >= w.head) return 0;
+  return footprint(b).reduce((t, p) => t + overlapArea(p, w.zone), 0) / (w.width * WINDOW_REACH);
 }
 
 export function windowChecks(floor: Floor, sc: FloorScene, habitable: (k: string, n: string) => boolean) {
@@ -162,26 +205,14 @@ export function windowChecks(floor: Floor, sc: FloorScene, habitable: (k: string
   for (const r of floor.rooms) try { rooms.push({ key: r.key, name: r.name, g: roomGeometry(r) }); } catch { /* invalid outline */ }
   const perRoom: Record<string, number> = Object.fromEntries(rooms.map(r => [`${floor.id}/${r.key}`, 0]));
   const blocked: WindowBlock[] = [];
-  floor.walls.forEach((w, wi) => {
-    const f = wallFrame(w, wi), t = f.seg.thickness, n: P2 = [-f.seg.dir[1], f.seg.dir[0]];
-    w.ops.forEach((op) => {
-      if (op.kind !== 'window') return;
-      const s = openingSpan(f, op), mid = pointAt(f, (s.from + s.to) / 2), ro = resolveOpening(op, floor);
-      for (const sg of [1, -1]) {
-        const dir: P2 = [n[0] * sg, n[1] * sg], probe: P2 = [mid[0] + dir[0] * (t / 2 + 0.15), mid[1] + dir[1] * (t / 2 + 0.15)];
-        const room = rooms.find(r => r.g.contains(probe));
-        if (!room) continue;
-        const rid = `${floor.id}/${room.key}`;
-        perRoom[rid]++;
-        const zone = strip([mid[0] + dir[0] * t / 2, mid[1] + dir[1] * t / 2], dir, s.width, 0.3), area = s.width * 0.3;
-        for (const b of sc.bodies) {
-          if (!standing(b) || b.kind !== 'furniture' || b.z1 <= ro.sill + 0.05 || b.z0 >= ro.head) continue;
-          const cover = footprint(b).reduce((t, p) => t + overlapArea(p, zone), 0) / area;
-          if (cover >= 0.25) blocked.push({ window: `${wallId(w)}:window@${r3(s.from)}`, room: rid, by: b.id, covers: r3(Math.min(1, cover)), height: r3(b.z1), width: r3(s.width), at: [r3(mid[0]), r3(mid[1])] });
-        }
-      }
-    });
-  });
+  for (const w of windowZones(floor, rooms)) {
+    const rid = `${floor.id}/${w.room}`;
+    perRoom[rid]++;
+    for (const b of sc.bodies) {
+      const cover = windowCover(b, w);
+      if (cover >= WINDOW_COVER) blocked.push({ window: `${wallId(floor.walls[w.wall])}:window@${r3(w.from)}`, room: rid, by: b.id, covers: r3(Math.min(1, cover)), height: r3(b.z1), width: r3(w.width), at: [r3(w.at[0]), r3(w.at[1])] });
+    }
+  }
   const dark = rooms.filter(r => habitable(r.key, r.name) && !perRoom[`${floor.id}/${r.key}`]).map(r => ({ room: `${floor.id}/${r.key}`, name: r.name }));
   return { blocked, dark, perRoom };
 }
@@ -192,7 +223,7 @@ export function assess(house: House, o: CheckOptions = {}): Assessment {
   for (const f of house.floors) {
     const sc = floorScene(f, { nominal, models: house.models });
     a.doors.push(...doorConflicts(f, sc));
-    a.seating.push(...seatConflicts(sc, o.pullOut ?? 0.75));
+    a.seating.push(...seatConflicts(sc, o.pullOut ?? PULL_OUT));
     a.appliances.push(...applianceConflicts(sc));
     const w = windowChecks(f, sc, o.habitable ?? isHabitable);
     a.windows.blocked.push(...w.blocked); a.windows.dark.push(...w.dark); Object.assign(a.windows.perRoom, w.perRoom);

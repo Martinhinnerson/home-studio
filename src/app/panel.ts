@@ -14,6 +14,7 @@ import { mountFieldCopy } from './field-copy.ts';
 import { inventoryOverview, inventorySection } from './panel-records.ts';
 import { missingSection } from './missing-panel.ts';
 import { layoutSection, openIsland, openWiden } from './fits.ts';
+import { openLayouts } from './fits-layouts.ts';
 import { DEVICE_KINDS, DEVICE_TYPE, FACING_LAMPS, LAMP_KINDS, POWER_KINDS, arcOfWall } from '../core/edit-ops.ts';
 import type { Floor, Room, WallArc } from '../core/spec.ts';
 import { FLOOR_FIELDS } from '../core/ops/settings.ts';
@@ -314,7 +315,9 @@ export class Panel {
     if (s.kind === 'room' && s.path[0] === 'floors' && ed.selected.length === 1) {   // #462: does it fit?
       const b = btn(t('Fit an island…'), () => openIsland(ed, s));
       b.dataset.act = 'fit-island';
-      act.append(b);
+      const l = btn(t('Suggest layouts…'), () => openLayouts(ed, s));                // #394: the furniture it has
+      l.dataset.act = 'suggest-layouts';
+      act.append(b, l);
     }
     if (s.kind === 'room' && selectedRoom(ed) && aiReady()) act.append(furnishButton(ed));   // #419
     if (s.kind === 'opening' && value?.type === 'door' && ed.selected.length === 1) {

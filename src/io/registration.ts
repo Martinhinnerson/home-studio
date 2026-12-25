@@ -24,6 +24,10 @@ export interface Fit { transform: Transform; residuals: number[]; rms: number; m
 
 const r6 = (v: number) => Math.round(v * 1e6) / 1e6 + 0;
 const r3 = (v: number) => Math.round(v * 1e3) / 1e3 + 0;
+/** Scale and rotation work on whole survey coordinates (6 500 000 m): a scale rounded to 1e-6 moved everything by metres (#655). */
+const r12 = (v: number) => Math.round(v * 1e12) / 1e12 + 0;
+/** A control point this far (m) from where the fit puts it is worth a warning. */
+export const MAX_RESIDUAL = 0.25;
 
 export function applyTransform(t: Transform, p: P2): P2 {
   const a = t.rotation * Math.PI / 180, c = Math.cos(a) * t.scale, s = Math.sin(a) * t.scale;
@@ -54,7 +58,7 @@ export function fitSimilarity(pairs: { local: P2; survey: P2 }[], opts: { rigid?
   if (opts.rigid) { ar /= mag; ai /= mag; }
   const rot = Math.atan2(ai, ar), scale = opts.rigid ? 1 : mag;
   const c = Math.cos(rot) * scale, s = Math.sin(rot) * scale;
-  const transform: Transform = { scale: r6(scale), rotation: r6(rot * 180 / Math.PI), translate: [r6(ml[0] - (c * ms[0] - s * ms[1])), r6(ml[1] - (s * ms[0] + c * ms[1]))] };
+  const transform: Transform = { scale: r12(scale), rotation: r12(rot * 180 / Math.PI), translate: [r6(ml[0] - (c * ms[0] - s * ms[1])), r6(ml[1] - (s * ms[0] + c * ms[1]))] };
   const residuals = pairs.map(p => { const q = applyTransform({ scale, rotation: rot * 180 / Math.PI, translate: [ml[0] - (c * ms[0] - s * ms[1]), ml[1] - (s * ms[0] + c * ms[1])] }, p.survey); return r6(Math.hypot(q[0] - p.local[0], q[1] - p.local[1])); });
   return { transform, residuals, rms: r6(Math.sqrt(residuals.reduce((a, b) => a + b * b, 0) / n)), max: Math.max(...residuals) };
 }
@@ -213,7 +217,7 @@ export function previewImport(points: P2[], reg: Registration | null, opts: { un
   const local = points.map(p => eff ? toLocal(eff, p) : [p[0] * UNIT_FACTOR[units], p[1] * UNIT_FACTOR[units]] as P2);
   const tb = boundsOf(local);
   const res = reg ? residualsOf(reg) : [];
-  const tol = opts.maxResidual ?? 0.25;
+  const tol = opts.maxResidual ?? MAX_RESIDUAL;
   if (!reg) warnings.push('no registration: coordinates are used as project-local after unit conversion');
   res.forEach((r, i) => { if (r > tol) warnings.push(`control point ${reg!.controls[i].name ?? i + 1} residual ${r} m exceeds ${tol} m`); });
   if (reg && reg.controls.length === 2) warnings.push('only 2 control points: the fit is exact and cannot reveal a bad point; add a third');

@@ -142,6 +142,22 @@ async function create(ed: Editor): Promise<void> {
   await read(ed);
 }
 
+/** Another design of the open house kept as an alternative (#394): asks for its name. False when it was not kept. */
+export async function keepDesign(ed: Editor, text: string, suggested: string): Promise<boolean> {
+  const session = ed.session, source = ed.source;
+  if (!source) return false;
+  try {
+    const { write, why } = await alternativesOf(source);
+    if (!write) { ed.toast(why); return false; }
+    const title = await askText(t('Keep as an alternative'), t('Name'), suggested, t('Keep it'));
+    if (title === null || ed.session !== session) return false;
+    await write.create(title.slice(0, 80), text);
+    ed.toast(t('Kept “{name}” under Alternatives in the House tab. The house is not changed.', { name: title }));
+  } catch (e) { ed.toast(t('Could not keep the alternative: {n}', { n: said(e) })); return false; }
+  await read(ed);
+  return true;
+}
+
 async function remove(ed: Editor, e: AltEntry): Promise<void> {
   const s = stateOf(ed), write = s.list?.write;
   if (!write) return;

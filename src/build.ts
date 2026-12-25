@@ -1,6 +1,7 @@
 // CONTRACT (entry point). A normalized house -> scene, viewer data and building data.
 // Calls src/geom/floor.ts, src/geom/{site,roof,furniture,lamps}.ts and src/export/twin.ts.
 
+import { makeElements } from './export/elements.ts';
 import { isMarker, type House } from './core/spec.ts';
 import type { BuildResult, FloorBuild, SceneNode } from './geom/scene.ts';
 import type { ReadFile } from './io/contracts.ts';
@@ -75,6 +76,21 @@ export function structureErrors(house: House): string[] {
   try { buildRoofs(house, floors, mats); } catch (e) { errors.push((e as Error).message); }
   try { buildOutbuild(house, mats, floors); } catch (e) { errors.push((e as Error).message); }
   return errors;
+}
+
+/** The twin's elements (doors, windows, room floors) without building the rest of the house: what the register's
+ *  wishes are keyed by (#396). Throws as the structure build does. */
+export function twinElements(house: House): Record<string, unknown>[] {
+  const mats = new Materials(house.materials, true);
+  const bim: Record<string, FloorBuild['bim']> = {};
+  for (let i = 0; i < house.floors.length; i++) {
+    const { floor } = bindOverheadDoors(house.floors[i], house);
+    const sl = ceilingOf(floor, house);
+    const fb = buildFloor(floor, house, mats, { ...floorOptions(house, i), ceil: sl?.ceil ?? null, ceilKinks: sl?.kinks,
+      ...(sl?.holes ? { ceilHoles: sl.holes } : {}), knee: sl?.knee ?? null, registerSizes: {} });
+    bim[fb.key] = fb.bim;
+  }
+  return makeElements(bim, house.language || 'en');
 }
 
 export async function build(house: House, opts: BuildOptions): Promise<BuildResult> {

@@ -34,7 +34,7 @@ Status: **covered**, **partial**, **missing**, **dropped** (deliberately), **sta
 | 10 | `measure`: phone page, sketch per floor, typed sizes and dragged walls (`measure/__init__.py`, `template.html`) | `measure start|next|record|apply` (`src/cli/measure.ts`, guided session in `<house>.measure.yaml`) | partial (#262) | A guided session on the CLI and in the editor; no phone page that works offline, no reader of legacy `measurements.json`. Follow-up of #262 |
 | 11 | Applying measurements to the house (`.claude/skills/home-studio-measure`) | `measure apply` | covered (#262) | Recorded values become one edit, marked confirmed |
 | 12 | `serve`: card page with register and measure APIs | the editor's server (`bun run dev`); `publish` for the card | partial | No stand-alone card page with a register API; the card runs in Home Assistant (R2, #271) |
-| 13 | House register: properties, links, notes, zones | `build --register` reads it (`src/build.ts`); `notes` answers its wishes (`src/cli/notes.ts`) | partial | Wishes are worked through outside Home Assistant (#396); properties, links and zones are still only edited in the card |
+| 13 | House register: properties, links, notes, zones | `build --register` reads it (`src/build.ts`); `notes` answers its wishes (`src/cli/notes.ts`); the editor's Wishes list shows, answers and adds them (`src/app/wishes-panel.ts`) | partial | Wishes are worked through outside Home Assistant (#396); properties, links and zones are still only edited in the card |
 | 14 | `notes list/done/ask` (`notes.py`) | `notes list|done|ask` (`src/cli/notes.ts`, `src/core/notes.ts`) | covered (#396) | `test/cli-notes.test.ts`: register wishes r1… keep unknown fields; a fake HA to-do list sees only `todo.get_items` and `todo.update_item`. `--shots` (a picture per note's camera) is not ported (rows 15-16) |
 | 15 | `preview`: the card on made-up states (`preview/preview.html`) | Render mode with simulated states (`src/app/render-mode.ts`, `src/app/render-sim.ts`) | partial | Read. Studio renders its draft, not the installed card with its weather and query keys |
 | 16 | `shots`: headless pictures with a query per shot | `preview --view iso` (`src/cli/preview.ts`): no states or weather | partial | Read, not run |
@@ -94,7 +94,9 @@ Core or CLI, not started:
   the guide.
 
 Editor (src/app, another session):
-- A **wishes panel**: list and answer `notes` (register and to-do) beside the selection, calling `src/core/notes.ts`.
+- Wishes: the register's are in the editor (**Tasks → Wishes**, `test/notes-panel.test.ts`, `test/browser/wishes.ts`).
+  Not there: a Home Assistant to-do list's wishes (no read route; `notes --todo` or Home Assistant), and a house opened
+  from a file or folder rather than served.
 - **Measure** offline phone page (row 10, #262's follow-up) and **publish** UI (row 17, #245's follow-up).
 
 ## Retirement gates

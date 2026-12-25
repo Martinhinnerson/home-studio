@@ -77,7 +77,7 @@ const imageInView = async (page: Page) => {
 };
 const place = (page: Page, where: [number, number]) => page.evaluate((where) => {
   const ed = (window as any).studio.ed;
-  ed.edit((d: any) => d.doc.setIn(['floors', 0, 'underlay', 'at'], d.doc.createNode(where, { flow: true })));
+  ed.edit((d: any) => d.set(['floors', 0, 'underlay', 'at'], where));
 }, where);
 const onDisk = (page: Page, path: string, folder = 'house') => page.evaluate(async ([path, folder]) => {
   let d = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
