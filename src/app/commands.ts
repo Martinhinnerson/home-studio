@@ -2,6 +2,7 @@
 // file through applyCommands. Each operation is parsed, applied to the document and checked; a failing
 // operation throws CommandError (with its index), and the caller drops the staged text, so a batch is
 // all or nothing. Wall, opening and room operations live in src/core/edit-ops.ts.
+import { turnSeat } from '../core/ops/audio-turn.ts';
 import { lenText } from '../core/display-units.ts';
 import { styleIds } from '../geom/opening-styles.ts';
 import { didYouMean } from '../core/unrecognized.ts';
@@ -955,7 +956,7 @@ class Run {
           if (c.deg % 90 !== 0) throw new Error('rectangles support quarter turns only');
           if (c.deg % 180 === 0) skip = true;
         }
-        if (!skip && c.deg % 360 !== 0) turnItem(doc, id, c.deg);
+        if (!skip && c.deg % 360 !== 0 && !turnSeat(doc, id, c.deg)) turnItem(doc, id, c.deg);
       }
       this.touched.set(id, { before: this.touched.get(id)?.before ?? hit.item, after: doc.get(hit.path) });
     } catch (e) {

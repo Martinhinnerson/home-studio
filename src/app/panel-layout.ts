@@ -6,6 +6,10 @@ export const LAYOUT_KEY = 'home-studio:panel-layout';
 export const DEFAULT_WIDTH = 320, MIN_WIDTH = 260, MAX_WIDTH = 640, MIN_CANVAS = 360;
 /** The same limit as the phone layout in style.css. */
 export const PHONE = '(max-width: 820px)';
+/** A phone held sideways (#627); the same condition as landscape.css. */
+export const SHORT_TOUCH = '(pointer: coarse) and (max-height: 500px) and (orientation: landscape)';
+/** A phone either way up. */
+export const COMPACT = `${PHONE}, ${SHORT_TOUCH}`;
 const KEY_STEP = 16, KEY_BIG = 64;
 
 export interface PanelLayout { width: number | null; open: Record<string, boolean> }
@@ -70,7 +74,7 @@ export function collapsible<T extends HTMLDetailsElement>(details: T, key: strin
 
 /** The divider on the panel's left edge. Returns what puts the whole layout back to the defaults. */
 export function mountPanelDivider(main: HTMLElement, divider: HTMLElement): () => void {
-  const phone = matchMedia(PHONE);
+  const phone = matchMedia(COMPACT);
   const beside = () => ['#tools', '#chat'].reduce((a, s) => a + (main.querySelector<HTMLElement>(`:scope > ${s}`)?.offsetWidth ?? 0), 0);
   let shown = DEFAULT_WIDTH, max = MAX_WIDTH;
   const apply = () => {

@@ -19,6 +19,8 @@ import { identify, LookHistory, resolve } from './look-history.ts';
 import { refOf } from './selection-set.ts';
 import { elementRef } from './collection-data.ts';
 import { audioLayer } from '../export/audio-plan.ts';
+import { AudioView } from './audio-overlay.ts';
+import { planWords } from './panel-audio.ts';
 import type { Floor } from '../core/spec.ts';
 import { showAssets } from './assets-panel.ts';
 import { isDeviceSelection } from './tool-devices.ts';
@@ -203,7 +205,7 @@ for (const { type } of CATALOGUE) typeList.append(h('option', { value: type }));
 // --- display options (plan layers, labels, terrain, grid) and the Settings menu (ambient occlusion) ---
 let labelsOn = true, dimsOn = true, audioOn = false;
 /** The audio layer (#325) over the plan: its sheet units are centimetres, y down. */
-const planAudio = (floor: Floor) => `<g class="plan-audio" transform="scale(.01 -.01)">${audioLayer(floor, (p) => [p[0] * 100, -p[1] * 100], 9)}</g>`;
+const planAudio = (floor: Floor) => `<g class="plan-audio" transform="scale(.01)">${audioLayer(floor, (p) => [p[0] * 100, -p[1] * 100], 9, planWords(floor))}</g>`;
 const labelToggle = $('#room-labels') as HTMLInputElement;
 const dimToggle = $('#dim-labels') as HTMLInputElement;
 const ao = document.querySelector<HTMLInputElement>('#ambient-occlusion')!;
@@ -289,7 +291,7 @@ function renderLayers(): void {
   layerMenu.append(...(sectionLines(ed)?.layerRow() ?? []));
   const audio = h('input', { type: 'checkbox', 'data-audio-layer': '', 'aria-label': t('Show {layer}', { layer: t('Audio') }) }) as HTMLInputElement;
   audio.checked = audioOn;
-  audio.onchange = () => { audioOn = audio.checked; showRooms(); };
+  audio.onchange = () => { audioOn = audio.checked; showRooms(); audioView.update(); };
   layerMenu.append(h('span', {}, t('Audio')), audio, h('span', {}));
   layerMenu.append(h('span', { class: 'muted' }, t('The active tool\'s layer')), h('span', {}), auto);
 }
@@ -306,6 +308,7 @@ drawing.onclick = () => {
   showRooms();
 };
 const roomTags = new RoomTags(ed.overlay, vp);
+const audioView = new AudioView(ed, () => audioOn);      // #325: a selected speaker's or listening place's paths
 (window as any).studio.roomTags = roomTags;
 {
   const names = new SiteNames(), rooms = ed.overlay.beforePlace;         // the names on the site plan (#608)

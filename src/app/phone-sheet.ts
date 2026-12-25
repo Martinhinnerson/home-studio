@@ -6,6 +6,7 @@
 import { Vector3 } from 'three';
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
+import { installSideSheet } from './landscape-sheet.ts';
 import { PHONE } from './panel-layout.ts';
 import { footprints } from './selection-draw.ts';
 import { refOf } from './selection-set.ts';
@@ -45,6 +46,7 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
   handle.innerHTML = SVG;
   handle.hidden = true;
   main.append(handle);
+  const side = installSideSheet(main, () => apply());      // #627: sideways, the panel is at the side instead
 
   const sheet = () => main.querySelector<HTMLElement>(main.classList.contains('chat-open') ? ':scope > #chat' : ':scope > #panel');
   const which = () => (main.classList.contains('chat-open') ? 'chat' : 'panel');
@@ -74,7 +76,7 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
   };
   const apply = () => {
     const el = sheet();
-    const shown = phone.matches && !!el && el.offsetHeight > 0;
+    const shown = phone.matches && !side.active() && !!el && el.offsetHeight > 0;
     handle.hidden = !shown;
     lowState(shown);
     if (!shown) { setCover(0); return schedule(); }
@@ -93,13 +95,14 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
   };
   // what a tool or a pick does to the panel's sheet is not remembered as the person's own height
   const set = (size: SheetSize) => {
+    if (side.active()) return side.show(size !== 'small');
     if (!touch.matches || sizes.panel === size) return;
     sizes.panel = size;
     apply();
   };
   control = {
-    tool: (name) => { if (name !== 'select') set(name === 'paint' ? 'half' : 'small'); },
-    raise: () => { if (sizes.panel === 'small') set('half'); },
+    tool: (name) => { if (side.active()) side.show(name === 'paint'); else if (name !== 'select') set(name === 'paint' ? 'half' : 'small'); },
+    raise: () => { if (side.active() || sizes.panel === 'small') set('half'); },
     lower: () => set('small'),
   };
   line.onclick = () => set('half');
@@ -188,7 +191,7 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
   const check = () => {
     queued = false;
     if (down.size) return;                   // checked again when the last one lifts
-    if (!phone.matches || !ed.house) { before = null; seen = ''; return; }
+    if (!phone.matches || side.active() || !ed.house) { before = null; seen = ''; return; }
     const refs = ed.selected.map(refOf).join(' ');
     const box = refs ? thing() : null;
     if (!box) { seen = refs; before = null; return; }

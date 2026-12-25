@@ -1,0 +1,119 @@
+/* A phone held sideways (#627). The condition is SHORT_TOUCH in panel-layout.ts. Width is plentiful and height
+   is not: the tools are two narrow columns at the left, the plan is in the middle, the view's controls are a rail
+   at its right and the tool's options one row under it, so nothing lies over the drawing. The panel is a sheet
+   from the right (landscape-sheet.ts). touch.css comes after this file, hence the :not(#none) on main. */
+
+#side-handle { display: none; }
+
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  #toolbar { flex-wrap: nowrap; padding-block: 4px; gap: 4px 8px; }
+  #toolbar .brand-name, #toolbar .house small, #tasks-button .txt, #file-button .caret, #chat-button .txt, #save:not(.primary) { display: none; }
+  #status { display: none; }
+  .menu:not(#extra-tools), #file-menu, #settings-menu { max-height: calc(100dvh - 64px); overflow-y: auto; }
+  dialog:not(.ai-card) { max-height: calc(100dvh - 16px); }
+
+  main:not(#none) { position: relative; --side-w: min(320px, 60vw); --tools-w: 108px; --rail-w: 52px; --bar-h: 52px;
+    grid-template-columns: var(--tools-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "tools work"; }
+  #work { grid-area: work; box-sizing: border-box; padding: 0 var(--rail-w) var(--bar-h) 0; }
+  #viewport { overflow: visible; }             /* the rail and the option row are outside the drawing */
+  #viewport .labels { overflow: hidden; }
+
+  /* the tools: two columns, names under the icons, the rest behind More */
+  #tools { grid-area: tools; display: grid; grid-template-columns: repeat(2, 52px); grid-auto-rows: max-content; align-content: start; justify-content: center; gap: 2px 0; padding: 2px 0;
+    border-right: 1px solid var(--line); border-top: 0; overflow: hidden auto; }
+  #tools .rule, #tools button .k { display: none; }
+  #tools > button { width: 52px; flex: none; min-height: 48px; padding: 4px 1px; font-size: 9.5px; gap: 1px; justify-content: center; }
+  #tools button svg.i { width: 19px; height: 19px; }
+  #tools > button .txt { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #tools [data-tool=openings] .txt { font-size: 0; }
+  #tools [data-tool=openings] .txt::after { content: 'Openings'; font-size: 9.5px; }
+  html[lang=sv] #tools [data-tool=openings] .txt::after { content: 'Öppning'; }
+  #tools [hidden] { display: none; }
+  #tools #tools-more { display: flex; }
+  #tools-more > span { font-size: 16px; }
+  #extra-tools { display: none; }
+  #tools-more[aria-expanded=true] + #extra-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); position: fixed; z-index: 30; left: var(--tools-w); bottom: 6px;
+    width: min(380px, calc(100vw - 120px)); max-height: calc(100dvh - 60px); overflow-y: auto; }
+  #tools #extra-tools button { flex-direction: row; justify-content: flex-start; width: 100%; gap: 10px; padding: 7px 10px; font-size: 13px; }
+
+  /* the rail, top down: the panel, the view options, the views, the floor, fit */
+  #viewport #views { flex-direction: column; left: auto; transform: none; top: 92px; right: calc(-1 * var(--rail-w) + 4px); width: 44px; box-sizing: border-box; padding: 2px; gap: 1px; }
+  #viewport #views .txt, #viewport #split-view { display: none; }
+  #viewport #views .views-rule { width: auto; height: 1px; margin: 1px 4px; }
+  #viewport #views button { padding: 0; width: 40px; justify-content: center; }
+  #viewport #display-toggle { display: flex; position: absolute; z-index: 3; top: 48px; right: calc(-1 * var(--rail-w) + 4px); width: 44px; height: 40px; padding: 0;
+    align-items: center; justify-content: center; background: var(--panel); border: 0; border-radius: 12px; box-shadow: 0 3px 14px #242b2317, 0 1px 3px #242b230d; }
+  #viewport #display-toggle[aria-expanded=true] { background: var(--soft); }
+  #viewport #floor-chip:not([hidden]) { display: flex; left: auto; right: calc(-1 * var(--rail-w) + 4px); top: auto; bottom: calc(-1 * var(--bar-h) + 48px) !important; width: 44px; max-width: 44px;
+    box-sizing: border-box; padding: 0; margin: 0; }
+  #viewport #floor-chip :is(#floor-up, #floor-down), #floor-current .i { display: none; }
+  #viewport #floor-current { min-width: 40px; width: 44px; min-height: 42px; padding: 2px; justify-content: center; }
+  #floor-current .name { min-width: 0; font-size: 10px; line-height: 1.15; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; }
+  #viewport #nav { right: calc(-1 * var(--rail-w) + 4px); bottom: calc(-1 * var(--bar-h) + 4px) !important;   /* also over the underlay's and wall edit's own rules */
+    padding: 2px; margin: 0; }
+  #nav :is(#zoom-in, #zoom-out) { display: none; }          /* two fingers zoom */
+  .rendering #viewport #display-toggle, .no-house #viewport #display-toggle { display: none; }
+
+  #viewport #floors { display: none; }
+  #viewport #floors.open:not(:empty) { display: flex; flex-direction: column; z-index: 8; left: auto; right: 4px; top: auto; bottom: 4px; margin: 0;
+    max-width: min(280px, 90%); max-height: calc(100% - 8px); overflow: auto; }
+  #floors.open > * { flex: none; }
+  #floors.open button { display: block; min-height: 40px; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+  #viewport #display-options:not(.open) { display: none; }
+  #viewport #display-options.open { display: grid; grid-template-columns: repeat(4, 44px); top: 4px; right: 4px; bottom: auto; margin: 0; z-index: 8; max-height: calc(100% - 8px); }
+  #viewport #display-options.open #xray { position: static; box-shadow: none; }
+  #viewport #display-options .show-menu { position: fixed; top: 4px; bottom: auto; left: 4px; right: 200px; width: auto; max-height: calc(100cqh - 16px); overflow: auto; }
+
+  #viewport .scale-bar { display: none; }
+  #viewport .north-needle { top: 8px; bottom: auto; left: 8px; }
+  #viewport .site-building-bar { top: 6px; }
+  #viewport .views-menu { right: 4px; bottom: 4px; max-height: calc(100% - 8px); overflow: auto; }
+  #tool-options .phone-aside, #viewport #tool-options #plant-fold { display: none; }
+
+  /* the tool's options: one row under the drawing, the rest behind the button at its end */
+  #viewport #context-bar:not([data-tool=underlay]):not([data-tool=wall-edit]) { left: 4px; right: 4px; width: auto; max-width: none; transform: none; top: auto; bottom: calc(-1 * var(--bar-h) + 1px);
+    box-sizing: border-box; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 12px 8px; padding: 4px 6px; margin: 0; max-height: 50px; overflow: hidden; }
+  #viewport #context-bar:not([data-tool=underlay]):not([data-tool=wall-edit]).all { max-height: calc(100% + var(--bar-h) - 8px); overflow-y: auto; gap: 6px 8px; z-index: 9; }
+  #viewport #context-bar:is([data-tool=underlay], [data-tool=wall-edit]) { bottom: calc(-1 * var(--bar-h) + 1px); max-height: 60%; overflow-y: auto; }
+  #viewport #context-bar.has-more { padding-right: 50px; }
+  #context-bar.has-more #bar-more { display: flex; position: absolute; right: 4px; top: 4px; width: 40px; height: 40px; min-width: 40px; padding: 0; align-items: center; justify-content: center; }
+  #viewport #context-bar:not([data-tool=underlay]):not([data-tool=wall-edit]) #tool-options { display: contents; }
+  #viewport #context-bar > * { flex: none; }
+  #context-bar > :is(#ctx-tool, button, #wall-actions) { min-height: 40px; }
+  #context-bar #ctx-sel { display: inline; max-width: 30%; }
+  #viewport #context-bar:not([data-tool=underlay]) .seg.chips { flex: 1 1 200px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+  #viewport #context-bar.all .seg.chips { flex: 1 1 100%; flex-wrap: wrap; mask-image: none; }
+  #viewport #context-bar .seg.chips button { flex: none; }
+  #viewport #context-bar:not([data-tool=underlay]):not([data-tool=wall-edit]) #drawing-guide:not([hidden]) { order: -1; flex: 0 1 auto; position: static; margin: 0; padding: 0; gap: 6px; min-height: 40px; }
+  #context-bar #drawing-guide button:disabled { display: none; }
+  #viewport #context-bar[data-tool=select]:not(:has(> button:not([hidden]):not(#bar-more), #tool-options > :not([hidden]), #drawing-guide:not([hidden]), #hint.error, #hint.warning)) { display: none; }
+
+  /* the panel (or the chat): a sheet from the right, over the rail and part of the drawing */
+  main:not(#none) > :is(#panel, #chat) { position: absolute; grid-area: 1 / 1 / -1 / -1; top: 0; bottom: 0; right: 0; left: auto; width: var(--side-w); margin: 0; padding: 0; box-sizing: border-box; z-index: 20;
+    background: var(--panel); border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: -6px 0 20px #0002; }
+  main:not(#none):not(.side-open):not(.chat-open) > #panel, main:not(#none).chat-open > #panel { display: none; }
+  #panel-divider { display: none; }
+  #panel-body { padding: 10px 14px 30px; }
+  .lib-preview { display: none; }
+  #side-handle { display: flex; position: absolute; z-index: 21; top: 4px; right: 4px; width: 44px; height: 40px; padding: 0; align-items: center; justify-content: center;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  main.side-open > #side-handle { right: calc(var(--side-w) + 4px); }
+  main.side-open > #side-handle svg { transform: rotate(180deg); }
+  main.chat-open > #side-handle, .rendering #side-handle, .no-house #side-handle { display: none; }
+  .rendering main:not(#none) > #panel, .no-house main:not(#none) > #panel { display: none; }
+
+  /* Render: its panel down the right side, the floors at the top left */
+  #viewport .render-panel { top: 8px; right: 8px; bottom: 8px; left: auto; width: min(290px, 55%); height: auto; }
+  #viewport .render-floors { top: 8px; }
+  #viewport .render-floors:has(.bgroup) { max-height: calc(100% - 70px); }
+  #viewport .render-canvas .hv-season { bottom: 8px; max-width: calc(100% - min(290px, 55%) - 32px); }
+  #viewport .render-stage:not(.walking) .render-state { top: auto; bottom: 8px; left: 8px; right: calc(min(290px, 55%) + 16px); transform: none; width: auto; min-width: 0; max-width: none; }
+  #viewport .render-stage:not(.walking) .render-canvas .hv-season { bottom: 74px; }
+  #panel-tabs button { padding-inline: 6px; }
+
+  /* Render and the start screen take the whole view */
+  .rendering #work, .no-house #work { padding-bottom: 0; }
+  .no-house #work { padding-right: 0; }
+  #empty { place-items: safe center; align-content: safe center; }
+}

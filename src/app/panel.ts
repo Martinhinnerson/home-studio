@@ -20,6 +20,7 @@ import { isDeviceSelection } from './tool-devices.ts';
 import { isPointSelection } from './electrical-view.ts';
 import { circuitsSection, pointSection } from './panel-electrical.ts';
 import { sensorViewSection } from './panel-coverage.ts';
+import { audioSection } from './panel-audio.ts';
 import { arrangeSections, groupOfTitle, inGroup } from './panel-sections.ts';
 import { multiSections, type Target } from './panel-multi.ts';
 import { lookSection } from './look-chooser.ts';
@@ -174,6 +175,8 @@ export class Panel {
     ed.on((what) => { if (what !== 'status' && what !== 'model') this.render(); });
     ed.on(what => {
       if (what !== 'model') return;
+      // the sound estimates come from the built house, which is only now up to date (#325)
+      if (this.tab !== 'house' && this.tab !== 'tree' && ed.selection && ['speaker', 'listening'].includes((ed.doc?.get(ed.selection.path) as any)?.kind)) return this.render();
       const size = this.el.querySelector('.model-size');
       if (size) size.textContent = modelSize(ed,this.tab === 'house' ? null : ed.selection);
     });
@@ -362,6 +365,8 @@ export class Panel {
       }
       if (list === 'motion') add(t('Position'), inGroup(this.row(t('Room'), String(v.room ?? '')), 'relationships'),
         this.row(t('Height'), this.num([...p, 'z'], v.z, 'm')));
+      const sound = audioSection(ed, s, v, update, () => this.render());   // #325: speakers and listening places
+      if (sound) this.el.append(sound);
       if (isDevice && v.kind === 'listening') {      // a plan annotation (#325): nothing to bind or model
         this.el.append(h('p', { class: 'sub listening-note' }, t('Shown on the plan only: it is not part of the 3D house.')));
         return true;

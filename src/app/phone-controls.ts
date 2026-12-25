@@ -3,6 +3,7 @@
 // a small touch screen; elsewhere their buttons are not shown and nothing changes.
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
+import { SHORT_TOUCH } from './panel-layout.ts';
 
 const svg = (d: string) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 
@@ -29,6 +30,7 @@ function displayToggle(view: HTMLElement): void {
   };
   show(false);
   b.onclick = () => show(!open());
+  matchMedia(SHORT_TOUCH).addEventListener('change', () => show(false));     // turned (#627)
   // a press on the drawing or elsewhere closes it; its own switches do not
   document.addEventListener('pointerdown', (e) => { if (open() && !options.contains(e.target as Node) && !b.contains(e.target as Node)) show(false); }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open()) { e.preventDefault(); e.stopPropagation(); show(false); b.focus(); } }, true);

@@ -1,6 +1,7 @@
 // #481: on a phone the floor list (#floors) is a popover behind one chip that names the current floor, with
 // buttons that step one level up or down. The list's own buttons do the work; the desktop shows the list as before.
 import { t } from './i18n.ts';
+import { COMPACT } from './panel-layout.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 
@@ -40,7 +41,7 @@ export function mountFloorChip(): () => void {
   const outside = (n: Node) => !list.contains(n) && !chip.contains(n);
   document.addEventListener('pointerdown', (e) => { if (open() && outside(e.target as Node)) show(false); }, true);
   for (const el of [list, chip]) el.addEventListener('focusout', (e) => { if (open() && e.relatedTarget && outside(e.relatedTarget as Node)) show(false); });
-  matchMedia('(max-width: 820px)').addEventListener('change', () => show(false));
+  matchMedia(COMPACT).addEventListener('change', () => show(false));
 
   return () => {
     const all = buttons(), on = all[chosen()], label = on?.dataset.chip ?? on?.textContent ?? '';

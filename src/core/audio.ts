@@ -12,6 +12,8 @@ export const IDEAL_INCLUDED_ANGLE = 60;   // degrees at the listener between a s
 export const TALL_ITEM = 1.2;             // an item taller than this (m) blocks the straight line
 export const DEFAULT_SPEAKER_HEIGHT = 1.0, DEFAULT_LISTENING_HEIGHT = 1.1;
 export const ROLES = ['left', 'right', 'center', 'sub', 'surround'] as const;
+/** A pair counts as even from a seat within these differences: distance (m) and angle either side of the facing (degrees). */
+export const EVEN_DISTANCE = 0.1, EVEN_ANGLE = 5;
 
 const D2R = Math.PI / 180;
 const r1 = (v: number) => Math.round(v * 10) / 10, r2 = (v: number) => Math.round(v * 100) / 100;
@@ -77,7 +79,8 @@ function footprint(it: Item): P2[] | null {
 }
 /** Top of an item (m above the floor): z (default 0) plus its height; null when the height is not known. */
 const topOf = (it: Item): number | null => {
-  const h = num(it.size?.[2]) ?? num((it as any).h) ?? num((it as any).height);
+  // on a speaker or a listening position `height` is where the sound is, not how tall the thing is
+  const h = num(it.size?.[2]) ?? num((it as any).h) ?? (it.kind === 'speaker' || it.kind === 'listening' ? null : num((it as any).height));
   return h == null ? null : (num(it.z) ?? 0) + h;
 };
 
@@ -144,6 +147,13 @@ export function floorListening(floor: Floor, skipped: string[] = []): ListeningP
     out.push({ id: it.uid, ...(it.name ? { name: String(it.name) } : {}), src: it.src, at, height, facing: num((it as any).facing), facingAssumed: false, room: roomKey(floor, at, (it as any).room), assumed });
   }
   return out;
+}
+
+/** How even a stereo pair is from one seat: the difference between the two angles off the facing, and the verdict. */
+export function pairBalance(l: ListeningEstimate, p: PairEstimate): { angleDiff: number; even: boolean } {
+  const angle = (id: string) => Math.abs(l.speakers.find(e => e.speaker === id)?.angle ?? 0);
+  const angleDiff = r1(Math.abs(angle(p.left) - angle(p.right)));
+  return { angleDiff, even: !p.blocked && !p.swapped && p.distanceDiff <= EVEN_DISTANCE && angleDiff <= EVEN_ANGLE };
 }
 
 export interface AudioOptions { floor?: string; room?: string }

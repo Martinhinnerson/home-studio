@@ -14,7 +14,9 @@ function label(at: P, s: string, size: number, fill: string, anchor = 'middle'):
   return `<text x="${f2(at[0])}" y="${f2(at[1])}" font-size="${f2(size)}" text-anchor="${anchor}" fill="${fill}" stroke="#fff" stroke-width="${f2(size / 4)}" stroke-linejoin="round" paint-order="stroke">${esc(s)}</text>`;
 }
 
-export function audioLayer(floor: Floor, toSheet: (p: P) => P, ts = 1): string {
+/** `said` names a speaker or seat without a name of its own, and a role; the drawing export uses the ids. */
+export function audioLayer(floor: Floor, toSheet: (p: P) => P, ts = 1, said: { name?: (id: string) => string; role?: (role: string) => string } = {}): string {
+  const named = said.name ?? ((id: string) => id), roleName = said.role ?? ((role: string) => role);
   const fa = floorAudio(floor);
   if (!fa.speakers.length && !fa.listening.length) return '';
   const o = toSheet([0, 0]), u = toSheet([1, 0]), mm = Math.hypot(u[0] - o[0], u[1] - o[1]) || 1;   // sheet mm per metre
@@ -39,6 +41,7 @@ export function audioLayer(floor: Floor, toSheet: (p: P) => P, ts = 1): string {
       const b = pt(s.at);
       out.push(`<line data-audio-line="${esc(l.id)}|${esc(s.id)}"${e.blocked ? ' data-blocked=""' : ''} x1="${f2(a[0])}" y1="${f2(a[1])}" x2="${f2(b[0])}" y2="${f2(b[1])}" ` +
         (e.blocked ? `stroke="${BAD}" stroke-width="${f2(0.35 * ts)}" stroke-dasharray="${f2(1.6 * ts)} ${f2(1.0 * ts)}"` : `stroke="${LINE}" stroke-width="${f2(0.25 * ts)}"`) + '/>');
+      out.push(label([a[0] + (b[0] - a[0]) * 0.6, a[1] + (b[1] - a[1]) * 0.6], `${Math.round(Math.abs(e.angle))}°`, fs, e.blocked ? BAD : SPK));
     }
     // a stereo pair's included angle: an arc at the listener between the two speakers
     for (const p of l.pairs) {
@@ -57,7 +60,7 @@ export function audioLayer(floor: Floor, toSheet: (p: P) => P, ts = 1): string {
   for (const s of fa.speakers) {
     const c = pt(s.at), w = Math.max(0.22 * mm, 1.4 * ts), rot = -(s.facing ?? 0);   // the sheet's y runs down
     out.push(`<g data-speaker="${esc(s.id)}"><rect x="${f2(c[0] - w / 2)}" y="${f2(c[1] - w * 0.7)}" width="${f2(w)}" height="${f2(w * 1.4)}" rx="${f2(w * 0.15)}" fill="${SPK}" transform="rotate(${f2(rot)} ${f2(c[0])} ${f2(c[1])})"/>` +
-      label([c[0], c[1] - w * 1.1 - 0.4 * ts], (s.name ?? s.id) + (s.role ? ` (${s.role})` : ''), fs, SPK) + '</g>');
+      label([c[0], c[1] - w * 1.1 - 0.4 * ts], (s.name ?? named(s.id)) + (s.role ? ` (${roleName(s.role)})` : ''), fs, SPK) + '</g>');
   }
   // the listening positions: a ring with a cross, and a tick towards its facing
   for (const l of fa.listening) {
@@ -66,7 +69,7 @@ export function audioLayer(floor: Floor, toSheet: (p: P) => P, ts = 1): string {
     if (l.facing != null) { const a = l.facing * D2R, t = pt([l.at[0] + Math.cos(a) * 0.4, l.at[1] + Math.sin(a) * 0.4]); tick = `<line x1="${f2(c[0])}" y1="${f2(c[1])}" x2="${f2(t[0])}" y2="${f2(t[1])}" stroke="${LIS}" stroke-width="${f2(0.4 * ts)}"/>`; }
     out.push(`<g data-listening="${esc(l.id)}"><circle cx="${f2(c[0])}" cy="${f2(c[1])}" r="${f2(r)}" fill="#fff" fill-opacity=".8" stroke="${LIS}" stroke-width="${f2(0.4 * ts)}"/>` +
       `<path d="M${f2(c[0] - r * .6)} ${f2(c[1])}H${f2(c[0] + r * .6)}M${f2(c[0])} ${f2(c[1] - r * .6)}V${f2(c[1] + r * .6)}" stroke="${LIS}" stroke-width="${f2(0.3 * ts)}"/>${tick}` +
-      label([c[0], c[1] + r + fs + 0.3 * ts], l.name ?? l.id, fs, LIS) + '</g>');
+      label([c[0], c[1] + r + fs + 0.3 * ts], l.name ?? named(l.id), fs, LIS) + '</g>');
   }
   out.push('</g>');
   return out.join('');

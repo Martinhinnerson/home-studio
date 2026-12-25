@@ -5,6 +5,7 @@
 // Identity: a wall is "<floor>.walls[i]", an opening "<floor>.walls[i].openings[j]" with j its YAML
 // index (openings are appended, never re-sorted), a room its key. Opening checks rebuild the wall's
 // ops in YAML order, so geom/openings.ts' `ignore` and indexes are YAML indexes here.
+import { ROLES } from './audio.ts';
 import { lampPairs } from './ops/rest.ts';
 import { arcLocal, arcOf, arcPoint } from '../geom/arc.ts';
 import { lightingProblem } from '../geom/photometry.ts';
@@ -1223,7 +1224,7 @@ export const LIGHT_TYPES = ['POINT', 'SPOT', 'AREA', 'SUN'];
 export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'slide', 'camera', 'listening', 'access_point', 'router', 'coordinator', 'border_router'] as const;
 /** The viewer's extra keys of a device (DEVICE_KEYS in geom/furniture.ts) and its paint, which device.add and device.set pass on. */
 export const DEVICE_EXTRA_KEYS = ['presence', 'lock', 'navigate', 'tap', 'boost', 'hot_water', 'supply', 'label', 'activity', 'location', 'tilt',
-  'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging', 'fov', 'range', 'material', 'facing', 'frame', 'soft', 'metal', 'dark', 'glass', 'component', 'radio'] as const;
+  'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging', 'fov', 'range', 'material', 'facing', 'frame', 'soft', 'metal', 'dark', 'glass', 'component', 'radio', 'height', 'pair', 'role'] as const;
 /** Extra keys whose value is an HA entity id. */
 const DEVICE_ENTITY_KEYS = ['presence', 'lock', 'tap', 'boost', 'hot_water', 'supply', 'remaining', 'status'];
 /** The furniture type a device kind is drawn as, unless it names one. */
@@ -1493,10 +1494,22 @@ function viewFields(list: SensorT['list'], f: SensorFields): Record<string, numb
   }
   return out;
 }
-/** fov, range and a numeric facing belong to a camera; a facing of n/s/e/w turns a model. */
+/** The audio planner's keys (core/audio.ts): where the sound is above the floor, a stereo pair's id and the side. */
+const AUDIO_KEYS: Record<string, (v: unknown) => boolean> = {
+  height: (v) => typeof v === 'number' && v >= 0 && v <= 10,
+  pair: (v) => typeof v === 'string' && !!v.trim(),
+  role: (v) => (ROLES as readonly unknown[]).includes(v),
+};
+/** fov and range belong to a camera, a numeric facing also to a speaker or a listening position; n/s/e/w turns a model. */
 function cameraExtra(extra: Record<string, unknown> | undefined, kind: unknown): Record<string, unknown> | undefined {
   if (!extra) return extra;
   const out = { ...extra };
+  for (const [k, ok] of Object.entries(AUDIO_KEYS)) {
+    const v = out[k];
+    if (v === undefined || v === null) continue;
+    if (kind !== 'speaker' && (kind !== 'listening' || k !== 'height')) throw new OpError(`only a speaker${k === 'height' ? ' or a listening position' : ''} takes ${k}`, k);
+    if (!ok(v)) throw new OpError(k === 'height' ? 'height is metres above the floor, 0 to 10' : k === 'role' ? `role is one of ${ROLES.join(', ')}` : 'pair is a name both speakers share', k);
+  }
   for (const k of VIEW_KEYS) {
     const v = out[k];
     if (v === undefined || v === null) continue;
@@ -1504,7 +1517,7 @@ function cameraExtra(extra: Record<string, unknown> | undefined, kind: unknown):
       if (!SIDES4.includes(v)) throw new OpError('facing is n, s, e or w, or for a camera degrees from east', k);
       continue;
     }
-    if (kind !== 'camera') throw new OpError(`only a camera or a motion sensor takes ${k} in numbers`, k);
+    if (kind !== 'camera' && !(k === 'facing' && (kind === 'speaker' || kind === 'listening'))) throw new OpError(`only a camera or a motion sensor takes ${k} in numbers`, k);
     out[k] = viewValue(k, v);
   }
   return out;
