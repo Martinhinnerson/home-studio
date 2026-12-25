@@ -31,15 +31,15 @@ Only the first row changes under (b). The rest belong to (c).
 
 References to the repository name that matter, by kind:
 
-- **Sibling discovery, home-studio side (paths of the form `../ha-house3d/examples`).**
+- **Sibling discovery, home-studio side (paths of the form `../ha-home-studio/examples`).**
   - `AGENTS.md` line 21.
   - Tests: `test/floor-units.test.ts`, `test/app-model.test.ts`, `test/cli-query.test.ts`,
     `test/core-document.test.ts`, `test/core-normalize.test.ts`, `test/export-ifc.test.ts`,
     `test/io.models.test.ts` and `test/site-examples.test.ts` hard-code
-    `Projects/ha-house3d` or `../ha-house3d`.
-  - `test/migrate.test.ts` uses `$schema=../ha-house3d/schema/...`, and `src/migrate/house3d.ts`
+    `Projects/ha-home-studio` or `../ha-home-studio`.
+  - `test/migrate.test.ts` uses `$schema=../ha-home-studio/schema/...`, and `src/migrate/house3d.ts`
     rewrites that string.
-  - `docs/agent-guide.md` has a `cp ../ha-house3d/examples/...` line.
+  - `docs/agent-guide.md` has a `cp ../ha-home-studio/examples/...` line.
   - `test/site-ref.ts` and `test/floor-ref.ts` take the directory as an argument. They are fine.
 - **Sibling discovery, ha-house3d side (default `../home-studio`).**
   - `builder/house3d_builder/studio.py` (label "next to ha-house3d" is a string only; the path
@@ -52,7 +52,7 @@ References to the repository name that matter, by kind:
     `codeowners` entry is the owner's handle and is unaffected.
   - README line 15 and `docs/getting-started.md` lines 24 and 74 give the HACS custom
     repository URL and the `git clone` URL.
-  - The card links to `.../ha-house3d#describe-your-own-house`
+  - The card links to `.../ha-home-studio#describe-your-own-house`
     (`frontend/house-3d-card.js:1042`) and `.../blob/main/docs/dashboard.md`
     (`house-3d-strategy.js:67`). `scripts/demo-index.html:60` links to the repository.
   - `CHANGELOG.md` line 41 states the link target. The release URLs appear nowhere yet.
@@ -75,7 +75,7 @@ References to the repository name that matter, by kind:
 
 | | (a) keep ha-house3d | (b) rename repository only | (c) also rename user-facing names |
 |---|---|---|---|
-| New install | Custom repository URL `.../ha-house3d` | URL `.../ha-home-studio` | Same as (b), and the new domain is a new integration |
+| New install | Custom repository URL `.../ha-home-studio` | URL `.../ha-home-studio` | Same as (b), and the new domain is a new integration |
 | Existing install, update | Unchanged | GitHub redirects web, git and API URLs, so HACS usually keeps updating. Verify by a test install. The safe path is to remove the custom repository and add the new URL, then update. `custom_components/house3d` and the config entry stay put. | A new domain means a new config entry, a new `custom_components` directory, and entities and storage that are migrated by hand |
 | What breaks | Nothing | Hard-coded sibling paths, workflow checkout names, the clone and URL docs. A redirect is lost if a new repository ever takes the old name. | Everything in (b), plus every dashboard (`custom:house-3d-card`), the `/house3d_card` resource URL, `house3d` services and the CLI. Hassfest and HACS treat a domain as an identity. |
 | Effort | None | Small: about 35 files (the 17 + 3 listed above and prose), and no logic changes | Large: 76 + 77 files, and a deprecation period for the old names |
@@ -89,7 +89,7 @@ Assistant; say so in the README.
 ## Compatibility aliases
 1. **Sibling discovery on both sides.**
    - home-studio tests and docs resolve the integration with one helper that tries
-     `HA_HOUSE3D_DIR`, then `../ha-home-studio`, then `../ha-house3d`.
+     `HA_HOUSE3D_DIR`, then `../ha-home-studio`, then `../ha-home-studio`.
    - `studio.py` already finds home-studio by `house3d.toml`, `HOUSE3D_STUDIO`, then
      `../home-studio`. Keep that. It is unaffected, because home-studio is not renamed.
    - Make the "next to ..." labels derive from the real directory name.

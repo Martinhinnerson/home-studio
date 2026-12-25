@@ -1,4 +1,4 @@
-// L9 dashboard designer: bun test/browser/designer.ts (installed Chrome; sibling ha-house3d checkout).
+// L9 dashboard designer: bun test/browser/designer.ts (installed Chrome; sibling ha-home-studio checkout).
 // The public small-villa example and the public Rounds fixture. The designer opens the "Leaving home" view in the
 // card at phone, tablet and desktop sizes; an edit shows in all three; a rename keeps the id; a broken view falls back
 // to the last working one; Reset drops the draft; Export, then Import of the edited file, round-trips; Save survives a

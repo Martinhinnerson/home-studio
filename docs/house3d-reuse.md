@@ -1,6 +1,6 @@
 # What home-studio can reuse from the house3d card editor
 
-Audit of 2026-12-21. The old editor is `~/Projects/ha-house3d/custom_components/house3d/frontend/` (plain JS, three.js 0.170, about 18k lines in total). The new one is `src/app/` here. "File:lines" below are approximate. Nothing in either source tree was changed to write this.
+Audit of 2026-12-21. The old editor is `~/Projects/ha-home-studio/custom_components/house3d/frontend/` (plain JS, three.js 0.170, about 18k lines in total). The new one is `src/app/` here. "File:lines" below are approximate. Nothing in either source tree was changed to write this.
 
 For the command-line authoring tools (builder, schema, measuring, drawings, IFC, assets, publishing) and their retirement gates, see [legacy-inventory.md](legacy-inventory.md).
 

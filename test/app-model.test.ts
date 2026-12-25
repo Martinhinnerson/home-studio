@@ -113,7 +113,7 @@ describe('the editor on build()', () => {
   });
 
   // by the home folder, as elsewhere: a path beside the checkout is not there in worktrees and checkpoint's copy
-  const ex = join(homedir(), 'Projects/ha-house3d/examples');
+  const ex = join(homedir(), 'Projects/ha-home-studio/examples');
   test.skipIf(!existsSync(ex))('the example houses build with build() (needs the ha-house3d checkout)', async () => {
     for (const [name, dir] of houseFolders(ex)) {
       const text = await readFile(join(dir, 'house.yaml'), 'utf8');

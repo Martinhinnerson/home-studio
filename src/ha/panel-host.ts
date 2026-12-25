@@ -3,8 +3,10 @@
 // script is loaded next to the editor's bundle when it is served by the integration (?host=ha). It talks
 // to Home Assistant only through the panel, which answers with the signed-in user's session: no token.
 //
-// - Open: the draft kept in Home Assistant (home_studio/studio/draft), else the published house.yaml,
-//   else a starter house.
+// - Open: the draft kept in Home Assistant (home_studio/studio/draft), else the published house.yaml. With neither
+//   (#646) nothing is opened: the start card says there is no editable house yet and offers to import a house file,
+//   open an example or start a new house (a house left in this browser's drafts, too, but only as a choice), so a
+//   blank house is never saved or published by itself; the dashboard keeps its model until Publish.
 // - Save (the editor's own Save, Ctrl+S): the draft goes to Home Assistant with the revision it was read
 //   at (home_studio/studio/save); a save from a stale tab is refused and says so.
 // - Narrow (Home Assistant's sidebar hidden): the panel tells this page so ({hs: 'host', narrow}, after a 'hello'),
@@ -15,7 +17,10 @@
 //   and sun.json in the browser (the editor's build worker; src/export/ha-files.ts) and posts them with house.yaml and the
 //   draft revision; the integration switches to the new version only when
 //   everything was stored, so a failed publish keeps the last good one. Versions lists them, with Use to
-//   go back to an earlier one.
+//   go back to an earlier one. When the integration refuses a house that would replace a very different one (409
+//   with reason 'different_house', #647) its message is shown with Cancel as the default and "Publish anyway",
+//   which sends the same files again with the field force=true; an empty house (no rooms, no walls) gets no
+//   "Publish anyway". Any other refusal (a stale revision) fails as before, with Reload draft offered when stale.
 //
 // The editor is reached through `window.studio` (src/app/main.ts). The source's `handle` is a small
 // stand-in for a FileSystemFileHandle, so the editor's save path (src/app/files.ts save) writes to Home
@@ -24,16 +29,18 @@
 import { PairBuilder } from '../app/render-build.ts';
 import type { Source } from '../app/files.ts';
 import type { HaExtraFiles } from '../export/ha-files.ts';
-import { t } from '../app/i18n.ts';
-import { askYes } from '../app/ask-dialog.ts';
+import { t, tn } from '../app/i18n.ts';
+import { askCareful, askYes } from '../app/ask-dialog.ts';
+import { hasHouse, houseCounts, isRefusal, refusal, type HouseCounts } from './panel-logic.ts';
 
-type Reply = { hs: 'res'; id: number; ok: boolean; result?: any; error?: { code: string; message: string } };
+type Reply = { hs: 'res'; id: number; ok: boolean; result?: any; error?: { code: string; message: string; reason?: string } };
 
 const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
 let nextId = 1;
 
 export class HostError extends Error {
-  constructor(readonly code: string, message: string) { super(message); }
+  /** `reason`: why Home Assistant refused a publish, when it says (#647: 'different_house') */
+  constructor(readonly code: string, message: string, readonly reason?: string) { super(message); }
 }
 
 /** One request to the panel (the parent window), answered with the HA session. */
@@ -58,7 +65,7 @@ function onReply(e: MessageEvent<Reply | { hs: 'host'; narrow?: boolean }>): voi
   if (!p) return;
   pending.delete(m.id);
   if (m.ok) p.resolve(m.result);
-  else p.reject(new HostError(m.error?.code ?? 'error', m.error?.message ?? 'failed'));
+  else p.reject(new HostError(m.error?.code ?? 'error', m.error?.message ?? 'failed', m.error?.reason));
 }
 
 const ws = <T = any>(msg: Record<string, unknown>) => request<T>('ws', { msg });
@@ -107,16 +114,6 @@ export class HaDraftHandle {
   }
 }
 
-export const STARTER = `# A new house. Metres; x east, y north, origin at the south-west corner.
-house: New house
-defaults: {outer_wall: 0.3, wall: 0.12}
-site: {ground: grass, grade: -0.3, plot: [-12, -10, 12, 10]}
-floors:
-  - id: ground
-    name: Ground floor
-    z: 0
-`;
-
 /** Models and images next to the house file are not kept in Home Assistant yet; library models are served with the editor. */
 const readFile = async (path: string): Promise<Uint8Array> => {
   if (path.startsWith('library:')) {
@@ -126,7 +123,7 @@ const readFile = async (path: string): Promise<Uint8Array> => {
   throw new Error(t('{path}: files next to the house are not kept in Home Assistant yet', { path }));
 };
 
-interface Studio { ed: any; open?: (text: string, source: Source) => boolean }
+interface Studio { ed: any; open?: (text: string, source: Source) => boolean; showDrafts?: () => Promise<void> }
 
 async function studioReady(): Promise<Studio> {
   for (let i = 0; i < 600; i++) {
@@ -144,6 +141,9 @@ function open(studio: Studio, text: string, handle: HaDraftHandle): void {
   studio.ed.load(text, source);
   document.getElementById('restore')?.classList.add('hidden');
 }
+
+/** "Villa · 2 floors, 9 rooms" */
+const counted = (c: HouseCounts) => `${c.name || t('House')} · ${tn(c.floors, '{n} floor', '{n} floors')}, ${tn(c.rooms, '{n} room', '{n} rooms')}`;
 
 /** What a successful publish still did not do, in the user's words. */
 async function publishNotes(version: string, sent: string[], extras: HaExtraFiles): Promise<string[]> {
@@ -175,6 +175,7 @@ const STYLE = `
 html.ha-narrow #ha-menu { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; padding: 0; }
 html.ha-narrow #toolbar .brand { display: none; }
 .ha-publish svg { display: none; width: 20px; height: 20px; }
+html.ha-blank #empty .start-card > h2:not(.ha-no-house-head), html.ha-blank #empty .start-card > h2:not(.ha-no-house-head) + p { display: none; }
 /* 360 px phones: File and Publish as icons, so the gear stays in sight */
 @media (max-width: 400px) {
   html.ha-narrow #file-button .txt, html.ha-narrow .ha-publish .txt { display: none; }
@@ -231,14 +232,42 @@ export async function startPanelHost(): Promise<void> {
   let handle: HaDraftHandle;
   let stored = false;            // is the open house the draft kept in Home Assistant (not a starter or the published copy)?
   const say = (t: string) => { status.textContent = t; status.title = t; menuStatus.textContent = t; };
+  // #646: Home Assistant has no house. Its start card says so and offers the choices; until one is made (a house
+  // opened in this tab) nothing is open, so there is nothing to save or publish.
+  let blank = false;
+  const noHouse = el('div', { className: 'ha-no-house', hidden: true },
+    el('h2', { className: 'ha-no-house-head' }, t('No editable house in Home Assistant yet')),
+    el('p', { className: 'muted' }, t('Import a house file, open an example or start a new house.')),
+    el('p', { className: 'muted' }, t('The dashboard keeps its current model until you Publish.')));
+  document.querySelector('#empty .start-card')?.prepend(noHouse);
+  const showBlank = (on: boolean) => {
+    blank = on;
+    noHouse.hidden = !on;
+    document.documentElement.classList.toggle('ha-blank', on);
+  };
+  ed.on((what: string) => {
+    if (what !== 'doc' || !blank || !ed.doc) return;
+    showBlank(false);           // a house was chosen: imported, an example, a browser draft or a new one
+    // a new house started here is the one to keep in Home Assistant: Save writes the draft there
+    if (ed.source && !ed.source.handle && !ed.source.example && ed.source.label === 'new house') ed.source = { ...ed.source, handle, label: 'Home Assistant' };
+    say(t('Not in Home Assistant yet: Save or Publish keeps it there'));
+  });
   const load = async () => {
     const d = await ws<Draft>({ type: 'home_studio/studio/draft' });
     handle = new HaDraftHandle(d.revision);
     stored = d.source === 'draft';
     handle.onSaved = (r) => { stored = true; say(t('Saved in Home Assistant · revision {r}', { r })); reloadBtn.hidden = true; };
     handle.onStale = () => { say(t('Saved elsewhere since you opened it')); reloadBtn.hidden = false; };
-    open(studio, d.text ?? STARTER, handle);
-    say(d.source === 'draft' ? t('Draft in Home Assistant · revision {r}', { r: d.revision }) : d.source === 'published' ? t('Opened the published house') : t('New house'));
+    if (!hasHouse(d)) {
+      if (ed.doc) return;       // a house already chosen in this tab stays
+      showBlank(true);
+      say(t('No editable house in Home Assistant yet'));
+      void studio.showDrafts?.();     // a house left in this browser is offered, never opened by itself
+      return;
+    }
+    showBlank(false);
+    open(studio, d.text!, handle);
+    say(d.source === 'draft' ? t('Draft in Home Assistant · revision {r}', { r: d.revision }) : t('Opened the published house'));
   };
   reloadBtn.onclick = async () => {
     if (ed.dirty && !await askYes(t('Discard the edits in this tab and open the draft from Home Assistant?'), t('Discard'), true)) return;
@@ -247,6 +276,10 @@ export async function startPanelHost(): Promise<void> {
 
   const builder = new PairBuilder('build-worker.js');
   publishBtn.onclick = async () => {
+    if (!ed.doc) {        // #646: no house chosen yet; a blank one is never published
+      ed.toast(t('Nothing to publish yet: import a house file, open an example or start a new house.'));
+      return;
+    }
     publishBtn.disabled = true;
     try {
       // a house opened from a file in this tab becomes the draft in Home Assistant (its models stay in this tab)
@@ -272,12 +305,27 @@ export async function startPanelHost(): Promise<void> {
       // building.json, and derived-entities.json and sun.json when the house opts in (the files `home-studio publish`
       // sends). Inventory records next to the house are not read here, so twin.json has no public `records` (#497).
       for (const [name, bytes] of pair.ha!.files) files[name] = new Blob([bytes as BlobPart], { type: 'application/json' });
-      const r = await request<{ version: string }>('publish', { files, fields: { revision: String(revision) } }, 300_000);
+      const fields = { revision: String(revision) };
+      let r: { version: string };
+      try { r = await request<{ version: string }>('publish', { files, fields }, 300_000); } catch (e) {
+        // #647: Home Assistant refused a house very different from the published one: say why, and offer to send the
+        // same files again with force, Cancel being the default; never for an empty house
+        if (!isRefusal(e)) throw e;
+        say(t('Home Assistant refused the publish'));
+        const ask = refusal(e.message, houseCounts(house));
+        const go = await askCareful(t('Home Assistant did not publish this house'), [ask.reason, t('This house: {house}', { house: counted(ask.house) }),
+          ask.anyway ? t('Publish anyway replaces the house the dashboards show.') : t('An empty house (no rooms and no walls) is never published over another.')],
+          ask.anyway ? t('Publish anyway') : null);
+        if (!go) { say(t('Not published; the last published house stays')); return; }
+        say(t('Publishing…'));
+        r = await request<{ version: string }>('publish', { files, fields: { ...fields, force: 'true' } }, 300_000);
+      }
       const notes = await publishNotes(r.version, Object.keys(files), pair.ha!);
       say([t('Published {version}', { version: r.version }), ...notes].join(' · '));
       ed.toast([t('Published: the dashboards show this house on their next load.'), ...notes].join(' '));
     } catch (e) {
       say(t('Publish failed; the last published house stays'));
+      if ((e as HostError).code === 'stale') reloadBtn.hidden = false;      // saved elsewhere since: reload, then publish
       ed.toast(t('Could not publish: {message}', { message: (e as Error).message }));
     } finally { publishBtn.disabled = false; }
   };

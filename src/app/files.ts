@@ -198,12 +198,13 @@ export function urlReader(base: string): ReadFile {
   };
 }
 
-/** The examples served next to the app ([] when there are none). Relative, so the app also runs in a subfolder (tools/site.ts). */
+/** The examples served next to the app ([] when there are none). Relative, so the app also runs in a subfolder (tools/site.ts).
+ *  In Home Assistant they are plain files with the editor, listed in examples/index.json (tools/viewer/release.ts, #646). */
 export async function listExamples(): Promise<string[]> {
-  if (inHomeAssistant()) return [];
   try {
-    const r = await fetch('api/examples');
-    return r.ok ? await r.json() : [];
+    const r = await fetch(inHomeAssistant() ? 'examples/index.json' : 'api/examples');
+    const list: unknown = r.ok ? await r.json() : [];
+    return Array.isArray(list) ? list.filter((n): n is string => typeof n === 'string') : [];
   } catch {
     return [];
   }

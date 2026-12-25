@@ -69,7 +69,7 @@ The builder and editor now run together. Keep the Phase 1 table as a map of owne
 
 ### 1. Establish two independent baselines
 
-- Run `bun run typecheck` and `bun test`. Build bungalow and small-villa from the sibling ha-house3d examples. Record the input revision and build commands. Keep personal files, entity IDs and screenshots of the owner's home out of committed fixtures.
+- Run `bun run typecheck` and `bun test`. Build bungalow and small-villa from the sibling ha-home-studio examples. Record the input revision and build commands. Keep personal files, entity IDs and screenshots of the owner's home out of committed fixtures.
 - **Card compatibility** — load each GLB with its matching twin in the ha-house3d preview. Compare against the Blender build from the same YAML. Ignore timestamps and generated build IDs across runs, but verify the pair belongs together. Check floor roots, transforms, units, material roles, entity targets and missing or duplicate IDs before comparing pixels.
 - **Editor appearance** — run `bun run dev` and open `/?example=bungalow&tool=paint` and `/?example=small-villa&tool=paint`. Capture at 1280×800 and a narrow portrait size after the worker finishes and a frame renders. Keep browser, pixel ratio and camera fixed. Review changes in framing, seams, shadows and control overlap separately from card parity.
 

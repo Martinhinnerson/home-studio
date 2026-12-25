@@ -20,24 +20,27 @@ export function trackAsks(): { stop(): void; asked(): boolean; allYes(): Promise
   watchers.add(watch);
   return { stop: () => { watchers.delete(watch); }, asked: () => seen.length > 0, allYes: async () => (await Promise.all(seen)).every(Boolean) };
 }
-function open<T>(o: { title: string; text?: string; ok: string; danger?: boolean; field?: { label: string; value: string; options?: readonly string[] } }, answer: (input: HTMLInputElement | null) => T, none: T): Promise<T> {
+function open<T>(o: { title: string; text?: string | readonly string[]; ok: string | null; danger?: boolean; careful?: boolean; field?: { label: string; value: string; options?: readonly string[] } }, answer: (input: HTMLInputElement | null) => T, none: T): Promise<T> {
   return new Promise((resolve) => {
     const id = `ask-${++n}`;
     const input = o.field ? el('input', { type: 'text', id: `${id}-input`, 'data-ask-input': '' }) as HTMLInputElement : null;
     if (input) input.value = o.field!.value;
     const list = input && o.field!.options?.length ? el('datalist', { id: `${id}-list` }, ...o.field!.options.map((v) => el('option', { value: v }))) : null;
     if (list) input!.setAttribute('list', list.id);
-    const cancel = el('button', { type: 'button', 'data-ask': 'cancel' }, t('Cancel'));
-    const go = el('button', { type: 'submit', class: o.danger ? 'primary danger' : 'primary', 'data-ask': 'ok' }, o.ok);
+    // careful: Cancel is the default (focused, so Enter answers it) and the other choice is not marked as the main one
+    const cancel = el('button', { type: 'button', 'data-ask': 'cancel', ...(o.careful ? { class: 'primary' } : {}) }, t('Cancel'));
+    const go = o.ok === null ? null : el('button', { type: 'submit', ...(o.careful ? {} : { class: o.danger ? 'primary danger' : 'primary' }), 'data-ask': 'ok' }, o.ok);
+    const text = o.text === undefined ? [] : typeof o.text === 'string' ? [o.text] : o.text;
     const form = el('form', {}, el('h3', { id: `${id}-title` }, o.title),
-      ...(o.text ? [el('p', {}, o.text)] : []),
+      ...text.filter(Boolean).map((p) => el('p', {}, p)),
       ...(input ? [el('label', { for: input.id }, o.field!.label), input, ...(list ? [list] : [])] : []),
-      el('div', { class: 'actions' }, cancel, go));
+      el('div', { class: 'actions' }, cancel, ...(go ? [go] : [])));
     const dialog = el('dialog', { class: 'sheet-dialog ask-dialog', 'aria-labelledby': `${id}-title`, 'data-ask-dialog': '' }, form);
     let result = none;
     for (const w of watchers) w(new Promise<boolean>((r) => dialog.addEventListener('close', () => r(result !== none), { once: true })));
     form.onsubmit = (e) => {
       e.preventDefault();
+      if (!go) return;
       if (input && !input.value.trim()) { input.focus(); return; }
       result = answer(input);
       dialog.close();
@@ -48,7 +51,7 @@ function open<T>(o: { title: string; text?: string; ok: string; danger?: boolean
     dialog.onclose = () => { dialog.remove(); resolve(result); };
     document.body.append(dialog);
     dialog.showModal();
-    if (input) { input.focus(); input.select(); } else go.focus();
+    if (input) { input.focus(); input.select(); } else (o.careful || !go ? cancel : go).focus();
   });
 }
 
@@ -66,4 +69,10 @@ export function askConfirm(title: string, text: string, ok: string, danger = fal
 export function askYes(message: string, ok = t('OK'), danger = false): Promise<boolean> {
   const [title = '', ...rest] = message.split('\n\n');
   return askConfirm(title, rest.join('\n\n'), ok, danger);
+}
+
+/** Ask before a step that is risky to take (#647): Cancel is the default and `ok` the second, non-default choice;
+ *  `ok` null offers Cancel alone, so the dialog only says why. `text`: its paragraphs. True when `ok` is pressed. */
+export function askCareful(title: string, text: readonly string[], ok: string | null): Promise<boolean> {
+  return open({ title, text, ok, careful: true }, () => true, false);
 }

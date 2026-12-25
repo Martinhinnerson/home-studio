@@ -54,7 +54,7 @@ function key(name: string, extras: Record<string, unknown>): string {
   return extras.src && extras.role !== 'roof' && extras.role !== 'facade' ? String(extras.src) : plain(name);
 }
 
-const HA = join(homedir(), 'Projects/ha-house3d/examples');
+const HA = join(homedir(), 'Projects/ha-home-studio/examples');
 const cases: [string, string, () => Promise<{ house: House; ref: Ref }>][] = [];
 for (const name of ['small-villa', 'bungalow']) {
   cases.push([name, 'Python normalize', () => loadFixture(name)]);

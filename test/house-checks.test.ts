@@ -10,7 +10,7 @@ import { stageCommands } from '../src/app/commands.ts';
 import { inspect } from '../src/cli/inspect.ts';
 
 const root = join(import.meta.dir, '..');
-const examples = [join(root, 'examples'), join(root, '../ha-house3d/examples')];
+const examples = [join(root, 'examples'), join(root, '../ha-home-studio/examples')];
 
 const floor = (id: string, z: number, extra: object = {}, at = 0) => ({
   id, z, height: 2.5,

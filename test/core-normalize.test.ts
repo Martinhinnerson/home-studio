@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { normalize, slug, uids, HouseError, uidOfObject } from '../src/core/normalize.ts';
 
-const HA = join(homedir(), 'Projects/ha-house3d');
+const HA = join(homedir(), 'Projects/ha-home-studio');
 const FIXTURES = join(import.meta.dir, 'fixtures');
 const PUBLIC_HOUSES = [
   ['floor-features.yaml', 'floor-features.normalized.json'],

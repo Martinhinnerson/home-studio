@@ -73,7 +73,7 @@ test('errors: unknown ids, flags, floors; exit codes', () => {
   expect(run('--help').out).toContain('contents');
 });
 
-const examples = join(homedir(), 'Projects/ha-house3d/examples');
+const examples = join(homedir(), 'Projects/ha-home-studio/examples');
 test.skipIf(!existsSync(examples))('example houses: output stays small and deterministic', () => {
   for (const h of ['bungalow', 'small-villa']) {
     const f = join(examples, h, 'house.yaml');

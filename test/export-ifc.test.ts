@@ -132,7 +132,7 @@ floors:
     expect(areas.get('living')).toEqual({ GrossFloorArea: 48, NetFloorArea: 48 });
   });
 
-  const ex = join(homedir(), 'Projects/ha-house3d/examples');
+  const ex = join(homedir(), 'Projects/ha-home-studio/examples');
   for (const name of ['small-villa', 'bungalow']) {
     const p = join(ex, name, 'house.yaml');
     test.skipIf(!existsSync(p))(`example ${name}`, async () => {

@@ -3,8 +3,8 @@
 // {viewerVersion, apiVersion, contract, editorCommit, files: {path: sha256}}. Fails when src/viewer/index.ts and
 // docs/viewer-contract.md disagree on the version. ha-house3d takes the folder with card/vendor.py.
 //   out/release/viewer/house-viewer.js   (three external; the host rewrites the imports)
-//   out/release/studio/                  (editor, its build worker, the HA panel host, library models)
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+//   out/release/studio/                  (editor, its build worker, the HA panel host, library models, example houses)
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { hashFiles, sourceApiVersion, sourceVersion, versionProblems } from './release-lib';
 
@@ -27,9 +27,16 @@ run([process.execPath, 'build', 'src/app/index.html', 'src/app/build-worker.ts',
   '--target', 'browser', '--splitting', '--entry-naming', '[name].[ext]', '--minify']);
 const lib = join(root, 'library');
 if (existsSync(lib)) cpSync(lib, join(out, 'studio/library'), { recursive: true, filter: (s) => !/(^|\/)\.[^/]+$|\.ts$|\.blend/.test(s) });
+// the example houses, offered when Home Assistant has no house yet (#646); examples/index.json lists them
+const examples = join(root, 'examples');
+if (existsSync(examples)) {
+  const names = readdirSync(examples).filter((n) => existsSync(join(examples, n, 'house.yaml'))).sort();
+  for (const n of names) cpSync(join(examples, n), join(out, 'studio/examples', n), { recursive: true, filter: (s) => !/(^|\/)\.[^/]+$|\.md$/.test(s) });
+  writeFileSync(join(out, 'studio/examples/index.json'), JSON.stringify(names) + '\n');
+}
 
 const git = (args: string[]) => Bun.spawnSync(['git', ...args], { cwd: root }).stdout.toString().trim();
-const dirty = git(['status', '--porcelain', '--', 'src', 'library', 'package.json', 'bun.lock']) ? '+dirty' : '';
+const dirty = git(['status', '--porcelain', '--', 'src', 'library', 'examples', 'package.json', 'bun.lock']) ? '+dirty' : '';
 const viewerVersion = sourceVersion(read('src/viewer/index.ts'))!;
 const apiVersion = sourceApiVersion(read('src/viewer/contract.ts'))!;
 const manifest = {

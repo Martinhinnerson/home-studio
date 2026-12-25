@@ -125,6 +125,9 @@ export interface FakeStudio {
   viewer: string | null;
   /** 'fail': the next publishes answer 500 before switching (a failed store); null: normal */
   fail: 'fail' | null;
+  /** a message to refuse the next publishes with (409 {message, reason: 'different_house'}), as the integration
+   *  refuses a house very different from the published one; one with the field force=true is taken (#647). null: none */
+  refuse: string | null;
   /** POSTs that reached the publish endpoint, with their auth outcome (the token itself is not kept) */
   posts: { authorized: boolean; fields: Record<string, string> }[];
 }
@@ -134,7 +137,7 @@ const hex = async (b: Uint8Array) => new Bun.CryptoHasher('sha256').update(b).di
 
 export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[]; studio?: boolean } = {}): FakeHa {
   const received: any[] = [];
-  const studio: FakeStudio = { versions: new Map(), active: null, draft: { text: null, revision: 0 }, viewer: '1.8.0', fail: null, posts: [] };
+  const studio: FakeStudio = { versions: new Map(), active: null, draft: { text: null, revision: 0 }, viewer: '1.8.0', fail: null, refuse: null, posts: [] };
   let clock = 0;
   const studioVersions = async () => {
     const versions = [];
@@ -170,6 +173,7 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
     try { twin = JSON.parse(new TextDecoder().decode(files.get('twin.json')!)); } catch { return json({ message: 'twin.json is not valid JSON' }, 400); }
     delete twin.example;
     files.set('twin.json', new TextEncoder().encode(JSON.stringify(twin)));        // re-written, like json.dumps
+    if (studio.refuse && fields.force !== 'true') return json({ message: studio.refuse, reason: 'different_house' }, 409);
     const revision = fields.revision?.trim() ? Number(fields.revision) : null;
     if (revision !== null && revision !== studio.draft.revision) return json({ message: `This build is of draft revision ${revision}, but the draft is at ${studio.draft.revision}.` }, 409);
     if (studio.fail) return json({ message: 'could not store the new version; the last version stays published' }, 500);

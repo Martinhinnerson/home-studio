@@ -1775,6 +1775,10 @@ const requestedView = params.get('view');
 // ?view=outside (an old link) is the site level: the whole house and garden
 const initialView: ViewMode = requestedView === 'plan' ? 'plan' : 'floor';
 const initialSite = requestedView === 'outside';
+const browserDrafts = mountDrafts({ restore: restoreDraft, busy: () => !!ed.doc, toast: (m) => ed.toast(m) }, $('#restore'));
+// in Home Assistant the draft kept there opens; browser drafts stay in the File menu, and are offered on the start
+// card only when Home Assistant has no house (src/ha/panel-host.ts, #646)
+(window as any).studio.showDrafts = () => browserDrafts.show();
 if (startExample) {
   files.openExample(startExample).then((r) => {
     if (!openHouse(r, initialView)) return;
@@ -1789,9 +1793,7 @@ if (startExample) {
     const t = params.get('tool');
     if (t) setTool(t);
   }).catch((e) => ed.toast((e as Error).message));
-} else if (params.get('host') !== 'ha') {   // in Home Assistant the draft kept there opens; browser drafts stay in the File menu
-  void mountDrafts({ restore: restoreDraft, busy: () => !!ed.doc, toast: (m) => ed.toast(m) }, $('#restore')).show();
-}
+} else if (params.get('host') !== 'ha') void browserDrafts.show();
 
 /** Open an autosaved draft (with the house's folder for its models when relink). `into`: the opened file it
  *  belongs to, so that Save writes there (#398). */
