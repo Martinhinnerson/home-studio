@@ -231,6 +231,11 @@ export function makeWalls(floors: Record<string, BimFloor>): Record<string, Reco
         e.door_h = f.door_h ?? 2.1;
       }
       if (w.kind === 'wall' && w.bands) e.bands = w.bands;   // finish bands per face; `finish` stays as it was
+      if (w.kind === 'wall' && w.arc) {               // a curved wall (#476): its arc, ops along it; origin/angle/length are its chord's
+        e.arc = w.arc;
+        e.origin = w.origin; e.angle = w.angle; e.length = w.length; e.thickness = w.thickness;
+        e.ops = (w.ops ?? []).map((op) => [r3(op[0]), r3(op[1]), op[2]]);
+      }
       ws.push(e);
     }
     out[fk] = ws;

@@ -6,6 +6,7 @@
 // Heights are above the floor. Change a height with `item.set {z}` or `electrical.set {height}` and the
 // drawing follows. Pure.
 
+import { arcLocal } from '../geom/arc.ts';
 import type { Floor, House, Item, P2, Side, Wall } from '../core/spec.ts';
 import { pointLabel, wallAxis } from '../core/electrical.ts';
 import { resolveOpening } from '../geom/openings.ts';
@@ -57,7 +58,8 @@ function fromDir(w: Wall): { from: P2; dir: P2; length: number; t: number } {
     const [a, b] = w.line, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     return { from: a, dir: [(b[0] - a[0]) / L, (b[1] - a[1]) / L], length: ax.length, t: ax.thickness };
   }
-  return { from: ax.origin, dir: ax.u, length: ax.length, t: ax.thickness };
+  // a curved wall (#476): unrolled along its arc, in the chord's direction
+  return { from: ax.origin, dir: ax.u, length: w.arc ? w.arc.length : ax.length, t: ax.thickness };
 }
 
 function itemHeight(it: Item): number {
@@ -94,7 +96,8 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
   const end: P2 = [from[0] + dir[0] * length, from[1] + dir[1] * length];
   const s0 = Math.min(sRaw(from), sRaw(end));
   const xOf = (p: P2) => sRaw(p) - s0;
-  const dist = (p: P2) => (p[0] - from[0]) * n[0] + (p[1] - from[1]) * n[1] - t / 2;
+  // in front of the face: off a curved wall's arc, not its chord (#476)
+  const dist = (p: P2) => w.arc ? arcLocal(w.arc, p).v * dot(n, left) - t / 2 : (p[0] - from[0]) * n[0] + (p[1] - from[1]) * n[1] - t / 2;
   const axisPoint = (c: number): P2 => {
     if (w.angle != null) { const ax = wallAxis(w); return [ax.origin[0] + ax.u[0] * c, ax.origin[1] + ax.u[1] * c]; }
     const o = wallAxis(w).origin;
@@ -103,6 +106,7 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
   const top = w.top ?? f.height;
   const notes: string[] = [];
   if (w.outer && face === 'outer') notes.push('gables not drawn');
+  if (w.arc) notes.push('curved wall: drawn unrolled along its arc');
   // under a roof slope the room's ceiling follows the roof: a face seen from inside tops out on that outline
   let ceil: CeilingFn | null = null;
   if (face !== 'outer') { try { ceil = ceilingOf(f, house)?.ceil ?? null; } catch { /* a ceiling that cannot be built is drawn flat */ } }

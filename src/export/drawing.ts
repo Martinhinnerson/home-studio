@@ -6,6 +6,7 @@
 // north up: y north). Pure: no file system, no DOM; the CLI (src/cli/drawing.ts) and the editor
 // (src/app/drawing-export.ts) call it. Tested in test/export-drawing.test.ts.
 
+import { arcFrame, arcPoint } from '../geom/arc.ts';
 import { feetInches as feetInchesPlain, showArea } from '../core/display-units.ts';
 import { leafHeight } from '../geom/openings.ts';
 import { roomFloorArea } from '../geom/stairwell.ts';
@@ -721,6 +722,17 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     for (const op of ops) {
       const l = lines.find((x) => x.src === op.wall)!;
       if (chained.has(op.wall)) continue;          // the outer chains give these
+      const cw = f.walls[l.index];
+      if (cw?.arc) {                               // a curved wall (#476): its width along the arc, beside its middle on the room's side
+        const o = cw.ops[op.index], u = (o.a + o.b) / 2, h = cw.thickness! / 2 + 1.2 / K + size * .4 / K;
+        const side = inRoom(f, arcPoint(cw.arc, u, cw.thickness! / 2 + .3)) ? 1 : -1;
+        const fr = arcFrame(cw.arc, u, side * h), at = toSheet(fr.p);
+        let rot = -Math.atan2(fr.t[1], fr.t[0]) * 180 / Math.PI;
+        if (rot <= -90) rot += 180; if (rot > 90) rot -= 180;
+        boxes.push({ what: `opening ${op.wall}:${op.index}`, box: textBox(at, lengthText(o.b - o.a, units), size, rot) });
+        S.text(at, lengthText(o.b - o.a, units), size, { fill: OPEN, rot, halo: true, data: `data-opening="${esc(op.wall)}:${op.index}"` });
+        continue;
+      }
       const pa = alongWall(l, op.a), pb = alongWall(l, op.b), mid = alongWall(l, (op.a + op.b) / 2);
       const L = Math.hypot(l.to[0] - l.from[0], l.to[1] - l.from[1]) || 1;
       const n: P = [-(l.to[1] - l.from[1]) / L, (l.to[0] - l.from[0]) / L];   // the wall's left
@@ -749,8 +761,10 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     for (const op of ops) {
       const code = codes.get(`${op.wall}:${op.index}`);
       if (!code) continue;
-      const l = lines.find((x) => x.src === op.wall)!, mid = alongWall(l, (op.a + op.b) / 2), at = toSheet(mid);
-      let rot = -Math.atan2(l.to[1] - l.from[1], l.to[0] - l.from[0]) * 180 / Math.PI;
+      const l = lines.find((x) => x.src === op.wall)!, cw = f.walls[l.index], o = cw?.ops[op.index];
+      const fr = cw?.arc && o ? arcFrame(cw.arc, (o.a + o.b) / 2) : null;   // a curved wall: on the arc (#476)
+      const mid = fr ? fr.p as P : alongWall(l, (op.a + op.b) / 2), at = toSheet(mid);
+      let rot = fr ? -Math.atan2(fr.t[1], fr.t[0]) * 180 / Math.PI : -Math.atan2(l.to[1] - l.from[1], l.to[0] - l.from[0]) * 180 / Math.PI;
       if (rot <= -90) rot += 180; if (rot > 90) rot -= 180;
       boxes.push({ what: `code ${code}`, box: textBox([at[0], at[1] + size * .35], code, size, rot, 'middle', true) });
       S.text([at[0], at[1] + size * .35], code, size, { weight: 700, fill: OPEN, rot, halo: true, data: `data-code="${code}"` });

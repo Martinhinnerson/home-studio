@@ -13,8 +13,9 @@ import { resolveLinked } from './linked-dims.ts';
 import { lightingProblem } from '../geom/photometry.ts';
 import { addWells, outlineRects } from '../geom/stairwell.ts';
 import { soilWarnings } from '../geom/settle.ts';
+import { arcOf, arcPoint, arcPolyline, edgeAlongArc } from '../geom/arc.ts';
 import type {
-  Defaults, Door, FinishBand, Floor, House, Item, Covering, Opening, P2, Rect, Roof, RoofLevel, Room, Side, Site, Stair, Underlay, Wall,
+  Defaults, Door, FinishBand, Floor, House, Item, Covering, Opening, P2, Rect, Roof, RoofLevel, Room, Side, Site, Stair, Underlay, Wall, WallArc,
 } from './spec.ts';
 import { paintProblem, type MaterialSpec } from '../geom/materials.ts';
 import { HOUSE_MODEL, MODEL_ID, type ModelSpec } from './model-spec.ts';
@@ -513,7 +514,8 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
   else throw new HouseError(`${where}: a wall is {from, to, ...} or [x0, y0, x1, y1]`);
   const a = pt(w.from, `${where} from`);
   const b = pt(w.to, `${where} to`);
-  if (Math.abs(a[0] - b[0]) > 1e-6 && Math.abs(a[1] - b[1]) > 1e-6) return diagonalWall(w, i, flId, d, a, b, where, styles);
+  const arc = wallArcOf(w, a, b, d, where);
+  if (arc || (Math.abs(a[0] - b[0]) > 1e-6 && Math.abs(a[1] - b[1]) > 1e-6)) return diagonalWall(w, i, flId, d, a, b, where, styles, arc);
   const horiz = Math.abs(a[1] - b[1]) < 1e-6;
   const outer = truthy(get(w, 'outer', false));
   const t = num(get(w, 'thickness', d[thicknessKey(outer)]), `${where} thickness`);
@@ -586,9 +588,31 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
   return [out, doors];
 }
 
+/** A curved wall's arc (#476): `bulge`, the arc's middle off the straight line from `from` to `to` (metres,
+ *  positive to the left looking along it). A sagitta in metres, not DXF's bulge (the tangent of a quarter of
+ *  the angle): it reads off a drawing, stays put when the ends move, and is 0 for a straight wall. At most half
+ *  the chord: a half circle (two make a round room). Null or 0: a straight wall. */
+function wallArcOf(w: Record<string, any>, a: number[], b: number[], d: FloorDefaults, where: string): WallArc | undefined {
+  if (!has(w, 'bulge') || w.bulge === null) return undefined;
+  const bulge = num(w.bulge, `${where} bulge`);
+  if (!Number.isFinite(bulge)) throw new HouseError(`${where}: bulge must be a number of metres`);
+  if (Math.abs(bulge) < 1e-6) return undefined;
+  const c = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (c < 1e-6) throw new HouseError(`${where}: a curved wall needs from and to apart`);
+  if (Math.abs(bulge) > c / 2 + 1e-9) {
+    throw new HouseError(`${where}: bulge ${bulge} is more than half the distance from \`from\` to \`to\` (${(c / 2).toFixed(3)} m, a half circle); split it into two curved walls`);
+  }
+  const outer = truthy(get(w, 'outer', false));
+  const t = num(get(w, 'thickness', d[thicknessKey(outer)]), `${where} thickness`);
+  const arc = arcOf(a as P2, b as P2, bulge);
+  if (arc.radius - t / 2 < 0.05) throw new HouseError(`${where}: bulge ${bulge} curves the wall tighter than its thickness allows (radius ${arc.radius.toFixed(3)} m)`);
+  return { bulge, radius: round(arc.radius, 6), centre: [round(arc.centre[0], 6), round(arc.centre[1], 6)], start: round(arc.start, 6), sweep: round(arc.sweep, 6), length: round(arc.length, 6) };
+}
+
 /** A wall at an angle: built along its own axis (local x from `from`, 0 .. length) and turned into
- *  place. Its rect is the bounding box. */
-function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorDefaults, a: number[], b: number[], where: string, styles?: StyleLib): [Wall, Door[]] {
+ *  place. Its rect is the bounding box. A curved wall (`arc`) is one too, along its chord, with its
+ *  openings along the arc. */
+function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorDefaults, a: number[], b: number[], where: string, styles?: StyleLib, arc?: WallArc): [Wall, Door[]] {
   const outer = truthy(get(w, 'outer', false));
   const t = num(get(w, 'thickness', d[thicknessKey(outer)]), `${where} thickness`);
   const dx = b[0] - a[0];
@@ -600,7 +624,9 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
   const nx = -uy;                                                 // the wall's left side (local +y)
   const ny = ux;
   const corners: P2[] = [];
-  for (const s of [0, length]) for (const v of [-t / 2, t / 2]) corners.push([a[0] + ux * s + nx * v, a[1] + uy * s + ny * v]);
+  if (arc) for (const v of [-t / 2, t / 2]) corners.push(...arcPolyline(arc, -t / 2, arc.length + t / 2, v, 0.002));
+  else for (const s of [0, length]) for (const v of [-t / 2, t / 2]) corners.push([a[0] + ux * s + nx * v, a[1] + uy * s + ny * v]);
+  const along = arc ? arc.length : length;
   const r = [Math.min(...corners.map((c) => c[0])), Math.min(...corners.map((c) => c[1])), Math.max(...corners.map((c) => c[0])), Math.max(...corners.map((c) => c[1]))];
   const ops: Opening[] = [];
   const doors: Door[] = [];
@@ -611,8 +637,8 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
     const width = sh?.points ? Math.max(...sh.points.map((p) => p[0])) : w0;
     const lo = off;
     const hi = lo + width;
-    if (lo < -1e-6 || hi > length + 1e-6) {
-      throw new HouseError(`${ow}: does not fit in the wall (offset ${lo.toFixed(2)} + width ${width.toFixed(2)} > length ${length.toFixed(2)})`);
+    if (lo < -1e-6 || hi > along + 1e-6) {
+      throw new HouseError(`${ow}: does not fit in the wall (offset ${lo.toFixed(2)} + width ${width.toFixed(2)} > length ${along.toFixed(2)}${arc ? ' along its arc' : ''})`);
     }
     const op: Opening = { a: round(lo, 4), b: round(hi, 4), kind };
     windowExtra(op, o, ow);
@@ -621,14 +647,19 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
     if (kind === 'door' && truthy(get(o, 'leaf', true))) {
       const dd: Record<string, any> = isObj(o.door) ? o.door : {};
       const [hu, fu] = get(dd, 'hinge', 'start') === 'start' ? [lo, hi] : [hi, lo];
-      const at = (u: number): P2 => [round(a[0] + ux * u, 4), round(a[1] + uy * u, 4)];
+      const at = (u: number): P2 => {
+        const p = arc ? arcPoint(arc, u) : [a[0] + ux * u, a[1] + uy * u];
+        return [round(p[0], 4), round(p[1], 4)];
+      };
       const opens = get(dd, 'opens', 'left');
       let vx: number;
       let vy: number;
-      if (opens === 'left' || opens === 'right') [vx, vy] = opens === 'left' ? [nx, ny] : [-nx, -ny];
+      // a door in a curved wall hangs on the chord across its opening: its left is that chord's
+      const [lx, ly] = arc ? (() => { const p = arcPoint(arc, lo), q = arcPoint(arc, hi), l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [-(q[1] - p[1]) / l, (q[0] - p[0]) / l]; })() : [nx, ny];
+      if (opens === 'left' || opens === 'right') [vx, vy] = opens === 'left' ? [lx, ly] : [-lx, -ly];
       else if (opens in DIRS) [vx, vy] = DIRS[opens as Side];
       else throw new HouseError(`${ow}: opens must be left or right (seen from \`from\` towards \`to\`), or n/s/e/w`);
-      if (Math.abs(vx * nx + vy * ny) < 0.2) throw new HouseError(`${ow}: opens '${opens}' runs along the wall`);
+      if (Math.abs(vx * lx + vy * ly) < 0.2) throw new HouseError(`${ow}: opens '${opens}' runs along the wall`);
       doors.push({
         ...doorCommon(dd, o, outer, width, d, ow, flId, i, j),
         hinge: at(hu),
@@ -652,6 +683,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
     origin: [a[0], a[1]],
     length: round(length, 4),
     thickness: t,
+    ...(arc ? { arc } : {}),
     ...(truthy(w.finish) ? (() => {
       const fb = finishAngled(w, where);
       return Object.keys(fb.bands).length ? { finish: fb.finish, bands: fb.bands } : { finish: fb.finish };
@@ -706,6 +738,44 @@ function room(r: any, i: number, flId: string): Room {
     name: truthy(rr.name) ? String(rr.name) : capitalize(String(rr.key).replace(/_/g, ' ')),
     src: `${flId}.rooms[${i}]`,
   } as Room;
+}
+
+/** A room by a curved wall (#476): an edge of its outline (points, or a lone rect) that runs along the
+ *  wall's chord, its ends by the wall's ends, takes the wall's arc at the same distance off its centre line,
+ *  so its outline, area, floor and ceiling follow the curve. The file keeps the straight edge. */
+function roomArcs(r: Room, walls: Wall[]): Room {
+  const curved = walls.filter((w) => w.arc);
+  if (!curved.length || (!r.points && r.rects.length !== 1)) return r;
+  const src: P2[] = r.points ?? (([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as P2[])(r.rects[0]);
+  const out: P2[] = [];
+  const used = new Set<Wall>();
+  for (let k = 0; k < src.length; k++) {
+    const p = src[k], q = src[(k + 1) % src.length];
+    out.push(p);
+    // every curved wall along this edge, in order along it (a wall already taken by another edge last: two
+    // half circles on one chord make a round room)
+    const hits = curved.map((w) => {
+      const arc = w.arc!, from = w.origin!, to = arcPoint(arc, arc.length);
+      const pts = edgeAlongArc(arc, from, to, p, q, (w.thickness ?? 0.12) / 2 + 0.05);
+      const s = pts ? Math.min(...[from, to].map((c) => (c[0] - p[0]) * (q[0] - p[0]) + (c[1] - p[1]) * (q[1] - p[1]))) : 0;
+      return { w, pts, s };
+    }).filter((h) => h.pts);
+    const fresh = hits.filter((h) => !used.has(h.w));
+    const take = (fresh.length ? fresh : hits).sort((a, b) => a.s - b.s);
+    const seen: Wall[] = [];
+    for (const h of take) {
+      if (seen.some((o) => o.origin![0] === h.w.origin![0] && o.origin![1] === h.w.origin![1] && o.length === h.w.length)) continue;   // one of two on the same chord
+      if (seen.length && Math.abs(h.s - take[0].s) < 1e-6) continue;
+      seen.push(h.w); used.add(h.w);
+      out.push(...h.pts!.map((m) => [round(m[0], 4), round(m[1], 4)] as P2));
+    }
+  }
+  if (!used.size) return r;
+  let area = 0;
+  for (let k = 0; k < out.length; k++) { const p = out[k], q = out[(k + 1) % out.length]; area += p[0] * q[1] - q[0] * p[1]; }
+  if (area < 0) out.reverse();
+  const xs = out.map((p) => p[0]), ys = out.map((p) => p[1]);
+  return { ...r, points: out, rects: [[Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]], arcs: true };
 }
 
 function stair(s: any, i: number, flId: string): Stair {
@@ -1111,7 +1181,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       facade_from: fl.facade_from !== undefined && fl.facade_from !== null ? num(fl.facade_from, `floor ${id} facade_from`) : null,
       walls: built.map((b: [Wall, Door[]]) => b[0]),
       doors: built.flatMap((b: [Wall, Door[]]) => b[1]),
-      rooms: (Array.isArray(fl.rooms) ? fl.rooms : []).map((r: unknown, i: number) => room(r, i, id)),
+      rooms: (Array.isArray(fl.rooms) ? fl.rooms : []).map((r: unknown, i: number) => roomArcs(room(r, i, id), built.map((b: [Wall, Door[]]) => b[0]))),
       stairs: (Array.isArray(fl.stairs) ? fl.stairs : []).map((s: unknown, i: number) => stair(s, i, id)),
       ...(Array.isArray(fl.balconies) && fl.balconies.length ? { balconies: fl.balconies.map((b: unknown, i: number) => balcony(b, i, id)) } : {}),
       ...(Array.isArray(fl.blocks) && fl.blocks.length ? { blocks: fl.blocks.map((b: unknown, i: number) => block(b, i, id)) } : {}),

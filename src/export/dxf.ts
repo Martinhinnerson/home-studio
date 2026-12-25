@@ -1,12 +1,13 @@
 // DXF export of a floor plan or the site plan (#478): plain ASCII AutoCAD R12 (AC1009), no dependency, real
 // house metres (x east, y north; $INSUNITS 6), one DXF layer per drawing layer, for kitchen planners,
 // electricians and CAD tools to draw on top of. Walls are closed POLYLINEs (one per solid piece between the
-// openings, not merged), door swings are ARCs, labels TEXT. The same layer toggles as the SVG drawing.
+// openings, not merged; a curved wall's with arc segments, #476), door swings are ARCs, labels TEXT. The same layer toggles as the SVG drawing.
 // Pure: the CLI (src/cli/drawing.ts, --format dxf) calls it. Tested in test/export-dxf.test.ts.
 
 import type { Floor, House, Wall } from '../core/spec.ts';
 import { butted } from '../geom/butt.ts';
 import { wallSpan } from '../geom/plan-walls.ts';
+import { arcFrame, arcPoint } from '../geom/arc.ts';
 import { planDimensions, planOpenings, type DimChain } from '../core/auto-dims.ts';
 import { wallLinesFromWalls, type P } from '../app/snap.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
@@ -40,10 +41,14 @@ class Writer {
     this.hit(layer); this.pair(0, 'LINE'); this.pair(8, layer);
     this.pair(10, g(a[0])); this.pair(20, g(a[1])); this.pair(30, 0); this.pair(11, g(b[0])); this.pair(21, g(b[1])); this.pair(31, 0);
   }
-  poly(layer: string, pts: readonly P[], closed = true) {
+  /** bulges: per vertex, the bulge of the segment to the next (tan of a quarter of its turn, + counter-clockwise): an arc. */
+  poly(layer: string, pts: readonly P[], closed = true, bulges?: readonly number[]) {
     if (pts.length < 2) return;
     this.hit(layer); this.pair(0, 'POLYLINE'); this.pair(8, layer); this.pair(66, 1); this.pair(70, closed ? 1 : 0);
-    for (const p of pts) { this.pair(0, 'VERTEX'); this.pair(8, layer); this.pair(10, g(p[0])); this.pair(20, g(p[1])); this.pair(30, 0); }
+    pts.forEach((p, i) => {
+      this.pair(0, 'VERTEX'); this.pair(8, layer); this.pair(10, g(p[0])); this.pair(20, g(p[1])); this.pair(30, 0);
+      if (bulges?.[i]) this.pair(42, g(bulges[i]));
+    });
     this.pair(0, 'SEQEND'); this.pair(8, layer);
   }
   arc(layer: string, c: P, r: number, a0: number, a1: number) {
@@ -77,6 +82,39 @@ function wallPieces(w: Wall, floor: Floor) {
   return { half, solids, world };
 }
 
+/** A curved wall (#476) along u0 .. u1 at v across: its vertices and their bulges, true arcs where it runs along
+ *  the arc and straight past its ends (the run-on). */
+function arcRun(w: Wall, u0: number, u1: number, v: number): { pts: P[]; bulges: number[] } {
+  const arc = w.arc!, L = arc.length;
+  const cuts = [u0, ...[0, L].filter((u) => (u - u0) * (u - u1) < -1e-9).sort((a, b) => (u1 > u0 ? a - b : b - a)), u1];
+  const pts: P[] = [], bulges: number[] = [];
+  for (let k = 0; k < cuts.length; k++) {
+    pts.push(arcPoint(arc, cuts[k], v) as P);
+    if (k + 1 === cuts.length) break;
+    const a = cuts[k], b = cuts[k + 1], inside = Math.min(a, b) >= -1e-9 && Math.max(a, b) <= L + 1e-9;
+    bulges.push(inside ? Math.tan(((arc.sweep * Math.PI) / 180) * ((b - a) / L) / 4) : 0);
+  }
+  return { pts, bulges };
+}
+
+/** A curved wall's plan: closed outlines with true arcs for its solid parts, jambs and the glass's two arcs. */
+function arcWall(W: Writer, w: Wall, f: Floor) {
+  const { half, start: s0, end } = wallSpan(w, f);
+  const band = (a: number, b: number, layer: string) => {
+    if (b - a < 1e-6) return;
+    const p = arcRun(w, a, b, -half), q = arcRun(w, b, a, half);
+    W.poly(layer, [...p.pts, ...q.pts], true, [...p.bulges, 0, ...q.bulges, 0]);
+  };
+  let start = s0;
+  for (const op of w.ops) { band(start, Math.min(end, op.a), 'WALLS'); start = Math.max(start, op.b); }
+  band(start, end, 'WALLS');
+  for (const op of w.ops) {
+    const jambs = (layer: string) => { for (const u of [op.a, op.b]) W.line(layer, arcPoint(w.arc!, u, -half) as P, arcPoint(w.arc!, u, half) as P); };
+    if (op.kind === 'window') { jambs('WINDOWS'); for (const v of [-half * .6, half * .6]) { const r = arcRun(w, op.a, op.b, v); W.poly('WINDOWS', r.pts, false, r.bulges); } }
+    else if (op.kind === 'door') jambs('DOORS');
+  }
+}
+
 const deg = (rad: number) => ((rad * 180 / Math.PI) % 360 + 360) % 360;
 
 function floorPlan(W: Writer, house: House, f: Floor, on: Set<DrawingLayer>, units: Units, electrical: boolean) {
@@ -92,6 +130,7 @@ function floorPlan(W: Writer, house: House, f: Floor, on: Set<DrawingLayer>, uni
   if (walls) {
     const lines = wallLinesFromWalls(f.walls), ops = planOpenings(f.walls, lines);
     for (const w of butted(f.walls)) {
+      if (w.arc) { arcWall(W, w, f); continue; }
       const { half, solids, world } = wallPieces(w, f);
       for (const [a, b] of solids) W.poly('WALLS', [world(a, -half), world(b, -half), world(b, half), world(a, half)]);
       for (const op of w.ops) {
@@ -110,6 +149,13 @@ function floorPlan(W: Writer, house: House, f: Floor, on: Set<DrawingLayer>, uni
     }
     if (on.has('openings')) {              // opening widths beside each opening
       for (const op of ops) {
+        const cw = f.walls.find((x) => x.src === op.wall && x.arc);
+        if (cw) {                          // a curved wall: beside the opening's middle on the arc, along its tangent there
+          const fr = arcFrame(cw.arc!, (op.a + op.b) / 2, cw.thickness! / 2 + .15);
+          let rot = deg(Math.atan2(fr.t[1], fr.t[0])); if (rot > 90 && rot <= 270) rot -= 180;
+          W.text('OPENINGS', fr.p as P, lengthText(op.b - op.a, units), .12, rot);
+          continue;
+        }
         const l = lines.find((x) => x.src === op.wall)!, L = Math.hypot(l.to[0] - l.from[0], l.to[1] - l.from[1]) || 1;
         const ux = (l.to[0] - l.from[0]) / L, uy = (l.to[1] - l.from[1]) / L, m = (op.a + op.b) / 2, off = l.thickness / 2 + .15;
         let rot = deg(Math.atan2(uy, ux)); if (rot > 90 && rot <= 270) rot -= 180;

@@ -10,6 +10,7 @@
 //  - items inside a wall.
 // Every result carries the flags of what was approximated (a nominal size, an assumed depth, a model
 // whose bounds are only the catalogue's).
+import { arcFrame, arcPoint, arcStations } from './arc.ts';
 import { isMarker, type Door, type Floor, type Item, type P2, type Wall } from '../core/spec.ts';
 import { openingSpan, wallFrame } from './openings.ts';
 import type { ModelSpec } from '../core/model-spec.ts';
@@ -334,6 +335,7 @@ const SIDE: Record<string, P2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] 
 export function wallPieces(walls: readonly Wall[]): WallPiece[] {
   const out: WallPiece[] = [];
   walls.forEach((w, index) => {
+    if (w.arc) return out.push(...arcWallPieces(w, index));
     const f = wallFrame(w, index), s = f.seg, t = s.thickness;
     const gaps = w.ops.filter(o => o.kind !== 'window' && !(o.sill && o.sill > 0)).map(o => openingSpan(f, o)).sort((p, q) => p.from - q.from);
     const ranges: [number, number][] = [];
@@ -351,6 +353,33 @@ export function wallPieces(walls: readonly Wall[]): WallPiece[] {
         faces: [{ side: 'left', facing: facing(1), a: pt(from, 1), b: pt(to, 1) }, { side: 'right', facing: facing(-1), a: pt(from, -1), b: pt(to, -1) }] });
     }
   });
+  return out;
+}
+
+/** A curved wall's solid stretches (#476), each cut into short straight pieces along its arc (within 1 cm of it at
+ *  its faces), so nothing inside the bulge counts as in the wall. `from`/`to` are along the arc. */
+function arcWallPieces(w: Wall, index: number): WallPiece[] {
+  const arc = w.arc!, t = w.thickness ?? 0.12, L = arc.length, out: WallPiece[] = [];
+  const gaps = w.ops.filter(o => o.kind !== 'window' && !(o.sill && o.sill > 0)).map(o => [o.a, o.b]).sort((p, q) => p[0] - q[0]);
+  const ranges: [number, number][] = [];
+  let at = -t / 2;
+  for (const [a, b] of gaps) { if (a > at) ranges.push([at, a]); at = Math.max(at, b); }
+  if (at < L + t / 2) ranges.push([at, L + t / 2]);
+  const st = arcStations(arc, 0.01, t / 2);
+  const out2: P2 | undefined = w.out ? SIDE[w.out] : undefined;
+  for (const [from, to] of ranges) {
+    const us = [from, ...st.filter((u) => u > from + 1e-6 && u < to - 1e-6), to];
+    for (let k = 0; k + 1 < us.length; k++) {
+      const u0 = us[k], u1 = us[k + 1];
+      if (u1 - u0 < 1e-6) continue;
+      const pt = (u: number, sg: number): P2 => arcPoint(arc, u, sg * t / 2);
+      const n = arcFrame(arc, (u0 + u1) / 2).left;
+      const facing = (sgn: number): 'interior' | 'exterior' | undefined =>
+        !out2 || !w.outer ? undefined : (n[0] * out2[0] + n[1] * out2[1]) * sgn > 0 ? 'exterior' : 'interior';
+      out.push({ wall: { index, id: wallId(w) }, thickness: t, from: u0, to: u1, body: [pt(u0, -1), pt(u1, -1), pt(u1, 1), pt(u0, 1)],
+        faces: [{ side: 'left', facing: facing(1), a: pt(u0, 1), b: pt(u1, 1) }, { side: 'right', facing: facing(-1), a: pt(u0, -1), b: pt(u1, -1) }] });
+    }
+  }
   return out;
 }
 

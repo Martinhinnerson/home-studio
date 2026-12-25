@@ -46,6 +46,8 @@ export interface BimWall {
   side?: string;                        // skin: which side
   z0?: number; z1?: number; plinth?: string; open_top?: number;
   angle?: number; origin?: [number, number]; length?: number; thickness?: number;
+  /** a curved wall (#476): its centre line's arc (angle, origin and length are the chord's; ops along the arc) */
+  arc?: { bulge: number; radius: number; centre: [number, number]; start: number; sweep: number; length: number };
 }
 
 export interface BimFloor {

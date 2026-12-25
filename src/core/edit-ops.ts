@@ -5,6 +5,7 @@
 // Identity: a wall is "<floor>.walls[i]", an opening "<floor>.walls[i].openings[j]" with j its YAML
 // index (openings are appended, never re-sorted), a room its key. Opening checks rebuild the wall's
 // ops in YAML order, so geom/openings.ts' `ignore` and indexes are YAML indexes here.
+import { arcOf, arcPoint } from '../geom/arc.ts';
 import { lightingProblem } from '../geom/photometry.ts';
 import type { HouseDocument, Path } from './document.ts';
 import { DEFAULTS, HouseError, defaultOpeningWidth, uidKey, uids } from './normalize.ts';
@@ -505,7 +506,21 @@ function acrossIfJoined(walls: any[], wi: number, by: P2): P2 {
 /** How thick a wall may be (metres): wall.add, wall.set and the editor's fields. */
 export const WALL_THICKNESS = { min: 0.01, max: 2, message: 'thickness must be 0.01 to 2 m' } as const;
 
-export const WALL_FIELDS = ['thickness', 'outer', 'material', 'facade', 'plinth', 'top', 'out', 'extend', 'finish', 'id'] as const;
+export const WALL_FIELDS = ['thickness', 'outer', 'material', 'facade', 'plinth', 'top', 'out', 'extend', 'finish', 'id', 'bulge', 'through'] as const;
+
+/** A curved wall's bulge (#476) from a point it passes through: the arc from a to b through p, as the signed
+ *  distance of its middle off the chord (+ to the left of a -> b). 0 when p is on the chord's line. */
+export function bulgeThrough(a: P2, b: P2, p: P2): number {
+  const c = dist(a, b), n: P2 = [-(b[1] - a[1]) / c, (b[0] - a[0]) / c];
+  const m: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const h = (p[0] - m[0]) * n[0] + (p[1] - m[1]) * n[1];            // p's distance off the chord, to the left
+  if (Math.abs(h) < 1e-6) return 0;
+  const x = (p[0] - m[0]) * (b[0] - a[0]) / c + (p[1] - m[1]) * (b[1] - a[1]) / c;   // along the chord from its middle
+  // the centre on the chord's perpendicular through m, at d to the left: |C - a| = |C - p|
+  const d = (x * x + h * h - c * c / 4) / (2 * h);
+  const R = Math.hypot(c / 2, d);
+  return r3(d + Math.sign(h) * R);
+}
 
 export function setWall(doc: HouseDocument, t: WallT, fields: Record<string, unknown>) {
   const raw = doc.raw();
@@ -514,13 +529,25 @@ export function setWall(doc: HouseDocument, t: WallT, fields: Record<string, unk
   const before = floorIssues(house(doc), raw, t.fi);
   if (Array.isArray(w)) { const [a, b] = line(w); doc.set(path, { from: a, to: b }); w = { from: a, to: b }; }
   const out: Record<string, unknown> = {};
+  if (fields.through !== undefined) {                // a curved wall through a point (#476): written as its bulge
+    const p = fields.through;
+    if (p === null) fields = { ...fields, bulge: null };
+    else {
+      if (!Array.isArray(p) || p.length !== 2 || !p.every((v) => typeof v === 'number' && Number.isFinite(v))) throw new OpError('through is a point [x, y] the curved wall passes through', 'through');
+      const [a, b] = line(w);
+      fields = { ...fields, bulge: bulgeThrough(a, b, p as P2) };
+    }
+    const { through: _t, ...rest } = fields;
+    fields = rest;
+  }
   for (const [k, v] of Object.entries(fields)) {
+    if (k === 'bulge' && v !== null && !(typeof v === 'number' && Number.isFinite(v))) throw new OpError('bulge is metres (the arc\'s middle off the straight line from `from` to `to`, + to the left), 0 or null for straight', k);
     if (k === 'thickness' && v !== null && !(typeof v === 'number' && v >= WALL_THICKNESS.min && v <= WALL_THICKNESS.max)) throw new OpError(WALL_THICKNESS.message, k);
     if ((k === 'outer' || k === 'extend') && v !== null && typeof v !== 'boolean') throw new OpError(`${k} is true or false`, k);
     if (k === 'id' && v !== null) checkWallId(raw, v, t);
     if (k === 'top' && v !== null && typeof v !== 'number') throw new OpError('top is a height in metres or null', k);
     if (['material', 'facade', 'plinth', 'out'].includes(k) && v !== null && (typeof v !== 'string' || !v)) throw new OpError(`${k} is a name or null`, k);
-    let next = v;
+    let next = k === 'bulge' && v === 0 ? null : v;  // a straight wall has no bulge
     if (k === 'finish' && v !== null) {
       if (!isObj(v)) throw new OpError('finish is a mapping of side to material (null removes a side)', k);
       const merged: Record<string, unknown> = { ...(isObj(w.finish) ? w.finish : {}) };
@@ -628,7 +655,10 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
   let raw = doc.raw();
   const path = wallPath(t);
   const [a, b] = line(raw.floors[t.fi].walls[t.wi]);
-  const L = dist(a, b);
+  // a curved wall (#476): cut along its arc into two arcs on the same circle, each with its own bulge
+  const bulge0 = Number((raw.floors[t.fi].walls[t.wi] as any)?.bulge ?? 0);
+  const arc = Number.isFinite(bulge0) && Math.abs(bulge0) > 1e-6 ? arcOf(a, b, bulge0) : null;
+  const L = arc ? arc.length : dist(a, b);
   if (!(at > 0.05 && at < L - 0.05)) throw new OpError(`Cut the wall at least 5 cm from either end (it is ${len(L)} long).`, 'at', `at must be between 0.05 and ${r3(L - 0.05)} m from the wall's from`);
   const ops0 = rawOpenings(raw, t);
   const side = ops0.map((o, j) => {
@@ -644,7 +674,8 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
   ops0.forEach((_, j) => ensureStableId(doc, 'opening', [...path, 'openings', j], true));
   raw = doc.raw();
   const w = raw.floors[t.fi].walls[t.wi];
-  const p = rp([a[0] + (b[0] - a[0]) * at / L, a[1] + (b[1] - a[1]) * at / L]);
+  const p = rp(arc ? arcPoint(arc, at) : [a[0] + (b[0] - a[0]) * at / L, a[1] + (b[1] - a[1]) * at / L]);
+  const sagitta = (s: number) => r3(Math.sign(bulge0) * arc!.radius * (1 - Math.cos(s / arc!.radius / 2)));
   const ni = raw.floors[t.fi].walls.length;
   const { id: _id, from: _f, to: _t, openings: _o, electrical: _e, ...keys } = w;
   // electrical points (sockets, switches, data points) go by their offset like openings: each to the piece it is on
@@ -662,11 +693,13 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
   const banded = isObj(w.finish) && Object.values(w.finish).some(Array.isArray);
   const rest = banded ? cutFinish(w.finish, r3(at), 1) : null;
   if (rest) { if (Object.keys(rest).length) second.finish = rest; else delete second.finish; }
+  if (arc) second.bulge = sagitta(L - at);
   second.id = newStableId(raw, 'wall', doc.toString() + '|split|' + path.join('/'));
   doc.insert(['floors', t.fi, 'walls'], ni, second);
   for (let j = ops0.length - 1; j >= 0; j--) if (side[j] === 1) doc.remove([...path, 'openings', j]);
   if (side.length && side.every((s) => s === 1)) doc.remove([...path, 'openings']);
   doc.set([...path, 'to'], p);
+  if (arc) doc.set([...path, 'bulge'], sagitta(at));
   if (movedPts.length) {
     if (movedPts.length === pts.length) doc.remove([...path, 'electrical']);
     else for (let j = pts.length - 1; j >= 0; j--) if (pside[j] === 1) doc.remove([...path, 'electrical', j]);

@@ -4,7 +4,8 @@
 // side speaks in offsets: metres from the wall's `from` end (0 .. length). A frame converts between them,
 // so reversed walls (to < from) and angled walls need no special cases in a tool.
 import { lenText } from '../core/display-units.ts';
-import type { Floor, Opening, P2, Wall } from '../core/spec.ts';
+import type { Floor, Opening, P2, Wall, WallArc } from '../core/spec.ts';
+import { arcLocal, arcPoint } from './arc.ts';
 import { analyzeWalls, cross2, dist, nearestOnSeg, refOf, wallSegment, type WallGraph, type WallRef, type WallSeg } from './wall-graph.ts';
 
 const EPS = 1e-6;
@@ -21,12 +22,15 @@ export interface WallFrame {
   origin: number;
   /** +1 when the axis coordinate grows from `from` to `to`, -1 on a reversed wall */
   sign: 1 | -1;
-  /** centre-line length, metres */
+  /** centre-line length, metres (a curved wall: along its arc) */
   length: number;
+  /** a curved wall's arc (#476): offsets run along it, and points are on it */
+  arc?: WallArc;
 }
 
 export function wallFrame(wall: Wall, index = 0): WallFrame {
   const seg = wallSegment(wall, index);
+  if (wall.arc) return { seg, axis: 'u', origin: 0, sign: 1, length: wall.arc.length, arc: wall.arc };
   if (seg.angled) return { seg, axis: 'u', origin: 0, sign: 1, length: seg.length };
   const k = wall.horiz ? 0 : 1;
   return { seg, axis: wall.horiz ? 'x' : 'y', origin: seg.a[k], sign: seg.b[k] >= seg.a[k] ? 1 : -1, length: seg.length };
@@ -84,6 +88,12 @@ export interface PointOnWall {
 }
 
 export function positionAlong(f: WallFrame, p: P2): PointOnWall {
+  if (f.arc) {                                       // along the arc; the distance to it (past an end: to that end)
+    const l = arcLocal(f.arc, p), inside = l.u >= -EPS && l.u <= f.length + EPS;
+    const end = arcPoint(f.arc, Math.max(0, Math.min(f.length, l.u)));
+    return { offset: l.u, axis: l.u, distance: inside ? Math.abs(l.v) : dist(end, p),
+             side: Math.abs(l.v) <= EPS ? 'on' : l.v > 0 ? 'left' : 'right', inside };
+  }
   const s = f.seg;
   const dx = p[0] - s.a[0], dy = p[1] - s.a[1];
   const offset = dx * s.dir[0] + dy * s.dir[1];
@@ -110,6 +120,7 @@ export function hostsAt(walls: readonly Wall[], p: P2, slack = 0.1): HostCandida
 
 /** The point on the centre line at an offset. */
 export function pointAt(f: WallFrame, offset: number): P2 {
+  if (f.arc) return arcPoint(f.arc, offset);
   return [f.seg.a[0] + f.seg.dir[0] * offset, f.seg.a[1] + f.seg.dir[1] * offset];
 }
 

@@ -192,10 +192,13 @@ export function buildGround(house: House, base: FloorBuild, below: Floor[], mats
   if (site.ground === false) return null;
   const g = site.grade - base.z;
   const e = 0.04;                                     // inside the outer walls' faces, so the edge stays hidden
-  const holes: Rect[] = [];
+  const holes: Rect[] = [], shaped: P[][] = [];
   for (const f of below) {
     for (const w of f.walls) if (w.outer && !w.angle) { const [a, c, b, d] = w.rect; holes.push([a + e, c + e, b - e, d - e]); }
-    for (const r of f.rooms) for (const [a, c, b, d] of r.rects) holes.push([a - e, c - e, b + e, d + e]);
+    for (const r of f.rooms) {
+      if (r.arcs && r.points) { shaped.push(r.points as P[]); continue; }   // by a curved wall (#476): its outline, not its box
+      for (const [a, c, b, d] of r.rects) holes.push([a - e, c - e, b + e, d + e]);
+    }
   }
   const mesh = new Mesh();
   const m = mats.get(site.ground || 'ground');
@@ -209,7 +212,7 @@ export function buildGround(house: House, base: FloorBuild, below: Floor[], mats
   }
   // flat ground: the building's footprint is cut out too, else the plate's top (at grade) shares its plane with the
   // base floor's top and the two z-fight (#447)
-  else groundWithCuts(mesh, site.plot, holes, [...ponds, ...buildingHoles(house)], g, m);
+  else groundWithCuts(mesh, site.plot, holes, [...ponds, ...shaped, ...buildingHoles(house)], g, m);
   const em = earth(house, base.z, below, grid ? (x, y) => gridAt(grid, x, y) - base.z : () => g, m, mats.get('soil'));
   // its own object (the ground's surroundings role, so it shows wherever the ground does): the plate stays the plate
   if (em) (base.objects ??= []).push({ name: 'Earth', mesh: em, loc: [0, 0, base.z], extras: { role: 'ground' } });

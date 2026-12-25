@@ -15,6 +15,7 @@
 // `offset` is metres along the wall from its `from` point to the point's middle; `height` the middle's height above the
 // floor; `side` the face (left/right seen from `from`, or n/s/e/w). The top-level `grid` (the fuse box's place and its
 // power sensor, for the viewer's power-flow overlay) stays as it is: circuits are what that box feeds.
+import { arcFrame } from '../geom/arc.ts';
 import { lenText } from './display-units.ts';
 import type { Circuit, ElectricalPoint, ElectricalType, Floor, House, Item, P2, Wall } from './spec.ts';
 import { ID_RE } from './stable-ids.ts';
@@ -55,8 +56,10 @@ export function parsePoints(raw: unknown, w: Wall, floor: { id: string; height: 
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw)) throw new ElectricalError(`${w.src}.electrical: must be a list`);
   const ax = wallAxis(w);
-  const left: P2 = [-ax.u[1], ax.u[0]];
+  if (w.arc) ax.length = w.arc.length;               // a curved wall (#476): offsets along its arc
   return raw.map((p, j) => {
+    const fr = w.arc && fin((p as any)?.offset) ? arcFrame(w.arc, (p as any).offset) : null;
+    const left: P2 = fr ? fr.left : [-ax.u[1], ax.u[0]];
     const src = `${w.src}.electrical[${j}]`;
     if (!isObj(p)) throw new ElectricalError(`${src}: must be a mapping {type, offset, ...}`);
     const type = p.type as ElectricalType;
@@ -86,8 +89,9 @@ export function parsePoints(raw: unknown, w: Wall, floor: { id: string; height: 
       } else throw new ElectricalError(`${src}: side is left, right, n, s, e or w`);
     }
     const normal: P2 = [r4(left[0] * sign), r4(left[1] * sign)];
-    const x = ax.origin[0] + ax.u[0] * p.offset + normal[0] * ax.thickness / 2;
-    const y = ax.origin[1] + ax.u[1] * p.offset + normal[1] * ax.thickness / 2;
+    const on: P2 = fr ? fr.p : [ax.origin[0] + ax.u[0] * p.offset, ax.origin[1] + ax.u[1] * p.offset];
+    const x = on[0] + normal[0] * ax.thickness / 2;
+    const y = on[1] + normal[1] * ax.thickness / 2;
     const pt: ElectricalPoint = {
       id: typeof p.id === 'string' ? p.id : src, type, gang, offset: p.offset, height, side: sign > 0 ? 'left' : 'right',
       at: [r4(x), r4(y), height], normal, wall: w.src, floor: floor.id, src,

@@ -30,6 +30,8 @@ import { stairLayout } from './stair-layout.ts';
 import { minusWells, railLine } from './stairwell.ts';
 import { baseSlabRects } from './base-slab.ts';
 import { butted } from './butt.ts';
+import { ARC_TOL, arcFrame, arcPoint, arcPolyline, arcStations, wallEnds } from './arc.ts';
+import { bendMesh } from './arc-mesh.ts';
 import { buildupRegions, layerExtras, layerMesh } from './buildup.ts';
 import { balconyMeshes } from './balcony.ts';
 import { stackOf } from '../core/outbuild.ts';
@@ -455,7 +457,10 @@ class FloorBuilder {
     const ends: [W, 0 | 1, V2, V2][] = [];
     for (const w of this.walls) {
       w.mitre = [null, null];
-      if (w.angle != null) {
+      if (w.arc) {                                   // a curved wall: its ends along the arc's tangents (#476)
+        const [[p0, d0], [p1, d1]] = wallEnds(w);
+        ends.push([w, 0, p0, d0], [w, 1, p1, d1]);
+      } else if (w.angle != null) {
         const r = rad(w.angle), [ox, oy] = w.origin!;
         const c = Math.cos(r), s = Math.sin(r), L = w.length!;
         ends.push([w, 0, [ox, oy], [-c, -s]], [w, 1, [ox + c * L, oy + s * L], [c, s]]);
@@ -471,10 +476,12 @@ class FloorBuilder {
         const along = (p[0] - q[0]) * d[0] + (p[1] - q[1]) * d[1];
         const off = Math.abs((p[0] - q[0]) * d[1] - (p[1] - q[1]) * d[0]);
         const turn = Math.acos(Math.max(-1, Math.min(1, -(d[0] * f[0] + d[1] * f[1]))));
-        if (off > 0.02 || !(-0.02 <= along && along <= 0.3) || !(0.05 < turn && turn < rad(100))) continue;
+        // a curved wall that carries on another wall's line (a bay's end along the façade): both end at the joint
+        const smooth = (!!w.arc || !!o.arc) && turn <= 0.05 && off <= 0.02 && Math.abs(along) <= 0.02;
+        if (!smooth && (off > 0.02 || !(-0.02 <= along && along <= 0.3) || !(0.05 < turn && turn < rad(100)))) continue;
         const rect = w.rect;
         const th = w.angle != null ? w.thickness! : w.horiz ? rect[3] - rect[1] : rect[2] - rect[0];
-        const past = (th / 2 + (w.outer && this.s.facade ? 0.04 : 0)) * Math.tan(turn / 2);
+        const past = smooth ? 0 : (th / 2 + (w.outer && this.s.facade ? 0.04 : 0)) * Math.tan(turn / 2);
         w.mitre[e] = past;
         if (w.angle == null) {
           const k = (w.horiz ? 0 : 1) + 2 * e, at = w.horiz ? q[0] : q[1];
@@ -643,11 +650,12 @@ class FloorBuilder {
   /** A wall at an angle: built along its own axis as if it ran east from (0, 0), in objects of its
    *  own that are turned into place. */
   diagonal(w: W): void {
-    const L = w.length!, t = w.thickness!, ang = w.angle!;
+    const arc = w.arc;                               // a curved wall (#476): built unrolled, L along its arc, then bent
+    const L = arc ? arc.length : w.length!, t = w.thickness!, ang = w.angle!;
     const [ox, oy] = w.origin!;
     const facade = !!this.s.facade && w.outer;
     const [e0, e1] = (w.mitre ?? [null, null]).map((v) => (v == null ? t / 2 : v));
-    const local: W = { ...w, angle: undefined, horiz: true, rect: [-e0, -t / 2, L + e1, t / 2] };
+    const local: W = { ...w, angle: undefined, arc: undefined, horiz: true, rect: [-e0, -t / 2, L + e1, t / 2] };
     // its finish by left and right (seen from `from` towards `to`): north and south of its own axis
     const lr = <V>(o: Record<string, V> | undefined): Partial<Record<Side, V>> | undefined => {
       if (!o) return o;
@@ -662,9 +670,10 @@ class FloorBuilder {
       const bx = this.boxOut!;
       const cx = (bx[0] + bx[2]) / 2, cy = (bx[1] + bx[3]) / 2;
       const r = rad(ang);
-      const mx = ox + (Math.cos(r) * L) / 2, my = oy + (Math.sin(r) * L) / 2;
+      // a curved wall: from its arc's middle, whose tangent runs along the chord
+      const [mx, my] = arc ? arcPoint(arc, L / 2) : [ox + (Math.cos(r) * L) / 2, oy + (Math.sin(r) * L) / 2];
       const left = (cx - mx) * -Math.sin(r) + (cy - my) * Math.cos(r);
-      local.out = left > 0 ? 's' : 'n';
+      local.out = arc && w.out ? (arcSideOut(arc, w.out) ? 'n' : 's') : left > 0 ? 's' : 'n';
     }
     const saved = { W: this.W, WO: this.WO, F: this.F, G: this.G, FU: this.FU, GU: this.GU, walls: this.bim.walls, ceil: this.ceil };
     const tag = ' ' + w.src.split('.').pop();
@@ -675,7 +684,7 @@ class FloorBuilder {
     this.uppersPending = [];
     if (saved.ceil) {                                // the ceiling in the wall's own coordinates
       const c = Math.cos(rad(ang)), s = Math.sin(rad(ang)), sc = saved.ceil;
-      this.ceil = (u, v) => sc(ox + u * c - v * s, oy + u * s + v * c);
+      this.ceil = arc ? (u, v) => sc(...arcPoint(arc, u, v)) : (u, v) => sc(ox + u * c - v * s, oy + u * s + v * c);
     }
     try {
       this.wall(local);
@@ -683,8 +692,16 @@ class FloorBuilder {
         [this.W, { role: 'walls' }], [this.WO, { role: 'walls', shell: 1 }],
         [this.F, { role: 'window', shell: 1 }], [this.G, { role: 'window', shell: 1 }],
         [this.FU, { upper: UPPER_STAYS, role: 'window', shell: 1 }], [this.GU, { upper: UPPER_STAYS, role: 'window', shell: 1 }]];
-      for (const [b, props] of made) if (b && b.size) this.done(b, props, [ox, oy, 0], ang);
-      for (const u of this.uppersPending) { u.loc = [ox, oy, u.loc![2]]; u.rot = ang; }
+      if (arc) {                                     // bent onto its arc, in place (no turn)
+        const bands = Object.values(w.bands ?? {}).flat() as FinishBand[];
+        const st = arcStations(arc, ARC_TOL, t / 2 + (facade ? 0.05 : 0.01),
+          [...w.ops.flatMap((o) => [o.a, o.b]), ...bands.flatMap((b) => [b.a, b.b]).filter((v): v is number => v != null)]);
+        for (const [b, props] of made) if (b && b.size) { bendMesh(b.mesh, arc, st); this.done(b, props); }
+        for (const u of this.uppersPending) { if (u.mesh) bendMesh(u.mesh, arc, st); u.loc = [0, 0, u.loc![2]]; delete u.rot; }
+      } else {
+        for (const [b, props] of made) if (b && b.size) this.done(b, props, [ox, oy, 0], ang);
+        for (const u of this.uppersPending) { u.loc = [ox, oy, u.loc![2]]; u.rot = ang; }
+      }
       this.uppersPending = [];
     } finally {
       this.W = saved.W; this.WO = saved.WO; this.F = saved.F; this.G = saved.G; this.FU = saved.FU; this.GU = saved.GU;
@@ -695,10 +712,12 @@ class FloorBuilder {
     // its bounding box with the façade and the mitred ends: the card lowers the wall inside it
     const c = Math.cos(rad(ang)), s = Math.sin(rad(ang)), v = t / 2 + (facade ? 0.04 : 0);
     const pts: V2[] = [];
-    for (const u of [-e0, L + e1]) for (const k of [-v, v]) pts.push([ox + u * c - k * s, oy + u * s + k * c]);
+    if (arc) for (const k of [-v, v]) pts.push(...arcPolyline(arc, -e0, L + e1, k, 0.002));
+    else for (const u of [-e0, L + e1]) for (const k of [-v, v]) pts.push([ox + u * c - k * s, oy + u * s + k * c]);
     const box = [round(Math.min(...pts.map((p) => p[0])), 4), round(Math.min(...pts.map((p) => p[1])), 4),
                  round(Math.max(...pts.map((p) => p[0])), 4), round(Math.max(...pts.map((p) => p[1])), 4)] as BimWall['rect'];
-    this.bim.walls.push({ rect: box, horiz: true, mat: m.name, kind: 'wall', angle: ang, origin: [ox, oy], length: L, thickness: t,
+    this.bim.walls.push({ rect: box, horiz: true, mat: m.name, kind: 'wall', angle: ang, origin: [ox, oy], length: w.length!, thickness: t,
+                          ...(arc ? { arc: { ...arc, centre: [arc.centre[0], arc.centre[1]] as [number, number] } } : {}),
                           ops: this.ops(w).map((o) => [o.a, o.b, o.kind]), src: w.src, ...bandsOut(w) });
   }
 
@@ -1350,6 +1369,13 @@ function convex(p: V2[]): boolean {
 }
 
 const rad = (d: number) => (d * Math.PI) / 180;
+
+/** Whether a curved wall's `out` side (n/s/e/w) is its left at the arc's middle. */
+function arcSideOut(arc: NonNullable<Wall['arc']>, out: Side): boolean {
+  const { left } = arcFrame(arc, arc.length / 2);
+  const d = ({ n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] } as Record<Side, V2>)[out];
+  return left[0] * d[0] + left[1] * d[1] > 0;
+}
 
 /** Python's round(x, n) (near enough: halves away from zero after scaling). */
 export function round(x: number, n = 0): number {

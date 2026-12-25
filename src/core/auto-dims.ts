@@ -22,6 +22,7 @@
 // Saved associative dimensions (`dimensions.linked`, #227, src/core/linked-dims.ts) are drawn apart; a
 // generated chain they repeat (a wall's opening chain they measure, the same span) is dropped.
 // Pure, in house metres; drawing.ts lays the chains on the sheet and avoids labels.
+import { arcPoint } from '../geom/arc.ts';
 import type { Floor, Rect, Side, Wall } from './spec.ts';
 import { project, wallLinesFromWalls, type P, type WallLine } from '../app/snap.ts';
 import { alongWall, wallDims } from '../app/plan-dims.ts';
@@ -84,7 +85,7 @@ export function planOpenings(walls: Wall[], lines: WallLine[]): PlanOpening[] {
   for (const l of lines) {
     const w = walls[l.index];
     w.ops.forEach((op, index) => {
-      const at = (u: number): P => w.angle != null ? [w.origin![0] + Math.cos(w.angle * Math.PI / 180) * u, w.origin![1] + Math.sin(w.angle * Math.PI / 180) * u]
+      const at = (u: number): P => w.arc ? arcPoint(w.arc, u) as P : w.angle != null ? [w.origin![0] + Math.cos(w.angle * Math.PI / 180) * u, w.origin![1] + Math.sin(w.angle * Math.PI / 180) * u]
         : w.horiz ? [u, (w.rect[1] + w.rect[3]) / 2] : [(w.rect[0] + w.rect[2]) / 2, u];
       const ta = project(at(op.a), l).t, tb = project(at(op.b), l).t;
       out.push({ wall: l.src, index, a: Math.min(ta, tb), b: Math.max(ta, tb), type: op.kind });

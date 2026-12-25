@@ -570,6 +570,7 @@ walls:
     plinth: "#3d4147"          # optional, outer walls: its plinth (the façade below the floor, down to the garden); the material `plinth` by default
     top: 2.45                  # optional: an outer wall's top (a bay under its own lower roof), instead of up to the next floor
     out: s                     # optional: which side is outside
+    bulge: 0.6                 # optional: a curved wall, its middle 0.6 m to the left of from→to (see Curved walls)
     openings:
       - {type: window, offset: 1.0, width: 1.8}
       - {type: window, offset: 6.0, width: 0.8, sill: 1.3, head: 2.0}
@@ -634,6 +635,22 @@ A shaped window or hole under a sloping ceiling (a floor with `ceiling: {knee}`)
 In the viewer the covering moves with its entity; a closed one stops the direct sun through that window (its shadow; sky light is not dimmed). It is hidden with the upper part of the walls when they are cut. With control switched on, a tap opens, closes or stops it (never a `garage`, `gate` or `door` device class). `opening.set {opening, covering: {...}}` changes the keys given, `null` removes a key, `covering: null` removes it all. A file without `covering` builds exactly as before.
 
 A wall can also run at an angle (`from: [8.4, 0]`, `to: [10, 1.6]`, a corner cut off): it is built along its own axis and turned into place. A door in it opens `left` or `right` (seen from `from` towards `to`).
+
+**Curved walls** (#476). `bulge: 0.6` makes a wall a circular arc from `from` to `to` whose middle stands 0.6 m off the straight line between them: positive to the left looking from `from` towards `to`, negative to the right. It is the arc's sagitta in metres (not DXF's bulge, the tangent of a quarter of its angle): it can be read off a drawing, it stays the same when the wall is moved, and 0 (or no `bulge`) is a straight wall. At most half the distance from `from` to `to`: a half circle (two make a round room, or use four quarter circles). A curve tighter than the wall is thick is refused with its place.
+
+```yaml
+- {id: bay, from: [4, 0], to: [7, 0], bulge: -1.1, outer: true,      # a bay bulging south out of the façade
+   openings: [{type: window, offset: 0.35, width: 0.8}, {type: window, offset: 1.4, width: 0.9}]}
+- {id: apse, from: [0, 7], to: [0, 0], bulge: -3.5, outer: true}     # a round end: a half circle to the west
+```
+
+On a curved wall everything along it is measured along the arc of its centre line from `from`: openings' `offset` and `width`, finish bands' `offset` and `width`, electrical points' `offset`. The wall is built bent onto its arc (pieces within 1 cm of the true curve), windows and their frames and glass bent with it; a door's leaf and a window's covering hang straight across their opening's chord. Its sides are `left` and `right` (left: the side the arc bulges to when `bulge` is positive). At its ends it runs on along its tangent like a straight wall, and where it carries on another wall's line without a turn (a bay's end along the façade) both end at the joint; at a corner it is mitred like a wall at an angle.
+
+A room drawn with a straight edge along a curved wall's chord (a `rects` room or `points`, the edge passing both of the wall's ends within half its thickness and 5 cm) follows the arc instead, at the edge's own distance off the wall's centre line: its outline, area, floor and ceiling take in the bay or give up the bulge. The file keeps the straight edge; the normalized room has the arc's points and `arcs: true`. An edge may be longer than the chord (the façade's whole edge past a bay). Two walls on one chord (two half circles) are taken by an edge each.
+
+The plan, the drawing and the editor draw it as an arc (opening widths along the arc), the DXF as polylines with arc segments (vertex bulges), building.json and twin.json carry `arc: {bulge, radius, centre, start, sweep, length}` (degrees; `angle`, `origin` and `length` are the chord's). Clearance checks, walkways, the ground's cut-out and placing an opening by a point use the arc. A section cuts it as its straight pieces (within 2 cm of the arc); `elevation` draws a curved wall unrolled along its arc (offsets true, the curve not shown). Not yet: roofs over a curved plan are rectangles (a roof covers its `rect` or the outer walls' box); joints with a wall that ends on a curved wall part-way are found along its chord; IFC exports it as its chord.
+
+`wall.set {wall, bulge}` curves a wall (0 or null straightens it); `wall.set {wall, through: [x, y]}` curves it through that point (written as its `bulge`). `wall.split` cuts a curved wall `at` metres along its arc into two arcs of the same circle, each with its own `bulge`. `wall.move` keeps the curve.
 
 A door opening gets a door leaf, unless you set `leaf: false`. The leaf takes these settings (under `door:`):
 

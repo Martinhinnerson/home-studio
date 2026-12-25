@@ -10,6 +10,7 @@
 import type { Dormer, Floor, House, P2, Ramp, Wall } from '../core/spec.ts';
 import type { SectionCut } from '../core/sections.ts';
 import { wallAxis } from '../core/electrical.ts';
+import { flatWalls } from '../geom/arc.ts';
 import { slabUnder, buildupTotal } from '../core/buildup.ts';
 import { resolveOpening } from '../geom/openings.ts';
 import { roofFaces } from '../geom/roof.ts';
@@ -203,7 +204,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   // --- walls and slabs, floor by floor ---
   for (const f of house.floors) {
     const ivs: Iv[] = [];
-    for (const w of f.walls) {
+    for (const w of flatWalls(f.walls)) {   // a curved wall by its chord pieces (#476)
       const t = clipConvex(A, B, wallPoly(w));
       if (!t) continue;
       const s0 = t[0] * L, s1 = t[1] * L;
@@ -515,7 +516,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
 
   // walls past the cut, far first: thin outlines with their openings; under a sloping ceiling their tops follow it
   const beyond: { id: string; floor: string; distance: number; s0: number; s1: number; z0: number; z1: number; top: [number, number][]; ops: { s0: number; s1: number; z0: number; z1: number; kind: string }[] }[] = [];
-  for (const f of house.floors) for (const w of f.walls) {
+  for (const f of house.floors) for (const w of flatWalls(f.walls)) {
     const poly = wallPoly(w);
     if (clipConvex(A, B, poly)) continue;
     const ds = poly.map(dOf), sv = poly.map(sOf);

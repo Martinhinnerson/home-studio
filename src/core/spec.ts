@@ -73,7 +73,22 @@ export interface Wall {
   origin?: P2;             // its `from` point
   length?: number;
   thickness?: number;
+  /** A curved wall (#476): angle, origin and length are its chord's (from `from` to `to`); openings,
+   *  bands and points are measured along the arc of its centre line (0 .. arc.length). */
+  arc?: WallArc;
+  /** One straight piece of a curved wall (geom/arc.ts arcPieces, for checks): never in a normalized house. */
+  arcPiece?: { k: number; n: number; u0: number; u1: number };
   src: string;             // where in the house file: "ground.walls[3]"
+}
+
+/** A curved wall's centre line: a circular arc. */
+export interface WallArc {
+  bulge: number;           // as in the file: the arc's middle off the chord, metres, + to the left from `from`
+  radius: number;
+  centre: P2;
+  start: number;           // degrees: the direction from the centre to `from`
+  sweep: number;           // degrees it turns from `from` to `to` round the centre (counter-clockwise +)
+  length: number;          // the centre line's length along the arc
 }
 
 export interface Door {
@@ -99,6 +114,7 @@ export interface Room {
   name: string;
   rects: Rect[];           // with points: its bounding box
   points?: P2[];           // an outline, counter-clockwise
+  arcs?: boolean;          // its outline follows a curved wall (#476): `points` has the arc's points, the file a straight edge
   floor?: string | null;   // floor material; null: none
   area?: string | null;    // pass-through (HA area)
   temperature?: string | null;

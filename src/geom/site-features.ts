@@ -5,6 +5,7 @@
 // steps. Every node is `role: ground_item`, so the viewer counts it as the garden; a deck or terrace held at a floor's
 // `level` is `role: deck` with that `level`, and build.ts hangs it on that floor (#524): a floor below does not show it.
 
+import { wallOutline } from './arc.ts';
 import { Mesh, faceNormal, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import type { SceneNode } from './scene.ts';
@@ -228,7 +229,7 @@ export function houseHoles(house: House): P[][] {
   const rect = (q: number[]): P[] => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]];
   for (const f of house.floors as Floor[]) {
     if (f.building ? f !== buildings(house.floors).get(f.building)![0] : f.z > baseZ + 1e-6) continue;   // a detached building's lowest floor stands on the garden too (#122)
-    for (const w of f.walls) if (w.outer) out.push(rect(w.rect));
+    for (const w of f.walls) if (w.outer) out.push(w.arc ? ccw(wallOutline(w) as P[]) : rect(w.rect));   // a curved wall by its band (#476)
     for (const r of f.rooms) {
       if (r.points?.length) out.push(ccw(r.points as P[]));
       else for (const q of r.rects) out.push(rect(q));

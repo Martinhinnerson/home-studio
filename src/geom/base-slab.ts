@@ -4,6 +4,7 @@
 // Rooms keep painting their own floor, so a house whose rooms cover everything gets no slab.
 import type { Floor } from '../core/spec.ts';
 import { merge } from './stairwell.ts';
+import { flatWalls } from './arc.ts';
 
 type R = [number, number, number, number];
 type V2 = [number, number];
@@ -21,7 +22,7 @@ function inPoly(p: V2, poly: V2[]): boolean {
 /** The rects of enclosed floor no room, wall or stairwell opening covers; [] when there is no outer wall. */
 export function baseSlabRects(f: Pick<Floor, 'walls' | 'rooms' | 'wells'>): R[] {
   if (!f.walls.some((w) => w.outer)) return [];
-  const walls = f.walls.map((w) => w.rect as R);
+  const walls = flatWalls(f.walls).map((w) => w.rect as R);   // a curved wall by its chord pieces (#476), not its box
   const wells = (f.wells ?? []).flatMap((w) => w.rects as R[]);
   const xs = [...new Set(walls.flatMap((r) => [r4(r[0]), r4(r[2])]))].sort((a, b) => a - b);
   const ys = [...new Set(walls.flatMap((r) => [r4(r[1]), r4(r[3])]))].sort((a, b) => a - b);

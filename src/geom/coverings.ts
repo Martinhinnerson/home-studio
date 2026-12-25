@@ -6,6 +6,7 @@
 // wall, y across it, z up (the node's origin is at the window head). Its moving parts carry `cover_part`
 // (and `cover_i`); `posePart` says where each stands.
 
+import { arcPoint } from './arc.ts';
 import type { Covering, CoveringType, Floor, Opening, P2, Wall } from '../core/spec.ts';
 import { Mesh, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
@@ -63,6 +64,8 @@ export interface CoverPlace {
 
 /** The wall's frame in plan: a point at axis coordinate u, v across (+v: the node's local +y). */
 export function wallPlan(w: Wall): { at(u: number, v: number): P2; rot: number; thickness: number } {
+  const arc = w.arc;
+  if (arc) return { at: (u, v) => arcPoint(arc, u, v), rot: w.angle!, thickness: w.thickness! };   // curved (#476): rot is the chord's
   if (w.angle != null) {
     const a = (w.angle * Math.PI) / 180, [ox, oy] = w.origin!, c = Math.cos(a), s = Math.sin(a);
     return { at: (u, v) => [ox + c * u - s * v, oy + s * u + c * v], rot: w.angle, thickness: w.thickness! };
@@ -104,6 +107,11 @@ export function insideFace(floor: Pick<Floor, 'rooms' | 'walls'>, w: Wall, u: nu
 
 export function coverPlace(floor: Pick<Floor, 'rooms' | 'walls'>, w: Wall, op: Pick<Opening, 'a' | 'b' | 'covering'>): CoverPlace {
   const f = wallPlan(w), u = (op.a + op.b) / 2, inside = insideFace(floor, w, u);
+  if (w.arc) {                                       // a curved wall: straight across the opening's chord
+    const p = arcPoint(w.arc, op.a), q = arcPoint(w.arc, op.b);
+    return { at: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], rot: (Math.atan2(q[1] - p[1], q[0] - p[0]) * 180) / Math.PI,
+             face: coveringSide(op.covering!) === 'in' ? inside : (-inside as 1 | -1), width: Math.hypot(q[0] - p[0], q[1] - p[1]), thickness: f.thickness };
+  }
   return { at: f.at(u, 0), rot: f.rot, face: coveringSide(op.covering!) === 'in' ? inside : (-inside as 1 | -1), width: op.b - op.a, thickness: f.thickness };
 }
 

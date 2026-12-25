@@ -914,6 +914,10 @@
            "type": "boolean",
            "description": "false: the wall ends exactly at from/to (default: it runs on by half its thickness)"
           },
+          "bulge": {
+           "type": "number",
+           "description": "a curved wall (#476): how far the middle of its centre line stands off the straight line from `from` to `to`, metres, positive to the left looking from `from` towards `to`; at most half that line (a half circle). 0 or absent: straight"
+          },
           "id": {
            "type": "string",
            "pattern": "^[A-Za-z][\\w-]{0,40}$",
