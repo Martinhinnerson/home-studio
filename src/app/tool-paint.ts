@@ -289,5 +289,6 @@ export class PaintTool extends Tool {
     this.rememberColour(m);
     this.onPick?.(m);
     this.ed.toast(t('Paint with {label}', { label }));
+    globalThis.document?.dispatchEvent(new Event('studio:picked'));      // the phone's sheet drops (#577)
   }
 }

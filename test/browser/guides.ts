@@ -200,7 +200,7 @@ try {
 
   // the sheet says how to suspend snapping
   await page.keyboard.press('?');
-  assert.match(await page.locator('#help').innerText(), /Suspend all snapping[^\n]*\n?\s*hold\s*Alt/);
+  assert.match(await page.locator('#help').innerText(), /Suspend all snapping[^\n]*\n?\s*hold\s*(Alt|⌥)/);
   await page.keyboard.press('Escape');
 
   // ---- a phone: the tool is in More and its bar stays inside the screen --------------------------------

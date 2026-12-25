@@ -10,7 +10,7 @@ import { canRecent, clearRecent, listRecent, PIN_MAX, putBack, removeRecent, set
 
 type Opened = { text: string; source: Source };
 export interface RecentHost {
-  confirmDiscard(): boolean;
+  confirmDiscard(): boolean | Promise<boolean>;
   open(r: Opened, replaces?: string): void;
   versions(r: Opened): void;
   toast(message: string): void;
@@ -95,7 +95,7 @@ export function mountRecent(host: RecentHost, menu: HTMLElement, start: HTMLElem
   async function reopen(e: RecentEntry): Promise<void> {
     try {
       const r = await load(e);
-      if (r && host.confirmDiscard()) host.open(r);
+      if (r && await host.confirmDiscard()) host.open(r);
     } catch (error) { failed(e, error); }
   }
 
@@ -107,7 +107,7 @@ export function mountRecent(host: RecentHost, menu: HTMLElement, start: HTMLElem
         const dir = await w.showDirectoryPicker({ mode: 'readwrite' });
         r = await openRecentFolder(dir, e.file).catch((error: Error) => { if (error.name !== 'NotFoundError') throw error; return openRecentFolder(dir); });
       } else r = await openRecentFile((await w.showOpenFilePicker({ multiple: false }))[0]);
-      if (host.confirmDiscard()) host.open(r, e.id);
+      if (await host.confirmDiscard()) host.open(r, e.id);
     } catch (error) {
       if ((error as Error).name !== 'AbortError') host.toast((error as Error).message);
     }

@@ -1,6 +1,7 @@
 // #217 and #330: the command palette in the Ctrl/⌘+K box. Run a tool, a selection action and a setting; a locked
 // one says why; ">" shows commands only; pins and recents over a reload; cancel changes nothing and gives the focus
 // back. At 1280 px in English and 390 px by touch in Swedish. bun test/browser/commands.ts   Screenshots: SHOTS.
+import { answerAsks } from './ask.ts';
 import { strict as assert } from 'node:assert';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -171,8 +172,8 @@ try {
     const id = /^(tool|view):/.test(s.id) ? s.id : SAME[s.id];
     if (!id) { assert.match(s.id, NOT_COMMANDS, `no command for the shortcut ${s.id}`); continue; }
     assert.ok(id in shown, `missing command ${id}`);
-    const first = /\[([^\]]+)\]/.exec(s.show)![1]!;
-    assert.ok(shown[id]!.includes(first) || (first === 'Ctrl' && shown[id]!.includes('⌘')), `${id} shows “${shown[id]}”, the sheet “${s.show}”`);
+    const first = /\[([^\]]+)\]/.exec(s.show)?.[1] ?? '';     // no key: the four tools of #575
+    assert.ok(shown[id]!.includes(first), `${id} shows “${shown[id]}”, the sheet “${s.show}”`);
   }
   await shot(page, '1280-all');
   await page.keyboard.press('Escape');
@@ -234,9 +235,10 @@ try {
   await page.keyboard.press('Enter');
   await ready(page);
   const order = (await stored(page)).recent;
-  page.once('dialog', (d) => void d.dismiss());
+  const ask = await answerAsks(page, false);
   await palette(page, 'open example palette');
   await row(page, 'example:palette').click();
+  await ask.until(1);
   assert.deepEqual((await stored(page)).recent, order);
   await palette(page, 'undo');
   await page.keyboard.press('Enter');

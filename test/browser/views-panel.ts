@@ -6,6 +6,7 @@ import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { answerAsks } from './ask.ts';
 import { chromium, serveEditor, type Page } from './guard.ts';
 
 const house = mkdtempSync(join(tmpdir(), 'hs-views-'));
@@ -40,7 +41,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('dialog', (d) => d.accept());
+  await answerAsks(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`${server.url}?example=workshop`);
   await ready(page);

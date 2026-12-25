@@ -2,7 +2,7 @@
 // under the row that takes the next combination. Escape cancels. Tab and Shift+Tab are never recorded: they
 // go on to Clear, Reset and Cancel, where Enter presses as usual, and leaving the line ends the recording.
 // While it listens no other key listener hears anything, so this module's own is in place before theirs.
-import { comboFrom, MODIFIER_KEYS, parts, type Combo } from './keymap.ts';
+import { comboFrom, joinKeys, MODIFIER_KEYS, parts, writeKeysFor, type Combo } from './keymap.ts';
 import { t } from './i18n.ts';
 
 /** What the recorder asks of the table (shortcuts.ts). */
@@ -162,10 +162,10 @@ function down(e: KeyboardEvent): void {
   if (e.repeat || e.isComposing) return;
   const mac = r.store.mac(), combo = comboFrom(e);
   if (!combo) { r.field.textContent = held(e, mac); return; }
-  const pressed = parts(combo, mac).join(' ');
+  const pressed = joinKeys(parts(combo, mac), mac);
   r.field.textContent = pressed;
   const why = r.store.refusal(r.id, combo);
-  if (why) return say(`${pressed}: ${t(why)}`);
+  if (why) return say(`${pressed}: ${t(why, { back: writeKeysFor('Shift+R', mac) })}`);
   const others = r.store.owners(r.id, combo);
   const take = () => { r.store.set(r.id, combo); done(r.store.note(combo)); };
   if (others.length) return ask(t('{keys} is used by {other}.', { keys: pressed, other: names(others) }), take);
@@ -175,7 +175,7 @@ function down(e: KeyboardEvent): void {
 /** The modifiers down so far. */
 function held(e: KeyboardEvent, mac: boolean): string {
   const caps = [...(e.ctrlKey || e.metaKey ? [mac ? '⌘' : 'Ctrl'] : []), ...(e.altKey ? [mac ? '⌥' : 'Alt'] : []), ...(e.shiftKey ? [mac ? '⇧' : 'Shift'] : [])];
-  return caps.length ? `${caps.join(' ')} …` : t('Press the new keys…');
+  return caps.length ? `${joinKeys(caps, mac)} …` : t('Press the new keys…');
 }
 
 function up(e: KeyboardEvent): void {

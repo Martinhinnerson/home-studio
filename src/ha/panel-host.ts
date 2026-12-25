@@ -25,6 +25,7 @@ import { PairBuilder } from '../app/render-build.ts';
 import type { Source } from '../app/files.ts';
 import type { HaExtraFiles } from '../export/ha-files.ts';
 import { t } from '../app/i18n.ts';
+import { askYes } from '../app/ask-dialog.ts';
 
 type Reply = { hs: 'res'; id: number; ok: boolean; result?: any; error?: { code: string; message: string } };
 
@@ -239,8 +240,8 @@ export async function startPanelHost(): Promise<void> {
     open(studio, d.text ?? STARTER, handle);
     say(d.source === 'draft' ? t('Draft in Home Assistant · revision {r}', { r: d.revision }) : d.source === 'published' ? t('Opened the published house') : t('New house'));
   };
-  reloadBtn.onclick = () => {
-    if (ed.dirty && !confirm(t('Discard the edits in this tab and open the draft from Home Assistant?'))) return;
+  reloadBtn.onclick = async () => {
+    if (ed.dirty && !await askYes(t('Discard the edits in this tab and open the draft from Home Assistant?'), t('Discard'), true)) return;
     void load().catch((e) => ed.toast(t('Could not read the draft: {message}', { message: (e as Error).message })));
   };
 

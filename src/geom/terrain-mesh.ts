@@ -12,6 +12,7 @@ import { areaMinus, boundsOf, ccw, type P } from './site-shape.ts';
 import { breaksIn, groundAt, heightSeen, solveTerrain, splitAlong, type TerrainGrid } from './terrain.ts';
 import { footprint, groundCuts, houseHoles, levels, shapeOf } from './site-features.ts';
 import { rampCuts } from './outbuild.ts';
+import { rectRing, ringToSite, toSite, type SiteFrame } from '../core/frame.ts';
 import { highestUnder } from './terrain-drape.ts';
 import { baseSlabRects } from './base-slab.ts';
 import { buildings, mainFloors } from '../core/outbuild.ts';
@@ -72,11 +73,12 @@ export function lowestRound(g: TerrainGrid, q: Rect): number {
 
 /** Where a base floor's plinth ends, relative to the floor (`Z` its level): the lowest ground along the
  *  wall's outer face [a, b], or round `box` for a wall that does not know where it is (an angled wall's
- *  local copy). null without terrain (flat at grade). */
-export function plinthGround(house: House, Z: number, face: [P, P] | null, box: Rect | undefined): number | null {
+ *  local copy). null without terrain (flat at grade). `frame`: where the floor's building stands, when `face` and `box` are its own. */
+export function plinthGround(house: House, Z: number, face: [P, P] | null, box: Rect | undefined, frame?: SiteFrame): number | null {
   const g = terrainOf(house.site);
   if (!g) return null;
-  if (face) return lowestAlong(g, face[0], face[1]) - Z;
+  if (face) return lowestAlong(g, toSite(frame, face[0]), toSite(frame, face[1])) - Z;
+  if (box && frame) return Math.min(...ringToSite(frame, rectRing(box)).map((p, i, q) => lowestAlong(g, p, q[(i + 1) % 4]!))) - Z;
   return (box ? lowestRound(g, box) : Math.min(...g.h)) - Z;
 }
 
@@ -87,10 +89,9 @@ export function buildingHoles(house: House): P[][] {
   const above = zs.filter((z) => z >= -1e-6);
   const baseZ = Math.min(...(above.length ? above : zs));
   const out = houseHoles(house);
-  const rect = (q: number[]): P[] => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]];
   for (const f of house.floors) {
     if (f.building ? f !== buildings(house.floors).get(f.building)![0] : f.z > baseZ + 1e-6) continue;
-    for (const q of baseSlabRects({ walls: f.walls, rooms: f.rooms, wells: [] }, true)) out.push(rect(q));
+    for (const q of baseSlabRects({ walls: f.walls, rooms: f.rooms, wells: [] }, true)) out.push(ringToSite(f.frame, rectRing(q)));
   }
   return out;
 }

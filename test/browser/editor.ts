@@ -45,6 +45,7 @@ async function touchTools(browser: import('playwright-core').Browser, width: num
       assert.equal(await file(), initial);
     }
     const paint = await load('paint');
+    await page.locator('#sheet-handle').press('ArrowDown');    // Paint opens its choices over the plan (#577)
     await send('touchStart', { x: paint.x - 70, y: paint.y, id: 0 });
     await page.waitForFunction(() => (window as any).studio.tools.paint.material === 'wood_floor', null, { timeout: 2500 });
     await send('touchEnd');

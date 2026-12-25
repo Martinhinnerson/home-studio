@@ -1,6 +1,7 @@
 // The commands' part of the Ctrl/⌘+K box (#217, #330): matching commands, or with nothing typed the pinned, the recent
 // and a few suggestions. A command that cannot run says why. Pins and the last commands run are kept in this browser
 // by id; only a command that really ran moves in the list. The box itself and its keys: find.ts.
+import { trackAsks } from './ask-dialog.ts';
 import { pinned, ran, rank, readKept, type Kept } from './command-search.ts';
 import type { Command } from './command-list.ts';
 import type { Editor } from './editor.ts';
@@ -28,15 +29,15 @@ function write(next: Kept): void {
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* for this page only */ }
 }
 
-/** Run it, and remember it unless it was refused or the person said no. */
+/** Run it, and remember it unless it was refused or the person said no (to a question it asked, #592). */
 function run(ed: Editor, c: Command): void {
-  const ask = window.confirm;
-  let cancelled = false;
-  window.confirm = (message) => { const yes = ask.call(window, message); cancelled ||= !yes; return yes; };
+  const asks = trackAsks();
   ed.refusal = '';
   try {
-    if (c.run() !== false && !cancelled && !ed.refusal) write(ran(read(), c.id));
-  } finally { window.confirm = ask; }
+    if (c.run() === false || ed.refusal) return;
+  } finally { asks.stop(); }
+  if (!asks.asked()) return write(ran(read(), c.id));
+  void asks.allYes().then((yes) => { if (yes && !ed.refusal) write(ran(read(), c.id)); });
 }
 
 export function commandSection(source: CommandSource, query: string, only: boolean, box: { close: () => void; redraw: () => void }): { nodes: HTMLElement[]; count: number } {

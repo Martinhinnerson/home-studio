@@ -306,6 +306,7 @@ try {
 
   // --- a phone, by touch, in Swedish ---------------------------------------------------------------------------------
   const phone = await open(390, 844, 'sv', true);
+  await phone.locator('#display-toggle').tap();        // the view's switches are behind one button on a phone (#577)
   const button = phone.locator('#xray');
   assert.equal(await button.getAttribute('aria-label'), 'Röntgen');
   assert.match((await button.getAttribute('title'))!, /^Röntgen: håll ned .*\(håll § eller `\)$/);
@@ -333,7 +334,7 @@ try {
   await phone.keyboard.press('Enter');
   await off(phone, start, 'Enter again');
   await shot(phone, '390-sv-off');
-  // a short view: the button stands beside the column, on screen and not covered
+  // a short view: the button is in the column, on screen and not covered
   await phone.setViewportSize({ width: 390, height: 640 });
   await frames(phone);
   assert.equal(await phone.evaluate(() => { const r = document.querySelector('#xray')!.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button')?.id; }), 'xray');

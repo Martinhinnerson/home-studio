@@ -3,6 +3,7 @@
 // project's archive carries nothing private and opens again; without folder access a folder opens read-only.
 // Folders are real handles from the browser's private file system; the picker hands one out by name.
 // bun test/browser/save-project.ts (installed Chrome or CHROME_PATH). Screenshots go to KEEP_PNG when set.
+import { answerAsks } from './ask.ts';
 import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -101,7 +102,7 @@ try {
   await ctx.addInitScript(pickers);
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push(e.message));
-  page.on('dialog', (d) => void d.accept());
+  await answerAsks(page);
   await page.goto(String(server.url));
   await write(page, 'Old/house.yaml', house('Summer cottage'));
   await write(page, 'Old/models/table.glb', glb, true);

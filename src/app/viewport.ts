@@ -9,6 +9,7 @@ import { createAO } from '../viewer/ao.ts';
 // only hide those parts (updateVisibility). Renders on demand.
 
 import { MetricGrid } from './grid.ts';
+import { canvasDark, holdLight, paintToolLines } from './canvas-theme.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MaterialCache, dispose, floorOf, pickInfo, toThree } from './three-scene.ts';
@@ -18,6 +19,7 @@ import { Cutaway, type CutWall } from './cutaway.ts';
 import { Highlight } from './highlight.ts';
 import { XRay } from './xray.ts';
 import { LOOK, createLook, type Look } from './look.ts';
+import { frameKey, toOwn, toSite, type SiteFrame } from '../core/frame.ts';
 import { PROFILES, frameBox, orbitPosition } from '../viewer/profiles.ts';
 
 export type ViewMode = 'floor' | 'plan';
@@ -59,7 +61,7 @@ function terrainRange(grid: TerrainGrid): [number, number] {
   return range;
 }
 
-export interface FloorInfo { id: string; name: string; z: number; cut: number; height: number; building?: string | null; siteLamps?: Set<string>; walls?: CutWall[] }
+export interface FloorInfo { id: string; name: string; z: number; cut: number; height: number; building?: string | null; frame?: SiteFrame; siteLamps?: Set<string>; walls?: CutWall[] }
 
 /** What the model shows for one view (the editor's own, or the split's 3D pane, split-companion.ts). */
 export interface ShownView {
@@ -159,6 +161,8 @@ export class Viewport {
   private paper = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   get drafting() { return this.mode === 'plan' && this.drawing; }
 
+  /** The plan's own drawing (setDrawing). */
+  get drawn(): SVGSVGElement { return this.paper; }
   setDrawing(markup: string): void {
     this.paper.innerHTML = markup;
     this.requestRender();
@@ -214,6 +218,7 @@ export class Viewport {
   filming: { size?: [number, number] } | null = null;
   setFilming(filming: Viewport['filming']): void {
     if (filming) this.xray.set(false);
+    holdLight(!!filming);
     this.filming = filming;
     this.overlay.visible = !filming;
     this.renderer.setPixelRatio(filming?.size ? 1 : Math.min(PROFILES.studio.pixelRatioCap, window.devicePixelRatio || 1));
@@ -274,6 +279,7 @@ export class Viewport {
       this.xray.sync();
       const real = this.realistic?.prepare(cutting || !!this.glide) ? this.realistic : null;
       this.look.sync(this.controls.target, this.overlay);
+      paintToolLines(this.overlay, this.mode === 'plan' && canvasDark());
       const background = this.scene.background;
       const moving = this.glide?.();
       this.el.classList.toggle('gliding', !!moving);
@@ -412,9 +418,15 @@ export class Viewport {
     return this.cutaway.update({
       model: this.model, floors: this.floors, dt, cam: this.persp.position, target: this.controls.target,
       // Only the viewed floor's walls stand in the way; the floors below shown as surroundings keep theirs (the Site level: all).
-      shown: (id) => shown.has(id) && (this.site || this.roof ? (idx.get(id) ?? Infinity) <= this.floor : idx.get(id) === this.floor),
+      shown: (id) => shown.has(id) && (this.site || this.roof ? (idx.get(id) ?? Infinity) <= this.floor && !this.elsewhere(id) : idx.get(id) === this.floor),
       active: this.mode === 'floor' && this.wholeWalls && this.autoHalfWalls,
     });
+  }
+
+  /** A floor whose coordinates are not the ones on screen (#603). */
+  private elsewhere(id: string | null | undefined): boolean {
+    const f = this.floors.find((x) => x.id === id);
+    return !!f && frameKey(f) !== frameKey({ frame: this.placedAs });
   }
 
   get camera(): THREE.Camera {
@@ -622,18 +634,24 @@ export class Viewport {
   /** Where the camera is, and the other view's saved one, to come back to (#345). */
   keepCamera() {
     const pose = () => ({ target: this.controls.target.clone(), position: this.camera.position.clone(), floorZ: this.floorZ(), fov: this.persp.fov });
-    return { mode: this.mode, pose: pose(), views: new Map(this.views), ortho: { top: this.ortho.top, bottom: this.ortho.bottom, zoom: this.ortho.zoom } };
+    return { frame: this.placedAs, mode: this.mode, pose: pose(), views: new Map(this.views), ortho: { top: this.ortho.top, bottom: this.ortho.bottom, zoom: this.ortho.zoom } };
   }
 
   /** False when there is nothing saved for the view shown now (it was not visited before). */
   restoreCamera(kept: ReturnType<Viewport['keepCamera']>): boolean {
     this.glide = null;
     this.views.clear();
-    for (const [k, v] of kept.views) this.views.set(k, v);
+    // kept while another building was open: the same spot in this one's coordinates (#603)
+    const here = (v: typeof kept.pose) => {
+      const to = { ...v, target: v.target.clone(), position: v.position.clone() };
+      if (frameKey({ frame: kept.frame }) !== frameKey({ frame: this.placedAs })) for (const q of [to.target, to.position]) this.reseat(q, kept.frame, this.placedAs);
+      return to;
+    };
+    for (const [k, v] of kept.views) this.views.set(k, here(v));
     Object.assign(this.ortho, kept.ortho);
     this.fitOrtho();
-    if (kept.mode !== this.mode) this.views.set(kept.mode, kept.pose);
-    const to = kept.mode === this.mode ? kept.pose : this.views.get(this.mode);
+    if (kept.mode !== this.mode) this.views.set(kept.mode, here(kept.pose));
+    const to = kept.mode === this.mode ? here(kept.pose) : this.views.get(this.mode);
     if (!to) return false;
     const dy = this.floorZ() - to.floorZ;
     this.controls.target.copy(to.target).y += dy;
@@ -678,11 +696,44 @@ export class Viewport {
     return this.floors[this.floor]?.z ?? 0;
   }
 
+  /** Where the building on screen stands, when it has a place of its own (#603). Its floors are edited in their own metres:
+   *  while one is open, what the editor calls house coordinates are that building's, and the rest of the model is turned
+   *  the other way round it. So it is square on the screen, and no tool needs to know. The Site level has none. */
+  placedAs: SiteFrame | undefined;
+  private placedFor: string | null = null;
+
+  /** Turns the model to the building on screen. The camera keeps looking at the same spot from the same side. */
+  private placeModel(): void {
+    const building = this.site ? null : this.roof ? this.roofBuilding : this.floors[this.floor]?.building ?? null;
+    const next = building === null ? undefined : this.floors.find((f) => f.building === building)?.frame;
+    const was = this.placedAs, same = this.placedFor === building;
+    this.placedFor = building;
+    if (frameKey({ frame: was }) === frameKey({ frame: next })) return;
+    this.placedAs = next;
+    const [x, y] = toOwn(next, [0, 0]);
+    this.model.position.set(x, y, 0);
+    this.model.rotation.z = (-(next?.rot ?? 0) * Math.PI) / 180;
+    this.root.updateMatrixWorld(true);
+    if (same) return;                    // the open building itself was moved or turned: it stays put on the screen
+    this.stopGlide();
+    for (const v of this.views.values()) { this.reseat(v.target, was, next); this.reseat(v.position, was, next); }
+    this.reseat(this.controls.target, was, next);
+    this.reseat(this.camera.position, was, next);
+    this.controls.update();
+  }
+
+  /** The same spot on the site in another frame's coordinates (a world position: x, up, -y). */
+  private reseat(v: THREE.Vector3, from: SiteFrame | undefined, to: SiteFrame | undefined): void {
+    const [x, y] = toOwn(to, toSite(from, [v.x, -v.z]));
+    v.set(x, v.y, -y);
+  }
+
   /** What shows, as the Home Assistant card shows it. The builder has split the walls at the cut:
    *  the parts above it (extras upper) are hidden in the floor views and shown with whole walls; the
    *  floors below the one looked at stand whole (no ceilings); the floors above it are hidden; a floor's exterior (roofs, gables) and the outer
    *  walls' upper parts (shell) show only from outside, where outer doors stand at full height (stretch). */
   updateVisibility(): void {
+    this.placeModel();
     const outside = this.site || this.roof;
     applyVisibility(this.model, {
       floors: this.floors, floor: this.floor, outside,
@@ -701,6 +752,7 @@ export class Viewport {
     // The plan: a square over the view. 3D: round the target, fading out, on the floor and under the furniture.
     const half = plan ? mpp * Math.max(this.el.clientWidth, this.el.clientHeight) * 0.62 + 1 :
       Math.min(120, Math.max(10, this.persp.position.distanceTo(t) * 0.8));
+    this.grid.ink(plan);
     const spacing = this.grid.update(show, { centre: [t.x, -t.z], half, z: this.floorZ() + 0.012, step: this.gridStep, mpp, fade: !plan });
     if (spacing !== undefined) this.onGrid?.(spacing);
   }
@@ -912,7 +964,7 @@ export class Viewport {
   /** The nearest visible object under the pointer that tells what it is (src or uid, or a wall's or
    *  window's shared object: extras.wallPart), with the hit point (house coordinates). In the floor
    *  views only the floor looked at (and the garden) can be picked. */
-  pick(ev: { clientX: number; clientY: number }, filter?: (x: Record<string, any>) => boolean, surfaces = false): { obj: THREE.Object3D; extras: Record<string, any>; normal: [number, number, number]; point: [number, number, number] } | null {
+  pick(ev: { clientX: number; clientY: number }, filter?: (x: Record<string, any>) => boolean, surfaces = false, anywhere = false): { obj: THREE.Object3D; extras: Record<string, any>; normal: [number, number, number]; point: [number, number, number] } | null {
     this.raycaster.setFromCamera(this.ndc(ev), this.camera);
     this.xray.sync();
     const hits = this.raycaster.intersectObjects(this.model.children, true);
@@ -925,6 +977,9 @@ export class Viewport {
       if (this.drafting && (info.extras.role === 'lamp' || (info.extras.uid && this.hiddenLayers.has('items')))) continue;
       // the garden, and a deck raised to a floor's level (#524), are taken from every floor's view
       if (!this.site && !this.roof && info.extras.role !== 'ground_item' && info.extras.role !== 'deck' && floorOf(info.obj) !== fid) continue;
+      // a turned building is edited from its own floors, in its own coordinates, and the garden from the site (#603)
+      const strange = this.elsewhere(floorOf(info.obj)) && (this.site || this.roof), garden = info.extras.role === 'ground_item' || info.extras.role === 'deck';
+      if ((strange && !anywhere) || (this.placedAs && garden)) continue;
       // in a floor view the only roofs shown are other buildings' (#599): surroundings, not things of this floor
       if (!this.site && !this.roof && this.roofBuildings && roofIndexOfSrc(String(info.extras.src ?? '')) !== null) continue;
       if (filter && !filter(info.extras)) continue;

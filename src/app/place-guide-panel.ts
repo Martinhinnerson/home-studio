@@ -5,6 +5,7 @@
 // kept by the server for its own houses, else only until the page is reloaded. Nothing is written to Home Assistant.
 // Each device shows how it will look (#459, core/device-looks.ts), can be given another look before it is placed, or
 // be linked to something already drawn.
+import { fetchFeatures } from './hosted.ts';
 import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
 import { buildGuide, type Guide, type GuideEntry, type GuideKind } from '../core/placement-guide.ts';
@@ -72,7 +73,7 @@ export class PlaceGuideView {
       if (this.visible) this.render();
     });
     onHaEntities(() => { if (this.open && this.problem !== 'loading') void this.fetch(); else this.snapshot = null; });
-    void fetch('api/features').then((r) => r.ok ? r.json() : null).then((f) => {
+    void fetchFeatures().then((r) => r.ok ? r.json() : null).then((f) => {
       this.available = f?.ha === true;
       if (this.opener) this.opener.hidden = !this.available;
     }).catch(() => {});

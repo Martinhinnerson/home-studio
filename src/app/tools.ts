@@ -1,4 +1,5 @@
 import { showLength, displayUnits, saidIn } from '../core/display-units.ts';
+import { written } from './shortcuts.ts';
 import { DimensionTool } from './tool-dimension.ts';
 import { GuideTool } from './tool-guides.ts';
 import { DevicesTool } from './tool-devices.ts';
@@ -41,7 +42,7 @@ export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
 
 export class SelectTool extends MoveTool {
   readonly name = 'select';
-  readonly hint = t('Click to select, then drag to move: furniture, lamps, stairs, doors and windows (along their wall) and, in the plan, walls. Shift keeps to an axis, Alt turns snapping off, Ctrl/⌘ copies. Dragging anything that is not selected moves the view. Drag the ring to turn. Arrows nudge; Enter types a distance to a wall. Floors and ground: double-click selects one (or click a room’s name). Shift-click adds, Shift-drag in the plan selects a box, Alt-click takes the next object underneath.');
+  readonly hint = t('Click to select, then drag to move: furniture, lamps, stairs, doors and windows (along their wall) and, in the plan, walls. Shift keeps to an axis, Alt turns snapping off, {mod} copies. Dragging anything that is not selected moves the view. Drag the ring to turn. Arrows nudge; Enter types a distance to a wall. Floors and ground: double-click selects one (or click a room’s name). Shift-click adds, Shift-drag in the plan selects a box, Alt-click takes the next object underneath.', { mod: written('Mod') });
   /** A selected garden feature (path, road, fence, lawn ...) shows its points and they drag here too (#173), as in the Site tools. */
   private readonly points = new SiteTool(this.ed, 'paths', true);   // #355: and a drag on the selected feature moves it whole
   private grabbing = false;

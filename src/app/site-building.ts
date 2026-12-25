@@ -3,20 +3,26 @@
 // A plain click is left alone. Every action is one command (building.move, .turn, .copy, .delete), one
 // step of undo.
 
+import { askYes } from './ask-dialog.ts';
 import * as THREE from 'three';
 import { buildings } from '../core/outbuild.ts';
 import { showLength } from '../core/display-units.ts';
 import type { Floor, House, Rect } from '../core/spec.ts';
+import { boxOnSite, rectRing, ringToSite, toOwn, toSite } from '../core/frame.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
-import { ACCENT, polyline } from './overlay.ts';
+import { ACCENT, marker, polyline } from './overlay.ts';
 import { sitePick, polyDist } from './site-pick.ts';
 import { r3, type P } from './snap.ts';
 import { onAxis } from './tool-base.ts';
 import { toolOverlay } from './tool-overlay.ts';
 
-export interface SiteBuilding { name: string; floors: Floor[]; base: Floor; box: Rect }
+export interface SiteBuilding { name: string; floors: Floor[]; base: Floor; 
+  box: Rect;        // the upright box round it on the site
+  own: Rect;        // its walls' box in its own coordinates (the same without a place of its own, #603)
+  rot: number;
+}
 
 function h(tag: string, attrs: Record<string, string>, ...children: (Node | string)[]): HTMLElement {
   const el = document.createElement(tag);
@@ -34,17 +40,31 @@ export function siteBuildingsOf(house: House): SiteBuilding[] {
     const base = floors.find((f) => f.z >= -1e-6) ?? floors[0]!;
     const rs = base.walls.map((w) => w.rect);
     if (!rs.length) continue;
-    out.push({ name, floors, base, box: [Math.min(...rs.map((r) => r[0])), Math.min(...rs.map((r) => r[1])), Math.max(...rs.map((r) => r[2])), Math.max(...rs.map((r) => r[3]))] });
+    const own: Rect = [Math.min(...rs.map((r) => r[0])), Math.min(...rs.map((r) => r[1])), Math.max(...rs.map((r) => r[2])), Math.max(...rs.map((r) => r[3]))];
+    out.push({ name, floors, base, own, box: boxOnSite(base.frame, own), rot: base.frame?.rot ?? 0 });
   }
   return out;
 }
 
 /** The building at p: on its walls or in one of its rooms (an L-shaped one's empty corner is not it). */
-export function buildingAt(house: House, p: P, tol: number): SiteBuilding | null {
-  return siteBuildingsOf(house).find((b) => inBox(p, b.box, tol) && (!b.base.rooms.length
+export function buildingAt(house: House, q: P, tol: number): SiteBuilding | null {
+  return siteBuildingsOf(house).find((b) => {
+    const p = toOwn(b.base.frame, q) as P;
+    return inBox(p, b.own, tol) && (!b.base.rooms.length
     || b.base.walls.some((w) => inBox(p, w.rect, tol))
-    || b.base.rooms.some((r) => (r.points ? polyDist(p, r.points as P[]) <= tol : r.rects.some((q) => inBox(p, q, tol)))))) ?? null;
+    || b.base.rooms.some((r) => (r.points ? polyDist(p, r.points as P[]) <= tol : r.rects.some((x) => inBox(p, x, tol)))));
+  }) ?? null;
 }
+
+/** p turned about mid. */
+const about = (mid: P, p: readonly number[], deg: number): P => {
+  if (!deg) return [p[0]!, p[1]!];
+  const [x, y] = toSite({ at: mid, rot: deg }, [p[0]! - mid[0], p[1]! - mid[1]]);
+  return [x, y];
+};
+/** The same turn, the short way round (-180 to 180), to a hundredth. */
+const near = (deg: number) => Math.round((((deg % 360) + 540) % 360 - 180) * 100) / 100;
+const degrees = (deg: number) => `${Math.round((((deg % 360) + 360) % 360) * 10) / 10}°`;
 
 const overlap = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
@@ -84,11 +104,22 @@ function stayed(list: string[]): string {
 
 export class SiteBuildings {
   private name: string | null = null;
-  private grab: { b: SiteBuilding; from: P; by: P; was: string | null } | null = null;
+  private grab: { b: SiteBuilding; from: P; by: P; was: string | null; turn?: number } | null = null;     // turn: degrees so far, by the handle
+  private angle: HTMLInputElement | null = null;
+  private knobAt = '';
   private bar: HTMLElement | null = null;
 
   constructor(private readonly ed: Editor) {
     ed.on?.(() => this.sync());
+    // the handle keeps its size and distance on the screen while the plan is zoomed
+    const rendered = ed.vp.onRender;
+    ed.vp.onRender = () => {
+      rendered?.();
+      const key = this.name && this.shown ? `${ed.vp.mode}|${ed.vp.metresPerPixel()}` : '';
+      if (key === this.knobAt || this.grab) return;
+      this.knobAt = key;
+      this.drawKnob();
+    };
   }
 
   get picked(): string | null { return this.name; }
@@ -113,6 +144,7 @@ export class SiteBuildings {
   /** The building a drag from here would move: in the plan, by mouse or pen (a finger only the chosen one). */
   at(ev: PointerEvent): SiteBuilding | null {
     if (!this.shown || this.ed.vp.mode !== 'plan') return null;
+    if (this.onKnob(ev)) return this.current();
     const house = this.ed.house!, p = this.point(ev);
     if (!p) return null;
     const tol = Math.max(0.05, 6 * this.ed.vp.metresPerPixel()), b = buildingAt(house, p, tol);
@@ -121,31 +153,72 @@ export class SiteBuildings {
     return hit && house.site.outdoor.some((i) => i.uid === hit) ? null : b;      // a thing standing there goes first
   }
 
+  /** Where the turning handle is: out from the building's own north side. */
+  private knob(b: SiteBuilding, by = 0): { mid: P; at: P } {
+    const [x0, y0, x1, y1] = b.own, f = b.base.frame, away = Math.max(0.6, 34 * this.ed.vp.metresPerPixel());
+    const mid = toSite(f, [(x0 + x1) / 2, (y0 + y1) / 2]) as P, at = toSite(f, [(x0 + x1) / 2, y1 + away]) as P;
+    return by ? { mid, at: about(mid, at, by) } : { mid, at };
+  }
+  private onKnob(ev: PointerEvent): boolean {
+    const b = this.current(), p = b && this.ed.vp.mode === 'plan' && this.point(ev);
+    if (!b || !p) return false;
+    const { at } = this.knob(b);
+    return Math.hypot(p[0] - at[0], p[1] - at[1]) <= (ev.pointerType === 'touch' ? 24 : 12) * this.ed.vp.metresPerPixel();
+  }
+  private drawKnob(by = 0): void {
+    const b = this.current();
+    if (!b || this.ed.vp.mode !== 'plan') return this.ov.clear('building-turn');
+    const { mid, at } = this.knob(b, by), z = (this.ed.house?.site.grade ?? 0) + 0.1;
+    const edge = about(mid, toSite(b.base.frame, [(b.own[0] + b.own[2]) / 2, b.own[3]]) as P, by);
+    const g = new THREE.Group();
+    g.add(polyline([[...edge, z], [...at, z]], ACCENT), marker([...at, z], ACCENT, 7 * this.ed.vp.metresPerPixel()));
+    this.ov.set('building-turn', g);
+  }
+
   down(ev: PointerEvent): boolean {
+    if (this.onKnob(ev)) {
+      const b = this.current()!;
+      this.grab = { b, from: this.point(ev)!, by: [0, 0], was: this.name, turn: 0 };
+      return true;
+    }
     const b = this.at(ev), from = b && this.point(ev);
     if (!b || !from) return false;
     this.grab = { b, from, by: [0, 0], was: this.name };
     return true;
   }
 
-  private ghost(box: Rect, by: P): void {
-    const z = this.ed.house?.site.grade ?? 0;
-    const ring: P[] = [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]];
+  private ghost(b: SiteBuilding, by: P, deg = 0): void {
+    const z = this.ed.house?.site.grade ?? 0, { mid } = this.knob(b);
+    const ring = ringToSite(b.base.frame, rectRing(b.own)).map((p) => about(mid, p, deg));
     this.ov.set('site-building', polyline(ring.map((p) => [p[0] + by[0], p[1] + by[1], z + 0.08] as [number, number, number]), ACCENT, true));
   }
 
   drag(ev: PointerEvent): void {
     const g = this.grab, q = this.point(ev);
     if (!g || !q) return;
+    if (g.turn !== undefined) return this.swing(g, q, ev);
     const step = ev.altKey ? 0 : this.ed.gridStep, snap = (v: number) => r3(step > 0 ? Math.round(v / step) * step : v);
     const to = ev.shiftKey ? onAxis(g.from, q) : q;
     g.by = [snap(to[0] - g.from[0]), snap(to[1] - g.from[1])];
     const [dx, dy] = g.by;
     this.ov.track(ev);
-    this.ghost(g.b.box, g.by);
+    this.ghost(g.b, g.by);
     this.ov.tag('site-building', t('{name} moved {length}', { name: g.b.name, length: showLength(Math.hypot(dx, dy)) }),
       new THREE.Vector3((g.b.box[0] + g.b.box[2]) / 2 + dx, (g.b.box[1] + g.b.box[3]) / 2 + dy, (this.ed.house?.site.grade ?? 0) + 0.1).toArray() as [number, number, number], 'dim');
     this.ed.live(dx || dy ? [{ op: 'building.move', building: g.b.name, by: [dx, dy] } as EditCommand] : []);
+  }
+
+  /** The handle dragged: steps of 15 degrees on the site, free with Alt. */
+  private swing(g: NonNullable<SiteBuildings['grab']>, q: P, ev: PointerEvent): void {
+    const { mid } = this.knob(g.b), dir = (p: P) => (Math.atan2(p[1] - mid[1], p[0] - mid[0]) * 180) / Math.PI;
+    if (Math.hypot(q[0] - mid[0], q[1] - mid[1]) < 0.05) return;
+    const to = g.b.rot + dir(q) - dir(g.from), at = ev.altKey ? Math.round(to * 10) / 10 : Math.round(to / 15) * 15;
+    g.turn = near(at - g.b.rot);
+    this.ov.track(ev);
+    this.ghost(g.b, [0, 0], g.turn);
+    this.drawKnob(g.turn);
+    this.ov.tag('site-building', degrees(at), [...mid, (this.ed.house?.site.grade ?? 0) + 0.1], 'dim');
+    this.ed.live(g.turn ? [{ op: 'building.turn', building: g.b.name, deg: g.turn } as EditCommand] : []);
   }
 
   /** Let go. False: the press did not move, so it is the click it looks like. */
@@ -154,6 +227,12 @@ export class SiteBuildings {
     this.grab = null;
     this.clearGhost();
     if (!g) return true;
+    if (g.turn !== undefined) {
+      if (moved && g.turn) this.turn(g.turn);
+      else this.ed.live([]);
+      this.sync();
+      return true;
+    }
     const [dx, dy] = g.by;
     if (!moved || (!dx && !dy)) { this.sync(); return moved; }
     this.name = g.b.name;
@@ -194,7 +273,7 @@ export class SiteBuildings {
     return ok;
   }
 
-  turn(deg: 90 | -90): void {
+  turn(deg: number): void {
     const b = this.current();
     if (b) this.run({ op: 'building.turn', building: b.name, deg } as EditCommand);
   }
@@ -208,14 +287,14 @@ export class SiteBuildings {
     this.ed.toast(t('{name} added. Links to Home Assistant are not copied.', { name }));
   }
 
-  remove(): void {
+  async remove(): Promise<void> {
     const b = this.current();
     if (!b) return;
     const cmd = { op: 'building.delete', building: b.name } as Record<string, unknown>;
     // asked on a copy first: links to Home Assistant are lost only after a yes
     try { applyCommands(this.ed.doc!.clone(), [cmd as EditCommand]); } catch (e) {
       if (!/pass drop_refs|give drop_refs/.test((e as Error).message)) return void this.ov.note((e as Error).message, 'error', 8000);
-      if (!confirm(t('Delete {name} and remove its links to Home Assistant?', { name: b.name }))) return;
+      if (!await askYes(t('Delete {name} and remove its links to Home Assistant?', { name: b.name }), t('Delete'), true)) return;
       cmd.drop_refs = true;
     }
     if (!this.run(cmd as EditCommand)) return;
@@ -226,6 +305,8 @@ export class SiteBuildings {
   /** The bar shows while a building is chosen on the site plan. */
   private sync(): void {
     const b = this.current();
+    this.drawKnob();
+    if (b && this.angle && document.activeElement !== this.angle) this.angle.value = String(Math.round(b.rot * 100) / 100);
     if (!b) {
       if (this.bar) this.bar.hidden = true;
       return;
@@ -243,9 +324,20 @@ export class SiteBuildings {
       el.onclick = onclick;
       return el;
     };
+    const angle = this.angle = h('input', { type: 'number', step: '1', inputmode: 'decimal', 'data-building-angle': '', 'aria-label': t('Angle of the building'), title: t('Degrees counter-clockwise. Or drag the round handle: steps of 15°, free with Alt.') }) as HTMLInputElement;
+    angle.value = String(Math.round(b.rot * 100) / 100);
+    angle.onchange = () => {
+      const now = this.current(), v = angle.value.trim() === '' ? NaN : Number(angle.value);
+      if (!now) return;
+      const by = near(v - now.rot);
+      if (Number.isFinite(v) && Math.abs(by) > 0.005) this.turn(by);
+      angle.value = String(Math.round((this.current()?.rot ?? 0) * 100) / 100);
+    };
+    angle.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); angle.blur(); } else if (e.key === 'Escape') { angle.value = String(this.current()?.rot ?? 0); angle.blur(); } e.stopPropagation(); };
     this.bar.replaceChildren(h('strong', {}, b.name),
       button('left', t('Turn left'), () => this.turn(90), t('A quarter turn counter-clockwise')),
       button('right', t('Turn right'), () => this.turn(-90), t('A quarter turn clockwise')),
+      h('label', { class: 'site-building-angle' }, angle, '°'),
       button('copy', t('Copy'), () => this.copy()),
       button('delete', t('Delete'), () => this.remove()),
       button('done', t('Done'), () => this.pick(null)));

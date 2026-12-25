@@ -30,6 +30,26 @@ try {
     assert.equal(await n('[data-terrain-relief]'), 0, 'relief is off at first');
     if (shots) await p.screenshot({ path: join(shots, 'editor-plan.png') });
 
+    // the names can be read with the whole plot in view, none lies over another, and closer in there is room for more (#608)
+    const names = () => p.evaluate(() => [...document.querySelectorAll('#plan-paper text')].filter((t) => (t as SVGElement).style.display !== 'none').map((t) => {
+      const r = t.getBoundingClientRect(), px = Number(t.getAttribute('font-size')) / (window as any).studio.vp.metresPerPixel();
+      return { text: t.textContent, px, turned: /rotate/.test(t.getAttribute('transform')!), box: [r.left, r.top, r.right, r.bottom] };
+    }));
+    const wide = await names();
+    assert.ok(wide.length >= 2);
+    for (const t of wide) assert.ok(t.px > 10.4 && t.px < 18, `${t.text}: ${t.px} px`);
+    const flat = wide.filter((t) => !t.turned);
+    for (const a of flat) for (const c of flat) if (a !== c) {
+      const over = Math.min(a.box[2]!, c.box[2]!) - Math.max(a.box[0]!, c.box[0]!) > 1 && Math.min(a.box[3]!, c.box[3]!) - Math.max(a.box[1]!, c.box[1]!) > 3;
+      assert.ok(!over, `${a.text} lies over ${c.text}`);
+    }
+    const hidden = () => p.evaluate(() => [...document.querySelectorAll<SVGElement>('#plan-paper text')].filter((t) => t.style.display === 'none').length);
+    const before = await hidden();
+    await p.evaluate(() => { const { vp } = (window as any).studio; vp.zoomBy?.(6); });
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    if (before) assert.ok(await hidden() < before, 'room for more names closer in');
+    await p.click('#frame');
+
     // the height readout: the status bar shows the ground's height under the cursor, from the solved grid
     const at = (x: number, y: number) => p.evaluate(([x, y]) => {
       const { vp } = (window as any).studio, r = vp.el.getBoundingClientRect(), s = vp.toScreen([x, y, vp.floorZ()]);

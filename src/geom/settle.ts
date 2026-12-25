@@ -1,6 +1,7 @@
 // Buildings and the ground (#158, docs/terrain-plan.md): where a building's base floor stands against sloped ground.
 // Read-only over the solved terrain (src/geom/terrain.ts). Heights are absolute (world z), like floor.z.
 import type { Floor, House, Rect, Side } from '../core/spec.ts';
+import { toSite, type SiteFrame } from '../core/frame.ts';
 import { groundAt, solveTerrain } from './terrain.ts';
 
 type SiteLike = Parameters<typeof solveTerrain>[0];
@@ -26,15 +27,15 @@ export function floorBox(f: Floor): Rect | null {
   return [Math.min(...rects.map((r) => r[0])), Math.min(...rects.map((r) => r[1])), Math.max(...rects.map((r) => r[2])), Math.max(...rects.map((r) => r[3]))];
 }
 
-/** The highest ground under a rectangle: flat sites give site.grade. */
-export function highestGround(site: SiteLike, rect: Rect): number {
+/** The highest ground under a rectangle (of a building with `frame`: in its own coordinates): flat sites give site.grade. */
+export function highestGround(site: SiteLike, rect: Rect, frame?: SiteFrame): number {
   const grid = solveTerrain(site);
   if (!grid) return site.grade;
   const [x0, y0, x1, y1] = rect;
   const nx = Math.min(80, Math.max(2, Math.ceil((x1 - x0) / 0.25) + 1)), ny = Math.min(80, Math.max(2, Math.ceil((y1 - y0) / 0.25) + 1));
   let best = -Infinity;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    best = Math.max(best, groundAt(grid, x0 + ((x1 - x0) * i) / (nx - 1), y0 + ((y1 - y0) * j) / (ny - 1)));
+    best = Math.max(best, groundAt(grid, ...toSite(frame, [x0 + ((x1 - x0) * i) / (nx - 1), y0 + ((y1 - y0) * j) / (ny - 1)])));
   }
   return best;
 }
@@ -58,7 +59,7 @@ export function soilWarnings(house: House): string[] {
         const m = (o.a + o.b) / 2, d = 0.15;
         const [x, y] = w.horiz ? [m, side === 'n' ? y1 + d : y0 - d] : [side === 'e' ? x1 + d : x0 - d, m];
         const bottom = f.z + (o.sill ?? (o.kind === 'door' ? 0 : f.sill));
-        const soil = groundAt(grid, x, y);
+        const soil = groundAt(grid, ...toSite(f.frame, [x, y]));
         if (soil > bottom + 0.02) {
           out.push(`soil covers the ${o.kind === 'door' ? 'door' : 'window'} on ${w.src} at ${Math.round(m * 100) / 100} m: the ground outside is ${Math.round((soil - bottom) * 100) / 100} m above its ${o.kind === 'door' ? 'threshold' : 'sill'}`);
         }

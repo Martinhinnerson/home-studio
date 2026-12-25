@@ -61,6 +61,37 @@
     }
    }
   },
+  "buildings": {
+   "type": "array",
+   "description": "where detached buildings stand: a building with an entry is written in its own metres, straight, and turned and moved to the site (docs/format.md, Detached buildings)",
+   "items": {
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "the name its floors give in building:"
+     },
+     "at": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "where the building's own [0, 0] is on the site; [0, 0] when left out"
+     },
+     "rot": {
+      "type": "number",
+      "description": "degrees, counter-clockwise; 0 when left out"
+     }
+    }
+   }
+  },
   "site": {
    "type": "object",
    "properties": {

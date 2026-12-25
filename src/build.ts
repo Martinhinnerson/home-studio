@@ -72,7 +72,7 @@ export function structureErrors(house: House): string[] {
     }
   } catch (e) { errors.push((e as Error).message); return errors; }
   try { buildRoofs(house, floors, mats); } catch (e) { errors.push((e as Error).message); }
-  try { buildOutbuild(house, mats); } catch (e) { errors.push((e as Error).message); }
+  try { buildOutbuild(house, mats, floors); } catch (e) { errors.push((e as Error).message); }
   return errors;
 }
 
@@ -106,6 +106,7 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
       fb.twin.lamps.push(...r.twinLamps);
     }
     fb.objects.push(...buildElectrical(fs, mats));   // switches, outlets ... on the walls (#232)
+    if (fs.frame) fb.frame = fs.frame;
     floors.push(fb);
   }
 
@@ -137,7 +138,7 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
   }
   const roofs = buildRoofs(house, floors, mats);
   base.exterior.push(...roofs.nodes);
-  const out = buildOutbuild(house, mats);            // canopy posts and ramps (#122)
+  const out = buildOutbuild(house, mats, floors);    // canopy posts and ramps (#122)
   base.exterior.push(...out.exterior);
   base.objects.push(...out.objects);
 

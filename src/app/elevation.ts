@@ -1,4 +1,4 @@
-import { showLength, saidIn } from '../core/display-units.ts';
+import { showLength, saidIn, fieldUnit } from '../core/display-units.ts';
 import type { Site } from '../core/spec.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { LIB } from '../geom/furniture.ts';
@@ -81,7 +81,7 @@ export function elevationInspector(ed: Editor, s: Selection): HTMLElement | null
   if (!e) return null;
   const group = document.createElement('fieldset');
   const legend = document.createElement('legend');
-  legend.textContent = e.outdoor ? t('Above ground (m)') : t('Above floor (m)');
+  legend.textContent = e.outdoor ? t('Above ground') : t('Above floor');
   group.append(legend);
   const input = (field: 'base' | 'height' | 'top', title: string, value: number) => {
     const row = document.createElement('div');
@@ -96,7 +96,10 @@ export function elevationInspector(ed: Editor, s: Selection): HTMLElement | null
     label.htmlFor = f.input.id;
     const vals = document.createElement('div');
     vals.className = 'vals';
-    vals.append(f.input, f.nodes[f.nodes.length - 1]!);
+    const box = document.createElement('span');      // the unit after it, as every number has (#581)
+    box.className = 'unit';
+    box.append(f.input, Object.assign(document.createElement('i'), { textContent: fieldUnit() }));
+    vals.append(box, f.nodes[f.nodes.length - 1]!);
     row.append(label, vals);
     group.append(row);
     return vals;
@@ -107,7 +110,7 @@ export function elevationInspector(ed: Editor, s: Selection): HTMLElement | null
     reset.textContent = t('Reset');
     reset.title = t('Remove the base offset');
     reset.onclick = () => ed.edit(d => d.remove([...path, 'z']));
-    base.querySelector('input')!.after(reset);
+    base.querySelector('.unit')!.after(reset);
   }
   const note = document.createElement('div');
   note.className = 'sub';

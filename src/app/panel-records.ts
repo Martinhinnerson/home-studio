@@ -2,6 +2,7 @@
 // Everything here is read from and written to the private file beside the house, never the house file: it is not part of
 // undo, drafts, exports or the chat. The one edit to the house gives a thing without an `id:` the one it already has,
 // so its notes follow it when it is renamed.
+import { askYes } from './ask-dialog.ts';
 import { dueList, instanceInfo, type Due } from '../core/inventory.ts';
 import { orphans, type ObjectRecord, type Records } from '../core/records.ts';
 import type { Editor, Selection } from './editor.ts';
@@ -128,7 +129,7 @@ export function inventorySection(ed: Editor, s: Selection, redraw: () => void): 
       h('div', { class: 'who' }, String(x.note ?? '')), h('div', { class: 'when' }, String(x.date ?? '')),
       h('div', { class: 'acts' }, button(t('Remove'), 'remove-service', () => {
         const { service: _, ...rest } = rec, left = rec.service!.filter((__, k) => k !== i);
-        if (confirm(t('Remove this service note? This cannot be undone.'))) void put({ ...rest, ...(left.length ? { service: left } : {}) }, rec, null);
+        void askYes(t('Remove this service note? This cannot be undone.'), t('Remove'), true).then((ok) => { if (ok) void put({ ...rest, ...(left.length ? { service: left } : {}) }, rec, null); });
       })))));
     el.append(h('h5', {}, t('Service done')), list);
   }
@@ -181,7 +182,7 @@ function editForm(f: Form, redraw: () => void, put: Put): HTMLElement {
   secret.checked = f.secret;
   secret.onchange = () => { f.secret = secret.checked; redraw(); document.getElementById('inv-secret')?.focus(); };
   box.append(h('label', { class: 'check' }, secret, t('Keep everything about this private')));
-  end(...(f.base ? [button(t('Remove all…'), 'remove', () => { if (confirm(t('Remove everything noted about this? This cannot be undone.'))) void put(null, f.base, f); })] : []));
+  end(...(f.base ? [button(t('Remove all…'), 'remove', () => { void askYes(t('Remove everything noted about this? This cannot be undone.'), t('Remove'), true).then((ok) => { if (ok) void put(null, f.base, f); }); })] : []));
   return box;
 }
 
@@ -224,8 +225,8 @@ export function inventoryOverview(ed: Editor, redraw: () => void): HTMLElement |
     el.append(h('h5', {}, t('No longer in the house') + ' · ' + gone.length));
     for (const id of gone) {
       const r = st.records[id]!;
-      el.append(h('div', { class: 'missing-row', 'data-gone': id }, h('span', { class: 'who' }, [r.maker, r.model].filter(Boolean).join(' ') || id), button(t('Remove'), 'remove-gone', () => {
-        if (!confirm(t('Remove everything noted about this? This cannot be undone.'))) return;
+      el.append(h('div', { class: 'missing-row', 'data-gone': id }, h('span', { class: 'who' }, [r.maker, r.model].filter(Boolean).join(' ') || id), button(t('Remove'), 'remove-gone', async () => {
+        if (!await askYes(t('Remove everything noted about this? This cannot be undone.'), t('Remove'), true)) return;
         st.store!.put(id, null, r).then((all) => { st.records = all; }, async (e) => { ed.toast((e as Error).message); if (e instanceof Changed) st.records = await st.store!.load().catch(() => st.records); }).finally(redraw);
       })));
     }

@@ -1,6 +1,7 @@
 // Electrical points in the editor (#435): their symbols on the plan (the electrical drawing's own, so both read
 // alike), finding the wall face under the pointer, and the edits the Devices tool, Delete and copy/paste share.
 // All writes are the electrical.* commands (src/core/ops/electrical.ts). Planning help, not an approval.
+import { askYes } from './ask-dialog.ts';
 import { circuitReport, findLamp, lampAt, wallAxis } from '../core/electrical.ts';
 import type { ElectricalPoint, ElectricalType, Floor, House } from '../core/spec.ts';
 import { CIRCUIT_COLOURS, symbolSvg } from '../export/electrical-plan.ts';
@@ -124,8 +125,9 @@ export function runCommands(ed: Editor, cmds: EditCommand[]): Record<string, any
 export function deletePoints(ed: Editor): void {
   const plan = pointDeletion(ed);
   if (!plan) return ed.toast(t('This is locked. Unlock it to change it.'));
-  if (plan.bound.length && !confirm(t('Delete this entry and remove its binding to {binding}?', { binding: plan.bound.join(', ') }))) return;
-  if (runCommands(ed, plan.cmds)) ed.select(null);
+  const go = () => { if (runCommands(ed, plan.cmds)) ed.select(null); };
+  if (!plan.bound.length) return go();
+  void askYes(t('Delete this entry and remove its binding to {binding}?', { binding: plan.bound.join(', ') }), t('Delete'), true).then((ok) => { if (ok) go(); });
 }
 /** What deletePoints() does (null: all locked), and the links it asks about. */
 export function pointDeletion(ed: Editor): { cmds: EditCommand[]; bound: string[] } | null {

@@ -13,6 +13,7 @@ import { h } from './panel.ts';
 import { planSvg } from './plan.ts';
 import { siteBounds, sitePlanSvg } from './plan-site.ts';
 import { PAPER } from './plan-style.ts';
+import { readableLabels } from './preview-labels.ts';
 import { t, tn } from './i18n.ts';
 
 /** The choice that is not a template: today's empty house. */
@@ -110,7 +111,7 @@ let open = false;
 
 /** `emptyText` writes the empty house; `create` opens the text and says whether it did (the person may keep the
  *  open house when asked about unsaved changes, and the dialog then stays). */
-export function newHouseDialog(emptyText: (name: string) => string, create: (text: string, template: boolean) => boolean): void {
+export function newHouseDialog(emptyText: (name: string) => string, create: (text: string, template: boolean) => boolean | Promise<boolean>): void {
   if (open) return;
   open = true;
   const list = templates();
@@ -195,7 +196,7 @@ export function newHouseDialog(emptyText: (name: string) => string, create: (tex
       b.onclick = () => { view = v.id; draw(); tabs.querySelector<HTMLElement>(`[data-view="${v.id}"]`)?.focus(); };
       return b;
     }) : []));
-    image.src = picture(shown!.svg());
+    image.src = picture(readableLabels(shown!.svg(), image.clientWidth || 360, image.clientHeight || 300));
   }
 
   const later = () => { clearTimeout(timer); text = ''; timer = setTimeout(update, 350); };
@@ -233,12 +234,12 @@ export function newHouseDialog(emptyText: (name: string) => string, create: (tex
   }
 
   name.oninput = later;
-  form.onsubmit = (event) => {
+  form.onsubmit = async (event) => {
     event.preventDefault();
     update();
     const wrong = fields.find((f) => f.input.getAttribute('aria-invalid') === 'true');
     if (wrong) { wrong.input.focus(); return; }
-    if (text && create(text, chosen !== EMPTY)) dialog.close();
+    if (text && await create(text, chosen !== EMPTY)) dialog.close();
   };
   cancel.onclick = () => dialog.close();
   dialog.onkeydown = (event) => event.stopPropagation();      // the editor's shortcuts stay out

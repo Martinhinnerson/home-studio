@@ -2,6 +2,7 @@
 // rules, the site and its place on the map. The house's name, language and defaults are written through
 // house.set, and the site's grade, plot, centre and location through site.set. Each edit is one command, one undo step.
 // Nothing here writes the file directly; an empty field removes the setting (null).
+import { askYes } from './ask-dialog.ts';
 import { inherited, summarize } from '../core/inherit.ts';
 import { mark } from './inherited-field.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
@@ -80,7 +81,7 @@ function stepsSection(raw: any, root: HTMLElement): HTMLElement | null {
 }
 
 /** The name, the next steps and the folded groups. `confirmFn` is injectable for tests. */
-export function houseSection(ed: Editor, confirmFn: (m: string) => boolean = (m) => confirm(m)): HTMLElement {
+export function houseSection(ed: Editor, confirmFn: (m: string) => boolean | Promise<boolean> = (m) => askYes(m)): HTMLElement {
   const raw = ed.raw ?? {};
   const site = raw.site && typeof raw.site === 'object' ? raw.site : {};
   /** Run one command; why it was refused, or nothing. */
@@ -106,9 +107,9 @@ export function houseSection(ed: Editor, confirmFn: (m: string) => boolean = (m)
   for (const [v, label] of [['', t('Default (en)')], ['en', t('English')], ['sv', t('Svenska')]]) lang.append(h('option', { value: v }, label));
   const lang0 = raw.language === 'en' || raw.language === 'sv' ? raw.language : '';
   lang.value = lang0;
-  lang.onchange = () => {
+  lang.onchange = async () => {
     const to = lang.value;
-    if (!confirmFn(languageMessage(to))) { lang.value = lang0; return; }
+    if (!await confirmFn(languageMessage(to))) { lang.value = lang0; return; }
     if (!run({ op: 'house.set', language: to || null })) lang.value = lang0;
   };
   const lr = row(t('Language|house'), lang); lr.l.setAttribute('for', lang.id);

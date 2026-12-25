@@ -2,6 +2,7 @@
 // A fake Home Assistant whose list is replaced by made-up lights and players, a made-up house and the server's
 // scripted AI: suggested looks, another look before placing, "More…", linking to what is drawn, a strip, undo,
 // "Change look…" in Properties, "Create with AI", and a phone in Swedish. Screenshots go to SHOTS when it is set.
+import { answerAsks } from './ask.ts';
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,7 +37,7 @@ const errors: string[] = [];
 async function open(page: Page, query = '') {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 404/.test(m.text())) errors.push(m.text()); });
-  page.on('dialog', (d) => void d.accept());
+  await answerAsks(page);
   await page.route('**/api/ha/snapshot*', async (route) => {
     const snap = await (await route.fetch()).json();
     const base = snap.entities[0];

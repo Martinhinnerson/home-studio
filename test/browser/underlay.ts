@@ -5,6 +5,7 @@
 // #377: Fit frames a shown image, Save As to another folder copies it (or says so), and the options fit a phone:
 // a third of the view at most, scrolling sideways (#219).
 // Screenshots go to $UNDERLAY_SHOTS when set.
+import { answerAsks } from './ask.ts';
 import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -100,7 +101,7 @@ try {
   await ctx.addInitScript(() => { (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle((window as any).pickFolder ?? 'house', { create: true }); });
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push(e.message));
-  page.on('dialog', d => d.accept());
+  await answerAsks(page);
   await page.goto(String(server.url));
   await page.evaluate(async (yaml) => {
     const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('house', { create: true });

@@ -23,6 +23,8 @@ import { sunPlace, sunSection, type SunSection } from './render-sun.ts';
 import { choiceForDate, seasonDate, seasonSection, seasonSpec, type SeasonChoice, type SeasonSection } from './render-season.ts';
 import { viewerModule, viewerKind } from './render-viewer.ts';
 import { GRAPHICS, graphicsFrom, graphicsOptions, levelInUse, loweredBecause, type Graphics } from './render-graphics.ts';
+import { WalkMode } from './walk-mode.ts';
+import type { WalkAt } from '../viewer/walk.ts';
 import { LiveSession, haAvailability, houseKey, type HaAvailability } from './render-live.ts';
 import { houseEntities } from './ha-live.ts';
 import { initialState } from './live-state.ts';
@@ -89,6 +91,11 @@ export class RenderMode {
   private camera: CameraState | null = null;
   private floor = 'all';
   private focusBack: Element | null = null;
+  /** Walking at eye height (#586). `wanted`: asked for before the view was ready. `fromEditor`: leaving the walk
+   *  leaves Render too. */
+  readonly walking = new WalkMode(() => this.walkEnded());
+  private wanted: { at?: WalkAt | undefined; before?: unknown } | null = null;
+  private fromEditor = false;
   /** The twin layers on (#242); kept across rebuilds while Render is open. */
   layers: TwinLayer[] = ['lighting'];
   /** The simulated season (#455); kept across rebuilds while Render is open. */
@@ -119,10 +126,11 @@ export class RenderMode {
       if (e.key === 'Escape') {
         e.preventDefault(); e.stopImmediatePropagation();
         const dlg = this.stage?.querySelector<HTMLDialogElement>('dialog[open]');
-        if (dlg) dlg.close();                                  // Escape closes the dialog, then the inspector, then Render
-        else if (!this.live?.closeInspect()) this.leave();
+        if (dlg) dlg.close();                                  // Escape closes the dialog, then the inspector, the walk, then Render
+        else if (!this.live?.closeInspect()) { if (this.walking.active || (this.wanted && this.fromEditor)) this.leaveWalk(); else this.leave(); }
         return;
       }
+      if (this.walking.key(e)) return;
       const t = e.target as HTMLElement | null;
       if (t && this.stage?.contains(t)) return;
       const typing = t?.closest?.('input, select, textarea');
@@ -139,6 +147,42 @@ export class RenderMode {
   }
 
   toggle(): void { this.active ? this.leave() : this.enter(); }
+
+  /** Walk at eye height (#586): in the room in view, or at `at`. From outside Render, leaving the walk goes back. */
+  walk(at?: WalkAt): void {
+    if (this.walking.active) return;
+    if (!this.active) {
+      this.enter();
+      if (!this.active) return;
+      this.fromEditor = true;
+    }
+    this.wanted = { at };
+    this.startWalk();
+  }
+
+  private startWalk(): void {
+    const w = this.wanted;
+    if (!w || !this.stage || !this.viewer || !this.shown) return;
+    this.wanted = null;
+    if (!this.walking.start(this.viewer, this.stage, () => this.leaveWalk(), w.at, w.before)) this.fromEditor = false;
+    this.drawWalk();
+  }
+
+  /** The walk's Leave button and Escape. */
+  leaveWalk(): void {
+    this.wanted = null;
+    if (this.fromEditor) { this.leave(); return; }
+    this.walking.leave();
+    this.drawWalk();
+    this.stage?.querySelector<HTMLButtonElement>('.render-walk')?.focus({ preventScroll: true });
+  }
+
+  private walkEnded(): void { this.fromEditor = false; this.drawWalk(); }
+
+  private drawWalk(): void {
+    const b = this.stage?.querySelector<HTMLButtonElement>('.render-walk');
+    if (b) b.disabled = !this.viewer || !this.shown || this.kind === 'stub';
+  }
 
   enter(): void {
     const { ed } = this.host;
@@ -171,6 +215,9 @@ export class RenderMode {
     if (!this.active) return;
     this.active = false;
     this.session++;
+    this.walking.leave();
+    this.wanted = null;
+    this.fromEditor = false;
     this.closeLive();
     this.source = 'simulated';
     this.viewer?.dispose();
@@ -218,11 +265,13 @@ export class RenderMode {
       try { localStorage.setItem(GRAPHICS_KEY, this.graphics); } catch { /* storage unavailable */ }
       void this.rebuild();
     };
+    const walk = h('button', { type: 'button', class: 'render-walk', disabled: '', title: t('Walk through the house at eye height') }, t('Walk'));
+    walk.onclick = () => this.walk();
     const stage = h('div', { id: 'render-stage', class: 'render-stage', role: 'region', 'aria-label': t('Render') },
       h('div', { class: 'render-canvas' }),
       h('div', { class: 'render-floors float pill', role: 'group', 'aria-label': t('Render floors') }),
       h('aside', { class: 'render-panel', 'aria-label': t('Simulated states') },
-        h('header', {}, h('h4', {}, t('Render')), back),
+        h('header', {}, h('h4', {}, t('Render')), walk, back),
         h('div', { class: 'seg render-source', role: 'group', 'aria-label': t('State source') }, sim, live),
         h('p', { class: 'render-live-why muted', hidden: '' }, ''),
         h('p', { class: 'render-info muted' }, ''),
@@ -387,6 +436,8 @@ export class RenderMode {
     const session = this.session;
     const old = this.viewer;
     if (old) {
+      const walk = this.walking.suspend();              // the walk goes on in the new view
+      if (walk) this.wanted = walk;
       this.camera = old.getCamera();
       const floor = this.camera.floor;
       if (floor === 'outdoor' || floor === 'all' || Object.hasOwn(pair.twin.floors, floor)) this.floor = floor;
@@ -448,6 +499,8 @@ export class RenderMode {
     this.drawSource();
     this.drawSurroundings();
     this.floors(pair.twin.floors as Record<string, { name?: string }>, v);
+    this.drawWalk();
+    this.startWalk();
   }
 
   // --- the state source: Simulated or Live ------------------------------------------------------------

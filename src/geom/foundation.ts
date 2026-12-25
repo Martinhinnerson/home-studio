@@ -6,6 +6,7 @@ import type { Foundation, House, P2 } from '../core/spec.ts';
 import { cutFill, siteSurface, type Surface } from './cut-fill.ts';
 import { areaText, imperial, lenRaw, lenText, rangeText, volText } from '../core/display-units.ts';
 import { exteriorDoors } from './runoff.ts';
+import { onSite, type SiteFrame } from '../core/frame.ts';
 import { Mesh } from './mesh.ts';
 import type { Material } from './materials.ts';
 import { inRing, rectsOutline } from './setbacks.ts';
@@ -79,6 +80,13 @@ export function baseFootprint(house: House): { floor: House['floors'][number]; r
 const area = (p: P2[]) => Math.abs(p.reduce((a, q, i) => { const n = p[(i + 1) % p.length]; return a + q[0] * n[1] - n[0] * q[1]; }, 0)) / 2;
 
 /** One strategy's numbers. `override` replaces the house's own foundation (for comparing). */
+/** The house as if one detached building were all there is, straight in its own metres, and the ground as it sees it (#604).
+ *  The house's `foundation:` is the main house's: a detached building starts from a slab. */
+export function buildingAlone(house: House, name: string, ground: Surface = siteSurface(house.site)): { house: House; ground: Surface; frame?: SiteFrame } {
+  const floors = house.floors.filter((f) => f.building === name), frame = floors[0]?.frame;
+  return { frame, ground: onSite({ frame }, ground), house: { ...house, foundation: undefined, floors: floors.map((f) => ({ ...f, building: undefined, frame: undefined })) } as House };
+}
+
 export function analyseFoundation(house: House, override?: Partial<Foundation> & { type?: FoundationType }, ground: Surface = siteSurface(house.site)): FoundationReport | null {
   const base = baseFootprint(house);
   if (!base) return null;
@@ -144,6 +152,7 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
   const doors: DoorThreshold[] = [];
   for (const d of exteriorDoors(house)) {
     const fl = house.floors.find((x) => x.id === d.floor)!;
+    if (fl.building) continue;                        // another building's, with a foundation of its own (#604)
     const g = ground(d.at[0], d.at[1]);
     const isBase = fl === base.floor;
     const lvl = isBase ? levelAt(d.at[0], d.at[1]) : fl.z + (levelAt(d.at[0], d.at[1]) - baseZ);
@@ -192,8 +201,7 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
 }
 
 /** Side-by-side comparison of strategies on the same ground. Strategy parameters in the house's own `foundation:` apply to all. */
-export function compareFoundations(house: House, types: FoundationType[] = ['slab', 'piers']): FoundationComparison | null {
-  const ground = siteSurface(house.site);
+export function compareFoundations(house: House, types: FoundationType[] = ['slab', 'piers'], ground: Surface = siteSurface(house.site)): FoundationComparison | null {
   const rows: FoundationReport[] = [];
   for (const type of types) { const r = analyseFoundation(house, { type }, ground); if (!r) return null; rows.push(r); }
   const ft = imperial(), mw = (m: string) => (ft ? '' : ` ${m}`);

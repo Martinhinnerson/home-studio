@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Suite } from './browser-suites.ts';
-import { indexKey, openPasses } from './passes.ts';
+import { indexKey, openPasses, stagedFiles } from './passes.ts';
 import { JOBS, runAll, type Job } from './run-checks.ts';
 import { loadSuiteTable, suitesFor } from './suite-table.ts';
 
@@ -21,9 +21,9 @@ const lockOf = (dir: string) => { try { return readFileSync(join(dir, 'bun.lock'
 export async function checkTree(o: CheckOptions): Promise<boolean> {
   const tmp = mkdtempSync(join(tmpdir(), 'hs-checkpoint-'));
   try {
-    const key = indexKey(o.from);
+    const staged = stagedFiles(o.from);
     if (!run(['git', 'checkout-index', '-a', `--prefix=${tmp}/`], o.from)) throw new Error('cannot copy the tree');
-    const files = key === indexKey(o.from) ? key : null;              // something was staged meanwhile: remember nothing
+    const files = staged && staged.all === indexKey(o.from) ? staged : null;              // something was staged meanwhile: remember nothing
     if (lockOf(tmp) === lockOf(o.modules)) symlinkSync(join(o.modules, 'node_modules'), join(tmp, 'node_modules'));
     else if (!run(['bun', 'install', '--frozen-lockfile'], tmp, true)) throw new Error('bun install failed (bun.lock changed)');
     const jobs: Job[] = [
@@ -47,10 +47,10 @@ export async function checkTree(o: CheckOptions): Promise<boolean> {
         env.HS_VIEWER_JS = out;
       }
       for (const x of suites) browser.push({ name: `browser ${x.name}`, cmd: ['bun', `test/browser/${x.script}.ts`], secs: x.secs, limit: x.limit ?? 150, weight: x.weight, env: { ...env, ...x.env } });
-      passes = openPasses(files, browser);
+      passes = openPasses(files && ((j) => files.suite(j.cmd[1]!, tmp)), browser);
       const known = new Set(browser.filter((j) => passes.has(j.name)));
       jobs.push(...browser.filter((j) => !known.has(j)));
-      if (known.size) console.log(`checkpoint: ${known.size} of ${browser.length} browser suites already passed on exactly these files, skipped (CHECKPOINT_FRESH=1 runs them): ${[...known].map((j) => j.name.replace('browser ', '')).join(', ')}`);
+      if (known.size) console.log(`checkpoint: ${known.size} of ${browser.length} browser suites already passed on the same files, skipped (CHECKPOINT_FRESH=1 runs them): ${[...known].map((j) => j.name.replace('browser ', '')).join(', ')}`);
     }
     console.log(`checkpoint: running ${jobs.length} checks ${JOBS} at a time …`);
     const ok = await runAll(jobs, tmp, undefined, (j) => passes.add(j.name));

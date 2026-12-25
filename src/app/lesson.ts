@@ -1,5 +1,6 @@
 // The practice lesson card (#402): a checklist that ticks itself from the practice house. Progress (and the
 // practice house itself, to resume it) is kept in the browser, never in the YAML.
+import { askYes } from './ask-dialog.ts';
 import type { Editor } from './editor.ts';
 import { houseSteps, PRACTICE_HOUSE, PRACTICE_LABEL, STEPS, type StepId } from './lesson-steps.ts';
 import { openRoomDialog } from './room-dialog.ts';
@@ -11,7 +12,7 @@ interface Saved { open: boolean; text?: string; seen3d?: boolean }
 export interface LessonHost {
   ed: Editor;
   /** Open the text as a house, after the usual question about unsaved changes. False: not opened. */
-  open(text: string, label: string): boolean;
+  open(text: string, label: string): boolean | Promise<boolean>;
   setTool(name: string): void;
   setView(mode: 'plan' | 'floor'): void;
   furniture(): void;
@@ -92,11 +93,11 @@ export function mountLesson(host: LessonHost): void {
     const status = el('span', { className: 'fr-count', textContent: t('{count} of {total}', { count, total: STEPS.length }) });
     status.setAttribute('role', 'status');
     const restart = el('button', { type: 'button', id: 'lesson-restart', className: 'link', textContent: t('Start over') });
-    restart.onclick = () => {
-      if (!confirm(t('Start the lesson over? The practice house is emptied.'))) return;
+    restart.onclick = async () => {
+      if (!await askYes(t('Start the lesson over? The practice house is emptied.'), t('Start over'), true)) return;
       saved = { open: true };
       keep();
-      if (host.open(PRACTICE_HOUSE, PRACTICE_LABEL)) render();
+      if (await host.open(PRACTICE_HOUSE, PRACTICE_LABEL)) render();
     };
     card.replaceChildren(el('header', {}, el('strong', { textContent: t('Practice lesson') }), status, close), list,
       ...(next ? [] : [el('p', { className: 'fr-well', textContent: t('That is all of it. Start your own from File › New house.') })]),
@@ -105,8 +106,8 @@ export function mountLesson(host: LessonHost): void {
     if (focused) card.querySelector<HTMLElement>(`#${focused}`)?.focus();
   }
 
-  function start(): void {
-    if (!practising() && !host.open(saved.text ?? PRACTICE_HOUSE, PRACTICE_LABEL)) return;
+  async function start(): Promise<void> {
+    if (!practising() && !await host.open(saved.text ?? PRACTICE_HOUSE, PRACTICE_LABEL)) return;
     saved.open = true;
     keep();
     drawn = '';

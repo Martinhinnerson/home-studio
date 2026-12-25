@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { House, P2 } from '../core/spec.ts';
 import { type Building, floorGroups, manyBuildings } from './building-floors.ts';
 import { floorOf } from './three-scene.ts';
+import { toOwn } from '../core/frame.ts';
 import { roofShapes } from './plan-roof.ts';
 import { roofIndexOfSrc } from '../core/roof-level.ts';
 import { polyDist } from './site-pick.ts';
@@ -15,11 +16,11 @@ export const buildingName = (b: Building): string => b ?? t('Main house');
 const inRect = ([x, y]: P2, [x0, y0, x1, y1]: number[]) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
 
 /** The building whose walls or rooms cover a plan point, or undefined. */
-export function buildingCovering(house: Pick<House, 'floors'>, p: P2): Building | undefined {
+export function buildingCovering(house: Pick<House, 'floors'>, q: P2): Building | undefined {
   for (const g of floorGroups(house.floors)) {
     if (g.floors.some((i) => {
-      const f = house.floors[i];
-      return f.walls.some((w) => inRect(p, w.rect)) || f.rooms.some((r) => (r.points ? polyDist(p, r.points as P2[]) === 0 : r.rects.some((q) => inRect(p, q))));
+      const f = house.floors[i], p = toOwn(f.frame, q);
+      return f.walls.some((w) => inRect(p, w.rect)) || f.rooms.some((r) => (r.points ? polyDist(p, r.points as P2[]) === 0 : r.rects.some((x) => inRect(p, x))));
     })) return g.building;
   }
   return undefined;
@@ -33,7 +34,7 @@ export function buildingUnder(ed: Editor, ev: { clientX: number; clientY: number
     const p = vp.floorPoint(ev);
     return p ? buildingCovering(house, p) : undefined;
   }
-  const hit = vp.pick(ev);
+  const hit = vp.pick(ev, undefined, false, true);
   if (!hit || hit.extras.role === 'ground' || hit.extras.role === 'ground_item') return undefined;
   // the roofs hang on the roof level, not on a building's floor: each says which floor it stands on
   const roof = roofIndexOfSrc(String(hit.extras.src ?? ''));
@@ -69,7 +70,7 @@ export function roofUnderlay(house: House, building: Building): House['floors'][
   return top === undefined ? null : house.floors[top];
 }
 
-/** A building's roofs and walls, in house coordinates. */
+/** A building's roofs and walls, in the coordinates its roof level is drawn in (its own). */
 export function roofBox(house: House, building: Building): THREE.Box3 {
   const box = new THREE.Box3();
   const own = house.floors.filter((f) => (f.building ?? null) === building);

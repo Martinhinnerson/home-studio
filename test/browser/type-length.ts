@@ -49,9 +49,12 @@ async function open(size: { width: number; height: number }, language = 'en', to
   await page.route('**/api/ha/**', (r) => r.fulfill({ status: 404, body: '{}' }));   // never a real Home Assistant
   await page.goto(server.url + '?example=typing&view=plan');
   await ready(page);
+  const behind = touch && size.width <= 520;         // on a phone the view's switches are behind one button (#577)
+  if (behind) await page.click('#display-toggle');
   await page.click('#plan-layers summary');
   await page.setChecked('#auto-dims', true);
   await page.click('#plan-layers summary');
+  if (behind) await page.click('#display-toggle');
   await settle(page);
   return page;
 }

@@ -2,6 +2,7 @@
 // choosing, restore and discard; and the bar that says which files of an open house are missing. Nothing here deletes
 // a draft without being asked, and looking opens nothing.
 
+import { askYes } from './ask-dialog.ts';
 import { canImportFolder } from './folder-import.ts';
 import type { Editor } from './editor.ts';
 import { autosave, canPickDir, folderReader, openRecentFile, openRecentFolder, type Autosave, type Source } from './files.ts';
@@ -73,7 +74,7 @@ export function mountDrafts(host: DraftHost, el: HTMLElement) {
   }
 
   async function discard(a: Autosave): Promise<boolean> {
-    if (!confirm(t('Discard the unsaved draft of {n}?', { n: `${title(a)} (${when(a.time)})` }))) return false;
+    if (!await askYes(t('Discard the unsaved draft of {n}?', { n: `${title(a)} (${when(a.time)})` }), t('Discard'), true)) return false;
     try {
       await autosave.clear(a.id);
       await show();

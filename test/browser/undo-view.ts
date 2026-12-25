@@ -275,8 +275,9 @@ try {
   assert.deepEqual((await marked(phone)).changed, ['upper.furniture[0]']);
   await rest(phone);
   assert.equal(await floorNow(phone), 1);
-  assert.equal(await phone.getAttribute('#camera-back', 'title'), 'Kameran bakåt: förra vyn (Shift ,)');
+  assert.match((await phone.getAttribute('#camera-back', 'title'))!, /^Kameran bakåt: förra vyn \((⇧,|Shift\+,)\)$/);
   await shot(phone, 'back-390-sv');
+  await phone.tap('#display-toggle');        // on a phone the view's buttons are behind one (#577)
   const box = await phone.locator('#camera-back').boundingBox();
   assert.ok(box && box.x >= 0 && box.x + box.width <= 390, 'the button is on the screen');
   assert.ok(await reachable(phone, 'camera-back'), 'nothing lies over it');

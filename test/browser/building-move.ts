@@ -2,6 +2,7 @@
 // the bar turns, copies and deletes it, and a plain click moves nothing. At 1440 px and 390 px.
 // Run with bun test/browser/building-move.ts (installed Chrome or CHROME_PATH). Screenshots: BUILDINGMOVE_SHOTS.
 import { chromium, serveEditor } from './guard.ts';
+import { answerAsks } from './ask.ts';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { cpSync, mkdirSync, mkdtempSync } from 'node:fs';
@@ -105,10 +106,10 @@ try {
       if (width > 600) {
         await p.locator('button[data-building=Cottage]').click();
         await bar.waitFor({ state: 'visible' });
-        let asked = '';
-        p.once('dialog', (d) => { asked = d.message(); void d.dismiss(); });
+        const ask = await answerAsks(p, false);
         await act('delete');
-        assert.match(asked, /Home Assistant/);
+        await ask.until(1);
+        assert.match(ask.last(), /Home Assistant/);
         assert.equal((await raw()).floors.length, n);
         await act('done');
         assert.equal(await bar.isVisible(), false);

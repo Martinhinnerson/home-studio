@@ -3,6 +3,7 @@
 // wall.extend and wall.trim (src/core/ops/wall-edit.ts). What is shown is a trial of the very command a click
 // commits, run on a copy with the editor's own checks (rules, locks, confirmed measurements), so the preview
 // is the result, and a refusal is said in plain words before anything is clicked.
+import { askYes } from './ask-dialog.ts';
 import { showLength } from '../core/display-units.ts';
 import * as THREE from 'three';
 import { applyCommands, type EditCommand } from './commands.ts';
@@ -473,14 +474,14 @@ export class WallEditTool extends Tool {
   }
 
   /** Commit what is shown, one undo step, and go back to Select. */
-  private apply(): void {
+  private async apply(): Promise<void> {
     const plan = this.plan, w = this.target();
     if (!w || !plan) return;
     if (plan.refusal) return this.ov.note(plan.refusal, 'error', 6000);
     if (!plan.cmd || !plan.trial?.ok) return;
     if (plan.lost.length || plan.bound) {
       const what = [plan.lost.length ? openingList(plan.lost) : '', plan.bound ? t('the links to {bound}', { bound: plan.bound }) : ''].filter(Boolean).join(', ');
-      if (!confirm(t('Cut away this part and remove {what}?', { what }))) return;
+      if (!await askYes(t('Cut away this part and remove {what}?', { what }), t('OK'), true)) return;
     }
     const ask = this.asks(plan) ? plan.rooms! : null;
     const says = [...plan.says.filter((s) => s !== t('Doors and windows are not copied.')), ...(ask ? [] : this.roomSays(plan.trial.change))];

@@ -1,6 +1,7 @@
 // The window the AI tools share (#419): words, pictures and for some a link; what will be sent, before it is; the steps,
 // Stop and plain failures; and below them what came back, to look at before it is kept. Not modal: the plan and the 3D
 // view stay usable beside it. One at a time.
+import { askYes } from './ask-dialog.ts';
 import * as THREE from 'three';
 import { LIMITS } from '../agent/protocol.ts';
 import type { ProviderInfo } from '../agent/protocol.ts';
@@ -163,7 +164,7 @@ export async function openAiCard(ed: Editor, o: AiCardOptions): Promise<AiCard |
     if (what === 'doc' || what === 'selection') o.changed?.(what);
   };
   const shut = () => { running?.abort(); ed.off(watch); dialog.remove(); current = null; o.closed?.(); };
-  const leave = () => { if (!(running || o.unsaved()) || confirm(o.discard)) dialog.close(); };
+  const leave = async () => { if (!(running || o.unsaved()) || await askYes(o.discard, t('Close'), true)) dialog.close(); };
 
   result.tabIndex = -1;
   form.onsubmit = (e) => { e.preventDefault(); void ask(); };

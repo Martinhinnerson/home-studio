@@ -492,7 +492,7 @@ On a site with terrain, `building.add` defaults `z` to the highest ground under 
  {"op":"building.copy","building":"Cottage","name":"Guest cottage","by":[12,0]}]
 ```
 
-`building.move {by | to}` (`to`: where the south-west corner of its base floor's outer walls goes) and `building.turn {deg: 90 | 180 | -90}` (about the middle of its footprint, + counter-clockwise) take all its floors with everything on them, and its roofs. Other angles are refused: walls are written along x and y in too many places for angled buildings yet (task #603). Sides (`n`, `e`, `s`, `w`), `rot`, numeric `facing`, ceiling axes, roof ridges and dimension keys turn with it; a turn may write out a direction that was only implied (a door's swing, a stair's `up`, a ridge). The floors' `z` follows the ground under the building (`keep_z: true` keeps it). Confirmed measurements keep their values and marks: no length changes. A confirmed floor `z` that would change on a slope is refused like any change to it.
+`building.move {by | to}` (`to`: where the south-west corner of its base floor's outer walls goes) and `building.turn {deg}` (about the middle of its footprint, + counter-clockwise) take all its floors with everything on them, and its roofs. By 90, 180 or -90 degrees the numbers are written anew; any other angle gives the building a place of its own (`buildings:`, below) and leaves its numbers alone. Sides (`n`, `e`, `s`, `w`), `rot`, numeric `facing`, ceiling axes, roof ridges and dimension keys turn with it; a turn may write out a direction that was only implied (a door's swing, a stair's `up`, a ridge). The floors' `z` follows the ground under the building (`keep_z: true` keeps it). Confirmed measurements keep their values and marks: no length changes. A confirmed floor `z` that would change on a slope is refused like any change to it.
 
 What the building holds moves with it: walls, openings, rooms, stairs, furniture, devices, lamps, sensors, floor openings, blocks, balconies, electrical points, build-up zones, saved and automatic dimensions, ceiling lines, the floor's underlay, its roofs (ridge, low side, against, chimney, dormers, roof windows, posts), constraints inside it (a gap's axis, a centre rule's side) and `grid` (fuse box) when it stands in it. What stays where it is, and is listed in the result's `stays`: garden things, features, ramps and ground lines within a metre, saved views and walkthroughs on its floors, section cuts beside it. A move is refused when a gap constraint or a roof's `joins` would reach from inside the building to outside.
 
@@ -529,6 +529,17 @@ floors:
 ```
 
 **A detached building** (a garage, a shed) is one or more floors with `building: <name>`. They are ordinary floors (walls, openings, rooms, roofs with `floor: <its id>`, the editor's tools), but they stack only among themselves: the house is the floors without a `building`, and the house's base floor, top floor (a roof's default), footprint and the next floor up are found among those. Its lowest floor gets a façade (from the garden's level up) and a plinth, and is cut out of lawns; the site plan draws it. Put it at the end of `floors`, with `z` its floor's level (the garden's, `site.grade`, for a garage on the ground).
+
+**A building at an angle (#603).** A detached building may have an entry in `buildings:` that says where it stands:
+
+```yaml
+buildings:
+  - {name: Cottage, at: [14.2, -6.5], rot: 336}
+```
+
+Its floors, and the roofs on them, are then written in the building's own metres, straight along x and y, and the entry puts them on the site: `at` is where the building's own `[0, 0]` is, `rot` turns it counter-clockwise (degrees). `z` is the site's as always. `building.place {building, rot, at}` writes the entry; `rot` alone turns the building about the middle of its footprint and works out `at`. `building.move`, `building.copy` and `building.turn` change only the entry of a building that has one; `building.set` renames it and `building.delete` removes it. A floor cannot be moved in or out of such a building, since its numbers would mean another place. A house without `buildings:` is read as before. In the editor its floors are drawn square to the screen, with a needle to north; on the site plan it is turned with the round handle (steps of 15 degrees, free with Alt) or a typed angle.
+
+Everything follows the entry: setbacks, planting, run-off, sun hours, `query` and `find`, sections, IFC and the drawings. A drawing (or DXF) of one of its floors is square to the paper, with the north arrow turned; a point given with `--floor` is in that floor's own coordinates.
 
 A floor can override any of the `defaults` (`wall`, `outer_wall`, `sill`, `head`, `door_height`, `cut`, `height`). Floors below ground (`z` < 0) get no façade unless you ask for one.
 

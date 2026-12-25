@@ -93,7 +93,7 @@ export const USAGE: Record<string, string> = {
   commission: `  home-studio commission <house.yaml> --snapshot f [--json] [--approve id,id|--approve-all-above 0.8] [--dry-run]  (commission --help)`,
   runoff: `  home-studio runoff  <house.yaml> [--step M] [--json]  (slope, downhill flow, depressions, doors at risk from runoff)`,
   'suggest-walls': `  home-studio suggest-walls <house.yaml> [--max-slope PCT] [--accept id|all] [--json]  (steep ground beside pads/paths: suggested retaining walls, preview by default)`,
-  foundation: `  home-studio foundation <house.yaml> [--compare slab,piers] [--json]  (house meets sloping ground: exposed height, cut/fill, door thresholds, piers)`,
+  foundation: `  home-studio foundation <house.yaml> [--building NAME] [--compare slab,piers] [--json]  (house meets sloping ground: exposed height, cut/fill, door thresholds, piers)`,
   automation: `  home-studio automation <house.yaml> <list|new|show|explain|resolve|simulate|install> [name]  (automations drafted by place; automation --help)`,
   scenario: `  home-studio scenario <house.yaml> [name|file] [--automations f.yaml] [--json] | --list  (automations vs synthetic arrival, leak, outage...; simulated)`,
   schedule: `  home-studio schedule <house.yaml> [rooms|finishes|openings|items|all] [--csv f] [--html f]  (room, finish, opening and item schedules, printable page, schedule --help)`,

@@ -283,24 +283,32 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
   const bPlace = m.place(sitePlace);
   const bld = m.root('IFCBUILDING', 'building', house.name || opts.name, null, null, bPlace, null, null, en('ELEMENT'), null, null, null);
   m.root('IFCRELAGGREGATES', 'rel/project-site', null, null, project, [site]);
-  m.root('IFCRELAGGREGATES', 'rel/site-building', null, null, site, [bld]);
+  // each detached building is an IfcBuilding of its own (#604); the main one keeps its GlobalId
+  const own = new Map(house.floors.map((f) => [f.id, f]));
+  const buildings = new Map<string, { ref: Ref; storeys: Ref[] }>([['', { ref: bld, storeys: [] }]]);
+  for (const f of house.floors) if (f.building && !buildings.has(f.building))
+    buildings.set(f.building, { ref: m.root('IFCBUILDING', `building/${f.building}`, f.building, null, null, m.place(sitePlace), null, null, en('ELEMENT'), null, null, null), storeys: [] });
+  m.root('IFCRELAGGREGATES', 'rel/site-building', null, null, site, [...buildings.values()].map((b) => b.ref));
 
-  const storeys: { key: string; ref: Ref; place: Ref; z: number; fl: BimFloor }[] = [];
+  const storeys: { key: string; ref: Ref; place: Ref; z: number; fl: BimFloor; building: string }[] = [];
   for (const key of floorKeys) {
     const fl = building.floors[key];
-    const place = m.place(bPlace, [0, 0, fl.z]);
+    const f = own.get(key), at = f?.frame, a = ((at?.rot ?? 0) * Math.PI) / 180, name = f?.building ?? '';
+    // a building with a place of its own (#603): its storeys stand there, everything in them in the building's coordinates
+    const place = m.place(bPlace, at ? [at.at[0], at.at[1], fl.z] : [0, 0, fl.z], at ? [Math.cos(a), Math.sin(a)] : undefined);
     const ref = m.root('IFCBUILDINGSTOREY', `storey/${key}`, fl.name || key, null, null, place, null, null, en('ELEMENT'), fl.z);
     m.pset(ref, `storey/${key}`, 'Pset_HomeStudio', { ElementId: `floor-level:${key}`, FloorId: key });
-    storeys.push({ key, ref, place, z: fl.z, fl });
+    storeys.push({ key, ref, place, z: fl.z, fl, building: name });
+    buildings.get(name)!.storeys.push(ref);
   }
-  m.root('IFCRELAGGREGATES', 'rel/building-storeys', null, null, bld, storeys.map((s) => s.ref));
+  for (const [name, b] of buildings) if (b.storeys.length) m.root('IFCRELAGGREGATES', name ? `rel/building-storeys/${name}` : 'rel/building-storeys', null, null, b.ref, b.storeys);
   const contained = new Map<string, Ref[]>(storeys.map((s) => [s.key, []]));
   const add = (storey: string, r: Ref) => contained.get(storey)!.push(r);
 
   const props = (r: Ref, key: string, p: Record<string, PVal>) => m.pset(r, key, 'Pset_HomeStudio', p);
 
   // ---- floors
-  storeys.forEach((st, si) => {
+  storeys.forEach((st) => {
     const { key, fl, place, z } = st;
     const ceiling = fl.ceiling || 2.4;
     const wallInfo = walls[key] ?? [];
@@ -418,8 +426,9 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
     }
 
     // the floor slab: under every room and wall of the floor (not the facade skins)
+    const stack = storeys.filter((s) => s.building === st.building), si = stack.indexOf(st);
     const lowest = si === 0;
-    const below = storeys[si - 1];
+    const below = stack[si - 1];
     const gap = below ? z - (below.z + (below.fl.ceiling || 2.4)) : 0;
     const ups = fl.buildup ?? [];                       // build-ups (#37): the slab's layers
     const own = ups.find((b) => b.id === 'floor');
@@ -474,16 +483,16 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
   });
 
   // ---- things from the scene: furniture, lamps, outdoor items, roofs (meshes)
-  const top = storeys[storeys.length - 1];
+  const topOf = (building: string) => storeys.filter((s) => s.building === building).at(-1)!;
   const byKey = new Map(storeys.map((s) => [s.key, s]));
   const uids = new Set<string>();
-  const visit = (n: SceneNode, storey: { key: string; z: number; place: Ref }, floorKey: string) => {
+  const visit = (n: SceneNode, storey: { key: string; z: number; place: Ref; building: string }, floorKey: string) => {
     const role = n.extras?.role as string | undefined;
     if (n.extras?.floor && !role) { for (const c of n.children ?? []) visit(c, storey, floorKey); return; }
     if (n.extras?.exterior) { for (const c of n.children ?? []) visit(c, storey, floorKey); return; }
     const cls = role && ROLE[role];
     if (!cls) return;
-    const target = role === 'roof' || role === 'facade' ? top : storey;
+    const target = role === 'roof' || role === 'facade' ? topOf(storey.building) : storey;
     const groups = meshOf(n, target.z);
     const items: Ref[] = [];
     for (const g of groups) {

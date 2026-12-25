@@ -9,6 +9,7 @@ import type { Floor, House, Item, P2, Rect, Wall } from './spec.ts';
 import { modelFromHouse } from './home-graph-model.ts';
 import { fromHaSnapshotV1, type HaGraphSnapshot } from './home-graph.ts';
 import { houseBox, wallFrame } from './sun-study.ts';
+import { toOwn, toSite, type SiteFrame } from './frame.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
 
 export const DIRECTIONS = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 } as const;
@@ -35,7 +36,8 @@ export interface Filter {
 /** One thing a filter can match. `at` is the centre in plan, `z` its floor's level. */
 export interface Element {
   id: string; kind: string; kinds: string[]; name: string; floor: string; room?: string;
-  at: P2; z: number; facing?: number; outside: boolean; entities: string[]; src?: string; decorative?: boolean;
+  at: P2; z: number; frame?: SiteFrame; facing?: number;     // frame: at is in a turned building's own coordinates (#603)
+  outside: boolean; entities: string[]; src?: string; decorative?: boolean;
   bounds?: Rect;                           // a room's box: "near a room" measures from it
 }
 export interface Term { text: string; means: string }
@@ -135,12 +137,13 @@ export function houseElements(house: House, raw: any): Element[] {
     const type = String(o?.type ?? 'window'), width = +(o?.width ?? (type === 'door' ? 0.9 : 1.2)), mid = +(o?.offset ?? 0) + width / 2;
     const at: P2 = [a[0] + d[0] * mid, a[1] + d[1] * mid];
     const normal = outward(f, f.walls.find((w) => w.src === `${s[1]}.walls[${s[2]}]`), at, [-d[1], d[0]], geoms);
-    const facing = normal ? Math.round(((Math.atan2(normal[0], normal[1]) * 180 / Math.PI + north) % 360 + 360) % 360) : undefined;
+    const facing = normal ? Math.round(((Math.atan2(normal[0], normal[1]) * 180 / Math.PI + north - (f.frame?.rot ?? 0)) % 360 + 360) % 360) : undefined;
     const kind = type === 'door' ? 'door' : type === 'open' ? 'opening' : 'window';
     const room = n.parent && n.parent.includes('/') ? n.parent : undefined;
     out.push({ id: n.id, kind, kinds: [kind, 'opening'], name: n.name && n.name !== n.src ? n.name : n.id, floor: s[1], room, at, z: zOf(s[1]),
       ...(facing === undefined ? {} : { facing }), outside: false, entities: (n.entities ?? []).map((e) => e.entity), src: n.src });
   }
+  for (const e of out) { const frame = floors.get(e.floor)?.frame; if (frame) e.frame = frame; }
   return out;
 }
 
@@ -267,7 +270,8 @@ function test(e: Element, f: Filter, ctx: { els: Element[]; states?: Map<string,
     const t = ctx.near.at;
     if (t.id === e.id) return null;
     // from a room's box (0 inside it), else centre to centre; floors apart count their difference in level
-    const b = t.bounds, dx = b ? Math.max(b[0] - e.at[0], 0, e.at[0] - b[2]) : e.at[0] - t.at[0], dy = b ? Math.max(b[1] - e.at[1], 0, e.at[1] - b[3]) : e.at[1] - t.at[1];
+    const at = e.frame === t.frame ? e.at : toOwn(t.frame, toSite(e.frame, e.at));
+    const b = t.bounds, dx = b ? Math.max(b[0] - at[0], 0, at[0] - b[2]) : at[0] - t.at[0], dy = b ? Math.max(b[1] - at[1], 0, at[1] - b[3]) : at[1] - t.at[1];
     const dist = Math.hypot(dx, dy, e.z - t.z);
     if (dist > ctx.near.distance + 1e-9) return null;
     why.push(`${r2(dist)} m from ${t.id}`);

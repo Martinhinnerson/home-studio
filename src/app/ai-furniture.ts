@@ -1,6 +1,7 @@
 // "Create with AI" in the Furniture tab (#418): say what the piece is in words, pictures or a link, see it from every
 // side, ask for changes, then keep it in "My furniture". Nothing is sent before Create, and the window says what goes
 // where. The house is not sent.
+import { askYes } from './ask-dialog.ts';
 import { LIMITS } from '../agent/protocol.ts';
 import type { ProviderInfo } from '../agent/protocol.ts';
 import { TASK_LIMITS, type FurnitureInput, type LibraryEntry, type TaskEvent } from '../agent/task-protocol.ts';
@@ -187,7 +188,7 @@ export async function openFurnitureAI(kept: (p: AskedPiece) => void, entry?: Lib
 
   /** Work that closing would lose: an answer on its way, or a piece not kept. */
   const unsaved = () => !!running || versions.length > (entry ? 1 : 0);
-  const leave = () => { if (!unsaved() || confirm(t('Close without keeping the piece?'))) dialog.close(); };
+  const leave = async () => { if (!unsaved() || await askYes(t('Close without keeping the piece?'), t('Close'), true)) dialog.close(); };
 
   form.onsubmit = (e) => { e.preventDefault(); void ask(); };
   text.onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); void ask(); } };
@@ -203,7 +204,7 @@ export async function openFurnitureAI(kept: (p: AskedPiece) => void, entry?: Lib
   keep.onclick = () => void save(false);
   place.onclick = () => void save(true);
   remove.onclick = async () => {
-    if (!entry || !confirm(t('Delete {name} from your furniture? Houses that use it keep it.', { name: entry.spec.name }))) return;
+    if (!entry || !await askYes(t('Delete {name} from your furniture? Houses that use it keep it.', { name: entry.spec.name }), t('Delete'), true)) return;
     try { await removeMyModel(entry.id); versions = []; dialog.close(); } catch (e) { error.textContent = (e as Error).message; }
   };
   close.onclick = leave;

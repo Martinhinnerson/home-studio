@@ -21,7 +21,7 @@
 #panel .inv-rows { display: grid; grid-template-columns: minmax(80px, 40%) minmax(0, 1fr); gap: 4px 8px; margin: 8px 0; }
 #panel .inv-rows dt { color: var(--muted); }
 #panel .inv-rows dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
-#panel .inv-rows .lock { font-size: 10px; }
+#panel .inv-rows .lock { font-size: 11px; }
 #panel [data-inventory-form] fieldset { display: grid; gap: 4px; min-width: 0; }
 #panel [data-inventory-form] :is(input:not([type=checkbox]), textarea) { width: 100%; box-sizing: border-box; min-width: 0; font: inherit; }
 #panel [data-inventory-form] textarea { resize: vertical; }

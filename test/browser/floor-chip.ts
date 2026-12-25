@@ -1,5 +1,6 @@
-// #481: on a phone the floor list is one chip naming the current floor, with up and down buttons; tapping it
-// opens the list, a pick, Escape or a tap outside closes it. The desktop keeps the open list and has no chip.
+// #481: on a phone the floor list is one chip naming the current floor; tapping it opens the list, a pick, Escape
+// or a tap outside closes it. It stands in the view's head beside the view buttons (#577). A narrow window with a
+// mouse keeps the up and down buttons; the desktop keeps the open list and has no chip.
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
@@ -58,6 +59,7 @@ try {
   for (const [width, language] of [[360, 'en'], [390, 'sv'], [430, 'sv']] as const) {
     const { page, errors, context } = await open({ width, height: 844 }, language, true);
     const chip = page.locator('#floor-current'), list = page.locator('#floors'), up = page.locator('#floor-up'), down = page.locator('#floor-down');
+    const pick = async (name: string) => { await chip.tap(); await list.locator('button', { hasText: name }).tap(); };
     const expanded = () => chip.getAttribute('aria-expanded');
     assert.ok(await chip.isVisible() && await list.isHidden(), 'the chip stands for the list');
     assert.equal(await chip.getAttribute('aria-controls'), 'floors');
@@ -67,7 +69,9 @@ try {
     const at = await apart(page, `${width} closed`);
     const share = (b: { x: number; r: number; y: number; b: number }, v = page.viewportSize()!) => (b.r - b.x) * (b.b - b.y) / (v.width * v.height);
     assert.ok(share(at['floor-chip']!) < 0.05, 'the chip is small');
-    assert.ok(at['floor-chip']!.x < 20, 'at the left edge');
+    const phone = width <= 520;
+    if (phone) assert.ok(at['floor-chip']!.y < at.views!.b && at['floor-chip']!.x >= at.views!.r, 'in the head, beside the view buttons');
+    if (phone) assert.ok(await up.isHidden() && await down.isHidden(), 'one compact button');
     await page.screenshot({ path: join(shots, `phone-${width}-${language}.png`) });
 
     // tap: opens; a pick changes the floor, closes it and returns the focus to the chip
@@ -85,16 +89,14 @@ try {
     await apart(page, `${width} long name`);
     await page.screenshot({ path: join(shots, `phone-${width}-${language}-long.png`) });
 
-    // one step at a time, disabled at the ends
-    assert.ok(await up.isDisabled(), 'nothing above the top floor');
-    await down.tap();
+    // every level from the list
+    await pick('upper');
     assert.equal(await level(page), 'upper');
-    await down.tap();
+    await pick('Main');
     assert.equal(await level(page), 'main');
-    await down.tap();
+    await pick(language === 'sv' ? 'Tomt' : 'Site');
     assert.equal(await level(page), 'site');
-    assert.ok(await down.isDisabled() && await up.isEnabled(), 'nothing below the site');
-    await up.tap();
+    await pick('Main');
     assert.equal(await level(page), 'main');
 
     // keyboard: Enter opens on the current floor, arrows move, Escape closes, Enter picks
@@ -122,17 +124,34 @@ try {
     assert.ok(await list.isHidden() && await expanded() === 'false', 'a tap outside closes the list');
     assert.equal(await level(page), 'upper');
 
-    // with a selection the tool's card is at the bottom, and the chip sits just above it
-    await down.tap();
+    // with a selection the tool's card is at the bottom, away from the chip
+    await pick('Main');
     await page.evaluate(() => { const { ed } = (window as any).studio; ed.select({ path: ['floors', 0, 'walls', 0], kind: 'wall' }); });
     await page.locator('#context-bar').waitFor({ state: 'visible' });
     const sel = await apart(page, `${width} selected`);
-    const gap = sel['context-bar']!.y - sel['floor-chip']!.b;
-    assert.ok(gap >= 0 && gap < 20, `the chip is just above the card: ${gap}`);
+    assert.ok(sel['context-bar']!.y > sel['floor-chip']!.b, 'the card is below the chip');
     await page.screenshot({ path: join(shots, `phone-${width}-${language}-selected.png`) });
     await chip.tap();
     await apart(page, `${width} selected, open`, ['floor-chip', 'floors']);
 
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  { // a narrow window with a mouse: the arrows step one level, disabled at the ends
+    const { page, errors, context } = await open({ width: 500, height: 844 }, 'en', false);
+    const up = page.locator('#floor-up'), down = page.locator('#floor-down');
+    await page.locator('#floor-current').click();
+    await page.locator('#floors button', { hasText: LONG }).click();
+    assert.ok(await up.isDisabled(), 'nothing above the top floor');
+    await down.click();
+    assert.equal(await level(page), 'upper');
+    await down.click();
+    await down.click();
+    assert.equal(await level(page), 'site');
+    assert.ok(await down.isDisabled() && await up.isEnabled(), 'nothing below the site');
+    await up.click();
+    assert.equal(await level(page), 'main');
     assert.deepEqual(errors, []);
     await context.close();
   }

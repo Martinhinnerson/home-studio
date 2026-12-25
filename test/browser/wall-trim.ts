@@ -1,6 +1,7 @@
 // #433: offset, extend and trim a selected wall from its actions. The preview is the command the click
 // commits (same walls afterwards), Escape leaves, each change is one undo step, refusals are said and change
 // nothing, and a door that goes with a trim is named and asked about. Run with bun run test:wall-trim.
+import { answerAsks } from './ask.ts';
 import { strict as assert } from 'node:assert';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -38,8 +39,7 @@ try {
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  let answer = true, asked = '';
-  page.on('dialog', (d) => { asked = d.message(); void (answer ? d.accept() : d.dismiss()); });
+  const ask = await answerAsks(page);
   const shot = async (name: string) => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, name + '.png') }); };
   await page.goto(server.url + '?example=trim&view=plan&floor=main');
   const ready = () => page.waitForFunction(() => (window as any).studio?.ed.ready);
@@ -227,12 +227,15 @@ try {
   assert.deepEqual({ at: shown.cmd.at, keep: shown.cmd.keep }, { at: 'main.walls[6]', keep: 'from' });
   assert.match(shown.note!, /Removed with that part: 1 door/);
   await shot('06-trim-door');
-  answer = false;
+  ask.answer = false;
   await click(15.5, 1);
-  assert.match(asked, /1 door/);
+  await ask.until(1);
+  assert.match(ask.last(), /1 door/);
   assert.equal(await yaml(), file, 'declined');
-  answer = true;
+  ask.answer = true;
   await click(15.5, 1);
+  await ask.until(2);
+  await ready();
   assert.deepEqual(await walls(), shown.walls);
   assert.deepEqual((await walls())[5], [10, 1, 14, 1]);
   await undo();

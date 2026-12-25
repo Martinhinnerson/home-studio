@@ -6,6 +6,8 @@
 
 import { CAMERA } from '../viewer/profiles.ts';
 import * as THREE from 'three';
+import { DARK_PAPER } from './canvas-colours.ts';
+import { canvasDark, darkSky } from './canvas-theme.ts';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 export const LOOK = {
@@ -87,6 +89,8 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
     cam.updateProjectionMatrix();
   };
   setHalf(half);
+  // behind the house: the sky in 3D, plain in the plan, both dark on the dark drawing area (#582)
+  const backdrop = () => on ? (canvasDark() ? darkSky() : sky) : new THREE.Color(canvasDark() ? DARK_PAPER : LOOK.plain);
 
   return {
     setMode(to) {
@@ -98,7 +102,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       renderer.shadowMap.enabled = on;
       scene.environment = on ? env : null;
       scene.environmentIntensity = LOOK.envIntensity;
-      scene.background = on ? sky : new THREE.Color(LOOK.plain);
+      scene.background = backdrop();
       if (on) { hemi.intensity = LOOK.hemi.intensity; sun.intensity = s.intensity; fill.intensity = LOOK.fill.intensity; }
       else { hemi.intensity = 1.85; sun.intensity = 1.45; fill.intensity = 0; }   // the plan: flat, as before
       if (on) { sun.color.setRGB(...s.color); hemi.color.setRGB(...LOOK.hemi.sky); } else { sun.color.set('#fff6ea'); hemi.color.set('#ffffff'); }
@@ -121,6 +125,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
     },
     sync(target, overlay) {
       const d = other ?? dir;
+      if (!other) scene.background = backdrop();
       sun.target.position.copy(target);
       sun.position.copy(target).addScaledVector(d, s.distance);
       fill.target.position.copy(target);

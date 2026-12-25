@@ -3,6 +3,7 @@
 // HA sensors from the payload is K4 (#281), which is not built yet. Opt-in: a house without `ha_entities:` exposes nothing.
 // unique_ids come from the house's durable keys (floor id, room key) and the quantity, never from names, so a rename or a
 // moved wall keeps the entity; a removed room's id simply stops being listed.
+import { floorTitle } from './outbuild.ts';
 import type { House } from './spec.ts';
 import { HouseError } from './normalize.ts';
 import { modelFromHouse } from './home-graph-model.ts';
@@ -127,6 +128,7 @@ export function deriveEntities(house: House, raw: any, opts: DeriveOptions = {})
   };
 
   let houseArea = 0;
+  const areas = new Map<string, { area: number; bad: boolean; floors: string[] }>();      // per detached building (#604)
   for (const f of house.floors) {
     let floorArea = 0, geomFail = false;
     for (const r of f.rooms) {
@@ -143,15 +145,17 @@ export function deriveEntities(house: House, raw: any, opts: DeriveOptions = {})
       if (q.includes('open_windows')) windows(`room:${id}:open_windows`, `${r.name} open windows`, wins.filter((w) => w.room === id), where);
     }
     if (!f.building) houseArea += floorArea;
+    else { const b = areas.get(f.building) ?? { area: 0, bad: false, floors: [] }; b.area += floorArea; b.bad ||= geomFail; b.floors.push(f.id); areas.set(f.building, b); }
     const q = spec.floor ?? [];
     const bad: Availability = { available: false, reason: 'a room outline is invalid' };
-    if (q.includes('area')) mk(`floor:${f.id}:area`, `${f.name} floor area`, { device_class: 'area', unit_of_measurement: 'm²', state_class: 'measurement', state: geomFail ? null : r2(floorArea), availability: geomFail ? bad : ok }, { floor: f.id, rooms: f.rooms.length });
-    if (q.includes('open_windows')) windows(`floor:${f.id}:open_windows`, `${f.name} open windows`, wins.filter((w) => w.floor === f.id), { floor: f.id });
+    if (q.includes('area')) mk(`floor:${f.id}:area`, `${floorTitle(f)} floor area`, { device_class: 'area', unit_of_measurement: 'm²', state_class: 'measurement', state: geomFail ? null : r2(floorArea), availability: geomFail ? bad : ok }, { floor: f.id, rooms: f.rooms.length });
+    if (q.includes('open_windows')) windows(`floor:${f.id}:open_windows`, `${floorTitle(f)} open windows`, wins.filter((w) => w.floor === f.id), { floor: f.id });
   }
   const hq = spec.house ?? [];
   if (hq.includes('floor_area')) {
     const bad = house.floors.some((f) => !f.building && f.rooms.some((r) => { try { roomGeometry(r); return false; } catch { return true; } }));
     mk('house:floor_area', 'House floor area', { device_class: 'area', unit_of_measurement: 'm²', state_class: 'measurement', state: bad ? null : r2(houseArea), availability: bad ? { available: false, reason: 'a room outline is invalid' } : ok }, { floors: [...main] });
+    for (const [name, b] of areas) mk(`building:${name}:floor_area`, `${name} floor area`, { device_class: 'area', unit_of_measurement: 'm²', state_class: 'measurement', state: b.bad ? null : r2(b.area), availability: b.bad ? { available: false, reason: 'a room outline is invalid' } : ok }, { building: name, floors: b.floors });
   }
   if (hq.includes('open_windows')) windows('house:open_windows', 'House open windows', wins.filter((w) => main.has(w.floor)), {});
   if (hq.includes('model_freshness')) {

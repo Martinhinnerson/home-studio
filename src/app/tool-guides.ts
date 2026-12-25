@@ -51,7 +51,7 @@ export class GuideTool extends Tool {
       const problem = distance.value.trim() ? this.setDistance(distance.value) : null;
       if (problem) this.ov.note(problem, 'error', 4000);
     };
-    const remove = bar.button({ id: 'guide-remove', label: t('Remove'), title: t('Remove the selected guide (Delete)'), onClick: () => this.remove() }).el;
+    const remove = bar.button({ id: 'guide-remove', label: t('Remove'), title: t('Remove the selected guide (Del)'), onClick: () => this.remove() }).el;
     const clear = bar.button({ id: 'guide-clear', label: t('Clear all'), title: t('Remove the guides of every floor'), onClick: () => { this.edge = null; this.layer.clear(); this.sync(); } }).el;
     this.bar = { distance, show: field.set, remove, clear, from };
     this.sync();

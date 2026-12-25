@@ -14,6 +14,7 @@ import { floorBox, baseFloorOf, highestGround, stackFloors } from '../../geom/se
 import { normalize, slug, uids } from '../normalize.ts';
 import { shiftFloor, shiftRoof } from '../building-shift.ts';
 import { about, axis, odd, side, type Frame } from '../rigid.ts';
+import { boxOnSite, toSite, type SiteFrame } from '../frame.ts';
 import { markedElements, type Unlock } from '../certainty.ts';
 import { rawRoofs, roofLevelIndex, roofsPath } from '../roof-level.ts';
 import { OpError, parseOpeningRef } from '../edit-ops.ts';
@@ -38,8 +39,11 @@ export const SHIFT_COMMANDS = [
     summary: 'copy a detached building as `name`, moved by or to as in building.move: new ids and names, no Home Assistant entities or areas, no certainty marks (`dropped`)',
     example: '{"op":"building.copy","building":"Cottage","name":"Guest cottage","by":[12,0]}' },
   { op: 'building.turn', fields: ['building', 'deg', 'keep_z'],
-    summary: 'turn a detached building about the middle of its footprint by 90, 180 or -90 degrees (+ is counter-clockwise). Other angles are not supported (angled buildings: task #603)',
+    summary: 'turn a detached building about the middle of its footprint by deg degrees (+ is counter-clockwise). By 90, 180 or -90 its coordinates are written anew; any other angle gives it a place of its own (buildings: {name, at, rot}) and leaves them as they are',
     example: '{"op":"building.turn","building":"Garage","deg":90}' },
+  { op: 'building.place', fields: ['building', 'at', 'rot', 'keep_z'],
+    summary: 'say where a detached building stands: rot is its angle on the site (0 to 360, counter-clockwise), at where its own [0, 0] is. rot alone turns it about the middle of its footprint. Its floors stay written straight, in its own metres. Its z follows the ground unless keep_z',
+    example: '{"op":"building.place","building":"Cottage","rot":336}' },
 ];
 
 /** The detached buildings of a raw house, and a message for what is not one. */
@@ -58,7 +62,9 @@ function members(raw: any, v: unknown): { b: string; fis: number[] } {
 
 interface Building {
   raw: any; house: House; b: string; fis: number[]; ids: string[];
-  box: Rect;                                   // the base floor's outer walls
+  box: Rect;                                   // the base floor's outer walls (in its own coordinates when it has a frame)
+  frame?: SiteFrame;                           // where it stands, when the file says so (#603)
+  site: Rect;                                  // the upright box round it on the site
   roofs: { path: Path; value: any; covers: Rect | null }[];
 }
 
@@ -78,14 +84,14 @@ function read(doc: HouseDocument, v: unknown): Building {
     const f = house.floors.find((x) => x.id === String(value.floor));
     return { path, value, covers: f ? floorBox(f) : null };
   });
-  return { raw, house, b, fis, ids, box, roofs };
+  return { raw, house, b, fis, ids, box, roofs, ...(base.frame ? { frame: base.frame } : {}), site: boxOnSite(base.frame, box) };
 }
 
 /** How far up the floors go with the move: the ground's change under the footprint. */
-function rise(s: Building, to: Rect, c: Command): number {
+function rise(s: Building, to: Rect, c: Command, frame?: SiteFrame): number {
   if (c.keep_z !== undefined && typeof c.keep_z !== 'boolean') fail('keep_z is true or false', 'keep_z');
   if (c.keep_z === true || !s.house.site.terrain) return 0;
-  return r3(highestGround(s.house.site, to) - highestGround(s.house.site, s.box));
+  return r3(highestGround(s.house.site, to, frame) - highestGround(s.house.site, s.box, s.frame));
 }
 
 const boxAfter = (f: Frame, r: Rect): Rect => {
@@ -101,7 +107,7 @@ function shiftBy(s: Building, c: Command, len: Len): P2 {
   const key = c.by !== undefined ? 'by' : 'to', v = c[key];
   if (!Array.isArray(v) || v.length !== 2) fail(`${key} is [x, y]`, key);
   const [x, y] = (v as unknown[]).map((n) => len(n, key, true)) as P2;
-  return key === 'by' ? [r3(x), r3(y)] : [r3(x - s.box[0]), r3(y - s.box[1])];
+  return key === 'by' ? [r3(x), r3(y)] : [r3(x - s.site[0]), r3(y - s.site[1])];
 }
 
 /** Writes what differs between `was` and `now` into the file, leaf by leaf, so the rest keeps its text. */
@@ -131,7 +137,7 @@ function sides(s: Building, c: any): { inside: boolean[] } | null {
 
 /** Garden things, views and section cuts at the old place that do not come along. */
 function leftBehind(s: Building): string[] {
-  const [x0, y0, x1, y1] = [s.box[0] - 1, s.box[1] - 1, s.box[2] + 1, s.box[3] + 1];
+  const [x0, y0, x1, y1] = [s.site[0] - 1, s.site[1] - 1, s.site[2] + 1, s.site[3] + 1];
   const near = (p: any) => Array.isArray(p) && p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1;
   const site = isObj(s.raw.site) ? s.raw.site : {};
   const out: string[] = [];
@@ -146,11 +152,28 @@ function leftBehind(s: Building): string[] {
   return out;
 }
 
-/** building.move and building.turn: the same ids, everything written where it now is. */
-function rigid(doc: HouseDocument, s: Building, f: Frame, c: Command): ShiftResult {
-  const dz = rise(s, boxAfter(f, s.box), c);
+const r2 = (v: number) => (((Math.round(v * 100) / 100) % 360) + 360) % 360;
+/** Writes a building's place in `buildings:` (its other entries keep their text). */
+export function setFrame(doc: HouseDocument, b: string, f: SiteFrame): void {
+  const raw = doc.raw(), i = list(raw.buildings).findIndex((e) => isObj(e) && e.name === b);
+  const entry = { name: b, at: [r3(f.at[0]), r3(f.at[1])], rot: r2(f.rot) };
+  if (i < 0) { if (Array.isArray(raw.buildings) && raw.buildings.length) doc.insert(['buildings'], raw.buildings.length, entry); else doc.set(['buildings'], [entry]); return; }
+  for (const k of ['at', 'rot'] as const) if (JSON.stringify(raw.buildings[i][k]) !== JSON.stringify(entry[k])) doc.set(['buildings', i, k], entry[k]);
+}
+
+/** The building turned to `rot` about the middle of its footprint. */
+function turnedTo(s: Building, rot: number): SiteFrame {
+  const mid: P2 = [(s.box[0] + s.box[2]) / 2, (s.box[1] + s.box[3]) / 2], [X, Y] = toSite(s.frame, mid), r = r2(rot);
+  const [u, v] = toSite({ at: [0, 0], rot: r }, mid);
+  return { at: [r3(X - u), r3(Y - v)], rot: r };
+}
+
+/** building.move and building.turn: the same ids, everything written where it now is. With `to` (a building with a
+ *  frame, #603) nothing on its floors changes: only its place does, and its floors' z. */
+function rigid(doc: HouseDocument, s: Building, f: Frame, c: Command, to?: SiteFrame): ShiftResult {
+  const dz = to ? rise(s, s.box, c, to) : rise(s, boxAfter(f, s.box), c);
   // relationships with the outside first: nothing is written when one would break
-  const moves = f.q !== 0 || Math.hypot(f.k[0], f.k[1]) > 1e-9;
+  const moves = !!to || f.q !== 0 || Math.hypot(f.k[0], f.k[1]) > 1e-9;
   const constraints = list(s.raw.constraints);
   for (const k of constraints) {
     if (!isObj(k) || k.kind !== 'gap' || !moves) continue;
@@ -186,6 +209,7 @@ function rigid(doc: HouseDocument, s: Building, f: Frame, c: Command): ShiftResu
     if (k.kind === 'offset' && dz) follow.push(`${k.terrace} follows floor ${k.floor} up or down (constraint ${k.id}) and stays where it is in plan`);
   });
   const grid = s.raw.grid;
+  if (to) setFrame(doc, s.b, to);
   if (isObj(grid) && s.ids.includes(String(grid.floor))) {
     const now = clone(grid);
     for (const key of ['at', 'entry']) if (Array.isArray(now[key])) { const [x, y] = boxAfter(f, [now[key][0], now[key][1], now[key][0], now[key][1]]); now[key] = [x, y, ...(now[key].length > 2 ? [r3(now[key][2] + dz)] : [])]; }
@@ -198,10 +222,12 @@ function rigid(doc: HouseDocument, s: Building, f: Frame, c: Command): ShiftResu
   };
 }
 
+const STAY: Frame = { q: 0, k: [0, 0] };
+
 export function moveBuilding(doc: HouseDocument, c: Command, len: Len): ShiftResult {
   const s = read(doc, c.building);
   const by = shiftBy(s, c, len);
-  const r = rigid(doc, s, { q: 0, k: by }, c);
+  const r = s.frame ? rigid(doc, s, STAY, c, { at: [s.frame.at[0] + by[0], s.frame.at[1] + by[1]], rot: s.frame.rot }) : rigid(doc, s, { q: 0, k: by }, c);
   r.change.by = by;
   return r;
 }
@@ -209,13 +235,33 @@ export function moveBuilding(doc: HouseDocument, c: Command, len: Len): ShiftRes
 export function turnBuilding(doc: HouseDocument, c: Command): ShiftResult {
   const s = read(doc, c.building);
   const deg = Number(c.deg);
-  if (c.deg === undefined || !Number.isFinite(deg) || Math.abs(deg % 90) > 1e-9) {
-    fail('deg is 90, 180 or -90: a building turns in steps of 90 degrees only, as angled buildings are not supported yet (task #603)', 'deg');
+  if (c.deg === undefined || c.deg === null || !Number.isFinite(deg)) fail('deg is degrees, counter-clockwise: 90, 180, -24', 'deg');
+  if (s.frame || Math.abs(deg % 90) > 1e-9) {
+    const to = turnedTo(s, (s.frame?.rot ?? 0) + deg), r = rigid(doc, s, STAY, c, to);
+    Object.assign(r.change, { deg, at: to.at, rot: to.rot });
+    return r;
   }
   const q = ((((Math.round(deg / 90)) % 4) + 4) % 4) as Frame['q'];
   const mid: P2 = [r3((s.box[0] + s.box[2]) / 2), r3((s.box[1] + s.box[3]) / 2)];
   const r = rigid(doc, s, about(mid, q), c);
   r.change.deg = deg;
+  return r;
+}
+
+/** building.place: the building's place on the site, written in `buildings:`. */
+export function placeBuilding(doc: HouseDocument, c: Command, len: Len): ShiftResult {
+  const s = read(doc, c.building);
+  if (c.at === undefined && c.rot === undefined) fail('give rot (its angle on the site), at (where its own [0, 0] is), or both', 'rot');
+  if (c.rot !== undefined && !(typeof c.rot === 'number' && Number.isFinite(c.rot))) fail('rot is degrees, counter-clockwise', 'rot');
+  const rot = c.rot === undefined ? s.frame?.rot ?? 0 : c.rot as number;
+  let to = turnedTo(s, rot);
+  if (c.at !== undefined) {
+    if (!Array.isArray(c.at) || c.at.length !== 2) fail('at is [x, y]: where the building\'s own [0, 0] is on the site', 'at');
+    const [x, y] = (c.at as unknown[]).map((n) => len(n, 'at', true)) as P2;
+    to = { at: [r3(x), r3(y)], rot: to.rot };
+  }
+  const r = rigid(doc, s, STAY, c, to);
+  Object.assign(r.change, { at: to.at, rot: to.rot });
   return r;
 }
 
@@ -245,8 +291,9 @@ export function copyBuilding(doc: HouseDocument, c: Command, len: Len): ShiftRes
   if (list(raw.floors).some((f) => f?.building === name)) fail(`there is already a building '${name}'`, 'name');
   const by = shiftBy(s, c, len);
   if (Math.hypot(by[0], by[1]) < 0.01) fail('a copy goes somewhere else: give by or to away from the original', c.by !== undefined ? 'by' : 'to');
-  const f: Frame = { q: 0, k: by };
-  const dz = rise(s, boxAfter(f, s.box), c);
+  const to: SiteFrame | undefined = s.frame && { at: [s.frame.at[0] + by[0], s.frame.at[1] + by[1]], rot: s.frame.rot };
+  const f: Frame = to ? STAY : { q: 0, k: by };
+  const dz = rise(s, boxAfter(f, s.box), c, to);
   if (s.roofs.some((r) => r.path[0] === 'site' && r.path[1] === 'roof')) fail('its roof is written the old way (site.roof): run home-studio migrate first', 'building');
 
   // every id and room key the file uses, so a new one clashes with none
@@ -336,6 +383,8 @@ export function copyBuilding(doc: HouseDocument, c: Command, len: Len): ShiftRes
     if (walls === undefined) doc.remove(['floors', at, 'walls']);
   }
 
+  if (to) setFrame(doc, name, to);
+
   const roofNames = new Set(rawRoofs(raw).map((r) => String(r?.name ?? '')));
   const roofName = new Map<string, string>();
   for (const r of s.roofs) {
@@ -393,5 +442,5 @@ export function copyBuilding(doc: HouseDocument, c: Command, len: Len): ShiftRes
 }
 
 export function shiftCommand(doc: HouseDocument, c: Command, len: Len): ShiftResult {
-  return c.op === 'building.copy' ? copyBuilding(doc, c, len) : c.op === 'building.turn' ? turnBuilding(doc, c) : moveBuilding(doc, c, len);
+  return c.op === 'building.copy' ? copyBuilding(doc, c, len) : c.op === 'building.turn' ? turnBuilding(doc, c) : c.op === 'building.place' ? placeBuilding(doc, c, len) : moveBuilding(doc, c, len);
 }

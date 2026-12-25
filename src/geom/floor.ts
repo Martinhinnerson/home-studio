@@ -797,7 +797,7 @@ class FloorBuilder {
     // the garden, relative to this floor: on sloped ground the lowest ground along the wall's outer face (#152;
     // an angled wall's local copy, which has its origin, does not know where it is: round the floor)
     const vo = side === 'n' || side === 'e' ? v1 : v0;
-    const sloped = plinthGround(this.house, this.Z, w.origin ? null : horiz ? [[lo - t, vo], [hi + t, vo]] : [[vo, lo - t], [vo, hi + t]], this.boxOut);
+    const sloped = plinthGround(this.house, this.Z, w.origin ? null : horiz ? [[lo - t, vo], [hi + t, vo]] : [[vo, lo - t], [vo, hi + t]], this.boxOut, this.s.frame);
     const grade = sloped ?? this.house.site.grade - this.Z;
     let zBot = grade < 0 && this.o.plinth ? grade - 0.02 : 0;
     if (this.s.facade_from != null) zBot = Math.max(zBot, Number(this.s.facade_from));   // a basement: plain wall below

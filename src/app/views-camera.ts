@@ -5,11 +5,13 @@ import type { ViewCamera } from '../viewer/contract.ts';
 import { transitionMs, tweenCamera } from '../viewer/view-tween.ts';
 import { LOOK } from './look.ts';
 import type { Viewport } from './viewport.ts';
+import { toOwn, toSite } from '../core/frame.ts';
 
 const mm = (v: number) => Math.round(v * 1000) / 1000 + 0;
 
 export function cameraNow(vp: Viewport): ViewCamera {
-  const t = vp.controls.target, p = vp.camera.position;
+  const t = vp.controls.target.clone(), p = vp.camera.position.clone();
+  if (vp.roof && vp.placedAs) for (const v of [t, p]) { const [x, y] = toSite(vp.placedAs, [v.x, -v.z]); v.set(x, v.y, -y); }   // the roof level is the whole house's (#603)
   const target: ViewCamera['target'] = [mm(t.x), mm(-t.z), mm(t.y)];          // world (x, y up, -north)
   if (vp.mode === 'plan') return { position: [target[0], target[1], mm(target[2] + 100)], target, ortho: mm((vp.ortho.top - vp.ortho.bottom) / vp.ortho.zoom) };
   return { position: [mm(p.x), mm(-p.z), mm(p.y)], target, fov: mm(vp.persp.fov) };
@@ -17,7 +19,8 @@ export function cameraNow(vp: Viewport): ViewCamera {
 
 /** Puts the camera there at once. The view mode must already suit the camera (`ortho`: the plan). */
 function place(vp: Viewport, c: ViewCamera): void {
-  const [x, y, z] = c.target;
+  const own = (q: number[]) => (vp.roof ? toOwn(vp.placedAs, q) : [q[0]!, q[1]!]);
+  const [x, y] = own(c.target) as [number, number], z = c.target[2];
   vp.controls.target.set(x, z, -y);
   if (vp.mode === 'plan') {
     vp.ortho.position.set(x, z + 100, -y);
@@ -26,7 +29,8 @@ function place(vp: Viewport, c: ViewCamera): void {
       vp.resize();                                    // the width follows the height
     }
   } else {
-    vp.persp.position.set(c.position[0], c.position[2], -c.position[1]);
+    const [px, py] = own(c.position) as [number, number];
+    vp.persp.position.set(px, c.position[2], -py);
     vp.persp.fov = c.fov ?? LOOK.fov;
     vp.persp.updateProjectionMatrix();
   }

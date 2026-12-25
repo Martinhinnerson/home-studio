@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createSnapshot, diffSnapshot, listSnapshots, restoreSnapshot } from '../../src/io/snapshots.ts';
+import { answerAsks } from './ask.ts';
 import { chromium, deadline, serveEditor, type Page } from './guard.ts';
 
 deadline(240000);
@@ -56,7 +57,6 @@ const pickers = () => {
   w.showOpenFilePicker = async () => [await (await (await root()).getDirectoryHandle(sessionStorage.getItem('pick')!)).getFileHandle('house.yaml')];
   const p = (w.FileSystemHandle ?? {}).prototype;
   if (p) { p.queryPermission = async () => 'granted'; p.requestPermission = async () => 'granted'; }
-  w.confirm = (message: string) => { w.asked = message; return w.answer ?? true; };
 };
 const write = (page: Page, path: string, bytes: Uint8Array) => page.evaluate(async ([path, data]) => {
   const parts = (path as string).split('/');
@@ -116,6 +116,7 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
   await ctx.addInitScript(pickers);
   const page = await ctx.newPage();
+  const ask = await answerAsks(page);
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(server.url.href);
   await page.waitForFunction(() => !!(window as any).studio);
@@ -180,11 +181,12 @@ try {
   await versions(page);
   await page.click('.ver-list button:has-text("Made by the CLI")');
   await page.waitForFunction(() => document.querySelector('.ver-look h3')?.textContent === 'Made by the CLI' && !!document.querySelector('.ver-acts button.on'));
-  await page.evaluate(() => { (window as any).answer = false; });
+  ask.answer = false;
   await page.click('.ver-acts button.on');
-  await page.waitForFunction(() => /Discard/.test((window as any).asked ?? ''));
+  await ask.until(1);
+  assert.match(ask.last(), /Discard/);
   assert.equal(await ed(page, (e) => e.raw.house), 'Cabin four', 'saying no keeps the open house');
-  await page.evaluate(() => { (window as any).answer = true; });
+  ask.answer = true;
   await page.click('.ver-acts button.on');
   await page.waitForSelector('.versions-dialog', { state: 'detached' });
   await ready(page);

@@ -1,5 +1,6 @@
 // Light or dark (#207): follows the system, or the choice in the Settings menu, kept in this browser.
-// theme.css holds the colours; the plan drawing and the 3D view stay light in both.
+// theme.css holds the colours; the plan drawing and the 3D view stay light in both, unless the dark drawing area
+// is chosen (canvas-theme.ts, #582).
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
 export const THEME_KEY = 'home-studio:theme';

@@ -13,11 +13,29 @@ import { nearestSize, nextSize, panToShow, readSizes, SHEET_KEY, SHEET_SIZES, sh
 import type { Viewport } from './viewport.ts';
 
 const SVG = '<svg viewBox="0 0 40 16" aria-hidden="true"><path d="M8 4h24"/><path d="M15 13l5-4 5 4"/></svg>';
-/** What floats over the foot of the view. */
-const OVER = ['#context-bar', '#floor-chip', '#nav', '#display-options'];
+/** What floats over the view's head and foot. */
+const OVER = ['#views', '#context-bar', '#floor-chip', '#nav', '#display-options', '#display-toggle'];
+
+/** A sheet on a touch screen (#577): its small height is one line, and choosing a tool lowers it. */
+const TOUCH_SHEET = `${PHONE} and (pointer: coarse)`;
+/** A small touch screen, and what hangs from the view's head there (the same limit as touch.css). */
+const SMALL_TOUCH = '(max-width: 520px) and (pointer: coarse)', HEAD = ['floor-chip', 'display-toggle', 'display-options'];
+let control: { tool(name: string): void; raise(): void; lower(): void } | null = null;
+let chosen = '';
+/** A tool was chosen: a drawing or placing tool drops the sheet, Paint (its choices are in the sheet) opens it.
+ *  `again`: its button was pressed, which is a choice also when the tool was already on. */
+export function sheetTool(name: string, again = false): void {
+  if (name === chosen && !again) return;    // a floor change sets the same tool again: the sheet stays as raised
+  chosen = name;
+  control?.tool(name);
+}
+/** Something in the sheet is asked for: open it if it is at its lowest. */
+export const sheetRaise = (): void => control?.raise();
+/** The thing to place or paint with is picked: the drawing again. */
+export const sheetLower = (): void => control?.lower();
 
 export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): void {
-  const phone = matchMedia(PHONE);
+  const phone = matchMedia(PHONE), touch = matchMedia(TOUCH_SHEET), small = matchMedia(SMALL_TOUCH);
   let raw: string | null = null;
   try { raw = localStorage.getItem(SHEET_KEY); } catch { /* storage unavailable */ }
   const sizes = readSizes(raw);
@@ -41,10 +59,24 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
     main.style.setProperty('--sheet-cover', `${px}px`);
     vp.requestRender();                      // the floating controls moved: labels keep clear of them
   };
+  // the lowest panel sheet shows one line: the tabs, or the name of what is selected, which opens it
+  const panel = main.querySelector<HTMLElement>(':scope > #panel')!;
+  const line = document.createElement('button');
+  line.type = 'button';
+  line.id = 'sheet-line';
+  panel.prepend(line);
+  const lowState = (shown: boolean) => {
+    const low = shown && touch.matches && which() === 'panel' && sizes.panel === 'small';
+    const name = document.getElementById('ctx-sel')?.textContent ?? '';
+    if (line.textContent !== name) line.textContent = name;
+    main.classList.toggle('sheet-low', low);
+    main.classList.toggle('sheet-named', low && !!name && !!panel.querySelector('[data-tab=properties][aria-selected=true]'));
+  };
   const apply = () => {
     const el = sheet();
     const shown = phone.matches && !!el && el.offsetHeight > 0;
     handle.hidden = !shown;
+    lowState(shown);
     if (!shown) { setCover(0); return schedule(); }
     const base = el.offsetHeight - cover, size = sizes[which()];
     setCover(Math.max(0, Math.round((dragged ?? sheetHeight(size, base, room())) - base)));
@@ -59,6 +91,31 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
     try { localStorage.setItem(SHEET_KEY, JSON.stringify(sizes)); } catch { /* for this page only */ }
     apply();
   };
+  // what a tool or a pick does to the panel's sheet is not remembered as the person's own height
+  const set = (size: SheetSize) => {
+    if (!touch.matches || sizes.panel === size) return;
+    sizes.panel = size;
+    apply();
+  };
+  control = {
+    tool: (name) => { if (name !== 'select') set(name === 'paint' ? 'half' : 'small'); },
+    raise: () => { if (sizes.panel === 'small') set('half'); },
+    lower: () => set('small'),
+  };
+  line.onclick = () => set('half');
+  document.addEventListener('studio:picked', () => set('small'));    // a colour or material to paint with
+  // "Place devices" lists its devices in the sheet: open for the list, down again for the one picked
+  let guiding = false;
+  new MutationObserver(() => {
+    const now = panel.classList.contains('guiding');
+    if (now !== guiding) { guiding = now; if (now) set('half'); }
+  }).observe(panel, { attributes: true, attributeFilter: ['class'] });
+  panel.addEventListener('click', (e) => { if ((e.target as Element).closest('#place-guide button[data-entry]')) setTimeout(() => set('small')); }, true);
+  const named = new MutationObserver(() => lowState(!handle.hidden));
+  for (const [sel, watch] of [['#ctx-sel', { childList: true, characterData: true, subtree: true }], ['#panel-tabs', { attributes: true, subtree: true, attributeFilter: ['aria-selected'] }]] as const) {
+    const el = document.querySelector(sel);
+    if (el) named.observe(el, watch as MutationObserverInit);
+  }
 
   // --- the handle: drag to any height, which settles on the nearest of the three; a press steps through them
   let grab: { id: number; y: number; height: number; moved: boolean } | null = null, justDragged = false;
@@ -115,14 +172,18 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
   };
   /** The part of the view over the thing's column that nothing covers. */
   const free = (left: number, right: number): Span => {
-    const r = vp.el.getBoundingClientRect(), views = document.getElementById('views')?.getBoundingClientRect();
-    let bottom = r.bottom;
+    const r = vp.el.getBoundingClientRect();
+    let top = r.top, bottom = r.bottom;
     for (const el of [sheet(), handle, ...OVER.map((s) => document.querySelector<HTMLElement>(s))]) {
       const b = el?.getBoundingClientRect();
       if (!el || !b || !b.width || !b.height || getComputedStyle(el).visibility === 'hidden') continue;
-      if (b.left < right && b.right > left) bottom = Math.min(bottom, b.top);
+      // what hangs from the view's head takes from above, the rest from below
+      const across = b.left < right && b.right > left;
+      if (el.id === 'views') top = Math.max(top, b.bottom);
+      else if (small.matches && HEAD.includes(el.id)) { if (across) top = Math.max(top, b.bottom); }
+      else if (across) bottom = Math.min(bottom, b.top);
     }
-    return { top: Math.max(r.top, views?.height ? views.bottom : r.top), bottom };
+    return { top, bottom };
   };
   const check = () => {
     queued = false;
@@ -158,6 +219,7 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
     apply();
   }).observe(main, { childList: true, attributes: true, attributeFilter: ['class'] });
   phone.addEventListener('change', apply);
+  touch.addEventListener('change', apply);
   apply();
 }
 

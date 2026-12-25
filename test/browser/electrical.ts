@@ -6,6 +6,7 @@ import { strict as assert } from 'node:assert';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { answerAsks } from './ask.ts';
 import { chromium, deadline, serveEditor, track } from './guard.ts';
 
 deadline(180000);
@@ -36,7 +37,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
-  page.on('dialog', d => void d.accept());
+  await answerAsks(page);
   await page.goto(server.url + '?example=electrical&view=plan');
   const ready = () => page.waitForFunction(() => (window as any).studio?.ed.ready, null, { timeout: 60000 });
   await ready();

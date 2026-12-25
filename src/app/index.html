@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="./sheets.css">
   <link rel="stylesheet" href="./navigator.css">
   <link rel="stylesheet" href="./split.css">
+  <link rel="stylesheet" href="./walk.css">
   <link rel="stylesheet" href="./touch.css">
 </head>
 <body>
@@ -42,7 +43,7 @@
         <div role="group" aria-labelledby="menu-head-open">
           <div class="head" id="menu-head-open">Open</div>
           <button id="menu-new" role="menuitem"><svg class="i"><use href="#i-plus"/></svg>New house</button>
-          <button id="open" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Open file…<kbd data-shortcut="O">Ctrl+O</kbd></button>
+          <button id="open" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Open file…<kbd data-shortcut="open">Ctrl+O</kbd></button>
           <button id="open-folder" role="menuitem" title="Open the house's folder: the house file and its models"><svg class="i"><use href="#i-file"/></svg>Open house folder…</button>
           <button id="open-archive" role="menuitem" title="Open a .hstudio project archive: the house with its models, textures and palettes in one file"><svg class="i"><use href="#i-open"/></svg>Open project archive…</button>
           <div id="menu-recent"></div>
@@ -52,8 +53,8 @@
         </div>
         <div role="group" aria-labelledby="menu-head-save">
           <div class="head" id="menu-head-save">Save</div>
-          <button id="menu-save" role="menuitem"><svg class="i"><use href="#i-save"/></svg>Save<kbd data-shortcut="S">Ctrl+S</kbd></button>
-          <button id="save-as" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Save as / download…<kbd data-shortcut="Shift+S">Ctrl+Shift+S</kbd></button>
+          <button id="menu-save" role="menuitem"><svg class="i"><use href="#i-save"/></svg>Save<kbd data-shortcut="save">Ctrl+S</kbd></button>
+          <button id="save-as" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Save as / download…<kbd data-shortcut="save:1">Ctrl+Shift+S</kbd></button>
           <button id="menu-save-project" role="menuitem" hidden title="Make a new project folder with the house, its models and images"><svg class="i"><use href="#i-file"/></svg>Save as project…</button>
           <button id="menu-versions" role="menuitem" title="Saved versions of this house: look at one and restore it as a copy"><svg class="i"><use href="#i-list"/></svg>Earlier versions…</button>
         </div>
@@ -76,15 +77,15 @@
       </div>
     </div>
     <span id="house-name" class="house"></span>
-    <button id="save" title="Save (Ctrl+S)">Save</button>
+    <button id="save" title="Save">Save</button>
     <span class="sep"></span>
-    <button id="undo" class="ghost icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="i"><use href="#i-undo"/></svg></button>
-    <button id="redo" class="ghost icon-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg class="i"><use href="#i-redo"/></svg></button>
+    <button id="undo" class="ghost icon-btn" title="Undo" aria-label="Undo"><svg class="i"><use href="#i-undo"/></svg></button>
+    <button id="redo" class="ghost icon-btn" title="Redo" aria-label="Redo"><svg class="i"><use href="#i-redo"/></svg></button>
     <div class="spacer"></div>
     <span id="host-actions"></span>
     <button id="tasks-button" class="ghost icon-btn" hidden title="Tasks: add a task, issue or idea (development server only)"><svg class="i"><use href="#i-list"/></svg><span class="txt">Tasks</span></button>
     <button id="chat-button" class="ghost icon-btn" hidden aria-expanded="false" aria-controls="chat" title="Chat: ask an agent about this house (development server only)" aria-label="Chat"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span class="txt">Chat</span></button>
-    <button id="find-button" class="ghost icon-btn" title="Find things and commands (Ctrl+K)" aria-label="Find in the house"><svg class="i" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
+    <button id="find-button" class="ghost icon-btn" title="Find things and commands" aria-label="Find in the house"><svg class="i" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
     <button id="help-button" class="ghost icon-btn" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><svg class="i"><use href="#i-help"/></svg></button>
     <div class="file-wrap settings-wrap">
       <button id="settings-button" class="ghost icon-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" title="Settings: render quality and theme" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
@@ -96,6 +97,7 @@
         <button type="button" id="open-shortcuts">Keyboard shortcuts…</button>
         <div class="head">Appearance</div>
         <label class="r">Theme <select id="theme-choice"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <label class="r" title="Used while the dark theme is on. Exports stay light."><input type="checkbox" id="dark-canvas"> Dark drawing area</label>
         <label class="r">Language <select id="language-choice"><option value="en">English</option><option value="sv">Svenska</option></select></label>
         <label class="r">Units <select id="units-choice"><option value="m">Metres</option><option value="cm">Centimetres</option><option value="mm">Millimetres</option><option value="ft-in">Feet and inches</option><option value="ft">Feet, decimals</option></select></label>
         <div class="head">Side panel</div>
@@ -105,15 +107,15 @@
   </header>
   <main>
     <nav id="tools" aria-label="Tools">
-      <button data-tool="select" title="Select"><svg class="i"><use href="#i-select"/></svg><span class="txt">Select</span><span class="k">V</span></button>
+      <button data-tool="select" title="Select"><svg class="i"><use href="#i-select"/></svg><span class="txt">Select</span></button>
       <span class="rule"></span>
-      <button data-level="floor" data-tool="walls" title="Draw and drag walls"><svg class="i"><use href="#i-wall"/></svg><span class="txt">Walls</span><span class="k">L</span></button>
-      <button data-level="floor" data-tool="openings" title="Add and slide windows, doors and openings"><svg class="i"><use href="#i-door"/></svg><span class="txt">Doors &amp; windows</span><span class="k">O</span></button>
-      <button data-level="floor" data-tool="rooms" title="Draw rooms"><svg class="i"><use href="#i-room"/></svg><span class="txt">Rooms</span><span class="k">G</span></button>
-      <button data-level="floor" data-tool="stairs" title="Stairs to the floor above, and openings in the floor (voids, hatches)"><svg class="i"><use href="#i-stairs"/></svg><span class="txt">Stairs</span><span class="k">U</span></button>
-      <button data-level="floor" data-tool="furniture" title="Place furniture from the library"><svg class="i"><use href="#i-sofa"/></svg><span class="txt">Furniture</span><span class="k">I</span></button>
-      <button data-level="floor" data-tool="devices" title="Place and move lamps, devices and sensors"><svg class="i"><use href="#i-layers"/></svg><span class="txt">Devices</span><span class="k">B</span></button>
-      <button data-level="floor" data-tool="roof" title="Put a roof on the floor's walls; pitch, overhang, dormers and a chimney"><svg class="i"><use href="#i-roof"/></svg><span class="txt">Roof</span><span class="k">K</span></button>
+      <button data-level="floor" data-tool="walls" title="Draw and drag walls"><svg class="i"><use href="#i-wall"/></svg><span class="txt">Walls</span></button>
+      <button data-level="floor" data-tool="openings" title="Add and slide windows, doors and openings"><svg class="i"><use href="#i-door"/></svg><span class="txt">Doors &amp; windows</span></button>
+      <button data-level="floor" data-tool="rooms" title="Draw rooms"><svg class="i"><use href="#i-room"/></svg><span class="txt">Rooms</span></button>
+      <button data-level="floor" data-tool="stairs" title="Stairs to the floor above, and openings in the floor (voids, hatches)"><svg class="i"><use href="#i-stairs"/></svg><span class="txt">Stairs</span></button>
+      <button data-level="floor" data-tool="furniture" title="Place furniture from the library"><svg class="i"><use href="#i-sofa"/></svg><span class="txt">Furniture</span></button>
+      <button data-level="floor" data-tool="devices" title="Place and move lamps, devices and sensors"><svg class="i"><use href="#i-layers"/></svg><span class="txt">Devices</span></button>
+      <button data-level="floor" data-tool="roof" title="Put a roof on the floor's walls; pitch, overhang, dormers and a chimney"><svg class="i"><use href="#i-roof"/></svg><span class="txt">Roof</span></button>
       <button data-level="site" data-tool="paths" hidden title="Draw paths, roads, drives, kerbs and edging"><svg class="i"><use href="#i-road"/></svg><span class="txt">Paths &amp; roads</span></button>
       <button data-level="site" data-tool="areas" hidden title="Draw lawns, paving, decks, beds, ponds and terraces"><svg class="i"><use href="#i-lawn"/></svg><span class="txt">Areas</span></button>
       <button data-level="site" data-tool="fences" hidden title="Draw fences, hedges, garden walls and rails; add gates"><svg class="i"><use href="#i-fence"/></svg><span class="txt">Fences &amp; hedges</span></button>
@@ -122,12 +124,12 @@
       <span class="rule"></span>
       <button id="tools-more" aria-expanded="false" aria-controls="extra-tools"><span aria-hidden="true">•••</span>More</button>
       <div id="extra-tools" class="menu" role="group" aria-label="More tools">
-      <button data-tool="paint" title="Paint a wall face, a floor or an item"><svg class="i"><use href="#i-paint"/></svg><span class="txt">Paint</span><span class="k">P</span></button>
+      <button data-tool="paint" title="Paint a wall face, a floor or an item"><svg class="i"><use href="#i-paint"/></svg><span class="txt">Paint</span></button>
       <button data-level="floor" data-tool="dimension" title="Dimension: switches to Plan; annotations are saved in the house" aria-label="Dimension (saved annotation)"><svg class="i"><use href="#i-dimension"/></svg><span class="txt">Dimension</span></button>
       <button data-level="floor" data-tool="underlay" title="Underlay: trace over a plan image or scan (Plan view)"><svg class="i"><use href="#i-plan"/></svg><span class="txt">Underlay image</span></button>
       <button data-level="floor" data-tool="guides" title="Guides: temporary lines parallel to a wall that Walls and Rooms snap to; never saved" aria-label="Guides (temporary)"><svg class="i"><use href="#i-guides"/></svg><span class="txt">Guides</span></button>
       <button data-level="floor" data-tool="section" title="Section line: draw where the house is cut and see the section (Plan view)"><svg class="i"><use href="#i-section"/></svg><span class="txt">Section line</span></button>
-      <button data-tool="measure" title="Measure: temporary distances; never saved" aria-label="Measure (temporary)"><svg class="i"><use href="#i-ruler"/></svg><span class="txt">Measure</span><span class="k">T</span></button>
+      <button data-tool="measure" title="Measure: temporary distances; never saved" aria-label="Measure (temporary)"><svg class="i"><use href="#i-ruler"/></svg><span class="txt">Measure</span></button>
       </div>
     </nav>
     <div id="work">
@@ -160,6 +162,7 @@
         <button id="auto-half-walls" class="tog on" aria-pressed="true" title="Auto half walls: automatically lower walls between the camera and its target when Whole walls is on" aria-label="Auto half walls"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11"/><path d="M4 14h16" stroke-dasharray="2 2"/></svg><span class="txt">Auto half walls</span></button>
         <button id="site" class="tog on" aria-pressed="true" title="Surroundings: the garden, site, terrain and the floors below" aria-label="Surroundings"><svg class="i"><use href="#i-site"/></svg><span class="txt">Surroundings</span></button>
         <button id="realistic" class="tog" aria-pressed="false" title="Realistic: the sun at a time of day, soft shadows in corners and the house's lamps after dark. Editing works as usual." aria-label="Realistic"><svg class="i" viewBox="0 0 24 24"><path d="M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8zM18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg><span class="txt">Realistic</span></button>
+        <button id="walk" title="Walk: through the house at eye height, in Render. Esc goes back." aria-label="Walk"><svg class="i" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="M12.5 8 10 14l4 3 1 4.5M10 14l-2.5 7M12.5 8l2.5 3.5 3.5 1M11.5 9 8 10.5 7 14"/></svg><span class="txt">Walk</span></button>
         <button id="drawing" class="tog on" aria-pressed="true" title="Drawing: the drawn plan, or the rendered one" aria-label="Drawing"><svg class="i"><use href="#i-plan"/></svg><span class="txt">Drawing</span></button>
         <details id="plan-layers">
           <summary aria-label="Plan layers, labels and terrain" title="Plan layers, labels and terrain"><svg class="i"><use href="#i-layers"/></svg><span class="txt">Layers</span></summary>

@@ -2,6 +2,7 @@
 // scalars, through house.set and site.set; each edit is one undo step.
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
+import { answerAsks } from './ask.ts';
 import { chromium, serveEditor } from './guard.ts';
 
 const shots = process.env.SHOT_DIR;
@@ -14,8 +15,7 @@ const browser = await chromium.launch({
 try {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   page.on('pageerror', e => errors.push(e.message));
-  const dialogs: string[] = [];
-  page.on('dialog', async d => { dialogs.push(d.message()); await d.accept(); });
+  const ask = await answerAsks(page), dialogs = ask.asked;
   await page.goto(server.url + '?example=workshop&view=floor');
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
   const raw = () => page.evaluate(() => (window as any).studio.ed.raw);
@@ -67,6 +67,7 @@ try {
 
   // the language asks first, with the warning
   await page.selectOption('[name=house-language]', 'sv');
+  await ask.until(1);
   await settle();
   assert.equal(dialogs.length, 1);
   assert.match(dialogs[0], /renamed/);

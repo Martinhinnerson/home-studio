@@ -3,6 +3,7 @@
 import type { Floor, House, P2, Rect } from './spec.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { stackOf } from './outbuild.ts';
+import { boxOnSite, rectRing, ringToSite, toSite } from './frame.ts';
 import { showLength } from './display-units.ts';
 import { normalize } from './normalize.ts';
 
@@ -56,11 +57,11 @@ function mainWalls(rects: Rect[]): Rect[] {
 /** The area things are measured against, and how far outside it is still fine. Both come from the plot's and the house's
  *  own size: half the plot's longer side (10 m at least), or without a plot twice the house's (30 m at least). */
 export function placementLimit(house: House): { of: 'plot' | 'house'; margin: number; limit: Rect } | null {
-  const rooms = union(house.floors.flatMap((f) => f.rooms.flatMap((r) => r.rects)));
+  const rooms = union(house.floors.flatMap((f) => f.rooms.flatMap((r) => r.rects.map((q) => boxOnSite(f.frame, q) as Rect))));
   // a house file without a plot gets one 10 m round its outer walls, which follows a stray wall: that one says nothing
   const fp = house.site.footprint;
   const given = house.site.plot && !(fp && same(house.site.plot, [fp[0] - 10, fp[1] - 10, fp[2] + 10, fp[3] + 10])) ? house.site.plot : null;
-  const home = rooms ?? union(mainWalls(house.floors.flatMap((f) => f.walls.map((w) => w.rect))));
+  const home = rooms ?? union(mainWalls(house.floors.flatMap((f) => f.walls.map((w) => boxOnSite(f.frame, w.rect) as Rect))));
   const core = union([given, home].filter((r): r is Rect => !!r));
   if (!core) return null;
   const side = Math.max(core[2] - core[0], core[3] - core[1]);
@@ -76,6 +77,7 @@ function farOff(house: House): FarOff[] {
   const { of, margin, limit } = area;
   const past = ([x, y]: P2) => Math.max(limit[0] - x, x - limit[2], limit[1] - y, y - limit[3]);
   const out: FarOff[] = [];
+  const frames = new Map(house.floors.map((f) => [f.id, f.frame]));          // a turned building's things, on the site (#603)
   const add = (kind: FarOff['kind'], id: string, floor: string, p: P2, src?: string) => {
     const at: P2 = [num(p[0]), num(p[1])];
     const where = `[${showLength(at[0])}, ${showLength(at[1])}]`;
@@ -86,13 +88,13 @@ function farOff(house: House): FarOff[] {
   const thing = (id: string, floor: string, it: { at?: number[]; rect?: Rect; points?: unknown }) => {
     const box = it.at ? null : it.rect ?? (Array.isArray(it.points) ? boxOf(it.points as number[][]) : null);
     const p = it.at ? [it.at[0], it.at[1]] as P2 : box ? centre(box) : null;
-    if (p && past(p) > 0) add('thing', id, floor, p);
+    const q = p && toSite(frames.get(floor), p);
+    if (q && past(q) > 0) add('thing', id, floor, q);
   };
   for (const f of house.floors) {
     for (const w of f.walls) {
       // the farthest corner of its footprint: a wall with one end stretched away is wrong too
-      const [x0, y0, x1, y1] = w.rect;
-      const far = ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as P2[]).sort((a, b) => past(b) - past(a))[0];
+      const far = ([...ringToSite(f.frame, rectRing(w.rect))] as P2[]).sort((a, b) => past(b) - past(a))[0];
       if (past(far) > 0) add('wall', w.src, f.id, far, w.src);
     }
     for (const it of [...f.furniture, ...f.devices, ...f.lamps]) thing(it.uid, f.id, it);

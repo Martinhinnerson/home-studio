@@ -3,6 +3,7 @@
 // <input type=file> and a download where there isn't; the dev server's example houses; and the
 // working copy autosaved to IndexedDB.
 
+import { inHomeAssistant } from './hosted.ts';
 import { parse as parseYaml } from 'yaml';
 import type { ReadFile } from '../io/contracts.ts';
 import { ARCHIVE_EXT, packArchive, memoryReader, unpackArchive } from '../io/archive.ts';
@@ -199,6 +200,7 @@ export function urlReader(base: string): ReadFile {
 
 /** The examples served next to the app ([] when there are none). Relative, so the app also runs in a subfolder (tools/site.ts). */
 export async function listExamples(): Promise<string[]> {
+  if (inHomeAssistant()) return [];
   try {
     const r = await fetch('api/examples');
     return r.ok ? await r.json() : [];

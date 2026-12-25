@@ -6,6 +6,7 @@ import { slabUnder, buildupTotal } from '../core/buildup.ts';
 import { clipAny, clipConvex, wallPoly } from '../export/section.ts';
 import { footprint } from './site-features.ts';
 import { siteSurface } from './cut-fill.ts';
+import { ringToSite } from '../core/frame.ts';
 
 export interface ProfileSample { s: number; x: number; y: number; natural: number; finished: number }
 export type CrossingKind = 'path' | 'ramp' | 'retaining-wall' | 'building';
@@ -98,10 +99,10 @@ export function terrainProfile(house: House, line: P2[], opts: ProfileOptions = 
   for (const f of house.floors) { const k = f.building ?? '', m = lowest.get(k); if (!m || f.z < m.z) lowest.set(k, f); }
   for (const [k, f] of lowest) {
     const ivs: [number, number][] = [];
-    for (const w of f.walls) ivs.push(...clipPoly(wallPoly(w), true));
+    for (const w of f.walls) ivs.push(...clipPoly(ringToSite(f.frame, wallPoly(w)) as P2[], true));
     for (const r of f.rooms) {
       const polys: P2[][] = r.points ? [r.points as P2[]] : r.rects.map((q) => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]] as P2[]);
-      for (const p of polys) ivs.push(...clipPoly(p, false));
+      for (const p of polys) ivs.push(...clipPoly(ringToSite(f.frame, p) as P2[], false));
     }
     ivs.sort((a, b) => a[0] - b[0]);
     const merged: [number, number][] = [];

@@ -17,6 +17,7 @@ export interface SceneNode {
 /** What building one floor gives (src/geom/floor.ts and the parts that add to a floor). */
 export interface FloorBuild {
   key: string;
+  frame?: import('../core/frame.ts').SiteFrame;   // its building's place on the site: the floor's root node takes it (#603)
   z: number;
   objects: SceneNode[];                 // under the floor's root node
   exterior: SceneNode[];                // only the outside view shows these (roofs, gables)

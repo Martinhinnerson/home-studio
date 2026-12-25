@@ -2,6 +2,7 @@
 // read and written through the browser's folder handles, or through the dev server for an example house
 // (versions-api.ts). index.json, one <id>.json manifest per version, objects/<sha256> for every file.
 
+import { fetchFeatures } from './hosted.ts';
 import { parse } from 'yaml';
 import { emptyIndex, indexText, manifestJson, newEntry, parseIndex, throttled, type SnapshotEntry, type SnapshotIndex, type SnapshotManifest, type SnapshotReason } from '../core/snapshots.ts';
 import { dependencyPaths, safeRelativePath } from '../io/project-deps.ts';
@@ -159,7 +160,7 @@ export async function inFolder(source: Source): Promise<boolean> {
 export async function versionsFor(source: Source): Promise<{ store: VersionStore } | { why: string }> {
   if (await inFolder(source)) return { store: folderStore(source) };
   if (source.example && !source.handle) {
-    const features = await fetch('api/features').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const features = await fetchFeatures().then((r) => (r.ok ? r.json() : null)).catch(() => null);
     return features?.versions ? { store: serverStore(source.example) } : { why: t('Examples in this online demo cannot keep versions. Open a house folder of your own to use them.') };
   }
   if (source.label === 'Home Assistant') return { why: t('The draft kept in Home Assistant has no earlier versions yet.') };

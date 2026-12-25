@@ -2,6 +2,7 @@
 // saved beside the house (/api/annotations, development server). Each keeps its text, the camera, the objects it points
 // at and the draft revision. Show frames its target again; a target that is gone is reported and never replaced by
 // another object (the camera it was drawn from is shown instead). Agents read them with `home-studio annotations`.
+import { askYes } from './ask-dialog.ts';
 import { Vector3 } from 'three';
 import { describeShape, describeTarget, pinTargets, resolveTargets, type Annotation, type AnnotationKind, type TargetState } from '../tasks/annotations.ts';
 import type { P3, Surface } from '../tasks/sketch.ts';
@@ -236,7 +237,7 @@ export function mountAnnotations(ed: Editor, drawer: HTMLElement, house: () => s
       const doneB = el('button', { type: 'button', textContent: a.status === 'done' ? t('Reopen') : t('Done') }) as HTMLButtonElement;
       doneB.onclick = () => setStatus(a, a.status === 'done' ? 'open' : 'done');
       const delB = el('button', { type: 'button', textContent: '✕', title: t('Remove'), ariaLabel: t('Remove {name}', { name: a.id }) }) as HTMLButtonElement;
-      delB.onclick = () => { if (confirm(t('Remove {name}?', { name: a.id }))) void setStatus(a, 'delete'); };
+      delB.onclick = () => { void askYes(t('Remove {name}?', { name: a.id }), t('Remove'), true).then((ok) => { if (ok) void setStatus(a, 'delete'); }); };
       return el('div', { class: 'annotation-row' + (a.status === 'done' ? ' done' : '') + (bad.length ? ' gone' : '')},
         el('div', {}, el('strong', { textContent: a.id + ' ' }), a.text || t('(no text)')),
         el('small', { textContent: `${shapeText(a)} · ${where}${a.revision !== rev ? ' · ' + t('drawn on an earlier revision') : ''}` }),

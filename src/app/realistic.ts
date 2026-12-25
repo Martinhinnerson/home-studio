@@ -8,9 +8,11 @@
 import * as THREE from 'three';
 import { sunPosition, zonedTime } from '../core/solar.ts';
 import { createAO } from '../viewer/ao.ts';
+import { frameKey, toOwn, toSite } from '../core/frame.ts';
+import type { House } from '../core/spec.ts';
 import type { Editor } from './editor.ts';
 import { composeAO, type Realistic, type Viewport } from './viewport.ts';
-import { daylight, houseLamps, lampSources, plainReason, MAX_LIGHTS, type Daylight } from './realistic-light.ts';
+import { daylight, houseLamps, lampSources, plainReason, MAX_LIGHTS, type Daylight, type Lamp } from './realistic-light.ts';
 import { hhmm, sunPlace, sunText } from './render-sun.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
@@ -150,11 +152,18 @@ export class RealisticView implements Realistic {
     this.timer = setTimeout(() => { if (this.on) this.vp.requestRender(); }, STILL + 10);
   }
 
+  /** A lamp of another building stands in that building's coordinates (#603). */
+  private onScreen(l: Lamp, house: House): Lamp {
+    const f = house.floors.find((x) => x.id === l.floor)?.frame, to = this.vp.placedAs;
+    if (frameKey({ frame: f }) === frameKey({ frame: to })) return l;
+    return { ...l, points: l.points.map(([x, y, z]) => [...toOwn(to, toSite(f, [x, y])), z] as [number, number, number]) };
+  }
+
   private now(): { pos: { elevation: number; azimuth: number }; north: number } {
     const site = this.ed.house?.site;
     const place = sunPlace(site);
     const at = new Date(zonedTime(this.date, this.minutes, place.timeZone));
-    return { pos: sunPosition(at, place.latitude, place.longitude), north: site?.geo?.north ?? 0 };
+    return { pos: sunPosition(at, place.latitude, place.longitude), north: (site?.geo?.north ?? 0) - (this.vp.placedAs?.rot ?? 0) };
   }
 
   private skyTexture(top: string, bottom: string): THREE.CanvasTexture {
@@ -197,7 +206,7 @@ export class RealisticView implements Realistic {
     const floor = vp.floors[vp.floor]?.id;
     const lamps = k > 0 && house ? houseLamps(house).filter((l) => vp.site || l.floor === floor) : [];
     const target = vp.controls.target;
-    const sources = lampSources(lamps, [target.x, -target.z, vp.floorZ() + 1.5]);
+    const sources = lampSources(lamps.map((l) => this.onScreen(l, house!)), [target.x, -target.z, vp.floorZ() + 1.5]);
     this.lit = sources.length;
     // always the same number of lights while any shine: changing it compiles the shaders again
     if (sources.length && !this.lights) {

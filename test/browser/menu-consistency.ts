@@ -9,7 +9,7 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader'],
 });
 try {
-  for (const [width, platform, shortcut] of [[1280,'Win32','Ctrl+Shift+S'],[375,'MacIntel','⌘⇧S']] as const) {
+  for (const [width, platform, shortcut] of [[1280,'Win32','Ctrl+Shift+S'],[375,'MacIntel','⇧⌘S']] as const) {
     const page = await browser.newPage({ viewport: { width, height: 780 } });
     await page.addInitScript(p => Object.defineProperty(navigator,'platform',{get:()=>p}),platform);
     await page.goto(server.url + '?example=workshop&view=plan');

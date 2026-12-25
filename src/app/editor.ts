@@ -503,7 +503,7 @@ export class Editor {
         this.house = house;
         this.reportBadMaterials();
       }
-      this.vp.setFloors(shown.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height, building: f.building ?? null,
+      this.vp.setFloors(shown.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height, building: f.building ?? null, ...(f.frame ? { frame: f.frame } : {}),
         siteLamps: new Set(f.lamps.filter(l => l.kind === 'bollard' || l.kind === 'lantern' || l.kind === 'spot').map(l => l.src)),
         walls: f.walls.map((w) => ({ rect: w.rect, horiz: w.horiz, outer: w.outer, out: w.out })),
       })), roofBuildings(shown));
@@ -683,7 +683,7 @@ export class Editor {
     const p = this.vp.floorPoint(ev);
     if (!p) return null;
     if (this.vp.roof) {                  // the roof plan: only roofs and what is on them (plan-roof.ts)
-      const src = roofPick(this.shownHouse!, [p[0], p[1]]);
+      const src = roofPick(this.shownHouse!, [p[0], p[1]], this.vp.placedAs);
       return src ? { layer: 'items', src, d: 0, p } : null;
     }
     // the Site level: the garden's features and things (site-pick.ts), as items

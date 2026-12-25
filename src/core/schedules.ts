@@ -2,6 +2,7 @@
 // (✓ confirmed, ~ guessed, none unmarked; #362). Pure: a raw house and its normalized House go in; plain tables come
 // out, and `toCsv` / `toHtml` write them. A cell with several sources (a finish area over many walls) takes the
 // weakest mark of what it is made of.
+import { floorTitle } from './outbuild.ts';
 import { styleText } from '../geom/opening-styles.ts';
 import { leafHeight } from '../geom/openings.ts';
 import type { House, Item, Room, Wall } from './spec.ts';
@@ -132,7 +133,7 @@ export function roomsSchedule(raw: any, h: House, cx = context(raw, h)): Schedul
       const mine = faces.filter((x) => x.room === label).sort((p, q) => q.area - p.area);
       const open = geo ? roomFloorArea(f, room).open : 0, net = (geo?.area ?? 0) - open;   // less its voids and hatches (#475)
       area += net; perim += geo?.perimeter ?? 0; allMarks.push(mark);
-      rows.push([c(f.name || f.id), c(label), c(geo ? r2(net) : '', mark), c(geo ? r2(geo.perimeter) : ''), c(f.height, fmark), c(room.floor ?? '—'),
+      rows.push([c(floorTitle(f)), c(label), c(geo ? r2(net) : '', mark), c(geo ? r2(geo.perimeter) : ''), c(f.height, fmark), c(room.floor ?? '—'),
         c(mine.length ? mine.map((x) => x.material).join(', ') : '—', weakest(mine.map((x) => x.mark)))]);
     });
   });
@@ -194,7 +195,7 @@ export function openingsSchedule(raw: any, h: House, cx = context(raw, h)): Sche
           swing = `${door.opens}, ${Math.round(door.swing)}°${into ? ` into ${into}` : ''}`;
         }
         const m = (q: string) => markOf(el, q);
-        rows.push([c(el.id), c(f.name || f.id), c(kind), c(el.value.style != null ? styleText(el.value.style) : '—'),
+        rows.push([c(el.id), c(floorTitle(f)), c(kind), c(el.value.style != null ? styleText(el.value.style) : '—'),
           c(`${lengthValue(width)} × ${lengthValue(height)}`, weakest([m('width'), m('height')])), c(kind === 'window' || sill > 0 ? r2(sill) : '', kind === 'door' ? undefined : m('sill')),
           c(wallEl?.id ?? w.src), c(rms.join(' / ') || '—'), c(swing)]);
       });

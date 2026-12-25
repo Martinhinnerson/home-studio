@@ -2,6 +2,7 @@
 // thickness on it. What roofs that run into another roof (cut along the valleys where they meet) and
 // roofs with dormers (a hole cut in the slope) are built from. Pure geometry, no house knowledge.
 
+import type { SiteFrame } from '../core/frame.ts';
 import { Mesh, signedArea, type V2, type V3 } from './mesh.ts';
 import type { Material } from './materials.ts';
 
@@ -11,7 +12,8 @@ export const zAt = (p: Plane, x: number, y: number): number => p.a * x + p.b * y
 export const lift = (p: Plane, dz: number): Plane => ({ a: p.a, b: p.b, c: p.c + dz });
 
 /** A roof face: its outline in plan (convex, counter-clockwise) and the plane of its underside. */
-export interface Face { poly: V2[]; plane: Plane }
+/** `frame`: where its building stands on the site, when the face is in that building's own coordinates (#603). */
+export interface Face { poly: V2[]; plane: Plane; frame?: SiteFrame }
 
 const EPS = 1e-9;
 

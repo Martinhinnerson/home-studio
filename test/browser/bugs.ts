@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { answerAsks } from './ask.ts';
 import { chromium, type Page } from './guard.ts';
 import { serveEditor } from './guard.ts';
 
@@ -120,6 +121,20 @@ try {
       await page.keyboard.press('Control+z');
       assert.equal(await polygons(), 1, `${view}: Ctrl+Z in the title field is the field's`);
       await shot(page, `89-undo-${view}`);
+      // a text mark asks for its label in the editor's own dialog (#592): Cancel leaves no mark, an answer makes one
+      const ask = await answerAsks(page, false);
+      const labels = () => page.locator('.task-marks span').count();
+      const before = await labels();
+      await page.click('[data-kind="text"]');
+      await page.mouse.click(...at(.7, .7));
+      await ask.until(1);
+      assert.match(ask.last(), /Label \(up to 80 characters\)|^Label/);
+      assert.equal(await labels(), before, `${view}: Cancel makes no label`);
+      ask.answer = true; ask.text = 'Move this';
+      await page.click('[data-kind="text"]');
+      await page.mouse.click(...at(.7, .7));
+      await ask.until(2);
+      await page.waitForFunction(() => [...document.querySelectorAll('.task-marks span')].some(s => s.textContent === 'Move this'));
       await page.close();
     }
     {

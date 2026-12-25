@@ -2,6 +2,7 @@
 // leaving, another entry, Escape or closing: no edit, no undo step, no draft, nothing asked or sent. Running it
 // commits as before. The context menu, the Selection menu and Arrange; a touch shows nothing. At 1280 px in English
 // and 390 px in Swedish. bun test/browser/menu-preview.ts   Screenshots: SHOTS.
+import { answerAsks } from './ask.ts';
 import { strict as assert } from 'node:assert';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -45,7 +46,7 @@ async function open(width: number, height: number, view: string, language = 'en'
   await context.addInitScript((l) => localStorage.setItem('home-studio:language', l), language);
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('dialog', (d) => { dialogs.push(d.message()); void d.dismiss(); });
+  (await answerAsks(page, false)).asked = dialogs;
   page.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.method() + ' ' + r.url()); });
   await page.route('**/api/ha/**', (r) => r.fulfill({ status: 404, body: '{}' }));
   await page.goto(server.url + `?example=previews&view=${view}&floor=ground`);

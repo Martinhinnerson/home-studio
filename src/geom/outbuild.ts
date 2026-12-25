@@ -4,7 +4,8 @@
 import { lenRaw } from '../core/display-units.ts';
 import { Mesh, faceNormal, type V2, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
-import type { SceneNode } from './scene.ts';
+import type { FloorBuild, SceneNode } from './scene.ts';
+import { onSite } from '../core/frame.ts';
 import type { House, Ramp } from '../core/spec.ts';
 import { mitres } from './site-shape.ts';
 import { topFloor } from './site.ts';
@@ -109,8 +110,9 @@ function buildRamp(house: House, r: Ramp, mats: Materials): SceneNode {
   return { name: r.name, mesh, loc: [0, 0, 0], extras };
 }
 
-/** The canopies' posts (with the roofs, outside only) and the ramps (the garden's). */
-export function buildOutbuild(house: House, mats: Materials): { exterior: SceneNode[]; objects: SceneNode[] } {
+/** The canopies' posts (with the roofs, outside only) and the ramps (the garden's). The posts of a building with a
+ *  frame go to its floor's exterior in `floors`, in its own coordinates (#603). */
+export function buildOutbuild(house: House, mats: Materials, floors: readonly FloorBuild[] = []): { exterior: SceneNode[]; objects: SceneNode[] } {
   const exterior: SceneNode[] = [], objects: SceneNode[] = [];
   const top = topFloor(house);
   for (const roof of house.site.roofs ?? []) {
@@ -120,13 +122,14 @@ export function buildOutbuild(house: House, mats: Materials): { exterior: SceneN
     const p = roof.posts, s = p.size / 2, mesh = new Mesh(), mat = mats.get(p.material);
     const z0 = floor.z + p.base, z1 = floor.z + (roof.eave ?? floor.height) + 0.02;
     if (z1 - z0 < 0.1) throw new Error(`${roof.src}.posts: their foot (${lenRaw(p.base)} above floor ${floor.id}) is not under the eaves`);
+    const riseUnder = onSite(floor, (x, y) => riseAt(house.site, x, y));
     for (const [x, y] of p.at) {
       // on a sloped ground each post stands on the lowest ground under its corners (#155)
-      const rise = riseAt(house.site, x, y);
-      const foot = rise === null ? z0 : z0 + Math.min(...[[-s, -s], [s, -s], [s, s], [-s, s]].map(([u, v]) => riseAt(house.site, x + u, y + v)!));
+      const rise = riseUnder(x, y);
+      const foot = rise === null ? z0 : z0 + Math.min(...[[-s, -s], [s, -s], [s, s], [-s, s]].map(([u, v]) => riseUnder(x + u, y + v)!));
       mesh.box(x - s, y - s, x + s, y + s, Math.min(foot, z1 - 0.1), z1, mat);
     }
-    exterior.push({ name: `${roof.name} posts`, mesh, loc: [0, 0, 0], extras: { role: 'roof', upper: 1, src: `${roof.src}.posts` } });
+    (floor.frame && floors.find((f) => f.key === floor.id)?.exterior || exterior).push({ name: `${roof.name} posts`, mesh, loc: [0, 0, 0], extras: { role: 'roof', upper: 1, src: `${roof.src}.posts` } });
   }
   for (const r of house.site.ramps ?? []) objects.push(buildRamp(house, r, mats));
   return { exterior, objects };

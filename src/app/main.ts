@@ -1,9 +1,12 @@
 import { wallShape } from './snap.ts';
+import { askYes } from './ask-dialog.ts';
 import { mountUnits } from './units-setting.ts';      // first: labels and fields are made in the chosen units (#474)
+import { fetchFeatures } from './hosted.ts';
 import { displayUnits, showArea, showLength, saidIn } from '../core/display-units.ts';
 import { showChanges } from './changes.ts';
 import { roomFloorArea } from '../geom/stairwell.ts';
 import './theme.ts';
+import { onCanvasChange } from './canvas-theme.ts';
 import { AutoDims } from './plan-autodims.ts';
 import { SectionLines, sectionLines } from './section-line.ts';
 import { initFind, useCommands } from './find.ts';
@@ -25,6 +28,7 @@ import { planDrawing } from './plan.ts';
 import { RoomTags, type RoomTag } from './room-tags.ts';
 import { flowString } from '../core/document.ts';
 import { siteBounds, sitePlanSvg } from './plan-site.ts';
+import { SiteNames } from './site-names.ts';
 import { runoffView } from './runoff-overlay.ts';
 import { heightAbove } from './plan-terrain.ts';
 import { makeSiteTools } from './tool-site.ts';
@@ -61,19 +65,23 @@ import { Viewport, type ViewMode } from './viewport.ts';
 import { initViews } from './views-panel.ts';
 import { Gesture, HOLD_PX, LONG_PRESS_MS } from './gesture.ts';
 import { installPenTouch } from './pen-touch.ts';
-import { installPhoneSheet } from './phone-sheet.ts';
+import { installPhoneSheet, sheetLower, sheetRaise, sheetTool } from './phone-sheet.ts';
+import { installPhoneControls } from './phone-controls.ts';
 import * as THREE from 'three';
 import { icon, mountIcons } from './icons.ts';
 import { describe } from './inspector.ts';
+import { mountLayoutHealth } from './layout-health.ts';
 import { openHaSettings } from './ha-settings.ts';
 import { mountFieldStepping } from './field-step.ts';
 import { mountPanelDivider } from './panel-layout.ts';
 import { onToolNote, currentToolNote } from './tool-ui.ts';
 import { mountCanvasKeys } from './canvas-keys.ts';
 import { barFieldKeys } from './option-bar.ts';
-import { barKeyPressed, helpOpen, inBrackets, onKeysChanged, shortcutFor, toggleHelp } from './shortcuts.ts';
+import { barKeyPressed, helpOpen, inBrackets, onKeysChanged, shortcutFor, toggleHelp, written } from './shortcuts.ts';
 import { mountKeyLabels } from './key-labels.ts';
+import { mountDisplayTips } from './display-tips.ts';
 import { RenderMode } from './render-mode.ts';
+import { editorPlace } from './walk-mode.ts';
 import { RealisticView } from './realistic.ts';
 import { SplitView } from './split-view.ts';
 import { UnderlayTool } from './underlay.ts';
@@ -90,6 +98,8 @@ import { mountFirstRoomCard } from './room-dialog.ts';
 import { mountLesson } from './lesson.ts';
 import { isRoofLevel, roofLevelIndex } from '../core/roof-level.ts';
 import { roofOutlinesSvg, roofPlanSvg, roofShapes } from './plan-roof.ts';
+import { toOwn, toSite } from '../core/frame.ts';
+import { mountNorthNeedle } from './north-needle.ts';
 import { PRACTICE_LABEL } from './lesson-steps.ts';
 import { mountDraftOffer } from './draft-offer.ts';
 import { mountRecent } from './recent-ui.ts';
@@ -123,6 +133,7 @@ languageChoice.onchange = () => {
 mountUnits($<HTMLSelectElement>('#units-choice'), $<HTMLSelectElement>('#grid-step'), () => panel.commitPending());
 const vpEl = $('#viewport');
 const vp = new Viewport(vpEl);
+onCanvasChange(() => vp.requestRender());
 const ed = new Editor(vp);
 const tools = makeTools(ed);
 const place = new PlaceTool(ed, () => setTool('select'));
@@ -145,18 +156,22 @@ const panel = new Panel($('#properties'), ed, {
   place: (type, extra, piece) => {
     place.choose(type, extra, piece);
     setTool('place');
+    sheetLower();
   },
   // the Materials tab (#50): choosing a material arms Paint with it and keeps the tab open
   paint: material => {
     (tools.paint as unknown as { material: string }).material = material;
     setTool('paint');
     panel.setTab('materials');
+    sheetLower();
   },
   armed: () => tool.name === 'paint' ? (tool as unknown as { material: string }).material : '',
   tool: () => tool.name,
+  shown: sheetRaise,
   show: showInHouse,
   floor: (i) => { if (vp.site || vp.roof || vp.floor !== i) goToFloor(i); },
 });
+mountLayoutHealth(ed, $('#panel-tabs [data-tab=house]'));      // #584
 (window as any).studio = { ed, vp, tools };     // for debugging and headless checks
 new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-dims-show'))   // the plan's automatic dimensions (#434)
   .relink = (id) => { linkAgain(ed, id); setTool('dimension'); };
@@ -287,6 +302,10 @@ drawing.onclick = () => {
 };
 const roomTags = new RoomTags(ed.overlay, vp);
 (window as any).studio.roomTags = roomTags;
+{
+  const names = new SiteNames(), rooms = ed.overlay.beforePlace;         // the names on the site plan (#608)
+  ed.overlay.beforePlace = () => { rooms?.(); if (vp.site && vp.drafting) names.place(vp.drawn, vp.metresPerPixel()); };
+}
 function showRooms(): void {
   // Each view shows only its own toggles; the view switcher never changes.
   drawing.hidden = vp.mode !== 'plan';
@@ -298,11 +317,11 @@ function showRooms(): void {
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
   $('#site').hidden = vp.mode !== 'floor' || vp.site || vp.roof;
   const shown = ed.drawnHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
-  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor) : underlay.markup() + planDrawing(floor) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown) : '') : '');
+  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { rank: true, contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor) : underlay.markup() + planDrawing(floor) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown, floor.frame) : '') : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   if (vp.roof) {
-    for (const s of shown ? roofShapes(shown) : []) ed.overlay.label('room:' + s.i, s.roof.name, [(s.outline[0] + s.outline[2]) / 2, (s.outline[1] + s.outline[3]) / 2, vp.floorZ()]);
+    for (const s of shown ? roofShapes(shown) : []) ed.overlay.label('room:' + s.i, s.roof.name, [...toOwn(vp.placedAs, toSite(s.frame, [(s.outline[0] + s.outline[2]) / 2, (s.outline[1] + s.outline[3]) / 2])), vp.floorZ()]);
     return;
   }
   const rooms = floor?.rooms ?? [], tags: RoomTag[] = [];
@@ -498,10 +517,15 @@ function setTool(name: string): void {
   vp.updateVisibility();
   showDims();                                   // the selection's size is shown with the Select tool only
   status();
+  sheetTool(name);
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
   b.dataset.icon = b.querySelector('use')?.getAttribute('href')?.slice(3) ?? '';
-  b.onclick = () => b.dataset.tool === 'furniture' ? openFurniture() : setTool(b.dataset.tool!);
+  b.onclick = () => {
+    if (b.dataset.tool === 'furniture') return openFurniture();
+    setTool(b.dataset.tool!);
+    if (tool.name === b.dataset.tool) sheetTool(tool.name, true);
+  };
 }
 const moreTools = $('#tools-more');
 moreTools.onclick = () => moreTools.setAttribute('aria-expanded', String(moreTools.getAttribute('aria-expanded') !== 'true'));
@@ -521,7 +545,7 @@ function openFurniture(): void {
   panel.setTab('furniture');
   const search = document.querySelector<HTMLInputElement>('#properties .catalogue input');
   search?.scrollIntoView({ block: 'nearest' });
-  search?.focus();
+  if (!matchMedia('(pointer: coarse)').matches) search?.focus();      // on touch that would open the keyboard over the library
 }
 $('#delete').onclick = removeSelection;
 
@@ -557,8 +581,9 @@ function removeSelection(): void {
   if (ed.selected.length > 1) return deleteSelection(ed);
   if (isDeviceSelection(s)) {
     const { binding, cmds } = deviceDeletion(ed, s);
-    if (binding && !confirm(t('Delete this entry and remove its binding to {binding}?', { binding }))) return;
-    if (ed.edit(d => applyCommands(d, cmds))) ed.select(null);
+    const go = () => { if (ed.edit(d => applyCommands(d, cmds))) ed.select(null); };
+    if (!binding) return go();
+    void askYes(t('Delete this entry and remove its binding to {binding}?', { binding }), t('Delete'), true).then((ok) => { if (ok) go(); });
     return;
   }
   if (s.kind === 'item' && s.uid && tool instanceof SelectTool && tool.selected.length) return tool.deleteItems();
@@ -592,6 +617,7 @@ function setView(mode: ViewMode): void {
   $('#auto-half-walls').hidden = mode !== 'floor' || vp.roof;
 
   for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', b.dataset.view === mode);
+  $('#walk').hidden = mode === 'plan';
   realistic.sync();
   split.sync();
   ed.drawSelection();
@@ -612,6 +638,8 @@ const split = new SplitView({ ed, work: $('#work'), views: $('#views'), tool: ()
 $('#split-view').onclick = () => { render.leave(); split.toggle(); };
 (window as any).studio.split = split;
 renderBtn.onclick = () => render.toggle();
+// Walk (#586): from the 3D view, Render in walk mode where the editor looks; in Render, where Render looks.
+$('#walk').onclick = () => render.walk(render.active ? undefined : editorPlace(ed));
 (window as any).studio.render = render;
 // Editor preference only: never written to the house document.
 try { vp.autoHalfWalls = localStorage.getItem('home-studio:auto-half-walls') !== 'false'; } catch { /* storage unavailable */ }
@@ -738,6 +766,7 @@ function setRoof(building = vp.roof ? vp.roofBuilding : buildingAt(vp.floors, vp
   const frameRoofs = () => { if (ed.house && manyBuildings(vp.floors)) vp.frame(roofBox(ed.house, building)); };
   if (vp.roof) {                                            // from one building's roofs to another's
     vp.roofBuilding = building;
+    vp.updateVisibility();
     showRooms();
     renderFloors();
     ed.select(null);
@@ -882,7 +911,7 @@ function status(): void {
   updateGuide();
   const hint = $('#hint'), note = currentToolNote();
   hint.textContent = note?.tool === tool.name ? note.text : vp.roof && tool.name === 'select' ? t('Click a roof, dormer or roof window to select it. The Roof tool{key} adds and drags.', { key: inBrackets('tool:roof') }) : vp.mode === 'plan' && tool.name === 'select'
-    ? t('Click to select, then drag to move · drag anything else to pan · Shift: along an axis · Alt: no snapping · Ctrl/⌘: copy · Shift-drag selects a box · floors: double-click or the name tag')
+    ? t('Click to select, then drag to move · drag anything else to pan · Shift: along an axis · Alt: no snapping · {mod}: copy · Shift-drag selects a box · floors: double-click or the name tag', { mod: written('Mod') })
     : tool.hint + t(' Space-drag pans.');
   hint.title = hint.textContent;
   $('#context-bar').dataset.tool = tool.name;
@@ -895,6 +924,8 @@ function status(): void {
   eng.title = ed.engine.includes('(page)') ? t('no build worker: building on the page, which pauses it while a house builds') : t('the build (ms), the floors that changed, showing them (ms)');
   const file = $('#file');
   file.textContent = ed.source ? `${sourceLabel(ed.source.label)}${ed.dirty ? ' •' : ''}` : '';
+  // #581: that this is an example (it cannot be saved over) is said once, by the house's name
+  file.classList.toggle('said-above', !!ed.source?.example && !ed.source.handle);
   const name = $('#house-name');
   name.replaceChildren();
   if (ed.doc) {
@@ -981,6 +1012,7 @@ ed.on((what) => {
 const canvas = vp.renderer.domElement;
 const pen = installPenTouch(canvas);                    // #219: a palm does nothing; after a pen, a finger pans
 installPhoneSheet($('main'), ed, vp);                   // #219: the bottom sheet's heights
+installPhoneControls(ed, vpEl);                          // #577: one-row option bar, display buttons behind one
 let downAt: Gesture<Tool> | null = null;
 let taps = 0;            // consecutive taps routed to the tool: a double click needs two
 let spaceHeld = false;   // Space-drag pans in every view and tool
@@ -1258,6 +1290,7 @@ window.addEventListener('blur', () => held.clear());
 
 // Tooltips and the tool rail take their keys from the same table, again when one is changed (#349).
 mountKeyLabels();
+mountDisplayTips($('#display-options'));
 onKeysChanged(() => { panel.render(); status(); });
 $('#help-button').onclick = () => toggleHelp();
 $('#open-shortcuts').onclick = () => { showSettings(false); settingsButton.focus(); toggleHelp(true); };
@@ -1337,8 +1370,8 @@ window.addEventListener('keydown', (e) => {
 });
 
 // --- files ------------------------------------------------------------------------------------------
-function confirmDiscard(): boolean {
-  return !ed.dirty || confirm(t('Discard the changes to this house?'));
+async function confirmDiscard(): Promise<boolean> {
+  return !ed.dirty || askYes(t('Discard the changes to this house?'), t('Discard'), true);
 }
 
 (window as any).studio.open = loadText;    // a host page opens its house as the File menu does (src/ha/panel-host.ts, #409)
@@ -1396,7 +1429,7 @@ function remember(source: files.Source, text: string, replaces?: string): void {
 }
 const missing = mountMissing(ed, $('#work'), (r) => openHouse(r));
 const draftOffer = mountDraftOffer(ed, $('#work'), (a) => {
-  if (confirmDiscard() && ed.source) void restoreDraft(a, false, ed.source);
+  void confirmDiscard().then((ok) => { if (ok && ed.source) void restoreDraft(a, false, ed.source); });
 });
 const recent = mountRecent({
   confirmDiscard, open: (r, replaces) => openHouse(r, undefined, replaces), toast: (m) => ed.toast(m),
@@ -1404,7 +1437,7 @@ const recent = mountRecent({
 }, $('#menu-recent'), $('#start-recent'));
 
 async function openFile(): Promise<void> {
-  if (!confirmDiscard()) return;
+  if (!await confirmDiscard()) return;
   try {
     const r = await files.openFile();
     if (r) openHouse(r);
@@ -1413,13 +1446,6 @@ async function openFile(): Promise<void> {
 
 // --- the File menu --------------------------------------------------------------------------------
 const fileButton = $('#file-button'), fileMenu = $('#file-menu');
-const usesCommandKey = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
-for (const hint of fileMenu.querySelectorAll<HTMLElement>('[data-shortcut]')) {
-  const keys = hint.dataset.shortcut!;
-  hint.textContent = usesCommandKey ? `⌘${keys.replace('Shift+', '⇧')}` : `Ctrl+${keys}`;
-  hint.parentElement?.setAttribute('aria-keyshortcuts', `${usesCommandKey ? 'Meta' : 'Control'}+${keys}`);
-}
-
 function showFileMenu(open = fileMenu.hidden): void {
   fileMenu.hidden = !open;
   fileButton.setAttribute('aria-expanded', String(open));
@@ -1453,7 +1479,7 @@ async function fillDraftMenu(): Promise<void> {
     el.append(h('hr'), h('div', { class: 'head' }, t('Unsaved drafts')));
     for (const a of drafts.slice(0, 6)) {
       const b = h('button', { role: 'menuitem', title: t('Restore this draft') }, icon('file'), h('span', { class: 'menu-label' }, a.label || a.name), h('small', {}, new Date(a.time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })));
-      b.onclick = () => { showFileMenu(false); if (confirmDiscard()) void restoreDraft(a, false); };
+      b.onclick = async () => { showFileMenu(false); if (await confirmDiscard()) void restoreDraft(a, false); };
       el.append(b);
     }
   } catch { /* no local storage: no drafts */ }
@@ -1471,21 +1497,21 @@ void mountAgentPanel(ed, vp, {
 });
 // Home Assistant settings (#31): only where the server offers the connection.
 $('#menu-ha').onclick = () => void openHaSettings();
-void fetch('api/features').then(r => r.ok ? r.json() : null).then(f => {
+void fetchFeatures().then(r => r.ok ? r.json() : null).then(f => {
   if (f?.ha === true) for (const x of document.querySelectorAll<HTMLElement>('.ha-only')) x.hidden = false;
 }).catch(() => {});
 $('#menu-new').onclick = () => { fileButton.focus(); void newHouse(); };   // closing the dialog returns focus here
 $('#menu-save').onclick = () => void save();
 $('#open').onclick = () => void openFile();
 $('#open-folder').onclick = async () => {
-  if (!confirmDiscard()) return;
+  if (!await confirmDiscard()) return;
   try {
     const r = files.canPickDir ? await files.openFolder() : await importFolder();
     if (r) openHouse(r);
   } catch (e) { ed.toast((e as Error).message); }
 };
 $('#open-archive').onclick = async () => {
-  if (!confirmDiscard()) return;
+  if (!await confirmDiscard()) return;
   try {
     const r = await files.openArchive();      // fully checked before the current draft is replaced
     if (r) openHouse(r);
@@ -1579,8 +1605,8 @@ $('#menu-versions').onclick = () => {
   fileButton.focus();      // closing the dialog returns focus here
   void import('./versions.ts').then((m) => m.versionsDialog(ed, openVersion));
 };
-function openVersion(text: string, source: files.Source): boolean {
-  if (!confirmDiscard() || !loadText(text, source, 'plan', true)) return false;
+async function openVersion(text: string, source: files.Source): Promise<boolean> {
+  if (!await confirmDiscard() || !loadText(text, source, 'plan', true)) return false;
   ed.drafts.update(ed.doc!.toString(), ed.source);      // the copy is unsaved work: closing the tab keeps it
   return true;
 }
@@ -1668,7 +1694,7 @@ $('#grid-step').dispatchEvent(new Event('change'));      // the usual step of th
 const exampleNames: string[] = [];
 const exampleLabel = (n: string) => n.replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase());
 async function openExample(n: string): Promise<void> {
-  if (!confirmDiscard()) return;
+  if (!await confirmDiscard()) return;
   try {
     openHouse(await files.openExample(n));
   } catch (e) { ed.toast((e as Error).message); }
@@ -1701,8 +1727,8 @@ floors:
 /** An empty house or one from a template (#425). Unsaved changes are asked about when it is to be replaced. */
 async function newHouse(): Promise<void> {
   const { newHouseDialog } = await import('./new-house.ts');
-  newHouseDialog(emptyHouse, (text, template) => {
-    if (!confirmDiscard() || !loadText(text, { name: 'house.yaml', label: 'new house', handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan', template)) return false;
+  newHouseDialog(emptyHouse, async (text, template) => {
+    if (!await confirmDiscard() || !loadText(text, { name: 'house.yaml', label: 'new house', handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan', template)) return false;
     if (template) ed.drafts.update(ed.doc!.toString(), ed.source, ed.base);   // the answers are work: closing the tab keeps them
     return true;
   });
@@ -1715,13 +1741,14 @@ window.addEventListener('beforeunload', (e) => { if (ed.dirty) e.preventDefault(
 
 initViews({ ed, vp, setView, setFloor, setSite });
 const historyFlash = new HistoryFlash(ed, { goTo: goToLevel, frame: (box) => vp.frame(box) });     // #339
+mountNorthNeedle(ed);          // #603
 const cameraBack = mountCameraBack(ed, $<HTMLButtonElement>('#camera-back'), $<HTMLButtonElement>('#camera-forward'),     // #347
   { setView, goTo: goToLevel, rendering: () => render.active });
 Object.assign((window as any).studio, { historyFlash, cameraBack });
 placeGuideView(ed).setFloor = setFloor;    // "Place devices" (#420) shows the floor a device is suggested on
 mountFirstRoomCard(ed);                    // "Add your first room" on an empty floor (#402)
 mountLesson({ ed, setTool, setView, furniture: openFurniture,
-  open: (text, label) => confirmDiscard() && loadText(text, { name: 'practice.yaml', label, handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan') });
+  open: async (text, label) => await confirmDiscard() && loadText(text, { name: 'practice.yaml', label, handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan') });
 runoffView(ed);                            // rain runoff on the site plan (#382)
 Object.assign((window as any).studio, { setView, setFloor, setSite, fitSelection });   // the annotations (#314) show their target
 

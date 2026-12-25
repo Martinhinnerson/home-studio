@@ -3,6 +3,7 @@
 // raised). Lines: garden walls with a height and closed-bottom fences (board, panel, glass), open at their gates.
 import type { Floor, House, P2 } from '../core/spec.ts';
 import { buildings, mainFloors } from '../core/outbuild.ts';
+import { ringToSite } from '../core/frame.ts';
 import { siteSurface } from './cut-fill.ts';
 import { exteriorDoors, runoff, type Barriers, type Runoff } from './runoff.ts';
 import { runsOf } from './site-features.ts';
@@ -19,17 +20,18 @@ export function runoffBarriers(house: House): Barriers {
     for (const f of floors) {
       // as the lawns are cut: the base floor and those below it, and a detached building's lowest floor
       if (f.building ? f !== buildings(floors).get(f.building)![0] : f.z > base + 1e-6) continue;
+      const add = (ring: P2[]) => { solid.push(ringToSite(f.frame, ring) as P2[]); };
       for (const w of f.walls) {
         if (!w.outer) continue;
         if (w.angle != null && w.origin && w.length != null) {
           const a = w.angle * Math.PI / 180, u: P2 = [Math.cos(a), Math.sin(a)], h = (w.thickness ?? 0.2) / 2;
           const at = (s: number, t: number): P2 => [w.origin![0] + u[0] * s - u[1] * t, w.origin![1] + u[1] * s + u[0] * t];
-          solid.push([at(0, -h), at(w.length, -h), at(w.length, h), at(0, h)]);
-        } else solid.push(rect(w.rect));
+          add([at(0, -h), at(w.length, -h), at(w.length, h), at(0, h)]);
+        } else add(rect(w.rect));
       }
       for (const r of f.rooms) {
-        if (r.points?.length) solid.push(r.points as P2[]);
-        else for (const q of r.rects) solid.push(rect(q));
+        if (r.points?.length) add(r.points as P2[]);
+        else for (const q of r.rects) add(rect(q));
       }
     }
   }

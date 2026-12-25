@@ -3,6 +3,7 @@
 // SHOTS=<dir> saves screenshots.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { answerAsks } from './ask.ts';
 import { chromium, deadline, serveEditor, type Page } from './guard.ts';
 
 deadline(240000);
@@ -43,7 +44,7 @@ try {
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('dialog', (d) => void d.accept());
+  await answerAsks(page);
   await page.goto(String(server.url));
   await page.locator('#start-lesson').waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');

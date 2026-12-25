@@ -5,6 +5,7 @@ import { strict as assert } from 'node:assert';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { answerAsks } from './ask.ts';
 import { chromium, serveEditor } from './guard.ts';
 
 const HOUSE = `house: Selection # kept
@@ -50,9 +51,9 @@ const browser = await chromium.launch({
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  const errors: string[] = [], dialogs: string[] = [];
+  const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('dialog', (d) => { dialogs.push(d.message()); void d.accept(); });
+  const ask = await answerAsks(page), dialogs = ask.asked;
   const shot = async (name: string) => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, name + '.png') }); };
   await page.goto(server.url + '?example=selection&view=plan&floor=main');
   const ready = () => page.waitForFunction(() => (window as any).studio?.ed.ready);
@@ -305,6 +306,7 @@ try {
 
   // --- deleting several with a Home Assistant link asks once
   await page.keyboard.press('Delete');
+  await ask.until(1);
   await ready();
   s = await state();
   assert.equal(dialogs.length, 1);

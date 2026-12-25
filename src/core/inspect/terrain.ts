@@ -8,6 +8,7 @@ import { roomGeometry } from '../../geom/room-geometry.ts';
 import { groundAt, solveTerrain } from '../../geom/terrain.ts';
 import { terrainHoles } from '../../geom/terrain-mesh.ts';
 import { stackOf } from '../outbuild.ts';
+import { onSite, toSite } from '../frame.ts';
 import { pathProfile } from '../../geom/path-profile.ts';
 import { areaText, lenText, showLength } from '../display-units.ts';
 import { finding } from './items.ts';
@@ -69,19 +70,20 @@ export function padPathFindings(house: House): Finding[] {
 
 export function terrainFindings(house: House): Finding[] {
   const grid = house.site.terrain ? solveTerrain(house.site) : null;
-  const ground = (x: number, y: number) => (grid ? groundAt(grid, x, y) : house.site.grade);
+  const height = (x: number, y: number) => (grid ? groundAt(grid, x, y) : house.site.grade);
   const holes = grid ? terrainHoles(house) as P2[][] : [];
   const out: Finding[] = padPathFindings(house);
   const piered = house.foundation && ['piers', 'raised', 'walkout'].includes(house.foundation.type);
   for (const f of house.floors) {
     const lowest = stackOf(house.floors, f).reduce((a, b) => (b.z < a.z ? b : a), f) === f;
+    const ground = onSite(f, height);                // under a turned building too (#603)
     for (const room of f.rooms) {
       const pts = samples(room);
       // through the floor: only where the terrain is not cut away
       if (grid) {
         let worst = 0, at: P2 | null = null, n = 0;
         for (const p of pts) {
-          if (holes.some(h => inPoly(p, h))) continue;
+          if (holes.some(h => inPoly(toSite(f.frame, p), h))) continue;
           const d = ground(p[0], p[1]) - f.z;
           if (d > THROUGH) { n++; if (d > worst) { worst = d; at = p; } }
         }

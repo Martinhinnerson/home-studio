@@ -170,6 +170,7 @@ try {
   // --- phone width, in Swedish ----------------------------------------------------------------------------------------
   const phone = await open({ width: 390, height: 800 }, 'sv', true);
   await phone.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'ground.rooms[0]' })); });
+  await phone.locator('#sheet-line').tap();           // the low sheet names the selection; open it (#577)
   await phone.locator('[data-act=fit-island]').tap();
   await phone.locator('#fits .fits-out[data-engine]').waitFor({ timeout: 60000 });
   assert.match(await phone.locator('#fits').innerText(), /Den får plats\.[\s\S]*Plats 1 av 5/);

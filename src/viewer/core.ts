@@ -141,6 +141,7 @@ import { differsFromPattern } from '../geom/grass-colour.ts';   // #400, shared 
 import { groundFn, isTwinTerrain } from './terrain.ts';
 import { latLonToTile, modelToLatLon, tilesAround, tileUrl, zoomFor } from '../core/geo.ts';
 import { categoryOf, explodedOffsets, overrideFor, isTransparent } from './styles.ts';
+import { boxOnSite, frameOfFloor, rectRing, siteTwin, toOwn, toSite } from './frames.ts';
 import { baseOf, byHeight, floorUnder, stack, stackWith, standsBeside } from './floor-groups.ts';
 import { PROFILES, profileName, fitCaps, firstFramesVerdict, pixelRatioFor, stepDown, cameraFov, CAMERA } from './profiles.ts';
 import { DRY_RUN_KEY, dryRunNote, dryRunState, guardAction } from './dry-run.ts';
@@ -414,10 +415,25 @@ function siteFrom(twin) {
 // when the outside can't reach it without crossing an outer wall, so bays and L-shapes work. Grown
 // by `grow` metres, so things standing against a wall still count. Blender metres (x east, y north).
 // Without outer walls, the footprint rectangle.
+// (x, y) is on the site; the walls of a building with a place of its own (#603) are an outline of their own,
+// in its own metres, asked about the point as that building sees it.
 function houseOutline(twin, site, grow = 0.3, floor = null) {
-  const rs = (floor ? (twin.walls || {})[floor] || [] : Object.values(twin.walls || {}).flat()).filter((w) => w.outer).map((w) => w.rect);
+  const by = new Map();                            // one set of walls per frame ('' the site's)
+  for (const k of floor ? [floor] : Object.keys(twin.walls || {})) {
+    const rs = ((twin.walls || {})[k] || []).filter((w) => w.outer).map((w) => w.rect);
+    if (!rs.length) continue;
+    const frame = frameOfFloor(twin, k), key = frame ? `${frame.at},${frame.rot}` : '';
+    if (!by.has(key)) by.set(key, { frame, rs: [] });
+    by.get(key).rs.push(...rs);
+  }
   const F = site.footprint;
-  if (!rs.length) return { inside: (x, y) => x >= F.x0 - grow && x <= F.x1 + grow && y >= -F.z1 - grow && y <= -F.z0 + grow };
+  if (!by.size) return { inside: (x, y) => x >= F.x0 - grow && x <= F.x1 + grow && y >= -F.z1 - grow && y <= -F.z0 + grow };
+  const parts = [...by.values()].map((g) => ({ frame: g.frame, grid: outlineGrid(g.rs, grow) }));
+  if (parts.length === 1 && !parts[0].frame) return parts[0].grid;
+  return { inside: (x, y) => parts.some((p) => p.grid.inside(...toOwn(p.frame, [x, y]))) };
+}
+
+function outlineGrid(rs, grow) {
   const S = 0.1, pad = Math.ceil(grow / S) + 2;
   const x0 = Math.min(...rs.map((r) => r[0])) - pad * S, y0 = Math.min(...rs.map((r) => r[1])) - pad * S;
   const nx = Math.ceil((Math.max(...rs.map((r) => r[2])) - x0) / S) + pad, ny = Math.ceil((Math.max(...rs.map((r) => r[3])) - y0) / S) + pad;
@@ -771,8 +787,16 @@ function cutUniforms() {
            uCutGone: { value: v4(CUT.gone) }, uCutGoneY: { value: v4(CUT.gone) }, uCutGoneN: { value: 0 },
            uPaint: { value: v4(CUT.paint) }, uPaintY: { value: v4(CUT.paint) }, uPaintC: { value: Array.from({ length: CUT.paint }, () => new THREE.Vector3()) }, uPaintN: { value: 0 } };
 }
-function cutIn(r, y, p) {                              // r: (x0, z0, x1, z1), y: (y0, y1) in three.js
-  return p.x >= r.x && p.x <= r.z && p.z >= r.y && p.z <= r.w && p.y >= y.x && p.y <= y.y;
+function cutIn(r, y, p) {                              // r: (x0, z0, x1, z1), y: (y0, y1, cos - 1, sin) in three.js
+  const x = p.x * (1 + y.z) - p.z * y.w, z = p.x * y.w + p.z * (1 + y.z);
+  return x >= r.x && x <= r.z && z >= r.y && z <= r.w && p.y >= y.x && p.y <= y.y;
+}
+// A wall box of a building with a place of its own (#603): where cutTurn() takes a point, a box given in the
+// building's own metres (three.js x/z) lies moved by dx, dz; (c, s) go in the box's y.zw.
+function cutFrame(frame) {
+  if (!frame) return { dx: 0, dz: 0, c: 0, s: 0 };
+  const a = THREE.MathUtils.degToRad(frame.rot), o = toOwn(frame, [0, 0]);
+  return { dx: -o[0], dz: o[1], c: Math.cos(a) - 1, s: Math.sin(a) };
 }
 function cutPinned(u, p) {
   for (let i = 0; i < u.uCutPinN.value; i++) if (cutIn(u.uCutPin.value[i], u.uCutPinY.value[i], p)) return true;
@@ -895,7 +919,8 @@ const CAP_OPEN = `bool cutCapOpen(vec3 p) {
   for (int i = 0; i < ${CUT.low}; i++) {
     if (float(i) >= uCutLowN) break;
     vec4 b = uCutLow[i], y = uCutLowY[i];
-    if (p.x >= b.x && p.x <= b.z && p.z >= b.y && p.z <= b.w && y.y > p.y && y.x > p.y - 0.1 && y.x < p.y + 2.2) return true;
+    vec2 q = cutTurn(y, p);
+    if (q.x >= b.x && q.x <= b.z && q.y >= b.y && q.y <= b.w && y.y > p.y && y.x > p.y - 0.1 && y.x < p.y + 2.2) return true;
   }
   return length(p - uCutCam) < ${CUT.near.toFixed(2)};
 }`;
@@ -938,8 +963,13 @@ uniform vec4 uPaint[${CUT.paint}];
 uniform vec4 uPaintY[${CUT.paint}];
 uniform vec3 uPaintC[${CUT.paint}];
 uniform float uPaintN;
+// y.zw: (cos - 1, sin) of a turned building's walls (#603), whose boxes are given turned back; (0, 0) elsewhere
+vec2 cutTurn(vec4 y, vec3 p) {
+  return vec2(p.x * (1.0 + y.z) - p.z * y.w, p.x * y.w + p.z * (1.0 + y.z));
+}
 bool cutInBox(vec4 r, vec4 y, vec3 p) {
-  return p.x >= r.x && p.x <= r.z && p.z >= r.y && p.z <= r.w && p.y >= y.x && p.y <= y.y;
+  vec2 q = cutTurn(y, p);
+  return q.x >= r.x && q.x <= r.z && q.y >= r.y && q.y <= r.w && p.y >= y.x && p.y <= y.y;
 }
 bool cutGone(vec3 p) {
   for (int i = 0; i < ${CUT.gone}; i++) { if (float(i) >= uCutGoneN) break; if (cutInBox(uCutGone[i], uCutGoneY[i], p)) return true; }
@@ -986,7 +1016,7 @@ if (uPaintN > 0.5) {
   vec3 pn = normalize(cross(dFdx(vCutPos), dFdy(vCutPos)));
   for (int i = 0; i < ${CUT.paint}; i++) {
     if (float(i) >= uPaintN) break;
-    if (cutInBox(uPaint[i], uPaintY[i], vCutPos) && abs(dot(pn, vec3(uPaintY[i].z, 0.0, uPaintY[i].w))) > 0.8) diffuseColor.rgb = uPaintC[i];
+    if (cutInBox(uPaint[i], vec4(uPaintY[i].xy, 0.0, 0.0), vCutPos) && abs(dot(pn, vec3(uPaintY[i].z, 0.0, uPaintY[i].w))) > 0.8) diffuseColor.rgb = uPaintC[i];
   }
 }`);
   };
@@ -1415,7 +1445,8 @@ export class HouseCore {
   }
 
   // ---------------------------------------------------------------- model
-  _setupModel(model, twin) {
+  _setupModel(model, given) {
+    const twin = siteTwin(given);                     // a building with a place of its own: its points on the site (#603)
     this._site = siteFrom(twin);
     this._scene.add(model);
     this._model = model;
@@ -1486,8 +1517,13 @@ export class HouseCore {
     this._floors = {};          // key -> { node, z, lift (current extra height), liftTo, show (0-1), showTo }
     this._glow = {};            // entity -> its glowing materials (a lamp can have fittings in several places)
     this._hits = [];            // meshes that can be tapped
+    const framed = [];
     model.traverse((o) => {
-      if (o.userData.floor) this._floors[o.userData.floor] = { node: o, z: o.userData.floor_z || 0, lift: 0, liftTo: 0, building: !!o.userData.building, of: ((((this._twin || {}).floors || {})[o.userData.floor] || {}).building) || '' };
+      const k = o.userData.floor;
+      if (k) {
+        this._floors[k] = { node: o, kids: o, frame: frameOfFloor(twin, k), z: o.userData.floor_z || 0, lift: 0, liftTo: 0, building: !!o.userData.building, of: ((((this._twin || {}).floors || {})[k] || {}).building) || '' };
+        if (this._floors[k].frame) framed.push(this._floors[k]);
+      }
       if (o.isMesh) {
         o.castShadow = o.receiveShadow = true;
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
@@ -1500,6 +1536,19 @@ export class HouseCore {
         }
       }
     });
+    // A framed floor (#603): the frame moves from the floor's root to a group inside it, so the root is in the
+    // site's metres like every other floor (what the viewer adds there, and lifts), and the model under the group
+    // keeps the building's own (door slides, patterns, the walls' rectangles).
+    for (const f of framed) {
+      const own = new THREE.Group();
+      own.position.set(f.node.position.x, 0, f.node.position.z);
+      own.quaternion.copy(f.node.quaternion);
+      own.add(...f.node.children);
+      f.node.position.x = f.node.position.z = 0;
+      f.node.quaternion.identity();
+      f.node.add(own);
+      f.kids = own;
+    }
     // the base floor: the lowest one at or above the garden (z ≥ 0), else the lowest
     const ks = byHeight(this._floors), up = ks.filter((k) => this._floors[k].z >= -0.05 && !this._floors[k].building);
     this._base = up[0] || ks[0];
@@ -1523,14 +1572,16 @@ export class HouseCore {
     this._navSrc = [];
     model.traverse((o) => {
       if (!o.isMesh) return;
-      let stairs = false;
+      let stairs = false, above = false;
       for (let p = o; p && !p.userData.floor; p = p.parent) {
-        if (p.userData.upper) return;                    // parts above the cut are only for looks
+        // parts above the cut are only for looks, except the top half of a stair, which is walked on (#586)
+        if (p.userData.upper) { if (roleOf(p) !== 'stairs') return; above = true; }
+        if (p.userData.well) return;                    // the rail round a stairwell: the drop itself keeps one out (#586)
         if (roleOf(p) === 'door' || p.userData.room || ['door', 'slide', 'lift'].includes(p.userData.kind)) return;
         if (roleOf(p) === 'stairs') stairs = true;      // indoor stairs: steps to stand on above floor level
       }
       const k = floorOf(o);
-      if (k) this._navSrc.push({ mesh: o, floor: k, stairs, wall: WALL_ROLES.has(roleOf(o)) || WALL_ROLES.has(roleOf(o.parent)) });
+      if (k) this._navSrc.push({ mesh: o, floor: k, stairs, above, wall: WALL_ROLES.has(roleOf(o)) || WALL_ROLES.has(roleOf(o.parent)) });
     });
     if (this._config.surroundings !== false) this._surround(model);
     this._mapAndContext();
@@ -1740,7 +1791,7 @@ export class HouseCore {
     for (const [k, f] of Object.entries(this._floors)) {
       const g = new THREE.Group();
       g.visible = false;
-      for (const o of f.node.children) if (o.userData.shell) o.traverse((m) => {
+      for (const o of f.kids.children) if (o.userData.shell) o.traverse((m) => {
         if (!m.isMesh) return;
         const swap = (x) => (x.userData.glassPatched ? tinted : x);
         const p = new THREE.Mesh(m.geometry, Array.isArray(m.material) ? m.material.map(swap) : swap(m.material));
@@ -2002,10 +2053,11 @@ export class HouseCore {
     const house = { plan, F }, own = {};              // a detached building: its own outline and box (#597)
     const place = (name) => (!name ? house : (own[name] ||= this._buildingPlace(name) || house));
     const box = new THREE.Box3(), p = new THREE.Vector3();
+    let frame;                                        // of the floor looked at: its boxes are taken in its own metres (#603)
     const outside = (o) => {
       if (o.userData.role === 'ground_item' || o.userData.role === 'deck') return true;   // the builder marks everything in the garden
-      box.setFromObject(o);
-      if (box.isEmpty()) { o.getWorldPosition(p); return !inside(p.x, p.z); }
+      this._ownBox(o, frame, box);
+      if (box.isEmpty()) { o.getWorldPosition(p); return !inside(...(frame ? this._ownXZ(frame, p) : [p.x, p.z])); }
       const { min: a, max: b } = box;
       if (a.x < F.x0 - 3 || b.x > F.x1 + 3 || a.z < F.z0 - 3 || b.z > F.z1 + 3) return true;   // the lawn, fences
       let n = 0;                                            // in the house: at least half of what it covers
@@ -2015,7 +2067,12 @@ export class HouseCore {
     this._model.updateMatrixWorld(true);
     for (const f of Object.values(this._floors)) {
       ({ plan, F } = place(f.of));
-      for (const o of f.node.children) if (!o.userData.exterior && outside(o)) o.traverse((m) => m.layers.set(1));
+      frame = f.frame;
+      if (frame) {                                    // the building's own outline and box, not turned
+        const { own } = place(f.of);
+        if (own) ({ F, plan } = own);
+      }
+      for (const o of f.kids.children) if (!o.userData.exterior && outside(o)) o.traverse((m) => m.layers.set(1));
       // and the parts that hang down below their own floor (the plinth with the basement windows, the top
       // of the basement stairs): in the exploded view they would hang in the gap under the floor. Not the
       // floor itself or the room patches on it: those end at the floor level too, but are thin.
@@ -2028,7 +2085,7 @@ export class HouseCore {
         }
         for (const c of o.children) below(c);
       };
-      for (const o of f.node.children) below(o);
+      for (const o of f.kids.children) below(o);
     }
     F = house.F;
     // The lamps cast no shadows, so a lamp inside lit the gravel, beds and paths outside through the wall.
@@ -2618,26 +2675,61 @@ export class HouseCore {
     }
   }
 
-  // A detached building's outline and box (three.js x/z), from its floors' outer walls; null without any
+  // A detached building's outline and box (three.js x/z), from its floors' outer walls; null without any.
+  // With a place of its own (#603): F is the upright box round it on the site, `own` its outline and box in its own metres.
   _buildingPlace(name) {
     const walls = {};
-    for (const [k, f] of Object.entries(this._floors)) if (f.of === name) walls[k] = ((this._twin || {}).walls || {})[k] || [];
+    let frame;
+    for (const [k, f] of Object.entries(this._floors)) if (f.of === name) { walls[k] = ((this._twin || {}).walls || {})[k] || []; frame = f.frame || frame; }
     const rs = Object.values(walls).flat().filter((w) => w.outer).map((w) => w.rect);
     if (!rs.length) return null;
-    const F = { x0: Math.min(...rs.map((r) => r[0])), x1: Math.max(...rs.map((r) => r[2])), z0: -Math.max(...rs.map((r) => r[3])), z1: -Math.min(...rs.map((r) => r[1])) };
-    return { F, plan: houseOutline({ walls }, this._site) };
+    const x0 = Math.min(...rs.map((r) => r[0])), y0 = Math.min(...rs.map((r) => r[1])), x1 = Math.max(...rs.map((r) => r[2])), y1 = Math.max(...rs.map((r) => r[3]));
+    const F3 = ([a, b, c, d]) => ({ x0: a, x1: c, z0: -d, z1: -b });
+    const F = F3(boxOnSite(frame, [x0, y0, x1, y1]));
+    const plan = houseOutline({ walls, floors: (this._twin || {}).floors }, this._site);
+    return frame ? { F, plan, frame, own: { F: F3([x0, y0, x1, y1]), plan: houseOutline({ walls }, this._site) } } : { F, plan };
+  }
+
+  // The box of an object in a framed floor's own metres (three.js axes, z = -y); without a frame the world's.
+  _ownBox(o, frame, box = new THREE.Box3()) {
+    if (!frame) return box.setFromObject(o);
+    const m = new THREE.Matrix4(), v = new THREE.Vector3();
+    o.updateWorldMatrix(true, true);
+    box.makeEmpty();
+    o.traverse((c) => {
+      const pos = c.geometry && c.geometry.attributes.position;
+      if (!pos) return;
+      m.copy(c.matrixWorld);
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m);
+        const [x, z] = this._ownXZ(frame, v);
+        box.expandByPoint(v.set(x, v.y, z));
+      }
+    });
+    return box;
+  }
+
+  // A world point's [x, z] in a framed floor's own metres (the same without a frame)
+  _ownXZ(frame, p) { const q = toOwn(frame, [p.x, -p.z]); return [q[0], -q[1]]; }
+
+  // The matrix that takes a framed floor's own three.js coordinates to the site's
+  _frameMatrix(frame) {
+    return new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(frame.rot)).setPosition(frame.at[0], 0, -frame.at[1]);
   }
 
   // Where a floor view looks, and how far off: its own building. The house's floors as always.
   _centerOf(k) {
     const of = this._floors[k] && this._floors[k].of, p = of && this._buildingPlace(of);
-    return p ? new THREE.Vector3((p.F.x0 + p.F.x1) / 2, 0, (p.F.z0 + p.F.z1) / 2) : this._site.center;
+    if (!p) return this._site.center;
+    const F = p.own ? p.own.F : p.F, c = toSite(p.frame, [(F.x0 + F.x1) / 2, -(F.z0 + F.z1) / 2]);
+    return new THREE.Vector3(c[0], 0, -c[1]);
   }
 
   _viewDist(k) {
     const of = this._floors[k] && this._floors[k].of, p = of && this._buildingPlace(of), H = this._site.footprint;
+    const F = p && (p.own ? p.own.F : p.F);
     // a small building comes closer (never under 0.6 of the house's distance, so the garden round it shows)
-    const size = p ? THREE.MathUtils.clamp(Math.max(p.F.x1 - p.F.x0, p.F.z1 - p.F.z0) / Math.max(H.x1 - H.x0, H.z1 - H.z0), 0.6, 1.3) : 1;
+    const size = p ? THREE.MathUtils.clamp(Math.max(F.x1 - F.x0, F.z1 - F.z0) / Math.max(H.x1 - H.x0, H.z1 - H.z0), 0.6, 1.3) : 1;
     return 34 * size * this._floorFit(k);
   }
 
@@ -2744,7 +2836,7 @@ export class HouseCore {
     const box = new THREE.Box3();
     this._hang = [];
     this._model.updateMatrixWorld(true);
-    for (const [k, f] of Object.entries(this._floors)) for (const o of f.node.children) {
+    for (const [k, f] of Object.entries(this._floors)) for (const o of f.kids.children) {
       if (o.userData.exterior || !o.userData.shell || o.userData.role !== 'walls') continue;
       box.setFromObject(o);
       if (!box.isEmpty() && box.min.y - f.node.position.y < f.z - 0.3) this._hang.push({ obj: o, floor: k });
@@ -2795,16 +2887,17 @@ export class HouseCore {
       const f = this._floors[k];
       if (!f || !this._shows(k) && !g) continue;
       const y0 = f.z + (f.lift || 0), box = [Infinity, Infinity, -Infinity, -Infinity];
+      const t = cutFrame(f.frame), own = toOwn(f.frame, [c.x, -c.z]);
       for (const w of ws) {
         if (!w.outer) continue;
         const [x0, by0, x1, by1] = w.rect;
         box[0] = Math.min(box[0], x0); box[1] = Math.min(box[1], by0); box[2] = Math.max(box[2], x1); box[3] = Math.max(box[3], by1);
         if (n >= CUT.outs) continue;
         // three.js: z = -y; 0.3 m out round each, so the façade's skin on it counts too
-        u.uCutOut.value[n].set(x0 - 0.3, -by1 - 0.3, x1 + 0.3, -by0 + 0.3);
-        u.uCutOutY.value[n++].set(y0 - 0.9, y0 + w.h + 0.6, 0, 0);
+        u.uCutOut.value[n].set(x0 - 0.3 + t.dx, -by1 - 0.3 + t.dz, x1 + 0.3 + t.dx, -by0 + 0.3 + t.dz);
+        u.uCutOutY.value[n++].set(y0 - 0.9, y0 + w.h + 0.6, t.c, t.s);
       }
-      if (c.x > box[0] && c.x < box[2] && -c.z > box[1] && -c.z < box[3] && c.y > y0 && c.y < y0 + (ws[0] ? ws[0].h : 2.6) + 0.1) inside = true;
+      if (own[0] > box[0] && own[0] < box[2] && own[1] > box[1] && own[1] < box[3] && c.y > y0 && c.y < y0 + (ws[0] ? ws[0].h : 2.6) + 0.1) inside = true;
     }
     u.uCutOutN.value = n;
     u.uCutIn.value = inside ? 1 : 0;
@@ -2814,8 +2907,9 @@ export class HouseCore {
       if (!f || m >= CUT.pins) continue;
       const [x0, by0, x1, by1] = p.rect, y0 = f.z + (f.lift || 0), horiz = x1 - x0 > by1 - by0;
       const ax = horiz ? 0.02 : 0.3, az = horiz ? 0.3 : 0.02;      // the skin outside it too, not the walls along it
-      u.uCutPin.value[m].set(x0 - ax, -by1 - az, x1 + ax, -by0 + az);
-      u.uCutPinY.value[m++].set(y0 - 0.9, y0 + p.h + 0.6, 0, 0);
+      const t = cutFrame(f.frame);
+      u.uCutPin.value[m].set(x0 - ax + t.dx, -by1 - az + t.dz, x1 + ax + t.dx, -by0 + az + t.dz);
+      u.uCutPinY.value[m++].set(y0 - 0.9, y0 + p.h + 0.6, t.c, t.s);
     }
     u.uCutPinN.value = m;
     let g0 = 0;
@@ -2865,6 +2959,10 @@ export class HouseCore {
     for (const [k, ws] of Object.entries(this._wallRects || {})) {
       const f = this._floors[k], shown = f && this._shows(k);
       const bases = stackWith(this._floors, k).map((b) => this._floors[b].z + (this._floors[b].lift || 0));
+      // the camera, what it looks at and the view's direction as this floor's walls see them (x, z; z = -y)
+      const fr = f && f.frame, turn = cutFrame(fr);
+      const [camX, camZ] = fr ? this._ownXZ(fr, cam) : [cam.x, cam.z], [tgtX, tgtZ] = fr ? this._ownXZ(fr, tgt) : [tgt.x, tgt.z];
+      const [vx, vz] = fr ? [dx * (turn.c + 1) - dz * turn.s, dx * turn.s + dz * (turn.c + 1)] : [dx, dz];
       ws.forEach((w, i) => {
         const key = k + ':' + i;
         let want = 0;
@@ -2872,10 +2970,10 @@ export class HouseCore {
           const [x0, y0, x1, y1] = w.rect, cx = (x0 + x1) / 2, cz = -(y0 + y1) / 2;
           if (w.out) {                                  // an outer wall whose outside faces the camera, seen from outside
             const [nx, nz] = OUT[w.out];
-            want = nx * dx + nz * dz > 0.25 && (cam.x - cx) * nx + (cam.z - cz) * nz > 0 ? 1 : 0;
+            want = nx * vx + nz * vz > 0.25 && (camX - cx) * nx + (camZ - cz) * nz > 0 ? 1 : 0;
           } else {                                      // an inner wall across the view, on the camera's side of the target
             const [nx, nz] = w.horiz ? [0, 1] : [1, 0];
-            want = Math.abs(nx * dx + nz * dz) > 0.3 && (cx - tgt.x) * dx + (cz - tgt.z) * dz > 0.3 ? 1 : 0;
+            want = Math.abs(nx * vx + nz * vz) > 0.3 && (cx - tgtX) * vx + (cz - tgtZ) * vz > 0.3 ? 1 : 0;
           }
         }
         const s = low[key] || (low[key] = { t: 0 });
@@ -2902,9 +3000,9 @@ export class HouseCore {
         if (w.out === 'n') a[1] -= 0.35; else if (w.out === 's') a[3] += 0.35;
         else if (w.out === 'e' || w.out === 'o') a[2] += 0.35; else if (w.out === 'w' || w.out === 'v') a[0] -= 0.35;
         const ease = s.t * s.t * (3 - 2 * s.t);
-        u.uCutLow.value[n].set(a[0], a[1], a[2], a[3]);
+        u.uCutLow.value[n].set(a[0] + turn.dx, a[1] + turn.dz, a[2] + turn.dx, a[3] + turn.dz);
         // from a hair above the cut: the cut faces at the cut itself stay, and no strip of the upper part is left on them
-        u.uCutLowY.value[n++].set(yb + CUT.h + 0.0008 + (top - yb - CUT.h) * (1 - ease), ceil, 0, 0);
+        u.uCutLowY.value[n++].set(yb + CUT.h + 0.0008 + (top - yb - CUT.h) * (1 - ease), ceil, turn.c, turn.s);
       });
     }
     u.uCutLowN.value = n;
@@ -2919,6 +3017,7 @@ export class HouseCore {
           d.updateWorldMatrix(true, false);              // before the first render the matrices are not set yet
           d.getWorldPosition(p);
           if (f) p.y -= f.lift || 0;
+          if (f && f.frame) [p.x, p.z] = this._ownXZ(f.frame, p);
           let bd = 0.3;                                   // the nearest wall within 0.3 m of its hinge
           (this._wallRects[fk] || []).forEach((w, i) => {
             const [x0, y0, x1, y1] = w.rect, dd = Math.hypot(Math.max(x0 - p.x, 0, p.x - x1), Math.max(y0 + p.z, 0, -p.z - y1));
@@ -2938,6 +3037,10 @@ export class HouseCore {
   // src}]), plus the new and moved ones edit mode draws (added: [{floor, rect, h, horiz, line, src, edit}]).
   // The see-through walls, the cutaway and taps then treat them as walls like any other.
   _setWallEdits({ gone = [], added = [], paint = [] } = {}) {
+    // not on a building with a place of its own (#603): an edit's rectangles are in the site's metres
+    const turned = (x) => !!(this._floors[x.floor] || {}).frame;
+    added = added.filter((x) => !turned(x));
+    paint = paint.filter((x) => !turned(x));
     this._wallPaint = paint;
     const g = new Set(gone.map((x) => x.floor + '|' + x.src)), rects = {}, out = [];
     for (const [k, ws] of Object.entries(this._wallBase || {})) {
@@ -2980,7 +3083,7 @@ export class HouseCore {
   _wallAt(floor, p) {
     const f = this._floors[floor];
     if (!f) return null;
-    const x = p.x, y = -p.z;
+    const [x, y] = toOwn(f.frame, [p.x, -p.z]);
     let best = null, bd = 0.5;
     for (const w of this._wallRects[floor] || []) {
       const [x0, y0, x1, y1] = w.rect, d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
@@ -3024,10 +3127,13 @@ export class HouseCore {
         g.mat = g.mat || {};
         const mat = g.mat[color] || (g.mat[color] = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false }));
         const m = new THREE.Mesh(geo, mat);
-        m.position.set((x0 + x1) / 2, f.z + h / 2, -(y0 + y1) / 2);   // floor node's own frame (it carries the lift)
+        const mid = toSite(f.frame, [(x0 + x1) / 2, (y0 + y1) / 2]);
+        m.position.set(mid[0], f.z + h / 2, -mid[1]);   // in the floor node's coordinates (it carries the lift)
+        if (f.frame) m.rotation.y = THREE.MathUtils.degToRad(f.frame.rot);
         m.renderOrder = 3;
         const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geo), g.mat['e' + color] || (g.mat['e' + color] = new THREE.LineBasicMaterial({ color })));
         edge.position.copy(m.position);
+        edge.rotation.copy(m.rotation);
         f.node.add(m, edge);
         g.meshes.push(m, edge);
       };
@@ -4046,7 +4152,7 @@ export class HouseCore {
     if (this._spillAt) return this._spillAt;
     if (!this._info || !this._info.els) return [];
     const fp = this._site.footprint, mx = (fp.x0 + fp.x1) / 2, mz = (fp.z0 + fp.z1) / 2;
-    this._spillAt = [...this._info.els.values()].filter((e) => e.kind === 'window' && e.box).map((e) => {
+    this._spillAt = [...this._info.els.values()].filter((e) => e.kind === 'window' && e.box && !(this._floors[e.floor] || {}).frame).map((e) => {
       const [x0, y0, z0, x1, y1, z1] = e.box, cx = (x0 + x1) / 2, cz = -(y0 + y1) / 2, w = Math.max(x1 - x0, y1 - y0);
       const alongX = x1 - x0 > y1 - y0;
       const nx = alongX ? 0 : Math.sign(cx - mx) || 1, nz = alongX ? Math.sign(cz - mz) || 1 : 0;
@@ -5014,7 +5120,7 @@ void main() {
     if (!k || !f || !this._soilFor(fk)) return 1;
     const c = this._centerOf(fk), rs = (((this._twin || {}).walls || {})[fk] || []).map((w) => w.rect).filter(Boolean);
     if (!rs.length) return 1;                         // rects are plan x, y; the scene's z is -y
-    const reach = Math.max(...rs.map((r) => Math.max(c.x - r[0], r[2] - c.x, c.z + r[3], -r[1] - c.z)));
+    const reach = Math.max(...rs.map((r) => boxOnSite(f.frame, r)).map((r) => Math.max(c.x - r[0], r[2] - c.x, c.z + r[3], -r[1] - c.z)));
     const th = Math.tan(THREE.MathUtils.degToRad(this._camera.fov) / 2) * this._camera.aspect;
     return THREE.MathUtils.lerp(1, THREE.MathUtils.clamp((reach + 2.5) / th / 34, 0.6, 1), k);
   }
@@ -5679,18 +5785,23 @@ void main() {
     f.node.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(f.node.matrixWorld).invert(), m = new THREE.Matrix4(), v = new THREE.Vector3();
     const tris = [];
+    // the stairs up from the floor below end on this floor, so they are walked on here too (#586)
+    const below = Object.keys(this._floors).filter((k) => this._floors[k].of === f.of && this._floors[k].z < f.z - 1)
+      .sort((a, b) => this._floors[b].z - this._floors[a].z)[0];
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const src of this._navSrc) {
-      if (src.floor !== key) continue;
+      const up = src.floor === below && src.stairs;
+      if (src.floor !== key && !up) continue;
+      const own = up ? new THREE.Matrix4().copy(this._floors[below].node.matrixWorld).invert() : inv;
       const pos = src.mesh.geometry.attributes.position, idx = src.mesh.geometry.index, n = idx ? idx.count : pos.count;
       const a = new Float32Array(n * 3);
-      m.multiplyMatrices(inv, src.mesh.matrixWorld);
+      m.multiplyMatrices(own, src.mesh.matrixWorld);
       for (let i = 0; i < n; i++) {
         v.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(m);
         a[i * 3] = v.x; a[i * 3 + 1] = v.y; a[i * 3 + 2] = v.z;
         if (v.x < x0) x0 = v.x; if (v.x > x1) x1 = v.x; if (v.z < z0) z0 = v.z; if (v.z > z1) z1 = v.z;
       }
-      tris.push({ a, stairs: src.stairs, cap: src.stairs ? f.z + 1.3 : f.z + 0.12 });
+      tris.push({ a, stairs: src.stairs, wall: src.wall, cap: src.above ? Infinity : src.stairs ? f.z + 1.3 : f.z + 0.12 });
     }
     const P = this._site.plot;
     x0 = Math.max(x0, P.x0); x1 = Math.min(x1, P.x1); z0 = Math.max(z0, P.z0); z1 = Math.min(z1, P.z1);
@@ -5722,6 +5833,8 @@ void main() {
     const onStairs = new Uint8Array(w * h);
     for (const { a, cap: c, stairs } of tris) if (stairs) for (let o = 0; o < a.length; o += 9) each(a, o, (k, lo, hi, up) => { if (up && lo <= c && lo > H[k]) { H[k] = lo; onStairs[k] = 1; } });
     for (const { a, cap: c, stairs } of tris) if (!stairs) for (let o = 0; o < a.length; o += 9) each(a, o, (k, lo, hi, up) => { if (up && !onStairs[k] && lo <= c && lo > H[k]) H[k] = lo; });
+    const solid = new Uint8Array(w * h);                  // where a wall stands, floor under it or not (#586)
+    for (const { a, wall } of tris) if (wall) for (let o = 0; o < a.length; o += 9) each(a, o, (k, lo) => { if (lo < f.z + 1.0) solid[k] = 1; });
     for (const { a, stairs } of tris) for (let o = 0; o < a.length; o += 9) each(a, o, (k, lo, hi, up) => {
       if (up && !stairs && onStairs[k]) return;
       if (hi > H[k] + 0.3 && lo < H[k] + 1.0) hit[k] = 1;
@@ -5737,7 +5850,7 @@ void main() {
         if (di * di + dj * dj <= 5 && ii >= 0 && jj >= 0 && ii < w && jj < h) block[jj * w + ii] = 1;
       }
     }
-    return (this._nav[key] = { x0, z0, w, h, C, H, block, cap, inv });
+    return (this._nav[key] = { x0, z0, w, h, C, H, block, solid, cap, inv });
   }
 
   // The height to stand at in (x, z), or null where the figure can't go from height `from`
@@ -5827,6 +5940,7 @@ void main() {
     this._controls.enablePan = !on;
     if (!on) {
       this._scene.remove(this._game.fig);
+      this._game = null;                                 // first: the walls and the view's width go back to normal (#586)
       this._actEl.style.display = 'none';
       this._actRing.visible = false;
       for (const n of this._npcs) n.fig.visible = false;
@@ -5834,7 +5948,6 @@ void main() {
       this._gameWalls();
       this._wrap.classList.remove('touch', 'fp');
       this._resize();
-      this._game = null;
       if (!keepView) this._setFloor(this._floor);       // back to the usual view of this floor
       this._shadowDirty = true;
       return this._invalidate();
@@ -5948,8 +6061,9 @@ void main() {
     const K = g.keys, S = g.stick || { x: 0, y: 0 }, key = (k) => (K.has(k) ? 1 : 0);
     // WASD walk and step sideways. The arrows do the same from above; in first person they look
     // around instead (left/right turn, up/down tilt), and the joystick's sideways turns.
-    const mz = key('f') - key('b') - S.y + (first ? 0 : key('au') - key('ad')), mx = key('r') - key('l') + (first ? 0 : key('ar') - key('al') + S.x);
-    const tilt = first ? key('au') - key('ad') : 0;
+    // With arrowsWalk (walk.ts, #586) up and down walk in first person too.
+    const tilts = first && !g.arrowsWalk, mz = key('f') - key('b') - S.y + (tilts ? 0 : key('au') - key('ad')), mx = key('r') - key('l') + (first ? 0 : key('ar') - key('al') + S.x);
+    const tilt = tilts ? key('au') - key('ad') : 0;
     if (tilt) { g.pitch = THREE.MathUtils.clamp(g.pitch + tilt * 1.2 * dt, -1.1, 1.1); busy = true; }
     const turn = key('tr') - key('tl') + (first ? key('ar') - key('al') + 0.8 * S.x : 0);
     if (first && turn) { g.face -= turn * 2.2 * dt; busy = true; }
@@ -5977,10 +6091,11 @@ void main() {
     fig.userData.feet.forEach((o, i) => { o.position.z = 0.03 + (i ? -1 : 1) * sw * 0.11; o.position.y = 0.07 + Math.max(0, (i ? -1 : 1) * Math.cos(g.step)) * 0.05; });
     fig.userData.arms.forEach((o, i) => { o.position.z = (i ? 1 : -1) * sw * 0.1; });
     if (first) {                                        // first person: the camera is the figure's eyes
-      cam.position.set(g.pos.x, g.figY + 1.5 + Math.abs(Math.sin(g.step)) * 0.02, g.pos.z);
+      const eye = g.eye ?? 1.5;
+      cam.position.set(g.pos.x, g.figY + eye + Math.abs(Math.sin(g.step)) * 0.02, g.pos.z);
       cam.rotation.order = 'YXZ';
       cam.rotation.set(g.pitch, g.face + Math.PI, 0);
-      tgt.set(g.pos.x + Math.sin(g.face) * 2, g.figY + 1.5, g.pos.z + Math.cos(g.face) * 2);
+      tgt.set(g.pos.x + Math.sin(g.face) * 2, g.figY + eye, g.pos.z + Math.cos(g.face) * 2);
       g.snap = false;
     } else {                                            // the camera follows from above; Shift + left/right turns it around the figure
       const sph = new THREE.Spherical().setFromVector3(off);
@@ -6050,6 +6165,10 @@ void main() {
   _gameMove(dx, dz, dist) {
     const g = this._game, p = g.pos;
     const tryTo = (x, z) => { const y = this._navAt(this._nav[g.floor], x, z, g.y); if (y == null) return false; p.x = x; p.z = z; g.y = y; return true; };
+    const walled = (nav, x, z) => {                      // is a wall in the way there, on this floor's map?
+      const i = Math.floor((x - nav.x0) / nav.C), j = Math.floor((z - nav.z0) / nav.C);
+      return i >= 0 && j >= 0 && i < nav.w && j < nav.h && !!nav.solid[j * nav.w + i];
+    };
     const cross = (x, z) => {
       for (const key of Object.keys(this._floors)) {
         if (key === g.floor) continue;
@@ -6060,16 +6179,32 @@ void main() {
         for (; a < 0.61 && y == null; a += 0.1) y = this._navAt(nav, x + dx * a, z + dz * a, g.y, 0.5);
         if (y == null) continue;
         a -= 0.1;
+        // never through a wall of either floor (a building beside the house has walls only on its own map)
+        let through = false;
+        for (let d = 0; d <= a + 0.06 && !through; d += 0.05) through = walled(this._nav[g.floor], p.x + dx * d, p.z + dz * d) || walled(nav, p.x + dx * d, p.z + dz * d);
+        if (through) continue;
         p.x = x + dx * a; p.z = z + dz * a; g.y = y; g.floor = key;
         this._setFloor(key);
         return true;
       }
       return false;
     };
+    // On a stair both floors have the same steps: the figure belongs to the floor it is nearest in height (#586)
+    const level = () => {
+      const here = this._floors[g.floor];
+      for (const [key, f] of Object.entries(this._floors)) {
+        if (key === g.floor || f.of !== here.of || Math.abs(g.y - f.z) > Math.abs(g.y - here.z) - 0.2) continue;
+        if (this._navAt(this._buildNav(key), p.x, p.z, g.y, 0.05) == null) continue;
+        g.floor = key;
+        this._setFloor(key);
+        return;
+      }
+    };
     for (let left = dist; left > 1e-6;) {
       const s = Math.min(0.06, left), x = p.x + dx * s, z = p.z + dz * s;
       left -= s;
       if (!tryTo(x, z) && !cross(x, z) && !tryTo(x, p.z) && !tryTo(p.x, z)) break;
+      level();
     }
   }
 
@@ -6077,7 +6212,8 @@ void main() {
   _makeStackShadow() {
     const ks = this._explodeOrder(), low = this._floors[ks[0]];
     if (!low) return;
-    const F = (low.of && this._buildingPlace(low.of) || {}).F || this._site.footprint, w = (F.x1 - F.x0) * 1.7, d = (F.z1 - F.z0) * 1.7;
+    const place = (low.of && this._buildingPlace(low.of)) || {};
+    const F = (place.own || place).F || this._site.footprint, w = (F.x1 - F.x0) * 1.7, d = (F.z1 - F.z0) * 1.7;
     const cv = document.createElement('canvas');
     cv.width = cv.height = 128;
     const cx = cv.getContext('2d'), g = cx.createRadialGradient(64, 64, 8, 64, 64, 64);
@@ -6086,7 +6222,9 @@ void main() {
     cx.fillRect(0, 0, 128, 128);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
-    m.position.set((F.x0 + F.x1) / 2, low.z - 0.9, (F.z0 + F.z1) / 2);
+    const mid = toSite(place.frame, [(F.x0 + F.x1) / 2, -(F.z0 + F.z1) / 2]);
+    m.position.set(mid[0], low.z - 0.9, -mid[1]);
+    if (place.frame) m.rotation.y = THREE.MathUtils.degToRad(place.frame.rot);
     m.renderOrder = -1;
     m.raycast = () => {};
     m.visible = false;
@@ -6107,11 +6245,13 @@ void main() {
     const x0 = Math.min(...rs.map((r) => r[0])) - M, y0 = Math.min(...rs.map((r) => r[1])) - M;
     const x1 = Math.max(...rs.map((r) => r[2])) + M, y1 = Math.max(...rs.map((r) => r[3])) + M;
     // on sloping ground (#159) the floor is underground if the ground round it rises above its cut anywhere
-    const G = this._site.ground, T = this._site.terrain;
+    // (in the building's own metres; a building with a place of its own is turned onto the site at the end, #603)
+    const at = this._site.ground, T = this._site.terrain;
+    const G = !f.frame ? at : (x, z) => { const q = toSite(f.frame, [x, -z]); return at(q[0], -q[1]); };
     let hi = this._site.grade;
     if (T) { hi = -Infinity; for (let y = y0; y <= y1 + 1e-6; y += 0.5) for (let x = x0; x <= x1 + 1e-6; x += 0.5) hi = Math.max(hi, G(x, -y)); }
     if (f.z + CUT.h > hi - 0.1) return (this._soil[k] = null);
-    const plan = houseOutline(this._twin, this._site, 0, k);
+    const plan = houseOutline({ walls: { [k]: ws } }, this._site, 0, k);
     const nx = Math.round((x1 - x0) / S), ny = Math.round((y1 - y0) / S);
     const hole = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && plan.inside(x0 + (i + 0.5) * S, y0 + (j + 0.5) * S);
     // soil: outside the walls, and one cell into them, so no gap opens at their outer face (the cap hides it)
@@ -6189,6 +6329,7 @@ void main() {
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 1,
       // at night it glows faintly in its own colour, like the unlit night lawn, or the basement sits in a black hole
       emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.12 * (1 - (this._day ?? 1)) }));
+    if (f.frame) m.applyMatrix4(this._frameMatrix(f.frame));
     m.material.name = 'house3d soil';
     m.receiveShadow = true;
     m.raycast = () => {};
@@ -6280,7 +6421,8 @@ void main() {
       for (const u of this._uppers) {
         if (u.ext || u.node.userData.cover || own.has(u.floor)) continue;
         const c = this._ceil[u.floor] || (this._ceil[u.floor] = { box: new THREE.Box3() });
-        c.box.union(u.box);
+        const frame = this._floors[u.floor] && this._floors[u.floor].frame;
+        c.box.union(frame ? this._ownBox(u.node, frame).expandByScalar(0.12) : u.box);
       }
       for (const [k, c] of Object.entries(this._ceil)) {
         const order = stackWith(this._floors, k), b = c.box, above = order[order.indexOf(k) + 1];
@@ -6297,7 +6439,7 @@ void main() {
         const hole = new THREE.Box3();                  // the stairs of the floor above that reach down below it
         for (const src of this._navSrc) {
           if (src.floor !== above || !src.stairs) continue;
-          const sb = new THREE.Box3().setFromObject(src.mesh);
+          const sb = this._ownBox(src.mesh, this._floors[k].frame);
           if (sb.min.y < this._floors[above].z - 0.3) hole.union(sb);
         }
         if (!hole.isEmpty()) {
@@ -6311,6 +6453,8 @@ void main() {
         this._ceilMat = this._ceilMat || new THREE.MeshStandardMaterial({ color: 0xf3f1ec, roughness: 0.95, side: THREE.DoubleSide, emissive: 0xf3f1ec, emissiveIntensity: this._ceilGlow() });
         c.mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), this._ceilMat);
         c.mesh.position.y = y;
+        const frame = this._floors[k].frame;
+        if (frame) c.mesh.applyMatrix4(this._frameMatrix(frame));
         this._floors[k].node.add(c.mesh);
       }
     }
@@ -6461,7 +6605,8 @@ void main() {
       this._stars = { group: new THREE.Group(), mat, halo };
       const c = this._site.center, G = this._site.ground, cand = { wood: [], wax: [], flames: [], stars: [], halos: [] };
       for (const e of this._info.els.values()) {
-        if (e.kind !== 'window' || !e.box || !this._floors[e.floor]) continue;
+        // (not on a building with a place of its own: its boxes are not square to the site, #603)
+        if (e.kind !== 'window' || !e.box || !this._floors[e.floor] || this._floors[e.floor].frame) continue;
         const [x0, y0, z0, x1, y1, z1] = e.box;           // plan x, y and the height in the house (not on its floor)
         if (z1 < G((x0 + x1) / 2, -(y0 + y1) / 2) + 0.5 || z1 - z0 < 0.6 || Math.max(x1 - x0, y1 - y0) < 0.45) continue;   // basement and small windows: none
         const alongX = x1 - x0 > y1 - y0;                // the wall runs along x: the window faces -z or +z (north/south)
@@ -6586,9 +6731,10 @@ void main() {
     let best = null, bd = 1e9;
     for (const r of Object.values(this._rooms)) {
       if (!r.def || r.def.floor !== g.floor) continue;
-      r.box = r.box || new THREE.Box3().setFromObject(r.node);
-      const b = r.box;
-      if (p.x >= b.min.x && p.x <= b.max.x && p.z >= b.min.z && p.z <= b.max.z) {
+      const frame = this._floors[g.floor].frame;
+      r.box = r.box || this._ownBox(r.node, frame);
+      const b = r.box, [px, pz] = frame ? this._ownXZ(frame, p) : [p.x, p.z];
+      if (px >= b.min.x && px <= b.max.x && pz >= b.min.z && pz <= b.max.z) {
         const d = (b.max.x - b.min.x) * (b.max.z - b.min.z);   // the smallest room that holds the point
         if (d < bd) { bd = d; best = r.def.label; }
       }
@@ -6765,7 +6911,7 @@ void main() {
     const norm = (a) => ((a % 360) + 540) % 360 - 180;
     const hp = new THREE.Vector3();
     o.getWorldPosition(hp);
-    const hx = hp.x, hy = -hp.z;                                         // plan coordinates
+    const frame = frameOfFloor(twin, floor), [hx, hy] = toOwn(frame, [hp.x, -hp.z]);   // plan coordinates, the floor's own (#603)
     const el = (twin.elements || []).find((e) => e.id === o.userData.element);
     const w = (el && el.size && el.size.width) || 0.8, walls = (twin.walls || {})[floor] || [];
     const at = (c, s) => { const a = THREE.MathUtils.degToRad(c); return [hx + s * Math.cos(a), hy + s * Math.sin(a)]; };
@@ -6776,7 +6922,8 @@ void main() {
     if (Math.abs(off) < 2) {
       const room = el && (twin.rooms || []).find((r) => r.key === el.room);
       const end = (s) => at(closed + s * 80, w);
-      const far = (s) => (room ? Math.hypot(end(s)[0] - room.center[0], end(s)[1] - room.center[1]) : -s);
+      const mid = room && toOwn(frame, room.center);
+      const far = (s) => (room ? Math.hypot(end(s)[0] - mid[0], end(s)[1] - mid[1]) : -s);
       return this._doorAt(o, closed, far(1) <= far(-1) ? 80 : -80, 0);
     }
     const amount = Math.sign(off) * Math.max(Math.abs(off), 75);

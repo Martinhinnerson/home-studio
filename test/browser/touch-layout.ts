@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, type Page } from './guard.ts';
 
-deadline(240000);
+deadline(300000);
 const root = join(import.meta.dir, '../..');
 const shots = process.env.KEEP_PNG ?? mkdtempSync(join(tmpdir(), 'touch-layout-'));
 mkdirSync(shots, { recursive: true });
@@ -22,8 +22,9 @@ const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
 const errors: string[] = [];
 
 type Pt = { x: number; y: number };
-async function open(width: number, height: number, touch: boolean) {
+async function open(width: number, height: number, touch: boolean, language = 'en') {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch });
+  await context.addInitScript((l) => localStorage.setItem('home-studio:language', l), language);
   const page = await context.newPage();
   // no draft from the page before: its offer comes or not depending on how busy the computer is, and moves the view down
   await page.addInitScript(() => { indexedDB.deleteDatabase('home-studio'); });
@@ -74,6 +75,174 @@ const cabinet = (page: Page) => page.evaluate(() => {
   return { top: Math.min(...ys), bottom: Math.max(...ys), cover: Math.min(r.bottom, ...tops) };
 });
 const sheetTop = (page: Page, el = '#panel') => page.evaluate((el) => document.querySelector(el)!.getBoundingClientRect().top, el);
+
+const sizeOfSheet = (page: Page, size: string) => page.waitForFunction((size) => document.querySelector<HTMLElement>('#sheet-handle')!.dataset.size === size, size);
+const FLOATING = ['views', 'floor-chip', 'context-bar', 'display-toggle', 'display-options', 'nav', 'floors', 'object-states', 'sheet-handle'];
+/** The floating controls over the plan: none covers another or a size label of the selection; returns the share of the plan they take. */
+async function covered(page: Page, what: string): Promise<number> {
+  await frames(page);
+  const { plan, boxes, labels } = await page.evaluate((ids) => {
+    const box = (e: Element) => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+    const view = box(document.querySelector('#viewport')!), sheet = box(document.querySelector('#panel')!);
+    return {
+      plan: { ...view, bottom: Math.min(view.bottom, sheet.top) },
+      boxes: ids.map((id) => document.getElementById(id)).filter((e) => e && e.checkVisibility({ visibilityProperty: true })).map((e) => ({ id: e!.id, ...box(e!) })),
+      labels: [...document.querySelectorAll('#viewport .dim.size')].filter((e) => e.checkVisibility({ visibilityProperty: true })).map((e) => ({ id: `label ${e.textContent}`, ...box(e) })),
+    };
+  }, FLOATING);
+  const meet = (a: typeof plan, b: typeof plan) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  for (const [i, a] of boxes.entries()) {
+    assert.ok(a.left >= -0.5 && a.right <= page.viewportSize()!.width + 0.5, `${what}: #${a.id} is on the screen: ${JSON.stringify(a)}`);
+    for (const b of [...boxes.slice(i + 1), ...labels]) assert.ok(!meet(a, b), `${what}: #${a.id} covers ${b.id}: ${JSON.stringify({ a, b })}`);
+  }
+  const area = (r: typeof plan) => Math.max(0, Math.min(r.right, plan.right) - Math.max(r.left, plan.left)) * Math.max(0, Math.min(r.bottom, plan.bottom) - Math.max(r.top, plan.top));
+  return boxes.reduce((sum, b) => sum + area(b), 0) / area(plan);
+}
+/** Every button of the top bar on screen, also with unsaved changes and the development server's Tasks and Chat. */
+async function barFits(page: Page, what: string): Promise<void> {
+  await page.evaluate(() => {
+    for (const id of ['tasks-button', 'chat-button']) document.getElementById(id)!.hidden = false;
+    const tasks = document.getElementById('tasks-button')!;
+    if (!tasks.querySelector('.task-count')) tasks.append(Object.assign(document.createElement('span'), { className: 'task-count', textContent: '156' }));
+  });
+  const { right, scroll, bar, save } = await page.evaluate(() => ({
+    right: Math.max(...[...document.querySelectorAll('#toolbar button')].filter((b) => !b.closest('.menu') && b.checkVisibility()).map((b) => b.getBoundingClientRect().right)),
+    scroll: document.querySelector('#toolbar')!.scrollWidth, bar: document.querySelector('#toolbar')!.clientWidth,
+    save: document.querySelector('#save')!.checkVisibility(),
+  }));
+  const width = page.viewportSize()!.width;
+  assert.ok(right <= width + 0.5 && scroll <= bar, `${what}: the top bar fits ${width} px: rightmost ${right}, content ${scroll} of ${bar}`);
+  assert.ok(save, `${what}: Save is there with unsaved changes`);
+}
+
+/** By hand on a phone (#577): draw a wall, place a sofa, move it, set its width, change floor. */
+async function byHand(width: number, height: number, language: string): Promise<void> {
+  const v = await open(width, height, true, language);
+  const { page, go, at, tap, drag, shot } = v;
+  const what = `${width}x${height} ${language}`;
+  const tool = (name: string) => page.locator(`#tools [data-tool=${name}]`).tap();
+  const sheetHeightNow = () => page.evaluate(() => document.querySelector('#panel')!.getBoundingClientRect().height);
+  const walls = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls.length as number);
+  const sofa = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].furniture.find((f: any) => f.type === 'sofa') as { at: number[]; size?: number[] } | undefined);
+  await go();
+  await sizeOfSheet(page, 'small');
+  assert.ok(await sheetHeightNow() <= 70, `${what}: the lowest sheet is one line: ${await sheetHeightNow()}`);
+  assert.ok(await covered(page, `${what} idle`) < 0.25);
+  const clipped = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#tools > button .txt')].filter((s) => {
+    const b = s.closest('button')!.getBoundingClientRect(), r = s.getBoundingClientRect();
+    return r.width && (s.scrollWidth > s.clientWidth + 1 || r.left < b.left - 0.5 || r.right > b.right + 0.5);
+  }).map((s) => s.textContent));
+  assert.deepEqual(await clipped(), [], `${what}: tool names are whole`);
+  await shot(`${language}-idle`);
+  await tool('select');
+  await page.locator('#tools-more').tap();
+  assert.equal(await page.locator('#extra-tools kbd:visible, #extra-tools .k:visible').count(), 0, `${what}: no shortcut letters on touch`);
+  await page.locator('#tools-more').tap();
+
+  // a raised sheet stays until the next tool is chosen
+  await page.locator('#sheet-handle').tap();
+  await sizeOfSheet(page, 'half');
+  await tool('walls');
+  await sizeOfSheet(page, 'small');
+  await page.locator('#sheet-handle').tap();
+  await sizeOfSheet(page, 'half');
+  await tool('walls');                                  // the same button again is a choice too
+  await sizeOfSheet(page, 'small');
+  const before = await walls();
+  await tap(await at(0, 2.5));
+  await tap(await at(1.5, 2.5));
+  await page.waitForFunction((n) => (window as any).studio.ed.raw.floors[0].walls.length > n, before);
+  assert.ok(await covered(page, `${what} walls`) < 0.3);
+  await shot(`${language}-walls`);
+  await page.locator('#drawing-guide button:visible').first().tap();                  // Finish
+  await page.locator('#bar-more').tap();
+  assert.ok(await page.locator('#context-bar').evaluate((e) => e.classList.contains('all')));
+  assert.deepEqual(await small(page, '#context-bar button, #context-bar select, #context-bar input[type=number]'), []);
+  const opened = await page.locator('#context-bar').evaluate((e) => ({ height: e.clientHeight, content: e.scrollHeight, chips: [...e.querySelectorAll('.seg.chips button')].map((b) => [b.scrollWidth, b.clientWidth]) }));
+  assert.ok(opened.height > 120, `${what}: all options opens the bar: ${JSON.stringify(opened)}`);
+  assert.deepEqual(opened.chips.filter(([content, width]) => content! > width! + 1), [], `${what}: no chip is squeezed`);
+  await shot(`${language}-walls-all`);
+  await page.locator('#bar-more').tap();
+
+  // furniture: the library opens at half, picking drops it
+  await tool('furniture');
+  await sizeOfSheet(page, 'half');
+  await shot(`${language}-furniture`);
+  await page.locator('#panel-body [data-place=sofa]').first().tap();
+  await sizeOfSheet(page, 'small');
+  await tap(await at(1.6, 0.8));
+  await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].furniture.some((f: any) => f.type === 'sofa'));
+  await tool('select');
+  await page.evaluate(() => (window as any).studio.ed.select(null));
+  await tap(await at(...((await sofa())!.at.slice(0, 2) as [number, number])));
+  await page.waitForFunction(() => (window as any).studio.ed.selection?.kind === 'item');
+  await page.locator('#sheet-line').waitFor();
+  assert.ok((await page.locator('#sheet-line').textContent())!.length > 3, `${what}: the low sheet names the selection`);
+  const share = await covered(page, `${what} selected`);
+  assert.ok(share < 0.25, `${what}: the controls take ${share} of the plan`);
+  await shot(`${language}-selected`);
+  const was = (await sofa())!.at;
+  await drag(await at(was[0]!, was[1]!), await at(was[0]! + 2, was[1]!), 'finger');
+  await page.waitForFunction((x) => (window as any).studio.ed.raw.floors[0].furniture.find((f: any) => f.type === 'sofa').at[0] > x + 1, was[0]!);
+
+  // its width, in the sheet
+  await page.locator('#sheet-line').tap();
+  await sizeOfSheet(page, 'half');
+  const field = page.locator('#panel-body input[aria-label$=" w"], #panel-body input[aria-label*=" w ("]').first();
+  await field.scrollIntoViewIfNeeded();
+  await field.tap();
+  await field.fill('1.8');
+  await field.press('Enter');
+  await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].furniture.find((f: any) => f.type === 'sofa').size?.[0] === 1.8);
+  await shot(`${language}-width`);
+
+  // the view options, behind one button
+  await page.locator('#sheet-handle').press('ArrowDown');
+  await sizeOfSheet(page, 'small');
+  await page.locator('#display-toggle').tap();
+  assert.ok(await page.locator('#grid-visible').isVisible());
+  assert.deepEqual(await small(page, '#display-toggle, #display-options button, #display-options summary, #nav button, #floor-chip button, #views button'), []);
+  await covered(page, `${what} view options`);
+  await shot(`${language}-view-options`);
+  await page.locator('#display-toggle').tap();
+  assert.equal(await page.locator('#display-options').isVisible(), false);
+
+  // another floor, from the chip in the head
+  await page.locator('#floor-current').tap();
+  await shot(`${language}-floors`);
+  await page.locator('#floors button', { hasText: 'upper' }).tap();
+  await page.waitForFunction(() => (window as any).studio.vp.floor === 1);
+
+  // Paint: its colours are in the sheet, which opens; a picked colour gives the drawing back
+  await page.locator('#tools-more').tap();
+  await tool('paint');
+  await sizeOfSheet(page, 'half');
+  await page.locator('#paint-options button[title*="#"]').first().tap();
+  await sizeOfSheet(page, 'small');
+  await covered(page, `${what} paint`);
+  await shot(`${language}-paint`);
+  await tool('select');
+
+  // unsaved, with Tasks and Chat: the bar still fits
+  await barFits(page, what);
+  await shot(`${language}-unsaved`);
+  await v.context.close();
+  console.log(`${what} by hand: ok`);
+}
+
+/** Home Assistant serves no api/features or api/examples: nothing asks for them (#577). */
+async function hosted(): Promise<void> {
+  const v = await open(390, 844, true);
+  const asked: string[] = [];
+  v.page.on('request', (r) => { if (/api\/(features|examples)/.test(r.url())) asked.push(r.url()); });
+  await v.page.goto(`${server.url}?host=ha`);
+  await v.page.waitForFunction(() => (window as any).studio);
+  await v.page.waitForLoadState('networkidle');
+  await v.page.locator('#tools [data-tool=select]').waitFor();
+  assert.deepEqual(asked, []);
+  await v.context.close();
+  console.log('host=ha: ok');
+}
 
 /** Measure two points, place a motion sensor, then review a proposal: the same at every size. */
 async function activities(v: Awaited<ReturnType<typeof open>>, touch: boolean): Promise<void> {
@@ -154,7 +323,7 @@ try {
     assert.deepEqual(await page.locator('#viewport').boundingBox(), canvas, 'the view keeps its size; the sheet grows over it');
     c = await cabinet(page);
     assert.ok(c.bottom <= c.cover + 1, `half: the cabinet moved up above the sheet: ${JSON.stringify(c)}`);
-    assert.deepEqual(await page.evaluate(() => ['#display-options', '#floor-chip', '#nav'].map((q) => getComputedStyle(document.querySelector(q)!).visibility)), ['hidden', 'hidden', 'visible'], 'a raised sheet leaves the view to the drawing');
+    assert.deepEqual(await page.evaluate(() => ['#display-toggle', '#floor-chip', '#nav'].map((q) => getComputedStyle(document.querySelector(q)!).visibility)), ['visible', 'visible', 'visible'], 'the head of the view keeps its controls over a half sheet');
     await shot('inspect-half');
 
     // remembered across a reload
@@ -178,7 +347,7 @@ try {
     // panned out of sight, then the sheet grows: left where it was put
     await tap(await at(3, 2));
     await page.waitForFunction(() => (window as any).studio.ed.selection?.uid === 'cabinet');
-    await page.evaluate(() => (window as any).studio.vp.panBy(0, 7));
+    await page.evaluate(() => (window as any).studio.vp.panBy(0, 16));      // out of the tall view altogether
     await frames(page);
     const away = await target();
     await handle.tap();
@@ -198,12 +367,20 @@ try {
     await v.context.close();
     console.log('phone: ok');
   }
+  await byHand(390, 844, 'en');
+  await byHand(360, 740, 'sv');
+  await byHand(360, 740, 'en');
+  await hosted();
   for (const [width, height] of [[820, 1180], [1180, 820]] as const) {
     const v = await open(width, height, true);
     const { page, go, at, finger, tap, pen, penTap, drag, file, target, shot } = v;
     await go();
     assert.equal(await page.locator('#sheet-handle').isVisible(), width <= 820);
     await tap(await at(3, 2));
+    if (width <= 820) {                                  // an upright tablet's sheet is low: its line names the thing
+      await page.locator('#sheet-line').tap();
+      await sizeOfSheet(page, 'half');
+    }
     await page.locator('#panel-body').getByText('Cabinet').first().waitFor();
     assert.deepEqual(await small(page, TARGETS), []);
     await shot('inspect');

@@ -20,6 +20,7 @@ export interface SitePlanOptions {
   ids?: boolean;            // uids instead of names (default false)
   contours?: boolean;       // the terrain's contour lines (default true; only with site.terrain)
   terrain?: boolean;        // the terrain's controls: points, lines, pads (default true)
+  rank?: boolean;           // for the screen: writes how large a named area is (site-names.ts, #608; default false)
   relief?: boolean;         // hill-shade of the terrain (default false)
 }
 
@@ -208,8 +209,8 @@ function itemsSvg(items: Item[], col: (k: string | null | undefined, f?: string)
   return out.join('');
 }
 
-function label(x: number, y: number, text: string, size = 0.3, fill = '#243d35'): string {
-  return `<text transform="translate(${f3(x)} ${f3(y)}) scale(1 -1)" text-anchor="middle" font-family="sans-serif" font-size="${size}" stroke="white" stroke-width="${f3(size / 3)}" paint-order="stroke" fill="${fill}">${esc(text)}</text>`;
+function label(x: number, y: number, text: string, size = 0.3, fill = '#243d35', attrs = ''): string {
+  return `<text${attrs} transform="translate(${f3(x)} ${f3(y)}) scale(1 -1)" text-anchor="middle" font-family="sans-serif" font-size="${size}" stroke="white" stroke-width="${f3(size / 3)}" paint-order="stroke" fill="${fill}">${esc(text)}</text>`;
 }
 
 /** Places texts so that they do not cover each other: each goes where asked, or else a line or two below or above.
@@ -245,6 +246,12 @@ export function labelPoint(f: SiteFeature): P {
   return line[0];
 }
 
+/** The box round a feature, square metres: which of two names is worth more. */
+function extent(f: SiteFeature): number {
+  const b = boundsOf([shapeOf(f)]);
+  return b ? (b[2] - b[0]) * (b[3] - b[1]) : 0;
+}
+
 /** The whole site plan as one group in house coordinates (y flipped, as planLayers). */
 export function sitePlanSvg(house: House, opt: SitePlanOptions = {}): string {
   const s = house.site, col = colours(house);
@@ -265,15 +272,15 @@ export function sitePlanSvg(house: House, opt: SitePlanOptions = {}): string {
   parts.push(outbuildSvg(house, opt.house !== false));   // detached buildings, canopies, ramps (#122)
   parts.push(terrainOverSvg(s, { contours: opt.contours, controls: opt.terrain }));   // contours and the terrain's controls (#153)
   if (opt.labels !== false || opt.ids) {
-    const names = labelPlacer(), put = (x: number, y: number, text: string, size: number, fill: string) => {
+    const names = labelPlacer(), put = (x: number, y: number, text: string, size: number, fill: string, attrs = '') => {
       const [lx, ly] = names.place(x, y, text, size);
-      parts.push(label(lx, ly, text, size, fill));
+      parts.push(label(lx, ly, text, size, fill, attrs));
     };
     if (opt.terrain !== false) for (const l of controlLabels(s)) names.take(l.at[0], l.at[1], l.text, 0.3);
     for (const f of s.features ?? []) {
       if (!opt.ids && (f.type === 'kerb' || f.type === 'edging')) continue;   // thin lines: their names would only crowd the plan
       const [x, y] = labelPoint(f);
-      put(x, y, opt.ids ? f.uid : f.name, opt.ids ? 0.18 : 0.3, opt.ids ? '#7a2a1e' : '#243d35');
+      put(x, y, opt.ids ? f.uid : f.name, opt.ids ? 0.18 : 0.3, opt.ids ? '#7a2a1e' : '#243d35', opt.rank ? ` data-rank="${f3(extent(f))}"` : '');
     }
     for (const it of s.outdoor) {
       const q = itemFootprint(it), at = it.at ?? (q ? [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2] : null);

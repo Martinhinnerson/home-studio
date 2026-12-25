@@ -1,6 +1,7 @@
 // The Views control of the 3D view and the plan (#387): save the camera under a name, show a saved view again,
 // rename, update, reorder and delete. Every change is one view.* command (one undo step); showing a view is not an
 // edit. The last camera of each house is remembered in this browser (views-memory.ts).
+import { askYes } from './ask-dialog.ts';
 import type { SavedView } from '../viewer/contract.ts';
 import { viewsOf } from '../core/views.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
@@ -139,9 +140,9 @@ export function initViews(host: ViewsHost): void {
       }),
       act(`vw-up-${v.id}`, t('Move {name} up', { name: nameOf(v) }), '↑', () => move(i - 1, 'up'), i === 0),
       act(`vw-down-${v.id}`, t('Move {name} down', { name: nameOf(v) }), '↓', () => move(i + 1, 'down'), i === list.length - 1),
-      act(`vw-delete-${v.id}`, t('Delete {name}', { name: nameOf(v) }), t('Delete'), () => {
+      act(`vw-delete-${v.id}`, t('Delete {name}', { name: nameOf(v) }), t('Delete'), async () => {
         const paths = (ed.raw.paths ?? []).filter((p: any) => p?.views?.map(String).includes(v.id)).map((p: any) => p.name ?? p.id);
-        if (paths.length && !confirm(t('The walkthrough {n} uses this view. Delete it and take it out of the walkthrough?', { n: paths.join(', ') }))) return;
+        if (paths.length && !await askYes(t('The walkthrough {n} uses this view. Delete it and take it out of the walkthrough?', { n: paths.join(', ') }), t('Delete'), true)) return;
         actions = '';
         if (!command({ op: 'view.delete', view: v.id, ...(paths.length ? { drop_refs: true } : {}) })) return;
         render();

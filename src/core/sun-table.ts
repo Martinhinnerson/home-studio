@@ -21,8 +21,8 @@
 import type { Floor, House, P2, SiteFeature } from './spec.ts';
 import type { ContextBuilding } from './geo.ts';
 import { sunPosition, sunVector } from './solar.ts';
-import { compass, houseBox, inPoly, roofHits, roomAt, wallFrame as facadeFrame, wallHits } from './sun-study.ts';
-import { roofFaces } from '../geom/roof.ts';
+import { compass, houseBox, inPoly, roomAt, shadowTest, wallFrame as facadeFrame } from './sun-study.ts';
+import { dirToSite, toSite } from './frame.ts';
 import { gridAt, terrainOf, type TerrainGrid } from '../geom/terrain-mesh.ts';
 import { wallFrame as axisFrame } from '../geom/openings.ts';
 import { parseOpeningRef } from './edit-ops.ts';
@@ -153,8 +153,8 @@ function candidates(house: House, raw: any): { windows: (Target & { fl: string; 
       // wall.ops is sorted by position, the file's order is the reference (as feasibility.ts)
       const sign = axisFrame(w, wi).sign;
       const order = rawOps.map((_, j) => j).sort((p, q) => (+(rawOps[p]?.offset ?? 0) - +(rawOps[q]?.offset ?? 0)) * sign);
-      const fr = facadeFrame(w, box);
-      const bearing = ((Math.atan2(fr.n[0], fr.n[1]) / RAD + north) % 360 + 360) % 360;
+      const fr = facadeFrame(w, box), n = dirToSite(f.frame, fr.n);
+      const bearing = ((Math.atan2(n[0], n[1]) / RAD + north) % 360 + 360) % 360;
       order.forEach((j, k) => {
         const o = rawOps[j], op = w.ops[k];
         if (!op || op.kind !== 'window' || String(o?.type ?? 'window') !== 'window') return;
@@ -166,7 +166,7 @@ function candidates(house: House, raw: any): { windows: (Target & { fl: string; 
         const room = roomAt(f, [px - fr.n[0] * inset, py - fr.n[1] * inset]);
         const facing = compass(bearing);
         const name = typeof o?.name === 'string' && o.name ? o.name : `${room ?? f.name} window ${facing}`;
-        windows.push({ fl: f.id, wi, j, points: [[px, py, z]], normal: [fr.n[0], fr.n[1], 0], facade: true,
+        windows.push({ fl: f.id, wi, j, points: [[...toSite(f.frame, [px, py]), z]], normal: [n[0], n[1], 0], facade: true,
           el: { unique_id: `home_studio:sun:${ref}`, name, kind: 'window', ref, floor: f.id, room, facing, bearing: Math.round(bearing) } });
       });
     });
@@ -243,10 +243,9 @@ export function sunTable(house: House, raw: any, opts: SunTableOptions = {}): Su
     return { ...base, available: false, reason: 'no location: give the house site.geo', elements: targets.map((t) => ({ ...t.el, days: null })) };
   }
   const north = house.site.geo?.north ?? 0;
-  const faces = roofFaces(house);
-  const walls = house.floors.flatMap((f) => f.walls.map((w) => ({ w, z0: f.z, z1: f.z + f.height })));
+  const shaded = shadowTest(house);
   const ground = house.site.grade;
-  const blocked = (o: V3, v: V3) => walls.some((b) => wallHits(o, v, b.w, b.z0, b.z1)) || faces.some((r) => roofHits(o, v, r))
+  const blocked = (o: V3, v: V3) => shaded(o, v)
     || neighbours.some((b) => prismHits(o, v, b, ground)) || (grid !== null && terrainHits(o, v, grid));
 
   const year = new Date(now).getUTCFullYear(), jan1 = Date.UTC(year, 0, 1);

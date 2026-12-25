@@ -1,6 +1,7 @@
 // What can be done with a selection of several things (#209): widen it, hide, isolate or lock it, move it,
 // copy it to another floor, delete it. Each change is one command batch, so one undo step. Locked things
 // stay where they are, and the message says how many did.
+import { askYes } from './ask-dialog.ts';
 import { goneWallPlan } from './room-choices.ts';
 import { roomsFollow } from './room-ask.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
@@ -324,13 +325,16 @@ export function deleteSelection(ed: Editor): void {
   const plan = groupDeletion(ed);
   if ('why' in plan) return ed.toast(plan.why);
   const { refs, locked, bound, walls } = plan;
-  if (bound && !confirm(t('Delete {what} and remove the links to {bound}?', { what: count(refs.length), bound }))) return;
-  const r = run(ed, plan.cmd);
-  if (!r) return;
-  const left = ed.selected.filter((s) => ed.states.isLocked(s.path));
-  ed.select(left[0] ?? null, left.slice(1));
-  ed.toast(report(t('{what} deleted', { what: count(refs.length) }), locked, []));
-  if (walls.length) roomsFollow(ed, walls.map((w) => () => goneWallPlan(ed.doc!, w.floor, w.wall)));
+  const go = () => {
+    const r = run(ed, plan.cmd);
+    if (!r) return;
+    const left = ed.selected.filter((s) => ed.states.isLocked(s.path));
+    ed.select(left[0] ?? null, left.slice(1));
+    ed.toast(report(t('{what} deleted', { what: count(refs.length) }), locked, []));
+    if (walls.length) roomsFollow(ed, walls.map((w) => () => goneWallPlan(ed.doc!, w.floor, w.wall)));
+  };
+  if (!bound) return go();
+  void askYes(t('Delete {what} and remove the links to {bound}?', { what: count(refs.length), bound }), t('Delete'), true).then((ok) => { if (ok) go(); });
 }
 
 /** What deleteSelection() does, for the menus to preview too (#340). `bound`: the Home Assistant links it asks about. */

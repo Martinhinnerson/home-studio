@@ -4,6 +4,7 @@
 // detail as you zoom in. Every metre is a darker line.
 import { imperial, showLength, stepUnit } from '../core/display-units.ts';
 import * as THREE from 'three';
+import { gridInk } from './canvas-theme.ts';
 
 const LINE = 0x16222e;                       // the card's grid ink
 /** The grid's levels, finest first: the snap step, then these. */
@@ -75,6 +76,9 @@ export class MetricGrid {
     this.mesh.raycast = () => {};
     this.mesh.visible = false;
   }
+
+  /** Dark ink, or light on the dark drawing area (#582). */
+  ink(plan: boolean): void { (this.mesh.material.uniforms.uCol.value as THREE.Color).set(gridInk(LINE, plan)); }
 
   /** `centre` and `half`: the square (house metres) to cover. `fade`: fade out toward its edge (the 3D view)
    *  and let furniture hide the lines; in the plan they lie over everything. Returns the spacing now drawn, or

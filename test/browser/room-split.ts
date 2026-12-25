@@ -177,6 +177,7 @@ try {
   // --- a phone, in Swedish: the actions in the sheet, the question above the tools ---------------------------------
   const p = await open({ width: 390, height: 844 }, 'sv', true);
   await p.select('ground.rooms[0]');
+  await p.page.locator('#sheet-line').tap();           // the low sheet names the selection; open it (#577)
   await p.act('split-room');
   await p.page.screenshot({ path: join(shots, 'phone-split-tool.png') });
   await p.at(0, 3);
@@ -188,6 +189,7 @@ try {
   await p.answer('apply');
   assert.equal((await p.keys()).length, 4);
   await p.select('ground.rooms[1]');
+  await p.page.locator('#sheet-line').tap();           // choosing the split tool dropped the sheet (#577)
   await p.act('merge-room');
   await p.card.locator('[data-room=porch]').click();
   await p.page.screenshot({ path: join(shots, 'phone-merge-ask.png') });

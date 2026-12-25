@@ -5,6 +5,7 @@ import { areaRaw, areaText, lenRaw, lenText } from '../core/display-units.ts';
 import type { House, P2, Rect } from '../core/spec.ts';
 import { houseBox, wallFrame } from '../core/sun-study.ts';
 import type { Surface } from './cut-fill.ts';
+import { dirToSite, toSite } from '../core/frame.ts';
 
 /** A basin: neighbouring cells that hold water, merged. `depth`, `area` and `volume` are approximate (grid).
  *  `enclosed`: walled in with no way out over the ground, so depth and volume depend on the rain (both null). */
@@ -273,9 +274,10 @@ export function exteriorDoors(house: House, surface?: (x: number, y: number) => 
         if (angled && (n[0] * fr.n[0] + n[1] * fr.n[1]) < 0) n = [-n[0], -n[1]];
         const inside = (s: number) => rooms.some(p => inPoly(mid[0] + n[0] * s * (half + 0.15), mid[1] + n[1] * s * (half + 0.15), p));
         if (inside(1) && !inside(-1)) n = [-n[0], -n[1]];
-        const at: P2 = [mid[0] + n[0] * (half + 0.05), mid[1] + n[1] * (half + 0.05)];
+        const at = toSite(f.frame, [mid[0] + n[0] * (half + 0.05), mid[1] + n[1] * (half + 0.05)]);
         if (f.z > (surface ? surface(at[0], at[1]) : house.site.grade) + 0.5) return;
         const name = f.doors.find(d => Math.hypot((d.hinge[0] + d.free[0]) / 2 - mid[0], (d.hinge[1] + d.free[1]) / 2 - mid[1]) < 0.6)?.name;
+        n = dirToSite(f.frame, n);
         out.push({ id: `${f.id}.walls[${wi}].ops[${oi}]`, floor: f.id, name, at, normal: n, facing: Math.round(((Math.atan2(n[0], n[1]) * 180 / Math.PI) + 360) % 360) });
       });
     });

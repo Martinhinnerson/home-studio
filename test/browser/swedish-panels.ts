@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { answerAsks } from './ask.ts';
 import { chromium, deadline, track, type Page } from './guard.ts';
 import { serveEditor } from '../../src/app/server.ts';
 
@@ -66,7 +67,7 @@ try {
     await context.addInitScript(() => localStorage.setItem('home-studio:language', 'sv'));
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
-    page.on('dialog', (d) => void d.accept());
+    await answerAsks(page);
     const shot = async (name: string) => { if (shots) await page.screenshot({ path: join(shots, `${name}-${size}.png`) }); };
     const open = async (view: string) => {
       await page.goto(`${server.url}?example=workshop&view=${view}`);

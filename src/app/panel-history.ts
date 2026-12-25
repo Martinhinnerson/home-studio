@@ -1,5 +1,6 @@
 // The inspector's "Installation history" and "Where the measurements come from" sections (#430), and the House tab's
 // short summary of the latter. All folded until opened. Each change is one edit: one undo step.
+import { askYes } from './ask-dialog.ts';
 import { confidenceReport, type Metric } from '../core/confidence.ts';
 import type { ProvenanceKind } from '../core/certainty-format.ts';
 import { currentIndex, isInstallDate, isOpen, pendingIndex, srcOf, UNKNOWN_DATE, type Install } from '../core/installs.ts';
@@ -46,10 +47,10 @@ export function installSection(ed: Editor, s: Selection, redraw: () => void): HT
   const el = folded('installs', t('Installation history'));
 
   /** Ask when the link changes, then one edit. */
-  const run = (change: (d: HouseDocument) => void): boolean => {
+  const run = async (change: (d: HouseDocument) => void): Promise<boolean> => {
     let warning: string | null;
     try { warning = linkWarning(linkChange(doc, path, change)); } catch (e) { ed.toast((e as Error).message); return false; }
-    if (warning && !confirm(warning)) return false;
+    if (warning && !await askYes(warning, t('OK'))) return false;
     const was = form;
     form = null;
     if (ed.edit(change)) return true;

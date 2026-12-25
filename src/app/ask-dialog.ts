@@ -12,6 +12,14 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 }
 
 let n = 0;
+const watchers = new Set<(answered: Promise<boolean>) => void>();
+/** Watch the questions that open from now on (the command box asks whether the person said no, #592). */
+export function trackAsks(): { stop(): void; asked(): boolean; allYes(): Promise<boolean> } {
+  const seen: Promise<boolean>[] = [];
+  const watch = (p: Promise<boolean>) => { seen.push(p); };
+  watchers.add(watch);
+  return { stop: () => { watchers.delete(watch); }, asked: () => seen.length > 0, allYes: async () => (await Promise.all(seen)).every(Boolean) };
+}
 function open<T>(o: { title: string; text?: string; ok: string; danger?: boolean; field?: { label: string; value: string; options?: readonly string[] } }, answer: (input: HTMLInputElement | null) => T, none: T): Promise<T> {
   return new Promise((resolve) => {
     const id = `ask-${++n}`;
@@ -27,6 +35,7 @@ function open<T>(o: { title: string; text?: string; ok: string; danger?: boolean
       el('div', { class: 'actions' }, cancel, go));
     const dialog = el('dialog', { class: 'sheet-dialog ask-dialog', 'aria-labelledby': `${id}-title`, 'data-ask-dialog': '' }, form);
     let result = none;
+    for (const w of watchers) w(new Promise<boolean>((r) => dialog.addEventListener('close', () => r(result !== none), { once: true })));
     form.onsubmit = (e) => {
       e.preventDefault();
       if (input && !input.value.trim()) { input.focus(); return; }
@@ -51,4 +60,10 @@ export function askText(title: string, label: string, value = '', ok = t('OK'), 
 /** Ask yes or no: true when `ok` is pressed. `danger` marks a delete. */
 export function askConfirm(title: string, text: string, ok: string, danger = false): Promise<boolean> {
   return open({ title, text, ok, danger }, () => true, false);
+}
+
+/** Ask yes or no with one message, as confirm() did (#592): its first paragraph is the title, the rest the text. */
+export function askYes(message: string, ok = t('OK'), danger = false): Promise<boolean> {
+  const [title = '', ...rest] = message.split('\n\n');
+  return askConfirm(title, rest.join('\n\n'), ok, danger);
 }

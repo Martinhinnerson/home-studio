@@ -2,6 +2,7 @@
 // in the rail, the tooltips, the command box and the canvas menu, use it, reload, reset. By keyboard, with storage
 // broken or blocked, the held X-ray key, and the sheet at 390 px in Swedish. bun test/browser/custom-keys.ts
 // Screenshots: SHOTS.
+import { answerAsks } from './ask.ts';
 import { strict as assert } from 'node:assert';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -69,11 +70,21 @@ try {
   const page = await open(1280, 900);
   const mac = await page.evaluate(() => /Mac/.test(navigator.platform));
   assert.equal(await rail(page, 'walls'), 'L');
-  assert.match((await title(page, '#camera-back'))!, /\(Shift ,\)$/);
+  assert.match((await title(page, '#camera-back'))!, /\((⇧,|Shift\+,)\)$/);
   await help(page);
   assert.equal(await capsOf(page, 'tool:walls'), 'L');
   assert.ok(await page.locator('#help-reset-all').isHidden(), 'nothing to reset yet');
   await shot(page, '1280-sheet');
+  // #575: the tool buttons and the sheet cannot differ, and keys are spelled for this computer
+  for (const name of ['select', 'walls', 'openings', 'rooms', 'stairs', 'devices', 'roof', 'paint', 'measure']) assert.equal(await rail(page, name), await capsOf(page, `tool:${name}`), name);
+  for (const name of ['dimension', 'underlay', 'guides', 'section']) {
+    assert.equal(await key(page, `tool:${name}`).textContent(), 'No key', name);
+    assert.ok(await page.locator(`#tools [data-tool=${name}] .k`).isHidden(), name);
+  }
+  assert.equal(await title(page, '#undo'), mac ? 'Undo (⌘Z)' : 'Undo (Ctrl+Z)');
+  assert.equal(await title(page, '#redo'), mac ? 'Redo (⇧⌘Z)' : 'Redo (Ctrl+Shift+Z)');
+  assert.equal(await title(page, '#save'), mac ? 'Save (⌘S)' : 'Save (Ctrl+S)');
+  assert.doesNotMatch((await page.locator('#help .cols').innerText()), mac ? /Ctrl|Shift/ : /⌘|⇧/);
 
   // --- refused keys keep it listening; Escape cancels and gives the focus back ------------------------------------
   await record(page, 'tool:walls', 'w');
@@ -149,10 +160,10 @@ try {
   // --- Ctrl/Cmd of one's own; the command box and the canvas menu -------------------------------------------------
   await help(page);
   await record(page, 'tool:measure', 'Control+Shift+E');
-  const chord = mac ? '⌘ ⇧ E' : 'Ctrl Shift E';
+  const chord = mac ? '⇧⌘E' : 'Ctrl+Shift+E';
   assert.equal(await capsOf(page, 'tool:measure'), chord);
   await record(page, 'sel:hide', 'Alt+KeyG');
-  assert.equal(await capsOf(page, 'sel:hide'), mac ? '⌥ G' : 'Alt G');
+  assert.equal(await capsOf(page, 'sel:hide'), mac ? '⌥G' : 'Alt+G');
   await closeHelp(page);
   await shot(page, '1280-rail');
   assert.ok(await page.locator('#tools [data-tool=measure] .k').isHidden(), 'a chord is not written over the icon');
@@ -169,7 +180,7 @@ try {
   await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'sofa' })); (window as any).studio.vp.renderer.domElement.focus(); });
   await page.keyboard.press('Shift+F10');
   const menu = page.locator('[role=menu]:visible').last();
-  assert.match(await menu.innerText(), mac ? /Hide\s+⌥ G/ : /Hide\s+Alt G/);
+  assert.match(await menu.innerText(), mac ? /Hide\s+⌥G/ : /Hide\s+Alt\+G/);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Alt+KeyG');
   assert.ok(await page.evaluate(() => (window as any).studio.ed.states.hidden), 'Alt+G hides the selection');
@@ -228,11 +239,13 @@ try {
 
   // --- reset all asks first -------------------------------------------------------------------------------------
   await help(page);
-  page.once('dialog', (d) => void d.dismiss());
+  const ask = await answerAsks(page, false);
   await page.locator('#help-reset-all').click();
+  await ask.until(1);
   assert.notEqual(await stored(page), null);
-  page.once('dialog', (d) => void d.accept());
+  ask.answer = true;
   await page.locator('#help-reset-all').click();
+  await ask.until(2);
   assert.equal(await stored(page), null);
   assert.equal(await capsOf(page, 'tool:rooms'), 'G');
   assert.equal(await rail(page, 'roof'), 'K');

@@ -1,4 +1,7 @@
 import { PRIORITIES, taskPriority } from '../tasks/priority.ts';
+import { DARK_PAPER, planCss } from './canvas-colours.ts';
+import { canvasDark } from './canvas-theme.ts';
+import { fetchFeatures } from './hosted.ts';
 import { mountMarks } from './task-marks.ts';
 import { mountAnnotations } from './annotations-panel.ts';
 import { describeAnchor, type Anchor } from '../tasks/sketch.ts';
@@ -89,13 +92,14 @@ export async function captureViewport(): Promise<string | null> {
   const out = document.createElement('canvas');
   out.width = Math.round(canvas.width * scale); out.height = Math.round(canvas.height * scale);
   const g = out.getContext('2d')!;
-  g.fillStyle = '#edf0ec'; g.fillRect(0, 0, out.width, out.height);
+  g.fillStyle = canvasDark() ? DARK_PAPER : '#edf0ec'; g.fillRect(0, 0, out.width, out.height);
   const paper = document.getElementById('plan-paper') as unknown as SVGSVGElement | null;
   if (paper && getComputedStyle(paper).display !== 'none' && studio.vp.mode === 'plan') {
     try {
       const svg = paper.cloneNode(true) as SVGSVGElement;
       svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       svg.setAttribute('width', String(out.width)); svg.setAttribute('height', String(out.height));
+      if (canvasDark()) svg.insertAdjacentHTML('afterbegin', `<style>${planCss('svg').join('')}</style>`);   // as on screen (#582)
       const img = new Image();
       const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
       await new Promise<void>((ok, bad) => { img.onload = () => ok(); img.onerror = () => bad(new Error('svg')); img.src = url; });
@@ -107,7 +111,7 @@ export async function captureViewport(): Promise<string | null> {
 }
 
 async function mount(): Promise<void> {
-  try { const probe = await fetch('api/features'); if (!probe.ok || (await probe.json()).tasks !== true) return; } catch { return; }
+  try { const probe = await fetchFeatures(); if (!probe.ok || (await probe.json()).tasks !== true) return; } catch { return; }
   const button = document.getElementById('tasks-button') as HTMLButtonElement | null;
   if (!button) return;
   button.hidden = false;

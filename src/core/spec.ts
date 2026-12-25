@@ -254,6 +254,7 @@ export interface Floor {
   doors: Door[];
   rooms: Room[];
   stairs: Stair[];
+  frame?: import('./frame.ts').SiteFrame;   // where its building stands: every coordinate of this floor is the building's own (#603); absent: the site's
   building?: string | null; // a detached building (a garage): its floors stack only among themselves, apart from the house (#122)
   balconies?: Balcony[];   // slabs with a railing against an outer wall (#123)
   blocks?: Block[];        // solid masses that are not rooms: a chimney core, a built-in closet (#87)

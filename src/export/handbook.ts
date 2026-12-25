@@ -6,6 +6,7 @@
 //   2. redact(hb, rules)      the contractor copy: drops or blanks whatever a rule's tags name, then scrubs the text
 //                             itself for entity ids, IP and MAC addresses that slipped past the tags.
 //   3. handbookHtml / handbookPdf  write it: HTML pages with relative links only; PDF pages through pdf.ts.
+import { floorTitle } from '../core/outbuild.ts';
 import type { House, Item, Wall } from '../core/spec.ts';
 import { areaValue, areaWord, lengthValue, lengthWord, showArea, showLength } from '../core/display-units.ts';
 import { roomsSchedule, finishesSchedule } from '../core/schedules.ts';
@@ -135,12 +136,12 @@ export function handbook(input: HandbookInput): Handbook {
   // rooms with a void or hatch in their floor (#475): the areas here are what is left, said as the inspector does
   const opened = h.floors.flatMap((f) => f.rooms.flatMap((room) => {
     const a = roomFloorArea(f, room);
-    return a.open > 0.005 ? [`${f.name || f.id}, ${room.name || room.key}: ${showArea(a.area)} outline, less ${showArea(a.open)} open (voids and hatches).`] : [];
+    return a.open > 0.005 ? [`${floorTitle(f)}, ${room.name || room.key}: ${showArea(a.area)} outline, less ${showArea(a.open)} open (voids and hatches).`] : [];
   }));
   const cover: Fact[] = [
     ...(input.address ? [{ label: 'Address', value: val(input.address, ['location']) }] : []),
     ...(geo?.lat != null ? [{ label: 'Position', value: val(`${geo.lat}, ${geo.lon}`, ['location']) }] : []),
-    { label: 'Floors', value: val(h.floors.map((f) => f.name || f.id).join(', ')) },
+    { label: 'Floors', value: val(h.floors.map((f) => floorTitle(f)).join(', ')) },
     { label: 'Rooms', value: val(rooms.rows.length) },
     { label: 'Floor area', value: val(`${area} ${areaWord()}${opened.length ? ' (floor voids and hatches left out)' : ''}`) },
   ];
@@ -176,7 +177,7 @@ export function handbook(input: HandbookInput): Handbook {
         const fin = w.finish?.[side as keyof typeof w.finish] ?? w.material;
         const bands = (w.bands?.[side as keyof typeof w.bands] ?? []).map((b) => `${matName(b.material)}${b.z0 != null || b.z1 != null ? (lengthWord() === 'm' ? ` ${r2(b.z0 ?? 0)}–${b.z1 != null ? r2(b.z1) : 'top'} m` : ` ${showLength(b.z0 ?? 0)}–${b.z1 != null ? showLength(b.z1) : 'top'}`) : ''}`);
         const paint = (raw?.materials?.[fin] as any)?.paint;
-        faces.push({ cells: [val(f.name || f.id), val([...found].join(', ')), val((w as any).id ?? w.src), val(side), val(matName(fin), undefined, { swatch: mats.get(fin).color }),
+        faces.push({ cells: [val(floorTitle(f)), val([...found].join(', ')), val((w as any).id ?? w.src), val(side), val(matName(fin), undefined, { swatch: mats.get(fin).color }),
           val(paint ? `${paint.vendor} ${paint.code}${paint.name ? ` ${paint.name}` : ''}${paint.ncs ? ` (NCS ${paint.ncs})` : ''}` : ''), val(bands.join('; '))] });
       }
     }));
@@ -187,7 +188,7 @@ export function handbook(input: HandbookInput): Handbook {
   // devices and lamps
   type Thing = { it: Item; fi: number; list: 'devices' | 'lamps' | 'outdoor'; floor: string };
   const things: Thing[] = [];
-  h.floors.forEach((f, fi) => { for (const it of f.devices) things.push({ it, fi, list: 'devices', floor: f.name || f.id }); for (const it of f.lamps) things.push({ it, fi, list: 'lamps', floor: f.name || f.id }); });
+  h.floors.forEach((f, fi) => { for (const it of f.devices) things.push({ it, fi, list: 'devices', floor: floorTitle(f) }); for (const it of f.lamps) things.push({ it, fi, list: 'lamps', floor: floorTitle(f) }); });
   for (const it of h.site.outdoor ?? []) if ((it as any).kind) things.push({ it, fi: -1, list: 'outdoor', floor: 'Garden' });
   const nameOf = (t: Thing) => t.it.name ?? t.it.uid.split(':').pop() ?? t.it.uid;
   const roomAt = (t: Thing) => (t.fi < 0 ? '(outdoors)' : roomOf(t.fi, centre(t.it)));
@@ -288,7 +289,7 @@ export function handbook(input: HandbookInput): Handbook {
     const circuits: Row[] = rep.circuits.map((c) => ({ cells: [val(c.id), val(c.name), val(c.fuse ?? ''), val(c.rcd ? 'yes' : 'no'), val(c.phase ?? ''), val(c.points.length),
       val(c.lamps.map((l) => lampName(l.ref)).join(', '), c.lamps.some((l) => !findLamp(h, l.ref)) ? ['entity'] : undefined), val(Object.entries(c.switches).map(([s, ls]) => `${s} → ${ls.map(lampName).join(', ')}`).join('; '))] }));
     const points: Row[] = [];
-    h.floors.forEach((f, fi) => { for (const p of f.electrical ?? []) points.push({ cells: [val(p.id), val(pointLabel(p)), val(f.name || f.id), val(roomOf(fi, [p.at[0], p.at[1]])), val(Math.round(p.height * 1000)), val(rep.circuitOf[p.id] ?? ''), val(p.entity ?? '', ['entity'])] }); });
+    h.floors.forEach((f, fi) => { for (const p of f.electrical ?? []) points.push({ cells: [val(p.id), val(pointLabel(p)), val(floorTitle(f)), val(roomOf(fi, [p.at[0], p.at[1]])), val(Math.round(p.height * 1000)), val(rep.circuitOf[p.id] ?? ''), val(p.entity ?? '', ['entity'])] }); });
     let figures: Figure[] = [];
     if (points.length || rep.circuits.length) {
       const set = drawingSet(h, { raw, electrical: true, date, title: h.name });

@@ -146,7 +146,7 @@ export function reserved(c: Combo): string | null {
   }
   if (c.alt) return k === 'd' || k === 'f' || k === 'e' || k === 'F4' ? BROWSER : null;
   if ('wasdqe'.includes(k) && k.length === 1) return CAMERA;
-  if (k === 'r') return msg('R turns the selection, Shift+R back.');
+  if (k === 'r') return msg('R turns the selection, {back} back.');
   return null;
 }
 
@@ -173,6 +173,22 @@ export function refusal(id: string, c: Combo): string | null {
 export function forId(id: string, c: Combo): Combo {
   const place = c.code ?? c.at;
   return id === HELD && place ? { code: place, ...(c.key ? { key: c.key } : {}), shift: false } : c;
+}
+
+// --- one spelling (#575) -----------------------------------------------------------------------------------
+
+/** Caps as one shortcut is written: ⇧⌘Z on a Mac (Apple's order), Ctrl+Shift+Z elsewhere. */
+export function joinKeys(caps: string[], mac: boolean): string {
+  if (!mac) return caps.join('+');
+  const rank = (k: string) => ['⌥', '⇧', '⌘'].indexOf(k);
+  const mods = caps.filter((k) => rank(k) >= 0).sort((a, b) => rank(a) - rank(b));
+  return [...mods, ...caps.filter((k) => rank(k) < 0)].join('');
+}
+
+/** "Mod+Shift+S", as the shortcut table writes it, for the platform. "Mod" is Ctrl, on a Mac Cmd. */
+export function writeKeysFor(spec: string, mac: boolean): string {
+  const names: Record<string, string> = mac ? { Mod: '⌘', Alt: '⌥', Shift: '⇧' } : { Mod: 'Ctrl' };
+  return joinKeys(spec.split(/\+(?=.)/).map((k) => names[k] ?? k), mac);
 }
 
 // --- words and storage -------------------------------------------------------------------------------------

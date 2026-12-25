@@ -2,6 +2,7 @@
 // instead of only when saving. Without edits of one's own the new text is taken in place (view, floor and selection
 // stay) as one undo step; with edits a card asks, and nothing is replaced until one is chosen. Looks at the file every
 // few seconds while the page is visible, and when it is returned to. Merging: disk-merge.ts.
+import { fetchFeatures } from './hosted.ts';
 import { combine, changesOnDisk, readable, type Combined } from './disk-merge.ts';
 import type { Editor } from './editor.ts';
 import { lastText, readHouse, type Source } from './files.ts';
@@ -41,7 +42,7 @@ export function watchDisk(ed: Editor, host: HTMLElement, busy: () => boolean): D
       return text;
     }
     if (!s.example) return null;
-    served ??= fetch('api/features').then((r) => (r.ok ? r.json() : null)).then((f) => !!f?.versions).catch(() => false);
+    served ??= fetchFeatures().then((r) => (r.ok ? r.json() : null)).then((f) => !!f?.versions).catch(() => false);
     if (!await served) return null;
     const r = await fetch(`examples/${encodeURIComponent(s.example)}/${encodeURIComponent(s.name)}`, { cache: 'no-store' });
     return r.ok ? r.text() : null;

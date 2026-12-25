@@ -1,4 +1,5 @@
 import { fieldUnit, showLength, saidIn } from '../core/display-units.ts';
+import { askYes } from './ask-dialog.ts';
 import { roofsByBuilding } from './building-view.ts';
 import { inherited, objectClass, summarize, type Fallback } from '../core/inherit.ts';
 import { mark, materialName, shownValue } from './inherited-field.ts';
@@ -38,6 +39,7 @@ import { materialsLibrary, materialField } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
 import { settleSection } from './panel-settle.ts';
 import { checksSection } from './panel-checks.ts';
+import { healthSection } from './layout-health.ts';
 import { buildupSection } from './panel-buildup.ts';
 import { houseSection, SIZE_LABELS } from './panel-house.ts';
 import { historyOwns, houseSources, installSection, provenanceSection } from './panel-history.ts';
@@ -70,7 +72,7 @@ import { bayRoofCommand, docHouse, roofSection } from './tool-roof.ts';
 import { roofAt, roofLevelIndex, roofRef } from '../core/roof-level.ts';
 import { COVERING_COLOURS } from '../geom/coverings.ts';
 import { t } from './i18n.ts';
-import { inBrackets } from './shortcuts.ts';
+import { inBrackets, written } from './shortcuts.ts';
 
 /** A floor's sizes: what it may set over the house's defaults, shown with where each comes from (#346). */
 const FLOOR_SIZES = ['height', 'wall', 'outer_wall', 'sill', 'head', 'door_height', 'door_width', 'window_width', 'cut'] as const;
@@ -115,6 +117,8 @@ export interface PanelActions {
   show: (s: Selection) => void;
   /** The active tool's name: the place and paint tools keep their tab. */
   tool: () => string;
+  /** A tab was asked for: the phone's sheet opens (#577). */
+  shown?: () => void;
 }
 
 /** The panel on the right: three tabs. Properties is the inspector for the selection (or the paint
@@ -176,6 +180,7 @@ export class Panel {
   }
 
   setTab(tab: PanelTab): void {
+    this.actions.shown?.();
     this.tab = tab;
     this.render();
     document.getElementById('panel-body')?.scrollTo({ top: 0 });
@@ -370,7 +375,10 @@ export class Panel {
       entity.onchange = () => {
         const value = entity.value.trim();
         if (value === (v[key] ?? '')) return;
-        if (!value && v[key] && !confirm(t('Remove the binding to {n}?', { n: v[key] }))) { entity.value = v[key]; return; }
+        if (!value && v[key]) {
+          void askYes(t('Remove the binding to {n}?', { n: v[key] }), t('Remove'), true).then((ok) => { if (ok) update({ entity: null, drop_refs: true }); else entity.value = v[key]; });
+          return;
+        }
         update({ entity: value || null, drop_refs: !value });
       };
       add(t('Home Assistant'), this.row(t('Entity'), entity));
@@ -654,7 +662,7 @@ export class Panel {
       b.title = title;
       return b;
     };
-    return this.row(t('Flip'), one(t('Hinge'), 'hinge', t('Hang the door on the other end of its gap (X)')), one(t('Swing'), 'swing', t('Open the door to the other side of the wall (Shift+X)')));
+    return this.row(t('Flip'), one(t('Hinge'), 'hinge', t('Hang the door on the other end of its gap (X)')), one(t('Swing'), 'swing', t('Open the door to the other side of the wall ({keys})', { keys: written('Shift+X') })));
   }
 
   /** A window's blind, curtain or shutter (#479). Every change is one step. */
@@ -936,7 +944,8 @@ export class Panel {
       commit: (n) => (n === v ? undefined : set(n!)),
     });
     field.input.classList.add('num');
-    return [field.input, field.nodes[field.nodes.length - 1]!];
+    const error = field.nodes[field.nodes.length - 1]!;
+    return [unit ? h('span', { class: 'unit' }, field.input, h('i', {}, unit === 'm' ? fieldUnit() : unit)) : field.input, error];
   }
 
   materialInput(value: string, set: (m: string) => void): HTMLElement[] {
@@ -1008,6 +1017,7 @@ export class Panel {
     const sources = houseSources(ed, fi);                // how much of the house is checked (#430)
     if (sources) this.el.append(sources);
     this.el.append(checksSection(ed) ?? '');              // far off things, floors in the same height (#580)
+    this.el.append(healthSection(ed));                    // as last saved: blocked doors, things in walls (#584)
     if (!f) return;
     this.el.append(h('div', { class: 'sub' }, String(f.name ?? f.id)));
     const rooms = Array.isArray(f.rooms) ? f.rooms : [];

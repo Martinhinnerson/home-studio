@@ -21,6 +21,7 @@ import { bar, lift, minusRect, notUnder, slab, slab3, zAt, type Face, type Plane
 import { DORMER_WALL, dormerFrame, type DormerFrame } from './dormer.ts';
 import { eavesOf, growOutline, hipFaces, hipLines } from './roof-outline.ts';
 import { triangulate } from './triangulate.ts';
+import { frameKey } from '../core/frame.ts';
 import { roofWindowFrames, roofWindowMesh, type WinFrame } from './roofwin.ts';
 
 const T = 0.12;                                       // the roof's thickness
@@ -42,12 +43,14 @@ export function buildRoofs(house: House, floors: FloorBuild[], mats: Materials):
   const roofs = house.site.roofs ?? [];
   const nodes: SceneNode[] = [];
   let rain: Record<string, unknown> | null = null, best = -1;
-  const all = new Map<string, Ctx>();
+  const byPlace = new Map<string, Map<string, Ctx>>();       // roofs meet only those in the same coordinates (#603)
   const ctxs: Ctx[] = [];
   roofs.forEach((roof) => {
     const floor = roofFloor(roof, house);
     if (!floor) throw new Error(`${roof.src}: no floor '${roof.floor}'`);
     const fb = floors.find((f) => f.key === floor.id) ?? null;
+    const place = frameKey(floor), all = byPlace.get(place) ?? new Map<string, Ctx>();
+    byPlace.set(place, all);
     const rect = roof.rect ?? fb?.boxOut ?? outerBox(floor);
     if (!rect) return;
     const [x0, y0, x1, y1] = rect;
@@ -74,8 +77,9 @@ export function buildRoofs(house: House, floors: FloorBuild[], mats: Materials):
   });
   for (const ctx of ctxs) {
     const { roof, x0, y0, x1, y1 } = ctx;
-    if (roof.joins && !all.has(roof.joins)) throw new Error(`${roof.src}.joins: no roof '${roof.joins}' to run into`);
-    const r = roof.type === 'flat' ? flat(ctx, nodes) : roof.type === 'hip' ? hip(ctx, nodes) : roof.type === 'shed' ? shed(ctx, nodes) : gable(ctx, nodes);
+    const to = ctx.floor.frame && ctx.fb ? ctx.fb.exterior : nodes;   // a building with a frame turns its roofs with it
+    if (roof.joins && !ctx.all.has(roof.joins)) throw new Error(`${roof.src}.joins: no roof '${roof.joins}' to run into`);
+    const r = roof.type === 'flat' ? flat(ctx, to) : roof.type === 'hip' ? hip(ctx, to) : roof.type === 'shed' ? shed(ctx, to) : gable(ctx, to);
     const area = (x1 - x0) * (y1 - y0);
     if (area > best) { best = area; rain = r; }
   }
@@ -519,7 +523,7 @@ function facesOf(c: Ctx): { faces: Face[]; top: number; foot: Rect } {
   return { faces: P.faces, top: dt, foot: footOf(P.axis, P.a0 - P.o0, P.a1 + P.o1, P.w0, P.w1) };
 }
 
-/** Every roof's slopes as flat polygons in house coordinates, with their undersides as planes (z absolute).
+/** Every roof's slopes as flat polygons in the coordinates of its floor (Face.frame: a turned building's own), with their undersides as planes (z absolute).
  *  For shadow tests (core/sun-study.ts): no mesh, no dormers, window holes or gable triangles. */
 export function roofFaces(house: House): Face[] {
   const out: Face[] = [];
@@ -533,7 +537,7 @@ export function roofFaces(house: House): Face[] {
     // only the fields facesOf() reads
     const ctx = { roof, floor, x0, y0, x1, y1, over, pitch, slope: Math.tan(pitch), verge: roof.verge ?? over,
       eave: roof.eave ?? (ceilingOf(floor, house)?.knee || floor.height), against: new Set(roof.against ?? []) } as unknown as Ctx;
-    for (const f of facesOf(ctx).faces) out.push({ poly: f.poly, plane: lift(f.plane, floor.z) });
+    for (const f of facesOf(ctx).faces) out.push({ poly: f.poly, plane: lift(f.plane, floor.z), ...(floor.frame ? { frame: floor.frame } : {}) });
   }
   return out;
 }

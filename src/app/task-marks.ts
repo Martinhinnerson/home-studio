@@ -1,4 +1,5 @@
 import { Plane, Raycaster, Vector2, Vector3 } from 'three';
+import { askText } from './ask-dialog.ts';
 import { cleanAnchor, cleanSketch, MAX_POINTS, type Anchor, type P3, type Sketch, type Stroke, type Surface } from '../tasks/sketch.ts';
 import type { Editor } from './editor.ts';
 import { floorOf } from './three-scene.ts';
@@ -203,21 +204,22 @@ export function mountMarks(ed: Editor, drawer: HTMLElement, open: (id:number) =>
   layer.onpointermove = extend;
   layer.onpointercancel = stop;
   layer.onlostpointercapture = ev => { if (ev.pointerId === pointer) stop(); };
-  layer.onpointerup = ev => {
+  layer.onpointerup = async ev => {
     if (!draft || ev.pointerId !== pointer) return;
     extend(ev);
+    const stroke = draft;
     try {
-      const { floor, points, surface } = draft;
+      const { floor, points, surface } = stroke;
       const anchor = cleanAnchor({ floor, point: points[0], target: surface.uid ?? surface.src });
       if (mode === 'pin') return accept({ ...pending, anchor });
       if (mode === 'text') {
-        const text = prompt(t('Label (up to 80 characters)'));
+        const text = await askText(t('Label'), t('Label (up to 80 characters)'));
         if (!text) return stop();
-        draft.text = text;
+        stroke.text = text;
       }
       if (mode === 'rect' && (points.length !== 4 || [1,3].some(i=>vector(points[i]).distanceTo(vector(points[0])) < .002)))
         throw new Error(t('Drag to draw a larger rectangle.'));
-      const sketch = cleanSketch({ strokes: [...(pending.sketch?.strokes ?? []),draft] });
+      const sketch = cleanSketch({ strokes: [...(pending.sketch?.strokes ?? []),stroke] });
       accept({ anchor: pending.anchor ?? anchor, sketch });
     } catch (e) { stop(); ed.toast((e as Error).message); }
   };

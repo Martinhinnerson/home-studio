@@ -13,6 +13,7 @@ import type { Floor, Gate, House, Item, Side, SiteFeature } from '../core/spec.t
 import { PAVING, growRing, retainAt } from '../core/site-features.ts';
 import { buildings, mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
+import { rectRing, ringToSite } from '../core/frame.ts';
 import { groundAt, solveTerrain, type TerrainGrid } from './terrain.ts';
 import { centreLine, widthAt } from './path-profile.ts';
 import { drape, highestUnder, lowestOnOutline, meshAt } from './terrain-drape.ts';
@@ -226,13 +227,13 @@ export function houseHoles(house: House): P[][] {
   const above = zs.filter((z) => z >= -1e-6);
   const baseZ = Math.min(...(above.length ? above : zs));
   const out: P[][] = [];
-  const rect = (q: number[]): P[] => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]];
   for (const f of house.floors as Floor[]) {
     if (f.building ? f !== buildings(house.floors).get(f.building)![0] : f.z > baseZ + 1e-6) continue;   // a detached building's lowest floor stands on the garden too (#122)
-    for (const w of f.walls) if (w.outer) out.push(w.arc ? ccw(wallOutline(w) as P[]) : rect(w.rect));   // a curved wall by its band (#476)
+    const add = (ring: P[]) => out.push(ringToSite(f.frame, ring));      // a turned building's (#603)
+    for (const w of f.walls) if (w.outer) add(w.arc ? ccw(wallOutline(w) as P[]) : rectRing(w.rect));   // a curved wall by its band (#476)
     for (const r of f.rooms) {
-      if (r.points?.length) out.push(ccw(r.points as P[]));
-      else for (const q of r.rects) out.push(rect(q));
+      if (r.points?.length) add(ccw(r.points as P[]));
+      else for (const q of r.rects) add(rectRing(q));
     }
   }
   return out;

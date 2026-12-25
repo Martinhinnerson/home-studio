@@ -7,6 +7,7 @@
 // cut, up to the cut's depth, are drawn thin. Level marks (each floor, ceiling, ridge) on the right,
 // a height chain on the left and the cut walls' positions along the bottom. Pure.
 
+import { floorTitle } from '../core/outbuild.ts';
 import type { Dormer, Floor, House, P2, Ramp, Wall } from '../core/spec.ts';
 import type { SectionCut } from '../core/sections.ts';
 import { wallAxis } from '../core/electrical.ts';
@@ -14,6 +15,7 @@ import { flatWalls } from '../geom/arc.ts';
 import { slabUnder, buildupTotal } from '../core/buildup.ts';
 import { resolveOpening } from '../geom/openings.ts';
 import { roofFaces } from '../geom/roof.ts';
+import { frameKey, toOwn, toSite, type SiteFrame } from '../core/frame.ts';
 import { ceilingOf, outerBox, topFloor, type CeilingFn } from '../geom/site.ts';
 import { DORMER_WALL, dormerFrame, type DormerFrame } from '../geom/dormer.ts';
 import { stairLayout } from '../geom/stair-layout.ts';
@@ -167,12 +169,22 @@ function axisPoint(w: Wall, c: number): P2 {
 const stackKey = (f: Floor) => f.building ?? '';
 
 export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions = {}): SectionDrawing {
-  const A = cut.from, B = cut.to, L = Math.hypot(B[0] - A[0], B[1] - A[1]);
-  const dir: P2 = [(B[0] - A[0]) / L, (B[1] - A[1]) / L];
-  const lookN: P2 = cut.look === 'left' ? [-dir[1], dir[0]] : [dir[1], -dir[0]];
-  const at = (s: number): P2 => [A[0] + dir[0] * s, A[1] + dir[1] * s];
-  const sOf = (p: P2) => (p[0] - A[0]) * dir[0] + (p[1] - A[1]) * dir[1];
-  const dOf = (p: P2) => (p[0] - A[0]) * lookN[0] + (p[1] - A[1]) * lookN[1];
+  const L = Math.hypot(cut.to[0] - cut.from[0], cut.to[1] - cut.from[1]);
+  /** The cut in some coordinates: its ends, the point at `s` along it, and a point's place along it and distance past it. */
+  const lineIn = (A: P2, B: P2) => {
+    const dir: P2 = [(B[0] - A[0]) / L, (B[1] - A[1]) / L];
+    const lookN: P2 = cut.look === 'left' ? [-dir[1], dir[0]] : [dir[1], -dir[0]];
+    return { A, B, dir, at: (s: number): P2 => [A[0] + dir[0] * s, A[1] + dir[1] * s],
+      sOf: (p: P2) => (p[0] - A[0]) * dir[0] + (p[1] - A[1]) * dir[1],
+      dOf: (p: P2) => (p[0] - A[0]) * lookN[0] + (p[1] - A[1]) * lookN[1] };
+  };
+  const { A, B, at, sOf, dOf } = lineIn(cut.from, cut.to);
+  // a turned building is cut in its own coordinates (#603): the line is turned, not the walls; s and d stay the same
+  const turned = new Map<string, ReturnType<typeof lineIn>>();
+  const cutIn = (f: { frame?: SiteFrame }) => {
+    const k = frameKey(f);
+    return turned.get(k) ?? turned.set(k, lineIn(toOwn(f.frame, cut.from), toOwn(f.frame, cut.to))).get(k)!;
+  };
   const notes = new Set<string>();
   const pieces: Piece[] = [];
   const openingsCut: { s0: number; s1: number; z0: number; z1: number; kind: string }[] = [];
@@ -192,7 +204,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
     try { c = ceilingOf(f, house); } catch { /* a ceiling that cannot be built is drawn flat */ }
     if (c) ceilings.set(f, c.ceil);
   }
-  const ceilAt = (f: Floor, s: number) => { const c = ceilings.get(f); if (!c) return Infinity; const p = at(s); return f.z + c(p[0], p[1]); };
+  const ceilAt = (f: Floor, s: number) => { const c = ceilings.get(f); if (!c) return Infinity; const p = cutIn(f).at(s); return f.z + c(p[0], p[1]); };
   /** A band from z0 up to z1 over s0..s1 with its top cut down to floor f's sloping ceiling ([] when nothing is left). */
   const underCeiling = (f: Floor, s0: number, s1: number, z0: number, z1: number): [number, number][] => {
     if (!ceilings.has(f)) return boxPts(s0, s1, z0, z1);
@@ -203,7 +215,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
 
   // --- walls and slabs, floor by floor ---
   for (const f of house.floors) {
-    const ivs: Iv[] = [];
+    const ivs: Iv[] = [], { A, B, at } = cutIn(f);
     for (const w of flatWalls(f.walls)) {   // a curved wall by its chord pieces (#476)
       const t = clipConvex(A, B, wallPoly(w));
       if (!t) continue;
@@ -232,7 +244,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   const slabBottom = new Map<Floor, number>();
   // a floor's slab is open over its stairwells and voids (#475): the cut shows the gap and its edges
   const wellIvs = (f: Floor): Iv[] => merge((f.wells ?? []).flatMap((w) => w.rects.flatMap((r) => {
-    const t = clipConvex(A, B, rectPoly(r));
+    const { A, B } = cutIn(f), t = clipConvex(A, B, rectPoly(r));
     return t ? [[t[0] * L, t[1] * L] as Iv] : [];
   })), 1e-6);
   for (const f of house.floors) {
@@ -256,7 +268,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   }
 
   // --- dormers: where they sit (their frames), the holes they cut in the slopes ---
-  const dormers: { d: Dormer; f: DormerFrame; z: number; id: string }[] = [];
+  const dormers: { d: Dormer; f: DormerFrame; z: number; id: string; frame?: SiteFrame }[] = [];
   const topF = house.floors.length ? topFloor(house) : null;
   for (const roof of house.site.roofs ?? []) {
     if (!roof.dormers?.length || roof.type === 'flat') continue;
@@ -268,15 +280,15 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
     const eave = roof.eave ?? (knee || floor.height), full = knee ? floor.height : null;
     const axis = roof.ridge ?? (rect[2] - rect[0] >= rect[3] - rect[1] ? 'x' : 'y');
     for (const d of roof.dormers) {
-      try { dormers.push({ d, f: dormerFrame(d, roof, rect, eave, axis, full, ROOF_T), z: floor.z, id: d.src }); } catch { /* the 3D build reports it */ }
+      try { dormers.push({ d, f: dormerFrame(d, roof, rect, eave, axis, full, ROOF_T), z: floor.z, id: d.src, frame: floor.frame }); } catch { /* the 3D build reports it */ }
     }
   }
-  const dormerHoles = merge(dormers.flatMap(({ f }) => { const t = clipConvex(A, B, rectPoly(f.hole)); return t ? [[t[0] * L, t[1] * L] as Iv] : []; }), 1e-6);
+  const dormerHoles = merge(dormers.flatMap(({ f, frame }) => { const { A, B } = cutIn({ frame }), t = clipConvex(A, B, rectPoly(f.hole)); return t ? [[t[0] * L, t[1] * L] as Iv] : []; }), 1e-6);
 
   // --- roofs: each face's slab along the cut, open where a dormer stands in it ---
   let ridge = -Infinity;
   for (const face of roofFaces(house)) {
-    const t = clipConvex(A, B, face.poly as P2[]);
+    const { A, B, at } = cutIn(face), t = clipConvex(A, B, face.poly as P2[]);
     if (!t) continue;
     const { a, b, c } = face.plane, dz = ROOF_T * Math.hypot(1, a, b);
     const zOf = (s: number) => { const p = at(s); return a * p[0] + b * p[1] + c; };
@@ -288,7 +300,8 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   }
 
   // --- dormers cut: the front wall (under and over its window), the cheeks, its roof ---
-  for (const { d, f, z: fz, id } of dormers) {
+  for (const { d, f, z: fz, id, frame } of dormers) {
+    const { A, B, at } = cutIn({ frame });
     const tw = DORMER_WALL, o = d.overhang, dtd = 0.1 / Math.cos((d.pitch * Math.PI) / 180);
     const reach = Math.max(f.ve, f.end(d.at));
     const u0 = f.uL - o, u1 = f.uR + o, v0 = f.vf - o;
@@ -345,15 +358,17 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   type V3 = [number, number, number];
   const seenSegs: { p: V3; q: V3; w: number; c: string }[] = [];
   /** Lines of one thing seen past the cut: all of it when its nearest part is within the cut's depth (as the walls), else none. */
-  const seeAll = (segs: { p: V3; q: V3; w: number; c: string }[]): boolean => {
+  const seeAll = (own: { p: V3; q: V3; w: number; c: string }[], frame?: SiteFrame): boolean => {
+    const on = (p: V3): V3 => [...toSite(frame, p), p[2]], segs = frame ? own.map((g) => ({ ...g, p: on(g.p), q: on(g.q) })) : own;
     if (!segs.length || !within(segs.flatMap((g) => [[g.p[0], g.p[1]], [g.q[0], g.q[1]]] as P2[]))) return false;
     seenSegs.push(...segs);
     return true;
   };
   const seenBoxes: { s0: number; s1: number; z0: number; z1: number; id: string }[] = [];
   const railCuts: { s: number; z0: number; z1: number; id: string }[] = [];
-  const within = (pts: P2[]) => { const ds = pts.map(dOf).filter((d) => d > 1e-3); return ds.length > 0 && Math.min(...ds) <= cut.depth; };
+  const within = (pts: P2[], dOf = cutIn({}).dOf) => { const ds = pts.map(dOf).filter((d) => d > 1e-3); return ds.length > 0 && Math.min(...ds) <= cut.depth; };
   for (const f of house.floors) for (const st of f.stairs) {
+    const { A, B, sOf, dOf } = cutIn(f);
     let Ly: ReturnType<typeof stairLayout>;
     try { Ly = stairLayout(st, f.height); } catch { continue; }
     const foot = Math.min(0, Ly.base);
@@ -363,7 +378,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
       const low = st.under === undefined ? z0 : st.under === 'solid' ? foot : Math.max(foot, t.z - Ly.riser - Number(st.under));
       const poly = rectPoly(t.rect), tt = clipConvex(A, B, poly);
       if (tt) { addPiece('stair', st.src, f.id, boxPts(tt[0] * L, tt[1] * L, f.z + low, f.z + t.z)); wasCut = true; }
-      else if (within(poly)) {
+      else if (within(poly, dOf)) {
         const sv = poly.map(sOf);
         seenBoxes.push({ s0: Math.min(...sv), s1: Math.max(...sv), z0: f.z + low, z1: f.z + t.z, id: st.src });
         wasSeen = true;
@@ -384,12 +399,13 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
       const segs: typeof seenSegs = [];
       for (let j = 0; j + 1 < pts.length; j++) segs.push({ p: [pts[j][0], pts[j][1], pts[j][2] + 0.9], q: [pts[j + 1][0], pts[j + 1][1], pts[j + 1][2] + 0.9], w: LW.seen, c: INK });
       pts.forEach((p, j) => { if (j === 0 || j === pts.length - 1 || j % 3 === 0) segs.push({ p, q: [p[0], p[1], p[2] + 0.9], w: LW.ext, c: THIN }); });
-      wasSeen = seeAll(segs) || wasSeen;
+      wasSeen = seeAll(segs, f.frame) || wasSeen;
     }
     if (wasCut || wasSeen) seen.push({ kind: 'stair', id: st.src, cut: wasCut });
   }
   // the balustrades round the floors' openings: cut (a post and the rail's section) or seen (the rail, its posts and bars)
   for (const f of house.floors) for (const w of f.wells ?? []) for (const piece of w.rail) {
+    const { A, B } = cutIn(f);
     const [x0, y0, x1, y1] = railLine(piece as [number, number, number, number], w.rects as [number, number, number, number][]);
     const rx = x1 - x0, ry = y1 - y0, ax = B[0] - A[0], ay = B[1] - A[1], den = ax * ry - ay * rx;
     let wasCut = false;
@@ -408,12 +424,12 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
         const x = x0 + rx * k / n, y = y0 + ry * k / n;
         segs.push({ p: [x, y, z + (k === 0 || k === n ? 0 : 0.1)], q: [x, y, z + h], w: k === 0 || k === n ? LW.seen : LW.hatch, c: THIN });
       }
-      wasSeen = seeAll(segs);
+      wasSeen = seeAll(segs, f.frame);
     }
     if (wasCut || wasSeen) seen.push({ kind: 'rail', id: w.src, cut: wasCut });
   }
   // the dormers past the cut: their outlines (front, window, roof edges, where the cheeks meet the slope)
-  for (const { d, f, z: fz, id } of dormers) {
+  for (const { d, f, z: fz, id, frame } of dormers) {
     const o = d.overhang, dtd = 0.1 / Math.cos((d.pitch * Math.PI) / 180);
     const P = (u: number, v: number, z: number): V3 => { const p = f.at(u, v, z); return [p[0], p[1], fz + p[2]]; };
     const lines: [V3, V3][] = [], chain = (pts: V3[]) => { for (let j = 0; j + 1 < pts.length; j++) lines.push([pts[j], pts[j + 1]]); };
@@ -432,7 +448,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
       for (const u of [f.uL, f.uR]) chain([P(u, f.vf, base), P(u, f.ve, f.zr)]);
     }
     if (f.window) { const { u0, u1, sill, head } = f.window; chain([P(u0, f.vf, sill), P(u1, f.vf, sill), P(u1, f.vf, head), P(u0, f.vf, head), P(u0, f.vf, sill)]); }
-    const any = seeAll(lines.map(([p, q]) => ({ p, q, w: LW.seen, c: THIN })));
+    const any = seeAll(lines.map(([p, q]) => ({ p, q, w: LW.seen, c: THIN })), frame);
     if (any && !seen.some((x) => x.id === id)) seen.push({ kind: 'dormer', id, cut: false });
   }
 
@@ -517,7 +533,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   // walls past the cut, far first: thin outlines with their openings; under a sloping ceiling their tops follow it
   const beyond: { id: string; floor: string; distance: number; s0: number; s1: number; z0: number; z1: number; top: [number, number][]; ops: { s0: number; s1: number; z0: number; z1: number; kind: string }[] }[] = [];
   for (const f of house.floors) for (const w of flatWalls(f.walls)) {
-    const poly = wallPoly(w);
+    const { A, B, dir, sOf, dOf } = cutIn(f), poly = wallPoly(w);
     if (clipConvex(A, B, poly)) continue;
     const ds = poly.map(dOf), sv = poly.map(sOf);
     const d0 = Math.min(...ds), s0 = Math.max(0, Math.min(...sv)), s1 = Math.min(L, Math.max(...sv));
@@ -627,7 +643,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   const levels: { label: string; z: number }[] = [];
   for (const f of house.floors) {
     if (!floorIvs.get(f)?.length) continue;
-    levels.push({ label: `${f.name || f.id} ${levelText(f.z)}`, z: f.z });
+    levels.push({ label: `${floorTitle(f)} ${levelText(f.z)}`, z: f.z });
     if (topOfStack.has(f)) levels.push({ label: `ceiling ${levelText(f.z + f.height)}`, z: f.z + f.height });
   }
   if (Number.isFinite(ridge)) levels.push({ label: `ridge ${levelText(ridge)}`, z: ridge });

@@ -1,6 +1,7 @@
 // Parcel boundaries and setbacks (#253, F8): the inward setback guide of a possibly concave property outline
 // with per-edge distances, and the encroachment check of every building footprint against it. Pure.
 import type { House, P2, Parcel, Rect } from '../core/spec.ts';
+import { ringToSite } from '../core/frame.ts';
 import { selfCrossing } from './opening-shapes.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -178,8 +179,8 @@ export function houseFootprints(house: House, o: { eaves?: boolean } = {}): Foot
   const names = new Set<string | null>(house.floors.map((f) => f.building ?? null));
   const out: Footprint[] = [];
   for (const name of names) {
-    const own = house.floors.filter((f) => (f.building ?? null) === name);
-    const above = own.filter((f) => f.z >= -1e-6), pool = above.length ? above : own;
+    const floors = house.floors.filter((f) => (f.building ?? null) === name);
+    const above = floors.filter((f) => f.z >= -1e-6), pool = above.length ? above : floors;
     const base = pool.reduce((m, f) => (f.z < m.z ? f : m), pool[0]);
     let rs = base.walls.filter((w) => w.outer).map((w) => w.rect);
     if (!rs.length) rs = base.walls.map((w) => w.rect);
@@ -202,8 +203,9 @@ export function houseFootprints(house: House, o: { eaves?: boolean } = {}): Foot
       }
       rects = [...rs.map((r) => [r[0] - dx, r[1] - dy, r[2] + dx, r[3] + dy] as Rect), ...extra];
     }
-    const poly = rectsOutline(rects);
-    if (!poly) continue;
+    const own = rectsOutline(rects);
+    if (!own) continue;
+    const poly = ringToSite(base.frame, own) as P2[];      // where a turned building stands (#603)
     const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
     out.push({ building: name, rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], poly });
   }

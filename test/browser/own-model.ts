@@ -2,6 +2,7 @@
 // dropped again in centimetres, placed, written beside the house, undone and redone, saved and reopened; a second
 // file of the same name; files that cannot be used; another house's model of the same name; and the Furniture
 // tab's button on a phone, in Swedish, where nothing can be written. Screenshots go to SHOTS when it is set.
+import { answerAsks } from './ask.ts';
 import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -79,7 +80,7 @@ try {
   await ctx.addInitScript(() => { (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle((window as any).pickFolder, { create: true }); });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('dialog', (d) => void d.accept());
+  await answerAsks(page);
   await page.goto(String(server.url));
   await write(page, 'house', 'house.yaml', yaml);
   await openFolder(page);

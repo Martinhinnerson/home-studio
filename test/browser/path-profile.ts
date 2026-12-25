@@ -210,6 +210,7 @@ try {
 
   // phone, Swedish
   const phone = await open({ width: 390, height: 844 }, 'sv', true);
+  await phone.locator('#sheet-line').tap();           // the low sheet names the selection; open it (#577)
   await phone.click('#shape-toggle');
   await phone.click('#shape-start');
   await phone.click('#shape-add');

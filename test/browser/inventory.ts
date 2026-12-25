@@ -7,6 +7,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseRecords } from '../../src/core/records.ts';
+import { answerAsks } from './ask.ts';
 import { chromium, serveEditor, track } from './guard.ts';
 
 const dir = await mkdtemp(join(tmpdir(), 'inventory-'));
@@ -48,7 +49,7 @@ async function open(size: { width: number; height: number }, query = '?example=t
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('request', (r) => urls.push(r.url()));
-  page.on('dialog', (d) => { d.accept().catch(() => {}); });
+  await answerAsks(page);
   await page.route('**/api/ha/**', (r) => r.fulfill({ status: 404, body: '{}' }));
   await page.goto(server.url + query);
   await page.waitForFunction((empty) => { const ed = (window as any).studio?.ed; return !!ed && (empty || ed.ready); }, !query.includes('example='), { timeout: 60000 });
@@ -177,6 +178,7 @@ try {
   // --- phone, Swedish -----------------------------------------------------------------------------------------------------
   const phone = await open({ width: 390, height: 844 }, undefined, 'sv');
   await select(phone, 'stove');
+  await phone.locator('#sheet-line').tap();           // the low sheet names the selection; open it (#577)
   await phone.evaluate(() => { const d = document.querySelector('[data-history=inventory]') as HTMLDetailsElement; (d.querySelector('summary') as HTMLElement).click(); });
   await phone.evaluate(() => (document.querySelector('[data-history=inventory] [data-act=edit]') as HTMLElement).click());
   const box = phone.locator('[data-inventory-form]');

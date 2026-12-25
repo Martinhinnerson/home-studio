@@ -6,6 +6,7 @@ import type { House, Wall, Floor, P2 } from './spec.ts';
 import { sunPosition, sunTimes, sunVector, zonedMinutes, zonedTime, type Zone } from './solar.ts';
 import { roofFaces } from '../geom/roof.ts';
 import { zAt, type Face } from '../geom/roof-faces.ts';
+import { dirToOwn, dirToSite, frameKey, toOwn, toSite, type SiteFrame } from './frame.ts';
 
 export interface Place { latitude: number; longitude: number; north: number; tz: Zone }
 export interface WindowSun {
@@ -91,6 +92,21 @@ export function houseBox(f: Floor): [number, number, number, number] {
   return b;
 }
 
+type V3 = [number, number, number];
+/** Does a wall or a roof stand in the way of the ray from `o` along `d` (both on the site)? A turned building is
+ *  tested in its own coordinates (#603): the ray is turned, not the walls. */
+export function shadowTest(h: House): (o: V3, d: V3) => boolean {
+  const groups = new Map<string, { frame?: SiteFrame; walls: { w: Wall; z0: number; z1: number }[]; faces: Face[] }>();
+  const of = (frame?: SiteFrame) => { const k = frameKey({ frame }); return groups.get(k) ?? groups.set(k, { frame, walls: [], faces: [] }).get(k)!; };
+  for (const f of h.floors) for (const w of f.walls) of(f.frame).walls.push({ w, z0: f.z, z1: f.z + f.height });
+  for (const r of roofFaces(h)) of(r.frame).faces.push(r);
+  const all = [...groups.values()];
+  return (o, d) => all.some((g) => {
+    const p: V3 = g.frame ? [...toOwn(g.frame, o), o[2]] : o, v: V3 = g.frame ? [...dirToOwn(g.frame, d), d[2]] : d;
+    return g.walls.some((b) => wallHits(p, v, b.w, b.z0, b.z1)) || g.faces.some((r) => roofHits(p, v, r));
+  });
+}
+
 const pad = (n: number) => String(n).padStart(2, '0');
 const hhmm = (min: number) => { const m = Math.round(min); return `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`; };
 
@@ -100,8 +116,7 @@ export function studyDay(h: House, date: string, place: Place, step = 10): DaySt
   const start = zonedTime(date, 0, place.tz), end = zonedTime(date, 1440, place.tz);
   const times = sunTimes(new Date(start), place.latitude, place.longitude);
   const clock = (t: number) => hhmm(zonedMinutes(t, place.tz));
-  const faces = roofFaces(h);
-  const walls = h.floors.flatMap((f) => f.walls.map((w) => ({ w, z0: f.z, z1: f.z + f.height })));
+  const shaded = shadowTest(h);
   const samples: { t: number; v: [number, number, number] }[] = [];
   for (let t = start; t < end; t += step * 60000) {
     const pos = sunPosition(new Date(t), place.latitude, place.longitude);
@@ -112,17 +127,17 @@ export function studyDay(h: House, date: string, place: Place, step = 10): DaySt
     const box = houseBox(f);
     f.walls.forEach((w, wi) => {
       if (!w.outer) return;
-      const fr = wallFrame(w, box);
-      const bearing = (((Math.atan2(fr.n[0], fr.n[1]) * 180 / Math.PI) + place.north) % 360 + 360) % 360;
+      const fr = wallFrame(w, box), n = dirToSite(f.frame, fr.n);
+      const bearing = (((Math.atan2(n[0], n[1]) * 180 / Math.PI) + place.north) % 360 + 360) % 360;
       w.ops.forEach((o, oi) => {
         if (o.kind !== 'window') return;
-        const [px, py] = fr.at((o.a + o.b) / 2);
+        const [px, py] = fr.at((o.a + o.b) / 2), [sx, sy] = toSite(f.frame, [px, py]);
         const z = f.z + ((o.sill ?? f.sill) + (o.head ?? f.head)) / 2;
         let lit = 0, free = 0, first = -1, last = -1;
         for (const s of samples) {
-          if (s.v[0] * fr.n[0] + s.v[1] * fr.n[1] <= 0.02) continue;
+          if (s.v[0] * n[0] + s.v[1] * n[1] <= 0.02) continue;
           free++;
-          if (walls.some((b) => wallHits([px, py, z], s.v, b.w, b.z0, b.z1)) || faces.some((r) => roofHits([px, py, z], s.v, r))) continue;
+          if (shaded([sx, sy, z], s.v)) continue;
           lit++; if (first < 0) first = s.t; last = s.t + step * 60000;
         }
         windows.push({ id: `${f.id}.walls[${wi}].ops[${oi}]`, floor: f.id, wall: w.src, facing: compass(bearing), bearing: Math.round(bearing),

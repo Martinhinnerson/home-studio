@@ -33,9 +33,11 @@ export function mountDraftOffer(ed: Editor, host: HTMLElement, restore: (a: Auto
     offered = found;
     const yes = h('button', { type: 'button', class: 'primary' }, t('Restore'));
     const no = h('button', { type: 'button' }, t('Ignore'));
+    const time = new Date(found.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
     card = h('div', { id: 'draft-offer', role: 'region', 'aria-labelledby': 'draft-offer-title' },
       h('div', {}, h('strong', { id: 'draft-offer-title' }, t('Unsaved changes found')),
-      h('p', { role: 'status' }, t('A draft from {time} was never saved to this file. If you ignore it, it stays under Unsaved drafts.', { time: new Date(found.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) }))),
+      h('p', { role: 'status' }, t('A draft from {time} was never saved to this file. If you ignore it, it stays under Unsaved drafts.', { time })),
+        h('span', { class: 'draft-when', 'aria-hidden': 'true' }, time)),                        // a phone shows this in place of the sentence (#610)
       h('div', { class: 'draft-acts' }, yes, no));
     yes.onclick = () => void take(found, session);
     no.onclick = hide;

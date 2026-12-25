@@ -1,6 +1,7 @@
 // "Place on map" in the House & site group (#406): where the house is on the earth, which way is north and which
 // point of the house the coordinates belong to. Every change is one `site.set` with `geo`, so one undo step.
 // Coordinates go nowhere from here: they are not logged, put in addresses or quoted in errors.
+import { fetchFeatures } from './hosted.ts';
 import type { Editor } from './editor.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { editRefusal, numberField, readNumber, textField, type Field, type Refusal } from './controls.ts';
@@ -56,7 +57,7 @@ interface Found { from: string; lat: number; lon: number; north?: number; anchor
  *  The server's features come first, so a server without Home Assistant is never asked for it. */
 let known: Promise<boolean> | null = null;
 onHaEntities(() => { known = null; });
-const connected = () => known ??= fetch('api/features').then((r) => r.ok ? r.json() : null)
+const connected = () => known ??= fetchFeatures().then((r) => r.ok ? r.json() : null)
   .then(async (f) => f?.ha === true && (await haAvailability()).ok).catch(() => false);
 
 export function placeSection(ed: Editor): HTMLElement {

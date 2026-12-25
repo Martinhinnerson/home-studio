@@ -17,7 +17,7 @@ import { visibleObjects } from './selection-draw.ts';
 import { refOf } from './selection-set.ts';
 import { startWallEdit } from './tool-wall-edit.ts';
 import { t } from './i18n.ts';
-import { keyText } from './shortcuts.ts';
+import { keyText, written } from './shortcuts.ts';
 import { canMakeComponent, makeComponentFromSelection } from './component-actions.ts';
 
 export interface MenuDeps {
@@ -47,8 +47,6 @@ export interface MenuDeps {
   pasted: (at: PointerEvent | null) => EditCommand[] | null;
 }
 
-const mac = () => /Mac|iPhone|iPad|iPod/.test(navigator.platform);
-const chord = (k: string) => (mac() ? `⌘ ${k}` : `Ctrl ${k}`);
 
 /** `preview`: what running it would do, for an entry that changes geometry, at once and undoably (#340) */
 interface Action { label: string; key?: string; run: () => void; preview?: () => Draft | null }
@@ -120,7 +118,7 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
     const split = () => { const p = actions.splitPlan(ed); return 'why' in p ? null : p.cmds; };
     const opening = (kind: 'door' | 'window') => () => { const why = deps.addOpening(kind, at!); if (why) ed.toast(why); };
     switch (id) {
-      case 'paste': return { label: t('Paste'), key: chord('V'), run: () => deps.paste?.(at), preview: () => deps.pasted(at) };
+      case 'paste': return { label: t('Paste'), key: written('Mod+V'), run: () => deps.paste?.(at), preview: () => deps.pasted(at) };
       case 'fit': return { label: ed.vp.site ? t('Fit the site') : t('Fit the floor'), key: keyText('fit'), run: deps.fit };
       case 'show-all': return { label: t('Show all'), run: () => actions.showAll(ed) };
       case 'whole-house': return { label: t('Show whole house'), key: 'Esc', run: () => { exitRoom(ed); } };
@@ -136,11 +134,11 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
       case 'trim': return { label: t('Trim|wall'), run: () => startWallEdit(ed, 'trim') };
       case 'split-joints': return { label: t('Split at joints'), run: () => deps.selectionAction('split'), preview: split };
       case 'flip-hinge': return { label: t('Flip hinge'), key: 'X', run: () => { flipDoor(ed, 'hinge'); }, preview: flip('hinge') };
-      case 'flip-swing': return { label: t('Flip swing'), key: 'Shift X', run: () => { flipDoor(ed, 'swing'); }, preview: flip('swing') };
+      case 'flip-swing': return { label: t('Flip swing'), key: written('Shift+X'), run: () => { flipDoor(ed, 'swing'); }, preview: flip('swing') };
       case 'select-wall': return { label: t('Select wall'), run: () => ed.select(ed.selectionFrom({ src: s.wall })) };
       case 'turn': return { label: t('Turn 90°'), key: 'R', run: turn(90), preview: () => deps.turned(90) };
-      case 'turn-back': return { label: t('Turn −90°'), key: 'Shift R', run: turn(-90), preview: () => deps.turned(-90) };
-      case 'duplicate': return { label: t('Duplicate'), key: chord('D'), run: deps.duplicate, preview: () => actions.duplicateCommands(ed) };
+      case 'turn-back': return { label: t('Turn −90°'), key: written('Shift+R'), run: turn(-90), preview: () => deps.turned(-90) };
+      case 'duplicate': return { label: t('Duplicate'), key: written('Mod+D'), run: deps.duplicate, preview: () => actions.duplicateCommands(ed) };
       case 'delete': return { label: t('Delete'), key: 'Del', run: deps.remove, preview: deps.deletion };
       case 'hide': return { label: t('Hide'), key: keyText('sel:hide'), run: () => deps.selectionAction('hide'), preview: () => hideDraft(ed) };
       case 'isolate': return { label: t('Show only this'), key: keyText('sel:isolate'), run: () => deps.selectionAction('isolate') };

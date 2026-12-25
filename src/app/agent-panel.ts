@@ -2,6 +2,7 @@
 // read the streamed answer and review proposals. The contract is src/agent/protocol.ts; the server side is elsewhere.
 // Nothing here edits or saves the house: proposals are reviewed by proposal-review.ts. Model and server text is
 // only ever set as textContent.
+import { fetchFeatures } from './hosted.ts';
 import { LIMITS, type AgentErrorCode, type AgentEvent, type AgentInfo, type ChatContext, type ChatRequest, type ContextRef, type ProposalDecision, type ProviderInfo } from '../agent/protocol.ts';
 import { chatMarks } from './chat-marks.ts';
 import { kb, photoTray } from './chat-photos.ts';
@@ -43,7 +44,7 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
   let providers: ProviderInfo[];
   try {
     // Ask only a server that says it has an agent: elsewhere the request would just log a 404 in the console.
-    const features = await fetch('api/features', { signal: AbortSignal.timeout(10_000) });
+    const features = await fetchFeatures({ signal: AbortSignal.timeout(10_000) });
     if (!features.ok) return;
     if ((await features.json() as { agent?: boolean }).agent !== true) return;
     const r = await fetch('api/agent', { signal: AbortSignal.timeout(10_000) });

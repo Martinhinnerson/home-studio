@@ -6,7 +6,9 @@
 // Heights are above the floor. Change a height with `item.set {z}` or `electrical.set {height}` and the
 // drawing follows. Pure.
 
+import { floorTitle } from '../core/outbuild.ts';
 import { arcLocal } from '../geom/arc.ts';
+import { dirToSite } from '../core/frame.ts';
 import type { Floor, House, Item, P2, Side, Wall } from '../core/spec.ts';
 import { pointLabel, wallAxis } from '../core/electrical.ts';
 import { resolveOpening } from '../geom/openings.ts';
@@ -202,8 +204,9 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
   if (points.length) S.vChain([Y(0), ...points.map((p) => Y(p.z))], X(length) + 8, K, units, { from: X(length), key: 'point-heights' });
   if (items.length) S.vChain([Y(0), ...items.flatMap((i) => [Y(i.z0), Y(i.z1)])], X(length) + (points.length ? 16 : 8), K, units, { from: X(length), key: 'item-heights' });
 
-  const seen = { n: 'north', s: 'south', e: 'east', w: 'west' }[side];
-  if (!opts.bare) frame(S, P, { sheet, title, subject: name, note: [`${f.name || f.id} · seen from the ${seen} · heights above the floor`, ...notes, opts.note ?? ''].filter(Boolean).join(' · '), date: opts.date, units });
+  const [sx, sy] = dirToSite(f.frame, COMPASS[side]);          // a turned building's side faces another way on the site (#603)
+  const seen = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][((Math.round(Math.atan2(sx, sy) / (Math.PI / 4)) % 8) + 8) % 8];
+  if (!opts.bare) frame(S, P, { sheet, title, subject: name, note: [`${floorTitle(f)} · seen from the ${seen} · heights above the floor`, ...notes, opts.note ?? ''].filter(Boolean).join(' · '), date: opts.date, units });
   const svg = svgDoc(P, sheet, `${title} · ${name} · 1:${P.scale}`, S.parts, ` data-elevation="${esc(id)}" data-face-side="${face}"`, !!opts.bare);
   const fileName = [slug(title) || 'house', 'elevation', slug(id) || 'wall', face, '1', String(P.scale), sheet.toLowerCase()].join('-');
   return {

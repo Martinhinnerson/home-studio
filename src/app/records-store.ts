@@ -1,5 +1,6 @@
 // Reads and writes what the person noted about their things (#461): through the folder the house was opened from, or
 // through the dev server for a house it serves (records-api.ts). The same file the CLI uses, never the house file.
+import { fetchFeatures } from './hosted.ts';
 import { parseRecords, putRecord, RecordsConflict, type ObjectRecord, type Records } from '../core/records.ts';
 import type { Source } from './files.ts';
 import { inFolder } from './versions-store.ts';
@@ -60,7 +61,7 @@ function serverStore(house: string): RecordStore {
 export async function recordsFor(source: Source): Promise<{ store: RecordStore } | { why: string } | null> {
   if (await inFolder(source)) return { store: folderStore(source) };
   if (source.example && !source.handle) {
-    const features = await fetch('api/features').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const features = await fetchFeatures().then((r) => (r.ok ? r.json() : null)).catch(() => null);
     return features?.records ? { store: serverStore(source.example) } : null;
   }
   return { why: t('Notes about your things are kept in a private file in the house’s folder. Use Open house folder… to keep them.') };

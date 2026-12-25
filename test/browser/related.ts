@@ -1,6 +1,7 @@
 // #428 and #452: the inspector's Related list, back and forward through what was looked at, "Not linked to Home Assistant",
 // listening places and the plan's audio layer. A made-up house with made-up entity ids; Home Assistant is only the
 // fake one in test/ha-fake.ts. Run with bun test/browser/related.ts. Screenshots: RELATED_SHOTS.
+import { answerAsks } from './ask.ts';
 import { strict as assert } from 'node:assert';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -152,7 +153,7 @@ try {
   await ready();
   await pick({ src: 'ground.rooms[0]' });
   await pick({ uid: 'sink_lamp' });
-  page.once('dialog', (d) => void d.accept());
+  await answerAsks(page);
   await page.locator('#properties .actions .danger').click();
   await ready();
   assert.doesNotMatch(await text(), /sink_lamp/);
@@ -255,6 +256,7 @@ try {
   // --- phone width, in Swedish ------------------------------------------------------------------------------------------
   const phone = await open({ width: 390, height: 844 }, 'sv', true);
   await phone.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'hall_lamp' })); });
+  await phone.locator('#sheet-line').tap();           // the low sheet names the selection; open it (#577)
   await phone.locator('.related').waitFor();
   await phone.locator('.related').scrollIntoViewIfNeeded();
   assert.match(await phone.locator('.related').innerText(), /Hänger ihop med[\s\S]*Tänds av/i);

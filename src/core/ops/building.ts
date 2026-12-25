@@ -10,6 +10,7 @@ import { normalize, slug } from '../normalize.ts';
 import type { P2 } from '../spec.ts';
 import { OpError, addRoom, addWalls, floorIndex } from '../edit-ops.ts';
 import { baseFloorOf, floorBox, highestGround, stackFloors } from '../../geom/settle.ts';
+import { rectRing, ringToSite } from '../frame.ts';
 import { terrainCommand } from './terrain.ts';
 import { SHIFT_COMMANDS } from './building-move.ts';
 
@@ -55,6 +56,9 @@ function members(raw: any, b: string): number[] {
   }
   return out;
 }
+
+/** Its entry in `buildings:` (#603), or -1. */
+const entryOf = (raw: any, b: unknown): number => (Array.isArray(raw.buildings) ? raw.buildings.findIndex((e: any) => isObj(e) && e.name === b) : -1);
 
 function check(doc: HouseDocument, field?: string): void {
   try { normalize(doc.raw()); } catch (e) { fail((e as Error).message, field); }
@@ -112,11 +116,13 @@ export function setBuilding(doc: HouseDocument, c: BuildingCommand) {
     const fi = floorIndex(raw, String(c.floor));
     if (c.building === null) {
       if (raw.floors[fi].building === undefined) fail(`floor ${c.floor} is not in a detached building`, 'floor');
+      if (entryOf(raw, raw.floors[fi].building) >= 0) fail(`${raw.floors[fi].building} is written in its own metres (buildings:), so its floors cannot join the house`, 'floor');
       doc.remove(['floors', fi, 'building']);
       check(doc, 'floor');
       return { change: { id: String(c.floor), building: null } };
     }
-    const b = name(c.building);
+    const b = name(c.building), was = raw.floors[fi].building;
+    if (was !== b && (entryOf(raw, b) >= 0 || entryOf(raw, was) >= 0)) fail(`${entryOf(raw, b) >= 0 ? b : was} is written in its own metres (buildings:), so a floor cannot move in or out of it: its numbers would mean another place`, 'floor');
     doc.set(['floors', fi, 'building'], b);
     check(doc, 'floor');
     return { change: { id: String(c.floor), building: b } };
@@ -129,6 +135,7 @@ export function setBuilding(doc: HouseDocument, c: BuildingCommand) {
     doc.set(['floors', fi, 'building'], to);
     if (raw.floors[fi].name === b) doc.set(['floors', fi, 'name'], to);
   }
+  if (entryOf(raw, b) >= 0) doc.set(['buildings', entryOf(raw, b), 'name'], to);
   check(doc);
   return { change: { building: to, from: b, floors: list.map((fi) => String(raw.floors[fi].id)) } };
 }
@@ -153,6 +160,8 @@ export function deleteBuilding(doc: HouseDocument, c: BuildingCommand) {
   if (gone.length && gone.length === roofs.length) doc.remove(base);
   else for (const i of [...gone].reverse()) doc.remove([...base, i]);
   for (const fi of [...list].reverse()) doc.remove(['floors', fi]);
+  const e = entryOf(raw, b);                           // its place on the site (#603)
+  if (e >= 0) doc.remove(raw.buildings.length > 1 ? ['buildings', e] : ['buildings']);
   check(doc);
   return { change: { building: b, floors: ids, roofs: gone.length } };
 }
@@ -178,7 +187,7 @@ export function settleBuilding(doc: HouseDocument, c: BuildingCommand) {
   const s = stackOfBuilding(doc, c);
   const clearance = c.clearance === undefined ? 0.05 : Number(c.clearance);
   if (!Number.isFinite(clearance) || clearance < -1 || clearance > 5) fail('clearance is metres above the highest ground, 0.05 by default', 'clearance');
-  const target = r3(highestGround(s.house.site, s.box) + clearance);
+  const target = r3(highestGround(s.house.site, s.box, s.base.frame) + clearance);
   const dz = r3(target - s.base.z);
   if (Math.abs(dz) > 1e-9) {
     const raw = doc.raw();
@@ -192,10 +201,10 @@ export function padBuilding(doc: HouseDocument, c: BuildingCommand, len: Len) {
   const s = stackOfBuilding(doc, c);
   const margin = c.margin === undefined ? 0.5 : r3(len(c.margin, 'margin'));
   if (!(margin >= 0 && margin <= 20)) fail('margin is metres round the footprint, 0 to 20', 'margin');
-  const [x0, y0, x1, y1] = s.box.map((v, i) => r3(v + (i < 2 ? -margin : margin)));
+  const ring = ringToSite(s.base.frame, rectRing(s.box.map((v, i) => r3(v + (i < 2 ? -margin : margin))))).map((p) => p.map(r3));
   const h = r3(s.base.z - s.house.site.grade);
   const label = c.name === undefined ? `Pad ${s.label}` : name(c.name, 'name');
-  const r = terrainCommand(doc, { op: 'terrain.line.add', name: label, points: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], closed: true, flat: true, h }, new Map(), len);
+  const r = terrainCommand(doc, { op: 'terrain.line.add', name: label, points: ring, closed: true, flat: true, h }, new Map(), len);
   return { change: { building: s.label, ...r.change } };
 }
 

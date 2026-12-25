@@ -7,6 +7,7 @@ import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { answerAsks } from './ask.ts';
 import { chromium, deadline, serveEditor, type Page } from './guard.ts';
 
 deadline(200_000);
@@ -206,12 +207,12 @@ try {
   assert.equal(JSON.stringify((await stored(page)).drafts), kept);
 
   // discard names it and asks
-  let asked = '';
-  page.once('dialog', (d) => { asked = d.message(); void d.dismiss(); });
+  const ask = await answerAsks(page, false);
   await page.click('#restore li:has-text("Tried out") [data-act=discard]');
-  assert.match(asked, /Tried out/);
+  await page.waitForFunction(() => !document.querySelector('dialog[data-ask-dialog]'));
+  assert.match(ask.last(), /Tried out/);
   assert.equal((await stored(page)).drafts.length, 2);
-  page.once('dialog', (d) => void d.accept());
+  ask.answer = true;
   await page.click('#restore li:has-text("Tried out") [data-act=discard]');
   await page.waitForFunction(() => document.querySelectorAll('#restore .draft-list li').length === 1);
   assert.equal((await stored(page)).drafts.length, 1);

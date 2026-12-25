@@ -1,4 +1,6 @@
 import { sizeLabels } from './size-labels.ts';
+import { onFootprint, ringRadius } from './rotate-ring.ts';
+import { written } from './shortcuts.ts';
 import { displayUnits, lengthsIn, showLength } from '../core/display-units.ts';
 import { wallClash } from './wall-clash.ts';
 import { restCommands, lampPairs, standingOn } from '../core/ops/rest.ts';
@@ -81,6 +83,12 @@ export abstract class MoveTool extends Tool {
       if (what === 'doc' || what === 'selection') this.closeRepeat?.();
       if (what === 'doc' || what === 'selection' || what === 'model') this.showIdle();
     });
+    const prev = ed.vp.onRender;       // a ring held to a size on the screen is drawn again after a zoom (#581)
+    ed.vp.onRender = () => {
+      prev?.();
+      const d = this.ringDrawn;
+      if (d && this.active && this.ov.names().includes('mv-ring') && Math.abs(this.ringOf(d.m).R - d.R) > d.R * 0.01) this.drawRing(d.m, d.z, d.hot);
+    };
   }
   /** a selection that is not only placed items: walls, rooms, stairs ... move together (#209) */
   readonly group = new GroupMover(this.ed);
@@ -194,7 +202,8 @@ export abstract class MoveTool extends Tool {
 
   // --- pointer -------------------------------------------------------------------------------
 
-  private ringOf(m: Member): { c: P; R: number } { return { c: m.at, R: Math.hypot(...m.size) / 2 + 0.25 }; }
+  private ringDrawn: { m: Member; z: number; hot: boolean; R: number } | null = null;
+  private ringOf(m: Member): { c: P; R: number; capped: boolean } { return { c: m.at, ...ringRadius(m.size, this.vp.metresPerPixel()) }; }
 
   private onRing(ev: PointerEvent): boolean {
     if (isMixed(this.ed)) return false;
@@ -202,12 +211,13 @@ export abstract class MoveTool extends Tool {
     const m = uid && !this.outdoor(uid) ? this.member(uid) : null;
     const p = m && this.vp.floorPoint(ev, this.fz);
     if (!m || !p) return false;
-    const { c, R } = this.ringOf(m), k = rad(m.rot + 45);
+    const { c, R, capped } = this.ringOf(m), k = rad(m.rot + 45);
     const knob = Math.hypot(p[0] - c[0] - R * Math.cos(k), p[1] - c[1] - R * Math.sin(k));
     if (big(ev) && knob < this.tol(20)) return true;      // a finger or pen: 40 px round the knob (#219)
     if (Math.abs(Math.hypot(p[0] - c[0], p[1] - c[1]) - R) >= this.tol(9)) return false;
     // the knob always turns; elsewhere a smaller thing standing on the ring (a chair at the table) is what the press means
     if (knob < this.tol(10)) return true;
+    if (capped && onFootprint(p, c, m.size, m.rot)) return false;     // a ring inside a big item: the item is moved
     const s = this.ed.pickSelection(ev), other = s?.kind === 'item' && s.uid && !this.selected.includes(s.uid) ? this.member(s.uid) : null;
     return !other || other.size[0] * other.size[1] >= m.size[0] * m.size[1];
   }
@@ -587,7 +597,7 @@ export abstract class MoveTool extends Tool {
       const ents = this.refusal.match(/[a-z_]+\.[\w-]+/g) ?? [];
       this.pending = { key, until: Date.now() + 10000 };
       this.ov.note(what === 'copy'
-        ? t('{what} is linked to this item: Ctrl/⌘-drag again to copy it without the link.', { what: ents.join(', ') || t('an HA entity') })
+        ? t('{what} is linked to this item: {mod}-drag again to copy it without the link.', { mod: written('Mod'), what: ents.join(', ') || t('an HA entity') })
         : t('{what} is linked to this item: press Delete again to delete it and drop the link.', { what: ents.join(', ') || t('an HA entity') }), 'warning', 10000);
     }
     return changes;
@@ -669,6 +679,7 @@ export abstract class MoveTool extends Tool {
 
   private drawRing(m: Member, z: number, hot: boolean): void {
     const { c, R } = this.ringOf(m);
+    this.ringDrawn = { m, z, hot, R };
     const pts: [number, number, number][] = [];
     for (let i = 0; i < 64; i++) pts.push([c[0] + R * Math.cos((i / 64) * 2 * Math.PI), c[1] + R * Math.sin((i / 64) * 2 * Math.PI), z + 0.03]);
     this.ov.set('mv-ring', polyline(pts, hot ? ACCENT : DRAW, true));

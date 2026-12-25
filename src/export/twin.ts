@@ -4,6 +4,7 @@
 // unchanged. What the old house files set by hand under `site.card` (footprint, centre, outdoor
 // centre, lift, the roof for rain) is worked out from the house here.
 
+import { boxOnSite } from '../core/frame.ts';
 import { exportHidden } from '../core/hidden.ts';
 import { twinElectrical } from '../core/electrical.ts';
 import type { House, Roof } from '../core/spec.ts';
@@ -102,7 +103,7 @@ export function floorRoots(floors: FloorBuild[], buildings: ReadonlyMap<string, 
   return floors.map((f) => {
     const children = [...f.objects];
     if (f.exterior.length) children.push({ name: 'exterior_' + f.key, extras: { exterior: f.key }, children: [...f.exterior] });
-    return { name: 'floor_' + f.key, extras: { floor: f.key, floor_z: f.z, ...(buildings.has(f.key) ? { building: true, building_name: buildings.get(f.key)! } : {}) }, children };
+    return { name: 'floor_' + f.key, ...(f.frame ? { loc: [f.frame.at[0], f.frame.at[1], 0] as V3, rot: f.frame.rot } : {}), extras: { floor: f.key, floor_z: f.z, ...(buildings.has(f.key) ? { building: true, building_name: buildings.get(f.key)! } : {}) }, children };
   });
 }
 
@@ -286,7 +287,8 @@ export function rainRoof(house: House, floors: FloorBuild[]): Record<string, unk
     const eave = r.eave ?? (fb.knee || fs?.height || 2.5);        // relative to its floor (an attic: its knee walls)
     return { r, fb, rect, eave };
   }).filter((p) => p.rect);
-  const shaped = placed.filter((p) => p.r.type === 'gable' || p.r.type === 'hip');
+  // (not a roof of a building with a place of its own, #603: the ridge here is straight along the site's x or y)
+  const shaped = placed.filter((p) => (p.r.type === 'gable' || p.r.type === 'hip') && !p.fb.frame);
   if (!shaped.length) return null;
   const main = shaped.reduce((a, b) => (area(b.rect!) > area(a.rect!) ? b : a));
   const { r, fb, eave } = main;
@@ -329,8 +331,7 @@ function itemBox(it: Obj): Rect | null {
 export function outdoorCenter(house: House, floors: FloorBuild[]): [number, number] {
   const boxes: Rect[] = [house.site.footprint];
   for (const f of floors) {
-    if (f.boxOut) boxes.push(f.boxOut);
-    else for (const w of f.bim.walls) boxes.push(w.rect);
+    for (const r of f.boxOut ? [f.boxOut] : f.bim.walls.map((w) => w.rect)) boxes.push(boxOnSite(f.frame, r));
   }
   for (const it of house.site.outdoor ?? []) {
     const b = itemBox(it as Obj);
@@ -424,7 +425,8 @@ export function makeTwin(house: House, floors: FloorBuild[],
       twin.devices.push(d);
     });
     const building = house.floors.find((h) => h.id === f.key)?.building;
-    twin.floors[f.key] = { name: floorName(house, f.key), z: f.z, ...(building ? { building } : {}) };   // #597, additive
+    // #597 building, #603 frame (both additive): positions on a framed floor stay in the building's own metres
+    twin.floors[f.key] = { name: floorName(house, f.key), z: f.z, ...(building ? { building } : {}), ...(f.frame ? { frame: { at: f.frame.at, rot: f.frame.rot } } : {}) };
     if (f.bim.buildup?.length) (twin.floors[f.key] as Obj).buildup = twinBuildup(f.bim.buildup);   // #37, additive
     for (const k of ['rooms', 'motion', 'leaks', 'power'] as const)
       for (const x of f.twin[k]) twin[k].push({ ...x, floor: f.key });

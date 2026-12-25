@@ -6,7 +6,7 @@ import { ArrangeMenu } from './arrange-menu.ts';
 import type { Draft, Editor } from './editor.ts';
 import { menuPreview } from './menu-preview.ts';
 import { hideDraft } from './removal.ts';
-import { keyText } from './shortcuts.ts';
+import { keyText, written } from './shortcuts.ts';
 import { wallActions } from './tool-wall-edit.ts';
 import { exitRoom, isolatedRoom } from './room-view.ts';
 import * as actions from './selection-actions.ts';
@@ -129,7 +129,7 @@ export class SelectionBar {
   items(): { name: string; label: string; key: string; on: boolean }[] {
     const ed = this.ed;
     const item = (label: string, name: string, on = true) =>
-      ({ name, label, key: ({ next: 'Alt-click', box: 'Shift-drag' } as Record<string, string>)[name] ?? keyText(`sel:${name}`), on });
+      ({ name, label, key: ({ next: `${written('Alt')}-click`, box: `${written('Shift')}-drag` } as Record<string, string>)[name] ?? keyText(`sel:${name}`), on });
     return [item(t('All of this type'), 'type'), item(t('Everything in this room'), 'room', !!ed.selection && !!actions.selectionRoom(ed)),
       item(t('Add with a box'), 'box', ed.vp.mode === 'plan'), item(t('Next object underneath'), 'next', !!this.last),
       item(t('Hide'), 'hide'), item(t('Show only this'), 'isolate'), item(ed.selection && actions.allLocked(ed) ? t('Unlock') : t('Lock'), 'lock'),

@@ -3,6 +3,7 @@
 // is upgraded without losing a draft; no list where the browser has no file handles.
 // Folders are real handles from the browser's private file system; the picker hands one out by name.
 // bun test/browser/recent.ts (installed Chrome or CHROME_PATH). Screenshots go to KEEP_PNG when set.
+import { answerAsks } from './ask.ts';
 import { strict as assert } from 'node:assert';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -183,7 +184,7 @@ try {
   // a draft made on another version of the file is not offered, and stays in the list
   await edit(page, 'Unsaved');
   await write(page, 'Cottage.hstudio/house.yaml', saved.replace('Edited', 'Changed elsewhere'));
-  page.once('dialog', (d) => void d.accept());       // discard the changes to this house
+  await answerAsks(page);                            // discard the changes to this house
   await openFolder(page, 'Cottage.hstudio');
   await page.waitForFunction(() => (window as any).studio.ed.raw.house === 'Changed elsewhere');
   await ready(page);
@@ -239,6 +240,7 @@ try {
   await shot(page, 'phone-dark-offer');
   const box = (await page.locator('#draft-offer').boundingBox())!;
   assert.ok(box.x >= 0 && box.x + box.width <= 375, 'the offer fits the phone');
+  assert.ok(box.height <= 56, `the offer is one row on a phone, not ${box.height} px (#610)`);
   assert.ok(box.y + box.height <= (await page.locator('#viewport').boundingBox())!.y + 1, 'the offer covers none of the view');
   await page.click('#draft-offer button:not(.primary)');
   await page.click('#file-button');

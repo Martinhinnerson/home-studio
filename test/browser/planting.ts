@@ -198,15 +198,16 @@ try {
   const view = () => phone.page.evaluate(() => { const { vp } = (window as any).studio; return [...vp.toScreen([0, 0, 0])] as number[]; });
   const still = await view();
   await phone.page.screenshot({ path: join(shots, 'phone-tool-sv.png') });
-  // the option box folds by hand (#454), and steps off the plan while a stroke is painted
+  // the option bar is one row by itself (#577, before that a fold button #454), and steps off the plan while a stroke is painted
   const box = phone.page.locator('#context-bar'), height = async () => (await box.boundingBox())!.height;
-  const open390 = await height();
-  await phone.page.locator('#plant-fold').tap();
-  assert.equal(await phone.page.locator('#plant-fold').getAttribute('aria-expanded'), 'false');
-  assert.ok(await phone.page.locator('#plant-kind').isHidden() && await height() < open390, `folded: ${await height()} < ${open390}`);
-  await phone.page.screenshot({ path: join(shots, 'phone-folded-sv.png') });
-  await phone.page.locator('#plant-fold').tap();
-  assert.ok(await phone.page.locator('#plant-kind').isVisible());
+  assert.ok(await phone.page.locator('#plant-fold').isHidden(), 'no second way to fold');
+  const low = await height();
+  assert.ok(low <= 104, `one row and the step: ${low}`);
+  await phone.page.locator('#bar-more').tap();
+  assert.ok(await height() > low, `all options: ${await height()} > ${low}`);
+  await phone.page.screenshot({ path: join(shots, 'phone-all-options-sv.png') });
+  await phone.page.locator('#bar-more').tap();
+  assert.equal(await height(), low);
   const from = await phone.at(-6, 14), to = await phone.at(6, 14);
   const hold = (type: string, p?: [number, number]) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: p ? [{ x: p[0], y: p[1] }] : [] });
   await hold('touchStart', from);

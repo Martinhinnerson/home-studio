@@ -13,6 +13,7 @@ import { rawRoofs, roofAt, roofRef, roofsPath } from '../core/roof-level.ts';
 import { inherited, summarize } from '../core/inherit.ts';
 import { mark } from './inherited-field.ts';
 import { roofPick } from './plan-roof.ts';
+import { frameKey } from '../core/frame.ts';
 import { bayOutline, eavesOf, hipFaces, hipLines } from '../geom/roof-outline.ts';
 import { outerBox } from '../geom/site.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
@@ -146,14 +147,21 @@ export class RoofTool extends Tool {
   /** Roof i's place in the file, as commands and selections name it. */
   private ref(i: number): string { return roofRef(this.house!, i); }
   /** The floor a new roof rests on. */
-  private get restsOn(): string { return this.vp.roof && this.on && this.house?.floors.some((f) => f.id === this.on) ? this.on : this.floorId; }
+  private get restsOn(): string {
+    if (this.vp.roof && this.vp.placedAs) {           // a turned building's roofs go on its own floors (#603)
+      const own = this.house?.floors.filter((f) => f.building === this.vp.roofBuilding) ?? [];
+      const f = own.find((x) => x.id === this.on) ?? own.sort((a, b) => b.z - a.z)[0];
+      if (f) return f.id;
+    }
+    return this.vp.roof && this.on && this.house?.floors.some((f) => f.id === this.on) ? this.on : this.floorId;
+  }
   /** The level of the floor a roof rests on. */
   private base(info: RoofInfo): number { return this.house?.floors.find((f) => f.id === info.floor)?.z ?? this.fz; }
   /** The roofs on the viewed floor with what they come to (on the roof level: all of them). */
   private roofsHere(): { i: number; roof: Roof; info: RoofInfo }[] {
     const h = this.house;
     if (!h) return [];
-    return h.site.roofs.map((roof, i) => ({ i, roof, info: roofInfo(h, i)! })).filter((x) => x.info && (this.vp.roof || x.info.floor === this.floorId));
+    return h.site.roofs.map((roof, i) => ({ i, roof, info: roofInfo(h, i)! })).filter((x) => x.info && (this.vp.roof ? frameKey(h.floors.find((f) => f.id === x.info.floor) ?? {}) === frameKey({ frame: this.vp.placedAs }) : x.info.floor === this.floorId));
   }
   private z(): number { return this.vp.mode === 'plan' ? this.fz + 0.05 : this.fz; }
   private flat(p: P3): P3 { return this.vp.mode === 'plan' ? [p[0], p[1], this.fz + 0.05] : p; }
@@ -350,7 +358,7 @@ export class RoofTool extends Tool {
   click(ev: PointerEvent): void {
     if (this.vp.roof && this.mode !== 'outline') {      // the roof level: take the roof, dormer or roof window itself
       const p = this.vp.mode === 'plan' ? this.vp.floorPoint(ev) : null;
-      const src = this.vp.mode === 'plan' ? p && this.house && roofPick(this.house, [p[0], p[1]]) : String(this.ed.pickSelection(ev)?.src ?? '');
+      const src = this.vp.mode === 'plan' ? p && this.house && roofPick(this.house, [p[0], p[1]], this.vp.placedAs) : String(this.ed.pickSelection(ev)?.src ?? '');
       if (src) { this.ed.select(this.ed.selectionFrom({ src })); return; }
       if (this.vp.mode !== 'plan') return;
     }

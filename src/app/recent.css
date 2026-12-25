@@ -60,5 +60,15 @@
 :is(#draft-offer, #disk-offer) p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 :is(#draft-offer, #disk-offer) .draft-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 :is(#draft-offer, #disk-offer) .primary { background: var(--btn-on); color: var(--on-accent); }
+.draft-when { display: none; }
+/* on a phone the draft card is one low row (#610): the sentence is still read out */
+@media (max-width: 520px) {
+  #draft-offer { flex-wrap: nowrap; gap: 8px; padding: 5px 8px 5px 14px; }
+  #draft-offer > div:first-child { flex: 1 1 0; line-height: 1.25; }
+  #draft-offer strong, #draft-offer .draft-when { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+  #draft-offer .draft-when { color: var(--muted); font-size: 12px; }
+  #draft-offer p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #draft-offer .draft-acts { flex: none; flex-wrap: nowrap; }
+}
 #disk-offer ul { margin: 4px 0; padding-left: 18px; font-size: 13px; max-height: 30vh; overflow: auto; }
 #disk-offer summary { cursor: pointer; font-size: 13px; }

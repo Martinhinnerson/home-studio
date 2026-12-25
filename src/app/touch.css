@@ -1,7 +1,7 @@
 /* Phone, tablet and touch (#219). Loaded last. Desktop with a mouse is untouched: the sheet rules are for
    narrow screens, the sizes for coarse pointers. */
 
-#sheet-handle { display: none; }
+#sheet-handle, #sheet-line, #display-toggle, #bar-more { display: none; }
 
 @media (max-width: 820px) {
   /* the sheet's small height is its row; taller, it grows up over the view (phone-sheet.ts sets --sheet-cover) */
@@ -23,6 +23,69 @@
   main:has(#sheet-handle:not([hidden])) #viewport :is(#context-bar, #nav, #floor-chip, #display-options, #floors.open) { margin-bottom: 14px; }
 }
 
+/* A sheet on a touch screen (#577), phone or upright tablet: its lowest height is one line (the handle, then
+   the tabs or the name of what is selected), so the drawing has the screen. */
+@media (max-width: 820px) and (pointer: coarse) {
+  main { --sheet-base: 62px; }
+  main > #panel, main > #chat { padding-top: 20px; overflow: hidden; }
+  main.sheet-low #panel-body, main.sheet-named #panel-head { display: none; }
+  main.sheet-low #panel-head { border-bottom: 0; }
+  main.sheet-named #sheet-line { display: block; flex: none; height: 40px; padding: 0 16px; border: 0; background: none; font-weight: 600; line-height: 40px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #fits { z-index: 11; }                    /* its card at the foot is over the sheet, however high that is */
+  /* "Place devices" takes the same three heights as the rest */
+  main:has(#panel.guiding) { grid-template-rows: minmax(0, 1fr) var(--sheet-base) 58px; }
+}
+
+/* A small touch screen (#577): the drawing is what you see. Along the view's head: the view buttons, the floor
+   and the view options. Along its foot: one row of the tool's options, and Fit. */
+@media (max-width: 520px) and (pointer: coarse) {
+  #viewport #views { left: 8px; top: 8px; }
+  #viewport #views .views-rule { margin-inline: 1px; }
+  #viewport #floor-chip:not([hidden]) { left: auto !important; right: 60px; top: 8px; bottom: auto !important; max-width: calc(100% - 216px); translate: none !important; margin: 0 !important; }
+  #viewport #floor-chip :is(#floor-up, #floor-down) { display: none; }
+  #floor-current { min-width: 0; }
+  #viewport #floors.open:not(:empty) { left: auto; right: 8px; top: 60px; bottom: auto !important; max-width: calc(100% - 16px); max-height: calc(100% - 130px); translate: none !important; margin: 0 !important; }
+  #viewport #display-toggle { display: flex; position: absolute; z-index: 3; top: 8px; right: 8px; width: 48px; height: 48px; padding: 0; align-items: center; justify-content: center;
+    background: var(--panel); border: 0; border-radius: 14px; box-shadow: 0 3px 14px #242b2317, 0 1px 3px #242b230d; }
+  #viewport #display-toggle[aria-expanded=true] { background: var(--soft); }
+  .rendering #viewport #display-toggle, .no-house #viewport #display-toggle { display: none; }
+  #viewport #display-options:not(.open) { display: none; }
+  #viewport #display-options.open { top: 60px; bottom: auto !important; right: 8px; translate: none !important; margin: 0 !important; z-index: 8; }
+  #viewport #display-options.open #xray { position: static; box-shadow: none; }
+  /* the layers menu opens beside the column, within the view */
+  #viewport #display-options .show-menu { position: fixed; top: 8px; bottom: auto; left: 8px; right: 64px; width: auto; max-height: calc(100cqh - 24px); }
+  #viewport #tool-options #plant-fold { display: none; }               /* the one-row bar is the fold */
+  #viewport .north-needle, #viewport .site-building-bar { top: 64px; }          /* under the head's controls */
+  /* two fingers zoom */
+  #nav :is(#zoom-in, #zoom-out) { display: none; }
+  #viewport #nav { right: 8px; bottom: 10px; }
+
+  /* the option bar: one row, the rest behind the button at its end */
+  #viewport #context-bar:not([data-tool=underlay]):not([data-tool=wall-edit]) { left: 8px; right: 62px; width: auto; max-width: none; transform: none; bottom: 10px; box-sizing: border-box;
+    display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 12px 8px; padding: 4px 6px; max-height: 50px; overflow: hidden; }
+  #viewport #context-bar:not([data-tool=underlay]):not([data-tool=wall-edit]):has(#drawing-guide:not([hidden])):not(.all) { max-height: 102px; }
+  #viewport #context-bar:not([data-tool=underlay]):not([data-tool=wall-edit]).all { max-height: max(150px, calc((100cqh - var(--sheet-cover, 0px)) / 2)); overflow-y: auto; gap: 6px 8px; }
+  #viewport #context-bar.has-more { padding-right: 50px !important; }
+  #context-bar.has-more #bar-more { display: flex; position: absolute; right: 4px; top: 4px; width: 40px; height: 40px; min-width: 40px; padding: 0; align-items: center; justify-content: center; }
+  #viewport #context-bar:not([data-tool=underlay]):not([data-tool=wall-edit]) #tool-options { display: contents; }
+  #viewport #context-bar > * { flex: none; }
+  #context-bar > :is(#ctx-tool, button, #wall-actions) { min-height: 40px; }
+  #context-bar #ctx-sel { display: none; }                               /* the sheet names what is selected */
+  #viewport #context-bar:has(#selection-button:not([hidden])) #ctx-tool { display: none; }
+  #viewport #context-bar:not([data-tool=underlay]) .seg.chips { flex: 1 1 130px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+  #viewport #context-bar.all .seg.chips { flex: 1 1 100%; flex-wrap: wrap; mask-image: none; }
+  #viewport #context-bar .seg.chips button { flex: none; }
+  /* a tool without options needs no row for its name while it says what to do */
+  #viewport #context-bar:has(#drawing-guide:not([hidden])):not(:has(#tool-options > *)) #ctx-tool { display: none; }
+  /* drawing: the step, Finish and Cancel first, so they are never the part that is cut */
+  #viewport #context-bar:not([data-tool=underlay]):not([data-tool=wall-edit]) #drawing-guide:not([hidden]) { order: -1; flex: 1 1 100%; position: static; margin: 0; padding: 0; gap: 6px; min-height: 40px; }
+  #context-bar #drawing-guide button:disabled { display: none; }
+  /* with Select, or a tool with nothing but its name, it is only as wide as what it holds */
+  #viewport #context-bar:is([data-tool=select], :not(:has(#tool-options > *, #drawing-guide:not([hidden])))):not([data-tool=underlay]):not([data-tool=wall-edit]) { right: auto; width: fit-content; max-width: calc(100% - 70px); }
+  /* select with nothing selected has no options: no bar */
+  #viewport #context-bar[data-tool=select]:not(:has(> button:not([hidden]):not(#bar-more), #tool-options > :not([hidden]), #drawing-guide:not([hidden]), #hint.error, #hint.warning)) { display: none; }
+}
+
 /* phones: a tool's options never take more than a third of the view; the rest scrolls */
 @media (max-width: 520px) {
   #viewport #context-bar, #viewport #context-bar[data-tool] { max-height: max(104px, calc((100cqh - var(--sheet-cover, 0px)) / 3)); overflow-y: auto; }
@@ -40,6 +103,33 @@
   /* with a mode running there are only its few controls: they stack and are all in sight */
   #context-bar .underlay-options[data-mode] { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
   #context-bar .underlay-options[data-mode] > :is(button, label) { max-width: none; width: auto; }
+}
+
+/* where the row above applies, the head's controls stay over a half sheet */
+@media (max-width: 520px) and (pointer: coarse) {
+  main:has(#sheet-handle:not([hidden])[data-size=half]) #viewport :is(#display-options, #floor-chip) { visibility: visible; }
+}
+
+/* a phone's top bar (#577): every button on screen, Save among them while there is something to save */
+@media (pointer: coarse) and (max-width: 520px) {
+  #toolbar { gap: 1px; padding-inline: 4px; }
+  #toolbar :is(.brand, .sep, #help-button) { display: none; }          /* the shortcut list is in Settings */
+  #toolbar #save { padding-inline: 8px; flex: none; }
+  #file-button .txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* the icon; the name is still read out */
+  #toolbar .spacer { flex: 1 1 0; min-width: 0; }
+  #tasks-button { position: relative; }
+  #tasks-button .task-count { position: absolute; top: 0; right: 0; font-size: 9px; padding: 0 4px; }
+  #toolbar #host-actions { min-width: 0; }
+  #toolbar .ha-host { margin-left: 0 !important; gap: 2px !important; }
+  #toolbar .ha-host-status { display: none; }                          /* what matters of it is also a message */
+  /* the tool row: names whole, each button as wide as its name needs */
+  #tools button { flex: 1 1 0; min-width: max-content; }
+  #tools button .txt { overflow: visible; max-width: none; }
+}
+
+/* no keyboard: no shortcut letters */
+@media (hover: none) and (pointer: coarse) {
+  :is(.menu, [role=menu], [role=listbox], #panel, #context-bar) kbd, #tools button .k { display: none !important; }
 }
 
 /* finger and pen: 40 px targets for what inspecting, measuring, placing and reviewing use */

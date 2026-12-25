@@ -18,8 +18,8 @@ const browser = await chromium.launch({
 });
 try {
   const errors: string[] = [];
-  const open = async (width: number, height: number, language = 'en') => {
-    const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 500 });
+  const open = async (width: number, height: number, language = 'en', hasTouch = width < 500) => {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch });
     await context.addInitScript((l) => localStorage.setItem('home-studio:language', l), language);
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
@@ -179,16 +179,28 @@ try {
   await phone.locator('#floors button', { hasText: 'Cottage 1' }).click();
   await phone.waitForFunction(() => (window as any).studio.vp.floors[(window as any).studio.vp.floor].id === 'cottage1');
   assert.equal(await chip.getAttribute('aria-label'), 'Våning: Cottage · Cottage 1');
-  await phone.click('#floor-down');
+  // a small touch screen has the list alone (#577); it goes to the site and to the cottage's roof too
+  assert.equal(await phone.locator('#floor-down').isVisible(), false);
+  await chip.click();
+  await phone.locator('#floors [data-site]').click();
   await phone.waitForFunction(() => (window as any).studio.vp.site);
-  assert(await phone.locator('#floor-down').isDisabled());
-  await phone.click('#floor-up');
-  await phone.waitForFunction(() => !(window as any).studio.vp.site && (window as any).studio.vp.floors[(window as any).studio.vp.floor].id === 'cottage1');
-  await phone.click('#floor-up');
-  await phone.click('#floor-up');
-  await phone.waitForFunction(() => (window as any).studio.vp.roof && (window as any).studio.vp.roofBuilding === 'Cottage');
-  assert(await phone.locator('#floor-up').isDisabled(), 'the roof is the top');
-  await phone.screenshot({ path: join(shots, 'roof-390.png') });
+  await phone.context().close();
+
+  // a narrow window with a mouse keeps the steps up and down, inside the building
+  const narrow = await open(390, 844, 'sv', false);
+  await narrow.click('#floor-current');
+  await narrow.locator('#floors button', { hasText: 'Cottage 1' }).click();
+  await narrow.waitForFunction(() => (window as any).studio.vp.floors[(window as any).studio.vp.floor].id === 'cottage1');
+  await narrow.click('#floor-down');
+  await narrow.waitForFunction(() => (window as any).studio.vp.site);
+  assert(await narrow.locator('#floor-down').isDisabled());
+  await narrow.click('#floor-up');
+  await narrow.waitForFunction(() => !(window as any).studio.vp.site && (window as any).studio.vp.floors[(window as any).studio.vp.floor].id === 'cottage1');
+  await narrow.click('#floor-up');
+  await narrow.click('#floor-up');
+  await narrow.waitForFunction(() => (window as any).studio.vp.roof && (window as any).studio.vp.roofBuilding === 'Cottage');
+  assert(await narrow.locator('#floor-up').isDisabled(), 'the roof is the top');
+  await narrow.screenshot({ path: join(shots, 'roof-390.png') });
 
   assert.deepEqual(errors, []);
   console.log('building-floors: ok');

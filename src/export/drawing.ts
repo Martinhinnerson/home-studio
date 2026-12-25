@@ -6,6 +6,7 @@
 // north up: y north). Pure: no file system, no DOM; the CLI (src/cli/drawing.ts) and the editor
 // (src/app/drawing-export.ts) call it. Tested in test/export-drawing.test.ts.
 
+import { floorTitle } from '../core/outbuild.ts';
 import { arcFrame, arcPoint } from '../geom/arc.ts';
 import { feetInches as feetInchesPlain, showArea } from '../core/display-units.ts';
 import { leafHeight } from '../geom/openings.ts';
@@ -316,7 +317,7 @@ export function measurementList(house: House, floor?: string): MeasureRow[] {
   if (floor && floor !== 'site' && !floors.length) throw Error(`No floor '${floor}'; floors: ${house.floors.map((f) => f.id).join(', ')}`);
   for (const f of floors) {
     const lines = wallLinesFromWalls(f.walls), ops = planOpenings(f.walls, lines), codes = openingCodes(f, letters.get(f.id)!, ops);
-    const base = { floor: f.id, floorName: f.name || f.id };
+    const base = { floor: f.id, floorName: floorTitle(f) };
     for (const op of ops) {
       const code = codes.get(`${op.wall}:${op.index}`);
       if (!code) continue;
@@ -580,7 +581,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   const floor = site ? undefined : opts.floor ? house.floors.find((f) => f.id === opts.floor) : house.floors[0];
   if (!site && !floor) throw Error(`No floor '${opts.floor}'; floors: ${house.floors.map((f) => f.id).join(', ')}, site`);
   const elec = !site && !!opts.electrical;
-  const floorName = site ? 'Site plan' : (floor!.name || floor!.id) + (elec ? ' · Electrical' : '');
+  const floorName = site ? 'Site plan' : floorTitle(floor!) + (elec ? ' · Electrical' : '');
   const title = opts.title ?? (house.name || 'House');
 
   // what has to fit, metres, and the room the chains take round it, mm
@@ -989,7 +990,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     if (layers.has('north')) {
       S.push('<g data-layer="north">');
       // true north on the sheet: up is the plan's +y, which points site.geo's bearing east of north (#406)
-      const north = house.site.geo?.north ?? 0, a = -north * Math.PI / 180;
+      const north = Math.round(((house.site.geo?.north ?? 0) - (floor?.frame?.rot ?? 0)) * 100) / 100, a = -north * Math.PI / 180;
       const turn = north ? ` transform="rotate(${f2(-north)} ${nx} ${by + 1})"` : '';
       S.push(`<g data-north=""${turn}><circle cx="${nx}" cy="${by + 1}" r="5.5" fill="none" stroke="${INK}" stroke-width=".25"/>` +
       `<path d="M${nx} ${by - 5.5} L${nx + 2.6} ${by + 4} L${nx} ${by + 2.4} L${nx - 2.6} ${by + 4} Z" fill="${INK}"/></g>`);

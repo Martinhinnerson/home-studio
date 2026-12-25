@@ -3,12 +3,16 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
 import { areaRaw, displayUnits, lenRaw, lenText, rangeText, showLength, showVolume, volRaw } from '../core/display-units.ts';
-import { analyseFoundation, compareFoundations, FOUNDATION_TYPES, type FoundationReport, type FoundationType } from '../geom/foundation.ts';
+import { buildings } from '../core/outbuild.ts';
+import { toSite } from '../core/frame.ts';
+import type { P2 } from '../core/spec.ts';
+import type { Surface } from '../geom/cut-fill.ts';
+import { analyseFoundation, buildingAlone, compareFoundations, FOUNDATION_TYPES, type FoundationReport, type FoundationType } from '../geom/foundation.ts';
 
-const HELP = `usage: home-studio foundation <house.yaml> [--compare slab,piers] [--json]
+const HELP = `usage: home-studio foundation <house.yaml> [--building NAME] [--compare slab,piers] [--json]
 How the house meets the solved ground under its footprint (the house's \`foundation:\`, default slab): exposed foundation height
 round the perimeter, cut and fill, door thresholds against the ground outside (level, step, stairs, buried), piers, and ground above
-the floor inside the footprint (needs excavation). --compare lists strategies (${FOUNDATION_TYPES.join(', ')}) side by side. Read-only.`;
+the floor inside the footprint (needs excavation). --compare lists strategies (${FOUNDATION_TYPES.join(', ')}) side by side. --building looks at a detached building instead of the main house, from a slab. Read-only.`;
 
 /** A bare number in metres / cubic metres (no unit word), or the length / volume with its unit in the others. */
 const lenOnly = (m: number) => (displayUnits() !== 'm' ? showLength(m) : String(m));
@@ -29,12 +33,13 @@ function show(r: FoundationReport): string[] {
 }
 
 export function runFoundation(argv: string[]): number {
-  const pos: string[] = []; let json = false, compare: string | null = null;
+  const pos: string[] = []; let json = false, compare: string | null = null, building: string | null = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') json = true;
     else if (a === '--help' || a === '-h') { console.log(HELP); return 0; }
     else if (a === '--compare') compare = argv[++i] ?? '';
+    else if (a === '--building') building = argv[++i] ?? '';
     else pos.push(a);
   }
   if (pos.length !== 1) { console.error(HELP); return 1; }
@@ -42,18 +47,26 @@ export function runFoundation(argv: string[]): number {
     const path = resolve(pos[0]);
     const l = loadHouse(readFileSync(path, 'utf8'), { dir: dirname(path), lenient: true });
     if (l.problems.length) throw new Error(`${pos[0]}: ${problemText(l.problems)}`);
+    let house = l.house, ground: Surface | undefined, place = (p: P2): P2 => p;
+    if (building !== null) {
+      const names = [...buildings(l.house.floors).keys()], name = names.find((n) => n.toLowerCase() === building!.toLowerCase());
+      if (!name) { console.error(`no building '${building}'; buildings: ${names.join(', ') || 'none'}`); return 2; }
+      const b = buildingAlone(l.house, name);
+      house = b.house; ground = b.ground; place = (p) => toSite(b.frame, p);
+    }
+    const what = building === null ? 'house' : 'building', placed = (r: FoundationReport) => ({ ...r, doors: r.doors.map((d) => ({ ...d, at: place(d.at) })) });
     if (compare !== null) {
       const types = compare.split(',').map((s) => s.trim()).filter(Boolean);
       const bad = types.filter((t) => !(FOUNDATION_TYPES as string[]).includes(t));
       if (bad.length || types.length < 1) { console.error(`--compare takes strategies from ${FOUNDATION_TYPES.join(', ')}`); return 1; }
-      const c = compareFoundations(l.house, types as FoundationType[]);
-      if (!c) { console.error('the house has no outer walls to put a foundation under'); return 2; }
-      if (json) console.log(JSON.stringify(c.rows, null, 2)); else { console.log(c.table); for (const r of c.rows) for (const w of r.warnings) console.log(`! ${r.type}: ${w}`); }
+      const c = compareFoundations(house, types as FoundationType[], ground);
+      if (!c) { console.error(`the ${what} has no outer walls to put a foundation under`); return 2; }
+      if (json) console.log(JSON.stringify(c.rows.map(placed), null, 2)); else { console.log(c.table); for (const r of c.rows) for (const w of r.warnings) console.log(`! ${r.type}: ${w}`); }
       return 0;
     }
-    const r = analyseFoundation(l.house);
-    if (!r) { console.error('the house has no outer walls to put a foundation under'); return 2; }
-    if (json) console.log(JSON.stringify(r, null, 2)); else console.log(show(r).join('\n'));
+    const r = analyseFoundation(house, undefined, ground);
+    if (!r) { console.error(`the ${what} has no outer walls to put a foundation under`); return 2; }
+    if (json) console.log(JSON.stringify(placed(r), null, 2)); else console.log(show(r).join('\n'));
     return 0;
   } catch (e) { console.error(e instanceof Error ? e.message : String(e)); return 2; }
 }

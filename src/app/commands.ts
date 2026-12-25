@@ -71,6 +71,7 @@ export type EditCommand = Base & (
   | { op: 'item.set'; id: string; at?: Pt; rot?: number | null; z?: Len | null; size?: Len[] | null; material?: string | null; name?: string | null; entity?: string | null; drop_refs?: boolean; [style: string]: unknown }
   | { op: 'house.init'; name: string; language?: 'en' | 'sv'; defaults?: Record<string, unknown> }
   | { op: 'house.set'; name?: string; language?: 'en' | 'sv' | null; defaults?: Record<string, unknown> | null }
+  | { op: 'inspect.ignore'; key: string; on?: boolean }
   | { op: 'floor.set'; floor: string; [setting: string]: unknown }
   | { op: 'site.set'; [setting: string]: unknown }
   | { op: 'foundation.set'; [setting: string]: unknown }
@@ -129,7 +130,7 @@ export type EditCommand = Base & (
   | { op: 'material.replace'; from: unknown; to: string; scope?: unknown; surfaces?: unknown; preview?: boolean }
   | { op: 'material.favourite'; id: string; on?: boolean }
   | modelOps.ModelCommand
-  | { op: 'building.add' | 'building.set' | 'building.delete' | 'building.settle' | 'building.pad' | 'building.move' | 'building.copy' | 'building.turn'; building?: string | null; [field: string]: unknown }
+  | { op: 'building.add' | 'building.set' | 'building.delete' | 'building.settle' | 'building.pad' | 'building.move' | 'building.copy' | 'building.turn' | 'building.place'; building?: string | null; [field: string]: unknown }
   | { op: 'canopy.add' | 'canopy.set'; roof?: string; [field: string]: unknown }
   | { op: 'ramp.add' | 'ramp.set' | 'ramp.delete'; ramp?: string; [field: string]: unknown }
   | { op: 'planting.add' | 'planting.set' | 'planting.erase' | 'planting.override' | 'planting.delete'; [field: string]: unknown }
@@ -153,6 +154,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'item.set', fields: ['id', ...itemOps.ITEM_SET_FIELDS, 'drop_refs', 'ha'], summary: 'ha "none": no Home Assistant entity (null removes); change furniture or a garden thing: model (its size comes with it; null removes), at, rot, z, size, material, name, entity and the style keys; null removes a key (removing its entity needs drop_refs). A rename changes a derived uid', example: '{"op":"item.set","id":"ground:sofa:sofa","size":[2.4,1,0.8],"material":"#336699"}' },
   { op: 'house.init', fields: ['name', 'language', 'defaults'], summary: 'start an empty file, optionally with its language (en|sv) and defaults', example: '{"op":"house.init","name":"Cabin","language":"sv","defaults":{"height":2.4}}' },
   { op: 'house.set', fields: ['name', 'language', 'defaults'], summary: 'rename the house, set its language (renames element ids) or defaults (merged; null removes a key)', example: '{"op":"house.set","defaults":{"cut":"1.1 m","furniture":"simple"}}' },
+  { op: 'inspect.ignore', fields: ['key', 'on'], summary: 'leave a finding of the tour out from now on, by its key, ref, place or detector; on false brings it back', example: '{"op":"inspect.ignore","key":"placement:sofa:outside"}' },
   { op: 'floor.set', fields: ['floor', ...Object.keys(settings.FLOOR_FIELDS)], summary: 'set a floor\'s name, z, height, facade (material, #rrggbb or false), facade_from (plinth start), cut, ceiling (knee height or {knee, slope, across, from, to, flat}), buildup (layers [{name, thickness, material}] top-down), buildup_zones ([{name, rect or points, buildup}]) and wall/door/window defaults; null removes a key', example: '{"op":"floor.set","floor":"ground","facade":"brick","facade_from":"1.8 m","ceiling":{"knee":0.85}}' },
   { op: 'grid.set', fields: [...settings.GRID_KEYS], summary: 'the main fuse box for the power-flow overlay: sensor (entity), at [x,y,z], floor, street, entry; null removes a key', example: '{"op":"grid.set","sensor":"sensor.grid_power","at":[2,1,1.4],"floor":"basement"}' },
   { op: 'car.set', fields: ['name', 'charger_mode', 'presence', 'windows', 'doors', 'label', 'cable', 'floor'], summary: 'extra data of the car device: name, charger_mode, presence, windows, doors, label [x,y,z], cable [[x,y,z],...], floor; null removes a key', example: '{"op":"car.set","name":"Car","presence":"device_tracker.car","cable":[[1,2,1],[3,2,0.5]]}' },
@@ -494,6 +496,7 @@ class Run {
       }
       case 'grid.set': case 'car.set': case 'twin.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, settings.setViewerData(doc, c.op.slice(0, -4) as 'grid' | 'car' | 'twin', fields)); }
       case 'house.set': return push(c.op, settings.setHouse(doc, { name: c.name, language: c.language, defaults: c.defaults }));
+      case 'inspect.ignore': return push(c.op, settings.setIgnore(doc, c.key, c.on));
       case 'floor.set': { const { op: _o, as: _a, floor, ...fields } = c; return push(c.op, settings.setFloor(doc, this.str(floor, 'floor'), fields)); }
       case 'site.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, settings.setSite(doc, fields)); }
       case 'foundation.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, foundationOps.setFoundation(doc, fields)); }
@@ -829,7 +832,7 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
-      case 'building.move': case 'building.copy': case 'building.turn': {   // #601
+      case 'building.move': case 'building.copy': case 'building.turn': case 'building.place': {   // #601
         const r = shiftCommand(doc, c as { op: string }, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
         this.frames.push(...r.frames);

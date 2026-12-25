@@ -77,6 +77,7 @@ export const WORDS: Record<string, string> = {
   'auto-half-walls': 'auto half walls|cutaway|halva väggar',
   surroundings: 'surroundings|context|omgivning',
   realistic: 'realistic|sun shadows|realistisk|sol skuggor',
+  walk: 'walk|first person|eye height|game|walkthrough|gå|promenad|ögonhöjd',
   drawing: 'drawing|drawn plan|ritning',
   grid: 'grid|rutnät',
   missing: 'unbound lights|unlinked lamps|lights without link|not linked to home assistant|missing links|lampor utan koppling|lampor utan home assistant|okopplade lampor|saknade kopplingar',
@@ -156,6 +157,7 @@ export const WORDS: Record<string, string> = {
   snap: 'snap step|grid snapping|fästsprång|snappning',
   'ambient-occlusion': 'ambient occlusion|render quality|omgivningsocklusion',
   'drag-any': 'drag without selecting|dra utan att markera',
+  'dark-canvas': 'dark drawing area|dark canvas|dark plan|mörk ritning|mörk ritytta',
   'reset-panel-layout': 'reset panel layout|återställ panellayout',
   example: 'open example|öppna exempel',
 };
@@ -172,12 +174,8 @@ const SELECTION: [string, string][] = [
 ];
 
 const LOCKED = msg('Locked. Unlock it to change it.');
-const mac = () => /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 /** A shortcut of shortcuts.ts as this computer writes it; `n`: which half of a shared row ("Undo · Redo"). */
-const key = (id: string, n = 0): string => {
-  const k = keyText(id).split(' · ')[n] ?? '';
-  return mac() ? k.replace(/Ctrl /g, '⌘ ') : k;
-};
+const key = (id: string, n = 0): string => keyText(id).split(' · ')[n] ?? '';
 const all = <T extends HTMLElement = HTMLElement>(s: string): T[] => [...document.querySelectorAll<T>(s)];
 const one = <T extends HTMLElement = HTMLElement>(s: string): T | null => document.querySelector<T>(s);
 /** A control's own words, already in the chosen language. */
@@ -225,6 +223,8 @@ export function commandList(deps: CommandDeps): Command[] {
     const b = one<HTMLButtonElement>(`#${id}`)!;
     add(id, t('View'), name(b), () => b.click(), { key: key(shortcut), reason: noHouse || (b.hidden ? t('No other view to go to') : '') });
   }
+  const walk = one<HTMLButtonElement>('#walk');
+  if (walk) add('walk', t('View'), t('Walk'), () => walk.click(), { words: `Walk|${WORDS.walk}`, reason: noHouse });
   const views = one('#views-button');
   if (views) add('saved-views', t('View'), name(views), () => views.click(), { reason: noHouse });
   for (const [id, sel, shortcut] of [['whole', '#whole', 'whole'], ['auto-half-walls', '#auto-half-walls', ''], ['surroundings', '#site', 'surroundings'],
@@ -325,7 +325,7 @@ export function commandList(deps: CommandDeps): Command[] {
       add(id, t('Settings'), t(label, { name: o.textContent!.trim() }), choose(select!, o.value), { words: `${o.textContent}|${WORDS[id] ?? WORDS[prefix] ?? ''}` });
     }
   }
-  for (const id of ['ambient-occlusion', 'drag-any']) {
+  for (const id of ['ambient-occlusion', 'drag-any', 'dark-canvas']) {
     const box = one<HTMLInputElement>(`#${id}`)!, label = name(box.parentElement!);
     add(id, t('Settings'), t('Turn on or off: {name}', { name: label }), () => box.click(), { words: `${label}|${WORDS[id]}`, reason: box.disabled ? t('(3D views only)') : '' });
   }

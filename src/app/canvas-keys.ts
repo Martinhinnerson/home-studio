@@ -13,6 +13,7 @@ import { byRef } from './selection-actions.ts';
 import { visibleObjects } from './selection-draw.ts';
 import { refOf, roomUnder, type P } from './selection-set.ts';
 import { roofShapes } from './plan-roof.ts';
+import { frameKey } from '../core/frame.ts';
 import { roofRef } from '../core/roof-level.ts';
 import { docHouse } from './tool-roof.ts';
 
@@ -40,6 +41,7 @@ function targets(ed: Editor): Target[] {
   const add = (ref: string, kind: StopKind, polys: P[][], room?: string) => out.push({ ref, kind, polys, at: middle(polys.flat()), ...(room ? { room } : {}) });
   if (vp.roof) {
     for (const s of roofShapes(house)) {
+      if (frameKey(s) !== frameKey({ frame: vp.placedAs })) continue;          // another building's, in its own coordinates (#603)
       const [x0, y0, x1, y1] = s.outline;
       if (!ed.states.hides(roofRef(house, s.i))) add(roofRef(house, s.i), 'structure', [[[x0, y0], [x1, y1]]]);
       for (const part of s.parts) add(part.src, 'item', [[[part.box[0], part.box[1]], [part.box[2], part.box[3]]]]);

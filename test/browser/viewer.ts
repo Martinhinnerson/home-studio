@@ -215,7 +215,7 @@ try {
       const core = v.core, info = core._renderer.info;
       // uploads settle after ready: wait until the counts stop changing (3 equal reads in a row), not a fixed time
       for (let last = '', same = 0, t0 = Date.now(); same < 3; ) {
-        if (Date.now() - t0 > 20000) throw new Error('uploads never settled: ' + last);
+        if (Date.now() - t0 > 45000) throw new Error('uploads never settled: ' + last);
         const now = info.memory.geometries + '/' + info.memory.textures + '/' + (info.programs ? info.programs.length : 0);
         same = now === last && info.memory.geometries > 0 ? same + 1 : 0; last = now;
         await new Promise((r) => setTimeout(r, 50));

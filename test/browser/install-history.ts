@@ -5,6 +5,7 @@ import { strict as assert } from 'node:assert';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { answerAsks } from './ask.ts';
 import { chromium, serveEditor, track } from './guard.ts';
 
 const dir = await mkdtemp(join(tmpdir(), 'install-'));
@@ -47,9 +48,7 @@ async function open(size: { width: number; height: number }, language = 'en', to
 }
 try {
   const page = await open({ width: 1280, height: 900 });
-  const asked: string[] = [];
-  let answer = true;
-  page.on('dialog', (d) => { asked.push(d.message()); (answer ? d.accept() : d.dismiss()).catch(() => {}); });
+  const ask = await answerAsks(page), asked = ask.asked;
   const settle = () => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
   const ready = async () => { await page.waitForFunction(() => (window as any).studio.ed.ready); await settle(); };
   const text = () => page.evaluate(() => (window as any).studio.ed.doc.toString() as string);
@@ -77,12 +76,12 @@ try {
   await save();
   assert.match(await form.innerText(), /is not a date/);
   await form.locator('#install-from').fill('2026-03');
-  answer = false;
+  ask.answer = false;
   await save();
   assert.match(asked.at(-1)!, /linked to light\.demo_hall\. It will not be linked to anything/);
   assert.equal(await text(), start);
   assert.equal(await form.locator('#install-device').inputValue(), 'New bulb', 'the form is kept');
-  answer = true;
+  ask.answer = true;
   await page.screenshot({ path: join(shots, 'desktop-replace.png') });
   await save();
   let v = await lamp();
@@ -183,9 +182,10 @@ try {
 
   // --- phone width, in Swedish ---------------------------------------------------------------------------------------
   const phone = await open({ width: 390, height: 844 }, 'sv', true);
-  phone.on('dialog', (d) => { d.accept().catch(() => {}); });
+  await answerAsks(phone);
   const pick = (ref: object) => phone.evaluate((r) => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom(r)); }, ref);
   await pick({ uid: 'hall_lamp' });
+  await phone.locator('#sheet-line').tap();           // the low sheet names the selection; open it (#577)
   const ps = phone.locator('[data-history=installs]');
   await ps.locator('summary').tap();
   await ps.locator('[data-act=replace]').tap();

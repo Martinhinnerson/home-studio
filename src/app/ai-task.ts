@@ -1,5 +1,6 @@
 // "Ask the AI for one thing" from a tool (#418, #419): which AI can, and one request with its steps. The server does the
 // asking and the checking (src/agent/tasks/); this only shows what comes back.
+import { fetchFeatures } from './hosted.ts';
 import type { AgentInfo, ProviderInfo } from '../agent/protocol.ts';
 import type { TaskEvent, TaskInput, TaskKind, TaskRequest, TaskResult } from '../agent/task-protocol.ts';
 import { t } from './i18n.ts';
@@ -11,7 +12,7 @@ export const aiReady = (): boolean => ready;
 export function taskProviders(): Promise<ProviderInfo[]> {
   return able ??= (async () => {
     try {
-      const f = await fetch('api/features');
+      const f = await fetchFeatures();
       if (!f.ok || (await f.json())?.agent !== true) return [];
       const r = await fetch('api/agent');
       const found = r.ok ? ((await r.json()) as AgentInfo).providers.filter((p) => p.available && p.tasks) : [];

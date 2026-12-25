@@ -10,9 +10,11 @@ import { frameBox, orbitPosition, PROFILES } from '../viewer/profiles.ts';
 import type { Editor, Selection } from './editor.ts';
 import { Highlight, type Mark } from './highlight.ts';
 import { createLook, LOOK, type Look } from './look.ts';
+import { onCanvasChange } from './canvas-theme.ts';
 import { isSurface, markOf, type MarkView } from './selection-draw.ts';
 import { layerOf } from './split-logic.ts';
 import { floorOf, pickInfo } from './three-scene.ts';
+import { frameKey } from '../core/frame.ts';
 import { applyVisibility, nearPlane } from './viewport.ts';
 
 const CLICK_PX = 5;
@@ -54,6 +56,7 @@ export class Companion {
     this.scene.add(this.root);
     this.look = createLook(this.renderer, this.scene);
     this.look.setMode('floor');
+    onCanvasChange(() => this.requestRender());
     this.highlight = new Highlight(this.renderer, this.model, this.root, () => {});
     const canvas = this.renderer.domElement;
     el.prepend(canvas);
@@ -115,7 +118,7 @@ export class Companion {
 
   private key(): string {
     const vp = this.ed.vp;
-    return [vp.modelVersion, vp.model.children.map((c) => c.id), vp.floor, vp.site, vp.roof, vp.showContext, this.ed.states.room?.src ?? '', ...vp.hiddenLayers].join('|');
+    return [vp.modelVersion, vp.model.children.map((c) => c.id), vp.floor, vp.site, vp.roof, frameKey({ frame: vp.placedAs }), vp.showContext, this.ed.states.room?.src ?? '', ...vp.hiddenLayers].join('|');
   }
 
   /** Put what is dragged in the plan (moved there without a build) where it is now; true: something moved. */
@@ -143,6 +146,8 @@ export class Companion {
       this.copies.set(from, { root, pairs: a.map((o, i) => [o, b[i]!]) });
       this.model.add(root);
     }
+    this.model.position.copy(vp.model.position);         // the open building's own coordinates (#603)
+    this.model.quaternion.copy(vp.model.quaternion);
     for (const o of this.layered) o.visible = true;
     this.layered = [];
     const outside = vp.site || vp.roof;
@@ -161,7 +166,7 @@ export class Companion {
   private place(): void {
     const vp = this.ed.vp;
     if (!vp.model.children.length || !vp.floors.length) return;
-    const level = vp.site ? 'site' : vp.roof ? 'roof' : 'floor', room = this.ed.states.room?.src ?? '';
+    const level = `${vp.site ? 'site' : vp.roof ? 'roof' : 'floor'}|${frameKey({ frame: vp.placedAs })}`, room = this.ed.states.room?.src ?? '';
     const z = vp.floorZ();
     if (this.framed !== this.ed.session || level !== this.level || room !== this.room) {
       this.framed = this.ed.session;
@@ -253,7 +258,9 @@ export class Companion {
       for (let o: THREE.Object3D | null = h.object; o; o = o.parent) shown &&= o.visible;
       const info = shown ? pickInfo(h.object) : null;
       if (!info) continue;
-      const x = info.extras;
+      const x = info.extras, f = vp.floors.find((q) => q.id === floorOf(info.obj));
+      if ((vp.site || vp.roof) && f && frameKey(f) !== frameKey({ frame: vp.placedAs })) continue;   // taken from its own floors (#603)
+      if (vp.placedAs && (x.role === 'ground_item' || x.role === 'deck')) continue;
       if (vp.roof && roofIndexOfSrc(String(x.src ?? '')) === null) continue;
       if (!vp.site && !vp.roof && x.role !== 'ground_item' && x.role !== 'deck' && floorOf(info.obj) !== fid) continue;
       if (!vp.site && !vp.roof && vp.roofBuildings && roofIndexOfSrc(String(x.src ?? '')) !== null) continue;   // another building's roof (#599)

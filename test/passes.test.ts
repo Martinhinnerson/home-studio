@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { indexKey, openPasses } from '../tools/passes.ts';
+import { indexKey, openPasses, stagedFiles } from '../tools/passes.ts';
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'hs-passes-')); });
@@ -55,4 +55,23 @@ test('the key follows what is staged, not the notes or unstaged edits', () => {
   expect(second).not.toBe(first);
   put('src/y.ts', ''); git('add', 'src');
   expect(indexKey(dir)).not.toBe(second);
+});
+
+test("a suite's key leaves out other tests' own files, unless a browser test names them", () => {
+  const git = (...x: string[]) => { const r = spawnSync('git', x, { cwd: dir, encoding: 'utf8' }); if (r.status) throw new Error(r.stderr); };
+  const put = (f: string, s: string) => { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), s); git('add', '-A'); };
+  git('init', '-q');
+  put('src/x.ts', '1'); put('test/u.test.ts', '1'); put('test/browser/guard.ts', '1'); put('test/browser/b.ts', "import './guard.ts';");
+  put('test/browser/a.ts', "import { x } from './guard.ts';"); put('test/browser/help.ts', '1'); put('test/browser/c.ts', "import './help';"); put('test/fixtures/h.yaml', '1');
+  const key = () => stagedFiles(dir)!.suite('test/browser/a.ts', dir);
+  let was = key();
+  const same = (f: string, s: string) => { put(f, s); expect(key()).toBe(was); };
+  const other = (f: string, s: string) => { put(f, s); expect(key()).not.toBe(was); was = key(); };
+  same('test/browser/b.ts', "import './guard.ts'; // more");
+  same('test/u.test.ts', '2');
+  other('test/browser/a.ts', "import { x } from './guard.ts'; // more");
+  other('test/browser/guard.ts', '2');
+  other('test/browser/help.ts', '2');
+  other('test/fixtures/h.yaml', '2');
+  other('src/x.ts', '2');
 });

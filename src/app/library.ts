@@ -2,6 +2,7 @@
 // the catalogue. A card's picture comes from thumbs.ts (or the item's plan symbol when it has none).
 // Click a card, then click in the view; or drag the card onto the view. Arrows move through the grid.
 
+import { fetchFeatures } from './hosted.ts';
 import { displayUnits, showLength } from '../core/display-units.ts';
 import { CATALOGUE, LIBRARY_MODELS, searchCatalogue, searchLibraryModels, libraryPlacement, type LibraryModel } from './catalogue.ts';
 import { canPickModel, pickModel } from './own-model-ui.ts';
@@ -27,7 +28,7 @@ export const canCreateFurniture = (): boolean => canCreate;
 /** Ask once what this server offers: the person's own pieces, and an AI to make them (#418). */
 export function startMyFurniture(): void {
   onMyModels(() => refreshTab());
-  void fetch('api/features').then(r => r.ok ? r.json() : null).then(async f => {
+  void fetchFeatures().then(r => r.ok ? r.json() : null).then(async f => {
     if (f?.library !== true) return;
     await loadMyModels();
     canCreate = (await taskProviders()).length > 0;

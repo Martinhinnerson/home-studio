@@ -37,7 +37,7 @@ export const TOOL_KEYS: { tool: string; show: string; label: string }[] = [
   { tool: 'walls', show: 'hold [Alt]', label: t('Drag an end or a wall without its joined walls') },
   { tool: 'walls', show: t('[Enter] · [Esc]'), label: t('End the chain · drop the pending segment') },
   { tool: 'openings', show: '[0-9]', label: t('Type an offset: 1.2 from the start, 0.8 e from the end, 2 c centre') },
-  { tool: 'openings', show: t('[X] · [Shift] [X]'), label: t('Flip the selected door\'s hinge · its swing') },
+  { tool: 'openings', show: '[X] · [Shift+X]', label: t('Flip the selected door\'s hinge · its swing') },
   { tool: 'rooms', show: t('[Backspace] · [Enter]'), label: t('Remove the last corner · finish the outline') },
   { tool: 'rooms', show: '[Del]', label: t('Remove the room corner under the pointer') },
   { tool: 'guides', show: '[0-9]', label: t('Type the distance of the clicked edge or guide') },

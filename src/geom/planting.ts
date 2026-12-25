@@ -12,6 +12,7 @@ import { SPECIES, type Planting } from '../core/plantings.ts';
 import { footprint, houseHoles, itemFootprint } from './site-features.ts';
 import { rampCuts } from './outbuild.ts';
 import { buildings } from '../core/outbuild.ts';
+import { ringToSite } from '../core/frame.ts';
 import { areaOf, boundsOf, inside, type P } from './site-shape.ts';
 
 /** At most this many plants per planting; a denser one is thinned (warned). */
@@ -38,7 +39,7 @@ export function obstacles(house: House): Obstacles {
   const homes = [...houseHoles(house), rect(house.site.footprint)];
   for (const [, fs] of buildings(house.floors)) {
     const b = boundsOf(fs[0].walls.filter((w) => w.outer).map((w) => rect(w.rect)));
-    if (b) homes.push(rect(b));
+    if (b) homes.push(ringToSite(fs[0].frame, rect(b)) as P[]);
   }
   return { hard, house: homes, plants, plot: house.site.plot as [number, number, number, number] };
 }

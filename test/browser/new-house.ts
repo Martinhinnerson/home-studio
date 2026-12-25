@@ -2,6 +2,7 @@
 // them as they change and opens the house; a bad value is said beside its field; Cancel and unsaved changes keep the
 // open house; keyboard and phone width work.
 // bun test/browser/new-house.ts (installed Chrome or CHROME_PATH). Screenshots go to KEEP_PNG when set.
+import { answerAsks } from './ask.ts';
 import { strict as assert } from 'node:assert';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -40,8 +41,7 @@ const card = (page: Page, name: string) => page.locator(`${DIALOG} .nh-card`, { 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.on('pageerror', (e) => errors.push(e.message));
-  let asked = 0, answer = false;
-  page.on('dialog', (d) => { asked++; void (answer ? d.accept() : d.dismiss()); });
+  const ask = await answerAsks(page, false);
   await start(page);
 
   // Cancel and Escape open nothing
@@ -73,7 +73,7 @@ try {
   {
     const p = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
     p.on('pageerror', (e) => errors.push(e.message));
-    p.on('dialog', (d) => void d.accept());
+    await answerAsks(p);
     await p.goto(page.url());
     await p.click('#new-house');
     await p.locator('.nh-card input[value=cottage]').check();
@@ -149,7 +149,7 @@ try {
   await page.locator(`${DIALOG} [name=storeys]`).fill('2');
   await page.locator(`${DIALOG} [name=width]`).fill('12,5');
   await page.locator(`${DIALOG} [name=bedrooms]`).fill('3');
-  answer = true;
+  ask.answer = true;
   await page.getByRole('button', { name: 'Create' }).click();
   await closed(page);
   await ready(page);
@@ -159,28 +159,29 @@ try {
   assert.equal(made.floors.filter((f: any) => f.kind !== 'roof').length, 2, 'two storeys (roofs sit on their own roof level, #469)');
   assert.equal(await page.evaluate(() => (window as any).studio.ed.error ?? null), null);
   assert.equal(await page.evaluate(() => (window as any).studio.ed.house.floors.filter((f: any) => f.kind !== 'roof').length), 2);
-  assert.equal(asked, 1, 'the open template house was unsaved');
-  asked = 0;
-  answer = false;
+  assert.equal(ask.asked.length, 1, 'the open template house was unsaved');
+  ask.asked.length = 0;
+  ask.answer = false;
 
   // unsaved changes: asked when the house is to be replaced; saying no keeps it and the dialog
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['house'], 'Mine')));
   await fromMenu(page);
-  assert.equal(asked, 0);
+  assert.equal(ask.asked.length, 0);
   await page.getByRole('button', { name: 'Create' }).click();
-  assert.equal(asked, 1);
+  await ask.until(1);
+  assert.equal(ask.asked.length, 1);
   assert.equal(await page.locator(DIALOG).count(), 1);
   await page.getByRole('button', { name: 'Cancel' }).click();
   await closed(page);
   assert.equal((await raw(page)).house, 'Mine');
-  answer = true;
+  ask.answer = true;
   await fromMenu(page);
   await card(page, 'Empty plot');
   await shot(page, '06-empty-plot');
   await page.getByRole('button', { name: 'Create' }).click();
   await closed(page);
   await ready(page);
-  assert.equal(asked, 2);
+  assert.equal(ask.asked.length, 2);
   assert.equal((await raw(page)).house, 'New house');
 
   // a phone: one column, nothing wider than the screen, Create always in reach

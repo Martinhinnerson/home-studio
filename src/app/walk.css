@@ -1,0 +1,28 @@
+/* Walk in Render (#586). While walking the view is the whole stage: the panel and the floor buttons step aside. */
+.render-stage.walking :is(.render-panel, .render-floors) { display: none; }
+.render-stage.walking .render-state { left: 12px; right: 12px; margin: 0 auto; transform: none; width: max-content; min-width: 0; max-width: calc(100% - 24px); }
+.walk-bar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 7; box-sizing: border-box; display: flex; align-items: center; gap: 12px;
+  width: max-content; max-width: calc(100% - 24px); padding: 6px 6px 6px 16px; border-radius: 999px; background: var(--panel); box-shadow: 0 4px 16px #0005; font-size: 12px; }
+.walk-bar b { white-space: nowrap; font-size: 13px; }
+.walk-hint { color: var(--muted); }
+.walk-bar .walk-leave { flex: none; min-height: 34px; padding: 4px 16px; border-radius: 999px; background: var(--btn-on); border-color: var(--btn-on); color: #fff; }
+.walk-pad[hidden] { display: none; }
+.walk-stick, .walk-use { position: absolute; z-index: 7; bottom: 92px; border-radius: 50%; touch-action: none; user-select: none; -webkit-user-select: none; }
+.walk-stick { left: 18px; width: 124px; height: 124px; background: #0a0e1473; }
+.walk-stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: #ffffffbf; }
+.walk-pad .walk-use { right: 22px; width: 72px; height: 72px; border: 0; background: #0a0e1473; color: #fff; font-weight: 600; opacity: .5; }
+.walk-pad .walk-use.can { opacity: 1; background: var(--btn-on); }
+/* the cross in the middle: what "use" acts on */
+.render-stage .aim { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px; pointer-events: none; display: none; }
+.render-stage .aim::before, .render-stage .aim::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 2px #000e; border-radius: 1px; }
+.render-stage .aim::before { left: 8px; top: 1px; width: 2px; height: 16px; }
+.render-stage .aim::after { left: 1px; top: 8px; width: 16px; height: 2px; }
+.render-stage.walking .fp .aim { display: block; }
+.render-stage.walking .aim.can::before, .render-stage.walking .aim.can::after { background: #ffd166; }
+.render-canvas .label kbd { margin-right: 6px; }
+@container vp (max-width: 700px) {
+  .walk-bar { left: 8px; right: 8px; bottom: 8px; transform: none; width: auto; max-width: none; border-radius: 16px; flex-wrap: wrap; row-gap: 4px; padding: 8px 8px 8px 12px; }
+  .walk-bar b { flex: 1; }
+  .walk-hint { order: 3; flex-basis: 100%; }
+  .walk-stick, .walk-use { bottom: 108px; }
+}

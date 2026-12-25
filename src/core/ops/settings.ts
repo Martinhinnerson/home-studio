@@ -187,6 +187,17 @@ export function setHouse(doc: HouseDocument, f: { name?: unknown } & HouseSeed) 
   return { fields: out, ...(warnings.length ? { warnings } : {}) };
 }
 
+/** Put one entry on the tour's ignore list (`inspect: {ignore: [...]}`), or take it off. */
+export function setIgnore(doc: HouseDocument, key: unknown, on: unknown = true) {
+  if (typeof key !== 'string' || !key.trim()) throw new OpError('key is a finding\'s key, ref, place or detector', 'key');
+  if (typeof on !== 'boolean') throw new OpError('on is true or false', 'on');
+  const inspect = (doc.raw() as { inspect?: { ignore?: unknown } }).inspect, was = Array.isArray(inspect?.ignore) ? inspect.ignore as unknown[] : [];
+  const at = was.indexOf(key.trim());
+  if (on && at < 0) { if (was.length) doc.insert(['inspect', 'ignore'], was.length, key.trim()); else doc.set(['inspect', 'ignore'], [key.trim()]); }
+  else if (!on && at >= 0) { if (was.length > 1) doc.remove(['inspect', 'ignore', at]); else doc.remove(['inspect', 'ignore']); }
+  return { ignore: ((doc.raw() as any).inspect?.ignore ?? []) as string[] };
+}
+
 // ---- site -----------------------------------------------------------------------------------------
 
 export const SITE_FIELDS = ['grade', 'plot', 'ground', 'geo', 'latitude', 'longitude', 'center', 'outdoor_center', 'lift'] as const;

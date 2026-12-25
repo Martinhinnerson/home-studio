@@ -2,6 +2,7 @@
 // taken in place when there are no edits (view, floor, selection stay; one undo step), asked about when there are
 // (combine, a conflict, use the file, keep mine), never while something is under way, never from a half-written file,
 // and saving never replaces a change unasked. Screenshots: DISK_SHOTS.
+import { answerAsks } from './ask.ts';
 import { strict as assert } from 'node:assert';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -63,7 +64,7 @@ async function open(size: { width: number; height: number }, query: string, lang
   }, language);
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('dialog', (d) => { d.accept().catch(() => {}); });
+  await answerAsks(page);
   await page.route('**/api/ha/**', (r) => r.fulfill({ status: 404, body: '{}' }));
   await page.goto(server.url + query);
   await page.waitForFunction((empty) => { const ed = (window as any).studio?.ed; return !!ed && (empty || ed.ready); }, !query.includes('example='), { timeout: 60000 });

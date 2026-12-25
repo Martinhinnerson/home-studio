@@ -29,6 +29,7 @@ import { expandComponents } from './components.ts';
 import { kitchenProblem } from '../geom/furniture-built-in.ts';
 import { plantings } from './plantings.ts';
 import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
+import { framesOf } from './frame.ts';
 import { terrain } from './terrain.ts';
 import { pathsOf, viewsOf } from './views.ts';
 import { sectionsOf } from './sections.ts';
@@ -1277,6 +1278,8 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   const { styles: localStyles, problems: styleProblems } = resolveStyles(house.opening_styles);   // the house's own door and window styles (#357)
   if (styleProblems.length) throw new HouseError(styleProblems.join('\n'));
 
+  const frames = framesOf(house.buildings, new Set(floors.flatMap((fl: any, k: number) => (isObj(fl) ? [buildingOf(fl, String(fl.id ?? k + 1)) ?? ''] : []))), (m) => { throw new HouseError(m); });   // #603
+
   const hiddenSeen = new Set<string>();
   const pointSeen = new Map<string, string>();
   const outFloors: Floor[] = floors.map((fl: any, k: number) => {
@@ -1294,6 +1297,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       id,
       name: truthy(fl.name) ? String(fl.name) : capitalize(id),
       ...(building ? { building } : {}),
+      ...(building && frames.has(building) ? { frame: frames.get(building)! } : {}),
       z,
       height: num(fd.height, `floor ${id} height`),
       cut: num(fd.cut, `floor ${id} cut`),

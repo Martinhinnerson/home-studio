@@ -135,7 +135,9 @@ try {
   phone.setDefaultTimeout(8000);
   await phone.goto(server.url + '?example=workshop&view=plan');
   await ready(phone);
+  await phone.locator('#display-toggle').tap();      // the view's switches are behind one button on a phone (#577)
   await toggle(phone, true);
+  await phone.locator('#display-toggle').tap();
   await phone.touchscreen.tap(...await figure(phone, 'room:studio:w'));
   await phone.locator('#autodim-bar [data-act=hide]').click();
   await ready(phone);

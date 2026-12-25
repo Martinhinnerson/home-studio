@@ -342,6 +342,7 @@ try {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
     await select(win(1));
+    await page.locator('#sheet-line').tap();           // the low sheet names the window; open it (#577)
     await hold('width');
     await s.shot('touch-menu-390');
     const box = (await s.menu.boundingBox())!;

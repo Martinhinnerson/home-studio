@@ -1,5 +1,6 @@
 // The guided first room (#402): the start screen, "Add room by dimensions" and the practice lesson, from an
 // empty browser to the last tick. SHOTS=<dir> saves screenshots.
+import { answerAsks } from './ask.ts';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { chromium, deadline, type Page } from './guard.ts';
@@ -144,7 +145,7 @@ try {
   // unsaved changes in another house are asked about before the lesson replaces it
   await page.locator('#lesson-close').click();
   await page.locator('#file-button').click();
-  page.once('dialog', (d) => void d.accept());          // the practice house has changes of its own
+  const ask = await answerAsks(page);                   // the practice house has changes of its own
   await page.locator('#menu-new').click();
   await page.locator('.new-house-dialog [type=submit]').click();
   await page.waitForFunction(() => (window as any).studio.ed.raw.house === 'New house');
@@ -152,11 +153,11 @@ try {
   await page.locator('#first-room button').click();
   await page.locator('#room-size-dialog button[type=submit]').click();
   await ready(page);
-  let asked = '';
-  page.once('dialog', (d) => { asked = d.message(); void d.dismiss(); });
+  ask.answer = false;
   await page.locator('#help-button').click();
   await page.locator('#help-lesson').click();
-  assert.match(asked, /Discard/);
+  await ask.until(2);
+  assert.match(ask.last(), /Discard/);
   assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.house), 'New house');
   assert.equal(await page.locator('#lesson').count(), 0);
   assert.deepEqual(errors, []);

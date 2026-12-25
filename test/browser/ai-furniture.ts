@@ -1,5 +1,6 @@
 // Create furniture with AI (#418), from the button to the placed piece, with the server's scripted AI: no model is
 // called and nothing leaves this computer. The library goes to a temporary folder.
+import { answerAsks } from './ask.ts';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,7 +18,7 @@ const errors: string[] = [];
 try {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 850 } })).newPage();
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('dialog', (d) => void d.accept());
+  await answerAsks(page);
   const shot = async (name: string) => { if (shots) await page.screenshot({ path: join(shots, name + '.png') }); };
   await page.goto(`${server.url}?example=house&view=plan`);
   await page.waitForFunction(() => (window as any).studio?.ed.ready);

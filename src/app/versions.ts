@@ -45,7 +45,7 @@ let open = false;
 
 /** `restore` opens the copy, after asking about unsaved changes; false when it did not. `of` is a house that is not
  *  open, from its card on the start screen (#305): its source and the file's text. */
-export async function versionsDialog(ed: Editor, restore: (text: string, source: Source) => boolean, of?: { text: string; source: Source }): Promise<void> {
+export async function versionsDialog(ed: Editor, restore: (text: string, source: Source) => boolean | Promise<boolean>, of?: { text: string; source: Source }): Promise<void> {
   const source = of?.source ?? ed.source;
   if (open || !(of || ed.doc) || !source) return;
   open = true;
@@ -115,7 +115,7 @@ export async function versionsDialog(ed: Editor, restore: (text: string, source:
         try {
           const copy = await copyOf(store, v, source!);
           if (ed.session !== session) return dialog.close();
-          if (restore(copy.text, copy.source)) {
+          if (await restore(copy.text, copy.source)) {
             dialog.close();
             ed.toast(t('Opened {name} as a copy. Save it to keep it; the house file was not changed.', { name: copy.source.label }));
           } else go.removeAttribute('disabled');

@@ -31,6 +31,12 @@ export function buildings<F extends { building?: string | null; z: number }>(flo
   return out;
 }
 
+/** A floor's name where floors of several buildings stand in one list (#604): 'Cottage 2, Upstairs'; the house's own by name. */
+export function floorTitle(f: { id: string; name?: string; building?: string | null }): string {
+  const name = f.name || f.id;
+  return f.building && !name.toLowerCase().includes(f.building.toLowerCase()) ? `${f.building}, ${name}` : name;
+}
+
 /** A floor's `building` key: a non-empty name, or null. */
 export function buildingOf(fl: Record<string, any>, id: string): string | null {
   if (fl.building === undefined || fl.building === null || fl.building === false) return null;
