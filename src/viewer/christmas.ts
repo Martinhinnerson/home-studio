@@ -87,7 +87,7 @@ export function eaveBulbs(model) {
   return P;
 }
 
-// Stars (withStars) in the windows above ground and candle bridges (withCandles) in the base floor's. els: the elements;
+// Stars (withStars) in the windows above ground and candle bridges (withCandles) in the base floor's. els: the elements (a Map by id or a list);
 // c, G: the site's center and ground. Returns { group, mat, halo, wax?, flames? }.
 export function adventWindows(els, { c, G, floors, baseFloor, withStars, withCandles }) {
   const pts = [];

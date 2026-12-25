@@ -5,8 +5,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { latLonToTile, modelToLatLon, tilesAround, tileUrl, zoomFor } from '../core/geo.ts';
 
 // add(mesh): puts the map in the scene; labels: the layer for its attribution; gone(): whether the viewer was
-// disposed; redraw(): asks for a frame when a tile has come. Returns { mesh, tiles, attr? }, or null without tiles.
+// disposed; redraw(): asks for a frame when a tile has come. Returns { mesh, tiles, attr? }, or null without tiles or at opacity 0.
 export function groundMap(geo, mc, { site, low, renderer, labels, add, gone, redraw }) {
+  // opacity: absent or not a number means 1; 0 hides the map, so nothing of it is made, credited or fetched (#637)
+  const op = mc.opacity;
+  if ((typeof op === 'number' || (typeof op === 'string' && op.trim() !== '')) && Number(op) === 0) return null;
   const R = THREE.MathUtils.clamp(Number(mc.radius) || 150, 20, 1000), S = site;
   const z = Math.min(Number(mc.zoom) || 19, zoomFor(geo.lat, R, low ? 16 : 36));
   const tiles = tilesAround(geo, R, z);

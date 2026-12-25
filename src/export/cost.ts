@@ -63,7 +63,7 @@ export function isInteractive(extras: Record<string, unknown>, name: string, nam
   for (const k of ['entity_id', 'kind', 'element', 'room', 'alert', 'presence', 'floor', 'exterior', 'swing', 'stretch']) if (extras[k] !== undefined) return true;
   const role = String(extras.role ?? '');
   if (['door', 'walls', 'wall_upper', 'facade', 'window', 'trim', 'ground', 'floor', 'stairs', 'roof', 'ceiling', 'ceiling_low'].includes(role)) return true;
-  // names the viewer looks for (src/viewer/core.ts): the ground, floors, doors, screens, chimneys
+  // names the viewer looks for (src/viewer: core.ts, roles.ts, floor-patterns.ts): the ground, floors, doors, screens, chimneys
   return /^(Ground|Mark|Golv|Floor|Door|Dörr|Ytterdörr|Innerdörr|Screen|Skärm|Chimney|Skorsten)\b/.test(name);
 }
 

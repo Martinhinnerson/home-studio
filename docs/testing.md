@@ -31,7 +31,7 @@ The unit tests' limit in `checkpoint` is 600 s; it was 240 s, which a run on 202
 
 `.github/workflows/ci.yml` runs the typecheck and `bun run test` in two parallel jobs (Ubuntu) on every push and pull request. Pushes to main run it through `pages.yml`, and the online demo is published only when both pass. No browser suite runs there.
 
-The runner has no ha-house3d checkout, and the test job sets `CHROME_PATH=/nonexistent`. Tests that need either one are reported as **skipped**: the card cores (`liveplan`, `presets`, `rounds`), the example houses (`app-model`, `cli-query`, `export-ifc`, `floor-units`, `site-examples`) and the two Chrome renders (`cli-preview-plan`, `thumbs`). A new test that needs something the runner lacks says so with `test.skipIf`; it must not return early or loop over nothing, which looks like a pass.
+The runner has no ha-house3d checkout, and the test job sets `CHROME_PATH=/nonexistent`. Tests that need either one are reported as **skipped**: the card cores (`liveplan`, `presets`, `rounds`), the example houses (`app-model`, `cli-query`, `export-ifc`, `floor-units`, `site-examples`) and the Chrome renders (`cli-preview-plan`, `examples-site`, `thumbs`). A new test that needs something the runner lacks says so with `test.skipIf`; it must not return early or loop over nothing, which looks like a pass.
 
 ## Checkpoint
 

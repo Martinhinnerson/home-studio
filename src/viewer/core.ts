@@ -128,7 +128,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { NightSky, makeHalo } from './sky.ts';
 import { growthScale, leafSeason, resolveSeason, seasonLabel, seasonState } from './season.ts';
-import { t as tr, num as fnum, locale, weatherName, compass, monthShort } from './i18n.ts';
+import { t as tr, num as fnum, weatherName, compass } from './i18n.ts';
 import { View } from './view.ts';
 import { coverDrawing, coverTap } from '../core/capabilities.ts';
 import { posePart, restPose } from '../geom/coverings.ts';
@@ -138,7 +138,7 @@ import { HOST_NAMES } from './host-names.ts';
 import { grassFor } from '../geom/grass-colour.ts';
 import { differsFromPattern } from '../geom/grass-colour.ts';   // #400, shared with the editor (#437)
 import { categoryOf, explodedOffsets, overrideFor, isTransparent } from './styles.ts';
-import { boxOnSite, frameOfFloor, rectRing, siteTwin, toOwn, toSite } from './frames.ts';
+import { boxOnSite, frameOfFloor, siteTwin, toOwn, toSite } from './frames.ts';
 import { baseOf, byHeight, floorUnder, stack, stackWith, standsBeside } from './floor-groups.ts';
 import { PROFILES, profileName, fitCaps, firstFramesVerdict, pixelRatioFor, stepDown, cameraFov, CAMERA } from './profiles.ts';
 import { DRY_RUN_KEY, dryRunNote, dryRunState, guardAction } from './dry-run.ts';
@@ -3081,7 +3081,7 @@ export class HouseCore {
     if (!this._info || !this._info.els) return [];
     const fp = this._site.footprint, mx = (fp.x0 + fp.x1) / 2, mz = (fp.z0 + fp.z1) / 2;
     this._spillAt = [...this._info.els.values()].filter((e) => e.kind === 'window' && e.box && !(this._floors[e.floor] || {}).frame).map((e) => {
-      const [x0, y0, z0, x1, y1, z1] = e.box, cx = (x0 + x1) / 2, cz = -(y0 + y1) / 2, w = Math.max(x1 - x0, y1 - y0);
+      const [x0, y0, z0, x1, y1] = e.box, cx = (x0 + x1) / 2, cz = -(y0 + y1) / 2, w = Math.max(x1 - x0, y1 - y0);
       const alongX = x1 - x0 > y1 - y0;
       const nx = alongX ? 0 : Math.sign(cx - mx) || 1, nz = alongX ? Math.sign(cz - mz) || 1 : 0;
       const g = this._site.ground(cx + nx * 1.1, cz + nz * 1.1) || 0, h = z0 - g;   // the ground under the patch
@@ -4295,7 +4295,8 @@ export class HouseCore {
   }
 
   _gameFrame(dt, t) {
-    const g = this._game, nav = this._buildNav(g.floor), f = this._floors[g.floor], cam = this._camera, tgt = this._controls.target;
+    const g = this._game, f = this._floors[g.floor], cam = this._camera, tgt = this._controls.target;
+    this._buildNav(g.floor);                            // the floor's walkable map is there before the first step
     let busy = false;
     const first = g.cam === 'first';
     const off = cam.position.clone().sub(tgt);
@@ -4639,8 +4640,12 @@ export class HouseCore {
 
   // Advent stars and candle bridges (advent_stars: true, advent_candles: true; off by default): from the first Sunday of Advent until 13 January,
   // a glowing paper star hangs in the upper middle of each window on the floors above ground, lit from dusk in the outside view (the floor views cut the walls below them).
+  // The windows are the card's information panel's (none until it has loaded, or with `info: false`); a host without that panel
+  // (_elementRequests: BareHost) gets the twin's (#636).
   _adventStars() {
-    if ((this._config.advent_stars !== true && this._config.advent_candles !== true) || !this._info || !this._ready) return;
+    if ((this._config.advent_stars !== true && this._config.advent_candles !== true) || !this._ready) return;
+    const els = this._info ? this._info.els : this._elementRequests ? this._twin.elements : null;
+    if (!els) return;
     const d = this._now(), y = d.getFullYear(), m = d.getMonth();
     const xmas = new Date(y, 11, 25), advent = new Date(y, 11, 25 - (xmas.getDay() || 7) - 21);   // the fourth Sunday before Christmas
     const season = (m === 11 || m === 10) ? d >= advent : m === 0 && d.getDate() <= 13;
@@ -4648,7 +4653,7 @@ export class HouseCore {
     const on = k > 0.01 && this._floor === 'outdoor' && !(this._game && this._game.cam === 'first');
     if (!on && !this._stars) return;
     if (!this._stars) {
-      this._stars = adventWindows(this._info.els, { c: this._site.center, G: this._site.ground, floors: this._floors, baseFloor: this._base,
+      this._stars = adventWindows(els, { c: this._site.center, G: this._site.ground, floors: this._floors, baseFloor: this._base,
         withStars: this._config.advent_stars === true, withCandles: this._config.advent_candles === true });
       this._scene.add(this._stars.group);
     }
