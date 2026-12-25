@@ -6,7 +6,9 @@ import { loadHouse, HouseError, type Loaded } from '../core/index.ts';
 import { editorTargets } from '../core/references.ts';
 import { stableIdAt } from '../core/stable-ids.ts';
 import { certaintyField, compactDims, markedElements, type MarkedElement } from '../core/certainty.ts';
-import type { Rect } from '../core/spec.ts';
+import type { Rect, Wall } from '../core/spec.ts';
+import { openingSpan, wallFrame } from '../geom/openings.ts';
+import { arcPolyline } from '../geom/arc.ts';
 import { didYouMean } from '../core/unrecognized.ts';
 import { CliFailure } from './failure.ts';
 import { loadSnapshot, saveSnapshot, type Lookup, type Snapshot, type RowSig } from './revision-store.ts';
@@ -22,7 +24,7 @@ Kinds: ${kinds.join(', ')} (comma list; plurals ok)
 Fields: ${fields.join(', ')}
 A wall or opening with a durable id (D5: edits give one to what they change) is listed by it; src is
 its position ("main.walls[3]"), and --id takes either. Repeat the same filters with --cursor. Bounds use XY intersections. Approximate
-items use declared dimensions or anchors. Opening bounds use the host wall.
+items use declared dimensions or anchors. Opening bounds are the opening's own stretch of its wall.
 certainty (shown by default when there is any): {quantity: confirmed|guessed} for the marked quantities (#362);
 confirmed is the truth a person measured: never change it without the owner's say-so (edit --unlock). dims: the
 main sizes in short, marked: "len 4.2✓ h 2.5~ t 0.3" (✓ confirmed, ~ guessed, nothing: unmarked).
@@ -99,6 +101,26 @@ function itemBox(item: any): Rect | undefined {
   return [x-dx,y-dy,x+dx,y+dy].map(n => Math.round(n * 1e6) / 1e6) as Rect;
 }
 
+/** An opening's own stretch of its wall, through the wall's thickness; the wall's bounds when it cannot be told. */
+function openingBox(wall: Wall, offset: unknown): number[] {
+  const frame = wallFrame(wall);
+  let span;
+  for (const op of wall.ops) { const s = openingSpan(frame, op); if (Math.abs(s.from - Number(offset)) < 1e-3) span = { op, ...s }; }
+  if (!span) return wall.rect;
+  let corners: number[][];
+  const t = (wall.thickness ?? 0) / 2;
+  if (wall.arc) corners = [-t, t].flatMap((v) => arcPolyline(wall.arc!, span.from, span.to, v, 0.002));
+  else if (wall.angle !== undefined && wall.origin) {
+    const [ox, oy] = wall.origin, a = wall.angle * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
+    corners = [span.from, span.to].flatMap((u) => [-t, t].map((v) => [ox + ux * u - uy * v, oy + uy * u + ux * v]));
+  } else {
+    const [x0, y0, x1, y1] = wall.rect, { a, b } = span.op;
+    corners = wall.horiz ? [[a, y0], [b, y1]] : [[x0, a], [x1, b]];
+  }
+  const xs = corners.map((c) => c[0]), ys = corners.map((c) => c[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map((n) => Math.round(n * 1e4) / 1e4 + 0);
+}
+
 // Read only approved properties. The normalized opening list is sorted, so
 // opening identity and offsets must come from the original YAML index.
 function* rows({ house, document }: Loaded, revision: string) {
@@ -131,7 +153,7 @@ function* rows({ house, document }: Loaded, revision: string) {
       const wall = f!.walls[ref.wall], src = wall.src + '.openings[' + ref.index + ']';
       const wid = stableIdAt(raw, path.slice(0, -2));
       yield { ref, floor, kind: ref.kind, id: ref.id ?? (wid ? `${wid}.openings[${ref.index}]` : src), src, type: value.type,
-        offset: value.offset, width: value.width, ...(value.covering ? { covering: value.covering } : {}), bounds: wall.rect, approx: true, ...mark(path) };
+        offset: value.offset, width: value.width, ...(value.covering ? { covering: value.covering } : {}), bounds: openingBox(wall, value.offset), ...mark(path) };
     }
   }
   // stairs (#120): "<floor>.stairs[k]", for stair.set and stair.delete
@@ -142,7 +164,7 @@ function* rows({ house, document }: Loaded, revision: string) {
 
 // the content only: a row's reference is its key, so a renumbered or newly named row hashes the same
 const rowHash = (row: object) => createHash('sha256').update(JSON.stringify(row, (k, v) => k === 'ref' || k === 'id' || k === 'src' ? undefined : v)).digest('base64url').slice(0, 10);
-export const SNAPSHOT_FORMAT = 2;   // 2: content-only row hashes and durable keys (D5)
+export const SNAPSHOT_FORMAT = 3;   // 2: content-only row hashes and durable keys (D5); 3: an opening's bounds are its own
 
 /** Compact summary of one revision: a content hash and bounds per row, room bounds and warnings. */
 export function snapshotOf(loaded: Loaded, revision: string, file: string): Snapshot {

@@ -1,0 +1,22 @@
+/* The undo history list (#583). */
+#toolbar #undo-list-button { padding: 6px 2px; margin-left: -6px; min-width: 20px; }
+#undo-list-button .i { width: 12px; height: 12px; }
+/* a phone (#200: every button stays on a 375 px bar, Tasks and Chat too): the three sit close */
+@media (max-width: 430px) {
+  #toolbar #undo-list-button.icon-btn.ghost { padding: 6px 0; min-width: 16px; width: 16px; margin-left: -5px; }
+  #toolbar #undo.icon-btn.ghost { padding-right: 1px; }
+  #toolbar #redo.icon-btn.ghost { padding-left: 1px; }
+}
+#undo-list { position: fixed; z-index: 40; width: min(330px, calc(100vw - 16px)); box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; }
+#undo-list[hidden] { display: none; }
+#undo-list > strong { padding: 4px 8px 0; }
+#undo-list p { margin: 0; padding: 0 8px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+#undo-list ol { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 60px; flex: 1 1 auto; border-block: 1px solid var(--line); }
+#undo-list li button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; width: 100%; text-align: left; min-height: 34px; padding: 7px 8px; border-left: 3px solid transparent; }
+#undo-list li button .hl-label { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+#undo-list li button .hl-when { color: var(--muted); font-size: 12px; white-space: nowrap; }
+#undo-list li button.now { border-left-color: var(--accent); font-weight: 650; }
+#undo-list li button.undone .hl-label { color: var(--muted); font-style: italic; }
+#undo-list .hl-tag { font-size: 11px; font-weight: 600; border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; white-space: nowrap; }
+#undo-list .hl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#undo-list .hl-summary { min-height: 2.7em; padding-bottom: 2px; }

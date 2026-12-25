@@ -75,3 +75,27 @@ test('random numbers all over real house files', async () => {
     same(d);
   }
 });
+
+test('a copy is what parsing the text gives, and an edit to either leaves the other alone (#593)', async () => {
+  const texts = [HOUSE];
+  for await (const f of new Glob('examples/*/house.yaml').scan('.')) texts.push(await Bun.file(f).text());
+  for (const text of texts) {
+    const d = HouseDocument.parse(text);
+    let told = 0;
+    d.onChange(() => told++);
+    const c = d.clone();
+    same(c);
+    const all = numbers(c.raw()).slice(0, 12);
+    for (const p of all) { const v = c.get(p); c.set(p, Array.isArray(v) ? JSON.parse(JSON.stringify(v), (_, x) => (typeof x === 'number' ? x + 1000.5 : x)) : (v as number) + 1000.5); same(c); }
+    c.set(['added'], { by: 'copy', at: [1, 2] });
+    same(c);
+    expect(d.toString()).toBe(text);
+    same(d);
+    expect(told).toBe(0);
+    const kept = c.toString();
+    d.set(['added'], 'original');
+    expect(c.toString()).toBe(kept);
+    same(c);
+    expect(told).toBe(1);
+  }
+});

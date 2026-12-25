@@ -8,7 +8,7 @@ import { lenRaw, lenText } from './display-units.ts';
 import { HiddenError, parseHidden } from './hidden.ts';
 import { ElectricalError, parseCircuits, parsePoints } from './electrical.ts';
 import { checkMarks, MarkError } from './certainty-format.ts';
-import { cropProblem, underlayPathProblem, UNDERLAY_OPACITY, type Crop } from './underlay.ts';
+import { cropProblem, sourceProblem, underlayPathProblem, UNDERLAY_OPACITY, type Crop } from './underlay.ts';
 import { dimsSettings } from './dims-settings.ts';
 import { resolveLinked } from './linked-dims.ts';
 import { lightingProblem } from '../geom/photometry.ts';
@@ -568,6 +568,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
     const lo = sign > 0 ? a[axis] + off : a[axis] - off - width;
     const hi = lo + width;
     const length = Math.abs(b[axis] - a[axis]);
+    if (width > length + t + 1e-6) throw new HouseError(`${ow}: does not fit in the wall: the opening is wider than the wall (width ${width.toFixed(2)}, wall ${length.toFixed(2)})`);
     if (off < -1e-6 || off + width > length + t + 1e-6) {
       throw new HouseError(`${ow}: does not fit in the wall (offset ${off.toFixed(2)} + width ${width.toFixed(2)} > length ${length.toFixed(2)})`);
     }
@@ -667,6 +668,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
     const width = sh?.points ? Math.max(...sh.points.map((p) => p[0])) : w0;
     const lo = off;
     const hi = lo + width;
+    if (width > along + 1e-6) throw new HouseError(`${ow}: does not fit in the wall: the opening is wider than the wall (width ${width.toFixed(2)}, wall ${along.toFixed(2)}${arc ? ' along its arc' : ''})`);
     if (lo < -1e-6 || hi > along + 1e-6) {
       throw new HouseError(`${ow}: does not fit in the wall (offset ${lo.toFixed(2)} + width ${width.toFixed(2)} > length ${along.toFixed(2)}${arc ? ' along its arc' : ''})`);
     }
@@ -906,7 +908,7 @@ function stair(s: any, i: number, flId: string): Stair {
 /** A floor's plan image (#224): checked here so a path can never leave the house's folder. */
 function underlayOf(u: any, flId: string): Underlay {
   const where = `floor ${flId} underlay`;
-  if (!isObj(u)) throw new HouseError(`${where} must be a mapping {image, at, width, rot, opacity, locked, crop}`);
+  if (!isObj(u)) throw new HouseError(`${where} must be a mapping {image, at, width, rot, opacity, locked, crop, source}`);
   const problem = underlayPathProblem(u.image);
   if (problem) throw new HouseError(`${where}: ${problem}`);
   const width = num(u.width, `${where} width`);
@@ -916,7 +918,10 @@ function underlayOf(u: any, flId: string): Underlay {
   const crop = u.crop === undefined || u.crop === null ? null : u.crop;
   const cut = crop && cropProblem(crop);
   if (cut) throw new HouseError(`${where}: ${cut}`);
-  return { ...((crop as Crop | null)?.some((v) => v > 0) ? { crop: [...crop] as Crop } : {}), image: u.image, at, width, rot: u.rot === undefined ? 0 : num(u.rot, `${where} rot`), opacity: Math.min(1, Math.max(0.05, opacity)), locked: u.locked === true };
+  const source = u.source === undefined || u.source === null ? null : u.source;
+  const from = source !== null && sourceProblem(source);
+  if (from) throw new HouseError(`${where}: ${from}`);
+  return { ...(source !== null ? { source: source as string } : {}), ...((crop as Crop | null)?.some((v) => v > 0) ? { crop: [...crop] as Crop } : {}), image: u.image, at, width, rot: u.rot === undefined ? 0 : num(u.rot, `${where} rot`), opacity: Math.min(1, Math.max(0.05, opacity)), locked: u.locked === true };
 }
 
 function items(list: unknown, sec: string, lst: string, ids: Map<string, string>, where: string): Item[] {

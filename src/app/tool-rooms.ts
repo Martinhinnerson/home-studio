@@ -13,6 +13,8 @@ import { floorWalls } from './edits.ts';
 import { optionBar } from './option-bar.ts';
 import { addRoomBySize, planRect, type Rect } from './room-by-size.ts';
 import { openRoomDialog } from './room-dialog.ts';
+import { aiReady } from './ai-task.ts';
+import { openSketchAI } from './ai-sketch.ts';
 import { roomOutline } from '../geom/room-geometry.ts';
 import { findEnclosure, type Enclosure } from '../geom/enclosure.ts';
 import { blockWalls, inBlock } from '../geom/block.ts';
@@ -76,6 +78,7 @@ export class RoomTool extends Tool {
         { value: 'outline', label: t('Points'), title: t('Click corners; Enter or double-click finishes') }],
       onPick: (v) => { this.mode = v as RoomTool['mode']; this.reset(); } });
     bar.button({ id: 'room-by-size', label: t('By size…'), title: t('Add room by dimensions: name, width and depth'), onClick: () => openRoomDialog(this.ed) });
+    if (aiReady()) bar.button({ id: 'room-sketch', label: t('From a sketch…'), title: t('Turn a picture of a drawn plan into rooms with AI'), onClick: () => void openSketchAI(this.ed) });
     bar.toggle({ id: 'room-walls', label: t('Walls'), checked: this.withWalls, onChange: (on) => { this.withWalls = on; } });
     const f = el.appendChild(Object.assign(document.createElement('label'), { id: 'room-floor-l', textContent: `${t('floor')} ` }));
     const field = materialField(this.ed, { id: 'room-floor', label: t('Floor material'), value: this.material, size: 11,

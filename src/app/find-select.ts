@@ -60,6 +60,7 @@ function selectionOf(ed: Editor, e: Element): Selection | null {
 
 /** The selected things as element ids, and how many of them a collection cannot hold (walls, stairs, roofs…). */
 export function selectedIds(ed: Editor, els: Element[]): { ids: string[]; other: number } {
+  if (!ed.selected.length) return { ids: [], other: 0 };
   const byKey = new Map<string, string>();
   for (const e of els) { const ref = ed.doc && elementRef(ed.doc, e); if (ref) byKey.set(ref, e.id); }
   const ids: string[] = [];

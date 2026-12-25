@@ -17,90 +17,7 @@ import { build, neighbours, structureErrors, writeHouseGlb } from '../build.ts';
 import { stringify } from 'yaml';
 import { DISPLAY_UNITS, isDisplayUnits, setDisplayUnits } from '../core/display-units.ts';
 import { exportReader, houseArgs, openProject } from '../io/project.ts';
-
-const USAGE = `usage:
-  home-studio edit    <house.yaml> [--expect REV] [--dry-run | --write] < batch.json
-  home-studio do      <house.yaml> <centre-window|against|match-pad> ...  (do --help)
-  home-studio propose <house.yaml> <create|list|show|check|accept|reject|undo> ...  (propose --help)
-  home-studio recipe  <list|show|run>  (kitchen, bathroom, stairs, terrace, garage; recipe --help)
-  home-studio register <house.yaml> --control "x,y=E,N" ...   |   import-parcel <house.yaml> <outline>  (register --help)
-  home-studio geo     <house.yaml> <show|set|from-registration|fetch-context>  (place it on the map; geo --help)
-  home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)
-  home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast] [--profile draft|studio|presentation]
-  home-studio marks   <legend.marks.json...> [--house house.yaml] [N...]  (what the numbers on a marked preview are)
-  home-studio inspect <house.yaml> [filters]  (inspect --help for examples)
-  home-studio query   <house.yaml> <contents|near|clearance|violations|ground|profile> ...  (query --help)
-  home-studio find    <house.yaml> "west-facing open windows" [--snapshot f.json] [--json]  (spatial language, EN/SV; find --help)
-  home-studio constraints <house.yaml> [--json]  (kept relationships: centred windows, gaps, terrace offsets; add/release with edit ops constraint.add/remove)
-  home-studio dimensions <house.yaml> [--json]  (saved dimensions on walls, openings, rooms; broken ones flagged; edit ops dimension.add/set/remove)
-  home-studio collection <house.yaml> list|save|show|preview|confirm|authorize   saved dynamic collections (collection --help)
-  home-studio palette <import|list|search|remove> ...  (palette --help)
-  home-studio materials <house.yaml> [--search q] [--kind K] [--used] [--usage ID] [--swatch ID -o f.png]  (catalogue; materials --help)
-  home-studio new     <Name.hstudio|house.yaml> [--template villa] [--width 10 --depth 8 --storeys 2 --roof gable --bedrooms 3 ...]  (new --help)
-  home-studio templates [--json]  (villa, two-storey, hillside, apartment, cottage, garage, empty and their parameters)
-  home-studio project new <Name.hstudio> [--name N] [--from house.yaml] | info <path> [--json]  (a project folder; project --help)
-  home-studio project migrate <house.yaml> [--to Name.hstudio] [--dry-run] [--move] | unmigrate <Name.hstudio> [--to DIR]
-  home-studio pack    <house.yaml|folder> [--out x.hstudio] [--private] [--history]  /  unpack <x.hstudio> [--out DIR] [--force]
-  home-studio assets  <house.yaml> [--json]  /  relink <house.yaml> --from X --to Y [--dry-run]
-  home-studio sensors <house.yaml> list|preview [--snapshot f.json] [--json]  (user-defined spatial sensors, O5)
-  home-studio quantities <house.yaml> [--room R] [--alternative A] [--shopping] [--json|--csv]  (floor, wall paint, ceiling, skirting, items per room with prices: and a shopping list; quantities --help)
-  home-studio cost    <house.yaml|house.glb> [--profile phone|tablet|desktop] [--compare] [--json] [--frame]  (draw calls, triangles, textures vs device budgets; cost --help)
-  home-studio entities <house.yaml> [--snapshot f.json] [--target dir:<path>] [--json]  (opt-in HA entities the house exposes, K8)
-  home-studio publish <house.yaml> plan|apply --approve HASH|rollback|status --target dir:<path>  (matched model + viewer; publish --help)
-  home-studio measure <house.yaml> start|next|record <target> <value>|skip|status|apply [--dry-run]  (guided measurement session in <house>.measure.yaml)
-  home-studio certainty <house.yaml> [--floor F] [--json]  (confirmed / guessed / unmarked measurements; what to measure next)
-  home-studio confidence <house.yaml> [--floor F] [--top N] [--json]  (share of wall lengths/heights/openings confirmed or measured, with denominators; most uncertain geometry)
-  home-studio confirm|guess|unmark <house.yaml> <id> <q,q|all> [--dry-run]  (mark how sure a measurement is; certainty --help)
-  home-studio replace <house.yaml> <element> --entity light.new [--date D] [--note T]  /  confirm <house.yaml> <element>  /  history <house.yaml> <element>  (a device replaced in a fixture's place; replace --help)
-  home-studio inventory due <house.yaml> [--within 90d]  (warranties ending, services due)
-  home-studio records <house.yaml> list|show <id>|set <id> key=value...|orphans [--json]  (private object records in <house>.records.yaml)
-  home-studio mcp     <project folder> [--write]  (MCP server on stdio, docs/mcp.md)
-  home-studio drift   <house.yaml> --snapshot f.json [--target dir:<path>|--manifest m.json] [--json]  (model vs HA vs deployed build)
-  home-studio completeness <house.yaml> --snapshot f.json [--json]  (how complete the model is as a twin of the home; ha: none marks uninstrumented)
-  home-studio related <house.yaml> <id|name> [--snapshot f.json] [--json]  (physical, logical and automation neighbours of a room, thing, entity or device)
-  home-studio health  <house.yaml> [--snapshot f] [--since REV] [--json]
-  home-studio tour    <house.yaml> [-o DIR] [--json] [--max N] [--ignore ids] [--no-images]  (ranked defects with thumbnails)
-  home-studio troubleshoot <house.yaml> --snapshot f.json [--json]  (unavailable/stale/low-battery devices: where, observations, likely causes)
-  home-studio views <house.yaml> list | export-path <id> [--fps 30] [--json]  (saved views and walkthrough keyframes, views --help)
-  home-studio annotations <house.yaml> [list|show <id>] [--all] [--json]  (the owner's circles, arrows and notes with their targets, annotations --help)
-  home-studio electrical <house.yaml> [--max-points 10] [--json]  (circuits: points, lamps, switch links; warnings; plan: drawing --electrical)
-  home-studio section|elevation <house.yaml> <id|wall> [-o f.pdf] [--scale 1:50]  (measured section, wall elevation)
-  home-studio profile <house.yaml> --from x,y --to x,y [-o f.svg]  (ground height along a line: paths, walls, buildings)
-  home-studio sheets  <house.yaml> -o set.pdf  (the sheets: list, views at fixed scales; sheets --help)
-  home-studio handbook <house.yaml> -o DIR [--pdf f.pdf] [--copy contractor]  (house handbook, HTML + PDF)
-  home-studio lighting <house.yaml> [--floor F] [--room R] [--plane 0.8] [--json]  (room lux min/avg/max/uniformity from lamps with lumens, advisory targets)
-  home-studio heatloss <house.yaml> [--room R] [--outdoor -18] [--indoor 21] [--ach 0.5] [--history f.json] [--json]  (heat loss per room: W, W/m², share per element, assumed U-values; heatloss --help)
-  home-studio feasible <house.yaml> island --room R --size 2.0x0.9 [--clearance 1.1] | widen-door <opening id> --width 1.0 | --compare altA,altB [--json]  (renovation feasibility, feasible --help)
-  home-studio cutfill <from.yaml> <to.yaml> [--boundary "x,y;..."] [--step M] [--json]  (cut and fill m³, cutfill --help)
-  home-studio ha sync <house.yaml> --from old.json --to new.json [--json]  (renamed/moved/removed/new HA entities, proposed rebinds; ha sync --help)
-  home-studio place-guide <house.yaml> --snapshot f list|next|skip <id>|unskip <id>|place <id> --at x,y [--floor f]  (HA devices not yet in the house, room by room; place-guide --help)
-  home-studio notes   list|done <N> "text"|ask <N> "text" --register register.json | --todo todo.x  (wishes left in the viewer; notes --help)
-  home-studio commission <house.yaml> --snapshot f [--json] [--approve id,id|--approve-all-above 0.8] [--dry-run]  (commission --help)
-  home-studio runoff  <house.yaml> [--step M] [--json]  (slope, downhill flow, depressions, doors at risk from runoff)
-  home-studio suggest-walls <house.yaml> [--max-slope PCT] [--accept id|all] [--json]  (steep ground beside pads/paths: suggested retaining walls, preview by default)
-  home-studio foundation <house.yaml> [--compare slab,piers] [--json]  (house meets sloping ground: exposed height, cut/fill, door thresholds, piers)
-  home-studio automation <house.yaml> <list|new|show|explain|resolve|simulate|install> [name]  (automations drafted by place; automation --help)
-  home-studio scenario <house.yaml> [name|file] [--automations f.yaml] [--json] | --list  (automations vs synthetic arrival, leak, outage...; simulated)
-  home-studio schedule <house.yaml> [rooms|finishes|openings|items|all] [--csv f] [--html f]  (room, finish, opening and item schedules, printable page, schedule --help)
-  home-studio hidden <house.yaml> list [--floor F]|at <wall-id> <along> <height> [--clearance m]|section <wall-id> [--json]  (hidden wiring, pipes, studs; drill check)
-  home-studio sun     <house.yaml> [--date YYYY-MM-DD] [--lat N --lon E] [--north DEG] [--json]  (hours of direct sun per window)
-  home-studio seasons <house.yaml> -o sheet.png [--all] [--date-time ISO ...]  (simulated seasons side by side, one camera)
-  home-studio capture <house.yaml> import <scan.json|plan.csv>|list|confirm <id> [value]|adopt  (assisted capture: suggestions from a room scan or measured plan, adopted as an alternative)
-  home-studio snapshot <house> [create --name N|list|diff <id>|restore <id> [--to P]|prune --keep N]  (named snapshots, restore as a copy)
-  home-studio alt create|list|compare|adopt|apply-preview <house.yaml> ...  (design alternatives against a base revision, compare, adopt)
-  home-studio timeline <house.yaml> [--at 2031-06 [-o plan.png|.glb]]  (dated past and planned changes; the house at a date; timeline --help)
-  home-studio trial run|compare|list|adopt|propose|discard <house.yaml> <set> ...  (isolated layout trials from one revision: compare clearance, collisions, storage, structure)
-  home-studio coverage <house.yaml> [--floor F] [--kind motion|camera] [--json]  (sensor/camera coverage per room, candidate positions)
-  home-studio audio <house.yaml> [--room R] [--states f.json] [--json]  (speakers and listening positions: angles, distances, blocked paths)
-  home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
-  home-studio investigate <house.yaml> --history f.json [--traces f.json] why <entity> [--at ISO] | room <R> --from ISO --to ISO [--json]  (K7: recorded vs inferred causes)
-  home-studio playback <history.json> [--at TIME] [--tz ZONE] [--changes] [--json]  (read-only replay, playback --help)
-  home-studio check   <house.yaml> [--strict]
-  home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc] [--share] [--profile phone|tablet]   (+ sun.json with ha_entities.sun)
-  home-studio library [--json]   (materials and furniture types, for ha-house3d)
-  home-studio convert <house3d.yaml> [--out house.yaml]
-  home-studio migrate <house.yaml> [--write]   (an older file to the current form: the roofs onto the roof level; prints it without --write)
-A project folder (Name.hstudio/ with project.yaml) can stand wherever <house.yaml> does.`;
+import { everything, isCommand, NO_HELP, overview, unknownText, usageOf } from './help.ts';
 
 function args(argv: string[]) {
   const pos: string[] = [], opt: Record<string, string> = {};
@@ -151,6 +68,19 @@ async function main() {
   const du = rest.indexOf('--display-units');
   const wanted = du >= 0 ? rest.splice(du, 2)[1] : process.env.HOME_STUDIO_UNITS;
   if (wanted) { if (!isDisplayUnits(wanted)) { console.error(`--display-units: ${DISPLAY_UNITS.join(', ')}`); process.exit(1); } setDisplayUnits(wanted); }
+  // help (#576): everyday commands first, the rest by group (help.ts)
+  if (!cmd) return console.log(overview());
+  if (cmd === '--help' || cmd === '-h' || cmd === 'help') {
+    const [topic, ...more] = rest;
+    if (!topic) return console.log(overview());
+    if (topic === '--all' || topic === 'all') return console.log(everything());
+    if (!isCommand(topic)) return unknown(topic);
+    if (NO_HELP.has(topic)) return console.log(usageOf(topic));
+    process.argv.splice(2, process.argv.length - 2, topic, '--help', ...more);
+    return main();
+  }
+  if (!isCommand(cmd)) return unknown(cmd);
+  if (NO_HELP.has(cmd) && rest.includes('--help')) return console.log(usageOf(cmd));
   if (!FOLDER_AWARE.has(cmd)) rest.splice(0, rest.length, ...houseArgs(rest));   // a project folder names its house (#398)
   if (cmd === 'mcp') return (await import('./mcp/server.ts')).runMcp(rest);
   if (cmd === 'terrain') return (await import('./terrain-import.ts')).runTerrainImport(rest);
@@ -234,9 +164,8 @@ async function main() {
   if (cmd === 'handbook') { process.exitCode = await (await import('./handbook.ts')).runHandbook(rest); return; }
   if (cmd === 'sheets') { process.exitCode = await (await import('./sheets.ts')).runSheets(rest); return; }
   if (cmd === 'drawings') { process.exitCode = await (await import('./drawings.ts')).runDrawings(rest); return; }
-  if (cmd === '--help') return console.log(USAGE);
   const { pos, opt } = args(rest);
-  if (!cmd || !pos[0]) { console.log(USAGE); process.exit(cmd ? 1 : 0); }
+  if (!pos[0]) { console.log(usageOf(cmd)); process.exit(1); }
   const file = resolve(pos[0]);
 
   if (cmd === 'check') {
@@ -259,7 +188,12 @@ async function main() {
     const { padPathFindings } = await import('../core/inspect/terrain.ts');
     const pads = padPathFindings(house);
     for (const f of pads) console.log(`warning: ${f.reason} [${f.ref}]`);
-    const n = sw.length + lay.length + pads.length;
+    // far off the plot or house, floors in the same height (#580)
+    const { houseChecks } = await import('../core/house-checks.ts');
+    const checks = houseChecks(house);
+    for (const c of checks.slice(0, 20)) console.log(`warning: ${c.message}`);
+    if (checks.length > 20) console.log(`warning: and ${checks.length - 20} more`);
+    const n = sw.length + lay.length + pads.length + checks.length;
     console.log(`site: ${house.site.outdoor.length} outdoor things; ${n ? n + ' warning(s)' : 'ok'}`);
     // what the build would refuse (a dormer window under the roof, a roof with no slope there): errors, not warnings (#511)
     const broken = structureErrors(house);
@@ -328,8 +262,13 @@ async function main() {
     return;
   }
 
-  console.log(USAGE);
+  console.log(usageOf(cmd));
   process.exit(1);
+}
+
+function unknown(cmd: string) {
+  console.error(unknownText(cmd));
+  process.exitCode = 1;
 }
 
 main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });

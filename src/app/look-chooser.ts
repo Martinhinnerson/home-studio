@@ -10,6 +10,7 @@ import type { Editor, Selection } from './editor.ts';
 import type { ModelSpec } from '../core/model-spec.ts';
 import { HOUSE_MODEL } from '../core/model-spec.ts';
 import { CATALOGUE, LIBRARY_MODELS } from './catalogue.ts';
+import { modelName } from './model-names.ts';
 import { openFurnitureAI } from './ai-furniture.ts';
 import { canCreateFurniture } from './library.ts';
 import { modelPicture } from './model-view.ts';
@@ -45,7 +46,7 @@ export function lookName(l: ChosenLook): string {
   if (NAMES[l.id]) return t(NAMES[l.id]!);
   if (l.piece) return l.piece.spec.name;
   if (l.id.startsWith('type:')) return t(CATALOGUE.find((c) => c.type === l.type)?.name ?? l.type!);
-  return LIBRARY_MODELS.find((m) => m.model === l.model)?.name ?? l.id;
+  return LIBRARY_MODELS.some((m) => m.model === l.model) ? modelName(l.model!) : l.id;
 }
 
 // pictures of the looks the catalogue has none for: 24 x 24, stroked

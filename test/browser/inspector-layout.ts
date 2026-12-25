@@ -206,13 +206,23 @@ try {
     await field.hover();
     await page.waitForTimeout(600);
     const wheelStart = await steps(page);
-    for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -100);
-    await page.waitForFunction(() => Math.abs((window as any).studio.ed.raw.floors[0].walls[0].thickness - 0.439) < 1e-9);
+    await page.mouse.wheel(0, -100);
+    await page.waitForFunction(() => Math.abs((window as any).studio.ed.raw.floors[0].walls[0].thickness - 0.419) < 1e-9);
     assert.equal(await steps(page), wheelStart + 1);
     assert.equal(await scrolled(), 0);
-    await page.keyboard.press('Escape');                       // still within the burst
-    assert.equal(await thickness(page), 0.409);
-    assert.equal(await steps(page), wheelStart);
+    await page.waitForTimeout(600);
+    // Three quick turns, handled late because the page is busy: one gesture, by when they were made. The events are made
+    // here so that a slow machine cannot space them out.
+    const burst = await field.evaluate(async (e) => {
+      const { ed } = (window as any).studio, turn = () => new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true });
+      const turns = [turn(), turn(), turn()], escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      const now = () => ({ thickness: ed.raw.floors[0].walls[0].thickness as number, steps: ed.history.undoStack.length as number });
+      for (const t of turns) { document.activeElement!.dispatchEvent(t); await new Promise((r) => setTimeout(r, 600)); }
+      const after = now();
+      document.activeElement!.dispatchEvent(escape);           // still within the burst
+      return { after, back: now(), own: turns.every((t) => t.defaultPrevented) };
+    });
+    assert.deepEqual(burst, { after: { thickness: 0.449, steps: wheelStart + 2 }, back: { thickness: 0.419, steps: wheelStart + 1 }, own: true });
 
     // typed values and existing keys still work
     await field.fill('0.25');

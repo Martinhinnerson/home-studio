@@ -619,6 +619,7 @@
       "required": ["image", "width"],
       "additionalProperties": false,
       "properties": {
+       "source": {"type": "string", "description": "the PDF page the image was made from: a path beside the house or the file's name, ending .pdf, optionally with #page=N"},
        "image": {"type": "string", "description": "PNG, JPEG or WebP path relative to the house file, inside its folder"},
        "at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "the image's centre, metres"},
        "width": {"type": "number", "description": "the image's width in metres"},

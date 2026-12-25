@@ -9,6 +9,8 @@ Editors that read JSON Schema (VS Code with the YAML extension, for example) che
 
 `check` also warns about a furniture, device or outdoor thing whose `type` the builder does not have (and has no `model`), and about a key it does not know on a floor, wall, opening, door or room (`floors[0].heigt: 'heigt' is not a known key here; did you mean 'height'?`); `check --strict` fails on both. Keys starting with `_` are yours. The keys of things and lamps, stairs and the site are not checked this way.
 
+`check`, `health`, `edit` (for what the batch changed) and the House tab also warn, never refuse, about two more things. A thing, wall or outdoor line far off the plot: more than half the plot's longer side outside it (at least 10 m), or, without a `plot`, more than twice the house's longer side outside the house (at least 30 m). Two floors of one building in the same height: a floor whose `z` is below the `z` + `height` of the floor under it, with rooms over each other in plan. Split levels side by side, detached buildings and a mezzanine (1.8 m to stand under and on it, covering less than three quarters of the floor below, openings not counted) are fine.
+
 Keys marked *(viewer)* are not used to build the model: they are passed through to the viewer (the Home Assistant card) unchanged, which uses them to follow Home Assistant entities.
 
 ## Saved views
@@ -482,6 +484,22 @@ On a site with terrain, `building.add` defaults `z` to the highest ground under 
 
 **Sitting a building on the ground (#158).** `building.settle {building, clearance}` moves all of a building's floors by the same amount so its base floor sits at the highest ground under its footprint (the outer walls of the base floor) plus `clearance` (default 0.05 m). `building` is a detached building's name, or `house` (or left out) for the house's own floors, the ones without a `building:` key. One undo step. `building.pad {building, margin, name}` adds a flat closed contour line (`terrain.line.add`, `closed`, `flat`) round the footprint plus `margin` (default 0.5 m) at the base floor's level (`h` is the floor's `z` minus `site.grade`); it is refused where the plot or another pad does not allow it. The editor's House tab has both as buttons ("Sit on ground", "Pad round this building") on a building's base floor.
 
+**Moving, copying and turning a building (#601).** A detached building is one rigid thing:
+
+```json
+[{"op":"building.move","building":"Cottage","by":[-3,2]},
+ {"op":"building.turn","building":"Cottage","deg":90},
+ {"op":"building.copy","building":"Cottage","name":"Guest cottage","by":[12,0]}]
+```
+
+`building.move {by | to}` (`to`: where the south-west corner of its base floor's outer walls goes) and `building.turn {deg: 90 | 180 | -90}` (about the middle of its footprint, + counter-clockwise) take all its floors with everything on them, and its roofs. Other angles are refused: walls are written along x and y in too many places for angled buildings yet (task #603). Sides (`n`, `e`, `s`, `w`), `rot`, numeric `facing`, ceiling axes, roof ridges and dimension keys turn with it; a turn may write out a direction that was only implied (a door's swing, a stair's `up`, a ridge). The floors' `z` follows the ground under the building (`keep_z: true` keeps it). Confirmed measurements keep their values and marks: no length changes. A confirmed floor `z` that would change on a slope is refused like any change to it.
+
+What the building holds moves with it: walls, openings, rooms, stairs, furniture, devices, lamps, sensors, floor openings, blocks, balconies, electrical points, build-up zones, saved and automatic dimensions, ceiling lines, the floor's underlay, its roofs (ridge, low side, against, chimney, dormers, roof windows, posts), constraints inside it (a gap's axis, a centre rule's side) and `grid` (fuse box) when it stands in it. What stays where it is, and is listed in the result's `stays`: garden things, features, ramps and ground lines within a metre, saved views and walkthroughs on its floors, section cuts beside it. A move is refused when a gap constraint or a roof's `joins` would reach from inside the building to outside.
+
+`building.copy` gives new floor ids, room keys, ids and roof names, and copies the roofs and the constraints inside it. It has no Home Assistant entities or areas, no certainty marks, provenance or install history; `dropped` lists what was left out. Views, collections, circuits, sheets and section cuts are not extended to the copy. Components are shared by name. Saved proposals (`<house>.alts`) are not rewritten: one made before a move may be refused on adopting it.
+
+The house itself cannot be moved: it is not a building in the format, just the floors without `building:`. In the editor, drag a building on the site plan (Select tool; Escape cancels), or choose it in the House tab; a bar turns, copies and deletes it.
+
 **Soil over an opening.** On a site with terrain, `check` (and every load, `edit` and the editor's House tab) warns when the ground just outside an outer wall (15 cm out, at the middle of a door or window) is more than 2 cm higher than the door's threshold or the window's sill: `soil covers the door on ground.walls[2] at 3.4 m: the ground outside is 0.35 m above its threshold`. Flat sites are not checked.
 
 `home-studio preview house.yaml --view plan --floor site --out site.png` draws the site plan: the plot, the house's walls and rooms, the features (gates with their swing, fence posts, steps), the outdoor things and their names (`--layers ids` for uids; `--focus` a feature or thing to crop to it).
@@ -598,9 +616,12 @@ A scan or picture of a drawing, shown under the plan in the editor so walls can 
 | `rot` | Degrees counter-clockwise. Default 0. |
 | `opacity` | 0.05 to 1. Default 0.5. |
 | `locked` | `true`: the editor does not move or recalibrate it. |
+| `source` | Where the picture came from, when it was made from a PDF page: `references/plan.pdf#page=2`, or only the file's name when the PDF itself is not kept. A relative path or name ending `.pdf`, under the same rules as `image`. Information only: the house needs only `image`. |
 | `crop` | `[left, top, right, bottom]`: the fraction of the picture cut from each edge, for example `[0.1, 0, 0.25, 0]`. At least 5 % stays across and down. `at` and `width` still mean the whole picture, so cropping never moves the calibration. Not written when nothing is cut. |
 
-In the editor: Plan view, More → Underlay. **Crop** drags the edges and corners (**Whole picture** undoes it). **Line up with another floor** takes two points on this floor's picture and then the same two points on the floor below or above, and sets position and rotation, and the scale too when **Keep scale** is unticked. The other floor's picture and walls can be shown faintly underneath; which reference pictures show is not saved. Fit frames the pictures that show. A missing file keeps its calibration; put it back to see it again. Commands: `underlay.set` and `underlay.remove`. Project archives (`.hstudio`) carry the image. Save As into another folder offers to copy it there. PDF pages are not supported: export the page as an image.
+In the editor: Plan view, More → Underlay. **Crop** drags the edges and corners (**Whole picture** undoes it). **Line up with another floor** takes two points on this floor's picture and then the same two points on the floor below or above, and sets position and rotation, and the scale too when **Keep scale** is unticked. The other floor's picture and walls can be shown faintly underneath; which reference pictures show is not saved. Fit frames the pictures that show. A missing file keeps its calibration; put it back to see it again. Commands: `underlay.set` and `underlay.remove`. Project archives (`.hstudio`) carry the image. Save As into another folder offers to copy it there.
+
+**PDF pages.** **Add image…** also takes a PDF (at most 50 MB and 200 pages; not password protected). With several pages you choose one from thumbnails. The page is drawn in the browser at 200 dpi (longest side at most 4096 px, white background, the page's rotation applied) and saved as a PNG under `references/`, so reopening the house needs only the picture. Where the house's folder can be written the PDF is kept there too (and goes into project archives); then **Choose another page** works later, and a page of the same paper size keeps position, scale and rotation. The editor never guesses a scale: set it from a known distance, or say what the page was **Drawn at** (1:50, 1:100 …), which sets `width` from the paper size. The PDF's scripts are never run and nothing it links to is fetched. The reader, Mozilla pdf.js, is loaded only when a PDF is opened, from the editor's own files.
 
 ### Plan dimensions
 

@@ -2,7 +2,7 @@
 // prompt, streams what it says and does, and returns the session to continue from. src/agent/sessions.ts owns folders,
 // limits and proposals; providers only talk to their agent.
 import type { AgentErrorCode, Photo, ProviderId, ProviderInfo } from './protocol.ts';
-import type { FurnitureInput } from './task-protocol.ts';
+import type { TaskInput, TaskKind } from './task-protocol.ts';
 
 export interface TurnRequest {
   /** the conversation's folder: house/house.yaml is the draft, the provider may keep its own files beside it */
@@ -44,8 +44,9 @@ export interface TaskTurnRequest {
   /** the session of the answer that is being asked for again */
   resume?: string;
   signal: AbortSignal;
-  /** what the person sent (the fake provider answers from it) */
-  input: FurnitureInput;
+  /** what was asked for and what the person sent (the fake provider answers from them) */
+  kind: TaskKind;
+  input: TaskInput;
 }
 export interface TaskImage { type: 'image/jpeg' | 'image/png' | 'image/webp'; data: string }
 export interface TaskTurnResult extends TurnResult { /** the whole answer */ text: string }

@@ -1,0 +1,89 @@
+/* "Compare on the plan" (#585): two versions as marks on the plan, a view-only dialog. Each kind of change has its
+   own colour, line and symbol. */
+.version-plan { --vp-added:#1f7a2e; --vp-removed:#c2255c; --vp-moved:#1c5fd0; --vp-changed:#a85300;
+  box-sizing:border-box; width:min(1280px, calc(100vw - 16px)); max-width:none; height:calc(100dvh - 16px); max-height:none; padding:0; background:var(--surface); overflow:hidden; }
+.version-plan[open] { display:flex; flex-direction:column; gap:8px; }
+.version-plan > * { flex:none; }
+.version-plan header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:12px 16px 0; }
+.version-plan h2 { margin:0; font-size:20px; }
+.version-plan p { margin:0; }
+.version-plan .vp-viewonly { color:var(--muted); font-size:12px; }
+.version-plan [role=alert] { padding:0 16px; }
+.version-plan [role=alert]:empty { display:none; }
+.version-plan [aria-pressed=true] { border-color:var(--btn-on); box-shadow:inset 0 0 0 1px var(--btn-on); background:var(--soft); font-weight:600; }
+.version-plan .vp-pick { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0 16px; }
+.version-plan .vp-pick label { display:flex; align-items:center; gap:6px; margin:0; min-width:0; max-width:100%; }
+.version-plan .vp-pick select { min-width:0; max-width:100%; }
+.version-plan .vp-legend { display:flex; flex-wrap:wrap; gap:6px; padding:0 16px; }
+.version-plan .vp-legend button { display:flex; align-items:center; gap:6px; }
+.version-plan .vp-legend button[aria-pressed=false] { opacity:.55; text-decoration:line-through; }
+.version-plan .vp-legend svg { width:30px; height:18px; flex:none; background:#fff; border-radius:3px; }
+.version-plan .vp-main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0, 1fr) minmax(240px, 320px); grid-template-rows:minmax(0, 1fr); gap:12px; padding:0 16px 12px; }
+.version-plan .vp-left { display:flex; flex-direction:column; gap:6px; min-width:0; min-height:0; }
+.version-plan .vp-floors { display:flex; gap:6px; overflow-x:auto; padding:1px; flex:none; }
+.version-plan .vp-floors:empty { display:none; }
+.version-plan .vp-floors button { flex:none; }
+.version-plan .vp-stage { position:relative; flex:1; min-height:0; border:1px solid var(--line); border-radius:8px; background:#f1efe9; overflow:hidden; }
+.version-plan .vp-stage[hidden], .version-plan .vp-elsewhere[hidden] { display:none; }
+.version-plan .vp-stage > svg { display:block; width:100%; height:100%; touch-action:none; cursor:grab; }
+.version-plan .vp-zoom { position:absolute; right:8px; bottom:8px; display:flex; gap:4px; }
+.version-plan .vp-zoom button { min-width:36px; min-height:32px; }
+.version-plan .vp-steps { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.version-plan .vp-position { min-width:6.5em; text-align:center; font-variant-numeric:tabular-nums; }
+.version-plan .vp-elsewhere { margin-left:auto; }
+.version-plan .vp-current-text { min-height:2.6em; font-size:12px; overflow-wrap:anywhere; }
+.version-plan .vp-side { min-height:0; overflow:auto; padding:0 2px; }
+.version-plan .vp-side h3 { margin:8px 0 4px; font-size:13px; }
+.version-plan .vp-side h3:first-child { margin-top:0; }
+.version-plan .vp-side ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; }
+.version-plan .vp-side button { display:flex; align-items:center; gap:8px; width:100%; height:auto; text-align:left; padding:5px 8px; }
+.version-plan .vp-side button[aria-current] { border-color:var(--btn-on); box-shadow:inset 0 0 0 2px var(--btn-on); background:var(--soft); }
+.version-plan .vp-side button > span:last-child { display:flex; flex-direction:column; min-width:0; }
+.version-plan .vp-side strong, .version-plan .vp-side small { white-space:normal; overflow-wrap:anywhere; }
+.version-plan .vp-side small { color:var(--muted); }
+.version-plan .vp-other { list-style:disc; padding-left:18px; display:block; }
+.version-plan .vp-side span.vp-sym { flex:none; width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; background:var(--vp-kind); }
+
+.version-plan .vp-added { --vp-kind:var(--vp-added); }
+.version-plan .vp-removed { --vp-kind:var(--vp-removed); }
+.version-plan .vp-moved { --vp-kind:var(--vp-moved); }
+.version-plan .vp-changed { --vp-kind:var(--vp-changed); }
+
+/* the drawing */
+.version-plan .vp-base { opacity:.6; pointer-events:none; }
+.version-plan .vp-base.vp-faint, .version-plan .vp-base.vp-old { opacity:.3; }
+.version-plan .vp-garden path { fill:none; stroke:#8a8f94; stroke-width:1px; vector-effect:non-scaling-stroke; pointer-events:none; }
+.version-plan .vp-m path, .version-plan .vp-arrow { vector-effect:non-scaling-stroke; stroke:var(--vp-kind); stroke-width:2.5px; fill:none; }
+.version-plan .vp-m path.vp-hit { stroke:transparent; stroke-width:14px; pointer-events:stroke; cursor:pointer; }
+.version-plan .vp-added path.vp-now { fill:var(--vp-added); fill-opacity:.22; }
+.version-plan .vp-removed path.vp-gone { stroke-dasharray:7 5; fill:url(#vp-hatch); }
+.version-plan .vp-hatch { stroke:#c2255c; stroke-width:.015; fill:none; }
+.version-plan .vp-m path.vp-was { stroke-dasharray:2 4; }
+.version-plan .vp-changed path.vp-now { stroke-dasharray:11 4 2 4; fill:var(--vp-changed); fill-opacity:.14; }
+.version-plan .vp-moved path.vp-now { fill:var(--vp-moved); fill-opacity:.14; }
+.version-plan .vp-m.vp-room path.vp-now, .version-plan .vp-m.vp-room path.vp-gone { fill:none; }
+.version-plan .vp-arrow { stroke:var(--vp-moved); stroke-width:2px; pointer-events:none; }
+.version-plan .vp-head { fill:var(--vp-moved); pointer-events:none; }
+.version-plan .vp-badge { cursor:pointer; }
+.version-plan .vp-reach { fill:transparent; }
+.version-plan .vp-dot { fill:var(--vp-kind); stroke:#fff; stroke-width:2px; }
+.version-plan .vp-badge text { fill:#fff; font:700 13px system-ui, sans-serif; }
+.version-plan .vp-legend text.vp-sym { fill:var(--vp-kind); font:700 11px system-ui, sans-serif; }
+.version-plan .vp-m.vp-current path.vp-now, .version-plan .vp-m.vp-current path.vp-gone, .version-plan .vp-m.vp-current path.vp-was { stroke-width:5px; }
+.version-plan .vp-arrow.vp-current { stroke-width:4px; }
+.version-plan .vp-badge.vp-current .vp-dot { stroke:#111; stroke-width:3px; r:12px; }
+
+@media (max-width:700px) {
+  .version-plan { width:100vw; height:100dvh; border:0; border-radius:0; gap:6px; }
+  .version-plan header { padding:8px 10px 0; }
+  .version-plan h2 { font-size:17px; }
+  .version-plan .vp-pick, .version-plan .vp-legend, .version-plan [role=alert] { padding:0 10px; }
+  .version-plan .vp-pick label { flex:1 1 100%; }
+  .version-plan .vp-pick label span { width:3em; flex:none; }
+  .version-plan .vp-pick select { flex:1; }
+  .version-plan .vp-legend { gap:4px; }
+  .version-plan .vp-legend button { padding:2px 6px; font-size:12px; }
+  .version-plan .vp-main { grid-template-columns:minmax(0, 1fr); grid-template-rows:minmax(0, 3fr) minmax(90px, 2fr); gap:6px; padding:0 10px 8px; }
+  .version-plan .vp-steps { gap:4px; }
+  .version-plan .vp-position { min-width:5em; }
+}

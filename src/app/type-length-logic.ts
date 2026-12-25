@@ -166,7 +166,7 @@ export function plainRefusal(message: string): string {
   if (/occupies this part/.test(message)) return t('A wall meets there, so a door or window cannot go there.');
   if (/at least|would be .* long/.test(message)) return t('That is too short.');
   if (/below the floor/.test(message)) return t('The sill would end up below the floor.');
-  if (/does not fit|overlap|outside (the|its) wall|past the|strand|longer than the wall|runs? off/i.test(message)) return t('A door or window would not fit in its wall.');
+  if (/does not fit|overlap|outside (the|its) wall|past the|strand|longer than the wall|wider than the|runs? off/i.test(message)) return t('A door or window would not fit in its wall.');
   if (/something holds it|cannot move that way/.test(message)) return t('Something holds this length. Try keeping the other end.');
   return t('This length cannot be changed this way. Click a wall and change it there.');
 }

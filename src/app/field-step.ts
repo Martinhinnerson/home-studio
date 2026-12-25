@@ -60,11 +60,13 @@ interface Gesture { key: string; via: 'key' | 'wheel'; start: string; group: Edi
 
 /** Watch the fields under `roots` (the inspector, the option bar). */
 export function mountFieldStepping(ed: Editor, roots: HTMLElement[]): void {
-  let gesture: Gesture | null = null, idle: ReturnType<typeof setTimeout> | undefined;
+  let gesture: Gesture | null = null;
   let dropped = '';                                    // the arrow of a gesture Escape ended, while still held
-  let travelled = 0, scrolledAt = -Infinity;
+  // Bursts of the wheel are told apart by when the events were made, not by a timer: that runs out between two quick
+  // turns while a slow redraw holds the page.
+  let travelled = 0, scrolledAt = -Infinity, wheeledAt = -Infinity;
 
-  const end = () => { gesture = null; travelled = 0; clearTimeout(idle); };
+  const end = () => { gesture = null; travelled = 0; };
   const stepping = (t: EventTarget | null): HTMLInputElement | null =>
     t instanceof HTMLInputElement && t.dataset.step && !t.readOnly && !t.disabled && roots.some((r) => r.contains(t)) ? t : null;
   const show = (input: HTMLInputElement, value: string) => {
@@ -91,6 +93,7 @@ export function mountFieldStepping(ed: Editor, roots: HTMLElement[]): void {
   // on the window, before the editor's own keys and the option bar's Enter and Escape
   window.addEventListener('keydown', (e) => {
     const input = stepping(e.target);
+    if (gesture?.via === 'wheel' && e.timeStamp - wheeledAt >= WHEEL_IDLE) end();
     if (e.key === 'Escape') {
       if (!gesture || !input || focusKey(input) !== gesture.key) return;
       e.preventDefault();
@@ -128,13 +131,13 @@ export function mountFieldStepping(ed: Editor, roots: HTMLElement[]): void {
     const delta = (e.deltaY || e.deltaX) * (e.deltaMode ? NOTCH : 1);      // Shift turns the wheel sideways
     if (!delta || nextText({ text: input.value, placeholder: input.placeholder, kind: input.dataset.step as StepKind, dir: 1 }) === null) return;
     e.preventDefault();
+    if (e.timeStamp - wheeledAt >= WHEEL_IDLE) end();
+    wheeledAt = e.timeStamp;
     // a notch of a mouse wheel is one step; a trackpad's small moves add up to one
     travelled = Math.sign(travelled) === Math.sign(delta) ? travelled + delta : delta;
     if (Math.abs(travelled) >= NOTCH) {
       travelled = 0;
       step(input, 'wheel', delta < 0 ? 1 : -1, { big: e.shiftKey, fine: e.altKey });
     }
-    clearTimeout(idle);
-    idle = setTimeout(end, WHEEL_IDLE);
   }, { passive: false });
 }

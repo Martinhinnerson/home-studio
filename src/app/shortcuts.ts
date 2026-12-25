@@ -103,6 +103,9 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'save', group: 'File', label: t('Save · Save as'), show: t('[Ctrl] [S] · [Ctrl] [Shift] [S]') },
   { id: 'undo', group: 'File', label: t('Undo · Redo'), show: t('[Ctrl] [Z] · [Ctrl] [Shift] [Z]') },
 
+  // #585: only in "Compare on the plan" (version-plan.ts)
+  { id: 'diff:next', group: 'View', label: t('Next change (comparing versions)'), show: '[F8]', key: 'F8', shift: false },
+  { id: 'diff:prev', group: 'View', label: t('Previous change (comparing versions)'), show: t('[Shift] [F8]'), key: 'F8', shift: true },
   { id: 'find', group: 'Help', label: t('Find things and run commands'), show: t('[Ctrl] [K]') },     // find.ts
   { id: 'help', group: 'Help', label: t('This sheet'), show: '[?]', key: '?' },
   { id: 'task', group: 'Help', label: t('Add a task (development)'), show: '[N]', key: 'n' },

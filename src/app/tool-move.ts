@@ -54,6 +54,9 @@ const rotate = (p: P, c: P, deg: number): P => {
   return [c[0] + x * k - y * s, c[1] + x * s + y * k];
 };
 
+/** A finger or a pen reaches for a bigger target than a mouse. */
+const big = (ev: PointerEvent) => ev.pointerType === 'touch' || ev.pointerType === 'pen';
+
 export abstract class MoveTool extends Tool {
   private drag0: Drag | null = null;
   private active = false;
@@ -199,11 +202,12 @@ export abstract class MoveTool extends Tool {
     const m = uid && !this.outdoor(uid) ? this.member(uid) : null;
     const p = m && this.vp.floorPoint(ev, this.fz);
     if (!m || !p) return false;
-    const { c, R } = this.ringOf(m);
+    const { c, R } = this.ringOf(m), k = rad(m.rot + 45);
+    const knob = Math.hypot(p[0] - c[0] - R * Math.cos(k), p[1] - c[1] - R * Math.sin(k));
+    if (big(ev) && knob < this.tol(20)) return true;      // a finger or pen: 40 px round the knob (#219)
     if (Math.abs(Math.hypot(p[0] - c[0], p[1] - c[1]) - R) >= this.tol(9)) return false;
     // the knob always turns; elsewhere a smaller thing standing on the ring (a chair at the table) is what the press means
-    const k = rad(m.rot + 45);
-    if (Math.hypot(p[0] - c[0] - R * Math.cos(k), p[1] - c[1] - R * Math.sin(k)) < this.tol(10)) return true;
+    if (knob < this.tol(10)) return true;
     const s = this.ed.pickSelection(ev), other = s?.kind === 'item' && s.uid && !this.selected.includes(s.uid) ? this.member(s.uid) : null;
     return !other || other.size[0] * other.size[1] >= m.size[0] * m.size[1];
   }
@@ -219,7 +223,7 @@ export abstract class MoveTool extends Tool {
     if (this.lift && this.vp.mode !== 'plan' && this.selected.length === 1) {
       const [x,y] = this.vp.toScreen(this.lift.at);
       const rect = this.vp.el.getBoundingClientRect();
-      if (Math.hypot(ev.clientX - rect.left - x, ev.clientY - rect.top - y) <= 11) {
+      if (Math.hypot(ev.clientX - rect.left - x, ev.clientY - rect.top - y) <= (big(ev) ? 20 : 11)) {
         const m = this.member(this.selected[0]);
         if (!m) return false;
         this.drag0 = { mode: 'lift', members: [m], lift: this.lift, start: ev.clientY, by: 0 };

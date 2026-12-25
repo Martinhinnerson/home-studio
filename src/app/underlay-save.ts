@@ -1,6 +1,6 @@
 // Saving a house somewhere else takes its underlay images along (#377). A saved file handle says nothing
 // about its folder, so the person picks that folder once; where the images cannot be copied, they are told.
-import { underlayPathProblem } from '../core/underlay.ts';
+import { parseSource, sourceProblem, underlayPathProblem } from '../core/underlay.ts';
 import { safeRelativePath } from '../io/project-deps.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import { canPickDir, dirReader, dirWriter, type Source } from './files.ts';
@@ -11,6 +11,12 @@ import { t } from './i18n.ts';
 export function underlayImages(raw: any): string[] {
   const paths = (raw?.floors ?? []).map((f: any) => f?.underlay?.image).filter((p: unknown) => !underlayPathProblem(p));
   return [...new Set<string>(paths)];
+}
+
+/** The PDFs kept beside the house that underlay pictures came from (#477): worth taking along, not needed. */
+export function underlayPdfs(raw: any): string[] {
+  const all = (raw?.floors ?? []).map((f: any) => f?.underlay?.source).filter((s: unknown) => !sourceProblem(s)).map((s: string) => parseSource(s));
+  return [...new Set<string>(all.filter((p: { stored: boolean }) => p.stored).map((p: { file: string }) => p.file))];
 }
 
 /** The files beside the house that go with it: its underlay images and its own .glb models (#343). */
@@ -46,8 +52,9 @@ const holds = async (dir: FileSystemDirectoryHandle, file: FileSystemFileHandle)
 
 /** After a save from `before`: where the house went to a new place, see that its underlay images go too. */
 export async function keepUnderlayImages(ed: Editor, before: Source, outcome: 'written' | 'downloaded'): Promise<void> {
-  const source = ed.source, images = houseFiles(ed.doc?.raw());
+  const source = ed.source, raw = ed.doc?.raw(), images = houseFiles(raw);
   if (!source) return;
+  for (const pdf of underlayPdfs(raw)) if (await before.readFile(pdf).then(() => true, () => false)) images.push(pdf);
   const list = images.join(', ');
   if (outcome === 'downloaded') {
     if (images.length) tell(t('The downloaded house file does not include its own files: {list}. Keep them at that path next to the file, or use File > Export project archive, which includes them.', { list }));

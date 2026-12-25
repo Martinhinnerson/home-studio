@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { mkdirSync, mkdtempSync, readFileSync as read, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirReader, dirWriter } from '../src/app/files.ts';
-import { copyImages, underlayImages } from '../src/app/underlay-save.ts';
-import { alignLine, corners, cropDrag, cropProblem, fromImage as fromImage_, lineUp, moveBy, scaleByPoints, toImage, underlayPathProblem, type Placement, type Pt } from '../src/core/underlay.ts';
+import { copyImages, underlayImages, underlayPdfs } from '../src/app/underlay-save.ts';
+import { alignLine, corners, cropDrag, cropProblem, fromImage as fromImage_, lineUp, moveBy, scaleByPoints, toImage, underlayPathProblem, drawnWidth, parseSource, pdfRasterScale, sourceName, sourceProblem, type Placement, type Pt } from '../src/core/underlay.ts';
 import { HouseDocument, normalize, validate } from '../src/core/index.ts';
 import { applyCommands, type EditCommand } from '../src/app/commands.ts';
 import { build, writeHouseGlb } from '../src/build.ts';
@@ -20,6 +20,9 @@ import { imageKind, storeImage, underlayName } from '../src/app/underlay-files.t
 import { inventory } from '../src/io/asset-inventory.ts';
 import { dependencyPaths } from '../src/io/project-deps.ts';
 import type { Source } from '../src/app/files.ts';
+import { createRequire } from 'node:module';
+import { relinkAssets } from '../src/io/project-format.ts';
+import { pdfjsFiles } from '../src/app/pdfjs-server.ts';
 
 const TEXT = '# keep me\n' + readFileSync(join(import.meta.dir, 'fixtures/editor/house.yaml'), 'utf8');
 const floorId = String(HouseDocument.parse(TEXT).raw().floors[0].id);
@@ -325,4 +328,71 @@ test('no export or drawing holds a reference picture, cropped or not, on any flo
   const out = await all(text);
   for (const o of out) expect(String(o)).not.toMatch(/references\/|level-\d\.png|<image|reference-/);
   expect(out).toEqual(await all(TEXT));
+});
+
+// #477: a PDF page as the underlay. The browser does the drawing (test/browser/underlay-pdf.ts).
+describe('underlay from a PDF', () => {
+  const source = 'references/plan.pdf#page=2';
+  const of = (doc: HouseDocument) => doc.raw().floors[0].underlay;
+
+  test('the source names a PDF beside the house, or only its name', () => {
+    expect(parseSource(source)).toEqual({ file: 'references/plan.pdf', page: 2, stored: true });
+    expect(parseSource('My plan.pdf')).toEqual({ file: 'My plan.pdf', page: 1, stored: false });
+    for (const ok of [source, 'plan.PDF', 'assets/references/a b.pdf#page=200']) expect(sourceProblem(ok)).toBeNull();
+    for (const bad of ['', 4, 'plan.png', '../plan.pdf#page=2', '/abs/plan.pdf', 'https://example.invalid/a.pdf', 'file:plan.pdf', 'secret.pdf', 'plan.pdf#page=0', 'plan.pdf#page=2&x=1'])
+      expect(sourceProblem(bad)).not.toBeNull();
+    expect(sourceName('Plan: ground #1.pdf')).toBe('Plan- ground -1.pdf');
+    expect(sourceName('../../scan')).toBe('..-..-scan.pdf');
+    expect(sourceProblem(sourceName('../../scan'))).toBeNull();
+    expect(sourceName('password.pdf')).toBe('plan.pdf');
+  });
+
+  test('about 200 dpi with the longest side capped; a stated scale gives the width from the paper', () => {
+    expect(pdfRasterScale(842, 595)).toBeCloseTo(200 / 72, 9);
+    expect(pdfRasterScale(3370, 2384) * 3370).toBeCloseTo(4096, 6);      // A0
+    expect(drawnWidth(842, 100)).toBeCloseTo(29.7039, 3);                // 297 mm of paper at 1:100
+  });
+
+  test('set with the image, checked, kept when only the placement changes, gone with another image', () => {
+    const doc = run(TEXT, [{ ...SET, source }]);
+    expect(of(doc).source).toBe(source);
+    expect(normalize(doc.raw()).floors[0].underlay!.source).toBe(source);
+    expect(validate(doc.raw())).toEqual([]);
+    applyCommands(doc, [{ op: 'underlay.set', floor: floorId, width: 9 }] as unknown as EditCommand[]);
+    expect(of(doc).source).toBe(source);
+    applyCommands(doc, [{ op: 'underlay.set', floor: floorId, image: 'references/other.png' }] as unknown as EditCommand[]);
+    expect(of(doc).source).toBeUndefined();
+    applyCommands(doc, [{ op: 'underlay.set', floor: floorId, source }] as unknown as EditCommand[]);
+    applyCommands(doc, [{ op: 'underlay.set', floor: floorId, source: null }] as unknown as EditCommand[]);
+    expect(of(doc).source).toBeUndefined();
+    expect(doc.toString().startsWith('# keep me')).toBe(true);
+    expect(() => run(TEXT, [{ ...SET, source: '../x.pdf' }])).toThrow(/source/);
+    const raw = run(TEXT, [SET]).raw();
+    raw.floors[0].underlay.source = 'x.exe';
+    expect(() => normalize(raw)).toThrow(/source/);
+  });
+
+  test('the PDF is not a file the house needs, and moves with a project\'s assets', () => {
+    const doc = run(TEXT, [{ ...SET, source }]);
+    expect(dependencyPaths(doc.raw())).not.toContain('references/plan.pdf');
+    expect(underlayPdfs(doc.raw())).toEqual(['references/plan.pdf']);
+    expect(underlayPdfs(run(TEXT, [{ ...SET, source: 'plan.pdf#page=2' }]).raw())).toEqual([]);
+    const moved = relinkAssets(doc.toString(), 'in');
+    expect(moved.text).toContain('assets/references/plan.pdf#page=2');
+    expect(relinkAssets(moved.text, 'out').text).toBe(doc.toString());
+  });
+
+  test('pdf.js is served as its own files, without the sandbox that would run a PDF\'s scripts', () => {
+    const served = pdfjsFiles();
+    for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs', 'LICENSE', 'wasm/jbig2.wasm', 'wasm/LICENSE_JBIG2', 'standard_fonts/LiberationSans-Regular.ttf']) expect(served.has(f)).toBe(true);
+    expect([...served.keys()].filter((f) => /sandbox|quickjs/i.test(f))).toEqual([]);
+    for (const from of served.values()) expect(statSync(from).isFile()).toBe(true);
+  });
+
+  test('the native canvas package pdf.js lists as optional is not installed', () => {
+    const require = createRequire(Bun.resolveSync('pdfjs-dist/package.json', import.meta.dir));
+    const stub = require('@napi-rs/canvas/package.json');
+    expect(stub.private).toBe(true);
+    expect(stub.optionalDependencies).toBeUndefined();
+  });
 });

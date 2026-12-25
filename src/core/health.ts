@@ -61,6 +61,8 @@ export interface HealthInput {
   completeness?: { code: string; message: string; ids?: string[]; action: string; severity: Severity }[];
   /** stairwellProblems() (core/overlay.ts, #226): a stair and its opening on the floor above out of line. */
   stairwells?: { stair: string; floor: string; upper: string; offset: number; message: string }[];
+  /** houseChecks() (core/house-checks.ts, #580): things far off, floors in the same height. */
+  checks?: { code: string; message: string; ids: string[]; floor?: string }[];
   /** Publishing readiness: no check exists yet, so the CLI passes nothing. */
   publish?: { code: string; message: string; ids?: string[]; action: string; severity: Severity }[];
 }
@@ -89,6 +91,7 @@ export function healthReport(input: HealthInput): HealthReport {
     if (/terrain/i.test(w)) add('terrain', 'warning', 'terrain-warning', w, [], 'Fix or move the terrain control lines or points named, then run check again.', { kind: 'yaml', path: p }, w);
     else add('load', 'warning', 'load-warning', w, [], 'Fix the key named (it is not read, or is doubtful), then run check --strict.', { kind: 'yaml', path: p }, w);
   }
+  for (const c of input.checks ?? []) add('geometry', 'warning', c.code, c.message, c.ids, c.code === 'far-off' ? 'Move it back, or delete it.' : 'Raise the upper floor, or lower the height of the floor below.', c.ids[0] && c.floor ? { kind: 'id', id: c.ids[0], floor: c.floor } : { kind: 'floor', floor: c.ids[c.ids.length - 1] ?? '' }, c.message);
   for (const m of input.unknownMaterials ?? []) add('strict', 'error', 'unknown-material', m.text, [], 'Use a builder material id or a "#rrggbb" colour, or add the material under materials:.', { kind: 'yaml', path: m.at }, m.text);
 
   for (const v of input.violations ?? []) {

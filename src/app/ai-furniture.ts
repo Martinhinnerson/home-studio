@@ -9,7 +9,7 @@ import { runTask, taskProviders, TaskFailure } from './ai-task.ts';
 import { kb, reencode, type Encoded } from './chat-photos.ts';
 import { readNumber } from './controls.ts';
 import { icon } from './icons.ts';
-import { t } from './i18n.ts';
+import { t, tn } from './i18n.ts';
 import { ModelView } from './model-view.ts';
 import { categoryName, removeMyModel, saveMyModel } from './my-models.ts';
 import { h } from './panel.ts';
@@ -26,9 +26,9 @@ export interface AskedPiece { entry: LibraryEntry; place: boolean }
 /** Open the window; `entry`: a piece of the person's own to change, `words`: what the description starts as.
  *  `kept` is told what was saved. */
 export async function openFurnitureAI(kept: (p: AskedPiece) => void, entry?: LibraryEntry, words = ''): Promise<void> {
-  if (document.querySelector('.ai-dialog[open]')) return;
+  if (document.querySelector('.ai-dialog[open]:not(.ai-card)')) return;
   const providers = await taskProviders();
-  if (document.querySelector('.ai-dialog[open]') || (!providers.length && !entry)) return;
+  if (document.querySelector('.ai-dialog[open]:not(.ai-card)') || (!providers.length && !entry)) return;
   let provider = providers.find((p) => p.id === saved()) ?? providers[0];
   let photos: Encoded[] = [], versions: ModelSpec[] = entry ? [entry.spec] : [], running: AbortController | null = null;
   let view: ModelView | null = null;
@@ -107,7 +107,7 @@ export async function openFurnitureAI(kept: (p: AskedPiece) => void, entry?: Lib
       x.onclick = () => { photos.splice(i, 1); refresh(); add.focus(); };
       return h('span', { role: 'listitem' }, h('img', { src: p.url, alt: t('Picture {n}', { n: i + 1 }) }), x);
     }));
-    const parts = [t('your words'), ...(photos.length ? [t('{n} pictures without camera or location data ({size})', { n: photos.length, size: kb(photos.reduce((n, p) => n + p.bytes, 0)) })] : []),
+    const parts = [t('your words'), ...(photos.length ? [tn(photos.length, '{n} picture without camera or location data ({size})', '{n} pictures without camera or location data ({size})', { size: kb(photos.reduce((n, p) => n + p.bytes, 0)) })] : []),
       ...(link.value.trim() ? [t('what the page says')] : []), ...(spec ? [t('the piece shown')] : [])];
     sends.textContent = provider ? `${t('Sent')}: ${parts.join(', ')}. ${t('Not your house.')} ${provider.taskDestination ?? provider.label}` : '';
   }

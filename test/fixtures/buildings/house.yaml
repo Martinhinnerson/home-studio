@@ -1,0 +1,64 @@
+house: Workshop
+site: {grade: -0.3}
+floors:
+  - id: basement
+    name: Basement
+    z: -2.6
+    height: 2.3
+    walls:
+      - {from: [0, 0], to: [6, 0], outer: true}
+      - {from: [6, 0], to: [6, 4], outer: true}
+      - {from: [6, 4], to: [0, 4], outer: true}
+      - {from: [0, 4], to: [0, 0], outer: true}
+    rooms:
+      - {key: store, name: Store, rects: [[0, 0, 6, 4]], floor: concrete}
+  - id: main
+    name: Main floor
+    z: 0
+    walls:
+      - {from: [0, 0], to: [6, 0], outer: true}
+      - {from: [6, 0], to: [6, 4], outer: true}
+      - {from: [6, 4], to: [0, 4], outer: true}
+      - {from: [0, 4], to: [0, 0], outer: true}
+    rooms:
+      - {key: studio, name: Studio, rects: [[0, 0, 6, 4]], floor: wood_floor}
+  - id: upper
+    name: Upstairs
+    z: 3
+    walls:
+      - {from: [0, 0], to: [6, 0], outer: true}
+      - {from: [6, 0], to: [6, 4], outer: true}
+      - {from: [6, 4], to: [0, 4], outer: true}
+      - {from: [0, 4], to: [0, 0], outer: true}
+    rooms:
+      - {key: loft, name: Loft, rects: [[0, 0, 6, 4]], floor: wood_floor}
+  - id: cottage1
+    name: Cottage 1
+    building: Cottage
+    z: -0.3
+    height: 2.4
+    walls:
+      - {from: [-8, -6], to: [-3, -6], outer: true, thickness: 0.2}
+      - {from: [-3, -6], to: [-3, -2], outer: true, thickness: 0.2}
+      - {from: [-3, -2], to: [-8, -2], outer: true, thickness: 0.2}
+      - {from: [-8, -2], to: [-8, -6], outer: true, thickness: 0.2}
+    rooms:
+      - {key: kitchen, name: Kitchen, rects: [[-7.9, -5.9, -3.1, -2.1]], floor: concrete}
+  - id: cottage2
+    name: Cottage 2
+    building: Cottage
+    z: 2.3
+    height: 2.2
+    walls:
+      - {from: [-8, -6], to: [-3, -6], outer: true, thickness: 0.2}
+      - {from: [-3, -6], to: [-3, -2], outer: true, thickness: 0.2}
+      - {from: [-3, -2], to: [-8, -2], outer: true, thickness: 0.2}
+      - {from: [-8, -2], to: [-8, -6], outer: true, thickness: 0.2}
+    rooms:
+      - {key: attic, name: Attic, rects: [[-7.9, -5.9, -3.1, -2.1]], floor: wood_floor}
+  - id: roof
+    kind: roof
+    roofs:
+      - {name: House roof, floor: upper, type: gable, rect: [0, 0, 6, 4], eave: 2.6, pitch: 30, overhang: 0.3}
+      - {name: Cottage roof, floor: cottage2, type: gable, rect: [-8, -6, -3, -2], eave: 2.2, pitch: 30, overhang: 0.3}
+      - {name: Cottage porch, floor: cottage1, type: shed, rect: [-7, -7.2, -5, -6], against: [n], low: s, eave: 2.1, pitch: 12, overhang: 0.15, posts: true}

@@ -61,9 +61,12 @@ function meshesOf(objs: Object3D[]): Mesh[] {
   return [...out];
 }
 
+/** The view the marks are made for: the editor's, or the split's 3D pane (split-companion.ts). */
+export type MarkView = Pick<Editor['vp'], 'mode' | 'wholeWalls' | 'drafting' | 'site' | 'roof' | 'floorZ' | 'objectsWhere' | 'hiddenLayers'>;
+
 /** The meshes to outline for one selected thing; strokes go into `strokes` instead. */
-function markOf(ed: Editor, s: Selection, strokes: Group): Mark | null {
-  const vp = ed.vp, doc = ed.doc!;
+export function markOf(ed: Editor, s: Selection, strokes: Group, vp: MarkView = ed.vp): Mark | null {
+  const doc = ed.doc!;
   /** How high a wall (or what is in it) is drawn above its floor. */
   const top = (f: { cut: number; height: number }) => vp.site || vp.wholeWalls || vp.mode === 'plan' ? f.height : Math.min(f.cut, f.height);
   if (s.kind === 'opening') {
@@ -142,6 +145,9 @@ function markOf(ed: Editor, s: Selection, strokes: Group): Mark | null {
   }
   // a room is its floor, not the unseen plate over it
   if (s.kind === 'room') objs = objs.filter((o) => o.userData.role === 'floor');
+  // a wall's own meshes are its floor's shared ones: only what hangs in its windows and doors, such as a curtain hidden
+  // while editing, carries its src (#594)
+  if (s.kind === 'wall') objs = objs.filter((o) => o.userData.role !== 'window' && o.userData.role !== 'door');
   const meshes = meshesOf(objs);
   if (meshes.length) return { meshes, surface };
   const fi = s.src ? ed.floorOfSrc(s.src) : 0, f = ed.house?.floors[fi];

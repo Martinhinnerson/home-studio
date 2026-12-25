@@ -11,6 +11,7 @@ import type { P2 } from '../spec.ts';
 import { OpError, addRoom, addWalls, floorIndex } from '../edit-ops.ts';
 import { baseFloorOf, floorBox, highestGround, stackFloors } from '../../geom/settle.ts';
 import { terrainCommand } from './terrain.ts';
+import { SHIFT_COMMANDS } from './building-move.ts';
 
 export type BuildingCommand = { op: string; [k: string]: unknown };
 export type BuildingTarget = { kind: 'building'; name: string };
@@ -36,6 +37,7 @@ export const BUILDING_COMMANDS = [
   { op: 'building.pad', fields: ['building', 'margin', 'name'],
     summary: 'add a flat pad round a building: a closed flat terrain line round its footprint plus margin (0.5 m) at the base floor\'s level (terrain.line.add; the plot and other pads must allow it). building as in building.settle',
     example: '{"op":"building.pad","building":"Garage","margin":0.5}' },
+  ...SHIFT_COMMANDS,                                   // move, copy and turn (#601, ./building-move.ts)
 ];
 
 const floorsOf = (raw: any): any[] => (Array.isArray(raw?.floors) ? raw.floors : []);

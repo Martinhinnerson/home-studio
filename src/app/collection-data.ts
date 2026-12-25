@@ -31,7 +31,7 @@ export function membership(c: Collection, house: House, raw: any, states?: Map<s
 /** The key a selection has for an element: refOf() of selection-set.ts. Undefined for a room's own sensor
  *  bindings, which are not things of their own on screen. */
 export const elementRef = (doc: HouseDocument, e: Element): string | undefined =>
-  doc.findItem(e.id) ? e.id : /\.rooms\[\d+\]\./.test(e.src ?? '') ? undefined : e.src;
+  doc.hasItem(e.id) ? e.id : /\.rooms\[\d+\]\./.test(e.src ?? '') ? undefined : e.src;
 
 /** An id for a new collection, from the name the person typed. */
 export function newId(name: string, taken: string[]): string {

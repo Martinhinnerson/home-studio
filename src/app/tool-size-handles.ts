@@ -119,7 +119,7 @@ export class SizeHandles extends Tool {
     if (!thing) return null;
     const rect = this.ed.vp.el.getBoundingClientRect(), px = ev.clientX - rect.left, py = ev.clientY - rect.top;
     const list = this.shown(thing), near = list.map((k) => ({ k, d: Math.hypot(px - k.x, py - k.y) })).sort((a, b) => a.d - b.d)[0];
-    if (!near || near.d > (ev.pointerType === 'touch' ? TOUCH_REACH : REACH)) return null;
+    if (!near || near.d > (ev.pointerType === 'touch' || ev.pointerType === 'pen' ? TOUCH_REACH : REACH)) return null;
     // nearer the middle than the handle: the press is the thing's own (a small one can still be moved by a finger)
     const all = this.handles(thing).filter((h) => h.part !== 'top' && h.part !== 'head' && h.part !== 'sill').map((h) => h.at);
     const mid = [0, 1, 2].map((i) => all.reduce((s, p) => s + p[i]!, 0) / all.length) as P3;

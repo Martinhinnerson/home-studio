@@ -98,11 +98,11 @@ function walk(nodes: SceneNode[], fn: (n: SceneNode, xf: Xf, flip: boolean) => v
 
 /** One root node per floor (the viewer finds floors by the extras floor / floor_z) with its objects,
  *  and its exterior node (extras exterior: only the outside view shows it) under it. */
-export function floorRoots(floors: FloorBuild[], buildings: ReadonlySet<string> = new Set()): SceneNode[] {
+export function floorRoots(floors: FloorBuild[], buildings: ReadonlyMap<string, string> = new Map()): SceneNode[] {
   return floors.map((f) => {
     const children = [...f.objects];
     if (f.exterior.length) children.push({ name: 'exterior_' + f.key, extras: { exterior: f.key }, children: [...f.exterior] });
-    return { name: 'floor_' + f.key, extras: { floor: f.key, floor_z: f.z, ...(buildings.has(f.key) ? { building: true } : {}) }, children };
+    return { name: 'floor_' + f.key, extras: { floor: f.key, floor_z: f.z, ...(buildings.has(f.key) ? { building: true, building_name: buildings.get(f.key)! } : {}) }, children };
   });
 }
 
@@ -423,7 +423,8 @@ export function makeTwin(house: House, floors: FloorBuild[],
       if (x.presence) d.presence = x.presence;            // a car: shown while this tracker is home
       twin.devices.push(d);
     });
-    twin.floors[f.key] = { name: floorName(house, f.key), z: f.z };
+    const building = house.floors.find((h) => h.id === f.key)?.building;
+    twin.floors[f.key] = { name: floorName(house, f.key), z: f.z, ...(building ? { building } : {}) };   // #597, additive
     if (f.bim.buildup?.length) (twin.floors[f.key] as Obj).buildup = twinBuildup(f.bim.buildup);   // #37, additive
     for (const k of ['rooms', 'motion', 'leaks', 'power'] as const)
       for (const x of f.twin[k]) twin[k].push({ ...x, floor: f.key });

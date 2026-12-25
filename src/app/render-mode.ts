@@ -8,6 +8,8 @@
 // Leaving disposes the viewer and the worker; the editor (selection, floor, camera, dirty state,
 // undo history) was never touched, and Render writes nothing to the house file, history or autosave.
 
+import { floorGroups } from './building-floors.ts';
+import { buildingName } from './building-view.ts';
 import type { Editor } from './editor.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import type { CameraState, HouseViewer, TwinLayer, ViewerError } from '../viewer/contract.ts';
@@ -591,15 +593,35 @@ export class RenderMode {
     el.replaceChildren();
     if (this.floor !== 'outdoor' && !(this.floor in floors)) this.floor = 'all';
     // 'outdoor' is the viewer's whole house: façades and the roof on (#414)
-    for (const k of ['outdoor', 'all', ...Object.keys(floors)]) {
-      const b = h('button', { type: 'button', 'data-floor': k, class: k === this.floor ? 'on' : '' }, k === 'outdoor' ? t('Whole house') : k === 'all' ? t('All floors') : floors[k]?.name || k);
+    const button = (k: string, text: string, to: HTMLElement = el) => {
+      const b = h('button', { type: 'button', 'data-floor': k, class: k === this.floor ? 'on' : '' }, text);
       b.onclick = () => {
         this.floor = k;
         v.setFloor(k);
         this.sun?.setFloor(k);
-        for (const x of el.children) x.classList.toggle('on', x === b);
+        for (const x of el.querySelectorAll('button')) {
+          x.classList.toggle('on', x === b);
+          if (x.hasAttribute('aria-pressed')) x.setAttribute('aria-pressed', String(x === b));
+        }
       };
-      el.append(b);
+      to.append(b);
+      return b;
+    };
+    button('outdoor', t('Whole house'));
+    button('all', t('All floors'));
+    // with detached buildings (#598), each one's floors under its name; which building a floor is, the house says
+    const own = new Map((this.host.ed.house?.floors ?? []).map((f) => [f.id, f]));
+    const list = Object.keys(floors).map((id) => ({ id, z: own.get(id)?.z ?? 0, building: own.get(id)?.building ?? null }));
+    const groups = floorGroups(list);
+    if (groups.length < 2) for (const { id } of list) button(id, floors[id]?.name || id);
+    else {
+      for (const g of groups) {
+        const name = buildingName(g.building);
+        const box = h('div', { class: 'bgroup', role: 'group', 'aria-label': name }, h('span', { class: 'bname', title: name }, name));
+        el.append(box);
+        for (const i of g.floors) button(list[i].id, floors[list[i].id]?.name || list[i].id, box);
+      }
+      for (const x of el.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.classList.contains('on')));
     }
     this.sun?.setFloor(this.floor);
   }

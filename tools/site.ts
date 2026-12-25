@@ -4,6 +4,7 @@
 import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { listExamples } from '../src/app/server.ts';
+import { copyPdfjs } from '../src/app/pdfjs-server.ts';
 
 const root = resolve(import.meta.dir, '..');
 
@@ -16,6 +17,7 @@ export async function buildSite(out: string): Promise<void> {
   });
   if (!app.success) throw new Error(app.logs.map(String).join('\n'));
   cpSync(join(root, 'library'), join(out, 'library'), { recursive: true, filter: (p) => !p.endsWith('.ts') });
+  copyPdfjs(out);   // fetched only when a PDF is opened (#477)
   const examples = listExamples(join(root, 'examples'));
   for (const n of examples) cpSync(join(root, 'examples', n), join(out, 'examples', n), { recursive: true });
   // the project page (site/, plain files) at <out>/about/

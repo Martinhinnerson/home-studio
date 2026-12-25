@@ -15,6 +15,8 @@ export class Overlay {
   private layers = new Map<string, THREE.Object3D>();
   private labels = new Map<string, { el: HTMLDivElement; at: [number, number, number]; span?: [P3, P3]; onClick?: () => void; beside?: Beside; sub?: string }>();
   private labelBox: HTMLDivElement;
+  /** Run before the tags are placed on the screen (room-tags.ts moves the room tags, #571). */
+  beforePlace: (() => void) | null = null;
 
   constructor(private vp: Viewport) {
     this.labelBox = document.createElement('div');
@@ -87,6 +89,10 @@ export class Overlay {
     for (const k of [...this.labels.keys()]) if (k.startsWith(prefix)) this.label(k, null);
   }
 
+  /** A label's element, to measure it, and a new point for it. */
+  tag(name: string): HTMLDivElement | undefined { return this.labels.get(name)?.el; }
+  moveTag(name: string, at: P3): void { const l = this.labels.get(name); if (l) l.at = at; }
+
   clearRoomLabels(): void {
     for (const k of [...this.labels.keys()]) if (k.startsWith('room:')) this.label(k, null);
   }
@@ -132,6 +138,7 @@ export class Overlay {
   }
 
   private placeLabels(): void {
+    this.beforePlace?.();
     const placed: {x: number; y: number; w: number; h: number}[] = [];
     const dims: {x: number; y: number; w: number; h: number}[] = [];
     const W = this.vp.el.clientWidth, H = this.vp.el.clientHeight;
@@ -189,9 +196,9 @@ export class Overlay {
       const [x, y] = this.vp.toScreen(at);
       if (el.classList.contains('room-tag')) {
         const w = el.offsetWidth, h = el.offsetHeight || 40;
-        const overlaps = hits(placed, x, y, w, 40, 4) || hits(dims, x, y, w, h, 2);
+        const overlaps = hits(placed, x, y, w, h, -2) || hits(dims, x, y, w, h, 2);
         el.style.visibility = overlaps ? 'hidden' : 'visible';
-        if (!overlaps) placed.push({ x, y, w, h: 40 });
+        if (!overlaps) placed.push({ x, y, w, h });
         el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
         continue;
       }

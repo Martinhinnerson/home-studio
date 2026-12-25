@@ -1,4 +1,5 @@
 import { describeChange, type Change } from './changes.ts';
+import { roofBuildings } from './building-view.ts';
 import { plainRefusal } from './refusals.ts';
 import { baseHash } from './draft-match.ts';
 import { withoutModels } from './home-logic.ts';
@@ -87,6 +88,9 @@ export class Editor {
   /** counts the houses opened; a reload or edit of the same one keeps it */
   session = 0;
   saving = false;
+
+  /** What counts as saved, to mark that step in the history list (#583); null for an unsaved draft. */
+  get savedSource(): string | null { return this.savedText; }
 
   get dirty(): boolean {
     return !!this.doc && this.doc.toString() !== this.savedText;
@@ -306,9 +310,9 @@ export class Editor {
     if (disk) this.toast(t('This took back what changed in the file. Saving now replaces it.'));
   }
 
-  redo(): void {
+  redo(count = 1): void {
     if (!this.doc) return;
-    const t = this.history.redo(this.doc.toString());
+    const t = this.history.redo(this.doc.toString(), count);
     if (t !== null) this.stepTo(t);
   }
 
@@ -322,6 +326,9 @@ export class Editor {
       try { return built ?? was.house({ dir: '.' }); } catch { return null; }
     });
   }
+
+  /** Show a detached building, or the house (null): the Select tool's double click at the Site level (main.ts). */
+  openBuilding: (building: string | null) => void = () => {};
 
   private restore(text: string): void {
     const original = this.raw;
@@ -385,14 +392,29 @@ export class Editor {
   private trial: { doc: HouseDocument; house: House; bare?: boolean } | null = null;
   private liveKey = '';
   private liveNext: Draft | null = null;
+  private held: Draft | null = null;
   private liveFrame = 0;
   /** Told when what is drawn during a drag changes; apart from on(), whose listeners redraw panels. */
   readonly onLive = new Set<() => void>();
   private liveModel = false;        // the 3D model may show a trial
+  /** The 3D model is on screen beside the plan (split-view.ts): a drag in the plan is built into it too. */
+  modelShown: () => boolean = () => false;
+
+  /** A draft that stays on show until it is dropped (null): an AI's answer being reviewed (#419). Nothing is in the
+   *  document before the person adds it. Call again after an edit to show it on the changed house. */
+  hold(draft: Draft | null): void {
+    this.held = draft;
+    this.liveKey = '';
+    this.live(draft);
+  }
+  /** Changes when another house is opened in this editor. */
+  get opened(): number { return this.generation; }
 
   /** Show the house as `cmds` would leave it; null: as it is. What the commands refuse is not drawn: the last place
    *  that was allowed stays, and the tool says why. At most one trial per frame. */
   live(cmds: Draft | null): void {
+    // nothing dragged: back to what is held for review, if anything
+    if (this.held && (!cmds || (!('apply' in cmds) && !cmds.length))) cmds = this.held;
     if (!cmds) {
       const shown = this.trial;
       this.endLive();
@@ -418,8 +440,9 @@ export class Editor {
       if (!next) return;
       this.trial = next;
       for (const f of this.onLive) f();
-      if (this.vp.drafting) return this.drawSelection();
+      if (this.vp.drafting && !this.modelShown()) return this.drawSelection();
       this.liveModel = true;
+      if (this.vp.drafting) this.drawSelection();
       void this.runBuild();
     });
   }
@@ -432,7 +455,7 @@ export class Editor {
   /** A copy of the house with `cmds` and the rules applied, as edit() would; null when it would be refused. */
   private tryOut(cmds: Draft): { doc: HouseDocument; house: House; bare?: boolean } | null {
     try {
-      const doc = HouseDocument.parse(this.doc!.toString()), rules = constraintSnap(doc);
+      const doc = this.doc!.clone(), rules = constraintSnap(doc);
       if ('apply' in cmds) cmds.apply(doc);
       else if (cmds.length) applyCommands(doc, cmds);      // none: back where it was
       if (rules) { releaseGone(doc, rules); enforceConstraints(doc, rules); }
@@ -483,7 +506,7 @@ export class Editor {
       this.vp.setFloors(shown.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height, building: f.building ?? null,
         siteLamps: new Set(f.lamps.filter(l => l.kind === 'bollard' || l.kind === 'lantern' || l.kind === 'spot').map(l => l.src)),
         walls: f.walls.map((w) => ({ rect: w.rect, horiz: w.horiz, outer: w.outer, out: w.out })),
-      })));
+      })), roofBuildings(shown));
       const t1 = performance.now();
       if (!this.vp.applyRoots(built.roots)) {
         // the view lost track of what the builder sent: ask for every floor again
@@ -630,7 +653,11 @@ export class Editor {
   }
 
   /** Outline the selection (and what the pointer is over). */
-  drawSelection(): void { this.asDrawn(() => showSelection(this, this.bare)); }
+  drawSelection(): void {
+    // a held draft was made while the plan was drawn flat: its 3D model is built when 3D is looked at (#419)
+    if (this.held && this.trial && !this.liveModel && (!this.vp.drafting || this.modelShown())) { this.liveModel = true; void this.runBuild(); }
+    this.asDrawn(() => showSelection(this, this.bare));
+  }
 
   /** Run `draw` with the house as it is drawn now: while something is dragged, the trial. For marks only, never edits. */
   asDrawn(draw: () => void): void {

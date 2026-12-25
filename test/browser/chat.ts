@@ -323,7 +323,7 @@ try {
     assert(chat.x >= 0 && chat.x + chat.width <= width + 0.5, `the dock fits ${width}`);
     assert(sendBox.y + sendBox.height <= chat.y + chat.height + 0.5, `Send is inside the dock at ${width}`);
     if (width === 375) {
-      assert(view.y + view.height <= chat.y + 0.5 && view.height > 80, 'the canvas stays above the sheet');
+      assert(chat.y - view.y > 80, 'the canvas shows above the sheet');      // the sheet grows over its foot (#219)
       assert(await p.evaluate(() => document.documentElement.scrollWidth) <= width, 'no sideways scrolling');
       await p.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'walls', 2, 'openings'], [{ type: 'door', offset: 2, width: 0.9 }])));   // Save shows
       await p.waitForSelector('#save.primary');

@@ -96,7 +96,7 @@ export class WallHandles {
       const [x, y] = this.ed.vp.toScreen([pts[part][0], pts[part][1], this.ed.vp.floorZ()]);
       return { part, d: Math.hypot(ev.clientX - rect.left - x, ev.clientY - rect.top - y) };
     }).sort((a, b) => a.d - b.d)[0]!;
-    return near.d <= (ev.pointerType === 'touch' ? TOUCH_REACH : REACH) ? { wall: w, part: near.part } : null;
+    return near.d <= (ev.pointerType === 'touch' || ev.pointerType === 'pen' ? TOUCH_REACH : REACH) ? { wall: w, part: near.part } : null;
   }
 
   hover(ev: PointerEvent): boolean {

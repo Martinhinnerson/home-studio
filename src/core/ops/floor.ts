@@ -21,7 +21,7 @@ const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'obj
 const ID = /^[A-Za-z][\w-]{0,40}$/;
 
 export type FloorCommand =
-  | { op: 'floor.insert'; above?: string; below?: string; id?: string; name?: string; height?: number; shift?: boolean }
+  | { op: 'floor.insert'; above?: string; below?: string; id?: string; name?: string; height?: number; shift?: boolean; facade?: string | false }
   | { op: 'floor.delete'; floor: string; force?: boolean }
   | { op: 'floor.move'; floor: string; to?: number | 'up' | 'down' | 'above' | 'below'; above?: string; below?: string };
 
@@ -92,7 +92,13 @@ function freeId(raw: any, want: string): string {
 
 // ---- floor.insert ------------------------------------------------------------------------------
 
-export function insertFloor(doc: HouseDocument, c: { above?: string; below?: string; id?: string; name?: string; height?: number; shift?: boolean }) {
+/** The `facade:` of the first of these floors that there is (undefined: it has none of its own). */
+export function facadeFrom(raw: any, ids: (string | undefined)[]): unknown {
+  const id = ids.find((x) => x !== undefined);
+  return id === undefined ? undefined : (raw.floors as any[]).find((f) => String(f?.id) === id)?.facade ?? undefined;
+}
+
+export function insertFloor(doc: HouseDocument, c: { above?: string; below?: string; id?: string; name?: string; height?: number; shift?: boolean; facade?: string | false }) {
   if ((c.above === undefined) === (c.below === undefined)) throw new OpError('give one of above or below: the floor the new one goes next to', c.above === undefined ? 'above' : 'below');
   const side = c.above !== undefined ? 'above' : 'below';
   const ref = String(c[side]);
@@ -119,6 +125,9 @@ export function insertFloor(doc: HouseDocument, c: { above?: string; below?: str
   if (b) entry.building = b;
   entry.z = z;
   if (c.height !== undefined) entry.height = r3(c.height);
+  // the outer walls look like those of the floor it is added to (#600): the one below, else above
+  const facade = c.facade !== undefined ? c.facade : facadeFrom(doc.raw(), [order[at - 1]?.id, order[at + 1]?.id]);
+  if (facade !== undefined) entry.facade = facade;
   // next to `ref` in the file (above: after it); inserted with a list so it is written as a block map
   const k = floorIndex(doc.raw(), ref) + (side === 'above' ? 1 : 0);
   const lk = roofLevelIndex(doc.raw());
@@ -320,11 +329,17 @@ export function moveFloor(doc: HouseDocument, c: { floor: string; to?: unknown; 
   return { id: fid, position: at, ...(moved.length ? { moved } : {}), ...(stairs.length ? { stairs } : {}) };
 }
 
+export function facadeValue(v: unknown): string | false | undefined {
+  if (v === undefined) return undefined;
+  if (v !== false && (typeof v !== 'string' || !v)) throw new OpError('facade is a material id, "#rrggbb" or false', 'facade');
+  return v as string | false;
+}
+
 export function floorCommand(doc: HouseDocument, c: FloorCommand, len: (v: unknown, field: string) => number | undefined) {
   const bool = (v: unknown, f: string) => { if (v !== undefined && typeof v !== 'boolean') throw new OpError(`${f} is true or false`, f); return v === true; };
   const str = (v: unknown, f: string) => { if (v !== undefined && (typeof v !== 'string' || !v)) throw new OpError(`${f} is a floor id`, f); return v as string | undefined; };
   switch (c.op) {
-    case 'floor.insert': return insertFloor(doc, { above: str(c.above, 'above'), below: str(c.below, 'below'), id: c.id, name: c.name === undefined ? undefined : String(c.name), height: c.height === undefined ? undefined : len(c.height, 'height'), shift: bool(c.shift, 'shift') });
+    case 'floor.insert': return insertFloor(doc, { above: str(c.above, 'above'), below: str(c.below, 'below'), id: c.id, name: c.name === undefined ? undefined : String(c.name), height: c.height === undefined ? undefined : len(c.height, 'height'), shift: bool(c.shift, 'shift'), facade: facadeValue(c.facade) });
     case 'floor.delete': return deleteFloor(doc, { floor: str(c.floor, 'floor')!, force: bool(c.force, 'force') });
     case 'floor.move': return moveFloor(doc, { floor: str(c.floor, 'floor')!, to: c.to, above: str(c.above, 'above'), below: str(c.below, 'below') });
   }

@@ -253,7 +253,7 @@ export class HistoryFlash {
   }
 }
 
-function nameOf(thing: Thing): string {
+export function nameOf(thing: Thing): string {
   const raw = thing.raw ?? {};
   const name = raw.name ?? raw.door?.name;
   if (name) return String(name);

@@ -280,7 +280,8 @@ function gaps(doc: HouseDocument, before: Snap | null, list: Extract<Constraint,
     if (was?.centre) {
       const d: P2 = [now.get(k)!.centre[0] - was.centre[0], now.get(k)!.centre[1] - was.centre[1]];
       const resized = ['min', 'max'].some((m) => (was as any)[m].some((v: number, i: number) => Math.abs(v + d[i] - (now.get(k) as any)[m][i]) > EPS));
-      if (Math.hypot(d[0], d[1]) > EPS || resized) moved.set(k, d);
+      // a turned one moved too, also when it stands where it did (a building turned about it, #601)
+      if (Math.hypot(d[0], d[1]) > EPS || resized || (was.entry?.rot ?? 0) !== ((now.get(k) as any).entry?.rot ?? 0)) moved.set(k, d);
     }
   }
   // each linked group: the items that moved drive; with none, each a drives its b (a constraint just added, or held)

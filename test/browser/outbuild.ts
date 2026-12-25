@@ -104,10 +104,25 @@ try {
   });
   await page.click('[data-view=floor]');
   await frame();
-  assert.deepEqual(await shown(), ['garage']);
-  await page.locator('#floors button', { hasText: 'Main' }).click();
+  // with the surroundings on the house stands round the garage, closed: its rooms stay hidden, its ground shows (#599)
+  const house = () => page.evaluate(() => {
+    const { vp } = (window as any).studio;
+    const drawn = (role: (x: any) => boolean) => vp.objectsWhere(role).filter((o: any) => { for (; o; o = o.parent) if (!o.visible) return false; return true; }).length;
+    return { ground: drawn((x) => x.role === 'ground'), rooms: drawn((x) => x.room === 'studio'), garage: drawn((x) => x.room === 'garage') };
+  });
+  const on = await house();
+  assert(on.ground > 0, 'the ground shows in the garage');
+  assert.equal(on.rooms, 0, "the house's rooms stay hidden");
+  assert(on.garage > 0);
+  await page.screenshot({ path: join(shots, 'garage-3d.png') });
+  await page.click('#site');                                             // Surroundings off: the garage alone
   await frame();
-  assert(!(await shown()).includes('garage'), 'the garage is not shown under the house');
+  assert.deepEqual(await shown(), ['garage']);
+  assert.equal((await house()).ground, 0);
+  await page.click('#site');
+  await page.locator('#floors button', { hasText: 'Main' }).last().click();
+  await frame();
+  assert.equal((await house()).garage, 0, "the garage's rooms are not shown from the house");
 
   // the site plan draws the garage, the canopy with its posts and the ramp
   await page.click('[data-view=plan]');

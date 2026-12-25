@@ -17,8 +17,14 @@ export function mountFloorChip(): () => void {
     if (on) (buttons()[chosen()] ?? buttons()[0])?.focus();
     else if (refocus) current.focus();
   };
-  // the list runs from the top level down, so one up is the button before the chosen one
-  const step = (by: number) => buttons()[chosen() + by]?.click();
+  // the list runs from the top level down, so one up is the button before the chosen one; with detached
+  // buildings (#598) the steps stay in the building on screen (`data-group`), with the shared site below it
+  const stepped = () => {
+    const all = buttons(), group = list.dataset.group;
+    return group === undefined ? all : all.filter((b) => b.dataset.group === group || b.hasAttribute('data-site'));
+  };
+  const place = () => stepped().findIndex((b) => b.classList.contains('on'));
+  const step = (by: number) => stepped()[place() + by]?.click();
   current.onclick = () => show(!open());
   up.onclick = () => step(-1);
   down.onclick = () => step(1);
@@ -37,13 +43,19 @@ export function mountFloorChip(): () => void {
   matchMedia('(max-width: 820px)').addEventListener('change', () => show(false));
 
   return () => {
-    const all = buttons(), i = chosen(), label = all[i]?.textContent ?? '';
+    const all = buttons(), on = all[chosen()], label = on?.dataset.chip ?? on?.textContent ?? '';
+    const seq = stepped(), i = place();
     chip.hidden = !all.length;
-    name.textContent = label;
+    const building = on?.dataset.chip?.includes(' · ') ? label.slice(0, label.lastIndexOf(' · ')) : '';
+    if (building) {
+      const small = document.createElement('small');
+      small.textContent = building;
+      name.replaceChildren(small, on!.textContent ?? '');
+    } else name.textContent = label;
     current.setAttribute('aria-label', t('Floor: {name}', { name: label }));
     current.title = label;
     up.disabled = i <= 0;
-    down.disabled = i < 0 || i === all.length - 1;
+    down.disabled = i < 0 || i === seq.length - 1;
     if (!all.length) show(false);
   };
 }

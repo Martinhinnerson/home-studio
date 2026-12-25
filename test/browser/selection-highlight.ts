@@ -241,6 +241,31 @@ try {
   assert.equal((await state()).selected, 'lawn', 'the Site view');
   assert.deepEqual(errors, []);
   console.log('Selection highlight: one outline with no inner edges, hover, floors and ground by double click or name tag');
+
+  // --- a wall whose window has a curtain: the wall is outlined, not the hidden curtain (#594)
+  {
+    await Bun.write(join(folder, 'house.yaml'), HOUSE.replace('to: [8, 0], outer: true}', 'to: [8, 0], outer: true, openings: [{type: window, offset: 1, width: 2, covering: {type: curtain, material: linen}}]}'));
+    const page = await browser.newPage({ viewport: { width: 1280, height: 840 }, reducedMotion: 'reduce' });
+    await page.goto(server.url + '?example=high');
+    await page.waitForFunction(() => (window as any).studio?.ed.ready);
+    const wide = await page.evaluate(() => {
+      const { ed, vp } = (window as any).studio;
+      const src = ed.house.floors[0].walls[0].src;
+      ed.select({ kind: 'wall', path: ed.doc.pathOf(src), src });
+      let lo = Infinity, hi = -Infinity, hung = 0;
+      vp.objectsWhere((x: any) => { if (x.src === src && x.role === 'window') hung++; return false; });
+      for (const m of vp.highlight.selected) for (const mesh of m.meshes) {
+        mesh.updateWorldMatrix(true, false);
+        mesh.geometry.computeBoundingBox();
+        const b = mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
+        lo = Math.min(lo, b.min.x); hi = Math.max(hi, b.max.x);
+      }
+      return { width: hi - lo, hung };
+    });
+    assert.ok(wide.hung > 0, 'the curtain carries the src of its wall');
+    assert.ok(wide.width >= 8, `the whole wall is outlined, not ${wide.width} m of it`);
+    await page.close();
+  }
 } finally {
   await browser.close();
   server.stop(true);

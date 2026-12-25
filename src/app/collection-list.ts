@@ -2,7 +2,9 @@
 // or remove the selection. A saved search follows the house and says so; members that are gone are said.
 import { collectionsOf, type Collection } from '../core/collections.ts';
 import { addCollection, confirmMembers, deleteCollection, fixedCollection, membership, newId, renameCollection, setMembers, type Membership } from './collection-data.ts';
-import { elements, haStates, selectedIds, showMany, usesStates } from './find-select.ts';
+import { houseElements, type Element } from '../core/spatial-filter.ts';
+import { docHouse } from './tool-roof.ts';
+import { haStates, selectedIds, showMany, usesStates } from './find-select.ts';
 import { openFind } from './find.ts';
 import type { Editor } from './editor.ts';
 import { h } from './panel.ts';
@@ -28,13 +30,13 @@ function content(ed: Editor, draw: () => void): HTMLElement[] {
   let list: Collection[];
   try { list = collectionsOf(ed.raw); } catch (e) { return [h('h4', {}, t('Collections')), h('div', { class: 'err' }, (e as Error).message)]; }
   const out: HTMLElement[] = [h('h4', {}, t('Collections · {n}', { n: list.length }))];
-  const now = elements(ed);
-  if (!now) return out;
-  const { house, els } = now;
+  const house = docHouse(ed);
+  if (!house) return out;
+  const raw = ed.raw, els = list.length || ed.selected.length ? houseElements(house, raw) : [];   // reading them takes a while (#561)
   if (!list.length) out.push(note(t('Save a selection or a search to come back to it.')));
-  for (const c of list) out.push(entry(ed, draw, c, membership(c, house, ed.raw, usesStates(c.filter) ? haStates(draw) : undefined, els)));
-
   const picked = selectedIds(ed, els);
+  for (const c of list) out.push(entry(ed, draw, c, membership(c, house, raw, usesStates(c.filter) ? haStates(draw) : undefined, els), els, picked.ids));
+
   if (picked.ids.length) {
     const name = h('input', { type: 'text', id: 'collection-name', placeholder: t('Name'), 'aria-label': t('Collection name') }) as HTMLInputElement;
     const form = h('form', { class: 'collection-new' }, name, h('button', { type: 'submit' }, t('Save selection ({n})', { n: picked.ids.length })));
@@ -57,7 +59,7 @@ function change(ed: Editor, fn: Parameters<Editor['edit']>[0], done?: string): v
   if (ed.edit(fn) && done) ed.toast(done);
 }
 
-function entry(ed: Editor, draw: () => void, c: Collection, m: Membership): HTMLElement {
+function entry(ed: Editor, draw: () => void, c: Collection, m: Membership, els: Element[], picked: string[]): HTMLElement {
   const name = c.name || c.id;
   const box = h('div', { class: 'collection', 'data-collection': c.id });
   if (renaming === c.id) {
@@ -84,8 +86,7 @@ function entry(ed: Editor, draw: () => void, c: Collection, m: Membership): HTML
   if (m.pending.length) box.append(note(tn(m.pending.length, '{n} new match is not confirmed for actions.', '{n} new matches are not confirmed for actions.')));
   if (usesStates(c.filter)) box.append(note(t('Uses Home Assistant states')));
 
-  const now = elements(ed)!, picked = selectedIds(ed, now.els).ids;
-  const members = now.els.filter((e) => m.members.includes(e.id));
+  const members = els.filter((e) => m.members.includes(e.id));
   const acts = h('div', { class: 'collection-acts' },
     button(t('Select'), () => showMany(ed, members), { 'data-act': 'select' }),
     button(t('Rename'), () => { renaming = c.id; draw(); }, { 'data-act': 'rename' }));

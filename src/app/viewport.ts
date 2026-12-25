@@ -1,4 +1,5 @@
 import type { Site } from '../core/spec.ts';
+import { roofIndexOfSrc } from '../core/roof-level.ts';
 import { groundAt, solveTerrain, type TerrainGrid } from '../geom/terrain.ts';
 import { createAO } from '../viewer/ao.ts';
 // The editor's viewport: a three.js renderer with an orbit camera (the floor view and the outside
@@ -60,6 +61,79 @@ function terrainRange(grid: TerrainGrid): [number, number] {
 
 export interface FloorInfo { id: string; name: string; z: number; cut: number; height: number; building?: string | null; siteLamps?: Set<string>; walls?: CutWall[] }
 
+/** What the model shows for one view (the editor's own, or the split's 3D pane, split-companion.ts). */
+export interface ShownView {
+  floors: FloorInfo[];
+  floor: number;
+  outside: boolean;        // the site or roof level
+  isolated: boolean;       // the floor alone
+  wholeOwn: boolean;       // the viewed floor's walls stand whole
+  roofs?: RoofBuildings;   // which building each roof stands on; only with detached buildings
+}
+/** A roof's index (roofIndexOfSrc) -> its building (null: the house). */
+export type RoofBuildings = ReadonlyMap<number, string | null>;
+/** Hide and show the floor roots' parts (see Viewport.updateVisibility). */
+export function applyVisibility(model: THREE.Object3D, view: ShownView): void {
+  const { floors, floor, outside, isolated, roofs } = view;
+  const viewed = floors[floor]?.building ?? null;
+  // Every roof hangs under one floor root of the house, whatever it stands on. With detached buildings (#599) each
+  // of its parts shows exactly when its own building is shown closed, not when that root is.
+  const roofOn = (x: Record<string, any>): string | null | undefined => {
+    const k = roofs && x.src !== undefined ? roofIndexOfSrc(String(x.src)) : null;
+    return k === null ? undefined : roofs!.get(k) ?? null;
+  };
+  const roofShown = (building: string | null) => outside || (!isolated && building !== viewed);
+  const hasRoof = (o: THREE.Object3D): boolean => { const b = roofOn(o.userData); return (b !== undefined && roofShown(b)) || o.children.some(hasRoof); };
+  const index = new Map(floors.map((x, i) => [x.id, i]));
+  for (const root of model.children) {
+    const fid = root.userData.floor;
+    const i = fid !== undefined ? index.get(String(fid)) ?? -1 : -1;
+    const own = i === floor;
+    // Inside, only the viewed building's floors stack; with the surroundings on, the others stand round it closed,
+    // as from the Site level: their outsides, never their rooms (#122, #599).
+    const apart = i >= 0 && (floors[i]?.building ?? null) !== (floors[floor]?.building ?? null);
+    const closed = outside || (apart && !isolated);
+    root.visible = isolated ? own : closed || i <= floor;
+    // The garden, the site and the terrain belong to the house's main floor, but they are the surroundings of every floor:
+    // when that floor's root is hidden (a floor above the one looked at), its ground still shows (#172).
+    const groundOnly = !root.visible && !isolated;
+    if (groundOnly) root.visible = true;
+    // The floor looked at is cut (unless whole walls); the floors below it stand whole, as on the card.
+    const whole = own ? view.wholeOwn : !closed && i >= 0 && i < floor;
+    const hasGround = (o: THREE.Object3D): boolean => o.userData.role === 'ground' || o.userData.role === 'ground_item' || o.children.some(hasGround);
+    const walk = (o: THREE.Object3D, ext: boolean) => {
+      const x = o.userData;
+      if (x.ctxHid) { o.visible = true; x.ctxHid = false; }
+      const on = roofOn(x);
+      if (on !== undefined) {
+        o.visible = roofShown(on);
+        for (const c of o.children) walk(c, true);
+        return;
+      }
+      if (groundOnly && !hasGround(o) && !hasRoof(o) && !(x.role === 'lamp' && floors[i]?.siteLamps?.has(x.src))) { o.visible = false; x.ctxHid = true; return; }
+      if (x.exterior !== undefined) {
+        const roofsOnly = !closed && hasRoof(o);         // another building's roof, in a root that is not closed
+        o.visible = closed || roofsOnly;
+        for (const c of o.children) {
+          if (roofsOnly && roofOn(c.userData) === undefined) { c.visible = false; c.userData.ctxHid = true; } else walk(c, true);
+        }
+        return;
+      }
+      if (!ext) {
+        if (x.upper) o.visible = closed ? !!x.shell || x.role === 'stairs' : whole && !x.ceiling;   // a stair's part above the cut shows whole from outside too
+        else if (x.room !== undefined) o.visible = !closed;
+        // Garden lights belong to a floor in the twin, even when the site is hidden.
+        else if (x.role === 'lamp') o.visible = !isolated || !floors[i]?.siteLamps?.has(x.src);
+        else if (x.role === 'ground_item' || x.role === 'ground') o.visible = closed || !isolated;   // the surroundings: the garden, the site, the terrain
+        else if (x.role === 'floor_layer') o.visible = false;   // a floor's build-up layers (#37): only the card lifts them apart
+      }
+      if (x.stretch) o.scale.z = closed || whole ? Number(x.stretch) : 1;
+      for (const c of o.children) walk(c, ext);
+    };
+    for (const c of root.children) walk(c, false);
+  }
+}
+
 export class Viewport {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -71,9 +145,11 @@ export class Viewport {
   mode: ViewMode = 'floor';
   floors: FloorInfo[] = [];
   floor = 0;
+  roofBuildings?: RoofBuildings;
   /** The Site level of the floor switcher: the whole house and the garden, drawn and edited at ground level (siteZ). */
   site = false;
   roof = false;                        // the roof level (setRoof)
+  roofBuilding: string | null = null;  // the building the roof level was opened from (#598)
   siteZ = 0;
   showContext = true;                         // 3D shows the surroundings (garden, terrain, floors below) round the floor; off: the floor alone
   wholeWalls = false;
@@ -122,7 +198,8 @@ export class Viewport {
   /** The snap step (m): the finest grid line, drawn when it is far enough apart on the screen. */
   gridStep = 0.05;
   onGrid: ((spacing: number | null) => void) | null = null;
-  private model = new THREE.Group();
+  /** The floor roots (read by the split's 3D pane; only this class changes them). */
+  readonly model = new THREE.Group();
   private roots = new Map<string, { obj: THREE.Object3D; hash: string }>();
   private mats = new MaterialCache();
   private plate = new THREE.MeshBasicMaterial({ visible: false });
@@ -455,8 +532,9 @@ export class Viewport {
     return obj;
   }
 
-  setFloors(floors: FloorInfo[]): void {
+  setFloors(floors: FloorInfo[], roofBuildings?: RoofBuildings): void {
     this.floors = floors;
+    this.roofBuildings = roofBuildings;
     if (this.floor >= floors.length) this.floor = Math.max(0, floors.length - 1);
     this.updateVisibility();
   }
@@ -506,6 +584,11 @@ export class Viewport {
       return camera;
     };
     this.requestRender();
+  }
+
+  /** Another building came into view (#598): the plan or the 3D view, whichever is not shown, frames it when it is next. */
+  forgetOtherViews(): void {
+    for (const mode of [...this.views.keys()]) if (mode !== this.mode) this.views.delete(mode);
   }
 
   private restoreMode(mode: ViewMode): void {
@@ -601,45 +684,11 @@ export class Viewport {
    *  walls' upper parts (shell) show only from outside, where outer doors stand at full height (stretch). */
   updateVisibility(): void {
     const outside = this.site || this.roof;
-    const index = new Map(this.floors.map((x, i) => [x.id, i]));
-    const isolated = !outside && (this.drafting || !this.showContext) && this.floors.length > 0;
-    const below = this.floorZ() >= -0.01;
-    for (const root of this.model.children) {
-      const fid = root.userData.floor;
-      const i = fid !== undefined ? index.get(String(fid)) ?? -1 : -1;
-      const own = i === this.floor;
-      // a detached building's floors and the house's do not stack: inside, only the viewed one's show (#122)
-      const apart = i >= 0 && (this.floors[i]?.building ?? null) !== (this.floors[this.floor]?.building ?? null);
-      root.visible = isolated ? own : outside || (i <= this.floor && !apart);
-      // The garden, the site and the terrain belong to the house's main floor, but they are the surroundings of every floor:
-      // when that floor's root is hidden (a floor above the one looked at), its ground still shows (#172).
-      const groundOnly = !root.visible && !isolated && !apart;
-      if (groundOnly) root.visible = true;
-      // The floor looked at is cut (unless whole walls); the floors below it stand whole, as on the card.
-      const whole = own ? this.mode === 'floor' && this.wholeWalls : !outside && i >= 0 && i < this.floor;
-      const hasGround = (o: THREE.Object3D): boolean => o.userData.role === 'ground' || o.userData.role === 'ground_item' || o.children.some(hasGround);
-      const walk = (o: THREE.Object3D, ext: boolean) => {
-        const x = o.userData;
-        if (x.ctxHid) { o.visible = true; x.ctxHid = false; }
-        if (groundOnly && !hasGround(o) && !(x.role === 'lamp' && this.floors[i]?.siteLamps?.has(x.src))) { o.visible = false; x.ctxHid = true; return; }
-        if (x.exterior !== undefined) {
-          o.visible = outside;
-          for (const c of o.children) walk(c, true);
-          return;
-        }
-        if (!ext) {
-          if (x.upper) o.visible = outside ? !!x.shell || x.role === 'stairs' : whole && !x.ceiling;   // a stair's part above the cut shows whole from outside too
-          else if (x.room !== undefined) o.visible = !outside;
-          // Garden lights belong to a floor in the twin, even when the site is hidden.
-          else if (x.role === 'lamp') o.visible = !isolated || !this.floors[i]?.siteLamps?.has(x.src);
-          else if (x.role === 'ground_item' || x.role === 'ground') o.visible = outside || !isolated;   // the surroundings: the garden, the site, the terrain
-          else if (x.role === 'floor_layer') o.visible = false;   // a floor's build-up layers (#37): only the card lifts them apart
-        }
-        if (x.stretch) o.scale.z = outside || whole ? Number(x.stretch) : 1;
-        for (const c of o.children) walk(c, ext);
-      };
-      for (const c of root.children) walk(c, false);
-    }
+    applyVisibility(this.model, {
+      floors: this.floors, floor: this.floor, outside,
+      isolated: !outside && (this.drafting || !this.showContext) && this.floors.length > 0,
+      wholeOwn: this.mode === 'floor' && this.wholeWalls, roofs: this.roofBuildings,
+    });
     this.modelVersion++;
     this.xray.sync(true);
     this.requestRender();
@@ -876,6 +925,8 @@ export class Viewport {
       if (this.drafting && (info.extras.role === 'lamp' || (info.extras.uid && this.hiddenLayers.has('items')))) continue;
       // the garden, and a deck raised to a floor's level (#524), are taken from every floor's view
       if (!this.site && !this.roof && info.extras.role !== 'ground_item' && info.extras.role !== 'deck' && floorOf(info.obj) !== fid) continue;
+      // in a floor view the only roofs shown are other buildings' (#599): surroundings, not things of this floor
+      if (!this.site && !this.roof && this.roofBuildings && roofIndexOfSrc(String(info.extras.src ?? '')) !== null) continue;
       if (filter && !filter(info.extras)) continue;
       const n = (h.face?.normal.clone() ?? new THREE.Vector3(0,1,0)).applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld));
       return { ...info, normal: [n.x,-n.z,n.y], point: [h.point.x, -h.point.z, h.point.y] };

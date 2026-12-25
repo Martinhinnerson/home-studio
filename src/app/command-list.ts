@@ -3,6 +3,8 @@
 // (the selection's actions are the canvas menu's and the Selection menu's own). Names come from those controls, the
 // other names to search by (English and Swedish, never shown) from here, and shortcuts from shortcuts.ts.
 // Ranking and the pinned and recent lists: command-search.ts.
+import { manyBuildings } from './building-floors.ts';
+import { buildingName } from './building-view.ts';
 import type { Searchable } from './command-search.ts';
 import type { ContextMenu } from './context-menu.ts';
 import type { Editor } from './editor.ts';
@@ -207,7 +209,8 @@ export function commandList(deps: CommandDeps): Command[] {
   for (const b of all<HTMLButtonElement>('#views [data-view]')) add(`view:${b.dataset.view}`, t('View'), name(b), () => b.click(), { key: key(`view:${b.dataset.view}`), reason: noHouse });
   add('render', t('View'), name(one('#render-button')!), () => one('#render-button')!.click(), { reason: noHouse });
   for (const [i, f] of [...vp.floors.entries()].sort((a, b) => b[1].z - a[1].z)) {
-    add(`floor:${f.id}`, t('Floor'), t('Floor: {name}', { name: f.name }), () => deps.setFloor(i), { words: `${f.name}|${WORDS.floor}`, reason: noHouse });
+    const where = manyBuildings(vp.floors) && (f.building ?? f.name) !== f.name ? `${buildingName(f.building ?? null)} · ` : '';   // #598
+    add(`floor:${f.id}`, t('Floor'), t('Floor: {name}', { name: where + f.name }), () => deps.setFloor(i), { words: `${f.name}|${WORDS.floor}`, reason: noHouse });
   }
   if (ed.house?.roofLevel) add('roof', t('Floor'), ed.house.roofLevel.name !== 'Roof' ? ed.house.roofLevel.name : t('Roof'), deps.setRoof);
   add('site', t('Floor'), t('Site'), deps.setSite, { key: key('site'), reason: noHouse });

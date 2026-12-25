@@ -327,7 +327,9 @@ export function validateOpening(wall: Wall, op: Opening, ctx: OpeningContext, in
   if (s.width < minW - EPS) err('min-width', 'width', `a ${op.kind} must be at least ${m(minW)} wide (this one is ${m(s.width)})`);
 
   // along the host
-  if (s.from < -EPS || s.to > f.length + EPS) {
+  if (s.width > f.length + EPS) {
+    err('outside-host', 'position', `the ${m(s.width)} ${op.kind} is wider than the ${m(f.length)} wall`);
+  } else if (s.from < -EPS || s.to > f.length + EPS) {
     const room = f.length - s.width;
     err('outside-host', 'position', `the ${m(s.width)} ${op.kind} ends ${s.from < 0 ? m(-s.from) + ' before the start' : m(s.to - f.length) + ' past the end'} of the ${m(f.length)} wall; from_start must be 0–${m(Math.max(0, room))}`);
   } else {

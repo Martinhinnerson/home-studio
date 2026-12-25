@@ -19,10 +19,23 @@ export const underlayName = (fileName: string, kind: ImageKind, n = 1, base = ''
 /** Puts the picked image beside the house under references/ (assets/references/ in a project). Never overwrites a different file. */
 export async function storeImage(source: Source, fileName: string, bytes: Uint8Array): Promise<Stored> {
   const kind = imageKind(bytes);
-  if (!kind) throw new Error(t('Choose a PNG, JPEG or WebP image. PDF pages are not supported yet: export the page as an image.'));
+  if (!kind) throw new Error(t('Choose a PNG, JPEG or WebP image, or a PDF.'));
   const { path, existing } = await freePath(source, 'references', fileName, kind, 'plan', bytes);
   return existing ? { path, written: !source.held?.[path] } : keep(source, path, bytes, fileName);
 }
 
-export const heldMessage = (path: string, fileName: string) =>
-  t('The image could not be saved next to the house. Copy {fileName} to {path} in the house\'s folder (or File > Export project archive, which includes it), else it is gone when the page closes.', { fileName, path });
+/** Keeps the picked PDF beside the house, so another page can be chosen later: its path, or null where nothing
+ *  can be written. Never held in memory as a house file: the house needs only the page's picture. */
+export async function storePdf(source: Source, fileName: string, bytes: Uint8Array): Promise<string | null> {
+  try {
+    const { path, existing } = await freePath(source, 'references', fileName, 'pdf', 'plan', bytes);
+    if (existing) return source.held?.[path] ? null : path;
+    if (!source.writeFile) return null;
+    await source.writeFile(path, bytes);
+    return path;
+  } catch { return null; }
+}
+
+export const heldMessage = (path: string, fileName: string) => /\.pdf$/i.test(fileName)
+  ? t('The page\'s picture could not be saved next to the house. File > Export project archive includes it, else it is gone when the page closes.')
+  : t('The image could not be saved next to the house. Copy {fileName} to {path} in the house\'s folder (or File > Export project archive, which includes it), else it is gone when the page closes.', { fileName, path });

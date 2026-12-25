@@ -6,13 +6,14 @@
 //   "fail"     ends with provider_failed
 //   photos + "propose"  proposes a sofa from the photos, under the photo rules (#403)
 // One-shot tasks (#418) answer with a shelf of the given size; "bad" answers wrongly once and then well, "never" always
-// wrongly; "slow" and "fail" as above.
+// wrongly; "slow" and "fail" as above. For #419: a plank floor as the material; a bed, a desk, a chair and a wardrobe
+// against the walls as furniture ("crowd": all in one spot); a two-room plan from a sketch ("nomeasure": asks for one).
 import { readFile } from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import { propose } from '../cli/proposal-store.ts';
 import { withPhotoRules } from './photos.ts';
 import { AgentFailure, toolSummary, type Provider, type ProviderEvent, type TaskTurnRequest, type TaskTurnResult, type TurnRequest, type TurnResult } from './provider.ts';
-import type { FurnitureInput } from './task-protocol.ts';
+import type { FurnishInput, FurnitureInput, MaterialDraft, MaterialInput, Placement, SketchInput, SketchPlan, TaskInput, TaskKind } from './task-protocol.ts';
 import type { ModelSpec } from '../core/model-spec.ts';
 
 const pause = (ms: number, signal: AbortSignal) => new Promise<void>((done, fail) => {
@@ -38,6 +39,47 @@ export function fakeShelf(input: FurnitureInput): ModelSpec {
   };
 }
 
+export function fakeMaterial(input: MaterialInput): MaterialDraft {
+  const was = input.change;
+  return { name: was?.name ?? 'Oak planks', color: was && /dark/i.test(input.text) ? '#5a4030' : '#b98a55', pattern: 'wood_floor', scale: was ? 1.5 : 1, rough: 0.6, kind: 'wood', note: 'A scripted material, for tests.' };
+}
+
+/** A bed, a desk, its chair and a wardrobe, each against a side of the room's box, where nothing is in the way. */
+export function fakeFurnish(input: FurnishInput): { items: Placement[] } {
+  const all = input.room.outline.flat(), xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const gap = 0.15, size = (id: string) => input.room.types.find((t) => t.id === id)?.size;
+  const items: Placement[] = [];
+  const add = (type: string, rot: number, at: (w: number, d: number) => [number, number]) => {
+    const s = size(type);
+    if (s) items.push({ type, at: at(s[0], s[1]), rot, size: s });
+  };
+  add('bed', 0, (w, d) => [x0 + gap + w / 2, y0 + gap + d / 2]);
+  add('desk', 180, (w, d) => [x1 - gap - w / 2, y1 - gap - d / 2]);
+  add('chair', 0, (w, d) => [x1 - gap - 0.7, y1 - gap - 0.7 - d / 2]);
+  add('wardrobe', 90, (w, d) => [x1 - gap - d / 2, y0 + gap + w / 2]);
+  if (/crowd/i.test(input.text)) for (const i of items) i.at = [...items[0]!.at];
+  return { items };
+}
+
+/** A 7 x 4 m house of two rooms; the person's words say the living room is 4 by 4. */
+export function fakeSketch(_input: SketchInput): SketchPlan {
+  const w = (from: [number, number], to: [number, number], outer = true, read = false) => ({ from, to, outer, read });
+  return {
+    walls: [w([0, 0], [4, 0], true, true), w([4, 0], [7, 0]), w([7, 0], [7, 4]), w([7, 4], [4, 4]), w([4, 4], [0, 4], true, true), w([0, 4], [0, 0], true, true), w([4, 0], [4, 4], false, true)],
+    rooms: [{ name: 'Living room', points: [[0, 0], [4, 0], [4, 4], [0, 4]], read: true }, { name: 'Kitchen', points: [[4, 0], [7, 0], [7, 4], [4, 4]], read: false }],
+    openings: [{ wall: 6, kind: 'door', centre: 2, width: 0.9, read: false }, { wall: 0, kind: 'window', centre: 2, width: 1.4, read: false }],
+    note: 'A scripted plan, for tests.',
+  };
+}
+
+function answer(kind: TaskKind, input: TaskInput): unknown {
+  if (kind === 'material') return fakeMaterial(input as MaterialInput);
+  if (kind === 'furnish') return fakeFurnish(input as FurnishInput);
+  if (kind === 'sketch') return /nomeasure/i.test(input.text) ? { needMeasurement: true } : fakeSketch(input as SketchInput);
+  return fakeShelf(input as FurnitureInput);
+}
+
 export function createFakeProvider(opt: { delayMs?: number } = {}): Provider {
   const delay = opt.delayMs ?? 5;
   return {
@@ -51,7 +93,7 @@ export function createFakeProvider(opt: { delayMs?: number } = {}): Provider {
       if (msg.includes('fail')) throw new AgentFailure('provider_failed', 'the fake provider was asked to fail');
       if (msg.includes('slow')) await pause(10_000, req.signal);
       const wrong = msg.includes('never') || (msg.includes('bad') && !req.resume);
-      return { text: wrong ? '{"name":"Broken"}' : JSON.stringify(fakeShelf(req.input)), session: 'fake-task',
+      return { text: wrong ? '{"name":"Broken"}' : JSON.stringify(answer(req.kind, req.input)), session: 'fake-task',
         usage: { inputTokens: 100, outputTokens: 20, costUsd: 0 } };
     },
     async turn(req: TurnRequest, emit: (e: ProviderEvent) => void): Promise<TurnResult> {

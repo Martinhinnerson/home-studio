@@ -12,6 +12,7 @@ import { opList, opTopic } from './op-help.ts';
 import { HouseDocument } from '../core/index.ts';
 import { expandSelectBatch, SelectError } from '../core/ops/select.ts';
 import { stageWithConstraints } from '../core/constraints-stage.ts';
+import { newChecks } from '../core/house-checks.ts';
 
 const help = `home-studio edit <house.yaml> [--expect REV] [--dry-run | --write]
   [--preview OUT.png [--view plan|3d] [--floor ID]] [--unlock ID:QTY[,ID:QTY...] [--reconfirm]]
@@ -108,7 +109,9 @@ export async function editHouse({ file, expected, write = false, preview, view =
     let staged;
     if (!planned.length && selected.length) staged = { document: HouseDocument.parse(text), changes: [], warnings: [] as string[] };   // the select ops found nothing to do
     else try { staged = stageWithConstraints(text, planned, explicit); } catch (e) { throw back(e, planned, origin); }
-    const { document, changes, warnings } = staged;
+    const { document, changes } = staged;
+    // what this batch brought far off, or into another floor's height (#580), first: the list is cut short
+    const warnings = changes.length ? [...newChecks(() => HouseDocument.parse(text).raw(), document.raw(), dirname(file)), ...staged.warnings] : staged.warnings;
     let resultRevision = revision;
     if (write) {
       status = 1;

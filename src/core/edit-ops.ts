@@ -666,6 +666,7 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
   const bulge0 = Number((raw.floors[t.fi].walls[t.wi] as any)?.bulge ?? 0);
   const arc = Number.isFinite(bulge0) && Math.abs(bulge0) > 1e-6 ? arcOf(a, b, bulge0) : null;
   const L = arc ? arc.length : dist(a, b);
+  if (L <= 0.1) throw new OpError(`The wall is too short to cut (it is ${len(L)} long).`, 'at', `the wall is ${r3(L)} m long; a cut needs 5 cm on each side`);
   if (!(at > 0.05 && at < L - 0.05)) throw new OpError(`Cut the wall at least 5 cm from either end (it is ${len(L)} long).`, 'at', `at must be between 0.05 and ${r3(L - 0.05)} m from the wall's from`);
   const ops0 = rawOpenings(raw, t);
   const side = ops0.map((o, j) => {
@@ -1598,7 +1599,7 @@ export function initHouse(doc: HouseDocument, name: string) {
   return { id: 'house', name: name.trim() };
 }
 
-export function addFloor(doc: HouseDocument, f: { id: string; z?: number; height?: number; name?: string }) {
+export function addFloor(doc: HouseDocument, f: { id: string; z?: number; height?: number; name?: string; facade?: string | false }) {
   const raw = doc.raw();
   const floors: any[] = Array.isArray(raw.floors) ? raw.floors : [];
   if (typeof f.id !== 'string' || !/^[A-Za-z][\w-]{0,40}$/.test(f.id)) throw new OpError('a floor id is a short id: a letter, then letters, digits, _ or -', 'id');
@@ -1613,6 +1614,11 @@ export function addFloor(doc: HouseDocument, f: { id: string; z?: number; height
   if (f.name !== undefined) entry.name = f.name;
   entry.z = z;
   if (f.height !== undefined) entry.height = f.height;
+  // the outer walls look like those of the house's floor under it (#600), else the one over it
+  const own = floors.filter((x, i) => i !== lk && x && !x.building).sort((a, b) => (+a.z || 0) - (+b.z || 0));
+  const next = [...own].reverse().find((x) => (+x.z || 0) < z!) ?? own[0];
+  const facade = f.facade !== undefined ? f.facade : next?.facade;
+  if (facade !== undefined && facade !== null) entry.facade = facade;
   // inserted with a list so it is written as a block map; the list goes again
   doc.insert(['floors'], at, { ...entry, walls: [{ x: 0 }] });
   doc.remove(['floors', at, 'walls']);

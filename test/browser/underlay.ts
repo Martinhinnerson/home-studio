@@ -2,7 +2,8 @@
 // from the browser's private file system), written next to it, scaled from two clicked points, straightened,
 // moved, locked, hidden and removed; reopening keeps the calibration, a deleted file is reported and comes
 // back when restored. On the server example, where nothing can be written, the editor says what to do.
-// #377: Fit frames a shown image, Save As to another folder copies it (or says so), and the options fit a phone.
+// #377: Fit frames a shown image, Save As to another folder copies it (or says so), and the options fit a phone:
+// a third of the view at most, scrolling sideways (#219).
 // Screenshots go to $UNDERLAY_SHOTS when set.
 import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -294,17 +295,25 @@ try {
   await openTool(small);
   await addImage(small);
   const layout = () => small.evaluate(() => {
-    const bar = document.querySelector('#context-bar')!;
+    const bar = document.querySelector<HTMLElement>('#context-bar')!;
     const boxes = [...document.querySelectorAll('.underlay-options :is(button, label, input[type=text]), #drawing-guide button')]
       .map((e) => ({ name: e.textContent || e.tagName, r: e.getBoundingClientRect(), e })).filter((b) => b.r.width);
     const bad: string[] = [];
+    const row = document.querySelector('.underlay-options')!;
     for (const [i, a] of boxes.entries()) {
-      if (a.r.left < 0 || a.r.right > 375 || a.r.top < 0 || a.r.bottom > innerHeight) bad.push('off screen: ' + a.name);
+      // the options scroll sideways (#219): each control must come fully into view there
+      a.e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const now = a.e.getBoundingClientRect();
+      if (now.left < 0 || now.right > 375.5 || now.top < 0 || now.bottom > innerHeight) bad.push('off screen: ' + a.name);
       if (a.r.height < 39.5) bad.push(`small: ${a.name} ${a.r.height}`);
       for (const b of boxes.slice(i + 1)) if (!a.e.contains(b.e) && !b.e.contains(a.e)
         && a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) bad.push(`overlap: ${a.name} / ${b.name}`);
     }
-    if (bar.scrollWidth > bar.clientWidth + 1 || bar.scrollHeight > bar.clientHeight + 1) bad.push('the bar scrolls');
+    row.scrollLeft = 0;
+    bar.scrollTop = 0;
+    if (bar.scrollWidth > bar.clientWidth + 1) bad.push('the bar scrolls sideways');
+    const view = document.querySelector<HTMLElement>('#viewport')!.offsetHeight;
+    if (bar.getBoundingClientRect().height > view / 3 + 1) bad.push(`options over a third of the view: ${bar.offsetHeight} of ${view}`);
     return { bad, count: boxes.length };
   });
   await small.waitForFunction(() => document.querySelector('#panel')!.getBoundingClientRect().height === 0);

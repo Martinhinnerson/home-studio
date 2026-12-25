@@ -1,7 +1,7 @@
 // Label placement for the plan (#470): room names and device/power labels kept inside their room, off walls and off symbols.
 // Hard obstacles are walls and device/lamp symbols; soft ones are furniture and stairs. Shared by the editor plan,
 // render-plan and the drawing export.
-import type { Floor, Rect, Room } from '../core/spec.ts';
+import type { Door, Floor, P2, Rect, Room, Side } from '../core/spec.ts';
 import { roomGeometry } from './room-geometry.ts';
 import { deviceSymbols, DEVICE_SYMBOL_RADIUS } from './plan-devices.ts';
 import { itemFootprint } from '../app/plan-items.ts';
@@ -71,29 +71,55 @@ export function placeRoomLabels(f: Floor): LabelPlace[] {
   });
 }
 
+/** A swinging door's sector, what the leaf passes over, as the plan draws it. */
+export function swingPoly(d: Door): P2[] {
+  const dirs: Record<Side, P2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
+  const [x, y] = d.hinge, dx = d.free[0] - x, dy = d.free[1] - y, [nx, ny] = d.opens_vec ?? dirs[d.opens];
+  const sign = dx * ny - dy * nx > 0 ? 1 : -1, angle = Math.min(180, Math.abs(d.swing)) * Math.PI / 180;
+  const pts: P2[] = [[x, y]];
+  for (let i = 0; i <= 6; i++) {
+    const c = Math.cos(angle * i / 6), s = sign * Math.sin(angle * i / 6);
+    pts.push([x + dx * c - dy * s, y + dx * s + dy * c]);
+  }
+  return pts;
+}
+
 export interface PowerLabelPlace { dx: number; baseline: number; anchor: 'start' | 'middle' | 'end'; size: number }
+
+/** The ink box of a placed power label whose symbol is at (px, py). */
+export function powerLabelBox(text: string, px: number, py: number, p: PowerLabelPlace): Rect {
+  const w = text.length * p.size * .62, x = px + p.dx - (p.anchor === 'start' ? 0 : p.anchor === 'end' ? w : w / 2);
+  return [x, py + p.baseline - p.size * .15, x + w, py + p.baseline + p.size * .85];
+}
 
 /** A power/device label beside its symbol at (px, py): the side that stays in the room and clear of walls and symbols, else smaller. */
 export function placePowerLabel(f: Floor, text: string, px: number, py: number, o: Obstacles = labelObstacles(f)): PowerLabelPlace {
   const r = DEVICE_SYMBOL_RADIUS, rooms = (f.rooms ?? []).filter(rm => roomGeometry(rm).contains([px, py]));
   const m = .035;   // clear gap to every symbol, its own included (about 4 px at plan scale)
+  // door swings too (#571)
+  const swings: Rect[] = (f.doors ?? []).filter(d => !d.overhead).map((d) => {
+    const pts = swingPoly(d), xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  });
+  const clutter = [...o.soft, ...swings];
   let best: { score: number; p: PowerLabelPlace } | undefined;
   for (const [vi, size] of [.2, .15].entries()) {
     const tw = text.length * size * .62, gap = r + m + .02, th = size, base = th * .35;
     const sides: [PowerLabelPlace, Rect][] = [];
-    for (const extra of [0, .15, .3]) for (const lift of [0, .12, -.12, .24, -.24]) {
+    for (const extra of [0, .15, .3, .5]) for (const lift of [0, .12, -.12, .24, -.24, .36, -.36]) {
       sides.push([{ dx: gap + extra, baseline: lift - base, anchor: 'start', size }, [px + gap + extra, py + lift - th * .5, px + gap + extra + tw, py + lift + th * .6]]);
       sides.push([{ dx: -gap - extra, baseline: lift - base, anchor: 'end', size }, [px - gap - extra - tw, py + lift - th * .5, px - gap - extra, py + lift + th * .6]]);
     }
-    for (const extra of [0, .15]) for (const lift of [0, .2, -.2]) {
+    for (const extra of [0, .15, .3]) for (const lift of [0, .2, -.2]) {
       sides.push([{ dx: lift, baseline: r + m + .02 + extra, anchor: 'middle', size }, [px + lift - tw / 2, py + r + m + extra, px + lift + tw / 2, py + r + m + extra + th * .9]]);
       sides.push([{ dx: lift, baseline: -r - m - extra - th * .85, anchor: 'middle', size }, [px + lift - tw / 2, py - r - m - extra - th, px + lift + tw / 2, py - r - m - extra]]);
     }
     sides.forEach(([p, box], i) => {
       const outside = rooms.length && !rooms.some(rm => inside(rm, box)) ? 1 : 0;
       const hard = o.hard.reduce((s, b) => s + overlap(box, [b[0] - m, b[1] - m, b[2] + m, b[3] + m]), 0);
-      const soft = o.soft.reduce((s, b) => s + overlap(box, b), 0);
-      const score = outside * 10 + hard * 1000 + soft * 60 + vi * .5 + i * .002;
+      const soft = clutter.reduce((s, b) => s + overlap(box, b), 0);
+      // covering anything at all is worse than the smaller text (#571)
+      const score = outside * 10 + hard * 1000 + (soft > 1e-6 ? .6 + soft * 60 : 0) + vi * .5 + i * .001;
       if (!best || score < best.score) best = { score, p };
     });
     if (best && best.score < .5) break;

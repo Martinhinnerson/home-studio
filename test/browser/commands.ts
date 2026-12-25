@@ -166,7 +166,7 @@ try {
     'look:back': 'look-back', 'look:forward': 'look-forward', 'zoom-in': 'zoom-in', 'sel:type': 'sel:type', 'sel:hide': 'hide', 'sel:lock': 'lock', 'sel:restore': 'restore',
     delete: 'delete', turn: 'turn', 'flip-door': 'flip-hinge', copy: 'copy', duplicate: 'duplicate', open: 'open', save: 'menu-save', undo: 'undo', help: 'help', site: 'site', xray: 'xray' };
   Object.assign(SAME, { 'view-back': 'camera-back', 'view-forward': 'camera-forward', 'zoom-out': 'zoom-out', 'sel:room': 'sel:room', 'sel:isolate': 'isolate' });
-  const NOT_COMMANDS = /^(draw:|bar:|cam:|canvas:|sel:(add|surface|box|next)$|floor$|nudge$|clearance$|deselect$|find$|task$)/;
+  const NOT_COMMANDS = /^(draw:|bar:|cam:|canvas:|diff:|sel:(add|surface|box|next)$|floor$|nudge$|clearance$|deselect$|find$|task$)/;
   for (const s of SHORTCUTS.filter((x) => x.label)) {
     const id = /^(tool|view):/.test(s.id) ? s.id : SAME[s.id];
     if (!id) { assert.match(s.id, NOT_COMMANDS, `no command for the shortcut ${s.id}`); continue; }

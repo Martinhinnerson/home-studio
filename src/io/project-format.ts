@@ -4,6 +4,7 @@
 import { parse, parseDocument, stringify, isMap, isScalar } from 'yaml';
 import { applyRelink, assetRefs, type RelinkChange } from './asset-inventory.ts';
 import { isCredentialPath, safeRelativePath } from './project-deps.ts';
+import { parseSource, sourceProblem } from '../core/underlay.ts';
 
 export { isPrivateName, PRIVATE_DIR, PRIVATE_FILE } from './project-deps.ts';
 
@@ -113,6 +114,16 @@ export function privatePrefixes(kind: ProjectKind, houseName = 'house.yaml'): st
 /** House references to project files, moved into or out of `assets/`. */
 export interface AssetRelink { text: string; changes: RelinkChange[]; error?: string }
 
+/** Underlay `source` values naming a PDF kept beside the house: not asset references (they end in #page=N). */
+export function pdfSources(raw: unknown): { at: string; path: (string | number)[]; value: string }[] {
+  const floors = (raw as any)?.floors;
+  if (!Array.isArray(floors)) return [];
+  return floors.flatMap((f: any, i: number) => {
+    const value = f?.underlay?.source;
+    return !sourceProblem(value) && parseSource(value).stored ? [{ at: `floors.${i}.underlay.source`, path: ['floors', i, 'underlay', 'source'], value: value as string }] : [];
+  });
+}
+
 /**
  * Rewrite a house text's file references for the folder layout: `models/x.glb` → `assets/models/x.glb` (`'in'`), or
  * back (`'out'`). `include(path)` picks which references move (default: every safe one); library, URL, unsafe and
@@ -128,6 +139,14 @@ export function relinkAssets(text: string, dir: 'in' | 'out', include: (path: st
     if (dir === 'in' ? inAssets || /^(private|history)\//.test(r.file) : !inAssets) continue;
     if (!include(r.file)) continue;
     changes.push({ at: r.at, path: r.path, from: r.value, to: dir === 'in' ? `assets/${r.file}` : r.file.slice('assets/'.length) });
+  }
+  // the PDF an underlay's picture came from (#477) moves with the references folder
+  for (const r of pdfSources(raw)) {
+    const { file } = parseSource(r.value);
+    if (!safeRelativePath(file) || isCredentialPath(file) || /^(private|history)\//.test(file)) continue;
+    const inAssets = file.startsWith('assets/');
+    if ((dir === 'in' ? inAssets : !inAssets) || !include(file)) continue;
+    changes.push({ at: r.at, path: r.path, from: r.value, to: dir === 'in' ? `assets/${r.value}` : r.value.slice('assets/'.length) });
   }
   if (!changes.length) return { text, changes };
   const out = applyRelink(text, { changes, warnings: [] });

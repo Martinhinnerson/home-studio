@@ -21,4 +21,10 @@ floors:
   const by = (k: string) => r.nodes.find((n) => n.extras?.floor === k)!;
   expect(by('shed').extras?.building).toBe(true);
   expect(by('ground').extras?.building).toBeUndefined();
+  // #597: which building, in the model and in twin.json
+  expect(by('shed').extras?.building_name).toBe('Shed');
+  expect(by('ground').extras?.building_name).toBeUndefined();
+  const floors = r.twin.floors as Record<string, { building?: string }>;
+  expect(floors.shed!.building).toBe('Shed');
+  expect('building' in floors.ground!).toBe(false);
 });

@@ -235,17 +235,22 @@ try {
   small.on('pageerror', e => errors.push(e.message));
   await open(small);
   const bad = () => small.evaluate(() => {
-    const bar = document.querySelector('#context-bar')!;
+    const bar = document.querySelector<HTMLElement>('#context-bar')!;
     const boxes = [...document.querySelectorAll('.underlay-options :is(button, label, select), #drawing-guide button')]
       .map((e) => ({ name: e.textContent || e.tagName, r: e.getBoundingClientRect(), e })).filter((b) => b.r.width);
     const out: string[] = [];
     for (const [i, a] of boxes.entries()) {
-      if (a.r.left < 0 || a.r.right > 390 || a.r.top < 0 || a.r.bottom > innerHeight) out.push('off screen: ' + a.name);
+      // the options scroll sideways on a phone (#219): each control must come fully into view there
+      a.e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const now = a.e.getBoundingClientRect();
+      if (now.left < 0 || now.right > 390.5 || now.top < 0 || now.bottom > innerHeight) out.push('off screen: ' + a.name);
       if (a.r.height < 39.5) out.push(`small: ${a.name} ${a.r.height}`);
       for (const b of boxes.slice(i + 1)) if (!a.e.contains(b.e) && !b.e.contains(a.e)
         && a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(`overlap: ${a.name} / ${b.name}`);
     }
-    if (bar.scrollWidth > bar.clientWidth + 1 || bar.scrollHeight > bar.clientHeight + 1) out.push('the bar scrolls');
+    document.querySelector('.underlay-options')!.scrollLeft = 0;
+    bar.scrollTop = 0;
+    if (bar.scrollWidth > bar.clientWidth + 1) out.push('the bar scrolls sideways');
     return out;
   });
   await small.click('[data-underlay=other]');

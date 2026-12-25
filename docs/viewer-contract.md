@@ -91,6 +91,12 @@ A house with `site.terrain` adds `site.terrain` to twin.json. The key is additiv
 - The GLB already carries the sloped ground mesh (`role: ground`). The viewer uses the grid only for its own effects: rain and snow, the snowman's spot, fireflies, birds and the sleigh, the grid cable, the lightning's foot, the basement soil cutaway, window light on the lawn and the land past the plot.
 - The viewer reads the grid with `groundFn` in `src/viewer/terrain.ts`, which is bilinear on the grid. Past the plot the land continues the edge's slope and levels out: `h = h_edge + s·d·e^(−d/40 m)`, with `s` capped at ±30 % and `d` the distance past the edge. A corner gets both edges. Streets past the plot follow the land. On sloping ground, a street is found by lying thinly on the ground all along its length, not by being flat.
 
+### Detached buildings: `floors[k].building` (#597)
+
+A floor of a detached building (the house file's `building: <name>`, docs/format.md) has `building: "<name>"` in twin.json's `floors`, and its GLB floor node has `building_name` beside the existing `building: true`. Both are additive, so VIEWER_API stays 1. The name is the building's identity; it is text from the house file, so escape it before putting it in HTML.
+
+The viewer compares heights only within one building (`src/viewer/floor-groups.ts`). A floor view frames its own building, draws only that building's lower floors under it, and keeps the house's base floor, which carries the ground. The other detached buildings still stand in the garden. The exploded `all` view and its rail stack one building at a time: the one last looked at, by default the house. `ready`'s `floors` still lists every floor. A twin.json without the key (older builds) is one group, as before.
+
 ### Floor build-up: `floors[k].buildup` (#37)
 
 A floor with build-up layers (a floor's, a room's or a zone's `buildup`, docs/format.md) adds `buildup` to that floor in twin.json. The key is additive, so VIEWER_API stays 1. A house without a build-up writes no key, and its GLB and twin.json are byte for byte what they were (`test/buildup.test.ts`).

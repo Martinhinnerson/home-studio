@@ -1,9 +1,12 @@
 import { uidKey, uids } from '../core/normalize.ts';
 import type { Editor, Selection } from './editor.ts';
 import { msg, t } from './i18n.ts';
+import { stepWords } from './history-words.ts';
 
 export interface Change {
   label: string;
+  /** the change in plain words, for the history list (#583) */
+  words?: string;
   target?: { floor: string; list: string; index: number; uid?: string };
   // Later insertions, removals and reorders can invalidate positional references.
   shifted: string[];
@@ -79,7 +82,7 @@ export function describeChange(before: any, after: any): Change {
       } else labels.push(t('Changed {what}', { what: named(key) }));
     }
     const label = (labels[0] ?? t('Edited YAML')) + (labels.length > 1 ? ' (+' + (labels.length - 1) + ')' : '');
-    return { label, shifted, target: labels.length === 1 ? target : undefined };
+    return { label, words: stepWords(before, after), shifted, target: labels.length === 1 ? target : undefined };
   } catch {
     return { label: t('Edited YAML'), shifted: ['*'] };
   }

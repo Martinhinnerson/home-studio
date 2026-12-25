@@ -218,9 +218,17 @@ terrace is refused (release first: `constraint.remove {id}`), as are two constra
 closes a loop. `home-studio constraints <house>` lists them with whether each holds. Ops between two constraint ops cannot
 use each other's `as` aliases. Code: `src/core/constraints.ts`.
 
+**Moving a whole building (#601).** `building.move {building, by|to}`, `building.turn {building, deg: 90|180|-90}` and
+`building.copy {building, name, by|to}` take a detached building with everything in it and its roofs, one undo step each.
+Read the result: `stays` (garden things, views and sections left where they were), `raised` (floor `z` followed the
+ground; `keep_z: true` stops that), `dropped` (what a copy did not get: entities, areas, certainty marks). Never move
+its walls one by one to do this. Confirmed measurements need no unlock. The house itself cannot be moved
+(docs/format.md, "Moving, copying and turning a building").
+
 **Floors: insert, delete, reorder (#472).** Each floor keeps its pitch (the next floor's `z` minus its own; the top
 one's: its height) and the levels restack. `floor.insert {above|below: F, id?, name?, height?, shift?}`: the floors
-over it move up; under the lowest it is a basement and the rest keep their levels (`shift: true` lifts them instead).
+over it move up; the new floor takes the `facade` of the floor it is added to (the one below, else above; or pass
+`facade`); under the lowest it is a basement and the rest keep their levels (`shift: true` lifts them instead).
 `floor.delete {floor, force?}`: the floors over it come down. It is refused with a list while anything names it:
 stairs climbing to it, saved views, sheet views, roofs on it, constraints, refs like `upper.walls[0]` or its things'
 ids, HA bindings on it. `force: true` drops the list entries (a sheet view, a constraint), removes `floor` keys, puts its
@@ -660,7 +668,7 @@ The viewer draws the house in a style without changing it: `viewer.setStyle('whi
 
 ## Starting from a plan (#396; legacy skill "from a plan")
 
-For a house that is not modelled yet, from a floor plan (one image per floor; export a PDF page as PNG) and a few real
+For a house that is not modelled yet, from a floor plan (one image per floor; from a PDF, the editor's Underlay tool makes the PNG, or export the page yourself) and a few real
 measurements. Ask for: which floor each page is and where north is; one or two real lengths per floor (the outside
 length, a room's stated size: estate agents' plans are often not to scale); floor-to-floor and ceiling heights, a
 basement, the roof type.

@@ -179,13 +179,13 @@ try {
   const before = await tree(page, 'cabin');
   await versions(page);
   await page.click('.ver-list button:has-text("Made by the CLI")');
-  await page.waitForFunction(() => document.querySelector('.ver-look h3')?.textContent === 'Made by the CLI' && !!document.querySelector('.ver-acts button'));
+  await page.waitForFunction(() => document.querySelector('.ver-look h3')?.textContent === 'Made by the CLI' && !!document.querySelector('.ver-acts button.on'));
   await page.evaluate(() => { (window as any).answer = false; });
-  await page.click('.ver-acts button');
+  await page.click('.ver-acts button.on');
   await page.waitForFunction(() => /Discard/.test((window as any).asked ?? ''));
   assert.equal(await ed(page, (e) => e.raw.house), 'Cabin four', 'saying no keeps the open house');
   await page.evaluate(() => { (window as any).answer = true; });
-  await page.click('.ver-acts button');
+  await page.click('.ver-acts button.on');
   await page.waitForSelector('.versions-dialog', { state: 'detached' });
   await ready(page);
   const copy = await ed(page, (e) => ({ label: e.source.label, name: e.source.name, handle: !!e.source.handle, dir: !!e.source.dir, dirty: e.dirty, text: e.doc.toString() }));
@@ -224,7 +224,7 @@ try {
   await page.click('.ver-save button');
   await rowCount(page, 1);
   assert.ok((await tree(page, 'Proj.hstudio'))['history/index.json']);
-  await page.click('.ver-acts button');
+  await page.click('.ver-acts button.on');
   await page.waitForSelector('.versions-dialog', { state: 'detached' });
   assert.match(await ed(page, (e) => e.source.label), /^Proj \(restored /);
   assert.deepEqual(await ed(page, async (e) => (await e.source.list()).filter((p: string) => p.startsWith('alts/'))), ['alts/a.yaml']);
@@ -250,7 +250,7 @@ try {
   await page.$eval('.ver-body', (e) => { e.scrollTop = e.scrollHeight; });
   await shot(page, 'phone-look');
   assert.ok(await page.$eval('.versions-dialog', (d) => d.getBoundingClientRect().right <= innerWidth && d.scrollWidth <= d.clientWidth), 'fits the phone');
-  await page.click('.ver-acts button');
+  await page.click('.ver-acts button.on');
   await page.waitForSelector('.versions-dialog', { state: 'detached' });
   assert.match(await ed(page, (e) => e.source.label), /^shed \(restored /);
   assert.equal(readFileSync(join(example, 'house.yaml'), 'utf8'), house('Example'));

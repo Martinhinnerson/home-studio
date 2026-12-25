@@ -6,6 +6,7 @@ import { displayUnits, showLength } from '../core/display-units.ts';
 import { CATALOGUE, LIBRARY_MODELS, searchCatalogue, searchLibraryModels, libraryPlacement, type LibraryModel } from './catalogue.ts';
 import { canPickModel, pickModel } from './own-model-ui.ts';
 import { thumbUrl } from './thumbs.ts';
+import { modelName, modelWords } from './model-names.ts';
 import { icon } from './icons.ts';
 import { t } from './i18n.ts';
 import type { LibraryEntry } from '../agent/task-protocol.ts';
@@ -153,7 +154,8 @@ function libraryCard(lm: LibraryModel, place: (type: string, extra?: Record<stri
   const b = el('button', 'card');
   b.type = 'button';
   b.dataset.model = lm.model;
-  b.title = `${lm.name} · ${lm.category} · ${sizes(lm.size)}`;
+  const name = modelName(lm.model);
+  b.title = `${name} · ${t(lm.category)} · ${sizes(lm.size)}`;
   const url = thumbUrl(lm.model);
   let pic: HTMLElement = el('div', 'pic noimg', t('no picture'));
   if (url) {
@@ -162,7 +164,7 @@ function libraryCard(lm: LibraryModel, place: (type: string, extra?: Record<stri
     img.onerror = () => img.replaceWith(el('div', 'pic noimg', t('no picture')));
     pic = img;
   }
-  b.append(pic, el('b', '', lm.name), el('small', '', sizes(lm.size.slice(0, 2))));
+  b.append(pic, el('b', '', name), el('small', '', sizes(lm.size.slice(0, 2))));
   b.onclick = () => { const p = libraryPlacement(lm); place(p.type, p.extra); };
   return b;
 }
@@ -312,7 +314,7 @@ export function furnitureLibrary(place: PlaceItem, raw?: any): HTMLElement {
     results.replaceChildren();
     const found = searchCatalogue(query).filter(e => category === 'All' || e.category === category);
     const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    const own = category !== 'All' ? [] : houseModels(raw).filter(m => words.every(w => (m.name + ' ' + m.type + ' ' + m.model).toLowerCase().includes(w)));
+    const own = category !== 'All' ? [] : houseModels(raw).filter(m => words.every(w => `${m.name} ${m.type} ${modelWords(m.model)}`.toLowerCase().includes(w)));
     const ownGrid = () => {
       const g = el('div', 'grid');
       for (const m of own) g.append(wrap(houseCard(m, place, raw), houseEntry(m)));
@@ -411,10 +413,4 @@ export function houseModels(raw: any): { type: string; model: string; size?: num
     seen.set(k, { type: it.type, model: it.model, size: Array.isArray(it.size) ? it.size : undefined, name, count: 1 });
   }
   return [...seen.values()];
-}
-
-/** A readable name from a `model:` value. */
-function modelName(model: string): string {
-  const base = model.split(/[/:]/).pop()!.replace(/\.glb$/i, '').replace(/[-_]+/g, ' ');
-  return base.charAt(0).toUpperCase() + base.slice(1);
 }

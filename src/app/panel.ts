@@ -1,4 +1,5 @@
 import { fieldUnit, showLength, saidIn } from '../core/display-units.ts';
+import { roofsByBuilding } from './building-view.ts';
 import { inherited, objectClass, summarize, type Fallback } from '../core/inherit.ts';
 import { mark, materialName, shownValue } from './inherited-field.ts';
 import { componentSection, definitionsSection, openingStyleRow } from './panel-components.ts';   // #547
@@ -31,9 +32,12 @@ import { applyCommands, type EditCommand } from './commands.ts';
 import { ITEM_SET_FIELDS } from '../core/ops/item.ts';
 import { unknownMaterialText } from '../core/ops/material.ts';
 import { furnitureLibrary, type PlaceItem } from './library.ts';
+import { aiReady } from './ai-task.ts';
+import { furnishButton, selectedRoom } from './ai-furnish.ts';
 import { materialsLibrary, materialField } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
 import { settleSection } from './panel-settle.ts';
+import { checksSection } from './panel-checks.ts';
 import { buildupSection } from './panel-buildup.ts';
 import { houseSection, SIZE_LABELS } from './panel-house.ts';
 import { historyOwns, houseSources, installSection, provenanceSection } from './panel-history.ts';
@@ -292,6 +296,7 @@ export class Panel {
       b.dataset.act = 'fit-island';
       act.append(b);
     }
+    if (s.kind === 'room' && selectedRoom(ed) && aiReady()) act.append(furnishButton(ed));   // #419
     if (s.kind === 'opening' && value?.type === 'door' && ed.selected.length === 1) {
       const b = btn(t('Make it wider…'), () => openWiden(ed, s));
       b.dataset.act = 'widen-door';
@@ -980,10 +985,15 @@ export class Panel {
     const list = h('section', { class: 'room-list', 'aria-label': t('Roofs') });
     list.append(h('h4', {}, t('Roofs') + ' · ' + house.site.roofs.length));
     if (!house.site.roofs.length) list.append(h('div', { class: 'sub' }, t('Use the Roof tool{key} to add a roof.', { key: inBrackets('tool:roof') })));
-    for (const [i, roof] of house.site.roofs.entries()) {
-      const b = btn('', () => ed.select(ed.selectionFrom({ src: roofRef(house, i) })));
-      b.append(h('span', {}, roof.name), h('span', {}, t(roof.type)));
-      list.append(b);
+    // with detached buildings, the ones of the building the level was opened from come first (#598)
+    for (const { name, roofs } of roofsByBuilding(house, ed.vp.roofBuilding)) {
+      if (name) list.append(h('h5', {}, name));
+      for (const i of roofs) {
+        const roof = house.site.roofs[i];
+        const b = btn('', () => ed.select(ed.selectionFrom({ src: roofRef(house, i) })));
+        b.append(h('span', {}, roof.name), h('span', {}, t(roof.type)));
+        list.append(b);
+      }
     }
     this.el.append(list);
   }
@@ -999,6 +1009,7 @@ export class Panel {
     if (ed.raw) this.el.append(houseSection(ed));        // house name, language, defaults, site scalars (#129)
     const sources = houseSources(ed, fi);                // how much of the house is checked (#430)
     if (sources) this.el.append(sources);
+    this.el.append(checksSection(ed) ?? '');              // far off things, floors in the same height (#580)
     if (!f) return;
     this.el.append(h('div', { class: 'sub' }, String(f.name ?? f.id)));
     const rooms = Array.isArray(f.rooms) ? f.rooms : [];
@@ -1056,7 +1067,9 @@ export class Panel {
 
   /** The Furniture tab: the picture library (library.ts). */
   private renderLibrary(): void {
-    this.el.append(furnitureLibrary((type, extra, piece) => this.actions.place(type, extra, piece), this.ed.raw));
+    const library = furnitureLibrary((type, extra, piece) => this.actions.place(type, extra, piece), this.ed.raw);
+    if (selectedRoom(this.ed) && aiReady()) library.prepend(furnishButton(this.ed));       // #419: a room is selected
+    this.el.append(library);
   }
 }
 

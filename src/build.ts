@@ -148,7 +148,7 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
   const twin = makeTwin(house, floors, { build: { id, at }, ...(house.site.rain ? { rain: house.site.rain } : {}), ...(context ? { context } : {}) });
   const building = makeBuilding(house, floors);
   const shown = opts.floors ? floors.filter((f) => opts.floors!.includes(f.key)) : floors;
-  const nodes = floorRoots(shown, new Set(house.floors.filter((f) => f.building).map((f) => f.id)));   // a detached building's floor: site context in every floor view
+  const nodes = floorRoots(shown, new Map(house.floors.filter((f) => f.building).map((f) => [f.id, f.building!] as const)));   // a detached building's floor: site context in every floor view
 
   // unique object names across the scene, numbered the way Blender numbered them ("Wall upper.001")
   const seen = new Map<string, number>();

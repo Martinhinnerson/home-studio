@@ -22,6 +22,7 @@ import { placeGuideView } from './place-guide-panel.ts';
 // home-studio's editor in the browser: the toolbar, the viewport, the panel and the keys.
 
 import { planDrawing } from './plan.ts';
+import { RoomTags, type RoomTag } from './room-tags.ts';
 import { flowString } from '../core/document.ts';
 import { siteBounds, sitePlanSvg } from './plan-site.ts';
 import { runoffView } from './runoff-overlay.ts';
@@ -59,6 +60,8 @@ import { mountXray } from './xray-ui.ts';
 import { Viewport, type ViewMode } from './viewport.ts';
 import { initViews } from './views-panel.ts';
 import { Gesture, HOLD_PX, LONG_PRESS_MS } from './gesture.ts';
+import { installPenTouch } from './pen-touch.ts';
+import { installPhoneSheet } from './phone-sheet.ts';
 import * as THREE from 'three';
 import { icon, mountIcons } from './icons.ts';
 import { describe } from './inspector.ts';
@@ -72,6 +75,7 @@ import { barKeyPressed, helpOpen, inBrackets, onKeysChanged, shortcutFor, toggle
 import { mountKeyLabels } from './key-labels.ts';
 import { RenderMode } from './render-mode.ts';
 import { RealisticView } from './realistic.ts';
+import { SplitView } from './split-view.ts';
 import { UnderlayTool } from './underlay.ts';
 import { keepUnderlayImages } from './underlay-save.ts';
 import { type Clip, copySelection, deleteSelection, keepVisible, pasteClip, pasteCommands } from './selection-actions.ts';
@@ -90,6 +94,8 @@ import { PRACTICE_LABEL } from './lesson-steps.ts';
 import { mountDraftOffer } from './draft-offer.ts';
 import { mountRecent } from './recent-ui.ts';
 import { mountFloorChip } from './floor-chip.ts';
+import { type Shown, buildingAt, floorGroups, groundFloor, keptFloor, manyBuildings, shownFloor, stepLevel } from './building-floors.ts';
+import { buildingName, roofBox, roofUnderlay } from './building-view.ts';
 import { rememberRecent, repicture } from './recent.ts';
 import { mountDrafts, mountMissing } from './recovery-ui.ts';
 import { pictureUrl, planThumb } from './home-logic.ts';
@@ -98,6 +104,7 @@ import { beforeSave } from './versions-store.ts';
 import { watchDisk } from './disk-watch.ts';
 import { mountCameraBack } from './camera-back.ts';
 import { HistoryFlash } from './history-flash.ts';
+import { mountHistoryList } from './history-list-ui.ts';
 import { canImportFolder, importFolder } from './folder-import.ts';
 import { askPosition, exportArchive, hasPosition } from './project-export.ts';
 import { lang, t, chooseLanguage, translatePage, type Lang } from './i18n.ts';
@@ -278,6 +285,8 @@ drawing.onclick = () => {
   vp.updateVisibility();
   showRooms();
 };
+const roomTags = new RoomTags(ed.overlay, vp);
+(window as any).studio.roomTags = roomTags;
 function showRooms(): void {
   // Each view shows only its own toggles; the view switcher never changes.
   drawing.hidden = vp.mode !== 'plan';
@@ -289,22 +298,26 @@ function showRooms(): void {
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
   $('#site').hidden = vp.mode !== 'floor' || vp.site || vp.roof;
   const shown = ed.drawnHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
-  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, floor) : underlay.markup() + planDrawing(floor) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown) : '') : '');
+  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor) : underlay.markup() + planDrawing(floor) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown) : '') : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   if (vp.roof) {
     for (const s of shown ? roofShapes(shown) : []) ed.overlay.label('room:' + s.i, s.roof.name, [(s.outline[0] + s.outline[2]) / 2, (s.outline[1] + s.outline[3]) / 2, vp.floorZ()]);
     return;
   }
-  const rooms = floor?.rooms ?? [];
+  const rooms = floor?.rooms ?? [], tags: RoomTag[] = [];
   for (const room of rooms) {
     try {
-      const { label } = roomGeometry(room);
+      const g = roomGeometry(room), { label } = g;
       // less voids and hatches (#475), hidden ones too: hiding one does not close the floor
       const area = roomFloorArea(ed.house?.floors[vp.floor] ?? floor!, room).net;
-      ed.overlay.label('room:' + room.src, (room.name || room.key) + '\n' + showArea(area), [label[0], label[1], vp.floorZ()]);
+      const name = 'room:' + room.src;
+      ed.overlay.label(name, (room.name || room.key) + '\n' + showArea(area), [label[0], label[1], vp.floorZ()]);
+      tags.push({ name, geometry: g });
     } catch { /* Invalid drafts have a repair message in the inspector. */ }
   }
+  // off the furniture, the symbols and each other (#571); held still while something is dragged
+  if (floor) roomTags.set(floor, tags, !!downAt?.dragging);
 }
 
 // --- dimensions of the selected wall and the scale bar (P07): display only, never an edit ----------
@@ -549,6 +562,7 @@ const selectionBar = new SelectionBar(ed, tools.select as SelectTool, () => tool
 function setView(mode: ViewMode): void {
   if (!['floor', 'plan'].includes(mode)) return;
   cancelPointer();
+  if (mode !== 'plan') split.close();                     // side by side is the plan beside 3D (#220)
   if (mode !== 'plan' && (tool.name === 'dimension' || tool.name === 'underlay' || tool.name === 'guides' || tool.name === 'section')) setTool('select');
   if (vp.mode !== mode) {
     tool.deactivate();
@@ -565,10 +579,11 @@ function setView(mode: ViewMode): void {
 
   for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', b.dataset.view === mode);
   realistic.sync();
+  split.sync();
   ed.drawSelection();
   showDims();
 }
-for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.onclick = () => { render.leave(); setView(b.dataset.view as ViewMode); };
+for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.onclick = () => { render.leave(); split.close(); setView(b.dataset.view as ViewMode); };
 // Render (#79): the draft in the shared viewer with simulated states; leaving restores the editor as it was.
 const renderBtn = $<HTMLButtonElement>('#render-button');
 const render = new RenderMode({ ed, el: vpEl, changed: (on) => {
@@ -576,7 +591,12 @@ const render = new RenderMode({ ed, el: vpEl, changed: (on) => {
   renderBtn.classList.toggle('on', on);
   renderBtn.setAttribute('aria-pressed', String(on));
   for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', !on && b.dataset.view === vp.mode);
+  split.block('render', on);
 } });
+// "Side by side" (#220): the plan beside a 3D pane of its own camera (split-view.ts).
+const split = new SplitView({ ed, work: $('#work'), views: $('#views'), tool: () => tool.name, showPlan: () => setView('plan'), fit: () => fitView() });
+$('#split-view').onclick = () => { render.leave(); split.toggle(); };
+(window as any).studio.split = split;
 renderBtn.onclick = () => render.toggle();
 (window as any).studio.render = render;
 // Editor preference only: never written to the house document.
@@ -679,13 +699,39 @@ function setFloor(i: number): void {
   panel.render();
 }
 
-/** The roof level (#423), the floor list's entry over the top floor: the floor under it stays the viewed one. */
-function setRoof(): void {
+// a double click on a building in the site plan or the 3D site view opens it (#598)
+ed.openBuilding = (b) => openLevel(b, () => setFloor(groundFloor(vp.floors, b, ed.house?.site.grade)));
+
+/** The building on screen (#598); undefined at the Site level, which all of them share. */
+const shownBuilding = () => (vp.site ? undefined : vp.roof ? vp.roofBuilding : buildingAt(vp.floors, vp.floor));
+
+/** A floor or the roof picked in the list, or a building clicked on the site: another building comes into view. */
+function openLevel(building: string | null, open: () => void, frame = () => vp.frame()): void {
+  const from = shownBuilding();
+  open();
+  if (!manyBuildings(vp.floors) || from === building) return;
+  vp.forgetOtherViews();
+  frame();
+}
+
+/** The roof level (#423), the floor list's entry over the top floor: the floor under it stays the viewed one.
+ *  It is one level for the whole house; `building` is the one it was opened from, framed and listed first (#598). */
+function setRoof(building = vp.roof ? vp.roofBuilding : buildingAt(vp.floors, vp.floor)): void {
   const i = vp.floors.findIndex((f) => f.id === ed.house?.roofLevel?.on);
-  if (vp.roof || i < 0) return;
+  if (i < 0 || (vp.roof && vp.roofBuilding === building)) return;
+  const frameRoofs = () => { if (ed.house && manyBuildings(vp.floors)) vp.frame(roofBox(ed.house, building)); };
+  if (vp.roof) {                                            // from one building's roofs to another's
+    vp.roofBuilding = building;
+    showRooms();
+    renderFloors();
+    ed.select(null);
+    panel.render();
+    return frameRoofs();
+  }
   const keep = ROOF_TOOLS.includes(tool.name) ? tool.name : 'select';
   setFloor(i);
   tool.deactivate();
+  vp.roofBuilding = building;
   vp.setRoof(true);
   tool = tools.select;
   setTool(keep);
@@ -695,6 +741,7 @@ function setRoof(): void {
   renderFloors();
   ed.select(null);
   panel.render();
+  frameRoofs();
 }
 /** A floor by its place in the file (the roof level is the last one there, not one of the viewport's). */
 const goToFloor = (i: number): void => (i === roofLevelIndex(ed.raw) ? setRoof() : setFloor(i));
@@ -702,37 +749,68 @@ const goToFloor = (i: number): void => (i === roofLevelIndex(ed.raw) ? setRoof()
 const updateFloorChip = mountFloorChip();
 function renderFloors(): void {
   const el = $('#floors');
+  // a rebuilt list must not drop the keyboard's place (#598)
+  const focused = el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
   el.innerHTML = '';
   if (!vp.floors.length) return updateFloorChip();
   // Like a lift panel: the highest floor on top.
   el.append(h('span', { class: 'lbl' }, t('Floor')));
-  const order = vp.floors.map((f, i) => ({ f, i })).sort((a, b) => b.f.z - a.f.z || b.i - a.i);
   const level = ed.house?.roofLevel;
   if (vp.roof && level) {                                   // floors may have changed under the roof
     const on = vp.floors.findIndex((f) => f.id === level.on);
     if (on >= 0 && on !== vp.floor) vp.changeFloor(on);
   }
-  if (level || vp.roof) {
-    const b = h('button', { 'data-roof': '', title: t('The roofs, seen from above') }, level && level.name !== 'Roof' ? level.name : t('Roof')) as HTMLButtonElement;
-    b.classList.toggle('on', vp.roof);
-    b.setAttribute('aria-pressed', String(vp.roof));
-    b.onclick = () => setRoof();
-    el.append(b);
-  }
-  for (const { f, i } of order) {
-    const b = h('button', { title: saidIn(t('{id} · z {z} m · floor up, down: PageUp, PageDown', { id: f.id, z: f.z }), [[f.z, f.z]]) }, f.name) as HTMLButtonElement;
-    b.classList.toggle('on', i === vp.floor && !vp.site && !vp.roof);
-    b.setAttribute('aria-pressed', String(i === vp.floor && !vp.site && !vp.roof));
-    b.onclick = () => setFloor(i);
-    el.append(b);
+  // With detached buildings (#598) each has its own floors and roof under its name; the site is shared below.
+  const groups = floorGroups(vp.floors), many = groups.length > 1;
+  if (vp.roof && !groups.some((g) => g.building === vp.roofBuilding)) vp.roofBuilding = groups[0].building;
+  const press = (b: HTMLButtonElement, key: string, on: boolean, click: () => void) => {
+    b.dataset.key = key;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.onclick = click;
+    return b;
+  };
+  const current = shownBuilding() ?? buildingAt(vp.floors, vp.floor);
+  shown = { ...shownFloor(vp.floors, vp.floor), source: ed.source };
+  for (const g of groups) {
+    const name = buildingName(g.building);
+    const box = many ? h('div', { class: 'bgroup', role: 'group', 'aria-label': name }, h('span', { class: 'bname', title: name }, name)) : el;
+    if (many) el.append(box);
+    const add = (b: HTMLButtonElement, label: string) => {
+      if (many) { b.dataset.group = g.building ?? ''; b.dataset.chip = label === name ? name : `${name} · ${label}`; }
+      box.append(b);
+    };
+    if (level || vp.roof) {
+      const label = level && level.name !== 'Roof' ? level.name : t('Roof');
+      const b = h('button', { 'data-roof': '', title: t('The roofs, seen from above') }, label) as HTMLButtonElement;
+      add(press(b, `roof ${g.building ?? ''}`, vp.roof && (!many || vp.roofBuilding === g.building),
+        () => openLevel(g.building, () => setRoof(g.building), () => {})), label);      // setRoof frames its own roofs
+    }
+    for (const i of g.floors) {
+      const f = vp.floors[i];
+      const b = h('button', { title: saidIn(t('{id} · z {z} m · floor up, down: PageUp, PageDown', { id: f.id, z: f.z }), [[f.z, f.z]]) }, f.name) as HTMLButtonElement;
+      add(press(b, `floor ${f.id}`, i === vp.floor && !vp.site && !vp.roof, () => openLevel(g.building, () => setFloor(i))), f.name);
+    }
   }
   // The Site level sits at the bottom: the whole house and the garden.
   const site = h('button', { 'data-site': '', title: t('The site: the plot, the house and the garden') }, t('Site')) as HTMLButtonElement;
-  site.classList.toggle('on', vp.site);
-  site.setAttribute('aria-pressed', String(vp.site));
-  site.onclick = () => setSite();
-  el.append(site);
+  el.append(press(site, 'site', vp.site, () => setSite()));
+  if (many) el.dataset.group = current ?? ''; else delete el.dataset.group;
+  if (focused) [...el.querySelectorAll<HTMLElement>('button')].find((b) => b.dataset.key === focused)?.focus({ preventScroll: true });
   updateFloorChip();
+}
+
+/** The floor the list last showed: an undo or an edit that takes floors away keeps to its building (#598). */
+let shown: (Shown & { source: unknown }) | null = null;
+function keepShownFloor(): void {
+  if (!shown || shown.source !== ed.source || vp.site || vp.roof || !vp.floors.length) return;
+  if (!manyBuildings(vp.floors) && !shown.building) return;
+  const i = keptFloor(vp.floors, shown, vp.floor);
+  if (i === vp.floor) return;
+  vp.changeFloor(i);
+  showDims();
+  ed.drawSelection();
+  panel.render();
 }
 
 /** 'site', 'roof' or a floor's id (#339, #347). */
@@ -870,13 +948,13 @@ function showMissing(): void {
 // the command palette (#217): the same box as Find
 useCommands({
   ed,
-  list: () => commandList({ ed, tool: () => tool.name, setSite, setRoof, setFloor, setTool, fit: fitView, clipboard: clipboardKey,
+  list: () => commandList({ ed, tool: () => tool.name, setSite, setRoof: () => setRoof(), setFloor, setTool, fit: fitView, clipboard: clipboardKey,
     canPaste: () => !!clip && !vp.roof, showMissing, context: contextMenu, selectionBar }),
   opened: (redraw) => void fillRenovationMenu().then(redraw),
 });
 onToolNote(() => status());
 ed.on((what) => {
-  if (what === 'model') { renderFloors(); showRooms(); }
+  if (what === 'model') { keepShownFloor(); renderFloors(); showRooms(); }
   if (what === 'doc' && !ed.house) showRooms();
   status();
 });
@@ -885,6 +963,8 @@ ed.on((what) => {
 // One gesture at a time, owned by the tool that was active at the press. Escape, blur, lost capture,
 // pointercancel, a second touch, a tool, view or floor change all cancel it: no click, no edit.
 const canvas = vp.renderer.domElement;
+const pen = installPenTouch(canvas);                    // #219: a palm does nothing; after a pen, a finger pans
+installPhoneSheet($('main'), ed, vp);                   // #219: the bottom sheet's heights
 let downAt: Gesture<Tool> | null = null;
 let taps = 0;            // consecutive taps routed to the tool: a double click needs two
 let spaceHeld = false;   // Space-drag pans in every view and tool
@@ -940,6 +1020,13 @@ window.addEventListener('click', (ev) => {
   ev.stopImmediatePropagation();
 }, true);
 
+/** The press being handled pans the camera, also in 3D. OrbitControls chooses its gesture at pointerdown. */
+function oneFingerPans(): void {
+  const touches = vp.controls.touches, previous = touches.ONE;
+  touches.ONE = THREE.TOUCH.PAN;
+  canvas.addEventListener('pointerdown', () => { touches.ONE = previous; }, { once: true });
+}
+
 vpEl.addEventListener('pointerdown', (ev) => {
   if (replaying || ev.target !== canvas || !ed.doc || ed.error) return;
   const d = downAt;
@@ -965,12 +1052,15 @@ vpEl.addEventListener('pointerdown', (ev) => {
   // A press with a gesture still open means its release was lost (outside the window, a dialog).
   if (d && ev.pointerType !== 'touch') cancelPointer();
   if (downAt || ev.button !== 0 || !ev.isPrimary || spaceHeld) return;
-  selectedAtPress = ed.selection?.kind === 'item' ? ed.selection.uid : undefined;
-  const taken = tool.down(ev);
   const touch = ev.pointerType === 'touch';
+  // a pen is about: a finger moves the view, and only taps with Select
+  const finger = touch && pen.fingerPans();
+  if (finger && !(tool instanceof SelectTool)) return oneFingerPans();
+  selectedAtPress = !finger && ed.selection?.kind === 'item' ? ed.selection.uid : undefined;
+  const taken = !finger && tool.down(ev);
   downAt = new Gesture(tool, ev.pointerId, ev.clientX, ev.clientY, taken, touch, taken && tool instanceof SelectTool ? HOLD_PX[touch ? 'touch' : 'mouse'] : undefined);
   if (!taken && downAt.touch) {
-    if (tool instanceof SelectTool) {
+    if (tool instanceof SelectTool && !finger) {
       const press = downAt, select = tool;
       window.setTimeout(() => {
         if (downAt !== press || press.dragging || tool !== select || ed.error || !select.holdPress(ev)) return;
@@ -989,12 +1079,7 @@ vpEl.addEventListener('pointerdown', (ev) => {
         paint.sampleAt(ev);
       }, 550);
     }
-    if (['walls', 'rooms', 'dimension', 'measure', 'section'].includes(tool.name)) {
-      // OrbitControls chooses its gesture at pointerdown.
-      const touches = vp.controls.touches, previous = touches.ONE;
-      touches.ONE = THREE.TOUCH.PAN;
-      canvas.addEventListener('pointerdown', () => { touches.ONE = previous; }, { once: true });
-    }
+    if (finger || ['walls', 'rooms', 'dimension', 'measure', 'section'].includes(tool.name)) oneFingerPans();
   }
   if (taken) {
     vp.controls.enabled = false;
@@ -1099,7 +1184,7 @@ ownModels(ed, vpEl, (model, at) => { place.chooseFile(model); setTool('place'); 
 function run(id: string, e?: KeyboardEvent): void {
   const [kind, arg] = id.split(':');
   if (kind === 'tool') return setTool(arg);
-  if (kind === 'view') return setView(arg as ViewMode);
+  if (kind === 'view') { split.close(); return setView(arg as ViewMode); }
   if (id === 'site') return setSite();
   if (id === 'whole') { if (vp.mode === 'floor') $('#whole').click(); return; }
   if (id === 'fit') return fitView();
@@ -1214,6 +1299,12 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSelection(); return; }
   if (e.key === 'Escape') { if (!ed.selection) exitRoom(ed); else ed.select(null); return; }
+  if ((e.key === 'PageUp' || e.key === 'PageDown') && manyBuildings(vp.floors)) {      // inside the building (#598)
+    const to = stepLevel(vp.floors, { site: vp.site, roof: vp.roof, floor: vp.floor, roofBuilding: vp.roofBuilding },
+      e.key === 'PageUp' ? 1 : -1, !!ed.house?.roofLevel);
+    if (to?.to === 'floor') setFloor(to.floor); else if (to?.to === 'roof') setRoof(to.building); else if (to) setSite();
+    return;
+  }
   if (e.key === 'PageUp') { if (!vp.site && vp.floor === vp.floors.length - 1 && ed.house?.roofLevel) setRoof(); else setFloor(vp.site ? vp.floors.length - 1 : vp.floor + 1); return; }
   if (e.key === 'PageDown') { if (vp.roof) setFloor(vp.floor); else if (!vp.site && vp.floor === 0) setSite(); else setFloor(vp.floor - 1); return; }
   if (e.key === 'Home') return vp.frame(vp.modelBox());
@@ -1544,6 +1635,14 @@ $('#changes').onclick = () => {
 };
 $('#undo').onclick = () => ed.undo();
 $('#redo').onclick = () => ed.redo();
+// #583: a jump of many steps puts a half made drawing to rest first; a tool that works on one thing gives way
+mountHistoryList(ed, () => {
+  cancelPointer();
+  if (tool.name === 'wall-edit' || tool.name === 'room-split') return setTool('select');
+  tool.deactivate();
+  tool.activate();
+  updateGuide();
+});
 ($('#grid-step') as HTMLSelectElement).onchange = (e) => { ed.gridStep = parseFloat((e.target as HTMLSelectElement).value); vp.gridStep = ed.gridStep; vp.requestRender(); };
 $('#grid-step').dispatchEvent(new Event('change'));      // the usual step of the chosen units
 

@@ -3,14 +3,14 @@
 import type { HouseDocument } from '../document.ts';
 import { OpError, floorIndex } from '../edit-ops.ts';
 import { parseLength } from '../units.ts';
-import { UNDERLAY_OPACITY, cropProblem, normalDeg, underlayPathProblem } from '../underlay.ts';
+import { UNDERLAY_OPACITY, cropProblem, normalDeg, sourceProblem, underlayPathProblem } from '../underlay.ts';
 
-export const UNDERLAY_FIELDS = ['image', 'at', 'width', 'rot', 'opacity', 'locked', 'crop'] as const;
+export const UNDERLAY_FIELDS = ['image', 'at', 'width', 'rot', 'opacity', 'locked', 'crop', 'source'] as const;
 export type UnderlayCommand = { op: 'underlay.set' | 'underlay.remove'; floor?: string; [field: string]: unknown };
 
 /** For COMMANDS in src/app/commands.ts (edit --help). */
 export const UNDERLAY_COMMANDS = [
-  { op: 'underlay.set', fields: ['floor', ...UNDERLAY_FIELDS], summary: 'a plan image to trace over on a floor (editor only, never built or exported): image (PNG, JPEG or WebP path next to the house file), at [x, y] of its centre, width (metres), rot (degrees counter-clockwise), opacity (0.05 to 1, default 0.5), locked, crop [left, top, right, bottom] as fractions cut from the picture\'s edges ([0,0,0,0]: the whole picture; at and width still mean the whole picture). image and width are needed the first time; later only what changes', example: '{"op":"underlay.set","floor":"ground","image":"references/plan.png","at":[5,4],"width":12}' },
+  { op: 'underlay.set', fields: ['floor', ...UNDERLAY_FIELDS], summary: 'a plan image to trace over on a floor (editor only, never built or exported): image (PNG, JPEG or WebP path next to the house file), at [x, y] of its centre, width (metres), rot (degrees counter-clockwise), opacity (0.05 to 1, default 0.5), locked, crop [left, top, right, bottom] as fractions cut from the picture\'s edges ([0,0,0,0]: the whole picture; at and width still mean the whole picture), source (the PDF page the picture was made from, like references/plan.pdf#page=2, for information; null removes it, as does another image without one). image and width are needed the first time; later only what changes', example: '{"op":"underlay.set","floor":"ground","image":"references/plan.png","at":[5,4],"width":12}' },
   { op: 'underlay.remove', fields: ['floor'], summary: 'remove a floor\'s plan image and its calibration (the image file stays)', example: '{"op":"underlay.remove","floor":"ground"}' },
 ];
 
@@ -43,6 +43,11 @@ export function underlayCommand(doc: HouseDocument, c: UnderlayCommand) {
       const problem = underlayPathProblem(v);
       if (problem) throw new OpError(problem, k);
       out[k] = v;
+    } else if (k === 'source') {
+      if (v === null || v === '') { out[k] = undefined; continue; }
+      const problem = sourceProblem(v);
+      if (problem) throw new OpError(problem, k);
+      out[k] = v;
     } else if (k === 'at') {
       if (!Array.isArray(v) || v.length !== 2) throw new OpError('at is [x, y] in metres', k);
       out[k] = [metres(v[0], k, true), metres(v[1], k, true)];
@@ -65,7 +70,7 @@ export function underlayCommand(doc: HouseDocument, c: UnderlayCommand) {
       out[k] = v;
     }
   }
-  const isDefault = (k: string, v: unknown) => (k === 'rot' && v === 0) || (k === 'opacity' && v === UNDERLAY_OPACITY) || (k === 'locked' && v === false)
+  const isDefault = (k: string, v: unknown) => (k === 'source' && v === undefined) || (k === 'rot' && v === 0) || (k === 'opacity' && v === UNDERLAY_OPACITY) || (k === 'locked' && v === false)
     || (k === 'crop' && (v as number[] | undefined)?.every((n) => n === 0) === true);
   if (!before) {
     if (out.image === undefined || out.width === undefined) throw new OpError('a new underlay needs image and width', out.image === undefined ? 'image' : 'width');
@@ -76,6 +81,8 @@ export function underlayCommand(doc: HouseDocument, c: UnderlayCommand) {
       if (isDefault(k, out[k])) { if (k in before) doc.remove([...path, k]); }
       else if (JSON.stringify(before[k]) !== JSON.stringify(out[k])) doc.set([...path, k], out[k]);
     }
+    // where another picture came from is not where this one did
+    if (out.image !== undefined && out.image !== before.image && !given.includes('source') && 'source' in before) doc.remove([...path, 'source']);
   }
   return { floor, fields: out };
 }

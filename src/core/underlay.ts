@@ -28,6 +28,42 @@ export function underlayPathProblem(path: unknown): string | null {
   return null;
 }
 
+/** A PDF opened for an underlay (#477): at most this large and this long. */
+export const PDF_MAX_BYTES = 50 * 1048576;
+export const PDF_MAX_PAGES = 200;
+const PDF_DPI = 200, PDF_MAX_SIDE = 4096;
+
+/** Pixels per point (1/72 inch) for a page's picture: about 200 dpi, the longest side at most 4096 px. */
+export const pdfRasterScale = (width: number, height: number): number => Math.min(PDF_DPI / 72, PDF_MAX_SIDE / Math.max(width, height));
+
+/** The width in metres of paper `points` wide that is drawn at 1:`ratio`. Only for a scale the person states. */
+export const drawnWidth = (points: number, ratio: number): number => (points / 72) * 0.0254 * ratio;
+
+/** `source` of an underlay: the PDF page its picture was made from. `file` is a path beside the house when the PDF
+ *  is kept there, else only the file's name (no "/"). */
+export interface PdfSource { file: string; page: number; stored: boolean }
+export function parseSource(source: string): PdfSource {
+  const m = /#page=([1-9]\d{0,3})$/.exec(source);
+  const file = m ? source.slice(0, m.index) : source;
+  return { file, page: m ? Number(m[1]) : 1, stored: file.includes('/') };
+}
+
+/** Why `source` cannot be used, or null. The same paths as for the image, ending .pdf, with an optional #page=N. */
+export function sourceProblem(source: unknown): string | null {
+  if (typeof source !== 'string' || !source) return 'source is the PDF page the picture came from, like references/plan.pdf#page=2';
+  const { file } = parseSource(source);
+  if (/^[a-z][a-z0-9+.-]*:/i.test(file) || !safeRelativePath(file) || isCredentialPath(file)) return `source must be a PDF's name or a relative path inside the house's folder (got '${source.slice(0, 80)}')`;
+  if (!/\.pdf$/i.test(file)) return `source must name a PDF, optionally with #page=N (got '${source.slice(0, 80)}')`;
+  return null;
+}
+
+/** A picked file's name made safe to stand alone as a `source`, when the PDF itself is not kept. */
+export function sourceName(fileName: string): string {
+  let name = fileName.replace(/[#:/\\\u0000-\u001f]+/g, '-').trim().slice(-120);
+  if (!/\.pdf$/i.test(name)) name += '.pdf';
+  return sourceProblem(name) ? 'plan.pdf' : name;
+}
+
 /** Why `crop` cannot be used, or null. */
 export function cropProblem(crop: unknown): string | null {
   if (!Array.isArray(crop) || crop.length !== 4 || !crop.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0))

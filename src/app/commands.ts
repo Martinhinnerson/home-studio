@@ -38,6 +38,7 @@ import { setHa } from '../core/ops/ha-none.ts';
 /** A set command that only marks or unmarks `ha` (#318): the rest of the thing stays as it is. */
 const onlyHa = (c: Record<string, unknown>, target: string[]) => Object.keys(c).every((k) => k === 'op' || k === 'as' || k === 'ha' || target.includes(k));
 import * as buildingOps from '../core/ops/building.ts';
+import { shiftCommand } from '../core/ops/building-move.ts';
 import * as canopyOps from '../core/ops/canopy.ts';
 import * as rampOps from '../core/ops/ramp.ts';
 import * as styleOps from '../core/ops/opening-style.ts';
@@ -74,7 +75,7 @@ export type EditCommand = Base & (
   | { op: 'site.set'; [setting: string]: unknown }
   | { op: 'foundation.set'; [setting: string]: unknown }
   | { op: 'grid.set' | 'car.set' | 'twin.set'; [key: string]: unknown }
-  | { op: 'floor.add'; id: string; z?: Len; height?: Len; name?: string }
+  | { op: 'floor.add'; id: string; z?: Len; height?: Len; name?: string; facade?: string | false }
   | floorOps.FloorCommand
   | { op: 'wall.add'; floor: string; from?: Pt; to?: Pt; points?: Pt[]; closed?: boolean; thickness?: Len; outer?: boolean; material?: string; finish?: Record<string, string>; split?: boolean; bulge?: Len; through?: Pt }
   | { op: 'wall.move-end'; wall: Ref; end: 'from' | 'to'; at: Pt; detach?: boolean; keep_rooms?: boolean }
@@ -128,7 +129,7 @@ export type EditCommand = Base & (
   | { op: 'material.replace'; from: unknown; to: string; scope?: unknown; surfaces?: unknown; preview?: boolean }
   | { op: 'material.favourite'; id: string; on?: boolean }
   | modelOps.ModelCommand
-  | { op: 'building.add' | 'building.set' | 'building.delete' | 'building.settle' | 'building.pad'; building?: string | null; [field: string]: unknown }
+  | { op: 'building.add' | 'building.set' | 'building.delete' | 'building.settle' | 'building.pad' | 'building.move' | 'building.copy' | 'building.turn'; building?: string | null; [field: string]: unknown }
   | { op: 'canopy.add' | 'canopy.set'; roof?: string; [field: string]: unknown }
   | { op: 'ramp.add' | 'ramp.set' | 'ramp.delete'; ramp?: string; [field: string]: unknown }
   | { op: 'planting.add' | 'planting.set' | 'planting.erase' | 'planting.override' | 'planting.delete'; [field: string]: unknown }
@@ -158,8 +159,8 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'twin.set', fields: ['path', 'value'], summary: 'other data passed to the viewer as it is: path (dotted, e.g. mower.zones) and value (null removes it)', example: '{"op":"twin.set","path":"mower.zones","value":[1,2]}' },
   { op: 'site.set', fields: [...settings.SITE_FIELDS], summary: 'set the site\'s grade, plot [x0,y0,x1,y1], ground (material or false), geo {lat, lon, north_deg, anchor} (where the house is on the earth: lat/lon in WGS84 degrees of the model point anchor [x, y], default 0,0; north_deg the compass bearing of +y; keys given merge into what is there; null removes the position), center, outdoor_center, lift, latitude, longitude (old names: they update geo when it exists); null removes a key (roofs and features have their own commands)', example: '{"op":"site.set","grade":-0.8,"ground":false,"plot":[-5,-5,20,15]}' },
   { op: 'foundation.set', fields: [...foundationOps.FOUNDATION_FIELDS], summary: 'how the house meets the ground: type slab|stepped|walkout|piers|raised, level, axis, steps [{at, level}], spacing, crawl, sill, slab (thickness, default 15 cm), wall (perimeter wall thickness); null removes a key', example: '{"op":"foundation.set","type":"raised","slab":"20 cm"}' },
-  { op: 'floor.add', fields: ['id', 'z', 'height', 'name'], summary: 'add a floor (z defaults to on top of the last one)', example: '{"op":"floor.add","id":"ground","height":2.6}' },
-  { op: 'floor.insert', fields: ['above', 'below', 'id', 'name', 'height', 'shift'], summary: 'insert a floor above or below one; the floors over it move up (under the lowest: a basement, the rest stay unless shift)', example: '{"op":"floor.insert","below":"ground","id":"basement","height":2.3}' },
+  { op: 'floor.add', fields: ['id', 'z', 'height', 'name', 'facade'], summary: 'add a floor (z defaults to on top of the last one; facade defaults to that of the floor under it)', example: '{"op":"floor.add","id":"ground","height":2.6}' },
+  { op: 'floor.insert', fields: ['above', 'below', 'id', 'name', 'height', 'shift', 'facade'], summary: 'insert a floor above or below one; the floors over it move up (under the lowest: a basement, the rest stay unless shift). Its facade is that of the floor under it, else over it, unless given', example: '{"op":"floor.insert","below":"ground","id":"basement","height":2.3}' },
   { op: 'floor.delete', fields: ['floor', 'force'], summary: 'delete a floor (the floors over it come down); refused, with a list, while stairs, sheets, views, roofs, refs or HA bindings name it, unless force (drops or repairs them)', example: '{"op":"floor.delete","floor":"attic"}' },
   { op: 'floor.move', fields: ['floor', 'to', 'above', 'below'], summary: 'reorder a floor: to a position (0 the lowest), up or down, or above/below a floor; levels restack', example: '{"op":"floor.move","floor":"upper","to":"down"}' },
   { op: 'wall.add', fields: ['floor', 'from', 'to', 'points', 'closed', 'thickness', 'outer', 'material', 'finish', 'split'], summary: 'draw one wall (from, to) or a chain (points, closed); reports the walls it joins. split: true also splits walls where a new one meets or crosses them (split; a joint inside a door or window, or a confirmed length, is left whole: skipped). Alias @a is the first, @a.N the Nth (0-based)', example: '{"op":"wall.add","floor":"ground","points":[[0,0],[6,0],[6,4],[0,4]],"closed":true,"outer":true,"thickness":"30 cm","as":"shell"}' },
@@ -256,6 +257,8 @@ class Run {
   touched = new Map<string, { before: any; after: any }>();
   /** what the batch's unlock ops allow (#362) */
   unlocks: Unlock[] = [];
+  /** what a building moved or turned in this batch (#601) */
+  frames: Unlock[] = [];
   constructor(readonly doc: HouseDocument, readonly explicit: boolean) {}
 
   fail(message: string, field?: string): never { throw new ops.OpError(message, field); }
@@ -500,7 +503,7 @@ class Run {
       case 'floor.insert': case 'floor.delete': case 'floor.move':
         return push(c.op, floorOps.floorCommand(doc, c as floorOps.FloorCommand, (v, f) => this.optLen(v, f)));
       case 'floor.add':
-        return push(c.op, ops.addFloor(doc, { id: c.id, z: this.optLen(c.z, 'z', true), height: this.optLen(c.height, 'height'), name: c.name === undefined ? undefined : this.str(c.name, 'name') }));
+        return push(c.op, ops.addFloor(doc, { id: c.id, z: this.optLen(c.z, 'z', true), height: this.optLen(c.height, 'height'), name: c.name === undefined ? undefined : this.str(c.name, 'name'), facade: floorOps.facadeValue(c.facade) }));
       case 'wall.add': {
         const fi = ops.floorIndex(raw(), this.str(c.floor, 'floor'));
         if ((c.points !== undefined) === (c.from !== undefined || c.to !== undefined)) this.fail('give from and to, or points', 'points');
@@ -826,6 +829,12 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
+      case 'building.move': case 'building.copy': case 'building.turn': {   // #601
+        const r = shiftCommand(doc, c as { op: string }, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        this.frames.push(...r.frames);
+        return this.bind(c, { kind: 'building', name: r.building });
+      }
       case 'canopy.add': case 'canopy.set': {
         const r = canopyOps.canopyCommand(doc, c as canopyOps.CanopyCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
@@ -1034,7 +1043,7 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
   })?.use;
   if (badMaterial) throw new CommandError(last, targetOf(batch[last] as any), materialOps.unknownMaterialText(badMaterial), badMaterial.key);
   try {
-    const done = certaintyChange(certainty.finish(doc, unlocks()));
+    const done = certaintyChange(certainty.finish(doc, [...unlocks(), ...run.frames]));
     if (done) run.changes.push(done);
   } catch (e) {
     if (!(e instanceof CertaintyError)) throw e;

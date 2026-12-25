@@ -16,23 +16,24 @@ export async function runTask(deps: TaskDeps, provider: Provider, req: TaskReque
   if (slot.signal.aborted) closed(); else slot.signal.addEventListener('abort', closed, { once: true });
   const alive = () => { if (ac.signal.aborted) throw ac.signal.reason; };
   try {
-    const task = TASKS[req.kind], { input } = req;
+    const task = TASKS[req.kind], input = req.input as Parameters<typeof task.check>[1];
     const about = await provider.info();
     if (!about.available) throw new AgentFailure('unavailable', `${provider.id} is not available on this computer`);
     if (!about.tasks || !provider.task) throw new AgentFailure('unavailable', `${about.label} cannot do this yet: choose Claude Code`);
     alive();
 
     let page: LinkPage | undefined;
-    if (input.link) {
+    const link = 'link' in input ? input.link : undefined;
+    if (link) {
       emit({ type: 'step', step: 'reading_link' });
       try {
-        page = await readLink(input.link, ac.signal, deps.link);
+        page = await readLink(link, ac.signal, deps.link);
         emit({ type: 'link', title: page.title, picture: !!page.picture, ...(page.note ? { note: page.note } : {}) });
       } catch (e) {
         alive();
         const why = e instanceof LinkFailure ? e.message : 'The link could not be read.';
         if (!input.text.trim() && !input.photos?.length) {
-          emit({ type: 'error', code: 'link_failed', message: `${why} Add a picture of the piece, or describe it with its sizes.` });
+          emit({ type: 'error', code: 'link_failed', message: `${why} Add a picture of it, or describe it with its sizes.` });
           return;
         }
         emit({ type: 'link', title: '', picture: false, note: `${why} Going on without the link, with what you wrote and attached; a picture or the sizes would help.` });
@@ -45,7 +46,7 @@ export async function runTask(deps: TaskDeps, provider: Provider, req: TaskReque
     for (let attempt = 0; ; attempt++) {
       emit({ type: 'step', step: attempt ? 'fixing' : 'asking' });
       const answer = await ask(deps.turnMs, ac.signal, (turn) => provider.task!({
-        folder: slot.folder, systemPrompt: task.system, prompt, ...(images.length ? { images } : {}), ...(resume ? { resume } : {}), signal: turn, input,
+        folder: slot.folder, systemPrompt: task.system, prompt, ...(images.length ? { images } : {}), ...(resume ? { resume } : {}), signal: turn, kind: req.kind, input,
       }));
       alive();
       if (answer.usage) {
@@ -53,14 +54,14 @@ export async function runTask(deps: TaskDeps, provider: Provider, req: TaskReque
         usage = { inputTokens: (usage?.inputTokens ?? 0) + u.inputTokens, outputTokens: (usage?.outputTokens ?? 0) + u.outputTokens, ...(cost !== undefined ? { costUsd: cost } : {}) };
       }
       emit({ type: 'step', step: 'checking' });
-      const checked = task.check(answer.text, input, checkOf(deps));
+      const checked = task.check(answer.text, input, checkOf(deps), attempt >= TASK_LIMITS.retries);
       if (checked.ok) {
         emit(checked.result);
         emit({ type: 'done', ...(usage ? { usage } : {}) });
         return;
       }
       if (attempt >= TASK_LIMITS.retries) {
-        throw new AgentFailure('provider_failed', `The answer was still not a usable piece after ${attempt + 1} tries (${checked.problems.slice(0, 3).join('; ')}). Try describing it differently.`);
+        throw new AgentFailure('provider_failed', `The answer was still not usable after ${attempt + 1} tries (${checked.problems.slice(0, 3).join('; ')}). Try describing it differently.`);
       }
       // in the same session the question and pictures are already known; without one they are sent again
       resume = answer.session;

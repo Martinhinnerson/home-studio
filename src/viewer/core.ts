@@ -141,6 +141,7 @@ import { differsFromPattern } from '../geom/grass-colour.ts';   // #400, shared 
 import { groundFn, isTwinTerrain } from './terrain.ts';
 import { latLonToTile, modelToLatLon, tilesAround, tileUrl, zoomFor } from '../core/geo.ts';
 import { categoryOf, explodedOffsets, overrideFor, isTransparent } from './styles.ts';
+import { baseOf, byHeight, floorUnder, stack, stackWith, standsBeside } from './floor-groups.ts';
 import { PROFILES, profileName, fitCaps, firstFramesVerdict, pixelRatioFor, stepDown, cameraFov, CAMERA } from './profiles.ts';
 import { DRY_RUN_KEY, dryRunNote, dryRunState, guardAction } from './dry-run.ts';
 import { age, availabilityMarks, DEFAULT_LAYERS, lampReading, layerList, roomTemperatures, STALE_AFTER_MS } from './layers.ts';
@@ -1259,7 +1260,8 @@ export class HouseCore {
       this._cameraMoved();
       if (this._game) return this._invalidate();       // the camera follows the figure
       const t = this._controls.target;                 // keep the view over the plot
-      const cx = THREE.MathUtils.clamp(t.x, -14, 14), cz = THREE.MathUtils.clamp(t.z, -12, 8);
+      const P = this._pan || { x0: -14, x1: 14, z0: -12, z1: 8 };
+      const cx = THREE.MathUtils.clamp(t.x, P.x0, P.x1), cz = THREE.MathUtils.clamp(t.z, P.z0, P.z1);
       if (cx !== t.x || cz !== t.z) {
         const d = new THREE.Vector3(cx - t.x, 0, cz - t.z);
         t.add(d);
@@ -1312,7 +1314,7 @@ export class HouseCore {
     this._bindKeys();
     this._splitOutside();
     this._ready = true;
-    this._floorButtons();                               // the card: one button per floor, bottom to top
+    this._makeFloorButtons();                           // the card: one button per floor, bottom to top
     if (this._style && this._style !== 'material') this.setStyle(this._style, true);   // asked for before the model was there
     if (!this._floor || (this._floor !== 'outdoor' && this._floor !== 'all' && !this._floors[this._floor])) this._floor = this._base;
     const vm = viewMod && await viewMod;
@@ -1324,7 +1326,7 @@ export class HouseCore {
     this._applyStates(true);
     if (this._seasonWant !== undefined) this.setSeason(this._seasonWant);   // asked for before the model was there
     this._readyRes();
-    this._emit('ready', { buildId: this._pair ? this._pair.buildId : null, floors: this._explodeOrder() });
+    this._emit('ready', { buildId: this._pair ? this._pair.buildId : null, floors: byHeight(this._floors) });
     this._afterReady();                                 // the card: dashboard, poster, devices, energy, info, edits
   }
 
@@ -1481,7 +1483,7 @@ export class HouseCore {
     this._glow = {};            // entity -> its glowing materials (a lamp can have fittings in several places)
     this._hits = [];            // meshes that can be tapped
     model.traverse((o) => {
-      if (o.userData.floor) this._floors[o.userData.floor] = { node: o, z: o.userData.floor_z || 0, lift: 0, liftTo: 0, building: !!o.userData.building };
+      if (o.userData.floor) this._floors[o.userData.floor] = { node: o, z: o.userData.floor_z || 0, lift: 0, liftTo: 0, building: !!o.userData.building, of: ((((this._twin || {}).floors || {})[o.userData.floor] || {}).building) || '' };
       if (o.isMesh) {
         o.castShadow = o.receiveShadow = true;
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
@@ -1495,8 +1497,14 @@ export class HouseCore {
       }
     });
     // the base floor: the lowest one at or above the garden (z ≥ 0), else the lowest
-    const ks = this._explodeOrder(), up = ks.filter((k) => this._floors[k].z >= -0.05 && !this._floors[k].building);
+    const ks = byHeight(this._floors), up = ks.filter((k) => this._floors[k].z >= -0.05 && !this._floors[k].building);
     this._base = up[0] || ks[0];
+    this._stack = this._floors[this._base] ? this._floors[this._base].of : '';   // the building last looked at (#597)
+    this._pan = { x0: -14, x1: 14, z0: -12, z1: 8 };  // where the view can be moved: the detached buildings too
+    for (const k of ks) if (this._floors[k].of) {
+      const c = this._centerOf(k), P = this._pan;
+      this._pan = { x0: Math.min(P.x0, c.x - 4), x1: Math.max(P.x1, c.x + 4), z0: Math.min(P.z0, c.z - 4), z1: Math.max(P.z1, c.z + 4) };
+    }
     // The lamps cast no shadows (too slow for many lights), so indoor light would spill onto the
     // ground outside. After dark the ground plate therefore uses a material lamps don't affect.
     this._ground = [];
@@ -1984,9 +1992,11 @@ export class HouseCore {
   // layer 1, so "Hela huset" can show just the house: its camera leaves that layer out.
   // Raycasters take the camera's layers, so what is hidden can't be tapped.
   _splitOutside() {
-    const plan = houseOutline(this._twin || {}, this._site);
+    let plan = houseOutline(this._twin || {}, this._site);
     const inside = (x, z) => plan.inside(x, -z);
-    const F = this._site.footprint;
+    let F = this._site.footprint;
+    const house = { plan, F }, own = {};              // a detached building: its own outline and box (#597)
+    const place = (name) => (!name ? house : (own[name] ||= this._buildingPlace(name) || house));
     const box = new THREE.Box3(), p = new THREE.Vector3();
     const outside = (o) => {
       if (o.userData.role === 'ground_item' || o.userData.role === 'deck') return true;   // the builder marks everything in the garden
@@ -2000,6 +2010,7 @@ export class HouseCore {
     };
     this._model.updateMatrixWorld(true);
     for (const f of Object.values(this._floors)) {
+      ({ plan, F } = place(f.of));
       for (const o of f.node.children) if (!o.userData.exterior && outside(o)) o.traverse((m) => m.layers.set(1));
       // and the parts that hang down below their own floor (the plinth with the basement windows, the top
       // of the basement stairs): in the exploded view they would hang in the gap under the floor. Not the
@@ -2015,6 +2026,7 @@ export class HouseCore {
       };
       for (const o of f.node.children) below(o);
     }
+    F = house.F;
     // The lamps cast no shadows, so a lamp inside lit the gravel, beds and paths outside through the wall.
     // The garden's materials get the house's outline as rectangles (HOUSE_N, HOUSE_IN; see the light loop
     // patch): a lamp inside it gives no light to a point outside it. Garden lamps and string lights still light the garden.
@@ -2256,7 +2268,8 @@ export class HouseCore {
     });
     // exploded: each floor group rises by its offset on top of its own lift; off again, the offset eases to exactly 0
     const list = Object.keys(this._floors).map((k) => ({ key: k, z: this._floors[k].z }));
-    const off = explodedOffsets(list, name === 'exploded');
+    const off = {};                                   // each building's floors step among themselves (#597)
+    for (const b of new Set(list.map((x) => this._floors[x.key].of))) Object.assign(off, explodedOffsets(list.filter((x) => this._floors[x.key].of === b), name === 'exploded'));
     for (const k of Object.keys(this._floors)) {
       const f = this._floors[k];
       f.slTo = off[k] || 0;
@@ -2502,6 +2515,8 @@ export class HouseCore {
     if (this._game && !this._floors[this._vf(key)]) this._setGame(false, true);   // "Hela huset" ends the game
     if (!instant && key !== this._floor && this._ready) this._buzz();
     this._floor = key;
+    const of = this._floors && this._floors[key] ? this._floors[key].of : this._stack;
+    if (of !== this._stack) { this._stack = of; this._restack(); }
     for (const b of this._buttons) b.classList.toggle('on', b.dataset.floor === key);
     if (!this._ready) return;
     if (key === 'all') {                               // the exploded view starts with every floor shown
@@ -2515,10 +2530,10 @@ export class HouseCore {
       this._gameWalls();
       const fk = this._vf(key);
       const focusY = this._floors[fk] ? this._floors[fk].z : 0;
-      const c = key === 'outdoor' ? this._outdoorAt() : this._site.center;
+      const c = key === 'outdoor' ? this._outdoorAt() : this._centerOf(fk);
       if (this._game) this._gameFloor(this._vf(key));     // the figure moves to that floor; the camera stays on it
       else {
-        this._focusTo = { x: c.x, z: c.z, y: focusY + 0.2, dist: key === 'outdoor' ? this._outdoorDist() : 34 * this._floorFit(fk) };
+        this._focusTo = { x: c.x, z: c.z, y: focusY + 0.2, dist: key === 'outdoor' ? this._outdoorDist() : this._viewDist(fk) };
         if (instant || !this._focus) this._focus = { ...this._focusTo };
         if (instant) this._placeCamera();
       }
@@ -2577,7 +2592,57 @@ export class HouseCore {
   // them. Its position s runs from 0 (bottom floor) to n (every floor): at floor j the floors above
   // j lift away and hide, and the camera moves to j. Dragging the rail moves smoothly between them.
   _explodeOrder() {
-    return Object.keys(this._floors).sort((a, b) => this._floors[a].z - this._floors[b].z);
+    if (this._listing) return byHeight(this._floors);
+    return stack(this._floors, this._stack || '');     // one building at a time: the one last looked at (#597)
+  }
+
+  // The card lists its buttons with _explodeOrder(): every building's floors get one, not just the house's
+  _makeFloorButtons() {
+    this._listing = true;
+    try { this._floorButtons(); } finally { this._listing = false; }
+  }
+
+  // Another building is looked at: what was made for the former one's stack is made again
+  _restack() {
+    this._xstops = [];
+    if (this._stackShadow) {
+      this._stackShadow.removeFromParent();
+      this._stackShadow.geometry.dispose();
+      this._stackShadow.material.map.dispose();
+      this._stackShadow.material.dispose();
+      this._stackShadow = null;
+    }
+  }
+
+  // A detached building's outline and box (three.js x/z), from its floors' outer walls; null without any
+  _buildingPlace(name) {
+    const walls = {};
+    for (const [k, f] of Object.entries(this._floors)) if (f.of === name) walls[k] = ((this._twin || {}).walls || {})[k] || [];
+    const rs = Object.values(walls).flat().filter((w) => w.outer).map((w) => w.rect);
+    if (!rs.length) return null;
+    const F = { x0: Math.min(...rs.map((r) => r[0])), x1: Math.max(...rs.map((r) => r[2])), z0: -Math.max(...rs.map((r) => r[3])), z1: -Math.min(...rs.map((r) => r[1])) };
+    return { F, plan: houseOutline({ walls }, this._site) };
+  }
+
+  // Where a floor view looks, and how far off: its own building. The house's floors as always.
+  _centerOf(k) {
+    const of = this._floors[k] && this._floors[k].of, p = of && this._buildingPlace(of);
+    return p ? new THREE.Vector3((p.F.x0 + p.F.x1) / 2, 0, (p.F.z0 + p.F.z1) / 2) : this._site.center;
+  }
+
+  _viewDist(k) {
+    const of = this._floors[k] && this._floors[k].of, p = of && this._buildingPlace(of), H = this._site.footprint;
+    // a small building comes closer (never under 0.6 of the house's distance, so the garden round it shows)
+    const size = p ? THREE.MathUtils.clamp(Math.max(p.F.x1 - p.F.x0, p.F.z1 - p.F.z0) / Math.max(H.x1 - H.x0, H.z1 - H.z0), 0.6, 1.3) : 1;
+    return 34 * size * this._floorFit(k);
+  }
+
+  // A building's base floor: the house's is this._base; a detached one's is its lowest that its ground doesn't bury
+  _baseFor(k) {
+    const f = this._floors[k];
+    if (!f || !f.of) return this._base;
+    const c = this._centerOf(k);
+    return baseOf(this._floors, stackWith(this._floors, k), this._site.ground(c.x, c.z) - 1);
   }
 
   // The floor a view shows: Outside shows the base floor (the one at garden level) from further out
@@ -2595,10 +2660,7 @@ export class HouseCore {
   // The floor right below the one looked at, when that one stands on it (it is shown whole under it,
   // with the garden round it; cut walls under a whole floor look broken). Not for the base floor.
   _under(key) {
-    const f = this._floors[key], b = this._floors[this._base];
-    if (!f || !b || f.z <= b.z + 0.1) return null;
-    const below = this._explodeOrder().filter((k) => this._floors[k].z < f.z - 0.1);
-    return below.length ? below[below.length - 1] : null;
+    return floorUnder(this._floors, key, this._baseFor(key));
   }
 
   _setExplode(s, snap, instant) {
@@ -2607,7 +2669,7 @@ export class HouseCore {
     s = THREE.MathUtils.clamp(s, 0, n);
     if (snap) s = Math.round(s);
     this._exS = s;
-    const L = this._site.lift, gi = Math.max(0, order.indexOf(this._base));
+    const L = this._site.lift, gi = Math.max(0, order.indexOf(this._baseFor(order[0])));
     this._peelH = 2.5 * L;                             // how far a floor above the chosen one lifts before it hides
     order.forEach((k, i) => {
       const f = this._floors[k];
@@ -2616,6 +2678,10 @@ export class HouseCore {
       f.liftTo = f.base + f.peelTo * this._peelH;
       if (instant) f.lift = f.liftTo;
     });
+    for (const [k, f] of Object.entries(this._floors)) if (!order.includes(k)) {   // the other buildings: not in this view
+      f.base = f.peelTo = f.liftTo = f.lift = 0;
+      f.node.visible = false;
+    }
     // the camera: between two floors, or from the top floor out to the whole stack
     const fy = (i) => this._floors[order[i]].z + this._floors[order[i]].base + 0.2;
     // the distances suit a wide card, where the stack's height is what has to fit; on a tall (phone) card
@@ -2627,7 +2693,7 @@ export class HouseCore {
     let y, dist;
     if (s >= n - 1) { const t = s - (n - 1); y = lerp(fy(n - 1), all.y, t); dist = lerp(one, all.dist, t); }
     else { const j = Math.floor(s), t = s - j; y = lerp(fy(j), fy(j + 1), t); dist = one; }
-    const c = this._site.center;
+    const c = this._centerOf(order[0]);
     const keep = !snap && this._focusTo;               // while dragging, keep where the user has panned to
     this._focusTo = { x: keep ? this._focusTo.x : c.x, z: keep ? this._focusTo.z : c.z, y, dist };
     if (instant || !this._focus) { this._focus = { ...this._focusTo }; this._placeCamera(); }
@@ -2753,13 +2819,13 @@ export class HouseCore {
       const f = this._floors[w.floor];
       if (!f || g0 >= CUT.gone) continue;
       const [x0, y0, x1, y1] = w.rect, yb = f.z + (f.lift || 0), horiz = x1 - x0 > y1 - y0;
-      const bases = Object.values(this._floors).map((x) => x.z + (x.lift || 0)).filter((b) => b > yb + 0.5);
+      const bases = stackWith(this._floors, w.floor).map((k) => this._floors[k].z + (this._floors[k].lift || 0)).filter((b) => b > yb + 0.5);
       const ceil = bases.length ? Math.min(...bases) + 0.002 : yb + (w.h || 2.6) + 0.8;
       const [p0, p1] = w.pad || [-0.005, -0.005];                   // along it: see _setWallEdits
       const ex0 = horiz ? p0 : 0.03, ex1 = horiz ? p1 : 0.03, ey0 = horiz ? 0.03 : p0, ey1 = horiz ? 0.03 : p1;   // across: its frames and skin
       u.uCutGone.value[g0].set(x0 - ex0, -y1 - ey1, x1 + ex1, -y0 + ey0);
       // the lowest floor's outer walls go on down to the garden (the plinth): all of it, there being no floor under it
-      const under = Object.values(this._floors).some((x) => x.z + (x.lift || 0) < yb - 0.5);
+      const under = stackWith(this._floors, w.floor).some((k) => this._floors[k].z + (this._floors[k].lift || 0) < yb - 0.5);
       u.uCutGoneY.value[g0++].set(under ? yb - 0.05 : yb - 4, ceil, 0, 0);
     }
     u.uCutGoneN.value = g0;
@@ -2768,7 +2834,7 @@ export class HouseCore {
       const f = this._floors[p.floor];
       if (!f || p0 >= CUT.paint) continue;
       const [x0, y0, x1, y1] = p.rect, yb = f.z + (f.lift || 0);
-      const bases = Object.values(this._floors).map((x) => x.z + (x.lift || 0)).filter((b) => b > yb + 0.5);
+      const bases = stackWith(this._floors, p.floor).map((k) => this._floors[k].z + (this._floors[k].lift || 0)).filter((b) => b > yb + 0.5);
       const ceil = bases.length ? Math.min(...bases) + 0.002 : yb + (p.h || 2.6) + 0.8;
       const ns = p.side === 'n' || p.side === 's';
       u.uPaint.value[p0].set(x0, -y1, x1, -y0);
@@ -2791,10 +2857,10 @@ export class HouseCore {
     const low = (this._low3 = this._low3 || {});
     // a lowered wall's box ends at the next floor up, which may stand right above it (exploded view): 2 mm
     // into it, since outer walls reach up to that floor's level (a strip under it stayed up)
-    const bases = Object.values(this._floors).map((f) => f.z + (f.lift || 0));
     let n = 0, busy = false;
     for (const [k, ws] of Object.entries(this._wallRects || {})) {
       const f = this._floors[k], shown = f && this._shows(k);
+      const bases = stackWith(this._floors, k).map((b) => this._floors[b].z + (this._floors[b].lift || 0));
       ws.forEach((w, i) => {
         const key = k + ':' + i;
         let want = 0;
@@ -2968,7 +3034,7 @@ export class HouseCore {
   }
 
   _shows(floorKey) {                                  // is this floor visible in the current view?
-    if (this._floor === 'all') { const f = this._floors[floorKey]; return !f || !(f.peelTo > 0.5); }   // not when lifted away
+    if (this._floor === 'all') { const f = this._floors[floorKey]; return !f || (f.of === this._stack && !(f.peelTo > 0.5)); }   // not when lifted away
     return (this._vf(this._floor)) === floorKey;
   }
 
@@ -4943,7 +5009,7 @@ void main() {
   _floorFit(fk) {
     const k = THREE.MathUtils.clamp((1 - this._camera.aspect) / 0.5, 0, 1), f = this._floors[fk];
     if (!k || !f || !this._soilFor(fk)) return 1;
-    const c = this._site.center, rs = (((this._twin || {}).walls || {})[fk] || []).map((w) => w.rect).filter(Boolean);
+    const c = this._centerOf(fk), rs = (((this._twin || {}).walls || {})[fk] || []).map((w) => w.rect).filter(Boolean);
     if (!rs.length) return 1;                         // rects are plan x, y; the scene's z is -y
     const reach = Math.max(...rs.map((r) => Math.max(c.x - r[0], r[2] - c.x, c.z + r[3], -r[1] - c.z)));
     const th = Math.tan(THREE.MathUtils.degToRad(this._camera.fov) / 2) * this._camera.aspect;
@@ -4995,7 +5061,7 @@ void main() {
         const c = this._outdoorAt();
         Object.assign(this._focusTo, { x: c.x, z: c.z, dist: this._outdoorDist() });
       }
-      else if (this._floors[this._vf(this._floor)]) this._focusTo.dist = 34 * this._floorFit(this._vf(this._floor));
+      else if (this._floors[this._vf(this._floor)]) this._focusTo.dist = this._viewDist(this._vf(this._floor));
     }
     this._fitAspect = asp;
     if (this._ao) {
@@ -5082,7 +5148,7 @@ void main() {
       if (f.slTo !== undefined) f.sl = ease(f.sl || 0, f.slTo, 5);   // the style's own exploded offset
       f.node.position.y = f.lift + (f.sl || 0);
       if (this._floor === 'all' && !this._game && this._peelH) {   // exploded view: a floor lifted away hides on its way up
-        const vis = f.lift - (f.base || 0) < 0.45 * this._peelH;
+        const vis = f.of === this._stack && f.lift - (f.base || 0) < 0.45 * this._peelH;
         if (f.node.visible !== vis) { f.node.visible = vis; this._shadowDirty = true; }
       }
     }
@@ -6008,7 +6074,7 @@ void main() {
   _makeStackShadow() {
     const ks = this._explodeOrder(), low = this._floors[ks[0]];
     if (!low) return;
-    const F = this._site.footprint, w = (F.x1 - F.x0) * 1.7, d = (F.z1 - F.z0) * 1.7;
+    const F = (low.of && this._buildingPlace(low.of) || {}).F || this._site.footprint, w = (F.x1 - F.x0) * 1.7, d = (F.z1 - F.z0) * 1.7;
     const cv = document.createElement('canvas');
     cv.width = cv.height = 128;
     const cx = cv.getContext('2d'), g = cx.createRadialGradient(64, 64, 8, 64, 64, 64);
@@ -6136,7 +6202,8 @@ void main() {
     // furniture's parts above the cut, and ceilings. The other views show one floor, cut.
     // Övervåning stands on the ground floor (shown whole below it, with the garden round it)
     const under = this._under(this._floor);
-    for (const [k, f] of Object.entries(this._floors)) f.node.visible = full || this._floor === 'all' || this._vf(this._floor) === k || k === under || f.building;   // a detached building stands in the garden in every view (its footprint is cut out of the lawn)
+    for (const [k, f] of Object.entries(this._floors)) f.node.visible = full || (this._floor === 'all' ? f.of === this._stack : this._vf(this._floor) === k || k === under
+      || standsBeside(this._floors, k, this._vf(this._floor), this._base));   // a detached building stands in the garden in every view (its footprint is cut out of the lawn)
     // The walls' cut faces (the top of each part below the cut) lie inside the wall while the part above
     // stands on them. In first person they are seen edge on from eye height and their dark edge shows
     // through the wall as a dotted line, so there they are hidden (by material: taps and walking still see them).
@@ -6163,7 +6230,7 @@ void main() {
     const vf0 = this._floors[this._vf(this._floor)];
     for (const s of this._shells || []) {
       const f = this._floors[s.floor];
-      s.group.visible = !full && this._floor !== 'all' && !f.node.visible && (out || (!!vf0 && f.z < vf0.z));
+      s.group.visible = !full && this._floor !== 'all' && !f.node.visible && (out || (!!vf0 && f.of === vf0.of && f.z < vf0.z));
     }
     for (const u of this._uppers) {
       if (!u.ext) u.node.visible = full || (out && u.shell);      // outside: the outer walls at full height
@@ -6188,8 +6255,9 @@ void main() {
         // the façade's outer skin too, cut at the level of the next floor above the one looked at (its
         // gables run up to the roof): seen from Övervåning, the façade reaches up round that floor too
         const vf = this._floors[this._vf(this._floor)];
-        const fz = Math.max(this._floors[e.userData.exterior].z, vf ? vf.z : -Infinity);
-        const above = Object.values(this._floors).map((f) => f.z).filter((z) => z > fz + 0.5);
+        const ef = this._floors[e.userData.exterior];
+        const fz = Math.max(ef.z, vf && vf.of === ef.of ? vf.z : -Infinity);
+        const above = stackWith(this._floors, e.userData.exterior).map((k) => this._floors[k].z).filter((z) => z > fz + 0.5);
         const top = above.length ? Math.min(...above) : null;
         const bottom = this._floor === 'all' ? this._floors[e.userData.exterior].z - 0.02 : null;   // no plinth hanging below
         for (const c of e.children) {
@@ -6200,7 +6268,7 @@ void main() {
       for (const d of this._stretch) if (whole(floorOf(d))) d.scale.y = d.userData.stretch;
     }
     // the garden's ground is a thick slab that also runs under the house, through the basement's rooms
-    for (const gm of this._ground) gm.mesh.visible = !(full && this._floors[g.floor].z < this._floors[this._base].z - 0.1);
+    for (const gm of this._ground) gm.mesh.visible = !(full && this._floors[g.floor].z < this._floors[this._baseFor(g.floor)].z - 0.1);
     // A white ceiling under the floor above, for the floors whose model has none of its own,
     // with a hole where stairs come down through it. It casts no shadow.
     if (full && !this._ceil) {
@@ -6211,9 +6279,8 @@ void main() {
         const c = this._ceil[u.floor] || (this._ceil[u.floor] = { box: new THREE.Box3() });
         c.box.union(u.box);
       }
-      const order = Object.entries(this._floors).sort((a, b) => a[1].z - b[1].z).map((e) => e[0]);
       for (const [k, c] of Object.entries(this._ceil)) {
-        const b = c.box, above = order[order.indexOf(k) + 1];
+        const order = stackWith(this._floors, k), b = c.box, above = order[order.indexOf(k) + 1];
         // under the floor above, 1 cm below the underside of its floor (its slab's top would lie in the same
         // plane as the ceiling and the two flicker through each other where nothing covers the slab)
         let under = Infinity;

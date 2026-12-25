@@ -347,6 +347,8 @@ try {
   await m.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('.void-handle')].filter((e) => !e.hidden).length === 8, null, { timeout: 5000 });
   const cdp = await phone.newCDPSession(m);
   const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', q?: { x: number; y: number }) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: q ? [{ x: q.x, y: q.y, id: 1 }] : [] });
+  // the offer of the draft from before pushes the view down when it comes; without one there is nothing to wait for
+  await m.locator('#draft-offer').waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
   const corner = await at(5, 4, m), goal = await at(6, 5, m);
   await send('touchStart', { x: corner.x + 12, y: corner.y - 8 });       // off the dot, within a finger's reach
   for (let i = 1; i <= 8; i++) await send('touchMove', { x: corner.x + (goal.x - corner.x) * i / 8, y: corner.y + (goal.y - corner.y) * i / 8 });

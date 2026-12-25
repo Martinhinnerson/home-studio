@@ -119,6 +119,17 @@ export class Highlight {
     if (marks.length) this.quad ??= this.makeQuad(look);
   }
 
+  /** Free what this holds on the GPU (a renderer that goes away: split-companion.ts). */
+  dispose(): void {
+    this.set([], null);
+    this.target?.dispose();
+    this.quad?.geometry.dispose();
+    this.quad?.material.dispose();
+    for (const m of this.materials.values()) m.dispose();
+    this.materials.clear();
+    this.target = this.quad = undefined;
+  }
+
   private makeQuad(look: THREE.Vector2[]): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
     const material = new THREE.ShaderMaterial({
       uniforms: {

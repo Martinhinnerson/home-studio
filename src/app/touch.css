@@ -1,0 +1,73 @@
+/* Phone, tablet and touch (#219). Loaded last. Desktop with a mouse is untouched: the sheet rules are for
+   narrow screens, the sizes for coarse pointers. */
+
+#sheet-handle { display: none; }
+
+@media (max-width: 820px) {
+  /* the sheet's small height is its row; taller, it grows up over the view (phone-sheet.ts sets --sheet-cover) */
+  main { --sheet-base: max(180px, 30vh); grid-template-rows: minmax(0, 1fr) var(--sheet-base) 58px; }
+  main.chat-open { grid-template-rows: minmax(0, 1fr) var(--sheet-base) 58px; }
+  main > #panel, main > #chat { position: relative; z-index: 9; margin-top: calc(-1 * var(--sheet-cover, 0px)); }
+  main > #panel { background: var(--panel); padding-top: 14px; }
+  main > #chat { padding-top: 14px; }
+  /* what floats at the view's foot rides above the sheet */
+  #viewport :is(#context-bar, #nav, #floor-chip, #display-options, #floors.open) { translate: 0 calc(-1 * var(--sheet-cover, 0px)); }
+  /* the handle sits astride the sheet's top edge */
+  #sheet-handle:not([hidden]) { display: flex; grid-area: panel; align-self: start; justify-self: center; z-index: 10; width: 88px; height: 40px; padding: 0; box-sizing: border-box;
+    margin-top: calc(-1 * var(--sheet-cover, 0px) - 20px); align-items: center; justify-content: center; touch-action: none; cursor: ns-resize;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 -2px 8px #0002; }
+  #sheet-handle svg { width: 40px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  #sheet-handle[data-size=full] svg path + path { d: path('M15 9l5 4 5-4'); }
+  body.rendering #sheet-handle { display: none; }
+  /* room for the handle under the floating controls */
+  main:has(#sheet-handle:not([hidden])) #viewport :is(#context-bar, #nav, #floor-chip, #display-options, #floors.open) { margin-bottom: 14px; }
+}
+
+/* phones: a tool's options never take more than a third of the view; the rest scrolls */
+@media (max-width: 520px) {
+  #viewport #context-bar, #viewport #context-bar[data-tool] { max-height: max(104px, calc((100cqh - var(--sheet-cover, 0px)) / 3)); overflow-y: auto; }
+  /* over a raised sheet only the tool's options and the zoom float: what is left of the view is for the drawing */
+  main:has(#sheet-handle:not([hidden]):is([data-size=half], [data-size=full])) #viewport :is(#display-options, #floor-chip) { visibility: hidden; }
+  #context-bar #drawing-guide:not([hidden]) { position: sticky; bottom: -7px; background: var(--panel); z-index: 1; }
+  /* the underlay has many: two rows that scroll sideways, the slider and forms among them */
+  #context-bar .underlay-options { display: grid; grid-template-columns: none; grid-template-rows: repeat(2, auto); grid-auto-flow: column; grid-auto-columns: max-content;
+    overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; justify-content: start; padding-bottom: 4px; }
+  #context-bar .underlay-options > * { grid-column: auto; max-width: 260px; }
+  #context-bar .underlay-options > button { min-width: 76px; max-width: 108px; }
+  #context-bar .underlay-options label:has([type=range]) { grid-column: auto; width: 150px; }
+  #context-bar .underlay-options .underlay-note { grid-column: auto; width: 220px; }
+  #context-bar .underlay-options[data-mode] > .on { grid-column: auto; }
+  /* with a mode running there are only its few controls: they stack and are all in sight */
+  #context-bar .underlay-options[data-mode] { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
+  #context-bar .underlay-options[data-mode] > :is(button, label) { max-width: none; width: auto; }
+}
+
+/* finger and pen: 40 px targets for what inspecting, measuring, placing and reviewing use */
+@media (pointer: coarse) {
+  #toolbar :is(#undo, #undo-list-button, #redo, #chat-button, #find-button, #tasks-button, #help-button, #file-button, .settings-wrap > button, #save) { min-width: 40px; min-height: 40px; justify-content: center; }
+  #toolbar .house { flex: 1 1 0; }
+  #tools button { min-height: 44px; }
+  #nav.pill { padding: 2px; gap: 0; }                 /* three 40 px buttons still beside the option bar */
+  .render-floors .bgroup button, .render-floors:has(.bgroup) > button { min-height: 40px; }
+  #views button, #nav button, #floors button, #floor-chip button, #display-options :is(button, summary), #plan-options button { min-width: 40px; min-height: 40px; justify-content: center; }
+  #context-bar :is(button, select, input:not([type=checkbox], [type=radio])), #context-bar #drawing-guide button { min-height: 40px; min-width: 40px; }
+  #context-bar label:has(> input[type=checkbox]) { min-height: 40px; }
+  #context-bar input[type=checkbox] { width: 20px; height: 20px; }
+  #panel-tabs button { min-height: 40px; min-width: 40px; }
+  #panel-body :is(button:not(.link), select, summary, input:not([type=checkbox], [type=radio], [type=color])) { min-height: 40px; }
+  #panel-body label:has(> input[type=checkbox]) { min-height: 40px; }
+  #panel-body input[type=checkbox] { width: 20px; height: 20px; }
+  #panel-body summary { line-height: 24px; }
+  .proposal-card .pr-actions button, .proposal-card button.pr-link { min-height: 40px; min-width: 40px; }
+  .proposal-card label { min-height: 40px; }
+  .proposal-card input[type=checkbox] { width: 20px; height: 20px; }
+  #chat :is(.chat-actions button, .chat-head button) { min-height: 40px; min-width: 40px; }
+  #type-length button { min-width: 40px; min-height: 40px; }
+}
+
+/* the narrowest phones have no room left for the house's name beside 40 px buttons (the House tab has it) */
+@media (pointer: coarse) and (max-width: 430px) {
+  #toolbar .house { display: none; }
+  #toolbar #undo-list-button.icon-btn.ghost { display: none; }          /* holding Undo or Redo opens the same list */
+  #toolbar .icon-btn, #toolbar .settings-wrap > button { padding-inline: 4px; }
+}

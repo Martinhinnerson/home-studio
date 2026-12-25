@@ -21,12 +21,13 @@ const STAND = 0.03;
 const inside = (p: V2, r: R, g = 0) => p[0] > r[0] - g && p[0] < r[2] + g && p[1] > r[1] - g && p[1] < r[3] + g;
 
 /** The floor a stair on floor `fi` climbs to, if any: the one whose level is nearest where it ends. */
-export function floorReached(floors: Pick<Floor, 'z' | 'height'>[], fi: number, st: Parameters<typeof stairLayout>[0]): number {
+export function floorReached(floors: Pick<Floor, 'z' | 'height' | 'building'>[], fi: number, st: Parameters<typeof stairLayout>[0]): number {
   const A = floors[fi], L = stairLayout(st, A.height);
   const top = A.z + L.base + L.rise;
   let best = -1, d = REACH;
   floors.forEach((f, i) => {
     if (i === fi || f.z <= A.z + L.base + 0.3) return;
+    if ((f.building || '') !== (A.building || '')) return;       // a stair stays in its own building (#601)
     if (Math.abs(f.z - top) <= d) { d = Math.abs(f.z - top); best = i; }
   });
   return best;

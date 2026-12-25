@@ -50,7 +50,8 @@ export const CATALOGUE = Object.entries(groups).flatMap(([category, types]) => t
 export function searchCatalogue(query: string) {
   const words = query.toLowerCase().trim().split(/\s+/);
   return CATALOGUE.filter(({ type, category, size, name }) =>
-    words.every(word => (type + ' ' + category.toLowerCase() + ' ' + size.join(' ') + (lang === 'en' ? '' : ` ${t(name)} ${t(category)}`.toLowerCase())).includes(word)));
+    // the name is found in either language (#574)
+    words.every(word => (type + ' ' + category.toLowerCase() + ' ' + size.join(' ') + ` ${name} ${SV[name] ?? ''}`.toLowerCase() + (lang === 'en' ? '' : ` ${t(name)} ${t(category)}`.toLowerCase())).includes(word)));
 }
 
 export function footprint(at: P2, [w,d]: P3, rot: number): P2[] {
@@ -78,12 +79,14 @@ export function insertFurniture(doc: HouseDocument, target: number | 'site', typ
 // The open model library (library/models/index.json): measured models placed as {type: box, model: lib:<id>, size}.
 import modelIndex from '../../library/models/index.json';
 import { lang, t } from './i18n.ts';
+import { modelWords } from './model-names.ts';
+import { words as SV } from './lang/sv.ts';
 export interface LibraryModel { id: string; name: string; category: string; size: P3; model: string }
 export const LIBRARY_MODELS: LibraryModel[] = modelIndex.models.map(({ id, name, category, size, model }) => ({ id, name, category, size: size as P3, model }));
 
 export function searchLibraryModels(query: string): LibraryModel[] {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  return LIBRARY_MODELS.filter(m => words.every(w => (m.id + ' ' + m.name + ' ' + m.category + ' library ' + m.size.join(' ')).toLowerCase().includes(w)));
+  return LIBRARY_MODELS.filter(m => words.every(w => `${m.id} ${m.name} ${m.category} library ${m.size.join(' ')} ${modelWords(m.model)}`.toLowerCase().includes(w)));
 }
 
 export function libraryPlacement(m: LibraryModel): { type: string; extra: Record<string, unknown> } {

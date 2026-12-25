@@ -11,6 +11,7 @@ import type { Source } from './files.ts';
 import { t } from './i18n.ts';
 import { h } from './panel.ts';
 import { planSvg } from './plan.ts';
+import { versionPlan } from './version-plan.ts';
 import { versionProblem, versionsFor, type Version, type VersionStore } from './versions-store.ts';
 import { describeDiff, REASON, shortDiff } from './versions-words.ts';
 
@@ -95,7 +96,7 @@ export async function versionsDialog(ed: Editor, restore: (text: string, source:
       }
     };
 
-    let wanted = '';
+    let wanted = '', entries: SnapshotEntry[] = [];
     async function show(entry: SnapshotEntry, row: HTMLElement, loaded?: Version): Promise<void> {
       wanted = entry.id;
       for (const b of list.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === row));
@@ -123,12 +124,17 @@ export async function versionsDialog(ed: Editor, restore: (text: string, source:
           go.removeAttribute('disabled');
         }
       };
+      const onPlan = h('button', { type: 'button', class: 'ver-on-plan' }, t('Show on the plan'));     // #585
+      onPlan.onclick = () => versionPlan({
+        entries, from: entry.id, title, load: (id) => store.load(id, current()),
+        now: { label: of ? t('The saved house') : ed.dirty ? t('Unsaved draft') : t('The open house'), text: current() },
+      });
       look.replaceChildren(h('h3', {}, title(entry)), h('p', { class: 'ver-when' }, when(entry.at)), ...picture(v.text),
-        ...(groups.length ? groups : [h('p', {}, shortDiff(diffOf(v, current()), v.text === current()))]), h('div', { class: 'ver-acts' }, go));
+        ...(groups.length ? groups : [h('p', {}, shortDiff(diffOf(v, current()), v.text === current()))]), h('div', { class: 'ver-acts' }, onPlan, go));
     }
 
     async function refresh(select?: string): Promise<void> {
-      const entries = await store.list();
+      entries = await store.list();
       if (!entries.length) {
         list.replaceChildren(h('li', {}, t('No versions yet.')));
         look.replaceChildren();

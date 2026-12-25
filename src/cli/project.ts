@@ -10,7 +10,7 @@ import { elements, parseAlt, stringifyAlt } from '../core/alternatives.ts';
 import { HouseDocument } from '../core/document.ts';
 import { applyRelink, assetRefs, type RelinkChange } from '../io/asset-inventory.ts';
 import { dependencyPaths, isCredentialPath, isPrivateName, PROJECT_DIRS } from '../io/project-deps.ts';
-import { projectFiles, projectName, relinkAssets, type ProjectFile } from '../io/project-format.ts';
+import { pdfSources, projectFiles, projectName, relinkAssets, type ProjectFile } from '../io/project-format.ts';
 import { createProject, folderPaths, loosePaths, openProject, privateMatch, ProjectError, stemPath, type ProjectPaths } from '../io/project.ts';
 import { autoSnapshot } from '../io/snapshots.ts';
 
@@ -57,6 +57,7 @@ export function remap(text: string, map: Map<string, string>): string {
   try { raw = parse(text); } catch { return text; }
   const changes: RelinkChange[] = [];
   for (const r of assetRefs(raw)) { const to = map.get(r.value); if (to !== undefined && r.file !== null) changes.push({ at: r.at, path: r.path, from: r.value, to }); }
+  for (const r of pdfSources(raw)) { const to = map.get(r.value); if (to !== undefined) changes.push({ at: r.at, path: r.path, from: r.value, to }); }
   if (!changes.length) return text;
   const out = applyRelink(text, { changes, warnings: [] });
   if (out.error) throw new ProjectError(`could not rewrite references: ${out.error}`);
@@ -238,6 +239,7 @@ function unmigrate(folder: string, opt: Record<string, string>): number {
     let raw: unknown;
     try { raw = parse(t); } catch { return t; }
     for (const r of assetRefs(raw)) if (r.file?.startsWith('assets/') && !back.has(r.value)) back.set(r.value, r.file.slice(7));
+    for (const r of pdfSources(raw)) if (r.value.startsWith('assets/') && !back.has(r.value)) back.set(r.value, r.value.slice(7));
     return remap(t, back);
   };
   const out = new Map<string, Uint8Array>();

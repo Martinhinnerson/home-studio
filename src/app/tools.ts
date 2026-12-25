@@ -30,8 +30,10 @@ import { refOf } from './selection-set.ts';
 import { autoDims } from './plan-autodims.ts';
 import { typeLength } from './type-length.ts';
 import { sectionLines } from './section-line.ts';
+import { siteBuildings } from './site-building.ts';
 import { SectionTool } from './tool-section.ts';
 import { t } from './i18n.ts';
+import { buildingUnder } from './building-view.ts';
 
 export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
 
@@ -58,6 +60,7 @@ export class SelectTool extends MoveTool {
   /** The pointer's last place, waiting for the next frame to be outlined. */
   private over: PointerEvent | null = null;
 
+  private readonly buildings = siteBuildings(this.ed);    // #601: a detached building moves as one thing on the site plan
   activate(): void { super.activate(); this.points.activate(); this.handles.show(true); this.handling = true; }
 
   /** A floor or the ground is not a thing to the Select tool (#366), except at the Site level, or a room when the
@@ -109,6 +112,7 @@ export class SelectTool extends MoveTool {
       if (!at) return;
       const object = this.target(at);
       this.ed.hover(object);
+      if (!object && this.buildings.at(at)) return void (this.vp.el.style.cursor = 'move');
       const line = sectionLines(this.ed)?.hover(object ? null : at);
       if (autoDims(this.ed)?.hover(object || line ? null : at) || line || this.tagAt(at)) this.vp.el.style.cursor = 'pointer';
     });
@@ -125,6 +129,7 @@ export class SelectTool extends MoveTool {
     if (ev.shiftKey || this.box.armed) return this.box.begin(ev);
     // a floor or the ground selected from a floor view does not move with a drag: that moves the view (#366)
     this.points.bodyDrags = !this.passes(this.ed.selection);
+    if (this.buildings.down(ev)) return true;
     if (this.openings.down(ev) || this.sizes.down(ev) || this.blocks.down(ev)) return true;
     this.grabbing = this.points.down(ev);
     if (this.grabbing || this.handles.down(ev) || this.pressHandle(ev)) return true;
@@ -148,6 +153,7 @@ export class SelectTool extends MoveTool {
     return false;
   }
   drag(ev: PointerEvent): void {
+    if (this.buildings.dragging) return this.buildings.drag(ev);
     if (sectionLines(this.ed)?.dragging) sectionLines(this.ed)!.drag(ev);
     else if (autoDims(this.ed)?.dragging) autoDims(this.ed)!.drag(ev);
     else if (this.handles.dragging) this.handles.drag(ev);
@@ -159,6 +165,7 @@ export class SelectTool extends MoveTool {
     else super.drag(ev);
   }
   up(ev: PointerEvent, moved: boolean): void {
+    if (this.buildings.dragging) { if (!this.buildings.up(moved)) this.click(ev); return; }
     if (sectionLines(this.ed)?.dragging) { sectionLines(this.ed)!.up(moved); return this.showSnap(null); }
     if (autoDims(this.ed)?.dragging) return autoDims(this.ed)!.up(moved);
     if (this.handles.dragging) { this.handles.up(ev, moved); if (!moved && ev.altKey) this.click(ev); return; }
@@ -169,8 +176,8 @@ export class SelectTool extends MoveTool {
     if (this.box.active) { if (moved) return this.box.end(); this.box.cancel(); return this.click(ev); }
     super.up(ev, moved);
   }
-  cancel(): void { this.grabbing = false; this.handles.cancel(); this.openings.cancel(); this.sizes.cancel(); this.blocks.cancel(); this.box.cancel(); this.points.cancel(); autoDims(this.ed)?.cancel(); sectionLines(this.ed)?.cancel(); super.cancel(); }
-  deactivate(): void { typeLength(this.ed).close(); this.leave(); this.handles.show(false); this.handling = false; this.openings.cancel(); this.sizes.cancel(); this.blocks.cancel(); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); super.deactivate(); }
+  cancel(): void { this.buildings.cancel(); this.grabbing = false; this.handles.cancel(); this.openings.cancel(); this.sizes.cancel(); this.blocks.cancel(); this.box.cancel(); this.points.cancel(); autoDims(this.ed)?.cancel(); sectionLines(this.ed)?.cancel(); super.cancel(); }
+  deactivate(): void { this.buildings.cancel(); this.buildings.pick(null); typeLength(this.ed).close(); this.leave(); this.handles.show(false); this.handling = false; this.openings.cancel(); this.sizes.cancel(); this.blocks.cancel(); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); super.deactivate(); }
   click(ev: PointerEvent): void {
     if (this.vp.roof) return this.ed.select(this.ed.pickSelection(ev));
     if (ev.altKey) {
@@ -193,10 +200,12 @@ export class SelectTool extends MoveTool {
   private tagAt(ev: { clientX: number; clientY: number; pointerType?: string }): (() => void) | null {
     return this.ed.overlay.clickAt(ev.clientX, ev.clientY, ev.pointerType === 'touch' ? 12 : 2);
   }
-  key(e: KeyboardEvent): boolean { return sectionLines(this.ed)?.key(e) || autoDims(this.ed)?.key(e) || super.key(e); }
+  key(e: KeyboardEvent): boolean { return this.buildings.key(e) || sectionLines(this.ed)?.key(e) || autoDims(this.ed)?.key(e) || super.key(e); }
   dblclick(ev: MouseEvent): void {
     if (this.vp.roof) return;
     if (ev.shiftKey || ev.altKey || this.tagAt(ev)) return;
+    const building = buildingUnder(this.ed, ev);                  // at the Site level, with detached buildings (#598)
+    if (building !== undefined) return this.ed.openBuilding(building);
     if (!this.target(ev) && autoDims(this.ed)?.click(ev as PointerEvent)) return;
     const s = this.ed.pickSelection(ev as PointerEvent);
     if (s && this.passes(s)) this.ed.select(s);

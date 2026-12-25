@@ -25,6 +25,7 @@ import { handleLibrary } from './library-api.ts';
 import { handlePlaceGuide } from './place-guide-api.ts';
 import { handleVersions, type VersionsHouses } from './versions-api.ts';
 import { handleRecords } from './records-api.ts';
+import { pdfjsFiles } from './pdfjs-server.ts';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
 const EXAMPLES = resolve(process.env.HOME_STUDIO_EXAMPLES ?? join(homedir(), 'Projects', 'ha-house3d', 'examples'));
@@ -120,6 +121,7 @@ function liveTimings(): { live?: { heartbeatMs: number; reconnectMs: number[] };
 /** options.agent: the editor chat (docs/agent-chat.md), development only; `{fake: true}` offers scripted answers for tests. */
 export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string, hmr = dev, options: { agent?: AgentApiOptions } = {}) {
   let worker: Promise<string> | null = null;
+  let pdfjs: Map<string, string> | null = null;           // looked up when first asked for: the app starts without the package
   const agent = dev ? createAgentApi({ houseDir: (name) => houses().get(name), ...options.agent }) : null;
   const ha = dev ? createHaApi({ houseRaw: (name) => {     // Home Assistant: reads, plus registered light commands (docs/ha-connection.md)
     const dir = houses().get(name);
@@ -185,6 +187,11 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       '/designer': dev ? designer : new Response('not found', { status: 404 }),
       '/designer/*': (req: Request) => dev ? handleCard(req, houses()) : new Response('not found', { status: 404 }),
       '/card/*': (req: Request) => dev ? handleCard(req, houses()) : new Response('not found', { status: 404 }),
+      // pdf.js (#477), fetched only when a PDF is opened: these files and no others
+      '/pdfjs/*': (req) => {
+        try { pdfjs ??= pdfjsFiles(); } catch { return new Response('pdfjs-dist is not installed: run bun install', { status: 503 }); }
+        return serveFile(pdfjs.get(new URL(req.url).pathname.slice('/pdfjs/'.length)) ?? null, req);
+      },
       '/library/*': (req) => serveFile(exampleFile(new URL(req.url).pathname.slice('/library/'.length), LIBRARY), req),
       '/examples/*': (req) => serveFile(servedHouseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req),
     },

@@ -12,13 +12,14 @@ const PLAIN: [RegExp, string, boolean?][] = [
   [/^Two of the walls you are drawing are the same wall/, msg('Two of the walls you are drawing are the same wall'), true],
   [/^A wall needs two different points|with no length\.$|has zero length|would have zero length/, msg('A wall would have no length there'), true],
   [/^The wall cannot move that far|would move past the (far )?end of/, msg('The wall cannot move past the end of a wall joined to it'), true],
+  [/^The wall is too short to cut/, msg('The wall is too short to cut'), true],
   [/^Cut the wall at least 5 cm/, msg('Cut the wall at least 5 cm from either end'), true],
   [/^Another wall already uses the name/, msg('Another wall already uses that name'), true],
   // doors and windows
   [/^overlaps the (window|door|opening)\b/i, msg('There is already a door or window there'), true],
   [/^That would make .* overlap another door or window|^It would overlap/, msg('There is already a door or window there'), true],
   [/^That would (push|put) |^A door or window would no longer fit in its wall|this would strand /, msg('A door or window would no longer fit in its wall'), true],
-  [/^the [\d.]+ m (window|door|opening) ends |^It does not fit on that wall|: does not fit in the wall/i, msg('The door or window does not fit in the wall there'), true],
+  [/^the [\d.]+ m (window|door|opening) (ends |is wider than )|^It does not fit on that wall|: does not fit in the wall/i, msg('The door or window does not fit in the wall there'), true],
   [/^Cannot cut here|is across the cut at/, msg('A door or window is in the way of the cut. Move it first, or cut elsewhere.'), true],
   [/outline crosses itself/, msg('The outline crosses itself')],
   // rooms

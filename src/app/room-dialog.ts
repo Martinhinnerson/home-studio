@@ -1,4 +1,6 @@
 // The "Add room by dimensions" dialog (#402) and the "Add your first room" card on an empty floor.
+import { taskProviders } from './ai-task.ts';
+import { openSketchAI } from './ai-sketch.ts';
 import { fieldUnit } from '../core/display-units.ts';
 import { plainRefusal } from './refusals.ts';
 import { HouseDocument } from '../core/document.ts';
@@ -165,7 +167,11 @@ export function openRoomDialog(ed: Editor): void {
 export function mountFirstRoomCard(ed: Editor): void {
   const button = el('button', { type: 'button', textContent: t('Add your first room'), className: 'primary' });
   button.onclick = () => openRoomDialog(ed);
+  const sketch = el('button', { type: 'button', textContent: t('From a sketch…') });     // #419: added when an AI can be asked
+  sketch.id = 'first-room-sketch';
+  sketch.onclick = () => void openSketchAI(ed);
   const card = el('div', { id: 'first-room', hidden: true }, el('span', { textContent: t('This floor is empty.') }), button);
+  void taskProviders().then((p) => { if (p.length) card.append(sketch); });
   document.getElementById('viewport')!.append(card);
   const render = () => {
     const f = ed.doc && !ed.error && !ed.vp.site && !ed.vp.roof ? ed.raw?.floors?.[ed.vp.floor] : null;

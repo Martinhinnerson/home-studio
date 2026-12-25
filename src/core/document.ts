@@ -96,11 +96,29 @@ interface Loc {
   index: number;                      // in parent.items
 }
 
+/** Text grew by `by` characters at `end`: move where the nodes from there on are said to be, except in `skip`. A drag
+ *  does this for every number it writes, so it walks the nodes itself (yaml's visit() copies the path to each, #593) and
+ *  leaves out whatever ends before the change. */
+function shiftRanges(node: unknown, end: number, by: number, skip: Node): void {
+  if (!isNode(node) || node === skip) return;
+  const r = node.range;
+  if (r) {
+    if (r[2] < end) return;
+    node.range = [r[0] >= end ? r[0] + by : r[0], r[1] >= end ? r[1] + by : r[1], r[2] + by];
+  }
+  if (isMap(node)) for (const p of node.items) { shiftRanges(p.key, end, by, skip); shiftRanges(p.value, end, by, skip); }
+  else if (isSeq(node)) for (const n of node.items) shiftRanges(n, end, by, skip);
+}
+
 export class HouseDocument {
   private text: string;
   private doc!: Document.Parsed;
   private indentSeq = true;            // block lists indented under their key (`key:\n  - a`) or not (`key:\n- a`)
   private listeners = new Set<() => void>();
+  // What findItem and pathOf look up, made once per state of the parsed file (#561). Only strings and numbers, never
+  // parts of raw(). Whatever changes `doc` (reparse, patchNumbers: `id: 5` is a number too) must call forget().
+  private floorAt: Map<string, number> | null = null;   // floor id -> its index in `floors`
+  private placeOf: Map<string, string> | null = null;   // uid -> its key in uids()
 
   private constructor(text: string) {
     this.text = text;
@@ -111,6 +129,18 @@ export class HouseDocument {
   /** Parses a house file. Throws HouseError (with the line) on bad YAML or a key given twice in one mapping. */
   static parse(text: string): HouseDocument {
     return new HouseDocument(text);
+  }
+
+  /** An independent copy in the same state, about four times faster than parsing the text again (#593): a drag tries
+   *  its commands on one every frame. Edits to either leave the other alone; listeners stay with the original. */
+  clone(): HouseDocument {
+    const copy: HouseDocument = Object.create(HouseDocument.prototype);
+    copy.text = this.text;
+    copy.doc = this.doc.clone() as Document.Parsed;
+    copy.indentSeq = this.indentSeq;
+    copy.listeners = new Set();
+    copy.forget();
+    return copy;
   }
 
   private reparse(text = this.text) {
@@ -128,6 +158,27 @@ export class HouseDocument {
     if (doc.contents !== null && !isMap(doc.contents)) throw new HouseError('the house file must be a mapping');
     this.text = text;
     this.doc = doc;
+    this.forget();
+  }
+
+  private forget() {
+    this.floorAt = this.placeOf = null;
+  }
+
+  private floorIndex(raw?: any): Map<string, number> {
+    if (this.floorAt) return this.floorAt;
+    const at = new Map<string, number>(), floors = (raw ?? this.raw()).floors;
+    if (Array.isArray(floors)) floors.forEach((f: any, i: number) => { if (isObj(f) && !at.has(String(f.id))) at.set(String(f.id), i); });
+    return (this.floorAt = at);
+  }
+
+  /** Throws (and keeps nothing) when an id is given twice. */
+  private idIndex(): Map<string, string> {
+    if (this.placeOf) return this.placeOf;
+    const raw = this.raw(), at = new Map<string, string>();
+    for (const [key, uid] of uids(raw)) if (!at.has(uid)) at.set(uid, key);
+    this.floorIndex(raw);
+    return (this.placeOf = at);
   }
 
   private detectIndentSeq(): boolean {
@@ -293,23 +344,23 @@ export class HouseDocument {
     if (!parts.length) throw new HouseError(`'${src}' is not a place in the house file`);
     const head = String(parts[0]);
     if (head === 'site') return parts;
-    const floors = this.raw().floors;
-    const k = Array.isArray(floors) ? floors.findIndex((f: any) => isObj(f) && String(f.id) === head) : -1;
-    if (k < 0) throw new HouseError(`'${src}': there is no floor '${head}'`);
+    const k = this.floorIndex().get(head);
+    if (k === undefined) throw new HouseError(`'${src}': there is no floor '${head}'`);
     return ['floors', k, ...parts.slice(1)];
   }
 
   /** The furniture, device, lamp or garden entry with this uid. */
   findItem(uid: string): { path: Path; item: any } | null {
-    const raw = this.raw();
-    const ids = uids(raw);
-    for (const [key, u] of ids) {
-      if (u !== uid) continue;
-      const [sec, lst, i] = key.split('|');
-      const path = this.pathOf(`${sec}.${lst}[${i}]`);
-      return { path, item: this.get(path) };
-    }
-    return null;
+    const key = this.idIndex().get(uid);
+    if (key === undefined) return null;
+    const [sec, lst, i] = key.split('|');
+    const path = this.pathOf(`${sec}.${lst}[${i}]`);
+    return { path, item: this.get(path) };
+  }
+
+  /** Whether findItem would find it, without reading the entry. */
+  hasItem(uid: string): boolean {
+    return this.idIndex().has(uid);
   }
 
   /** Moves a thing to `at` (its centre; a `rect` is shifted so that its centre is there) and turns it to `rot`. */
@@ -405,19 +456,15 @@ export class HouseDocument {
     if (!NUMBERS.test(insert) || !NUMBERS.test(this.text.slice(start, end))) return false;
     const next = parseDocument(insert).contents as Node | null;
     if (!next || !numeric(next)) return false;
+    this.forget();
     const by = insert.length - (end - start);
     visit(next, { Node: (_, n) => { const r = (n as Node).range; if (r) (n as Node).range = [r[0] + start, r[1] + start, r[2] + start]; } });
     next.range = [start, end + by, last + by];
     if (loc.pair) loc.pair.value = next;
     else (loc.parent.items as Node[])[loc.index] = next;
     if (by) {
-      const on = (o: number) => (o >= end ? o + by : o);
-      visit(this.doc, { Node: (_, n) => {
-        if (n === next) return visit.SKIP;
-        const r = (n as Node).range;
-        if (r) (n as Node).range = [on(r[0]), on(r[1]), on(r[2])];
-      } });
-      const r = this.doc.range;
+      shiftRanges(this.doc.contents, end, by, next);
+      const r = this.doc.range, on = (o: number) => (o >= end ? o + by : o);
       if (r) this.doc.range = [on(r[0]), on(r[1]), on(r[2])];
     }
     this.text = this.text.slice(0, start) + insert + this.text.slice(end);

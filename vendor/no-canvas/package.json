@@ -1,0 +1,6 @@
+{
+  "name": "@napi-rs/canvas",
+  "version": "1.0.13",
+  "private": true,
+  "description": "Deliberately empty. pdfjs-dist lists the native @napi-rs/canvas as an optional dependency for drawing outside a browser; Home Studio only draws PDFs in the browser and has not approved that package, so package.json overrides it with this folder. Nothing imports it."
+}

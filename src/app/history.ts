@@ -1,14 +1,14 @@
 // The description travels with the edit in either direction.
-interface Step<T> { text: string; change?: T }
+export interface Step<T> { text: string; change?: T; /** when the edit was made (ms) */ at: number }
 
 export class History<T = unknown> {
   private undoStack: Step<T>[] = [];
   private redoStack: Step<T>[] = [];
-  constructor(private limit = 200) {}
+  constructor(readonly limit = 200) {}
 
   push(before: string, change?: T): void {
     if (this.undoStack.at(-1)?.text === before) return;
-    this.undoStack.push({ text: before, change });
+    this.undoStack.push({ text: before, change, at: Date.now() });
     if (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack = [];
   }
@@ -20,21 +20,30 @@ export class History<T = unknown> {
 
   get changes() { return this.undoStack.map(step => step.change).reverse(); }
 
+  /** The steps for the history list (#583), read only: `done` oldest first, each holding the text before its edit;
+   *  `undone` the next to be redone first, each holding the text after its edit. */
+  get steps(): { done: readonly Readonly<Step<T>>[]; undone: readonly Readonly<Step<T>>[] } {
+    return { done: this.undoStack, undone: [...this.redoStack].reverse() };
+  }
+
   undo(current: string, count = 1): string | null {
     if (!Number.isInteger(count) || count < 1 || count > this.undoStack.length) return null;
     while (count--) {
-      const { text, change } = this.undoStack.pop()!;
-      this.redoStack.push({ text: current, change });
+      const { text, change, at } = this.undoStack.pop()!;
+      this.redoStack.push({ text: current, change, at });
       current = text;
     }
     return current;
   }
 
-  redo(current: string): string | null {
-    const next = this.redoStack.pop();
-    if (!next) return null;
-    this.undoStack.push({ text: current, change: next.change });
-    return next.text;
+  redo(current: string, count = 1): string | null {
+    if (!Number.isInteger(count) || count < 1 || count > this.redoStack.length) return null;
+    while (count--) {
+      const { text, change, at } = this.redoStack.pop()!;
+      this.undoStack.push({ text: current, change, at });
+      current = text;
+    }
+    return current;
   }
 
   /** Rewrite every kept version: the house's file references moved (#398). */

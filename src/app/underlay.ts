@@ -2,8 +2,8 @@
 // and the Underlay tool that adds, calibrates, moves, fades, locks, hides and removes it.
 import * as THREE from 'three';
 import type { Floor, Underlay } from '../core/spec.ts';
-import { MIN_PAIR, NO_CROP, UNDERLAY_OPACITY, alignLine, corners, cropDrag, fromImage, lineUp, moveBy, scaleByPoints, toImage, underlayPathProblem, type Crop, type Placement, type Pt } from '../core/underlay.ts';
-import { showLength } from '../core/display-units.ts';
+import { MIN_PAIR, NO_CROP, UNDERLAY_OPACITY, alignLine, corners, cropDrag, drawnWidth, parseSource, sourceName, sourceProblem, fromImage, lineUp, moveBy, scaleByPoints, toImage, underlayPathProblem, type Crop, type PdfSource, type Placement, type Pt } from '../core/underlay.ts';
+import { imperial, showLength } from '../core/display-units.ts';
 import { wallSvg } from './plan-walls.ts';
 import { floorWalls } from './edits.ts';
 import { bestSnap, buildSnapContext } from './snap.ts';
@@ -12,7 +12,10 @@ import { applyCommands } from './commands.ts';
 import { planBounds } from './plan.ts';
 import { ACCENT, marker, polyline } from './overlay.ts';
 import { Tool } from './tool-base.ts';
-import { heldMessage, storeImage } from './underlay-files.ts';
+import { heldMessage, storeImage, storePdf } from './underlay-files.ts';
+import { isPdf, paperSize } from './pdf-page.ts';
+import { pickPdfPage } from './pdf-dialog.ts';
+import type { Source } from './files.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import type { Editor } from './editor.ts';
 import { msg, t } from './i18n.ts';
@@ -76,10 +79,12 @@ const handleAt = ([l, t, r, b]: Crop, [hx, hy]: Handle): Pt =>
 /** A floor other than the viewed one that has something to show. */
 interface Other { index: number; id: string; name: string; z: number }
 const FROM = ACCENT, TO = '#0b9b6a';
+/** Drawing scales offered for a PDF page, 1:n; with feet and inches, the architectural ones too. */
+const RATIOS = [20, 50, 100, 200, 500], IMPERIAL_RATIOS = [24, 48, 96, 192];
 
 export class UnderlayTool extends Tool {
   readonly name = 'underlay';
-  readonly hint = t('Trace over a plan image or scan. It is never part of the model or exported drawings.');
+  readonly hint = t('Trace over a plan image, scan or PDF page. It is never part of the model or exported drawings.');
   private mode: Mode = null;
   private pts: Pt[] = [];
   private grab: { from: Pt; place: Placement; to: Placement } | null = null;
@@ -93,6 +98,7 @@ export class UnderlayTool extends Tool {
   private note = '';
   private cache = new WeakMap<ReadFile, Map<string, Loaded>>();
   private told = new Set<string>();
+  private pdfs = new WeakMap<Source, Map<string, Uint8Array>>();   // PDFs opened here, kept while the page lives
 
   /** `redraw` draws the plan again; `plan` switches to the plan view; `refresh` says the step text again. */
   constructor(ed: Editor, private redraw: () => void, private showPlan: () => void, private refresh: () => void = () => {}) {
@@ -129,7 +135,7 @@ export class UnderlayTool extends Tool {
     const u = this.ed.raw?.floors?.[index]?.underlay;
     // a path the file format refuses is never read
     if (!u || underlayPathProblem(u.image) || !(u.width > 0)) return undefined;
-    return { image: u.image, at: u.at ?? [0, 0], width: u.width, rot: u.rot ?? 0, opacity: u.opacity ?? UNDERLAY_OPACITY, locked: u.locked === true, ...(Array.isArray(u.crop) && u.crop.length === 4 ? { crop: u.crop as Crop } : {}) };
+    return { image: u.image, at: u.at ?? [0, 0], width: u.width, rot: u.rot ?? 0, opacity: u.opacity ?? UNDERLAY_OPACITY, locked: u.locked === true, ...(Array.isArray(u.crop) && u.crop.length === 4 ? { crop: u.crop as Crop } : {}), ...(sourceProblem(u.source) ? {} : { source: u.source as string }) };
   }
 
   /** The third and fourth point are picked on the other floor. */
@@ -268,6 +274,7 @@ export class UnderlayTool extends Tool {
     if (this.mode) el.dataset.mode = this.mode;          // a narrow screen then shows only that mode's controls
     else delete el.dataset.mode;
     el.replaceChildren(this.button(u ? t('Replace image…') : t('Add image…'), () => this.pickFile(), { id: 'add' }));
+    if (u && this.pdfOf(u)) el.append(this.button(t('Choose another page'), () => void this.anotherPage(), { id: 'page', disabled: u.locked }), this.scaleChoice(u.locked));
     if (u) {
       const locked = u.locked;
       const mode = (label: string, m: Exclude<Mode, null>) => this.button(label, () => this.toggle(m), { id: m, on: this.mode === m, disabled: locked || this.hidden });
@@ -376,39 +383,123 @@ export class UnderlayTool extends Tool {
   private pickFile(): void {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp';
+    input.accept = 'image/png,image/jpeg,image/webp,application/pdf,.png,.jpg,.jpeg,.webp,.pdf';
     input.onchange = () => { const f = input.files?.[0]; if (f) void this.add(f); };
     input.click();
   }
 
-  /** Store the picked image and point the floor's underlay at it, keeping any calibration. */
+  /** Store the picked image, or a page of the picked PDF, and point the floor's underlay at it, keeping any
+   *  calibration. */
   async add(file: File): Promise<void> {
-    const source = this.ed.source, doc = this.ed.doc, floor = this.floorId;
-    if (!source || !doc) return;
+    const source = this.ed.source, floor = this.floorId;
+    if (!source || !this.ed.doc) return;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const stored = await storeImage(source, file.name, bytes);
-      const picture = await decode(bytes);
-      URL.revokeObjectURL(picture.url);
-      // another house or floor may have been opened meanwhile
-      if (source !== this.ed.source || floor !== this.floorId) return;
-      this.showPlan();
-      this.reset();
-      this.hidden = false;
-      const fields: Record<string, unknown> = { image: stored.path };
-      // a crop was made for the picture it cut: another picture starts whole
-      if (this.underlay?.crop && this.underlay.image !== stored.path) fields.crop = [...NO_CROP];
-      const f = this.ed.house?.floors[this.vp.floor];
-      if (f && !this.underlay) {
-        const [x0, y0, x1, y1] = planBounds(f);
-        Object.assign(fields, { at: [(x0 + x1) / 2, (y0 + y1) / 2], width: Math.max(10, x1 - x0 + 2) });
-      }
-      this.note = stored.written ? t('Image kept as {path}. Save the house to keep its placement.', { path: stored.path }) : '';
-      if (!stored.written) this.ed.toast(heldMessage(stored.path, file.name));
-      this.set(fields);
+      if (isPdf(bytes)) await this.addPage(source, floor, file.name, bytes);
+      else await this.use(source, floor, file.name, bytes);
     } catch (e) {
       this.ed.toast((e as Error).message || t('Could not read that image.'));
     }
+  }
+
+  private async addPage(source: Source, floor: string, fileName: string, bytes: Uint8Array): Promise<void> {
+    const picked = await pickPdfPage(bytes, fileName);
+    if (!picked || source !== this.ed.source || floor !== this.floorId) return;
+    const file = await storePdf(source, fileName, bytes) ?? sourceName(fileName);
+    this.remember(source, file, bytes);
+    await this.use(source, floor, this.pageName(file, picked.page, picked.pages), picked.png, { source: `${file}#page=${picked.page}` });
+  }
+
+  /** What a page's picture is called: the PDF's name, with the page where there are several. */
+  private pageName(file: string, page: number, pages: number): string {
+    const stem = file.split('/').pop()!.replace(/\.pdf$/i, '');
+    return `${stem}${pages > 1 ? ` page ${page}` : ''}.pdf`;
+  }
+
+  private async use(source: Source, floor: string, fileName: string, bytes: Uint8Array, extra: Record<string, unknown> = {}): Promise<void> {
+    const stored = await storeImage(source, fileName, bytes);
+    const picture = await decode(bytes);
+    URL.revokeObjectURL(picture.url);
+    // another house or floor may have been opened meanwhile
+    if (source !== this.ed.source || floor !== this.floorId) return;
+    this.showPlan();
+    this.reset();
+    this.hidden = false;
+    const fields: Record<string, unknown> = { image: stored.path, ...extra };
+    // a crop was made for the picture it cut: another picture starts whole
+    if (this.underlay?.crop && this.underlay.image !== stored.path) fields.crop = [...NO_CROP];
+    const f = this.ed.house?.floors[this.vp.floor];
+    if (f && !this.underlay) {
+      const [x0, y0, x1, y1] = planBounds(f);
+      Object.assign(fields, { at: [(x0 + x1) / 2, (y0 + y1) / 2], width: Math.max(10, x1 - x0 + 2) });
+    }
+    this.note = stored.written ? t('Image kept as {path}. Save the house to keep its placement.', { path: stored.path }) : '';
+    if (!stored.written) this.ed.toast(heldMessage(stored.path, fileName));
+    this.set(fields);
+  }
+
+  private remember(source: Source, file: string, bytes: Uint8Array): void {
+    let mine = this.pdfs.get(source);
+    if (!mine) this.pdfs.set(source, mine = new Map());
+    mine.set(file, bytes);
+  }
+
+  /** The underlay's PDF page, when the PDF may be had: kept beside the house, or opened in this page. */
+  private pdfOf(u: Underlay): PdfSource | null {
+    if (!u.source || !this.ed.source) return null;
+    const pdf = parseSource(u.source);
+    return pdf.stored || this.pdfs.get(this.ed.source)?.has(pdf.file) ? pdf : null;
+  }
+
+  /** The viewed underlay's PDF, read; null (and said) when it is not there. */
+  private async pdfBytes(): Promise<{ u: Underlay; pdf: PdfSource; bytes: Uint8Array } | null> {
+    const u = this.underlay, source = this.ed.source, pdf = u && this.pdfOf(u);
+    if (!u || !source || !pdf) return null;
+    const bytes = this.pdfs.get(source)?.get(pdf.file) ?? await source.readFile(pdf.file).catch(() => null);
+    if (!bytes) { this.ed.toast(t('The PDF is not here: {path}. Put it back, or choose Replace image and pick it.', { path: pdf.file })); return null; }
+    return { u, pdf, bytes };
+  }
+
+  /** Another page of the same PDF. A page of the same paper size keeps position, scale and turn exactly. */
+  private async anotherPage(): Promise<void> {
+    const source = this.ed.source, floor = this.floorId, had = await this.pdfBytes();
+    if (!source || !had) return;
+    try {
+      const picked = await pickPdfPage(had.bytes, had.pdf.file.split('/').pop()!, had.pdf.page);
+      if (!picked || picked.page === had.pdf.page || source !== this.ed.source || floor !== this.floorId || this.underlay?.locked) return;
+      const was = picked.currentSize, same = !!was && Math.abs(was[0] - picked.size[0]) < 1 && Math.abs(was[1] - picked.size[1]) < 1;
+      // other paper: the same metres per centimetre of paper, which the person is asked to check
+      const width = same || !was ? {} : { width: had.u.width * picked.size[0] / was[0] };
+      await this.use(source, floor, this.pageName(had.pdf.file, picked.page, picked.pages), picked.png, { source: `${had.pdf.file}#page=${picked.page}`, ...width });
+      if (!same) this.ed.toast(t('This page has another paper size: check the scale against a known distance.'));
+    } catch (e) { this.ed.toast((e as Error).message); }
+  }
+
+  /** The person says what the page was drawn at; the width follows from its paper size. Never guessed. */
+  private async drawnAt(ratio: number): Promise<void> {
+    const source = this.ed.source, floor = this.floorId, had = await this.pdfBytes();
+    if (!source || !had) return;
+    try {
+      const [points] = await paperSize(had.bytes, had.pdf.page);
+      if (source !== this.ed.source || floor !== this.floorId || this.underlay?.locked) return;
+      this.reset();
+      const width = drawnWidth(points, ratio);
+      this.set({ width });
+      this.ed.toast(t('At 1:{n} the page is {width} wide. Check it against a known distance.', { n: ratio, width: showLength(width) }));
+    } catch (e) { this.ed.toast((e as Error).message); }
+  }
+
+  private scaleChoice(locked: boolean): HTMLLabelElement {
+    const label = document.createElement('label'), select = document.createElement('select');
+    label.className = 'underlay-drawn';
+    select.dataset.underlay = 'drawn';
+    select.disabled = locked || this.hidden;
+    select.setAttribute('aria-label', t('Drawing scale of the PDF page'));
+    select.add(new Option(t('Drawn at…'), ''));
+    for (const n of [...RATIOS, ...(imperial() ? IMPERIAL_RATIOS : [])].sort((a, b) => a - b)) select.add(new Option(`1:${n}`, String(n)));
+    select.onchange = () => { const n = Number(select.value); select.value = ''; if (n) void this.drawnAt(n); };
+    label.append(select);
+    return label;
   }
 
   private usable(): Underlay | null {

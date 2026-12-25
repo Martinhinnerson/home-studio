@@ -48,8 +48,8 @@ describe('the request', () => {
   const parse = (input: object, o: object = {}) => parseTaskRequest({ provider: 'fake', kind: 'furniture', input, ...o }, ['fake']);
   test('checked field by field; unknown fields refused', () => {
     expect(parse({ text: 'a stool', link: ' https://a.example/x ', photos: [], size: { width: 0.4 } }).input).toEqual({ text: 'a stool', link: 'https://a.example/x', size: { width: 0.4 } });
-    expect(parse({ text: '', photos: [{ type: 'image/jpeg', data: JPEG }] }).input.photos).toHaveLength(1);
-    expect(parse({ text: 'taller', change: EXAMPLE }).input.change).toEqual(EXAMPLE);
+    expect((parse({ text: '', photos: [{ type: 'image/jpeg', data: JPEG }] }).input as FurnitureInput).photos).toHaveLength(1);
+    expect((parse({ text: 'taller', change: EXAMPLE }).input as FurnitureInput).change).toEqual(EXAMPLE);
     for (const bad of [{ text: '' }, { text: 'x'.repeat(TASK_LIMITS.text + 1) }, { text: 'a', link: 'x'.repeat(TASK_LIMITS.link + 1) }, { text: 'a', more: 1 },
       { text: 'a', size: { width: 99 } }, { text: 'a', size: { span: 1 } }, { text: '', change: EXAMPLE }, { text: 'a', change: { name: 'x' } },
       { text: 'a', photos: [{ type: 'image/png', data: JPEG }] }, { text: 'a', photos: Array.from({ length: TASK_LIMITS.photos + 1 }, () => ({ type: 'image/jpeg', data: JPEG })) }]) {

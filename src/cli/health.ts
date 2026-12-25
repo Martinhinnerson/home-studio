@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { loadHouse, problemText, type Loaded } from '../core/index.ts';
 import { stairwellProblems } from '../core/overlay.ts';
+import { houseChecks } from '../core/house-checks.ts';
 import { healthReport, newSince, type HealthInput, type HealthIssue, type HealthReport } from '../core/health.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { inventory } from '../io/asset-inventory.ts';
@@ -40,6 +41,7 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
   input.violations = violationsOf(loaded);
   const sw = stairwellProblems(loaded.house);
   if (sw.length) input.stairwells = sw;
+  input.checks = houseChecks(loaded.house).map(c => c.code === 'far-off' ? { code: c.code, message: c.message, ids: [c.id], floor: c.floor } : { code: c.code, message: c.message, ids: [c.lower, c.upper] });
   const names = walk(dir), files = new Map<string, Uint8Array>();
   for (const p of names) if (/\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i.test(p)) files.set(p, new Uint8Array(readFileSync(join(dir, p))));
   const sb = setbackReport(loaded.house);

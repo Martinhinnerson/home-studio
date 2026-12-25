@@ -5,6 +5,8 @@
 
 import { LIBRARY, type MaterialSpec, type PaintRef } from '../geom/materials.ts';
 import { palettePicker } from './palette-picker.ts';
+import { aiReady } from './ai-task.ts';
+import { openMaterialAI } from './ai-material.ts';
 import { favourites, catalogue, colourDistance, type CatalogueEntry } from '../core/material-catalogue.ts';
 import { swatchSvg } from '../core/material-swatch.ts';
 import { materialPlaces, placeList, replaceDialog, selectionAt } from './material-uses.ts';
@@ -296,6 +298,10 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
   const add = el('button', 'new-material', t('New material…'));
   add.type = 'button';
   add.onclick = () => materialDialog(ed, {}, changed);
+  const withAI = el('button', 'new-material ai-material', t('New with AI…'));   // #419: only when an AI can be asked
+  withAI.type = 'button';
+  withAI.hidden = !aiReady();
+  withAI.onclick = () => void openMaterialAI(ed, changed);
   const chips = el('div', 'chips');
   const fromPalette = el('button', 'from-palette', t('From palette…'));
   fromPalette.type = 'button';
@@ -379,7 +385,7 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
   search.oninput = update;
   drawChips(); update();
   const adds = el('div', 'add-row');
-  adds.append(add, fromPalette);
+  adds.append(add, fromPalette, withAI);
   root.append(searchBox, adds, chips, el('p', 'muted scale-note', t('Each swatch shows 1 × 1 m.')), results);
   return root;
 }

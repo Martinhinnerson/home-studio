@@ -216,7 +216,7 @@ export class WallEditTool extends Tool {
     if (this.cache?.text === text && this.cache.key === key) return this.cache.trial;
     let trial: Trial;
     try {
-      const doc = HouseDocument.parse(text), rules = constraintSnap(doc);
+      const doc = this.ed.doc!.clone(), rules = constraintSnap(doc);
       const change = applyCommands(doc, [cmd])[0] as Record<string, any>;
       if (rules) { releaseGone(doc, rules); enforceConstraints(doc, rules); }
       this.ed.states.guard(doc.raw());
