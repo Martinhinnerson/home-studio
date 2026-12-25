@@ -1100,10 +1100,17 @@ function voidOf(v: unknown, i: number, flId: string): import('./spec.ts').Void {
     if (!got) throw new HouseError(`${where}: each edge of the outline must run along x or y`);
     rects = got as Rect[];
   }
-  if (has(v, 'guard') && v.guard !== null && typeof v.guard !== 'boolean') throw new HouseError(`${where}: guard must be true or false`);
-  const guard = has(v, 'guard') && v.guard !== null ? v.guard as boolean : kind === 'void';
+  // guard: true, false, or {height, material} (a balustrade of that height and material: a railing component's, #222)
+  let gh: number | undefined, gm: string | undefined;
+  if (isObj(v.guard)) {
+    for (const k of Object.keys(v.guard)) if (k !== 'height' && k !== 'material') throw new HouseError(`${where}: guard is true, false or {height, material} (or {component: <railing component>}), not ${k}`);
+    if (v.guard.height !== undefined) { gh = num(v.guard.height, `${where} guard.height`); if (!(gh > 0 && gh <= 3)) throw new HouseError(`${where}: guard.height must be a height in metres, up to 3`); }
+    if (v.guard.material !== undefined) { if (typeof v.guard.material !== 'string' || !v.guard.material) throw new HouseError(`${where}: guard.material must be a material id or "#rrggbb"`); gm = v.guard.material; }
+  } else if (has(v, 'guard') && v.guard !== null && typeof v.guard !== 'boolean') throw new HouseError(`${where}: guard must be true, false or {height, material}`);
+  const guard = isObj(v.guard) ? true : has(v, 'guard') && v.guard !== null ? v.guard as boolean : kind === 'void';
   if (has(v, 'id') && v.id !== null && (typeof v.id !== 'string' || !v.id)) throw new HouseError(`${where}: id must be a non-empty string`);
   return { ...(typeof v.id === 'string' ? { id: v.id } : {}), kind, ...(r ? { rect: r } : {}), ...(points ? { points } : {}), rects, guard,
+    ...(gh !== undefined ? { guard_height: gh } : {}), ...(gm !== undefined ? { guard_material: gm } : {}),
     ...(v.name !== undefined && v.name !== null ? { name: String(v.name) } : {}), src: `${flId}.voids[${i}]` };
 }
 

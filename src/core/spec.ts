@@ -187,6 +187,8 @@ export interface Void {
   points?: P2[];           // as given: an axis-aligned outline
   rects: Rect[];           // the opening as rects
   guard: boolean;          // a balustrade along its open edges (default: a void yes, a hatch no)
+  guard_height?: number;   // its height (guard: {height, material}, e.g. from a railing component, #222); default 0.9
+  guard_material?: string; // its material; default steel
   name?: string;
   src: string;             // "upper.voids[0]"
 }

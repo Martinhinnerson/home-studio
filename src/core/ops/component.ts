@@ -7,7 +7,7 @@
 // Each op checks the whole set of definitions after the change and throws OpError with the field.
 import type { HouseDocument, Path } from '../document.ts';
 import { OpError } from '../edit-ops.ts';
-import { COMPONENT_ID, COMPONENT_LOCAL_KEYS, componentHolders, componentUses, merge, resolveComponents } from '../components.ts';
+import { COMPONENT_ID, COMPONENT_LOCAL_KEYS, componentHolders, componentUses, KIND_LOCAL_KEYS, KIND_TYPE, definitionSlot, merge, railingValue, resolveComponents, type ComponentHolder, type HolderKind, type RailingSlot } from '../components.ts';
 import { lookupStyle, OPENING_STYLES, resolveStyles, styleProblem } from '../../geom/opening-styles.ts';
 import { parseOpeningRef } from '../edit-ops.ts';
 import { uidKey, uids } from '../normalize.ts';
@@ -168,8 +168,17 @@ function del(doc: HouseDocument, lib: Library, id: unknown, detach: unknown) {
 }
 const stripLike = (e: Obj) => { const { like: _l, ...rest } = e; return rest; };
 
-/** A thing at `path` stops using its component and keeps `keys` (the component's resolved keys) under its own. */
+/** A thing at `path` stops using its component and keeps `keys` (the component's resolved keys) under its own. A
+ *  railing mapping (its path ends in `railing` or `guard`) becomes what its place takes without a component. */
 function detachThing(doc: HouseDocument, path: Path, keys: Obj) {
+  const slot = railingSlot(path, doc);
+  if (slot) {
+    const owner = path.slice(0, -1), mine = doc.get(path) as Obj;
+    const v = railingValue(slot, merge(keys, mine), doc.get(owner) as Obj);
+    doc.set(path, v.value);
+    if (v.railing_material !== undefined) doc.set([...owner, 'railing_material'], v.railing_material);
+    return;
+  }
   const item = doc.get(path) as Obj;
   for (const [k, v] of Object.entries(keys)) {
     if (k === 'size' && Array.isArray(item.size)) { const m = merge({ size: v }, { size: item.size }).size; if (JSON.stringify(m) !== JSON.stringify(item.size)) doc.set([...path, 'size'], m); continue; }
@@ -179,44 +188,103 @@ function detachThing(doc: HouseDocument, path: Path, keys: Obj) {
   doc.remove([...path, 'component']);
 }
 
-/** component.use: things (by uid, furniture, garden things and site features) follow component `id`; with id null
- *  they stop following theirs and keep its keys as their own. The things' own keys stay: they are its overrides,
- *  unless `reset: true`, which drops each of their keys the component sets (so the component's value shows). */
+/** Where a railing mapping's path is (#222): a deck's (site.features), a balcony's, a stair's or a void's; else null. */
+function railingSlot(path: Path, doc?: HouseDocument): RailingSlot | null {
+  const last = path[path.length - 1];
+  if (path[0] === 'components' && path.length === 3 && last === 'railing') return definitionSlot((doc?.get(path.slice(0, 2)) ?? {}) as Obj);
+  if (path[0] === 'site' && path[1] === 'features' && last === 'railing' && path.length === 4) return 'deck';
+  if (path[0] !== 'floors' || path.length !== 5) return null;
+  if (path[2] === 'balconies' && last === 'railing') return 'balcony';
+  if (path[2] === 'stairs' && last === 'railing') return 'stair';
+  if (path[2] === 'voids' && last === 'guard') return 'void';
+  return null;
+}
+
+/** A stair, balcony or void as "<floor>.stairs[k]" (also "site.features[k]"), its path; null when the text is no such ref. */
+function placeRef(doc: HouseDocument, ref: string): Path | null {
+  const m = /^([^.\s]+)\.(stairs|balconies|voids|features)\[(\d+)\]$/.exec(ref);
+  if (!m || (m[2] === 'features') !== (m[1] === 'site')) return null;
+  let p: Path;
+  try { p = doc.pathOf(ref); } catch { return null; }
+  return isObj(doc.get(p)) ? p : null;
+}
+
+/** The place a component.use item names (a uid, or a stair, balcony, void or site feature ref) and, for a railing
+ *  component, the railing mapping's path on it (which may not be a mapping yet). */
+function useTarget(doc: HouseDocument, ref: string, railing: boolean, holders: Map<string, ComponentHolder>): { path: Path; kind: HolderKind; slot?: RailingSlot } {
+  const hit = doc.findItem(ref);
+  const path = hit?.path ?? placeRef(doc, ref);
+  if (!path) throw new OpError(`unknown item '${ref}': a uid (furniture, devices, lamps, garden things, site features) or a place like "ground.stairs[0]", "upper.balconies[0]", "upper.voids[0]". Inspect the current revision for IDs`, 'items');
+  if (railing) {
+    const owner = doc.get(path) as Obj;
+    const slot: RailingSlot | null = path[0] === 'site' && path[1] === 'features' ? (['deck', 'terrace'].includes(owner.type) ? 'deck' : null)
+      : path[2] === 'balconies' ? 'balcony' : path[2] === 'stairs' ? 'stair' : path[2] === 'voids' ? 'void' : null;
+    if (!slot) throw new OpError(`'${ref}' has no railing (a railing component goes on a deck or terrace, a balcony, a stair or a void)`, 'items');
+    return { path: [...path, slot === 'void' ? 'guard' : 'railing'], kind: 'railing', slot };
+  }
+  const h = holders.get(pathText(path));
+  if (!h || h.kind === 'railing') throw new OpError(`'${ref}' is not furniture, a device, a lamp, a stair, a garden thing or a site feature`, 'items');
+  return { path, kind: h.kind };
+}
+
+/** component.use: things (by uid: furniture, devices, lamps, garden things and site features; stairs by
+ *  "<floor>.stairs[k]") follow component `id`; a railing component goes into the railing of a deck or terrace, a
+ *  balcony, a stair or a void (by its uid or ref). With id null they stop following theirs and keep its keys as their
+ *  own. The things' own keys stay: they are its overrides, unless `reset: true`, which drops each of their keys the
+ *  component sets (so the component's value shows). */
 function use(doc: HouseDocument, id: unknown, items: unknown, reset: unknown) {
-  if (!Array.isArray(items) || !items.length || !items.every((x) => typeof x === 'string' && x)) throw new OpError('items is a list of thing ids (uids)', 'items');
+  if (!Array.isArray(items) || !items.length || !items.every((x) => typeof x === 'string' && x)) throw new OpError('items is a list of thing ids (uids) or places ("ground.stairs[0]")', 'items');
   if (reset !== undefined && reset !== null && typeof reset !== 'boolean' && !(Array.isArray(reset) && reset.every((k) => typeof k === 'string' && k)))
     throw new OpError('reset is true, false or a list of keys to give back to the component', 'reset');
   const holders = new Map(componentHolders(doc.raw()).map((h) => [pathText(h.path), h]));
-  const paths: Path[] = [];
-  for (const uid of items as string[]) {
-    const hit = doc.findItem(uid);
-    if (!hit || !holders.has(pathText(hit.path))) throw new OpError(hit ? `'${uid}' is not furniture, a garden thing or a site feature` : `unknown item '${uid}'. Inspect the current revision for IDs`, 'items');
-    paths.push(hit.path);
-  }
   const defs = defsOf(doc, COMPONENTS);
   const { defs: resolved } = resolveComponents(defs);
   if (id === null) {
-    for (const p of paths) {
-      const item = doc.get(p) as Obj;
-      if (typeof item.component !== 'string') continue;
+    for (const ref of items as string[]) {
+      // a thing's own component; else the component of its railing
+      let t: { path: Path } | null = null;
+      try { const x = useTarget(doc, ref, false, holders); if (typeof (doc.get(x.path) as Obj).component === 'string') t = x; } catch { /* a balcony or void: only its railing */ }
+      if (!t) { try { t = useTarget(doc, ref, true, holders); } catch (e) { if (!(e instanceof OpError)) throw e; } }
+      if (!t) throw new OpError(`'${ref}' uses no component`, 'items');
+      const item = doc.get(t.path);
+      if (!isObj(item) || typeof item.component !== 'string') continue;
       const { type: _t, ...keys } = resolved[item.component] ?? {};
-      detachThing(doc, p, keys);
+      detachThing(doc, t.path, keys);
     }
     return { component: null, items };
   }
   const key = own(doc, COMPONENTS, id);
   const def = resolved[key];
   if (!def) throw new OpError(`component '${key}' is not valid: ${resolveComponents(defs).problems.join('; ')}`, 'id');
+  const railing = def.type === 'railing';
+  const targets = (items as string[]).map((ref) => useTarget(doc, ref, railing, holders));
   const out: Obj[] = [];
-  for (const [n, p] of paths.entries()) {
-    const item = doc.get(p) as Obj;
-    if (def.type !== undefined && item.type !== def.type) throw new OpError(`'${items[n]}' is a ${item.type ?? 'box'}; component '${key}' is for a ${def.type}`, 'items');
-    if (item.component !== key) doc.set([...p, 'component'], key);
-    const overrides = Object.keys(item).filter((k) => k !== 'type' && k !== 'component' && !(COMPONENT_LOCAL_KEYS as readonly string[]).includes(k) && Object.hasOwn(def, k));
+  for (const [n, tg] of targets.entries()) {
+    const p = tg.path;
+    let item = doc.get(p) as any;
+    if (tg.kind === 'thing') {
+      if (def.type !== undefined && item.type !== def.type) throw new OpError(`'${items[n]}' is a ${item.type ?? 'box'}; component '${key}' is for a ${def.type}`, 'items');
+    } else {
+      if (def.type !== undefined && def.type !== KIND_TYPE[tg.kind as Exclude<HolderKind, 'thing'>]) throw new OpError(`'${items[n]}' is a ${tg.kind}; component '${key}' is for a ${def.type}`, 'items');
+      const bad = Object.keys(def).find((k) => KIND_LOCAL_KEYS[tg.kind].includes(k));
+      if (bad) throw new OpError(`component '${key}' holds '${bad}', which is each ${tg.kind}'s own`, 'id');
+    }
+    if (railing && !isObj(item)) {
+      // no railing mapping yet: a stair keeps its side (and its railing_material, an override); a deck, balcony or void
+      // gets one (a balcony's or void's `false` is a railing now)
+      const side = tg.slot === 'stair' && ['left', 'right', 'both'].includes(item) ? item : 'both';
+      doc.set(p, tg.slot === 'stair' ? { component: key, side } : { component: key });
+      item = doc.get(p);
+    } else if (item.component !== key) doc.set([...p, 'component'], key);
+    const local = new Set<string>([...COMPONENT_LOCAL_KEYS, ...KIND_LOCAL_KEYS[tg.kind], 'type', 'component']);
+    const overrides = Object.keys(item).filter((k) => !local.has(k) && Object.hasOwn(def, k));
+    // a stair's own railing_material overrides a railing component's material
+    const owner = tg.slot === 'stair' ? doc.get(p.slice(0, -1)) as Obj : null;
+    if (owner && owner.railing_material !== undefined && def.material !== undefined) overrides.push('railing_material');
     // reset: true gives every override but size back; a list of keys gives exactly those back (size too: the thing
     // then takes the component's whole size)
     const back = reset === true ? overrides.filter((k) => k !== 'size') : Array.isArray(reset) ? overrides.filter((k) => reset.includes(k)) : [];
-    for (const k of back) doc.remove([...p, k]);
+    for (const k of back) doc.remove(k === 'railing_material' && owner ? [...p.slice(0, -1), k] : [...p, k]);
     out.push({ id: items[n], overrides: overrides.filter((k) => !back.includes(k)) });
   }
   return { component: key, items: out };
@@ -261,11 +329,11 @@ function styleUse(doc: HouseDocument, id: unknown, openings: unknown, reset: unk
 }
 
 export const COMPONENT_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
-  { op: 'component.add', fields: ['id', 'type', 'like', 'keys'], summary: 'add a reusable component (components:): keys, the keys things share (any furniture or feature keys: material, worktop, handle, units, plinth, counter, model, size, z, style, height ...), optionally type (only things of that type use it) and like (another component to start from). Not placement, name, id or HA bindings: those stay on each thing. Things use it with component: <id> (item.add/item.set component, or component.use); their own keys override it', example: '{"op":"component.add","id":"white_kitchen","type":"kitchen","keys":{"material":"white","worktop":"oak","handle":"bar","plinth":0.12}}' },
+  { op: 'component.add', fields: ['id', 'type', 'like', 'keys'], summary: 'add a reusable component (components:): keys, the keys things share (any furniture or feature keys: material, worktop, handle, units, plinth, counter, model, size, z, style, height ...; a lamp\'s kind, z, color, watts, kelvin ...; a stair\'s material, under, under_material, railing; a railing\'s style, height, material), optionally type (only things of that type use it; lamp, stair or railing for those) and like (another component to start from). Not placement, name, id or HA bindings: those stay on each thing. Things use it with component: <id> (item.add/item.set component, or component.use); their own keys override it', example: '{"op":"component.add","id":"white_kitchen","type":"kitchen","keys":{"material":"white","worktop":"oak","handle":"bar","plinth":0.12}}' },
   { op: 'component.set', fields: ['id', 'type', 'like', 'keys'], summary: 'change a component\'s type, like or keys (null removes one); every thing that uses it follows, except where it overrides that key. Returns how many things use it', example: '{"op":"component.set","id":"white_kitchen","keys":{"material":"#2f4f4f","plinth":null}}' },
   { op: 'component.rename', fields: ['id', 'to'], summary: 'rename a component; every component: and like: that names it follows', example: '{"op":"component.rename","id":"white_kitchen","to":"kitchen_fronts"}' },
   { op: 'component.delete', fields: ['id', 'detach'], summary: 'delete a component; refused while things or other components use it, unless detach: true (each keeps the component\'s keys as its own, so nothing changes in the build)', example: '{"op":"component.delete","id":"white_kitchen","detach":true}' },
-  { op: 'component.use', fields: ['id', 'items', 'reset'], summary: 'make things (uids of furniture, garden things or site features) follow component id; their own keys stay as overrides (listed in the result) unless reset: true drops the ones the component sets (except size), or reset: [keys] drops just those. id null: they stop following their component and keep its keys', example: '{"op":"component.use","id":"white_kitchen","items":["ground:kitchen:kitchen_run"],"reset":true}' },
+  { op: 'component.use', fields: ['id', 'items', 'reset'], summary: 'make things (uids of furniture, devices, lamps, garden things or site features; stairs as "ground.stairs[0]") follow component id; a railing component (type railing) goes into the railing of a deck or terrace (its uid), a balcony, a stair or a void ("upper.balconies[0]", "ground.stairs[0]", "upper.voids[0]"); their own keys stay as overrides (listed in the result) unless reset: true drops the ones the component sets (except size), or reset: [keys] drops just those. id null: they stop following their component and keep its keys', example: '{"op":"component.use","id":"white_kitchen","items":["ground:kitchen:kitchen_run"],"reset":true}' },
   { op: 'opening_style.add', fields: ['id', 'like', 'kind', 'label', 'stile', 'rail', 'bottom', 'bands', 'handle', 'strip', 'transom', 'overhead', 'frame', 'depth', 'cols', 'rows', 'mullion', 'sash', 'frame_material', 'casing', 'sill_board', 'threshold'], summary: 'add one of the house\'s own door or window styles (opening_styles:): like (a built-in or house style) or kind door|window, then its fields (door: stile, rail, bottom, bands, handle, strip, transom, overhead, frame/depth (the lining), threshold {height, depth, material}; window: frame, depth, cols, rows, mullion, sash, transom, sill_board {depth, overhang, material} or false; both: frame_material, casing {width, inside, outside, material} or false); openings use it with style: <id>', example: '{"op":"opening_style.add","id":"front","like":"glass-strip","handle":false}' },
   { op: 'opening_style.set', fields: ['id', 'like', 'kind', 'label', 'stile', 'rail', 'bottom', 'bands', 'handle', 'strip', 'transom', 'overhead', 'frame', 'depth', 'cols', 'rows', 'mullion', 'sash', 'frame_material', 'casing', 'sill_board', 'threshold'], summary: 'change fields of a house door or window style (null removes one); every opening with that style follows', example: '{"op":"opening_style.set","id":"front","bottom":0.25}' },
   { op: 'opening_style.use', fields: ['id', 'openings', 'reset'], summary: 'make openings (refs or ids) follow door or window style id (the house\'s or a built-in); an opening with a style of its own ({like, ...keys}) keeps its keys as overrides, listed in the result, unless reset: true. id null: each opening keeps its look as a style of its own', example: '{"op":"opening_style.use","id":"front","openings":["ground.walls[0].openings[1]"]}' },
@@ -290,14 +358,7 @@ export function componentCommand(doc: HouseDocument, c: ComponentCommand): Recor
 }
 
 /** Why `component` can't go on a thing of `type` in this house, or null (item.add / item.set). */
-export function componentProblem(raw: any, component: unknown, type: unknown): string | null {
-  if (typeof component !== 'string' || !component) return 'component is the id of one of the house\'s components (null removes it)';
-  const { defs } = resolveComponents(raw?.components);
-  const def = defs[component];
-  if (!def) return `no component '${component}' in this house${Object.keys(defs).length ? ` (it has ${Object.keys(defs).join(', ')})` : ' (component.add makes one)'}`;
-  if (def.type !== undefined && def.type !== (type ?? 'box')) return `component '${component}' is for a ${def.type}, not a ${type ?? 'box'}`;
-  return null;
-}
+export { componentProblem } from '../components.ts';
 
 /** One thing or opening that uses a component or style, with the keys it overrides. */
 export interface DefinitionUse { ref: string; name?: string; type?: string; path: string; overrides: string[] }
@@ -309,11 +370,19 @@ export function definitionUses(raw: any, id: string): { id: string; kind: 'compo
   const likes = (defs: Obj) => Object.entries(defs).filter(([, e]) => isObj(e) && e.like === id).map(([k]) => k);
   if (Object.hasOwn(comps, id)) {
     const ids = uids(raw), def = resolveComponents(comps).defs[id] ?? {};
-    const uses = componentHolders(raw).filter((h) => h.item.component === id).map(({ path, item }) => {
-      const sec = path[0] === 'site' ? 'site' : String(raw.floors[path[1] as number]?.id);
-      const lst = path[0] === 'site' ? String(path[1]) : String(path[2]), i = path[path.length - 1] as number;
-      const overrides = Object.keys(item).filter((k) => k !== 'type' && k !== 'component' && !(COMPONENT_LOCAL_KEYS as readonly string[]).includes(k) && Object.hasOwn(def, k));
-      return { ref: ids.get(uidKey(sec, lst, i)) ?? pathText(path), ...(item.name ? { name: String(item.name) } : {}), type: String(item.type ?? 'box'), path: `${sec}.${lst}[${i}]`, overrides };
+    const uses = componentHolders(raw).filter((h) => h.item.component === id).map(({ path, item, kind, owner }) => {
+      const local = new Set<string>([...COMPONENT_LOCAL_KEYS, ...KIND_LOCAL_KEYS[kind], 'type', 'component']);
+      if (path[0] === 'components') {   // another component's railing uses it
+        const where = `components.${path[1]}.railing`;
+        return { ref: where, type: 'railing of a component', path: where, overrides: Object.keys(item).filter((k) => !local.has(k) && Object.hasOwn(def, k)) };
+      }
+      const at = owner ?? path;
+      const sec = at[0] === 'site' ? 'site' : String(raw.floors[at[1] as number]?.id);
+      const lst = at[0] === 'site' ? String(at[1]) : String(at[2]), i = at[at.length - 1] as number;
+      const overrides = Object.keys(item).filter((k) => !local.has(k) && Object.hasOwn(def, k));
+      const place = `${sec}.${lst}[${i}]`, o = owner ? owner.reduce((x: any, k) => x?.[k], raw) : item;
+      const type = kind === 'thing' ? String(item.type ?? 'box') : kind === 'railing' ? `railing of a ${lst === 'features' ? String(o?.type ?? 'deck') : lst === 'stairs' ? 'stair' : lst === 'voids' ? 'void' : 'balcony'}` : kind;
+      return { ref: ids.get(uidKey(sec, lst, i)) ?? place, ...(o?.name ? { name: String(o.name) } : {}), type, path: owner ? `${place}.${path[path.length - 1]}` : place, overrides };
     });
     return { id, kind: 'component', uses, likes: likes(comps) };
   }

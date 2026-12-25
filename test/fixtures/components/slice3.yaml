@@ -1,0 +1,69 @@
+# yaml-language-server: $schema=../../../schema/house.schema.json
+# Components for railings, stairs, lamps and devices, and a kitchen run with drawers, tall and corner units (#222,
+# slice 3). A made-up two-storey box, 8 × 5 m: one steel railing component on the deck, the balcony, the stair and the
+# gallery void; an oak stair component; a pendant lamp component used twice (one overrides its height); a speaker
+# component on two speakers with their own entities. Public fixture; no real house.
+house: Components 3
+
+defaults:
+  outer_wall: 0.3
+  wall: 0.12
+
+site:
+  ground: lawn
+  roof: {type: gable, ridge: x, pitch: 30, overhang: 0.3, material: roof_tiles}
+  features:
+    - {type: deck, name: Deck, points: [[2, -3], [6, -3], [6, 0], [2, 0]], height: 0.45, railing: {component: steel_rail}, steps: {side: s, width: 1.2}}
+
+components:
+  steel_rail: {type: railing, style: bars, height: 1.0, material: "#2b2f33"}
+  oak_stair: {type: stair, material: oak, under: solid, under_material: white, railing: {component: steel_rail, side: right}}
+  pendant: {type: lamp, kind: pendant, z: 1.9, color: [1, 0.85, 0.6], watts: 6}
+  speaker: {type: speaker, kind: speaker, size: [0.2, 0.2, 0.35], material: black}
+  run: {type: kitchen, material: "#3d5a4a", worktop: oak, handle: bar, upper: true}
+
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+    height: 2.5
+    facade: brick
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true, openings: [{type: door, offset: 3.4, width: 0.9, door: {name: Deck door, opens: n}}]}
+      - {from: [8, 0], to: [8, 5], outer: true}
+      - {from: [8, 5], to: [0, 5], outer: true, openings: [{type: window, offset: 6.2, width: 1.0, sill: 1.1}]}
+      - {from: [0, 5], to: [0, 0], outer: true}
+    rooms:
+      - {key: living, name: Living, rects: [[0, 0, 8, 5]]}
+    stairs:
+      - {rect: [0.2, 0.6, 1.2, 4.4], up: n, rise: 2.7, steps: 15, component: oak_stair}
+    furniture:
+      - name: Kitchen run
+        type: kitchen
+        component: run
+        at: [5.2, 4.54]
+        rot: 180
+        size: [3.6, 0.62, 2.2]
+        units: [{w: 0.8, kind: corner}, 0.6, {w: 0.6, kind: drawers}, 0.6, {w: 0.4, kind: drawers, drawers: 4}, {w: 0.6, kind: tall}]
+    lamps:
+      - {entity: light.dining, component: pendant, at: [5.2, 2.5]}
+      - {entity: light.sofa, component: pendant, at: [3.0, 2.5], z: 2.1}
+    devices:
+      - {type: speaker, component: speaker, name: Speaker left, at: [2.0, 0.3], entity: media_player.left}
+      - {type: speaker, component: speaker, name: Speaker right, at: [6.0, 0.3], entity: media_player.right}
+  - id: upper
+    name: Upper floor
+    z: 2.7
+    height: 2.4
+    facade: brick
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true, openings: [{type: door, offset: 5.5, width: 0.9, door: {name: Balcony door, opens: s}}]}
+      - {from: [8, 0], to: [8, 5], outer: true}
+      - {from: [8, 5], to: [0, 5], outer: true}
+      - {from: [0, 5], to: [0, 0], outer: true}
+    rooms:
+      - {key: landing, name: Landing, rects: [[0, 0, 8, 5]]}
+    voids:
+      - {id: gallery, rect: [2.5, 2.0, 4.5, 3.5], guard: {component: steel_rail}}
+    balconies:
+      - {rect: [5.0, -1.2, 7.0, -0.15], against: n, railing: {component: steel_rail, height: 1.1}}

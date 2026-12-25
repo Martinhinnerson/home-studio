@@ -1097,7 +1097,7 @@
        "properties": {
         "rect": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "the slab [x0, y0, x1, y1] in metres"},
         "against": {"enum": ["n", "s", "e", "w"], "description": "the side of the rect that lies on the house's wall (no railing there)"},
-        "railing": {"description": "true: a 1 m glass railing on the three free sides (default); false: none; or {style, height, material} like a deck's railing (style bars is metal bars)", "oneOf": [{"type": "boolean"}, {"type": "object", "additionalProperties": false, "properties": {"style": {"enum": ["picket", "board", "panel", "mesh", "glass", "bars"]}, "height": {"type": "number"}, "material": {"type": "string"}}}]},
+        "railing": {"description": "true: a 1 m glass railing on the three free sides (default); false: none; or {style, height, material} like a deck's railing (style bars is metal bars); or {component: <railing component>, ...overrides}", "oneOf": [{"type": "boolean"}, {"type": "object", "additionalProperties": false, "properties": {"component": {"type": "string", "description": "the id of a railing component (`components:` with type: railing, #222): its style, height and material, under the keys given here"}, "style": {"enum": ["picket", "board", "panel", "mesh", "glass", "bars"]}, "height": {"type": "number"}, "material": {"type": "string"}}}]},
         "thickness": {"type": "number", "description": "the slab's (0.18); its top is 2 cm under the floor"},
         "material": {"type": "string", "description": "the slab (concrete)"},
         "name": {"type": "string"}
@@ -1132,7 +1132,7 @@
         "kind": {"enum": ["void", "hatch"], "description": "void (default, balustrade along its open edges) or hatch (no balustrade)"},
         "rect": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "[x0, y0, x1, y1], metres"},
         "points": {"type": "array", "minItems": 4, "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "outline, each edge along x or y (instead of rect)"},
-        "guard": {"type": ["boolean", "null"], "description": "a balustrade along the open edges; default true for a void, false for a hatch"}
+        "guard": {"description": "a balustrade along the open edges; default true for a void, false for a hatch; or {height, material} (0.9 m, steel by default), or {component: <railing component>} (#222: its height and material)", "anyOf": [{"type": ["boolean", "null"]}, {"type": "object", "additionalProperties": false, "properties": {"height": {"type": "number", "exclusiveMinimum": 0}, "material": {"type": "string"}, "component": {"type": "string"}}}]}
        },
        "oneOf": [{"required": ["rect"]}, {"required": ["points"]}]
       }
@@ -1145,6 +1145,7 @@
         "rect"
        ],
        "properties": {
+        "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its look (a stair: materials, under, railing; a lamp: kind, z, color, watts, light; a device: model, materials, size) under this one's own keys; never where it is, how big a stair is, or what it is bound to"},
         "rect": {
          "type": "array",
          "items": {
@@ -1210,13 +1211,8 @@
          "description": "the steps of each flight in the order walked, one entry per flight (a landing is the last step of the flight before it); their sum is the stair's steps and sets the rise per step"
         },
         "railing": {
-         "enum": [
-          "left",
-          "right",
-          "both",
-          "none"
-         ],
-         "description": "posts and a handrail along the flights' and landings' open sides: left or right as you walk up, both or none (default none)"
+         "anyOf": [{"enum": ["left", "right", "both", "none"]}, {"type": "object", "required": ["component"], "additionalProperties": false, "properties": {"component": {"type": "string", "description": "a railing component (type: railing): its material is the railing's (unless railing_material is given)"}, "side": {"enum": ["left", "right", "both", "none"], "description": "default both"}, "material": {"type": "string"}, "height": {"type": "number"}, "style": {"type": "string"}}}],
+         "description": "posts and a handrail along the flights' and landings' open sides: left or right as you walk up, both or none (default none); or {component: <railing component>, side} (#222)"
         },
         "railing_material": {
          "type": "string",
@@ -1609,6 +1605,7 @@
       "items": {
        "type": "object",
        "properties": {
+        "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its look (a stair: materials, under, railing; a lamp: kind, z, color, watts, light; a device: model, materials, size) under this one's own keys; never where it is, how big a stair is, or what it is bound to"},
         "ha": {"enum": ["none"], "description": "none: it has no Home Assistant entity or area, so completeness does not count it as missing (#318)"},
         "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
         "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
@@ -1871,6 +1868,7 @@
       "items": {
        "type": "object",
        "properties": {
+        "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its look (a stair: materials, under, railing; a lamp: kind, z, color, watts, light; a device: model, materials, size) under this one's own keys; never where it is, how big a stair is, or what it is bound to"},
         "ha": {"enum": ["none"], "description": "none: it has no Home Assistant entity or area, so completeness does not count it as missing (#318)"},
         "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
         "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
@@ -2187,13 +2185,13 @@
   },
   "components": {
    "type": "object",
-   "description": "reusable components of this house by id (#222): the keys many things share, used by furniture, garden things and site features with `component: <id>`. Change one definition and every thing that uses it follows; a thing's own keys override it. See docs/format.md, Components",
+   "description": "reusable components of this house by id (#222): the keys many things share, used by furniture, devices, lamps, stairs, garden things and site features with `component: <id>`, and by railings (a deck's, terrace's, balcony's or stair's `railing`, a void's `guard`) with `{component: <id>}`. Change one definition and every thing that uses it follows; a thing's own keys override it. See docs/format.md, Components",
    "propertyNames": {"pattern": "^[a-z0-9][a-z0-9_-]*$"},
    "additionalProperties": {
     "type": "object",
     "description": "a component: any keys of the things that use it (material, worktop, handle, units, plinth, counter, model, size, z, style, height ...). Never placement, a name, an id or Home Assistant bindings (at, rect, points, rot, name, id, entity, sensor_doors, gates, ha, area, confirmed, guessed, provenance): those are each thing's own",
     "properties": {
-     "type": {"type": "string", "description": "only things of this type may use it (kitchen, fence ...)"},
+     "type": {"type": "string", "description": "only things of this type may use it (kitchen, fence ...); lamp, stair or railing: a component for lamps, stairs or railings"},
      "like": {"type": "string", "description": "another component of this house to start from; its keys, then these"}
     }
    }
@@ -3666,6 +3664,7 @@
        "type": "object",
        "additionalProperties": false,
        "properties": {
+        "component": {"type": "string", "description": "the id of a railing component (`components:` with type: railing, #222): its style, height and material, under the keys given here"},
         "style": {
          "enum": ["picket", "board", "panel", "mesh", "glass", "bars"]
         },

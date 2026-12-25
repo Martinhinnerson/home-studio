@@ -56,7 +56,7 @@ export function addWells(floors: Floor[]): void {
   for (const f of floors) for (const v of f.voids ?? []) {
     const rects = merge(v.rects as R[]);
     const rail = v.guard ? edges(rects, [], f.walls.map((w) => w.rect as R)) : [];
-    (f.wells ??= []).push({ src: v.src, from: f.id, kind: v.kind, rects, rail, height: WELL_RAIL });
+    (f.wells ??= []).push({ src: v.src, from: f.id, kind: v.kind, rects, rail, height: v.guard_height ?? WELL_RAIL, ...(v.guard_material ? { material: v.guard_material } : {}) });
   }
   // where two openings meet (a void beside a stairwell) the edge between them is open: no balustrade there
   for (const f of floors) {

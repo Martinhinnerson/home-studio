@@ -6,6 +6,7 @@ import type { HouseDocument, Path } from '../document.ts';
 import { normalize } from '../normalize.ts';
 import { OpError, floorIndex } from '../edit-ops.ts';
 import { roomFloorArea } from '../../geom/stairwell.ts';
+import { railingComponentProblem } from '../components.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -102,7 +103,10 @@ export function voidCommand(doc: HouseDocument, c: VoidCommand, aliases: Aliases
     given.points = points;
   }
   if (given.kind != null && given.kind !== 'void' && given.kind !== 'hatch') throw new OpError('kind is void or hatch', 'kind');
-  if (given.guard != null && typeof given.guard !== 'boolean') throw new OpError('guard is true or false (null: the default, a void yes, a hatch no)', 'guard');
+  const gc = railingComponentProblem(doc.raw(), given.guard);   // guard: {component: <railing component>} (#222)
+  if (gc) throw new OpError(gc, 'guard');
+  if (gc === undefined && given.guard != null && typeof given.guard !== 'boolean' && !(isObj(given.guard) && Object.keys(given.guard).every((k) => k === 'height' || k === 'material')))
+    throw new OpError('guard is true, false, {height, material} or {component: <railing component>} (null: the default, a void yes, a hatch no)', 'guard');
   for (const f of ['id', 'name']) if (given[f] != null && (typeof given[f] !== 'string' || !(given[f] as string).trim())) throw new OpError(`${f} must be a non-empty string`, f);
   const raw = doc.raw();
   if (given.id != null && (raw.floors ?? []).some((f: any) => (f?.voids ?? []).some((v: any) => v?.id === given.id)) && c.op === 'void.add') throw new OpError(`there is a void ${given.id} already`, 'id');
@@ -140,7 +144,7 @@ export function voidCommand(doc: HouseDocument, c: VoidCommand, aliases: Aliases
 }
 
 export const VOID_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
-  { op: 'void.add', fields: ['floor', ...VOID_KEYS], summary: 'open a floor without a stair: kind void (double-height space, gallery; default) or hatch (loft hatch); rect [x0, y0, x1, y1] or points (edges along x or y). Cuts the floor\'s slab and room floors (the room below sees up); guard (default: void true, hatch false) a balustrade along its open edges, not along walls. Reports rects, rail length and the rooms\' area, open and net. Alias names it', example: '{"op":"void.add","floor":"upper","rect":[1,1,4,3.5],"as":"gallery"}' },
+  { op: 'void.add', fields: ['floor', ...VOID_KEYS], summary: 'open a floor without a stair: kind void (double-height space, gallery; default) or hatch (loft hatch); rect [x0, y0, x1, y1] or points (edges along x or y). Cuts the floor\'s slab and room floors (the room below sees up); guard (default: void true, hatch false) a balustrade along its open edges, not along walls: true, false, {height, material} or {component: <railing component>}. Reports rects, rail length and the rooms\' area, open and net. Alias names it', example: '{"op":"void.add","floor":"upper","rect":[1,1,4,3.5],"as":"gallery"}' },
   { op: 'void.set', fields: ['void', ...VOID_KEYS], summary: 'change a void (its id, "upper.voids[0]" or alias); null removes an optional key (guard: back to the default)', example: '{"op":"void.set","void":"upper.voids[0]","guard":false}' },
   { op: 'void.delete', fields: ['void'], summary: 'delete a void: the floor is closed again', example: '{"op":"void.delete","void":"upper.voids[0]"}' },
 ];

@@ -158,6 +158,6 @@ describe('void.add, void.set and void.delete', () => {
     expect(house(d.document.toString()).floors[1].wells).toBeUndefined();
     expect(() => stage([{ op: 'void.add', floor: 'upper' }])).toThrow(/rect or points/);
     expect(() => stage([{ op: 'void.set', void: 'nope', guard: true }])).toThrow(/no void/);
-    expect(() => stage([{ op: 'void.set', void: 'big', guard: 'yes' }])).toThrow(/true or false/);
+    expect(() => stage([{ op: 'void.set', void: 'big', guard: 'yes' }])).toThrow(/true, false/);
   });
 });

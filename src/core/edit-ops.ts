@@ -27,6 +27,7 @@ import { roomAt } from '../ha/match.ts';
 import { HOUSE_MODEL } from './model-spec.ts';
 import { houseModel } from './ops/model.ts';
 import { roofLevelIndex } from './roof-level.ts';
+import { componentProblem, resolveComponents } from './components.ts';
 import { len, wallRef, wallSpan, openingRef, roomLabel, floorLabel } from './human.ts';
 import modelIndex from '../../library/models/index.json';
 
@@ -1212,14 +1213,14 @@ export const LAMP_LIGHT_KEYS = ['lumens', 'lm_m', 'kelvin', 'beam', 'profile', '
 export const FACING_LAMPS = ['wall', 'lantern', 'candles'];
 /** Lamp kinds that can hold a second, lower light (`entity_down`). */
 export const TWO_LIGHT_LAMPS = ['wall', 'lantern'];
-export const LAMP_EXTRA_KEYS = ['color', 'sag', 'mesh', 'light', 'entity_down', 'aim', 'h', ...LAMP_LIGHT_KEYS] as const;
+export const LAMP_EXTRA_KEYS = ['color', 'sag', 'mesh', 'light', 'entity_down', 'aim', 'h', ...LAMP_LIGHT_KEYS, 'component'] as const;
 /** Does a lamp of this kind face a side? A strip does (`dir: out`). */
 const faces = (kind: string) => FACING_LAMPS.includes(kind) || kind === 'strip';
 export const LIGHT_TYPES = ['POINT', 'SPOT', 'AREA', 'SUN'];
 export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'slide', 'camera', 'listening'] as const;
 /** The viewer's extra keys of a device (DEVICE_KEYS in geom/furniture.ts) and its paint, which device.add and device.set pass on. */
 export const DEVICE_EXTRA_KEYS = ['presence', 'lock', 'navigate', 'tap', 'boost', 'hot_water', 'supply', 'label', 'activity', 'location', 'tilt',
-  'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging', 'fov', 'range', 'material', 'facing', 'frame', 'soft', 'metal', 'dark', 'glass'] as const;
+  'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging', 'fov', 'range', 'material', 'facing', 'frame', 'soft', 'metal', 'dark', 'glass', 'component'] as const;
 /** Extra keys whose value is an HA entity id. */
 const DEVICE_ENTITY_KEYS = ['presence', 'lock', 'tap', 'boost', 'hot_water', 'supply', 'remaining', 'status'];
 /** The furniture type a device kind is drawn as, unless it names one. */
@@ -1260,7 +1261,8 @@ const uidAt = (doc: HouseDocument, fi: number, list: string, i: number) => uids(
 
 export interface LampFields { kind?: string; at?: P2 | null; points?: number[][] | null; entity?: string | null; z?: number | null; out?: string | null; name?: string | null; watts?: number | null;
   color?: number[] | null; sag?: number | null; mesh?: false | null; light?: string | null; entity_down?: string | null; aim?: number[] | null; h?: number | null;
-  lumens?: number | null; lm_m?: number | null; kelvin?: number | null; beam?: number | null; profile?: string | [number, number][] | null; dir?: string | null }
+  lumens?: number | null; lm_m?: number | null; kelvin?: number | null; beam?: number | null; profile?: string | [number, number][] | null; dir?: string | null;
+  component?: string | null }
 
 const r3a = (p: number[]) => p.map(r3);
 
@@ -1283,10 +1285,20 @@ function lampChecks(f: LampFields) {
   if (f.name !== undefined && f.name !== null && (typeof f.name !== 'string' || !f.name.trim())) throw new OpError('name must be a non-empty string', 'name');
 }
 
+/** A lamp's or device's `component` (#222): a lamp component for a lamp, one for its type (or none) for a device. */
+function itemComponent(doc: HouseDocument, comp: unknown, type: string) {
+  if (comp === undefined || comp === null) return;
+  const why = componentProblem(doc.raw(), comp, type);
+  if (why) throw new OpError(why, 'component');
+}
+/** The keys a lamp or device takes from its component (#222), {} without one. */
+const componentKeys = (doc: HouseDocument, comp: unknown): Record<string, any> => (typeof comp === 'string' ? resolveComponents(doc.raw().components).defs[comp] ?? {} : {});
+
 export function addLamp(doc: HouseDocument, fi: number, f: LampFields & { kind?: string }) {
   lampChecks(f);
+  itemComponent(doc, f.component, 'lamp');
   const lightOnly = f.mesh === false;
-  const kind = f.kind ?? (lightOnly ? undefined : '');
+  const kind = f.kind ?? (lightOnly ? undefined : componentKeys(doc, f.component).kind ?? '');
   if (!lightOnly && !kind) throw new OpError('give a kind', 'kind');
   const pts = lightOnly || POINT_LAMPS.includes(kind!);
   if (pts && (!f.points || !f.points.length)) throw new OpError(lightOnly ? 'a light-only lamp takes points: [[x, y, z], ...]' : `a ${kind} lamp takes points: [[x, y], ...]`, 'points');
@@ -1300,7 +1312,8 @@ export function addLamp(doc: HouseDocument, fi: number, f: LampFields & { kind?:
   const e: Record<string, unknown> = {};
   if (f.entity) e.entity = f.entity;
   if (f.entity_down) e.entity_down = f.entity_down;
-  if (kind) e.kind = kind;
+  if (f.component) e.component = f.component;
+  if (kind && kind !== componentKeys(doc, f.component).kind) e.kind = kind;
   if (lightOnly) e.mesh = false;
   if (pts) e.points = f.points!.map(r3a); else e.at = rp(f.at!);
   if (f.z !== undefined && f.z !== null) e.z = r3(f.z);
@@ -1322,10 +1335,11 @@ export function setLamp(doc: HouseDocument, uid: string, f: LampFields & { dropR
   lampChecks(f);
   const { path, item } = itemIn(doc, uid, 'lamps');
   guardEntity(item.entity, f.entity, uid, f.dropRefs);
-  const kind = f.kind ?? item.kind ?? 'ceiling';
+  itemComponent(doc, f.component, 'lamp');
+  const kind = f.kind ?? item.kind ?? componentKeys(doc, f.component === undefined ? item.component : f.component).kind ?? 'ceiling';
   const next: Record<string, unknown> = { kind: f.kind, entity: f.entity, z: f.z === null ? null : f.z === undefined ? undefined : r3(f.z), out: f.out, name: f.name, watts: f.watts,
     entity_down: f.entity_down, color: f.color ? r3a(f.color) : f.color, sag: f.sag === null || f.sag === undefined ? f.sag : r3(f.sag), light: f.light, aim: f.aim ? r3a(f.aim) : f.aim,
-    h: f.h === null || f.h === undefined ? f.h : r3(f.h), mesh: f.mesh };
+    h: f.h === null || f.h === undefined ? f.h : r3(f.h), mesh: f.mesh, component: f.component };
   for (const k of LAMP_LIGHT_KEYS) next[k] = f[k];
   if (f.dir && kind !== 'strip') throw new OpError('only a strip has a dir', 'dir');
   if (kind !== 'strip' && item.dir !== undefined) next.dir = null;
@@ -1395,7 +1409,8 @@ export function addDevice(doc: HouseDocument, fi: number | 'site', f: DeviceFiel
   deviceChecks(f);
   if (f.model?.startsWith(HOUSE_MODEL)) houseModel(doc.raw(), f.model);
   const extra = cameraExtra(f.extra, f.kind);
-  const e: Record<string, unknown> = { type: f.type ?? DEVICE_TYPE[f.kind] ?? 'box', kind: f.kind };
+  const e: Record<string, unknown> = { type: f.type ?? componentKeys(doc, f.extra?.component).type ?? DEVICE_TYPE[f.kind] ?? 'box', kind: f.kind };
+  itemComponent(doc, f.extra?.component, e.type as string);
   if (f.model) e.model = f.model;
   if (f.entity) e.entity = f.entity;
   if (f.name) e.name = f.name;
@@ -1421,6 +1436,7 @@ export function setDevice(doc: HouseDocument, uid: string, f: DeviceFields & { d
   if (f.model?.startsWith(HOUSE_MODEL)) houseModel(doc.raw(), f.model);
   const { path, item } = itemIn(doc, uid, 'devices');
   guardEntity(item.entity, f.entity, uid, f.dropRefs);
+  itemComponent(doc, f.extra?.component, f.type ?? item.type ?? 'box');
   const extra = cameraExtra(f.extra, f.kind ?? item.kind);
   setKeys(doc, path, item, { type: f.type, model: f.model, kind: f.kind, entity: f.entity, name: f.name, at: f.at ? rp(f.at) : undefined, rot: f.rot, size: f.size, z: f.z === null || f.z === undefined ? f.z : r3(f.z), ...extra });
   if (path[0] === 'site') return { id: uids(doc.raw()).get(uidKey('site', 'outdoor', path[2] as number))!, from: uid };

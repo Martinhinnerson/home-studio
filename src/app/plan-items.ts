@@ -4,6 +4,7 @@ import type { Floor, Item, Stair } from '../core/spec.ts';
 import { pyRound } from '../geom/floor.ts';
 import { stairLayout } from '../geom/stair-layout.ts';
 import { railLine } from '../geom/stairwell.ts';
+import { kitchenPlanMarks } from '../geom/furniture-built-in.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { placeWellLabels } from '../geom/plan-labels.ts';
 import { t } from './i18n.ts';
@@ -21,7 +22,9 @@ function kitchenSymbol(w: number, d: number, it: Partial<Item> | undefined, isla
   const circ = (cx: number, cy: number, r: number) => `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="none"/>`;
   let out = `<rect x="0" y="0" width="${n(w)}" height="${n(d)}" rx=".02" fill="#faf9f5"/>` + rr(.03, .03, w-.06, d-.06, .015);
   const units = Math.max(1, Math.round(Number(it?.units) || w/.6));
-  if (!island) for (let k = 1; k < units && k < 40; k++) out += `<path d="M${n(k*w/units)} ${n(d-.03)}V${n(d)}" fill="none"/>`;
+  const marks = kitchenPlanMarks(w, d, it?.units);   // drawers, tall and corner units (#222); null: plain joints
+  if (marks !== null) out += marks;
+  else if (!island) for (let k = 1; k < units && k < 40; k++) out += `<path d="M${n(k*w/units)} ${n(d-.03)}V${n(d)}" fill="none"/>`;
   const sink = flag(it?.sink, !island), hob = flag(it?.hob, !island && w > 1.4);
   const cy = island ? d/2 : d*.45;
   const bw = Math.min(.5, w*.28), bh = Math.min(.4, d*.5);

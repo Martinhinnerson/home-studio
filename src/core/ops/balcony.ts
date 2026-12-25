@@ -8,6 +8,7 @@ import { normalize } from '../normalize.ts';
 import type { House, Rect } from '../spec.ts';
 import { OpError, floorIndex, parseWallRef } from '../edit-ops.ts';
 import { balconyRailing } from '../site-features.ts';
+import { railingComponentProblem } from '../components.ts';
 import { outerBox } from '../../geom/site.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -39,14 +40,16 @@ function target(doc: HouseDocument, v: unknown, aliases: Aliases): { fi: number;
   return { fi, k };
 }
 
-function check(f: Record<string, unknown>): void {
+function check(f: Record<string, unknown>, raw: any): void {
   const bad = (field: string, m: string): never => { throw new OpError(m, field); };
   if (f.rect !== undefined) {
     const r = f.rect as number[];
     if (!Array.isArray(r) || r.length !== 4 || !r.every(Number.isFinite) || !(r[2] > r[0] && r[3] > r[1])) bad('rect', 'rect is [x0, y0, x1, y1] in metres with x1 > x0 and y1 > y0');
   }
   if (f.against != null && !SIDES.includes(f.against as string)) bad('against', 'against is n, s, e or w: the side of the rect on the house\'s wall');
-  if (f.railing != null) balconyRailing(f.railing, (m) => bad('railing', m));
+  const rc = railingComponentProblem(raw, f.railing);   // railing: {component: <railing component>, ...} (#222)
+  if (rc) bad('railing', rc);
+  if (f.railing != null && rc === undefined) balconyRailing(f.railing, (m) => bad('railing', m));
   for (const k of ['thickness']) if (f[k] != null && !((f[k] as number) > 0)) bad(k, `${k} must be more than 0`);
   for (const k of ['material']) if (f[k] != null && (typeof f[k] !== 'string' || !/^(#[0-9a-fA-F]{6}|[A-Za-z][\w-]*)$/.test(f[k] as string))) bad(k, `${k} is a material id or "#rrggbb"`);
   if (f.name != null && (typeof f.name !== 'string' || !f.name.trim())) bad('name', 'name must be a non-empty string');
@@ -77,8 +80,8 @@ export function balconyCommand(doc: HouseDocument, c: BalconyCommand, aliases: A
     if (!Array.isArray(given.rect) || given.rect.length !== 4) throw new OpError('rect is [x0, y0, x1, y1] in metres', 'rect');
     given.rect = given.rect.map((v) => r3(len(v, 'rect', true)));
   }
-  check(given);
   const raw = doc.raw();
+  check(given, raw);
   if (c.op === 'balcony.add') {
     if (typeof c.floor !== 'string' || !c.floor) throw new OpError('floor must be a floor id', 'floor');
     const fi = floorIndex(raw, c.floor);
@@ -128,7 +131,7 @@ export function balconyCommand(doc: HouseDocument, c: BalconyCommand, aliases: A
 
 export const BALCONY_OPS = ['balcony.add', 'balcony.set', 'balcony.delete'];
 export const BALCONY_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
-  { op: 'balcony.add', fields: BALCONY_ADD_FIELDS, summary: 'add a balcony on an outer wall of a floor: wall ("ground.walls[3]"), offset along it from its start, width (default 2 m), depth (1.2 m), railing true|false|{style picket|board|panel|mesh|glass|bars, height, material} (a 1 m glass railing on the three free sides; default true; style bars is metal bars, material defaults to steel), thickness (0.18, a slab level with the floor), material (concrete). Or rect and against (the side on the wall). Doors to it are ordinary openings: opening.add a door in that wall. Alias names it', example: '{"op":"balcony.add","floor":"upper","wall":"upper.walls[2]","offset":1.0,"width":3.0,"depth":1.4,"as":"bal"}' },
+  { op: 'balcony.add', fields: BALCONY_ADD_FIELDS, summary: 'add a balcony on an outer wall of a floor: wall ("ground.walls[3]"), offset along it from its start, width (default 2 m), depth (1.2 m), railing true|false|{style picket|board|panel|mesh|glass|bars, height, material}|{component: <railing component>, ...overrides} (a 1 m glass railing on the three free sides; default true; style bars is metal bars, material defaults to steel), thickness (0.18, a slab level with the floor), material (concrete). Or rect and against (the side on the wall). Doors to it are ordinary openings: opening.add a door in that wall. Alias names it', example: '{"op":"balcony.add","floor":"upper","wall":"upper.walls[2]","offset":1.0,"width":3.0,"depth":1.4,"as":"bal"}' },
   { op: 'balcony.set', fields: BALCONY_SET_FIELDS, summary: 'change a balcony ("upper.balconies[0]" or alias); null removes an optional key', example: '{"op":"balcony.set","balcony":"upper.balconies[0]","railing":{"style":"bars","height":1.0,"material":"steel"}}' },
   { op: 'balcony.delete', fields: ['balcony'], summary: 'delete a balcony', example: '{"op":"balcony.delete","balcony":"upper.balconies[0]"}' },
 ];
