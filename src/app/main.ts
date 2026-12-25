@@ -181,7 +181,7 @@ const panel = new Panel($('#properties'), ed, {
   show: showInHouse,
   floor: (i) => { if (vp.site || vp.roof || vp.floor !== i) goToFloor(i); },
 });
-mountLayoutHealth(ed, $('#panel-tabs [data-tab=house]'));      // #584
+mountLayoutHealth(ed, $('#panel-tabs [data-tab=house]'), showInHouse);      // #584
 (window as any).studio = { ed, vp, tools };     // for debugging and headless checks
 new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-dims-show'))   // the plan's automatic dimensions (#434)
   .relink = (id) => { linkAgain(ed, id); setTool('dimension'); };

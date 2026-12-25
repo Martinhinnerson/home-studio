@@ -89,10 +89,10 @@ export async function renderThumbnails(houseFile: string, text: string, findings
         const shoot = (elevation: number, ground: boolean) => page.evaluate(async ({ floor, box, interior, from, elevation, ground, uids, tints }) => {
           const { vp } = (window as any).studio;
           const fi = vp.floors.findIndex((x: { id: string }) => x.id === floor);
-          if (fi < 0) return false;
-          vp.setSite(false);
-          vp.changeFloor(fi);
-          vp.setRoof(!interior);           // from outside: the house whole with its roofs; inside: the floor cut as the floor view cuts it
+          if (fi < 0 && floor !== 'site') return false;
+          vp.setSite(floor === 'site');    // the garden's findings: the whole plot
+          if (fi >= 0) vp.changeFloor(fi);
+          if (fi >= 0) vp.setRoof(!interior);           // from outside: the house whole with its roofs; inside: the floor cut as the floor view cuts it
           // the garden's ground would stand between a low camera and the house on a slope: only a terrain finding shows it
           vp.root.traverse((o: any) => { if (o.userData?.role === 'ground') o.visible = ground; });
           // vp.focusBox's fit, from the finding's own side and height: house (x, y, z) is world (x, z, -y)
@@ -138,7 +138,7 @@ export async function renderThumbnails(houseFile: string, text: string, findings
         }, { floor: f.floor, box: f.box, interior: f.interior, from: f.from ?? [-0.32, -1], elevation, ground, uids: f.uids ?? [], tints: TINTS });
         // a picture that is nearly one flat colour (the camera inside the ground or a wall) is shot again from higher up, without the ground
         let png: Buffer | null = null, sd = 0;
-        for (const [elevation, ground] of [[ELEVATION[f.detector], f.detector === 'terrain'], [60, false]] as [number, boolean][]) {
+        for (const [elevation, ground] of [[ELEVATION[f.detector], f.detector === 'terrain' || f.floor === 'site'], [60, false]] as [number, boolean][]) {
           if (!await shoot(elevation, ground)) break;
           png = await page.locator('#viewport canvas').screenshot({ type: 'png' });
           if ((sd = await spread(page, png)) >= FLAT) break;

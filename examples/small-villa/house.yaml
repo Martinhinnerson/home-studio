@@ -97,7 +97,7 @@ site:
     - {type: chair, component: garden_chair, at: [2.35, -1.25], rot: 180, name: Garden chair 2}
     - {type: chair, component: garden_chair, at: [1.45, -2.55], name: Garden chair 3}
     - {type: chair, component: garden_chair, at: [2.35, -2.55], name: Garden chair 4}
-    - {type: sofa, model: loungeSofaCorner, at: [5.35, -2.4], rot: 90, z: 0.25, size: [1.9, 1.9, 0.75], fabric: outdoor_fabric, soft: outdoor_fabric, frame: outdoor_dark, metal: outdoor_dark, name: Lounge sofa}
+    - {type: sofa, model: loungeSofaCorner, at: [5.35, -2.4], rot: 180, z: 0.25, size: [1.9, 1.9, 0.75], fabric: outdoor_fabric, soft: outdoor_fabric, frame: outdoor_dark, metal: outdoor_dark, name: Lounge sofa}
     - {type: box, component: cushion, at: [5.95, -1.35], rot: 180, z: 0.62, fabric: cushion_rust, soft: cushion_rust, frame: cushion_rust, name: Garden cushion 1}
     - {type: box, component: cushion, at: [6.15, -3.0], rot: 90, z: 0.62, fabric: "#5f7d8c", soft: "#5f7d8c", frame: "#5f7d8c", name: Garden cushion 2}
     - {type: table, model: tableCoffeeSquare, at: [4.55, -3.2], z: 0.25, size: [0.75, 0.75, 0.38], frame: timber, name: Garden coffee table}

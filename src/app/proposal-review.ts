@@ -22,6 +22,7 @@ import { readHouse, roomsOf } from '../core/recipes/common.ts';
 import { floorViolations } from '../geom/violations.ts';
 import { sha256 } from '../core/sha256.ts';
 import { plainRefusal } from './refusals.ts';
+import { groupPictures, type Pictures } from './proposal-pictures.ts';
 import { lang, msg, t, tn } from './i18n.ts';
 
 // ---- revisions -------------------------------------------------------------------------------------------------
@@ -223,6 +224,8 @@ export function proposalCard(ed: Editor, proposal: Proposal, opts: CardOptions =
   let text = '', a: Assessment | null = null, chosen: string[] = [], wanted = proposal.groups.map((g) => g.id), stage: StageResult | null = null;
   let state: State = 'open', dropOk = false, note = '', health: Staged['staged']['review']['health'] | 'pending' | 'failed' = 'pending';
   let accepted: { groups: string[]; before: string; after: string } | null = null;
+  let basis = '';                                  // the draft the assessment (and its pictures) was made on
+  let pictures: Pictures | null = null;            // #650
   let healthTimer: ReturnType<typeof setTimeout> | undefined, recheckTimer: ReturnType<typeof setTimeout> | undefined;
   const goTo = opts.goTo ?? ((s: Selection) => ed.select(s));
 
@@ -249,6 +252,7 @@ export function proposalCard(ed: Editor, proposal: Proposal, opts: CardOptions =
       if (text === accepted.before) { state = 'open'; accepted = null; note = t('Undone. You can accept it again.'); }
       else return render();
     }
+    basis = text;
     try { a = assess(text, proposal); } catch (e) { a = { revision: '', stale: true, proposal, checks: [], conflicts: [], usable: [], error: (e as Error).message }; }
     chosen = a.usable.filter((g) => wanted.includes(g));
     state = a.error || a.conflicts.length ? 'conflict' : a.stale ? 'stale' : 'open';
@@ -258,7 +262,7 @@ export function proposalCard(ed: Editor, proposal: Proposal, opts: CardOptions =
 
   const listener = (what: string) => {
     if (what !== 'doc') return;
-    if (card.dataset.mounted && !card.isConnected) { ed.off(listener); return; }
+    if (card.dataset.mounted && !card.isConnected) { ed.off(listener); pictures?.close(); return; }
     if (card.isConnected) card.dataset.mounted = '1';
     clearTimeout(recheckTimer);
     recheckTimer = setTimeout(check, 120);
@@ -323,7 +327,8 @@ export function proposalCard(ed: Editor, proposal: Proposal, opts: CardOptions =
       groupList.append(el('li', { class: ok ? '' : 'bad' },
         el('label', {}, box, el('span', {}, g.title), el('small', {}, tn(g.ops.length, '{n} edit', '{n} edits') + (g.requires.length ? ' · ' + t('needs {groups}', { groups: g.requires.join(', ') }) : ''))),
         conflict && el('div', { class: conflict.confirmed ? 'pr-bad pr-confirmed' : 'pr-bad' }, conflict.confirmed ? t('Confirmed measurement: {why}', { why: why(conflict.message) }) : t('Conflict: {why}', { why: why(conflict.message) })),
-        followed?.length ? el('small', {}, t('Followed: {list}', { list: followed.map((f) => `${f.from} → ${f.to}`).join(', ') })) : null));
+        followed?.length ? el('small', {}, t('Followed: {list}', { list: followed.map((f) => `${f.from} → ${f.to}`).join(', ') })) : null,
+        ok && a ? (pictures ??= groupPictures()).of(a.revision, basis, a.proposal, g.id, groups.length <= 4) : null));
     }
 
     const body: (Node | null)[] = [];

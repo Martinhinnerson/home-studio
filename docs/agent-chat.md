@@ -18,6 +18,11 @@ A docked chat that asks a local agent about the draft you are editing (#273–#2
   in the page, then against this server with the fake provider; neither calls a model.
 - **Review** (`src/app/proposal-review.ts`): groups are checked against the draft as it is now, and accepted groups are one
   undo step. A draft edited meanwhile marks the proposal stale and rechecks it. Accepting never saves or publishes.
+  Under each group, two small plans show the draft with what the group requires, before and after the group (#650,
+  `proposal-pictures.ts`, `proposal-pictures-logic.ts`): the same crop and scale, per floor or the plot, what is gone
+  marked in the before and what is new in the after. A group that draws nothing different (a name, a material, a Home
+  Assistant link) says what it changes instead. They are drawn when scrolled into view, one at a time and never while
+  the pointer is down, from the editor's own plan renderers, and shown as images so no text in them can become markup.
 - **Access**: loopback only, same-origin requests with a JSON body, size and time limits, no Home Assistant or publishing.
 
 ## The server (#274)

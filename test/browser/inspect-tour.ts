@@ -24,4 +24,10 @@ try {
   assert.ok(png.byteLength > 5000, `a picture, not a blank (${png.byteLength} bytes)`);
   assert.ok(t.spread >= FLAT, `not one flat colour (luminance spread ${t.spread})`);
   console.log(`inspect-tour: ok (spread ${t.spread}, ${png.byteLength} bytes)`);
+  // a finding in the garden (#651) is shot from the plot
+  const villa = resolve(import.meta.dir, '../../examples/small-villa/house.yaml'), own = (await readFile(villa, 'utf8')).replace(/(\n  outdoor:\n)/, '$1    - {type: box, id: stuck, name: Stuck crate, at: [10, 4], size: [1, 1, 1]}\n');
+  const garden = inspectHouse(loadHouse(own, { lenient: true }).house).findings.find(f => f.floor === 'site' && f.ids.includes('stuck'))!;
+  assert.ok(garden, 'a crate in the wall is found');
+  const g = (await renderThumbnails(villa, own, [garden], dir, 320)).get(garden.key);
+  assert.ok(g && g.spread >= FLAT, `the garden finding has a picture (${g?.spread})`);
 } finally { await rm(dir, { recursive: true, force: true }); }

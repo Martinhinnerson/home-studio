@@ -367,6 +367,12 @@ The new recipes only add: nothing already in the file moves, so `confirmed` meas
 Exit codes are those of `do`: 5 ambiguous (`error.candidates`), 6 impossible (the message says what is missing or in
 the way), 3 stale revision. Code calls `planRecipe` / `runRecipe` in `src/core/recipes/`.
 
+## The inspection tour: `hs tour house.yaml`
+
+Geometric faults, worst first: things floating or in each other, stairs that miss their floor, ground through a floor, holes in the envelope, blocked doors and walkways. `-o DIR` adds a picture of each. The House tab's "Worth a look" lists the medium and high ones. Leave one out with `inspect: {ignore: [...]}` or `--ignore`.
+
+The garden is checked too (`site.outdoor` and drawn hedges, fences and garden walls; findings have floor `site`, except a blocked door, which has its own floor): a thing in an outer wall or a building, two solid things in each other, something in front of an outer door, a garage door or a gate, something wholly outside `site.parcel` (only when there is one), and something that leaves less than 60 cm of a `path` or `driveway` feature. Ordinary garden overlaps are not faults: crowns over things (only the trunk is solid), planting in planting or against walls and fences, things on paving, decks and flowerbeds, a chair at a table, a thing resting on another, parasols, pergolas, a car on a drive. Not checked: the plants of `site.plantings`, retaining walls, and paths drawn only as `paving` things. Code: `src/core/inspect/garden.ts`.
+
 ## Incremental context: `inspect --since REV`
 After any edit (or another writer's change), ask for the delta instead of re-reading: `hs inspect v.yaml --since <old revision>` returns
 `{since, result:{mode:"delta", counts, added, changed(with was bounds), removed, rooms, warnings:{total,new}, truncated}}`; lists hold at most `--limit` (20).

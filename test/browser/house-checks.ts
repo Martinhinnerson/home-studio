@@ -1,5 +1,6 @@
 // The House tab's "To check" list (#580): a thing moved far off the plot and an upper floor inside the ground floor are
-// listed, and the entry of a thing selects it. And "Worth a look" (#584): the count on the tab, its list, leaving one out.
+// listed, and the entry of a thing selects it. And "Worth a look" (#584): the count on the tab, its list, leaving one out,
+// and a finding in the garden going to the plot view (#651).
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
@@ -58,6 +59,19 @@ try {
     await page.waitForFunction((n) => Number(document.querySelector('.health-count')?.textContent) === n - 1, n);
     assert.notEqual(await rows.first().getAttribute('data-health'), first);
     assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.raw.inspect.ignore), [first]);
+    // a garden thing in the house wall: its entry goes to the plot view and selects it (#651)
+    await page.evaluate(() => {
+      const { ed } = (window as any).studio;
+      ed.load(ed.doc.toString().replace(/(\n  outdoor:\n)/, '$1    - {type: box, id: stuck, name: Stuck crate, at: [10, 4], size: [1, 1, 1]}\n'), ed.source);
+    });
+    const stuck = health.locator('[data-health^="clipping:stuck:wall:"]');
+    await stuck.waitFor();
+    assert.match(await stuck.innerText(), /Stuck crate stands partly inside a wall/);
+    await stuck.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(shots, `health-garden-${width}.png`) });
+    await stuck.click();
+    await page.waitForFunction(() => { const { ed, vp } = (window as any).studio; return vp.site && ed.selection?.uid === 'stuck'; });
+    await page.screenshot({ path: join(shots, `health-garden-selected-${width}.png`) });
     assert.deepEqual(errors, []);
     await page.close();
   }

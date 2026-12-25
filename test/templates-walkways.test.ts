@@ -1,6 +1,6 @@
 // Templates start without blocked walkways (#628): every template at its defaults and at the ends of its width, depth and
 // storeys ranges gives no layout finding (blocked door, no free walkway inside an opening) from check or tour. The
-// mechanics, not the positions: furniture keeps off the doors' and openings' clearance zones.
+// mechanics, not the positions: furniture keeps off the doors' and openings' clearance zones, garden things off the house.
 import { expect, test } from 'bun:test';
 import { loadHouse } from '../src/core/index.ts';
 import { planHouse, templates } from '../src/core/templates.ts';
@@ -18,7 +18,7 @@ for (const t of templates()) {
     test(`${t.id} ${JSON.stringify(params)}: no blocked doors or walkways`, () => {
       const { house } = loadHouse(planHouse(t.id, params).text);
       expect(layoutFindings(house, { nominal }).map((f) => `${f.reason} [${f.ref}]`)).toEqual([]);
-      const tour = inspectHouse(house, { nominal }).findings.filter((f) => f.detector === 'walkway' || f.detector === 'doors');
+      const tour = inspectHouse(house, { nominal }).findings.filter((f) => f.detector === 'walkway' || f.detector === 'doors' || f.floor === 'site');   // and nothing in the garden (#651)
       expect(tour.map((f) => `${f.reason} [${f.ref}]`)).toEqual([]);
     });
   }

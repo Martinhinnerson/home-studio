@@ -601,8 +601,9 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
     hedge(x0 + 0.3, doorX - 0.9, 'Hedge west');
     hedge(doorX + 0.9, def.garage ? gx0 - 0.5 : x1 - 0.3, def.garage ? 'Hedge middle' : 'Hedge east');
     if (def.garage) hedge(gx0 + gw + 0.5, x1 - 0.3, 'Hedge east');
-    od({ type: 'tree', at: [r2(x0 + 3), r2(y0 + 4)], r: 1.8, trunk: 1.8, name: 'Tree' });
-    od({ type: 'tree', shape: 'birch', at: [r2(x1 - 3), r2(y0 + 5)], r: 1.2, name: 'Birch' });
+    // a squeezed plot's trees still stand clear of the house and its doors
+    od({ type: 'tree', at: [r2(x0 + 3), r2(Math.min(y0 + 4, -2.5))], r: 1.8, trunk: 1.8, name: 'Tree' });
+    od({ type: 'tree', shape: 'birch', at: [r2(x1 - 3), r2(Math.min(y0 + 5, -2.5))], r: 1.2, name: 'Birch' });
     if (frontDepth >= 7) od({ type: 'tree', shape: 'conifer', at: [r2(x0 + 2.5), r2(y1 - 3)], r: 1.0, name: 'Spruce' });
     site.push('  outdoor:', ...out);
 

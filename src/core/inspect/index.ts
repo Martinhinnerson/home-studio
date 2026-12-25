@@ -9,6 +9,7 @@ import { stairFindings } from './stairs.ts';
 import { terrainFindings } from './terrain.ts';
 import { surfaceFindings } from './surfaces.ts';
 import { layoutFindings } from './layout.ts';
+import { gardenFindings } from './garden.ts';
 import type { Detector, Finding } from './types.ts';
 
 export type { Finding, Detector, InspectSeverity, Box3 } from './types.ts';
@@ -48,7 +49,7 @@ export function inspectHouse(house: House, opts: InspectOptions = {}): InspectRe
   // a thing through a wall is one finding (placement), not also its clipping into that wall
   const through = new Set(layout.filter(f => f.detector === 'placement' && f.ids.length === 2).map(f => f.ids.join('|')));
   const items = itemFindings(house, { ...opts, nominal: opts.nominal ?? nominalSize }).filter(f => !(f.detector === 'clipping' && through.has(f.ids.join('|'))));
-  const all = [...items, ...stairFindings(house), ...terrainFindings(house), ...surfaceFindings(house), ...layout];
+  const all = [...items, ...stairFindings(house), ...terrainFindings(house), ...surfaceFindings(house), ...layout, ...gardenFindings(house, { ...opts, nominal: opts.nominal ?? nominalSize })];
   const seen = new Set<string>();
   const unique = all.filter(f => !seen.has(f.key) && !!seen.add(f.key));
   const skip = new Set(opts.ignore ?? []);

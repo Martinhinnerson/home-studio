@@ -45,6 +45,15 @@ async function mount(page: Page, input: Record<string, unknown>, width: number):
 }
 const state = (page: Page) => page.evaluate(() => (document.querySelector('.proposal-card') as HTMLElement).dataset.state);
 const doc = (page: Page) => page.evaluate(() => (window as any).studio.ed.doc.toString() as string);
+// #650: a group's pictures are drawn once they are in view
+async function pictureOf(page: Page, group: string): Promise<{ state: string; before: string; after: string; ms: number }> {
+  const el = page.locator(`.pr-pics[data-group=${group}]`);
+  await el.scrollIntoViewIfNeeded();
+  await page.waitForFunction((g) => !['waiting', undefined].includes((document.querySelector(`.pr-pics[data-group=${g}]`) as HTMLElement)?.dataset.state), group);
+  return el.evaluate((e: HTMLElement) => ({ state: e.dataset.state!, ms: Number(e.dataset.ms ?? 0),
+    before: e.querySelector<HTMLImageElement>('img[data-side=before]')?.src ?? '', after: e.querySelector<HTMLImageElement>('img[data-side=after]')?.src ?? '' }));
+}
+const svg = (src: string) => decodeURIComponent(src.slice(src.indexOf(',') + 1));
 const waitState = (page: Page, s: string) => page.waitForFunction((s) => (document.querySelector('.proposal-card') as HTMLElement)?.dataset.state === s, s);
 
 try {
@@ -59,6 +68,27 @@ try {
     await mount(page, { title: 'Make room around the sofa', reason: 'The table overlaps the sofa.', by: 'agent', groups: GROUPS }, dock);
     const card = page.locator('.proposal-card');
     assert.equal(await state(page), 'open');
+    // a picture per group that moves something; the one that only unlinks an area says so instead
+    const sofa = await pictureOf(page, 'sofa');
+    assert.equal(sofa.state, 'drawn');
+    assert.match(svg(sofa.before), /#c62828/);
+    assert.match(svg(sofa.after), /#12804a/);
+    const view = /viewBox="[^"]+"/;
+    assert.equal(svg(sofa.before).match(view)![0], svg(sofa.after).match(view)![0]);
+    console.log(`proposal-review: a picture pair took ${sofa.ms} ms at ${width}`);
+    const pics = card.locator('.pr-pics[data-group=sofa] img');
+    await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('img.pr-pic')].every((i) => i.complete && i.naturalWidth > 0));
+    assert.match((await pics.first().getAttribute('alt'))!, /before.*sofa/i);
+    const [one, two] = [await pics.nth(0).boundingBox(), await pics.nth(1).boundingBox()];
+    assert.ok(Math.abs(two!.y - one!.y) < 2 && two!.x >= one!.x + one!.width && one!.width > 140, 'side by side, a phone too');
+    assert.equal((await pictureOf(page, 'area')).state, 'none');
+    assert.match(await card.locator('.pr-pics[data-group=area]').innerText(), /Nothing to see on the plan.*living/s);
+    assert.equal((await pictureOf(page, 'turn')).state, 'drawn');
+    await card.locator('.pr-pics[data-group=sofa]').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(shots, `pictures-${width}.png`) });
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+    await page.screenshot({ path: join(shots, `pictures-dark-${width}.png`) });
+    await page.evaluate(() => { delete document.documentElement.dataset.theme; });
     assert.match(await card.innerText(), /Make room around the sofa[\s\S]*The table overlaps the sofa/);
     assert.equal(await card.locator('.pr-groups input').count(), 4);
     assert.match(await card.locator('.pr-groups').innerText(), /needs table/);
@@ -90,6 +120,10 @@ try {
     await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.moveItem('far-chair', [11, 7])));
     await waitState(page, 'stale');
     assert.match(await card.locator('.pr-status').innerText(), /Rechecked/);
+    // the pictures follow the draft: with the sofa moved by hand, its "before" is another one
+    await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.moveItem('sofa', [4, 4])));
+    await page.waitForFunction((was) => { const i = document.querySelector<HTMLImageElement>('.pr-pics[data-group=sofa] img[data-side=before]'); document.querySelector('.pr-pics[data-group=sofa]')?.scrollIntoView(); return !!i && i.src !== was; }, sofa.before);
+    await page.evaluate(() => (window as any).studio.ed.undo());
     // the table goes: its groups conflict, the sofa can still be accepted
     await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.remove(['floors', 0, 'furniture', 1])));
     await waitState(page, 'conflict');
@@ -126,7 +160,9 @@ try {
 
     // reject leaves the draft alone; model text is never markup
     await mount(page, { title: '<img src=x onerror="window.pwned=1">Tidy', reason: '<b>bold</b>', groups: [{ id: 'a', title: '<script>window.pwned=2</script>', ops: [{ op: 'move', id: 'sofa', at: [2, 3] }] }] }, dock);
-    assert.equal(await page.locator('.proposal-card img, .proposal-card b, .proposal-card script').count(), 0);
+    const hostile = await pictureOf(page, 'a');
+    assert.doesNotMatch(svg(hostile.before) + svg(hostile.after), /<script|onerror/);
+    assert.equal(await page.locator('.proposal-card img:not(.pr-pic), .proposal-card b, .proposal-card script').count(), 0);
     assert.match(await page.locator('.proposal-card h3').innerText(), /<img src=x/);
     await page.locator('.pr-reject').click();
     await waitState(page, 'rejected');
