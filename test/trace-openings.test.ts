@@ -9,6 +9,8 @@ import { applyCommands, type EditCommand } from '../src/app/commands.ts';
 import { runCapture } from '../src/cli/capture.ts';
 import { allOps, type Suggestion } from '../src/core/capture-suggest.ts';
 import { HouseDocument } from '../src/core/document.ts';
+import { assetRefs } from '../src/io/asset-inventory.ts';
+import { referencedFiles } from '../src/io/project-deps.ts';
 import { openingsThatDoNotFit } from '../src/core/trace-fit.ts';
 import { openingWord, tracePlan } from '../src/core/trace-plan.ts';
 import { lookAtGap, type InkGrid } from '../src/core/trace-openings.ts';
@@ -140,6 +142,7 @@ test('capture trace: openings in the JSON and the text, left out by id, with the
   const text = (await run(house, 'trace')).out;
   expect(text).toContain('16 opening(s) in them, 16 kept');
   expect(text).toMatch(/\+ c\d+ +door .* wide in c\d+, middle .*, hinge (start|end), opens [nsew], confidence 0\.92 \(clear\)/);
+  expect(text).toMatch(/\+ c\d+ +door .*, hinge and side not read, confidence/);   // a door the picture gives no swing says so (#396)
   const door = openings.find((o) => o.data.swing)!, host = walls.find((w) => w.id === door.data.on)!;
   const without = JSON.parse((await run(house, 'trace', '--json', '--skip', door.id)).out);
   expect(without.suggestions.filter((s: any) => s.kept).length).toBe(listed.suggestions.length - 1);
@@ -150,7 +153,12 @@ test('capture trace: openings in the JSON and the text, left out by id, with the
   expect(written.code).toBe(0);
   const done = await run(house, 'adopt', '--alt', 'trace-main');
   expect(done.code).toBe(0);
-  const after = parse(readFileSync(house, 'utf8')).floors[0].walls as any[];
+  // the traced marks name the picture as their source: a note, not a file the house needs (#396)
+  const added = parse(readFileSync(house, 'utf8'));
+  expect(added.floors[0].walls[0].provenance.length.source).toBe('plan.png');
+  expect(assetRefs(added).map((r) => r.value)).toEqual(['references/plan.png']);
+  expect(referencedFiles(added).map((r) => r.path)).toEqual(['references/plan.png']);
+  const after = added.floors[0].walls as any[];
   expect([after.length, after.flatMap((w) => w.openings ?? []).length]).toEqual([walls.length, 15]);
   // the wall of the door left out is whole where it was
   expect(after.length).toBe(walls.length);

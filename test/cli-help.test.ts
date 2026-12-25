@@ -53,6 +53,13 @@ test('help <command> and <command> --help are about that command', async () => {
   expect(run('help', 'edit', 'wall').out).toContain('wall.add');
 }, 60000);
 
+test('help with an edit op says where it belongs and shows it', () => {
+  const r = run('help', 'underlay.set');
+  expect(r.code).toBe(0);
+  expect(r.out).toContain('home-studio edit --help underlay.set');
+  expect(r.out).toContain('underlay.set {floor, image');
+});
+
 test('an unknown command suggests near ones', () => {
   for (const a of [['chekc', 'house.yaml'], ['help', 'chekc'], ['chekc']]) {
     const r = run(...a);

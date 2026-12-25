@@ -183,7 +183,7 @@ export async function runCapture(argv: string[]): Promise<number> {
       const row = (x: (typeof all)[number]) => {
         const sure = `confidence ${x.confidence}`, mark = `  ${kept.has(x) ? '+' : '-'} ${x.id.padEnd(4)}`, D = x.data;
         if (x.kind === 'wall') return `${mark} ${JSON.stringify(D.from)} to ${JSON.stringify(D.to)}, ${lenRaw(x.dims[0]!.value)} long, ${lenRaw(D.thickness ?? 0)} thick, ${sure}`;
-        const swing = D.swing ? `, hinge ${D.swing.hinge}, opens ${D.swing.opens}` : '';
+        const swing = D.swing ? `, hinge ${D.swing.hinge}, opens ${D.swing.opens}` : D.kind === 'door' && D.style !== 'patio' && D.style !== 'bypass' ? ', hinge and side not read' : '';
         return `${mark} ${D.kind} ${lenRaw(x.dims[0]!.value)} wide in ${D.on}, middle ${lenRaw(D.centre)} along it${swing}, ${sure} (${openingWord(x.confidence)})`;
       };
       const facts = `${walls.length} wall(s) traced from ${set.file} on floor ${set.floor}, ${walls.filter((x) => kept.has(x)).length} kept (+)` + (set.trace.existing ? `; ${set.trace.existing} already in the house` : '')

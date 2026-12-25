@@ -1,23 +1,25 @@
 import { parseArgs } from 'node:util';
 import { dirname, join, resolve, sep } from 'node:path';
-import { realpath, readFile, writeFile, access } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { realpath, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { parse as parseYaml } from 'yaml';
 
 import { planBounds } from '../app/plan.ts';
 import { loadHouse } from '../core/index.ts';
-import { pathOf } from '../geom/furniture-library.ts';
 import { DEFAULT_LAYERS, LAYERS, findFont, floorHasFocus, focusBox3, focusRect, itemRect, planPreview, rasterise, sitePreview, type Layer, type PlanResult } from './render-plan.ts';
 import { DEFAULT_MARK_KINDS, DEFAULT_MAX_MARKS, MARK_KINDS, SITE_MARK_KINDS, idMap, markPlan, markSite, siteIdMap, type MarkKind } from './render-marks.ts';
 import { ISO_MARK_KINDS, idMapInPage, isoColours, isoTargets, markIso, seenInPage } from './render-iso-marks.ts';
 import { collisionFrame, markCollisions } from './render-collisions.ts';
 import { elevationPreview } from './render-elevation.ts';
 import { idColour, type MarkLegend } from './marks.ts';
+import { exists, modelReader, needModels } from './model-files.ts';
+import { SHOT_KINDS } from './card-states.ts';
+import { WEATHERS } from '../app/render-sim.ts';
+import { LAYER_IDS } from '../core/views.ts';
 import { PROFILES, profileName } from '../viewer/profiles.ts';
-import type { Floor, Rect, Side } from '../core/spec.ts';
+import type { Rect, Side } from '../core/spec.ts';
+import type { TwinLayer } from '../viewer/contract.ts';
 
-const LIBRARY = resolve(dirname(fileURLToPath(import.meta.url)), '../../library');
 const help = `home-studio preview house.yaml --out FILE [--floor ID] [--focus ID] [--view iso|plan] [--fast] [--pixels N] [--layers LIST]
   iso (default): one floor from the built scene in a fixed camera, no app chrome; FILE is .png (needs Chrome).
   --floor all (iso): the whole house from outside, with its roofs, like the editor's Outside view
@@ -38,9 +40,13 @@ const help = `home-studio preview house.yaml --out FILE [--floor ID] [--focus ID
   --collisions (plan; implied view) highlight and number only what overlaps or blocks something (overlap, door swing,
     walkway, inside a wall: the tour's findings, without those in inspect.ignore); the legend lists each pair and its size
   --xray (3D) walls and roofs see-through; with --marks, what is behind them counts as seen
+  --states FILE the dashboard card as it would look with these made-up Home Assistant states (needs Chrome; never contacts
+    Home Assistant). FILE is a scenario file (YAML or JSON): {states: {light.hall: on, cover.blind: {state: open,
+    attributes: {current_position: 50}}}, date: YYYY-MM-DD, start: "22:00", weather: ${WEATHERS.join('|')}}; the rest is off or closed
+    --shot [NAME=]WHAT one picture each, all from one browser start: ${SHOT_KINDS}
+      several: --out is a folder (NAME.png each); one, or --floor / --focus: --out is a .png
+    --layers ${LAYER_IDS.join(',')} (default lighting)   --profile default studio, as the card   --width, --fast
 Prints one JSON line: size, extent/bounds in metres, and items omitted or drawn approximately (plan) or missing models (iso).`;
-
-async function exists(p: string) { try { await access(p); return true; } catch { return false; } }
 
 const sha = (data: string | Uint8Array) => createHash('sha256').update(data).digest('base64url');
 const revisionOf = sha;   // the revision inspect and edit --expect use
@@ -61,8 +67,38 @@ async function fresh(files: (string | undefined)[]) {
   if (new Set(named).size !== named.length) throw Error('The image, ID map and legend need different files');
   for (const f of named) if (await exists(f)) throw Error(`EEXIST: file already exists: ${f}`);
 }
-const modelReader = (dir: string) => async (p: string) =>
-  new Uint8Array(await readFile(p.startsWith('library:') ? join(LIBRARY, p.slice(8)) : resolve(dir, p)));
+
+/** `--states`: the card's own viewer on made-up states (card-shots.ts). */
+async function cardPreview(v: Record<string, any>, positionals: string[], emit: (summary: object) => void, signal?: AbortSignal) {
+  const t0 = performance.now(), takes = ['states', 'shot', 'out', 'floor', 'focus', 'layers', 'profile', 'width', 'fast', 'json'];
+  const other = Object.keys(v).find(k => !takes.includes(k) && !(k === 'view' && v.view === 'iso'));
+  if (other) throw Error(`--states shows the card: it takes no --${other}`);
+  if (!v.out || positionals.length !== 1) throw Error(help);
+  if ([v.shot, v.floor, v.focus].filter(x => x !== undefined).length > 1) throw Error('Use one of --shot, --floor and --focus');
+  const single = v.out.toLowerCase().endsWith('.png');
+  if (!single && /\.(svg|jpe?g|webp|gif)$/i.test(v.out)) throw Error('--states makes .png pictures: --out FILE.png, or a folder');
+  if (single && v.shot?.length > 1) throw Error('Several --shot need --out FOLDER, not a .png');
+  const profile = profileName(v.profile ?? 'studio');
+  if (!profile) throw Error('--profile is draft, studio or presentation');
+  const layers = v.layers?.split(',').filter(Boolean) as TwinLayer[] | undefined, bad = layers?.find(l => !LAYER_IDS.includes(l));
+  if (bad) throw Error(`Unknown card layer '${bad}'. With --states: ${LAYER_IDS.join(', ')}`);
+  const width = Math.round(Number(v.width ?? (v.fast ? 720 : 1280))), height = Math.round(width * 0.75);
+  if (!(width >= 200 && width <= 4000)) throw Error('--width is 200 to 4000 px');
+  const { buildCard, cardWorld, drawCard, freshFiles, parseShot, writeNew } = await import('./card-shots.ts');
+  const card = await buildCard(await realpath(positionals[0]!)), world = await cardWorld(card, v.states);
+  const floors = [...card.house.floors].sort((a, b) => a.z - b.z), first = (floors.find(f => f.z >= 0) ?? floors.at(-1))?.id;
+  const specs: string[] = v.shot ?? [v.focus ? `item:${v.focus}` : v.floor === 'all' || v.floor === 'outdoor' ? v.floor : `floor:${v.floor ?? first}`];
+  const shots = specs.map(s => parseShot(s, card.house, card.twin, width / height));
+  const files = shots.map(s => single ? v.out as string : join(v.out, `${s.name}.png`));
+  await freshFiles(files);
+  const drawn = await drawCard(card, world, shots, { width, height, profile, layers, signal });
+  await writeNew(drawn.map((d, i) => ({ path: files[i]!, data: d.png })));
+  if (world.unknown.length) console.error(`preview: not in this house, so not shown: ${world.unknown.join(', ')}`);
+  emit({ view: 'card', width, height, profile, simulated: true,
+    shots: drawn.map(({ shot, png, settled }, i) => ({ name: shot.name, of: shot.of, file: files[i], bytes: png.byteLength, floor: shot.floor, ...(shot.camera ? { camera: shot.camera } : {}), layers: shot.layers ?? layers ?? ['lighting'], ...(settled ? {} : { settled }) })),
+    states: { file: v.states, date: world.date, time: world.time, weather: world.weather, set: world.set, unknown: world.unknown, ignored: world.ignored },
+    ms: Math.round(performance.now() - t0), warnings: card.warnings.slice(0, 3) });
+}
 
 /** `signal` (3D view): abort closes this call's Chrome and rejects. The caller then handles SIGINT and SIGTERM itself. */
 export async function runPreview(args: string[], emit: (summary: object) => void = (o) => console.log(JSON.stringify(o)), signal?: AbortSignal) {
@@ -72,8 +108,11 @@ export async function runPreview(args: string[], emit: (summary: object) => void
     pixels: { type: 'string' }, layers: { type: 'string' }, width: { type: 'string' },
     marks: { type: 'boolean' }, 'mark-kinds': { type: 'string' }, 'max-marks': { type: 'string' }, legend: { type: 'string' },
     idmap: { type: 'string' }, profile: { type: 'string' }, bounds: { type: 'string' }, wall: { type: 'string' }, side: { type: 'string' },
+    states: { type: 'string' }, shot: { type: 'string', multiple: true }, json: { type: 'boolean' },
   } });
   if (values.help) return console.log(help);
+  if (values.states !== undefined) return cardPreview(values, positionals, emit, signal);
+  if (values.shot) throw Error('--shot needs --states FILE');
   const out = values.out?.toLowerCase() ?? '';
   values.view ??= values.collisions ? 'plan' : 'iso';
   if (values.collisions) {
@@ -235,15 +274,7 @@ export async function runPreview(args: string[], emit: (summary: object) => void
   if (values.focus && !item && ['motion', 'leaks', 'power'].some(k => values.focus!.startsWith(`${f.id}.${k}[`))) {
     throw Error('Sensor references need --view plan');
   }
-  // A model file that is not there would fail the whole build: name them first.
-  const missingModels: string[] = [];
-  for (const i of [...f.furniture, ...f.devices]) {
-    if (!i.model || i.model.startsWith('house:')) continue;          // drawn from the house file itself (#418)
-    const g = pathOf(i.model).glb;
-    const file = g.startsWith('library:') ? join(LIBRARY, g.slice(8)) : resolve(dirname(input), g);
-    if (!await exists(file)) missingModels.push(`${i.uid}: ${i.model}`);
-  }
-  if (missingModels.length) throw Error('Missing models (the scene cannot be built): ' + missingModels.join('; '));
+  await needModels([f], dirname(input));
   const font = values.marks ? findFont() : undefined;
   if (values.marks && !font) throw Error('No font for the mark numbers (set HOME_STUDIO_FONT)');
   const targets = values.marks ? isoTargets(f, parseYaml(text), kinds) : [];
@@ -348,7 +379,7 @@ export async function runPreview(args: string[], emit: (summary: object) => void
         ...(marked ? { revision: revisionOf(text), legend: legendFile, marks: marked.marks, unlabelled: marked.unlabelled, hidden: marked.hidden } : {}),
         ...(map ? { revision: revisionOf(text), legend: legendFile, idmap: { file: map.file, width: map.width, height: map.height, bytes: map.bytes, colours: Object.keys(map.colours).length } } : {}),
         ...(values.xray ? { xray: true } : {}),
-        missingModels, profile: prof.name, shadows: look.shadows, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0, 3) });
+        missingModels: [], profile: prof.name, shadows: look.shadows, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0, 3) });
     } finally { signal?.removeEventListener('abort', close); await close(); }
   } finally { server.stop(true); }
 }

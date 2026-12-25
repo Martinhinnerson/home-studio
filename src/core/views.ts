@@ -9,7 +9,8 @@ export interface WalkPath { id: string; name: string; duration: number; views?: 
 
 /** Seconds per leg when a path names no duration. */
 export const DEFAULT_LEG_SECONDS = 3;
-const LAYER_IDS = ['lighting', 'temperature', 'availability', 'problems'];
+/** The card's layers (viewer/layers.ts TWIN_LAYERS). */
+export const LAYER_IDS: readonly string[] = ['lighting', 'temperature', 'availability', 'problems'];
 /** The longest travel or pause a view can ask of the editor's tour (#404). */
 const MAX_VIEW_SECONDS = 60;
 

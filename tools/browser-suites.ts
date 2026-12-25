@@ -107,6 +107,7 @@ export const SUITES: Suite[] = [
   { name: 'wall-trim', script: 'wall-trim', secs: 15, paths: ['src/app/{tool-wall-edit,room-choices,room-ask,selection-bar,panel,main,tool-base,option-bar,tool-input}.ts', 'src/core/ops/wall-edit.ts', 'test/browser/wall-trim.ts'] },
   { name: 'repeat-row', script: 'repeat-row', secs: 3, paths: ['src/app/tool-repeat.ts', 'src/app/tool-move.ts', 'src/app/tool-ui.ts', 'src/app/tool-base.ts'] },
   { name: 'preview-marks', script: 'preview-marks', secs: 8, paths: ['src/cli/{preview,render-marks,render-iso-marks,marks}.ts', 'src/app/{viewport,cutaway,three-scene,xray}.ts', 'test/browser/preview-marks.ts'] },
+  { name: 'card-shots', script: 'card-shots', secs: 20, limit: 300, paths: ['src/cli/{card-shots,card-states,model-files,preview,notes}.ts', 'src/app/render-sim.ts', 'src/viewer/{core,index,contract,layers}.ts', 'test/browser/card-shots.ts', 'test/fixtures/coverings/**'] },
   { name: 'inspect-tour', script: 'inspect-tour', secs: 6, paths: ['src/cli/tour.ts', 'src/core/inspect/**', 'test/browser/inspect-tour.ts'] },
   { name: 'mcp-preview', script: 'mcp-preview', secs: 20, paths: ['src/cli/mcp/**', 'src/cli/{preview,chrome}.ts', 'test/browser/mcp-preview.ts'] },
   { name: 'pathpick', script: 'pathpick', secs: 8, paths: ['src/app/tools.ts', 'src/app/tool-site.ts', 'src/app/site-pick.ts', 'test/browser/pathpick.ts'] },

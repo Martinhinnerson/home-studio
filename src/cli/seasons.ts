@@ -27,7 +27,7 @@ clock (--tz, default longitude/15). Each tile: "Simulated: … — not observed 
 export interface SeasonTile { season: SeasonName; date: string; label: string; facades: Record<string, number>; camera: unknown; info: any }
 
 /** The UTC offset (minutes) and a browser time zone for a zone: IANA names as they are, whole hours as Etc/GMT∓N. */
-function browserZone(tz: Zone): string | undefined {
+export function browserZone(tz: Zone): string | undefined {
   if (typeof tz === 'string') return tz;
   return Number.isInteger(tz) ? (tz === 0 ? 'UTC' : `Etc/GMT${tz > 0 ? '-' : '+'}${Math.abs(tz)}`) : undefined;
 }

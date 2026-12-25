@@ -106,8 +106,8 @@ export function houseArg(arg: string): string {
   return isDir(arg) && isProjectFolder(arg) ? openProject(arg).housePath : arg;
 }
 
-/** CLI arguments with each project folder replaced by its house file, except the value of --out/--to/--dir. */
-export const houseArgs = (argv: string[]): string[] => argv.map((a, i) => (i > 0 && /^--(out|to|dir)$/.test(argv[i - 1]) ? a : houseArg(a)));
+/** CLI arguments with each project folder replaced by its house file, except the value of --out/--to/--dir/--shots. */
+export const houseArgs = (argv: string[]): string[] => argv.map((a, i) => (i > 0 && /^--(out|to|dir|shots)$/.test(argv[i - 1]) ? a : houseArg(a)));
 
 // Private sidecar names wherever they appear (loose houses keep several beside each other in one folder): PRIVATE_FILE/DIR.
 

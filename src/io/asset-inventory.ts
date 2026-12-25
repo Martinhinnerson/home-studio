@@ -19,7 +19,7 @@ export function assetRefs(raw: unknown): AssetRef[] {
       if (LIB_RE.test(v)) out.push({ path, at, value: v, file: null, lib: v.replace(/^library:/i, 'lib:') });
       else if (ASSET_EXT.test(v) && !NOT_FILE.test(v)) out.push({ path, at, value: v, file: cleanPath(v), lib: null });
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, [...path, i]));
-    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (path.length || k !== 'models') walk(x, [...path, k]);   // models: is data only (#418)
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if ((path.length || k !== 'models') && k !== 'provenance') walk(x, [...path, k]);   // models: is data only (#418); provenance source is free text
   };
   walk(raw, []);
   return out;

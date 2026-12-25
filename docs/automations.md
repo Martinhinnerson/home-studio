@@ -101,6 +101,9 @@ expect:
   - {after: "18:00", by: "18:10", notify: guest, not: true}            # notify.* or persistent_notification
 ```
 
+The same file draws the dashboard card with its `states` (`preview --states`, [agent guide](agent-guide.md)); there a
+state may be `{state: on, attributes: {brightness: 90}}`, of which the simulator uses the state.
+
 Built-ins come from the house's bindings: `arrival` (an hour after the site's sunset: home, the entrance door, motion;
 the entrance light comes on), `bedtime` (lights outside bedrooms off by 23:30), `door-left-open` and `device-loss`
 (a notification within 15 minutes), `leak` (a notification, and a bound valve closes), `outage` (light, switch,

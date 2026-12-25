@@ -100,6 +100,7 @@
     "test:certainty": "bun test/browser/certainty.ts",
     "test:voids": "bun test/browser/voids.ts",
     "test:repeat-row": "bun test/browser/repeat-row.ts",
+    "test:card-shots": "bun test/browser/card-shots.ts",
     "test:preview-marks": "bun test/browser/preview-marks.ts",
     "test:mcp-preview": "bun test/browser/mcp-preview.ts",
     "test:roof-level": "bun test/browser/roof-level.ts",

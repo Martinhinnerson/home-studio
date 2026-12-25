@@ -57,3 +57,23 @@ test('Home Assistant to-do notes: only get_items and update_item, with the machi
   expect((await run(['list', '--todo', 'todo.house_model'], { ha: null })).code).toBe(1);
   expect((await run(['list', '--todo', 'light.x'], deps)).code).toBe(2);
 });
+
+test('list --shots: a picture per register wish, never without a house or a register', async () => {
+  const d = temp(), reg = join(d, 'register.json'), asked: any[] = [];
+  const draw = async (wishes: any[], o: any) => { asked.push([wishes.map((w) => w.n), o]); return wishes.map((w, i) => ({ picture: join(o.dir, `${w.n}.png`), shows: i ? 'house' as const : 'spot' as const })); };
+  try {
+    copyFileSync(join(import.meta.dir, 'fixtures/viewer/small-villa/house.yaml'), join(d, 'house.yaml'));
+    const l = await run(['list', '--register', join(d, 'house.yaml'), '--shots', join(d, 'p'), '--states', 's.yaml'], { draw });
+    expect(l.code).toBe(0);
+    expect(l.out).toContain(`picture: ${join(d, 'p', 'r1.png')}\n`);
+    expect(l.out).toContain('r2.png (the whole house');
+    expect(asked).toEqual([[['r1', 'r2'], { house: join(d, 'house.yaml'), dir: join(d, 'p'), states: 's.yaml' }]]);
+    const j = JSON.parse((await run(['list', '--register', reg, '--house', join(d, 'house.yaml'), '--shots', d, '--json'], { draw })).out);
+    expect(j.wishes[0]).toMatchObject({ n: 'r1', picture: join(d, 'r1.png'), shows: 'spot' });
+    expect((await run(['list', '--register', reg, '--shots', d], { draw })).code).toBe(2);                    // which house?
+    expect((await run(['list', '--todo', 'todo.x', '--shots', d], { draw })).code).toBe(2);
+    expect((await run(['done', 'r1', 'x', '--register', reg, '--shots', d], { draw })).code).toBe(2);
+    expect((await run(['list', '--register', reg, '--states', 's.yaml'], { draw })).code).toBe(2);
+    expect(asked.length).toBe(2);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});

@@ -26,6 +26,16 @@ test('inspect prints compact summary and deterministic filtered results', async 
   expect((await inspect([fixture,'--bounds','-20,-20,-10,-10'])).result).toEqual([]);
 });
 
+test('inspect shows which walls are outer, and names a field it does not know', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'inspect-outer-')), house = join(dir, 'house.yaml');
+  writeFileSync(house, `house: T\nfloors:\n  - id: main\n    z: 0\n    walls:\n      - {id: a, from: [0, 0], to: [4, 0], outer: true}\n      - {id: b, from: [4, 0], to: [4, 3]}\n    rooms: []\n`);
+  expect((await inspect([house, '--kind', 'wall', '--fields', 'id,outer'])).result).toEqual([{ id: 'a', outer: true }, { id: 'b' }]);
+  rmSync(dir, { recursive: true, force: true });
+  const bad = run(fixture, '--kind', 'wall', '--fields', 'id,outers');
+  expect(bad.status).toBe(2);
+  expect(bad.json.error.message).toContain("unknown field 'outers'; did you mean 'outer'?; fields: id, kind");
+});
+
 test('inspect summarizes terrain without expanding all the controls', () => {
   const { status, json } = run(join(import.meta.dir, 'fixtures/terrain/house.yaml'));
   expect(status).toBe(0);

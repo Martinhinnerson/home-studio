@@ -44,7 +44,7 @@ export const USAGE: Record<string, string> = {
   register: `  home-studio register <house.yaml> --control "x,y=E,N" ...   (register --help)`,
   geo: `  home-studio geo     <house.yaml> <show|set|from-registration|fetch-context>  (place it on the map; geo --help)`,
   terrain: `  home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)`,
-  preview: `  home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast] [--profile draft|studio|presentation]`,
+  preview: `  home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast] [--profile draft|studio|presentation]\n                         [--states FILE [--shot WHAT ...]]  (the dashboard card on made-up states)`,
   marks: `  home-studio marks   <legend.marks.json...> [--house house.yaml] [N...]  (what the numbers on a marked preview are)`,
   inspect: `  home-studio inspect <house.yaml> [filters]  (inspect --help for examples)`,
   query: `  home-studio query   <house.yaml> <contents|near|clearance|violations|ground|profile> ...  (query --help)`,
@@ -95,7 +95,7 @@ export const USAGE: Record<string, string> = {
   ha: `  home-studio ha sync <house.yaml> --from old.json --to new.json [--json]  (renamed/moved/removed/new HA entities, proposed rebinds; ha sync --help)
   home-studio ha draft <project|house.yaml> status|pull|push [--force] [--dry-run] [--json]  (keep the project and HA's Studio draft in step; never publishes; ha draft --help)`,
   'place-guide': `  home-studio place-guide <house.yaml> --snapshot f list|next|skip <id>|unskip <id>|place <id> --at x,y [--floor f]  (HA devices not yet in the house, room by room; place-guide --help)`,
-  notes: `  home-studio notes   list|done <N> "text"|ask <N> "text" --register register.json | --todo todo.x  (wishes left in the viewer; notes --help)`,
+  notes: `  home-studio notes   list [--shots DIR]|done <N> "text"|ask <N> "text" --register register.json | --todo todo.x  (wishes left in the viewer; notes --help)`,
   'card-info': `  home-studio card-info list|set|remove [<id>] --register house  (properties and links the card shows for a door, window or floor; card-info --help)`,
   commission: `  home-studio commission <house.yaml> --snapshot f [--json] [--approve id,id|--approve-all-above 0.8] [--dry-run]  (commission --help)`,
   runoff: `  home-studio runoff  <house.yaml> [--step M] [--json]  (slope, downhill flow, depressions, doors at risk from runoff)`,

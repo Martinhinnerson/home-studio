@@ -13,7 +13,7 @@ import { didYouMean } from '../core/unrecognized.ts';
 import { CliFailure } from './failure.ts';
 import { loadSnapshot, saveSnapshot, type Lookup, type Snapshot, type RowSig } from './revision-store.ts';
 
-const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width','src','certainty','dims','covering'];
+const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width','src','certainty','dims','covering','outer'];
 const kinds = ['furniture','devices','lamps','outdoor','room','wall','opening','stair'];
 const flags = ['floor','kind','id','fields','bounds','limit','cursor','since'];
 export const inspectHelp = `home-studio inspect <house.yaml> [--floor ID] [--kind KIND] [--id ID]
@@ -24,7 +24,7 @@ Kinds: ${kinds.join(', ')} (comma list; plurals ok)
 Fields: ${fields.join(', ')}
 A wall or opening with a durable id (D5: edits give one to what they change) is listed by it; src is
 its position ("main.walls[3]"), and --id takes either. Repeat the same filters with --cursor. Bounds use XY intersections. Approximate
-items use declared dimensions or anchors. Opening bounds are the opening's own stretch of its wall.
+items use declared dimensions or anchors. Opening bounds are the opening's own stretch of its wall. outer is true on outer walls.
 certainty (shown by default when there is any): {quantity: confirmed|guessed} for the marked quantities (#362);
 confirmed is the truth a person measured: never change it without the owner's say-so (edit --unlock). dims: the
 main sizes in short, marked: "len 4.2✓ h 2.5~ t 0.3" (✓ confirmed, ~ guessed, nothing: unmarked).
@@ -76,7 +76,8 @@ function parse(args: string[]) {
   if (opts.since && Object.keys(opts).some(k => k !== 'since' && k !== 'limit')) throw new QueryError('--since only combines with --limit');
   if (opts.kind) opts.kind = normalizeKinds(opts.kind);
   const select = opts.fields?.split(',') ?? ['id','kind','floor','type','name','at','bounds','approx','certainty','covering'];
-  if (select.some(k => !fields.includes(k))) throw new QueryError('unknown field. See inspect --help');
+  const odd = select.find(k => !fields.includes(k));
+  if (odd !== undefined) throw new QueryError(`unknown field '${odd.slice(0, 32)}'${didYouMean(odd, fields)}; fields: ${fields.join(', ')}`);
   const limit = Number(opts.limit ?? 20);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new QueryError('limit must be 1..100');
   const bounds = opts.bounds?.split(',').map(x => x.trim() ? Number(x) : NaN);
@@ -147,7 +148,7 @@ function* rows({ house, document }: Loaded, revision: string) {
       yield { ref, floor, kind: ref.kind, id: ref.key, name: room.name, bounds: union(room.rects), material: room.floor, ...mark(path) };
     } else if (ref.kind === 'wall') {
       const wall = f!.walls[ref.index];
-      yield { ref, floor, kind: ref.kind, id: ref.id ?? wall.src, src: wall.src, bounds: wall.rect, material: wall.material, ...mark(path) };
+      yield { ref, floor, kind: ref.kind, id: ref.id ?? wall.src, src: wall.src, bounds: wall.rect, material: wall.material, ...(value.outer ? { outer: true } : {}), ...mark(path) };
     } else {
       // durable first (D5): the opening's own id, else its index on a wall with an id, else its position
       const wall = f!.walls[ref.wall], src = wall.src + '.openings[' + ref.index + ']';
@@ -164,7 +165,7 @@ function* rows({ house, document }: Loaded, revision: string) {
 
 // the content only: a row's reference is its key, so a renumbered or newly named row hashes the same
 const rowHash = (row: object) => createHash('sha256').update(JSON.stringify(row, (k, v) => k === 'ref' || k === 'id' || k === 'src' ? undefined : v)).digest('base64url').slice(0, 10);
-export const SNAPSHOT_FORMAT = 3;   // 2: content-only row hashes and durable keys (D5); 3: an opening's bounds are its own
+export const SNAPSHOT_FORMAT = 4;   // 2: content-only row hashes and durable keys (D5); 3: an opening's bounds are its own; 4: outer walls say so
 
 /** Compact summary of one revision: a content hash and bounds per row, room bounds and warnings. */
 export function snapshotOf(loaded: Loaded, revision: string, file: string): Snapshot {

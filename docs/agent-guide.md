@@ -7,6 +7,7 @@ Run `bun src/cli/main.ts <command> --help` for details. `edit --help` lists the 
 `help: "ops"`, then `help: "ops wall"` or an op name. Never edit the owner's house; work on a copy unless told otherwise.
 Outputs are JSON (inspect, edit, preview) or compact text (query). Metres and degrees.
 The house is 24.8 KB; the whole loop below costs about 2 KB of output.
+A house that is not modelled yet: see **Starting from a plan** near the end.
 
 ```
 hs() { bun src/cli/main.ts "$@"; }
@@ -507,6 +508,41 @@ glass too). With `--xray` what is
 see-through (walls, and so doors and windows) has no colour. In an elevation it has the wall face, its openings and
 the things against it, drawn as the boxes the picture shows. There are no depth maps.
 
+### The card on made-up states
+
+What would the dashboard show with the kitchen lit and the front door open? `--states FILE` draws the house with the
+dashboard card's own viewer, on states you write. It never contacts Home Assistant and does not read the saved
+connection, also when one is set up.
+
+```yaml
+# evening.yaml: a scenario file (docs/automations.md); its timeline and expectations are not used here
+date: 2026-10-10        # default today
+start: "20:30"          # default 14:00
+weather: cloudy         # clear, cloudy, rain, snow; or give a weather.* entity below
+states:
+  light.kitchen_spots: on
+  light.reading_lamp: {state: on, attributes: {brightness: 90}}
+  binary_sensor.front_door: on          # open
+  sensor.living_room_temperature: 23.4
+```
+
+```console
+$ hs preview v.yaml --states evening.yaml --shot floor:ground --shot cook=room:kitchen --layers lighting,temperature --out shots
+{"view":"card","width":1280,"height":960,"profile":"studio","simulated":true,"shots":[{"name":"floor-ground","of":"floor:ground","file":"shots/floor-ground.png",…},
+ {"name":"cook","of":"room:kitchen","file":"shots/cook.png",…}],"states":{"file":"evening.yaml","date":"2026-10-10","time":"20:30","weather":"cloudy","set":4,"unknown":[],"ignored":[]},…}
+```
+
+- `--shot [NAME=]WHAT`, once per picture, all from one browser start: `all`, `outdoor`, `floor:ID`, `room:KEY` (or
+  `room:FLOOR/KEY`), `item:ID`, `view:ID` (a saved view, with its own layers and cutaway) or
+  `camera:FLOOR:x,y,z,tx,ty,tz`. Several need `--out FOLDER`; for one, `--out x.png` with `--shot`, `--floor` or `--focus`.
+- A blind half down is `cover.x: {state: open, attributes: {current_position: 50}}` (0 is closed).
+- What the file leaves out: lamps off, doors shut, blinds up, rooms 21 °C. Other sensors have no state, and the
+  `availability` and `problems` layers say so.
+- A state the card could not show (`light.x: bright`, a sensor that is not a number) is refused by name before
+  anything is drawn. An entity the house does not use is named on stderr and in `states.unknown`, and changes nothing.
+- `--layers` is `lighting` (default), `temperature`, `availability`, `problems`. `--profile draft` is quickest and
+  repeats exactly while it neither rains nor snows. Passing cars and media cover pictures are left out. Existing files are never replaced.
+
 ### What overlaps or blocks what
 
 ```console
@@ -872,20 +908,29 @@ measurements. Ask for: which floor each page is and where north is; one or two r
 length, a room's stated size: estate agents' plans are often not to scale); floor-to-floor and ceiling heights, a
 basement, the roof type.
 
-1. **Start** with `hs new Name.hstudio --width W --depth D --storeys N --roof gable|hip|flat` (`templates` lists the
-   rest), or `--template empty`. The template's rooms are placeholders: replace them.
-2. **Scale.** Measure the known length on the image in pixels; metres per pixel = real ÷ pixels, and the underlay's
-   `width` = image pixels × metres per pixel. Check a second length; more than 3 % apart means a distorted plan: ask
-   for another measurement. Put the image in the project folder and set it per floor with `underlay.set`
-   (`{image, at, width, rot, opacity}`), so the editor shows it under the plan.
-3. **Axes.** x east, y north, (0, 0) at the outer south-west corner. A plan whose top is not north: use `rot`.
-4. **Outer walls first** (on a clean, square plan `capture <house> trace` suggests them all, step above first; else `wall.add`, centre lines, corners sharing points), then inner walls, then openings on each
-   wall (`opening.add`: offset from the wall's start, width; doors with hinge and `opens` from the swing arc), then
-   rooms (`room.add`), stairs (`stair.add`, or `recipe run stairs`), then only the big furniture the plan shows.
-5. **Certainty.** What you scaled off the drawing is a guess: mark it `guess <house> <id> all` so the owner's
-   measurements later replace it (`certainty` shows what to measure next; `measure start` guides it on site).
+1. **Start** with `hs new Name.hstudio --template empty` (the other templates have placeholder rooms to replace).
+2. **Scale.** Measure a known length on the image in pixels; metres per pixel = real ÷ pixels. Check a second length;
+   more than 3 % apart means a distorted plan: ask for another measurement. Put the image in the project as
+   `assets/references/plan.png` and set it per floor with `underlay.set {floor, image, width, at, rot, locked: true}`:
+   `width` = image pixels wide × metres per pixel; `at` is where the picture's **centre** lands. With the house's outer
+   south-west corner at pixel (px, py) of a W × H image and `mpp` metres per pixel:
+   `at` = [(W/2 − px) × mpp, (py − H/2) × mpp].
+3. **Axes.** x east, y north, (0, 0) at the outer south-west corner, so an outer wall's centre line lies half its
+   thickness in. A plan whose top is not north: use `rot`. See what each printed number spans (outer faces, centre
+   lines or inside a room) before using it: walls are stored as centre lines.
+4. **Walls, openings, rooms.** On a clean, square PNG plan: `hs capture <house> trace` lists what it sees,
+   `trace --write` saves that as the alternative `trace-<floor>`, `hs capture <house> adopt --alt trace-<floor>` puts it
+   in. Then correct, in one edit batch: `wall.set {outer: true, thickness}` on the outer walls (trace does not mark them);
+   opening widths and positions from the numbers on the plan (traced ones are a few cm off); `door {hinge, opens}` where
+   the list said `hinge and side not read` or the swing is wrong. Else draw by hand: `wall.add` (outer walls first, with
+   `outer: true`, corners sharing points), inner walls, `opening.add` (offset from the wall's start). Then rooms
+   (`room.add` with `from_click`), stairs (`stair.add`, or `recipe run stairs`), and only the big furniture the plan shows.
+5. **Certainty.** A drawing is not a measurement: what you scaled or read off it is a guess, printed numbers too.
+   `trace` marks lengths and widths; add the rest with `{"op":"guess","id":…,"quantities":"all"}` in an edit batch
+   (`guess <house> <id> all` for one), so the owner's measurements later replace it (`certainty` shows what to measure
+   next; `measure start` guides it on site).
 6. **Check** with `check --strict`, `preview --view plan --floor F --out p.png` beside the plan image, and `health`.
-   List what you guessed (door swings, sills, heights, furniture) for the owner.
+   List what you guessed (door swings, sills, heights, furniture) and what you could not know (ceiling height, roof).
 
 ## Matching photos (#396; legacy skill "from photos")
 
@@ -910,9 +955,17 @@ option names, numbered 1, 2 … as the pins, the first description line carrying
 
 ```
 hs notes list --register register.json [--todo todo.house_model] [--json]
+hs notes list --register house.yaml --shots wish-pictures           # and a picture of each place: r1.png, r2.png …
 hs notes done r2 "Façade set to brick" --register register.json     # reply "Agent: …" and close
 hs notes ask 1 "Which side is the glass strip?" --todo todo.house_model   # reply, left open for the owner
 ```
+
+`--shots DIR` (needs Chrome) draws each open register wish where it points, as the card shows it: its own spot, else
+the thing it is about, else the whole house (`shows` in `--json`: `spot`, `thing`, `house`; `picture` is the file). A
+register wish keeps no camera, so it is seen from the card's usual direction. The states are made up (`--states FILE`,
+as for `preview`). With a bare register file name the house with `--house`. The pictures are private like the register
+(only you can read them) and never replace a file: use a new folder, in a project under `private/`. Notes in a
+to-do list get no picture.
 
 The editor shows the register's wishes too (**Tasks → Wishes**, or File → Wishes…), for a house its development server
 serves and for a house opened as a folder (**Open house folder…**, a project folder or a plain one): show the

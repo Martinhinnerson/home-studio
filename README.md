@@ -83,6 +83,7 @@ bun src/cli/main.ts check   examples/small-villa/house.yaml                   # 
 bun src/cli/main.ts build   examples/small-villa/house.yaml --out out/villa --ifc
 bun src/cli/main.ts preview examples/small-villa/house.yaml --view plan --out villa.png
 bun src/cli/main.ts preview examples/small-villa/house.yaml --floor ground --collisions --out hits.png   # what stands in the way
+bun src/cli/main.ts preview examples/small-villa/house.yaml --states evening.yaml --shot floor:ground --shot room:kitchen --out shots   # the dashboard card on made-up states, without Home Assistant
 bun src/cli/main.ts share   examples/small-villa/house.yaml --out out/view --single-file   # a read-only 3D view to send
 bun src/cli/main.ts query   examples/small-villa/house.yaml contents living   # what is in the living room?
 ```

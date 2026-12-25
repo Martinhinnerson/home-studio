@@ -57,7 +57,7 @@ export function referencedFiles(raw: unknown): Dependency[] {
       seen.add(path + '\0' + at);
       out.push({ path, at, safe: safeRelativePath(path) && !isCredentialPath(path) && !isPrivateName(path) });
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, at ? `${at}.${i}` : String(i)));
-    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (at || k !== 'models') walk(x, at ? `${at}.${k}` : k);   // models: is data only (#418)
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if ((at || k !== 'models') && k !== 'provenance') walk(x, at ? `${at}.${k}` : k);   // models: is data only (#418); provenance source is free text
   };
   walk(raw, '');
   return out;

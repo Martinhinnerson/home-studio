@@ -76,7 +76,10 @@ async function main() {
     const [topic, ...more] = rest;
     if (!topic) return console.log(overview());
     if (topic === '--all' || topic === 'all') return console.log(everything());
-    if (!isCommand(topic)) return unknown(topic);
+    if (!isCommand(topic)) {
+      const op = (await import('./op-help.ts')).opTopic(topic);   // `help wall.add`: an edit op or family, not a command
+      return op ? console.log(`${topic} is for edit batches (home-studio edit --help ${topic}):\n${op}`) : unknown(topic);
+    }
     if (NO_HELP.has(topic)) return console.log(usageOf(topic));
     process.argv.splice(2, process.argv.length - 2, topic, '--help', ...more);
     return main();

@@ -61,7 +61,9 @@ const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'obj
 const domain = (e: string) => e.slice(0, e.indexOf('.'));
 const ENTITY = /^[a-z_]+\.[a-z0-9_]+$/;
 /** YAML true/false (an unquoted on/off in YAML 1.1) as Home Assistant's on/off. */
-const stateText = (v: unknown) => (v === true ? 'on' : v === false ? 'off' : String(v));
+const onOff = (v: unknown) => (v === true ? 'on' : v === false ? 'off' : String(v));
+/** `{state, attributes}` is the state: only a picture of the card (card-states.ts) uses the attributes. */
+const stateText = (v: unknown) => onOff(isObj(v) && 'state' in v ? v.state : v);
 const hm = (sec: number) => fmt(sec).slice(11, 16);
 
 // ---- reading a scenario ------------------------------------------------------------------------------
