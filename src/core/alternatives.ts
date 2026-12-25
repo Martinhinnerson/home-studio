@@ -42,7 +42,7 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.i
 const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (isObj(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 const same = (a: unknown, b: unknown) => canon(a) === canon(b);
 
-const SITE = '@site';
+const SITE = '@site', BUILDINGS = '@buildings';
 export interface Element { value: any; path: (string | number)[]; parent?: string; list?: (string | number)[] }
 const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 /** Stable identity of each item of one list (#606): key (a room's key outlives the id an edit stamps on it), id, uid, then a
@@ -61,6 +61,12 @@ export function idsOf(list: unknown[]): string[] {
 export function elements(raw: any): Map<string, Element> {
   const out = new Map<string, Element>();
   for (const [k, v] of Object.entries(isObj(raw) ? raw : {})) {
+    // each detached building (`buildings: [{name, at, rot}]`) is an element of its own (#621)
+    if (k === 'buildings' && Array.isArray(v) && v.some(isObj)) {
+      const ids = idsOf(v);
+      v.forEach((o, i) => isObj(o) && out.set(`${BUILDINGS}/${ids[i]}`, { value: o, path: ['buildings', i], list: ['buildings'] }));
+      continue;
+    }
     if (k !== 'site' || !isObj(v)) { if (k !== 'floors') out.set(`top/${k}`, { value: v, path: [k] }); continue; }
     // the site's lists of mappings (roofs, features, outdoor ...) are elements of their own, so two changes to different items merge
     const meta: Obj = {};
@@ -162,7 +168,7 @@ export function mergeAlt(baseText: string, altText: string, currentText: string,
     const listFor = (key: string, e: Element): (string | number)[] | null => {
       if (e.parent) { const w = now.get(e.parent); return w ? [...w.path, 'openings'] : null; }
       if (key.startsWith('top/')) return null;
-      if (key.startsWith(`${SITE}/`)) return e.list!;
+      if (key.startsWith(`${SITE}/`) || key.startsWith(`${BUILDINGS}/`)) return e.list!;
       const fid = key.split('/')[0], floor = [...now.entries()].find(([k]) => k === `${fid}/floor`);
       return floor ? [...floor[1].path, e.list![2] as string] : null;
     };
