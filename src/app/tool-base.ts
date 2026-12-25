@@ -9,6 +9,8 @@ import { ACCENT, DRAW, marker } from './overlay.ts';
 import { bestSnap, buildSnapContext, dist, r3, type P, type SnapCandidate, type SnapContext, type Snapped, type WallLine } from './snap.ts';
 import { guideLayer } from './guide-layer.ts';
 import { guideCandidates, guidesOf, snapName } from './guides.ts';
+import { otherFloors } from './other-floor.ts';
+import { otherFloorOf } from './other-floor-logic.ts';
 import { roomShape, shapeRings } from './tool-logic.ts';
 import { toolOverlay, type ToolOverlay } from './tool-overlay.ts';
 import { t } from './i18n.ts';
@@ -135,6 +137,7 @@ export abstract class Tool {
     if (this.unsnapped(ev)) { this.prevSnap = null; return { p: [r3(p[0]), r3(p[1])], kind: 'none' }; }
     const ctx = this.snapContext(), opts = { tolerance: this.tolAt(p), exclude: exclude === undefined ? undefined : Array.isArray(exclude) ? exclude : [exclude], anchor, previous: this.prevSnap };
     const extra = useGuides ? guideCandidates(p, guideLayer(this.ed).shown(), { ...opts, walls: ctx.walls, grid: ctx.grid.step, toCentre: this.guidesToCentre }) : [];
+    if (useGuides) extra.push(...(otherFloors(this.ed)?.candidates(p, { ...opts, grid: ctx.grid.step, toCentre: this.guidesToCentre }) ?? []));      // the floor above or below (#226)
     const c = bestSnap(p, ctx, { ...opts, extra });
     this.prevSnap = c;
     if (!c) return { p: [r3(p[0]), r3(p[1])], kind: 'none' };
@@ -145,8 +148,8 @@ export abstract class Tool {
     const color = s?.kind === 'end' ? ACCENT : s?.kind === 'face' || s?.kind === 'line' ? '#0b9b6a' : DRAW;
     this.ed.overlay.set('tool-snap', s ? marker([s.p[0], s.p[1], this.fz + 0.02], color, this.vp.mode === 'plan' ? 5 * this.vp.metresPerPixel() : Math.max(0.04, this.tol(5))) : null);
     // candidate type and coordinate before the click (G04)
-    const c = s?.cand;
-    this.ov.tag('snap', s && c && c.kind !== 'grid' ? `${snapName(c)} · ${displayUnits() === 'm' ? `${s.p[0].toFixed(2)}, ${s.p[1].toFixed(2)}` : `${showLength(s.p[0])}, ${showLength(s.p[1])}`}` : null, s ? this.at3(s.p, 0.02) : undefined, 'plain');
+    const c = s?.cand, other = otherFloorOf(c);
+    this.ov.tag('snap', s && c && c.kind !== 'grid' ? `${other ? otherFloors(this.ed)?.name(other) ?? other : snapName(c)} · ${displayUnits() === 'm' ? `${s.p[0].toFixed(2)}, ${s.p[1].toFixed(2)}` : `${showLength(s.p[0])}, ${showLength(s.p[1])}`}` : null, s ? this.at3(s.p, 0.02) : undefined, 'plain');
     guideLayer(this.ed).highlight(guidesOf(c));
   }
 

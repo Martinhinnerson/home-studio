@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./runoff.css">
   <link rel="stylesheet" href="./views.css">
   <link rel="stylesheet" href="./path-shape.css">
+  <link rel="stylesheet" href="./ground-profile.css">
   <link rel="stylesheet" href="./film.css">
   <link rel="stylesheet" href="./first-room.css">
   <link rel="stylesheet" href="./recent.css">
@@ -64,6 +65,7 @@
           <button id="export-archive" role="menuitem" title="Download the house with its models, textures and palettes as one .hstudio file"><svg class="i"><use href="#i-save"/></svg>Export project archive…</button>
           <button id="export-drawing" role="menuitem"><svg class="i"><use href="#i-plan"/></svg>Export drawing…</button>
           <button id="export-drawing-set" role="menuitem" title="One PDF with a page per floor"><svg class="i"><use href="#i-plan"/></svg>Export drawing set…</button>
+          <button id="menu-handbook" role="menuitem" title="The house in one document: plans, finishes, devices and maintenance"><svg class="i"><use href="#i-file"/></svg>House handbook…</button>
           <button id="menu-sheets" role="menuitem" title="Lay out several views at a scale on one page"><svg class="i"><use href="#i-plan"/></svg>Drawing sheets…</button>
         </div>
         <div role="group" aria-labelledby="menu-head-project">
@@ -118,6 +120,7 @@
       <button data-level="floor" data-tool="furniture" title="Place furniture from the library"><svg class="i"><use href="#i-sofa"/></svg><span class="txt">Furniture</span></button>
       <button data-level="floor" data-tool="devices" title="Place and move lamps, devices and sensors"><svg class="i"><use href="#i-layers"/></svg><span class="txt">Devices</span></button>
       <button data-level="floor" data-tool="roof" title="Put a roof on the floor's walls; pitch, overhang, dormers and a chimney"><svg class="i"><use href="#i-roof"/></svg><span class="txt">Roof</span></button>
+      <button data-level="site" data-tool="building" hidden title="Add a building: draw a box, or place a template or the house from another file"><svg class="i"><use href="#i-house"/></svg><span class="txt">Building</span></button>
       <button data-level="site" data-tool="paths" hidden title="Draw paths, roads, drives, kerbs and edging"><svg class="i"><use href="#i-road"/></svg><span class="txt">Paths &amp; roads</span></button>
       <button data-level="site" data-tool="areas" hidden title="Draw lawns, paving, decks, beds, ponds and terraces"><svg class="i"><use href="#i-lawn"/></svg><span class="txt">Areas</span></button>
       <button data-level="site" data-tool="fences" hidden title="Draw fences, hedges, garden walls and rails; add gates"><svg class="i"><use href="#i-fence"/></svg><span class="txt">Fences &amp; hedges</span></button>
@@ -176,6 +179,7 @@
               <label class="r"><input type="checkbox" id="auto-dims"> Automatic dimensions</label>
               <button type="button" id="auto-dims-show" hidden>Show hidden dimensions</button>
             </section>
+            <section id="show-floors" hidden><h5>Other floors</h5></section>
             <section id="show-terrain" hidden><h5>Terrain</h5>
               <label class="r"><input type="checkbox" id="terrain-contours" checked> Contour lines and heights</label>
               <label class="r"><input type="checkbox" id="terrain-relief"> Relief shading</label>

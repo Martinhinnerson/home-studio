@@ -4,7 +4,9 @@
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
 import { h } from './panel.ts';
+import { foundationBlock } from './panel-foundation.ts';
 import { soilWarnings } from '../geom/settle.ts';
+import { baseFootprint } from '../geom/foundation.ts';
 import { t } from './i18n.ts';
 
 /** The section for floor `f` (its raw entry), or null when it is not the base floor of its building or the house. */
@@ -15,7 +17,13 @@ export function settleSection(ed: Editor, f: any): HTMLElement | null {
   const stack = house.floors.filter((x) => (building ? x.building === building : !x.building));
   if (!stack.length) return null;
   const base = building ? stack.reduce((m, x) => (x.z < m.z ? x : m)) : (stack.filter((x) => x.z >= -1e-6).sort((a, b) => a.z - b.z)[0] ?? stack[0]);
-  if (base.id !== String(f.id)) return null;
+  if (base.id !== String(f.id)) {
+    // the foundation is measured from the lowest house floor, which may lie under the one the house sits on (#379)
+    if (building || baseFootprint(house)?.floor.id !== String(f.id)) return null;
+    const under = h('section', { class: 'room-list', 'aria-label': t('Building and ground') });
+    under.append(h('h4', {}, t('House and ground')), foundationBlock(ed));
+    return under;
+  }
   const run = (c: Record<string, unknown>) => ed.edit((d) => { applyCommands(d, [c as EditCommand]); });
   const ref = building ?? 'house';
   const sit = h('button', { 'data-settle': '', title: t('Move the floors so the base floor sits on the highest ground under it') }, t('Sit on ground')) as HTMLButtonElement;
@@ -26,5 +34,7 @@ export function settleSection(ed: Editor, f: any): HTMLElement | null {
   sec.append(h('h4', {}, building ? t('Building · {building}', { building }) : t('House and ground')), h('div', { class: 'actions' }, sit, pad));
   const warns = soilWarnings(house).filter((m) => stack.some((x) => m.includes(`on ${x.id}.`)));
   for (const m of warns) sec.append(h('div', { class: 'err', 'data-soil': '' }, m));
+  if (!building) sec.append(foundationBlock(ed));                    // how the house meets the ground (#379)
+  else sec.append(h('div', { class: 'sub', 'data-foundation-main-only': '' }, t('Foundation settings are for the main house only.')));
   return sec;
 }

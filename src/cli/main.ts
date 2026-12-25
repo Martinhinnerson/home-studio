@@ -89,6 +89,7 @@ async function main() {
   if (cmd === 'register' || cmd === 'import-parcel') { process.exitCode = await (await import('./register.ts')).runRegister(rest, cmd); return; }
   if (cmd === 'do') return (await import('./do.ts')).runDo(rest);
   if (cmd === 'propose') { process.exitCode = await (await import('./propose.ts')).runPropose(rest); return; }
+  if (cmd === 'building') { process.exitCode = await (await import('./building.ts')).runBuilding(rest); return; }
   if (cmd === 'recipe') return (await import('./recipe.ts')).runRecipeCli(rest);
   if (cmd === 'edit') return (await import('./edit.ts')).runEdit(rest);
   if (cmd === 'marks') { process.exitCode = await (await import('./mark-refs.ts')).runMarks(rest); return; }

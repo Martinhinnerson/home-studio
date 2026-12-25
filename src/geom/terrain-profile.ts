@@ -141,7 +141,7 @@ export function terrainProfile(house: House, line: P2[], opts: ProfileOptions = 
     for (const s of keep) handles.push({ id: l.uid, kind: 'contour', name: l.name, distance: r3(s), z: r3(grade + l.h), offset: 0 });
     for (const v of l.points) {
       const o = near(v);
-      if (o.d <= tol && o.d > 1e-6 && !keep.some((s) => Math.abs(s - o.s) < 0.3)) handles.push({ id: l.uid, kind: 'contour', name: l.name, distance: r3(o.s), z: r3(grade + l.h), offset: r3(o.d) });
+      if (o.d <= tol && !keep.some((s) => Math.abs(s - o.s) < 0.3)) handles.push({ id: l.uid, kind: 'contour', name: l.name, distance: r3(o.s), z: r3(grade + l.h), offset: r3(o.d) });
     }
   }
   handles.sort((a, b) => a.distance - b.distance);

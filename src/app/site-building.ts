@@ -3,6 +3,7 @@
 // A plain click is left alone. Every action is one command (building.move, .turn, .copy, .delete), one
 // step of undo.
 
+import { docHouse } from './tool-roof.ts';
 import { askYes } from './ask-dialog.ts';
 import * as THREE from 'three';
 import { buildings } from '../core/outbuild.ts';
@@ -353,7 +354,7 @@ export function siteBuildings(ed: Editor): SiteBuildings {
 
 /** The Site tab's list of detached buildings: choose one to turn, copy, delete or drag it. */
 export function buildingList(ed: Editor): HTMLElement | null {
-  const all = ed.house ? siteBuildingsOf(ed.house) : [];
+  const house = docHouse(ed), all = house ? siteBuildingsOf(house) : [];      // of the file as it is now
   if (!all.length) return null;
   const list = h('section', { class: 'room-list', 'aria-label': t('Buildings') }) as HTMLElement;
   list.append(h('h4', {}, t('Buildings · ') + all.length), h('div', { class: 'sub' }, t('Choose one, or drag it on the plan with the Select tool.')));

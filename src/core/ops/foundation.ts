@@ -48,7 +48,10 @@ export function setFoundation(doc: HouseDocument, fields: Record<string, unknown
     doc.set(['foundation'], Object.fromEntries(Object.entries({ type, ...out }).filter(([, v]) => v !== null)));
   } else {
     for (const [k, v] of Object.entries(out)) {
-      if (v === null) { if (raw.foundation[k] !== undefined) doc.remove(['foundation', k]); } else doc.set(['foundation', k], v);
+      if (v === null) { if (raw.foundation[k] !== undefined) doc.remove(['foundation', k]); }
+      // a step added or taken away: the others are told apart by `at`, so each keeps its own comment
+      else if (k === 'steps' && Array.isArray(raw.foundation.steps) && raw.foundation.steps.length !== (v as unknown[]).length) doc.syncEntries(['foundation', k], v as Record<string, unknown>[], 'at');
+      else doc.set(['foundation', k], v);
     }
   }
   return { foundation: doc.raw().foundation };

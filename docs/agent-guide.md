@@ -221,6 +221,8 @@ terrace is refused (release first: `constraint.remove {id}`), as are two constra
 closes a loop. `home-studio constraints <house>` lists them with whether each holds. Ops between two constraint ops cannot
 use each other's `as` aliases. Code: `src/core/constraints.ts`.
 
+**Adding a building from a template or another file (#602).** `home-studio building import <house> <other.yaml | --template cottage> --name N [--at x,y] [--rot deg]` (or the op `building.import`). Read `dropped` and `needs` in the result.
+
 **Moving a whole building (#601).** `building.move {building, by|to}`, `building.turn {building, deg}` and
 `building.copy {building, name, by|to}` take a detached building with everything in it and its roofs, one undo step each.
 Read the result: `stays` (garden things, views and sections left where they were), `raised` (floor `z` followed the
@@ -240,6 +242,11 @@ ids, HA bindings on it. `force: true` drops the list entries (a sheet view, a co
 roofs on the floor below and decks on its `level` back on the garden at the same height; the result's `refs` says what
 happened to each. `floor.move {floor, to: n|up|down}` or `{floor, above|below: F}` reorders the file. Every op reports
 `moved` (new levels) and `stairs` whose top floor changed (`now: null`: it reaches none). Code: `src/core/ops/floor.ts`.
+`floor.copy {from, above?|below?, id?, name?, height?, gap?, what?, openings?}` (#630): a new floor with the walls of `from`, by
+default on top of it. `what`: `outer` (its outer walls and one room, the default), `walls` (all walls and rooms) or `all`
+(furniture, lamps and devices too). `openings` on the outer walls: `none`, `windows` (default for `all`) or `all`. New ids,
+no Home Assistant entities, no certainty marks; stairs, voids and balconies are listed in `not_copied`. On top of a
+building its roof and its sloping ceiling move up. `gap` (also on `floor.insert`) is the slab between two floors.
 
 **Don't:** read or rewrite the YAML by hand (comments, HA bindings and ids are preserved by `edit`); drop an HA binding
 without `"drop_refs":true` and the owner's say-so; write to a house you were not given.
@@ -534,7 +541,7 @@ Not yet: editing a suggestion's path/heights before insertion (edit the inserted
 ## Foundation strategies on sloping plots (`foundation`, F3 #248, first slice)
 House-level `foundation:` (optional; absent = today's behaviour, the floors stay at their `z`): `type: slab | stepped | walkout | piers | raised`, `level` (lowest house floor, absolute m; default its `z`), stepped: `axis: x|y` and `steps: [{at, level}]` (from `at` on the floor is `level` m from the base level), piers/raised: `spacing` (default 2.4 / 3 m), `crawl` (least clear height under the floor, default 0.4), walkout: `sill` (floor above the lowest ground under the footprint, default 0.15; `level` overrides), `slab` (slab thickness, default 0.15) and `wall` (perimeter wall thickness, default 0.3). Edit it with `foundation.set` (keys as above, null removes one). The footprint is the real outer-wall outline (an L stays an L), and the report lists concrete m³: slab area × thickness plus the perimeter wall above ground (length × mean height × thickness); a `foundation:` block also draws a Foundation mesh (slab, perimeter wall). Not yet: walk-out light wells, retaining walls, detached buildings, stepped/walk-out levels and piers drawn.
 `bun src/cli/main.ts foundation <house.yaml> [--building NAME] [--compare slab,piers,...] [--json]` (`--building`: a detached building instead of the main house, from a slab) analyses the strategy (or each one in `--compare`, side by side, using the file's other parameters) against the solved ground under the lowest house floor's outer-wall box: exposed height round the perimeter (negative = ground above the floor) with buried/exposed length, cut and fill m³ against the bearing surface (floor for slab/stepped/walkout, bottom of the crawl for piers/raised), "holes" (area and depth of ground above that surface = needs excavation), each exterior door's threshold (level / step / stairs / buried, risers at 0.18 m, 1:12 ramp length) and pier count and heights (short ones flagged). Read-only; removing `foundation:` restores the file byte for byte.
-Assumptions: rectangular footprint (bounding box of the outer walls), floor top = bearing surface (no slab thickness), upper floors follow the base floor's shift. Not yet: meshes/plinths for the new strategies, walk-out light wells and retaining walls, edit ops and editor UI, non-rectangular footprints, raised-floor perimeter wall quantities. Code: `src/geom/foundation.ts`, `src/cli/foundation.ts`.
+Assumptions: floor top = bearing surface (no slab thickness), upper floors follow the base floor's shift. Not yet: meshes/plinths for the new strategies, walk-out light wells and retaining walls. In the editor the House tab's folded Foundation block sets the same keys and shows the figures (main house only). Code: `src/geom/foundation.ts`, `src/cli/foundation.ts`.
 
 ## Personal inventory and object records (`records`, H4 #263, first slice)
 `hs records house.yaml list|show <id>|set <id> key=value...|orphans [--json]` keeps what you know about a thing you own: model, maker, serial, exact `size` (WxDxH m), `purchase.{date,shop,price,currency}`, `warranty_until`, `manuals` (paths/urls), `spares`, `service` (`service+="2026-03-01: new filter"`), `ha.entity_id`/`ha.device_id`, `notes`.
@@ -593,6 +600,9 @@ location, people, HA entity ids, network (IP, MAC, host), codes (code/pin/passwo
 camera, lock: kept as "security device" and its room), private/ files, free-text notes, and record fields outside
 `exportFilter`; then `TEXT_SCRUB` replaces any entity id, IPv4 or MAC left in any text or plan SVG. The cover lists
 what each rule removed. Not yet: photos in the PDF, per-note privacy marks (every note is dropped), cost schedules.
+In the editor: File > House handbook... makes the same handbook in the page from the house as it is now (unsaved
+changes included), as one PDF or a zip of the HTML pages; the contractor copy is preselected. It never reads private/
+files, so an owner copy with private details lists them by name only (use the command to include them).
 
 ## Renovation phases: existing, demolition and proposed plans (`renovation`, B8 #231, first slice)
 Phases are derived, never stored: the house file as it stands is `existing`; an alternative taken onto it (the `alt adopt` merge, in memory) is the proposed house. In the existing house but not the proposed one = `demolish`; only in the proposed one = `new`; changed = both. A wall counts as changed when its centre line, thickness, material, `outer`, `top` or angle changes (a finish, a band or an id alone is no demolition). Openings are compared per wall by position, kind, sill and head: moved or resized = removed + added; the openings of a demolished or new wall go with it. Rooms by floor and key, items (furniture, devices, lamps) by uid.

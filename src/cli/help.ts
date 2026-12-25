@@ -17,7 +17,7 @@ export const EVERYDAY: Record<string, string> = {
 
 export const GROUPS: Record<string, string[]> = {
   everyday: Object.keys(EVERYDAY),
-  change: ['do', 'propose', 'recipe', 'confirm', 'guess', 'unmark', 'alt', 'trial', 'snapshot', 'timeline', 'renovation'],
+  change: ['do', 'propose', 'recipe', 'building', 'confirm', 'guess', 'unmark', 'alt', 'trial', 'snapshot', 'timeline', 'renovation'],
   files: ['templates', 'project', 'pack', 'unpack', 'assets', 'relink', 'library', 'materials', 'palette', 'convert', 'migrate'],
   look: ['find', 'related', 'dimensions', 'constraints', 'collection', 'marks', 'views', 'annotations', 'schedule', 'confidence', 'completeness', 'tour', 'cost'],
   drawings: ['drawing', 'drawings', 'sheets', 'section', 'elevation', 'profile', 'handbook', 'seasons'],
@@ -38,6 +38,7 @@ export const USAGE: Record<string, string> = {
   do: `  home-studio do      <house.yaml> <centre-window|against|match-pad> ...  (do --help)`,
   propose: `  home-studio propose <house.yaml> <create|list|show|check|accept|reject|undo> ...  (propose --help)`,
   recipe: `  home-studio recipe  <list|show|run>  (kitchen, bathroom, stairs, terrace, garage; recipe --help)`,
+  building: `  home-studio building import <house.yaml> <other.yaml | --template ID> --name NAME [--at x,y] [--rot deg] [--keep-entities] [--id-prefix p] [--building B] [--dry-run]  (building --help)`,
   register: `  home-studio register <house.yaml> --control "x,y=E,N" ...   (register --help)`,
   geo: `  home-studio geo     <house.yaml> <show|set|from-registration|fetch-context>  (place it on the map; geo --help)`,
   terrain: `  home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)`,

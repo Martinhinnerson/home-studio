@@ -81,6 +81,7 @@ export function canvasCss(): string {
     `${root} #plan-paper .underlay-image{filter:brightness(.45)}`,
     `${root} .room-tag{color:${u.tag};text-shadow:0 0 2px ${DARK_PAPER},0 0 3px ${DARK_PAPER},0 0 6px ${DARK_PAPER}}`,
     `${root} .scale-bar{color:${u.scale}}`, `${root} .scale-bar .bar{border-color:${u.scale}}`,
+    `${root} #other-floors path{stroke:#7ea6ef}`, `${root} #other-floors [data-which=above] path{stroke:#cf97e6}`,
     `${root} .autodim path{stroke:${u.dim}}`, `${root} .autodim text{fill:${u.dimText};stroke:${DARK_PAPER}}`,
     `${root} .autodim.linked path{stroke:${u.linked}}`, `${root} .autodim.broken path{stroke:${u.broken}}`,
     `${root} .autodim.broken text{fill:${u.broken}}`,

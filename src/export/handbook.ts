@@ -341,7 +341,7 @@ function manualLink(m: string, resolve: NonNullable<HandbookInput['resolveFile']
   if (isUrl(m)) return { text: m.replace(/^https?:\/\//, '').slice(0, 60), href: m };
   const f = resolve(m);
   if (f?.private && !includePrivate) return { text: 'private file (owner copy with --include-private)', href: '' };
-  return f ? { text: m.split('/').pop()!, href: `assets/manuals/${slug(m.split('/').pop()!)}`, from: f.abs } : { text: `${m} (missing)`, href: '' };
+  return f ? { text: m.split('/').pop()!, href: `assets/manuals/${slug(m.split('/').pop()!)}`, from: f.abs } : { text: `${m.split('/').pop()} (missing)`, href: '' };
 }
 
 function sortRows(rows: Row[], keys: number[]): Row[] {

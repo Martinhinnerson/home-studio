@@ -14,7 +14,7 @@ import { inventoryOverview, inventorySection } from './panel-records.ts';
 import { missingSection } from './missing-panel.ts';
 import { layoutSection, openIsland, openWiden } from './fits.ts';
 import { DEVICE_KINDS, DEVICE_TYPE, FACING_LAMPS, LAMP_KINDS, POWER_KINDS, arcOfWall } from '../core/edit-ops.ts';
-import type { WallArc } from '../core/spec.ts';
+import type { Floor, Room, WallArc } from '../core/spec.ts';
 import { FLOOR_FIELDS } from '../core/ops/settings.ts';
 import { isDeviceSelection } from './tool-devices.ts';
 import { isPointSelection } from './electrical-view.ts';
@@ -37,6 +37,7 @@ import { aiReady } from './ai-task.ts';
 import { furnishButton, selectedRoom } from './ai-furnish.ts';
 import { materialsLibrary, materialField } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
+import { floorAboveSection } from './panel-floor-above.ts';
 import { settleSection } from './panel-settle.ts';
 import { checksSection } from './panel-checks.ts';
 import { healthSection } from './layout-health.ts';
@@ -69,7 +70,7 @@ import { isPlantingPath } from './planting-logic.ts';
 import { terrainSections } from './panel-terrain.ts';
 import { isTerrainPath } from './terrain-edit.ts';
 import { bayRoofCommand, docHouse, roofSection } from './tool-roof.ts';
-import { roofAt, roofLevelIndex, roofRef } from '../core/roof-level.ts';
+import { roofAt, roofRef } from '../core/roof-level.ts';
 import { COVERING_COLOURS } from '../geom/coverings.ts';
 import { t } from './i18n.ts';
 import { inBrackets, written } from './shortcuts.ts';
@@ -234,7 +235,7 @@ export class Panel {
     const ed = this.ed, doc = ed.doc!;
     const value: any = doc.get(s.path);
     const d = describe(ed, s);
-    const room = s.kind === 'room' ? roomSummary(value, ed.house?.floors[Number(s.path[1])]) : null;
+    const room = s.kind === 'room' ? roomSummary(value, ...builtRoom(ed, s.path)) : null;
     const ic = h('span', { class: 'ic' });
     ic.append(icon(d.icon));
     const several = ed.selected.length > 1;      // only what they all have (panel-multi.ts)
@@ -451,7 +452,7 @@ export class Panel {
       add(t('Room'),
         this.row(t('Name'), this.text([...p, 'name'], v.name, v.key)),
         this.row(t('Key'), this.text([...p, 'key'], v.key, '')));
-      const summary = roomSummary(v, ed.house?.floors[Number(p[1])]);
+      const summary = roomSummary(v, ...builtRoom(ed, p));
       add(t('Measurements'),
         this.row(t('Area'), h('span', {}, summary.measured)),
         'opened' in summary && summary.opened ? h('small', { class: 'room-open' }, summary.opened) : null,
@@ -1024,8 +1025,9 @@ export class Panel {
     const list = h('section', { class: 'room-list', 'aria-label': t('Rooms') });
     list.append(h('h4', {}, t('Rooms · ') + rooms.length));
     if (!rooms.length) list.append(h('div', { class: 'sub' }, t('Use Rooms{key} to draw the first room.', { key: inBrackets('tool:rooms') })));
+    const built = docHouse(ed)?.floors.find((x) => x.id === String(f.id));      // the number on the plan and in the schedule (#626)
     for (const [i, raw] of rooms.entries()) {
-      const room = roomSummary(raw);
+      const room = roomSummary(raw, built, built?.rooms.find((r) => r.src === `${f.id ?? 'floor' + fi}.rooms[${i}]`));
       const src = String(f.id ?? 'floor' + fi) + '.rooms[' + i + ']';
       const b = btn('', () => ed.select(ed.selectionFrom({ src })));
       b.title = room.error ?? room.key;
@@ -1062,18 +1064,8 @@ export class Panel {
     this.el.append(own, infoSection(ed,['floors',fi],f,null));
     const bu = buildupSection(ed, fi);                   // the floor's build-up layers (#37)
     if (bu) this.el.append(bu);
-    const act = h('div', { class: 'actions' });
-    act.append(btn(t('Add a floor above'), () => {
-      const all: any[] = ed.raw?.floors ?? [], level = roofLevelIndex(ed.raw);
-      const floors = level < 0 ? all : all.slice(0, level);      // the roof level stays last
-      const top = floors[floors.length - 1] ?? {};
-      const ids = new Set(all.map((x: any) => String(x.id)));
-      let k = floors.length + 1;
-      while (ids.has(`floor${k}`)) k++;
-      const z = Math.round(((top.z ?? 0) + (top.height ?? ed.raw?.defaults?.height ?? 2.5) + 0.25) * 100) / 100;
-      ed.edit((d) => d.insert(['floors'], floors.length, { id: `floor${k}`, name: t('Floor {k}', { k }), z, walls: [], rooms: [] }));
-    }));
-    this.el.append(act);
+    const above = floorAboveSection(ed, f);              // empty, the same outer walls, a copy (#630)
+    if (above) this.el.append(above);
   }
 
   /** The Furniture tab: the picture library (library.ts). */
@@ -1082,6 +1074,12 @@ export class Panel {
     if (selectedRoom(this.ed) && aiReady()) library.prepend(furnishButton(this.ed));       // #419: a room is selected
     this.el.append(library);
   }
+}
+
+/** The floor and the room at `path` as the house has them now: a room by a curved wall follows its arc (#626). */
+function builtRoom(ed: Editor, path: Path): [Floor | undefined, Room | undefined] {
+  const id = String(ed.raw?.floors?.[Number(path[1])]?.id), floor = docHouse(ed)?.floors.find((x) => x.id === id);
+  return [floor, floor?.rooms.find((r) => r.src === `${id}.rooms[${path[3]}]`)];
 }
 
 function parseScalar(s: string): unknown {

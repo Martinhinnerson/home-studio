@@ -155,6 +155,17 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 .autodim.own text { font-style: italic; text-decoration: underline dotted; }
 .autodim.would-change path { stroke: #c2560a; stroke-width: 2; }
 .autodim.would-change text { fill: #a34600; }
+/* #226: the floor above or below, over the drawn plan (other-floor.ts) */
+#other-floors { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.gliding #other-floors, .rendering #other-floors { visibility: hidden; }
+#other-floors path { fill: none; stroke: #2f5fb3; stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+#other-floors [data-which=above] path { stroke: #8a3fa8; }
+#other-floors .walls { stroke-dasharray: 6 3; }
+#other-floors .openings { stroke-width: 3; stroke-opacity: .55; }
+#other-floors .stairs { stroke-dasharray: 2 3; }
+.other-floor-row { display: flex; align-items: center; gap: 8px; }
+.other-floor-row label { flex: 1; min-width: 0; }
+.other-floor-row input[type=range] { flex: none; width: 90px; min-height: 28px; }
 /* #453: a length typed on the plan (type-length.ts) */
 #type-length { position: absolute; z-index: 6; display: flex; flex-direction: column; gap: 5px; box-sizing: border-box; width: 270px; max-width: calc(100% - 16px); padding: 8px 10px; border-radius: 12px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 6px 22px #1c2a2244; font-size: 12.5px; }
 #type-length[hidden], .tl-pin[hidden] { display: none; }
@@ -334,6 +345,7 @@ html[lang=sv] #tool-options strong::before { content: 'Placera: '; }
 #plan-layers .layer-menu { position: static; margin: 0; padding: 0; box-shadow: none; border-radius: 0; background: none; grid-template-columns: 1fr auto auto; font-size: 12px; white-space: normal; }
 #plan-layers .layer-menu .head:nth-child(3) { max-width: 70px; line-height: 1.2; }
 #plan-layers .layer-menu input { justify-self: center; }
+#display-options:has(#plan-layers[open]) { z-index: 7; }                     /* over the tool's option bar */
 [hidden] { display: none !important; }
 #viewport { container-type: size; container-name: vp; }
 @container vp (max-width: 560px) { #views .txt { display: none; } }
@@ -552,6 +564,10 @@ details.adv .path { font-size: 12px; }
 .drawing-set-dialog ul { padding-left:18px; overflow-wrap:anywhere; }
 .drawing-set-dialog .acts { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:16px; }
 .drawing-set-dialog .acts button { min-height:36px; }
+.handbook-dialog .note { margin:4px 0; font-size:.9em; opacity:.8; overflow-wrap:anywhere; }
+.handbook-dialog label { margin-block:2px; }
+.handbook-dialog label.sub { padding-left:16px; }
+.handbook-dialog [hidden] { display:none; }
 .element-info { margin: 10px 0; }
 .file-size { font-variant-numeric: tabular-nums; margin: 6px 0; }
 .element-info summary { color: var(--btn-on); cursor: pointer; }
@@ -1277,3 +1293,14 @@ body:has(#room-ask) #toast { bottom: auto; top: 58px; }
 #display-tip span { display: block; color: var(--muted); }
 /* #581: the footer does not repeat the example's name where the toolbar shows it */
 @media (min-width: 821px) { #status #file.said-above { display: none; } }
+
+/* the Foundation block in the House tab (#379) */
+#panel .foundation > summary { cursor: pointer; font-weight: 600; margin: 4px 0; }
+.foundation-body { display: grid; gap: 4px; }
+#panel .foundation-body .row { grid-template-columns: minmax(0, 120px) minmax(0, 1fr); }
+#panel .foundation-body .row > label { white-space: normal; }
+#panel .foundation-body select { max-width: 100%; }
+.foundation-body fieldset { margin: 4px 0; min-width: 0; }
+.foundation-figures { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; margin: 8px 0 4px; }
+.foundation-figures dt { color: var(--muted); }
+.foundation-figures dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }

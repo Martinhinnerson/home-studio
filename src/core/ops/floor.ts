@@ -21,7 +21,7 @@ const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'obj
 const ID = /^[A-Za-z][\w-]{0,40}$/;
 
 export type FloorCommand =
-  | { op: 'floor.insert'; above?: string; below?: string; id?: string; name?: string; height?: number; shift?: boolean; facade?: string | false }
+  | { op: 'floor.insert'; above?: string; below?: string; id?: string; name?: string; height?: number; shift?: boolean; facade?: string | false; gap?: number }
   | { op: 'floor.delete'; floor: string; force?: boolean }
   | { op: 'floor.move'; floor: string; to?: number | 'up' | 'down' | 'above' | 'below'; above?: string; below?: string };
 
@@ -98,7 +98,7 @@ export function facadeFrom(raw: any, ids: (string | undefined)[]): unknown {
   return id === undefined ? undefined : (raw.floors as any[]).find((f) => String(f?.id) === id)?.facade ?? undefined;
 }
 
-export function insertFloor(doc: HouseDocument, c: { above?: string; below?: string; id?: string; name?: string; height?: number; shift?: boolean; facade?: string | false }) {
+export function insertFloor(doc: HouseDocument, c: { above?: string; below?: string; id?: string; name?: string; height?: number; shift?: boolean; facade?: string | false; gap?: number }) {
   if ((c.above === undefined) === (c.below === undefined)) throw new OpError('give one of above or below: the floor the new one goes next to', c.above === undefined ? 'above' : 'below');
   const side = c.above !== undefined ? 'above' : 'below';
   const ref = String(c[side]);
@@ -114,9 +114,13 @@ export function insertFloor(doc: HouseDocument, c: { above?: string; below?: str
   const at = side === 'above' ? p + 1 : p;
   const bottom = at === 0 && !c.shift;                // a basement: the floors over it stay where they are
   const id = c.id ?? freeId(raw, bottom ? 'basement' : 'floor');
-  const fresh: Level = { id, z: NaN, height, pitch: height };
+  // the slab between it and the floor next to it: the top floor of a stack has none over it yet
+  if (c.gap !== undefined && !(c.gap >= 0 && c.gap <= 1)) throw new OpError('gap is the slab between two floors, 0 to 1 m', 'gap');
+  const gap = c.gap ?? 0, last = at === s.length;
+  if (last && at > 0) s[at - 1] = { ...s[at - 1], pitch: s[at - 1].pitch + gap };
+  const fresh: Level = { id, z: NaN, height, pitch: last ? height : height + gap };
   const order = [...s.slice(0, at), fresh, ...s.slice(at)];
-  const base = bottom ? s[0].z - height : s[0].z;
+  const base = bottom ? s[0].z - fresh.pitch : s[0].z;
   const z = r3(base + order.slice(0, at).reduce((a, l) => a + l.pitch, 0));
   const moved = restack(doc, order, base, id);
   const entry: Record<string, unknown> = { id };
@@ -339,7 +343,7 @@ export function floorCommand(doc: HouseDocument, c: FloorCommand, len: (v: unkno
   const bool = (v: unknown, f: string) => { if (v !== undefined && typeof v !== 'boolean') throw new OpError(`${f} is true or false`, f); return v === true; };
   const str = (v: unknown, f: string) => { if (v !== undefined && (typeof v !== 'string' || !v)) throw new OpError(`${f} is a floor id`, f); return v as string | undefined; };
   switch (c.op) {
-    case 'floor.insert': return insertFloor(doc, { above: str(c.above, 'above'), below: str(c.below, 'below'), id: c.id, name: c.name === undefined ? undefined : String(c.name), height: c.height === undefined ? undefined : len(c.height, 'height'), shift: bool(c.shift, 'shift'), facade: facadeValue(c.facade) });
+    case 'floor.insert': return insertFloor(doc, { above: str(c.above, 'above'), below: str(c.below, 'below'), id: c.id, name: c.name === undefined ? undefined : String(c.name), height: c.height === undefined ? undefined : len(c.height, 'height'), shift: bool(c.shift, 'shift'), facade: facadeValue(c.facade), gap: c.gap === undefined ? undefined : len(c.gap, 'gap') });
     case 'floor.delete': return deleteFloor(doc, { floor: str(c.floor, 'floor')!, force: bool(c.force, 'force') });
     case 'floor.move': return moveFloor(doc, { floor: str(c.floor, 'floor')!, to: c.to, above: str(c.above, 'above'), below: str(c.below, 'below') });
   }

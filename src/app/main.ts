@@ -9,6 +9,7 @@ import { roomFloorArea } from '../geom/stairwell.ts';
 import './theme.ts';
 import { onCanvasChange } from './canvas-theme.ts';
 import { AutoDims } from './plan-autodims.ts';
+import { OtherFloors } from './other-floor.ts';
 import { SectionLines, sectionLines } from './section-line.ts';
 import { initFind, useCommands } from './find.ts';
 import { showUses } from './materials-library.ts';
@@ -34,6 +35,7 @@ import { runoffView } from './runoff-overlay.ts';
 import { heightAbove } from './plan-terrain.ts';
 import { makeSiteTools } from './tool-site.ts';
 import { PlantingTool } from './tool-planting.ts';
+import { BuildingTool } from './tool-building.ts';
 import { makeTerrainTool } from './tool-terrain.ts';
 import { PLAN_LAYERS, planScene, type PlanLayer } from './plan-pick.ts';
 import { alongWall, lengthLabel, scaleBar, wallDims } from './plan-dims.ts';
@@ -142,6 +144,7 @@ tools.place = place;
 tools['wall-edit'] = new WallEditTool(ed, setTool);     // #433: from a selected wall's actions
 tools['room-split'] = new RoomSplitTool(ed, setTool);   // #421: from a selected room's actions
 Object.assign(tools, makeSiteTools(ed));      // the Site level's tools (tool-site.ts)
+tools.building = new BuildingTool(ed, setTool);   // add a building: drawn, from a template or a file (#602)
 tools.planting = new PlantingTool(ed);       // the planting brush (#448)
 Object.assign(tools, makeTerrainTool(ed));    // and its Terrain tool (tool-terrain.ts, #154)
 const underlay = new UnderlayTool(ed, () => showRooms(), () => setView('plan'), () => updateGuide());   // plan image to trace over (#224)
@@ -176,6 +179,7 @@ mountLayoutHealth(ed, $('#panel-tabs [data-tab=house]'));      // #584
 (window as any).studio = { ed, vp, tools };     // for debugging and headless checks
 new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-dims-show'))   // the plan's automatic dimensions (#434)
   .relink = (id) => { linkAgain(ed, id); setTool('dimension'); };
+new OtherFloors(ed, $('#show-floors'));   // the floor above or below under the plan (#226)
 new SectionLines(ed);   // section lines on the plan (#439)
 // Find in the house (#427): Ctrl/⌘+K
 initFind(ed, { setTool, shownFloor: () => (vp.site ? 'site' : vp.floors[vp.floor]?.id), goTo: (id) => goToLevel(id),
@@ -410,7 +414,7 @@ ed.onLive.add(() => {
 
 // --- tools ----------------------------------------------------------------------------------
 // --- the Site level: its own tools in the rail (tool-site.ts); the floor-building tools step aside -----
-const SITE_TOOLS = ['paths', 'fences', 'areas', 'planting', 'terrain'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices', 'stairs'];
+const SITE_TOOLS = ['building', 'paths', 'fences', 'areas', 'planting', 'terrain'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices', 'stairs'];
 FLOOR_TOOLS.push('roof');                       // the Roof tool (tool-roof.ts) puts roofs on a floor's walls
 FLOOR_TOOLS.push('underlay');
 FLOOR_TOOLS.push('wall-edit', 'room-split');
@@ -1167,7 +1171,7 @@ for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, 
     shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey });
   if (e.key === 'Alt' && (downAt || hovered) && !(e.target as HTMLElement)?.closest?.('input, select, textarea')) e.preventDefault();     // Windows would open the browser's menu
   if (downAt) { if (downAt.taken && downAt.dragging && !twist) downAt.owner.drag(now({ clientX: downAt.x, clientY: downAt.y })); return; }
-  if (!hovered || !['walls', 'rooms', 'openings', 'place', 'measure', 'dimension', 'section', 'paths', 'fences', 'areas', 'planting', 'terrain'].includes(tool.name)) return;
+  if (!hovered || !['walls', 'rooms', 'openings', 'place', 'measure', 'dimension', 'section', 'building', 'paths', 'fences', 'areas', 'planting', 'terrain'].includes(tool.name)) return;
   tool.hover(now(hovered));
 });
 vpEl.addEventListener('pointerup', (ev) => {
@@ -1821,4 +1825,11 @@ $('#export-drawing-set').onclick = async () => {
   const { drawingSetDialog } = await import('./drawing-set-export.ts');
   fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
   drawingSetDialog(() => ({ house: ed.doc!.house({ dir: '.' }), raw: ed.raw, text: ed.doc!.toString() }), (m) => ed.toast(m), ed.source);
+};
+$('#menu-handbook').onclick = async () => {
+  if (!panel.commitPending()) return;
+  if (!ed.doc) return ed.toast(t('Open a house first.'));
+  const { handbookDialog } = await import('./handbook-export.ts');
+  fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
+  handbookDialog(() => ({ house: ed.doc!.house({ dir: '.' }), raw: ed.raw, text: ed.doc!.toString() }), (m) => ed.toast(m), ed.source);
 };

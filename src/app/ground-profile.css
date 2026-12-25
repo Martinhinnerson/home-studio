@@ -1,0 +1,42 @@
+/* The Site view's ground profile (#247): a low panel over the foot of the view, above the tool bar. */
+#ground-profile { position: absolute; z-index: 4; left: 12px; right: 12px; bottom: calc(var(--ctx-h, 0px) + 22px); max-width: 860px; margin-inline: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 4px 18px #1c2a2229; }
+#ground-profile header { display: flex; align-items: center; gap: 10px; }
+#ground-profile h4 { margin: 0; font-size: 13px; }
+#ground-profile .ex { color: var(--muted); font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ground-profile .gp-close { margin-left: auto; min-width: 28px; }
+#ground-profile svg { display: block; width: 100%; height: min(210px, 34cqh); min-height: 130px; touch-action: none; user-select: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+#ground-profile svg text { fill: var(--muted); font-size: 10px; pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+#ground-profile svg .grid { stroke: var(--line); stroke-width: 1; }
+#ground-profile svg .grid.zero { stroke: var(--muted); stroke-opacity: .55; }
+#ground-profile svg path { fill: none; }
+#ground-profile svg path.soil { fill: #8a6a3a2b; }
+#ground-profile svg path.finished { stroke: var(--fg); stroke-width: 2; }
+#ground-profile svg path.natural { stroke: #9a7442; stroke-width: 1.5; stroke-dasharray: 5 4; }
+#ground-profile svg g.building rect { fill: #5b80b01f; }
+#ground-profile svg g.building line.floor { stroke: #4a76ab; stroke-width: 2.5; }
+#ground-profile svg g.building line.under { stroke: #4a76ab; stroke-width: 1; stroke-dasharray: 4 3; }
+#ground-profile svg line.retaining { stroke: #b0504f; stroke-width: 5; }
+#ground-profile svg line.path { stroke: #c49a2c; stroke-width: 5; }
+#ground-profile svg line.ramp { stroke: #cf762a; stroke-width: 5; }
+#ground-profile svg text.building { fill: var(--fg); }
+#ground-profile svg .gp-handle { cursor: ns-resize; outline: none; }
+#ground-profile svg .gp-handle .hit { fill: transparent; }
+#ground-profile svg .gp-handle .dot { fill: var(--surface); stroke: var(--link); stroke-width: 2.5; }
+#ground-profile svg .gp-handle.off .dot { stroke-dasharray: 3 2; stroke-width: 2; }
+#ground-profile svg .gp-handle.on .dot { fill: #ff7a1a; stroke: #ff7a1a; }
+#ground-profile svg .gp-handle:focus-visible .dot { stroke: var(--fg); stroke-width: 3; }
+.gp-readout { flex: none; height: 16px; line-height: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
+.gp-typed { flex: none; display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 4px 8px; min-height: 36px; line-height: 16px; font-size: 12px; }
+.gp-typed input { width: 6em; text-align: right; }
+.gp-typed .gp-name { font-weight: 600; }
+.gp-hint { color: var(--muted); }
+/* a fifth terrain tool: the bar is wider, so it stays as low as it was (it keeps clear of the zoom buttons) */
+@container vp (min-width: 701px) { #context-bar[data-tool=terrain] { max-width: calc(100% - 270px); } }
+@media (max-width: 800px) {
+  #ground-profile { left: 6px; right: 6px; gap: 3px; padding: 6px; bottom: calc(var(--ctx-h, 0px) + 16px); }
+  #ground-profile svg { height: min(150px, 34cqh); min-height: 110px; }
+  #ground-profile .gp-close { min-width: 36px; min-height: 32px; }
+}
+/* a short view (a phone with the keyboard up, a sheet drawn high): the chart gives way first */
+@container vp (max-height: 420px) { #ground-profile .gp-readout { display: none; } #ground-profile svg { min-height: 90px; height: 90px; } }
+@media (pointer: coarse) { #ground-profile { translate: 0 calc(-1 * var(--sheet-cover, 0px)); } }

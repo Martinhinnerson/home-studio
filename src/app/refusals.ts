@@ -51,6 +51,10 @@ const PLAIN: [RegExp, string, boolean?][] = [
   [/\.windows\[\d+\]: the window .* does not fit/, msg('The roof window does not fit on the roof there')],
   [/\.dormers\[\d+\]: the dormer (.* does not fit|reaches )/, msg('The dormer does not fit on the roof there')],
   [/: it cannot run into it/, msg('The roof is too high to run into the other one')],
+  // the foundation's settings (#379)
+  [/^(spacing|slab|wall) must be above 0$/, msg('Must be more than 0'), true],
+  [/^(crawl|sill) must be at least 0$/, msg('Must be 0 or more'), true],
+  [/^(slab|wall) must be at most 2 m$/, msg('At most 2 m'), true],
   // anything that went away under the person's hands
   [/^there is no (wall|opening|room|stair|void|roof|dormer)\b/, msg('That is no longer in the house')],
 ];

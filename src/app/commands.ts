@@ -33,12 +33,14 @@ import * as componentOps from '../core/ops/component.ts';   // #222
 import * as modelOps from '../core/ops/model.ts';
 import * as roomOps from '../core/ops/room.ts';
 import * as floorOps from '../core/ops/floor.ts';
+import { copyFloor, type FloorCopy } from '../core/ops/floor-copy.ts';
 import { setHa } from '../core/ops/ha-none.ts';
 
 /** A set command that only marks or unmarks `ha` (#318): the rest of the thing stays as it is. */
 const onlyHa = (c: Record<string, unknown>, target: string[]) => Object.keys(c).every((k) => k === 'op' || k === 'as' || k === 'ha' || target.includes(k));
 import * as buildingOps from '../core/ops/building.ts';
 import { shiftCommand } from '../core/ops/building-move.ts';
+import { importBuilding } from '../core/ops/building-import.ts';
 import * as canopyOps from '../core/ops/canopy.ts';
 import * as rampOps from '../core/ops/ramp.ts';
 import * as styleOps from '../core/ops/opening-style.ts';
@@ -78,6 +80,7 @@ export type EditCommand = Base & (
   | { op: 'grid.set' | 'car.set' | 'twin.set'; [key: string]: unknown }
   | { op: 'floor.add'; id: string; z?: Len; height?: Len; name?: string; facade?: string | false }
   | floorOps.FloorCommand
+  | FloorCopy
   | { op: 'wall.add'; floor: string; from?: Pt; to?: Pt; points?: Pt[]; closed?: boolean; thickness?: Len; outer?: boolean; material?: string; finish?: Record<string, string>; split?: boolean; bulge?: Len; through?: Pt }
   | { op: 'wall.move-end'; wall: Ref; end: 'from' | 'to'; at: Pt; detach?: boolean; keep_rooms?: boolean }
   | { op: 'wall.move'; wall: Ref; by: Pt; detach?: boolean; keep_rooms?: boolean }
@@ -162,7 +165,8 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'site.set', fields: [...settings.SITE_FIELDS], summary: 'set the site\'s grade, plot [x0,y0,x1,y1], ground (material or false), geo {lat, lon, north_deg, anchor} (where the house is on the earth: lat/lon in WGS84 degrees of the model point anchor [x, y], default 0,0; north_deg the compass bearing of +y; keys given merge into what is there; null removes the position), center, outdoor_center, lift, latitude, longitude (old names: they update geo when it exists); null removes a key (roofs and features have their own commands)', example: '{"op":"site.set","grade":-0.8,"ground":false,"plot":[-5,-5,20,15]}' },
   { op: 'foundation.set', fields: [...foundationOps.FOUNDATION_FIELDS], summary: 'how the house meets the ground: type slab|stepped|walkout|piers|raised, level, axis, steps [{at, level}], spacing, crawl, sill, slab (thickness, default 15 cm), wall (perimeter wall thickness); null removes a key', example: '{"op":"foundation.set","type":"raised","slab":"20 cm"}' },
   { op: 'floor.add', fields: ['id', 'z', 'height', 'name', 'facade'], summary: 'add a floor (z defaults to on top of the last one; facade defaults to that of the floor under it)', example: '{"op":"floor.add","id":"ground","height":2.6}' },
-  { op: 'floor.insert', fields: ['above', 'below', 'id', 'name', 'height', 'shift', 'facade'], summary: 'insert a floor above or below one; the floors over it move up (under the lowest: a basement, the rest stay unless shift). Its facade is that of the floor under it, else over it, unless given', example: '{"op":"floor.insert","below":"ground","id":"basement","height":2.3}' },
+  { op: 'floor.insert', fields: ['above', 'below', 'id', 'name', 'height', 'shift', 'facade', 'gap'], summary: 'insert a floor above or below one; the floors over it move up (under the lowest: a basement, the rest stay unless shift). Its facade is that of the floor under it, else over it, unless given; gap is the slab between it and its neighbour (default 0)', example: '{"op":"floor.insert","below":"ground","id":"basement","height":2.3}' },
+  { op: 'floor.copy', fields: ['from', 'above', 'below', 'id', 'name', 'height', 'gap', 'what', 'openings'], summary: 'a new floor above or below one (default above `from`) with the walls of `from`: what is outer (its outer walls and one room, the default), walls (all walls and rooms) or all (furniture, lamps and devices too). openings on the outer walls: none (default), windows (default for all) or all. New ids, no Home Assistant entities, no certainty marks (`dropped`); stairs, voids and balconies are not copied. On top of a building its roof and sloping ceiling move up', example: '{"op":"floor.copy","from":"upper","id":"attic","what":"outer"}' },
   { op: 'floor.delete', fields: ['floor', 'force'], summary: 'delete a floor (the floors over it come down); refused, with a list, while stairs, sheets, views, roofs, refs or HA bindings name it, unless force (drops or repairs them)', example: '{"op":"floor.delete","floor":"attic"}' },
   { op: 'floor.move', fields: ['floor', 'to', 'above', 'below'], summary: 'reorder a floor: to a position (0 the lowest), up or down, or above/below a floor; levels restack', example: '{"op":"floor.move","floor":"upper","to":"down"}' },
   { op: 'wall.add', fields: ['floor', 'from', 'to', 'points', 'closed', 'thickness', 'outer', 'material', 'finish', 'split'], summary: 'draw one wall (from, to) or a chain (points, closed); reports the walls it joins. split: true also splits walls where a new one meets or crosses them (split; a joint inside a door or window, or a confirmed length, is left whole: skipped). Alias @a is the first, @a.N the Nth (0-based)', example: '{"op":"wall.add","floor":"ground","points":[[0,0],[6,0],[6,4],[0,4]],"closed":true,"outer":true,"thickness":"30 cm","as":"shell"}' },
@@ -505,6 +509,10 @@ class Run {
       case 'view.add': case 'view.set': case 'view.move': case 'view.delete': { const { as: _a, ...rest } = c; return push(c.op, viewOps.viewCommand(doc, rest as viewOps.ViewCommand)); }
       case 'floor.insert': case 'floor.delete': case 'floor.move':
         return push(c.op, floorOps.floorCommand(doc, c as floorOps.FloorCommand, (v, f) => this.optLen(v, f)));
+      case 'floor.copy': {
+        const id = (v: unknown, f: string) => (v === undefined ? undefined : this.str(v, f));
+        return push(c.op, copyFloor(doc, { from: this.str(c.from, 'from'), above: id(c.above, 'above'), below: id(c.below, 'below'), id: id(c.id, 'id'), name: id(c.name, 'name'), height: this.optLen(c.height, 'height'), gap: this.optLen(c.gap, 'gap'), what: c.what, openings: c.openings }));
+      }
       case 'floor.add':
         return push(c.op, ops.addFloor(doc, { id: c.id, z: this.optLen(c.z, 'z', true), height: this.optLen(c.height, 'height'), name: c.name === undefined ? undefined : this.str(c.name, 'name'), facade: floorOps.facadeValue(c.facade) }));
       case 'wall.add': {
@@ -836,6 +844,11 @@ class Run {
         const r = shiftCommand(doc, c as { op: string }, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
         this.frames.push(...r.frames);
+        return this.bind(c, { kind: 'building', name: r.building });
+      }
+      case 'building.import': {   // #602
+        const r = importBuilding(doc, c as { op: string }, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
         return this.bind(c, { kind: 'building', name: r.building });
       }
       case 'canopy.add': case 'canopy.set': {

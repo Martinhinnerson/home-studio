@@ -56,6 +56,7 @@ export const WORDS: Record<string, string> = {
   'tool:paths': 'paths roads|drive|gångar vägar|uppfart',
   'tool:areas': 'areas|lawn|deck|pond|ytor|gräsmatta|trädäck|damm',
   'tool:fences': 'fences hedges|gate|staket häckar|grind',
+  'tool:building': 'building|add building house cottage garage shed outbuilding template|byggnad|lägg till byggnad hus stuga garage förråd mall',
   'tool:planting': 'planting|trees shrubs|växter|plantera|träd buskar',
   'tool:terrain': 'terrain|ground level|terräng|marknivå',
   'view:floor': '3d view|3d vy|tredimensionell',
@@ -98,6 +99,7 @@ export const WORDS: Record<string, string> = {
   'export-archive': 'export project archive|exportera projektarkiv',
   'export-drawing': 'export drawing|pdf svg|print|exportera ritning|skriv ut',
   'export-drawing-set': 'export drawing set|pdf|exportera ritningsuppsättning',
+  'menu-handbook': 'house handbook|pdf manual contractor|husets pärm|hantverkare|överlämning',
   'menu-sheets': 'drawing sheets|layout|ritningsblad',
   'menu-assets': 'assets models textures|tillgångar modeller texturer',
   'menu-measure': 'measuring session|laser meter readings paste measured values|lasermätare avstånd klistra in mått mätrunda',
@@ -245,7 +247,7 @@ export function commandList(deps: CommandDeps): Command[] {
     const layer = box.previousElementSibling?.textContent?.trim() || box.getAttribute('aria-label') || '';
     add(id, t('Layers'), t('Show or hide: {name}', { name: layer }), () => box.click(), { words: `${layer}|${box.dataset.layer ?? ''}|${WORDS.layer}`, reason: noHouse || (planOnly || one('#show-layers')?.hidden ? t('Plan view only') : '') });
   }
-  for (const box of all<HTMLInputElement>('#show-labels input, #show-terrain input')) {
+  for (const box of all<HTMLInputElement>('#show-labels input, #show-floors input[type=checkbox], #show-terrain input')) {
     const label = box.parentElement!.textContent!.trim(), terrain = !!box.closest('#show-terrain');
     add(`label:${box.id}`, t('Layers'), t('Show or hide: {name}', { name: label }), () => box.click(), {
       words: `${label}|${box.id.replace(/-/g, ' ')}|${WORDS.label}`,
@@ -266,7 +268,7 @@ export function commandList(deps: CommandDeps): Command[] {
   }, { reason: noHouse || (!hasHa ? t('Needs Home Assistant on the local server') : vp.site ? t('Go to a floor first') : '') });
 
   // --- files ---
-  const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'menu-sheets', 'menu-measure', 'menu-assets', 'changes'];
+  const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'menu-handbook', 'menu-sheets', 'menu-measure', 'menu-assets', 'changes'];
   for (const id of ['menu-new', 'open', 'open-folder', 'open-archive', ...needsHouse, 'menu-ha', 'menu-designer']) {
     const b = one<HTMLButtonElement>(`#${id}`);
     if (!b) continue;

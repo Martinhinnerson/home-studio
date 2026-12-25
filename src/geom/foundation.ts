@@ -15,6 +15,9 @@ export type FoundationType = Foundation['type'];
 export const FOUNDATION_TYPES: FoundationType[] = ['slab', 'stepped', 'walkout', 'piers', 'raised'];
 export const SLAB_DEFAULT = 0.15;    // m, slab thickness when the file gives none
 export const WALL_DEFAULT = 0.3;     // m, perimeter foundation wall thickness
+export const CRAWL_DEFAULT = 0.4;   // m, clear height under a floor on piers or raised
+export const SILL_DEFAULT = 0.15;   // m, a walk-out floor above the lowest ground under it
+export const SPACING_DEFAULT = { piers: 2.4, raised: 3 };   // m, pier grid
 export const RISER = 0.18;           // m, the highest single step at a door
 export const RAMP_RATIO = 12;        // 1:12 ramp length per metre of rise
 const LEVEL_TOL = 0.02;              // m, a threshold this close to the ground is level
@@ -34,6 +37,7 @@ export interface FoundationReport {
   footprint: { rect: [number, number, number, number]; area: number };
   baseLevel: number;                 // the lowest house floor's level as the file has it
   floor: { min: number; max: number };
+  ground: { min: number; max: number };     // lowest and highest ground under the footprint
   exposed: { min: number; max: number; buriedLength: number; exposedLength: number; perimeter: number };
   cut: number; fill: number; net: number;    // m³ between the ground and the strategy's bearing surface
   /** retained: a walk-out dug into the slope by design, its buried perimeter wall holding the ground (within its storey, #521);
@@ -101,8 +105,8 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
   const gs = 0.25, nx = Math.max(1, Math.ceil((x1 - x0) / gs)), ny = Math.max(1, Math.ceil((y1 - y0) / gs));
   for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const px = x0 + (x1 - x0) * i / nx, py = y0 + (y1 - y0) * j / ny; if (!inRing([px, py], poly) && !onEdge(poly, px, py)) continue; const g = ground(px, py); low = Math.min(low, g); high = Math.max(high, g); }
 
-  const crawl = f.crawl ?? 0.4;
-  const L0 = f.level ?? (f.type === 'walkout' ? low + (f.sill ?? 0.15) : baseZ);
+  const crawl = f.crawl ?? CRAWL_DEFAULT;
+  const L0 = f.level ?? (f.type === 'walkout' ? low + (f.sill ?? SILL_DEFAULT) : baseZ);
   const axis = f.axis ?? 'x';
   if (f.type === 'stepped' && !f.steps?.length) warnings.push('stepped foundation without steps: behaves as a slab');
   const levelAt = (x: number, y: number): number => {
@@ -166,7 +170,7 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
   // piers
   let piers: FoundationReport['piers'] = null;
   if (piered) {
-    const spacing = f.spacing ?? (f.type === 'piers' ? 2.4 : 3);
+    const spacing = f.spacing ?? SPACING_DEFAULT[f.type === 'piers' ? 'piers' : 'raised'];
     const cx = Math.max(1, Math.ceil((x1 - x0) / spacing - 1e-9)), cy = Math.max(1, Math.ceil((y1 - y0) / spacing - 1e-9));
     const hs: number[] = [];
     for (let j = 0; j <= cy; j++) for (let i = 0; i <= cx; i++) {
@@ -195,6 +199,7 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
   return {
     type: f.type, footprint: { rect: base.rect, area: r3(area(poly)) }, baseLevel: baseZ,
     floor: { min: r3(fmin), max: r3(fmax) },
+    ground: { min: r3(low), max: r3(high) },
     exposed: { min: r3(emin), max: r3(emax), buriedLength: r3(buried), exposedLength: r3(exp), perimeter: r3(buried + exp) },
     cut: r3(cf.cut), fill: r3(cf.fill), net: r3(cf.net), holes, doors, piers, quantities, warnings,
   };

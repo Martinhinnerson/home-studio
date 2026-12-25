@@ -6,7 +6,7 @@
     "unintendedPaths": [],
     "calls": 10,
     "ops": 3,
-    "bytes": 9071,
+    "bytes": 8848,
     "previews": 1
   },
   "villa-since": {
@@ -16,7 +16,7 @@
     "unintendedPaths": [],
     "calls": 10,
     "ops": 3,
-    "bytes": 7786,
+    "bytes": 7563,
     "previews": 1
   },
   "tracing": {
@@ -36,7 +36,7 @@
     "unintendedPaths": [],
     "calls": 9,
     "ops": 3,
-    "bytes": 9125,
+    "bytes": 8611,
     "previews": 1
   },
   "hillside": {
@@ -66,7 +66,7 @@
     "unintendedPaths": [],
     "calls": 7,
     "ops": 2,
-    "bytes": 1656,
+    "bytes": 1657,
     "previews": 1
   },
   "kitchen-by-hand": {
@@ -96,7 +96,7 @@
     "unintendedPaths": [],
     "calls": 9,
     "ops": 1,
-    "bytes": 8831,
+    "bytes": 9716,
     "previews": 1
   },
   "stairs-recipe": {

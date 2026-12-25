@@ -119,7 +119,8 @@ export function guideCandidates(p: P, guides: readonly Guide[], o: GuideSnapOpti
   return out;
 }
 
-function onGrid(p: P, l: Line, step: number): P {
+/** A point on a level or upright line, moved along it to the grid. */
+export function onGrid(p: P, l: Line, step: number): P {
   if (!(step > 0)) return p;
   if (Math.abs(l.u[1]) < EPS) return [r3(Math.round(p[0] / step) * step), p[1]];
   if (Math.abs(l.u[0]) < EPS) return [p[0], r3(Math.round(p[1] / step) * step)];

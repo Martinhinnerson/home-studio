@@ -137,7 +137,7 @@ try {
   await page.locator('.reno-ticks [data-date="2029-06"]').click();
   assert.match(await page.locator('.reno-standing').innerText(), /study · Approved: not built yet/);
   assert.equal(await count(page, '[data-proposal]'), 0);
-  await page.locator('input[type=range]').press('ArrowRight');
+  await page.getByRole('slider', { name: 'Date' }).press('ArrowRight');
   assert.equal(await page.locator('.reno-date').innerText(), '2031');
   assert.match(await dialog(page).innerText(), /open-kitchen · Proposal: not decided · planned 2031/);
   assert.ok(await count(page, '[data-proposal]') > 0);

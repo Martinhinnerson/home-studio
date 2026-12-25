@@ -118,7 +118,7 @@ Mockups: [docs/ui-mockups/editor.html](ui-mockups/editor.html). It is one static
 | Scale bar | `.scale-bar`, plan | In plan view it sits under the floor switcher. |
 
 **Right panel (`#panel`)**
-- Nothing selected: the house name, the floor name, the room list (`.room-list`), "Place furniture" (a search box and a two-column list of names and sizes, 184 px high), the floor's raw keys (id, name, z, height, facade, each with an ×), and "Add a floor above".
+- Nothing selected: the house name, the floor name, the room list (`.room-list`), "Place furniture" (a search box and a two-column list of names and sizes, 184 px high), the floor's raw keys (id, name, z, height, facade, each with an ×), and "Add a floor above" (an empty one, the same outer walls, or a copy).
 - Wall: the title "Wall ground.walls[0]", the path "floors › 1 › walls › 0", the length, openings as buttons ("window @ 1.2"), raw keys `from`, `to` and `outer`, Delete, and "add a key".
 - Opening: "Window in ground.walls[0]", the keys type, offset and width, "Select wall", Delete, and "add a key".
 - Room: "← All rooms", the area card with the HA area, the keys key, name, "HA area ID", temperature and points (as number pairs), the floor material, Delete, and "add a key".

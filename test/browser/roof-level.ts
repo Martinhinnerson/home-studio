@@ -175,7 +175,7 @@ try {
 
     // a floor added above goes under the roof level, which stays last
     await page.evaluate(() => (window as any).studio.ed.select(null));
-    await page.getByRole('button', { name: 'Add a floor above' }).click();
+    await page.locator('[data-floor-above=empty]').click();
     await until(`window.studio.ed.raw.floors.length === ${form === 'level' ? 4 : 3}`);
     await ready();
     assert.deepEqual((await state()).floors, form === 'level' ? ['ground', 'upper', 'floor3', 'roof'] : ['ground', 'upper', 'floor3']);

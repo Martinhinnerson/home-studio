@@ -11,14 +11,14 @@
 // Confirmed measurements keep their mark: the move is handed to the certainty guard, which expects them moved along.
 import type { HouseDocument, Path } from '../document.ts';
 import { floorBox, baseFloorOf, highestGround, stackFloors } from '../../geom/settle.ts';
-import { normalize, slug, uids } from '../normalize.ts';
+import { normalize, uids } from '../normalize.ts';
 import { shiftFloor, shiftRoof } from '../building-shift.ts';
 import { about, axis, odd, side, type Frame } from '../rigid.ts';
 import { boxOnSite, toSite, type SiteFrame } from '../frame.ts';
 import { markedElements, type Unlock } from '../certainty.ts';
 import { rawRoofs, roofLevelIndex, roofsPath } from '../roof-level.ts';
 import { OpError, parseOpeningRef } from '../edit-ops.ts';
-import { unbound } from './group.ts';
+import { renameBuilding, strip, stripped } from './building-rename.ts';
 import type { House, P2, Rect } from '../spec.ts';
 
 export type Len = (v: unknown, field: string, signed?: boolean) => number;
@@ -267,22 +267,6 @@ export function placeBuilding(doc: HouseDocument, c: Command, len: Len): ShiftRe
 
 // ---- building.copy ------------------------------------------------------------------------------------
 
-/** Drops what binds an entry to the house it was copied from: Home Assistant, histories and certainty marks. */
-function strip(value: any, dropped: { entities: string[]; areas: string[]; marks: number; installs: number }): any {
-  const walk = (v: any, room: boolean): void => {
-    if (Array.isArray(v)) return v.forEach((x) => walk(x, room));
-    if (!isObj(v)) return;
-    if (v.confirmed !== undefined || v.guessed !== undefined) dropped.marks++;
-    for (const k of ['confirmed', 'guessed', 'provenance', 'ha']) delete v[k];
-    if (v.installs !== undefined) { dropped.installs++; delete v.installs; }
-    if (room && typeof v.area === 'string') { dropped.areas.push(v.area); delete v.area; }
-    for (const [k, x] of Object.entries(v)) walk(x, k === 'rooms');
-  };
-  const out = unbound(value, dropped.entities);
-  walk(out, false);
-  return out;
-}
-
 export function copyBuilding(doc: HouseDocument, c: Command, len: Len): ShiftResult {
   const s = read(doc, c.building);
   const raw = s.raw;
@@ -296,114 +280,19 @@ export function copyBuilding(doc: HouseDocument, c: Command, len: Len): ShiftRes
   const dz = rise(s, boxAfter(f, s.box), c, to);
   if (s.roofs.some((r) => r.path[0] === 'site' && r.path[1] === 'roof')) fail('its roof is written the old way (site.roof): run home-studio migrate first', 'building');
 
-  // every id and room key the file uses, so a new one clashes with none
-  const taken = new Set<string>(uids(raw).values());
-  const gather = (v: any) => {
-    if (Array.isArray(v)) return v.forEach(gather);
-    if (!isObj(v)) return;
-    for (const k of ['id', 'key', 'pair'] as const) if (typeof v[k] === 'string') taken.add(v[k]);
-    Object.values(v).forEach(gather);
-  };
-  gather(raw);
-  const fresh = (base: string, sep = '_') => {
-    const b = base.replace(/[ _]\d+$/, '') || base;
-    let out = `${b}${sep}2`;
-    for (let n = 3; taken.has(out); n++) out = `${b}${sep}${n}`;
-    taken.add(out);
-    return out;
-  };
-  const ids = new Map<string, string>();           // old id or key -> the copy's
-  const renew = (e: any, key = 'id') => {
-    if (!isObj(e) || typeof e[key] !== 'string' || !e[key]) return;
-    e[key] = ids.get(e[key]) ?? ids.set(e[key], fresh(e[key])).get(e[key])!;
-  };
-  const stem = (slug(name).replace(/[^\w-]/g, '_') || 'building').replace(/^([^A-Za-z])/, 'b$1').slice(0, 36);
-  const oldStem = slug(s.b).replace(/[^\w-]/g, '_');
-  const floorIds = new Set(list(raw.floors).map((x) => String(x?.id)));
-  const floorId = new Map<string, string>();
-  for (const id of s.ids) {
-    const want = id.startsWith(oldStem) ? stem + id.slice(oldStem.length) : s.ids.length === 1 ? stem : `${stem}_${id}`;
-    let out = want;
-    for (let n = 2; floorIds.has(out); n++) out = `${want}_${n}`;
-    floorIds.add(out); floorId.set(id, out);
-  }
-  /** A reference written as an id, or as a place ("cottage.walls[2]", "cottage/hall"). */
-  const ref = (v: unknown) => {
-    if (typeof v !== 'string') return v;
-    const m = /^([^./]+)([./])(.*)$/.exec(v);
-    if (m && floorId.has(m[1]!)) return `${floorId.get(m[1]!)}${m[2]}${m[2] === '/' ? ids.get(m[3]!) ?? m[3] : m[3]}`;
-    return ids.get(v) ?? v;
-  };
-  const renamed = (t: unknown) => (typeof t === 'string' ? t.split(s.b).join(name) : t);
-
-  const dropped = { entities: [] as string[], areas: [] as string[], marks: 0, installs: 0 };
-  const doorNames = new Set<string>();
-  for (const fl of list(raw.floors)) for (const w of list(fl?.walls)) for (const o of list(w?.openings)) for (const h of [o, o?.door]) if (typeof h?.name === 'string') doorNames.add(h.name);
+  const dropped = stripped();
   const stays: string[] = [];
-  const floors = s.fis.map((fi) => {
+  const clones = s.fis.map((fi) => {
     const e = strip(clone(raw.floors[fi]), dropped);
     for (const src of shiftFloor(e, f, dz)) stays.push(`${raw.floors[fi].id}.${src} (a model drawn at its file's own coordinates)`);
-    for (const w of list(e.walls)) {
-      renew(w);
-      for (const o of list(w?.openings)) {
-        renew(o);
-        for (const h of [o, o?.door]) if (isObj(h) && typeof h.name === 'string') {
-          if (h.name.includes(s.b) && !doorNames.has(renamed(h.name) as string)) h.name = renamed(h.name);
-          else if (doorNames.has(h.name)) { let n = 2; while (doorNames.has(`${h.name} ${n}`)) n++; h.name = `${h.name} ${n}`; }
-          doorNames.add(h.name);
-        }
-      }
-      for (const p of list(w?.electrical)) renew(p);
-    }
-    for (const r of list(e.rooms)) {
-      renew(r, 'key'); renew(r, 'id');
-      if (r.name !== undefined) r.name = renamed(r.name);
-    }
-    for (const k of ['furniture', 'devices', 'lamps', 'voids', 'hidden'] as const) for (const it of list(e[k])) { renew(it); renew(it, 'pair'); }
-    for (const d of list(e.dimensions?.linked)) renew(d);
-    for (const k of ['furniture', 'devices', 'motion'] as const) for (const it of list(e[k])) if (it?.room !== undefined) it.room = ref(it.room);
-    for (const h of list(e.hidden)) if (h?.in_wall) h.in_wall.wall = ref(h.in_wall.wall);
-    for (const d of list(e.dimensions?.linked)) for (const end of [d.a, d.b]) for (const k of ['wall', 'opening', 'room']) if (end?.[k] !== undefined) end[k] = ref(end[k]);
-    const key = (k: string) => k.replace(/^(open:|room:)(.+?)(:[wd])?$/, (_, a, id, b) => `${a}${ids.get(id) ?? id}${b ?? ''}`);
-    if (Array.isArray(e.dimensions?.hide)) e.dimensions.hide = e.dimensions.hide.map(key);
-    if (isObj(e.dimensions?.adjust)) e.dimensions.adjust = Object.fromEntries(Object.entries(e.dimensions.adjust).map(([k, v]) => [key(k), v]));
-    const oldName = e.name;
-    e.id = floorId.get(String(raw.floors[fi].id));
-    if (oldName !== undefined) e.name = renamed(oldName);
-    e.building = name;
     return e;
   });
+  const roofClones = s.roofs.map((r) => { const e = strip(clone(r.value), dropped); shiftRoof(e, f, r.covers); return e; });
+  const { floors, roofs, ids, floorId, ref } = renameBuilding({ raw, floors: clones, roofs: roofClones, to: name, from: s.b });
   // under the roof level, which stays last
-  for (const e of floors) {
-    const lk = roofLevelIndex(doc.raw()), at = lk >= 0 ? lk : doc.raw().floors.length;
-    const { walls, ...head } = e;
-    // inserted with a list so it is written as a block map, then the walls one line each, as the file writes them
-    doc.insert(['floors'], at, { ...head, walls: [{ x: 0 }] });
-    doc.set(['floors', at, 'walls'], walls ?? []);
-    if (walls === undefined) doc.remove(['floors', at, 'walls']);
-  }
-
+  for (const e of floors) insertFloor(doc, e);
   if (to) setFrame(doc, name, to);
-
-  const roofNames = new Set(rawRoofs(raw).map((r) => String(r?.name ?? '')));
-  const roofName = new Map<string, string>();
-  for (const r of s.roofs) {
-    const n = r.value.name;
-    if (typeof n !== 'string' || !n) continue;
-    let out = renamed(n) as string;
-    for (let k = 2; roofNames.has(out); k++) out = `${n} ${k}`;
-    roofNames.add(out); roofName.set(n, out);
-  }
-  for (const r of s.roofs) {
-    const e = strip(clone(r.value), dropped);
-    shiftRoof(e, f, r.covers);
-    if (e.floor !== undefined) e.floor = ref(e.floor) === e.floor ? floorId.get(String(e.floor)) ?? e.floor : ref(e.floor);
-    if (e.wall !== undefined) e.wall = ref(e.wall);
-    if (e.name !== undefined) e.name = roofName.get(e.name) ?? e.name;
-    if (e.joins !== undefined) { const to = roofName.get(String(e.joins)); if (to) e.joins = to; }
-    const path = roofsPath(doc.raw());
-    doc.insert(path, rawRoofs(doc.raw()).length, e);
-  }
+  for (const e of roofs) doc.insert(roofsPath(doc.raw()), rawRoofs(doc.raw()).length, e);
 
   // relationships wholly inside the building hold for the copy too
   let constraints = 0;
@@ -439,6 +328,15 @@ export function copyBuilding(doc: HouseDocument, c: Command, len: Len): ShiftRes
     },
     frames: [], building: name, fi: list(doc.raw().floors).findIndex((x) => x?.building === name),
   };
+}
+
+/** Puts a floor in under the roof level (which stays last): as a block map, its walls one line each, as the file writes them. */
+export function insertFloor(doc: HouseDocument, e: any): void {
+  const lk = roofLevelIndex(doc.raw()), at = lk >= 0 ? lk : doc.raw().floors.length;
+  const { walls, ...head } = e;
+  doc.insert(['floors'], at, { ...head, walls: [{ x: 0 }] });
+  doc.set(['floors', at, 'walls'], walls ?? []);
+  if (walls === undefined) doc.remove(['floors', at, 'walls']);
 }
 
 export function shiftCommand(doc: HouseDocument, c: Command, len: Len): ShiftResult {
