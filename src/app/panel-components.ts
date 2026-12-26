@@ -21,9 +21,7 @@ import { askConfirm, askText } from './ask-dialog.ts';
 import { makeComponentFromSelection } from './component-actions.ts';
 import { resolveComponents } from '../core/components.ts';
 import { lookupStyle, OPENING_STYLES, resolveStyles } from '../geom/opening-styles.ts';
-import { doorFormIssues } from '../core/door-form-checks.ts';
-import { lenText } from '../core/display-units.ts';
-import { docHouse } from './tool-roof.ts';
+import { setDoorStyle } from './door-opens.ts';
 import { DOUBLE_LEAVES, doubleLeafOf, doubleStyle, stylePicture } from './opening-style-picker.ts';
 import {
   colourHex, componentChoices, componentId, componentUseCounts, detachRailingCommands, hexColour, holderContext, holderFields, holderOf,
@@ -262,12 +260,16 @@ export function openingStyleRow(ed: Editor, s: Selection, v: Obj): HTMLElement |
   const leaf = kind === 'door' && !resolveStyles(ed.raw?.opening_styles).styles.double ? doubleLeafOf(v.style) : null;
   const now = typeof v.style === 'string' ? v.style : leaf ? 'double' : '';
   if (now && !choices.some((c) => c.id === now)) pick.append(new Option(now, now));
-  pick.value = now;
+  // a look of the door's own ({like: ..., keys}) is not "Plain" (#778)
+  const custom = !now && !!v.style;
+  if (custom) pick.append(new Option(t('Own|style'), '*'));
+  pick.value = custom ? '*' : now;
   // the opening stays selected, as the presets keep it (tool-opening-presets.ts)
   const set = (style: unknown) => {
+    if (kind === 'door') return setDoorStyle(ed, s, style);   // a sliding leaf is turned the way it fits (#778)
     if (run(ed, [{ op: 'opening.set', opening: `${s.wall}.openings[${s.index}]`, style } as unknown as EditCommand]) && s.wall && s.index !== undefined) ed.select(ed.openingSel(s.wall, s.index));
   };
-  pick.onchange = () => set(pick.value || null);
+  pick.onchange = () => { if (pick.value !== '*') set(pick.value || null); };
   // the same choices as pictures (#357): one tap picks
   const local = resolveStyles(ed.raw?.opening_styles).styles;
   const pictures = h('div', { class: 'style-pictures', role: 'group', 'aria-label': t('Style pictures') });
@@ -287,24 +289,6 @@ export function openingStyleRow(ed: Editor, s: Selection, v: Obj): HTMLElement |
     out.append(row(t('Leaves'), leaves));
   }
   return out;
-}
-
-/** What is doubtful about a selected door with two leaves or one that slides (#357). */
-export function doorFormNotes(ed: Editor, s: Selection): HTMLElement | null {
-  if (s.kind !== 'opening' || !s.wall || s.index === undefined) return null;
-  const src = `${s.wall}.openings[${s.index}]`;
-  const floor = docHouse(ed)?.floors.find((f) => f.id === s.wall!.split('.')[0]);
-  const issues = floor ? doorFormIssues(floor).filter((i) => i.id === src) : [];
-  if (!issues.length) return null;
-  const m = (v: number) => lenText(v, 2);
-  const text: Record<string, (i: { need: number; have: number }) => string> = {
-    'double-narrow': (i) => t('Each leaf of this double door is very narrow. {need} or wider is usual.', { need: m(i.need) }),
-    'pocket-room': (i) => t('A pocket door needs {need} of wall beside it for the leaf; there is {have}. Slide it the other way or move the door.', { need: m(i.need), have: m(i.have) }),
-    'pocket-opening': (i) => t('Another opening is in the way of the leaf: {have} of wall to it, {need} needed.', { need: m(i.need), have: m(i.have) }),
-    'pocket-curved': () => t('A pocket door cannot slide into a curved wall.'),
-    'slide-room': (i) => t('The leaf needs {need} of wall to park on; there is {have}. Slide it the other way or move the door.', { need: m(i.need), have: m(i.have) }),
-  };
-  return h('div', { class: 'door-form-notes' }, ...issues.map((i) => h('p', { class: 'door-form-note', 'data-door-note': i.code }, text[i.code](i))));
 }
 
 /** The House tab's "Components & styles": every definition, its uses, its keys in typed controls, rename and delete. */

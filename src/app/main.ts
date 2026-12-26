@@ -61,6 +61,7 @@ import { RoomSplitTool } from './tool-room-split.ts';
 import { mergeWith, roomsFollow } from './room-ask.ts';
 import { DRAG_TYPE, startMyFurniture } from './library.ts';
 import { ownModels } from './own-model-ui.ts';
+import { emptyDragSelects, setEmptyDragSelects } from './square-select.ts';
 import { mountReplace, replaceEscape, replaceWithFile } from './replace-item.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { spacingLabel } from './grid.ts';
@@ -301,6 +302,10 @@ dimToggle.onchange = () => { dimsOn = dimToggle.checked; showDims(); };
 const dragAny = $('#drag-any') as HTMLInputElement;      // #483
 try { SelectTool.dragsAny = dragAny.checked = localStorage.getItem('home-studio:drag-any') === '1'; } catch { /* storage unavailable */ }
 dragAny.onchange = () => { SelectTool.dragsAny = dragAny.checked; try { localStorage.setItem('home-studio:drag-any', dragAny.checked ? '1' : '0'); } catch { /* for this page only */ } };
+const emptyDrag = $('#empty-drag') as HTMLSelectElement;      // #773
+try { emptyDrag.value = localStorage.getItem('home-studio:empty-drag') === 'pan' ? 'pan' : 'select'; } catch { /* storage unavailable */ }
+setEmptyDragSelects(emptyDrag.value !== 'pan');
+emptyDrag.onchange = () => { setEmptyDragSelects(emptyDrag.value !== 'pan'); updateGuide(); try { localStorage.setItem('home-studio:empty-drag', emptyDrag.value); } catch { /* for this page only */ } };
 const settingsButton = $('#settings-button'), settingsMenu = $('#settings-menu');
 function showSettings(open = settingsMenu.hidden): void {
   settingsMenu.hidden = !open;
@@ -1009,7 +1014,8 @@ function status(): void {
   updateGuide();
   const hint = $('#hint'), note = currentToolNote();
   hint.textContent = note?.tool === tool.name ? note.text : vp.roof && tool.name === 'select' ? t('Click a roof, dormer or roof window to select it. The Roof tool{key} adds and drags.', { key: inBrackets('tool:roof') }) : vp.mode === 'plan' && tool.name === 'select'
-    ? t('Click to select, then drag to move · drag anything else to pan · Shift: along an axis · Alt: no snapping · {mod}: copy · Shift-drag selects a box · floors: double-click or the name tag', { mod: written('Mod') })
+    ? emptyDragSelects() ? t('Click to select, then drag to move · drag empty paper to select several · Space-drag pans · Shift: along an axis, or add · Alt: no snapping · {mod}: copy · floors: double-click or the name tag', { mod: written('Mod') })
+      : t('Click to select, then drag to move · drag anything else to pan · Shift: along an axis · Alt: no snapping · {mod}: copy · Shift-drag selects a box · floors: double-click or the name tag', { mod: written('Mod') })
     : tool.hint + t(' Space-drag pans.');
   hint.title = hint.textContent;
   $('#context-bar').dataset.tool = tool.name;

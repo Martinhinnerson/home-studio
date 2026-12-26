@@ -23,6 +23,28 @@ export function stackOf<F extends { building?: string | null }>(floors: F[], f: 
   return f.building ? floors.filter((o) => o.building === f.building) : mainFloors(floors);
 }
 
+/** The room a floor structure takes between a ceiling and the next floor. Up to this the façade reaches the next
+ *  floor and nothing is said; a larger gap is shown as one (#775). */
+export const SLAB_MAX = 0.5;
+
+/** The lowest floor of the same building that is higher than `f` and lies over it in plan (their walls' boxes share
+ *  more than 0.5 m both ways; a floor without walls counts). A floor beside it, at a split level, does not. */
+export function floorOver<F extends { building?: string | null; z: number; walls: { rect: Rect }[] }>(floors: F[], f: F): F | undefined {
+  const box = (x: F) => x.walls.length ? [Math.min(...x.walls.map((w) => w.rect[0])), Math.min(...x.walls.map((w) => w.rect[1])),
+    Math.max(...x.walls.map((w) => w.rect[2])), Math.max(...x.walls.map((w) => w.rect[3]))] as const : null;
+  const mine = box(f);
+  const over = (x: F) => { const b = box(x); return !mine || !b || (Math.min(mine[2], b[2]) - Math.max(mine[0], b[0]) > 0.5 && Math.min(mine[3], b[3]) - Math.max(mine[1], b[1]) > 0.5); };
+  return stackOf(floors, f).filter((o) => o.z > f.z + 0.0015 && over(o)).sort((a, b) => a.z - b.z)[0];
+}
+
+/** The level of the base floor among those `f` stacks with: the lowest at or above ground (`grade` for a detached
+ *  building, 0 for the house), else the lowest of all. Floors under it are cellars. */
+export function baseLevel<F extends { building?: string | null; z: number }>(floors: F[], f: F, grade: number): number {
+  const zs = stackOf(floors, f).map((x) => x.z);
+  const ground = zs.filter((z) => z >= (f.building ? grade : 0) - 1e-6);
+  return Math.min(...(ground.length ? ground : zs));
+}
+
 /** The detached buildings: name -> their floors, bottom up. */
 export function buildings<F extends { building?: string | null; z: number }>(floors: F[]): Map<string, F[]> {
   const out = new Map<string, F[]>();

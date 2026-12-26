@@ -1,5 +1,6 @@
 // Headless plan preview: SVG layers in house coordinates (shared with the browser plan: planBounds,
 // itemSvg, wallSvg) and a PNG rasterised without Chrome by resvg's WebAssembly build.
+import { FLOOR_STRUCTURE } from '../geom/stair-layout.ts';
 import { roomInside } from '../geom/room-inside.ts';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -78,7 +79,7 @@ export function focusBox3(f: Floor, focus: string): [number, number, number, num
   const it = things(f).find(i => i.uid === focus || i.id === focus || i.src === focus);
   if (st) {
     z0 = f.z + Number(st.z ?? 0);
-    z1 = z0 + Number(st.rise ?? f.height + 0.2);
+    z1 = z0 + Number(st.rise ?? f.height + FLOOR_STRUCTURE);
   } else if (it) {
     z0 = f.z + Number(it.z ?? 0);
     z1 = z0 + (typeof it.height === 'number' ? it.height : 1);

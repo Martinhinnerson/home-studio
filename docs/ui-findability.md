@@ -75,6 +75,7 @@ Already in the editor, though hard to find: confirm/guess a measurement (Propert
 | View switch | 3D, Plan, Side by side, Render | Always |
 | Display stack | 4 to 9 icon buttons | Set depends on view and level (finding 4) |
 | Layers pop-up | Layers with "click picks first", Labels, Other floors, Terrain | Plan only; Terrain only at Site with terrain |
+| Under the floor list (#774) | Show the floor above, Show the floor below (the same switches as Other floors) | Plan, a building with more than one floor |
 | Realistic card | Time, date, weather, lamps, sun by window | 3D with Realistic on |
 | Saved views pop-up | Views, tour, turntable, record video | Camera icon |
 | Camera back / forward | | Only when there is somewhere to go |

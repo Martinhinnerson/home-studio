@@ -1,5 +1,5 @@
-// Two gestures for selections of several things (#209): dragging a box round them (Select tool, Shift-drag in
-// the plan, so a plain drag still pans) and dragging a mixed selection: walls, rooms, stairs,
+// Two gestures for selections of several things (#209): dragging a box round them (Select tool in the plan: a mouse
+// drag on empty paper, or Shift-drag, #773) and dragging a mixed selection: walls, rooms, stairs,
 // lamps and furniture together, in steps of the snap grid. Both only draw until the button is released.
 import type { EditCommand } from './commands.ts';
 import { displayUnits, lengthsIn, showLength } from '../core/display-units.ts';
@@ -14,12 +14,15 @@ import { onAxis } from './tool-base.ts';
 import { toolOverlay } from './tool-overlay.ts';
 import { FollowPreview } from './follow-preview.ts';
 import { t } from './i18n.ts';
+import { plainDrag, sayPlainDragSelects, squareMayStart } from './square-select.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 
 export class BoxSelect {
   /** the next drag is a box without Shift (the Selection menu's "Select by box", for touch) */
   armed = false;
+  /** A plain drag takes the square's things instead of what was selected; Shift and "Add with a box" add them. */
+  private adds = true;
   private from: P | null = null;
   private to: P | null = null;
   constructor(private ed: Editor) {}
@@ -27,7 +30,9 @@ export class BoxSelect {
   get active(): boolean { return !!this.from; }
 
   begin(ev: PointerEvent): boolean {
-    if (this.ed.vp.mode !== 'plan' || !this.ed.ready || !(ev.shiftKey || this.armed)) return false;
+    const adds = ev.shiftKey || this.armed;
+    if (!squareMayStart(this.ed) || !(adds || plainDrag(ev))) return false;
+    this.adds = adds;
     this.from = this.ed.vp.floorPoint(ev);
     this.to = null;
     return !!this.from;
@@ -40,15 +45,18 @@ export class BoxSelect {
     const ring: [number, number, number][] = [[a[0], a[1], z], [p[0], a[1], z], [p[0], p[1], z], [a[0], p[1], z]];
     this.ed.overlay.set('select-box', polyline(ring, touch ? '#0b9b6a' : ACCENT, true));
     const n = inBox(visibleObjects(this.ed), a, p, touch).length;
-    toolOverlay(this.ed.vp).tag('select-box', `${n} ${touch ? 'touched' : 'inside'}`, [p[0], p[1], z], 'plain');
+    toolOverlay(this.ed.vp).tag('select-box', touch ? t('{n} touched', { n }) : t('{n} inside', { n }), [p[0], p[1], z], 'plain');
   }
-  /** Add what the box holds to the selection. */
+  /** Select what the square holds, or add it to the selection. */
   end(): void {
-    const { from, to } = this;
+    const { from, to, adds } = this;
     this.cancel();
     this.armed = false;
     if (!from || !to) return;
-    if (!selectObjects(this.ed, inBox(visibleObjects(this.ed), from, to, to[0] < from[0]), true)) this.ed.toast(t('Nothing in the box. Drag to the left to take what it touches too.'));
+    const found = selectObjects(this.ed, inBox(visibleObjects(this.ed), from, to, to[0] < from[0]), adds);
+    if (adds) { if (!found) this.ed.toast(t('Nothing in the box. Drag to the left to take what it touches too.')); return; }
+    if (!found) this.ed.select(null);
+    if (!sayPlainDragSelects(this.ed) && !found) this.ed.toast(t('Nothing in the box. Hold Space and drag to move the drawing.'));
   }
   cancel(): void {
     this.from = this.to = null;

@@ -140,9 +140,11 @@ try {
   const z = await centre('to'), end = await at(8, 3);
   assert.ok(Math.hypot(z.x - end[0], z.y - end[1]) < 2, 'the handle follows the zoom');
 
-  // dragging elsewhere pans; Shift-drag draws a selection box, also from a handle
+  // Space-drag elsewhere pans (a plain drag draws a square, #773); Shift-drag draws one, also from a handle
   const before = await at(0, 0);
+  await page.keyboard.down('Space');
   await drag([7, 2], [7.4, 2.2]);
+  await page.keyboard.up('Space');
   const after = await at(0, 0);
   assert.ok(Math.hypot(after[0] - before[0], after[1] - before[1]) > 10, 'panned');
   assert.equal(await yaml(), file);

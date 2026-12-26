@@ -17,7 +17,7 @@ export const lookingElsewhere = (ed: object): boolean => !!(ed as { alternative?
 export const floorName = (raw: any, fi: number) => String(raw.floors[fi]?.name ?? raw.floors[fi]?.id);
 export const wallNameAt = (raw: any, fi: number, wi: number, from?: number) => wallName(wallPlace(raw, fi, wi, from));
 export const area = (m2: number) => showArea(m2, (a) => `${a.toFixed(1)} m²`);
-function named(raw: any, ref: string): string { const w = wallOf(raw, null, ref); return w ? wallNameAt(raw, w.fi, w.wi) : ref; }
+export function named(raw: any, ref: string): string { const w = wallOf(raw, null, ref); return w ? wallNameAt(raw, w.fi, w.wi) : ref; }
 
 /** One rule in plain words; one that cannot be read is shown as the core says it. */
 export function wordsOf(doc: HouseDocument | null, raw: any, c: Constraint): string {

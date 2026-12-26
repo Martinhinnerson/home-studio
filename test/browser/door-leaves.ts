@@ -2,7 +2,8 @@
 //   bun test/browser/door-leaves.ts   (installed Chrome or CHROME_PATH; SHOTS=<folder> keeps the screenshots)
 // Each style picked by its picture in the inspector, one undo step each, its plan symbol, its leaves in Render shut
 // and open from a simulated contact sensor seen from both sides, the Leaves choice, the direction control, the fit
-// notes, and the picker at phone width in English and Swedish. A made-up house.
+// notes, and the picker at phone width in English and Swedish. Then the "Opens" row, the advice with its buttons and
+// the Search command on a door that fills a short wall between two others (#778). Made-up houses.
 import { strict as assert } from 'node:assert';
 import { mkdirSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
@@ -10,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, stepTimeout, type Page } from './guard.ts';
 
-deadline(420_000);
+deadline(600_000);
 stepTimeout(90_000);
 const HOUSE = `# A made-up house for doors
 house: Doors
@@ -28,12 +29,30 @@ floors:
       - {key: south, name: South, rects: [[0.15, 0.15, 6.85, 2.92]], floor: oak}
       - {key: north, name: North, rects: [[0.15, 3.08, 6.85, 5.85]], floor: oak}
 `;
+// a wide door filling a short wall between two walls that run on past it: no wall to park a leaf on (#778)
+const TIGHT = `# A made-up house with a tight door
+house: Tight
+floors:
+  - id: main
+    name: Main
+    z: 0
+    walls:
+      - {from: [4, 1], to: [11, 1], thickness: 0.3, outer: true}
+      - {from: [11, 1], to: [11, 6], thickness: 0.3, outer: true}
+      - {from: [11, 6], to: [4, 6], thickness: 0.3, outer: true}
+      - {from: [4, 6], to: [4, 1], thickness: 0.3, outer: true}
+      - {from: [6.79, 1], to: [6.79, 6], thickness: 0.15}
+      - {from: [8.77, 1], to: [8.77, 6], thickness: 0.15}
+      - {from: [8.77, 3.65], to: [6.79, 3.65], thickness: 0.15, openings: [{type: door, offset: 0.06, width: 1.8, head: 1.94}]}
+`;
 const STYLES = ['double', 'sliding', 'pocket', 'patio', 'bypass'] as const;
 const shots = process.env.SHOTS ?? join(import.meta.dir, '../../out/door-leaves-shots');
 mkdirSync(shots, { recursive: true });
 const folder = await mkdtemp(join(tmpdir(), 'door-leaves-'));
 await Bun.write(join(folder, 'house.yaml'), HOUSE);
-const server = serveEditor(() => new Map([['doors', folder]]));
+const tight = await mkdtemp(join(tmpdir(), 'door-tight-'));
+await Bun.write(join(tight, 'house.yaml'), TIGHT);
+const server = serveEditor(() => new Map([['doors', folder], ['tight', tight]]));
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
   args: ['--enable-unsafe-swiftshader'],
@@ -75,9 +94,9 @@ async function render(page: Page): Promise<void> {
   await page.evaluate(() => (window as any).studio.render.viewer.core._setFullWalls(true));
 }
 /** From the south (the side the door's `opens` names) and from the north. */
-async function sides(page: Page, name: string): Promise<void> {
+async function sides(page: Page, name: string, target: number[] = [3.5, 3, 1.1], polar = 62): Promise<void> {
   for (const [side, azimuth] of [['south', 205], ['north', 25]] as const) {
-    await page.evaluate((azimuth) => (window as any).studio.render.viewer.setCamera({ floor: 'main', target: [3.5, 3, 1.1], distance: 4.6, azimuth, polar: 62 }), azimuth);
+    await page.evaluate((at) => (window as any).studio.render.viewer.setCamera({ floor: 'main', distance: 4.6, ...at }), { target, azimuth, polar });
     await frames(page);
     await page.screenshot({ path: join(shots, `${name}-${side}.png`) });
   }
@@ -187,6 +206,18 @@ try {
   assert.equal((await opening(page)).width, 0.8);
   assert.match(await page.evaluate(() => (window as any).studio.ed.doc.toString()) as string, /^# A made-up house/);
 
+  // a leaf that only fits the other way is turned there by itself, in the same step (#778)
+  await page.locator('#panel-body [data-way="hinged"]').click();
+  await styleIs(page, null);
+  await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'walls', 4, 'openings', 0, 'offset'], 0.4)));
+  await select(page);
+  const turned = await steps(page);
+  await page.locator('#panel-body [data-way="sliding"]').click();
+  await styleIs(page, 'sliding');
+  assert.deepEqual([(await opening(page)).door.hinge, (await opening(page)).door.name, await steps(page)], ['end', 'Hall', turned + 1]);
+  await select(page);
+  assert.equal(await page.locator('#panel-body [data-door-note]').count(), 0);
+
   // a phone, in both languages: every picture inside the screen
   for (const lang of ['en', 'sv']) {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -202,6 +233,75 @@ try {
     await tile.click();
     await styleIs(page, 'patio');
     await page.evaluate(() => (window as any).studio.ed.undo());
+  }
+  // #778: every way can be chosen for a door filling its wall, and the advice offers what fits
+  for (const [lang, width, height] of [['en', 1440, 900], ['sv', 390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate((l) => localStorage.setItem('home-studio:language', l), lang);
+    await page.goto(`${server.url}?example=tight&view=plan&floor=main`);
+    await page.waitForFunction(() => (window as any).studio?.ed.ready && !(window as any).studio.ed.building);
+    const pick = () => page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.openingSel('main.walls[6]', 0)); });
+    const door = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[6].openings[0]);
+    const becomes = (style: unknown) => page.waitForFunction((v) => JSON.stringify((window as any).studio.ed.raw.floors[0].walls[6].openings[0].style ?? null) === v, JSON.stringify(style));
+    const press = async (selector: string) => {
+      const b = page.locator(`#panel-body ${selector}`);
+      await b.waitFor({ state: 'attached' });
+      // a phone's sheet starts closed
+      await b.evaluate((e) => { for (let p: any = e; p; p = p.parentElement) { if (p.hidden) p.hidden = false; if (p.tagName === 'DETAILS') p.open = true; } e.scrollIntoView({ block: 'center' }); });
+      await b.click();
+    };
+    await pick();
+    for (const [way, style] of [['pocket', 'pocket'], ['double', 'double'], ['bypass', 'bypass'], ['sliding', 'sliding']] as const) {
+      const before = await steps(page);
+      await press(`[data-way="${way}"]`);
+      await becomes(style);
+      await pick();
+      assert.equal(await steps(page), before + 1, `${way}: one step`);
+      assert.equal(await page.locator(`#panel-body [data-way="${way}"]`).getAttribute('aria-pressed'), 'true');
+      const d = await door();
+      assert.deepEqual([d.width, d.offset, d.head], [1.8, 0.06, 1.94], 'its size is as it was');
+    }
+    await page.locator('#panel-body [data-door-note="slide-room"]').waitFor({ state: 'attached' });
+    assert.equal(await page.locator('#panel-body [data-door-fix]').count(), 1);
+    await page.locator('#panel-body [data-door-fix="bypass"]').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await page.screenshot({ path: join(shots, `tight-advice-${width}.png`) });
+    await planShot(page, `tight-sliding-${width}`);
+    if (lang === 'en') {
+      await render(page);
+      await sides(page, 'tight-sliding-shut', [7.8, 3.65, 1], 32);
+      await page.click('.render-back');
+      await page.waitForFunction(() => !(window as any).studio.render.active);
+      await pick();
+    }
+    await press('[data-door-fix="bypass"]');
+    await becomes('bypass');
+    await pick();
+    await settled(page);
+    assert.equal(await page.locator('#panel-body [data-door-note]').count(), 0);
+    assert.ok(await page.locator('.plan-door-slide').count() > 0, 'a sliding symbol');
+    await planShot(page, `tight-bypass-${width}`);
+    await page.screenshot({ path: join(shots, `tight-bypass-${width}.png`) });
+    if (lang === 'en') {
+      await render(page);
+      await sides(page, 'tight-bypass-shut', [7.8, 3.65, 1], 32);
+      await page.evaluate(() => { const k = (window as any).studio.render.viewer.core; k._toggleDoor(k._doors[0]); });
+      await page.waitForFunction(() => (window as any).studio.render.viewer.core._doors.every((d: any) => Math.abs(d.cur - 1) < 0.002), null, { timeout: 60_000 });
+      await sides(page, 'tight-bypass-open', [7.8, 3.65, 1], 32);
+      await page.click('.render-back');
+      await page.waitForFunction(() => !(window as any).studio.render.active);
+      // a narrower preset works on a door that already stands tight (the centre stays)
+      await pick();
+      await press('.op-presets [data-preset="Double door"]');
+      await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].walls[6].openings[0].width === 1.6);
+      assert.equal((await door()).offset, 0.16);
+      await page.evaluate(() => (window as any).studio.ed.undo());
+      // Search leads to the row
+      await pick();
+      await page.keyboard.press('ControlOrMeta+k');
+      await page.keyboard.type('sliding door');
+      await page.getByText('How the door opens', { exact: false }).first().click();
+      await page.waitForFunction(() => document.activeElement?.closest('.door-opens') !== null && document.activeElement !== document.body);
+    }
   }
   assert.deepEqual(errors, []);
   console.log(`door-leaves: passed; screenshots in ${shots}`);

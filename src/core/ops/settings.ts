@@ -9,6 +9,7 @@ import { bearing, geoProblem } from '../geo.ts';
 import { parseLength } from '../units.ts';
 import { buildupRaw, zonesRaw } from '../buildup.ts';
 import { dimensionsRaw } from '../dims-settings.ts';
+import { levelGapOf, watchCeilings } from './floor-height.ts';
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -117,8 +118,12 @@ export function setFloor(doc: HouseDocument, floorId: string, fields: Record<str
     }
     out[k] = next;
   }
+  const follow = watchCeilings(doc);   // #775: walls written at the old ceiling follow
   for (const k of keys) put(doc, ['floors', fi, k], out[k]);
-  return { id: String(f.id), fields: out };
+  const walls = follow(), id = String(doc.raw().floors[fi].id);
+  const keep = keys.includes('height') ? walls?.floors.find((x) => x.floor === id)?.before?.gap : undefined;
+  const level = keys.includes('height') || keys.includes('z') ? levelGapOf(doc, id, keep) : null;
+  return { id, fields: out, ...(walls ? { walls } : {}), ...(level ? { level } : {}) };
 }
 
 // ---- house ----------------------------------------------------------------------------------------
@@ -181,10 +186,12 @@ export function setHouse(doc: HouseDocument, f: { name?: unknown } & HouseSeed) 
     out.name = f.name.trim();
   }
   const before = raw.language ?? 'en';
+  const follow = watchCeilings(doc);   // #775
   Object.assign(out, seedHouse(doc, f));
+  const walls = follow();
   const after = doc.raw().language ?? 'en';
   if (after !== before) warnings.push(LANGUAGE_WARNING);
-  return { fields: out, ...(warnings.length ? { warnings } : {}) };
+  return { fields: out, ...(warnings.length ? { warnings } : {}), ...(walls ? { walls } : {}) };
 }
 
 /** Put one entry on the tour's ignore list (`inspect: {ignore: [...]}`), or take it off. */

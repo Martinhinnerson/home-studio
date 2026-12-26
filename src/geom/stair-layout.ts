@@ -22,9 +22,13 @@ export function pyRound(x: number): number {
   return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r;
 }
 
-/** The format's defaults: rise the floor's height + 0.2 less z, one step per 18 cm (at least 3). */
+/** The floor structure a default stair climbs past the ceiling to reach the next floor; also the gap a moved floor
+ *  is left with when the one before is not known (core/ops/floor-height.ts). */
+export const FLOOR_STRUCTURE = 0.2;
+
+/** The format's defaults: rise the floor's height + FLOOR_STRUCTURE less z, one step per 18 cm (at least 3). */
 export function stairRise(st: Pick<Stair, 'rise' | 'z'>, floorHeight: number): number {
-  return Number(st.rise ?? floorHeight + 0.2 - Number(st.z ?? 0));
+  return Number(st.rise ?? floorHeight + FLOOR_STRUCTURE - Number(st.z ?? 0));
 }
 export function stairSteps(st: Pick<Stair, 'steps'> & { flights?: number[] }, rise: number): number {
   if (st.flights?.length) return st.flights.reduce((a, c) => a + Math.trunc(c), 0);   // the flights' own counts (a landing is the last step of the flight before it)

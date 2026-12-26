@@ -3,7 +3,8 @@ import { askYes } from './ask-dialog.ts';
 import { roofsByBuilding } from './building-view.ts';
 import { inherited, objectClass, summarize, type Fallback } from '../core/inherit.ts';
 import { mark, materialName, shownValue } from './inherited-field.ts';
-import { componentSection, definitionsSection, doorFormNotes, openingStyleRow } from './panel-components.ts';
+import { componentSection, definitionsSection, openingStyleRow } from './panel-components.ts';
+import { doorFormNotes, doorOpensRow } from './door-opens.ts';   // #778
 import { openingFormOf } from './opening-style-picker.ts';   // #547
 import { holderOf, mergedThing } from './component-logic.ts';
 import { wallActions } from './tool-wall-edit.ts';
@@ -44,7 +45,9 @@ import { furnishButton, selectedRoom } from './ai-furnish.ts';
 import { materialsLibrary, materialField } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
 import { floorAboveSection } from './panel-floor-above.ts';
+import { editCeilings, levelNote } from './ceiling-follow.ts';
 import { floorButtons } from './panel-floor-settings.ts';
+import { floorAlignSection, wallFloorRows } from './floor-align-ui.ts';
 import { settleSection } from './panel-settle.ts';
 import { checksSection } from './panel-checks.ts';
 import { healthSection } from './layout-health.ts';
@@ -441,6 +444,7 @@ export class Panel {
         this.row(t('Start'), this.num([...p, 'from', 0], v.from[0], 'x'), this.num([...p, 'from', 1], v.from[1], 'y')),
         this.row(t('End'), this.num([...p, 'to', 0], v.to[0], 'x'), this.num([...p, 'to', 1], v.to[1], 'y')));
       if (ed.selected.length === 1) add(t('Change|wall'), wallActions(ed, 'actions'));   // #433
+      if (ed.selected.length === 1) add(t('Other floors'), ...wallFloorRows(ed, s));      // #774
       const faces = v.finish && typeof v.finish === 'object' && !Array.isArray(v.finish) ? Object.entries(v.finish).filter(([, m]) => typeof m === 'string') : [];
       add(t('Finish|surface'),
         this.inheritMat(t('Inside'), 'material', this.targets(s, 'material')),
@@ -466,7 +470,7 @@ export class Panel {
         const off = [k !== 'window' && 'covering', k !== (v.type ?? 'window') && 'style'].filter((key): key is string => !!key && v[key] !== undefined);
         if (!off.length) this.set([...p, 'type'], k);
         else this.outcome(ed.edit((d) => { for (const key of off) d.remove([...p, key]); d.set([...p, 'type'], k); }));
-      })), openingStyleRow(ed, s, v));
+      })), doorOpensRow(ed, s, v), doorFormNotes(ed, s), openingStyleRow(ed, s, v));
       add(t('Size'),
         this.inheritNum(t('Width'), 'width', this.targets(s, 'width')) ?? this.row(t('Width'), this.num([...p, 'width'], v.width, 'm')),
         v.type !== 'door' && (this.inheritNum(t('Sill'), 'sill', this.targets(s, 'sill')) ?? this.row(t('Sill'), this.num([...p, 'sill'], v.sill, 'm', fmt(0)))),
@@ -481,8 +485,7 @@ export class Panel {
         this.row(t('Name'), this.text([...p, 'door', 'name'], door?.name, t('Door'))),
         this.row(slides ? t('Slides towards') : t('Hinge'), this.text([...p, 'door', 'hinge'], door?.hinge, 'start')),
         form !== 'pocket' && this.row(slides ? t('Side|door') : t('Opens to'), this.text([...p, 'door', 'opens'], door?.opens, 'side')),
-        this.flipRow(form),
-        doorFormNotes(ed, s));
+        this.flipRow(form));
       if (v.type === 'door') add(t('Home Assistant'), this.row(t('Sensor'), this.ha([...p, 'door', 'entity'], door?.entity, 'entity', 'binary_sensor')));
       if ((v.type ?? 'window') === 'window') this.covering(p, v, add);
       return true;
@@ -577,7 +580,7 @@ export class Panel {
 
   /** Write `key` on each target (null: take it out, so it is inherited) as one undo step. */
   private write(targets: Target[], key: string, value: unknown | ((t: Target) => unknown)): Refusal | undefined {
-    return this.outcome(this.ed.edit((d) => {
+    return this.outcome(editCeilings(this.ed, (d) => {
       for (const to of targets) {
         const v = typeof value === 'function' ? (value as (t: Target) => unknown)(to) : value;
         const cls = objectClass(to.path);
@@ -889,9 +892,9 @@ export class Panel {
     const fl = path[0] === 'floors' && typeof path[1] === 'number' ? this.ed.raw?.floors?.[path[1]] : undefined;
     if (fl && ((path.length === 3 && typeof path[2] === 'string' && path[2] in FLOOR_FIELDS) || (path.length === 4 && path[2] === 'ceiling' && path[3] === 'knee' && typeof fl.ceiling === 'object'))) {
       const fields = path.length === 3 ? { [path[2]]: value } : { ceiling: { ...fl.ceiling, knee: value } };
-      return this.outcome(this.ed.edit((d) => { applyCommands(d, [{ op: 'floor.set', floor: String(fl.id), ...fields } as EditCommand]); }));
+      return this.outcome(editCeilings(this.ed, (d) => { applyCommands(d, [{ op: 'floor.set', floor: String(fl.id), ...fields } as EditCommand]); }));
     }
-    return this.outcome(this.ed.edit((d) => d.set(path, value)));
+    return this.outcome(editCeilings(this.ed, (d) => d.set(path, value)));
   }
 
   /** The "Add setting" menu of a floor: the settings it does not have yet, each added with a sensible value. */
@@ -1093,6 +1096,7 @@ export class Panel {
     if (circuits) this.el.append(circuits);
     const settle = settleSection(ed, f);                  // sit on the ground, pad, soil warnings (#158)
     if (settle) this.el.append(settle);
+    this.el.append(levelNote(ed, String(f.id)) ?? '');   // #775: the ceiling and the floor above
     const sizes = collapsible(h('details', { class: 'house-more', 'data-house-more': 'floor-sizes' }) as HTMLDetailsElement, 'house:floor-sizes',
       FLOOR_SIZES.some((k) => f[k] !== undefined));                 // open when the floor writes one
     sizes.append(h('summary', {}, t('Sizes on this floor')));
@@ -1120,6 +1124,7 @@ export class Panel {
     this.el.append(own, infoSection(ed,['floors',fi],f,null));
     const bu = buildupSection(ed, fi);                   // the floor's build-up layers (#37)
     if (bu) this.el.append(bu);
+    this.el.append(floorAlignSection(ed) ?? '');        // the outer walls against the floor above and below (#774)
     const above = floorAboveSection(ed, f);              // empty, the same outer walls, a copy (#630)
     if (above) this.el.append(above);
   }

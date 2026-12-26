@@ -189,6 +189,111 @@ try {
   assert.match((await first('måttenheter'))!, /^units:/);
   await phone.screenshot({ path: join(shots, 'search-390-sv.png') });
 
+  // #775: a changed ceiling height reaches the built walls, says which followed, and offers to move the floor above
+  for (const [p, lang] of [[page, 'en'], [phone, 'sv']] as const) {
+    if (lang === 'en') await p.setViewportSize({ width: 1440, height: 900 });
+    await p.goto(`${server.url}?example=villa&view=3d&floor=ground`);
+    await built(p);
+    const top = () => p.evaluate(() => {
+      const { vp } = (window as any).studio;
+      vp.model.updateMatrixWorld(true);
+      let max = -99;
+      vp.model.traverse((o: any) => {
+        let wall = false, floor: string | undefined;
+        for (let n = o; n && n !== vp.model; n = n.parent) { wall ||= /^Wall/.test(n.name); floor ??= n.userData.floor; }
+        if (!o.isMesh || !wall || floor !== 'ground') return;
+        o.geometry.computeBoundingBox();
+        max = Math.max(max, o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).max.y);
+      });
+      return Math.round(max * 100) / 100;
+    });
+    const was = await p.evaluate(() => { const [f, up] = (window as any).studio.ed.house.floors; return { z: f.z, height: f.height, up: up.z }; });
+    // one wall with the old ceiling written out, one lower on purpose
+    await p.evaluate((h) => { (window as any).studio.ed.edit((d: any) => { d.set(['floors', 0, 'walls', 0, 'top'], h); d.set(['floors', 0, 'walls', 1, 'top'], 2); }); }, was.height);
+    await p.locator('[data-tab=house]').click();
+    const sizes = p.locator('[data-house-more=floor-sizes]');
+    if (!await sizes.evaluate((d) => (d as HTMLDetailsElement).open)) await sizes.locator('> summary').click();
+    assert.equal(await p.locator('[data-level-gap]').count(), 0);
+    const height = was.up - was.z + 0.4, field = sizes.locator('input').first();
+    await field.fill(height.toFixed(2));
+    await field.press('Enter');
+    await p.waitForFunction((n) => Math.abs((window as any).studio.ed.house.floors[0].height - n) < 1e-6, +height.toFixed(2));
+    const said = await p.locator('#toast').innerText();
+    assert.match(said, lang === 'en' ? /A wall followed the ceiling.*Kept its own height/s : /En vägg följde takhöjden.*Behöll sin egen höjd/s);
+    for (const end = Date.now() + 15000; Math.abs(await top() - (was.z + height)) > 0.02;) {
+      assert.ok(Date.now() < end, `the built walls end at ${await top()}, the ceiling is at ${was.z + height}`);
+      await p.waitForTimeout(100);
+    }
+    const note = p.locator('[data-level-gap=ground]');
+    await note.scrollIntoViewIfNeeded();
+    assert.match(await note.innerText(), lang === 'en' ? /reaches 0\.40 m above[\s\S]*Move Upper floor up 0\.60 m/ : /Taket når 0[.,]40 m över/);
+    await p.screenshot({ path: join(shots, lang === 'en' ? 'ceiling-1440-en.png' : 'ceiling-390-sv.png') });
+    const before = await text(p);
+    await note.locator('[data-level-move]').click();
+    await p.waitForFunction((z) => Math.abs((window as any).studio.ed.house.floors[1].z - z) < 1e-6, +(was.up + 0.6).toFixed(2));
+    assert.equal(await p.locator('[data-level-gap]').count(), 0);
+    await undo(p, before);
+  }
+
+  // a basement with its own façade, its ceiling lowered: the outer walls come down and the toast offers the move
+  {
+    await page.goto(`${server.url}?example=villa&view=3d&floor=ground`);
+    await built(page);
+    const z = await page.evaluate(() => {
+      const { ed } = (window as any).studio;
+      const was = ed.house.floors[0];
+      ed.edit((d: any) => d.insert(['floors'], 0, { id: 'cellar', name: 'Cellar', z: was.z - 3.2, height: 3, facade: 'concrete', stairs: [{ rect: [1, 1, 2, 4.5], up: 'n' }],
+        walls: [[0, 0, 8, 0], [8, 0, 8, 6], [8, 6, 0, 6], [0, 6, 0, 0]].map(([a, b, c, e]) => ({ from: [a, b], to: [c, e], outer: true })) }));
+      return was.z as number;
+    });
+    await built(page);
+    await goTo(page, 'cellar');
+    const top = () => page.evaluate(() => {
+      const { vp } = (window as any).studio;
+      vp.model.updateMatrixWorld(true);
+      let max = -99;
+      vp.model.traverse((o: any) => {
+        let wall = false, floor: string | undefined;
+        for (let n = o; n && n !== vp.model; n = n.parent) { wall ||= /^Wall.*outside/.test(n.name); floor ??= n.userData.floor; }
+        if (!o.isMesh || !wall || floor !== 'cellar') return;
+        o.geometry.computeBoundingBox();
+        max = Math.max(max, o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).max.y);
+      });
+      return Math.round(max * 100) / 100;
+    });
+    const reaches = async (want: number) => {
+      for (const end = Date.now() + 15000; Math.abs(await top() - want) > 0.02;) {
+        assert.ok(Date.now() < end, `the cellar's outer walls end at ${await top()}, not ${want}`);
+        await page.waitForTimeout(100);
+      }
+    };
+    await reaches(z);
+    await page.locator('[data-tab=house]').click();
+    const sizes = page.locator('[data-house-more=floor-sizes]');
+    if (!await sizes.evaluate((d) => (d as HTMLDetailsElement).open)) await sizes.locator('> summary').click();
+    const field = sizes.locator('input').first();
+    await field.fill('2.10');
+    await field.press('Enter');
+    const offer = page.locator('#toast button');
+    await offer.waitFor();
+    assert.equal(await offer.innerText(), 'Move Cellar up 0.90 m');
+    await reaches(z - 3.2 + 2.1);
+    await page.screenshot({ path: join(shots, 'cellar-lowered-1440-en.png') });
+    assert.equal(await page.locator('[data-level-move]').innerText(), 'Move Cellar up 0.90 m');
+    const lowered = await text(page);
+    await offer.click();
+    await page.waitForFunction((n) => Math.abs((window as any).studio.ed.house.floors[0].z - n) < 1e-6, +(z - 2.3).toFixed(2));
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.house.floors[1].z), z, 'the ground floor stays');
+    assert.equal(await page.locator('[data-level-gap]').count(), 0);
+    await built(page);
+    await reaches(z);          // the façade covers the floor structure left between
+    await page.screenshot({ path: join(shots, 'cellar-closed-1440-en.png') });
+    await goTo(page, 'ground');
+    await page.screenshot({ path: join(shots, 'cellar-ground-1440-en.png') });
+    await goTo(page, 'cellar');
+    await undo(page, lowered);                                   // the move is a step of its own
+  }
+
   assert.deepEqual(errors, []);
   console.log('floor-manage ok');
 } finally {

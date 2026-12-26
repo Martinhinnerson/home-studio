@@ -36,12 +36,12 @@ import { ARC_TOL, arcFrame, arcPoint, arcPolyline, arcStations, wallEnds } from 
 import { bendMesh } from './arc-mesh.ts';
 import { buildupRegions, layerExtras, layerMesh } from './buildup.ts';
 import { balconyMeshes } from './balcony.ts';
-import { stackOf } from '../core/outbuild.ts';
+import { stackOf, floorOver, SLAB_MAX, baseLevel } from '../core/outbuild.ts';
 import { plinthGround } from './terrain-mesh.ts';
 
 export interface FloorOptions {
   flushAbove?: boolean;   // a floor above has its level at this one's top: its walking surface is flush with the wall tops (#491)
-  skinTop: number;        // how high the façade reaches: the next floor's level minus this one's, or its height
+  skinTop: number;        // how high the façade reaches: the next floor's level minus this one's (up to SLAB_MAX over the ceiling), or its height
   isBase: boolean;        // the lowest floor at or above ground
   plinth: boolean;        // its façade runs down to the garden as a plinth
   openCrawl?: boolean;    // on piers (#639): the plinth is not built, the crawl space stays open (drawings keep it)
@@ -108,13 +108,15 @@ class Cut {
 export function floorOptions(house: House, i: number): FloorOptions {
   const fs = house.floors[i];
   const zs = stackOf(house.floors, fs).map((f) => f.z).sort((a, b) => a - b);   // its own building's floors (#122)
-  const ground = zs.filter((z) => z >= (fs.building ? house.site.grade : 0) - 1e-6);
-  const baseZ = Math.min(...(ground.length ? ground : zs));
+  const baseZ = baseLevel(house.floors, fs, house.site.grade);
   const above = zs.filter((z) => z > fs.z + 1e-6);
   const isBase = Math.abs(fs.z - baseZ) < 1e-6;
+  // the floor the façade goes up to: the one over this one, else (a split level beside it) the next one up
+  const next = floorOver(house.floors, fs)?.z ?? above[0];
   return {
     flushAbove: above.length > 0 && Math.abs(above[0] - fs.z - fs.height) < 1e-3,
-    skinTop: above.length ? above[0] - fs.z : fs.height,     // the façade reaches the next floor
+    // the façade reaches the next floor across a floor structure; over a wider gap it stops at the ceiling (#775)
+    skinTop: next !== undefined && next - fs.z - fs.height <= SLAB_MAX + 1e-3 ? next - fs.z : fs.height,
     isBase,
     // the base floor's façade runs down to the garden as a plinth, unless a basement has a façade of its own
     plinth: isBase && !stackOf(house.floors, fs).some((o) => o.z < fs.z - 1e-6 && !!o.facade),

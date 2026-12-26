@@ -7,7 +7,7 @@ import type { HouseDocument, Path } from '../document.ts';
 import { HouseError } from '../normalize.ts';
 import type { House, Stair } from '../spec.ts';
 import { OpError, floorIndex } from '../edit-ops.ts';
-import { stairChecks, stairLayout } from '../../geom/stair-layout.ts';
+import { stairChecks, stairLayout, FLOOR_STRUCTURE } from '../../geom/stair-layout.ts';
 import { stackOf } from '../outbuild.ts';
 import { componentProblem, railingComponentProblem } from '../components.ts';
 
@@ -114,7 +114,7 @@ export function stairSummary(h: House, fi: number, k: number, to?: string) {
   const L = stairLayout(st, h.floors[fi].height);
   const above = floorAbove(h, fi, to);
   const warnings = stairChecks(st, h.floors[fi].height, above);
-  if (!above && st.rise === undefined) warnings.push(`no floor above ${h.floors[fi].id}: it rises the floor's height + 0.2 (${r3(L.rise)} m)`);
+  if (!above && st.rise === undefined) warnings.push(`no floor above ${h.floors[fi].id}: it rises the floor's height + ${FLOOR_STRUCTURE} (${r3(L.rise)} m)`);
   return {
     rise: r3(L.rise), steps: L.steps, riser: r3(L.riser),
     going: L.parts.filter((p) => p.flight).map((p) => r3(p.going ?? 0)),

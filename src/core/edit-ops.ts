@@ -809,15 +809,26 @@ function polygonPoints(raw: unknown, box: { width: number; sill: number; head: n
 
 /** Check a candidate opening (offset from `from`, width) on its host; ignore = YAML index of itself.
  *  A polygon (poly) checks its points in the box its width, sill and head give; its points come back. */
-function check(doc: HouseDocument, t: WallT, cand: { kind: Opening['kind']; offset: number; width: number; sill?: number; head?: number; poly?: boolean; points?: unknown }, ignore?: number) {
+function check(doc: HouseDocument, t: WallT, cand: { kind: Opening['kind']; offset: number; width: number; sill?: number; head?: number; poly?: boolean; points?: unknown }, ignore?: number, was?: { offset: number; width: number }) {
   const raw = doc.raw();
   const h = house(doc);
   const y = yamlWall(h, raw, t);
   const op = placeOpening(y.frame, { kind: cand.kind, width: cand.width, at: { fromStart: cand.offset }, sill: cand.sill, head: cand.head });
   const walls = h.floors[t.fi].walls;
   const fh = heights(h, t.fi);
-  const v = validateOpening(y.wall, op, { floor: fh, solids: solidSpans(walls, t.wi), ignore }, t.wi);
-  const warnings = issueError(v.issues);
+  const solids = solidSpans(walls, t.wi);
+  const v = validateOpening(y.wall, op, { floor: fh, solids, ignore }, t.wi);
+  // An opening that stays within the stretch of wall it had (left alone, or narrowed) is no worse off than before:
+  // what is already tight there (a door drawn right up to a crossing wall) must not stop the change (#778). Only the
+  // findings it had already: a new conflict is still refused, and so is narrowing below the least width.
+  let issues = v.issues;
+  if (was && cand.offset >= was.offset - 1e-3 && cand.offset + cand.width <= was.offset + was.width + 1e-3) {
+    const old = placeOpening(y.frame, { kind: cand.kind, width: was.width, at: { fromStart: was.offset }, sill: cand.sill, head: cand.head });
+    const what = (i: OpeningIssue) => (i.other === undefined ? i.field : typeof i.other === 'number' ? `opening ${i.other}` : `wall ${i.other.id}`);
+    const had = new Set(validateOpening(y.wall, old, { floor: fh, solids, ignore }, t.wi).issues.filter((i) => i.severity === 'error').map(what));
+    issues = issues.map((i) => ((i.field === 'position' || i.field === 'width') && had.has(what(i)) && !(i.code === 'min-width' && cand.width < was.width - 1e-3) ? { ...i, severity: 'warning' as const } : i));
+  }
+  const warnings = issueError(issues);
   let points: P2[] | undefined;
   if (cand.poly) {
     const r = resolveOpening({ a: 0, b: cand.width, kind: cand.kind, sill: cand.sill, head: cand.head }, fh);
@@ -905,7 +916,8 @@ export function setOpening(doc: HouseDocument, t: OpeningT, f: OpeningFields & {
   const shapeNow = kind === 'door' ? null : f.shape === undefined ? (o.shape ?? null) : f.shape === 'rect' ? null : f.shape;
   const poly = shapeNow === 'polygon';
   if (!poly && f.points !== undefined && f.points !== null) throw new OpError('points are for shape polygon', 'points');
-  const res = check(doc, t, { kind, offset, width, sill: kind === 'window' ? sill : undefined, head: kind === 'window' ? head : undefined, poly, points: poly ? (f.points ?? (o.shape === 'polygon' ? o.points : undefined)) : undefined }, t.j);
+  const res = check(doc, t, { kind, offset, width, sill: kind === 'window' ? sill : undefined, head: kind === 'window' ? head : undefined, poly, points: poly ? (f.points ?? (o.shape === 'polygon' ? o.points : undefined)) : undefined }, t.j,
+  kind === oldKind ? { offset: r3(+o.offset), width: oldW } : undefined);
   const set = (k: string, v: unknown) => { if (v === null || v === undefined) { if (o[k] !== undefined) doc.remove([...path, k]); } else doc.set([...path, k], v); };
   if (kind !== oldKind) set('type', kind);
   if (offset !== +o.offset) set('offset', offset);

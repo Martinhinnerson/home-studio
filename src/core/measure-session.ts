@@ -19,6 +19,7 @@
 // measure-places.ts); where our own apply changes that place, the log says so (`moved`), and the old one still counts,
 // so undo and redo lose nothing. A reading whose thing cannot be found again is a `Stray`: reported, never applied.
 // `apply` moves whole lines of walls across themselves (#613, measure-solve.ts).
+import { watchCeilings } from './ops/floor-height.ts';
 import { stringify } from 'yaml';
 import { displayUnits, lenRaw } from './display-units.ts';
 import { parseReading, type ReadingUnit } from './readings.ts';
@@ -548,7 +549,9 @@ function runOps(doc: HouseDocument, ops: MeasureOp[]) {
     else if (o.op === 'floor.set') {
       const fi = (raw.floors as any[]).findIndex((f) => String(f.id) === o.floor);
       if (fi < 0) throw new OpError(`there is no floor '${o.floor}'`);
+      const follow = watchCeilings(doc);   // #775
       doc.set(['floors', fi, 'height'], o.height);
+      follow();
     } else throw new OpError(`unknown measure op ${o.op}`);
   }
 }

@@ -61,7 +61,7 @@ export function pickOnPlan(ed: Editor, done: (p: P) => void, o: PickOptions = {}
   const view = ed.vp.renderer.domElement.parentElement!, corners = o.corners ?? [];
   const cancel = h('button', { type: 'button' }, t('Cancel')) as HTMLButtonElement;
   const words = h('span', {}, o.text ?? t('Click the point on the plan that the coordinates belong to.'));
-  const banner = h('div', { class: 'geo-pick float', role: 'status' }, words, cancel);
+  const banner = h('div', { class: 'geo-pick float', role: 'status', 'data-holds-pointer': '' }, words, cancel);
   view.append(banner);
   view.classList.add('geo-picking');
   let down: P | null = null, step = -1;

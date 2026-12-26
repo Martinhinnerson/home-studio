@@ -1,5 +1,5 @@
 // One Select tool (#360): click then drag furniture, walls, doors, stairs and lamps without another tool, and never by accident (#483); Shift, Alt and
-// Ctrl during a drag; arrows; copy, paste and duplicate; what still moves the view (the floor, touch, walls in 3D).
+// Ctrl during a drag; arrows; copy, paste and duplicate; what draws a square (#773) and what still moves the view (touch, walls in 3D).
 // Run with bun run test:one-select (installed Chrome or CHROME_PATH). SHOTS=<folder> saves screenshots.
 import { strict as assert } from 'node:assert';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -96,7 +96,7 @@ try {
   };
   const near = (a: number[], b: number[], tol = 0.06) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= tol), `${JSON.stringify(a)} is not ${JSON.stringify(b)}`);
 
-  // --- click first, then drag; a drag on what is not selected moves the view and nothing else (#483)
+  // --- click first, then drag; a drag on what is not selected moves nothing (#483): it draws a square (#773)
   const pans = async (what: string, act: () => Promise<void>) => {
     const s = await state();
     await act();
@@ -105,7 +105,13 @@ try {
     assert.deepEqual([t.undo, t.refs], [s.undo, s.refs], `${what}: no step, the selection stays`);
     assert.notEqual(t.view, s.view, `${what}: the view moved`);
   };
-  const back = (a: XY, b: XY) => async () => { await drag(a, b); };
+  const squares = async (what: string, a: XY, b: XY) => {
+    const s = await state();
+    await drag(a, b);
+    const t = await state();
+    assert.equal(t.yaml, original, `${what}: nothing moved`);
+    assert.deepEqual([t.undo, t.view], [s.undo, s.view], `${what}: no step, the view stays`);
+  };
   for (const [what, from, to, tap, check] of [
     ['chair', [2, 2], [3, 3], [2, 2], (s) => { near(s.f.furniture[0].at, [3, 3]); assert.deepEqual(s.refs, ['chair']); }],
     ['lamp', [1, 5], [1.5, 4.5], [1, 5], (s) => near(s.f.lamps[0].at, [1.5, 4.5])],
@@ -114,15 +120,16 @@ try {
     ['stair', [7.2, 1], [7.2, 2], [7.2, 1], (s) => near(s.f.stairs[0].rect, [6, 1.5, 8.5, 2.4])],
   ] as [string, XY, XY, XY, (s: Awaited<ReturnType<typeof state>>) => void][]) {
     await none();
-    await pans(what, back(from, to));
+    await squares(what, from, to);
     await click(...tap);
     assert.equal((await state()).refs.length, 1, `${what} selected`);
     await once(what, () => drag(from, to), check);
   }
-  // another thing selected: it stays selected, and neither moves
+  // another thing selected: neither moves
   await click(2, 2);
-  await pans('TV beside a selected chair', back([2, 4], [2.6, 4.4]));
+  await squares('TV beside a selected chair', [2, 4], [2.6, 4.4]);
   // the middle button and Space move the view from the selected thing too
+  await click(2, 2);
   await pans('middle button', async () => {
     const p = await at(2, 2);
     await page.mouse.move(...p); await page.mouse.down({ button: 'middle' }); await page.mouse.move(p[0] + 60, p[1] + 30, { steps: 4 }); await page.mouse.up({ button: 'middle' });
@@ -145,14 +152,11 @@ try {
   await page.locator('#drag-any').uncheck();
   await page.keyboard.press('Escape');
   await none();
-  await pans('chair, setting off again', back([2, 2], [2.4, 2.4]));
-  // the floor is what moves the view, whether its room is selected or not
+  await squares('chair, setting off again', [2, 2], [2.4, 2.4]);
+  // the floor draws a square, whether its room is selected or not
   for (let i = 0; i < 2; i++) {
-    const s = await state();
-    await drag([3.5, 1], [3.8, 1.2]);
-    const t = await state();
-    assert.equal(t.yaml, original);
-    assert.notEqual(t.view, s.view, 'the floor pans');
+    await squares('the floor', [3.5, 1], [3.8, 1.2]);
+    assert.deepEqual((await state()).refs, []);
     // a click on the floor is a click on empty space, a double click selects its room (#366)
     await click(3.5, 1);
     assert.deepEqual((await state()).refs, []);

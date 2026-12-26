@@ -24,6 +24,9 @@ export class OtherFloors {
   private snapRow = document.createElement('label');
   private built: { house: unknown; floor: number } = { house: null, floor: -1 };
   private refs: Record<Which, FloorReference | null> = { above: null, below: null };
+  /** "Show floor above / below" beside the floor list (#774): the same switches as in Show, pressed from here. */
+  private bar = document.createElement('div');
+  private quick = {} as Record<Which, HTMLButtonElement>;
 
   constructor(private ed: Editor, private section: HTMLElement) {
     instances.set(ed, this);
@@ -33,6 +36,11 @@ export class OtherFloors {
     this.svg.append(this.group);
     vp.renderer.domElement.after(this.svg);
     const again = () => { this.labels(); vp.requestRender(); };
+    this.bar.id = 'floor-ghosts';
+    this.bar.className = 'float pill';
+    this.bar.setAttribute('role', 'group');
+    this.bar.setAttribute('aria-label', t('Other floors'));
+    this.bar.hidden = true;
     for (const which of WHICH) {
       const label = document.createElement('label'), text = document.createElement('span'), box = document.createElement('input'), fade = document.createElement('input');
       label.className = 'r other-floor';
@@ -41,6 +49,11 @@ export class OtherFloors {
       fade.type = 'range'; fade.min = '0.1'; fade.max = '1'; fade.step = '0.05'; fade.value = '0.6';
       fade.id = `floor-${which}-strength`;
       box.onchange = again;
+      const quick = this.quick[which] = document.createElement('button');
+      quick.type = 'button';
+      quick.dataset.ghost = which;
+      quick.onclick = () => box.click();
+      this.bar.append(quick);
       fade.oninput = () => vp.requestRender();
       label.append(box, ' ', text);
       const line = document.createElement('div');
@@ -58,6 +71,11 @@ export class OtherFloors {
     this.snapRow.className = 'r';
     this.snapRow.append(this.snapBox, ' ' + t('Snap to it when drawing'));
     section.append(this.snapRow);
+    // under the floor list, however long that is (a phone places it over its floor chip, style.css)
+    const list = document.querySelector<HTMLElement>('#floors')!;
+    list.after(this.bar);
+    const place = () => this.bar.style.setProperty('--under-floors', `${list.offsetTop + list.offsetHeight + 8}px`);
+    new ResizeObserver(place).observe(list);
     const before = vp.onRender;
     vp.onRender = () => { before?.(); this.render(); };
     this.labels();
@@ -79,6 +97,13 @@ export class OtherFloors {
       box.disabled = !ref;
       fade.hidden = !this.on(which);
       fade.setAttribute('aria-label', ref ? t('How strongly {name} shows', { name: ref.name }) : '');
+      const quick = this.quick[which];
+      quick.hidden = !ref;
+      quick.setAttribute('aria-pressed', String(this.on(which)));
+      if (ref) {
+        quick.textContent = which === 'above' ? t('Show {name} above', { name: ref.name }) : t('Show {name} below', { name: ref.name });
+        quick.title = t('Draw {name} faintly under the plan; the drawing tools snap to it', { name: ref.name });
+      }
     }
     this.snapRow.hidden = !WHICH.some((w) => this.on(w));
   }
@@ -86,14 +111,19 @@ export class OtherFloors {
   private render(): void {
     const { vp, house } = this.ed, drafting = this.drafting;
     this.section.hidden = !drafting || (house?.floors.length ?? 0) < 2;
+    const plan = drafting && vp.mode === 'plan';
+    if (this.bar.hidden === plan) this.bar.hidden = !plan;
+    // on a phone the selection's bar pushes it up over the house: out of the way meanwhile (style.css)
+    this.bar.toggleAttribute('data-selecting', this.ed.selected.length > 0);
     if (!drafting) { this.svg.style.display = 'none'; this.built.house = null; return; }
     if (this.built.house !== house || this.built.floor !== vp.floor) {
       this.built = { house, floor: vp.floor };
       const id = house!.floors[vp.floor].id;
       for (const which of WHICH) {
         const ref = this.refs[which] = floorReference(house!, id, which), g = this.rows[which].group;
-        g.innerHTML = ref ? `<path class="walls" d="${ref.walls.map((w) => path(w, true)).join('')}"/><path class="openings" d="${ref.openings.map((o) => path([o.a, o.b])).join('')}"/>`
-          + `<path class="stairs" d="${ref.stairs.map((s) => path([s.a, s.b])).join('')}"/>` : '';
+        // each line over a casing of the paper's colour, so it can be read where it lies on the floor's own dark walls
+        g.innerHTML = ref ? ([['walls', ref.walls.map((w) => path(w, true))], ['openings', ref.openings.map((o) => path([o.a, o.b]))], ['stairs', ref.stairs.map((s) => path([s.a, s.b]))]] as const)
+          .map(([kind, d]) => `<path class="${kind} casing" d="${d.join('')}"/><path class="${kind}" d="${d.join('')}"/>`).join('') : '';
       }
       this.labels();
     }

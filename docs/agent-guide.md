@@ -210,7 +210,7 @@ Closing the ring first matters; the error names the click point.
 `{"op":"opening.add","wall":"ground.walls[2]","kind":"door","width":0.9,"from_start":2}` (use `from_end` to measure from the other end).
 Change it later with `opening.move`, `opening.set` (width, `flip`) or `opening.delete`.
 
-**Double and sliding doors** (#357) are door styles: `{"op":"opening.set","opening":"d1","style":"pocket"}` or `opening.add {..., "kind":"door", "style":"sliding"}`; styles `double`, `sliding`, `pocket`, `patio`, `bypass`, and `{"like":"half-glass","leaves":2}` for French doors. Direction is `door.hinge` (the jamb it slides towards) and `door.opens` (the side it runs on); `flip` changes them. Check `hs health` afterwards: `pocket-room`, `pocket-opening`, `slide-room` and `double-narrow` say what does not fit. docs/format.md has the details.
+**Double and sliding doors** (#357) are door styles: `{"op":"opening.set","opening":"d1","style":"pocket"}` or `opening.add {..., "kind":"door", "style":"sliding"}`; styles `double`, `sliding`, `pocket`, `patio`, `bypass`, and `{"like":"half-glass","leaves":2}` for French doors. Direction is `door.hinge` (the jamb it slides towards) and `door.opens` (the side it runs on); `flip` changes them. Check `hs health` afterwards: `pocket-room`, `pocket-opening`, `slide-room` and `double-narrow` say what does not fit (a wide door with no wall beside it: use `bypass`). A style or flip change is never refused because the opening already stands tight against a wall. docs/format.md has the details.
 
 **Move walls and rooms:** rooms drawn along a wall follow `wall.move`, `wall.move-end` and `group.move` in the same step
 (`changes[].rooms` names them; `"keep_rooms":true` or `detach` leaves them). To resize a room, move a side:
@@ -225,6 +225,14 @@ always sends it; without it nothing else changes). For walls already there: `{"o
 or `"floor":"ground"`. Each part keeps openings, finishes and bands; the first keeps the wall's id, the rest are appended.
 `split` lists the cuts, `skipped` the joints left whole and why (inside a door or window, or a confirmed length without
 `unlock`). A split-off part's length is not confirmed. One wall at one place: `wall.split` with `at` or `point`.
+
+**Line up with the floor above or below** (#774): `{"op":"wall.align-floor","floor":"basement","with":"above"}` moves
+the floor's outer walls so their outer faces line up with the outer walls of the floor `with` (`above`, `below` or a floor
+id of the same building). Faces, not centre lines, as floors often have walls of different thickness. It takes walls off
+by more than 5 mm and at most 0.2 m; `walls: [...]` names them instead (an inner wall is compared by centre lines, up to
+1 m off). Each moves as `wall.move` does, so joined walls and rooms follow. The reply lists `moved` (with `off`, metres,
+positive: this floor stood outside) and `left`, walls still off (walls in one straight line move together: the longest
+wins). The result does not depend on the order of `walls`.
 
 **Offset, extend, trim:** `{"op":"wall.offset","wall":"…","distance":1,"side":"n","chain":true}` copies a wall (and with
 `chain` every wall joined end to end with it, corners mitred) to one side; `copy:false` moves them instead.

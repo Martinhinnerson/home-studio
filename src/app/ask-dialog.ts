@@ -97,3 +97,28 @@ export function askChoice(title: string, text: string | readonly string[], choic
   const list = el('fieldset', { class: 'ask-choices' }, ...radios);
   return open({ title, text, ok, extra: [list] }, () => list.querySelector<HTMLInputElement>('input:checked')?.value ?? null, null);
 }
+
+/** A list with a tick box each (#774): the ticked values, or null when cancelled. A row with `off` set cannot be
+ *  ticked; its `note` says why, or what the row is. */
+export function askTicks(title: string, text: readonly string[], rows: readonly { value: string; label: string; note?: string; ticked: boolean; off?: boolean }[], ok: string): Promise<string[] | null> {
+  const boxes = rows.map((r) => {
+    const b = el('input', { type: 'checkbox', value: r.value, 'data-ask-tick': r.value }) as HTMLInputElement;
+    b.checked = r.ticked && !r.off;
+    b.disabled = !!r.off;
+    return el('label', { class: 'ask-choice' }, b, ' ', r.label, ...(r.note ? [el('small', { class: 'muted' }, r.note)] : []));
+  });
+  const list = el('fieldset', { class: 'ask-choices' }, ...boxes);
+  const set = (on: boolean) => {
+    for (const b of list.querySelectorAll<HTMLInputElement>('input:enabled')) b.checked = on;
+    list.dispatchEvent(new Event('change'));
+  };
+  const all = el('button', { type: 'button', 'data-ask': 'all' }, t('All')), none = el('button', { type: 'button', 'data-ask': 'none' }, t('None|ticks'));
+  all.onclick = () => set(true);
+  none.onclick = () => set(false);
+  const answered = open({ title, text, ok, extra: [el('div', { class: 'ask-ticks-all' }, all, none), list] }, () => [...list.querySelectorAll<HTMLInputElement>('input:checked')].map((b) => b.value), null);
+  const go = document.querySelector<HTMLButtonElement>('dialog[data-ask-dialog] [data-ask=ok]')!;
+  const tell = () => { go.disabled = !list.querySelector('input:checked'); };
+  list.addEventListener('change', tell);
+  tell();
+  return answered;
+}

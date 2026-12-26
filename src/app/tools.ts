@@ -44,7 +44,7 @@ export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
 
 export class SelectTool extends MoveTool {
   readonly name = 'select';
-  readonly hint = t('Click to select, then drag to move: furniture, lamps, stairs, doors and windows (along their wall) and, in the plan, walls. Shift keeps to an axis, Alt turns snapping off, {mod} copies. Dragging anything that is not selected moves the view. Drag the ring to turn. Arrows nudge; Enter types a distance to a wall. Floors and ground: double-click selects one (or click a room’s name). Shift-click adds, Shift-drag in the plan selects a box, Alt-click takes the next object underneath.', { mod: written('Mod') });
+  readonly hint = t('Click to select, then drag to move: furniture, lamps, stairs, doors and windows (along their wall) and, in the plan, walls. Shift keeps to an axis, Alt turns snapping off, {mod} copies. A drag on anything that is not selected never moves it: in the plan it draws a selection square (hold Space and drag to move the view), in 3D it moves the view. Drag the ring to turn. Arrows nudge; Enter types a distance to a wall. Floors and ground: double-click selects one (or click a room’s name). Shift-click adds, Shift-drag adds a square to the selection, Alt-click takes the next object underneath.', { mod: written('Mod') });
   /** A selected garden feature (path, road, fence, lawn ...) shows its points and they drag here too (#173), as in the Site tools. */
   private readonly points = new SiteTool(this.ed, 'paths', true);   // #355: and a drag on the selected feature moves it whole
   private grabbing = false;
@@ -84,8 +84,8 @@ export class SelectTool extends MoveTool {
   }
   /** Whether a drag also moves what is not selected (Settings, off by default). */
   static dragsAny = false;
-  /** May a drag from here move `s`? Only once it is selected (#483): a drag that starts on anything else moves the
-   *  view, as on empty floor, so panning never moves a thing. With the setting on: anything in the plan, and things in
+  /** May a drag from here move `s`? Only once it is selected (#483): a drag that starts on anything else is as on
+   *  empty floor (a selection square, or the view), so it never moves a thing. With the setting on: anything in the plan, and things in
    *  3D; by touch never, and in 3D not walls and openings, for there most of the screen is something. */
   private grabs(s: Selection, ev: PointerEvent): boolean {
     if (this.isSelected(s) || (s.kind === 'opening' && this.isSelected({ ...s, kind: 'wall', src: s.wall }) && this.ed.selected.length > 1)) return true;
@@ -130,7 +130,12 @@ export class SelectTool extends MoveTool {
     this.before = this.ed.selected;
     // Shift at the press is about what is selected: a box in the plan, or adding with a click
     if (ev.shiftKey || this.box.armed) return this.box.begin(ev);
-    // a floor or the ground selected from a floor view does not move with a drag: that moves the view (#366)
+    // what nothing takes starts a selection square (#773), or leaves the drag to the view
+    return this.take(ev) || this.box.begin(ev);
+  }
+  /** A press on a handle or on something that drags. */
+  private take(ev: PointerEvent): boolean {
+    // a floor or the ground selected from a floor view does not move with a drag (#366)
     this.points.bodyDrags = !this.passes(this.ed.selection);
     if (this.buildings.down(ev)) return true;
     if (this.openings.down(ev) || this.sizes.down(ev) || this.blocks.down(ev)) return true;
@@ -141,7 +146,7 @@ export class SelectTool extends MoveTool {
     // an automatic dimension (#434), only where no object is: walls, things and name tags go first
     if (autoDims(this.ed)?.visible && !this.target(ev) && autoDims(this.ed)!.down(ev)) return true;
     const s = this.pressed(ev);
-    // a floor or the ground is never dragged: the drag moves the view (in a box selection it takes the group along)
+    // a floor or the ground is never dragged (in a box selection it takes the group along)
     if (!s || (this.passes(s) && this.ed.selected.length <= 1) || !this.grabs(s, ev)) return false;
     if (super.down(ev)) return true;
     if (this.vp.mode !== 'plan' || this.ed.states.isLocked(s.path)) return false;

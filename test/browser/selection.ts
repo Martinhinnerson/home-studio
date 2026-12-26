@@ -93,16 +93,139 @@ try {
   const notice = page.locator('#object-states');
   const original = (await state()).yaml;
 
-  // --- a plain drag on the floor pans; Shift-drag is a box
-  const t0 = (await state()).target;
-  await (await drag([5, 1], [5.5, 1.5]))();
-  assert.notDeepEqual((await state()).target, t0, 'a plain drag pans');
-  assert.deepEqual((await state()).refs, []);
+  // --- a plain drag on the floor draws a square, as does Shift-drag (#773)
   const t1 = (await state()).target;
-  let drop = await drag([0.4, 0.8], [3.6, 3.2], 'Shift');
+  let drop = await drag([0.4, 0.8], [3.6, 3.2]);
+  await shot('plain-square');
+  await drop();
+  assert.deepEqual((await state()).target, t1, 'a square does not pan');
+  assert.deepEqual((await state()).refs, ['chair_1', 'chair_2', 'rug', 'table']);
+  assert.match(await page.textContent('#ctx-sel') ?? '', /^4 selected: 4 items/);
+  // the first plain square says once that a drag used to move the drawing
+  const tip = page.locator('#toast [data-empty-drag]');
+  assert.match(await page.textContent('#toast') ?? '', /now selects\. Hold Space and drag.*Move the drawing instead/);
+  assert(await tip.isVisible());
+  await shot('tip');
+  // a plain square takes the place of what was selected; an empty one and a click clear it
+  await (await drag([5.2, 2.2], [6.9, 4.8]))();
+  assert.deepEqual((await state()).refs, ['bed']);
+  await (await drag([5, 0.5], [5.5, 1]))();
+  assert.deepEqual((await state()).refs, []);
+  assert.match(await page.textContent('#toast') ?? '', /^Nothing in the box\. Hold Space and drag/);
+  await click(6, 3.5);
+  await click(5, 1);
+  assert.deepEqual((await state()).refs, []);
+  // several walls and pieces: round the whole floor
+  await still();
+  await (await drag([-0.4, -0.4], [8.4, 5.4]))();
+  const all = (await state()).refs;
+  assert.equal(all.filter((r) => /walls\[\d\]$/.test(r)).length, 5, String(all));
+  for (const uid of ['table', 'bed', 'chair_1']) assert(all.includes(uid), uid);
+  await shot('plain-square-all');
+  // Escape drops a plain square and leaves the selection
+  drop = await drag([5, 0.5], [6, 1]);
+  await page.keyboard.press('Escape');
+  await drop();
+  assert.equal((await state()).refs.length, all.length);
+  // Space, the middle button and the right button move the view, and leave the selection
+  const panned = async (what: string, button: 'left' | 'middle' | 'right') => {
+    const t0 = (await state()).target, p = await at(5, 1);
+    if (button === 'left') await page.keyboard.down('Space');
+    if (button === 'left') assert.equal(await page.evaluate(() => (window as any).studio.vp.el.style.cursor), 'grab');
+    await page.mouse.move(...p);
+    await page.mouse.down({ button });
+    await page.mouse.move(p[0] + 40, p[1] + 30, { steps: 4 });
+    await page.mouse.up({ button });
+    if (button === 'left') await page.keyboard.up('Space');
+    assert.notDeepEqual((await state()).target, t0, `${what} pans`);
+    assert.equal((await state()).refs.length, all.length, `${what} keeps the selection`);
+    await still();
+  };
+  await panned('Space-drag', 'left');
+  await panned('middle drag', 'middle');
+  await panned('right drag', 'right');
+  // a finger moves the view
+  const cdp = await page.context().newCDPSession(page);
+  const swipe = async () => {
+    const p = await at(5, 1);
+    for (const [type, dx] of [['touchStart', 0], ['touchMove', 20], ['touchMove', 40], ['touchEnd', 0]] as const) {
+      await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: p[0] + dx, y: p[1] + dx, id: 1 }] });
+    }
+  };
+  await page.keyboard.press('Escape');
+  const t2 = (await state()).target;
+  await swipe();
+  await still();
+  assert.notDeepEqual((await state()).target, t2, 'a finger pans');
+  assert.deepEqual((await state()).refs, []);
+  // while another mode has the pointer no square starts: a new mode marks its banner
+  await page.evaluate(() => { const b = document.createElement('div'); b.id = 'held'; b.dataset.holdsPointer = ''; (window as any).studio.vp.el.append(b); });
+  await (await drag([0.4, 0.8], [3.6, 3.2]))();
+  await (await drag([0.4, 0.8], [3.6, 3.2], 'Shift'))();
+  assert.deepEqual((await state()).refs, []);
+  await page.evaluate(() => document.getElementById('held')!.remove());
+  // the setting gives the old way back, and is kept
+  const setting = async (value: 'pan' | 'select') => {
+    await page.click('#settings-button');
+    await page.selectOption('#empty-drag', value);
+    if (value === 'pan') await shot('setting');
+    await page.keyboard.press('Escape');
+  };
+  await setting('pan');
+  await page.reload();
+  await ready();
+  await still();
+  assert.equal(await page.inputValue('#empty-drag'), 'pan');
+  const t3 = (await state()).target;
+  await (await drag([5, 1], [5.5, 1.5]))();
+  assert.notDeepEqual((await state()).target, t3, 'set to move the drawing, a plain drag pans');
+  assert.deepEqual((await state()).refs, []);
+  await still();
+  await (await drag([0.4, 0.8], [3.6, 3.2], 'Shift'))();
+  assert.deepEqual((await state()).refs, ['chair_1', 'chair_2', 'rug', 'table'], 'Shift-drag still draws one');
+  await page.keyboard.press('Escape');
+  await setting('select');
+  // "Try a house here…" has the pointer: a drag draws no square
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('Try a house here');
+  await page.keyboard.press('Enter');
+  await page.locator('#try-banner').waitFor();
+  await still();
+  await (await drag([0.4, 0.8], [3.6, 3.2], 'Shift'))();
+  assert.deepEqual((await state()).refs, []);
+  await page.keyboard.press('Escape');
+  await page.locator('#try-banner').waitFor({ state: 'detached' });
+  await page.goto(server.url + '?example=selection&view=plan&floor=main');
+  await ready();
+  await still();
+  // told before: not again after a reload. Untold, on a phone: clear of the selection's bar, and the button sets it
+  await (await drag([0.4, 0.8], [3.6, 3.2]))();
+  assert.equal(await tip.count(), 0);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.evaluate(() => localStorage.removeItem('home-studio:empty-drag-told'));
+  await page.reload();
+  await ready();
+  await still();
+  await (await drag([0.4, 0.8], [3.6, 3.2], 'Shift'))();
+  assert.equal(await tip.count(), 0, 'not for a Shift-drag');
+  await (await drag([0.4, 0.8], [3.6, 3.2]))();
+  await tip.waitFor();
+  const [said, bar] = [(await page.locator('#toast').boundingBox())!, (await page.locator('#context-bar').boundingBox())!];
+  assert(said.y + said.height <= bar.y || bar.y + bar.height <= said.y, `the tip covers the bar: ${JSON.stringify({ said, bar })}`);
+  await shot('tip-390');
+  await tip.click();
+  assert.equal(await page.inputValue('#empty-drag'), 'pan');
+  assert.equal(await page.evaluate(() => localStorage.getItem('home-studio:empty-drag')), 'pan');
+  await setting('select');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+  await ready();
+  await still();
+  const t4 = (await state()).target;
+  drop = await drag([0.4, 0.8], [3.6, 3.2], 'Shift');
   await shot('box');
   await drop();
-  assert.deepEqual((await state()).target, t1, 'a box does not pan');
+  assert.deepEqual((await state()).target, t4, 'a box does not pan');
   assert.deepEqual((await state()).refs, ['chair_1', 'chair_2', 'rug', 'table']);
   // Escape abandons a box; to the left it takes what it touches; it adds
   drop = await drag([7.5, 4.5], [5, 2.8], 'Shift');

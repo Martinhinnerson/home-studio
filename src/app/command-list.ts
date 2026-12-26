@@ -14,6 +14,7 @@ import type { Editor } from './editor.ts';
 import * as actions from './selection-actions.ts';
 import type { SelectionBar } from './selection-bar.ts';
 import { exitRoom } from './room-view.ts';
+import { floorAlignCommands } from './floor-align-ui.ts';
 import { floorActions } from './panel-floor-settings.ts';
 import { keyText, toggleHelp } from './shortcuts.ts';
 import { bringInHeights } from './heights-import.ts';
@@ -21,7 +22,7 @@ import { hasTerrain, suggestRetaining } from './tool-retaining.ts';
 import { away, goAndRun, interrupts, type Needs } from './command-go.ts';
 import { rowReason } from './show-list.ts';
 import type { ShowRow } from './show-rows.ts';
-import { panelCommands } from './command-panels.ts';
+import { panelCommands, reveal } from './command-panels.ts';
 import { msg, t } from './i18n.ts';
 import { plotHouseCommands } from './plot-houses-commands.ts';
 
@@ -156,6 +157,7 @@ export const WORDS: Record<string, string> = {
   'flip-hinge': 'flip hinge|door|vänd gångjärn|dörr',
   'flip-swing': 'flip swing|door|vänd slagriktning|dörr',
   'select-wall': 'select wall|markera vägg',
+  'door-opens': 'sliding door|sliding doors|slide|pocket door|double door|hinged door|skjutdörr|skjutdörrar|skjutbar dörr|pardörr|gångjärn',
   turn: 'turn rotate 90|vrid rotera',
   'turn-back': 'turn rotate back -90|vrid tillbaka rotera',
   replace: 'replace|swap|exchange furniture|change type|byt ut|ersätt|byt möbel',
@@ -183,6 +185,7 @@ export const WORDS: Record<string, string> = {
   'floor-up': 'move floor up|reorder floors|storey level|flytta våningen upp|byt plats på våningar',
   'floor-down': 'move floor down|reorder floors|storey level|flytta våningen ner|byt plats på våningar',
   'floor-delete': 'delete floor|remove floor|storey level|ta bort våning|radera våningsplan',
+  'align-floor': 'line up walls|align floors|align with floor above|floor below|basement|outer walls flush|linjera väggar|rikta ytterväggar|i liv|källare|våningen ovanför|våningen under|passa ihop våningarna',
   layer: 'layer|show hide|lager|visa dölj',
   label: 'labels|etiketter',
   tab: 'panel tab|side panel|sidopanel flik',
@@ -202,6 +205,7 @@ export const WORDS: Record<string, string> = {
   snap: 'snap step|grid snapping|fästsprång|snappning',
   'ambient-occlusion': 'ambient occlusion|render quality|omgivningsocklusion',
   'drag-any': 'drag without selecting|dra utan att markera',
+  'empty-drag': 'selection square|selection rectangle|marquee|drag to select|drag to pan|markera med ruta|markeringsruta|panorera',
   'dark-canvas': 'dark drawing area|dark canvas|dark plan|mörk ritning|mörk ritytta',
   'reset-panel-layout': 'reset panel layout|återställ panellayout',
   // inside a panel, a pop-up or a tool's options (command-panels.ts)
@@ -329,6 +333,7 @@ export function commandList(deps: CommandDeps): Command[] {
   add('site', t('Floor'), t('Whole plot'), deps.setSite, { key: key('site'), reason: noHouse });
   // not taken there: these change a floor, so it must be the one being looked at
   for (const a of floorActions(ed)) add(a.id, t('Floor'), a.label, a.run, { reason: noHouse || (vp.site || vp.roof ? t('Go to a floor first') : a.reason) });   // #754
+  for (const a of floorAlignCommands(ed)) add(a.id, t('Floor'), a.name, a.run, { words: WORDS['align-floor'], reason: noHouse || (vp.site || vp.roof ? t('Go to a floor first') : a.reason) });   // #774
   add('fit', t('View'), vp.site ? t('Fit the site') : t('Fit the floor'), deps.fit, { key: key('fit'), reason: noHouse });
   add('fit-house', t('View'), t('Fit the whole house'), () => vp.frame(vp.modelBox()), { key: key('fit-house'), reason: noHouse });
   for (const [id, sel] of [['zoom-in', '#zoom-in'], ['zoom-out', '#zoom-out']] as const) add(id, t('View'), name(one(sel)!), () => one(sel)!.click(), { reason: noHouse, key: key(id) });
@@ -437,6 +442,12 @@ export function commandList(deps: CommandDeps): Command[] {
       reason: noHouse || (!a.applies ? t(SELECTION[i]![1]) : !selecting ? t('Switch to the Select tool first') : a.held ? t(LOCKED) : ''),
     });
   }
+  // the door's "Opens" row (#778): where a door is made a sliding one
+  const at = ed.selection, door = at?.kind === 'opening' && (ed.doc?.get(at.path) as { type?: unknown } | undefined)?.type === 'door';
+  add('door-opens', t('Selection'), t('How the door opens: sliding or on hinges'), () => {
+    deps.context.commands(['properties'])[0]?.run();
+    reveal(() => one('#panel-body .door-opens'), 'button[aria-pressed="true"]');
+  }, { reason: noHouse || (door ? '' : t('Select a door first')) });
   const bar = deps.selectionBar;
   const some = ed.selection ? (selecting ? '' : t('Switch to the Select tool first')) : t('Select something first');
   for (const item of bar.items()) {
@@ -461,7 +472,7 @@ export function commandList(deps: CommandDeps): Command[] {
   // --- settings, help and the rest ---
   const choose = (select: HTMLSelectElement, value: string) => () => { select.value = value; select.dispatchEvent(new Event('change')); };
   for (const [sel, prefix, label] of [['#theme-choice', 'theme', msg('Theme: {name}')], ['#language-choice', 'language', msg('Language: {name}')],
-    ['#units-choice', 'units', msg('Units: {name}')], ['#grid-step', 'snap', msg('Snap: {name}')]] as const) {
+    ['#units-choice', 'units', msg('Units: {name}')], ['#empty-drag', 'empty-drag', msg('Dragging on empty paper: {name}')], ['#grid-step', 'snap', msg('Snap: {name}')]] as const) {
     const select = one<HTMLSelectElement>(sel);
     for (const o of select?.options ?? []) {
       const id = `${prefix}:${o.value}`;

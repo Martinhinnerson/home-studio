@@ -57,6 +57,7 @@ import { CertaintyError, certaintyChange, certaintyGuard, parseUnlock, type Unlo
 import { splitJoints } from '../core/ops/wall-split.ts';
 import { takeRunsOff } from '../core/wall-runs.ts';
 import * as wallEdit from '../core/ops/wall-edit.ts';
+import * as alignOps from '../core/ops/floor-align.ts';
 import * as viewOps from '../core/ops/view.ts';
 import * as sectionOps from '../core/ops/section.ts';
 import * as parcelOps from '../core/ops/parcel.ts';
@@ -102,6 +103,7 @@ export type EditCommand = Base & (
   | { op: 'wall.split'; wall: Ref; at?: Len; point?: Pt; preview?: boolean }
   | { op: 'wall.offset' | 'wall.extend' | 'wall.trim'; wall: Ref; [field: string]: unknown }
   | { op: 'wall.split-joints'; wall?: Ref; floor?: string }
+  | alignOps.FloorAlignCommand
   | { op: 'wall.paint'; wall: Ref; side: string; material: string; at?: Len }
   | { op: 'opening.add'; wall: Ref; kind: 'door' | 'window' | 'open'; width?: Len; centre?: Len; from_start?: Len; from_end?: Len; sill?: Len; head?: Len; frame?: boolean; door?: Record<string, unknown>; shape?: 'rect' | 'round' | 'hex' | 'arch' | 'polygon'; rise?: Len; points?: unknown[]; style?: string }
   | { op: 'opening.move'; opening: Ref; centre?: Len; from_start?: Len; from_end?: Len; by?: Len }
@@ -215,6 +217,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'sensor.set', fields: ['sensor', 'kind', 'at', 'room', 'entity', 'z', 'fov', 'range', 'facing', 'drop_refs', 'ha'], summary: 'ha "none": no Home Assistant entity (null removes); move or rebind a sensor; a motion sensor moved into another room takes that room. A motion sensor takes kind pir|mmwave|presence, fov (degrees), range (m) and facing (degrees ccw from east); null removes one', example: '{"op":"sensor.set","sensor":"ground.leaks[0]","at":[9.3,6.4]}' },
   { op: 'sensor.delete', fields: ['sensor', 'drop_refs'], summary: 'delete a sensor (drop_refs to lose its entity)', example: '{"op":"sensor.delete","sensor":"ground.motion[0]","drop_refs":true}' },
   ...wallEdit.WALL_EDIT_COMMANDS,
+  ...alignOps.FLOOR_ALIGN_COMMANDS,   // #774
   ...stairOps.STAIR_COMMANDS,
   ...wellOps.STAIRWELL_COMMANDS,
   ...underlayOps.UNDERLAY_COMMANDS,
@@ -660,6 +663,7 @@ class Run {
         if (c.op !== 'wall.offset' || r.change.new === undefined) this.stamp('wall', { fi: r.fi, wi: r.wis[0] });
         return this.bind(c, r.wis.map((wi) => ({ kind: 'wall' as const, fi: r.fi, wi })));
       }
+      case 'wall.align-floor': return push(c.op, alignOps.floorAlignCommand(doc, c as alignOps.FloorAlignCommand));
       case 'wall.delete': {
         const t = this.wall(c.wall);
         const r = ops.deleteWall(doc, t, this.bool(c.drop_refs, 'drop_refs'));
