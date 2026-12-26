@@ -96,7 +96,7 @@ bun src/cli/main.ts query   examples/small-villa/house.yaml contents living   # 
 - [House file format](docs/format.md)
 - [MCP server for agents](docs/mcp.md)
 - [Home Assistant connection](docs/ha-connection.md) and [automations](docs/automations.md)
-- [Site and terrain tools](docs/site-tools.md) and [the map under the house](docs/map-sources.md)
+- [Site and terrain tools](docs/site-tools.md) and [the map under the house, neighbouring buildings and the property line from OpenStreetMap or Lantmäteriet](docs/map-sources.md)
 - [IFC export](docs/ifc.md)
 - [Paint palettes](docs/paint-palettes.md)
 - [Roadmap](docs/product-roadmap.md)

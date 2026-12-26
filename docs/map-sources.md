@@ -46,6 +46,68 @@ The same services can be the plan's underlay: [Underlay ▸ From map](#underlay-
 SWEREF 99 TM's grid is turned a degree or three from Web Mercator's in Sweden, so pictures asked in EPSG:3006 meet less
 neatly at the tile edges than ones asked in EPSG:3857. Lantmäteriet's own terms apply to what the account may show.
 
+## Neighbouring buildings and the property line from Lantmäteriet (#694)
+
+Two commands use the same account file (`<config>/lantmateriet.json`, its `username` and `password`; the `url` there
+is only the orthophoto's). They go on the network only when run, send the username and password only as HTTP Basic
+authentication to Lantmäteriet, and never print them or pass on Lantmäteriet's error texts. Code:
+`src/io/lantmateriet.ts` (what is asked and how the answers are read), `src/cli/geo-lm.ts` (asking),
+`src/cli/geo.ts`. Tests run against a fake service on this computer (`test/geo-lm.test.ts`).
+
+| Command | Product | Access point | Licence |
+| --- | --- | --- | --- |
+| `geo <house> fetch-context --source lantmateriet [--radius 150] [--write]` | Byggnad Direkt v3 (REST) | `https://api.lantmateriet.se/distribution/produkter/byggnad/v3` | CC BY 4.0, © Lantmäteriet |
+| `geo <house> fetch-boundary [--collection ID] [--write]` | Fastighetsindelning Direkt (OGC API Features) | `https://api.lantmateriet.se/ogc-features/v1/fastighetsindelning` | CC BY 4.0, © Lantmäteriet |
+
+**Getting access.** Both products are high-value datasets (EU Open Data Directive): free of charge, CC BY 4.0, with
+Lantmäteriet's extra terms for free products that hold personal data. They are not open without an account: make a user
+on [Geotorget](https://geotorget.lantmateriet.se), order *Byggnad Direkt* (and *Fastighetsindelning Direkt* for the
+property line), and wait for Lantmäteriet's review of the order (*juridisk prövning*: the property register act and
+GDPR). Then enter the Geotorget username and password under Render ▸ Surroundings ▸ Advanced ▸ Lantmäteriet, or in the
+file. Without them the commands say this and ask nothing. A 403 means the account has no access to that product yet.
+
+**Buildings.** `POST /referens/geometri` with a GeoJSON Point at the anchor in SWEREF 99 TM
+(`urn:ogc:def:crs:EPSG::3006`, easting first) and `buffer` = the radius gives the building ids; `POST
+/?includeData=basinformation,geometri&srid=3006` with up to 250 ids gives a FeatureCollection whose outlines are in
+`properties.byggnadsdel[].byggnadsyta.yta`. They are converted to longitude and latitude with `src/io/crs.ts` and written
+in the same GeoJSON shape as the OpenStreetMap path (`<house>.context.geojson`, with `attribution: "© Lantmäteriet"` and
+`licence`), each with its purpose (`building: "Bostad: Småhus friliggande"`) and `lm_id`. Buildings whose middle lies on
+the plot (the house itself, its sheds) are left out, as are deregistered ones. The service takes no area over
+1 000 000 m², so the radius is at most 500 m. Byggnad Direkt has **no height or storeys**: the neighbours get the
+viewer's 6 m default (a `height` or storey count in a later version would be read).
+
+**Property line.** `GET /collections` names the service's collections; the one of property areas
+(*registerenhetsområden*) is chosen by its id or title (not samfälligheter, fishing areas, boundary points), or given with
+`--collection`. `GET /collections/{id}/items?bbox=…` asks a box of a few metres round the anchor in CRS84 (OGC API
+Features' default); answers in SWEREF 99 TM metres are read too. The area that holds `site.geo`'s anchor is written as
+`site.parcel` through the same steps as `import-parcel` (`importParcel`, `writeImportedParcel`, the certainty check):
+through `site.registration` when its survey points name their system, else on `site.geo`'s plane; setbacks and
+hand-moved corners stay unless `--replace`. A property in several parts gives the part under the anchor; holes are left
+out with a warning. It is refused for a house file with building designs shown on it (`shown-mark.ts`). The lines are
+not legally binding (Lantmäteriet says so of the product); a surveyed boundary is still the truth.
+
+### What is verified (December 2026)
+
+Verified from Lantmäteriet's public documentation, without asking their API:
+
+- The two access points, their kind (REST; OAPIF), that both are free, CC BY 4.0, need an ordered and reviewed product
+  on Geotorget, and the products' descriptions: Geotorget's product cards (*Byggnad Direkt*, product 540307;
+  *Fastighetsindelning Direkt*, product 50700103).
+- Byggnad Direkt v3 in full: paths, request bodies, `includeData`, `srid`, the 250-id and area limits, HTTP Basic or
+  OAuth 2.0, the GeoJSON answer and that it has no height: the OpenAPI description `byggnad-3.0.3.yaml` and schema
+  `byggnad-3.0.3.json` under `https://namespace.lantmateriet.se/distribution/produkter/byggnad/v3/`.
+- That Lantmäteriet's HVD APIs take HTTP Basic (Geotorget username and password) for people and organisations, and
+  OAuth 2.0 keys from the API portal for organisations: Lantmäteriet's HVD presentations (GIS-samverkan 2025-03-04,
+  Kartdagarna 2026-03-11).
+
+**Not verified**: Fastighetsindelning Direkt's technical description sits behind a Geotorget login, so its collection
+ids, attribute names (the designation is read from any `…beteckning` property) and whether it answers in CRS84 by
+default are taken from the OGC API Features standard, not from Lantmäteriet. If the collection is not found the command
+lists the ones there are; pass `--collection`. Whether the coordinates in Byggnad Direkt's JSON are easting first is
+taken from the request example in the OpenAPI description; northing-first pairs are recognised and turned. Nothing here
+has been run against the real service. OAuth 2.0 (client credentials) is not supported: use the Geotorget username and
+password.
+
 ## Underlay from a map (#693)
 
 Plan view ▸ Underlay image ▸ **From map…**, on a building's ground floor, puts the plot and 10 m round it under the

@@ -1,20 +1,27 @@
-// `geo` (#406): place the house on the map. set / show / from-registration / fetch-context. Dry runs unless --write;
-// fetch-context is the only command that goes on the network, and only when it is run.
+// `geo` (#406): place the house on the map. set / show / from-registration / fetch-context / fetch-boundary. Dry runs
+// unless --write; fetch-context and fetch-boundary are the only commands that go on the network, and only when run.
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { HouseDocument } from '../core/document.ts';
 import { normalize } from '../core/normalize.ts';
 import type { P2 } from '../core/spec.ts';
-import { bearing, contextBuildings, geoFromProjected, geoProblem, modelToLatLon, overpassQuery, overpassToGeoJSON, type SiteGeo } from '../core/geo.ts';
+import { bearing, contextBuildings, geoFromProjected, geoProblem, latLonToModel, modelToLatLon, overpassQuery, overpassToGeoJSON, type SiteGeo } from '../core/geo.ts';
 import { systemId, systemOf } from '../io/crs.ts';
+import { LM_ATTRIBUTION, LM_BUILDINGS_URL, LM_LICENCE, LM_MAX_RADIUS, LM_PARCELS_URL } from '../io/lantmateriet.ts';
+import { writeImportedParcel } from '../io/parcel-import.ts';
+import { importParcel, inSurvey } from '../io/registration.ts';
+import { assertCertainty } from '../core/certainty.ts';
+import { refuseShownText } from '../app/shown-mark.ts';
+import { lmBuildings, lmParcel } from './geo-lm.ts';
 import { applyTransform, fromSpec, invertTransform } from '../io/registration.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
 
 const HELP = `home-studio geo <house.yaml> show
 home-studio geo <house.yaml> set --lat N --lon E [--north DEG] [--anchor x,y] [--write]
 home-studio geo <house.yaml> from-registration [--crs EPSG:3006] [--anchor x,y] [--write]
-home-studio geo <house.yaml> fetch-context [--radius 150] [--out file.geojson] [--endpoint URL] [--write]
+home-studio geo <house.yaml> fetch-context [--source osm|lantmateriet] [--radius 150] [--out file.geojson] [--endpoint URL] [--write]
+home-studio geo <house.yaml> fetch-boundary [--collection ID] [--endpoint URL] [--default-setback M] [--replace] [--write]
 Where the house is on the earth: site.geo {lat, lon, north_deg, anchor}. lat/lon (WGS84 degrees) is where the model point
   anchor (default 0,0) stands; north_deg is the compass bearing of the model's +y axis (0: +y is north).
 show prints the placement, the plot's corners as lat/lon and a map link.
@@ -23,7 +30,14 @@ from-registration works the placement out from site.registration (survey E/N in 
 fetch-context downloads the building outlines within --radius metres from OpenStreetMap through the Overpass API (the
   only network call; nothing is fetched otherwise) into a GeoJSON file next to the house (default <house>.context.geojson).
   Map data © OpenStreetMap contributors, ODbL. With --write the house's site.context is pointed at it.
-set, from-registration and fetch-context change the house only with --write.`;
+  --source lantmateriet asks Lantmäteriet's Byggnad Direkt instead (radius at most 500 m), with the account in
+  <config>/lantmateriet.json (HOME_STUDIO_CONFIG, else ~/.config/home-studio); © Lantmäteriet, CC BY 4.0. The house's
+  own buildings (their middle on the plot) are left out. Without an account it says how to get one (Geotorget).
+fetch-boundary asks Lantmäteriet's Fastighetsindelning Direkt (same account) for the property area that holds the
+  site.geo anchor and writes it as site.parcel, as import-parcel does: through site.registration when its survey points
+  name their system, else through site.geo. Setbacks and hand-moved corners stay (--replace overwrites them).
+  Lantmäteriet's lines are not legally binding. --collection names the service's collection when it is not found.
+set, from-registration, fetch-context and fetch-boundary change the house only with --write.`;
 
 const pair = (s: string, what: string): P2 => {
   const v = s.split(',').map((x) => Number(x.trim()));
@@ -40,11 +54,12 @@ const number = (s: string | undefined, what: string): number | undefined => {
 const geoData = (g: SiteGeo) => ({ lat: g.lat, lon: g.lon, north_deg: g.north, ...(g.anchor[0] || g.anchor[1] ? { anchor: g.anchor } : {}) });
 const mapLink = (lat: number, lon: number) => `https://www.openstreetmap.org/?mlat=${lat.toFixed(6)}&mlon=${lon.toFixed(6)}#map=19/${lat.toFixed(6)}/${lon.toFixed(6)}`;
 
-export async function runGeo(argv: string[], deps: { fetch?: typeof fetch } = {}): Promise<number> {
+export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeoutMs?: number } = {}): Promise<number> {
   try {
     const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
       lat: { type: 'string' }, lon: { type: 'string' }, north: { type: 'string' }, anchor: { type: 'string' }, crs: { type: 'string' },
-      radius: { type: 'string' }, out: { type: 'string' }, endpoint: { type: 'string' }, write: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      radius: { type: 'string' }, out: { type: 'string' }, endpoint: { type: 'string' }, write: { type: 'boolean' },
+      source: { type: 'string' }, collection: { type: 'string' }, 'default-setback': { type: 'string' }, replace: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } });
     if (values.help || positionals.length < 2) { console.log(HELP); return values.help ? 0 : 1; }
     const [housePath, sub] = positionals;
@@ -92,24 +107,56 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch } = {}
     } else if (sub === 'fetch-context') {
       const g = site.geo;
       if (!g) throw new Error('place the house first: geo set --lat N --lon E --write');
+      const source = (values.source ?? 'osm').toLowerCase();
+      if (source !== 'osm' && source !== 'lantmateriet') throw new Error(`--source: osm or lantmateriet, not "${values.source}"`);
+      const lm = source === 'lantmateriet', most = lm ? LM_MAX_RADIUS : 1000;
       const radius = number(values.radius, '--radius') ?? 150;
-      if (radius <= 0 || radius > 1000) throw new Error('--radius: 1 to 1000 metres');
+      if (radius <= 0 || radius > most) throw new Error(`--radius: 1 to ${most} metres${lm ? ' (Lantmäteriet answers no larger area)' : ''}`);
       const dir = dirname(resolve(housePath));
       const file = resolve(values.out ?? join(dir, basename(housePath).replace(/\.ya?ml$/i, '') + '.context.geojson'));
-      const endpoint = values.endpoint ?? 'https://overpass-api.de/api/interpreter';
-      const f = deps.fetch ?? fetch;
-      const res = await f(endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'home-studio' },
-        body: 'data=' + encodeURIComponent(overpassQuery(g.lat, g.lon, radius)) });
-      if (!res.ok) throw new Error(`Overpass answered ${res.status} ${res.statusText}`);
-      const gj = overpassToGeoJSON(await res.json());
-      (gj as any).attribution = 'Map data © OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright)';
+      let gj: { type: 'FeatureCollection'; features: unknown[]; attribution?: string; licence?: string; source?: string }, own: number | undefined;
+      if (lm) {
+        const r = await lmBuildings(g, radius, site.plot, values.endpoint ?? LM_BUILDINGS_URL, deps);
+        gj = { type: 'FeatureCollection', features: r.features, attribution: LM_ATTRIBUTION, licence: LM_LICENCE, source: 'Lantmäteriet, Byggnad Direkt' };
+        own = r.own;
+      } else {
+        const endpoint = values.endpoint ?? 'https://overpass-api.de/api/interpreter';
+        const f = deps.fetch ?? fetch;
+        const res = await f(endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'home-studio' },
+          body: 'data=' + encodeURIComponent(overpassQuery(g.lat, g.lon, radius)) });
+        if (!res.ok) throw new Error(`Overpass answered ${res.status} ${res.statusText}`);
+        gj = overpassToGeoJSON(await res.json());
+        gj.attribution = 'Map data © OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright)';
+      }
       await writeFile(file, JSON.stringify(gj) + '\n');
       const rel = relative(dir, file).split('\\').join('/');
       const shown = contextBuildings(gj, g, { radius: radius * 1.5, plot: site.plot }).length;
       if (doc.get(['site', 'context']) !== rel) { doc.set(['site', 'context'], rel); changed = true; }
-      out = { version: 1, command: 'geo fetch-context', dryRun: !values.write, file, buildings: gj.features.length, neighbours: shown, context: rel,
+      out = { version: 1, command: 'geo fetch-context', dryRun: !values.write, source, file, buildings: gj.features.length, ...(own !== undefined ? { ownLeftOut: own } : {}),
+        neighbours: shown, context: rel, attribution: gj.attribution,
         ...(values.write ? {} : { note: 'site.context not set: pass --write' }) };
-    } else throw new Error(`unknown geo command "${sub}" (show, set, from-registration, fetch-context)`);
+    } else if (sub === 'fetch-boundary') {
+      const g = site.geo;
+      if (!g) throw new Error('place the house first: geo set --lat N --lon E --write, or geo from-registration --write');
+      refuseShownText(source.toString('utf8'));   // never the house with building designs shown on it (#688)
+      const found = await lmParcel(g, values.endpoint ?? LM_PARCELS_URL, values.collection, deps);
+      if (!('ring' in found)) throw new Error(`Lantmäteriet has no property area under the house's anchor (${found.candidates} near it in ${found.collection}): check site.geo`);
+      // through the survey points when they say their system (as import-parcel does), else on site.geo's plane
+      const reg = site.registration ? fromSpec(site.registration) : null, viaSurvey = !!reg && !!systemOf(reg.crs)?.tm;
+      const pts = viaSurvey ? inSurvey(found.ring, reg, 'EPSG:4326') : found.ring.map(([lon, lat]) => latLonToModel(g, lat, lon));
+      const setback = number(values['default-setback'], '--default-setback');
+      const r = importParcel(site.parcel, pts, viaSurvey ? reg : null, { units: viaSurvey ? undefined : 'm', defaultSetback: setback, replace: values.replace });
+      const before = doc.raw();
+      writeImportedParcel(doc, site.parcel, r.parcel);
+      assertCertainty(before, doc.raw());   // confirmed corners and lengths stay (#384)
+      changed = true;
+      const warnings = [...r.warnings, ...(found.holes ? [`the property area has ${found.holes} hole(s) (land of another property inside it): only its outer line is written`] : [])];
+      if (!viaSurvey && reg) warnings.push('the survey points do not say their system: the line is placed by site.geo instead (register --crs EPSG:3006 --write)');
+      out = { version: 1, command: 'geo fetch-boundary', dryRun: !values.write, source: 'Lantmäteriet, Fastighetsindelning Direkt', collection: found.collection,
+        ...(found.designation ? { designation: found.designation } : {}), placedBy: viaSurvey ? 'site.registration' : 'site.geo', mode: r.mode,
+        corners: r.parcel.outline.length, keptCorners: r.kept, updatedCorners: r.updated, outline: r.parcel.outline,
+        attribution: LM_ATTRIBUTION, licence: LM_LICENCE, note: 'the lines are not legally binding', warnings };
+    } else throw new Error(`unknown geo command "${sub}" (show, set, from-registration, fetch-context, fetch-boundary)`);
 
     if (values.write && changed) await commitHouse(housePath, source, doc.toString());
     console.log(JSON.stringify(out));

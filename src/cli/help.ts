@@ -42,7 +42,7 @@ export const USAGE: Record<string, string> = {
   home-studio building source <house.yaml> <building>  (the file a placed building came from: current, changed or missing)
   home-studio building refresh <house.yaml> <building> [--dry-run] [--expect REV]  (bring that file's changes in)`,
   register: `  home-studio register <house.yaml> --control "x,y=E,N" ...   (register --help)`,
-  geo: `  home-studio geo     <house.yaml> <show|set|from-registration|fetch-context>  (place it on the map; geo --help)`,
+  geo: `  home-studio geo     <house.yaml> <show|set|from-registration|fetch-context|fetch-boundary>  (place it on the map, neighbours and the property line from OSM or Lantmäteriet; geo --help)`,
   site: `  home-studio site    trees <house.yaml> --chm file.tif [--osm file.geojson] [--min-height 3] [--replace-guessed] [--write] [--json]  (trees from a canopy height raster and OpenStreetMap; site --help)`,
   terrain: `  home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)`,
   preview: `  home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast] [--profile draft|studio|presentation]\n                         [--states FILE [--shot WHAT ...]]  (the dashboard card on made-up states)`,
