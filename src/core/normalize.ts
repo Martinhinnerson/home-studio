@@ -39,6 +39,7 @@ import { haEntitiesOf } from './derived-entities.ts';
 import { haSensorsOf } from './spatial-sensors.ts';
 import { outlineProblem } from '../geom/setbacks.ts';
 import { bearing, geoProblem, type SiteGeo } from './geo.ts';
+import { parseLimits } from './limits.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
 import { heatSettingsOf, thermalOf } from './heat-spec.ts';
 import { deviceRadioProblem, radioMaterialOf, radioSettingsOf } from './radio-spec.ts';
@@ -1489,6 +1490,9 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   delete (site as any).terrain;
   delete (site as any).parcel;
   delete (site as any).registration;
+  delete (site as any).limits;
+  const limits = parseLimits(site0.limits, (m) => { throw new HouseError(m); });
+  if (limits.length) site.limits = limits;
   if (has(site0, 'registration') && site0.registration !== null) site.registration = registrationOf(site0.registration);
   if (has(site0, 'parcel') && site0.parcel !== null) site.parcel = parcelOf(site0.parcel);
   const tr = terrain(site0.terrain, site.plot, (m) => { throw new HouseError(m); }, warn);

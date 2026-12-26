@@ -4,13 +4,15 @@
 //   POST   /api/alternatives?house=<name>              {title, text}          → { name }: a whole copy of the sent house
 //   POST   /api/alternatives/<name>/adopt?house=       {seen, text, unlock?}  → { text, original }: the house with it taken in
 //   DELETE /api/alternatives/<name>?house=             {seen}                 → { ok }
+//   POST   /api/alternatives?house=<name>              {yaml}                 → { name }: a design of a building (#688)
+//   PUT    /api/alternatives/<name>?house=             {seen, yaml}           → { ok }: that design, changed
 // `text` is the open house, unsaved edits included; `seen` the revision of the alternative's file the person looked at.
 // Adopting decides as the command line does (core/adopt.ts) and keeps the house as it was as original-<date>. It never
 // writes the house: the editor takes the text as one undo step and the person saves. Access checks: agent-api.ts refuse.
 import { existsSync, lstatSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { assertAdoptable, copyAlt, originalAlt, planAdoption } from '../core/adopt.ts';
+import { assertAdoptable, copyAlt, freeName, keptAlt, planAdoption } from '../core/adopt.ts';
 import { AltError, ALT_NAME, altDir, parseAlt, stringifyAlt, type Alternative } from '../core/alternatives.ts';
 import { loadHouse } from '../core/index.ts';
 import { revisionOf } from '../core/sha256.ts';
@@ -43,7 +45,8 @@ export async function handleAlternatives(req: Request, srv: Parameters<typeof re
   if (!houseDir) return fail('no such house', 404);
   const parts = new URL(req.url).pathname.slice(BASE.length).split('/').filter(Boolean), name = parts[0];
   const create = req.method === 'POST' && !parts.length, adopt = req.method === 'POST' && parts.length === 2 && parts[1] === 'adopt', remove = req.method === 'DELETE' && parts.length === 1;
-  if (!create && !adopt && !remove) return fail('POST or DELETE', 405);
+  const replace = req.method === 'PUT' && parts.length === 1;
+  if (!create && !adopt && !remove && !replace) return fail('POST, PUT or DELETE', 405);
   if (name !== undefined && !ALT_NAME.test(name)) return fail('no such alternative', 404);
   try {
     const house = openProject(houseDir).housePath, dir = altDir(house), at = (n: string) => join(dir, `${n}.yaml`);
@@ -55,6 +58,23 @@ export async function handleAlternatives(req: Request, srv: Parameters<typeof re
     const write = async (a: Alternative) => { await mkdir(dir, { recursive: true }); await writeFile(at(a.name), stringifyAlt(a), { flag: 'wx' }); };
     const loads = (text: string) => { loadHouse(text, { dir: dirname(house), lenient: true }); };
 
+    /** A design file sent whole: of one building, and it applies and loads. */
+    const design = (yaml: unknown): Alternative | null => {
+      if (typeof yaml !== 'string') return null;
+      const a = parseAlt(yaml);
+      if (!a.building || !ALT_NAME.test(a.name)) return null;
+      loads(altText(a));
+      return a;
+    };
+
+    if (create && sent.yaml !== undefined) {
+      const a = design(sent.yaml);
+      if (!a) return fail('a design is {yaml}, an alternative with building:');
+      if (existsSync(dir) && readdirSync(dir).length >= MAX_ALTS) return fail('there are too many alternatives; delete some first', 409);
+      const named = { ...a, name: freeName(a.name, taken) };
+      await write(named);
+      return Response.json({ name: named.name }, { headers });
+    }
     if (create) {
       const { title, text } = sent;
       if (typeof title !== 'string' || !title.trim() || title.length > 80 || typeof text !== 'string' || !text) return fail('an alternative is {title, text}');
@@ -70,6 +90,12 @@ export async function handleAlternatives(req: Request, srv: Parameters<typeof re
     const raw = readFileSync(file, 'utf8');
     if (sent.seen !== revisionOf(raw)) return fail('the alternative changed on disk since it was read', 409, { code: 'changed' });
     if (remove) { unlinkSync(file); return Response.json({ ok: true }, { headers }); }
+    if (replace) {
+      const a = design(sent.yaml);
+      if (!a) return fail('a design is {yaml}, an alternative with building:');
+      await writeFile(file, stringifyAlt(a));
+      return Response.json({ ok: true }, { headers });
+    }
 
     const { text, unlock } = sent;
     if (typeof text !== 'string' || !text || (unlock !== undefined && !(Array.isArray(unlock) && unlock.every((u) => typeof u === 'string')))) return fail('adopting needs {seen, text, unlock?}');
@@ -78,7 +104,7 @@ export async function handleAlternatives(req: Request, srv: Parameters<typeof re
     const plan = planAdoption(a, altText(a), text, { unlock: unlock as string[] | undefined });
     if (plan.outcome !== 'ready') return fail(`the alternative cannot be taken: ${plan.outcome}`, 409, { code: plan.outcome });
     loads(plan.text!);
-    const original = originalAlt(text, plan.text!, taken);
+    const original = keptAlt(a, text, plan.text!, taken);
     await write(original);
     return Response.json({ text: plan.text, original: original.name }, { headers });
   } catch (e) {

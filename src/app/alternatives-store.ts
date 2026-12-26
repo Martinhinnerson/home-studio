@@ -1,12 +1,13 @@
 // Where the open house's design alternatives are kept (#388): the files `home-studio alt` keeps, in `<house>.alts/`
 // (alts/ in a project folder), read and written through the browser's folder handles, or through the dev server for an
 // example house (alternatives-api.ts). Never in the house file. What may be taken is decided by core/adopt.ts either way.
-import { assertAdoptable, copyAlt, originalAlt, planAdoption } from '../core/adopt.ts';
+import { assertAdoptable, copyAlt, freeName, keptAlt, planAdoption } from '../core/adopt.ts';
 import { parseAlt, stringifyAlt, type Alternative } from '../core/alternatives.ts';
 import { revisionOf } from '../core/sha256.ts';
 import type { Source } from './files.ts';
 import { fetchFeatures } from './hosted.ts';
 import { t } from './i18n.ts';
+import { refuseShownText } from './shown-mark.ts';
 import { altHouseText } from './renovation-logic.ts';
 import { alternativeFiles, alternativesFolder } from './renovation-source.ts';
 import { inFolder } from './versions-store.ts';
@@ -16,6 +17,10 @@ export interface AltEntry { file: string; raw: string; alt: Alternative }
 export interface AltWriter {
   /** A whole copy of `house` under the person's name for it. */
   create(title: string, house: string): Promise<void>;
+  /** A design of a building (#688), under a free name like `a.name`. */
+  add(a: Alternative): Promise<AltEntry>;
+  /** The design as it is now, over its file; refused when something else changed the file since it was read. */
+  put(e: AltEntry, a: Alternative): Promise<AltEntry>;
   /** The house with it taken in; the house as it was is kept as an alternative first. Writes no house file. */
   adopt(e: AltEntry, house: string, unlock: string[]): Promise<{ text: string; original: string }>;
   remove(e: AltEntry): Promise<void>;
@@ -46,13 +51,19 @@ function folderWriter(source: Source): AltWriter {
   };
   const same = async (e: AltEntry) => { const d = await dir(); if (await text(d, e.file) !== e.raw) throw changed(); return d; };
   return {
-    async create(title, house) { const d = await dir(); await put(d, copyAlt(title, house, await names(d))); },
+    async create(title, house) { refuseShownText(house); const d = await dir(); await put(d, copyAlt(title, house, await names(d))); },
+    async add(a) {
+      const d = await dir(), alt = { ...a, name: freeName(a.name, await names(d)) };
+      await put(d, alt);
+      return { file: alt.name, raw: stringifyAlt(alt), alt };
+    },
+    async put(e, alt) { const d = await same(e); await put(d, alt, e.file); return { file: e.file, raw: stringifyAlt(alt), alt }; },
     async adopt(e, house, unlock) {
       const d = await same(e);
       assertAdoptable(e.alt, revisionOf(house));
       const plan = planAdoption(e.alt, altHouseText(e.alt), house, { unlock });
       if (plan.outcome !== 'ready') throw changed();
-      const original = originalAlt(house, plan.text!, await names(d));
+      const original = keptAlt(e.alt, house, plan.text!, await names(d));
       await put(d, original);
       return { text: plan.text!, original: original.name };
     },
@@ -70,7 +81,16 @@ function serverWriter(house: string): AltWriter {
   };
   const at = (e: AltEntry) => `/${encodeURIComponent(e.file)}`;
   return {
-    create: async (title, text) => { await call('POST', '', { title, text }); },
+    create: async (title, text) => { refuseShownText(text); await call('POST', '', { title, text }); },
+    add: async (a) => {
+      const { name } = await call('POST', '', { yaml: stringifyAlt(a) });
+      const alt = { ...a, name };
+      return { file: name, raw: stringifyAlt(alt), alt };
+    },
+    put: async (e, alt) => {
+      await call('PUT', at(e), { seen: revisionOf(e.raw), yaml: stringifyAlt(alt) });
+      return { file: e.file, raw: stringifyAlt(alt), alt };
+    },
     adopt: async (e, text, unlock) => call('POST', `${at(e)}/adopt`, { seen: revisionOf(e.raw), text, unlock }),
     remove: async (e) => { await call('DELETE', at(e), { seen: revisionOf(e.raw) }); },
     adopted: async () => { /* an example is never saved over, so its house never holds it */ },

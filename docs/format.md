@@ -202,6 +202,41 @@ Privacy: the outline says where someone lives. A shared view (Share a view) leav
 
 The `parcel` drawing layer draws the outline (dash-dot), the setback guide (thin dashed, distance on each edge) and a building corner inside a setback in red with its shortfall. On for site pages, off for floor plans; `drawing --layers +parcel` or `-parcel`.
 
+### Limits on what may be built
+
+`site.limits` holds the owner's own rules for a group of detached buildings. Nothing is built in: every number is
+written by the owner. The numbers here are made up.
+
+```yaml
+site:
+  limits:
+    - name: Outbuildings
+      buildings: [Cottage 1, Cottage 2]
+      options:                              # met when any one option is
+        - {count: 2, footprint_each: 20}    # up to two buildings of at most 20 m² each,
+        - {count: 1, footprint_each: 35}    # or one of at most 35 m²
+      height_max: 4                         # metres from the ground to the top of the roof
+      height_from: 12.3                     # optional: a ground level that replaces the average
+      distance_min: 4.5                     # metres to every other building
+```
+
+`name` (unique) and `buildings` are required, with at least one of `options`, `height_max` and `distance_min`.
+
+- **Footprint:** the outline setbacks use: the outer walls of the building's lowest floor, with the eaves when
+  `site.parcel.setbacks.count_eaves` is on. A building at an angle (`buildings:` with `rot`) is measured where it
+  stands. Where outer walls are at an angle to each other or curved, the area and distances are only bounds: a
+  rule they still satisfy is met, otherwise it cannot be checked.
+- **Height:** the top of the roof covering at its highest, over the average ground under the footprint (the grade
+  without terrain), or over `height_from`. Chimneys and dormers are not counted. A building without a roof has no
+  known height.
+- **Distance:** footprint to footprint, to the main house and to every other building, listed or not.
+- A named building that is not in the house does not count, and is warned about (it may not be built yet).
+
+`check` and `health` warn for each rule not met, or not checkable; limits are not part of `inspect.ignore`.
+Renaming a building (`building.set`) renames it here; deleting one leaves the name; a copy is not added.
+Commands: `limit.set` (by name; `null` removes a key, `to` renames) and `limit.delete`.
+The footprint of a detached building is its lowest floor, also below grade.
+
 ### Survey points
 
 `site.registration: {units: m|mm|cm|ft, crs?: EPSG:3011, rigid?: true, datum: 0, controls: [{name?, local: [x, y], survey: [E, N], local_z?, survey_z?}, ...]}`: at least two spots known both on the plan (`local`, metres) and in a survey such as SWEREF 99 (`survey`, east first, in `units`). Written by `home-studio register --write` or by **Survey points…** in the editor; each reads the other's. `datum` is the height above the sea of the house's zero (`local_z` is `survey_z - datum`), which places ground heights from a file. Only the points are stored, the fit is made again on every load. `rigid` keeps the survey's lengths (what the editor writes for new points); without it the fit may also change the size of what is brought in, which the editor says. The house itself is never scaled. The points say where the house is: they go when a project is shared without its location.
@@ -554,7 +589,7 @@ floors:
     height: 2.5                # ceiling height
     ceiling: {knee: 1.0}       # optional, for a floor under the roof (see Roofs)
     facade: brick              # the outside skin of the outer walls (a material), or false
-    above: closed              # optional: someone else's slab lies over this floor (a flat under a neighbour): never "open to the sky" in tour, health or check; the apartment template sets it. Only `closed` or left out
+    above: closed              # optional: someone else's slab lies over this floor (a flat under a neighbour): never "open to the sky" in tour, health or check, and no heat lost through that ceiling in `heatloss`; the apartment template sets it. Only `closed` or left out
     facade_from: 1.8           # optional: where the skin starts, metres above the floor (a basement under the garden: plain wall below)
     walls: [...]
     rooms: [...]
@@ -657,6 +692,7 @@ floors:
 - **U-values**, in this order: the element's own `u` (W/m²K); its own `layers` (a wall outside in, a roof top-down; the same `{name, thickness, material}` as a build-up, with an optional `lambda`); its `construction` (a name in `heat.constructions`); for a floor its `buildup`; the kind's entry in `heat.constructions`; else a default (outer wall 0.3, inner wall 1.0, roof 0.2, ground floor 0.3, floor 0.3, window 1.6, door 1.5), marked assumed. Walls, roofs and floors take all three keys; windows and doors take `u` or `construction`.
 - **From layers**: U = 1 / (Rsi + Σ thickness/λ + Rse), with the surface resistances of EN ISO 6946 (a wall 0.13 + 0.04, a roof 0.10 + 0.04, a floor 0.17, on the ground nothing outside; unheated rooms: an inside film on both sides). λ is the layer's `lambda`, `heat.lambda` for its material, the built-in table (common materials in English and Swedish, matched on the material id, its words, its catalogue name, or the layer's name when its material is the default concrete), else 0.5, marked assumed. A layer of `air` is still air (R 0.18); `ventilated` adds nothing.
 - **Surfaces**, per heated room: its edges on outer walls with nothing beyond (the part below `site.grade`: against the ground), and on walls with an unheated room beyond; each window and door on the room's side of its wall, taken off that wall; over it the roof (or a cold attic: whatever has no heated room above; under a sloped ceiling the slope's area); under it the ground (the lowest floor), an unheated room or space under the floor below, or outside air (a floor over a carport). A stairwell or void shares the room above's air. Heights follow a sloped ceiling.
+- **A neighbour above**: on a floor with `above: closed` (a flat under someone else's flat) the ceiling that would be a roof or cold attic borders a heated neighbour and is counted as no loss. The output says so: the text lists it per room as `ceiling to a heated neighbour` with 0 W and adds a sentence under the total; `--json` has `rooms[].neighbourCeiling` (m²) and `neighbourCeiling: {area, note}`. Rooms of your own on a floor above, heated or not, count as before, and so do walls, windows and the floor. Nothing is assumed for what lies below.
 - **Unheated rooms**: `heat.rooms.<room>.heated: false`; a room named garage, carport or shed (förråd, vedbod, uthus) is assumed unheated unless it says `heated: true`.
 - **Left out on purpose**: thermal bridges, roof windows and dormer fronts apart from the slope, sloping ground, solar and internal gains.
 - **The command**: `heatloss <house> [--room R] [--outdoor T] [--indoor T] [--ach N] [--history f.json] [--json]` prints W, W/m² and each element's share per room, the whole house's W, W/m² and W/K, and what was assumed. `--outdoor 0F` takes °F; `--display-units ft` shows °F and W/ft². `--history` compares with a JSON file of samples `[{t, outdoor, rooms: {room or temperature sensor: °C}, power?}]` (`power`: the heating's W): the modelled loss for those temperatures and, with power, measured ÷ modelled energy and a least-squares fit (slope, r²). It reads the file only and never contacts Home Assistant.
@@ -1378,6 +1414,14 @@ walls:
 | `live` | read from Home Assistant |
 
 `provenance` never protects a value: only `confirmed:` does (the edit guard). A quantity in `confirmed:` reads as `confirmed`, or as the `measured`/`specified`/`live` kind its entry names. Edit: `confirm`, `guess` and `unmark` take `provenance` (kind, or `null` to remove), `source` and `date`. Copies drop it. Capture import marks what it writes `imported` with the file as `source`. `home-studio confidence <house> [--floor F] [--top N] [--json]` reports the share of wall lengths, wall heights and opening widths/heights that are confirmed or measured (verified), imported/specified/live (sourced) or estimated, per floor and overall, each percentage with its denominator ("12 of 30 wall lengths, counting outer and inner walls with length > 0.3 m …"), and lists the longest unverified walls and the rooms whose boundary rests on them. Code: `provenanceOf` in `src/core/provenance.ts` (for the editor), `confidenceReport` in `src/core/confidence.ts`.
+
+## Alternative files (`<house>.alts/<name>.yaml`)
+
+Kept beside the house, never in it: `name`, `created`, `base: {revision, text}` (the house it starts from) and either
+`ops` (edit ops replayed on the base) or `text` (a whole house). A design of one detached building (#607) also has
+`building: <name>`; it may change only that building's floors, the roofs on them, its `buildings:` entry and add
+definitions it needs. `restore: true` marks a building's kept present state (`<building>-before-<date>`). Its `buildings:`
+entries are merged one by one, by name.
 
 ## Renovation phases
 

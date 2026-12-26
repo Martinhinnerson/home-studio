@@ -1,6 +1,6 @@
 # Several designs for one building (#607)
 
-Status: design note only. Nothing is built yet. Slices 1–3 can start now. Slice 4 waits for #602 (`building.import`).
+Status: decided; #686 (slice 1, core and CLI, `src/core/designs.ts`) is built; #687 (slice 2) and #688 (slice 3) follow. `building.import` (#602) exists.
 
 The owner is still deciding what to build on the plot. Each detached building needs a few designs side by side
 before one is chosen, and the main house and the other buildings must stay as they are. Today the only way to do
@@ -124,15 +124,14 @@ buildings. `check` reads the same limits against the house file.
   conflicts, which is shown, not drawn wrong.
 - #602 (add from template or file): waiting on the owner. Only slice 4 needs it.
 
-## Open questions for the owner
+## Decided (2026-12-26)
 
-1. Height above *which* ground: the lowest point under the footprint, the average, or a level the owner writes?
-2. Should editing while a design is shown add the edit to that design? The proposal is yes, with the main house
-   and other buildings locked while it is shown. The other choice is that shown designs are read-only until
-   "Edit this design".
-3. Should a design also be able to move the building (its `at`/`rot`)? The proposal is yes, since place is often
-   the point of a design.
-4. Should limits live in the house file (`site.limits`) or in the project's planning notes?
+1. Height is measured from the **average** ground under the footprint, or from a level written for the building
+   (`height_from:` in metres on its limit). The figures say which was used.
+2. Edits made while a design is shown go **into that design**; the main house and the other buildings are locked
+   meanwhile, and the editor says so.
+3. A design may move and turn its building (its `buildings:` entry).
+4. Limits live in the house file, `site.limits`, and `check` reads them.
 
 ## Slices
 

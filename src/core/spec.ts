@@ -585,6 +585,7 @@ export interface Site {
   plantings?: import('./plantings.ts').Planting[];   // brush-planted areas, grown at build time (site.plantings, #254)
   registration?: SiteRegistration;   // survey control points (site.registration, #255)
   parcel?: Parcel;         // the property outline and setbacks (site.parcel, #253)
+  limits?: import('./limits.ts').SiteLimit[];   // the owner's limits on what may be built (site.limits, #687)
   terrain?: Terrain;       // sloped ground (site.terrain, #151); absent: flat at grade
   /** Where the house is on the earth (site.geo, #406): lat/lon of `anchor`, the bearing of +y. Legacy
    *  site.latitude/longitude load as a geo with north 0 at the origin. */

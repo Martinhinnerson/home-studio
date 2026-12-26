@@ -194,7 +194,7 @@ async function journey(label: string, viewport: { width: number; height: number 
   await Bun.sleep(500);
   page = await open(ctx);
   assert.equal(await version(page), one, 'the next start is the new version');
-  assert.equal(await page.isVisible('#restore [data-draft]'), true, 'and the draft is still offered');
+  await page.waitForSelector('#restore [data-draft]');      // and the draft is still offered, once it is read from storage
   await shot(page, `${label}-start.png`);
 
   // the way out

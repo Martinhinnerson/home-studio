@@ -128,6 +128,8 @@ import { watchDisk } from './disk-watch.ts';
 import { mountCameraBack } from './camera-back.ts';
 import { HistoryFlash } from './history-flash.ts';
 import { mountAlternatives, openAlternatives } from './alternatives-panel.ts';
+import { mountDesigns } from './designs-view.ts';
+import { openDesigns } from './designs-panel.ts';
 import { mountHistoryList } from './history-list-ui.ts';
 import { canImportFolder, importFolder } from './folder-import.ts';
 import { askPosition, exportArchive, hasPosition } from './project-export.ts';
@@ -1429,7 +1431,7 @@ async function confirmDiscard(): Promise<boolean> {
 let typing: EventTarget | null = null;       // a field with something typed in it that is not taken yet
 addEventListener('input', (e) => { typing = e.target; }, true);
 for (const done of ['change', 'focusout']) addEventListener(done, () => { typing = null; }, true);
-const disk = watchDisk(ed, $('#work'), () => !!downAt || !!ed.alternative || ed.saving || !!tool.guidance?.cancel || !!document.querySelector('dialog[open]')
+const disk = watchDisk(ed, $('#work'), () => !!downAt || !!ed.alternative || !!ed.designs || ed.saving || !!tool.guidance?.cancel || !!document.querySelector('dialog[open]')
   || (!!typing && typing === document.activeElement));
 function loadText(text: string, source: files.Source, view: ViewMode = 'floor', dirty = false): boolean {
   try {
@@ -1646,7 +1648,7 @@ $('#start-folder').onclick = () => $('#open-folder').click();
 async function save(as = false, overwriteVersion?: string): Promise<void> {
   if (!panel.commitPending()) return;
   const source = ed.source;
-  const doc = ed.doc;
+  const doc = ed.fileDoc;       // the house itself, also while building designs are shown (#688)
   const keepVersion = as ? null : beforeSave(source, overwriteVersion);      // #424
   try {
     const outcome = await ed.save(as, overwriteVersion === undefined ? undefined :
@@ -1657,11 +1659,13 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
     // saved under a new file: that is now the one to reopen
     if (source && outcome === 'written' && ed.source && ed.source.handle !== source.handle && source.label !== PRACTICE_LABEL) remember(ed.source, doc!.toString());
     if (outcome === 'written' && ed.alternative) ed.toast(t('Saved your house in {file}. “{name}” is only shown and is not in it.', { file: ed.source!.name, name: ed.alternative }));
+    else if (outcome === 'written' && ed.designs) ed.toast(t('Saved your house in {file}. The designs shown are not in it.', { file: ed.source!.name }));
     else if (outcome === 'written') ed.toast(ed.dirty ? t('Saved snapshot. Newer edits are unsaved.') : t('Saved {name}', { name: ed.source!.name }));
     if (outcome === 'downloaded') ed.toast(t('Download requested. Check your downloads before closing.'));
     if (outcome === 'busy') ed.toast(t('Save already in progress. Try again when it finishes.'));
   } catch (e) {
-    if (source !== ed.source || doc !== ed.doc) return;
+    if (source !== ed.source || doc !== ed.fileDoc) return;
+    if (e instanceof files.DiskConflict) ed.leaveDesigns();      // what follows compares and combines the house
     if (!(e instanceof files.DiskConflict) || !source?.handle) return ed.toast((e as Error).message);
     const inHA = source.label === 'Home Assistant';        // the draft kept there (#409)
     const dialog = document.createElement('dialog');
@@ -1856,6 +1860,13 @@ mountAlternatives(ed, $('#work'), {        // #388
   house: () => { if (vp.site || vp.roof) setFloor(vp.floor); panel.setTab('house'); },
   point: (c, was, is) => historyFlash.point(c, was, is),
   redraw: () => panel.render(),
+  designs: (building) => showDesignsOf(building),
+});
+const showDesignsOf = (building: string) => openDesigns(ed, building, () => { setSite(); panel.setTab('house'); });
+mountDesigns(ed, $('#work'), {             // #688
+  ready: () => { cancelPointer(); exitRoom(ed); setTool('select'); },
+  redraw: () => panel.render(),
+  open: showDesignsOf,
 });
 placeGuideView(ed).setFloor = setFloor;    // "Place devices" (#420) shows the floor a device is suggested on
 mountFirstRoomCard(ed);                    // "Add your first room" on an empty floor (#402)
@@ -1932,19 +1943,19 @@ $('#export-drawing-set').onclick = async () => {
   if (!ed.doc) return ed.toast(t('Open a house first.'));
   const { drawingSetDialog } = await import('./drawing-set-export.ts');
   fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
-  drawingSetDialog(() => ({ house: ed.doc!.house({ dir: '.' }), raw: ed.raw, text: ed.doc!.toString() }), (m) => ed.toast(m), ed.source);
+  drawingSetDialog(() => ({ house: ed.fileDoc!.house({ dir: '.' }), raw: ed.fileDoc!.raw(), text: ed.fileDoc!.toString() }), (m) => ed.toast(m), ed.source);
 };
 $('#menu-share').onclick = async () => {
   if (!panel.commitPending()) return;
   if (!ed.doc) return ed.toast(t('Open a house first.'));
   const { shareDialog } = await import('./share-export.ts');
   fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
-  shareDialog(() => ed.doc!.house({ dir: '.' }), (m) => ed.toast(m), ed.source);
+  shareDialog(() => ed.fileDoc!.house({ dir: '.' }), (m) => ed.toast(m), ed.source);
 };
 $('#menu-handbook').onclick = async () => {
   if (!panel.commitPending()) return;
   if (!ed.doc) return ed.toast(t('Open a house first.'));
   const { handbookDialog } = await import('./handbook-export.ts');
   fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
-  handbookDialog(() => ({ house: ed.doc!.house({ dir: '.' }), raw: ed.raw, text: ed.doc!.toString() }), (m) => ed.toast(m), ed.source);
+  handbookDialog(() => ({ house: ed.fileDoc!.house({ dir: '.' }), raw: ed.fileDoc!.raw(), text: ed.fileDoc!.toString() }), (m) => ed.toast(m), ed.source);
 };

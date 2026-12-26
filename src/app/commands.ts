@@ -57,6 +57,7 @@ import * as wallEdit from '../core/ops/wall-edit.ts';
 import * as viewOps from '../core/ops/view.ts';
 import * as sectionOps from '../core/ops/section.ts';
 import * as parcelOps from '../core/ops/parcel.ts';
+import * as limitOps from '../core/ops/limit.ts';
 import * as hiddenOps from '../core/ops/hidden.ts';
 import * as sheetOps from '../core/ops/sheet.ts';
 import { setElevation } from './elevation.ts';
@@ -123,6 +124,7 @@ export type EditCommand = Base & (
   | viewOps.ViewCommand
   | sectionOps.SectionCommand
   | parcelOps.ParcelCommand
+  | limitOps.LimitCommand
   | { op: 'hidden.add' | 'hidden.set' | 'hidden.delete'; [field: string]: unknown }
   | sheetOps.SheetCommand
   | { op: 'feature.add' | 'feature.set' | 'feature.delete' | 'gate.add' | 'gate.set' | 'gate.delete' | 'ground.add'; feature?: string; gate?: string; [field: string]: unknown }
@@ -214,6 +216,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...viewOps.VIEW_COMMANDS,
   ...sectionOps.SECTION_COMMANDS,
   ...parcelOps.PARCEL_COMMANDS,   // #384
+  ...limitOps.LIMIT_COMMANDS,     // #687
   ...hiddenOps.HIDDEN_COMMANDS,
   ...sheetOps.SHEET_COMMANDS,
   ...roofOps.ROOF_COMMANDS,
@@ -531,6 +534,10 @@ class Run {
       case 'parcel.set': case 'parcel.corner.add': case 'parcel.corner.set': case 'parcel.corner.delete': case 'parcel.side.set': case 'parcel.delete': {
         const { as: _a, ...rest } = c as any;
         return push(c.op, parcelOps.parcelCommand(doc, rest as parcelOps.ParcelCommand, (v, f) => this.len(v, f, true)));
+      }
+      case 'limit.set': case 'limit.delete': {      // #687
+        const { as: _a, ...rest } = c as any;
+        return push(c.op, limitOps.limitCommand(doc, rest as limitOps.LimitCommand, (v, f) => this.len(v, f, true)));
       }
       case 'sheet.add': case 'sheet.set': case 'sheet.delete': case 'sheet.view.add': case 'sheet.view.set': case 'sheet.view.delete': { const { as: _a, ...rest } = c as any; return push(c.op, sheetOps.sheetCommand(doc, rest as sheetOps.SheetCommand)); }
       case 'view.add': case 'view.set': case 'view.move': case 'view.delete': { const { as: _a, ...rest } = c; return push(c.op, viewOps.viewCommand(doc, rest as viewOps.ViewCommand)); }

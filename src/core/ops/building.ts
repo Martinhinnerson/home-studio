@@ -4,6 +4,7 @@
 // then on the floor takes every floor command (wall.add, opening.add, roof.add with floor: <its id> ...)
 // and the editor's tools, as any floor does. building.set renames it or moves a floor in or out of it;
 // building.delete removes its floors and the roofs on them.
+import { renameInLimits } from './limit.ts';
 import { rawRoofs, roofLevelIndex, roofsPath } from '../roof-level.ts';
 import type { HouseDocument } from '../document.ts';
 import { normalize, slug } from '../normalize.ts';
@@ -141,8 +142,9 @@ export function setBuilding(doc: HouseDocument, c: BuildingCommand) {
     if (raw.floors[fi].name === b) doc.set(['floors', fi, 'name'], to);
   }
   if (buildingEntry(raw, b) >= 0) doc.set(['buildings', buildingEntry(raw, b), 'name'], to);
+  const limits = renameInLimits(doc, b, to);                  // the owner's limits follow (#687)
   check(doc);
-  return { change: { building: to, from: b, floors: list.map((fi) => String(raw.floors[fi].id)) } };
+  return { change: { building: to, from: b, floors: list.map((fi) => String(raw.floors[fi].id)), ...(limits.length ? { limits } : {}) } };
 }
 
 /** Does a value hold an HA binding (an `entity` or `sensor`)? */

@@ -250,6 +250,7 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     const standard = !input.value.trim() && photos.count() > 0;
     const message = input.value.trim() || (standard ? 'Plan this room from the photos: propose its furniture, doors and windows, and finishes.' : '');
     if (!message || turn || !connected || !ed.doc) return;
+    if (ed.designs) return ed.toast(t('Go back to the present to ask about the house.'), { label: t('Back to present'), run: () => ed.leaveDesigns() });
     if (opts.commit && !opts.commit()) return;
     const text = ed.doc.toString();
     if (text.length > LIMITS.draft) return void add(el('p', { class: 'chat-error', role: 'alert' }, t('The draft is too large to send ({n} of at most {max} characters).', { n: count(text.length), max: count(LIMITS.draft) })));

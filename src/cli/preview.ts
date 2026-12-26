@@ -101,7 +101,8 @@ async function cardPreview(v: Record<string, any>, positionals: string[], emit: 
 }
 
 /** `signal` (3D view): abort closes this call's Chrome and rejects. The caller then handles SIGINT and SIGTERM itself. */
-export async function runPreview(args: string[], emit: (summary: object) => void = (o) => console.log(JSON.stringify(o)), signal?: AbortSignal) {
+export async function runPreview(args: string[], emit: (summary: object) => void = (o) => console.log(JSON.stringify(o)), signal?: AbortSignal,
+  /** draw this text in place of the file's (`alt show --preview`); paths it names are read beside the file. 2D only */ source?: string) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     view: { type: 'string' }, collisions: { type: 'boolean' }, xray: { type: 'boolean' }, floor: { type: 'string' }, focus: { type: 'string' },
     out: { type: 'string' }, fast: { type: 'boolean' }, help: { type: 'boolean' },
@@ -163,7 +164,7 @@ export async function runPreview(args: string[], emit: (summary: object) => void
   const maxMarks = num(values['max-marks'], 'max-marks');
   const t0 = performance.now();
   const input = await realpath(positionals[0]);
-  const text = await readFile(input, 'utf8');
+  const text = source ?? await readFile(input, 'utf8');
   const { house, warnings } = loadHouse(text, { dir: dirname(input), lenient: true });
   if (elevation) {
     const font = findFont();

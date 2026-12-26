@@ -78,7 +78,7 @@ export function saveProjectDialog(ed: Editor, host: SaveProjectHost): void {
     const session = ed.session;
     try {
       if (await exists(at, folder)) return taken();
-      const text = ed.doc!.toString();
+      const text = ed.fileDoc!.toString();
       const found = await gatherProject(source!, text);
       if (found.missing.length) {
         if (!await ask(found.missing)) return;
@@ -91,7 +91,7 @@ export function saveProjectDialog(ed: Editor, host: SaveProjectHost): void {
       if (ed.session !== session) {
         host.toast(t('Saved the project {name}. The house you have open now was not changed.', { name: wantedName }));
       } else {
-        await copyLater(ed.doc!.toString(), source!, root, found);
+        await copyLater(ed.fileDoc!.toString(), source!, root, found);
         ed.moveTo(opened.source, opened.text, relinker(found.assets.keys()));
         host.moved(opened.source);
         host.toast(ed.dirty ? t('Saved as project {name}. Newer edits are unsaved.', { name: wantedName }) : t('Saved as project {name}', { name: wantedName }));

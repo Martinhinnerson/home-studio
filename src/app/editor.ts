@@ -17,6 +17,7 @@ import { roofPick } from './plan-roof.ts';
 import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
 import { DraftQueue, save as writeSource, type Source } from './files.ts';
 import { History } from './history.ts';
+import { DesignLocked, type DesignSession } from './design-session.ts';
 import { ModelBuilder } from './model.ts';
 import { Overlay } from './overlay.ts';
 import { project, wallUnder, type WallLine } from './snap.ts';
@@ -97,7 +98,7 @@ export class Editor {
   get savedSource(): string | null { return this.savedText; }
 
   get dirty(): boolean {
-    return !!this.doc && this.doc.toString() !== this.savedText;
+    return !!this.doc && this.fileDoc!.toString() !== this.savedText;
   }
   error: string | null = null;         // the house file doesn't normalize
   engine = '';
@@ -166,6 +167,7 @@ export class Editor {
     }
     if (!opts.keepHistory) this.drafts.open(opts.draftId);
     this.looking = null;
+    if (this.designs) { this.history = this.designs.houseHistory; this.doc = this.designs.house; this.designs = null; }
     const previous = this.doc?.raw();
     this.doc = doc;
     if (source || !opts.keepHistory) this.source = source;
@@ -207,7 +209,7 @@ export class Editor {
     if (this.saving) return 'busy';
     const generation = this.generation;
     const source = this.source;
-    const text = this.doc.toString();
+    const text = this.fileDoc!.toString();      // the house itself, never a shown design (#688)
     this.saving = true;
     try {
       const result = await write(source, text, as);
@@ -222,8 +224,9 @@ export class Editor {
           const same = !!await source.handle?.isSameEntry?.(handle);
           if (this.generation !== generation) return 'obsolete';
           this.source = same ? { ...source, handle } : { ...source, handle, name: handle.name, label: handle.name, project: undefined };
+          if (!same) this.leaveDesigns();       // the designs are kept beside the other file
         }
-        this.drafts.update(this.dirty ? this.doc.toString() : null, this.source, this.base, this.baseText);
+        this.drafts.update(this.dirty ? this.fileDoc!.toString() : null, this.source, this.base, this.baseText);
         void this.drafts.flush();
         this.emit('status');
       }
@@ -237,7 +240,8 @@ export class Editor {
    *  `relink` rewrites the file references of every version, so undo and unsaved edits work there too. */
   moveTo(source: Source, written: string, relink: (text: string) => string): void {
     if (!this.doc) return;
-    const now = this.doc.toString(), next = relink(now), original = this.raw;
+    this.leaveDesigns();
+    const now = this.doc!.toString(), next = relink(now), original = this.raw;
     this.history.map(relink);
     if (next !== now) this.doc = HouseDocument.parse(next);
     this.source = source;
@@ -292,6 +296,8 @@ export class Editor {
       unlocked = [...takeGrantedUnlocks(this.doc), ...(opts.unlock ?? []).map((u) => parseUnlock(u, !!opts.reconfirm))];
       applyUnlocks(this.doc, assertCertainty(original, this.raw, unlocked));
       this.doc.check();   // inside the try: a wrong parsed file (#657) takes the edit back like any refusal
+      // a shown design (#688): the change goes into it, and a change anywhere else is refused
+      if (this.designs) this.doc = this.designs.accept(before, this.doc);
     } catch (e) {
       // name the rule only when the edit by itself would have been allowed: then it is the rule that pulls
       const pulled = takePulled(this.doc);
@@ -299,10 +305,10 @@ export class Editor {
       if (lost) console.error(lost.message);
       let own = !!mid && !lost;
       if (own) try { this.states.guard(mid); assertCertainty(original, mid, unlocked); } catch { own = false; }
-      const blocked = own ? blockedWords(e, this.doc, pulled) : null;
+      const blocked = own && !(e instanceof DesignLocked) ? blockedWords(e, this.doc, pulled) : null;
       this.doc = HouseDocument.parse(before);   // `before` was checked when it was read, so it can be saved
       this.refusal = blocked ?? refusalWords(e);
-      this.toast(this.refusal);
+      this.toast(this.refusal, e instanceof DesignLocked ? { label: t('Back to present'), run: () => this.leaveDesigns() } : undefined);
       return false;
     }
     if (released) this.toast(tn(released, 'A rule about something that is gone was removed.', '{n} rules about things that are gone were removed.'));
@@ -340,7 +346,7 @@ export class Editor {
 
   private stepTo(text: string): void {
     const before = this.raw, was = this.doc!, built = this.ready ? this.house : null;
-    this.restore(text);
+    try { this.restore(text); } catch (e) { if (!(e instanceof DesignLocked)) throw e; return this.toast(e.message); }
     this.onHistory?.(before, this.raw, () => {
       try { return built ?? was.house({ dir: '.' }); } catch { return null; }
     });
@@ -351,7 +357,8 @@ export class Editor {
 
   private restore(text: string): void {
     const original = this.raw;
-    this.doc = HouseDocument.parse(text);
+    const next = HouseDocument.parse(text);
+    this.doc = this.designs ? this.designs.accept(this.doc!.toString(), next, false) : next;
     this.changed(original);
   }
 
@@ -359,6 +366,7 @@ export class Editor {
    *  counts as saved. Throws, changing nothing, when either cannot be read. */
   takeFromDisk(text: string, disk: string): void {
     const doc = HouseDocument.parse(text), saved = HouseDocument.parse(disk).toString();
+    this.leaveDesigns();
     this.stopLooking();                  // before the floor is read: an alternative has floors of its own
     const before = this.doc!.toString(), original = this.raw, floor = this.floorId;
     this.doc = doc;
@@ -392,6 +400,7 @@ export class Editor {
   showAlternative(title: string, text: string): Promise<void> {
     if (!this.doc) throw new Error(t('Open a house first.'));
     const doc = HouseDocument.parse(text), house = doc.house({ dir: '.' });
+    this.leaveDesigns();
     this.settleLook();
     this.looking = { title, doc, house, bare: true };
     this.held = null;
@@ -433,7 +442,7 @@ export class Editor {
    *  Throws, changing nothing, when it cannot be read, a locked object would change or the house is another by now. */
   takeAlternative(text: string, from: string, label: string): void {
     const doc = HouseDocument.parse(text);
-    if (this.doc?.toString() !== from) throw new Error(t('The house was changed meanwhile. Look at the alternative once more.'));
+    if (this.designs || this.doc?.toString() !== from) throw new Error(t('The house was changed meanwhile. Look at the alternative once more.'));
     this.states.guard(doc.raw());
     this.stopLooking();
     const original = this.raw, floor = this.floorId;
@@ -451,7 +460,47 @@ export class Editor {
     this.rebuild();
     this.validateSelection();
     this.emit('doc');
-    this.drafts.update(this.dirty ? this.doc!.toString() : null, this.source, this.base, this.baseText);
+    this.drafts.update(this.dirty ? this.fileDoc!.toString() : null, this.source, this.base, this.baseText);
+  }
+
+  // --- building designs shown (#688, design-session.ts) -------------------------------------------
+  // `doc` is then the house with the designs on it, drawn and edited as usual, with an undo history of its own. The
+  // house itself waits in the session: everything that keeps, saves or sends the house takes `fileDoc`.
+  designs: DesignSession | null = null;
+
+  /** The house itself: what is saved, published and exported. `doc` while no design is shown. */
+  get fileDoc(): HouseDocument | null { return this.designs?.house ?? this.doc; }
+
+  /** Show the designs `make` puts on the house; with none that can be shown, back to the house. */
+  showDesigns(make: (house: HouseDocument) => DesignSession): DesignSession | null {
+    if (!this.doc) return null;
+    this.stopLooking();
+    const session = make(this.fileDoc!);
+    if (!session.shown.size) { this.leaveDesigns(); return session; }
+    session.houseHistory = this.designs?.houseHistory ?? this.history;
+    this.swapHouse(session, session.doc, new History<Change>());
+    return session;
+  }
+
+  /** Back to the present: the house and its own undo history, as they were. */
+  leaveDesigns(): boolean {
+    if (!this.designs) return false;
+    this.swapHouse(null, this.designs.house, this.designs.houseHistory);
+    return true;
+  }
+
+  private swapHouse(session: DesignSession | null, doc: HouseDocument, history: History<Change>): void {
+    this.stopLooking();
+    const house = doc.house({ dir: '.' }), original = this.raw, floor = this.floorId;
+    this.select(null);
+    this.designs = session;
+    this.doc = doc;
+    this.history = history;
+    this.group = null;
+    this.house = house;        // at once: nothing may read the other house until the model is built
+    this.keepFloor(floor);
+    this.changed(original);
+    this.emit('status');
   }
 
   /** The house opened, but names materials it does not define: say so on screen and in the console (once per set). */

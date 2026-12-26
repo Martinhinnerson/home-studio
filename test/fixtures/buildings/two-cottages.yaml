@@ -1,0 +1,52 @@
+# Made-up plot: a main house and two cottages (test/building-designs.test.ts).
+house: Two cottages
+site:
+  grade: -0.3
+  plot: [-30, -20, 30, 24]
+buildings:
+  - {name: Cottage 1, at: [14, 8], rot: 30}   # stands at an angle
+floors:
+  - id: main
+    name: Main floor
+    z: 0
+    height: 2.5
+    walls:
+      - {id: m-s, from: [0, 0], to: [8, 0], outer: true}   # street side
+      - {id: m-e, from: [8, 0], to: [8, 6], outer: true}
+      - {id: m-n, from: [8, 6], to: [0, 6], outer: true}
+      - {id: m-w, from: [0, 6], to: [0, 0], outer: true}
+    rooms:
+      - {key: living, name: Living room, rects: [[0.1, 0.1, 7.9, 5.9]], floor: wood_floor}
+    furniture:
+      - {id: sofa, type: box, name: Sofa,   at: [2, 2], size: [2, 0.9, 0.8]}   # odd spacing stays
+  - id: c1
+    name: Cottage 1
+    building: Cottage 1
+    z: -0.3
+    height: 2.4
+    walls:
+      # measured outside
+      - {id: c1-s, from: [0, 0], to: [5, 0], outer: true}
+      - {id: c1-e, from: [5, 0], to: [5, 4], outer: true}
+      - {id: c1-n, from: [5, 4], to: [0, 4], outer: true}
+      - {id: c1-w, from: [0, 4], to: [0, 0], outer: true}
+    rooms:
+      - {key: c1-room, name: Room, rects: [[0.1, 0.1, 4.9, 3.9]], floor: concrete}
+  - id: c2
+    name: Cottage 2
+    building: Cottage 2
+    z: -0.3
+    height: 2.4
+    walls:
+      - {id: c2-s, from: [-14, 2], to: [-10, 2], outer: true}
+      - {id: c2-e, from: [-10, 2], to: [-10, 6], outer: true}
+      - {id: c2-n, from: [-10, 6], to: [-14, 6], outer: true}
+      - {id: c2-w, from: [-14, 6], to: [-14, 2], outer: true}
+    rooms:
+      - {key: c2-room, name: Room, rects: [[-13.9, 2.1, -10.1, 5.9]], floor: concrete}
+  - id: roof
+    kind: roof
+    roofs:
+      - {name: House roof, floor: main, type: gable, rect: [0, 0, 8, 6], eave: 2.6, pitch: 30, overhang: 0.3}
+      - {name: Cottage 1 roof, floor: c1, type: gable, rect: [0, 0, 5, 4], eave: 2.4, pitch: 30, overhang: 0.3}
+      - {name: Cottage 2 roof, floor: c2, type: shed, rect: [-14, 2, -10, 6], low: s, eave: 2.4, pitch: 12, overhang: 0.2}

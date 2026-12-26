@@ -49,7 +49,7 @@ async function draftKept(): Promise<boolean> {
   const ed = editor();
   if (!ed?.dirty || !ed.doc) return true;
   await ed.drafts.flush();
-  try { return (await autosave.list()).some((d) => d.id === ed.drafts.currentId && d.text === ed.doc!.toString()); } catch { return false; }
+  try { return (await autosave.list()).some((d) => d.id === ed.drafts.currentId && d.text === ed.fileDoc!.toString()); } catch { return false; }
 }
 // Once the person has agreed and the draft is kept, the browser's own "leave the page?" would ask a second time. This
 // listener has to be there before the editor's own (Chrome calls them in order): the site loads this script first.

@@ -1,0 +1,44 @@
+/* Building designs (#688): the line over the drawing while one is shown, the Designs list and the limits. */
+#work:has(> #design-shown) { grid-template-rows: auto minmax(0, 1fr); }
+#work:has(> #design-shown ~ :is(#draft-offer, #disk-offer, #missing-files)) { grid-template-rows: auto auto minmax(0, 1fr); }
+#design-shown { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px 16px; padding: 8px 14px; background: var(--soft); border-bottom: 2px solid var(--btn-on); }
+#design-shown > div { flex: 1 1 0; min-width: 0; }
+#design-shown strong { overflow-wrap: anywhere; }
+#design-shown p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+#design-shown .primary { background: var(--btn-on); color: var(--on-accent); flex: none; }
+@media (max-width: 520px) { #design-shown { padding: 6px 10px; } #design-shown p { display: none; } }
+
+details.designs .design-list { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+details.designs .design-list li { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+details.designs .design-list li.shown { border-color: var(--btn-on); border-width: 2px; padding: 5px 7px; }
+details.designs .design-name { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; }
+details.designs .design-name strong { overflow-wrap: anywhere; min-width: 0; }
+details.designs .design-on { font-size: 12px; font-weight: 600; flex: none; }
+details.designs small, .design-limits small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+details.designs .actions, .site-limits .actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; justify-content: flex-start; }
+details.designs .actions button.danger { color: var(--danger, #b3261e); }
+.design-compare { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.design-figures dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 4px 0; }
+.design-figures dt { color: var(--muted); }
+.design-figures dd { margin: 0; overflow-wrap: anywhere; }
+.design-table { overflow-x: auto; }
+.design-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.design-table th, .design-table td { border-bottom: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
+.design-limits { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.limit-met { font-weight: 600; }
+.limit-not-met { font-weight: 600; color: var(--danger, #b3261e); }
+.limit-unknown { font-weight: 600; color: var(--muted); }
+.alt-designs { list-style: none; margin: 4px 0; padding: 0; }
+.alt-designs li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+.design-dialog { width: min(440px, calc(100vw - 24px)); box-sizing: border-box; max-height: 90dvh; overflow: auto; }
+.design-dialog label { display: flex; flex-direction: column; align-items: stretch; gap: 2px; margin: 6px 0; text-align: left; }
+.design-dialog input[type='radio'], .design-dialog input[type='checkbox'] { width: auto; flex: none; margin: 0; }
+.design-dialog fieldset label:has(> input[type='radio']), .design-dialog fieldset label:has(> input[type='checkbox']) { flex-direction: row; justify-content: flex-start; align-items: center; gap: 6px; }
+.design-new-size { display: flex; flex-wrap: wrap; gap: 8px; }
+.design-new-size label { flex: 1 1 100px; min-width: 0; }
+.design-new-size[hidden], .design-new-size [hidden] { display: none; }
+.design-new-size input, .design-new-size select, .limit-option input { width: 100%; box-sizing: border-box; }
+.limit-option { display: flex; gap: 8px; align-items: end; }
+.limit-option label { flex: 1; min-width: 0; }
+.alt-removed { border-left: 3px solid var(--danger, #b3261e); padding-left: 8px; }

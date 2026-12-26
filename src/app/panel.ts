@@ -71,6 +71,7 @@ import { linkSection } from './panel-links.ts';
 import { flipDoor } from './door-flip.ts';
 import { exitRoom, isIsolated, isolateRoom } from './room-view.ts';
 import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
+import { designsSection } from './designs-panel.ts';
 import { plantingSections } from './panel-planting.ts';
 import { isPlantingPath } from './planting-logic.ts';
 import { terrainSections } from './panel-terrain.ts';
@@ -1051,6 +1052,7 @@ export class Panel {
     this.el.append(linksSection(ed));                     // links Home Assistant no longer matches (#289)
     if (!f) return;
     this.el.append(h('div', { class: 'sub' }, String(f.name ?? f.id)));
+    if (typeof f.building === 'string') this.el.append(designsSection(ed, f.building) ?? '');   // #688
     const rooms = Array.isArray(f.rooms) ? f.rooms : [];
     const list = h('section', { class: 'room-list', 'aria-label': t('Rooms') });
     list.append(h('h4', {}, t('Rooms · ') + rooms.length));

@@ -298,7 +298,7 @@ export async function startPanelHost(): Promise<void> {
   let draftHouse: HouseCounts | null = null;      // the house the draft in Home Assistant holds, as read or saved here
   const countsOf = (text: string): HouseCounts | null => { try { return houseCounts(HouseDocument.parse(text).house({ dir: '.' })); } catch { return null; } };
   const askReplace = async (): Promise<boolean> => {
-    const now = countsOf(ed.doc?.toString() ?? '');
+    const now = countsOf(ed.fileDoc?.toString() ?? '');
     if (!now || !replacesOther(draftHouse, now)) return true;
     return askCareful(t('Replace the draft in Home Assistant?'), [
       t('The draft in Home Assistant is another house: {house}', { house: counted(draftHouse!) }),
@@ -333,7 +333,7 @@ export async function startPanelHost(): Promise<void> {
     handle.onSaved = (r) => {
       stored = true;
       handle.confirm = null;
-      draftHouse = countsOf(ed.doc?.toString() ?? '');
+      draftHouse = countsOf(ed.fileDoc?.toString() ?? '');
       say(t('Saved in Home Assistant · revision {r}', { r }));
       reloadBtn.hidden = true;
     };
@@ -409,7 +409,7 @@ export async function startPanelHost(): Promise<void> {
       show('busy', t('Building…'));
       // one house, its text and its revision, all taken now: an edit while it builds is not half published
       // (the house comes from the text: ed.house is the last one built, and lags behind an edit by a moment)
-      const text: string = ed.doc.toString(), house = ed.doc.house({ dir: '.' }), revision = handle.revision;
+      const text: string = ed.fileDoc.toString(), house = ed.fileDoc.house({ dir: '.' }), revision = handle.revision;
       // library models are served with the editor (as the editor's own build reads them); the rest from where the house was opened
       const own = ed.source?.readFile;
       const read = (p: string) => (own && !p.startsWith('library:') ? own(p) : readFile(p));

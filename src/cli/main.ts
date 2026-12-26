@@ -192,7 +192,7 @@ async function main() {
     const sw = stairwellProblems(house);
     for (const p of sw) warnings.push(p.message);
     // layout (#498): blocked doors and walkways, covered windows, things through walls; all of them: home-studio tour
-    const { layoutWarnings, reportOf } = await import('./health.ts');
+    const { layoutWarnings, limitIssues, reportOf } = await import('./health.ts');
     const found = await layoutWarnings(house);
     // what the house sets aside (inspect.ignore) is left out as in the tour (#668); the checks below are not tour findings
     const { houseIgnore, setAside } = await import('../core/inspect/index.ts');
@@ -208,7 +208,9 @@ async function main() {
     const checks = houseChecks(house);
     for (const c of checks.slice(0, 20)) warnings.push(c.message);
     if (checks.length > 20) warnings.push(`and ${checks.length - 20} more`);
-    const n = sw.length + lay.length + pads.length + checks.length;
+    const limits = limitIssues(house);      // the owner's limits (#687)
+    for (const l of limits) warnings.push(l.message);
+    const n = sw.length + lay.length + pads.length + checks.length + limits.length;
     // what the build would refuse (a dormer window under the roof, a roof with no slope there): errors, not warnings (#511)
     // and every error `health` reports (a duplicate or zero-length wall, ...): the same list (#623)
     const errors = structureErrors(house);

@@ -53,6 +53,8 @@ export interface HealthInput {
   };
   /** Parcel setback check (`site.parcel`, #253): each building's status against the parcel and its setbacks. */
   parcel?: { building: string | null; status: 'ok' | 'setback' | 'outside'; minDistance: number; nearestEdge: number; short: number; setback: number }[];
+  /** The owner's limits (site.limits, #687) not met, not checkable or naming a building that is not there. */
+  limits?: { code: 'limit-not-met' | 'limit-unknown' | 'limit-no-building'; message: string; ids: string[] }[];
   /** Paths and driveways steeper than their profile's max_slope (#380): the chainage range and the slope found (percent). */
   slopes?: { id: string; name: string; type: string; from: number; to: number; slope: number; limit: number }[];
   /** K12 drift findings (core/drift.ts driftHealth); only given with a snapshot. */
@@ -89,7 +91,7 @@ export function healthReport(input: HealthInput): HealthReport {
   const out: HealthIssue[] = [];
   const add = (source: HealthSource, severity: Severity, code: string, message: string, ids: string[], action: string, goto: GoTo, key?: string) => {
     const sorted = [...new Set(ids)].sort();
-    out.push({ id: `${code}:${sorted.join(',') || key || message}`, source, severity, code, message, ids: sorted, action, goto });
+    out.push({ id: `${code}:${code.startsWith('limit-') ? message : sorted.join(',') || key || message}`, source, severity, code, message, ids: sorted, action, goto });
   };
 
   for (const w of input.warnings ?? []) {
@@ -121,6 +123,10 @@ export function healthReport(input: HealthInput): HealthReport {
     add('geometry', b.status === 'outside' ? 'error' : 'warning', b.status === 'outside' ? 'parcel-outside' : 'setback-encroachment', msg, [id],
       'Move the building, or change site.parcel.setbacks. Details: query <house> setbacks.', { kind: 'yaml', path: 'site.parcel' });
   }
+
+  for (const l of input.limits ?? []) add('geometry', 'warning', l.code, l.message, l.ids,
+    l.code === 'limit-no-building' ? 'Build it, or change the limit (limit.set).' : l.code === 'limit-unknown' ? 'Give what is missing (the message says what), or check it by hand.' : 'Change the building, or change the limit (limit.set) if the rule is wrong.',
+    { kind: 'yaml', path: 'site.limits' }, l.message);
 
   const slopeBy = new Map<string, NonNullable<HealthInput['slopes']>>();
   for (const v of input.slopes ?? []) slopeBy.set(v.id, [...(slopeBy.get(v.id) ?? []), v]);

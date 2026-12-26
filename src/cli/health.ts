@@ -4,6 +4,7 @@
 import { slopeProblems } from '../geom/path-profile.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { setbackReport } from '../geom/setbacks.ts';
+import { checkLimits } from '../geom/building-figures.ts';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
@@ -44,6 +45,11 @@ export async function layoutWarnings(house: Loaded['house']) {
   return { lay, pads: padPathFindings(house) };
 }
 
+/** What is wrong with the owner's limits (#687), as `check` and `health` list it. */
+export const limitIssues = (house: Loaded['house']): NonNullable<HealthInput['limits']> =>
+  checkLimits(house).flatMap((l) => l.findings.map((f) => ({ code: f.status === 'missing' ? 'limit-no-building' as const : f.status === 'unknown' ? 'limit-unknown' as const : 'limit-not-met' as const,
+    message: f.message, ids: f.buildings.map((b) => `building:${b}`) })));
+
 /** The health report of a loaded house (the file, or text staged in memory) whose assets live in `dir`. Writes nothing. */
 export async function reportOf(loaded: Loaded, dir: string, revision: string, snapshots: string[] = []): Promise<HealthReport & { setAside: number }> {
   const raw = loaded.document.raw();
@@ -65,6 +71,7 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
   for (const p of names) if (/\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i.test(p)) files.set(p, new Uint8Array(readFileSync(join(dir, p))));
   const sb = setbackReport(loaded.house);
   if (sb) input.parcel = sb.buildings.map(b => { const e = b.edges.reduce((m, x) => (x.short > m.short ? x : m), b.edges[0]); return { building: b.building, status: b.status, minDistance: b.minDistance, nearestEdge: b.nearestEdge, short: e.short, setback: e.setback }; });
+  if (loaded.house.site.limits) input.limits = limitIssues(loaded.house);
   const grid = solveTerrain(loaded.house.site), sl = slopeProblems(loaded.house.site.features, grid ? (x, y) => groundAt(grid, x, y) - loaded.house.site.grade : undefined);
   if (sl.length) input.slopes = sl;
   input.inventory = inventory(raw, files, libraryEntries(), names);

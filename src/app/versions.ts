@@ -50,7 +50,7 @@ export async function versionsDialog(ed: Editor, restore: (text: string, source:
   if (open || !(of || ed.doc) || !source) return;
   open = true;
   const session = ed.session;
-  const current = () => (of ? of.text : ed.doc!.toString());
+  const current = () => (of ? of.text : ed.fileDoc!.toString());
   const close = h('button', { type: 'button' }, t('Close'));
   const body = h('div', { class: 'ver-body' });
   const alert = h('p', { role: 'alert' });

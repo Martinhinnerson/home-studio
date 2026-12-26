@@ -3,6 +3,7 @@
 // <input type=file> and a download where there isn't; the dev server's example houses; and the
 // working copy autosaved to IndexedDB.
 
+import { refuseShownText } from './shown-mark.ts';
 import { inHomeAssistant } from './hosted.ts';
 import { parse as parseYaml } from 'yaml';
 import type { ReadFile } from '../io/contracts.ts';
@@ -241,6 +242,7 @@ interface SaveIO {
 /** Only a completed close counts as a write. Permission and I/O failures reject. */
 export async function save(source: Source, text: string, as = false,
   io: SaveIO = { pick: w.showSaveFilePicker?.bind(w), download }): Promise<SaveResult> {
+  refuseShownText(text);       // the house with designs shown on it is never written (#688)
   let handle = as ? null : source.handle;
   if (!handle) {
     if (!io.pick) {
@@ -279,6 +281,7 @@ export async function save(source: Source, text: string, as = false,
 }
 
 export function download(name: string, text: string): void {
+  refuseShownText(text);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/yaml' }));
   a.download = name;
@@ -411,6 +414,7 @@ export class DraftQueue {
   }
 
   update(text: string | null, source: Source | null, base?: string, baseText?: string): void {
+    if (text !== null) refuseShownText(text);
     clearTimeout(this.timer);
     this.pending = null;
     if (text === null) {

@@ -127,7 +127,7 @@ export function sheetsDialog(ed: Editor): void {
 
   function exportFile(what: 'pdf' | 'svg' | 'all'): void {
     try {
-      const now = ed.doc!.house({ dir: '.' }), title = now.name || 'House';
+      const now = ed.fileDoc!.house({ dir: '.' }), title = now.name || 'House';
       let name: string, problems: number;
       if (what === 'all') {
         const set = sheetSet(now, ed.raw, { check });

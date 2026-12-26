@@ -52,7 +52,7 @@ const holds = async (dir: FileSystemDirectoryHandle, file: FileSystemFileHandle)
 
 /** After a save from `before`: where the house went to a new place, see that its underlay images go too. */
 export async function keepUnderlayImages(ed: Editor, before: Source, outcome: 'written' | 'downloaded'): Promise<void> {
-  const source = ed.source, raw = ed.doc?.raw(), images = houseFiles(raw);
+  const source = ed.source, raw = ed.fileDoc?.raw(), images = houseFiles(raw);
   if (!source) return;
   for (const pdf of underlayPdfs(raw)) if (await before.readFile(pdf).then(() => true, () => false)) images.push(pdf);
   const list = images.join(', ');

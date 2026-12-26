@@ -535,14 +535,32 @@ export function roofFaces(house: House): Face[] {
     const floor = roofFloor(roof, house);
     const rect = floor && (roof.rect ?? outerBox(floor));
     if (!floor || !rect) continue;
-    const [x0, y0, x1, y1] = rect;
-    const pitch = (Number(roof.pitch) * Math.PI) / 180, over = Number(roof.overhang ?? 0.4);
-    // only the fields facesOf() reads
-    const ctx = { roof, floor, x0, y0, x1, y1, over, pitch, slope: Math.tan(pitch), verge: roof.verge ?? over,
-      eave: roof.eave ?? (ceilingOf(floor, house)?.knee || floor.height), against: new Set(roof.against ?? []) } as unknown as Ctx;
-    for (const f of facesOf(ctx).faces) out.push({ poly: f.poly, plane: lift(f.plane, floor.z), ...(floor.frame ? { frame: floor.frame } : {}) });
+    for (const f of facesOf(faceCtx(house, roof, floor, rect)).faces) out.push({ poly: f.poly, plane: lift(f.plane, floor.z), ...(floor.frame ? { frame: floor.frame } : {}) });
   }
   return out;
+}
+
+/** How high each of `roofs` reaches: the top of its covering (z absolute) at its highest, and where that meets the
+ *  outer face of the wall under its eaves; `area` of the rectangle it covers. null for a roof with no outline.
+ *  Chimneys and dormers are not counted. */
+export function roofHeights(house: House, roofs: Roof[]): ({ ridge: number; eaves: number; area: number; floor: string } | null)[] {
+  return roofs.map((roof) => {
+    const floor = roofFloor(roof, house);
+    const rect = floor && (roof.rect ?? outerBox(floor));
+    if (!floor || !rect) return null;
+    const c = faceCtx(house, roof, floor, rect);
+    const { faces, top } = facesOf(c);
+    const ridge = Math.max(...faces.flatMap((f) => f.poly.map(([x, y]) => zAt(f.plane, x, y))));
+    return { ridge: floor.z + ridge + top, eaves: floor.z + c.eave + top, area: (rect[2] - rect[0]) * (rect[3] - rect[1]), floor: floor.id };
+  });
+}
+
+/** What facesOf() reads of a roof, without the build's materials and meshes. */
+function faceCtx(house: House, roof: Roof, floor: Floor, rect: Rect): Ctx {
+  const [x0, y0, x1, y1] = rect;
+  const pitch = (Number(roof.pitch) * Math.PI) / 180, over = Number(roof.overhang ?? 0.4);
+  return { roof, floor, x0, y0, x1, y1, over, pitch, slope: Math.tan(pitch), verge: roof.verge ?? over,
+    eave: roof.eave ?? (ceilingOf(floor, house)?.knee || floor.height), against: new Set(roof.against ?? []) } as unknown as Ctx;
 }
 
 const rectPoly = (r: Rect): V2[] => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];

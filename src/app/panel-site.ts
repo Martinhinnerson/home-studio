@@ -14,6 +14,8 @@ import { plantingList } from './panel-planting.ts';
 import { parcelSection } from './panel-parcel.ts';
 import { laysPattern } from './plan-site.ts';
 import { buildingList } from './site-building.ts';
+import { designsSection } from './designs-panel.ts';
+import { limitsSection } from './limits-panel.ts';
 import { hasShape, pathShape } from './panel-path-shape.ts';
 import { Materials } from '../geom/materials.ts';
 import { t } from './i18n.ts';
@@ -149,8 +151,10 @@ export function siteOverview(el: HTMLElement, ed: Editor): void {
   }
   el.append(list);
   el.append(parcelSection(ed));         // #384
+  el.append(limitsSection(ed) ?? '');   // what the owner may build (#687, #688)
   const detached = buildingList(ed);    // #601
   if (detached) el.append(detached);
+  el.append(designsSection(ed) ?? '');   // each building's designs (#688)
   const planted = plantingList(ed);
   if (planted) el.append(planted);
   terrainOverview(el, ed);               // the ground's shape (#154)

@@ -2,13 +2,19 @@
 // may, for the command line (cli/alt.ts), the local server and the editor. Pure: texts in, texts out, nothing written.
 import { parse } from 'yaml';
 import { AltError, ALT_NAME, diffElements, mergeAlt, type Alternative, type Change, type MergeResult } from './alternatives.ts';
+import { mergeDesign } from './designs.ts';
+import { stemOf } from './ops/building-rename.ts';
 import { applyUnlocks, certaintyCheck, parseUnlock, refusalText, type CertaintyResult } from './certainty.ts';
 import { HouseDocument } from './document.ts';
 import { revisionOf } from './sha256.ts';
 
 /** The house with the alternative taken onto it. `text` is the alternative's own house text. A change set is merged
  *  with what was edited since its base; a whole copy (`copy: true`) replaces the house, so it never conflicts. */
-export function takeOnto(a: Pick<Alternative, 'base' | 'copy'>, text: string, current: string, opts: { only?: string[] } = {}): MergeResult {
+export function takeOnto(a: Pick<Alternative, 'base' | 'copy'> & Partial<Alternative>, text: string, current: string, opts: { only?: string[] } = {}): MergeResult {
+  if (a.building) {   // a design of one building (#607): only that building is ever taken
+    if (opts.only?.length) throw new AltError(`'${a.name}' is a design of ${a.building}: it is taken whole, without --only`, 'invalid_input');
+    return mergeDesign(a as Alternative, text, current);
+  }
   if (!a.copy) return mergeAlt(a.base.text, text, current, opts);
   if (opts.only?.length) return mergeAlt(current, text, current, opts);
   return { mode: 'direct', changes: diffElements(parse(current), parse(text)), conflicts: [], text };
@@ -51,6 +57,19 @@ export function planAdoption(a: Alternative, text: string, current: string, o: A
 /** The refusal of a `refused` plan, as the command line says it. */
 export const adoptionRefusal = (p: AdoptionPlan): string => refusalText(p.certainty!).replace('edit --unlock', 'alt adopt --unlock');
 
+/** The confirmed measurements an adoption takes away with what it removes (walls, rooms, items): allowed, like any
+ *  deletion, but said. `count` is of measurements, `list` of the things that had them. */
+export interface Removed { count: number; list: { id: string; kind: string; quantities: string[] }[] }
+export function removedConfirmed(p: Pick<AdoptionPlan, 'certainty'>): Removed {
+  const list = (p.certainty?.deleted ?? []).filter((d) => d.confirmed.length).map((d) => ({ id: d.id, kind: d.kind as string, quantities: d.confirmed }));
+  return { count: list.reduce((n, d) => n + d.quantities.length, 0), list };
+}
+/** As the command line says it. `keptIn`: the alternative that holds the house or building as it was. */
+export function removedWords(r: Removed, keptIn: string): string {
+  const things = r.list.map((d) => `${d.kind} ${d.id} ${d.quantities.join(' and ')}`).join(', ');
+  return `Removes ${r.count} confirmed measurement${r.count === 1 ? '' : 's'}: ${things}. ${r.count === 1 ? 'It stays' : 'They stay'} in ${keptIn}`;
+}
+
 /** `stem`, or `stem-2`, `stem-3` ... : the first name nobody has. */
 export function freeName(stem: string, taken: (name: string) => boolean): string {
   let name = stem;
@@ -61,6 +80,14 @@ export function freeName(stem: string, taken: (name: string) => boolean): string
 /** The house as it was before an alternative was taken: itself an alternative, against the house that came out. */
 export function originalAlt(current: string, text: string, taken: (name: string) => boolean, now = new Date()): Alternative {
   return { name: freeName(`original-${now.toISOString().slice(0, 10)}`, taken), created: now.toISOString(), base: { revision: revisionOf(text), text }, text: current };
+}
+
+/** What is kept when `a` is taken and the house goes from `current` to `text`. For a building's design (#607) it is
+ *  that building's present state, as a design `<building>-before-<date>`; else the whole house, original-<date>. */
+export function keptAlt(a: Pick<Alternative, 'building'>, current: string, text: string, taken: (name: string) => boolean, now = new Date()): Alternative {
+  if (!a.building) return originalAlt(current, text, taken, now);
+  const name = freeName(`${stemOf(a.building)}-before-${now.toISOString().slice(0, 10)}`, taken);
+  return { name, created: now.toISOString(), building: a.building, restore: true, base: { revision: revisionOf(text), text }, text: current };
 }
 
 /** A person's title as an alternative's name, which is also its file's: "Större kök" is storre-kok. */

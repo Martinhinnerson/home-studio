@@ -3,6 +3,7 @@
 import type { House, P2, Parcel, Rect } from '../core/spec.ts';
 import { ringToSite } from '../core/frame.ts';
 import { selfCrossing } from './opening-shapes.ts';
+import { baseFloorOf, stackFloors } from './settle.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const EPS = 1e-9;
@@ -179,9 +180,8 @@ export function houseFootprints(house: House, o: { eaves?: boolean } = {}): Foot
   const names = new Set<string | null>(house.floors.map((f) => f.building ?? null));
   const out: Footprint[] = [];
   for (const name of names) {
-    const floors = house.floors.filter((f) => (f.building ?? null) === name);
-    const above = floors.filter((f) => f.z >= -1e-6), pool = above.length ? above : floors;
-    const base = pool.reduce((m, f) => (f.z < m.z ? f : m), pool[0]);
+    // a detached building stands on its lowest floor even below grade (settle.ts), the house on the lowest at or above it
+    const base = baseFloorOf(stackFloors(house.floors, name), name);
     let rs = base.walls.filter((w) => w.outer).map((w) => w.rect);
     if (!rs.length) rs = base.walls.map((w) => w.rect);
     if (!rs.length) continue;
@@ -190,7 +190,7 @@ export function houseFootprints(house: House, o: { eaves?: boolean } = {}): Foot
       const bb: Rect = [Math.min(...rs.map((r) => r[0])), Math.min(...rs.map((r) => r[1])), Math.max(...rs.map((r) => r[2])), Math.max(...rs.map((r) => r[3]))];
       let dx = 0, dy = 0;
       const extra: Rect[] = [];
-      const top = house.floors[house.floors.length - 1];
+      const top = stackFloors(house.floors, null).at(-1);   // a roof without floor: sits on the house's top floor
       for (const roof of house.site.roofs) {
         const fl = roof.floor ? house.floors.find((f) => f.id === roof.floor) : top;
         if (!fl || (fl.building ?? null) !== name) continue;

@@ -168,7 +168,7 @@ export function roofInfo(house: House, i: number): RoofInfo | null {
 function check(doc: HouseDocument, field?: string): House {
   let house: House;
   try { house = doc.house(); } catch (e) { return fail((e as Error).message, field); }
-  const floors = house.floors.map((f) => ({ key: f.id, knee: ceilingOf(f, house)?.knee ?? null }) as unknown as FloorBuild);
+  const floors = house.floors.map((f) => ({ key: f.id, knee: ceilingOf(f, house)?.knee ?? null, exterior: [] }) as unknown as FloorBuild);   // a building at an angle puts its roofs there (#603)
   try { buildRoofs(house, floors, new Materials(house.materials)); } catch (e) { fail((e as Error).message, field); }
   return house;
 }

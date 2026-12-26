@@ -16,6 +16,10 @@ export interface Alternative {
   /** A whole copy of the house (`base.text`), not a change set: taking it onto a house gives that house back, whatever
    *  was edited since (core/adopt.ts). Made in the editor. */
   copy?: true;
+  /** A design of one detached building (#607): it may change only that building (core/designs.ts). */
+  building?: string;
+  /** A building's kept present state (`<building>-before-<date>`): taken back onto its own base, it gives `text` exactly. */
+  restore?: true;
   base: { revision: string; text: string };
   ops?: unknown[];
   text?: string;               // the alternative's full file text when it is a snapshot instead of ops
@@ -37,6 +41,7 @@ export const altDir = (house: string) => openProject(house).paths.alts;
 export const parseAlt = (text: string): Alternative => {
   const a = parse(text);
   if (!a || typeof a.name !== 'string' || typeof a.base?.revision !== 'string' || typeof a.base?.text !== 'string') throw new AltError('not an alternative file', 'invalid_input');
+  if (a.building !== undefined && (typeof a.building !== 'string' || !a.building)) throw new AltError('building: is a detached building\'s name', 'invalid_input');
   return a;
 };
 export const stringifyAlt = (a: Alternative) => stringify(a, { lineWidth: 0 });
@@ -203,12 +208,12 @@ export function mergeAlt(baseText: string, altText: string, currentText: string,
 /** Gives every wall, opening, room (without a key) and floor item that lacks an `id:` one, so a later merge matches them
  *  by id and not by position. An item gets the id it already answers to (its uid), so nothing it is bound to changes.
  *  Short-form walls and everything else stay as they are. Returns the text unchanged when nothing needed one. */
-export function stampIds(text: string): string {
+export function stampIds(text: string, only?: (floor: Obj) => boolean): string {
   const doc = HouseDocument.parse(text);
   const raw: any = doc.raw();
   const ids = uids(raw);
   (raw.floors ?? []).forEach((f: Obj, fi: number) => {
-    if (!isObj(f)) return;
+    if (!isObj(f) || (only && !only(f))) return;
     const bare = (v: unknown) => isObj(v) && !(typeof v.id === 'string' && v.id);
     (Array.isArray(f.walls) ? f.walls : []).forEach((w: unknown, wi: number) => {
       if (!isObj(w)) return;

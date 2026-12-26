@@ -244,8 +244,9 @@ export class HistoryFlash {
     const changed = marks.filter((m) => !m.ghost), ghosts = marks.filter((m) => m.ghost);
     const dash = 7 * this.ed.vp.metresPerPixel();
     const group = new THREE.Group();
-    group.add(...lines(ghosts, GONE, dash), ...lines(changed, CHANGED, null));
-    if (!group.children.length) return;
+    const drawn = [...lines(ghosts, GONE, dash), ...lines(changed, CHANGED, null)];
+    if (!drawn.length) return;                 // add() with nothing is a console error
+    group.add(...drawn);
     this.ed.overlay.set('history-flash', group);
     this.level = this.here();
     this.session = this.ed.session;

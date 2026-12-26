@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { serveEditor } from '../src/app/server.ts';
 import { createAlt, listAlts, loadAlt } from '../src/cli/alt.ts';
+import { stringifyAlt } from '../src/core/alternatives.ts';
 import { revisionOf } from '../src/core/sha256.ts';
 
 const HOUSE = `# mine
@@ -86,4 +87,18 @@ test('what is not an alternative of a served house is refused', async () => {
   expect((await call('POST', '', { title: 'x', text: HOUSE }, { headers: { 'content-type': 'text/plain' } })).status).toBe(415);
   expect((await call('GET', '')).status).toBe(405);
   expect((await call('POST', '', { title: 'x', text: HOUSE }, { server: production })).status).toBe(404);
+});
+
+test('a building design is written and replaced whole (#688), only when it is one and only over what was read', async () => {
+  const yard = `${HOUSE}  - {id: shed, building: Shed, z: 0, height: 2.4, walls: [{id: s1, from: [10, 0], to: [13, 0], outer: true}, {id: s2, from: [13, 0], to: [13, 3], outer: true}, {id: s3, from: [13, 3], to: [10, 3], outer: true}, {id: s4, from: [10, 3], to: [10, 0], outer: true}]}\n`;
+  const design = { name: 'shed-red', building: 'Shed', created: '2026-01-01T10:00:00Z', base: { revision: revisionOf(yard), text: yard }, text: yard };
+  expect((await call('POST', '', { yaml: stringifyAlt({ ...design, building: undefined }) })).status).toBe(400);
+  expect((await call('POST', '', { yaml: stringifyAlt(design) })).body).toEqual({ name: 'shed-red' });
+  expect((await call('POST', '', { yaml: stringifyAlt(design) })).body).toEqual({ name: 'shed-red-2' });
+  const next = stringifyAlt({ ...design, title: 'Red' });
+  expect((await call('PUT', '/shed-red', { seen: 'other', yaml: next })).status).toBe(409);
+  expect((await call('PUT', '/shed-red', { seen: seen('shed-red'), yaml: next })).status).toBe(200);
+  expect((await loadAlt(house, 'shed-red')).title).toBe('Red');
+  expect((await call('PUT', '/shed-red', { seen: seen('shed-red'), yaml: next }, { headers: { origin: 'http://elsewhere.test' } })).status).toBe(403);
+  expect(readFileSync(house, 'utf8')).toBe(HOUSE);
 });

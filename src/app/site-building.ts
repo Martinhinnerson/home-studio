@@ -104,6 +104,8 @@ function stayed(list: string[]): string {
 }
 
 export class SiteBuildings {
+  /** Show the designs of a building (#688, designs-view.ts). */
+  openDesigns: ((name: string) => void) | null = null;
   private name: string | null = null;
   private grab: { b: SiteBuilding; from: P; by: P; was: string | null; turn?: number } | null = null;     // turn: degrees so far, by the handle
   private angle: HTMLInputElement | null = null;
@@ -346,6 +348,7 @@ export class SiteBuildings {
       button('left', t('Turn left'), () => this.turn(90), t('A quarter turn counter-clockwise')),
       button('right', t('Turn right'), () => this.turn(-90), t('A quarter turn clockwise')),
       h('label', { class: 'site-building-angle' }, angle, '°'),
+      button('designs', t('Designs'), () => this.openDesigns?.(b.name)),
       button('copy', t('Copy'), () => this.copy()),
       button('delete', t('Delete'), () => this.remove()),
       button('done', t('Done'), () => this.pick(null)));
