@@ -8,7 +8,7 @@
 import type { Material } from './materials.ts';
 import { Mesh, type V3 } from './mesh.ts';
 import type { House, Rect, Site } from '../core/spec.ts';
-import { areaMinus, boundsOf, ccw, type P } from './site-shape.ts';
+import { areaMinus, boundsOf, ccw, inside, type P } from './site-shape.ts';
 import { breaksIn, groundAt, heightSeen, solveTerrain, splitAlong, type TerrainGrid } from './terrain.ts';
 import { footprint, groundCuts, houseHoles, levels, shapeOf } from './site-features.ts';
 import { rampCuts } from './outbuild.ts';
@@ -233,15 +233,17 @@ export function terrainGround(mesh: Mesh, g: TerrainGrid, plot: Rect, holes: P[]
   };
   const xs = cutsX(px0, px1, gx), ys = cutsX(py0, py1, gy);
   const top = (x: number, y: number) => gridAt(g, x, y) + dz;
+  // none where a hole reaches the edge (a lake running on past the plot, #745): its strip of ground stood up out of the water
+  const open = (x: number, y: number) => cuts.some(({ q, b }) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] && inside([x, y], q));
   for (let k = 0; k + 1 < xs.length; k++) {
-    const [a, b] = [xs[k], xs[k + 1]];
-    mesh.face([[a, py0, zb], [b, py0, zb], [b, py0, top(b, py0)], [a, py0, top(a, py0)]], m);   // south
-    mesh.face([[b, py1, zb], [a, py1, zb], [a, py1, top(a, py1)], [b, py1, top(b, py1)]], m);   // north
+    const [a, b] = [xs[k], xs[k + 1]], c = (a + b) / 2, e = Math.min(0.3, (py1 - py0) / 4);
+    if (!open(c, py0 + e)) mesh.face([[a, py0, zb], [b, py0, zb], [b, py0, top(b, py0)], [a, py0, top(a, py0)]], m);   // south
+    if (!open(c, py1 - e)) mesh.face([[b, py1, zb], [a, py1, zb], [a, py1, top(a, py1)], [b, py1, top(b, py1)]], m);   // north
   }
   for (let k = 0; k + 1 < ys.length; k++) {
-    const [a, b] = [ys[k], ys[k + 1]];
-    mesh.face([[px1, a, zb], [px1, b, zb], [px1, b, top(px1, b)], [px1, a, top(px1, a)]], m);   // east
-    mesh.face([[px0, b, zb], [px0, a, zb], [px0, a, top(px0, a)], [px0, b, top(px0, b)]], m);   // west
+    const [a, b] = [ys[k], ys[k + 1]], c = (a + b) / 2, e = Math.min(0.3, (px1 - px0) / 4);
+    if (!open(px1 - e, c)) mesh.face([[px1, a, zb], [px1, b, zb], [px1, b, top(px1, b)], [px1, a, top(px1, a)]], m);   // east
+    if (!open(px0 + e, c)) mesh.face([[px0, b, zb], [px0, a, zb], [px0, a, top(px0, a)], [px0, b, top(px0, b)]], m);   // west
   }
   const rect: P[] = [[px0, py0], [px1, py0], [px1, py1], [px0, py1]];
   for (const q of areaMinus([rect], holes)) mesh.face(q.map(([x, y]) => [x, y, zb] as V3).reverse(), m);

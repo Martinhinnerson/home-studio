@@ -88,7 +88,8 @@ try {
   await page.waitForSelector('#start-examples [data-example]');
 
   // a first visit: nothing new on the start screen
-  assert.equal(await page.locator('#start-recent *, #restore *, #start-examples img').count(), 0);
+  // (an example's plan may already be drawn from its own file, #715: that is not new)
+  assert.equal(await page.locator('#start-recent *, #restore *').count(), 0);
   await shot(page, 'empty');
   await phone(page, 'empty');
 

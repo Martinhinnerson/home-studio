@@ -23,6 +23,7 @@ import { paintProblem, type MaterialSpec } from '../geom/materials.ts';
 import { HOUSE_MODEL, MODEL_ID, type ModelSpec } from './model-spec.ts';
 import { parseModelSpec } from './model-spec-parse.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
+import { tidyOutline } from '../geom/room-geometry.ts';
 import { lookupStyle, resolveInlineStyle, resolveStyles, styleProblem, type OpeningStyle, type StyleLib } from '../geom/opening-styles.ts';
 import { formOf } from '../geom/door-forms.ts';
 import { balconyRailing, features, poolPads } from './site-features.ts';
@@ -848,7 +849,7 @@ function roomArcs(r: Room, walls: Wall[]): Room {
   });
   const curved = walls.filter((w) => w.arc && !closed(w));
   if (!curved.length || (!r.points && r.rects.length !== 1)) return r;
-  const src: P2[] = r.points ?? (([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as P2[])(r.rects[0]);
+  const src: P2[] = (r.points && tidyOutline(r.points)) ?? (([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as P2[])(r.rects[0]);
   const corners = [...src], between: P2[][] = [], n = src.length;
   const used = new Set<Wall>();
   for (let k = 0; k < n; k++) {

@@ -45,6 +45,8 @@ try {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`${server.url}?example=workshop`);
   await ready(page);
+  // A house opens with whole walls (#744): the first view is taken without them, so the second can turn them on.
+  if (await page.evaluate(() => (window as any).studio.vp.wholeWalls)) await page.click('#whole');
 
   // Save from the keyboard, with the default name.
   await page.focus('#views-button');

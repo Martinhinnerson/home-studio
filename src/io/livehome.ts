@@ -16,6 +16,7 @@ import { flowString } from '../core/document.ts';
 import { normalize, slug } from '../core/normalize.ts';
 import { facesOut, outsideOf } from '../core/outer-walls.ts';
 import { selfCrossing } from '../geom/opening-shapes.ts';
+import { tidyOutline } from '../geom/room-geometry.ts';
 import { ArchiveError, unpackOne, type ArchiveLimits } from './archive.ts';
 import { readXml, XmlError, xmlText, type XmlNode } from './xml-read.ts';
 
@@ -625,9 +626,9 @@ function roomShape(raw: P2[], walls: W[]): { points: P2[]; spec: Record<string, 
     return [near.find((l) => l?.way === 'v')?.to ?? r2(q[0]), near.find((l) => l?.way === 'h')?.to ?? r2(q[1])];
   });
   const ok = (r: P2[]) => r.length >= 3 && areaOf(r) >= 0.1 && !selfCrossing(r);
-  let points = tidy(snapped, true);
+  let points = tidyOutline(tidy(snapped, true));
   // snapping must not make another room of it
-  if (!ok(points) || areaOf(points) > areaOf(p) * 1.5 + 0.5) points = tidy(p.map(([x, y]): P2 => [r2(x), r2(y)]), true);
+  if (!ok(points) || areaOf(points) > areaOf(p) * 1.5 + 0.5) points = tidyOutline(tidy(p.map(([x, y]): P2 => [r2(x), r2(y)]), true));
   if (!ok(points)) return null;
   const b = box(points), rect = points.length === 4 && points.every((q) => (q[0] === b[0] || q[0] === b[2]) && (q[1] === b[1] || q[1] === b[3]));
   return { points, spec: rect ? { rects: [b] } : { points } };

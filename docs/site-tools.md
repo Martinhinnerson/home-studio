@@ -17,11 +17,14 @@ How each tool worked:
   terrace), fence style, a `gate` checkbox. Click points; Enter or double-click ends; Esc drops the draft;
   Backspace removes the last point. Snaps to the grid, feature points, the plot's and the house's corners;
   Alt turns snapping off, Shift keeps to an axis (#360). A new feature is selected; its points show as handles: drag one, Alt-click a
-  handle removes it, Alt-click a segment adds one. Every change is one command (feature.add, feature.set,
-  gate.add) and one undo step. Select (V) also drags points (#173).
+  handle removes it, Alt-click a segment adds one. A smaller handle in the middle of each edge (each segment of
+  a line) pushes that edge out or in across itself, its neighbours keeping their directions: a deck or terrace
+  grows on that side, a fence's run moves over (#747, feature.push). Every change is one command (feature.add,
+  feature.set, feature.push, gate.add) and one undo step. Select (V) also drags points and edges (#173).
 - **Terrain** (tool-terrain.ts) already used segment buttons: Point / Contour line / Pad, a height field and
   a ring checkbox.
-- The Properties panel (panel-site.ts) edits a selected feature's type-specific fields.
+- The Properties panel (panel-site.ts) edits a selected feature's type-specific fields; for a deck or terrace
+  also its railing's height, sides (the free sides, or N/E/S/W) and material, and its steps' width and offset (#747).
 
 Friction:
 

@@ -116,8 +116,9 @@ const screen = (page: Page, p: [number, number, number]) => page.evaluate((p) =>
 
 try {
   const page = await open(1280, 860);
-  await page.locator('#whole').click();
-  await page.locator('#auto-half-walls').click();
+  // whole walls on (the default since #744), without lowering them automatically
+  if (await page.locator('#whole').getAttribute('aria-pressed') !== 'true') await page.locator('#whole').click();
+  if (await page.locator('#auto-half-walls').getAttribute('aria-pressed') === 'true') await page.locator('#auto-half-walls').click();
   await lookNorth(page);
   await page.waitForTimeout(400);
   await lookNorth(page);

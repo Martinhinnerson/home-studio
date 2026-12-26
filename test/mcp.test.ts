@@ -428,7 +428,7 @@ describe('recipes and house knowledge', () => {
     expect(done.dryRun).toBe(false);
     expect(json(await writing.call('inspect')).revision).toBe(done.revision);
     await readOnly.close(); await writing.close();
-  });
+  }, 60000);   // two servers and four CLI runs: about 16 s alone, more beside the other checks
 
   test('recipe: bathroom, corner kitchen, terrace, garage, room devices and measured floor, same as the CLI', async () => {
     const dir = await folder('recipes-more', { 'house.yaml': RECIPE_HOUSE }), file = join(dir, 'house.yaml');

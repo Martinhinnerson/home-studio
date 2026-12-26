@@ -18,6 +18,8 @@ import type { WireNode, WireRoot } from './wire.ts';
 import type { PlanLayer } from './plan-pick.ts';
 import { Cutaway, type CutWall } from './cutaway.ts';
 import { Highlight } from './highlight.ts';
+import { Nature } from './nature.ts';
+import { PLANT_LAYER, TreeBatch } from './tree-batch.ts';
 import { XRay } from './xray.ts';
 import { LOOK, createLook, type Look } from './look.ts';
 import { frameKey, toOwn, toSite, type SiteFrame } from '../core/frame.ts';
@@ -227,10 +229,16 @@ export class Viewport {
   }
   readonly look: Look;
   realistic: Realistic | null = null;
+  /** Called before each frame, told whether Realistic draws it (the surroundings while editing, surroundings-view.ts). */
+  beforeFrame: ((real: boolean) => void) | null = null;
   /** Counts changes of what the model shows (a build, a floor, a toggle). */
   modelVersion = 0;
   /** The outlines of the selection and of what the pointer is over. */
   readonly highlight: Highlight;
+  /** Lawns, water, shore rock and the land past the plot (#745). */
+  readonly nature: Nature;
+  /** The garden's plants drawn one mesh per material (#745). */
+  readonly trees: TreeBatch;
   /** See-through walls and roofs while held (#337). */
   readonly xray: XRay;
   private views = new Map<ViewMode, { target: THREE.Vector3; position: THREE.Vector3; floorZ: number; fov: number }>();
@@ -251,6 +259,9 @@ export class Viewport {
     this.root.add(this.model, this.overlay, this.grid.mesh);
     this.scene.add(this.root);
     this.highlight = new Highlight(this.renderer, this.model, this.root, (m) => this.cutaway.patch(m));
+    this.nature = new Nature(this.root);
+    this.trees = new TreeBatch(this.root);
+    this.raycaster.layers.enable(PLANT_LAYER);       // the plants themselves are picked; their batch is drawn
     this.renderer.localClippingEnabled = true;      // X-ray's solid copy of a selected wall
     this.xray = new XRay({
       model: this.model, root: this.root, threeD: () => this.mode !== 'plan', outside: () => this.site || this.roof,
@@ -279,6 +290,7 @@ export class Viewport {
       this.updateGrid();
       this.xray.sync();
       const real = this.realistic?.prepare(cutting || !!this.glide) ? this.realistic : null;
+      this.beforeFrame?.(!!real);
       this.look.sync(this.controls.target, this.overlay);
       paintToolLines(this.overlay, this.mode === 'plan' && canvasDark());
       const background = this.scene.background;
@@ -295,6 +307,8 @@ export class Viewport {
         this.model.visible = false;
       }
       if (!moving) this.fitNear();
+      this.nature.sync(this.mode !== 'plan');
+      this.trees.sync(this.root, this.model, this.model.visible);
       try { if (real) real.draw(moving ?? this.camera); else this.draw(moving ?? this.camera); }
       finally { this.model.visible = true; this.scene.background = background; }
       if (!this.filming) this.highlight.render(moving ?? this.camera, this.drafting && !moving);
@@ -499,6 +513,8 @@ export class Viewport {
     this.mats.prune(this.model.children);
     this.look.fit(this.modelBox());
     this.updateVisibility();
+    this.nature.rebuild(this.model, this.root);
+    this.trees.collect(this.model);
     if (!this.framed) {
       this.framed = true;
       this.frame();
@@ -516,6 +532,8 @@ export class Viewport {
     this.roots.clear();
     this.highlight.set([], null);
     this.mats.prune([]);
+    this.nature.rebuild(this.model, this.root);
+    this.trees.collect(this.model);
     this.requestRender();
   }
 

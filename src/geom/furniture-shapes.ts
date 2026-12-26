@@ -7,6 +7,7 @@ import type { Material, Materials } from './materials.ts';
 import type { Item } from '../core/spec.ts';
 import { PyRandom } from './furniture-rng.ts';
 import { kitchen, closet } from './furniture-built-in.ts';
+import { natureTree } from './tree-shapes.ts';
 
 /** A Mesh with the Python builder's call shapes (bevels are accepted and left out: they don't
  *  change an object's size). */
@@ -346,41 +347,8 @@ const car: Shape = (b, it) => {
   for (const sx of [-1, 1]) b.box(sx * (w / 2 + 0.03) - 0.07, 0.9 * k - 0.05, sx * (w / 2 + 0.03) + 0.07, 0.9 * k + 0.05, 0.92, 1.03, m);
 };
 
-/** `shape`: round (default), conifer or birch. */
-const tree: Shape = (b, it) => {
-  const r = num(it.r, 1.3);
-  const shape = (it.shape as string | undefined) ?? 'round';
-  const leaves = b.M.get((it.material as string | undefined) ?? (shape === 'conifer' ? 'conifer' : 'leaves'));
-  if (shape === 'conifer') {
-    const h = num(it.h, r * 3.6);
-    b.cyl(0, 0, 0.07 + r * 0.04, 0, h * 0.3, b.M.get('trunk'), 0, 10);
-    const n = 4;
-    for (let i = 0; i < n; i++) {
-      const z0 = h * (0.15 + 0.2 * i), rr = r * (1 - i / (n + 0.6));
-      b.cone(0, 0, rr, rr * 0.2, z0, z0 + h * (i < n - 1 ? 0.42 : 0.4), leaves, 14);
-    }
-    return;
-  }
-  const trunk = num(it.trunk, 1.4);
-  if (shape === 'birch') {
-    b.cyl(0, 0, 0.06 + r * 0.03, 0, trunk + r * 1.2, b.M.get('birch_bark'), 0, 10);
-    const top = trunk + r * 0.9, light = b.M.get('leaves_light');
-    for (let i = 0; i < 6; i++) {
-      const a = (60 * i + 15) * Math.PI / 180;
-      b.ball(Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45, top + (i % 3) * r * 0.25, r * 0.55, i % 2 ? light : leaves, 0.95, 2);
-    }
-    b.ball(0, 0, top + r * 0.6, r * 0.55, light, 1.1, 2);
-    return;
-  }
-  b.cyl(0, 0, 0.09 + r * 0.05, 0, trunk + r * 0.5, b.M.get('trunk'), 0, 10);
-  const top = trunk + r * 0.75;
-  b.ball(0, 0, top, r, leaves, 0.85);
-  for (let i = 0; i < 5; i++) {
-    const a = (72 * i + 20) * Math.PI / 180;
-    b.ball(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, top - r * (i % 2 ? 0.3 : 0.12), r * 0.6,
-      i % 2 ? b.M.get('leaves_light') : leaves, 0.85, 2);
-  }
-};
+/** `shape`: round (default), conifer (a spruce), pine or birch; each one a little different (tree-shapes.ts, #745). */
+const tree: Shape = (b, it) => natureTree(b, it);
 
 /** `shape`: clump (default), ball, grass (an ornamental grass tuft) or column (a slim evergreen). A clump's
  *  `greens` [big ball, small balls in turn] paint it in several greens; `seed` varies it. */

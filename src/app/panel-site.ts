@@ -2,7 +2,8 @@
 // (type, size, material, height, steps, gates), and the Site level's overview in the House tab. The
 // panel passes its own row and field builders (SiteUi) so these look like the rest of the inspector.
 
-import { showArea, showLength } from '../core/display-units.ts';
+import { fieldUnit, showArea, showLength } from '../core/display-units.ts';
+import { numberField } from './controls.ts';
 import { FEATURE_TYPES } from '../core/site-features.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Path } from './document.ts';
@@ -53,6 +54,20 @@ export function featureSize(points: number[][], area: boolean, closed = false): 
   return L;
 }
 
+/** A length field whose value goes through `commit` (a key inside `railing: true` or `steps: s` has no path of its own yet). */
+function lengthField(ui: SiteUi, label: string, id: string, value: unknown, placeholder: string, commit: (n: number | null) => void): HTMLElement {
+  const field = numberField({ unit: 'm', id, label, value: typeof value === 'number' ? fmt(value) : '', placeholder,
+    commit: (n) => { if (n !== (typeof value === 'number' ? value : null)) commit(n); return undefined; } });
+  return ui.row(label, h('span', { class: 'unit' }, field.input, h('i', {}, fieldUnit())), field.nodes[field.nodes.length - 1]!);
+}
+
+/** A copy of `o` with `k` set to `v`, or without it when `v` is null. */
+const withKey = (o: Record<string, unknown>, k: string, v: unknown): Record<string, unknown> => {
+  const out = { ...o };
+  if (v === null || v === undefined) delete out[k]; else out[k] = v;
+  return out;
+};
+
 /** The sections of a selected feature. */
 export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
   const p = s.path, type = String(v.type), def = FEATURE_TYPES[type as keyof typeof FEATURE_TYPES];
@@ -90,15 +105,42 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
   }
   if (STEPPED.includes(type)) {
     const side = typeof v.steps === 'string' ? v.steps : v.steps && typeof v.steps === 'object' ? String(v.steps.side ?? '') : '';
+    const st: Record<string, unknown> = v.steps && typeof v.steps === 'object' ? v.steps : side ? { side } : {};
+    // #747: how wide the flight is and where along its edge; a plain side becomes {side, width, offset}, and back
+    const steps = (k: string, n: number | null) => {
+      const o = withKey(st, k, n);
+      choose('steps', Object.keys(o).length === 1 ? o.side : o);
+    };
     ui.add(t('Steps'), ui.row(type === 'pool' ? t('Steps in on') : t('Steps down on'), ui.seg(SIDE_NAMES, side, (k) => {
       if (!k) return void ui.ed.edit((d) => d.remove([...p, 'steps']));
       ui.set([...p, 'steps'], v.steps && typeof v.steps === 'object' ? { ...v.steps, side: k } : k);
-    })));
+    })),
+    side && lengthField(ui, t('Steps width'), 'feature-steps-width', st.width, '1.2', (n) => steps('width', n)),
+    side && lengthField(ui, t('Steps offset'), 'feature-steps-offset', st.offset, '0', (n) => steps('offset', n)));
   }
   if (STEPPED.includes(type)) {
     const rail = v.railing && typeof v.railing === 'object' ? v.railing : v.railing === true ? {} : null;
     const row = [ui.row(t('Railing'), ui.seg([['', t('None')], ['on', t('On')]], rail ? 'on' : '', (k) => choose('railing', k ? (rail ?? true) : null)))];
     if (rail) row.push(ui.row(t('Style'), ui.seg([['picket', t('Picket')], ['board', t('Board')], ['panel', t('Panel|fence')], ['mesh', t('Mesh')], ['glass', t('Glass')], ['bars', t('Bars')]], String(rail.style ?? (home as any)?.railing?.style ?? 'picket'), (k) => choose('railing', { ...rail, style: k }))));
+    if (rail && type !== 'pool') {
+      // #747: its height, the sides it runs along (by default the free ones: not against the house, not where the
+      // steps go down) and its material, each one feature.set
+      const put = (k: string, val: unknown) => { const o = withKey(rail, k, val); choose('railing', Object.keys(o).length ? o : true); };
+      row.push(lengthField(ui, t('Railing height'), 'feature-railing-height', rail.height, fmt(Number((home as any)?.railing?.height ?? 1)), (n) => put('height', n)));
+      const sides: string[] = Array.isArray(rail.sides) ? rail.sides : [];
+      const chips = h('span', { class: 'seg', role: 'group', 'data-railing-sides': '' });
+      const free = h('button', { type: 'button', 'aria-pressed': String(!sides.length), class: sides.length ? '' : 'on', title: t('Along the free sides: not against the house, not where the steps go down') }, t('Free sides')) as HTMLButtonElement;
+      free.onclick = () => { if (sides.length) put('sides', null); };
+      chips.append(free);
+      for (const [k, label] of SIDE_NAMES.slice(1)) {
+        const on = sides.includes(k);
+        const b = h('button', { type: 'button', 'aria-pressed': String(on), class: on ? 'on' : '', 'data-side': k }, label) as HTMLButtonElement;
+        b.onclick = () => { const next = on ? sides.filter((x) => x !== k) : [...sides, k]; put('sides', next.length ? next : null); };
+        chips.append(b);
+      }
+      row.push(ui.row(t('Railing sides'), chips));
+      if (typeof v.railing === 'object') row.push(ui.row(t('Railing material'), ...ui.mat([...p, 'railing', 'material'], rail.material, String((home as any)?.railing?.material ?? 'timber'))));
+    }
     ui.add(t('Railing'), ...row);
   }
   if (type === 'wall') {

@@ -1,6 +1,6 @@
 // Every furniture, device, lamp and garden item, the ground and the roof of ha-house3d's two example
 // houses, built here and checked against Blender's build (object names, extras, bounding boxes
-// within 2 cm, the twin's lamps and the roof for rain).
+// within 2 cm; a tree, grown since #745, about where and as big as Blender's; the twin's lamps and the roof for rain).
 
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
@@ -17,6 +17,13 @@ import { buildRoofs } from '../src/geom/roof.ts';
 import { boundsOf, loadFixture, readFileFor, type Ref, type RefObject } from './site-ref.ts';
 
 const TOL = 0.02;
+/** A grown tree (#745) against Blender's: its middle within this share of Blender's width, each size within this share. */
+const TREE = { at: 0.3, size: 0.35 };
+/** Whether the object is a garden tree: those are drawn the #745 way, not Blender's. */
+function isTree(house: House, o: RefObject): boolean {
+  const m = /^site\.outdoor\[(\d+)\]$/.exec(String(o.extras.src ?? ''));
+  return !!m && house.site.outdoor[Number(m[1])]?.type === 'tree';
+}
 
 interface Built { node: SceneNode; exterior: boolean }
 
@@ -85,6 +92,16 @@ for (const [name, how, load] of cases) {
       for (const [k, v] of Object.entries(o.extras)) expect([k, b.node.extras?.[k]]).toEqual([k, v]);
       expect(b.exterior).toBe(o.exterior);
       const bb = boundsOf(b.node);
+      if (isTree(house, o)) {
+        // #745: a tree is no longer Blender's turned shape but grown, a little different in height, width and lean
+        // from where it stands; it still stands on the ground where Blender's does, about as tall and as wide.
+        const mid = (x: { min: number[]; max: number[] }, i: number) => (x.min[i]! + x.max[i]!) / 2;
+        const size = (x: { min: number[]; max: number[] }, i: number) => x.max[i]! - x.min[i]!;
+        expect(Math.abs(bb.min[2] - o.min[2])).toBeLessThanOrEqual(TOL);
+        for (let i = 0; i < 2; i++) expect(Math.abs(mid(bb, i) - mid(o, i))).toBeLessThanOrEqual(TREE.at * size(o, i));
+        for (let i = 0; i < 3; i++) expect(Math.abs(size(bb, i) / size(o, i) - 1)).toBeLessThanOrEqual(TREE.size);
+        return;
+      }
       for (let i = 0; i < 3; i++) {
         expect(Math.abs(bb.min[i] - o.min[i])).toBeLessThanOrEqual(TOL);
         expect(Math.abs(bb.max[i] - o.max[i])).toBeLessThanOrEqual(TOL);

@@ -166,7 +166,7 @@ describe('the ground', () => {
     const h = house([base, g], []);
     const n = buildGround(h, fb(g), [base], new Materials())!;
     expect(n.name).toBe('Ground');
-    expect(n.extras).toEqual({ role: 'ground' });
+    expect(n.extras).toMatchObject({ role: 'ground', plot: h.site.plot });
     const bb = boundsOf(n);
     expect([bb.min[2], bb.max[2]].map((v) => +v.toFixed(5))).toEqual([-0.5, -0.3]);
     expect([...n.mesh!.groups.keys()][0].key).toBe('lawn');

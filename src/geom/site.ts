@@ -221,7 +221,8 @@ export function buildGround(house: House, base: FloorBuild, below: Floor[], mats
   const em = earth(house, base.z, below, grid ? (x, y) => gridAt(grid, x, y) - base.z : () => g, m, mats.get('soil'));
   // its own object (the ground's surroundings role, so it shows wherever the ground does): the plate stays the plate
   if (em) (base.objects ??= []).push({ name: 'Earth', mesh: em, loc: [0, 0, base.z], extras: { role: 'ground' } });
-  return { name: 'Ground', mesh, loc: [0, 0, base.z], extras: { role: 'ground' } };
+  // plot: where the ground ends, for a viewer that carries it on past the edge (#745); a lake can take the plate's own edge
+  return { name: 'Ground', mesh, loc: [0, 0, base.z], extras: { role: 'ground', plot: [...site.plot] } };
 }
 
 /** The cut earth round the floors below grade (#523), so a basement's floor view (cut walls, the ground round them)

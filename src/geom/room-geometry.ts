@@ -21,24 +21,44 @@ function crosses(a: P2, b: P2, c: P2, d: P2): boolean {
   return cross(a,b,c)*cross(a,b,d) < 0 && cross(c,d,a)*cross(c,d,b) < 0;
 }
 
-/** Preserve straight-through vertices. Reject backtracking, touches and crossings. */
-export function roomOutline(input: P2[]): { points: P2[]; area: number } {
-  const points = input.slice();
-  if (points.length && points[0][0] === points.at(-1)![0] && points[0][1] === points.at(-1)![1]) points.pop();
-  const n = points.length;
-  if (n < 3) throw new RoomGeometryError('a room outline needs three points');
-  for (let i = 0; i < n; i++) {
-    const a = points[i], b = points[(i+1)%n];
-    if (!Number.isFinite(a[0]) || !Number.isFinite(a[1])) throw new RoomGeometryError('invalid room coordinate', [i]);
-    if (Math.hypot(a[0]-b[0], a[1]-b[1]) < 0.001-EPS) throw new RoomGeometryError('room edge shorter than 1 mm', [i]);
+/** An outline less its harmless slips (#741): a corner within 1 mm of the one before (the last against the first
+ *  too), and the tip of a spike that goes out and straight back (under 1 mm wide, so it covers no floor). Corners in
+ *  the middle of a straight side stay. The kept points are the caller's own, in order; the file is not touched. */
+export function tidyOutline(input: readonly P2[]): P2[] {
+  const near = (a: P2, b: P2) => Math.hypot(a[0]-b[0], a[1]-b[1]) < 0.001-EPS;
+  let out = input.slice();
+  for (;;) {
+    // against the last corner kept, so a run of tiny steps cannot walk the outline away
+    out = out.reduce<P2[]>((kept, p) => { if (!kept.length || !near(p, kept.at(-1)!)) kept.push(p); return kept; }, []);
+    while (out.length > 1 && near(out[0]!, out.at(-1)!)) out.pop();
+    const n = out.length;
+    const tip = n < 3 ? -1 : out.findIndex((b, i) => {
+      const a = out[(i+n-1)%n]!, c = out[(i+1)%n]!;
+      const ux = a[0]-b[0], uy = a[1]-b[1], vx = c[0]-b[0], vy = c[1]-b[1];
+      return ux*vx + uy*vy > 0 && Math.abs(ux*vy - uy*vx) / Math.max(Math.hypot(ux,uy), Math.hypot(vx,vy)) < 0.001-EPS;
+    });
+    if (tip < 0) return out;
+    out.splice(tip, 1);
   }
+}
+
+/** Preserve straight-through vertices and pass over repeated corners and zero-width spikes (tidyOutline). Reject
+ *  touches and crossings. Error edges count the corners as given. */
+export function roomOutline(input: P2[]): { points: P2[]; area: number } {
+  input.forEach((p, i) => {
+    if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) throw new RoomGeometryError('invalid room coordinate', [i]);
+  });
+  const points = tidyOutline(input);
+  const n = points.length;
+  if (n < 3) throw new RoomGeometryError(input.length < 3 ? 'a room outline needs three points' : 'zero room area');
+  const at = (i: number) => input.indexOf(points[i]!);
   let twiceArea = 0;
   for (let i = 0; i < n; i++) {
     const a = points[i], b = points[(i+1)%n], c = points[(i+2)%n];
-    if (onEdge(a,b,c) || onEdge(b,c,a)) throw new RoomGeometryError('overlapping room edges', [i,(i+1)%n]);
+    if (onEdge(a,b,c) || onEdge(b,c,a)) throw new RoomGeometryError('overlapping room edges', [at(i),at((i+1)%n)]);
     for (let j = i+2; j < n; j++) {
       if (i === 0 && j === n-1) continue;
-      if (crosses(a,b,points[j],points[(j+1)%n])) throw new RoomGeometryError('room edges intersect', [i,j]);
+      if (crosses(a,b,points[j],points[(j+1)%n])) throw new RoomGeometryError('room edges intersect', [at(i),at(j)]);
     }
     twiceArea += cross(points[0],a,b);
   }

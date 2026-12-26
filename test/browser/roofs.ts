@@ -60,6 +60,13 @@ try {
   await page.waitForFunction(() => (window as any).studio.ed.raw.site.roofs[0].pitch === 30);
   await ready();
 
+  // #739: the heights say what they are above; the tag stays inside the view; the roof type's label is not the tool's name
+  const heights = await panel.locator('[data-roof=heights]').innerText();
+  assert(/Ridge.* above /.test(heights) && /Eaves.* above /.test(heights), `heights say above what: ${heights}`);
+  const tag = await page.evaluate(() => { const e = [...document.querySelectorAll('.tool-tag')].find((x) => /ridge/.test(x.textContent ?? '')); const r = e?.getBoundingClientRect(), v = (window as any).studio.vp.el.getBoundingClientRect(); return r ? { l: r.left - v.left, r: v.right - r.right } : null; });
+  assert(tag && tag.l >= 0 && tag.r >= 0, `the roof tag is whole in the view: ${JSON.stringify(tag)}`);
+  assert.equal(await page.locator('#tool-options label:has(select[aria-label="Roof type"])').innerText().then((x) => x.split('\n')[0]), 'Type');
+
   // drag the ridge marker up: a steeper roof, one undo step
   const handle = await at([3, 2, 0.05]);
   await page.mouse.move(handle[0], handle[1]);

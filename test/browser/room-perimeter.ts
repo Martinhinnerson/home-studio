@@ -18,5 +18,11 @@ try {
  await page.getByText('9.76 m', {exact:true}).waitFor();
  await page.evaluate(() => (window as any).studio.ed.undo());
  await page.getByText('13.64 m', {exact:true}).waitFor();
- console.log('Room perimeter reshape and Undo passed in Chrome');
+ // #741: the same outline with a corner twice and a spike is still that room
+ await page.evaluate(() => { const {ed} = (window as any).studio; ed.edit((d:any) => d.set(['floors',0,'rooms',0], {key:'estimate',name:'Estimate',points:[[0,0],[3,0],[3,4],[3,4],[3,5],[3,4],[0,4]]})); });
+ await page.getByText('11.41 m²', {exact:true}).first().waitFor();
+ await page.getByText('13.64 m', {exact:true}).waitFor();
+ assert.equal(await page.getByText('Check shape').count(), 0);
+ if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+ console.log('Room perimeter reshape, Undo and outline slips passed in Chrome');
 } finally { await browser.close(); server.stop(true); }

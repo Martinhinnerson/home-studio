@@ -9,7 +9,7 @@ import { wallOutline } from './arc.ts';
 import { Mesh, faceNormal, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import type { SceneNode } from './scene.ts';
-import type { Floor, Gate, House, Item, Side, SiteFeature } from '../core/spec.ts';
+import type { Floor, Gate, House, Item, Rect, Side, SiteFeature } from '../core/spec.ts';
 import { PAVING, growRing, retainAt } from '../core/site-features.ts';
 import { buildings, mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
@@ -19,7 +19,7 @@ import { centreLine } from './path-profile.ts';
 import { widened, widthQuads } from './path-outline.ts';
 import { drape, highestUnder, lowestOnOutline, meshAt } from './terrain-drape.ts';
 import {
-  type P, areaMinus, between, ccw, fillet, inside, lengthOf, mitres, pointAt, runs, stripQuads,
+  type P, areaMinus, areaOf, between, ccw, fillet, inside, lengthOf, mitres, pointAt, runs, stripQuads,
 } from './site-shape.ts';
 
 const DIRS: Record<Side, P> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
@@ -286,7 +286,16 @@ export function lawnPieces(house: House, f: SiteFeature): P[][] {
 
 /** The ponds and pools, which the ground plate is cut round. */
 export function groundCuts(house: House): P[][] {
-  return (house.site.features ?? []).filter((f) => f.type === 'water' || f.type === 'pool').flatMap(footprint);
+  return (house.site.features ?? []).filter((f) => f.type === 'water' || f.type === 'pool').map((f) => f.type === 'water' ? waterOutline(f, house.site.plot) : footprint(f)[0]);
+}
+
+/** A pond's or lake's outline, its points within 30 cm of the plot's edge put on it (#745): a lake drawn to the edge
+ *  reaches it, with no sliver of ground standing between it and the water past the plot. */
+export function waterOutline(f: SiteFeature, plot?: Rect): P[] {
+  const o = footprint(f)[0];
+  if (!plot) return o;
+  const S = 0.3, near = (v: number, e: number) => (Math.abs(v - e) < S ? e : v);
+  return o.map(([x, y]) => [near(near(x, plot[0]), plot[2]), near(near(y, plot[1]), plot[3])] as P);
 }
 
 // ---------------------------------------------------------------- meshes
@@ -532,10 +541,10 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       pool(mesh, f, base, m, mats);
       break;
     case 'water': {
-      if (!ground) { pond(mesh, f, base, m, mats); break; }
+      if (!ground) { pond(mesh, f, base, m, mats, house.site.plot); break; }
       // the water and the bottom keep their level; the sides' tops and the rim follow the ground round it
       const flat = new Mesh();
-      pond(flat, f, base, m, mats);
+      pond(flat, f, base, m, mats, house.site.plot);
       drape(mesh, flat, ground, (x, y, z) => (z > base - 0.03 ? groundAt(ground, x, y) - base : 0));
       break;
     }
@@ -762,18 +771,27 @@ function pool(mesh: Mesh, f: SiteFeature, base: number, tile: Material, mats: Ma
   if (f.rim) sweep(mesh, out, true, [[-0.35, base - 0.03], [0.02, base - 0.03], [0.02, base + 0.03], [-0.35, base + 0.03]], mats.get(f.rim));
 }
 
-/** A pond: cut into the ground, its sides and bottom, the water a little below the edge, stones round it. */
-function pond(mesh: Mesh, f: SiteFeature, base: number, water: Material, mats: Materials): void {
-  const o = footprint(f)[0], depth = f.depth ?? 0.5;
+/** A pond: cut into the ground, its sides and bottom, the water a little below the edge, stones round it.
+ *  A lake that reaches the plot's edge has no side along it (#745): the water goes on past the plot, and a
+ *  brown wall there made the model a box. */
+function pond(mesh: Mesh, f: SiteFeature, base: number, water: Material, mats: Materials, plot?: Rect): void {
+  const o = waterOutline(f, plot), depth = f.depth ?? 0.5;
+  const lake = areaOf([o]) >= LAKE, below = lake ? 0.04 : 0.1;    // a lake brim-full: no dark band of bank round it
   const side = mats.get('soil'), n = o.length;
+  const onEdge = (a: P, b: P) => !!plot && [[0, plot[0]], [1, plot[1]], [0, plot[2]], [1, plot[3]]].some(([k, v]) => Math.abs(a[k] - v) < 1e-6 && Math.abs(b[k] - v) < 1e-6);
   for (let i = 0; i < n; i++) {
     const a = o[i], b = o[(i + 1) % n];
+    if (onEdge(a, b)) continue;
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     face(mesh, [[a[0], a[1], base - depth], [b[0], b[1], base - depth], [b[0], b[1], base], [a[0], a[1], base]], [-(b[1] - a[1]) / l, (b[0] - a[0]) / l, 0], side);
   }
   mesh.face(o.map(([x, y]) => [x, y, base - depth] as V3), side);
-  mesh.face(o.map(([x, y]) => [x, y, base - 0.1] as V3), water);
-  if (f.rim) {
+  mesh.face(o.map(([x, y]) => [x, y, base - below] as V3), water);
+  // a ring of stones edges a garden pond; a lake (LAKE m² or more) has the ground's own shore, not a kerb round it (#745)
+  if (f.rim && !lake) {
     sweep(mesh, o, true, [[-0.34, base - 0.02], [0.04, base - 0.02], [0.04, base + 0.04], [0.0, base + 0.08], [-0.3, base + 0.08], [-0.34, base + 0.04]], mats.get(f.rim));
   }
 }
+
+/** Water this large (m²) is a lake: brim-full, with no rim of stones. */
+export const LAKE = 400;

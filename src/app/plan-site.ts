@@ -23,6 +23,10 @@ export interface SitePlanOptions {
   terrain?: boolean;        // the terrain's controls: points, lines, pads (default true)
   rank?: boolean;           // for the screen: writes how large a named area is (site-names.ts, #608; default false)
   relief?: boolean;         // hill-shade of the terrain (default false)
+  /** View only (#743): the neighbouring buildings' outlines (site.context, in model metres), drawn faint. */
+  neighbours?: readonly (readonly P[])[];
+  /** View only (#743): markup under everything, in house coordinates (y up): the map ground under the plot. */
+  under?: string;
 }
 
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -301,6 +305,9 @@ export function sitePlanSvg(house: House, opt: SitePlanOptions = {}): string {
   const s = house.site, col = colours(house);
   const [x0, y0, x1, y1] = s.plot;
   const parts: string[] = [];
+  if (opt.under) parts.push(opt.under);
+  const nb = (opt.neighbours ?? []).filter((r) => r.length >= 3);
+  if (nb.length) parts.push(`<path class="plan-neighbours" pointer-events="none" d="${nb.map((r) => d(r as P[], true)).join(' ')}" fill="#8a8f8a" fill-opacity=".12" stroke="#6d736e" stroke-opacity=".55" stroke-width=".06"/>`);
   parts.push(`<rect x="${x0}" y="${y0}" width="${f3(x1 - x0)}" height="${f3(y1 - y0)}" fill="${s.ground === false ? '#eef0ec' : col(s.ground, '#a9bf8f')}" fill-opacity=".45" stroke="#7a8a70" stroke-width=".05" stroke-dasharray=".4 .2"/>`);
   parts.push(terrainUnderSvg(s, opt));
   parts.push(featureSvg(house, opt));

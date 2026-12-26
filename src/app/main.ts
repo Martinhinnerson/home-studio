@@ -95,6 +95,7 @@ import { mountDisplayTips } from './display-tips.ts';
 import { RenderMode } from './render-mode.ts';
 import { editorPlace } from './walk-mode.ts';
 import { RealisticView } from './realistic.ts';
+import { SurroundingsView } from './surroundings-view.ts';
 import { SplitView } from './split-view.ts';
 import { ScanTool } from './tool-scan.ts';
 import type { ScanFile } from './scan-open.ts';
@@ -228,6 +229,21 @@ initFind(ed, { setTool, shownFloor: () => (vp.site ? 'site' : vp.floors[vp.floor
 });
 const realistic = new RealisticView(ed, vp, $<HTMLButtonElement>('#realistic'));   // the 3D view with Render's light (#415)
 (window as any).studio.realistic = realistic;
+// Render's map ground, neighbours and Christmas lights while editing, in 3D and on the site plan (#743)
+const around = new SurroundingsView(ed, vp, { place: () => goToPlace(), plan: () => { if (vp.site && vp.drafting) showRooms(); } });
+$('#realistic').after(around.menu);
+vp.beforeFrame = (real) => around.frame(real);
+(window as any).studio.around = around;
+/** To House ▸ Place on map, from the Site level too. */
+function goToPlace(): void {
+  ed.select(null);
+  if (vp.site) document.querySelector<HTMLButtonElement>('#floors button:not([data-site])')?.click();
+  document.querySelector<HTMLButtonElement>('#panel-tabs [data-tab=house]')?.click();
+  const group = document.querySelector('[data-place-map]'), fold = group?.closest('details');
+  if (fold && !fold.open) fold.querySelector('summary')!.click();
+  group?.scrollIntoView({ block: 'start' });
+  group?.querySelector('input')?.focus({ preventScroll: true });
+}
 
 // --- item types ------------------------------------------------------------------------------
 const typeList = h('datalist', { id: 'type-list' });
@@ -359,8 +375,10 @@ function showRooms(): void {
   $('#show-labels').hidden = vp.mode !== 'plan';
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
   $('#site').hidden = vp.mode !== 'floor' || vp.site || vp.roof;
+  around.menu.hidden = vp.mode === 'plan' ? !vp.site : vp.mode !== 'floor';
+  if (around.menu.hidden) around.menu.open = false;
   const shown = ed.drawnHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
-  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { rank: true, contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor, (i) => vp.otherRoof(i)) : underlay.markup() + planDrawing(floor, false, itemTint(shown)) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown, floor.frame) : '') : '');
+  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { rank: true, contours: contourToggle.checked, relief: reliefToggle.checked, ...around.planExtras(shown) }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor, (i) => vp.otherRoof(i)) : underlay.markup() + planDrawing(floor, false, itemTint(shown)) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown, floor.frame) : '') : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   if (vp.roof) {
@@ -716,14 +734,15 @@ $('#auto-half-walls').onclick = () => {
   syncAutoHalfWalls();
   vp.requestRender();
 };
-$('#whole').onclick = () => {
-  vp.wholeWalls = !vp.wholeWalls;
+function setWholeWalls(on: boolean): void {
+  vp.wholeWalls = on;
   syncAutoHalfWalls();
   $('#whole').classList.toggle('on', vp.wholeWalls);
   $('#whole').setAttribute('aria-pressed', String(vp.wholeWalls));
   vp.updateVisibility();
   ed.drawSelection();
-};
+}
+$('#whole').onclick = () => setWholeWalls(!vp.wholeWalls);
 function setSurroundings(on: boolean): void {
   vp.showContext = on;
   $('#site').classList.toggle('on', on);
@@ -1490,7 +1509,13 @@ addEventListener('input', (e) => { typing = e.target; }, true);
 for (const done of ['change', 'focusout']) addEventListener(done, () => { typing = null; }, true);
 const disk = watchDisk(ed, $('#work'), () => !!downAt || !!ed.alternative || !!ed.designs || ed.saving || !!tool.guidance?.cancel || !!document.querySelector('dialog[open]')
   || (!!typing && typing === document.activeElement));
-function loadText(text: string, source: files.Source, view: ViewMode = 'floor', dirty = false): boolean {
+let roofWhenBuilt = false;
+ed.on((what) => {
+  if (what !== 'model' || !roofWhenBuilt || !ed.house || !vp.floors.length) return;
+  roofWhenBuilt = false;
+  if (vp.mode === 'floor' && !vp.site && !vp.roof) setRoof();
+});
+function loadText(text: string, source: files.Source, view: ViewMode = 'floor', dirty = false, fresh = true): boolean {
   try {
     cancelPointer();
     tool.deactivate();
@@ -1506,6 +1531,12 @@ function loadText(text: string, source: files.Source, view: ViewMode = 'floor', 
     $('#restore').classList.add('hidden');
     setFloorDefault();
     setView(view);
+    // #744: a house opens whole, walls and roof (the roof level); the choice made in a session (H, Whole walls) holds
+    // until another house is opened. A link that names a view, floor or tool shows just that.
+    if (fresh && view === 'floor') {
+      setWholeWalls(true);
+      roofWhenBuilt = true;               // the roof level needs the built house
+    }
     panel.render();
     return true;
   } catch (e) {
@@ -1523,8 +1554,8 @@ function setFloorDefault(): void {
 }
 
 /** A house the person opened: offer its draft back, put it in Open recent (#398) and say what is missing (#305). */
-function openHouse(r: { text: string; source: files.Source }, view?: ViewMode, replaces?: string): boolean {
-  if (!loadText(r.text, r.source, view)) return false;
+function openHouse(r: { text: string; source: files.Source }, view?: ViewMode, replaces?: string, fresh = true): boolean {
+  if (!loadText(r.text, r.source, view, false, fresh)) return false;
   void draftOffer.offer(r.text, r.source);
   void missing.check();
   setTimeout(() => remember(r.source, r.text, replaces), 0);      // drawing the card's picture waits for the house
@@ -1973,7 +2004,7 @@ const browserDrafts = mountDrafts({ restore: restoreDraft, busy: () => !!ed.doc,
 (window as any).studio.showDrafts = () => browserDrafts.show();
 if (startExample) {
   files.openExample(startExample).then((r) => {
-    if (!openHouse(r, initialView)) return;
+    if (!openHouse(r, initialView, undefined, !requestedView && !params.get('floor') && !params.get('tool'))) return;
     const fl = params.get('floor');
     if (fl) {
       const index = ed.raw.floors.findIndex((f: any) => f.id === fl);

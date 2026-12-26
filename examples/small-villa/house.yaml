@@ -59,7 +59,6 @@ site:
     - {type: paving, rect: [-6.2, 6.9, -2.2, 16.6], material: pavers, name: Driveway}
     - {type: paving, rect: [-2.2, 6.9, -1.8, 16.6], material: slabs, name: Driveway edge, h: 0.06}
     - {type: paving, rect: [4.8, 9.2, 6.0, 16.6], material: slabs, name: Path}
-    - {type: paving, rect: [4.2, 8.15, 6.6, 9.2], material: stone_tiles, name: Front step, h: 0.28}
     - {type: pergola, rect: [4.1, 8.15, 6.7, 9.6], h: 2.8, roof: solid, open: s, name: Entrance canopy}
     - {type: mailbox, at: [6.6, 16.2], rot: 180, material: "#2b2e31"}
     # gravel round the plinth
@@ -68,9 +67,6 @@ site:
     - {type: paving, component: gravel, rect: [-0.55, -0.55, -0.15, 8.15], name: Gravel west}
     - {type: paving, component: gravel, rect: [10.15, -0.55, 10.55, 8.15], name: Gravel east}
     # front garden: hedges along the street, layered beds along the house and the path
-    - {type: hedge, at: [1.15, 16.1], size: [6.7, 0.7, 1.1], name: Hedge west}
-    - {type: hedge, at: [16.95, 16.1], size: [20.1, 0.7, 1.1], name: Hedge east}
-    - {type: hedge, at: [-10.6, 16.1], size: [8.8, 0.7, 1.1], name: Hedge by the drive}
     - {type: flowerbed, rect: [-0.55, 8.6, 4.2, 10.0], material: bark_mulch, density: 3, colors: ["#f7f4ee", "#b9a6d6"], name: Bed by the office}
     - {type: bush, at: [0.4, 9.3], r: 0.55}
     - {type: bush, shape: grass, at: [1.5, 9.4], r: 0.35}
@@ -88,9 +84,7 @@ site:
     - {type: bush, at: [1.8, 12.4], r: 0.6}
     - {type: bush, at: [9.0, 13.0], r: 0.75, material: shrub_dark}
     - {type: bush, shape: grass, at: [8.2, 12.6], r: 0.35}
-    # the terrace outside the living room: dining under a pergola, a lounge sofa, a barbecue and planters
-    - {type: paving, rect: [0.3, -4.3, 6.6, -0.15], material: decking, name: Terrace, h: 0.25}
-    - {type: paving, rect: [3.6, -4.9, 5.0, -4.3], material: decking, name: Terrace step, h: 0.12}
+    # the terrace outside the living room (the deck is in site.features): dining under a pergola, a lounge sofa, a barbecue and planters
     - {type: pergola, rect: [0.3, -3.6, 3.5, -0.15], z: 0.25, h: 2.3, open: n, name: Pergola}
     - {type: table, at: [1.9, -1.9], size: [1.7, 0.9, 0.74], z: 0.25, frame: timber, name: Garden table}
     - {type: chair, component: garden_chair, at: [1.45, -1.25], rot: 180, name: Garden chair 1}
@@ -150,9 +144,16 @@ site:
     - {type: bush, at: [25.4, -1.6], r: 0.65}
     - {type: bush, shape: grass, at: [25.6, 0.6], r: 0.35}
     - {type: bush, at: [25.4, 2.2], r: 0.55, material: shrub_red, alt: shrub_dark}
-    - {type: fence, at: [6.0, -14.4], size: [41.6, 0.05, 1.4], material: fence_dark, name: Fence south}
-    - {type: fence, at: [26.8, 0.8], rot: 90, size: [30.0, 0.05, 1.4], material: fence_dark, name: Fence east}
-    - {type: hedge, at: [-14.6, 0.5], size: [0.7, 28.6, 1.5], name: Hedge west}
+  # the deck, the front step, fences and hedges as garden features (#747): lines and areas the editor can drag,
+  # extend and restyle
+  features:
+    - {type: deck, name: Terrace, points: [[0.3, -4.3], [6.6, -4.3], [6.6, -0.15], [0.3, -0.15]], height: 0.25, material: decking, steps: {side: s, width: 1.4, offset: 0.85}}
+    - {type: terrace, name: Front step, points: [[4.2, 8.15], [6.6, 8.15], [6.6, 9.2], [4.2, 9.2]], height: 0.28, material: stone_tiles, sides: stone_tiles}
+    - {type: hedge, name: Front hedge west, points: [[-2.2, 16.1], [4.5, 16.1]], height: 1.1}
+    - {type: hedge, name: Front hedge east, points: [[6.9, 16.1], [27.0, 16.1]], height: 1.1}
+    - {type: hedge, name: Hedge by the drive, points: [[-15.0, 16.1], [-6.2, 16.1]], height: 1.1}
+    - {type: hedge, name: Hedge west, points: [[-14.6, -13.8], [-14.6, 14.8]], height: 1.5}
+    - {type: fence, name: Back fence, style: board, points: [[-14.8, -14.4], [26.8, -14.4], [26.8, 15.8]], height: 1.4, material: fence_dark}
 
 grid: {sensor: sensor.house_power, at: [9.6, 7.7, 1.4], floor: ground}
 

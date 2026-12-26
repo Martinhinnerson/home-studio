@@ -397,6 +397,15 @@ html[lang=sv] #tool-options strong::before { content: 'Placera: '; }
 #plan-layers .layer-menu .head:nth-child(3) { max-width: 70px; line-height: 1.2; }
 #plan-layers .layer-menu input { justify-self: center; }
 #display-options:has(#plan-layers[open]) { z-index: 7; }                     /* over the tool's option bar */
+/* Map, neighbours and decorations while editing (#743): a menu like Layers, in 3D and on the Site level */
+#around-menu { position: static; }
+#around-menu[hidden] { display: none; }
+#around-menu summary { list-style: none; cursor: pointer; }
+#around-menu summary::-webkit-details-marker { display: none; }
+#around-menu[open] summary { background: var(--btn-on); color: #fff; }
+#display-options:has(#around-menu[open]) { z-index: 7; }
+#around-menu .show-menu select { max-width: 100%; min-width: 0; flex: 1; }
+#around-menu .show-menu .muted { margin: 4px 0; font-size: 11px; }
 [hidden] { display: none !important; }
 #viewport { container-type: size; container-name: vp; }
 @container vp (max-width: 560px) { #views .txt { display: none; } }
@@ -850,7 +859,7 @@ details.adv .path { font-size: 12px; }
 #display-options { bottom: 60px; right: 12px; flex-direction: column; align-items: stretch; gap: 2px; }
 #display-options .txt { display: none; }
 #display-options button, #display-options summary { justify-content: center; padding: 6px 9px; }
-#display-options #plan-layers summary { display: flex; }
+#display-options :is(#plan-layers, #around-menu) summary { display: flex; }
 #display-options summary .txt { display: none; }
 #display-options button:disabled:hover { background: transparent; }
 #xray { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }   /* held down (#337) */
@@ -1164,6 +1173,8 @@ dialog.pdf-pages p { margin: 0; }
 .map-note .primary { background: var(--btn-on); color: #fff; border-color: var(--btn-on); }
 .render-map-credit { position: absolute; left: 6px; bottom: 6px; z-index: 6; padding: 1px 6px; border-radius: 4px; font-size: 11px; color: #333; background: #ffffffd9; }
 .render-map-credit a { color: inherit; }
+.render-map-credit.around-credit { bottom: 6px; }                    /* the editing view's map (#743) */
+.rendering .around-credit, .render-map-credit.around-credit[hidden] { display: none; }
 @container vp (max-width: 700px) { .render-map-credit { bottom: calc(45% + 18px); left: 12px; } }
 .keep-centred { display:flex; align-items:center; gap:6px; margin:8px 0; }
 [data-rules] .rule { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:4px 0; }

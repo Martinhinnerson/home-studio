@@ -7,7 +7,7 @@ import type { House } from '../core/spec.ts';
 import type { MountOptions } from '../viewer/contract.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
-import { inHomeAssistant } from './hosted.ts';
+import { fetchFeatures, inHomeAssistant } from './hosted.ts';
 
 export const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 export const ESRI_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
@@ -115,9 +115,43 @@ export const mapAgreed = (source: MapSource): boolean => choice.agreed.has(servi
 
 /** Lantmäteriet's settings on the dev server, or null where there is no such server (the hosted page, the card). */
 export interface LmStatus { configured: boolean; url?: string; username?: string; passwordSaved: boolean; defaultUrl?: string }
+let lmOffered: Promise<boolean> | null = null;
 export async function lmStatus(): Promise<LmStatus | null> {
   if (inHomeAssistant()) return null;
+  // Only where the server says it has the route (api/features: lantmateriet), so a static site or a production run
+  // is not asked for a status it cannot give.
+  lmOffered ??= fetchFeatures().then((r) => (r.ok ? r.json() : null)).then((f) => f?.lantmateriet === true).catch(() => false);
+  if (!await lmOffered) return null;
   try { const r = await fetch('api/map/lm/status', { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch { return null; }
+}
+
+// --- the same choices outside Render (#743): the editor's 3D view, its display options and the site plan ---------------
+
+const listeners = new Set<() => void>();
+/** Be told whenever one of these choices changes, wherever it was made. Returns the unsubscribe. */
+export function onSurroundings(fn: () => void): () => void { listeners.add(fn); return () => listeners.delete(fn); }
+const changed = () => { for (const f of [...listeners]) f(); };
+
+/** The choices as they are: the ground shown (null: none, or its note not yet answered), the source picked for it,
+ *  the neighbours and the decorations. */
+export function surroundChoice(): { ground: MapSource | null; source: MapSource; neighbours: boolean; christmas: boolean } {
+  return { ground: mapOn() ? choice.source : null, source: choice.source, neighbours: choice.neighbours, christmas: choice.christmas };
+}
+/** Show a ground (after its service's note, once per service) or none. `done` says whether it was taken. */
+export function setGround(source: MapSource | null, done: (ok: boolean) => void = () => {}, parent?: HTMLElement): void {
+  if (!source) { choice.map = false; write(KEY, null); changed(); return done(true); }
+  if (source === 'custom' && choice.source !== 'custom') return done(false);      // an address is set in Render's Advanced
+  mapNote(source, (ok) => {
+    if (ok) { choice.map = true; write(KEY, 'on'); choice.source = source; write(SOURCE_KEY, source === 'osm' ? null : source); changed(); }
+    done(ok);
+  }, parent);
+}
+export function setNeighboursShown(on: boolean): void { choice.neighbours = on; write(NEIGHBOURS_KEY, on ? null : 'off'); changed(); }
+export function setChristmas(on: boolean): void { choice.christmas = on; write(CHRISTMAS_KEY, on ? 'on' : null); changed(); }
+/** Whether a day is in the decorations' season: from the first Sunday of Advent to 13 January, as the viewer's. */
+export function christmasSeason(d: Date = new Date()): boolean {
+  const y = d.getFullYear(), m = d.getMonth(), xmas = new Date(y, 11, 25), advent = new Date(y, 11, 25 - (xmas.getDay() || 7) - 21);
+  return m >= 10 ? d >= advent : m === 0 && d.getDate() <= 13;
 }
 
 export interface SurroundingsHost {
@@ -149,16 +183,16 @@ export function surroundingsSection(host: SurroundingsHost, show: { christmas?: 
   }
   if (host.house?.site.context) {
     const n = check(t('Neighbouring buildings'), 'neighbours', choice.neighbours);
-    n.onchange = () => { choice.neighbours = n.checked; write(NEIGHBOURS_KEY, n.checked ? null : 'off'); host.neighbours(n.checked); };
+    n.onchange = () => { choice.neighbours = n.checked; write(NEIGHBOURS_KEY, n.checked ? null : 'off'); host.neighbours(n.checked); changed(); };
   }
   if (show.christmas !== false) {
     const xmas = check(t('Christmas decorations'), 'christmas', choice.christmas);
-    xmas.onchange = () => { choice.christmas = xmas.checked; write(CHRISTMAS_KEY, xmas.checked ? 'on' : null); host.changed(); };
+    xmas.onchange = () => { choice.christmas = xmas.checked; write(CHRISTMAS_KEY, xmas.checked ? 'on' : null); host.changed(); changed(); };
     if (choice.christmas) el.append(h('p', { class: 'muted' }, t('Shown from outside, from the first Sunday of Advent into January: a wreath on the front door and, after dark, stars and candles in the windows and lights along the eaves.')));
   }
 
   const agree = (source: MapSource, done: (yes: boolean) => void) => mapNote(source, done, el);
-  const turn = (on: boolean) => { choice.map = on; write(KEY, on ? 'on' : null); map.checked = on; host.changed(); };
+  const turn = (on: boolean) => { choice.map = on; write(KEY, on ? 'on' : null); map.checked = on; host.changed(); changed(); };
   map.onchange = () => {
     if (!map.checked) return turn(false);
     map.checked = false;
@@ -187,6 +221,7 @@ export function surroundingsSection(host: SurroundingsHost, show: { christmas?: 
       if (s === 'custom') { choice.tiles = tiles; write(TILES_KEY, tiles === OSM_TILES ? null : tiles); }
       showOptions(lmOk);
       host.changed();
+      changed();
     };
     if (!choice.map || !placed) return save();                         // the note comes when the map is turned on
     const was = choice.tiles;

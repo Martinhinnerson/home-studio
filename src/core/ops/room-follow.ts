@@ -2,7 +2,7 @@
 // so when walls move, each piece of the outline takes its wall's new line. Pure geometry: the callers
 // in edit-ops.ts read and write the house file.
 import type { P2, Rect } from '../spec.ts';
-import { roomOutline } from '../../geom/room-geometry.ts';
+import { roomOutline, tidyOutline } from '../../geom/room-geometry.ts';
 import { OpError } from '../edit-ops.ts';
 
 export interface WallMove { old: [P2, P2]; next: [P2, P2]; thickness: number }
@@ -74,8 +74,9 @@ function unionRing(rects: number[][]): P2[] | null {
 export function roomRing(room: RoomIn): P2[] | null {
   if (Array.isArray(room.points) && room.points.length) {
     const pts = room.points.map((p): P2 => [+p[0], +p[1]]);
-    if (pts.length > 1 && pts[0][0] === pts.at(-1)![0] && pts[0][1] === pts.at(-1)![1]) pts.pop();
-    return pts;
+    // repeated corners and zero-width spikes are no sides (#741); what is left of a flat outline stays as written
+    const tidied = tidyOutline(pts);
+    return tidied.length >= 3 ? tidied : pts;
   }
   const rects = (room.rects ?? []).map((r) => r.map(Number));
   return rects.length === 1 ? rectRing(rects[0]) : unionRing(rects);
@@ -179,7 +180,8 @@ function followRing(ring: P2[], walls: WallMove[], name: string, shared: Shared[
   const turned = list.filter((p, i) => dot(sub(joints[(i + 1) % list.length][0], joints[i].at(-1)!), unit(sub(ring[(p.edge + 1) % ring.length], ring[p.edge]))) < -0.001).length;
   const area = signedArea(next);
   if (next.length < 3 || Math.abs(area) < 0.05 || area * signedArea(ring) < 0 || turned * 2 > list.length) throw closed();
-  try { roomOutline(next); } catch { throw closed(); }
+  // `next` has no repeated corners: fewer corners back means a side folded onto its neighbour
+  try { if (roomOutline(next).points.length < next.length) throw closed(); } catch { throw closed(); }
   return next;
 }
 

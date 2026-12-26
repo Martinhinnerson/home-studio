@@ -25,8 +25,8 @@ try {
     const options = page.locator('#display-options');
     assert(await options.locator('#grid-visible').isVisible(), 'the grid toggle is in the display options');
     await options.locator('#plan-layers summary').click();
-    assert(await page.locator('.show-menu').isVisible());
-    const layers = (await page.locator('.show-menu').boundingBox())!;
+    assert(await page.locator('#plan-layers .show-menu').isVisible());
+    const layers = (await page.locator('#plan-layers .show-menu').boundingBox())!;
     assert(layers.x >= 0 && layers.x + layers.width <= width && layers.y >= 0, 'the layers menu fits the screen');
     await page.close();
   }

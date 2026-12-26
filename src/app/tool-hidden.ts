@@ -66,6 +66,9 @@ export class HiddenTool extends Tool {
     const legend = el('div', { class: 'walls-legend-row' });       // shown on a phone, where the legend would cover the plan
     legend.innerHTML = legendMarkup(this.layer.house()?.floors[this.vp.floor]?.hidden?.map((r) => r.kind) ?? []);
     this.bar.replaceChildren(el('strong', {}, head), ...runFields(this.layer, { id: 'walls', wall: true, height: true, redraw: () => this.fill() }), el('div', { class: 'acts' }, ...acts), legend);
+    // the floor list stands at the top left: the card goes beside it, so the floor can be changed while the tool is on (#739)
+    const floors = document.getElementById('floors');
+    this.bar.style.left = floors && floors.offsetWidth > 0 ? `${Math.round(floors.getBoundingClientRect().right - this.ed.vp.el.getBoundingClientRect().left) + 8}px` : '';
   }
   private reset(): void {
     this.draft = [];

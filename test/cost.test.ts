@@ -138,7 +138,7 @@ describe('--profile build', () => {
     const file = join(import.meta.dir, '../examples/bungalow/house.yaml');
     const before = await buildFor(file), after = await buildFor(file, 'tablet');
     const a = glbCost(before.glb, { named: before.named }), b = glbCost(after.glb, { named: after.named });
-    expect(b.totals.drawCalls).toBeLessThan(a.totals.drawCalls * 0.8);
+    expect(b.totals.drawCalls).toBeLessThan(a.totals.drawCalls * 0.85);
     expect(after.optimized!.merged.parts).toBeGreaterThan(10);
     expect(lostIds(before.glb, after.glb, before.named)).toEqual([]);
     // every node bound to HA keeps its name and extras

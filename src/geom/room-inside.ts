@@ -5,7 +5,7 @@
 import type { Floor, P2, Rect, Room } from '../core/spec.ts';
 import { arcBand } from './arc.ts';
 import { wallSpan } from './plan-walls.ts';
-import { roomGeometry } from './room-geometry.ts';
+import { roomGeometry, tidyOutline } from './room-geometry.ts';
 import { slabsMinus } from './site-shape.ts';
 
 export interface RoomInside {
@@ -124,7 +124,7 @@ function another(floor: Walled, room: Shape, area: number): (p: P2) => boolean {
 
 function measure(floor: Walled, room: Shape, walls: { poly: P2[]; box: Rect }[]): RoomInside {
   const g = roomGeometry(room);
-  const keep = room.points ? [room.points] : room.rects!.map(boxPoly);
+  const keep = room.points ? [tidyOutline(room.points)] : room.rects!.map(boxPoly);
   const [x0, y0, x1, y1] = g.bounds;
   const near = (b: Rect) => b[2] > x0 && b[0] < x1 && b[3] > y0 && b[1] < y1;
   const cut = walls.filter((w) => near(w.box)).map((w) => w.poly);

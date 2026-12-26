@@ -46,13 +46,17 @@ export function eaveBulbs(model) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), p = new THREE.Vector3();
   model.updateMatrixWorld(true);
   model.traverse((o) => {
-    if (!o.isMesh || Array.isArray(o.material) || !ROOF.test(o.material.name || '')) return;
+    if (!o.isMesh) return;
     const pos = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : pos.count;
-    let low = Infinity;
-    for (let i = 0; i < pos.count; i++) low = Math.min(low, a.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).y);
+    // one material, or (the editor's model, #743) the groups of a mesh with several, each a part of its own
+    const parts = !Array.isArray(o.material) ? (ROOF.test(o.material.name || '') ? [[0, n]] : [])
+      : o.geometry.groups.filter((g) => ROOF.test(o.material[g.materialIndex]?.name || '')).map((g) => [g.start, Math.min(n, g.start + g.count)]);
     const mid = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());   // bulbs go out past the edge, away from it
     const at = (i) => (idx ? idx.getX(i) : i);
-    for (let t = 0; t + 2 < n; t += 3) {
+    for (const [from, to] of parts) {
+    let low = Infinity;
+    for (let i = from; i < to; i++) low = Math.min(low, a.fromBufferAttribute(pos, at(i)).applyMatrix4(o.matrixWorld).y);
+    for (let t = from; t + 2 < to; t += 3) {
       const v = [a, b, c].map((w, k) => w.fromBufferAttribute(pos, at(t + k)).applyMatrix4(o.matrixWorld));
       for (const [u, w] of [[v[0], v[1]], [v[1], v[2]], [v[2], v[0]]]) {
         if (u.y > low + 0.03 || w.y > low + 0.03) continue;      // an eave: both ends at the roof's lowest
@@ -70,6 +74,7 @@ export function eaveBulbs(model) {
           pts.push(p.x + ox / ol * 0.08, low + 0.01, p.z + oz / ol * 0.08);
         }
       }
+    }
     }
   });
   if (!pts.length) return null;

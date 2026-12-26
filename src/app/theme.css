@@ -41,7 +41,7 @@ input[aria-invalid=true] { border-color: var(--danger); }
 /* dark: the places that write a light colour out */
 :root[data-theme=dark] :is(select, input, textarea, .unit, kbd) { background: var(--surface); color: var(--fg); }
 :root[data-theme=dark] input[type=color] { background: none; }
-:root[data-theme=dark] :is(.float button:not(.on), #plan-layers summary) { background: transparent; }
+:root[data-theme=dark] :is(.float button:not(.on), #plan-layers summary, #around-menu:not([open]) summary) { background: transparent; }
 :root[data-theme=dark] :is(.float button:not(.on):hover, #plan-layers summary:hover) { background: var(--btn); }
 :root[data-theme=dark] :is(.top-center, .center, .show-menu, .start-card, .lib-preview, #panel .oplist button, #panel .library .card) { background: var(--surface); }
 :root[data-theme=dark] #context-bar { background: #1b201df2; }

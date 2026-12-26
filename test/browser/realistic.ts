@@ -530,8 +530,18 @@ try {
   await still(o);
   await switchTo(o, false);
   assert.deepEqual(await kept(), { covers: 0, map: false, neighbours: 0, precip: false });
-  assert.equal((await scene()).outside, 0);
+  assert.equal(await o.evaluate(() => (window as any).studio.realistic.outside.frame.parent), null, 'Realistic\'s own is gone');
+  // what stays is the editing view's own map and neighbours (#743), one Outside of its own
+  assert.equal((await scene()).outside, await o.evaluate(() => (window as any).studio.around.held().live ? 1 : 0));
   assert.equal(await o.locator('.realistic-credit').count(), 0);
+  // with the Around menu's ground and neighbours off too, nothing is left behind
+  await o.click('#around-menu > summary');
+  await o.selectOption('#around-menu [data-around=ground]', '');
+  if (await o.locator('#around-menu [data-around=neighbours]').isChecked()) await o.click('#around-menu [data-around=neighbours]');
+  await o.click('#around-menu > summary');
+  await o.waitForFunction(() => !(window as any).studio.around.held().live);
+  assert.equal((await scene()).outside, 0);
+  assert.equal(await o.locator('.around-credit').count(), 0);
   await context.close();
 
   // falling: for a while after the view is turned or the weather chosen, then it hangs still

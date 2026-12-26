@@ -23,7 +23,7 @@ test('the site plan draws a pond as an ellipse and keeps hedges and beds coloure
   const pond = house().site.outdoor.find(i => i.type === 'water')!;
   expect(svg).toContain(`<ellipse data-item="${pond.uid}"`);
   expect(svg).not.toContain(`<path data-item="${pond.uid}"`);
-  expect(svg).toContain('#4f8a43');   // hedge
+  expect(svg).toContain('#3f6a3a');   // hedge (a garden feature since #747)
   expect(svg).toContain('#7a5638');   // bed or planter
 });
 

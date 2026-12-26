@@ -58,8 +58,8 @@ const small = (page: Page, selector: string) => page.evaluate((selector) => [...
   const r = e.getBoundingClientRect();
   return r.width && r.height && (r.width < 39.5 || r.height < 39.5) ? [`${e.id || e.getAttribute('data-tool') || e.textContent!.trim().slice(0, 20)} ${Math.round(r.width)}x${Math.round(r.height)}`] : [];
 }), selector);
-/** Each of these is shown, within the screen, and on top where its middle is. */
-const unreachable = (page: Page, selector: string) => page.evaluate((selector) => [...document.querySelectorAll<HTMLElement>(selector)].filter((e) => !e.hidden).flatMap((e) => {
+/** Each of these that is shown (not in a hidden or closed part) is within the screen, and on top where its middle is. */
+const unreachable = (page: Page, selector: string) => page.evaluate((selector) => [...document.querySelectorAll<HTMLElement>(selector)].filter((e) => !e.closest('[hidden], details:not([open]) > :not(summary)')).flatMap((e) => {
   e.scrollIntoView({ block: 'nearest' });
   const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   return r.width && at && e.contains(at) ? [] : [e.dataset.tool ?? e.id];

@@ -34,7 +34,7 @@ export const lightAssumptions = () => [
 ];
 
 /** The floor's grids as a picture: filled bands, a line where the band changes, a lux value here and there. */
-function picture(result: FloorLight): { canvas: HTMLCanvasElement; box: [number, number, number, number] } | null {
+function picture(result: FloorLight, floor?: Floor): { canvas: HTMLCanvasElement; box: [number, number, number, number] } | null {
   const step = result.step;
   const all = result.rooms.filter((r) => r.lux).flatMap((r) => r.cells);
   if (!all.length) return null;
@@ -84,6 +84,18 @@ function picture(result: FloorLight): { canvas: HTMLCanvasElement; box: [number,
       g.fillText(text, X(c[0]), Y(c[1]));
     });
   }
+  // the map is not drawn across the windows of the outer walls: the wall's footprint there is cleared (#739)
+  g.globalCompositeOperation = 'destination-out';
+  for (const w of floor?.walls ?? []) {
+    if (!w.outer || w.angle !== undefined) continue;
+    const [rx0, ry0, rx1, ry1] = w.rect;
+    for (const o of w.ops) {
+      if (o.kind !== 'window') continue;
+      const [ax0, ax1, ay0, ay1] = w.horiz ? [o.a, o.b, ry0, ry1] : [rx0, rx1, o.a, o.b];
+      g.fillRect(X(ax0), Y(ay1), (ax1 - ax0) * ppm, (ay1 - ay0) * ppm);
+    }
+  }
+  g.globalCompositeOperation = 'source-over';
   return { canvas, box: [x0, y0, x0 + canvas.width / ppm, y1] };
 }
 
@@ -178,12 +190,12 @@ export class LightingView {
     const floor = this.visible() ? this.ed.house!.floors[this.ed.vp.floor] : null;
     if (!floor) return;
     const result = this.result(floor);
-    this.drawPlan(result);
+    this.drawPlan(result, floor);
     this.drawCard(floor, result);
   }
 
-  private drawPlan(result: FloorLight): void {
-    const p = picture(result);
+  private drawPlan(result: FloorLight, floor?: Floor): void {
+    const p = picture(result, floor);
     if (!p) return this.ed.overlay.set('lighting', null);
     const [x0, y0, x1, y1] = p.box;
     const map = new THREE.CanvasTexture(p.canvas);

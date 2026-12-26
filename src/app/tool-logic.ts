@@ -2,6 +2,7 @@
 // room handles (R05). No DOM, no house document: tested in test/tool-logic.test.ts.
 import { lengthInput } from './length-input.ts';
 import { arcLocal, arcMeets } from '../geom/arc.ts';
+import { tidyOutline } from '../geom/room-geometry.ts';
 import type { Floor, WallArc } from '../core/spec.ts';
 import { insideOrNull } from '../geom/room-inside.ts';
 import { t } from './i18n.ts';
@@ -143,7 +144,11 @@ export type Handle =
 
 /** A room's shape from the house file (rects or points), or null. */
 export function roomShape(room: any): RoomShape | null {
-  if (Array.isArray(room?.points) && room.points.length >= 3) return { points: room.points.map((p: any) => [+p[0], +p[1]] as P) };
+  if (Array.isArray(room?.points) && room.points.length >= 3) {
+    // the handles and side numbers of the corners roomRing counts (#741)
+    const points = room.points.map((p: any) => [+p[0], +p[1]] as P), tidied = tidyOutline(points) as P[];
+    return { points: tidied.length >= 3 ? tidied : points };
+  }
   if (Array.isArray(room?.rects) && room.rects.length) {
     return { rects: room.rects.map((r: any) => [Math.min(+r[0], +r[2]), Math.min(+r[1], +r[3]), Math.max(+r[0], +r[2]), Math.max(+r[1], +r[3])] as R) };
   }

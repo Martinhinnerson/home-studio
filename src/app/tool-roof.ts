@@ -401,7 +401,7 @@ export class RoofTool extends Tool {
     const overField = optionBar(el).number({ id: 'roof-overhang', label: t('Overhang'), unit: 'm', step: 0.05, min: 0, required: true, width: '4.5em', value: String(this.overhang), onInput: () => {} });
     overField.el.remove();
     this.overField = overField;
-    el.innerHTML = `<label>${t('Roof')} <select aria-label="${t('Roof type')}">${ROOF_TYPES.map((kind) => `<option value="${kind}">${t(kind)}</option>`).join('')}</select></label>`
+    el.innerHTML = `<label>${t('Type')} <select aria-label="${t('Roof type')}">${ROOF_TYPES.map((kind) => `<option value="${kind}">${t(kind)}</option>`).join('')}</select></label>`
       + `<label>${t('Pitch')} <input aria-label="${t('Pitch')}" type="number" min="0" max="${ROOF_PITCH_LIMIT}" step="0.5" style="width:4.5em"> °</label>`
       + `<label>${t('Ridge')} <select aria-label="${t('Ridge direction')}"><option value="">${t('along the long side')}</option><option value="x">${t('along x')}</option><option value="y">${t('along y')}</option></select></label>`
       + `<label>${t('On')} <select aria-label="${t('Roof outline')}"><option value="walls">${t('the outer walls')}</option><option value="outline">${t('an outline')}</option></select></label>`
@@ -511,6 +511,21 @@ export function bayRoofCommand(ed: Editor, src: string): EditCommand | null {
   return { op: 'roof.add', type: 'hip', wall: src, ...(raw?.pitch ? { pitch: raw.pitch } : {}), ...(raw?.material ? { material: raw.material } : {}) } as EditCommand;
 }
 
+/** The ridge and eaves heights are above the floor the roof rests on: say which, and the height above the ground floor too (#739). */
+function heightsRow(h: House, info: RoofInfo | null, roof: Roof): HTMLElement | false {
+  const on = h.floors.find((f) => f.id === info?.floor);
+  if (!info || !on) return false;
+  const ground = h.floors.reduce((a, f) => (f.z < a.z ? f : a), h.floors[0]!);
+  const name = (f: { name?: string; id: string }) => f.name || f.id;
+  const part = (label: string, v: number) => {
+    const above = t('{height} above {floor}', { height: showLength(v), floor: name(on) });
+    return `${label} ${ground.id === on.id ? above : `${above}, ${t('{height} above {floor}', { height: showLength(v + on.z - ground.z), floor: name(ground) })}`}`;
+  };
+  const eave = roof.eave ?? info.eave;
+  const lines = [...(roof.type !== 'flat' ? [part(t('Ridge'), info.ridgeHeight)] : []), part(t('Eaves'), eave)];
+  return el('div', { class: 'f', 'data-roof': 'heights' }, el('span', {}, t('Heights')), el('div', { class: 'vals' }, ...lines.map((l) => el('div', { class: 'ro' }, l))));
+}
+
 /** The Roof (or Dormer) section of Properties: type, pitch, ridge height, overhang, eaves, ridge direction; a
  *  dormer's side, position and size; buttons for a dormer and a chimney. Each change is one command. */
 export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLElement[] {
@@ -519,7 +534,7 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
   const roof = h.site.roofs[target.i], info = roofInfo(h, target.i);
   if (!roof) return [];
   const name = roofRef(h, target.i);
-  const run = (cmd: Record<string, unknown>) => { ed.edit((d) => { applyCommands(d, [cmd as EditCommand]); }); done(); };
+  const run = (cmd: Record<string, unknown>): boolean => { const ok = ed.edit((d) => { applyCommands(d, [cmd as EditCommand]); }); done(); return ok; };
   const num = (label: string, value: number | null | undefined, unit: string, onSet: (v: number | null) => void) => {
     // the shared field: it shows and reads the chosen units (#731) and steps and copies as a length
     const f = numberField({ label, unit: unit === '°' ? '°' : 'm', value: value === null || value === undefined ? '' : String(r2(value)), commit: (v) => { onSet(v); } });
@@ -595,7 +610,8 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
       (v) => { if (v !== 'wall') set({ follow: v === 'walls', ...(roof.wall ? { wall: null } : {}) }); });
   };
   const rows = [
-    choose(t('Type'), ROOF_TYPES.map((x) => [x, t(x)] as [string, string]), roof.type, (v) => set({ type: v })),
+    // a refused change leaves the roof as it was: say so (#739)
+    choose(t('Type'), ROOF_TYPES.map((x) => [x, t(x)] as [string, string]), roof.type, (v) => { if (!set({ type: v })) ed.toast(t('{why} The roof is still {type}.', { why: ed.refusal, type: t(roof.type) })); }),
     roof.type !== 'flat' && own(t('Pitch'), 'pitch', '°', (v) => v !== null && set({ pitch: v }), () => set({ pitch: null })),
     roof.type !== 'flat' && info && num(t('Ridge height'), info.ridgeHeight, 'm', (v) => v !== null && set({ ridge_height: v })),
     own(t('Overhang'), 'overhang', 'm', eaves, () => {   // the gables' own overhang stays
@@ -604,6 +620,7 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
     }),
     roof.type === 'gable' && num(t('Gable overhang'), roof.verge ?? null, 'm', (v) => set({ overhang: v === null ? roof.overhang : { eaves: roof.overhang, gables: v } })),
     num(t('Eaves height'), roof.eave ?? info?.eave ?? null, 'm', (v) => set({ eave: v })),
+    heightsRow(h, info, roof),
     (roof.type === 'gable' || roof.type === 'hip') && choose(t('Ridge'), [['', t('along the long side')], ['x', t('along x')], ['y', t('along y')]], roof.ridge && raw?.ridge ? roof.ridge : '', (v) => set({ ridge: v || null })),
     (roof.type === 'flat' || roof.type === 'hip') && !!(roof.outline || roof.follow !== undefined) && coversRow(),
     roof.type === 'shed' && choose(t('Low side'), ['n', 's', 'e', 'w'].map((x) => [x, t(x)] as [string, string]), roof.low ?? 's', (v) => set({ low: v })),

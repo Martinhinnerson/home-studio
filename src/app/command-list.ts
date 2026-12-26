@@ -86,6 +86,9 @@ export const WORDS: Record<string, string> = {
   'auto-half-walls': 'auto half walls|cutaway|halva väggar',
   surroundings: 'surroundings|context|omgivning',
   realistic: 'realistic|sun shadows|realistisk|sol skuggor',
+  'around-ground': 'map|ground|street map|aerial photo|orthophoto|satellite|karta|mark|gatukarta|flygfoto|ortofoto',
+  'around-neighbours': 'neighbours|neighbors|neighbouring buildings|houses around|grannar|grannhus|grannbyggnader',
+  'around-christmas': 'christmas|decorations|eave lights|jul|juldekorationer|julbelysning',
   walk: 'walk|first person|eye height|game|walkthrough|gå|promenad|ögonhöjd',
   drawing: 'drawing|drawn plan|ritning',
   grid: 'grid|rutnät',
@@ -258,6 +261,22 @@ export function commandList(deps: CommandDeps): Command[] {
     const label = b.getAttribute('aria-label') ?? name(b);
     add(id, t('View'), t('Show or hide: {name}', { name: label }), () => b.click(), {
       key: shortcut ? key(shortcut) : '', words: `${label}|${WORDS[id]}`, reason: noHouse || (b.hidden || b.disabled ? t('Not in this view') : ''),
+    });
+  }
+  // the Around menu (#743): the same controls, so a map service's note comes first as from the menu
+  const aroundMenu = one<HTMLDetailsElement>('#around-menu'), aroundWhy = noHouse || (!aroundMenu || aroundMenu.hidden ? t('Not in this view') : '');
+  const ground = one<HTMLSelectElement>('#around-menu [data-around=ground]');
+  for (const o of ground ? [...ground.options] : []) {
+    add(`around-ground:${o.value || 'off'}`, t('View'), t('Ground: {name}', { name: o.text }), () => { ground!.value = o.value; ground!.dispatchEvent(new Event('change')); }, {
+      words: `${o.text}|${WORDS['around-ground']}`, reason: aroundWhy || (ground!.disabled ? t('A map needs to know where the house is.') : ground!.value === o.value ? t('Already shown') : ''),
+    });
+  }
+  for (const id of ['neighbours', 'christmas'] as const) {
+    const box = one<HTMLInputElement>(`#around-menu [data-around=${id}]`);
+    if (!box) continue;
+    const label = box.parentElement!.textContent!.trim();
+    add(`around-${id}`, t('View'), t('Show or hide: {name}', { name: label }), () => box.click(), {
+      words: `${label}|${WORDS[`around-${id}`]}`, reason: aroundWhy || (box.disabled ? t('A map needs to know where the house is.') : ''),
     });
   }
   const xray = one<HTMLButtonElement>('#xray')!;               // a command toggles; the key and a press hold

@@ -105,7 +105,8 @@ try {
       const world = (o: any, i: number, geo: any) => { const v = new (vp.root.position.constructor)().fromBufferAttribute(geo.attributes.position, i); return v.applyMatrix4(o.matrixWorld); };
       const handles: number[][] = [];
       vp.overlay.updateMatrixWorld(true);
-      vp.overlay.traverse((o: any) => { if (o.geometry?.type === 'SphereGeometry') { const w = o.getWorldPosition(new (vp.root.position.constructor)()); handles.push([w.x, -w.z, w.y]); } });
+      vp.overlay.traverse((o: any) => { if (o.geometry?.type === 'SphereGeometry' && o.parent?.name !== 'site-edges') {   // the corners, not the edges' middles (#747)
+ const w = o.getWorldPosition(new (vp.root.position.constructor)()); handles.push([w.x, -w.z, w.y]); } });
       const tops: number[][] = [];
       for (const o of vp.objectsWhere((x: any) => x.uid === uid)) o.traverse((m: any) => {
         if (!m.geometry?.attributes?.position) return;

@@ -15,6 +15,7 @@ import { parseLength } from '../units.ts';
 import { OpError } from '../edit-ops.ts';
 import { FEATURE_TYPES, ONLY } from '../site-features.ts';
 import { areaOf, lengthOf } from '../../geom/site-shape.ts';
+import { pushOutline, sideIndex } from '../../geom/block-solid.ts';
 
 export const GARDEN_TYPES = Object.keys(FEATURE_TYPES);
 /** Every key feature.add takes besides `type`; feature.set takes them all but `type` and `id`. */
@@ -33,6 +34,7 @@ type Len = (v: unknown, field: string, signed?: boolean) => number;
 export const GARDEN_COMMANDS = [
   { op: 'feature.add', fields: ['type', ...FEATURE_FIELDS, 'as'], summary: `add a garden feature to site.features: type ${GARDEN_TYPES.join('|')}; points (a line's centre line, at least 2, or an area's outline, at least 3), width, height, material, z/level (base), radius (rounded corners), closed; style (fence: picket|board|panel|mesh|glass), pattern (paving), kerbs (path, driveway: true or {material, width 0.05, height 0.03}), fill (bed), centre (road: dashed|solid|none, default dashed), depth and rim (pond; pool: depth 1.4, rim = coping; a pool's z is its rim level above the garden, and with terrain the ground round it is held flat there), sides and steps (deck, terrace: "s" or {side, width, offset}; pool: steps down inside), railing (deck, terrace: true or {style, height, material, sides, gaps}; free sides only), profile (path, driveway: {stations: [{at|point, z}], max_slope, landings, runout}), widths (path, driveway, road: [{at|point, width}]), retain (wall: {upper, lower}, a retaining wall: the ground's height above grade on its left and right, looking along it; height is then the parapet above the upper side, default 0). Without an id the uid is site:<type>:<name>. Alias names it`, example: '{"op":"feature.add","type":"path","name":"Garden path","points":[[3,-9],[3,-4.5],[5,-2.5]],"width":1.1,"material":"gravel","as":"path"}' },
   { op: 'feature.set', fields: ['feature', 'type', ...FEATURE_FIELDS.filter((k) => k !== 'id')], summary: 'change a feature (its uid, name, "site.features[i]" or an alias): points and any key of feature.add; null removes a key (back to the type\'s default). type retypes it within its shape (line to line, area to area); its id and name stay, and keys the new type does not take are dropped', example: '{"op":"feature.set","feature":"Garden path","width":1.4}' },
+  { op: 'feature.push', fields: ['feature', 'edge', 'by'], summary: 'move one edge of a feature by metres along its normal (#747): an area\'s edge out (negative: in), its neighbouring edges keeping their directions, so a deck or terrace grows or shrinks on that side; a line\'s segment to its left looking along the line (negative: right). edge is the number of an edge (from point k to k + 1) or, for an area, n/s/e/w (the edge that faces that way). Steps, railing sides and gates stay as they are', example: '{"op":"feature.push","feature":"Deck","edge":"s","by":1.5}' },
   { op: 'feature.delete', fields: ['feature'], summary: 'delete a feature with its gates', example: '{"op":"feature.delete","feature":"Garden path"}' },
   { op: 'gate.add', fields: ['feature', ...GATE_FIELDS, 'as'], summary: 'add a gate to a fence, garden wall or hedge: at (metres along the line from its first point to the gate\'s middle), width (1.0), hinge start|end, opens left|right, swing (90), open (degrees drawn open), height, material, name, entity (a contact sensor)', example: '{"op":"gate.add","feature":"Back fence","at":30,"width":1.0,"entity":"binary_sensor.garden_gate"}' },
   { op: 'gate.set', fields: ['gate', ...GATE_FIELDS], summary: 'change a gate ("Back fence.gates[0]" or an alias); null removes a key', example: '{"op":"gate.set","gate":"Back fence.gates[0]","opens":"right"}' },
@@ -228,6 +230,52 @@ export function setFeature(doc: HouseDocument, i: number, c: GardenCommand, len:
   return { change: { op: 'feature.set', ...describe(f), ...(f.uid !== old.uid ? { from: old.uid } : {}), fields: [...(c.type !== undefined && c.type !== old.type ? ['type'] : []), ...Object.keys(given)] }, target: { kind: 'feature', i } as GardenTarget };
 }
 
+/** Edge `i` of an open (or closed) line moved `by` metres to its left, its neighbours keeping their
+ *  directions where it has them; a free end moves straight across. Or why that cannot be. */
+export function pushLine(pts: readonly [number, number][], i: number, by: number, closed: boolean): [number, number][] | string {
+  const n = pts.length, j = (i + 1) % n;
+  const a = pts[i]!, b = pts[j]!, dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+  if (L < 1e-9) return 'That segment has no length';
+  const nx = -dy / L, ny = dx / L, out = pts.map((p) => [p[0], p[1]] as [number, number]);
+  const crs = (u: number[], v: number[]) => u[0]! * v[1]! - u[1]! * v[0]!;
+  for (const [end, other] of [[i, closed || i > 0 ? (i + n - 1) % n : -1], [j, closed || j < n - 1 ? (j + 1) % n : -1]] as const) {
+    const p = pts[end]!, moved: [number, number] = [p[0] + nx * by, p[1] + ny * by];
+    if (other < 0) { out[end] = moved; continue; }
+    const o = pts[other]!, d = [p[0] - o[0], p[1] - o[1]], c = crs(d, [dx, dy]);
+    if (Math.abs(c) < 1e-6 * (Math.hypot(d[0]!, d[1]!) || 1)) { out[end] = moved; continue; }   // straight on: slide along
+    const s = crs([moved[0] - o[0], moved[1] - o[1]], [dx, dy]) / c;
+    out[end] = [o[0] + d[0]! * s, o[1] + d[1]! * s];
+  }
+  const e = [out[j]![0] - out[i]![0], out[j]![1] - out[i]![1]];
+  if (e[0]! * dx + e[1]! * dy <= 0) return 'The segment would turn round';
+  return out;
+}
+
+export function pushFeature(doc: HouseDocument, i: number, c: GardenCommand, len: Len) {
+  const by = len(c.by, 'by', true);
+  if (!by) fail('by is how far the edge moves (metres; negative: in, or for a line to the right)', 'by');
+  const old = read(doc).site.features![i];
+  const pts = old.points.map((p) => [p[0], p[1]] as [number, number]);
+  const area = old.shape === 'area', closed = area || !!old.closed;
+  const count = closed ? pts.length : pts.length - 1;
+  let k: number;
+  if (typeof c.edge === 'number' || (typeof c.edge === 'string' && /^\d+$/.test(c.edge))) {
+    k = Number(c.edge);
+    if (!Number.isInteger(k) || k < 0 || k >= count) fail(`edge is 0 to ${count - 1}`, 'edge');
+  } else {
+    if (!area) fail('a line\'s edge is its number (from point k to k + 1)', 'edge');
+    const got = sideIndex(pts, c.edge);
+    if (typeof got === 'string') fail(got.replace('side', 'edge').replace(' or top', ''), 'edge');
+    k = got as number;
+  }
+  const got = area ? pushOutline(pts, k, by) : pushLine(pts, k, by, closed);
+  if (typeof got === 'string') fail(got.replace('The block would be', 'The feature would be'), 'by');
+  const now = (got as [number, number][]).map((p) => [r3(p[0]), r3(p[1])]);
+  doc.set(['site', 'features', i, 'points'], now);
+  const f = read(doc, 'by').site.features![i];
+  return { change: { op: 'feature.push', ...describe(f), edge: k, by: r3(by), fields: ['points'] }, target: { kind: 'feature', i } as GardenTarget };
+}
+
 export function deleteFeature(doc: HouseDocument, i: number) {
   const f = read(doc).site.features![i];
   doc.remove(['site', 'features', i]);
@@ -295,6 +343,7 @@ export function gardenCommand(doc: HouseDocument, c: GardenCommand, aliases: Ali
       return addFeature(doc, { ...rest, type: surface === 'grass' ? 'lawn' : 'paving', ...(surface === 'gravel' ? { pattern: 'gravel' } : {}) } as GardenCommand, len);
     }
     case 'feature.set': return setFeature(doc, featureIndex(doc, c.feature, aliases), c, len);
+    case 'feature.push': return pushFeature(doc, featureIndex(doc, c.feature, aliases), c, len);
     case 'feature.delete': {
       const i = featureIndex(doc, c.feature, aliases);
       const change = deleteFeature(doc, i);

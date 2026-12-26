@@ -151,3 +151,35 @@ describe('feature.set type (#196)', () => {
     fails([{ op: 'feature.add', type: 'path', points: [[0, 8], [4, 8]] }, { op: 'feature.set', feature: 'site.features[0]', type: 'lawn' }], /line stays a line/);
   });
 });
+
+// #747: a deck grows on one side; a fence's segment moves across
+describe('feature.push', () => {
+  const deck = { op: 'feature.add', type: 'deck', name: 'Deck', points: [[0, -4], [4, -4], [4, 0], [0, 0]], height: 0.4, railing: { style: 'board', sides: ['s'] } };
+  test('an area\'s edge by compass side: the deck gets deeper, its railing keeps its sides', () => {
+    const r = stage([deck, { op: 'feature.push', feature: 'Deck', edge: 's', by: 1.5 }]);
+    const f = raw(r).site.features[0];
+    expect(f.points).toEqual([[0, -5.5], [4, -5.5], [4, 0], [0, 0]]);
+    expect(f.railing).toEqual({ style: 'board', sides: ['s'] });
+    expect(r.changes[1]).toMatchObject({ op: 'feature.push', id: 'site:deck:deck', edge: 0, area: 22 });
+  });
+  test('by number, inwards, and an L keeps its shape (neighbours keep their directions)', () => {
+    const L = { ...deck, points: [[0, 0], [6, 0], [6, 2], [2, 2], [2, 5], [0, 5]], railing: undefined };
+    const r = stage([L, { op: 'feature.push', feature: 'Deck', edge: 3, by: 1 }]);
+    expect(raw(r).site.features[0].points).toEqual([[0, 0], [6, 0], [6, 2], [3, 2], [3, 5], [0, 5]]);
+    const r2 = stage([deck, { op: 'feature.push', feature: 'Deck', edge: 'e', by: -1 }]);
+    expect(raw(r2).site.features[0].points).toEqual([[0, -4], [3, -4], [3, 0], [0, 0]]);
+  });
+  test('a fence\'s middle segment moves to its left; its free ends move straight across', () => {
+    const fence = { op: 'feature.add', type: 'fence', name: 'Fence', style: 'board', points: [[0, 0], [5, 0], [5, 5], [10, 5]] };
+    const r = stage([fence, { op: 'feature.push', feature: 'Fence', edge: 1, by: 1 }]);
+    expect(raw(r).site.features[0].points).toEqual([[0, 0], [4, 0], [4, 5], [10, 5]]);
+    const r2 = stage([fence, { op: 'feature.push', feature: 'Fence', edge: 0, by: -2 }]);
+    expect(raw(r2).site.features[0].points).toEqual([[0, -2], [5, -2], [5, 5], [10, 5]]);
+  });
+  test('refusals say why', () => {
+    fails([deck, { op: 'feature.push', feature: 'Deck', edge: 's', by: -4.5 }], /thinner|cross/);
+    fails([deck, { op: 'feature.push', feature: 'Deck', edge: 9, by: 1 }], /edge is 0 to 3/);
+    fails([deck, { op: 'feature.push', feature: 'Deck', edge: 's', by: 0 }], /by is how far/);
+    fails([{ op: 'feature.add', type: 'fence', name: 'F', points: [[0, 0], [5, 0]] }, { op: 'feature.push', feature: 'F', edge: 'n', by: 1 }], /line's edge is its number/);
+  });
+});

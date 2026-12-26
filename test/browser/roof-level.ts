@@ -236,6 +236,22 @@ try {
     await page.close();
     console.log('roof-level (round end): ok');
   }
+  // #744: a house opened as a person opens one is whole, walls and roof; going down to a floor keeps whole walls, H cuts
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.goto(server.url + '?example=workshop&view=plan');
+    await page.waitForFunction(() => (window as any).studio.ed.ready, null, { timeout: 15000 });
+    await page.evaluate((t) => { const { ed } = (window as any).studio; (window as any).studio.open?.(t, ed.source); }, houses.level);
+    await page.waitForFunction(() => (window as any).studio.ed.ready, null, { timeout: 15000 });
+    const state = () => page.evaluate(() => { const { vp } = (window as any).studio; return { roof: vp.roof, whole: vp.wholeWalls, mode: vp.mode }; });
+    assert.deepEqual(await state(), { roof: true, whole: true, mode: 'floor' }, 'a fresh house is whole with its roof');
+    await page.locator('#floors button').nth(1).click();           // a floor
+    assert.deepEqual(await state(), { roof: false, whole: true, mode: 'floor' }, 'whole walls on the floor');
+    await page.locator('#whole').click();
+    assert.equal((await state()).whole, false, 'the Whole walls button cuts down');
+    await page.close();
+    console.log('roof-level (open whole, #744): ok');
+  }
 } finally {
   await browser.close();
   server.stop(true);

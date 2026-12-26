@@ -2,8 +2,9 @@
 // roads, Fences and hedges (line features) and Areas (polygon features). They run in the normal viewer,
 // in the plan and in 3D, on the ground. Click points, Enter or double-click ends, Escape drops
 // the draft. A new feature is selected, and while it is, its points show as handles: drag one to move
-// it, Alt-click a handle to remove it, Alt-click a segment to add a point, or pick "Add gate" and click a
-// segment of a fence, hedge or wall. Every change is one step of undo, through editor.edit(); the file's
+// it, drag the small handle in the middle of an edge to push that edge out or in (#747: a deck grows on that
+// side, a fence's run moves across; feature.push), Alt-click a handle to remove it, Alt-click a segment to add
+// a point, or pick "Add gate" and click a segment of a fence, hedge or wall. Every change is one step of undo, through editor.edit(); the file's
 // own validation (doc.house()) refuses a bad shape and the draft stays. Every change is a command
 // (feature.add, feature.set, gate.add: src/core/ops/garden.ts) through applyCommands, as in `home-studio edit`.
 
@@ -26,16 +27,18 @@ import * as THREE from 'three';
 import { t } from './i18n.ts';
 import { featureWord } from './words.ts';
 import { inBrackets } from './shortcuts.ts';
+import { pushOutline, sideFace } from '../geom/block-solid.ts';
+import { pushLine } from '../core/ops/garden.ts';
 
 export type SiteKind = 'paths' | 'fences' | 'areas';
 
 const KINDS: Record<SiteKind, { types: string[]; hint: string }> = {
   paths: { types: ['path', 'road', 'driveway', 'kerb', 'edging'],
-    hint: t('Click points to draw a path or road; Enter or double-click ends, Esc drops it. Select a feature{key} to drag its points with this tool; Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
+    hint: t('Click points to draw a path or road; Enter or double-click ends, Esc drops it. Select a feature{key} to drag its points with this tool, or the small handle mid-segment to move that segment across; Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
   fences: { types: ['fence', 'hedge', 'wall', 'rail'],
-    hint: t('Click points to draw a fence, hedge or garden wall; Enter or double-click ends. Pick Add gate, then click a segment of the selected line to add a gate. Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
+    hint: t('Click points to draw a fence, hedge or garden wall; Enter or double-click ends. Pick Add gate, then click a segment of the selected line to add a gate. Drag the small handle mid-segment to move that run across. Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
   areas: { types: ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool'],
-    hint: t('Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. Select an area{key} to drag its corners with this tool; Alt-click a corner removes it, Alt-click an edge adds one. Shift: along an axis, Alt: no snapping.') },
+    hint: t('Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. Select an area{key} to drag its corners with this tool, or the small handle mid-edge to push that edge out or in; Alt-click a corner removes it, Alt-click an edge adds one. Shift: along an axis, Alt: no snapping.') },
 };
 
 
@@ -87,6 +90,8 @@ export class SiteTool extends Tool {
   private gateMode = false;
   private gateChips: { set(v: string): void } | null = null;
   private grab: { index: number; to: P } | null = null;
+  /** #747: an edge's middle handle dragged: which edge, where the press was, and how far it has moved (metres). */
+  private edge: { k: number; from: P; by: number } | null = null;
   /** #355: the selected feature dragged whole (the Select tool only): where the press was and the offset so far. */
   private body: { from: P; by: P } | null = null;
   /** Off: a drag on the selected feature is the camera's (the Select tool, a ground surface outside the Site level, #366). */
@@ -201,7 +206,11 @@ export class SiteTool extends Tool {
   }
 
   /** The pointer is on a width handle (the Select tool asks for its cursor). */
-  hovering(ev: PointerEvent): boolean { return !!this.widths?.hovering(ev); }
+  hovering(ev: PointerEvent): boolean {
+    if (this.widths?.hovering(ev)) return true;
+    const f = this.picked();
+    return !!f && !this.pts.length && (this.handleAt(f, ev) >= 0 || (!this.gateMode && this.edgeAt(f, ev) >= 0));
+  }
 
   deactivate(): void {
     this.live = false;
@@ -214,6 +223,7 @@ export class SiteTool extends Tool {
     this.rect = null;
     this.grab = null;
     this.body = null;
+    this.edge = null;
     this.cursor = null;
     super.deactivate();
   }
@@ -224,6 +234,7 @@ export class SiteTool extends Tool {
     this.barSync?.();
     this.grab = null;
     this.body = null;
+    this.edge = null;
     this.sketch = null;
     this.rect = null;
     this.ov.clear('site-sketch');
@@ -279,10 +290,47 @@ export class SiteTool extends Tool {
 
   private handles(): void {
     const f = this.picked();
-    if (!f || this.pts.length) { this.ov.clear('site-handles'); return; }
+    if (!f || this.pts.length) { this.ov.clear('site-handles'); this.ov.clear('site-edges'); return; }
     const g = new THREE.Group(), size = Math.max(0.05, this.tol(6));
     for (const p of f.points) g.add(marker(this.at3(p, 0.1), ACCENT, size));
     this.ov.set('site-handles', g);
+    // #747: the edges' middles, smaller, in a group of their own
+    const e = new THREE.Group();
+    e.name = 'site-edges';
+    for (const m of this.edgeMids(f)) e.add(marker(this.at3(m.at, 0.1), DRAW, size * 0.7));
+    this.ov.set('site-edges', e);
+  }
+
+  /** #747: the middle of each edge (a line's each segment) and the way pushing it moves: out of an area, to a
+   *  line's left. */
+  private edgeMids(f: Picked): { k: number; at: P; n: P }[] {
+    const pts = f.points, area = !this.isLineOf(f), count = f.closed ? pts.length : pts.length - 1;
+    const out: { k: number; at: P; n: P }[] = [];
+    for (let k = 0; k < count; k++) {
+      const a = pts[k]!, b = pts[(k + 1) % pts.length]!, L = dist(a, b);
+      if (L < 1e-6) continue;
+      const n: P = area ? sideFace(pts as [number, number][], k).n as P : [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
+      out.push({ k, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n });
+    }
+    return out;
+  }
+
+  /** The edge handle under the pointer (screen pixels), or -1. */
+  private edgeAt(f: Picked, ev: PointerEvent, px = 9): number {
+    const r = this.vp.el.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+    let best = -1, bd = px;
+    for (const m of this.edgeMids(f)) {
+      const s = this.vp.toScreen(this.at3(m.at, 0.1)), d = Math.hypot(s[0] - x, s[1] - y);
+      if (d < bd) { bd = d; best = m.k; }
+    }
+    return best;
+  }
+
+  /** The points with edge k pushed `by` metres, or why not. */
+  private pushed(f: Picked, k: number, by: number): P[] | string {
+    const pts = f.points.map((p) => [p[0], p[1]] as [number, number]);
+    const got = this.isLineOf(f) ? pushLine(pts, k, by, f.closed) : pushOutline(pts, k, by);
+    return typeof got === 'string' ? got : got.map((p) => [r3(p[0]), r3(p[1])] as P);
   }
 
   /** The handle under the pointer, in screen pixels: a handle floats a little over the ground, so the
@@ -377,6 +425,11 @@ export class SiteTool extends Tool {
       this.grab = { index: i, to: f.points[i] };
       return true;
     }
+    const k = f && !ev.altKey && !this.gateMode ? this.edgeAt(f, ev) : -1;
+    if (f && k >= 0) {
+      const q = this.vp.sitePoint(ev, this.ed.house?.site);
+      if (q) { this.edge = { k, from: [q[0], q[1]], by: 0 }; return true; }
+    }
     // #355: a press on the selected feature itself (the one picked there, not a bed on top of a lawn) moves it whole;
     // a press with Shift is the selection's (#209: the box, adding), Shift during the drag keeps to an axis
     if (this.move && this.bodyDrags && f && !ev.shiftKey) {
@@ -444,6 +497,20 @@ export class SiteTool extends Tool {
       this.ov.tag('site-len', t('moved {length}', { length: showLength(Math.hypot(dx, dy)) }), this.at3([q[0], q[1]], 0.08), 'dim');
       return;
     }
+    if (this.edge && f) {
+      const q = this.vp.sitePoint(ev, this.ed.house?.site), m = this.edgeMids(f).find((e) => e.k === this.edge!.k);
+      if (!q || !m) return;
+      // across the edge only, in grid steps (Alt: free)
+      const step = ev.altKey ? 0 : this.ed.gridStep, along = (q[0] - this.edge.from[0]) * m.n[0] + (q[1] - this.edge.from[1]) * m.n[1];
+      const by = r3(step > 0 ? Math.round(along / step) * step : along), pts = by ? this.pushed(f, m.k, by) : f.points;
+      this.ov.track(ev);
+      if (typeof pts === 'string') { this.ov.tag('site-len', pts, this.at3([q[0], q[1]], 0.08), 'dim'); return; }
+      this.edge.by = by;
+      this.ov.set('site-grab', polyline(pts.map((p) => this.at3(p, 0.08)), ACCENT, f.closed));
+      this.ed.live(by ? [this.pointsCommand(f, pts)] : []);
+      this.ov.tag('site-len', (by > 0 ? '+' : by < 0 ? '−' : '') + showLength(Math.abs(by)), this.at3([m.at[0] + m.n[0] * by, m.at[1] + m.n[1] * by], 0.08), 'dim');
+      return;
+    }
     if (!this.grab || !f) return;
     const o = f.points[this.grab.index]!, p = this.axis(this.point(ev, { uid: f.uid, index: this.grab.index }), ev, [o[0], o[1]]);
     if (!p) return;
@@ -459,10 +526,18 @@ export class SiteTool extends Tool {
   up(ev: PointerEvent, moved: boolean): void {
     if (this.widths?.dragging) return this.widths.up(ev, moved);
     if (this.sketch || this.rect) return this.endShape(moved, ev.altKey);
-    const g = this.grab, f = this.picked(), body = this.body;
+    const g = this.grab, f = this.picked(), body = this.body, edge = this.edge;
     this.grab = null;
     this.body = null;
+    this.edge = null;
     this.ov.clear('site-grab');
+    if (edge) {
+      this.ov.tag('site-len', null);
+      if (!f || !moved || !edge.by) return this.handles();
+      // one command, one undo step (#747)
+      this.run({ op: 'feature.push', feature: `site.features[${f.index}]`, edge: edge.k, by: edge.by } as EditCommand);
+      return;
+    }
     if (body) {
       this.ov.tag('site-len', null);
       const [dx, dy] = body.by;

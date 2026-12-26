@@ -208,6 +208,10 @@ try {
     await undo();
     assert.deepEqual((await runs())[1].path, [[1, 2], [4, 2]]);
     assert(await inside('#walls-bar'), 'the fields are on screen');
+    if (!phone) {      // #739: the card does not cover the floor list
+      const [card, list] = await Promise.all(['#walls-bar', '#floors'].map((c) => page.locator(c).boundingBox()));
+      assert(card && list && (card.x >= list.x + list.width || card.y >= list.y + list.height || list.x >= card.x + card.width), 'the walls card is clear of the floor list');
+    }
     await page.screenshot({ path: join(shots, `${size}-plan.png`) });
     // a measured pipe beside the guessed one: the difference is to be plain
     await press('#walls-bar [data-act=done]');

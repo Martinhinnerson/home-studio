@@ -174,8 +174,9 @@ export class ToolOverlay {
     const order = { error: 0, warning: 1, dim: 2, ok: 3, plain: 4 } as Record<string, number>;
     const tags = [...this.tags.values()].sort((a, b) => (order[a.el.dataset.kind ?? 'plain'] ?? 4) - (order[b.el.dataset.kind ?? 'plain'] ?? 4));
     for (const { el, at, centred } of tags) {
-      const [x, y] = this.vp.toScreen(at);
+      const [x0, y] = this.vp.toScreen(at);
       const w = el.offsetWidth, h = el.offsetHeight;
+      const x = w > 0 ? Math.max(Math.min(x0, this.vp.el.clientWidth - w / 2 - 4), w / 2 + 4) : x0;      // a tag near the edge stays whole in the view (#739)
       const top0 = y - (centred ? h / 2 : 1.3 * h);
       let top = top0;
       const box = (t: number): Box => ({ x0: x - w / 2, y0: t, x1: x + w / 2, y1: t + h });
