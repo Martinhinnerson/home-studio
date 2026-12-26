@@ -2,7 +2,7 @@
 // the tools' overlay, committing a command batch as one undo step).
 import { displayUnits, showLength } from '../core/display-units.ts';
 import type { Editor } from './editor.ts';
-import { applyCommands, type EditCommand } from './commands.ts';
+import { type CommandHooks, applyCommands, type EditCommand } from './commands.ts';
 import { dryRun } from './tool-dry.ts';
 import { runNotes } from './run-notes.ts';
 import { floorId, floorWalls } from './edits.ts';
@@ -171,10 +171,11 @@ export abstract class Tool {
    *  message shows beside the pointer (and, for something new, as a toast); returns the changes, or null. */
   /** Why the last commit was refused, as the command said it (the note shows it in plain words, #484). */
   protected refusal = '';
-  protected commit(cmds: EditCommand[], /** only for a batch this program built */ maxOps?: number): Record<string, any>[] | null {
+  protected commit(cmds: EditCommand[], /** only for a batch this program built */ maxOps?: number,
+    /** a template's names in the editor's language (#710) */ say?: CommandHooks['say']): Record<string, any>[] | null {
     this.refusal = '';
     // asked first on a copy: a refused change to something there shows once, beside the pointer
-    const dry = this.ed.doc ? dryRun(this.ed.doc.toString(), cmds, maxOps) : null;
+    const dry = this.ed.doc ? dryRun(this.ed.doc.toString(), cmds, maxOps, say) : null;
     if (dry && !dry.ok) {
       this.refusal = dry.message;
       if (cmds.some((c) => c.op.endsWith('.add'))) this.refused(dry.message);
@@ -183,7 +184,7 @@ export abstract class Tool {
     }
     let changes: Record<string, any>[] | null = null, error: Error | null = null;
     const ok = this.ed.edit((d) => {
-      try { changes = applyCommands(d, cmds, false, { maxOps }); } catch (e) { error = e as Error; throw e; }
+      try { changes = applyCommands(d, cmds, false, { maxOps, say }); } catch (e) { error = e as Error; throw e; }
     });
     if (!ok) { this.refusal = (error as Error | null)?.message ?? this.ed.refusal; this.ov.note((error as Error | null)?.message ?? (this.ed.refusal || t('the change was refused')), 'error', 6000); return null; }
     this.ov.clearNote();

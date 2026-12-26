@@ -7,7 +7,8 @@
 import { boxOnSite } from '../core/frame.ts';
 import { exportHidden } from '../core/hidden.ts';
 import { twinElectrical } from '../core/electrical.ts';
-import type { House, Roof } from '../core/spec.ts';
+import type { Floor, House, Roof } from '../core/spec.ts';
+import { onRoomFloor } from '../geom/stairwell.ts';
 import type { ContextBuilding } from '../core/geo.ts';
 import type { BimBuildup, BimFloor, FloorBuild, SceneNode } from '../geom/scene.ts';
 import type { V3 } from '../geom/mesh.ts';
@@ -221,14 +222,18 @@ export function stairsOf(f: FloorBuild): Obj[] {
 
 /** Under a sloping ceiling: each room's floor area with at least 1.9 m headroom (area_190), and a
  *  grid of the ceiling's height every 5 cm over the floor's walls. Changes `bim` (a copy). */
-function headroom(bim: BimFloor & Obj, ceil: (x: number, y: number) => number): void {
+function headroom(bim: BimFloor & Obj, ceil: (x: number, y: number) => number, spec?: Pick<Floor, 'wells'>): void {
   const step = 0.05;
   bim.rooms = bim.rooms.map((r) => {
     let n = 0;
+    const floor = onRoomFloor(spec, r);
     for (const [x0, y0, x1, y1] of r.rects) {
       const nx = pyRound((x1 - x0) / step), ny = pyRound((y1 - y0) / step);
       for (let i = 0; i < nx; i++)
-        for (let j = 0; j < ny; j++) if (ceil(x0 + (i + 0.5) * step, y0 + (j + 0.5) * step) >= 1.9) n++;
+        for (let j = 0; j < ny; j++) {
+          const x = x0 + (i + 0.5) * step, y = y0 + (j + 0.5) * step;
+          if (floor(x, y) && ceil(x, y) >= 1.9) n++;
+        }
     }
     return { ...r, area_190: pyRound(n * step * step, 2) };
   });
@@ -251,7 +256,7 @@ function bims(house: House, floors: FloorBuild[]): Record<string, BimFloor & Obj
   const out: Record<string, BimFloor & Obj> = {};
   for (const f of floors) {
     const b: BimFloor & Obj = { ...f.bim, name: floorName(house, f.key), stairs: stairsOf(f) };
-    if (f.ceil && b.walls.length) headroom(b, f.ceil);
+    if (f.ceil && b.walls.length) headroom(b, f.ceil, house.floors.find((x) => x.id === f.key));
     out[f.key] = b;
   }
   return out;

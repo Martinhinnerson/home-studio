@@ -201,8 +201,10 @@ const HW = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333
   667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556,
   333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
 const WIN: Record<string, number> = { '€': 0x80, '‚': 0x82, '„': 0x84, '…': 0x85, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '•': 0x95, '–': 0x96, '—': 0x97, '™': 0x99 };
+// Signs the drawings use that Helvetica's WinAnsi set lacks, in plain characters: without this "≥ 1.9 m" printed as "? 1.9 m"
+const PLAIN: Record<string, string> = { '≥': '>=', '≤': '<=', '→': '->', '←': '<-', '↔': '<->', '≈': '~', '−': '-', '′': "'", '″': '"', '⌀': 'Ø' };
 function winAnsi(s: string): number[] {
-  return [...s].map((c) => { const u = c.codePointAt(0)!; return /\s/.test(c) ? 32 : u < 128 || (u >= 0xa0 && u <= 0xff) ? u : WIN[c] ?? 63; });
+  return [...s].flatMap((c) => [...(PLAIN[c] ?? c)]).map((c) => { const u = c.codePointAt(0)!; return /\s/.test(c) ? 32 : u < 128 || (u >= 0xa0 && u <= 0xff) ? u : WIN[c] ?? 63; });
 }
 function textW(codes: number[], size: number, bold: boolean): number {
   let w = 0;

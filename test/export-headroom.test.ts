@@ -48,3 +48,16 @@ test('a flat ceiling, or areas off, draws no headroom', () => {
   expect(drawingSvg(flat).svg).not.toContain('headroom');
   expect(drawingSvg(load('ceiling: {knee: 0.9}'), { layers: ['walls', 'labels'] }).svg).not.toContain('headroom');
 });
+
+// #711: a room drawn by points has its bounding box as rects; the area under 1.9 m was counted over the whole box,
+// and over the floor's voids, so the landing of the example villa read more headroom area than it has floor
+test('an L-shaped room counts its own outline, without a void in the floor', async () => {
+  const yaml = YAML('ceiling: {knee: 2.4}').replace("rooms: [{key: loft, rects: [[0.15, 0.15, 5.85, 4.85]]}]",
+    'rooms: [{key: loft, points: [[0, 0], [6, 0], [6, 2], [3, 2], [3, 5], [0, 5]]}]\n    voids: [{rect: [1, 1, 2, 2]}]');
+  const house = loadHouse(yaml, { lenient: true }).house;
+  const h = headroomOf(house.floors[0], house)!;
+  expect(h.areas.get('loft')!).toBeCloseTo(6 * 2 + 3 * 3 - 1, 1);   // 20 m², not the 30 m² of the box
+  const built = await build(house, { readFile: async () => new Uint8Array() });
+  const rooms = (built.building as unknown as { floors: Record<string, { rooms: { area_190?: number }[] }> }).floors.upper.rooms;
+  expect(rooms[0].area_190!).toBeCloseTo(20, 1);
+});

@@ -17,7 +17,7 @@ import { baseFloorOf, floorBox, highestGround, stackFloors } from '../../geom/se
 import { boxOnSite, toSite, type SiteFrame } from '../frame.ts';
 import { hasOldRoofs, rawRoofs, roofLevelIndex, roofsPath } from '../roof-level.ts';
 import { moveRoofsToLevel, migrateRoofLevel } from '../../migrate/roof-level.ts';
-import { makeHouse, TemplateError } from '../templates.ts';
+import { makeHouse, TemplateError, type Say } from '../templates.ts';
 import { LIBRARY } from '../../geom/materials.ts';
 import { shiftFloor, shiftRoof } from '../building-shift.ts';
 import { insertFloor, setFrame } from './building-move.ts';
@@ -90,8 +90,9 @@ export { textHash } from './building-link.ts';
 
 export interface Source { raw: any; house: House; what: string; text?: string; file?: string }
 
-/** The source house's raw data, from a template or a file's text. */
-export function sourceOf(c: Command): Source {
+/** The source house's raw data, from a template or a file's text. `say` gives a template's names in the caller's
+ *  language (the editor's own Add building; never part of the command). */
+export function sourceOf(c: Command, say?: Say): Source {
   const given = (['template', 'text'] as const).filter((k) => c[k] !== undefined && c[k] !== null);
   if (c.file !== undefined && c.file !== null && c.text === undefined) fail('building.import reads no files: give the file\'s contents as text, and file as where it came from (home-studio building import and the editor do this for you)', 'file');
   if (given.length !== 1) fail('give one of template (a template\'s id, e.g. cottage) or text (a whole house file)', given[1] ?? 'template');
@@ -100,7 +101,7 @@ export function sourceOf(c: Command): Source {
   let text: string, what: string, file: string | undefined;
   if (given[0] === 'template') {
     if (typeof c.template !== 'string' || !c.template) return fail('template is a template\'s id (cottage)', 'template');
-    try { text = makeHouse(c.template, (c.params ?? {}) as Record<string, unknown>, { name: typeof c.name === 'string' ? c.name : undefined }); }
+    try { text = makeHouse(c.template, (c.params ?? {}) as Record<string, unknown>, { name: typeof c.name === 'string' ? c.name : undefined, say }); }
     catch (e) { return fail(e instanceof TemplateError ? e.message : String((e as Error).message), 'template'); }
     what = `the template ${c.template}`;
   } else {
@@ -264,7 +265,7 @@ export function bring(raw: any, src: Source, ch: Chosen, o: { name: string; f: F
 }
 
 /** Works out the whole import against the house `raw`, writing nothing. Throws OpError on a refusal. */
-export function planImport(raw: any, c: Command, len: Len = plainLen): ImportPlan {
+export function planImport(raw: any, c: Command, len: Len = plainLen, say?: Say): ImportPlan {
   if (typeof c.name !== 'string' || !c.name.trim()) fail('name is the new building\'s name (Guest cottage)', 'name');
   const name = (c.name as string).trim();
   if (list(raw?.floors).some((f) => f?.building === name)) fail(`there is already a building '${name}'`, 'name');
@@ -283,7 +284,7 @@ export function planImport(raw: any, c: Command, len: Len = plainLen): ImportPla
   let here: House;
   try { here = normalize(raw); } catch (e) { return fail(`this house does not load: ${(e as Error).message}`, 'name'); }
 
-  const src = sourceOf(c);
+  const src = sourceOf(c, say);
   const ch = chooseIn(src, c.building === undefined || c.building === null ? null : String(c.building).trim(), 'building', c.template !== undefined ? 'template' : 'text');
   const { box, base, b } = ch;
 
@@ -329,8 +330,8 @@ export function previewImport(raw: unknown, command: Command, len?: Len): { rect
 }
 
 /** building.import into the document. A refusal throws before anything is written. */
-export function importBuilding(doc: HouseDocument, c: Command, len?: Len): { change: Record<string, unknown>; building: string } {
-  const p = planImport(doc.raw(), c, len);
+export function importBuilding(doc: HouseDocument, c: Command, len?: Len, say?: Say): { change: Record<string, unknown>; building: string } {
+  const p = planImport(doc.raw(), c, len, say);
   for (const e of p.floors) insertFloor(doc, e);
   if (p.frame) setFrame(doc, p.name, p.frame);
   if (p.foundation) writeFoundation(doc, p.name, p.foundation);

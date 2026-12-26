@@ -219,6 +219,29 @@ try {
   await ready(page);
   assert.deepEqual(size(await raw(page)), [11, 8]);
 
+  // Swedish (#710): the preview's tabs and the house's own names are Swedish, the ids and keys as in English
+  for (const [width, height] of [[1280, 800], [390, 740]] as const) {
+    const context = await browser.newContext({ viewport: { width, height } });
+    await context.addInitScript(() => localStorage.setItem('home-studio:language', 'sv'));
+    const sv = await context.newPage();
+    sv.on('pageerror', (e) => errors.push(e.message));
+    await answerAsks(sv);
+    await start(sv);
+    await sv.click('#new-house');
+    await card(sv, 'Liten stuga');
+    assert.deepEqual(await sv.locator(`${DIALOG} .nh-tabs button`).allTextContents(), ['Bottenvåning', 'Tomt']);
+    await sv.locator(`${DIALOG} .nh-picture`).scrollIntoViewIfNeeded();
+    await shot(sv, `13-swedish-dialog-${width}`);
+    await sv.getByRole('button', { name: 'Skapa' }).click();
+    await closed(sv);
+    await ready(sv);
+    const house = await raw(sv);
+    assert.equal(house.floors[0].name, 'Bottenvåning');
+    assert.deepEqual(house.floors[0].rooms.map((r: any) => [r.key, r.name]), [['room', 'Stugrum'], ['bath', 'Badrum']]);
+    await shot(sv, `14-swedish-house-${width}`);
+    await context.close();
+  }
+
   assert.deepEqual(errors, []);
   console.log('new-house: ok');
 } finally {

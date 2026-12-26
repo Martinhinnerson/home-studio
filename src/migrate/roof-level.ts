@@ -9,7 +9,7 @@ const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'obj
  *  file keeps its layout and comments; the roofs are written again, so a comment inside the old roofs list goes).
  *  Nothing moves when the file already has a roof level or has no old roofs; with `create` a file with none gets an
  *  empty roof level (#559). `id`: the level's id (default a free one). Returns how many roofs moved and whether a level was made. */
-export function moveRoofsToLevel(doc: HouseDocument, opts: { create?: boolean; id?: string } = {}): { moved: number; created: boolean; id: string | null } {
+export function moveRoofsToLevel(doc: HouseDocument, opts: { create?: boolean; id?: string; name?: string } = {}): { moved: number; created: boolean; id: string | null } {
   const raw = doc.raw();
   if (!isObj(raw) || !Array.isArray(raw.floors)) return { moved: 0, created: false, id: null };
   const k = roofLevelIndex(raw);
@@ -26,13 +26,13 @@ export function moveRoofsToLevel(doc: HouseDocument, opts: { create?: boolean; i
     const site = doc.raw().site;
     if (isObj(site) && !Object.keys(site).length) doc.remove(['site']);
   }
-  doc.insert(['floors'], doc.raw().floors.length, { id, name: 'Roof', kind: 'roof', roofs });
+  doc.insert(['floors'], doc.raw().floors.length, { id, name: opts.name ?? 'Roof', kind: 'roof', roofs });
   return { moved: roofs.length, created: true, id };
 }
 
 /** `home-studio migrate`: the text with its roofs on a roof level; unchanged (moved 0) when there is nothing to move. */
-export function migrateRoofLevel(text: string): { text: string; moved: number } {
+export function migrateRoofLevel(text: string, name?: string): { text: string; moved: number } {
   const doc = HouseDocument.parse(text);
-  const r = moveRoofsToLevel(doc);
+  const r = moveRoofsToLevel(doc, { name });
   return r.created ? { text: doc.toString(), moved: r.moved } : { text, moved: 0 };
 }

@@ -43,6 +43,7 @@ const onlyHa = (c: Record<string, unknown>, target: string[]) => Object.keys(c).
 import * as buildingOps from '../core/ops/building.ts';
 import { shiftCommand } from '../core/ops/building-move.ts';
 import { importBuilding } from '../core/ops/building-import.ts';
+import type { Say } from '../core/templates.ts';
 import { refreshBuilding } from '../core/ops/building-refresh.ts';
 import * as canopyOps from '../core/ops/canopy.ts';
 import * as rampOps from '../core/ops/ramp.ts';
@@ -282,6 +283,7 @@ class Run {
   unlocks: Unlock[] = [];
   /** what a building moved or turned in this batch (#601) */
   frames: Unlock[] = [];
+  say?: Say;
   constructor(readonly doc: HouseDocument, readonly explicit: boolean) {}
 
   fail(message: string, field?: string): never { throw new ops.OpError(message, field); }
@@ -881,7 +883,7 @@ class Run {
         return this.bind(c, { kind: 'building', name: r.building });
       }
       case 'building.import': {   // #602
-        const r = importBuilding(doc, c as { op: string }, (v, f, signed) => this.len(v, f, signed));
+        const r = importBuilding(doc, c as { op: string }, (v, f, signed) => this.len(v, f, signed), this.say);
         push(c.op, r.change);
         return this.bind(c, { kind: 'building', name: r.building });
       }
@@ -1045,6 +1047,9 @@ export interface CommandHooks {
   /** For a batch our own code built (#642): how many operations it may hold, instead of 100. Never taken from a
    *  request: the limit bounds how long one outside call can keep the program busy. */
   maxOps?: number;
+  /** A template's names in the editor's language, for its own Add building and designs (#710). Without it, as for
+   *  the command line and every proposal, they are English. Not part of any command. */
+  say?: Say;
 }
 
 /** The message for an op that does not exist: the closest name, else the ops of the same family. */
@@ -1062,6 +1067,7 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
     throw new CommandError(-1, '', `expected an array of 1 to ${max} operations`);
   }
   const run = new Run(doc, requireExplicit);
+  run.say = hooks.say;
   const unlocks = () => batch.flatMap((c: any) => c?.op !== 'unlock' ? [] : (Array.isArray(c.quantities) ? c.quantities : [c.quantities]).map((q: unknown) => parseUnlock(q, c.reconfirm === true)));
   try { run.unlocks = unlocks(); } catch { /* a bad entry is refused by its own op, or below */ }
   const certainty = certaintyGuard(doc);   // confirmed measurements (#362): refused below when changed without unlock

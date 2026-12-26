@@ -129,5 +129,5 @@ function sizeRow(ui: MultiUi, values: any[]): HTMLElement {
     box.append(field.input, Object.assign(document.createElement('i'), { textContent: part }));
     nodes.push(box, field.nodes[field.nodes.length - 1]!);
   });
-  return ui.row('W × D × H', ...nodes);
+  return ui.row(t('W × D × H'), ...nodes);
 }

@@ -61,7 +61,7 @@ export function findingWords(house: House, l: SiteLimit, r: LimitResult, leftOut
   for (const [b, f] of figures) {
     if (l.height_max !== undefined) {
       if (f.ridgeHeight === null) out.push(t('The height of {name} cannot be worked out.', { name: b }));
-      else if (f.ridgeHeight > l.height_max + 5e-4) out.push(t('{name} is {height} high, the most is {max}.', { name: b, height: heightWords(f), max: length(l.height_max) }));
+      else if (f.ridgeHeight > l.height_max + 5e-4) out.push(t('{name} reaches {height}, the most is {max}.', { name: b, height: heightWords(f), max: length(l.height_max) }));
     }
   }
   if (l.distance_min !== undefined) {

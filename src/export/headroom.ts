@@ -4,6 +4,7 @@
 
 import type { Floor, House } from '../core/spec.ts';
 import { ceilingOf } from '../geom/site.ts';
+import { onRoomFloor } from '../geom/stairwell.ts';
 import { pyRound } from './elements.ts';
 
 export const HEADROOM = 1.9;
@@ -22,9 +23,13 @@ export function headroomOf(floor: Floor, house: House): Headroom | null {
   const areas = new Map<string, number>();
   for (const room of floor.rooms) {
     let n = 0;
+    const on = onRoomFloor(floor, room);
     for (const [x0, y0, x1, y1] of room.rects) {
       const nx = pyRound((x1 - x0) / STEP), ny = pyRound((y1 - y0) / STEP);
-      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) if (ceil(x0 + (i + .5) * STEP, y0 + (j + .5) * STEP) >= HEADROOM) n++;
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+        const x = x0 + (i + .5) * STEP, y = y0 + (j + .5) * STEP;
+        if (on(x, y) && ceil(x, y) >= HEADROOM) n++;
+      }
     }
     areas.set(room.key, n * STEP * STEP);
   }

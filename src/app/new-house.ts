@@ -15,6 +15,7 @@ import { siteBounds, sitePlanSvg } from './plan-site.ts';
 import { PAPER } from './plan-style.ts';
 import { readableLabels } from './preview-labels.ts';
 import { t, tn } from './i18n.ts';
+import { roomSay } from './template-say.ts';
 
 /** The choice that is not a template: today's empty house. */
 const EMPTY = 'empty-house';
@@ -182,7 +183,7 @@ export function newHouseDialog(emptyText: (name: string) => string, create: (tex
       let said: string[] = [];
       if (chosen === EMPTY) text = emptyText(houseName());
       else {
-        const made = planHouse(chosen, values, { name: houseName() });
+        const made = planHouse(chosen, values, { name: houseName(), say: roomSay(t) });
         text = made.text;
         said = made.notes.map((n) => noteText(n) ?? n);
       }

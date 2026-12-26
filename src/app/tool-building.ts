@@ -13,6 +13,7 @@ import { errorText, paramLabel, readParam, TEMPLATE_TEXT } from './new-house.ts'
 import { optionBar } from './option-bar.ts';
 import { DRAW, polyline } from './overlay.ts';
 import { siteBuildings } from './site-building.ts';
+import { templateSay } from './template-say.ts';
 import { r3, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
 
@@ -193,7 +194,7 @@ export class BuildingTool extends Tool {
   private naming(): string { return freeName(this.ed.raw ?? { floors: [] }, this.title || this.suggested()); }
 
   private write(command: ReturnType<typeof importCommand>): void {
-    const done = this.commit([command]);
+    const done = this.commit([command], undefined, templateSay());
     if (!done) return;
     const name = String((command as unknown as Record<string, unknown>).building ?? (command as unknown as Record<string, unknown>).name);
     const left = (done[0] as { dropped?: unknown; needs?: string[] } | undefined);

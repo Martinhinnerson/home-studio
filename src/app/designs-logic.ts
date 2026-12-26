@@ -12,6 +12,8 @@ import { revisionOf } from '../core/sha256.ts';
 import type { House } from '../core/spec.ts';
 import { buildingFigures, type BuildingFigures } from '../geom/building-figures.ts';
 import { altHouseText } from './renovation-logic.ts';
+import { stageCommands, type EditCommand } from './commands.ts';
+import type { Say } from '../core/templates.ts';
 
 type Obj = Record<string, any>;
 const canon = (v: unknown): string => JSON.stringify(v ?? null, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
@@ -70,6 +72,8 @@ export interface NewDesign {
   from?: Alternative | null;
   template?: string; params?: Record<string, number>; roof?: { type: string; pitch?: number };
   box?: [number, number]; height?: number;
+  /** a template's names in the editor's language (#710) */
+  say?: Say;
 }
 /** A new design of `b`, made from the house as it is. Throws when it cannot be made. */
 export function newDesign(real: string, b: string, o: NewDesign, now = new Date()): Alternative {
@@ -81,7 +85,11 @@ export function newDesign(real: string, b: string, o: NewDesign, now = new Date(
   const ops = o.kind === 'template' ? freshBuildingOps(real, b, { template: o.template, params: o.params })
     : o.kind === 'box' ? freshBuildingOps(real, b, { box: o.box, height: o.height, roof: o.roof })
     : o.kind === 'out' ? leftOutOps(b) : undefined;
-  const alt: Alternative = { ...head, base: { revision: revisionOf(real), text: real }, ...(ops ? { ops: ops as Alternative['ops'] } : {}) };
+  const base = { revision: revisionOf(real), text: real };
+  // ops are replayed wherever the design is read, in English: with names in another language the design keeps the
+  // house they made instead
+  const alt: Alternative = o.kind === 'template' && o.say ? { ...head, base, text: stageCommands(real, ops as EditCommand[], false, { say: o.say }).document.toString() }
+    : { ...head, base, ...(ops ? { ops: ops as Alternative['ops'] } : {}) };
   const r = composeDesigns(real, [{ alt, text: altHouseText(alt) }]);
   if (!r.applied.length) throw new Error(r.refused[0]?.reason ?? [...r.conflicts.flatMap((c) => c.elements.map((e) => e.key)), ...r.clashes.map((c) => c.id)].join(', '));
   return alt;

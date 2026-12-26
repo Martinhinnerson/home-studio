@@ -518,7 +518,7 @@ export class Panel {
       if (pos.childElementCount === 1) pos.remove();
       const size = this.inheritSize(this.targets(s, 'size'));
       if (size) add(t('Size'), size);
-      else if (Array.isArray(v.size)) add(t('Size'), this.row('W × D × H', ...v.size.slice(0, 3).map((x: number, i: number) => this.num([...p, 'size', i], x, ['w', 'd', 'h'][i]))));
+      else if (Array.isArray(v.size)) add(t('Size'), this.row(t('W × D × H'), ...v.size.slice(0, 3).map((x: number, i: number) => this.num([...p, 'size', i], x, ['w', 'd', 'h'][i]))));
       const options = TYPE_OPTIONS[String(v.type)];
       if (options) add(t('Options'), ...options.map(([key, label, kind, extra]) => {
         const path = [...p, key];
@@ -662,7 +662,7 @@ export class Panel {
       fields.push(field);
       nodes.push(h('span', { class: 'unit' }, field.input, h('i', {}, part)), field.nodes[field.nodes.length - 1]!);
     }
-    const row = this.row('W × D × H', ...nodes);
+    const row = this.row(t('W × D × H'), ...nodes);
     this.markRow(row, t('Size'), 'size', targets, fields[0], fields.map((f) => f.input), fields[0].input.id);
     return row;
   }
@@ -895,7 +895,7 @@ export class Panel {
       if (o) this.set(['floors', fi, o[0]], o[2]());
       sel.value = '';
     };
-    parent.append(h('div', { class: 'row' }, h('label', {}, 'add'), (() => { const v = h('div', { class: 'vals' }); v.append(sel); return v; })()));
+    parent.append(h('div', { class: 'row' }, h('label', {}, t('Add')), (() => { const v = h('div', { class: 'vals' }); v.append(sel); return v; })()));
   }
 
   private field(parent: HTMLElement, path: Path, key: string, v: unknown): void {

@@ -106,6 +106,23 @@ export function roomFloorArea(f: Pick<Floor, 'wells'>, r: { rects: number[][]; p
   return { area: r4(area), open: r4(open), net: r4(area - open) };
 }
 
+/** Whether a point counts as a room's floor: inside the outline of a room drawn by points (its `rects` are only the
+ *  bounding box), and not over a void or a hatch. The same floor as roomFloorArea's net area. */
+export function onRoomFloor(f: Pick<Floor, 'wells'> | undefined, r: { points?: number[][] }): (x: number, y: number) => boolean {
+  const poly = r.points && r.points.length >= 3 ? r.points : null;
+  const open = (f?.wells ?? []).filter((w) => w.kind).flatMap((w) => w.rects);
+  return (x, y) => {
+    if (open.some((h) => x > h[0] && x < h[2] && y > h[1] && y < h[3])) return false;
+    if (!poly) return true;
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [ax, ay] = poly[i], [bx, by] = poly[j];
+      if ((ay > y) !== (by > y) && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside;
+    }
+    return inside;
+  };
+}
+
 function polyArea(p: V2[]): number {
   let s = 0;
   for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; }

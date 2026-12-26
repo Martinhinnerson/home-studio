@@ -102,7 +102,7 @@ export function terrainOverview(el: HTMLElement, ed: Editor): void {
   const fall = fallField.input, fallError = fallField.nodes[fallField.nodes.length - 1]!;
   fall.style.width = '4em';
   const dir = h('select', { 'aria-label': t('Towards'), id: 'terrain-towards' }) as HTMLSelectElement;
-  for (const d of DIRS) dir.append(new Option(DIR_NAMES[d], d));
+  for (const d of DIRS) dir.append(new Option(t(DIR_NAMES[d]), d));
   dir.value = now?.dir ?? 's';
   const apply = h('button', { id: 'terrain-slope-apply', title: t('Set the corners to this slope; the ground stays level with the garden at the house') }, t('Apply')) as HTMLButtonElement;
   apply.onclick = () => {
@@ -113,7 +113,7 @@ export function terrainOverview(el: HTMLElement, ed: Editor): void {
     run(ed, { op: 'terrain.set', corners: slopeCorners(site.plot, n, dir.value as Dir, anchor) });
   };
   sec.append(h('div', { class: 'terrain-slope', style: 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0' },
-    h('span', {}, t('Falls')), h('span', { class: 'unit' }, fall, h('i', {}, fieldUnit())), h('span', {}, 'towards'), dir, apply, fallError));
+    h('span', {}, t('Falls')), h('span', { class: 'unit' }, fall, h('i', {}, fieldUnit())), h('span', {}, t('towards')), dir, apply, fallError));
   if (corners) {
     const flat = h('button', { id: 'terrain-flat', title: t('Remove the corner heights') }, t('Level the corners')) as HTMLButtonElement;
     flat.onclick = () => run(ed, { op: 'terrain.set', corners: null });

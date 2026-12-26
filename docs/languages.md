@@ -18,6 +18,17 @@ something else: it changes generated ids ([format.md](format.md)).
 `bun test test/app-i18n.test.ts` names every text that lacks Swedish, placeholders that differ and entries no
 longer used.
 
+## Names a template writes
+
+A template writes its floor, room, door, thing, roof and material names in the editor's language (#710): in the New
+house dialog, **Add building** on the plot and a new design of a building. `src/core` takes a `say` function
+(`planHouse(id, params, { say })`, `applyCommands(doc, ops, false, { say })` for `building.import`). The names and
+the editor's translator are in `src/app/template-say.ts`; `test/template-words.test.ts` fails on a name missing
+there. No language is stored in a command or the house file: the command line and agent or chat proposals write
+English. A design from a template in another language therefore keeps the house it made (`text`), not the
+operations. Ids written to the file, keys and comments stay English; ids worked out from a name (doors, garden
+things) follow the name.
+
 ## Adding a language
 
 1. Copy `src/app/lang/sv.ts` to `lang/<code>.ts` and translate the values. Keys and `{placeholders}` stay.
@@ -33,5 +44,5 @@ first. Packs are imported, never awaited: a top-level `await` in i18n.ts stopped
 
 Messages from `src/core` and the edit commands, the plan drawing and SVG export, the Tasks panel, the chat,
 review and annotation panels, the designer page, the Home Assistant and palette dialogs, library, material and
-pattern names, the change list's lines, default names written to the file, the docs and the CLI. Numbers keep a
+pattern names, the change list's lines, default names written to the file by edits (templates excepted), the docs and the CLI. Numbers keep a
 decimal point; number fields accept a comma.

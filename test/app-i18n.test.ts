@@ -60,3 +60,14 @@ test('English is the key: no dictionary, placeholders filled, the context never 
   expect(tn(1, '{n} wall', '{n} walls')).toBe('1 wall');
   expect(tn(2, '{n} wall', '{n} walls')).toBe('2 walls');
 });
+
+// #711: "Faller 1 m towards south" in the Ground section, and a row labelled "add": words handed to h() as they are
+test('no element is given a bare English word as its text', () => {
+  const bare: string[] = [];
+  for (const f of readdirSync(APP).filter((f) => f.endsWith('.ts'))) {
+    readFileSync(join(APP, f), 'utf8').split('\n').forEach((line, i) => {
+      for (const m of line.matchAll(/\bh\('([a-z0-9]+)', \{[^}]*\}, '([A-Za-z][a-z]{2,}[^']*)'\)/g)) if (!/^(code|kbd|pre)$/.test(m[1]!)) bare.push(`${f}:${i + 1}: ${m[2]}`);
+    });
+  }
+  expect(bare).toEqual([]);
+});

@@ -48,6 +48,12 @@ export interface MadeHouse {
 
 export class TemplateError extends Error {}
 
+/** Gives a name a template writes into the house (floors, rooms, doors, things, materials) in the reader's language.
+ *  The English text is the key, with {placeholders} and, for a second meaning, a `|context`; the editor passes its
+ *  own, everyone else gets `english`. Ids, keys, comments and geometry never go through it. */
+export type Say = (english: string, vars?: Record<string, string | number>) => string;
+export const english: Say = (s, vars) => s.replace(/\|[a-z ]+$/, '').replace(/\{(\w+)\}/g, (m, k) => String(vars?.[k] ?? m));
+
 type Roof = 'gable' | 'hip' | 'shed' | 'flat';
 const ROOFS: Roof[] = ['gable', 'hip', 'shed', 'flat'];
 
@@ -205,7 +211,7 @@ export function templateValues(id: string, given: Record<string, unknown> = {}):
 }
 
 /** A new house file from a template. Throws TemplateError on an unknown template or a parameter out of range. */
-export function makeHouse(id: string, params: Record<string, unknown> = {}, opts: { name?: string } = {}): string {
+export function makeHouse(id: string, params: Record<string, unknown> = {}, opts: { name?: string; say?: Say } = {}): string {
   return planHouse(id, params, opts).text;
 }
 
@@ -220,7 +226,8 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 type Kind = 'living' | 'kitchen' | 'bedroom' | 'bath' | 'hall' | 'office' | 'utility' | 'family' | 'storage';
 type Rect = [number, number, number, number];
 
-interface Cell { kind: Kind; min: number; pref: number; grow: number; name: string; key: string; x0: number; x1: number }
+/** `name` is the key for Say, `n` its number; comments and ids stay English. */
+interface Cell { kind: Kind; min: number; pref: number; grow: number; name: string; n?: number; key: string; x0: number; x1: number }
 
 const cell = (kind: Kind, name: string, key: string, min: number, pref: number, grow = 1): Cell => ({ kind, name, key, min, pref, grow, x0: 0, x1: 0 });
 
@@ -251,7 +258,7 @@ const half = (edge: boolean) => (edge ? HO : HI);
 
 interface Plan { W: number; D: number; c0: number; c1: number; south: Cell[]; north: Cell[]; hall: Cell }
 
-interface FloorCtx { plan: Plan; pre: string; storey: number; h: number; stair: boolean; arrive: boolean; apartment: boolean; names: Set<string> }
+interface FloorCtx { plan: Plan; pre: string; storey: number; h: number; stair: boolean; arrive: boolean; apartment: boolean; names: Set<string>; say: Say }
 
 /** A unique name: door and thing names must not repeat in the house. */
 function unique(names: Set<string>, base: string): string {
@@ -263,7 +270,9 @@ function unique(names: Set<string>, base: string): string {
 
 /** One floor's walls with their openings, its rooms, stair and furniture. */
 function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs' | 'furniture'> {
-  const { plan, pre, h, names } = ctx, { W, D, c0, c1, south, north, hall } = plan;
+  const { plan, pre, h, names, say } = ctx, { W, D, c0, c1, south, north, hall } = plan;
+  const roomName = (c: Cell) => say(c.name, c.n === undefined ? undefined : { n: c.n });
+  const inComment = (c: Cell) => english(c.name, c.n === undefined ? undefined : { n: c.n }).toLowerCase();
   const ids = new Map<string, number>();
   const oid = (wall: string, t: string) => { const k = `${wall}-${t}`, n = (ids.get(k) ?? 0) + 1; ids.set(k, n); return `${k}${n}`; };
   const S: Wall = { id: `${pre}-s`, from: [0, 0], to: [W, 0], outer: true, openings: [], comment: 'the outer walls, anticlockwise from the south-west corner' };
@@ -297,7 +306,7 @@ function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs'
   for (const c of south) {
     const [lo, hi] = clearX(c);
     if (c.kind === 'living') {
-      const door = { type: 'door' as const, door: { name: unique(names, ctx.apartment ? 'Balcony door' : 'Terrace door'), hinge: 'start', opens: 's', glass: [0.12, 0.78] } };
+      const door = { type: 'door' as const, door: { name: unique(names, say(ctx.apartment ? 'Balcony door' : 'Terrace door')), hinge: 'start', opens: 's', glass: [0.12, 0.78] } };
       if (hi - lo >= 3.4) {
         onOuter(S, r2(lo + 0.2), r2(lo + 1.1), door);
         const s = span(lo + 1.5, hi, 2.4, 0.8);
@@ -314,7 +323,7 @@ function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs'
     if (c === hall && (ctx.stair || ctx.arrive)) lo = c.x0 + HI + 2.05;   // clear of the stair
     if (c === hall && ctx.storey === 0) {
       const s = span(lo, hi, 1.0, 0.9);
-      if (s) onOuter(N, s[0], s[1], { type: 'door', door: { name: unique(names, 'Front door'), hinge: 'end', opens: 'n', ...(ctx.apartment ? {} : { glass: [0.7, 0.86] }) } });
+      if (s) onOuter(N, s[0], s[1], { type: 'door', door: { name: unique(names, say('Front door')), hinge: 'end', opens: 'n', ...(ctx.apartment ? {} : { glass: [0.7, 0.86] }) } });
     } else windowFor(c, N, lo, hi);
   }
   // the end walls: the end rooms of both bands get a window there too (not a kitchen: its units stand on that wall)
@@ -331,7 +340,7 @@ function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs'
 
   // the corridor's walls: a door from it into every room (an open passage into the living room and kitchen)
   const walls: Wall[] = [S, E, N, Wd];
-  const cs: Wall = { id: `${pre}-corr-s`, from: [0, c0], to: [W, c0], openings: [], comment: `the corridor (part of the ${hall.name.replace(/ \d+$/, '').toLowerCase()}), with a door into every room` };
+  const cs: Wall = { id: `${pre}-corr-s`, from: [0, c0], to: [W, c0], openings: [], comment: `the corridor (part of the ${inComment(hall)}), with a door into every room` };
   walls.push(cs);
   // the world span of every opening from the corridor into a room: furniture keeps clear of it (#628)
   const gates = new Map<Cell, [number, number]>();
@@ -346,7 +355,7 @@ function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs'
     if (hi - lo < width) return;
     gates.set(c, [lo, r2(lo + width)]);
     wall.openings.push({ type: 'door', offset: r2(lo - x0), width, id: oid(wall.id, 'door'),
-      door: { name: unique(names, `${c.name} door`), hinge: 'start', opens: side } });
+      door: { name: unique(names, say('{room} door', { room: roomName(c) })), hinge: 'start', opens: side } });
   };
   for (const c of south) doorInto(cs, c, 's', 0);
   // north of the corridor: the hall (landing) is open to it, the other rooms are behind walls either side of it
@@ -374,7 +383,7 @@ function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs'
   const corridor: Rect = [0, c0, W, c1];
   for (const c of [...south, ...north]) {
     const rect: Rect = south.includes(c) ? [c.x0, 0, c.x1, c0] : [c.x0, c1, c.x1, D];
-    rooms.push({ key: c.key, name: c.name, rects: c === hall ? [rect, corridor] : [rect], floor: FLOOR_MAT[c.kind] });
+    rooms.push({ key: c.key, name: roomName(c), rects: c === hall ? [rect, corridor] : [rect], floor: FLOOR_MAT[c.kind] });
   }
 
   // the stair: a U stair in the hall against its west wall, up to the floor above
@@ -387,7 +396,7 @@ function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs'
   // furniture: enough to read each room by, nothing that hides the plan
   const furniture: FloorOut['furniture'] = [];
   const thing = (item: Record<string, unknown>, comment?: string) => furniture.push({ item, ...(comment ? { comment } : {}) });
-  const nm = (base: string) => unique(names, base);
+  const nm = (base: string, c?: Cell) => unique(names, say(base, c && { room: roomName(c) }));
   /** The centre for a thing `w` wide, as near `cx` as possible while off the room's door or opening (with 10 cm either side), within [a, b]; null if there is no such place. */
   const offGate = (c: Cell, w: number, cx: number, a: number, b: number): number | null => {
     const g = gates.get(c);
@@ -408,7 +417,7 @@ function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs'
     const a = c.x0 + half(c.x0 === 0), b = c.x1 - half(c.x1 === W), lo = isS ? HO : c1 + HI, hi = isS ? c0 - HI : D - HO;
     const cx = r2((a + b) / 2), cy = r2((lo + hi) / 2), wd = b - a, dp = hi - lo;
     const wallY = isS ? lo : hi, rot = isS ? 0 : 180, sgn = isS ? 1 : -1;   // the outer wall's side: things face away from it
-    const label = c.name.toLowerCase();
+    const label = inComment(c);
     if (c.kind === 'living') {
       const sw = r2(Math.min(2.4, wd - 1.2));
       const sf = fit(c, sw, 1.5, cx, a, b), sx = sf?.x ?? cx;
@@ -432,16 +441,16 @@ function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs'
       const bw = wd >= 3.0 ? 1.6 : wd >= 2.2 ? 1.2 : 0.9, bl = 2.0;
       const bf = dp - bl < 1.0 ? fit(c, bw, 0.9, cx, a, b) : { x: cx, w: bw };   // the door swings over a bed that reaches too far into the room
       if (dp >= bl + 0.6 && wd >= bw + 0.3 && bf) {
-        thing({ type: 'bed', at: [bf.x, r2(wallY + sgn * (bl / 2 + 0.02))], rot, size: [bf.w, bl], frame: 'oak', name: nm(`${c.name} bed`) }, label);
+        thing({ type: 'bed', at: [bf.x, r2(wallY + sgn * (bl / 2 + 0.02))], rot, size: [bf.w, bl], frame: 'oak', name: nm('{room} bed', c) }, label);
         if (dp - bl - 0.7 >= 0.6) {
           const ww = r2(Math.min(1.6, wd - 1.4));
-          if (ww >= 0.8) thing({ type: 'wardrobe', at: [r2(b - ww / 2 - 0.02), r2(isS ? hi - 0.31 : lo + 0.31)], rot: isS ? 180 : 0, size: [ww, 0.6, 2.1], name: nm(`${c.name} wardrobe`) });
+          if (ww >= 0.8) thing({ type: 'wardrobe', at: [r2(b - ww / 2 - 0.02), r2(isS ? hi - 0.31 : lo + 0.31)], rot: isS ? 180 : 0, size: [ww, 0.6, 2.1], name: nm('{room} wardrobe', c) });
         }
       }
     } else if (c.kind === 'bath') {
-      thing({ type: 'toilet', at: [r2(a + 0.4), r2(wallY + sgn * 0.33)], rot, name: nm(`${c.name} toilet`) }, label);
-      if (wd >= 1.8) thing({ type: 'washbasin', at: [r2(a + 1.2), r2(wallY + sgn * 0.25)], rot, name: nm(`${c.name} basin`) });
-      if (wd >= 1.9 && dp >= 1.9) thing({ type: 'shower', at: [r2(b - 0.47), r2(isS ? hi - 0.47 : lo + 0.47)], size: [0.9, 0.9], name: nm(`${c.name} shower`) });
+      thing({ type: 'toilet', at: [r2(a + 0.4), r2(wallY + sgn * 0.33)], rot, name: nm('{room} toilet', c) }, label);
+      if (wd >= 1.8) thing({ type: 'washbasin', at: [r2(a + 1.2), r2(wallY + sgn * 0.25)], rot, name: nm('{room} basin', c) });
+      if (wd >= 1.9 && dp >= 1.9) thing({ type: 'shower', at: [r2(b - 0.47), r2(isS ? hi - 0.47 : lo + 0.47)], size: [0.9, 0.9], name: nm('{room} shower', c) });
     } else if (c.kind === 'office') {
       if (wd >= 1.8 && dp >= 2.2) {
         thing({ type: 'desk', at: [cx, r2(wallY + sgn * 0.37)], rot, size: [1.4, 0.7], material: 'oak', name: nm('Desk') }, `${label}: a desk under the window`);
@@ -452,10 +461,10 @@ function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs'
     } else if (c.kind === 'family') {
       const sw = r2(Math.min(2.2, wd - 1.2));
       const sf = fit(c, sw, 1.5, cx, a, b);
-      if (sw >= 1.6 && dp >= 2.4 && sf) thing({ type: 'sofa', at: [sf.x, r2(hi - 0.5)], rot: 180, size: [sf.w, 0.9], material: 'fabric_light', name: nm(`${c.name} sofa`) }, label);
+      if (sw >= 1.6 && dp >= 2.4 && sf) thing({ type: 'sofa', at: [sf.x, r2(hi - 0.5)], rot: 180, size: [sf.w, 0.9], material: 'fabric_light', name: nm('{room} sofa', c) }, label);
     } else if (c.kind === 'storage') {
       const ww = r2(Math.min(2.0, wd - 0.3));
-      if (ww >= 0.8 && dp >= 1.2) thing({ type: 'wardrobe', at: [cx, r2(wallY + sgn * 0.31)], rot, size: [ww, 0.6, 2.1], name: nm(`${c.name} shelves`) }, label);
+      if (ww >= 0.8 && dp >= 1.2) thing({ type: 'wardrobe', at: [cx, r2(wallY + sgn * 0.31)], rot, size: [ww, 0.6, 2.1], name: nm('{room} shelves', c) }, label);
     }
   }
   return { walls, rooms, stairs, furniture };
@@ -482,7 +491,7 @@ function bands(D: number, h: number, storeys: number, notes: string[]): { c0: nu
 function layout(W: number, D: number, c0: number, c1: number, storeys: number, want: number, notes: string[]): { plans: Plan[]; bedrooms: number } {
   const plans: Plan[] = [];
   let placed = 0, k = 1;
-  const bed = () => { const i = k++; return cell('bedroom', i === 1 ? 'Bedroom' : `Bedroom ${i}`, `bedroom${i === 1 ? '' : i}`, 2.2, 3.2, 1); };
+  const bed = () => { const i = k++; return { ...cell('bedroom', i === 1 ? 'Bedroom' : 'Bedroom {n}', `bedroom${i === 1 ? '' : i}`, 2.2, 3.2, 1), ...(i === 1 ? {} : { n: i }) }; };
   if (storeys === 1) {
     const hall = cell('hall', 'Hall', 'hall', 1.7, 2.0, 0.3), bath = cell('bath', 'Bathroom', 'bath', 2.1, 2.5, 0.4);
     const northCap = Math.max(0, Math.floor((W - hall.min - bath.min) / 2.3 + 1e-6));
@@ -519,9 +528,9 @@ function layout(W: number, D: number, c0: number, c1: number, storeys: number, w
       if (W - south.length * 3.4 >= 3.0) south.push(cell('family', `Family room${tag}`, `family${kt}`, 2.4, 3.6, 2));
       const north = ground.map((g) => {
         const c: Cell = { ...g };
-        if (g === hall) Object.assign(c, { name: `Landing${tag}`, key: `landing${kt}` });
+        if (g === hall) Object.assign(c, { name: `Landing${tag}|room`, key: `landing${kt}` });
         else if (g === bath) Object.assign(c, { name: `Bathroom${tag}`, key: `bathroom${kt}` });
-        else if (nN > 0 && g.x1 - g.x0 >= 2.4) { nN--; const b = bed(); Object.assign(c, { kind: 'bedroom', name: b.name, key: b.key }); }
+        else if (nN > 0 && g.x1 - g.x0 >= 2.4) { nN--; const b = bed(); Object.assign(c, { kind: 'bedroom', name: b.name, n: b.n, key: b.key }); }
         else Object.assign(c, { kind: 'storage', name: `Storage${tag}${g.kind === 'office' ? ' west' : ' east'}`, key: `storage${kt}_${g.kind === 'office' ? 'w' : 'e'}` });
         return c;
       });
@@ -571,39 +580,41 @@ function floorText(fl: FloorOut): string[] {
 }
 
 const STOREY_NAMES = ['Ground floor', 'Upper floor', 'Top floor'];
+/** The `materials:` lines, their names said. */
+const materialLines = (mats: Style['materials'], say: Say) => Object.entries(mats).map(([k, m]) => `  ${k}: ${f(typeof m.name === 'string' ? { ...m, name: say(m.name) } : m)}`);
 const STOREY_IDS = ['ground', 'upper', 'top'];
 const STOREY_PRE = ['g', 'u', 't'];
 
 /** The small cottage's house file: one floor, its gable roof along the longer side, a path and two trees. */
-function smallCottage(def: Def, v: TemplateValues, name: string, head: string[]): MadeHouse {
+function smallCottage(def: Def, v: TemplateValues, name: string, head: string[], say: Say): MadeHouse {
   const W = Number(v.width), D = Number(v.depth), h = Number(v.storey_height), notes: string[] = [];
   if (W * D > SMALL_COTTAGE.areaMax + 1e-9) throw new TemplateError(`${def.id}: at most ${SMALL_COTTAGE.areaMax} m² outside the walls (got ${W} × ${D} m); use the cottage template for a bigger house`);
   const cw = r2(W - SMALL_WALL), cd = r2(D - SMALL_WALL);        // the outer walls' centre lines
-  const { doorX, ...lay } = smallCottageLayout(cw, cd);
+  const { doorX, ...lay } = smallCottageLayout(cw, cd, say);
   let PW = Number(v.plot_width), PD = Number(v.plot_depth);
   const needW = r2(W + 8), needD = r2(D + 10);
   if (PW < needW) { notes.push(`plot width raised from ${PW} m to ${needW} m to fit the house`); PW = needW; }
   if (PD < needD) { notes.push(`plot depth raised from ${PD} m to ${needD} m to fit the house`); PD = needD; }
   const x0 = r2(-(PW - cw) / 2), x1 = r2(x0 + PW), y1 = r2(cd + clamp((PD - D) * 0.35, 4, 8)), y0 = r2(y1 - PD);
-  const roof = { name: 'Roof', type: 'gable', ridge: W > D ? 'x' : 'y', pitch: Number(v.pitch), overhang: 0.3, material: def.style.roof };
+  const roof = { name: say('Roof'), type: 'gable', ridge: W > D ? 'x' : 'y', pitch: Number(v.pitch), overhang: 0.3, material: def.style.roof };
   const site = ['site:', `  grade: ${GRADE}                  # the garden lies 30 cm under the floor`, `  plot: ${f([x0, y0, x1, y1])}`, '  ground: lawn',
     '  roofs:', `    - ${f(roof)}`, '  outdoor:',
     '    # the path from the front door, two trees',
-    `    - ${f({ type: 'paving', rect: [r2(doorX - 0.5), r2(cd + SMALL_WALL / 2), r2(doorX + 0.5), y1], material: 'slabs', name: 'Path' })}`,
-    `    - ${f({ type: 'tree', at: [r2(x0 + 2), r2(y0 + 3)], r: 1.4, trunk: 1.6, name: 'Tree' })}`,
-    `    - ${f({ type: 'tree', shape: 'birch', at: [r2(x1 - 2), r2(y0 + 3)], r: 1.1, name: 'Birch' })}`];
-  const floor: FloorOut = { id: 'ground', name: 'Ground floor', z: 0, height: h, facade: def.style.facade, stairs: [], balconies: [], extra: { outer_wall: SMALL_WALL, wall: 0.1 }, ...lay };   // on the floor, so they come along on import
+    `    - ${f({ type: 'paving', rect: [r2(doorX - 0.5), r2(cd + SMALL_WALL / 2), r2(doorX + 0.5), y1], material: 'slabs', name: say('Path') })}`,
+    `    - ${f({ type: 'tree', at: [r2(x0 + 2), r2(y0 + 3)], r: 1.4, trunk: 1.6, name: say('Tree') })}`,
+    `    - ${f({ type: 'tree', shape: 'birch', at: [r2(x1 - 2), r2(y0 + 3)], r: 1.1, name: say('Birch') })}`];
+  const floor: FloorOut = { id: 'ground', name: say('Ground floor'), z: 0, height: h, facade: def.style.facade, stairs: [], balconies: [], extra: { outer_wall: SMALL_WALL, wall: 0.1 }, ...lay };   // on the floor, so they come along on import
   const lines = [...head, `# ${W} × ${D} m outside the walls, one room and a bathroom, ${h} m high, a gable roof at ${v.pitch}°.`,
     `house: ${q(name)}`, '', 'defaults: {outer_wall: 0.2, wall: 0.1}', '',
-    `# the look: ${def.style.look}`, 'materials:', ...Object.entries(def.style.materials).map(([k, m]) => `  ${k}: ${f(m)}`), '',
+    `# the look: ${def.style.look}`, 'materials:', ...materialLines(def.style.materials, say), '',
     ...site, '', 'floors:', ...floorText(floor), ''];
-  return { text: migrateRoofLevel(lines.join('\n').replace(/\n+$/, '\n')).text, params: v, notes };
+  return { text: migrateRoofLevel(lines.join('\n').replace(/\n+$/, '\n'), say('Roof')).text, params: v, notes };
 }
 
 /** makeHouse with what it decided: the parameters used and notes on what was changed to make them fit. */
-export function planHouse(id: string, given: Record<string, unknown> = {}, opts: { name?: string } = {}): MadeHouse {
+export function planHouse(id: string, given: Record<string, unknown> = {}, opts: { name?: string; say?: Say } = {}): MadeHouse {
   const v = templateValues(id, given), def = DEFS.find((d) => d.id === id)!, notes: string[] = [];
-  const name = (opts.name ?? '').trim() || def.name;
+  const name = (opts.name ?? '').trim() || def.name, say = opts.say ?? english;
   const head = [`# ${name}: a new house from the home-studio template "${def.id}" (${def.name.toLowerCase()}).`,
     '# Metres; x east, y north, origin at the house\'s south-west corner. Walls are centre lines; an opening\'s',
     '# offset is measured along its wall from the wall\'s `from` point. Change anything: see docs/format.md.'];
@@ -614,11 +625,11 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
     lines.push(...head, `house: ${q(name)}`, '', 'defaults: {outer_wall: 0.3, wall: 0.12}', '',
       `# a ${PW} × ${PD} m plot of lawn, the origin at its south-west corner: draw the house with the Walls tool`,
       'site:', `  grade: ${GRADE}`, `  plot: ${f([0, 0, PW, PD])}`, '  ground: lawn', '',
-      'floors:', '  - id: ground', '    name: Ground floor', '    z: 0', `    height: ${r2(Number(v.storey_height))}`, '');
+      'floors:', '  - id: ground', `    name: ${q(say('Ground floor'))}`, '    z: 0', `    height: ${r2(Number(v.storey_height))}`, '');
     return { text: lines.join('\n'), params: v, notes };
   }
 
-  if (def.small) return smallCottage(def, v, name, head);
+  if (def.small) return smallCottage(def, v, name, head, say);
 
   const apartment = def.kind === 'apartment';
   const W = Number(v.width), h = Number(v.storey_height), storeys = apartment ? 1 : Number(v.storeys), want = Number(v.bedrooms);
@@ -626,9 +637,9 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
   const { plans, bedrooms } = layout(W, D, b.c0, b.c1, storeys, want, notes);
   const names = new Set<string>();
   const floors: FloorOut[] = plans.map((plan, i) => {
-    const lay = layoutFloor({ plan, pre: STOREY_PRE[i], storey: i, h, stair: i < storeys - 1, arrive: i > 0, apartment, names });
+    const lay = layoutFloor({ plan, pre: STOREY_PRE[i], storey: i, h, stair: i < storeys - 1, arrive: i > 0, apartment, names, say });
     const facade = i > 0 && def.style.upper ? def.style.upper : def.style.facade;
-    return { id: STOREY_IDS[i], name: apartment ? 'Apartment' : STOREY_NAMES[i], z: r2(i * (h + SLAB)), height: h, facade, ...lay, balconies: [] };
+    return { id: STOREY_IDS[i], name: say(apartment ? 'Apartment' : STOREY_NAMES[i]), z: r2(i * (h + SLAB)), height: h, facade, ...lay, balconies: [] };
   });
 
   const site: string[] = [];
@@ -651,35 +662,35 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
     const frontDepth = r2(clamp((PD - D) * 0.35, 5, 10)), y1 = r2(D + frontDepth), y0 = r2(y1 - PD);
     const roof = String(v.roof) as Roof;
     site.push('site:', `  grade: ${GRADE}                  # the garden lies 30 cm under the ground floor`, `  plot: ${f([x0, y0, x1, y1])}`, '  ground: lawn');
-    const main: Record<string, unknown> = { name: 'Roof', type: roof, ...(roof === 'flat' ? {} : { pitch: Number(v.pitch) }), overhang: roof === 'flat' ? 0.3 : 0.5, material: def.style.roof };
+    const main: Record<string, unknown> = { name: say('Roof'), type: roof, ...(roof === 'flat' ? {} : { pitch: Number(v.pitch) }), overhang: roof === 'flat' ? 0.3 : 0.5, material: def.style.roof };
     if (roof === 'shed') main.low = 's';
     site.push('  roofs:', `    - ${f(main)}`);
     const gx0 = r2(W + gap), gy0 = r2(D - gd);
-    if (def.garage) site.push(`    - ${f({ name: 'Garage roof', floor: 'garage', type: 'gable', ridge: 'y', pitch: 20, overhang: 0.35, material: def.style.roof })}`);
+    if (def.garage) site.push(`    - ${f({ name: say('Garage roof'), floor: 'garage', type: 'gable', ridge: 'y', pitch: 20, overhang: 0.35, material: def.style.roof })}`);
     if (def.hillside) {
       const s = Number(v.slope), lo = r2(-s * 0.35), hi = r2(s * 0.65), m = 1.5;
       const pad: Rect = [-m, -4.5, r2(W + m), r2(D + m)];
       site.push(`  # the ground: a slope rising ${s} m to the north, cut level round the house and the terrace`, '  terrain:',
         `    corners: ${f([lo, lo, hi, hi])}       # SW, SE, NE, NW, metres above the garden's level`,
-        '    lines:', `      - ${f({ name: 'House pad', points: [[pad[0], pad[1]], [pad[2], pad[1]], [pad[2], pad[3]], [pad[0], pad[3]]], closed: true, flat: true, h: 0 })}`,
+        '    lines:', `      - ${f({ name: say('House pad'), points: [[pad[0], pad[1]], [pad[2], pad[1]], [pad[2], pad[3]], [pad[0], pad[3]]], closed: true, flat: true, h: 0 })}`,
         '    step: 1');
     }
     const out: string[] = [];
     const od = (item: Record<string, unknown>, comment?: string) => { if (comment) out.push(`    # ${comment}`); out.push(`    - ${f(item)}`); };
-    od({ type: 'paving', rect: [r2(doorX - 0.6), r2(D + HO), r2(doorX + 0.6), y1], material: 'slabs', name: 'Path' }, 'the path from the front door to the street');
-    if (def.garage) od({ type: 'paving', rect: [r2(gx0 - 0.2), r2(D + 0.2), r2(gx0 + gw + 0.2), y1], material: 'pavers', name: 'Driveway' }, 'the driveway from the garage to the street');
+    od({ type: 'paving', rect: [r2(doorX - 0.6), r2(D + HO), r2(doorX + 0.6), y1], material: 'slabs', name: say('Path') }, 'the path from the front door to the street');
+    if (def.garage) od({ type: 'paving', rect: [r2(gx0 - 0.2), r2(D + 0.2), r2(gx0 + gw + 0.2), y1], material: 'pavers', name: say('Driveway') }, 'the driveway from the garage to the street');
     const tx0 = r2(living.x0 + 0.3), tx1 = r2(Math.min(living.x1 - 0.3, tx0 + 5.5));
-    od({ type: 'paving', rect: [tx0, -3.2, tx1, -HO], material: 'decking', h: 0.25, name: 'Terrace' }, 'the terrace off the living room');
-    od({ type: 'table', at: [r2(tx0 + 1.2), -1.7], z: 0.25, size: [1.4, 0.85, 0.74], material: 'timber', name: 'Garden table' });
+    od({ type: 'paving', rect: [tx0, -3.2, tx1, -HO], material: 'decking', h: 0.25, name: say('Terrace') }, 'the terrace off the living room');
+    od({ type: 'table', at: [r2(tx0 + 1.2), -1.7], z: 0.25, size: [1.4, 0.85, 0.74], material: 'timber', name: say('Garden table') });
     out.push('    # a hedge along the street, a few trees');
     const hedge = (a: number, bb: number, nm: string) => { if (bb - a >= 1) od({ type: 'hedge', at: [r2((a + bb) / 2), r2(y1 - 0.5)], size: [r2(bb - a), 0.7, 1.1], name: nm }); };
-    hedge(x0 + 0.3, doorX - 0.9, 'Hedge west');
-    hedge(doorX + 0.9, def.garage ? gx0 - 0.5 : x1 - 0.3, def.garage ? 'Hedge middle' : 'Hedge east');
-    if (def.garage) hedge(gx0 + gw + 0.5, x1 - 0.3, 'Hedge east');
+    hedge(x0 + 0.3, doorX - 0.9, say('Hedge west'));
+    hedge(doorX + 0.9, def.garage ? gx0 - 0.5 : x1 - 0.3, say(def.garage ? 'Hedge middle' : 'Hedge east'));
+    if (def.garage) hedge(gx0 + gw + 0.5, x1 - 0.3, say('Hedge east'));
     // a squeezed plot's trees still stand clear of the house and its doors
-    od({ type: 'tree', at: [r2(x0 + 3), r2(Math.min(y0 + 4, -2.5))], r: 1.8, trunk: 1.8, name: 'Tree' });
-    od({ type: 'tree', shape: 'birch', at: [r2(x1 - 3), r2(Math.min(y0 + 5, -2.5))], r: 1.2, name: 'Birch' });
-    if (frontDepth >= 7) od({ type: 'tree', shape: 'conifer', at: [r2(x0 + 2.5), r2(y1 - 3)], r: 1.0, name: 'Spruce' });
+    od({ type: 'tree', at: [r2(x0 + 3), r2(Math.min(y0 + 4, -2.5))], r: 1.8, trunk: 1.8, name: say('Tree') });
+    od({ type: 'tree', shape: 'birch', at: [r2(x1 - 3), r2(Math.min(y0 + 5, -2.5))], r: 1.2, name: say('Birch') });
+    if (frontDepth >= 7) od({ type: 'tree', shape: 'conifer', at: [r2(x0 + 2.5), r2(y1 - 3)], r: 1.0, name: say('Spruce') });
     site.push('  outdoor:', ...out);
 
     if (def.garage) {
@@ -687,13 +698,13 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
       const walls: Wall[] = [
         { id: 'gar-s', from: [gx0, gy0], to: [gx1, gy0], outer: true, openings: [], comment: 'outer walls, 20 cm; the sectional garage door faces the street' },
         { id: 'gar-e', from: [gx1, gy0], to: [gx1, gy1], outer: true, openings: [] },
-        { id: 'gar-n', from: [gx1, gy1], to: [gx0, gy1], outer: true, openings: [{ id: 'gar-n-door1', type: 'door', style: 'sectional', offset: r2((gw - dw) / 2), width: dw, door: { name: unique(names, 'Garage door'), opens: 's', material: 'garage_panel' } }] },
+        { id: 'gar-n', from: [gx1, gy1], to: [gx0, gy1], outer: true, openings: [{ id: 'gar-n-door1', type: 'door', style: 'sectional', offset: r2((gw - dw) / 2), width: dw, door: { name: unique(names, say('Garage door')), opens: 's', material: 'garage_panel' } }] },
         { id: 'gar-w', from: [gx0, gy1], to: [gx0, gy0], outer: true, openings: [
-          { id: 'gar-w-door1', type: 'door', offset: 1.0, width: 0.9, door: { name: unique(names, 'Garage side door'), hinge: 'start', opens: 'e' } },
+          { id: 'gar-w-door1', type: 'door', offset: 1.0, width: 0.9, door: { name: unique(names, say('Garage side door')), hinge: 'start', opens: 'e' } },
           { id: 'gar-w-win1', type: 'window', offset: r2(gd - 2.2), width: 1.0, sill: 1.2 }] },
       ];
-      floors.push({ id: 'garage', name: 'Garage', building: 'Garage', z: GRADE, height: 2.5, facade: def.style.facade, walls,
-        rooms: [{ key: 'garage', name: 'Garage', rects: [[gx0, gy0, gx1, gy1]], floor: 'concrete' }], stairs: [], balconies: [], extra: { outer_wall: 0.2 },
+      floors.push({ id: 'garage', name: say('Garage'), building: say('Garage'), z: GRADE, height: 2.5, facade: def.style.facade, walls,
+        rooms: [{ key: 'garage', name: say('Garage'), rects: [[gx0, gy0, gx1, gy1]], floor: 'concrete' }], stairs: [], balconies: [], extra: { outer_wall: 0.2 },
         furniture: [] });
     }
   }
@@ -702,10 +713,10 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
   lines.push(...head, `# ${W} × ${D} m, ${storeys} storey${storeys > 1 ? 's' : ''} of ${h} m${roofTxt}, ${bedrooms} bedroom${bedrooms === 1 ? '' : 's'}.`,
     `house: ${q(name)}`, '', 'defaults: {outer_wall: 0.3, wall: 0.12}', '');
   const mats = Object.entries(def.style.materials);
-  if (mats.length) lines.push(`# the look: ${def.style.look}`, 'materials:', ...mats.map(([k, m]) => `  ${k}: ${f(m)}`), '');
+  if (mats.length) lines.push(`# the look: ${def.style.look}`, 'materials:', ...materialLines(def.style.materials, say), '');
   lines.push(...site, '', 'floors:');
   for (const fl of floors) lines.push(...floorText(fl), '');
   // the roofs go on the roof level (#368/#469), not the old site.roofs
-  const text = migrateRoofLevel(lines.join('\n').replace(/\n+$/, '\n')).text;
+  const text = migrateRoofLevel(lines.join('\n').replace(/\n+$/, '\n'), say('Roof')).text;
   return { text, params: { ...v, depth: D }, notes };
 }

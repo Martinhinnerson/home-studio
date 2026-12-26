@@ -15,6 +15,7 @@ import type { AltEntry, Alternatives } from './alternatives-store.ts';
 import { askConfirm, askText } from './ask-dialog.ts';
 import { designList, designsHost, designsKept, readDesigns, showDesign, shownFiles } from './designs-view.ts';
 import { buildingPrint, buildingSize, designBuildings, houseWith as designHouse, figuresOf, newDesign, type DesignFigures, type NewKind } from './designs-logic.ts';
+import { templateSay } from './template-say.ts';
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
 import { lengthInput } from './length-input.ts';
@@ -356,7 +357,7 @@ async function create(ed: Editor, building: string, inHouse: boolean, entries: A
   await files(ed, async (write, list) => {
     const from = list.entries.find((x) => x.file === current?.file)?.alt ?? null;
     let alt;
-    try { alt = newDesign(ed.fileDoc!.toString(), building, { ...asked, name: free(list, building, asked.title), from }); }
+    try { alt = newDesign(ed.fileDoc!.toString(), building, { ...asked, name: free(list, building, asked.title), from, say: templateSay() }); }
     catch (e) { return ed.toast(t('This design cannot be made: {n}', { n: (e as Error).message })); }
     made = await write.add(alt);
   });

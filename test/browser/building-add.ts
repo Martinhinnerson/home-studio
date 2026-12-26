@@ -129,6 +129,19 @@ try {
   await phone.locator('#building-from [data-value=template]').tap();
   await phone.waitForFunction(() => /Mall/.test(document.querySelector('#context-bar')!.textContent!));
   await phone.screenshot({ path: join(shots, 'phone-sv.png') });
+  // placed in Swedish, the template's names are Swedish (#710); undo and redo give the same text back
+  await phone.selectOption('#building-template', 'small-cottage');
+  const was = await text(phone);
+  await phone.touchscreen.tap(...await at(phone, -12, 9));
+  await phone.waitForFunction(() => (window as any).studio.ed.raw.floors.some((f: any) => f.building === 'Liten stuga'));
+  const little = (await floors(phone)).find((f) => f.building === 'Liten stuga');
+  assert.deepEqual(little.rooms.map((r: any) => r.name), ['Stugrum', 'Badrum']);
+  const placed = await text(phone);
+  await phone.click('#undo');
+  assert.equal(await text(phone), was);
+  await phone.click('#redo');
+  assert.equal(await text(phone), placed);
+  await phone.screenshot({ path: join(shots, 'phone-sv-placed.png') });
   assert.deepEqual(errors, []);
   console.log('building-add ok');
 } finally {

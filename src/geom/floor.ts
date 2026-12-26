@@ -29,7 +29,7 @@ import { doorLeaf, lookupStyle, type StyleBox, transomBoxes, windowBoxes, type D
 import { ROOM_FLOOR } from '../core/normalize.ts';
 import { bar, minusRects } from './roof-faces.ts';
 import { stairLayout } from './stair-layout.ts';
-import { minusWells, railLine } from './stairwell.ts';
+import { minusWells, onRoomFloor, railLine } from './stairwell.ts';
 import { baseSlabRects } from './base-slab.ts';
 import { butted } from './butt.ts';
 import { ARC_TOL, arcFrame, arcPoint, arcPolyline, arcStations, wallEnds } from './arc.ts';
@@ -1416,9 +1416,13 @@ class FloorBuilder {
     const step = 0.05;
     for (const r of b.rooms) {
       let n = 0;
+      const floor = onRoomFloor(this.s, r);
       for (const [x0, y0, x1, y1] of r.rects) {
         const nx = pyRound((x1 - x0) / step), ny = pyRound((y1 - y0) / step);
-        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) if (ceil(x0 + (i + 0.5) * step, y0 + (j + 0.5) * step) >= 1.9) n++;
+        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+          const x = x0 + (i + 0.5) * step, y = y0 + (j + 0.5) * step;
+          if (floor(x, y) && ceil(x, y) >= 1.9) n++;
+        }
       }
       r.area_190 = round(n * step * step, 2);
     }

@@ -260,3 +260,9 @@ test('the north arrow turns with site.geo, and only then (#406)', () => {
   expect(drawingSvg(placed, { date: DATE }).svg).toMatch(/data-north="" transform="rotate\(-90(\.0+)? /);
   expect(drawingSvg(house(), { date: DATE }).svg).toContain('<g data-north=""><circle');
 });
+
+// #711: Helvetica's WinAnsi set has no ≥, → or ′: the headroom line printed "? 1.9 m: 8.5 m²" and the electrical legend "switch ? lamp"
+test('PDF text: signs the standard font lacks are written in plain characters, never as a question mark', () => {
+  const pdf = new TextDecoder('latin1').decode(svgToPdf('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm" viewBox="0 0 100 50"><text x="10" y="10" font-size="4">≥ 1.9 m: 8.5 m² → 6′-2″</text></svg>'));
+  expect(pdf).toContain(`(>= 1.9 m: 8.5 m\\262 -> 6'-2") Tj`);
+});
