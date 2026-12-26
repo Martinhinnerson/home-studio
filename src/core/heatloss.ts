@@ -8,7 +8,8 @@
 // wall. Over the room: a heated room on the floor above covers it, an unheated one is a floor to unheated,
 // nothing is a roof (a cold attic or the roof itself; a floor under the roof has its sloped ceiling's true
 // area). On a floor with `above: closed` (#676) a heated neighbour lies over it instead of that roof, and the
-// ceiling is counted as no loss. Under it: the lowest floor is on the ground, else a heated room, an unheated room or space under
+// ceiling is counted as no loss. Under it: the lowest floor is on the ground (on a heated neighbour with
+// `below: closed`, #689, counted as no loss), else a heated room, an unheated room or space under
 // the floor's walls, or outside air (a floor over a carport). Simplifications, on purpose: roof windows and
 // dormer fronts are not counted apart, the ground is level at the site's grade, thermal bridges are left out.
 import type { BuildupLayer, Floor, House, P2, Rect, Room, Thermal } from './spec.ts';
@@ -24,6 +25,7 @@ import { areaText, imperial, volText } from './display-units.ts';
 const STEP = 0.25;
 const ON_WALL = 0.06;
 const NEIGHBOUR_NOTE = 'ceiling borders a heated neighbour (above: closed): counted as no heat loss';
+const NEIGHBOUR_BELOW_NOTE = 'floor borders a heated neighbour (below: closed): counted as no heat loss';
 /** Air's heat capacity per volume, Wh/(m³K): ventilation loss = 0.33 × n × V × ΔT. */
 export const AIR_HEAT = 0.33;
 
@@ -64,6 +66,7 @@ export interface RoomHeat {
   perArea: number;         // W/m²
   temperature?: string | null;   // its temperature sensor, for comparing with history
   neighbourCeiling?: number;     // m² of ceiling under a heated neighbour (floor `above: closed`): no loss
+  neighbourFloor?: number;       // m² of floor over a heated neighbour (floor `below: closed`): no loss
 }
 
 export interface HeatEstimate {
@@ -79,6 +82,7 @@ export interface HeatEstimate {
   byType: Record<ElementType | 'ventilation', number>;
   assumed: string[];
   neighbourCeiling?: { area: number; note: string };   // the rooms' ceilings counted as no loss, and why
+  neighbourFloor?: { area: number; note: string };     // and floors, the same way (#689)
 }
 
 export interface HeatOptions { outdoor?: number; indoor?: number; ach?: number; room?: string }
@@ -222,7 +226,7 @@ export function heatLoss(house: House, opts: HeatOptions = {}): HeatEstimate {
     for (let x = x0 + STEP / 2; x < x1; x += STEP) for (let y = y0 + STEP / 2; y < y1; y += STEP) if (g.contains([x, y])) pts.push([x, y]);
     if (!pts.length) pts.push(g.label);
     const dA = g.area / pts.length;
-    let volume = 0, neighbour = 0;
+    let volume = 0, neighbour = 0, neighbourUnder = 0;
     for (const p of pts) {
       volume += heightAt(p) * dA;
       // over it
@@ -243,6 +247,7 @@ export function heatLoss(house: House, opts: HeatOptions = {}): HeatEstimate {
       }
       // under it
       if (room.floor === null) continue;
+      if (!below && f.below === 'closed') { neighbourUnder += dA; continue; }   // a neighbour's flat, not the ground (#689)
       if (!below) { add('floor', 'ground', f.id, 'floor on the ground', 'ground_floor', dA, floorU('ground_floor')); continue; }
       const down = at(belowRooms, p);
       if (down?.heated) continue;
@@ -327,7 +332,8 @@ export function heatLoss(house: House, opts: HeatOptions = {}): HeatEstimate {
     rooms.push({ ref: info.ref, floor: f.id, key: room.key, name: room.name || room.key, indoor, deltaT: r1(dT), area: r2(g.area), volume: r2(volume), ach,
       elements, h: r2(elements.reduce((acc, e) => acc + e.u * e.area * e.factor, 0) + hv), transmission: Math.round(transmission), ventilation: Math.round(ventilation),
       watts: Math.round(watts), perArea: g.area > 0 ? r1(watts / g.area) : 0, ...(room.temperature ? { temperature: room.temperature } : {}),
-      ...(neighbour > 1e-3 ? { neighbourCeiling: r2(neighbour) } : {}) });
+      ...(neighbour > 1e-3 ? { neighbourCeiling: r2(neighbour) } : {}),
+      ...(neighbourUnder > 1e-3 ? { neighbourFloor: r2(neighbourUnder) } : {}) });
   }
 
   for (const [kind, r] of used) assumed.add(`${kind.replace('_', ' ')}: U ${r.u} W/m²K assumed (give u or layers, or heat.constructions.${kind})`);
@@ -337,12 +343,14 @@ export function heatLoss(house: House, opts: HeatOptions = {}): HeatEstimate {
   for (const r of picked) { for (const e of r.elements) byType[e.type] += e.watts; byType.ventilation += r.ventilation; }
   const area = sum('area'), watts = sum('watts');
   const neighbour = picked.reduce((acc, r) => acc + (r.neighbourCeiling ?? 0), 0);
+  const neighbourUnder = picked.reduce((acc, r) => acc + (r.neighbourFloor ?? 0), 0);
   return {
     outdoor, indoor: indoorDefault, ach: achDefault, groundFactor: gf, unheatedFactor: uf, rooms: picked, ...(opts.room ? { room: opts.room } : {}),
     unheated: infos.filter((x) => !x.heated).map((x) => ({ ref: x.ref, name: x.room.name || x.room.key, why: x.why ?? '' })),
     total: { watts, transmission: sum('transmission'), ventilation: sum('ventilation'), area: r2(area), perArea: area > 0 ? r1(watts / area) : 0, h: r2(sum('h')) },
     byType, assumed: [...assumed].sort(),
     ...(neighbour > 0 ? { neighbourCeiling: { area: r2(neighbour), note: NEIGHBOUR_NOTE } } : {}),
+    ...(neighbourUnder > 0 ? { neighbourFloor: { area: r2(neighbourUnder), note: NEIGHBOUR_BELOW_NOTE } } : {}),
   };
 }
 
@@ -368,6 +376,7 @@ export function heatText(e: HeatEstimate): string {
       out.push(`  ${(el.label + to).padEnd(34)} ${areaText(el.area, 1).padStart(10)}  U ${el.u.toFixed(2)}${el.assumed ? '*' : ' '} ${wText(el.watts).padStart(8)}  ${pct(el.watts, r.watts).padStart(4)}  ${el.ref}`);
     }
     if (r.neighbourCeiling) out.push(`  ${'ceiling to a heated neighbour'.padEnd(34)} ${areaText(r.neighbourCeiling, 1).padStart(10)}         ${wText(0).padStart(8)}`);
+    if (r.neighbourFloor) out.push(`  ${'floor to a heated neighbour'.padEnd(34)} ${areaText(r.neighbourFloor, 1).padStart(10)}         ${wText(0).padStart(8)}`);
     out.push(`  ${'ventilation'.padEnd(34)} ${`${r.ach}/h`.padStart(10)}         ${wText(r.ventilation).padStart(8)}  ${pct(r.ventilation, r.watts).padStart(4)}`);
   }
   out.push('');
@@ -376,6 +385,7 @@ export function heatText(e: HeatEstimate): string {
   const parts = (Object.entries(e.byType) as [string, number][]).filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]);
   out.push(`  ${parts.map(([k, w]) => `${k} ${wText(w)} (${pct(w, t.watts)})`).join(', ')}`);
   if (e.neighbourCeiling) out.push(`  The ${NEIGHBOUR_NOTE} (${areaText(e.neighbourCeiling.area, 1)}).`);
+  if (e.neighbourFloor) out.push(`  The ${NEIGHBOUR_BELOW_NOTE} (${areaText(e.neighbourFloor.area, 1)}).`);
   if (e.unheated.length) out.push(`Unheated: ${e.unheated.map((u) => `${u.name} (${u.ref}${u.why === 'assumed from its name' ? ', assumed from its name' : ''})`).join(', ')}`);
   if (e.assumed.length) { out.push('Assumed:'); for (const a of e.assumed) out.push(`  ${a}`); }
   return out.join('\n');

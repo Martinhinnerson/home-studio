@@ -29,7 +29,7 @@ import { balconyRailing, features, poolPads } from './site-features.ts';
 import { expandComponents } from './components.ts';
 import { kitchenProblem } from '../geom/furniture-built-in.ts';
 import { plantings } from './plantings.ts';
-import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
+import { buildingOf, mainFloors, postsOf, ramps, stackOf } from './outbuild.ts';
 import { framesOf } from './frame.ts';
 import { terrain } from './terrain.ts';
 import { pathsOf, viewsOf } from './views.ts';
@@ -362,6 +362,15 @@ function thicknessSane(t: number, where: string): number {
 function aboveOf(v: unknown, id: string): 'closed' {
   if (v !== 'closed') throw new HouseError(`floor ${id}: above must be 'closed' (a neighbour's slab lies over the floor) or left out, not ${JSON.stringify(v)}`);
   return 'closed';
+}
+function belowOf(v: unknown, id: string): 'closed' {
+  if (v !== 'closed') throw new HouseError(`floor ${id}: below must be 'closed' (a neighbour's flat lies under the floor) or left out, not ${JSON.stringify(v)}`);
+  return 'closed';
+}
+/** `below: closed` (#689) means something on the lowest floor of a building only; elsewhere it is ignored. */
+export function belowWarnings(house: Pick<House, 'floors'>): string[] {
+  return house.floors.filter((f) => f.below === 'closed' && stackOf(house.floors, f).some((o) => o.z < f.z - 0.5))
+    .map((f) => `floor ${f.id}: below: closed is for the lowest floor of a building only (another floor lies under this one): it is ignored`);
 }
 
 export function wallThicknessWarnings(house: Pick<House, 'floors'>): string[] {
@@ -1361,6 +1370,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       ceiling: fl.ceiling ?? null,
       facade,
       ...(has(fl, 'above') && fl.above !== null ? { above: aboveOf(fl.above, id) } : {}),
+      ...(has(fl, 'below') && fl.below !== null ? { below: belowOf(fl.below, id) } : {}),
       facade_from: fl.facade_from !== undefined && fl.facade_from !== null ? num(fl.facade_from, `floor ${id} facade_from`) : null,
       walls: built.map((b: [Wall, Door[]]) => b[0]),
       doors: built.flatMap((b: [Wall, Door[]]) => b[1]).map((d: Door) => d.style && (() => { const st = lookupStyle(d.style!, localStyles); return st?.kind === 'door' && st.overhead; })() ? { ...d, overhead: true as const } : d),
@@ -1590,6 +1600,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   };
   if (opts.warnings && result.site.terrain) for (const m of soilWarnings(result)) warn(m);   // soil over a door or window (#158)
   if (opts.warnings) for (const m of wallThicknessWarnings(result)) warn(m);   // implausibly thick walls (#625)
+  if (opts.warnings) for (const m of belowWarnings(result)) warn(m);
   if (opts.warnings) for (const m of buildupWarnings(result)) warn(m);   // build-up layers that do not fill the slab (#37)
   return result;
 }

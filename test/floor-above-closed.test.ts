@@ -38,6 +38,7 @@ const notCeiling = (els: HeatElement[]) => els.filter((x) => x.type !== 'roof');
 
 test('heat loss: no loss through the ceiling of the flat, everything else unchanged', () => {
   const raw = flat(), open = flat();
+  delete raw.floors[0].below; delete open.floors[0].below;   // the ceiling alone (#689 has its own below)
   delete open.floors[0].above;
   const a = loss(raw), b = loss(open);
   expect(b.byType.roof).toBeGreaterThan(0);
@@ -105,4 +106,52 @@ test('heat loss: --room for a flat still explains it, and the CLI says it in tex
   } finally { console.log = log; rmSync(dir, { recursive: true, force: true }); }
   expect(out[0]).toContain('ceiling borders a heated neighbour');
   expect(JSON.parse(out[1]).neighbourCeiling.note).toContain('counted as no heat loss');
+});
+
+// `below: closed` (#689): someone else's flat lies under it, so no heat goes through the floor to the ground.
+const notGround = (els: HeatElement[]) => els.filter((x) => x.type !== 'floor');
+
+test('below: the apartment template sets it, a bad value is refused, the key alone warns nothing', () => {
+  const raw = flat();
+  expect(raw.floors[0].below).toBe('closed');
+  expect(loadHouse(makeHouse('apartment', {})).warnings).toEqual([]);
+  raw.floors[0].below = 'open';
+  expect(() => normalize(raw)).toThrow(/below must be 'closed'/);
+});
+
+test('below: heat loss counts nothing through the floor, everything else unchanged', () => {
+  const raw = flat(), ground = flat();
+  delete ground.floors[0].below;
+  const a = loss(raw), b = loss(ground);
+  expect(b.byType.floor).toBeGreaterThan(0);
+  expect(a.byType.floor).toBe(0);
+  for (const k of ['wall', 'window', 'door', 'roof', 'ventilation'] as const) expect(a.byType[k]).toBe(b.byType[k]);
+  a.rooms.forEach((r, i) => {
+    const o = b.rooms[i];
+    expect(r.elements).toEqual(notGround(o.elements));
+    expect(r.neighbourFloor!).toBeCloseTo(o.elements.filter((x) => x.type === 'floor').reduce((s, x) => s + x.area, 0), 1);
+    expect(o.neighbourFloor).toBeUndefined();
+  });
+  expect(a.neighbourFloor!.note).toContain('floor borders a heated neighbour');
+  expect(a.assumed.some((x) => x.startsWith('ground floor'))).toBe(false);
+  expect(heatText(a)).toContain('floor to a heated neighbour');
+  expect(heatText(a)).toContain('floor borders a heated neighbour');
+  expect(b.neighbourFloor).toBeUndefined();
+  expect(heatText(b)).not.toContain('floor to a heated');
+});
+
+test('below: only on the lowest floor of a building; elsewhere a warning, and the numbers do not change', () => {
+  const upper = (key: string) => loadHouse(`house: two
+site: {ground: false, grade: 0}
+floors:
+  - {id: ground, z: 0, height: 2.5, walls: [{from: [0, 0], to: [6, 0], outer: true}], rooms: [{key: living, rects: [[0, 0, 6, 4]]}]}
+  - {id: upper, z: 2.8, height: 2.5${key}, walls: [{from: [0, 0], to: [6, 0], outer: true}], rooms: [{key: bed, rects: [[0, 0, 6, 4]]}]}
+  - {id: shed, building: Shed, z: 0, height: 2.5${key}, walls: [{from: [10, 0], to: [14, 0], outer: true}], rooms: [{key: studio, rects: [[10, 0, 14, 4]]}]}
+`);
+  const a = upper(', below: closed'), b = upper('');
+  expect(a.warnings.filter((w) => w.includes('below: closed'))).toEqual(['floor upper: below: closed is for the lowest floor of a building only (another floor lies under this one): it is ignored']);
+  expect(b.warnings.filter((w) => w.includes('below: closed'))).toEqual([]);
+  const x = heatLoss(a.house), y = heatLoss(b.house);
+  expect(x.rooms.filter((r) => r.floor !== 'shed')).toEqual(y.rooms.filter((r) => r.floor !== 'shed'));
+  expect(x.rooms.find((r) => r.floor === 'shed')!.neighbourFloor).toBeCloseTo(16, 1);   // a building's own lowest floor
 });

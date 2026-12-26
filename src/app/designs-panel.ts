@@ -5,7 +5,7 @@
 import { ROOF_PITCH_LIMIT, ROOF_TYPES } from '../core/ops/roof.ts';
 import { loadHouse } from '../core/index.ts';
 import { composeDesigns } from '../core/designs.ts';
-import { templates } from '../core/templates.ts';
+import { fittingTemplate, sizeFor, templates } from '../core/templates.ts';
 import type { House } from '../core/spec.ts';
 import { checkLimits } from '../geom/building-figures.ts';
 import { altNameFor } from '../core/adopt.ts';
@@ -14,7 +14,7 @@ import { chooseDesign } from './alternatives-panel.ts';
 import type { AltEntry, Alternatives } from './alternatives-store.ts';
 import { askConfirm, askText } from './ask-dialog.ts';
 import { designList, designsHost, designsKept, readDesigns, showDesign, shownFiles } from './designs-view.ts';
-import { buildingPrint, designBuildings, figuresOf, newDesign, type DesignFigures, type NewKind } from './designs-logic.ts';
+import { buildingPrint, buildingSize, designBuildings, houseWith as designHouse, figuresOf, newDesign, type DesignFigures, type NewKind } from './designs-logic.ts';
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
 import { lengthInput } from './length-input.ts';
@@ -258,7 +258,7 @@ async function choose(ed: Editor, e: AltEntry): Promise<void> {
 interface Asked { title: string; kind: NewKind; template?: string; params?: Record<string, number>; box?: [number, number]; height?: number; roof?: { type: string; pitch?: number } }
 
 /** A new design: its name and what it starts as. Null when cancelled. */
-function askNew(building: string, inHouse: boolean, shownTitle: string, suggested: string): Promise<Asked | null> {
+function askNew(building: string, inHouse: boolean, shownTitle: string, suggested: string, size: [number, number] | null): Promise<Asked | null> {
   return new Promise((resolve) => {
     const name = h('input', { type: 'text', 'data-new': 'name', maxlength: '80' }) as HTMLInputElement;
     name.value = suggested;
@@ -273,7 +273,7 @@ function askNew(building: string, inHouse: boolean, shownTitle: string, suggeste
     const kind = () => radios.map((l) => l.querySelector('input')!).find((r) => r.checked)!.value as NewKind;
     const all = templates().filter((x) => x.id !== 'empty' && x.id !== 'apartment');
     const template = h('select', { 'data-new': 'template' }, ...all.map((x) => h('option', { value: x.id }, t(x.name)))) as HTMLSelectElement;
-    template.value = 'cottage';
+    template.value = (size && fittingTemplate(...size)?.id) ?? 'cottage';      // one that can be made about the building's size
     const field = (id: string, label: string, value: string) => {
       const input = h('input', { type: 'text', inputmode: 'decimal', 'data-new': id }) as HTMLInputElement;
       input.value = value;
@@ -283,6 +283,19 @@ function askNew(building: string, inHouse: boolean, shownTitle: string, suggeste
     const roof = h('select', { 'data-new': 'roof' }, ...ROOF_TYPES.map((x) => h('option', { value: x }, t(x))), h('option', { value: '' }, t('No roof'))) as HTMLSelectElement;
     const pitch = field('pitch', t('Pitch (degrees)'), '30'), roofBox = h('div', { class: 'design-new-size' }, h('label', {}, t('Roof'), roof), pitch);
     roof.onchange = () => sync();
+    template.onchange = () => sync();
+    // the size fields start at the present building's size, as the choice measures it, until something is typed
+    let typed = false;
+    for (const f of [width, depth]) f.querySelector('input')!.oninput = () => { typed = true; };
+    const sizeFields = () => {
+      const box = kind() === 'box', outside = box || !!all.find((x) => x.id === template.value)?.params.some((p) => p.outside);
+      width.firstChild!.textContent = outside ? t('Width, outside') : t('Width');
+      depth.firstChild!.textContent = outside ? t('Depth, outside') : t('Depth');
+      if (typed) return;
+      const at = !size ? null : box ? { width: size[0], depth: size[1] } : sizeFor(template.value, ...size);
+      width.querySelector('input')!.value = length(at?.width ?? 6);
+      depth.querySelector('input')!.value = length(at?.depth ?? 6);
+    };
     const templateBox = h('div', { class: 'design-new-size' }, h('label', {}, t('Template'), template));
     const sizes = h('div', { class: 'design-new-size' }, width, depth, height);
     const alert = h('p', { role: 'alert', class: 'err' });
@@ -291,6 +304,7 @@ function askNew(building: string, inHouse: boolean, shownTitle: string, suggeste
       sizes.hidden = kind() !== 'template' && kind() !== 'box';
       height.hidden = roofBox.hidden = kind() !== 'box';
       pitch.hidden = !roof.value || roof.value === 'flat';
+      sizeFields();
     };
     let result: Asked | null = null;
     const cancel = button(t('Cancel'), 'cancel', () => dialog.close());
@@ -335,7 +349,8 @@ async function create(ed: Editor, building: string, inHouse: boolean, entries: A
   const current = entries.find((e) => e.file === shownFiles(ed)[building]);
   let n = entries.length + 1;
   while (entries.some((e) => altTitle(e.alt) === t('Design {n}', { n }))) n++;
-  const asked = await askNew(building, inHouse || !!current, current ? altTitle(current.alt) : t('Present'), t('Design {n}', { n }));
+  const shown = designHouse(ed.fileDoc!.toString(), current?.alt ?? null);
+  const asked = await askNew(building, inHouse || !!current, current ? altTitle(current.alt) : t('Present'), t('Design {n}', { n }), shown && buildingSize(shown, building));
   if (!asked) return;
   let made: AltEntry | null = null;
   await files(ed, async (write, list) => {

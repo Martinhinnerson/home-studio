@@ -240,6 +240,14 @@ try {
   await page.click(`${section('Cottage 2')} [data-act=new]`);
   await page.fill('[data-new=name]', 'Small one');
   await page.click('.design-dialog input[value=template]');
+  // a small building (4.3 × 4.3 m outside) is offered the small cottage, at its least depth (#696)
+  assert.equal(await page.inputValue('[data-new=template]'), 'small-cottage');
+  assert.deepEqual([await page.inputValue('[data-new=width]'), await page.inputValue('[data-new=depth]')].map((v) => parseFloat(v.replace(',', '.'))), [4.3, 4.5]);
+  assert.match((await page.textContent('.design-dialog'))!, /Width, outside[\s\S]*Depth, outside/);
+  // the cottage is measured on its centre lines, and its fields say so
+  await page.selectOption('[data-new=template]', 'cottage');
+  assert.doesNotMatch((await page.textContent('.design-dialog'))!, /, outside/);
+  await page.selectOption('[data-new=template]', 'small-cottage');
   await shot(page, 'new-design-1440');
   await page.click('.design-dialog [data-act=create]');
   await page.waitForSelector(`${section('Cottage 2')} li.shown[data-design="cottage-2-small-one"]`);

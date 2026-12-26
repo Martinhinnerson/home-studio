@@ -14,6 +14,7 @@ W, W/m² and each element's share; then the whole house (W, W/m², W/K) and whic
 U-values: an element's u, layers or construction, the floor's buildup, heat.constructions by kind, else a default
 (marked *). Settings: the house file's heat: section (docs/format.md, Heat loss).
 A floor with above: closed has a heated neighbour over it: that ceiling is counted as no loss, and the output says so.
+A lowest floor with below: closed has one under it: that floor is counted as no loss, the same way.
   --room R       only this room (floor/key, key or name)
   --outdoor T    design outdoor temperature, °C (default heat.outdoor, else -18); "0F" for °F
   --indoor T     indoor temperature for every heated room, °C (default heat.indoor or per room, else 21)

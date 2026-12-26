@@ -9,7 +9,7 @@ import { boxOf, buildingParams, buildingTemplates, drawnCommand, fileName, freeN
 import type { Editor } from './editor.ts';
 import { inlineError } from './controls.ts';
 import { t } from './i18n.ts';
-import { PARAM_LABEL, readParam, TEMPLATE_TEXT } from './new-house.ts';
+import { errorText, paramLabel, readParam, TEMPLATE_TEXT } from './new-house.ts';
 import { optionBar } from './option-bar.ts';
 import { DRAW, polyline } from './overlay.ts';
 import { siteBuildings } from './site-building.ts';
@@ -69,7 +69,7 @@ export class BuildingTool extends Tool {
           error.set(r.ok ? '' : r.message);
           if (r.ok) { (this.typed[this.template] ??= {})[p.name] = input.value; this.load(); }
         };
-        label.append(PARAM_LABEL[p.name] ?? p.label, ' ', input, ...(p.unit === 'm' && fieldUnit() ? [' ' + fieldUnit()] : []), error.el);
+        label.append(paramLabel(p), ' ', input, ...(p.unit === 'm' && fieldUnit() ? [' ' + fieldUnit()] : []), error.el);
         el.append(label);
       }
     }
@@ -112,7 +112,7 @@ export class BuildingTool extends Tool {
     const s = this.source();
     this.shape = null;
     if (s) try { this.shape = readShape(s, t('This house file has no walls to place.')); this.ov.clearNote(); } catch (e) {
-      this.ov.note(t('That cannot be placed: {why}', { why: (e as Error).message }), 'error', 8000);
+      this.ov.note(t('That cannot be placed: {why}', { why: errorText((e as Error).message) }), 'error', 8000);
       if (s.kind === 'file') this.file = null;
     }
     this.ghost();

@@ -1,5 +1,5 @@
 // House templates (N5, #308): a new user starts from a villa, a two-storey house, a house on a hillside, an
-// apartment, a cottage, a house with a garage or an empty plot, sized by a few parameters, instead of from nothing.
+// apartment, a cottage, a small one-room cottage, a house with a garage or an empty plot, sized by a few parameters, instead of from nothing.
 // `templates()` lists them with their parameters (defaults and ranges, for a form or the CLI); `makeHouse(id, params)`
 // writes a commented house file: outer walls with windows, rooms laid out round a corridor with a door each, a U stair
 // in the hall when there is more than one storey, a roof, a plot with a path, a terrace and a few trees.
@@ -9,6 +9,7 @@
 
 import { flowString } from './document.ts';
 import { migrateRoofLevel } from '../migrate/roof-level.ts';
+import { SMALL_COTTAGE, SMALL_WALL, smallCottageLayout } from './template-small-cottage.ts';
 
 export interface TemplateParam {
   name: string;
@@ -19,6 +20,8 @@ export interface TemplateParam {
   default: number | string;
   min?: number;
   max?: number;
+  /** a length measured outside the outer walls (else wall centre lines) */
+  outside?: boolean;
   /** a sensible step for a form's spinner */
   step?: number;
   choices?: string[];
@@ -67,6 +70,8 @@ interface Def {
   style: Style;
   hillside?: boolean;
   garage?: boolean;
+  /** one room and a bathroom (template-small-cottage.ts): its own sizes, one storey, a gable roof, no bedrooms */
+  small?: boolean;
 }
 
 const FRAME_DARK = { frame: { color: '#2b2e31', name: 'Window frame', rough: 0.5 } };
@@ -87,6 +92,10 @@ const DEFS: Def[] = [
     style: { look: 'light render outside, a glass balcony railing', facade: 'render', roof: 'roof_seam', materials: { render: { color: '#e6e2da' } } } },
   { id: 'cottage', name: 'Cottage', kind: 'house', description: 'A small red cottage with white frames under a steep tiled roof.',
     defaults: { width: 9, depth: 7.2, storeys: 1, storey_height: 2.4, roof: 'gable', pitch: 45, bedrooms: 2, plot_width: 26, plot_depth: 24 },
+    style: { look: 'red-painted boards, white frames and a dark tiled roof', facade: 'cottage_red', roof: 'roof_tiles',
+      materials: { cottage_red: { name: 'Red paint', like: 'boards', color: '#8e2c22' }, frame: { color: '#f4f2ee', name: 'Window frame' }, roof_tiles: { color: '#3d3a38' } } } },
+  { id: 'small-cottage', name: 'Small cottage', kind: 'house', small: true, description: 'One room with a kitchenette and a bathroom under a low tiled gable roof.',
+    defaults: { width: 4.5, depth: 5.5, storey_height: 2.4, pitch: 22, plot_width: 18, plot_depth: 18 },
     style: { look: 'red-painted boards, white frames and a dark tiled roof', facade: 'cottage_red', roof: 'roof_tiles',
       materials: { cottage_red: { name: 'Red paint', like: 'boards', color: '#8e2c22' }, frame: { color: '#f4f2ee', name: 'Window frame' }, roof_tiles: { color: '#3d3a38' } } } },
   { id: 'garage', name: 'House with garage', kind: 'house', garage: true, description: 'A one-storey house with a detached garage beside it and a driveway to the street.',
@@ -113,6 +122,16 @@ const P = {
 
 function paramsOf(d: Def): TemplateParam[] {
   const v = d.defaults, out: TemplateParam[] = [];
+  if (d.small) {
+    const { width, depth } = SMALL_COTTAGE, small = `; width x depth is at most ${SMALL_COTTAGE.areaMax} m²`;
+    return [
+      { ...P.width(v.width!), ...width, label: 'Width, outside', outside: true, help: `the outside of the walls, east to west${small}` },
+      { ...P.depth(v.depth!), ...depth, label: 'Depth, outside', outside: true, help: `the outside of the walls, south to north${small}` },
+      { ...P.storey_height(v.storey_height), min: 2.2, max: 2.8, help: 'floor to ceiling (the wall height)' },
+      { ...P.pitch(v.pitch!), min: 10, max: 45, help: 'degrees' },
+      P.plot_width(v.plot_width!), P.plot_depth(v.plot_depth!),
+    ];
+  }
   if (d.kind !== 'empty') out.push(P.width(v.width!), P.depth(v.depth!));
   if (d.kind === 'house') out.push(P.storeys(v.storeys!));
   out.push(P.storey_height(v.storey_height));
@@ -127,6 +146,33 @@ function paramsOf(d: Def): TemplateParam[] {
 /** The templates, in the order to offer them, with their parameters. */
 export function templates(): TemplateInfo[] {
   return DEFS.map((d) => ({ id: d.id, name: d.name, description: d.description, params: paramsOf(d) }));
+}
+
+/** The other templates' outer walls: their width and depth are the centre lines of these. */
+const OUTER_WALL = 0.3;
+
+/** The width and depth to ask a template for, to stand where a building of this OUTSIDE size stands; null when it
+ *  cannot be made about that size. A template measured outside takes a side shorter or longer than its range at the
+ *  range's end. */
+export function sizeFor(id: string, width: number, depth: number): { width: number; depth: number } | null {
+  const def = DEFS.find((d) => d.id === id);
+  if (!def || def.kind === 'empty') return null;
+  const [pw, pd] = paramsOf(def);
+  if (def.small) {
+    const at = { width: clamp(width, pw!.min!, pw!.max!), depth: clamp(depth, pd!.min!, pd!.max!) };
+    return at.width * at.depth <= SMALL_COTTAGE.areaMax + 1e-9 ? at : null;
+  }
+  const at = { width: r2(width - OUTER_WALL), depth: r2(depth - OUTER_WALL) };
+  return at.width >= pw!.min! && at.width <= pw!.max! && at.depth >= pd!.min! && at.depth <= pd!.max! ? at : null;
+}
+
+/** Which template to offer for a building of this outside size: the small cottage when the building is small, else
+ *  the cottage; with the width and depth to ask it for. Null when neither can be made about that size. */
+export function fittingTemplate(width: number, depth: number): { id: 'small-cottage' | 'cottage'; width: number; depth: number } | null {
+  const small = width <= SMALL_COTTAGE.width.max && depth <= SMALL_COTTAGE.depth.max ? sizeFor('small-cottage', width, depth) : null;
+  if (small) return { id: 'small-cottage', ...small };
+  const big = sizeFor('cottage', width, depth);
+  return big && { id: 'cottage', ...big };
 }
 
 /** The parameters with defaults filled in; numbers given as text ("10", "2.7 m") are read; out of range is an error. */
@@ -188,10 +234,10 @@ function partition(cells: Cell[], W: number): Cell[] {
   return cells;
 }
 
-interface Opening { type: 'window' | 'door' | 'open'; offset: number; width: number; sill?: number; head?: number; style?: string; door?: Record<string, unknown>; id: string }
-interface Wall { id: string; from: [number, number]; to: [number, number]; outer?: boolean; openings: Opening[]; comment?: string }
-interface RoomOut { key: string; name: string; rects: Rect[]; floor: string }
-interface FloorOut {
+export interface Opening { type: 'window' | 'door' | 'open'; offset: number; width: number; sill?: number; head?: number; style?: string; door?: Record<string, unknown>; id: string }
+export interface Wall { id: string; from: [number, number]; to: [number, number]; outer?: boolean; openings: Opening[]; comment?: string }
+export interface RoomOut { key: string; name: string; rects: Rect[]; floor: string }
+export interface FloorOut {
   id: string; name: string; z: number; height: number; facade: string | false; building?: string; walls: Wall[]; rooms: RoomOut[];
   stairs: Record<string, unknown>[]; balconies: Record<string, unknown>[]; furniture: { comment?: string; item: Record<string, unknown> }[];
   extra?: Record<string, unknown>;
@@ -528,6 +574,32 @@ const STOREY_NAMES = ['Ground floor', 'Upper floor', 'Top floor'];
 const STOREY_IDS = ['ground', 'upper', 'top'];
 const STOREY_PRE = ['g', 'u', 't'];
 
+/** The small cottage's house file: one floor, its gable roof along the longer side, a path and two trees. */
+function smallCottage(def: Def, v: TemplateValues, name: string, head: string[]): MadeHouse {
+  const W = Number(v.width), D = Number(v.depth), h = Number(v.storey_height), notes: string[] = [];
+  if (W * D > SMALL_COTTAGE.areaMax + 1e-9) throw new TemplateError(`${def.id}: at most ${SMALL_COTTAGE.areaMax} m² outside the walls (got ${W} × ${D} m); use the cottage template for a bigger house`);
+  const cw = r2(W - SMALL_WALL), cd = r2(D - SMALL_WALL);        // the outer walls' centre lines
+  const { doorX, ...lay } = smallCottageLayout(cw, cd);
+  let PW = Number(v.plot_width), PD = Number(v.plot_depth);
+  const needW = r2(W + 8), needD = r2(D + 10);
+  if (PW < needW) { notes.push(`plot width raised from ${PW} m to ${needW} m to fit the house`); PW = needW; }
+  if (PD < needD) { notes.push(`plot depth raised from ${PD} m to ${needD} m to fit the house`); PD = needD; }
+  const x0 = r2(-(PW - cw) / 2), x1 = r2(x0 + PW), y1 = r2(cd + clamp((PD - D) * 0.35, 4, 8)), y0 = r2(y1 - PD);
+  const roof = { name: 'Roof', type: 'gable', ridge: W > D ? 'x' : 'y', pitch: Number(v.pitch), overhang: 0.3, material: def.style.roof };
+  const site = ['site:', `  grade: ${GRADE}                  # the garden lies 30 cm under the floor`, `  plot: ${f([x0, y0, x1, y1])}`, '  ground: lawn',
+    '  roofs:', `    - ${f(roof)}`, '  outdoor:',
+    '    # the path from the front door, two trees',
+    `    - ${f({ type: 'paving', rect: [r2(doorX - 0.5), r2(cd + SMALL_WALL / 2), r2(doorX + 0.5), y1], material: 'slabs', name: 'Path' })}`,
+    `    - ${f({ type: 'tree', at: [r2(x0 + 2), r2(y0 + 3)], r: 1.4, trunk: 1.6, name: 'Tree' })}`,
+    `    - ${f({ type: 'tree', shape: 'birch', at: [r2(x1 - 2), r2(y0 + 3)], r: 1.1, name: 'Birch' })}`];
+  const floor: FloorOut = { id: 'ground', name: 'Ground floor', z: 0, height: h, facade: def.style.facade, stairs: [], balconies: [], extra: { outer_wall: SMALL_WALL, wall: 0.1 }, ...lay };   // on the floor, so they come along on import
+  const lines = [...head, `# ${W} × ${D} m outside the walls, one room and a bathroom, ${h} m high, a gable roof at ${v.pitch}°.`,
+    `house: ${q(name)}`, '', 'defaults: {outer_wall: 0.2, wall: 0.1}', '',
+    `# the look: ${def.style.look}`, 'materials:', ...Object.entries(def.style.materials).map(([k, m]) => `  ${k}: ${f(m)}`), '',
+    ...site, '', 'floors:', ...floorText(floor), ''];
+  return { text: migrateRoofLevel(lines.join('\n').replace(/\n+$/, '\n')).text, params: v, notes };
+}
+
 /** makeHouse with what it decided: the parameters used and notes on what was changed to make them fit. */
 export function planHouse(id: string, given: Record<string, unknown> = {}, opts: { name?: string } = {}): MadeHouse {
   const v = templateValues(id, given), def = DEFS.find((d) => d.id === id)!, notes: string[] = [];
@@ -545,6 +617,8 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
       'floors:', '  - id: ground', '    name: Ground floor', '    z: 0', `    height: ${r2(Number(v.storey_height))}`, '');
     return { text: lines.join('\n'), params: v, notes };
   }
+
+  if (def.small) return smallCottage(def, v, name, head);
 
   const apartment = def.kind === 'apartment';
   const W = Number(v.width), h = Number(v.storey_height), storeys = apartment ? 1 : Number(v.storeys), want = Number(v.bedrooms);
@@ -565,8 +639,8 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
     // a balcony off the living room
     const bx0 = r2(living.x0 + half(living.x0 === 0) + 0.1), bx1 = r2(Math.min(living.x1 - HI - 0.1, bx0 + 4.0));
     ground.balconies.push({ rect: [bx0, -1.6, bx1, -HO], against: 'n' });
-    ground.extra = { ...ground.extra, above: 'closed' };   // a neighbour's slab lies over the flat (#629)
-    site.push('# a flat: no garden and no roof (the floor above is a neighbour\'s)', 'site:', '  ground: false');
+    ground.extra = { ...ground.extra, above: 'closed', below: 'closed' };   // neighbours' flats lie over and under it (#629, #689)
+    site.push('# a flat: no garden and no roof (the floors above and below are neighbours\')', 'site:', '  ground: false');
   } else {
     let PW = Number(v.plot_width), PD = Number(v.plot_depth);
     const cars = Number(v.cars ?? 1), gw = cars === 2 ? 6.4 : 3.8, gd = 6.2, gap = 2.5;

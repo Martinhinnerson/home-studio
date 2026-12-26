@@ -638,6 +638,11 @@
       "enum": ["closed"],
       "description": "closed: a slab that belongs to someone else (a neighbour's flat) lies over this floor, so it is covered, never open to the sky"
      },
+     "below": {
+      "type": "string",
+      "enum": ["closed"],
+      "description": "closed, on the lowest floor of a building only: someone else's flat lies under this floor, so no heat is lost through it to the ground"
+     },
      "facade_from": {
       "type": "number",
       "description": "metres above the floor where the façade starts (a basement under the garden: plain wall below it)"

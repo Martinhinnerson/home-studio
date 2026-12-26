@@ -2,7 +2,7 @@
 // questions and a plan that redraws as they are answered. Built in the page, so it works in the static demo.
 // A template is one house file and nothing else; main.ts opens it exactly like the empty house.
 
-import { displayUnits, fieldUnit, showLength, saidIn } from '../core/display-units.ts';
+import { displayUnits, fieldUnit, showArea, showLength, saidIn } from '../core/display-units.ts';
 import { HouseDocument } from '../core/document.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import type { House } from '../core/spec.ts';
@@ -27,6 +27,7 @@ export const TEMPLATE_TEXT: Record<string, [name: string, description: string]> 
   hillside: [t('Hillside house'), t('A two-storey house on a level pad cut into a slope that rises to the north, under a low shed roof.')],
   apartment: [t('Apartment'), t('One flat on one floor with a balcony; no garden and no roof.')],
   cottage: [t('Cottage'), t('A small red cottage with white frames under a steep tiled roof.')],
+  'small-cottage': [t('Small cottage'), t('One room with a kitchenette and a bathroom under a low tiled gable roof.')],
   garage: [t('House with garage'), t('A one-storey house with a detached garage beside it and a driveway to the street.')],
   empty: [t('Empty plot'), t('A plot of lawn with nothing on it: draw the house yourself.')],
 };
@@ -36,6 +37,9 @@ export const PARAM_LABEL: Record<string, string> = {
   pitch: t('Roof pitch'), bedrooms: t('Bedrooms'), plot_width: t('Plot width'), plot_depth: t('Plot depth'),
   slope: t('Slope'), cars: t('Garage cars'),
 };
+
+/** What a parameter's field is called: a size measured outside the walls says so. */
+export const paramLabel = (p: TemplateParam): string => (p.outside ? (p.name === 'width' ? t('Width, outside') : t('Depth, outside')) : PARAM_LABEL[p.name] ?? p.label);
 
 const CHOICE: Record<string, string> = { gable: t('gable'), hip: t('hip'), shed: t('shed'), flat: t('flat') };
 
@@ -90,6 +94,12 @@ export function noteText(note: string): string | null {
     return raised(t('The plot depth was raised from {from} m to {to} m to fit the house.', vars), vars);
   }
   return null;
+}
+
+/** A template's refusal in the editor's language, where there is a translation. */
+export function errorText(message: string): string {
+  const m = /^small-cottage: at most (\S+) m² /.exec(message);
+  return m ? t('A small cottage is at most {area} outside the walls. Make it narrower or shallower, or use the Cottage template.', { area: showArea(Number(m[1]), (a) => `${a} m²`) }) : message;
 }
 
 const picture = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -181,7 +191,7 @@ export function newHouseDialog(emptyText: (name: string) => string, create: (tex
     } catch (e) {
       text = '';
       dialog.classList.add('stale');
-      alert.textContent = e instanceof TemplateError ? e.message : t('Could not make the house: {n}', { n: (e as Error).message });
+      alert.textContent = e instanceof TemplateError ? errorText(e.message) : t('Could not make the house: {n}', { n: (e as Error).message });
     }
   }
 
@@ -202,7 +212,7 @@ export function newHouseDialog(emptyText: (name: string) => string, create: (tex
   const later = () => { clearTimeout(timer); text = ''; timer = setTimeout(update, 350); };
 
   function field(p: TemplateParam, value: string): HTMLElement {
-    const label = PARAM_LABEL[p.name] ?? p.label;
+    const label = paramLabel(p);
     let input: HTMLInputElement | HTMLSelectElement;
     if (p.type === 'choice') {
       input = h('select', { name: p.name }, ...p.choices!.map((c) => h('option', { value: c }, CHOICE[c] ?? c))) as HTMLSelectElement;

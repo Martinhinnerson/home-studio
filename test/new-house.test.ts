@@ -2,7 +2,7 @@
 // parameter's limits, and says every note of the layout in the editor's words.
 
 import { expect, test } from 'bun:test';
-import { PARAM_LABEL, TEMPLATE_TEXT, noteText, readParam } from '../src/app/new-house.ts';
+import { paramLabel, TEMPLATE_TEXT, noteText, readParam } from '../src/app/new-house.ts';
 import { planHouse, templates } from '../src/core/templates.ts';
 
 const param = (id: string, name: string) => templates().find((x) => x.id === id)!.params.find((p) => p.name === name)!;
@@ -10,7 +10,7 @@ const param = (id: string, name: string) => templates().find((x) => x.id === id)
 test('every template and parameter has its own words', () => {
   for (const x of templates()) {
     expect(TEMPLATE_TEXT[x.id]).toEqual([x.name, x.description]);
-    for (const p of x.params) expect(PARAM_LABEL[p.name]).toBe(p.label);
+    for (const p of x.params) expect(paramLabel(p)).toBe(p.label);
   }
 });
 

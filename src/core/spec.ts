@@ -257,6 +257,8 @@ export interface Floor {
   facade_from?: number | null;
   /** `above: closed` (#629): a slab that belongs to someone else lies over this floor (a flat), so it is never open to the sky. */
   above?: 'closed';
+  /** `below: closed` (#689), on the lowest floor of a building: someone else's flat lies under it, so no heat goes to the ground. */
+  below?: 'closed';
   walls: Wall[];
   doors: Door[];
   rooms: Room[];

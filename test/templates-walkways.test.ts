@@ -13,7 +13,10 @@ const nominal = (t: string) => CATALOGUE.find((c) => c.type === t)?.size;
 for (const t of templates()) {
   if (t.id === 'empty') continue;
   const ends = (k: 'min' | 'max') => Object.fromEntries(t.params.filter((p) => ['width', 'depth', 'storeys'].includes(p.name)).map((p) => [p.name, p[k]]));
-  const cases: Record<string, unknown>[] = [{}, ends('min'), ends('max'), ...(t.params.some((p) => p.name === 'storeys') ? [{ storeys: 3 }] : []), { bedrooms: 4 }];
+  // the small cottage has an area limit: its two longest shapes instead of both sides at their ends
+  const largest = t.id === 'small-cottage' ? [{ width: 5, depth: 8 }, { width: 8, depth: 5 }] : [ends('max')];
+  const cases: Record<string, unknown>[] = [{}, ends('min'), ...largest, ...(t.params.some((p) => p.name === 'storeys') ? [{ storeys: 3 }] : []),
+    ...(t.params.some((p) => p.name === 'bedrooms') ? [{ bedrooms: 4 }] : [])];
   for (const params of cases) {
     test(`${t.id} ${JSON.stringify(params)}: no blocked doors or walkways`, () => {
       const { house } = loadHouse(planHouse(t.id, params).text);

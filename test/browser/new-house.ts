@@ -36,7 +36,7 @@ const fromMenu = async (page: Page) => {
   await page.click('#menu-new');
   await page.waitForSelector(`${DIALOG}[open]`);
 };
-const card = (page: Page, name: string) => page.locator(`${DIALOG} .nh-card`, { hasText: name }).click();
+const card = (page: Page, name: string) => page.locator(`${DIALOG} .nh-card`).filter({ has: page.getByText(name, { exact: true }) }).click();
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -184,12 +184,26 @@ try {
   assert.equal(ask.asked.length, 2);
   assert.equal((await raw(page)).house, 'New house');
 
+  // the small cottage (#696): its plan, and the area limit said in words
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await fromMenu(page);
+  await card(page, 'Small cottage');
+  await shot(page, '10-small-cottage-1440');
+  await page.locator(`${DIALOG} [name=width]`).fill('8');
+  await page.locator(`${DIALOG} [name=depth]`).fill('8');
+  await page.waitForFunction(() => /at most 40/.test(document.querySelector('.new-house-dialog form > [role=alert]')!.textContent!));
+  await shot(page, '11-small-cottage-too-big-1440');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await closed(page);
+
   // a phone: one column, nothing wider than the screen, Create always in reach
   await page.setViewportSize({ width: 390, height: 740 });
   await start(page);
   await page.click('#new-house');
   await page.waitForSelector(`${DIALOG}[open]`);
   await shot(page, '07-phone-empty');
+  await card(page, 'Small cottage');
+  await shot(page, '12-phone-small-cottage');
   await card(page, 'Hillside house');
   const fits = () => page.evaluate(() => {
     const d = document.querySelector('.new-house-dialog')!, body = d.querySelector('.nh-body')!;
