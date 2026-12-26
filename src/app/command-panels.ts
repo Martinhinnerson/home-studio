@@ -2,6 +2,7 @@
 // Saved views, the Studies list's rows, and the House tab's sections. Each opens the place
 // and presses or focuses the control that is there; nothing is done a second way. Names to search by: command-list.ts.
 import type { AddCommand, CommandDeps } from './command-list.ts';
+import { startLineUp } from './align-map.ts';
 import { openFind } from './find.ts';
 import { studiesOf } from './studies.ts';
 import { viewsOf } from '../core/views.ts';
@@ -125,6 +126,8 @@ export function panelCommands(deps: CommandDeps, add: AddCommand): void {
   }
   // Around it in Show (#743), where the house's place on the map is asked for too
   add('map', t('View'), t('Map and neighbours'), () => { openShow(); return reveal(() => one('#around-menu'), 'input:not(:disabled), button'); }, { needs: ed.vp.mode === 'plan' && !ed.vp.site ? three : {} });
+
+  add('line-up', t('House'), t('Line up with the map'), () => startLineUp(ed), { reason: noHouse });      // it goes where it needs to, or to Place on the map first (#763)
 
   // --- Saved views ---
   const film = (sel: string, press: boolean) => () => {

@@ -13,6 +13,8 @@ import { cogHeader, readWindow } from '../src/io/cog-window.ts';
 import { copernicusTile, copernicusTiles, copernicusUrl, stacTiles } from '../src/io/elevation-sources.ts';
 import { parseGeoTiff } from '../src/io/terrain-tiff.ts';
 import { runGeo } from '../src/cli/geo.ts';
+import { editHouse } from '../src/cli/edit.ts';
+import { createHash } from 'node:crypto';
 
 const G: SiteGeo = { lat: 59.32507, lon: 18.07078, north: 0, anchor: [0, 0] };
 const USER = 'test-user', PASS = 'not-a-real-password-9c1e';
@@ -109,6 +111,7 @@ beforeAll(() => {
 });
 afterAll(() => { server.stop(true); if (oldConf === undefined) delete process.env.HOME_STUDIO_CONFIG; else process.env.HOME_STUDIO_CONFIG = oldConf; });
 
+const revisionOf = (text: string) => createHash('sha256').update(text).digest('base64url');
 const account = (on: boolean) => writeFileSync(join(conf, 'lantmateriet.json'), on ? JSON.stringify({ username: USER, password: PASS }) : '{}');
 const house = () => {
   const dir = mkdtempSync(join(tmpdir(), 'geo-heights-')), f = join(dir, 'h.yaml');
@@ -207,6 +210,25 @@ describe('cli against fake services', () => {
     // again needs --replace
     expect((await geo([f, 'fetch-heights', '--endpoint', `${base}/stac`, '--radius', '60', '--write'])).err).toContain('--replace');
   });
+
+  test('the operation it says is the same as --write: replayed on the house as it was, the same file', async () => {
+    account(true);
+    const { dir, f } = house(), before = readFileSync(f, 'utf8');
+    for (const flags of [[], ['--datum', '20.3'], ['--zero', '20.3']]) {
+      writeFileSync(f, before);
+      const w = await geo([f, 'fetch-heights', '--endpoint', `${base}/stac`, '--radius', '60', ...flags, '--write']);
+      expect(w.code).toBe(0);
+      const { operation, terrain } = JSON.parse(w.out), written = readFileSync(f, 'utf8');
+      expect(operation).toMatchObject({ op: 'terrain.import', file: 'h.heights.tif', by: 'geo' });
+      writeFileSync(join(dir, 'again.yaml'), before);
+      const r = await editHouse({ file: join(dir, 'again.yaml'), expected: revisionOf(before), write: true, batch: async () => [operation] });
+      expect(readFileSync(join(dir, 'again.yaml'), 'utf8')).toBe(written);
+      expect(r.changes[0]).toMatchObject({ op: 'terrain.import', garden_height: terrain.datum, lines: terrain.summary.lines, points: terrain.summary.points });
+    }
+    // the house keeps its zero: the next fetch needs no --datum
+    const next = await geo([f, 'fetch-heights', '--endpoint', `${base}/stac`, '--radius', '60', '--replace']);
+    expect(JSON.parse(next.out).terrain).toMatchObject({ zero: 20.3, zeroFrom: 'site.datum' });
+  }, 30000);
 
   test('a refusal or a failure never repeats what was sent', async () => {
     account(true);

@@ -18,7 +18,7 @@ export interface ShowHost extends Going {
   /** Something is being drawn or dragged. */
   busy: () => boolean;
   /** What the rows need to know beyond the viewport. */
-  state: () => Pick<ShowState, 'hasRoof' | 'placed' | 'hasNeighbours' | 'christmas' | 'plain'>;
+  state: () => Pick<ShowState, 'hasRoof' | 'placed' | 'hasNeighbours' | 'christmas' | 'liningUp' | 'plain'>;
   /** To House ▸ Place on map. */
   place: () => void;
   walk: () => string;         // why Walk cannot be used now, or ''

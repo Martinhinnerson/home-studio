@@ -191,3 +191,50 @@ export function riseAt(site: Site, x: number, y: number): number | null {
   const g = site.terrain ? solveTerrain(site) : null;
   return g ? groundAt(g, x, y) - site.grade : null;
 }
+
+// What was draped in the last builds, by the ground it lies on (#777). A lawn or a path is built flat and then cut
+// along every cell of the ground it crosses; an edit elsewhere builds the very same flat mesh again. Taken from here
+// only when the flat mesh is the same number for number, with the same way of lifting it.
+interface Draped { how: string; src: { material: string; pos: number[]; nrm: number[] }[]; out: { pos: number[]; nrm: number[] }[] }
+const drapedOn = new WeakMap<TerrainGrid, Map<string, Draped[]>>();
+/** How often a mesh was draped and how often the last build's was taken (test/perf-work.test.ts). */
+export const drapeWork = { made: 0, kept: 0, off: false };       // off: nothing is taken from an earlier build (tests)
+const sameNumbers = (a: number[], b: number[]) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+
+/** drape(), from the last build's when `src` and the ground are the same. `how` names what `lift` does with
+ *  everything it depends on besides the ground (the same name, the same lift). */
+export function drapeKept(dst: Mesh, src: Mesh, g: TerrainGrid, how: string, lift: (x: number, y: number, z: number) => number, smooth = false): void {
+  if (drapeWork.off) return drape(dst, src, g, lift, smooth);
+  const groups = [...src.groups.values()];
+  const said = groups.map((grp) => JSON.stringify(grp.material));
+  let sum = 0;
+  for (const grp of groups) for (let i = 0; i < grp.pos.length; i += 7) sum = (sum * 31 + grp.pos[i] * 1000) % 2147483647;
+  const key = `${how}|${smooth}|${groups.map((grp, i) => `${said[i]}:${grp.pos.length}`).join()}|${sum}`;
+  let by = drapedOn.get(g);
+  if (!by) drapedOn.set(g, (by = new Map()));
+  let list = by.get(key);
+  let hit = list?.find((d) => d.src.length === groups.length && d.src.every((x, i) => x.material === said[i] && sameNumbers(x.pos, groups[i].pos) && sameNumbers(x.nrm, groups[i].nrm)));
+  if (hit) drapeWork.kept++;
+  else {
+    drapeWork.made++;
+    const out: Draped['out'] = [];
+    for (const grp of groups) {
+      const one = new Mesh(), part = new Mesh();
+      one.groups.set(grp.material, grp);
+      drape(part, one, g, lift, smooth);
+      const made = part.groups.get(grp.material);
+      out.push({ pos: made?.pos ?? [], nrm: made?.nrm ?? [] });
+    }
+    hit = { how, src: groups.map((grp, i) => ({ material: said[i], pos: grp.pos.slice(), nrm: grp.nrm.slice() })), out };
+    if (!list) by.set(key, (list = []));
+    list.push(hit);
+    if (by.size > 200) by.delete(by.keys().next().value!);
+  }
+  groups.forEach((grp, i) => {
+    const o = hit!.out[i];
+    if (!o.pos.length) return;
+    let to = dst.groups.get(grp.material);
+    if (!to) dst.groups.set(grp.material, (to = { material: grp.material, pos: [], nrm: [] }));
+    for (let k = 0; k < o.pos.length; k++) { to.pos.push(o.pos[k]); to.nrm.push(o.nrm[k]); }
+  });
+}

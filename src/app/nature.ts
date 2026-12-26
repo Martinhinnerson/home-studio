@@ -342,6 +342,8 @@ export class Nature {
     root.add(this.apron);
   }
 
+  private laid = '';
+
   /** After a build: patch what is new, measure the shore, lay the apron. */
   rebuild(model: THREE.Object3D, root: THREE.Object3D): void {
     root.updateMatrixWorld(true);
@@ -350,6 +352,9 @@ export class Nature {
     let plate: THREE.Mesh | null = null, plateArea = 0;
     const bank = new Set<THREE.Mesh>();
     const box = new THREE.Box3();
+    // what the shore and the apron are made from: the water, the lawns and the ground
+    const from: { mesh: THREE.Mesh; feature: string | undefined; plot: boolean }[] = [];
+    let same = toRoot.elements.join(), rest = '', plotted = false;
     model.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -364,17 +369,31 @@ export class Nature {
         else if (role === 'ground' && !s.transparent) patchNature(s, 'rock');
       }
       if (feature === 'water' || feature === 'lawn' || role === 'ground') {
-        M.multiplyMatrices(toRoot, mesh.matrixWorld);
-        if (feature === 'water' || feature === 'lawn') {
-          for (const [m, tris] of trianglesOf(mesh, M, (m) => (feature === 'lawn' ? true : WATER.test(m.name + ' ' + (m.userData.key ?? ''))), true))
-            (feature === 'water' ? water : lawn).push({ tris, mat: m as THREE.MeshStandardMaterial });
-        } else {
-          box.setFromObject(mesh).applyMatrix4(toRoot);
-          const a = (box.max.x - box.min.x) * (box.max.y - box.min.y) + (o.userData.plot ? 1e9 : 0);   // the plate itself first
-          if (a > plateArea) { plateArea = a; plate = mesh; }
-        }
+        from.push({ mesh, feature, plot: !!o.userData.plot });
+        const said = `|${mesh.geometry.uuid}:${materialsOf(mesh).map((m) => m.uuid).join()}:${mesh.matrixWorld.elements.join()}:${feature}:${JSON.stringify(o.userData.plot ?? 0)}`;
+        if (feature === 'water' || feature === 'lawn' || o.userData.plot) same += said;
+        else rest += said;
+        if (o.userData.plot) plotted = true;
       }
     });
+    // the plate is the ground that carries the plot; only without one do the other pieces of ground (the cut earth
+    // round a basement, which changes with its walls) have a say in which mesh is the plate
+    if (!plotted) same += rest;
+    // the same objects in the same places as last time (an edit elsewhere, viewport.patchRoot): all of it stands
+    const stands = !bank.size && same === this.laid;
+    this.laid = same;
+    if (stands) return;
+    for (const { mesh, feature, plot: own } of from) {
+      M.multiplyMatrices(toRoot, mesh.matrixWorld);
+      if (feature === 'water' || feature === 'lawn') {
+        for (const [m, tris] of trianglesOf(mesh, M, (m) => (feature === 'lawn' ? true : WATER.test(m.name + ' ' + (m.userData.key ?? ''))), true))
+          (feature === 'water' ? water : lawn).push({ tris, mat: m as THREE.MeshStandardMaterial });
+      } else {
+        box.setFromObject(mesh).applyMatrix4(toRoot);
+        const a = (box.max.x - box.min.x) * (box.max.y - box.min.y) + (own ? 1e9 : 0);   // the plate itself first
+        if (a > plateArea) { plateArea = a; plate = mesh; }
+      }
+    }
     // a lake's bank and bed (soil) read as the wet rock of its shore: a copy of their material, patched as rock
     for (const mesh of bank) {
       const own = materialsOf(mesh).map((m) => {
@@ -438,6 +457,20 @@ export class Nature {
     // what is at a point of the plot's edge: water (its level), a lawn or the bare ground (their colour and height)
     const plateMat = materialsOf(plate).find((m) => (m as THREE.MeshStandardMaterial).isMeshStandardMaterial) as THREE.MeshStandardMaterial | undefined;
     const bare = plateMat ? lookColour(plateMat) : new THREE.Color(0.5, 0.5, 0.45);
+    // every point asked about lies 0.15 m inside one of the plot's sides: only the triangles that reach that far out
+    // can hold it. The others (most of a lake, every lawn in the middle) are not looked through for each point.
+    const R = 0.2;
+    const rim = (s: Surface): Surface => {
+      const t = s.tris, tris: number[] = [];
+      for (let i = 0; i + 8 < t.length; i += 9) {
+        const ax = t[i], ay = t[i + 1], bx = t[i + 3], by = t[i + 4], cx = t[i + 6], cy = t[i + 7];
+        if (Math.min(ax, bx, cx) <= x0 + R || Math.max(ax, bx, cx) >= x1 - R || Math.min(ay, by, cy) <= y0 + R || Math.max(ay, by, cy) >= y1 - R)
+          for (let k = 0; k < 9; k++) tris.push(t[i + k]);
+      }
+      return { tris, mat: s.mat };
+    };
+    water = water.map(rim);
+    lawn = lawn.map(rim);
     const at = (x: number, y: number) => {
       const ix = THREE.MathUtils.clamp(x, x0 + 0.15, x1 - 0.15), iy = THREE.MathUtils.clamp(y, y0 + 0.15, y1 - 0.15);
       for (const w of water) { const z = zIn(w.tris, ix, iy); if (z !== null) return { water: w, z, colour: null as THREE.Color | null }; }

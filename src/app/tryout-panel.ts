@@ -5,6 +5,7 @@ import { HouseDocument } from '../core/document.ts';
 import { composeDesigns, mergeDesign } from '../core/designs.ts';
 import { buildingsIn, freeSpotName, overlaps, spotsOf, standing, type StandingHouse } from '../core/tryout.ts';
 import { loadHouse } from '../core/index.ts';
+import { stage } from './perf.ts';
 import { altNameFor } from '../core/adopt.ts';
 import { altTitle } from './alternatives-logic.ts';
 import type { AltEntry, Alternatives } from './alternatives-store.ts';
@@ -207,16 +208,29 @@ async function useHouses(ed: Editor, from: AltEntry): Promise<void> {
     : t('Its houses are already among those you try.'));
 }
 
-const adding = new Map<string, number>();
+// How many houses an old whole-house alternative has that the house does not (#748). The alternative is read once (it
+// is as large as the house, and there may be several); after an edit only the names of the house's own buildings are
+// looked at again. Before, every edit read the house and each alternative anew while the House tab was open (#776).
+const adding = new Map<string, string[] | null>();      // by alternative: the buildings standing in it; null: unreadable
+let mine: { doc: unknown; revision: number; have: Set<string> | null } | null = null;
 function addedCount(ed: Editor, e: AltEntry): number {
-  const key = `${ed.session}|${ed.revision}|${e.file}|${e.raw.length}`;
+  const key = `${ed.session}|${e.file}|${e.raw.length}`;
   if (!adding.has(key)) {
-    let n = 0;
-    try { n = housesOfAlternative(ed.fileDoc!.toString(), altHouseText(e.alt)).length; } catch { n = 0; }
+    let names: string[] | null = null;
+    try { names = stage('read an alternative', () => standing(loadHouse(altHouseText(e.alt), { lenient: true }).house).map((s) => s.building)); } catch { names = null; }
     if (adding.size > 60) adding.clear();
-    adding.set(key, n);
+    adding.set(key, names);
   }
-  return adding.get(key)!;
+  const names = adding.get(key);
+  if (!names?.length) return 0;
+  if (mine?.doc !== ed.fileDoc || mine.revision !== ed.revision) {
+    let have: Set<string> | null = null;
+    try { have = new Set(ed.fileDoc!.house().floors.map((f) => f.building).filter((b): b is string => !!b)); } catch { have = null; }
+    mine = { doc: ed.fileDoc, revision: ed.revision, have };
+  }
+  // a house that does not read as it is: as before, read leniently with the alternative
+  if (!mine.have) { try { return housesOfAlternative(ed.fileDoc!.toString(), altHouseText(e.alt)).length; } catch { return 0; } }
+  return names.filter((b) => !mine!.have!.has(b)).length;
 }
 
 function spotBlock(ed: Editor, spot: Spot, write: boolean): HTMLElement {

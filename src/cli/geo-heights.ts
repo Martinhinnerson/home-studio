@@ -16,15 +16,16 @@ import { boxIn, boxOf, copernicusTiles, copernicusUrl, COPERNICUS_ATTRIBUTION, C
 import { converter, inUse, systemOf, type System } from '../io/crs.ts';
 import { readHeights } from '../io/heights-file.ts';
 import { LM_ATTRIBUTION, LM_LICENCE, lmHowTo } from '../io/lantmateriet.ts';
-import { applyTransform, fromSpec, invertTransform, register, type Registration } from '../io/registration.ts';
-import { zeroOf } from '../io/heights-place.ts';
+import { applyTransform, fromSpec, invertTransform, type Registration } from '../io/registration.ts';
+import { geoPlacement } from '../io/terrain-load.ts';
+import { heightsPathProblem } from '../io/batch-files.ts';
 import type { SurveyGrid } from '../io/terrain-grid.ts';
 import { writeGeoTiff } from '../io/tiff-write.ts';
 import { commitHouse } from './commit.ts';
 import { importHeights } from './terrain-import.ts';
 
 export interface HeightsDeps { fetch?: typeof fetch; timeoutMs?: number }
-export interface HeightsOptions { source?: string; radius?: number; out?: string; endpoint?: string; write?: boolean; replace?: boolean; datum?: number }
+export interface HeightsOptions { source?: string; radius?: number; out?: string; endpoint?: string; write?: boolean; replace?: boolean; datum?: number; zero?: number }
 
 const LATLON = systemOf('EPSG:4326')!, SWEREF = systemOf('EPSG:3006')!;
 /** The most of one file that is downloaded when its server will not send parts of it. */
@@ -94,9 +95,7 @@ export async function fetchHeights(housePath: string, o: HeightsOptions, deps: H
     const [lat, lon] = modelToLatLon(g!, p);
     return converter(LATLON, target)([lon, lat]);
   };
-  const zero = own ? zeroOf(own) : null;
-  const reg: Registration = ownSystem ?? register(([[px0, py0], [px1, py0], [px1, py1], [px0, py1]] as P2[]).map((local) => ({ local, survey: toTarget(local) })),
-    { units: 'm', crs: target.id, ...(zero !== null ? { datum: zero } : {}) });
+  const reg: Registration = ownSystem ?? geoPlacement(g!, site.plot, target);
   const box = boxOf([[modelBox[0], modelBox[1]], [modelBox[2], modelBox[1]], [modelBox[2], modelBox[3]], [modelBox[0], modelBox[3]]].map((p) => toTarget(p as P2)));
   const lonLat = boxIn(box, target, LATLON).map((v) => Math.round(v * 1e7) / 1e7) as Rect;
   if (lm && !inUse(SWEREF, converter(LATLON, SWEREF)([(lonLat[0] + lonLat[2]) / 2, (lonLat[1] + lonLat[3]) / 2]))) throw new Error('Lantmäteriet\'s heights cover Sweden only: use --source copernicus');
@@ -159,14 +158,20 @@ export async function fetchHeights(housePath: string, o: HeightsOptions, deps: H
 
   // into site.terrain, by the same op as `terrain import`
   const heights = await readHeights(file, bytes);
-  const { doc, result } = importHeights(text, heights, { reg, datum: o.datum, replace: o.replace, write: o.write, guessLevel: true });
+  const { doc, result } = importHeights(text, heights, { reg, garden: o.datum, zero: o.zero, replace: o.replace, write: o.write, guessLevel: true });
   if (o.write) await commitHouse(housePath, Buffer.from(text), doc.toString());
   const { points: _p, lines: _l, version: _v, dryRun: _d, warnings: more, ...imported } = result as Record<string, unknown>;
+  // the same as a command of a batch, for a house that is built again
+  const inside = relative(dir, file).split('\\').join('/');
+  const operation = heightsPathProblem(inside) ? undefined : {
+    op: 'terrain.import', file: inside, ...(ownSystem ? {} : { by: 'geo' }),
+    ...(o.zero !== undefined ? { datum: o.zero } : o.datum !== undefined ? { garden_height: o.datum } : (result as any).datumGuessed ? { guess: true } : {}), ...(o.replace ? { replace: true } : {}),
+  };
   return {
     version: 1, command: 'geo fetch-heights', sent, dryRun: !o.write, source,
     model: lm ? 'Markhöjdmodell grid 1 (Lantmäteriet): the bare ground, 1 m, heights in RH 2000'
       : 'Copernicus GLO-30 DSM: a surface model, 30 m: trees and roofs count as ground. Heights above EGM2008, a few decimetres from RH 2000. Only good for the broad slope',
-    file: relative(dir, file).split('\\').join('/'), tiles,
+    file: inside, tiles, ...(operation ? { operation } : {}),
     grid: { system: target.id, spacing: step, width: out.width, height: out.height, lowest: Math.round(span.lo * 100) / 100, highest: Math.round(span.hi * 100) / 100, covered: Math.round(covered * 1000) / 1000 },
     terrain: imported, attribution: lm ? LM_ATTRIBUTION : COPERNICUS_ATTRIBUTION, licence: lm ? LM_LICENCE : 'Copernicus DEM licence (free, attribution required)',
     warnings: [...warnings, ...((more as string[]) ?? [])],

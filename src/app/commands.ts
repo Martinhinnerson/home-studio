@@ -52,6 +52,8 @@ import * as canopyOps from '../core/ops/canopy.ts';
 import * as rampOps from '../core/ops/ramp.ts';
 import * as styleOps from '../core/ops/opening-style.ts';
 import * as terrainOps from '../core/ops/terrain.ts';
+import * as terrainLoad from '../core/ops/terrain-load.ts';
+import type { CommandFiles } from '../io/batch-files.ts';
 import * as certaintyOps from '../core/ops/certainty.ts';
 import * as mirrorOps from '../core/ops/mirror.ts';
 import { CertaintyError, certaintyChange, certaintyGuard, parseUnlock, type Unlock } from '../core/certainty.ts';
@@ -157,7 +159,7 @@ export type EditCommand = Base & (
   | { op: 'canopy.add' | 'canopy.set'; roof?: string; [field: string]: unknown }
   | { op: 'ramp.add' | 'ramp.set' | 'ramp.delete'; ramp?: string; [field: string]: unknown }
   | { op: 'planting.add' | 'planting.set' | 'planting.erase' | 'planting.override' | 'planting.delete'; [field: string]: unknown }
-  | { op: 'terrain.set' | 'terrain.point.add' | 'terrain.point.set' | 'terrain.point.delete' | 'terrain.line.add' | 'terrain.line.set' | 'terrain.line.delete' | 'terrain.sculpt' | 'terrain.set-height' | 'terrain.level'; [field: string]: unknown }
+  | { op: 'terrain.set' | 'terrain.point.add' | 'terrain.point.set' | 'terrain.point.delete' | 'terrain.line.add' | 'terrain.line.set' | 'terrain.line.delete' | 'terrain.sculpt' | 'terrain.set-height' | 'terrain.import' | 'terrain.level'; [field: string]: unknown }
 );
 
 export class CommandError extends Error {
@@ -184,7 +186,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'grid.set', fields: [...settings.GRID_KEYS], summary: 'the main fuse box for the power-flow overlay: sensor (entity), at [x,y,z], floor, street, entry; null removes a key', example: '{"op":"grid.set","sensor":"sensor.grid_power","at":[2,1,1.4],"floor":"basement"}' },
   { op: 'car.set', fields: ['name', 'charger_mode', 'presence', 'windows', 'doors', 'label', 'cable', 'floor'], summary: 'extra data of the car device: name, charger_mode, presence, windows, doors, label [x,y,z], cable [[x,y,z],...], floor; null removes a key', example: '{"op":"car.set","name":"Car","presence":"device_tracker.car","cable":[[1,2,1],[3,2,0.5]]}' },
   { op: 'twin.set', fields: ['path', 'value'], summary: 'other data passed to the viewer as it is: path (dotted, e.g. mower.zones) and value (null removes it)', example: '{"op":"twin.set","path":"mower.zones","value":[1,2]}' },
-  { op: 'site.set', fields: [...settings.SITE_FIELDS], summary: 'set the site\'s grade, plot [x0,y0,x1,y1], ground (material or false), geo {lat, lon, north_deg, anchor} (where the house is on the earth: lat/lon in WGS84 degrees of the model point anchor [x, y], default 0,0; north_deg the compass bearing of +y; keys given merge into what is there; null removes the position), center, outdoor_center, lift, latitude, longitude (old names: they update geo when it exists); null removes a key (roofs and features have their own commands)', example: '{"op":"site.set","grade":-0.8,"ground":false,"plot":[-5,-5,20,15]}' },
+  { op: 'site.set', fields: [...settings.SITE_FIELDS], summary: 'set the site\'s grade, plot [x0,y0,x1,y1], ground (material or false), geo {lat, lon, north_deg, anchor} (where the house is on the earth: lat/lon in WGS84 degrees of the model point anchor [x, y], default 0,0; north_deg the compass bearing of +y; keys given merge into what is there; null removes the position), datum (the height above the sea of the house\'s zero, z = 0, in metres; survey points that have heights win over it), center, outdoor_center, lift, latitude, longitude (old names: they update geo when it exists); null removes a key (roofs and features have their own commands)', example: '{"op":"site.set","grade":-0.8,"ground":false,"plot":[-5,-5,20,15]}' },
   { op: 'foundation.set', fields: ['building', ...foundationOps.FOUNDATION_FIELDS], summary: 'how the house (building: a detached building instead) meets the ground: type slab|stepped|walkout|piers|raised, level, axis, steps [{at, level}], spacing, crawl, sill, slab (thickness, default 15 cm), wall (perimeter wall thickness); null removes a key', example: '{"op":"foundation.set","type":"raised","slab":"20 cm"}' },
   { op: 'floor.add', fields: ['id', 'z', 'height', 'name', 'facade'], summary: 'add a floor (z defaults to on top of the last one; facade defaults to that of the floor under it)', example: '{"op":"floor.add","id":"ground","height":2.6}' },
   { op: 'floor.insert', fields: ['above', 'below', 'id', 'name', 'height', 'shift', 'facade', 'gap'], summary: 'insert a floor above or below one; the floors over it move up (under the lowest: a basement, the rest stay unless shift). Its facade is that of the floor under it, else over it, unless given; gap is the slab between it and its neighbour (default 0)', example: '{"op":"floor.insert","below":"ground","id":"basement","height":2.3}' },
@@ -294,6 +296,8 @@ class Run {
   /** what a building moved or turned in this batch (#601) */
   frames: Unlock[] = [];
   say?: Say;
+  /** the files the batch names, read before it runs (#765) */
+  files?: CommandFiles;
   constructor(readonly doc: HouseDocument, readonly explicit: boolean) {}
 
   fail(message: string, field?: string): never { throw new ops.OpError(message, field); }
@@ -938,6 +942,7 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
+      case 'terrain.import': return push(c.op, terrainLoad.terrainImport(doc, c, this.files, (v, f, signed) => this.len(v, f, signed)));
       case 'terrain.sculpt': case 'terrain.set': case 'terrain.point.add': case 'terrain.point.set': case 'terrain.point.delete': case 'terrain.line.add': case 'terrain.line.set': case 'terrain.line.delete': case 'terrain.set-height': case 'terrain.level': {
         const r = terrainOps.terrainCommand(doc, c as terrainOps.TerrainCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
@@ -1091,6 +1096,8 @@ export interface CommandHooks {
   /** A template's names in the editor's language, for its own Add building and designs (#710). Without it, as for
    *  the command line and every proposal, they are English. Not part of any command. */
   say?: Say;
+  /** The files the batch's commands name (terrain.import), read by the caller first: src/io/batch-files.ts. */
+  files?: CommandFiles;
 }
 
 /** The message for an op that does not exist: the closest name, else the ops of the same family. */
@@ -1109,6 +1116,7 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
   }
   const run = new Run(doc, requireExplicit);
   run.say = hooks.say;
+  run.files = hooks.files;
   const unlocks = () => batch.flatMap((c: any) => c?.op !== 'unlock' ? [] : (Array.isArray(c.quantities) ? c.quantities : [c.quantities]).map((q: unknown) => parseUnlock(q, c.reconfirm === true)));
   try { run.unlocks = unlocks(); } catch { /* a bad entry is refused by its own op, or below */ }
   const certainty = certaintyGuard(doc);   // confirmed measurements (#362): refused below when changed without unlock

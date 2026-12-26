@@ -208,12 +208,12 @@ export async function writeProjectFiles(files: ProjectFile[], w: ProjectWriter):
 }
 
 /** Keys of `site` that say where on the earth the house is. */
-const LOCATION_KEYS = ['geo', 'latitude', 'longitude', 'registration', 'context'] as const;
+const LOCATION_KEYS = ['geo', 'latitude', 'longitude', 'registration', 'datum', 'context'] as const;
 
 /**
  * Exact coordinates identify a home (#411): leaves `site.geo` (lat, lon, anchor; the loader needs lat/lon, so north_deg
- * goes with it), `site.latitude`/`longitude`, `site.registration` (its control points are survey coordinates, #384) and
- * `site.context` out of a house file's text. YAML comments elsewhere and the
+ * goes with it), `site.latitude`/`longitude`, `site.registration` (its control points are survey coordinates, #384),
+ * `site.datum` (the height above the sea, #765) and `site.context` out of a house file's text. YAML comments elsewhere and the
  * formatting stay; a removed key takes its own comments with it (they may name an address). `removed` lists the dotted
  * keys taken out, `contextFile` is the exact site.context path, so callers leave out that file and no other.
  */

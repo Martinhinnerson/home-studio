@@ -10,9 +10,9 @@ import { openPlaceMap } from './place-map.ts';
 import { onHaEntities } from './ha-data.ts';
 import { haAvailability } from './render-live.ts';
 import { h } from './panel.ts';
-import { bearing, CRS, geoFromProjected, geoProblem } from '../core/geo.ts';
-import { systemOf } from '../io/crs.ts';
-import { applyTransform, fromSpec, invertTransform } from '../io/registration.ts';
+import { bearing, geoProblem } from '../core/geo.ts';
+import { surveyPlace } from './survey-place.ts';
+import { startLineUp } from './align-map.ts';
 import { placeLinks, roadLines } from '../core/place-links.ts';
 import { t } from './i18n.ts';
 
@@ -71,8 +71,11 @@ export function placeSection(ed: Editor): HTMLElement {
   const root = h('fieldset', { class: 'place-map', 'data-place-map': '' }, h('legend', {}, t('Place on map')),
     h('div', { class: 'place-note' }, t('Where the house is on the earth. The sun, the shadows and the map use it.')),
     h('button', { type: 'button', class: 'primary place-open', 'data-place': 'map' }, t('Place on the map…')),
-    h('div', { class: 'place-note' }, t('See the house over a map and click its building, or drag and turn it.')));
+    h('div', { class: 'place-note' }, t('See the house over a map and click its building, or drag and turn it.')),
+    h('button', { type: 'button', class: 'place-line-up', 'data-place': 'line-up' }, t('Line up with the map…')),
+    h('div', { class: 'place-note' }, t('In the drawing itself: slide and turn the map until the roads meet.')));
   root.querySelector<HTMLButtonElement>('.place-open')!.onclick = () => openPlaceMap(ed);
+  root.querySelector<HTMLButtonElement>('.place-line-up')!.onclick = () => startLineUp(ed);
   const row = (label: string, id: string, ...nodes: Node[]) => h('div', { class: 'row' }, h('label', { for: id }, label), h('div', { class: 'vals' }, ...nodes));
   const note = (text: string) => h('div', { class: 'place-note' }, text);
   const button = (text: string, fn: () => void, attrs: Record<string, string> = {}) => {
@@ -133,14 +136,10 @@ export function placeSection(ed: Editor): HTMLElement {
   const registration = ed.house?.site.registration;
   if (registration) actions.append(button(t('From the survey'), () => {
     try {
-      const reg = fromSpec(registration), inv = invertTransform(reg.transform);
-      const toSurvey = (p: [number, number]) => applyTransform(inv, p);
-      const [e, n] = toSurvey([0, 0]);
-      // SWEREF 99 TM's own extent: a local or another country's grid would land somewhere else entirely
-      const known = systemOf(reg.crs);
-      if (!known && !(e > 200000 && e < 1000000 && n > 6100000 && n < 7700000)) { status.textContent = t('The survey coordinates are not SWEREF 99 TM. Use “home-studio geo from-registration” with --crs.'); return; }
-      const g = geoFromProjected(toSurvey, known?.tm ?? CRS.sweref99tm!, geo?.anchor ?? [0, 0]);
-      offer({ from: t('From the survey ({system}):', { system: known?.name ?? 'SWEREF 99 TM' }), lat: g.lat, lon: g.lon, north: g.north, anchor: g.anchor });
+      const found = surveyPlace(registration, geo?.anchor ?? [0, 0]);
+      if (!found) { status.textContent = t('The survey coordinates are not SWEREF 99 TM. Use “home-studio geo from-registration” with --crs.'); return; }
+      const g = found.geo;
+      offer({ from: t('From the survey ({system}):', { system: found.system }), lat: g.lat, lon: g.lon, north: g.north, anchor: g.anchor });
     } catch { status.textContent = t('The survey could not be read.'); }
   }, { 'data-place': 'survey' }));
   if (site.geo !== undefined || site.latitude !== undefined || site.longitude !== undefined) {

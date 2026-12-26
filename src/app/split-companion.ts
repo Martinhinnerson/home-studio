@@ -32,7 +32,7 @@ export class Companion {
   private readonly look: Look;
   private readonly highlight: Highlight;
   /** Each of the editor's floor roots and its copy here, object by object. */
-  private copies = new Map<THREE.Object3D, { root: THREE.Object3D; pairs: [THREE.Object3D, THREE.Object3D][] }>();
+  private copies = new Map<THREE.Object3D, { root: THREE.Object3D; kids: THREE.Object3D[]; pairs: [THREE.Object3D, THREE.Object3D][] }>();
   private layered: THREE.Object3D[] = [];
   private shownKey = '';
   private marks: [Mark[], Mark | null] | null = null;
@@ -137,13 +137,15 @@ export class Companion {
     if (key === this.shownKey) return;
     this.shownKey = key;
     const vp = this.ed.vp, live = new Set(vp.model.children);
-    for (const [from, c] of [...this.copies]) if (!live.has(from)) { this.model.remove(c.root); this.copies.delete(from); }
+    // a root lives on when only some of its objects change (Viewport.patchRoot): its copy is then of another model
+    const same = (from: THREE.Object3D, kids: THREE.Object3D[]) => from.children.length === kids.length && from.children.every((o, i) => o === kids[i]);
+    for (const [from, c] of [...this.copies]) if (!live.has(from) || !same(from, c.kids)) { this.model.remove(c.root); this.copies.delete(from); }
     for (const from of vp.model.children) {
       if (this.copies.has(from)) continue;
       const root = from.clone(true), a: THREE.Object3D[] = [], b: THREE.Object3D[] = [];
       from.traverse((o) => a.push(o));
       root.traverse((o) => b.push(o));
-      this.copies.set(from, { root, pairs: a.map((o, i) => [o, b[i]!]) });
+      this.copies.set(from, { root, kids: [...from.children], pairs: a.map((o, i) => [o, b[i]!]) });
       this.model.add(root);
     }
     this.model.position.copy(vp.model.position);         // the open building's own coordinates (#603)

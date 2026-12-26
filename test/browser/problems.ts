@@ -158,7 +158,7 @@ try {
     for (const m of gone) assert.ok(await painted(page, m, [198, 40, 40]) > 100, 'the red triangle is drawn');
     for (const m of list.filter((x) => x.kind === 'battery')) assert.ok(m.incident === null && await painted(page, m, [180, 72, 10]) > 80, 'the battery is drawn');
     const box = await page.textContent('#v .hv-problems');
-    assert.match(box!, /3 devices lost since \d\d:\d\d: Hallway <hub>/, box!);
+    assert.match(box!, /3 devices lost since (\d+ \w+ )?\d\d:\d\d: Hallway <hub>/, box!);
     assert.equal(await page.evaluate(() => document.querySelectorAll('#v .hv-problems hub').length), 0, 'the name is text, not markup');
     await page.screenshot({ path: join(shots, `problems-${size.name}-marks.png`) });
 

@@ -137,6 +137,16 @@ export class Overlay {
     });
   }
 
+  /** Controls that come, go or change size move nothing in the view, so nothing is drawn: the labels that keep from
+   *  under them are placed again (#783). Each is watched once; watching it again would report it again. */
+  private watched = new WeakSet<Element>();
+  private floats = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { if ([...this.labels.values()].some((l) => l.beside)) this.vp.requestRender(); });
+  private watch(f: Element): void {
+    if (this.watched.has(f)) return;
+    this.watched.add(f);
+    this.floats?.observe(f);
+  }
+
   private placeLabels(): void {
     this.beforePlace?.();
     const placed: {x: number; y: number; w: number; h: number}[] = [];
@@ -167,6 +177,7 @@ export class Overlay {
     if (all.some((l) => l.beside)) {
       const view = this.vp.el.getBoundingClientRect();
       for (const f of this.vp.el.querySelectorAll('.float')) {
+        this.watch(f);
         const r = f.getBoundingClientRect();
         if (r.width && r.height) dims.push({ x: r.left + r.width / 2 - view.left, y: r.top + r.height / 2 - view.top, w: r.width, h: r.height });
       }

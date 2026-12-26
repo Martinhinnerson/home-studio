@@ -18,7 +18,7 @@ import { cutHeights, type HeightCut, type Place } from '../io/heights-place.ts';
 import { HeightFileError, type HeightFileProblem } from '../io/terrain-grid.ts';
 import type { ModelFormat } from '../export/model-file.ts';
 import type { StudyAnswer, StudyAsk } from './study-work.ts';
-import { buffers, wireRoots, type WireRoot } from './wire.ts';
+import { buffers, rootBuffers, wireRoots, type WireRoot } from './wire.ts';
 
 export type ToWorker =
   | { type: 'build'; id: number; house: House }
@@ -27,7 +27,8 @@ export type ToWorker =
   | { type: 'pair'; id: number; house: House; ha?: { text: string; now: string } }
   /** File > Export for other programs (#716, model-export-run.ts): the file the command line writes, whole */
   | { type: 'model-file'; id: number; house: House; format: ModelFormat; haNames?: boolean }
-  | { type: 'reset' }
+  /** forget what was sent: every root, or only `keys` */
+  | { type: 'reset'; keys?: string[] }
   /** another house: a file of the same name there is another file (#343) */
   | { type: 'files' }
   /** "Fit an island" (#462): the core's search takes seconds, so it runs here (fits-search.ts). */
@@ -73,6 +74,7 @@ export type FromWorkerHeights =
 
 const scope = self as unknown as { postMessage(m: FromWorker | FromWorkerPair | FromWorkerModelFile | FromWorkerIsland | FromWorkerLayouts | FromWorkerTrace | FromWorkerStudy | FromWorkerHeights, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
 const sent = new Map<string, string>();
+const parts = new Map<string, string[]>();      // each sent root's children, by hash: a changed root is sent as a patch (wire.ts)
 const reads = new Map<number, { resolve: (d: Uint8Array) => void; reject: (e: Error) => void }>();
 let rid = 0;
 let heights: HeightFile | null = null;
@@ -99,7 +101,7 @@ scope.onmessage = (e) => {
   } else if (m.type === 'files') {
     queue = queue.then(() => { readFile = reader(); });
   } else if (m.type === 'reset') {
-    sent.clear();
+    if (m.keys) for (const k of m.keys) { sent.delete(k); parts.delete(k); } else { sent.clear(); parts.clear(); }
   } else if (m.type === 'island') {
     try {
       scope.postMessage({ type: 'islanded', id: m.id, result: checkIsland(m.source, m.options) });
@@ -152,8 +154,8 @@ scope.onmessage = (e) => {
       const t0 = performance.now();
       try {
         const r = await build(m.house, { readFile, lenient: true });
-        const roots = wireRoots(r.nodes, sent);
-        const transfer = roots.flatMap((x) => (x.node ? buffers(x.node) : []));
+        const roots = wireRoots(r.nodes, sent, parts);
+        const transfer = roots.flatMap((x) => rootBuffers(x));
         scope.postMessage({ type: 'built', id: m.id, roots, ms: performance.now() - t0, triangles: r.stats.triangles }, transfer);
       } catch (err) {
         scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) });

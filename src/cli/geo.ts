@@ -11,6 +11,7 @@ import { bearing, contextBuildings, geoFromProjected, geoProblem, latLonToModel,
 import { systemId, systemOf } from '../io/crs.ts';
 import { LM_ATTRIBUTION, LM_BUILDINGS_URL, LM_LICENCE, LM_MAX_RADIUS, LM_PARCELS_URL } from '../io/lantmateriet.ts';
 import { writeImportedParcel } from '../io/parcel-import.ts';
+import { houseZero } from '../io/heights-place.ts';
 import { importParcel, inSurvey } from '../io/registration.ts';
 import { assertCertainty } from '../core/certainty.ts';
 import { addBuildings, buildingAt, buildingsOf, fitBuilding, frameAt, geoOf, onlyBuildings, overpassWayQuery, placeQuery, ringIn, streetsOf, toFrame, type MapBuilding } from '../core/map-buildings.ts';
@@ -27,7 +28,7 @@ home-studio geo <house.yaml> from-registration [--crs EPSG:3006] [--anchor x,y] 
 home-studio geo <house.yaml> fit --building <osm way id | lat,lon> [--direction N] [--endpoint URL] [--write]
 home-studio geo <house.yaml> fetch-context [--source osm|lantmateriet] [--radius 150] [--out file.geojson] [--endpoint URL] [--write]
 home-studio geo <house.yaml> fetch-boundary [--collection ID] [--endpoint URL] [--default-setback M] [--replace] [--write]
-home-studio geo <house.yaml> fetch-heights [--source lantmateriet|copernicus] [--radius 100] [--out file.tif] [--datum H] [--endpoint URL] [--replace] [--write]
+home-studio geo <house.yaml> fetch-heights [--source lantmateriet|copernicus] [--radius 100] [--out file.tif] [--datum H | --zero H] [--endpoint URL] [--replace] [--write]
 Where the house is on the earth: site.geo {lat, lon, north_deg, anchor}. lat/lon (WGS84 degrees) is where the model point
   anchor (default 0,0) stands; north_deg is the compass bearing of the model's +y axis (0: +y is north).
 show prints the placement, the plot's corners as lat/lon and a map link.
@@ -59,8 +60,10 @@ fetch-heights fetches the ground's heights round the plot (--radius metres from 
   Only the needed parts of the files are downloaded (byte ranges). The heights are cut to the box, put on one grid in
   the survey points' system (else SWEREF 99 TM) and written as a GeoTIFF next to the house (default <house>.heights.tif,
   also in a dry run). With --write they go into site.terrain as terrain import puts them (contour lines and spot
-  heights; --replace takes an earlier file's away). --datum H is the height above the sea of the garden's level;
-  without it or survey heights the ground at the house is put at the garden's level.
+  heights; --replace takes an earlier file's away). --datum H is the height above the sea of the GARDEN'S level
+  (site.grade), --zero H that of the house's zero (z = 0); either is kept in site.datum unless the survey points have a
+  height (they win). Without them, survey heights or site.datum, the ground at the house is put at the garden's level.
+  The output's "operation" is the same as a command of an edit batch (terrain.import).
 set, from-registration, fit, fetch-context, fetch-boundary and fetch-heights change the house only with --write.`;
 
 const pair = (s: string, what: string): P2 => {
@@ -86,7 +89,7 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
       lat: { type: 'string' }, lon: { type: 'string' }, north: { type: 'string' }, anchor: { type: 'string' }, crs: { type: 'string' },
       radius: { type: 'string' }, out: { type: 'string' }, endpoint: { type: 'string' }, write: { type: 'boolean' },
       building: { type: 'string' }, direction: { type: 'string' },
-      source: { type: 'string' }, datum: { type: 'string' }, collection: { type: 'string' }, 'default-setback': { type: 'string' }, replace: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      source: { type: 'string' }, datum: { type: 'string' }, zero: { type: 'string' }, collection: { type: 'string' }, 'default-setback': { type: 'string' }, replace: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } });
     if (values.help || positionals.length < 2) { console.log(HELP); return values.help ? 0 : 1; }
     const [housePath, sub] = positionals;
@@ -107,7 +110,7 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
       const [x0, y0, x1, y1] = site.plot;
       out = { version: 1, command: 'geo show', geo: g ? geoData(g) : null, source: g ? (raw !== undefined ? 'site.geo' : 'site.latitude/longitude') : null,
         ...(g ? { plot: ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as P2[]).map((p) => modelToLatLon(g, p).map((v) => Math.round(v * 1e7) / 1e7)), map: mapLink(g.lat, g.lon) } : {}),
-        registration: !!site.registration, context: site.context ?? null };
+        registration: !!site.registration, context: site.context ?? null, zero: houseZero(site) };
       if (!g) (out as any).hint = 'not placed: geo set --lat N --lon E [--north DEG] --write' + (site.registration ? ', or geo from-registration --write' : '');
     } else if (sub === 'set') {
       const lat = number(values.lat, '--lat'), lon = number(values.lon, '--lon');
@@ -231,7 +234,7 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
     } else if (sub === 'fetch-heights') {
       // writes the house itself (commitHouse) when --write
       const r = await fetchHeights(housePath, { source: values.source, radius: number(values.radius, '--radius'), out: values.out, endpoint: values.endpoint,
-        write: values.write, replace: values.replace, datum: number(values.datum, '--datum') }, deps);
+        write: values.write, replace: values.replace, datum: number(values.datum, '--datum'), zero: number(values.zero, '--zero') }, deps);
       console.log(JSON.stringify(r));
       return 0;
     } else throw new Error(`unknown geo command "${sub}" (show, set, from-registration, fit, fetch-context, fetch-boundary, fetch-heights)`);

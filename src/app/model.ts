@@ -25,6 +25,7 @@ export class ModelBuilder {
   private id = 0;
   private readFile: ReadFile | null = null;
   private sent = new Map<string, string>();    // the page's own builds: the hashes sent last
+  private parts = new Map<string, string[]>();
 
   constructor(private workerUrl: string | null = 'build-worker.js') {}
 
@@ -86,17 +87,19 @@ export class ModelBuilder {
         if (!(e as { workerFailed?: boolean }).workerFailed) throw e;
         console.warn(`${(e as Error).message}: building on the page instead`);
         this.sent.clear();
+        this.parts.clear();
       }
     }
     const t0 = performance.now();
     const r = await build(house, { readFile, lenient: true });
-    return { roots: wireRoots(r.nodes, this.sent), engine: 'page', ms: performance.now() - t0, triangles: r.stats.triangles };
+    return { roots: wireRoots(r.nodes, this.sent, this.parts), engine: 'page', ms: performance.now() - t0, triangles: r.stats.triangles };
   }
 
-  /** Forget what was sent: the next build sends every root (a new house, or the view lost track). */
-  reset(): void {
-    this.sent.clear();
-    this.worker?.postMessage({ type: 'reset' } satisfies ToWorker);
+  /** Forget what was sent: the next build sends every root (a new house, or the view lost track), or only the roots
+   *  `keys` (a build that was not shown). */
+  reset(keys?: string[]): void {
+    if (keys) for (const k of keys) { this.sent.delete(k); this.parts.delete(k); } else { this.sent.clear(); this.parts.clear(); }
+    this.worker?.postMessage({ type: 'reset', ...(keys ? { keys } : {}) } satisfies ToWorker);
   }
 
   /** The house's files are others now (another house, or its new folder). */

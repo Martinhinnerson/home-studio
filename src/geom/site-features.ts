@@ -17,7 +17,7 @@ import { rectRing, ringToSite } from '../core/frame.ts';
 import { groundAt, solveTerrain, type TerrainGrid } from './terrain.ts';
 import { centreLine } from './path-profile.ts';
 import { widened, widthQuads } from './path-outline.ts';
-import { drape, highestUnder, lowestOnOutline, meshAt } from './terrain-drape.ts';
+import { drape, drapeKept, highestUnder, lowestOnOutline, meshAt } from './terrain-drape.ts';
 import {
   type P, areaMinus, areaOf, between, ccw, fillet, inside, lengthOf, mitres, pointAt, runs, stripQuads,
 } from './site-shape.ts';
@@ -568,14 +568,14 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       // the water and the bottom keep their level; the sides' tops and the rim follow the ground round it
       const flat = new Mesh();
       pond(flat, f, base, m, mats, house.site.plot);
-      drape(mesh, flat, ground, (x, y, z) => (z > base - 0.03 ? groundAt(ground, x, y) - base : 0));
+      drapeKept(mesh, flat, ground, `pond ${base}`, (x, y, z) => (z > base - 0.03 ? groundAt(ground, x, y) - base : 0));
       break;
     }
   }
   if (ground && DRAPED.has(f.type) && !(f.type === 'wall' && f.retain)) {
     const flat = mesh;
     mesh = new Mesh();
-    drape(mesh, flat, ground, (x, y) => meshAt(ground, x, y) - G, f.type !== 'hedge' && f.type !== 'wall');   // on the mesh's own triangles (#520)
+    drapeKept(mesh, flat, ground, `mesh ${G}`, (x, y) => meshAt(ground, x, y) - G, f.type !== 'hedge' && f.type !== 'wall');   // on the mesh's own triangles (#520)
   }
   const bb = mesh.bounds();
   if (bb) {

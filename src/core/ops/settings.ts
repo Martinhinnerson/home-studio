@@ -207,7 +207,7 @@ export function setIgnore(doc: HouseDocument, key: unknown, on: unknown = true) 
 
 // ---- site -----------------------------------------------------------------------------------------
 
-export const SITE_FIELDS = ['grade', 'plot', 'ground', 'geo', 'latitude', 'longitude', 'center', 'outdoor_center', 'lift', 'context'] as const;
+export const SITE_FIELDS = ['grade', 'plot', 'ground', 'geo', 'datum', 'latitude', 'longitude', 'center', 'outdoor_center', 'lift', 'context'] as const;
 
 const GEO_KEYS = ['lat', 'lon', 'north_deg', 'anchor'] as const;
 
@@ -257,6 +257,7 @@ export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
     if (v === null) next = null;
     else if (k === 'geo') next = geoChange(v);
     else if (k === 'grade') next = len(v, k, { signed: true, min: -20, max: 20 });
+    else if (k === 'datum') next = len(v, k, { signed: true, min: -500, max: 9000 });
     else if (k === 'lift') next = len(v, k, { signed: true, min: -50, max: 200 });
     else if (k === 'ground') next = material(v, k, true);
     else if (k === 'center' || k === 'outdoor_center') next = point(v, k);

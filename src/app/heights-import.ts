@@ -107,7 +107,7 @@ function preview(ed: Editor, session: HeightSession, fileName: string, summary: 
   const text = ed.doc!.toString(), house: House = ed.doc!.house(), raw = ed.doc!.raw(), { site } = house;
   let reg: Registration | null;
   try { reg = site.registration ? fromSpec(site.registration) : null; } catch { session.close(); return refuse(t('The survey could not be read.')); }
-  const known = zeroOf(reg), now = groundNow(raw), hand = now.hand;
+  const surveyed = zeroOf(reg), known = surveyed ?? site.datum ?? null, now = groundNow(raw), hand = now.hand;
   let ownSystem = was.system;
   const system = summary.degrees && summary.kind === 'grid' ? null : fileSystem('heights-crs', reg, summary.crs, ownSystem);
   let from = system?.select.value ?? '';
@@ -134,7 +134,7 @@ function preview(ed: Editor, session: HeightSession, fileName: string, summary: 
     h('p', { class: 'parcel-note', id: 'heights-zero-help' }, [
       !first ? '' : Math.abs(first.z) < 0.005 ? t('Zero is the floor of {floor}.', { floor: first.name }) : t('The floor of {floor} is at {height} from zero.', { floor: first.name, height: height(first.z) }),
       t('The file\'s heights are above sea level, the house\'s are counted from its zero. The drawings often give this height beside the ground floor. It must be in the same height system as the file (in Sweden often RH 2000).'),
-      known === null ? '' : t('It comes from the survey points.')].filter(Boolean).join(' ')), guess);
+      known === null ? '' : surveyed !== null ? t('It comes from the survey points.') : t('It is written in the house file (site.datum).')].filter(Boolean).join(' ')), guess);
 
   const removeHand = h('input', { type: 'checkbox', id: 'heights-overwrite' }) as HTMLInputElement;
   const made = [hand.corners ? t('the heights of the plot\'s corners') : '', hand.points ? tn(hand.points, '{n} spot height', '{n} spot heights') : '',

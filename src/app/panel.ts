@@ -1,3 +1,4 @@
+import { stage } from './perf.ts';
 import { fieldUnit, showLength, saidIn } from '../core/display-units.ts';
 import { askYes } from './ask-dialog.ts';
 import { roofsByBuilding } from './building-view.ts';
@@ -194,7 +195,8 @@ export class Panel {
       if (e.key === 'Escape') input.value = before;
       input.blur();
     });
-    ed.on((what) => { if (what !== 'status' && what !== 'model') this.render(); });
+    // a change that also moves the selection tells of both, the selection first: drawn once, for the change (#776)
+    ed.on((what) => { if (what !== 'status' && what !== 'model' && !(what === 'selection' && ed.settling)) this.render(); });
     ed.on(what => {
       if (what !== 'model') return;
       // the sound estimates come from the built house, which is only now up to date (#325)
@@ -215,7 +217,7 @@ export class Panel {
   /** Rebuild the tab; the control with the keyboard focus keeps it (#207). */
   render(): void {
     const restore = this.tab === 'tree' ? null : keepFocus(this.el);      // the tree stays as it is, focus and all
-    this.draw();
+    stage('panel', () => this.draw());
     restore?.();
   }
 

@@ -9,7 +9,7 @@ import type { Floor, House, Rect, Roof } from '../core/spec.ts';
 import { DORMER_WALL, dormerFrame, slopeOf } from './dormer.ts';
 import { roofWindowFrames } from './roofwin.ts';
 import { buildFeatures, groundCuts } from './site-features.ts';
-import { buildingHoles, gridAt, retainingFaces, terrainGround, terrainHoles, terrainOf } from './terrain-mesh.ts';
+import { buildingHoles, gridAt, retainingFaces, terrainGroundKept, terrainHoles, terrainOf } from './terrain-mesh.ts';
 import { areaMinus, ccw, inside, type P } from './site-shape.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
@@ -211,7 +211,7 @@ export function buildGround(house: House, base: FloorBuild, below: Floor[], mats
   const open = openCrawls(house);                     // on piers: no hole in the ground under it (#639)
   // sloped ground (#152): every building's lowest floor is cut out, the façade runs down to the ground
   if (grid) {
-    terrainGround(mesh, grid, site.plot, terrainHoles(house, open), -base.z, m);
+    terrainGroundKept(mesh, grid, site.plot, terrainHoles(house, open), -base.z, m);
     const wall = retainingFaces(house, -base.z, mats.get('stone'));     // where a sunk terrace is cut out of higher ground (#179)
     if (wall) base.objects.push({ name: 'Terrace retaining edge', mesh: wall, loc: [0, 0, base.z], extras: { role: 'retaining' } });
   }

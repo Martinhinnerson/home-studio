@@ -17,6 +17,7 @@ export interface ShowState {
   placed: boolean;              // the house has its place on the map
   hasNeighbours: boolean;
   christmas: boolean;           // in season
+  liningUp?: boolean;           // "Line up with the map" (#763) draws the map and the neighbours itself
   plain: 'small' | 'weak' | null;   // why this screen or device keeps the plain light
 }
 
@@ -54,6 +55,7 @@ export function rowNow(row: ShowRow, s: ShowState): RowNow {
     case 'walls-hidden': return at({ level: 'floor' }) ?? {};
     case 'below': return at({ level: 'floor', view: 'floor' }, msg('Always shown here')) ?? {};
     case 'map': case 'neighbours': case 'christmas': {
+      if (row !== 'christmas' && s.liningUp) return { why: msg('Shown while you line up with the map') };
       if (row === 'christmas' && !s.christmas) return { why: msg('From Advent to 13 January') };
       if (row === 'neighbours' && !s.hasNeighbours) return { why: msg('None saved for this house') };
       if (row !== 'christmas' && !s.placed) return { why: msg('Not on the map yet'), place: true };

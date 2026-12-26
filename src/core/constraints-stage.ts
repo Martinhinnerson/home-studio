@@ -17,6 +17,7 @@ export function applyWithConstraints(doc: HouseDocument, batch: readonly EditCom
   const max = hooks.maxOps ?? 100;
   const wrap = (origin: (k: number) => number): CommandHooks => ({
     maxOps: hooks.maxOps,
+    files: hooks.files,
     before(k, c, d) { const r = hooks.before?.(origin(k), c, d); ch.before(k, r ?? c, d); return r; },
     after(k, d) { hooks.after?.(origin(k), d); ch.after(origin(k), d); },
   });
@@ -24,7 +25,7 @@ export function applyWithConstraints(doc: HouseDocument, batch: readonly EditCom
   const pulling = (e: unknown): unknown => {
     const rules = takePulled(doc);
     if (!(e instanceof CommandError) || !/is confirmed/.test(e.message) || !rules.length || !pristine) return e;
-    try { applyCommands(pristine, batch.filter((c) => !isConstraintOp(c)), requireExplicit); } catch { return e; }
+    try { applyCommands(pristine, batch.filter((c) => !isConstraintOp(c)), requireExplicit, { files: hooks.files }); } catch { return e; }
     const named = readConstraints(doc.raw()).filter((c) => rules.some((r) => r.id === c.id)).map((c) => `${c.id}: ${describeConstraint(c)}`);
     return new CommandError(e.index, e.target, `${e.message} (it is moved by the rule ${named.join('; ')})`, e.field);
   };

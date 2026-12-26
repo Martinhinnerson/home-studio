@@ -20,7 +20,7 @@ import { contextBuildings, type ContextBuilding } from './core/geo.ts';
 import { mainFloors } from './core/outbuild.ts';
 import { buildOutbuild } from './geom/outbuild.ts';
 import { riseAt } from './geom/terrain-drape.ts';
-import { solveTerrain } from './geom/terrain.ts';
+import { pinTerrain, solveTerrain } from './geom/terrain.ts';
 import { plantingItems } from './geom/planting.ts';
 
 export interface BuildOptions {
@@ -94,6 +94,11 @@ export function twinElements(house: House): Record<string, unknown>[] {
 }
 
 export async function build(house: House, opts: BuildOptions): Promise<BuildResult> {
+  const done = pinTerrain(house.site);      // the site is not changed while it is built
+  try { return await buildNow(house, opts); } finally { done(); }
+}
+
+async function buildNow(house: House, opts: BuildOptions): Promise<BuildResult> {
   const mats = new Materials(house.materials, opts.lenient);
   const sizes = registerSizes(opts.register);
 

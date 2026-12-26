@@ -91,3 +91,97 @@ test('a same-file edit supersedes an in-flight build even before debounce finish
   expect(ed.error).toContain('ground');
   expect(calls).not.toContain('apply');
 });
+
+// --- the plan at once (#772): after a change the plan is drawn from the new house, the model follows
+function planFixture(drafting: boolean) {
+  const f = fixture();
+  (f.ed.vp as any).drafting = drafting;
+  return f;
+}
+const twoWalls = 'house: A\nfloors: [{id: ground, z: 0, walls: [{from: [0, 0], to: [4, 0]}, {from: [4, 0], to: [4, 3]}], rooms: []}]\n';
+const drawnWalls = (ed: Editor) => ed.drawnHouse!.floors[0]!.walls.length;
+
+test('in the plan an edit is drawn at once; the built house and `ready` wait for the model', async () => {
+  const { ed } = planFixture(true);
+  const first = settled(ed);
+  ed.load(twoWalls, null);
+  await first;
+  const slow = Promise.withResolvers<Built>();
+  ed.builder.build = async () => slow.promise;
+  let live = 0;
+  ed.onLive.add(() => live++);
+  expect(ed.edit((d) => d.remove(['floors', 0, 'walls', 1]))).toBe(true);
+  expect(drawnWalls(ed)).toBe(1);                 // what is drawn: the house as edited
+  expect(ed.house!.floors[0]!.walls.length).toBe(2);   // what the model on screen is of: still the house before
+  expect(ed.ready).toBe(false);
+  expect(live).toBe(1);
+  ed.live(null);                                  // a tool ends its drag: the old plan must not come back
+  expect(drawnWalls(ed)).toBe(1);
+  const done = settled(ed);
+  slow.resolve(built);
+  await done;
+  expect(ed.ready).toBe(true);
+  expect(ed.trialHouse).toBeNull();               // the early picture is gone: the plan is drawn from `house`
+  expect(ed.house!.floors[0]!.walls.length).toBe(1);
+  // undo: at once too, and the file is as it was
+  ed.builder.build = async () => built;
+  const undone = settled(ed);
+  ed.undo();
+  expect(drawnWalls(ed)).toBe(2);
+  await undone;
+  expect(ed.doc!.toString()).toBe(twoWalls);
+  expect(ed.trialHouse).toBeNull();
+});
+
+test('two edits before the first model: the plan shows the second, and one model of it arrives', async () => {
+  const { ed, calls } = planFixture(true);
+  const first = settled(ed);
+  ed.load(twoWalls, null);
+  await first;
+  calls.length = 0;
+  const slow = Promise.withResolvers<Built>();
+  const started = Promise.withResolvers<void>();
+  ed.builder.build = async () => { started.resolve(); return slow.promise; };
+  ed.edit((d) => d.remove(['floors', 0, 'walls', 1]));
+  await started.promise;
+  ed.builder.build = async () => built;
+  ed.edit((d) => d.set(['house'], 'B'));
+  expect(drawnWalls(ed)).toBe(1);
+  expect(ed.drawnHouse!.name).toBe('B');
+  const done = settled(ed);
+  slow.resolve({ ...built, roots: [{ key: 'floor_ground', hash: 'x', node: { name: 'floor_ground' } }] });
+  await done;
+  expect(ed.house!.name).toBe('B');
+  expect(ed.trialHouse).toBeNull();
+  expect(calls.filter((c) => c === 'apply').length).toBe(1);      // the first model was never shown
+  expect(calls).toContain('reset');                                // and the worker was told so
+});
+
+test('in 3D nothing is drawn early: what is on screen stays until its model is there', async () => {
+  const { ed } = planFixture(false);
+  const first = settled(ed);
+  ed.load(twoWalls, null);
+  await first;
+  const slow = Promise.withResolvers<Built>();
+  ed.builder.build = async () => slow.promise;
+  ed.edit((d) => d.remove(['floors', 0, 'walls', 1]));
+  expect(drawnWalls(ed)).toBe(2);
+  expect(ed.trialHouse).toBeNull();
+  const done = settled(ed);
+  slow.resolve(built);
+  await done;
+  expect(drawnWalls(ed)).toBe(1);
+});
+
+test('opening another house drops the early picture of the one before', async () => {
+  const { ed } = planFixture(true);
+  const first = settled(ed);
+  ed.load(twoWalls, null);
+  await first;
+  ed.builder.build = async () => new Promise<Built>(() => {});
+  ed.edit((d) => d.remove(['floors', 0, 'walls', 1]));
+  expect(ed.trialHouse).not.toBeNull();
+  ed.load(house, null);
+  expect(ed.trialHouse).toBeNull();
+  expect(ed.drawnHouse).toBeNull();
+});

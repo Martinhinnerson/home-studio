@@ -11,7 +11,7 @@ import { TERRAIN_DEFAULTS } from '../core/terrain.ts';
 import type { HeightFile, HeightSummary } from './heights-file.ts';
 import { FAR_METRES } from './parcel-import.ts';
 import { converter, inDegrees, systemOf } from './crs.ts';
-import { applyTransform, conversion, fitDatum, invertTransform, systemHint, UNIT_FACTOR, type Registration, type SystemHint, type Transform, type Units } from './registration.ts';
+import { applyTransform, conversion, fitDatum, fromSpec, invertTransform, systemHint, UNIT_FACTOR, type Registration, type SystemHint, type Transform, type Units } from './registration.ts';
 import { HeightFileError, sample, simplify, traceLevel, type SurveyFeature, type SurveyGrid } from './terrain-grid.ts';
 
 /** How the file's coordinates become the plan's: to metres, from the file's system to that of the survey points when
@@ -450,7 +450,11 @@ export function writeHeights(doc: HouseDocument, plan: HeightPlan, o: { removeHa
   };
   put('points', (c) => !byHand(c) || !!o.removeHand, plan.points.map((p) => ({ at: p.at, h: p.h, source: 'import' })));
   put('lines', (c) => !byHand(c) || (!!o.removeHand && c.flat !== true), plan.lines.map((l) => ({ points: l.points, h: l.h, ...(l.closed ? { closed: true } : {}), source: 'import' })));
-  if (o.zero !== undefined && raw?.site?.registration && Math.abs((raw.site.registration.datum ?? 0) - o.zero) > 5e-4) doc.set(['site', 'registration', 'datum'], o.zero);
+  // with survey points the height lives with them: one home, so what the house itself said goes
+  if (o.zero !== undefined && raw?.site?.registration && Math.abs((raw.site.registration.datum ?? 0) - o.zero) > 5e-4) {
+    doc.set(['site', 'registration', 'datum'], o.zero);
+    if (raw.site.datum !== undefined) doc.remove(['site', 'datum']);
+  }
 }
 
 /** The lowest and highest ground round the house, in metres from the house's zero. */
@@ -467,4 +471,12 @@ export function groundRound(house: House): { lo: number; hi: number } | null {
 export function zeroOf(reg: Registration | null): number | null {
   if (!reg) return null;
   return reg.datum || (reg.controls.some((c) => c.localZ !== undefined && c.surveyZ !== undefined) ? fitDatum(reg.controls, UNIT_FACTOR[reg.units]) : null);
+}
+
+/** The height above the sea of the house's zero (z = 0), and where it is written: with the survey points when they
+ *  give it (they win), else site.datum. Null: not known. */
+export function houseZero(site: House['site']): { zero: number; from: 'survey points' | 'site.datum' } | null {
+  const survey = site.registration ? zeroOf(fromSpec(site.registration)) : null;
+  if (survey !== null) return { zero: survey, from: 'survey points' };
+  return site.datum === undefined ? null : { zero: site.datum, from: 'site.datum' };
 }

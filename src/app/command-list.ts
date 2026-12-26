@@ -253,6 +253,7 @@ export const WORDS: Record<string, string> = {
   search: 'command|commands|command palette|palette|search|find|kommando|kommandon|kommandopalett|palett|sök|hitta',
   'rename-house': 'rename house|house name|title|byt namn på huset|döp om huset|husets namn',
   'add-floor': 'add floor|new floor|upper floor|another storey|copy floor|lägg till våning|ny våning|övervåning|kopiera våning',
+  'line-up': 'align with the map|match the road|move the plot|move the house and the plot|shift the map|rotate the map|turn the plot|road does not match|passa in tomten|rikta in|flytta tomten|flytta kartan|vrid tomten|vrid kartan|vägen stämmer inte|justera mot vägen|linjera',
   'place-on-map': 'position|where the house is|latitude longitude|north|address|coordinates|compass|läge|plats|norr|väderstreck|adress|koordinater|latitud longitud',
   'usual-sizes': 'usual sizes|defaults|standard sizes|wall thickness|vanliga mått|standardmått|väggtjocklek',
   'floor-sizes': 'ceiling height|room height|floor height|takhöjd|rumshöjd|våningshöjd',

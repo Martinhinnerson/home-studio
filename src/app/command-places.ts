@@ -66,7 +66,7 @@ const PLACES: Record<string, [Kind, Home]> = {
   houses: ['house', 'plot'], 'try-house': ['house', 'plot'], 'make-house': ['house', 'plot'],
   'ground-heights': ['house', 'plot'], 'suggest-retaining': ['house', 'plot'], 'level-area': ['draw', 'tools'], 'level-here': ['selection', 'panel'], 'ramp-profile': ['selection', 'panel'], plot: ['house', 'plot'], automations: ['house', 'render'],
   'menu-alternatives': ['house', 'own'], 'menu-renovation': ['house', 'own'], 'menu-measure': ['house', 'own'], 'menu-wishes': ['house', 'own'], 'menu-assets': ['house', 'own'],
-  measured: ['house', 'own'], 'place-on-map': ['house', 'own'], 'plot-ground': ['house', 'own'], 'usual-sizes': ['house', 'own'], 'house-language': ['house', 'own'],
+  measured: ['house', 'own'], 'place-on-map': ['house', 'own'], 'line-up': ['house', 'show'], 'plot-ground': ['house', 'own'], 'usual-sizes': ['house', 'own'], 'house-language': ['house', 'own'],
   'menu-new': ['file', 'open'], open: ['file', 'open'], 'open-folder': ['file', 'open'], 'open-archive': ['file', 'open'], example: ['file', 'open'],
   'menu-save': ['file', 'save'], 'save-as': ['file', 'save'], 'menu-save-project': ['file', 'save'],
   'export-archive': ['file', 'export'], 'export-drawing': ['file', 'export'], 'export-drawing-set': ['file', 'export'], 'export-model': ['file', 'export'],

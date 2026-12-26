@@ -39,6 +39,7 @@ export class TreeBatch {
 
   /** After a build: the plants of `model` (furniture-like garden things all of plant materials) go on their layer. */
   collect(model: THREE.Object3D): void {
+    const before = this.sources;
     this.sources = [];
     model.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -53,6 +54,8 @@ export class TreeBatch {
       mesh.layers.set(PLANT_LAYER);
       this.sources.push(mesh);
     });
+    // the very same plants as before (an edit elsewhere left their objects in place, viewport.patchRoot): the batch stands
+    if (before.length === this.sources.length && before.every((m, i) => m === this.sources[i])) return;
     this.seen = new Float64Array(0);
   }
 

@@ -12,6 +12,7 @@ import { opList, opTopic } from './op-help.ts';
 import { HouseDocument } from '../core/index.ts';
 import { expandSelectBatch, SelectError } from '../core/ops/select.ts';
 import { stageWithConstraints } from '../core/constraints-stage.ts';
+import { houseBatchFiles } from './batch-files.ts';
 import { newChecks } from '../core/house-checks.ts';
 import { fitFindings } from '../core/inspect/fit.ts';
 
@@ -98,6 +99,7 @@ export async function editHouse({ file, expected, write = false, preview, view =
     // a legend that matched proves which revision a dry run's index and derived ids belong to; --write needs --expect anyway
     const explicit = !expected && !resolved.length;
     const text = bytes.toString('utf8');
+    const files = await houseBatchFiles(file, commands);   // terrain.import's heights, from the house's folder
     // select ops (#210) are planned into ordinary ops against the state the ops before them leave, in this one batch
     const back = (e: unknown, planned: unknown[], origin: number[]) => e instanceof CommandError && e.index >= 0 && e.index < origin.length && planned !== commands
       ? new CommandError(origin[e.index], e.target, selectedOp(planned, e.index) + e.message, e.field) : e;
@@ -105,13 +107,13 @@ export async function editHouse({ file, expected, write = false, preview, view =
     try {
       expanded = expandSelectBatch(commands, (prefix, origin) => {
         if (!prefix.length) return HouseDocument.parse(text).raw();
-        try { return stageWithConstraints(text, prefix, explicit, { maxOps }).document.raw(); } catch (e) { throw back(e, prefix, origin); }
+        try { return stageWithConstraints(text, prefix, explicit, { maxOps, files }).document.raw(); } catch (e) { throw back(e, prefix, origin); }
       });
     } catch (e) { throw e instanceof SelectError ? new CommandError(e.index, '', e.message, e.field) : e; }
     const { ops: planned, origin, selected } = expanded;
     let staged;
     if (!planned.length && selected.length) staged = { document: HouseDocument.parse(text), changes: [], warnings: [] as string[] };   // the select ops found nothing to do
-    else try { staged = stageWithConstraints(text, planned, explicit, { maxOps }); } catch (e) { throw back(e, planned, origin); }
+    else try { staged = stageWithConstraints(text, planned, explicit, { maxOps, files }); } catch (e) { throw back(e, planned, origin); }
     const { document, changes } = staged;
     // what this batch brought far off, or into another floor's height (#580), first: the list is cut short
     const replaced = changes.filter((c: any) => c.op === 'item.replace').map((c: any) => String(c.id));      // #724: does the new piece fit there?

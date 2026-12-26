@@ -17,8 +17,17 @@ export interface WireNode {
   children?: WireNode[];
 }
 
-/** A floor root: its key (extras.floor), its model's hash and, when it changed, the model. */
-export interface WireRoot { key: string; hash: string; node?: WireNode }
+/** A floor root that changed, as the difference from the one sent before (`from`, its hash): the root itself without
+ *  its children, and for each child now either its model or the place it had among the children before. Deleting a
+ *  wall changes the walls' objects of its floor, not the ground and the two hundred trees that share its root. */
+export interface WirePatch { from: string; top: WireNode; children: (WireNode | number)[] }
+
+/** A floor root: its key (extras.floor), its model's hash and, when it changed, the model (`node`) or what changed
+ *  in it (`patch`). */
+export interface WireRoot { key: string; hash: string; node?: WireNode; patch?: WirePatch }
+
+/** Whether the root comes with something to show. */
+export const changedRoot = (r: WireRoot): boolean => !!(r.node || r.patch);
 
 export function toWire(n: SceneNode): WireNode {
   const out: WireNode = { name: n.name };
@@ -74,21 +83,41 @@ export function buffers(n: WireNode, out: ArrayBuffer[] = []): ArrayBuffer[] {
   return out;
 }
 
+/** The buffers to transfer with a root, whole or as a patch. */
+export function rootBuffers(r: WireRoot, out: ArrayBuffer[] = []): ArrayBuffer[] {
+  if (r.node) buffers(r.node, out);
+  if (r.patch) { buffers(r.patch.top, out); for (const c of r.patch.children) if (typeof c !== 'number') buffers(c, out); }
+  return out;
+}
+
 /** The roots of a build, each with its hash; the model only for the roots whose hash isn't in `sent`
- *  (the hashes last sent, by key), which is updated. */
-export function wireRoots(nodes: SceneNode[], sent: Map<string, string>): WireRoot[] {
+ *  (the hashes last sent, by key), which is updated. With `parts` (the children's hashes last sent, by key; updated
+ *  too) a root sent before comes as a patch: only its children that are not among the ones sent. */
+export function wireRoots(nodes: SceneNode[], sent: Map<string, string>, parts?: Map<string, string[]>): WireRoot[] {
   const out: WireRoot[] = [];
   const keys = new Set<string>();
   for (const n of nodes) {
     const node = toWire(n);
-    const key = rootKey(n), hash = hashWire(node);
+    const key = rootKey(n);
+    const kids = parts ? (node.children ?? []).map(hashWire) : null;
+    // with parts the root's hash is made from its children's, so each vertex is read once
+    const hash = kids ? hashWire({ ...node, children: undefined, extras: { ...(node.extras ?? {}), '#': kids } }) : hashWire(node);
     keys.add(key);
-    if (sent.get(key) === hash) out.push({ key, hash });
+    const before = sent.get(key), had = parts?.get(key);
+    if (before === hash) out.push({ key, hash });
     else {
       sent.set(key, hash);
-      out.push({ key, hash, node });
+      parts?.set(key, kids!);
+      // a patch only between two plain groups of children (a root with a mesh of its own is sent whole)
+      if (before !== undefined && had && kids && !node.groups) {
+        const at = new Map<string, number[]>();
+        had.forEach((h, i) => { const l = at.get(h); if (l) l.push(i); else at.set(h, [i]); });
+        const children = node.children ?? [];
+        out.push({ key, hash, patch: { from: before, top: { ...node, children: undefined }, children: kids.map((h, i) => at.get(h)?.shift() ?? children[i]!) } });
+      }
+      else out.push({ key, hash, node });
     }
   }
-  for (const k of [...sent.keys()]) if (!keys.has(k)) sent.delete(k);
+  for (const k of [...sent.keys()]) if (!keys.has(k)) { sent.delete(k); parts?.delete(k); }
   return out;
 }

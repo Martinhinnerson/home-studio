@@ -53,11 +53,17 @@ const tilesOf = (s: MapSource): string => s === 'esri' ? ESRI_TILES : s === 'lm'
 const serviceOf = (s: MapSource): string => s === 'lm' ? 'Lantmäteriet' : tileHost(tilesOf(s));
 const mapOn = () => choice.map && choice.agreed.has(serviceOf(choice.source));
 
+/** While "Line up with the map" (#763) draws the map and the neighbours itself, sliding, nobody else draws them. The
+ *  choices stay as they are: they hold again when it ends. */
+let held = false;
+export const groundHeld = (): boolean => held;
+export function holdGround(on: boolean): void { if (on !== held) { held = on; changed(); } }
+
 /** The part of the viewer's mount options these choices make. No `map` key at all while the map is off. */
 export function surroundingsOptions(house: House | undefined): { map?: { tiles: string; attribution: string }; neighbours?: false; decorations?: NonNullable<MountOptions['features']>['decorations'] } {
   return {
-    ...(mapOn() && house?.site.geo && { map: { tiles: tilesOf(choice.source), attribution: '' } }),     // Render writes the credit itself
-    ...(!choice.neighbours && { neighbours: false as const }),
+    ...(mapOn() && !held && house?.site.geo && { map: { tiles: tilesOf(choice.source), attribution: '' } }),     // Render writes the credit itself
+    ...((!choice.neighbours || held) && { neighbours: false as const }),
     ...(choice.christmas && { decorations: { advent_stars: true, advent_candles: true, wreath: true, eave_lights: true } }),
   };
 }

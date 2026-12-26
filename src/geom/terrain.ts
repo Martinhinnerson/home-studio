@@ -104,6 +104,25 @@ export function walls(site: Site): Breakline[][] {
  *  The brushes' offsets (#246) are added to the surface the controls make, which is solved (and cached) apart,
  *  so a stroke shows without solving again. */
 export function solveTerrain(site: Site): TerrainGrid | null {
+  const p = pinned.get(site);
+  if (!p) return terrainNow(site);
+  if (p.terrain === undefined) p.terrain = terrainNow(site);
+  return p.terrain;
+}
+
+// One build asks for the ground some hundred times (every façade's plinth, every tree's foot), and each time the
+// controls were written out to look the solved grid up. While a site is pinned it is read once.
+const pinned = new Map<Site, { n: number; terrain?: TerrainGrid | null; controls?: TerrainGrid | null }>();
+
+/** For as long as nothing changes `site` (a build): its ground is looked up once. Call what is returned when done. */
+export function pinTerrain(site: Site): () => void {
+  const p = pinned.get(site) ?? { n: 0 };
+  p.n++;
+  pinned.set(site, p);
+  return () => { if (--p.n <= 0) pinned.delete(site); };
+}
+
+function terrainNow(site: Site): TerrainGrid | null {
   const sculpt = site.terrain?.sculpt;
   if (!sculpt) return solveControls(site);
   const base = solveControls(site) ?? flatGrid(site);
@@ -137,6 +156,13 @@ function flatGrid(site: Site): TerrainGrid {
 
 /** The surface the controls make (corners, spot heights, lines, pads, walls, graded paths), without sculpting. */
 export function solveControls(site: Site): TerrainGrid | null {
+  const p = pinned.get(site);
+  if (!p) return controlsNow(site);
+  if (p.controls === undefined) p.controls = controlsNow(site);
+  return p.controls;
+}
+
+function controlsNow(site: Site): TerrainGrid | null {
   const t = site.terrain;
   const ws = t ? walls(site) : [];
   let ps = t ? pathSprings(site.features, t.step / 2) : [];   // graded paths and driveways (#249)

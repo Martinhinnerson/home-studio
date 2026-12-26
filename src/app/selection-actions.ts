@@ -388,7 +388,7 @@ export function groupDeletion(ed: Editor): { cmd: EditCommand; refs: string[]; l
   if (!refs.length) return { why: locked ? t('Everything selected is locked.') : t('This selection cannot be deleted together.') };
   // asked on a copy first: links to Home Assistant are lost only after a yes
   let bound = '';
-  try { applyCommands(HouseDocument.parse(ed.doc!.toString()), [{ op: 'group.delete', refs }]); } catch (e) {
+  try { applyCommands(ed.doc!.clone(), [{ op: 'group.delete', refs }]); } catch (e) {
     bound = /would drop (.*); pass drop_refs/.exec((e as Error).message)?.[1] ?? '';
     if (!bound) return { why: (e as Error).message };
   }

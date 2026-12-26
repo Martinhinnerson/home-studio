@@ -68,6 +68,7 @@ import { CATALOGUE } from './catalogue.ts';
 import { spacingLabel } from './grid.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { Editor, type Selection } from './editor.ts';
+import { perf, stage } from './perf.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { flipDoor, selectedDoor } from './door-flip.ts';
 import { removeAt } from './edits.ts';
@@ -98,6 +99,7 @@ import { RenderMode } from './render-mode.ts';
 import { editorPlace } from './walk-mode.ts';
 import { RealisticView } from './realistic.ts';
 import { SurroundingsView } from './surroundings-view.ts';
+import { LineUp } from './align-map.ts';
 import { ShowList } from './show-list.ts';
 import { SplitView } from './split-view.ts';
 import { ScanTool } from './tool-scan.ts';
@@ -215,7 +217,7 @@ const panel = new Panel($('#properties'), ed, {
 });
 mountReplace((tab) => { if (tool.name !== 'select') setTool('select'); panel.setTab(tab); });      // #724
 mountLayoutHealth(ed, $('#panel-tabs [data-tab=house]'), showInHouse);      // #584
-(window as any).studio = { ed, vp, tools };     // for debugging and headless checks
+(window as any).studio = { ed, vp, tools, perf };     // for debugging and headless checks
 new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-dims-show'))   // the plan's automatic dimensions (#434)
   .relink = (id) => { linkAgain(ed, id); setTool('dimension'); };
 new OtherFloors(ed, $('#show-floors'));   // the floor above or below under the plan (#226)
@@ -236,8 +238,11 @@ const realistic = new RealisticView(ed, vp, $<HTMLButtonElement>('#realistic'), 
 (window as any).studio.realistic = realistic;
 // Render's map ground, neighbours and Christmas lights while editing, in 3D and on the site plan (#743)
 let show: ShowList | undefined;
-const around = new SurroundingsView(ed, vp, { plan: () => { if (vp.site && vp.drafting) showRooms(); }, changed: () => show?.sync() });
-vp.beforeFrame = (real) => around.frame(real);
+const around = new SurroundingsView(ed, vp, { plan: () => { if (vp.site && vp.drafting) showRooms(); }, changed: () => show?.sync(),
+  lineUp: () => void lineUp.start(), planUnder: () => lineUp.planUnder() });
+const lineUp = new LineUp({ ed, setSite, setView, toFloor, setTool, tool: () => tool.name, busy: () => drawingNow(), leaveRender: () => render.leave(), redrawPlan: () => { if (vp.site && vp.drafting) showRooms(); } });   // #763
+vp.beforeFrame = (real) => { around.frame(real); lineUp.frame(); };
+(window as any).studio.lineUp = lineUp;
 (window as any).studio.around = around;
 // the Show list (#755): everything that decides what is seen, the same rows in every view
 show = new ShowList({ ed, setSite, setView, toFloor, busy: () => drawingNow(), place: goToPlace,
@@ -373,8 +378,9 @@ const audioView = new AudioView(ed, () => audioOn);      // #325: a selected spe
   const names = new SiteNames(), rooms = ed.overlay.beforePlace;         // the names on the site plan (#608)
   ed.overlay.beforePlace = () => { rooms?.(); if (vp.site && vp.drafting) names.place(vp.drawn, vp.metresPerPixel()); };
 }
-function showRooms(): void {
-  if (ed.alternative && !ed.asTrial) return ed.asDrawn(showRooms);      // #388
+function showRooms(): void { stage('plan', drawRooms); }
+function drawRooms(): void {
+  if (ed.alternative && !ed.asTrial) return ed.asDrawn(drawRooms);      // #388
   show?.sync();
   $('#show-layers').hidden = !vp.drafting || vp.site || vp.roof;
   ao.disabled = vp.mode === 'plan' || aoBroken;   // the plan has no lighting to occlude
@@ -704,7 +710,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]
 // Render (#79): the draft in the shared viewer with simulated states; leaving restores the editor as it was.
 const renderBtn = $<HTMLButtonElement>('#render-button');
 const render = new RenderMode({ ed, el: vpEl, changed: (on) => {
-  if (on) { releaseXray(); show?.open(false); }
+  if (on) { releaseXray(); show?.open(false); lineUp.stop(); }
   renderBtn.classList.toggle('on', on);
   renderBtn.setAttribute('aria-pressed', String(on));
   for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', !on && b.dataset.view === vp.mode);

@@ -176,26 +176,37 @@ export function areaMinus(keep: P[][], cut: P[][]): P[][] {
   return mergeRows(slabsMinus(keep, cut));
 }
 
-/** areaMinus before stacked pieces are joined: every piece lies between two neighbouring levels of the sweep. */
+/** areaMinus before stacked pieces are joined: every piece lies between two neighbouring levels of the sweep.
+ *  Only the levels the kept area spans are swept, with the edges that reach them (the ground clips each of its
+ *  cells against every hole near it, #776): the pieces are the same, in the same order, as sweeping everything. */
 export function slabsMinus(keep: P[][], cut: P[][]): P[][] {
   const polys = [...keep, ...cut].filter((p) => p.length >= 3);
   const nKeep = keep.filter((p) => p.length >= 3).length;
   const cb = boundsOf(keep);
   if (!cb) return [];
+  // the levels' window: outside the kept area's heights nothing is kept. It is a hundred times wider than the levels'
+  // own tolerance (1e-7), so the levels inside are the ones a sweep of everything finds (they could only differ with
+  // a hundred corners in the hundredth of a millimetre under the kept area).
+  const M = 1e-5, w0 = cb[1] - M, w1 = cb[3] + M;
   const edges: Edge[] = [];
-  polys.forEach((p, k) => {
+  const ys: number[] = [];
+  for (let k = 0; k < polys.length; k++) {
+    const p = polys[k];
     if (k >= nKeep) {                                  // a cut entirely off the kept area changes nothing
-      const b = boundsOf([p])!;
-      if (b[2] < cb[0] || b[0] > cb[2] || b[3] < cb[1] || b[1] > cb[3]) return;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of p) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+      if (x1 < cb[0] || x0 > cb[2] || y1 < cb[1] || y0 > cb[3]) continue;
     }
     for (let i = 0; i < p.length; i++) {
       const a = p[i], b = p[(i + 1) % p.length];
       if (Math.abs(a[1] - b[1]) < EPS) continue;
-      edges.push(a[1] < b[1] ? { x0: a[0], y0: a[1], x1: b[0], y1: b[1], poly: k } : { x0: b[0], y0: b[1], x1: a[0], y1: a[1], poly: k });
+      const lo = a[1] < b[1] ? a : b, hi = a[1] < b[1] ? b : a;
+      if (lo[1] >= w0 && lo[1] <= w1) ys.push(lo[1]);  // every corner in the window is a level
+      if (hi[1] >= w0 && hi[1] <= w1) ys.push(hi[1]);
+      if (hi[1] <= w0 || lo[1] >= w1) continue;        // never beside the kept area
+      edges.push({ x0: lo[0], y0: lo[1], x1: hi[0], y1: hi[1], poly: k });
     }
-  });
-  const ys: number[] = [];
-  for (const e of edges) ys.push(e.y0, e.y1);
+  }
   edges.sort((a, b) => a.y0 - b.y0);
   for (let i = 0; i < edges.length; i++) {
     const e = edges[i];
@@ -203,26 +214,29 @@ export function slabsMinus(keep: P[][], cut: P[][]): P[][] {
       const f = edges[j];
       const lo = Math.max(e.y0, f.y0), hi = Math.min(e.y1, f.y1);
       if (hi - lo < EPS) continue;
-      const xe = (y: number) => e.x0 + ((e.x1 - e.x0) * (y - e.y0)) / (e.y1 - e.y0);
-      const xf = (y: number) => f.x0 + ((f.x1 - f.x0) * (y - f.y0)) / (f.y1 - f.y0);
-      const d0 = xe(lo) - xf(lo), d1 = xe(hi) - xf(hi);
+      const d0 = (e.x0 + ((e.x1 - e.x0) * (lo - e.y0)) / (e.y1 - e.y0)) - (f.x0 + ((f.x1 - f.x0) * (lo - f.y0)) / (f.y1 - f.y0));
+      const d1 = (e.x0 + ((e.x1 - e.x0) * (hi - e.y0)) / (e.y1 - e.y0)) - (f.x0 + ((f.x1 - f.x0) * (hi - f.y0)) / (f.y1 - f.y0));
       if ((d0 > EPS && d1 < -EPS) || (d0 < -EPS && d1 > EPS)) ys.push(lo + ((hi - lo) * d0) / (d0 - d1));
     }
   }
   ys.sort((a, b) => a - b);
   const levels: number[] = [];
-  for (const y of ys) if (!levels.length || y - levels.at(-1)! > 1e-7) levels.push(y);
+  for (const y of ys) if (!levels.length || y - levels[levels.length - 1] > 1e-7) levels.push(y);
   const out: P[][] = [];
   const parity = new Uint8Array(polys.length);
+  const act: { xa: number; xb: number; xm: number; poly: number }[] = [];
   for (let k = 0; k + 1 < levels.length; k++) {
     const ya = levels[k], yb = levels[k + 1], ym = (ya + yb) / 2;
-    const act: { xa: number; xb: number; xm: number; poly: number }[] = [];
+    if (ym <= w0) continue;
+    if (ym >= w1) break;
+    act.length = 0;
     for (let i = 0; i < edges.length && edges[i].y0 < ym; i++) {
       const e = edges[i];
       if (e.y1 <= ym) continue;
-      const at = (y: number) => e.x0 + ((e.x1 - e.x0) * (y - e.y0)) / (e.y1 - e.y0);
-      act.push({ xa: at(ya), xb: at(yb), xm: at(ym), poly: e.poly });
+      const dx = e.x1 - e.x0, dy = e.y1 - e.y0;
+      act.push({ xa: e.x0 + (dx * (ya - e.y0)) / dy, xb: e.x0 + (dx * (yb - e.y0)) / dy, xm: e.x0 + (dx * (ym - e.y0)) / dy, poly: e.poly });
     }
+    if (act.length < 2) continue;
     act.sort((a, b) => a.xm - b.xm);
     parity.fill(0);
     let inKeep = 0, inCut = 0, on: (typeof act)[number] | null = null;

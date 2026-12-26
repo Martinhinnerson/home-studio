@@ -41,6 +41,7 @@ import { haEntitiesOf } from './derived-entities.ts';
 import { haSensorsOf } from './spatial-sensors.ts';
 import { outlineProblem } from '../geom/setbacks.ts';
 import { bearing, geoProblem, type SiteGeo } from './geo.ts';
+import { fitDatum, UNIT_FACTOR } from '../io/registration.ts';
 import { parseLimits } from './limits.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
 import { heatSettingsOf, thermalOf } from './heat-spec.ts';
@@ -1515,6 +1516,14 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   const limits = parseLimits(site0.limits, (m) => { throw new HouseError(m); });
   if (limits.length) site.limits = limits;
   if (has(site0, 'registration') && site0.registration !== null) site.registration = registrationOf(site0.registration);
+  delete (site as any).datum;
+  if (has(site0, 'datum') && site0.datum !== null) {
+    site.datum = num(site0.datum, 'site.datum');
+    const reg = site.registration;
+    // the survey points' height wins: the one they state, else the one their heights give (src/io/heights-place.ts houseZero)
+    const survey = reg ? reg.datum || (reg.controls.some((c) => c.local_z !== undefined && c.survey_z !== undefined) ? fitDatum(reg.controls.map((c) => ({ local: c.local, survey: c.survey, localZ: c.local_z, surveyZ: c.survey_z })), UNIT_FACTOR[reg.units]) : null) : null;
+    if (survey !== null && Math.abs(survey - site.datum) > 0.005) warn(`site.datum (${site.datum} m) and the survey points' height of the house's zero above the sea (${Math.round(survey * 1000) / 1000} m) differ: the survey points' is used (remove site.datum)`);
+  }
   if (has(site0, 'parcel') && site0.parcel !== null) site.parcel = parcelOf(site0.parcel);
   const tr = terrain(site0.terrain, site.plot, (m) => { throw new HouseError(m); }, warn);
   if (tr) site.terrain = tr;

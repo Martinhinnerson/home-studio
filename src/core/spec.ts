@@ -594,6 +594,8 @@ export interface Site {
   features?: SiteFeature[];   // paths, roads, fences, hedges, lawns, paving ... (site.features)
   ramps?: Ramp[];          // driveway ramps with retaining walls (site.ramps, #122)
   plantings?: import('./plantings.ts').Planting[];   // brush-planted areas, grown at build time (site.plantings, #254)
+  /** The height above the sea of z = 0 (site.datum, #765), for a house whose survey points do not give it. */
+  datum?: number;
   registration?: SiteRegistration;   // survey control points (site.registration, #255)
   parcel?: Parcel;         // the property outline and setbacks (site.parcel, #253)
   limits?: import('./limits.ts').SiteLimit[];   // the owner's limits on what may be built (site.limits, #687)

@@ -198,11 +198,11 @@ Owner decision: wanted soon. No network fetch: the user downloads a file from th
 
 In the editor (#385): **Bring in heights from a file…** under Ground in the House tab at the Site level, and in Ctrl/⌘+K. It and the command below share `src/io/heights-file.ts` (reading) and `src/io/heights-place.ts` (placing, thinning, writing).
 
-Command: `home-studio terrain import house.yaml <file> [--units m|mm|cm|ft] [--crs EPSG:3006] [--interval 0.25] [--field elev] [--datum h] [--dry | --write] [--replace]`
+Command: `home-studio terrain import house.yaml <file> [--units m|mm|cm|ft] [--crs EPSG:3006] [--interval 0.25] [--field elev] [--datum h | --zero h] [--dry | --write] [--replace]`
 
 Without `--origin` the file is placed by the house's survey points (`site.registration`):
 - **Position, rotation, units.** Through the same fit as `import-parcel`. The unit is the survey points', unless the file only reaches the plot in another; a GeoTIFF says metres itself. A file in another coordinate system than the points is converted when both are known (`site.registration.crs`, and the file's own or `--crs`): each height's position on its own, as a grid in one projection is no straight grid in another. Else both must be the same. See [format.md](format.md#survey-points).
-- **Height.** A file's height H becomes `h = H - zero - site.grade`, where `zero` is the height above the sea of the house's zero: the registration's `datum`, else the points' own heights. Without either, give `--datum` (the height above the sea of the garden's level, `site.grade`). The editor asks for the house's zero instead, says where the ground at the house then lands, and stores the height as `site.registration.datum` for the next file.
+- **Height.** A file's height H becomes `h = H - zero - site.grade`, where `zero` is the height above the sea of the house's zero: the registration's `datum`, else the points' own heights. Else `site.datum` (#765). Without any, give `--datum` (the height above the sea of the **garden's level**, `site.grade`) or `--zero` (that of the house's zero); a height given is kept in `site.datum` unless the survey points have one, which wins. The op `terrain.import` does the same from a batch (format.md). The editor asks for the house's zero instead, says where the ground at the house then lands, and stores the height as `site.registration.datum` for the next file.
 - **Clipping.** To `site.plot`. The file is read a little past it so that lines reach the edge. A plot that only followed the walls is written down, since every control must stay inside it.
 - **Thinning.** Heights finer than the ground's grid are averaged. Contour lines come at the finest of 0.1, 0.2, 0.25, 0.5, 1, 2, 5 … m that gives at most 40 levels, 100 lines and spots, and 4096 vertices; a noisy survey is evened out first. Spot heights mark tops, hollows and places without a line. Lines at different heights are kept 1.5 grid cells apart: closer, they pull the ground past both.
 - **No data** is never a height. The part of the plot without any is said and left to the solver.
@@ -211,7 +211,7 @@ Without `--origin` the file is placed by the house's survey points (`site.regist
 With `--origin E,N [--rotate deg]` the file is placed by hand, as before:
 - `--origin` is where the house's (0, 0) lies in the file's coordinates.
 - `--rotate` is how far the house's x axis is turned counterclockwise from east.
-- The datum is the survey elevation that equals `site.grade`. It defaults to the interpolated grid height at the house origin, or the height of the closest GeoJSON feature. Supply `--datum` when the grid has missing data at the origin.
+- `--datum` is the survey elevation that equals `site.grade` (the garden's level, not the house's zero; `--zero` gives that). It defaults to `site.datum` when the house has it, else the interpolated grid height at the house origin, or the height of the closest GeoJSON feature. Supply `--datum` when the grid has missing data at the origin.
 - Grids use marching squares at `--interval` (0.25 m by default), simplify contours to 5 cm, and keep spot heights at local peaks and pits. Too many are refused, not thinned.
 
 Supported formats, at most 64 MB and 10 million heights:

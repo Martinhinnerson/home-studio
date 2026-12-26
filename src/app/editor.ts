@@ -36,6 +36,8 @@ import { linkRefusal } from './link-words.ts';
 import type { Viewport } from './viewport.ts';
 import { t, tn } from './i18n.ts';
 import { showHouseProblem } from './file-problem.ts';
+import { note, stage, tally } from './perf.ts';
+import { changedRoot } from './wire.ts';
 
 export type SelKind = 'wall' | 'opening' | 'room' | 'item' | 'stair' | 'void' | 'roof' | 'entry';
 
@@ -47,6 +49,14 @@ export interface Selection {
   uid?: string;           // an item's
   wall?: string;          // an opening: its wall's src
   index?: number;         // an opening: its index in the wall's openings
+}
+
+function deepFreeze<T>(v: T): T {
+  if (v && typeof v === 'object' && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const x of Array.isArray(v) ? v : Object.values(v as object)) deepFreeze(x);
+  }
+  return v;
 }
 
 /** Why an edit was refused, as the user is told. */
@@ -131,7 +141,7 @@ export class Editor {
   }
 
   emit(what: 'doc' | 'selection' | 'model' | 'status'): void {
-    for (const fn of this.listeners) fn(what);
+    stage('told ' + what, () => { for (const fn of this.listeners) fn(what); });
   }
 
   /** Material ids the house does not define (drawn magenta; the panel marks the item). */
@@ -141,9 +151,21 @@ export class Editor {
 
   private loggedBad = '';
 
+  /** The house file as plain data: read once per state of the file and shared, so it is frozen. One draw of the House
+   *  tab asked for it some fifty times, a deleted wall two hundred, each a walk of the whole file (#776). Whoever
+   *  needs to change it takes a copy (structuredClone) or `doc.raw()`, which is the caller's own. */
   get raw(): any {
-    return this.doc?.raw() ?? {};
+    const doc = this.doc;
+    if (!doc) return {};
+    const text = doc.seedText();          // only to tell the states apart; never kept or written
+    const k = this.rawKept;
+    if (k && k.doc === doc && k.text === text) return k.raw;
+    tally('file read as data');
+    const raw = deepFreeze(doc.raw());
+    this.rawKept = { doc, text, raw };
+    return raw;
   }
+  private rawKept: { doc: HouseDocument; text: string; raw: any } | null = null;
 
   /** The floor on show, by its place in `raw`. An alternative (#388) lists floors of its own: then the same floor of the
    *  house, or the nearest place in its list. */
@@ -169,6 +191,8 @@ export class Editor {
       throw e;
     }
     if (!opts.keepHistory) this.drafts.open(opts.draftId);
+    if (this.trial === this.early) this.trial = null;      // the plan of a change to the house that was open
+    this.early = null;
     this.looking = null;
     if (this.designs) { this.history = this.designs.houseHistory; this.doc = this.designs.house; this.designs = null; }
     const previous = this.doc?.raw();
@@ -285,6 +309,11 @@ export class Editor {
    *  `amend` adds the change to the last step instead of making a new one (rooms following the wall just drawn, #421). */
   edit(fn: (doc: HouseDocument) => void, opts: { unlock?: string[]; reconfirm?: boolean; amend?: boolean } = {}): boolean {
     if (!this.doc || this.lookOnly()) return false;
+    const te = performance.now();
+    try { return this.editNow(fn, opts); } finally { note('edit', performance.now() - te); }
+  }
+  private editNow(fn: (doc: HouseDocument) => void, opts: { unlock?: string[]; reconfirm?: boolean; amend?: boolean }): boolean {
+    if (!this.doc) return false;
     const before = this.doc.toString();
     const original = this.raw;
     let released = 0, mid: any = null, unlocked: ReturnType<typeof takeGrantedUnlocks> = [];
@@ -456,13 +485,22 @@ export class Editor {
     this.emit('status');
   }
 
+  /** True while a change puts the selection right, just before it tells of the change itself ('doc'): what is drawn
+   *  again for both (the panel) can wait for that one. */
+  settling = false;
+
   private changed(original: any): void {
-    this.endLive();                 // what is shown stays until the model of the change itself is ready
+    this.early = null;
+    this.endLive();                 // in 3D what is shown stays until the model of the change itself is ready
     this.liveModel = false;
     this.states.sync(this.raw, original);
     this.rebuild();
-    this.validateSelection();
+    this.showEarly();
+    this.settling = true;
+    try { this.validateSelection(); } finally { this.settling = false; }
     this.emit('doc');
+    if (this.early) stage('plan at once', () => { for (const f of this.onLive) f(); this.drawSelection(); });
+    this.changedAt = performance.now();
     this.drafts.update(this.dirty ? this.fileDoc!.toString() : null, this.source, this.base, this.baseText);
   }
 
@@ -517,7 +555,21 @@ export class Editor {
     this.toast(tn(bad.length, '{n} unknown material ({ids}): drawn in magenta. Select the item to see where.', '{n} unknown materials ({ids}): drawn in magenta. Select the item to see where.', { ids: [...new Set(bad.map((u) => u.id))].join(', ') }));
   }
 
-  /** Rebuild the model (debounced; one build at a time). */
+  // --- the plan at once (#772) -----------------------------------------------------------------------
+  // The plan is drawn from the house as read, which takes a few milliseconds; the 3D model takes the build. So after a
+  // change the plan shows the new house at once, as it shows a drag's: `early` is the document itself as a trial. It
+  // goes when its model is built. `house` and `ready` keep their meaning: the house whose model is on screen.
+  private early: { doc: HouseDocument; house: House; revision: number } | null = null;
+  private changedAt = 0;          // when the last change was made, for `bun run perf`
+
+  private showEarly(): void {
+    if (this.looking || !this.vp.drafting || !this.house || !this.doc) return;
+    let house: House;
+    try { house = this.doc.house({ dir: '.' }); } catch { return; }      // it does not read: the build says why
+    this.early = this.trial = { doc: this.doc, house, revision: this.revision };
+  }
+
+  /** Rebuild the model (one build at a time; while one runs, the next waits a moment for more changes). */
   rebuild(now = false): void {
     this.buildRevision++;
     this.again = false;
@@ -525,13 +577,13 @@ export class Editor {
     this.engine = this.lastBuild ? t('Updating · previous model') : t('Building…');
     if (this.rebuildTimer && this.group && !now) return;      // a held key must not put the model off until it is let go
     if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
-    this.rebuildTimer = setTimeout(() => { this.rebuildTimer = null; void this.runBuild(); }, now ? 0 : 80);
+    this.rebuildTimer = setTimeout(() => { this.rebuildTimer = null; void this.runBuild(); }, now || !this.building ? 0 : 80);
   }
 
   // --- what is dragged, drawn where it would land (#487) -----------------------------------------
   // The release's own commands, tried on a copy: the plan and the 3D model show the copy while the drag lasts. The
   // document, undo and `house` stay as they are until the release commits, so tools go on measuring from there.
-  private trial: { doc: HouseDocument; house: House; bare?: boolean } | null = null;
+  private trial: { doc: HouseDocument; house: House; bare?: boolean; revision?: number } | null = null;
   /** The marks are being drawn on the trial (asDrawn): `doc` and `house` are its own for the moment. */
   asTrial = false;
   private liveKey = '';
@@ -567,7 +619,7 @@ export class Editor {
       if (this.liveModel) { this.liveModel = false; this.rebuild(true); }
       return;
     }
-    if (!('apply' in cmds) && !cmds.length && !this.trial && !this.liveNext) { this.liveKey = ''; return; }      // nothing to put back
+    if (!('apply' in cmds) && !cmds.length && (!this.trial || this.trial === this.early) && !this.liveNext) { this.liveKey = ''; return; }      // nothing to put back
     const key = 'apply' in cmds ? cmds.key : JSON.stringify(cmds);
     if (key === this.liveKey) return;
     this.liveKey = key;
@@ -596,7 +648,7 @@ export class Editor {
     this.liveFrame = 0;
     this.liveKey = '';
     this.liveNext = null;
-    this.trial = this.looking;           // an alternative stays on show
+    this.trial = this.looking ?? this.early;           // an alternative stays on show, and the plan of a change not built yet
   }
   /** A copy of the house with `cmds` and the rules applied, as edit() would; null when it would be refused. */
   private tryOut(cmds: Draft): { doc: HouseDocument; house: House; bare?: boolean } | null {
@@ -625,12 +677,18 @@ export class Editor {
     if (this.building) { this.again = true; return; }
     this.building = true;
     const generation = this.generation, revision = this.revision;
-    const live = this.trial;         // a trial may be shown a moment late, never in another house
+    const early = this.early?.doc === this.doc && this.early.revision === revision ? this.early : null;
+    // a trial may be shown a moment late, never in another house. Only a trial the model is to show is built (a drag
+    // in 3D or beside the plan, an alternative): a build asked for by a change while something is dragged in the plan
+    // is the document's, or its model would never come.
+    const live = this.trial === this.early || (!this.liveModel && this.trial !== this.looking) ? null : this.trial;
     const look = live && live === this.looking ? this.looking : null;
     const obsolete = () => generation !== this.generation || (!live && revision !== this.revision);
     let unread = '';
     try {
-      const house = live?.house ?? this.doc.house({ dir: '.' });
+      const tn = performance.now();
+      const house = live?.house ?? early?.house ?? this.doc.house({ dir: '.' });
+      note('read the house', performance.now() - tn);
       const own: ReadFile = this.source?.readFile ?? (async (p) => { throw new Error(`no file ${p}`); });
       // "library:<path>" is home-studio's model library, served next to the app
       const readFile: ReadFile = async (p) => {
@@ -642,12 +700,20 @@ export class Editor {
       const t0 = performance.now();
       const shown = look ? house : this.states.shown(house);      // an alternative is shown whole: what is hidden here is hidden in the house
       const built = await this.builder.build(this.skipModels.size ? withoutModels(shown, this.skipModels) : shown, readFile);
+      note('build (waited)', performance.now() - t0);
+      note('build (in the worker)', built.ms);
+      tally('floors sent', built.roots.filter(changedRoot).length);
+      tally('objects sent', built.roots.reduce((n, r) => n + (r.node ? (r.node.children?.length ?? 0) + 1 : r.patch ? r.patch.children.filter((c) => typeof c !== 'number').length : 0), 0));
       if (obsolete()) {
-        // The worker now assumes its last hashes were installed, but we skipped them.
-        this.builder.reset();
+        // The worker now assumes what it sent was installed, but we skipped it: it sends those floors again.
+        this.builder.reset(built.roots.filter(changedRoot).map((r) => r.key));
         return;
       }
       if (!live) {
+        if (this.early && this.early.revision <= revision) {      // its model is here: the plan is drawn from `house` again
+          if (this.trial === this.early) this.trial = this.looking;
+          this.early = null;
+        }
         this.house = house;
         this.reportBadMaterials();
       }
@@ -660,7 +726,7 @@ export class Editor {
         walls: f.walls.map((w) => ({ rect: w.rect, horiz: w.horiz, outer: w.outer, out: w.out })),
       })), roofBuildings(shown));
       const t1 = performance.now();
-      if (!this.vp.applyRoots(built.roots)) {
+      if (!stage('show the model', () => this.vp.applyRoots(built.roots))) {
         // the view lost track of what the builder sent: ask for every floor again
         this.builder.reset();
         this.again = true;
@@ -672,9 +738,10 @@ export class Editor {
         this.settleLook();
       }
       if (live) return this.drawSelection();
-      const changed = built.roots.filter((r) => r.node).length;
+      const changed = built.roots.filter(changedRoot).length;
       this.engine = `build${built.engine === 'worker' ? '' : ' (page)'} · ${Math.round(built.ms)} ms · ${changed}/${built.roots.length} ${t('floors')} · ${Math.round(performance.now() - t1)} ms`;
-      this.lastBuild = { revision, generation, ms: built.ms, total: performance.now() - t0, show: performance.now() - t1, changed: built.roots.filter((r) => r.node).map((r) => r.key), engine: built.engine };
+      if (this.changedAt) { note('from the change to its model', performance.now() - this.changedAt); this.changedAt = 0; }
+      this.lastBuild = { revision, generation, ms: built.ms, total: performance.now() - t0, show: performance.now() - t1, changed: built.roots.filter(changedRoot).map((r) => r.key), engine: built.engine };
       this.hovered = null;
       this.drawSelection();
       this.emit('model');
@@ -824,7 +891,7 @@ export class Editor {
   /** Outline the selection (and what the pointer is over). */
   drawSelection(): void {
     // a held draft was made while the plan was drawn flat: its 3D model is built when 3D is looked at (#419)
-    if (this.held && this.trial && !this.liveModel && (!this.vp.drafting || this.modelShown())) { this.liveModel = true; void this.runBuild(); }
+    if (this.held && this.trial && this.trial !== this.early && !this.liveModel && (!this.vp.drafting || this.modelShown())) { this.liveModel = true; void this.runBuild(); }
     this.asDrawn(() => showSelection(this, this.bare));
   }
 

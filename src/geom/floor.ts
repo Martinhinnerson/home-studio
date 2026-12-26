@@ -1288,7 +1288,7 @@ class FloorBuilder {
   /** The railings of their own bound to this floor's stairs (#764, site.features type railing with `stair`): they
    *  follow the flight (normalize gives each its line and the tread's top under each point, `zs`) and are cut at
    *  the floor view's height like the stair's own railing. Style `rail` is the stair's look (posts on the treads
-   *  and a handrail, and two thin rails); the other styles are the fence builder's, raked along the slope. */
+   *  and a handrail, as its own railing); the other styles are the fence builder's, raked along the slope. */
   boundRailings(): void {
     for (const r of this.s.railings ?? []) {
       if (!r.stair || !r.zs || r.points.length < 2) continue;
@@ -1299,7 +1299,7 @@ class FloorBuilder {
       const pts = r.points.map((p, k) => [p[0], p[1], r.zs![k]! + r.z] as V3);
       if (r.style === 'rail') {
         for (const [x, y, z] of pts) cut.box(x - PW, y - PW, x + PW, y + PW, z, z + H, m);
-        for (const [dz, rad] of [[H, 0.03], [H * 0.65, 0.012], [H * 0.35, 0.012]] as const) {
+        for (const [dz, rad] of [[H, 0.03]] as const) {   // posts and a handrail, as the stair's own railing (#791)
           for (let j = 0; j + 1 < pts.length; j++) cut.bar([pts[j][0], pts[j][1], pts[j][2] + dz], [pts[j + 1][0], pts[j + 1][1], pts[j + 1][2] + dz], rad, m);
         }
       } else {

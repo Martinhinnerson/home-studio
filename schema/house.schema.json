@@ -151,6 +151,7 @@
      "type": "number",
      "description": "legacy: read as site.geo {lat: latitude, lon: longitude} when site.geo is absent"
     },
+    "datum": {"type": ["number", "null"], "description": "the height above the sea, in metres, of the house's zero (z = 0, #765); places ground heights from a file. Survey points (site.registration) that give it win over this"},
     "geo": {
      "type": "object",
      "description": "where the house is on the earth (#406): the WGS84 latitude/longitude of the model point `anchor`, and the compass bearing of the model's +y axis",

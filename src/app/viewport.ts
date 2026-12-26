@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { otherBuildings } from './building-floors.ts';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MaterialCache, dispose, floorOf, pickInfo, toThree } from './three-scene.ts';
-import type { WireNode, WireRoot } from './wire.ts';
+import type { WireNode, WirePatch, WireRoot } from './wire.ts';
 import type { PlanLayer } from './plan-pick.ts';
 import { Cutaway, type CutWall } from './cutaway.ts';
 import { Highlight } from './highlight.ts';
@@ -211,7 +211,7 @@ export class Viewport {
   onGrid: ((spacing: number | null) => void) | null = null;
   /** The floor roots (read by the split's 3D pane; only this class changes them). */
   readonly model = new THREE.Group();
-  private roots = new Map<string, { obj: THREE.Object3D; hash: string }>();
+  private roots = new Map<string, { obj: THREE.Object3D; hash: string; kids: THREE.Object3D[] }>();      // kids: the root's objects as sent, in that order
   private mats = new MaterialCache();
   private plate = new THREE.MeshBasicMaterial({ visible: false });
   private grid: MetricGrid;
@@ -497,21 +497,25 @@ export class Viewport {
    *  False when a root came without its model and the one shown isn't the same build (the caller then
    *  asks for every root again). */
   applyRoots(roots: WireRoot[]): boolean {
-    for (const r of roots) if (!r.node && this.roots.get(r.key)?.hash !== r.hash) return false;
+    for (const r of roots) {
+      const have = this.roots.get(r.key);
+      if (r.patch ? have?.hash !== r.patch.from || r.patch.children.some((c) => typeof c === 'number' && !have.kids[c]) : !r.node && have?.hash !== r.hash) return false;
+    }
     const next = new Map(roots.map((r) => [r.key, r]));
     this.xray.restore();                       // updateVisibility below puts it on the new model
     for (const [k, v] of [...this.roots]) {
       if (next.get(k) && !next.get(k)!.node) continue;
       this.model.remove(v.obj);
-      this.cutaway.release(v.obj);
+      for (const o of v.kids) this.cutaway.release(o);
       dispose(v.obj);
       this.roots.delete(k);
     }
     for (const r of roots) {
+      if (r.patch) { this.patchRoot(r.key, r.hash, r.patch); continue; }
       if (!r.node) continue;
-      const obj = this.convert(r.node);
-      this.cutaway.prepare(obj);
-      this.roots.set(r.key, { obj, hash: r.hash });
+      const obj = this.convert(r.node), kids = [...obj.children];
+      this.cutKids(obj, kids);
+      this.roots.set(r.key, { obj, hash: r.hash, kids });
       this.model.add(obj);
     }
     this.mats.prune(this.model.children);
@@ -524,6 +528,37 @@ export class Viewport {
       this.frame();
     }
     return true;
+  }
+
+  /** A floor root that changed in part (wire.ts): its objects that are as they were stay, the others are made anew. */
+  private patchRoot(key: string, hash: string, patch: WirePatch): void {
+    const cur = this.roots.get(key)!, obj = cur.obj, top = patch.top;
+    const stays = new Set<THREE.Object3D>();
+    const kids = patch.children.map((c) => {
+      if (typeof c !== 'number') return this.convert(c);
+      stays.add(cur.kids[c]!);
+      return cur.kids[c]!;
+    });
+    for (const o of cur.kids) {
+      obj.remove(o);
+      if (stays.has(o)) continue;
+      this.cutaway.release(o);
+      dispose(o);
+    }
+    obj.name = top.name;
+    obj.position.set(...(top.loc ?? [0, 0, 0]));
+    obj.rotation.z = top.rot ? (top.rot * Math.PI) / 180 : 0;
+    obj.scale.set(...(top.scale ?? [1, 1, 1]));
+    obj.userData = { ...(top.extras ?? {}) };
+    for (const o of kids) obj.add(o);
+    this.cutKids(obj, kids.filter((o) => !stays.has(o)));
+    this.roots.set(key, { obj, hash, kids });
+  }
+
+  /** The cutaway's own materials, kept per object of a root so that one object can go without the others. */
+  private cutKids(root: THREE.Object3D, kids: THREE.Object3D[]): void {
+    if (root.userData.exterior !== undefined) return;
+    for (const o of kids) this.cutaway.prepare(o);
   }
 
   /** Take every floor root away (a new house is opened). */

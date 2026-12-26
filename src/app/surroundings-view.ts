@@ -16,7 +16,7 @@ import { eaveBulbs } from '../viewer/christmas.ts';
 import type { Editor } from './editor.ts';
 import type { Viewport } from './viewport.ts';
 import { Outside } from './realistic-outside.ts';
-import { christmasSeason, lmStatus, mapCredit, onSurroundings, setChristmas, setGround, setNeighboursShown, surroundChoice, surroundingsOptions, type MapSource } from './render-map.ts';
+import { christmasSeason, groundHeld, lmStatus, mapCredit, onSurroundings, setChristmas, setGround, setNeighboursShown, surroundChoice, surroundingsOptions, type MapSource } from './render-map.ts';
 import { stitch, type MapService } from './underlay-map.ts';
 import { cutPlacement, cutSize, mapCut } from './underlay-map-logic.ts';
 import { imageTransform } from './underlay.ts';
@@ -33,6 +33,9 @@ export class SurroundingsView {
   private readonly near = box('neighbours');
   private readonly xmas = box('christmas');
   private readonly outside: Outside;
+  /** "Line up with the map" (#763): under Map on the ground, and small over the drawing while the map shows. */
+  private readonly lineUp = h('button', { type: 'button', 'data-around': 'line-up' }, t('Line up with the map…')) as HTMLButtonElement;
+  private readonly chip = h('button', { type: 'button', class: 'align-chip', title: t('Slide and turn the map until the roads meet'), hidden: '' }, t('Line up with the map…')) as HTMLButtonElement;
   private live = false;
   private credit: HTMLElement | null = null;
   private creditKey = '';
@@ -43,12 +46,13 @@ export class SurroundingsView {
   /** Times the site plan asked for its pieces (for tests). */
   stats = { plans: 0 };
 
-  constructor(private ed: Editor, private vp: Viewport, private opts: { plan(): void; changed(): void }) {
+  constructor(private ed: Editor, private vp: Viewport, private opts: { plan(): void; changed(): void; lineUp(): void; planUnder(): string }) {
     this.outside = new Outside(ed, vp);
     const row = (id: string, input: HTMLInputElement, text: string, title: string, ...more: HTMLElement[]) =>
       h('div', { class: 'row', 'data-show': id }, h('label', { title }, input, ' ' + text), ...more);
     this.menu.append(
       row('map', this.map, t('Map on the ground'), t('The same choice as Render\'s, kept in this browser. Shown in 3D and on the plan of the whole plot.'), this.ground),
+      h('div', { class: 'row' }, this.lineUp),
       row('neighbours', this.near, t('Neighbouring buildings'), t('The buildings round the plot, as saved with the house')),
       row('christmas', this.xmas, t('Christmas decorations'), t('Here, lights along the eaves; Render also hangs the wreath and the stars and candles in the windows.')));
     // the map is on once its service's note has been answered yes, never before
@@ -56,6 +60,8 @@ export class SurroundingsView {
     this.ground.onchange = () => this.show(this.ground.value as MapSource);
     this.near.onchange = () => setNeighboursShown(this.near.checked);
     this.xmas.onchange = () => setChristmas(this.xmas.checked);
+    this.lineUp.onclick = this.chip.onclick = () => this.opts.lineUp();
+    vp.el.append(this.chip);
     onSurroundings(() => { this.fill(); this.vp.requestRender(); this.opts.plan(); });
     ed.on((what) => { if (what === 'model') this.fill(); });
     void lmStatus().then((s) => { this.lm = !!s?.configured; this.fill(); });
@@ -68,14 +74,14 @@ export class SurroundingsView {
   }
 
   /** What the Show list needs to know to grey a row (show-rows.ts). */
-  state(): { placed: boolean; hasNeighbours: boolean; christmas: boolean } {
+  state(): { placed: boolean; hasNeighbours: boolean; christmas: boolean; liningUp: boolean } {
     const site = this.ed.house?.site;
-    return { placed: !!site?.geo, hasNeighbours: !!site?.context, christmas: christmasSeason() };
+    return { placed: !!site?.geo, hasNeighbours: !!site?.context, christmas: christmasSeason(), liningUp: groundHeld() };
   }
 
   /** The rows, for the house and the choices as they are now. */
   private fill(): void {
-    const { placed, hasNeighbours, christmas } = this.state(), now = surroundChoice();
+    const { placed, hasNeighbours, christmas, liningUp } = this.state(), now = surroundChoice();
     const options: [string, string][] = [['osm', t('Street map (OpenStreetMap)')], ['esri', t('Aerial photo (Esri World Imagery)')]];
     if (this.lm || now.source === 'lm') options.push(['lm', t('Orthophoto (Lantmäteriet, Sweden)')]);
     if (now.source === 'custom') options.push(['custom', t('Own tile address')]);
@@ -86,9 +92,10 @@ export class SurroundingsView {
     }));
     this.ground.value = now.source;
     this.ground.title = this.ground.selectedOptions[0]?.text ?? '';
-    this.map.checked = placed && !!now.ground;
-    this.near.checked = hasNeighbours && now.neighbours;
+    this.map.checked = placed && (groundHeld() || !!now.ground);
+    this.near.checked = hasNeighbours && (groundHeld() || now.neighbours);
     this.xmas.checked = christmas && now.christmas;
+    this.lineUp.disabled = liningUp;
     this.opts.changed();
   }
 
@@ -98,6 +105,7 @@ export class SurroundingsView {
   frame(real: boolean): void {
     const vp = this.vp, outdoors = vp.mode !== 'plan' && (vp.site || vp.roof || vp.showContext);
     this.lights(outdoors);
+    this.chip.hidden = groundHeld() || !surroundChoice().ground || !this.ed.house?.site.geo || this.ed.alternative !== null || !!this.ed.designs || !(vp.mode === 'plan' ? vp.site && vp.drafting : outdoors);
     if (real || vp.mode === 'plan') {
       if (real && this.live) { this.outside.dispose(); this.live = false; }
       else if (this.live) this.outside.hide();
@@ -159,6 +167,7 @@ export class SurroundingsView {
 
   /** The site plan's view-only pieces: neighbours' outlines and the map ground, as far as they have arrived. */
   planExtras(house: House): { neighbours?: P[][]; under?: string } {
+    if (groundHeld()) { const under = this.opts.planUnder(); return under ? { under } : {}; }
     const s = house.site, now = surroundChoice();
     const key = s.context && s.geo ? JSON.stringify([s.context, s.geo, s.plot, this.ed.source?.label]) : '';
     if (key !== this.plan.key) {

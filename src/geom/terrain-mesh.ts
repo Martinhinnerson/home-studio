@@ -170,6 +170,44 @@ function normals(g: TerrainGrid): Float32Array {
   return out;
 }
 
+// The ground of the last builds, by the solved grid it lies on and everything else it is made from. Most edits leave
+// all of that alone (a wall inside the house, furniture, a deck), and the ground is most of a large plot's build.
+const kept = new WeakMap<TerrainGrid, Map<string, { pos: number[]; nrm: number[] }>>();
+/** How often the ground was made and how often the last build's was taken (the work guard, test/perf-work.test.ts). */
+export const groundWork = { made: 0, kept: 0, off: false };      // off: nothing is taken from an earlier build (tests)
+
+/** terrainGround into an empty `mesh`, from the last build's when nothing it is made from changed. */
+export function terrainGroundKept(mesh: Mesh, g: TerrainGrid, plot: Rect, holes: P[][], dz: number, m: Material): void {
+  if (groundWork.off) return terrainGround(mesh, g, plot, holes, dz, m);
+  let by = kept.get(g);
+  if (!by) kept.set(g, (by = new Map()));
+  const key = JSON.stringify([plot, holes, dz, m]);
+  let hit = by.get(key);
+  if (hit) groundWork.kept++;
+  else {
+    groundWork.made++;
+    const made = new Mesh();
+    terrainGround(made, g, plot, holes, dz, m);
+    const group = [...made.groups.values()];
+    if (group.length !== 1 || group[0].material !== m) { mesh.add(made); return; }     // not as expected: no shortcut
+    by.set(key, (hit = { pos: group[0].pos, nrm: group[0].nrm }));
+    if (by.size > 3) by.delete(by.keys().next().value!);
+  }
+  // copies: whatever is added to the ground's mesh later never reaches the kept one
+  mesh.groups.set(m, { material: m, pos: hit.pos.slice(), nrm: hit.nrm.slice() });
+}
+
+/** Does an edge of `q` come within a hair of the box? (By the edges' own boxes: yes too often, never no wrongly.) */
+function edgeNear(q: P[], x0: number, y0: number, x1: number, y1: number): boolean {
+  const m = 1e-6;
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i], b = q[(i + 1) % q.length];
+    if (Math.max(a[0], b[0]) < x0 - m || Math.min(a[0], b[0]) > x1 + m || Math.max(a[1], b[1]) < y0 - m || Math.min(a[1], b[1]) > y1 + m) continue;
+    return true;
+  }
+  return false;
+}
+
 /** The terrain's ground into `mesh`: the plot's cells minus the holes, lifted onto the grid (`dz` added to
  *  every height: the node's level below the ground's own), its edge skirted down to a flat bottom `depth`
  *  below the lowest ground, the bottom with the same holes. */
@@ -185,7 +223,16 @@ export function terrainGround(mesh: Mesh, g: TerrainGrid, plot: Rect, holes: P[]
     const cx0 = Math.max(gx + i * step, px0), cx1 = Math.min(gx + (i + 1) * step, px1);
     const cy0 = Math.max(gy + j * step, py0), cy1 = Math.min(gy + (j + 1) * step, py1);
     if (cx1 - cx0 < 1e-6 || cy1 - cy0 < 1e-6) continue;
-    const near = cuts.filter(({ b }) => b[0] < cx1 - e && b[2] > cx0 + e && b[1] < cy1 - e && b[3] > cy0 + e).map((c) => c.q);
+    const near: P[][] = [];
+    let gone = false;
+    for (const c of cuts) {
+      const b = c.b;
+      if (!(b[0] < cx1 - e && b[2] > cx0 + e && b[1] < cy1 - e && b[3] > cy0 + e)) continue;
+      // none of the hole's edges comes near the cell, and the cell's middle is in it: the whole cell is, nothing is left of it
+      if (!gone && !edgeNear(c.q, cx0, cy0, cx1, cy1) && inside([(cx0 + cx1) / 2, (cy0 + cy1) / 2], c.q)) gone = true;
+      near.push(c.q);
+    }
+    if (gone) continue;
     const whole = cx0 === gx + i * step && cx1 === gx + (i + 1) * step && cy0 === gy + j * step && cy1 === gy + (j + 1) * step;
     const brk = breaksIn(g, i, j);
     if (!near.length && whole && !brk.length) {
