@@ -65,7 +65,9 @@ test('the fixture: doors, basin and fences', () => {
   const corner = door('Corner door');
   expect(corner.facing).toBe(45);
   expect(corner.atRisk).toBe(true);
-  expect(corner.gradientToWall).toBeCloseTo(0.1 * Math.SQRT1_2, 2);
+  // the slope along the wall's normal: about 0.1 x cos 45° (the rim and pad south-east bend it a little), not the full 0.1
+  expect(corner.gradientToWall).toBeGreaterThan(0.055);
+  expect(corner.gradientToWall).toBeLessThan(0.085);
   expect(Math.hypot(corner.at[0] - 11, corner.at[1] - 9)).toBeCloseTo(0.2, 1);                  // just outside the 30 cm wall
   expect(r.depressions).toHaveLength(1);
   const b = r.depressions[0];

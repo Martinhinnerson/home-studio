@@ -21,7 +21,7 @@ import { arcFrame } from '../geom/arc.ts';
 import { baseSlabRects } from '../geom/base-slab.ts';
 import { ceilingOf, roofFloor, type Ceiling } from '../geom/site.ts';
 import { stackOf } from './outbuild.ts';
-import { areaText, imperial, volText } from './display-units.ts';
+import { areaText, imperial, airVolText } from './display-units.ts';
 
 const STEP = 0.25;
 const ON_WALL = 0.06;
@@ -227,9 +227,13 @@ export function heatLoss(house: House, opts: HeatOptions = {}): HeatEstimate {
     for (let x = x0 + STEP / 2; x < x1; x += STEP) for (let y = y0 + STEP / 2; y < y1; y += STEP) if (g.contains([x, y])) pts.push([x, y]);
     if (!pts.length) pts.push(g.label);
     const dA = g.area / pts.length;
-    let volume = 0, neighbour = 0, neighbourUnder = 0;
+    let neighbour = 0, neighbourUnder = 0;
+    // the air is the floor inside the walls × height (#736), not the outline on the centre lines
+    const inside = roomInside(f, room);
+    const ipts: P2[] = [];
+    for (let x = inside.bounds[0] + STEP / 2; x < inside.bounds[2]; x += STEP) for (let y = inside.bounds[1] + STEP / 2; y < inside.bounds[3]; y += STEP) if (inside.contains([x, y])) ipts.push([x, y]);
+    const volume = ipts.length ? ipts.reduce((s, p) => s + heightAt(p), 0) * (inside.area / ipts.length) : inside.area * f.height;
     for (const p of pts) {
-      volume += heightAt(p) * dA;
       // over it
       const open = aboveWells.some((r) => inRect(p, r));   // a stairwell or void: the room above shares its air
       const up = open ? undefined : at(aboveRooms, p);
@@ -330,7 +334,7 @@ export function heatLoss(house: House, opts: HeatOptions = {}): HeatEstimate {
     const transmission = elements.reduce((acc, e) => acc + e.u * e.area * e.factor, 0) * dT;
     const ventilation = hv * dT;
     const watts = transmission + ventilation;
-    const floorArea = roomInside(f, room).area;   // what a person reads; the surfaces and volume above keep the outline
+    const floorArea = inside.area;   // what a person reads; the surfaces above keep the outline
     rooms.push({ ref: info.ref, floor: f.id, key: room.key, name: room.name || room.key, indoor, deltaT: r1(dT), area: r2(floorArea), volume: r2(volume), ach,
       elements, h: r2(elements.reduce((acc, e) => acc + e.u * e.area * e.factor, 0) + hv), transmission: Math.round(transmission), ventilation: Math.round(ventilation),
       watts: Math.round(watts), perArea: floorArea > 0 ? r1(watts / floorArea) : 0, ...(room.temperature ? { temperature: room.temperature } : {}),
@@ -372,7 +376,7 @@ export function heatText(e: HeatEstimate): string {
   out.push(`  ground factor ${e.groundFactor}, unheated rooms ${e.unheatedFactor} of ΔT; * marks an assumed U-value`);
   for (const r of e.rooms) {
     out.push('');
-    out.push(`${r.name} (${r.ref})  ${wText(r.watts)}  ${perAreaText(r.perArea)}  ${areaText(r.area, 1)}, ${volText(r.volume, 1)}${r.indoor !== e.indoor ? `, ${tempText(r.indoor)}` : ''}`);
+    out.push(`${r.name} (${r.ref})  ${wText(r.watts)}  ${perAreaText(r.perArea)}  ${areaText(r.area, 1)}, ${airVolText(r.volume, 1)}${r.indoor !== e.indoor ? `, ${tempText(r.indoor)}` : ''}`);
     for (const el of r.elements) {
       const to = el.to === 'outside' ? '' : el.to === 'ground' ? ' (ground)' : ' (unheated)';
       out.push(`  ${(el.label + to).padEnd(34)} ${areaText(el.area, 1).padStart(10)}  U ${el.u.toFixed(2)}${el.assumed ? '*' : ' '} ${wText(el.watts).padStart(8)}  ${pct(el.watts, r.watts).padStart(4)}  ${el.ref}`);
@@ -389,6 +393,8 @@ export function heatText(e: HeatEstimate): string {
   if (e.neighbourCeiling) out.push(`  The ${NEIGHBOUR_NOTE} (${areaText(e.neighbourCeiling.area, 1)}).`);
   if (e.neighbourFloor) out.push(`  The ${NEIGHBOUR_BELOW_NOTE} (${areaText(e.neighbourFloor.area, 1)}).`);
   if (e.unheated.length) out.push(`Unheated: ${e.unheated.map((u) => `${u.name} (${u.ref}${u.why === 'assumed from its name' ? ', assumed from its name' : ''})`).join(', ')}`);
+  out.push('Left out: the floor slab between storeys (outer walls are counted at the room height), and thermal bridges.');
+  if (imperial()) out.push('U-values are in W/m²K.');
   if (e.assumed.length) { out.push('Assumed:'); for (const a of e.assumed) out.push(`  ${a}`); }
   return out.join('\n');
 }

@@ -138,3 +138,13 @@ test('an alternative holds whole houses: their position goes too, also when the 
     expect(files.has('views/near.geojson')).toBe(false);
   }
 });
+
+test('site.context (#740): the neighbours file is copied beside house.yaml, not under assets/', async () => {
+  const text = 'house: A\nsite: {geo: {lat: 59.3, lon: 18.0}, context: n.context.geojson}\n';
+  const files = newProjectFiles('n', text, await gatherProject(source({ 'n.context.geojson': '{}' }), text));
+  expect(files.map((f) => f.path)).toContain('n.context.geojson');
+  expect(files.map((f) => f.path).some((p) => p.startsWith('assets/') && p.includes('context'))).toBe(false);
+  expect(files.at(-1)!.path).toBe('house.yaml');
+  const gone = await gatherProject(source({}), text);
+  expect(gone.missing).toContain('n.context.geojson');
+});

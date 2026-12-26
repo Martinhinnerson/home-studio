@@ -212,7 +212,11 @@ async function main() {
     if (checks.length > 20) warnings.push(`and ${checks.length - 20} more`);
     const limits = limitIssues(house);      // the owner's limits (#687)
     for (const l of limits) warnings.push(l.message);
-    const n = sw.length + lay.length + pads.length + checks.length + limits.length;
+    // site.context names a file that is not there (#740)
+    const { contextWarnings } = await import('./project.ts');
+    const noContext = contextWarnings(await readFile(file, 'utf8'), dirname(file));
+    for (const m of noContext) warnings.push(m);
+    const n = sw.length + noContext.length + lay.length + pads.length + checks.length + limits.length;
     // what the build would refuse (a dormer window under the roof, a roof with no slope there): errors, not warnings (#511)
     // and every error `health` reports (a duplicate or zero-length wall, ...): the same list (#623)
     const errors = structureErrors(house);

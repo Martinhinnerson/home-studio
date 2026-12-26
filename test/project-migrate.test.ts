@@ -113,4 +113,34 @@ describe('project commands', () => {
     writeFileSync(join(d, 'house.yaml'), HOUSE.replace('references/plan.png', 'assets/references/plan.png'));
     expect(cli('publish', d, 'plan', '--target', `dir:${join(d, '..', 'ha')}`).out).toContain('left out of the draft: assets/references/plan.png is outside the project folder; move it into assets/');
   });
+
+  test('site.context (#740): migrate copies it, pack leaves it out without --location, check and info warn when it is missing, unmigrate restores it', async () => {
+    const d = loose();
+    const house = HOUSE.replace('site: {ground: false}', 'site: {ground: false, geo: {lat: 59.3, lon: 18.0}, context: villa.context.geojson}');
+    writeFileSync(join(d, 'villa.yaml'), house);
+    // missing: check and info warn, migrate lists it as not found
+    const miss = cli('check', join(d, 'villa.yaml'));
+    expect(miss.out).toContain('site.context file villa.context.geojson is missing');
+    expect(cli('project', 'info', join(d, 'villa.yaml')).out).toContain('site.context file villa.context.geojson is missing');
+    writeFileSync(join(d, 'villa.context.geojson'), '{"type":"FeatureCollection","features":[]}');
+    expect(cli('check', join(d, 'villa.yaml')).out).not.toContain('site.context file');
+    const proj = join(d, 'Villa.hstudio');
+    const m = cli('project', 'migrate', join(d, 'villa.yaml'), '--to', proj);
+    expect(m.code).toBe(0);
+    expect(m.out).toContain('villa.context.geojson -> villa.context.geojson');
+    expect(readFileSync(join(proj, 'villa.context.geojson'), 'utf8')).toBe('{"type":"FeatureCollection","features":[]}');
+    expect(readFileSync(join(proj, 'house.yaml'), 'utf8')).toContain('context: villa.context.geojson');
+    expect(cli('project', 'info', proj).out).not.toContain('site.context file');
+    const zip = join(d, 'p.hstudio');
+    const p = cli('pack', proj, '--out', zip);
+    expect(p.out).toContain('villa.context.geojson');
+    expect(p.out).toContain('left out (location');
+    expect([...(await unpackArchive(new Uint8Array(readFileSync(zip)))).files.keys()]).not.toContain('villa.context.geojson');
+    expect(cli('pack', proj, '--out', join(d, 'q.hstudio'), '--location').code).toBe(0);
+    expect([...(await unpackArchive(new Uint8Array(readFileSync(join(d, 'q.hstudio'))))).files.keys()]).toContain('villa.context.geojson');
+    // unmigrate puts it back
+    const back = join(tmp(), 'back');
+    expect(cli('project', 'unmigrate', proj, '--to', back).code).toBe(0);
+    expect(readFileSync(join(back, 'villa.context.geojson'), 'utf8')).toBe('{"type":"FeatureCollection","features":[]}');
+  });
 });

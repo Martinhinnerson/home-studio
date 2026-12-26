@@ -14,7 +14,11 @@
 //   heights on it, or within two steps of its edge, are dropped (#517): two springs at different heights in one cell
 //   pull its nodes far past both, whatever the tension.
 // - A flat pad (a closed line with `flat`) fixes every node inside it and every node of a cell its outline
-//   crosses, at exactly its height: the pad stays flat up to and on its outline.
+//   crosses, at exactly its height: the pad stays flat up to and on its outline. Its reach is its bank (#730):
+//   the surface is solved first without the pads and retaining walls, then with them, every node farther than a
+//   bank (5 x the pad's or wall's rise over the first surface, at least 2 m) from all of them held at the first
+//   surface. A pad shapes only the ground near it, not the whole plot. 1:5 on average keeps the bank's steepest
+//   part (about 1:3.3) well under suggest-walls' 1:2, so a pad's own bank never calls for a retaining wall.
 // - A retaining wall (a garden wall with `retain`, #160) is a breakline: every node of a cell its centre line
 //   crosses is fixed at its side's height (upper on the left, lower on the right, looking along it), and the
 //   stencil's links that cross it are cut, so each side is a sheet of its own and the ground steps at the wall.
@@ -326,18 +330,7 @@ function controls(g: Omit<Grid, 'h'>, plot: Site['plot'], t: Terrain, ws: Breakl
   for (const l of t.lines) {
     if (!(l.flat && l.closed)) { for (const [x, y] of samples(l.points, l.closed, g.step / 2)) if (!skip?.(x, y)) springs.push(x, y, l.h, 1); continue; }
     // a pad: every node inside, and every node of a cell its outline crosses
-    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
-    for (const [x, y] of l.points) { bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y); }
-    const i0 = Math.max(0, Math.floor((bx0 - g.x0) / g.step)), i1 = Math.min(g.nx - 1, Math.ceil((bx1 - g.x0) / g.step));
-    const j0 = Math.max(0, Math.floor((by0 - g.y0) / g.step)), j1 = Math.min(g.ny - 1, Math.ceil((by1 - g.y0) / g.step));
-    const mine = new Set<number>();
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (inPoly(g.x0 + i * g.step, g.y0 + j * g.step, l.points)) mine.add(j * g.nx + i);
-    for (const [x, y] of samples(l.points, true, g.step / 4)) {
-      const ci = Math.min(Math.max(Math.floor((x - g.x0) / g.step), 0), g.nx - 2);
-      const cj = Math.min(Math.max(Math.floor((y - g.y0) / g.step), 0), g.ny - 2);
-      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) mine.add((cj + dj) * g.nx + ci + di);
-    }
-    for (const k of [...mine].sort((a, b) => a - b)) pin(k % g.nx, Math.floor(k / g.nx), l.h);
+    for (const k of padNodes(g, l.points)) pin(k % g.nx, Math.floor(k / g.nx), l.h);
   }
   // a retaining wall: every node of a cell its line crosses, at its side's height (the nearest segment's side)
   for (const segs of ws) {
@@ -645,13 +638,89 @@ function pcg(levels: Level[], rhs: Float64Array): number {
   return steps;
 }
 
+/** A pad's bank (#730): the pad shapes the ground only this many metres out from its outline, BANK times its rise
+ *  over the ground without it (an average slope of 1:BANK, steepest about 1.5 times that), at least BANK_MIN. The same for a retaining wall on a
+ *  plot with pads, out from its line, by its larger side's step. */
+const BANK = 5, BANK_MIN = 2;
+
+/** The surface, with the pads' reach kept to their banks (#730). The spline alone carries a pad's height over the
+ *  whole plot (on a plot with no other heights, everywhere), so the ground is solved first without the pads and the
+ *  retaining walls (which hold up a pad's edge: alone they would carry its height over the plot the same way); then
+ *  again with them, every node farther than a bank from all pads and walls held at that first surface. The spline
+ *  shapes the pad, its bank and the controls in it; the rest stays where the other controls put it. */
 function solve(plot: Site['plot'], t: Terrain, ws: Breakline[][], ps: number[] = [], skip?: (x: number, y: number) => boolean): Grid {
+  const pads = t.lines.filter((l) => l.flat && l.closed && l.points.length >= 3);
+  if (!pads.length) return solveRaw(plot, t, ws, ps, skip);
+  const g0 = solveRaw(plot, { ...t, lines: t.lines.filter((l) => !pads.includes(l)) }, [], ps, skip);
+  const { nx, ny, step, x0, y0 } = g0;
+  const near = new Uint8Array(nx * ny);
+  const at = (x: number, y: number) => {
+    const i = Math.min(Math.max(Math.round((x - x0) / step), 0), nx - 1), j = Math.min(Math.max(Math.round((y - y0) / step), 0), ny - 1);
+    return g0.h[j * nx + i];
+  };
+  /** Marks every node within `bank` of the polyline (and, closed, inside it). */
+  const mark = (pts: P2[], closed: boolean, bank: number) => {
+    const ring = closed ? [...pts, pts[0]] : pts;
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const [x, y] of pts) { bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y); }
+    const i0 = Math.max(0, Math.floor((bx0 - bank - x0) / step)), i1 = Math.min(nx - 1, Math.ceil((bx1 + bank - x0) / step));
+    const j0 = Math.max(0, Math.floor((by0 - bank - y0) / step)), j1 = Math.min(ny - 1, Math.ceil((by1 + bank - y0) / step));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const k = j * nx + i;
+      if (near[k]) continue;
+      const x = x0 + i * step, y = y0 + j * step;
+      let d = closed && inPoly(x, y, pts) ? 0 : Infinity;
+      for (let s = 1; s < ring.length && d >= bank; s++) {
+        const [ax, ay] = ring[s - 1], [bx, by] = ring[s], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+        const u = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / l2));
+        d = Math.min(d, Math.hypot(x - ax - u * dx, y - ay - u * dy));
+      }
+      if (d < bank) near[k] = 1;
+    }
+  };
+  for (const l of pads) {
+    let rise = 0;
+    for (const k of padNodes(g0, l.points)) { near[k] = 1; rise = Math.max(rise, Math.abs(l.h - g0.h[k])); }
+    mark(l.points, true, Math.max(BANK_MIN, BANK * rise));
+  }
+  for (const segs of ws) {
+    let rise = 0;
+    for (const sg of segs) for (const [p, u] of [[sg.a, 0], [sg.b, 1]] as [P2, number][]) {
+      const g = at(p[0], p[1]);
+      rise = Math.max(rise, Math.abs(sideAt(sg, u, true) - g), Math.abs(sideAt(sg, u, false) - g));
+    }
+    mark([segs[0].a, ...segs.map((sg) => sg.b)], false, Math.max(BANK_MIN, BANK * rise));
+  }
+  const hold = new Float64Array(nx * ny);
+  for (let k = 0; k < hold.length; k++) hold[k] = near[k] ? NaN : g0.h[k];
+  return solveRaw(plot, t, ws, ps, skip, hold);
+}
+
+/** The grid nodes a pad holds: every node inside its outline, and every node of a cell the outline crosses. */
+function padNodes(g: Omit<Grid, 'h'>, pts: P2[]): number[] {
+  let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+  for (const [x, y] of pts) { bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y); }
+  const i0 = Math.max(0, Math.floor((bx0 - g.x0) / g.step)), i1 = Math.min(g.nx - 1, Math.ceil((bx1 - g.x0) / g.step));
+  const j0 = Math.max(0, Math.floor((by0 - g.y0) / g.step)), j1 = Math.min(g.ny - 1, Math.ceil((by1 - g.y0) / g.step));
+  const mine = new Set<number>();
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (inPoly(g.x0 + i * g.step, g.y0 + j * g.step, pts)) mine.add(j * g.nx + i);
+  for (const [x, y] of samples(pts, true, g.step / 4)) {
+    const ci = Math.min(Math.max(Math.floor((x - g.x0) / g.step), 0), g.nx - 2);
+    const cj = Math.min(Math.max(Math.floor((y - g.y0) / g.step), 0), g.ny - 2);
+    for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) mine.add((cj + dj) * g.nx + ci + di);
+  }
+  return [...mine].sort((a, b) => a - b);
+}
+
+/** The spline through the controls; `hold` (absolute heights, NaN where free) fixes more nodes (a pad's bank, #730). */
+function solveRaw(plot: Site['plot'], t: Terrain, ws: Breakline[][], ps: number[] = [], skip?: (x: number, y: number) => boolean, hold?: Float64Array): Grid {
   const [x0, y0, x1, y1] = plot;
   const step = t.step;
   const nx = Math.max(3, Math.ceil((x1 - x0) / step - 1e-9) + 1);
   const ny = Math.max(3, Math.ceil((y1 - y0) / step - 1e-9) + 1);
   const g: Grid = { x0, y0, step, nx, ny, h: new Float64Array(nx * ny) };
   const c = controls(g, plot, t, ws, ps, skip);
+  if (hold) for (let k = 0; k < hold.length; k++) if (!c.fixed[k] && !Number.isNaN(hold[k])) { c.fixed[k] = 1; c.val[k] = hold[k]; }
   // the plot's corners give a base (bilinear between them: a plane for a plain slope); the spline carries the
   // rest, the controls' heights over that base, and is 0 at the corners
   const [cx0, cy0, cx1, cy1] = plot;

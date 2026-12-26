@@ -1,7 +1,10 @@
-// Conflicting flat pads (#168): pads at different heights may not nest, overlap or pin the same grid node.
+// Conflicting flat pads (#168): pads at different heights may not nest, overlap or pin the same grid node. And a
+// pad's reach (#730): it shapes the ground only within its bank.
 import { describe, expect, test } from 'bun:test';
 import { normalize } from '../src/core/normalize.ts';
 import { stageCommands } from '../src/app/commands.ts';
+import { clearTerrainCache, groundAt, solveControls } from '../src/geom/terrain.ts';
+import { cutFill } from '../src/geom/cut-fill.ts';
 
 const pad = (name: string, pts: number[][], h: number) => ({ name, points: pts, closed: true, flat: true, h });
 const sq = (a: number, b: number) => [[a, a], [b, a], [b, b], [a, b]];
@@ -50,5 +53,36 @@ floors:
     const cmd = { op: 'terrain.line.add', name: 'Platform', points: sq(6, 14), closed: true, flat: true, h: 2 };
     expect(() => stageCommands(text, [cmd] as any)).toThrow(/Terrace, 0 m\).*Platform, 2 m\)/);
     expect(() => stageCommands(text, [{ ...cmd, h: 0 }] as any)).not.toThrow();
+  });
+});
+
+// #730: a pad shapes only the ground near it. The spline alone carried its height over the whole plot (on a plot
+// with no other heights, all of it), so one 4 x 4 m pad at 0.5 m read as 300 m³ of fill.
+describe('a pad reaches only its bank', () => {
+  const plot = (corners: number[] | null) => normalize({
+    house: 'Pad', site: { grade: 0, plot: [0, 0, 40, 24], terrain: { step: 0.5, ...(corners ? { corners } : {}), lines: [pad('P', [[18, 10], [22, 10], [22, 14], [18, 14]], 0.5)] } },
+    floors: [{ id: 'main', z: 0, walls: [{ from: [1, 1], to: [2, 1], outer: true }, { from: [2, 1], to: [2, 2], outer: true }, { from: [2, 2], to: [1, 1], outer: true }] }],
+  } as any);
+  for (const corners of [null, [0, 0, 0, 0]]) test(`on an otherwise flat plot (corners ${corners ? 'at 0' : 'absent'})`, () => {
+    clearTerrainCache();
+    const g = solveControls(plot(corners).site)!;
+    const at = (x: number, y: number) => groundAt(g, x, y);
+    expect(at(20, 12)).toBeCloseTo(0.5, 3);
+    expect(at(18.2, 10.2)).toBeCloseTo(0.5, 3);
+    // the bank: 5 x the 0.5 m rise (2.5 m); past it (and a grid step) the ground is at grade
+    for (let x = 0; x <= 40; x += 0.5) for (let y = 0; y <= 24; y += 0.5) {
+      const d = Math.hypot(Math.max(18 - x, 0, x - 22), Math.max(10 - y, 0, y - 14));
+      if (d > 3) expect(Math.abs(at(x, y))).toBeLessThan(1e-6);
+      const h = at(x, y);
+      expect(h).toBeGreaterThan(-1e-6);
+      expect(h).toBeLessThan(0.5 + 1e-3);
+    }
+    expect(at(23, 12)).toBeGreaterThan(0.05);   // a smooth bank, not a step
+    expect(at(23, 12)).toBeLessThan(0.45);
+    // cut and fill over the whole plot: the pad's 8 m³ and its bank, not the whole garden
+    const cf = cutFill(() => 0, (x, y) => at(x, y), [[0, 0], [40, 0], [40, 24], [0, 24]], 0.5);
+    expect(cf.cut).toBeLessThan(0.01);
+    expect(cf.fill).toBeGreaterThan(12);
+    expect(cf.fill).toBeLessThan(30);   // about 22: 8 for the pad, the rest its bank; it was 300
   });
 });

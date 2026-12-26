@@ -7,7 +7,10 @@ import { join } from 'node:path';
 import { chromium, serveEditor } from './guard.ts';
 
 const HOUSE = `house: Units # kept
-site: {ground: false}
+site:
+  ground: false
+  roofs:
+    - {name: Roof, floor: main, type: gable, pitch: 30, overhang: 0.5}
 floors:
   - id: main
     name: Main
@@ -108,6 +111,22 @@ try {
     assert.equal(await page.getAttribute('#point-height', 'placeholder'), '7 7/8"');
     assert.equal(await page.locator('#point-offset').evaluate((i) => i.parentElement!.textContent), '', 'no unit word after 10\'');
     assert.doesNotMatch((await page.locator('#properties').innerText()).split('Advanced')[0]!.split('ADVANCED')[0]!, METRIC);
+
+    // a roof's lengths are in feet and inches too, shown and typed (#731)
+    await select('site.roofs[0]');
+    const overhang = page.getByRole('textbox', { name: 'Overhang' }).first();
+    assert.equal(await overhang.inputValue(), `1' 7 11/16"`);
+    await overhang.fill(`2' 0"`);
+    await overhang.press('Enter');
+    await ready();
+    assert.ok(Math.abs((await page.evaluate(() => (window as any).studio.ed.raw.site.roofs[0].overhang as number)) - 0.61) < 0.00051);
+    assert.doesNotMatch((await page.locator('#properties').innerText()).split('Advanced')[0]!.split('ADVANCED')[0]!, METRIC, 'Properties of a roof speak inches');
+    await page.click('#undo');
+    await ready();
+    assert.equal(await yaml(), original);
+    await page.click('#tools [data-tool=roof]');
+    assert.match(await page.locator('#tool-options').getByLabel('Overhang').inputValue(), /^\d+' ?\d*.*"$|^\d+'$/, 'the Roof bar speaks feet and inches');
+    await page.click('#tools [data-tool=select]');
 
     if (width === 1280) {
       // a wall drawn by typing 12'6" is 3.81 m in the file

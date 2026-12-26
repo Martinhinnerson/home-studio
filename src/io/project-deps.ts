@@ -67,3 +67,14 @@ export function referencedFiles(raw: unknown): Dependency[] {
 export function dependencyPaths(raw: unknown): string[] {
   return [...new Set(referencedFiles(raw).filter((d) => d.safe).map((d) => d.path))].sort();
 }
+
+/** The file `site.context` names (the neighbouring buildings, #406; #740): a cleaned path next to the house. `safe` is
+ *  false for one outside the folder, a credential or private file, which no archive or project copy takes. Not in
+ *  `dependencyPaths` (a .geojson is no asset): archives leave it out unless --location. */
+export function contextFile(raw: unknown): { path: string; safe: boolean } | undefined {
+  const site = raw && typeof raw === 'object' ? (raw as { site?: unknown }).site : undefined;
+  const c = site && typeof site === 'object' ? (site as { context?: unknown }).context : undefined;
+  if (typeof c !== 'string' || !c.trim()) return undefined;
+  const path = cleanPath(c.trim());
+  return { path, safe: safeRelativePath(path) && !isCredentialPath(path) && !isPrivateName(path) };
+}

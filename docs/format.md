@@ -530,7 +530,7 @@ site:
 |---|---|
 | `corners` | Spot heights at the plot's SW, SE, NE and NW corners. A sloping lot is just `corners`. |
 | `points` | Spot heights `{name, id, at, h}`; `at` lies inside the plot. |
-| `lines` | Contour lines `{name, id, points, h, closed, flat}`: every point on the line is at `h`. Two or more points inside the plot; a `closed` line three or more, not crossing itself. A closed line with `flat: true` is a **pad**: all the ground inside it is level at `h` (a patio, a house platform). |
+| `lines` | Contour lines `{name, id, points, h, closed, flat}`: every point on the line is at `h`. Two or more points inside the plot; a `closed` line three or more, not crossing itself. A closed line with `flat: true` is a **pad**: all the ground inside it is level at `h` (a patio, a house platform). A pad shapes only the ground near it: a smooth bank out to 5 × its rise over the ground without it (at least 2 m; the same round a retaining wall on a plot with pads); past that the ground is where the other controls put it, at grade on a plot with no other heights (#730). |
 | `step` | The grid's spacing, 0.1 to 5 m (0.5). Use 1 for large plots. |
 | `tension` | 0 is the smoothest surface (it may bulge past the controls), 1 the tightest (never past the highest or lowest control, but creased at them); 0.35. |
 | `sculpt` | Height offsets the sculpting brushes add to the surface (below). Absent: none. |

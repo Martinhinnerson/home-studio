@@ -24,7 +24,8 @@ import { Tool } from './tool-base.ts';
 import { t } from './i18n.ts';
 import { inGroup } from './panel-sections.ts';
 import { inBrackets } from './shortcuts.ts';
-import { inlineError } from './controls.ts';
+import { inlineError, lengthText, numberField } from './controls.ts';
+import { optionBar } from './option-bar.ts';
 
 type P3 = [number, number, number];
 type Handle = { kind: 'pitch' | 'overhang' | 'dormer' | 'chimney'; at: P3; k?: number };
@@ -121,6 +122,7 @@ export class RoofTool extends Tool {
   private mode: 'walls' | 'outline' = 'walls';
   private on: string | null = null;          // on the roof level: the floor a new roof rests on (null: the top one)
   private corner: P | null = null;
+  private overField: ReturnType<ReturnType<typeof optionBar>['number']> | null = null;
   private grab: { h: Handle; i: number; sy: number; start: P; value: number; now: number | P } | null = null;
   private bar: HTMLElement | null = null;
   private errors: { set(message: string): void }[] = [];
@@ -394,9 +396,13 @@ export class RoofTool extends Tool {
   // ---- the tool bar -------------------------------------------------------------------------------------
 
   options(el: HTMLElement): void {
+    // the overhang is a length: the shared bar field shows and reads the chosen units (#731); it is made first
+    // (optionBar empties the bar) and put in place after the rest
+    const overField = optionBar(el).number({ id: 'roof-overhang', label: t('Overhang'), unit: 'm', step: 0.05, min: 0, required: true, width: '4.5em', value: String(this.overhang), onInput: () => {} });
+    overField.el.remove();
+    this.overField = overField;
     el.innerHTML = `<label>${t('Roof')} <select aria-label="${t('Roof type')}">${ROOF_TYPES.map((kind) => `<option value="${kind}">${t(kind)}</option>`).join('')}</select></label>`
       + `<label>${t('Pitch')} <input aria-label="${t('Pitch')}" type="number" min="0" max="${ROOF_PITCH_LIMIT}" step="0.5" style="width:4.5em"> °</label>`
-      + `<label>${t('Overhang')} <input aria-label="${t('Overhang')}" type="number" min="0" step="0.05" style="width:4.5em"> m</label>`
       + `<label>${t('Ridge')} <select aria-label="${t('Ridge direction')}"><option value="">${t('along the long side')}</option><option value="x">${t('along x')}</option><option value="y">${t('along y')}</option></select></label>`
       + `<label>${t('On')} <select aria-label="${t('Roof outline')}"><option value="walls">${t('the outer walls')}</option><option value="outline">${t('an outline')}</option></select></label>`
       + `<button type="button" data-act="dormer" title="${t('Add a dormer to the selected roof')}">${t('+ Dormer')}</button>`
@@ -415,7 +421,9 @@ export class RoofTool extends Tool {
       label.append(t('Rests on') + ' ', on);
       el.querySelector('[data-act="dormer"]')!.before(label);
     }
-    const [pitch, over] = el.querySelectorAll('input');
+    const [pitch] = el.querySelectorAll('input');
+    pitch.parentElement!.after(overField.el);
+    const over = overField.input;
     const cur = () => this.current;
     const set = (fields: Record<string, unknown>) => { const i = cur(); if (i !== null) this.commit([{ op: 'roof.set', roof: this.ref(i), ...fields } as EditCommand]); };
     type.onchange = () => { this.type = type.value as RoofType; set({ type: this.type }); };
@@ -430,8 +438,8 @@ export class RoofTool extends Tool {
     };
     this.errors = [
       checked(pitch, (v) => (v < 0 ? t('At least {min}{u}', { min: 0, u: '°' }) : v >= ROOF_PITCH_LIMIT ? t('Under {max}°', { max: ROOF_PITCH_LIMIT }) : ''), (v) => { this.pitch = v; set({ pitch: v }); }),
-      checked(over, (v) => (v < 0 ? t('At least {min}{u}', { min: 0, u: ' m' }) : ''), (v) => { this.overhang = v; const i = cur(); if (i !== null) this.overhangTo(i, v); }),
     ];
+    over.addEventListener('change', () => { const g = overField.get(); if (g === '') return; const v = Number(g); this.overhang = v; const i = cur(); if (i !== null) this.overhangTo(i, v); });
     ridge.onchange = () => { this.ridge = ridge.value as '' | 'x' | 'y'; set({ ridge: this.ridge || null }); };
     mode.onchange = () => { this.mode = mode.value as 'walls' | 'outline'; this.corner = null; };
     el.querySelector<HTMLButtonElement>('[data-act="dormer"]')!.onclick = () => this.addDormer();
@@ -445,12 +453,12 @@ export class RoofTool extends Tool {
     const el = this.bar;
     if (!el || !el.isConnected) return;
     const [type, ridge, mode] = el.querySelectorAll('select');
-    const [pitch, over] = el.querySelectorAll('input');
+    const [pitch] = el.querySelectorAll('input');
     const i = this.current, roof = i !== null ? this.house?.site.roofs[i] : null;
     type.value = roof?.type ?? this.type;
     pitch.value = String(roof ? r2(roof.pitch) : this.pitch);
     pitch.disabled = (roof?.type ?? this.type) === 'flat';
-    over.value = String(roof ? roof.overhang : this.overhang);
+    this.overField?.set(String(roof ? roof.overhang : this.overhang));
     ridge.value = roof ? (roof.ridge ?? '') : this.ridge;
     mode.value = this.mode;
     for (const e of this.errors) e.set('');
@@ -513,14 +521,11 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
   const name = roofRef(h, target.i);
   const run = (cmd: Record<string, unknown>) => { ed.edit((d) => { applyCommands(d, [cmd as EditCommand]); }); done(); };
   const num = (label: string, value: number | null | undefined, unit: string, onSet: (v: number | null) => void) => {
-    const i = el('input', { type: 'text', inputmode: 'decimal', 'aria-label': label, value: value === null || value === undefined ? '' : String(r2(value)) }) as HTMLInputElement;
-    i.dataset.step = unit === '°' ? '°' : 'm';          // these show metres whatever the units
-    i.dataset.copy = unit === '°' ? 'angle' : 'length';  // copy and paste (#335), in metres here too
-    i.dataset.copyPlain = '';
-    i.dataset.copyShown = i.value;
-    if (value !== null && value !== undefined) i.dataset.copyValue = String(value);
-    i.onchange = () => { const x = i.value.trim(); if (!x) return onSet(null); const v = Number(x.replace(',', '.')); if (Number.isFinite(v)) onSet(v); };
-    return row(label, el('span', { class: 'unit' }, i, el('i', {}, unit)));
+    // the shared field: it shows and reads the chosen units (#731) and steps and copies as a length
+    const f = numberField({ label, unit: unit === '°' ? '°' : 'm', value: value === null || value === undefined ? '' : String(r2(value)), commit: (v) => { onSet(v); } });
+    f.input.dataset.copyShown = f.input.value;
+    if (value !== null && value !== undefined) f.input.dataset.copyValue = String(value);
+    return row(label, el('span', { class: 'unit' }, ...f.nodes));
   };
   const choose = (label: string, values: [string, string][], value: string, onSet: (v: string) => void) => {
     const sel = el('select', { 'aria-label': label }) as HTMLSelectElement;
@@ -575,7 +580,7 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
     if (!info) return line;
     const input = line.querySelector('input')!;
     if (!info.set) {
-      input.placeholder = String(info.value);
+      input.placeholder = String(lengthText(info.value as number, unit === '°' ? '°' : 'm'));
       input.dataset.copyShown = input.placeholder;
       input.dataset.copyValue = String(info.value);
     }

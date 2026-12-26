@@ -100,10 +100,10 @@ export function mountFieldCopy(ed: Editor): void {
       return;
     }
     const v = result.typed;
-    const before = input.value, roof = input.dataset.copyPlain !== undefined, id = input.id, name = input.getAttribute('aria-label');
+    const before = input.value, id = input.id, name = input.getAttribute('aria-label');
     let text = String(v.value);
     // with the unit written the number is exact in every unit, and a large one is not taken for centimetres
-    if (v.kind === 'length' && !roof && (displayUnits() !== 'm' || Math.abs(v.value) > 50)) text = `${v.value} m`;
+    if (v.kind === 'length' && (displayUnits() !== 'm' || Math.abs(v.value) > 50)) text = `${v.value} m`;
     if (input.getAttribute('aria-expanded') === 'true') input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
     errorFor(input)('');
     ed.refusal = '';
@@ -121,7 +121,7 @@ export function mountFieldCopy(ed: Editor): void {
     } else if (invalid) {
       input.value = before;
       input.removeAttribute('aria-invalid');
-    } else if (v.kind === 'length' && !roof && input.isConnected) input.value = fieldLength(v.value);
+    } else if (v.kind === 'length' && input.isConnected) input.value = fieldLength(v.value);
   }
 
   // --- the keyboard's copy and paste -----------------------------------------------------------------

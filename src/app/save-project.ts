@@ -2,12 +2,13 @@
 // The originals are only read. Nothing that was there before is written over or removed.
 import { parse } from 'yaml';
 import { projectFiles, relinkAssets, writeProjectFiles, type ProjectFile } from '../io/project-format.ts';
-import { PROJECT_DIRS, dependencyPaths, isCredentialPath, isPrivateName, referencedFiles, safeRelativePath } from '../io/project-deps.ts';
+import { PROJECT_DIRS, contextFile, dependencyPaths, isCredentialPath, isPrivateName, referencedFiles, safeRelativePath } from '../io/project-deps.ts';
 import type { Source } from './files.ts';
 
 export interface Gathered {
   assets: Map<string, Uint8Array>;   // what goes under assets/, by its path relative to the house
   alts: Map<string, Uint8Array>;     // a project's own design alternatives (alts/)
+  context?: { path: string; bytes: Uint8Array };   // site.context (#740): the neighbours' GeoJSON, kept at its path beside house.yaml
   missing: string[];                 // the house or its folder names them, but they cannot be copied
 }
 
@@ -36,6 +37,12 @@ export async function gatherProject(source: Source, text: string): Promise<Gathe
     if (there && !same(there, bytes)) { out.missing.push(p); continue; }
     taken.set(inAssets(p), bytes);
     out.assets.set(p, bytes);
+  }
+  const ctx = contextFile(raw);
+  if (ctx) {
+    out.assets.delete(ctx.path);
+    if (!ctx.safe) out.missing.push(ctx.path);
+    else try { out.context = { path: ctx.path, bytes: await source.readFile(ctx.path) }; } catch { out.missing.push(ctx.path); }
   }
   for (const p of alts) {
     try { out.alts.set(p, await source.readFile(p)); } catch { out.missing.push(p); }
@@ -71,7 +78,7 @@ export class WriteFailed extends Error {
 /** project.yaml, the files under assets/ and house.yaml (last), as the CLI's `project new` writes them. */
 export function newProjectFiles(name: string, text: string, found: Gathered): ProjectFile[] {
   const files = projectFiles({ name, houseText: text, assets: found.assets });
-  files.splice(-1, 0, ...[...found.alts].map(([path, bytes]) => ({ path, bytes })));
+  files.splice(-1, 0, ...[...found.alts].map(([path, bytes]) => ({ path, bytes })), ...(found.context ? [found.context] : []));
   return files;
 }
 

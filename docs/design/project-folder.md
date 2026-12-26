@@ -276,6 +276,7 @@ home-studio project unmigrate <Name.hstudio> [--to dir] [--dry-run]             
   folder). `--move` removes the originals after a verify pass (every file hashed equal at the destination, the new
   house loads and `inspect` gives the same element count). A `migrate.json` log in `.home-studio/` records each move
   so `unmigrate` can restore names exactly.
+- The GeoJSON of `site.context` (the neighbouring buildings, #740) is copied too, at the same path beside `house.yaml` (not under `assets/`) and listed in the output; `pack` still leaves it out unless `--location`. `project info` and `check` warn when the file is missing; `unmigrate` and the editor's Save as project bring it along. `--move` leaves it in place (other houses may share it).
 - `--dry-run` prints the full plan (moves, relinks, skipped, private files found) and writes nothing.
 - `unmigrate` reverses: house → `<dir>/<name>.yaml`, private/* → loose sidecars, assets relinked back.
 - `project new --from house.yaml` = migrate with copy; `project new Name` writes an empty house from the existing

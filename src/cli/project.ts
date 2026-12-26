@@ -9,7 +9,7 @@ import { parse } from 'yaml';
 import { elements, parseAlt, stringifyAlt } from '../core/alternatives.ts';
 import { HouseDocument } from '../core/document.ts';
 import { applyRelink, assetRefs, type RelinkChange } from '../io/asset-inventory.ts';
-import { dependencyPaths, isCredentialPath, isPrivateName, PROJECT_DIRS } from '../io/project-deps.ts';
+import { contextFile, dependencyPaths, isCredentialPath, isPrivateName, PROJECT_DIRS } from '../io/project-deps.ts';
 import { pdfSources, projectFiles, projectName, relinkAssets, type ProjectFile } from '../io/project-format.ts';
 import { createProject, folderPaths, loosePaths, openProject, privateMatch, ProjectError, stemPath, type ProjectPaths } from '../io/project.ts';
 import { autoSnapshot } from '../io/snapshots.ts';
@@ -21,7 +21,8 @@ const HELP = `usage:
   home-studio project unmigrate <Name.hstudio> [--to DIR] [--dry-run]
 migrate copies the house and its sidecars into a project folder: records, measuring log and photos, links and
 annotations into private/, alternatives into alts/, the files the house uses (and models/ textures/ palettes/
-references/ views/) into assets/, rewriting references (models/x.glb -> assets/models/x.glb, alternatives included).
+references/ views/) into assets/, rewriting references (models/x.glb -> assets/models/x.glb, alternatives included). The GeoJSON of site.context (the
+neighbours) is copied at the same path beside house.yaml; pack still leaves it out unless --location.
 The loose files stay unless --move, which removes the house and its sidecars after checking every copy (shared asset
 folders stay). The log in .home-studio/migrate.json lets unmigrate restore the loose layout (default: where it came
 from; files already there with the same bytes are fine, different ones stop it before anything is written).`;
@@ -101,6 +102,7 @@ export interface MigrationPlan {
   files: ProjectFile[];                         // relative to target, house.yaml last
   log: MigrateLog;
   relinked: RelinkChange[]; missing: string[]; privateFiles: number; alts: number; proposals: number;
+  context?: string;                             // the site.context file (neighbours), copied at the same path beside house.yaml (#740)
 }
 
 /** What migrate would write. Refuses a house in a project already, a symlink, a house that is not YAML, a non-empty target. */
@@ -127,6 +129,16 @@ export function planMigration(houseArg: string, opts: { to?: string; name?: stri
   };
   for (const p of dependencyPaths(raw)) if (existsSync(join(dir, p)) && statSync(join(dir, p)).isFile()) take(p); else missing.push(p);
   for (const d of PROJECT_DIRS) for (const f of files(join(dir, d))) take(`${d}/${f}`);
+  // site.context (#740): the neighbours' GeoJSON stays at its path beside the house, not under assets/
+  const ctx = contextFile(raw);
+  let contextPath: string | undefined, contextBytes: Uint8Array | undefined;
+  if (ctx) {
+    assets.delete(ctx.path);
+    const at = join(dir, ctx.path);
+    if (!ctx.safe) missing.push(`${ctx.path} (site.context)`);
+    else if (!existsSync(at) || !statSync(at).isFile()) missing.push(`${ctx.path} (site.context)`);
+    else { noLink(at); contextPath = ctx.path; contextBytes = new Uint8Array(readFileSync(at)); }
+  }
 
   const r = relinkAssets(text, 'in', (p) => assets.has(p));
   if (r.error) throw new ProjectError(`${houseArg}: references could not be rewritten: ${r.error}`);
@@ -163,9 +175,10 @@ export function planMigration(houseArg: string, opts: { to?: string; name?: stri
   const base = projectFiles({ name, houseText: text, assets, comment: `migrated from ${basename(house)}` });
   for (const p of assets.keys()) log.files.push({ from: p, to: `assets/${p}`, sha256: sha(assets.get(p)!) });
   log.files.push({ from: basename(house), to: 'house.yaml', sha256: sha(text), rewritten: r.changes.length > 0 });
+  if (contextPath && contextBytes) { extra.push({ path: contextPath, bytes: contextBytes }); log.files.push({ from: contextPath, to: contextPath, sha256: sha(contextBytes) }); }
   const houseFile = base.pop()!;
   const all = [...base, ...extra, { path: LOG.split('\\').join('/'), bytes: te.encode(JSON.stringify(log, null, 1) + '\n') }, houseFile];
-  return { house, target, name, files: all, log, relinked: r.changes, missing, privateFiles, alts, proposals };
+  return { house, target, name, files: all, log, relinked: r.changes, missing, privateFiles, alts, proposals, ...(contextPath ? { context: contextPath } : {}) };
 }
 
 /** Write `files` into `target` through a temporary sibling renamed into place. */
@@ -254,6 +267,8 @@ function unmigrate(folder: string, opt: Record<string, string>): number {
     if (/\.ya?ml$/.test(f)) { try { o = altText(t, rewrite, 'out', back); } catch { /* copied as is */ } }
     out.set(join(loosePaths(house).alts, f), te.encode(o));
   }
+  const ctx = contextFile(parse(readFileSync(p.housePath, 'utf8')));
+  if (ctx?.safe && existsSync(join(root, ctx.path)) && statSync(join(root, ctx.path)).isFile()) out.set(join(to, ctx.path), new Uint8Array(readFileSync(join(root, ctx.path))));
   for (const f of files(p.paths.assets)) out.set(join(to, f), new Uint8Array(readFileSync(join(p.paths.assets, f))));
   const pdir = p.paths.proposals;
   if (existsSync(pdir)) for (const f of readdirSync(pdir).sort()) {
@@ -284,6 +299,17 @@ interface Info {
   files: number; bytes: number; private: { files: number; bytes: number }; warnings: string[];
 }
 
+/** A site.context file that is not there (#740): the neighbours would be missing from the model. */
+export function contextWarnings(houseText: string, dir: string): string[] {
+  let raw: unknown;
+  try { raw = parse(houseText); } catch { return []; }
+  const c = contextFile(raw);
+  if (!c) return [];
+  if (!c.safe) return [`site.context ${c.path} is not a path inside the house's folder; the neighbouring buildings are left out`];
+  const at = join(dir, c.path);
+  return existsSync(at) && statSync(at).isFile() ? [] : [`site.context file ${c.path} is missing; the neighbouring buildings are left out`];
+}
+
 export function projectInfo(arg: string): Info {
   const p = openProject(resolve(arg)), root = resolve(p.root), warnings = [...p.warnings];
   const all: string[] = [];
@@ -308,6 +334,7 @@ export function projectInfo(arg: string): Info {
     if (!existsSync(gi)) warnings.push('.gitignore is missing: private/ could be committed (project new writes one)');
     else if (!/^\/?private\/?\s*$/m.test(readFileSync(gi, 'utf8'))) warnings.push('.gitignore does not list private/');
   }
+  warnings.push(...contextWarnings(readFileSync(p.housePath, 'utf8'), dirname(resolve(p.housePath))));
   const paths = Object.fromEntries(Object.entries(p.paths).map(([k, v]) => [k, v === null ? null : posix(relative(root, resolve(v))) || '.']));
   return { kind: p.kind, root, house: posix(relative(root, resolve(p.housePath))), manifest: p.manifest, paths, files: all.length, bytes, private: { files: pf, bytes: pb }, warnings };
 }

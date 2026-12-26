@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { loadHouse } from '../src/core/index.ts';
 import { DEFAULT_U, lambdaOf, uFromLayers, uValue } from '../src/core/heat-spec.ts';
 import { facing, heatLoss, heatText, historyFit, type HistorySample } from '../src/core/heatloss.ts';
+import { airVolText } from '../src/core/display-units.ts';
 import { parseTemp, runHeatloss } from '../src/cli/heatloss.ts';
 
 const FIXTURE = join(import.meta.dir, 'fixtures/heatloss/house.yaml');
@@ -84,7 +85,8 @@ describe('the estimate', () => {
     expect(ground.factor).toBe(0.5);
     expect(ground.source).toBe('buildup');
     expect(ground.watts).toBe(Math.round(ground.u * 24 * 0.5 * 40));
-    expect(living.ventilation).toBe(Math.round(0.33 * 0.5 * 60 * 40));
+    expect(living.ventilation).toBe(Math.round(0.33 * 0.5 * living.volume * 40));
+    expect(living.volume).toBeCloseTo(living.area * 2.5, 1);   // the air inside the walls (#736)
     // the wall to the unheated store, at half the ΔT, with the assumed inner-wall U
     const bed = e.rooms[1];
     expect(bed.elements.find((x) => x.to === 'unheated')).toMatchObject({ type: 'wall', ref: 'ground.walls[5]', area: 15, u: 1, factor: 0.5, watts: Math.round(15 * 0.5 * 39) });
@@ -95,11 +97,16 @@ describe('the estimate', () => {
     expect(e.assumed.some((a) => a.startsWith('outer wall'))).toBe(false);   // heat.constructions.outer_wall
   });
 
+  test('says what is left out and the U unit (#736)', () => {
+    const txt = heatText(heatLoss(cottage()));
+    expect(txt).toContain('Left out: the floor slab between storeys');
+  });
+
   test('design temperatures and air changes from the options', () => {
     const h = cottage();
     const a = heatLoss(h), b = heatLoss(h, { outdoor: -28, indoor: 20, ach: 1 });
     expect(b.rooms[0].deltaT).toBe(48);
-    expect(b.rooms[0].ventilation).toBe(Math.round(0.33 * 1 * 60 * 48));
+    expect(b.rooms[0].ventilation).toBe(Math.round(0.33 * 1 * b.rooms[0].volume * 48));
     expect(b.total.watts).toBeGreaterThan(a.total.watts);
     expect(heatLoss(h, { room: 'Bedroom' }).rooms.map((r) => r.key)).toEqual(['bedroom']);
   });
@@ -165,6 +172,29 @@ floors:
     expect(t).toContain('U 1.50*');
     expect(facing([0, 1])).toBe('N');
     expect(facing([-1, 0])).toBe('W');
+  });
+});
+
+describe('air volume (#736)', () => {
+  test('volume is the floor inside the walls × height, shown in ft³ in feet mode', () => {
+    const h = load(`house: Box
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [10, 0], outer: true, thickness: 0.3}
+      - {from: [10, 0], to: [10, 8], outer: true, thickness: 0.3}
+      - {from: [10, 8], to: [0, 8], outer: true, thickness: 0.3}
+      - {from: [0, 8], to: [0, 0], outer: true, thickness: 0.3}
+    rooms:
+      - {key: box, name: Box, rects: [[0, 0, 10, 8]]}
+`);
+    const r = heatLoss(h).rooms[0];
+    expect(r.area).toBeCloseTo(9.7 * 7.7, 1);
+    expect(r.volume).toBeCloseTo(r.area * 2.5, 1);
+    expect(r.volume).toBeLessThan(10 * 8 * 2.5);
+    expect(airVolText(186.7, 1, 'ft-in')).toBe('6593.2 ft³');
   });
 });
 

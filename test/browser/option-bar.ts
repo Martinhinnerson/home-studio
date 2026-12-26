@@ -123,7 +123,7 @@ try {
   assert.equal(await barTool(), 'select');
 
   await page.keyboard.press('k');
-  const pitch = page.locator('#tool-options input[aria-label=Pitch]'), over = page.locator('#tool-options input[aria-label=Overhang]');
+  const pitch = page.locator('#tool-options input[aria-label=Pitch]'), over = page.locator('#tool-options input[aria-label^=Overhang]');
   const beside = (l: typeof pitch) => l.evaluate((e) => e.parentElement!.querySelector('.ctl-error')!.textContent);
   const was = await pitch.inputValue();
   await pitch.fill('85'); await pitch.press('Enter');

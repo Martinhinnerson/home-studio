@@ -137,6 +137,8 @@ export const lenRaw = (m: number, u: DisplayUnits = current): string => showLeng
 export const areaText = (a: number, d = 2, u: DisplayUnits = current): string => showArea(a, (x) => `${x.toFixed(d)} m²`, u);
 export const areaRaw = (a: number, u: DisplayUnits = current): string => showArea(a, (x) => `${x} m²`, u);
 export const volText = (v: number, d = 2, u: DisplayUnits = current): string => showVolume(v, (x) => `${x.toFixed(d)} m³`, u);
+/** Room air for reading: always cubic feet in feet mode (never yards). */
+export const airVolText = (v: number, d = 2, u: DisplayUnits = current): string => (imperial(u) ? `${trimmed(v / (FOOT * FOOT * FOOT), 1)} ft³` : `${v.toFixed(d)} m³`);
 export const volRaw = (v: number, u: DisplayUnits = current): string => showVolume(v, (x) => `${x} m³`, u);
 /** "0.00..0.40 m": the unit once in metres, on each end otherwise. */
 export const rangeText = (a: number, b: number, d = 2, u: DisplayUnits = current): string =>
