@@ -7,6 +7,7 @@ import { loadHouse } from '../core/index.ts';
 import { parseManifest } from '../io/project-format.ts';
 import { SECTION_IDS, type Copy, type RenovationInput, type SectionId } from '../export/handbook.ts';
 import { PICTURE_SIDE, type Picture } from '../export/handbook-files.ts';
+import { missingLetters, pdfFonts } from './pdf-fonts.ts';
 import { handbookBundle, leftOut, type Format } from './handbook-logic.ts';
 import { downloadBytes, type Source } from './files.ts';
 import { recordsFor } from './records-store.ts';
@@ -84,7 +85,7 @@ export function handbookDialog(draft: () => { house: House; raw: any; text?: str
   const go = h('button', { type: 'submit', class: 'on' }, t('Export')) as HTMLButtonElement;
   const form = h('form', {},
     h('h2', { id: 'handbook-title' }, t('House handbook')),
-    h('p', {}, t('Made from the house as it is now, unsaved changes included.') + (lang === 'en' ? '' : ' ' + t('The words on the drawings are in English.'))),
+    h('p', {}, t('Made from the house as it is now, unsaved changes included.')),
     h('fieldset', {}, h('legend', {}, t('Which copy')), contractor.row, owner.row, secretRow, costsRow, omitted),
     h('fieldset', {}, h('legend', {}, t('Sections')), ...boxes.map((b) => b.row)),
     h('label', {}, t('Format'), format), formatNote,
@@ -141,11 +142,12 @@ export function handbookDialog(draft: () => { house: House; raw: any; text?: str
         }
       }
       const address = typeof now.raw?._address === 'string' ? now.raw._address : await projectAddress(source);
-      const out = await handbookBundle({ house: now.house, raw: now.raw, records, renovations, sections, copy, format: kind, includePrivate, address, lang, costs: withCosts, recode,
+      const out = await handbookBundle({ house: now.house, raw: now.raw, records, renovations, sections, copy, format: kind, includePrivate, address, lang, costs: withCosts, recode, fonts: pdfFonts,
         readFile: source?.readFile ?? (async (p) => { throw new Error(p); }) });
       if (!dialog.isConnected) return;       // closed while it was being made: nothing is saved
       downloadBytes(out.name, out.bytes, out.type);
       const message = t('Exported {name}', { name: out.name });
+      if (out.letters?.length) notes.push(missingLetters(out.letters));
       if (out.missing.length) notes.push(t('Could not read, so left out: {list}', { list: out.missing.join(', ') }));
       if (out.failed.length) notes.push(t('Pictures not included, as the handbook says: {list}', { list: out.failed.map((f) => `${f.name} (${f.why})`).join(', ') }));
       if (includePrivate && out.privateLeft.length) notes.push(t('The editor does not read private files, so they are not in it.'));

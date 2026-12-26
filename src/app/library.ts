@@ -42,6 +42,7 @@ type Entry = (typeof CATALOGUE)[number];
 const RECENT_KEY = 'home-studio:recent-furniture';
 let query = '';
 let category = 'All';
+let replacesNow = false;
 
 const PINNED_KEY = 'home-studio:pinned-furniture';
 
@@ -104,7 +105,7 @@ function showPreview(card: HTMLElement, e: Entry): void {
   row(t('Size'), sizes(e.size));
   row(t('Category'), t(e.category));
   row(t('Model'), e.kit ? t('Kit (simple shape)') : t('Built-in model'));
-  box.append(picture(e, 'big'), el('h4', '', t(e.name)), dl, el('p', 'muted', t('Click, then click in the view to place it. Or drag it onto the view.')));
+  box.append(picture(e, 'big'), el('h4', '', t(e.name)), dl, el('p', 'muted', replacesNow ? t('Click to put it where the selected piece stands.') : t('Click, then click in the view to place it. Or drag it onto the view.')));
   document.body.append(box);
   const r = card.getBoundingClientRect(), panel = card.closest('#panel')?.getBoundingClientRect() ?? r;
   const h = box.offsetHeight;
@@ -254,9 +255,10 @@ const sources = (raw?: any) => ({
   mine: hasLibrary() ? myModels() : [], kit: (model: string) => !!thumbUrl('kenney:' + model),
 });
 
-/** The Furniture tab's content. */
-export function furnitureLibrary(place: PlaceItem, raw?: any): HTMLElement {
+/** The Furniture tab's content. `replaces`: a click puts the piece where the selected one stands (#724). */
+export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false): HTMLElement {
   hidePreview();
+  replacesNow = replaces;
   const root = el('section', 'catalogue library');
   const searchBox = el('div', 'search');
   const search = el('input');

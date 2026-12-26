@@ -89,7 +89,7 @@ try {
   // --- right click selects and opens; Escape closes and gives the focus back --------------------------------
   await rightClick(page, 2, 2);
   assert.deepEqual(await selected(page), ['sofa']);
-  assert.deepEqual(await entries(page), ['turn', 'turn-back', 'duplicate', 'make-component', 'delete', 'hide', 'isolate', 'lock', 'frame', 'properties']);
+  assert.deepEqual(await entries(page), ['turn', 'turn-back', 'replace', 'duplicate', 'make-component', 'delete', 'hide', 'isolate', 'lock', 'frame', 'properties']);
   assert.equal(await page.getAttribute('#context-menu', 'role'), 'menu');
   assert.equal(await focused(page), 'turn');
   await inside(page);

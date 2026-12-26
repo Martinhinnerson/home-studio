@@ -61,3 +61,9 @@ test('an automation starts from what can be part of one, locked or not (#286)', 
   expect(held({ kinds: ['item'], automatable: true, locked: 'all' })).not.toContain('automate');
   expect(ids({ kinds: ['item'] })).not.toContain('automate');
 });
+
+test('furniture of one kind can be replaced, and a lock holds it (#724)', () => {
+  expect(ids({ replaceable: true }).slice(0, 4)).toEqual(['turn', 'turn-back', 'replace', 'duplicate']);
+  expect(ids({ kinds: ['item', 'item'], turnable: false, replaceable: true })[0]).toBe('replace');
+  expect(held({ kinds: ['item', 'item'], turnable: false, replaceable: true, locked: 'some' })).toEqual(['replace']);
+});

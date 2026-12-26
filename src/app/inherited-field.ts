@@ -9,13 +9,14 @@ import type { Fallback, Summary, Value } from '../core/inherit.ts';
 import { icon } from './icons.ts';
 import { fmt } from './inspector.ts';
 import { materialEntries } from './materials-library.ts';
-import { LIBRARY } from '../geom/materials.ts';
+import { builtInName } from './material-names.ts';
 import { t } from './i18n.ts';
 
 const MATERIAL_KEYS = new Set(['material', 'facade', 'floor']);
 
+/** What a material is called: the house's own name for it, else the built-in one in the editor's language. */
 export function materialName(raw: any, id: string): string {
-  return materialEntries(raw?.materials ?? {}).find((m) => m.id === id)?.name ?? LIBRARY[id]?.[0] ?? id;     // LIBRARY: furniture materials too
+  return materialEntries(raw?.materials ?? {}).find((m) => m.id === id)?.name ?? builtInName(id) ?? id;     // built-in: furniture materials too
 }
 
 /** A value of property `key` as people read it. */

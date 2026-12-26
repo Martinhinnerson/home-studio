@@ -55,6 +55,8 @@ const PLAIN: [RegExp, string, boolean?][] = [
   [/^(spacing|slab|wall) must be above 0$/, msg('Must be more than 0'), true],
   [/^(crawl|sill) must be at least 0$/, msg('Must be 0 or more'), true],
   [/^(slab|wall) must be at most 2 m$/, msg('At most 2 m'), true],
+  // a confirmed measurement (core/certainty.ts)
+  [/ is confirmed \(.*\); unlock to change|^Confirmed measurements would change/, msg('This would change a measurement marked confirmed (✓). It stays locked.'), true],
   // anything that went away under the person's hands
   [/^there is no (wall|opening|room|stair|void|roof|dormer)\b/, msg('That is no longer in the house')],
 ];

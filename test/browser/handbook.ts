@@ -163,7 +163,7 @@ try {
   await phone.waitForFunction(() => (window as any).studio?.ed.ready);
   await openDialog(phone);
   assert.equal(await phone.getByRole('dialog', { name: 'Husets pärm' }).count(), 1);
-  assert.match((await phone.locator('.handbook-dialog').textContent())!, /ritningarna är på engelska.*Till en hantverkare.*kostnadssammanställningen.*utelämnar.*kostnadssammanställningen/);
+  assert.match((await phone.locator('.handbook-dialog').textContent())!, /Till en hantverkare.*kostnadssammanställningen.*utelämnar.*kostnadssammanställningen/);
   await fits(phone);
   await shot(phone, 'dialog-390-sv-dark');
   await phone.locator('.handbook-dialog [type=submit]').scrollIntoViewIfNeeded();

@@ -42,7 +42,7 @@ interface LibModel { id: string; size: number[]; model: string }
 const libraryModel = (id: string): LibModel | undefined => (modelIndex.models as LibModel[]).find((m) => m.model === id);
 
 /** Checks a `model:` value and gives the model's own size, when it is one that has a size (lib:, house:). */
-function modelSize(doc: HouseDocument, model: unknown, type: unknown): number[] | undefined {
+export function modelSize(doc: HouseDocument, model: unknown, type: unknown): number[] | undefined {
   if (typeof model !== 'string' || !model) throw new OpError('model is lib:<id>, house:<id>, a kit name or a .glb path', 'model');
   if (model.startsWith('lib:')) {
     const lib = libraryModel(model);
@@ -59,7 +59,7 @@ export interface ItemFields {
   material?: string | null; name?: string | null; id?: string; entity?: string | null; extra?: Record<string, unknown>;
 }
 
-function checkCommon(f: ItemFields) {
+export function checkCommon(f: ItemFields) {
   if (f.rot !== undefined && f.rot !== null && !Number.isFinite(f.rot)) throw new OpError('rot is degrees', 'rot');
   if (f.z !== undefined && f.z !== null && !Number.isFinite(f.z)) throw new OpError('z is a height in metres', 'z');
   const lv = f.extra?.level;
@@ -115,7 +115,7 @@ export function addItem(doc: HouseDocument, target: number | 'site', f: ItemFiel
   return { id: uids(doc.raw()).get(uidKey(sec, list, n))! };
 }
 
-function itemHit(doc: HouseDocument, uid: string): { path: Path; item: any } {
+export function itemHit(doc: HouseDocument, uid: string): { path: Path; item: any } {
   const hit = doc.findItem(uid);
   if (!hit) throw new OpError('unknown item. Inspect the current revision for IDs', 'id');
   const furniture = hit.path[0] === 'floors' && hit.path[2] === 'furniture';

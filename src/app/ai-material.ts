@@ -11,7 +11,8 @@ import { icon } from './icons.ts';
 import { msg, t } from './i18n.ts';
 import { newMaterial } from './materials-library.ts';
 import { h } from './panel.ts';
-import { PATTERN_DEFS, patternFor } from './patterns.ts';
+import { patternFor } from './patterns.ts';
+import { patternName } from './material-names.ts';
 
 const SURFACE: Record<string, string> = { wall: msg('Show on the selected wall'), room: msg('Show on the floor of the selected room'), item: msg('Show on the selected thing') };
 
@@ -26,7 +27,7 @@ function onSelection(ed: Editor, id: string): { words: string; command: EditComm
   return command ? { words: t(SURFACE[s.kind]!), command: command as EditCommand } : null;
 }
 
-const facts = (m: MaterialDraft) => [m.pattern ? PATTERN_DEFS[m.pattern]?.name ?? m.pattern : t('Plain colour'), ...(m.pattern && m.scale ? ['× ' + m.scale] : []), m.color].join(' · ');
+const facts = (m: MaterialDraft) => [m.pattern ? patternName(m.pattern) : t('Plain colour'), ...(m.pattern && m.scale ? ['× ' + m.scale] : []), m.color].join(' · ');
 
 export async function openMaterialAI(ed: Editor, done: () => void): Promise<void> {
   const versions: MaterialDraft[] = [];

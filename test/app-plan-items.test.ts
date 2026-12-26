@@ -58,3 +58,12 @@ test('kitchen, island, fridge, washer, dryer, tv and radiator have their own sym
   expect(svg).not.toContain('<rect x="0" y="0" width="1.8" height="0.9" rx=".025"');
   expect(planItemSymbol('radiator', 1, .1)).toContain('<path');
 });
+
+test('a tint colours the filled parts of furniture only, and only when asked for (#723)', () => {
+  const floor = { furniture: [{ type: 'sofa', uid: 'a', at: [0, 0], material: 'red' }, { type: 'chair', uid: 'b', at: [3, 0] }], devices: [{ type: 'box', uid: 'c', at: [5, 0], size: [1, 1, 1], material: 'red' }], stairs: [], height: 2.5 } as unknown as Floor;
+  const plain = itemSvg(floor), svg = itemSvg(floor, undefined, (it) => (it.material ? '#b5533c' : undefined));
+  expect(plain).not.toContain('data-tint');                                 // what prints and exports draw
+  expect(svg.match(/data-tint/g)?.length).toBe(5);                          // the sofa's five parts, nothing of the chair or the device
+  expect(svg).toContain('fill="rgb(181,83,60)" fill-opacity=".5"');
+  expect(itemSvg(floor, undefined, () => 'nonsense')).toBe(plain);
+});

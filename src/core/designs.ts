@@ -210,17 +210,30 @@ function takeRoofs(doc: HouseDocument, D: any, from: any[], to: any[], b: string
   return null;
 }
 
-/** Takes what `design` does to building `b` (against `base`) onto `current`. Nothing outside the building is taken. */
-function takeBuilding(baseText: string, text: string, current: string, b: string, wanted: (kind: string, id: string) => boolean = () => true): Taken {
-  const B = parse(baseText) ?? {}, D = parse(text) ?? {}, C = parse(current) ?? {};
-  const mine = ownFloors(B, D, b), isMine = roofFilter([B, D, C], b);
-  const levels = new Set([levelId(B), levelId(D)].filter((x): x is string => !!x));
-  const elementChanges = diffElements(B, D).filter((c) => {
+/** The changes of building `b` between two states of a house: its floors, its place and its roofs. */
+function changesOf(B: any, D: any, b: string, isMine: (r: unknown) => boolean): { elements: Change[]; all: Change[] } {
+  const mine = ownFloors(B, D, b), levels = new Set([levelId(B), levelId(D)].filter((x): x is string => !!x)), diff = diffElements(B, D);
+  const elements = diff.filter((c) => {
     const head = c.key.split('/')[0]!;
     return !isRoofKey(c.key, levels) && !levels.has(head) && (c.key === `@buildings/name:${b}` || mine.has(head));
   });
   const roofs = (raw: any) => rawRoofs(raw).filter(isMine);
-  const changes: Change[] = [...elementChanges, ...diffElements(B, D).filter((c) => isRoofKey(c.key, levels) && !same(roofs(B), roofs(D)))];
+  return { elements, all: [...elements, ...diff.filter((c) => isRoofKey(c.key, levels) && !same(roofs(B), roofs(D)))] };
+}
+
+/** Whether building `b` is another in `text` than in `baseText`; what changed elsewhere in the house does not count. */
+export function buildingChanged(baseText: string, text: string, b: string): boolean {
+  if (baseText === text) return false;
+  const B = parse(baseText) ?? {}, D = parse(text) ?? {}, isMine = roofFilter([B, D], b);
+  return changesOf(B, D, b, isMine).elements.length > 0 || !same(rawRoofs(B).filter(isMine), rawRoofs(D).filter(isMine));
+}
+
+/** Takes what `design` does to building `b` (against `base`) onto `current`. Nothing outside the building is taken. */
+function takeBuilding(baseText: string, text: string, current: string, b: string, wanted: (kind: string, id: string) => boolean = () => true): Taken {
+  const B = parse(baseText) ?? {}, D = parse(text) ?? {}, C = parse(current) ?? {};
+  const isMine = roofFilter([B, D, C], b);
+  const { elements: elementChanges, all: changes } = changesOf(B, D, b, isMine);
+  const roofs = (raw: any) => rawRoofs(raw).filter(isMine);
 
   const conflicts: Conflict[] = [];
   // a floor the design takes away must not carry something that was added to it since

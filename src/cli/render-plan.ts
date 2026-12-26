@@ -11,7 +11,7 @@ import { placeRoomLabels } from '../geom/plan-labels.ts';
 import { OUTSIDE, PAPER, ROOM } from '../app/plan-style.ts';
 import { deviceSymbols, devicesSvg } from '../app/plan-devices.ts';
 import { coveringSvg } from '../geom/plan-coverings.ts';
-import { itemFootprint as floorItemFootprint, itemSvg, planItemSymbol } from '../app/plan-items.ts';
+import { itemFootprint as floorItemFootprint, itemSvg, planItemSymbol, type WellWords } from '../app/plan-items.ts';
 import { wallSvg } from '../app/plan-walls.ts';
 import type { House } from '../core/spec.ts';
 import { featureBounds, siteBounds, sitePlanSvg } from '../app/plan-site.ts';
@@ -118,7 +118,7 @@ function group(notes: Note[]): Group[] {
 }
 
 /** Same markup as the browser's planDrawing(f, true) when every layer is on, so coordinates agree. */
-export function planLayers(f: Floor, layers: Layer[]): string {
+export function planLayers(f: Floor, layers: Layer[], called?: WellWords): string {
   const rooms: string[] = [], names: string[] = [];
   const has = (l: Layer) => layers.includes(l);
   const places = has('labels') ? placeRoomLabels(f) : [];
@@ -143,7 +143,7 @@ export function planLayers(f: Floor, layers: Layer[]): string {
   const furniture = has('furniture') || has('devices') ? itemSvg({
     ...f, furniture: has('furniture') ? f.furniture : [], stairs: has('furniture') ? f.stairs : [], wells: has('furniture') ? f.wells : [],
     devices: has('devices') ? f.devices.filter(d => d.kind !== 'listening') : [],
-  }) : '';
+  }, called) : '';
   const walls = has('walls') ? wallSvg(f) + coveringSvg(f) : '';
   return `<g transform="scale(1 -1)">${rooms.join('')}${furniture}${walls}${has('devices') ? devicesSvg(f) : ''}${names.join('')}</g>`;
 }

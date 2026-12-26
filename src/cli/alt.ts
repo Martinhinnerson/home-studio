@@ -5,8 +5,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parse } from 'yaml';
-import { adoptionRefusal, assertAdoptable, keptAlt, planAdoption, removedConfirmed, removedWords, takeOnto, type Removed } from '../core/adopt.ts';
-import { buildingNames, composeDesigns, designText, outsideBuilding, outsideRefusal, type Composed } from '../core/designs.ts';
+import { adoptionRefusal, altNameFor, assertAdoptable, freeName, keptAlt, planAdoption, removedConfirmed, removedWords, takeOnto, type Removed } from '../core/adopt.ts';
+import { buildingChanged, buildingNames, composeDesigns, designText, outsideBuilding, outsideRefusal, type Composed } from '../core/designs.ts';
 import { HouseDocument } from '../core/document.ts';
 import { freshBuildingOps } from '../core/design-new.ts';
 export { freshBuildingOps };
@@ -31,6 +31,7 @@ const HELP = `usage:
   home-studio alt adopt <house.yaml> <name> [--only id,id] [--unlock id:qty,...] [--reconfirm] [--expect REV] [--json]
 An alternative is stored beside the house in <house>.alts/<name>.yaml with the base revision it starts from. 'create' takes
 edit-style JSON ops (as 'edit', stdin with '-') or a whole changed house file (--text); --from git:<rev> branches from the house as committed at that git revision (plain --from <hash> is refused: stored revisions keep summaries only).
+A name that is not a file name ("Big one") is kept as the title, and the file gets a name made from it, as in the editor.
 'create' stamps stable ids on walls, openings, rooms and items that lack one (in the house file too).
 'compare' lines up the house (base) with one or two alternatives: area per floor and room, rooms, wall length/area, openings,
 clearance violations, storage volume, quantities, and cost with --costs (yaml: floor_m2, wall_m, wall_m2, opening, finishes: {material: per m2}, currency).
@@ -49,7 +50,7 @@ keeps the building as it was as <building>-before-<date>; adopting that one brin
 
 const digest = (b: Buffer | string) => createHash('sha256').update(b).digest('base64url');
 export const altPath = (house: string, name: string) => join(altDir(house), name + '.yaml');
-const checkName = (n: string) => { if (!ALT_NAME.test(n)) throw new AltError(`'${n}' is not an alternative name (letters, digits, . _ -)`, 'invalid_input'); };
+const checkName = (n: string) => { if (!ALT_NAME.test(n)) throw new AltError(`'${n}' is not an alternative name (letters, digits, . _ -). See alt list`, 'invalid_input'); };
 
 export async function loadAlt(house: string, name: string): Promise<Alternative> {
   checkName(name);
@@ -78,7 +79,14 @@ export function houseAtGit(house: string, rev: string): string {
   return r.stdout.toString();
 }
 
-export interface CreateOptions { from?: string; ops?: unknown[]; text?: string; /** for ops our own code built, never a request's */ maxOps?: number;
+/** `create`'s name for the file: the one given, or, as the editor makes it, one from a free name ("Big one" is big-one). */
+export function nameFor(house: string, given: string, building?: string): { name: string; title?: string } {
+  if (ALT_NAME.test(given)) return { name: given };
+  const title = given.trim().slice(0, 80);
+  return title ? { name: freeName(altNameFor(building ? `${building} ${title}` : title), (n) => existsSync(altPath(house, n))), title } : { name: given };
+}
+
+export interface CreateOptions { /** what a person calls it */ title?: string; from?: string; ops?: unknown[]; text?: string; /** for ops our own code built, never a request's */ maxOps?: number;
   /** a design of one detached building (#607) */ building?: string; template?: string; params?: Record<string, string>; box?: [number, number]; height?: number; roof?: { type: string; pitch?: number } }
 export async function createAlt(house: string, name: string, o: CreateOptions = {}) {
   checkName(name);
@@ -105,7 +113,7 @@ export async function createAlt(house: string, name: string, o: CreateOptions = 
     } catch (e) { if (e instanceof CommitConflict) throw e; stamped = 0; }
   }
   const ops = b !== undefined && (o.template !== undefined || o.box !== undefined) ? freshBuildingOps(text, b, o) : o.ops;
-  const a: Alternative = { name, created: new Date().toISOString(), ...(b !== undefined ? { building: b } : {}), base: { revision, text }, ...(ops ? { ops } : {}), ...(o.text != null ? { text: stamped && b === undefined ? carryIds(o.text, bytes.toString('utf8'), text) : o.text } : {}) };
+  const a: Alternative = { name, ...(o.title ? { title: o.title } : {}), created: new Date().toISOString(), ...(b !== undefined ? { building: b } : {}), base: { revision, text }, ...(ops ? { ops } : {}), ...(o.text != null ? { text: stamped && b === undefined ? carryIds(o.text, bytes.toString('utf8'), text) : o.text } : {}) };
   const made = altText(a, o.maxOps);
   loadHouse(made, { dir: dirname(house), lenient: true });   // it must apply and load
   if (b !== undefined) {
@@ -115,14 +123,14 @@ export async function createAlt(house: string, name: string, o: CreateOptions = 
   }
   recordRevision(house, text, revision);
   await saveAlt(house, a);
-  return { name, ...(b !== undefined ? { building: b } : {}), base: revision, ops: ops?.length ?? 0, ...(git != null ? { fromGit: git } : {}), ...(stamped ? { stampedIds: true } : {}) };
+  return { name, ...(o.title ? { title: o.title } : {}), ...(b !== undefined ? { building: b } : {}), base: revision, ops: ops?.length ?? 0, ...(git != null ? { fromGit: git } : {}), ...(stamped ? { stampedIds: true } : {}) };
 }
 
 export async function listAlts(house: string) {
-  const revision = digest(await readFile(house));
+  const bytes = await readFile(house), revision = digest(bytes), current = bytes.toString('utf8');
   const names = existsSync(altDir(house)) ? (await readdir(altDir(house))).filter((f) => f.endsWith('.yaml')).map((f) => f.slice(0, -5)).sort() : [];
   const out = [];
-  for (const n of names) { const a = await loadAlt(house, n); out.push({ name: n, ...(a.title ? { title: a.title } : {}), ...(a.building ? { building: a.building } : {}), ...(a.copy ? { copy: true } : {}), created: a.created, base: a.base.revision, stale: a.base.revision !== revision, ...(a.adopted ? { adopted: a.adopted } : {}) }); }
+  for (const n of names) { const a = await loadAlt(house, n); out.push({ name: n, ...(a.title ? { title: a.title } : {}), ...(a.building ? { building: a.building } : {}), ...(a.copy ? { copy: true } : {}), created: a.created, base: a.base.revision, stale: a.base.revision !== revision && (!a.building || buildingChanged(a.base.text, current, a.building)), ...(a.adopted ? { adopted: a.adopted } : {}) }); }
   return { revision, alternatives: out };
 }
 
@@ -249,12 +257,13 @@ export async function runAlt(argv: string[]): Promise<number> {
       if (flags.roof !== undefined && (!box || !(ROOF_TYPES as readonly string[]).includes(flags.roof))) throw new AltError(`--roof is the roof of a --box: ${ROOF_TYPES.join(', ')}`, 'invalid_input');
       if (flags.pitch !== undefined && (flags.roof === undefined || !flags.pitch.trim() || !Number.isFinite(Number(flags.pitch)))) throw new AltError('--pitch is the slope of --roof in degrees', 'invalid_input');
       const roof = flags.roof === undefined ? undefined : { type: flags.roof, ...(flags.roof === 'flat' ? {} : { pitch: Number(flags.pitch ?? 30) }) };
-      const r = await createAlt(house, name, { from: flags.from, ops, text, roof, building: flags.building, template: flags.template, params, box, ...(flags.height !== undefined ? { height: Number(flags.height) } : {}) });
-      show(r, `created ${r.building ? `design ${r.name} of ${r.building}` : `alternative ${r.name}`} (base ${r.base}, ${r.ops} op(s))`);
+      const as = nameFor(house, name, flags.building);
+      const r = await createAlt(house, as.name, { title: as.title, from: flags.from, ops, text, roof, building: flags.building, template: flags.template, params, box, ...(flags.height !== undefined ? { height: Number(flags.height) } : {}) });
+      show(r, `created ${r.building ? `design ${r.name} of ${r.building}` : `alternative ${r.name}`}${r.title ? ` “${r.title}”` : ''} (base ${r.base}, ${r.ops} op(s))`);
     } else if (sub === 'list') {
       const r = await listAlts(house);
       if (flags.building !== undefined) r.alternatives = r.alternatives.filter((a) => a.building === flags.building);
-      show(r, r.alternatives.length ? r.alternatives.map((a) => `${a.name.padEnd(28)} base ${a.base.slice(0, 10)}${a.building ? ` design of ${a.building}` : ''}${a.stale ? ' (base changed)' : ''}${a.adopted ? ' adopted ' + a.adopted.at.slice(0, 10) : ''}`).join('\n') : flags.building !== undefined ? `no designs of ${flags.building}` : 'no alternatives');
+      show(r, r.alternatives.length ? r.alternatives.map((a) => `${a.name.padEnd(28)} base ${a.base.slice(0, 10)}${a.building ? ` design of ${a.building}` : ''}${a.title ? ` “${a.title}”` : ''}${a.stale ? ' (base changed)' : ''}${a.adopted ? ' adopted ' + a.adopted.at.slice(0, 10) : ''}`).join('\n') : flags.building !== undefined ? `no designs of ${flags.building}` : 'no alternatives');
     } else if (sub === 'show') {
       const names = pos.slice(2);
       if (!names.length) throw new AltError('alt show needs the name of at least one design', 'invalid_input');

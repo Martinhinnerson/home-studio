@@ -108,14 +108,23 @@ export function itemFootprint(it: Item): { x: number; y: number; w: number; d: n
   return { x, y, w, d, rot };
 }
 
-function furniture(it: Item) {
+/** The symbol with every filled part tinted in the item's colour (#723), half see-through so its lines still read on the
+ *  light and the dark plan. rgb(), so the dark plan's repainting of known fills leaves it alone. */
+function tinted(symbol: string, color: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  return symbol.replace(/<(?:rect|ellipse|circle|path)\b[^>]*? fill="#[0-9a-f]{6}"[^>]*\/>/gi, (shape) =>
+    shape.replace('/>', ' stroke="none"/>') + shape.replace(/ fill="#[0-9a-f]{6}"/i, ` fill="rgb(${r},${g},${b})" fill-opacity=".5" data-tint=""`));
+}
+
+function furniture(it: Item, color?: string) {
   const entry = CATALOGUE.find(e => e.type === it.type);
   const f = itemFootprint(it);
   if (!f) return '';
   const { x, y, w, d, rot } = f;
   const proxy = it.model || !entry ? ' data-proxy="true" stroke-dasharray=".055 .035"' : '';
+  const symbol = planItemSymbol(it.type,w,d,it) ?? `<rect x="0" y="0" width="${n(w)}" height="${n(d)}" rx=".025" fill="#faf9f5"/>`;
   return `<g data-uid="${attr(it.uid)}" transform="translate(${x} ${y}) rotate(${rot})"${proxy}>` +
-    `<g transform="translate(${-w/2} ${-d/2})">${planItemSymbol(it.type,w,d,it) ?? `<rect x="0" y="0" width="${n(w)}" height="${n(d)}" rx=".025" fill="#faf9f5"/>`}</g></g>`;
+    `<g transform="translate(${-w/2} ${-d/2})">${color && /^#[0-9a-f]{6}$/i.test(color) ? tinted(symbol, color) : symbol}</g></g>`;
 }
 
 /** A stair that turns or has a landing (#120): each tread and landing outlined, and a walking line
@@ -157,8 +166,10 @@ function stair(s: Stair, height: number) {
 /** The openings in this floor, those the stairs below leave (#132) and those without a stair (#475): each in a
  *  light fill with a dashed edge and a cross, and the balustrade round it as a heavy line (data-src names the stair
  *  or the void). One without a stair says which it is, void or hatch. */
-export function wellSvg(f: Floor): string {
-  const words = placeWellLabels(f, { void: t('void|plan'), hatch: t('hatch|plan') });
+/** What an opening without a stair is called on the plan; a drawing sheet passes its own language's (#718). */
+export type WellWords = Record<'void' | 'hatch', string>;
+export function wellSvg(f: Floor, called: WellWords = { void: t('void|plan'), hatch: t('hatch|plan') }): string {
+  const words = placeWellLabels(f, called);
   return (f.wells ?? []).map((w) => {
     const box = ([x0,y0,x1,y1]: number[]) => `M${n(x0)} ${n(y0)}H${n(x1)}V${n(y1)}H${n(x0)}Z`;
     const rects = w.rects.map(box).join('');
@@ -186,9 +197,10 @@ export function balconySvg(f: Floor): string {
   }).join('');
 }
 
-export function itemSvg(f: Floor): string {
+/** `tint` gives a piece of furniture its own colour: the editor's plan only, never a print or an export. */
+export function itemSvg(f: Floor, called?: WellWords, tint?: (it: Item) => string | undefined): string {
   const sort = (items: Item[]) => [...items].sort((a,b) =>
     Number(a.z ?? 0)-Number(b.z ?? 0) || Number(b.type==='rug')-Number(a.type==='rug'));
-  return wellSvg(f) + balconySvg(f) + `<g stroke="${INK}" stroke-opacity=".78" stroke-width="${WEIGHT.symbol}" stroke-linejoin="round" fill="none">` +
-    f.stairs.map(s => stair(s,f.height)).join('') + '<g class="plan-furniture">' + sort(f.furniture).map(furniture).join('') + '</g><g class="plan-devices">' + sort(f.devices).map(furniture).join('') + '</g></g>';
+  return wellSvg(f, called) + balconySvg(f) + `<g stroke="${INK}" stroke-opacity=".78" stroke-width="${WEIGHT.symbol}" stroke-linejoin="round" fill="none">` +
+    f.stairs.map(s => stair(s,f.height)).join('') + '<g class="plan-furniture">' + sort(f.furniture).map((it) => furniture(it, tint?.(it))).join('') + '</g><g class="plan-devices">' + sort(f.devices).map((it) => furniture(it)).join('') + '</g></g>';
 }

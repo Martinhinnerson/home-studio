@@ -1,22 +1,28 @@
 // home-studio drawings <house.yaml> --pdf OUT.pdf [--paper A3|A4] [--scale 50|100|200|500] [--site] [--schedules]   (#352)
 // A drawing set: one PDF with a page per floor, with room names, areas and inner sizes.
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
 import { imperial } from '../core/display-units.ts';
 import { IMPERIAL_SCALES, parseScale, scaleLabel, SCALES, SHEETS, type DrawingScale, type SheetSize, type Units } from '../export/drawing.ts';
 import { drawingSet } from '../export/drawing-set.ts';
+import { pickElevations } from '../export/elevation.ts';
+import { savePdf } from './pdf-fonts.ts';
+import { cliLanguage } from '../app/sheet-names.ts';
 
-const HELP = `usage: home-studio drawings <house.yaml> --pdf OUT.pdf [--paper A3|A4] [--scale 50] [--site] [--schedules] [--sections] [--units mm|m|ft-in] [--date TEXT] [--alt NAME] [--note TEXT] [--no-check] [--no-electrical] [--preset NAME] [--layers +a,-b]
+const HELP = `usage: home-studio drawings <house.yaml> --pdf OUT.pdf [--paper A3|A4] [--scale 50] [--site] [--schedules] [--sections] [--elevations facades|inside|all|none|WALL[:FACE],...] [--units mm|m|ft-in] [--date TEXT] [--alt NAME] [--note TEXT] [--no-check] [--lang en|sv] [--no-electrical] [--preset NAME] [--layers +a,-b]
 One PDF, a page per floor (then the site plan with --site, the schedules with --schedules), each with a title
 block (house, floor, scale, date, north arrow) and every room's name, area and, if rectangular, inner width x depth.
 When the house has electrical points or circuits, an electrical plan per floor follows the floor pages
 (--no-electrical leaves them out). With --alt NAME, also a demolition and a proposed page for each floor the alternative changes (#231).
---sections adds a page per section cut and per wall face with electrical points or things against it.
+--sections adds a page per section cut and the facades. --elevations chooses other walls: facades, inside (the inner
+faces with electrical points or things against them), all, none, or walls by id or place (ground.walls[0]), each with
+:inner, :outer, :left or :right for its face if you like. It also works without --sections.
+With --schedules the plans carry the door and window codes (G-D1) the opening schedule uses.
 --preset NAME and --layers +a,-b give the floor pages a drawing preset and layer changes (drawing --help).
-Every title block says "Check measurements on site" (in the house's language); --note TEXT replaces it, --no-check
-leaves it out.
+Every title block says "Check measurements on site" ; --note TEXT replaces it, --no-check
+leaves it out. --lang is the language of the sheets' words (default the house's language, else English).
 Default A3 at 1:50. A floor that does not fit takes the most detailed scale that does, and the reason is printed.`;
 
 export async function runDrawings(argv: string[]): Promise<number> {
@@ -43,9 +49,15 @@ export async function runDrawings(argv: string[]): Promise<number> {
   if (opt.preset || opt.layers) {
     try { (await import('../export/presets.ts')).presetOptions(opt.preset ?? 'drawing', opt.layers); } catch (e) { console.error((e as Error).message); return 1; }
   }
-  const set = drawingSet(loaded.house, { preset: opt.preset, layers: opt.layers, renovation, paper, scale, site: flags.has('site'), schedules: flags.has('schedules'), sections: flags.has('sections'), ...(flags.has('no-electrical') ? { electrical: false } : {}), raw: loaded.document.raw(),
+  let lang;
+  try { lang = cliLanguage(opt.lang, loaded.house.language); } catch (e) { console.error((e as Error).message); return 1; }
+  const elevations = opt.elevations === undefined ? undefined : ['facades', 'inside', 'all', 'none'].includes(opt.elevations) ? opt.elevations as 'facades' | 'inside' | 'all' | 'none' : opt.elevations.split(',').map((s) => s.trim()).filter(Boolean);
+  if (Array.isArray(elevations)) {
+    try { pickElevations(loaded.house, loaded.document.raw(), elevations); } catch (e) { console.error(`--elevations: ${(e as Error).message}`); return 1; }
+  }
+  const set = drawingSet(loaded.house, { ...lang, elevations, preset: opt.preset, layers: opt.layers, renovation, paper, scale, site: flags.has('site'), schedules: flags.has('schedules'), sections: flags.has('sections'), ...(flags.has('no-electrical') ? { electrical: false } : {}), raw: loaded.document.raw(),
     date: opt.date, note: opt.note, ...(flags.has('no-check') ? { check: false } : {}), units: (opt.units as Units | undefined) ?? (imperial() ? 'ft-in' : undefined) });
-  await writeFile(resolve(opt.pdf), set.pdf);
+  await savePdf(resolve(opt.pdf), set.svgs, set.pdfTitle);
   for (const [i, p] of set.pages.entries()) console.log(`page ${i + 1}: ${p.name}${p.scale ? ` ${scaleLabel(p.scale)}` : ''}${p.reason ? ` (${p.reason})` : ''}`);
   console.log(`${set.pages.length} page${set.pages.length === 1 ? '' : 's'}, ${paper} -> ${resolve(opt.pdf)}`);
   return 0;

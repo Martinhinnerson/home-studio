@@ -46,6 +46,7 @@ import { floorAboveSection } from './panel-floor-above.ts';
 import { settleSection } from './panel-settle.ts';
 import { checksSection } from './panel-checks.ts';
 import { healthSection } from './layout-health.ts';
+import { endReplace, replaceable, replaceBanner, replaceEscape, replaceWith, startReplace } from './replace-item.ts';
 import { linksSection } from './panel-ha-links.ts';
 import { buildupSection } from './panel-buildup.ts';
 import { houseSection, SIZE_LABELS } from './panel-house.ts';
@@ -225,6 +226,7 @@ export class Panel {
     }
     const paint = document.getElementById('paint-options');
     if (paint) paint.hidden = this.tab !== 'properties';
+    if (this.tab !== 'furniture') endReplace();
     if (ed.alternative) return void this.el.replaceChildren(alternativesSection(ed, true));      // looked at, not edited (#388)
     const scan = this.actions.scan?.();                 // the review of a room scan (#389)
     if (scan) { if (this.el.firstChild !== scan || this.el.childElementCount > 1) this.el.replaceChildren(scan); return; }
@@ -303,6 +305,7 @@ export class Panel {
     if (!several && s.kind === 'item' && s.uid && itemPlace(value)) {
       act.append(iconBtn('turn', t('Turn 90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:90}]))), btn(t('Turn −90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:-90}]))));
     }
+    if (several && replaceable(ed)) act.append(this.replaceButton());
     if (!several && s.kind === 'wall') act.append(btn(t('Front view'), () => openFrontView(ed, s)));
     if (s.kind === 'room' && s.path[0] === 'floors' && ed.selected.length === 1) {   // #345: only this room, and back
       const only = isIsolated(ed, s), b = btn(only ? t('Show whole house') : t('Isolate room'), () => { only ? exitRoom(ed) : isolateRoom(ed, s); });
@@ -509,7 +512,7 @@ export class Panel {
         mat: (...a) => this.mat(...a), seg: (...a) => this.seg(...a), set: (...a) => this.set(...a) }, s, v);
     }
     if (s.kind === 'item') {
-      add(t('Item'), this.row(t('Name'), this.text([...p, 'name'], v.name, v.type ? itemWord(String(v.type)) : '')), this.row(t('Type'), h('span', { class: 'ro' }, v.type ? itemWord(String(v.type)) : '—')));
+      add(t('Item'), this.row(t('Name'), this.text([...p, 'name'], v.name, v.type ? itemWord(String(v.type)) : '')), this.row(t('Type'), h('span', { class: 'ro' }, v.type ? itemWord(String(v.type)) : '—'), ...(replaceable(ed) ? [this.replaceButton()] : [])));
       const look = lookSection(ed, s, v, () => this.render());      // a lamp drawn as a model (#493)
       if (look) this.el.append(inGroup(look, 'appearance'));
       const pos = this.el.appendChild(h('div', { class: 'sec' }, h('h4', {}, t('Position'))));
@@ -1102,10 +1105,22 @@ export class Panel {
     if (above) this.el.append(above);
   }
 
+  /** "Replace with…" (#724): replace-item.ts. */
+  private replaceButton(): HTMLElement {
+    const b = btn(t('Replace with…'), () => startReplace(this.ed));
+    b.dataset.act = 'replace-item';
+    return b;
+  }
+
   /** The Furniture tab: the picture library (library.ts). */
   private renderLibrary(): void {
-    const library = furnitureLibrary((type, extra, piece) => this.actions.place(type, extra, piece), this.ed.raw);
-    if (selectedRoom(this.ed) && aiReady()) library.prepend(furnishButton(this.ed));       // #419: a room is selected
+    const banner = replaceBanner(this.ed);                 // the piece chosen replaces the selected (#724)
+    const library = furnitureLibrary((type, extra, piece) => { if (!replaceWith(this.ed, type, extra, piece)) this.actions.place(type, extra, piece); }, this.ed.raw, !!banner);
+    if (banner) {
+      library.prepend(banner);
+      library.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !(e.target instanceof HTMLInputElement && e.target.value) && replaceEscape(this.ed)) { e.preventDefault(); e.stopPropagation(); } });
+    }
+    else if (selectedRoom(this.ed) && aiReady()) library.prepend(furnishButton(this.ed));       // #419: a room is selected
     this.el.append(library);
   }
 }

@@ -6,11 +6,13 @@
 // (handbook-files.ts); the page re-encodes them for the PDF.
 import type { House } from '../core/spec.ts';
 import type { Records } from '../core/records.ts';
-import { handbook, handbookHtml, handbookPdf, redact, contractorRules, CONTRACTOR_RULES, type Copy, type Handbook, type Lang, type RenovationInput, type SectionId } from '../export/handbook.ts';
+import { handbook, handbookHtml, handbookPages, handbookPdf, redact, contractorRules, CONTRACTOR_RULES, type Copy, type Handbook, type Lang, type RenovationInput, type SectionId } from '../export/handbook.ts';
 import { readyFiles, type Recode } from '../export/handbook-files.ts';
 import { zipEntries } from '../io/archive.ts';
 import { cleanPath, isCredentialPath, isPrivateName, safeRelativePath } from '../io/project-deps.ts';
 import type { ReadFile } from '../io/contracts.ts';
+import { writePdf } from '../export/pdf-write.ts';
+import type { PdfFonts } from '../export/pdf-font.ts';
 import { msg } from './i18n.ts';
 
 export type Format = 'pdf' | 'html';
@@ -41,12 +43,16 @@ export interface BundleInput {
   /** Writes a picture as the PDF takes it (the page's canvas); without it the PDF names the pictures. */
   recode?: Recode;
   readFile: ReadFile;
+  /** The font for letters the PDF's own lacks (#720); without it those letters are replaced. */
+  fonts?: () => Promise<PdfFonts>;
 }
 
 export interface Bundle {
   name: string; type: string; bytes: Uint8Array; hb: Handbook;
   /** Files that could not be read, and private ones the editor does not read. */
   missing: string[]; privateLeft: string[];
+  /** Letters the PDF could not write. */
+  letters?: string[];
   /** Pictures the handbook names as not included. */
   failed: { name: string; why: string }[];
 }
@@ -76,8 +82,11 @@ export async function handbookBundle(input: BundleInput): Promise<Bundle> {
   };
   const ready = await readyFiles(redacted, format, read, input.recode);
 
-  let bytes: Uint8Array;
-  if (format === 'pdf') bytes = handbookPdf(ready.hb, ready.pictures);
+  let bytes: Uint8Array, letters: string[] = [];
+  if (format === 'pdf' && input.fonts) {
+    const { svgs, title } = handbookPages(ready.hb, ready.pictures);
+    ({ bytes, missing: letters } = await writePdf(svgs, title, input.fonts));
+  } else if (format === 'pdf') bytes = handbookPdf(ready.hb, ready.pictures);
   else {
     const out = handbookHtml(ready.hb), te = new TextEncoder();
     const entries: [string, Uint8Array][] = [...out.files].map(([name, text]) => [name, te.encode(text)]);
@@ -85,5 +94,5 @@ export async function handbookBundle(input: BundleInput): Promise<Bundle> {
     bytes = await zipEntries(entries);
   }
   return { name: handbookFileName(input.house.name ?? '', copy, format), type: format === 'pdf' ? 'application/pdf' : 'application/zip', bytes, hb: ready.hb,
-    missing: [...missing], privateLeft: [...privateLeft], failed: ready.failed };
+    missing: [...missing], letters, privateLeft: [...privateLeft], failed: ready.failed };
 }

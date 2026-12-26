@@ -3,6 +3,7 @@
 // in sheet millimetres; `toSheet` maps house metres to the sheet. Nothing without a site.parcel.
 import { lenText } from '../core/display-units.ts';
 import type { House, P2 } from '../core/spec.ts';
+import { sheetWords, type SheetWords } from './sheet-words.ts';
 import { distPointSeg, setbackOf, setbackReport } from '../geom/setbacks.ts';
 
 type P = [number, number];
@@ -10,7 +11,7 @@ const f2 = (n: number) => String(Math.round(n * 100) / 100);
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const LINE = '#5a3d8a', BAD = '#d4231c';
 
-export function parcelLayer(house: House, toSheet: (p: P) => P, ts = 1, len: (m: number) => string = (m) => `${lenText(m, 2)}`): string {
+export function parcelLayer(house: House, toSheet: (p: P) => P, ts = 1, len: (m: number) => string = (m) => `${lenText(m, 2)}`, say: SheetWords['say'] = sheetWords({}).say): string {
   const rep = setbackReport(house), parcel = house.site.parcel;
   if (!rep || !parcel) return '';
   const path = (pts: P2[]) => 'M' + pts.map((p) => toSheet(p as P).map(f2).join(' ')).join(' L') + ' Z';
@@ -32,7 +33,7 @@ export function parcelLayer(house: House, toSheet: (p: P) => P, ts = 1, len: (m:
   }
   for (const b of rep.buildings) {
     if (b.status === 'ok') continue;
-    const who = b.building ?? house.name ?? 'house';
+    const who = b.building ?? house.name ?? say('house');
     out.push(`<path data-parcel-violation="${esc(b.building ?? '')}" d="${path(b.poly)}" fill="${BAD}" fill-opacity=".12" stroke="${BAD}" stroke-width="${f2(.3 * ts)}"/>`);
     const marks: { at: P2; short: number }[] = [];
     for (const v of b.poly) {
@@ -47,7 +48,7 @@ export function parcelLayer(house: House, toSheet: (p: P) => P, ts = 1, len: (m:
       out.push(text([s[0] + 1.3 * ts, s[1] - 1.3 * ts], `-${len(m.short)}`, BAD, 'start', ' data-parcel-short=""'));
     }
     const c0 = toSheet([(b.rect[0] + b.rect[2]) / 2, b.rect[1]]), c: P = [c0[0], c0[1] + 4.5 * ts];   // under the building, clear of its name
-    out.push(text(c, b.status === 'outside' ? `${who}: outside the parcel` : `${who}: ${len(Math.max(...b.edges.map((e) => e.short)))} inside setback`, BAD, 'middle', ' font-weight="700"'));
+    out.push(text(c, b.status === 'outside' ? say('{who}: outside the parcel', { who }) : say('{who}: {n} inside setback', { who, n: len(Math.max(...b.edges.map((e) => e.short))) }), BAD, 'middle', ' font-weight="700"'));
   }
   out.push('</g>');
   return out.join('');

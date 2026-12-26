@@ -1,6 +1,9 @@
 # IFC export
 
-`bun src/cli/main.ts build house.yaml --ifc` also writes `house.ifc` next to `house.glb` (IFC4, ISO 16739,
+In the editor: **File > Export for other programs…**, then **Building model (IFC)** (#716). It needs no server, so it works in the
+online editor too. The file is the one the command line writes for the same house (`src/export/model-file.ts`).
+
+On the command line, `bun src/cli/main.ts build house.yaml --ifc` also writes `house.ifc` next to `house.glb` (IFC4, ISO 16739,
 STEP physical file). Code: `src/export/ifc.ts`, `writeIfc(house, buildResult, {name, author?, now?})`.
 It works from building.json (the walls, openings, doors, rooms and stairs the build records) and the scene nodes
 (furniture, lamps, roofs). Ported from ha-house3d's `drawings/ifc.py`.

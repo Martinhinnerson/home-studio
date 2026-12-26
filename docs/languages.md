@@ -42,12 +42,26 @@ English. A design from a template in another language therefore keeps the house 
 operations. Ids written to the file, keys and comments stay English; ids worked out from a name (doors, garden
 things) follow the name.
 
+## Words on drawing sheets
+
+A sheet is in one language (#718): the one chosen for it (`--lang`, or Language on the drawing in a dialog), else the
+house's `language`, else the editor's (`sheetLanguage` in `src/app/sheet-names.ts`). The exporters' own words are in
+`src/export/sheet-words.ts`, which does not read the editor's dictionary; materials, furniture and door styles get
+their Swedish through the `names` function the caller passes. `test/sheet-words.test.ts` fails on a word without
+Swedish.
+
+## Names of built-in materials
+
+`src/app/material-names.ts` (#717) names the builder's materials and patterns and lists other words they are found
+by. Search takes both languages, the kind (wood, trä) and the colour (green, grön). The house file keeps the ids, and
+a material the house itself names keeps its own name. `test/app-materials-library.test.ts` fails on a missing name.
+
 ## Adding a language
 
 1. Copy `src/app/lang/sv.ts` to `lang/<code>.ts` and translate the values. Keys and `{placeholders}` stay.
 2. In `src/app/i18n.ts` add the code to `Lang` and `stored()`, and import its pack. In `src/app/index.html` add an
    `<option>` to `#language-choice`.
-3. Add it to `test/app-i18n.test.ts`, and add the CSS `content` rules.
+3. Add it to `src/export/sheet-words.ts` and `test/app-i18n.test.ts`, and add the CSS `content` rules.
 4. Check the layout at 1280 px and 375 px (`bun run test:swedish` shows how).
 
 `tn()` knows one and several only. A language with more plural forms, or written right to left, needs more work
@@ -56,6 +70,6 @@ first. Packs are imported, never awaited: a top-level `await` in i18n.ts stopped
 ## Still English
 
 Messages from `src/core` and the edit commands, the plan drawing and SVG export, the Tasks panel, the chat,
-review and annotation panels, the designer page, the Home Assistant and palette dialogs, library, material and
-pattern names, the change list's lines, default names written to the file by edits (templates excepted), the docs and the CLI. Numbers keep a
+review and annotation panels, the designer page, the Home Assistant and palette dialogs, open-library model
+names, the change list's lines, default names written to the file by edits (templates excepted), the docs and the CLI. Numbers keep a
 decimal point; number fields accept a comma.

@@ -10,7 +10,8 @@ import { frontWalls, type FrontInfo } from './hidden-front.ts';
 import { sheetLower } from './phone-sheet.ts';
 import { helpOpen } from './shortcuts.ts';
 import { anchor, follow } from './selection-set.ts';
-import { t } from './i18n.ts';
+import { lang, t } from './i18n.ts';
+import { thingNames } from './sheet-names.ts';
 
 interface Drawn {
   title: string;
@@ -114,11 +115,12 @@ export function openSectionView(ed: Editor, id: string): void {
   open(ed, (house) => {
     const cut = house.sections?.find((s) => s.id === id);
     if (!cut) return null;
-    const d = sectionSvg(house, cut, { bare: true, scale: 100, date: '' });
+    const d = sectionSvg(house, cut, { bare: true, scale: 100, date: '', ...words });
     return { title: t('Section {name}', { name: cut.name }), svg: d.svg };
   });
 }
 
+const words = { language: lang, names: thingNames(lang) };      // read on the screen: the editor's language
 const FROM: Record<string, string> = { n: t('From the north'), s: t('From the south'), e: t('From the east'), w: t('From the west') };
 
 export function openFrontView(ed: Editor, selection: Selection): void {
@@ -132,7 +134,7 @@ export function openFrontView(ed: Editor, selection: Selection): void {
     const outer = !!house.floors.find((f) => f.id === floor)?.walls.find((w) => w.src === wall.src)?.outer;
     const pair: Face[] = outer ? ['inner', 'outer'] : ['left', 'right'];
     if (!face || !pair.includes(face)) face = pair[0]!;
-    const draw = (f: Face, scale: 50 | 100) => elevationSvg(house, raw, wall.src!, { face: f, floor, bare: true, scale, date: '' });
+    const draw = (f: Face, scale: 50 | 100) => elevationSvg(house, raw, wall.src!, { face: f, floor, bare: true, scale, date: '', ...words });
     const first = draw(face, 100);
     const d = first.length <= 6 ? draw(face, 50) : first;
     const label = (f: Face) => f === 'inner' ? t('Inside') : f === 'outer' ? t('Outside') : FROM[draw(f, 100).side]!;

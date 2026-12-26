@@ -5,7 +5,8 @@
 // Pure SVG strings in sheet millimetres; `toSheet` maps house metres to the sheet.
 
 import type { ElectricalPoint, ElectricalType, Floor, House } from '../core/spec.ts';
-import { circuitReport, findLamp, lampAt, pointLabel } from '../core/electrical.ts';
+import { circuitReport, findLamp, lampAt } from '../core/electrical.ts';
+import { pointWords, sheetWords, type SheetWords } from './sheet-words.ts';
 
 type P = [number, number];
 const f2 = (n: number) => String(Math.round(n * 100) / 100);
@@ -70,7 +71,7 @@ export interface ElectricalLayer {
 }
 
 /** The floor's electrical layer. `ts` scales the symbols and text like the drawing's other text. */
-export function electricalLayer(house: House, floor: Floor, toSheet: (p: P) => P, ts = 1): ElectricalLayer {
+export function electricalLayer(house: House, floor: Floor, toSheet: (p: P) => P, ts = 1, { say }: SheetWords = sheetWords({})): ElectricalLayer {
   const report = circuitReport(house);
   const colour = new Map<string, string>();
   report.circuits.forEach((c, i) => colour.set(c.id, CIRCUIT_COLOURS[i % CIRCUIT_COLOURS.length]));
@@ -89,7 +90,7 @@ export function electricalLayer(house: House, floor: Floor, toSheet: (p: P) => P
   if (g && Array.isArray(g.at) && g.at.length >= 2 && (g.floor ?? base.id) === floor.id) {
     const at = toSheet([Number(g.at[0]), Number(g.at[1])]), s = 2.6 * ts;
     out.push(`<g data-fusebox=""><rect x="${f2(at[0] - s)}" y="${f2(at[1] - s * 0.6)}" width="${f2(2 * s)}" height="${f2(1.2 * s)}" fill="${INK}"/>` +
-      text([at[0], at[1] + s * 0.6 + 2.4 * ts], 'Fuse box', 1.8 * ts, { weight: 700 }) + '</g>');
+      text([at[0], at[1] + s * 0.6 + 2.4 * ts], say('Fuse box'), 1.8 * ts, { weight: 700 }) + '</g>');
   }
 
   // lamps
@@ -146,24 +147,24 @@ export function electricalLayer(house: House, floor: Floor, toSheet: (p: P) => P
     const keyRows: { label: string; svg: (at: P, s: number) => string }[] = types.map((k) => {
       const [type, gang, dim, usb, outd] = k.split('|');
       const sp = { type: type as ElectricalType, gang: Number(gang) as 1 | 2, dimmer: dim === '1', usb: usb === '1', outdoor: outd === '1' };
-      return { label: pointLabel(sp), svg: (at, s) => `<g transform="translate(${f2(at[0])} ${f2(at[1] - s * 1.4)})">${symbolSvg(sp, s * 0.55, INK)}</g>` };
+      return { label: pointWords(sp, say), svg: (at, s) => `<g transform="translate(${f2(at[0])} ${f2(at[1] - s * 1.4)})">${symbolSvg(sp, s * 0.55, INK)}</g>` };
     });
-    if (floor.lamps.some((l) => lampAt(l))) keyRows.push({ label: 'luminaire', svg: (at, s) => lampSymbol([at[0], at[1] - s * 0.35], s * 0.5, INK) });
-    keyRows.push({ label: 'switch → lamp', svg: (at, s) => `<line x1="${f2(at[0] - s)}" y1="${f2(at[1] - s * 0.35)}" x2="${f2(at[0] + s)}" y2="${f2(at[1] - s * 0.35)}" stroke="${INK}" stroke-width=".22" stroke-dasharray="1.2 .8"/>` });
-    const circ = report.circuits.map((c) => ({ c, line: `${c.id}  ${c.name}${c.fuse ? `  ${c.fuse} A` : ''}${c.rcd ? '  RCD' : ''}${c.phase ? `  ${c.phase}` : ''}  · ${c.points.length} pt${c.points.length === 1 ? '' : 's'}, ${c.lamps.length} lamp${c.lamps.length === 1 ? '' : 's'}` }));
+    if (floor.lamps.some((l) => lampAt(l))) keyRows.push({ label: say('luminaire'), svg: (at, s) => lampSymbol([at[0], at[1] - s * 0.35], s * 0.5, INK) });
+    keyRows.push({ label: say('switch → lamp'), svg: (at, s) => `<line x1="${f2(at[0] - s)}" y1="${f2(at[1] - s * 0.35)}" x2="${f2(at[0] + s)}" y2="${f2(at[1] - s * 0.35)}" stroke="${INK}" stroke-width=".22" stroke-dasharray="1.2 .8"/>` });
+    const circ = report.circuits.map((c) => ({ c, line: `${c.id}  ${c.name}${c.fuse ? `  ${c.fuse} A` : ''}${c.rcd ? `  ${say('RCD|short')}` : ''}${c.phase ? `  ${c.phase}` : ''}  · ${say(c.points.length === 1 ? '{n} pt' : '{n} pts', { n: c.points.length })}, ${say(c.lamps.length === 1 ? '{n} lamp' : '{n} lamps', { n: c.lamps.length })}` }));
     const lh = 3, size = 2.1, perCol = Math.max(1, Math.floor((h - 1) / lh) - 1), keyW = 42;
     const keyCols = Math.max(1, Math.ceil(keyRows.length / perCol));
     const s: string[] = [`<g data-legend="electrical">`];
-    s.push(text([x0, y0 + lh], 'Symbols', size, { anchor: 'start', weight: 700 }));
+    s.push(text([x0, y0 + lh], say('Symbols'), size, { anchor: 'start', weight: 700 }));
     keyRows.forEach((k, i) => {
       const x = x0 + Math.floor(i / perCol) * keyW, y = y0 + lh * ((i % perCol) + 2);
       s.push(k.svg([x + 2, y], size), text([x + 5.5, y], k.label, size * 0.9, { anchor: 'start' }));
     });
     const cx0 = x0 + keyCols * keyW + 4, colW = Math.max(70, Math.min(90, x0 + w - cx0));
-    s.push(text([cx0, y0 + lh], 'Circuits', size, { anchor: 'start', weight: 700 }));
+    s.push(text([cx0, y0 + lh], say('Circuits'), size, { anchor: 'start', weight: 700 }));
     const all = [...circ.map((x) => ({ text: x.line, fill: colourOf(x.c.id), id: x.c.id })),
-      ...(report.unassigned.length ? [{ text: `–  on no circuit: ${report.unassigned.length} point${report.unassigned.length === 1 ? '' : 's'}`, fill: NONE, id: '' }] : [])];
-    if (!all.length) s.push(text([cx0, y0 + lh * 2], 'No circuits in the house', size * 0.9, { anchor: 'start', fill: NONE }));
+      ...(report.unassigned.length ? [{ text: `–  ${say(report.unassigned.length === 1 ? 'on no circuit: {n} point' : 'on no circuit: {n} points', { n: report.unassigned.length })}`, fill: NONE, id: '' }] : [])];
+    if (!all.length) s.push(text([cx0, y0 + lh * 2], say('No circuits in the house'), size * 0.9, { anchor: 'start', fill: NONE }));
     all.forEach((row, i) => {
       const col = Math.floor(i / perCol), x = cx0 + col * colW, y = y0 + lh * ((i % perCol) + 2);
       if (x + 20 > x0 + w) return;

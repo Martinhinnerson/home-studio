@@ -13,6 +13,7 @@ import { HouseDocument } from '../core/index.ts';
 import { expandSelectBatch, SelectError } from '../core/ops/select.ts';
 import { stageWithConstraints } from '../core/constraints-stage.ts';
 import { newChecks } from '../core/house-checks.ts';
+import { fitFindings } from '../core/inspect/fit.ts';
 
 const help = `home-studio edit <house.yaml> [--expect REV] [--dry-run | --write]
   [--preview OUT.png [--view plan|3d] [--floor ID]] [--unlock ID:QTY[,ID:QTY...] [--reconfirm]]
@@ -113,7 +114,9 @@ export async function editHouse({ file, expected, write = false, preview, view =
     else try { staged = stageWithConstraints(text, planned, explicit, { maxOps }); } catch (e) { throw back(e, planned, origin); }
     const { document, changes } = staged;
     // what this batch brought far off, or into another floor's height (#580), first: the list is cut short
-    const warnings = changes.length ? [...newChecks(() => HouseDocument.parse(text).raw(), document.raw(), dirname(file)), ...staged.warnings] : staged.warnings;
+    const replaced = changes.filter((c: any) => c.op === 'item.replace').map((c: any) => String(c.id));      // #724: does the new piece fit there?
+    const fit = () => { try { return fitFindings(document.house({ dir: dirname(file) }), replaced, document.raw()).map((f) => `${f.ref}: ${f.reason}`); } catch { return []; } };
+    const warnings = changes.length ? [...newChecks(() => HouseDocument.parse(text).raw(), document.raw(), dirname(file)), ...(replaced.length ? fit() : []), ...staged.warnings] : staged.warnings;
     let resultRevision = revision;
     if (write) {
       status = 1;

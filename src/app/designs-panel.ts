@@ -179,7 +179,7 @@ function table(ed: Editor, building: string, a: { title: string; e: AltEntry | n
   row(t('Highest point'), built(heightWords));
   row(t('Eaves height'), built((f) => (f.eavesHeight === null ? t('cannot be worked out') : length(f.eavesHeight))));
   row(t('Rooms'), (f) => String(f.rooms));
-  row(t('Wall length'), (f) => length(f.wallLength));
+  row(t('Wall length|sum'), (f) => length(f.wallLength));
   row(t('Doors and windows'), (f) => String(f.openings));
   for (const name of new Set([...(x.built?.distances ?? []), ...(y.built?.distances ?? [])].map((d) => d.building))) {
     row(t('To {name}', { name: otherName(name) }), built((f) => { const d = f.distances.find((v) => v.building === name); return d ? distanceWords(d) : t('Left out'); }));

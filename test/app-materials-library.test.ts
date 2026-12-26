@@ -67,3 +67,27 @@ test('a material field lists every material, the house\'s own first; an exact id
   for (const id of ['glass', 'wall', 'slabs']) expect(items.some((i) => i.value === id)).toBe(true);
   expect(filterItems(items, 'slabs')[0]!.value).toBe('slabs');
 });
+
+test('a built-in material is found in English and Swedish, by name, by kind and by colour word (#717)', () => {
+  const first = (q: string) => filterItems(materialItems({}), q)[0]?.value;
+  expect(['vit', 'svart', 'ek', 'trägolv', 'klinker', 'tegel', 'sten', 'white', 'oak'].map(first)).toEqual(['white', 'black', 'oak', 'wood_floor', 'floor_tiles', 'brick', 'stone', 'white', 'oak']);
+  const all = (q: string) => filterItems(materialItems({ sage: { name: 'Mitt kök', color: '#8fae9c' } }), q).map((i) => i.value);
+  expect(all('grön')).toEqual(expect.arrayContaining(['sage', 'grass', 'hedge']));
+  expect(all('trä')).toEqual(expect.arrayContaining(['wood_floor', 'oak', 'decking', 'boards']));
+  expect(all('ek')).toEqual(['oak']);                                    // not "fasadbeklädnad"
+  const tab = searchMaterials(materialEntries({ sage: { name: 'Mitt kök', color: '#8fae9c' } }), 'grön').map((e) => e.id);
+  expect(tab).toEqual(expect.arrayContaining(['sage', 'grass', 'lawn']));
+  expect(tab).not.toContain('wood_floor');
+});
+
+import { LIBRARY } from '../src/geom/materials.ts';
+import { builtInName, colourWords, patternName } from '../src/app/material-names.ts';
+import { PATTERN_DEFS } from '../src/app/patterns.ts';
+import { words as SV } from '../src/app/lang/sv.ts';
+test('every built-in material and pattern has a Swedish name; English names are the library\'s (#717)', () => {
+  for (const [id, [name]] of Object.entries(LIBRARY)) { expect(builtInName(id)).toBe(name); expect(SV[`${name}|material`], id).toBeTruthy(); }
+  for (const p of Object.values(PATTERN_DEFS)) { expect(patternName(p.id)).toBe(p.name); expect(SV[`${p.name}|material`], p.id).toBeTruthy(); }
+  const swedish = Object.keys(LIBRARY).map((id) => SV[`${LIBRARY[id]![0]}|material`]);
+  expect(new Set(swedish).size).toBe(swedish.length);                    // no two read the same
+  expect(['#ffffff', '#1d1e21', '#8a8f94', '#b5533c', '#c8d6e5', '#758568', '#665649'].map((c) => colourWords(c).split(' ')[0])).toEqual(['white', 'black', 'grey', 'red', 'blue', 'green', 'brown']);
+});

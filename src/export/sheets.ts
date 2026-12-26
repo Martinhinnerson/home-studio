@@ -13,6 +13,7 @@ import { sectionSvg } from './section.ts';
 import { elevationSvg } from './elevation.ts';
 import { FRAME, Ink, INK, PAD, STRIP, esc, f2, frame, scaleBar, svgDoc, type Placement, type Pt } from './sheet.ts';
 import { svgsToPdf } from './pdf.ts';
+import { sheetWords, type SheetLanguage } from './sheet-words.ts';
 
 /** Room under a view for its title, scale and scale bar, mm. */
 export const CAPTION = 13;
@@ -26,26 +27,26 @@ export interface PlacedView {
   toSheet(a: number, b: number): Pt;
 }
 export interface ComposedSheet { id: string; number: string; title: string; svg: string; views: PlacedView[]; problems: string[] }
-export interface SheetSetResult { pdf: Uint8Array; sheets: ComposedSheet[]; problems: string[] }
-export interface SheetOptions { date?: string; units?: Units; title?: string; check?: boolean }
+export interface SheetSetResult { /** with Helvetica only, as DrawingSet's */ readonly pdf: Uint8Array; pdfTitle: string; sheets: ComposedSheet[]; problems: string[] }
+export interface SheetOptions extends SheetLanguage { date?: string; units?: Units; title?: string; check?: boolean }
 
 interface Drawn { svg: string; w: number; h: number; name: string; toSheet(a: number, b: number): Pt; preset?: string }
 
 function drawView(house: House, raw: unknown, v: SheetViewSpec, o: SheetOptions): Drawn {
-  const scale = v.scale as DrawingScale;
+  const scale = v.scale as DrawingScale, lang = { language: o.language, names: o.names }, { say } = sheetWords(o, house.language);
   if (v.view === 'plan') {
     const p = presetOptions(v.preset ?? 'drawing', v.layers);
-    const d = drawingSvg(house, { ...p, floor: v.floor, scale, bare: true, units: o.units, ...(v.overlay ? { overlay: parseOverlay(v.overlay) } : {}) });
-    const label = presetOf(p.preset!).id === 'drawing' || p.electrical ? '' : ` · ${presetOf(p.preset!).label}`;
+    const d = drawingSvg(house, { ...p, floor: v.floor, scale, bare: true, units: o.units, ...lang, ...(v.overlay ? { overlay: parseOverlay(v.overlay) } : {}) });
+    const label = presetOf(p.preset!).id === 'drawing' || p.electrical ? '' : ` · ${say(presetOf(p.preset!).label)}`;
     return { svg: d.svg, w: d.width, h: d.height, name: d.floorName + label, toSheet: (x, y) => d.toSheet([x, y]) as Pt, preset: p.preset };
   }
   if (v.view === 'section') {
     const cut = house.sections?.find((s) => s.id === v.section);
     if (!cut) throw Error(`no section '${v.section}'; sections: ${(house.sections ?? []).map((s) => s.id).join(', ') || 'none'}`);
-    const d = sectionSvg(house, cut, { scale, bare: true, units: o.units });
+    const d = sectionSvg(house, cut, { scale, bare: true, units: o.units, ...lang });
     return { svg: d.svg, w: d.width, h: d.height, name: d.name, toSheet: d.toSheet };
   }
-  const d = elevationSvg(house, raw, v.wall!, { scale, bare: true, units: o.units, face: v.face, floor: v.floor });
+  const d = elevationSvg(house, raw, v.wall!, { scale, bare: true, units: o.units, ...lang, face: v.face, floor: v.floor });
   return { svg: d.svg, w: d.width, h: d.height, name: d.name, toSheet: d.toSheet };
 }
 
@@ -61,7 +62,7 @@ export function composeSheet(house: House, raw: unknown, spec: SheetSpec, o: She
   // where views may go: inside the frame, above the bottom band of the title block
   const area = { x0: FRAME + PAD, y0: FRAME + PAD, x1: W - FRAME - PAD, y1: H - FRAME - STRIP - PAD };
   const S = new Ink('sh'), problems: string[] = [], views: PlacedView[] = [];
-  const title = o.title ?? (house.name || 'House');
+  const words = sheetWords(o, house.language), { say } = words, title = o.title ?? (house.name || say('House'));
   const placed: [number, number, number, number][] = [];
   let cx = area.x0, cy = area.y0, rowH = 0;
   for (const [i, v] of spec.views.entries()) {
@@ -106,16 +107,16 @@ export function composeSheet(house: House, raw: unknown, spec: SheetSpec, o: She
   }
   const scales = [...new Set(views.map((v) => v.scale))];
   const P: Placement = { scale: scales[0] ?? 50, orientation: spec.orientation, W, H, x0: area.x0, y0: area.y0, x1: area.x1, y1: area.y1, k: 1000 / (scales[0] ?? 50) };
-  frame(S, P, { check: checkLine(o, house.language), sheet: spec.size, title, subject: spec.title ?? `Sheet ${spec.number}`, date: o.date, units: o.units ?? 'mm', number: spec.number,
-    scaleText: scales.length === 1 ? `Scale ${scaleLabel(scales[0])}` : 'Scales as shown' });   // each view has its own scale bar
+  frame(S, P, { check: checkLine(o, words.lang), words, sheet: spec.size, title, subject: spec.title ?? say('Sheet {n}', { n: spec.number }), date: o.date, units: o.units ?? 'mm', number: spec.number,
+    scaleText: scales.length === 1 ? say('Scale {n}', { n: scaleLabel(scales[0]) }) : say('Scales as shown') });   // each view has its own scale bar
   const svg = svgDoc(P, spec.size, `${title} · ${spec.number} ${spec.title ?? ''}`.trim(), S.parts, ` data-sheet-number="${esc(spec.number)}"`);
-  return { id: spec.id, number: spec.number, title: spec.title ?? `Sheet ${spec.number}`, svg, views, problems };
+  return { id: spec.id, number: spec.number, title: spec.title ?? say('Sheet {n}', { n: spec.number }), svg, views, problems };
 }
 
 /** Every sheet (or those in `only`, by id or number) as one PDF. */
 export function sheetSet(house: House, raw: unknown, o: SheetOptions & { only?: string[] } = {}): SheetSetResult {
   const specs = (house.sheets ?? []).filter((s) => !o.only?.length || o.only.includes(s.id) || o.only.includes(s.number));
   const sheets = specs.map((s) => composeSheet(house, raw, s, o));
-  const title = o.title ?? (house.name || 'House');
-  return { pdf: svgsToPdf(sheets.map((s) => s.svg), { title: `${title} · sheets` }), sheets, problems: sheets.flatMap((s) => s.problems) };
+  const { say } = sheetWords(o, house.language), pdfTitle = `${o.title ?? (house.name || say('House'))} · ${say('sheets')}`;
+  return { get pdf() { return svgsToPdf(sheets.map((s) => s.svg), { title: pdfTitle }); }, pdfTitle, sheets, problems: sheets.flatMap((s) => s.problems) };
 }

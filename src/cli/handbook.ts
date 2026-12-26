@@ -7,7 +7,8 @@ import { dirname, join, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
 import { parseRecords, type Records } from '../core/records.ts';
 import { openProject, privateMatch } from '../io/project.ts';
-import { contractorRules, handbook, handbookHtml, handbookPdf, redact, SECTION_IDS, type Copy, type RenovationInput, type SectionId } from '../export/handbook.ts';
+import { savePdf } from './pdf-fonts.ts';
+import { contractorRules, handbook, handbookHtml, handbookPages, redact, SECTION_IDS, type Copy, type RenovationInput, type SectionId } from '../export/handbook.ts';
 import { readyFiles } from '../export/handbook-files.ts';
 
 const HELP = `usage: home-studio handbook <house> -o DIR [--pdf FILE] [--copy owner|contractor] [--sections plans,rooms,...] [--address TEXT] [--date D] [--lang en|sv] [--costs]
@@ -18,7 +19,7 @@ cost schedule (--costs puts the schedule in: the house file's own prices).
 Records: only name, model, maker, size, manuals, installed unless --include-private (owner copy: serial, price, warranty,
 notes, and what is marked private: an element's info.private, a record's private).
 The PDF's pictures are scaled to 1600 px JPEG; neither format carries a picture's position or camera data.
---lang: the handbook's language (default en; the drawings' own words are English).
+--lang: the handbook's language (default en), the words on the drawings included.
 The address: --address, else the house file's _address or project.yaml's address.`;
 
 export async function runHandbook(argv: string[]): Promise<number> {
@@ -93,7 +94,8 @@ export async function runHandbook(argv: string[]): Promise<number> {
   if (opt.pdf) {
     const { recodePicture } = await import('./picture-recode.ts'), pdf = await readyFiles(hb, 'pdf', read, recodePicture);
     await mkdir(dirname(resolve(opt.pdf)), { recursive: true });
-    await writeFile(resolve(opt.pdf), handbookPdf(pdf.hb, pdf.pictures));
+    const made = handbookPages(pdf.hb, pdf.pictures);
+    await savePdf(resolve(opt.pdf), made.svgs, made.title);
     for (const f of pdf.failed) failed.set(f.name, f.why);
     console.log(`pdf -> ${resolve(opt.pdf)}`);
   }

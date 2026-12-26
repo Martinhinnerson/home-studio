@@ -7,17 +7,18 @@ import { LIBRARY, type MaterialSpec, type PaintRef } from '../geom/materials.ts'
 import { palettePicker } from './palette-picker.ts';
 import { aiReady } from './ai-task.ts';
 import { openMaterialAI } from './ai-material.ts';
-import { favourites, catalogue, colourDistance, type CatalogueEntry } from '../core/material-catalogue.ts';
+import { favourites, catalogue, colourDistance, kindOf, type CatalogueEntry } from '../core/material-catalogue.ts';
 import { swatchSvg } from '../core/material-swatch.ts';
 import { materialPlaces, placeList, replaceDialog, selectionAt } from './material-uses.ts';
 import { PATTERN_DEFS, patternCanvas, patternDef, patternFor } from './patterns.ts';
 import type { Doc } from './edits.ts';
 import type { Editor, Selection } from './editor.ts';
-import { searchMenu, type Field, type MenuItem, type Refusal } from './controls.ts';
+import { hasWord, searchMenu, type Field, type MenuItem, type Refusal } from './controls.ts';
 import { icon } from './icons.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { MATERIAL_COVERS, materialUses } from '../core/ops/material.ts';
 import type { HouseDocument } from '../core/document.ts';
+import { bothNames, builtInName, patternName, searchWords } from './material-names.ts';
 import { msg, t, tn } from './i18n.ts';
 
 export const MATERIAL_CATEGORIES = ['floor', 'wall', 'façade', 'roof', 'outdoor'] as const;
@@ -45,14 +46,14 @@ const CATEGORY: Record<string, MaterialCategory> = {
 export function materialEntries(custom: Record<string, MaterialSpec> = {}): MaterialEntry[] {
   const own: MaterialEntry[] = Object.entries(custom).map(([id, c]) => {
     const like = c.like ?? id, pattern = c.pattern ?? (patternDef(like) ? like : undefined);
-    const name = c.name ?? (LIBRARY[like] && !c.color ? LIBRARY[like][0] : id.replace(/_/g, ' ').replace(/^./, s => s.toUpperCase()));
+    const name = c.name ?? (LIBRARY[like] && !c.color ? builtInName(like)! : id.replace(/_/g, ' ').replace(/^./, s => s.toUpperCase()));
     return {
       id, name, color: c.color ?? LIBRARY[like]?.[1] ?? '#cccccc', pattern, scale: c.scale, paint: c.paint, source: 'house' as const,
       category: (pattern && patternDef(pattern)?.category) || CATEGORY[like] || 'floor',
     };
   });
   const lib: MaterialEntry[] = Object.entries(LIBRARY).filter(([id]) => CATEGORY[id]).map(([id, e]) => ({
-    id, name: e[0], color: e[1], category: CATEGORY[id], pattern: patternDef(id) ? id : undefined, source: 'library' as const,
+    id, name: builtInName(id)!, color: e[1], category: CATEGORY[id], pattern: patternDef(id) ? id : undefined, source: 'library' as const,
   }));
   return [...own, ...lib.filter(e => !custom[e.id])];
 }
@@ -77,7 +78,7 @@ export function houseEntries(raw: any): MaterialEntry[] {
   const listed = materialEntries(raw?.materials ?? {});
   const ids = new Set(listed.map((e) => e.id));
   const rest: MaterialEntry[] = [...known.values()].filter((c) => !ids.has(c.id) && (c.uses > 0 || c.favourite)).map((c) => ({
-    id: c.id, name: c.source === 'colour' ? t('Colour {hex}', { hex: c.color }) : c.name, color: c.color, pattern: c.pattern, source: c.source,
+    id: c.id, name: c.source === 'colour' ? t('Colour {hex}', { hex: c.color }) : c.source === 'library' ? builtInName(c.id) ?? c.name : c.name, color: c.color, pattern: c.pattern, source: c.source,
   }));
   return [...listed, ...rest].map(extend);
 }
@@ -87,7 +88,7 @@ export function missingFavourites(raw: any): string[] {
   return favourites(raw).filter(id => !/^#[0-9a-f]{6}$/i.test(id) && !Object.hasOwn(LIBRARY, id) && !Object.hasOwn(raw?.materials ?? {}, id));
 }
 
-/** All words must appear (id, name, kind, category, colour, paint maker and code, tags); a #rrggbb also finds
+/** All words must appear (id, name in either language, kind, category, colour, paint maker and code, tags); a #rrggbb also finds
  *  materials of nearly that colour. */
 export function searchMaterials(all: MaterialEntry[], query: string): MaterialEntry[] {
   const q = query.toLowerCase().trim();
@@ -95,16 +96,16 @@ export function searchMaterials(all: MaterialEntry[], query: string): MaterialEn
   const words = q.split(/\s+/).filter(Boolean);
   return all.filter(e => {
     const kind = e.kind && KINDS[e.kind] ? `${e.kind} ${t(KINDS[e.kind]!)}` : '';
-    const hay = `${e.id} ${e.name} ${e.pattern ?? ''} ${e.category ? `${e.category} ${t(e.category)}` : ''} ${kind} ${e.tags?.join(' ') ?? ''} ${e.color} ${e.paint ? `paint ${e.paint.vendor} ${e.paint.code} ${e.paint.name ?? ''} ${e.paint.ncs ?? ''}` : ''}`.toLowerCase().replaceAll('_', ' ');
-    return words.every(w => hay.includes(w));
+    const hay = `${e.id} ${e.name} ${e.pattern ?? ''} ${e.category ? `${e.category} ${t(e.category)}` : ''} ${kind} ${e.tags?.join(' ') ?? ''} ${e.color} ${e.paint ? `paint ${e.paint.vendor} ${e.paint.code} ${e.paint.name ?? ''} ${e.paint.ncs ?? ''}` : ''} ${searchWords(e.source === 'library' ? e.id : '', e.color, e.kind)}`.toLowerCase().replaceAll('_', ' ');
+    return words.every(w => hasWord(hay, w));
   });
 }
 
 /** Every material a field can name (#356): the house's own first, then the whole library. */
 export function materialItems(custom: Record<string, MaterialSpec> = {}): MenuItem[] {
-  const own = materialEntries(custom).filter(e => e.source === 'house').map(e => ({ id: e.id, name: e.name, color: e.color }));
-  const lib = Object.entries(LIBRARY).filter(([id]) => !custom[id]).map(([id, e]) => ({ id, name: e[0], color: e[1] }));
-  return [...own, ...lib].map(({ id, name, color }) => ({ value: id, label: name, color, ...(name === id ? {} : { hint: id }) }));
+  const own = materialEntries(custom).filter(e => e.source === 'house').map(e => ({ id: e.id, name: e.name, color: e.color, aka: [] as string[], keywords: searchWords('', e.color, kindOf(e.id, custom[e.id])) }));
+  const lib = Object.entries(LIBRARY).filter(([id]) => !custom[id]).map(([id, e]) => ({ id, name: builtInName(id)!, color: e[1], aka: bothNames(id), keywords: searchWords(id, e[1], kindOf(id)) }));
+  return [...own, ...lib].map(({ id, name, color, keywords, aka }) => ({ value: id, label: name, color, keywords, aka, ...(name === id ? {} : { hint: id }) }));
 }
 
 export interface MaterialFieldOptions { id: string; label: string; value: string; size?: number; placeholder?: string; commit: (value: string) => Refusal | void }
@@ -197,8 +198,8 @@ function card(e: MaterialEntry, armed: string, choose: (id: string) => void): HT
   b.setAttribute('aria-pressed', String(e.id === armed));
   const img = el('img', 'pic');
   img.src = trueSwatch(e, 160); img.alt = ''; img.draggable = false;
-  b.append(img, el('b', '', e.name), el('small', '', e.paint ? `${e.paint.vendor} ${e.paint.code}` : e.pattern ? PATTERN_DEFS[e.pattern]?.name ?? e.pattern : t('Plain colour')));
-  b.title = `${e.name} · ${e.paint ? `${e.paint.vendor} ${e.paint.code}` : e.pattern ?? t('plain')} · ${e.color}`;
+  b.append(img, el('b', '', e.name), el('small', '', e.paint ? `${e.paint.vendor} ${e.paint.code}` : e.pattern ? patternName(e.pattern) : t('Plain colour')));
+  b.title = `${e.name} · ${e.paint ? `${e.paint.vendor} ${e.paint.code}` : e.pattern ? patternName(e.pattern) : t('plain')} · ${e.color}`;
   b.onclick = () => { hideHover(); choose(e.id); };
   const show = () => {
     hideHover();
@@ -207,7 +208,7 @@ function card(e: MaterialEntry, armed: string, choose: (id: string) => void): HT
     const big = el('img', 'big'); big.src = trueSwatch(e, 256, true); big.alt = '';
     const dl = el('dl');
     const row = (k: string, v: string) => dl.append(el('dt', '', k), el('dd', '', v));
-    row(t('Pattern'), e.pattern ? PATTERN_DEFS[e.pattern]?.name ?? e.pattern : t('none'));
+    row(t('Pattern'), e.pattern ? patternName(e.pattern) : t('none'));
     row(t('Colour'), e.color);
     if (e.category) row(t('Category'), t(e.category));
     if (e.paint) {
@@ -429,7 +430,7 @@ export function materialDialog(ed: Editor, o: { id?: string; copyOf?: string }, 
   dialog.innerHTML = `<form method="dialog"><h3>${title}</h3>
     <label>${t('Name')} <input name="name" required placeholder="${t('Red brick')}" value=""></label>
     <label>${t('Base colour')} <input name="color" type="color" value="#b0634c"></label>
-    <label>${t('Pattern')} <select name="pattern"><option value="">${t('None (plain colour)')}</option>${patterns.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
+    <label>${t('Pattern')} <select name="pattern"><option value="">${t('None (plain colour)')}</option>${patterns.map(p => `<option value="${p.id}">${patternName(p.id)}</option>`).join('')}</select></label>
     <label>${t('Scale')} <input name="scale" type="number" min="0.1" max="10" step="0.1" value="1"></label>
     <label>${t('Roughness')} <input name="rough" type="range" min="0" max="1" step="0.05" value="0.8"><output></output></label>
     <label>${t('Metalness')} <input name="metal" type="range" min="0" max="1" step="0.05" value="0"><output></output></label>
@@ -509,6 +510,7 @@ export function deleteDialog(ed: Editor, id: string, done: () => void): void {
   const dialog = el('dialog', 'sheet-dialog');
   dialog.id = 'delete-material';
   const options = [...Object.keys(ed.raw?.materials ?? {}).filter(k => k !== id), ...Object.keys(LIBRARY)];
+  const custom = ed.raw?.materials ?? {}, nameOf = (k: string) => (Object.hasOwn(custom, k) ? custom[k]?.name ?? k : builtInName(k) ?? k);
   dialog.innerHTML = `<form method="dialog"><h3></h3>
     <p>${tn(uses, '{n} place uses it. Choose what takes its place.', '{n} places use it. Choose what takes its place.')}</p>
     <label>${t('Replace with')} <select name="with"></select></label>
@@ -516,12 +518,12 @@ export function deleteDialog(ed: Editor, id: string, done: () => void): void {
     <div class="actions"><button type="button" data-cancel>${t('Cancel')}</button><button type="submit" class="primary">${t('Replace and delete')}</button></div></form>`;
   const form = dialog.querySelector('form')!;
   dialog.querySelector('h3')!.textContent = t('Delete {id}?', { id });                          // ids as text, never markup (#564)
-  dialog.querySelector('select')!.append(...[...new Set(options)].map(k => new Option(k, k)));
+  dialog.querySelector('select')!.append(...[...new Set(options)].map(k => new Option(nameOf(k), k)));
   dialog.querySelector<HTMLElement>('[data-cancel]')!.onclick = () => dialog.close();
   form.onsubmit = ev => {
     ev.preventDefault();
     const w = (form.elements.namedItem('with') as HTMLSelectElement).value;
-    if (ed.edit(d => { applyCommands(d, [{ op: 'material.delete', id, replace_with: w }]); })) { dialog.close(); done(); ed.toast(tn(uses, 'Deleted {id}; {n} use now {w}', 'Deleted {id}; {n} uses now {w}', { id, w })); }
+    if (ed.edit(d => { applyCommands(d, [{ op: 'material.delete', id, replace_with: w }]); })) { dialog.close(); done(); ed.toast(tn(uses, 'Deleted {id}; {n} use now {w}', 'Deleted {id}; {n} uses now {w}', { id, w: nameOf(w) })); }
     else dialog.querySelector('[role=alert]')!.textContent = t('It could not be deleted.');
   };
   dialog.onkeydown = e => e.stopPropagation();

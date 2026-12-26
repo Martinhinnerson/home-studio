@@ -14,7 +14,8 @@ import { imperial, areaValue, areaWord, lengthValue, lengthWord } from './displa
 
 export type ScheduleId = 'rooms' | 'finishes' | 'openings' | 'items';
 export const SCHEDULE_IDS: ScheduleId[] = ['rooms', 'finishes', 'openings', 'items'];
-export interface Cell { v: string | number; mark?: Mark }
+/** `ref`: the place in the file of what the row is about (an opening's), for a reader that names it otherwise (#719). */
+export interface Cell { v: string | number; mark?: Mark; ref?: string }
 /** `q`: a column of lengths or areas, headed with its unit in the units shown (#496): label "Area" is "Area m²" or "Area ft²". */
 export interface Column { label: string; num?: boolean; q?: 'len' | 'area' }
 export interface Schedule { id: ScheduleId; title: string; columns: Column[]; rows: Cell[][]; totals?: Cell[]; note?: string }
@@ -197,7 +198,7 @@ export function openingsSchedule(raw: any, h: House, cx = context(raw, h)): Sche
             : `${door.opens}, ${Math.round(door.swing)}°${into ? ` into ${into}` : ''}`;
         }
         const m = (q: string) => markOf(el, q);
-        rows.push([c(el.id), c(floorTitle(f)), c(kind), c(el.value.style != null ? styleText(el.value.style) : '—'),
+        rows.push([{ ...c(el.id), ref: `${w.src}.openings[${j}]` }, c(floorTitle(f)), c(kind), c(el.value.style != null ? styleText(el.value.style) : '—'),
           c(`${lengthValue(width)} × ${lengthValue(height)}`, weakest([m('width'), m('height')])), c(kind === 'window' || sill > 0 ? r2(sill) : '', kind === 'door' ? undefined : m('sill')),
           c(wallEl?.id ?? w.src), c(rms.join(' / ') || '—'), c(swing)]);
       });

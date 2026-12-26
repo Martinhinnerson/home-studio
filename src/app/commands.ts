@@ -25,6 +25,7 @@ import * as plantingOps from '../core/ops/planting.ts';
 import * as wellOps from '../core/ops/stairwell.ts';
 import * as underlayOps from '../core/ops/underlay.ts';
 import * as itemOps from '../core/ops/item.ts';
+import { ITEM_REPLACE_FIELDS, replaceItem } from '../core/ops/item-replace.ts';
 import * as groupOps from '../core/ops/group.ts';
 import * as selectOps from '../core/ops/select.ts';
 import * as settings from '../core/ops/settings.ts';
@@ -76,6 +77,7 @@ export type EditCommand = Base & (
   | { op: 'setBase'; id: string; z: Len }
   | { op: 'item.copy'; id: string; at?: Pt; by?: Pt; drop_refs?: boolean }
   | { op: 'item.delete'; id: string; drop_refs?: boolean }
+  | { op: 'item.replace'; id: string; type?: string; model?: string; size?: Len[]; material?: string; [style: string]: unknown }
   | groupOps.GroupCommand
   | selectOps.SelectCommand
   | { op: 'item.add'; floor?: string; site?: boolean; type?: string; model?: string; at?: Pt; rect?: Len[]; rot?: number; z?: Len; size?: Len[]; material?: string; name?: string; id?: string; entity?: string; [style: string]: unknown }
@@ -168,6 +170,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'item.delete', fields: ['id', 'drop_refs'], summary: 'delete an item (drop_refs to lose its HA entity or sensor)', example: '{"op":"item.delete","id":"cabinet"}' },
   { op: 'item.add', fields: ['floor', 'site', ...itemOps.ITEM_ADD_FIELDS], summary: 'add furniture on a floor, or a garden thing with site:true: a catalogue type (sofa, bed, tree ...) and/or a model (lib:<id>, house:<id>, a kit name or a .glb; lib: and house: give their size when none is given); at [x, y] or rect; rot, z (base), size [w, d, h], material (id or #rrggbb), name, id, entity (HA binding), and the style keys of the format (frame, fabric, r, shape ...). Without an id the uid is floor:type:name. Alias names it', example: '{"op":"item.add","floor":"ground","type":"sofa","at":[3,2],"rot":90,"size":[2.2,0.95,0.8],"material":"#6b7a8f","name":"Sofa","as":"sofa"}' },
   { op: 'item.set', fields: ['id', ...itemOps.ITEM_SET_FIELDS, 'drop_refs', 'ha'], summary: 'ha "none": no Home Assistant entity (null removes); change furniture or a garden thing: model (its size comes with it; null removes), at, rot, z, size, material, name, entity and the style keys; null removes a key (removing its entity needs drop_refs). A rename changes a derived uid', example: '{"op":"item.set","id":"ground:sofa:sofa","size":[2.4,1,0.8],"material":"#336699"}' },
+  { op: 'item.replace', fields: ['id', ...ITEM_REPLACE_FIELDS], summary: 'put another piece where a piece of furniture or a garden thing stands: a type and/or a model (lib:<id>, house:<id>, a kit name or a .glb), with its own size, colours and options. The place, turn, height above the floor, name, id, Home Assistant entity and notes stay; the old piece\'s size, colours, options and component go. A confirmed size needs unlock', example: '{"op":"item.replace","id":"ground:sofa:sofa","type":"armchair"}' },
   { op: 'house.init', fields: ['name', 'language', 'defaults'], summary: 'start an empty file, optionally with its language (en|sv) and defaults', example: '{"op":"house.init","name":"Cabin","language":"sv","defaults":{"height":2.4}}' },
   { op: 'house.set', fields: ['name', 'language', 'defaults'], summary: 'rename the house, set its language (renames element ids) or defaults (merged; null removes a key)', example: '{"op":"house.set","defaults":{"cut":"1.1 m","furniture":"simple"}}' },
   { op: 'note.set', fields: ['id', 'floor', 'text', 'private'], summary: 'the note written on a thing, room (by key, with floor if two have it), floor, wall or opening (by id); null text removes it; private leaves it out of the house handbook unless private details are asked for', example: '{"op":"note.set","id":"cabinet","text":"Spare key inside","private":true}' },
@@ -491,6 +494,11 @@ class Run {
         push(c.op, r);
         this.rebind(r.from, r.id);
         return this.bind(c, { kind: 'item', id: r.id });
+      }
+      case 'item.replace': {
+        const id = this.itemId(c.id);
+        push(c.op, replaceItem(doc, id, this.itemFields(c, true)));
+        return this.bind(c, { kind: 'item', id });
       }
       case 'item.delete': {
         const id = this.itemId(c.id);

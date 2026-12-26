@@ -30,6 +30,7 @@ import { placeGuideView } from './place-guide-panel.ts';
 // home-studio's editor in the browser: the toolbar, the viewport, the panel and the keys.
 
 import { planDrawing } from './plan.ts';
+import { itemTint } from './paint-shown.ts';
 import { RoomTags, type RoomTag } from './room-tags.ts';
 import { flowString } from '../core/document.ts';
 import { siteBounds, sitePlanSvg } from './plan-site.ts';
@@ -60,6 +61,7 @@ import { RoomSplitTool } from './tool-room-split.ts';
 import { mergeWith, roomsFollow } from './room-ask.ts';
 import { DRAG_TYPE, startMyFurniture } from './library.ts';
 import { ownModels } from './own-model-ui.ts';
+import { mountReplace, replaceEscape, replaceWithFile } from './replace-item.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { spacingLabel } from './grid.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
@@ -131,7 +133,7 @@ import { watchDisk } from './disk-watch.ts';
 import { mountCameraBack } from './camera-back.ts';
 import { HistoryFlash } from './history-flash.ts';
 import { mountAlternatives, openAlternatives } from './alternatives-panel.ts';
-import { mountDesigns } from './designs-view.ts';
+import { designNames, mountDesigns } from './designs-view.ts';
 import { openDesigns } from './designs-panel.ts';
 import { mountHistoryList } from './history-list-ui.ts';
 import { canImportFolder, importFolder } from './folder-import.ts';
@@ -200,6 +202,7 @@ const panel = new Panel($('#properties'), ed, {
   show: showInHouse,
   floor: (i) => { if (vp.site || vp.roof || vp.floor !== i) goToFloor(i); },
 });
+mountReplace((tab) => { if (tool.name !== 'select') setTool('select'); panel.setTab(tab); });      // #724
 mountLayoutHealth(ed, $('#panel-tabs [data-tab=house]'), showInHouse);      // #584
 (window as any).studio = { ed, vp, tools };     // for debugging and headless checks
 new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-dims-show'))   // the plan's automatic dimensions (#434)
@@ -350,7 +353,7 @@ function showRooms(): void {
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
   $('#site').hidden = vp.mode !== 'floor' || vp.site || vp.roof;
   const shown = ed.drawnHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
-  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { rank: true, contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor) : underlay.markup() + planDrawing(floor) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown, floor.frame) : '') : '');
+  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { rank: true, contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor) : underlay.markup() + planDrawing(floor, false, itemTint(shown)) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown, floor.frame) : '') : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   if (vp.roof) {
@@ -1280,7 +1283,7 @@ vpEl.addEventListener('drop', (ev) => {
   place.click(ev as unknown as PointerEvent);
 });
 
-ownModels(ed, vpEl, (model, at) => { place.chooseFile(model); setTool('place'); place.showAt(at); });      // a .glb of one's own (#343)
+ownModels(ed, vpEl, (model, at) => { if (!at && replaceWithFile(ed, model)) return; place.chooseFile(model); setTool('place'); place.showAt(at); });      // a .glb of one's own (#343)
 
 // --- keys: the table in shortcuts.ts names them; run() does them --------------------------------------
 function run(id: string, e?: KeyboardEvent): void {
@@ -1401,7 +1404,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSelection(); return; }
-  if (e.key === 'Escape') { if (!ed.selection) exitRoom(ed); else ed.select(null); return; }
+  if (e.key === 'Escape') { if (replaceEscape(ed)) return; if (!ed.selection) exitRoom(ed); else ed.select(null); return; }
   if ((e.key === 'PageUp' || e.key === 'PageDown') && manyBuildings(vp.floors)) {      // inside the building (#598)
     const to = stepLevel(vp.floors, { site: vp.site, roof: vp.roof, floor: vp.floor, roofBuilding: vp.roofBuilding },
       e.key === 'PageUp' ? 1 : -1, !!onScreen()?.roofLevel);
@@ -1943,7 +1946,7 @@ async function restoreDraft(a: files.Autosave, relink: boolean, into?: files.Sou
 $('#export-drawing').onclick = async () => {
   if (!ed.ready || !ed.house) return ed.toast(t('Open a valid house and wait for it to build.'));
   const { drawingDialog } = await import('./drawing-export.ts');
-  drawingDialog(ed.house, ed.floorId);
+  drawingDialog(ed.house, ed.floorId, ed.raw);
 };
 $('#menu-sheets').onclick = async () => {
   if (!panel.commitPending()) return;
@@ -1958,6 +1961,15 @@ $('#export-drawing-set').onclick = async () => {
   const { drawingSetDialog } = await import('./drawing-set-export.ts');
   fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
   drawingSetDialog(() => ({ house: ed.fileDoc!.house({ dir: '.' }), raw: ed.fileDoc!.raw(), text: ed.fileDoc!.toString() }), (m) => ed.toast(m), ed.source);
+};
+$('#export-model').onclick = async () => {
+  if (!panel.commitPending()) return;
+  if (!ed.doc) return ed.toast(t('Open a house first.'));
+  const { modelExportDialog } = await import('./model-export.ts');
+  fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
+  // what is on screen: the house with its unsaved edits, the designs shown on it, or the alternative being looked at
+  modelExportDialog(() => (ed.alternative ? ed.drawnHouse! : ed.doc!.house({ dir: '.' })),
+    { floor: ed.vp.site ? 'site' : ed.floorId, alternative: ed.alternative, designs: ed.designs ? designNames(ed) : '' }, (m) => ed.toast(m), ed.source);
 };
 $('#menu-share').onclick = async () => {
   if (!panel.commitPending()) return;

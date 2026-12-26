@@ -13,7 +13,6 @@
 // its elevation). GlobalIds are a hash of a stable key (the element id), so a re-export keeps them.
 // Property sets: Pset_WallCommon, Pset_HomeStudio {ElementId, Source, HAEntityId, Material ...}.
 
-import { createHash } from 'node:crypto';
 import type { House } from '../core/spec.ts';
 import type { BimFloor, BimWall, BuildResult, SceneNode } from '../geom/scene.ts';
 import { faceNormal, type V3 } from '../geom/mesh.ts';
@@ -21,6 +20,7 @@ import { triangulate } from '../geom/triangulate.ts';
 import { makeElements, makeWalls, pyRound } from './elements.ts';
 import { insideOrNull } from '../geom/room-inside.ts';
 import { arcBand, arcPoint } from '../geom/arc.ts';
+import { sha1Hex } from './twin.ts';
 
 export interface IfcOptions {
   name: string;                  // the project / file name
@@ -85,9 +85,7 @@ const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
 
 /** The 22-character IFC GlobalId (base 64 of 128 bits) from a hash of `key`. */
 export function globalId(key: string): string {
-  const h = createHash('sha1').update(key).digest();
-  let n = 0n;
-  for (let i = 0; i < 16; i++) n = (n << 8n) | BigInt(h[i]);
+  let n = BigInt('0x' + sha1Hex(new TextEncoder().encode(key)).slice(0, 32));
   let s = '';
   for (let i = 0; i < 22; i++) { s = B64[Number(n & 63n)] + s; n >>= 6n; }
   return s;

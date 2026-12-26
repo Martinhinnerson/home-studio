@@ -10,7 +10,9 @@ import type { House } from '../core/spec.ts';
 import { defaultLayers, DRAWING_LAYERS, DrawingFitError, drawingSvg, measurementCsv, measurementList, parseScale, SCALES, IMPERIAL_SCALES, UNITS, type DrawingLayer, type DrawingOptions, type Units } from '../export/drawing.ts';
 import { imperial } from '../core/display-units.ts';
 import { parseOverlay } from '../core/overlay.ts';
-import { svgToPdf } from '../export/pdf.ts';
+import { savePdf } from './pdf-fonts.ts';
+import { cliLanguage } from '../app/sheet-names.ts';
+import { sheetWords } from '../export/sheet-words.ts';
 import { PRESET_NAMES, overrideLayers, presetOptions } from '../export/presets.ts';
 import { findFont, rasterise } from './render-plan.ts';
 
@@ -32,7 +34,8 @@ const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf|.
   --overlay above:0.3    another level as a faint reference (above, below, floor id; :opacity)
   --levels               the title block also gives the floor's level and height
   --note TEXT            a free line in the title block; it replaces "Check measurements on site"
-  --no-check             leave out "Check measurements on site" (on by default, in the house's language)
+  --no-check             leave out "Check measurements on site" (on by default)
+  --lang en|sv           the language of the sheet's words (default the house's language, else English)
   --date TEXT            the title block's date (default today)
   --electrical           the electrical plan: switches, outlets and other points with mounting heights (mm) and
                          circuit ids, lamps, switch -> lamp links, the fuse box and a circuits legend; by default
@@ -84,7 +87,8 @@ export async function runDrawing(argv: string[]) {
   if (loaded.problems.length) { console.error(`${file}: ${problemText(loaded.problems)}`); process.exit(2); }
   const house = phaseHouse ?? loaded.house;
   const o: DrawingOptions = { floor: opt.floor, title: opt.title, phase: phaseOpt };
-  if (phase === 'existing' && !opt.note) { opt.note = 'Existing'; opt.check ||= 'on'; }      // not the person's own note
+  try { Object.assign(o, cliLanguage(opt.lang, house.language)); } catch (e) { console.error((e as Error).message); process.exit(1); }
+  if (phase === 'existing' && !opt.note) { opt.note = sheetWords(o).say('Existing'); opt.check ||= 'on'; }      // not the person's own note
   if (opt.sheet) o.sheet = opt.sheet.toUpperCase() as DrawingOptions['sheet'];
   if (opt.scale) { const sc = parseScale(opt.scale); if (!sc) { console.error(`--scale: ${[...SCALES, ...IMPERIAL_SCALES].map((x) => '1:' + x).join(', ')} or e.g. 1/4"=1'-0"`); process.exit(1); } o.scale = sc; }
   if (opt.orientation) {
@@ -133,12 +137,12 @@ export async function runDrawing(argv: string[]) {
     throw e;
   }
   if (opt.list) {
-    try { await writeFile(resolve(opt.list), measurementCsv(measurementList(house, opt.floor))); }
+    try { await writeFile(resolve(opt.list), measurementCsv(measurementList(house, opt.floor, o), o)); }
     catch (e) { console.error((e as Error).message); process.exit(1); }
   }
   let what = '';
   if (ext === '.svg') await writeFile(out, d.svg);
-  else if (ext === '.pdf') await writeFile(out, svgToPdf(d.svg, { title: `${d.title} · ${d.floorName} · 1:${d.scale}` }));
+  else if (ext === '.pdf') await savePdf(out, [d.svg], `${d.title} · ${d.floorName} · 1:${d.scale}`);
   else {
     const dpi = Number(opt.dpi ?? 200);
     if (!(dpi >= 20 && dpi <= 600)) { console.error('--dpi: 20 to 600'); process.exit(1); }

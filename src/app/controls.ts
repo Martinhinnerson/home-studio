@@ -184,15 +184,24 @@ export function swatch(color: string | typeof MIXED | undefined): HTMLElement {
   return el;
 }
 
-export interface MenuItem { value: string; label: string; color?: string; keywords?: string; /** shown faintly after the label */ hint?: string }
+export interface MenuItem { value: string; label: string; color?: string; keywords?: string; /** its names in the other languages, as good to type as the label */ aka?: string[]; /** shown faintly after the label */ hint?: string }
 
-/** Items holding every word typed: the one with exactly that value first, then those whose label starts with the text. */
+/** Whether `hay` has the typed word: anywhere in it, but one or two letters only at the start of a word ("ek" is oak,
+ *  not "fasadbeklädnad"). Both in lower case. */
+export function hasWord(hay: string, word: string): boolean {
+  if (word.length > 2) return hay.includes(word);
+  for (let i = hay.indexOf(word); i >= 0; i = hay.indexOf(word, i + 1)) if (i === 0 || !/[\p{L}\p{N}]/u.test(hay[i - 1]!)) return true;
+  return false;
+}
+
+/** Items holding every word typed: the one with exactly that value first, then those whose label is, starts with or has the text. */
 export function filterItems<I extends MenuItem>(items: I[], query: string): I[] {
   const q = query.trim().toLowerCase();
   if (!q) return items;
   const words = q.split(/\s+/);
-  const hit = items.filter((i) => { const t = `${i.label} ${i.value} ${i.keywords ?? ''}`.toLowerCase(); return words.every((w) => t.includes(w)); });
-  const first = (i: I) => (i.value.toLowerCase() === q ? 0 : i.label.toLowerCase().startsWith(q) ? 1 : 2);
+  const hit = items.filter((i) => { const t = `${i.label} ${i.value} ${i.aka?.join(' ') ?? ''} ${i.keywords ?? ''}`.toLowerCase(); return words.every((w) => hasWord(t, w)); });
+  const rank = (l: string) => (l === q ? 1 : l.startsWith(q) ? 2 : l.includes(q) ? 3 : 4);
+  const first = (i: I) => (i.value.toLowerCase() === q ? 0 : Math.min(...[i.label, ...(i.aka ?? [])].map((l) => rank(l.toLowerCase()))));
   return hit.sort((a, b) => first(a) - first(b));
 }
 
@@ -343,6 +352,9 @@ export function searchMenu(o: SearchMenuOptions): Field {
       e.preventDefault();
       e.stopPropagation();
       pick(shown[active]!.value);
+    } else if (e.key === 'Enter' && !list.hidden && !shown.length) {
+      close();                                             // the message is under the list, maybe below the panel's edge (#717)
+      requestAnimationFrame(() => field.nodes.at(-1)!.scrollIntoView({ block: 'nearest' }));
     } else if (e.key === 'Escape' && !list.hidden) {
       e.preventDefault();
       e.stopImmediatePropagation();

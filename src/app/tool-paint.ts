@@ -3,9 +3,13 @@
 // full-height band of the wall's finish (never a part of its own), through the command layer
 // (`wall.paint`, one undo step). Alt-click, or "Whole wall line", paints the whole face as before.
 // Shift-click picks a material up.
-import { displayUnits, showLength } from '../core/display-units.ts';
+import { showLength } from '../core/display-units.ts';
 import { materialField } from './materials-library.ts';
 import { swatchColor } from './panel.ts';
+import { materialName } from './inherited-field.ts';
+import { floorWords, itemWords, undoStep, wallWords } from './paint-shown.ts';
+import { roomsOf } from '../core/material-catalogue.ts';
+import type { HouseDocument } from '../core/document.ts';
 import { setItemMaterial, setRoomFloor } from './edits.ts';
 import { DRAW, prismEdges } from './overlay.ts';
 import { faceSide, project, type P, type WallLine } from './snap.ts';
@@ -33,7 +37,6 @@ function loadRecentColours(): string[] {
 
 /** A wall face under the pointer: the wall, its side and how far along it (metres from `from`). */
 const SETS: Record<string, string> = { Linen: msg('Linen|colours'), Jewel: msg('Jewel|colours'), Grove: msg('Grove|colours'), Clay: msg('Clay|colours'), Mist: msg('Mist|colours'), Graphite: msg('Graphite|colours') };
-const SIDE: Record<string, string> = { left: msg('left|side'), right: msg('right|side'), n: msg('n|side'), s: msg('s|side'), e: msg('e|side'), w: msg('w|side') };
 interface FaceHit { wall: WallLine; side: FaceSide; t: number }
 
 /** The material showing on a face value at `t` metres along it: the last full-height band there, else the face's own. */
@@ -207,13 +210,13 @@ export class PaintTool extends Tool {
     const seg = h && this.segment(h, ev.altKey || this.wholeLine);
     if (!h || !seg) { this.ov.set('paint-face', null); this.ov.tag('paint-face', null); return; }
     const b = this.built(h.wall.src)!;
-    const s = b.g.segments[b.index], N = sideNormal(s.dir, h.side), t = s.thickness;
+    const s = b.g.segments[b.index], N = sideNormal(s.dir, h.side), half = s.thickness / 2;
     const a = seg.atStart ? -s.ext[0] : seg.a, e = seg.atEnd ? s.length + s.ext[1] : seg.b;
     const at = (u: number, off: number): [number, number] => [s.a[0] + s.dir[0] * u + N[0] * off, s.a[1] + s.dir[1] * u + N[1] * off];
-    const poly = [at(a, t / 2), at(e, t / 2), at(e, t / 2 + 0.03), at(a, t / 2 + 0.03)];
+    const poly = [at(a, half), at(e, half), at(e, half + 0.03), at(a, half + 0.03)];
     this.ov.set('paint-face', prismEdges(poly, this.fz + 0.01, this.fz + b.floor.height - 0.01, DRAW));
-    const mid = at((a + e) / 2, t / 2 + 0.05);
-    this.ov.tag('paint-face', `${seg.whole ? 'whole face' : 'this part'} · ${showLength((e - a))}`, [mid[0], mid[1], this.fz + 0.1], 'plain');
+    const mid = at((a + e) / 2, half + 0.05);
+    this.ov.tag('paint-face', `${seg.whole ? t('whole face') : t('this part|wall')} · ${showLength((e - a))}`, [mid[0], mid[1], this.fz + 0.1], 'plain');
   }
 
   /** The face segment last painted (for checks). */
@@ -225,15 +228,23 @@ export class PaintTool extends Tool {
     if (this.sampling || ev.shiftKey) return this.take(materialAt(raw?.finish?.[h.side], h.t) ?? raw?.material ?? 'wall');
     const whole = ev.altKey || this.wholeLine;
     if (!whole && !this.segment(h, false)) return;
+    const room = this.roomAt(h), step = this.ed.doc!.toString();
     const changes = this.commit([{ op: 'wall.paint', wall: h.wall.src, side: h.side, material: this.material, ...(whole ? {} : { at: h.t }) }]);
     if (!changes) return;
     this.rememberColour(this.material);
     const c = changes[0] ?? {};
     this.lastPainted = { src: h.wall.src, side: h.side, a: c.a, b: c.b, whole: !!c.whole };
     this.ed.select(this.ed.selectionFrom({ src: h.wall.src }));
-    const range = displayUnits() === 'm' ? `${(+c.a).toFixed(2)}–${(+c.b).toFixed(2)} m` : `${showLength(+c.a)}–${showLength(+c.b)}`;
-    const said = { wall: h.wall.src, side: SIDE[h.side] ? t(SIDE[h.side]!) : h.side, material: this.material };
-    this.ed.toast(c.whole ? t('{wall}: {side} face = {material}', said) : t('{wall}: {side} {range} = {material}', { ...said, range }));
+    this.ed.toast(wallWords(h.side, whole, room, materialName(this.ed.raw, this.material), !!raw?.outer), this.ed.doc!.toString() === step ? undefined : undoStep(this.ed));
+  }
+
+  /** The room a wall face looks into, just off the clicked place. */
+  private roomAt(h: FaceHit): string | null {
+    const b = this.built(h.wall.src), house = this.ed.house;
+    if (!b || !house || b.index < 0) return null;
+    const s = b.g.segments[b.index]!, N = sideNormal(s.dir, h.side), off = s.thickness / 2 + 0.06;
+    const p: [number, number] = [s.a[0] + s.dir[0] * h.t + N[0] * off, s.a[1] + s.dir[1] * h.t + N[1] * off];
+    return roomsOf(house, house.floors.indexOf(b.floor)).find((r) => r.contains(p))?.label ?? null;
   }
 
   sampleAt(ev: PointerEvent): void {
@@ -254,14 +265,23 @@ export class PaintTool extends Tool {
       sel = hit ? this.ed.selectionFrom(hit.extras) : null;
     }
     if (!sel) return;
-    const sample = this.sampling || ev.shiftKey || ev.altKey;
+    const sample = this.sampling || ev.shiftKey || ev.altKey, name = materialName(this.ed.raw, this.material);
     if (sel.kind === 'room' && sel.src) {
       if (sample) return this.take(String((doc.get(sel.path) as any)?.floor ?? 'wood_floor'));
-      if (this.ed.edit((d) => setRoomFloor(d, sel.src!, this.material))) this.rememberColour(this.material);
+      const room = doc.get(sel.path) as any;
+      this.apply((d) => setRoomFloor(d, sel.src!, this.material), floorWords(String(room?.name || room?.key || ''), name));
     } else if (sel.kind === 'item' && sel.uid) {
       if (sample) return this.take(String((doc.get(sel.path) as any)?.material ?? ''));
-      if (this.ed.edit((d) => setItemMaterial(d, sel.uid!, this.material))) this.rememberColour(this.material);
+      this.apply((d) => setItemMaterial(d, sel.uid!, this.material), itemWords(doc.get(sel.path) as any, name));
     }
+  }
+
+  /** One painted floor or item: said in words, with Undo when something changed. */
+  private apply(fn: (d: HouseDocument) => void, words: string): void {
+    const before = this.ed.doc!.toString();
+    if (!this.ed.edit(fn)) return;
+    this.rememberColour(this.material);
+    this.ed.toast(words, this.ed.doc!.toString() === before ? undefined : undoStep(this.ed));
   }
 
   deactivate(): void {
@@ -279,7 +299,7 @@ export class PaintTool extends Tool {
     this.onPick?.(this.material);
   }
 
-  private take(m: string, label = m): void {
+  private take(m: string, label = materialName(this.ed.raw, m)): void {
     if (!m) {
       if (this.sampling) this.ed.toast(t('This object has no explicit material to sample.'));
       return;

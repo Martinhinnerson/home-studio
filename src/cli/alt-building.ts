@@ -8,6 +8,7 @@ import { AltError } from '../core/alternatives.ts';
 import { compareAlts, comparisonTable, metricsOf, type Costs, type Row } from '../core/compare-alts.ts';
 import { loadHouse } from '../core/index.ts';
 import { buildingFigures, buildingLabel, buildingNames, checkLimits, type BuildingFigures, type LimitResult } from '../geom/building-figures.ts';
+import { plotSide } from '../geom/plot-side.ts';
 import { altText, loadAlt } from './alt.ts';
 import { violationsOf } from './query.ts';
 
@@ -18,15 +19,15 @@ function entry(house: string, text: string, building: string | null, costs?: Cos
   const v = violationsOf(loaded).filter((m) => ids.has(m.floor)).reduce((s, m) => s + (m.overlaps?.length ?? 0) + (m.doors?.length ?? 0) + (m.outside?.length ?? 0) + (m.inWalls?.length ?? 0) + (m.walls?.length ?? 0), 0);
   const limits = building === null ? [] : checkLimits(loaded.house).filter((l) =>
     loaded.house.site.limits!.find((x) => x.name === l.name)!.buildings.includes(building) || l.findings.some((f) => f.buildings.includes(building)));
-  return { names: buildingNames(loaded.house), metrics: metricsOf({ ...loaded.house, floors }, v, costs), figures: buildingFigures(loaded.house, building), limits };
+  return { names: buildingNames(loaded.house), metrics: metricsOf({ ...loaded.house, floors }, v, costs), figures: buildingFigures(loaded.house, building), limits, side: (edge: number) => plotSide(loaded.house.site.parcel?.outline ?? [], edge, loaded.house.site.geo?.north ?? 0) };
 }
 
-function figureRows(all: (BuildingFigures | null)[]): Row[] {
-  const scalars = all.map((f): Record<string, number | null> => (!f ? {} : {
+function figureRows(all: { figures: BuildingFigures | null; side: (edge: number) => string }[]): Row[] {
+  const scalars = all.map(({ figures: f, side }): Record<string, number | null> => (!f ? {} : {
     'gross area m2': f.grossArea, [`footprint${f.eavesCounted ? ' with eaves' : ''} m2`]: f.footprint,
     'ground level m': f.ground?.level ?? null, 'ridge height m': f.ridgeHeight, 'eaves height m': f.eavesHeight,
     ...Object.fromEntries(f.distances.map((d) => [`to ${buildingLabel(d.building)} m`, d.distance])),
-    ...Object.fromEntries((f.edges ?? []).flatMap((e) => [[`to plot side ${e.edge} m`, e.distance], ...(e.setback ? [[`  short of ${e.setback} m setback`, e.short]] : [])])),
+    ...Object.fromEntries((f.edges ?? []).flatMap((e) => [[`to plot side ${side(e.edge)} m`, e.distance], ...(e.setback ? [[`  short of ${e.setback} m setback`, e.short]] : [])])),
   }));
   return [...new Set(scalars.flatMap((s) => Object.keys(s)))].map((metric) => {
     const values = scalars.map((s) => s[metric] ?? null);
@@ -65,7 +66,7 @@ export async function compareBuilding(house: string, given: string, names: strin
     if (g) notes.push(`${e.name}: heights from the ${g.used === 'written' ? 'level written on the limit' : g.used === 'average' ? 'average ground under it' : 'ground'}, ${g.level} m`);
   }
   const comparison = compareAlts(entries);
-  comparison.rows.push(...figureRows(entries.map((e) => e.figures)));
+  comparison.rows.push(...figureRows(entries));
   const by = <T>(f: (e: (typeof entries)[number]) => T) => Object.fromEntries(entries.map((e) => [e.name, f(e)]));
   return {
     building: building ?? 'house', comparison, metrics: by((e) => e.metrics), figures: by((e) => e.figures), limits: by((e) => e.limits), notes,

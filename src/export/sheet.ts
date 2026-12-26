@@ -4,6 +4,7 @@
 // Pure.
 
 import { DrawingFitError, SCALES, SHEETS, lengthText, scaleBarSpec, scaleLabel, scalesFor, checkPlace, textWidth, unitsText, type DrawingScale, type Orientation, type SheetSize, type Units } from './drawing.ts';
+import { sheetWords, type SheetWords } from './sheet-words.ts';
 
 export type Pt = [number, number];
 export const FRAME = 10, PAD = 5, TB: [number, number] = [100, 30], STRIP = 30;
@@ -131,12 +132,21 @@ function dateText(d: Date | string | undefined): string {
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 }
 
+/** A text on two lines: cut after a `·`, `/` or comma when that does not leave one line much the longer, else at the
+ *  space that leaves the shortest longer half; null without a space. */
+function twoLines(s: string): [string, string] | null {
+  const cuts = [...s.matchAll(/ /g)].filter((m) => s[m.index + 1] !== '·').map((m) => [s.slice(0, m.index).replace(/ ·$/, ''), s.slice(m.index + 1).replace(/^· /, '')] as [string, string]);
+  const long = (c: [string, string]) => Math.max(textWidth(c[0], 1), textWidth(c[1], 1)) + (/[·/,]$/.test(s.slice(0, s.length - c[1].length).trimEnd()) ? 0 : textWidth(s, .22));
+  return cuts.length ? cuts.reduce((a, b) => (long(b) < long(a) ? b : a)) : null;
+}
+
 /** The frame, the title block and the scale bar, as on the plan sheets. */
 export function frame(S: Ink, p: Placement, o: { sheet: SheetSize; title: string; subject: string; note?: string; date?: Date | string; units: Units;
   /** the sheet's number, top right of the title block (#230) */ number?: string;
   /** the check-on-site line (checkLine), beside the date */ check?: string;
+  /** the sheet's language (default English) */ words?: SheetWords;
   /** instead of `Scale 1:n`, e.g. 'Scales as shown'; with it no scale bar (each view has its own) */ scaleText?: string }) {
-  const { W, H, scale } = p;
+  const { W, H, scale } = p, { say } = o.words ?? sheetWords({});
   S.push(`<rect x="${FRAME}" y="${FRAME}" width="${W - 2 * FRAME}" height="${H - 2 * FRAME}" fill="none" stroke="${INK}" stroke-width=".5"/>`);
   const tx = W - FRAME - TB[0], ty = H - FRAME - TB[1];
   S.push(`<g data-title-block="">`);
@@ -151,8 +161,13 @@ export function frame(S: Ink, p: Placement, o: { sheet: SheetSize; title: string
   S.text([tx + 3, ty + 7.4], o.title, tsz, { weight: 700, anchor: 'start', data: 'data-tb="title"' });
   let ssz = 3.4;
   while (ssz > 2 && textWidth(o.subject, ssz, true) > 53) ssz -= .1;
-  S.text([tx + 3, ty + 17], o.subject, ssz, { weight: 600, anchor: 'start', data: 'data-tb="subject"' });
-  S.text([tx + 61, ty + 17], o.scaleText ?? `Scale ${scaleLabel(scale)}`, o.scaleText ? 2.8 : 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
+  const lines = ssz < 2.5 ? twoLines(o.subject) : null;          // a long name on two lines rather than tiny
+  if (lines) {
+    ssz = 2.9;
+    while (ssz > 1.6 && Math.max(...lines.map((l) => textWidth(l, ssz, true))) > 53) ssz -= .1;
+    lines.forEach((l, i) => S.text([tx + 3, ty + 15 + i * 3.8], l, ssz, { weight: 600, anchor: 'start', data: i ? 'data-tb="subject2"' : 'data-tb="subject"' }));
+  } else S.text([tx + 3, ty + 17], o.subject, ssz, { weight: 600, anchor: 'start', data: 'data-tb="subject"' });
+  S.text([tx + 61, ty + 17], o.scaleText ?? say('Scale {n}', { n: scaleLabel(scale) }), o.scaleText ? 2.8 : 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
   const date = dateText(o.date), place = checkPlace(date, o.check ?? '');
   const note = [o.note, place.fits ? '' : o.check].filter(Boolean).join(' · ');
   const dy = note ? ty + 24.4 : ty + 26.5;
@@ -163,8 +178,8 @@ export function frame(S: Ink, p: Placement, o: { sheet: SheetSize; title: string
     while (nsz > 1.3 && textWidth(note, nsz) > 55) nsz -= .1;
     S.text([tx + 3, ty + 28.4], note, nsz, { anchor: 'start', fill: THIN, data: 'data-tb="note"' });
   }
-  S.text([tx + 61, ty + 25], `${o.sheet} ${p.orientation}`, 2.4, { anchor: 'start', data: 'data-tb="sheet"' });
-  S.text([tx + 61, ty + 28.3], `Dimensions in ${unitsText(o.units)}`, 2.2, { anchor: 'start', fill: THIN });
+  S.text([tx + 61, ty + 25], `${o.sheet} ${say(p.orientation)}`, 2.4, { anchor: 'start', data: 'data-tb="sheet"' });
+  S.text([tx + 61, ty + 28.3], say('Dimensions in {units}', { units: say(unitsText(o.units)) }), 2.2, { anchor: 'start', fill: THIN });
   if (!o.number) S.text([tx + TB[0] - 2, ty + 3.6], 'home-studio', 1.8, { anchor: 'end', fill: THIN });
   S.push('</g>');
   // the scale bar, in the bottom band left of the title block

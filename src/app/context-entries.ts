@@ -24,6 +24,8 @@ export interface MenuContext {
   atPoint: boolean;
   /** the selection can become a component (#549): all furniture and garden things, all lamps or all stairs */
   componentable?: boolean;
+  /** furniture of one kind is selected: another piece can take its place (#724) */
+  replaceable?: boolean;
   /** the selected thing can be part of an automation, or would if it were linked to Home Assistant (#286) */
   automatable?: boolean;
 }
@@ -65,6 +67,7 @@ export function menuEntries(c: MenuContext): Entry[] {
     add(0, 'select-wall');
   }
   if (c.turnable) { add(1, 'turn', any); add(1, 'turn-back', any); }
+  if (c.replaceable) add(1, 'replace', any);
   if (c.duplicable) add(1, 'duplicate');
   if (c.componentable) add(1, 'make-component', any);
   if (c.automatable) add(1, 'automate');

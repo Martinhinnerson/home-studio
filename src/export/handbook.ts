@@ -1,7 +1,7 @@
 // The digital house handbook (Q7, #329): plans, rooms and finishes, devices and lamps, maintenance, renovation, electrical
 // circuits, materials, costs and photos of a house, as an offline HTML folder and one PDF. Owner and contractor copies.
 // In English or Swedish (`lang`); every word of its own goes through say() and has its Swedish in app/lang/sv.ts
-// (test/app-i18n.test.ts). The drawings' own words are English, as in every drawing.
+// (test/app-i18n.test.ts). The drawings are in the same language.
 //
 // Three steps, all pure (files are named, never read here; handbook-files.ts reads them):
 //   1. handbook(input)        builds the full content; every sensitive value carries tags (location, entity, ...).
@@ -149,7 +149,7 @@ export function handbook(input: HandbookInput): Handbook {
   const { house: h, raw } = input;
   const date = input.date ?? new Date().toISOString().slice(0, 10);
   const want = new Set(input.sections ?? SECTION_IDS);
-  const lang: Lang = input.lang ?? 'en', say = sayer(lang);
+  const lang: Lang = input.lang ?? 'en', say = sayer(lang), sheetIn = { language: lang, names: (s: string) => say(s) };
   /** Whether what is written about a thing is marked private and was not asked for. */
   const hidden = (o: unknown) => !input.includePrivate && (o as any)?.info?.private === true;
   const mats = new Materials(h.materials ?? {}, true);
@@ -180,10 +180,10 @@ export function handbook(input: HandbookInput): Handbook {
 
   // plans
   if (want.has('plans')) {
-    const set = drawingSet(h, { raw, electrical: false, site: !!(h.site.outdoor?.length || (h.site as any).features?.length), date, title: h.name });
+    const set = drawingSet(h, { raw, electrical: false, site: !!(h.site.outdoor?.length || (h.site as any).features?.length), date, title: h.name, ...sheetIn });
     const figures: Figure[] = set.pages.map((p, i) => ({ kind: 'plan', file: `assets/plans/${String(i + 1).padStart(2, '0')}-${slug(p.name)}.svg`, caption: `${p.name}${p.scale ? ` · 1:${p.scale}` : ''}`, svg: set.svgs[i] }));
     if (h.sheets?.length) {
-      try { for (const s of sheetSet(h, raw, { date, title: h.name }).sheets) figures.push({ kind: 'plan', file: `assets/plans/sheet-${slug(s.number)}.svg`, caption: `${say('Sheet')} ${s.number} ${s.title}`, svg: s.svg }); }
+      try { for (const s of sheetSet(h, raw, { date, title: h.name, ...sheetIn }).sheets) figures.push({ kind: 'plan', file: `assets/plans/sheet-${slug(s.number)}.svg`, caption: `${say('Sheet')} ${s.number} ${s.title}`, svg: s.svg }); }
       catch { /* a sheet that cannot be composed is left out of the handbook; `sheets` reports it */ }
     }
     sections.push({ id: 'plans', title: say('Plans'), intro: say('The measured plan of each floor, and the drawing sheets of the house file. Print the PDF at 100 %.'), facts: [], tables: [], figures });
@@ -312,7 +312,7 @@ export function handbook(input: HandbookInput): Handbook {
       const items = [...r.items.removed.map((o) => [say('removed'), o] as const), ...r.items.added.map((o) => [say('added'), o] as const)];
       if (items.length) tables.push({ title: `${name}: ${say('things')}`, columns: [say('Phase'), say('Floor'), say('Type'), say('Name')], rows: items.map(([p, o]) => ({ cells: [val(p), val(o.floor), val(o.type), val(o.name)] })) });
       try {
-        const set = drawingSet(h, { renovation: r, electrical: false, date, title: `${h.name} · ${name}` });
+        const set = drawingSet(h, { renovation: r, electrical: false, date, title: `${h.name} · ${name}`, ...sheetIn });
         set.pages.forEach((p, i) => { if (p.kind === 'demolition' || p.kind === 'proposed') figures.push({ kind: 'plan', file: `assets/renovation/${slug(name)}-${String(i + 1).padStart(2, '0')}-${slug(p.name)}.svg`, caption: `${name}: ${p.name}`, svg: set.svgs[i] }); });
       } catch { /* drawings of a renovation that cannot be drawn are left out; the tables stand */ }
     }
@@ -329,7 +329,7 @@ export function handbook(input: HandbookInput): Handbook {
     h.floors.forEach((f, fi) => { for (const p of f.electrical ?? []) points.push({ cells: [val(p.id), val(pointName(p, say)), val(floorTitle(f)), val(inRoom(roomOf(fi, [p.at[0], p.at[1]]))), val(Math.round(p.height * 1000)), val(rep.circuitOf[p.id] ?? ''), val(p.entity ?? '', ['entity'])] }); });
     let figures: Figure[] = [];
     if (points.length || rep.circuits.length) {
-      const set = drawingSet(h, { raw, electrical: true, date, title: h.name });
+      const set = drawingSet(h, { raw, electrical: true, date, title: h.name, ...sheetIn });
       figures = set.pages.flatMap((p, i) => (p.kind === 'electrical' ? [{ kind: 'plan' as const, file: `assets/electrical/${String(i + 1).padStart(2, '0')}-${slug(p.name)}.svg`, caption: `${say('Electrical plan')}: ${p.name}`, svg: set.svgs[i] }] : []));
     }
     sections.push({ id: 'electrical', title: say('Electrical'), intro: points.length || rep.circuits.length ? say('The fuse box’s circuits and every switch, outlet and other point on the walls.') : say('No electrical points or circuits are recorded.'), facts: [],
@@ -676,9 +676,9 @@ function base64(b: Uint8Array): string {
   return btoa(s);
 }
 
-/** One PDF: a cover, then each section's text, tables and pictures on A4 pages and its plans as their own pages.
+/** The PDF's pages, as SVG: a cover, then each section's text, tables and pictures on A4 pages and its plans as their own pages.
  *  `pictures` are the photos ready to place, by `from` (handbook-files.ts); one that is not there is named. */
-export function handbookPdf(hb: Handbook, pictures: ReadonlyMap<string, Picture> = new Map()): Uint8Array {
+export function handbookPages(hb: Handbook, pictures: ReadonlyMap<string, Picture> = new Map()): { svgs: string[]; title: string } {
   const say = sayer(hb.lang), copyLabel = copyWords(hb.copy, say);
   const P = new Pages(`${hb.title} · ${say('House handbook')} · ${copyLabel}`, say);
   P.y = 60;
@@ -706,5 +706,11 @@ export function handbookPdf(hb: Handbook, pictures: ReadonlyMap<string, Picture>
     P.flush();
     for (const f of plans) P.svgs.push(f.svg!);
   }
-  return svgsToPdf(P.svgs, { title: `${hb.title} · ${say('House handbook')} (${hb.copy})` });
+  return { svgs: P.svgs, title: `${hb.title} · ${say('House handbook')} (${hb.copy})` };
+}
+
+/** Them as one PDF, with Helvetica only; writePdf (pdf-write.ts) also has letters outside it. */
+export function handbookPdf(hb: Handbook, pictures: ReadonlyMap<string, Picture> = new Map()): Uint8Array {
+  const { svgs, title } = handbookPages(hb, pictures);
+  return svgsToPdf(svgs, { title });
 }

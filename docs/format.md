@@ -32,7 +32,11 @@ roof with its sloping ceiling along the roof's underside and its knee walls endi
 balustrades and dormers past the cut thin (their tops under a sloping ceiling following it), level marks and heights. `--from x,y --to x,y` draws a
 cut not in the file. `home-studio elevation <house> <wall> [--face inner|outer|left|right]` draws one face of a wall
 with its openings, finish bands, electrical points at their heights and things against it (footprint within 0.15 m of
-the face; their `z` and height). Edit ops `section.add`, `section.set`, `section.delete`. `drawings --sections` adds both as pages (each cut; each face with points or things).
+the face; their `z` and height). Edit ops `section.add`, `section.set`, `section.delete`. `drawings --sections` adds each cut and the facades as pages;
+`--elevations facades|inside|all|none|WALL[:FACE],...` chooses other walls (inside: the inner faces with points or
+things against them). On the sheet a facade is named by the side it looks to ("North facade", when `site.geo` gives
+north, else "Facade, top side" as on the plan) and an inner face by its room and wall ("Kitchen, east wall"); a
+section says which way it looks. Ids are only for the command line.
 
 ## Drawing presets and sheets
 
@@ -55,10 +59,26 @@ it; the title block gives the sheet's number and `Scale 1:n` (or `Scales as show
 above the title block band at its scale, or overlaps another, is never shrunk: the command lists it and writes
 nothing (exit 3); `--force` writes it outlined in red.
 
-**Check on site** (#396): every drawing sheet's title block says "Check measurements on site" beside the date,
-"Kontrollera måtten på plats" when the house's `language` is `sv`. A note of your own (`--note`, or Note in File >
+**Check on site** (#396): every drawing sheet's title block says "Check measurements on site" beside the date
+(in the sheet's language). A note of your own (`--note`, or Note in File >
 Export drawing) takes its place; `--no-check` (`drawing`, `drawings`, `section`, `elevation`, `sheets`) or the
 dialogs' tick leaves it out (File > Drawing sheets has the same tick under the preview).
+
+**Schedules** (`drawings --schedules`) name each door and window by a code (G-D1, G-W1; G-F1 in Swedish) that the
+set's plans then show too (layer `codes`), and materials, types and styles by their names.
+
+**Site plan** (#721): the main house is dimensioned to the plot's edges; each detached building has its name, its outside
+width and depth, and dashed lines with the shortest distance to the property line (`site.parcel`, else the plot) and to
+the nearest building, measured from the outer walls (not the eaves).
+
+**Letters** (#720): a PDF has the letters of the house's names as written. Western European ones use the PDF's own
+Helvetica; for others (ł, Cyrillic, Greek) the used letters of Liberation Sans are embedded, some kB. A sign that
+font lacks too (Chinese, emoji) is replaced, and the command or dialog says which.
+
+**Language** (#718): the words on a sheet (scale, paper, sections, headroom, legends, the check line) are English or
+Swedish: the language chosen for it (`--lang en|sv`, or Language on the drawing in the editor's dialogs), else the
+house's `language`, else the editor's language; the command line falls back to English. Names in the house file stay
+as written.
 
 The editor lays sheets out under File > Drawing sheets (#444). Edit ops: `sheet.add`, `sheet.set`, `sheet.delete`,
 `sheet.view.add`, `sheet.view.set`, `sheet.view.delete` (a view is named by its `index` in the sheet's list).
@@ -142,7 +162,7 @@ Metres. x runs east, y north, z up. Put the origin at the house's south-west cor
 |---|---|
 | `format` | `1`. Optional: a file without it is format 1. |
 | `house` | the house's name |
-| `language` | `en` (default) or `sv`: the language of the names the builder gives windows, floors and door leaves ("Window Kitchen north", "Fönster Kök norr"), and of the element ids the viewer's register is keyed by (`window:ground:kitchen:e1`, `window:ground:kok:o1`). Pick it once: changing it later changes the ids. |
+| `language` | `en` (default) or `sv`: the language of the names the builder gives windows, floors and door leaves ("Window Kitchen north", "Fönster Kök norr"), and of the element ids the viewer's register is keyed by (`window:ground:kitchen:e1`, `window:ground:kok:o1`). Drawing sheets are written in it too. Pick it once: changing it later changes the ids. |
 | `defaults` | `furniture` (`library` or `simple`, see Furniture), `wall` (inner wall thickness, 0.12), `outer_wall` (0.3), `sill` (0.9), `head` (2.1, top of windows and doors), `door_height` (2.05), `door_width` (0.9), `window_width` (1.2), `height` (ceiling height, 2.5), `cut` (1.25: plan views cut the walls at this height, like a plan drawing) |
 | `models` | your own furniture, described as parts (see Models) |
 | `site` | the garden, see below |
@@ -1074,6 +1094,8 @@ furniture:
   - {type: parts, at: [2, 2], parts: [{box: [-0.3, -0.3, 0.3, 0.3, 0, 0.5], material: oak}, {ball: [0, 0, 0.7, 0.2]}]}
 ```
 
+Another piece in the same place: `item.replace {id, type and/or model, size?, material?, …options}` (#724). The entry keeps its id, `at`, `rot`, `z`, `name`, `entity`, `notes` and other keys that are not about the old piece's look; an entry with a `rect` gets `at`, its middle. Without `size` it is the model's or the type's own.
+
 | Key | Meaning |
 |---|---|
 | `at` | The centre. |
@@ -1411,7 +1433,7 @@ Any part may also have `rot: [x, y, z]` (degrees, about x, then y, then z, round
 
 The thing is stretched from the model's `size` to its own `size`. The model's colours are kept unless the thing paints a role (`material` for the main part, or `frame`, `fabric`, `soft`, `metal`, `legs`, `lamp` ...); `keep_materials: false` paints every role as for library models. `lamp: light.x` makes the `lamp` parts glow. Ids are lowercase letters, digits and `-`. A model that is missing or not valid is drawn as a magenta box, `check` warns and `check --strict` fails.
 
-Commands: `model.add {id, spec}`, `model.set {id, spec}`, `model.rename {id, name}` (the display name) and `model.remove {id}` (refused while something uses it). `item.add` and `item.set` take `model: house:<id>` and use its size when none is given.
+Commands: `model.add {id, spec}`, `model.set {id, spec}`, `model.rename {id, name}` (the display name) and `model.remove {id}` (refused while something uses it). `item.add`, `item.set` and `item.replace` take `model: house:<id>` and use its size when none is given.
 
 ## Confirmed and guessed measurements
 

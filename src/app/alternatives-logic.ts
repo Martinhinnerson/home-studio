@@ -67,7 +67,7 @@ export function compareWith(a: Alternative, current: string, then: string): Comp
   const both = (label: string, f: (x: (typeof m)[number]) => number, show: (n: number) => string = String) => row(label, f(m[0]), f(m[1]), show);
   const rows = [
     both(t('Floor area'), (x) => x.area, area), both(t('Rooms'), (x) => x.roomCount),
-    both(t('Wall length'), (x) => x.wallLength, metres), both(t('Wall area'), (x) => x.wallArea, area),
+    both(t('Wall length|sum'), (x) => x.wallLength, metres), both(t('Wall area'), (x) => x.wallArea, area),
     both(t('Doors'), (x) => x.openings.door), both(t('Windows'), (x) => x.openings.window),
     both(t('Things overlapping'), (x) => x.clearanceViolations),
   ];

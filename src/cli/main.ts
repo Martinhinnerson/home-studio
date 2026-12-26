@@ -266,7 +266,7 @@ async function main() {
       const t = sunTable(house, HouseDocument.parse(await readFile(file, 'utf8')).raw(), { neighbours: await neighbours(house, exportReader(file, fileReader(base))) });
       if (t) await writeFile(join(out, SUN_FILE), JSON.stringify(t, null, 1));
     }
-    if ('ifc' in opt) await writeFile(join(out, 'house.ifc'), (await import('../export/ifc.ts')).writeIfc(house, r, { name: house.name || 'house' }));
+    if ('ifc' in opt) await writeFile(join(out, 'house.ifc'), (await import('../export/model-file.ts')).houseIfc(house, r));
     console.log(`built ${house.floors.length} floors, ${r.stats.objects} objects, ${r.stats.triangles} triangles, ` +
       `${Math.round(glb.byteLength / 1024)} kB in ${Math.round(performance.now() - t0)} ms -> ${out}`);
     return;

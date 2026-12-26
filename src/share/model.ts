@@ -5,11 +5,11 @@
 import { build, writeHouseGlb } from '../build.ts';
 import type { House } from '../core/spec.ts';
 import type { ReadFile } from '../io/contracts.ts';
-import { cleanPath, isCredentialPath, isPrivateName, safeRelativePath } from '../io/project-deps.ts';
 import type { SceneNode } from '../geom/scene.ts';
 import type { Mesh } from '../geom/mesh.ts';
 import { PATTERNS, type Material } from '../geom/materials.ts';
 import { COVER_KINDS, COVER_PARTS, COVERS, MATERIAL_NAMES, MOVING, NODE_NAMES, NUMBERS, ROLES } from './allow.ts';
+export { shareReader } from './reader.ts';
 import { sha1Hex } from '../export/twin.ts';
 import { writeGlb } from '../export/glb.ts';
 import type { SavedView } from '../viewer/contract.ts';
@@ -28,18 +28,6 @@ export interface ShareOptions {
   readFile: ReadFile;
   /** The name shown, when the house file's name says too much (an address). */
   name?: string;
-}
-
-/** A model the house names: never a private file, never one outside the house's folder. `library` reads "library:…". */
-export function shareReader(read: ReadFile, library: ReadFile): ReadFile {
-  return (p) => {
-    if (!p.startsWith('library:')) {
-      const path = cleanPath(p);
-      if (p.startsWith('/') || !safeRelativePath(path) || isPrivateName(path) || isCredentialPath(path)) return Promise.reject(new Error(`${path} is private or outside the house's folder`));
-      return read(p);
-    }
-    return library(p);
-  };
 }
 
 const SECURITY = /camera|alarm|siren|keypad|doorbell|smart_?lock|(^|[^a-z])lock/i;

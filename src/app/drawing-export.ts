@@ -4,11 +4,14 @@
 
 import { imperial } from '../core/display-units.ts';
 import type { House } from '../core/spec.ts';
-import { drawingSvg, measurementCsv, measurementList, type Drawing, type DrawingLayer, type DrawingOptions, type Units } from '../export/drawing.ts';
-import { svgToPdf } from '../export/pdf.ts';
+import { DrawingFitError, drawingSvg, measurementCsv, measurementList, scaleLabel, type Drawing, type DrawingLayer, type DrawingOptions, type Units } from '../export/drawing.ts';
+import type { SheetLanguage } from '../export/sheet-words.ts';
+import { writePdf } from '../export/pdf-write.ts';
+import { missingLetters, pdfFonts } from './pdf-fonts.ts';
 import { presetOptions, PRESET_NAMES, type PresetName } from '../export/presets.ts';
 import { presetPicker } from './drawing-picker.ts';
-import { t } from './i18n.ts';
+import { lang, t } from './i18n.ts';
+import { languageSelect, sheetLanguage } from './sheet-names.ts';
 
 export type DrawingFormat = 'svg' | 'png' | 'pdf';
 export interface DrawingExportOptions extends DrawingOptions {
@@ -19,12 +22,15 @@ export { DrawingFitError } from '../export/drawing.ts';
 
 /** The file for a drawing, without saving it. Throws DrawingFitError when the chosen scale does not fit
  *  (its message names the smallest scale that does; `fitsAt` has it). */
-export async function drawingFile(house: House, opts: DrawingExportOptions = {}): Promise<{ drawing: Drawing; name: string; blob: Blob }> {
+export async function drawingFile(house: House, opts: DrawingExportOptions = {}): Promise<{ drawing: Drawing; name: string; blob: Blob; missing?: string[] }> {
   const format = opts.format ?? 'pdf';
   const d = drawingSvg(house, opts);
   const name = `${d.fileName}.${format}`;
   if (format === 'svg') return { drawing: d, name, blob: new Blob([d.svg], { type: 'image/svg+xml' }) };
-  if (format === 'pdf') return { drawing: d, name, blob: new Blob([svgToPdf(d.svg, { title: `${d.title} · ${d.floorName} · 1:${d.scale}` }) as BlobPart], { type: 'application/pdf' }) };
+  if (format === 'pdf') {
+    const { bytes, missing } = await writePdf([d.svg], `${d.title} · ${d.floorName} · 1:${d.scale}`, pdfFonts);
+    return { drawing: d, name, blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }), missing };
+  }
   let dpi = opts.dpi ?? 200;
   const mp = (d.width / 25.4) * (d.height / 25.4);
   dpi = Math.min(dpi, Math.sqrt(16e6 / mp));
@@ -43,9 +49,10 @@ export async function drawingFile(house: House, opts: DrawingExportOptions = {})
   } finally { URL.revokeObjectURL(url); }
 }
 
-/** Build the drawing and download it. Returns what was drawn (scale, sheet, orientation, file name). */
-export async function downloadDrawing(house: House, opts: DrawingExportOptions = {}): Promise<{ drawing: Drawing; name: string }> {
-  const { drawing, name, blob } = await drawingFile(house, opts);
+/** Build the drawing and download it. Returns what was drawn (scale, sheet, orientation, file name) and the letters
+ *  a PDF could not write. */
+export async function downloadDrawing(house: House, opts: DrawingExportOptions = {}): Promise<{ drawing: Drawing; name: string; missing: string[] }> {
+  const { drawing, name, blob, missing = [] } = await drawingFile(house, opts);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
@@ -53,15 +60,22 @@ export async function downloadDrawing(house: House, opts: DrawingExportOptions =
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  return { drawing, name };
+  return { drawing, name, missing };
 }
 
 const KEY = 'home-studio.drawing-export';
 
+/** Why the sheet cannot be drawn, in the editor's language. */
+function tooLarge(e: unknown, paper: string): string {
+  if (!(e instanceof DrawingFitError)) return (e as Error).message;
+  return e.fitsAt ? t('The drawing does not fit {paper} at {want}. The largest scale that fits is {scale}.', { paper, want: scaleLabel(e.scale), scale: scaleLabel(e.fitsAt.scale) })
+    : t('The drawing does not fit {paper} at any scale. Choose larger paper.', { paper });
+}
+
 /** The measurement list (CSV) for a floor, or all floors, as a download. */
-export function downloadMeasurements(house: House, floor?: string) {
+export function downloadMeasurements(house: House, floor?: string, words: SheetLanguage = {}) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([measurementCsv(measurementList(house, floor))], { type: 'text/csv' }));
+  a.href = URL.createObjectURL(new Blob([measurementCsv(measurementList(house, floor, words), words)], { type: 'text/csv' }));
   a.download = `${(house.name || 'house').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-measurements.csv`;
   document.body.appendChild(a);
   a.click();
@@ -69,7 +83,8 @@ export function downloadMeasurements(house: House, floor?: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-export function drawingDialog(house: House, floor: string) {
+/** `raw` is the house file's data: its own `language` counts before the editor's. */
+export function drawingDialog(house: House, floor: string, raw?: { language?: unknown }) {
   let saved: Record<string, unknown> = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { /* none saved */ }
   const dialog = document.createElement('dialog');
@@ -82,6 +97,7 @@ export function drawingDialog(house: House, floor: string) {
     <label>${t('Orientation')}<select name="orientation"><option value="">${t('Automatic')}</option><option value="landscape">${t('Landscape')}</option><option value="portrait">${t('Portrait')}</option></select></label>
     <label>${t('Scale')}<select name="ratio"><option value="">${t('Best fit')}</option>${[50,100,200,500].map(n => '<option value="'+n+'">1:'+n+'</option>').join('')}</select></label>
     <label>${t('Dimensions in')}<select name="units"><option value="mm">mm</option><option value="m">m</option><option value="ft-in">${t('Feet and inches')}</option></select></label>
+    <label data-language>${t('Language on the drawing')}</label>
     <label>${t('Title')}<input name="title" placeholder="${t('House name')}"></label>
     <label>${t('Note')}<input name="note" placeholder="${t('Shown in the title block')}"></label>
     <label><span>${t('“Check measurements on site” line')}</span><input type="checkbox" name="check" checked></label>
@@ -105,6 +121,9 @@ export function drawingDialog(house: House, floor: string) {
   if (imperial()) field('units').value = 'ft-in';                 // #474: the editor's units, until a choice was saved
   for (const n of ['paper', 'orientation', 'ratio', 'units', 'format', 'title', 'note']) if (typeof saved[n] === 'string') field(n).value = saved[n] as string;
   (field('levels') as HTMLInputElement).checked = !!saved.levels;
+  const language = languageSelect(sheetLanguage(raw, lang).language);
+  q('[data-language]').append(language);
+  const words = () => sheetLanguage(raw, lang, language.value);
   const check = field('check') as HTMLInputElement;
   check.checked = saved.check !== false;
 
@@ -117,7 +136,7 @@ export function drawingDialog(house: House, floor: string) {
     return { floor: plan.value, sheet: v('paper') as DrawingOptions['sheet'], orientation: (v('orientation') || undefined) as DrawingOptions['orientation'],
       scale: v('ratio') ? Number(v('ratio')) as DrawingOptions['scale'] : undefined, units: v('units') as Units,
       title: v('title') || undefined, note: v('note') || undefined, levels: (field('levels') as HTMLInputElement).checked,
-      check: check.checked ? undefined : false,
+      check: check.checked ? undefined : false, ...words(),
       ...look(), layers: picker.layers(), format: v('format').toLowerCase() as DrawingFormat };
   };
   const alert = q('[role=alert]'), img = q<HTMLImageElement>('.drawing-preview'), info = q('.drawing-info'), submit = q<HTMLButtonElement>('[type=submit]');
@@ -125,26 +144,28 @@ export function drawingDialog(house: House, floor: string) {
   const preview = () => {          // the live preview: the same SVG that is downloaded
     const o = options();
     check.disabled = !!o.note;                              // a note of one's own takes the line's place
-    try { localStorage.setItem(KEY, JSON.stringify({ ...o, check: check.checked, style: undefined, electrical: undefined, floor: undefined, ratio: field('ratio').value, paper: o.sheet, orientation: field('orientation').value, format: field('format').value })); } catch { /* private mode */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...o, language: undefined, check: check.checked, style: undefined, electrical: undefined, floor: undefined, ratio: field('ratio').value, paper: o.sheet, orientation: field('orientation').value, format: field('format').value })); } catch { /* private mode */ }
     try {
       const d = drawingSvg(house, o);
       if (url) URL.revokeObjectURL(url);
       img.src = url = URL.createObjectURL(new Blob([d.svg], { type: 'image/svg+xml' }));
-      info.textContent = `${d.sheet} ${d.orientation}, 1:${d.scale}`;
+      const size = { paper: d.sheet, scale: scaleLabel(d.scale) };
+      info.textContent = d.orientation === 'landscape' ? t('{paper} landscape, {scale}', size) : t('{paper} portrait, {scale}', size);
       alert.textContent = '';
       submit.disabled = false;
-    } catch (e) { alert.textContent = (e as Error).message; info.textContent = ''; submit.disabled = true; }
+    } catch (e) { alert.textContent = tooLarge(e, o.sheet!); info.textContent = ''; submit.disabled = true; }
   };
   dialog.addEventListener('input', preview);
   dialog.addEventListener('change', preview);
   q('[data-cancel]').addEventListener('click', () => dialog.close());
-  q('[data-list]').addEventListener('click', () => downloadMeasurements(house, plan.value));
+  q('[data-list]').addEventListener('click', () => downloadMeasurements(house, plan.value, words()));
   dialog.querySelector('form')!.onsubmit = async ev => {
     ev.preventDefault();
     submit.disabled = true;
     try {
-      await downloadDrawing(house, options());
-      dialog.close();
+      const { missing } = await downloadDrawing(house, options());
+      if (missing.length) alert.textContent = missingLetters(missing);
+      else dialog.close();
     } catch (e) { alert.textContent = (e as Error).message; }
     finally { submit.disabled = false; }
   };

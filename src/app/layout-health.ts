@@ -39,6 +39,17 @@ function headline(f: Finding, name: (id: string) => string): string {
   }
 }
 
+/** What the things of a finding are called, by id or place. */
+function namer(ed: Editor): (id: string) => string {
+  const known = elements(ed), byId = new Map((known?.els ?? []).flatMap((e) => (e.src ? [[e.id, e], [e.src, e]] : [[e.id, e]]) as [string, typeof e][]));
+  return (id) => {
+    const e = byId.get(id), text = e ? elementName(ed, e) : byRef(ed, id)?.label ?? id.split('/').pop()!;
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
+}
+/** One finding in words, for a message elsewhere (#724). */
+export const layoutWords = (ed: Editor, f: Finding): string => headline(f, namer(ed));
+
 /** What a click selects: of what the garden has in the way (of a door, a gate or a path), the thing to move. */
 const target = (f: Finding): string => (/:(garden|gate:\d+)$/.test(f.key) ? f.ids[1] ?? f.ref : f.ref);
 
@@ -82,11 +93,7 @@ export function mountLayoutHealth(ed: Editor, tab: HTMLElement, go?: (s: Selecti
 export function healthSection(ed: Editor): HTMLElement {
   const list = current(ed);
   if (!list.length) return h('span', { class: 'house-health', hidden: '' });
-  const known = elements(ed), byId = new Map((known?.els ?? []).flatMap((e) => (e.src ? [[e.id, e], [e.src, e]] : [[e.id, e]]) as [string, typeof e][]));
-  const name = (id: string): string => {
-    const e = byId.get(id), text = e ? elementName(ed, e) : byRef(ed, id)?.label ?? id.split('/').pop()!;
-    return text.charAt(0).toUpperCase() + text.slice(1);
-  };
+  const name = namer(ed);
   const sec = h('section', { class: 'room-list house-checks house-health', 'aria-label': t('Worth a look') });
   sec.append(h('h4', {}, t('Worth a look · {n}', { n: list.length })), h('div', { class: 'sub' }, t('As the house was last saved.')));
   for (const f of list.slice(0, MOST)) {

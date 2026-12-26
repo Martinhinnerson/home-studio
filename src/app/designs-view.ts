@@ -98,13 +98,13 @@ function showFiles(ed: Editor, list: Alternatives, want: Record<string, string>)
   return apply(ed, entries);
 }
 
-const names = (ed: Editor): string => [...(ed.designs?.shown ?? [])].map(([b, d]) => `${b}: ${altTitle(d.alt)}`).join(', ');
+export const designNames = (ed: Editor): string => [...(ed.designs?.shown ?? [])].map(([b, d]) => `${b}: ${altTitle(d.alt)}`).join(', ');
 
 /** The line over the drawing while designs are shown, with the way back. */
 function banner(ed: Editor, place: HTMLElement): void {
   let el: HTMLElement | null = null, said = '';
   const sync = () => {
-    const now = names(ed);
+    const now = designNames(ed);
     if (now === said) return;
     said = now;
     el?.remove();
@@ -114,15 +114,16 @@ function banner(ed: Editor, place: HTMLElement): void {
     back.onclick = () => ed.leaveDesigns();
     el = h('div', { id: 'design-shown', role: 'region', 'aria-labelledby': 'design-shown-title' },
       h('div', {}, h('strong', { id: 'design-shown-title', role: 'status' }, t('Designs shown: {list}', { list: now })),
-        h('p', {}, t('What you change goes into the design. Saving, exports and publishing use the present house.'))),
+        h('p', {}, t('What you change goes into the design. Saving, drawings and publishing use the present house.'))),
       back);
     place.prepend(el);
   };
   ed.on((what) => { if (what === 'status' || what === 'doc') sync(); });
 }
 
-/** What uses the house itself is done with the present on screen. Save and Save as take it without leaving. */
-const USES_HOUSE = '#file-menu button:not(#menu-save):not(#save-as), .ha-publish, .ha-versions, #export-drawing, #new-house';
+/** What uses the house itself is done with the present on screen. Save and Save as take it without leaving; Export for
+ *  other programs takes what is shown, and says so (#716). */
+const USES_HOUSE = '#file-menu button:not(#menu-save):not(#save-as):not(#export-model), .ha-publish, .ha-versions, #export-drawing, #new-house';
 
 export function mountDesigns(ed: Editor, place: HTMLElement, h_: DesignsHost): void {
   host = h_;

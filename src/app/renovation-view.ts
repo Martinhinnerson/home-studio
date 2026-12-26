@@ -10,7 +10,7 @@ import { mainFloors } from '../core/outbuild.ts';
 import type { Floor, House, Rect } from '../core/spec.ts';
 import { buildingBounds, drawingSvg, swingBounds, type DrawingOptions } from '../export/drawing.ts';
 import type { Editor } from './editor.ts';
-import { msg, t } from './i18n.ts';
+import { lang, msg, t } from './i18n.ts';
 import { h } from './panel.ts';
 import { hasDates, localDay, phasePlan, standingOf, timelinePhases, timelineStops, undecided, type Standing } from './renovation-logic.ts';
 import { readAlternatives } from './renovation-source.ts';
@@ -54,7 +54,7 @@ const drawn = (house: House) => mainFloors(house.floors).filter((f) => f.walls.l
 /** The plan alone, cut from a drawing sheet: the same part of the house whichever phase is shown. */
 function planFigure(s: Shown, floor: string): SVGSVGElement {
   // bare: the plan and its marks only, no frame or title block
-  const d = drawingSvg(s.house, { floor, bare: true, scale: 50, layers: ['rooms', 'walls', 'furniture', 'labels', 'areas'], phase: s.phase });
+  const d = drawingSvg(s.house, { floor, bare: true, scale: 50, language: lang, layers: ['rooms', 'walls', 'furniture', 'labels', 'areas'], phase: s.phase });
   const svg = new DOMParser().parseFromString(d.svg, 'image/svg+xml').documentElement as unknown as SVGSVGElement;
   svg.querySelector('[data-phase-legend]')?.remove();      // the view has its own, in the chosen language
   const boxes = s.frame.flatMap((x) => x.floors.filter((f: Floor) => f.id === floor)).flatMap((f) => [buildingBounds(f), swingBounds(f)]).filter((b): b is Rect => !!b);

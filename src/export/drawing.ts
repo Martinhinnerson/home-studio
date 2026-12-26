@@ -6,7 +6,8 @@
 // north up: y north). Pure: no file system, no DOM; the CLI (src/cli/drawing.ts) and the editor
 // (src/app/drawing-export.ts) call it. Tested in test/export-drawing.test.ts.
 
-import { floorTitle } from '../core/outbuild.ts';
+import { floorTitle, rampSlope } from '../core/outbuild.ts';
+import { siteLayout } from './site-sheet.ts';
 import { arcFrame, arcPoint } from '../geom/arc.ts';
 import { feetInches as feetInchesPlain, showArea } from '../core/display-units.ts';
 import { leafHeight } from '../geom/openings.ts';
@@ -28,6 +29,7 @@ import { headroomOf } from './headroom.ts';
 import { electricalLayer } from './electrical-plan.ts';
 import { audioLayer } from './audio-plan.ts';
 import { parcelLayer } from './parcel-plan.ts';
+import { sheetLang, sheetWords, SHEET_SV, type SheetLanguage, type SheetWords } from './sheet-words.ts';
 import type { PhaseMarks } from '../core/renovation.ts';
 import type { DrawingStyle } from './presets.ts';
 import { overlayGeometry, type OverlayGeometry, type OverlaySpec } from '../core/overlay.ts';
@@ -71,11 +73,10 @@ export function scaleBarSpec(scale: number, units: Units = 'mm'): { unit: number
 export const SHEETS: Record<SheetSize, [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594] };
 export type Units = 'mm' | 'm' | 'ft-in';
 
-/** The line every drawing sheet carries unless turned off or replaced by the person's own note. In the house's
- *  `language` (the sheets' other words are English); Swedish when that is sv. */
-export const CHECK_LINE = { en: 'Check measurements on site', sv: 'Kontrollera måtten på plats' };
+/** The line every drawing sheet carries unless turned off or replaced by the person's own note, in the sheet's language. */
+export const CHECK_LINE = { en: 'Check measurements on site', sv: SHEET_SV['Check measurements on site'] };
 export function checkLine(o: { check?: boolean; note?: string }, language?: string): string {
-  return o.check ?? !o.note ? CHECK_LINE[language === 'sv' ? 'sv' : 'en'] : '';
+  return o.check ?? !o.note ? CHECK_LINE[sheetLang(language)] : '';
 }
 /** Where the line goes in the title block: on the date's row, right of the date, against the column rule. */
 export function checkPlace(date: string, line: string): { size: number; fits: boolean } {
@@ -99,7 +100,7 @@ export const DEFAULT_LAYERS: DrawingLayer[] = DRAWING_LAYERS.filter((l) => l !==
 /** The default layers of a page: a site page also has the parcel (outline, setbacks); a floor plan does not. */
 export const defaultLayers = (site: boolean): DrawingLayer[] => site ? [...DEFAULT_LAYERS, 'parcel'] : [...DEFAULT_LAYERS];
 
-export interface DrawingOptions {
+export interface DrawingOptions extends SheetLanguage {
   floor?: string;            // a floor id, or 'site'; default the first floor
   sheet?: SheetSize;         // default A3
   orientation?: Orientation; // default: landscape, else portrait when only that fits
@@ -316,35 +317,43 @@ function floorLetters(house: House): Map<string, string> {
 }
 
 /** The codes of a floor's doors and windows, in wall order: `wall:index` -> code. */
-function openingCodes(f: Floor, letter: string, ops: PlanOpening[]): Map<string, string> {
+function openingCodes(f: Floor, letter: string, ops: PlanOpening[], say: SheetWords['say']): Map<string, string> {
   const out = new Map<string, string>();
   let d = 0, w = 0;
   for (const op of ops) {
-    if (op.type === 'door') out.set(`${op.wall}:${op.index}`, `${letter}-D${++d}`);
-    else if (op.type === 'window') out.set(`${op.wall}:${op.index}`, `${letter}-W${++w}`);
+    if (op.type === 'door') out.set(`${op.wall}:${op.index}`, `${letter}-${say('D|door')}${++d}`);
+    else if (op.type === 'window') out.set(`${op.wall}:${op.index}`, `${letter}-${say('W|window')}${++w}`);
   }
   return out;
 }
 
+/** The door and window codes of the whole house, by `<wall src>:<index of the opening along the wall>`: what the
+ *  `codes` layer draws, the measurement list and the drawing set's opening schedule say. */
+export function houseCodes(house: House, o: SheetLanguage = {}): Map<string, string> {
+  const letters = floorLetters(house), { say } = sheetWords(o, house.language);
+  return new Map(house.floors.flatMap((f) => [...openingCodes(f, letters.get(f.id)!, planOpenings(f.walls, wallLinesFromWalls(f.walls)), say)]));
+}
+
 /** What to measure on site: every door and window (width, height) and every room (inner size), as the
  *  model has them, for one floor or all of them. The drawing's `codes` layer shows the same codes. */
-export function measurementList(house: House, floor?: string): MeasureRow[] {
+export function measurementList(house: House, floor?: string, o: SheetLanguage = {}): MeasureRow[] {
+  const { say } = sheetWords(o, house.language);
   const letters = floorLetters(house), rows: MeasureRow[] = [];
   const floors = floor && floor !== 'site' ? house.floors.filter((f) => f.id === floor) : floor === 'site' ? [] : house.floors;
   if (floor && floor !== 'site' && !floors.length) throw Error(`No floor '${floor}'; floors: ${house.floors.map((f) => f.id).join(', ')}`);
   for (const f of floors) {
-    const lines = wallLinesFromWalls(f.walls), ops = planOpenings(f.walls, lines), codes = openingCodes(f, letters.get(f.id)!, ops);
+    const lines = wallLinesFromWalls(f.walls), ops = planOpenings(f.walls, lines), codes = openingCodes(f, letters.get(f.id)!, ops, say);
     const base = { floor: f.id, floorName: floorTitle(f) };
     for (const op of ops) {
       const code = codes.get(`${op.wall}:${op.index}`);
       if (!code) continue;
       const w = f.walls[lines.find((l) => l.src === op.wall)!.index], o = w.ops[op.index];
       const height = op.type === 'door' ? leafHeight(o.head, f) : (o.head ?? f.head) - (o.sill ?? f.sill);
-      rows.push({ ...base, code, what: op.type === 'door' ? 'Door' : 'Window', name: '', width: Math.round((op.b - op.a) * 1000), height: Math.round(height * 1000), wall: op.wall, index: op.index });
+      rows.push({ ...base, code, what: say(op.type === 'door' ? 'Door' : 'Window'), name: '', width: Math.round((op.b - op.a) * 1000), height: Math.round(height * 1000), wall: op.wall, index: op.index });
     }
     for (const r of f.rooms) {
       const g = roomInside(f, r);
-      rows.push({ ...base, code: '', what: 'Room', name: r.name || r.key, width: Math.round((g.bounds[2] - g.bounds[0]) * 1000), height: Math.round((g.bounds[3] - g.bounds[1]) * 1000) });
+      rows.push({ ...base, code: '', what: say('Room'), name: r.name || r.key, width: Math.round((g.bounds[2] - g.bounds[0]) * 1000), height: Math.round((g.bounds[3] - g.bounds[1]) * 1000) });
     }
   }
   return rows;
@@ -352,9 +361,10 @@ export function measurementList(house: House, floor?: string): MeasureRow[] {
 
 /** The measurement list as CSV (semicolons, as a spreadsheet in most European locales wants), with
  *  empty columns to write the measured sizes in. */
-export function measurementCsv(rows: MeasureRow[]): string {
+export function measurementCsv(rows: MeasureRow[], o: SheetLanguage = {}): string {
+  const { say } = sheetWords(o);
   const q = (v: string | number) => /[;"\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v);
-  const head = ['Floor', 'Code', 'What', 'Name', 'Model width (mm)', 'Model height (mm)', 'Measured width (mm)', 'Measured height (mm)'];
+  const head = ['Floor', 'Code', 'What', 'Name', 'Model width (mm)', 'Model height (mm)', 'Measured width (mm)', 'Measured height (mm)'].map((h) => say(h));
   return [head, ...rows.map((r) => [r.floorName, r.code, r.what, r.name, r.width, r.height, '', ''])].map((r) => r.map(q).join(';')).join('\n') + '\n';
 }
 
@@ -503,7 +513,7 @@ const DEMO = '#b3261e', NEW = '#0b4f8a';
  *  removed openings a dashed box with a cross, removed rooms a dashed outline. Proposed: walls hatched one way with a
  *  heavy solid outline and a light fill, new openings a heavy box, new rooms a heavy outline. The hatching and the
  *  line style carry the meaning without the colour; a legend says which is which. */
-function phaseOverlay(S: Sheet, f: Floor, ph: NonNullable<DrawingOptions['phase']>, toSheet: (p: P) => P) {
+function phaseOverlay(S: Sheet, f: Floor, ph: NonNullable<DrawingOptions['phase']>, toSheet: (p: P) => P, say: SheetWords['say']) {
   const demo = ph.view === 'demolition', col = demo ? DEMO : NEW, kind = demo ? 'demolish' : 'new';
   const dash = demo ? ' stroke-dasharray="1.2 .8"' : '';
   const pts = (q: P[]) => q.map((p) => toSheet(p).map(f2).join(',')).join(' ');
@@ -565,10 +575,10 @@ function phaseOverlay(S: Sheet, f: Floor, ph: NonNullable<DrawingOptions['phase'
     S.line([x + i * 2, y + .8], [x + i * 2 + 1.6, y - 2.6], .15, col);
     if (demo) S.line([x + i * 2, y - 2.6], [x + i * 2 + 1.6, y + .8], .15, col);
   }
-  S.text([x + 11, y], demo ? 'To be demolished (dashed, cross-hatched); new work not shown' : 'New (heavy outline, hatched); demolished work not shown', 2.4, { anchor: 'start', fill: INK });
+  S.text([x + 11, y], say(demo ? 'To be demolished (dashed, cross-hatched); new work not shown' : 'New (heavy outline, hatched); demolished work not shown'), 2.4, { anchor: 'start', fill: INK });
   if (pr && Object.values(pr).some((l) => l.length)) {
     S.push(`<rect x="${x}" y="${y + 2.4}" width="9" height="3.4" fill="#eef4fa" stroke="${col}" stroke-width=".5"${PDASH}/>`);
-    S.text([x + 11, y + 5], 'Proposal, not approved (dashed, pale)', 2.4, { anchor: 'start', fill: INK });
+    S.text([x + 11, y + 5], say('Proposal, not approved (dashed, pale)'), 2.4, { anchor: 'start', fill: INK });
   }
   S.push('</g>');
 }
@@ -599,8 +609,9 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   const floor = site ? undefined : opts.floor ? house.floors.find((f) => f.id === opts.floor) : house.floors[0];
   if (!site && !floor) throw Error(`No floor '${opts.floor}'; floors: ${house.floors.map((f) => f.id).join(', ')}, site`);
   const elec = !site && !!opts.electrical;
-  const floorName = site ? 'Site plan' : floorTitle(floor!) + (elec ? ' · Electrical' : '');
-  const title = opts.title ?? (house.name || 'House');
+  const words = sheetWords(opts, house.language), { say } = words;
+  const floorName = site ? say('Site plan') : floorTitle(floor!) + (elec ? ` · ${say('Electrical|sheet')}` : '');
+  const title = opts.title ?? (house.name || say('House'));
 
   // what has to fit, metres, and the room the chains take round it, mm
   const dims = layers.has('dims');
@@ -684,10 +695,11 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   if (!bare) S.push(`<rect width="${W}" height="${H}" fill="#fff"/>`);
   // the plan, in house metres: each layer its own group (data-layer), rooms under furniture under walls
   let body: string, overlayLegend: { label: string; opacity: number; floor: string }[] = [];
-  if (site) body = `<g data-layer="site">${sitePlanSvg(house, { house: layers.has('rooms') || layers.has('walls'), items: layers.has('furniture'), labels: false })}</g>`;
+  if (site) body = `<g data-layer="site">${sitePlanSvg(house, { house: layers.has('rooms') || layers.has('walls'), items: layers.has('furniture'), labels: false, buildingNames: false })}</g>`;
   else {
     const f = opts.phase?.view === 'demolition' ? withoutRemovedDoors(floor!, opts.phase.marks) : floor!;
-    const part = (l: Layer, attrs = '') => layers.has(l as DrawingLayer) ? `<g data-layer="${l}"${attrs}>${planLayers(f, [l])}</g>` : '';
+    const called = { void: say('void|plan'), hatch: say('hatch|plan') };
+    const part = (l: Layer, attrs = '') => layers.has(l as DrawingLayer) ? `<g data-layer="${l}"${attrs}>${planLayers(f, [l], called)}</g>` : '';
     let rooms = part('rooms');
     if (style && style.rooms !== 'plain' && layers.has('rooms')) {
       const fill = (key: string) => style.rooms === 'white' ? '#ffffff' : softFill(key);
@@ -702,17 +714,17 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
       walls = heavier(walls); furniture = heavier(furniture);
     }
     const refs = overlays(house, floor!, opts.overlay);
-    overlayLegend = refs.map((r) => ({ label: r.geo.label, opacity: r.opacity, floor: r.geo.floor }));
+    overlayLegend = refs.map((r) => ({ label: r.geo.label, opacity: r.opacity, floor: floorTitle(house.floors.find((x) => x.id === r.geo.floor)!) }));
     body = rooms + refs.map((r) => overlaySvg(r.geo, r.opacity)).join('') + furniture + walls;
   }
   S.push(`<g data-plan="${site ? 'site' : esc(floor!.id)}" transform="translate(${f2(ox)} ${f2(oy)}) scale(${K})">${body}</g>`);
-  if (!site && opts.phase) phaseOverlay(S, floor!, opts.phase, toSheet);
+  if (!site && opts.phase) phaseOverlay(S, floor!, opts.phase, toSheet, say);
   if (!bare && overlayLegend.length) {
     let y = FRAME + 9 + (opts.phase ? 7 : 0);
     S.push('<g data-overlay-legend="">');
     for (const l of overlayLegend) {
       S.line([FRAME + 3, y - .8], [FRAME + 12, y - .8], .3, OVERLAY, ` stroke-dasharray="1.6 1" stroke-opacity="${l.opacity}"`);
-      S.text([FRAME + 14, y], `${l.label} (${l.floor}, ${Math.round(l.opacity * 100)} %)`, 2.4, { anchor: 'start', fill: THIN });
+      S.text([FRAME + 14, y], `${say(l.label)} (${l.floor}, ${Math.round(l.opacity * 100)} %)`, 2.4, { anchor: 'start', fill: THIN });
       y += 4;
     }
     S.push('</g>');
@@ -723,7 +735,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   if (headroom?.lines.length) {
     const d = headroom.lines.map((l) => 'M' + l.map((p) => toSheet(p).map(f2).join(' ')).join(' L')).join(' ');
     S.push(`<path data-headroom="" data-layer="areas" d="${d}" fill="none" stroke="${HEAD}" stroke-width=".3" stroke-dasharray="2 1.2"/>`);
-    if (!bare) S.text([FRAME + 3, FRAME + 4], '- - -  headroom 1.9 m', 2.2, { anchor: 'start', fill: HEAD });
+    if (!bare) S.text([FRAME + 3, FRAME + 4], `- - -  ${say('headroom {h}', { h: '1.9 m' })}`, 2.2, { anchor: 'start', fill: HEAD });
   }
 
   // a metre grid over the plan, thin (5 m at the small scales), over what the plan covers
@@ -803,7 +815,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   // door and window codes, on the openings, as in the measurement list
   if (!site && layers.has('codes')) {
     const f = floor!, lines = wallLinesFromWalls(f.walls), ops = planOpenings(f.walls, lines);
-    const codes = openingCodes(f, floorLetters(house).get(f.id)!, ops), size = 1.7 * ts;
+    const codes = openingCodes(f, floorLetters(house).get(f.id)!, ops, say), size = 1.7 * ts;
     S.push('<g data-layer="codes">');
     for (const op of ops) {
       const code = codes.get(`${op.wall}:${op.index}`);
@@ -818,6 +830,11 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     }
     S.push('</g>');
   }
+
+  // the detached buildings of the site plan: their names, sizes and distances to the property line (#721)
+  const houseSize = 3 * ts, houseAt = site ? toSheet([(house.site.footprint[0] + house.site.footprint[2]) / 2, (house.site.footprint[1] + house.site.footprint[3]) / 2]) : null;
+  const lots = site && (layers.has('rooms') || layers.has('walls')) ? siteLayout(house, { toSheet, size: Math.max(2.2, 2.4 * ts), wide: textWidth, length: (m) => lengthText(m, units),
+    taken: layers.has('labels') ? [textBox(houseAt!, house.name || say('House'), houseSize, 0, 'middle', true)] : [], dims, names: layers.has('labels') }) : null;
 
   // room names and areas (floors), feature and thing names (site)
   if (layers.has('labels') || layers.has('areas') || layers.has('sizes')) {
@@ -861,8 +878,8 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
         boxes.push({ what: `label ${name}`, box });
         S.text(at, name, sz, { weight, halo: true, fill: weight ? INK : '#2f4a3c' });
       };
-      const fp = house.site.footprint;
-      put(toSheet([(fp[0] + fp[2]) / 2, (fp[1] + fp[3]) / 2]), house.name || 'House', 3 * ts, 700);
+      put(houseAt!, house.name || say('House'), houseSize, 700);
+      for (const l of lots?.labels ?? []) placed.push(l.box);
       const areaOf = (q: P[] | null | undefined) => q && q.length > 2 ? Math.abs(q.reduce((s, p, i) => { const r = q[(i + 1) % q.length]; return s + p[0] * r[1] - r[0] * p[1]; }, 0)) / 2 : 0;
       const names: { at: P; name: string; big: number }[] = [];
       for (const ft of house.site.features ?? []) {
@@ -870,23 +887,29 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
         const b = featureBox(ft);
         names.push({ at: labelPoint(ft) as P, name: ft.name, big: (b[2] - b[0]) * (b[3] - b[1]) });
       }
+      for (const r of house.site.ramps ?? []) {
+        const [a, b] = [r.points[0]!, r.points[r.points.length - 1]!];
+        names.push({ at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], name: `${r.name} ${rampSlope(r)} %`, big: Infinity });
+      }
       for (const it of house.site.outdoor) {
         const q = itemFootprint(it) as P[] | null, at = it.at ?? (q ? [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2] : null);
         const r = Number(it.r ?? (it.type === 'tree' ? 1.5 : it.type === 'bush' ? .5 : 0)), big = r ? Math.PI * r * r : areaOf(q);
         if (at && it.name && big >= 2) names.push({ at: [Number(at[0]), Number(at[1])], name: String(it.name), big });
       }
       S.push('<g data-layer="labels">');
-      for (const x of names.sort((p, q) => q.big - p.big)) put(toSheet(x.at), x.name, size);
+      for (const x of names.sort((p, q) => (q.big > p.big ? 1 : q.big < p.big ? -1 : 0))) put(toSheet(x.at), x.name, size);
+      for (const l of lots?.lines ?? []) if (l.kind === 'leader') S.line(l.from, l.to, .15, INK, ' data-leader=""');
+      for (const l of lots?.labels ?? []) if (l.kind === 'name') { boxes.push({ what: `label ${l.text}`, box: l.box }); S.text(l.at, l.text, l.size, { weight: 700, halo: true, data: `data-building-name="${esc(l.building)}"` }); }
       S.push('</g>');
     }
   }
 
   // the electrical plan's symbols over the plan; its legend goes in the bottom band, after the scale bar
-  const elecLayer = elec ? electricalLayer(house, floor!, toSheet, ts) : null;
+  const elecLayer = elec ? electricalLayer(house, floor!, toSheet, ts, words) : null;
   if (elecLayer) S.push(`<g data-layer="electrical">${elecLayer.plan}</g>`);
   // the audio plan (#325): speakers, listening positions, paths and the stereo angle; estimates, off unless asked for
-  if (layers.has('parcel')) { const pl = parcelLayer(house, toSheet, ts, (m) => lengthText(m, units)); if (pl) S.push(`<g data-layer="parcel">${pl}</g>`); }
-  if (!site && layers.has('audio')) { const a = audioLayer(floor!, toSheet, ts); if (a) S.push(`<g data-layer="audio">${a}</g>`); }
+  if (layers.has('parcel')) { const pl = parcelLayer(house, toSheet, ts, (m) => lengthText(m, units), say); if (pl) S.push(`<g data-layer="parcel">${pl}</g>`); }
+  if (!site && layers.has('audio')) { const a = audioLayer(floor!, toSheet, ts, { role: (r) => say(r) }); if (a) S.push(`<g data-layer="audio">${a}</g>`); }
 
   // the dimension chains: outside ones in their tiers, then the rooms' inside, clear of the labels
   const dimSize = 2.1 * ts;
@@ -919,6 +942,16 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
       S.text(pick!.at, label, dimSize, { weight, rot: horiz ? undefined : -90, data: `data-len="${Math.round(len * 1000)}"` });
     }
   };
+  // the detached buildings' own sizes and distances, over the drawing
+  for (const l of lots?.lines ?? []) if (l.kind !== 'leader') {
+    const t = Math.atan2(l.to[1] - l.from[1], l.to[0] - l.from[0]) + Math.PI / 4, d: P = [Math.cos(t) * 1.1, Math.sin(t) * 1.1];
+    S.line(l.from, l.to, .18, DIM, ` data-site-dim="${l.kind}" data-building="${esc(l.building)}"${l.kind === 'size' ? '' : ' stroke-dasharray="1.2 .7"'}`);
+    for (const p of [l.from, l.to]) S.line([p[0] - d[0], p[1] - d[1]], [p[0] + d[0], p[1] + d[1]], .3, DIM);
+  }
+  for (const l of lots?.labels ?? []) if (l.kind !== 'name') {
+    boxes.push({ what: `site ${l.kind} ${l.building}`, box: l.box });
+    S.text(l.at, l.text, l.size, { halo: true, rot: l.rot, data: `data-len="${Math.round(l.length! * 1000)}"` });
+  }
   for (const c of outside.sort((p, q) => p.tier! - q.tier!)) {
     const side = c.side!, horiz = side === 's' || side === 'n';
     const edge = side === 's' ? toSheet([0, ext[1]])[1] : side === 'n' ? toSheet([0, ext[3]])[1] : side === 'w' ? toSheet([ext[0], 0])[0] : toSheet([ext[2], 0])[0];
@@ -988,10 +1021,10 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     while (tsz > 2.6 && textWidth(title, tsz, true) > TB[0] - 6) tsz -= .2;
     S.text([tx + 3, ty + 7.4], title, tsz, { weight: 700, anchor: 'start', data: 'data-tb="title"' });
     S.text([tx + 3, ty + 17], floorName, 3.4, { weight: 600, anchor: 'start', data: 'data-tb="floor"' });
-    S.text([tx + 61, ty + 17], `Scale ${scaleLabel(scale)}`, 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
-    const phaseNote = opts.phase ? (opts.phase.view === 'demolition' ? 'Demolition plan' : 'Proposed plan') : '';
-    const date = dateText(opts.date), check = checkLine(opts, house.language), place = checkPlace(date, check);
-    const extra = [phaseNote, opts.levels && floor ? `Level ${floor.z >= 0 ? '+' : ''}${units === 'ft-in' ? `${feetInchesPlain(floor.z, 16, true)} · height ${feetInchesPlain(floor.height, 16, true)}` : `${floor.z.toFixed(2)} m · height ${floor.height.toFixed(2)} m`}` : '', opts.note ?? '', place.fits ? '' : check].filter(Boolean).join(' · ');       // a long date of one's own: with the rest
+    S.text([tx + 61, ty + 17], say('Scale {n}', { n: scaleLabel(scale) }), 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
+    const phaseNote = opts.phase ? say(opts.phase.view === 'demolition' ? 'Demolition plan' : 'Proposed plan') : '';
+    const date = dateText(opts.date), check = checkLine(opts, words.lang), place = checkPlace(date, check);
+    const extra = [phaseNote, opts.levels && floor ? say('Level {z} · height {h}', { z: (floor.z >= 0 ? '+' : '') + (units === 'ft-in' ? feetInchesPlain(floor.z, 16, true) : `${floor.z.toFixed(2)} m`), h: units === 'ft-in' ? feetInchesPlain(floor.height, 16, true) : `${floor.height.toFixed(2)} m` }) : '', opts.note ?? '', place.fits ? '' : check].filter(Boolean).join(' · ');       // a long date of one's own: with the rest
     const dy = extra ? ty + 24.4 : ty + 26.5;
     S.text([tx + 3, dy], date, 2.6, { anchor: 'start', data: 'data-tb="date"' });
     if (check && place.fits) S.text([tx + 56, dy], check, place.size, { anchor: 'end', fill: THIN, data: 'data-tb="check"' });
@@ -1000,8 +1033,8 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
       while (nsz > 1.3 && textWidth(extra, nsz) > 55) nsz -= .1;
       S.text([tx + 3, ty + 28.4], extra, nsz, { anchor: 'start', fill: THIN, data: 'data-tb="note"' });
     }
-    S.text([tx + 61, ty + 25], `${sheet} ${orientation}`, 2.4, { anchor: 'start', data: 'data-tb="sheet"' });
-    S.text([tx + 61, ty + 28.3], `Dimensions in ${unitsText(units)}`, 2.2, { anchor: 'start', fill: THIN });
+    S.text([tx + 61, ty + 25], `${sheet} ${say(orientation)}`, 2.4, { anchor: 'start', data: 'data-tb="sheet"' });
+    S.text([tx + 61, ty + 28.3], say('Dimensions in {units}', { units: say(unitsText(units)) }), 2.2, { anchor: 'start', fill: THIN });
     S.text([tx + TB[0] - 2, ty + 3.6], 'home-studio', 1.8, { anchor: 'end', fill: THIN });
     S.push('</g>');
 

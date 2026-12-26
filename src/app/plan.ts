@@ -1,6 +1,6 @@
 import { showArea as areaLabel } from '../core/display-units.ts';
 import { DEVICE_SYMBOL_RADIUS, deviceSymbols, devicesSvg } from './plan-devices.ts';
-import { isMarker, type Floor, type Rect } from '../core/spec.ts';
+import { isMarker, type Floor, type Item, type Rect } from '../core/spec.ts';
 import { roomInside } from '../geom/room-inside.ts';
 import { placeRoomLabels } from '../geom/plan-labels.ts';
 import { itemSvg } from './plan-items.ts';
@@ -47,7 +47,7 @@ export function roomLabelSvg(name: string, x: number, y: number, area: number, s
 }
 
 /** House coordinates stay north-up until the single SVG reflection. */
-export function planDrawing(f: Floor, labels = false): string {
+export function planDrawing(f: Floor, labels = false, tint?: (it: Item) => string | undefined): string {
   const rooms: string[] = [], names: string[] = [];
   const places = labels ? placeRoomLabels(f) : [];
   for (const [index, room] of f.rooms.entries()) {
@@ -59,7 +59,7 @@ export function planDrawing(f: Floor, labels = false): string {
       names.push(roomLabelSvg(room.name || room.key, pl.x, pl.y, area, pl.scale, pl.area));
     }
   }
-  return `<g transform="scale(1 -1)">${rooms.join('')}${itemSvg(f)}${wallSvg(f)}${coveringSvg(f)}${devicesSvg(f)}${names.join('')}</g>`;
+  return `<g transform="scale(1 -1)">${rooms.join('')}${itemSvg(f, undefined, tint)}${wallSvg(f)}${coveringSvg(f)}${devicesSvg(f)}${names.join('')}</g>`;
 }
 
 export function planSvg(f: Floor): string {

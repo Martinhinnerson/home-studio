@@ -16,6 +16,7 @@ import type { Rect } from '../core/spec.ts';
 import { readHeights, summaryOf, type HeightFile, type HeightSummary } from '../io/heights-file.ts';
 import { cutHeights, type HeightCut, type Place } from '../io/heights-place.ts';
 import { HeightFileError, type HeightFileProblem } from '../io/terrain-grid.ts';
+import type { ModelFormat } from '../export/model-file.ts';
 import { buffers, wireRoots, type WireRoot } from './wire.ts';
 
 export type ToWorker =
@@ -23,6 +24,8 @@ export type ToWorker =
   /** Render (#79): the matching pair, house.glb bytes and twin.json text, from one house. With `ha`, also the
    *  other files a publish sends (building.json, the sensor files, #490), for the panel's Publish. */
   | { type: 'pair'; id: number; house: House; ha?: { text: string; now: string } }
+  /** File > Export for other programs (#716, model-export-run.ts): the file the command line writes, whole */
+  | { type: 'model-file'; id: number; house: House; format: ModelFormat }
   | { type: 'reset' }
   /** another house: a file of the same name there is another file (#343) */
   | { type: 'files' }
@@ -45,6 +48,9 @@ export type FromWorker =
 /** The answer to 'pair' (Render, #79); only a worker that asked for a pair gets one. */
 export type FromWorkerPair = { type: 'paired'; id: number; glb: Uint8Array; twin: string; buildId: string; ms: number; ha?: HaExtraFiles };
 
+/** The answer to 'model-file' (#716). */
+export type FromWorkerModelFile = { type: 'model-filed'; id: number; bytes: Uint8Array };
+
 /** The answer to 'island' (#462). */
 export type FromWorkerIsland = { type: 'islanded'; id: number; result: IslandResult };
 
@@ -59,7 +65,7 @@ export type FromWorkerHeights =
   | { type: 'heights-read'; id: number; result: HeightSummary | HeightCut }
   | { type: 'heights-failed'; id: number; error: string; kind?: HeightFileProblem };
 
-const scope = self as unknown as { postMessage(m: FromWorker | FromWorkerPair | FromWorkerIsland | FromWorkerLayouts | FromWorkerTrace | FromWorkerHeights, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
+const scope = self as unknown as { postMessage(m: FromWorker | FromWorkerPair | FromWorkerModelFile | FromWorkerIsland | FromWorkerLayouts | FromWorkerTrace | FromWorkerHeights, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
 const sent = new Map<string, string>();
 const reads = new Map<number, { resolve: (d: Uint8Array) => void; reject: (e: Error) => void }>();
 let rid = 0;
@@ -110,6 +116,15 @@ scope.onmessage = (e) => {
     const answer = async () => (m.type === 'heights' ? summaryOf(heights = await readHeights(m.name, m.bytes)) : cutHeights(heights!, m.place, m.plot, m.footprint, m.step));
     answer().then((result) => scope.postMessage({ type: 'heights-read', id: m.id, result }),
       (err) => scope.postMessage({ type: 'heights-failed', id: m.id, error: (err as Error).message ?? String(err), ...(err instanceof HeightFileError ? { kind: err.kind } : {}) }));
+  } else if (m.type === 'model-file') {
+    queue = queue.then(async () => {
+      try {
+        const bytes = await (await import('../export/model-file.ts')).houseModelFile(m.house, m.format, { readFile });
+        scope.postMessage({ type: 'model-filed', id: m.id, bytes }, [bytes.buffer as ArrayBuffer]);
+      } catch (err) {
+        scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) });
+      }
+    });
   } else if (m.type === 'pair') {
     queue = queue.then(async () => {
       const t0 = performance.now();

@@ -8,6 +8,7 @@ import { LIBRARY } from '../geom/materials.ts';
 import type { House, Item, P2, Rect } from '../core/spec.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { fold, wordScore } from './command-search.ts';
+import { builtInName, searchWords } from './material-names.ts';
 import { msg, t } from './i18n.ts';
 import { itemWord } from './words.ts';
 import { words as SV } from './lang/sv.ts';
@@ -165,11 +166,11 @@ export function buildIndex(house: House, raw: any, els: Element[] = houseElement
   for (const id of usedMaterialIds(raw)) {
     const spec = own[id], base = LIBRARY[spec?.like ?? id];
     if (!spec && !base) continue;
-    const name = String(spec?.name ?? (base && !spec?.color ? base[0] : spoken(id)));
+    const name = String(spec?.name ?? (base && !spec?.color ? builtInName(spec?.like ?? id) : spoken(id)));
     const paint = spec?.paint;
     add({ id: `material:${id}`, group: 'materials', title: name, material: id, place: '' }, {
       names: `${id.replaceAll('_', ' ')} ${base?.[0] ?? ''} ${paint ? `${paint.vendor} ${paint.code} ${paint.name ?? ''}` : ''}`,
-      kinds: `${synonyms('material')} ${SV[name] ?? ''}`,
+      kinds: `${synonyms('material')} ${searchWords(spec ? '' : id, spec?.color ?? base?.[1] ?? '')}`,
     });
   }
 

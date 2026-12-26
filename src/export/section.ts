@@ -23,9 +23,11 @@ import { railLine } from '../geom/stairwell.ts';
 import { siteSurface } from '../geom/cut-fill.ts';
 import type { DrawingScale, Orientation, SheetSize, Units } from './drawing.ts';
 import { checkLine } from './drawing.ts';
+import { sheetWords, type SheetLanguage } from './sheet-words.ts';
+import { lookingText } from './elevation-names.ts';
 import { CUT_FILL, EARTH, INK, Ink, LW, THIN, esc, f2, frame, levelText, place, placeBare, slug, svgDoc, type Pt } from './sheet.ts';
 
-export interface SectionOptions {
+export interface SectionOptions extends SheetLanguage {
   sheet?: SheetSize;         // default A3
   scale?: DrawingScale;      // default: the most detailed standard scale that fits
   orientation?: Orientation;
@@ -171,6 +173,7 @@ function axisPoint(w: Wall, c: number): P2 {
 const stackKey = (f: Floor) => f.building ?? '';
 
 export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions = {}): SectionDrawing {
+  const words = sheetWords(opts, house.language), { say } = words;
   const L = Math.hypot(cut.to[0] - cut.from[0], cut.to[1] - cut.from[1]);
   /** The cut in some coordinates: its ends, the point at `s` along it, and a point's place along it and distance past it. */
   const lineIn = (A: P2, B: P2) => {
@@ -254,7 +257,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
     if (!ivs.length) continue;
     const under = slabUnder(house, f);
     let t = under ? under.thickness : f.buildup?.length ? buildupTotal(f.buildup) : 0.15;
-    if (!under && !f.buildup?.length) notes.add('ground slab 150 nominal');
+    if (!under && !f.buildup?.length) notes.add(say('ground slab 150 nominal'));
     if (t < 0.01) t = 0.01;
     slabBottom.set(f, f.z - t);
     for (const [s0, s1] of minus(ivs, wellIvs(f))) addPiece('slab', `${f.id}.slab`, f.id, boxPts(s0, s1, f.z - t, f.z));
@@ -523,7 +526,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   const zs = [...earthTop.map((p) => p[1]), ...pieces.flatMap((p) => [p.z0, p.z1])];
   const zBot = Math.min(...zs) - 0.5, zTop = Math.max(...zs) + 0.3;
   const units = opts.units ?? 'mm', sheet = opts.sheet ?? 'A3';
-  const title = opts.title ?? (house.name || 'House');
+  const title = opts.title ?? (house.name || say('House'));
   const P = opts.bare ? placeBare(L, zTop - zBot, { n: 6, e: 36, s: 20, w: 22 }, opts.scale) : place(L, zTop - zBot, { n: 6, e: 36, s: 20, w: 22 }, { sheet, scale: opts.scale, orientation: opts.orientation, units }, `Section ${cut.name}`);
   const K = P.k, dw = L * K, dh = (zTop - zBot) * K;
   const ox = P.x0 + 22 + ((P.x1 - P.x0) - 22 - 36 - dw) / 2, oy = P.y0 + 6 + ((P.y1 - P.y0) - 6 - 20 - dh) / 2;
@@ -646,9 +649,9 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   for (const f of house.floors) {
     if (!floorIvs.get(f)?.length) continue;
     levels.push({ label: `${floorTitle(f)} ${levelText(f.z)}`, z: f.z });
-    if (topOfStack.has(f)) levels.push({ label: `ceiling ${levelText(f.z + f.height)}`, z: f.z + f.height });
+    if (topOfStack.has(f)) levels.push({ label: say('ceiling {z}', { z: levelText(f.z + f.height) }), z: f.z + f.height });
   }
-  if (Number.isFinite(ridge)) levels.push({ label: `ridge ${levelText(ridge)}`, z: ridge });
+  if (Number.isFinite(ridge)) levels.push({ label: say('ridge {z}', { z: levelText(ridge) }), z: ridge });
   levels.sort((p, q) => p.z - q.z);
   const rx = ox + dw + 3;
   let lastY = Infinity;
@@ -682,9 +685,9 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   // the cut's ends, as on the plan: the section's letter
   for (const s of [0, L]) S.text([X(s), oy - 1.5], cut.id.toUpperCase(), 3, { weight: 700, data: 'data-cut-end=""' });
 
-  const name = `Section ${cut.name}`;
-  const lookText = `looking ${cut.look} of ${cut.from.join(',')} to ${cut.to.join(',')}`;
-  if (!opts.bare) frame(S, P, { sheet, title, subject: name, note: [lookText, ...notes, opts.note ?? ''].filter(Boolean).join(' · '), check: checkLine(opts, house.language), date: opts.date, units });
+  const name = say('Section {name}', { name: cut.name });
+  const lookText = lookingText(house, cut.look === 'left' ? [cut.from[1] - cut.to[1], cut.to[0] - cut.from[0]] : [cut.to[1] - cut.from[1], cut.from[0] - cut.to[0]], words);
+  if (!opts.bare) frame(S, P, { sheet, title, subject: name, note: [lookText, ...notes, opts.note ?? ''].filter(Boolean).join(' · '), words, check: checkLine(opts, words.lang), date: opts.date, units });
   const svg = svgDoc(P, sheet, `${title} · ${name} · 1:${P.scale}`, S.parts, ` data-section="${esc(cut.id)}"`, !!opts.bare);
   const fileName = [slug(title) || 'house', 'section', slug(cut.id) || 'cut', '1', String(P.scale), sheet.toLowerCase()].join('-');
   const r3 = (n: number) => Math.round(n * 1000) / 1000;

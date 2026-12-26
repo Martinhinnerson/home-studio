@@ -103,6 +103,20 @@ try {
   file = await download(page, () => set.locator('[type=submit]').click());
   assert.equal(file.bytes.toString('latin1').match(/\/Type \/Page\b/g)!.length, 3, 'two floors and the proposed page');
 
+  // the elevations are offered by name, the facades ticked (#719), and only the ticked ones become pages
+  await menu(page, '#export-drawing-set');
+  assert.equal(await set.locator('.set-walls').isVisible(), false);
+  await set.locator('[name=elevations]').check();
+  await set.locator('.set-walls summary').click();
+  const walls = await set.locator('.set-walls label').allInnerTexts();
+  assert.ok(walls.length && walls.every((w) => !/walls\[|:/.test(w)), walls.join(' | '));
+  await page.screenshot({ path: join(shots, 'desktop-set-walls.png') });
+  for (const box of await set.locator('.set-walls input').all()) await box.uncheck();
+  await set.locator('.set-walls input').first().check();
+  assert.match(await set.locator('.set-walls summary').innerText(), new RegExp(`^Walls to include: 1 of ${walls.length}$`));
+  file = await download(page, () => set.locator('[type=submit]').click());
+  assert.equal(file.bytes.toString('latin1').match(/\/Type \/Page\b/g)!.length, 3, 'two floors and one wall');
+
   // --- a new sheet with three views -----------------------------------------------------------------------------
   await menu(page, '#menu-sheets');
   const s = page.locator('.sheet-layout');

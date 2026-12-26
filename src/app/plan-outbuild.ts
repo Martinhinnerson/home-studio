@@ -24,7 +24,7 @@ function colour(house: House, key: string, fallback: string): string {
   try { return esc(String(new Materials(house.materials).get(key).color)); } catch { return fallback; }
 }
 
-function rampSvg(house: House, r: Ramp): string {
+function rampSvg(house: House, r: Ramp, named = true): string {
   const out: string[] = [];
   const m = mitres(r.points, false), h = r.width / 2;
   const at = (u: number) => r.points.map((q, i) => [q[0] + m[i][0] * u, q[1] + m[i][1] * u] as P);
@@ -38,14 +38,14 @@ function rampSvg(house: House, r: Ramp): string {
   const line = down ? r.points : [...r.points].reverse();
   out.push(`<path d="${d(line.map((p) => p as P), false)}" fill="none" stroke="#555" stroke-width=".04" stroke-dasharray=".25 .12"/>`);
   if (down) out.push(`<path d="M${f3(tip[0])} ${f3(tip[1])} L${f3(tip[0] - u[0] * s - u[1] * s)} ${f3(tip[1] - u[1] * s + u[0] * s)} L${f3(tip[0] - u[0] * s + u[1] * s)} ${f3(tip[1] - u[1] * s - u[0] * s)}Z" fill="#555"/>`);
-  out.push(label((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.1, `${r.name} ${rampSlope(r)} %`, 0.24));
+  if (named) out.push(label((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.1, `${r.name} ${rampSlope(r)} %`, 0.24));
   return out.join('');
 }
 
-/** The markup. `withBuildings`: also the detached buildings (the site plan's house layer). */
-export function outbuildSvg(house: House, withBuildings = true): string {
+/** The markup. `withBuildings`: also the detached buildings (the site plan's house layer). `named`: with their names. */
+export function outbuildSvg(house: House, withBuildings = true, named = true): string {
   const out: string[] = [];
-  for (const r of house.site.ramps ?? []) out.push(rampSvg(house, r));
+  for (const r of house.site.ramps ?? []) out.push(rampSvg(house, r, named));
   if (withBuildings) {
     for (const [name, fs] of buildings(house.floors)) {
       const f = fs[0], own: string[] = [];
@@ -56,7 +56,7 @@ export function outbuildSvg(house: House, withBuildings = true): string {
       own.push(`<g data-building="${esc(name)}">${wallSvg(f)}</g>`);
       out.push(placed(f.frame, own.join('')));
       const ws = f.walls.map((w) => w.rect);
-      if (ws.length) out.push(label(...toSite(f.frame, [(Math.min(...ws.map((q) => q[0])) + Math.max(...ws.map((q) => q[2]))) / 2, (Math.min(...ws.map((q) => q[1])) + Math.max(...ws.map((q) => q[3]))) / 2]), name, 0.32));
+      if (named && ws.length) out.push(label(...toSite(f.frame, [(Math.min(...ws.map((q) => q[0])) + Math.max(...ws.map((q) => q[2]))) / 2, (Math.min(...ws.map((q) => q[1])) + Math.max(...ws.map((q) => q[3]))) / 2]), name, 0.32));
     }
   }
   for (const roof of house.site.roofs ?? []) {

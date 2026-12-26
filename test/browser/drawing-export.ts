@@ -96,6 +96,18 @@ try {
   assert.equal((await exportPdf(page)).pages, 3);
   await page.evaluate(() => (window as any).studio.ed.undo());
 
+  // letters outside the PDF's own font: the page fetches one, and only then (#720)
+  const fetched: string[] = [];
+  page.on('request', (r) => { if (r.url().endsWith('.ttf')) fetched.push(r.url()); });
+  await openDialog(page);
+  await exportPdf(page);
+  assert.deepEqual(fetched, []);
+  await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'name'], 'Łódź')));
+  await openDialog(page);
+  assert.match((await exportPdf(page)).bytes.toString('latin1'), /FontFile2/);
+  assert.equal(fetched.length, 2, 'the two weights');
+  await page.evaluate(() => (window as any).studio.ed.undo());
+
   // schedules add pages
   await openDialog(page);
   await page.getByLabel(/^Schedules/).check();

@@ -17,6 +17,7 @@ export interface SitePlanOptions {
   house?: boolean;          // the base floor's rooms and walls (default true)
   items?: boolean;          // site.outdoor (default true)
   labels?: boolean;         // feature and thing names (default true)
+  buildingNames?: boolean;  // the detached buildings' and ramps' own names (default true); a sheet writes them itself
   ids?: boolean;            // uids instead of names (default false)
   contours?: boolean;       // the terrain's contour lines (default true; only with site.terrain)
   terrain?: boolean;        // the terrain's controls: points, lines, pads (default true)
@@ -236,7 +237,15 @@ function itemsSvg(items: Item[], col: (k: string | null | undefined, f?: string)
       const shaped = gardenItemSvg(it, kind, at);
       if (shaped) { out.push(shaped); continue; }
     }
-    const q = itemFootprint(it) ?? (it.at ? itemFootprint({ ...it, size: [Number(it.r ?? 0.5) * 2, Number(it.r ?? 0.5) * 2] }) : null);
+    // a thing given by its radius is round (a trampoline, a parasol, a lamp post), and a trampoline always is
+    const box = itemFootprint(it), round = !it.model && it.at && (it.r ? !box : it.type === 'trampoline');
+    if (round) {
+      const at0 = it.at!, [rx, ry] = box ? [Math.hypot(box[1][0] - box[0][0], box[1][1] - box[0][1]) / 2, Math.hypot(box[3][0] - box[0][0], box[3][1] - box[0][1]) / 2] : [Number(it.r ?? 1.5), Number(it.r ?? 1.5)];
+      const turn = box && it.rot ? ` transform="rotate(${f3(Number(it.rot))} ${f3(Number(at0[0]))} ${f3(Number(at0[1]))})"` : '';
+      out.push(`<ellipse ${at} cx="${f3(Number(at0[0]))}" cy="${f3(Number(at0[1]))}" rx="${f3(rx)}" ry="${f3(ry)}"${turn} fill="${col(it.material as string | undefined, '#d8d4cc')}" fill-opacity=".85" stroke="#555" stroke-width=".03"/>`);
+      continue;
+    }
+    const q = box ?? (it.at ? itemFootprint({ ...it, size: [Number(it.r ?? 0.5) * 2, Number(it.r ?? 0.5) * 2] }) : null);
     if (!q) continue;
     out.push(`<path ${at} d="${d(q, true)}" fill="${col(it.material as string | undefined, '#d8d4cc')}" fill-opacity=".85" stroke="#555" stroke-width=".03"${it.model ? ' stroke-dasharray=".1 .06"' : ''}/>`);
   }
@@ -304,7 +313,7 @@ export function sitePlanSvg(house: House, opt: SitePlanOptions = {}): string {
     }
     parts.push(wallSvg(f));
   }
-  parts.push(outbuildSvg(house, opt.house !== false));   // detached buildings, canopies, ramps (#122)
+  parts.push(outbuildSvg(house, opt.house !== false, opt.buildingNames !== false));   // detached buildings, canopies, ramps (#122)
   parts.push(terrainOverSvg(s, { contours: opt.contours, controls: opt.terrain }));   // contours and the terrain's controls (#153)
   if (opt.labels !== false || opt.ids) {
     const names = labelPlacer(), put = (x: number, y: number, text: string, size: number, fill: string, attrs = '', drop = false) => {

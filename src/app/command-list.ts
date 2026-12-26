@@ -3,6 +3,7 @@
 // (the selection's actions are the canvas menu's and the Selection menu's own). Names come from those controls, the
 // other names to search by (English and Swedish, never shown) from here, and shortcuts from shortcuts.ts.
 // Ranking and the pinned and recent lists: command-search.ts.
+import { REPLACE_WHAT } from './replace-item.ts';
 import { manyBuildings } from './building-floors.ts';
 import { buildingName } from './building-view.ts';
 import type { Searchable } from './command-search.ts';
@@ -107,6 +108,7 @@ export const WORDS: Record<string, string> = {
   'export-archive': 'export project archive|exportera projektarkiv',
   'export-drawing': 'export drawing|pdf svg|print|exportera ritning|skriv ut',
   'export-drawing-set': 'export drawing set|pdf|exportera ritningsuppsättning',
+  'export-model': 'export for other programs|cad dxf autocad|3d model glb gltf blender sketchup|bim ifc building model revit archicad|exportera till andra program|3d-modell|byggnadsmodell|bygghandling arkitekt',
   'menu-share': 'share a view|3d send partner carpenter|dela vy skicka snickare mäklare',
   'menu-wishes': 'wishes|requests|notes|önskemål|anteckningar',
   'menu-handbook': 'house handbook|pdf manual contractor|husets pärm|hantverkare|överlämning',
@@ -134,6 +136,7 @@ export const WORDS: Record<string, string> = {
   'select-wall': 'select wall|markera vägg',
   turn: 'turn rotate 90|vrid rotera',
   'turn-back': 'turn rotate back -90|vrid tillbaka rotera',
+  replace: 'replace|swap|exchange furniture|change type|byt ut|ersätt|byt möbel',
   duplicate: 'duplicate|clone|duplicera',
   delete: 'delete|remove|ta bort|radera',
   hide: 'hide selection|göm dölj',
@@ -183,6 +186,7 @@ const SELECTION: [string, string][] = [
   ['offset', msg('Select a wall first')], ['extend', msg('Select a wall first')], ['trim', msg('Select a wall first')], ['split-joints', msg('Select a wall first')],
   ['flip-hinge', msg('Select a door first')], ['flip-swing', msg('Select a door first')], ['select-wall', msg('Select a door or window first')],
   ['turn', msg('Select one piece of furniture first')], ['turn-back', msg('Select one piece of furniture first')],
+  ['replace', REPLACE_WHAT],
   ['duplicate', msg('Select something that can be copied')], ['delete', msg('Select something first')], ['hide', msg('Select something first')], ['isolate', msg('Select something first')],
   ['lock', msg('Select something unlocked first')], ['unlock', msg('Select something locked first')], ['frame', msg('Select something first')], ['properties', msg('Select something first')],
   ['automate', msg('Select a lamp, a sensor, a door or a room first')],
@@ -286,7 +290,7 @@ export function commandList(deps: CommandDeps): Command[] {
   }, { reason: noHouse || (!hasHa ? t('Needs Home Assistant on the local server') : vp.site ? t('Go to a floor first') : '') });
 
   // --- files ---
-  const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-alternatives', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'menu-handbook', 'menu-share', 'menu-sheets', 'menu-measure', 'menu-wishes', 'menu-assets', 'changes'];
+  const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-alternatives', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'export-model', 'menu-handbook', 'menu-share', 'menu-sheets', 'menu-measure', 'menu-wishes', 'menu-assets', 'changes'];
   for (const id of ['menu-new', 'open', 'open-folder', 'open-archive', ...needsHouse, 'menu-ha', 'menu-designer']) {
     const b = one<HTMLButtonElement>(`#${id}`);
     if (!b) continue;

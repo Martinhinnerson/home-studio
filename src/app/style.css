@@ -612,8 +612,22 @@ details.adv .path { font-size: 12px; }
 .drawing-set-dialog fieldset { border:1px solid var(--line); border-radius:8px; margin:12px 0 0; min-width:0; }
 .drawing-set-dialog :is([role=alert], [role=status] p):empty { display:none; }
 .drawing-set-dialog ul { padding-left:18px; overflow-wrap:anywhere; }
+.drawing-set-dialog .set-walls { margin:0 0 8px 12px; }
+.drawing-set-dialog .set-walls summary { min-height:32px; line-height:32px; cursor:pointer; }
+.drawing-set-dialog .set-walls p { margin:8px 0 0; color:var(--muted); }
 .drawing-set-dialog .acts { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:16px; }
 .drawing-set-dialog .acts button { min-height:36px; }
+.model-export-dialog { accent-color:var(--btn-on); }
+.model-export-dialog [hidden] { display:none; }
+.model-export-dialog label.kind { justify-content:flex-start; align-items:flex-start; gap:10px; cursor:pointer; }
+.model-export-dialog .kind input { flex:none; margin-top:3px; }
+.model-export-dialog .kind small { display:block; color:var(--muted); }
+.model-export-dialog .file-name { display:flex; align-items:center; gap:2px; flex:1; min-width:0; max-width:260px; }
+.model-export-dialog .file-name input { flex:1; min-width:0; }
+.model-export-dialog select { min-width:0; max-width:220px; }
+.model-export-dialog .note { margin:8px 0; font-size:.9em; color:var(--muted); }
+.model-export-dialog [role=alert] { overflow-wrap:anywhere; }
+.model-export-dialog progress { width:100%; }
 .handbook-dialog label input { flex:none; }
 .handbook-dialog .note { margin:4px 0; font-size:.9em; opacity:.8; overflow-wrap:anywhere; }
 .handbook-dialog label { margin-block:2px; }

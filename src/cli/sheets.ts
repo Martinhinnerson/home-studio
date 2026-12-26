@@ -5,11 +5,14 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
 import { sheetSet } from '../export/sheets.ts';
+import { savePdf } from './pdf-fonts.ts';
+import { cliLanguage } from '../app/sheet-names.ts';
 
-const HELP = `usage: home-studio sheets <house.yaml> -o set.pdf [--sheet ID[,ID]] [--svg DIR] [--units mm|m] [--date TEXT] [--no-check] [--force]
+const HELP = `usage: home-studio sheets <house.yaml> -o set.pdf [--sheet ID[,ID]] [--svg DIR] [--units mm|m] [--date TEXT] [--no-check] [--lang en|sv] [--force]
 The sheets: list of the house file as one PDF, a page per sheet (docs/format.md, Sheets). Each view keeps its
 scale: a view that does not fit or overlaps another is an error (exit 3); --force writes it outlined in red.
---no-check leaves "Check measurements on site" out of the title blocks.
+--no-check leaves "Check measurements on site" out of the title blocks. --lang is the language of the sheets'
+words (default the house's language, else English).
 --svg DIR also writes each sheet as SVG. Print at 100 %.`;
 
 export async function runSheets(argv: string[]): Promise<number> {
@@ -34,11 +37,13 @@ export async function runSheets(argv: string[]): Promise<number> {
   if (loaded.problems.length) { console.error(`${file}: ${problemText(loaded.problems)}`); return 2; }
   if (!loaded.house.sheets?.length) { console.error(`${file}: no sheets: list (docs/format.md, Sheets)`); return 2; }
   const only = opt.sheet ? opt.sheet.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
-  const set = sheetSet(loaded.house, loaded.document.raw(), { only, check, date: opt.date, units: opt.units as 'mm' | 'm' | undefined });
+  let lang;
+  try { lang = cliLanguage(opt.lang, loaded.house.language); } catch (e) { console.error((e as Error).message); return 1; }
+  const set = sheetSet(loaded.house, loaded.document.raw(), { ...lang, only, check, date: opt.date, units: opt.units as 'mm' | 'm' | undefined });
   if (!set.sheets.length) { console.error(`no sheet ${only!.join(', ')}; sheets: ${loaded.house.sheets.map((s) => s.number).join(', ')}`); return 2; }
   for (const p of set.problems) console.error(p);
   if (set.problems.length && !force) { console.error(`${set.problems.length} problem${set.problems.length === 1 ? '' : 's'}; nothing written (--force writes them flagged)`); return 3; }
-  if (out) await writeFile(resolve(out), set.pdf);
+  if (out) await savePdf(resolve(out), set.sheets.map((s) => s.svg), set.pdfTitle);
   if (opt.svg) {
     await mkdir(resolve(opt.svg), { recursive: true });
     for (const s of set.sheets) await writeFile(join(resolve(opt.svg), `sheet-${s.number.replace(/[^\w.-]+/g, '_')}.svg`), s.svg);

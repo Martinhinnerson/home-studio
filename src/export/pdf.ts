@@ -1,12 +1,14 @@
 // A small vector PDF writer for home-studio's own SVG: one page the size of the SVG (width/height in
 // mm, pt, in or px), its shapes turned into PDF path operators. It reads the subset the drawings and
 // plans use: g, path (all commands; arcs become curves), rect (rx), circle, ellipse, line, polyline,
-// polygon, text/tspan (Helvetica, Helvetica-Bold; WinAnsi), clipPath by url(#id); transform
+// polygon, text/tspan (Helvetica, Helvetica-Bold; other letters from an embedded font, pdf-font.ts), clipPath by url(#id); transform
 // (matrix, translate, scale, rotate, skewX/Y); fill, stroke, stroke-width, opacity, fill-opacity,
 // stroke-opacity, #rrggbbaa, stroke-dasharray, linecap/linejoin, fill-rule, paint-order; <image> with a
 // data: JPEG, placed in its x, y, width and height as given. Anything else (other images, gradients,
 // filters, CSS) is skipped. Pure: no dependencies, works in the browser.
 // Tested in test/export-drawing.test.ts.
+
+import { glyphHex, PdfFont, type PdfFonts } from './pdf-font.ts';
 
 type M = [number, number, number, number, number, number];
 const I: M = [1, 0, 0, 1, 0, 0];
@@ -200,22 +202,42 @@ const HW = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333
   278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722,
   667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556,
   333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
-const WIN: Record<string, number> = { '€': 0x80, '‚': 0x82, '„': 0x84, '…': 0x85, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '•': 0x95, '–': 0x96, '—': 0x97, '™': 0x99 };
+const WIN: Record<string, number> = { '€': 0x80, '‚': 0x82, 'ƒ': 0x83, '„': 0x84, '…': 0x85, '†': 0x86, '‡': 0x87, 'ˆ': 0x88, '‰': 0x89, 'Š': 0x8a, '‹': 0x8b, 'Œ': 0x8c, 'Ž': 0x8e,
+  '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '•': 0x95, '–': 0x96, '—': 0x97, '˜': 0x98, '™': 0x99, 'š': 0x9a, '›': 0x9b, 'œ': 0x9c, 'ž': 0x9e, 'Ÿ': 0x9f };
+// Helvetica widths of those that are not 556
+const WIDE: Record<number, number> = { 0x88: 333, 0x89: 1000, 0x8a: 667, 0x8b: 333, 0x8c: 1000, 0x8e: 611, 0x98: 333, 0x9a: 500, 0x9b: 333, 0x9c: 944, 0x9e: 500, 0x9f: 667 };
 // Signs the drawings use that Helvetica's WinAnsi set lacks, in plain characters: without this "≥ 1.9 m" printed as "? 1.9 m"
 const PLAIN: Record<string, string> = { '≥': '>=', '≤': '<=', '→': '->', '←': '<-', '↔': '<->', '≈': '~', '−': '-', '′': "'", '″': '"', '⌀': 'Ø' };
-function winAnsi(s: string): number[] {
-  return [...s].flatMap((c) => [...(PLAIN[c] ?? c)]).map((c) => { const u = c.codePointAt(0)!; return /\s/.test(c) ? 32 : u < 128 || (u >= 0xa0 && u <= 0xff) ? u : WIN[c] ?? 63; });
+/** A character's WinAnsi code; undefined for a letter outside the set. */
+const code = (c: string): number | undefined => { const u = c.codePointAt(0)!; return /\s/.test(c) ? 32 : u < 128 || (u >= 0xa0 && u <= 0xff) ? u : WIN[c]; };
+const signs = (s: string): string[] => [...s.normalize('NFC')].flatMap((c) => [...(PLAIN[c] ?? c)]);
+const winAnsi = (s: string): number[] => signs(s).flatMap((c) => code(c) ?? bare(c));
+// Without a font for it: a letter without its accent, else ?
+const BARE: Record<string, string> = { 'ł': 'l', 'Ł': 'L', 'đ': 'd', 'Đ': 'D', 'ħ': 'h', 'Ħ': 'H', 'ı': 'i', 'ŋ': 'n', 'Ŋ': 'N', 'ŧ': 't', 'Ŧ': 'T', 'ẞ': 'SS' };
+const bare = (c: string): number[] => { const got = [...(BARE[c] ?? c.normalize('NFD').replace(/\p{M}/gu, ''))].map(code); return got.length && got.every((x) => x !== undefined) ? got as number[] : [63]; };
+
+/** The letters on the pages that a PDF's own Helvetica does not have, each once. */
+export function lettersOutside(svgs: string[]): string[] {
+  const out = new Set<string>(), walk = (e: El, inText: boolean) => {
+    for (const k of e.kids) if (typeof k !== 'string') walk(k, inText || k.tag === 'text'); else if (inText) for (const c of signs(k)) if (code(c) === undefined) out.add(c);
+  };
+  for (const svg of svgs) if (/[^\x00-\xff]|&#/.test(svg)) walk(parseXml(svg), false);
+  return [...out];
 }
 function textW(codes: number[], size: number, bold: boolean): number {
   let w = 0;
   for (const c of codes) {
-    const base = c >= 32 && c <= 126 ? HW[c - 32] : c === 0xb2 ? 333 : c === 0xb7 ? 278 : c === 0x97 ? 1000 : c >= 0xc0 && c <= 0xdd ? 700 : 556;
+    const base = c >= 32 && c <= 126 ? HW[c - 32] : c === 0xb2 ? 333 : c === 0xb7 ? 278 : c === 0x97 ? 1000 : WIDE[c] ?? (c >= 0xc0 && c <= 0xdd ? 700 : 556);
     w += base * (bold ? 1.05 : 1);
   }
   return w * size / 1000;
 }
 const pdfStr = (codes: number[]) => '(' + codes.map((c) => c === 40 || c === 41 || c === 92 ? '\\' + String.fromCharCode(c) :
   c < 32 || c > 126 ? '\\' + c.toString(8).padStart(3, '0') : String.fromCharCode(c)).join('') + ')';
+
+/** A document title: any letters, as UTF-16 when Helvetica's set is not enough. */
+const titleStr = (s: string): string => signs(s).every((c) => (code(c) ?? 0x80) < 0x80 || /[\xa0-\xff]/.test(c)) ? pdfStr(winAnsi(s))
+  : `<FEFF${Array.from({ length: s.length }, (_, i) => s.charCodeAt(i).toString(16).toUpperCase().padStart(4, '0')).join('')}>`;
 
 // --- the converter -----------------------------------------------------------------------------
 function unitMm(v: string | undefined): number | null {
@@ -226,7 +248,14 @@ function unitMm(v: string | undefined): number | null {
   return m[2] === 'mm' ? x : m[2] === 'cm' ? x * 10 : m[2] === 'in' ? x * 25.4 : m[2] === 'pt' ? x * 25.4 / 72 : x * 25.4 / 96;
 }
 
-export interface PdfOptions { title?: string }
+export interface PdfOptions {
+  title?: string;
+  /** For letters outside Helvetica's set; without them such a letter loses its accent or is a ? (#720). */
+  fonts?: PdfFonts;
+  /** Filled with the letters that could not be written. */
+  missing?: string[];
+}
+interface Faces { regular?: PdfFont; bold?: PdfFont; missing: Set<string> }
 
 /** The SVG as a one-page vector PDF of the same physical size. */
 export function svgToPdf(svg: string, opt: PdfOptions = {}): Uint8Array { return svgsToPdf([svg], opt); }
@@ -236,8 +265,10 @@ export function svgsToPdf(svgs: string[], opt: PdfOptions = {}): Uint8Array {
   if (!svgs.length) throw Error('svgsToPdf: no pages');
   const gs = new Map<string, string>();     // alpha key -> name, shared by the pages
   const images = new Map<string, Jpeg>();   // data: address -> the image, once however often it is placed
-  const pages = svgs.map((svg) => pageContent(svg, gs, images));
-  return assemble(pages, gs, images, opt);
+  const faces: Faces = { ...(opt.fonts ? { regular: new PdfFont(opt.fonts.regular, 'LiberationSans'), bold: new PdfFont(opt.fonts.bold, 'LiberationSans-Bold') } : {}), missing: new Set() };
+  const pages = svgs.map((svg) => pageContent(svg, gs, images, faces));
+  opt.missing?.push(...faces.missing);
+  return assemble(pages, gs, images, faces, opt);
 }
 
 interface PageOut { content: string; Wp: number; Hp: number }
@@ -259,7 +290,7 @@ function jpegImage(href: string, name: string): Jpeg | null {
   return null;
 }
 
-function pageContent(svg: string, gs: Map<string, string>, images: Map<string, Jpeg>): PageOut {
+function pageContent(svg: string, gs: Map<string, string>, images: Map<string, Jpeg>, faces: Faces): PageOut {
   const root = parseXml(svg).kids.find((k): k is El => typeof k !== 'string' && k.tag === 'svg');
   if (!root) throw Error('svgToPdf: no <svg> element');
   const vb = nums(root.attrs.viewBox ?? '');
@@ -278,7 +309,6 @@ function pageContent(svg: string, gs: Map<string, string>, images: Map<string, J
   const out: string[] = [];
   const sx = Wp / vw, sy = Hp / vh;
   out.push(`${n(sx)} 0 0 ${n(-sy)} ${n(-vx * sx)} ${n(Hp + vy * sy)} cm`);   // SVG user units, y down
-  const fonts = new Set<string>();
 
   const paint = (s: Style, geom: string, line = false) => {
     const fc = parseColor(s.fill), sc = parseColor(s.stroke);
@@ -317,24 +347,32 @@ function pageContent(svg: string, gs: Map<string, string>, images: Map<string, J
     };
     walk(e, s);
     for (const r of runs) {
-      const codes = winAnsi(r.str.trim()), bold = Number(r.s.fontWeight) >= 600 || r.s.fontWeight === 'bold';
-      const font = bold ? 'F2' : 'F1';
-      fonts.add(font);
-      const w = textW(codes, r.s.fontSize, bold), x0 = r.x - (r.s.anchor === 'middle' ? w / 2 : r.s.anchor === 'end' ? w : 0);
+      const str = r.str.trim().normalize('NFC'), codes = winAnsi(str), bold = Number(r.s.fontWeight) >= 600 || r.s.fontWeight === 'bold', size = r.s.fontSize;
+      // a text with a letter outside Helvetica's set is written whole in the embedded font, which has the same widths
+      const outside = signs(str).filter((c) => code(c) === undefined), face = outside.length ? bold ? faces.bold : faces.regular : undefined;
+      const chars = face ? [...str].map((c) => (/\s/.test(c) ? ' ' : c)).flatMap((c) => (face.glyph(c) ? [c] : [...(PLAIN[c] ?? String.fromCharCode(...bare(c)))])) : [];
+      for (const c of outside) if (!face?.glyph(c)) faces.missing.add(c);
+      const glyphs = face?.use(chars), shown = glyphs ? glyphHex(glyphs) : pdfStr(codes), font = (bold ? 'F2' : 'F1') + (face ? 'e' : '');
+      const w = glyphs ? glyphs.reduce((s, g) => s + face!.width(g), 0) * size / 1000 : textW(codes, size, bold), x0 = r.x - (r.s.anchor === 'middle' ? w / 2 : r.s.anchor === 'end' ? w : 0);
       const fc = parseColor(r.s.fill), sc = parseColor(r.s.stroke);
-      const draw = (mode: number, c: [number, number, number, number], a: number) => {
-        const ops = ['q'];
-        if (a < 1) ops.push(alpha(a, a));
-        ops.push(mode === 0 ? `${n(c[0])} ${n(c[1])} ${n(c[2])} rg` : `${n(c[0])} ${n(c[1])} ${n(c[2])} RG ${n(r.s.strokeWidth)} w 1 j`);
-        ops.push(`BT /${font} ${n(r.s.fontSize)} Tf ${mode} Tr 1 0 0 -1 ${n(x0)} ${n(r.y)} Tm ${pdfStr(codes)} Tj ET`, 'Q');
-        out.push(ops.join('\n'));
-      };
-      const strokeIt = sc && r.s.strokeWidth > 0, fillIt = !!fc;
-      const order = r.s.paintOrder.startsWith('stroke') ? ['s', 'f'] : ['f', 's'];
-      for (const o of order) {
-        if (o === 's' && strokeIt) draw(1, sc!, sc![3] * r.s.strokeOpacity * r.s.opacity);
-        if (o === 'f' && fillIt) draw(0, fc!, fc![3] * r.s.fillOpacity * r.s.opacity);
+      const fa = fc ? fc[3] * r.s.fillOpacity * r.s.opacity : 1, sa = sc ? sc[3] * r.s.strokeOpacity * r.s.opacity : 1, sw = r.s.strokeWidth;
+      const strokeIt = !!sc && sw > 0, fillIt = !!fc;
+      if (!strokeIt && !fillIt) continue;
+      const rgb = (c: number[]) => `${n(c[0]!)} ${n(c[1]!)} ${n(c[2]!)}`;
+      // A halo (a stroke under the letters) is a rounded patch behind them, so the text is in the PDF once (#720).
+      const halo = strokeIt && fillIt && r.s.paintOrder.startsWith('stroke');
+      if (halo) {
+        const up = .72 * size + sw / 2, down = (/[gjpqyçşţ,;()@]/.test(str) ? .21 : 0) * size + sw / 2, y = n(r.y - (up - down) / 2);
+        // one thick line with round ends, which reach a little past the first and last letter
+        const inset = Math.min((up + down) * .3 - sw / 2, w / 2);
+        out.push(`q ${sa < 1 ? alpha(sa, sa) + ' ' : ''}${rgb(sc!)} RG ${n(up + down)} w 1 J ${n(x0 + inset)} ${y} m ${n(x0 + w - inset)} ${y} l S Q`);
       }
+      const outline = strokeIt && !halo, ops = ['q'];
+      if ((fillIt && fa < 1) || (outline && sa < 1)) ops.push(alpha(fillIt ? fa : 1, outline ? sa : fa));
+      if (fillIt) ops.push(`${rgb(fc!)} rg`);
+      if (outline) ops.push(`${rgb(sc!)} RG ${n(sw)} w 1 j`);
+      ops.push(`BT /${font} ${n(size)} Tf ${outline ? fillIt ? 2 : 1 : 0} Tr 1 0 0 -1 ${n(x0)} ${n(r.y)} Tm ${shown} Tj ET`, 'Q');
+      out.push(ops.join('\n'));
     }
   };
 
@@ -409,21 +447,22 @@ function pageContent(svg: string, gs: Map<string, string>, images: Map<string, J
   return { content: out.join('\n'), Wp, Hp };
 }
 
-function assemble(pageOuts: PageOut[], gs: Map<string, string>, images: Map<string, Jpeg>, opt: PdfOptions): Uint8Array {
+function assemble(pageOuts: PageOut[], gs: Map<string, string>, images: Map<string, Jpeg>, faces: Faces, opt: PdfOptions): Uint8Array {
   const objs: string[] = [];
   const add = (s: string) => { objs.push(s); return objs.length; };
   const catalog = add(''), pages = add('');
   const f1 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   const f2 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const own = ([['F1e', faces.regular], ['F2e', faces.bold]] as const).flatMap(([key, face]) => (face?.used.size ? [` /${key} ${face.objects(add)} 0 R`] : [])).join('');
   const gsDict = [...gs.entries()].map(([k, name]) => { const [ca, CA] = k.split('/'); return `/${name} << /Type /ExtGState /ca ${ca} /CA ${CA} >>`; }).join(' ');
   const xobjects = [...images.values()].map((i) => `/${i.name} ${add(`<< /Type /XObject /Subtype /Image /Width ${i.width} /Height ${i.height} /ColorSpace /${i.colours === 1 ? 'DeviceGray' : 'DeviceRGB'} /BitsPerComponent 8 /Filter /DCTDecode /Length ${i.data.length} >>\nstream\n${i.data}\nendstream`)} 0 R`).join(' ');
-  const res = `/Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >>${gsDict ? ` /ExtGState << ${gsDict} >>` : ''}${xobjects ? ` /XObject << ${xobjects} >>` : ''} >>`;
+  const res = `/Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R${own} >>${gsDict ? ` /ExtGState << ${gsDict} >>` : ''}${xobjects ? ` /XObject << ${xobjects} >>` : ''} >>`;
   const pageIds: number[] = [];
   for (const p of pageOuts) {
     const stream = add(`<< /Length ${p.content.length} >>\nstream\n${p.content}\nendstream`);
     pageIds.push(add(`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 ${n(p.Wp)} ${n(p.Hp)}] /Contents ${stream} 0 R ${res} >>`));
   }
-  const info = add(`<< /Producer (home-studio)${opt.title ? ' /Title ' + pdfStr(winAnsi(opt.title)) : ''} >>`);
+  const info = add(`<< /Producer (home-studio)${opt.title ? ' /Title ' + titleStr(opt.title) : ''} >>`);
   objs[catalog - 1] = `<< /Type /Catalog /Pages ${pages} 0 R >>`;
   objs[pages - 1] = `<< /Type /Pages /Kids [${pageIds.map((i) => `${i} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
   let pdf = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';

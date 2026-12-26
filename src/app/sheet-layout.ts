@@ -5,7 +5,8 @@
 import type { SheetSpec, SheetViewSpec } from '../core/sheets.ts';
 import type { House } from '../core/spec.ts';
 import { SCALES, type DrawingLayer } from '../export/drawing.ts';
-import { svgsToPdf } from '../export/pdf.ts';
+import { writePdf } from '../export/pdf-write.ts';
+import { missingLetters, pdfFonts } from './pdf-fonts.ts';
 import { overrideLayers, PRESETS, type PresetName } from '../export/presets.ts';
 import { composeSheet, sheetSet, type ComposedSheet } from '../export/sheets.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
@@ -13,7 +14,8 @@ import { layerSpec } from './drawing-choices.ts';
 import { presetPicker } from './drawing-picker.ts';
 import type { Editor } from './editor.ts';
 import { downloadBytes } from './files.ts';
-import { msg, t, tn } from './i18n.ts';
+import { lang, msg, t, tn } from './i18n.ts';
+import { languageSelect, sheetLanguage } from './sheet-names.ts';
 import { h } from './panel.ts';
 import { freeSpot, fullBox, pageOf, problemsOf, viewName, wallChoices, type WallChoice } from './sheet-model.ts';
 
@@ -91,7 +93,7 @@ export function sheetsDialog(ed: Editor): void {
       Object.assign(v, { wall: w.wall, face: w.face, floor: w.floor, title: w.label });
     }
     // try it on the sheet to learn its size, then put it where it is clear of the others
-    const trial = composeSheet(house, ed.raw, { ...spec, views: [...spec.views, { ...v, at: [0, 0], src: 'new' } as unknown as SheetViewSpec] });
+    const trial = composeSheet(house, ed.raw, { ...spec, views: [...spec.views, { ...v, at: [0, 0], src: 'new' } as unknown as SheetViewSpec] }, words());
     const own = trial.views.find((p) => p.index === spec.views.length + 1);
     if (own) {
       const box = fullBox(own, v.title as string | undefined);
@@ -113,6 +115,14 @@ export function sheetsDialog(ed: Editor): void {
 
   // the title block's line, as in the other two export dialogs; the preview shows the choice
   let check = checkKept();
+  let chosen: string | undefined;                          // the language, once picked here
+  const words = () => sheetLanguage(ed.raw, lang, chosen);
+  function languageBox(): HTMLElement {
+    const el = languageSelect(words().language);
+    el.dataset.key = 'language';
+    el.onchange = () => { chosen = el.value; said = failed = ''; render(); };
+    return h('label', { class: 'sl-check' }, h('span', {}, t('Language on the drawing')), el);
+  }
   function checkBox(): HTMLElement {
     const box = h('input', { type: 'checkbox', name: 'check', 'data-key': 'check' }) as HTMLInputElement;
     box.checked = check;
@@ -125,23 +135,24 @@ export function sheetsDialog(ed: Editor): void {
     return h('label', { class: 'sl-check' }, box, h('span', {}, t('“Check measurements on site” line')));
   }
 
-  function exportFile(what: 'pdf' | 'svg' | 'all'): void {
+  async function exportFile(what: 'pdf' | 'svg' | 'all'): Promise<void> {
     try {
       const now = ed.fileDoc!.house({ dir: '.' }), title = now.name || 'House';
-      let name: string, problems: number;
+      let name: string, problems: number, missing: string[] = [];
+      const save = async (svgs: string[], pdfTitle: string) => { const w = await writePdf(svgs, pdfTitle, pdfFonts); missing = w.missing; downloadBytes(name, w.bytes, 'application/pdf'); };
       if (what === 'all') {
-        const set = sheetSet(now, ed.raw, { check });
+        const set = sheetSet(now, ed.raw, { check, ...words() });
         name = `${fileBase(title)}-sheets.pdf`;
         problems = set.problems.length;
-        downloadBytes(name, set.pdf, 'application/pdf');
+        await save(set.sheets.map((s) => s.svg), set.pdfTitle);
       } else {
-        const c = composeSheet(now, ed.raw, now.sheets!.find((s) => s.id === sheetId)!, { check });
+        const c = composeSheet(now, ed.raw, now.sheets!.find((s) => s.id === sheetId)!, { check, ...words() });
         name = `${fileBase(title)}-sheet-${fileBase(c.number)}.${what}`;
         problems = c.problems.length;
         if (what === 'svg') downloadBytes(name, new TextEncoder().encode(c.svg), 'image/svg+xml');
-        else downloadBytes(name, svgsToPdf([c.svg], { title: `${title} · ${c.number} ${c.title}` }), 'application/pdf');
+        else await save([c.svg], `${title} · ${c.number} ${c.title}`);
       }
-      said = t('Exported {name}', { name }) + (problems ? ` · ${tn(problems, '{n} problem is left in it, outlined in red.', '{n} problems are left in it, outlined in red.')}` : '');
+      said = t('Exported {name}', { name }) + (problems ? ` · ${tn(problems, '{n} problem is left in it, outlined in red.', '{n} problems are left in it, outlined in red.')}` : '') + (missing.length ? ` · ${missingLetters(missing)}` : '');
       failed = '';
     } catch (e) { said = ''; failed = t('Could not export: {n}', { n: (e as Error).message }); }
     render();
@@ -187,7 +198,7 @@ export function sheetsDialog(ed: Editor): void {
     stage.replaceChildren(paper,
       h('p', { class: 'sl-info' }, `${spec.size} ${spec.orientation === 'landscape' ? t('Landscape') : t('Portrait')} · ${t('Print at 100% for accurate measurements.')}`),
       ...(problems.length ? [h('ul', { class: 'sl-problems', role: 'alert' }, ...problems.map((p) => h('li', {}, p)))] : []),
-      checkBox(),
+      checkBox(), languageBox(),
       h('div', { class: 'sl-export' },
         button(t('Download PDF'), { 'data-key': 'pdf', class: 'on' }, () => exportFile('pdf')),
         button(t('Download SVG'), { 'data-key': 'svg' }, () => exportFile('svg')),
@@ -302,7 +313,7 @@ export function sheetsDialog(ed: Editor): void {
       const spec = sheet();
       selected = Math.max(0, Math.min(selected, (spec?.views.length ?? 1) - 1));
       if (hasElevation()) wallList();
-      composed = spec ? composeSheet(house, ed.raw, spec, { check }) : null;
+      composed = spec ? composeSheet(house, ed.raw, spec, { check, ...words() }) : null;
       drawHead();
       drawList();
       drawStage(spec);

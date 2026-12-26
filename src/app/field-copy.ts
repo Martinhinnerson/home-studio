@@ -11,6 +11,7 @@ import { fieldError, inlineError, itemValue } from './controls.ts';
 import type { Editor } from './editor.ts';
 import { materialEntries, materialItems } from './materials-library.ts';
 import { LIBRARY } from '../geom/materials.ts';
+import { builtInName } from './material-names.ts';
 import { plainRefusal } from './refusals.ts';
 import { clipText, findMaterial, fit, readColour, readText, written, type Accepts, type Kind, type MaterialName, type Read, type Typed } from './typed-value.ts';
 import { t } from './i18n.ts';
@@ -41,7 +42,8 @@ function selected(input: HTMLInputElement): 'none' | 'all' | 'part' {
 
 export function mountFieldCopy(ed: Editor): void {
   const materials = (): MaterialName[] => [...materialEntries(ed.raw?.materials ?? {}),
-    ...Object.entries(LIBRARY).map(([id, e]) => ({ id, name: e[0] }))];
+    ...Object.keys(LIBRARY).map((id) => ({ id, name: builtInName(id)! })),
+    ...Object.entries(LIBRARY).map(([id, e]) => ({ id, name: e[0] }))];       // the English name is understood too
 
   /** The value the field shows, set or inherited; null when it has none to give. */
   function valueOf(input: HTMLInputElement): Typed | null {
