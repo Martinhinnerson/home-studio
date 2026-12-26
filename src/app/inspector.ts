@@ -34,6 +34,9 @@ export function wallSide(ed: Editor, fi: number, wall: unknown): string {
   return Math.abs(nx) > Math.abs(ny) ? (nx > 0 ? 'east' : 'west') : (ny > 0 ? 'north' : 'south');
 }
 
+/** "north side", for the line under a wall's or an opening's name. */
+const sideWords = (side: string): string => ({ north: t('north side'), south: t('south side'), east: t('east side'), west: t('west side') })[side] ?? side;
+
 export function wallTitle(wall: any): string {
   return Array.isArray(wall) ? t('Wall') : wall?.outer ? t('Outer wall') : t('Inner wall');
 }
@@ -52,13 +55,13 @@ export function describe(ed: Editor, s: Selection): Described {
   if (isPointPath(s.path)) return { icon: 'layers', title: String(value?.name || typeName(String(value?.type))), where: join(value?.name ? typeName(String(value.type)) : String(value?.id ?? ''), floor) };
   if (s.kind === 'wall') {
     const outer = !Array.isArray(value) && value?.outer;
-    return { icon: 'wall', title: wallTitle(value), where: join(floor, outer ? wallSide(ed, fi, value) + ' side' : '') };
+    return { icon: 'wall', title: wallTitle(value), where: join(floor, outer ? sideWords(wallSide(ed, fi, value)) : '') };
   }
   if (s.kind === 'opening') {
     const wallPath = s.path.slice(0, -2);
     const wall: any = doc?.get(wallPath);
-    const side = wall?.outer ? wallSide(ed, fi, wall) + ' side' : '';
-    return { icon: value?.type === 'door' ? 'door' : 'door', title: openingTitle(value), where: join('in ' + wallTitle(wall).toLowerCase(), floor, side) };
+    const side = wall?.outer ? sideWords(wallSide(ed, fi, wall)) : '';
+    return { icon: value?.type === 'door' ? 'door' : 'door', title: openingTitle(value), where: join(t('in {wall}', { wall: wallTitle(wall).toLowerCase() }), floor, side) };
   }
   if (s.kind === 'room') {
     const key = String(value?.key ?? '');

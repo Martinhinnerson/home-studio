@@ -28,7 +28,7 @@ function open<T>(o: { title: string; text?: string | readonly string[]; ok: stri
     const list = input && o.field!.options?.length ? el('datalist', { id: `${id}-list` }, ...o.field!.options.map((v) => el('option', { value: v }))) : null;
     if (list) input!.setAttribute('list', list.id);
     // careful: Cancel is the default (focused, so Enter answers it) and the other choice is not marked as the main one
-    const cancel = el('button', { type: 'button', 'data-ask': 'cancel', ...(o.careful ? { class: 'primary' } : {}) }, t('Cancel'));
+    const cancel = el('button', { type: 'button', 'data-ask': 'cancel', ...(o.careful ? { class: 'primary' } : {}) }, o.ok === null ? t('Close') : t('Cancel'));     // nothing to cancel when it only says why
     const go = o.ok === null ? null : el('button', { type: 'submit', ...(o.careful ? {} : { class: o.danger ? 'primary danger' : 'primary' }), 'data-ask': 'ok' }, o.ok);
     const text = o.text === undefined ? [] : typeof o.text === 'string' ? [o.text] : o.text;
     const form = el('form', {}, el('h3', { id: `${id}-title` }, o.title),

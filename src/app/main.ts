@@ -1,6 +1,6 @@
 import { wallShape } from './snap.ts';
 import { openMeasurePanel } from './measure-panel.ts';
-import { askYes } from './ask-dialog.ts';
+import { askCareful, askYes } from './ask-dialog.ts';
 import { mountUnits } from './units-setting.ts';      // first: labels and fields are made in the chosen units (#474)
 import { fetchFeatures } from './hosted.ts';
 import { displayUnits, showArea, showLength, saidIn } from '../core/display-units.ts';
@@ -113,7 +113,8 @@ import { isRoofLevel, roofLevelIndex } from '../core/roof-level.ts';
 import { roofOutlinesSvg, roofPlanSvg, roofShapes } from './plan-roof.ts';
 import { toOwn, toSite } from '../core/frame.ts';
 import { mountNorthNeedle } from './north-needle.ts';
-import { PRACTICE_LABEL } from './lesson-steps.ts';
+import { PRACTICE_LABEL, sourceLabel } from './lesson-steps.ts';
+import { notHouse, notHouseWords } from './not-house.ts';
 import { mountDraftOffer } from './draft-offer.ts';
 import { mountRecent } from './recent-ui.ts';
 import { mountFloorChip } from './floor-chip.ts';
@@ -913,7 +914,6 @@ function goToLevel(level: string): void {
 }
 
 /** The two labels the editor gives a source itself; a file's or a folder's name is shown as it is. */
-const sourceLabel = (l: string) => l === PRACTICE_LABEL ? t('practice house') : l === 'new house' ? t('new house') : l;
 
 // --- status ---------------------------------------------------------------------------------------
 const guide = h('div', { id: 'drawing-guide' });
@@ -1492,7 +1492,10 @@ async function openFile(): Promise<void> {
   try {
     const r = await files.openFile(confirmDiscard);
     if (r && 'foreign' in r) await openForeign(r.foreign, true);
-    else if (r) openHouse(r);
+    else if (r) {
+      const why = notHouse(r.source.name, r.text);       // a photo, a PDF, some other YAML: said, and nothing is replaced
+      if (why) void askCareful(t('The file was not opened'), notHouseWords(r.source.name, why), null); else openHouse(r);
+    }
   } catch (e) { ed.toast((e as Error).message); }
 }
 
@@ -1577,7 +1580,7 @@ async function fillDraftMenu(): Promise<void> {
     if (!drafts.length) return;
     el.append(h('hr'), h('div', { class: 'head' }, t('Unsaved drafts')));
     for (const a of drafts.slice(0, 6)) {
-      const b = h('button', { role: 'menuitem', title: t('Restore this draft') }, icon('file'), h('span', { class: 'menu-label' }, a.label || a.name), h('small', {}, new Date(a.time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })));
+      const b = h('button', { role: 'menuitem', title: t('Restore this draft') }, icon('file'), h('span', { class: 'menu-label' }, sourceLabel(a.label) || a.name), h('small', {}, new Date(a.time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })));
       b.onclick = async () => { showFileMenu(false); if (await confirmDiscard()) void restoreDraft(a, false); };
       el.append(b);
     }

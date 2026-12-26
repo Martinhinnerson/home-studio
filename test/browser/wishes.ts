@@ -31,6 +31,7 @@ const fake = track(startFakeHa(FAKE_TOKEN, { todo: { 'todo.house': { name: 'Hous
   item('u2', 'More hooks <img src=x onerror="window.__bad=2">'),
 ] } } }));
 const server = serveEditor(() => new Map([['villa', dir]]), 0, true, join(dir, 'tasks'));
+const plain = serveEditor(() => new Map());
 const errors: string[] = [];
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
@@ -291,11 +292,33 @@ try {
   await own.waitForSelector('.wish-where:text("A new wish is kept in private/register.json")');
   assert.ok(await own.locator('.wish-ways').isHidden());
   assert.deepEqual(used, [], 'no server is asked for a house opened in the browser');
+
+  // a server without tasks, as the online editor (#699): File > Wishes… is there, with nothing but the wishes
+  await own.goto(String(plain.url));
+  await own.waitForSelector('#new-house');
+  await put('Villa.hstudio/project.yaml', 'format: home-studio-project\nversion: 1\nid: villa-1\nname: Villa\n');
+  await put('Villa.hstudio/house.yaml', yaml);
+  await put(register, JSON.stringify({ version: 1, items: { 'door:front-door': { requests: [open('Online wish')] } } }));
+  await own.waitForSelector('#menu-wishes:not([hidden])', { state: 'attached' });
+  assert.ok(await own.locator('#tasks-button').isHidden());
+  await own.evaluate(() => { sessionStorage.setItem('pick', 'Villa.hstudio'); (document.getElementById('open-folder') as HTMLButtonElement).click(); });
+  await own.waitForFunction(() => { const ed = (window as any).studio.ed; return ed.ready && ed.source?.dir; });
+  await own.click('#file-button');
+  await own.click('#menu-wishes');
+  await own.waitForSelector('.wish-what:has-text("Online wish")');
+  assert.equal(await own.locator('#task-title').count(), 0, 'no task form');
+  if (shots) await own.screenshot({ path: join(shots, 'wishes-online.png') });
+  await one('Online wish').locator('button:text("Done")').click();
+  await count(0);
+  assert.equal((await theirs()).items['door:front-door'].requests[0].status, 'done');
+  await own.keyboard.press('Escape');
+  await own.waitForSelector('#tasks-drawer.hidden', { state: 'attached' });
   assert.deepEqual(errors, []);
   console.log('wishes: ok');
 } finally {
   await browser.close();
   server.stop(true);
+  plain.stop(true);
   fake.stop();
   rmSync(dir, { recursive: true, force: true });
 }

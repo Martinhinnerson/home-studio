@@ -10,6 +10,7 @@ import { stableIdAt } from './stable-ids.ts';
 import { findMarked } from './certainty.ts';
 import { namedReadings, type Session } from './measure-session.ts';
 import type { Capture, CapOpening, CapWall, P2, Src } from '../io/capture-import.ts';
+import { markOuter, type OuterMarks } from './outer-walls.ts';
 import { centroid, inPoly, polyArea, roomName, wallLoops } from './capture-rooms.ts';
 import { lenRaw, showArea, showLength } from './display-units.ts';
 
@@ -32,6 +33,12 @@ export interface CaptureSet {
   floors?: string[];
   /** what the house keeps over the scan: confirmed (marked) measurements, names people gave (#389) */
   kept?: string[];
+  /** walls marked outer, and those that may be but are not (#678) */
+  outside?: OuterMarks;
+  /** a room scan: it sees walls from inside only */
+  scanned?: boolean;
+  /** the corners of the picture a plan was traced from, in the house's metres */
+  view?: P2[];
   /** a later re-import of the same capture replaced this one (its alternative's name) */
   supersededBy?: string;
 }
@@ -66,7 +73,7 @@ const along = (a: P2, b: P2, p: P2) => {
 
 interface Seg { from: P2; to: P2; confidence: number; thickness?: number; height?: number; src: Src[] }
 
-/** Endpoints within `snap` m of each other become one point; then near-collinear overlapping or touching segments merge into one. */
+/** Endpoints within `snap` m of each other become one point; then near-collinear overlapping or touching segments merge into one, unless their thicknesses differ. */
 export function tidyWalls(walls: CapWall[], snap = 0.05): Seg[] {
   const pts: P2[] = [];
   const sn = (p: P2): P2 => {
@@ -84,6 +91,8 @@ export function tidyWalls(walls: CapWall[], snap = 0.05): Seg[] {
       if (pa.d > snap || pb.d > snap) continue;
       const lo = Math.min(pa.t, pb.t), hi = Math.max(pa.t, pb.t);
       if (lo > pa.len + 0.1 || hi < -0.1) continue;                  // a gap wider than 10 cm: two walls
+      // one that goes on much thicker or thinner is another wall: an outer wall that runs on inside (#678)
+      if (a.thickness && b.thickness && Math.abs(a.thickness - b.thickness) > 0.05 && Math.min(pa.len, hi) - Math.max(0, lo) < 0.1) continue;
       const t0 = Math.min(0, lo), t1 = Math.max(pa.len, hi), u = pa.u;
       const m: Seg = { from: [a.from[0] + u[0] * t0, a.from[1] + u[1] * t0], to: [a.from[0] + u[0] * t1, a.from[1] + u[1] * t1], confidence: Math.min(a.confidence, b.confidence), thickness: a.thickness ?? b.thickness, height: a.height ?? b.height, src: [...a.src, ...b.src] };
       m.from = [r3(m.from[0]), r3(m.from[1])]; m.to = [r3(m.to[0]), r3(m.to[1])];
@@ -328,7 +337,9 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
     }
   }
   if (floorSg && floorSg.action === 'match' && !floorSg.dims.length && !o.newFloor) out.splice(out.indexOf(floorSg), 1);
-  return { version: 1, file: cap.file, created: (o.now ?? new Date()).toISOString(), threshold, tolerance: tol, floor, alignment: cap.alignment, warnings, suggestions: out, ...(kept.length ? { kept } : {}) };
+  const set: CaptureSet = { version: 1, file: cap.file, created: (o.now ?? new Date()).toISOString(), threshold, tolerance: tol, floor, alignment: cap.alignment, warnings, suggestions: out, ...(kept.length ? { kept } : {}), ...(cap.format === 'room-scan' || cap.format === 'roomplan' ? { scanned: true } : {}) };
+  if (cap.format !== 'plan-image') markOuter(raw, set);           // a traced picture marks its own, once it has chosen its walls
+  return set;
 }
 
 /** A house room's outline(s): its points, or each of its rects. */
@@ -374,7 +385,8 @@ export function suggestAll(raw: any, cap: Capture, o: SuggestOptions = {}): Capt
     const fz = newFloor ? (newFloor.z ?? (prev ? prev.z + prev.height : 0)) : (+fl.z || 0);
     prev = { story, z: fz, height: hd ? effective(hd) : typeof fl.height === 'number' ? fl.height : (raw.defaults?.height ?? DEFAULTS.height) };
     if (!set) set = { ...s, floors: [s.floor] };
-    else { set.suggestions.push(...s.suggestions); set.warnings.push(...s.warnings); set.floors!.push(s.floor); if (s.kept) set.kept = [...(set.kept ?? []), ...s.kept]; }
+    else { set.suggestions.push(...s.suggestions); set.warnings.push(...s.warnings); set.floors!.push(s.floor); if (s.kept) set.kept = [...(set.kept ?? []), ...s.kept];
+      if (s.outside) { const o = set.outside; set.outside = o ? { marked: o.marked + s.outside.marked, unmarked: [...o.unmarked, ...s.outside.unmarked], courts: [...o.courts, ...s.outside.courts] } : s.outside; } }
   });
   return set!;
 }
@@ -392,7 +404,7 @@ export function opsOf(s: Suggestion): Record<string, unknown>[] {
     const L = dimOf(s, 'wall.length')!, from = D.from as P2;
     let to = D.to as P2;
     if (L.confirmed && Math.abs(L.confirmed.value - L.value) > 0.0005) { const len = dist(from, to) || 1; to = [r3(from[0] + (to[0] - from[0]) / len * L.confirmed.value), r3(from[1] + (to[1] - from[1]) / len * L.confirmed.value)]; }
-    if (s.action === 'new') return [{ op: 'wall.add', floor: D.floor, id: D.id, from, to, ...(D.thickness ? { thickness: D.thickness } : {}) }];
+    if (s.action === 'new') return [{ op: 'wall.add', floor: D.floor, id: D.id, from, to, ...(D.thickness || (D.outer && D.usual) ? { thickness: D.thickness || D.usual } : {}), ...(D.outer ? { outer: true } : {}) }];
     if (dist(from, D.houseFrom) > 0.005) ops.push({ op: 'wall.move-end', wall: D.ref, end: 'from', at: from });
     if (dist(to, D.houseTo) > 0.005) ops.push({ op: 'wall.move-end', wall: D.ref, end: 'to', at: to });
     return ops;
@@ -468,6 +480,8 @@ export function markOpsOf(s: Suggestion, raw?: any): Record<string, unknown>[] {
     ...(confirmed.length ? [{ op: 'confirm', id, quantities: confirmed }] : []),
     ...(guessed.length ? [{ op: 'guess', id, quantities: guessed, ...imported }] : []),
     ...(pending.length ? [{ op: 'unmark', id, quantities: pending, ...imported }] : []),
+    // an outer wall's thickness that the capture did not give (#678): written, so that it is a guess and not the scan's
+    ...(s.kind === 'wall' && s.action === 'new' && s.data.outer && s.data.usual ? [{ op: 'guess', id, quantities: ['thickness'], provenance: 'estimated', date: imported.date }] : []),
   ];
 }
 export const allOps = (set: CaptureSet, raw?: any) => set.suggestions.flatMap((s) => [...opsOf(s), ...markOpsOf(s, raw)]);

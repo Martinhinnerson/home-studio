@@ -9,6 +9,7 @@ import { autosave, canPickDir, folderReader, openRecentFile, openRecentFolder, t
 import { baseHash } from './draft-match.ts';
 import { draftDiff, houseName, isModelFile, missingFiles } from './home-logic.ts';
 import { t, tn } from './i18n.ts';
+import { sourceLabel } from './lesson-steps.ts';
 import { h } from './panel.ts';
 import { listRecent } from './recent.ts';
 import { when } from './recent-ui.ts';
@@ -114,7 +115,7 @@ export function mountDrafts(host: DraftHost, el: HTMLElement) {
           summary.textContent = [head, ...groups.map(([kind, items]) => `${kind}: ${items.join(', ')}`)].join(' · ');
         });
         return h('li', { 'data-draft': a.id },
-          h('strong', {}, title(a)), h('small', {}, [a.label && a.label !== title(a) ? a.label : '', when(a.time)].filter(Boolean).join(' · ')), summary,
+          h('strong', {}, title(a)), h('small', {}, [a.label && a.label !== title(a) ? sourceLabel(a.label) : '', when(a.time)].filter(Boolean).join(' · ')), summary,
           h('div', { class: 'draft-row' },
             button(t('Look|draft'), () => void look(a), { 'data-act': 'look', 'aria-label': t('Look at {name}', { name }) }),
             button(t('Restore'), () => void restore(a, false), { 'data-act': 'restore', 'aria-label': t('Restore {name}', { name }) }),

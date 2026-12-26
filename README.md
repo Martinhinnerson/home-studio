@@ -18,7 +18,7 @@ cd home-studio && bun install && bun run dev    # needs Bun 1.5 or later
 ## What you can do
 
 - **Draw** straight and curved walls, rooms, doors, windows, stairs and roofs, in plan, in 3D or side by side, in metres or feet and inches.
-- **Start from what you have**: a picture of the plan that the editor suggests walls and doors from, a RoomPlan scan, or a Live Home 3D project (`.lhzd`).
+- **Start from what you have**: a picture of the plan that the editor suggests walls, doors and windows from, with the outer walls marked where it can tell, a RoomPlan scan, or a Live Home 3D project (`.lhzd`).
 - **Furnish** from a built-in library or with your own 3D models, and paint walls, floors and items.
 - **Shape the plot** with paths, fences, lawns, decks, ponds, sloping terrain and more buildings. Draw the property line or bring it in from a file, also one in survey coordinates such as SWEREF 99, and see what stands too close to it. Bring in the ground's real heights from a survey or a map agency's height file. Files in another coordinate system than the house's survey points, such as SWEREF 99 TM against a local zone, are converted.
 - **Suggest layouts** for a room with the furniture it already has: up to three ways that keep doors, windows and chairs free. It goes by the measurements, not by load-bearing walls or building rules.

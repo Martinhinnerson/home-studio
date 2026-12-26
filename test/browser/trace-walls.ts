@@ -84,6 +84,7 @@ try {
   assert.match((await page.textContent('.trace-facts'))!, /^1 wall is in the house already/);
   assert.equal(await page.textContent('[data-trace=add]'), 'Add 6 walls and 8 openings');
   assert.equal(await text(page), before, 'nothing is changed before Add');
+  assert.equal(await page.$$eval('.trace-list small', (l) => l.filter((x) => x.textContent === 'outer wall').length), 3);
   await page.screenshot({ path: join(shots, 'review-light.png') });
 
   // a click on the plan leaves one out (the wall between x 0 and 4 at y 3), a key another; and back
@@ -138,6 +139,8 @@ try {
   const after = await walls(page);
   assert.deepEqual(after[0], { id: 'mine', from: [0, 0], to: [0, 8], thickness: 0.3, confirmed: ['length'] });
   for (const w of after.slice(1)) assert.deepEqual([...w.guessed].sort(), ['angle', 'length', 'position', 'thickness']);
+  // #678: the thick walls round the house are outer walls, the thin ones are not
+  assert.deepEqual(after.slice(1).map((w) => w.outer === true), after.slice(1).map((w) => w.thickness > 0.2));
   const made = await openings(page);
   assert.equal(made.length, 7);
   for (const o of made) assert.deepEqual([[...o.guessed].sort(), o.sill, o.head], [['offset', 'width'], undefined, undefined]);

@@ -66,3 +66,5 @@ floors:
     z: 0
 `;
 export const PRACTICE_LABEL = 'practice house';
+/** A house's source as it is shown: the two the editor names itself are translated, a file's or folder's name is not. */
+export const sourceLabel = (l: string): string => (l === PRACTICE_LABEL ? t('practice house') : l === 'new house' ? t('new house') : l);

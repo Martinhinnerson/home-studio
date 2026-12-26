@@ -12,6 +12,7 @@ import { openingWord, tracePlan, TRACE_LIKELY, TraceError, type Raster } from '.
 import { underlayPathProblem, type Crop } from '../core/underlay.ts';
 import { AltError, altDir, stringifyAlt, type Alternative } from '../core/alternatives.ts';
 import { allOps, confirm, diffSets, pending, suggestAll, syncMeasurements, type CaptureChange, type CaptureSet, type Dim } from '../core/capture-suggest.ts';
+import { markOuter, unmarkedWords } from '../core/outer-walls.ts';
 import { loadSession } from '../core/measure.ts';
 import { CaptureError, parseCapture, parseControl, type Align } from '../io/capture-import.ts';
 import { isUnits, type Units } from '../io/registration.ts';
@@ -41,7 +42,9 @@ confidence; nothing is written without --write, which saves the ones kept as an 
 Walls the house has are never changed or doubled. Traced sizes are marked guessed; 'confirm c3.length 3.62' puts in one somebody measured.
 A gap in a wall that shows a door (a swing arc, sliding leaves, nothing in a door's width), a window (lines across it) or a plain
 passage is suggested as an opening in one wall, with the house's own heights; --skip <its id> leaves it out (the wall is then whole),
-skipping a wall skips its openings, --no-openings suggests walls only, with every gap left open. Exit 2 invalid input, 3 unconfirmed or stale.`;
+skipping a wall skips its openings, --no-openings suggests walls only, with every gap left open.
+New walls with the outside on one side and a closed room on the other are marked outer. One beside an area that is not closed, at the picture's edge,
+or in a room scan with no window in it, is left unmarked and listed with why. Exit 2 invalid input, 3 unconfirmed or stale.`;
 
 const get = (a: Alternative): CaptureSet | undefined => (a as any).capture;
 const altFile = (house: string, name: string) => join(altDir(house), name + '.yaml');
@@ -68,12 +71,22 @@ async function refresh(house: string, a: Alternative): Promise<{ set: CaptureSet
 }
 
 const dimText = (d: Dim) => `${d.id} ${d.what.split('.')[1]} ${lenRaw(d.value)}${d.model !== null ? ` (house ${d.model}, ${d.delta! >= 0 ? '+' : ''}${d.delta})` : ''} ${d.confirmed ? `CONFIRMED ${d.confirmed.value} by ${d.confirmed.by}` : d.status}${d.reason && !d.confirmed ? ': ' + d.reason : ''}`;
+/** Which walls are taken as outer, and which may be but are left unmarked (#678). */
+function outerLines(set: CaptureSet): string[] {
+  const o = set.outside;
+  if (!o) return [];
+  return [`${o.marked} wall(s) with the outside on one side: marked outer`,
+    ...o.unmarked.map((u) => `  not marked outer: ${u.id}, ${unmarkedWords(u)}`),
+    ...(o.unmarked.length ? ['  mark those that are after adopting: wall.set {outer: true}'] : []),
+    ...o.courts.map((p) => `  closed area round ${JSON.stringify(p)} with walls as thick as the outer ones: a courtyard? Then mark its walls outer`)];
+}
 export function describe(set: CaptureSet): string {
   const lines = [`${set.file}: ${set.suggestions.length} suggestion(s), threshold ${set.threshold}, tolerance ${lenRaw(set.tolerance)}, floor${set.floors && set.floors.length > 1 ? 's ' + set.floors.join(', ') : ' ' + set.floor}`];
   for (const s of set.suggestions) {
-    lines.push(`  ${s.id.padEnd(4)} ${s.action.padEnd(6)} ${s.label}  [${s.source.map((r) => `${basename(r.file)}:${r.kind}[${r.index}]`).join(', ')}] confidence ${s.confidence}`);
+    lines.push(`  ${s.id.padEnd(4)} ${s.action.padEnd(6)} ${s.label}${s.data.outer ? ' (outer)' : ''}  [${s.source.map((r) => `${basename(r.file)}:${r.kind}[${r.index}]`).join(', ')}] confidence ${s.confidence}`);
     for (const d of s.dims) if (d.status !== 'ok' || d.confirmed) lines.push(`         ${dimText(d)}`);
   }
+  lines.push(...outerLines(set).map((l) => `  ${l}`));
   for (const k of set.kept ?? []) lines.push(`  kept: ${k}`);
   for (const w of set.warnings) lines.push(`  warning: ${w}`);
   const p = pending(set);
@@ -178,18 +191,20 @@ export async function runCapture(argv: string[]): Promise<number> {
       for (const id of skip) if (!all.some((x) => x.id === id)) throw new CaptureError(`--skip ${id}: there is no such suggestion`);
       const taken = (x: (typeof all)[number]) => x.confidence >= least && !skip.includes(x.id);
       // an opening goes with its wall: left out when the wall is
-      set.suggestions = all.filter((x) => taken(x) && (x.kind !== 'opening' || taken(all.find((w) => w.id === x.data.on)!)));
+      const keeps = all.filter((x) => taken(x) && (x.kind !== 'opening' || taken(all.find((w) => w.id === x.data.on)!)));
+      markOuter(raw, set, (x) => keeps.includes(x));                // told by the walls that are kept
+      set.suggestions = keeps;
       const kept = new Set(set.suggestions), walls = all.filter((x) => x.kind === 'wall'), openings = all.filter((x) => x.kind === 'opening');
       const row = (x: (typeof all)[number]) => {
         const sure = `confidence ${x.confidence}`, mark = `  ${kept.has(x) ? '+' : '-'} ${x.id.padEnd(4)}`, D = x.data;
-        if (x.kind === 'wall') return `${mark} ${JSON.stringify(D.from)} to ${JSON.stringify(D.to)}, ${lenRaw(x.dims[0]!.value)} long, ${lenRaw(D.thickness ?? 0)} thick, ${sure}`;
+        if (x.kind === 'wall') return `${mark} ${JSON.stringify(D.from)} to ${JSON.stringify(D.to)}, ${lenRaw(x.dims[0]!.value)} long, ${lenRaw(D.thickness ?? 0)} thick${D.outer ? ', outer' : ''}, ${sure}`;
         const swing = D.swing ? `, hinge ${D.swing.hinge}, opens ${D.swing.opens}` : D.kind === 'door' && D.style !== 'patio' && D.style !== 'bypass' ? ', hinge and side not read' : '';
         return `${mark} ${D.kind} ${lenRaw(x.dims[0]!.value)} wide in ${D.on}, middle ${lenRaw(D.centre)} along it${swing}, ${sure} (${openingWord(x.confidence)})`;
       };
       const facts = `${walls.length} wall(s) traced from ${set.file} on floor ${set.floor}, ${walls.filter((x) => kept.has(x)).length} kept (+)` + (set.trace.existing ? `; ${set.trace.existing} already in the house` : '')
         + (openings.length ? `; ${openings.length} opening(s) in them, ${openings.filter((x) => kept.has(x)).length} kept` : '')
         + `; ${set.trace.gaps} gap(s) left for doors and windows` + (Math.abs(set.trace.turned) >= 0.2 ? `; the picture lies ${set.trace.turned} degrees off straight, the walls are straightened` : '');
-      const body = { floor: set.floor, trace: set.trace, suggestions: all.map((x) => ({ ...x, kept: kept.has(x) })) }, text = [facts, ...all.map(row)].join('\n');
+      const body = { floor: set.floor, trace: set.trace, outside: set.outside ?? { marked: 0, unmarked: [], courts: [] }, suggestions: all.map((x) => ({ ...x, kept: kept.has(x) })) }, text = [facts, ...all.map(row), ...outerLines(set)].join('\n');
       if (!flags.write || !kept.size) { show({ dryRun: true, ...body }, text + (kept.size ? '\nnothing written; --write saves the kept ones as an alternative' : '\nnothing to add')); return 0; }
       let name = flags.name ?? `trace-${set.floor}`;
       if (!flags.name) for (let n = 2; existsSync(altFile(house, name)); n++) name = `trace-${set.floor}-${n}`;

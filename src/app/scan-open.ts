@@ -8,6 +8,7 @@ import { OTHER_SCAN, readScan, SCAN_LIMITS, SCAN_REFUSALS, ScanError } from '../
 import { msg, t, tn } from './i18n.ts';
 import { importReport } from './livehome-open.ts';
 import { plainRefusal } from './refusals.ts';
+import { outerNote } from './trace-review.ts';
 
 export interface ScanFile { name: string; cap: Capture }
 
@@ -56,7 +57,7 @@ export const refusedLine = (r: { thing: ScanThing; why: string }): string => `${
 /** A thing in a few words: "Door", "Living room". */
 export function thingName(x: ScanThing): string {
   const D = x.s.data;
-  if (x.s.kind === 'wall') return t('Wall');
+  if (x.s.kind === 'wall') return D.outer ? t('Outer wall') : t('Wall');
   if (x.s.kind === 'opening') return D.kind === 'door' ? t('Door') : D.kind === 'window' ? t('Window') : t('Opening');
   if (x.s.kind === 'floor') return x.state === 'new' ? t('New floor') : t('Ceiling height');
   return String(D.name);
@@ -70,6 +71,7 @@ export function scanReport(scan: ScanFile, made: ScannedHouse): void {
   const unsure = came.filter((x) => x.notes.includes('unsure')).length;
   if (Math.abs(made.turned) >= 0.5) changed.unshift(t('The scan was turned {deg}° so that its walls run straight on the plan.', { deg: Math.round(made.turned) }));
   if (made.thin) changed.push(t('A scan sees only the faces of walls: one that was not scanned from both sides got the usual thickness.'));
+  if (made.outside?.unmarked.length) changed.push(outerNote(made.outside));
   if (unsure) changed.push(tn(unsure, 'The scan was unsure of {n} thing. Check it.', 'The scan was unsure of {n} things. Check them.'));
   const floors = new Set(['ground', ...came.map((x) => x.floor)]).size, rest = counted(came.filter((x) => x.s.kind !== 'floor'));
   importReport(t('{name} from a room scan', { name: scan.name }), [tn(floors, '{n} floor', '{n} floors'), ...rest], changed, [...out, ...made.refused.map(refusedLine)]);

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { allOps, type Suggestion } from '../core/capture-suggest.ts';
 import { showLength } from '../core/display-units.ts';
 import type { Underlay } from '../core/spec.ts';
+import { markOuter, type OuterMarks } from '../core/outer-walls.ts';
 import { openingsThatDoNotFit } from '../core/trace-fit.ts';
 import { openingWord, TRACE_LIKELY } from '../core/trace-plan.ts';
 import { traceSuggestions, type TraceSet } from '../core/trace-suggest.ts';
@@ -18,6 +19,13 @@ import { t, tn } from './i18n.ts';
 type P = [number, number];
 const KEPT = '#0b9b6a', LEFT = '#c2410c', AT = '#1769e0';
 
+/** What is said about walls that may be outer walls but are not marked (#678). */
+export function outerNote(o: OuterMarks | undefined): string {
+  if (!o) return '';
+  return [o.unmarked.length ? tn(o.unmarked.length, '{n} wall may be an outer wall but is not marked, for what is behind it does not show. Check its Kind once it is added.', '{n} walls may be outer walls but are not marked, for what is behind them does not show. Check their Kind once they are added.') : '',
+    o.courts.length ? tn(o.courts.length, '{n} closed area has walls as thick as the outer ones. If it is a courtyard, make its walls outer walls.', '{n} closed areas have walls as thick as the outer ones. If they are courtyards, make their walls outer walls.') : ''].filter(Boolean).join(' ');
+}
+
 export class TraceReview {
   readonly el = document.createElement('div');
   private set!: TraceSet;
@@ -27,6 +35,9 @@ export class TraceReview {
   private kinds = new Map<string, string>();
   private pointed: string | null = null;
   private rows = new Map<string, HTMLInputElement>();
+  /** each wall's word for an outer wall, by key */
+  private outers = new Map<string, HTMLElement>();
+  private outside = document.createElement('p');
   private summary = document.createElement('p');
   private addButton = document.createElement('button');
   /** why the last change of kind was not taken */
@@ -89,6 +100,8 @@ export class TraceReview {
     note.className = 'trace-facts';
     note.textContent = facts.join(' ');
     this.rows.clear();
+    this.outers.clear();
+    this.outside.className = 'trace-facts';
     if (!suggestions.length) {
       this.summary.textContent = trace.existing ? t('No new walls: the house has all that were found.') : t('No walls found. Thick or double lines, mostly square to each other, can be traced. Check the scale and the crop.');
       this.el.replaceChildren(this.summary, note);
@@ -118,7 +131,7 @@ export class TraceReview {
     const actions = document.createElement('div');
     actions.className = 'trace-actions';
     actions.append(this.addButton, this.button(t('Keep all'), 'all', () => all(true)), this.button(t('Leave all out'), 'none', () => all(false)));
-    this.el.replaceChildren(this.summary, actions, list, note);
+    this.el.replaceChildren(this.summary, actions, list, note, this.outside);
     this.sync();
   }
 
@@ -135,6 +148,7 @@ export class TraceReview {
     li.onpointerenter = box.onfocus = () => this.point(key);
     li.onpointerleave = box.onblur = () => this.point(null);
     label.append(box, ` ${text}`);
+    if (s.kind === 'wall') { const outer = document.createElement('small'); label.append(' ', outer); this.outers.set(key, outer); }
     if (word) { const small = document.createElement('small'); small.textContent = word; label.append(' ', small); }
     li.append(label);
     this.rows.set(key, box);
@@ -155,6 +169,9 @@ export class TraceReview {
   }
 
   private sync(): void {
+    markOuter(this.ed.raw, this.set, (s) => this.keeps(s));          // told by the walls that are kept
+    this.outside.textContent = outerNote(this.set.outside);
+    for (const w of this.walls) this.outers.get(this.key(w))!.textContent = w.data.outer ? t('outer wall') : '';
     for (const s of this.set.suggestions) {
       const box = this.rows.get(this.key(s));
       if (!box) continue;

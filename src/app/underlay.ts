@@ -362,7 +362,7 @@ export class UnderlayTool extends Tool {
     input.type = 'text';
     input.inputMode = 'decimal';
     input.size = 8;
-    input.placeholder = 'e.g. 3.6 m';
+    input.placeholder = t('e.g. 3.6 m');
     input.dataset.underlay = 'distance';
     label.append(t('Real distance '), input);
     const apply = document.createElement('button');

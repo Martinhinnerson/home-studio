@@ -10,6 +10,7 @@
 //   5. the gap between two pieces in line is looked at (trace-openings.ts, #612): a door, a window, a plain opening or nothing.
 // Not found: slanting and curved walls, walls drawn as one thin line, pale fills without an outline.
 
+import { fineEnd, fineFaces, jambsInside, type Look } from './trace-edges.ts';
 import { lookAtGap, type GapSeen } from './trace-openings.ts';
 
 export type Px = [number, number];
@@ -63,7 +64,7 @@ const MIN_PIECE = 0.3, MIN_SHARED = 0.25, GAP_MIN = 0.5, GAP_MAX = 3;
 
 /** The picture as worked on; `off` marks what lies outside it. */
 interface Work { width: number; height: number; data: Uint8Array; off: Uint8Array }
-interface Grid { w: number; h: number; ink: Uint8Array; /** the ink before the small marks are dropped */ all?: Uint8Array }
+interface Grid { w: number; h: number; ink: Uint8Array; /** the ink before the small marks are dropped */ all?: Uint8Array; /** the darkest ink's grey, and whether the sheet is dark with pale lines (then greys are turned round) */ dark?: number; negative?: boolean }
 /** A straight bar along x: columns x0..x1, rows y0..y1 (working pixels, ends exclusive). */
 interface Bar { x0: number; x1: number; y0: number; y1: number }
 /** A wall piece in metres, in the turned frame: `c` across, `a` to `b` along. */
@@ -84,14 +85,26 @@ export function tracePlan(picture: Raster, mpp: number): PlanTrace {
   if (turned) { work = resample(picture, step, turned); grid = inkOf(work, s); }
 
   const pieces = [...piecesAlong(grid, s, 0), ...piecesAlong(transpose(grid), s, 1)];
-  const merged = align(merge(pieces));
-  const gaps = join(merged);
-  score(merged);
   const cos = Math.cos(turned * DEG), sin = Math.sin(turned * DEG);
   const back = (u: number, v: number): Px => {            // turned frame, metres, to the given picture's pixels
     const x = (u / s - grid.w / 2) * step, y = (v / s - grid.h / 2) * step;
     return [W / 2 + x * cos - y * sin, H / 2 + x * sin + y * cos];
   };
+  // the edges again, from the picture itself and finer than a working pixel (#677)
+  const grey = (u: number, v: number): number => {
+    const [X, Y] = back(u, v), x = X - 0.5, y = Y - 0.5, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    if (x0 < 0 || y0 < 0 || x0 + 1 >= W || y0 + 1 >= H) return NaN;
+    const i = y0 * W + x0, d = picture.data, g = (d[i] * (1 - fx) + d[i + 1] * fx) * (1 - fy) + (d[i + W] * (1 - fx) + d[i + W + 1] * fx) * fy;
+    return grid.negative ? 255 - g : g;
+  };
+  const looks: [Look, Look] = [grey, (u, v) => grey(v, u)];
+  const shades = { dark: grid.dark!, px: mpp };
+  const merged = align(merge(pieces).map((p, _i, all) => {
+    const w = fineFaces(looks[p.axis], p, shades), [a, b] = freeEnds(p, all);
+    return { ...w, a: (a ? fineEnd(looks[p.axis], w, 'a', shades) : null) ?? w.a, b: (b ? fineEnd(looks[p.axis], w, 'b', shades) : null) ?? w.b };
+  }));
+  const gaps = join(merged);
+  score(merged);
   const sides = [{ ...grid, ink: grid.all! }, transpose({ ...grid, ink: grid.all! })];
   let taken = merged.filter((p) => p.b - p.a >= MIN_PIECE && p.score >= 0.25);
   const seen = gaps.flatMap(([p, q]) => {
@@ -102,12 +115,28 @@ export function tracePlan(picture: Raster, mpp: number): PlanTrace {
     const look = lookAtGap(sides[p.axis], s, p.c, (p.t + q.t) / 2, p.b, q.a);
     return look && taken.includes(p) && taken.includes(q) ? [{ p, q, look }] : [];
   });
+  // where the swings show that jamb lines cover the openings' edges, the walls beside a door or a window end that much sooner
+  const told = seen.flatMap(({ p, q, look }) => {
+    if (look.kind !== 'door' || look.leaves || !look.hinge || !look.swing) return [];
+    const end = look.hinge[0] === p.b ? 0 : 1, side = Math.sign(look.swing[1] - p.c), grey = looks[p.axis];
+    const b = fineEnd(grey, p, 'b', shades, side), a = fineEnd(grey, q, 'a', shades, side);
+    if (a === null || b === null) return [];
+    p.b = b; q.a = a;
+    look.hinge[0] = look.swing[0] = end ? q.a : p.b;
+    const d = jambsInside(grey, { c: p.c, t: (p.t + q.t) / 2, u0: p.b, u1: q.a }, end, side, Math.abs(look.swing[1] - p.c), shades);
+    return d === null ? [] : [d];
+  }).sort((x, y) => x - y), jamb = told.length ? told[told.length >> 1]! : 0;
+  if (jamb >= 0.006) for (const { p, q, look } of seen) if (look.kind === 'window' || (look.kind === 'door' && look.confidence >= 0.7)) {
+    p.b -= jamb; q.a += jamb;
+    if (look.hinge) look.hinge[0] += look.hinge[0] < (p.b + q.a) / 2 ? -jamb : jamb;
+    if (look.swing) look.swing[0] = look.hinge![0];
+  }
   // a window's own panes can read as a thin wall across it: they are the window
   taken = taken.filter((x) => !(x.drawn === 'lines' && seen.some(({ p, q, look }) => look.kind === 'window' && x.axis === p.axis && x !== p && x !== q
     && Math.abs(x.c - p.c) <= p.t / 4 && x.t < p.t - 0.05 && x.a >= p.b - 0.1 && x.b <= q.a + 0.1)));
   const walls = taken.map((p): TracedWall => ({
     from: p.axis ? back(p.c, p.a) : back(p.a, p.c), to: p.axis ? back(p.c, p.b) : back(p.b, p.c),
-    thickness: Math.round(p.t * 200) / 200, confidence: Math.round(p.score * 100) / 100, drawn: p.drawn, meets: [p.meetA, p.meetB],
+    thickness: Math.round(p.t * 1000) / 1000, confidence: Math.round(p.score * 100) / 100, drawn: p.drawn, meets: [p.meetA, p.meetB],
   }));
   const found = seen.map(({ p, q, look }): TracedOpening => {
     const at = (u: number, v: number) => (p.axis ? back(v, u) : back(u, v));
@@ -155,7 +184,8 @@ function inkOf(p: Work, s: number): Grid {
   let inside = 0;
   for (let i = 0; i < n; i++) if (!off[i]) { hist[data[i]]++; inside++; }
   const level = (hs: Uint32Array, total: number, part: number) => { let k = 0; for (let v = 0; v < 256; v++) { k += hs[v]; if (k >= total * part) return v; } return 255; };
-  if (level(hist, inside, 0.5) < 100) {               // white lines on a dark sheet
+  const negative = level(hist, inside, 0.5) < 100;
+  if (negative) {               // white lines on a dark sheet
     data = data.map((v) => 255 - v);
     hist.reverse();
   }
@@ -191,7 +221,7 @@ function inkOf(p: Work, s: number): Grid {
   }
   const all = ink.slice();
   dropMarks(ink, w, h, s);
-  return { w, h, ink, all };
+  return { w, h, ink, all, dark, negative };
 }
 
 /** Drops separate marks smaller than 90 cm both ways (letters, figures, arrows), unless one is a solid bar. */
@@ -357,7 +387,7 @@ function without([a, b]: [number, number], cuts: { a: number; b: number }[]): [n
   return out;
 }
 
-const inLine = (p: Piece, q: Piece) => p.axis === q.axis && Math.abs(p.c - q.c) <= Math.max(0.03, 0.2 * Math.min(p.t, q.t)) && Math.abs(p.t - q.t) <= 0.06;
+const inLine = (p: Piece, q: Piece, thicker = 0.06) => p.axis === q.axis && Math.abs(p.c - q.c) <= Math.max(0.03, 0.2 * Math.min(p.t, q.t)) && Math.abs(p.t - q.t) <= thicker;
 
 /** Pieces in line become one where only a small break, or a crossing wall, parts them. */
 function merge(pieces: Piece[]): Piece[] {
@@ -379,7 +409,7 @@ function merge(pieces: Piece[]): Piece[] {
   return out;
 }
 
-/** Pieces of one wall on either side of a door share its line; thicknesses within a centimetre and a half are one. */
+/** Pieces of one wall on either side of a door share its line; thicknesses within 8 mm are one. */
 function align(ps: Piece[]): Piece[] {
   const len = (p: Piece) => p.b - p.a;
   const even = (group: Piece[], key: 'c' | 't') => { const sum = group.reduce((n, p) => n + len(p), 0), v = group.reduce((n, p) => n + p[key] * len(p), 0) / sum; for (const p of group) p[key] = v; };
@@ -393,8 +423,14 @@ function align(ps: Piece[]): Piece[] {
     if (group.length) even(group, key);
   };
   for (const axis of [0, 1]) cluster(ps.filter((p) => p.axis === axis), 'c', 0.025, (p, q) => Math.max(p.a, q.a) - Math.min(p.b, q.b) <= GAP_MAX);
-  cluster(ps, 't', 0.015, () => true);
+  cluster(ps, 't', 0.008, () => true);
   return ps;
+}
+
+/** Which ends of a piece no crossing wall takes: `join` leaves those where the ink stops. */
+function freeEnds(p: Piece, ps: Piece[]): [boolean, boolean] {
+  const meets = (at: number) => ps.some((q) => q.axis !== p.axis && p.c >= q.a - 0.1 - p.t / 2 && p.c <= q.b + 0.1 + p.t / 2 && Math.abs(at - q.c) <= q.t / 2 + 0.1);
+  return [!meets(p.a), !meets(p.b)];
 }
 
 /** Ends go to the centre line of the wall they meet. Groups what hangs together; returns the openings left. */
@@ -412,7 +448,7 @@ function join(ps: Piece[]): [Piece, Piece][] {
   }));
   const gaps: [Piece, Piece][] = [];
   ps.forEach((p, i) => {
-    const next = ps.map((q, k) => ({ q, k })).filter(({ q, k }) => k !== i && inLine(p, q) && q.a > p.b).sort((x, y) => x.q.a - y.q.a)[0];
+    const next = ps.map((q, k) => ({ q, k })).filter(({ q, k }) => k !== i && inLine(p, q, 0.08) && q.a > p.b).sort((x, y) => x.q.a - y.q.a)[0];
     if (!next) return;
     const gap = next.q.a - p.b;
     if (gap > GAP_MAX) return;

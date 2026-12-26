@@ -14,6 +14,7 @@
 import { parse } from 'yaml';
 import { flowString } from '../core/document.ts';
 import { normalize, slug } from '../core/normalize.ts';
+import { facesOut, outsideOf } from '../core/outer-walls.ts';
 import { selfCrossing } from '../geom/opening-shapes.ts';
 import { ArchiveError, unpackOne, type ArchiveLimits } from './archive.ts';
 import { readXml, XmlError, xmlText, type XmlNode } from './xml-read.ts';
@@ -350,36 +351,6 @@ function join(walls: W[]): { walls: W[]; joined: number } {
   return { walls: out, joined };
 }
 
-/** What can be reached from outside without going through a wall (or a gap of a few centimetres): a grid over the floor. */
-function outsideOf(walls: W[]): { cell: number; at: (p: P2) => boolean; closed: boolean } {
-  const b = box(walls.flatMap((w) => [w.a, w.b])), pad = 1.5;
-  let cell = Math.max(0.05, Math.max(b[2] - b[0], b[3] - b[1]) / 1500);
-  // a file full of long slanting walls gets a coarser grid, not minutes of work
-  const work = walls.reduce((n, w) => n + (Math.abs(w.a[0] - w.b[0]) + w.t) * (Math.abs(w.a[1] - w.b[1]) + w.t), 0);
-  cell = Math.max(cell, Math.sqrt(work / 2e7));
-  const nx = Math.ceil((b[2] - b[0] + 2 * pad) / cell), ny = Math.ceil((b[3] - b[1] + 2 * pad) / cell), x0 = b[0] - pad, y0 = b[1] - pad;
-  const grid = new Uint8Array(nx * ny);                               // 1 a wall, 2 outside
-  for (const w of walls) {
-    const L = lenOf(w), h = w.t / 2 + cell * 0.75, wb = box([w.a, w.b]);
-    for (let j = Math.max(0, Math.floor((wb[1] - h - y0) / cell)); j <= Math.min(ny - 1, (wb[3] + h - y0) / cell); j++) {
-      for (let i = Math.max(0, Math.floor((wb[0] - h - x0) / cell)); i <= Math.min(nx - 1, (wb[2] + h - x0) / cell); i++) {
-        const [u, d] = along(w, [x0 + (i + 0.5) * cell, y0 + (j + 0.5) * cell]);
-        if (d <= h && u >= -h && u <= L + h) grid[j * nx + i] = 1;
-      }
-    }
-  }
-  const todo = [0];
-  grid[0] = 2;
-  while (todo.length) {
-    const k = todo.pop()!, i = k % nx;
-    for (const n of [i ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) if (n >= 0 && n < grid.length && !grid[n]) { grid[n] = 2; todo.push(n); }
-  }
-  return {
-    cell, closed: grid.reduce((n, v) => n + (v ? 0 : 1), 0) * cell * cell > 1,
-    at: (p) => { const i = Math.floor((p[0] - x0) / cell), j = Math.floor((p[1] - y0) / cell); return i < 0 || j < 0 || i >= nx || j >= ny || grid[j * nx + i] === 2; },
-  };
-}
-
 // --- the house --------------------------------------------------------------------------------------
 /** Reads a .lhzd file. Throws LiveHomeError with a reason a person can read. */
 export async function importLiveHome(bytes: Uint8Array, opts: LiveHomeOptions = {}): Promise<LiveHome> {
@@ -492,15 +463,7 @@ export function liveHomeXml(bytes: Uint8Array, opts: LiveHomeOptions = {}): Live
 
     // which walls are outer: outside on one side, inside on the other
     const out = s.walls.length ? outsideOf(s.walls) : null;
-    for (const w of s.walls) {
-      const L = lenOf(w), n: P2 = [-(w.b[1] - w.a[1]) / L, (w.b[0] - w.a[0]) / L];
-      let edge = 0;
-      if (out?.closed) for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) {
-        const side = (d: number) => out.at([w.a[0] + (w.b[0] - w.a[0]) * u + n[0] * d, w.a[1] + (w.b[1] - w.a[1]) * u + n[1] * d]), d = w.t / 2 + out.cell * 2.5;
-        if (side(d) !== side(-d)) edge++;
-      }
-      w.outer = out?.closed ? edge >= 3 : w.t >= 0.2;
-    }
+    for (const w of s.walls) w.outer = out?.closed ? facesOut(out, w) : w.t >= 0.2;
     if (out && !out.closed && s.walls.some((w) => w.outer)) guessed.push(name);
 
     // walls with their doors, windows and passages

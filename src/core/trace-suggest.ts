@@ -3,9 +3,9 @@
 // edit commands and the marks are the capture's. Only new walls: a wall in the house is never changed or doubled.
 // Where a gap between two new walls looks like a door, a window or a passage (#612) they are suggested as one wall with
 // that opening in it. Pure: no files, no DOM.
-import { arcFrame, arcOf } from '../geom/arc.ts';
 import type { Capture, CapWall } from '../io/capture-import.ts';
 import { suggest, type CaptureSet, type Suggestion } from './capture-suggest.ts';
+import { markOuter, wallLines } from './outer-walls.ts';
 import { openingsThatDoNotFit } from './trace-fit.ts';
 import type { P2 } from './spec.ts';
 import { TRACE_LIKELY, TRACE_MAX_SIDE, type PlanTrace, type Raster, type TracedOpening, type TracedWall } from './trace-plan.ts';
@@ -64,7 +64,7 @@ export function traceSuggestions(raw: any, floor: string, trace: PlanTrace, plac
   const straight = ([x, y]: P2): P2 => { const u = x - middle[0], v = y - middle[1]; return [middle[0] + u * c - v * s, middle[1] + u * s + v * c]; };
 
   const fl = (raw?.floors ?? []).find((f: any) => String(f?.id) === floor);
-  const have = (fl?.walls ?? []).flatMap(linesOf);
+  const have = (fl?.walls ?? []).flatMap(wallLines);
   let existing = 0;
   const walls: CapWall[] = [];
   /** the traced walls suggested in full, by their place in the tracing: only those can be joined */
@@ -103,6 +103,10 @@ export function traceSuggestions(raw: any, floor: string, trace: PlanTrace, plac
   let use = may, set = make(use);
   for (let bad = openingsThatDoNotFit(raw, set); bad.size; bad = openingsThatDoNotFit(raw, set)) set = make(use = use.filter((g) => !bad.has(g.index)));
   const openings = set.suggestions.filter((x) => x.kind === 'opening').length;
+  // what stands in the picture: beyond its edges nobody knows (#678)
+  const corners: P2[] = [[0, 0], [pic.width, 0], [pic.width, pic.height], [0, pic.height]];
+  set.view = corners.map(point);
+  markOuter(raw, set, (s) => s.confidence >= TRACE_LIKELY);
   return { ...set, trace: { gaps: trace.gaps - openings, existing, turned: Math.round(turned * 100) / 100 } };
 }
 
@@ -132,7 +136,7 @@ function joined(walls: CapWall[], whole: Map<number, CapWall>, use: GapOpening[]
     const from = ends[0]!, to = [...ends[ends.length - 1]!] as P2, length = (w: CapWall) => Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]);
     for (const k of [0, 1] as const) if (Math.abs(to[k] - from[k]) < 0.002) to[k] = from[k];      // still straight
     const all = c.members.reduce((n, w) => n + length(w), 0);
-    const wall: CapWall = { ...first, from, to, thickness: Math.round(c.members.reduce((n, w) => n + w.thickness! * length(w), 0) / all * 200) / 200, confidence: Math.min(...c.members.map((w) => w.confidence)) };
+    const wall: CapWall = { ...first, from, to, thickness: Math.round(c.members.reduce((n, w) => n + w.thickness! * length(w), 0) / all * 1000) / 1000, confidence: Math.min(...c.members.map((w) => w.confidence)) };
     for (const w of c.members) out.set(w, w === first ? wall : null);
     for (const g of c.gaps) {
       openings.push({ ...g, wall, width: mm(Math.abs(along(g.to) - along(g.from))) });
@@ -174,16 +178,6 @@ function runningOn(from: P2, to: P2, w: TracedWall): [P2, P2] {
   const L = Math.hypot(to[0] - from[0], to[1] - from[1]), free = w.meets.filter((m) => !m).length, by = free ? Math.max(0, Math.min(w.thickness / 2, (L - 0.1) / free)) : 0;
   const ux = (to[0] - from[0]) / L * by, uy = (to[1] - from[1]) / L * by;
   return [w.meets[0] ? from : [from[0] + ux, from[1] + uy], w.meets[1] ? to : [to[0] - ux, to[1] - uy]];
-}
-
-/** A house wall's centre line as straight pieces (a curved one as short ones). */
-function linesOf(w: any): [P2, P2][] {
-  if (Array.isArray(w)) return [[[+w[0], +w[1]], [+w[2], +w[3]]]];
-  if (!Array.isArray(w?.from) || !Array.isArray(w?.to)) return [];
-  const a: P2 = [+w.from[0], +w.from[1]], b: P2 = [+w.to[0], +w.to[1]];
-  if (!(Math.abs(Number(w.bulge)) > 0.001)) return [[a, b]];
-  const arc = arcOf(a, b, Number(w.bulge)), n = 24, pts = Array.from({ length: n + 1 }, (_, i) => arcFrame(arc, arc.length * i / n).p);
-  return pts.slice(1).map((p, i) => [pts[i], p]);
 }
 
 /** The stretches of a wall that no house wall runs along; what is left of one partly there is 30 cm or longer. */

@@ -8,6 +8,7 @@ import { markOpsOf, opsOf, suggestAll, type Dim, type Suggestion } from './captu
 import { centroid, inPoly, polyArea } from './capture-rooms.ts';
 import { certaintyCheck, findMarked, markedElements, type CertaintyChange } from './certainty.ts';
 import { HouseDocument } from './document.ts';
+import type { OuterMarks } from './outer-walls.ts';
 import { floorStack, scanDirection, settleOnHouse, type ScanPlace } from './scan-fit.ts';
 
 /** Differences up to this are what a scan is off by: the thing counts as the same. */
@@ -34,7 +35,7 @@ export interface ScanThing {
   /** the new wall or floor it needs, by key */
   needs: string[];
 }
-export interface ScanReview { things: ScanThing[]; floors: { id: string; isNew: boolean; name: string }[]; warnings: string[] }
+export interface ScanReview { things: ScanThing[]; floors: { id: string; isNew: boolean; name: string }[]; warnings: string[]; /** which new walls are outer walls, and which may be (#678) */ outside?: OuterMarks }
 export type Say = (word: string, n?: number) => string;
 
 const r3 = (v: number) => Math.round(v * 1e3) / 1e3 + 0;
@@ -70,7 +71,7 @@ export function reviewScan(raw: any, cap: Capture, place: ScanPlace, floor: stri
     x.keep = isNew && !x.notes.length;
     things.push(x);
   }
-  return { things, warnings: set.warnings, floors: (set.floors ?? [set.floor]).map((id) => ({ id, isNew: newFloors.has(id), name: String(house.get(id)?.name ?? things.find((x) => x.key === newFloors.get(id))?.s.data.name ?? id) })) };
+  return { things, warnings: set.warnings, ...(set.outside ? { outside: set.outside } : {}), floors: (set.floors ?? [set.floor]).map((id) => ({ id, isNew: newFloors.has(id), name: String(house.get(id)?.name ?? things.find((x) => x.key === newFloors.get(id))?.s.data.name ?? id) })) };
 }
 
 /** What differs by more than a scan is off by, and the suggestion with only that in it. */
@@ -213,6 +214,7 @@ export interface ScannedHouse {
   /** no wall in the scan says how thick it is */
   thin: boolean;
   warnings: string[];
+  outside?: OuterMarks;
 }
 /** A new house of all the scan holds, its walls running straight, its corner near the origin. */
 export function houseOfScan(cap: Capture, name: string, say: Say = (w) => w): ScannedHouse {
@@ -221,7 +223,7 @@ export function houseOfScan(cap: Capture, name: string, say: Say = (w) => w): Sc
   const doc = HouseDocument.parse('house: x\nfloors:\n  - id: ground\n    name: Ground floor\n    z: 0\n    walls: []\n    rooms: []\n    furniture: []\n');
   doc.set(['house'], name);
   doc.set(['floors', 0, 'name'], say('storey', 1));
-  const { things, warnings } = reviewScan(doc.raw(), cap, place, 'ground', say);
+  const { things, warnings, outside } = reviewScan(doc.raw(), cap, place, 'ground', say);
   const taking = things.map((x) => (x.barred ? x : { ...x, keep: true })).filter((x) => x.state !== 'same' && !x.barred), staged = stageScan(doc, taking);
-  return { text: staged.doc.toString(), things: taking, refused: staged.refused, turned: r3(turned), thin: !cap.walls.some((w) => w.thickness), warnings };
+  return { text: staged.doc.toString(), things: taking, refused: staged.refused, turned: r3(turned), thin: !cap.walls.some((w) => w.thickness), warnings, ...(outside ? { outside } : {}) };
 }

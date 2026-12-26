@@ -111,8 +111,23 @@ export async function captureViewport(): Promise<string | null> {
   return out.toDataURL('image/png');
 }
 
+/** Without a development server there are no tasks, but a house folder still has its wishes (#699): the same drawer with
+ *  only them in it, opened from File > Wishes… */
+function mountWishesAlone(): void {
+  const close = el('button', { type: 'button', textContent: '✕', title: t('Close (Esc)'), class: 'task-close' });
+  const drawer = el('aside', { id: 'tasks-drawer', class: 'hidden' }, el('div', { class: 'task-head' }, el('strong', { textContent: t('Wishes') }), close));
+  document.body.append(drawer);
+  const setOpen = (on: boolean) => { drawer.classList.toggle('hidden', !on); if (on) void wishes.refresh(); };
+  const wishes = mountWishes((window as any).studio.ed, drawer, () => setOpen(true), () => setOpen(false));
+  drawer.append(wishes.section);
+  close.onclick = () => setOpen(false);
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !drawer.classList.contains('hidden')) { ev.stopPropagation(); setOpen(false); } }, true);
+  drawer.addEventListener('keydown', (ev) => { if (ev.key !== 'Escape') ev.stopPropagation(); });
+}
+
 async function mount(): Promise<void> {
-  try { const probe = await fetchFeatures(); if (!probe.ok || (await probe.json()).tasks !== true) return; } catch { return; }
+  const tasks = await fetchFeatures().then(async (r) => r.ok && (await r.json()).tasks === true).catch(() => false);
+  if (!tasks) return mountWishesAlone();
   const button = document.getElementById('tasks-button') as HTMLButtonElement | null;
   if (!button) return;
   button.hidden = false;

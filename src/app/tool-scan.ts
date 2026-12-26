@@ -16,6 +16,7 @@ import { h } from './panel.ts';
 import { QUANTITY } from './panel-history.ts';
 import { counted, lost, refusedLine, say, thingName, type ScanFile } from './scan-open.ts';
 import type { P } from './snap.ts';
+import { outerNote } from './trace-review.ts';
 import { onAxis, Tool } from './tool-base.ts';
 import { t, tn } from './i18n.ts';
 
@@ -174,7 +175,7 @@ export class ScanTool extends Tool {
       }
       return section;
     });
-    const { changed, out } = lost(warnings), facts = [...changed, ...(out.length ? [`${t('Left out')}: ${out.join(', ')}.`] : [])];
+    const { changed, out } = lost(warnings), outer = outerNote(s.review.outside), facts = [...changed, ...(outer ? [outer] : []), ...(out.length ? [`${t('Left out')}: ${out.join(', ')}.`] : [])];
     this.panel.replaceChildren(h('h3', {}, t('Room scan')), h('p', { class: 'sub scan-name' }, s.scan.name), this.summary, place, ...parts, ...facts.map((f) => h('p', { class: 'sub' }, f)),
       h('div', { class: 'actions scan-acts' }, this.add, this.button(t('Cancel'), 'cancel', () => this.host.done())),
       h('p', { class: 'sub' }, t('The scan stays on this computer. What is added is marked as guessed until you measure it.')),
