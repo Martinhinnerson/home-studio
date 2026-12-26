@@ -25,12 +25,14 @@ try {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   await open(page, 'ground');
   await page.locator('[data-tab=house]').click();
+  // inside the walls (#712): 0.3 m outer and 0.12 m inner walls leave 3.79 x 4.39 = 16.64 m² of the kitchen's 4 x 4.6
+  // rectangle, and 1.68 m² of the curved bay (20.20 m² on the outline)
   const row = page.locator('.room-list button', { hasText: 'Kitchen and dining' });
-  assert.match(await row.innerText(), /20\.20 m²/);
-  await page.waitForFunction(() => /Kitchen and dining\s*20\.20 m²/.test(document.querySelector('#viewport')!.textContent!));
+  assert.match(await row.innerText(), /18\.32 m²/);
+  await page.waitForFunction(() => /Kitchen and dining\s*18\.32 m²/.test(document.querySelector('#viewport')!.textContent!));
   await page.screenshot({ path: join(shots, 'rooms.png') });
   await row.click();
-  await page.waitForFunction(() => /20\.20 m²/.test(document.querySelector('#panel, #side')!.textContent!));
+  await page.waitForFunction(() => /18\.32 m²/.test(document.querySelector('#panel, #side')!.textContent!));
   await page.evaluate(() => (window as any).studio.ed.select(null));
   await page.locator('[data-tab=house]').click();
 

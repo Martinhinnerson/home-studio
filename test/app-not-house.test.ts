@@ -29,7 +29,9 @@ test('a house file with a mistake keeps the line it is on', () => {
   const why = notHouse('house.yaml', 'house: Cabin\nfloors: [oops\n  x: {');
   expect(why?.kind).toBe('broken');
   expect(why?.error).toMatch(/^line \d+: /);
-  expect(notHouseWords('house.yaml', why!)[0]).toContain(why!.error!);
+  // the sentence gives the line; the parser's own words are the dialog's small print (#703)
+  expect(notHouseWords('house.yaml', why!)[0]).toContain(`line ${/^line (\d+)/.exec(why!.error!)![1]}`);
+  expect(notHouseWords('house.yaml', why!)[0]).not.toContain(why!.error!);
 });
 
 test('the words name the file and say nothing changed', () => {

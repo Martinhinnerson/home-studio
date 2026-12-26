@@ -180,6 +180,8 @@ try {
   await small.addInitScript(() => localStorage.setItem('home-studio:language', 'sv'));
   const phone = await small.newPage();
   phone.on('pageerror', (e) => errors.push(e.message));
+  const notFound: string[] = [];      // an example has no such files: none is asked for (#709)
+  phone.on('response', (r) => { if (r.status() === 404 && /\/(references|models)\//.test(r.url())) notFound.push(r.url()); });
   await phone.goto(`${server.url}?example=workshop&view=plan`);
   await ready(phone);
   await phone.locator('#tools [data-tool=furniture]').tap();
@@ -193,11 +195,27 @@ try {
   await shot(phone, 'phone-sv-placing');
   const [x, y] = await at(phone, 2.5, 2);
   await phone.touchscreen.tap(x, y);
-  await said(phone, /Modellen kunde inte sparas bredvid huset.*models\/oak-chair\.glb/);
+  await said(phone, /Modellen sparas tills vidare i den här webbläsaren/);
   await ready(phone);
   item = await last(phone);
   assert.equal(item.model, 'models/oak-chair.glb');
   assert.deepEqual((await drawn(phone, item.id)).size, look.size);
+
+  // and it comes back with the draft over the example opened again
+  await phone.waitForFunction(() => new Promise((done) => {
+    const open = indexedDB.open('home-studio');
+    open.onsuccess = () => {
+      const all = open.result.transaction('autosave').objectStore('autosave').getAll();
+      all.onsuccess = () => { open.result.close(); done(all.result.some((d: any) => d.files?.['models/oak-chair.glb'])); };
+    };
+  }));
+  await phone.goto(`${server.url}?example=workshop&view=plan`);
+  await ready(phone);
+  await phone.locator('#draft-offer button.primary').tap();
+  await phone.waitForFunction((id) => (window as any).studio.ed.raw.floors[0].furniture?.some((f: any) => f.id === id), item.id);
+  await ready(phone);
+  assert.deepEqual((await drawn(phone, item.id)).size, look.size);
+  assert.deepEqual(notFound, []);
   assert.deepEqual(errors, []);
   console.log('own-model: ok');
 } finally {

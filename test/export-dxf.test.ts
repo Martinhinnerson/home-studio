@@ -67,7 +67,7 @@ test('a floor as DXF: sections, units, layer table, entities per layer', () => {
   expect(d.count('WINDOWS', 'LINE')).toBe(4);                      // two jambs and two glass lines
   expect(d.count('ROOM-LABELS', 'TEXT')).toBe(2);                  // name and area
   expect(d.sections.ENTITIES.some(([c, v]) => c === 1 && v === 'K\\U+00F6k')).toBe(true);
-  expect(d.sections.ENTITIES.some(([c, v]) => c === 1 && v === '20.0 m\\U+00B2')).toBe(true);
+  expect(d.sections.ENTITIES.some(([c, v]) => c === 1 && v === '18.9 m\\U+00B2')).toBe(true);
   // the layer counts the writer reports are what the reader finds
   for (const [layer, n] of Object.entries(r.layers)) expect(d.real.filter((e) => e.layer === layer).length).toBe(n);
   // every entity is on a layer of the table

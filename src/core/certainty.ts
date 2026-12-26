@@ -16,6 +16,7 @@ import type { HouseDocument, Path } from './document.ts';
 import { defaultOpeningWidth, normalize, uids } from './normalize.ts';
 import type { House } from './spec.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
+import { insideOrNull } from '../geom/room-inside.ts';
 import { angle, at as framed, odd, type Frame } from './rigid.ts';
 import { compareRuns, dropRunMarks, hiddenRuns } from './hidden-certainty.ts';
 import { KEY_QUANTITIES, MARK_KEYS, marksOf, markValue, QUANTITIES, markablePlaces, type CertaintyKind, type Mark } from './certainty-format.ts';
@@ -169,6 +170,16 @@ export function measureElement(raw: any, h: House, el: MarkedElement): Values {
       return { position: centre(v), width: [typeof v.width === 'number' ? v.width : NaN], height: [typeof v.height === 'number' ? v.height : NaN] };
     }
   }
+}
+
+/** measureElement as a person reads it: a room's size and area inside the walls (#712). What a mark protects stays
+ *  what the file stores, the outline. */
+function shownElement(raw: any, h: House, el: MarkedElement): ReturnType<typeof measureElement> {
+  const v = measureElement(raw, h, el);
+  if (el.kind !== 'room') return v;
+  const f = h.floors[el.path[1] as number], room = el.value as any;
+  const inside = f && insideOrNull(f, { rects: Array.isArray(room.rects) ? room.rects : undefined, points: Array.isArray(room.points) ? room.points : undefined } as any);
+  return inside ? { size: [inside.bounds[2] - inside.bounds[0], inside.bounds[3] - inside.bounds[1]], area: [inside.area] } : v;
 }
 
 const ANGLES = new Set(['angle', 'rot']);
@@ -408,7 +419,7 @@ export const LEGEND = 'marks: ✓ confirmed (measured by a person: do not change
 
 /** "len 4.2✓ h 2.5~ t 0.3" for a wall; the main sizes of an opening, floor or item with their marks. */
 export function compactDims(raw: any, h: House, el: MarkedElement): string {
-  const v = measureElement(raw, h, el);
+  const v = shownElement(raw, h, el);
   const n = (q: string, label: string) => v[q]?.length ? `${label} ${v[q].map(r3).join('x')}${MARK_SIGN[markOf(el, q)]}` : '';
   const parts = {
     wall: [n('length', 'len'), n('height', 'h'), n('thickness', 't')],
@@ -437,7 +448,7 @@ export function certaintyReport(raw: any, floor?: string): FloorReport[] {
     if (floor !== undefined && el.floor !== floor) continue;
     const rep = out.get(el.floor) ?? out.set(el.floor, { floor: el.floor, confirmed: 0, guessed: 0, unmarked: 0, guessedKey: [], unmarkedKey: [] }).get(el.floor)!;
     const keys = KEY_QUANTITIES[el.kind] ?? [];
-    const v = keys.length ? measureElement(raw, h, el) : {};
+    const v = keys.length ? shownElement(raw, h, el) : {};
     for (const q of QUANTITIES[el.kind]) {
       const m = markOf(el, q);
       rep[m]++;

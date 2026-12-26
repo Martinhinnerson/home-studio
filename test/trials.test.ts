@@ -55,7 +55,7 @@ describe('design trials (P3)', () => {
     expect(crowded.clearance.new.some((x: string) => x.includes('cabinet'))).toBe(true);
     expect(crowded.collisions.new.some((x: string) => x.includes('closet1') && x.includes('shelf1'))).toBe(true);
     expect(wider.structural.keys).toContain('change main/walls/w-e');
-    expect(wider.area).toBe(28);
+    expect(wider.area).toBe(26.694);          // inside the 0.12 m walls (#712): 6.88 x 3.88
     expect(r.comparison.best.structural).toEqual(['crowded', 'storage']);
     expect(r.comparison.best.storage).toEqual(['storage']);   // the wardrobe (1.2 m3) outweighs the bookcase (0.72 m3)
     expect(r.comparison.best.clearance).not.toContain('crowded');
@@ -68,7 +68,7 @@ describe('design trials (P3)', () => {
     await runTrials(house, 's', rev, LAYOUTS);
     const c = await compareTrialSet(house, 's');
     expect(row(c, 'wider').storage).toEqual(row(c, 'base').storage);
-    expect(row(c, 'storage').area).toBe(24);
+    expect(row(c, 'storage').area).toBe(22.814);   // 5.88 x 3.88
     expect(row(c, 'wider').layoutChanges).toBe(1);   // the room only, no item from another layout
   });
 

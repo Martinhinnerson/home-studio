@@ -1,5 +1,7 @@
 // The editor in Swedish (#405): choose it in Settings, the page reloads, a room by dimensions is added with
-// Swedish words in the tools, the panel and the lesson, and switching back gives the same YAML as English.
+// Swedish words in the tools, the panel and the lesson, and switching back gives the same YAML as English. Then a
+// first visit with a Swedish browser (#701), the words for types (#706), a room without Home Assistant (#707) and a file
+// that cannot be opened (#703).
 // SHOTS=<dir> saves screenshots.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -114,6 +116,52 @@ try {
   await addRoom(phone);
   assert.deepEqual(await cut(phone), [], 'no label is cut off at 375 px');
   await shot(phone, '10-room-phone');
+  // #701: a Swedish browser starts in Swedish with nothing stored, and nothing is stored until the person chooses
+  const fresh = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'sv-SE' });
+  const first = await fresh.newPage();
+  const stored = () => first.evaluate(() => localStorage.getItem('home-studio:language'));
+  await first.goto(String(server.url));
+  await first.locator('#start-lesson').waitFor();
+  assert.equal(await first.locator('html').getAttribute('lang'), 'sv');
+  assert.equal(await text(first, '#new-house'), 'Nytt hus');
+  assert.equal(await stored(), null);
+  await shot(first, '11-first-visit');
+  await first.goto(String(server.url) + '?example=workshop&view=plan');
+  await ready(first);
+  const choose = (ref: Record<string, unknown>) => first.evaluate((r) => { const ed = (window as any).studio.ed; ed.select(ed.selectionFrom(r)); }, ref);
+  // #706: the file's `type: box` reads as a word; #707: no Home Assistant, so the room says nothing about its area
+  await choose({ uid: await first.evaluate(() => (window as any).studio.ed.house.floors[0].furniture[0].uid) });
+  assert.match((await first.locator('#properties').textContent())!, /Typ\s*Låda/);
+  await shot(first, '12-item');
+  await choose({ src: 'main.rooms[0]' });
+  await first.locator('.room-details').waitFor();
+  assert.doesNotMatch(await text(first, '.room-details'), /Home Assistant/);
+  assert.equal(await first.locator('#properties input[placeholder="områdes-id"]').count(), 1, 'the area field is still there');
+  await shot(first, '13-room');
+  // #703: a file that cannot be opened is said in Swedish, stays until closed and keeps the technical line small
+  await first.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['just words'], 'ritning.lhzd'));
+    document.querySelector('#viewport')!.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+  });
+  const told = first.locator('dialog[data-file-problem]');
+  await told.waitFor();
+  await first.waitForTimeout(4000);                  // longer than a toast stays
+  assert.match((await told.textContent())!, /Filen öppnades inte[\s\S]*ritning\.lhzd: Det här är inget Live Home 3D-projekt[\s\S]*spara den igen/);
+  assert.match((await told.locator('p.detail').textContent())!, /zip/);
+  await shot(first, '14-file-refused');
+  await first.setViewportSize({ width: 390, height: 844 });
+  await shot(first, '15-file-refused-phone');
+  await told.locator('[data-ask=cancel]').click();
+  await first.setViewportSize({ width: 1440, height: 900 });
+  // the stored choice wins over the browser's language
+  await language(first, 'en');
+  assert.equal(await stored(), 'en');
+  assert.equal(await first.locator('html').getAttribute('lang'), 'en');
+  await first.reload();
+  await first.waitForFunction(() => (window as any).studio);
+  assert.equal(await first.locator('html').getAttribute('lang'), 'en');
+  await fresh.close();
   console.log('swedish: ok');
 } finally {
   await browser.close();

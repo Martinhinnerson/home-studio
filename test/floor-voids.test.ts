@@ -83,7 +83,8 @@ describe('voids in the format', () => {
   });
   test('the room\'s area leaves the openings out', () => {
     const s = roomsSchedule(parse(HOUSE), h);
-    expect(s.rows.map((r) => [r[1].v, r[2].v])).toEqual([['Living', 48], ['Gallery', 35]]);   // 48 − 12 − 1 upstairs
+    expect(s.rows.map((r) => [r[1].v, r[2].v])).toEqual([['Living', 43.89], ['Gallery', 31.92]]);
+    // inside the 0.3 m walls (#712) 7.7 x 5.7 = 43.89; upstairs less the void's 2.85 x 3.85 inside them and the hatch's 1
   });
 });
 
@@ -140,7 +141,7 @@ describe('void.add, void.set and void.delete', () => {
   test('add reports the opening, the rail and the rooms\' areas; one undo takes it away', () => {
     const r = stage([{ op: 'void.add', floor: 'upper', rect: [3, 4, 0, 0], as: 'v' }, { op: 'void.set', void: '@v', name: 'Over the living room' }], PLAIN);
     expect(r.document.raw().floors[1].voids).toEqual([{ rect: [0, 0, 3, 4], name: 'Over the living room' }]);
-    expect(r.changes[0]).toMatchObject({ op: 'void.add', id: 'upper.voids[0]', kind: 'void', rail: 7, rooms: [{ room: 'gallery', area: 48, open: 12, net: 36 }] });
+    expect(r.changes[0]).toMatchObject({ op: 'void.add', id: 'upper.voids[0]', kind: 'void', rail: 7, rooms: [{ room: 'gallery', area: 43.89, open: 10.9725, net: 32.9175 }] });
     const h = new History();
     h.push(PLAIN);
     const after = r.document.toString();

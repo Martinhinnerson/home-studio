@@ -1,14 +1,17 @@
 // Browser check of the Wishes list (#396): bun test/browser/wishes.ts (installed Chrome or CHROME_PATH).
+// The wishes have a drawer of their own (#713), apart from the task drawer, with and without a development server.
 // A made-up register beside a copy of the small villa: the open wishes show what they are about, a click selects the
 // thing on the plan (or says it is gone); reply, done and undo write the file; a change made meanwhile is not written
 // over; a wish is added for the selected room; Swedish, dark, on a phone. A to-do list of the fake Home Assistant: asked
-// for only with the section open, picked, listed beside the file's wishes and shown on the plan, only todo.get_items.
+// for only with the drawer open, picked, listed beside the file's wishes and shown on the plan, only todo.get_items.
 // A house opened as a folder (handles from the browser's private file system): the same list from the browser, a change
-// made meanwhile kept, a new register; a single file says where wishes can be kept and offers it.
+// made meanwhile kept, a new register; a single file says where wishes can be kept and offers it. While a building design
+// is shown, a thing only the design has gets no wish, and a wish for a thing it lacks says so.
 import { strict as assert } from 'node:assert';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { createAlt } from '../../src/cli/alt.ts';
 import { chromium, serveEditor, track } from './guard.ts';
 import { FAKE_TOKEN, startFakeHa } from '../ha-fake.ts';
 
@@ -30,7 +33,13 @@ const fake = track(startFakeHa(FAKE_TOKEN, { todo: { 'todo.house': { name: 'Hous
   item('u1', 'Black handle on the front door', 'el=door:front-door floor=ground at=1,1,1\nAgent: brass or black?'),
   item('u2', 'More hooks <img src=x onerror="window.__bad=2">'),
 ] } } }));
-const server = serveEditor(() => new Map([['villa', dir]]), 0, true, join(dir, 'tasks'));
+const cottages = join(dir, 'cottages'), plot = join(cottages, 'house.yaml');
+mkdirSync(cottages);
+cpSync(join(import.meta.dir, '../fixtures/buildings/two-cottages.yaml'), plot);
+await createAlt(plot, 'one-big', { building: 'Cottage 1', box: [7, 5], height: 2.6 });
+await createAlt(plot, 'one-bench', { building: 'Cottage 1', ops: [{ op: 'item.add', floor: 'c1', type: 'box', id: 'bench', name: 'Bench', at: [2, 2], size: [1.2, 0.4, 0.45] }] });
+writeFileSync(join(cottages, 'register.json'), JSON.stringify({ version: 1, items: { 'floor:c1:c1-room': { requests: [open('Warmer floor')] } } }));
+const server = serveEditor(() => new Map([['villa', dir], ['cottages', cottages]]), 0, true, join(dir, 'tasks'));
 const plain = serveEditor(() => new Map());
 const errors: string[] = [];
 const browser = await chromium.launch({
@@ -47,15 +56,31 @@ try {
   page.on('console', m => { if (m.type() === 'error' && !/409|503/.test(m.text())) errors.push(m.text()); });
   await page.goto(`${server.url}?example=villa&view=plan`);
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
-  await page.click('#tasks-button');
-  await page.waitForSelector('.wishes summary:text("Wishes (4)")');
-  assert.deepEqual(asked, [], 'Home Assistant is not asked while the section is closed');
-  await page.click('.wishes summary');
+  /** File > Wishes…, as a person opens them. */
+  const openWishes = async () => { await page.click('#file-button'); await page.click('#menu-wishes'); await page.waitForSelector('#wishes-drawer:not(.hidden)'); };
+  await page.waitForSelector('#menu-wishes:not([hidden])', { state: 'attached' });
+  await page.waitForSelector('#tasks-button:not([hidden])');
+  assert.deepEqual(asked, [], 'Home Assistant is not asked while the drawer is closed');
+  await openWishes();
+  await page.waitForSelector('#wishes-title:text("Wishes (4)")');
   await page.waitForSelector('.wish-ha-said:text("Home Assistant is not set up")');
   await page.waitForSelector('.wish');
+  // only the wishes: nothing of the developer's tasks
+  assert.equal(await page.locator('#wishes-drawer :is(.task-form, .task-list, .annotations, #task-title)').count(), 0);
+  assert.equal(await page.locator('#tasks-drawer .wishes').count(), 0);
+  assert.doesNotMatch(await page.textContent('#wishes-drawer') ?? '', /agent(s)\b|Priority|\?example=|Task/);
+  // the task drawer takes its place, with one line that leads back; the count is of tasks, not of wishes
+  await page.click('#tasks-button');
+  await page.waitForSelector('#wishes-drawer.hidden', { state: 'attached' });
+  assert.ok(await page.locator('#tasks-drawer #task-title').isVisible());
+  assert.ok(await page.locator('#tasks-button .task-count').isHidden(), 'four wishes, no tasks');
+  await page.click('#tasks-drawer .task-wishes-link');
+  await page.waitForSelector('#tasks-drawer.hidden', { state: 'attached' });
+  await page.waitForSelector('#wishes-drawer:not(.hidden) .wish');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'wishes-title');
   const rows = page.locator('.wish'), row = (text: string) => rows.filter({ hasText: text });
   const selection = () => page.evaluate(() => { const s = (window as any).studio.ed.selection; return s ? [s.kind, s.src ?? s.uid ?? `${s.wall}#${s.index}`] : null; });
-  assert.equal(await page.textContent('.wishes summary'), 'Wishes (4)');
+  assert.equal(await page.textContent('#wishes-title'), 'Wishes (4)');
   assert.match(await row('glass strip').textContent() ?? '', /Front door · Ground floor · 2026-12-20 10:00/);
   assert.match(await row('darker floor').textContent() ?? '', /(?<!Floor )Kitchen and dining · Ground floor.*Agent: how dark\?/);
   assert.match(await row('onerror').textContent() ?? '', /Not found in the house: door:gone/);
@@ -107,11 +132,14 @@ try {
   if (shots) await page.screenshot({ path: join(shots, 'wishes-desktop.png') });
   assert.equal(await page.evaluate(() => (window as any).studio.ed.history.canUndo), false, 'the house is not edited');
 
-  // File > Wishes… opens the drawer on the list
-  await page.click('#tasks-drawer .task-close');
-  await page.click('#file-button');
-  await page.click('#menu-wishes');
-  await page.waitForSelector('#tasks-drawer:not(.hidden) .wishes[open] .wish');
+  // closed and opened again, by the button and by Escape
+  await page.click('#wishes-drawer .task-close');
+  await page.waitForSelector('#wishes-drawer.hidden', { state: 'attached' });
+  await openWishes();
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#wishes-drawer.hidden', { state: 'attached' });
+  await openWishes();
+  await page.waitForSelector('#wishes-drawer .wish');
 
   // a to-do list of Home Assistant: picked, listed with the others, shown on the plan, read only
   process.env.HA_URL = fake.url; process.env.HA_TOKEN = FAKE_TOKEN;          // the fake on this computer
@@ -122,7 +150,7 @@ try {
   await page.focus('#wish-list-pick');
   await page.selectOption('#wish-list-pick', 'todo.house');
   await page.waitForSelector('.wish-from-ha');
-  assert.equal(await page.textContent('.wishes summary'), 'Wishes (7)');
+  assert.equal(await page.textContent('#wishes-title'), 'Wishes (7)');
   assert.match(await row('Black handle').textContent() ?? '', /Front door · Ground floor · From Home Assistant.*Agent: brass or black\?/);
   assert.match(await row('More hooks').textContent() ?? '', /No place given · From Home Assistant/);
   assert.equal(await page.locator('.wish-from-ha .wish-actions').count(), 0, 'nothing to tick off or answer here');
@@ -154,19 +182,52 @@ try {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.reload();
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
-  await page.waitForSelector('#tasks-drawer:not(.hidden)', { state: 'attached' }).catch(() => {});
-  if (!await page.locator('#tasks-drawer:not(.hidden)').count()) await page.evaluate(() => (document.getElementById('tasks-button') as HTMLButtonElement).click());
-  await page.waitForSelector('.wishes[open] .wish');
+  await page.evaluate(() => (document.getElementById('menu-wishes') as HTMLButtonElement).click());
+  await page.waitForSelector('#wishes-drawer:not(.hidden) .wish');
   await page.waitForSelector('.wish-from-ha:has-text("Från Home Assistant")');
-  assert.match(await page.textContent('.wishes summary') ?? '', /Önskemål \(6\)/);
+  assert.match(await page.textContent('#wishes-title') ?? '', /Önskemål \(6\)/);
   await page.locator('#wish-list-pick').scrollIntoViewIfNeeded();
   if (shots) await page.screenshot({ path: join(shots, 'wishes-ha-phone-sv-dark.png') });
   await row('glass strip').scrollIntoViewIfNeeded();
-  assert.equal(await page.evaluate(() => { const d = document.getElementById('tasks-drawer')!; return d.scrollWidth <= d.clientWidth; }), true);
+  assert.equal(await page.evaluate(() => { const d = document.getElementById('wishes-drawer')!; return d.scrollWidth <= d.clientWidth; }), true);
   if (shots) await page.screenshot({ path: join(shots, 'wishes-phone-sv-dark.png') });
   await row('glass strip').locator('.wish-what').click();
-  await page.waitForSelector('#tasks-drawer.hidden', { state: 'attached' });
+  await page.waitForSelector('#wishes-drawer.hidden', { state: 'attached' });
   assert.equal((await selection())?.[0], 'opening');
+
+  // While a building design is shown (#713): File > Wishes… goes back to the present, as the rest of the File menu does.
+  // With the drawer already open the wishes are still the house's.
+  await page.evaluate(() => { localStorage.setItem('home-studio:language', 'en'); localStorage.setItem('home-studio:theme', 'light'); });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${server.url}?example=cottages&view=plan`);
+  await page.waitForFunction(() => (window as any).studio?.ed.ready);
+  const site = () => page.locator('#floors [data-site]').first().evaluate((e: HTMLElement) => e.click());
+  const section = '#properties details.designs[data-designs="Cottage 1"]';
+  const design = async (key: string) => {
+    await page.evaluate(() => (window as any).studio.ed.select(null));          // the designs are listed with nothing selected
+    await page.waitForSelector(section, { state: 'attached' });
+    // as a person opens it (test/browser/designs.ts): the list is drawn only then, and the panel may draw the section anew
+    if (!await page.$eval(section, (e) => (e as HTMLDetailsElement).open)) await page.$eval(`${section} > summary`, (e) => (e as HTMLElement).click());
+    await page.waitForSelector(`${section} .design-list`, { state: 'attached' });
+    await page.locator(`${section} li[data-design="${key}"] [data-act=show]`).evaluate((e: HTMLElement) => e.click());
+    await page.waitForFunction((key) => { const ed = (window as any).studio.ed; return ed.designs?.shown.get('Cottage 1')?.file === key && ed.ready && !ed.building; }, key);
+  };
+  await site();
+  await design('one-bench');
+  await openWishes();
+  await page.waitForFunction(() => !(window as any).studio.ed.designs);
+  await page.waitForSelector('.wish-what:has-text("Warmer floor")');
+  await design('one-bench');                     // the drawer stays open
+  // the design gives what it adds an id of its own
+  assert.equal(await page.evaluate(() => { const ed = (window as any).studio.ed, uid = 'cottage-1-bench'; ed.select({ kind: 'item', uid, path: ['floors', 1, 'furniture', 0], label: 'Bench' }); return !!ed.doc.findItem(uid); }), true);
+  await page.waitForSelector('.wish-hint:has-text("This is only in the design shown")');
+  assert.ok(await page.locator('.wish-add').isHidden());
+  await design('one-big');
+  await page.waitForSelector('.wish.gone small:has-text("not in the design shown")');
+  await page.click('.wish-what:has-text("Warmer floor")');
+  await page.waitForSelector('.wish-message:has-text("Go back to the present")');
+  await page.evaluate(() => (window as any).studio.ed.leaveDesigns());
+  await page.waitForSelector('.wish:not(.gone) .wish-what:has-text("Warmer floor")');
   // A house opened in the browser, with no server's help. The folders are real handles of the browser's private file
   // system; the pickers hand one out by name.
   const own = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
@@ -210,13 +271,12 @@ try {
     const was = await own.evaluate((n) => { sessionStorage.setItem('pick', n); return (window as any).studio.ed.session as number; }, name);
     await own.evaluate(() => (document.getElementById('open-folder') as HTMLButtonElement).click());
     await own.waitForFunction((w) => { const ed = (window as any).studio.ed; return ed.ready && ed.session !== w && ed.source?.dir; }, was);
-    if (!await own.locator('#tasks-drawer:not(.hidden)').count()) await own.click('#tasks-button');
+    if (!await own.locator('#wishes-drawer:not(.hidden)').count()) await own.evaluate(() => (document.getElementById('menu-wishes') as HTMLButtonElement).click());
   };
   const list = own.locator('.wish'), one = (text: string) => list.filter({ hasText: text });
   const count = (n: number) => own.waitForFunction((n) => document.querySelectorAll('.wish').length === n, n);
 
   await openFolder('Villa.hstudio');
-  await own.click('.wishes summary');
   await own.waitForSelector('.wish-where:text("Kept in private/register.json")');
   await count(1);
   await one('Folder wish').locator('button:text("Reply")').click();
@@ -277,12 +337,12 @@ try {
   assert.ok(await own.locator('.wish-ways button:text("Open house folder…")').isVisible());
   assert.ok(await own.locator('.wish-add').isHidden());
   // the instructions for agents say it too, and ask the server nothing about a house that it does not have
-  await own.waitForSelector('.annotation-list:has-text("saved beside a served house")');
+  await own.waitForSelector('.annotation-list:has-text("saved beside a served house")', { state: 'attached' });
   assert.equal(await own.locator('.annotations .task-message').textContent(), '');
   if (shots) await own.screenshot({ path: join(shots, 'wishes-single-file.png') });
   await own.setViewportSize({ width: 390, height: 780 });
   await own.locator('.wish-ways').scrollIntoViewIfNeeded();
-  assert.equal(await own.evaluate(() => { const d = document.getElementById('tasks-drawer')!; return d.scrollWidth <= d.clientWidth; }), true);
+  assert.equal(await own.evaluate(() => { const d = document.getElementById('wishes-drawer')!; return d.scrollWidth <= d.clientWidth; }), true);
   if (shots) await own.screenshot({ path: join(shots, 'wishes-single-file-phone.png') });
   await own.setViewportSize({ width: 1280, height: 800 });
   await own.evaluate(() => sessionStorage.setItem('pick', 'Homes'));
@@ -306,13 +366,13 @@ try {
   await own.click('#file-button');
   await own.click('#menu-wishes');
   await own.waitForSelector('.wish-what:has-text("Online wish")');
-  assert.equal(await own.locator('#task-title').count(), 0, 'no task form');
+  assert.equal(await own.locator('#task-title, #tasks-drawer').count(), 0, 'no task drawer');
   if (shots) await own.screenshot({ path: join(shots, 'wishes-online.png') });
   await one('Online wish').locator('button:text("Done")').click();
   await count(0);
   assert.equal((await theirs()).items['door:front-door'].requests[0].status, 'done');
   await own.keyboard.press('Escape');
-  await own.waitForSelector('#tasks-drawer.hidden', { state: 'attached' });
+  await own.waitForSelector('#wishes-drawer.hidden', { state: 'attached' });
   assert.deepEqual(errors, []);
   console.log('wishes: ok');
 } finally {

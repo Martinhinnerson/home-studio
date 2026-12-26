@@ -60,11 +60,11 @@ test('default house exposes nothing; the block is validated and round-trips', ()
 
 test('area and volume of a known room; volume uses the floor height', () => {
   const l = derive(HOUSE);
-  expect(get(l, 'room:ground/hall:area')).toMatchObject({ state: 20, unit_of_measurement: 'm²', device_class: 'area', domain: 'sensor' });
-  expect(get(l, 'room:ground/hall:volume').state).toBe(48);          // 20 m² x 2.4 m, not the 2.5 default
+  expect(get(l, 'room:ground/hall:area')).toMatchObject({ state: 18.93, unit_of_measurement: 'm²', device_class: 'area', domain: 'sensor' });
+  expect(get(l, 'room:ground/hall:volume').state).toBe(45.44);       // 3.88 x 4.88 inside the walls x 2.4 m, not the 2.5 default
   expect(get(l, 'room:ground/hall:ceiling_height').state).toBe(2.4);
-  expect(get(l, 'house:floor_area').state).toBe(40);
-  expect(get(l, 'floor:ground:area').state).toBe(40);
+  expect(get(l, 'house:floor_area').state).toBe(37.87);
+  expect(get(l, 'floor:ground:area').state).toBe(37.87);
 });
 
 test('unique_ids stay put over a room rename and a wall move; values follow the wall', () => {
@@ -73,7 +73,7 @@ test('unique_ids stay put over a room rename and a wall move; values follow the 
   expect(ids(renamed)).toEqual(ids(a));
   expect(ids(moved)).toEqual(ids(a));
   expect(get(renamed, 'room:ground/hall:area').name).toBe('Entrance area');
-  expect(get(moved, 'room:ground/hall:area').state).toBe(25);
+  expect(get(moved, 'room:ground/hall:area').state).toBe(23.81);
   expect(a.every((e) => !/hall/i.test(e.unique_id.replace('ground/hall', '')))).toBe(true);
 });
 
@@ -114,7 +114,7 @@ test('provenance shows the deployed revision after a publish, and unpublished be
   // the shipped file is the deterministic draft payload, tied to the build
   const shipped = JSON.parse(new TextDecoder().decode(d.files.get('derived-entities.json')!));
   expect(shipped).toMatchObject({ schema: 'home-studio/derived-entities', version: 1, revision: m.buildId });
-  expect(shipped.entities.find((e: any) => e.unique_id === 'home_studio:room:ground/hall:area').state).toBe(20);
+  expect(shipped.entities.find((e: any) => e.unique_id === 'home_studio:room:ground/hall:area').state).toBe(18.93);
   expect(shipped.entities.find((e: any) => e.unique_id === 'home_studio:house:open_windows').state).toBeNull();
   // CLI reads the deployed revision from a local target
   const out: string[] = [];

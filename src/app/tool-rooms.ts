@@ -6,6 +6,8 @@
 // along (room.move-side); the rest reshape only this room (room.reshape). The change is previewed from a
 // dry run of the command that commits.
 import { displayUnits, pairText, showArea, showLength } from '../core/display-units.ts';
+import { insideOrNull } from '../geom/room-inside.ts';
+import type { Floor } from '../core/spec.ts';
 import { materialField } from './materials-library.ts';
 import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
@@ -24,7 +26,7 @@ import { wallShape, dist, project, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { dryRun } from './tool-dry.ts';
 import {
-  dragHandle, insideShape, pickHandle, polygonArea, removeVertex, roomChanges, roomDragCommand, roomShape, shapeArea, shapeCommand, shapeHandles, shapeRings,
+  dragHandle, floorArea, insideShape, pickHandle, polygonArea, removeVertex, roomChanges, roomDragCommand, roomShape, shapeArea, shapeCommand, shapeHandles, shapeRings,
   type Handle, type RoomShape,
 } from './tool-logic.ts';
 import { ERROR, OK } from './tool-overlay.ts';
@@ -167,7 +169,7 @@ export class RoomTool extends Tool {
   private showOutline(pts: P[]): void {
     let color = DRAW, text: string | null = null;
     if (pts.length >= 3) {
-      try { text = m2(roomOutline(pts).area); } catch (e) { color = ERROR; text = (e as Error).message; }
+      try { const drawn = roomOutline(pts).area, floor = this.ed.house?.floors[this.vp.floor]; text = m2((floor && insideOrNull(floor, { points: pts })?.area) || drawn); } catch (e) { color = ERROR; text = (e as Error).message; }
     }
     this.ov.set('room-draft', polyline(pts.map((p) => this.at3(p)), color, pts.length >= 3));
     this.ov.tag('room-draft-area', text, this.at3(pts[pts.length - 1], 0.1), color === ERROR ? 'error' : 'plain');
@@ -197,7 +199,7 @@ export class RoomTool extends Tool {
     if (e.status === 'enclosed' && e.boundary) {
       const pts = centreOutline(e);
       this.ov.set('room-find', this.ring(pts, OK));
-      this.ov.tag('room-find-tag', t('{n} (clear {n2}) · click to add', { n: m2(polygonArea(pts)), n2: m2(e.area ?? 0) }), this.at3(p, 0.1), 'ok');
+      this.ov.tag('room-find-tag', t('{n} · click to add', { n: m2(e.area ?? polygonArea(pts)) }), this.at3(p, 0.1), 'ok');
       this.ov.note(null);
     } else if (e.status === 'leak') {
       const g = new THREE.Group();
@@ -259,7 +261,12 @@ export class RoomTool extends Tool {
     // too small may still grow: only what is in the way is said while dragging
     const small = x1 - x0 < 0.8 || y1 - y0 < 0.8;
     this.ov.note(plan && !plan.ok && !small ? plan.message : null, 'error');
-    this.ov.tag('room-draft-area', `${pairText(x1 - x0, y1 - y0)} · ${m2((x1 - x0) * (y1 - y0))}`, mid, 'dim');
+    // the sides as drawn, the area as the room will read: inside the walls it gets (#712)
+    const floor = this.ed.house?.floors[this.vp.floor], added = (plan?.ok ? plan.plan.segments : []).map((w) => ({
+      rect: [Math.min(w.from[0], w.to[0]) - w.thickness / 2, Math.min(w.from[1], w.to[1]) - w.thickness / 2, Math.max(w.from[0], w.to[0]) + w.thickness / 2, Math.max(w.from[1], w.to[1]) + w.thickness / 2],
+    }) as Floor['walls'][number]);
+    const inside = floor && insideOrNull({ ...floor, walls: [...floor.walls, ...added] }, { rects: [[x0, y0, x1, y1]] })?.area;
+    this.ov.tag('room-draft-area', `${pairText(x1 - x0, y1 - y0)} · ${m2(inside || (x1 - x0) * (y1 - y0))}`, mid, 'dim');
   }
 
   /** The dragged outline at once; then what the command would really do (a dry run): this room, the
@@ -286,13 +293,15 @@ export class RoomTool extends Tool {
       if (!r.ok) { this.ov.tag('room-drag-area', this.ov.tagText('room-drag-area'), this.at3(to, 0.1), 'error'); return; }
       const fi = this.vp.floor, before = this.ed.raw.floors[fi].rooms ?? [], raw = r.doc.raw() as any;
       const after = raw.floors[fi].rooms ?? [];
+      const built = r.doc.house().floors[fi];
       const own = roomShape(after.find((x: any) => String(x?.key) === d.room.key));
-      if (own) this.drawDragged(d, own, to);
+      if (own) this.drawDragged(d, own, to, built);
       const others = roomChanges(before, after, (r.changes[0].rooms ?? []).filter((k: string) => k !== d.room.key));
       const rooms = new THREE.Group(), walls = new THREE.Group();
       for (const o of others) {
         for (const ring of o.rings) rooms.add(this.ring(ring, OK));
-        this.ov.tag(`room-drag-room-${o.key}`, `${m2(o.from)} → ${m2(o.to)}`, this.at3(o.at, 0.1), 'plain');
+        const [from, to2] = [floorArea(this.ed.house?.floors[fi], before, o.key) ?? o.from, floorArea(built, after, o.key) ?? o.to];
+        this.ov.tag(`room-drag-room-${o.key}`, `${m2(from)} → ${m2(to2)}`, this.at3(o.at, 0.1), 'plain');
       }
       const moving: string[] = r.changes[0].walls ?? [];
       for (const w of floorWalls(raw, fi)) if (moving.includes(w.src)) walls.add(prismEdges(wallShape(w, w.thickness + 0.02), this.fz, this.fz + 0.06, OK));
@@ -302,8 +311,10 @@ export class RoomTool extends Tool {
   }
 
   /** The selected room's outline as it was and as dragged, with its area. */
-  private drawDragged(d: HandleDrag, shape: RoomShape, at: P): void {
-    const a0 = shapeArea(d.room.shape), a1 = shapeArea(shape), delta = a1 - a0;
+  private drawDragged(d: HandleDrag, shape: RoomShape, at: P, after?: Floor): void {
+    // inside the walls (#712); until the change has been tried, against the walls as they are
+    const floor = this.ed.house?.floors[this.vp.floor], area = (f: Floor | undefined, s: RoomShape) => (f && insideOrNull(f, s)?.area) ?? shapeArea(s);
+    const a0 = area(floor, d.room.shape), a1 = area(after ?? floor, shape), delta = a1 - a0;
     const g = new THREE.Group();
     for (const ring of shapeRings(d.room.shape)) g.add(this.ring(ring, '#9aa5ad', 0.02));
     for (const ring of shapeRings(shape)) g.add(this.ring(ring, ACCENT, 0.05));      // above the neighbours' shared edges

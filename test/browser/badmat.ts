@@ -41,7 +41,13 @@ try {
     ed.load(ed.doc.toString().replace('type: box, name: Shelf', 'type: no_such_type, name: Shelf'), null);
   });
   await page.waitForFunction(() => (window as any).studio.ed.error);
-  assert.match(await page.locator('#toast').innerText(), /Could not build this house: .*no_such_type/);
+  const told = page.locator('dialog[data-file-problem]');
+  await told.waitFor();
+  assert.match(await told.innerText(), /The house could not be built[\s\S]*mistake[\s\S]*Correct it/);
+  assert.match(await told.locator('p.detail').innerText(), /no_such_type/);
+  // the line that stays by the tool says it in the editor's words too, the parser's own in its tooltip
+  assert.match(await page.locator('#hint').innerText(), /has a mistake in it/);
+  assert.match((await page.locator('#hint').getAttribute('title'))!, /no_such_type/);
   await shot('03-other-failure-message.png');
   assert.deepEqual(errors, []);
   console.log('Bad material passed');

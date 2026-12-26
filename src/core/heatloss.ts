@@ -15,6 +15,7 @@
 import type { BuildupLayer, Floor, House, P2, Rect, Room, Thermal } from './spec.ts';
 import { HEAT_DEFAULTS, uValue, type ElementKind, type HeatSettings, type UResult } from './heat-spec.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
+import { roomInside } from '../geom/room-inside.ts';
 import { nearestOnSeg, wallSegment, type WallSeg } from '../geom/wall-graph.ts';
 import { arcFrame } from '../geom/arc.ts';
 import { baseSlabRects } from '../geom/base-slab.ts';
@@ -55,7 +56,7 @@ export interface RoomHeat {
   name: string;
   indoor: number;
   deltaT: number;
-  area: number;            // floor area, m²
+  area: number;            // floor area inside the walls, m² (#712)
   volume: number;          // m³
   ach: number;
   elements: HeatElement[];
@@ -329,9 +330,10 @@ export function heatLoss(house: House, opts: HeatOptions = {}): HeatEstimate {
     const transmission = elements.reduce((acc, e) => acc + e.u * e.area * e.factor, 0) * dT;
     const ventilation = hv * dT;
     const watts = transmission + ventilation;
-    rooms.push({ ref: info.ref, floor: f.id, key: room.key, name: room.name || room.key, indoor, deltaT: r1(dT), area: r2(g.area), volume: r2(volume), ach,
+    const floorArea = roomInside(f, room).area;   // what a person reads; the surfaces and volume above keep the outline
+    rooms.push({ ref: info.ref, floor: f.id, key: room.key, name: room.name || room.key, indoor, deltaT: r1(dT), area: r2(floorArea), volume: r2(volume), ach,
       elements, h: r2(elements.reduce((acc, e) => acc + e.u * e.area * e.factor, 0) + hv), transmission: Math.round(transmission), ventilation: Math.round(ventilation),
-      watts: Math.round(watts), perArea: g.area > 0 ? r1(watts / g.area) : 0, ...(room.temperature ? { temperature: room.temperature } : {}),
+      watts: Math.round(watts), perArea: floorArea > 0 ? r1(watts / floorArea) : 0, ...(room.temperature ? { temperature: room.temperature } : {}),
       ...(neighbour > 1e-3 ? { neighbourCeiling: r2(neighbour) } : {}),
       ...(neighbourUnder > 1e-3 ? { neighbourFloor: r2(neighbourUnder) } : {}) });
   }

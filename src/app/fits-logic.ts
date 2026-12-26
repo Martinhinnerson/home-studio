@@ -16,6 +16,7 @@ import { openPassages } from '../geom/spatial.ts';
 import { wallFrame } from '../geom/openings.ts';
 import { wallId } from '../geom/wall-graph.ts';
 import { t, tn } from './i18n.ts';
+import { itemWord } from './words.ts';
 
 /** The core's default walking space (checkIsland without `clearance`); the unit test holds the two together. */
 export const DEFAULT_WALKING = 1.1;
@@ -29,12 +30,7 @@ export const cm = (v: number): string => `${Math.round(v * 100)} cm`;
 
 export interface Thing { name: string; polys: Poly[]; uid?: string }
 
-export function typeName(type: string): string {
-  const c = CATALOGUE.find((x) => x.type === type);
-  if (c) return t(c.name);
-  const s = type.replaceAll('_', ' ');
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
+export const typeName = itemWord;
 
 /** Everything on a floor the core can name as being in the way, by the ids it uses: a plain name and its outline. */
 export function things(house: House, floorId: string): Map<string, Thing> {

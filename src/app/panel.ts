@@ -27,6 +27,8 @@ import { arrangeSections, groupOfTitle, inGroup } from './panel-sections.ts';
 import { multiSections, type Target } from './panel-multi.ts';
 import { lookSection } from './look-chooser.ts';
 import { lampLightSection } from './panel-lighting.ts';
+import { showsHaArea } from './ha-line.ts';
+import { itemWord } from './words.ts';
 // The properties panel: the selected entry's keys from the house file, editable in place (numbers,
 // lists of numbers, materials as a picker of library ids and colours, true/false, text). With
 // nothing selected: the current floor's settings, adding an item or a floor.
@@ -259,7 +261,7 @@ export class Panel {
     if (room) {
       this.el.append(h('div', { class: 'room-details' },
         h('strong', {}, room.measured),
-        h('span', {}, t('Home Assistant area · ') + (room.haArea || t('Unassigned')))));
+        ...(showsHaArea(ed.raw, () => this.render()) ? [h('span', {}, t('Home Assistant area · ') + (room.haArea || t('Unassigned')))] : [])));
       if (room.error) this.el.append(h('div', { class: 'err' }, room.error));
     }
     const obj = value && typeof value === 'object' && !Array.isArray(value) ? value : null;
@@ -481,7 +483,7 @@ export class Panel {
       add(t('Measurements'),
         this.row(t('Area'), h('span', {}, summary.measured)),
         'opened' in summary && summary.opened ? h('small', { class: 'room-open' }, summary.opened) : null,
-        this.row(t('Boundary length'), h('span', { title: t('Geometric perimeter including door spans; not installed trim quantity') }, summary.perimeter)),
+        this.row(t('Boundary length'), h('span', { title: t('Along the inside of the walls, including door spans; not installed trim quantity') }, summary.perimeter)),
         h('small', {}, t('Includes door spans; not installed trim.')));
       add(t('Finish|surface'), this.inheritMat(t('Floor|surface'), 'floor', this.targets(s, 'floor'), 'none'));
       add(t('Home Assistant'),
@@ -507,7 +509,7 @@ export class Panel {
         mat: (...a) => this.mat(...a), seg: (...a) => this.seg(...a), set: (...a) => this.set(...a) }, s, v);
     }
     if (s.kind === 'item') {
-      add(t('Item'), this.row(t('Name'), this.text([...p, 'name'], v.name, String(v.type ?? ''))), this.row(t('Type'), h('span', { class: 'ro' }, String(v.type ?? '—'))));
+      add(t('Item'), this.row(t('Name'), this.text([...p, 'name'], v.name, v.type ? itemWord(String(v.type)) : '')), this.row(t('Type'), h('span', { class: 'ro' }, v.type ? itemWord(String(v.type)) : '—')));
       const look = lookSection(ed, s, v, () => this.render());      // a lamp drawn as a model (#493)
       if (look) this.el.append(inGroup(look, 'appearance'));
       const pos = this.el.appendChild(h('div', { class: 'sec' }, h('h4', {}, t('Position'))));

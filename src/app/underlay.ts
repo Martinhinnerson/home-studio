@@ -109,6 +109,7 @@ export class UnderlayTool extends Tool {
   constructor(ed: Editor, private redraw: () => void, private showPlan: () => void, private refresh: () => void = () => {}) {
     super(ed);
     ed.on?.((what) => {
+      if (what === 'status') this.sayHeld();
       if (what !== 'doc') return;
       // points picked on the picture as it lay mean nothing once the house has changed (undo, another edit)
       if (this.mode === 'lineup' && this.pts.length) { this.pts = []; this.showPoints(); this.redraw(); }
@@ -317,18 +318,30 @@ export class UnderlayTool extends Tool {
       if (!this.mode) el.append(row);
     }
     const held = u && this.ed.source?.held?.[u.image];
-    const message = u && held ? heldMessage(u.image, held)
+    const message = u && held ? this.heldNote(u.image)
       : u && this.ed.source && this.cache.get(this.ed.source.readFile)?.get(u.image) === 'missing'
         ? t('Image missing: {image}. The calibration is kept: put the file back and reopen the house, or choose Replace image.', { image: u.image }) : this.note;
     if (message) {
       const s = document.createElement('span');
-      s.className = 'underlay-note';
+      s.className = held ? 'underlay-note held' : 'underlay-note';
       s.setAttribute('role', 'status');
       s.textContent = message;
       el.append(s);
     }
     this.refresh();
     this.vp.resize();        // the bar may have changed height
+  }
+
+  private heldNote(image: string): string { return heldMessage('picture', this.ed.drafts.keeps(image)); }
+
+  /** The draft was written, or could not be: the note about a held picture says which (#709). */
+  private sayHeld(): void {
+    const note = document.querySelector('.underlay-options .underlay-note'), image = this.underlay?.image;
+    if (!note || !image || !this.ed.source?.held?.[image]) return;
+    const text = this.heldNote(image);
+    if (note.textContent === text) return;
+    note.textContent = text;
+    this.vp.resize();
   }
 
   private step(...children: HTMLElement[]): HTMLElement {
@@ -523,8 +536,8 @@ export class UnderlayTool extends Tool {
       Object.assign(fields, { at: [(x0 + x1) / 2, (y0 + y1) / 2], width: Math.max(10, x1 - x0 + 2) });
     }
     this.note = stored.written ? t('Image kept as {path}. Save the house to keep its placement.', { path: stored.path }) : '';
-    if (!stored.written) this.ed.toast(heldMessage(stored.path, fileName));
     this.set(fields);
+    if (!stored.written) void this.ed.drafts.flush();      // at once: the note waits to hear that it is kept
   }
 
   private remember(source: Source, file: string, bytes: Uint8Array): void {

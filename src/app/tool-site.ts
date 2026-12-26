@@ -24,6 +24,7 @@ import { WidthHandles } from './tool-path-width.ts';
 import { hasTerrain, suggestRetaining } from './tool-retaining.ts';
 import * as THREE from 'three';
 import { t } from './i18n.ts';
+import { featureWord } from './words.ts';
 import { inBrackets } from './shortcuts.ts';
 
 export type SiteKind = 'paths' | 'fences' | 'areas';
@@ -37,9 +38,6 @@ const KINDS: Record<SiteKind, { types: string[]; hint: string }> = {
     hint: t('Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. Select an area{key} to drag its corners with this tool; Alt-click a corner removes it, Alt-click an edge adds one. Shift: along an axis, Alt: no snapping.') },
 };
 
-/** #92: the chips' names for the types (the file's type names where they read well). */
-const TYPE_LABEL: Record<string, string> = { water: t('Pond'), wall: t('Garden wall'), kerb: t('Kerb'), edging: t('Edging') };
-const typeLabel = (k: string) => TYPE_LABEL[k] ?? t(k.charAt(0).toUpperCase() + k.slice(1));
 
 /** #92: how the Areas tool draws an outline: click corners, drag a rectangle, or sketch it freehand. */
 export type DrawMode = 'points' | 'rect' | 'freehand';
@@ -133,7 +131,7 @@ export class SiteTool extends Tool {
     const types = KINDS[this.kind].types, noun = this.kind === 'areas' ? t('Area') : this.kind === 'paths' ? t('Path') : t('Line');
     const bar = optionBar(el);
     const chips = bar.chips({ id: 'site-types', label: t('{noun} type', { noun }), scroll: true, native: { id: 'site-type', label: t('type') },
-      options: types.map((t) => ({ value: t, label: typeLabel(t) })), value: this.type,
+      options: types.map((t) => ({ value: t, label: featureWord(t) })), value: this.type,
       onPick: (t) => { const f = this.target(); if (f) return void this.retype(f, t); this.type = t; this.width = ''; width.set(''); this.steps = ''; steps.input.value = ''; sync(); } });
     if (this.kind !== 'areas' && this.mode === 'rect') this.mode = 'points';
     const modes = bar.chips({ id: 'site-mode', label: t('Draw'), value: this.mode,
@@ -146,7 +144,7 @@ export class SiteTool extends Tool {
     // #193: width presets as chips (path 0.8/1.2/1.5 m, driveway 3 m, road 5 m) beside a custom field
     const effective = () => parseFloat(this.width) || (this.def.width ?? 0);
     const presetRows = Object.entries(WIDTH_PRESETS).map(([k, ws]) => {
-      const row = bar.chips({ id: `site-width-${k}`, label: t('{type} width', { type: typeLabel(k) }), value: '',
+      const row = bar.chips({ id: `site-width-${k}`, label: t('{type} width', { type: featureWord(k) }), value: '',
         options: ws.map((w) => ({ value: String(w), label: showLength(w, (m) => `${m} m`), title: displayUnits() === 'm' ? t('{w} m wide', { w }) : '' })),
         onPick: (v) => { this.width = v; width.set(v); sync(); } });
       return { type: k, row };
@@ -560,7 +558,7 @@ export class SiteTool extends Tool {
   /** Make the draft a feature: one step of undo. */
   private finish(): void {
     if (this.pts.length < this.minPoints) {
-      if (this.pts.length) this.ov.note(t('A {type} needs at least {n} points.', { type: typeLabel(this.type).toLowerCase(), n: this.minPoints }), 'warning', 3000);
+      if (this.pts.length) this.ov.note(t('A {type} needs at least {n} points.', { type: featureWord(this.type).toLowerCase(), n: this.minPoints }), 'warning', 3000);
       return;
     }
     const entry: Record<string, unknown> = { op: 'feature.add', type: this.type, points: this.pts.map((p) => [p[0], p[1]]) };
@@ -584,7 +582,7 @@ export class SiteTool extends Tool {
 
   private removePoint(f: Picked, i: number): void {
     const min = this.isLineOf(f) ? 2 : 3;
-    if (f.points.length <= min) return this.ov.note(t('A {type} keeps at least {n} points. Delete the feature instead.', { type: typeLabel(String(f.raw.type)).toLowerCase(), n: min }), 'warning', 3000);
+    if (f.points.length <= min) return this.ov.note(t('A {type} keeps at least {n} points. Delete the feature instead.', { type: featureWord(String(f.raw.type)).toLowerCase(), n: min }), 'warning', 3000);
     this.run({ op: 'feature.set', feature: `site.features[${f.index}]`, points: f.points.filter((_, k) => k !== i) });
   }
 

@@ -247,7 +247,8 @@ try {
     await h.tool('rooms');
     await h.hover(3, 2);
     const found = await h.ov('rooms');
-    assert.match(found.tags['room-find-tag'] ?? '', /24\.00 m² .*click to add/, JSON.stringify(found));
+    // inside the 0.12 m walls (#712): 5.88 x 3.88 = 22.81 m² of the 6 x 4 outline
+    assert.match(found.tags['room-find-tag'] ?? '', /22\.81 m² .*click to add/, JSON.stringify(found));
     await h.click(3, 2);
     await h.ready();
     assert.deepEqual(await h.raw('floors.1.rooms.0.rects'), [[0, 0, 6, 4]]);
@@ -255,7 +256,8 @@ try {
     // R05: drag the east edge 1 m out (a rect stays a rect), with the area change previewed
     await h.drag([6, 2], [7, 2], { check: async () => {
       const o = await h.ov('rooms');
-      assert.match(o.tags['room-drag-area'] ?? '', /24\.00 m² → 28\.00 m² \(\+4\.00\)/, JSON.stringify(o));
+      // 6.88 x 3.88 inside with the wall 1 m further out
+      assert.match(o.tags['room-drag-area'] ?? '', /22\.81 m² → 26\.69 m² \(\+3\.88\)/, JSON.stringify(o));
       await h.shot('room-handle');
     } });
     await h.ready();

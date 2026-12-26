@@ -23,7 +23,7 @@ import { instanceInfo } from '../core/inventory.ts';
 import { exportFilter, type ObjectRecord, type Records } from '../core/records.ts';
 import type { Renovation } from '../core/renovation.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
-import { roomFloorArea } from '../geom/stairwell.ts';
+import { insideOrNull } from '../geom/room-inside.ts';
 import { Materials } from '../geom/materials.ts';
 import { drawingSet } from './drawing-set.ts';
 import { sheetSet } from './sheets.ts';
@@ -167,8 +167,8 @@ export function handbook(input: HandbookInput): Handbook {
   const geo = raw?.site?.geo ?? (raw?.site?.latitude != null ? { lat: raw.site.latitude, lon: raw.site.longitude } : null);
   // rooms with a void or hatch in their floor (#475): the areas here are what is left, said as the inspector does
   const opened = h.floors.flatMap((f) => f.rooms.flatMap((room) => {
-    const a = roomFloorArea(f, room);
-    return a.open > 0.005 ? [say('{where}: {area} outline, less {open} open (voids and hatches).', { where: `${floorTitle(f)}, ${room.name || room.key}`, area: showArea(a.area), open: showArea(a.open) })] : [];
+    const a = insideOrNull(f, room);
+    return a && a.open > 0.005 ? [say('{where}: {area} inside the walls, less {open} open (voids and hatches).', { where: `${floorTitle(f)}, ${room.name || room.key}`, area: showArea(a.area), open: showArea(a.open) })] : [];
   }));
   const cover: Fact[] = [
     ...(input.address ? [{ label: say('Address'), value: val(input.address, ['location']) }] : []),

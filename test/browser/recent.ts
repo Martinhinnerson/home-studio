@@ -123,7 +123,12 @@ try {
 
   // a newer manifest says so and leaves the open house alone
   await openFolder(page, 'newer');
-  await page.waitForFunction(() => /newer Home Studio/.test(document.querySelector('#toast')?.textContent ?? ''));
+  const told = page.locator('dialog[data-file-problem]');
+  await told.waitFor();
+  assert.match(await told.innerText(), /The file was not opened[\s\S]*newer was made with a newer Home Studio/);
+  assert.equal(await told.locator('p.detail').count(), 0, 'it is said in the sentence itself');
+  await told.locator('[data-ask=cancel]').click();
+  await told.waitFor({ state: 'detached' });
   assert.equal(await ed(page, (e) => e.source.label), 'Summer cottage');
 
   // a plain folder works as before

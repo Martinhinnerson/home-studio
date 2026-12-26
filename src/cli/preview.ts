@@ -298,7 +298,7 @@ export async function runPreview(args: string[], emit: (summary: object) => void
     signal?.addEventListener('abort', close, { once: true });
     /** A page with the house loaded and framed, ready to be drawn. */
     const open = async (flat: boolean) => {
-      const page = await browser.newPage({ viewport: { width, height } });
+      const page = await browser.newPage({ viewport: { width, height }, locale: 'en-US' });
       // the ID map's page: a canvas without antialiasing, which only the context's creation can say
       if (flat) await page.addInitScript(() => {
         const get = HTMLCanvasElement.prototype.getContext as any;

@@ -120,7 +120,10 @@ for (const name of ['small-villa', 'bungalow', 'features']) {
       for (const b of builds) {
         const theirsBim = ref.building[b.key];
         const { stairs: s1, ...a } = b.bim as any;
-        const { stairs: s2, ...c } = theirsBim;
+        const { stairs: s2, ...c } = structuredClone(theirsBim);
+        // Blender measured the 1.9 m headroom area to the room's outline (4.00 m of the 3.90 m strip: 15.6). It is inside
+        // the walls now (#712): 3.79 m wide, 76 cells of 5 cm = 3.80 m, times 3.90 m = 14.82.
+        if (name === 'features') for (const r of c.rooms) if (r.area_190 === 15.6) r.area_190 = 14.82;
         expect(near(a, c, 1e-4) ? a : [a, c]).toEqual(a);
         // run.py reads the stairs through matrix_world, which Blender only updates when something
         // makes it evaluate the scene: in the features house nothing does, so its basement's treads

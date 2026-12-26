@@ -6,6 +6,7 @@ import { showArea, showLength } from '../core/display-units.ts';
 import { HouseDocument } from '../core/document.ts';
 import type { House, P2 } from '../core/spec.ts';
 import { outlineProblem, signedArea } from '../geom/setbacks.ts';
+import { swapped, type CsvRead } from '../io/outline-csv.ts';
 import { gapToPlot, localCorners, outlineSystem, parcelHint, placeProblem, writeImportedParcel } from '../io/parcel-import.ts';
 import { detectUnits, fromSpec, importParcel, inSurvey, MAX_RESIDUAL, parseOutlines, residualsOf, type FileOutline, type Registration, type Units } from '../io/registration.ts';
 import { askCareful } from './ask-dialog.ts';
@@ -20,7 +21,7 @@ import { sideText } from './tool-parcel.ts';
 const MAX_BYTES = 5_000_000, MAX_CORNERS = 2000, MAX_PARCELS = 500;
 
 const refuse = (why: string) => void askCareful(t('The file was not brought in'), [why, t('Nothing in the house has changed.')], null);
-const takes = () => t('Choose a GeoJSON file, or a CSV or text file with one corner on each row: x, y.');
+const takes = () => t('Choose a GeoJSON file, or a CSV or text file with one corner on each row: x, y, or a header row that names north and east.');
 
 /** The outlines of a file, or in plain words why there are none. */
 export function readOutlines(name: string, text: string): FileOutline[] | string {
@@ -63,7 +64,7 @@ const problemText = (p: 'degrees' | 'unregistered'): string =>
 
 /** `named`: the coordinate system the file names. `was`: the parcel and the system chosen before the survey points were
  *  entered. */
-function preview(ed: Editor, fileName: string, file: FileOutline[], named: string | undefined, was: { parcel: number; system?: string } = { parcel: -1 }): void {
+function preview(ed: Editor, fileName: string, file: FileOutline[], named: string | undefined, was: { parcel: number; system?: string; swapped?: boolean } = { parcel: -1 }): void {
   if (!ed.doc || ed.alternative !== null) return;
   const house = (): House => ed.doc!.house();
   const registered = house().site.registration;
@@ -74,8 +75,14 @@ function preview(ed: Editor, fileName: string, file: FileOutline[], named: strin
   let ownSystem = was.system;
   const system = fileSystem('parcel-crs', reg, named, ownSystem);
   // the file's corners in the survey points' system
+  // east and north of a text file the other way round, when the person says they were read wrong (#708)
+  let turned = was.swapped ?? false, read = file;
   let from = system?.select.value ?? '', outlines = file;
-  const convert = () => { from = system?.select.value ?? ''; outlines = file.map((o) => ({ ...o, points: inSurvey(o.points, reg, from) })); };
+  const convert = () => {
+    from = system?.select.value ?? '';
+    read = turned ? file.map(swapped) : file;
+    outlines = read.map((o) => ({ ...o, points: inSurvey(o.points, reg, from) }));
+  };
   convert();
   let units: Units | null = null;       // the person's choice; else read from the size of the outline
   const unitsOf = (o: FileOutline): Units => reg?.units ?? units ?? detectUnits(o.points).units;
@@ -102,6 +109,15 @@ function preview(ed: Editor, fileName: string, file: FileOutline[], named: strin
     const write = (d: HouseDocument) => writeImportedParcel(d, had, r.parcel);
     return { r, had, write };
   };
+  /** Which column of a text file is which, what told, and a way to turn them round. */
+  const columns = ({ east, north, by }: CsvRead) => {
+    const words = { e: east, n: north };
+    const said = reg ? t('East read from column {e}, north from column {n}.', words) : t('x read from column {e}, y from column {n}.', words);
+    const why = turned ? t('Swapped by you.') : by === 'header' ? t('The header row says so.') : by === 'size' ? t('The size of the numbers shows it.') : t('This is assumed: check the shape.');
+    const b = h('button', { type: 'button', 'data-parcel-swap': '', 'aria-pressed': String(turned) }, reg ? t('Swap east and north') : t('Swap x and y')) as HTMLButtonElement;
+    b.onclick = () => { turned = !turned; convert(); names(); replace.checked = false; draw(); body.querySelector<HTMLElement>('[data-parcel-swap]')?.focus(); };
+    body.append(h('p', { class: 'parcel-note', 'data-parcel-columns': by }, `${said} ${why}`), b);
+  };
   const draw = () => {
     body.textContent = '';
     const had = house().site.parcel;
@@ -111,16 +127,17 @@ function preview(ed: Editor, fileName: string, file: FileOutline[], named: strin
     // the points are entered in a dialog of their own; then this one is back with the same file
     const points = (o: FileOutline, text: string) => {
       const b = h('button', { type: 'button', 'data-parcel-points': '' }, text) as HTMLButtonElement;
-      b.onclick = () => { dialog.close(); editSurveyPoints(ed, { units: unitsOf(o), done: () => preview(ed, fileName, file, named, { parcel: chosen, system: ownSystem }) }); };
+      b.onclick = () => { dialog.close(); editSurveyPoints(ed, { units: unitsOf(o), done: () => preview(ed, fileName, file, named, { parcel: chosen, system: ownSystem, swapped: turned }) }); };
       body.append(b);
     };
     // when no parcel of the file can be placed yet, that is said before one is chosen
     const o = outlines[chosen] ?? (outlines.every((x) => placeProblem(x.points, reg, unitsOf(x))) ? outlines[0] : undefined);
     if (o) unit.value = unitsOf(o);
+    if (o?.read) columns(o.read);
     if (!o) { body.append(plot(house(), outlines.filter((x) => !placeProblem(x.points, reg, unitsOf(x))).map((x) => localCorners(x.points, reg, unitsOf(x))), null)); return; }
     const problem = placeProblem(o.points, reg, unitsOf(o));
     if (problem) {
-      const hint = problem === 'misfit' ? farWords(reg!, parcelHint(file[outlines.indexOf(o)]!.points, reg!, from || null, named)) : problem === 'degrees' ? degreeWords(reg) : '';
+      const hint = problem === 'misfit' ? farWords(reg!, parcelHint(read[outlines.indexOf(o)]!.points, reg!, from || null, named)) : problem === 'degrees' ? degreeWords(reg) : '';
       if (problem === 'misfit') alert(`${t('With the house\'s survey points the corners land more than 5 km away.')} ${hint}`);
       else alert(hint || problemText(problem));
       if (problem !== 'degrees') points(o, reg ? t('Survey points…') : t('Enter the survey points…'));

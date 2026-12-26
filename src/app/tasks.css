@@ -1,15 +1,22 @@
-/* The task drawer (tasks-panel.ts). */
+/* The task drawer (tasks-panel.ts) and the wishes drawer (wishes-panel.ts), one in the place of the other. */
 #tasks-button[hidden] { display: none; }
-#tasks-drawer { position: fixed; top: 44px; right: 0; bottom: 26px; width: 340px; max-width: 92vw; z-index: 20; display: flex; flex-direction: column; gap: 8px;
+/* open: filled, though it is a quiet button (whose background would else hide its white text) */
+#toolbar #tasks-button.on { background: var(--btn-on); border-color: var(--btn-on); }
+#toolbar #tasks-button.on .task-count { background: #fff; color: var(--btn-on); }
+:is(#tasks-drawer, #wishes-drawer) { position: fixed; top: 44px; right: 0; bottom: 26px; width: 340px; max-width: 92vw; z-index: 20; display: flex; flex-direction: column; gap: 8px;
   padding: 10px; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -2px 0 12px #253c3018; }
-#tasks-drawer.hidden, #tasks-drawer .hidden { display: none; }
-#tasks-drawer .task-head { display: flex; justify-content: space-between; align-items: center; }
+/* phones and narrow windows (style.css): no status bar, the tools are at the bottom, so the drawer reaches the bottom */
+@media (max-width: 820px) { :is(#tasks-drawer, #wishes-drawer) { bottom: 0; padding-bottom: max(10px, env(safe-area-inset-bottom)); } }
+/* the heading takes the focus when the drawer opens; it is no control, so no ring round it */
+#wishes-title:focus { outline: none; }
+:is(#tasks-drawer, #wishes-drawer).hidden, :is(#tasks-drawer, #wishes-drawer) .hidden { display: none; }
+:is(#tasks-drawer, #wishes-drawer) .task-head { display: flex; justify-content: space-between; align-items: center; }
 #tasks-drawer .task-form { display: grid; gap: 6px; }
-#tasks-drawer textarea { width: 100%; resize: vertical; font: inherit; padding: 5px 6px; border: 1px solid var(--line); border-radius: 5px; }
+:is(#tasks-drawer, #wishes-drawer) textarea { width: 100%; resize: vertical; font: inherit; padding: 5px 6px; border: 1px solid var(--line); border-radius: 5px; }
 #tasks-drawer input[type=text] { width: 100%; padding: 6px; }
 #tasks-drawer .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 #tasks-drawer .chip { padding: 2px 8px; border-radius: 12px; font-size: 12px; }
-#tasks-drawer .task-message.bad { color: #b3261e; }
+:is(#tasks-drawer, #wishes-drawer) .task-message.bad { color: #b3261e; }
 #tasks-drawer .task-list { display: grid; gap: 4px; }
 #tasks-drawer .task-row { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; text-align: left; }
 #tasks-drawer .task-row small { grid-column: 2; color: var(--muted); }
@@ -18,7 +25,8 @@
 #tasks-drawer .task-context { font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
 #tasks-drawer .task-shot { max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
 #tasks-drawer .task-log { border-left: 2px solid var(--line); padding-left: 6px; margin: 4px 0; }
-#tasks-drawer .muted, #tasks-drawer .task-meta { color: var(--muted); }
+:is(#tasks-drawer, #wishes-drawer) .muted, :is(#tasks-drawer, #wishes-drawer) .task-meta { color: var(--muted); }
+#tasks-drawer .task-wishes-link { flex: none; align-self: flex-start; }
 .task-mark-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .task-mark-controls button { font-size: 12px; padding: 5px 7px; }
 .task-mark-controls span { color: var(--muted); }
@@ -41,13 +49,12 @@
 .annotation-row.gone small { color: #9c381e; }
 
 /* Wishes (#396) */
-#tasks-drawer .wishes { display: block; flex: none; padding-bottom: 8px; border-bottom: 1px solid var(--line, #d9dcd6); }
-#tasks-drawer .wishes[hidden], #tasks-drawer .wishes [hidden] { display: none; }
-.wishes summary { font-weight: 650; cursor: pointer; }
+:is(#tasks-drawer, #wishes-drawer) .wishes { display: block; flex: none; }
+:is(#tasks-drawer, #wishes-drawer) .wishes[hidden], :is(#tasks-drawer, #wishes-drawer) .wishes [hidden] { display: none; }
 .wishes p { margin: 6px 0; font-size: 12px; }
 .wish-list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
 .wish { display: grid; gap: 4px; padding: 6px; border: 1px solid var(--line, #d9dcd6); border-radius: 6px; }
-#tasks-drawer .wish-what { display: grid; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+:is(#tasks-drawer, #wishes-drawer) .wish-what { display: grid; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
 .wish-what small { color: var(--muted); }
 .wish.gone .wish-what small { font-style: italic; }
 .wish-reply { border-left: 2px solid var(--line, #d9dcd6); padding-left: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }

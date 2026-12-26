@@ -13,6 +13,7 @@ import { arcFrame, arcPoint } from '../geom/arc.ts';
 import { planDimensions, planOpenings, type DimChain } from '../core/auto-dims.ts';
 import { wallLinesFromWalls, type P } from '../app/snap.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
+import { roomInside } from '../geom/room-inside.ts';
 import { footprint, itemFootprint } from '../geom/site-features.ts';
 import { setbackReport } from '../geom/setbacks.ts';
 import { itemRect } from '../cli/render-plan.ts';
@@ -124,7 +125,7 @@ function floorPlan(W: Writer, house: House, f: Floor, on: Set<DrawingLayer>, uni
   for (const room of f.rooms) {
     if (rooms) for (const ring of room.points ? [room.points as P[]] : room.rects.map(([x, y, u, v]) => [[x, y], [u, y], [u, v], [x, v]] as P[])) W.poly('ROOMS', ring);
     if (on.has('labels') || on.has('areas')) {
-      const { label, area } = roomGeometry(room);
+      const { label } = roomGeometry(room), { area } = roomInside(f, room);
       const lines = [on.has('labels') ? room.name || room.key : '', on.has('areas') ? areaLabel(area, units) : ''].filter(Boolean);
       lines.forEach((s, i) => W.text('ROOM-LABELS', [label[0], label[1] - (i - (lines.length - 1) / 2) * .25], s, .2));
     }

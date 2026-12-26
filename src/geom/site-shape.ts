@@ -173,6 +173,11 @@ interface Edge { x0: number; y0: number; x1: number; y1: number; poly: number }
 /** The union of the polygons `keep` minus the union of `cut`, as counter-clockwise trapezoids
  *  (or triangles): a sweep across y, with a break at every corner and crossing. */
 export function areaMinus(keep: P[][], cut: P[][]): P[][] {
+  return mergeRows(slabsMinus(keep, cut));
+}
+
+/** areaMinus before stacked pieces are joined: every piece lies between two neighbouring levels of the sweep. */
+export function slabsMinus(keep: P[][], cut: P[][]): P[][] {
   const polys = [...keep, ...cut].filter((p) => p.length >= 3);
   const nKeep = keep.filter((p) => p.length >= 3).length;
   const cb = boundsOf(keep);
@@ -240,7 +245,7 @@ export function areaMinus(keep: P[][], cut: P[][]): P[][] {
       }
     }
   }
-  return mergeRows(out);
+  return out;
 }
 
 /** Joins trapezoids stacked exactly on top of each other with straight sides (fewer triangles). */

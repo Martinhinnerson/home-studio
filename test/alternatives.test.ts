@@ -34,10 +34,11 @@ describe('design alternatives', () => {
     await createAlt(house, 'wide', { ops: shift(2) });
     await createAlt(house, 'narrow', { ops: shift(-1) });
     const c = await compareCli(house, ['wide', 'narrow']);
-    expect(row(c, 'area m2').values).toEqual([24, 32, 20]);
-    expect(row(c, 'area m2').deltas).toEqual([null, 8, -4]);
+    // inside the 0.12 m walls (#712): 5.88, 7.88 and 4.88 m by 3.88 m
+    expect(row(c, 'area m2').values).toEqual([22.814, 30.574, 18.934]);
+    expect(row(c, 'area m2').deltas).toEqual([null, 7.76, -3.88]);
     expect(row(c, 'storage volume m3').values[0]).toBe(1.2);
-    expect(c.comparison.rooms[0].deltas).toEqual([null, 8, -4]);
+    expect(c.comparison.rooms[0].deltas).toEqual([null, 7.76, -3.88]);
     const costed = await compareCli(house, ['wide'], undefined);
     expect(costed.metrics.base.cost).toBeUndefined();
     expect((await listAlts(house)).alternatives.map((a) => a.name)).toEqual(['narrow', 'wide']);
@@ -52,7 +53,7 @@ describe('design alternatives', () => {
     expect(readFileSync(house, 'utf8')).toContain('# keep');
     expect(r.original).toMatch(/^original-\d{4}-\d{2}-\d{2}/);
     const back = await compareCli(house, [r.original!]);
-    expect(row(back, 'area m2').values).toEqual([32, 24]);
+    expect(row(back, 'area m2').values).toEqual([30.574, 22.814]);
     const undo = await adoptAlt(house, r.original!);
     expect(undo.written).toBe(true);
     expect(readFileSync(house, 'utf8')).toBe(HOUSE);
@@ -89,7 +90,7 @@ describe('design alternatives', () => {
     await expect(createAlt(house, 'x', { from: 'nope' })).rejects.toThrow(/current revision/);
     writeFileSync(join(dir, 'costs.yaml'), 'floor_m2: 100\nwall_m: 10\nopening: 50\ncurrency: SEK\n');
     const c = await compareCli(house, [], join(dir, 'costs.yaml'));
-    expect(c.metrics.base.cost!.total).toBe(24 * 100 + 20 * 10);
+    expect(c.metrics.base.cost!.total).toBe(22.814 * 100 + 20 * 10);
   });
 
   const BARE = `house: T
@@ -200,9 +201,9 @@ floors:
     const c = await compareCli(house, [], join(dir, 'costs.yaml'));
     const m = c.metrics.base;
     expect(m.storage.volume).toBeCloseTo(2.4 * 0.6 * 2.4, 3);           // the library's closet size, no `size:` given
-    expect(m.finishes).toEqual({ oak: 12, tile: 4, plaster: 6, paint: 10 });
+    expect(m.finishes).toEqual({ oak: 11.584, tile: 4, plaster: 6, paint: 10 });
     expect(m.cost!.parts['finish tile']).toBe(800);
-    expect(m.cost!.total).toBe(12 * 100 + 4 * 200 + 6 * 10 + 10 * 20);
+    expect(m.cost!.total).toBeCloseTo(11.584 * 100 + 4 * 200 + 6 * 10 + 10 * 20, 6);
   });
 
   test('adopt runs the certainty guard: a confirmed wall length is refused unless unlocked', async () => {

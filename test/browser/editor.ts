@@ -664,9 +664,10 @@ try {
           overlays: [...ed.overlay.layers.keys(), ...ed.overlay.labels.keys()].filter((k: string) => k.startsWith('tool')) };
       });
       const canvasCall = (js: string) => page.evaluate(js);
-      assert.match(await page.locator('.room-tag').innerText(), /24.00 m²/);
+      // inside the 0.12 m walls (#712): 5.88 x 3.88 of the 6 x 4 outline
+      assert.match(await page.locator('.room-tag').innerText(), /22\.81 m²/);
       await page.locator('.room-list[aria-label=Rooms] button').first().click();
-      assert.match(await page.locator('.room-details').innerText(), /24.00 m²/);
+      assert.match(await page.locator('.room-details').innerText(), /22\.81 m²/);
       await page.keyboard.press('Escape');
       const initial = await state();
       assert.equal(initial.error, null);

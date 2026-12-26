@@ -28,6 +28,7 @@
   #tools [data-tool=openings] .txt { font-size: 0; }
   #tools [data-tool=openings] .txt::after { content: 'Openings'; font-size: 9.5px; }
   html[lang=sv] #tools [data-tool=openings] .txt::after { content: 'Öppning'; }
+  #tools > button[data-level=site] .txt { white-space: normal; line-height: 1.15; }   /* "Staket och / häckar" (#702) */
   #tools [hidden] { display: none; }
   #tools #tools-more { display: flex; }
   #tools-more > span { font-size: 16px; }

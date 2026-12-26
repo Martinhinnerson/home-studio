@@ -20,6 +20,7 @@ export async function answerAsks(page: Page, answer = true): Promise<Ask> {
     if (w.__askWatching) return;
     w.__askWatching = true;
     const handle = async (d: HTMLElement) => {
+      if (d.matches('[data-file-problem]')) return;       // a notice asks nothing: the test reads it and closes it (#703)
       const input = d.querySelector<HTMLInputElement>('[data-ask-input]');
       const message = [d.querySelector('h3')?.textContent, d.querySelector('p')?.textContent].filter(Boolean).join('\n\n');
       const a = await w.__askAnswer();

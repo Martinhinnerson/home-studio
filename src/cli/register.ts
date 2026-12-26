@@ -7,6 +7,7 @@ import type { P2 } from '../core/spec.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
 import { assertCertainty } from '../core/certainty.ts';
 import { inUse, systemId, systemName, systemOf } from '../io/crs.ts';
+import { readCsvPoints } from '../io/outline-csv.ts';
 import { outlineSystem, parcelHint, placeProblem, writeImportedParcel } from '../io/parcel-import.ts';
 import { boundsOf, conversion, fromSpec, importParcel, inSurvey, isUnits, parseControlCsv, parsePoints, previewImport, register, registrationToData, residualsOf, UNIT_FACTOR, type ControlPoint, type Registration, type Units } from '../io/registration.ts';
 
@@ -82,6 +83,8 @@ export async function runRegister(argv: string[], cmd: 'register' | 'import-parc
       if (positionals.length !== 2) throw new Error('expected a house and an outline file. See import-parcel --help');
       const file = positionals[1];
       const text = (await readFile(file)).toString('utf8'), raw = parsePoints(text, file);
+      const read = /\.(geo)?json$/i.test(file) || text.trim().startsWith('{') ? undefined : readCsvPoints(text).read;
+      if (read && (read.east !== 1 || read.north !== 2)) warnings.push(`east read from column ${read.east}, north from column ${read.north}${read.by === 'order' ? ' (assumed: no header row)' : ''}`);
       const named = outlineSystem(text, raw), from = given ?? named ?? null, change = conversion(reg, from);
       if (given && !change && !systemOf(reg?.crs)) throw new Error(controls.length || !reg ? '--crs converts to the system of the stored survey points: store them first with register --crs' : 'the survey points do not say which system they are in: register <house.yaml> --crs EPSG:n --write');
       if (change && values.units && values.units !== 'm') throw new Error('a file that is converted is in metres: leave --units out');

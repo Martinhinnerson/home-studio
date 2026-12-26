@@ -10,7 +10,7 @@ import { houseOfScan, reviewScan, stageScan, takenOf } from '../src/core/scan-re
 import { tracePlan } from '../src/core/trace-plan.ts';
 import { traceSuggestions } from '../src/core/trace-suggest.ts';
 import type { CapOpening, Capture } from '../src/io/capture-import.ts';
-import { roomFloorArea } from '../src/geom/stairwell.ts';
+import { roomInside } from '../src/geom/room-inside.ts';
 import { readScan } from '../src/io/scan-read.ts';
 import { roomPlan, type MadeUp } from './fixtures/scan/made-up.ts';
 import { draw, type Plan, type PlanWall } from './fixtures/trace/draw.ts';
@@ -133,7 +133,7 @@ describe('a scan with no thicknesses: marking outer walls moves no face and chan
   ];
   /** The same house as it was before marks: outer walls and their thickness not written. */
   const unmarked = (text: string) => { const raw = HouseDocument.parse(text).raw(); for (const f of raw.floors) for (const w of f.walls) if (w.outer && w.id !== 'mine') { delete w.outer; delete w.thickness; delete w.guessed; delete w.provenance; } return loadHouse(stringify(raw)).house; };
-  const built = (h: ReturnType<typeof unmarked>) => h.floors.map((f) => ({ walls: f.walls.map((w) => [w.rect, w.ops.map((o) => [o.kind, o.a, o.b])]), rooms: f.rooms.map((r) => [r.points, r.rects, roomFloorArea(f, r).area]) }));
+  const built = (h: ReturnType<typeof unmarked>) => h.floors.map((f) => ({ walls: f.walls.map((w) => [w.rect, w.ops.map((o) => [o.kind, o.a, o.b])]), rooms: f.rooms.map((r) => [r.points, r.rects, roomInside(f, r).area]) }));
   const same = (text: string, marked: number) => {
     const walls = HouseDocument.parse(text).raw().floors[0].walls.filter((w: any) => w.outer && w.id !== 'mine'), now = loadHouse(text).house;
     expect(walls.length).toBe(marked);

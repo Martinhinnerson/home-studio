@@ -6,7 +6,7 @@
 // The walls and stairs are fixed up after an edit like the other kinds (constraints.ts); walls move with the
 // same moveWall as wall.move, so joined walls, openings and rooms follow. `room.reach-area` moves one chosen
 // wall until a room has a wanted area. Pure: no DOM.
-import { roomFloorArea } from '../geom/stairwell.ts';
+import { insideOrNull } from '../geom/room-inside.ts';
 import { ConstraintError, type Constraint } from './constraints.ts';
 import type { HouseDocument } from './document.ts';
 import * as ops from './edit-ops.ts';
@@ -81,7 +81,7 @@ export function areaOf(doc: HouseDocument, ref: string): number | null {
   const at = roomAt(doc.raw(), ref);
   const floor = at && houseOf(doc)?.floors?.[at.fi];
   const room = floor?.rooms?.find((r: any) => r.src === `${floor.id}.rooms[${at!.ri}]`);
-  return room ? roomFloorArea(floor, room).net : null;
+  return room ? insideOrNull(floor, room)?.net ?? null : null;
 }
 
 const axisOf = (w: WallState): 0 | 1 | null => (Math.abs(w.u[1]) < 0.002 ? 1 : Math.abs(w.u[0]) < 0.002 ? 0 : null);

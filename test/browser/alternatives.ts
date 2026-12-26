@@ -153,7 +153,7 @@ try {
   assert.match((await page.textContent('#alternative-shown'))!, /You are looking at “big-bath”/);
   await shot(page, '2-shown-3d');
   await page.click('#views [data-view=plan]');
-  await page.waitForFunction(() => [...document.querySelectorAll('.room-tag, .label')].some((x) => /Bath\s*12/.test(x.textContent ?? '')));      // its own area
+  await page.waitForFunction(() => [...document.querySelectorAll('.room-tag, .label')].some((x) => /Bath\s*11\.17/.test(x.textContent ?? '')));      // its own area, inside the walls: 2.88 x 3.88
   await shot(page, '3-shown-plan');
   const refused = await page.evaluate(() => { const { ed } = (window as any).studio; const r = [ed.edit((d: any) => d.set(['house'], 'X')), ed.undo(), ed.redo()]; return [r[0], ed.doc.toString()]; });
   assert.deepEqual(refused, [false, draft]);
@@ -234,7 +234,9 @@ try {
   await open(page);
   await act(page, 'big-bath', 'compare');
   const said = (await page.innerText('.alt-compare')).replace(/\s+/g, ' ');
-  for (const part of ['Floor area 24.0 m² 24.0 m²', 'Bath 8.0 m² 12.0 m² +4.0 m²', 'Studio 16.0 m² 12.0 m² −4.0 m²', 'own rates 24,000 SEK 24,000 SEK', 'Removed Chest']) assert.ok(said.includes(part), `${part} in ${said}`);
+  // inside the 0.12 m walls (#712), 3.88 m deep: Studio 3.88 then 2.88 wide (15.05, 11.17 m²), Bath 1.88 then 2.88 (7.29,
+  // 11.17); the floor is 22.35 m² both times, 22 348 SEK at 1000 a m²
+  for (const part of ['Floor area 22.3 m² 22.3 m²', 'Bath 7.3 m² 11.2 m² +3.9 m²', 'Studio 15.1 m² 11.2 m² −3.9 m²', 'own rates 22,348 SEK 22,348 SEK', 'Removed Chest']) assert.ok(said.includes(part), `${part} in ${said}`);
   await shot(page, '5-compared');
   await page.click('.alt-things button:has-text("Removed Chest")');
   await page.waitForSelector('#alternative-shown');

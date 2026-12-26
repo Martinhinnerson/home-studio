@@ -105,7 +105,7 @@ describe('compare alternatives', () => {
       expect(shuffle.furniture.moved).toEqual(['shelf', 'table']);
       expect(shuffle.checks.windows).toBe(1);
       expect(shuffle.pass).toBe(false);
-      expect(base.cost.total).toBe(2400 + 1000);
+      expect(base.cost.total).toBeCloseTo(2281.4 + 1000, 6);   // 5.88 x 3.88 m inside the walls
       expect(r.facts).toContain('keep keeps all furniture in place');
       expect(r.facts).toContain('shuffle needs 2 moves (shelf, table)');
       expect(r.facts.some((x: string) => x.startsWith('shuffle adds 1 problem') && x.includes('shelf'))).toBe(true);

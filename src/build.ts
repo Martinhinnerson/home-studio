@@ -1,7 +1,7 @@
 // CONTRACT (entry point). A normalized house -> scene, viewer data and building data.
 // Calls src/geom/floor.ts, src/geom/{site,roof,furniture,lamps}.ts and src/export/twin.ts.
 
-import { makeElements } from './export/elements.ts';
+import { insideAreas, makeElements } from './export/elements.ts';
 import { isMarker, type House } from './core/spec.ts';
 import type { BuildResult, FloorBuild, SceneNode } from './geom/scene.ts';
 import type { ReadFile } from './io/contracts.ts';
@@ -90,7 +90,7 @@ export function twinElements(house: House): Record<string, unknown>[] {
       ...(sl?.holes ? { ceilHoles: sl.holes } : {}), knee: sl?.knee ?? null, registerSizes: {} });
     bim[fb.key] = fb.bim;
   }
-  return makeElements(bim, house.language || 'en');
+  return insideAreas(makeElements(bim, house.language || 'en'), house);
 }
 
 export async function build(house: House, opts: BuildOptions): Promise<BuildResult> {

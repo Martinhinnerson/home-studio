@@ -2,14 +2,17 @@
 // No DOM.
 import type { House, Item } from '../core/spec.ts';
 import { msg, t } from './i18n.ts';
+import { itemWord } from './words.ts';
 
 const DEVICE_WORDS: Record<string, string> = { listening: msg('Listening place') };
 /** "Lamp", "Listening place", "Sofa": what kind of thing an item is. */
 export function typeWord(list: string, it: { kind?: unknown; type?: unknown }): string {
   if (list === 'lamps' || it.type === 'lamp') return t('Lamp');
   const kind = String((list === 'devices' ? it.kind ?? it.type : it.type) ?? '');
+  if (!kind) return t('Item');
+  if (list !== 'devices' || !it.kind) return itemWord(kind);
   const word = DEVICE_WORDS[kind] ? t(DEVICE_WORDS[kind]!) : t(kind).replace(/_/g, ' ');
-  return word ? word.charAt(0).toUpperCase() + word.slice(1) : t('Item');
+  return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
 const LISTS = ['furniture', 'devices', 'lamps'] as const;

@@ -14,6 +14,7 @@ import { h } from './panel.ts';
 import { collapsible } from './panel-layout.ts';
 import { icon } from './icons.ts';
 import { t, tn } from './i18n.ts';
+import { itemWord } from './words.ts';
 import { numberField } from './controls.ts';
 import { materialField } from './materials-library.ts';
 import { askConfirm, askText } from './ask-dialog.ts';
@@ -190,7 +191,7 @@ function holderBlock(ed: Editor, paths: Path[], railing: boolean): HTMLElement {
   block.append(row(railing ? t('Railing') : t('Follows'), pick));
   if (!choices.length && !current) {
     block.append(h('small', { class: 'sub' }, railing ? t('No railing component yet. Add one under House, Components & styles, with type railing.')
-      : t('No component fits a {type} yet.', { type: kind === 'thing' ? String(item?.type ?? 'box') : kind === 'lamp' ? t('lamp') : t('stair') })));
+      : t('No component fits the type {type} yet.', { type: kind === 'thing' ? itemWord(String(item?.type ?? 'box')) : kind === 'lamp' ? t('Lamp') : t('Stairs') })));
   }
   const same = !!current && paths.every((p) => get(raw, p)?.component === current);
   if (current && !same) block.append(h('small', { class: 'sub' }, t('They follow different components; select one to see its keys.')));

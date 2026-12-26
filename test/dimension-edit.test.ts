@@ -91,7 +91,7 @@ test('offset an opening from either wall end, set its width, a window height and
 });
 
 test('a room side and a saved dimension take a value', () => {
-  const t1 = edit(YAML, [{ op: 'dimension.edit', room: 'hall', side: 'n', value: '7 m', keep: 'end' }]);
+  const t1 = edit(YAML, [{ op: 'dimension.edit', room: 'hall', side: 'n', value: '6.7 m', keep: 'end' }]);   // inside the 0.3 m walls (#712): 7 m between their centres
   expect(raw(t1).floors[0].rooms[0].rects).toEqual([[1, 0, 8, 6]]);
   expect(raw(t1).floors[0].walls[3].from).toEqual([1, 6]);
 
@@ -113,7 +113,7 @@ test('preview lists the neighbours that follow and writes nothing', () => {
   expect(p).toMatchObject({ op: 'dimension.edit', preview: true, before: 8, after: 9 });
   // the east wall moves across, the north wall stretches
   expect(p.walls).toEqual([{ wall: 'main.walls[1]', length: [6, 6] }, { wall: 'main.walls[2]', length: [8, 9] }]);
-  expect(p.rooms).toEqual([{ room: 'hall', area: [48, 54] }]);
+  expect(p.rooms).toEqual([{ room: 'hall', area: [43.89, 49.59] }]);   // 7.7 and 8.7 m by 5.7 m inside
   expect(p.dimensions).toEqual([{ id: 'd1', value: [8, 9] }]);
   expect(p.constraints.map((c: any) => c.id)).toEqual(['c1']);
   expect(p.openings.some((o: any) => o.changed.offset)).toBe(true);   // the centred window shifts

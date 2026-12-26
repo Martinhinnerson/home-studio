@@ -1,6 +1,31 @@
 // Keys the editor shows from values that stay English in the file and in code (lamp and device kinds,
 // furniture types, categories): listed here so the language check knows about them.
-import { msg } from './i18n.ts';
+import { msg, t } from './i18n.ts';
+
+/** The type words of the house file as they are read (#706); the file and the ids keep its own word. A type that is not
+ *  here reads as itself: capitalised, spaces for underscores, translated when that happens to be a word. */
+const ITEM_WORDS: Record<string, string> = {
+  sofa: msg('Sofa'), armchair: msg('Armchair'), rug: msg('Rug'), sideboard: msg('Sideboard'), bookcase: msg('Bookcase'), piano: msg('Piano'), plant: msg('Plant'),
+  tv: msg('TV'), speaker: msg('Speaker'), table: msg('Table'), round_table: msg('Round table'), chair: msg('Chair'), desk: msg('Desk'), bed: msg('Bed'),
+  wardrobe: msg('Wardrobe'), closet: msg('Closet'), kitchen: msg('Kitchen'), island: msg('Island'), fridge: msg('Fridge'), toilet: msg('Toilet'),
+  washbasin: msg('Washbasin'), bathtub: msg('Bathtub'), shower: msg('Shower'), washer: msg('Washer'), box: msg('Box'), cylinder: msg('Cylinder'), radiator: msg('Radiator'),
+  parts: msg('Custom shape'), import: msg('Imported model'), lamp: msg('Lamp'), car: msg('Car'), tree: msg('Tree'), bush: msg('Bush'), hedge: msg('Hedge'),
+  paving: msg('Paving'), pergola: msg('Pergola'), fence: msg('Fence'), water: msg('Pond'), flowerbed: msg('Flower bed'), planter: msg('Planter'), shed: msg('Garden shed'),
+  parasol: msg('Parasol'), trampoline: msg('Trampoline'), mailbox: msg('Mailbox'), lamppost: msg('Lamp post'), stones: msg('Stones'),
+};
+/** What site.features can be: a bed there is a flower bed and a wall a garden wall. */
+const FEATURE_WORDS: Record<string, string> = {
+  lawn: msg('Lawn'), paving: msg('Paving'), deck: msg('Deck'), bed: msg('Flower bed'), water: msg('Pond'), terrace: msg('Terrace'), pool: msg('Pool'),
+  path: msg('Path'), road: msg('Road'), driveway: msg('Driveway'), kerb: msg('Kerb'), edging: msg('Edging'), fence: msg('Fence'), hedge: msg('Hedge'),
+  wall: msg('Garden wall'), rail: msg('Rail'),
+};
+const word = (words: Record<string, string>, type: string): string => {
+  if (Object.hasOwn(words, type)) return t(words[type]!);
+  const s = type.replaceAll('_', ' ');
+  return t(s.charAt(0).toUpperCase() + s.slice(1));
+};
+export const itemWord = (type: string): string => word(ITEM_WORDS, type);
+export const featureWord = (type: string): string => word(FEATURE_WORDS, type);
 
 export const DYNAMIC_WORDS = [
   msg('All'), msg('Library'), msg('Living'), msg('Dining'), msg('Office'), msg('Bedroom'), msg('Kitchen'), msg('Bathroom'), msg('Basics'),

@@ -111,23 +111,12 @@ export async function captureViewport(): Promise<string | null> {
   return out.toDataURL('image/png');
 }
 
-/** Without a development server there are no tasks, but a house folder still has its wishes (#699): the same drawer with
- *  only them in it, opened from File > Wishes… */
-function mountWishesAlone(): void {
-  const close = el('button', { type: 'button', textContent: '✕', title: t('Close (Esc)'), class: 'task-close' });
-  const drawer = el('aside', { id: 'tasks-drawer', class: 'hidden' }, el('div', { class: 'task-head' }, el('strong', { textContent: t('Wishes') }), close));
-  document.body.append(drawer);
-  const setOpen = (on: boolean) => { drawer.classList.toggle('hidden', !on); if (on) void wishes.refresh(); };
-  const wishes = mountWishes((window as any).studio.ed, drawer, () => setOpen(true), () => setOpen(false));
-  drawer.append(wishes.section);
-  close.onclick = () => setOpen(false);
-  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !drawer.classList.contains('hidden')) { ev.stopPropagation(); setOpen(false); } }, true);
-  drawer.addEventListener('keydown', (ev) => { if (ev.key !== 'Escape') ev.stopPropagation(); });
-}
-
 async function mount(): Promise<void> {
   const tasks = await fetchFeatures().then(async (r) => r.ok && (await r.json()).tasks === true).catch(() => false);
-  if (!tasks) return mountWishesAlone();
+  // Wishes (#396) have a drawer of their own, with or without a development server (#713, File > Wishes…).
+  let leaveTasks = () => {};
+  const wishes = mountWishes((window as any).studio.ed, () => leaveTasks());
+  if (!tasks) return;
   const button = document.getElementById('tasks-button') as HTMLButtonElement | null;
   if (!button) return;
   button.hidden = false;
@@ -161,11 +150,13 @@ async function mount(): Promise<void> {
   const list = el('div', { class: 'task-list' });
   const detail = el('div', { class: 'task-detail hidden' });
   const close = el('button', { type: 'button', textContent: '✕', title: t('Close (Esc)'), class: 'task-close' });
+  const wishesLink = el('button', { type: 'button', class: 'task-wishes-link', textContent: t('The household’s wishes…'), onclick: () => document.getElementById('menu-wishes')!.click() });    // as File > Wishes…, so it does the same
   const drawer = el('aside', { id: 'tasks-drawer', class: 'hidden' },
-    el('div', { class: 'task-head' }, el('strong', { textContent: t('Tasks') }), close),
+    el('div', { class: 'task-head' }, el('strong', { textContent: t('Tasks') }), close), wishesLink,
     form, el('div', { class: 'task-filter' }, t('Show') + ' ', filter), list, detail);
   document.body.append(drawer);
   const marks = mountMarks((window as any).studio.ed, drawer, id => {
+    wishes.close();
     drawer.classList.remove('hidden');
     button.classList.add('on');
     void open(id);
@@ -176,9 +167,6 @@ async function mount(): Promise<void> {
   // only a house the server serves has them: a file or folder opened in the browser has no name there
   const annotations = mountAnnotations((window as any).studio.ed, drawer, () => { const s = (window as any).studio.ed.source; return s?.example && !s.handle ? s.example : ''; });
   form.after(annotations.section);
-  // Wishes about rooms and things (#396), from the house's register: above the task form, folded away.
-  const wishes = mountWishes((window as any).studio.ed, drawer, () => { if (drawer.classList.contains('hidden')) button.click(); }, () => close.click());
-  form.before(wishes.section);
   (window as any).studio.annotations = annotations;
 
   const say = (text: string, bad = false) => { message.textContent = text; message.classList.toggle('bad', bad); };
@@ -187,7 +175,6 @@ async function mount(): Promise<void> {
   async function refresh() {
     void marks.refresh();
     void annotations.refresh();
-    void wishes.refresh();
     void updateCount();
     try {
       const tasks = await api<TaskView[]>(filter.value ? `?status=${filter.value}` : '');
@@ -278,6 +265,7 @@ async function mount(): Promise<void> {
   };
 
   const setOpen = (on: boolean) => {
+    if (on) wishes.close();
     drawer.classList.toggle('hidden', !on);
     button.classList.toggle('on', on);
     marks.draw();
@@ -285,6 +273,10 @@ async function mount(): Promise<void> {
     if (on) { detail.classList.add('hidden'); list.classList.remove('hidden'); form.classList.remove('hidden'); say(''); refresh(); title.focus(); }
   };
   button.onclick = () => setOpen(drawer.classList.contains('hidden'));
+  leaveTasks = () => {
+    for (const b of document.querySelectorAll<HTMLButtonElement>('.task-mark-cancel:not([hidden])')) b.click();   // a mark half drawn
+    if (!drawer.classList.contains('hidden')) { setOpen(false); saveDraft(); }
+  };
   close.onclick = () => setOpen(false);
 
   // The draft survives a page reload (the dev server reloads when source files change): title, details,

@@ -2,6 +2,7 @@
 // opens the result as an unsaved new house, and a dialog says what came in, what was changed and what was left out.
 // Everything from the file is set as text, never as markup.
 import { importLiveHome, LIVEHOME_FILE, LIVEHOME_LIMITS, LIVEHOME_REFUSALS, LIVEHOME_TEXT, LiveHomeError, type LiveHome, type ReportLine } from '../io/livehome.ts';
+import { FileRefused } from './file-problem.ts';
 import { msg, t, tn } from './i18n.ts';
 import { h } from './panel.ts';
 
@@ -31,10 +32,14 @@ export const LIVEHOME_WORDS = [
   msg('{n} stairs, because their steps cannot be read: {names}'), msg('{n} piece of furniture, plant or other object, because its size cannot be read: {names}'),
   msg('{n} pieces of furniture, plants and other objects, because their sizes cannot be read: {names}'), msg('{n} path or contour line that is damaged, crosses another or is far from the house'),
   msg('{n} paths or contour lines that are damaged, cross others or are far from the house'), msg('{n} ground area, such as grass or water'), msg('{n} ground areas, such as grass or water'),
-  msg('Colours, materials and the styles of doors and windows'), msg('This is not a Live Home 3D project, or the file is damaged: {why}.'), msg('This file is too big to read.'),
-  msg('This zip file has no Live Home 3D project in it.'), msg('The project in this file cannot be read: {why}.'), msg('There are no walls in this project that can be read.'),
-  msg('The house in this file has impossible measurements.'), msg('This project could not be made into a house ({why}).'),
+  msg('Colours, materials and the styles of doors and windows'), msg('This is not a Live Home 3D project, or the file is damaged.'), msg('This file is too big to read.'),
+  msg('This zip file has no Live Home 3D project in it.'), msg('The project in this file cannot be read.'), msg('There are no walls in this project that can be read.'),
+  msg('The house in this file has impossible measurements.'), msg('This project could not be made into a house.'),
 ];
+
+/** What to do about a refused project (#703). */
+const nextStep = (key: keyof typeof LIVEHOME_REFUSALS): string => (key === 'big' || key === 'size' ? t('Save a copy of the drawing with less in it, and open that.')
+  : key === 'empty' ? t('Draw the walls in Live Home 3D, save, and pick the new file.') : t('Open the drawing in Live Home 3D, save it again and pick the new file.'));
 
 /** Reads the picked or dropped file. Throws an Error that says in the editor's language why it cannot be opened. */
 export async function readForeign(file: File): Promise<LiveHome> {
@@ -44,7 +49,7 @@ export async function readForeign(file: File): Promise<LiveHome> {
       words: { house: t('House'), basement: t('Basement'), ground: t('Ground floor'), upper: t('Upper floor'), floor: t('Floor {n}'), room: t('Room {n}'), roof: t('Roof {n}'), roofs: t('Roof'),
         path: t('Path {n}'), level: t('Contour line {n}') } });
   } catch (e) {
-    if (e instanceof LiveHomeError) throw new Error(`${file.name}: ${t(LIVEHOME_REFUSALS[e.key], e.vars)}`);
+    if (e instanceof LiveHomeError) throw new FileRefused(file.name, t(LIVEHOME_REFUSALS[e.key]), nextStep(e.key), e.vars.why);
     throw e;
   }
 }

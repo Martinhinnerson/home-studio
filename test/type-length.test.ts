@@ -79,9 +79,10 @@ describe('which figure changes what', () => {
   });
   test('a room width moves that room side; the other room is listed', () => {
     const doc = house(), span = ok(chain(doc, 'room:kitchen:w', 0));
+    expect(span.shown).toBeCloseTo(4.79, 6);       // inside the walls (#712): 5 m less half of 0.3 and of 0.12
     const r = apply(doc, span, 'start', 5.5);
-    expect(wall(doc, 'middle').from[0]).toBeCloseTo(5.5, 6);
-    expect(followLine(r.preview, (k) => k.toUpperCase())).toContain('HALL −3.0 m²');
+    expect(wall(doc, 'middle').from[0]).toBeCloseTo(5.71, 6);
+    expect(followLine(r.preview, (k) => k.toUpperCase())).toContain('HALL −4.0 m²');
   });
   test('the overall length changes the wall that runs along it, and the far side follows', () => {
     const doc = house(), span = ok(chain(doc, 'overall:s', 0));

@@ -128,8 +128,9 @@ floors:
       areas.set(/'(gallery|living)'/i.exec(owner.args)![1].toLowerCase(),
         Object.fromEntries(q.map((e) => [e.args.split(',')[0].replace(/'/g, ''), Number(e.args.split(',')[3])])));
     }
-    expect(areas.get('gallery')).toEqual({ GrossFloorArea: 48, NetFloorArea: 35 });
-    expect(areas.get('living')).toEqual({ GrossFloorArea: 48, NetFloorArea: 48 });
+    // net: 7.7 x 5.7 m inside the 0.3 m walls (#712), less the void's part inside them (2.85 x 3.85) and the 1 m² hatch
+    expect(areas.get('gallery')).toEqual({ GrossFloorArea: 48, NetFloorArea: 31.92 });
+    expect(areas.get('living')).toEqual({ GrossFloorArea: 48, NetFloorArea: 43.89 });
   });
 
   const ex = join(homedir(), 'Projects/ha-home-studio/examples');

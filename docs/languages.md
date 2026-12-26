@@ -1,7 +1,11 @@
 # Editor languages
 
-The editor is in English or Swedish: **Settings → Language** (#405). The choice is kept in this browser
-(`localStorage` `home-studio:language`) and never written to the house file. The house's own `language` key is
+The editor is in English or Swedish: **Settings → Language** (#405). With nothing chosen it is Swedish when the
+browser's first language is Swedish, else English; that is read at each start and nothing is stored. A choice made
+there wins from then on. It is kept in this browser (`localStorage` `home-studio:language`) and never written to the
+house file. Inside Home Assistant it is the same rule: the browser's language, not Home Assistant's own setting.
+Browser tests start Chrome with `locale: 'en-US'` (test/browser/guard.ts) and the CLI's editor pictures do the same,
+so neither follows the computer's language. The house's own `language` key is
 something else: it changes generated ids ([format.md](format.md)).
 
 ## Writing text
@@ -11,6 +15,9 @@ something else: it changes generated ids ([format.md](format.md)).
 - One English word with two meanings gets a context that is never shown: `t('Paint|colour')`.
 - A value that code compares, sends or writes stays English. Mark it `msg('…')` and call `t(value)` only where
   it is shown. `src/app/words.ts` lists such values that come from tables elsewhere.
+- The type words of items and site features (`sofa`, `bed`, `water`) are shown through `itemWord()` and
+  `featureWord()` of `src/app/words.ts`; the file and the ids keep the word. A new type gets a row there
+  (test/plain-words.test.ts fails for one without).
 - Never translate the user's own names, ids, YAML, entity ids or file names.
 - `index.html` needs no calls: its text, `title`, `aria-label` and `placeholder` are looked up once at start.
   Words set by CSS `content` need an `html[lang=sv]` rule.
@@ -18,6 +25,12 @@ something else: it changes generated ids ([format.md](format.md)).
 `bun test test/app-i18n.test.ts` names every text that lacks Swedish, placeholders that differ and entries no
 longer used.
 
+## Files that cannot be opened
+
+A file that cannot be opened, and a house that cannot be built, are said in a dialog that stays until it is closed
+(`src/app/file-problem.ts`): what is wrong, in the editor's language, and what to do next. A parser's or reader's own
+words are never the sentence: they are the small print under it, in English. A reader that knows why it refuses
+throws `FileRefused(file, reason, next, detail)`.
 ## Names a template writes
 
 A template writes its floor, room, door, thing, roof and material names in the editor's language (#710): in the New

@@ -75,13 +75,13 @@ export const LIVEHOME_TEXT = {
 
 /** Why a file is refused. */
 export const LIVEHOME_REFUSALS = {
-  zip: 'This is not a Live Home 3D project, or the file is damaged: {why}.',
+  zip: 'This is not a Live Home 3D project, or the file is damaged.',
   big: 'This file is too big to read.',
   none: 'This zip file has no Live Home 3D project in it.',
-  xml: 'The project in this file cannot be read: {why}.',
+  xml: 'The project in this file cannot be read.',
   empty: 'There are no walls in this project that can be read.',
   size: 'The house in this file has impossible measurements.',
-  house: 'This project could not be made into a house ({why}).',
+  house: 'This project could not be made into a house.',
 } as const;
 
 export type LineKey = keyof typeof LIVEHOME_TEXT;
@@ -95,7 +95,7 @@ export const lineText = (l: ReportLine): string => fill(LIVEHOME_TEXT[l.key][l.n
 
 export class LiveHomeError extends Error {
   constructor(readonly key: keyof typeof LIVEHOME_REFUSALS, readonly vars: Record<string, string> = {}) {
-    super(fill(LIVEHOME_REFUSALS[key], vars));
+    super(fill(LIVEHOME_REFUSALS[key], vars) + (vars.why ? ` (${vars.why})` : ''));     // the editor shows `why` apart
     this.name = 'LiveHomeError';
   }
 }

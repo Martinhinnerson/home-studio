@@ -29,18 +29,20 @@ describe('schedules', () => {
   test('rooms: area, perimeter, ceiling and marks', () => {
     expect(rooms.rows).toHaveLength(2);
     const hall = rooms.rows[0];
-    expect(hall[col(rooms, 'Area m²')]).toEqual({ v: 12, mark: 'confirmed' });
-    expect(hall[col(rooms, 'Perimeter m')].v).toBe(14);
+    // inside the walls (#712): 3 m less half of the 0.3 m outer wall and of the 0.12 m one, by 4 m less 0.3
+    expect(hall[col(rooms, 'Area m²')]).toEqual({ v: 10.32, mark: 'confirmed' });
+    expect(hall[col(rooms, 'Perimeter m')].v).toBe(12.98);
     expect(hall[col(rooms, 'Ceiling m')].v).toBe(2.5);
-    expect(rooms.totals![col(rooms, 'Area m²')].v).toBe(24);
+    expect(rooms.totals![col(rooms, 'Area m²')].v).toBe(20.65);
   });
   test('finishes: wall m² is net of openings', () => {
     const floor = finishes.rows.find((r) => r[0].v === 'wood_floor')!;
-    expect(floor[col(finishes, 'Floor m²')].v).toBe(24);
+    expect(floor[col(finishes, 'Floor m²')].v).toBe(20.65);
     const walls = finishes.rows.reduce((s, r) => s + (Number(r[col(finishes, 'Wall m²')].v) || 0), 0);
-    // Hall: 4 faces of 3+4+4 m... south 3 m, west 4, north 3, mid 4 = 14 m x 2.5; Studio the same; minus door 1 x 2.1 (default) and window 1.2 x 1.2
-    const door = 1 * h.house.floors[0].door_height, win = 1.2 * 1.2;
-    expect(walls).toBeCloseTo(28 * 2.5 - door - win, 1);
+    // inside, each room is 2.79 x 3.7 m: 25.96 m of faces x 2.5, less the door and the window (the middle wall stands
+    // over the window's first 6 cm); the faces are sampled every 5 cm
+    const door = 1 * h.house.floors[0].door_height, win = 1.14 * 1.2;
+    expect(walls).toBeCloseTo(2 * 2 * (2.8 + 3.7) * 2.5 - door - win, 1);
   });
   test('openings: size, sill, rooms and swing', () => {
     expect(openings.rows).toHaveLength(2);

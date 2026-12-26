@@ -23,11 +23,11 @@
 // generated chain they repeat (a wall's opening chain they measure, the same span) is dropped.
 // Pure, in house metres; drawing.ts lays the chains on the sheet and avoids labels.
 import { arcPoint } from '../geom/arc.ts';
+import { insideOrNull } from '../geom/room-inside.ts';
 import type { Floor, Rect, Side, Wall } from './spec.ts';
 import { project, wallLinesFromWalls, type P, type WallLine } from '../app/snap.ts';
 import { alongWall, wallDims } from '../app/plan-dims.ts';
 import type { PlanOpening } from '../app/plan-pick.ts';
-import { roomGeometry } from '../geom/room-geometry.ts';
 import type { DimSettings } from './dims-settings.ts';
 
 export { dimensionsRaw, dimsSettings, type DimAdjust, type DimSettings, type ManualChain } from './dims-settings.ts';
@@ -166,7 +166,8 @@ export function planDimensions(f: Floor, settings: DimSettings | undefined = f.d
   for (const r of f.rooms) {
     // a room of several rects: its largest one, so the chains stay inside the room
     const big = r.points ? null : [...r.rects].sort((p, q) => (q[2] - q[0]) * (q[3] - q[1]) - (p[2] - p[0]) * (p[3] - p[1]))[0];
-    const b = big ?? roomGeometry(r).bounds;
+    const b = (big ? insideOrNull(f, { rects: [big] }) : insideOrNull(f, r))?.bounds;
+    if (!b) continue;
     if (b[2] - b[0] < 0.3 || b[3] - b[1] < 0.3) continue;
     gen.push({ key: `room:${r.key}:w`, kind: 'room', axis: 0, pts: [b[0], b[2]], at: b[3] - (b[3] - b[1]) * 0.25, range: [b[1], b[3]], offset: 0, source: [r.key] });
     gen.push({ key: `room:${r.key}:d`, kind: 'room', axis: 1, pts: [b[1], b[3]], at: b[0] + (b[2] - b[0]) * 0.25, range: [b[0], b[2]], offset: 0, source: [r.key] });

@@ -170,7 +170,7 @@ export async function renderAll(todo: { entry: ThumbEntry; hash: string }[], ind
   try {
     const browser = await launchChrome();
     try {
-      const page = await browser.newPage({ viewport: { width: px, height: px }, deviceScaleFactor: 1 });
+      const page = await browser.newPage({ viewport: { width: px, height: px }, deviceScaleFactor: 1, locale: 'en-US' });
       page.on('pageerror', e => log('page error: ' + e.message));
       await page.route('**/*', r => new URL(r.request().url()).origin === server.url.origin ? r.continue() : r.abort());
       await page.goto(server.url + '?view=floor');

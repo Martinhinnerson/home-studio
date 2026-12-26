@@ -20,12 +20,19 @@ export async function freePath(source: Source, dir: string, fileName: string, ex
   for (let n = 1; ; n++) {
     const path = assetName(dir, fileName, ext, fallback, n, source.project ? 'assets/' : '');
     if (!safeRelativePath(path)) throw new Error(`cannot store ${path}`);
-    let at: Uint8Array | null = null;
-    try { at = await source.readFile(path); } catch { /* free */ }
+    const at = await there(source, path);
     if (!at) return { path, existing: false };
     if (same(at, bytes)) return { path, existing: true };
     if (n > 99) throw new Error(t('too many files of that name in {dir}/', { dir }));
   }
+}
+
+/** What the source has at `path`, or null. A path known to be empty is not asked for: over HTTP that is a 404 in
+ *  the console. */
+async function there(source: Source, path: string): Promise<Uint8Array | null> {
+  // (a folder the house was saved into since is asked: it may have the file)
+  if (!source.writeFile && source.absent?.(path) && !inMemory(source, path)) return null;
+  try { return await source.readFile(path); } catch { return null; }
 }
 
 const served = new WeakMap<Source, Map<string, Uint8Array>>();
@@ -44,6 +51,39 @@ export function serve(source: Source, path: string, bytes: Uint8Array): void {
   files.set(path, bytes);
 }
 
+/** The held files with their bytes, as the browser's draft keeps them (#709), or undefined when nothing is held. */
+export function heldFiles(source: Source): HeldFiles | undefined {
+  const out: HeldFiles = {};
+  for (const [path, name] of Object.entries(source.held ?? {})) {
+    const bytes = served.get(source)?.get(path);
+    if (!bytes) continue;
+    let data = blobs.get(bytes);      // the same Blob on every write of the draft
+    if (!data) blobs.set(bytes, data = new Blob([bytes as BlobPart]));
+    out[path] = { name, data };
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+const blobs = new WeakMap<Uint8Array, Blob>();
+export type HeldFiles = Record<string, { name: string; data: Blob }>;
+
+/** A restored draft's held files, back in the house: written where its folder is open and the path is free, else held
+ *  in the page again. A different file of that name is never written over. */
+export async function restoreHeld(source: Source, files: HeldFiles | undefined): Promise<void> {
+  for (const [path, f] of Object.entries(files ?? {})) {
+    if (!safeRelativePath(path)) continue;
+    const bytes = new Uint8Array(await f.data.arrayBuffer());
+    const at = await there(source, path);
+    if (at && same(at, bytes)) continue;
+    if (!at) await keep(source, path, bytes, f.name);
+    else hold(source, path, bytes, f.name);
+  }
+}
+
+function hold(source: Source, path: string, bytes: Uint8Array, fileName: string): void {
+  (source.held ??= {})[path] = fileName;
+  serve(source, path, bytes);
+}
+
 export interface Stored { path: string; written: boolean; why?: string }
 
 /** Write it beside the house; where that cannot be done it is held in memory and goes with a project archive. */
@@ -57,7 +97,6 @@ export async function keep(source: Source, path: string, bytes: Uint8Array, file
       return { path, written: true };
     } catch (e) { why = (e as Error).message; }
   }
-  (source.held ??= {})[path] = fileName;
-  serve(source, path, bytes);
+  hold(source, path, bytes, fileName);
   return { path, written: false, why };
 }

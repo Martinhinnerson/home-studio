@@ -212,7 +212,7 @@ try {
   await source(web, 'Made up plans.pdf#page=2');
   await shown(web);
   assert.equal((await underlay(web)).image, 'references/made-up-plans-page-2.png');
-  assert.match((await web.textContent('.underlay-note'))!, /picture could not be saved next to the house/);
+  assert.match((await web.textContent('.underlay-note'))!, /in the File menu/);
   assert.ok(asked.every((p) => p.startsWith(`${BASE}pdfjs/`)), asked.join());
   await web.click('[data-underlay=page]');           // the PDF is still at hand in this page
   await thumbs(web, 2);

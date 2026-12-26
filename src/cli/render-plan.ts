@@ -1,6 +1,6 @@
 // Headless plan preview: SVG layers in house coordinates (shared with the browser plan: planBounds,
 // itemSvg, wallSvg) and a PNG rasterised without Chrome by resvg's WebAssembly build.
-import { roomFloorArea } from '../geom/stairwell.ts';
+import { roomInside } from '../geom/room-inside.ts';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -129,7 +129,7 @@ export function planLayers(f: Floor, layers: Layer[]): string {
       rooms.push(`<path data-room-index="${index}" d="${path}" fill="${room.floor === null ? OUTSIDE : ROOM}"/>`);
     }
     if (has('labels')) {
-      const { net: area } = roomFloorArea(f, room), pl = places[index];     // less voids and hatches (#475)
+      const { net: area } = roomInside(f, room), pl = places[index];     // inside the walls, less voids and hatches
       names.push(roomLabelSvg(room.name || room.key, pl.x, pl.y, area, pl.scale, pl.area));
     }
   }

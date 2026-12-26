@@ -4,12 +4,14 @@
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
 import { SHORT_TOUCH } from './panel-layout.ts';
+import { installToolRow } from './tool-row.ts';
 
 const svg = (d: string) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 
 export function installPhoneControls(ed: Editor, view: HTMLElement): void {
   displayToggle(view);
   barMore(ed, view);
+  installToolRow(document.querySelector<HTMLElement>('#tools')!);
 }
 
 function displayToggle(view: HTMLElement): void {

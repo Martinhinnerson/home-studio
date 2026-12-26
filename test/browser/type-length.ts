@@ -94,7 +94,8 @@ try {
   await waitFor(page, /New length/);
   await page.screenshot({ path: join(shots, 'desktop-overall.png') });
   // the east wall is confirmed, but moving it keeps its length: allowed, and the hall grows
-  assert.match(await says(page).innerText(), /Also resizes Hall \+3\.0 m²/);
+  // inside the walls (#712) the hall is 5.7 m deep (two 0.3 m outer walls), so 0.5 m wider is 2.85 m² (2.8499… shown)
+  assert.match(await says(page).innerText(), /Also resizes Hall \+2\.8 m²/);
   assert.equal(await text(page), start, 'nothing written while typing');
   await page.keyboard.press('Enter');
   await ready(page);
@@ -203,7 +204,8 @@ try {
   await phone.screenshot({ path: join(shots, 'phone-room.png') });
   await phone.locator('#type-length [data-act=apply]').tap();
   await ready(phone);
-  assert.equal((await walls(phone)).middle.from[0], 4.5);
+  // the width typed is the room's inside one (#712): 0.15 half outer wall + 4.5 + 0.06 half middle wall
+  assert.equal((await walls(phone)).middle.from[0], 4.71);
   await phone.context().close();
 
   assert.deepEqual(errors, []);

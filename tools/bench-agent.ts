@@ -176,7 +176,8 @@ async function tracing() {
   s.expect('3 openings', open.json.result.length === 3);
   const c = await s.query('contents', 'open_plan');
   const area = num(c.out, /([\d.]+) m²/);
-  s.expect('room area is the L (37.5 m², ±0.6)', Math.abs(area - 37.5) < 0.6);
+  // inside 25 cm walls drawn on their centre lines (#712): 7.75 × 5.75 − 3.5 × 3 = 34.06
+  s.expect('room area is the L inside the walls (34.06 m², ±0.1)', Math.abs(area - 34.06) < 0.1);
   const chk = await s.hs(['check', s.file, '--strict']);
   s.expect('check --strict clean', chk.status === 0);
   return finish(s, null, 'all', t0);

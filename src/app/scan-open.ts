@@ -5,6 +5,7 @@ import { houseOfScan, type Say, type ScannedHouse, type ScanThing } from '../cor
 import type { Capture } from '../io/capture-import.ts';
 import { LIVEHOME_TEXT } from '../io/livehome.ts';
 import { OTHER_SCAN, readScan, SCAN_LIMITS, SCAN_REFUSALS, ScanError } from '../io/scan-read.ts';
+import { FileRefused } from './file-problem.ts';
 import { msg, t, tn } from './i18n.ts';
 import { importReport } from './livehome-open.ts';
 import { plainRefusal } from './refusals.ts';
@@ -27,6 +28,10 @@ const NAMES: Record<string, string> = {
 };
 export const say: Say = (word, n = 1) => (word === 'storey' ? (n === 1 ? t('Ground floor') : n === 2 ? t('Upper floor') : t('Floor {n}', { n })) : Object.hasOwn(NAMES, word) ? NAMES[word]! : word.slice(0, 60));
 
+/** What to do about a refused scan (#703). */
+const nextStep = (key: keyof typeof SCAN_REFUSALS): string => (key === 'other' ? '' : key === 'big' ? t('Scan fewer rooms at a time.')
+  : key === 'empty' ? t('Scan the room again, so that the app sees the walls.') : t('Export the scan again from the scanning app, or pick another file.'));
+
 /** Reads the picked or dropped file. Throws an Error that says in the editor's language why it cannot be used. */
 export async function readScanFile(file: File): Promise<ScanFile> {
   try {
@@ -34,7 +39,7 @@ export async function readScanFile(file: File): Promise<ScanFile> {
     if (file.size > SCAN_LIMITS.bytes) throw new ScanError('big');
     return { name: file.name.replace(/\.json$/i, ''), cap: readScan(await file.text()) };
   } catch (e) {
-    if (e instanceof ScanError) throw new Error(`${file.name}: ${t(SCAN_REFUSALS[e.key])}`);
+    if (e instanceof ScanError) throw new FileRefused(file.name, t(SCAN_REFUSALS[e.key]), nextStep(e.key));
     throw e;
   }
 }

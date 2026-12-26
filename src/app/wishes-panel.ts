@@ -1,12 +1,14 @@
 // Wishes (#396): what people in the house wrote about a room or a thing, in the register `home-studio notes` works
-// through (wishes-api.ts, core/notes.ts). A section of the task drawer: the open wishes, each with what it is about;
+// through (wishes-api.ts, core/notes.ts). A drawer of its own (#713, File > Wishes…), apart from the developer's task
+// drawer: the open wishes, each with what it is about;
 // show it, tick it off, answer, undo, and add one for the selected room or thing. Never edits the house. All text is
 // set as textContent. Wishes in a Home Assistant to-do list the person picks are listed with them, read only
-// (/api/ha/wishes), and asked for only while the section is open. The register is read and written by the server for a
+// (/api/ha/wishes), and asked for only while the drawer is open. The register is read and written by the server for a
 // house it serves, and by the browser for a house opened as a folder (wishes-store.ts); HA's lists only when served.
+// While a building design is shown the wishes are still the house's: one for a thing only the design has is not added.
 import { Box3, Vector3 } from 'three';
 import { twinElements } from '../build.ts';
-import { selectionTarget, wishTarget, type Lookup, type Target, type TwinElement } from '../core/wish-targets.ts';
+import { newWishTarget, wishTarget, type Lookup, type Target, type TwinElement } from '../core/wish-targets.ts';
 import type { Editor } from './editor.ts';
 import { elementName, floorName, hooks, showRef } from './find-select.ts';
 import { fetchFeatures } from './hosted.ts';
@@ -38,11 +40,11 @@ function placeOf(meta: Record<string, string>): Place {
   return { el, floor: meta.floor ?? el.split(':')[1] ?? '', at: at.length === 3 && at.every(Number.isFinite) ? at : null };
 }
 
-const OPEN = 'home-studio:wishes-open';
-const remembered = () => { try { return localStorage.getItem(OPEN) === '1'; } catch { return false; } };
-
-export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => void, closeDrawer: () => void) {
-  const summary = el('summary', { textContent: t('Wishes') });
+/** `beforeOpen`: closes what else would be in the drawer's place (the task drawer). */
+export function mountWishes(ed: Editor, beforeOpen: () => void = () => {}) {
+  const title = el('strong', { id: 'wishes-title', textContent: t('Wishes'), tabIndex: -1 });
+  const close = button('✕', () => shut(), 'task-close');
+  close.title = t('Close (Esc)');
   const where = el('p', { class: 'muted wish-where' });
   const list = el('ul', { class: 'wish-list' });
   const addLabel = el('label', { htmlFor: 'wish-new' });
@@ -61,14 +63,19 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
   const openFolder = button(t('Open house folder…'), () => document.getElementById('open-folder')!.click());
   const saveProject = button(t('Save as project…'), () => document.getElementById('menu-save-project')!.click());
   const ways = el('div', { class: 'wish-actions wish-ways', hidden: true }, openFolder, saveProject);
-  const section = el('details', { class: 'wishes', hidden: true }, summary, where, list, hint, ways, addBox, message, haBox) as HTMLDetailsElement;
+  const section = el('section', { class: 'wishes' }, where, list, hint, ways, addBox, message, haBox);
+  const drawer = el('aside', { id: 'wishes-drawer', class: 'hidden' }, el('div', { class: 'task-head' }, title, close), section);
+  drawer.setAttribute('aria-labelledby', title.id);
+  document.body.append(drawer);
+  let available = false;
 
   let ha: HaWishes | null = null, haGeneration = 0, options = '';
   let state: State | null = null, generation = 0, finding = 0, busy = false, serverHas = false;
   // where this house's wishes are: undefined while finding out, null when there is nowhere; `served`: the server's name for it
   let store: WishStore | null | undefined, served = '', source: Source | null | undefined;
   const undos: Undo[] = [], replying = new Map<string, string>();      // wish key -> the reply being written
-  let cache: { text: string; lookup: Lookup } | null = null;
+  type Cache = { text: string; lookup: Lookup } | null;
+  let cache: Cache = null, realCache: Cache = null;
 
   const example = () => (ed.source?.example && !ed.source.handle ? ed.source.example : '');
   /** Another house, or the same one somewhere else (Save as project, Open house folder). A plain save is neither. */
@@ -88,11 +95,33 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
     return cache.lookup;
   }
 
+  /** The house itself while a building design is shown (ed.doc then has the design on it); else null. */
+  function real(): Lookup | null {
+    const doc = ed.designs?.house;
+    if (!doc) return null;
+    const text = doc.toString();
+    if (realCache?.text !== text) {
+      let elements: TwinElement[] = [];
+      try { elements = twinElements(doc.house({ dir: '.' })) as unknown as TwinElement[]; } catch { /* as above */ }
+      realCache = { text, lookup: { raw: doc.raw(), elements, findItem: (uid) => doc.findItem(uid) } };
+    }
+    return realCache.lookup;
+  }
+  /** Where a wish's element is, as words and a row's class: on screen, only outside the design shown, or gone. */
+  function placed(id: string, l: Lookup): { words: string; gone: boolean } {
+    const here = wishTarget(l, id);
+    if (here) return { words: about(here), gone: false };
+    const r = real(), there = r && wishTarget(r, id);
+    return { words: there ? `${about(there, r!.raw)} · ${t('not in the design shown')}` : t('Not found in the house: {id}', { id }), gone: true };
+  }
+  /** What a new wish for the selection is filed under (core/wish-targets.ts). */
+  const chosen = (l: Lookup) => (ed.selection && ed.selected.length === 1 ? newWishTarget(l, real(), ed.selection) : { target: null, designOnly: false });
+
   /** "Window Kitchen east · Ground floor" */
-  function about(target: Target): string {
+  function about(target: Target, raw: any = ed.raw): string {
     const e = target.element;
     // a room's element is its floor ("Floor Kitchen"): the wish is about the room, so just its name
-    const room = e?.kind === 'floor' ? (ed.raw?.floors ?? []).find((f: any) => String(f?.id) === e.floor)?.rooms?.find((r: any) => String(r?.key) === e.room) : null;
+    const room = e?.kind === 'floor' ? (raw?.floors ?? []).find((f: any) => String(f?.id) === e.floor)?.rooms?.find((r: any) => String(r?.key) === e.room) : null;
     const name = room ? String(room.name ?? room.key) : e ? e.name : String(target.item?.name ?? elementName(ed, { id: target.id, kind: 'furniture', name: target.id }));
     return `${name} · ${floorName(ed, target.floor)}`;
   }
@@ -110,10 +139,12 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
     const target = w.el ? wishTarget(l, w.el) : null;
     const narrow = matchMedia('(max-width: 700px)').matches;
     if (!target) {
+      const r = real();
+      if (w.el && r && wishTarget(r, w.el)) return say(t('This is not in the design shown. Go back to the present to see it.'), true);
       say(w.el ? t('Not found in the house: {id}', { id: w.el }) : '', !!w.el);
       if (w.at && w.floor && (l.raw?.floors ?? []).some((f: any) => String(f?.id) === w.floor)) {
         hooks.goTo(w.floor); frameAt(w.at);
-        if (!w.el && narrow) closeDrawer();                  // a spot with no thing: show the spot
+        if (!w.el && narrow) shut();                  // a spot with no thing: show the spot
       }
       return;
     }
@@ -128,7 +159,7 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
     say('');
     const text = notes.filter(Boolean).join(' ');
     if (text) ed.toast(text);
-    if (narrow) closeDrawer();
+    if (narrow) shut();
   }
 
   const failure = (e: any): string => e?.status === 409 ? t('This was changed somewhere else. The latest is shown now; make your change again.')
@@ -156,7 +187,7 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
   }
 
   async function add(): Promise<void> {
-    const l = lookup(), target = l && ed.selection && ed.selected.length === 1 ? selectionTarget(l, ed.selection) : null;
+    const l = lookup(), target = l && chosen(l).target;
     if (!target) return;
     if (!addText.value.trim()) { say(t('Write the wish first.'), true); addText.focus(); return; }
     if (await change({ op: 'add', el: target.id, text: addText.value, at: target.at }, t('Wish added.'))) addText.value = '';
@@ -167,11 +198,11 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
   }
 
   function row(w: ListedWish, l: Lookup): HTMLElement {
-    const target = wishTarget(l, w.el), key = keyOf(w);
-    const meta = [target ? about(target) : t('Not found in the house: {id}', { id: w.el }), w.created?.replace('T', ' ').slice(0, 16), w.by].filter(Boolean).join(' · ');
+    const key = keyOf(w), { words, gone } = placed(w.el, l);
+    const meta = [words, w.created?.replace('T', ' ').slice(0, 16), w.by].filter(Boolean).join(' · ');
     const open = button('', () => show({ el: w.el, floor: w.el.split(':')[1] ?? '', at: w.at }), 'wish-what');
     open.append(el('span', { textContent: w.text }), el('small', { textContent: meta }));
-    const item = el('li', { class: 'wish' + (target ? '' : ' gone') }, open, ...w.replies.map((r) => el('div', { class: 'wish-reply', textContent: r })));
+    const item = el('li', { class: 'wish' + (gone ? ' gone' : '') }, open, ...w.replies.map((r) => el('div', { class: 'wish-reply', textContent: r })));
     if (replying.has(key)) {
       const box = el('textarea', { rows: 2, maxLength: 4000, value: replying.get(key), ariaLabel: t('Answer or question') }) as HTMLTextAreaElement;
       box.dataset.key = key;
@@ -192,11 +223,11 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
   }
 
   function haRow(n: HaNote, l: Lookup): HTMLElement {
-    const place = placeOf(n.meta), target = place.el ? wishTarget(l, place.el) : null;
-    const meta = [target ? about(target) : place.el ? t('Not found in the house: {id}', { id: place.el }) : t('No place given'), t('From Home Assistant')];
+    const place = placeOf(n.meta), at = place.el ? placed(place.el, l) : null;
+    const meta = [at ? at.words : t('No place given'), t('From Home Assistant')];
     const open = button('', () => show(place), 'wish-what');
     open.append(el('span', { textContent: n.summary }), el('small', { textContent: meta.join(' · ') }));
-    return el('li', { class: 'wish wish-from-ha' + (target ? '' : ' gone') }, open, ...n.replies.map((r) => el('div', { class: 'wish-reply', textContent: r })));
+    return el('li', { class: 'wish wish-from-ha' + (at && !at.gone ? '' : ' gone') }, open, ...n.replies.map((r) => el('div', { class: 'wish-reply', textContent: r })));
   }
 
   /** The picker and the one line under it. */
@@ -221,11 +252,11 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
     haSaid.hidden = !haSaid.textContent;
   }
 
-  const shown = () => section.open && !drawer.classList.contains('hidden');
+  const shown = () => !drawer.classList.contains('hidden');
 
   function draw(): void {
     const notes = ha?.notes ?? [], count = (state?.wishes.length ?? 0) + notes.length;
-    summary.textContent = count ? t('Wishes ({n})', { n: count }) : t('Wishes');
+    title.textContent = count ? t('Wishes ({n})', { n: count }) : t('Wishes');
     if (!shown()) return;
     const alt = !!ed.alternative, l = !alt && store ? lookup() : null;
     list.hidden = !l || (!state && !notes.length);
@@ -245,12 +276,13 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
     list.replaceChildren(...(rows.length ? rows : [el('li', { class: 'muted', textContent: t('No open wishes.') })]));
     // the list is made anew: a reply being written keeps the cursor, a pressed button leaves it at the heading
     const box = writing && [...list.querySelectorAll('textarea')].find((x) => x.dataset.key === writing.key);
-    if (box) { box.focus(); box.setSelectionRange(writing!.at, writing!.at); } else if (active) summary.focus();
-    const target = ed.selection && ed.selected.length === 1 ? selectionTarget(l, ed.selection) : null;
+    if (box) { box.focus(); box.setSelectionRange(writing!.at, writing!.at); } else if (active) title.focus();
+    const { target, designOnly } = chosen(l);
     addBox.hidden = !target;
     hint.hidden = !!target;
     if (target) addLabel.textContent = t('New wish for {what}', { what: about(target) });
-    else hint.textContent = t('Select a room, a door, a window or a piece of furniture to add a wish for it.');
+    else hint.textContent = designOnly ? t('This is only in the design shown, so no wish can be added to it. Go back to the present to add wishes to the house.')
+      : t('Select a room, a door, a window or a piece of furniture to add a wish for it.');
   }
 
   /** A single file, a new house or the online demo: say so, and offer what there is. */
@@ -289,7 +321,7 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
       served = !here && serverHas ? example() : '';
       store = here ? folderWishes(from!) : served ? serverWishes(served) : null;
     }
-    if (!store || drawer.classList.contains('hidden')) return draw();
+    if (!store || !shown()) return draw();
     if (served) void refreshHa();
     const mine = ++generation;
     try {
@@ -305,14 +337,22 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
     draw();
   }
 
-  section.addEventListener('toggle', () => {
-    try { localStorage.setItem(OPEN, section.open ? '1' : '0'); } catch { /* not kept */ }
-    if (section.open) void refresh();
-  });
+  function openDrawer(): void {
+    beforeOpen();
+    drawer.classList.remove('hidden');
+    title.focus();
+    void refresh();
+  }
+  function shut(): void { drawer.classList.add('hidden'); }
+  const dismiss = () => { shut(); document.getElementById('file-button')?.focus(); };
+  close.onclick = dismiss;
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && shown()) { ev.stopPropagation(); dismiss(); } }, true);
+  // typing here must not trigger the editor's single-key shortcuts
+  drawer.addEventListener('keydown', (ev) => { if (ev.key !== 'Escape') ev.stopPropagation(); });
   window.addEventListener('focus', () => { if (shown()) void refresh(); });
   let pending = 0;
   ed.on((what) => {
-    if (moved()) { if (!section.hidden) void refresh(); return; }
+    if (moved()) { if (available) void refresh(); return; }
     if (what === 'model') return;
     if (!shown() || pending) return;
     pending = requestAnimationFrame(() => { pending = 0; draw(); });
@@ -323,16 +363,15 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
   void fetchFeatures().then(async (r) => r.ok && (await r.json()).wishes === true).catch(() => false).then((has) => {
     serverHas = has;
     if (!has && inHa) return;
-    section.hidden = false;
-    section.open = remembered();
+    available = true;
     const menu = document.getElementById('menu-wishes') as HTMLButtonElement | null;
     if (menu) {
       menu.hidden = false;
-      menu.onclick = () => { showDrawer(); section.open = true; section.scrollIntoView({ block: 'nearest' }); summary.focus(); };
+      menu.onclick = openDrawer;
     }
     source = undefined;                                      // found out anew, now that the server has answered
     void refresh();
   });
 
-  return { section, refresh, draw };
+  return { close: shut };
 }

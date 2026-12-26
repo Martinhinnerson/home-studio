@@ -16,7 +16,7 @@ import { definitionUses } from '../core/ops/component.ts';
 import type { Floor, House, Item, P2, Site, Terrain } from '../core/spec.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
-import { roomFloorArea } from '../geom/stairwell.ts';
+import { insideOrNull } from '../geom/room-inside.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { pointAt, wallFrame } from '../geom/openings.ts';
 import {
@@ -166,7 +166,7 @@ function context(house: House, raw: any): Ctx {
     ctx.rooms.set(f.id, f.rooms.map(r => {
       let geom: RoomGeometry | null = null;
       try { geom = roomGeometry(r); } catch { /* an invalid outline: no membership */ }
-      return { key: r.key, name: r.name, geom, area: geom ? r3(geom.area) : null, bounds: geom ? geom.bounds.map(r3) : null };
+      return { key: r.key, name: r.name, geom, area: geom ? r3(insideOrNull(f, r)?.area ?? geom.area) : null, bounds: geom ? geom.bounds.map(r3) : null };
     }));
   }
   ctx.floors.set('site', null);
@@ -227,8 +227,8 @@ function contents(ctx: Ctx, target: string, floor?: string) {
         openings.push({ id: src, type: o.type, offset: r3(o.offset), width: r3(o.width), also: also.length ? also : undefined, certainty: certaintyField(ctx.marks.get(src)) });
       });
     });
-    // `area` stays the outline's; a floor with a void or hatch in this room also says what is left (#475)
-    const own = f.rooms.find(r => r.key === want), cut = own && roomFloorArea(f, own);
+    // `area` is inside the walls (#712); a floor with a void or hatch in this room also says what is left (#475)
+    const own = f.rooms.find(r => r.key === want), cut = own && insideOrNull(f, own);
     matches.push({ floor: fid, room: room.key, name: room.name, area: room.area, ...(cut && cut.open > 0.005 ? { open: r3(cut.open), net: r3(cut.net) } : {}), bounds: room.bounds, items, openings });
   }
   if (!matches.length) throw new QueryError(`no room ${target}. Rooms: ${[...ctx.rooms].flatMap(([f, rs]) => rs.map(r => f + '/' + r.key)).join(', ')}`, 4);

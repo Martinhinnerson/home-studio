@@ -33,12 +33,12 @@ describe('schedules', () => {
     const l = h();
     const metric = schedules(l.document.raw(), l.house)[0];
     expect(metric.columns.map((c) => c.label)).toContain('Area m²');
-    expect(metric.rows[0][2].v).toBe(24);
+    expect(metric.rows[0][2].v).toBe(21.09);            // inside the 0.3 m walls (#712): 5.7 x 3.7
     setDisplayUnits('ft-in');
     const [rooms, , openings] = schedules(l.document.raw(), l.house);
     expect(rooms.columns.map((c) => c.label)).toEqual(['Floor', 'Room', 'Area ft²', 'Perimeter', 'Ceiling', 'Floor finish', 'Wall finishes']);
-    expect(rooms.rows[0][2].v).toBe(258.3);            // 24 m² in ft²
-    expect(rooms.rows[0][3].v).toBe(`65' 7 3/8"`);    // 20 m
+    expect(rooms.rows[0][2].v).toBe(227);              // 21.09 m² in ft²
+    expect(rooms.rows[0][3].v).toBe(`61' 8 3/16"`);   // 2 x (5.7 + 3.7) = 18.8 m
     expect(rooms.rows[0][4].v).toBe(`8' 2 7/16"`);     // 2.5 m
     expect(openings.columns[4].label).toBe('Width × height');
     expect(String(openings.rows[0][4].v).startsWith(`3' 3 3/8" × `)).toBe(true);
@@ -95,6 +95,6 @@ describe('drawings', () => {
     expect(svg).toContain(`Scale 1/4&quot; = 1'-0&quot;`);
     expect(svg).toMatch(/data-scalebar="2"/);
     expect(svg).toMatch(/>ft</);
-    expect(svg).toContain(`19'-8 1/4&quot;`);         // the room's 6 m width
+    expect(svg).toContain(`18'-8 7/16&quot;`);        // the room's 5.7 m width inside the walls
   });
 });

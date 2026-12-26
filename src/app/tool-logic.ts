@@ -2,7 +2,8 @@
 // room handles (R05). No DOM, no house document: tested in test/tool-logic.test.ts.
 import { lengthInput } from './length-input.ts';
 import { arcLocal, arcMeets } from '../geom/arc.ts';
-import type { WallArc } from '../core/spec.ts';
+import type { Floor, WallArc } from '../core/spec.ts';
+import { insideOrNull } from '../geom/room-inside.ts';
 import { t } from './i18n.ts';
 
 export type P = [number, number];
@@ -289,6 +290,12 @@ export function roomDragCommand(s: RoomShape, h: Handle, from: P, to: P): RoomDr
   }
   const next = shapeCommand(dragHandle(s, h, from, to));
   return JSON.stringify(next) === JSON.stringify(shapeCommand(s)) ? null : { op: 'room.reshape', ...next };
+}
+
+/** The floor area inside the walls (#712) of the file's room `key` on a built floor; null when it cannot be read. */
+export function floorArea(floor: Floor | undefined, rooms: readonly any[], key: string): number | null {
+  const shape = roomShape(rooms.find((r) => String(r?.key) === key));
+  return (floor && shape && insideOrNull(floor, shape)?.area) || null;
 }
 
 /** The rooms of `keys` as they are before and after a change, for its preview: where to put the tag,

@@ -6,6 +6,7 @@ import { h } from './panel.ts';
 import { openRecentFile, openRecentFolder, type Source } from './files.ts';
 import { pictureUrl } from './home-logic.ts';
 import { lang, t, tn } from './i18n.ts';
+import { showFileProblem } from './file-problem.ts';
 import { canRecent, clearRecent, listRecent, PIN_MAX, putBack, removeRecent, setPinned, type RecentEntry } from './recent.ts';
 
 type Opened = { text: string; source: Source };
@@ -78,7 +79,7 @@ export function mountRecent(host: RecentHost, menu: HTMLElement, start: HTMLElem
     const name = (error as Error).name;
     if (name === 'NotFoundError') return missing(e, t('It has been moved, renamed or deleted.'));
     if (name === 'NotAllowedError' || name === 'SecurityError') return missing(e, t('The browser was not given access to it.'), true);
-    if (name !== 'AbortError') host.toast((error as Error).message);
+    if (name !== 'AbortError') showFileProblem(e.name, error);
   }
 
   /** The house of an entry, asking for permission while the click still counts as the person's. */
@@ -109,7 +110,7 @@ export function mountRecent(host: RecentHost, menu: HTMLElement, start: HTMLElem
       } else r = await openRecentFile((await w.showOpenFilePicker({ multiple: false }))[0]);
       if (await host.confirmDiscard()) host.open(r, e.id);
     } catch (error) {
-      if ((error as Error).name !== 'AbortError') host.toast((error as Error).message);
+      showFileProblem(e.name, error);
     }
   }
 

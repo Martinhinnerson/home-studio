@@ -305,12 +305,14 @@ try {
     await wanted.press('Enter');
     await p.waitForFunction(() => (window as any).studio.ed.raw.constraints?.length === 1);
     assert.equal((await now()).high, 3.3, 'nothing moves by itself');
-    assert.match(await p.locator('[data-area-diff]').innerText(), /21\.6 m².*2\.4 m² too small/);
+    // inside the walls (#712): 8 less two half walls of 0.1 is 7.8 wide, from y = 3.35 to 5.9 deep: 19.89 m²
+    assert.match(await p.locator('[data-area-diff]').innerText(), /19\.9 m².*4\.1 m² too small/);
     await pick('reach-wall', 'main.walls[5]');
     assert.equal(await p.locator('#properties select[name=reach-wall] option:checked').innerText(), 'The south wall of Bedroom');
     await shot('13-area');
     await press('[data-act=reach-area]');
-    await p.waitForFunction(() => (window as any).studio.ed.raw.floors[0].walls[5].from[1] === 3);
+    // 24 m² inside is 24 / 7.8 = 3.077 m deep, so the wall goes to 5.9 - 3.077 - 0.05 = 2.773
+    await p.waitForFunction(() => Math.abs((window as any).studio.ed.raw.floors[0].walls[5].from[1] - 2.773) < 0.002);
     assert.match(await p.locator('[data-area-diff]').innerText(), /as wanted/);
     await shot('14-area-reached');
     await undo();

@@ -20,7 +20,7 @@ export function trackAsks(): { stop(): void; asked(): boolean; allYes(): Promise
   watchers.add(watch);
   return { stop: () => { watchers.delete(watch); }, asked: () => seen.length > 0, allYes: async () => (await Promise.all(seen)).every(Boolean) };
 }
-function open<T>(o: { title: string; text?: string | readonly string[]; ok: string | null; danger?: boolean; careful?: boolean; field?: { label: string; value: string; options?: readonly string[] } }, answer: (input: HTMLInputElement | null) => T, none: T): Promise<T> {
+function open<T>(o: { title: string; text?: string | readonly string[]; ok: string | null; danger?: boolean; careful?: boolean; field?: { label: string; value: string; options?: readonly string[] }; detail?: string }, answer: (input: HTMLInputElement | null) => T, none: T): Promise<T> {
   return new Promise((resolve) => {
     const id = `ask-${++n}`;
     const input = o.field ? el('input', { type: 'text', id: `${id}-input`, 'data-ask-input': '' }) as HTMLInputElement : null;
@@ -33,6 +33,7 @@ function open<T>(o: { title: string; text?: string | readonly string[]; ok: stri
     const text = o.text === undefined ? [] : typeof o.text === 'string' ? [o.text] : o.text;
     const form = el('form', {}, el('h3', { id: `${id}-title` }, o.title),
       ...text.filter(Boolean).map((p) => el('p', {}, p)),
+      ...(o.detail ? [el('p', { class: 'detail' }, o.detail)] : []),
       ...(input ? [el('label', { for: input.id }, o.field!.label), input, ...(list ? [list] : [])] : []),
       el('div', { class: 'actions' }, cancel, ...(go ? [go] : [])));
     const dialog = el('dialog', { class: 'sheet-dialog ask-dialog', 'aria-labelledby': `${id}-title`, 'data-ask-dialog': '' }, form);
@@ -72,7 +73,8 @@ export function askYes(message: string, ok = t('OK'), danger = false): Promise<b
 }
 
 /** Ask before a step that is risky to take (#647): Cancel is the default and `ok` the second, non-default choice;
- *  `ok` null offers Cancel alone, so the dialog only says why. `text`: its paragraphs. True when `ok` is pressed. */
-export function askCareful(title: string, text: readonly string[], ok: string | null): Promise<boolean> {
-  return open({ title, text, ok, careful: true }, () => true, false);
+ *  `ok` null offers Cancel alone, so the dialog only says why. `text`: its paragraphs; `detail`: a technical line in
+ *  small print under them (#703). True when `ok` is pressed. */
+export function askCareful(title: string, text: readonly string[], ok: string | null, detail?: string): Promise<boolean> {
+  return open({ title, text, ok, careful: true, detail }, () => true, false);
 }

@@ -51,7 +51,7 @@ describe('catalogue', () => {
     expect(by.Living.wallArea).toBeGreaterThan(by.Kitchen.wallArea);
     expect(u.floorArea).toBe(0);
     expect(u.places).toContain('floors.0.walls.4.material');
-    expect(materialUsage(d.raw(), d.house(), 'floor_tiles')).toMatchObject({ floorArea: 16, rooms: [{ room: 'Kitchen', floorArea: 16 }] });
+    expect(materialUsage(d.raw(), d.house(), 'floor_tiles')).toMatchObject({ floorArea: 14.02, rooms: [{ room: 'Kitchen', floorArea: 14.02 }] });   // 3.79 x 3.7 m inside the walls
   });
 });
 
@@ -94,7 +94,7 @@ describe('material.replace', () => {
   test('floors surface and floor scope', () => {
     const r = stage([{ op: 'material.replace', from: 'floor_tiles', to: 'stone_tiles', scope: 'floor:g', surfaces: ['floors'] }]);
     expect(r.document.raw().floors[0].rooms.map((x: any) => x.floor)).toEqual(['stone_tiles', 'wood_floor']);
-    expect((r.changes[0] as any).changes[0]).toMatchObject({ surface: 'floor', rooms: ['Kitchen'], area: 16 });
+    expect((r.changes[0] as any).changes[0]).toMatchObject({ surface: 'floor', rooms: ['Kitchen'], area: 14.02 });
   });
   test('a paint picked by {vendor, code} matches only that code', () => {
     const r = stage([{ op: 'material.replace', from: { vendor: 'jotun', code: '1624' }, to: 'sage' }]);

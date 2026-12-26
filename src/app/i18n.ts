@@ -1,6 +1,6 @@
 // The editor's languages (#405). The English text is the key: English needs no dictionary, and a language
 // pack (lang/sv.ts) is part of the editor bundle.
-// The choice is kept in this browser; the house file's own `language` key is something else (generated ids).
+// A choice is kept in this browser; with none, a Swedish browser gets Swedish (#701). The house file's own `language` key is something else (generated ids).
 // Never translate what code compares or sends, nor the user's own names. See docs/languages.md.
 
 import { addWords } from '../viewer/i18n.ts';
@@ -12,10 +12,19 @@ export type Lang = 'en' | 'sv';
 export type Vars = Record<string, string | number>;
 const KEY = 'home-studio:language';
 
-function stored(): Lang {
-  try { return globalThis.localStorage?.getItem(KEY) === 'sv' ? 'sv' : 'en'; } catch { return 'en'; }
+/** The stored choice wins; with none, the browser's first language decides. Nothing is written here: only choosing does. */
+export function pickLanguage(stored: string | null, browser: readonly string[]): Lang {
+  if (stored !== null) return stored === 'sv' ? 'sv' : 'en';
+  return /^sv(-|$)/i.test(browser[0] ?? '') ? 'sv' : 'en';
 }
-export const lang: Lang = stored();
+function starting(): Lang {
+  let stored: string | null = null;
+  try { stored = globalThis.localStorage?.getItem(KEY) ?? null; } catch { /* storage unavailable */ }
+  // only a page follows the browser: the CLI and unit tests stay English whatever this computer is set to
+  if (typeof document === 'undefined') return pickLanguage(stored, []);
+  return pickLanguage(stored, globalThis.navigator?.languages ?? [globalThis.navigator?.language ?? '']);
+}
+export const lang: Lang = starting();
 
 let words: Record<string, string> = {};
 if (lang !== 'en') {

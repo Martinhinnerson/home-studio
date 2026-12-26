@@ -71,28 +71,28 @@ describe('the command', () => {
 
 describe('exports', () => {
   const d = HouseDocument.parse(YAML), raw = d.raw(), house = normalize(raw);
-  test('room schedule net; finishes keep the outlines and add the net', () => {
-    expect(roomsSchedule(raw, house).rows[0]![2]!.v).toBe(42);
+  test('room schedule net; finishes add the net beside the inside area', () => {
+    expect(roomsSchedule(raw, house).rows[0]![2]!.v).toBe(40.33);   // 7.88 x 5.88 m inside the walls, less 6 m²
     const f = finishesSchedule(raw, house), row = f.rows.find((r) => r[0]!.v === 'wood_floor')!;
     expect(f.columns.map((c) => c.label)).toEqual(['Material', 'Floor m²', 'Wall m²', 'Rooms', 'Floor net m²']);
-    expect([row[1]!.v, row[4]!.v]).toEqual([48, 42]);
+    expect([row[1]!.v, row[4]!.v]).toEqual([46.33, 40.33]);
     const bare = HouseDocument.parse(YAML.replace(/    voids:[^]*$/, '')).raw();
     expect(finishesSchedule(bare, normalize(bare)).columns).toHaveLength(4);
   });
   test('the handbook says what is left out', () => {
     const hb = handbook({ house, raw, date: '2026-12-24', sections: ['rooms', 'materials'] });
     const all = JSON.stringify(hb);
-    expect(all).toContain('42 m² (floor voids and hatches left out)');
-    expect(all).toContain('Gallery: 48.00 m² outline, less 6.00 m² open (voids and hatches).');
+    expect(all).toContain('40.33 m² (floor voids and hatches left out)');
+    expect(all).toContain('Gallery: 46.33 m² inside the walls, less 6.00 m² open (voids and hatches).');
     const materials = hb.sections.find((s) => s.id === 'materials')!.tables[0]!;
-    expect(materials.rows.find((r) => r.cells[1]!.v === 'wood_floor')!.cells[6]!.v).toBe('42');
+    expect(materials.rows.find((r) => r.cells[1]!.v === 'wood_floor')!.cells[6]!.v).toBe('40.33');
   });
-  test('query contents adds net beside the outline area', async () => {
+  test('query contents adds net beside the inside area', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'hs-voids-'));
     try {
       writeFileSync(join(dir, 'house.yaml'), YAML);
       const r = await query([join(dir, 'house.yaml'), 'contents', 'gallery', '--json']) as any;
-      expect(r.envelope.result.matches[0]).toMatchObject({ area: 48, open: 6, net: 42 });
+      expect(r.envelope.result.matches[0]).toMatchObject({ area: 46.334, open: 6, net: 40.334 });
     } finally { rmSync(dir, { recursive: true }); }
   });
 });

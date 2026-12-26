@@ -121,7 +121,7 @@ constraints:
 | `parallel` | `a`, `b` (wall ids; a wall without one is given one), `distance` (m) | the clear distance between the faces of two straight parallel walls on one floor. The one that moved (or got thicker) keeps its place and the other moves as `wall.move` moves it: joined walls, openings and rooms follow. With neither moved, `b` moves. Angled walls work; curved ones are refused. |
 | `stair` with `wall` | `stair` (its `id`, written when needed), `wall` (running east-west or north-south, on the stair's floor), `distance` (m, from the wall's face) | the stair moves with the wall. Moving the stair away from the wall is refused; along the wall it moves freely. One wall per stair and direction. |
 | `stair` with `other` | `stair`, `other` (a stair on another floor), `by` (`[dx, dy]`, the south-west corner of `stair` minus that of `other`) | the two keep their offset: whichever moves takes the other along. |
-| `area` | `room` (its id or key), `area` (m²) | nothing: `constraints` reports how far the room is from it. `room.reach-area {room, wall, area?}` moves one chosen wall until the room has it. |
+| `area` | `room` (its id or key), `area` (m², inside the walls) | nothing: `constraints` reports how far the room is from it. `room.reach-area {room, wall, area?}` moves one chosen wall until the room has it. |
 
 Editing a driven value directly (sliding a centred window, raising a held terrace) is refused; release the constraint
 first. Two constraints that cannot both hold (one opening centred twice, one terrace held twice, two gaps between one
@@ -753,7 +753,7 @@ A scan or picture of a drawing, shown under the plan in the editor so walls can 
 | `source` | Where the picture came from, when it was made from a PDF page: `references/plan.pdf#page=2`, or only the file's name when the PDF itself is not kept. A relative path or name ending `.pdf`, under the same rules as `image`. Information only: the house needs only `image`. |
 | `crop` | `[left, top, right, bottom]`: the fraction of the picture cut from each edge, for example `[0.1, 0, 0.25, 0]`. At least 5 % stays across and down. `at` and `width` still mean the whole picture, so cropping never moves the calibration. Not written when nothing is cut. |
 
-In the editor: Plan view, More → Underlay. **Crop** drags the edges and corners (**Whole picture** undoes it). **Line up with another floor** takes two points on this floor's picture and then the same two points on the floor below or above, and sets position and rotation, and the scale too when **Keep scale** is unticked. The other floor's picture and walls can be shown faintly underneath; which reference pictures show is not saved. Fit frames the pictures that show. A missing file keeps its calibration; put it back to see it again. Commands: `underlay.set` and `underlay.remove`. Project archives (`.hstudio`) carry the image. Save As into another folder offers to copy it there.
+In the editor: Plan view, More → Underlay. **Crop** drags the edges and corners (**Whole picture** undoes it). **Line up with another floor** takes two points on this floor's picture and then the same two points on the floor below or above, and sets position and rotation, and the scale too when **Keep scale** is unticked. The other floor's picture and walls can be shown faintly underneath; which reference pictures show is not saved. Fit frames the pictures that show. A missing file keeps its calibration; put it back to see it again. Commands: `underlay.set` and `underlay.remove`. Project archives (`.hstudio`) carry the image. Save As into another folder offers to copy it there. Where the house's folder cannot be written (a new house, an opened file, the online demo), the picture, like a model of your own, is held by the page and kept with the browser's unsaved draft: restoring the draft brings it back, and Save as project, a project archive and Save take it along.
 
 **Trace walls** (#590) finds the walls in the picture and shows them over it: click one, or untick its row, to leave it out, then **Add** puts the kept ones in as one undo step, marked guessed. It works on the kept part of the picture (after the crop) on this computer, without any service. Solid walls and walls drawn with two lines are found when they stand mostly square to each other; the whole drawing may be turned. Slanting and curved walls, walls drawn as one line and pale fills without an outline are not found. Doubtful ones (standing apart from the rest, like furniture or dimension lines) are shown unticked. Sizes are read finer than a pixel and never rounded to a nicer number. Everything is measured by the picture's scale, so the tool asks whether that is right unless the picture is locked or its scale was set just before. Walls in the house are never changed or doubled. A wall with the outside on one side is added as an outer wall (#678) and says so in the list; one toward an area that is not closed, or at the picture's edge, is not, and a line under the list says how many to check. Doors, windows and passages (#612): where a gap between two walls in line shows a swing arc, sliding leaves, lines across it, or is simply a door wide, the two are suggested as one wall with that opening, listed under it with a word for how sure it is. Leave one out (the wall is then whole) or make it a door, a window or a plain opening, in the list or by clicking it on the plan; leaving a wall out leaves out its openings. A door gets its hinge side and swing only when an arc shows them; two arcs meeting make it a `double` door and two leaves side by side a `patio` door (in a wall 20 cm or thicker) or a `bypass` one; sill and height are the house's usual ones. A gap that shows something else, is too wide, or would not pass the house's checks stays a gap: draw a wall across it, then place the opening in it. On the command line: `capture house.yaml trace` (PNG only; docs/agent-guide.md).
 
@@ -931,6 +931,41 @@ rooms:
 `ha: none` on a room, opening, piece of furniture, device, lamp or motion, leak or power entry says it has no Home Assistant entity or area, so completeness does not count it as missing; nothing else reads it.
 
 `room.set` changes `name`, `material` (the `floor` key), `area`, `temperature` and `humidity` of a room after `room.add` (`null` removes all but the name).
+
+#### The area and boundary length a person reads
+
+`rects` and `points` are stored as drawn: on the walls' centre lines, on their inner faces, or a mix. Wherever a room's
+area or boundary length is shown or counted, it is the floor **inside the walls** (#712), worked out from the outline
+and the walls (`src/geom/room-inside.ts`); nothing is written to the file.
+
+- **Area**: the outline less what every wall (straight, slanted or curved, each at its own thickness, as built, with its
+  run-on at the ends) and every solid `block` covers of it. A doorway's threshold is wall, not room. A partition stub or
+  a chimney standing in the room is not floor. Where no wall is (an open plan border, a terrace) the outline counts.
+  A piece thinner than 15 mm on average (an outline a few millimetres past a wall) is dropped, and so is a part walled
+  off inside a smaller room's outline, which is that room's.
+- **Boundary length**: once round that floor: along the walls' faces, across doorways at the face (door spans are
+  included, as before), and round stubs and chimneys standing in the room.
+- **Voids and hatches** are taken off the area as before; they do not change the boundary length. **Stairwells** stay in
+  the area. **Sloped ceilings** change nothing; `area_190` is the floor inside the walls with 1.9 m or more.
+- **Who reads it**: plan labels (editor, `preview`, drawing sheets, DXF), Properties and Measurements, the automatic room
+  width and depth and typing a room side (`dimension.edit` with `room` and `side`), `query`, `inspect` (`size`, `area`),
+  schedules (area, perimeter, floor and wall finishes), `quantities`, `materials` usage, the handbook, `alt compare`,
+  `renovation`, building designs' floor area, `lighting`, a wanted area and `room.reach-area`, IFC
+  `NetFloorArea`, the `ha_entities` area sensors and `twin.json` (`elements[].size.area` of a room's floor, `area_190`).
+  Names and units are unchanged; the values are smaller than before wherever a room is drawn on centre lines.
+- **Skirting and wall area** (`quantities`, schedules) are sampled every 5 cm along each wall's two faces, so they can
+  differ from the boundary length by a few centimetres; skirting leaves out doorways, and the faces of blocks and the
+  ends of stubs are not in them.
+
+What keeps another measure, on purpose: IFC `GrossFloorArea` (the outline); `heatloss` surfaces and air volume, and so
+its watts (from the outline; only the `area` it lists and its W/m2 are inside the walls); footprints, gross area, size
+limits and setbacks (outer walls' outsides); what a `confirmed` mark protects on a room (the stored outline: it is not
+refused because a wall got thicker); saved dimensions between room sides (the outline's sides); `alt compare`'s wall
+length and wall area (per wall, along its centre line).
+
+A wanted area (`constraints`, kind `area`) written before #712 is compared with the inside area: a room that used to
+"hold" at 14.19 m2 now reads 12.00 and reports -2.19 m2. Nothing moves and no edit is refused; change the number, or
+`room.reach-area` to move a wall.
 
 ### Stairs
 
@@ -1390,7 +1425,7 @@ floors:
 | wall | `length`, `height` (its `top`, else the floor's height), `thickness`, `position` (both ends), `angle` |
 | opening | `width`, `height` (head − sill; a door's leaf height), `sill`, `offset` (along the wall from `from`) |
 | floor | `z`, `height` |
-| room | `size` (its outline's width and depth), `area` (named by its key, `floor/key` or its `id`) |
+| room | `size` (width and depth), `area` (named by its key, `floor/key` or its `id`); shown inside the walls, protected as the stored outline |
 | item (furniture, devices, lamps, `site.outdoor`) | `size`, `position` (its `at`/`rect` centre and `z`), `rot` |
 | garden feature (`site.features`) | `position` (its points), `width`, `height` |
 

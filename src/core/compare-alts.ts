@@ -1,6 +1,7 @@
 // H1 (#260) · Compare layouts. Pure: a loaded house (plus its clearance-violation count, which lives in the CLI layer)
 // goes in, plain metrics come out; `compareAlts` lines up base, A, B and gives each metric's delta against the first.
 import { leafHeight } from '../geom/openings.ts';
+import { insideOrNull } from '../geom/room-inside.ts';
 import type { House, Item, Wall } from './spec.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
 
@@ -25,9 +26,9 @@ const STORAGE = /^(closet|wardrobe|shelf|shelves|bookcase|cabinet|kitchen|drawer
 export const itemSize = (it: Item): number[] | undefined => (it.size?.length ? it.size : CATALOGUE.find((c) => c.type === it.type)?.size);
 export const isStorage = (it: Item) => it.storage === true || STORAGE.test(it.type);
 
-function polyArea(p: number[][]) { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; }
-export function roomArea(r: { rects: number[][]; points?: number[][] }) {
-  return r.points && r.points.length >= 3 ? polyArea(r.points) : r.rects.reduce((s, [x0, y0, x1, y1]) => s + (x1 - x0) * (y1 - y0), 0);
+/** A room's floor area inside its floor's walls (#712); 0 for an unusable outline. */
+export function roomArea(f: Parameters<typeof insideOrNull>[0], r: Parameters<typeof insideOrNull>[1]) {
+  return insideOrNull(f, r)?.area ?? 0;
 }
 export function wallLength(w: Wall) {
   if (w.line) return Math.hypot(w.line[1][0] - w.line[0][0], w.line[1][1] - w.line[0][1]);
@@ -42,7 +43,7 @@ export function metricsOf(house: House, clearanceViolations: number, costs?: Cos
   let storageItems = 0, storageVolume = 0;
   const floors = house.floors.map((f) => {
     let area = 0, wl = 0, wa = 0;
-    for (const r of f.rooms) { const a = r3(roomArea(r)); area += a; rooms.push({ floor: f.id, key: r.key, name: r.name, area: a }); fin(r.floor, a); }
+    for (const r of f.rooms) { const a = r3(roomArea(f, r)); area += a; rooms.push({ floor: f.id, key: r.key, name: r.name, area: a }); fin(r.floor, a); }
     for (const w of f.walls) {
       const len = wallLength(w); let cut = 0;
       for (const o of w.ops) {

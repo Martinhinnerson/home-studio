@@ -12,7 +12,6 @@ import { feetInches as feetInchesPlain, showArea } from '../core/display-units.t
 import { leafHeight } from '../geom/openings.ts';
 import { overheadDoorPlan } from '../geom/plan-walls.ts';
 import { hasSwing, slidePoints, swingLeaves } from '../geom/door-forms.ts';
-import { roomFloorArea } from '../geom/stairwell.ts';
 import type { Door, Floor, House, Rect, Side, Wall } from '../core/spec.ts';
 import { planLayers, type Layer } from '../cli/render-plan.ts';
 import { planBounds } from '../app/plan.ts';
@@ -23,6 +22,7 @@ import { project, wallLinesFromWalls, type P, type WallLine } from '../app/snap.
 import { planDimensions, planOpenings, type DimChain, type PlanDims } from '../core/auto-dims.ts';
 import type { LinkedDim } from '../core/linked-dims.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
+import { roomInside } from '../geom/room-inside.ts';
 import { itemFootprint } from '../geom/site-features.ts';
 import { headroomOf } from './headroom.ts';
 import { electricalLayer } from './electrical-plan.ts';
@@ -343,7 +343,7 @@ export function measurementList(house: House, floor?: string): MeasureRow[] {
       rows.push({ ...base, code, what: op.type === 'door' ? 'Door' : 'Window', name: '', width: Math.round((op.b - op.a) * 1000), height: Math.round(height * 1000), wall: op.wall, index: op.index });
     }
     for (const r of f.rooms) {
-      const g = roomGeometry(r);
+      const g = roomInside(f, r);
       rows.push({ ...base, code: '', what: 'Room', name: r.name || r.key, width: Math.round((g.bounds[2] - g.bounds[0]) * 1000), height: Math.round((g.bounds[3] - g.bounds[1]) * 1000) });
     }
   }
@@ -828,9 +828,9 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
       const into = (g: string[]) => (t: () => void) => { const n = S.parts.length; t(); g.push(...S.parts.splice(n)); };
       for (const room of floor!.rooms) {
         const g = roomGeometry(room), at = toSheet(g.label as P);
-        const name = room.name || room.key, roomW = (g.bounds[2] - g.bounds[0]) * K - 2, areaText = areaLabel(roomFloorArea(floor!, room).net, units);
-        const bw = g.bounds[2] - g.bounds[0], bh = g.bounds[3] - g.bounds[1];
-        const sizeText = sizes && Math.abs(bw * bh - g.area) < 0.005 * Math.max(1, g.area) ? `${lengthText(bw, units)} × ${lengthText(bh, units)}` : '';
+        const name = room.name || room.key, roomW = (g.bounds[2] - g.bounds[0]) * K - 2, inside = roomInside(floor!, room), areaText = areaLabel(inside.net, units);
+        const bw = inside.bounds[2] - inside.bounds[0], bh = inside.bounds[3] - inside.bounds[1];
+        const sizeText = sizes && Math.abs(bw * bh - inside.area) < 0.005 * Math.max(1, inside.area) ? `${lengthText(bw, units)} × ${lengthText(bh, units)}` : '';
         let size = 3 * ts;
         while (size > 1.6 && textWidth(name, size, true) > roomW) size -= .1;
         const usable = headroom?.areas.get(room.key), usableText = usable === undefined ? '' : `≥ ${units === 'ft-in' ? feetInchesPlain(1.9, 16, true) : '1.9 m'}: ${areaLabel(usable, units)}`;

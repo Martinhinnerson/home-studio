@@ -47,7 +47,7 @@ describe('a whole copy of the house', () => {
     const house = join(mkdtempSync(join(tmpdir(), 'alts-')), 'house.yaml');
     writeFileSync(house, HOUSE.replace('[0, 0, 6, 4]', '[0, 0, 5, 4]'));
     await saveAlt(house, a);
-    expect((await compareCli(house, ['storre-kok'])).comparison.rooms[0]!.areas).toEqual([20, 24]);
+    expect((await compareCli(house, ['storre-kok'])).comparison.rooms[0]!.areas).toEqual([19.167, 22.814]);   // inside the 0.12 m walls (#712): 4.94 and 5.88 x 3.88
     const r = await adoptAlt(house, 'storre-kok');
     expect(r.written).toBe(true);
     expect(readFileSync(house, 'utf8')).toBe(HOUSE);
@@ -86,8 +86,9 @@ test('a confirmed measurement is refused until it is unlocked, and then loses it
 
 test('the comparison: areas, walls, costs where there are any, and each thing with its place', () => {
   const given = givenBy(wide, moved).text, c = compareWith(wide, moved, given), row = (l: string) => c.rows.find((r) => r.label === l);
-  expect(row('Floor area')).toEqual({ label: 'Floor area', now: '28.0 m²', then: '36.0 m²', diff: '+8.0 m²' });
-  expect(c.rooms.map((r) => [r.label, r.diff])).toEqual([['Studio', '+8.0 m²']]);
+  // inside the walls (#712): Studio 5.88 then 7.88 x 3.88 (22.81, 30.57), the Hall below the north wall 2 x 1.94 (3.88)
+  expect(row('Floor area')).toEqual({ label: 'Floor area', now: '26.7 m²', then: '34.5 m²', diff: '+7.8 m²' });
+  expect(c.rooms.map((r) => [r.label, r.diff])).toEqual([['Studio', '+7.8 m²']]);
   expect(c.sameRooms).toBe(1);
   expect(c.rows.some((r) => r.label.startsWith('Cost'))).toBe(false);
   expect(c.things.length).toBeGreaterThan(1);
@@ -95,11 +96,11 @@ test('the comparison: areas, walls, costs where there are any, and each thing wi
   expect(c.things.some((x) => x.change.after?.src === 'main.rooms[0]')).toBe(true);
   // the alternative's own rates, and the house's prices
   const rated = compareWith({ ...wide, costs: { floor_m2: 100, currency: 'SEK' } }, moved, given).rows.find((r) => r.label.includes('own rates'))!;
-  expect([rated.now, rated.then, rated.diff]).toEqual(['2,800 SEK', '3,600 SEK', '+800 SEK']);
+  expect([rated.now, rated.then, rated.diff]).toEqual(['2,669 SEK', '3,445 SEK', '+776 SEK']);
   const prices = 'prices: {currency: SEK, materials: {oak: {per: m2, price: 10}}}\n';
   const priced = compareWith(wide, moved + prices, givenBy(wide, moved + prices).text).rows.find((r) => r.label.includes('house file'));
-  expect(priced?.now).toBe('240 SEK');
-  expect(priced?.diff).toBe('+80 SEK');
+  expect(priced?.now).toBe('228 SEK');                    // 22.81 m² of oak at 10
+  expect(priced?.diff).toBe('+78 SEK');
   // a setting has no place
   expect(compareWith(wide, HOUSE, HOUSE.replace('house: T', 'house: U')).other).toEqual(['Changed: The name of the house']);
 });

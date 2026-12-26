@@ -10,6 +10,7 @@ import type { ReadFile } from '../io/contracts.ts';
 import { ARCHIVE_EXT, packArchive, memoryReader, unpackArchive } from '../io/archive.ts';
 import { PROJECT_DIRS, cleanPath, dependencyPaths, isPrivateName, safeRelativePath } from '../io/project-deps.ts';
 import { tx } from './idb.ts';
+import { heldFiles, type HeldFiles } from './house-files.ts';
 import { readProjectManifest, type ProjectInfo } from './project-manifest.ts';
 import { t } from './i18n.ts';
 
@@ -21,6 +22,7 @@ export interface Source {
   readFile: ReadFile;                   // files relative to the house file
   list?: () => Promise<string[]>;       // every file of the project folder, relative paths (for project archives)
   writeFile?: (path: string, bytes: Uint8Array) => Promise<void>;   // only where the house's folder is open (#224)
+  absent?: (path: string) => boolean;  // an example: the house names no such file, so a new one may go there unasked
   held?: Record<string, string>;        // underlay images only in this page's memory (#224): path -> the picked file's name
   example?: string;                     // the name of the house on the dev server: its folder holds palettes/ (#205)
   restored?: boolean;                   // a copy of an earlier version (#424): held in memory, its alternatives come along
@@ -224,7 +226,8 @@ export async function openExample(name: string): Promise<{ text: string; source:
   const base = new URL(`examples/${encodeURIComponent(name)}/`, location.href).href;
   const r = await fetch(new URL('house.yaml', base));
   if (!r.ok) throw new Error(`example ${name}: ${r.status}`);
-  return { text: await r.text(), source: { name: 'house.yaml', label: `example: ${name}`, handle: null, readFile: urlReader(base), example: name,
+  const text = await r.text(), named = new Set(dependencyPaths(parseYaml(text)));
+  return { text, source: { name: 'house.yaml', label: `example: ${name}`, handle: null, readFile: urlReader(base), example: name, absent: (p) => !named.has(p),
     list: async () => { const l = await fetch(`api/project-files?house=${encodeURIComponent(name)}`); return l.ok ? await l.json() : []; } } };
 }
 
@@ -312,7 +315,10 @@ export async function openArchive(): Promise<{ text: string; source: Source } | 
       input.click();
     });
   }
-  return file ? archiveSource(new Uint8Array(await file.arrayBuffer()), file.name) : null;
+  if (!file) return null;
+  const { name } = file;
+  // what is said about a broken one names it (#703)
+  return archiveSource(new Uint8Array(await file.arrayBuffer()), name).catch((e) => { throw Object.assign(e, { fileName: name }); });
 }
 
 /** Unpacks (all checks first) into a house text and a Source that reads from the archive. Throws ArchiveError. */
@@ -364,14 +370,25 @@ export interface Autosave {
   base?: string;          // fingerprint of the file's text the draft started from (draft-match.ts)
   baseText?: string;      // and that text, to say what differs (#305)
   projectId?: string; house?: string;   // the project and its house file (#398)
+  files?: HeldFiles;      // pictures and models that are in no folder yet (#709)
+}
+
+/** The draft's text was kept, but its pictures and models did not fit. */
+export class FilesNotKept extends Error {
+  constructor() { super(t('The draft is kept in this browser, but not its pictures and models. Export a project archive to keep them.')); }
 }
 
 export const autosave = {
-  // the file's text is extra: a full browser keeps the draft without it
-  write: (a: Autosave) => tx<void>('autosave', 'readwrite', s => s.put(a, a.id)).catch((error) => {
-    if (!a.baseText) throw error;
+  // the file's text is extra, and then the files: a full browser keeps the draft without them
+  write: (a: Autosave) => tx<void>('autosave', 'readwrite', s => s.put(a, a.id)).catch(async (error) => {
+    if (!a.baseText && !a.files) throw error;
     const { baseText: _, ...rest } = a;
-    return tx<void>('autosave', 'readwrite', s => s.put(rest, rest.id));
+    try { return await tx<void>('autosave', 'readwrite', s => s.put(rest, rest.id)); } catch (e) {
+      if (!rest.files) throw e;
+      const { files: __, ...bare } = rest;
+      await tx<void>('autosave', 'readwrite', s => s.put(bare, bare.id));
+      throw new FilesNotKept();
+    }
   }),
   clear: (id: string) => tx<void>('autosave', 'readwrite', s => s.delete(id)),
   async list() {
@@ -403,14 +420,33 @@ export class DraftQueue {
   private id = '';
   get currentId(): string { return this.id; }
   private pending: Autosave | null = null;
+  private from: Source | null = null;
   private timer?: ReturnType<typeof setTimeout>;
   private tail = Promise.resolve();
+  // which held files the stored draft really has (#709): the messages must not say more
+  private stored = new Set<string>();
+  private failed = false;
+  private cleared = false;
+  onKept: () => void = () => {};
+  /** True: the stored draft has this file. False: it will be lost with the page. Undefined: not written yet. */
+  keeps(path: string): boolean | undefined {
+    return this.stored.has(path) ? true : this.failed || this.cleared ? false : undefined;
+  }
+  /** A restored draft already has these. */
+  restored(paths: string[]): void { this.note(paths, false, false); }
+  private note(paths: string[], failed: boolean, cleared: boolean): void {
+    this.stored = new Set(paths);
+    this.failed = failed;
+    this.cleared = cleared;
+    this.onKept();
+  }
   constructor(private store: Pick<typeof autosave, 'write' | 'clear'> = autosave,
     private onError: (e: unknown) => void = console.warn) {}
 
   open(restoredId?: string): void {
     void this.flush();
     this.id = restoredId ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
+    this.note([], false, false);
   }
 
   update(text: string | null, source: Source | null, base?: string, baseText?: string): void {
@@ -420,10 +456,13 @@ export class DraftQueue {
     if (text === null) {
       const id = this.id;
       this.tail = this.tail.then(() => this.store.clear(id)).catch(this.onError);
+      this.note([], false, true);
       return;
     }
+    this.cleared = false;
     this.pending = { id: this.id, text, name: source?.name ?? 'house.yaml', label: source?.label ?? '', time: Date.now(),
       ...(base ? { base } : {}), ...(baseText ? { baseText } : {}), ...(source?.project ? { projectId: source.project.id, house: source.project.house } : {}) };
+    this.from = source;
     this.timer = setTimeout(() => void this.flush(), 600);
   }
 
@@ -431,7 +470,14 @@ export class DraftQueue {
     clearTimeout(this.timer);
     const draft = this.pending;
     this.pending = null;
-    if (draft) this.tail = this.tail.then(() => this.store.write(draft)).catch(this.onError);
+    if (draft) {
+      const files = this.from && heldFiles(this.from);      // read now: a model is held just after its placement
+      // another draft may be open, or this one saved, by the time the write is done
+      const still = () => draft.id === this.id && !this.cleared;
+      this.tail = this.tail.then(() => this.store.write(files ? { ...draft, files } : draft))
+        .then(() => { if (still()) this.note(Object.keys(files ?? {}), false, false); })
+        .catch((e) => { if (still()) this.note([], true, false); this.onError(e); });
+    }
     return this.tail;
   }
 }

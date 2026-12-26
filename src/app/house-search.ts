@@ -9,6 +9,7 @@ import type { House, Item, P2, Rect } from '../core/spec.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { fold, wordScore } from './command-search.ts';
 import { msg, t } from './i18n.ts';
+import { itemWord } from './words.ts';
 import { words as SV } from './lang/sv.ts';
 
 export const GROUPS = {
@@ -121,7 +122,7 @@ export function buildIndex(house: House, raw: any, els: Element[] = houseElement
     // never an entity or an internal id as a name
     const own = it ? String(it.name || (it as any).label || '') : e.name !== e.id && !isEntity(e.name) && e.kind !== 'sensor' ? e.name : '';
     const word = e.kind === 'door' ? t('Door') : e.kind === 'window' ? t('Window') : e.kind === 'opening' ? t('Opening')
-      : e.kind === 'lamp' ? t('Lamp') : sensor && (!it || !known) ? t(SENSORS[sensor]!) : known ? t(known) : type ? spoken(type) : t('Device');
+      : e.kind === 'lamp' ? t('Lamp') : sensor && (!it || !known) ? t(SENSORS[sensor]!) : known ? t(known) : type ? itemWord(type) : t('Device');
     const title = own || (!it && e.kind === 'sensor' ? String((byPower(house, e) ?? word)) : word);
     const group: GroupKey = e.kind === 'door' || e.kind === 'window' || e.kind === 'opening' ? 'openings' : e.floor === 'site' ? 'garden' : 'things';
     // a room's own temperature or humidity binding is chosen as its room
@@ -150,7 +151,9 @@ export function buildIndex(house: House, raw: any, els: Element[] = houseElement
     add({ id: ref, group: 'garden', title, level: 'site', ref, ...(pts.length ? { box: around(pts) } : {}) }, { entities, kinds: `${synonyms(kind, 'outdoor')} ${word}` });
   for (const f of house.site.features ?? []) {
     const word = t(FEATURES[f.type] ?? spoken(f.type));
-    site(f.src, f.name || word, f.type, f.points, word, [f.entity, ...(f.gates ?? []).map((g) => g.entity)]);
+    // the core names an unnamed feature after its type, in English: only the file's own name is kept
+    const named = raw?.site?.features?.[Number(/\[(\d+)\]$/.exec(f.src)?.[1])]?.name;
+    site(f.src, named ? String(named) : word, f.type, f.points, word, [f.entity, ...(f.gates ?? []).map((g) => g.entity)]);
   }
   for (const r of house.site.ramps ?? []) site(r.src, r.name || t('Ramp'), 'ramp', r.points, t('Ramp'));
   (house.site.plantings ?? []).forEach((p, i) => {

@@ -45,7 +45,7 @@ test('one PDF with a page per floor, a fallback scale with its reason, and the s
 });
 
 test('the set shows inner room sizes; the default drawing does not', () => {
-  expect(drawingSvg(loaded.house, { floor: 'main', layers: [...DEFAULT_LAYERS, 'sizes'] }).svg).toMatch(/data-size="a"[^>]*>[^<]*5000 × 4000/);
+  expect(drawingSvg(loaded.house, { floor: 'main', layers: [...DEFAULT_LAYERS, 'sizes'] }).svg).toMatch(/data-size="a"[^>]*>[^<]*4880 × 3880/);
   expect(drawingSvg(loaded.house, { floor: 'main' }).svg).not.toContain('data-size');
 });
 

@@ -4,7 +4,7 @@
 // edges unless `guard: false`. A void is its id, "<floor>.voids[k]" or an alias.
 import type { HouseDocument, Path } from '../document.ts';
 import { OpError, floorIndex } from '../edit-ops.ts';
-import { roomFloorArea } from '../../geom/stairwell.ts';
+import { roomInside } from '../../geom/room-inside.ts';
 import { railingComponentProblem } from '../components.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -80,7 +80,7 @@ function report(doc: HouseDocument, fi: number, k: number) {
   try { h = doc.house(); } catch (e) { throw new OpError((e as Error).message); }
   const f = h.floors[fi], s = `${f.id}.voids[${k}]`, w = f.wells?.find((x) => x.src === s);
   const rail = w ? r3(w.rail.reduce((a, [x0, y0, x1, y1]) => a + Math.hypot(x1 - x0, y1 - y0), 0)) : 0;
-  const rooms = f.rooms.map((r) => ({ room: r.key, ...roomFloorArea(f, r) })).filter((r) => r.open > 1e-4);
+  const rooms = f.rooms.map((r) => { const { area, open, net } = roomInside(f, r); return { room: r.key, area, open, net }; }).filter((r) => r.open > 1e-4);   // inside the walls
   return { rects: w?.rects ?? [], rail, rooms };
 }
 

@@ -89,6 +89,10 @@ Errors are `{error, code}`: `not-configured` (503), `auth` (401, the token was r
 | `motion`, `leaks`, `power`, `grid.sensor` | motion/occupancy, moisture, power sensors | |
 | a device's `entity` | by its `kind`: `media_player` for screen, speaker and turntable; `climate` for heat … | |
 
+A selected room also names its area under its size ("Home Assistant area · Hall" or "Unassigned"), but only when
+there is a Home Assistant to speak of: a connection is set up, the editor runs inside Home Assistant, or the house
+already binds a room to an area or a thing to an entity. The `area` field itself is always among the room's keys.
+
 Entities in the area of the thing's room come first. An entity the house already uses elsewhere is marked
 with where (`ground.lamps[0].entity`).
 

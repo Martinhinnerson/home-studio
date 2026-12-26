@@ -2,6 +2,8 @@
 // sizes that are confirmed or measured, and the most uncertain geometry. Every percentage comes with the sentence that
 // names its denominator. Pure: reads the raw house.
 import { lenRaw } from './display-units.ts';
+import { roomInside } from '../geom/room-inside.ts';
+import { normalize } from './normalize.ts';
 import { isVerified, provenanceOf, SOURCED_KINDS, type ProvenanceKind } from './provenance.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 
@@ -93,6 +95,8 @@ function roomEdges(room: any): [P2, P2][] {
 }
 
 export function confidenceReport(raw: any, opts: { floor?: string } = {}): Confidence {
+  let house: ReturnType<typeof normalize> | null = null;
+  try { house = normalize(raw); } catch { /* a draft that does not load: the outlines' own areas */ }
   const floors: FloorConfidence[] = [];
   const total = new Map<Metric['id'], Tally>(IDS.map((i) => [i, new Tally()]));
   for (const f of Array.isArray(raw.floors) ? raw.floors : []) {
@@ -128,7 +132,11 @@ export function confidenceReport(raw: any, opts: { floor?: string } = {}): Confi
       if (!isObj(r)) return;
       const edges = roomEdges(r).filter(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) > MIN_WALL_LENGTH);
       let area = 0;
-      try { area = roomGeometry({ rects: Array.isArray(r.rects) ? r.rects : undefined, points: Array.isArray(r.points) ? r.points : undefined } as any).area; } catch { return; }
+      try {
+        const shape = { rects: Array.isArray(r.rects) ? r.rects : undefined, points: Array.isArray(r.points) ? r.points : undefined } as any;
+        const built = house?.floors.find((x) => x.id === fid);
+        area = built ? roomInside(built, shape).area : roomGeometry(shape).area;
+      } catch { return; }
       const areaKind = provenanceOf(r, 'room', 'area').kind;
       let uncertainEdges = 0, uncertainLength = 0, noWall = 0;
       for (const [a, b] of edges) {

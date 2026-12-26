@@ -173,17 +173,17 @@ describe('room area', () => {
     expect(wall(r, 'high').from[1]).toBe(3.3);
     const row = listConstraints(r.document).constraints[0] as any;
     expect(row.holds).toBe(false);
-    expect(row.off).toBeCloseTo(10.4 - 12, 2);
+    expect(row.off).toBeCloseTo(7.8 * 1.2 - 12, 2);   // inside the walls (#712)
     expect(run([{ op: 'wall.move', wall: 'high', by: [0, 0.1] }], r.text).raw.constraints[0].area).toBe(12);
     expect(fails([want], r.text).message).toMatch(/already has a wanted area/);
   });
   test('reach-area moves the chosen wall, either way', () => {
     const add = run([want]).text;
     const r = run([{ op: 'room.reach-area', room: 'corridor', wall: 'high' }], add);
-    expect(wall(r, 'high').from[1]).toBeCloseTo(3.5, 3);
-    expect(room(r, 'corridor').rects).toEqual([[0, 2, 8, 3.5]]);
-    const low = run([{ op: 'room.reach-area', room: 'corridor', wall: 'low', area: 8 }], add);
-    expect(wall(low, 'low').from[1]).toBeCloseTo(2.3, 3);
+    expect(wall(r, 'high').from[1]).toBeCloseTo(2 + 12 / 7.8 + 0.1, 3);   // 12 m² inside 7.8 m: the walls' halves come on top
+    expect(room(r, 'corridor').rects[0][3]).toBeCloseTo(2 + 12 / 7.8 + 0.1, 3);
+    const low = run([{ op: 'room.reach-area', room: 'corridor', wall: 'low', area: 7.8 }], add);
+    expect(wall(low, 'low').from[1]).toBeCloseTo(2.2, 3);
   });
   test('refused when it cannot be reached', () => {
     expect(fails([{ op: 'room.reach-area', room: 'corridor', wall: 'south', area: 12 }]).message).toMatch(/does not run along a side/);
@@ -207,7 +207,7 @@ describe('agents, previews, copies and the refusals', () => {
   test('constraint ops take the unlock of the batch', () => {
     const locked = run([{ op: 'confirm', id: 'high', quantities: ['position'] }]).text;
     const r = run([{ op: 'unlock', quantities: 'high:position' }, { op: 'room.reach-area', room: 'corridor', wall: 'high', area: 12 }], locked);
-    expect(wall(r, 'high').from[1]).toBeCloseTo(3.5, 3);
+    expect(wall(r, 'high').from[1]).toBeCloseTo(3.638, 3);
   });
   test('turning both walls together keeps the rule; a short-form wall can be tied', () => {
     const add = run([parallel, byWall]).text;

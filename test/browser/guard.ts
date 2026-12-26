@@ -112,13 +112,16 @@ function guardContext(c: BrowserContext): BrowserContext {
     },
   });
 }
+/** The editor follows the browser's language (#701) and the tests read English, whatever this computer is set to. A test
+ *  that is about another language gives its own `locale`. */
+const english = (o: unknown) => ({ locale: 'en-US', ...(o as object | undefined) });
 function guardBrowser(b: Browser): Browser {
   browsers.add(b);
   return new Proxy(b, {
     get(t, k) {
       const v = Reflect.get(t, k, t);
-      if (k === 'newPage') return async (...a: unknown[]) => { const c = guardContext(await t.newContext(a[0] as never)); return c.newPage(); };
-      if (k === 'newContext') return async (...a: unknown[]) => guardContext(await (v as any).apply(t, a));
+      if (k === 'newPage') return async (...a: unknown[]) => { const c = guardContext(await t.newContext(english(a[0]) as never)); return c.newPage(); };
+      if (k === 'newContext') return async (...a: unknown[]) => guardContext(await (v as any).call(t, english(a[0])));
       return typeof v === 'function' ? v.bind(t) : v;
     },
   });

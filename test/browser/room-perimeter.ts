@@ -10,11 +10,13 @@ try {
  await page.evaluate(() => { const {ed} = (window as any).studio; ed.edit((d:any) => d.set(['floors',0,'rooms'], [{key:'estimate',name:'Estimate',rects:[[0,0,3,4]]}])); });
  await page.waitForFunction(() => (window as any).studio.ed.ready);
  await page.evaluate(() => { const {ed} = (window as any).studio; ed.select(ed.selectionFrom({src:'main.rooms[0]'})); });
- await page.getByText('14.00 m', {exact:true}).waitFor();
- assert(await page.getByText('12.00 m²', {exact:true}).count());
+// inside the walls (#712): the room has 0.12 m walls on x = 0, y = 0 and y = 4 and none at x = 3, so 2.94 x 3.88;
+ // reshaped to 3 x 2 it has walls on two sides, 2.94 x 1.94
+ await page.getByText('13.64 m', {exact:true}).waitFor();
+ assert(await page.getByText('11.41 m²', {exact:true}).count());
  await page.evaluate(() => { const {ed} = (window as any).studio; ed.edit((d:any) => d.set(['floors',0,'rooms',0,'rects'], [[0,0,2,2],[1,0,3,2]])); });
- await page.getByText('10.00 m', {exact:true}).waitFor();
+ await page.getByText('9.76 m', {exact:true}).waitFor();
  await page.evaluate(() => (window as any).studio.ed.undo());
- await page.getByText('14.00 m', {exact:true}).waitFor();
+ await page.getByText('13.64 m', {exact:true}).waitFor();
  console.log('Room perimeter reshape and Undo passed in Chrome');
 } finally { await browser.close(); server.stop(true); }

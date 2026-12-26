@@ -5,6 +5,7 @@ import type { Source } from './files.ts';
 import { h } from './panel.ts';
 import { readProjectManifest } from './project-manifest.ts';
 import { t } from './i18n.ts';
+import { Told } from './file-problem.ts';
 
 export const canImportFolder = typeof HTMLInputElement === 'function' && 'webkitdirectory' in HTMLInputElement.prototype;
 
@@ -24,7 +25,7 @@ export async function folderSource(picked: ArrayLike<PickedFile>): Promise<{ tex
   const yaml = all.has('project.yaml') ? await readText('project.yaml') : null;
   const info = yaml === null ? null : readProjectManifest(yaml, folder);
   const house = info?.house ?? (all.has('house.yaml') ? 'house.yaml' : [...all.keys()].sort().find((p) => !p.includes('/') && /\.ya?ml$/i.test(p) && !isPrivateName(p)));
-  if (!house || !all.has(house)) throw new Error(t('No house file (.yaml) in {folder}.', { folder }));
+  if (!house || !all.has(house)) throw new Told(t('No house file (.yaml) in {folder}.', { folder }), t('Pick the folder that holds the house file.'));
 
   const prefix = house.slice(0, house.lastIndexOf('/') + 1);
   const files = new Map<string, PickedFile>();

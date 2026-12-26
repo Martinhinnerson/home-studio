@@ -9,6 +9,7 @@ import { isTerrainPath } from './terrain-edit.ts';
 import { isPointPath, typeName } from './electrical-view.ts';
 import { wallLine } from './edits.ts';
 import { t } from './i18n.ts';
+import { featureWord, itemWord } from './words.ts';
 
 export interface Described { icon: string; title: string; where: string }
 
@@ -74,7 +75,7 @@ export function describe(ed: Editor, s: Selection): Described {
   if (s.kind === 'item' && s.path[0] === 'site' && s.path[1] === 'features') {
     const type = String(value?.type ?? 'feature');
     const area = ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool'].includes(type);
-    return { icon: area ? 'lawn' : ['fence', 'hedge', 'wall', 'rail'].includes(type) ? 'fence' : 'road', title: String(value?.name || type.charAt(0).toUpperCase() + type.slice(1)), where: join(t('Site'), type) };
+    return { icon: area ? 'lawn' : ['fence', 'hedge', 'wall', 'rail'].includes(type) ? 'fence' : 'road', title: String(value?.name || featureWord(type)), where: join(t('Site'), featureWord(type)) };
   }
   if (isTerrainPath(s.path)) {           // a spot height, contour line or pad (#154)
     const point = s.path[2] === 'points', h = Number(value?.h ?? 0);
@@ -88,10 +89,10 @@ export function describe(ed: Editor, s: Selection): Described {
     if (titles[list]) return { icon: 'layers', title: String(value?.name || value?.label || value?.entity || value?.sensor || titles[list]), where: join(titles[list], floor) };
   }
   if (s.kind === 'item') {
-    const type = String(value?.type ?? 'item').replaceAll('_', ' ');
-    const typeName = type.charAt(0).toUpperCase() + type.slice(1);
+    const type = String(value?.type ?? '');
+    const word = type ? itemWord(type) : t('Item');
     const name = String(value?.name ?? '');
-    return { icon: 'sofa', title: name || typeName, where: join(name && name !== typeName ? typeName : '', floor) };
+    return { icon: 'sofa', title: name || word, where: join(name && name !== word ? word : '', floor) };
   }
   if (/\.blocks\[\d+\]$/.test(s.src ?? '')) return { icon: 'wall', title: String(value?.name || t('Solid block')), where: floor };
   if (s.kind === 'stair') return { icon: 'stairs', title: t('Stairs'), where: floor };

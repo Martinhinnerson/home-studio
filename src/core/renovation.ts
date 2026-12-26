@@ -108,7 +108,7 @@ export function renovation(existingText: string, proposedText: string, opts: { d
   }
 
   // rooms, by floor and key
-  const roomMap = (h: House) => new Map(h.floors.flatMap((f) => f.rooms.map((r) => [`${f.id}/${r.key}`, { f, r, area: roomArea(r) }] as const)));
+  const roomMap = (h: House) => new Map(h.floors.flatMap((f) => f.rooms.map((r) => [`${f.id}/${r.key}`, { f, r, area: roomArea(f, r) }] as const)));
   const re = roomMap(existing), rp = roomMap(proposed), rooms: RoomRow[] = [];
   for (const [k, x] of re) {
     const y = rp.get(k);
@@ -125,7 +125,7 @@ export function renovation(existingText: string, proposedText: string, opts: { d
   for (const [u, y] of ip) if (!ie.has(u)) { added.items.push(y.it.src); items.added.push(itemRow(y.f, y.it)); }
 
   const sum = (l: WallQty[]) => ({ length: r3(l.reduce((s, q) => s + q.length, 0)), area: r3(l.reduce((s, q) => s + q.area, 0)) });
-  const floorArea = (h: House) => r2(h.floors.reduce((s, f) => s + f.rooms.reduce((t, r) => t + roomArea(r), 0), 0));
+  const floorArea = (h: House) => r2(h.floors.reduce((s, f) => s + f.rooms.reduce((t, r) => t + roomArea(f, r), 0), 0));
   const fe = floorArea(existing), fp = floorArea(proposed);
   return {
     existing, proposed, demolish, added, walls, openings, rooms, items,

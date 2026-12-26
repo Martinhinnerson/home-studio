@@ -84,7 +84,7 @@ describe('renovation phases (#231)', () => {
     const r = renovation(HOUSE, moved);
     expect(r.demolish.walls).toEqual(['main.walls[4]']);
     expect(r.added.walls).toEqual(['main.walls[4]']);
-    expect(r.rooms.map((x) => [x.key, x.delta])).toEqual([['kitchen', 5], ['living', -5]]);
+    expect(r.rooms.map((x) => [x.key, x.delta])).toEqual([['kitchen', 4.7], ['living', -4.7]]);
     expect(r.totals.floorArea.delta).toBe(0);
     // a finish alone is no demolition
     const painted = HOUSE.replace('thickness: 0.1}', 'thickness: 0.1, finish: {e: "#ffeecc"}}');

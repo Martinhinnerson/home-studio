@@ -51,7 +51,7 @@ input[aria-invalid=true] { border-color: var(--danger); }
 :root[data-theme=dark] #plan-options button.on { background: var(--soft); color: var(--accent-text); }
 :root[data-theme=dark] :is(.room-details strong, .ihead .ic, .element-info summary, .float.pill button.tog.on) { color: var(--accent-text); }
 :root[data-theme=dark] :is(.library .noimg, .lib-preview .noimg) { color: #4c544e; }
-:root[data-theme=dark] :is(#panel .err, #panel .actions .danger, #status .error, #hint.error, .render-msg.error, .render-outcome.o-denied, .render-outcome.o-timeout, .render-dialog-err, .sheet-dialog [role=alert], #tasks-drawer .task-message.bad, .assets tr.bad td, .assets-preview .err) { color: var(--danger); }
+:root[data-theme=dark] :is(#panel .err, #panel .actions .danger, #status .error, #hint.error, .render-msg.error, .render-outcome.o-denied, .render-outcome.o-timeout, .render-dialog-err, .sheet-dialog [role=alert], :is(#tasks-drawer, #wishes-drawer) .task-message.bad, .assets tr.bad td, .assets-preview .err) { color: var(--danger); }
 :root[data-theme=dark] :is(#status .warn, #hint.warning, .assets-preview .warn, .render-control-on) { color: var(--warn); }
 :root[data-theme=dark] .render-outcome.o-done { color: var(--accent-text); }
 :root[data-theme=dark] #panel button.link { color: var(--link); }

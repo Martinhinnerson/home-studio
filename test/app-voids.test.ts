@@ -20,10 +20,10 @@ const floor = (doc: HouseDocument) => doc.house({ dir: '.' }).floors[0]!;
 
 test('the plan and the inspector show the net area, and the inspector says why', () => {
   const doc = make(add()), f = floor(doc);
-  expect(planSvg(f)).toContain('>20.00 m²<');
+  expect(planSvg(f)).toContain('>18.81 m²<');
   const s = roomSummary(doc.raw().floors[0].rooms[0], f) as { measured: string; opened?: string };
-  expect(s.measured).toBe('20.00 m²');
-  expect(s.opened).toContain('24.00 m² outline');
+  expect(s.measured).toBe('18.81 m²');
+  expect(s.opened).toContain('22.81 m² inside the walls');
   expect(s.opened).toContain('4.00 m² open');
   expect('opened' in roomSummary(doc.raw().floors[0].rooms[0])).toBe(false);
 });

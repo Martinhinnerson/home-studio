@@ -48,8 +48,13 @@ try {
   await page.click('#file-button');
   const [c1] = await Promise.all([page.waitForEvent('filechooser'), page.click('#open-archive')]);
   await c1.setFiles(join(tmp, 'bad.hstudio'));
-  await page.waitForFunction(() => /Could not open the archive/.test(document.body.innerText));
+  const told = page.locator('dialog[data-file-problem]');
+  await told.waitFor();
+  assert.match(await told.innerText(), /Could not open the archive[\s\S]*bad\.hstudio cannot be read as a project archive[\s\S]*Export the project again/);
+  assert.match(await told.locator('p.detail').innerText(), /zip/);
   assert.equal(await rawJson(), before);
+  await told.locator('[data-ask=cancel]').click();
+  await told.waitFor({ state: 'detached' });
 
   // a good one opens: same house, files readable from the archive
   await page.click('#file-button');

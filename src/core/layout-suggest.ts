@@ -21,6 +21,7 @@ import { uids } from './normalize.ts';
 import { standingOn } from './ops/rest.ts';
 import { comparePair, floorScene, footprint, overlapArea, penetration, polyDistance, TOL, type Body, type FloorScene, type Poly } from '../geom/clearance.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
+import { insideOrNull } from '../geom/room-inside.ts';
 import { facesInRoom, openPassages } from '../geom/spatial.ts';
 import { floorViolations } from '../geom/violations.ts';
 
@@ -186,7 +187,7 @@ export function suggestLayouts(source: string, o: LayoutOptions): LayoutResult {
   const { house } = loaded, raw: any = loaded.document.raw();
   const ref = findRoomRef(house, o.room, o.floor), { floor, geom: room } = ref;
   const sc = floorScene(floor, { nominal, models: house.models });
-  const info = { floor: floor.id, key: ref.key, name: ref.roomName, area: r3(room.area) };
+  const info = { floor: floor.id, key: ref.key, name: ref.roomName, area: r3(insideOrNull(floor, floor.rooms.find((r) => r.key === ref.key)!)?.area ?? room.area) };
 
   const items = new Map([...floor.furniture, ...floor.devices, ...floor.lamps].map(i => [i.uid, i]));
   const named = (b: Body): Named => { const n = items.get(b.uid)?.name; return { id: b.id, ...(n ? { name: String(n) } : {}), type: b.type }; };

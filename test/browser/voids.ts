@@ -86,7 +86,8 @@ try {
   await oneStep('a void by a drag', () => drag([1, 1], [3, 4], '2-drawing-rect.png'));
   await page.keyboard.up('Alt');
   assert.deepEqual(await voids(), [{ rect: [1, 1, 3, 4] }]);
-  assert.match(await roomTag(), /42\.00 m²/, 'the name tag shows the net area');
+  // inside the 0.12 m walls (#712) the room is 7.88 x 5.88 = 46.33 m², less the 2 x 3 void
+  assert.match(await roomTag(), /40\.33 m²/, 'the name tag shows the net area');
 
   await page.click('#void-kinds button[data-value=hatch]');
   assert.equal(await page.isChecked('#void-guard'), false, 'a hatch has no guard by itself');
@@ -156,7 +157,7 @@ try {
   await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'upper.rooms[0]' })); });
   const net = /[\d.]+(?= m²)/.exec(await roomTag())![0];
   const said = (await panel.textContent())!;
-  assert.ok(said.includes(`${net} m²`) && /48\.00 m² outline, less [\d.]+ m² open/.test(said), said.slice(0, 300));
+  assert.ok(said.includes(`${net} m²`) && /46\.33 m² inside the walls, less [\d.]+ m² open/.test(said), said.slice(0, 300));
   await page.screenshot({ path: join(shots, '5-room.png') });
 
   // the first void becomes a hatch (refusals are plain at their source since #484; app-refusals tests the Swedish side)

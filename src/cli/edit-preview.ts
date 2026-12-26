@@ -191,7 +191,7 @@ async function render3d(opt: PreviewOptions, afterText: string, floor: string, f
   try {
     const browser = await launchChrome();
     try {
-      const page = await browser.newPage({ viewport: { width: pw, height: ph } });
+      const page = await browser.newPage({ viewport: { width: pw, height: ph }, locale: 'en-US' });
       await page.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (url.origin !== server.url.origin) return route.abort();

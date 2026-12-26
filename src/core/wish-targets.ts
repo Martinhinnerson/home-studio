@@ -90,3 +90,13 @@ export function selectionTarget(l: Lookup, sel: { kind: string; src?: string; ui
   const win = p && l.elements.find((x) => x.kind === 'window' && x.src === sel.wall && x.box && inBox(x.box, p));
   return win ? ofElement(l, win) : null;
 }
+
+/** What a new wish for a selection is filed under while a building design may be shown (#713): `shown` is what is on
+ *  screen, `house` the house itself when a design is on it (else null). The wishes are the house's: the place is the one
+ *  in the house, and a thing only the design has gets no wish (`designOnly`). */
+export function newWishTarget(shown: Lookup, house: Lookup | null, sel: Parameters<typeof selectionTarget>[1]): { target: Target | null; designOnly: boolean } {
+  const target = selectionTarget(shown, sel);
+  if (!target || !house) return { target, designOnly: false };
+  const there = wishTarget(house, target.id);
+  return there ? { target: { ...target, at: there.at }, designOnly: false } : { target: null, designOnly: true };
+}

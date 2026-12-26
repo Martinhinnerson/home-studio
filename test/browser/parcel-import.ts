@@ -173,6 +173,32 @@ try {
     await byScript('dialog[open] [data-ask=ok]');
     assert.deepEqual((await parcel()).outline, [[-10, -10], [20, -10], [20, 20], [-10, 20]]);
     assert.equal(await page.locator('#parcel-file').count(), 0);
+    // a north-first list with point numbers and heights, and the columns said and swapped (#708)
+    const NORTH = 'Punkt;Nord;Öst;Höjd\n1;6 500 188,00;500 090,00;12,3\n2;6 500 188,00;500 120,00;12,4\n3;6 500 220,00;500 120,00;12,2\n4;6 500 220,00;500 090,00;12,1\n';
+    await give('north.csv', NORTH);
+    const columns = page.locator('dialog[open] [data-parcel-columns]');
+    assert.match(await columns.innerText(), phone ? /Öst lästes från kolumn 3, nord från kolumn 2/ : /East read from column 3, north from column 2/);
+    assert.ok(await ok.isEnabled());
+    assert.ok(await fits());
+    await shot('columns');
+    await byScript('dialog[open] [data-parcel-swap]');
+    assert.ok(await ok.isDisabled(), 'swapped, it lands nowhere near');
+    assert.match(await columns.innerText(), phone ? /Öst lästes från kolumn 2/ : /East read from column 2/);
+    await shot('columns-swapped');
+    await byScript('dialog[open] [data-parcel-swap]');
+    await byScript('dialog[open] [data-ask=ok]');
+    assert.deepEqual((await parcel()).outline, [[-10, -12], [20, -12], [20, 20], [-10, 20]]);
+    // no header and nothing that tells: said to be assumed, and swapped by the person
+    await open(HOUSE);
+    await give('list.csv', '-6,-5\n14,-5\n14,10\n-6,10\n');
+    assert.equal(await columns.getAttribute('data-parcel-columns'), 'order');
+    await shot('assumed');
+    await byScript('dialog[open] [data-parcel-swap]');
+    await byScript('dialog[open] [data-ask=ok]');
+    assert.deepEqual((await parcel()).outline[1], [-5, 14]);
+    await open(REGISTERED);
+    await give('survey.csv', SURVEY);
+    await byScript('dialog[open] [data-ask=ok]');
     // the House tab offers it too
     await byScript('[data-tool=select]');
     assert.ok(await page.locator('[data-parcel-act=import]').count() >= 1, 'in the House tab');

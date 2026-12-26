@@ -239,6 +239,61 @@ async function byHand(width: number, height: number, language: string): Promise<
   console.log(`${what} by hand: ok`);
 }
 
+/** The Site level's tool row on a phone (#702): wider than the screen at most with More held at its end and the
+ *  edge that has more marked, names whole on one or two lines, every button a finger wide and reachable. */
+async function siteRow(width: number, height: number, language: string): Promise<void> {
+  const v = await open(width, height, true, language);
+  const { page, go, shot } = v;
+  const what = `${width}x${height} ${language} site row`;
+  await go();
+  await page.evaluate(() => document.querySelector<HTMLElement>('#floors [data-site]')!.click());
+  await page.locator('#tools [data-tool=terrain]').waitFor();
+  const row = () => page.evaluate(() => {
+    const tools = document.querySelector<HTMLElement>('#tools')!, box = (e: Element) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, height: r.height }; };
+    const more = document.querySelector<HTMLElement>('#tools-more')!;
+    return {
+      over: tools.scrollWidth - tools.clientWidth, scroll: tools.scrollLeft, start: tools.hasAttribute('data-more-start'), end: tools.hasAttribute('data-more-end'),
+      more: more.offsetParent || more.getBoundingClientRect().width ? box(more) : null,
+      buttons: [...tools.querySelectorAll<HTMLElement>(':scope > button, :scope > #extra-tools > button')].filter((b) => b.getBoundingClientRect().width).map((b) => ({ id: b.dataset.tool ?? b.id, ...box(b) })),
+      cut: [...tools.querySelectorAll<HTMLElement>('button .txt')].filter((s) => s.getBoundingClientRect().width && (s.scrollWidth > s.clientWidth + 1 || s.getBoundingClientRect().height > 30 || s.getBoundingClientRect().bottom > s.closest('button')!.getBoundingClientRect().bottom + 0.5)).map((s) => s.textContent),
+    };
+  });
+  const first = await row();
+  assert.deepEqual(first.buttons.filter((b) => b.width < 43.5 || b.height < 43.5), [], `${what}: 44 px targets`);
+  assert.deepEqual(first.cut, [], `${what}: names are whole, two lines at most`);
+  if (first.more) assert.ok(first.more.left >= 0 && first.more.right <= width + 0.5, `${what}: More is on screen: ${JSON.stringify(first.more)}`);
+  assert.equal(first.end, first.over > 1, `${what}: the end that hides something is marked: ${JSON.stringify(first)}`);
+  assert.equal(first.start, false, what);
+  await shot(`${language}-site`);
+  if (first.over > 1) {
+    await page.evaluate(() => { document.querySelector('#tools')!.scrollLeft = 1000; });
+    await page.waitForFunction(() => document.querySelector('#tools')!.hasAttribute('data-more-start') && !document.querySelector('#tools')!.hasAttribute('data-more-end'));
+    await shot(`${language}-site-end`);
+    await page.evaluate(() => { document.querySelector('#tools')!.scrollLeft = 0; });
+    await page.waitForFunction(() => document.querySelector('#tools')!.hasAttribute('data-more-end'));
+  }
+  // a tool chosen while it is out of sight is brought into it
+  await page.evaluate(() => document.querySelector<HTMLElement>('#tools [data-tool=terrain]')!.click());
+  await page.waitForFunction(() => {
+    const b = document.querySelector('#tools [data-tool=terrain]')!.getBoundingClientRect(), more = document.querySelector('#tools-more')!.getBoundingClientRect();
+    return b.left >= -0.5 && b.right <= (more.width ? more.left : innerWidth) + 0.5;
+  });
+  await shot(`${language}-site-terrain`);
+  // each takes a finger: tapped where it stands (Playwright scrolls it into the row)
+  for (const tool of ['select', 'building', 'paths', 'areas', 'fences', 'planting', 'parcel', 'terrain']) {
+    await page.locator(`#tools [data-tool=${tool}]`).tap();
+    await page.waitForFunction((tool) => document.querySelector('#tools [data-tool].on')?.getAttribute('data-tool') === tool, tool);
+  }
+  if (first.more) {
+    await page.locator('#tools-more').tap();
+    assert.deepEqual(await small(page, '#extra-tools button'), [], `${what}: behind More`);
+    await shot(`${language}-site-more`);
+    await page.locator('#tools [data-tool=measure]').tap();
+  }
+  await v.context.close();
+  console.log(`${what}: ok`);
+}
+
 /** Home Assistant serves no api/features or api/examples: nothing asks for them (#577). */
 async function hosted(): Promise<void> {
   const v = await open(390, 844, true);
@@ -379,6 +434,7 @@ try {
   await byHand(390, 844, 'en');
   await byHand(360, 740, 'sv');
   await byHand(360, 740, 'en');
+  for (const [width, height] of [[390, 844], [360, 740], [430, 900]] as const) for (const language of ['en', 'sv']) await siteRow(width, height, language);
   await hosted();
   for (const [width, height] of [[820, 1180], [1180, 820]] as const) {
     const v = await open(width, height, true);

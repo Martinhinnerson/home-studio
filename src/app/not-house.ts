@@ -21,12 +21,19 @@ export function notHouse(name: string, text: string): { kind: NotHouse; error?: 
   return Array.isArray(floors) && floors.length ? null : { kind: 'other' };
 }
 
+/** A house file with a mistake: the line in the sentence, the parser's own words only in small print (#703). */
+function brokenWords(name: string, error: string): string {
+  const line = /^line (\d+)/.exec(error)?.[1];
+  return line ? t('{name} cannot be read as a house file: there is a mistake on line {line}. Correct it in a text editor, or open an earlier copy.', { name, line })
+    : t('{name} cannot be read as a house file: there is a mistake in it. Correct it in a text editor, or open an earlier copy.', { name });
+}
+
 /** The paragraphs that say so. */
 export function notHouseWords(name: string, why: { kind: NotHouse; error?: string }): string[] {
   const first = why.kind === 'pdf' ? t('{name} is a PDF, not a house file. To draw from a plan, make a new house and add the PDF with the Underlay image tool.', { name })
     : why.kind === 'picture' ? t('{name} is a picture, not a house file. To draw from a plan, make a new house and add the picture with the Underlay image tool.', { name })
     : why.kind === 'archive' ? t('{name} is a zip file, not a house file. A project archive (.hstudio) opens with File > Open project archive.', { name })
-    : why.kind === 'broken' ? t('{name} cannot be read as a house file. It has an error here: {error}', { name, error: why.error ?? '' })
+    : why.kind === 'broken' ? brokenWords(name, why.error ?? '')
     : t('{name} is not a house file. A house file is a .yaml file that Home Studio saved, with the floors of the house in it. A room scan (.json) or a Live Home 3D project (.lhzd) opens too.', { name });
   return [first, t('Nothing in the house has changed.')];
 }

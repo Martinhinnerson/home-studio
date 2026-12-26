@@ -46,17 +46,17 @@ const load = (t: string) => { const l = loadHouse(t, { lenient: true }); return 
 describe('quantities', () => {
   test('rooms: areas, paint litres, skirting broken at the door, items', () => {
     const q = load(HOUSE), k = q.rooms.find((r) => r.key === 'kitchen')!, l = q.rooms.find((r) => r.key === 'living')!;
-    expect(k.floorArea).toBe(16); expect(k.ceilingArea).toBe(16);
-    // kitchen is 3.85 x 3.85 inside the walls?? areas are the rooms' own rects: 4 x 4
+    // inside the walls (#712): 3.8 m between the 0.3 m outer wall and the 0.1 m partition, 3.7 m between the outer walls
+    expect(k.floorArea).toBe(14.06); expect(k.ceilingArea).toBe(14.06);
     const oak = k.lines.find((x) => x.kind === 'floor')!;
-    expect(oak.qty).toBeCloseTo(17.6, 2); expect(oak.cost).toBeCloseTo(704, 1);
+    expect(oak.qty).toBeCloseTo(15.466, 2); expect(oak.cost).toBeCloseTo(618.64, 1);
     const paint = k.lines.find((x) => x.kind === 'wall' && x.ref === 'white')!;
     expect(paint.unit).toBe('l'); expect(paint.qty).toBeCloseTo(paint.measure * 2 / 10, 2);
     // the door takes 0.9 m out of the skirting of the kitchen's partition side
-    expect(k.skirtingLength).toBeGreaterThan(14); expect(k.skirtingLength).toBeLessThan(16);
+    expect(k.skirtingLength).toBeCloseTo(2 * (3.8 + 3.7) - 0.9, 1);
     const skirt = k.lines.find((x) => x.kind === 'skirting')!;
     expect(skirt.qty).toBeCloseTo(k.skirtingLength * 1.05, 1);
-    expect(k.lines.find((x) => x.kind === 'ceiling')!.qty).toBeCloseTo(16 / 12, 2);
+    expect(k.lines.find((x) => x.kind === 'ceiling')!.qty).toBeCloseTo(14.06 / 12, 2);
     expect(l.lines.find((x) => x.kind === 'item' && x.ref === 'sofa')).toMatchObject({ measure: 2, cost: 1000 });
     expect(l.lines.find((x) => x.kind === 'floor')).toMatchObject({ ref: 'tiles', cost: null });   // no price: quantity only
   });
@@ -69,7 +69,7 @@ describe('quantities', () => {
   test('shopping list: summed over rooms, waste added, rounded up to packs', () => {
     const q = load(HOUSE);
     const oak = q.shopping.find((s) => s.ref === 'oak')!;
-    expect(oak.need).toBeCloseTo(17.6, 2); expect(oak.packs).toBe(8); expect(oak.buy).toBeCloseTo(17.6, 1); expect(oak.cost).toBeCloseTo(704, 0);
+    expect(oak.need).toBeCloseTo(15.466, 2); expect(oak.packs).toBe(8); expect(oak.buy).toBeCloseTo(17.6, 1); expect(oak.cost).toBeCloseTo(704, 0);
     const paint = q.shopping.find((s) => s.ref === 'white')!;
     expect(paint.name).toBe('Wall paint'); expect(paint.rooms).toEqual(['Kitchen', 'Living']);
     expect(paint.buy! % 5).toBe(0); expect(paint.buy!).toBeGreaterThanOrEqual(paint.need!);
@@ -82,13 +82,13 @@ describe('quantities', () => {
     const l = loadHouse(HOUSE.replace('  coverage: 10\n', ''), { lenient: true });
     const q = quantities(l.document.raw(), l.house, { rooms: ['living'] });
     expect(q.rooms.map((r) => r.key)).toEqual(['living']);
-    expect(q.totals.floorArea).toBe(16);
+    expect(q.totals.floorArea).toBe(14.06);
     expect(q.rooms[0].lines.find((x) => x.ref === 'white')).toMatchObject({ qty: null, cost: null });
     expect(quantities(l.document.raw(), l.house, { rooms: ['nope'] }).notes[0]).toContain("no room 'nope'");
   });
   test('a house without prices still has quantities', () => {
     const q = load(HOUSE.replace(/prices:[\s\S]*?materials:\n  white/, 'materials:\n  white'));
-    expect(q.totals.cost).toBeNull(); expect(q.totals.floorArea).toBe(32); expect(q.shoppingCost).toBeNull();
+    expect(q.totals.cost).toBeNull(); expect(q.totals.floorArea).toBe(28.12); expect(q.shoppingCost).toBeNull();
   });
   test('prices validate against the schema', () => {
     expect(validate(loadHouse(HOUSE, { lenient: true }).document.raw())).toEqual([]);
@@ -106,7 +106,7 @@ describe('quantities CLI', () => {
   };
   test('text, json, csv, shopping, units', async () => {
     const t = await run([]);
-    expect(t.code).toBe(0); expect(t.out).toContain('Kitchen [g/kitchen]'); expect(t.out).toContain('16.00 m²');
+    expect(t.code).toBe(0); expect(t.out).toContain('Kitchen [g/kitchen]'); expect(t.out).toContain('14.06 m²');
     const j = JSON.parse((await run(['--json', '--room', 'kitchen'])).out);
     expect(j.rooms).toHaveLength(1); expect(j.currency).toBe('EUR');
     const c = (await run(['--csv'])).out.split('\n');
@@ -122,7 +122,7 @@ describe('quantities CLI', () => {
     await createAlt(file, 'pricey', { text: HOUSE.replace('price: 40', 'price: 80') });
     const j = JSON.parse((await run(['--alternative', 'pricey', '--json', '--room', 'kitchen'])).out);
     expect(j.source).toBe('pricey');
-    expect(j.rooms[0].lines.find((l: any) => l.ref === 'oak').cost).toBeCloseTo(1408, 0);
+    expect(j.rooms[0].lines.find((l: any) => l.ref === 'oak').cost).toBeCloseTo(1237.28, 0);
     const both = JSON.parse((await run(['--alternative', 'base,pricey', '--json'])).out);
     expect(both.map((x: any) => x.source)).toEqual(['base', 'pricey']);
     expect((await run(['--alternative', 'missing'])).code).toBe(2);

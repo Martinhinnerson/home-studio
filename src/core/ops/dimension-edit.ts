@@ -20,6 +20,7 @@ import { OpError, type OpeningT, type WallT } from '../edit-ops.ts';
 import { evalLength } from '../length-expr.ts';
 import { findStable } from '../stable-ids.ts';
 import { roomRing, signedArea } from './room-follow.ts';
+import { insideOrNull, insideSide } from '../../geom/room-inside.ts';
 import { stairOf, wallOf } from '../constraints-links.ts';
 import { constraintSnap, enforceConstraints, readConstraints, describeConstraint, type Constraint } from '../constraints.ts';
 import { CertaintyError, certaintyGuard } from '../certainty.ts';
@@ -173,15 +174,15 @@ function openingSpan(doc: HouseDocument, c: Record<string, unknown>, h: Helpers)
 }
 
 /** The one edge of a room's outline facing `side`, and its outward normal. */
-function roomEdge(doc: HouseDocument, t: ops.RoomT, side: string): { a: P2; b: P2 } {
+function roomEdge(doc: HouseDocument, t: ops.RoomT, side: string): { a: P2; b: P2; ring: P2[]; i: number } {
   const ring = roomRing(doc.raw().floors[t.fi].rooms[t.ri]);
   if (!ring) fail(`room '${t.key}' has rects that make no single outline: reshape it first`, 'room');
   const turn = signedArea(ring) < 0 ? -1 : 1, f = SIDES[side];
   const hits = ring.map((a, i) => {
     const b = ring[(i + 1) % ring.length], L = dist(a, b) || 1;
     const out: P2 = [turn * (b[1] - a[1]) / L, -turn * (b[0] - a[0]) / L];
-    return dot(out, f) > 0.999 ? { a, b } : null;
-  }).filter((x) => x) as { a: P2; b: P2 }[];
+    return dot(out, f) > 0.999 ? { a, b, ring, i } : null;
+  }).filter((x) => x) as { a: P2; b: P2; ring: P2[]; i: number }[];
   if (hits.length !== 1) fail(`${hits.length ? 'more than one edge' : 'no edge'} of room '${t.key}' faces ${side}`, 'side');
   return hits[0];
 }
@@ -196,11 +197,13 @@ function roomSpan(doc: HouseDocument, c: Record<string, unknown>): Span {
   roomEdge(doc, t, side);
   // the side's start is its west (n, s) or south (e, w) end; the sides at its ends move
   const [lo, hi] = side === 'n' || side === 's' ? ['w', 'e'] : ['s', 'n'];
+  // the side as it is shown and typed: inside the walls (#712)
+  const inside = (d: HouseDocument) => { const e = roomEdge(d, t, side), f = d.house().floors[t.fi]; return f ? insideSide(f, e.ring, e.i) : dist(e.a, e.b); };
   return {
     label: `room ${t.key} side ${side}`, measure: 'length', fi: t.fi, min: MIN_WALL, self: { room: t.key },
-    current: (d) => { const e = roomEdge(d, t, side); return dist(e.a, e.b); },
+    current: inside,
     apply(d, v, keep) {
-      const e = roomEdge(d, t, side), delta = v - dist(e.a, e.b);
+      const delta = v - inside(d);
       const sides = keep === 'start' ? [{ side: hi, by: delta }] : keep === 'end' ? [{ side: lo, by: delta }] : [{ side: lo, by: delta / 2 }, { side: hi, by: delta / 2 }];
       return [{ op: 'room.move-side', ...ops.moveRoomSide(d, t, sides) }];
     },
@@ -275,7 +278,12 @@ type Pair = [number, number];
 const pair = (a: number, b: number): Pair => [r3(a), r3(b)];
 const changed = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
 
-function roomArea(r: any): number | null { const ring = roomRing(r); return ring ? Math.abs(signedArea(ring)) : null; }
+/** A room's floor area inside the walls (#712), by its place on a built floor. */
+function roomArea(house: any, fi: number, r: any): number | null {
+  const f = house.floors?.[fi], ring = roomRing(r);
+  if (!ring) return null;
+  return (f && insideOrNull(f, { points: ring })?.area) ?? Math.abs(signedArea(ring));
+}
 
 /** What differs between two states of a house: walls, rooms, openings and saved dimensions. */
 function neighbours(before: any, beforeHouse: any, after: any, afterHouse: any, self: Span['self']) {
@@ -303,8 +311,9 @@ function neighbours(before: any, beforeHouse: any, after: any, afterHouse: any, 
     (f.rooms ?? []).forEach((r: any, ri: number) => {
       const r0 = f0.rooms?.[ri];
       if (!r0 || String(r.key) === self.room) return;
-      if (changed(r0.rects, r.rects) || changed(r0.points, r.points)) {
-        const a0 = roomArea(r0), a1 = roomArea(r);
+      // a wall made thicker changes a room's floor without touching its outline
+      const a0 = roomArea(beforeHouse, fi, r0), a1 = roomArea(afterHouse, fi, r);
+      if (changed(r0.rects, r.rects) || changed(r0.points, r.points) || (a0 !== null && a1 !== null && Math.abs(a1 - a0) >= 0.005)) {
         rooms.push({ room: String(r.key), area: a0 === null || a1 === null ? null : pair(a0, a1) });
       }
     });

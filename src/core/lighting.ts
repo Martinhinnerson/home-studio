@@ -5,6 +5,7 @@ import { areaText, lenRaw } from './display-units.ts';
 import type { Floor, House, Item, P2 } from './spec.ts';
 import { loadHouse, problemText } from './index.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
+import { roomInside } from '../geom/room-inside.ts';
 import { blockersFor, floorBlockers, insideSolid, rayBlocked } from '../geom/light-blocking.ts';
 import { advise, candelaFunction, illuminancePoint, roomTarget, sceneEmitters, type Advice, type PointSource, type Scene, type StripSource, type V3 } from '../geom/photometry.ts';
 
@@ -114,11 +115,11 @@ export function floorLight(f: Floor, o: { plane?: number; step?: number; room?: 
   const rooms: RoomLightGrid[] = [];
   for (const r of f.rooms) {
     if (o.room && ![r.key, `${f.id}/${r.key}`, r.name].includes(o.room)) continue;
-    const g = roomGeometry(r);
+    const g = roomGeometry(r), inside = roomInside(f, r);
     const cells: P2[] = [], values: number[] = [];
     let roomLumens = 0;
     for (const { s } of rated) if (s.at.some((p) => g.contains(p))) roomLumens += s.lumens;
-    const bounce = reflectedLux(roomLumens, g.area, g.perimeter, f.height);
+    const bounce = reflectedLux(roomLumens, inside.area, inside.perimeter, f.height);
     const [x0, y0, x1, y1] = g.bounds;
     for (let y = y0 + step / 2; y < y1; y += step) for (let x = x0 + step / 2; x < x1; x += step) {
       if (!g.contains([x, y]) || insideSolid([x, y], walls)) continue;
@@ -138,7 +139,7 @@ export function floorLight(f: Floor, o: { plane?: number; step?: number; room?: 
     const lux = values.length && (lamps || max >= 1) ? { min, avg, max, uniformity: avg > 0 ? min / avg : 0 } : null;
     const target = roomTarget(r.key, r.name);
     rooms.push({
-      floor: f.id, room: r.key, name: r.name, area: g.area, lamps, lumens, watts: anyWatts ? watts : null, wattsPerM2: anyWatts ? watts / g.area : null,
+      floor: f.id, room: r.key, name: r.name, area: inside.area, lamps, lumens, watts: anyWatts ? watts : null, wattsPerM2: anyWatts && inside.area > 0 ? watts / inside.area : null,
       lux, target, advice: lux ? advise(lux.avg, target) : 'no-target', notes: [...new Set(notes)], cells, values,
     });
   }

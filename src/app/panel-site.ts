@@ -19,6 +19,7 @@ import { limitsSection } from './limits-panel.ts';
 import { hasShape, pathShape } from './panel-path-shape.ts';
 import { Materials } from '../geom/materials.ts';
 import { t } from './i18n.ts';
+import { featureWord } from './words.ts';
 import { inBrackets } from './shortcuts.ts';
 
 export interface SiteUi {
@@ -38,8 +39,6 @@ const STEPPED = ['terrace', 'deck', 'pool'];
 const SIDE_NAMES: [string, string][] = [['', t('None')], ['n', t('North')], ['e', t('East')], ['s', t('South')], ['w', t('West')]];
 
 export const isFeaturePath = (path: Path): boolean => path[0] === 'site' && path[1] === 'features' && typeof path[2] === 'number';
-
-const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** The metres along a line, and the square metres of an outline. */
 export function featureSize(points: number[][], area: boolean, closed = false): number {
@@ -61,8 +60,8 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
   if (!def) return false;
   const line = def.shape === 'line', pts: number[][] = Array.isArray(v.points) ? v.points : [];
   ui.add(t('Feature'),
-    ui.row(t('Name'), ui.text([...p, 'name'], v.name, home?.name ?? t(cap(type)))),
-    ui.row(t('Type'), h('span', { class: 'ro' }, t(cap(type)) + (line ? t(' · line') : t(' · area')))));
+    ui.row(t('Name'), ui.text([...p, 'name'], v.name, featureWord(type))),
+    ui.row(t('Type'), h('span', { class: 'ro' }, featureWord(type) + (line ? t(' · line') : t(' · area')))));
   const thick = v.thickness !== undefined ? 'thickness' : 'width';
   ui.add(t('Size'),
     line && ui.row(t('Width'), ui.num([...p, thick], v[thick], 'm', fmt(Number(home?.width ?? def.width ?? 0)))),

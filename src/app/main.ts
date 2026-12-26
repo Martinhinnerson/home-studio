@@ -5,7 +5,7 @@ import { mountUnits } from './units-setting.ts';      // first: labels and field
 import { fetchFeatures } from './hosted.ts';
 import { displayUnits, showArea, showLength, saidIn } from '../core/display-units.ts';
 import { showChanges } from './changes.ts';
-import { roomFloorArea } from '../geom/stairwell.ts';
+import { roomInside } from '../geom/room-inside.ts';
 import './theme.ts';
 import { onCanvasChange } from './canvas-theme.ts';
 import { AutoDims } from './plan-autodims.ts';
@@ -98,6 +98,7 @@ import { ScanTool } from './tool-scan.ts';
 import type { ScanFile } from './scan-open.ts';
 import { UnderlayTool } from './underlay.ts';
 import { keepUnderlayImages } from './underlay-save.ts';
+import { restoreHeld } from './house-files.ts';
 import { type Clip, copySelection, deleteSelection, keepVisible, pasteClip, pasteCommands } from './selection-actions.ts';
 import { SelectionBar } from './selection-bar.ts';
 import { wallClash } from './wall-clash.ts';
@@ -115,6 +116,7 @@ import { toOwn, toSite } from '../core/frame.ts';
 import { mountNorthNeedle } from './north-needle.ts';
 import { PRACTICE_LABEL, sourceLabel } from './lesson-steps.ts';
 import { notHouse, notHouseWords } from './not-house.ts';
+import { dismissFileProblem, houseProblem, showFileProblem } from './file-problem.ts';
 import { mountDraftOffer } from './draft-offer.ts';
 import { mountRecent } from './recent-ui.ts';
 import { mountFloorChip } from './floor-chip.ts';
@@ -169,7 +171,7 @@ tools.retaining = new RetainingTool(ed, setTool, () => updateGuide());   // sugg
 const underlay = new UnderlayTool(ed, () => showRooms(), () => setView('plan'), () => updateGuide());   // plan image to trace over (#224)
 tools.underlay = underlay;
 const scanTool = new ScanTool(ed, { done: () => { setTool('select'); panel.render(); }, show: (id) => goToFloor(ed.raw.floors.findIndex((f: any) => String(f.id) === id)), panel: () => panel.render(),
-  asHouse: (scan) => void openScanAsHouse(scan, true).catch((e) => ed.toast((e as Error).message)) });   // a room scan against the house (#389)
+  asHouse: (scan) => void openScanAsHouse(scan, true).catch((e) => showFileProblem(scan.name, e)) });   // a room scan against the house (#389)
 tools.scan = scanTool;
 let tool: Tool = tools.select;
 const panel = new Panel($('#properties'), ed, {
@@ -360,7 +362,7 @@ function showRooms(): void {
     try {
       const g = roomGeometry(room), { label } = g;
       // less voids and hatches (#475), hidden ones too: hiding one does not close the floor
-      const area = roomFloorArea(ed.house?.floors[vp.floor] ?? floor!, room).net;
+      const area = roomInside(ed.house?.floors[vp.floor] ?? floor!, room).net;
       const name = 'room:' + room.src;
       ed.overlay.label(name, (room.name || room.key) + '\n' + showArea(area), [label[0], label[1], vp.floorZ()]);
       tags.push({ name, geometry: g });
@@ -982,7 +984,12 @@ function status(): void {
   const saveBtn = $('#save') as HTMLButtonElement;
   saveBtn.classList.toggle('primary', !!ed.doc && ed.dirty);
   saveBtn.hidden = !ed.doc;
-  if (ed.error) { hint.textContent = t('House file: {error}', { error: ed.error }); hint.className = 'error'; }
+  // said in the editor's language; the parser's own words stay in the tooltip (#703)
+  if (ed.error) {
+    hint.textContent = ed.unread ? t('A file the house uses is missing: {file}', { file: ed.unread }) : houseProblem(ed.source?.label || ed.source?.name || '', ed.error).text[0]!;
+    hint.title = ed.error;
+    hint.className = 'error';
+  }
   else hint.className = note?.tool === tool.name ? note.kind : '';
   ($('#delete') as HTMLButtonElement).disabled = !ed.selection;
   ($('#undo') as HTMLButtonElement).disabled = !ed.history.canUndo || !!ed.alternative;
@@ -1452,7 +1459,7 @@ function loadText(text: string, source: files.Source, view: ViewMode = 'floor', 
     panel.render();
     return true;
   } catch (e) {
-    ed.toast(t('Could not read {name}: {n}', { name: source.name, n: (e as Error).message }));
+    showFileProblem(source.label || source.name, e);
     return false;
   }
 }
@@ -1494,9 +1501,9 @@ async function openFile(): Promise<void> {
     if (r && 'foreign' in r) await openForeign(r.foreign, true);
     else if (r) {
       const why = notHouse(r.source.name, r.text);       // a photo, a PDF, some other YAML: said, and nothing is replaced
-      if (why) void askCareful(t('The file was not opened'), notHouseWords(r.source.name, why), null); else openHouse(r);
+      if (why) void askCareful(t('The file was not opened'), notHouseWords(r.source.name, why), null, why.error); else openHouse(r);
     }
-  } catch (e) { ed.toast((e as Error).message); }
+  } catch (e) { showFileProblem('', e); }
 }
 
 /** A Live Home 3D project (#504), picked or dropped: an unsaved new house, and what became of the drawing. It is read
@@ -1543,7 +1550,8 @@ document.addEventListener('drop', (ev) => {
   ev.preventDefault();
   ev.stopImmediatePropagation();
   vpEl.classList.remove('file-over');
-  if (!document.querySelector('dialog[open]')) void openForeign(file, true).catch((e) => ed.toast((e as Error).message));
+  dismissFileProblem();
+  if (!document.querySelector('dialog[open]')) void openForeign(file, true).catch((e) => showFileProblem(file.name, e));
 }, true);
 
 // --- the File menu --------------------------------------------------------------------------------
@@ -1610,14 +1618,14 @@ $('#open-folder').onclick = async () => {
   try {
     const r = files.canPickDir ? await files.openFolder() : await importFolder();
     if (r) openHouse(r);
-  } catch (e) { ed.toast((e as Error).message); }
+  } catch (e) { showFileProblem('', e); }
 };
 $('#open-archive').onclick = async () => {
   if (!await confirmDiscard()) return;
   try {
     const r = await files.openArchive();      // fully checked before the current draft is replaced
     if (r) openHouse(r);
-  } catch (e) { ed.toast(t('Could not open the archive: {n}', { n: (e as Error).message })); }
+  } catch (e) { showFileProblem('', e, t('Could not open the archive')); }
 };
 $('#export-archive').onclick = async () => {
   if (!panel.commitPending()) return;
@@ -1809,7 +1817,7 @@ async function openExample(n: string): Promise<void> {
   if (!await confirmDiscard()) return;
   try {
     openHouse(await files.openExample(n));
-  } catch (e) { ed.toast((e as Error).message); }
+  } catch (e) { showFileProblem(n, e); }
 }
 void files.listExamples().then((list) => {
   exampleNames.push(...list);
@@ -1905,7 +1913,7 @@ if (startExample) {
     if (initialSite) setSite();
     const t = params.get('tool');
     if (t) setTool(t);
-  }).catch((e) => ed.toast((e as Error).message));
+  }).catch((e) => showFileProblem(startExample, e));
 } else if (params.get('host') !== 'ha') void browserDrafts.show();
 
 /** Open an autosaved draft (with the house's folder for its models when relink). `into`: the opened file it
@@ -1918,7 +1926,10 @@ async function restoreDraft(a: files.Autosave, relink: boolean, into?: files.Sou
     cancelPointer();
     tool.deactivate();
     tool.activate();
-    ed.load(a.text, into ?? { name: a.name, label: a.label || a.name, handle: null, readFile, project }, { dirty: true, draftId: a.id, base: a.base, baseText: a.baseText });
+    const source: files.Source = into ?? { name: a.name, label: a.label || a.name, handle: null, readFile, project };
+    await restoreHeld(source, a.files);      // pictures and models that were in no folder yet (#709)
+    ed.load(a.text, source, { dirty: true, draftId: a.id, base: a.base, baseText: a.baseText });
+    ed.drafts.restored(Object.keys(a.files ?? {}));
     draftOffer.hide();
     guideLayer(ed).clear();
     $('#restore').classList.add('hidden');

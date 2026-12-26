@@ -9,7 +9,7 @@ import type { House, Item, Room, Wall } from './spec.ts';
 import { markedElements, markOf, measureElement, MARK_SIGN, type MarkedElement } from './certainty.ts';
 import type { Mark } from './certainty-format.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
-import { roomFloorArea } from '../geom/stairwell.ts';
+import { roomInside } from '../geom/room-inside.ts';
 import { imperial, areaValue, areaWord, lengthValue, lengthWord } from './display-units.ts';
 
 export type ScheduleId = 'rooms' | 'finishes' | 'openings' | 'items';
@@ -98,7 +98,7 @@ function wallFaces(cx: Ctx, fi: number): FaceStat[] {
       const cut = here.reduce((m, [sl, hd]) => Math.max(m, Math.max(0, hd - sl)), 0);
       for (const left of [true, false]) {
         const d = (t / 2 + 0.06) * (left ? 1 : -1), q: [number, number] = [p[0] + nrm[0] * d, p[1] + nrm[1] * d];
-        const room = rooms.find((r) => r.geo?.contains(q));
+        const room = rooms.find((r) => r.geo && roomInside(f, r.room).contains(q));
         if (!room) continue;
         const side = sideOf(w, left, u);
         let rest = Math.max(0, H - cut) * dl;
@@ -131,9 +131,9 @@ export function roomsSchedule(raw: any, h: House, cx = context(raw, h)): Schedul
       const el = cx.at.get(pathKey(fi, 'rooms', ri));
       const mark = markIn(el, ['area']);
       const mine = faces.filter((x) => x.room === label).sort((p, q) => q.area - p.area);
-      const open = geo ? roomFloorArea(f, room).open : 0, net = (geo?.area ?? 0) - open;   // less its voids and hatches (#475)
-      area += net; perim += geo?.perimeter ?? 0; allMarks.push(mark);
-      rows.push([c(floorTitle(f)), c(label), c(geo ? r2(net) : '', mark), c(geo ? r2(geo.perimeter) : ''), c(f.height, fmark), c(room.floor ?? '—'),
+      const inside = geo ? roomInside(f, room) : null, net = inside?.net ?? 0;   // inside the walls, less voids and hatches
+      area += net; perim += inside?.perimeter ?? 0; allMarks.push(mark);
+      rows.push([c(floorTitle(f)), c(label), c(geo ? r2(net) : '', mark), c(inside ? r2(inside.perimeter) : ''), c(f.height, fmark), c(room.floor ?? '—'),
         c(mine.length ? mine.map((x) => x.material).join(', ') : '—', weakest(mine.map((x) => x.mark)))]);
     });
   });
@@ -141,7 +141,7 @@ export function roomsSchedule(raw: any, h: House, cx = context(raw, h)): Schedul
     id: 'rooms', title: 'Room schedule',
     columns: [{ label: 'Floor' }, { label: 'Room' }, { label: 'Area', num: true, q: 'area' }, { label: 'Perimeter', num: true, q: 'len' }, { label: 'Ceiling', num: true, q: 'len' }, { label: 'Floor finish' }, { label: 'Wall finishes' }],
     rows, totals: [c('Total'), c(`${rows.length} rooms`), c(r2(area), weakest(allMarks)), c(r2(perim)), c(''), c(''), c('')],
-    note: 'Area leaves out floor voids and hatches. Perimeter follows the room outline, door spans included. Ceiling height is the floor height.',
+    note: 'Area and perimeter are inside the walls. Area leaves out floor voids and hatches. Perimeter includes door spans. Ceiling height is the floor height.',
   });
 }
 
@@ -151,11 +151,11 @@ export function finishesSchedule(raw: any, h: House, cx = context(raw, h)): Sche
   const get = (m: string) => acc.get(m) ?? acc.set(m, { floor: 0, open: 0, wall: 0, rooms: new Set(), fm: [], wm: [] }).get(m)!;
   h.floors.forEach((f, fi) => {
     for (const { room, label, geo } of cx.roomsOf(fi)) if (room.floor && geo) {
-      const e = get(room.floor); e.floor += geo.area; e.open += roomFloorArea(f, room).open; e.rooms.add(label); e.fm.push(markIn(cx.at.get(pathKey(fi, 'rooms', cx.roomsOf(fi).findIndex((r) => r.room === room))), ['area']));
+      const e = get(room.floor); const inside = roomInside(f, room); e.floor += inside.area; e.open += inside.open; e.rooms.add(label); e.fm.push(markIn(cx.at.get(pathKey(fi, 'rooms', cx.roomsOf(fi).findIndex((r) => r.room === room))), ['area']));
     }
     for (const x of wallFaces(cx, fi)) { const e = get(x.material); e.wall += x.area; e.rooms.add(x.room); e.wm.push(x.mark); }
   });
-  // `Floor m²` stays the rooms' outlines; where a void or hatch takes some of it (#475), one more column says what is left
+  // `Floor m²` is the rooms inside the walls; where a void or hatch takes some of it (#475), one more column says what is left
   const cut = [...acc.values()].some((e) => e.open > 0.005);
   const rows = [...acc].sort((p, q) => q[1].floor + q[1].wall - p[1].floor - p[1].wall).map(([m, e]) =>
     [c(m), c(e.floor ? r2(e.floor) : '', weakest(e.fm)), c(e.wall ? r2(e.wall) : '', weakest(e.wm)), c([...e.rooms].join(', ')),
@@ -166,7 +166,7 @@ export function finishesSchedule(raw: any, h: House, cx = context(raw, h)): Sche
     columns: [{ label: 'Material' }, { label: 'Floor', num: true, q: 'area' }, { label: 'Wall', num: true, q: 'area' }, { label: 'Rooms' }, ...(cut ? [{ label: 'Floor net', num: true, q: 'area' as const }] : [])],
     rows, totals: [c('Total'), c(sum(1)), c(sum(2)), c(''), ...(cut ? [c(sum(4))] : [])],
     note: 'Wall area is the faces that look into a room, net of door and window openings. Outer faces are not counted.'
-      + (cut ? ' Floor area is the rooms’ outlines; floor net leaves out floor voids and hatches.' : ''),
+      + (cut ? ' Floor area is inside the walls; floor net also leaves out floor voids and hatches.' : ''),
   });
 }
 

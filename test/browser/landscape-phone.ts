@@ -229,8 +229,23 @@ async function others(): Promise<void> {
   console.log('start screen and short desktop window: ok');
 }
 
+/** The Site level's column (#702): its two-word names on two lines, every tool reachable. */
+async function site(width: number, height: number, language: string): Promise<void> {
+  const { context, page, shot } = await open(width, height, language);
+  const what = `${width}x${height} ${language} site`;
+  await page.evaluate(() => document.querySelector<HTMLElement>('#floors [data-site]')!.click());
+  await page.locator('#tools [data-tool=terrain]').waitFor();
+  assert.deepEqual(await unreachable(page, '#tools > button'), [], `${what}: the tool column`);
+  assert.deepEqual(await small(page, '#tools > button'), [], what);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#tools > button .txt')]
+    .filter((s) => s.offsetParent && s.scrollWidth > s.clientWidth + 1).map((s) => s.textContent)), [], `${what}: tool names are whole`);
+  await shot('site');
+  await context.close();
+}
+
 try {
   for (const [w, h] of [[844, 390], [932, 430], [667, 375]] as const) for (const language of ['en', 'sv']) await phone(w, h, language);
+  for (const [w, h] of [[844, 390], [667, 375]] as const) for (const language of ['en', 'sv']) await site(w, h, language);
   await turn();
   await others();
   assert.deepEqual(errors, []);

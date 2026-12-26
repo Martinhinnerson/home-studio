@@ -8,6 +8,7 @@ import type { House } from './spec.ts';
 import { HouseError } from './normalize.ts';
 import { modelFromHouse } from './home-graph-model.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
+import { roomInside } from '../geom/room-inside.ts';
 import { buildId } from '../export/twin.ts';
 import type { HaSnapshotV1 } from '../ha/snapshot.ts';
 import { resolveSensor, evaluateSensor, statesOf } from './spatial-sensors.ts';
@@ -134,7 +135,7 @@ export function deriveEntities(house: House, raw: any, opts: DeriveOptions = {})
     for (const r of f.rooms) {
       const id = `${f.id}/${r.key}`;
       let area: number | null = null;
-      try { area = roomGeometry(r).area; } catch { geomFail = true; }
+      try { area = roomInside(f, r).area; } catch { geomFail = true; }
       if (area !== null) floorArea += area;
       const why: Availability = { available: false, reason: 'the room outline is invalid' };
       const where = { floor: f.id, room: r.key };

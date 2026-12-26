@@ -1,6 +1,7 @@
 // Dropping a .glb on the drawing, or picking one in the Furniture tab (#343). The file is only checked and served
 // from memory until its first placement; Escape leaves the house and its folder as they were.
 import { freePath, inMemory, keep, serve } from './house-files.ts';
+import { heldMessage } from './underlay-files.ts';
 import { HEAVY, MAX_BYTES, readOwnModel, type OwnModel } from './own-model.ts';
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
@@ -71,6 +72,7 @@ export async function keepModel(ed: Editor, m: PlacedFile): Promise<void> {
   const source = ed.source;
   if (!source || !inMemory(source, m.path) || source.held?.[m.path]) return;
   const stored = await keep(source, m.path, m.bytes, m.fileName);
+  if (!stored.written) await ed.drafts.flush();      // says what the draft really has
   ed.toast(stored.written ? t('Model kept as {path}. Save the house to keep its place.', { path: stored.path })
-    : t('The model could not be saved next to the house. Copy {fileName} to {path} in the house\'s folder (or File > Export project archive, which includes it), else it is gone when the page closes.', { fileName: m.fileName, path: stored.path }));
+    : heldMessage('model', ed.drafts.keeps(stored.path)));
 }

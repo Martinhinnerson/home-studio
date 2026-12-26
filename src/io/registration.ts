@@ -4,6 +4,7 @@
 import type { P2, Parcel, Rect, SiteRegistration } from '../core/spec.ts';
 import { outlineProblem } from '../geom/setbacks.ts';
 import { converter, sameSystem, scaleAt, SYSTEMS, systemOf } from './crs.ts';
+import { readCsvPoints, type CsvRead } from './outline-csv.ts';
 
 export type Units = 'm' | 'mm' | 'cm' | 'ft';
 export const UNIT_FACTOR: Record<Units, number> = { m: 1, mm: 0.001, cm: 0.01, ft: 0.3048 };
@@ -141,34 +142,19 @@ export function systemHint(reg: Registration, from: string | null, named: string
 
 // ---- reading points / outlines ------------------------------------------------------------------------------------
 
-/** CSV (x,y per line, `,` `;` tab or space separated, optional header, `#` comments) or GeoJSON (Polygon outer ring,
- *  LineString, Point or a Feature/FeatureCollection of them; the first polygon wins for a parcel). */
+/** CSV or text (read by `readCsvPoints`: x is east, y is north) or GeoJSON (Polygon outer ring, LineString, Point or a
+ *  Feature/FeatureCollection of them; the first polygon wins for a parcel). */
 export function parsePoints(text: string, name = ''): P2[] {
-  const t = text.trim();
-  if (t.startsWith('{') || name.toLowerCase().endsWith('.geojson') || name.toLowerCase().endsWith('.json')) return geoJsonPoints(JSON.parse(t));
-  const out: P2[] = [];
-  for (const [i, line] of t.split(/\r?\n/).entries()) {
-    const l = line.trim();
-    if (!l || l.startsWith('#')) continue;
-    // with `;` or tab between the columns a comma is the decimal comma ("674001,25;6580002,50"), as in parseControlCsv
-    const cells = /[;\t]/.test(l) ? l.split(/[;\t]/).map(c => c.trim().replace(/^(-?\d+),(\d+)$/, '$1.$2')) : [];
-    const columns = cells.length > 1 && cells.slice(0, 2).every(c => c !== '' && Number.isFinite(Number(c)));
-    const parts = columns ? [Number(cells[0]), Number(cells[1])] : l.split(/[,;\t ]+/).filter(Boolean).map(Number);
-    if (parts.length < 2 || !Number.isFinite(parts[0]) || !Number.isFinite(parts[1])) {
-      if (out.length === 0) continue;   // header
-      throw new Error(`line ${i + 1}: expected "x,y"`);
-    }
-    out.push([parts[0], parts[1]]);
-  }
-  return out;
+  return isGeoJson(text, name) ? geoJsonPoints(JSON.parse(text.trim())) : readCsvPoints(text).points;
 }
+const isGeoJson = (text: string, name: string) => text.trim().startsWith('{') || /\.(geo)?json$/i.test(name);
 /** One ring of a file that may hold several parcels; `name` is what the file calls it (shown, never stored). */
-export interface FileOutline { name?: string; points: P2[] }
+export interface FileOutline { name?: string; points: P2[]; /** a CSV's: which columns were taken */ read?: CsvRead }
 const NAME_KEYS = ['name', 'designation', 'beteckning', 'fastighetsbeteckning', 'fastighet', 'label', 'id'];
 /** Every outline of a file for `parsePoints`: each GeoJSON polygon (outer ring), line or point list; a CSV is one. */
 export function parseOutlines(text: string, name = ''): FileOutline[] {
   const t = text.replace(/^\uFEFF/, '').trim();
-  if (!(t.startsWith('{') || /\.(geo)?json$/i.test(name))) return [{ points: parsePoints(t, name) }];
+  if (!isGeoJson(t, name)) return [readCsvPoints(t)];
   const out: FileOutline[] = [];
   const walk = (g: any, label: string | undefined, top: boolean) => {
     if (g?.type === 'FeatureCollection') { for (const f of g.features ?? []) walk(f, label, false); return; }

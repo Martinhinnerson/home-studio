@@ -86,14 +86,17 @@ try {
   const near = (a: number[], b: number[], tol = 0.06) => assert.ok(a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) <= tol), `${JSON.stringify(a)} is not ${JSON.stringify(b)}`);
   const door = (s: Awaited<ReturnType<typeof state>>) => assert.deepEqual(s.f.walls[4].openings, [{ type: 'door', offset: 4, width: 0.9 }], 'the door stays');
 
+  // Areas are inside the walls (#712): outer walls are 0.3 m and the shared one 0.12 m, on the rooms' outlines. Living is
+  // (5 - 0.15 - 0.06) x (6 - 0.3) = 4.79 x 5.7 = 27.30 and Bedroom 3.79 x 5.7 = 21.60; with the shared wall at x = 4 they
+  // swap (3.79 and 4.79 wide), and at 5.5 they are 5.29 x 5.7 = 30.15 and 3.29 x 5.7 = 18.75.
   // --- the shared wall with Select: both rooms, shown during the drag
   await click(5, 1.5);   // a drag moves what is selected (#483)
   await hold([5, 1.5], [4, 1.5]);
-  await reads('move-room-living', '30.00 → 24.00 m²');
+  await reads('move-room-living', '27.30 → 21.60 m²');
   let o = await ov();
   assert.match(o.tags['move-state']!, /2 rooms follow/, JSON.stringify(o));
-  assert.equal(o.tags['move-room-living'], '30.00 → 24.00 m²');
-  assert.equal(o.tags['move-room-bedroom'], '24.00 → 30.00 m²');
+  assert.equal(o.tags['move-room-living'], '27.30 → 21.60 m²');
+  assert.equal(o.tags['move-room-bedroom'], '21.60 → 27.30 m²');
   await shot('wall-drag');
   await page.keyboard.press('Escape');
   await page.mouse.up();
@@ -116,11 +119,11 @@ try {
   await page.mouse.move(...await at(5, 1.5));
   assert.match((await ov()).tags['room-handle-tag']!, /walls come along/);
   await hold([5, 1.5], [5.5, 1.5]);
-  await reads('room-drag-room-bedroom', '24.00 m² → 21.00 m²');
+  await reads('room-drag-room-bedroom', '21.60 m² → 18.75 m²');
   o = await ov();
   assert.ok(o.names.includes('room-drag-rooms') && o.names.includes('room-drag-walls'), JSON.stringify(o));
-  assert.match(o.tags['room-drag-area']!, /30\.00 m² → 33\.00 m²/);
-  assert.equal(o.tags['room-drag-room-bedroom'], '24.00 m² → 21.00 m²');
+  assert.match(o.tags['room-drag-area']!, /27\.30 m² → 30\.15 m² \(\+2\.85\)/);
+  assert.equal(o.tags['room-drag-room-bedroom'], '21.60 m² → 18.75 m²');
   await shot('room-edge-drag');
   await page.keyboard.press('Escape');
   await page.mouse.up();

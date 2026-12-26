@@ -11,7 +11,7 @@ It works from building.json (the walls, openings, doors, rooms and stairs the bu
 - IfcWall: extruded footprint x ceiling height (angled walls too), IfcOpeningElement voids, IfcDoor and IfcWindow filling
   them with their sizes (frame and leaf/glass as simple solids, door swing side from the hinge). IfcCovering (CLADDING)
   for the facade skins, with their openings.
-- IfcSlab per floor (BASESLAB under the lowest), IfcSpace per room with its name and areas (Qto_SpaceBaseQuantities: GrossFloorArea the room's outline, NetFloorArea that less the floor's voids and hatches; stairwells stay in both),
+- IfcSlab per floor (BASESLAB under the lowest), IfcSpace per room with its name and areas (Qto_SpaceBaseQuantities: GrossFloorArea the room's outline, NetFloorArea inside the walls (format.md) less the floor's voids and hatches; stairwells stay in both),
   IfcStair (faceted), IfcRoof / IfcChimney / facade gables (faceted meshes).
 - Furniture as IfcFurnishingElement, lamps as IfcLightFixture, outdoor things as IfcBuildingElementProxy:
   IfcTriangulatedFaceSet per material, with the material's colour (IfcSurfaceStyle).

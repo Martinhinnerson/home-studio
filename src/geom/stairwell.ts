@@ -5,6 +5,7 @@
 // without a stair and become wells of their own floor the same way. One function for the builder (the floors'
 // cut), the plan (the opening and balustrade) and the stair commands' reports.
 import type { Floor, Well } from '../core/spec.ts';
+import { insideOrNull } from './room-inside.ts';
 import { stairLayout } from './stair-layout.ts';
 
 type R = [number, number, number, number];
@@ -95,55 +96,25 @@ export function outlineRects(points: V2[]): R[] | null {
   return cells.length ? merge(cells) : null;
 }
 
-/** A room's floor area: the whole outline, the part a floor opening without a stair takes (a void,
- *  a hatch: #475) and what is left. Stairwells stay in the area, as before. */
-export function roomFloorArea(f: Pick<Floor, 'wells'>, r: { rects: number[][]; points?: number[][] }): { area: number; open: number; net: number } {
-  const poly: V2[][] = r.points?.length ? [r.points as V2[]] : r.rects.map(([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
-  const area = poly.reduce((a, p) => a + Math.abs(polyArea(p)), 0);
-  let open = 0;
-  for (const w of f.wells ?? []) if (w.kind) for (const h of w.rects) for (const p of poly) open += Math.abs(polyArea(clipRect(p, h as R)));
-  const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
-  return { area: r4(area), open: r4(open), net: r4(area - open) };
-}
-
-/** Whether a point counts as a room's floor: inside the outline of a room drawn by points (its `rects` are only the
- *  bounding box), and not over a void or a hatch. The same floor as roomFloorArea's net area. */
-export function onRoomFloor(f: Pick<Floor, 'wells'> | undefined, r: { points?: number[][] }): (x: number, y: number) => boolean {
+/** Whether a point counts as a room's floor: inside the walls (#712; the outline alone for a floor without walls, by
+ *  its points when it is drawn by them, as its `rects` are only the bounding box) and not over a void or a hatch (#475).
+ *  The same floor as roomInside's net area. */
+export function onRoomFloor(f: (Pick<Floor, 'wells'> & Partial<Pick<Floor, 'walls' | 'blocks' | 'facade' | 'rooms'>>) | undefined, r: { key?: string; rects?: number[][]; points?: number[][] }): (x: number, y: number) => boolean {
+  const room = f?.rooms?.find((x) => x.key === r.key) ?? (r as Parameters<typeof insideOrNull>[1]);
+  const inside = f?.walls ? insideOrNull(f as Parameters<typeof insideOrNull>[0], room) : null;
   const poly = r.points && r.points.length >= 3 ? r.points : null;
   const open = (f?.wells ?? []).filter((w) => w.kind).flatMap((w) => w.rects);
   return (x, y) => {
     if (open.some((h) => x > h[0] && x < h[2] && y > h[1] && y < h[3])) return false;
+    if (inside) return inside.contains([x, y]);
     if (!poly) return true;
-    let inside = false;
+    let on = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
       const [ax, ay] = poly[i], [bx, by] = poly[j];
-      if ((ay > y) !== (by > y) && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside;
+      if ((ay > y) !== (by > y) && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) on = !on;
     }
-    return inside;
+    return on;
   };
-}
-
-function polyArea(p: V2[]): number {
-  let s = 0;
-  for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; }
-  return s / 2;
-}
-
-/** A polygon cut to a rect (Sutherland–Hodgman: any polygon against the convex rect). */
-function clipRect(p: V2[], [x0, y0, x1, y1]: R): V2[] {
-  const sides: [(q: V2) => number][] = [[(q) => q[0] - x0], [(q) => x1 - q[0]], [(q) => q[1] - y0], [(q) => y1 - q[1]]];
-  let out = p;
-  for (const [d] of sides) {
-    const next: V2[] = [];
-    for (let i = 0; i < out.length; i++) {
-      const a = out[i], b = out[(i + 1) % out.length], da = d(a), db = d(b);
-      if (da >= 0) next.push(a);
-      if ((da >= 0) !== (db >= 0)) { const t = da / (da - db); next.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
-    }
-    out = next;
-    if (!out.length) break;
-  }
-  return out;
 }
 
 /** The grid the rects make: their distinct x and y, and which cells are inside one. */

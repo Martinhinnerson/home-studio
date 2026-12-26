@@ -5,6 +5,7 @@ import { leafHeight } from '../geom/openings.ts';
 import type { FinishBand, House, Wall } from './spec.ts';
 import { LIBRARY, PATTERNS, type MaterialSpec, type PaintRef } from '../geom/materials.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
+import { roomInside } from '../geom/room-inside.ts';
 import { materialUses } from './ops/material.ts';
 
 import { MATERIAL_KINDS, type MaterialKind } from './material-kinds.ts';
@@ -163,12 +164,17 @@ export interface WallFace {
   keys: string[];
   samples: FaceSample[];
 }
-export interface FloorRooms { key: string; label: string; ri: number; area: number; contains: (p: [number, number]) => boolean }
+export interface FloorRooms { key: string; label: string; ri: number; area: number; contains: (p: [number, number]) => boolean;
+  /** Whether a point is on its floor inside the walls (#712): what a wall face there looks into. */
+  faces: (p: [number, number]) => boolean }
 
 export function roomsOf(h: House, fi: number): FloorRooms[] {
   const out: FloorRooms[] = [];
   h.floors[fi].rooms.forEach((room, ri) => {
-    try { const g = roomGeometry({ rects: room.rects, points: room.points }); out.push({ key: room.key, label: room.name || room.key, ri, area: g.area, contains: (p) => g.contains(p) }); }
+    try {
+      const g = roomGeometry({ rects: room.rects, points: room.points }), inside = roomInside(h.floors[fi], room);
+      out.push({ key: room.key, label: room.name || room.key, ri, area: inside.area, contains: (p) => g.contains(p), faces: (p) => inside.contains(p) });
+    }
     catch { /* an unusable outline has no area and faces nothing */ }
   });
   return out;
@@ -202,7 +208,7 @@ export function wallFaces(h: House, fi: number, rooms = roomsOf(h, fi)): WallFac
         const open = w.ops.filter((o) => along >= o.a && along <= o.b).map(sillHead);
         const cut = open.reduce((mx, [sl, hd]) => Math.max(mx, Math.max(0, hd - sl)), 0);
         const d = (t / 2 + 0.06) * (left ? 1 : -1), q: [number, number] = [p[0] + nrm[0] * d, p[1] + nrm[1] * d];
-        samples.push({ at: along, dl, h: Math.max(0, H - cut), open, room: rooms.find((r) => r.contains(q))?.label ?? null });
+        samples.push({ at: along, dl, h: Math.max(0, H - cut), open, room: rooms.find((r) => r.faces(q))?.label ?? null });
       }
       out.push({ wall: w, wi: Number(m[1]), side, H, keys, samples });
     }

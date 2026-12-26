@@ -210,7 +210,8 @@ test('inspect --since: deleting a wall renames the later walls instead of changi
   const base = hs(['inspect', file]).revision;
   const del = hs(['edit', file, '--write', '--expect', base], JSON.stringify([{ op: 'wall.delete', wall: 'main.walls[1]' }]));
   const d = hs(['inspect', file, '--since', base]).result;
-  expect(d.counts).toEqual({ added: 0, changed: 0, removed: 1, renamed: 3 });   // two walls and an opening moved up one place
+  // two walls and an opening moved up one place; the hall changed, as its floor now reaches where the wall stood (#712)
+  expect(d.counts).toEqual({ added: 0, changed: 1, removed: 1, renamed: 3 });
   expect(d.removed[0]).toMatchObject({ kind: 'wall', id: 'main.walls[1]' });
   expect(d.renamed.map((r: any) => [r.from, r.id])).toContainEqual(['main.walls[2]', 'main.walls[1]']);
   // an edit that stamps an id is a rename of that wall, plus its real change

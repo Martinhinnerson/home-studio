@@ -146,7 +146,7 @@ export function buildingFigures(house: House, building: string | null, o: { from
   const edges = parcel && own?.exact ? encroachments(parcel, [own])[0]!.edges.map((e) => ({ edge: e.edge, distance: e.distance, setback: e.setback, short: e.short })) : null;
 
   return {
-    building, floorArea: r3(floors.reduce((s, f) => s + f.rooms.reduce((a, r) => a + roomArea(r), 0), 0)),
+    building, floorArea: r3(floors.reduce((s, f) => s + f.rooms.reduce((a, r) => a + roomArea(f, r), 0), 0)),
     grossArea: gross === null ? null : r3(gross), footprint, ...(atMost !== undefined ? { footprintAtMost: atMost } : {}), eavesCounted,
     ground, ridgeHeight: ridge, eavesHeight: eaves, distances, edges, unknown,
   };

@@ -64,9 +64,13 @@ try {
   await a.drop('Broken.lhzd', bytes.slice(0, 700), '#viewport');
   await a.page.waitForFunction(() => /Broken\.lhzd: This is not a Live Home 3D project/.test(document.body.innerText));
   assert.equal(a.ask.asked.length, 0, 'nothing is asked about a file that cannot be read');
+  const told = a.page.locator('dialog[data-file-problem]');
+  assert.match(await told.innerText(), /The file was not opened[\s\S]*save it again/);
+  // a file dropped while the notice is up is taken: the notice gives way to it (the next two steps)
   a.ask.answer = false;
   await a.drop('Other.lhzd', bytes, '#viewport');
   await a.ask.until(1);
+  assert.equal(await told.count(), 0);
   assert.equal((await a.state()).house, 'Cabin _i_plan__i_');
   // dropped, and Yes: replaced, with its own report; the drawing's own drop never saw it
   a.ask.answer = true;

@@ -2,6 +2,8 @@
 // step, and said in a toast; an unclear one is asked in a small card that leaves the plan usable. Undo,
 // drawing on or Escape close the card and the rooms stay as they are.
 import { showArea } from '../core/display-units.ts';
+import { insideOrNull } from '../geom/room-inside.ts';
+import type { P2 } from '../core/spec.ts';
 import { h } from './panel.ts';
 import type { Editor } from './editor.ts';
 import type { RoomChange, RoomMerge, RoomSplit } from '../core/room-repair.ts';
@@ -104,11 +106,17 @@ export function doMerge(ed: Editor, plan: RoomChange, merge: RoomMerge, amend: b
   return `${t('{rooms} become one room: {into}', { rooms: names.join(' + '), into: roomName(ed, merge.floor, keep) })}${losses.length ? `. ${droppedText(losses)}` : ''}`;
 }
 
+/** A part's floor inside the walls (#712). */
+const insideArea = (ed: Editor, floor: string, outline: P2[]) => {
+  const f = ed.house?.floors.find((x) => x.id === floor);
+  return f ? insideOrNull(f, { points: outline })?.area : undefined;
+};
+
 export function askSplit(ed: Editor, plan: RoomChange, split: RoomSplit, way: Way): void {
   const linked = split.parts.filter((p) => p.bound.length).length;
   const why = linked > 1 ? t('Sensors or devices of the room are on both sides.') : t('The parts are about the same size and the room is linked to Home Assistant.');
   const parts = split.parts.map((p, i) => choice('room-keep', String(i), i === split.keep,
-    `${i + 1} · ${showArea(p.area, (a) => `${a.toFixed(1)} m²`)}${p.bound.length ? ` · ${p.bound.map((b) => b.entity ?? b.ref).join(', ')}` : ''}`));
+    `${i + 1} · ${showArea(insideArea(ed, split.floor, p.outline) ?? p.area, (a) => `${a.toFixed(1)} m²`)}${p.bound.length ? ` · ${p.bound.map((b) => b.entity ?? b.ref).join(', ')}` : ''}`));
   const name = h('input', { type: 'text', id: 'room-new-name', maxlength: '80', placeholder: split.parts[split.keep === 0 ? 1 : 0]!.name }) as HTMLInputElement;
   const el = open(ed, t('Split {room}?', { room: split.name }), [
     h('p', {}, why),

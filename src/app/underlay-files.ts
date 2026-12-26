@@ -1,8 +1,9 @@
 // Where an underlay's image lives (#224): next to the house file when the source can write there,
-// otherwise in this page's memory with a clear instruction. Never inside the YAML.
+// otherwise in this page's memory and the browser's draft, with a clear instruction. Never inside the YAML.
 import { imageSize } from '../io/asset-inventory.ts';
 import { assetName, freePath, keep, type Stored } from './house-files.ts';
-import type { Source } from './files.ts';
+import { canPickDir, type Source } from './files.ts';
+import { inHomeAssistant } from './hosted.ts';
 import { t } from './i18n.ts';
 
 export type ImageKind = 'png' | 'jpg' | 'webp';
@@ -36,6 +37,15 @@ export async function storePdf(source: Source, fileName: string, bytes: Uint8Arr
   } catch { return null; }
 }
 
-export const heldMessage = (path: string, fileName: string) => /\.pdf$/i.test(fileName)
-  ? t('The page\'s picture could not be saved next to the house. File > Export project archive includes it, else it is gone when the page closes.')
-  : t('The image could not be saved next to the house. Copy {fileName} to {path} in the house\'s folder (or File > Export project archive, which includes it), else it is gone when the page closes.', { fileName, path });
+/** A picture or model that is in no folder yet (#709). `kept`: whether the browser's draft has it (DraftQueue.keeps);
+ *  never claimed before it is so. Then how to keep it with the house: saving as a project needs a folder to pick,
+ *  which Home Assistant and some browsers lack. */
+export function heldMessage(what: 'picture' | 'model', kept: boolean | undefined): string {
+  const picture = what === 'picture';
+  const now = kept === true
+    ? (picture ? t('The picture is kept in this browser for now.') : t('The model is kept in this browser for now.'))
+    : kept === false
+      ? (picture ? t('The picture is lost when this page is closed, unless the house is saved as a project.') : t('The model is lost when this page is closed, unless the house is saved as a project.'))
+      : (picture ? t('The picture is not in a file yet.') : t('The model is not in a file yet.'));
+  return `${now} ${canPickDir && !inHomeAssistant() ? t('Use Save as project… in the File menu.') : t('Use Export project archive… in the File menu.')}`;
+}

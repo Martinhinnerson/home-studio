@@ -13,7 +13,7 @@ import type { ContextBuilding } from '../core/geo.ts';
 import type { BimBuildup, BimFloor, FloorBuild, SceneNode } from '../geom/scene.ts';
 import type { V3 } from '../geom/mesh.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
-import { makeElements, makeWalls, pyRound } from './elements.ts';
+import { insideAreas, makeElements, makeWalls, pyRound } from './elements.ts';
 
 type Rect = [number, number, number, number];
 type Obj = Record<string, unknown>;
@@ -222,7 +222,7 @@ export function stairsOf(f: FloorBuild): Obj[] {
 
 /** Under a sloping ceiling: each room's floor area with at least 1.9 m headroom (area_190), and a
  *  grid of the ceiling's height every 5 cm over the floor's walls. Changes `bim` (a copy). */
-function headroom(bim: BimFloor & Obj, ceil: (x: number, y: number) => number, spec?: Pick<Floor, 'wells'>): void {
+function headroom(bim: BimFloor & Obj, ceil: (x: number, y: number) => number, spec?: Floor): void {
   const step = 0.05;
   bim.rooms = bim.rooms.map((r) => {
     let n = 0;
@@ -460,7 +460,7 @@ export function makeTwin(house: House, floors: FloorBuild[],
   if (hid) twin.hidden = hid;
   const elec = twinElectrical(house);   // wall-hosted points and circuits (#232); left out without any
   if (elec) twin.electrical = elec;
-  twin.elements = makeElements(bim, house.language || 'en');
+  twin.elements = insideAreas(makeElements(bim, house.language || 'en'), house);
   twin.walls = makeWalls(bim);
   return twin;
 }

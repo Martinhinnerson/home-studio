@@ -1,11 +1,13 @@
 // #224: the Underlay tool. A made-up picture is added to a house opened as a folder (a real directory handle
 // from the browser's private file system), written next to it, scaled from two clicked points, straightened,
 // moved, locked, hidden and removed; reopening keeps the calibration, a deleted file is reported and comes
-// back when restored. On the server example, where nothing can be written, the editor says what to do.
+// back when restored. On the server example, where nothing can be written, the picture is kept with the browser's
+// draft, comes back with it and goes into a project archive (#709).
 // #377: Fit frames a shown image, Save As to another folder copies it (or says so), and the options fit a phone:
 // a third of the view at most, scrolling sideways (#219).
 // Screenshots go to $UNDERLAY_SHOTS when set.
 import { answerAsks } from './ask.ts';
+import { unpackArchive } from '../../src/io/archive.ts';
 import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -278,14 +280,62 @@ try {
   assert.equal(await onDisk(page, 'references/my-plan.png'), picture().length, 'the file itself stays');
 
   // the server's example cannot be written to: shown from memory, with what to do
+  const notFound: string[] = [];      // an example has no such files: none is asked for
+  page.on('response', (r) => { if (r.status() === 404 && /\/(references|models)\//.test(r.url())) notFound.push(r.url()); });
   await page.goto(server.url + '?example=workshop&view=plan');
   await ready(page);
   await openTool(page);
   await addImage(page);
   const note = await page.textContent('.underlay-note');
-  assert.match(note!, /could not be saved next to the house.*references\/my-plan\.png/);
+  assert.match(note!, /in the File menu\.$/);
+  await page.waitForFunction(() => /^The picture is kept in this browser for now\. /.test(document.querySelector('.underlay-note')?.textContent ?? ''));
   assert.ok(!(await text(page)).includes('data:'));
   assert.equal((await underlay(page)).image, 'references/my-plan.png');
+
+  // and it is true (#709): the draft has the picture, a new page restores it, and a project archive takes it along
+  await page.waitForFunction(() => new Promise((done) => {
+    const open = indexedDB.open('home-studio');
+    open.onsuccess = () => {
+      const all = open.result.transaction('autosave').objectStore('autosave').getAll();
+      all.onsuccess = () => { open.result.close(); done(all.result.some((d: any) => d.files?.['references/my-plan.png'])); };
+    };
+  }));
+  await page.goto(server.url + '?example=workshop&view=plan');       // the example again, and its draft over it
+  await ready(page);
+  await page.click('#draft-offer button.primary');
+  await page.waitForFunction(() => !!(window as any).studio.ed.raw?.floors?.[0]?.underlay);
+  await openTool(page);
+  await imageShown(page);
+  await page.waitForFunction(() => /kept in this browser/.test(document.querySelector('.underlay-note')?.textContent ?? ''));
+  await page.click('#file-button');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-archive')]);
+  const archive = await unpackArchive(new Uint8Array(readFileSync((await download.path())!)));
+  assert.equal(archive.files.get('references/my-plan.png')?.length, picture().length);
+  assert.deepEqual(notFound, []);
+
+  // nothing is claimed where the browser cannot keep it (#709): no storage at all, and no room for the picture
+  for (const broken of [
+    () => { indexedDB.open = () => { throw new DOMException('blocked', 'SecurityError'); }; },
+    () => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value: any, key?: IDBValidKey) {
+        if (value?.files) throw new DOMException('full', 'QuotaExceededError');
+        return put.call(this, value, key);
+      };
+    },
+  ]) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await context.addInitScript(broken);
+    const other = await context.newPage();
+    other.on('pageerror', e => errors.push(e.message));
+    await other.goto(server.url + '?example=workshop&view=plan');
+    await ready(other);
+    await openTool(other);
+    await addImage(other);
+    await other.waitForFunction(() => /^The picture is lost when this page is closed, unless the house is saved as a project\./.test(document.querySelector('.underlay-note')?.textContent ?? ''));
+    assert.ok(!/kept in this browser/.test((await other.textContent('.underlay-note'))!));
+    await context.close();
+  }
 
   // a phone (#377): every control on screen, finger sized, none over another
   const phone = await browser.newContext({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true });
@@ -316,6 +366,11 @@ try {
     const view = document.querySelector<HTMLElement>('#viewport')!.offsetHeight;
     if (bar.getBoundingClientRect().height > view / 3 + 1) bad.push(`options over a third of the view: ${bar.offsetHeight} of ${view}`);
     return { bad, count: boxes.length };
+  });
+  // where the picture is kept is in view without scrolling the options (#709)
+  await small.waitForFunction(() => {
+    const note = document.querySelector('.underlay-note.held'), r = note?.getBoundingClientRect(), bar = document.querySelector('#context-bar')!.getBoundingClientRect();
+    return !!r && r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= bar.top - 1 && r.bottom <= bar.bottom + 1 && /kept in this browser/.test(note!.textContent!);
   });
   await small.waitForFunction(() => document.querySelector('#panel')!.getBoundingClientRect().height === 0);
   let l = await layout();

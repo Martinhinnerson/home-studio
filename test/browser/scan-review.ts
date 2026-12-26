@@ -140,9 +140,14 @@ try {
   for (const [name, text, why] of [['broken.json', '{"walls": [', 'damaged or is no room scan'], ['package.json', '{"name": "x"}', 'not a room scan that can be read'], ['room.usdz', 'PK', 'export the room as JSON'],
     ['<img src=x onerror=1>.json', '[]', '<img src=x onerror=1>.json: This is not a room scan']] as const) {
     await a.drop(name, text, '#viewport');
-    await a.page.waitForFunction((w) => document.querySelector('#toast')?.textContent?.includes(w), why);
+    // said in a dialog that stays until it is closed (#703)
+    const told = a.page.locator('dialog[data-file-problem]');
+    await told.waitFor();
+    assert.ok((await told.innerText()).includes(why), await told.innerText());
+    assert.equal(await a.page.locator('.scan-review, dialog[data-file-problem] img').count(), 0);
+    await told.locator('[data-ask=cancel]').click();
+    await a.page.waitForFunction(() => !document.querySelector('dialog[data-file-problem]'));
   }
-  assert.equal(await a.page.locator('.scan-review, #toast img').count(), 0);
   assert.equal(await a.text(), after);
   await a.ctx.close();
 

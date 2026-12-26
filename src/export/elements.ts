@@ -12,6 +12,8 @@
 // the same id.
 
 import type { BimFloor, BimWall } from '../geom/scene.ts';
+import type { House } from '../core/spec.ts';
+import { insideOrNull } from '../geom/room-inside.ts';
 import { doorBaseId, slug } from '../core/element-ids.ts';
 
 type Dir = 'n' | 's' | 'e' | 'w';
@@ -73,6 +75,17 @@ const r3 = (v: number) => pyRound(v, 3);
 interface Win { room: BimRoom | null; dir: Dir; pos: number; box: number[]; width: number; depth: number; src: string | null }
 
 /** The elements of every floor ({key: bim}, in floor order), a list of plain objects for twin.json. */
+/** Writes each room floor's `size.area` as the floor inside the walls (#712); it is made from the outline otherwise. */
+export function insideAreas(elements: Record<string, unknown>[], house: House): Record<string, unknown>[] {
+  for (const e of elements) {
+    if (e.kind !== 'floor') continue;
+    const f = house.floors.find((x) => x.id === e.floor), room = f?.rooms.find((r) => r.key === e.room);
+    const inside = f && room && insideOrNull(f, room);
+    if (inside) e.size = { area: pyRound(inside.area, 2) };
+  }
+  return elements;
+}
+
 export function makeElements(floors: Record<string, BimFloor>, language = 'en'): Record<string, unknown>[] {
   const W = WORDS[language] ?? WORDS.en;
   const out: Record<string, unknown>[] = [];

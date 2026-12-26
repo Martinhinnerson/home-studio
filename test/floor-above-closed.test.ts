@@ -53,7 +53,7 @@ test('heat loss: no loss through the ceiling of the flat, everything else unchan
     expect(o.neighbourCeiling).toBeUndefined();
   });
   expect(a.total.watts).toBeLessThan(b.total.watts);
-  expect(a.neighbourCeiling!.area).toBeCloseTo(a.total.area, 1);
+  expect(a.neighbourCeiling!.area).toBe(88);   // a heat-loss surface: the rooms' outlines, not the listed inside area (#712)
   expect(a.neighbourCeiling!.note).toContain('heated neighbour');
   expect(a.assumed.some((x) => x.startsWith('roof'))).toBe(false);
   expect(heatText(a)).toContain('ceiling borders a heated neighbour');

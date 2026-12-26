@@ -15,7 +15,7 @@ import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { roofIndexOfSrc } from '../core/roof-level.ts';
 import { roofPick } from './plan-roof.ts';
 import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
-import { DraftQueue, save as writeSource, type Source } from './files.ts';
+import { DraftQueue, FilesNotKept, save as writeSource, type Source } from './files.ts';
 import { History } from './history.ts';
 import { DesignLocked, type DesignSession } from './design-session.ts';
 import { ModelBuilder } from './model.ts';
@@ -35,6 +35,7 @@ import { blockedWords } from './rule-words.ts';
 import { linkRefusal } from './link-words.ts';
 import type { Viewport } from './viewport.ts';
 import { t, tn } from './i18n.ts';
+import { showHouseProblem } from './file-problem.ts';
 
 export type SelKind = 'wall' | 'opening' | 'room' | 'item' | 'stair' | 'void' | 'roof' | 'entry';
 
@@ -101,6 +102,7 @@ export class Editor {
     return !!this.doc && this.fileDoc!.toString() !== this.savedText;
   }
   error: string | null = null;         // the house file doesn't normalize
+  unread = '';                          // the file the failed build could not read, '' when it was something else
   engine = '';
   private buildRevision = 0;
   get revision(): number { return this.buildRevision; }
@@ -112,10 +114,11 @@ export class Editor {
   private building = false;
   private again = false;
   readonly drafts = new DraftQueue(undefined, e => {
-    if (typeof document !== 'undefined') this.toast(t('Local recovery unavailable: {n}', { n: String(e) }));
+    if (typeof document !== 'undefined') this.toast(e instanceof FilesNotKept ? e.message : t('Local recovery unavailable: {n}', { n: String(e) }));
   });
 
   constructor(readonly vp: Viewport) {
+    this.drafts.onKept = () => this.emit('status');
     this.overlay = new Overlay(vp);
   }
 
@@ -625,12 +628,13 @@ export class Editor {
     const live = this.trial;         // a trial may be shown a moment late, never in another house
     const look = live && live === this.looking ? this.looking : null;
     const obsolete = () => generation !== this.generation || (!live && revision !== this.revision);
+    let unread = '';
     try {
       const house = live?.house ?? this.doc.house({ dir: '.' });
       const own: ReadFile = this.source?.readFile ?? (async (p) => { throw new Error(`no file ${p}`); });
       // "library:<path>" is home-studio's model library, served next to the app
       const readFile: ReadFile = async (p) => {
-        if (!p.startsWith('library:')) return own(p);
+        if (!p.startsWith('library:')) return own(p).catch((e) => { unread ||= p; throw e; });
         const r = await fetch(new URL('library/' + p.slice('library:'.length), location.href));
         if (!r.ok) throw new Error(`no library file ${p}`);
         return new Uint8Array(await r.arrayBuffer());
@@ -685,7 +689,9 @@ export class Editor {
       if (live || obsolete()) return;
       this.error = (e as Error).message || String(e);
       console.error('Build failed:', this.error);
-      if (!this.lastBuild) this.toast(t('Could not build this house: {error}', { error: this.error }));
+      this.unread = unread;
+      // a missing file has its own card with what to do (missing.ts, #305), which a dialog would cover
+      if (!this.lastBuild && !unread) showHouseProblem(this.source?.label || this.source?.name || '', this.error);
       this.engine = this.lastBuild ? t('Outdated model · fix or undo') : t('Build failed · check file');
       this.emit('status');
     } finally {

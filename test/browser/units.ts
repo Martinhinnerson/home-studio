@@ -50,8 +50,8 @@ try {
     const select = (src: string) => page.evaluate((src) => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src })); }, src);
     const roomTag = () => page.evaluate(() => document.querySelector('#viewport')!.textContent!);
 
-    // --- metres, as before
-    assert.match(await roomTag(), /55\.74 m²/);
+    // --- metres, as before. Inside the 0.3 m walls (#712): (9.144 - 0.3) x (6.096 - 0.3) = 51.26 m² = 552 ft²
+    assert.match(await roomTag(), /51\.26 m²/);
     await select('main.walls[0]');
     const thick = page.getByRole('textbox', { name: 'Thickness' }).first();
     assert.equal(await thick.inputValue(), '0.30');
@@ -65,7 +65,7 @@ try {
       assert.equal(await page.locator('#units-choice').inputValue(), u);
     };
     await choose('ft-in');
-    assert.match(await roomTag(), /600 ft²/);
+    assert.match(await roomTag(), /552 ft²/);
     await select('main.walls[0]');
     assert.equal(await thick.inputValue(), '11 13/16"');
     await shot('wall');
@@ -159,7 +159,7 @@ try {
     await ready();
     assert.equal(await yaml(), original);
     await choose('m');
-    assert.match(await roomTag(), /55\.74 m²/);
+    assert.match(await roomTag(), /51\.26 m²/);
     await select('main.walls[0]');
     assert.equal(await thick.inputValue(), '0.30');
     assert.equal(await yaml(), original);

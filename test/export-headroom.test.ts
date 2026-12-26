@@ -56,8 +56,8 @@ test('an L-shaped room counts its own outline, without a void in the floor', asy
     'rooms: [{key: loft, points: [[0, 0], [6, 0], [6, 2], [3, 2], [3, 5], [0, 5]]}]\n    voids: [{rect: [1, 1, 2, 2]}]');
   const house = loadHouse(yaml, { lenient: true }).house;
   const h = headroomOf(house.floors[0], house)!;
-  expect(h.areas.get('loft')!).toBeCloseTo(6 * 2 + 3 * 3 - 1, 1);   // 20 m², not the 30 m² of the box
+  expect(h.areas.get('loft')!).toBeCloseTo(17.67, 1);   // not the box: inside the 0.3 m walls (#712) 5.7 x 1.85 + 2.85 x 2.85, less 1
   const built = await build(house, { readFile: async () => new Uint8Array() });
   const rooms = (built.building as unknown as { floors: Record<string, { rooms: { area_190?: number }[] }> }).floors.upper.rooms;
-  expect(rooms[0].area_190!).toBeCloseTo(20, 1);
+  expect(rooms[0].area_190!).toBeCloseTo(17.67, 1);
 });

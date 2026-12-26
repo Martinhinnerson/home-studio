@@ -69,7 +69,7 @@ test('the title block names the house, floor, scale, date and sheet', () => {
 test('dimensions: chains, room names and areas, opening widths', () => {
   const d = drawingSvg(house(), { scale: 50, date: DATE });
   expect(d.svg).toMatch(/data-room="a"[^>]*>West room</);
-  expect(d.svg).toMatch(/data-area="b"[^>]*>10\.0 m²</);
+  expect(d.svg).toMatch(/data-area="b"[^>]*>9\.2 m²</);
   // the inner door is labelled; the outer openings are in the chains
   expect(d.svg).toMatch(/data-opening="main.walls\[4\]:0"[^>]*>800</);
   expect(d.svg).not.toContain('data-opening="main.walls[0]');
@@ -219,7 +219,7 @@ test('the measurement list has doors, windows and rooms with codes', () => {
   const rows = measurementList(house());
   expect(rows.filter((r) => r.what === 'Door').map((r) => [r.code, r.width])).toEqual([['M-D1', 900], ['M-D2', 800]]);
   expect(rows.filter((r) => r.what === 'Window').map((r) => [r.code, r.width])).toEqual([['M-W1', 1200]]);
-  expect(rows.filter((r) => r.what === 'Room').map((r) => [r.name, r.width, r.height])).toEqual([['West room', 2500, 4000], ['East room', 2500, 4000]]);
+  expect(rows.filter((r) => r.what === 'Room').map((r) => [r.name, r.width, r.height])).toEqual([['West room', 2380, 3880], ['East room', 2380, 3880]]);
   const csv = measurementCsv(rows);
   expect(csv.split('\n')[0]).toBe('Floor;Code;What;Name;Model width (mm);Model height (mm);Measured width (mm);Measured height (mm)');
   expect(csv).toContain('Main floor;M-D1;Door;;900;');

@@ -166,17 +166,18 @@ try {
     const paper = () => page.evaluate(() => document.querySelector('#plan-paper')!.innerHTML);
     const labels = () => page.locator('#viewport').innerText();
     const before = await paper(), a = await screen([6, 4.6, 0]), b = await screen([7, 4.6, 0]), u = await undos();
-    assert.match(await labels(), /42\.00/);
+    // inside the walls (#712): A is 5.79 x 6.7 = 38.79 m² between 0.3 outer and the 0.12 middle wall, 6.79 x 6.7 = 45.49 1 m on
+    assert.match(await labels(), /38\.79/);
     await page.mouse.move(...a);
     await page.mouse.down();
     await page.mouse.move(...b, { steps: 5 });
-    await settled('the plan shows the moved wall', async () => (await paper()) !== before && /49\.00/.test(await labels()));
+    await settled('the plan shows the moved wall', async () => (await paper()) !== before && /45\.49/.test(await labels()));
     assert.doesNotMatch(await labels(), /5\.79/, 'the measurements follow too');
     await shot('plan-wall');
     assert.equal(await yaml(), text);
     await page.keyboard.press('Escape');
     await page.mouse.up();
-    await settled('Escape puts the plan back', async () => (await paper()) === before && /42\.00/.test(await labels()));
+    await settled('Escape puts the plan back', async () => (await paper()) === before && /38\.79/.test(await labels()));
     await select('main.walls[4]');
     await page.mouse.move(...a);
     await page.mouse.down();
@@ -184,7 +185,7 @@ try {
     await page.mouse.up();
     await ready();
     assert.equal(await undos(), u + 1);
-    assert.match(await labels(), /49\.00/);
+    assert.match(await labels(), /45\.49/);
     await page.click('#undo');
     await ready();
     assert.equal(await yaml(), text);
