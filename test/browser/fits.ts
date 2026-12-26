@@ -158,7 +158,8 @@ try {
   assert.equal(await page.evaluate(() => (window as any).studio.ed.selection.kind), 'opening');
 
   // --- beside a design alternative -------------------------------------------------------------------------------------
-  await page.locator('#file-button').click();
+  await page.evaluate(() => (window as any).studio.ed.select(null));
+  await page.locator('#panel-tabs [data-tab=house]').click();
   await page.locator('#menu-renovation').click();
   const table = page.locator('.fits-compare table');
   await table.waitFor();

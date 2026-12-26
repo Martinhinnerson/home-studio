@@ -363,10 +363,11 @@ export function heatLoss(house: House, opts: HeatOptions = {}): HeatEstimate {
 // ---- text -------------------------------------------------------------------------------------
 
 const FT2 = 0.3048 * 0.3048;
-const tempText = (c: number) => (imperial() ? `${r1(c * 9 / 5 + 32)} °F` : `${r1(c)} °C`);
+/** Told as the command line tells them; the editor's Heat loss study uses the same. */
+export const tempText = (c: number) => (imperial() ? `${r1(c * 9 / 5 + 32)} °F` : `${r1(c)} °C`);
 const deltaText = (k: number) => (imperial() ? `${r1(k * 9 / 5)} °F` : `${r1(k)} K`);
-const perAreaText = (w: number) => (imperial() ? `${r1(w * FT2)} W/ft²` : `${r1(w)} W/m²`);
-const wText = (w: number) => `${Math.round(w).toLocaleString('en-US').replace(/,/g, ' ')} W`;
+export const perAreaText = (w: number) => (imperial() ? `${r1(w * FT2)} W/ft²` : `${r1(w)} W/m²`);
+export const wText = (w: number) => `${Math.round(w).toLocaleString('en-US').replace(/,/g, ' ')} W`;
 const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : '–');
 
 /** The estimate for a person: per room its total, W/m² and each element's share; the house's total; what was assumed. */

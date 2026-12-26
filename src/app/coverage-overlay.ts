@@ -1,6 +1,6 @@
 // Sensor coverage on the plan (H5, #392): what each motion sensor and camera sees (core/coverage.ts, walls block,
-// doors open) and the parts of rooms nobody sees, with per-room percent in a card. Shown only when switched on,
-// with the Devices tool or a sensor selected. A view setting kept in this browser, never in the house file, and
+// doors open) and the parts of rooms nobody sees, with per-room percent in a card. Shown only when switched on
+// (Studies, #756, or a sensor's Properties), on a floor in Plan. A view setting kept in this browser, never in the house file, and
 // drawn in the viewport's 3D overlay, so drawing exports do not have it.
 import { saidIn, showLength } from '../core/display-units.ts';
 import * as THREE from 'three';
@@ -11,6 +11,7 @@ import { floorCoverage, visibleFan, type FloorCoverage, type PlacedSensor } from
 import type { Floor, P2 } from '../core/spec.ts';
 import type { Editor, Selection } from './editor.ts';
 import { t } from './i18n.ts';
+import { houseNumber, studied } from './study-view.ts';
 import { inBrackets } from './shortcuts.ts';
 
 export const COVERAGE_KEY = 'home-studio:coverage';
@@ -84,7 +85,6 @@ const flat = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMateri
 export class CoverageView {
   on = false;
   onShown: () => void = () => {};   // another plan overlay switches itself off (lighting-overlay.ts)
-  private tool = false;
   private shown = '';
   private cache = new WeakMap<Floor, FloorCoverage>();
   private card: HTMLElement;
@@ -128,17 +128,14 @@ export class CoverageView {
     this.update();
   }
 
-  /** The Devices tool is (not) the active tool. */
-  setTool(active: boolean): void { this.tool = active; this.update(); }
-
-  private visible(): boolean {
-    const { vp, selection } = this.ed;
-    return this.on && vp.mode === 'plan' && !vp.site && !vp.roof && !!this.ed.house?.floors[vp.floor] && (this.tool || isCoverageSensor(this.ed, selection));
+  get visible(): boolean {
+    const { vp } = this.ed;
+    return this.on && vp.mode === 'plan' && !vp.site && !vp.roof && !!studied(this.ed)?.floors[vp.floor];
   }
 
   private key(): string {
     const s = this.ed.selection;
-    return this.visible() ? `${this.ed.lastBuild?.revision}/${this.ed.vp.floor}/${s?.uid ?? s?.src ?? ''}` : '';
+    return this.visible ? `${houseNumber(studied(this.ed)!)}/${this.ed.vp.floor}/${s?.uid ?? s?.src ?? ''}` : '';
   }
 
   /** The floor's coverage, computed once per built house. */
@@ -168,7 +165,7 @@ export class CoverageView {
   }
 
   private draw(): void {
-    const floor = this.visible() ? this.ed.house!.floors[this.ed.vp.floor] : null;
+    const floor = this.visible ? studied(this.ed)!.floors[this.ed.vp.floor] : null;
     if (!floor) return;
     const result = this.result(floor);
     const s = this.ed.selection, selected = result.sensors.find(x => x.id === (s?.uid ?? s?.src));

@@ -4,8 +4,6 @@ import type { EditCommand } from './commands.ts';
 import type { Selection } from './editor.ts';
 import type { P } from './snap.ts';
 import { deviceSymbols } from './plan-devices.ts';
-import { coverageView } from './coverage-overlay.ts';
-import { lightingView } from './lighting-overlay.ts';
 import { placeGuideView } from './place-guide-panel.ts';
 import { Tool } from './tool-base.ts';
 import { POINT_TYPES } from '../core/electrical.ts';
@@ -32,7 +30,6 @@ export class DevicesTool extends Tool {
     const [category, kind] = el.querySelectorAll('select');
     const height = this.points.heightField(el);
     const sync = () => {
-      for (const box of el.querySelectorAll('input[type=checkbox]')) box.closest('label')?.classList.toggle('phone-aside', this.category === 'electrical');
       height.sync(this.category === 'electrical');
       this.lend(this.category === 'electrical');
       if (this.category === 'electrical') {
@@ -42,7 +39,7 @@ export class DevicesTool extends Tool {
         return;
       }
       const kinds = this.category === 'lamp' ? LAMP_KINDS : this.category === 'device' ? DEVICE_KINDS : [];
-      kind.replaceChildren(...kinds.map(k => new Option(k === 'listening' ? t('Listening place') : t(k), k)));
+      kind.replaceChildren(...kinds.map(k => new Option(k === 'listening' ? t('Listening place') : t(k).replace('_', ' '), k)));
       kind.parentElement!.hidden = !kinds.length;
       kind.value = kinds.some(k => k === this.kind) ? this.kind : kinds[0] ?? '';
       this.kind = kind.value;
@@ -53,12 +50,6 @@ export class DevicesTool extends Tool {
       if (this.category === 'electrical') { this.points.type = kind.value as ElectricalType; height.sync(true, true); return; }
       this.kind = kind.value; this.first = null;
     };
-    const coverage = coverageView(this.ed);
-    el.append(coverage.toggle(t('Show coverage')));
-    coverage.setTool(true);
-    const light = lightingView(this.ed);
-    el.append(light.toggle(t('Show light levels')));
-    light.setTool(true);
     el.append(this.guide.button());
     sync();
   }
@@ -162,7 +153,7 @@ export class DevicesTool extends Tool {
     this.ov.clearNote();
     return true;
   }
-  deactivate(): void { this.cancel(); this.first = null; this.lend(false); coverageView(this.ed).setTool(false); lightingView(this.ed).setTool(false); this.guide.setTool(false); super.deactivate(); }
+  deactivate(): void { this.cancel(); this.first = null; this.lend(false); this.guide.setTool(false); super.deactivate(); }
 
   /** What a click at `at` adds. */
   private command(at: P): EditCommand {

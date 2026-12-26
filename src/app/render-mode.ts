@@ -53,7 +53,7 @@ function graphicsName(g: Graphics): string {
 }
 
 /** The editor's controls Render makes inert while it is shown (it never edits). */
-const INERT = ['#tools', '#context-bar', '#panel', '#undo', '#redo', '#save', '#file-button'];
+const INERT = ['#tools', '#context-bar', '#panel', '#undo', '#redo', '#undo-list-button', '#save', '#file-button'];
 
 export interface RenderHost {
   ed: Editor;

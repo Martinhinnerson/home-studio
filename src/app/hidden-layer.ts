@@ -38,7 +38,7 @@ export class HiddenLayer {
   private svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   private legend = document.createElement('div');
   private box = document.createElement('input');
-  private setting = document.createElement('input');
+  private setting = document.querySelector<HTMLInputElement>('#walls-hidden-setting') ?? document.createElement('input');      // its row in Show (#755)
   private markup = '';
   private keys = '';
   private session = -1;
@@ -52,20 +52,11 @@ export class HiddenLayer {
     this.legend.id = 'walls-legend';
     this.legend.hidden = true;
     vp.el.append(this.legend);
-    this.box.type = this.setting.type = 'checkbox';
+    this.box.type = 'checkbox';
     this.box.dataset.layer = 'walls-hidden';
-    this.setting.id = 'walls-hidden-setting';
     this.box.setAttribute('aria-label', t('Show {layer}', { layer: t('In the walls') }));
     this.box.onchange = () => this.set(this.box.checked);
     this.setting.onchange = () => this.set(this.setting.checked);
-    // the plan's layer list is not there in 3D: the settings menu is
-    const row = document.createElement('label');
-    row.className = 'r';
-    row.append(this.setting, ' ' + t('Show what is in the walls'));
-    const head = document.createElement('div');        // its own heading: added last, it would read as Side panel (#753)
-    head.className = 'head';
-    head.textContent = t('Show');
-    document.querySelector('#settings-menu')?.append(head, row);
     ed.on((what) => {
       // another thing of the house taken: let go of the run (the same one is also told after every edit)
       if (what === 'selection') { const now = ed.selection?.src ?? null; if (now && now !== this.picked) this.select(null); this.picked = now; }

@@ -1,0 +1,44 @@
+// Which rows of the Show list work where, and why a grey one does not (#755).
+import { expect, test } from 'bun:test';
+import { missingFor } from '../src/app/command-go.ts';
+import { rowNow, SHOW_ROWS, type ShowRow, type ShowState } from '../src/app/show-rows.ts';
+
+const base: ShowState = { mode: 'floor', site: false, roof: false, drawing: true, wholeWalls: true, showContext: true, hasRoof: true, placed: true, hasNeighbours: true, christmas: true, plain: null };
+const floor3d = base, plan = { ...base, mode: 'plan' }, site3d = { ...base, site: true }, roof3d = { ...base, roof: true }, sitePlan = { ...base, mode: 'plan', site: true }, roofPlan = { ...base, mode: 'plan', roof: true };
+const grey = (s: ShowState) => Object.fromEntries(SHOW_ROWS.map((r) => [r, rowNow(r, s).why]).filter(([, w]) => w)) as Partial<Record<ShowRow, string>>;
+
+test('each view greys what does nothing there', () => {
+  expect(grey(floor3d)).toEqual({ drawing: 'Plan only', layers: 'Plan only' });
+  expect(grey(roof3d)).toEqual({ whole: 'Always whole here', auto: 'On a floor only', 'walls-hidden': 'On a floor only', below: 'Always shown here', drawing: 'Plan only', layers: 'Plan only' });
+  expect(grey(site3d)).toEqual({ ...grey(roof3d), roof: 'Always shown here' });
+  expect(grey(plan)).toEqual({ whole: '3D only', auto: '3D only', xray: '3D only', below: '3D only', map: '3D or the whole plot', neighbours: '3D or the whole plot', christmas: '3D only', realistic: '3D only' });
+  expect(grey(sitePlan)).toEqual({ whole: 'On a floor in 3D', roof: 'Always shown here', auto: 'On a floor in 3D', xray: '3D only', 'walls-hidden': 'On a floor only', below: 'On a floor in 3D', christmas: '3D only', realistic: '3D only' });
+});
+
+test('Switch goes to where the row then works, and nowhere it already is', () => {
+  for (const s of [floor3d, plan, site3d, roof3d, sitePlan, roofPlan]) for (const r of SHOW_ROWS) {
+    const { why, needs } = rowNow(r, s);
+    if (!needs) { expect([r, why]).toEqual([r, undefined]); continue; }
+    expect([r, Object.keys(missingFor(s, needs)).length > 0]).toEqual([r, true]);
+    const there = { ...s, ...(needs.level === 'floor' ? { site: false, roof: false } : {}), ...(needs.view ? { mode: needs.view } : {}) };
+    expect([r, rowNow(r, there).why]).toEqual([r, undefined]);
+  }
+});
+
+test('what the house, the season or the device lacks has no Switch', () => {
+  expect(rowNow('roof', { ...base, hasRoof: false })).toEqual({ why: 'No roof yet', shown: false });
+  expect(rowNow('map', { ...base, placed: false })).toEqual({ why: 'Not on the map yet', place: true });
+  expect(rowNow('neighbours', { ...base, hasNeighbours: false })).toEqual({ why: 'None saved for this house' });
+  expect(rowNow('christmas', { ...plan, christmas: false })).toEqual({ why: 'From Advent to 13 January' });
+  expect(rowNow('auto', { ...base, wholeWalls: false }).needs).toBeUndefined();
+  expect(rowNow('realistic', { ...base, plain: 'small' }).why).toBe('Needs a larger screen');
+  expect(rowNow('realistic', { ...plan, plain: 'weak' }).needs).toEqual({ view: 'floor' });
+  expect(rowNow('map', { ...base, showContext: false })).toEqual({ why: 'Turn on the garden first' });
+});
+
+test('the ticks tell what is seen: a house opens on its roof with whole walls', () => {
+  expect([rowNow('roof', roof3d).shown, rowNow('whole', { ...roof3d, wholeWalls: false }).shown]).toEqual([true, true]);
+  expect(rowNow('roof', floor3d)).toEqual({ shown: false });
+  expect(rowNow('roof', site3d)).toMatchObject({ shown: true, needs: { level: 'floor' } });
+  expect(rowNow('whole', floor3d)).toEqual({});                    // then the switch's own state is told
+});

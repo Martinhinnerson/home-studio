@@ -124,7 +124,7 @@ try {
   await changed(page, before);
   await shot(page, '02-two-storey');
   before = await picture(page);
-  await page.getByRole('button', { name: 'Plot' }).click();
+  await page.getByRole('button', { name: 'Plot', exact: true }).click();
   await changed(page, before);
   await shot(page, '03-plot');
   // answers are kept while looking at another template

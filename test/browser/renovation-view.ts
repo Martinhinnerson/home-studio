@@ -71,7 +71,7 @@ const state = (page: Page) => page.evaluate(() => {
   return { text: ed.doc.toString(), dirty: ed.dirty, undo: ed.history.canUndo, redo: ed.history.canRedo };
 });
 const enter = async (page: Page) => {
-  await page.locator('#file-button').click();
+  await page.locator('#panel-tabs [data-tab=house]').click();
   await page.locator('#menu-renovation').click();
   await page.locator('.renovation-dialog .reno-figure svg').waitFor({ timeout: 15000 }).catch(async (e) => {
     console.error(await page.evaluate(() => document.querySelector('.renovation-dialog')?.outerHTML.slice(0, 3000) ?? document.querySelector('#toast')?.textContent), errors);
@@ -161,11 +161,12 @@ try {
   await page.keyboard.press('Control+z');       // the editor's keys work again
   await page.waitForFunction(() => !(window as any).studio.ed.dirty);
 
-  // --- nothing to show: no entry, a line saying why ------------------------------------------------
+  // --- nothing to show: the view does not open, a line says why ------------------------------------------------
   const plain = await open('bare', { width: 1280, height: 860 });
-  await plain.locator('#file-button').click();
+  await plain.locator('#panel-tabs [data-tab=house]').click();
+  await plain.locator('#menu-renovation').click();
   await plain.locator('#menu-renovation-why').waitFor();
-  assert.equal(await plain.locator('#menu-renovation').isVisible(), false);
+  assert.equal(await plain.locator('.renovation-dialog').count(), 0);
   assert.match(await plain.locator('#menu-renovation-why').innerText(), /no design alternative or dates/);
   await plain.screenshot({ path: join(shots, 'desktop-none.png') });
 

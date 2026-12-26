@@ -35,6 +35,19 @@ export function historyRows(history: History<Change>, current: string, saved: st
   return rows;
 }
 
+/** The step the file on disk has, among a session's steps; undefined when it is none of them. */
+export const savedPos = (rows: readonly Row[]): number | undefined => rows.find((r) => r.saved)?.pos;
+
+/** What is not saved, in a sentence. `known`: there is a saved text to compare with (a restored draft has none). */
+export function sinceSaving(rows: readonly Row[], known: boolean, dirty: boolean): string {
+  if (!known) return t('The open house is a draft that is not saved yet.');
+  if (!dirty) return t('Everything is saved.');
+  const n = rows.find((r) => r.place === 'now')!.pos - (savedPos(rows) ?? NaN);
+  if (n > 0) return tn(n, '{n} change is not saved yet.', '{n} changes are not saved yet.');
+  if (n < 0) return tn(-n, '{n} saved change is taken back; that is not saved yet.', '{n} saved changes are taken back; that is not saved yet.');
+  return t('There are changes that are not saved yet.');
+}
+
 /** How many of the steps are named in a summary. */
 const NAMED = 3;
 

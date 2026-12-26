@@ -9,6 +9,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, track } from './guard.ts';
+import { toggleLayers } from './show-open.ts';
 
 deadline(230000);        // four pages, two of them by touch
 
@@ -381,9 +382,9 @@ try {
     await e.undo();
 
     // hidden: kept, out of sight, and nothing snaps to them; the Layers menu does it with any tool
-    await page.click('#plan-layers summary');
+    await toggleLayers(page);
     await page.uncheck('#guides-shown');
-    await page.click('#plan-layers summary');
+    await toggleLayers(page);
     assert.deepEqual([(await e.guides()).shown, (await e.guides()).list.length], [0, 4]);
     await e.tap(await e.at([5, 1]));
     await e.drag(await e.at([5, 1]), await e.at([3.6, 1], 5, 0), true);

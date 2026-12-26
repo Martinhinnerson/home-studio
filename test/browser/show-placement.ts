@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { chromium } from './guard.ts';
+import { openShow } from './show-open.ts';
 import { serveEditor } from '../../src/app/server.ts';
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
 const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), args: ['--enable-unsafe-swiftshader'] });
@@ -22,12 +23,11 @@ try {
     assert(menu.x >= 0 && menu.x + menu.width <= width, 'Settings fits the screen');
     await page.keyboard.press('Escape');
     assert(await page.locator('#settings-menu').isHidden(), 'Escape closes Settings');
-    const options = page.locator('#display-options');
-    assert(await options.locator('#grid-visible').isVisible(), 'the grid toggle is in the display options');
-    await options.locator('#plan-layers summary').click();
+    await openShow(page, true);
+    assert(await page.locator('#show-list #grid-visible').isVisible(), 'the grid switch is in the Show list');
     assert(await page.locator('#plan-layers .show-menu').isVisible());
-    const layers = (await page.locator('#plan-layers .show-menu').boundingBox())!;
-    assert(layers.x >= 0 && layers.x + layers.width <= width && layers.y >= 0, 'the layers menu fits the screen');
+    const layers = (await page.locator('#show-list').boundingBox())!;
+    assert(layers.x >= 0 && layers.x + layers.width <= width && layers.y >= 0, 'the list fits the screen');
     await page.close();
   }
   console.log('Settings and display options placement passed desktop, tablet and phone');

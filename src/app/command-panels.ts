@@ -1,12 +1,12 @@
-// The Ctrl/⌘+K box's rows for what lives inside a panel, a pop-up or a tool's options (#750): the Realistic card,
-// Saved views, the light levels and coverage of the Devices tool, and the House tab's sections. Each opens the place
+// The Ctrl/⌘+K box's rows for what lives inside a panel, a pop-up or a tool's options (#750): the light in Show,
+// Saved views, the Studies list's rows, and the House tab's sections. Each opens the place
 // and presses or focuses the control that is there; nothing is done a second way. Names to search by: command-list.ts.
 import type { AddCommand, CommandDeps } from './command-list.ts';
 import { openFind } from './find.ts';
-import { coverageView } from './coverage-overlay.ts';
-import { lightingView } from './lighting-overlay.ts';
+import { studiesOf } from './studies.ts';
 import { viewsOf } from '../core/views.ts';
-import type { Needs } from './command-go.ts';
+import { goAndRun, type Going, type Needs } from './command-go.ts';
+import { openShow, rowReason } from './show-list.ts';
 import { msg, t } from './i18n.ts';
 
 const one = <T extends HTMLElement = HTMLElement>(s: string): T | null => document.querySelector<T>(s);
@@ -46,18 +46,17 @@ export function reveal(find: () => HTMLElement | null, focus?: string): boolean 
 const at = (s: string) => () => one(`#properties ${s}`);
 /** The nearest section or fold round a control. */
 const round = (s: string) => () => one(`#properties ${s}`)?.closest<HTMLElement>('section, details') ?? null;
-const titled = (title: string) => () => [...document.querySelectorAll<HTMLElement>('#properties h4, #properties summary')].find((e) => e.textContent!.trim().startsWith(t(title)))?.parentElement ?? null;
-export const SECTIONS: { id: string; label: string; level: 'floor' | 'site'; find: () => HTMLElement | null; focus?: string }[] = [
+export const SECTIONS: { id: string; label: string; level?: 'floor' | 'site'; find: () => HTMLElement | null; focus?: string }[] = [
   { id: 'rename-house', label: msg('Name of the house'), level: 'floor', find: at('#hs-house-name') },
   { id: 'add-floor', label: msg('Add a floor above'), level: 'floor', find: round('[data-floor-above]') },
-  { id: 'place-on-map', label: msg('Place on map'), level: 'floor', find: at('[data-house-more=place]'), focus: '#hs-site-latitude' },
-  { id: 'usual-sizes', label: msg('Usual sizes'), level: 'floor', find: at('[data-house-more=defaults]') },
+  { id: 'place-on-map', label: msg('Place on map'), find: at('[data-house-more=place]'), focus: '#hs-site-latitude' },
+  { id: 'usual-sizes', label: msg('Usual sizes'), find: at('[data-house-more=defaults]') },
   { id: 'floor-sizes', label: msg('Sizes on this floor'), level: 'floor', find: at('[data-house-more=floor-sizes]'), focus: 'input' },
   { id: 'floor-settings', label: msg('Settings for this floor'), level: 'floor', find: at('[data-house-more=floor]') },
   { id: 'floor-buildup', label: msg('Floor build-up'), level: 'floor', find: at('[data-buildup]') },
-  { id: 'plot-ground', label: msg('Plot and ground'), level: 'floor', find: at('[data-house-more=site]'), focus: 'input' },
-  { id: 'house-language', label: msg('Language of the house file'), level: 'floor', find: at('[data-house-more=language]'), focus: 'select' },
-  { id: 'measured', label: msg('Where the measurements come from'), level: 'floor', find: titled('Where the measurements come from') },
+  { id: 'plot-ground', label: msg('Plot and ground'), find: at('[data-house-more=site]'), focus: 'input' },
+  { id: 'house-language', label: msg('Language of the house file'), find: at('[data-house-more=language]'), focus: 'select' },
+  { id: 'measured', label: msg('Where the measurements come from'), find: at('[data-history=house-sources]') },
   { id: 'check-layout', label: msg('Check the layout'), level: 'floor', find: at('.layout-check') },
   { id: 'collections', label: msg('Collections'), level: 'floor', find: at('.collections') },
   { id: 'components', label: msg('Components & styles'), level: 'floor', find: at('[data-house-more=components]') },
@@ -70,6 +69,15 @@ export const SECTIONS: { id: string; label: string; level: 'floor' | 'site'; fin
   { id: 'plot:ground', label: msg('Slope of the plot'), level: 'site', find: at('.terrain-ground'), focus: '#terrain-fall' },
 ];
 
+/** The House tab at one of its sections, or at what is worth a look, from any level. */
+export function openSection(to: Going, id: string): void {
+  const s = SECTIONS.find((x) => x.id === id);
+  goAndRun(to, { level: s?.level ?? 'floor' }, () => {
+    one('#panel-tabs [data-tab=house]')!.click();
+    if (!reveal(s?.find ?? at('.house-checks:not([hidden])'), s?.focus)) to.ed.toast(t('This house has nothing to show there yet.'));
+  });
+}
+
 export function panelCommands(deps: CommandDeps, add: AddCommand): void {
   const { ed } = deps;
   const none = (): false => { ed.toast(t('This house has nothing to show there yet.')); return false; };
@@ -79,30 +87,29 @@ export function panelCommands(deps: CommandDeps, add: AddCommand): void {
     one('#panel-tabs [data-tab=house]')!.click();
     return reveal(find, focus) || none();
   };
-  for (const s of SECTIONS) add(s.id, t('House'), t(s.label), section(s.find, s.focus), { needs: { level: s.level } });
+  for (const s of SECTIONS) add(s.id, t('House'), t(s.label), section(s.find, s.focus), { needs: s.level ? { level: s.level } : {} });
   add('worth-a-look', t('House'), t('Worth a look'), () => {
     one('#panel-tabs [data-tab=house]')!.click();
     if (!reveal(at('.house-checks:not([hidden])'))) ed.toast(t('Nothing is worth a look, as the house was last saved.'));
   }, { needs: { level: 'floor' } });
 
-  // --- studies on the plan: their switches are among the Devices tool's options ---
-  for (const [id, label, view] of [['light-levels', msg('Light levels'), lightingView(ed)], ['coverage', msg('Sensor coverage'), coverageView(ed)]] as const) {
-    add(id, t('View'), t('Show or hide: {name}', { name: t(label) }), (went) => {
-      const seen = !went && view.on && deps.tool() === 'devices';
-      if (deps.tool() !== 'devices') deps.setTool('devices');
-      if (deps.tool() !== 'devices') return false;
-      view.set(!seen);
-    }, { needs: { level: 'floor', view: 'plan' }, words: t(label) });
+  // --- studies (#756): the Studies list's own rows ---
+  const studies = studiesOf(ed), noHouse = ed.doc ? '' : t('Open a house first.');
+  if (studies) {
+    add('studies', t('View'), t('Studies'), () => studies.show(true), { reason: noHouse });
+    for (const s of studies.list) if (s.view) add(s.command, t('View'), t('Show or hide: {name}', { name: s.name }), () => studies.press(s.id), { reason: noHouse, words: s.name });
   }
 
-  // --- the Realistic card ---
+  // --- the light's choices in Show ---
   const card = (find: string, act: (el: HTMLElement) => unknown) => () => {
+    const no = rowReason('realistic');                    // too small a screen or too weak a device
+    if (no) { ed.toast(`${no}.`); return false; }
     if (!one('#realistic-bar')) one('#realistic')!.click();
     const el = one(`#realistic-bar ${find}`);
-    return el ? act(el) : false;                           // too small a screen or too weak a device: it has said so
+    return el ? act(el) : false;
   };
   const three: Needs = { view: 'floor' };
-  const show = (find: string) => card(find, () => reveal(() => one(`#realistic-bar ${find}`)));
+  const show = (find: string) => card(find, () => { openShow(); return reveal(() => one(`#realistic-bar ${find}`)); });
   add('sun-date', t('View'), t('Date and time of the sun'), show('[data-real=date]'), { needs: three });
   for (const [value, name] of [['clear', t('Clear')], ['cloudy', t('Cloudy')], ['rain', t('Rain')], ['snow', t('Snow')]] as const) {
     add(`weather:${value}`, t('View'), t('Weather: {name}', { name }), card('[data-real=weather]', (el) => {
@@ -116,9 +123,8 @@ export function panelCommands(deps: CommandDeps, add: AddCommand): void {
   for (const [mode, name] of [['on', t('All on')], ['off', t('All off')], ['time', t('By time')]] as const) {
     add(`lamps:${mode}`, t('View'), t('Lamps: {name}', { name }), card(`[data-real=lamps-${mode}]`, (el) => el.click()), { needs: three });
   }
-  // the Around menu (#743), where the house's place on the map is asked for too
-  add('map', t('View'), t('Map and neighbours'), () => reveal(() => one('#around-menu'), 'select:not(:disabled), button'), { needs: one('#around-menu')?.hidden ? three : {} });
-  add('sun-hours', t('View'), t('Direct sun by window'), show('[data-real=sun]'), { needs: three });
+  // Around it in Show (#743), where the house's place on the map is asked for too
+  add('map', t('View'), t('Map and neighbours'), () => { openShow(); return reveal(() => one('#around-menu'), 'input:not(:disabled), button'); }, { needs: ed.vp.mode === 'plan' && !ed.vp.site ? three : {} });
 
   // --- Saved views ---
   const film = (sel: string, press: boolean) => () => {
@@ -136,10 +142,11 @@ export function panelCommands(deps: CommandDeps, add: AddCommand): void {
 
   // --- lists and menus of their own ---
   add('plan-layers', t('Layers'), t('Layers'), () => {
-    const list = one<HTMLDetailsElement>('#plan-layers')!, more = one('#display-toggle');
-    if (!list.getClientRects().length) more?.click();      // a phone keeps the view's buttons behind one
+    const list = one<HTMLDetailsElement>('#plan-layers')!;
+    openShow();
     list.open = true;
     list.querySelector('summary')!.focus();
+    list.scrollIntoView({ block: 'nearest' });
   }, { needs: { view: 'plan', drawn: true } });
   for (const radio of document.querySelectorAll<HTMLInputElement>('#plan-layers input[data-active]')) {
     const layer = radio.dataset.active!;
@@ -148,11 +155,11 @@ export function panelCommands(deps: CommandDeps, add: AddCommand): void {
   const split = one<HTMLButtonElement>('#split-view');
   if (split) add('split', t('View'), split.querySelector('.txt')?.textContent?.trim() || split.getAttribute('aria-label') || split.title, () => split.click(),
     { reason: split.hidden || split.disabled ? t('Needs a wider window') : '' });
-  const steps = one('#undo-list-button');
-  if (steps) add('undo-history', t('Edit'), t('Undo history'), () => {
+  const steps = one('#undo-list-button')!;
+  add('undo-history', t('Edit'), t('History'), () => {
     if (steps.getClientRects().length) return steps.click();
-    one('#undo')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));      // a phone has no arrow
-  }, { reason: ed.history.canUndo || ed.history.canRedo ? '' : t('Nothing to undo') });
+    one('#undo')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));      // a phone has it in the File menu
+  }, { needs: {} });
   add('settings', t('Settings'), t('Settings'), () => { if (one('#settings-menu')!.hidden) one('#settings-button')!.click(); });
   add('search', t('Help'), t('All commands'), () => { openFind('>'); });
 }

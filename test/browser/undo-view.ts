@@ -7,6 +7,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, track } from './guard.ts';
+import { openShow } from './show-open.ts';
 import type { Page } from './guard.ts';
 
 deadline(300000);
@@ -277,7 +278,8 @@ try {
   assert.equal(await floorNow(phone), 1);
   assert.match((await phone.getAttribute('#camera-back', 'title'))!, /^Kameran bakåt: förra vyn \((⇧,|Shift\+,)\)$/);
   await shot(phone, 'back-390-sv');
-  await phone.tap('#display-toggle');        // on a phone the view's buttons are behind one (#577)
+  await openShow(phone);                     // on a phone the camera's steps are at the foot of Show (#755)
+  await phone.locator('#camera-back').scrollIntoViewIfNeeded();
   const box = await phone.locator('#camera-back').boundingBox();
   assert.ok(box && box.x >= 0 && box.x + box.width <= 390, 'the button is on the screen');
   assert.ok(await reachable(phone, 'camera-back'), 'nothing lies over it');

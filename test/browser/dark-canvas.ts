@@ -6,6 +6,7 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from 'playwright-core';
 import { chromium, serveEditor, deadline, stepTimeout } from './guard.ts';
+import { pressInShow } from './show-open.ts';
 import { DARK_PAPER, DARK_ROOM } from '../../src/app/canvas-colours.ts';
 
 deadline(240000);
@@ -113,7 +114,7 @@ try {
   await page.click('#floors button:not([data-site]):not([data-roof])');
   await page.click('#views [data-view=floor]');
   await shot('1440-3d');
-  await page.click('#site');                                 // the surroundings off: the sky round the house
+  await pressInShow(page, '#site');                                 // the surroundings off: the sky round the house
   await until(async () => await sky() < 80, 'the 3D view has a dark background');
   await shot('1440-3d-alone');
 
@@ -154,7 +155,7 @@ try {
   await ready();
   await page.waitForTimeout(500);
   await shot('390-3d');
-  await page.click('#site');
+  await pressInShow(page, '#site');
   await until(async () => await sky() < 80, 'the phone 3D view is dark');
   await shot('390-3d-alone');
 
@@ -168,7 +169,7 @@ try {
   assert.equal(await css('#plan-paper', 'background-color'), PAPER);
   assert.equal(await css('#plan-paper .plan-walls', 'fill'), wallLight);
   await page.click('#views [data-view=floor]');
-  await page.click('#site');
+  await pressInShow(page, '#site');
   await until(async () => await sky() > 150, 'the 3D sky is light again');
   assert.deepEqual(errors, []);
   console.log('dark-canvas: ok');

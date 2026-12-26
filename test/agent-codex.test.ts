@@ -2,7 +2,7 @@
 // isolation check that decides whether it is offered at all, the login folder check, and the turn stopped when Codex
 // does anything besides Home Studio's tools. The real model is never called here; docs/agent-chat.md ("Codex") records
 // the checks made against the real codex.
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test, setDefaultTimeout } from 'bun:test';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -16,6 +16,8 @@ import type { TaskEvent } from '../src/agent/task-protocol.ts';
 import { AgentSessions, contextText, revisionOf } from '../src/agent/sessions.ts';
 import { createAgentApi } from '../src/app/agent-api.ts';
 import type { AgentEvent, ChatRequest } from '../src/agent/protocol.ts';
+
+setDefaultTimeout(120_000);   // heavy under the parallel landing run (#760); a test's own limit still wins
 
 const DRAFT = readFileSync(resolve(import.meta.dir, 'fixtures/editor/house.yaml'), 'utf8');
 const FAKE = resolve(import.meta.dir, 'fixtures/agent/fake-codex.ts');
@@ -40,7 +42,7 @@ afterAll(async () => {
   await rm(base, { recursive: true, force: true });
 });
 
-const provider = (o: Parameters<typeof createCodexProvider>[0] = {}) => createCodexProvider({ bin: bins.isolated, codexHome: home, killMs: 300, ...o });
+const provider = (o: Parameters<typeof createCodexProvider>[0] = {}) => createCodexProvider({ bin: bins.isolated, codexHome: home, killMs: 300, probeMs: 60_000, ...o });
 const sessions = (o: Partial<ConstructorParameters<typeof AgentSessions>[0]> = {}) => {
   const s = new AgentSessions({ providers: [provider()], root: base, ...o });
   made.push(s);
@@ -158,7 +160,7 @@ describe('the Codex provider, against a stand-in codex', () => {
     expect(check.argv).toContain('--disable');
     expect(check.argv).toContain('mcp_servers.home-studio.required=true');
     expect(check.env.CODEX_HOME).not.toBe(home);
-  }, 20_000);
+  }, 60_000);
 
   test('a turn: message on stdin, exact argv, private HOME; text, tools and usage; the next turn replays the first', async () => {
     process.env.FAKE_SECRET = 'leak';
@@ -184,7 +186,7 @@ describe('the Codex provider, against a stand-in codex', () => {
       const second = (await calls()).filter((c) => c.argv[0] === 'exec').at(-1);
       expect(second.stdin).toBe(`[Earlier in this conversation]\nPerson: ${contextText(ctx)}what is here?\nYou: Looking.\n\nHello there.\n[/Earlier]\n\nand now?`);
     } finally { delete process.env.FAKE_SECRET; }
-  }, 20_000);
+  }, 60_000);
 
   test('a proposal stored during the turn is sent once the tool call finishes', async () => {
     const ev = await turn(sessions(), req({ conversation: 'conv-xprop', message: 'propose a move' }));
@@ -193,7 +195,7 @@ describe('the Codex provider, against a stand-in codex', () => {
     expect(kinds.at(-1)).toBe('done');
     const p = ev.find((e) => e.type === 'proposal');
     expect(p?.type === 'proposal' && [p.proposal.title, p.proposal.revision]).toEqual(['Bigger cabinet', revisionOf(DRAFT)]);
-  }, 20_000);
+  }, 60_000);
 
   test('anything besides Home Studio\'s tools stops the turn', async () => {
     const s = sessions();
@@ -201,7 +203,7 @@ describe('the Codex provider, against a stand-in codex', () => {
       message: 'Codex tried to use something besides Home Studio\'s tools (command_execution), so the turn was stopped' });
     expect((await turn(s, req({ conversation: 'conv-xot', message: 'other' }))).at(-1)).toEqual({ type: 'error', code: 'provider_failed',
       message: 'Codex tried to use something besides Home Studio\'s tools (mcp_tool_call ha_restart on ha-mcp), so the turn was stopped' });
-  }, 20_000);
+  }, 60_000);
 
   test('errors: a failed turn, a crash, a login folder that changed', async () => {
     const s = sessions();
@@ -213,7 +215,7 @@ describe('the Codex provider, against a stand-in codex', () => {
     writeFileSync(join(later, 'hooks.json'), '{}');
     const s2 = sessions({ providers: [p] });
     expect((await turn(s2, req({ conversation: 'conv-xf3' }))).at(-1)).toMatchObject({ type: 'error', code: 'unavailable' });
-  }, 20_000);
+  }, 60_000);
 
   test('Stop kills the process it started', async () => {
     const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -221,14 +223,14 @@ describe('the Codex provider, against a stand-in codex', () => {
     const t = await s.start(req({ conversation: 'conv-xhang', message: 'hang' }));
     const events: AgentEvent[] = [];
     const run = t.run((e) => events.push(e), stop.signal);
-    for (let i = 0; i < 200 && !events.some((e) => e.type === 'text'); i++) await Bun.sleep(25);
+    for (const end = Date.now() + 30_000; Date.now() < end && !events.some((e) => e.type === 'text');) await Bun.sleep(25);   // time, not a count: slow under a loaded landing (#760)
     const pid = (await calls()).filter((c) => c.stdin === 'hang').at(-1).pid;
     expect(alive(pid)).toBe(true);
     stop.abort();
     await run;
     expect(events.at(-1)).toEqual({ type: 'error', code: 'provider_failed', message: 'stopped' });
     expect(alive(pid)).toBe(false);
-  }, 20_000);
+  }, 60_000);
 
   test('the server offers Codex beside Claude; with the fake provider only when asked', async () => {
     const ids = async (o: Parameters<typeof createAgentApi>[0]) => {
@@ -284,7 +286,7 @@ describe('one-shot tasks with Codex (#431)', () => {
     expect(ok.note).not.toContain('Claude Code');
     expect(no).toMatchObject({ available: true, tasks: false, note: expect.stringContaining('need Claude Code') });
     expect((await task({ text: 'a chair' }, provider({ bin: bins.tasktool }))).at(-1)).toMatchObject({ type: 'error', code: 'unavailable' });
-  }, 20_000);
+  }, 60_000);
 
   test('asked again with what was said and the pictures; the answer is the last message', async () => {
     const ev = await task({ text: 'bad chair', photos: [{ type: 'image/jpeg', data: jpeg }] });
@@ -299,12 +301,12 @@ describe('one-shot tasks with Codex (#431)', () => {
     }
     expect(b.stdin).toStartWith('[Earlier in this conversation]');
     expect(b.stdin).toContain('That answer cannot be used');
-  }, 20_000);
+  }, 60_000);
 
   test('a tool used all the same stops it; Stop ends it', async () => {
     expect((await task({ text: 'shell' })).at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('none is allowed (tool_call exec)') });
     const stop = new AbortController();
     setTimeout(() => stop.abort(), 400);
     expect((await task({ text: 'hang' }, provider(), stop.signal)).at(-1)).toEqual({ type: 'error', code: 'provider_failed', message: 'stopped' });
-  }, 20_000);
+  }, 60_000);
 });

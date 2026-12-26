@@ -1,9 +1,11 @@
 // Replays the workflow of docs/agent-guide.md on a copy of the editor fixture and
 // keeps its output small: every call's stdout+stderr bytes are summed against a budget.
-import { expect, test } from 'bun:test';
+import { expect, test, setDefaultTimeout } from 'bun:test';
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+setDefaultTimeout(120_000);   // heavy under the parallel landing run (#760); a test's own limit still wins
 
 const main = join(import.meta.dir, '../src/cli/main.ts');
 const fixture = join(import.meta.dir, 'fixtures/editor/house.yaml');

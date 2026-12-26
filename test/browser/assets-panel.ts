@@ -49,7 +49,7 @@ try {
     await page.waitForFunction(() => (window as any).studio?.ed.ready);
     const text = () => page.evaluate(() => (window as any).studio.ed.doc.toString() as string);
     const original = await text();
-    await page.tap('#file-button');
+    await page.tap('#panel-tabs [data-tab=house]');
     await page.tap('#menu-assets');
     const d = page.locator('dialog.assets');
     await d.locator('tbody tr').nth(1).waitFor();

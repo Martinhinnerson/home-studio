@@ -1,8 +1,10 @@
 // `home-studio mcp`: design trials (#312) and numbered references (#313) through the server, as a process.
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test, setDefaultTimeout } from 'bun:test';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+
+setDefaultTimeout(120_000);   // heavy under the parallel landing run (#760); a test's own limit still wins
 
 const MAIN = resolve(import.meta.dir, '../src/cli/main.ts');
 const FIXTURE = resolve(import.meta.dir, 'fixtures/semantic/house.yaml');   // public

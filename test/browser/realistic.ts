@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { metresPerDegree } from '../../src/core/geo.ts';
 import { chromium, deadline, serveEditor, stepTimeout, type Page } from './guard.ts';
+import { closeShow, openShow } from './show-open.ts';
 
 deadline(420000);
 stepTimeout(60000);                             // software-rendered AO frames are slow
@@ -87,7 +88,7 @@ const setTime = (page: Page, minutes: number) => page.evaluate((m) => {
   time.value = String(m); time.dispatchEvent(new Event('input'));
 }, minutes);
 const switchTo = async (page: Page, on: boolean) => {
-  if (await page.evaluate(() => (window as any).studio.realistic.on) !== on) await page.click('#realistic');
+  if (await page.evaluate(() => (window as any).studio.realistic.on) !== on) { await openShow(page); await page.click('#realistic'); }
   if (on) await page.waitForFunction(() => (window as any).studio.realistic.ao);
   await still(page);
 };
@@ -326,7 +327,7 @@ try {
   // --- the plan is the plain one; back in 3D the switch is still on
   await p.click('#views [data-view="plan"]');
   await still(p);
-  assert(await p.locator('#realistic').isHidden() && await p.locator('#realistic-bar').isHidden(), 'not in the plan');
+  assert(await p.locator('#realistic').isDisabled() && await p.locator('#realistic-bar').isHidden(), 'not in the plan');
   assert.equal(await p.evaluate(() => (window as any).studio.vp.renderer.toneMapping), 0);
   await p.click('#views [data-view="floor"]');
   await still(p);
@@ -484,26 +485,25 @@ try {
   assert.equal(await o.evaluate(() => (window as any).studio.realistic.outside.stats.falls), 0, 'nothing moves with reduced motion');
 
   // the map: the note first, and no tile when it is turned down
-  await o.click('[data-real=surroundings] summary');
-  assert.equal(await o.locator('#realistic-bar [data-surround=christmas]').count(), 0);
-  await o.click('#realistic-bar [data-surround=map]');
+  await openShow(o);
+  await o.click('#around-menu [data-around=map]');
   await o.click('dialog.map-note button[value=no]');
   await still(o);
   assert.equal(asked.length, 0, 'no tile after a no');
-  await o.click('#realistic-bar [data-surround=map]');
+  await o.click('#around-menu [data-around=map]');
   await o.click('[data-surround=agree]');
   await o.waitForFunction(() => (window as any).studio.realistic.outside.held().map);
   await still(o);
   assert(asked.length > 0 && asked.every((u) => u.startsWith('http://tiles.test/')), 'tiles from the address chosen');
   assert.equal(await o.evaluate(() => localStorage.getItem('home-studio:map')), 'on', 'the same setting as Render\'s');
   assert.equal(await o.locator('.realistic-credit').count(), 1);
-  await o.click('#realistic-bar [data-surround=neighbours]');
+  await o.click('#around-menu [data-around=neighbours]');
   await still(o);
   assert.equal(await o.evaluate(() => (window as any).studio.realistic.outside.world.getObjectByName('Neighbours').visible), false);
-  await o.click('#realistic-bar [data-surround=neighbours]');
+  await o.click('#around-menu [data-around=neighbours]');
 
   // edits with everything on: the same file, nothing doubled
-  await o.click('[data-real=surroundings] > summary');        // folded again: it lies over the clicks
+  await closeShow(o);        // it lies over the clicks
   const ids = (text: string) => text.replace(/\bw-\w+/g, 'w');     // a new wall's id is made up each time
   assert.equal(ids(await edits(o)), ids(off.replace('site: {latitude: 59.3, longitude: 18.1}', house.split('\n')[1]!)), 'the same edits give the same file in the snow');
   const hung = await o.evaluate(() => (window as any).studio.realistic.outside.world.children.map((c: any) => c.name || c.type).sort());
@@ -513,6 +513,7 @@ try {
   assert.equal(await file(o), house, 'nothing written to the house');
 
   // a season: Render's date, a clear sky, the weather waits
+  await openShow(o);
   await o.selectOption('[data-real=season]', 'winter');
   await still(o);
   assert.match(await o.inputValue('[data-real=date]'), /-01-15$/);
@@ -535,10 +536,8 @@ try {
   assert.equal((await scene()).outside, await o.evaluate(() => (window as any).studio.around.held().live ? 1 : 0));
   assert.equal(await o.locator('.realistic-credit').count(), 0);
   // with the Around menu's ground and neighbours off too, nothing is left behind
-  await o.click('#around-menu > summary');
-  await o.selectOption('#around-menu [data-around=ground]', '');
+  if (await o.locator('#around-menu [data-around=map]').isChecked()) await o.click('#around-menu [data-around=map]');
   if (await o.locator('#around-menu [data-around=neighbours]').isChecked()) await o.click('#around-menu [data-around=neighbours]');
-  await o.click('#around-menu > summary');
   await o.waitForFunction(() => !(window as any).studio.around.held().live);
   assert.equal((await scene()).outside, 0);
   assert.equal(await o.locator('.around-credit').count(), 0);

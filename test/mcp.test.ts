@@ -1,9 +1,11 @@
 // `home-studio mcp` (#238): the server as a process, spoken to over stdio. Results are compared with the CLI's.
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test, setDefaultTimeout } from 'bun:test';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { runJob } from '../src/cli/mcp/job.ts';
+
+setDefaultTimeout(120_000);   // heavy under the parallel landing run (#760); a test's own limit still wins
 
 const MAIN = resolve(import.meta.dir, '../src/cli/main.ts');
 const FIXTURE = resolve(import.meta.dir, 'fixtures/semantic/house.yaml');   // public
@@ -428,7 +430,7 @@ describe('recipes and house knowledge', () => {
     expect(done.dryRun).toBe(false);
     expect(json(await writing.call('inspect')).revision).toBe(done.revision);
     await readOnly.close(); await writing.close();
-  }, 60000);   // two servers and four CLI runs: about 16 s alone, more beside the other checks
+  }, 120000);   // two servers and four CLI runs: about 16 s alone, more beside the other checks
 
   test('recipe: bathroom, corner kitchen, terrace, garage, room devices and measured floor, same as the CLI', async () => {
     const dir = await folder('recipes-more', { 'house.yaml': RECIPE_HOUSE }), file = join(dir, 'house.yaml');
@@ -446,7 +448,7 @@ describe('recipes and house knowledge', () => {
     expect(floor.ops.filter((o: any) => o.op === 'wall.add')).toHaveLength(4);
     expect(await readFile(file, 'utf8')).toBe(before);
     await c.close();
-  }, 30000);
+  }, 120000);
 
   test('knowledge: the CLI answers, snapshot files only from the folder', async () => {
     const dir = await folder('graph', { 'house.yaml': join(GRAPH, 'house.yaml'), 'snap.json': join(GRAPH, 'snap-main.json'), 'links.json': join(GRAPH, 'links.json') });

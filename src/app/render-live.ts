@@ -20,7 +20,7 @@ import type { StatusView } from './render-state.ts';
 import { HistoryStateSource, playbackActions } from '../viewer/history-source.ts';
 import { Playback, type History } from '../core/playback.ts';
 import { h } from './panel.ts';
-import { t } from './i18n.ts';
+import { lang, t } from './i18n.ts';
 import { WhyBox } from './why-ui.ts';
 import { inPanel, onPush, request } from '../ha/panel-channel.ts';
 import { createPanelActions, createPanelLive, panelHistory, panelInstance } from './ha-panel-live.ts';
@@ -41,7 +41,7 @@ export async function haAvailability(doFetch: typeof fetch = fetch): Promise<HaA
     const r = await doFetch('/api/ha/status', { cache: 'no-store' });
     if (!r.ok) return { ok: false, why: t('Live shows your real home. This version of the page has no connection to Home Assistant.') };
     const d: any = await r.json();
-    if (!d?.configured || typeof d.url !== 'string') return { ok: false, why: t('Live needs a Home Assistant connection: set it up under File ▸ Home Assistant…') };
+    if (!d?.configured || typeof d.url !== 'string') return { ok: false, why: t('Live needs a Home Assistant connection: set it up under Settings ▸ Home Assistant…') };
     return { ok: true, url: d.url };
   } catch {
     return { ok: false, why: t('Live shows your real home. This version of the page has no connection to Home Assistant.') };
@@ -127,7 +127,7 @@ const outcomeText = (o: Outcome) => o === 'pending' ? t('sending…') : o === 'd
 const ago = (iso: string | undefined) => {
   if (!iso) return '';
   const t = new Date(iso);
-  return Number.isNaN(t.getTime()) ? iso : t.toLocaleTimeString();
+  return Number.isNaN(t.getTime()) ? iso : t.toLocaleTimeString(lang === 'sv' ? 'sv' : []);
 };
 const nice = (id: string) => id.replace(/^[a-z_]+\./, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
@@ -390,7 +390,7 @@ export class LiveSession {
       disconnected: reason === 'not-configured' ? t('Disconnected: no connection set up: showing the last known states, reconnecting…')
         : reason === 'old-panel' ? t('Disconnected: this Home Studio integration cannot show live states. Update it in Home Assistant.')
         : t('Disconnected: showing the last known states, reconnecting…'),
-      'auth-failed': t('Home Assistant refused the token: check File ▸ Home Assistant…'),
+      'auth-failed': t('Home Assistant refused the token: check Settings ▸ Home Assistant…'),
     };
   }
 

@@ -62,15 +62,15 @@ export function nextSteps(raw: any): ('rooms' | 'openings' | 'furniture' | 'plac
 
 const STEP_NAMES = { rooms: msg('Draw the first room'), openings: msg('Add doors and windows'), furniture: msg('Add furniture'), place: msg('Set where the house is') };
 
-function stepsSection(raw: any, root: HTMLElement): HTMLElement | null {
+function stepsSection(raw: any): HTMLElement | null {
   const steps = nextSteps(raw);
   if (!steps.length) return null;
   const buttons = steps.map((step) => {
     const b = h('button', { type: 'button', 'data-next-step': step }, t(STEP_NAMES[step])) as HTMLButtonElement;
     b.onclick = () => {
       if (step !== 'place') return document.querySelector<HTMLButtonElement>(`#tools [data-tool=${step}]`)?.click();
-      const fold = root.querySelector<HTMLDetailsElement>('[data-house-more=place]')!;
-      if (!fold.open) fold.querySelector('summary')!.click();       // a click, so that it stays open (#416)
+      const fold = document.querySelector<HTMLDetailsElement>('#properties [data-house-more=place]')!;      // in This house (#757)
+      for (const d of [fold.closest<HTMLDetailsElement>('.this-house'), fold]) if (d && !d.open) d.querySelector('summary')!.click();       // a click, so that it stays open (#416)
       const field = fold.querySelector<HTMLInputElement>('#hs-site-latitude');
       field?.focus({ preventScroll: true });
       field?.scrollIntoView({ block: 'center' });
@@ -100,7 +100,7 @@ export function houseSection(ed: Editor, confirmFn: (m: string) => boolean | Pro
     parse: (v) => (v.trim() ? { ok: true, value: v } : { ok: false, message: t('The house needs a name') }),
     commit: (name) => refusal({ op: 'house.set', name }),
   })));
-  const next = stepsSection(raw, root);
+  const next = stepsSection(raw);
   if (next) root.append(next);
   const hs = folded('language', t('Language|house'));
   const lang = h('select', { name: 'house-language', id: 'hs-house-language', 'aria-label': t('Language|house') }) as HTMLSelectElement;

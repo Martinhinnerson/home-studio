@@ -15,12 +15,12 @@ import type { Viewport } from './viewport.ts';
 
 const SVG = '<svg viewBox="0 0 40 16" aria-hidden="true"><path d="M8 4h24"/><path d="M15 13l5-4 5 4"/></svg>';
 /** What floats over the view's head and foot. */
-const OVER = ['#views', '#context-bar', '#floor-chip', '#nav', '#display-options', '#display-toggle'];
+const OVER = ['#views', '#context-bar', '#floor-chip', '#nav', '#display-options'];
 
 /** A sheet on a touch screen (#577): its small height is one line, and choosing a tool lowers it. */
 const TOUCH_SHEET = `${PHONE} and (pointer: coarse)`;
 /** A small touch screen, and what hangs from the view's head there (the same limit as touch.css). */
-const SMALL_TOUCH = '(max-width: 520px) and (pointer: coarse)', HEAD = ['floor-chip', 'display-toggle', 'display-options'];
+const SMALL_TOUCH = '(max-width: 520px) and (pointer: coarse)', HEAD = ['floor-chip'];
 let control: { tool(name: string): void; raise(): void; lower(): void } | null = null;
 let chosen = '';
 /** A tool was chosen: a drawing or placing tool drops the sheet, Paint (its choices are in the sheet) opens it.

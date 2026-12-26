@@ -7,6 +7,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, track, type Page } from './guard.ts';
+import { closeShow, openShow } from './show-open.ts';
 
 deadline(180000);
 const dir = await mkdtemp(join(tmpdir(), 'xray-'));
@@ -117,8 +118,10 @@ const screen = (page: Page, p: [number, number, number]) => page.evaluate((p) =>
 try {
   const page = await open(1280, 860);
   // whole walls on (the default since #744), without lowering them automatically
+  await openShow(page);
   if (await page.locator('#whole').getAttribute('aria-pressed') !== 'true') await page.locator('#whole').click();
   if (await page.locator('#auto-half-walls').getAttribute('aria-pressed') === 'true') await page.locator('#auto-half-walls').click();
+  await closeShow(page);
   await lookNorth(page);
   await page.waitForTimeout(400);
   await lookNorth(page);
@@ -269,13 +272,13 @@ try {
   await page.keyboard.press('2');
   s = await state(page);
   assert.deepEqual([s.on, s.n], [false, 0], 'the plan');
-  assert.equal(await page.locator('#xray').isVisible(), false, 'no button in the plan');
+  assert.equal(await page.locator('#xray').isDisabled(), true, 'grey in the plan');
   await up(page);
   await page.keyboard.down('Backquote');
   assert.equal((await state(page)).on, false, 'no X-ray in the plan');
   await up(page);
   await page.keyboard.press('3');
-  assert.equal(await page.locator('#xray').isVisible(), true);
+  assert.equal(await page.locator('#xray').isEnabled(), true);
   await down(page);
   await page.evaluate(() => (document.querySelector('#render-button') as HTMLButtonElement).click());
   s = await state(page);
@@ -307,12 +310,12 @@ try {
 
   // --- a phone, by touch, in Swedish ---------------------------------------------------------------------------------
   const phone = await open(390, 844, 'sv', true);
-  await phone.locator('#display-toggle').tap();        // the view's switches are behind one button on a phone (#577)
+  await openShow(phone);
   const button = phone.locator('#xray');
-  assert.equal(await button.getAttribute('aria-label'), 'Röntgen');
-  assert.match((await button.getAttribute('title'))!, /^Röntgen: håll ned .*\(håll § eller `\)$/);
+  assert.equal(await button.getAttribute('aria-label'), 'Se genom väggar (röntgen)');
+  assert.match((await button.getAttribute('title'))!, /^Se genom väggar \(röntgen\): .*\(håll § eller `\)$/);
   const at = (await button.boundingBox())!, size = phone.viewportSize()!;
-  assert.ok(at.x + at.width <= size.width && at.y + at.height <= size.height && at.x > size.width / 2 && at.width >= 32, JSON.stringify(at));
+  assert.ok(at.x + at.width <= size.width && at.y + at.height <= size.height && at.width >= 32 && at.height >= 43, JSON.stringify(at));
   const start = await materials(phone);
   const cdp = await phone.context().newCDPSession(phone);
   const touch = (type: string) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: type === 'touchEnd' || type === 'touchCancel' ? [] : [{ x: at.x + at.width / 2, y: at.y + at.height / 2 }] });
@@ -335,9 +338,15 @@ try {
   await phone.keyboard.press('Enter');
   await off(phone, start, 'Enter again');
   await shot(phone, '390-sv-off');
-  // a short view: the button is in the column, on screen and not covered
+  // a tap switches it on, another off
+  await button.tap();
+  assert.equal((await state(phone)).on, true, 'a tap switches it on');
+  await button.tap();
+  await off(phone, start, 'a tap again');
+  // a short view: the row can be reached and is not covered
   await phone.setViewportSize({ width: 390, height: 640 });
   await frames(phone);
+  await button.scrollIntoViewIfNeeded();
   assert.equal(await phone.evaluate(() => { const r = document.querySelector('#xray')!.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button')?.id; }), 'xray');
   await shot(phone, '390-sv-short');
 

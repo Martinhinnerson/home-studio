@@ -94,7 +94,7 @@ try {
     assert.equal(await level(page), 'upper');
     await pick('Main');
     assert.equal(await level(page), 'main');
-    await pick(language === 'sv' ? 'Tomt' : 'Site');
+    await pick(language === 'sv' ? 'Hela tomten' : 'Whole plot');
     assert.equal(await level(page), 'site');
     await pick('Main');
     assert.equal(await level(page), 'main');

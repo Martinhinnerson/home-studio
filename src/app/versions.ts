@@ -13,10 +13,8 @@ import { h } from './panel.ts';
 import { planSvg } from './plan.ts';
 import { versionPlan } from './version-plan.ts';
 import { versionProblem, versionsFor, type Version, type VersionStore } from './versions-store.ts';
-import { describeDiff, REASON, shortDiff } from './versions-words.ts';
+import { describeDiff, shortDiff, versionTime as when, versionTitle as title } from './versions-words.ts';
 
-const when = (at: string) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-const title = (e: SnapshotEntry) => (e.named ? e.name : t(REASON[e.reason] ?? 'Saved version'));
 const diffOf = (v: Version, open: string): SnapshotDiff =>
   diffSnapshots({ text: v.text, manifest: v.manifest }, { text: open, manifest: { house: '', ...v.now } });
 
@@ -44,8 +42,8 @@ async function copyOf(store: VersionStore, v: Version, from: Source, at = new Da
 let open = false;
 
 /** `restore` opens the copy, after asking about unsaved changes; false when it did not. `of` is a house that is not
- *  open, from its card on the start screen (#305): its source and the file's text. */
-export async function versionsDialog(ed: Editor, restore: (text: string, source: Source) => boolean | Promise<boolean>, of?: { text: string; source: Source }): Promise<void> {
+ *  open, from its card on the start screen (#305): its source and the file's text. `at`: the version to show first. */
+export async function versionsDialog(ed: Editor, restore: (text: string, source: Source) => boolean | Promise<boolean>, of?: { text: string; source: Source }, at?: string): Promise<void> {
   const source = of?.source ?? ed.source;
   if (open || !(of || ed.doc) || !source) return;
   open = true;
@@ -160,7 +158,7 @@ export async function versionsDialog(ed: Editor, restore: (text: string, source:
         } catch { r.since.textContent = t('Cannot be read'); }
       }
     }
-    await refresh();
+    await refresh(at);
   } catch (e) { fail(e); }
 }
 

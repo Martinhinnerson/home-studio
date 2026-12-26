@@ -21,7 +21,7 @@ const iconOnly = buttons.filter((b) => {
 
 test('the parser finds the icon-only toolbar and viewer buttons', () => {
   const ids = iconOnly.map((b) => b.attr('id') || b.attr('data-view') || b.attr('data-tool'));
-  expect(ids).toEqual(expect.arrayContaining(['undo', 'redo', 'help-button', 'whole', 'site', 'drawing', 'zoom-in', 'zoom-out', 'frame']));
+  expect(ids).toEqual(expect.arrayContaining(['undo', 'redo', 'help-button', 'camera-back', 'camera-forward', 'zoom-in', 'zoom-out', 'frame']));
 });
 
 test('every icon-only toolbar and viewer button has a non-empty title', () => {

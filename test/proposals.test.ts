@@ -1,11 +1,13 @@
 // D4 (#236): agent proposals. The pure rules (src/app/proposals.ts), then the command line on copies of public fixtures.
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test, setDefaultTimeout } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { changeMarks, createProposal, droppedRefs, parseProposal, parseProposalInput, ProposalError, recheckProposal, stageProposal, type Proposal } from '../src/app/proposals.ts';
 import { HouseDocument } from '../src/core/index.ts';
+
+setDefaultTimeout(120_000);   // heavy under the parallel landing run (#760); a test's own limit still wins
 
 const fixture = (name: string) => readFileSync(join(import.meta.dir, 'fixtures', name, 'house.yaml'), 'utf8');
 const rev = (s: string | Buffer) => createHash('sha256').update(s).digest('base64url');

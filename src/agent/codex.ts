@@ -215,6 +215,8 @@ export interface CodexOptions {
   codexHome?: string;
   /** after SIGTERM, how long to wait before SIGKILL */
   killMs?: number;
+  /** how long the checks (codex --version, login status) may take; default 10 s */
+  probeMs?: number;
 }
 
 async function run(argv: string[], env: Record<string, string>, cwd: string, ms = 20_000): Promise<{ status: number; out: string; err: string }> {
@@ -276,7 +278,7 @@ export function createCodexProvider(opt: CodexOptions = {}): Provider {
         mkdirSync(join(scratch, 'codex'), { recursive: true, mode: 0o700 });
         mkdirSync(join(scratch, 'house'), { recursive: true, mode: 0o700 });   // the MCP server starts for the check too
         const env = codexEnv({ home: join(scratch, 'home'), codexHome: join(scratch, 'codex') });
-        const v = await run([b, '--version'], env, scratch, 10_000);
+        const v = await run([b, '--version'], env, scratch, opt.probeMs ?? 10_000);
         if (v.status !== 0) return { error: `codex --version ended with status ${v.status}` };
         const version = v.out.trim().split('\n')[0]!.slice(0, 80);
         const models = await run([b, 'debug', 'models'], env, scratch);
@@ -308,7 +310,7 @@ export function createCodexProvider(opt: CodexOptions = {}): Provider {
     if (!existsSync(dir)) return login;
     const extra = checkCodexHome(dir);
     if (extra) return `${dir} holds ${extra}, which Codex would load; Home Studio's Codex folder may hold only the login. Remove it, then reload.`;
-    const s = await run([b, 'login', 'status'], codexEnv({ home: join(scratch, 'home'), codexHome: dir }), tmpdir(), 10_000);
+    const s = await run([b, 'login', 'status'], codexEnv({ home: join(scratch, 'home'), codexHome: dir }), tmpdir(), opt.probeMs ?? 10_000);
     return s.status === 0 ? null : login;
   };
 

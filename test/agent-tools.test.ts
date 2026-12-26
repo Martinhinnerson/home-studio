@@ -1,7 +1,7 @@
 // The tools several agents share: tasks across worktrees, worker start, land, handoff, check slots.
 // Everything runs in temporary repositories; the real checkout is never touched.
 import { Database } from 'bun:sqlite';
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, test, setDefaultTimeout } from 'bun:test';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -12,6 +12,8 @@ import { land, LandError } from '../tools/land.ts';
 import { onlyTimeouts } from '../tools/run-checks.ts';
 import { acquireSlot, openSlots } from '../tools/slots.ts';
 import { startWorker } from '../tools/worker.ts';
+
+setDefaultTimeout(120_000);   // heavy under the parallel landing run (#760); a test's own limit still wins
 
 const repo = resolve(import.meta.dir, '..');
 let tmp: string, main: string;
@@ -58,7 +60,7 @@ test('two worktrees share claims and ids in the main checkout', async () => {
   const other = join(tmp, 'other');
   expect((await task(trees[0], ['add', 'Elsewhere'], { HOME_STUDIO_TASKS: other })).code).toBe(0);
   expect(readdirSync(other)).toContain('0001-elsewhere.md');
-}, 30_000);
+}, 90_000);
 
 test('a plain copy or a folder inside a repository keeps its own tasks', () => {
   const inner = join(main, 'vendor/home-studio');
@@ -227,7 +229,7 @@ test('the compact handoff stays under 3 KB and shows only open notes', async () 
   expect(text).not.toContain('entry 37 ');
   expect(text).toContain('1 more with nothing to land');
   expect(text).toContain('older: #');
-}, 30_000);
+}, 90_000);
 
 // ---- slots --------------------------------------------------------------------------------------
 
@@ -246,7 +248,7 @@ test('check slots: limit, order, wait message, release and longest wait', async 
   first(); (await second)(); (await third)();
   expect(order).toEqual(['second', 'third']);
   expect(openSlots(dir).query('select count(*) as n from slots').get()).toEqual({ n: 0 });
-}, 15_000);
+}, 90_000);
 
 test('check slots: a dead holder and one far over its limit lose their slot', async () => {
   const dir = join(tmp, 'slots'), gone = Bun.spawn(['true']);
@@ -275,7 +277,7 @@ test('check slots: a heavy check takes several, waits for them, and is not passe
   h(); (await late)();
   const all = await get('more than there are', 9);     // capped, so it can still run
   all();
-}, 15_000);
+}, 90_000);
 
 test('check slots: a queue file from before weights still works', async () => {
   const dir = join(tmp, 'slots');
@@ -333,7 +335,7 @@ test('checks: one heavy check of a run at a time, light ones beside it', () => {
   expect(log).toHaveLength(8);
   for (const l of log) { if (l[0] === '+') live.add(l.slice(1)); else live.delete(l.slice(1)); expect(live.has('h1') && live.has('h2')).toBe(false); }
   expect(log.indexOf('+h2')).toBeLessThan(log.indexOf('+h1'));
-}, 30_000);
+}, 90_000);
 
 test('check slots: separate processes never hold more than the limit', async () => {
   const dir = join(tmp, 'slots'), log = join(tmp, 'log');
@@ -345,4 +347,4 @@ for (let i = 0; i < 3; i++) { const r = await acquireSlot('job', { limit: 60, lo
   for (const c of readFileSync(log, 'utf8')) { held += c === '+' ? 1 : -1; most = Math.max(most, held); }
   expect(most).toBeLessThanOrEqual(2);
   expect(held).toBe(0);
-}, 30_000);
+}, 90_000);

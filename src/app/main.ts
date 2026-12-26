@@ -35,7 +35,7 @@ import { RoomTags, type RoomTag } from './room-tags.ts';
 import { flowString } from '../core/document.ts';
 import { siteBounds, sitePlanSvg } from './plan-site.ts';
 import { SiteNames } from './site-names.ts';
-import { runoffView } from './runoff-overlay.ts';
+import { mountStudies } from './studies.ts';
 import { heightAbove } from './plan-terrain.ts';
 import { makeSiteTools } from './tool-site.ts';
 import { ParcelTool } from './tool-parcel.ts';
@@ -96,6 +96,7 @@ import { RenderMode } from './render-mode.ts';
 import { editorPlace } from './walk-mode.ts';
 import { RealisticView } from './realistic.ts';
 import { SurroundingsView } from './surroundings-view.ts';
+import { ShowList } from './show-list.ts';
 import { SplitView } from './split-view.ts';
 import { ScanTool } from './tool-scan.ts';
 import type { ScanFile } from './scan-open.ts';
@@ -229,13 +230,17 @@ initFind(ed, { setTool, shownFloor: () => (vp.site ? 'site' : vp.floors[vp.floor
   },
   material: (id) => { showUses(id); panel.setTab('materials'); },
 });
-const realistic = new RealisticView(ed, vp, $<HTMLButtonElement>('#realistic'));   // the 3D view with Render's light (#415)
+const realistic = new RealisticView(ed, vp, $<HTMLButtonElement>('#realistic'), $('#show-light'));   // the 3D view with Render's light (#415)
 (window as any).studio.realistic = realistic;
 // Render's map ground, neighbours and Christmas lights while editing, in 3D and on the site plan (#743)
-const around = new SurroundingsView(ed, vp, { place: () => goToPlace(), plan: () => { if (vp.site && vp.drafting) showRooms(); } });
-$('#realistic').after(around.menu);
+let show: ShowList | undefined;
+const around = new SurroundingsView(ed, vp, { plan: () => { if (vp.site && vp.drafting) showRooms(); }, changed: () => show?.sync() });
 vp.beforeFrame = (real) => around.frame(real);
 (window as any).studio.around = around;
+// the Show list (#755): everything that decides what is seen, the same rows in every view
+show = new ShowList({ ed, setSite, setView, toFloor, busy: () => drawingNow(), place: goToPlace,
+  state: () => ({ hasRoof: !!onScreen()?.roofLevel, plain: realistic.reason(), ...around.state() }), walk: () => (ed.alternative ? t('Not while an alternative is shown') : '') });
+$('#show-roof').onclick = () => (vp.roof ? toFloor() : setRoof());
 /** To House ▸ Place on map, from the Site level too. */
 function goToPlace(): void {
   ed.select(null);
@@ -292,8 +297,6 @@ const contourToggle = $('#terrain-contours') as HTMLInputElement, reliefToggle =
 contourToggle.onchange = reliefToggle.onchange = () => showRooms();
 labelToggle.onchange = () => { labelsOn = labelToggle.checked; showRooms(); };
 dimToggle.onchange = () => { dimsOn = dimToggle.checked; showDims(); };
-const layersMenu = $('#plan-layers') as HTMLDetailsElement;
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && layersMenu.open && layersMenu.contains(document.activeElement)) { layersMenu.open = false; e.stopPropagation(); } }, true);
 // Settings (the gear at the right end of the top bar): a small menu that Escape and a click elsewhere close.
 const dragAny = $('#drag-any') as HTMLInputElement;      // #483
 try { SelectTool.dragsAny = dragAny.checked = localStorage.getItem('home-studio:drag-any') === '1'; } catch { /* storage unavailable */ }
@@ -353,8 +356,6 @@ const drawing = $('#drawing');
 drawing.onclick = () => {
   cancelPointer();
   vp.drawing = !vp.drawing;
-  drawing.setAttribute('aria-pressed', String(vp.drawing));
-  drawing.classList.toggle('on', vp.drawing);
   ed.select(null);
   vp.updateVisibility();
   showRooms();
@@ -368,17 +369,12 @@ const audioView = new AudioView(ed, () => audioOn);      // #325: a selected spe
 }
 function showRooms(): void {
   if (ed.alternative && !ed.asTrial) return ed.asDrawn(showRooms);      // #388
-  // Each view shows only its own toggles; the view switcher never changes.
-  drawing.hidden = vp.mode !== 'plan';
+  show?.sync();
   $('#show-layers').hidden = !vp.drafting || vp.site || vp.roof;
-  layersMenu.hidden = vp.mode !== 'plan';
   ao.disabled = vp.mode === 'plan' || aoBroken;   // the plan has no lighting to occlude
   $('#settings-menu .ao-note').textContent = aoBroken ? t('(unavailable)') : vp.mode === 'plan' ? t('(3D views only)') : '';
   $('#show-labels').hidden = vp.mode !== 'plan';
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
-  $('#site').hidden = vp.mode !== 'floor' || vp.site || vp.roof;
-  around.menu.hidden = vp.mode === 'plan' ? !vp.site : vp.mode !== 'floor';
-  if (around.menu.hidden) around.menu.open = false;
   const shown = ed.drawnHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
   vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(withoutHidden(shown, vp.hiddenBuildings), { rank: true, contours: contourToggle.checked, relief: reliefToggle.checked, ...around.planExtras(shown) }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor, (i) => vp.otherRoof(i)) : underlay.markup() + planDrawing(floor, false, itemTint(shown)) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown, floor.frame) : '') : '');
   ed.overlay.clearRoomLabels();
@@ -535,8 +531,6 @@ function setSite(): void {
   showToolLevel();
   tool = tools.select;
   setTool(keep);
-  $('#whole').hidden = true;
-  $('#auto-half-walls').hidden = true;
   showRooms();
   renderFloors();
   if (!(siteSeen.has(vp.mode) && siteCamera && vp.restoreCamera(siteCamera))) { siteSeen.delete(vp.mode); fitSiteOnce(); }
@@ -693,11 +687,7 @@ function setView(mode: ViewMode): void {
   }
   status();
   showRooms();
-  $('#whole').hidden = mode !== 'floor' || vp.roof;
-  $('#auto-half-walls').hidden = mode !== 'floor' || vp.roof;
-
   for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', b.dataset.view === mode);
-  $('#walk').hidden = mode === 'plan';
   realistic.sync();
   split.sync();
   ed.drawSelection();
@@ -707,7 +697,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]
 // Render (#79): the draft in the shared viewer with simulated states; leaving restores the editor as it was.
 const renderBtn = $<HTMLButtonElement>('#render-button');
 const render = new RenderMode({ ed, el: vpEl, changed: (on) => {
-  if (on) releaseXray();
+  if (on) { releaseXray(); show?.open(false); }
   renderBtn.classList.toggle('on', on);
   renderBtn.setAttribute('aria-pressed', String(on));
   for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', !on && b.dataset.view === vp.mode);
@@ -723,32 +713,22 @@ $('#walk').onclick = () => render.walk(render.active ? undefined : editorPlace(e
 (window as any).studio.render = render;
 // Editor preference only: never written to the house document.
 try { vp.autoHalfWalls = localStorage.getItem('home-studio:auto-half-walls') !== 'false'; } catch { /* storage unavailable */ }
-const syncAutoHalfWalls = () => {
-  const auto = $<HTMLButtonElement>('#auto-half-walls');
-  auto.disabled = !vp.wholeWalls;
-  auto.classList.toggle('on', vp.autoHalfWalls);
-  auto.setAttribute('aria-pressed', String(vp.autoHalfWalls));
-};
-syncAutoHalfWalls();
 $('#auto-half-walls').onclick = () => {
   vp.autoHalfWalls = !vp.autoHalfWalls;
   try { localStorage.setItem('home-studio:auto-half-walls', String(vp.autoHalfWalls)); } catch { /* storage unavailable */ }
-  syncAutoHalfWalls();
+  show?.sync();
   vp.requestRender();
 };
 function setWholeWalls(on: boolean): void {
   vp.wholeWalls = on;
-  syncAutoHalfWalls();
-  $('#whole').classList.toggle('on', vp.wholeWalls);
-  $('#whole').setAttribute('aria-pressed', String(vp.wholeWalls));
+  show?.sync();
   vp.updateVisibility();
   ed.drawSelection();
 }
 $('#whole').onclick = () => setWholeWalls(!vp.wholeWalls);
 function setSurroundings(on: boolean): void {
   vp.showContext = on;
-  $('#site').classList.toggle('on', on);
-  $('#site').setAttribute('aria-pressed', String(on));
+  show?.sync();
   vp.updateVisibility();
 }
 $('#site').onclick = () => {
@@ -808,16 +788,12 @@ function showFloor(i: number): void {
     showToolLevel();
     tool = tools.select;
     setTool(keep);
-    $('#whole').hidden = vp.mode !== 'floor';
-    $('#auto-half-walls').hidden = vp.mode !== 'floor';
   }
   const wasRoof = vp.roof;
   vp.setRoof(false);
   vp.changeFloor(i);
   if (wasRoof) {                                            // the tool bar and the view's buttons come back
     setTool(tool.name);
-    $('#whole').hidden = vp.mode !== 'floor';
-    $('#auto-half-walls').hidden = vp.mode !== 'floor';
   }
   showDims();
   showRooms();
@@ -859,6 +835,8 @@ function openFromSite(open: () => void): void {
   if (fromSite && manyBuildings(vp.floors)) frameAnew();
 }
 
+/** From the roof level or the whole plot, to the floor last shown. */
+function toFloor(): void { setFloor(vp.roof ? underRoof() : vp.floor); }
 /** The floor under the roofs on screen: a detached building's own top one. */
 const underRoof = (): number => (vp.roofBuilding ? floorGroups(vp.floors).find((g) => g.building === vp.roofBuilding)?.floors[0] : undefined) ?? vp.floor;
 
@@ -900,8 +878,6 @@ function setRoof(building = vp.roof ? vp.roofBuilding : buildingAt(vp.floors, vp
   vp.setRoof(true);
   tool = tools.select;
   setTool(keep);
-  $('#whole').hidden = true;
-  $('#auto-half-walls').hidden = true;
   showRooms();
   renderFloors();
   ed.select(null);
@@ -959,7 +935,7 @@ function renderFloors(): void {
     }
   }
   // The Site level sits at the bottom: the whole house and the garden.
-  const site = h('button', { 'data-site': '', title: t('The site: the plot, the house and the garden') }, t('Site')) as HTMLButtonElement;
+  const site = h('button', { 'data-site': '', title: t('The site: the plot, the house and the garden') }, t('Whole plot')) as HTMLButtonElement;
   el.append(press(site, 'site', vp.site, () => setSite()));
   if (many) el.dataset.group = current ?? ''; else delete el.dataset.group;
   if (focused) [...el.querySelectorAll<HTMLElement>('button')].find((b) => b.dataset.key === focused)?.focus({ preventScroll: true });
@@ -1124,11 +1100,11 @@ function showMissing(): void {
 const drawingNow = () => !!downAt || !!tool.guidance?.cancel;
 useCommands({
   ed,
-  list: () => commandList({ ed, tool: () => tool.name, setSite, setRoof: () => setRoof(), setFloor, setTool, setView, busy: drawingNow, toFloor: () => setFloor(vp.roof ? underRoof() : vp.floor), fit: fitView, clipboard: clipboardKey,
+  list: () => commandList({ ed, tool: () => tool.name, setSite, setRoof: () => setRoof(), setFloor, setTool, setView, busy: drawingNow, toFloor, fit: fitView, clipboard: clipboardKey,
     canPaste: () => !!clip && !vp.roof, showMissing, automations: () => render.automate(), context: contextMenu, selectionBar }),
   busy: drawingNow,
   leaveRender: () => render.leave(),
-  opened: (redraw) => void fillRenovationMenu().then(redraw),
+  opened: (redraw) => void renovationReady().then(redraw),
 });
 onToolNote(() => status());
 ed.on((what) => {
@@ -1359,13 +1335,18 @@ vpEl.addEventListener('drop', (ev) => {
 
 ownModels(ed, vpEl, (model, at) => { if (!at && replaceWithFile(ed, model)) return; place.chooseFile(model); setTool('place'); place.showAt(at); });      // a .glb of one's own (#343)
 
+/** H and C: the row's button; where it does nothing (the walls of a whole house) the key says why. */
+function pressRow(id: 'whole' | 'site'): void {
+  const b = $<HTMLButtonElement>(`#${id}`), why = show!.row(id === 'whole' ? 'whole' : 'below');
+  if (!b.disabled) b.click(); else if (vp.mode === 'floor' && ed.doc) ed.toast(t(why.why!) + '.');
+}
 // --- keys: the table in shortcuts.ts names them; run() does them --------------------------------------
 function run(id: string, e?: KeyboardEvent): void {
   const [kind, arg] = id.split(':');
   if (kind === 'tool') return setTool(arg);
   if (kind === 'view') { split.close(); return setView(arg as ViewMode); }
   if (id === 'site') return setSite();
-  if (id === 'whole') { if (vp.mode === 'floor') $('#whole').click(); return; }
+  if (id === 'whole') return pressRow('whole');
   if (id === 'fit') return fitView();
   if (id === 'fit-selection') return void fitSelection();
   if (kind === 'sel') return selectionBar.run(arg);
@@ -1373,7 +1354,7 @@ function run(id: string, e?: KeyboardEvent): void {
   if (id === 'look:back' || id === 'look:forward') return lookStep(id === 'look:back' ? -1 : 1);
   if (id === 'furniture') return openFurniture();
   if (id === 'view-back' || id === 'view-forward') return cameraBack.step(id === 'view-back' ? -1 : 1);
-  if (id === 'surroundings') { if (vp.mode === 'floor') $('#site').click(); return; }
+  if (id === 'surroundings') return pressRow('site');
   if (id === 'zoom-in') return vp.zoomBy(1.25);
   if (id === 'zoom-out') return vp.zoomBy(1 / 1.25);
   if (id === 'task') {
@@ -1421,7 +1402,7 @@ window.addEventListener('blur', () => held.clear());
 
 // Tooltips and the tool rail take their keys from the same table, again when one is changed (#349).
 mountKeyLabels();
-mountDisplayTips($('#display-options'));
+mountDisplayTips($('#display-options'), $('#show-list'));
 onKeysChanged(() => { panel.render(); status(); });
 $('#help-button').onclick = () => toggleHelp();
 $('#open-shortcuts').onclick = () => { showSettings(false); settingsButton.focus(); toggleHelp(true); };
@@ -1434,7 +1415,7 @@ window.addEventListener('keyup', (e) => {
 });
 window.addEventListener('keydown', (e) => {
   // a checkbox in the option bar takes only Space: after a click on it the shortcuts still work (#413)
-  const ticked = (e.target as HTMLElement)?.matches?.('#tool-options input[type=checkbox], .scan-review input[type=checkbox]');
+  const ticked = (e.target as HTMLElement)?.matches?.('#tool-options input[type=checkbox], .scan-review input[type=checkbox], .display-list input[type=checkbox]');
   const typing = !ticked && (e.target as HTMLElement)?.closest?.('input, select, textarea');
   const mod = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
@@ -1652,13 +1633,14 @@ document.addEventListener('drop', (ev) => {
 }, true);
 
 // --- the File menu --------------------------------------------------------------------------------
-const fileButton = $('#file-button'), fileMenu = $('#file-menu');
+const fileButton = $('#file-button'), fileMenu = $('#file-menu'), historyButton = $('#undo-list-button');
 function showFileMenu(open = fileMenu.hidden): void {
   fileMenu.hidden = !open;
   fileButton.setAttribute('aria-expanded', String(open));
   // never taller than what is below it: a short window scrolls the menu (#573)
   if (open) fileMenu.style.maxHeight = `${innerHeight - fileMenu.getBoundingClientRect().top - 8}px`;
-  if (open) { void fillRenovationMenu(); void fillDraftMenu(); void recent.fillMenu(); void keptLists.fillMenu(); (fileMenu.querySelector('button:not([hidden])') as HTMLElement | null)?.focus(); }
+  if (open) $('#menu-history-group').hidden = $('#menu-history').hidden = !ed.doc || !!historyButton.offsetWidth;      // a phone's way to History (#757)
+  if (open) { void fillDraftMenu(); void recent.fillMenu(); void keptLists.fillMenu(); (fileMenu.querySelector('button:not([hidden])') as HTMLElement | null)?.focus(); }
 }
 fileButton.onclick = () => showFileMenu();
 // Any choice closes the menu; so do a click elsewhere and Escape.
@@ -1684,10 +1666,23 @@ async function fillDraftMenu(): Promise<void> {
     const drafts = (await files.autosave.list()).filter(a => a.id !== ed.drafts.currentId);
     if (!drafts.length) return;
     el.append(h('hr'), h('div', { class: 'head' }, t('Unsaved drafts')));
-    for (const a of drafts.slice(0, 6)) {
-      const b = h('button', { role: 'menuitem', title: t('Restore this draft') }, icon('file'), h('span', { class: 'menu-label' }, sourceLabel(a.label) || a.name), h('small', {}, new Date(a.time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })));
+    // two and a row for the others, or three: the menu stays without scrolling at 800 px (#757)
+    const more = drafts.length > 3 ? h('button', { role: 'menuitem' }, icon('down'), t('{n} more drafts', { n: Math.min(6, drafts.length) - 2 })) : null;
+    for (const [i, a] of drafts.slice(0, 6).entries()) {
+      const b = h('button', { role: 'menuitem', title: t('Restore this draft') }, icon('file'), h('span', { class: 'menu-label' }, sourceLabel(a.label) || a.name), h('small', {}, new Date(a.time).toLocaleString(lang === 'sv' ? 'sv' : [], { dateStyle: 'short', timeStyle: 'short' })));
       b.onclick = async () => { showFileMenu(false); if (await confirmDiscard()) void restoreDraft(a, false); };
+      b.hidden = !!more && i > 1;
       el.append(b);
+    }
+    if (more) {
+      more.onclick = (e) => {
+        e.stopPropagation();               // the menu stays open
+        const rest = [...el.querySelectorAll<HTMLButtonElement>('button[hidden]')];
+        for (const b of rest) b.hidden = false;
+        more.remove();
+        rest[0]?.focus();
+      };
+      el.append(more);
     }
   } catch { /* no local storage: no drafts */ }
 }
@@ -1703,7 +1698,8 @@ void mountAgentPanel(ed, vp, {
   },
 });
 // Home Assistant settings (#31): only where the server offers the connection.
-$('#menu-ha').onclick = () => void openHaSettings();
+$('#menu-ha').onclick = () => { showSettings(false); settingsButton.focus(); void openHaSettings(); };
+$('#menu-designer').onclick = () => { showSettings(false); settingsButton.focus(); window.open('/designer', '_blank'); };
 void fetchFeatures().then(r => r.ok ? r.json() : null).then(f => {
   if (f?.ha === true) for (const x of document.querySelectorAll<HTMLElement>('.ha-only')) x.hidden = false;
 }).catch(() => {});
@@ -1813,38 +1809,42 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
 }
 $('#save').onclick = () => void save();
 $('#save-as').onclick = () => void save(true);
-$('#menu-versions').onclick = () => {
+function showVersions(at?: string): void {
   if (!panel.commitPending()) return;
   if (!ed.doc) return ed.toast(t('Open a house first.'));
-  fileButton.focus();      // closing the dialog returns focus here
-  void import('./versions.ts').then((m) => m.versionsDialog(ed, openVersion));
-};
+  if (!historyButton.contains(document.activeElement)) (historyButton.offsetWidth ? historyButton : fileButton).focus();      // closing the dialog returns focus here
+  void import('./versions.ts').then((m) => m.versionsDialog(ed, openVersion, undefined, at));
+}
+$('#menu-versions').onclick = () => showVersions();
 async function openVersion(text: string, source: files.Source): Promise<boolean> {
   if (!await confirmDiscard() || !loadText(text, source, 'plan', true)) return false;
   ed.drafts.update(ed.doc!.toString(), ed.source);      // the copy is unsaved work: closing the tab keeps it
   return true;
 }
-// Renovation and timeline (#436, #450): offered when the house has an alternative or dates, else a line saying why not.
+// Renovation and timeline (#436, #450): the view when the house has an alternative or dates, else a line saying why not,
+// under the button in the House tab and as Search's reason. Found out when it is asked for: it reads the house's folder.
 let renovationAsked = 0;
-async function fillRenovationMenu(): Promise<void> {
-  const button = $('#menu-renovation'), why = $('#menu-renovation-why'), asked = ++renovationAsked;
-  button.hidden = why.hidden = true;
+$('#menu-renovation-why').textContent = t('Not available here');
+async function renovationReady(): Promise<boolean> {
+  const why = $('#menu-renovation-why'), asked = ++renovationAsked;
   const source = ed.source;
-  if (!ed.doc || !source) return;
+  why.hidden = true;
+  why.textContent = t('Not available here');        // until it is known, so that Search never offers it and then takes it back
+  if (!ed.doc || !source) return false;
   const [{ hasDates }, { alternativeFiles }] = await Promise.all([import('./renovation-logic.ts'), import('./renovation-source.ts')]);
   const has = hasDates(ed.raw) || (await alternativeFiles(source).catch(() => [])).length > 0;
-  if (asked !== renovationAsked) return;
-  button.hidden = !has;
-  why.hidden = has;
-  why.textContent = source.handle && !source.dir && !source.project?.root
+  if (asked !== renovationAsked) return false;
+  why.textContent = has ? '' : source.handle && !source.dir && !source.project?.root
     ? t('Renovation view: open the house’s folder to see its design alternatives. This file has no dates of its own.')
     : t('Renovation view: this house has no design alternative or dates yet.');
+  return has;
 }
-$('#menu-renovation').onclick = () => {
+$('#menu-renovation').onclick = async () => {
   if (!panel.commitPending() || !ed.doc) return;
   cancelPointer();
-  fileButton.focus();      // closing the view returns focus here
-  void import('./renovation-view.ts').then((m) => m.renovationDialog(ed));
+  const has = await renovationReady();
+  $('#menu-renovation-why').hidden = has || !$('#menu-renovation-why').textContent;
+  if (has) void import('./renovation-view.ts').then((m) => m.renovationDialog(ed));
 };
 $('#menu-alternatives').onclick = () => {
   if (!panel.commitPending()) return;
@@ -1901,13 +1901,17 @@ $('#changes').onclick = () => {
 $('#undo').onclick = () => ed.undo();
 $('#redo').onclick = () => ed.redo();
 // #583: a jump of many steps puts a half made drawing to rest first; a tool that works on one thing gives way
-mountHistoryList(ed, () => {
-  cancelPointer();
-  if (tool.name === 'wall-edit' || tool.name === 'room-split') return setTool('select');
-  tool.deactivate();
-  tool.activate();
-  updateGuide();
+const historyList = mountHistoryList(ed, {
+  settle: () => {
+    cancelPointer();
+    if (tool.name === 'wall-edit' || tool.name === 'room-split') return setTool('select');
+    tool.deactivate();
+    tool.activate();
+    updateGuide();
+  },
+  version: showVersions,
 });
+$('#menu-history').onclick = () => historyList.open(fileButton);
 ($('#grid-step') as HTMLSelectElement).onchange = (e) => { ed.gridStep = parseFloat((e.target as HTMLSelectElement).value); vp.gridStep = ed.gridStep; vp.requestRender(); };
 $('#grid-step').dispatchEvent(new Event('change'));      // the usual step of the chosen units
 
@@ -1965,7 +1969,7 @@ window.addEventListener('pagehide', () => void ed.drafts.flush());
 document.addEventListener('visibilitychange', () => { if (document.hidden) void ed.drafts.flush(); });
 window.addEventListener('beforeunload', (e) => { if (ed.dirty) e.preventDefault(); });
 
-initViews({ ed, vp, setView, setFloor, setSite });
+initViews({ ed, vp, setView, setFloor, setSite, setWholeWalls });
 const historyFlash = new HistoryFlash(ed, { goTo: goToLevel, frame: (box) => vp.frame(box),     // #339
   roofElsewhere: (src) => {
     const house = docHouse(ed), i = roofIndexOfSrc(src), of = house && i !== null ? roofBuildings(house)?.get(i) : undefined;
@@ -1978,7 +1982,7 @@ Object.assign((window as any).studio, { historyFlash, cameraBack });
 mountAlternatives(ed, $('#work'), {        // #388
   /** before one is drawn: what is half done is put to rest, and the editor's own view is on screen */
   ready: () => { cancelPointer(); render.leave(); exitRoom(ed); setTool('select'); },
-  house: () => { if (vp.site || vp.roof) setFloor(vp.floor); panel.setTab('house'); },
+  house: () => panel.setTab('house'),
   point: (c, was, is) => historyFlash.point(c, was, is),
   redraw: () => panel.render(),
   designs: (building) => showDesignsOf(building),
@@ -1997,7 +2001,7 @@ placeGuideView(ed).setFloor = setFloor;    // "Place devices" (#420) shows the f
 mountFirstRoomCard(ed);                    // "Add your first room" on an empty floor (#402)
 mountLesson({ ed, setTool, setView, furniture: openFurniture,
   open: async (text, label) => await confirmDiscard() && loadText(text, { name: 'practice.yaml', label, handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan') });
-runoffView(ed);                            // rain runoff on the site plan (#382)
+mountStudies({ ed, toFloor, setSite, setView, setTool, busy: drawingNow, realistic });   // sun, light, sound, runoff … in one list (#756)
 Object.assign((window as any).studio, { setView, setFloor, setSite, fitSelection });   // the annotations (#314) show their target
 
 // --- start: ?example=<name>, else offer the autosaved working copy -------------------------------

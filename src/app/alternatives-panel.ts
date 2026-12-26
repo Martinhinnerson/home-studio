@@ -21,7 +21,7 @@ interface Side { raw: any; house: House }
 export interface AlternativesHost {
   /** an alternative is about to be drawn: put to rest what is half done */
   ready(): void;
-  /** show the House tab of a floor */
+  /** show the House tab */
   house(): void;
   /** go to one difference and mark it; false: it has no place in the drawing */
   point(c: Altered, was: Side, is: Side): boolean;
@@ -79,7 +79,7 @@ export function alternativesSection(ed: Editor, whole = false): HTMLElement {
     return h('section', { class: 'alts', 'data-alternatives': 'shown' }, h('h3', { id: 'alts-heading', tabindex: '-1' }, t('Alternatives')), ...body(ed, s));
   }
   const fold = collapsible(h('details', { class: 'house-more alts', 'data-house-more': 'alternatives' }) as HTMLDetailsElement, 'house:alternatives');
-  fold.append(h('summary', { id: 'alts-heading' }, t('Alternatives')));      // the id keeps the focus over a redraw
+  fold.append(h('summary', { id: 'alts-heading' }, t('Alternatives and designs')));      // the id keeps the focus over a redraw
   const fill = () => {
     if (fold.childElementCount > 1) return;
     fold.append(...body(ed, stateOf(ed)));
@@ -90,10 +90,12 @@ export function alternativesSection(ed: Editor, whole = false): HTMLElement {
   return fold;
 }
 
-/** File ▸ Alternatives… and the command: the section, open and in view. */
+/** The command, and what offers an alternative: the section in the House tab, open and in view. */
 export function openAlternatives(ed: Editor): void {
   if (!ed.alternative) host?.house();
   const section = document.querySelector<HTMLElement>('#properties .alts');
+  const group = section?.closest<HTMLDetailsElement>('.this-house:not([open])');
+  if (group) group.open = true;
   const summary = section?.querySelector<HTMLElement>(':scope > summary');
   if (summary && !(section as HTMLDetailsElement).open) summary.click();
   void read(ed);

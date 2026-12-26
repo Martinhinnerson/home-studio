@@ -1,0 +1,17 @@
+/* This house (#757): the House tab's group. Its folds are rows of one list; what opens a window is a row like them. */
+#panel .this-house { margin: 14px 0; }
+#panel .this-house > summary { cursor: pointer; font-weight: 600; margin: 4px 0; }
+#panel .this-house > details, #panel .this-house > details:is(.house-more, .history-sec) { margin: 0; padding: 0; border: 0; }
+#panel .this-house > details > summary { cursor: pointer; font-weight: 400; margin: 0; padding: 6px 2px; }
+#panel .this-house > details[open] > summary { font-weight: 600; }
+#panel .this-house > details[open] { padding-bottom: 8px; }
+#panel .this-house button[id^=menu-] { display: flex; align-items: center; gap: 8px; text-align: left; }
+#panel .this-house > button { width: 100%; padding: 6px 2px; background: transparent; border-color: transparent; }
+#panel .this-house > button:hover { background: var(--btn); }
+#panel .this-house button[hidden] { display: none; }
+#panel .this-house button .i { width: 16px; height: 16px; flex: none; color: var(--muted); }
+#panel .next-steps { margin-bottom: 12px; }
+#settings-menu button + button { margin-top: 4px; }
+/* File, with a recent list and drafts, fits a window 800 px high */
+@media (pointer: fine) and (max-height: 860px) { #file-menu button { min-height: 28px; padding-block: 3px; } }
+#file-menu button[hidden] { display: none; }

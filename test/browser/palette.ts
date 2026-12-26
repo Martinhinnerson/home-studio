@@ -146,7 +146,7 @@ try {
   assert.equal(await page.locator('#find .cmd-row').count(), total, 'the kinds hold every command once');
   // every row says where the thing lives
   assert.equal(await page.locator('#find .cmd-row').evaluateAll((l) => l.filter((e) => !e.querySelector('.cmd-group')?.textContent || /Several/.test(e.querySelector('.cmd-group')!.textContent!)).length), 0);
-  for (const [id, home] of [['whole', 'Right edge of the drawing'], ['light-levels', 'Devices tool'], ['export-drawing', 'File ▸ Export'], ['add-floor', 'House tab'], ['map', 'Around']] as const) {
+  for (const [id, home] of [['whole', 'Show'], ['light-levels', 'Studies'], ['export-drawing', 'File ▸ Export'], ['add-floor', 'House tab'], ['map', 'Show']] as const) {
     assert.equal(await row(page, id).locator('.cmd-group').innerText(), home);
   }
   await page.keyboard.press('Escape');
@@ -160,7 +160,7 @@ try {
   await ready(page);
   let s = await state(page);
   assert.deepEqual([s.level, s.view, s.tool], ['site', 'floor', 'building']);
-  assert.equal(await toast(page), 'Now showing Site.');
+  assert.equal(await toast(page), 'Now showing Whole plot.');
   await run(page, 'tool:rooms');
   s = await state(page);
   assert.deepEqual([s.level, s.tool], ['upper', 'rooms'], 'the floor last shown');
@@ -184,7 +184,7 @@ try {
   await go(page, 'site', 'floor');
   await run(page, 'light-levels');
   s = await state(page);
-  assert.deepEqual([s.level, s.view, s.tool], ['ground', 'plan', 'devices']);
+  assert.deepEqual([s.level, s.view, s.tool], ['ground', 'plan', 'select']);
   await page.locator('.light-card').waitFor();
   await shot(page, '1280-light-levels');
   await run(page, 'light-levels');
@@ -234,7 +234,7 @@ try {
     const at = await page.evaluate(() => { const e = document.activeElement as HTMLElement, r = e.getBoundingClientRect(), p = document.querySelector('#panel-body')!.getBoundingClientRect(), tabs = document.querySelector('#panel-tabs')!.getBoundingClientRect();
       return { inside: !!e.closest('#properties'), seen: tabs.top >= document.querySelector('#toolbar')!.getBoundingClientRect().bottom - 1 && r.height > 0 && r.top >= p.top - 1 && r.bottom <= p.bottom + 1, open: !e.closest('details:not([open])'), said: document.querySelector('#toast')!.textContent! }; });
     assert.deepEqual([x.id, at.inside, at.seen, at.open], [x.id, true, true, true]);
-    assert.match(at.said, x.level === 'site' ? /Now showing Site/ : /Now showing Ground floor/, x.id);
+    assert.match(at.said, x.level === 'site' ? /Now showing Whole plot/ : /Now showing Ground floor/, x.id);
   }
   await go(page, 'site', 'plan');
   await run(page, 'worth-a-look');
@@ -249,10 +249,12 @@ try {
   assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.real), 'season');
   for (const m of ['on', 'off', 'time']) { await run(page, `lamps:${m}`); assert.equal(await page.locator(`${real}lamps-${m}]`).getAttribute('aria-pressed'), 'true'); }
   await run(page, 'map');
-  assert.equal(await page.locator('#around-menu').evaluate((e) => (e as HTMLDetailsElement).open), true);
+  assert.equal(await page.evaluate(() => !!document.activeElement?.closest('#show-list #around-menu')), true);
   await run(page, 'sun-hours');
-  assert.equal(await page.locator(`${real}sun]`).evaluate((e) => (e as HTMLDetailsElement).open), true);
+  await page.locator('.study-card[data-study=sun]').waitFor();
   await shot(page, '1280-sun-hours');
+  await run(page, 'sun-hours');
+  await page.locator('.study-card[data-study=sun]').waitFor({ state: 'hidden' });
   await run(page, 'realistic');
   assert.equal(await page.locator('#realistic').getAttribute('aria-pressed'), 'false');
   await run(page, 'video');
@@ -269,6 +271,7 @@ try {
   await run(page, 'plan-layers');
   assert.equal(await page.locator('#plan-layers .layer-menu').isVisible(), true);
   await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#show-list').isHidden(), true);
   await run(page, 'pick:rooms');
   assert.equal(await page.evaluate(() => (window as any).studio.vp.activeLayer), 'rooms');
   await run(page, 'split');

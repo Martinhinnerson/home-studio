@@ -56,8 +56,8 @@ try {
   page.on('console', m => { if (m.type() === 'error' && !/409|503/.test(m.text())) errors.push(m.text()); });
   await page.goto(`${server.url}?example=villa&view=plan`);
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
-  /** File > Wishes…, as a person opens them. */
-  const openWishes = async () => { await page.click('#file-button'); await page.click('#menu-wishes'); await page.waitForSelector('#wishes-drawer:not(.hidden)'); };
+  /** House tab ▸ This house ▸ Wishes…, as a person opens them. */
+  const openWishes = async () => { await page.click('#panel-tabs [data-tab=house]'); await page.click('#menu-wishes'); await page.waitForSelector('#wishes-drawer:not(.hidden)'); };
   await page.waitForSelector('#menu-wishes:not([hidden])', { state: 'attached' });
   await page.waitForSelector('#tasks-button:not([hidden])');
   assert.deepEqual(asked, [], 'Home Assistant is not asked while the drawer is closed');
@@ -353,7 +353,7 @@ try {
   assert.ok(await own.locator('.wish-ways').isHidden());
   assert.deepEqual(used, [], 'no server is asked for a house opened in the browser');
 
-  // a server without tasks, as the online editor (#699): File > Wishes… is there, with nothing but the wishes
+  // a server without tasks, as the online editor (#699): House tab ▸ Wishes… is there, with nothing but the wishes
   await own.goto(String(plain.url));
   await own.waitForSelector('#new-house');
   await put('Villa.hstudio/project.yaml', 'format: home-studio-project\nversion: 1\nid: villa-1\nname: Villa\n');
@@ -363,7 +363,7 @@ try {
   assert.ok(await own.locator('#tasks-button').isHidden());
   await own.evaluate(() => { sessionStorage.setItem('pick', 'Villa.hstudio'); (document.getElementById('open-folder') as HTMLButtonElement).click(); });
   await own.waitForFunction(() => { const ed = (window as any).studio.ed; return ed.ready && ed.source?.dir; });
-  await own.click('#file-button');
+  await own.click('#panel-tabs [data-tab=house]');
   await own.click('#menu-wishes');
   await own.waitForSelector('.wish-what:has-text("Online wish")');
   assert.equal(await own.locator('#task-title, #tasks-drawer').count(), 0, 'no task drawer');

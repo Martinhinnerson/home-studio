@@ -1,43 +1,46 @@
-// The undo history list (#583): the arrow beside Undo, or a right click or long press on Undo or Redo, shows this
-// session's steps; choosing one goes there by ordinary undo or redo, in one move.
+// History (#757): one place for going back, behind the button beside Undo and Redo, or a right click or long press on
+// either. This session: its steps (#583); choosing one goes there by ordinary undo or redo, in one move. Since saving:
+// how much is not saved, and Changes. Earlier versions: the newest saved ones (#424), and all of them in their dialog.
 import type { Editor } from './editor.ts';
-import { ago, historyRows, summary, type Row } from './history-list.ts';
+import { ago, historyRows, sinceSaving, summary, type Row } from './history-list.ts';
 import { t } from './i18n.ts';
+import { versionsFor } from './versions-store.ts';
+import { versionTime, versionTitle } from './versions-words.ts';
 
 const HOLD_MS = 500;
+/** How many saved versions are listed here; the dialog has them all. */
+const NEWEST = 3;
 
 export interface HistoryList {
   open(from: HTMLElement): void;
   close(): void;
 }
+export interface HistoryHost {
+  /** put the pointer and the tool to rest before the house changes under them */
+  settle(): void;
+  /** the dialog of all versions, at one of them */
+  version(id: string): void;
+}
 
-/** `settle`: put the pointer and the tool to rest before the house changes under them. */
-export function mountHistoryList(ed: Editor, settle: () => void): HistoryList {
-  const undo = document.getElementById('undo') as HTMLButtonElement;
-  const redo = document.getElementById('redo') as HTMLButtonElement;
+export function mountHistoryList(ed: Editor, host: HistoryHost): HistoryList {
+  const one = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+  const undo = one<HTMLButtonElement>('#undo'), redo = one<HTMLButtonElement>('#redo');
+  const main = one<HTMLButtonElement>('#undo-list-button'), pop = one('#undo-list');
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, text?: string) => {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
     if (text !== undefined) e.textContent = text;
     return e;
   };
-
-  const arrow = el('button', { id: 'undo-list-button', type: 'button', class: 'ghost icon-btn', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
-    'aria-controls': 'undo-list', 'aria-label': t('Undo history'), title: t('Undo history: go back to any step') });
-  arrow.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-down"/></svg>';
-  undo.after(arrow);
-
-  const pop = el('div', { id: 'undo-list', class: 'menu', role: 'dialog', 'aria-labelledby': 'undo-list-title' });
-  pop.hidden = true;
-  const note = el('p', { class: 'hl-note' }, t('Steps of this session. Saved copies of the house are under Earlier versions in the File menu.'));
-  const list = el('ol');
-  const foot = el('p', { class: 'hl-summary', 'aria-hidden': 'true' });
-  pop.append(el('strong', { id: 'undo-list-title' }, t('Undo history')), note, list, foot);
   document.body.append(pop);
+  const part = (name: string) => pop.querySelector<HTMLElement>(`:scope > .hl-${name}`)!;
+  const session = part('session'), saving = part('saving'), versions = part('versions');
+  const list = session.querySelector('ol')!, foot = session.querySelector<HTMLElement>('.hl-summary')!;
+  const note = (of: HTMLElement, text: string) => { of.querySelector('.hl-note')!.textContent = text; };
 
-  let back: HTMLElement = arrow;
+  let back: HTMLElement = main;
   let rows: Row[] = [];
-  let session = 0;
+  let opened = 0, asked = 0;
 
   const items = () => [...list.querySelectorAll('button')];
   const focusRow = (b: HTMLButtonElement | undefined) => {
@@ -48,8 +51,13 @@ export function mountHistoryList(ed: Editor, settle: () => void): HistoryList {
 
   function render(): void {
     const held = (document.activeElement as HTMLElement | null)?.dataset.pos;
-    const inside = pop.contains(document.activeElement);
+    const inside = list.contains(document.activeElement);
     rows = historyRows(ed.history, ed.doc!.toString(), ed.savedSource);
+    const steps = ed.history.canUndo || ed.history.canRedo;
+    list.hidden = foot.hidden = !steps;
+    note(session, steps ? t('Choose a step to go back or forward to it.') : t('Nothing has been changed since the house was opened.'));
+    saving.classList.toggle('none', !ed.history.canUndo);
+    note(saving, sinceSaving(rows, ed.savedSource !== null, ed.dirty));
     const now = Date.now();
     list.replaceChildren(...rows.map((row) => {
       const what = summary(rows, row.pos);
@@ -78,6 +86,34 @@ export function mountHistoryList(ed: Editor, settle: () => void): HistoryList {
     if (inside) focusRow(kept ?? current);
   }
 
+  /** The newest saved versions, or in words why there are none. Reads only, and only while this is open. */
+  async function fillVersions(): Promise<void> {
+    const mine = ++asked, ul = versions.querySelector('ul')!, source = ed.source;
+    ul.replaceChildren();
+    note(versions, t('Reading…'));
+    let text = '', found: HTMLElement[] = [], none = false;
+    try {
+      const has = source && await versionsFor(source);
+      if (has && 'why' in has) { text = has.why; none = true; }
+      else if (has) {
+        const entries = await has.store.list();
+        text = entries.length ? t('Saved copies of the whole house. Opening one leaves the house as it is.') : t('No versions yet.');
+        found = entries.slice(0, NEWEST).map((entry) => {
+          const b = el('button', { type: 'button', 'data-version': entry.id });
+          b.append(el('span', { class: 'hl-label' }, versionTitle(entry)), el('span', { class: 'hl-sr' }, ', '), el('span', { class: 'hl-when' }, versionTime(entry.at)));
+          b.onclick = () => host.version(entry.id);
+          const li = el('li');
+          li.append(b);
+          return li;
+        });
+      }
+    } catch (e) { text = t('Could not read the versions: {n}', { n: (e as Error).message }); }
+    if (mine !== asked) return;
+    note(versions, text);
+    versions.classList.toggle('none', none);
+    ul.replaceChildren(...found);
+  }
+
   function place(from: HTMLElement): void {
     const r = from.getBoundingClientRect();
     pop.style.top = `${Math.round(r.bottom + 4)}px`;
@@ -86,25 +122,31 @@ export function mountHistoryList(ed: Editor, settle: () => void): HistoryList {
   }
 
   function open(from: HTMLElement): void {
-    if (!ed.doc || (!ed.history.canUndo && !ed.history.canRedo)) return;
+    if (!ed.doc) return;
     back = from;
-    session = ed.session;
+    opened = ed.session;
     pop.hidden = false;
-    arrow.setAttribute('aria-expanded', 'true');
+    pop.scrollTop = 0;
+    main.setAttribute('aria-expanded', 'true');
     render();
-    place(arrow.offsetWidth ? arrow : from);      // on a narrow touch screen there is no arrow
+    void fillVersions();
+    place(main.offsetWidth ? main : from);      // a phone has no History button in the bar
     const current = items().find((b) => b.getAttribute('aria-current'));
-    focusRow(current);
-    current?.scrollIntoView({ block: 'nearest' });
+    if (list.hidden) pop.focus();                // nothing has been changed: Tab goes on to the versions
+    else {
+      focusRow(current);
+      current?.scrollIntoView({ block: 'nearest' });
+    }
   }
 
-  /** What takes the focus when Undo or Redo has nothing left to do: the arrow, or the other of the two. */
-  const standIn = () => (arrow.offsetWidth ? arrow : back === undo ? redo : undo);
+  /** What takes the focus when Undo or Redo has nothing left to do: History, or the other of the two. */
+  const standIn = () => (main.offsetWidth ? main : back === undo ? redo : undo);
 
   function close(focus = pop.contains(document.activeElement)): void {
     if (pop.hidden) return;
     pop.hidden = true;
-    arrow.setAttribute('aria-expanded', 'false');
+    asked++;
+    main.setAttribute('aria-expanded', 'false');
     if (focus) {
       // the button it came from may have nothing left to do
       const to = (back as HTMLButtonElement).disabled ? standIn() : back;
@@ -116,12 +158,14 @@ export function mountHistoryList(ed: Editor, settle: () => void): HistoryList {
     const cur = rows.find((r) => r.place === 'now')!.pos;
     close(true);
     if (pos === cur) return;
-    settle();
+    host.settle();
     if (pos < cur) ed.undo(cur - pos); else ed.redo(pos - cur);
     if ((back as HTMLButtonElement).disabled) standIn().focus();
   }
 
-  arrow.onclick = () => (pop.hidden ? open(arrow) : close(true));
+  main.onclick = () => (pop.hidden ? open(main) : close(true));
+  // the two dialogs: this gives way first, so that closing them returns the focus to where it was opened from
+  pop.addEventListener('click', (e) => { if ((e.target as Element).closest('.hl-saving button, .hl-versions button')) close(true); }, true);
 
   // a right click, the Menu key or a long press on Undo and Redo
   for (const button of [undo, redo]) {
@@ -147,23 +191,28 @@ export function mountHistoryList(ed: Editor, settle: () => void): HistoryList {
   pop.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey) return;          // undo, redo and save work with the list open
     e.stopPropagation();                         // the arrows are the list's, not the camera's
+    if (e.key === 'Escape') { e.preventDefault(); return close(true); }
+    if (e.key === 'Tab') {                       // through the parts, and past the last one to what follows the button it came from
+      const stops = [...pop.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.tabIndex >= 0 && b.offsetParent !== null);
+      if (!stops.length || document.activeElement === stops.at(e.shiftKey ? 0 : -1) || (e.shiftKey && document.activeElement === pop)) close(true);
+      return;
+    }
+    if (!list.contains(document.activeElement)) return;
     const all = items(), i = all.indexOf(document.activeElement as HTMLButtonElement);
     const to = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1
       : e.key === 'PageDown' ? i + 8 : e.key === 'PageUp' ? i - 8 : null;
     if (to !== null) { e.preventDefault(); focusRow(all[Math.max(0, Math.min(all.length - 1, to))]); }
-    else if (e.key === 'Escape') { e.preventDefault(); close(true); }
-    else if (e.key === 'Tab') close(true);       // and on to what follows the button it came from
   });
   document.addEventListener('pointerdown', (e) => {
-    if (!pop.hidden && ![pop, arrow, undo, redo].some((o) => o.contains(e.target as Node))) close(false);
+    if (!pop.hidden && ![pop, main, undo, redo].some((o) => o.contains(e.target as Node))) close(false);
   }, true);
   window.addEventListener('resize', () => close());
 
-  const enable = () => { arrow.disabled = !ed.history.canUndo && !ed.history.canRedo; };
+  const enable = () => { main.disabled = !ed.doc; };
   ed.on((what) => {
     enable();
     if (pop.hidden) return;
-    if (ed.session !== session || !ed.doc || arrow.disabled) close();
+    if (ed.session !== opened || !ed.doc) close();
     else if (what === 'doc' || what === 'status') render();
   });
   enable();

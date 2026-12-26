@@ -1,41 +1,15 @@
 // What floats over the plan on a phone (#577). The option bar is one row: what does not fit is behind a button
-// at its end. The display buttons are behind one button in the view's top corner. touch.css shows both only on
-// a small touch screen; elsewhere their buttons are not shown and nothing changes.
+// at its end. touch.css shows it only on a small touch screen; elsewhere it is not shown and nothing changes.
+// The view's own buttons are Show and Studies there, the rest at the foot of Show (show-list.ts, #755).
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
-import { SHORT_TOUCH } from './panel-layout.ts';
 import { installToolRow } from './tool-row.ts';
 
 const svg = (d: string) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 
 export function installPhoneControls(ed: Editor, view: HTMLElement): void {
-  displayToggle(view);
   barMore(ed, view);
   installToolRow(document.querySelector<HTMLElement>('#tools')!);
-}
-
-function displayToggle(view: HTMLElement): void {
-  const options = view.querySelector<HTMLElement>('#display-options')!;
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.id = 'display-toggle';
-  b.className = 'float';
-  b.innerHTML = svg('M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6');
-  b.title = t('View options');
-  b.setAttribute('aria-label', t('View options'));
-  b.setAttribute('aria-controls', 'display-options');
-  options.before(b);
-  const open = () => options.classList.contains('open');
-  const show = (on: boolean) => {
-    options.classList.toggle('open', on);
-    b.setAttribute('aria-expanded', String(on));
-  };
-  show(false);
-  b.onclick = () => show(!open());
-  matchMedia(SHORT_TOUCH).addEventListener('change', () => show(false));     // turned (#627)
-  // a press on the drawing or elsewhere closes it; its own switches do not
-  document.addEventListener('pointerdown', (e) => { if (open() && !options.contains(e.target as Node) && !b.contains(e.target as Node)) show(false); }, true);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open()) { e.preventDefault(); e.stopPropagation(); show(false); b.focus(); } }, true);
 }
 
 function barMore(ed: Editor, view: HTMLElement): void {

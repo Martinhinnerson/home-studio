@@ -85,7 +85,11 @@ const fits = async (page: Page) => {
 
 try {
   const page = await open(1440, 900);
-  assert.ok(await page.isDisabled('#undo-list-button'), 'nothing to list in a newly opened house');
+  await openList(page);
+  assert.equal(await page.isVisible('#undo-list ol'), false, 'nothing to list in a newly opened house');
+  assert.equal(await page.textContent('#undo-list .hl-session .hl-note'), 'Nothing has been changed since the house was opened.');
+  await page.keyboard.press('Escape');
+  assert.equal(await focused(page), 'undo-list-button');
   const texts = [await text(page)];
   for (const [i, change] of EDITS.entries()) {
     await edit(page, change);
@@ -149,7 +153,9 @@ try {
   await ready(page);
   assert.equal(await page.evaluate(() => (window as any).studio.ed.selection), null);
   assert.ok(await page.isDisabled('#undo'));
-  assert.ok(await page.isEnabled('#undo-list-button'), 'the undone steps are still there');
+  await openList(page);
+  assert.equal((await rows(page)).filter((r) => r.cls === 'undone').length, 5, 'the undone steps are still there');
+  await page.keyboard.press('Escape');
 
   // --- by keyboard --------------------------------------------------------------------------------------------
   const camera = () => page.evaluate(() => JSON.stringify((window as any).studio.vp.controls.target.toArray()));
@@ -216,7 +222,7 @@ try {
   for (let i = 0; i < 14; i++) await edit(phone, `d.set(['floors', 0, 'furniture', 0, 'at'], [${2 + (i + 1) * 0.1}, 2])`);
   await edit(phone, EDITS[1]!);
   await shot(phone, 'toolbar-390-sv');
-  // 40 px buttons leave no room for the arrow (#219): a finger held on Undo opens the list, and takes nothing back
+  // no room for History beside 40 px buttons (#219; it is in the File menu, #757): a finger held on Undo opens it too, and takes nothing back
   assert.equal(await phone.locator('#undo-list-button').isVisible(), false);
   const cdp = await phone.context().newCDPSession(phone);
   const hold = async () => {

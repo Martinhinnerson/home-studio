@@ -9,6 +9,7 @@ import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, serveEditor } from './guard.ts';
+import { pressInShow } from './show-open.ts';
 
 const shots = process.env.STAIRWELL_SHOTS ?? await mkdtemp(join(tmpdir(), 'stairwell-shots-'));
 await mkdir(shots, { recursive: true });
@@ -76,12 +77,12 @@ try {
   assert.equal(lower.visible, true, 'the part below the cut shows in the floor view');
   assert.equal(upperPart.visible, false, 'the part above the cut is hidden in the floor view, as the walls\' are');
   await page.screenshot({ path: join(shots, '1-villa-ground-cut.png') });
-  await page.click('#whole');
+  await pressInShow(page, '#whole');
   await page.waitForTimeout(500);
   st = await objects('Stairs 1');
   assert.equal(st.find((o) => o.name === 'Stairs 1 upper')!.visible, true, 'whole walls show the whole stair');
   await page.screenshot({ path: join(shots, '2-villa-ground-whole.png') });
-  await page.click('#whole');                                    // back to cut
+  await pressInShow(page, '#whole');                                    // back to cut
   await page.click('#floors [data-site]');                       // the Site level shows the whole house
   await page.waitForTimeout(500);
   st = await objects('Stairs 1');
@@ -146,7 +147,7 @@ try {
     assert((await objects('Stairwell railing')).length >= 1, 'the three-storey house\'s upper floor has the balustrade');
     await open('rebuild', 'view=floor&floor=ground');
     assert((await objects('Stairwell railing')).length >= 1, 'and its ground floor, round the basement stair');
-    await page.click('#site');                                   // surroundings off: the floors below stand whole, with their stairs
+    await pressInShow(page, '#site');                                   // surroundings off: the floors below stand whole, with their stairs
     const parts = await objects('Stairs');
     assert(parts.filter((o) => /upper$/.test(o.name)).every((o) => !o.visible), 'the ground floor\'s stair parts above the cut are hidden');
     console.log('three-storey house: stair hall cut at the view height, wells with balustrades');

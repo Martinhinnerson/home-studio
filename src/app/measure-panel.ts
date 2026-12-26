@@ -108,7 +108,7 @@ export function openMeasurePanel(ed: Editor, commit: () => boolean): void {
 
   const opener = document.activeElement as HTMLElement | null;
   const body = h('div', { class: 'measure-body' });
-  const close = () => { root?.remove(); root = null; ed.off(onEdit); if (opener?.isConnected) opener.focus(); };
+  const close = () => { root?.remove(); root = null; ed.off(onEdit); (opener?.getClientRects().length ? opener : document.querySelector<HTMLElement>('#panel-tabs [data-tab=house]'))?.focus(); };      // the thing measured may have taken the panel
   root = h('section', { id: 'measure-panel', 'aria-label': t('Measuring session') },
     h('header', {}, h('h2', {}, t('Measuring session')), button('×', 'close', close, { 'aria-label': t('Close'), class: 'measure-close' })), body);
   // the editor's one-key shortcuts and its own copy and paste stay out

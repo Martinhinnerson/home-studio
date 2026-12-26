@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { copyFileSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { chromium, serveEditor } from './guard.ts';
+import { pressInShow } from './show-open.ts';
 
 const shots = process.env.SLAB_SHOTS ?? join(tmpdir(), 'base-slab-shots');
 mkdirSync(shots, { recursive: true });
@@ -43,7 +44,7 @@ try {
   };
   await look('basement', 'basement-floor-view.png', 6.5, 1.5);
   await look('ground', 'ground-well-open.png', 4, 3);
-  await page.click('#whole');
+  await pressInShow(page, '#whole');
   await look('basement', 'basement-whole.png', 6.5, 1.5);
   assert.deepEqual(errors, []);
   console.log('base-slab: ok, screenshots in', shots);

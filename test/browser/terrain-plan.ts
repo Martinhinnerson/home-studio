@@ -2,6 +2,7 @@
 // cursor, and the relief toggle in the Show menu. Run with bun test/browser/terrain-plan.ts (installed Chrome or CHROME_PATH).
 // Screenshots: TERRAIN_PLAN_SHOTS=<dir>.
 import { chromium, serveEditor } from './guard.ts';
+import { toggleLayers } from './show-open.ts';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
@@ -69,7 +70,7 @@ try {
     assert.ok(pad && Math.abs(num(pad)) < 0.02, 'the pad is level');
 
     // the Show menu: the Terrain section, relief on and off, contours off
-    await p.click('#plan-layers summary');
+    await toggleLayers(p);
     assert.ok(await p.locator('#show-terrain').isVisible());
     await p.check('#terrain-relief');
     assert.ok(await n('[data-terrain-relief]') === 1, 'relief on');

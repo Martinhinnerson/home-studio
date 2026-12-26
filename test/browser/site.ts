@@ -30,7 +30,7 @@ try {
 
     // Site is the last entry of the floor switcher
     const names = await p.locator('#floors button').allTextContents();
-    assert.equal(names[names.length - 1], 'Site');
+    assert.equal(names[names.length - 1], 'Whole plot');
     assert.ok(await p.locator('#tools [data-tool=walls]').isVisible());
     assert.ok(!(await p.locator('#tools [data-tool=paths]').isVisible()));
     await p.click('#floors [data-site]');

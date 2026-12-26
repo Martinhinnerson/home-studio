@@ -101,12 +101,22 @@ const save = async (page: Page) => {
   await page.click('#save');
   await page.waitForFunction(() => !(window as any).studio.ed.dirty);
 };
-const versions = async (page: Page) => { await menu(page, '#menu-versions'); await page.waitForSelector('.versions-dialog .ver-body > *'); };
+const history = async (page: Page) => {
+  if (await page.isVisible('#undo-list-button')) await page.click('#undo-list-button');
+  else { await page.click('#file-button'); await page.click('#menu-history'); }       // a phone's bar has no room for it (#757)
+  await page.waitForFunction(() => !/^(Reading…|)$/.test(document.querySelector('.hl-versions .hl-note')!.textContent!)); };      // #757
+const versions = async (page: Page) => { await history(page); await page.click('#menu-versions'); await page.waitForSelector('.versions-dialog .ver-body > *'); };
 const rows = (page: Page) => page.$$eval('.ver-list button strong', (l) => l.map((x) => x.textContent));
 const rowCount = (page: Page, n: number) => page.waitForFunction((n) => document.querySelectorAll('.ver-list button').length === n, n);
 const close = async (page: Page) => { await page.click('.versions-dialog header button'); await page.waitForSelector('.versions-dialog', { state: 'detached' }); };
 const why = async (page: Page, re: RegExp) => {
-  await versions(page);
+  // History says so itself and offers nothing; from Search the dialog says the same
+  await history(page);
+  assert.match((await page.textContent('.hl-versions .hl-note'))!, re);
+  assert.equal(await page.isVisible('#menu-versions'), false);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => document.getElementById('menu-versions')!.click());
+  await page.waitForSelector('.versions-dialog .ver-body > *');
   assert.match((await page.textContent('.ver-why'))!, re);
   assert.equal(await page.$('.ver-save'), null);
   await close(page);

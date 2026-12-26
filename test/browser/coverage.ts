@@ -1,5 +1,5 @@
-// #392: sensor coverage on the plan. The switch is off by default, shows the overlay and per-room percent with
-// the Devices tool or a sensor selected, stays in the browser and never in the house file; the Properties panel
+// #392: sensor coverage on the plan. The switch (Studies, #756; it was the Devices tool's) is off by
+// default, shows the overlay and per-room percent on a floor in Plan, stays in the browser and never in the house file; the Properties panel
 // sets field of view, range and direction of a motion sensor and a camera.
 // Run with bun test/browser/coverage.ts. Screenshots: COVERAGE_SHOTS.
 import { strict as assert } from 'node:assert';
@@ -59,18 +59,28 @@ try {
     await page.mouse.click(p.x, p.y);
   };
   const overlay = () => page.evaluate(() => (window as any).studio.ed.overlay.layers.has('coverage') as boolean);
+  /** Something with the Studies list open; it is closed again. */
+  const inList = async <T>(act: () => Promise<T>): Promise<T> => {
+    if (await page.locator('#studies-list').isHidden()) await page.locator('#studies-button').click();
+    const out = await act();
+    if (await page.locator('#studies-list').isVisible()) await page.locator('#studies-button').click();
+    return out;
+  };
+  const press = (id: string) => inList(() => page.locator(`#studies-list [data-study=${id}]`).click());
+  const isOn = (id: string) => inList(() => page.locator(`#studies-list [data-study=${id}]`).getAttribute('aria-pressed'));
   const before = await text();
 
   // off by default
   await page.keyboard.press('b');
-  const box = page.locator('#tool-options [data-coverage-toggle]');
-  await box.waitFor();
-  assert.equal(await box.isChecked(), false);
+  await page.locator('#tool-options [aria-label="Device category"]').waitFor();
+  assert.equal(await page.locator('#tool-options input[type=checkbox]').count(), 0, 'the Devices tool places; what is shown is in Studies');
   assert.equal(await card.isVisible(), false);
   assert.equal(await overlay(), false);
 
-  await box.check();
+  assert.equal(await isOn('coverage'), 'false');
+  await press('coverage');
   await card.waitFor({ state: 'visible' });
+  assert.equal(await isOn('coverage'), 'true');
   await page.waitForFunction(() => (window as any).studio.ed.overlay.layers.has('coverage'));
   assert.equal(await card.getAttribute('data-sensors'), '2');
   const living = await pct('living'), study = await pct('study');
@@ -106,15 +116,23 @@ try {
   assert.deepEqual((await raw()).motion[0], { room: 'living', at: [0.3, 0.3], entity: 'binary_sensor.living_motion', fov: 30, range: 3.5, facing: 45, kind: 'mmwave' });
   assert((await text()).includes('# in the corner'));
 
-  // the camera, selected with the Select tool: coverage still shows
+  // with the Select tool, nothing or the camera selected: coverage still shows, and its Properties have the same switch
   await page.keyboard.press('v');
-  await page.waitForFunction(() => (window as any).studio.tools.select && !document.querySelector('#tool-options [data-coverage-toggle]'));
+  await page.waitForFunction(() => !document.querySelector('#tool-options [aria-label="Device category"]'));
   await page.evaluate(() => (window as any).studio.ed.select(null));
-  await card.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => (document.querySelector('.coverage-card') as HTMLElement).dataset.selected === '');
+  assert.equal(await card.isVisible(), true);
   await clickAt(8.6, 0.4);
   await page.locator('.coverage-fields #sensor-facing').waitFor();
   assert.equal(await page.locator('#sensor-type').count(), 0);
+  await page.waitForFunction(() => !!(document.querySelector('.coverage-card') as HTMLElement).dataset.selected);
+  const link = page.locator('.coverage-fields [data-coverage-toggle]');
+  await link.uncheck();
+  await card.waitFor({ state: 'hidden' });
+  assert.equal(await isOn('coverage'), 'false');
+  await link.check();
   await card.waitFor({ state: 'visible' });
+  assert.equal(await isOn('coverage'), 'true');
   await page.locator('#sensor-facing').fill('135');
   await page.locator('#sensor-facing').press('Enter');
   await ready();
@@ -140,15 +158,14 @@ try {
   // the choice is remembered in this browser
   await page.evaluate(() => (window as any).studio.ed.drafts.flush());
   await open();
-  await page.keyboard.press('b');
   await card.waitFor({ state: 'visible' });
-  assert.equal(await box.isChecked(), true);
+  assert.equal(await isOn('coverage'), 'true');
   await card.getByRole('button', { name: 'Hide coverage' }).click();
   await card.waitFor({ state: 'hidden' });
-  assert.equal(await box.isChecked(), false);
+  assert.equal(await isOn('coverage'), 'false');
   assert.equal(await overlay(), false);
 
-  await box.check();
+  await press('coverage');
   await page.setViewportSize({ width: 375, height: 740 });
   await card.waitFor({ state: 'visible' });
   await page.keyboard.press('Home');

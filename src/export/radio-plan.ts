@@ -6,7 +6,7 @@ import type { FloorSignal, RadioNode, TechReport } from '../core/radio.ts';
 
 const f2 = (n: number) => String(Math.round(n * 1000) / 1000);
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-const TECH_NAME: Record<string, string> = { wifi24: 'Wi-Fi 2.4 GHz', wifi5: 'Wi-Fi 5 GHz', wifi6e: 'Wi-Fi 6 GHz', zigbee: 'Zigbee', thread: 'Thread' };
+export const TECH_NAME: Record<string, string> = { wifi24: 'Wi-Fi 2.4 GHz', wifi5: 'Wi-Fi 5 GHz', wifi6e: 'Wi-Fi 6 GHz', zigbee: 'Zigbee', thread: 'Thread' };
 
 /** The colour for a level: red well under the weak line, yellow at it, green well over it. */
 export function signalColour(dbm: number, weak: number): string {

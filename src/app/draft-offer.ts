@@ -5,7 +5,7 @@ import { h } from './panel.ts';
 import { draftFor } from './draft-match.ts';
 import type { Editor } from './editor.ts';
 import { autosave, type Autosave, type Source } from './files.ts';
-import { t } from './i18n.ts';
+import { lang, t } from './i18n.ts';
 import { showStorageProblem } from './storage-problem.ts';
 
 export function mountDraftOffer(ed: Editor, host: HTMLElement, restore: (a: Autosave) => void) {
@@ -34,7 +34,7 @@ export function mountDraftOffer(ed: Editor, host: HTMLElement, restore: (a: Auto
     offered = found;
     const yes = h('button', { type: 'button', class: 'primary' }, t('Restore'));
     const no = h('button', { type: 'button' }, t('Ignore'));
-    const time = new Date(found.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    const time = new Date(found.time).toLocaleString(lang === 'sv' ? 'sv' : [], { dateStyle: 'medium', timeStyle: 'short' });
     card = h('div', { id: 'draft-offer', role: 'region', 'aria-labelledby': 'draft-offer-title' },
       h('div', {}, h('strong', { id: 'draft-offer-title' }, t('Unsaved changes found')),
       h('p', { role: 'status' }, found.kept ? t('Changes from {time} were never saved. If you ignore them, they stay under Unsaved drafts.', { time })

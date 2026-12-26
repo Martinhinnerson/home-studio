@@ -123,7 +123,7 @@ function banner(ed: Editor, place: HTMLElement): void {
 
 /** What uses the house itself is done with the present on screen. Save and Save as take it without leaving; Export for
  *  other programs takes what is shown, and says so (#716). */
-const USES_HOUSE = '#file-menu button:not(#menu-save):not(#save-as):not(#export-model), .ha-publish, .ha-versions, #export-drawing, #new-house';
+const USES_HOUSE = '#file-menu button:not(#menu-save):not(#save-as):not(#export-model):not(#menu-history), #menu-alternatives, #menu-renovation, #menu-measure, #menu-wishes, #menu-assets, #undo-list :is(.hl-saving, .hl-versions) button, .ha-publish, .ha-versions, #export-drawing, #new-house';
 
 export function mountDesigns(ed: Editor, place: HTMLElement, h_: DesignsHost): void {
   host = h_;

@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, type Page } from './guard.ts';
+import { openShow } from './show-open.ts';
 
 deadline(240000);
 const house = mkdtempSync(join(tmpdir(), 'hs-tour-'));
@@ -85,7 +86,7 @@ try {
   await page.keyboard.press('q');
   const taken = await state(page);
   assert(!taken.filming && taken.site, 'left where the film was');
-  assert.equal(await page.evaluate(() => document.querySelector('#floors .on')?.textContent?.trim().toLowerCase()), 'site', 'the floor buttons follow');
+  assert.equal(await page.evaluate(() => document.querySelector('#floors .on')?.textContent?.trim().toLowerCase()), 'whole plot', 'the floor buttons follow');
   await page.click('#floors button:has-text("main")');
   await page.click('#views-button');
 
@@ -162,6 +163,8 @@ try {
   await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
   await shot(page, 'panel-dark');
   await page.setViewportSize({ width: 375, height: 740 });
+  await openShow(page);                                      // Views is at the foot of Show there (#755)
+  await page.locator('#show-foot #views-button').click();
   const box = await page.locator('#views-menu').boundingBox();
   assert(box && box.x >= 0 && box.x + box.width <= 375 && box.y >= 0, JSON.stringify(box));
   await page.locator('#film-record').scrollIntoViewIfNeeded();

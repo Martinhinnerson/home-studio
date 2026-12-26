@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { chromium } from './guard.ts';
+import { pressInShow } from './show-open.ts';
 import { serveEditor } from '../../src/app/server.ts';
 
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
@@ -18,11 +19,10 @@ try {
     await ready();
     const yaml = () => page.evaluate(() => (window as any).studio.ed.doc.toString());
     const before = await yaml();
-    const drawing = page.locator('#drawing');
     const paper = page.locator('#plan-paper');
     await paper.waitFor({ state: 'visible' });
     assert.match(await paper.locator('[data-room-index]').first().getAttribute('fill') ?? '', /^#[0-9a-f]{6}$/i);
-    await drawing.click();
+    await pressInShow(page, '#drawing');
     await paper.waitFor({ state: 'hidden' });
     assert(await page.evaluate(() => {
       let found = false;
@@ -33,7 +33,7 @@ try {
       });
       return found;
     }));
-    await drawing.click();
+    await pressInShow(page, '#drawing');
     await paper.waitFor({ state: 'visible' });
     assert.equal(await yaml(), before);
     await page.close();

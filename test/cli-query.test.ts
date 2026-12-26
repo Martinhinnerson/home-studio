@@ -1,7 +1,9 @@
-import { expect, test } from 'bun:test';
+import { expect, test, setDefaultTimeout } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+
+setDefaultTimeout(120_000);   // heavy under the parallel landing run (#760); a test's own limit still wins
 
 const fixture = join(import.meta.dir, 'fixtures/query/house.yaml');
 const cmd = join(import.meta.dir, '../src/cli/main.ts');

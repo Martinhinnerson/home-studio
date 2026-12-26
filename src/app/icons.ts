@@ -15,6 +15,7 @@ const PATHS: Record<string, string> = {
   'in-walls': '<path d="M3 4h18v16H3z"/><path d="M8 20v-6h7v-2.5"/><circle cx="15" cy="8.5" r="3"/>',
   section: '<path d="M3 13h4m2 0h1m2 0h2m2 0h1m2 0h2"/><path d="M4 13V5m16 8V5M2 8l2-3 2 3m12 0 2-3 2 3"/>',
   ruler: '<path d="M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2"/>',
+  history: '<path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5L4 9M4 4.5V9h4.5M12 8v4.5l3 1.8"/>',
   undo: '<path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2"/>',
   redo: '<path d="M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2"/>',
   down: '<path d="M7 10l5 5 5-5"/>',
@@ -69,6 +70,15 @@ const PATHS: Record<string, string> = {
   'mirror-y': '<path d="M3 12h3M10 12h4M18 12h3M7 9l10-6v6zM7 15l10 6v-6z"/>',
   arrange: '<path d="M4 3v18M7 5h13v5H7zM7 14h8v5H7z"/>',
   pencil: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
+  // Studies (#756)
+  studies: '<path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>',
+  speaker: '<path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/>',
+  rain: '<path d="M7 14a4 4 0 010-8 5.5 5.5 0 0110.5 1.5A3.3 3.3 0 0117 14zM8 17l-1 3M12.5 17l-1 3M17 17l-1 3"/>',
+  heat: '<path d="M10 14.5V5a2 2 0 014 0v9.5a4 4 0 11-4 0zM12 9v7M17 6h3M17 10h3"/>',
+  wifi: '<path d="M3 9.5a13 13 0 0118 0M6 13a8.5 8.5 0 0112 0M9 16.3a4.3 4.3 0 016 0M12 20h.01"/>',
+  earth: '<path d="M3 20h18M4 16l5-5 4 3 7-8M15 6h5v5"/>',
+  check: '<path d="M4 12l5 5L20 6"/>',
   camera: '<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/>',
 };
 

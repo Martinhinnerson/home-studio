@@ -87,7 +87,7 @@ export function borrowView(host: ViewsHost) {
       level(before);
       if (shown.site) { if (!vp.site) host.setSite(); }
       else if (shown.site !== vp.site || shown.floor !== vp.floor) host.setFloor(shown.floor);
-      if (shown.whole !== vp.wholeWalls) document.querySelector<HTMLButtonElement>('#whole')!.click();
+      if (shown.whole !== vp.wholeWalls) host.setWholeWalls(shown.whole);
       moveCamera(vp, camera, null);
     },
   };

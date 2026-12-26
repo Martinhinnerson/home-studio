@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, serveEditor } from './guard.ts';
+import { closeShow, openShow } from './show-open.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'hs-polish-'));
 const fixture = readFileSync(join(import.meta.dir, '../fixtures/editor/house.yaml'), 'utf8');
@@ -20,6 +21,7 @@ try {
 
   // --- the display buttons ------------------------------------------------------------------------------------------
   const tip = page.locator('#display-tip');
+  await openShow(page);
   const grid = await page.getAttribute('#grid-visible', 'title');
   await page.locator('#grid-visible').hover();
   assert.equal(await tip.locator('b').textContent(), 'Grid');
@@ -31,9 +33,11 @@ try {
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
   await tip.waitFor();
-  assert.equal(await tip.locator('b').textContent(), 'Drawing', 'on keyboard focus too');
+  assert.equal(await tip.locator('b').textContent(), 'Drawn plan', 'on keyboard focus too');
   await page.keyboard.press('Escape');
   await tip.waitFor({ state: 'hidden' });
+
+  await closeShow(page);
 
   // --- the example is said once ------------------------------------------------------------------------------------
   assert.ok(await page.locator('#house-name .source').isVisible());

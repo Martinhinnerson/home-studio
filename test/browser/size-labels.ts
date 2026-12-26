@@ -151,7 +151,7 @@ try {
     const said = await texts(page);
     assert.ok(said.length === 2 && said.every((t) => t.startsWith('≈ ')), `${lamp}: ${said}`);
   }
-  await page.locator('#floors button', { hasText: 'Site' }).click();
+  await page.locator('#floors button', { hasText: 'Whole plot' }).click();
   await page.waitForFunction(() => (window as any).studio.vp.site && (window as any).studio.ed.ready);
   await select(page, 'bush');
   assert.ok((await texts(page)).length >= 1 && (await texts(page)).every((t) => t.startsWith('≈ ')), `bush: ${await texts(page)}`);

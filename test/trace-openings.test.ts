@@ -1,6 +1,6 @@
 // #612: doors, windows and passages in the gaps of a traced plan. Made-up plans in several drawing styles
 // (test/fixtures/trace/) with the openings found, missed and wrongly suggested counted.
-import { afterAll, expect, test } from 'bun:test';
+import { afterAll, expect, test, setDefaultTimeout } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +17,8 @@ import { lookAtGap, type InkGrid } from '../src/core/trace-openings.ts';
 import { traceSuggestions } from '../src/core/trace-suggest.ts';
 import { draw, png, type Draw } from './fixtures/trace/draw.ts';
 import { compareOpenings, openingPlan, type OpeningCount } from './fixtures/trace/openings.ts';
+
+setDefaultTimeout(120_000);   // heavy under the parallel landing run (#760); a test's own limit still wins
 
 // a few styles in the everyday run; all of them, with the table printed: TRACE_TALLY=1 bun test --timeout 600000 test/trace-openings.test.ts
 const FULL = !!process.env.TRACE_TALLY;

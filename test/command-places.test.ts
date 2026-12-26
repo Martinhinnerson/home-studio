@@ -9,11 +9,13 @@ const at = (id: string, group = '') => placeOf({ id, group });
 
 test('a row says where the thing is today; the id wins over the part before its colon, and that over the group', () => {
   expect(at('tool:walls', 'Tools')).toEqual({ kind: 'draw', home: 'Tools' });
-  expect(at('light-levels', 'View')).toEqual({ kind: 'study', home: 'Devices tool' });
+  expect(at('light-levels', 'View')).toEqual({ kind: 'study', home: 'Studies' });
   expect(at('export-drawing', 'File')).toEqual({ kind: 'file', home: 'File ▸ Export' });
-  expect(at('label:room-labels', 'Layers')).toEqual({ kind: 'see', home: 'Layers' });
-  expect(at('label:terrain-runoff', 'Layers')).toEqual({ kind: 'study', home: 'Layers' });
-  expect(at('whole', 'View')).toEqual({ kind: 'see', home: 'Right edge of the drawing' });
+  expect(at('label:room-labels', 'Layers')).toEqual({ kind: 'see', home: 'Show ▸ Layers' });
+  expect(at('label:terrain-runoff', 'View')).toEqual({ kind: 'study', home: 'Studies' });
+  expect(at('whole', 'View')).toEqual({ kind: 'see', home: 'Show' });
+  for (const id of ['realistic', 'around-ground:osm', 'map', 'xray', 'grid', 'drawing', 'sun-date', 'walls-hidden']) expect([id, at(id, 'View').home]).toEqual([id, 'Show']);
+  expect(at('walk', 'View').home).toBe('Right edge of the drawing');
 });
 
 test('a new command without a line in the table still has a place, from its group', () => {

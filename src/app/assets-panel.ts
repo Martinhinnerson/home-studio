@@ -1,4 +1,4 @@
-// The assets dialog (File > Assets…, #350): what the house refers to and what it costs, plus a bulk relink with a preview.
+// The assets dialog (House tab, Files the house uses…, #350): what the house refers to and what it costs, plus a bulk relink with a preview.
 // The numbers come from io/asset-inventory.ts (shared with the `assets` and `relink` commands). Applying a relink is
 // one undo step; Cancel, a failed check or an unreadable preview change nothing.
 import { parse } from 'yaml';
@@ -44,10 +44,10 @@ export function applyPlan(ed: Editor, plan: RelinkPlan): string | null {
 
 export async function showAssets(ed: Editor): Promise<void> {
   const dialog = el('dialog', { className: 'sheet-dialog assets' });
-  dialog.setAttribute('aria-label', t('Assets'));
+  dialog.setAttribute('aria-label', t('Files the house uses'));
   const close = el('button', { textContent: t('Close'), onclick: () => dialog.close() });
   const body = el('div', { className: 'assets-body' }, t('Reading files…'));
-  dialog.append(el('header', {}, el('strong', {}, t('Assets')), close), body);
+  dialog.append(el('header', {}, el('strong', {}, t('Files the house uses')), close), body);
   dialog.onkeydown = (e) => e.stopPropagation();
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);

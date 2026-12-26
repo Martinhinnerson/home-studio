@@ -104,7 +104,7 @@ try {
   await page.waitForSelector('.drawing-set-dialog', { state: 'detached' });
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['sections'], [{ id: 'a', from: [-1, 2], to: [7, 2] }])));
   await openDialog(page);
-  assert.equal(await page.getByLabel(/^Sections/).isChecked(), true);
+  assert.equal(await page.locator('.drawing-set-dialog').getByLabel(/^Sections/).isChecked(), true);
   assert.equal((await exportPdf(page)).pages, 3);
   await page.evaluate(() => (window as any).studio.ed.undo());
 

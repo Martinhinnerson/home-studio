@@ -222,7 +222,7 @@ export function mountCanvasKeys(ed: Editor, deps: CanvasKeys): { label: () => vo
   return {
     label() {
       const vp = ed.vp;
-      const where = vp.site ? t('Site') : vp.roof ? t('Roof') : String(vp.floors[vp.floor]?.name ?? '');
+      const where = vp.site ? t('Whole plot') : vp.roof ? t('Roof') : String(vp.floors[vp.floor]?.name ?? '');
       const label = ed.doc ? t('House drawing: {where}, {view}. Tab steps through the things in it.', { where, view: vp.mode === 'plan' ? t('Plan') : '3D' }) : t('House drawing');
       if (canvas.getAttribute('aria-label') !== label) canvas.setAttribute('aria-label', label);
     },

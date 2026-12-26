@@ -1,5 +1,5 @@
-// How X-ray (#337, xray.ts) is held: the key (shortcuts.ts, `xray`), or the button by the view controls.
-// A finger or the mouse holds the button; Enter on it, a screen reader or the command box toggles it.
+// How X-ray (#337, xray.ts) is held: the key (shortcuts.ts, `xray`), or its row in the Show list (#755).
+// A finger or the mouse can hold the row; a short press, Enter, a screen reader or the command box toggles it.
 // Everything lets go on key or pointer release, lost focus, a cancelled pointer and Escape; the viewport
 // lets go itself when the view or floor changes.
 
@@ -7,6 +7,9 @@ import { combosOf } from './shortcuts.ts';
 import type { Viewport } from './viewport.ts';
 import { matches } from './keymap.ts';
 import { Sources } from './xray.ts';
+
+/** A longer press only looks through while it lasts (ms). */
+const HOLD = 350;
 
 export interface XRayHost {
   vp: Viewport;
@@ -27,7 +30,6 @@ export function mountXray({ vp, button, usable, busy }: XRayHost): () => void {
   const release = () => { if (held.on || vp.xray.on) { held.clear(); sync(); } };
   vp.xray.onChange = () => {
     if (!vp.xray.on) held.clear();
-    button.hidden = vp.mode === 'plan';
     button.classList.toggle('on', vp.xray.on);
     button.setAttribute('aria-pressed', String(vp.xray.on));
   };
@@ -60,10 +62,11 @@ export function mountXray({ vp, button, usable, busy }: XRayHost): () => void {
   window.addEventListener('pointercancel', release, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
 
-  let pressed = false;                        // a click that follows a press is that press, not a toggle
+  let pressed = 0, was = false;               // when the press began, and whether it was on then
   button.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    pressed = true;
+    pressed = performance.now();
+    was = vp.xray.on;
     try { button.setPointerCapture(e.pointerId); } catch { /* the pointer is gone */ }
     held.pointer = e.pointerId;
     sync();
@@ -77,10 +80,10 @@ export function mountXray({ vp, button, usable, busy }: XRayHost): () => void {
   button.addEventListener('lostpointercapture', up);
   button.addEventListener('contextmenu', (e) => e.preventDefault());         // a long press
   button.addEventListener('click', (e) => {
-    const press = pressed && e.detail !== 0;
-    pressed = false;
-    if (press) return;
-    held.latched = !held.latched && !vp.xray.on;
+    const press = pressed && e.detail !== 0 ? performance.now() - pressed : null;
+    pressed = 0;
+    if (press !== null && press > HOLD) return;                              // that was a look through, not a toggle
+    held.latched = press !== null ? !was : !held.latched && !vp.xray.on;
     if (!held.latched) held.clear();
     sync();
   });

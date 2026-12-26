@@ -24,7 +24,7 @@ const SHOTS: { files: string[]; house: string; view: string; act?: (page: Page) 
   { files: ['site/images/bungalow-plan.jpg', 'docs/images/editor-plan.jpg'], house: 'bungalow', view: 'plan' },
   { files: ['site/images/bungalow-render.jpg'], house: 'bungalow', view: 'floor', act: (p) => render(p, 'Ground floor') },
   { files: ['site/images/small-villa-render.jpg', 'docs/images/render.jpg'], house: 'small-villa', view: 'floor', act: (p) => render(p) },
-  { files: ['site/images/hillside-site.jpg'], house: 'hillside-house', view: 'floor', act: async (p) => { await p.locator('#floors').getByText('Site', { exact: true }).click(); await ready(p); for (let i = 0; i < 3; i++) await p.locator('#zoom-in').click(); } },
+  { files: ['site/images/hillside-site.jpg'], house: 'hillside-house', view: 'floor', act: async (p) => { await p.locator('#floors').getByText('Whole plot', { exact: true }).click(); await ready(p); for (let i = 0; i < 3; i++) await p.locator('#zoom-in').click(); } },
 ];
 
 const browser = await chromium.launch();

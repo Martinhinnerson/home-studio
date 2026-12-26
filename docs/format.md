@@ -741,11 +741,12 @@ floors:
 - **A neighbour below**: on the lowest floor of a building with `below: closed` (a flat over someone else's flat) the floor that would be on the ground borders a heated neighbour and is counted as no loss. The text lists `floor to a heated neighbour` with 0 W per room and a sentence under the total; `--json` has `rooms[].neighbourFloor` (m²) and `neighbourFloor: {area, note}`. Without either key the numbers are as before.
 - **Unheated rooms**: `heat.rooms.<room>.heated: false`; a room named garage, carport or shed (förråd, vedbod, uthus) is assumed unheated unless it says `heated: true`.
 - **Left out on purpose**: thermal bridges, roof windows and dormer fronts apart from the slope, sloping ground, solar and internal gains.
+- **In the editor**: Studies ▸ Heat loss per room.
 - **The command**: `heatloss <house> [--room R] [--outdoor T] [--indoor T] [--ach N] [--history f.json] [--json]` prints W, W/m² and each element's share per room, the whole house's W, W/m² and W/K, and what was assumed. `--outdoor 0F` takes °F; `--display-units ft` shows °F and W/ft². `--history` compares with a JSON file of samples `[{t, outdoor, rooms: {room or temperature sensor: °C}, power?}]` (`power`: the heating's W): the modelled loss for those temperatures and, with power, measured ÷ modelled energy and a least-squares fit (slope, r²). It reads the file only and never contacts Home Assistant.
 
 ### Radio coverage
 
-`home-studio coverage <house> --tech wifi|wifi24|wifi5|wifi6e|zigbee|thread|radio` estimates Wi-Fi, Zigbee and Thread signal through walls (#589). Everything is optional: without it each wall gets a default by inner/outer, marked assumed.
+`home-studio coverage <house> --tech wifi|wifi24|wifi5|wifi6e|zigbee|thread|radio` estimates Wi-Fi, Zigbee and Thread signal through walls (#589); in the editor it is Studies ▸ Wi-Fi, Zigbee and Thread reach. Everything is optional: without it each wall gets a default by inner/outer, marked assumed.
 
 ```yaml
 radio:

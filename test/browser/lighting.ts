@@ -59,17 +59,26 @@ try {
   const overlay = () => page.evaluate(() => (window as any).studio.ed.overlay.layers.has('lighting') as boolean);
   const avgAbove = (room: string, over: number) => page.waitForFunction(([room, over]) =>
     Number(document.querySelector(`.light-card tr[data-room=${room}] td.avg`)?.firstChild?.textContent) > (over as number), [room, over] as const);
+  /** Something with the Studies list open; it is closed again. */
+  const inList = async <T>(act: () => Promise<T>): Promise<T> => {
+    if (await page.locator('#studies-list').isHidden()) await page.locator('#studies-button').click();
+    const out = await act();
+    if (await page.locator('#studies-list').isVisible()) await page.locator('#studies-button').click();
+    return out;
+  };
+  const press = (id: string) => inList(() => page.locator(`#studies-list [data-study=${id}]`).click());
+  const isOn = (id: string) => inList(() => page.locator(`#studies-list [data-study=${id}]`).getAttribute('aria-pressed'));
   const before = await text();
 
   // off by default
   await page.keyboard.press('b');
-  const box = page.locator('#tool-options [data-light-toggle]');
-  await box.waitFor();
-  assert.equal(await box.isChecked(), false);
+  await page.locator('#tool-options [aria-label="Device category"]').waitFor();
+  assert.equal(await page.locator('#tool-options input[type=checkbox]').count(), 0, 'the Devices tool places; what is shown is in Studies');
   assert.equal(await card.isVisible(), false);
   assert.equal(await overlay(), false);
 
-  await box.check();
+  assert.equal(await isOn('light'), 'false');
+  await press('light');
   await card.waitFor({ state: 'visible' });
   await page.waitForFunction(() => (window as any).studio.ed.overlay.layers.has('lighting'));
   assert.equal(await card.getAttribute('data-lamps'), '1');
@@ -85,12 +94,11 @@ try {
   assert.equal(await page.evaluate(() => (window as any).studio.ed.history.canUndo), false);
 
   // the coverage overlay and this one do not show together
-  const coverage = page.locator('#tool-options [data-coverage-toggle]');
-  await coverage.check();
+  await press('coverage');
   await card.waitFor({ state: 'hidden' });
-  assert.equal(await box.isChecked(), false);
-  await box.check();
-  assert.equal(await coverage.isChecked(), false);
+  assert.deepEqual([await isOn('light'), await isOn('coverage')], ['false', 'true']);
+  await press('light');
+  assert.deepEqual([await isOn('light'), await isOn('coverage')], ['true', 'false']);
   await card.waitFor({ state: 'visible' });
 
   // a lamp's fields
@@ -170,15 +178,14 @@ try {
   // the choice is remembered in this browser
   await page.evaluate(() => (window as any).studio.ed.drafts.flush());
   await open();
-  await page.keyboard.press('b');
   await card.waitFor({ state: 'visible' });
-  assert.equal(await box.isChecked(), true);
+  assert.equal(await isOn('light'), 'true');
   await card.getByRole('button', { name: 'Hide light levels' }).click();
   await card.waitFor({ state: 'hidden' });
-  assert.equal(await box.isChecked(), false);
+  assert.equal(await isOn('light'), 'false');
   assert.equal(await overlay(), false);
 
-  await box.check();
+  await press('light');
   await page.setViewportSize({ width: 375, height: 740 });
   await card.waitFor({ state: 'visible' });
   await page.keyboard.press('Home');

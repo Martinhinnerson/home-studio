@@ -6,6 +6,7 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, track } from './guard.ts';
+import { toggleLayers } from './show-open.ts';
 
 deadline(180000);
 const dir = await mkdtemp(join(tmpdir(), 'runoff-'));
@@ -39,7 +40,7 @@ try {
   const text = () => page.evaluate(() => (window as any).studio.ed.doc.toString() as string);
   const overlay = () => page.evaluate(() => (window as any).studio.ed.overlay.layers.has('runoff') as boolean);
   const labels = () => page.locator('.labels .runoff-door, .labels .runoff-basin').allInnerTexts();
-  const layers = async () => { if (!(await box.isVisible())) await page.locator('#plan-layers summary').first().click(); };
+  const layers = async () => { if (!(await box.isVisible())) await toggleLayers(page); };
 
   await open();
   await site();
@@ -72,7 +73,7 @@ try {
 
   // frame the plot for the pictures; moving the view computes nothing anew
   const runs = await card.getAttribute('data-runs');
-  await page.locator('#plan-layers summary').first().click();
+  await toggleLayers(page);
   await page.locator('#frame').click();
   await page.waitForTimeout(1500);
   await page.mouse.move(500, 400);
@@ -114,7 +115,7 @@ try {
   await card.waitFor({ state: 'visible' });
   await layers();
   assert.equal(await box.isChecked(), true);
-  await page.locator('#plan-layers summary').first().click();
+  await toggleLayers(page);
   await card.getByRole('button', { name: 'Hide rain runoff' }).click();
   await card.waitFor({ state: 'hidden' });
   assert.equal(await box.isChecked(), false);
@@ -122,7 +123,7 @@ try {
 
   await layers();
   await box.check();
-  await page.locator('#plan-layers summary').first().click();
+  await toggleLayers(page);
   await page.setViewportSize({ width: 375, height: 740 });
   await card.waitFor({ state: 'visible' });
   await page.locator('#frame').click();
@@ -134,7 +135,7 @@ try {
   // no terrain: no switch and nothing drawn
   await open('flat');
   await site();
-  await page.locator('#plan-layers summary').first().click();
+  await toggleLayers(page);
   assert.equal(await box.isVisible(), false);
   assert.equal(await card.isVisible(), false);
   assert.equal(await overlay(), false);

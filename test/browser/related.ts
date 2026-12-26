@@ -7,6 +7,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, serveEditor, track } from './guard.ts';
+import { toggleLayers } from './show-open.ts';
 import { FAKE_TOKEN, startFakeHa } from '../ha-fake.ts';
 
 const dir = await mkdtemp(join(tmpdir(), 'related-'));
@@ -220,21 +221,21 @@ try {
   assert.deepEqual(await places(), [[3, 4]]);
   // the audio layer: off until asked for
   assert.equal(await page.locator('#viewport [data-audio]').count(), 0);
-  await page.locator('#plan-layers summary').click();
+  await toggleLayers(page);
   const audio = page.locator('input[data-audio-layer]');
   assert.equal(await audio.isChecked(), false);
   await audio.check();
   await ready();
   assert.equal(await page.locator('#viewport [data-listening]').count(), 1);
-  assert.equal(await page.locator('#viewport [data-speaker]').count(), 1);
+  assert.equal(await page.locator('#viewport g[data-speaker]').count(), 1);
   await page.keyboard.press('Escape');
   await press('f');
   await page.screenshot({ path: join(shots, 'desktop-audio.png') });
-  await page.locator('#plan-layers summary').click();
+  await toggleLayers(page);
   await audio.uncheck();
   await ready();
   assert.equal(await page.locator('#viewport [data-audio]').count(), 0);
-  await page.locator('#plan-layers summary').click();
+  await toggleLayers(page);
   // deleted like any device
   await at(3, 4);
   await press('Delete');

@@ -2,6 +2,7 @@ import { uidKey, uids } from '../core/normalize.ts';
 import type { Editor, Selection } from './editor.ts';
 import { msg, t } from './i18n.ts';
 import { stepWords } from './history-words.ts';
+import { historyRows, savedPos } from './history-list.ts';
 
 export interface Change {
   label: string;
@@ -108,8 +109,12 @@ export function showChanges(ed: Editor, go: (s: Selection) => void): void {
   dialog.onclose = () => dialog.remove();
   const changes = ed.history.changes;
   const shifted = new Set<string>();
+  // the changes since saving come first; a line says where the saved ones begin (#757)
+  const saved = ed.doc ? savedPos(historyRows(ed.history, ed.doc.toString(), ed.savedSource)) : undefined;
+  const kept = saved === undefined ? -1 : changes.length - saved;
   if (!changes.length) dialog.append(t('No edits to undo.'));
   changes.forEach((change, i) => {
+    if (i === kept) dialog.append(Object.assign(document.createElement('p'), { className: 'saved-here', textContent: i ? t('Saved here: the changes below are saved.') : t('Everything is saved, also the changes below.') }));
     const row = document.createElement('div');
     const link = document.createElement('button');
     link.textContent = change?.label ?? t('Edited YAML');

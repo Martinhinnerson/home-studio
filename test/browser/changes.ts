@@ -9,7 +9,8 @@ try {
     await page.goto(server.url + '?example=workshop&view=plan');
     await page.waitForFunction(() => (window as any).studio?.ed.ready);
     const open = async () => {
-      await page.tap('#file-button');
+      if (width > 520) await page.tap('#undo-list-button');
+      else { await page.tap('#file-button'); await page.tap('#menu-history'); }      // a phone's bar has no room for it (#757)
       await page.tap('#changes');
     };
     const original = await page.evaluate(() => {

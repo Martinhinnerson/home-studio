@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./audio.css">
   <link rel="stylesheet" href="./place-map.css">
   <link rel="stylesheet" href="./runoff.css">
+  <link rel="stylesheet" href="./studies.css">
   <link rel="stylesheet" href="./retaining.css">
   <link rel="stylesheet" href="./views.css">
   <link rel="stylesheet" href="./path-shape.css">
@@ -36,6 +37,7 @@
   <link rel="stylesheet" href="./history.css">
   <link rel="stylesheet" href="./version-plan.css">
   <link rel="stylesheet" href="./history-list.css">
+  <link rel="stylesheet" href="./this-house.css">
   <link rel="stylesheet" href="./sheets.css">
   <link rel="stylesheet" href="./navigator.css">
   <link rel="stylesheet" href="./split.css">
@@ -66,7 +68,6 @@
           <button id="menu-save" role="menuitem"><svg class="i"><use href="#i-save"/></svg>Save<kbd data-shortcut="save">Ctrl+S</kbd></button>
           <button id="save-as" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Save as / download…<kbd data-shortcut="save:1">Ctrl+Shift+S</kbd></button>
           <button id="menu-save-project" role="menuitem" hidden title="Make a new project folder with the house, its models and images"><svg class="i"><use href="#i-file"/></svg>Save as project…</button>
-          <button id="menu-versions" role="menuitem" title="Saved versions of this house: look at one and restore it as a copy"><svg class="i"><use href="#i-list"/></svg>Earlier versions…</button>
         </div>
         <div role="group" aria-labelledby="menu-head-export">
           <div class="head" id="menu-head-export">Export</div>
@@ -78,17 +79,8 @@
           <button id="menu-share" role="menuitem" title="A read-only 3D view in one file, to send to someone who installs nothing"><svg class="i"><use href="#i-file"/></svg>Share a view…</button>
           <button id="menu-sheets" role="menuitem" title="Lay out several views at a scale on one page"><svg class="i"><use href="#i-plan"/></svg>Drawing sheets…</button>
         </div>
-        <div role="group" aria-labelledby="menu-head-project">
-          <div class="head" id="menu-head-project">Project</div>
-          <button id="menu-alternatives" role="menuitem" title="Other designs of this house: look at one, compare it with the house and choose it"><svg class="i"><use href="#i-layers"/></svg>Alternatives…</button>
-          <button id="menu-renovation" role="menuitem" hidden title="Existing, demolition and proposed plans, and the house at a date. View only."><svg class="i"><use href="#i-plan"/></svg>Renovation and timeline…</button>
-          <button id="menu-measure" role="menuitem" title="Measure the house with a laser meter or a tape: one thing after another, or paste many values"><svg class="i"><use href="#i-list"/></svg>Measuring session…</button>
-          <button id="menu-wishes" role="menuitem" hidden title="What people wished for in rooms and on things: show, answer and tick off"><svg class="i"><use href="#i-list"/></svg>Wishes…</button>
-          <button id="menu-assets" role="menuitem" title="Models and textures the house uses: size, triangles, duplicates, bulk relink"><svg class="i"><use href="#i-list"/></svg>Assets…</button>
-          <button id="changes" role="menuitem"><svg class="i"><use href="#i-list"/></svg>Changes…</button>
-          <button id="menu-ha" role="menuitem" class="ha-only" hidden><svg class="i"><use href="#i-house"/></svg>Home Assistant…</button>
-          <button id="menu-designer" role="menuitem" class="ha-only" hidden onclick="window.open('/designer', '_blank')" title="Saved dashboard views, previewed in the card at phone, tablet and desktop sizes"><svg class="i"><use href="#i-list"/></svg>Dashboard designer…</button>
-          <div id="menu-renovation-why" class="menu-note" hidden></div>
+        <div role="group" id="menu-history-group" hidden aria-label="History">
+          <button id="menu-history" role="menuitem"><svg class="i"><use href="#i-history"/></svg>History…</button>
         </div>
       </div>
     </div>
@@ -97,6 +89,7 @@
     <span class="sep"></span>
     <button id="undo" class="ghost icon-btn" title="Undo" aria-label="Undo"><svg class="i"><use href="#i-undo"/></svg></button>
     <button id="redo" class="ghost icon-btn" title="Redo" aria-label="Redo"><svg class="i"><use href="#i-redo"/></svg></button>
+    <button id="undo-list-button" class="ghost icon-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="undo-list" aria-label="History" title="History: go back a step, see what is not saved, open an earlier version"><svg class="i"><use href="#i-history"/></svg><span class="txt">History</span></button>
     <div class="spacer"></div>
     <button id="find-button" title="Find things and commands" aria-haspopup="dialog" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg><span class="long">Search or run a command</span><span class="short">Search or command</span><span class="least">Search</span><kbd aria-hidden="true"></kbd></button>
     <div class="spacer"></div>
@@ -117,11 +110,29 @@
         <label class="r" title="Used while the dark theme is on. Exports stay light."><input type="checkbox" id="dark-canvas"> Dark drawing area</label>
         <label class="r">Language <select id="language-choice"><option value="en">English</option><option value="sv">Svenska</option></select></label>
         <label class="r">Units <select id="units-choice"><option value="m">Metres</option><option value="cm">Centimetres</option><option value="mm">Millimetres</option><option value="ft-in">Feet and inches</option><option value="ft">Feet, decimals</option></select></label>
+        <div class="head ha-only" hidden>Home Assistant</div>
+        <button id="menu-ha" class="ha-only" hidden>Home Assistant…</button>
+        <button id="menu-designer" class="ha-only" hidden title="Saved dashboard views, previewed in the card at phone, tablet and desktop sizes">Dashboard designer…</button>
         <div class="head">Side panel</div>
         <button type="button" id="reset-panel-layout">Reset panel layout</button>
       </div>
     </div>
   </header>
+  <!-- History (#757): history-list-ui.ts fills it -->
+  <div id="undo-list" class="menu" role="dialog" aria-label="History" tabindex="-1" hidden>
+    <section class="hl-session" aria-labelledby="hl-session"><h3 class="head" id="hl-session">This session</h3><p class="hl-note"></p><ol></ol><p class="hl-summary" aria-hidden="true"></p></section>
+    <section class="hl-saving" aria-labelledby="hl-saving"><h3 class="head" id="hl-saving">Since saving</h3><p class="hl-note"></p><button id="changes">Changes since saving…</button></section>
+    <section class="hl-versions" aria-labelledby="hl-versions"><h3 class="head" id="hl-versions">Earlier versions</h3><p class="hl-note"></p><ul></ul><button id="menu-versions" title="Saved versions of this house: look at one and restore it as a copy">All earlier versions…</button></section>
+  </div>
+  <!-- This house (#757): the House tab's group takes these while it is shown (panel-this-house.ts); Search presses them here -->
+  <div id="this-house-actions" hidden>
+    <button id="menu-alternatives" title="Other designs of this house: look at one, compare it with the house and choose it"><svg class="i"><use href="#i-layers"/></svg>Alternatives and designs…</button>
+    <button id="menu-renovation" title="Existing, demolition and proposed plans, and the house at a date. View only."><svg class="i"><use href="#i-plan"/></svg>Renovation and timeline…</button>
+    <div id="menu-renovation-why" class="sub" role="status" hidden></div>
+    <button id="menu-measure" title="Measure the house with a laser meter or a tape: one thing after another, or paste many values"><svg class="i"><use href="#i-list"/></svg>Measuring session…</button>
+    <button id="menu-wishes" hidden title="What people wished for in rooms and on things: show, answer and tick off"><svg class="i"><use href="#i-list"/></svg>Wishes…</button>
+    <button id="menu-assets" title="Models and textures the house uses: size, triangles, duplicates, bulk relink"><svg class="i"><use href="#i-list"/></svg>Files the house uses…</button>
+  </div>
   <main>
     <nav id="tools" aria-label="Tools">
       <button data-tool="select" title="Select"><svg class="i"><use href="#i-select"/></svg><span class="txt">Select</span></button>
@@ -169,23 +180,39 @@
         <button id="floor-down" title="Floor down" aria-label="Floor down"><svg class="i"><use href="#i-down"/></svg></button>
       </div>
       <div id="views" class="float pill" role="group" aria-label="View">
-        <button data-view="floor" title="3D view of the floor, walls cut, with its surroundings (turn Surroundings off to see the floor alone)"><svg class="i"><use href="#i-cube"/></svg><span class="txt">3D</span></button>
+        <button data-view="floor" title="3D view of the floor, walls cut, with its surroundings (Show ▸ Garden and floors below off: the floor alone)"><svg class="i"><use href="#i-cube"/></svg><span class="txt">3D</span></button>
         <button data-view="plan" title="2D plan from above"><svg class="i"><use href="#i-plan"/></svg><span class="txt">Plan</span></button>
         <span class="views-rule" aria-hidden="true"></span>
         <button id="render-button" aria-pressed="false" title="Render: the unsaved draft as the dashboard shows it, with simulated sun, weather, lamps, doors and sensors. Esc goes back."><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg><span class="txt">Render</span></button>
       </div>
+      <!-- #755: the same worded buttons in every view; what is seen is chosen in the list behind Show (show-list.ts) -->
       <div id="display-options" class="float pill" role="group" aria-label="View display">
-        <button id="camera-back" hidden title="Camera back: the previous view" aria-label="Camera back"><svg class="i" viewBox="0 0 24 24"><path d="M10 6l-6 6 6 6M4 12h16"/></svg></button>
-        <button id="camera-forward" hidden title="Camera forward" aria-label="Camera forward"><svg class="i" viewBox="0 0 24 24"><path d="M14 6l6 6-6 6M20 12H4"/></svg></button>
-        <button id="xray" class="tog" aria-pressed="false" title="X-ray: hold to see through walls, roofs and big furniture" aria-label="X-ray"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></svg><span class="txt">X-ray</span></button>
-        <button id="whole" class="tog" aria-pressed="false" title="Whole walls: full height instead of cut" aria-label="Whole walls"><svg class="i"><use href="#i-walls-whole"/></svg><span class="txt">Whole walls</span></button>
-        <button id="auto-half-walls" class="tog on" aria-pressed="true" title="Auto half walls: automatically lower walls between the camera and its target when Whole walls is on" aria-label="Auto half walls"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11"/><path d="M4 14h16" stroke-dasharray="2 2"/></svg><span class="txt">Auto half walls</span></button>
-        <button id="site" class="tog on" aria-pressed="true" title="Surroundings: the garden, site, terrain and the floors below" aria-label="Surroundings"><svg class="i"><use href="#i-site"/></svg><span class="txt">Surroundings</span></button>
-        <button id="realistic" class="tog" aria-pressed="false" title="Realistic: the sun at a time of day, soft shadows in corners and the house's lamps after dark. Editing works as usual." aria-label="Realistic"><svg class="i" viewBox="0 0 24 24"><path d="M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8zM18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg><span class="txt">Realistic</span></button>
-        <button id="walk" title="Walk: through the house at eye height, in Render. Esc goes back." aria-label="Walk"><svg class="i" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="M12.5 8 10 14l4 3 1 4.5M10 14l-2.5 7M12.5 8l2.5 3.5 3.5 1M11.5 9 8 10.5 7 14"/></svg><span class="txt">Walk</span></button>
-        <button id="drawing" class="tog on" aria-pressed="true" title="Drawing: the drawn plan, or the rendered one" aria-label="Drawing"><svg class="i"><use href="#i-plan"/></svg><span class="txt">Drawing</span></button>
-        <details id="plan-layers">
-          <summary aria-label="Plan layers, labels and terrain" title="Plan layers, labels and terrain"><svg class="i"><use href="#i-layers"/></svg><span class="txt">Layers</span></summary>
+        <div id="camera-steps" class="pill" role="group" aria-label="Camera back and forward">
+          <button id="camera-back" hidden title="Camera back: the previous view" aria-label="Camera back"><svg class="i" viewBox="0 0 24 24"><path d="M10 6l-6 6 6 6M4 12h16"/></svg></button>
+          <button id="camera-forward" hidden title="Camera forward" aria-label="Camera forward"><svg class="i" viewBox="0 0 24 24"><path d="M14 6l6 6-6 6M20 12H4"/></svg></button>
+        </div>
+        <button type="button" id="show-button" aria-expanded="false" aria-controls="show-list" title="Show: what is seen of the house, around it and on the plan"><svg class="i"><use href="#i-eye"/></svg><span class="txt">Show</span></button>
+        <button type="button" id="walk" title="Walk: through the house at eye height, in Render. Esc goes back."><svg class="i" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="M12.5 8 10 14l4 3 1 4.5M10 14l-2.5 7M12.5 8l2.5 3.5 3.5 1M11.5 9 8 10.5 7 14"/></svg><span class="txt">Walk</span></button>
+      </div>
+      <div id="show-list" class="display-list" role="group" aria-label="Show" hidden>
+        <section aria-labelledby="show-head-house"><h5 id="show-head-house">The house</h5>
+          <div class="row" data-show="whole"><button type="button" id="whole" class="tog" aria-pressed="false" title="Whole walls: full height instead of cut" aria-label="Whole walls"><span class="box" aria-hidden="true"></span><span class="txt">Whole walls</span><kbd data-key="whole"></kbd></button></div>
+          <div class="row" data-show="roof"><button type="button" id="show-roof" class="tog" aria-pressed="false" title="Roof: the house with its roof on. Off: the floor under it." aria-label="Roof"><span class="box" aria-hidden="true"></span><span class="txt">Roof</span></button></div>
+          <div class="row" data-show="auto"><button type="button" id="auto-half-walls" class="tog" aria-pressed="false" title="Lower walls in front of the camera: automatically, between the camera and what it looks at, when Whole walls is on" aria-label="Lower walls in front of the camera"><span class="box" aria-hidden="true"></span><span class="txt">Lower walls in front of the camera</span></button></div>
+          <div class="row" data-show="xray"><button type="button" id="xray" class="tog" aria-pressed="false" title="See through walls (X-ray): press to switch it on or off; hold it, or its key, to look through for a moment" aria-label="See through walls (X-ray)"><span class="box" aria-hidden="true"></span><span class="txt">See through walls (X-ray)</span><kbd data-key="xray"></kbd></button></div>
+          <div class="row" data-show="walls-hidden"><label title="Wires, pipes and studs, where they have been drawn"><input type="checkbox" id="walls-hidden-setting"> What is in the walls</label></div>
+        </section>
+        <section aria-labelledby="show-head-around"><h5 id="show-head-around">Around it</h5>
+          <div class="row" data-show="below"><button type="button" id="site" class="tog" aria-pressed="false" title="Garden and floors below: the garden, site, terrain and the floors below" aria-label="Garden and floors below"><span class="box" aria-hidden="true"></span><span class="txt">Garden and floors below</span><kbd data-key="surroundings"></kbd></button></div>
+          <div id="around-menu"></div>
+        </section>
+        <section id="show-light" aria-labelledby="show-head-light"><h5 id="show-head-light">Light</h5>
+          <div class="row" data-show="realistic"><button type="button" id="realistic" class="tog" aria-pressed="false" title="Sun, shadows and lamps: the sun at a time of day, soft shadows in corners and the house's lamps after dark. Editing works as usual." aria-label="Sun, shadows and lamps"><span class="box" aria-hidden="true"></span><span class="txt">Sun, shadows and lamps</span></button></div>
+        </section>
+        <section aria-labelledby="show-head-plan"><h5 id="show-head-plan">On the plan</h5>
+          <div class="row" data-show="drawing"><button type="button" id="drawing" class="tog" aria-pressed="false" title="Drawn plan: the drawn plan, or the rendered one" aria-label="Drawn plan"><span class="box" aria-hidden="true"></span><span class="txt">Drawn plan</span></button></div>
+          <div class="row" data-show="layers"><details id="plan-layers">
+          <summary title="Plan layers, labels and terrain"><svg class="i caret" aria-hidden="true"><use href="#i-right"/></svg><span class="txt">Layers, labels and dimensions…</span></summary>
           <div class="show-menu">
             <section id="show-layers"><h5>Plan layers</h5><div class="layer-menu"></div></section>
             <section id="show-labels"><h5>Labels</h5>
@@ -201,8 +228,13 @@
               <label class="r"><input type="checkbox" id="terrain-relief"> Relief shading</label>
             </section>
           </div>
-        </details>
-        <button id="grid-visible" class="tog" aria-pressed="false" title="Grid: show or hide it" aria-label="Grid"><svg class="i"><use href="#i-grid"/></svg><span class="txt">Grid <span class="grid-label"></span></span></button>
+          </details></div>
+        </section>
+        <section aria-labelledby="show-head-help"><h5 id="show-head-help">Help lines</h5>
+          <div class="row" data-show="grid"><button type="button" id="grid-visible" class="tog" aria-pressed="false" title="Grid: show or hide it" aria-label="Grid"><span class="box" aria-hidden="true"></span><span class="txt">Grid</span><span class="grid-label"></span></button></div>
+        </section>
+        <div id="show-foot"></div>
+        <p class="muted">The same list in every view. What cannot be used here is grey and says why.</p>
       </div>
       <div id="nav" class="float pill" aria-label="Zoom">
         <button id="zoom-out" title="Zoom out" aria-label="Zoom out"><svg class="i"><use href="#i-minus"/></svg></button>
@@ -251,7 +283,6 @@
   <footer id="status">
     <span id="coords"></span>
     <span class="spacer"></span>
-    <label class="chip" title="Show the grid (its spacing follows the zoom)"><input type="checkbox" class="grid-toggle"> Grid <span class="grid-label"></span></label>
     <label class="chip" title="Snap step: points and items snap to this grid (hold Alt: no snapping)">Snap <select id="grid-step">
       <option value="0">off</option><option value="0.01">1 cm</option><option value="0.05" selected>5 cm</option>
       <option value="0.1">10 cm</option><option value="0.25">25 cm</option><option value="0.5">50 cm</option></select></label>

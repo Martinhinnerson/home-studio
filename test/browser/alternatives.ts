@@ -91,7 +91,12 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
 const ready = (page: Page) => page.waitForFunction(() => (window as any).studio?.ed.ready && !(window as any).studio.ed.error);
 const text = (page: Page) => page.evaluate(() => (window as any).studio.ed.doc.toString() as string);
 const menu = async (page: Page, item: string) => { await page.click('#file-button'); await page.click(item); };
-const open = async (page: Page) => { await menu(page, '#menu-alternatives'); await page.waitForSelector('#properties .alt-list'); };
+/** House tab ▸ This house ▸ Alternatives and designs (#757), opened when it is folded. */
+const section = async (page: Page) => {
+  await page.click('#panel-tabs [data-tab=house]');
+  if (!await page.locator('#properties .this-house .alts[open]').count()) await page.click('#alts-heading');
+};
+const open = async (page: Page) => { await section(page); await page.waitForSelector('#properties .alt-list'); };
 const act = (page: Page, alt: string, act: string) => page.click(`[data-alt="${alt}"] [data-act="${act}"]`);
 const show = async (page: Page, alt: string) => {
   await act(page, alt, 'show');
@@ -324,7 +329,7 @@ try {
   await single.goto(server.url.href);
   await menu(single, '#open');
   await ready(single);
-  await menu(single, '#menu-alternatives');
+  await section(single);
   await single.waitForSelector('.alt-why');
   assert.match((await single.textContent('.alt-why'))!, /kept in the house’s folder/);
   assert.equal(await single.$('[data-act=create]'), null);

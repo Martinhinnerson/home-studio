@@ -341,8 +341,8 @@ try {
     const pickWall = () => p.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'main.walls[4]' })); });
     await pickWall();
     await p.locator('#properties [data-links=wall]').waitFor();
-    await p.click('#file-button');
-    await p.click('#menu-alternatives');
+    await p.click('#panel-tabs [data-tab=house]');
+    await p.click('#alts-heading');
     await p.click('[data-alt="entry"] [data-act="show"]');
     await p.waitForSelector('#alternative-shown');
     await p.waitForFunction(() => { const e = (window as any).studio.ed; return e.lookDrawn.length === 0 && !e.building; });

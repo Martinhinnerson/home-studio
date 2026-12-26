@@ -1,5 +1,5 @@
 // Wishes (#396): what people in the house wrote about a room or a thing, in the register `home-studio notes` works
-// through (wishes-api.ts, core/notes.ts). A drawer of its own (#713, File > Wishes…), apart from the developer's task
+// through (wishes-api.ts, core/notes.ts). A drawer of its own (#713, House tab ▸ Wishes…), apart from the developer's task
 // drawer: the open wishes, each with what it is about;
 // show it, tick it off, answer, undo, and add one for the selected room or thing. Never edits the house. All text is
 // set as textContent. Wishes in a Home Assistant to-do list the person picks are listed with them, read only
@@ -344,7 +344,11 @@ export function mountWishes(ed: Editor, beforeOpen: () => void = () => {}) {
     void refresh();
   }
   function shut(): void { drawer.classList.add('hidden'); }
-  const dismiss = () => { shut(); document.getElementById('file-button')?.focus(); };
+  const dismiss = () => {
+    shut();
+    const wishes = document.getElementById('menu-wishes');      // in the House tab (#757), when that is on screen
+    (wishes?.getClientRects().length ? wishes : document.querySelector<HTMLElement>('#panel-tabs [data-tab=house]'))?.focus();
+  };
   close.onclick = dismiss;
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && shown()) { ev.stopPropagation(); dismiss(); } }, true);
   // typing here must not trigger the editor's single-key shortcuts

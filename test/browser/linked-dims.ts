@@ -4,6 +4,7 @@
 import { strict as assert } from 'node:assert';
 import { chromium, serveEditor } from './guard.ts';
 import type { Page } from './guard.ts';
+import { toggleLayers } from './show-open.ts';
 
 const shots = process.env.SHOTS;
 const server = serveEditor(() => new Map([['workshop', process.cwd() + '/test/fixtures/editor']]));
@@ -114,17 +115,17 @@ try {
   await undo(page);
 
   // never twice with the automatic ones on
-  await page.click('#plan-layers summary');
+  await toggleLayers(page);
   await page.setChecked('#auto-dims', true);
-  await page.click('#plan-layers summary');
+  await toggleLayers(page);
   await frames(page);
   assert.equal(await shown(page).count(), 1);
   assert.equal(await page.locator('#plan-autodims g[data-key=d1]').count(), 1);
   assert.equal(await page.locator('#plan-autodims text').filter({ hasText: was! }).count(), 1, 'no automatic chain repeats it');
   await shot(page, 'with-automatic');
-  await page.click('#plan-layers summary');
+  await toggleLayers(page);
   await page.setChecked('#auto-dims', false);
-  await page.click('#plan-layers summary');
+  await toggleLayers(page);
   await frames(page);
 
   // the east wall goes: broken, says why

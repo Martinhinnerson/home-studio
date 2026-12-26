@@ -172,7 +172,7 @@ try {
   await page.evaluate(() => (window as any).studio.ed.select(null));
   await page.locator('#panel-tabs [data-tab=house]').click();
   const house = page.locator('[data-history=house-sources]');
-  await house.locator('summary').click();
+  await house.locator(':scope > summary').click();
   assert.match(await house.innerText(), /Wall lengths: 1 of 4 confirmed or measured/);
   await house.locator('[data-quantity=height] select').selectOption('measured');
   await ready();

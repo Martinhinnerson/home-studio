@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { describeChange, type Change } from '../src/app/changes.ts';
-import { ago, historyRows, summary } from '../src/app/history-list.ts';
+import { ago, historyRows, savedPos, sinceSaving, summary } from '../src/app/history-list.ts';
 import { stepWords } from '../src/app/history-words.ts';
 import { History } from '../src/app/history.ts';
 
@@ -80,4 +80,16 @@ test('plain words for a step', () => {
   expect(words({ floors: [], materials: {} }, { floors: [], materials: { x: {} } })).toBe('Changed materials');
   expect(words(house([]), { floors: [...house([]).floors, { id: 'u', name: 'Upper' }] })).toBe('Added Upper');
   expect(describeChange(house([sofa]), house([])).words).toBe('Removed Sofa');
+});
+
+test('what is not saved, in a sentence', () => {
+  const h = three();
+  const said = (current: string, saved: string | null) => { const rows = historyRows(h, current, saved); return [savedPos(rows), sinceSaving(rows, saved !== null, saved !== current)]; };
+  expect(said('d', 'd')).toEqual([3, 'Everything is saved.']);
+  expect(said('d', 'c')).toEqual([2, '1 change is not saved yet.']);
+  expect(said('d', 'a')).toEqual([0, '3 changes are not saved yet.']);
+  expect(said('d', null)).toEqual([undefined, 'The open house is a draft that is not saved yet.']);
+  expect(said('d', 'elsewhere')).toEqual([undefined, 'There are changes that are not saved yet.']);
+  const text = h.undo('d', 2)!;
+  expect(said(text, 'd')).toEqual([3, '2 saved changes are taken back; that is not saved yet.']);
 });

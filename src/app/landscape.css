@@ -7,7 +7,7 @@
 
 @media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
   #toolbar { flex-wrap: nowrap; padding-block: 4px; gap: 4px 8px; }
-  #toolbar .brand-name, #toolbar .house small, #tasks-button .txt, #file-button .caret, #chat-button .txt, #save:not(.primary) { display: none; }
+  #toolbar .brand-name, #toolbar .house small, #tasks-button .txt, #file-button .caret, #chat-button .txt, #undo-list-button .txt, #save:not(.primary) { display: none; }
   #status { display: none; }
   .menu:not(#extra-tools), #file-menu, #settings-menu { max-height: calc(100dvh - 64px); overflow-y: auto; }
   dialog:not(.ai-card) { max-height: calc(100dvh - 16px); }
@@ -42,9 +42,12 @@
   #viewport #views .txt, #viewport #split-view { display: none; }
   #viewport #views .views-rule { width: auto; height: 1px; margin: 1px 4px; }
   #viewport #views button { padding: 0; width: 40px; justify-content: center; }
-  #viewport #display-toggle { display: flex; position: absolute; z-index: 3; top: 48px; right: calc(-1 * var(--rail-w) + 4px); width: 44px; height: 40px; padding: 0;
-    align-items: center; justify-content: center; background: var(--panel); border: 0; border-radius: 12px; box-shadow: 0 3px 14px #242b2317, 0 1px 3px #242b230d; }
-  #viewport #display-toggle[aria-expanded=true] { background: var(--soft); }
+  /* Show in the rail, Studies to its left at the view's edge */
+  #viewport #display-options { flex-direction: row-reverse; top: 48px; bottom: auto !important; right: calc(-1 * var(--rail-w) + 4px); width: auto; padding: 0; margin: 0; gap: 8px; background: none; box-shadow: none; z-index: 5; }
+  #viewport #display-options > button { width: 44px; min-width: 44px; min-height: 40px; height: 40px; padding: 1px 0; gap: 0; font-size: 10px; border-radius: 12px; box-shadow: 0 3px 14px #242b2317, 0 1px 3px #242b230d; }
+  #viewport #display-options > button:not(.on) { background: var(--panel); }
+  #viewport #display-options > button .i { width: 18px; height: 18px; }
+  #viewport .display-list { left: auto; right: 52px; top: 4px; bottom: 4px; width: min(320px, calc(100% - 60px)); max-height: none; margin: 0; }
   #viewport #floor-chip:not([hidden]) { display: flex; left: auto; right: calc(-1 * var(--rail-w) + 4px); top: auto; bottom: calc(-1 * var(--bar-h) + 48px) !important; width: 44px; max-width: 44px;
     box-sizing: border-box; padding: 0; margin: 0; }
   #viewport #floor-chip :is(#floor-up, #floor-down), #floor-current .i { display: none; }
@@ -53,7 +56,6 @@
   #viewport #nav { right: calc(-1 * var(--rail-w) + 4px); bottom: calc(-1 * var(--bar-h) + 4px) !important;   /* also over the underlay's and wall edit's own rules */
     padding: 2px; margin: 0; }
   #nav :is(#zoom-in, #zoom-out) { display: none; }          /* two fingers zoom */
-  .rendering #viewport #display-toggle, .no-house #viewport #display-toggle { display: none; }
 
   #viewport #floors { display: none; }
   #viewport #floors.open:not(:empty) { display: flex; flex-direction: column; z-index: 8; left: auto; right: 4px; top: auto; bottom: 4px; margin: 0;
@@ -61,16 +63,11 @@
   #floors.open > * { flex: none; }
   #floors.open button { display: block; min-height: 40px; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-  #viewport #display-options:not(.open) { display: none; }
-  #viewport #display-options.open { display: grid; grid-template-columns: repeat(4, 44px); top: 4px; right: 4px; bottom: auto; margin: 0; z-index: 8; max-height: calc(100% - 8px); }
-  #viewport #display-options.open #xray { position: static; box-shadow: none; }
-  #viewport #display-options .show-menu { position: fixed; top: 4px; bottom: auto; left: 4px; right: 200px; width: auto; max-height: calc(100cqh - 16px); overflow: auto; }
-
   #viewport .scale-bar { display: none; }
   #viewport .north-needle { top: 8px; bottom: auto; left: 8px; }
   #viewport .site-building-bar { top: 6px; }
   #viewport .views-menu { right: 4px; bottom: 4px; max-height: calc(100% - 8px); overflow: auto; }
-  #tool-options .phone-aside, #viewport #tool-options #plant-fold { display: none; }
+  #viewport #tool-options #plant-fold { display: none; }
 
   /* the tool's options: one row under the drawing, the rest behind the button at its end */
   #viewport #context-bar:not([data-tool=underlay]):not([data-tool=wall-edit]) { left: 4px; right: 4px; width: auto; max-width: none; transform: none; top: auto; bottom: calc(-1 * var(--bar-h) + 1px);

@@ -113,7 +113,7 @@ export async function captureViewport(): Promise<string | null> {
 
 async function mount(): Promise<void> {
   const tasks = await fetchFeatures().then(async (r) => r.ok && (await r.json()).tasks === true).catch(() => false);
-  // Wishes (#396) have a drawer of their own, with or without a development server (#713, File > Wishes…).
+  // Wishes (#396) have a drawer of their own, with or without a development server (#713, House tab ▸ Wishes…).
   let leaveTasks = () => {};
   const wishes = mountWishes((window as any).studio.ed, () => leaveTasks());
   if (!tasks) return;
@@ -150,7 +150,7 @@ async function mount(): Promise<void> {
   const list = el('div', { class: 'task-list' });
   const detail = el('div', { class: 'task-detail hidden' });
   const close = el('button', { type: 'button', textContent: '✕', title: t('Close (Esc)'), class: 'task-close' });
-  const wishesLink = el('button', { type: 'button', class: 'task-wishes-link', textContent: t('The household’s wishes…'), onclick: () => document.getElementById('menu-wishes')!.click() });    // as File > Wishes…, so it does the same
+  const wishesLink = el('button', { type: 'button', class: 'task-wishes-link', textContent: t('The household’s wishes…'), onclick: () => document.getElementById('menu-wishes')!.click() });    // as House tab ▸ Wishes…, so it does the same
   const drawer = el('aside', { id: 'tasks-drawer', class: 'hidden' },
     el('div', { class: 'task-head' }, el('strong', { textContent: t('Tasks') }), close), wishesLink,
     form, el('div', { class: 'task-filter' }, t('Show') + ' ', filter), list, detail);

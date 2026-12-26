@@ -1,6 +1,6 @@
 // Render's surroundings while editing (#743): the map ground, the neighbouring buildings and the Christmas lights,
-// switched in the 3D view's display options (the "Around" menu) and drawn without Realistic too. The choices are
-// render-map.ts's, the same in Render, the Realistic panel and here, kept in this browser and never in the house.
+// switched in the Show list's "Around it" (#755) and drawn without Realistic too. The choices are render-map.ts's,
+// the same in Render and here, kept in this browser and never in the house.
 //
 // - 3D: the drawing is realistic-outside.ts's (the map from viewer/ground-map.ts, the neighbours' blocks), in an
 //   Outside of its own with a clear sky. While Realistic is on, its own Outside draws them and this one is let go.
@@ -26,8 +26,12 @@ import { t } from './i18n.ts';
 type P = [number, number];
 
 export class SurroundingsView {
-  readonly menu: HTMLDetailsElement;
-  private readonly body: HTMLElement;
+  /** The rows' place in the Show list, under Garden and floors below. */
+  private readonly menu = document.querySelector<HTMLElement>('#around-menu')!;
+  private readonly map = box('map');
+  private readonly ground = h('select', { 'data-around': 'ground', 'aria-label': t('Ground') }) as HTMLSelectElement;
+  private readonly near = box('neighbours');
+  private readonly xmas = box('christmas');
   private readonly outside: Outside;
   private live = false;
   private credit: HTMLElement | null = null;
@@ -39,60 +43,53 @@ export class SurroundingsView {
   /** Times the site plan asked for its pieces (for tests). */
   stats = { plans: 0 };
 
-  constructor(private ed: Editor, private vp: Viewport, private opts: { place(): void; plan(): void }) {
+  constructor(private ed: Editor, private vp: Viewport, private opts: { plan(): void; changed(): void }) {
     this.outside = new Outside(ed, vp);
-    this.body = h('div', { class: 'show-menu', role: 'group', 'aria-label': t('Map, neighbours and decorations') });
-    const summary = h('summary', { 'aria-label': t('Map, neighbours and decorations'), title: t('Map, neighbours and decorations: also while editing') },
-      svgIcon(), h('span', { class: 'txt' }, t('Around|surroundings menu')));
-    this.menu = h('details', { id: 'around-menu' }, summary, this.body) as HTMLDetailsElement;
-    this.menu.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || !this.menu.open || document.querySelector('dialog[open]')) return;
-      this.menu.open = false;
-      summary.focus();
-      e.stopPropagation();
-    });
+    const row = (id: string, input: HTMLInputElement, text: string, title: string, ...more: HTMLElement[]) =>
+      h('div', { class: 'row', 'data-show': id }, h('label', { title }, input, ' ' + text), ...more);
+    this.menu.append(
+      row('map', this.map, t('Map on the ground'), t('The same choice as Render\'s, kept in this browser. Shown in 3D and on the plan of the whole plot.'), this.ground),
+      row('neighbours', this.near, t('Neighbouring buildings'), t('The buildings round the plot, as saved with the house')),
+      row('christmas', this.xmas, t('Christmas decorations'), t('Here, lights along the eaves; Render also hangs the wreath and the stars and candles in the windows.')));
+    // the map is on once its service's note has been answered yes, never before
+    this.map.onchange = () => { if (this.map.checked) this.show(surroundChoice().source); else setGround(null); };
+    this.ground.onchange = () => this.show(this.ground.value as MapSource);
+    this.near.onchange = () => setNeighboursShown(this.near.checked);
+    this.xmas.onchange = () => setChristmas(this.xmas.checked);
     onSurroundings(() => { this.fill(); this.vp.requestRender(); this.opts.plan(); });
     ed.on((what) => { if (what === 'model') this.fill(); });
     void lmStatus().then((s) => { this.lm = !!s?.configured; this.fill(); });
     this.fill();
   }
 
-  /** The menu's rows, again for the house and the choices as they are now. */
+  private show(source: MapSource): void {
+    this.map.checked = !!surroundChoice().ground;
+    setGround(source, (ok) => { if (!ok) this.fill(); }, this.menu);
+  }
+
+  /** What the Show list needs to know to grey a row (show-rows.ts). */
+  state(): { placed: boolean; hasNeighbours: boolean; christmas: boolean } {
+    const site = this.ed.house?.site;
+    return { placed: !!site?.geo, hasNeighbours: !!site?.context, christmas: christmasSeason() };
+  }
+
+  /** The rows, for the house and the choices as they are now. */
   private fill(): void {
-    const house = this.ed.house, placed = !!house?.site.geo, now = surroundChoice();
-    const focused = (document.activeElement as HTMLElement | null)?.dataset.around;
-    const rows: HTMLElement[] = [h('h5', {}, t('Surroundings'))];
-    const ground = h('select', { 'data-around': 'ground', 'aria-label': t('Ground') }) as HTMLSelectElement;
-    const options: [string, string][] = [['', t('Off|ground')], ['osm', t('Street map (OpenStreetMap)')], ['esri', t('Aerial photo (Esri World Imagery)')]];
+    const { placed, hasNeighbours, christmas } = this.state(), now = surroundChoice();
+    const options: [string, string][] = [['osm', t('Street map (OpenStreetMap)')], ['esri', t('Aerial photo (Esri World Imagery)')]];
     if (this.lm || now.source === 'lm') options.push(['lm', t('Orthophoto (Lantmäteriet, Sweden)')]);
     if (now.source === 'custom') options.push(['custom', t('Own tile address')]);
-    ground.replaceChildren(...options.map(([v, l]) => new Option(l, v)));
-    ground.value = placed ? now.ground ?? '' : '';
-    ground.disabled = !placed;
-    ground.onchange = () => setGround((ground.value || null) as MapSource | null, (ok) => { if (!ok) ground.value = surroundChoice().ground ?? ''; }, this.body);
-    rows.push(h('label', { class: 'r' }, t('Ground'), ground));
-    if (house?.site.context) {
-      const n = h('input', { type: 'checkbox', role: 'switch', 'data-around': 'neighbours' }) as HTMLInputElement;
-      n.checked = now.neighbours;
-      n.disabled = !placed;
-      n.onchange = () => setNeighboursShown(n.checked);
-      rows.push(h('label', { class: 'r' }, n, t('Neighbouring buildings')));
-    }
-    if (christmasSeason()) {
-      const x = h('input', { type: 'checkbox', role: 'switch', 'data-around': 'christmas' }) as HTMLInputElement;
-      x.checked = now.christmas;
-      x.onchange = () => setChristmas(x.checked);
-      rows.push(h('label', { class: 'r' }, x, t('Christmas decorations')),
-        h('p', { class: 'muted' }, t('Here, lights along the eaves; Render also hangs the wreath and the stars and candles in the windows.')));
-    }
-    if (!placed) {
-      const link = h('button', { type: 'button', class: 'link', 'data-around': 'place' }, t('Place the house on the map'));
-      link.onclick = () => { this.menu.open = false; this.opts.place(); };
-      rows.push(h('p', { class: 'muted' }, t('A map needs to know where the house is.'), ' ', link));
-    }
-    rows.push(h('p', { class: 'muted' }, t('The same choice as Render\'s, kept in this browser. Shown in 3D and on the plan\'s Site level.')));
-    this.body.replaceChildren(...rows);
-    if (focused) this.body.querySelector<HTMLElement>(`[data-around=${focused}]`)?.focus({ preventScroll: true });
+    if ([...this.ground.options].map((o) => o.value).join() !== options.map(([v]) => v).join()) this.ground.replaceChildren(...options.map(([v, l]) => {
+      const o = new Option(l, v);                               // the service's name is in the tooltip and in Search
+      o.label = { osm: t('Street map'), esri: t('Aerial photo'), lm: t('Orthophoto') }[v] ?? l;
+      return o;
+    }));
+    this.ground.value = now.source;
+    this.ground.title = this.ground.selectedOptions[0]?.text ?? '';
+    this.map.checked = placed && !!now.ground;
+    this.near.checked = hasNeighbours && now.neighbours;
+    this.xmas.checked = christmas && now.christmas;
+    this.opts.changed();
   }
 
   // --- 3D ----------------------------------------------------------------------------------------
@@ -203,12 +200,6 @@ export class SurroundingsView {
 
 const SKY = new THREE.Color(0xbfd4e6);
 
-function svgIcon(): SVGSVGElement {
-  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('class', 'i');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14');      // a folded map
-  svg.append(path);
-  return svg;
+function box(id: string): HTMLInputElement {
+  return h('input', { type: 'checkbox', 'data-around': id }) as HTMLInputElement;
 }

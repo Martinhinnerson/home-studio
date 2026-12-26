@@ -7,6 +7,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, serveEditor } from './guard.ts';
+import { pressInShow } from './show-open.ts';
 
 const shots = process.env.ITEMS_SHOTS ?? process.env.SHOTS ?? await mkdtemp(join(tmpdir(), 'items-shots-'));
 await mkdir(shots, { recursive: true });
@@ -176,11 +177,11 @@ try {
   const cutPx = await topPixel();
   await page.screenshot({ path: join(shots, '5-walls-lowered.png') });
   assert(whole(cutPx), 'drawn to its top over the lowered walls: ' + JSON.stringify(cutPx));
-  await page.click('#whole');
+  await pressInShow(page, '#whole');
   const wholePx = await topPixel();
   await page.screenshot({ path: join(shots, '6-furniture-whole.png') });
   assert(whole(wholePx), 'and with Whole walls: ' + JSON.stringify(wholePx));
-  await page.click('#whole');
+  await pressInShow(page, '#whole');
   await page.click('#undo');
   assert.deepEqual(errors, []);
   console.log('Furniture tab placement, undo, Properties size/colour/name through item.set passed');

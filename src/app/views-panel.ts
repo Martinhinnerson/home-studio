@@ -13,7 +13,7 @@ import { initFilm, timingFields } from './film-panel.ts';
 import { cameraKey, readLast, writeLast } from './views-memory.ts';
 import { t } from './i18n.ts';
 
-export interface ViewsHost { ed: Editor; vp: Viewport; setView(mode: ViewMode): void; setFloor(i: number): void; setSite(): void }
+export interface ViewsHost { ed: Editor; vp: Viewport; setView(mode: ViewMode): void; setFloor(i: number): void; setSite(): void; setWholeWalls(on: boolean): void }
 
 const ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 
@@ -28,11 +28,12 @@ function storage(): Storage | null { try { return localStorage; } catch { return
 
 export function initViews(host: ViewsHost): void {
   const { ed, vp } = host;
-  const button = el('button', { type: 'button', id: 'views-button', title: t('Saved views'), 'aria-label': t('Saved views'), 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'views-menu' });
-  button.innerHTML = ICON;
+  const button = el('button', { type: 'button', id: 'views-button', title: t('Saved views'), 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'views-menu' });
+  button.innerHTML = `${ICON}<span class="txt"></span>`;
+  button.querySelector('.txt')!.textContent = t('Views');
   const menu = el('div', { id: 'views-menu', class: 'menu views-menu', role: 'dialog', 'aria-label': t('Saved views') });
   menu.hidden = true;
-  document.querySelector('#display-options')!.prepend(button);
+  document.querySelector('#walk')!.before(button);         // in the stack, or at the foot of Show on a phone (#755)
   vp.el.append(menu);
 
   /** The open inline form: saving a new view, or renaming the view with this id. */
@@ -62,7 +63,7 @@ export function initViews(host: ViewsHost): void {
       const i = vp.floors.findIndex((f) => f.id === view.floor);
       if (i >= 0 && (vp.site || vp.roof || i !== vp.floor)) host.setFloor(i);
     }
-    if (mode === 'floor' && view.cutaway !== undefined && vp.wholeWalls === view.cutaway) document.querySelector<HTMLButtonElement>('#whole')!.click();
+    if (mode === 'floor' && view.cutaway !== undefined && vp.wholeWalls === view.cutaway) host.setWholeWalls(!view.cutaway);
     moveCamera(vp, view.camera, from);
   }
 
@@ -75,10 +76,13 @@ export function initViews(host: ViewsHost): void {
     form = null; actions = '';
     if (!on) film.stop();
     if (!on) return;
+    document.dispatchEvent(new CustomEvent('display-list-open', { detail: 'views' }));      // Show and Studies close (#755)
     render();
     (menu.querySelector<HTMLElement>('.views-name') ?? menu.querySelector<HTMLElement>('.views-add'))?.focus();
   }
 
+  /** The keyboard goes back to the button; on a phone that is inside Show, which is closed. */
+  const back = () => (button.getClientRects().length ? button : document.querySelector<HTMLElement>('#show-button'))?.focus();
   const focus = (id: string) => document.getElementById(id)?.focus();
 
   function act(id: string, label: string, text: string, run: () => void, disabled = false): HTMLButtonElement {
@@ -158,7 +162,7 @@ export function initViews(host: ViewsHost): void {
     if (menu.hidden) return;
     const restore = keepFocus(menu);
     const list = views();
-    const close = act('views-close', t('Close saved views'), '×', () => { open(false); button.focus(); });
+    const close = act('views-close', t('Close saved views'), '×', () => { open(false); back(); });
     const add = act('views-add', t('Save the current view'), t('Save current view'), () => {
       form = { save: true }; actions = ''; render();
       document.querySelector<HTMLInputElement>('#views-input')?.select();
@@ -182,6 +186,7 @@ export function initViews(host: ViewsHost): void {
   }
 
   button.onclick = () => open(!!menu.hidden);
+  document.addEventListener('display-list-open', (e) => { if ((e as CustomEvent).detail !== 'views') open(false); });
   ed.on((what) => { if (what === 'doc') { film.stop(); render(); } else if (what === 'model') film.refresh(); });
   // The editor's one-letter keys and Delete stay out of the panel; Ctrl and Cmd (undo) pass.
   menu.addEventListener('keydown', (e) => { if (!e.ctrlKey && !e.metaKey && e.key !== 'Tab') e.stopPropagation(); });
@@ -190,7 +195,7 @@ export function initViews(host: ViewsHost): void {
     if (form && menu.contains(e.target as Node)) return;       // the form's own Escape
     e.stopPropagation();
     open(false);
-    button.focus();
+    back();
   }, true);
   // A press elsewhere closes it, but not on the view itself: the camera can be set with the list open.
   document.addEventListener('pointerdown', (e) => {

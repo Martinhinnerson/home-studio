@@ -6,6 +6,7 @@ import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { chromium, serveEditor, deadline, stepTimeout } from './guard.ts';
+import { pressInShow } from './show-open.ts';
 
 deadline(240000);
 stepTimeout(60000);                                                    // software-rendered frames under load
@@ -39,7 +40,7 @@ try {
   const roofOf = (building: string) => page.locator(`#floors [role=group][aria-label="${building}"] [data-roof]`);
 
   assert.deepEqual(await groups(page, '#floors'), [['Main house', ['Roof', 'Upstairs', 'Main floor', 'Basement']], ['Cottage', ['Roof', 'Cottage 2', 'Cottage 1']]]);
-  assert.equal(await page.locator('#floors > button').last().textContent(), 'Site', 'the shared site is below');
+  assert.equal(await page.locator('#floors > button').last().textContent(), 'Whole plot', 'the shared site is below');
   await page.screenshot({ path: join(shots, 'list-1440.png') });
 
   // another building comes into view; PageUp and PageDown stay in it
@@ -87,19 +88,19 @@ try {
     const { vp } = (window as any).studio, b = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([x, y, z ?? vp.floorZ()]);
     return [b.left + u, b.top + v] as [number, number];
   }, [x, y, z] as const);
-  await floor('Site').click(); await at('site');
+  await floor('Whole plot').click(); await at('site');
   await page.evaluate(() => (window as any).studio.vp.frame((window as any).studio.vp.modelBox()));
   let p = await point(-4, -3);
   await page.mouse.click(p[0], p[1]); await at('site');
   await page.waitForTimeout(600);                                      // past the double-click time
   await page.mouse.dblclick(p[0], p[1]); await at('cottage1');
-  await floor('Site').click(); await at('site');
+  await floor('Whole plot').click(); await at('site');
   await page.evaluate(() => (window as any).studio.vp.frame((window as any).studio.vp.modelBox()));
   p = await point(1, 1);
   await page.mouse.dblclick(p[0], p[1]); await at('main');
 
   // the 3D site view: the same, by the cottage's roof
-  await floor('Site').click(); await at('site');
+  await floor('Whole plot').click(); await at('site');
   await page.click('[data-view=floor]');
   await page.waitForFunction(() => (window as any).studio.vp.mode === 'floor');
   await page.evaluate(() => (window as any).studio.vp.frame((window as any).studio.vp.modelBox()));
@@ -134,10 +135,10 @@ try {
     await page.waitForFunction(() => !(window as any).studio.vp.el.classList.contains('gliding'));
     if (shot) await page.screenshot({ path: join(shots, `${shot}.png`) });
   }
-  await page.click('#site');                                           // Surroundings off: no roof at all
+  await pressInShow(page, '#site');                                           // Surroundings off: no roof at all
   assert.deepEqual(await roofs(), { 0: 'none', 1: 'none', 2: 'none' });
-  await page.click('#site');
-  await floor('Site').click(); await at('site');
+  await pressInShow(page, '#site');
+  await floor('Whole plot').click(); await at('site');
   assert.deepEqual(await roofs(), { 0: 'all', 1: 'all', 2: 'all' });
 
   await floor('Cottage 1').click(); await at('cottage1');

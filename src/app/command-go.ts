@@ -33,10 +33,10 @@ export const interrupts = (id: string): boolean => !HARMLESS.test(id);
 /** Go where `needs` says, then run, then say where that was. A message of the command's own is kept beside it. */
 export function goAndRun(to: Going, needs: Needs, run: (went: boolean) => unknown): unknown {
   const { ed } = to, { vp } = ed, lack = missingFor(vp, needs), names: string[] = [];
-  if (lack.level === 'site') { to.setSite(); names.push(t('Site')); }
+  if (lack.level === 'site') { to.setSite(); names.push(t('Whole plot')); }
   else if (lack.level === 'floor') { to.toFloor(); names.push(vp.floors[vp.floor]?.name ?? t('Floor')); }
   if (lack.view) { to.setView(lack.view); names.push(lack.view === 'plan' ? t('Plan') : '3D'); }
-  if (lack.drawn) { document.getElementById('drawing')?.click(); names.push(t('Drawing')); }
+  if (lack.drawn) { document.getElementById('drawing')?.click(); names.push(t('Drawn plan')); }
   if (!names.length) return run(false);
   if (away(vp, needs)) return false;                       // it could not go there; what stopped it has said why
   const said = t('Now showing {place}.', { place: names.join(' · ') }), el = document.getElementById('toast');

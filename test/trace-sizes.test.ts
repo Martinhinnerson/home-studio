@@ -1,6 +1,6 @@
 // #677: how near a traced plan's sizes come. A made-up house is drawn on a sheet by the program itself and traced again:
 // opening widths and wall thicknesses are compared with the house. Before #677 openings came out 2 to 4 cm narrow.
-import { expect, test } from 'bun:test';
+import { expect, test, setDefaultTimeout } from 'bun:test';
 import { parse } from 'yaml';
 import { rasterise } from '../src/cli/render-plan.ts';
 import { loadHouse } from '../src/core/index.ts';
@@ -11,6 +11,8 @@ import { presetOptions } from '../src/export/presets.ts';
 import { readPng } from '../src/io/png-read.ts';
 import { draw } from './fixtures/trace/draw.ts';
 import { openingPlan } from './fixtures/trace/openings.ts';
+
+setDefaultTimeout(120_000);   // heavy under the parallel landing run (#760); a test's own limit still wins
 
 const HOUSE = `house: Made up
 floors:
@@ -52,7 +54,7 @@ for (const [name, make] of [
   const s = sizes(await make());
   expect(off(s.widths, known)).toBeLessThan(0.01);
   for (const t of s.thick) expect(Math.min(...[0.1, 0.12, 0.3].map((v) => Math.abs(t - v)))).toBeLessThan(0.005);
-}, 30000);
+}, 90000);
 
 test('a plan without jamb lines is not widened: the swing ends where the wall does', () => {
   for (const style of ['solid', 'lines'] as const) {

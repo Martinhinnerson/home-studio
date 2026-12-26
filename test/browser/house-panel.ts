@@ -21,10 +21,11 @@ try {
   const raw = () => page.evaluate(() => (window as any).studio.ed.raw);
   const settle = () => page.waitForFunction(() => (window as any).studio.ed.ready);
   await page.click('#panel-tabs [data-tab=house]');
-  const sec = page.locator('[data-house-site]');
+  const sec = page.locator('[data-house-site]'), group = page.locator('.this-house');      // the folds are in This house (#757)
   await sec.waitFor();
   // #572: the name and the next steps show; the other groups are folded until opened
-  assert.equal(await sec.locator('details[open]').count(), 0);
+  assert.equal(await sec.locator('details').count(), 0);
+  assert.equal(await group.locator('details[open]').count(), 0);
   assert.equal(await sec.getByLabel('Name', { exact: true }).isVisible(), true);
   assert.equal(await page.locator('#hs-site-latitude').isVisible(), false);
   await page.click('[data-next-step=place]');
@@ -52,8 +53,8 @@ try {
   await sec.getByLabel('Name', { exact: true }).blur();
   await settle();
   assert.equal((await raw()).house, 'Barn');
-  await sec.getByLabel('Grade', { exact: true }).fill('-0.8');
-  await sec.getByLabel('Grade', { exact: true }).blur();
+  await group.getByLabel('Grade', { exact: true }).fill('-0.8');
+  await group.getByLabel('Grade', { exact: true }).blur();
   await settle();
   assert.equal((await raw()).site.grade, -0.8);
   assert.equal((await raw()).site.ground, false, 'other site settings are kept');

@@ -276,7 +276,7 @@ test('the command line stores the system, converts, and says why it does not', a
     console.log = console.error = (x: string) => { said += x; };
     try { return await f(); } finally { console.log = log; console.error = error; }
   };
-  const terrain = (...args: string[]) => Bun.spawnSync([process.execPath, 'src/cli/main.ts', 'terrain', 'import', ...args], { timeout: 20000 });
+  const terrain = (...args: string[]) => Bun.spawnSync([process.execPath, 'src/cli/main.ts', 'terrain', 'import', ...args], { timeout: 90000 });
   try {
     await writeFile(at('house.yaml'), HOUSE(''));
     const tm = LINE.map((p) => mm(converter(Z18, TM)(onGround(p))));
@@ -318,4 +318,4 @@ test('the command line stores the system, converts, and says why it does not', a
     expect(out.converted).toEqual({ from: 'EPSG:3006', to: 'EPSG:3011' });
     for (const p of out.points as { at: P2; h: number }[]) expect(Math.abs(ground(p.at) - 30 - p.h)).toBeLessThan(0.03);
   } finally { await rm(dir, { recursive: true, force: true }); }
-}, 30000);
+}, 180000);   // CLI runs; slow under a loaded landing (#760)

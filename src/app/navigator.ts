@@ -67,7 +67,7 @@ class Navigator {
     });
     // plan layers and the plan/3D switch change classes on the viewport, and tell nobody else
     const watch = new MutationObserver(() => { if (this.el.isConnected && !this.stale) this.states(); });
-    for (const x of [ed.vp.el, document.querySelector('#views'), document.querySelector('#display-options')]) {
+    for (const x of [ed.vp.el, document.querySelector('#views'), document.querySelector('#show-list')]) {
       if (x) watch.observe(x, { attributes: true, attributeFilter: ['class'], subtree: x !== ed.vp.el });
     }
     this.input.addEventListener('input', () => { this.shut.clear(); this.filter(); this.el.closest('#panel-body')?.scrollTo({ top: 0 }); });

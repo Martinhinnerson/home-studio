@@ -176,7 +176,7 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
 /** The House tab at the Site level: the plot and its features and things. */
 export function siteOverview(el: HTMLElement, ed: Editor): void {
   const site = ed.house?.site;
-  el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))), h('div', { class: 'sub' }, t('Site')));
+  el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))), h('div', { class: 'sub' }, t('Whole plot')));
   if (!site) return;
   const [x0, y0, x1, y1] = site.plot;
   el.append(h('div', { class: 'sub' }, t('Plot {w} × {d} m. Draw with Paths & roads, Areas and Fences & hedges; Select{key} a feature to edit it.', { key: inBrackets('tool:select'), w: fmt(Math.round((x1 - x0) * 100) / 100), d: fmt(Math.round((y1 - y0) * 100) / 100) })));

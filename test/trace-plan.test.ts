@@ -1,6 +1,6 @@
 // #590: walls from a picture of a plan. Made-up plans whose walls are known (test/fixtures/trace/draw.ts): what is
 // found, missed and invented is counted, clean, turned, noisy, coarse, with text, dimensions and furniture.
-import { afterAll, expect, test } from 'bun:test';
+import { afterAll, expect, test, setDefaultTimeout } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +14,8 @@ import { TRACE_LIKELY, TraceError, tracePlan } from '../src/core/trace-plan.ts';
 import { greyOf, tracedPart, tracedScale, traceSuggestions } from '../src/core/trace-suggest.ts';
 import { readPng } from '../src/io/png-read.ts';
 import { compare, draw, PLANS, png, type Draw } from './fixtures/trace/draw.ts';
+
+setDefaultTimeout(120_000);   // heavy under the parallel landing run (#760); a test's own limit still wins
 
 // a few looks in the everyday run; every look, with the counts printed: TRACE_TALLY=1 bun test --timeout 120000 test/trace-plan.test.ts
 const FULL = !!process.env.TRACE_TALLY;

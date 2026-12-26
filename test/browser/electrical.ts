@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { answerAsks } from './ask.ts';
 import { chromium, deadline, serveEditor, track } from './guard.ts';
+import { toggleLayers } from './show-open.ts';
 
 deadline(180000);
 const dir = await mkdtemp(join(tmpdir(), 'electrical-'));
@@ -160,10 +161,10 @@ try {
   await clickAt(1, 0.24);
   assert.equal((await selected()).some((s: string) => /electrical/.test(s ?? '')), false);
   // the layer list shows them again, in any tool
-  await page.locator('#plan-layers summary').click();
+  await toggleLayers(page);
   await act(() => page.locator('#plan-layers input[data-layer="electrical"]').check());
   assert.equal(await drawn(), 2);
-  await page.locator('#plan-layers summary').click();
+  await toggleLayers(page);
   await clickAt(1, 0.24);
   assert.match((await selected())[0], /electrical/);
   await page.locator('#viewport').evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

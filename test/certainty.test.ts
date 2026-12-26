@@ -1,6 +1,6 @@
 // #362: confirmed vs guessed measurements: the format, the guard on edit batches, the marking ops, the report,
 // guided measurement and the agent-facing output.
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test, setDefaultTimeout } from 'bun:test';
 import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +13,8 @@ import { markOpsOf, type Suggestion } from '../src/core/capture-suggest.ts';
 import { runInspect } from '../src/cli/inspect.ts';
 import { runQuery } from '../src/cli/query.ts';
 import { planHouse } from '../src/core/templates.ts';
+
+setDefaultTimeout(120_000);   // heavy under the parallel landing run (#760); a test's own limit still wins
 
 const HOUSE = `house: T
 floors:

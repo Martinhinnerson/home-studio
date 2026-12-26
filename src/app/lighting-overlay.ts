@@ -1,6 +1,6 @@
 // Light levels on the plan (G2, #386): banded lux on each room's grid with contour lines and numbers
 // (core/lighting.ts; walls block light), and a card with each room's average and lowest lux against its target.
-// Shown only when switched on, with the Devices tool or a lamp selected. A view setting kept in this browser,
+// Shown only when switched on (Studies, #756, or a lamp's Properties), on a floor in Plan. A view setting kept in this browser,
 // never in the house file, and drawn in the viewport's 3D overlay, so drawing exports do not have it.
 import { showLength } from '../core/display-units.ts';
 import * as THREE from 'three';
@@ -9,7 +9,8 @@ import type { Floor } from '../core/spec.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { coverageView } from './coverage-overlay.ts';
 import type { Editor } from './editor.ts';
-import { t } from './i18n.ts';
+import { msg, t } from './i18n.ts';
+import { houseNumber, studied } from './study-view.ts';
 import { inBrackets } from './shortcuts.ts';
 
 export const LIGHT_KEY = 'home-studio:light-levels';
@@ -17,7 +18,8 @@ const PLANE = 0.8;
 /** Band i covers BAND_EDGES[i-1] .. BAND_EDGES[i] lux; lighter is brighter. */
 export const BAND_EDGES = [50, 100, 200, 300, 500];
 const BAND_COLOURS = ['#4b5596', '#5b82b4', '#62aca6', '#93c67a', '#dcd75e', '#fff2a6'];
-const BAND_NAMES = ['under 50', '50–100', '100–200', '200–300', '300–500', '500 +'];
+const ADVICE: Record<string, string> = { ok: msg('on target'), low: msg('low|light'), high: msg('high|light') };
+const BAND_NAMES = [msg('under 50'), '50–100', '100–200', '200–300', '300–500', '500 +'];
 export const bandOf = (lux: number) => { let i = 0; while (i < BAND_EDGES.length && lux >= BAND_EDGES[i]!) i++; return i; };
 
 // a function, not a list: t() must not run while the modules load (the i18n module may not be ready yet), and the text follows the language
@@ -101,7 +103,6 @@ function picture(result: FloorLight, floor?: Floor): { canvas: HTMLCanvasElement
 
 export class LightingView {
   on = false;
-  private tool = false;
   private shown = '';
   private cache = new WeakMap<Floor, FloorLight>();
   private card: HTMLElement;
@@ -148,16 +149,12 @@ export class LightingView {
     this.update();
   }
 
-  /** The Devices tool is (not) the active tool. */
-  setTool(active: boolean): void { this.tool = active; this.update(); }
-
-  private visible(): boolean {
-    const { vp, selection } = this.ed;
-    const lamp = selection?.path[0] === 'floors' && selection.path[2] === 'lamps';
-    return this.on && vp.mode === 'plan' && !vp.site && !vp.roof && !!this.ed.house?.floors[vp.floor] && (this.tool || lamp);
+  get visible(): boolean {
+    const { vp } = this.ed;
+    return this.on && vp.mode === 'plan' && !vp.site && !vp.roof && !!studied(this.ed)?.floors[vp.floor];
   }
 
-  private key(): string { return this.visible() ? `${this.ed.lastBuild?.revision}/${this.ed.vp.floor}` : ''; }
+  private key(): string { return this.visible ? `${houseNumber(studied(this.ed)!)}/${this.ed.vp.floor}` : ''; }
 
   /** The floor's light grids, computed once per built house. */
   result(floor: Floor): FloorLight {
@@ -187,7 +184,7 @@ export class LightingView {
   }
 
   private draw(): void {
-    const floor = this.visible() ? this.ed.house!.floors[this.ed.vp.floor] : null;
+    const floor = this.visible ? studied(this.ed)!.floors[this.ed.vp.floor] : null;
     if (!floor) return;
     const result = this.result(floor);
     this.drawPlan(result, floor);
@@ -223,7 +220,7 @@ export class LightingView {
     BAND_NAMES.forEach((name, i) => {
       const item = el('span'), chip = el('i');
       chip.style.background = BAND_COLOURS[i]!;
-      item.append(chip, name);
+      item.append(chip, t(name));
       legend.append(item);
     });
     const rooms = el('details', '', 'light-rooms') as HTMLDetailsElement;
@@ -237,7 +234,7 @@ export class LightingView {
       row.dataset.room = r.room;
       row.dataset.advice = r.advice;
       const avg = el('td', r.lux ? String(Math.round(r.lux.avg)) : '–', 'avg');
-      if (r.advice !== 'no-target') avg.append(el('small', r.advice === 'ok' ? 'on target' : r.advice));
+      if (r.advice !== 'no-target') avg.append(el('small', t(ADVICE[r.advice]!)));
       row.append(el('th', r.name || r.room), avg, el('td', r.lux ? String(Math.round(r.lux.min)) : '–', 'min'),
         el('td', r.target ? `${r.target.lux[0]}–${r.target.lux[1]}` : '–', 'target'));
       body.append(row);

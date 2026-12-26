@@ -6,7 +6,7 @@ import { mainFloors } from '../core/outbuild.ts';
 import type { SnapshotEntry } from '../core/snapshots.ts';
 import type { Floor } from '../core/spec.ts';
 import { buildingBounds } from '../export/drawing.ts';
-import { t, tn, msg } from './i18n.ts';
+import { lang, t, tn, msg } from './i18n.ts';
 import { matches } from './keymap.ts';
 import { h } from './panel.ts';
 import { planDrawing } from './plan.ts';
@@ -80,7 +80,7 @@ export function versionPlan(input: VersionPlanInput): void {
   if (open) return;
   open = true;
   const done = h('button', { type: 'button', class: 'on' }, t('Done'));
-  const when = (at: string) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (at: string) => new Date(at).toLocaleString(lang === 'sv' ? 'sv' : [], { dateStyle: 'medium', timeStyle: 'short' });
   const picker = (label: string, value: string) => {
     const select = h('select', { 'aria-label': label }, h('option', { value: '' }, input.now.label),
       ...input.entries.map((e) => h('option', { value: e.id }, `${input.title(e)} · ${when(e.at)}`))) as HTMLSelectElement;

@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, serveEditor, track, type Page } from './guard.ts';
+import { toggleLayers } from './show-open.ts';
 
 const dir = await mkdtemp(join(tmpdir(), 'type-length-'));
 track(() => rm(dir, { recursive: true, force: true }));
@@ -49,12 +50,9 @@ async function open(size: { width: number; height: number }, language = 'en', to
   await page.route('**/api/ha/**', (r) => r.fulfill({ status: 404, body: '{}' }));   // never a real Home Assistant
   await page.goto(server.url + '?example=typing&view=plan');
   await ready(page);
-  const behind = touch && size.width <= 520;         // on a phone the view's switches are behind one button (#577)
-  if (behind) await page.click('#display-toggle');
-  await page.click('#plan-layers summary');
+  await toggleLayers(page);
   await page.setChecked('#auto-dims', true);
-  await page.click('#plan-layers summary');
-  if (behind) await page.click('#display-toggle');
+  await toggleLayers(page);
   await settle(page);
   return page;
 }
@@ -150,9 +148,9 @@ try {
   await undo(page);
 
   // the selected wall's labels: its own length, and a window's width in the chain along it
-  await page.click('#plan-layers summary');
+  await toggleLayers(page);
   await page.setChecked('#auto-dims', false);
-  await page.click('#plan-layers summary');
+  await toggleLayers(page);
   const select = async () => {
     await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'ground.walls[0]' })); });
     await settle(page);

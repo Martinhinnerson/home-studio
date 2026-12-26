@@ -23,6 +23,9 @@ export function worthALook(findings: readonly Finding[], ignore: readonly string
 let found: { session: number; base: string; list: Finding[] } | null = null;
 const current = (ed: Editor): Finding[] => (found && found.session === ed.session ? worthALook(found.list, houseIgnore(ed.raw)) : []);
 
+/** How many things are worth a look in the house as last saved; null until it has been looked at. */
+export const healthCount = (ed: Editor): number | null => (found?.session === ed.session ? current(ed).length : null);
+
 /** One line in the page's language: names, not ids. */
 function headline(f: Finding, name: (id: string) => string): string {
   const [a, b] = [name(f.ids[0] ?? f.ref), f.ids[1] ? name(f.ids[1]) : ''], what = f.key.slice(f.detector.length + f.ref.length + 2);

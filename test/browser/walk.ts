@@ -12,6 +12,7 @@ import { toSite } from '../../src/core/frame.ts';
 import { HouseDocument, normalize } from '../../src/core/index.ts';
 import { COTTAGE } from '../fixtures/building/cottage-text.ts';
 import { chromium, serveEditor, deadline, stepTimeout, type Page } from './guard.ts';
+import { openShow } from './show-open.ts';
 
 deadline(280000);
 stepTimeout(90000);                                                    // software-rendered frames under load
@@ -144,10 +145,11 @@ try {
     await stand(page, 4.1, 4.2, 0);
     await hold(page, 'KeyW', "floor === 'upper' && y > 7.3");
     await frames(page, 30);
-    await stand(page, ...(await walker(page).then((w) => [w!.x, w!.y, 90] as const)));
+    assert.equal((await walker(page))!.floor, 'upper', 'up the stair');
+    await stand(page, 4.1, 7.45, 90);        // a fixed spot: after a slow frame one may stand past the landing
     await hold(page, 'KeyW', 'x > 5.2');
     w = (await walker(page))!;
-    assert.equal(w.floor, 'upper', 'up the stair');
+    assert.equal(w.floor, 'upper', 'still up there');
     assert.equal(w.room, 'Landing');
     assert(Math.abs(w.eye - 1.6) < 0.1, `eyes at 1.6 m upstairs (${w.eye})`);
     assert(await page.evaluate(() => { const c = (window as any).studio.render.viewer.core; return c._camera.position.y > 4; }), 'the camera went up');
@@ -213,9 +215,13 @@ try {
     await walking(page);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !(window as any).studio.render.active);
-    // the plan has no button of its own
+    // the same button in the plan
     await page.click('#views [data-view=plan]');
-    assert(!(await page.isVisible('#walk')), 'no Walk button in the plan');
+    await page.click('#walk');
+    await walking(page);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !(window as any).studio.render.active);
+    assert.equal(await page.evaluate(() => (window as any).studio.vp.mode), 'plan', 'back in the plan');
     console.log('small villa 1440: ok');
     await context.close();
   }
@@ -223,7 +229,8 @@ try {
   // ---------------------------------------------------------------- the small villa, 390 with touch
   {
     const { context, page } = await open(390, 844, 'small-villa');
-    await page.tap('#display-toggle');
+    await openShow(page);
+    await page.locator('#walk').scrollIntoViewIfNeeded();
     await shot(page, 'editor-display-390');
     await page.tap('#walk');
     await walking(page);

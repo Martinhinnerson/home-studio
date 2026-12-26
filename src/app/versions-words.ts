@@ -3,8 +3,8 @@
 
 import { parse } from 'yaml';
 import { elements } from '../core/alternatives.ts';
-import type { SnapshotDiff, SnapshotReason } from '../core/snapshots.ts';
-import { msg, t, tn } from './i18n.ts';
+import type { SnapshotDiff, SnapshotEntry, SnapshotReason } from '../core/snapshots.ts';
+import { lang, msg, t, tn } from './i18n.ts';
 
 /** Where an automatic (or unnamed) version came from. */
 export const REASON: Record<SnapshotReason, string> = {
@@ -12,6 +12,10 @@ export const REASON: Record<SnapshotReason, string> = {
   'before-publish': msg('Before publishing'), 'before-migrate': msg('Before moving to a project folder'), 'before-adopt': msg('Before adopting an alternative'),
   'before-ha-pull': msg('Before taking the Home Assistant draft'),
 };
+
+/** A version's name, or where it came from; and when it was kept. */
+export const versionTitle = (e: SnapshotEntry): string => (e.named ? e.name : t(REASON[e.reason] ?? 'Saved version'));
+export const versionTime = (at: string): string => new Date(at).toLocaleString(lang === 'sv' ? 'sv' : [], { dateStyle: 'medium', timeStyle: 'short' });
 
 type Noun = [one: string, many: string];
 /** The lists of a floor (and of the site) that people add to. */

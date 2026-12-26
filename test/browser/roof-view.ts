@@ -1,6 +1,7 @@
 // #738: the roof level and the floors of a second building, however they are reached, show that building in 3D
 // and in the plan, turned or not. Other buildings' roofs are dimmed there and not taken by a click.
 // Run with bun test/browser/roof-view.ts. Screenshots: ROOFVIEW_SHOTS.
+import { closeShow, openShow } from './show-open.ts';
 import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -176,7 +177,7 @@ try {
     await p.waitForFunction(() => (window as any).studio.ed.ready);
     await list('Main house', 'roof'); await at('roof:');
     await p.keyboard.press(`${mod}+z`);
-    await p.getByRole('button', { name: 'Show', exact: true }).click();
+    await p.locator('#toast').getByRole('button', { name: 'Show', exact: true }).click();
     await at('roof:Shed');
     await shows('shed', 'undo, then Show');
 
@@ -251,17 +252,22 @@ try {
 
     // camera back and forward return to the right building's roof
     await open('view=plan');
+    const camera = async (way: 'back' | 'forward') => {          // on a phone at the foot of Show (#755)
+      if (await p.locator(`#camera-${way}`).isHidden()) await openShow(p);
+      await p.locator(`#camera-${way}`).click();
+      await closeShow(p);
+    };
     const rested = (level: string) => p.waitForFunction((level) => (window as any).studio.cameraBack.history.current?.level === level, level);
     await list('Shed', 'roof'); await at('roof:Shed'); await rested('roof:Shed');
     await list('Main house', 'roof'); await at('roof:'); await rested('roof:');
-    await p.locator('#camera-back').click(); await at('roof:Shed');
+    await camera('back'); await at('roof:Shed');
     await shows('shed', 'camera back');
     await rested('roof:Shed');
-    await p.locator('#camera-forward').click(); await at('roof:');
+    await camera('forward'); await at('roof:');
     await shows('main', 'camera forward');
     await rested('roof:');
     await list('Shed', 'Shed floor'); await at('shed'); await rested('shed');
-    await p.locator('#camera-back').click(); await at('roof:');
+    await camera('back'); await at('roof:');
     await shows('main', 'camera back from a floor');
 
     // a roof clicked in the project navigator, or among Find's results, opens its own building's roof level

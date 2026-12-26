@@ -6,6 +6,7 @@ import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { chromium, serveEditor } from './guard.ts';
+import { pressInShow } from './show-open.ts';
 
 const shots = process.env.ROOFLEVEL_SHOTS ?? join(import.meta.dir, '../../out/roof-level-shots');
 mkdirSync(shots, { recursive: true });
@@ -54,7 +55,7 @@ try {
     const base = form === 'level' ? 'floors/2/roofs/0' : 'site/roofs/0';
 
     // the floor list has Roof on top; the floor under it shows the roof dashed
-    assert.deepEqual(await page.locator('#floors button').allTextContents(), ['Roof', 'Upper', 'Ground', 'Site']);
+    assert.deepEqual(await page.locator('#floors button').allTextContents(), ['Roof', 'Upper', 'Ground', 'Whole plot']);
     await page.click('#floors button[title^="upper ·"]');
     await until(`document.querySelectorAll('[data-roof-outline]').length === 1`);
     await shot('top-floor');
@@ -247,7 +248,7 @@ try {
     assert.deepEqual(await state(), { roof: true, whole: true, mode: 'floor' }, 'a fresh house is whole with its roof');
     await page.locator('#floors button').nth(1).click();           // a floor
     assert.deepEqual(await state(), { roof: false, whole: true, mode: 'floor' }, 'whole walls on the floor');
-    await page.locator('#whole').click();
+    await pressInShow(page, '#whole');
     assert.equal((await state()).whole, false, 'the Whole walls button cuts down');
     await page.close();
     console.log('roof-level (open whole, #744): ok');

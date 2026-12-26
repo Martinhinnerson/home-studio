@@ -1,7 +1,7 @@
 /* Phone, tablet and touch (#219). Loaded last. Desktop with a mouse is untouched: the sheet rules are for
    narrow screens, the sizes for coarse pointers. */
 
-#sheet-handle, #sheet-line, #display-toggle, #bar-more { display: none; }
+#sheet-handle, #sheet-line, #bar-more { display: none; }
 
 @media (max-width: 820px) {
   /* the sheet's small height is its row; taller, it grows up over the view (phone-sheet.ts sets --sheet-cover) */
@@ -11,7 +11,7 @@
   main > #panel { background: var(--panel); padding-top: 14px; }
   main > #chat { padding-top: 14px; }
   /* what floats at the view's foot rides above the sheet */
-  #viewport :is(#context-bar, #nav, #floor-chip, #display-options, #floors.open) { translate: 0 calc(-1 * var(--sheet-cover, 0px)); }
+  #viewport :is(#context-bar, #nav, #floor-chip, #display-options, .display-list, #floors.open) { translate: 0 calc(-1 * var(--sheet-cover, 0px)); }
   /* the handle sits astride the sheet's top edge */
   #sheet-handle:not([hidden]) { display: flex; grid-area: panel; align-self: start; justify-self: center; z-index: 10; width: 88px; height: 40px; padding: 0; box-sizing: border-box;
     margin-top: calc(-1 * var(--sheet-cover, 0px) - 20px); align-items: center; justify-content: center; touch-action: none; cursor: ns-resize;
@@ -20,7 +20,7 @@
   #sheet-handle[data-size=full] svg path + path { d: path('M15 9l5 4 5-4'); }
   body.rendering #sheet-handle { display: none; }
   /* room for the handle under the floating controls */
-  main:has(#sheet-handle:not([hidden])) #viewport :is(#context-bar, #nav, #floor-chip, #display-options, #floors.open) { margin-bottom: 14px; }
+  main:has(#sheet-handle:not([hidden])) #viewport :is(#context-bar, #nav, #floor-chip, #display-options, .display-list, #floors.open) { margin-bottom: 14px; }
 }
 
 /* A sheet on a touch screen (#577), phone or upright tablet: its lowest height is one line (the handle, then
@@ -36,24 +36,15 @@
   main:has(#panel.guiding) { grid-template-rows: minmax(0, 1fr) var(--sheet-base) 58px; }
 }
 
-/* A small touch screen (#577): the drawing is what you see. Along the view's head: the view buttons, the floor
-   and the view options. Along its foot: one row of the tool's options, and Fit. */
+/* A small touch screen (#577): the drawing is what you see. Along the view's head: the view buttons and the
+   floor. At its foot: one row of the tool's options, Fit, and Show and Studies above it. */
 @media (max-width: 520px) and (pointer: coarse) {
   #viewport #views { left: 8px; top: 8px; }
   #viewport #views .views-rule { margin-inline: 1px; }
-  #viewport #floor-chip:not([hidden]) { left: auto !important; right: 60px; top: 8px; bottom: auto !important; max-width: calc(100% - 216px); translate: none !important; margin: 0 !important; }
+  #viewport #floor-chip:not([hidden]) { left: auto !important; right: 8px; top: 8px; bottom: auto !important; max-width: calc(100% - 164px); translate: none !important; margin: 0 !important; }
   #viewport #floor-chip :is(#floor-up, #floor-down) { display: none; }
   #floor-current { min-width: 0; }
   #viewport #floors.open:not(:empty) { left: auto; right: 8px; top: 60px; bottom: auto !important; max-width: calc(100% - 16px); max-height: calc(100% - 130px); translate: none !important; margin: 0 !important; }
-  #viewport #display-toggle { display: flex; position: absolute; z-index: 3; top: 8px; right: 8px; width: 48px; height: 48px; padding: 0; align-items: center; justify-content: center;
-    background: var(--panel); border: 0; border-radius: 14px; box-shadow: 0 3px 14px #242b2317, 0 1px 3px #242b230d; }
-  #viewport #display-toggle[aria-expanded=true] { background: var(--soft); }
-  .rendering #viewport #display-toggle, .no-house #viewport #display-toggle { display: none; }
-  #viewport #display-options:not(.open) { display: none; }
-  #viewport #display-options.open { top: 60px; bottom: auto !important; right: 8px; translate: none !important; margin: 0 !important; z-index: 8; }
-  #viewport #display-options.open #xray { position: static; box-shadow: none; }
-  /* the layers menu opens beside the column, within the view */
-  #viewport #display-options .show-menu { position: fixed; top: 8px; bottom: auto; left: 8px; right: 64px; width: auto; max-height: calc(100cqh - 24px); }
   #viewport #tool-options #plant-fold { display: none; }               /* the one-row bar is the fold */
   #viewport .north-needle, #viewport .site-building-bar { top: 64px; }          /* under the head's controls */
   /* two fingers zoom */
@@ -90,7 +81,7 @@
 @media (max-width: 520px) {
   #viewport #context-bar, #viewport #context-bar[data-tool] { max-height: max(104px, calc((100cqh - var(--sheet-cover, 0px)) / 3)); overflow-y: auto; }
   /* over a raised sheet only the tool's options and the zoom float: what is left of the view is for the drawing */
-  main:has(#sheet-handle:not([hidden]):is([data-size=half], [data-size=full])) #viewport :is(#display-options, #floor-chip) { visibility: hidden; }
+  main:has(#sheet-handle:not([hidden]):is([data-size=half], [data-size=full])) #viewport :is(#display-options, .display-list, #floor-chip) { visibility: hidden; }
   #context-bar #drawing-guide:not([hidden]) { position: sticky; bottom: -7px; background: var(--panel); z-index: 1; }
   /* the underlay has many: two rows that scroll sideways, the slider and forms among them */
   #context-bar .underlay-options { display: grid; grid-template-columns: none; grid-template-rows: repeat(2, auto); grid-auto-flow: column; grid-auto-columns: max-content;
@@ -109,7 +100,7 @@
 
 /* where the row above applies, the head's controls stay over a half sheet */
 @media (max-width: 520px) and (pointer: coarse) {
-  main:has(#sheet-handle:not([hidden])[data-size=half]) #viewport :is(#display-options, #floor-chip) { visibility: visible; }
+  main:has(#sheet-handle:not([hidden])[data-size=half]) #viewport #floor-chip { visibility: visible; }
 }
 
 /* a phone's top bar (#577): every button on screen, Save among them while there is something to save */
@@ -173,7 +164,7 @@
   #tools button { min-height: 44px; }
   #nav.pill { padding: 2px; gap: 0; }                 /* three 40 px buttons still beside the option bar */
   .render-floors .bgroup button, .render-floors:has(.bgroup) > button { min-height: 40px; }
-  #views button, #nav button, #floors button, #floor-chip button, #display-options :is(button, summary), #plan-options button { min-width: 40px; min-height: 40px; justify-content: center; }
+  #views button, #nav button, #floors button, #floor-chip button, #display-options button, #plan-options button { min-width: 40px; min-height: 40px; justify-content: center; }
   #context-bar :is(button, select, input:not([type=checkbox], [type=radio])), #context-bar #drawing-guide button { min-height: 40px; min-width: 40px; }
   #context-bar label:has(> input[type=checkbox]) { min-height: 40px; }
   #context-bar input[type=checkbox] { width: 20px; height: 20px; }
@@ -192,6 +183,5 @@
 /* the narrowest phones have no room left for the house's name beside 40 px buttons (the House tab has it) */
 @media (pointer: coarse) and (max-width: 430px) {
   #toolbar .house { display: none; }
-  #toolbar #undo-list-button.icon-btn.ghost { display: none; }          /* holding Undo or Redo opens the same list */
   #toolbar .icon-btn, #toolbar .settings-wrap > button { padding-inline: 4px; }
 }

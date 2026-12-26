@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, type Page } from './guard.ts';
+import { closeShow, openShow } from './show-open.ts';
 
 deadline(300000);
 const root = join(import.meta.dir, '../..');
@@ -77,7 +78,7 @@ const cabinet = (page: Page) => page.evaluate(() => {
 const sheetTop = (page: Page, el = '#panel') => page.evaluate((el) => document.querySelector(el)!.getBoundingClientRect().top, el);
 
 const sizeOfSheet = (page: Page, size: string) => page.waitForFunction((size) => document.querySelector<HTMLElement>('#sheet-handle')!.dataset.size === size, size);
-const FLOATING = ['views', 'floor-chip', 'context-bar', 'display-toggle', 'display-options', 'nav', 'floors', 'object-states', 'sheet-handle'];
+const FLOATING = ['views', 'floor-chip', 'context-bar', 'display-options', 'show-list', 'nav', 'floors', 'object-states', 'sheet-handle'];
 /** The floating controls over the plan: none covers another or a size label of the selection; returns the share of the plan they take. */
 async function covered(page: Page, what: string): Promise<number> {
   await frames(page);
@@ -93,7 +94,8 @@ async function covered(page: Page, what: string): Promise<number> {
   const meet = (a: typeof plan, b: typeof plan) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
   for (const [i, a] of boxes.entries()) {
     assert.ok(a.left >= -0.5 && a.right <= page.viewportSize()!.width + 0.5, `${what}: #${a.id} is on the screen: ${JSON.stringify(a)}`);
-    for (const b of [...boxes.slice(i + 1), ...labels]) assert.ok(!meet(a, b), `${what}: #${a.id} covers ${b.id}: ${JSON.stringify({ a, b })}`);
+    for (const b of [...boxes.slice(i + 1), ...(a.id === 'show-list' ? [] : labels)])          // a list the person opened may lie over the drawing
+      assert.ok(!meet(a, b), `${what}: #${a.id} covers ${b.id}: ${JSON.stringify({ a, b })}`);
   }
   const area = (r: typeof plan) => Math.max(0, Math.min(r.right, plan.right) - Math.max(r.left, plan.left)) * Math.max(0, Math.min(r.bottom, plan.bottom) - Math.max(r.top, plan.top));
   return boxes.reduce((sum, b) => sum + area(b), 0) / area(plan);
@@ -205,16 +207,15 @@ async function byHand(width: number, height: number, language: string): Promise<
   await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].furniture.find((f: any) => f.type === 'sofa').size?.[0] === 1.8);
   await shot(`${language}-width`);
 
-  // the view options, behind one button
+  // what is shown, behind Show
   await page.locator('#sheet-handle').press('ArrowDown');
   await sizeOfSheet(page, 'small');
-  await page.locator('#display-toggle').tap();
+  await openShow(page);
   assert.ok(await page.locator('#grid-visible').isVisible());
-  assert.deepEqual(await small(page, '#display-toggle, #display-options button, #display-options summary, #nav button, #floor-chip button, #views button'), []);
+  assert.deepEqual(await small(page, '#display-options button, #show-list .row > button, #show-list summary, #show-foot button, #nav button, #floor-chip button, #views button'), []);
   await covered(page, `${what} view options`);
   await shot(`${language}-view-options`);
-  await page.locator('#display-toggle').tap();
-  assert.equal(await page.locator('#display-options').isVisible(), false);
+  await closeShow(page);
 
   // another floor, from the chip in the head
   await page.locator('#floor-current').tap();
@@ -387,7 +388,7 @@ try {
     assert.deepEqual(await page.locator('#viewport').boundingBox(), canvas, 'the view keeps its size; the sheet grows over it');
     c = await cabinet(page);
     assert.ok(c.bottom <= c.cover + 1, `half: the cabinet moved up above the sheet: ${JSON.stringify(c)}`);
-    assert.deepEqual(await page.evaluate(() => ['#display-toggle', '#floor-chip', '#nav'].map((q) => getComputedStyle(document.querySelector(q)!).visibility)), ['visible', 'visible', 'visible'], 'the head of the view keeps its controls over a half sheet');
+    assert.deepEqual(await page.evaluate(() => ['#floor-chip', '#nav'].map((q) => getComputedStyle(document.querySelector(q)!).visibility)), ['visible', 'visible'], 'the head of the view keeps its controls over a half sheet');
     await shot('inspect-half');
 
     // remembered across a reload

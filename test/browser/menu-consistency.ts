@@ -22,8 +22,8 @@ try {
     const file = (await page.locator('#file-menu').boundingBox())!;
     assert(file.x >= 0 && file.x + file.width <= width);
     assert.equal(await page.locator('#file-menu button:visible').evaluateAll(rows => new Set(rows.map(row => row.querySelector('svg')?.getBoundingClientRect().x)).size),1);
-    // #573: four named groups, and a short window scrolls the menu instead of running off it
-    assert.deepEqual(await page.locator('#file-menu > [role=group] > .head:first-child').allTextContents(), ['Open', 'Save', 'Export', 'Project']);
+    // #573, #757: three named groups, files only, and a short window scrolls the menu instead of running off it
+    assert.deepEqual(await page.locator('#file-menu > [role=group] > .head:first-child').allTextContents(), ['Open', 'Save', 'Export']);
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width, height: 420 });
     await page.keyboard.press('Enter');

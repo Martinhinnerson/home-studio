@@ -233,7 +233,7 @@ try {
   assert.ok(centre, 'brought into view in 3D');
   await page.screenshot({ path: join(shots, '3d.png') });
   await key('1');
-  assert.match((await canvas.getAttribute('aria-label'))!, /^House drawing: Site, /);
+  assert.match((await canvas.getAttribute('aria-label'))!, /^House drawing: Whole plot, /);
   await canvas.focus(); await heard();
   await key('Tab');
   assert.deepEqual(await selected(), ['bench']);

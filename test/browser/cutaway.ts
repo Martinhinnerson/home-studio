@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { chromium } from './guard.ts';
 import { houseFolders } from '../../src/app/server.ts';
 import { serveEditor } from './guard.ts';
+import { closeShow, openShow, pressInShow } from './show-open.ts';
 
 const server = serveEditor(() => houseFolders());
 const browser = await chromium.launch({
@@ -40,7 +41,7 @@ try {
   await shot('cutaway-cut.png');
 
   assert(await page.isDisabled('#auto-half-walls'), 'all walls are already cut');
-  await page.click('#whole');
+  await pressInShow(page, '#whole');
   assert(await page.isEnabled('#auto-half-walls'));
   await orbit(0); await settle();
   const south = await lowered();
@@ -49,19 +50,21 @@ try {
   await shot('cutaway-south.png');
 
   // Independent keyboard-accessible preference restores full walls without changing manual mode.
+  await openShow(page);
   await page.focus('#auto-half-walls');
   await page.keyboard.press('Enter');
   await settle();
   assert.deepEqual(await lowered(), [], 'auto off restores all upper walls');
   assert.equal(await page.getAttribute('#auto-half-walls', 'aria-pressed'), 'false');
   assert.equal(await page.evaluate(() => (window as any).studio.vp.wholeWalls), true);
+  await closeShow(page);
   await page.reload();
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
   assert.equal(await page.getAttribute('#auto-half-walls', 'aria-pressed'), 'false', 'preference survives reload');
-  await page.click('#whole');
+  await pressInShow(page, '#whole');
   await orbit(0); await settle();
   assert.deepEqual(await lowered(), [], 'manual whole walls remains independent');
-  await page.click('#auto-half-walls');
+  await pressInShow(page, '#auto-half-walls');
   await settle();
   assert((await lowered()).length > 0, 'auto on lowers walls again');
 
@@ -85,7 +88,7 @@ try {
   await orbit(0); await settle();
   assert((await lowered()).length === south.length, 'and lowers again');
 
-  await page.click('#whole');                     // whole walls off: the cut view, nothing lowered
+  await pressInShow(page, '#whole');                     // whole walls off: the cut view, nothing lowered
   await settle();
   assert.deepEqual(await lowered(), []);
   assert.deepEqual(errors, []);

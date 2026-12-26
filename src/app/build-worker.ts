@@ -17,6 +17,7 @@ import { readHeights, summaryOf, type HeightFile, type HeightSummary } from '../
 import { cutHeights, type HeightCut, type Place } from '../io/heights-place.ts';
 import { HeightFileError, type HeightFileProblem } from '../io/terrain-grid.ts';
 import type { ModelFormat } from '../export/model-file.ts';
+import type { StudyAnswer, StudyAsk } from './study-work.ts';
 import { buffers, wireRoots, type WireRoot } from './wire.ts';
 
 export type ToWorker =
@@ -35,6 +36,8 @@ export type ToWorker =
   | { type: 'layouts'; id: number; source: string; options: LayoutOptions }
   /** walls in an underlay's picture (#590, trace-run.ts) */
   | { type: 'trace'; id: number; raster: Raster; mpp: number }
+  /** heat loss, radio reach, cut and fill (#756, study-run.ts) */
+  | { type: 'study'; id: number; ask: StudyAsk }
   /** a height file (#385, heights-read.ts): read and kept here, then cut to the plot */
   | { type: 'heights'; id: number; name: string; bytes: Uint8Array }
   | { type: 'heights-cut'; id: number; place: Place; plot: Rect; footprint: Rect; step?: number }
@@ -60,12 +63,15 @@ export type FromWorkerLayouts = { type: 'laid-out'; id: number; result: LayoutRe
 /** The answer to 'trace' (#590). */
 export type FromWorkerTrace = { type: 'traced'; id: number; result: PlanTrace };
 
+/** The answer to 'study' (#756). */
+export type FromWorkerStudy = { type: 'studied'; id: number; result: StudyAnswer };
+
 /** The answers to 'heights' and 'heights-cut' (#385). */
 export type FromWorkerHeights =
   | { type: 'heights-read'; id: number; result: HeightSummary | HeightCut }
   | { type: 'heights-failed'; id: number; error: string; kind?: HeightFileProblem };
 
-const scope = self as unknown as { postMessage(m: FromWorker | FromWorkerPair | FromWorkerModelFile | FromWorkerIsland | FromWorkerLayouts | FromWorkerTrace | FromWorkerHeights, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
+const scope = self as unknown as { postMessage(m: FromWorker | FromWorkerPair | FromWorkerModelFile | FromWorkerIsland | FromWorkerLayouts | FromWorkerTrace | FromWorkerStudy | FromWorkerHeights, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
 const sent = new Map<string, string>();
 const reads = new Map<number, { resolve: (d: Uint8Array) => void; reject: (e: Error) => void }>();
 let rid = 0;
@@ -112,6 +118,9 @@ scope.onmessage = (e) => {
     } catch (err) {
       scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) });
     }
+  } else if (m.type === 'study') {
+    import('./study-work.ts').then(({ studyAnswer }) => scope.postMessage({ type: 'studied', id: m.id, result: studyAnswer(m.ask) }))
+      .catch((err) => scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) }));
   } else if (m.type === 'heights' || m.type === 'heights-cut') {
     const answer = async () => (m.type === 'heights' ? summaryOf(heights = await readHeights(m.name, m.bytes)) : cutHeights(heights!, m.place, m.plot, m.footprint, m.step));
     answer().then((result) => scope.postMessage({ type: 'heights-read', id: m.id, result }),

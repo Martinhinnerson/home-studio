@@ -249,10 +249,9 @@ try {
   await page.keyboard.press('Escape');
   assert.equal(await finds(), 0);
   await page.locator('#tools [data-tool=select]').click();
-  // File ▸ Alternatives: the focus is on what it opened, and stays there when the list has been read
-  await page.locator('#file-button').focus();
-  await page.keyboard.press('Enter');
-  for (let i = 0; i < 40 && await focused() !== 'menu-alternatives'; i++) await page.keyboard.press('ArrowDown');
+  // House tab ▸ Alternatives and designs: the focus is on what it opened, and stays there when the list has been read
+  await page.locator('#panel-tabs [data-tab=house]').click();
+  await page.locator('#alts-heading').focus();
   await page.keyboard.press('Enter');
   await page.locator('#properties .alts .alt-why, #properties .alts [data-act=create]').waitFor();      // the list has been read
   await settle();

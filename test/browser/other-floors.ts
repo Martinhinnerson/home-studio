@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, serveEditor, type Page } from './guard.ts';
+import { closeShow, openShow } from './show-open.ts';
 
 const outer = '{from: [0, 0], to: [8, 0], thickness: 0.2}, {from: [8, 0], to: [8, 6], thickness: 0.2}, {from: [8, 6], to: [0, 6], thickness: 0.2}, {from: [0, 6], to: [0, 0], thickness: 0.2}';
 const HOUSE = `# a comment that must survive
@@ -53,7 +54,7 @@ const go = async (page: Page, name: string) => {
   // the Layers menu says which floors are beside it from the next drawn frame on
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 };
-const menu = async (page: Page, on: boolean) => page.evaluate((on) => { (document.querySelector('#plan-layers') as HTMLDetailsElement).open = on; }, on);
+const menu = async (page: Page, on: boolean) => (on ? openShow(page, true) : closeShow(page));
 
 try {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
@@ -138,8 +139,7 @@ try {
   const phone = await (await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })).newPage();
   await phone.addInitScript(() => { try { localStorage.setItem('home-studio:language', 'sv'); } catch { /* none */ } });
   await open(phone, '&floor=mid');
-  await phone.locator('#display-toggle').tap();
-  await phone.locator('#plan-layers summary').tap();
+  await openShow(phone, true);
   await phone.locator('#floor-below').tap();
   await phone.waitForFunction(() => !(document.querySelector('#floor-below-strength') as HTMLInputElement).hidden);
   await phone.locator('#show-floors').scrollIntoViewIfNeeded();

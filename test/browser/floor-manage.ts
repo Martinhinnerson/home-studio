@@ -155,12 +155,12 @@ try {
   await page.evaluate(() => (window as any).studio.ed.leaveAlternative());
   await built(page);
 
-  // #753: the Devices tool has its own icon, and the walls' tick box its own heading in Settings
+  // #753: the Devices tool has its own icon, and what is in the walls is a row of Show, not of Settings (#755)
   assert.equal(await page.locator('#tools [data-tool=devices] use').getAttribute('href'), '#i-devices');
   assert.equal(await page.locator('svg symbol#i-devices').count(), 1);
   await page.click('#settings-button');
-  const heads = await page.locator('#settings-menu > *').evaluateAll((l) => l.map((e) => e.textContent!.trim()));
-  assert.equal(heads[heads.indexOf('Show what is in the walls') - 1], 'Show');
+  assert.doesNotMatch(await page.locator('#settings-menu').innerText(), /in the walls/);
+  assert.match(await page.locator('#show-list [data-show=walls-hidden]').evaluate((e) => e.textContent!), /What is in the walls/);
   await page.screenshot({ path: join(shots, 'settings-1280-en.png') });
 
   // Swedish, dark, on a phone
@@ -175,7 +175,7 @@ try {
   await phone.screenshot({ path: join(shots, 'question-390-sv.png') });
   await dialog(phone).locator('[data-ask=cancel]').tap();
   await phone.click('#settings-button');
-  await phone.locator('#settings-menu >> text=Visa det som finns i väggarna').scrollIntoViewIfNeeded();
+  await phone.locator('#units-choice').scrollIntoViewIfNeeded();
   assert.match(await phone.locator('#settings-menu').innerText(), /Måttenheter/);
   await phone.screenshot({ path: join(shots, 'settings-390-sv.png') });
   await phone.keyboard.press('Escape');

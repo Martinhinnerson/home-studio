@@ -207,3 +207,14 @@ export function zonesOf(site: Site, boundary: P2[][]): Zone[] {
   if (rest.length) out.push({ name: 'rest', features: [], polys: rest });
   return out;
 }
+
+export interface SitesCutFill extends CutFill { zones?: (CutFill & { name: string; features: string[] })[] }
+/** The earth moved to turn one site's solved ground into another's: what `home-studio cutfill` prints and the editor's
+ *  Cut and fill study shows. Without `polys` inside the second site's plot; `zones` also splits it by the site's features. */
+export function sitesCutFill(from: Site, to: Site, o: { polys?: P2[][]; step?: number; maxDepth?: number; swell?: number; shrink?: number; zones?: boolean } = {}): SitesCutFill {
+  const step = o.step ?? 0.25, polys = o.polys ?? boundaryRegion(to, 'plot');
+  const opts: CutFillOptions = { swell: o.swell ?? 1, shrink: o.shrink ?? 1, maxDepth: o.maxDepth ?? 4, breaks: [...siteBreaks(from), ...siteBreaks(to)] };
+  const a = siteSurface(from), b = siteSurface(to), whole: SitesCutFill = cutFillAreas(a, b, polys, step, opts);
+  if (o.zones) whole.zones = zonesOf(to, polys).map((z) => ({ name: z.name, features: z.features, ...cutFillAreas(a, b, z.polys, step, opts) }));
+  return whole;
+}

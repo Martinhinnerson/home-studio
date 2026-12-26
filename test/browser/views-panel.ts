@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { answerAsks } from './ask.ts';
 import { chromium, serveEditor, type Page } from './guard.ts';
+import { openShow, pressInShow } from './show-open.ts';
 
 const house = mkdtempSync(join(tmpdir(), 'hs-views-'));
 writeFileSync(join(house, 'house.yaml'), '# a comment that must survive\n' + readFileSync(join(import.meta.dir, '../fixtures/editor/house.yaml'), 'utf8'));
@@ -46,7 +47,7 @@ try {
   await page.goto(`${server.url}?example=workshop`);
   await ready(page);
   // A house opens with whole walls (#744): the first view is taken without them, so the second can turn them on.
-  if (await page.evaluate(() => (window as any).studio.vp.wholeWalls)) await page.click('#whole');
+  if (await page.evaluate(() => (window as any).studio.vp.wholeWalls)) await pressInShow(page, '#whole');
 
   // Save from the keyboard, with the default name.
   await page.focus('#views-button');
@@ -72,7 +73,7 @@ try {
 
   // A second view, on the upper floor with whole walls.
   await page.click('#floors button:has-text("upper")');
-  await page.click('#whole');
+  await pressInShow(page, '#whole');
   await orbit(page, 1, 1.5);
   const second = await camera(page);
   await openPanel(page);
@@ -175,12 +176,15 @@ try {
   }
   await page.locator('#views-menu .views-more').first().click();
   await page.setViewportSize({ width: 375, height: 700 });
+  await page.locator('#views-menu').waitFor({ state: 'hidden' });       // the buttons move into Show: it closes, and opens from there
+  await openShow(page);
+  await page.locator('#show-foot #views-button').click();
   const box = await page.locator('#views-menu').boundingBox();
   assert(box && box.x >= 0 && box.x + box.width <= 375 && box.y >= 0, `panel inside the phone screen: ${JSON.stringify(box)}`);
-  assert(await page.isVisible('#views-button'));
+  assert(await page.isVisible('#show-button'));       // Views itself is at the foot of the Show list (#755)
   await shot(page, 'phone');
-  const hit = await page.evaluate(() => { const r = document.querySelector('#views-button')!.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button')?.id; });
-  assert.equal(hit, 'views-button', 'nothing covers the button on a phone');
+  const hit = await page.evaluate(() => { const r = document.querySelector('#show-button')!.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button')?.id; });
+  assert.equal(hit, 'show-button', 'nothing covers the button on a phone');
   await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
   await shot(page, 'phone-dark');
   await page.setViewportSize({ width: 1280, height: 820 });

@@ -1,6 +1,6 @@
 // Rain runoff on the Site plan (#382): arrows downhill, the main flow lines, basins where water stays and doors it
-// runs to (geom/runoff-barriers.ts), with a card that lists them and says what is assumed. Only with terrain, off by
-// default. A view setting kept in this browser, never in the house file, and drawn in the viewport's 3D overlay, so
+// runs to (geom/runoff-barriers.ts), with a card that lists them and says what is assumed. Off by default; without
+// terrain the card, asked for in Studies (#756), says what is missing. A view setting kept in this browser, never in the house file, and drawn in the viewport's 3D overlay, so
 // drawing exports do not have it.
 import { displayUnits, saidIn, showArea, showLength, showVolume } from '../core/display-units.ts';
 import * as THREE from 'three';
@@ -13,6 +13,8 @@ import { houseRunoff } from '../geom/runoff-barriers.ts';
 import { DIRS, type Depression, type DoorRunoff, type Runoff } from '../geom/runoff.ts';
 import type { Editor } from './editor.ts';
 import { t, tn } from './i18n.ts';
+import { said } from './study-words.ts';
+import { studied } from './study-view.ts';
 
 export const RUNOFF_KEY = 'home-studio:runoff';
 const WATER = '#14508c', RISK = '#a3360f';
@@ -30,6 +32,9 @@ export const basinText = (d: Depression): string => {
 
 export const doorName = (house: House, d: DoorRunoff) =>
   t('{name} ({floor}, faces {direction})', { name: d.name ?? t('Door'), floor: house.floors.find(f => f.id === d.floor)?.name ?? d.floor, direction: t(compass(d.facing)!) });
+
+/** A door's reason inside a sentence. */
+const words = (s: string): string => { const x = said(s); return x.charAt(0).toLowerCase() + x.slice(1); };
 
 /** A diagonally hatched square, so a basin reads without its colour. */
 let hatchTexture: THREE.Texture | null = null;
@@ -112,6 +117,7 @@ function basinShape(r: Runoff, b: Depression, z: number): { fill: THREE.BufferGe
 export class RunoffView {
   on = false;
   private shown: House | null = null;
+  private asked = -1;
   private cache = new WeakMap<House, Runoff>();
   private card: HTMLElement;
   private input: HTMLInputElement | null = null;
@@ -154,10 +160,16 @@ export class RunoffView {
     this.update();
   }
 
+  /** Asked for in Studies: also where there is no terrain, to say so. */
+  ask(): void { this.asked = this.ed.session; this.set(true); }
+  get visible(): boolean { return !!this.shown; }
+
   /** The built house the overlay is for, or null when it is not to be shown. */
   private wanted(): House | null {
-    const { vp, house } = this.ed;
-    return this.on && vp.mode === 'plan' && vp.site && house?.site.terrain ? house : null;
+    const { vp } = this.ed;
+    if (!this.on || vp.mode !== 'plan' || !vp.site) return null;
+    const house = studied(this.ed);
+    return house && (house.site.terrain || this.asked === this.ed.session) ? house : null;
   }
 
   /** The study, computed once per built house. */
@@ -180,6 +192,7 @@ export class RunoffView {
     // after this frame: the edit shows first, then where its water goes
     this.timer = setTimeout(() => {
       if (this.wanted() !== house) return;
+      if (!house.site.terrain) { this.clear(); this.drawCard(house, null); return; }
       const r = this.result(house);
       this.drawPlan(house, r);
       this.drawCard(house, r);
@@ -226,7 +239,7 @@ export class RunoffView {
     this.ed.vp.requestRender();
   }
 
-  private drawCard(house: House, r: Runoff): void {
+  private drawCard(house: House, r: Runoff | null): void {
     const el = (tag: string, text = '', cls = '') => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
     const head = el('header');
     const close = el('button', '×') as HTMLButtonElement;
@@ -234,6 +247,11 @@ export class RunoffView {
     close.setAttribute('aria-label', t('Hide rain runoff'));
     close.onclick = () => this.set(false);
     head.append(el('h4', t('Rain runoff')), close);
+    this.card.hidden = false;
+    if (!r) {
+      this.card.replaceChildren(head, el('p', t('The plot has no heights, so there is no slope for the rain to follow. Give it some with the Terrain tool, or under Slope of the plot in the House tab at the site.')));
+      return;
+    }
     const legend = el('div', '', 'runoff-legend');
     for (const [cls, mark, text] of [['arrow', '→', t('Downhill')], ['channel', '', t('Much water')], ['basin', '', t('B: water stays')], ['door', '▲', t('D: door at risk')]]) {
       const item = el('span');
@@ -257,13 +275,13 @@ export class RunoffView {
       list.append(ul);
     };
     rows(t('Basins'), 'runoff-basins', r.depressions.map((b, i) => `B${i + 1}: ${basinText(b)}`), t('Nowhere on the plot holds water.'));
-    rows(t('Doors at risk'), 'runoff-doors', risk.map((d, i) => `D${i + 1}: ${doorName(house, d)}: ${d.reason}.`),
+    rows(t('Doors at risk'), 'runoff-doors', risk.map((d, i) => `D${i + 1}: ${doorName(house, d)}: ${words(d.reason)}.`),
       r.doors.length ? t('None of the {n} outer doors near the ground.', { n: r.doors.length }) : t('There are no outer doors near the ground.'));
     const about = el('details', '', 'runoff-about') as HTMLDetailsElement;
     about.open = this.assumptionsOpen;
     about.ontoggle = () => { this.assumptionsOpen = about.open; };
     const ul = el('ul');
-    for (const a of r.assumptions) ul.append(el('li', a));
+    for (const a of r.assumptions) ul.append(el('li', said(a)));
     about.append(el('summary', t('What this assumes')), ul);
     this.card.replaceChildren(head, legend, list, about);
     this.card.hidden = false;

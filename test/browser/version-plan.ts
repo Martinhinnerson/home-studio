@@ -76,7 +76,8 @@ const state = (page: Page) => page.evaluate(() => {
   return { text: ed.doc.toString(), dirty: ed.dirty, undo: ed.history.canUndo, redo: ed.history.canRedo, camera: ed.vp.camera.position.toArray(), zoom: ed.vp.camera.zoom, floor: ed.vp.floor };
 });
 async function openCompare(page: Page, version: string): Promise<void> {
-  await page.click('#file-button');
+  if (await page.isVisible('#undo-list-button')) await page.click('#undo-list-button');
+  else { await page.click('#file-button'); await page.click('#menu-history'); }       // a phone's bar has no room for it (#757)
   await page.click('#menu-versions');
   await page.click(`.ver-list button:has-text("${version}")`);
   await page.waitForFunction((name) => document.querySelector('.ver-look h3')?.textContent === name, version);

@@ -53,7 +53,8 @@ import { linksSection } from './panel-ha-links.ts';
 import { buildupSection } from './panel-buildup.ts';
 import { houseSection, SIZE_LABELS } from './panel-house.ts';
 import { alternativesSection } from './alternatives-panel.ts';
-import { historyOwns, houseSources, installSection, provenanceSection } from './panel-history.ts';
+import { thisHouse } from './panel-this-house.ts';
+import { historyOwns, installSection, provenanceSection } from './panel-history.ts';
 import { collectionsSection } from './collection-list.ts';
 import { infoSection, modelSize } from './element-info.ts';
 import { TYPE_OPTIONS } from './catalogue.ts';
@@ -689,7 +690,7 @@ export class Panel {
     this.ed.select(null);
     this.setTab('house');
     const fold = this.el.querySelector<HTMLDetailsElement>(`[data-house-more="${to.from === 'floor' ? 'floor-sizes' : 'defaults'}"]`);
-    if (fold) fold.open = true;
+    for (const d of [fold?.closest<HTMLDetailsElement>('.this-house'), fold]) if (d) d.open = true;
     const field = document.getElementById(to.from === 'floor' ? fieldIdOf(['floors', to.floor!, to.key!]) : `hs-default-${to.key}`);
     field?.focus({ preventScroll: true });
     field?.scrollIntoView({ block: 'center' });
@@ -1055,8 +1056,8 @@ export class Panel {
 
   private renderHouse(): void {
     const ed = this.ed;
-    if (ed.vp.site) { siteOverview(this.el, ed); return void this.el.append(collectionsSection(ed)); }
-    if (ed.vp.roof) return this.renderRoofLevel();
+    if (ed.vp.site) { siteOverview(this.el, ed); return void this.el.append(thisHouse(ed, this.el), collectionsSection(ed)); }
+    if (ed.vp.roof) { this.renderRoofLevel(); return void this.el.append(thisHouse(ed, this.el)); }
     const fi = ed.floorIndex;
     const f = ed.raw?.floors?.[fi];
     this.el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))));
@@ -1064,13 +1065,11 @@ export class Panel {
     if (ed.raw) this.el.append(houseSection(ed));        // house name, language, defaults, site scalars (#129)
     this.el.append(housesSection(ed) ?? '');             // the houses on the plot (#746)
     this.el.append(tryoutSection(ed) ?? '');              // and those being tried there (#748)
-    const sources = houseSources(ed, fi);                // how much of the house is checked (#430)
-    if (sources) this.el.append(sources);
-    if (ed.raw) this.el.append(alternativesSection(ed));  // other designs of the house (#388)
     this.el.append(checksSection(ed) ?? '');              // far off things, floors in the same height (#580)
     this.el.append(healthSection(ed));                    // as last saved: blocked doors, things in walls (#584)
     this.el.append(linksSection(ed));                     // links Home Assistant no longer matches (#289)
-    if (!f) return;
+    const wholeHouse = thisHouse(ed, this.el, fi);             // alternatives, measurements, place, wishes … (#757)
+    if (!f) return void this.el.append(wholeHouse);
     this.el.append(h('div', { class: 'sub' }, String(f.name ?? f.id)));
     if (typeof f.building === 'string') this.el.append(designsSection(ed, f.building) ?? '');   // #688
     const rooms = Array.isArray(f.rooms) ? f.rooms : [];
@@ -1086,7 +1085,7 @@ export class Panel {
       b.append(h('span', {}, room.name), h('span', { class: room.error ? 'err' : '' }, room.measured));
       list.append(b);
     }
-    this.el.append(list, collectionsSection(ed), definitionsSection(ed));   // components and styles (#547)
+    this.el.append(list, wholeHouse, collectionsSection(ed), definitionsSection(ed));   // components and styles (#547)
     this.el.append(layoutSection(ed, () => this.render()) ?? '');    // #462
     this.el.append(missingSection(ed, () => this.render()) ?? '');
     this.el.append(inventoryOverview(ed, () => this.render()) ?? '');   // #461

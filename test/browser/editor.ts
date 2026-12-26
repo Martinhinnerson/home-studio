@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium } from './guard.ts';
 import { serveEditor } from './guard.ts';
+import { pressInShow, toggleLayers } from './show-open.ts';
 
 async function touchTools(browser: import('playwright-core').Browser, width: number): Promise<void> {
   const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: true });
@@ -276,7 +277,7 @@ async function planPicking(browser: import('playwright-core').Browser, errors: s
     assert.deepEqual(await sel(), { kind: 'opening', src: null, uid: null, wall: 'main.walls[0]' });
     await click(3, 2);
     assert.equal((await sel())?.uid, 'cabinet');
-    await page.click('#plan-layers summary');
+    await toggleLayers(page);
     await page.check('[data-active=rooms]');
     await click(3, 2);
     assert.equal((await sel())?.kind, 'room', 'a room through furniture');
@@ -292,7 +293,7 @@ async function planPicking(browser: import('playwright-core').Browser, errors: s
     assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[2].openings), undefined, 'no opening in a hidden wall');
     await page.check('[data-layer=walls]');
     await page.check('[data-layer=openings]');
-    await page.click('#plan-layers summary');
+    await toggleLayers(page);
     await click(3, 4);
     assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[2].openings?.length), 1, 'opening added from the plan');
     await ready();
@@ -863,7 +864,7 @@ try {
       await page.waitForFunction(() => (window as any).studio.ed.ready);
       await page.click('[data-tool=select]');
       // #plan-items is the Furniture row of the Show menu (#22).
-      const furniture = async () => { await page.click('#plan-layers summary'); await page.click('#plan-items'); await page.click('#plan-layers summary'); };
+      const furniture = async () => { await toggleLayers(page); await page.click('#plan-items'); await toggleLayers(page); };
       await furniture();
       await frame();
       const centre = await point(3, 2);
@@ -872,7 +873,7 @@ try {
       await furniture();
       await page.mouse.click(centre.x, centre.y);
       assert.equal((await state()).uid, 'cabinet');
-      await page.click('#drawing');
+      await pressInShow(page, '#drawing');
       await frame();
       assert.equal(await page.locator('#plan-paper').isVisible(), false);
       if (scale === 1) {

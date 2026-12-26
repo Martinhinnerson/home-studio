@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
 import type { P2, Site } from '../core/spec.ts';
-import { boundaryRegion, cutFillAreas, siteBreaks, siteSurface, zonesOf, type CutFill, type CutFillOptions } from '../geom/cut-fill.ts';
+import { boundaryRegion, sitesCutFill, type CutFill } from '../geom/cut-fill.ts';
 
 const HELP = `usage: home-studio cutfill <from.yaml> <to.yaml> [options]
        home-studio cutfill <house.yaml> --from git:<rev> [options]
@@ -67,14 +67,11 @@ export function cutFillReport(argv: string[]): Report {
     [from, to] = pos.map((p) => { const path = resolve(p); return loadSite(readFileSync(path, 'utf8'), dirname(path), p); });
   }
   const num = (k: string, d: number) => opt[k] === undefined ? d : Number(opt[k]);
-  const step = num('step', 0.25);
-  const opts: CutFillOptions = { swell: num('swell', 1), shrink: num('shrink', 1), maxDepth: num('depth', 4), breaks: [...siteBreaks(from), ...siteBreaks(to)] };
   const b = opt.boundary ?? 'plot';
   const polys = b.includes(',') ? [parseBoundary(b)] : boundaryRegion(to, b);
-  const fromS = siteSurface(from), toS = siteSurface(to);
-  const r = cutFillAreas(fromS, toS, polys, step, opts);
+  const { zones, ...r } = sitesCutFill(from, to, { polys, step: num('step', 0.25), swell: num('swell', 1), shrink: num('shrink', 1), maxDepth: num('depth', 4), zones: !!opt.zones });
   const rep: Report = { ...r, boundary: polys.length === 1 ? polys[0] : polys };
-  if (opt.zones) rep.zones = zonesOf(to, polys).map((z) => ({ name: z.name, features: z.features, ...cutFillAreas(fromS, toS, z.polys, step, opts) }));
+  if (zones) rep.zones = zones;
   return rep;
 }
 

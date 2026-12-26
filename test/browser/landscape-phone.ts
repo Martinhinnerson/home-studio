@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, type Page } from './guard.ts';
+import { closeShow, openShow } from './show-open.ts';
 
 deadline(300000);
 const root = join(import.meta.dir, '../..');
@@ -30,7 +31,7 @@ async function open(width: number, height: number, language: string, query = '?e
   return { context, page, shot };
 }
 const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
-const CONTROLS = ['side-handle', 'display-toggle', 'views', 'floor-chip', 'nav', 'context-bar', 'tools'];
+const CONTROLS = ['side-handle', 'show-button', 'views', 'floor-chip', 'nav', 'context-bar', 'tools'];
 /** The controls that are shown, and the house's box on screen: none may meet it, nor each other. */
 async function clear(page: Page, what: string): Promise<void> {
   await frames(page);
@@ -81,7 +82,7 @@ async function phone(width: number, height: number, language: string): Promise<v
 
   // every tool: in the column, or behind More
   assert.deepEqual(await unreachable(page, '#tools > button'), [], `${what}: the tool column`);
-  assert.deepEqual(await small(page, '#tools > button, #views button, #nav button, #floor-chip button, #display-toggle, #side-handle'), []);
+  assert.deepEqual(await small(page, '#tools > button, #views button, #nav button, #floor-chip button, #show-button, #side-handle'), []);
   const cut = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#tools > button .txt')].filter((s) => s.scrollWidth > s.clientWidth + 1).map((s) => s.textContent));
   assert.deepEqual(cut, [], `${what}: tool names are whole`);
   await page.locator('#tools-more').tap();
@@ -97,14 +98,13 @@ async function phone(width: number, height: number, language: string): Promise<v
   assert.equal(await sheet.isVisible(), false);
   await shot('walls');
 
-  // the display buttons behind one
+  // the Show list: every row, and Views and Walk at its foot
   await page.locator('#tools [data-tool=select]').tap();
-  await page.locator('#display-toggle').tap();
+  await openShow(page);
   assert.ok(await page.locator('#grid-visible').isVisible());
-  assert.deepEqual(await unreachable(page, '#display-options button, #display-options summary'), [], `${what}: view options`);
+  assert.deepEqual(await unreachable(page, '#show-list button:not(:disabled), #show-list summary'), [], `${what}: view options`);
   await shot('view-options');
-  await page.locator('#display-toggle').tap();
-  assert.equal(await page.locator('#display-options').isVisible(), false);
+  await closeShow(page);
   await page.locator('#floor-current').tap();
   await page.locator('#floors button').first().waitFor();
   await shot('floors');
@@ -115,7 +115,7 @@ async function phone(width: number, height: number, language: string): Promise<v
   await page.locator('#tools-more').tap();
   await page.locator('#tools [data-tool=underlay]').tap();
   await frames(page);
-  const rail = await Promise.all(['#side-handle', '#display-toggle', '#views', '#floor-chip', '#nav'].map(async (s) => (await page.locator(s).boundingBox())!));
+  const rail = await Promise.all(['#side-handle', '#show-button', '#views', '#floor-chip', '#nav'].map(async (s) => (await page.locator(s).boundingBox())!));
   for (const [i, a] of rail.entries()) for (const b of rail.slice(i + 1)) assert.ok(a.y + a.height <= b.y + 1, `${what}: the rail in order under the underlay tool: ${JSON.stringify(rail)}`);
   await shot('underlay');
   await page.locator('#tools [data-tool=select]').tap();
@@ -192,23 +192,23 @@ async function turn(): Promise<void> {
   await page.waitForFunction(() => (window as any).studio.ed.selection?.kind === 'wall');
   const was = await state(page);
   assert.notEqual(was.selected, 'null');
-  await page.locator('#display-toggle').tap();
+  await openShow(page);
   await page.setViewportSize({ width: 844, height: 390 });
   await page.locator('#side-handle').waitFor();
   await page.waitForFunction(() => document.querySelector('#sheet-handle')!.hasAttribute('hidden'));
   assert.deepEqual(await state(page), was);
   assert.equal(await page.locator('#panel').isVisible(), false);
-  assert.equal(await page.locator('#display-options').isVisible(), false);
+  assert.equal(await page.locator('#show-list').isVisible(), false);
   await page.locator('#side-handle').tap();
   await page.locator('#panel').waitFor();
   await shot('turned-panel');
-  await page.locator('#display-toggle').evaluate((e: HTMLElement) => e.click());
+  await page.locator('#show-button').evaluate((e: HTMLElement) => e.click());
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('#sheet-handle').waitFor();
   await page.waitForFunction(() => !document.querySelector('main')!.classList.contains('side-open'));
   assert.deepEqual(await state(page), was);
   assert.equal(await page.locator('#side-handle').isVisible(), false);
-  assert.equal(await page.locator('#display-options').isVisible(), false);
+  assert.equal(await page.locator('#show-list').isVisible(), false);
   assert.ok((await page.locator('#panel').boundingBox())!.width >= 389, 'the sheet is under the view again');
   await shot('turned-back');
   await context.close();

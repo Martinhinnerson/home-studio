@@ -2,6 +2,8 @@
 
 Review of 2026-12-26 (main at 598153b), made in the running editor with a made-up two-storey house with a shed, at 1440, 1280 and 390 px, in English and Swedish. It is a proposal: nothing in `src/` was changed. Older audit and the list of what each control does: [ui-menus.md](ui-menus.md).
 
+**Update (#756):** studies have their home: the **Studies** button lists the ones the editor had, and heat loss, Wi-Fi, Zigbee and Thread reach, and cut and fill, which were on the command line only.
+
 ## The short answer
 
 1. **What cannot be done in the editor?** Little that an owner needs, but some of it is basic: a floor cannot be deleted or moved, a balcony, porch roof, ramp or carport cannot be added, neighbours, the property line and ground heights cannot be fetched, and heat loss, radio reach, cut and fill, the shopping list and the room recipes (kitchen, bathroom, terrace, garage) exist only on the command line. The rest of the command line (Home Assistant upkeep, conversions, agents' tools) is rightly there.
@@ -132,8 +134,8 @@ Each makes sense alone. The first three need no decision about the look except w
 3. **Search is visible and explains itself** (finding 1): the field with words and ⌘K, the empty state as a map of the editor, homes on the rows.
 4. **Small fixes**: "Show what is in the walls" under its own heading, an icon of its own for Devices, Måttenheter.
 5. **Delete and move a floor** in the House tab.
-6. **Show**: the four worded buttons and the one list; Layers, the Realistic card, #743's Around and Grid move in.
+6. **Show** (built, #755): the four worded buttons and the one list; Layers, the Realistic card, #743's Around and Grid move in.
 7. **Studies**: the list with today's studies; then #732's three.
-8. **File, History and House tab**: File only files; History button; Project rows to the House tab; Home Assistant to Settings.
+8. (Built, #757; see [ui-menus.md](ui-menus.md).) **File, History and House tab**: File only files; History button; Project rows to the House tab; Home Assistant to Settings.
 9. **Names** and the rail's Floor / Plot headings with "Garden and buildings ›".
 10. **Missing things**: fetch what is around, quantities, recipes, balcony and the rest, each when the owner wants it.

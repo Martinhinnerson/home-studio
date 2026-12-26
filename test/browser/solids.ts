@@ -5,6 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, serveEditor } from './guard.ts';
+import { pressInShow } from './show-open.ts';
 
 const HOUSE = `house: Solids # kept
 site: {ground: false}
@@ -173,7 +174,7 @@ try {
   await built();
   await shot('07-recess-and-hole-3d');
   // whole walls, to see the block above the floor view's cut
-  await page.click('#whole');
+  await pressInShow(page, '#whole');
   await shot('07b-whole-3d');
   // the recess moved to the top, and a hole in the turned block
   await page.locator('#cut-0-face').selectOption('top');

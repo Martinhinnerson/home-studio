@@ -21,7 +21,7 @@ import { areaAt, areas, insideBoxes, litRects, panes, type Area, type Bound, typ
 import { reachOf, setBounds, withRoomShaders } from './realistic-shader.ts';
 import { hhmm, sunPlace, sunText } from './render-sun.ts';
 import { Outside } from './realistic-outside.ts';
-import { mapCredit, surroundingsKey, surroundingsOptions, surroundingsSection } from './render-map.ts';
+import { mapCredit, surroundingsKey } from './render-map.ts';
 import { choiceForDate, NAMES as SEASON_LABELS, seasonDate, SEASON_CHOICES, type SeasonChoice } from './render-season.ts';
 import { resolveSeason, seasonState } from '../viewer/season.ts';
 import { h } from './panel.ts';
@@ -53,7 +53,6 @@ export class RealisticView implements Realistic {
   season: SeasonChoice = 'off';
   /** The outdoors: cover, rain and snow, map and neighbours. */
   readonly outside: Outside;
-  private surround: { el: HTMLDetailsElement; key: string } | null = null;
   private credit: HTMLElement | null = null;
   private creditKey = '';
   private showWeather: () => void = () => {};
@@ -92,7 +91,7 @@ export class RealisticView implements Realistic {
   private active = false;                      // the scene holds realistic light now
   private settling = false;                    // the next frame may only bring the AO back
 
-  constructor(private ed: Editor, private vp: Viewport, private button: HTMLButtonElement) {
+  constructor(private ed: Editor, private vp: Viewport, private button: HTMLButtonElement, private room: HTMLElement) {
     const d = new Date();
     this.date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     try {
@@ -114,7 +113,7 @@ export class RealisticView implements Realistic {
     vp.renderer.domElement.addEventListener('webglcontextrestored', () => { this.shadowsDue = true; this.skyKey = ''; });
     window.addEventListener('resize', () => { if (this.wanted && this.on !== !this.reason()) this.set(this.wanted, false); });
     ed.on((what) => {
-      if (what === 'model') { this.showSun(); this.list?.refresh(); this.showSurroundings(); }  // the house's place or walls may have changed
+      if (what === 'model') { this.showSun(); this.list?.refresh() }  // the house's place or walls may have changed
       if (what === 'model' || what === 'selection') this.showLamp();
     });
     // Every program the editor's renderer compiles while the lamps are in its scene gets their bounds, whoever
@@ -128,10 +127,16 @@ export class RealisticView implements Realistic {
   }
 
   /** Why the plain view is used here, or null. */
-  private reason(): 'small' | 'weak' | null {
+  reason(): 'small' | 'weak' | null {
+    if (Math.min(window.innerWidth, window.innerHeight) < 500) return 'small';      // before asking the graphics card
+    if (this.weak === undefined) this.weak = this.device();
+    return this.weak;
+  }
+  private weak: 'small' | 'weak' | null | undefined;
+  private device(): 'small' | 'weak' | null {
     const r = this.vp.renderer, gl = r.getContext();
     return plainReason({
-      width: window.innerWidth, height: window.innerHeight,
+      width: 9999, height: 9999,
       floatTargets: r.extensions.has('EXT_color_buffer_float'), maxTexture: r.capabilities.maxTextureSize,
       maxUniforms: gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) as number, cores: navigator.hardwareConcurrency,
     });
@@ -142,8 +147,8 @@ export class RealisticView implements Realistic {
     this.wanted = wanted;
     const why = wanted ? this.reason() : null;
     if (chosen) try { localStorage.setItem(KEY, String(wanted)); } catch { /* storage unavailable */ }
-    if (why) this.ed.toast(why === 'small' ? t('Realistic needs a larger screen, so the plain view is shown.')
-      : t('This device is too weak for Realistic, so the plain view is shown.'));
+    if (why) this.ed.toast(why === 'small' ? t('Sun, shadows and lamps need a larger screen, so the plain view is shown.')
+      : t('This device is too weak for sun, shadows and lamps, so the plain view is shown.'));
     const on = wanted && !why;
     if (on !== this.on) {
       this.on = on;
@@ -154,14 +159,13 @@ export class RealisticView implements Realistic {
     this.vp.requestRender();
   }
 
-  /** Show the time bar in 3D while on (the switch itself is for 3D only). */
+  /** Show the light's choices in 3D while on (the row itself is grey in the plan). */
   sync(): void {
     const plan = this.vp.mode === 'plan';
-    this.button.hidden = plan;
     this.button.classList.toggle('on', this.on);
     this.button.setAttribute('aria-pressed', String(this.on));
     if (this.on && !this.bar) this.bar = this.makeBar();
-    else if (!this.on && this.bar) { this.bar.remove(); this.bar = null; this.showSun = () => {}; this.showLamp = () => {}; this.showWeather = () => {}; this.surround = null; this.list = null; }
+    else if (!this.on && this.bar) { this.bar.remove(); this.bar = null; this.showSun = () => {}; this.showLamp = () => {}; this.showWeather = () => {}; this.list = null; }
     if (this.bar) this.bar.hidden = plan;
     if (!plan) this.list?.refresh();
   }
@@ -408,35 +412,6 @@ export class RealisticView implements Realistic {
     this.vp.requestRender();
   }
 
-  /** Render's "Surroundings", in a fold: made when first opened, again when the house or the choice changed. */
-  private showSurroundings(): void {
-    const fold = this.surround;
-    if (!fold?.el.open) return;
-    const house = this.ed.house ?? undefined;
-    const key = JSON.stringify([!!house?.site.geo, house?.site.context, surroundingsKey(), surroundingsOptions(house).neighbours]);
-    if (key === fold.key) return;
-    fold.key = key;
-    const changed = () => { this.showSurroundings(); this.vp.requestRender(); };
-    const section = surroundingsSection({ house, changed, neighbours: changed, place: () => this.place() }, { christmas: false });
-    const open = fold.el.querySelector('details')?.open;
-    const focused = (document.activeElement as HTMLElement | null)?.dataset.surround;
-    if (open) section.querySelector('details')!.open = true;
-    fold.el.querySelector('section')?.remove();
-    fold.el.append(section);
-    if (focused) section.querySelector<HTMLElement>(`[data-surround=${focused}]`)?.focus({ preventScroll: true });
-  }
-
-  /** To House ▸ Place on map. */
-  private place(): void {
-    this.ed.select(null);
-    document.querySelector<HTMLButtonElement>('#panel-tabs [data-tab=house]')?.click();
-    const group = document.querySelector('[data-place-map]');
-    const fold = group?.closest('details');
-    if (fold && !fold.open) fold.querySelector('summary')!.click();
-    group?.scrollIntoView({ block: 'start' });
-    group?.querySelector('input')?.focus({ preventScroll: true });
-  }
-
   /** The map's credit over the view, while its tiles are shown. */
   private showCredit(house: House | null): void {
     const key = `${surroundingsKey()}|${!!house?.site.geo}`;
@@ -585,9 +560,6 @@ export class RealisticView implements Realistic {
       seasonNote.hidden = !on;
       date.value = this.date;
     };
-    const around = h('details', { 'data-real': 'surroundings' }, h('summary', {}, t('Surroundings'))) as HTMLDetailsElement;
-    this.surround = { el: around, key: '' };
-    around.ontoggle = () => this.showSurroundings();
     const list = sunList(this.ed, { date: () => this.date, floor: () => this.shownFloor(), held: () => this.pointerDown || this.vp.mode === 'plan' || !!this.vp.filming, count: () => this.stats.studies++ });
     const names: Record<LampMode, string> = { time: t('By time'), on: t('All on'), off: t('All off') };
     const modes = LAMP_MODES.map((m) => {
@@ -608,10 +580,10 @@ export class RealisticView implements Realistic {
       one.hidden = !keys.length;
       one.textContent = on ? t('Turn this lamp off') : t('Turn this lamp on');
     };
-    const bar = h('div', { id: 'realistic-bar', class: 'float pill', role: 'group', 'aria-label': t('Sun and time') }, time, h('div', { class: 'row' }, date, readout),
+    const bar = h('div', { id: 'realistic-bar', role: 'group', 'aria-label': t('Sun and time') }, time, h('div', { class: 'row' }, date, readout),
       h('div', { class: 'weather' }, weather, season), seasonNote,
-      h('div', { class: 'lamps', role: 'group', 'aria-label': t('Lamps') }, h('span', { class: 'muted' }, t('Lamps')), ...modes), one, around, list.el);
-    this.vp.el.append(bar);
+      h('div', { class: 'lamps', role: 'group', 'aria-label': t('Lamps') }, h('span', { class: 'muted' }, t('Lamps')), ...modes), one, list.el);
+    this.room.append(bar);                                    // under its row in the Show list (#755)
     this.showWeather = showWeather;
     if (this.season !== 'off') this.date = seasonDate(this.season, this.date, sunPlace(this.ed.house?.site).latitude);
     showWeather();

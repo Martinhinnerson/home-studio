@@ -6,6 +6,7 @@ import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { chromium, serveEditor } from './guard.ts';
+import { pressInShow } from './show-open.ts';
 
 const shots = process.env.OUTBUILD_SHOTS ?? join(import.meta.dir, '../../out/outbuild-shots');
 mkdirSync(shots, { recursive: true });
@@ -115,11 +116,11 @@ try {
   assert.equal(on.rooms, 0, "the house's rooms stay hidden");
   assert(on.garage > 0);
   await page.screenshot({ path: join(shots, 'garage-3d.png') });
-  await page.click('#site');                                             // Surroundings off: the garage alone
+  await pressInShow(page, '#site');                                             // Surroundings off: the garage alone
   await frame();
   assert.deepEqual(await shown(), ['garage']);
   assert.equal((await house()).ground, 0);
-  await page.click('#site');
+  await pressInShow(page, '#site');
   await page.locator('#floors button', { hasText: 'Main' }).last().click();
   await frame();
   assert.equal((await house()).garage, 0, "the garage's rooms are not shown from the house");

@@ -7,6 +7,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, track } from './guard.ts';
+import { toggleLayers } from './show-open.ts';
 import { FAKE_TOKEN, startFakeHa } from '../ha-fake.ts';
 
 deadline(240000);
@@ -133,7 +134,7 @@ try {
   await built(`d[2].height === undefined`);
 
   // the Layers menu's drawing takes over from the selection lines
-  await page.locator('#plan-layers summary').click();
+  await toggleLayers(page);
   await page.locator('input[data-audio-layer]').check();
   await page.locator('#viewport [data-audio-line]').first().waitFor({ state: 'attached' });
   await page.waitForFunction(() => !(window as any).studio.ed.overlay.layers.has('audio'));
@@ -143,7 +144,7 @@ try {
   assert.ok(Math.abs(box.x - left.x) < 3 && Math.abs(box.y - left.y) < 3 && Math.abs(box.x + box.width - seat.x) < 3 && Math.abs(box.y + box.height - seat.y) < 3, JSON.stringify([box, seat, left]));
   await page.screenshot({ path: join(shots, 'desktop-layer.png') });
   await page.locator('input[data-audio-layer]').uncheck();
-  await page.locator('#plan-layers summary').click();
+  await toggleLayers(page);
 
   // delete the seat: the lines go, one undo step
   await clickAt(3, 2.25);

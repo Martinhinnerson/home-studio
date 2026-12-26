@@ -1,6 +1,6 @@
 // Walls split where other walls meet them (#363), and moving one part of a straight line leaves the others
 // straight.
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test, setDefaultTimeout } from 'bun:test';
 import { stageCommands, type EditCommand } from '../src/app/commands.ts';
 import { loadHouse } from '../src/core/index.ts';
 import { roomRing } from '../src/core/ops/room-follow.ts';
@@ -9,6 +9,8 @@ import { butted } from '../src/geom/butt.ts';
 import { Materials } from '../src/geom/materials.ts';
 import { ceilingOf } from '../src/geom/site.ts';
 import type { House, P2 } from '../src/core/spec.ts';
+
+setDefaultTimeout(120_000);   // heavy under the parallel landing run (#760); a test's own limit still wins
 
 const w = (x0: number, y0: number, x1: number, y1: number, extra = '') => `{from: [${x0}, ${y0}], to: [${x1}, ${y1}]${extra}}`;
 const wrap = (walls: string[], rooms: string[] = []) => `# a made-up floor

@@ -3,6 +3,7 @@
 import { strict as assert } from 'node:assert';
 import { chromium, serveEditor } from './guard.ts';
 import type { Page } from './guard.ts';
+import { toggleLayers } from './show-open.ts';
 
 const server = serveEditor(() => new Map([['workshop', process.cwd() + '/test/fixtures/editor']]));
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
@@ -22,9 +23,9 @@ const figure = async (page: Page, key: string) => {
   return [b.x + b.width / 2, b.y + b.height / 2] as [number, number];
 };
 async function toggle(page: Page, on: boolean) {
-  await page.click('#plan-layers summary');
+  await toggleLayers(page);
   await page.setChecked('#auto-dims', on);
-  await page.click('#plan-layers summary');
+  await toggleLayers(page);
   await frames(page);
 }
 async function undo(page: Page) { await page.click('#undo'); await ready(page); }
@@ -78,10 +79,10 @@ try {
   await page.keyboard.press('Delete');
   await ready(page);
   assert.equal(await page.locator(dim('overall:s')).count(), 0);
-  await page.click('#plan-layers summary');
+  await toggleLayers(page);
   await page.click('#auto-dims-show');
   await ready(page);
-  await page.click('#plan-layers summary');
+  await toggleLayers(page);
   assert(await page.locator(dim('overall:s')).count());
   assert.equal(await block(page), null);
   await undo(page);
@@ -135,9 +136,7 @@ try {
   phone.setDefaultTimeout(8000);
   await phone.goto(server.url + '?example=workshop&view=plan');
   await ready(phone);
-  await phone.locator('#display-toggle').tap();      // the view's switches are behind one button on a phone (#577)
   await toggle(phone, true);
-  await phone.locator('#display-toggle').tap();
   await phone.touchscreen.tap(...await figure(phone, 'room:studio:w'));
   await phone.locator('#autodim-bar [data-act=hide]').click();
   await ready(phone);
