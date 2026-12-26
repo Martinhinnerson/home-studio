@@ -8,6 +8,7 @@
 // construction (the heat-loss keys, #591), its façade or material words, else inner/outer defaults.
 // Output: per floor a grid of the best level (dBm), per room the best/worst/mean and weak share, and for Zigbee
 // and Thread the mesh: each router's hop path to the coordinator or border router and each end device's parent.
+import { lenRaw } from './display-units.ts';
 import type { Floor, House, Item, P2, Wall } from './spec.ts';
 import { inQuad, inRoom, wallPieces } from './coverage.ts';
 import {
@@ -417,12 +418,12 @@ export function radioCoverage(house: House, opts: RadioOptions = {}): RadioRepor
   const walls = [...model.floors.values()].flatMap(g => g.lines.map(l => ({ src: l.w.src, cls: l.loss.cls, assumed: l.loss.assumed, db: l.loss.db })));
   const nAssumed = walls.filter(w => w.assumed).length;
   const assumptions = [
-    `an estimate: log-distance path loss (free space to 1 m, then exponent ${model.exponent}) plus a loss per wall, window, door and floor slab on the straight line; no reflections, furniture or people`,
-    `cells of ${cell} m in every room, sampled ${height} m above the floor; the best source wins`,
+    `an estimate: log-distance path loss (free space to ${lenRaw(1)}, then exponent ${model.exponent}) plus a loss per wall, window, door and floor slab on the straight line; no reflections, furniture or people`,
+    `cells of ${lenRaw(cell)} in every room, sampled ${lenRaw(height)} above the floor; the best source wins`,
     'wall loss from the wall\'s own radio:, else its layers or construction (the heat-loss keys), its façade or material, else 7 dB at 2.4 GHz for an outer wall and 3 dB for an inner one' + (nAssumed ? ` (${nAssumed} of ${walls.length} walls by default)` : ''),
     'doors count as closed wooden doors, open passages as nothing, windows as plain glass between sill and head; slabs as a timber floor unless the build-up has concrete',
     'Zigbee and Thread are 2.4 GHz; a mesh link is the weaker of its two directions; mains devices route and battery ones are end devices unless role: says otherwise (power guessed from the entity: sensors are battery)',
-    `defaults: Wi-Fi ${RADIO_DEFAULTS.tx.wifi24} dBm, Zigbee/Thread ${RADIO_DEFAULTS.tx.zigbee} dBm; weak under ${RADIO_DEFAULTS.weak.wifi24} dBm (Wi-Fi) and ${RADIO_DEFAULTS.weak.zigbee} dBm (mesh); an access point hangs ${RADIO_DEFAULTS.apHeight} m up, other radios ${RADIO_DEFAULTS.deviceHeight} m, unless z: is given`,
+    `defaults: Wi-Fi ${RADIO_DEFAULTS.tx.wifi24} dBm, Zigbee/Thread ${RADIO_DEFAULTS.tx.zigbee} dBm; weak under ${RADIO_DEFAULTS.weak.wifi24} dBm (Wi-Fi) and ${RADIO_DEFAULTS.weak.zigbee} dBm (mesh); an access point hangs ${lenRaw(RADIO_DEFAULTS.apHeight)} up, other radios ${lenRaw(RADIO_DEFAULTS.deviceHeight)}, unless z: is given`,
     'buildings apart and the garden: each end\'s own floor walls, no slabs',
   ];
   return { techs: out, nodes, walls, skipped, assumptions };

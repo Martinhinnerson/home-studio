@@ -166,9 +166,9 @@ export function floorCoverage(floor: Floor, opts: CoverageOptions = {}): FloorCo
   const assumptions = [
     `2D plan view: a sensor sees every floor cell in its fan regardless of height, furniture or the sensor's mounting height (${lenRaw(cell)} cells)`,
     'walls block sight; doors and open passages let it through (doors are taken as open); windows block it',
-    'defaults when not given: PIR 90°/7 m, mmWave presence 120°/6 m, camera 100°/10 m (fov/range); a sensor with no facing looks at the middle of its room',
+    `defaults when not given: PIR 90°/${lenRaw(7)}, mmWave presence 120°/${lenRaw(6)}, camera 100°/${lenRaw(10)} (fov/range); a sensor with no facing looks at the middle of its room`,
     'angles are degrees counter-clockwise from east (+x); a sensor inside a wall (not just on its face) is not blocked by that wall',
-    `a candidate is the best wall/corner position (0.15 m inside the room, facing 8 directions) for a room under ${threshold}%; it adds to the sensors already there`,
+    `a candidate is the best wall/corner position (${lenRaw(0.15)} inside the room, facing 8 directions) for a room under ${threshold}%; it adds to the sensors already there`,
     'not modelled here: lighting, contact placement, vacuum access, multi-floor sight (wireless signal: coverage --tech)',
   ];
 

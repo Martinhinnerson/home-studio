@@ -119,7 +119,7 @@ export const USAGE: Record<string, string> = {
   investigate: `  home-studio investigate <house.yaml> --history f.json [--traces f.json] why <entity> [--at ISO] | room <R> --from ISO --to ISO [--json]  (K7: recorded vs inferred causes)`,
   playback: `  home-studio playback <history.json> [--at TIME] [--tz ZONE] [--changes] [--json]  (read-only replay, playback --help)`,
   check: `  home-studio check   <house.yaml> [--strict]`,
-  build: `  home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc] [--share] [--profile phone|tablet]   (+ sun.json with ha_entities.sun)`,
+  build: `  home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc [--ha-names]] [--share] [--profile phone|tablet]   (+ sun.json with ha_entities.sun)`,
   library: `  home-studio library [--json]   (materials and furniture types, for ha-house3d)`,
   convert: `  home-studio convert <house3d.yaml> [--out house.yaml]`,
   migrate: `  home-studio migrate <house.yaml> [--write]   (an older file to the current form: the roofs onto the roof level; prints it without --write)`,

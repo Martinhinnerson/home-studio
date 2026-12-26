@@ -26,10 +26,10 @@ const reader = shareReader(async (p) => new Uint8Array(readFileSync(join(dir, p)
 /** The house as the editor hands it to its worker. */
 const edited = () => structuredClone(HouseDocument.parse(readFileSync(file, 'utf8')).house({ dir: '.' }));
 
-test('GLB and IFC are the command line’s, but for the time', async () => {
+test('GLB and IFC are the command line’s, but for the time; its house.glb is the card’s, with the names', async () => {
   await cli('build', file, '--out', join(dir, 'out'), '--ifc');
-  for (const kind of ['glb', 'ifc'] as const) {
-    const bytes = await houseModelFile(edited(), kind, { readFile: reader });
+  for (const [kind, haNames] of [['glb', true], ['ifc', false]] as const) {
+    const bytes = await houseModelFile(edited(), kind, { readFile: reader, haNames });
     expect(bytes.length).toBeGreaterThan(100_000);
     expect(sameExport(kind, bytes, new Uint8Array(readFileSync(join(dir, 'out', `house.${kind}`))))).toBe('');
   }
@@ -67,7 +67,7 @@ test('file names keep the format’s ending and drop what file systems refuse', 
   expect(exportFileName(' ..', 'glb')).toBe('house.glb');
 });
 
-test('Home Assistant names are mentioned only when the file has them', async () => {
+test('the choice about Home Assistant names is shown only when the file has them', async () => {
   const walls = '\n    walls: [{from: [0, 0], to: [4, 0]}, {from: [4, 0], to: [4, 4]}, {from: [4, 4], to: [0, 4]}, {from: [0, 4], to: [0, 0]}]';
   const house = (more: string) => HouseDocument.parse(`house: T\nfloors:\n  - id: g\n    name: G\n    z: 0${walls}\n${more}`).house({ dir: '.' });
   const text = async (h: ReturnType<typeof house>, kind: 'glb' | 'ifc') => new TextDecoder().decode(await houseModelFile(h, kind, { readFile: reader }));
@@ -76,7 +76,7 @@ test('Home Assistant names are mentioned only when the file has them', async () 
   expect((['dxf', 'glb', 'ifc'] as const).map((k) => holdsHaNames(area, k))).toEqual([false, false, true]);
   expect((['dxf', 'glb', 'ifc'] as const).map((k) => holdsHaNames(lamp, k))).toEqual([false, true, true]);
   expect((await text(area, 'glb')).includes('my_area')).toBe(false);
-  expect((await text(area, 'ifc')).includes('my_area')).toBe(true);
-  for (const k of ['glb', 'ifc'] as const) expect((await text(lamp, k)).includes('switch.my_plug')).toBe(true);
+  expect((await text(area, 'ifc')).includes('my_area')).toBe(false);
+  for (const k of ['glb', 'ifc'] as const) expect((await text(lamp, k)).includes('switch.my_plug')).toBe(false);
   expect(drawingDxf(lamp).dxf.includes('my_plug')).toBe(false);
 });

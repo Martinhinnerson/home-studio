@@ -25,7 +25,7 @@ export type ToWorker =
    *  other files a publish sends (building.json, the sensor files, #490), for the panel's Publish. */
   | { type: 'pair'; id: number; house: House; ha?: { text: string; now: string } }
   /** File > Export for other programs (#716, model-export-run.ts): the file the command line writes, whole */
-  | { type: 'model-file'; id: number; house: House; format: ModelFormat }
+  | { type: 'model-file'; id: number; house: House; format: ModelFormat; haNames?: boolean }
   | { type: 'reset' }
   /** another house: a file of the same name there is another file (#343) */
   | { type: 'files' }
@@ -119,7 +119,7 @@ scope.onmessage = (e) => {
   } else if (m.type === 'model-file') {
     queue = queue.then(async () => {
       try {
-        const bytes = await (await import('../export/model-file.ts')).houseModelFile(m.house, m.format, { readFile });
+        const bytes = await (await import('../export/model-file.ts')).houseModelFile(m.house, m.format, { readFile, haNames: m.haNames });
         scope.postMessage({ type: 'model-filed', id: m.id, bytes }, [bytes.buffer as ArrayBuffer]);
       } catch (err) {
         scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) });

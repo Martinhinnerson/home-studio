@@ -13,7 +13,8 @@ comma list). Location: site.geo (or site.latitude/longitude) in the house file, 
 plan's +y axis (default site.geo.north_deg, else 0: y is north). --tz: a time zone such as Europe/Stockholm (daylight saving followed) or a fixed UTC
 offset in hours (default: the offset longitude/15, rounded, no daylight saving).
 A window counts as lit when the sun is above the horizon, in front of the facade and not blocked by the house's own walls
-or roofs. Gable triangles, balconies, terrain, neighbours, terrace shade and weather are not modelled yet.
+or roofs. It is judged at its middle: part of it can be in sun while that point is shaded. Dormer windows and roof windows are not
+listed. Gable triangles, balconies, terrain, neighbours, terrace shade and weather are not modelled yet.
 
 home-studio sun <house.yaml> --table [--at ISO] [--json]   (K10, #287)
 The sun table publish ships to Home Assistant for the windows and terraces ha_entities.sun selects (walls, roofs,
@@ -58,10 +59,11 @@ async function run(argv: string[]): Promise<number> {
   const days: DayStudy[] = dates.map(d => studyDay(loaded.house, d, place));
   if ('json' in opt) { console.log(JSON.stringify({ version: 1, place, days }, null, 1)); return 0; }
   console.log(`sun at ${latitude}, ${longitude} (${typeof tz === 'string' ? tz : `UTC${tz >= 0 ? '+' : ''}${tz}`}, north ${north}°)`);
+  console.log('judged at the middle of each window; dormer windows and roof windows are not listed');
   for (const d of days) {
     console.log(`\n${d.date}  sunrise ${d.sunrise ?? '-'}  sunset ${d.sunset ?? '-'}${d.state === 'normal' ? '' : '  (' + d.state + ')'}`);
     if (!d.windows.length) console.log('  no windows in outer walls');
-    for (const w of d.windows) console.log(`  ${w.id.padEnd(28)} ${w.facing.padEnd(3)} ${String(w.bearing).padStart(3)}°  ${w.hours.toFixed(1).padStart(5)} h  ${w.first ? w.first + '-' + w.last : '-'}${w.hours < w.unobstructedHours ? `  (${w.unobstructedHours.toFixed(1)} h without the house's own shade)` : ''}`);
+    for (const w of d.windows) console.log(`  ${w.id.padEnd(28)} ${w.facing.padEnd(3)} ${String(w.bearing).padStart(3)}°  ${w.hours.toFixed(1).padStart(5)} h${w.spells.length > 1 ? ` in ${w.spells.length} spells: ${w.spells.map((s) => s.join('-')).join(', ')}` : `  ${w.first ? w.first + '-' + w.last : '-'}`}${w.hours < w.unobstructedHours ? `  (${w.unobstructedHours.toFixed(1)} h without the house's own shade)` : ''}`);
   }
   return 0;
 }

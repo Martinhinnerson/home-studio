@@ -959,6 +959,9 @@ rooms:
 
 `ha: none` on a room, opening, piece of furniture, device, lamp or motion, leak or power entry says it has no Home Assistant entity or area, so completeness does not count it as missing; nothing else reads it.
 
+The card's `house.glb` (`build`, `publish`) carries these links. A GLB or IFC made for another program leaves out entity
+ids and rooms' areas unless asked for (#722, [ifc.md](ifc.md#home-assistant-names-722)).
+
 `room.set` changes `name`, `material` (the `floor` key), `area`, `temperature` and `humidity` of a room after `room.add` (`null` removes all but the name).
 
 #### The area and boundary length a person reads

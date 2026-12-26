@@ -627,6 +627,8 @@ details.adv .path { font-size: 12px; }
 .model-export-dialog .file-name { display:flex; align-items:center; gap:2px; flex:1; min-width:0; max-width:260px; }
 .model-export-dialog .file-name input { flex:1; min-width:0; }
 .model-export-dialog select { min-width:0; max-width:220px; }
+.model-export-dialog .ha-names label { justify-content:flex-start; gap:10px; cursor:pointer; }
+.model-export-dialog .ha-names input { flex:none; }
 .model-export-dialog .note { margin:8px 0; font-size:.9em; color:var(--muted); }
 .model-export-dialog [role=alert] { overflow-wrap:anywhere; }
 .model-export-dialog progress { width:100%; }

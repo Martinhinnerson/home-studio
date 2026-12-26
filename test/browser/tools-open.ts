@@ -78,7 +78,7 @@ try {
     await h.tool('walls');
     await h.hover(6.015, 2.6);
     const snapTag = (await h.ov('walls')).tags.snap ?? '';
-    assert.match(snapTag, /on-wall-line · 6\.00, 2\.60/, 'the centre line, not a face or the grid: ' + snapTag);
+    assert.match(snapTag, /wall line · 6\.00, 2\.60/, 'the centre line, not a face or the grid: ' + snapTag);
     await h.shot('46-plan-snap');
     await h.click(6.015, 2.6);
     await h.click(8.02, 2.61);
@@ -94,7 +94,7 @@ try {
     const tol = await page.evaluate(() => 12 * (window as any).studio.vp.metresPerPixel());
     assert(tol < 0.03, 'zoomed in: ' + tol);
     await h.hover(6.028, 2.2);
-    assert.match((await h.ov('walls')).tags.snap ?? '', /on-wall-(line|face) · 6\.0[06], 2\.20/);
+    assert.match((await h.ov('walls')).tags.snap ?? '', /wall (line|face) · 6\.0[06], 2\.20/);
     await h.click(6.028, 2.2);
     await h.click(6.7, 2.2);
     await page.keyboard.press('Escape');
@@ -108,7 +108,7 @@ try {
     await h.tool('walls');
     await h.hover(6, 2, 0.8);
     const s3 = (await h.ov('walls')).tags.snap ?? '';
-    assert.match(s3, /on-wall-(line|face) · (6\.0[06]|5\.94), 2\.00|midpoint · 6\.00, 2\.00/, 'on the wall, not the floor behind it: ' + s3);
+    assert.match(s3, /wall (line|face) · (6\.0[06]|5\.94), 2\.00|middle · 6\.00, 2\.00/, 'on the wall, not the floor behind it: ' + s3);
     await h.shot('46-3d-snap');
     await h.click(6, 2, 0.8);
     await h.click(4, 2.6);

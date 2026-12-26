@@ -82,8 +82,13 @@ class FindBox {
 
   open(): void {
     if (document.querySelector('.rendering, dialog[open], #help')) return;
-    if (this.box) return this.input.select();
-    this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const from = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (this.box) {      // back into it from elsewhere (#735): closing returns there
+      if (!this.box.contains(from)) this.opener = from;
+      this.input.focus();
+      return this.input.select();
+    }
+    this.opener = from;
     this.input = h('input', { type: 'search', id: 'find-input', autocomplete: 'off', spellcheck: 'false',
       placeholder: t('Lamps in the kitchen, or a command'), 'aria-label': t('Find in the house') }) as HTMLInputElement;
     this.input.value = this.text;
@@ -104,15 +109,26 @@ class FindBox {
   /** `toRun`: a command is about to run, so the focus must be somewhere it can stay. */
   close(toRun = false): void {
     if (!this.box) return;
-    const had = this.box.contains(document.activeElement), was = this.opener;
+    // a focus that is somewhere else on the page stays where it is
+    const had = this.box.contains(document.activeElement) || document.activeElement === document.body, was = this.opener;
     const o = was && !was.isConnected && was.id ? document.getElementById(was.id) : was;      // the panel was drawn again
     this.box.remove();
     this.box = null;
     if (!had) return;
     // a field or something gone by now is no place to leave the keyboard when a command runs
     const stays = !!o?.isConnected && o !== document.body && o.getClientRects().length > 0 && !(toRun && o.matches('input, select, textarea'));
-    if (stays) o.focus();
-    else if (toRun) this.ed.vp.renderer.domElement.focus({ preventScroll: true });
+    // nowhere to go back to: the drawing, not the top of the page (#735)
+    (stays ? o : this.ed.vp.renderer.domElement).focus({ preventScroll: true });
+  }
+
+  /** Escape with the focus outside the box (#735): closes it. False: not open, or the key is a dialog's or a filled search field's. */
+  escape(e: KeyboardEvent): boolean {
+    const at = e.target as HTMLElement;
+    if (!this.box || e.defaultPrevented || at.closest?.('dialog, [role=dialog], [role=alertdialog]')) return false;
+    if (at instanceof HTMLInputElement && at.type === 'search' && at.value) return false;
+    e.preventDefault();
+    this.close();
+    return true;
   }
 
   private key(e: KeyboardEvent): void {
@@ -314,5 +330,6 @@ export function initFind(ed: Editor, h: FindHooks): void {
   box = new FindBox(ed);
 }
 export const openFind = (): void => box?.open();
+export const escapeFind = (e: KeyboardEvent): boolean => box?.escape(e) ?? false;
 /** The editor's commands, listed in the same box (main.ts gives them once everything they act on exists). */
 export const useCommands = (source: CommandSource): void => { if (box) box.commands = source; };

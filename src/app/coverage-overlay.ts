@@ -2,6 +2,7 @@
 // doors open) and the parts of rooms nobody sees, with per-room percent in a card. Shown only when switched on,
 // with the Devices tool or a sensor selected. A view setting kept in this browser, never in the house file, and
 // drawn in the viewport's 3D overlay, so drawing exports do not have it.
+import { saidIn, showLength } from '../core/display-units.ts';
 import * as THREE from 'three';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
@@ -23,9 +24,9 @@ export function isCoverageSensor(ed: Editor, s: Selection | null): boolean {
 export const coverageAssumptions = (cell: number) => [
   t('Seen from above only: furniture, ceiling height and how high the sensor sits are ignored.'),
   t('Walls and windows block the view. Doors and open passages are taken as open.'),
-  t('Unless set on the sensor: PIR motion 90° and 7 m, mmWave presence 120° and 6 m, camera 100° and 10 m.'),
+  saidIn(t('Unless set on the sensor: PIR motion 90° and 7 m, mmWave presence 120° and 6 m, camera 100° and 10 m.'), [[7, 7], [6, 6], [10, 10]]),
   t('A sensor without a direction points at the middle of its room.'),
-  t('Measured on {n} cm squares of this floor only; percentages are estimates.', { n: Math.round(cell * 100) }),
+  t('Measured on {size} squares of this floor only; percentages are estimates.', { size: showLength(cell, (m) => `${Math.round(m * 100)} cm`) }),
 ];
 
 /** Runs of neighbouring cells as rectangles [x0, y0, x1, y1]. */

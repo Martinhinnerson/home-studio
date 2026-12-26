@@ -26,6 +26,7 @@ function args(argv: string[]) {
     if (argv[i] === '--strict') opt.strict = '';
     else if (argv[i] === '--json') opt.json = '';
     else if (argv[i] === '--ifc') opt.ifc = '';
+    else if (argv[i] === '--ha-names') opt['ha-names'] = '';
     else if (argv[i] === '--share') opt.share = '';
     else if (argv[i] === '--write') opt.write = '';
     else if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i] ?? '';
@@ -266,7 +267,7 @@ async function main() {
       const t = sunTable(house, HouseDocument.parse(await readFile(file, 'utf8')).raw(), { neighbours: await neighbours(house, exportReader(file, fileReader(base))) });
       if (t) await writeFile(join(out, SUN_FILE), JSON.stringify(t, null, 1));
     }
-    if ('ifc' in opt) await writeFile(join(out, 'house.ifc'), (await import('../export/model-file.ts')).houseIfc(house, r));
+    if ('ifc' in opt) await writeFile(join(out, 'house.ifc'), (await import('../export/model-file.ts')).houseIfc(house, r, undefined, 'ha-names' in opt));
     console.log(`built ${house.floors.length} floors, ${r.stats.objects} objects, ${r.stats.triangles} triangles, ` +
       `${Math.round(glb.byteLength / 1024)} kB in ${Math.round(performance.now() - t0)} ms -> ${out}`);
     return;

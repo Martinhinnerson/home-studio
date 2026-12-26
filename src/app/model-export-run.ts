@@ -9,14 +9,14 @@ import type { ToWorker } from './build-worker.ts';
 export interface ModelRun { done: Promise<{ bytes: Uint8Array; engine: 'worker' | 'page' }>; cancel: () => void }
 
 /** A cancelled run never settles. */
-export function runModelFile(house: House, format: ModelFormat, readFile: ReadFile, workerUrl = 'build-worker.js'): ModelRun {
+export function runModelFile(house: House, format: ModelFormat, readFile: ReadFile, haNames = false, workerUrl = 'build-worker.js'): ModelRun {
   let worker: Worker | null = null, cancelled = false;
   const stop = () => { worker?.terminate(); worker = null; };
   const done = new Promise<{ bytes: Uint8Array; engine: 'worker' | 'page' }>((resolve, reject) => {
     const onPage = () => setTimeout(async () => {      // after the page has drawn that it is working
       if (cancelled) return;
       try {
-        const bytes = await (await import('../export/model-file.ts')).houseModelFile(house, format, { readFile });
+        const bytes = await (await import('../export/model-file.ts')).houseModelFile(house, format, { readFile, haNames });
         if (!cancelled) resolve({ bytes, engine: 'page' });
       } catch (e) { if (!cancelled) reject(e); }
     }, 30);
@@ -34,7 +34,7 @@ export function runModelFile(house: House, format: ModelFormat, readFile: ReadFi
       } else if (m.type === 'model-filed') { stop(); resolve({ bytes: m.bytes, engine: 'worker' }); }
       else if (m.type === 'failed') { stop(); reject(new Error(m.error)); }
     };
-    w.postMessage({ type: 'model-file', id: 1, house, format } satisfies ToWorker);
+    w.postMessage({ type: 'model-file', id: 1, house, format, haNames } satisfies ToWorker);
   });
   return { done, cancel: () => { cancelled = true; stop(); } };
 }

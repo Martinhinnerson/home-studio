@@ -206,6 +206,65 @@ try {
   await undo();
   assert.equal((await saved()).length, 2);
 
+  // --- keyboard only (#735): Escape closes Find from anywhere, the focus comes back, one press does one thing ----------
+  const focused = () => page.evaluate(() => { const e = document.activeElement as HTMLElement; return e.id || e.tagName.toLowerCase(); });
+  const finds = () => page.locator('#find').count();
+  await page.locator('#find-button').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await focused(), 'find-input');
+  for (let i = 0; i < 60 && await page.evaluate(() => document.activeElement === document.body || !!document.activeElement?.closest('#find')); i++) await page.keyboard.press('Tab');
+  assert.equal(await finds(), 1);
+  const there = await focused();
+  assert.notEqual(there, 'body');
+  await page.keyboard.press('Escape');
+  assert.equal(await finds(), 0, 'Escape closes Find after Tab has left it');
+  assert.equal(await focused(), there, 'the focus stays where it had got to');
+  await page.locator('#help-button').focus();
+  await page.keyboard.press('Control+k');
+  await page.keyboard.press('Escape');
+  assert.equal(await focused(), 'help-button');
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.press('Control+k');
+  await page.keyboard.press('Escape');
+  assert.equal(await focused(), 'canvas', 'from nowhere: the drawing, not the top of the page');
+  // a selection: the first Escape closes Find, the second deselects
+  await pick('hall_lamp');
+  await page.locator('#find-button').click();
+  await page.evaluate(() => (document.querySelector('#help-button') as HTMLElement).focus());
+  await page.keyboard.press('Escape');
+  assert.equal(await finds(), 0);
+  assert.deepEqual(await selected(), ['hall_lamp']);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await selected(), []);
+  // a drawing under way is cancelled first
+  await page.locator('#tools [data-tool=walls]').click();
+  const canvas = (await page.locator('#viewport > canvas').boundingBox())!;
+  await page.locator('#find-button').click();
+  await page.mouse.click(canvas.x + 60, canvas.y + canvas.height - 60);
+  const drawing = () => page.locator('#drawing-guide button', { hasText: 'Cancel' }).isEnabled();
+  assert.equal(await drawing(), true);
+  await page.keyboard.press('Escape');
+  assert.equal(await finds(), 1, 'the first Escape ends the wall being drawn');
+  assert.equal(await drawing(), false);
+  await page.keyboard.press('Escape');
+  assert.equal(await finds(), 0);
+  await page.locator('#tools [data-tool=select]').click();
+  // File ▸ Alternatives: the focus is on what it opened, and stays there when the list has been read
+  await page.locator('#file-button').focus();
+  await page.keyboard.press('Enter');
+  for (let i = 0; i < 40 && await focused() !== 'menu-alternatives'; i++) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.locator('#properties .alts .alt-why, #properties .alts [data-act=create]').waitFor();      // the list has been read
+  await settle();
+  assert.equal(await focused(), 'alts-heading');
+  // the Settings menu closes when Tab leaves it
+  await page.locator('#settings-button').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#settings-menu').isVisible(), true);
+  for (let i = 0; i < 20 && await page.locator('#settings-menu').isVisible(); i++) await page.keyboard.press('Tab');
+  assert.equal(await page.locator('#settings-menu').isVisible(), false);
+  assert.equal(await page.locator('#settings-button').getAttribute('aria-expanded'), 'false');
+
   // --- phone width, in Swedish: the Swedish words work ---------------------------------------------------------------
   const phone = await open({ width: 390, height: 800 }, 'sv', true);
   await phone.locator('#find-button').tap();

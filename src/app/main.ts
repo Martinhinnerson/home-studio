@@ -12,7 +12,7 @@ import { AutoDims } from './plan-autodims.ts';
 import { OtherFloors } from './other-floor.ts';
 import { SectionLines, sectionLines } from './section-line.ts';
 import { HiddenLayer, hiddenLayer } from './hidden-layer.ts';
-import { initFind, useCommands } from './find.ts';
+import { escapeFind, initFind, useCommands } from './find.ts';
 import { showUses } from './materials-library.ts';
 import { commandList } from './command-list.ts';
 import { elements, showOne } from './find-select.ts';
@@ -286,6 +286,8 @@ function showSettings(open = settingsMenu.hidden): void {
   if (open) (settingsMenu.querySelector('input:not(:disabled)') as HTMLElement | null)?.focus();
 }
 settingsButton.onclick = () => showSettings();
+// Tab out of it closes it (#735); a press on its own text leaves the focus on nothing and does not.
+settingsButton.parentElement!.addEventListener('focusout', e => { const to = e.relatedTarget as Node | null; if (!settingsMenu.hidden && to && !settingsButton.parentElement!.contains(to)) showSettings(false); });
 document.addEventListener('pointerdown', e => { if (!settingsMenu.hidden && !(e.target as HTMLElement).closest('.settings-wrap')) showSettings(false); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !settingsMenu.hidden) { e.stopPropagation(); showSettings(false); settingsButton.focus(); }
@@ -1389,7 +1391,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (mod && k === 's') { e.preventDefault(); void save(e.shiftKey); return; }
   if (mod && k === 'o') { e.preventDefault(); void openFile(); return; }
-  if (typing) return;
+  if (typing) { if (e.key === 'Escape') escapeFind(e); return; }
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? ed.redo() : ed.undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); ed.redo(); return; }
   if (mod && 'cvd'.includes(k) && !e.shiftKey && !e.altKey && ed.doc && !ed.error && clipboardKey(k)) { e.preventDefault(); return; }
@@ -1408,7 +1410,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSelection(); return; }
-  if (e.key === 'Escape') { if (replaceEscape(ed)) return; if (!ed.selection) exitRoom(ed); else ed.select(null); return; }
+  if (e.key === 'Escape') { if (escapeFind(e) || replaceEscape(ed)) return; if (!ed.selection) exitRoom(ed); else ed.select(null); return; }
   if ((e.key === 'PageUp' || e.key === 'PageDown') && manyBuildings(vp.floors)) {      // inside the building (#598)
     const to = stepLevel(vp.floors, { site: vp.site, roof: vp.roof, floor: vp.floor, roofBuilding: vp.roofBuilding },
       e.key === 'PageUp' ? 1 : -1, !!onScreen()?.roofLevel);

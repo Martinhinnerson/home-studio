@@ -10,6 +10,9 @@ import { blockersFor, floorBlockers, insideSolid, rayBlocked } from '../geom/lig
 import { advise, candelaFunction, illuminancePoint, roomTarget, sceneEmitters, type Advice, type PointSource, type Scene, type StripSource, type V3 } from '../geom/photometry.ts';
 
 export const LIGHT_EFFICACY = 90;   // lm/W assumed for a lamp that gives watts but no lumens
+/** Where a lamp with no height of its own is taken to be, metres: under the ceiling (ceiling and pendant kinds, strips,
+ *  recessed spots) or above the floor (the rest). */
+export const LAMP_DROP = 0.3, STRIP_DROP = 0.1, SPOT_DROP = 0.07, LAMP_UP = 1.5;
 export const SPOTS_BEAM = 60;        // recessed spots with neither beam nor profile
 /** The output a lamp with watts and no lumens is counted with, per fitting. */
 export const lumensFromWatts = (watts: number): number => watts * LIGHT_EFFICACY;
@@ -41,7 +44,7 @@ export function lampScene(l: Item, floor: Floor): { scene: Scene; lumens: number
   if (kind === 'strip') {
     const lmPerM = l.lm_m !== undefined ? Number(l.lm_m) : undefined;
     if (!lmPerM) return null;
-    const z = l.z !== undefined ? Number(l.z) : ceil - 0.1;
+    const z = l.z !== undefined ? Number(l.z) : ceil - STRIP_DROP;
     const dir = String(l.dir ?? 'down');
     let aim: V3 = [0, 0, -1];
     if (dir === 'up') { aim = [0, 0, 1]; notes.push('an upward strip (cove) lights the ceiling: no direct light on the plane, indirect light is not modelled yet'); }
@@ -56,7 +59,7 @@ export function lampScene(l: Item, floor: Floor): { scene: Scene; lumens: number
   if (each === undefined) return null;
   if (l.lumens === undefined) notes.push(`lumens from ${watts} W at ${LIGHT_EFFICACY} lm/W`);
   const recessed = kind === 'spots';
-  const z = l.z !== undefined && !recessed ? Number(l.z) : recessed ? ceil - 0.07 : ['ceiling', 'pendant', 'chandelier', 'crystal'].includes(kind) ? ceil - 0.3 : 1.5;
+  const z = l.z !== undefined && !recessed ? Number(l.z) : recessed ? ceil - SPOT_DROP : ['ceiling', 'pendant', 'chandelier', 'crystal'].includes(kind) ? ceil - LAMP_DROP : LAMP_UP;
   const aim: V3 = [0, 0, -1];
   const cd = candelaFunction({ lumens: each, beam: l.beam !== undefined ? Number(l.beam) : l.profile !== undefined ? undefined : recessed ? SPOTS_BEAM : kind === 'ceiling' ? CEILING_BEAM : undefined, profile: l.profile as any });
   let total = 0;
@@ -156,7 +159,8 @@ export function lightingReport(house: House, o: LightingOptions = {}): LightingR
     rooms.push(...r.rooms.map(({ cells: _c, values: _v, ...room }) => room));
     unrated.push(...r.unrated);
   }
-  return { plane, rooms, unrated, notes: ['advisory: direct light only, blocked by walls and closed doors (reflected light as a room average, no daylight); targets are typical values, not a standard'] };
+  return { plane, rooms, unrated, notes: ['advisory: direct light only, blocked by walls and closed doors (reflected light as a room average, no daylight); targets are typical values, not a standard',
+    `ceiling lamps and recessed spots shine down only, a strip as its dir says, other lamps all round unless given a beam; without a z, a ceiling, pendant or chandelier lamp is taken ${lenRaw(LAMP_DROP)} under the ceiling, a strip ${lenRaw(STRIP_DROP)} under it and other lamps ${lenRaw(LAMP_UP)} above the floor; recessed spots sit ${lenRaw(SPOT_DROP)} under the ceiling`] };
 }
 
 export function loadForLighting(source: string): House {
@@ -176,6 +180,6 @@ export function lightingText(r: LightingReport): string {
     for (const n of x.notes) out.push(`    note: ${n}`);
   }
   if (r.unrated.length) out.push(`${r.unrated.length} lamp(s) without lumens, lm_m or watts (or without a fitting): not counted`);
-  out.push(r.notes[0]);
+  out.push(...r.notes);
   return out.join('\n');
 }

@@ -77,6 +77,15 @@ try {
   }
   assert.match(await page.locator('[data-window]').first().innerText(), /Ground room, S/);
 
+  // --- #737: sun in two stretches is said as two, and the list says what it leaves out
+  await date.fill('2026-06-21');
+  const two = expected('2026-06-21').windows.filter((w) => w.spells.length > 1);
+  assert.ok(two.length, 'the fixture has a window lit twice at midsummer');
+  for (const w of two) assert.equal(await page.locator(`[data-window="${w.id}"] small`).innerText(), `in ${w.spells.length} spells: ${w.spells.map((x) => x.join('–')).join(', ')}`);
+  assert.match(await page.locator('.render-sec.sun').innerText(), /A window is judged at its middle\. Dormer windows and roof windows are not listed\./);
+  if (shots) await page.locator('.render-sec.sun').screenshot({ path: join(shots, 'list.png') });
+  await date.fill('2026-12-21');
+
   // --- daylight saving: 12:00 is 11:00 UTC in winter and 10:00 in summer
   await page.evaluate(() => (window as any).studio.render.sim.update({ minutes: 720 }));
   assert.equal((await sim()).iso, '2026-12-21T11:00:00.000Z');

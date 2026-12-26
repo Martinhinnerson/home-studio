@@ -2,8 +2,9 @@
 // (core/lighting.ts; walls block light), and a card with each room's average and lowest lux against its target.
 // Shown only when switched on, with the Devices tool or a lamp selected. A view setting kept in this browser,
 // never in the house file, and drawn in the viewport's 3D overlay, so drawing exports do not have it.
+import { showLength } from '../core/display-units.ts';
 import * as THREE from 'three';
-import { floorLight, LIGHT_EFFICACY, type FloorLight } from '../core/lighting.ts';
+import { floorLight, LAMP_DROP, LAMP_UP, LIGHT_EFFICACY, SPOT_DROP, STRIP_DROP, type FloorLight } from '../core/lighting.ts';
 import type { Floor } from '../core/spec.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { coverageView } from './coverage-overlay.ts';
@@ -21,7 +22,9 @@ export const bandOf = (lux: number) => { let i = 0; while (i < BAND_EDGES.length
 
 // a function, not a list: t() must not run while the modules load (the i18n module may not be ready yet), and the text follows the language
 export const lightAssumptions = () => [
-  t('Light falling on a level {cm} cm above the floor, straight from the lamps.', { cm: Math.round(PLANE * 100) }),
+  t('Light falling on a level {height} above the floor, straight from the lamps.', { height: showLength(PLANE, (m) => `${Math.round(m * 100)} cm`) }),
+  t('Ceiling lamps and recessed spots shine downwards only, a strip the way it is set, other lamps all round unless given a beam. Without a height of its own, a ceiling or pendant lamp is taken {a} under the ceiling, a strip {b} under it and other lamps {c} above the floor; recessed spots sit {d} under the ceiling.',
+    { a: showLength(LAMP_DROP), b: showLength(STRIP_DROP), c: showLength(LAMP_UP), d: showLength(SPOT_DROP) }),
   t('No light bounced off ceilings or walls and no daylight, so real rooms are somewhat brighter.'),
   t('Walls block light. Windows let it through between sill and head; open passages let it through.'),
   t('A door blocks light unless it is drawn open (an opening angle above 0°).'),

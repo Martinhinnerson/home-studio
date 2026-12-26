@@ -50,6 +50,8 @@ const open = async (page: Page, more = '') => {
 const go = async (page: Page, name: string) => {
   await page.click(`#floors >> text=${name}`);
   await page.waitForFunction((n) => { const { vp, ed } = (window as any).studio; return ed.house.floors[vp.floor]?.name === n; }, name);
+  // the Layers menu says which floors are beside it from the next drawn frame on
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 };
 const menu = async (page: Page, on: boolean) => page.evaluate((on) => { (document.querySelector('#plan-layers') as HTMLDetailsElement).open = on; }, on);
 
@@ -119,7 +121,7 @@ try {
   // the lowest floor has none below
   await go(page, 'Low');
   await menu(page, true);
-  assert.equal(await page.isDisabled('#floor-below'), true);
+  await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#floor-below')!.disabled, null, { timeout: 6000 });
   assert.match((await page.textContent('#show-floors'))!, /No floor below/);
   await menu(page, false);
 

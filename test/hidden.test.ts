@@ -89,11 +89,14 @@ describe('H9 hidden infrastructure', () => {
     const said = async (args: string[]) => { const lines: string[] = [], l = console.log; console.log = (s: string) => { lines.push(s); }; try { await runHidden([f, ...args]); } finally { console.log = l; } return lines.join('\n'); };
     const metric = await said(['section', 'w-north']);
     expect(metric).toMatch(/\d\.\d\d\.\.\d\.\d\d m, /);          // metres as before: the unit once
+    expect(metric).toContain('at 2.00 m, 45 mm wide, ');         // #737
+    expect(metric).not.toMatch(/distance|gap/);                  // a cut has no point to measure from
     setDisplayUnits('ft-in');
     try {
       const section = await said(['section', 'w-north']), at = await said(['at', 'w-north', '1.23', '1.0']);
       for (const text of [section, at]) expect(text).not.toMatch(/\d (m|mm)\b|\d\.\./);   // no metres, no bare number at the start of a range
-      expect(section).toMatch(/'[^,]*\.\.[^,]*["'], .*\.\..*["'] up/);
+      expect(section).toMatch(/0"\.\.19'[^,]*, 0"\.\..*["'] up/);
+      expect(section).toContain(`at 6' 6 3/4", 1 3/4" wide, `);   // a stud: its place and width (#737)
       expect(at).toMatch(/within 1 15\/16"/);                      // the 50 mm clearance
       expect(at).toMatch(/behind within 1' 7 11\/16":/);           // 0.5 m
     } finally { setDisplayUnits('m'); }

@@ -36,7 +36,8 @@ export function windowStudy(house: House, date: string, place: { latitude: numbe
 }
 
 /** What the hours take into account. */
-export const shadeNote = (): string => t('Walls and roofs shade; terrain, trees, neighbours, balconies and weather do not.');
+export const shadeNote = (): string => t('Walls and roofs shade; terrain, trees, neighbours, balconies and weather do not.')
+  + ' ' + t('A window is judged at its middle. Dormer windows and roof windows are not listed.');
 
 /** The windows of the floor shown ('all' and 'outdoor': every floor), with their hours; `pick` makes each a button. */
 export function windowList(house: House | null, study: DayStudy, floor: string, pick?: (w: WindowSun) => void): HTMLElement[] {
@@ -52,7 +53,8 @@ export function windowList(house: House | null, study: DayStudy, floor: string, 
       seen.set(base, n);
       const cells = [h('span', {}, n > 1 ? `${base} (${n})` : base),
         h('b', {}, `${w.hours.toFixed(1)} h`),
-        h('small', { class: 'muted' }, w.first ? t('between {first} and {last}', { first: w.first, last: w.last! }) : t('no direct sun'))];
+        h('small', { class: 'muted' }, w.spells.length > 1 ? t('in {n} spells: {spells}', { n: w.spells.length, spells: w.spells.map((s) => s.join('–')).join(', ') })
+          : w.first ? t('between {first} and {last}', { first: w.first, last: w.last! }) : t('no direct sun'))];
       const attrs = { 'data-window': w.id, title: t('{id} · faces {bearing}°', { id: w.id, bearing: w.bearing }) };
       if (!pick) return h('li', attrs, ...cells);
       const button = h('button', { type: 'button' }, ...cells) as HTMLButtonElement;

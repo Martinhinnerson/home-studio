@@ -8,7 +8,9 @@ import { displayUnits, showLength } from '../core/display-units.ts';
 // Its other mode, "Floor opening", cuts the floor without a stair (voids and hatches, tool-void.ts).
 import * as THREE from 'three';
 import type { Side, Stair } from '../core/spec.ts';
-import { stairChecks, stairLayout, type V2 } from '../geom/stair-layout.ts';
+import { floorAbove } from '../core/ops/stair.ts';
+import { stairLayout, stairProblems, type V2 } from '../geom/stair-layout.ts';
+import { problemText } from './stair-words.ts';
 import type { EditCommand } from './commands.ts';
 import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import { optionBar, type OptionBar } from './option-bar.ts';
@@ -68,6 +70,13 @@ export function newFrame(kind: StairKind, foot: P, end: P, width: number, turn: 
   if (run < 0.6) return null;
   const across = kind === 'u' ? 2 * width : kind === 'l' ? width + Math.max(0.8, r3(run / 2)) : width;
   return { foot, up, run, width, across, turn, kind, landing: kind === 'landing' || kind === 'u' ? width : undefined };
+}
+
+/** "6, 7" as [6, 7]; undefined for blank; null when it is not a list of whole numbers. */
+export function flightList(text: string): number[] | undefined | null {
+  if (!text.trim()) return undefined;
+  const list = text.split(/[\s,+]+/).filter(Boolean).map(Number);
+  return list.every((n) => Number.isInteger(n) && n >= 1) ? list : null;
 }
 
 type Handle = 'run' | 'width' | 'turn';
@@ -148,7 +157,7 @@ export class StairTool extends Tool {
     flights.setAttribute('aria-label', t('Stair flights'));
     const sync = () => { turn.el.hidden = this.kind === 'straight' || this.kind === 'landing'; };
     flights.onchange = () => {
-      const list = this.flightList(flights.value);
+      const list = flightList(flights.value);
       if (list === null) { flights.value = this.flights; this.ov.note(t('Steps per flight: whole numbers, one per flight, like 6, 7'), 'warning', 4000); return; }
       this.flights = flights.value.trim();
       const s = this.ed.selection;
@@ -159,13 +168,6 @@ export class StairTool extends Tool {
     };
     sync();
     this.modeChips(el, bar);
-  }
-
-  /** "6, 7" as [6, 7]; undefined for blank; null when it is not a list of whole numbers. */
-  private flightList(text: string): number[] | undefined | null {
-    if (!text.trim()) return undefined;
-    const list = text.split(/[\s,+]+/).filter(Boolean).map(Number);
-    return list.every((n) => Number.isInteger(n) && n >= 1) ? list : null;
   }
 
   activate(): void {
@@ -195,11 +197,8 @@ export class StairTool extends Tool {
 
   /** How high the floor above is over this one (undefined: none). */
   private gap(): { id: string; gap: number } | undefined {
-    const fl = this.ed.house?.floors;
-    const f = fl?.[this.vp.floor];
-    if (!fl || !f) return undefined;
-    const above = fl.filter((x) => x.z > f.z + 1e-6).sort((a, b) => a.z - b.z)[0];
-    return above && { id: above.id, gap: above.z - f.z };
+    const h = this.ed.house;
+    return h?.floors[this.vp.floor] && floorAbove(h, this.vp.floor);      // of its own building, as stair.add counts
   }
   private floorHeight(): number { return this.ed.house?.floors[this.vp.floor]?.height ?? 2.5; }
 
@@ -223,11 +222,11 @@ export class StairTool extends Tool {
     if (walk.length > 1) g.add(polyline(walk, DRAW));
     this.ed.overlay.set('tool-stair', g);
     const above = this.gap();
-    const warn = stairChecks(st, this.floorHeight(), above);
+    const warn = stairProblems(st, this.floorHeight(), above);
     const top = walk.at(-1);
     this.ov.tag('stair', (displayUnits() === 'm' ? t('{steps} steps · {cm} cm each · rise {rise} m', { steps: L.steps, cm: (L.riser * 100).toFixed(1), rise: L.rise.toFixed(2) }) : t('{steps} steps · {each} each · rise {rise}', { steps: L.steps, each: showLength(L.riser), rise: showLength(L.rise) })) + (above ? ' → ' + above.id : ''),
       top ? [top[0], top[1], top[2] + 0.05] : undefined, 'plain');
-    if (warn.length) this.ov.note(warn[0], 'warning'); else this.ov.clearNote();
+    if (warn.length) this.ov.note(problemText(warn[0]!), 'warning'); else this.ov.clearNote();
   }
 
   // --- placing a new stair -------------------------------------------------------------------
@@ -273,7 +272,7 @@ export class StairTool extends Tool {
     const cmd: Record<string, unknown> = { op: 'stair.add', floor: this.floorId, ...frameKeys(f) };
     if (this.z) cmd.z = this.z;
     if (this.railing !== 'none') cmd.railing = this.railing;
-    const flights = this.flightList(this.flights);
+    const flights = flightList(this.flights);
     if (flights) cmd.flights = flights;
     const changes = this.commit([cmd as EditCommand]);
     if (!changes) return;

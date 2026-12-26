@@ -1,8 +1,8 @@
 // Construction guides (#211): endless helper lines parallel to a wall, at a distance from its face or
 // centre line. Pure geometry in house metres, plus the session's list of guides. Guides are editor state:
 // they are never written to the house file, never an undo step and never exported.
-import { dist, project, r3, snapAxis, snapKey, wallFrame, wallLength, type P, type SnapCandidate, type WallLine } from './snap.ts';
-import { t } from './i18n.ts';
+import { dist, project, r3, snapAxis, snapKey, wallFrame, wallLength, type P, type SnapCandidate, type SnapKind, type WallLine } from './snap.ts';
+import { msg, t } from './i18n.ts';
 
 /** What a guide's distance is measured from. */
 export type GuideFrom = 'face' | 'centre';
@@ -178,10 +178,16 @@ export function guidesOf(c: SnapCandidate | null | undefined): string[] {
   return c?.kind === 'guide' || c?.kind === 'guide-intersection' ? c.target.split('|').filter((id) => id.startsWith('guide-')) : [];
 }
 
+const SNAP_WORDS: Record<Exclude<SnapKind, 'guide-intersection'>, string> = {
+  endpoint: msg('end|snap'), intersection: msg('crossing|snap'), midpoint: msg('middle|snap'), centre: msg('centre|snap'),
+  perpendicular: msg('square to it|snap'), 'on-wall-line': msg('wall line|snap'), 'on-wall-face': msg('wall face|snap'),
+  extension: msg('in line with|snap'), grid: msg('grid|snap'), guide: msg('guide|snap'),
+};
+
 /** How the active snap reads beside the pointer. */
 export function snapName(c: SnapCandidate): string {
-  if (c.kind !== 'guide-intersection') return c.kind;
-  return t('guide × ') + ({ guide: 'guide', square: t('square to wall'), axis: 'axis' }[c.detail ?? ''] ?? 'wall');
+  if (c.kind !== 'guide-intersection') return t(SNAP_WORDS[c.kind]);
+  return t('guide × ') + t({ guide: SNAP_WORDS.guide, square: msg('square to wall'), axis: msg('axis|snap') }[c.detail ?? ''] ?? 'wall');
 }
 
 const same = (a: Line, b: Line) => Math.abs(a.u[0] * b.u[1] - a.u[1] * b.u[0]) < EPS && Math.abs(toLine(b.o, a).d) < 5e-4;

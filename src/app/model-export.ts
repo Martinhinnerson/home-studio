@@ -28,7 +28,8 @@ export function exportFileName(name: string, kind: Kind): string {
   return `${base || 'house'}.${kind}`;
 }
 
-/** True when the file of this kind says what things are called in Home Assistant: entities in GLB and IFC, areas in IFC. */
+/** True when the file of this kind can say what things are called in Home Assistant: entities in GLB and IFC, areas in IFC.
+ *  It does only when asked to (#722). */
 export function holdsHaNames(house: House, kind: Kind): boolean {
   if (kind === 'dxf') return false;
   const built = { floors: house.floors, site: house.site };
@@ -62,7 +63,10 @@ export function modelExportDialog(draft: () => House, shown: { floor: string; al
   const planRow = h('label', {}, t('Plan'), plan);
   const name = h('input', { type: 'text', name: 'file-name', maxlength: '100', autocomplete: 'off', spellcheck: 'false' }) as HTMLInputElement;
   const ending = h('span', { class: 'ending' });
-  const ha = h('p', { class: 'note ha-names' }, t('The file holds the Home Assistant names of the things you have linked.'));
+  // off each time: the file is for someone else (#722)
+  const haBox = h('input', { type: 'checkbox', name: 'ha-names', 'aria-describedby': 'model-export-ha' }) as HTMLInputElement;
+  const ha = h('div', { class: 'ha-names' }, h('label', {}, haBox, t('Include Home Assistant names')),
+    h('p', { class: 'note', id: 'model-export-ha' }, t('Without them, the file does not say what things and rooms are called in Home Assistant. The names you have given stay.')));
   const status = h('div', { role: 'status' });
   const alert = h('p', { role: 'alert' });
   const cancel = h('button', { type: 'button' }, t('Cancel'));
@@ -101,7 +105,7 @@ export function modelExportDialog(draft: () => House, shown: { floor: string; al
     return out;
   };
   const working = (on: boolean) => {
-    for (const el of [go, name, plan, ...radios.map((r) => r.box)]) el.disabled = on;
+    for (const el of [go, name, plan, haBox, ...radios.map((r) => r.box)]) el.disabled = on;
     status.replaceChildren(...(on ? [h('p', {}, t('Making the file… A large house can take a while.')), h('progress', { 'aria-label': t('Making the file…') })] : []));
   };
 
@@ -120,7 +124,7 @@ export function modelExportDialog(draft: () => House, shown: { floor: string; al
       } else {
         working(true);
         cancel.focus();
-        run = runModelFile(house, kind, reader);
+        run = runModelFile(house, kind, reader, !ha.hidden && haBox.checked);
         const { bytes } = await run.done;
         downloadBytes(file, bytes, MIME[kind]);
       }

@@ -8,6 +8,7 @@ import { openingFormOf } from './opening-style-picker.ts';   // #547
 import { holderOf, mergedThing } from './component-logic.ts';
 import { wallActions } from './tool-wall-edit.ts';
 import { voidSections } from './panel-void.ts';
+import { stairSections } from './panel-stair.ts';
 import { blockSections } from './panel-block.ts';
 import { relatedSection } from './related-panel.ts';
 import { mountFieldCopy } from './field-copy.ts';
@@ -476,6 +477,7 @@ export class Panel {
       if ((v.type ?? 'window') === 'window') this.covering(p, v, add);
       return true;
     }
+    if (s.kind === 'stair') return stairSections({ ed, add, row: (l, ...c) => this.row(l, ...c), seg: (...a) => this.seg(...a) }, s);   // #733
     if (s.kind === 'void') return voidSections({ ed, add, row: (l, ...c) => this.row(l, ...c), seg: (...a) => this.seg(...a) }, s, v);
     if (/\.blocks\[\d+\]$/.test(s.src ?? '')) return blockSections({ ed, add, row: (l, ...c) => this.row(l, ...c), material: () => this.row(t('Material'), ...this.mat([...p, 'material'], v.material, 'wall')) }, s, v);
     if (s.kind === 'room') {

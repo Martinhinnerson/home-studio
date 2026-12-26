@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { loadHouse } from '../core/index.ts';
-import { behind, drillCheck, HiddenError, wallSection, type BehindItem } from '../core/hidden.ts';
+import { behind, defaultSize, drillCheck, HiddenError, wallSection, type BehindItem } from '../core/hidden.ts';
 import { parseRecords } from '../core/records.ts';
 import { sidecarPath } from '../io/records-path.ts';
 
@@ -20,8 +20,12 @@ Photos and receipts are kept in <house>.records.yaml (private), never in the hou
 
 const mm = (m: number) => showLength(m, (v) => `${Math.round(v * 1000)} mm`);
 // a height range as written ("0.2..2.3 m") in metres; both ends in the display units otherwise (#729)
-const upText = (a: number, b: number) => (displayUnits() === 'm' ? `${a}..${b} m` : `${lenRaw(a)}..${lenRaw(b)}`);
-const line = (i: BehindItem) => `${i.id} (${i.kind}${i.size ? ` ${mm(i.size)}` : ''})  distance ${mm(i.distance)}, gap ${mm(i.gap)}  position ${i.position}${i.depth != null ? `, depth ${mm(i.depth)} ${i.depthMark}` : ''}`;
+const upText = (a: number, b: number) => (a === b ? lenRaw(a) : displayUnits() === 'm' ? `${a}..${b} m` : `${lenRaw(a)}..${lenRaw(b)}`);
+// `from`: there is a point it was measured from (a cut along the wall has none, #737)
+const line = (i: BehindItem, from = true) => `${i.id} (${i.kind}${i.size ? ` ${mm(i.size)}` : ''})${from ? `  distance ${mm(i.distance)}, gap ${mm(i.gap)}` : ''}  position ${i.position}${i.depth != null ? `, depth ${mm(i.depth)} ${i.depthMark}` : ''}`;
+// a run at one spot is not a range from that spot to itself; a stud is as wide as its size (#737)
+const alongText = (i: BehindItem) => (i.along[1] > i.along[0] ? rangeText(i.along[0], i.along[1])
+  : `at ${lenText(i.along[0], 2)}${i.kind === 'stud' ? `, ${mm(i.size ?? defaultSize(i.kind))} wide${i.size ? '' : ' (assumed)'}` : ''}`);
 
 export async function runHidden(argv: string[]): Promise<number> {
   const opt: Record<string, string> = {}, pos: string[] = [];
@@ -60,7 +64,7 @@ export async function runHidden(argv: string[]): Promise<number> {
     } else if (sub === 'section') {
       if (!rest[0]) { console.error(HELP); return 1; }
       const s = wallSection(loaded.house, raw, rest[0]);
-      out(s, `${rest[0]} (${s.frame.src}), ${lenText(s.frame.length, 2)} long, ${lenRaw(s.frame.height)} high, ${mm(s.frame.thickness)} thick\n${s.runs.map((i) => `  ${rangeText(i.along[0], i.along[1])}, ${upText(i.z[0], i.z[1])} up  ${line(i)}`).join('\n') || '  no hidden runs cross this wall'}`);
+      out(s, `${rest[0]} (${s.frame.src}), ${lenText(s.frame.length, 2)} long, ${lenRaw(s.frame.height)} high, ${mm(s.frame.thickness)} thick\n${s.runs.map((i) => `  ${alongText(i)}, ${upText(i.z[0], i.z[1])} up  ${line(i, false)}`).join('\n') || '  no hidden runs cross this wall'}`);
     } else { console.error(`hidden: unknown command ${sub}\n${HELP}`); return 1; }
     return 0;
   } catch (e) { console.error(`hidden: ${e instanceof Error ? e.message : e}`); return e instanceof HiddenError ? 1 : 2; }

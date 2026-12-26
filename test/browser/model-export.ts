@@ -1,5 +1,5 @@
 // #716: File > Export for other programs. The DXF, GLB and IFC downloaded from the published site's plain files are the
-// command line's own; unsaved edits, a shown alternative and shown designs are in them and named; the page stays alive
+// command line's own; GLB and IFC leave out the Home Assistant names unless the box is ticked (#722); unsaved edits, a shown alternative and shown designs are in them and named; the page stays alive
 // while a file is made, closing stops it; a missing model is named; Ctrl+K and a phone in Swedish.
 // bun test/browser/model-export.ts (installed Chrome or CHROME_PATH). Screenshots go to KEEP_PNG when set.
 import { strict as assert } from 'node:assert';
@@ -95,26 +95,40 @@ try {
   await page.waitForSelector('.model-export-dialog', { state: 'detached' });
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'file-button');
 
-  // the three files are the command line's, but for the time
+  // the three files are the command line's, but for the time; its house.glb is the card's, with the Home Assistant names
+  const box = page.locator('.model-export-dialog [name=ha-names]');
   for (const kind of ['dxf', 'glb', 'ifc'] as const) {
     await open(page);
     await pick(page, kind);
     assert.equal(await page.textContent('.model-export-dialog .ending'), `.${kind}`);
+    assert.equal(await box.isVisible(), kind !== 'dxf', 'the choice, only for the formats it changes');
+    assert.equal(await box.isChecked(), false, 'off each time');
+    if (kind === 'glb') {               // ticked by keyboard
+      await box.focus();
+      await page.keyboard.press('Space');
+      assert.equal(await fits(page), true);
+      await shot(page, 'ha-names-1280');
+    }
     const file = await download(page);
     assert.match(file.name, new RegExp(`^.+\\.${kind}$`));
     const own = new Uint8Array(readFileSync(join(cli, `house.${kind}`)));
     assert.equal(kind === 'glb' ? sameGlb(file.bytes, own) : sameExport(kind, file.bytes, own), '', kind);
     if (kind === 'dxf') assert.ok(file.text.endsWith('EOF\n') && file.text.includes('AC1009'));
-    if (kind === 'glb') assert.ok((await readGlb(file.bytes, { name: file.name })).nodes.length > 50);
-    if (kind === 'ifc') assert.ok(file.text.startsWith('ISO-10303-21;') && file.text.trimEnd().endsWith('END-ISO-10303-21;') && file.text.includes('IFCWALL('));
+    if (kind === 'glb') assert.ok((await readGlb(file.bytes, { name: file.name })).nodes.length > 50 && file.text.includes('Glow light.hallway'));
+    if (kind === 'ifc') assert.ok(file.text.startsWith('ISO-10303-21;') && file.text.trimEnd().endsWith('END-ISO-10303-21;') && file.text.includes('IFCWALL(') && !file.text.includes('HAEntityId'));
   }
-  assert.equal(workers.length, before + 2, 'GLB and IFC are made in a worker of their own');
+  await open(page);
+  await pick(page, 'glb');
+  const plain = (await download(page)).text;
+  assert.ok(plain.includes('"name":"Glow') && !plain.includes('light.hallway') && !plain.includes('entity_id'), 'left out unless ticked');
+  assert.equal(workers.length, before + 3, 'GLB and IFC are made in a worker of their own');
 
   // an unsaved edit is in the file, under the name typed; the last format is remembered
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'rooms', 0, 'name'], 'Zebra room')));
   await settled(page);
   await open(page);
-  assert.equal(await page.locator('.model-export-dialog [value=ifc]').isChecked(), true);
+  assert.equal(await page.locator('.model-export-dialog [value=glb]').isChecked(), true);
+  await pick(page, 'ifc');
   await page.fill('.model-export-dialog [name=file-name]', 'To/architect');
   let file = await download(page);
   assert.equal(file.name, 'To-architect.ifc');
@@ -163,9 +177,14 @@ try {
   await pick(phone, 'ifc');
   assert.equal(await fits(phone), true, 'inside a 390 px screen');
   assert.ok((await phone.textContent('.model-export-dialog'))!.includes('Vad ska filen användas till?'));
+  assert.ok((await phone.textContent('.model-export-dialog .ha-names'))!.includes('Ta med namnen från Home Assistant'));
   await shot(phone, 'dialog-390-sv');
   file = await download(phone);
-  assert.ok(file.name.endsWith('.ifc') && file.text.includes('IFCWALL('));
+  assert.ok(file.name.endsWith('.ifc') && file.text.includes('IFCWALL(') && !file.text.includes('HAArea'));
+  // ticked: the worker is told, and the areas are in
+  await open(phone);
+  await phone.click('.model-export-dialog .ha-names label');
+  assert.ok((await download(phone)).text.includes('HAArea'));
 
   // models that are not there: no file, each is named, and the CAD drawing can still be made
   await phone.goto(`${local.url}?example=gone&view=plan`);

@@ -76,10 +76,10 @@ export function alternativesSection(ed: Editor, whole = false): HTMLElement {
   const s = stateOf(ed);
   if (whole) {
     if (!s.list && !s.reading) void read(ed);
-    return h('section', { class: 'alts', 'data-alternatives': 'shown' }, h('h3', {}, t('Alternatives')), ...body(ed, s));
+    return h('section', { class: 'alts', 'data-alternatives': 'shown' }, h('h3', { id: 'alts-heading', tabindex: '-1' }, t('Alternatives')), ...body(ed, s));
   }
   const fold = collapsible(h('details', { class: 'house-more alts', 'data-house-more': 'alternatives' }) as HTMLDetailsElement, 'house:alternatives');
-  fold.append(h('summary', {}, t('Alternatives')));
+  fold.append(h('summary', { id: 'alts-heading' }, t('Alternatives')));      // the id keeps the focus over a redraw
   const fill = () => {
     if (fold.childElementCount > 1) return;
     fold.append(...body(ed, stateOf(ed)));
@@ -97,7 +97,7 @@ export function openAlternatives(ed: Editor): void {
   const summary = section?.querySelector<HTMLElement>(':scope > summary');
   if (summary && !(section as HTMLDetailsElement).open) summary.click();
   void read(ed);
-  summary?.focus({ preventScroll: true });
+  (summary ?? section?.querySelector<HTMLElement>(':scope > h3'))?.focus({ preventScroll: true });      // #735
   section?.scrollIntoView({ block: 'start' });
 }
 

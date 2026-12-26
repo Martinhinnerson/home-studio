@@ -29,7 +29,7 @@ export const SUITES: Suite[] = [
   { name: 'devmodel', script: 'devmodel', secs: 8, paths: ['src/core/edit-ops.ts', 'src/app/{panel,commands,tool-devices}.ts', 'test/browser/devmodel.ts', 'library/models/**'] },
   { name: 'kitchen', script: 'kitchen', secs: 10, paths: ['src/geom/furniture-built-in.ts', 'src/geom/furniture-shapes.ts', 'src/app/{catalogue,panel}.ts', 'src/core/ops/item.ts', 'test/browser/kitchen.ts'] },
   { name: 'closet-doors', script: 'closet-doors', secs: 15, paths: ['src/geom/furniture-built-in.ts', 'src/geom/furniture.ts', 'src/app/render-{sim,panel}.ts', 'src/viewer/**', 'test/browser/closet-doors.ts'] },
-  { name: 'stairs', script: 'stairs', secs: 10, paths: ['src/app/tool-stair.ts', 'src/core/ops/stair.ts', 'src/geom/stair-layout.ts', 'test/browser/stairs.ts'] },
+  { name: 'stairs', script: 'stairs', secs: 10, paths: ['src/app/{tool-stair,panel-stair,stair-section}.ts', 'src/core/ops/stair.ts', 'src/geom/stair-layout.ts', 'test/browser/stairs.ts'] },
   { name: 'voids', script: 'voids', secs: 15, paths: ['src/app/{tool-void,tool-void-handles,panel-void,tool-stair,tools,editor,refusals,plan-items,plan-pick,selection-draw,selection-set}.ts', 'src/core/ops/void.ts', 'src/geom/{stairwell,plan-labels}.ts', 'test/browser/voids.ts'] },
   { name: 'stairwell', script: 'stairwell', secs: 12, paths: ['src/geom/{stairwell,floor}.ts', 'src/core/ops/stairwell.ts', 'src/app/plan-items.ts', 'src/app/viewport.ts', 'src/export/twin.ts', 'test/browser/stairwell.ts'] },
   { name: 'roofwin', script: 'roofwin', secs: 5, paths: ['src/app/tool-roof.ts', 'src/core/ops/{roofwin,balcony}.ts', 'src/geom/{roofwin,balcony}.ts', 'src/app/plan-items.ts', 'test/browser/roofwin.ts'] },

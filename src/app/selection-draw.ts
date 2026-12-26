@@ -143,6 +143,8 @@ export function markOf(ed: Editor, s: Selection, strokes: Group, vp: MarkView = 
     const meshes = [...(vp.drafting ? [] : meshesOf(objs)), ...(at ?? []).map((p) => solid(p, floor, floor))];
     return meshes.length ? { meshes } : null;
   }
+  // the plan draws a whole stair, but its mesh there ends at the cut: the outline goes round all of it
+  if (s.kind === 'stair' && vp.drafting) objs = [];
   // a room is its floor, not the unseen plate over it
   if (s.kind === 'room') objs = objs.filter((o) => o.userData.role === 'floor');
   // a wall's own meshes are its floor's shared ones: only what hangs in its windows and doors, such as a curtain hidden

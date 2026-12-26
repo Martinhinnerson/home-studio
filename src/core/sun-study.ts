@@ -12,6 +12,8 @@ export interface Place { latitude: number; longitude: number; north: number; tz:
 export interface WindowSun {
   id: string; floor: string; wall: string; facing: string; bearing: number; room: string | null;
   hours: number; first: string | null; last: string | null; unobstructedHours: number;
+  /** Each unbroken stretch of sun, [from, to]; `first` and `last` alone would hide the shade between two (#737). */
+  spells: [string, string][];
 }
 export interface DayStudy { date: string; sunrise: string | null; sunset: string | null; state: string; windows: WindowSun[] }
 
@@ -134,15 +136,19 @@ export function studyDay(h: House, date: string, place: Place, step = 10): DaySt
         const [px, py] = fr.at((o.a + o.b) / 2), [sx, sy] = toSite(f.frame, [px, py]);
         const z = f.z + ((o.sill ?? f.sill) + (o.head ?? f.head)) / 2;
         let lit = 0, free = 0, first = -1, last = -1;
+        const spells: [number, number][] = [];
         for (const s of samples) {
           if (s.v[0] * n[0] + s.v[1] * n[1] <= 0.02) continue;
           free++;
           if (shaded([sx, sy, z], s.v)) continue;
           lit++; if (first < 0) first = s.t; last = s.t + step * 60000;
+          const run = spells[spells.length - 1];
+          if (run && run[1] === s.t) run[1] = last; else spells.push([s.t, last]);
         }
         windows.push({ id: `${f.id}.walls[${wi}].ops[${oi}]`, floor: f.id, wall: w.src, facing: compass(bearing), bearing: Math.round(bearing),
           room: roomAt(f, [px - fr.n[0] * ((w.thickness ?? 0.3) + 0.3), py - fr.n[1] * ((w.thickness ?? 0.3) + 0.3)]),
-          hours: +(lit * step / 60).toFixed(2), first: first < 0 ? null : clock(first), last: last < 0 ? null : clock(last), unobstructedHours: +(free * step / 60).toFixed(2) });
+          hours: +(lit * step / 60).toFixed(2), first: first < 0 ? null : clock(first), last: last < 0 ? null : clock(last), unobstructedHours: +(free * step / 60).toFixed(2),
+          spells: spells.map(([a, b]) => [clock(a), clock(b)]) });
       });
     });
   }

@@ -4,6 +4,8 @@ import { HouseDocument } from '../src/core/document.ts';
 import { floorId, floorWalls } from '../src/app/edits.ts';
 import { GuideLayer } from '../src/app/guide-layer.ts';
 import { alongWall, axisOnGuide, cross, guideAt, guideBase, guideCandidates, guideLine, GuideSet, guidesOf, parallel, pull, snapName, squareBase, toLine, wallOnGuide, type Guide, type GuideSpec } from '../src/app/guides.ts';
+import { SNAP_KIND_ORDER } from '../src/app/snap.ts';
+import { words as sv } from '../src/app/lang/sv.ts';
 import { bestSnap, buildSnapContext, dist, project, type P, type SnapItem, type WallLine } from '../src/app/snap.ts';
 import { footprintToGuides, snapFootprint } from '../src/app/tool-item-snap.ts';
 
@@ -271,4 +273,13 @@ describe('the guides of a session', () => {
     expect(drawn).toBe(0);
     expect(doc.toString()).toBe(text);
   });
+});
+
+test('every snap tag is a plain word with a Swedish one', () => {
+  const at = { target: 'w', distance: 0, point: [0, 0] as [number, number] };
+  const names = [...SNAP_KIND_ORDER.filter((k) => k !== 'guide-intersection').map((kind) => snapName({ ...at, kind })),
+    ...['guide', 'square', 'axis', undefined].map((detail) => snapName({ ...at, kind: 'guide-intersection', detail }))];
+  for (const n of names) expect(n).not.toMatch(/on-wall|endpoint|midpoint|perpendicular|extension|\|/);
+  expect(snapName({ ...at, kind: 'on-wall-face' })).toBe('wall face');
+  for (const k of ['end', 'crossing', 'middle', 'centre', 'square to it', 'wall line', 'wall face', 'in line with', 'grid', 'guide', 'axis']) expect(sv[`${k}|snap`]).toBeTruthy();
 });

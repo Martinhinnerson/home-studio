@@ -102,6 +102,62 @@ try {
   assert.deepEqual(list[1].rect, [2.9, 3.5, 5.5, 5.6]);
   await page.screenshot({ path: join(shots, '3-handles-plan.png') });
 
+  // The Stairs section of Properties (#733): the figures, and one stair.set and undo step per control.
+  await page.keyboard.press('v');
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'ground.stairs[1]' })); });
+  const panel = page.locator('#panel-body');
+  const shown = (id: string) => panel.locator(`#${id}`).textContent();
+  await panel.locator('#stair-own-steps').waitFor();
+  assert.equal(await panel.locator('#stair-own-kind').inputValue(), 'u');
+  assert.equal(await panel.locator('#stair-own-up').inputValue(), 'w');
+  assert.equal(await shown('stair-own-steps'), '15');
+  assert.equal(await shown('stair-own-riser'), '18 cm');
+  assert.match((await shown('stair-own-going'))!, /^\d+(\.\d)? cm/);
+  const before = await text();
+  const step = async (act: () => Promise<unknown>, check: (st: any) => void) => {
+    const was = await text();
+    await act();
+    await ready();
+    const now = await text();
+    assert.notEqual(now, was, 'the control writes');
+    check((await stairs())[1]);
+    await page.click('#undo');
+    await ready();
+    assert.equal(await text(), was, 'one undo step');
+    await page.click('#redo');
+    await ready();
+    assert.equal(await text(), now);
+  };
+  const field = async (id: string, value: string) => { await panel.locator(`#${id}`).fill(value); await panel.locator(`#${id}`).press('Enter'); };
+  await step(() => panel.locator('#stair-own-railing').selectOption('left'), (st) => assert.equal(st.railing, 'left'));
+  await step(() => field('stair-own-flights', '8, 7'), (st) => assert.deepEqual(st.flights, [8, 7]));
+  await step(() => panel.getByRole('button', { name: 'Left', exact: true }).click(), (st) => assert.equal(st.turn, 'left'));
+  await step(() => field('stair-own-width', '90 cm'), (st) => assert.equal(st.width, 0.9));
+  await step(() => panel.locator('#stair-own-up').selectOption('n'), (st) => assert.equal(st.up, undefined));
+  await step(() => field('stair-own-z', '0.5'), (st) => assert.deepEqual([st.z, st.rise], [0.5, 2.2]));
+  await step(() => panel.locator('#stair-own-kind').selectOption('straight'), (st) => assert.deepEqual([st.shape, st.turn, st.width, st.flights], [undefined, undefined, undefined, undefined]));
+  // a list that does not fit the stair is said beside the field and nothing is written
+  const kept = await text();
+  await field('stair-own-flights', '8, 7');
+  assert.match((await panel.locator('[role=alert]:visible').first().textContent())!, /One whole number/);
+  assert.equal(await text(), kept);
+  await field('stair-own-flights', '9');
+  await ready();
+  assert.match((await panel.locator('[data-stair-warning]').allTextContents()).join(' '), /Steep: each step rises/);
+  // the plan's outline goes round the whole stair, not only what stands below the cut
+  const outline = await page.evaluate(() => {
+    const { ed, vp } = (window as any).studio, marks: any[] = [], set = vp.highlight.set;
+    vp.highlight.set = (m: any[], h: any) => { marks.push(...m); return set.call(vp.highlight, m, h); };
+    try { ed.drawSelection(); } finally { vp.highlight.set = set; }
+    const pos = marks.flatMap((m) => m.meshes).flatMap((m: any) => { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox; return [[b.min.x, b.min.y], [b.max.x, b.max.y]]; });
+    const xs = pos.map((q) => q[0]), ys = pos.map((q) => q[1]);
+    return { mode: vp.mode, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map((v) => Math.round(v * 1000) / 1000), rect: ed.raw.floors[vp.floor].stairs[ed.selection.path[3]].rect };
+  });
+  assert.equal(outline.mode, 'plan');
+  assert.deepEqual(outline.box, outline.rect);
+  await page.screenshot({ path: join(shots, '4-section.png') });
+  assert.notEqual(before, await text());
+
   // 3D: the stair is built (treads and railings, role stairs).
   await page.keyboard.press('3');
   await ready();
@@ -114,7 +170,7 @@ try {
   assert(names.some((n) => /Stairs 2\b/.test(n)), '3D has the stair: ' + names.join(', '));
   await page.screenshot({ path: join(shots, '4-3d.png') });
   assert.deepEqual(errors, []);
-  console.log('Stair tool: U stair placed to the floor above, undo, run and turn handles, 3D passed');
+  console.log('Stair tool: U stair placed to the floor above, undo, run and turn handles, the Stairs section in Properties, 3D passed');
 } finally { await browser.close(); server.stop(true); await rm(houses, { recursive: true }); }
 
 // edit with stair.add on a scratch copy of the three-storey house: the stair hall's two stacked U stairs.

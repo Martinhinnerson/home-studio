@@ -105,27 +105,53 @@ export function stairLayout(st: Pick<Stair, 'rect' | 'up' | 'rise' | 'steps' | '
   return { base, rise, steps: n, riser: rise / n, parts: out };
 }
 
-/** Warnings about a stair as walked: steep or shallow risers, short treads, flights with uneven
- *  treads, and (given the height of the floor above, over this floor) where its top lands. */
-export function stairChecks(st: Parameters<typeof stairLayout>[0], floorHeight: number, above?: { id: string; gap: number }): string[] {
+/** One thing wrong with a stair as walked, as figures (metres): stairChecks words them for the command
+ *  line, the editor in its own language (app/stair-section.ts). `flight` is its number when there are two. */
+export type StairProblem =
+  | { kind: 'riser-steep' | 'riser-shallow'; riser: number }
+  | { kind: 'no-tread'; flight: number | null }
+  | { kind: 'tread-steep'; flight: number | null; going: number }
+  | { kind: 'awkward'; flight: number | null; sum: number }
+  | { kind: 'uneven'; goings: number[] }
+  | { kind: 'top'; off: number; floor: string; climbs: number; at: number };
+
+/** Steep or shallow risers, short treads, flights with uneven treads, and (given the height of the
+ *  floor above, over this floor) where its top lands. */
+export function stairProblems(st: Parameters<typeof stairLayout>[0], floorHeight: number, above?: { id: string; gap: number }): StairProblem[] {
   const L = stairLayout(st, floorHeight);
-  const w: string[] = [];
-  const cm = (v: number) => `${Math.round(v * 1000) / 10} cm`;
-  if (L.riser > 0.2) w.push(`steep: each step rises ${cm(L.riser)} (over 20 cm); give it more steps`);
-  else if (L.riser < 0.12) w.push(`shallow: each step rises only ${cm(L.riser)}; give it fewer steps`);
+  const w: StairProblem[] = [];
+  if (L.riser > 0.2) w.push({ kind: 'riser-steep', riser: L.riser });
+  else if (L.riser < 0.12) w.push({ kind: 'riser-shallow', riser: L.riser });
   const flights = L.parts.filter((p) => p.flight);
   flights.forEach((p, i) => {
-    const name = flights.length > 1 ? `flight ${i + 1}` : 'the flight';
-    if (!p.treads.length) { w.push(`${name} gets no tread: give it more steps or a longer rect`); return; }
-    if (p.going! < 0.22) w.push(`steep: ${name}'s treads are ${cm(p.going!)} deep (under 22 cm)`);
+    const flight = flights.length > 1 ? i + 1 : null;
+    if (!p.treads.length) { w.push({ kind: 'no-tread', flight }); return; }
+    if (p.going! < 0.22) w.push({ kind: 'tread-steep', flight, going: p.going! });
     const blondel = 2 * L.riser + p.going!;
-    if (p.going! >= 0.22 && L.riser <= 0.2 && (blondel < 0.57 || blondel > 0.68)) w.push(`awkward: ${name}: two risers and a tread make ${cm(blondel)} (comfortable is 57 to 68 cm)`);
+    if (p.going! >= 0.22 && L.riser <= 0.2 && (blondel < 0.57 || blondel > 0.68)) w.push({ kind: 'awkward', flight, sum: blondel });
   });
   const goings = flights.filter((p) => p.treads.length).map((p) => p.going!);
-  if (goings.length > 1 && Math.max(...goings) - Math.min(...goings) > 0.02) w.push(`uneven: the flights' treads are ${goings.map(cm).join(', ')} deep`);
+  if (goings.length > 1 && Math.max(...goings) - Math.min(...goings) > 0.02) w.push({ kind: 'uneven', goings });
   if (above) {
-    const top = L.base + L.rise, d = top - above.gap;
-    if (Math.abs(d) > 0.02) w.push(`its top is ${cm(Math.abs(d))} ${d < 0 ? 'below' : 'above'} floor ${above.id} (it climbs to ${Math.round(top * 1000) / 1000} m, the floor is ${Math.round(above.gap * 1000) / 1000} m up)`);
+    const climbs = L.base + L.rise, off = climbs - above.gap;
+    if (Math.abs(off) > 0.02) w.push({ kind: 'top', off, floor: above.id, climbs, at: above.gap });
   }
   return w;
+}
+
+/** stairProblems in the command line's words. */
+export function stairChecks(st: Parameters<typeof stairLayout>[0], floorHeight: number, above?: { id: string; gap: number }): string[] {
+  const cm = (v: number) => `${Math.round(v * 1000) / 10} cm`;
+  const name = (flight: number | null) => (flight === null ? 'the flight' : `flight ${flight}`);
+  return stairProblems(st, floorHeight, above).map((p) => {
+    switch (p.kind) {
+      case 'riser-steep': return `steep: each step rises ${cm(p.riser)} (over 20 cm); give it more steps`;
+      case 'riser-shallow': return `shallow: each step rises only ${cm(p.riser)}; give it fewer steps`;
+      case 'no-tread': return `${name(p.flight)} gets no tread: give it more steps or a longer rect`;
+      case 'tread-steep': return `steep: ${name(p.flight)}'s treads are ${cm(p.going)} deep (under 22 cm)`;
+      case 'awkward': return `awkward: ${name(p.flight)}: two risers and a tread make ${cm(p.sum)} (comfortable is 57 to 68 cm)`;
+      case 'uneven': return `uneven: the flights' treads are ${p.goings.map(cm).join(', ')} deep`;
+      case 'top': return `its top is ${cm(Math.abs(p.off))} ${p.off < 0 ? 'below' : 'above'} floor ${p.floor} (it climbs to ${Math.round(p.climbs * 1000) / 1000} m, the floor is ${Math.round(p.at * 1000) / 1000} m up)`;
+    }
+  });
 }

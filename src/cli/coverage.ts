@@ -117,7 +117,7 @@ function printRadio(rep: RadioReport) {
   if (!rep.techs.length) console.log('no radios: give devices kind access_point/router, coordinator or border_router, or a radio: {tech: ...} key');
   for (const tr of rep.techs) {
     console.log(`${TECH_NAME[tr.tech]}: ${tr.sources.length} source(s), weak under ${tr.weak} dBm`);
-    for (const n of tr.sources) console.log(`  ${n.id.padEnd(28)} ${n.role.padEnd(13)} ${n.floor} at ${n.at.join(',')} z ${n.z} m  ${n.tx} dBm${n.assumed.length ? `  (default ${n.assumed.join(', ')})` : ''}`);
+    for (const n of tr.sources) console.log(`  ${n.id.padEnd(28)} ${n.role.padEnd(13)} ${n.floor} at ${n.at.join(',')} z ${lenRaw(n.z)}  ${n.tx} dBm${n.assumed.length ? `  (default ${n.assumed.join(', ')})` : ''}`);
     for (const f of tr.floors) {
       console.log(`  floor ${f.floor}: ${f.weakCells}/${f.cellsTotal} cells weak`);
       for (const r of f.rooms) console.log(`    ${r.room.padEnd(16)} best ${String(r.best).padStart(6)}  mean ${String(r.mean).padStart(6)}  worst ${String(r.worst).padStart(6)} dBm  ${r.weakPct ? `${r.weakPct}% weak` : 'ok'}${r.source ? `  (mostly ${r.source})` : ''}`);

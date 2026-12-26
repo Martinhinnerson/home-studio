@@ -1,7 +1,7 @@
 // Slope and rain runoff study (#251, F6). Pure: a height function in, grids and findings out.
 // Slope, aspect, D8 flow direction and accumulation, depressions (priority flood) and exterior doors with water
 // draining towards them. Assumptions are listed in the result, never hidden.
-import { areaRaw, areaText, lenRaw, lenText } from '../core/display-units.ts';
+import { areaRaw, areaText, lenRaw, lenText, showLength } from '../core/display-units.ts';
 import type { House, P2, Rect } from '../core/spec.ts';
 import { houseBox, wallFrame } from '../core/sun-study.ts';
 import type { Surface } from './cut-fill.ts';
@@ -190,7 +190,7 @@ export function runoff(surface: Surface, plot: Rect, opts: RunoffOptions = {}): 
       opts.barriers
         ? 'Water goes round buildings, garden walls and board, panel or glass fences. Picket, mesh and bar fences, gates, hedges and kerbs let it through; ramps, decks and things standing outdoors are ignored. Water leaves the plot at its edge.'
         : 'Nothing blocks the flow; only the ground height is used. Water leaves the plot at its edge.',
-      `Basins shallower than ${(minDepth * 100).toFixed(0)} cm or smaller than ${areaRaw(minBasin)} are left out; depth and volume are approximate.`,
+      `Basins shallower than ${showLength(minDepth, (m) => `${(m * 100).toFixed(0)} cm`)} or smaller than ${areaRaw(minBasin)} are left out; depth and volume are approximate.`,
       `A door is at risk when it sits in a basin, or the ground rises towards it by at least ${(minGradient * 100).toFixed(0)}% and at least ${areaRaw(minArea)} drains within ${lenRaw(radius)} of it.`,
     ],
   };
