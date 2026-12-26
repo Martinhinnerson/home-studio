@@ -71,6 +71,9 @@ try {
   const away: string[] = [];
   await ctx.route((u) => !['blob:', 'data:'].includes(u.protocol) && u.origin !== origin, (route) => {
     away.push(route.request().url());
+    // the aerial photo has nothing closer than zoom 17 here
+    if (Number(/World_Imagery\/MapServer\/tile\/(\d+)\//.exec(route.request().url())?.[1] ?? 0) > 17)
+      return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } });
     return route.fulfill({ body: TILE, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } });
   });
   const page = await ctx.newPage();
@@ -161,6 +164,7 @@ try {
   await ready(page);
   u = await underlay(page);
   assert.match(u.credit, /Powered by Esri/);
+  assert.match(u.image, /^map:esri\/17\//, 'a coarser zoom where the photo stops');
   assert.equal(u.locked, true);
   assert.ok(away.slice(before).every((x) => x.startsWith('https://server.arcgisonline.com/')) && away.length > before);
   assert.deepEqual(Object.keys(await onDisk(page, 'references')), ['map-openstreetmap.png'], 'the aerial photo is not stored');

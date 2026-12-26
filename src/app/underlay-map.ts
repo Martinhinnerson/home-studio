@@ -44,18 +44,25 @@ function goToPlace(ed: Editor): void {
   group?.querySelector('input')?.focus({ preventScroll: true });
 }
 
+/** Tiles that did not come; `missing`: only because the map has none at that zoom there. */
+class TilesFailed extends Error {
+  constructor(message: string, readonly missing: boolean) { super(message); }
+}
+
 /** Fetch the tiles of a cut and stitch them: one picture, `stretch`ed vertically (underlay-map-logic.ts). */
 export async function stitch(service: MapService, cut: MapCut, type = service === 'osm' ? 'image/png' : 'image/jpeg'): Promise<Uint8Array> {
   const tiles = cutTiles(cut), { w, h } = cutSize(cut), k = cutStretch(cut);
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext('2d')!;
-  let failed = 0, next = 0;
+  let failed = 0, missing = 0, next = 0;
   const one = async () => {
     for (let i = next++; i < tiles.length; i = next++) {
       const tile = tiles[i]!;
       try {
-        const r = await fetch(tileUrl(TILES[service], tile), { mode: 'cors', credentials: 'omit' });
+        // asked so, Esri answers "no photo this close" with an error, not with a grey picture
+        const r = await fetch(tileUrl(TILES[service], tile) + (service === 'esri' ? '?blankTile=false' : ''), { mode: 'cors', credentials: 'omit' });
+        if (r.status === 404) missing++;
         if (!r.ok) throw new Error(String(r.status));
         const bmp = await createImageBitmap(await r.blob());
         ctx.drawImage(bmp, tile.x * TILE - cut.x0, (tile.y * TILE - cut.y0) * k, TILE, TILE * k);
@@ -64,7 +71,7 @@ export async function stitch(service: MapService, cut: MapCut, type = service ==
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, tiles.length) }, one));    // a few at a time, as a map page would
-  if (failed) throw new Error(t('{n} of {total} map tiles could not be fetched. Nothing was changed.', { n: failed, total: tiles.length }));
+  if (failed) throw new TilesFailed(t('{n} of {total} map tiles could not be fetched. Nothing was changed.', { n: failed, total: tiles.length }), missing === failed);
   const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, type, 0.9));
   if (!blob) throw new Error(t('Could not make the picture.'));
   return new Uint8Array(await blob.arrayBuffer());
@@ -129,9 +136,15 @@ export async function underlayFromMap(ed: Editor, floor: string, done: () => voi
   const index = (doc.raw().floors as any[]).findIndex((f) => String(f?.id) === floor);
   if (doc.raw().floors?.[index]?.underlay && !await askConfirm(t('Replace the plan picture?'), t('The floor\'s underlay picture and its calibration are replaced by the map. The old image file stays.'), t('Replace'))) return;
 
-  let bytes: Uint8Array;
+  let bytes: Uint8Array, used = cut;
   ed.toast(t('Fetching {n} map tiles…', { n: cutTiles(cut).length }));
-  try { bytes = await stitch(picked, cut); } catch (e) { return ed.toast((e as Error).message); }
+  for (;;) {
+    try { bytes = await stitch(picked, used); break; } catch (e) {
+      // the aerial photo does not reach the closest zooms everywhere: take a coarser one
+      if (picked !== 'esri' || !(e instanceof TilesFailed && e.missing) || used.z <= 15) return ed.toast((e as Error).message);
+      used = mapCut(geo, plot, undefined, used.z - 1);
+    }
+  }
   if (source !== ed.source || doc !== ed.fileDoc) return;                      // another house meanwhile
   if (refuseShown(ed)) return;
 
@@ -142,16 +155,16 @@ export async function underlayFromMap(ed: Editor, floor: string, done: () => voi
     image = stored.path;
     kept = stored.written ? t('Kept as {path}.', { path: image }) : heldMessage('picture', ed.drafts.keeps(image));
   } else {
-    image = mapImagePath('esri', cut);
+    image = mapImagePath('esri', used);
     fetched.set(image, Promise.resolve(bytes));
     kept = t('Not saved: fetched again from Esri each time the house is shown.');
   }
-  const at = cutPlacement(geo, cut);
+  const at = cutPlacement(geo, used);
   const fresh = !doc.raw().floors?.[index]?.underlay;
   const set = { op: 'underlay.set' as const, floor, image, at: at.at, width: at.width, rot: at.rot, locked: true, credit: MAP_CREDITS[picked] };
   const ok = ed.edit((d) => { applyCommands(d, fresh ? [set] : [{ op: 'underlay.remove', floor }, set]); });
   if (!ok) return;
-  ed.toast(t('Map underlay placed at {mpp} m a pixel and locked. {kept}', { mpp: mpp.toFixed(2), kept }));
+  ed.toast(t('Map underlay placed at {mpp} m a pixel and locked. {kept}', { mpp: cutMetresPerPixel(geo, used).toFixed(2), kept }));
   done();
 }
 

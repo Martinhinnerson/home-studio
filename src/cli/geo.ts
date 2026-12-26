@@ -1,5 +1,6 @@
 // `geo` (#406): place the house on the map. set / show / from-registration / fetch-context / fetch-boundary. Dry runs
-// unless --write; fetch-context, fetch-boundary and fetch-heights are the only commands that go on the network, and only when run.
+// unless --write; fetch-context, fetch-boundary and fetch-heights (and fit, for a building the
+// house's context file does not have) are the only commands that go on the network, and only when run.
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -12,6 +13,8 @@ import { LM_ATTRIBUTION, LM_BUILDINGS_URL, LM_LICENCE, LM_MAX_RADIUS, LM_PARCELS
 import { writeImportedParcel } from '../io/parcel-import.ts';
 import { importParcel, inSurvey } from '../io/registration.ts';
 import { assertCertainty } from '../core/certainty.ts';
+import { addBuildings, buildingAt, buildingsOf, fitBuilding, frameAt, geoOf, onlyBuildings, overpassWayQuery, placeQuery, ringIn, streetsOf, toFrame, type MapBuilding } from '../core/map-buildings.ts';
+import { houseShape } from '../geom/house-outline.ts';
 import { refuseShownText } from '../app/shown-mark.ts';
 import { lmBuildings, lmParcel } from './geo-lm.ts';
 import { fetchHeights } from './geo-heights.ts';
@@ -21,6 +24,7 @@ import { commitHouse, CommitConflict } from './commit.ts';
 const HELP = `home-studio geo <house.yaml> show
 home-studio geo <house.yaml> set --lat N --lon E [--north DEG] [--anchor x,y] [--write]
 home-studio geo <house.yaml> from-registration [--crs EPSG:3006] [--anchor x,y] [--write]
+home-studio geo <house.yaml> fit --building <osm way id | lat,lon> [--direction N] [--endpoint URL] [--write]
 home-studio geo <house.yaml> fetch-context [--source osm|lantmateriet] [--radius 150] [--out file.geojson] [--endpoint URL] [--write]
 home-studio geo <house.yaml> fetch-boundary [--collection ID] [--endpoint URL] [--default-setback M] [--replace] [--write]
 home-studio geo <house.yaml> fetch-heights [--source lantmateriet|copernicus] [--radius 100] [--out file.tif] [--datum H] [--endpoint URL] [--replace] [--write]
@@ -29,6 +33,13 @@ Where the house is on the earth: site.geo {lat, lon, north_deg, anchor}. lat/lon
 show prints the placement, the plot's corners as lat/lon and a map link.
 from-registration works the placement out from site.registration (survey E/N in the system that the survey points
   name, else --crs: EPSG:3006-3018, sweref99tm, sweref991800, utm33n; default SWEREF 99 TM): the anchor's lat/lon and the true bearing of +y (the grid rotation plus the meridian convergence).
+fit lays the outline of the house (its ground floor's outer walls, or with the eaves, terrace and porch roofs, without
+  bays, or the rectangle round any of these, whichever fits: maps draw roofs, simplified) on a building of the map, by position and direction (never
+  by size or mirrored), and lists the directions best first with how far the outlines are apart (rms and worst, m);
+  --write takes the first, or --direction N. The outlines come from the site.context file when it has the building,
+  else from OpenStreetMap through the Overpass API: THAT SENDS the way number, or the point given, to the service.
+  matched says what of the house fitted. verdict: good, similar (not the same size or shape), larger (the house is
+  laid inside; beyond: what the building has past its sides) or other; tied: how many directions fit about equally well.
 fetch-context downloads the building outlines within --radius metres from OpenStreetMap through the Overpass API (the
   only network call; nothing is fetched otherwise) into a GeoJSON file next to the house (default <house>.context.geojson).
   Map data © OpenStreetMap contributors, ODbL. With --write the house's site.context is pointed at it.
@@ -50,7 +61,7 @@ fetch-heights fetches the ground's heights round the plot (--radius metres from 
   also in a dry run). With --write they go into site.terrain as terrain import puts them (contour lines and spot
   heights; --replace takes an earlier file's away). --datum H is the height above the sea of the garden's level;
   without it or survey heights the ground at the house is put at the garden's level.
-set, from-registration, fetch-context, fetch-boundary and fetch-heights change the house only with --write.`;
+set, from-registration, fit, fetch-context, fetch-boundary and fetch-heights change the house only with --write.`;
 
 const pair = (s: string, what: string): P2 => {
   const v = s.split(',').map((x) => Number(x.trim()));
@@ -63,6 +74,8 @@ const number = (s: string | undefined, what: string): number | undefined => {
   if (!s.trim() || !Number.isFinite(n)) throw new Error(`${what} must be a number`);
   return n;
 };
+const OVERPASS = 'https://overpass-api.de/api/interpreter';
+const r2 = (v: number) => Math.round(v * 100) / 100;
 /** site.geo as it is written in the file. */
 const geoData = (g: SiteGeo) => ({ lat: g.lat, lon: g.lon, north_deg: g.north, ...(g.anchor[0] || g.anchor[1] ? { anchor: g.anchor } : {}) });
 const mapLink = (lat: number, lon: number) => `https://www.openstreetmap.org/?mlat=${lat.toFixed(6)}&mlon=${lon.toFixed(6)}#map=19/${lat.toFixed(6)}/${lon.toFixed(6)}`;
@@ -72,6 +85,7 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
     const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
       lat: { type: 'string' }, lon: { type: 'string' }, north: { type: 'string' }, anchor: { type: 'string' }, crs: { type: 'string' },
       radius: { type: 'string' }, out: { type: 'string' }, endpoint: { type: 'string' }, write: { type: 'boolean' },
+      building: { type: 'string' }, direction: { type: 'string' },
       source: { type: 'string' }, datum: { type: 'string' }, collection: { type: 'string' }, 'default-setback': { type: 'string' }, replace: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } });
     if (values.help || positionals.length < 2) { console.log(HELP); return values.help ? 0 : 1; }
@@ -117,6 +131,51 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
       store(g);
       out = { version: 1, command: 'geo from-registration', dryRun: !values.write, crs: name, rms: reg.rms, geo: geoData(g), map: mapLink(g.lat, g.lon),
         ...(site.geo ? { was: geoData(site.geo) } : {}) };
+    } else if (sub === 'fit') {
+      const asked = values.building?.trim() ?? '';
+      const id = /^\d+$/.test(asked) ? Number(asked) : undefined;
+      const at = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(asked);
+      const point = at ? [Number(at[1]), Number(at[2])] as const : null;
+      if (id === undefined && (!point || geoProblem(point[0], point[1]))) throw new Error('geo fit needs --building <osm way id> or --building <lat>,<lon>');
+      const shape = houseShape(house, doc.raw());
+      if (!shape.main) throw new Error('the house has no walls to fit');
+      let list: MapBuilding[] = [], streets: [number, number][][] = [];
+      if (site.context) try { list = buildingsOf(JSON.parse(await readFile(join(dirname(resolve(housePath)), site.context), 'utf8'))); } catch { /* asked for below */ }
+      const find = () => {
+        if (id !== undefined) return list.findIndex((b) => b.id === id);
+        const f = frameAt(point![0], point![1]);
+        return buildingAt(list.map((b) => ringIn(f, b)), [0, 0], 10);
+      };
+      let from = 'site.context';
+      if (find() < 0) {
+        const ask = deps.fetch ?? fetch;
+        const query = id !== undefined ? overpassWayQuery(id) : placeQuery(point![0], point![1], 150);
+        const overpass = async (q: string) => {
+          const res = await ask(values.endpoint ?? OVERPASS, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'home-studio' }, body: 'data=' + encodeURIComponent(q) });
+          if (!res.ok) throw new Error(`Overpass answered ${res.status} ${res.statusText}`);
+          const answer = await res.json();
+          streets = [...streets, ...streetsOf(answer)];
+          return buildingsOf(overpassToGeoJSON(onlyBuildings(answer)));
+        };
+        const got = await overpass(query);
+        list = addBuildings(got, list);
+        // one way alone says nothing of its neighbours, which settle equal directions
+        if (id !== undefined && got[0]) { const [lat, lon] = got[0].ring[0]!; list = addBuildings(list, await overpass(placeQuery(lat, lon, 150))); }
+        from = 'overpass';
+      }
+      const target = find();
+      if (target < 0) throw new Error(id !== undefined ? `no building with way number ${id}` : 'no building outline at that point, or within 10 m of it');
+      const [lat, lon] = list[target]!.ring[0]!, f = frameAt(lat, lon), anchor: P2 = site.geo?.anchor ?? [0, 0];
+      const found = fitBuilding(shape, anchor, list.map((b) => ringIn(f, b)), target, { prefer: site.geo?.north, streets: streets.map((l) => l.map(([a, b]) => toFrame(f, a, b))) });
+      if (!found) throw new Error('the outlines could not be fitted');
+      const pick = number(values.direction, '--direction') ?? 1;
+      if (!Number.isInteger(pick) || pick < 1 || pick > found.directions.length) throw new Error(`--direction: 1 to ${found.directions.length}`);
+      const directions = found.directions.map((d, i) => ({ direction: i + 1, ...geoOf(f, d, anchor), rms: d.rms, max: d.max, ...(shape.others.length ? { others: d.others } : {}),
+        ...(found.larger ? { beyond: found.larger[i]!.filter((s) => s.by > 0.8).map((s) => ({ bearing: Math.round(s.bearing), metres: r2(s.by) })) } : {}) }));
+      const chosen = geoOf(f, found.directions[pick - 1]!, anchor);
+      if (values.write) store({ lat: chosen.lat, lon: chosen.lon, north: chosen.north_deg, anchor });
+      out = { version: 1, command: 'geo fit', dryRun: !values.write, from, ...(list[target]!.id ? { building: list[target]!.id } : {}), verdict: found.larger ? 'larger' : found.verdict, matched: { outline: found.matched.eaves ? 'roof' : 'walls', roofs: found.matched.roofs, ...(found.matched.simple ? { withoutSmallParts: true } : {}), ...(found.matched.box ? { rectangle: true } : {}) }, tied: found.tied, ...(found.byStreet ? { byStreet: true } : {}),
+        size: { house: found.house.map(r2), building: found.building.map(r2) }, sameShapeNearby: found.same, chosen: pick, geo: chosen, map: mapLink(chosen.lat, chosen.lon), directions };
     } else if (sub === 'fetch-context') {
       const g = site.geo;
       if (!g) throw new Error('place the house first: geo set --lat N --lon E --write');
@@ -133,7 +192,7 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
         gj = { type: 'FeatureCollection', features: r.features, attribution: LM_ATTRIBUTION, licence: LM_LICENCE, source: 'Lantmäteriet, Byggnad Direkt' };
         own = r.own;
       } else {
-        const endpoint = values.endpoint ?? 'https://overpass-api.de/api/interpreter';
+        const endpoint = values.endpoint ?? OVERPASS;
         const f = deps.fetch ?? fetch;
         const res = await f(endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'home-studio' },
           body: 'data=' + encodeURIComponent(overpassQuery(g.lat, g.lon, radius)) });
@@ -175,7 +234,7 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
         write: values.write, replace: values.replace, datum: number(values.datum, '--datum') }, deps);
       console.log(JSON.stringify(r));
       return 0;
-    } else throw new Error(`unknown geo command "${sub}" (show, set, from-registration, fetch-context, fetch-boundary, fetch-heights)`);
+    } else throw new Error(`unknown geo command "${sub}" (show, set, from-registration, fit, fetch-context, fetch-boundary, fetch-heights)`);
 
     if (values.write && changed) await commitHouse(housePath, source, doc.toString());
     console.log(JSON.stringify(out));

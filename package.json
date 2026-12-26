@@ -198,6 +198,7 @@
     "test:styles": "bun test/browser/styles.ts",
     "test:map": "bun test/browser/map.ts",
     "test:map-panel": "bun test/browser/map-panel.ts",
+    "test:map-place": "bun test/browser/map-place.ts",
     "test:views-panel": "bun test/browser/views-panel.ts",
     "test:first-room": "bun test/browser/first-room.ts",
     "test:tour": "bun test/browser/tour.ts",

@@ -1,0 +1,75 @@
+/* "Place on the map…" (#742): a large dialog, the whole screen on a phone. The map stays light in the dark theme,
+   like the plan. */
+.place-dialog { box-sizing: border-box; width: min(1200px, calc(100vw - 32px)); height: min(860px, calc(100dvh - 32px)); max-width: none; max-height: none; padding: 0; background: var(--panel); overflow: hidden; }
+.place-dialog[open] { display: flex; flex-direction: column; }
+.place-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--line); }
+.place-dialog h3 { margin: 0; font-size: 16px; }
+.place-dialog h4 { margin: 0 0 4px; font-size: 13px; }
+.place-dialog p { margin: 4px 0; }
+.pm-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0; }
+.pm-map { position: relative; overflow: hidden; min-height: 0; background: #e9e8e2; color: #202823; touch-action: none; user-select: none; cursor: grab; }
+.pm-map:focus-visible { outline: 3px solid var(--link); outline-offset: -3px; }
+.pm-tiles, .pm-draw { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pm-tiles img { position: absolute; max-width: none; pointer-events: none; }
+.pm-street { fill: none; stroke: #fff; stroke-width: 7; stroke-linecap: round; }
+.pm-building { fill: #6d5c4a2e; stroke: #5b4a3a; stroke-width: 1.5; }
+.pm-building.hover { fill: #1769e040; stroke: #1769e0; stroke-width: 2; }
+.pm-building.chosen { fill: none; stroke: #1769e0; stroke-width: 4; }
+.pm-house { fill: #ff7a1a66; stroke: #b64d00; stroke-width: 2.5; stroke-linejoin: round; cursor: move; }
+.pm-other { fill: #ff7a1a24; stroke: #b64d00; stroke-width: 1.5; stroke-dasharray: 5 3; }
+.pm-plot { fill: none; stroke: #155745; stroke-width: 1.5; stroke-dasharray: 9 5; }
+.pm-door { fill: #155745; stroke: #fff; stroke-width: 2; }
+.pm-handle line { stroke: #b64d00; stroke-width: 1.5; stroke-dasharray: 3 3; }
+.pm-handle circle { fill: #fff; stroke: #b64d00; stroke-width: 2.5; cursor: grab; }
+.pm-handle circle:focus-visible { outline: 3px solid #1769e0; outline-offset: 2px; }
+.pm-handle path { fill: none; stroke: #b64d00; stroke-width: 1.8; pointer-events: none; }
+@media (pointer: coarse) { .pm-handle circle { r: 18px; } }
+.pm-hint, .pm-north, .pm-scale, .pm-credit { position: absolute; background: #fffffff0; border-radius: 6px; font-size: 12px; pointer-events: none; }
+.pm-hint { top: 8px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 110px); padding: 5px 10px; text-align: center; }
+.pm-north { top: 8px; left: 8px; padding: 5px 7px; font-weight: 700; }
+.pm-tools { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.pm-tools button { background: #fff; color: #202823; min-width: 34px; min-height: 34px; }
+.pm-scale { left: 8px; bottom: 8px; padding: 1px 0 2px; text-align: center; border: solid #202823; border-width: 0 2px 2px; border-radius: 0; background: #ffffffb0; }
+.pm-scale[hidden] { display: none; }
+.pm-credit { right: 0; bottom: 0; padding: 2px 6px; font-size: 10.5px; border-radius: 6px 0 0 0; pointer-events: auto; max-width: calc(100% - 120px); text-align: right; }
+.pm-credit:empty { display: none; }
+.pm-credit a { color: #1457b8; }
+.pm-side { display: flex; flex-direction: column; gap: 10px; padding: 12px; overflow: auto; border-left: 1px solid var(--line); min-height: 0; }
+.pm-side > * { flex: none; margin: 0; }
+.pm-side > [hidden], .pm-tools[hidden] { display: none; }
+.pm-consent { border: 1px solid var(--btn-on); border-radius: 10px; background: var(--soft); padding: 10px 12px; }
+.pm-consent[hidden] { display: none; }
+.pm-consent button { margin-top: 4px; }
+.pm-said:empty { display: none; }
+.pm-verdict { font-weight: 650; border-left: 4px solid var(--btn-on); padding-left: 8px; }
+.pm-verdict.similar { border-color: var(--warn); }
+.pm-verdict.other { border-color: var(--danger); }
+.pm-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pm-line > input { flex: 1; min-width: 0; width: 0; }
+.place-dialog .pm-line label { display: inline; margin: 0; }
+.pm-hand input { max-width: 80px; }
+.pm-find summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
+.place-dialog .pm-find label { display: block; margin: 8px 0 3px; }
+.pm-find > button { margin-top: 8px; }
+.pm-results { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pm-results button { width: 100%; text-align: left; }
+.pm-note, .pm-status { color: var(--muted); font-size: 12px; }
+.pm-status:empty { display: none; }
+.pm-legend { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); }
+.pm-legend li::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 5px; vertical-align: -1px; box-sizing: border-box; }
+.pm-legend .k-house::before { background: #ff7a1a66; border: 2px solid #b64d00; }
+.pm-legend .k-door::before { background: #155745; border: 2px solid #fff; border-radius: 50%; }
+.pm-legend .k-map::before { background: #6d5c4a2e; border: 1.5px solid #8a7460; }
+.pm-legend .k-plot::before { border: 1.5px dashed #2f8a6d; }
+.place-dialog footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.place-dialog .pm-again { flex: 1; min-width: 240px; justify-content: flex-start; align-items: flex-start; margin: 0; font-size: 12px; }
+.place-dialog .pm-again[hidden] { display: none; }
+.pm-acts { display: flex; gap: 8px; }
+.place-map .place-open { display: block; margin: 6px 0 2px; }
+@media (pointer: coarse) { .place-dialog :is(button, select, input[type=text], input[type=search], summary), .pm-tools button { min-height: 40px; min-width: 40px; } }
+@media (max-width: 700px) {
+  .place-dialog { width: 100vw; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .pm-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(220px, 52%) minmax(0, 1fr); }
+  .pm-side { border-left: 0; border-top: 1px solid var(--line); }
+  .pm-acts { flex: 1; justify-content: flex-end; }
+}

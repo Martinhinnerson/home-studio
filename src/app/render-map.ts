@@ -99,6 +99,17 @@ export function mapNote(source: MapSource, done: (yes: boolean) => void, parent:
   parent.append(dlg);
   dlg.showModal();
 }
+/** What "Place on the map…" (#742) shares with Render's map: the services, their tile addresses and one memory of
+ *  which were agreed to in this browser. `agreeTo` is for a note that names more than one service. */
+export const mapService = serviceOf;
+export const mapTiles = tilesOf;
+export const mapSource = (): MapSource => choice.source;
+export const agreedTo = (service: string): boolean => choice.agreed.has(service);
+export function agreeTo(...services: string[]): void {
+  for (const s of services) choice.agreed.add(s);
+  write(OK_KEY, [...choice.agreed].join('\n'));
+}
+
 /** Whether the note for a source was answered yes in this browser. */
 export const mapAgreed = (source: MapSource): boolean => choice.agreed.has(serviceOf(source));
 

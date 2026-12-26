@@ -6,6 +6,7 @@ import type { Editor } from './editor.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { editRefusal, numberField, readNumber, textField, type Field, type Refusal } from './controls.ts';
 import { cancelPick, pickOnPlan } from './geo-pick.ts';
+import { openPlaceMap } from './place-map.ts';
 import { onHaEntities } from './ha-data.ts';
 import { haAvailability } from './render-live.ts';
 import { h } from './panel.ts';
@@ -47,7 +48,7 @@ function compass(north: number): { el: SVGSVGElement; set(n: number): void } {
 }
 
 /** The position as the file has it now (the built house follows a moment later), the old latitude/longitude too. */
-function fileGeo(site: Record<string, any>): { lat: number; lon: number; north: number; anchor: [number, number] } | null {
+export function fileGeo(site: Record<string, any>): { lat: number; lon: number; north: number; anchor: [number, number] } | null {
   const g = site.geo ?? { lat: site.latitude, lon: site.longitude };
   if (typeof g.lat !== 'number' || typeof g.lon !== 'number') return null;
   return { lat: g.lat, lon: g.lon, north: Number(g.north_deg) || 0, anchor: Array.isArray(g.anchor) ? [Number(g.anchor[0]), Number(g.anchor[1])] : [0, 0] };
@@ -59,7 +60,7 @@ interface Found { from: string; lat: number; lon: number; north?: number; anchor
  *  The server's features come first, so a server without Home Assistant is never asked for it. */
 let known: Promise<boolean> | null = null;
 onHaEntities(() => { known = null; });
-const connected = () => known ??= fetchFeatures().then((r) => r.ok ? r.json() : null)
+export const connected = () => known ??= fetchFeatures().then((r) => r.ok ? r.json() : null)
   .then(async (f) => f?.ha === true && (await haAvailability()).ok).catch(() => false);
 
 export function placeSection(ed: Editor): HTMLElement {
@@ -68,7 +69,10 @@ export function placeSection(ed: Editor): HTMLElement {
   const set = (change: Record<string, unknown> | null): Refusal | undefined =>
     editRefusal(ed, ed.edit((d) => { applyCommands(d, [{ op: 'site.set', geo: change } as EditCommand]); }));
   const root = h('fieldset', { class: 'place-map', 'data-place-map': '' }, h('legend', {}, t('Place on map')),
-    h('div', { class: 'place-note' }, t('Where the house is on the earth. The sun, the shadows and the map use it.')));
+    h('div', { class: 'place-note' }, t('Where the house is on the earth. The sun, the shadows and the map use it.')),
+    h('button', { type: 'button', class: 'primary place-open', 'data-place': 'map' }, t('Place on the map…')),
+    h('div', { class: 'place-note' }, t('See the house over a map and click its building, or drag and turn it.')));
+  root.querySelector<HTMLButtonElement>('.place-open')!.onclick = () => openPlaceMap(ed);
   const row = (label: string, id: string, ...nodes: Node[]) => h('div', { class: 'row' }, h('label', { for: id }, label), h('div', { class: 'vals' }, ...nodes));
   const note = (text: string) => h('div', { class: 'place-note' }, text);
   const button = (text: string, fn: () => void, attrs: Record<string, string> = {}) => {
