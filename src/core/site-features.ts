@@ -6,6 +6,7 @@ import { lenRaw, lenText } from './display-units.ts';
 import type { AreaFeatureType, Gate, PathProfile, Railing, Retain, LineFeatureType, P2, Side, SiteFeature } from './spec.ts';
 import { selfCrossing } from '../geom/opening-shapes.ts';
 import { ccw, clean, lengthOf } from '../geom/site-shape.ts';
+import { STAIR_RAIL_HEIGHT } from '../geom/stair-railing.ts';
 
 type Fail = (msg: string) => never;
 
@@ -28,6 +29,7 @@ export const FEATURE_TYPES: Record<LineFeatureType | AreaFeatureType, Def> = {
   hedge: { shape: 'line', material: 'hedge', width: 0.7, height: 1.4, radius: (w) => w },
   wall: { shape: 'line', material: 'brick', width: 0.25, height: 1.0 },
   rail: { shape: 'line', material: 'steel', width: 0.05, height: 0.9 },
+  railing: { shape: 'line', material: 'steel', width: 0.05, height: 1.0 },
   lawn: { shape: 'area', material: 'lawn' },
   paving: { shape: 'area', material: 'pavers' },
   deck: { shape: 'area', material: 'decking', height: 0.2 },
@@ -45,12 +47,18 @@ const PAVING_MATERIAL: Record<string, string> = { herringbone: 'pavers', stretch
  *  PASS is an error, so a typo doesn't go unnoticed. */
 const COMMON = ['type', 'id', 'name', 'points', 'material', 'z', 'level', 'radius'];
 export const ONLY: Record<string, string[]> = {
-  width: ['path', 'road', 'driveway', 'kerb', 'edging', 'fence', 'hedge', 'wall', 'rail'],
+  width: ['path', 'road', 'driveway', 'kerb', 'edging', 'fence', 'hedge', 'wall', 'rail', 'railing'],
   thickness: ['wall', 'fence'],
-  closed: ['path', 'road', 'driveway', 'kerb', 'edging', 'fence', 'hedge', 'wall', 'rail'],
-  height: ['kerb', 'edging', 'fence', 'hedge', 'wall', 'rail', 'deck', 'bed', 'terrace'],
-  style: ['fence'],
-  spacing: ['fence', 'rail'],
+  closed: ['path', 'road', 'driveway', 'kerb', 'edging', 'fence', 'hedge', 'wall', 'rail', 'railing'],
+  height: ['kerb', 'edging', 'fence', 'hedge', 'wall', 'rail', 'railing', 'deck', 'bed', 'terrace'],
+  style: ['fence', 'railing'],
+  spacing: ['fence', 'rail', 'railing'],
+  handrail: ['railing'],
+  on: ['railing'],
+  stair: ['railing'],
+  side: ['railing'],
+  from: ['railing'],
+  to: ['railing'],
   centre: ['road'],
   gates: ['fence', 'wall', 'hedge'],
   pattern: ['paving'],
@@ -99,8 +107,24 @@ const SIDES: Side[] = ['n', 's', 'e', 'w'];
 export function features(list: unknown, ids: (i: number) => string, floorIds: string[], fail0: (m: string) => never): SiteFeature[] {
   if (list === undefined || list === null) return [];
   if (!Array.isArray(list)) fail0('site.features: must be a list of features ({type: path, points: [[x, y], ...], width: 1.2} ...)');
-  return (list as unknown[]).map((e, i) => feature(e, `site.features[${i}]`, ids(i), floorIds, fail0));
+  const out = (list as unknown[]).map((e, i) => feature(e, `site.features[${i}]`, ids(i), floorIds, fail0));
+  // a railing on a deck or terrace (#762): `on` names one by its uid (or its name)
+  for (const f of out) {
+    if (f.type !== 'railing' || !f.on) continue;
+    const by = out.find((x) => x.uid === f.on) ?? out.find((x) => x.name === f.on);
+    if (!by || (by.type !== 'deck' && by.type !== 'terrace')) fail0(`${f.src} (railing): on: no deck or terrace '${f.on}' (the decks and terraces: ${out.filter((x) => x.type === 'deck' || x.type === 'terrace').map((x) => x.uid).join(', ') || 'none'})`);
+    f.on = by!.uid;
+    if (f.level) fail0(`${f.src} (railing): give on (a deck it stands on) or level (a floor), not both`);
+  }
+  return out;
 }
+
+/** A railing's own defaults by style (#762): its material and the most between its posts. */
+export function railingDefaults(style: string): { material: string; spacing: number } {
+  return { material: style === 'panel' ? 'timber' : style === 'mesh' || style === 'bars' || style === 'rail' ? 'steel' : style === 'glass' ? 'glass' : 'fence',
+    spacing: style === 'panel' ? 1.8 : style === 'rail' ? 1.5 : 2.0 };
+}
+export const RAILING_STYLES = ['bars', 'glass', 'panel', 'board', 'picket', 'mesh', 'rail'] as const;
 
 function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0: (m: string) => never): SiteFeature {
   if (!isObj(e)) fail0(`${src}: must be a mapping {type, points ...}`);
@@ -134,8 +158,15 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
     return v as T;
   };
 
+  // a railing on a stair (#764) takes its line from the flight (normalize, after the floors): no points of its own
+  const onStair = type === 'railing' && e.stair !== undefined && e.stair !== null;
+  if (onStair) {
+    if (typeof e.stair !== 'string' || !e.stair) fail('stair is the id of the stair it follows (or its place, "ground.stairs[0]")');
+    if (e.points !== undefined) fail('a railing on a stair takes its line from the stair: leave points out (from and to move its ends along it)');
+    for (const k of ['level', 'on', 'closed'] as const) if (e[k] !== undefined && e[k] !== null) fail(`a railing on a stair stands on its treads: leave ${k} out`);
+  } else for (const k of ['side', 'from', 'to']) if (e[k] !== undefined && e[k] !== null) fail(`'${k}' is for a railing on a stair (give stair too)`);
   // the points
-  const raw = e.points;
+  const raw = onStair ? [[0, 0], [1, 0]] : e.points;
   const need = def.shape === 'line' ? 2 : 3;
   if (!Array.isArray(raw) || raw.length < need) fail(`points must be a list of at least ${need} [x, y] points${def.shape === 'area' ? ' (its outline)' : ' (its centre line)'}`);
   (raw as unknown[]).forEach((q, k) => {
@@ -174,6 +205,27 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
   if (type === 'fence') {
     out.style = oneOf('style', ['picket', 'board', 'panel', 'mesh', 'glass'] as const, 'picket');
     if (e.material === undefined) { if (out.style === 'panel') out.material = 'timber'; else if (out.style === 'mesh') out.material = 'steel'; else if (out.style === 'glass') out.material = 'glass'; }
+  }
+  if (type === 'railing') {
+    out.style = oneOf('style', RAILING_STYLES, 'bars');
+    const dflt = railingDefaults(out.style);
+    if (e.material === undefined) out.material = dflt.material;
+    out.spacing = num('spacing', dflt.spacing, 0.3);
+    if (e.handrail !== undefined && e.handrail !== null && typeof e.handrail !== 'boolean') fail('handrail must be true or false');
+    out.handrail = e.handrail === true;
+    if (e.on !== undefined && e.on !== null) { if (typeof e.on !== 'string' || !e.on) fail('on must be the uid of the deck or terrace it stands on'); out.on = e.on; }
+    if (onStair) {
+      out.stair = e.stair as string;
+      out.side = oneOf('side', ['left', 'right'] as const, 'right');
+      for (const k of ['from', 'to'] as const) {
+        const v = num(k, k === 'from' ? 0 : 1);
+        if (v < 0 || v > 1) fail(`${k} is a fraction of the stair's railing line, 0 to 1, got ${v}`);
+        out[k] = v;
+      }
+      if (out.to! - out.from! < 0.01) fail(`from (${out.from}) must be before to (${out.to})`);
+      if (e.height === undefined || e.height === null) out.height = STAIR_RAIL_HEIGHT;
+      out.points = [];
+    }
   }
   if (type === 'road') out.centre = oneOf('centre', ['dashed', 'solid', 'none'] as const, 'dashed');
   if (type === 'fence' || type === 'rail') out.spacing = num('spacing', type === 'rail' ? 1.5 : out.style === 'panel' ? 1.8 : 2.0, 0.3);

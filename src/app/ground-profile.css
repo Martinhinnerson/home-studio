@@ -23,6 +23,7 @@
 #ground-profile svg .gp-handle .hit { fill: transparent; }
 #ground-profile svg .gp-handle .dot { fill: var(--surface); stroke: var(--link); stroke-width: 2.5; }
 #ground-profile svg .gp-handle.off .dot { stroke-dasharray: 3 2; stroke-width: 2; }
+#ground-profile svg .gp-handle.ramp .dot { stroke: #6b6760; }
 #ground-profile svg .gp-handle.on .dot { fill: #ff7a1a; stroke: #ff7a1a; }
 #ground-profile svg .gp-handle:focus-visible .dot { stroke: var(--fg); stroke-width: 3; }
 .gp-readout { flex: none; height: 16px; line-height: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }

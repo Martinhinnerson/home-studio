@@ -15,6 +15,7 @@ import { problemText, stepSize } from './stair-words.ts';
 import { docHouse } from './tool-roof.ts';
 import { flightList, frameOf, type StairKind } from './tool-stair.ts';
 import { t } from './i18n.ts';
+import { makeRailingEditable } from './railing-actions.ts';
 
 interface StairUi {
   ed: Editor;
@@ -87,6 +88,7 @@ export function stairSections(ui: StairUi, s: Selection): boolean {
     metres('stair-own-width', t('Width'), f.width, Math.min(0.5, f.width), limit === undefined ? undefined : Math.max(limit, f.width), (n) => widthFields(st, n)),
     metres('stair-own-z', t('Starts at'), st.z ?? 0, Math.min(0, st.z ?? 0), undefined, (n) => ({ z: n })),
     select('stair-own-railing', t('Railing sides'), rails.filter(([v]) => v !== 'none' || !componentRails), st.railing ?? 'none', (v) => set(railingFields(merged.railing, v))),
+    !!st.railing && st.railing !== 'none' && ui.row('', editableButton(ed, s.src!)),
     ui.row(t('Steps per flight'), ...flights.nodes),
     figure('stair-own-steps', t('Steps'), String(L.steps)),
     figure('stair-own-riser', t('Rise per step'), stepSize(L.riser)),
@@ -94,4 +96,15 @@ export function stairSections(ui: StairUi, s: Selection): boolean {
     ...stairProblems(st, floor.height, above).map((p) => note('stairWarning', 'err', problemText(p))),
     !above && st.rise === undefined && note('stairTop', 'sub', t('There is no floor above: it climbs {rise}.', { rise: showLength(L.rise) })));
   return true;
+}
+
+/** #764: the stair's railing as railings of their own that follow the flight, to drag along it and restyle. */
+function editableButton(ed: Editor, from: string): HTMLElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.dataset.makeEditable = '';
+  b.textContent = t('Make railing editable');
+  b.title = t('Turn the stair\'s railing into railings of their own that follow the flight, to drag their ends along it and change their style, height and material (one undo step)');
+  b.onclick = () => makeRailingEditable(ed, from);
+  return b;
 }

@@ -765,6 +765,7 @@ export class Editor {
     if (/\.stairs\[\d+\]$/.test(src)) return { kind: 'stair', path, src, label: t('Stairs') };
     if (/\.voids\[\d+\]$/.test(src)) return { kind: 'void', path, src, label: t('Floor opening') };
     if (roofIndexOfSrc(src) !== null) return { kind: 'roof', path, src, label: t('Roof') };
+    if (/^site\.ramps\[\d+\]$/.test(src)) return { kind: 'entry', path, src, label: String((this.doc.get(path) as any)?.name ?? t('Ramp')) };
     return { kind: 'entry', path, src, label: src };
   }
 
@@ -864,6 +865,8 @@ export class Editor {
       const planted = plantingAt(this.shownHouse!, [p[0], p[1]], 6 * this.vp.metresPerPixel());
       if (planted >= 0) return { layer: 'items', src: `site.plantings[${planted}]`, d: 0, p };
       const uid = sitePick(this.shownHouse!, p, 6 * this.vp.metresPerPixel());
+      const ramp = uid ? this.shownHouse!.site.ramps?.find((r) => r.uid === uid) : undefined;     // a ramp has no item uid (#771)
+      if (ramp) return { layer: 'items', src: ramp.src, d: 0, p };
       return uid ? { layer: 'items', uid, d: 0, p } : null;
     }
     // a finger or pen takes a symbol-only thing within 22 px of its middle: 44 px across

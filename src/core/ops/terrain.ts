@@ -48,6 +48,9 @@ export const TERRAIN_COMMANDS = [
   { op: 'terrain.sculpt', fields: TERRAIN_SCULPT_FIELDS,
     summary: `one brush stroke on the ground: brush ${BRUSHES.join(', ')}; points, the path of one or more [x, y] inside the plot; radius (${TERRAIN_LIMITS.radius[0]} to ${TERRAIN_LIMITS.radius[1]} m, ${BRUSH_DEFAULTS.radius}); strength (raise and lower: the metres at the centre, ${BRUSH_DEFAULTS.raise}; smooth and flatten: 0 to 1, ${BRUSH_DEFAULTS.blend}); falloff (the share of the radius that fades out, 0 to 1, ${BRUSH_DEFAULTS.falloff}); height (flatten only: the height above the garden's level to go to; default the ground at the first point). The ground at spot heights, contour lines, pads, walls and graded paths stays where it is (docs/format.md, Sculpting)`,
     example: '{"op":"terrain.sculpt","brush":"raise","points":[[10,9],[12,10]],"radius":3,"strength":0.4}' },
+  { op: 'terrain.level', fields: ['points', 'feature', 'h', 'name'],
+    summary: 'level an area (#771): a flat pad (a closed, flat contour line) over points (an outline of three or more [x, y]) or over an area feature (feature: its uid, name or "site.features[i]", e.g. a paving), at h metres above the garden\'s level; without h, at the ground\'s height there now (its mean over the outline). A flat pad with the same outline is changed instead of adding another (without h it is left as it is). Alias names it',
+    example: '{"op":"terrain.level","feature":"Yard","h":0.4,"as":"pad"}' },
   { op: 'terrain.line.delete', fields: ['line'], summary: 'delete a contour line', example: '{"op":"terrain.line.delete","line":"Bank top"}' },
 ];
 
@@ -281,6 +284,7 @@ export function terrainCommand(doc: HouseDocument, c: TerrainCommand, aliases: A
   if (c.op === 'terrain.set-height') return setHeight(doc, c, aliases, len);
   if (c.op === 'terrain.set') return { change: setTerrain(doc, c, len) };
   if (c.op === 'terrain.sculpt') return { change: sculpt(doc, c, len) };
+  if (c.op === 'terrain.level') return level(doc, c, len);
   const m = /^terrain\.(point|line)\.(add|set|delete)$/.exec(c.op);
   if (!m) return fail(`unknown op ${c.op}`, 'op');
   const list: List = m[1] === 'point' ? 'points' : 'lines';
@@ -313,4 +317,65 @@ export function terrainCommand(doc: HouseDocument, c: TerrainCommand, aliases: A
       return { change: { name, src: `site.terrain.${list}[${i}]` } };
     }
   }
+}
+
+/** The outline an area feature names (its uid, name or "site.features[i]"). */
+function featureOutline(doc: HouseDocument, v: unknown): { points: [number, number][]; name: string } {
+  if (typeof v !== 'string' || !v) return fail('feature is an area feature\'s uid, name or "site.features[0]"', 'feature');
+  let fs: any[] = [];
+  try { fs = doc.house().site.features ?? []; } catch (e) { fail((e as Error).message, 'feature'); }
+  const m = /^site\.features\[(\d+)\]$/.exec(v);
+  const f = m ? fs[Number(m[1])] : fs.find((x) => x.uid === v || x.name === v);
+  if (!f) return fail(`there is no garden feature '${v}'`, 'feature');
+  if (f.shape !== 'area') return fail(`'${f.name}' is a line; level an area (a paving, lawn, terrace...)`, 'feature');
+  return { points: (f.points as [number, number][]).map((p) => [r3(p[0]), r3(p[1])]), name: String(f.name) };
+}
+
+/** The ground's mean height over an outline (its corners and its middle), above grade. */
+export function groundOver(doc: HouseDocument, pts: [number, number][]): number {
+  let site;
+  try { site = doc.house().site; } catch (e) { return fail((e as Error).message, 'points'); }
+  const grid = site.terrain && solveTerrain(site);
+  if (!grid) return 0;
+  const mid: [number, number] = [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+  const at = [...pts, mid].map((p) => groundAt(grid, p[0], p[1]) - site.grade);
+  return r3(at.reduce((a, b) => a + b, 0) / at.length);
+}
+
+const sameRing = (a: [number, number][], b: unknown): boolean => {
+  if (!Array.isArray(b) || b.length !== a.length) return false;
+  const k = b.findIndex((q: any) => Math.abs(q[0] - a[0][0]) < 1e-3 && Math.abs(q[1] - a[0][1]) < 1e-3);
+  if (k < 0) return false;
+  const fwd = a.every((p, i) => { const q = b[(k + i) % b.length]; return Math.abs(q[0] - p[0]) < 1e-3 && Math.abs(q[1] - p[1]) < 1e-3; });
+  const back = a.every((p, i) => { const q = b[(k - i + b.length) % b.length]; return Math.abs(q[0] - p[0]) < 1e-3 && Math.abs(q[1] - p[1]) < 1e-3; });
+  return fwd || back;
+};
+
+function level(doc: HouseDocument, c: TerrainCommand, len: Len) {
+  if ((c.points === undefined) === (c.feature === undefined)) fail('give points (an outline) or feature (an area feature), one of them', c.points === undefined ? 'points' : 'feature');
+  let pts: [number, number][], name: string | undefined;
+  if (c.feature !== undefined) ({ points: pts, name } = featureOutline(doc, c.feature));
+  else {
+    if (!Array.isArray(c.points) || c.points.length < 3) fail('points is an outline of three or more [x, y] inside the plot', 'points');
+    pts = (c.points as unknown[]).map((p) => point(p, 'points', len));
+  }
+  const lines = listOf(doc.raw(), 'lines');
+  const i = lines.findIndex((l) => isObj(l) && l.closed === true && l.flat === true && sameRing(pts, l.points));
+  // a pad already there keeps its height unless one is given (it may be the owner's own)
+  if (i >= 0 && (c.h === undefined || c.h === null)) return { change: { ...report(doc, 'lines', i, 'h'), kept: true }, target: { kind: KIND.lines, i } };
+  const h = c.h === undefined || c.h === null ? groundOver(doc, pts) : r3(len(c.h, 'h', true));
+  if (i >= 0) {
+    if (lines[i].h !== h || lines[i].source !== undefined) {
+      if (lines[i].source !== undefined) doc.remove(['site', 'terrain', 'lines', i, 'source']);
+      doc.set(['site', 'terrain', 'lines', i, 'h'], h);
+    }
+    return { change: { ...report(doc, 'lines', i, 'h'), kept: true }, target: { kind: KIND.lines, i } };
+  }
+  const entry: Record<string, unknown> = {};
+  if (typeof c.name === 'string' && c.name.trim()) entry.name = c.name.trim();
+  else if (name) entry.name = `${name} pad`;
+  Object.assign(entry, { points: pts, h, closed: true, flat: true });
+  const n = lines.length;
+  write(doc, 'lines', n, entry, true);
+  return { change: report(doc, 'lines', n, 'points'), target: { kind: KIND.lines, i: n } };
 }

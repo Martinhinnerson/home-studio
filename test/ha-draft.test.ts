@@ -134,3 +134,71 @@ describe('ha draft', () => {
     expect(await runHaDraft([join(dir, 'missing.yaml'), 'status'], quiet())).not.toBe(0);
   });
 });
+
+// #761: the neighbours' file that site.context names travels with the draft
+describe('ha draft: the neighbours file', () => {
+  let ha2: FakeHa, d2: string, h2: string, cfg2: string | undefined;
+  const geo = JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[18, 59], [18.001, 59], [18, 59.001], [18, 59]]] } }] }) + '\n';
+  beforeAll(() => {
+    ha2 = startFakeHa(FAKE_TOKEN, { studio: true });
+    d2 = mkdtempSync(join(tmpdir(), 'hs-ha-draft-ctx-'));
+    h2 = join(d2, 'house.yaml');
+    writeFileSync(h2, readFileSync('test/fixtures/ha/house.yaml', 'utf8').replace('site: {ground: false}', 'site: {ground: false, context: context.geojson}'));
+    writeFileSync(join(d2, 'context.geojson'), geo);
+    cfg2 = process.env.HOME_STUDIO_CONFIG;
+    process.env.HOME_STUDIO_CONFIG = join(d2, 'config');
+    mkdirSync(join(d2, 'config'), { recursive: true });
+    writeFileSync(join(d2, 'config', 'ha.json'), JSON.stringify({ url: ha2.url, token: FAKE_TOKEN }));
+  });
+  afterAll(() => { ha2.stop(); rmSync(d2, { recursive: true, force: true }); process.env.HOME_STUDIO_CONFIG = cfg2; });
+
+  test('status says HA lacks it, push sends it, pull brings it back', async () => {
+    const s = await draftStatus(h2);
+    expect(s.context).toMatchObject({ path: 'context.geojson', local: 'present', ha: 'missing' });
+    const q = quiet();
+    expect(await runHaDraft([h2, 'status'], q)).toBe(0);
+    expect(q.out.join('\n')).toContain('Home Assistant lacks it');
+
+    expect((await draftPush(h2, { dryRun: true })).contextDone).toBe('would-send');
+    expect(ha2.studio.context).toBeNull();
+    const r = await draftPush(h2);
+    expect([r.done, r.contextDone]).toEqual(['saved', 'sent']);
+    expect(ha2.studio.context).toBe(geo);
+    expect((await draftStatus(h2)).context?.ha).toBe('same');
+    expect((await draftPush(h2)).contextDone).toBeUndefined();           // in sync: nothing sent again
+
+    // HA lost it while the house stays in sync: push sends it again
+    ha2.studio.context = null;
+    const again = await draftPush(h2);
+    expect([again.done, again.contextDone]).toEqual(['nothing', 'sent']);
+
+    // gone from the folder: pull writes HA's back, beside the house
+    rmSync(join(d2, 'context.geojson'));
+    expect((await draftStatus(h2)).context).toMatchObject({ local: 'missing', ha: 'differs' });
+    const p = await draftPull(h2);
+    expect(p.contextDone).toBe('restored');
+    expect(readFileSync(join(d2, 'context.geojson'), 'utf8')).toBe(geo);
+
+    // a different local file is kept unless --force (or the house itself is pulled)
+    writeFileSync(join(d2, 'context.geojson'), geo.replace('18.001', '18.002'));
+    const kept = await draftPull(h2);
+    expect(kept.contextDone).toBeUndefined();
+    expect(kept.warnings.join(' ')).toContain('kept yours');
+    expect((await draftPull(h2, { force: true })).contextDone).toBe('restored');
+    expect(readFileSync(join(d2, 'context.geojson'), 'utf8')).toBe(geo);
+  });
+
+  test('a path outside the folder is never sent; an older integration is said', async () => {
+    const out = join(d2, 'outside.yaml');
+    writeFileSync(out, readFileSync(h2, 'utf8').replace('context: context.geojson', 'context: ../elsewhere.geojson'));
+    ha2.studio.context = null;
+    const r = await draftPush(out, { force: true });
+    expect(r.context?.local).toBe('unsafe');
+    expect(ha2.studio.context).toBeNull();
+    ha2.studio.contextless = true;
+    const s = await draftStatus(h2);
+    expect(s.context?.ha).toBe('unsupported');
+    expect((await draftPush(h2, { force: true })).warnings.join(' ')).toContain('older than the neighbours file');
+    ha2.studio.contextless = false;
+  });
+});

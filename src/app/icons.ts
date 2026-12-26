@@ -38,6 +38,7 @@ const PATHS: Record<string, string> = {
   terrain: '<path d="M2 19c3-6 5-9 8-9s4 4 7 4 3-2 5-3M5 15c2-3 3-4 5-4M14 7.5a1.5 1.5 0 11.01 0"/>',
   parcel: '<path d="M4 6l11-2 5 9-4 7H5z" stroke-dasharray="5 2 1.5 2"/><circle cx="4" cy="6" r="1.6"/><circle cx="15" cy="4" r="1.6"/><circle cx="20" cy="13" r="1.6"/>',
   fence: '<path d="M4 20V8l2-2 2 2v12M10 20V8l2-2 2 2v12M16 20V8l2-2 2 2v12M3 12h18M3 16h18"/>',
+  railing: '<path d="M3 7h18M5 7v13M19 7v13M12 7v13M3 18h18M8.5 7v11M15.5 7v11"/>',
   fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',

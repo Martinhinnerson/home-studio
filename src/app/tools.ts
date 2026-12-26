@@ -190,6 +190,7 @@ export class SelectTool extends MoveTool {
     if (this.vp.roof) return this.ed.select(this.ed.pickSelection(ev));
     if (ev.altKey) {
       this.ed.select(this.before[0] ?? null, this.before.slice(1));      // the press may have selected the thing on top
+      if (this.points.altEdit(ev)) return;      // a point of the selected ramp or contour line, added or removed (#771)
       return cycleAt(this.ed, ev);
     }
     if (!ev.shiftKey) {

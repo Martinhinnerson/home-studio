@@ -71,10 +71,20 @@ export function pointAlong(line: P2[], s: number): P2 {
 
 /** The house with one spot height or contour line at `h` (above grade), for the preview. */
 export function withHeight(house: House, id: string, h: number): House {
+  const ramp = rampHandle(house, id);
+  if (ramp) return { ...house, site: { ...house.site, ramps: house.site.ramps!.map((r, i) => (i === ramp.i ? { ...r, levels: r.levels.map((v, k) => (k === ramp.k ? h : v)) } : r)) } };
   const t = house.site.terrain;
   if (!t) return house;
   const set = <T extends { uid: string; h: number }>(list: T[]) => list.map((c) => (c.uid === id ? { ...c, h } : c));
   return { ...house, site: { ...house.site, terrain: { ...t, points: set(t.points), lines: set(t.lines) } } };
+}
+
+/** A ramp's level handle (#771, "<uid>#<point>"): which ramp and which of its points, or null. */
+export function rampHandle(house: House, id: string): { i: number; k: number } | null {
+  const m = /^(.*)#(\d+)$/.exec(id);
+  if (!m) return null;
+  const i = (house.site.ramps ?? []).findIndex((r) => r.uid === m[1]);
+  return i >= 0 && Number(m[2]) < house.site.ramps![i].points.length ? { i, k: Number(m[2]) } : null;
 }
 
 /** The line a selected contour line, pad, path, driveway or road gives, or null. */
@@ -84,6 +94,8 @@ export function selectedLine(house: House, path: readonly (string | number)[] | 
   if (path[1] === 'terrain' && path[2] === 'lines' && path.length === 4) {
     const l = house.site.terrain?.lines[Number(path[3])];
     if (l) pts = l.closed ? [...l.points, l.points[0]!] : l.points;
+  } else if (path[1] === 'ramps' && path.length === 3) {
+    pts = house.site.ramps?.[Number(path[2])]?.points ?? null;          // a ramp's centre line (#771)
   } else if (path[1] === 'features' && path.length === 3) {
     const f = house.site.features?.[Number(path[2])];
     if (f && (f.type === 'path' || f.type === 'driveway' || f.type === 'road')) pts = f.points;

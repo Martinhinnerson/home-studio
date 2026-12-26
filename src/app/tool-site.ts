@@ -29,14 +29,19 @@ import { featureWord } from './words.ts';
 import { inBrackets } from './shortcuts.ts';
 import { pushOutline, sideFace } from '../geom/block-solid.ts';
 import { pushLine } from '../core/ops/garden.ts';
+import { insertRampPoint, removeRampPoint } from './ramp-logic.ts';
+import { railingRest, railTargets, snapRail } from './railing-snap.ts';
+import { railingMode } from './tool-switch.ts';
 
-export type SiteKind = 'paths' | 'fences' | 'areas';
+export type SiteKind = 'paths' | 'fences' | 'areas' | 'railings';
 
 const KINDS: Record<SiteKind, { types: string[]; hint: string }> = {
   paths: { types: ['path', 'road', 'driveway', 'kerb', 'edging'],
     hint: t('Click points to draw a path or road; Enter or double-click ends, Esc drops it. Select a feature{key} to drag its points with this tool, or the small handle mid-segment to move that segment across; Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
   fences: { types: ['fence', 'hedge', 'wall', 'rail'],
     hint: t('Click points to draw a fence, hedge or garden wall; Enter or double-click ends. Pick Add gate, then click a segment of the selected line to add a gate. Drag the small handle mid-segment to move that run across. Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
+  railings: { types: ['railing'],
+    hint: t('Click points to draw a railing; Enter or double-click ends, Esc drops it. Points snap to wall faces, deck, balcony and stair edges. On a deck it stands on the deck; on a floor at that floor. Select a railing{key} to drag its points, or the small handle mid-segment to move that run across; Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
   areas: { types: ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool'],
     hint: t('Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. Select an area{key} to drag its corners with this tool, or the small handle mid-edge to push that edge out or in; Alt-click a corner removes it, Alt-click an edge adds one. Shift: along an axis, Alt: no snapping.') },
 };
@@ -61,16 +66,21 @@ const MODE_HINT: Record<DrawMode, string> = {
 const LINE_FREEHAND_HINT: Record<SiteKind, string> = {
   paths: t('Drag to sketch a path or road along the ground; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Shift: along an axis, Alt: no snapping.'),
   fences: t('Drag to sketch a fence, hedge or garden wall; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Shift: along an axis, Alt: no snapping.'),
+  railings: t('Drag to sketch a railing; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Shift: along an axis, Alt: no snapping.'),
   areas: '',
 };
 
 /** #193: the width chips; other line types have the field only. */
 const WIDTH_PRESETS: Record<string, number[]> = { path: [0.8, 1.2, 1.5], driveway: [3], road: [5] };
+/** #762: a railing's styles, the default (bars) first. */
+const RAILING_STYLES: [string, string][] = [['', t('Bars')], ['glass', t('Glass')], ['panel', t('Panel|fence')], ['board', t('Board')], ['picket', t('Picket')], ['mesh', t('Mesh')], ['rail', t('Rail')]];
 const FENCE_STYLES: [string, string][] = [['', t('Picket')], ['board', t('Board')], ['panel', t('Panel|fence')], ['mesh', t('Mesh')], ['glass', t('Glass')]];
 const GATED = ['fence', 'hedge', 'wall'];
 const STEPPED = ['terrace', 'deck'];
 
-interface Picked { path: (string | number)[]; index: number; uid: string; raw: any; points: P[]; closed: boolean }
+/** What is selected: a garden feature, a ramp's centre line (#771) or a contour line or pad (#771). bound: a railing
+ *  on a stair (#764): its line is the stair's (from the built house), only its ends move, along the flight. */
+interface Picked { kind: 'feature' | 'ramp' | 'terrain'; path: (string | number)[]; index: number; uid: string; raw: any; points: P[]; closed: boolean; bound?: boolean }
 
 export class SiteTool extends Tool {
   readonly name: SiteKind;
@@ -87,6 +97,9 @@ export class SiteTool extends Tool {
   private width = '';
   private steps = '';
   private style = '';
+  /** #762: the Railing tool's style and height for the next railing. */
+  private railStyle = '';
+  private railHeight = '';
   private gateMode = false;
   private gateChips: { set(v: string): void } | null = null;
   private grab: { index: number; to: P } | null = null;
@@ -133,8 +146,10 @@ export class SiteTool extends Tool {
   options(el: HTMLElement): void {
     // #92, #197: the types as chips (the native select stays for the keyboard and scripts, out of sight), and
     // for areas the draw mode; the controls come from the shared option bar
-    const types = KINDS[this.kind].types, noun = this.kind === 'areas' ? t('Area') : this.kind === 'paths' ? t('Path') : t('Line');
+    const types = KINDS[this.kind].types, noun = this.kind === 'areas' ? t('Area') : this.kind === 'paths' ? t('Path') : this.kind === 'railings' ? t('Railing') : t('Line');
     const bar = optionBar(el);
+    // #762: railings are a mode of Walls (at a floor) and of Fences & hedges (on the site)
+    if (this.kind === 'fences' || this.kind === 'railings') railingMode(bar, this.kind, this.vp.site ? 'fences' : 'walls');
     const chips = bar.chips({ id: 'site-types', label: t('{noun} type', { noun }), scroll: true, native: { id: 'site-type', label: t('type') },
       options: types.map((t) => ({ value: t, label: featureWord(t) })), value: this.type,
       onPick: (t) => { const f = this.target(); if (f) return void this.retype(f, t); this.type = t; this.width = ''; width.set(''); this.steps = ''; steps.input.value = ''; sync(); } });
@@ -161,6 +176,11 @@ export class SiteTool extends Tool {
     const style = bar.chips({ id: 'site-styles', label: t('Fence style'), scroll: true, value: this.style, native: { id: 'site-style', label: t('style') },
       options: FENCE_STYLES.map(([v, t]) => ({ value: v, label: t })), onPick: (v) => { this.style = v; } });
     const styleBox = style.el.nextElementSibling as HTMLElement;
+    // #762: the next railing's style and height (a selected one changes in Properties)
+    const railStyle = bar.chips({ id: 'railing-styles', label: t('Railing style'), scroll: true, value: this.railStyle, native: { id: 'railing-style', label: t('style') },
+      options: RAILING_STYLES.map(([v, label]) => ({ value: v, label })), onPick: (v) => { this.railStyle = v; } });
+    const railHeight = bar.number({ id: 'railing-height', label: t('height'), unit: 'm', step: 0.05, min: 0.3, value: this.railHeight, onInput: (v) => { this.railHeight = v; } });
+    railHeight.input.placeholder = '1.0';
     // #193: gate is a mode, Draw | Add gate, not a checkbox
     const gate = bar.chips({ id: 'site-gate-mode', label: t('Gate'), value: this.gateMode ? 'gate' : 'draw',
       options: [{ value: 'draw', label: t('Draw'), id: 'site-draw', title: t('Draw the line') }, { value: 'gate', label: t('Add gate'), id: 'site-gate', title: t('Click a segment of the selected line to add a gate') }],
@@ -190,6 +210,8 @@ export class SiteTool extends Tool {
       steps.el.hidden = !STEPPED.includes(this.type);
       gate.el.hidden = !GATED.includes(this.type);
       style.el.hidden = styleBox.hidden = this.type !== 'fence';
+      railStyle.el.hidden = (railStyle.el.nextElementSibling as HTMLElement).hidden = railHeight.el.hidden = this.type !== 'railing';
+      if (this.type === 'railing') { width.el.hidden = true; types.length < 2 && (chips.el.hidden = true); }
       if (!GATED.includes(this.type)) { this.gateMode = false; gate.set('draw'); }
       this.preview();
     };
@@ -247,18 +269,34 @@ export class SiteTool extends Tool {
   /** The selected feature (a site.features entry), from the house file. */
   private picked(): Picked | null {
     const s = this.ed.selection, doc = this.ed.doc;
-    if (!s || !doc || s.path[0] !== 'site' || s.path[1] !== 'features' || typeof s.path[2] !== 'number') return null;
+    if (!s || !doc || s.path[0] !== 'site') return null;
+    const pointsOf = (raw: any): P[] => raw.points.map((p: number[]) => [+p[0], +p[1]] as P);
+    // a ramp's centre line, a contour line or a pad (#771): their points, edited as a line's
+    if (s.path[1] === 'ramps' && typeof s.path[2] === 'number') {
+      const raw: any = doc.get(s.path);
+      if (!raw || !Array.isArray(raw.points)) return null;
+      return { kind: 'ramp', path: s.path, index: s.path[2], uid: this.ed.house?.site.ramps?.[s.path[2]]?.uid ?? '', raw, points: pointsOf(raw), closed: false };
+    }
+    if (s.path[1] === 'terrain' && s.path[2] === 'lines' && typeof s.path[3] === 'number') {
+      const raw: any = doc.get(s.path);
+      if (!raw || !Array.isArray(raw.points)) return null;
+      return { kind: 'terrain', path: s.path, index: s.path[3], uid: this.ed.house?.site.terrain?.lines[s.path[3]]?.uid ?? '', raw, points: pointsOf(raw), closed: raw.closed === true };
+    }
+    if (s.path[1] !== 'features' || typeof s.path[2] !== 'number') return null;
     const raw: any = doc.get(s.path);
-    if (!raw || !Array.isArray(raw.points)) return null;
     const home = this.ed.house?.site.features?.[s.path[2]];
-    return { path: s.path, index: s.path[2], uid: s.uid ?? '', raw, points: raw.points.map((p: number[]) => [+p[0], +p[1]] as P),
+    if (raw?.type === 'railing' && raw.stair && home?.stair && home.points.length >= 2) {
+      return { kind: 'feature', path: s.path, index: s.path[2], uid: s.uid ?? '', raw, points: home.points.map((p) => [+p[0], +p[1]] as P), closed: false, bound: true };
+    }
+    if (!raw || !Array.isArray(raw.points)) return null;
+    return { kind: 'feature', path: s.path, index: s.path[2], uid: s.uid ?? '', raw, points: pointsOf(raw),
       closed: FEATURE_TYPES[raw.type as keyof typeof FEATURE_TYPES]?.shape === 'area' || !!home?.closed };
   }
 
   /** The selected feature when it is one this tool edits: one of this tool's own types (#196). */
   private editTarget(): Picked | null {
     const f = this.picked();
-    return f && KINDS[this.kind].types.includes(String(f.raw.type)) ? f : null;
+    return f && f.kind === 'feature' && KINDS[this.kind].types.includes(String(f.raw.type)) ? f : null;
   }
 
   /** The selected feature the type chips retype: not one just drawn (its chips are for the next feature). */
@@ -277,6 +315,7 @@ export class SiteTool extends Tool {
 
   /** #196: fewer corners, at a tolerance that grows until one is gone (the zoom sets where it starts). One undo step. */
   private simplify(f: Picked): void {
+    if (f.bound) return this.ov.note(t('A railing on a stair follows the flight: drag its ends along it.'), 'info', 3000);
     const line = this.isLineOf(f) && !f.closed, min = this.isLineOf(f) ? 2 : 3;
     const pts = f.points.map((p) => [p[0], p[1]] as XY);
     for (let tol = Math.max(0.05, this.tol(8)), k = 0; k < 6; k++, tol *= 2) {
@@ -292,7 +331,7 @@ export class SiteTool extends Tool {
     const f = this.picked();
     if (!f || this.pts.length) { this.ov.clear('site-handles'); this.ov.clear('site-edges'); return; }
     const g = new THREE.Group(), size = Math.max(0.05, this.tol(6));
-    for (const p of f.points) g.add(marker(this.at3(p, 0.1), ACCENT, size));
+    for (const p of f.bound ? [f.points[0]!, f.points.at(-1)!] : f.points) g.add(marker(this.at3(p, 0.1), ACCENT, size));
     this.ov.set('site-handles', g);
     // #747: the edges' middles, smaller, in a group of their own
     const e = new THREE.Group();
@@ -304,7 +343,7 @@ export class SiteTool extends Tool {
   /** #747: the middle of each edge (a line's each segment) and the way pushing it moves: out of an area, to a
    *  line's left. */
   private edgeMids(f: Picked): { k: number; at: P; n: P }[] {
-    const pts = f.points, area = !this.isLineOf(f), count = f.closed ? pts.length : pts.length - 1;
+    const pts = f.points, area = !this.isLineOf(f), count = f.bound ? 0 : f.closed ? pts.length : pts.length - 1;
     const out: { k: number; at: P; n: P }[] = [];
     for (let k = 0; k < count; k++) {
       const a = pts[k]!, b = pts[(k + 1) % pts.length]!, L = dist(a, b);
@@ -339,6 +378,7 @@ export class SiteTool extends Tool {
     const r = this.vp.el.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
     let best = -1, bd = px;
     f.points.forEach((p, i) => {
+      if (f.bound && i > 0 && i < f.points.length - 1) return;       // #764: only the ends of a railing on a stair
       const s = this.vp.toScreen(this.at3(p, 0.1)), d = Math.hypot(s[0] - x, s[1] - y);
       if (d < bd) { bd = d; best = i; }
     });
@@ -346,6 +386,7 @@ export class SiteTool extends Tool {
   }
 
   protected at3(p: P, dz = 0.02): [number, number, number] {
+    if (this.kind === 'railings' && !this.vp.site) return [p[0], p[1], this.fz + dz];      // #762: drawn on the viewed floor
     const site = this.ed.house?.site;
     const grid = this.vp.mode !== 'plan' && site?.terrain && solveTerrain(site);
     if (grid) return [p[0], p[1], groundAt(grid, p[0], p[1]) + dz];
@@ -356,6 +397,7 @@ export class SiteTool extends Tool {
 
   /** The pointer on the ground: the grid, or a feature's point, the plot's or the house's corner (Alt: free). */
   private point(ev: PointerEvent | MouseEvent, skip?: { uid: string; index: number }): P | null {
+    if (this.kind === 'railings' || (skip && this.picked()?.raw.type === 'railing')) return this.railPoint(ev, skip);
     const raw = this.vp.sitePoint(ev, this.ed.house?.site);
     if (!raw) return null;
     if (ev.altKey) return [r3(raw[0]), r3(raw[1])];
@@ -368,6 +410,26 @@ export class SiteTool extends Tool {
     let best: P | null = null, bd = tol;
     for (const q of cands) { const d = dist(raw, q); if (d < bd) { bd = d; best = q; } }
     return best ?? snapGrid(raw, this.ed.gridStep);
+  }
+
+  /** #762: a railing's point: a deck's, balcony's, stair's or railing's corner, a wall's end or face (the floor's snap),
+   *  a deck's, balcony's or stair's edge, the draft's points, else the grid (Alt: free). */
+  private railPoint(ev: PointerEvent | MouseEvent, skip?: { uid: string; index: number }): P | null {
+    const floor = this.vp.site ? null : this.floorId;
+    const raw = this.kind === 'railings' && floor ? this.pointerPoint(ev) : this.vp.sitePoint(ev, this.ed.house?.site);
+    if (!raw) return null;
+    if (ev.altKey) return [r3(raw[0]), r3(raw[1])];
+    const tol = this.tol(), at: P = [raw[0], raw[1]];
+    const targets = railTargets(this.ed.house, floor, skip);
+    targets.corners.push(...this.pts);
+    const r = (q: P | null): P | null => (q ? [r3(q[0]), r3(q[1])] : null);
+    const corner = snapRail(at, { corners: targets.corners, edges: [] }, tol);
+    if (corner) return r(corner);
+    if (floor) {
+      const s = this.snap(ev);
+      if (s && s.cand && s.cand.kind !== 'grid') return s.p;
+    }
+    return r(snapRail(at, { corners: [], edges: targets.edges }, tol, false)) ?? snapGrid(raw, this.ed.gridStep);
   }
 
   /** #195: a rectangle's corner: a feature or plot point, else aligned to the house's and plot's edges and the
@@ -432,7 +494,7 @@ export class SiteTool extends Tool {
     }
     // #355: a press on the selected feature itself (the one picked there, not a bed on top of a lawn) moves it whole;
     // a press with Shift is the selection's (#209: the box, adding), Shift during the drag keeps to an axis
-    if (this.move && this.bodyDrags && f && !ev.shiftKey) {
+    if (this.move && this.bodyDrags && f && !f.bound && !ev.shiftKey) {
       const q = this.vp.sitePoint(ev, this.ed.house?.site);
       if (q && this.ed.house && sitePick(this.ed.house, [q[0], q[1]], this.tol(6)) === f.uid) {
         this.body = { from: [q[0], q[1]], by: [0, 0] };
@@ -517,11 +579,34 @@ export class SiteTool extends Tool {
     this.grab.to = p;
     this.ov.track(ev);
     this.showSnap({ p, kind: 'none' });
+    if (f.bound) {      // #764: the end moves along the flight; the live house shows where it comes to
+      this.ed.live([this.endCommand(f, this.grab.index, p)]);
+      return;
+    }
     const pts = f.points.map((q, i) => i === this.grab!.index ? p : q);
     this.ov.set('site-grab', polyline(pts.map((q) => this.at3(q, 0.08)), ACCENT, f.closed));
     this.ed.live([this.pointsCommand(f, pts.map((q) => [q[0], q[1]]))]);
   }
-  private pointsCommand(f: { index: number }, points: P[]): EditCommand { return { op: 'feature.set', feature: `site.features[${f.index}]`, points } as EditCommand; }
+  private endCommand(f: { index: number }, point: number, to: P): EditCommand { return { op: 'railing.point', railing: `site.features[${f.index}]`, point, to: [r3(to[0]), r3(to[1])] } as EditCommand; }
+  /** The command that gives f these points (as many as it has: a ramp keeps its levels). */
+  private pointsCommand(f: Pick<Picked, 'kind' | 'index'>, points: P[], levels?: number[]): EditCommand {
+    const pts = points.map((p) => [p[0], p[1]]);
+    if (f.kind === 'ramp') return { op: 'ramp.set', ramp: `site.ramps[${f.index}]`, points: pts, ...(levels ? { levels } : {}) } as EditCommand;
+    if (f.kind === 'terrain') return { op: 'terrain.line.set', line: `site.terrain.lines[${f.index}]`, points: pts } as EditCommand;
+    return { op: 'feature.set', feature: `site.features[${f.index}]`, points: pts } as EditCommand;
+  }
+
+  /** #771: Alt-click on the selected ramp or contour line in the Select tool: on a point removes it, on a
+   *  segment adds one (else the Alt-click is the Select tool's: what is under the pointer, in turn). */
+  altEdit(ev: PointerEvent): boolean {
+    const f = this.picked();
+    if (!f || f.kind === 'feature' || this.pts.length) return false;
+    const i = this.handleAt(f, ev);
+    if (i >= 0) { this.removePoint(f, i); return true; }
+    if (!this.segmentAt(f, ev)) return false;
+    this.insertPoint(f, ev);
+    return true;
+  }
 
   up(ev: PointerEvent, moved: boolean): void {
     if (this.widths?.dragging) return this.widths.up(ev, moved);
@@ -534,7 +619,8 @@ export class SiteTool extends Tool {
     if (edge) {
       this.ov.tag('site-len', null);
       if (!f || !moved || !edge.by) return this.handles();
-      // one command, one undo step (#747)
+      // one command, one undo step (#747); a ramp's or contour line's points pushed the same way (#771)
+      if (f.kind !== 'feature') { const pts = this.pushed(f, edge.k, edge.by); if (typeof pts !== 'string') this.run(this.pointsCommand(f, pts)); return; }
       this.run({ op: 'feature.push', feature: `site.features[${f.index}]`, edge: edge.k, by: edge.by } as EditCommand);
       return;
     }
@@ -548,6 +634,7 @@ export class SiteTool extends Tool {
     }
     if (!g || !f || !moved) return this.handles();
     if (dist(g.to, f.points[g.index]) < 1e-6) return this.handles();
+    if (f.bound) { this.run(this.endCommand(f, g.index, g.to)); return; }
     this.run(this.pointsCommand(f, f.points.map((q, i) => i === g.index ? [g.to[0], g.to[1]] : [q[0], q[1]])));
   }
 
@@ -556,6 +643,7 @@ export class SiteTool extends Tool {
     if (this.gateMode && f && !this.pts.length) return this.addGate(f, ev);
     if (ev.altKey && !this.pts.length) {
       if (!f) return this.ov.note(t('Select a feature{key} first, then Alt-click its points.', { key: inBrackets('tool:select') }), 'info', 3000);
+      if (f.bound) return this.ov.note(t('A railing on a stair follows the flight: drag its ends along it.'), 'info', 3000);
       const i = this.handleAt(f, ev);
       if (i >= 0) return this.removePoint(f, i);
       return this.insertPoint(f, ev);
@@ -641,6 +729,13 @@ export class SiteTool extends Tool {
     if (this.isLine && w > 0 && w !== this.def.width) entry.width = w;
     if (this.steps && STEPPED.includes(this.type)) entry.steps = this.steps;
     if (this.style && this.type === 'fence') entry.style = this.style;
+    if (this.type === 'railing') {
+      // #762: where it stands (on a deck, a balcony's slab, the floor or the garden), its style and height
+      Object.assign(entry, railingRest(this.ed.house, this.pts, this.vp.site ? null : this.floorId));
+      if (this.railStyle) entry.style = this.railStyle;
+      const h = parseFloat(this.railHeight);
+      if (h > 0 && h !== 1) entry.height = h;
+    }
     const known = new Set(this.featureUids());
     if (!this.run(entry as EditCommand)) return;
     this.pts = [];
@@ -656,12 +751,21 @@ export class SiteTool extends Tool {
   }
 
   private removePoint(f: Picked, i: number): void {
-    const min = this.isLineOf(f) ? 2 : 3;
-    if (f.points.length <= min) return this.ov.note(t('A {type} keeps at least {n} points. Delete the feature instead.', { type: featureWord(String(f.raw.type)).toLowerCase(), n: min }), 'warning', 3000);
-    this.run({ op: 'feature.set', feature: `site.features[${f.index}]`, points: f.points.filter((_, k) => k !== i) });
+    const min = this.isLineOf(f) && !(f.kind === 'terrain' && f.closed) ? 2 : 3;
+    const word = f.kind === 'ramp' ? t('Ramp') : f.kind === 'terrain' ? (f.raw.flat ? t('Pad') : t('Contour line')) : featureWord(String(f.raw.type));
+    if (f.points.length <= min) return this.ov.note(t('A {type} keeps at least {n} points. Delete the feature instead.', { type: word.toLowerCase(), n: min }), 'warning', 3000);
+    if (f.kind === 'ramp') {
+      const r = removeRampPoint(f.points, this.levels(f), i);
+      if (r) this.run(this.pointsCommand(f, r.points, r.levels));
+      return;
+    }
+    this.run(this.pointsCommand(f, f.points.filter((_, k) => k !== i)));
   }
 
-  private isLineOf(f: Picked): boolean { return FEATURE_TYPES[f.raw.type as keyof typeof FEATURE_TYPES]?.shape === 'line'; }
+  /** A ramp's levels, one per point. */
+  private levels(f: Picked): number[] { return Array.isArray(f.raw.levels) ? f.raw.levels.map(Number) : f.points.map(() => 0); }
+
+  private isLineOf(f: Picked): boolean { return f.kind !== 'feature' || FEATURE_TYPES[f.raw.type as keyof typeof FEATURE_TYPES]?.shape === 'line'; }
 
   /** The segment of f nearest the pointer: its index (the new point goes after it), the foot, and the distance along the line. */
   private segmentAt(f: Picked, ev: PointerEvent): { after: number; foot: P; at: number; d: number } | null {
@@ -684,9 +788,14 @@ export class SiteTool extends Tool {
     const s = this.segmentAt(f, ev);
     if (!s) return this.ov.note(t('Alt-click closer to a segment.'), 'info', 2500);
     const p = this.pointOn(s, f, ev);
+    if (f.kind === 'ramp') {
+      const r = insertRampPoint(f.points, this.levels(f), s.after, p);
+      this.run(this.pointsCommand(f, r.points, r.levels));
+      return;
+    }
     const pts = [...f.points];
     pts.splice(s.after + 1, 0, p);
-    this.run({ op: 'feature.set', feature: `site.features[${f.index}]`, points: pts });
+    this.run(this.pointsCommand(f, pts));
   }
 
   /** The new point: where the pointer is, on the grid, unless that leaves the segment (then the foot). */
@@ -721,5 +830,5 @@ export class SiteTool extends Tool {
 }
 
 export function makeSiteTools(ed: Editor): Record<string, Tool> {
-  return Object.fromEntries((['paths', 'fences', 'areas'] as SiteKind[]).map((k) => [k, new SiteTool(ed, k)]));
+  return Object.fromEntries((['paths', 'fences', 'areas', 'railings'] as SiteKind[]).map((k) => [k, new SiteTool(ed, k)]));
 }

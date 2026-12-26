@@ -186,7 +186,18 @@ export function setStair(doc: HouseDocument, t: StairT, f: StairFields) {
 
 export function deleteStair(doc: HouseDocument, t: StairT) {
   const raw = doc.raw();
-  const id = stairSrc(raw, t);
+  const id = stairSrc(raw, t), own = raw.floors[t.fi].stairs[t.k]?.id, fl = raw.floors[t.fi].id;
+  // the railings that follow it go with it (#764); those that name a later stair of this floor by its place follow it down
+  const feats: any[] = Array.isArray(raw.site?.features) ? raw.site.features : [];
+  const gone: number[] = [];
+  feats.forEach((e, i) => {
+    if (!isObj(e) || e.type !== 'railing' || typeof e.stair !== 'string') return;
+    if (e.stair === id || (own && e.stair === own)) { gone.push(i); return; }
+    const m = STAIR_REF.exec(e.stair);
+    if (m && m[1] === fl && Number(m[2]) > t.k) doc.set(['site', 'features', i, 'stair'], `${fl}.stairs[${Number(m[2]) - 1}]`);
+  });
+  for (const i of gone.reverse()) doc.remove(['site', 'features', i]);
+  if (gone.length && !(doc.raw().site.features?.length)) doc.remove(['site', 'features']);
   doc.remove(stairPath(t));
   if (!(raw.floors[t.fi].stairs.length > 1)) doc.remove(['floors', t.fi, 'stairs']);
   return { id, removed: true };

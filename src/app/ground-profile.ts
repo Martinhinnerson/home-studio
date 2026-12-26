@@ -10,7 +10,7 @@ import { terrainProfile, type TerrainProfile } from '../geom/terrain-profile.ts'
 import { applyCommands, type EditCommand } from './commands.ts';
 import { editRefusal, numberField } from './controls.ts';
 import type { Editor } from './editor.ts';
-import { chartHandles, chartScale, hitHandle, pointAlong, snapHeight, ticks, withHeight, type Box, type ChartHandle, type Scale } from './ground-profile-logic.ts';
+import { chartHandles, chartScale, hitHandle, pointAlong, rampHandle, snapHeight, ticks, withHeight, type Box, type ChartHandle, type Scale } from './ground-profile-logic.ts';
 import { t } from './i18n.ts';
 import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import { sheetLower } from './phone-sheet.ts';
@@ -288,6 +288,11 @@ export class GroundProfile {
   // ---- changing a height -------------------------------------------------------------------------
 
   private command(id: string, h: number): EditCommand {
+    const house = this.house(), ramp = house && rampHandle(house, id);
+    if (ramp) {      // a ramp's level at one of its points (#771): ramp.set with every level, one undo step
+      const levels = house!.site.ramps![ramp.i].levels.map((v, k) => (k === ramp.k ? Math.round(h * 1000) / 1000 + 0 : v));
+      return { op: 'ramp.set', ramp: `site.ramps[${ramp.i}]`, levels } as EditCommand;
+    }
     return { op: 'terrain.set-height', handle: id, z: Math.round(((this.house()?.site.grade ?? 0) + h) * 1000) / 1000 };
   }
 

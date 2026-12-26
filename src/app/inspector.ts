@@ -75,7 +75,7 @@ export function describe(ed: Editor, s: Selection): Described {
   if (s.kind === 'item' && s.path[0] === 'site' && s.path[1] === 'features') {
     const type = String(value?.type ?? 'feature');
     const area = ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool'].includes(type);
-    return { icon: area ? 'lawn' : ['fence', 'hedge', 'wall', 'rail'].includes(type) ? 'fence' : 'road', title: String(value?.name || featureWord(type)), where: join(t('Site'), featureWord(type)) };
+    return { icon: area ? 'lawn' : ['fence', 'hedge', 'wall', 'rail'].includes(type) ? 'fence' : type === 'railing' ? 'railing' : 'road', title: String(value?.name || featureWord(type)), where: join(t('Site'), featureWord(type)) };
   }
   if (isTerrainPath(s.path)) {           // a spot height, contour line or pad (#154)
     const point = s.path[2] === 'points', h = Number(value?.h ?? 0);

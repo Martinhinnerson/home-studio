@@ -275,6 +275,7 @@ export interface Floor {
   underlay?: Underlay;     // drafting aid (#224)
   dimensions?: import('./dims-settings.ts').DimSettings;   // manual changes to the automatic plan dimensions (#229)
   voids?: Void[];          // openings in this floor without a stair (#475)
+  railings?: SiteFeature[];   // the railings (site.features, type railing) held at this floor, in its own coordinates (derived, not in the file; #762)
   wells?: Well[];          // openings in this floor: the stairs below's and the voids' (derived, not in the file)
   hidden?: import('./hidden.ts').HiddenRun[];   // wiring, pipes, studs behind walls (H9, #268); private unless house.hiddenExport
   electrical?: ElectricalPoint[];   // wall-hosted switches, outlets, sensors ... from the walls' `electrical:` (B9, #232); only when any
@@ -434,7 +435,7 @@ export interface Gate {
   entity?: string | null;  // pass-through for Home Assistant
 }
 
-export type LineFeatureType = 'path' | 'road' | 'driveway' | 'kerb' | 'edging' | 'fence' | 'hedge' | 'wall' | 'rail';
+export type LineFeatureType = 'path' | 'road' | 'driveway' | 'kerb' | 'edging' | 'fence' | 'hedge' | 'wall' | 'rail' | 'railing';
 export type AreaFeatureType = 'lawn' | 'paving' | 'deck' | 'bed' | 'water' | 'terrace' | 'pool';
 
 /** A garden feature drawn as a line (`points` and `width`) or an area (a polygon). Heights are above
@@ -472,7 +473,14 @@ export interface SiteFeature {
   level?: string | null;   // a floor id: measured from that floor's level instead of the garden's
   width?: number;          // lines: across (a fence's or wall's thickness)
   height?: number;         // fence, hedge, wall, rail, kerb, edging: its height; deck, terrace: its top above the base
-  style?: 'picket' | 'board' | 'panel' | 'mesh' | 'glass' | 'bars';   // fence
+  style?: 'picket' | 'board' | 'panel' | 'mesh' | 'glass' | 'bars' | 'rail';   // fence; railing (also rail: posts and a handrail)
+  handrail?: boolean;      // railing (#762): a round handrail on top of it
+  on?: string | null;      // railing (#762): the deck or terrace (its uid) it stands on: its base is that top, plus z
+  stair?: string;          // railing (#764): the stair it follows (its id, or its place "ground.stairs[0]"): its line and heights come from the flight
+  side?: 'left' | 'right'; // railing on a stair: which side, as you walk up
+  from?: number;           // railing on a stair: where it starts and ends along the stair's railing line, fractions of its plan length (0, 1)
+  to?: number;
+  zs?: number[];           // railing on a stair: the tread's top under each point, above its floor (derived, not in the file)
   pattern?: 'herringbone' | 'stretcher' | 'slabs' | 'gravel';   // paving
   fill?: 'soil' | 'mulch';                                  // bed
   depth?: number;          // water: how deep the pond is; pool: how deep its floor lies below the rim
@@ -486,7 +494,7 @@ export interface SiteFeature {
   widths?: { at?: number; point?: number; width: number }[] | null;   // path, driveway, road: the width at stations along the centre line, linear between (#380)
   profile?: PathProfile | null;   // path, driveway: the vertical profile along the centre line (#249)
   centre?: 'dashed' | 'solid' | 'none';   // road: its centre marking (dashed)
-  spacing?: number;        // fence, rail: the most between posts (2.0, panel 1.8, rail 1.5)
+  spacing?: number;        // fence, rail, railing: the most between posts (2.0, panel 1.8, rail 1.5)
   [key: string]: unknown;  // entity, kind, alert ... pass through to the viewer
 }
 

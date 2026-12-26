@@ -65,6 +65,7 @@ try {
       // choose it, then drag the round handle a little clockwise: 345 degrees, one undo step, the walls' numbers untouched
       await p.evaluate(() => document.querySelector<HTMLElement>('button[data-building="Cottage"]')?.click());
       await bar.waitFor({ state: 'visible', timeout: 6000 });
+      await still();      // choosing it may move the view (the bar, the house redrawn): measure the handle once it stays put
       const knob = () => p.evaluate(() => {
         const { vp } = (window as any).studio;
         let k: any;

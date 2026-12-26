@@ -67,7 +67,17 @@ export function terrainSections(ui: SiteUi, s: Selection, v: any): boolean {
       if ((k === 'flat') !== flat) set({ flat: k === 'flat' ? true : null });
     })),
     ui.row(t('Points'), h('span', { class: 'ro' }, String(pts.length))),
-    h('div', { class: 'sub' }, t('With the Terrain tool: drag a vertex, Alt-click a vertex to remove it, Alt-click the line to add one.')));
+    h('div', { class: 'sub' }, t('On the plan, with Select or the Terrain tool: drag a vertex, Alt-click a vertex to remove it, Alt-click the line to add one.')));
+  // #771: each point typed; an imported line edited here is the owner's own from then on (a new file leaves it)
+  const list = h('div', { class: 'oplist', 'data-terrain-points': '' });
+  if (pts.length <= 40) pts.forEach((q, k) => {     // a long traced line is edited on the plan only
+    const x = h('button', { title: t('Remove this point'), 'aria-label': t('Remove point {n}', { n: k + 1 }) }, '×') as HTMLButtonElement;
+    x.disabled = pts.length <= (closed ? 3 : 2);
+    x.onclick = () => void set({ points: pts.filter((_, j) => j !== k) });
+    const move = (axis: 0 | 1) => (n: number) => typed({ points: pts.map((p, j) => (j === k ? (axis ? [p[0], n] : [n, p[1]]) : p)) });
+    list.append(ui.row(t('Point {n}', { n: k + 1 }), ...numField(Number(q[0]), t('x of point {n}', { n: k + 1 }), `${src}-x${k}`, move(0)), ...numField(Number(q[1]), t('y of point {n}', { n: k + 1 }), `${src}-y${k}`, move(1)), x));
+  });
+  ui.add(t('Points'), list, v.source === 'import' ? h('div', { class: 'sub', 'data-terrain-imported': '' }, t('From a heights file. Change it and it is yours: bringing in a new file leaves it as you made it.')) : null);
   return true;
 }
 

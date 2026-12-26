@@ -255,6 +255,13 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
   const floorKeys = Object.keys(building.floors).sort((a, b) => building.floors[a].z - building.floors[b].z);
   const elements = makeElements(building.floors, house.language) as { id: string; kind: string; floor: string; name: string; box?: number[] }[];
   const walls = makeWalls(building.floors);
+  // railings that follow a stair (#764): their objects (role stairs, feature railing) are IfcRailings, one each, not stairs
+  const onStair = new Set<string>(), upperOf = new Map<string, SceneNode>();
+  const scan = (ns: SceneNode[] | undefined) => { for (const n of ns ?? []) {
+    if (n.extras?.role === 'stairs' && n.extras?.feature === 'railing') { onStair.add(n.name); if (n.extras.upper) upperOf.set(String(n.extras.uid), n); }
+    scan(n.children);
+  } };
+  scan(built.nodes);
   const winId = new Map<string, string>();
   const doorId = new Map<string, string>();
   for (const el of elements) {
@@ -466,6 +473,7 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
 
     // stairs
     for (const [i, s] of ((fl.stairs ?? []) as { name: string; mesh: { v: V3[]; f: number[][] } }[]).entries()) {
+      if (onStair.has(s.name)) continue;               // a railing that follows a stair (#764): an IfcRailing below
       const pos: number[] = [];
       for (const f of s.mesh.f) {
         const pts = f.map((k) => s.mesh.v[k]);
@@ -489,10 +497,16 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
     const role = n.extras?.role as string | undefined;
     if (n.extras?.floor && !role) { for (const c of n.children ?? []) visit(c, storey, floorKey); return; }
     if (n.extras?.exterior) { for (const c of n.children ?? []) visit(c, storey, floorKey); return; }
-    const cls = role && ROLE[role];
+    const bound = role === 'stairs' && n.extras?.feature === 'railing';   // a railing that follows a stair (#764)
+    if (bound && n.extras?.upper) return;                                // its part above the cut goes with the part below
+    const cls = role && (bound ? { t: 'IFCRAILING' } : ROLE[role]);
     if (!cls) return;
     const target = role === 'roof' || role === 'facade' ? topOf(storey.building) : storey;
     const groups = meshOf(n, target.z);
+    if (bound) {
+      const up = upperOf.get(String(n.extras?.uid));
+      if (up) for (const g of meshOf(up, target.z)) { const same = groups.find((x) => x.name === g.name && x.flip === g.flip); if (same) same.pos.push(...g.pos); else groups.push(g); }
+    }
     const items: Ref[] = [];
     for (const g of groups) {
       const fs = m.faceSet(g.pos, g.flip);
@@ -507,7 +521,8 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
     const place = m.place(target.place);
     const shape = m.shape(items, 'Tessellation');
     const isChimney = role === 'roof' && /chimney/i.test(n.name);
-    const kind = role === 'facade' ? { t: 'IFCCOVERING', p: en('CLADDING') } : isChimney ? { t: 'IFCCHIMNEY', p: en('NOTDEFINED') } : cls;
+    const railing = n.extras?.feature === 'railing';          // a railing of its own (#762)
+    const kind = role === 'facade' ? { t: 'IFCCOVERING', p: en('CLADDING') } : isChimney ? { t: 'IFCCHIMNEY', p: en('NOTDEFINED') } : railing ? { t: 'IFCRAILING', p: en('GUARDRAIL') } : cls;
     const attrs: Val[] = [null, null, place, shape, null];
     if (kind.p) attrs.push(kind.p);
     const el = m.root(kind.t, uid, n.name, ...attrs);

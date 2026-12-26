@@ -106,14 +106,42 @@ export class HaDraftHandle {
   }
 }
 
-/** Models and images next to the house file are not kept in Home Assistant yet; library models are served with the editor. */
-const readFile = async (path: string): Promise<Uint8Array> => {
+// The neighbours' file (site.context, #761): Home Assistant keeps it beside the draft under its own name (admins only,
+// home_studio/studio/context; `home-studio ha draft push` sends it), so site.context resolves here whatever path it names.
+// Read once per opened house; a failed read is asked again next time.
+let contextRead: Promise<Uint8Array | null> | null = null;
+const haContext = (): Promise<Uint8Array | null> => contextRead ??= ws<{ text: string | null }>({ type: 'home_studio/studio/context' })
+  .then((c) => (c.text === null ? null : new TextEncoder().encode(c.text)))
+  .catch(() => { contextRead = null; return null; });
+const plainPath = (p: string) => p.replace(/^(\.\/)+/, '');
+/** The open house's site.context, from its text (the first build runs before ed.house is set; Publish passes the
+ *  house it builds). */
+const openContext = (): string | undefined => {
+  const ed = (window as any).studio?.ed;
+  let c: unknown;
+  try { c = ed?.fileDoc?.raw()?.site?.context; } catch { /* an unparsed house: the last build's */ }
+  c ??= ed?.house?.site?.context;
+  return typeof c === 'string' ? c : undefined;
+};
+
+async function readContext(path: string): Promise<Uint8Array> {
+  const b = await haContext();
+  if (b) return b.slice();      // a copy: the build worker takes the buffer it is given (a transfer)
+  throw new Error(t('{path}: Home Assistant has no neighbours file for this house yet (home-studio ha draft push sends it)', { path }));
+}
+
+/** Models and images next to the house file are not kept in Home Assistant yet; library models are served with the
+ *  editor; the neighbours' file of site.context is read from Home Assistant. */
+const readFile = async (path: string, context = openContext()): Promise<Uint8Array> => {
   if (path.startsWith('library:')) {
     const r = await fetch(new URL('library/' + path.slice('library:'.length), location.href));
     if (r.ok) return new Uint8Array(await r.arrayBuffer());
   }
+  if (context && plainPath(context) === plainPath(path)) return readContext(path);
   throw new Error(t('{path}: files next to the house are not kept in Home Assistant yet', { path }));
 };
+/** The draft's Source.readFile: the path only (a caller's extra arguments never reach `context`). */
+const sourceRead = (path: string) => readFile(path);
 
 interface Studio { ed: any; open?: (text: string, source: Source) => boolean; showDrafts?: () => Promise<void> }
 
@@ -127,7 +155,8 @@ async function studioReady(): Promise<Studio> {
 }
 
 function open(studio: Studio, text: string, handle: HaDraftHandle): void {
-  const source: Source = { name: 'house.yaml', label: 'Home Assistant', handle: handle as unknown as FileSystemFileHandle, readFile };
+  contextRead = null;
+  const source: Source = { name: 'house.yaml', label: 'Home Assistant', handle: handle as unknown as FileSystemFileHandle, readFile: sourceRead };
   // studio.open is main.ts's loadText (resets the tool, the floor and the panel); older editors: load directly
   if (studio.open) { studio.open(text, source); return; }
   studio.ed.load(text, source);
@@ -412,7 +441,7 @@ export async function startPanelHost(): Promise<void> {
       const text: string = ed.fileDoc.toString(), house = ed.fileDoc.house({ dir: '.' }), revision = handle.revision;
       // library models are served with the editor (as the editor's own build reads them); the rest from where the house was opened
       const own = ed.source?.readFile;
-      const read = (p: string) => (own && !p.startsWith('library:') ? own(p) : readFile(p));
+      const read = (p: string) => (own && own !== sourceRead && !p.startsWith('library:') ? own(p) : readFile(p, house.site.context));
       const pair = await builder.build(house, read, { text, now: new Date().toISOString() });
       show('busy', t('Publishing…'));
       const files: Record<string, Blob> = {

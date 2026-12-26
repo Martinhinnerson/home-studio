@@ -57,7 +57,7 @@ const SYNONYMS: Record<string, string> = {
   electrical: 'electrical el elpunkt', roof: 'roof tak', stairs: 'stairs stair trappa trappor', void: 'floor opening hole bjälklagsöppning lucka',
   lawn: 'lawn grass gräsmatta', paving: 'paving stenläggning', deck: 'deck trädäck altan', terrace: 'terrace patio terrass altan', bed: 'flower bed rabatt', water: 'water pond damm vatten',
   pool: 'pool bassäng', path: 'path gång stig', road: 'road väg', driveway: 'driveway uppfart infart', kerb: 'kerb curb kantsten', edging: 'edging rabattkant', fence: 'fence staket',
-  hedge: 'hedge häck', wall: 'garden wall mur', rail: 'railing räcke', ramp: 'ramp', planting: 'planting plants växter plantering', material: 'material finish',
+  hedge: 'hedge häck', wall: 'garden wall mur', rail: 'rail handrail ledstång', railing: 'railing balustrade räcke balkongräcke', ramp: 'ramp', planting: 'planting plants växter plantering', material: 'material finish',
 };
 const synonyms = (...kinds: (string | undefined)[]): string => kinds.map((k) => (k ? SYNONYMS[k] ?? '' : '')).join(' ');
 
@@ -67,7 +67,7 @@ const STOP = new Set('the a an in on at of to and i pa en ett och som'.split(' '
 const FEATURES: Record<string, string> = {
   lawn: msg('Lawn'), paving: msg('Paving'), deck: msg('Deck'), terrace: msg('Terrace'), bed: msg('Flower bed'), water: msg('Water'), pool: msg('Pool'),
   path: msg('Path'), road: msg('Road'), driveway: msg('Driveway'), kerb: msg('Kerb'), edging: msg('Edging'), fence: msg('Fence'), hedge: msg('Hedge'),
-  wall: msg('Garden wall'), rail: msg('Railing'),
+  wall: msg('Garden wall'), rail: msg('Rail'), railing: msg('Railing'),
 };
 const POINTS: Record<string, string> = {
   switch: msg('Switch'), outlet: msg('Outlet'), sensor: msg('Sensor'), data: msg('Data socket'), tv: msg('TV'), thermostat: msg('Thermostat'),

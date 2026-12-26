@@ -408,6 +408,15 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
     }
     if (wasCut || wasSeen) seen.push({ kind: 'stair', id: st.src, cut: wasCut });
   }
+  // railings that follow a stair (#764): seen like a stair's own, a handrail over the treads and its posts
+  for (const f of house.floors) for (const r of f.railings ?? []) {
+    if (!r.stair || !r.zs) continue;
+    const H = r.height ?? 0.9, pts = r.points.map((p, k) => [p[0], p[1], f.z + r.zs![k]! + r.z] as V3);
+    const segs: typeof seenSegs = [];
+    for (let j = 0; j + 1 < pts.length; j++) segs.push({ p: [pts[j][0], pts[j][1], pts[j][2] + H], q: [pts[j + 1][0], pts[j + 1][1], pts[j + 1][2] + H], w: LW.seen, c: INK });
+    for (const p of pts) segs.push({ p, q: [p[0], p[1], p[2] + H], w: LW.ext, c: THIN });
+    seeAll(segs, f.frame);
+  }
   // the balustrades round the floors' openings: cut (a post and the rail's section) or seen (the rail, its posts and bars)
   for (const f of house.floors) for (const w of f.wells ?? []) for (const piece of w.rail) {
     const { A, B } = cutIn(f);

@@ -31,7 +31,8 @@ import { expandComponents } from './components.ts';
 import { kitchenProblem } from '../geom/furniture-built-in.ts';
 import { plantings } from './plantings.ts';
 import { buildingOf, mainFloors, postsOf, ramps, stackOf } from './outbuild.ts';
-import { framesOf } from './frame.ts';
+import { framesOf, toOwn, toSite } from './frame.ts';
+import { stairRailStops, trimRail } from '../geom/stair-railing.ts';
 import { terrain } from './terrain.ts';
 import { pathsOf, viewsOf } from './views.ts';
 import { sectionsOf } from './sections.ts';
@@ -885,6 +886,13 @@ function roomArcs(r: Room, walls: Wall[]): Room {
   return { ...r, points: out, rects: [[Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]], arcs: true };
 }
 
+/** A stair named by its `id` or its place ("ground.stairs[0]"), and its floor (#764). */
+export function stairNamed(floors: readonly Floor[], ref: string): { fl: Floor; st: Stair } | null {
+  for (const fl of floors) for (const st of fl.stairs) if ((st as { id?: string }).id === ref) return { fl, st };
+  for (const fl of floors) for (const st of fl.stairs) if (st.src === ref) return { fl, st };
+  return null;
+}
+
 function stair(s: any, i: number, flId: string): Stair {
   const where = `floor ${flId}, stairs ${i + 1}`;
   if (!isObj(s)) throw new HouseError(`${where}: stairs are {rect, up, rise, steps}`);
@@ -1514,6 +1522,21 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   if (has(site0, 'plantings') && site0.plantings !== null) { const ps = plantings(site0.plantings, (m) => { throw new HouseError(m); }); if (ps.length) site.plantings = ps; }
   if (has(site0, 'features') && site0.features !== null) {
     site.features = features(site0.features, (i) => ids.get(uidKey('site', 'features', i))!, floorIds, (m) => { throw new HouseError(m); });
+  }
+  // railings on a stair (#764): the line and heights of the flight's side, from..to; held at the stair's floor
+  for (const f of site.features ?? []) {
+    if (f.type !== 'railing' || !f.stair) continue;
+    const hit = stairNamed(outFloors, f.stair);
+    if (!hit) throw new HouseError(`${f.src} (railing): stair: no stair '${f.stair}' (a stair's id, or its place like "ground.stairs[0]"; the stairs: ${outFloors.flatMap((x) => x.stairs.map((st) => (st as { id?: string }).id ?? st.src)).join(', ') || 'none'})`);
+    const line = trimRail(stairRailStops(hit.st, hit.fl.height, f.side ?? 'right'), f.from, f.to);
+    f.points = line.map((q) => { const p = toSite(hit.fl.frame, q); return [round(p[0], 4), round(p[1], 4)] as P2; });
+    f.zs = line.map((q) => round(q[2], 4));
+    f.level = hit.fl.id;
+  }
+  // railings held at a floor (#762): its plan draws them, in the floor's own coordinates (a turned building's, #603)
+  for (const fl of outFloors) {
+    const held = (site.features ?? []).filter((x) => x.type === 'railing' && (x.level === fl.id || (x.on && site.features!.find((d) => d.uid === x.on)?.level === fl.id)));
+    if (held.length) fl.railings = fl.frame ? held.map((x) => ({ ...x, points: x.points.map((q) => toOwn(fl.frame, q)) })) : held;
   }
   if (site.terrain && site.features?.some((f) => f.type === 'pool')) site.terrain.lines.push(...poolPads(site.features, site.plot));   // a pool pins the ground round it (#161)
   for (const k of ['center', 'outdoor_center'] as const) if (has(site0, k)) site[k] = pt(site0[k], `site.${k}`) as P2;

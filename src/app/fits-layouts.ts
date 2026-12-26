@@ -98,7 +98,7 @@ export function openLayouts(ed: Editor, s: Selection): void {
     try { geom = roomGeometry(room!); } catch { return; }
     const [x0, y0, x1, y1] = geom.bounds, scale = 1.05 * Math.max((y1 - y0) / (bottom - top), (x1 - x0) / el.width);      // metres in a pixel
     const mid = (y0 + y1) / 2 - (el.height / 2 - (top + bottom) / 2) * scale, half = (scale * el.height) / 2 / 1.1 - 0.15, fz = ed.vp.floorZ();
-    ed.vp.frame(new THREE.Box3(new THREE.Vector3(x0, mid - half, fz), new THREE.Vector3(x1, mid + half, fz + 1)));
+    ed.vp.frame(new THREE.Box3(new THREE.Vector3(x0, mid - half, fz), new THREE.Vector3(x1, mid + half, fz + 1)), { top: 0, bottom: 0 });   // room made for the card here (#749)
   }
 
   const middle = (p: Poly): P2 => [p.reduce((n, v) => n + v[0], 0) / p.length, p.reduce((n, v) => n + v[1], 0) / p.length];

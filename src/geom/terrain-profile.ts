@@ -19,7 +19,7 @@ export interface ProfileCrossing {
   /** retaining wall: the ground's height on each side (left, right looking along the wall) and its top. building: the foundation's underside. */
   sides?: [number, number]; bottom?: number; top?: number;
 }
-export interface ProfileHandle { id: string; kind: 'spot' | 'contour'; name: string; distance: number; z: number; /** metres off the line */ offset: number }
+export interface ProfileHandle { id: string; kind: 'spot' | 'contour' | 'ramp'; name: string; distance: number; z: number; /** metres off the line */ offset: number }
 export interface TerrainProfile { from: P2; to: P2; length: number; step: number; samples: ProfileSample[]; crossings: ProfileCrossing[]; handles: ProfileHandle[]; zMin: number; zMax: number }
 export interface ProfileOptions { step?: number; tolerance?: number }
 
@@ -144,6 +144,11 @@ export function terrainProfile(house: House, line: P2[], opts: ProfileOptions = 
       if (o.d <= tol && !keep.some((s) => Math.abs(s - o.s) < 0.3)) handles.push({ id: l.uid, kind: 'contour', name: l.name, distance: r3(o.s), z: r3(grade + l.h), offset: r3(o.d) });
     }
   }
+  // a ramp's points near the line (#771): its level there, "<uid>#<point>"
+  for (const r of site.ramps ?? []) r.points.forEach((v, k) => {
+    const o = near(v);
+    if (o.d <= tol) handles.push({ id: `${r.uid}#${k}`, kind: 'ramp', name: `${r.name} · ${k + 1}`, distance: r3(o.s), z: r3(grade + (r.levels[k] ?? 0)), offset: r3(o.d) });
+  });
   handles.sort((a, b) => a.distance - b.distance);
 
   const ss = new Set<number>(extra);

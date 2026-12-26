@@ -23,6 +23,7 @@ import { floorArea, parseDraft, roomChanges, segmentProblem, type Draft } from '
 import { ERROR, OK, WARN } from './tool-overlay.ts';
 import * as THREE from 'three';
 import { t, tn } from './i18n.ts';
+import { railingMode } from './tool-switch.ts';
 
 type Grab =
   | { kind: 'end'; src: string; end: 'from' | 'to'; to: P; detach: boolean }
@@ -77,6 +78,7 @@ export class WallTool extends Tool {
 
   options(el: HTMLElement): void {
     const bar = optionBar(el);
+    railingMode(bar, 'walls', 'walls');      // #762: railings are a mode of Walls at a floor
     const type = this.block ? 'block' : this.outer ? 'outer' : 'inner';
     bar.chips({ id: 'wall-types', label: t('Wall type'), value: type, native: { id: 'wall-type', label: 'type' },
       options: [{ value: 'inner', label: t('Inner') }, { value: 'outer', label: t('Outer') },

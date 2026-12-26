@@ -26,7 +26,8 @@ test('every tool button has exactly one row in the sheet, and writes no key of i
   expect(tools.length).toBeGreaterThan(10);
   for (const tool of tools.filter((x) => !SITE.includes(x))) expect([tool, entryOf(tool).length]).toEqual([tool, 1]);
   expect(rail).not.toMatch(/class="k"|<kbd/);                                  // key-labels.ts writes them from the table
-  for (const s of SHORTCUTS.filter((x) => x.id.startsWith('tool:'))) expect(tools).toContain(s.id.slice(5));
+  const MODES = ['railings'];      // #762: a mode in the Walls and Fences & hedges options, no rail button of its own
+  for (const s of SHORTCUTS.filter((x) => x.id.startsWith('tool:') && !MODES.includes(x.id.slice(5)))) expect(tools).toContain(s.id.slice(5));
 });
 
 test('the table writes no platform of its own', () => {

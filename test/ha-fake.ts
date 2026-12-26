@@ -134,6 +134,9 @@ export interface FakeStudio {
   versions: Map<string, { at: string; revision: number | null; files: Map<string, Uint8Array> }>;
   active: { version: string; previous?: string; at: string } | null;
   draft: { text: string | null; revision: number };
+  /** the draft's neighbours' file (home_studio/studio/context, #761); `contextless`: an integration older than it */
+  context: string | null;
+  contextless?: boolean;
   /** the viewer version served at /home_studio_card/vendor/house-viewer.js; null: not served */
   viewer: string | null;
   /** 'fail': the next publishes answer 500 before switching (a failed store); null: normal */
@@ -153,7 +156,7 @@ const hex = async (b: Uint8Array) => new Bun.CryptoHasher('sha256').update(b).di
 
 export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[]; studio?: boolean; recorder?: FakeRecorder; todo?: Record<string, FakeTodo> } = {}): FakeHa {
   const received: any[] = [];
-  const studio: FakeStudio = { versions: new Map(), active: null, draft: { text: null, revision: 0 }, viewer: '1.8.0', fail: null, refuse: null, posts: [] };
+  const studio: FakeStudio = { versions: new Map(), active: null, draft: { text: null, revision: 0 }, context: null, viewer: '1.8.0', fail: null, refuse: null, posts: [] };
   let clock = 0;
   const studioVersions = async () => {
     const versions = [];
@@ -314,6 +317,22 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
             if (m.revision !== studio.draft.revision) return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'stale', message: 'The draft was saved elsewhere' } }));
             studio.draft = { text: m.text, revision: studio.draft.revision + 1 };
             return ok({ revision: studio.draft.revision, saved_at: 'x' });
+          case 'home_studio/studio/context': {
+            if (!o.studio || studio.contextless) return unknown();
+            const t = studio.context ?? (studio.active && studio.versions.get(studio.active.version)?.files.get('context.geojson'));
+            const text = typeof t === 'string' ? t : t ? new TextDecoder().decode(t) : null;
+            return void (text === null ? Promise.resolve(null) : hex(new TextEncoder().encode(text))).then((sha256) =>
+              ok({ text, sha256, size: text ? new TextEncoder().encode(text).length : 0, saved_at: null, source: studio.context !== null ? 'draft' : text !== null ? 'published' : 'none' }));
+          }
+          case 'home_studio/studio/context/save': {
+            if (!o.studio || studio.contextless) return unknown();
+            const t = m.text as string | null;
+            let good = t === null;
+            try { const v = t === null ? null : JSON.parse(t); good ||= v?.type === 'FeatureCollection' && Array.isArray(v.features); } catch { /* not JSON */ }
+            if (!good || (t && t.length > 2 * 1024 * 1024)) return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'invalid', message: 'context.geojson is not GeoJSON' } }));
+            studio.context = t;
+            return void (t === null ? Promise.resolve(null) : hex(new TextEncoder().encode(t))).then((sha256) => ok({ sha256, size: t ? t.length : 0, saved_at: 'x' }));
+          }
           case 'home_studio/studio/activate':
             if (!o.studio) return unknown();
             if (!studio.versions.has(m.version)) return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'not_found', message: `no version '${m.version}'` } }));

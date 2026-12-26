@@ -1,0 +1,33 @@
+# A driveway ramp down to a basement garage (#771): site.ramps with three points and a level per point, walls
+# beside it, a retaining wall with stations, a flat pad, imported contour lines and pavings and a rail along the
+# ramp. Used by test/browser/site-handedit.ts.
+house: Ramp house
+site:
+  grade: 0
+  plot: [-14, -12, 16, 14]
+  terrain:
+    corners: [-0.6, -0.4, 1.2, 1.4]
+    step: 0.5
+    lines:
+      - {name: Yard pad, points: [[-12, 6], [-6, 6], [-6, 11], [-12, 11]], h: 0.4, closed: true, flat: true}
+      - {points: [[-14, -6], [-4, -5.5], [16, -5]], h: 0, source: import}
+      - {points: [[-14, -1], [-4, -0.5], [16, 0]], h: 0.3, source: import}
+      - {points: [[-14, 4], [-4, 4.5], [16, 5]], h: 0.6, source: import}
+      - {points: [[-14, 9], [-4, 9.5], [16, 10]], h: 0.9, source: import}
+  features:
+    - {id: front-gravel, type: paving, name: Front gravel, points: [[-12, -11], [-3, -11], [-3, -8], [-12, -8]], material: gravel, pattern: gravel}
+    - {id: yard, type: paving, name: Yard, points: [[-12, 6], [-6, 6], [-6, 11], [-12, 11]], material: pavers, pattern: herringbone}
+    - {id: ramp-wall, type: wall, name: Ramp wall, points: [[-10, -3.2], [-2, -3.2], [0.5, -3.2]], material: concrete, retain: {upper: 0.3, lower: -1.6, stations: [{at: 0, upper: 0.1, lower: 0}, {at: 8, upper: 0.3, lower: -1.6}]}}
+    - {id: ramp-rail, type: rail, name: Ramp rail, points: [[-10, 1.4], [-2, 1.4]]}
+  ramps:
+    - {name: Driveway ramp, points: [[-10, -1], [-2, -1], [0.5, -1]], levels: [0, -1.6, -1.6], width: 3.6, walls: {height: 0.3, thickness: 0.2, material: concrete}}
+floors:
+  - id: main
+    z: 0
+    walls:
+      - {from: [0.5, -4], to: [9, -4], outer: true}
+      - {from: [9, -4], to: [9, 4], outer: true}
+      - {from: [9, 4], to: [0.5, 4], outer: true}
+      - {from: [0.5, 4], to: [0.5, -4], outer: true}
+    rooms:
+      - {key: living, name: Living room, rects: [[0.5, -4, 9, 4]], floor: wood_floor}

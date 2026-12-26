@@ -38,6 +38,8 @@ export class TerrainTool extends Tool {
   height = 0;
   /** Contour lines: draw a ring. */
   ring = false;
+  /** #771: a pad levels the ground where it is drawn (its height is the ground's there now); typing a height turns it off. */
+  padGround = true;
   /** The draft: points so far. */
   pts: P[] = [];
   private grab: Grab | null = null;
@@ -74,7 +76,7 @@ export class TerrainTool extends Tool {
     if (!this.pts.length) return null;
     if (this.mode === 'profile') return { step: t('Click where the profile ends.'), finish: false, cancel: true };
     const min = this.minPoints, what = this.mode === 'pad' ? t('Pad') : this.ring ? t('Ring') : t('Contour line');
-    return { step: tn(this.pts.length, '{what} at {height}: {n} point', '{what} at {height}: {n} points', { what, height: fmtH(this.height) }) + (this.pts.length < min ? t(', {min} needed.', { min }) : t('. Enter or double-click ends it.')), finish: this.pts.length >= min, cancel: true };
+    return { step: tn(this.pts.length, '{what} at {height}: {n} point', '{what} at {height}: {n} points', { what, height: this.mode === 'pad' && this.padGround ? t('the ground\'s height') : fmtH(this.height) }) + (this.pts.length < min ? t(', {min} needed.', { min }) : t('. Enter or double-click ends it.')), finish: this.pts.length >= min, cancel: true };
   }
 
   private get closed(): boolean { return this.mode === 'pad' || (this.mode === 'line' && this.ring); }
@@ -96,6 +98,11 @@ export class TerrainTool extends Tool {
       for (const b of el.querySelectorAll<HTMLButtonElement>('#terrain-mode button')) { b.classList.toggle('on', b.dataset.mode === this.mode); b.setAttribute('aria-pressed', String(b.dataset.mode === this.mode)); }
       kind.value = this.mode;
       el.querySelector<HTMLElement>('#terrain-ring-l')!.hidden = this.mode !== 'line';
+      // #771: a pad's height is empty, "ground", until one is typed: the pad levels the ground at its height there now
+      const ground = this.mode === 'pad' && this.padGround;
+      h.placeholder = this.mode === 'pad' ? t('ground') : '';
+      h.title = this.mode === 'pad' ? t('Empty: the pad levels the ground at its height there now (the mean over its outline). Type a height to use that instead.') : '';
+      h.value = ground ? '' : String(this.height);
       el.querySelector<HTMLElement>('#terrain-h-l')!.hidden = this.mode === 'sculpt' || this.mode === 'profile';
       this.offerLine();
       el.querySelector<HTMLElement>('#sculpt-options')!.hidden = this.mode !== 'sculpt';
@@ -112,8 +119,10 @@ export class TerrainTool extends Tool {
     ring.onchange = () => { this.ring = ring.checked; this.preview(); };
     h.onchange = () => {
       const v = parseFloat(h.value.replace(',', '.'));
-      if (!Number.isFinite(v)) { h.value = String(this.height); return; }
+      if (this.mode === 'pad' && !h.value.trim()) { this.padGround = true; this.preview(); return; }    // emptied: at the ground again
+      if (!Number.isFinite(v)) { h.value = this.mode === 'pad' && this.padGround ? '' : String(this.height); return; }
       this.height = r3(v);
+      if (this.mode === 'pad') this.padGround = false;
       // "click to place, then type the height": the point just placed takes it
       if (this.mode === 'point' && this.placed && this.ed.selection?.src === this.placed) this.run({ op: 'terrain.point.set', point: this.placed, h: this.height });
       this.preview();
@@ -344,6 +353,7 @@ export class TerrainTool extends Tool {
     const c: Record<string, unknown> = { op: 'terrain.line.add', points: this.pts.map((p) => [p[0], p[1]]), h: this.height };
     if (this.closed) c.closed = true;
     if (this.mode === 'pad') c.flat = true;
+    if (this.mode === 'pad' && this.padGround) { c.op = 'terrain.level'; delete c.h; delete c.closed; delete c.flat; }   // #771: at the ground's height there
     if (!this.run(c as EditCommand)) return;
     this.drop();
     this.selectSrc(`site.terrain.lines[${n}]`);
@@ -379,4 +389,14 @@ export class TerrainTool extends Tool {
 
 const fmtH = (h: number) => `${h > 0 ? '+' : ''}${showLength((Math.round(h * 100) / 100))}`;
 
-export function makeTerrainTool(ed: Editor): Record<string, Tool> { return { terrain: new TerrainTool(ed) }; }
+const made = new WeakMap<Editor, TerrainTool>();
+export function makeTerrainTool(ed: Editor): Record<string, Tool> { const tool = new TerrainTool(ed); made.set(ed, tool); return { terrain: tool }; }
+
+/** #771 "Level an area": the Terrain tool, drawing a pad at the ground's height (the Site level must be shown). */
+export function levelArea(ed: Editor): void {
+  const tool = made.get(ed);
+  if (!tool) return;
+  tool.padGround = true;
+  document.querySelector<HTMLButtonElement>('#tools [data-tool=terrain]')?.click();
+  document.querySelector<HTMLButtonElement>('#terrain-mode [data-mode=pad]')?.click();
+}

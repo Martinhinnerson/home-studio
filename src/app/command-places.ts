@@ -50,7 +50,7 @@ export type Home = keyof typeof HOMES;
 
 /** By command id, or by the part before its ':' (the whole id wins). */
 const PLACES: Record<string, [Kind, Home]> = {
-  tool: ['draw', 'tools'], 'place-devices': ['draw', 'devices'],
+  tool: ['draw', 'tools'], 'tool:railings': ['draw', 'tools'], 'place-devices': ['draw', 'devices'],
   view: ['go', 'views'], split: ['go', 'views'], render: ['go', 'views'], floor: ['go', 'floors'], roof: ['go', 'floors'], site: ['go', 'floors'],
   fit: ['go', 'display'], 'fit-house': ['go', 'display'], 'zoom-in': ['go', 'display'], 'zoom-out': ['go', 'display'], walk: ['go', 'display'],
   'camera-back': ['go', 'display'], 'camera-forward': ['go', 'display'], 'look-back': ['go', 'panel'], 'look-forward': ['go', 'panel'],
@@ -64,7 +64,7 @@ const PLACES: Record<string, [Kind, Home]> = {
   copy: ['selection', 'menu'], paste: ['selection', 'menu'], sel: ['selection', 'many'], 'copy-to': ['selection', 'many'], arrange: ['selection', 'arrange'],
   'whole-house': ['selection', 'menu'], 'show-all': ['selection', 'menu'], 'door-opens': ['selection', 'panel'],
   houses: ['house', 'plot'], 'try-house': ['house', 'plot'], 'make-house': ['house', 'plot'],
-  'ground-heights': ['house', 'plot'], 'suggest-retaining': ['house', 'plot'], plot: ['house', 'plot'], automations: ['house', 'render'],
+  'ground-heights': ['house', 'plot'], 'suggest-retaining': ['house', 'plot'], 'level-area': ['draw', 'tools'], 'level-here': ['selection', 'panel'], 'ramp-profile': ['selection', 'panel'], plot: ['house', 'plot'], automations: ['house', 'render'],
   'menu-alternatives': ['house', 'own'], 'menu-renovation': ['house', 'own'], 'menu-measure': ['house', 'own'], 'menu-wishes': ['house', 'own'], 'menu-assets': ['house', 'own'],
   measured: ['house', 'own'], 'place-on-map': ['house', 'own'], 'plot-ground': ['house', 'own'], 'usual-sizes': ['house', 'own'], 'house-language': ['house', 'own'],
   'menu-new': ['file', 'open'], open: ['file', 'open'], 'open-folder': ['file', 'open'], 'open-archive': ['file', 'open'], example: ['file', 'open'],

@@ -8,6 +8,7 @@ import type { House, SiteFeature } from '../core/spec.ts';
 import { itemFootprint, lawnPieces } from '../geom/site-features.ts';
 import { widthQuads } from '../geom/path-outline.ts';
 import { FEATURE_ORDER } from './plan-site.ts';
+import { rampOutline } from '../geom/outbuild.ts';
 
 type P = [number, number];
 
@@ -44,6 +45,8 @@ export function sitePick(house: House, p: P, tol: number): string | null {
     for (let k = 0; k < n; k++) d = Math.min(d, segDist(p, pts[k], pts[(k + 1) % pts.length]));
     add(f.uid, 0, Math.max(0, d - (f.width ?? 0) / 2));
   });
+  // a ramp (#771): its drive and walls, over the areas it cuts through
+  for (const r of house.site.ramps ?? []) add(r.uid, 2, polyDist(p, rampOutline(r) as P[]), 1e9);
   for (const it of house.site.outdoor) {
     if (!it.uid) continue;
     if (it.at && it.r !== undefined && !it.size && !it.rect) { add(it.uid, 1, Math.max(0, Math.hypot(p[0] - Number(it.at[0]), p[1] - Number(it.at[1])) - Number(it.r))); continue; }

@@ -110,6 +110,38 @@ try {
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(shots, 'roof-outside.png') });
 
+  // #749: on a phone the tool bar floats over the bottom of the view; framing the roof leaves it clear
+  const wall = (a: string, b: string) => `      - {from: ${a}, to: ${b}, outer: true, thickness: 0.25}`;
+  const walls = [wall('[0, 0]', '[5, 0]'), wall('[5, 0]', '[5, 14]'), wall('[5, 14]', '[0, 14]'), wall('[0, 14]', '[0, 0]')].join('\n');
+  const house = `house: Phone\nsite: {ground: false}\nfloors:\n  - id: ground\n    z: 0\n    walls:\n${walls}\n  - id: roof\n    name: Roof\n    kind: roof\n    roofs:\n      - {name: Main, type: gable, pitch: 35, overhang: 0.4}\n`;
+  const phone = await browser.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+  phone.on('pageerror', (e) => errors.push(e.message));
+  await phone.goto(server.url + '?example=workshop&view=plan');
+  await phone.waitForFunction(() => (window as any).studio?.ed.ready);
+  await phone.evaluate((t) => { const { ed } = (window as any).studio; ed.load(t, ed.source); }, house);
+  await phone.waitForFunction(() => (window as any).studio.ed.ready);
+  await phone.evaluate(() => (document.querySelector('#floors [data-roof]') as HTMLElement).click());
+  await phone.waitForFunction(() => (window as any).studio.vp.roof);
+  await phone.evaluate(() => (document.querySelector('#tools [data-tool=roof]') as HTMLElement).click());
+  await phone.waitForFunction(() => document.querySelector('#tools [data-tool=roof]')?.classList.contains('on'));
+  await phone.waitForTimeout(400);
+  await phone.evaluate(() => (window as any).studio.vp.frame());
+  await phone.waitForTimeout(300);
+  const clear = await phone.evaluate(() => {
+    const { vp } = (window as any).studio;
+    const box = vp.roofFocus?.() ?? vp.modelBox(true);
+    const v = vp.el.getBoundingClientRect(), bar = document.querySelector('#context-bar')!.getBoundingClientRect();
+    const ys: number[] = [], xs: number[] = [];
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      const [px, py] = vp.toScreen([x, y, z]);
+      xs.push(v.left + px); ys.push(v.top + py);
+    }
+    return { bar: { top: bar.top, bottom: bar.bottom }, view: { left: v.left, right: v.right, top: v.top }, top: Math.min(...ys), bottom: Math.max(...ys), left: Math.min(...xs), right: Math.max(...xs) };
+  });
+  assert(clear.bottom <= clear.bar.top, `the roof clears the tool bar: ${JSON.stringify(clear)}`);
+  assert(clear.top >= clear.view.top && clear.left >= clear.view.left - 1 && clear.right <= clear.view.right + 1, `the roof is in view: ${JSON.stringify(clear)}`);
+  await phone.screenshot({ path: join(shots, 'roof-phone.png') });
+
   assert.deepEqual(errors, []);
   console.log('roofs: ok');
 } finally {

@@ -888,24 +888,54 @@ export class Viewport {
   /** At the roof level: roof i stands on another building than the one on screen (#738). Seen, never taken. */
   otherRoof(i: number): boolean { return this.roof && otherBuildings(this.roofBuildings, this.roofBuilding, i); }
 
-  /** Fit a box (house coordinates), else the floor looked at (the whole house from outside). */
-  frame(focus?: THREE.Box3): void {
+  /** The pixels at the bottom and top of the view that floating bars cover on a phone-wide window (the tool bar:
+   *  #749). frame() fits the box into what is left. */
+  coverInsets(): { top: number; bottom: number } {
+    const out = { top: 0, bottom: 0 };
+    if (!this.el.clientWidth || this.el.clientWidth > 500) return out;   // a phone held upright: the bar spans the view
+    const v = this.el.getBoundingClientRect();
+    for (const e of this.el.querySelectorAll<HTMLElement>('#context-bar')) {
+      if (!e.checkVisibility()) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width < v.width * 0.5 || r.bottom <= v.top || r.top >= v.bottom) continue;
+      if (r.top + r.height / 2 > v.top + v.height / 2) out.bottom = Math.max(out.bottom, Math.min(v.bottom - r.top + 8, v.height * 0.6));
+      else out.top = Math.max(out.top, Math.min(r.bottom - v.top + 8, v.height * 0.6));
+    }
+    // inside one of several buildings the centred "Whole plot" button (#746) sits at the top; the roof level and the
+    // floors share a framing, and the button comes a frame after the floor, so the space is kept from the view itself
+    const inside = !this.site && (this.roof ? this.roofBuilding : this.floors[this.floor]?.building);
+    if (inside) {
+      const b = this.el.querySelector<HTMLElement>('#back-to-plot')?.getBoundingClientRect();
+      out.top = Math.max(out.top, b?.height ? b.bottom - v.top + 8 : 120);
+    }
+    return out;
+  }
+
+  /** Fit a box (house coordinates), else the floor looked at (the whole house from outside). `cover`: what bars cover,
+   *  by default coverInsets(); a caller that has made room for its own card already passes none. */
+  frame(focus?: THREE.Box3, cover = this.coverInsets()): void {
     focus ??= this.roof ? this.roofFocus?.() : undefined;
     const b = focus ?? this.modelBox(!this.site);
     const c = b.getCenter(new THREE.Vector3());
     const size = b.getSize(new THREE.Vector3());
-    const r = Math.max(size.x, size.y, 4);
     const target = new THREE.Vector3(c.x, this.floorZ(), -c.y);       // to world (y up)
     this.controls.target.copy(target);
+    const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1;
+    const free = Math.max(h - cover.top - cover.bottom, h * 0.3) / h;       // the share of the height left for the box
+    const lift = (cover.bottom - cover.top) / 2;                              // px the free area's middle sits above the view's
+    const r = Math.max(size.x, size.y, 4) / free;
     if (this.mode === 'plan') {
-      const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1;
-      const half = focus ? Math.max(size.y / 2, ((size.x / 2) * h) / w) * 1.1 + 0.15 : Math.max(size.y / 2, ((size.x / 2) * h) / w) * 1.22 + 1;
+      const fit = Math.max(size.y / 2, ((size.x / 2) * h * free) / w);
+      const half = (focus ? fit * 1.1 + 0.15 : fit * 1.22 + 1) / free;
+      target.z += (lift * 2 * half) / h;                                   // the view's middle goes below the box's
+      this.controls.target.copy(target);
       this.ortho.top = half; this.ortho.bottom = -half;
       this.ortho.zoom = 1;
       this.fitOrtho();
       this.ortho.position.set(target.x, target.y + 100, target.z);
     } else {
       const outside = this.site || this.roof;
+      const tanFull = Math.tan(THREE.MathUtils.degToRad(LOOK.fov / 2));
       this.persp.fov = LOOK.fov;
       this.persp.updateProjectionMatrix();
       if (outside) {
@@ -919,14 +949,22 @@ export class Viewport {
         const right = new THREE.Vector3().crossVectors(this.persp.up, back).normalize();
         const up = new THREE.Vector3().crossVectors(back, right);
         // Fit all eight corners, including their depth towards the camera.
-        const tan = Math.tan(THREE.MathUtils.degToRad(this.persp.fov / 2));
+        const tan = Math.tan(THREE.MathUtils.degToRad(this.persp.fov / 2)) * free;
+        const aspect = this.persp.aspect / free;
         let distance = 4;
         for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
           const p = new THREE.Vector3(x * size.x, y * height, z * size.y).multiplyScalar(0.5);
-          const span = Math.max(Math.abs(p.dot(right)) / this.persp.aspect, Math.abs(p.dot(up)));
+          const span = Math.max(Math.abs(p.dot(right)) / aspect, Math.abs(p.dot(up)));
           distance = Math.max(distance, p.dot(back) + 1.18 * span / tan);
         }
         this.persp.position.copy(this.controls.target).addScaledVector(back, distance);
+      }
+      if (lift) {                                                         // slide the view up the screen, off the bars
+        const forward = this.controls.target.clone().sub(this.persp.position);
+        const up = new THREE.Vector3().crossVectors(new THREE.Vector3().crossVectors(forward, this.persp.up), forward).normalize();
+        const shift = up.multiplyScalar(-(lift * 2 * tanFull * forward.length()) / h);
+        this.controls.target.add(shift);
+        this.persp.position.add(shift);
       }
     }
     this.controls.update();

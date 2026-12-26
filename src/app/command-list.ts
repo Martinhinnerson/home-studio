@@ -14,6 +14,7 @@ import type { Editor } from './editor.ts';
 import * as actions from './selection-actions.ts';
 import type { SelectionBar } from './selection-bar.ts';
 import { exitRoom } from './room-view.ts';
+import { attachedRailingOf, joinable, joinRailing, makeRailingEditable, selectedRailing, splitRailing } from './railing-actions.ts';
 import { floorAlignCommands } from './floor-align-ui.ts';
 import { floorActions } from './panel-floor-settings.ts';
 import { keyText, toggleHelp } from './shortcuts.ts';
@@ -25,6 +26,7 @@ import type { ShowRow } from './show-rows.ts';
 import { panelCommands, reveal } from './command-panels.ts';
 import { msg, t } from './i18n.ts';
 import { plotHouseCommands } from './plot-houses-commands.ts';
+import { siteHandCommands } from './site-handedit-commands.ts';
 
 export interface Command extends Searchable {
   id: string;
@@ -78,6 +80,10 @@ export const WORDS: Record<string, string> = {
   'tool:paths': 'paths roads|drive|gångar vägar|uppfart',
   'tool:areas': 'areas|lawn|deck|pond|ytor|gräsmatta|trädäck|damm',
   'tool:fences': 'fences hedges|gate|staket häckar|grind',
+  'railing-editable': 'make railing editable|free railing|edit deck railing|edit balcony railing|edit stair railing|stair railing|redigerbart räcke|ändra räcket|trappräcke',
+  'railing-split': 'split railing|cut railing|dela räcke',
+  'railing-join': 'join railings|merge railing|sammanfoga räcken',
+  'tool:railings': 'railings|railing|handrail|balustrade|guard rail|balcony railing|deck railing|räcke|räcken|ledstång|balkongräcke|trallräcke',
   'tool:building': 'building|add building house cottage garage shed outbuilding template|byggnad|lägg till byggnad hus stuga garage förråd mall|second house|another house|ett hus till|andra huset',
   'tool:planting': 'planting|trees shrubs|växter|plantera|träd buskar',
   'tool:parcel': 'property line|plot boundary parcel setback|tomtgräns|fastighet tomt avstånd till gräns',
@@ -87,6 +93,9 @@ export const WORDS: Record<string, string> = {
   'make-house': 'shed to house|convert shed into building|cottage|bod till hus|gör om till hus|gör boden till ett hus|förråd|stuga',
   'ground-heights': 'terrain import|elevation survey|contour lines|geotiff asc|importera terräng|höjddata|höjdkurvor|markhöjder',
   'suggest-retaining': 'suggest retaining walls|steep ground|slope|föreslå stödmurar|stödmur|brant mark|slänt',
+  'level-area': 'level an area|flatten|flat pad|level ground|jämna till|plana ut|planera mark|plan yta',
+  'level-here': 'level here|flatten|flat ground|level ground|jämna till här|plan mark',
+  'ramp-profile': 'ramp profile|ramp levels|driveway ramp|rampens profil|ramp|nedfart',
   'view:floor': '3d view|3d vy|tredimensionell',
   'view:plan': 'plan view|2d|planvy|ritning',
   render: 'render|preview dashboard|rendera|rendering|förhandsvisa|dashboard preview|simulate',
@@ -318,6 +327,8 @@ export function commandList(deps: CommandDeps): Command[] {
     });
   }
 
+  // #762: Railings is a mode of Walls and Fences & hedges, not a rail button of its own
+  add('tool:railings', t('Tools'), t('Railings'), () => (ed.alternative ? void ed.lookOnly() : deps.setTool('railings')), { key: key('tool:railings'), reason: noHouse });
   add('ground-heights', t('Tools'), t('Bring in heights from a file…'), () => bringInHeights(ed), { needs: { level: 'site' } });
   add('suggest-retaining', t('Tools'), t('Suggest retaining walls'), () => suggestRetaining(ed), {
     needs: { level: 'site' }, reason: hasTerrain(ed) ? '' : t('Only on the site, where there is terrain') });
@@ -401,6 +412,7 @@ export function commandList(deps: CommandDeps): Command[] {
     add(id, t('Panel'), t('Open the {name} tab', { name: name(b) }), () => { b.click(); b.focus(); }, { words: `${name(b)}|${WORDS[id]}|${WORDS.tab}`, reason: noHouse });
   }
   plotHouseCommands(ed, add);
+  siteHandCommands(ed, add);          // level an area, level here, a ramp's profile (#771)
   add('missing', t('House'), t('Lights without a Home Assistant link'), deps.showMissing, { reason: noHouse });
   add('automations', t('House'), t('Automation drafts'), deps.automations, { reason: noHouse });
   add('place-devices', t('House'), t('Place devices…'), () => {
@@ -458,6 +470,13 @@ export function commandList(deps: CommandDeps): Command[] {
       reason: noHouse || (item.name === 'box' ? '' : item.name === 'next' ? (item.on ? '' : off) : some || (item.on ? '' : off)),
     });
   }
+  // #762: railings: the selection's attached railing made one of its own; the selected railing split or joined
+  const attached = attachedRailingOf(ed, ed.selection), rail = selectedRailing(ed);
+  add('railing-editable', t('Selection'), t('Make railing editable'), () => attached && makeRailingEditable(ed, attached),
+    { reason: noHouse || (attached ? '' : t('Select a deck, terrace, balcony or stair with a railing first')) });
+  add('railing-split', t('Selection'), t('Split railing'), () => rail !== null && splitRailing(ed, rail), { reason: noHouse || (rail !== null ? '' : t('Select a railing first')) });
+  add('railing-join', t('Selection'), t('Join railing'), () => rail !== null && joinRailing(ed, rail),
+    { reason: noHouse || (rail === null ? t('Select a railing first') : joinable(ed, rail).length ? '' : t('No other railing ends where this one does')) });
   add('whole-house', t('Selection'), t('Show whole house'), () => { exitRoom(ed); }, { key: 'Esc', reason: noHouse || (ed.states.room ? '' : t('No room is isolated')) });
   add('show-all', t('Selection'), t('Show all'), () => actions.showAll(ed), { reason: noHouse || (ed.states.hidden ? '' : t('Nothing is hidden')) });
   add('unlock-all', t('Selection'), t('Unlock all'), () => actions.unlockAll(ed), { reason: noHouse || (ed.states.locked ? '' : t('Nothing is locked')) });

@@ -80,6 +80,7 @@ import { linkSection } from './panel-links.ts';
 import { flipDoor } from './door-flip.ts';
 import { exitRoom, isIsolated, isolateRoom } from './room-view.ts';
 import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
+import { attachedRailingOf, makeRailingEditable } from './railing-actions.ts';
 import { designsSection } from './designs-panel.ts';
 import { canBeHouse } from '../core/ops/from-shed.ts';
 import { housesSection, makeHouseOfShed } from './houses-panel.ts';
@@ -87,6 +88,7 @@ import { tryoutSection } from './tryout-panel.ts';
 import { plantingSections } from './panel-planting.ts';
 import { isPlantingPath } from './planting-logic.ts';
 import { terrainSections } from './panel-terrain.ts';
+import { isRampPath, rampSections } from './panel-ramp.ts';
 import { isTerrainPath } from './terrain-edit.ts';
 import { bayRoofCommand, docHouse, roofSection } from './tool-roof.ts';
 import { roofAt, roofRef } from '../core/roof-level.ts';
@@ -363,6 +365,17 @@ export class Panel {
       const kids = rows.filter(Boolean) as HTMLElement[];
       if (kids.length) this.el.append(inGroup(h('div', { class: 'sec' }, h('h4', {}, title), ...kids), groupOfTitle(title)));
     };
+    if (p[0] === 'floors' && p[2] === 'balconies' && p.length === 4) {
+      // #762: a balcony's railing as a railing of its own, to drag and split like walls; the balcony's keys still show
+      const from = attachedRailingOf(ed, s);
+      if (from) {
+        const b = btn(t('Make railing editable'), () => makeRailingEditable(ed, from));
+        b.dataset.makeEditable = '';
+        b.title = t('Turn this railing into railings of their own at the same place and height, to drag, split and change like walls (one undo step)');
+        add(t('Railing'), b);
+      }
+      return false;
+    }
     if (isPointSelection(s)) {      // a socket or switch, and the circuits (#435)
       this.el.append(pointSection(ed, s));
       const circuits = circuitsSection(ed);
@@ -515,6 +528,10 @@ export class Panel {
     if (isTerrainPath(p)) {
       // a spot height, contour line or pad (site.terrain): panel-terrain.ts
       return terrainSections({ ed, add, row: (l, ...c) => this.row(l, ...c), num: (...a) => this.num(...a), text: (...a) => this.text(...a),
+        mat: (...a) => this.mat(...a), seg: (...a) => this.seg(...a), set: (...a) => this.set(...a) }, s, v);
+    }
+    if (isRampPath(p)) {                     // a ramp (#771): panel-ramp.ts
+      return rampSections({ ed, add, row: (l, ...c) => this.row(l, ...c), num: (...a) => this.num(...a), text: (...a) => this.text(...a),
         mat: (...a) => this.mat(...a), seg: (...a) => this.seg(...a), set: (...a) => this.set(...a) }, s, v);
     }
     if (isPlantingPath(p)) {                 // a planting (#448): panel-planting.ts

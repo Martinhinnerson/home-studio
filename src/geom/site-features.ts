@@ -230,8 +230,29 @@ export function onDeck(house: House | undefined, floorZ: number, at: readonly nu
   });
 }
 
+/** The deck or terrace a railing stands on (#762), when it names one. */
+export function railingDeck(house: House, f: SiteFeature): SiteFeature | null {
+  if (f.type !== 'railing' || !f.on) return null;
+  return (house.site.features ?? []).find((x) => x.uid === f.on && (x.type === 'deck' || x.type === 'terrace')) ?? null;
+}
+
+/** A deck's or terrace's top as built: on a sloped ground (#155) over the highest ground under it, unless held at a floor's level. */
+export function deckTop(house: House, d: SiteFeature): number {
+  const grid = !d.level ? groundGrid(house) : null;
+  return grid ? highestUnder(grid, ccw(shapeOf(d))) + d.z + (d.height ?? 0) : levels(d, house).top;
+}
+
+/** The floor a feature belongs to (a deck or terrace, a railing with `level`, or a railing on such a deck), or undefined. */
+export function heldAt(house: House, f: SiteFeature): string | undefined {
+  if (f.type === 'deck' || f.type === 'terrace') return f.level ?? undefined;
+  if (f.type === 'railing') return f.level ?? railingDeck(house, f)?.level ?? undefined;
+  return undefined;
+}
+
 export function levels(f: SiteFeature, house: House): { base: number; top: number } {
   const g = house.site.grade;
+  const deck = railingDeck(house, f);
+  if (deck) { const b = deckTop(house, deck) + f.z; return { base: b, top: b + (f.height ?? 0) }; }
   const fz = (id: string) => house.floors.find((x) => x.id === id)?.z ?? g;
   if (f.type === 'deck' || f.type === 'terrace') {
     if (f.level) return { base: g, top: fz(f.level) + f.z };
@@ -393,6 +414,7 @@ export function buildFeatures(house: House, mats: Materials): SceneNode[] {
   const out: SceneNode[] = [];
   const order = new Map<string, number>();
   for (const f of house.site.features ?? []) {
+    if (f.type === 'railing' && f.stair) continue;   // a railing on a stair is its floor's, cut like the stair (#764, geom/floor.ts)
     const k = order.get(f.type) ?? 0;
     order.set(f.type, k + 1);
     out.push(...buildFeature(house, f, mats, k));
@@ -414,9 +436,9 @@ function overRoom(house: House, outline: P[], top: number): boolean {
   return false;
 }
 
-function extrasOf(f: SiteFeature): Record<string, unknown> {
-  const held = (f.type === 'deck' || f.type === 'terrace') && f.level;
-  const x: Record<string, unknown> = { role: held ? 'deck' : 'ground_item', ...(held ? { level: f.level } : {}), src: f.src, uid: f.uid, feature: f.type };
+function extrasOf(house: House, f: SiteFeature): Record<string, unknown> {
+  const held = heldAt(house, f);
+  const x: Record<string, unknown> = { role: held ? 'deck' : 'ground_item', ...(held ? { level: held } : {}), src: f.src, uid: f.uid, feature: f.type };
   if (f.entity) { x.entity_id = f.entity; x.kind = f.kind ?? 'running'; }
   else if (f.kind) x.kind = f.kind;
   if (f.alert !== undefined) x.alert = f.alert;
@@ -436,10 +458,10 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
   // on a sloped ground (#155): a deck's top is flat over the highest ground under it, a pond's water level with
   // the lowest ground round it, and fences rake along the ground (features held at a floor's level keep theirs)
   const grid = groundGrid(house), G = house.site.grade;
-  const ground = grid && !f.level ? grid : null;
+  const ground = grid && !f.level && !(f.type === 'railing' && f.on) ? grid : null;
   if (ground && (f.type === 'deck' || f.type === 'terrace')) { base = highestUnder(ground, ccw(line)) + f.z; top = base + h; }
   if (ground && f.type === 'water') base = lowestOnOutline(ground, footprint(f)[0]) + f.z;
-  const rake = ground && (f.type === 'fence' || f.type === 'rail') ? raker(ground, f, G) : undefined;
+  const rake = ground && (f.type === 'fence' || f.type === 'rail' || f.type === 'railing') ? raker(ground, f, G) : undefined;
   const gateLift = ground ? (p: P) => groundAt(ground, p[0], p[1]) - G : undefined;
   switch (f.type) {
     case 'path': case 'road': case 'driveway':
@@ -493,6 +515,7 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       break;
     }
     case 'fence': fence(mesh, f, base, m, mats, rake); break;
+    case 'railing': freeRailing(mesh, f, base, m, mats, rake); break;
     case 'rail': {
       for (const p of fencePosts(f)) { const d = rake?.at(p) ?? 0; post(mesh, p, dirNear(line, f.closed, p), 0.04, base + d, base + d + h - 0.02, m); }
       for (const run0 of runsOf(f)) {
@@ -559,7 +582,7 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
     const c: V3 = [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2, base];
     const body = new Mesh();
     body.add(mesh, [-c[0], -c[1], -c[2]]);
-    nodes.push({ name: f.name, mesh: body, loc: c, extras: extrasOf(f) });
+    nodes.push({ name: f.name, mesh: body, loc: c, extras: extrasOf(house, f) });
   }
   if (f.gates?.length) nodes.push(...gateNodes(f, base, mats, gateLift));
   return nodes;
@@ -670,6 +693,91 @@ function fence(mesh: Mesh, f: SiteFeature, base: number, m: Material, mats: Mate
       sweep(mesh, run, loop, rectProfile(-0.035, 0.035, base + h - 0.05, base + h), m);
     }
   }
+}
+
+/** A railing of its own (#762): the fence styles (or posts and a handrail, `rail`) along its line, on `base`;
+ *  `handrail` adds a round rail on top. */
+function freeRailing(mesh: Mesh, f: SiteFeature, base: number, m: Material, mats: Materials, rake?: Rake): void {
+  const h = f.height ?? 1, line = shapeOf(f), loop = f.closed && !f.gates?.length;
+  if (f.style === 'rail') {
+    for (const p of fencePosts(f)) { const d = rake?.at(p) ?? 0; post(mesh, p, dirNear(line, f.closed, p), 0.05, base + d - 0.02, base + d + h - 0.02, m); }
+    for (const run0 of runsOf(f)) {
+      const r = rake?.run(run0), run = r?.line ?? run0;
+      sweep(mesh, run, loop, rectProfile(-0.025, 0.025, base + h - 0.04, base + h), m, undefined, true, r?.dz);
+      for (const z of [h * 0.35, h * 0.65]) sweep(mesh, run, loop, rectProfile(-0.012, 0.012, base + z - 0.012, base + z + 0.012), m, undefined, true, r?.dz);
+    }
+  } else fence(mesh, f, base, m, mats, rake);
+  if (f.handrail) {
+    // an octagon about 5 cm across, just over the top
+    const r = 0.025, c = base + h + 0.05 + r, prof: [number, number][] = [];
+    for (let k = 0; k < 8; k++) { const a = ((k + 0.5) * Math.PI) / 4; prof.push([r * Math.cos(a), c + r * Math.sin(a)]); }
+    for (const run0 of runsOf(f)) { const rr = rake?.run(run0); sweep(mesh, rr?.line ?? run0, loop, prof, m, undefined, true, rr?.dz); }
+  }
+}
+
+/** A railing that follows a stair (#764): the fence styles along `pts` (x, y and the base under each point, in the
+ *  floor's coordinates), raked from point to point like a fence on a slope; `handrail` is the caller's. */
+export function slopedRailing(mesh: Mesh, r: SiteFeature, pts: V3[], mats: Materials): void {
+  const line: P[] = pts.map((p) => [p[0], p[1]]);
+  const acc = [0];
+  for (let i = 1; i < line.length; i++) acc.push(acc[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+  const zAt = (s: number): number => {
+    if (s <= 0) return pts[0][2];
+    for (let i = 1; i < pts.length; i++) {
+      if (s <= acc[i] + 1e-9) { const L = acc[i] - acc[i - 1]; return L < 1e-12 ? pts[i][2] : pts[i - 1][2] + ((pts[i][2] - pts[i - 1][2]) * (s - acc[i - 1])) / L; }
+    }
+    return pts[pts.length - 1][2];
+  };
+  const sOf = (p: P): number => {
+    let best = 0, bd = Infinity;
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], b = line[i], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+      const t = l2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+      const d = Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1]);
+      if (d < bd - 1e-9) { bd = d; best = acc[i - 1] + t * Math.sqrt(l2); }
+    }
+    return best;
+  };
+  const rake: Rake = {
+    at: (p) => zAt(sOf(p)),
+    run(run) {
+      const s0 = sOf(run[0]);
+      return { line: run, dz: run.map((p) => zAt(sOf(p))), along: (s: number) => zAt(s0 + s) };
+    },
+  };
+  const f = { ...r, points: line, closed: false, radius: 0, gates: undefined, handrail: false } as SiteFeature;
+  freeRailing(mesh, f, 0, mats.get(r.material), mats, rake);
+}
+
+/** A mesh cut in two at height H (#764): the triangles below it and those above, each one crossing it clipped. */
+export function splitAt(mesh: Mesh, H: number): { low: Mesh; up: Mesh } {
+  const low = new Mesh(), up = new Mesh();
+  const clip = (poly: V3[], keepBelow: boolean): V3[] => {
+    const out: V3[] = [];
+    const inside = (p: V3) => (keepBelow ? p[2] <= H + 1e-9 : p[2] >= H - 1e-9);
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      if (inside(a)) out.push(a);
+      if (inside(a) !== inside(b)) {
+        const t = (H - a[2]) / (b[2] - a[2]);
+        out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, H]);
+      }
+    }
+    return out;
+  };
+  for (const [m, g] of mesh.groups) {
+    for (let i = 0; i < g.pos.length; i += 9) {
+      const tri: V3[] = [[g.pos[i], g.pos[i + 1], g.pos[i + 2]], [g.pos[i + 3], g.pos[i + 4], g.pos[i + 5]], [g.pos[i + 6], g.pos[i + 7], g.pos[i + 8]]];
+      const n: V3 = [g.nrm[i], g.nrm[i + 1], g.nrm[i + 2]];
+      const zs = tri.map((p) => p[2]);
+      if (Math.max(...zs) <= H + 1e-9) { low.tri(tri[0], tri[1], tri[2], m, [n, n, n]); continue; }
+      if (Math.min(...zs) >= H - 1e-9) { up.tri(tri[0], tri[1], tri[2], m, [n, n, n]); continue; }
+      for (const [poly, into] of [[clip(tri, true), low], [clip(tri, false), up]] as const) {
+        for (let k = 1; k + 1 < poly.length; k++) into.tri(poly[0], poly[k], poly[k + 1], m, [n, n, n]);
+      }
+    }
+  }
+  return { low, up };
 }
 
 /** One railing run (a balcony's side) built with the fence styles, standing on `base`. */

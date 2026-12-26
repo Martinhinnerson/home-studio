@@ -3591,9 +3591,9 @@
    "type": "object",
    "description": "a garden feature: a line (points and width: path, road, driveway, kerb, edging, fence, hedge, wall, rail) or an area (a polygon: lawn, paving, deck, bed, water, terrace, pool). Which keys a type takes is checked when the house is read.",
    "required": [
-    "type",
-    "points"
+    "type"
    ],
+   "anyOf": [{"required": ["points"]}, {"required": ["stair"]}],
    "additionalProperties": false,
    "properties": {
     "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
@@ -3610,6 +3610,7 @@
       "hedge",
       "wall",
       "rail",
+      "railing",
       "lawn",
       "paving",
       "deck",
@@ -3681,9 +3682,35 @@
       "board",
       "panel",
       "mesh",
-      "glass"
+      "glass",
+      "bars",
+      "rail"
      ],
-     "description": "a fence"
+     "description": "a fence (picket, board, panel, mesh, glass); a railing (those, bars or rail; default bars)"
+    },
+    "handrail": {
+     "type": "boolean",
+     "description": "a railing (#762): a round handrail on top"
+    },
+    "on": {
+     "type": "string",
+     "description": "a railing (#762): the uid of the deck or terrace it stands on (its base is that top, plus z)"
+    },
+    "stair": {
+     "type": "string",
+     "description": "a railing (#764): the stair it follows (its id, or its place \"ground.stairs[0]\"); it takes its line and heights from the flight, so it has no points"
+    },
+    "side": {
+     "enum": ["left", "right"],
+     "description": "a railing on a stair: which side, as you walk up (default right)"
+    },
+    "from": {
+     "type": "number", "minimum": 0, "maximum": 1,
+     "description": "a railing on a stair: where it starts along the stair's railing line, a fraction of its length (default 0)"
+    },
+    "to": {
+     "type": "number", "minimum": 0, "maximum": 1,
+     "description": "a railing on a stair: where it ends, a fraction of the line's length (default 1)"
     },
     "centre": {
      "enum": [
@@ -3696,7 +3723,7 @@
     "spacing": {
      "type": "number",
      "minimum": 0.3,
-     "description": "a fence or rail: the most between posts"
+     "description": "a fence, rail or railing: the most between posts"
     },
     "gates": {
      "type": "array",

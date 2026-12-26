@@ -29,6 +29,8 @@ import { doorLeaf, lookupStyle, type StyleBox, transomBoxes, windowBoxes, type D
 import { ROOM_FLOOR } from '../core/normalize.ts';
 import { bar, minusRects } from './roof-faces.ts';
 import { stairLayout } from './stair-layout.ts';
+import { railStops, STAIR_RAIL_HEIGHT, type RunPart } from './stair-railing.ts';
+import { slopedRailing, splitAt } from './site-features.ts';
 import { minusWells, onRoomFloor, railLine } from './stairwell.ts';
 import { baseSlabRects } from './base-slab.ts';
 import { butted } from './butt.ts';
@@ -129,64 +131,6 @@ export function buildFloor(floor: Floor, house: House, mats: Materials, opts: Fl
 }
 
 type Rect4 = [number, number, number, number];
-/** A stair's parts in the order walked: flights (their direction) and landings, each with its treads (rect, top z). */
-interface RunPart { flight: boolean; dir: V2 | null; treads: { rect: Rect4; z: number }[] }
-
-/** The way round a landing's edge (the rectangle R inset by the rail) from P to Q, both on it: the
- *  shorter way that does not cross where a flight leaves or enters the landing (rects: the flights'
- *  treads); posts at the corners and at most 1.2 m apart. */
-function landingRoute(P: V2, Q: V2, R: number[], rects: Rect4[]): V2[] {
-  const [x0, y0, x1, y1] = R;
-  const corners: V2[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-  const W = x1 - x0, Hh = y1 - y0, per = 2 * (W + Hh);
-  // distance along the perimeter, from the first corner
-  const at = (p: V2): number => {
-    const e = 1e-6;
-    if (Math.abs(p[1] - y0) < e) return p[0] - x0;
-    if (Math.abs(p[0] - x1) < e) return W + (p[1] - y0);
-    if (Math.abs(p[1] - y1) < e) return W + Hh + (x1 - p[0]);
-    return 2 * W + Hh + (y1 - p[1]);
-  };
-  const from = (d: number): V2 => {
-    d = ((d % per) + per) % per;
-    if (d <= W) return [x0 + d, y0];
-    if (d <= W + Hh) return [x1, y0 + d - W];
-    if (d <= 2 * W + Hh) return [x1 - (d - W - Hh), y1];
-    return [x0, y1 - (d - 2 * W - Hh)];
-  };
-  const dp = at(P), dq = at(Q);
-  const fwd = (((dq - dp) % per) + per) % per;
-  const open = (p: V2) => rects.some(([a, b, c, d]) => p[0] > a - 0.045 && p[0] < c + 0.045 && p[1] > b - 0.045 && p[1] < d + 0.045);
-  const walk = (len: number, dir: 1 | -1): { pts: V2[]; ok: boolean } => {
-    const pts: V2[] = [P];
-    let ok = true;
-    const n = Math.max(1, Math.ceil(len / 0.05));
-    for (let k = 1; k < n; k++) {
-      const d = k * (len / n);
-      if (d > 0.12 && len - d > 0.12 && open(from(dp + dir * d))) ok = false;
-    }
-    for (const c of corners) {
-      const d = ((((at(c) - dp) * dir) % per) + per) % per;
-      if (d > 1e-6 && d < len - 1e-6) pts.push(c);
-    }
-    pts.sort((a, b) => ((((at(a) - dp) * dir) % per) + per) % per - ((((at(b) - dp) * dir) % per) + per) % per || 0);
-    pts[0] = P;
-    pts.push(Q);
-    return { pts, ok };
-  };
-  const a = walk(fwd, 1), c = walk(per - fwd, -1);
-  const pick = a.ok === c.ok ? (fwd <= per - fwd ? a : c) : a.ok ? a : c;
-  // at most 1.2 m between posts
-  const out: V2[] = [];
-  for (let j = 0; j < pick.pts.length; j++) {
-    if (j) {
-      const p = pick.pts[j - 1], q = pick.pts[j], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 1.2);
-      for (let k = 1; k < n; k++) out.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]);
-    }
-    out.push(pick.pts[j]);
-  }
-  return out;
-}
 
 /** A wall's finish bands for the exports (building.json, twin.json): per face, copied, empty ones left out. */
 function bandsOut(w: { bands?: Partial<Record<string, FinishBand[]>> }): Pick<BimWall, 'bands'> {
@@ -225,6 +169,7 @@ class FloorBuilder {
     this.buildCeiling();
     this.rooms();
     this.stairs();
+    this.boundRailings();
     this.balconies();
     this.blocks();
     this.wells();
@@ -1326,41 +1271,9 @@ class FloorBuilder {
     const m = this.M.get(st.railing_material ?? 'steel');
     const b = new Part(`Stairs ${i + 1} railing`, `${this.key}.stairs[${i}]`);
     const cut = new Cut(b, new Part(`Stairs ${i + 1} railing upper`, `${this.key}.stairs[${i}]`), this.H);
-    const H = 0.9, IN = 0.04, PW = 0.02;
+    const H = STAIR_RAIL_HEIGHT, PW = 0.02;
     for (const sd of side === 'both' ? (['left', 'right'] as const) : [side]) {
-      const pts: V3[] = [];                              // posts' places and their rail heights, in order
-      const add = (p: V3) => {
-        const q = pts[pts.length - 1];
-        if (!q || Math.hypot(q[0] - p[0], q[1] - p[1]) > 1e-4 || Math.abs(q[2] - p[2]) > 1e-4) pts.push(p);
-      };
-      const flightPts = (f: RunPart): V3[] => {
-        const D = f.dir!, n: V2 = sd === 'left' ? [-D[1], D[0]] : [D[1], -D[0]];
-        return f.treads.map((t) => {
-          const [x0, y0, x1, y1] = t.rect;
-          const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-          const half = Math.abs(n[0]) > 0.5 ? (x1 - x0) / 2 : (y1 - y0) / 2;
-          return [cx + n[0] * (half - IN), cy + n[1] * (half - IN), t.z + H] as V3;
-        });
-      };
-      const keep = (p: V3[]) => p.filter((q, j) => j === 0 || j === p.length - 1 || j % 3 === 0);
-      layout.forEach((part, k) => {
-        if (part.flight) {
-          const f = flightPts(part);
-          for (const q of keep(f)) add([q[0], q[1], q[2]]);
-          return;
-        }
-        // a landing: from the end of the flight before to the start of the one after, round its edge
-        const before = layout[k - 1], after = layout[k + 1];
-        if (!before?.flight || !after?.flight) return;
-        const P = pts[pts.length - 1];
-        const Q = flightPts(after)[0];
-        const [lx0, ly0, lx1, ly1] = part.treads[0].rect;
-        const z = part.treads[0].z + H;
-        const R = [lx0 + IN, ly0 + IN, lx1 - IN, ly1 - IN];
-        const clamp = (p: V2): V2 => [Math.min(Math.max(p[0], R[0]), R[2]), Math.min(Math.max(p[1], R[1]), R[3])];
-        const route = landingRoute(clamp([P[0], P[1]]), clamp([Q[0], Q[1]]), R, [before, after].map((f) => f.treads.map((t) => t.rect)).flat());
-        for (const q of route) add([q[0], q[1], z]);
-      });
+      const pts = railStops(layout, sd).map(([x, y, z]) => [x, y, z + H] as V3);
       // posts, and a handrail through their tops (a bar a 5 cm square)
       for (const [x, y, z] of pts) {
         const base = z - H;
@@ -1370,6 +1283,38 @@ class FloorBuilder {
     }
     if (!b.size && !cut.up.size) return;
     this.doneCut(cut);
+  }
+
+  /** The railings of their own bound to this floor's stairs (#764, site.features type railing with `stair`): they
+   *  follow the flight (normalize gives each its line and the tread's top under each point, `zs`) and are cut at
+   *  the floor view's height like the stair's own railing. Style `rail` is the stair's look (posts on the treads
+   *  and a handrail, and two thin rails); the other styles are the fence builder's, raked along the slope. */
+  boundRailings(): void {
+    for (const r of this.s.railings ?? []) {
+      if (!r.stair || !r.zs || r.points.length < 2) continue;
+      const m = this.M.get(r.material);
+      const low = new Part(r.name, r.src), up = new Part(`${r.name} upper`, r.src);
+      const cut = new Cut(low, up, this.H);
+      const H = r.height ?? STAIR_RAIL_HEIGHT, PW = 0.02;
+      const pts = r.points.map((p, k) => [p[0], p[1], r.zs![k]! + r.z] as V3);
+      if (r.style === 'rail') {
+        for (const [x, y, z] of pts) cut.box(x - PW, y - PW, x + PW, y + PW, z, z + H, m);
+        for (const [dz, rad] of [[H, 0.03], [H * 0.65, 0.012], [H * 0.35, 0.012]] as const) {
+          for (let j = 0; j + 1 < pts.length; j++) cut.bar([pts[j][0], pts[j][1], pts[j][2] + dz], [pts[j + 1][0], pts[j + 1][1], pts[j + 1][2] + dz], rad, m);
+        }
+      } else {
+        const mesh = new Mesh();
+        slopedRailing(mesh, r, pts, this.M);
+        const parts = splitAt(mesh, this.H);
+        low.mesh = parts.low; up.mesh = parts.up;
+      }
+      if (r.handrail && r.style !== 'rail') {
+        for (let j = 0; j + 1 < pts.length; j++) cut.bar([pts[j][0], pts[j][1], pts[j][2] + H + 0.075], [pts[j + 1][0], pts[j + 1][1], pts[j + 1][2] + H + 0.075], 0.025, m);
+      }
+      const split = !up.mesh.empty;
+      this.done(low, { role: 'stairs', uid: r.uid, feature: 'railing', stair: r.stair, ...(split ? { stair_cut: this.H } : {}) });
+      if (split) this.done(up, { upper: UPPER_FADES, role: 'stairs', uid: r.uid, feature: 'railing', stair: r.stair });
+    }
   }
 
   /** A stair in flights and landings (geom/stair-layout.ts): from z (above the floor) up `rise` in

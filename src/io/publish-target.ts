@@ -129,6 +129,8 @@ export interface HaVersion { version: string; at: string | null; revision: numbe
 export interface HaVersions { active: string | null; previous: string | null; versions: HaVersion[] }
 export interface HaPointer { version: string; previous?: string; at: string; pruned?: string[] }
 export interface HaDraftInfo { text: string | null; revision: number; saved_at?: string | null; source: 'draft' | 'published' | 'none' }
+/** The neighbours' file kept with the draft (site.context, #761): the integration's home_studio/studio/context. */
+export interface HaContextInfo { text: string | null; sha256: string | null; size: number; saved_at?: string | null; source: 'draft' | 'published' | 'none' }
 
 export class HaTargetError extends Error {
   constructor(message: string, readonly status?: number) { super(message); }
@@ -152,6 +154,10 @@ export class HaTarget {
   draft(): Promise<HaDraftInfo> { return this.ws((c) => c.studioRequest('home_studio/studio/draft')); }
   /** Saves the Studio draft (what the panel's Save does) over `revision`; a stale one is refused (HaError haCode 'stale'). Never publishes. */
   saveDraft(text: string, revision: number): Promise<{ revision: number; saved_at: string | null }> { return this.ws((c) => c.studioRequest('home_studio/studio/save', { text, revision })); }
+  /** The GeoJSON that the draft's site.context names (#761), kept by the integration under its own fixed name. */
+  context(): Promise<HaContextInfo> { return this.ws((c) => c.studioRequest('home_studio/studio/context')); }
+  /** Stores (null: removes) the draft's neighbours' file; refused (haCode 'invalid' or 'too_large') unless it is GeoJSON under 2 MB. */
+  saveContext(text: string | null): Promise<{ sha256: string | null; size: number; saved_at: string | null }> { return this.ws((c) => c.studioRequest('home_studio/studio/context/save', { text })); }
   states(): Promise<{ entity_id: string; state: string }[]> { return this.ws((c) => c.states()); }
 
   /** POST /api/home_studio/publish: stored, checked and switched by the integration; a failure keeps the active one. */

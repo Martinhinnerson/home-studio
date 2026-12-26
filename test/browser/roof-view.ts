@@ -132,11 +132,11 @@ try {
     await view('floor'); await shows('shed', 'chosen by name, then 3D');
 
     // the other building's roof: dimmed in the plan, and a click on it takes nothing
-    const click = async (x: number, y: number) => {
-      const [u, v] = await p.evaluate(([x, y]) => {
-        const { vp } = (window as any).studio, r = vp.el.getBoundingClientRect(), s = (vp.camera.updateMatrixWorld(), vp.toScreen([x, y, vp.floorZ()]));   // a new framing is drawn a frame later
+    const click = async (x: number, y: number, up = 0) => {
+      const [u, v] = await p.evaluate(([x, y, up]) => {
+        const { vp } = (window as any).studio, r = vp.el.getBoundingClientRect(), s = (vp.camera.updateMatrixWorld(), vp.toScreen([x, y, vp.floorZ() + up]));   // a new framing is drawn a frame later
         return [r.left + s[0], r.top + s[1]];
-      }, [x, y]);
+      }, [x, y, up]);
       const hit = await p.evaluate(([u, v]) => { const e = document.elementFromPoint(u!, v!); return (window as any).studio.vp.el.contains(e) ? '' : `${e?.tagName} ${e?.id}`; }, [u, v]);
       assert.equal(hit, '', `${what}: the point ${x}, ${y} is covered on screen`);
       await p.mouse.click(u!, v!);
@@ -168,7 +168,7 @@ try {
     // its own roof is taken, in 3D too (a turned building's was not)
     await list('Shed', 'roof'); await at('roof:Shed');
     await view('floor'); await shows('shed', 'own roof in 3D');
-    await click(21, 1);
+    await click(21, 1, 1.5);   // up on the roof: the framing is not a ground-level view
     assert.equal(await selected(), 'roof.roofs[1]', `${what}: the shed's own roof is taken in 3D`);
     await view('plan');
 

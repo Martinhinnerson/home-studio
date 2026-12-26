@@ -120,8 +120,7 @@ try {
     .map((li) => ({ value: li.dataset.value!, current: li.classList.contains('current'), swatch: !!li.querySelector('.swatch') })));
   const pickIn = async (ref: Record<string, string>, label: string, was: string, value: () => Promise<string | undefined>) => {
     await page.evaluate((ref) => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom(ref)); }, ref);
-    // a ramp has no sections of its own: its material is among the file keys
-    const input = ref.src === 'site.ramps[0]' ? page.locator('#properties .adv input[role=combobox]') : material(label);
+    const input = material(label);
     await input.click();
     const all = await listed(input);
     assert.ok(all.length > 20, `${label}: the whole library, not only "${was}" (${all.length})`);
@@ -158,7 +157,7 @@ try {
   assert.equal(await patioLook('asphalt'), 0, 'no Pattern for asphalt');
   assert.equal((await raw()).site.features[0].pattern, 'herringbone', 'the pattern is kept');
   assert.equal(await patioLook('pavers'), 1, 'Pattern for pavers');
-  await pickIn({ src: 'site.ramps[0]' }, 'Material', 'concrete', async () => (await raw()).site.ramps[0].material);
+  await pickIn({ src: 'site.ramps[0]' }, 'Surface', 'concrete', async () => (await raw()).site.ramps[0].material);
   // the option bar's and Paint's fields too
   for (const [tool, id] of [['rooms', '#room-floor'], ['paint', '#paint-mat']] as const) {
     await page.click(`#tools [data-tool=${tool}]`);

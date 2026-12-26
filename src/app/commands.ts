@@ -21,6 +21,7 @@ import { DIMENSION_EDIT_ROW, dimensionEdit } from '../core/ops/dimension-edit.ts
 import * as blockOps from '../core/ops/block.ts';
 import * as voidOps from '../core/ops/void.ts';
 import * as gardenOps from '../core/ops/garden.ts';
+import * as railingOps from '../core/ops/railing.ts';
 import * as plantingOps from '../core/ops/planting.ts';
 import * as wellOps from '../core/ops/stairwell.ts';
 import * as underlayOps from '../core/ops/underlay.ts';
@@ -134,6 +135,7 @@ export type EditCommand = Base & (
   | { op: 'hidden.add' | 'hidden.set' | 'hidden.delete'; [field: string]: unknown }
   | sheetOps.SheetCommand
   | { op: 'feature.add' | 'feature.set' | 'feature.push' | 'feature.delete' | 'gate.add' | 'gate.set' | 'gate.delete' | 'ground.add'; feature?: string; gate?: string; [field: string]: unknown }
+  | { op: 'railing.add' | 'railing.set' | 'railing.delete' | 'railing.split' | 'railing.cut' | 'railing.join' | 'railing.point' | 'railing.free'; railing?: string; [field: string]: unknown }
   | { op: 'roof.add' | 'roof.set'; roof?: string; [field: string]: unknown }
   | { op: 'roof.delete'; roof: string }
   | { op: 'roof.level'; id?: string }
@@ -155,7 +157,7 @@ export type EditCommand = Base & (
   | { op: 'canopy.add' | 'canopy.set'; roof?: string; [field: string]: unknown }
   | { op: 'ramp.add' | 'ramp.set' | 'ramp.delete'; ramp?: string; [field: string]: unknown }
   | { op: 'planting.add' | 'planting.set' | 'planting.erase' | 'planting.override' | 'planting.delete'; [field: string]: unknown }
-  | { op: 'terrain.set' | 'terrain.point.add' | 'terrain.point.set' | 'terrain.point.delete' | 'terrain.line.add' | 'terrain.line.set' | 'terrain.line.delete' | 'terrain.sculpt' | 'terrain.set-height'; [field: string]: unknown }
+  | { op: 'terrain.set' | 'terrain.point.add' | 'terrain.point.set' | 'terrain.point.delete' | 'terrain.line.add' | 'terrain.line.set' | 'terrain.line.delete' | 'terrain.sculpt' | 'terrain.set-height' | 'terrain.level'; [field: string]: unknown }
 );
 
 export class CommandError extends Error {
@@ -236,6 +238,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...blockOps.BLOCK_COMMANDS,
   ...voidOps.VOID_COMMANDS,   // #475
   ...gardenOps.GARDEN_COMMANDS,
+  ...railingOps.RAILING_COMMANDS,   // #762
   ...plantingOps.PLANTING_COMMANDS,
   ...materialOps.MATERIAL_COMMANDS,
   ...componentOps.COMPONENT_COMMANDS,   // #222
@@ -845,6 +848,20 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
+      case 'railing.add': case 'railing.set': case 'railing.delete': case 'railing.split': case 'railing.cut': case 'railing.join': case 'railing.point': case 'railing.free': {   // #762
+        const r = railingOps.railingCommand(doc, c as gardenOps.GardenCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
+        // the features after one that went (delete, join) move up; after one put in (split) down
+        const shift = (from: number, by: number, drop?: number) => {
+          for (const [k, t] of this.aliases as Map<string, any>) {
+            if (t.kind !== 'feature') continue;
+            if (t.i === drop) this.aliases.delete(k); else if (t.i >= from) this.aliases.set(k, { ...t, i: t.i + by });
+          }
+        };
+        if (r.removed !== undefined) shift(r.removed + 1, -1, r.removed);
+        if ((c.op === 'railing.split' || c.op === 'railing.cut') && r.change.new) shift(r.target!.i, 1);
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
       case 'planting.add': case 'planting.set': case 'planting.erase': case 'planting.override': case 'planting.delete':
         return push(c.op, plantingOps.plantingCommand(doc, c as plantingOps.PlantingCommand, (v, f, signed) => this.len(v, f, signed)));
       case 'roof_window.add': case 'roof_window.set': case 'roof_window.remove':
@@ -921,7 +938,7 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
-      case 'terrain.sculpt': case 'terrain.set': case 'terrain.point.add': case 'terrain.point.set': case 'terrain.point.delete': case 'terrain.line.add': case 'terrain.line.set': case 'terrain.line.delete': case 'terrain.set-height': {
+      case 'terrain.sculpt': case 'terrain.set': case 'terrain.point.add': case 'terrain.point.set': case 'terrain.point.delete': case 'terrain.line.add': case 'terrain.line.set': case 'terrain.line.delete': case 'terrain.set-height': case 'terrain.level': {
         const r = terrainOps.terrainCommand(doc, c as terrainOps.TerrainCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);

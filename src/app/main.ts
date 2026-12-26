@@ -38,6 +38,7 @@ import { SiteNames } from './site-names.ts';
 import { mountStudies } from './studies.ts';
 import { heightAbove } from './plan-terrain.ts';
 import { makeSiteTools } from './tool-site.ts';
+import { toolSwitch } from './tool-switch.ts';
 import { ParcelTool } from './tool-parcel.ts';
 import { parcelView } from './parcel-view.ts';
 import { PlantingTool } from './tool-planting.ts';
@@ -544,6 +545,7 @@ function setSite(): void {
   panel.render();
 }
 
+toolSwitch.to = (name) => setTool(name);      // #762: Walls or Fences to their Railing mode and back
 function setTool(name: string): void {
   if (name === 'move') name = 'select';      // one tool since #360; old links and habits still work
   const next = tools[name];
@@ -574,7 +576,7 @@ function setTool(name: string): void {
   // The hidden place tool belongs to the Furniture button, so a tool is always lit.
   $('#tools-more').setAttribute('aria-expanded', 'false');
   $('#tools-more').classList.toggle('on', name === 'paint' || name === 'measure' || name === 'dimension' || name === 'underlay' || name === 'guides' || name === 'section' || name === 'hidden');
-  const lit = name === 'place' ? 'furniture' : name === 'wall-edit' || name === 'room-split' || name === 'mirror-line' ? 'select' : name === 'retaining' ? 'terrain' : name;
+  const lit = name === 'railings' ? (vp.site ? 'fences' : 'walls') : name === 'place' ? 'furniture' : name === 'wall-edit' || name === 'room-split' || name === 'mirror-line' ? 'select' : name === 'retaining' ? 'terrain' : name;
   for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
     b.classList.toggle('on', b.dataset.tool === lit);
     b.setAttribute('aria-pressed', String(b.dataset.tool === lit));
@@ -588,7 +590,7 @@ function setTool(name: string): void {
   paint.replaceChildren();
   tool.options(name === 'paint' ? paint : opts);
   if (name === 'paint') panel.setTab('properties');
-  vp.showGrid = ['walls', 'rooms', 'measure', 'dimension', 'openings', 'paths', 'fences', 'areas', 'terrain', 'parcel', 'devices', 'stairs', 'guides', 'section', 'hidden'].includes(name);
+  vp.showGrid = ['walls', 'rooms', 'measure', 'dimension', 'openings', 'paths', 'fences', 'railings', 'areas', 'terrain', 'parcel', 'devices', 'stairs', 'guides', 'section', 'hidden'].includes(name);
   vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', devices: 'devices' } as Record<string, PlanLayer>)[name] ?? null;
   vp.updateVisibility();
   showDims();                                   // the selection's size is shown with the Select tool only
@@ -1279,7 +1281,7 @@ for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, 
     shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey });
   if (e.key === 'Alt' && (downAt || hovered) && !(e.target as HTMLElement)?.closest?.('input, select, textarea')) e.preventDefault();     // Windows would open the browser's menu
   if (downAt) { if (downAt.taken && downAt.dragging && !twist) downAt.owner.drag(now({ clientX: downAt.x, clientY: downAt.y })); return; }
-  if (!hovered || !['walls', 'rooms', 'openings', 'place', 'measure', 'dimension', 'section', 'hidden', 'building', 'paths', 'fences', 'areas', 'planting', 'terrain', 'parcel'].includes(tool.name)) return;
+  if (!hovered || !['walls', 'rooms', 'openings', 'place', 'measure', 'dimension', 'section', 'hidden', 'building', 'paths', 'fences', 'railings', 'areas', 'planting', 'terrain', 'parcel'].includes(tool.name)) return;
   tool.hover(now(hovered));
 });
 vpEl.addEventListener('pointerup', (ev) => {

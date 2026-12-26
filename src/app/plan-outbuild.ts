@@ -38,7 +38,7 @@ function rampSvg(house: House, r: Ramp, named = true): string {
   const line = down ? r.points : [...r.points].reverse();
   out.push(`<path d="${d(line.map((p) => p as P), false)}" fill="none" stroke="#555" stroke-width=".04" stroke-dasharray=".25 .12"/>`);
   if (down) out.push(`<path d="M${f3(tip[0])} ${f3(tip[1])} L${f3(tip[0] - u[0] * s - u[1] * s)} ${f3(tip[1] - u[1] * s + u[0] * s)} L${f3(tip[0] - u[0] * s + u[1] * s)} ${f3(tip[1] - u[1] * s - u[0] * s)}Z" fill="#555"/>`);
-  if (named) out.push(label((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.1, `${r.name} ${rampSlope(r)} %`, 0.24));
+  if (named) out.push(label((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.1, `${r.name} ${Math.round(rampSlope(r) * 10) / 10} %`, 0.24));
   return out.join('');
 }
 

@@ -10,6 +10,7 @@ import { CATALOGUE } from './catalogue.ts';
 import { placeWellLabels } from '../geom/plan-labels.ts';
 import { t } from './i18n.ts';
 import { INK, WEIGHT } from './plan-style.ts';
+import { railingPlanSvg } from './plan-railing.ts';
 
 function attr(value: string) {
   return String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -201,6 +202,6 @@ export function balconySvg(f: Floor): string {
 export function itemSvg(f: Floor, called?: WellWords, tint?: (it: Item) => string | undefined): string {
   const sort = (items: Item[]) => [...items].sort((a,b) =>
     Number(a.z ?? 0)-Number(b.z ?? 0) || Number(b.type==='rug')-Number(a.type==='rug'));
-  return wellSvg(f, called) + balconySvg(f) + `<g stroke="${INK}" stroke-opacity=".78" stroke-width="${WEIGHT.symbol}" stroke-linejoin="round" fill="none">` +
+  return wellSvg(f, called) + balconySvg(f) + (f.railings ?? []).map((r) => railingPlanSvg(r, `data-uid="${attr(r.uid)}"`, INK)).join('') + `<g stroke="${INK}" stroke-opacity=".78" stroke-width="${WEIGHT.symbol}" stroke-linejoin="round" fill="none">` +
     f.stairs.map(s => stair(s,f.height)).join('') + '<g class="plan-furniture">' + sort(f.furniture).map((it) => furniture(it, tint?.(it))).join('') + '</g><g class="plan-devices">' + sort(f.devices).map((it) => furniture(it)).join('') + '</g></g>';
 }

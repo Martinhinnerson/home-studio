@@ -8,6 +8,7 @@ import { Materials } from '../geom/materials.ts';
 import { footprint, fencePosts, gateFrames, itemFootprint, levels, railingRuns, runsOf, shapeOf, stepEdge, takesPavingPattern, widthSides } from '../geom/site-features.ts';
 import { boundsOf, type P } from '../geom/site-shape.ts';
 import { plantingItems } from '../geom/planting.ts';
+import { railingPlanSvg } from './plan-railing.ts';
 import { wallSvg } from './plan-walls.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import { outbuildSvg } from './plan-outbuild.ts';
@@ -73,7 +74,7 @@ function colours(house: House) {
 
 /** The order the plan draws features in, bottom first (a lawn under paving under a deck); picking follows it (site-pick.ts). */
 export const FEATURE_ORDER: Record<string, number> = { lawn: 0, bed: 1, water: 1, pool: 1, paving: 2, road: 3, driveway: 3, path: 4, kerb: 5, edging: 5,
-  deck: 6, terrace: 6, hedge: 7, wall: 8, fence: 9, rail: 9 };
+  deck: 6, terrace: 6, hedge: 7, wall: 8, fence: 9, rail: 9, railing: 10 };
 
 /** The features' markup (no y flip). */
 export function featureSvg(house: House, opt: SitePlanOptions = {}): string {
@@ -136,6 +137,9 @@ export function featureSvg(house: House, opt: SitePlanOptions = {}): string {
           out.push(`<path ${at} d="${d(run.p, run.closed)}" fill="none" stroke="#3f6a3a" stroke-width="${f3(w)}" stroke-linejoin="round"/>`);
           out.push(`<path d="${d(run.p, run.closed)}" fill="none" stroke="${c}" stroke-width="${f3(w - 0.08)}" stroke-linejoin="round"/>`);
         }
+        break;
+      case 'railing':
+        out.push(railingPlanSvg(f, at));
         break;
       case 'fence': case 'rail': {
         for (const run of runsOrLine(f)) out.push(`<path ${at} d="${d(run.p, run.closed)}" fill="none" stroke="#5b5f63" stroke-width="${f.type === 'fence' ? 0.05 : 0.035}"/>`);

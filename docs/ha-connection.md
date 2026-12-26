@@ -118,6 +118,18 @@ changes nothing. **Push never publishes**: the dashboard keeps its build until `
 kept in `private/ha-draft.json` (a loose house: `<house>.ha-draft.json`): `{url, revision, hash, at}`, the sha256 of the
 text at that moment and never the token; `pack` leaves it out even with `--private`. Tests: `test/ha-draft.test.ts`.
 
+**The neighbours' file** (#761). When the house's `site.context` names a GeoJSON beside it, it travels with the draft
+over `home_studio/studio/context` and `home_studio/studio/context/save` (also in `STUDIO_COMMANDS`). The integration
+keeps it under its own fixed name (`context.geojson`, admins only, beside the draft and in each published version), checks
+that it is GeoJSON under 2 MB, and never serves it to the dashboards: it shows where the house is. `push` sends it when
+HA lacks it or has another (also when the house text is already in sync); `pull` writes HA's beside the house when it is
+missing here, and replaces a different one only when the house itself is pulled or with `--force`; `status` (and
+`--json`'s `context`: `{path, local: present|missing|unsafe, ha: same|differs|missing|unsupported}`) says which, and
+says so when HA lacks it (the panel and the dashboards then show no neighbours). A `site.context` path outside the
+house's folder is never sent; an integration older than the file is reported, and the house still syncs. In the panel,
+the editor reads `site.context` from Home Assistant (`src/ha/panel-host.ts`), so the neighbours show while editing and
+Publish builds them into `twin.json` for the card. Share and pack leave the file out, as before.
+
 ## Live states
 
 `GET /api/ha/live` streams the states of the entities a house binds (`houseEntities(raw)` in `src/app/ha-live.ts`,

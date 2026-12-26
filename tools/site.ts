@@ -68,8 +68,24 @@ export async function siteFiles(out: string, first: ReadonlySet<string>): Promis
   return { shell, later };
 }
 
-async function script(entry: string, dir = 'src/app'): Promise<string> {
-  const r = await Bun.build({ entrypoints: [join(root, dir, entry)], target: 'browser', minify: true, format: 'iife' });
+/** The view page needs only its own words in Swedish (its own and the shared page's, share-words.ts), not the editor's whole pack (half a megabyte of the first
+ *  visit): lang/sv.ts is cut down to them when view.js is built. */
+const viewSwedish: Bun.BunPlugin = {
+  name: 'view-swedish',
+  setup(b) {
+    b.onLoad({ filter: /[\\/]lang[\\/]sv\.ts$/ }, async () => {
+      const { words } = await import('../src/app/lang/sv.ts');
+      const { VIEW_WORDS, VIEW_ERRORS } = await import('../src/app/view-words.ts');
+      const { SHARE_WORDS, SHARE_LEFT_OUT } = await import('../src/app/share-words.ts');   // the shared house page inside it
+      const keys = [...Object.values(VIEW_WORDS), ...Object.values(VIEW_ERRORS), ...SHARE_WORDS, ...SHARE_LEFT_OUT];
+      const own = Object.fromEntries(keys.flatMap((k) => (words[k] ? [[k, words[k]]] : [])));
+      return { contents: `export const words = ${JSON.stringify(own)};`, loader: 'ts' };
+    });
+  },
+};
+
+async function script(entry: string, dir = 'src/app', plugins: Bun.BunPlugin[] = []): Promise<string> {
+  const r = await Bun.build({ entrypoints: [join(root, dir, entry)], target: 'browser', minify: true, format: 'iife', plugins });
   if (!r.success) throw new Error(r.logs.map(String).join('\n'));
   return r.outputs[0]!.text();
 }
@@ -128,7 +144,7 @@ export async function buildSite(out: string, { offline = OFFLINE, change }: { of
   // the shared read-only page's code (File > Share a view, #645), and view.html which opens a view from elsewhere
   const runtime = await shareRuntime();
   writeFileSync(join(out, 'api', 'share-runtime'), runtime);
-  writeFileSync(join(out, 'view.js'), await script('view.ts', 'src/share'));
+  writeFileSync(join(out, 'view.js'), await script('view.ts', 'src/share', [viewSwedish]));
   writeFileSync(join(out, 'view.html'), viewPage(scriptHash(runtime)));
   change?.(out);
   await addApp(out, examples, offline);

@@ -16,14 +16,15 @@ import { OpError } from '../edit-ops.ts';
 import { FEATURE_TYPES, ONLY } from '../site-features.ts';
 import { areaOf, lengthOf } from '../../geom/site-shape.ts';
 import { pushOutline, sideIndex } from '../../geom/block-solid.ts';
+import { levels as levelsOf } from '../../geom/site-features.ts';
 
 export const GARDEN_TYPES = Object.keys(FEATURE_TYPES);
 /** Every key feature.add takes besides `type`; feature.set takes them all but `type` and `id`. */
 export const FEATURE_FIELDS = ['name', 'id', 'points', 'width', 'thickness', 'height', 'material', 'z', 'level', 'radius', 'closed', 'style', 'pattern', 'fill',
-  'depth', 'rim', 'sides', 'steps', 'railing', 'kerbs', 'profile', 'widths', 'spacing', 'centre', 'retain', 'entity', 'kind', 'alert', 'alert_text'];
+  'depth', 'rim', 'sides', 'steps', 'railing', 'kerbs', 'profile', 'widths', 'spacing', 'centre', 'retain', 'handrail', 'on', 'stair', 'side', 'from', 'to', 'entity', 'kind', 'alert', 'alert_text'];
 export const GATE_FIELDS = ['at', 'width', 'hinge', 'opens', 'swing', 'open', 'height', 'material', 'name', 'entity'];
 const ORDER = ['type', 'name', 'id', 'points', 'closed', 'width', 'thickness', 'height', 'material', 'style', 'pattern', 'fill', 'depth', 'rim', 'sides',
-  'steps', 'railing', 'kerbs', 'profile', 'widths', 'spacing', 'centre', 'retain', 'radius', 'z', 'level', 'gates', 'entity', 'kind', 'alert', 'alert_text'];
+  'steps', 'railing', 'kerbs', 'profile', 'widths', 'spacing', 'handrail', 'centre', 'retain', 'radius', 'on', 'stair', 'side', 'from', 'to', 'z', 'level', 'gates', 'entity', 'kind', 'alert', 'alert_text'];
 
 export type GardenCommand = { op: string; [k: string]: unknown };
 export type GardenTarget = { kind: 'feature'; i: number; gate?: number };
@@ -53,7 +54,7 @@ function read(doc: HouseDocument, field?: string): House {
   try { return doc.house(); } catch (e) { if (e instanceof HouseError || e instanceof Error) return fail(e.message, field); throw e; }
 }
 
-function featureIndex(doc: HouseDocument, v: unknown, aliases: Aliases, field = 'feature'): number {
+export function featureIndex(doc: HouseDocument, v: unknown, aliases: Aliases, field = 'feature'): number {
   if (typeof v !== 'string' || !v) return fail(`${field} is a feature's uid or name, "site.features[0]" or an alias`, field);
   const list = featuresOf(doc);
   if (v.startsWith('@')) {
@@ -139,6 +140,11 @@ function keys(c: GardenCommand, fields: string[], len: Len): Record<string, unkn
   put('z', (v) => r3(len(v, 'z', true)));
   put('level', (v) => { if (typeof v !== 'string' || !v) fail('level is a floor id', 'level'); return v; });
   put('closed', (v) => { if (typeof v !== 'boolean') fail('closed is true or false', 'closed'); return v; });
+  put('handrail', (v) => { if (typeof v !== 'boolean') fail('handrail is true or false', 'handrail'); return v; });
+  put('on', (v) => { if (typeof v !== 'string' || !v) fail('on is the uid of the deck or terrace the railing stands on', 'on'); return v; });
+  put('stair', (v) => { if (typeof v !== 'string' || !v) fail('stair is the id of the stair the railing follows (or its place, "ground.stairs[0]")', 'stair'); return v; });
+  put('side', (v) => { if (v !== 'left' && v !== 'right') fail('side is left or right (as you walk up)', 'side'); return v; });
+  for (const k of ['from', 'to']) put(k, (v) => { if (typeof v !== 'number' || !(v >= 0 && v <= 1)) fail(`${k} is a fraction of the stair's railing line, 0 to 1`, k); return Math.round((v as number) * 10000) / 10000; });
   put('material', (v) => material(v, 'material'));
   for (const k of ['rim', 'sides']) put(k, (v) => material(v, k, true));
   put('steps', (v) => stepsOf(v, len));
@@ -195,7 +201,7 @@ function describe(f: SiteFeature) {
 
 export function addFeature(doc: HouseDocument, c: GardenCommand, len: Len) {
   if (typeof c.type !== 'string' || !GARDEN_TYPES.includes(c.type)) fail(`type is one of ${GARDEN_TYPES.join(', ')}`, 'type');
-  if (c.points === undefined) fail(`give points: ${FEATURE_TYPES[c.type as keyof typeof FEATURE_TYPES].shape === 'line' ? 'the centre line, at least 2 [x, y]' : 'the outline, at least 3 [x, y]'}`, 'points');
+  if (c.points === undefined && !(c.type === 'railing' && c.stair)) fail(`give points: ${FEATURE_TYPES[c.type as keyof typeof FEATURE_TYPES].shape === 'line' ? 'the centre line, at least 2 [x, y]' : 'the outline, at least 3 [x, y]'}`, 'points');
   const entry = ordered({ type: c.type, ...keys(c, FEATURE_FIELDS, len) });
   for (const k of Object.keys(entry)) if (entry[k] === null) delete entry[k];
   const raw = doc.raw();
@@ -226,6 +232,9 @@ export function setFeature(doc: HouseDocument, i: number, c: GardenCommand, len:
   write(doc, path, given);
   if ('thickness' in given && 'width' in featuresOf(doc)[i]) doc.remove([...path, 'width']);
   if ('width' in given && 'thickness' in featuresOf(doc)[i]) doc.remove([...path, 'thickness']);
+  // a deck renamed (its uid follows its name): the railings on it follow too (#762)
+  const now = read(doc).site.features![i];
+  if (now.uid !== old.uid) featuresOf(doc).forEach((e, k) => { if (isObj(e) && e.type === 'railing' && e.on === old.uid) doc.set(['site', 'features', k, 'on'], now.uid); });
   const f = read(doc).site.features![i];
   return { change: { op: 'feature.set', ...describe(f), ...(f.uid !== old.uid ? { from: old.uid } : {}), fields: [...(c.type !== undefined && c.type !== old.type ? ['type'] : []), ...Object.keys(given)] }, target: { kind: 'feature', i } as GardenTarget };
 }
@@ -277,7 +286,15 @@ export function pushFeature(doc: HouseDocument, i: number, c: GardenCommand, len
 }
 
 export function deleteFeature(doc: HouseDocument, i: number) {
-  const f = read(doc).site.features![i];
+  const h = read(doc), f = h.site.features![i];
+  // the railings on a deck that goes stay where they stood (#762): at its top, by its level or above the garden's
+  featuresOf(doc).forEach((e, k) => {
+    if (!isObj(e) || e.type !== 'railing' || e.on !== f.uid) return;
+    const r = h.site.features![k], lv = f.level ? h.floors.find((x) => x.id === f.level)?.z ?? h.site.grade : h.site.grade;
+    doc.remove(['site', 'features', k, 'on']);
+    if (f.level) doc.set(['site', 'features', k, 'level'], f.level);
+    doc.set(['site', 'features', k, 'z'], r3(levelsOf(r, h).base - lv));
+  });
   doc.remove(['site', 'features', i]);
   if (!featuresOf(doc).length) doc.remove(['site', 'features']);
   read(doc);

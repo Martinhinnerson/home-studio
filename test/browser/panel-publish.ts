@@ -52,6 +52,7 @@ const server = track(Bun.serve({
       const msg = await req.json() as { type: string };
       if (msg.type === 'home_studio/studio/draft') return Response.json({ ...ha.studio.draft, saved_at: null, source: 'draft' });
       if (msg.type === 'home_studio/studio/versions') return Response.json(await target.versions());
+      if (msg.type === 'home_studio/studio/context') return Response.json(await target.context());      // #761
       return Response.json({ message: `not faked: ${msg.type}` }, { status: 400 });
     }
     if (path === '/panel/publish') {
@@ -134,6 +135,19 @@ try {
 
   const none = await publish(sensorHouse({ entities: '' }), true);
   assert.deepEqual(none.names, ['building.json', 'house.glb', 'house.yaml', 'twin.json'], 'nothing left over from the version before');
+
+  // #761: the neighbours' file that site.context names is read from Home Assistant, so twin.json carries the neighbours
+  // for the card, and the sun table counts their shade
+  ha.studio.context = JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { height: 30 },
+    geometry: { type: 'Polygon', coordinates: [[[18.1006, 59.2999], [18.1008, 59.2999], [18.1008, 59.3001], [18.1006, 59.3001], [18.1006, 59.2999]]] } }] });
+  const near = await publish(sensorHouse({ context: true }));
+  assert(!warnings.some((w) => w.includes('neighbours.geojson')), 'the editor read the neighbours too: ' + warnings.join('\n'));
+  assert.equal(json(near.files.get('twin.json')!).site.context.length, 1, 'the neighbours in twin.json');
+  assert(!near.said.includes('neighbours.geojson'), near.said);
+  ha.studio.context = null;
+  const alone = await publish(sensorHouse({ context: true }));
+  assert.equal(json(alone.files.get('twin.json')!).site.context, undefined, 'no file in Home Assistant: no neighbours');
+  assert(alone.said.includes('neighbours.geojson'), alone.said);
 
   drop = 'sun.json';
   const lost = await publish(sensorHouse());

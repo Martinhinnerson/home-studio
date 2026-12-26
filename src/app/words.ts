@@ -17,7 +17,7 @@ const ITEM_WORDS: Record<string, string> = {
 const FEATURE_WORDS: Record<string, string> = {
   lawn: msg('Lawn'), paving: msg('Paving'), deck: msg('Deck'), bed: msg('Flower bed'), water: msg('Pond'), terrace: msg('Terrace'), pool: msg('Pool'),
   path: msg('Path'), road: msg('Road'), driveway: msg('Driveway'), kerb: msg('Kerb'), edging: msg('Edging'), fence: msg('Fence'), hedge: msg('Hedge'),
-  wall: msg('Garden wall'), rail: msg('Rail'),
+  wall: msg('Garden wall'), rail: msg('Rail'), railing: msg('Railing'),
 };
 const word = (words: Record<string, string>, type: string): string => {
   if (Object.hasOwn(words, type)) return t(words[type]!);

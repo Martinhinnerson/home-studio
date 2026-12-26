@@ -49,6 +49,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'tool:guides', group: 'Tools', label: t('Guides'), show: '', assignable: true },
   { id: 'tool:section', group: 'Tools', label: t('Section line'), show: '', assignable: true },
   { id: 'tool:hidden', group: 'Tools', label: t('In the walls'), show: '', assignable: true },
+  { id: 'tool:railings', group: 'Tools', label: t('Railings'), show: '', assignable: true },   // #762
   { id: 'tool:measure', group: 'Tools', label: t('Measure (temporary)'), show: '[T]', key: 't', shift: false },
 
   { id: 'draw:finish', group: 'While drawing', label: t('Finish'), show: t('[Enter] · double-click') },
