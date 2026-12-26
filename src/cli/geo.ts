@@ -1,5 +1,5 @@
 // `geo` (#406): place the house on the map. set / show / from-registration / fetch-context / fetch-boundary. Dry runs
-// unless --write; fetch-context and fetch-boundary are the only commands that go on the network, and only when run.
+// unless --write; fetch-context, fetch-boundary and fetch-heights are the only commands that go on the network, and only when run.
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -14,6 +14,7 @@ import { importParcel, inSurvey } from '../io/registration.ts';
 import { assertCertainty } from '../core/certainty.ts';
 import { refuseShownText } from '../app/shown-mark.ts';
 import { lmBuildings, lmParcel } from './geo-lm.ts';
+import { fetchHeights } from './geo-heights.ts';
 import { applyTransform, fromSpec, invertTransform } from '../io/registration.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
 
@@ -22,6 +23,7 @@ home-studio geo <house.yaml> set --lat N --lon E [--north DEG] [--anchor x,y] [-
 home-studio geo <house.yaml> from-registration [--crs EPSG:3006] [--anchor x,y] [--write]
 home-studio geo <house.yaml> fetch-context [--source osm|lantmateriet] [--radius 150] [--out file.geojson] [--endpoint URL] [--write]
 home-studio geo <house.yaml> fetch-boundary [--collection ID] [--endpoint URL] [--default-setback M] [--replace] [--write]
+home-studio geo <house.yaml> fetch-heights [--source lantmateriet|copernicus] [--radius 100] [--out file.tif] [--datum H] [--endpoint URL] [--replace] [--write]
 Where the house is on the earth: site.geo {lat, lon, north_deg, anchor}. lat/lon (WGS84 degrees) is where the model point
   anchor (default 0,0) stands; north_deg is the compass bearing of the model's +y axis (0: +y is north).
 show prints the placement, the plot's corners as lat/lon and a map link.
@@ -37,7 +39,18 @@ fetch-boundary asks Lantmäteriet's Fastighetsindelning Direkt (same account) fo
   site.geo anchor and writes it as site.parcel, as import-parcel does: through site.registration when its survey points
   name their system, else through site.geo. Setbacks and hand-moved corners stay (--replace overwrites them).
   Lantmäteriet's lines are not legally binding. --collection names the service's collection when it is not found.
-set, from-registration, fetch-context and fetch-boundary change the house only with --write.`;
+fetch-heights fetches the ground's heights round the plot (--radius metres from its middle, at most 1000; the whole plot
+  always): it SENDS THE BOX ROUND THE PLOT, in longitude and latitude, to the service, and nothing else of the house.
+  lantmateriet (the default): Markhöjdmodell grid 1, the bare ground at 1 m in RH 2000, through Lantmäteriet's STAC API,
+  with the same account as above (Geotorget; order "Markhöjdmodell Nedladdning"); © Lantmäteriet, CC BY 4.0.
+  copernicus: Copernicus GLO-30 from AWS Open Data, open and without an account, but 30 m and a SURFACE model: trees and
+  roofs count as ground, so it is only good for the broad slope; heights above EGM2008.
+  Only the needed parts of the files are downloaded (byte ranges). The heights are cut to the box, put on one grid in
+  the survey points' system (else SWEREF 99 TM) and written as a GeoTIFF next to the house (default <house>.heights.tif,
+  also in a dry run). With --write they go into site.terrain as terrain import puts them (contour lines and spot
+  heights; --replace takes an earlier file's away). --datum H is the height above the sea of the garden's level;
+  without it or survey heights the ground at the house is put at the garden's level.
+set, from-registration, fetch-context, fetch-boundary and fetch-heights change the house only with --write.`;
 
 const pair = (s: string, what: string): P2 => {
   const v = s.split(',').map((x) => Number(x.trim()));
@@ -59,7 +72,7 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
     const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
       lat: { type: 'string' }, lon: { type: 'string' }, north: { type: 'string' }, anchor: { type: 'string' }, crs: { type: 'string' },
       radius: { type: 'string' }, out: { type: 'string' }, endpoint: { type: 'string' }, write: { type: 'boolean' },
-      source: { type: 'string' }, collection: { type: 'string' }, 'default-setback': { type: 'string' }, replace: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      source: { type: 'string' }, datum: { type: 'string' }, collection: { type: 'string' }, 'default-setback': { type: 'string' }, replace: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } });
     if (values.help || positionals.length < 2) { console.log(HELP); return values.help ? 0 : 1; }
     const [housePath, sub] = positionals;
@@ -156,7 +169,13 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
         ...(found.designation ? { designation: found.designation } : {}), placedBy: viaSurvey ? 'site.registration' : 'site.geo', mode: r.mode,
         corners: r.parcel.outline.length, keptCorners: r.kept, updatedCorners: r.updated, outline: r.parcel.outline,
         attribution: LM_ATTRIBUTION, licence: LM_LICENCE, note: 'the lines are not legally binding', warnings };
-    } else throw new Error(`unknown geo command "${sub}" (show, set, from-registration, fetch-context, fetch-boundary)`);
+    } else if (sub === 'fetch-heights') {
+      // writes the house itself (commitHouse) when --write
+      const r = await fetchHeights(housePath, { source: values.source, radius: number(values.radius, '--radius'), out: values.out, endpoint: values.endpoint,
+        write: values.write, replace: values.replace, datum: number(values.datum, '--datum') }, deps);
+      console.log(JSON.stringify(r));
+      return 0;
+    } else throw new Error(`unknown geo command "${sub}" (show, set, from-registration, fetch-context, fetch-boundary, fetch-heights)`);
 
     if (values.write && changed) await commitHouse(housePath, source, doc.toString());
     console.log(JSON.stringify(out));

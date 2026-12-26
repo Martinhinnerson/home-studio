@@ -20,7 +20,7 @@ export const LM_MAX_RADIUS = 500;
 export const LM_BATCH = 250;
 
 /** What to do without an account: the products are free, but Lantmäteriet grants each one after a review. */
-export const lmHowTo = (product: 'Byggnad Direkt' | 'Fastighetsindelning Direkt', file: string) =>
+export const lmHowTo = (product: 'Byggnad Direkt' | 'Fastighetsindelning Direkt' | 'Markhöjdmodell Nedladdning', file: string) =>
   `Lantmäteriet needs an account for this. Make a user on Geotorget (geotorget.lantmateriet.se), order the free product ` +
   `"${product}" there (Lantmäteriet reviews the order before it gives access), then enter the Geotorget username and ` +
   `password in the editor under Render > Surroundings > Advanced > Lantmäteriet, or in ${file} as {"username": "…", "password": "…"}.`;

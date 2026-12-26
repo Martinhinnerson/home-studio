@@ -11,7 +11,7 @@ function fail(reason: string, kind: HeightFileProblem = 'format'): never {
 }
 
 /** Inflates a zlib block, stopping as soon as more than `max` bytes come out. */
-async function inflate(data: Uint8Array, max: number): Promise<Uint8Array> {
+export async function inflate(data: Uint8Array, max: number): Promise<Uint8Array> {
   const reader = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
   const out = new Uint8Array(max);
   let n = 0;
@@ -219,12 +219,12 @@ export async function parseGeoTiff(bytes: Uint8Array): Promise<{ grid: SurveyGri
   return { grid: { width, height, west, north, dx, dy, values }, ...(projection && projection < 32767 ? { epsg: projection } : {}), integer: format !== 3 };
 }
 
-type Block = {
+export type Block = {
   columns: number; rows: number; x: number; y: number; width: number;
   sampleBytes: number; format: number; predictor: number; little: boolean; noData: number; values: Float64Array;
 };
 
-function readBlock(data: Uint8Array, block: Block) {
+export function readBlock(data: Uint8Array, block: Block) {
   const { columns, rows, x, y, width, sampleBytes, format, predictor, little, noData, values } = block;
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const rowBytes = columns * sampleBytes;

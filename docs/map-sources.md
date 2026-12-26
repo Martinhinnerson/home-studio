@@ -108,6 +108,56 @@ taken from the request example in the OpenAPI description; northing-first pairs 
 has been run against the real service. OAuth 2.0 (client credentials) is not supported: use the Geotorget username and
 password.
 
+## Ground heights for the plot (#727)
+
+`geo <house> fetch-heights [--source lantmateriet|copernicus] [--radius 100] [--out file.tif] [--datum H] [--replace] [--write]`
+fetches the ground's heights round the plot. It **sends the box round the plot** (the plot and `--radius` metres from its
+middle, at most 1000, in longitude and latitude) to the service and nothing else of the house; the help text and the
+first line it prints (on stderr) say so. Only the parts of the tiles that the box needs are downloaded, with HTTP byte
+ranges (`src/io/cog-window.ts`); a server that sends whole files instead is let do it, with a warning (at most 160 MB).
+The heights are put on one grid (1 m for Lantmäteriet, 10 m for Copernicus) in the survey points' system, else SWEREF 99
+TM (outside Sweden the UTM zone), written as a float32 GeoTIFF beside the house (`<house>.heights.tif`, also in a dry
+run; `src/io/tiff-write.ts`) and, with `--write`, brought into `site.terrain` by `terrain import`'s op
+(`importHeights` in `src/cli/terrain-import.ts`): contour lines and spot heights, `source: import`. Placement is through
+`site.registration` when its survey points name their system, else through `site.geo`. Code: `src/io/elevation-sources.ts`,
+`src/cli/geo-heights.ts`; tests against a fake STAC API and a fake bucket: `test/geo-heights.test.ts`.
+
+| Source | What | Access point | Licence |
+| --- | --- | --- | --- |
+| `lantmateriet` (default) | Markhöjdmodell grid 1: the bare ground, 1 m, RH 2000; STAC collection `dtm-cog` | `https://api.lantmateriet.se/stac-hojd/v1` (`GET /search?collections=dtm-cog&bbox=…`) | CC BY 4.0, © Lantmäteriet |
+| `copernicus` | Copernicus DEM GLO-30: a **surface** model (DSM), 30 m, heights above EGM2008 | `https://copernicus-dem-30m.s3.amazonaws.com/<tile>/<tile>.tif` | Copernicus DEM licence, free with attribution |
+
+**Lantmäteriet.** The same account file as above (`<config>/lantmateriet.json`); order *Markhöjdmodell Nedladdning* on
+Geotorget. Without an account the command says how to get one and sends nothing. The username and password go as HTTP
+Basic authentication to the STAC API and to the tiles' addresses only when they are the API's own or Lantmäteriet's
+(`https://*.lantmateriet.se`); a tile elsewhere is left out. Redirects are refused, and neither the password nor the
+service's error texts are ever printed. Each item's `data` asset is read; `EPSG:5845` (SWEREF 99 TM + RH 2000) is read
+as SWEREF 99 TM.
+
+**Copernicus.** Open, no account. A 1° tile is named by its south-west corner: `Copernicus_DSM_COG_10_N59_00_E018_00_DEM`
+(`S`/`W` for south and west, latitude in two digits, longitude in three). The sea has no tiles; a missing tile is said.
+Trees and roofs count as ground in a surface model, and 30 m is coarse: it is only good for the broad slope. EGM2008
+heights lie a few decimetres from RH 2000. The output says this.
+
+### What is verified (December 2026)
+
+- Lantmäteriet's STAC API root `https://api.lantmateriet.se/stac-hojd/v1/`, its `/search` (GET and POST), the collection
+  `dtm-cog` (*Markhöjdmodell*, 1 m GeoTIFF/COG, CC BY 4.0, `proj:code` EPSG:5845), the item shape (asset `data`, type
+  `image/tiff; application=geotiff; profile=cloud-optimized`, hrefs on `dl1.lantmateriet.se`) and tiles of 2.5 to 10 km:
+  read from the API's own `/collections` and `/collections/dtm-cog/items`, which answered without an account.
+- Copernicus GLO-30 on AWS: the bucket, the tile names, Deflate with the floating-point predictor, 1024-pixel tiles, the
+  widths per latitude band, the sea without tiles: the bucket's readme (`copernicus-dem-30m.s3.amazonaws.com/readme.html`)
+  and `tileList.txt`.
+
+**Not verified**: Lantmäteriet's guide (`guide_radiant_earth_markhojdmodell.pdf`) and technical description could not
+be read, so **how the API and the downloads are authenticated is not verified**: HTTP Basic with the Geotorget account
+is assumed, as for the other HVD products. Whether `GET /search` takes `bbox` in longitude and latitude (the STAC
+standard) is not checked against the service, nor whether downloads from `dl1.lantmateriet.se` answer byte ranges (if
+not, a 10 km tile is downloaded whole, which may be over the 160 MB limit). The tile's internal tiling and compression
+are not stated (LZW, Deflate and none are read; BigTIFF is not). For Copernicus, that the file inside each folder is
+`<tile>.tif`, the vertical datum EGM2008, float32 samples and the exact attribution wording are from the product's
+general description, not from the pages read. Nothing here has been run against the real services.
+
 ## Underlay from a map (#693)
 
 Plan view ▸ Underlay image ▸ **From map…**, on a building's ground floor, puts the plot and 10 m round it under the
