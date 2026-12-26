@@ -46,6 +46,19 @@ The same services can be the plan's underlay: [Underlay ▸ From map](#underlay-
 SWEREF 99 TM's grid is turned a degree or three from Web Mercator's in Sweden, so pictures asked in EPSG:3006 meet less
 neatly at the tile edges than ones asked in EPSG:3857. Lantmäteriet's own terms apply to what the account may show.
 
+## In the Home Assistant card (#697)
+
+The dashboard card (ha-home-studio) offers the same Ground choice: Layers ▸ Ground, or `map: off|osm|esri|lm` in the
+card's config, remembered per browser like its other layers, with the same first-use note per service (it shares the
+`home-studio:map-agreed` key with Render). OpenStreetMap and Esri are asked by the browser. Lantmäteriet goes through
+the integration instead of the dev server: the account is kept in the config entry's options (Settings ▸ Devices &
+services ▸ Home Studio ▸ Configure), never sent to the browser, and `/api/home_studio/map/lm/{z}/{x}/{y}` adds it,
+with the same address template, placeholders and unverified default as `src/app/map-lm-api.ts` (ported to Python in
+ha-home-studio's `custom_components/home_studio/ground.py`). The card asks the websocket command
+`home_studio/map/status` whether it is configured; the answer carries a tile address with a 24-hour ticket (the viewer
+loads tiles as pictures, which cannot send Home Assistant's token), never the account. Browser check:
+`test/browser/card-map.ts`. Details: ha-home-studio's docs/dashboard.md, Ground.
+
 ## Neighbouring buildings and the property line from Lantmäteriet (#694)
 
 Two commands use the same account file (`<config>/lantmateriet.json`, its `username` and `password`; the `url` there
