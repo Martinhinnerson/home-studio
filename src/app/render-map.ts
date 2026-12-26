@@ -14,6 +14,8 @@ export const ESRI_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/
 export const ESRI_TERMS = 'https://www.esri.com/en-us/legal/terms/full-master-agreement';
 /** The dev server's proxy: relative, so the browser asks only this server and never sees the key. */
 export const LM_TILES = 'api/map/lm/{z}/{x}/{y}';
+/** Each service's credit, as it asks to be named wherever its tiles are shown (Render, and an underlay from a map). */
+export const MAP_CREDITS = { osm: '© OpenStreetMap contributors', esri: 'Powered by Esri · Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community', lm: '© Lantmäteriet' } as const;
 const KEY = 'home-studio:map', TILES_KEY = 'home-studio:map-tiles', SOURCE_KEY = 'home-studio:map-source', NEIGHBOURS_KEY = 'home-studio:map-neighbours', OK_KEY = 'home-studio:map-agreed', CHRISTMAS_KEY = 'home-studio:christmas';
 export type MapSource = 'osm' | 'esri' | 'lm' | 'custom';
 const SOURCES: readonly MapSource[] = ['osm', 'esri', 'lm', 'custom'];
@@ -67,16 +69,42 @@ const link = (href: string, text: string) => h('a', { href, target: '_blank', re
 export function mapCredit(house: House | undefined): HTMLElement | null {
   if (!surroundingsOptions(house).map) return null;
   const s = choice.source, tiles = tilesOf(s);
-  const credit = s === 'esri' ? ['Powered by Esri · Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community']
-    : s === 'lm' ? ['© Lantmäteriet']
-    : /(^|\.)openstreetmap\.org$/.test(tileHost(tiles)) ? [link('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors')]
+  const credit = s === 'esri' ? [MAP_CREDITS.esri]
+    : s === 'lm' ? [MAP_CREDITS.lm]
+    : /(^|\.)openstreetmap\.org$/.test(tileHost(tiles)) ? [link('https://www.openstreetmap.org/copyright', MAP_CREDITS.osm)]
     : [t('Map: {host}', { host: tileHost(tiles) })];
   return h('div', { class: 'render-map-credit', 'data-source': s }, ...credit);
 }
 
+/** Say what the map service learns, once per service, before anything is asked of it (Render's map and the plan's
+ *  underlay from a map, #693). `done(true)` at once when the note was answered yes before in this browser. */
+export function mapNote(source: MapSource, done: (yes: boolean) => void, parent: HTMLElement = document.body): void {
+  const service = serviceOf(source);
+  if (choice.agreed.has(service)) return done(true);
+  const yes = h('button', { value: 'yes', class: 'primary', 'data-surround': 'agree' }, t('Turn on|map'));
+  const no = h('button', { value: 'no' }, t('Cancel'));
+  const learns = source === 'lm'
+    ? t('Lantmäteriet will see roughly where the house is, through your account; the tiles are fetched by this computer.')
+    : t('The map service ({host}) will see roughly where the house is, and your IP address.', { host: service });
+  const dlg = h('dialog', { class: 'sheet-dialog map-note', 'aria-label': t('Show a map?') }, h('h3', {}, t('Show a map?')),
+    h('p', {}, learns),
+    ...(source === 'esri' ? [h('p', {}, t('Aerial photos by Esri World Imagery, under Esri\'s terms of use:'), ' ', link(ESRI_TERMS, t('terms of use')))] : []),
+    h('form', { method: 'dialog' }, no, yes)) as HTMLDialogElement;
+  dlg.onclose = () => {
+    const ok = dlg.returnValue === 'yes';
+    dlg.remove();
+    if (ok) { choice.agreed.add(service); write(OK_KEY, [...choice.agreed].join('\n')); }
+    done(ok);
+  };
+  parent.append(dlg);
+  dlg.showModal();
+}
+/** Whether the note for a source was answered yes in this browser. */
+export const mapAgreed = (source: MapSource): boolean => choice.agreed.has(serviceOf(source));
+
 /** Lantmäteriet's settings on the dev server, or null where there is no such server (the hosted page, the card). */
-interface LmStatus { configured: boolean; url?: string; username?: string; passwordSaved: boolean; defaultUrl?: string }
-async function lmStatus(): Promise<LmStatus | null> {
+export interface LmStatus { configured: boolean; url?: string; username?: string; passwordSaved: boolean; defaultUrl?: string }
+export async function lmStatus(): Promise<LmStatus | null> {
   if (inHomeAssistant()) return null;
   try { const r = await fetch('api/map/lm/status', { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch { return null; }
 }
@@ -115,28 +143,7 @@ export function surroundingsSection(host: SurroundingsHost): HTMLElement {
   xmas.onchange = () => { choice.christmas = xmas.checked; write(CHRISTMAS_KEY, xmas.checked ? 'on' : null); host.changed(); };
   if (choice.christmas) el.append(h('p', { class: 'muted' }, t('Shown from outside, from the first Sunday of Advent into January: a wreath on the front door and, after dark, stars and candles in the windows and lights along the eaves.')));
 
-  /** Say what the map service learns, once per service, before anything is asked of it. */
-  const agree = (source: MapSource, done: (yes: boolean) => void) => {
-    const service = serviceOf(source);
-    if (choice.agreed.has(service)) return done(true);
-    const yes = h('button', { value: 'yes', class: 'primary', 'data-surround': 'agree' }, t('Turn on|map'));
-    const no = h('button', { value: 'no' }, t('Cancel'));
-    const learns = source === 'lm'
-      ? t('Lantmäteriet will see roughly where the house is, through your account; the tiles are fetched by this computer.')
-      : t('The map service ({host}) will see roughly where the house is, and your IP address.', { host: service });
-    const dlg = h('dialog', { class: 'sheet-dialog map-note', 'aria-label': t('Show a map?') }, h('h3', {}, t('Show a map?')),
-      h('p', {}, learns),
-      ...(source === 'esri' ? [h('p', {}, t('Aerial photos by Esri World Imagery, under Esri\'s terms of use:'), ' ', link(ESRI_TERMS, t('terms of use')))] : []),
-      h('form', { method: 'dialog' }, no, yes)) as HTMLDialogElement;
-    dlg.onclose = () => {
-      const ok = dlg.returnValue === 'yes';
-      dlg.remove();
-      if (ok) { choice.agreed.add(service); write(OK_KEY, [...choice.agreed].join('\n')); }
-      done(ok);
-    };
-    el.append(dlg);
-    dlg.showModal();
-  };
+  const agree = (source: MapSource, done: (yes: boolean) => void) => mapNote(source, done, el);
   const turn = (on: boolean) => { choice.map = on; write(KEY, on ? 'on' : null); map.checked = on; host.changed(); };
   map.onchange = () => {
     if (!map.checked) return turn(false);

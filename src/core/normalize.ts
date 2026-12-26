@@ -980,7 +980,8 @@ function underlayOf(u: any, flId: string): Underlay {
   const source = u.source === undefined || u.source === null ? null : u.source;
   const from = source !== null && sourceProblem(source);
   if (from) throw new HouseError(`${where}: ${from}`);
-  return { ...(source !== null ? { source: source as string } : {}), ...((crop as Crop | null)?.some((v) => v > 0) ? { crop: [...crop] as Crop } : {}), image: u.image, at, width, rot: u.rot === undefined ? 0 : num(u.rot, `${where} rot`), opacity: Math.min(1, Math.max(0.05, opacity)), locked: u.locked === true };
+  const credit = typeof u.credit === 'string' && u.credit ? u.credit.slice(0, 300) : null;
+  return { ...(credit !== null ? { credit } : {}), ...(source !== null ? { source: source as string } : {}), ...((crop as Crop | null)?.some((v) => v > 0) ? { crop: [...crop] as Crop } : {}), image: u.image, at, width, rot: u.rot === undefined ? 0 : num(u.rot, `${where} rot`), opacity: Math.min(1, Math.max(0.05, opacity)), locked: u.locked === true };
 }
 
 function items(list: unknown, sec: string, lst: string, ids: Map<string, string>, where: string): Item[] {
@@ -993,6 +994,7 @@ function items(list: unknown, sec: string, lst: string, ids: Map<string, string>
       const d = e.sensor_doors;
       if (!Array.isArray(d) || !d.every((k) => Number.isInteger(k) && k >= 1)) throw new HouseError(`${where}[${i}]: sensor_doors is a list of door numbers counted from the left, 1 or more (e.g. [2, 3])`);
     }
+    if (e.source !== undefined && e.source !== null && (typeof e.source !== 'string' || !e.source.trim())) throw new HouseError(`${where}[${i}]: source is a word for where it came from, such as chm or osm`);   // #726
     if (lst === 'lamps') { const lp = lightingProblem(e); if (lp) throw new HouseError(`${where}[${i}]: ${lp}`); }
     if (e.radio !== undefined) { const rp = deviceRadioProblem(e.radio); if (rp) throw new HouseError(`${where}[${i}]: ${rp}`); }   // #589
     if (type === 'kitchen' || type === 'island') {     // a kitchen run's own keys, its component's included (#222)

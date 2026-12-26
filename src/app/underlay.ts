@@ -21,6 +21,7 @@ import type { Source } from './files.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import type { Editor } from './editor.ts';
 import { msg, t, tn } from './i18n.ts';
+import { isMapImage, mapCreditSvg, mapPicture, offersMap, underlayFromMap } from './underlay-map.ts';
 
 export interface Picture { url: string; aspect: number }     // aspect: height / width
 type Loaded = Picture | 'loading' | 'missing';
@@ -51,7 +52,7 @@ export function underlaySvg(u: Underlay, picture: Picture | 'missing', whole = f
   let inner: string;
   if (picture === 'missing') {
     inner = `<rect ${box(u, 0.707).at} fill="none" stroke="#b3541e" stroke-width=".03" stroke-dasharray=".2 .15"/><text text-anchor="middle" font-family="system-ui, sans-serif" font-size=".22" fill="#8a3d12">${esc(t('Image missing: {name}', { name: u.image }))}</text>`;
-  } else inner = pictureSvg(u, picture, whole);
+  } else inner = pictureSvg(u, picture, whole) + mapCreditSvg(u, picture.aspect);
   return `<g transform="scale(1 -1)" class="plan-underlay" pointer-events="none"><g class="underlay-place" transform="${imageTransform(u)}">${inner}</g></g>`;
 }
 
@@ -142,7 +143,7 @@ export class UnderlayTool extends Tool {
     const u = this.ed.raw?.floors?.[index]?.underlay;
     // a path the file format refuses is never read
     if (!u || underlayPathProblem(u.image) || !(u.width > 0)) return undefined;
-    return { image: u.image, at: u.at ?? [0, 0], width: u.width, rot: u.rot ?? 0, opacity: u.opacity ?? UNDERLAY_OPACITY, locked: u.locked === true, ...(Array.isArray(u.crop) && u.crop.length === 4 ? { crop: u.crop as Crop } : {}), ...(sourceProblem(u.source) ? {} : { source: u.source as string }) };
+    return { image: u.image, at: u.at ?? [0, 0], width: u.width, rot: u.rot ?? 0, opacity: u.opacity ?? UNDERLAY_OPACITY, locked: u.locked === true, ...(Array.isArray(u.crop) && u.crop.length === 4 ? { crop: u.crop as Crop } : {}), ...(sourceProblem(u.source) ? {} : { source: u.source as string }), ...(typeof u.credit === 'string' && u.credit ? { credit: u.credit } : {}) };
   }
 
   /** The third and fourth point are picked on the other floor. */
@@ -177,7 +178,8 @@ export class UnderlayTool extends Tool {
     let hit = byPath.get(path);
     if (hit) return hit;
     byPath.set(path, hit = 'loading');
-    read(path).then(decode).then((p): Loaded => p, (): Loaded => 'missing').then((p) => {
+    if (isMapImage(path)) this.told.add(path);          // an aerial photo fetched each time (#693) says itself why it is missing
+    (isMapImage(path) ? mapPicture(path, (m) => this.ed.toast(m)) : read(path)).then(decode).then((p): Loaded => p, (): Loaded => 'missing').then((p) => {
       byPath.set(path, p);
       if (p === 'missing' && !this.told.has(path)) {
         this.told.add(path);
@@ -288,6 +290,7 @@ export class UnderlayTool extends Tool {
     if (this.mode) el.dataset.mode = this.mode;          // a narrow screen then shows only that mode's controls
     else delete el.dataset.mode;
     el.replaceChildren(this.button(u ? t('Replace image…') : t('Add image…'), () => this.pickFile(), { id: 'add' }));
+    if (offersMap(this.vp.floors, this.vp.floor, this.ed.house?.site.grade)) el.append(this.button(t('From map…'), () => void underlayFromMap(this.ed, this.floorId, () => { this.reset(); this.hidden = false; this.showPlan(); this.redraw(); this.render(); }), { id: 'map' }));
     if (u && this.pdfOf(u)) el.append(this.button(t('Choose another page'), () => void this.anotherPage(), { id: 'page', disabled: u.locked }), this.scaleChoice(u.locked));
     if (u) {
       const locked = u.locked;

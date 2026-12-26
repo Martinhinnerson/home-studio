@@ -20,8 +20,14 @@ export const MIN_PAIR = 0.05;
 export const UNDERLAY_EXT = /\.(png|jpe?g|webp)$/i;
 export const UNDERLAY_OPACITY = 0.5;
 
-/** Why `path` cannot be an underlay image, or null. It must be an image next to the house file. */
+/** A picture fetched again from a map service each time it is shown, never stored (#693; Esri's terms allow no saved
+ *  copy): `map:<service>/<z>/<x0>/<y0>/<x1>/<y1>`, the Web Mercator pixels it covers at zoom z. */
+export const MAP_IMAGE = /^map:(esri)\/(\d{1,2})\/(\d{1,9})\/(\d{1,9})\/(\d{1,9})\/(\d{1,9})$/;
+export const isMapImage = (path: unknown): path is string => typeof path === 'string' && MAP_IMAGE.test(path);
+
+/** Why `path` cannot be an underlay image, or null. It must be an image next to the house file, or a map picture. */
 export function underlayPathProblem(path: unknown): string | null {
+  if (isMapImage(path)) return null;
   if (typeof path !== 'string' || !path) return 'image is the path of a picture next to the house file';
   if (/^[a-z][a-z0-9+.-]*:/i.test(path) || !safeRelativePath(path) || isCredentialPath(path)) return `image must be a relative path inside the house's folder (got '${path.slice(0, 80)}')`;
   if (!UNDERLAY_EXT.test(path)) return `image must be a PNG, JPEG or WebP file (got '${path.slice(0, 80)}')`;

@@ -1390,6 +1390,9 @@ body:has(#room-ask) #toast { bottom: auto; top: 58px; }
 .ask-dialog p.detail { font-size: 12px; opacity: .8; }
 .ask-dialog label { display: block; margin: 0 0 4px; }
 .ask-dialog input[type=text] { width: 100%; box-sizing: border-box; }
+.ask-dialog .ask-choices { border: 0; margin: 0 0 12px; padding: 0; }
+.ask-dialog .ask-choice { margin: 0 0 8px; }
+.ask-dialog .ask-choice small { display: block; margin: 2px 0 0 1.6em; }
 .ask-dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .import-report { width: min(34em, 94vw); overflow-wrap: anywhere; }
 .import-report h4 { margin: 14px 0 4px; font-size: 14px; }

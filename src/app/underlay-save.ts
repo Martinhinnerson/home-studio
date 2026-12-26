@@ -1,6 +1,6 @@
 // Saving a house somewhere else takes its underlay images along (#377). A saved file handle says nothing
 // about its folder, so the person picks that folder once; where the images cannot be copied, they are told.
-import { parseSource, sourceProblem, underlayPathProblem } from '../core/underlay.ts';
+import { isMapImage, parseSource, sourceProblem, underlayPathProblem } from '../core/underlay.ts';
 import { safeRelativePath } from '../io/project-deps.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import { canPickDir, dirReader, dirWriter, type Source } from './files.ts';
@@ -9,7 +9,8 @@ import { t } from './i18n.ts';
 
 /** Every floor's underlay image, once each. */
 export function underlayImages(raw: any): string[] {
-  const paths = (raw?.floors ?? []).map((f: any) => f?.underlay?.image).filter((p: unknown) => !underlayPathProblem(p));
+  // an aerial photo fetched each time (map:esri/…, #693) is no file
+  const paths = (raw?.floors ?? []).map((f: any) => f?.underlay?.image).filter((p: unknown) => !underlayPathProblem(p) && !isMapImage(p));
   return [...new Set<string>(paths)];
 }
 

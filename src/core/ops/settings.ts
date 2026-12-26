@@ -200,7 +200,7 @@ export function setIgnore(doc: HouseDocument, key: unknown, on: unknown = true) 
 
 // ---- site -----------------------------------------------------------------------------------------
 
-export const SITE_FIELDS = ['grade', 'plot', 'ground', 'geo', 'latitude', 'longitude', 'center', 'outdoor_center', 'lift'] as const;
+export const SITE_FIELDS = ['grade', 'plot', 'ground', 'geo', 'latitude', 'longitude', 'center', 'outdoor_center', 'lift', 'context'] as const;
 
 const GEO_KEYS = ['lat', 'lon', 'north_deg', 'anchor'] as const;
 
@@ -253,6 +253,11 @@ export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
     else if (k === 'lift') next = len(v, k, { signed: true, min: -50, max: 200 });
     else if (k === 'ground') next = material(v, k, true);
     else if (k === 'center' || k === 'outdoor_center') next = point(v, k);
+    else if (k === 'context') {      // neighbouring buildings (#406): a GeoJSON file beside the house, as geo fetch-context writes
+      if (typeof v !== 'string' || !/\.(geo)?json$/i.test(v) || v.startsWith('/') || v.split(/[\\/]/).includes('..') || /^[a-z][\w+.-]*:/i.test(v))
+        throw new OpError('context is a .geojson file beside the house (a relative path, no ..), or null to remove it', k);
+      next = v;
+    }
     else if (k === 'plot') {
       if (!Array.isArray(v) || v.length !== 4) throw new OpError('plot is [x0, y0, x1, y1] in metres', k);
       const p = v.map((n) => len(n, k, { signed: true }));

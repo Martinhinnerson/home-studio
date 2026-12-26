@@ -20,7 +20,7 @@ export function trackAsks(): { stop(): void; asked(): boolean; allYes(): Promise
   watchers.add(watch);
   return { stop: () => { watchers.delete(watch); }, asked: () => seen.length > 0, allYes: async () => (await Promise.all(seen)).every(Boolean) };
 }
-function open<T>(o: { title: string; text?: string | readonly string[]; ok: string | null; danger?: boolean; careful?: boolean; field?: { label: string; value: string; options?: readonly string[] }; detail?: string }, answer: (input: HTMLInputElement | null) => T, none: T): Promise<T> {
+function open<T>(o: { title: string; text?: string | readonly string[]; ok: string | null; danger?: boolean; careful?: boolean; field?: { label: string; value: string; options?: readonly string[] }; extra?: readonly Node[]; detail?: string }, answer: (input: HTMLInputElement | null) => T, none: T): Promise<T> {
   return new Promise((resolve) => {
     const id = `ask-${++n}`;
     const input = o.field ? el('input', { type: 'text', id: `${id}-input`, 'data-ask-input': '' }) as HTMLInputElement : null;
@@ -32,7 +32,7 @@ function open<T>(o: { title: string; text?: string | readonly string[]; ok: stri
     const go = o.ok === null ? null : el('button', { type: 'submit', ...(o.careful ? {} : { class: o.danger ? 'primary danger' : 'primary' }), 'data-ask': 'ok' }, o.ok);
     const text = o.text === undefined ? [] : typeof o.text === 'string' ? [o.text] : o.text;
     const form = el('form', {}, el('h3', { id: `${id}-title` }, o.title),
-      ...text.filter(Boolean).map((p) => el('p', {}, p)),
+      ...text.filter(Boolean).map((p) => el('p', {}, p)), ...(o.extra ?? []),
       ...(o.detail ? [el('p', { class: 'detail' }, o.detail)] : []),
       ...(input ? [el('label', { for: input.id }, o.field!.label), input, ...(list ? [list] : [])] : []),
       el('div', { class: 'actions' }, cancel, ...(go ? [go] : [])));
@@ -77,4 +77,17 @@ export function askYes(message: string, ok = t('OK'), danger = false): Promise<b
  *  small print under them (#703). True when `ok` is pressed. */
 export function askCareful(title: string, text: readonly string[], ok: string | null, detail?: string): Promise<boolean> {
   return open({ title, text, ok, careful: true, detail }, () => true, false);
+}
+
+/** Ask which of `choices` (#693): the chosen value, or null when cancelled. The first is chosen to begin with; a
+ *  choice's `note` is said under it. */
+export function askChoice(title: string, text: string | readonly string[], choices: readonly { value: string; label: string; note?: string }[], ok: string): Promise<string | null> {
+  const name = `ask-choice-${++n}`;
+  const radios = choices.map((c, i) => {
+    const r = el('input', { type: 'radio', name, value: c.value, 'data-ask-choice': c.value }) as HTMLInputElement;
+    r.checked = i === 0;
+    return el('label', { class: 'ask-choice' }, r, ' ', c.label, ...(c.note ? [el('small', { class: 'muted' }, c.note)] : []));
+  });
+  const list = el('fieldset', { class: 'ask-choices' }, ...radios);
+  return open({ title, text, ok, extra: [list] }, () => list.querySelector<HTMLInputElement>('input:checked')?.value ?? null, null);
 }

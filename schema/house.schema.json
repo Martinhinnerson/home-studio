@@ -194,6 +194,7 @@
       "properties": {
        "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
+       "source": {"type": "string", "minLength": 1, "description": "where a garden thing came from (#726): chm (a canopy height model) or osm (OpenStreetMap); `site trees` replaces the trees of the source it reads"},
         "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its keys apply under this thing's own, which override them; null on a key here drops the component's value"},
        "type": {
         "type": "string",
@@ -702,7 +703,8 @@
       "additionalProperties": false,
       "properties": {
        "source": {"type": "string", "description": "the PDF page the image was made from: a path beside the house or the file's name, ending .pdf, optionally with #page=N"},
-       "image": {"type": "string", "description": "PNG, JPEG or WebP path relative to the house file, inside its folder"},
+       "image": {"type": "string", "description": "PNG, JPEG or WebP path relative to the house file, inside its folder; or map:esri/<z>/<x0>/<y0>/<x1>/<y1>, an aerial photo fetched again each time it is shown and never stored"},
+       "credit": {"type": "string", "description": "who made the picture, drawn with it: a map's attribution"},
        "at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "the image's centre, metres"},
        "width": {"type": "number", "description": "the image's width in metres"},
        "rot": {"type": "number", "description": "degrees counter-clockwise"},

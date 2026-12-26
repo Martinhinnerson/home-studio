@@ -90,6 +90,7 @@ async function main() {
   if (cmd === 'mcp') return (await import('./mcp/server.ts')).runMcp(rest);
   if (cmd === 'terrain') return (await import('./terrain-import.ts')).runTerrainImport(rest);
   if (cmd === 'geo') { process.exitCode = await (await import('./geo.ts')).runGeo(rest); return; }
+  if (cmd === 'site') { process.exitCode = await (await import('./site.ts')).runSite(rest); return; }
   if (cmd === 'register' || cmd === 'import-parcel') { process.exitCode = await (await import('./register.ts')).runRegister(rest, cmd); return; }
   if (cmd === 'do') return (await import('./do.ts')).runDo(rest);
   if (cmd === 'propose') { process.exitCode = await (await import('./propose.ts')).runPropose(rest); return; }

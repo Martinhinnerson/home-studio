@@ -41,5 +41,30 @@ service is another (a WMTS, another layer, another version), put its address in 
 | `{bbox4326}` | `minlon,minlat,maxlon,maxlat` |
 | `{key}` | the password or API key, for services that take it in the address |
 
+The same services can be the plan's underlay: [Underlay ▸ From map](#underlay-from-a-map).
+
 SWEREF 99 TM's grid is turned a degree or three from Web Mercator's in Sweden, so pictures asked in EPSG:3006 meet less
 neatly at the tile edges than ones asked in EPSG:3857. Lantmäteriet's own terms apply to what the account may show.
+
+## Underlay from a map (#693)
+
+Plan view ▸ Underlay image ▸ **From map…**, on a building's ground floor, puts the plot and 10 m round it under the
+plan as a traced-over picture, already scaled, turned and placed, and locked. It needs House ▸ Place on map (`site.geo`).
+
+- The zoom is the finest whose pixels are at least 0.1 m on the ground (at most zoom 19; about 0.15 m in southern
+  Sweden), coarser when more than 64 tiles would be needed. The tiles are fetched by the browser (Lantmäteriet's through
+  the dev server, as above), four at a time, and stitched in a canvas.
+- Metres a pixel come from the zoom and the latitude. The picture is stretched a fraction of a percent vertically so
+  that it matches the plan's local frame (core/geo.ts, metres per degree of the ellipsoid) and one `width` places every
+  pixel; north on the picture is turned to north on the plan (`rot` = `north_deg`, counter-clockwise like every
+  underlay turn), and `site.geo`'s anchor lies on its latitude and longitude.
+- The note per service is the same one Render's map shows, and is remembered the same way (in this browser).
+- The credit is kept with the underlay (`credit`) and drawn in the picture's bottom right corner.
+
+| Ground | Stored | Credit |
+| --- | --- | --- |
+| OpenStreetMap | beside the house, `references/map-openstreetmap.png` (`assets/references/` in a project folder) | © OpenStreetMap contributors |
+| Esri World Imagery | **never**: Esri's terms do not allow a stored copy of its imagery, so the underlay keeps only the address `map:esri/<z>/<x0>/<y0>/<x1>/<y1>` and fetches the tiles again when the house is shown (after the note, in a browser that has not answered it). Not copied by Save As or project archives. | Powered by Esri · Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community |
+| Lantmäteriet orthophoto | beside the house, `references/map-lantmateriet.jpg`; your account's terms apply | © Lantmäteriet |
+
+Code: `src/app/underlay-map.ts` (fetching, stitching, the entry) and `src/app/underlay-map-logic.ts` (the maths).

@@ -34,8 +34,9 @@ function knownMetricProjection(code: number): boolean {
 
 export const readGeoTiff = async (bytes: Uint8Array): Promise<SurveyGrid> => (await parseGeoTiff(bytes)).grid;
 
-/** The grid, and the EPSG number of its coordinate system when the file gives one. */
-export async function parseGeoTiff(bytes: Uint8Array): Promise<{ grid: SurveyGrid; epsg?: number }> {
+/** The grid, the EPSG number of its coordinate system when the file gives one, and whether its samples are whole
+ *  numbers (a canopy height model in decimetres, #726) rather than floating point. */
+export async function parseGeoTiff(bytes: Uint8Array): Promise<{ grid: SurveyGrid; epsg?: number; integer: boolean }> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const marker = bytes[0];
   const little = marker === 73;
@@ -215,7 +216,7 @@ export async function parseGeoTiff(bytes: Uint8Array): Promise<{ grid: SurveyGri
     if (block.length !== expected) fail('unexpected strip or tile byte count');
     readBlock(block, { columns, rows: Math.min(blockRows, height - y), x, y, width, sampleBytes, format, predictor, little, noData, values });
   }
-  return { grid: { width, height, west, north, dx, dy, values }, ...(projection && projection < 32767 ? { epsg: projection } : {}) };
+  return { grid: { width, height, west, north, dx, dy, values }, ...(projection && projection < 32767 ? { epsg: projection } : {}), integer: format !== 3 };
 }
 
 type Block = {

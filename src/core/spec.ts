@@ -225,6 +225,7 @@ export interface Item {
   material?: string;
   sensor_doors?: number[]; // closet: its sliding doors (1-based from the left, seen from the front) that `entity` (a binary_sensor) slides open
   model?: string;          // a library model ("lib:<id>"), a house model ("house:<id>"), a kit model name, or a .glb path relative to the house file
+  source?: string;         // a garden thing from open data (#726): chm (a canopy height model) or osm; `site trees` replaces its own
   [key: string]: unknown;
 }
 
@@ -241,7 +242,7 @@ export interface Ceiling {           // a floor under the roof
 }
 
 /** A plan image traced over in the editor (#224). Never built or exported. `at` is its centre, metres. */
-export interface Underlay { image: string; at: [number, number]; width: number; rot: number; opacity: number; locked: boolean; crop?: [number, number, number, number]; source?: string }
+export interface Underlay { image: string; at: [number, number]; width: number; rot: number; opacity: number; locked: boolean; crop?: [number, number, number, number]; source?: string; credit?: string }
 
 export interface Floor {
   id: string;

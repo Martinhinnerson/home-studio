@@ -61,7 +61,8 @@ export async function readHeights(name: string, bytes: Uint8Array, field?: strin
       if (e instanceof RangeError) throw new HeightFileError('truncated', 'GeoTIFF: truncated TIFF data');
       throw e;
     }
-    return { kind: 'grid', metres: true, ...read };
+    const { integer: _, ...grid } = read;
+    return { kind: 'grid', metres: true, ...grid };
   }
   const start = new TextDecoder().decode(bytes.subarray(0, 400)).replace(/^\uFEFF/, '').trimStart();
   const json = start.startsWith('{') || /\.(geo)?json$/i.test(name);
