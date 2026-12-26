@@ -1,5 +1,5 @@
 // item.replace (#724): another piece in the place of one that stands there. The entry stays the same thing: its id,
-// name, place, turn, height above the floor, Home Assistant link, notes and rules. What belongs to the old piece goes:
+// name (unless one is given), place, turn, height above the floor, Home Assistant link, notes and rules. What belongs to the old piece goes:
 // its type, model, size, colours, options and component. A size marked confirmed is refused by the certainty guard
 // like any other change to it (core/certainty.ts).
 import { didYouMean } from '../unrecognized.ts';
@@ -14,7 +14,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 /** The options and colours a new piece may be given, and the old one's that go. */
 export const PIECE_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'r', 'h', 'trunk', 'shape', 'alt', 'greens', 'leafy', 'roof', 'rim',
   'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'keep_materials', 'units', 'handle', 'worktop', 'doors', 'door_style', 'sensor_doors', 'plinth', 'counter'] as const;
-export const ITEM_REPLACE_FIELDS = ['type', 'model', 'size', 'material', ...PIECE_KEYS] as const;
+export const ITEM_REPLACE_FIELDS = ['type', 'model', 'size', 'material', 'name', ...PIECE_KEYS] as const;
 /** The old piece's shape, colours and definition: `lamp` only when it is a colour, not a light. */
 const OLD_ONLY = ['material', 'component', 'parts', 'stretch', ...PIECE_KEYS];
 
@@ -31,7 +31,7 @@ export function replaceItem(doc: HouseDocument, uid: string, f: ItemFields) {
   const was = String(item.type ?? (typeof item.component === 'string' ? resolveComponents(doc.raw().components).defs[item.component]?.type : undefined) ?? 'box');
   // a wardrobe's doors that follow sensors are its Home Assistant link
   const keep = type === 'closet' && item.sensor_doors !== undefined ? ['sensor_doors'] : [];
-  const next: Record<string, unknown> = { type, model: f.model || undefined, size: size?.map(r3), material: f.material || undefined, ...f.extra };
+  const next: Record<string, unknown> = { type, model: f.model || undefined, size: size?.map(r3), material: f.material || undefined, name: f.name || undefined, ...f.extra };
   for (const k of ['model', 'size', ...OLD_ONLY]) if (next[k] === undefined && item[k] !== undefined && !keep.includes(k)) doc.remove([...path, k]);
   if (typeof item.lamp === 'string' && !item.lamp.startsWith('light.')) doc.remove([...path, 'lamp']);
   if (centre) { doc.set([...path, 'at'], centre); doc.remove([...path, 'rect']); }

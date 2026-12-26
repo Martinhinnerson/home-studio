@@ -2,7 +2,7 @@
 import { fieldUnit } from '../core/display-units.ts';
 import { DEFAULT_HEIGHT } from '../core/electrical.ts';
 import type { ElectricalType } from '../core/spec.ts';
-import { numberField } from './controls.ts';
+import { lengthText, numberField } from './controls.ts';
 import type { Editor } from './editor.ts';
 import { blocked, documentHouse, faceAt, type Face } from './electrical-view.ts';
 import type { P } from './snap.ts';
@@ -43,7 +43,7 @@ export class PointPlacer {
       sync: (shown, reset) => {
         label.hidden = !shown;
         if (reset) { this.typed = null; field.set(''); }
-        field.input.placeholder = DEFAULT_HEIGHT[this.type].toFixed(2);
+        field.input.placeholder = String(lengthText(DEFAULT_HEIGHT[this.type].toFixed(2), 'm'));   // in the units shown (#729)
       },
     };
   }

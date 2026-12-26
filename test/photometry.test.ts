@@ -148,6 +148,13 @@ floors:
     expect(advise(250, roomTarget('kitchen', 'Kitchen'))).toBe('low');
     expect(advise(320, roomTarget('kök', ''))).toBe('ok');
     expect(advise(100, roomTarget('living', 'Living room'))).toBe('ok');
+    // #729: the villa template's own "Shower room" had no target; a few more everyday names, also in Swedish
+    expect(roomTarget('shower', 'Shower room')?.label).toBe('bathroom');
+    expect(roomTarget('r1', 'Duschrum')?.label).toBe('bathroom');
+    expect(roomTarget('r2', 'Toalett')?.label).toBe('bathroom');
+    expect(roomTarget('r3', 'Allrum')?.label).toBe('living');
+    expect(roomTarget('r4', 'Matplats')?.label).toBe('dining');
+    expect(roomTarget('r5', 'Laundry')?.label).toBe('utility');
     expect(advise(10, null)).toBe('no-target');
   });
 });

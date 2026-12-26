@@ -106,6 +106,18 @@ try {
       });
       await rot(336, 'an angle typed right after an undo came out wrong');
       await still();
+      // the same angle again right after its undo: the field may still show it, and then the browser sees no change
+      const shown = await p.evaluate(() => {
+        const { ed } = (window as any).studio, el = document.querySelector<HTMLInputElement>('[data-building-angle]')!;
+        ed.undo();
+        const was = el.value;
+        el.focus(); el.select();
+        document.execCommand('insertText', false, '336');
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        return was;
+      });
+      await rot(336, `the undone angle typed again was not taken (the field showed ${shown})`);
+      await still();
       await undo();
       await p.waitForFunction(() => !(window as any).studio.ed.raw.buildings);
       await still();

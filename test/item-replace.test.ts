@@ -29,6 +29,18 @@ describe('item.replace', () => {
     expect(r.changes[0]).toMatchObject({ op: 'item.replace', id: 'ground:sofa:our-sofa', was: { type: 'sofa' }, type: 'armchair' });
     expect(r.document.toString()).toContain('# the sofa');
   });
+  test('a given name is written, and what has no id of its own keeps the one it had (#728)', () => {
+    const r = stage([{ op: 'item.replace', id: 'ground:sofa:our-sofa', type: 'armchair', name: 'Armchair' }]);
+    expect(fur(r)[0]).toMatchObject({ id: 'ground:sofa:our-sofa', name: 'Armchair', entity: 'media_player.x' });
+    expect(r.document.findItem('ground:sofa:our-sofa')).toBeTruthy();
+    expect(() => stage([{ op: 'item.replace', id: 'shelf', type: 'bed', name: ' ' }])).toThrow(/non-empty/);
+  });
+  test('a name with a comma or a bracket stays one name in a one-line entry', () => {
+    for (const name of ['Armchair, oak and upholstery', 'a} [b']) {
+      const r = stage([{ op: 'item.replace', id: 'shelf', type: 'armchair', name }]);
+      expect(fur(r)[5]).toEqual({ id: 'shelf', type: 'armchair', at: [8, 4], lamp: 'light.shelf', name });
+    }
+  });
   test('a library model brings its own size; a given size, colour and option are used', () => {
     const lib = fur(stage([{ op: 'item.replace', id: 'shelf', model: 'lib:cabinet-blue' }]))[5];
     expect(lib).toMatchObject({ id: 'shelf', type: 'box', model: 'lib:cabinet-blue', at: [8, 4], lamp: 'light.shelf' });

@@ -3584,6 +3584,8 @@ export const words: Record<string, string> = {
   'There are no outer walls for the roof to rest on. Draw them first.': 'Det finns inga ytterväggar att lägga taket på. Rita dem först.',
   'The roof window does not fit on the roof there': 'Takfönstret får inte plats på taket där',
   'The dormer does not fit on the roof there': 'Takkupan får inte plats på taket där',
+  'A shed roof has one slope. Move or remove the dormers and roof windows on the other side first.': 'Ett pulpettak har bara ett takfall. Flytta eller ta bort takkuporna och takfönstren på den andra sidan först.',
+  'A flat roof has no slope for dormers or roof windows. Remove them first.': 'Ett platt tak har inget takfall för takkupor eller takfönster. Ta bort dem först.',
   'The roof is too high to run into the other one': 'Taket är för högt för att gå in i det andra',
   'That is no longer in the house': 'Det finns inte längre i huset',
   'Drag out the opening, or click two corners. Points: click corners, Backspace removes the last, Enter or double-click finishes. Click inside an opening to select it. Escape cancels.': 'Dra ut öppningen eller klicka två hörn. Punkter: klicka hörn, Backsteg tar bort det sista, Enter eller dubbelklick avslutar. Klicka inne i en öppning för att markera den. Escape avbryter.',

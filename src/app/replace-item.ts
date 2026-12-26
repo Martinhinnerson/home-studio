@@ -11,14 +11,15 @@ import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor, Selection } from './editor.ts';
 import { layoutWords } from './layout-health.ts';
 import { rememberPlaced } from './library.ts';
-import { modelName } from './model-names.ts';
+import { MODEL_NAMES, modelName } from './model-names.ts';
 import { putInHouse } from './my-models.ts';
 import { keepModel, type PlacedFile } from './own-model-ui.ts';
 import { sizeIn } from './own-model.ts';
 import { undoStep } from './paint-shown.ts';
 import { replaceKind } from './replace-logic.ts';
+import { pieceWord, replaceNames, type PieceWord } from './replace-name.ts';
 import { docHouse } from './tool-roof.ts';
-import { msg, t, tn } from './i18n.ts';
+import { lang, msg, t, tn } from './i18n.ts';
 
 export const REPLACE_WHAT = msg('Select one piece of furniture, or several of the same kind, first');
 
@@ -77,11 +78,13 @@ export function replaceEscape(ed: Editor): boolean {
   return true;
 }
 
-function run(ed: Editor, name: string, type: string, fields: (d: Parameters<Parameters<Editor['edit']>[0]>[0]) => Record<string, unknown>, more = ''): boolean {
+function run(ed: Editor, name: string, word: PieceWord, type: string, fields: (d: Parameters<Parameters<Editor['edit']>[0]>[0]) => Record<string, unknown>, more = ''): boolean {
   const ids = replacing(ed)!, what = who(ed, ids);
   const done = ed.edit((d) => {
     const extra = fields(d);
-    applyCommands(d, ids.map((id) => ({ op: 'item.replace', id, type, ...extra }) as EditCommand));
+    // a name that only said what the piece was takes the new piece's word (#728, replace-name.ts)
+    const names = replaceNames(d.raw(), ids.map((id) => ({ id, ...d.findItem(id)! })), word, lang);
+    applyCommands(d, ids.map((id) => ({ op: 'item.replace', id, type, ...extra, ...(names.has(id) ? { name: names.get(id) } : {}) }) as EditCommand));
   });
   if (!done) return false;                       // refused in words already (a confirmed size); another piece can be chosen
   endReplace();
@@ -108,9 +111,11 @@ export function replaceWith(ed: Editor, type: string, extra?: Record<string, unk
   if (!replacing(ed)) return false;
   const model = typeof extra?.model === 'string' ? extra.model : '', own = model.startsWith(HOUSE_MODEL) ? ed.raw?.models?.[model.slice(HOUSE_MODEL.length)]?.name : null;
   const name = piece?.spec.name ?? (model ? String(own || modelName(model)) : t(CATALOGUE.find((c) => c.type === type)?.name ?? type));
+  const word = !piece && Object.hasOwn(MODEL_NAMES, model) ? pieceWord(MODEL_NAMES[model]!)
+    : !piece && !model ? pieceWord(CATALOGUE.find((c) => c.type === type)?.name ?? type) : { en: String(name), sv: String(name) };
   const like = /\.glb$/i.test(model) ? [...(ed.raw?.floors ?? []).flatMap((f: any) => f?.furniture ?? []), ...(ed.raw?.site?.outdoor ?? [])].find((x: any) => x?.model === model) : null;
   const drawn = like?.keep_materials !== undefined ? { keep_materials: like.keep_materials } : {};      // as the house already draws that file
-  if (run(ed, name, type, (d) => (piece ? { model: putInHouse(d, piece.id, piece.spec), size: piece.spec.size } : { ...PLACE_DEFAULTS[type], ...drawn, ...extra }))) rememberPlaced(type, extra, piece?.id);
+  if (run(ed, name, word, type, (d) => (piece ? { model: putInHouse(d, piece.id, piece.spec), size: piece.spec.size } : { ...PLACE_DEFAULTS[type], ...drawn, ...extra }))) rememberPlaced(type, extra, piece?.id);
   return true;
 }
 
@@ -118,7 +123,7 @@ export function replaceWith(ed: Editor, type: string, extra?: Record<string, unk
 export function replaceWithFile(ed: Editor, file: PlacedFile): boolean {
   if (!replacing(ed)) return false;
   const size = sizeIn(file.extent, file.unit), extra = { model: file.path, size, keep_materials: true };
-  if (run(ed, file.name, 'box', () => extra, ' ' + t('Size: {size}.', { size: size.map((v) => showLength(v)).join(' × ') }))) {
+  if (run(ed, file.name, { en: file.name, sv: file.name }, 'box', () => extra, ' ' + t('Size: {size}.', { size: size.map((v) => showLength(v)).join(' × ') }))) {
     rememberPlaced('box', extra);
     void keepModel(ed, file).catch((e) => ed.toast((e as Error).message));
   }

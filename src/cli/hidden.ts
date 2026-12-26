@@ -1,5 +1,5 @@
 // home-studio hidden <house.yaml> list [--floor F] | at <wall-id> <along> <height> [--clearance m] | section <wall-id> [--json]   (H9, #268)
-import { lenRaw, lenText, showLength } from '../core/display-units.ts';
+import { displayUnits, lenRaw, lenText, rangeText, showLength } from '../core/display-units.ts';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -19,6 +19,8 @@ its width). Exit 3 when something conflicts. Each run's position is confirmed, g
 Photos and receipts are kept in <house>.records.yaml (private), never in the house file or an export.`;
 
 const mm = (m: number) => showLength(m, (v) => `${Math.round(v * 1000)} mm`);
+// a height range as written ("0.2..2.3 m") in metres; both ends in the display units otherwise (#729)
+const upText = (a: number, b: number) => (displayUnits() === 'm' ? `${a}..${b} m` : `${lenRaw(a)}..${lenRaw(b)}`);
 const line = (i: BehindItem) => `${i.id} (${i.kind}${i.size ? ` ${mm(i.size)}` : ''})  distance ${mm(i.distance)}, gap ${mm(i.gap)}  position ${i.position}${i.depth != null ? `, depth ${mm(i.depth)} ${i.depthMark}` : ''}`;
 
 export async function runHidden(argv: string[]): Promise<number> {
@@ -47,14 +49,18 @@ export async function runHidden(argv: string[]): Promise<number> {
       if (!wall || !Number.isFinite(along) || !Number.isFinite(height)) { console.error(HELP); return 1; }
       const clearance = opt.clearance !== undefined ? Number(opt.clearance) : undefined;
       if (clearance !== undefined && !(clearance >= 0)) { console.error('--clearance: metres, 0 or more'); return 1; }
+      // a spot that is not on the wall has no answer: "no conflicts" there would read as safe (#729)
+      const { frame } = wallSection(loaded.house, raw, wall);
+      if (along < 0 || along > frame.length + 1e-6) { console.error(`hidden: ${lenRaw(along)} along is not on ${wall}, which is ${lenText(frame.length, 2)} long (measured from its start)`); return 1; }
+      if (height < 0 || height > frame.height + 1e-6) { console.error(`hidden: ${lenRaw(height)} up is not on ${wall}, which is ${lenRaw(frame.height)} high`); return 1; }
       const r = drillCheck(loaded.house, raw, wall, along, height, clearance);
       const near = behind(loaded.house, raw, wall, along, height, 0.5).items;
-      out({ ...r, near }, `${wall} at ${lenRaw(along)} along, ${lenRaw(height)} up: ${r.safe ? 'no conflicts' : 'CONFLICTS'}\n${r.conflicts.map((c) => '  ! ' + line(c)).join('\n')}${r.conflicts.length ? '\n' : ''}${r.note}\nbehind within 0.5 m:\n${near.map((i) => '  ' + line(i)).join('\n') || '  nothing'}`);
+      out({ ...r, near }, `${wall} at ${lenRaw(along)} along, ${lenRaw(height)} up: ${r.safe ? 'no conflicts' : 'CONFLICTS'}\n${r.conflicts.map((c) => '  ! ' + line(c)).join('\n')}${r.conflicts.length ? '\n' : ''}${r.note.replace(`within ${Math.round(r.clearance * 1000)} mm`, `within ${mm(r.clearance)}`)}\nbehind within ${lenRaw(0.5)}:\n${near.map((i) => '  ' + line(i)).join('\n') || '  nothing'}`);
       return r.safe ? 0 : 3;
     } else if (sub === 'section') {
       if (!rest[0]) { console.error(HELP); return 1; }
       const s = wallSection(loaded.house, raw, rest[0]);
-      out(s, `${rest[0]} (${s.frame.src}), ${lenText(s.frame.length, 2)} long, ${lenRaw(s.frame.height)} high, ${mm(s.frame.thickness)} thick\n${s.runs.map((i) => `  ${i.along[0].toFixed(2)}..${lenText(i.along[1], 2)}, ${i.z[0]}..${lenRaw(i.z[1])} up  ${line(i)}`).join('\n') || '  no hidden runs cross this wall'}`);
+      out(s, `${rest[0]} (${s.frame.src}), ${lenText(s.frame.length, 2)} long, ${lenRaw(s.frame.height)} high, ${mm(s.frame.thickness)} thick\n${s.runs.map((i) => `  ${rangeText(i.along[0], i.along[1])}, ${upText(i.z[0], i.z[1])} up  ${line(i)}`).join('\n') || '  no hidden runs cross this wall'}`);
     } else { console.error(`hidden: unknown command ${sub}\n${HELP}`); return 1; }
     return 0;
   } catch (e) { console.error(`hidden: ${e instanceof Error ? e.message : e}`); return e instanceof HiddenError ? 1 : 2; }

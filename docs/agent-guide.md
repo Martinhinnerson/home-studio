@@ -240,7 +240,7 @@ Things standing on it (cushions, books) don't follow; move them in the same batc
 
 **Replace a piece with another (#724):** `{"op":"item.replace","id":"…","type":"armchair"}` or `"model":"lib:<id>"` (also
 `house:<id>`, a kit name, a `.glb`), with `size`, `material` and the type's options if wanted. The id, place, `rot`, `z`, name,
-`entity` and notes stay; the old size, colours, options and component go. `warnings` says when it goes into a wall or
+`entity` and notes stay (`name` gives a new one; give it when the old name only said what the piece was); the old size, colours, options and component go. `warnings` says when it goes into a wall or
 another thing or blocks a door. A confirmed size is refused without `unlock`.
 
 **A piece nothing in the library has:** describe it as parts with `model.add {id, spec}` (docs/format.md, Models), then

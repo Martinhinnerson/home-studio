@@ -2,6 +2,7 @@
 // circuits with what each feeds and what the check says (core circuitReport) in plain words.
 import { circuitReport, DEFAULT_HEIGHT, findLamp, lampAt, MAX_POINTS, POINT_TYPES, wallAxis, type ElectricalWarning } from '../core/electrical.ts';
 import type { ElectricalPoint, House } from '../core/spec.ts';
+import { fieldUnit } from '../core/display-units.ts';
 import { numberField, textField, type Field } from './controls.ts';
 import type { EditCommand } from './commands.ts';
 import type { Editor, Selection } from './editor.ts';
@@ -36,7 +37,8 @@ function check(label: string, id: string, on: boolean, onChange: (v: boolean) =>
   return el('label', { class: 'elec-check' }, box, ' ' + label);
 }
 function number(field: Field, unit: string): Kids {
-  const box = el('span', { class: 'unit' }, field.input, el('i', {}, unit));
+  // a length is shown in the units chosen (controls.ts), so its unit word follows them: none beside feet and inches (#729)
+  const box = el('span', { class: 'unit' }, field.input, el('i', {}, unit === 'm' ? fieldUnit() : unit));
   return [box, field.nodes[field.nodes.length - 1]!];
 }
 

@@ -51,6 +51,8 @@ const PLAIN: [RegExp, string, boolean?][] = [
   [/\.windows\[\d+\]: the window .* does not fit/, msg('The roof window does not fit on the roof there')],
   [/\.dormers\[\d+\]: the dormer (.* does not fit|reaches )/, msg('The dormer does not fit on the roof there')],
   [/: it cannot run into it/, msg('The roof is too high to run into the other one')],
+  [/a shed roof has one slope/, msg('A shed roof has one slope. Move or remove the dormers and roof windows on the other side first.')],
+  [/flat roof.* no slope for a (dormer|roof window)/, msg('A flat roof has no slope for dormers or roof windows. Remove them first.')],
   // the foundation's settings (#379)
   [/^(spacing|slab|wall) must be above 0$/, msg('Must be more than 0'), true],
   [/^(crawl|sill) must be at least 0$/, msg('Must be 0 or more'), true],

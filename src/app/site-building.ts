@@ -315,7 +315,8 @@ export class SiteBuildings {
   private sync(): void {
     const b = this.current();
     this.drawKnob();
-    if (b && this.angle && document.activeElement !== this.angle) this.angle.value = String(Math.round(b.rot * 100) / 100);
+    // the angle in the file: the drawn house may still show the one just undone, and typing that one again must count
+    if (b && this.angle && document.activeElement !== this.angle) this.angle.value = String(Math.round((this.written() ?? b).rot * 100) / 100);
     if (!b) {
       if (this.bar) this.bar.hidden = true;
       return;
@@ -335,7 +336,7 @@ export class SiteBuildings {
     };
     const angle = this.angle = h('input', { type: 'number', step: '1', inputmode: 'decimal', 'data-building-angle': '', 'aria-label': t('Angle of the building'), title: t('Degrees counter-clockwise. Or drag the round handle: steps of 15°, free with Alt.') }) as HTMLInputElement;
     angle.value = String(Math.round(b.rot * 100) / 100);
-    angle.onchange = () => {
+    const take = angle.onchange = () => {
       // the angle in the file: the drawn house can still be a step behind (just after an undo or a turn)
       const now = this.written(), v = angle.value.trim() === '' ? NaN : Number(angle.value);
       if (!now) return;
@@ -343,7 +344,7 @@ export class SiteBuildings {
       if (Number.isFinite(v) && Math.abs(by) > 0.005) this.turn(by);
       angle.value = String(Math.round((this.written()?.rot ?? 0) * 100) / 100);
     };
-    angle.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); angle.blur(); } else if (e.key === 'Escape') { angle.value = String(this.current()?.rot ?? 0); angle.blur(); } e.stopPropagation(); };
+    angle.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); take(); angle.blur(); } else if (e.key === 'Escape') { angle.value = String(this.current()?.rot ?? 0); angle.blur(); } e.stopPropagation(); };
     this.bar.replaceChildren(h('strong', {}, b.name),
       button('left', t('Turn left'), () => this.turn(90), t('A quarter turn counter-clockwise')),
       button('right', t('Turn right'), () => this.turn(-90), t('A quarter turn clockwise')),

@@ -33,6 +33,9 @@ const CASES: [Record<string, unknown>[], string][] = [
   [[{ op: 'roof.add', floor: 'upper', type: 'gable' }], 'There are no outer walls for the roof to rest on. Draw them first.'],
   [[roof, { op: 'roof_window.add', roof: 'site.roofs[0]', side: 'n', at: 100, up: 0 }], 'The roof window does not fit on the roof there'],
   [[roof, { op: 'dormer.add', roof: 'site.roofs[0]', side: 'e', at: 1 }], 'The dormer does not fit on the roof there'],
+  // #729: a roof with something on its slopes becomes a shed or flat roof
+  [[roof, { op: 'roof_window.add', roof: 'site.roofs[0]', side: 'n', at: 3, up: 0.5 }, { op: 'roof.set', roof: 'site.roofs[0]', type: 'shed' }], 'A shed roof has one slope. Move or remove the dormers and roof windows on the other side first.'],
+  [[roof, { op: 'roof_window.add', roof: 'site.roofs[0]', side: 'n', at: 3, up: 0.5 }, { op: 'roof.set', roof: 'site.roofs[0]', type: 'flat' }], 'A flat roof has no slope for dormers or roof windows. Remove them first.'],
 ];
 
 test('common refusals are plain English from the command, and Swedish in the editor', () => {
@@ -49,4 +52,15 @@ test('the command keeps its precise message, and an unmapped one shows as it is'
   expect(refusal(...CASES[0]![0])).toBe('A wall is already there, between 0 m and 6 m along the south side of Studio.');
   expect(plainRefusal('something nobody listed [1, 2]')).toBe('something nobody listed [1, 2]');
   expect(plainRefusal('')).toBe('');
+});
+
+// #729: `low` defaults to s, and the roof's dormers and roof windows are checked against it. It was read before it was set,
+// so a shed roof without `low` refused every dormer: "a shed roof has one slope, facing undefined: side must be undefined".
+test('a shed roof without low takes a dormer and a roof window on its south slope, and names the slope when refusing', async () => {
+  const { loadHouse } = await import('../src/core/index.ts');
+  const house = (extra: string) => `house: T\nfloors:\n  - id: g\n    z: 0\n    walls:\n      - {from: [0, 0], to: [8, 0], outer: true}\n      - {from: [8, 0], to: [8, 6], outer: true}\n      - {from: [8, 6], to: [0, 6], outer: true}\n      - {from: [0, 6], to: [0, 0], outer: true}\n  - id: roof\n    kind: roof\n    roofs:\n      - {name: Main, type: shed, pitch: 20, ${extra}}\n`;
+  const ok = loadHouse(house('dormers: [{side: s, at: 4, setback: 1}], windows: [{side: s, at: 6.5, up: 1}]')).house;
+  expect(ok.site.roofs[0].low).toBe('s');
+  expect(ok.site.roofs[0].dormers).toHaveLength(1);
+  expect(() => loadHouse(house('windows: [{side: n, at: 4, up: 1}]'))).toThrow(/facing s: side must be s/);
 });

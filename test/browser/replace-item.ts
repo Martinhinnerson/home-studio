@@ -101,7 +101,11 @@ try {
   await page.locator('.library [data-model^="lib:"]').first().click();
   await settle(page);
   const two = [await thing(page, 'c1'), await thing(page, 'c2')];
-  for (const [i, x] of two.entries()) { assert.match(x.model, /^lib:/); assert.equal(x.size.length, 3); assert.equal(x.name, `Stol ${i + 1}`); }
+  for (const [i, x] of two.entries()) { assert.match(x.model, /^lib:/); assert.equal(x.size.length, 3); }
+  // "Stol 1" and "Stol 2" only said what they were: the model's Swedish name, numbered apart (#728)
+  const word = two[0].name.replace(/ 1$/, '');
+  assert(!/^Stol$/.test(word));
+  assert.deepEqual(two.map((x) => x.name), [`${word} 1`, `${word} 2`]);
   assert.deepEqual(two.map((x) => x.at), [[1.2, 1.5], [2.2, 1.5]]);
   await page.evaluate(() => (window as any).studio.ed.undo());
   await settle(page);
@@ -118,8 +122,9 @@ try {
   await page.locator('[role=menuitem]', { hasText: 'Byt ut mot…' }).click({ timeout: 3000 });
   await page.locator('.library [data-place=bed]').first().click();
   await settle(page);
-  assert.equal((await thing(page, 'c3')).type, 'bed');
-  assert.match(await toast(page).innerText(), /Värt att titta på: Stol 3 .*vägg/);
+  // the old name only said what it was: the bed's word, and the message names the piece as it was called (#728)
+  assert.deepEqual([(await thing(page, 'c3')).type, (await thing(page, 'c3')).name], ['bed', 'Säng']);
+  assert.match(await toast(page).innerText(), /^Stol 3 byttes ut mot Säng\..*Värt att titta på: Säng .*vägg/s);
   await shot(page, 'replace-warning-sv');
   await page.evaluate(() => (window as any).studio.ed.undo());
   await settle(page);

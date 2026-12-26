@@ -9,6 +9,7 @@ import { behind, drillCheck, wallSection } from '../src/core/hidden.ts';
 import { orphans, parseRecords, exportFilter } from '../src/core/records.ts';
 import { sidecarPath } from '../src/io/records-path.ts';
 import { runHidden } from '../src/cli/hidden.ts';
+import { setDisplayUnits } from '../src/core/display-units.ts';
 import { runRecords } from '../src/cli/records.ts';
 import { makeDraft } from '../src/cli/publish.ts';
 
@@ -77,6 +78,25 @@ describe('H9 hidden infrastructure', () => {
     expect(await quiet(() => runHidden([f, 'at', 'w-north', '1.5', '1.0', '--clearance', '0.05']))).toBe(0);
     expect(await quiet(() => runHidden([f, 'section', 'w-north', '--json']))).toBe(0);
     expect(await quiet(() => runHidden([f, 'section', 'bogus']))).toBe(1);
+    // #729: a spot past the wall's end or above its top is refused, not answered "no conflicts"
+    expect(await quiet(() => runHidden([f, 'at', 'w-north', '60', '1.0']))).toBe(1);
+    expect(await quiet(() => runHidden([f, 'at', 'w-north', '1.5', '9']))).toBe(1);
+    expect(await quiet(() => runHidden([f, 'at', 'w-north', '-0.5', '1']))).toBe(1);
+  });
+
+  test('feet and inches: every length of at and section is in the display units (#729)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hidden-')); const f = join(dir, 'h.yaml'); writeFileSync(f, HOUSE);
+    const said = async (args: string[]) => { const lines: string[] = [], l = console.log; console.log = (s: string) => { lines.push(s); }; try { await runHidden([f, ...args]); } finally { console.log = l; } return lines.join('\n'); };
+    const metric = await said(['section', 'w-north']);
+    expect(metric).toMatch(/\d\.\d\d\.\.\d\.\d\d m, /);          // metres as before: the unit once
+    setDisplayUnits('ft-in');
+    try {
+      const section = await said(['section', 'w-north']), at = await said(['at', 'w-north', '1.23', '1.0']);
+      for (const text of [section, at]) expect(text).not.toMatch(/\d (m|mm)\b|\d\.\./);   // no metres, no bare number at the start of a range
+      expect(section).toMatch(/'[^,]*\.\.[^,]*["'], .*\.\..*["'] up/);
+      expect(at).toMatch(/within 1 15\/16"/);                      // the 50 mm clearance
+      expect(at).toMatch(/behind within 1' 7 11\/16":/);           // 0.5 m
+    } finally { setDisplayUnits('m'); }
   });
 
   test('exports carry no hidden runs or attachments by default', async () => {

@@ -74,6 +74,18 @@ try {
   await page.waitForSelector('.drawing-set-dialog', { state: 'detached' });
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'file-button');
 
+  // the single drawing's dialog the same (#729): named for a screen reader, Escape closes, focus back on File
+  await page.focus('#file-button');
+  await page.keyboard.press('Enter');
+  await page.focus('#export-drawing');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.drawing-dialog[open]');
+  assert.equal(await page.getByRole('dialog', { name: 'Export drawing', exact: true }).count(), 1);
+  assert.equal(await page.evaluate(() => !!document.activeElement?.closest('.drawing-dialog')), true);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.drawing-dialog', { state: 'detached' });
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'file-button');
+
   // an unsaved edit is in the PDF; the dialog closes when every page is at the chosen scale
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'name'], 'Zebra floor')));
   await openDialog(page);

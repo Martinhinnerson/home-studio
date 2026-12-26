@@ -72,12 +72,20 @@ function quoteAmbiguous(doc: Document) {
 /** A bare number was rounded (or kept, for degrees) by whoever knew its key: rounding it again here would not. */
 const rounded = (v: unknown): any => (typeof v === 'number' ? v : roundMm(v));
 
+/** Line breaks, or a document's own marks: in quotes on one line, as a block of text breaks the entry it stands in. */
+const MANY_LINES = /[\n\r]|^(---|\.\.\.)/;
+
 /** One value as flow-style YAML on one line. */
 export function flowString(value: unknown): string {
+  // alone, a comma or a bracket needs no quotes; inside `{...}` it ends the value: written as a list's entry is
+  if (typeof value === 'string' && (/[,[\]{}]/.test(value) || MANY_LINES.test(value))) return flowString([value]).slice(1, -1);
   const doc = new Document(rounded(value));
-  visit(doc, { Collection(_, n) { n.flow = true; } });
+  visit(doc, {
+    Collection(_, n) { n.flow = true; },
+    Scalar(_, n) { if (typeof n.value === 'string' && MANY_LINES.test(n.value)) n.type = Scalar.QUOTE_DOUBLE; },
+  });
   quoteAmbiguous(doc);
-  return doc.toString({ lineWidth: 0, flowCollectionPadding: false }).replace(/\n+$/, '');
+  return doc.toString({ lineWidth: 0, flowCollectionPadding: false, doubleQuotedAsJSON: true }).replace(/\n+$/, '');
 }
 
 function lineStart(text: string, pos: number): number {

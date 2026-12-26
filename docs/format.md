@@ -1096,7 +1096,7 @@ furniture:
   - {type: parts, at: [2, 2], parts: [{box: [-0.3, -0.3, 0.3, 0.3, 0, 0.5], material: oak}, {ball: [0, 0, 0.7, 0.2]}]}
 ```
 
-Another piece in the same place: `item.replace {id, type and/or model, size?, material?, …options}` (#724). The entry keeps its id, `at`, `rot`, `z`, `name`, `entity`, `notes` and other keys that are not about the old piece's look; an entry with a `rect` gets `at`, its middle. Without `size` it is the model's or the type's own.
+Another piece in the same place: `item.replace {id, type and/or model, size?, material?, name?, …options}` (#724). The entry keeps its id, `at`, `rot`, `z`, `name`, `entity`, `notes` and other keys that are not about the old piece's look; an entry with a `rect` gets `at`, its middle. Without `size` it is the model's or the type's own. The command keeps the name unless `name` gives another (#728).
 
 | Key | Meaning |
 |---|---|

@@ -30,7 +30,7 @@ cd home-studio && bun install && bun run dev    # needs Bun 1.5 or later
 - **Share a view** as one file that opens in a web browser: a read-only 3D view for a partner, a carpenter or an estate agent, without private details. To send a link instead, put the file on a web host that lets other sites read it (CORS); the link is then `https://martinhinnerson.github.io/home-studio/view.html#view=https://example.com/house-view.html`.
 - **Connect Home Assistant** (optional) to link lamps and sensors to the house and see their live state, find faulty devices by place, ask why something changed, repair links to renamed or removed entities, and draft automations that you try in the simulated house first. In Home Assistant's sidebar, Home Studio edits the house Home Assistant keeps, and Render · Live there shows it with Home Assistant's states. `home-studio ha draft <project> status|pull|push` keeps a desktop project and Home Assistant's Studio draft in step (it never publishes).
 - **Let agents edit** through checked commands, dry runs and proposals, over the CLI, the optional [MCP server](docs/mcp.md) or the [chat in the editor](docs/agent-chat.md). Measurements marked confirmed are protected from changes. Preview pictures can number every object, make the walls see-through and mark what collides, so an agent can check its own work.
-- **Study the house**: hours of sun per window, room lighting, heat loss, radio coverage, runoff, and cut and fill.
+- **Study the house**: hours of sun per window, light levels, what sensors cover, and rain runoff in the editor; heat loss, radio coverage, and cut and fill from the command line.
 
 | Plan | Render |
 |---|---|

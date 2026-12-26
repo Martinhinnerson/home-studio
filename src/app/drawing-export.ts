@@ -89,7 +89,8 @@ export function drawingDialog(house: House, floor: string, raw?: { language?: un
   try { saved = JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { /* none saved */ }
   const dialog = document.createElement('dialog');
   dialog.className = 'sheet-dialog drawing-dialog';
-  dialog.innerHTML = `<form><h2>${t('Export drawing')}</h2>
+  dialog.setAttribute('aria-labelledby', 'drawing-export-title');      // a screen reader says which dialog opened (#729)
+  dialog.innerHTML = `<form><h2 id="drawing-export-title">${t('Export drawing')}</h2>
     <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap">
     <div style="min-width:17em">
     <label>${t('Plan')}<select name="plan"></select></label>

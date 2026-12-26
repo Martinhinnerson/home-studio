@@ -213,13 +213,13 @@ export function kelvinToRgb(k: number): [number, number, number] {
 /** Advisory average-illuminance targets on the work plane, lux [min, max]. Rooms are matched by key or name. */
 export const ROOM_TARGETS: { match: RegExp; label: string; lux: [number, number] }[] = [
   { match: /kitchen|kök|kok/i, label: 'kitchen', lux: [300, 500] },
-  { match: /bath|wc|toilet|badrum/i, label: 'bathroom', lux: [200, 300] },
+  { match: /bath|shower|wc|toilet|toalett|badrum|dusch/i, label: 'bathroom', lux: [200, 300] },
   { match: /office|study|kontor|arbets/i, label: 'office', lux: [300, 500] },
-  { match: /living|vardagsrum|lounge/i, label: 'living', lux: [100, 150] },
-  { match: /dining|matsal/i, label: 'dining', lux: [150, 200] },
+  { match: /living|vardagsrum|allrum|lounge/i, label: 'living', lux: [100, 150] },
+  { match: /dining|matsal|matrum|matplats/i, label: 'dining', lux: [150, 200] },
   { match: /bed|sovrum/i, label: 'bedroom', lux: [100, 150] },
   { match: /hall|corridor|entr|vestibul|farstu/i, label: 'hallway', lux: [100, 150] },
-  { match: /garage|storage|utility|tvätt|förråd/i, label: 'utility', lux: [100, 200] },
+  { match: /garage|storage|utility|laundry|tvätt|förråd/i, label: 'utility', lux: [100, 200] },
 ];
 
 export function roomTarget(key: string, name: string): { label: string; lux: [number, number] } | null {

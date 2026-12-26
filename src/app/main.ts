@@ -1969,6 +1969,7 @@ async function restoreDraft(a: files.Autosave, relink: boolean, into?: files.Sou
 $('#export-drawing').onclick = async () => {
   if (!ed.ready || !ed.house) return ed.toast(t('Open a valid house and wait for it to build.'));
   const { drawingDialog } = await import('./drawing-export.ts');
+  fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
   drawingDialog(ed.house, ed.floorId, ed.raw);
 };
 $('#menu-sheets').onclick = async () => {

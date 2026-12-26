@@ -14,7 +14,7 @@ floors:
     z: 0
     walls:
       - {from: [0, 0], to: [9.144, 0], outer: true, thickness: 0.3}
-      - {from: [9.144, 0], to: [9.144, 6.096], outer: true}
+      - {from: [9.144, 0], to: [9.144, 6.096], outer: true, electrical: [{id: o1, type: outlet, offset: 3.048}]}
       - {from: [9.144, 6.096], to: [0, 6.096], outer: true}
       - {from: [0, 6.096], to: [0, 0], outer: true}
     rooms:
@@ -102,6 +102,12 @@ try {
     }
     await select('main.walls[0]');
     assert.doesNotMatch((await page.locator('#properties').innerText()).split('Advanced')[0]!.split('ADVANCED')[0]!, METRIC);
+    // an electrical point's height and place along the wall: no "m" beside feet and inches (#729)
+    await select('main.walls[1].electrical[0]');
+    assert.equal(await page.inputValue('#point-offset'), `10'`);
+    assert.equal(await page.getAttribute('#point-height', 'placeholder'), '7 7/8"');
+    assert.equal(await page.locator('#point-offset').evaluate((i) => i.parentElement!.textContent), '', 'no unit word after 10\'');
+    assert.doesNotMatch((await page.locator('#properties').innerText()).split('Advanced')[0]!.split('ADVANCED')[0]!, METRIC);
 
     if (width === 1280) {
       // a wall drawn by typing 12'6" is 3.81 m in the file
@@ -127,6 +133,11 @@ try {
       await page.click('#undo');
       await ready();
       assert.equal(await yaml(), original);
+      // a new electrical point's usual height, in the Devices bar (#729)
+      await page.click('#tools [data-tool=devices]');
+      await page.selectOption('[aria-label="Device category"]', 'electrical');
+      assert.equal(await page.getAttribute('#point-new-height', 'placeholder'), '7 7/8"');
+      assert.doesNotMatch(await page.locator('#context-bar').innerText(), METRIC, 'the Devices bar speaks inches');
       await page.click('#tools [data-tool=select]');
       // the snap step is an inch: a dragged thing lands on whole inches
       assert.equal(await page.locator('#grid-step option:checked').textContent(), '1"');

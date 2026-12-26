@@ -1051,10 +1051,10 @@ function roof(r: any, src: string, floorIds: string[]): Roof {
   for (const k of ['u', 'layers', 'construction']) delete (out as unknown as Record<string, unknown>)[k];
   const th = thermalOf(r, src, heatFail);     // its U-value (#591)
   if (th) out.thermal = th;
-  roofExtras(out, r, src, verge);
-  if (t === 'shed') out.low = r.low ?? 's';
+  if (t === 'shed') out.low = r.low ?? 's';      // before its dormers and roof windows: they must sit on that slope (#729)
   else if (r.low) out.low = r.low;
   else delete out.low;
+  roofExtras(out, r, src, verge);
   return out;
 }
 
