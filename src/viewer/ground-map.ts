@@ -1,8 +1,8 @@
 // @ts-nocheck — the card's code, moved here from core.ts unchanged (#579); see docs/viewer-core.md.
 // The map on the ground round the plot and the neighbours' houses on it (#406).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { latLonToTile, modelToLatLon, tilesAround, tileUrl, zoomFor } from '../core/geo.ts';
+import { NEIGHBOUR_FADE, SHADOW_ALPHA, neighbourAlpha, neighbourMassing, ringDistance } from './neighbours.ts';
 
 // add(mesh): puts the map in the scene; labels: the layer for its attribution; gone(): whether the viewer was
 // disposed; redraw(): asks for a frame when a tile has come. Returns { mesh, tiles, attr? }, or null without tiles or at opacity 0.
@@ -83,28 +83,41 @@ export function groundMap(geo, mc, { site, low, renderer, labels, add, gone, red
   return map;
 }
 
-// One mesh of the neighbours' blocks, or null
-export function neighbourBlocks(list, site) {
-  const S = site, parts = [];
+// The neighbours' houses (#691): simple massing (neighbours.ts), at most two meshes with one material, each building as
+// opaque as its distance from the plot says (vertex alpha): `near` (casts shadows) and `far` (faint, casts none).
+// fade: metres to nothing; ring: the plot's outline (model metres). Returns the meshes, or null with nothing to show.
+export function neighbourBlocks(list, site, { fade = NEIGHBOUR_FADE, ring = null } = {}) {
+  const S = site, sets = { near: { pos: [], col: [] }, far: { pos: [], col: [] } };
+  const wall = new THREE.Color(0xd9d7d2), roof = new THREE.Color(0xbcbab5);    // lighter than the model's ground: context
   for (const b of list) {
     const p = Array.isArray(b && b.p) ? b.p.filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])) : [];
     if (p.length < 3) continue;
-    const h = THREE.MathUtils.clamp(Number(b.h) || 6, 2, 200);
-    const shape = new THREE.Shape(p.map((q) => new THREE.Vector2(q[0], q[1])));
-    const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
-    g.rotateX(-Math.PI / 2);                          // shape x/y -> three.js x/-z, the extrusion up
+    const d = ring ? ringDistance(p, ring) : 0, a = neighbourAlpha(d, fade);
+    if (a <= 0.01) continue;
+    const m = neighbourMassing(p, b.h), set = a >= SHADOW_ALPHA ? sets.near : sets.far;
     const base = Math.min(...p.map((q) => S.ground(q[0], -q[1]))) - 0.1;
-    g.translate(0, base, 0);
-    parts.push(g.index ? g.toNonIndexed() : g);
+    const put = (xs, c) => {
+      for (let i = 0; i < xs.length; i += 3) { set.pos.push(xs[i], base + xs[i + 2], -xs[i + 1]); set.col.push(c.r, c.g, c.b, a); }
+    };
+    put(m.walls, wall); put(m.roof, roof);
   }
-  if (!parts.length) return null;
-  const geom = mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g; }));
-  for (const g of parts) g.dispose();
-  if (!geom) return null;
-  geom.computeVertexNormals();
-  const mesh = new THREE.Mesh(geom, new THREE.MeshLambertMaterial({ color: 0xc4c3bf }));
-  mesh.name = 'Neighbours';
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.raycast = () => {};
-  return mesh;
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true });
+  const out = [];
+  for (const [name, s] of Object.entries(sets)) {
+    if (!s.pos.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(s.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(s.col, 4));
+    g.computeVertexNormals();
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.name = 'Neighbours';
+    mesh.userData.neighbours = name;
+    mesh.castShadow = name === 'near';
+    mesh.receiveShadow = true;
+    mesh.renderOrder = name === 'far' ? 1 : 0;
+    mesh.raycast = () => {};
+    out.push(mesh);
+  }
+  if (!out.length) mat.dispose();
+  return out.length ? out : null;
 }

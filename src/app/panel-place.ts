@@ -12,6 +12,7 @@ import { h } from './panel.ts';
 import { bearing, CRS, geoFromProjected, geoProblem } from '../core/geo.ts';
 import { systemOf } from '../io/crs.ts';
 import { applyTransform, fromSpec, invertTransform } from '../io/registration.ts';
+import { placeLinks, roadLines } from '../core/place-links.ts';
 import { t } from './i18n.ts';
 
 /** "59.32507, 18.07078" (also with ; or spaces) as [lat, lon]; null for anything else, "59,3" (a decimal comma) too. */
@@ -177,6 +178,21 @@ export function placeSection(ed: Editor): HTMLElement {
     for (const el of [north.input, pick, reset, ...root.querySelectorAll<HTMLInputElement>('input[id^=hs-geo-anchor]')]) (el as HTMLInputElement).disabled = true;
     root.append(note(t('Give latitude and longitude first.')));
   }
+  root.append(lookSection(geo, site));
+  return root;
+}
+
+/** "Look at the real place" (#695): links that open the spot in other maps in a new tab. Nothing is fetched here. */
+function lookSection(geo: ReturnType<typeof fileGeo>, site: Record<string, any>): HTMLElement {
+  const root = h('details', { class: 'place-look', 'data-place-look': '' }, h('summary', {}, t('Look at the real place')));
+  const links = placeLinks(geo, roadLines(site));
+  if (!links.length) {
+    root.append(h('div', { class: 'place-note' }, t('Give latitude and longitude above to open this spot in Google Maps, Street View, Mapillary and OpenStreetMap.')));
+    return root;
+  }
+  const names: Record<string, string> = { 'google-maps': t('Google Maps (satellite)'), 'street-view': t('Google Street View'), mapillary: t('Mapillary (open street photos)'), osm: t('OpenStreetMap') };
+  root.append(h('div', { class: 'actions' }, ...links.map((l) => h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', 'data-place-link': l.id }, names[l.id]!))),
+    h('div', { class: 'place-note' }, t('Google’s imagery may be looked at, not traced or copied into the house: their terms do not allow it.')));
   return root;
 }
 

@@ -147,3 +147,17 @@ describe('fake adapters', () => {
     expect(actionAllowed([{ domain: 'light', service: 'toggle' }], { domain: 'light', service: 'toggle', data: { entity_id: 'light.a' } })).toBe(true);
   });
 });
+
+describe('version and the neighbours switch (1.15, #691)', () => {
+  test('the documented version is the module\'s, and setNeighbours is in the contract', async () => {
+    const root = new URL('..', import.meta.url).pathname;
+    const doc = await Bun.file(root + 'docs/viewer-contract.md').text(), idx = await Bun.file(root + 'src/viewer/index.ts').text();
+    const v = /export const version = '([\d.]+)'/.exec(idx)![1];
+    expect(doc).toContain(`**Current version: ${v}**`);
+    expect(Number(v.split('.')[1])).toBeGreaterThanOrEqual(15);
+    const c = await Bun.file(root + 'src/viewer/contract.ts').text();
+    expect(c).toContain('setNeighbours?(on: boolean): void');
+    expect(c).toContain('getNeighbours?(): { on: boolean; available: boolean }');
+    expect(doc).toContain('setNeighbours');
+  });
+});

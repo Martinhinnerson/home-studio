@@ -1,7 +1,8 @@
 // #406, the editor side of map placement: bun test/browser/map-panel.ts (installed Chrome or CHROME_PATH;
 // SHOT_DIR=<dir> keeps screenshots). House ▸ Place on map (a pasted pair, north and its compass, picking the point
 // on the plan, Home Assistant's location from the fake) and Render ▸ Surroundings: no tile is requested while the
-// map is off, the note comes first, a bad address is refused. Tiles are answered here: nothing leaves the machine.
+// map is off, the note comes first, a bad address is refused; the aerial photo and Lantmäteriet's orthophoto through
+// the dev server's proxy (#692), whose fake upstream is here too, and whose password never reaches the page. Tiles are answered here: nothing leaves the machine.
 // The place is a public square; the house is made up.
 import { strict as assert } from 'node:assert';
 import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -32,6 +33,13 @@ const ring = (lat: number, lon: number) => [[lon, lat], [lon + 0.00018, lat], [l
 writeFileSync(join(dir, 'house.context.geojson'), JSON.stringify({ type: 'FeatureCollection', features: [[59.32535, 18.0708], [59.3248, 18.0712]]
   .map(([a, b]) => ({ type: 'Feature', properties: { height: 7 }, geometry: { type: 'Polygon', coordinates: [ring(a!, b!)] } })) }));
 
+// Lantmäteriet's stand-in: counts the tiles and the credentials the dev server adds
+const LM_SECRET = 'lm-secret-pw-692';
+const lmAsked: { url: string; auth: string | null }[] = [];
+const lm = track(Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(req) {
+  lmAsked.push({ url: req.url, auth: req.headers.get('authorization') });
+  return new Response('<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#5a7a4a"/></svg>', { headers: { 'content-type': 'image/png' } });
+} }));
 const server = serveEditor(() => new Map([['workshop', dir]]), 0, true, join(temp, 'tasks'));
 const origin = new URL(server.url).origin;
 const tile = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#ece8df"/>
@@ -165,17 +173,66 @@ try {
   await page.waitForTimeout(1200);
   await shot(page, 'render-map');
 
+  // the aerial photo: its own note with the terms, its credit, remembered in this browser (#692)
+  const source = page.locator('[data-surround=source]');
+  assert.deepEqual(await source.locator('option').evaluateAll((o) => o.map((e) => (e as HTMLOptionElement).value)), ['osm', 'esri'], 'no Lantmäteriet before it is configured');
+  away.length = 0;
+  await source.selectOption('esri');
+  await page.locator('.map-note').waitFor();
+  assert.match(await page.locator('.map-note').textContent() ?? '', /server\.arcgisonline\.com.*roughly where the house is/);
+  assert.equal(await page.locator('.map-note a').getAttribute('href'), 'https://www.esri.com/en-us/legal/terms/full-master-agreement');
+  await page.locator('[data-surround=agree]').click();
+  await rendered(page);
+  await page.waitForFunction(() => (window as any).studio.render.viewer.core._map?.tiles.every((i: HTMLImageElement) => i.complete), null, { timeout: 90000, polling: 250 });
+  assert.ok(away.length > 0 && (away as string[]).every((u) => u.startsWith('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/')), `esri tiles: ${away.length}`);
+  assert.match(await page.locator('.render-map-credit').textContent() ?? '', /Powered by Esri/);
+  assert.equal(await page.evaluate(() => localStorage.getItem('home-studio:map-source')), 'esri');
+
+  // Lantmäteriet: the account is saved through the dev server, the tiles come through it with the password added
+  await page.locator('.surroundings summary').click();
+  await page.locator('[data-lm=username]').fill('owner');
+  await page.locator('[data-lm=password]').fill(LM_SECRET);
+  await page.locator('[data-lm=url]').fill(`http://127.0.0.1:${lm.port}/wms?bbox={bbox3857}`);
+  await page.locator('[data-lm=save]').click();
+  await page.locator('[data-surround=source] option[value=lm]').waitFor({ state: 'attached' });
+  assert.equal(await page.locator('[data-lm=password]').inputValue(), '', 'the field is emptied');
+  away.length = 0;
+  await source.selectOption('lm');
+  await page.locator('.map-note').waitFor();
+  assert.match(await page.locator('.map-note').textContent() ?? '', /Lantmäteriet will see roughly where the house is/);
+  await page.locator('[data-surround=agree]').click();
+  await rendered(page);
+  await page.waitForFunction(() => (window as any).studio.render.viewer.core._map?.tiles.every((i: HTMLImageElement) => i.complete), null, { timeout: 90000, polling: 250 });
+  assert.deepEqual(away, [], 'the browser asks only this server');
+  assert.ok(lmAsked.length > 0 && lmAsked.every((r) => r.auth === 'Basic ' + Buffer.from(`owner:${LM_SECRET}`).toString('base64')), `lm tiles: ${lmAsked.length}`);
+  assert.match(await page.locator('.render-map-credit').textContent() ?? '', /Lantmäteriet/);
+  const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }) + document.documentElement.outerHTML);
+  assert.ok(!kept.includes(LM_SECRET), 'the password is neither in the page nor in storage');
+  for (const path of ['/', '/api/map/lm/status', '/api/features']) assert.ok(!(await (await fetch(origin + path)).text()).includes(LM_SECRET), path);
+  await shot(page, 'render-orthophoto');
+  await page.reload();
+  await page.waitForFunction(() => (window as any).studio?.ed.ready);
+  await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['site', 'geo'], { lat: 59.32507, lon: 18.07078 })));
+  await settle(page);
+  await page.click('#render-button');
+  await rendered(page);
+  assert.equal(await source.inputValue(), 'lm', 'the choice is kept in this browser');
+  assert.equal(await page.evaluate(() => JSON.stringify((window as any).studio.ed.raw.site)).then((t) => /arcgis|api\/map|map-source/.test(t)), false, 'never in the house');
+  await source.selectOption('osm');
+  await rendered(page);
+
   // a bad address is refused; neighbours can be hidden
   await page.locator('.surroundings summary').click();
   await page.locator('[data-surround=tiles]').fill('https://example.org/tiles.png');
   await page.locator('[data-surround=tiles]').press('Enter');
   assert.match(await page.locator('.surroundings .ctl-error').textContent() ?? '', /\{z\}/);
+  // the neighbours switch in the view on show, without mounting it again (#691)
+  const mounts = await page.evaluate(() => (window as any).studio.render.mounts);
+  assert.equal(await page.evaluate(() => (window as any).studio.render.viewer.getNeighbours().on), true);
   await page.locator('[data-surround=neighbours]').click();
-  await page.waitForFunction(() => {
-    let n = 0;
-    (window as any).studio.render.viewer?.core._scene?.traverse((o: any) => { if (o.name === 'Neighbours') n++; });
-    return n === 0 && !document.querySelector('.render-msg:not([hidden])');
-  }, null, { timeout: 90000, polling: 250 });
+  await page.waitForFunction(() => (window as any).studio.render.viewer?.getNeighbours().on === false, null, { timeout: 30000, polling: 100 });
+  assert.equal(await page.evaluate(() => (window as any).studio.render.viewer.core._neighbours?.visible ?? false), false, 'hidden');
+  assert.equal(await page.evaluate(() => (window as any).studio.render.mounts), mounts, 'no new mount');
 
   // Christmas decorations (#648): off until switched on, seen after dark in Advent; lit windows light the ground
   const night = () => page.evaluate(() => {

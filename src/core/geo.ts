@@ -157,8 +157,10 @@ const r7 = (v: number) => Math.round(v * 1e7) / 1e7;
 /** A neighbouring building for the viewer: its outline in model metres and its height (m). */
 export interface ContextBuilding { p: P2[]; h: number }
 
-const LEVEL = 3, DEFAULT_H = 6;
-function heightOf(props: Record<string, unknown> | null | undefined): number {
+const LEVEL = 2.8, DEFAULT_H = 6;
+/** A neighbour's height (m) from its GeoJSON properties (#691): `height`, else `building:levels` (or `levels`) x 2.8 m
+ *  plus a metre for the roof, else 6 m; at most 200 m. */
+export function contextHeight(props: Record<string, unknown> | null | undefined): number {
   const p = props || {};
   const h = parseFloat(String(p.height ?? ''));
   if (Number.isFinite(h) && h > 0) return Math.min(h, 200);
@@ -195,7 +197,7 @@ export function contextBuildings(geojson: unknown, g: SiteGeo, opts: { radius?: 
       const c = centroid(ring);
       if (Math.hypot(c[0] - g.anchor[0], c[1] - g.anchor[1]) > radius) continue;
       if (opts.plot && inRect(c, opts.plot)) continue;
-      out.push({ p: ring, h: Math.round(heightOf(f.properties) * 10) / 10 });
+      out.push({ p: ring, h: Math.round(contextHeight(f.properties) * 10) / 10 });
     }
   }
   return out;

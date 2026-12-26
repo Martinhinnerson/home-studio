@@ -14,6 +14,7 @@ import index from './index.html';
 import { handleTasks } from './tasks-api.ts';
 import { handleAnnotations } from './annotations-api.ts';
 import { createHaApi } from './ha-api.ts';
+import { handleLm } from './map-lm-api.ts';
 import { handleImport, handlePalettes, handleTemplate } from './palettes-api.ts';
 import { handleProjectFiles } from './project-files-api.ts';
 import haHarness from './ha-harness.html';
@@ -171,7 +172,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       // Features of this server, so the page can ask without provoking a failed request.
       '/api/project-files': (req: Request) => handleProjectFiles(req, houseDirOf(req)),   // names of palettes/, models/ ... for .hstudio export (#304)
       '/api/share-runtime': async () => new Response(await (await import('../share/bundle.ts')).shareRuntime(), { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),   // the shared page's code (#631)
-      '/api/features': () => Response.json({ tasks: dev, ha: dev, agent: !!agent?.enabled, library, versions: library, alternatives: library, records: library, automations: library, wishes: library }),
+      '/api/features': () => Response.json({ tasks: dev, ha: dev, lantmateriet: dev, agent: !!agent?.enabled, library, versions: library, alternatives: library, records: library, automations: library, wishes: library }),
       // The task list is a development tool: no routes in a production run.
       '/api/tasks': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       '/api/tasks/*': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
@@ -180,6 +181,8 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       '/api/annotations/*': (req: Request) => dev ? handleAnnotations(req, houseDirOf(req)) : new Response('not found', { status: 404 }),
       // Home Assistant entities and settings: development only, like the task list.
       '/api/ha/*': (req: Request, srv: any) => ha ? ha.handle(req, srv) : new Response('not found', { status: 404 }),
+      // Lantmäteriet's orthophoto for Render's map (#692): the owner's credentials stay here, tiles are passed on. Development only.
+      '/api/map/lm/*': (req: Request) => dev ? handleLm(req) : new Response('not found', { status: 404 }),
       // The editor chat with a local agent (#274): loopback, same-origin, development only.
       '/api/agent': (req: Request, srv: any) => agent ? agent.handle(req, srv) : new Response('not found', { status: 404 }),
       '/api/agent/chat': (req: Request, srv: any) => agent ? agent.handle(req, srv) : new Response('not found', { status: 404 }),

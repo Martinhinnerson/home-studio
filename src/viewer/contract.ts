@@ -210,7 +210,8 @@ export interface ProfileInfo { profile: RenderProfileName; requested: RenderProf
  *  (tabs, room sheet, alarm, kiosk, editor) is never a viewer feature: it lives in the host. */
 export interface ViewerFeatures {
   weather?: boolean; sky?: boolean; seasons?: boolean; surroundings?: boolean; traffic?: boolean;
-  /** The neighbours from twin.json site.context as grey blocks (1.8, #406; default on when the twin has them). */
+  /** The neighbours from twin.json site.context (1.8, #406; default on when the twin has them): plain massing that fades
+   *  out with distance from the plot (1.15, #691). false starts them hidden; setNeighbours() switches them. */
   neighbours?: boolean;
   shadows?: boolean; ao?: boolean; cutaway?: boolean; labels?: boolean; power?: boolean; temperatures?: boolean;
   /** Opt-in decorations (the twin shows only what is real unless the owner asks). */
@@ -240,6 +241,8 @@ export interface MountOptions {
   /** An element of the host's own for the problems layer's box (1.13), for a host whose view has no free corner (Studio's
    *  Render puts it in its panel). Absent: the box lies over the view, bottom left. The marks stay on the view. */
   problemsBox?: HTMLElementLike;
+  /** Metres from the plot's edge at which the neighbours have faded out (1.15, #691; default 150, 20..1000). */
+  neighbourFade?: number;
   /** The layers on at start (1.4); absent: ['lighting'] plus whatever the host remembered. Unknown ids are ignored. */
   layers?: readonly TwinLayer[];
   states?: StateSource;            // absent: 'offline'
@@ -268,7 +271,7 @@ export interface MountOptions {
    *  browser's stored choice (key `house3d-dry-run`). While on, every device command is blocked and answers 'dry-run'. */
   dryRun?: boolean;
   /** A map under the house (1.8, #406): raster tiles from `tiles`, a URL template with {z}/{x}/{y} (and {s}); placed by
-   *  twin.json site.geo, out to `radius` metres (default 150). Absent: no map, and nothing is fetched. Privacy: the tile
+   *  twin.json site.geo, out to `radius` metres (default 150). `tiles` may be relative to the page, such as a proxy of its own server (#692). Absent: no map, and nothing is fetched. Privacy: the tile
    *  provider sees which area is shown (and the viewer's address). `attribution` is shown in a corner (default for
    *  openstreetmap.org: "© OpenStreetMap contributors"). */
   map?: { tiles: string; radius?: number; zoom?: number; opacity?: number; attribution?: string };
@@ -299,6 +302,10 @@ export interface HouseViewer {
   setLayers?(layers: readonly TwinLayer[]): void;
   /** The layers on now, in menu order. (1.4) */
   getLayers?(): TwinLayer[];
+  /** Show or hide the neighbours' houses (twin.json site.context) at once, without a new scene. (1.15, #691) */
+  setNeighbours?(on: boolean): void;
+  /** Whether the neighbours are switched on, and whether the twin has any to show. (1.15) */
+  getNeighbours?(): { on: boolean; available: boolean };
   /** Camera, floor, cutaway and layers now, as a saved view (id 'current'). (1.5) */
   getView?(): SavedView;
   /** Show a saved view. transition (ms, default 0) eases the camera there; 0, or the user's reduced-motion setting,

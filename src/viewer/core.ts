@@ -67,7 +67,10 @@
 //   map:     a map under the house and round the plot (#406): {tiles: URL template with {z}/{x}/{y}, radius: 150 (m),
 //            opacity, attribution} or just the URL. Needs twin.json site.geo. Default off: nothing is fetched
 //            unless it is set, and then the tile provider sees which area is shown
-//   neighbours: false: no grey blocks for the neighbouring buildings (twin.json site.context; shown when there)
+//   neighbours: false: the neighbouring buildings start hidden (twin.json site.context; shown when there). Plain
+//            massing (gable or flat roofs), whole near the plot and fading out with distance; the Layers menu
+//            switches them (core _setNeighbours, viewer setNeighbours)
+//   neighbour_fade: metres from the plot's edge at which the neighbours have faded out (default 150)
 //   view_from: where the usual view looks from: a compass point (n, ne, e, se, s, sw, w, nw) or degrees
 //            clockwise from north (default sw); e.g. the street side. The start view and ⌂ use it
 //   chimney_smoke: smoke rises from the chimney in the outside view. Default: while it is below 5 °C
@@ -160,6 +163,7 @@ import { buildNav, navAt, navOverlay, navSpawn } from './nav-map.ts';
 import { makeFigure } from './figure.ts';
 import { soilBlock, stackShadow } from './soil.ts';
 import { groundMap, neighbourBlocks } from './ground-map.ts';
+import { fadeDistance, plotRing } from './neighbours.ts';
 import { buildPower, powerFrame } from './power-flow.ts';
 import { chimneySmoke, fireflies, firefliesFrame, smokeFrame } from './garden-life.ts';
 import { birdFlock, birdsFrame, buildSleigh, sleighFrame } from './flights.ts';
@@ -228,6 +232,7 @@ export class HouseCore {
     this._availTags = [];
     this._showProblems = startLayers.includes('problems');
     this._problemLayer = new ProblemLayer(this);
+    this._showNeighbours = this._config.neighbours !== false;   // the neighbours' houses (#691; the host may replace it)
     this._site = siteFrom({});
     this._floor = this._config.floor;
     if (host._attachCore) host._attachCore(this);
@@ -2564,14 +2569,27 @@ export class HouseCore {
   // Both need twin.json site.geo. The map (config `map: {tiles, radius, opacity, attribution}` or a tile URL; off unless
   // given, and only then is anything fetched: the tile provider sees which area is shown) lies on the ground round the
   // plot, out to `radius` metres (default 150), fading out at its edge; the model's own ground covers the plot. The
-  // neighbours (site.context, outlines from OpenStreetMap or a survey) stand round it as plain grey blocks; context
-  // only, `neighbours: false` hides them. Both are children of the ground plate, so they hide with it.
+  // neighbours (site.context, outlines from OpenStreetMap or a survey) stand round it as plain massing that fades out
+  // with distance from the plot (#691); context only. They are built whenever the twin has them and shown while
+  // _showNeighbours (`neighbours: false` starts hidden; _setNeighbours switches). Both are children of the ground plate,
+  // so they hide with it.
   _mapAndContext() {
     const geo = this._site.geo;
+    if (this._saveOverlays) this._saveOverlays(false);     // the host's menu: whether this house has neighbours (after a reload too)
     if (!geo) return;
     const m = this._config.map, mc = typeof m === 'string' ? { tiles: m } : m && typeof m === 'object' && typeof m.tiles === 'string' ? m : null;
-    if (mc && /\{z\}/.test(mc.tiles) && /^(https?:)?\/\//.test(mc.tiles)) this._buildMap(geo, mc);
-    if (this._site.context && this._config.neighbours !== false) this._buildNeighbours(this._site.context);
+    // http(s), or relative to the page (a proxy of the page's own server, #692); no other scheme
+    if (mc && /\{z\}/.test(mc.tiles) && (/^(https?:)?\/\//.test(mc.tiles) || !/^[a-z][\w+.-]*:/i.test(mc.tiles))) this._buildMap(geo, mc);
+    if (this._site.context) this._buildNeighbours(this._site.context);
+  }
+
+  // the neighbours shown or hidden, at once (no new scene); the host's menu follows through _saveOverlays
+  _setNeighbours(on) {
+    this._showNeighbours = !!on;
+    if (this._neighbours) this._neighbours.visible = this._showNeighbours;
+    if (this._saveOverlays) this._saveOverlays(false);
+    this._shadowDirty = true;
+    this._invalidate();
   }
 
   // A group in world coordinates under the ground plate (or the scene)
@@ -2595,8 +2613,13 @@ export class HouseCore {
   }
 
   _buildNeighbours(list) {
-    const mesh = neighbourBlocks(list, this._site);
-    if (mesh) this._worldGroup('Neighbours').add(mesh);
+    const t = this._twin && this._twin.site || {};
+    const meshes = neighbourBlocks(list, this._site, { fade: fadeDistance(this._opts.neighbourFade ?? this._config.neighbour_fade), ring: plotRing(t) });
+    if (!meshes) return;
+    const grp = (this._neighbours = this._worldGroup('Neighbours'));
+    for (const m of meshes) grp.add(m);
+    grp.visible = this._showNeighbours !== false;
+    if (this._saveOverlays) this._saveOverlays(false);
   }
 
   _streetLamps(s, gb) { streetLamps(s, gb, this._site, (this._lampMats ||= lampMaterials()), this._streets); }

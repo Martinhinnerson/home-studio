@@ -356,6 +356,8 @@ function makeSite(house: House, floors: FloorBuild[], rain: Record<string, unkno
   // where it is on the map (#406): additive, the card ignores it; north is the bearing of +y
   if (st.geo) site.geo = { lat: st.geo.lat, lon: st.geo.lon, north: st.geo.north, anchor: st.geo.anchor };
   if (context?.length) site.context = context;
+  // the property outline, for the neighbours' fade from the plot's edge (#691); only beside them
+  if (context?.length && st.parcel && st.parcel.outline.length >= 3) site.parcel = st.parcel.outline;
   if (rain) site.roof = rain;
   const terrain = twinTerrain(house);
   if (terrain) site.terrain = terrain;

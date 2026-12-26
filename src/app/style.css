@@ -1137,6 +1137,10 @@ dialog.pdf-pages p { margin: 0; }
 .render-sec.surroundings summary { cursor: pointer; margin: 6px 0; font-size: 12px; }
 .render-sec.surroundings label.tiles { display: grid; gap: 3px; font-size: 12px; }
 .render-sec.surroundings label.tiles input { width: 100%; box-sizing: border-box; }
+.render-sec.surroundings select { max-width: 60%; }
+.render-sec.surroundings fieldset.lm { display: grid; gap: 4px; margin: 8px 0 0; padding: 4px 8px 8px; border: 1px solid var(--line, #ccc); border-radius: 6px; }
+.render-sec.surroundings fieldset.lm legend { font-size: 12px; font-weight: 600; }
+.render-sec.surroundings fieldset.lm button { justify-self: end; }
 .map-note { max-width: min(360px, 94vw); }
 .map-note h3 { margin: 0 0 8px; }
 .map-note form { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

@@ -193,7 +193,8 @@ try {
     await page.waitForFunction(() => (document.querySelector('home-studio-card') as any)?._ready, null, { timeout: 90_000 });
     const ev = <T>(f: string) => page.evaluate(`(() => { const c = document.querySelector('home-studio-card'), R = c.shadowRoot; ${f} })()`) as Promise<T>;
     assert.deepEqual(await ev('return c.layers()'), ['lighting', 'temperature', 'availability'], 'started from the layers option');
-    const menu = () => ev<string>(`return [...R.querySelectorAll('.ovl button[data-layer]')].map((b) => b.dataset.layer + ':' + b.classList.contains('on')).join()`);
+    // Neighbours (#691) has its own checks in card-reload.ts and map.ts
+    const menu = () => ev<string>(`return [...R.querySelectorAll('.ovl button[data-layer]:not([data-layer=neighbours])')].map((b) => b.dataset.layer + ':' + b.classList.contains('on')).join()`);
     assert.equal(await menu(), 'lighting:true,temperature:true,availability:true,problems:false');
     await frames(page, 10);
     const texts = await ev<string[]>(`return [...R.querySelectorAll('.label')].filter((e) => e.style.display !== 'none').map((e) => e.textContent.replace(/\\s+/g, ' ').trim())`);
@@ -211,7 +212,7 @@ try {
     await ev(`R.querySelector('.ovl button[data-layer=lighting]').click()`);
     assert.deepEqual(await ev('return c.layers()'), ['temperature']);
     assert.equal(await ev('return Object.values(c._lamps).filter((l) => l.to.i > 0).length'), 0, 'lighting off in the card');
-    assert.deepEqual(await ev(`return JSON.parse(localStorage.getItem('house3d-overlays2'))`), { temp: true, bat: false, dev: false, light: false, avail: false, problems: false }, 'remembered per browser');
+    assert.deepEqual(await ev(`const o = JSON.parse(localStorage.getItem('house3d-overlays2')); delete o.neigh; return o`), { temp: true, bat: false, dev: false, light: false, avail: false, problems: false }, 'remembered per browser');
     await ev(`R.querySelector('.ovl').classList.remove('open')`);
     await frames(page, 6);
     await page.screenshot({ path: join(shots, 'layers-5-card-temperature.png') });

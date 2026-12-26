@@ -37,6 +37,13 @@ if (!preview || !existsSync(preview)) { console.log('card-reload: skipped, ha-ho
 const viewerJs = builtViewer();
 const [bungalow, villa] = await Promise.all([viewerFixture('bungalow'), viewerFixture('small-villa')]);
 assert.notEqual(bungalow.twin.build!.id, villa.twin.build!.id);
+// the bungalow has neighbours (#691), the villa none: the Layers menu's Neighbours item comes and goes with them
+{
+  const st = (bungalow.twin as any).site, [x0, y0, x1, y1] = st.plot ?? [-12, -10, 24, 22];
+  st.geo = { lat: 59.32507, lon: 18.07078, north: 0, anchor: [0, 0] };
+  st.context = [[x1 + 6, y0, 12, 9, 7], [x0 - 20, y0 + 4, 10, 14, 10], [x1 + 60, y1, 10, 8, 6]]
+    .map(([x, y, w, d, h]) => ({ p: [[x, y], [x + w, y], [x + w, y + d], [x, y + d]], h }));
+}
 
 const fake = track(startFakeHa(FAKE_TOKEN, { live: true, studio: true }));
 async function publish(fx: { glb: Uint8Array; twin: unknown }, glb: Uint8Array = fx.glb): Promise<string> {
@@ -135,6 +142,21 @@ try {
   assert.equal(await buildId(page), bungalow.twin.build!.id);
   assert.equal(glbAsked.length, 2, 'tried again once');
 
+  // the neighbours (#691): in the Layers menu with a house that has them, on by default; a tap hides them at once and
+  // is remembered in house3d-overlays2
+  const nb = () => page.evaluate(() => {
+    const c = document.querySelector('home-studio-card') as any, b = c.shadowRoot.querySelector('.ovl [data-layer=neighbours]');
+    let store: any = {};
+    try { store = JSON.parse(localStorage.getItem('house3d-overlays2') || '{}'); } catch { /* none */ }
+    return { item: !!b && !b.hidden, on: !!b && b.classList.contains('on'), shown: !!c._core._neighbours?.visible, viewer: c._viewer.getNeighbours(), stored: store.neigh };
+  });
+  const n0 = await nb();
+  assert.deepEqual([n0.item, n0.on, n0.shown, n0.viewer.available], [true, true, true, true], 'neighbours listed and shown: ' + JSON.stringify(n0));
+  assert.equal(await page.evaluate(() => (document.querySelector('home-studio-card') as any).shadowRoot.querySelector('.ovl [data-layer=neighbours]').textContent), 'Neighbours');
+  await page.evaluate(() => (document.querySelector('home-studio-card') as any).shadowRoot.querySelector('.ovl [data-layer=neighbours]').click());
+  const n1 = await nb();
+  assert.deepEqual([n1.item, n1.on, n1.shown, n1.viewer.on, n1.stored], [true, false, false, false, false], 'hidden and remembered: ' + JSON.stringify(n1));
+
   // ---------------------------------------------- 2. a publish while the card is open: the new build in place
   await connect(page);
   await page.waitForFunction((v) => (document.querySelector('home-studio-card') as any)._houseVer === v, first);
@@ -157,6 +179,7 @@ try {
   assert.deepEqual(after.layers, ['lighting', 'availability'], 'the layers kept');
   assert.equal(after.toast, 'The house was updated');
   assert.equal(after.canvases, 1, 'one canvas: the old scene is gone');
+  assert.equal((await nb()).item, false, 'the villa has no neighbours: no item');
   const villaFloors = Object.keys(villa.twin.floors);
   assert.deepEqual([...after.floors].sort(), [...villaFloors, 'outdoor', ...(villaFloors.length > 1 ? ['all'] : [])].sort(), 'the new house\'s floor buttons');
   assert.equal(glbAsked.length, asked + 1);
@@ -167,6 +190,10 @@ try {
   await page.waitForFunction((id) => (document.querySelector('home-studio-card') as any)._core._pair?.buildId === id && (document.querySelector('home-studio-card') as any)._ready,
     bungalow.twin.build!.id, { timeout: 60_000 });
   assert.equal(await page.evaluate(() => (document.querySelector('home-studio-card') as any)._houseVer), first);
+  const n2 = await nb();
+  assert.deepEqual([n2.item, n2.on, n2.shown, n2.viewer.available], [true, false, false, true], 'back with neighbours, still switched off: ' + JSON.stringify(n2));
+  await page.evaluate(() => (document.querySelector('home-studio-card') as any).shadowRoot.querySelector('.ovl [data-layer=neighbours]').click());
+  assert.equal((await nb()).shown, true, 'switched on again');
 
   // ---------------------------------------------- 3. a new version that does not load: the house stays, reconnect retries
   faults.push('bad');

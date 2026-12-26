@@ -320,7 +320,8 @@ export class RenderMode {
     if (!this.stage) return;
     const house = this.host.ed.house ?? undefined;
     const open = this.q('.render-surroundings').querySelector('details')?.open;
-    const section = surroundingsSection({ house, changed: () => void this.rebuild(), place: () => this.place() });
+    const section = surroundingsSection({ house, changed: () => void this.rebuild(), place: () => this.place(),
+      neighbours: (on) => this.viewer?.setNeighbours?.(on) });
     if (open) section.querySelector('details')!.open = true;
     const focused = (document.activeElement as HTMLElement | null)?.dataset.surround;
     this.q('.render-surroundings').replaceChildren(section);

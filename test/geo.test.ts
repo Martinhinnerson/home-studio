@@ -54,7 +54,7 @@ describe('geo maths', () => {
     ] };
     const b = contextBuildings(gj, G, { plot: [-5, -5, 15, 15] });
     expect(b).toHaveLength(1);
-    expect(b[0].h).toBe(10);
+    expect(b[0].h).toBe(9.4);                         // 3 levels x 2.8 m + 1 m (#691)
     expect(b[0].p[0][0]).toBeCloseTo(30, 1); expect(b[0].p[2][1]).toBeCloseTo(40, 1);
     const og = overpassToGeoJSON({ elements: [{ type: 'way', id: 1, tags: { building: 'yes', height: '7' }, geometry: [{ lat: 1, lon: 2 }, { lat: 1, lon: 3 }, { lat: 2, lon: 3 }, { lat: 1, lon: 2 }] }] });
     expect(og.features).toHaveLength(1);

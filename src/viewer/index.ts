@@ -18,7 +18,7 @@ import * as season from './season.ts';
 import { addWords, languageFromHass, setLanguage } from './i18n.ts';
 
 export const apiVersion = VIEWER_API;
-export const version = '1.14.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406); 1.9: rendering profiles (#272); 1.10: simulated seasons (#326); 1.11: window coverings (#479); 1.12: a building at an angle, floors[k].frame (#603); 1.13: the problems layer (#395); 1.14: reload() and why a load failed (#663, #664)
+export const version = '1.15.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406); 1.9: rendering profiles (#272); 1.10: simulated seasons (#326); 1.11: window coverings (#479); 1.12: a building at an angle, floors[k].frame (#603); 1.13: the problems layer (#395); 1.14: reload() and why a load failed (#663, #664); 1.15: neighbours as fading massing, setNeighbours() (#691)
 
 /** The user's reduced-motion setting: views then jump instead of moving. */
 function reducedMotion(): boolean {
@@ -66,7 +66,7 @@ class Viewer implements HouseViewer {
     const shown = !!old._ready;
     const camera = shown ? old._getCam() : this.opts.camera;
     const layers = shown ? old.layers() : this.opts.layers;
-    const style = old.style(), dry = old.getDryRun();
+    const style = old.style(), dry = old.getDryRun(), neighbours = old._showNeighbours;
     const S = old._seasonSim, season = S ? { season: S.season, date: S.date, badge: S.badge } : old._seasonWant ?? null;
     if (S) old.setSeason(null);                   // (puts the config back that the simulation changed)
     const states = old._stateSrc, actions = old._actions, events = old._events;
@@ -83,6 +83,7 @@ class Viewer implements HouseViewer {
     core._actions = actions;
     core._setStates(states);
     if (style !== 'material') core._style = style;
+    core._showNeighbours = neighbours;
     if (season) core.setSeason(season);
     core._start().catch((err: unknown) => core._fail('internal', err));
     return core._readyP;
@@ -103,6 +104,8 @@ class Viewer implements HouseViewer {
   getDryRun(): { on: boolean; pinned: boolean } { this.live(); return this.core.getDryRun(); }
   setDryRun(on: boolean): void { this.live(); this.core.setDryRun(on); }
   setLayers(layers: readonly TwinLayer[]): void { this.live(); this.core.setLayers(layers); }
+  setNeighbours(on: boolean): void { this.live(); this.core._setNeighbours(on); }
+  getNeighbours(): { on: boolean; available: boolean } { this.live(); return { on: this.core._showNeighbours !== false, available: !!this.core._neighbours }; }
   getLayers(): TwinLayer[] { this.live(); return this.core.layers(); }
   setStyle(style: ViewerStyle, opts: { reducedMotion?: boolean } = {}): void {
     this.live();

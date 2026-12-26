@@ -1,13 +1,22 @@
 // Render's "Surroundings" (#406): a map under the house, the neighbouring buildings and Christmas decorations (#648). All are choices of this
 // browser, never of the house file. The map is off until it is switched on, and before the first tile is asked of
 // a map service a short note says what that service learns; without that the viewer gets no `map` at all.
+// The ground can be a street map (OpenStreetMap), an aerial photo (Esri World Imagery) or, in Sweden, Lantmäteriet's
+// orthophoto through the dev server, which adds the owner's credentials (src/app/map-lm-api.ts, #692), or any tile address.
 import type { House } from '../core/spec.ts';
 import type { MountOptions } from '../viewer/contract.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
+import { inHomeAssistant } from './hosted.ts';
 
 export const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const KEY = 'home-studio:map', TILES_KEY = 'home-studio:map-tiles', NEIGHBOURS_KEY = 'home-studio:map-neighbours', OK_KEY = 'home-studio:map-agreed', CHRISTMAS_KEY = 'home-studio:christmas';
+export const ESRI_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+export const ESRI_TERMS = 'https://www.esri.com/en-us/legal/terms/full-master-agreement';
+/** The dev server's proxy: relative, so the browser asks only this server and never sees the key. */
+export const LM_TILES = 'api/map/lm/{z}/{x}/{y}';
+const KEY = 'home-studio:map', TILES_KEY = 'home-studio:map-tiles', SOURCE_KEY = 'home-studio:map-source', NEIGHBOURS_KEY = 'home-studio:map-neighbours', OK_KEY = 'home-studio:map-agreed', CHRISTMAS_KEY = 'home-studio:christmas';
+export type MapSource = 'osm' | 'esri' | 'lm' | 'custom';
+const SOURCES: readonly MapSource[] = ['osm', 'esri', 'lm', 'custom'];
 
 const read = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string | null) => {
@@ -26,36 +35,58 @@ export const tileHost = (url: string): string => /^https?:\/\/([^/?#]+)/.exec(ur
 const choice = {
   map: read(KEY) === 'on',
   tiles: (() => { const v = read(TILES_KEY); return v && !tilesProblem(v) ? v : OSM_TILES; })(),
+  source: 'osm' as MapSource,
   neighbours: read(NEIGHBOURS_KEY) !== 'off',
-  agreed: read(OK_KEY),
+  /** The services whose note has been answered yes, one per line. */
+  agreed: new Set((read(OK_KEY) ?? '').split('\n').filter(Boolean)),
   christmas: read(CHRISTMAS_KEY) === 'on',
 };
-const mapOn = () => choice.map && choice.agreed === tileHost(choice.tiles);
+{
+  const s = read(SOURCE_KEY) as MapSource | null;
+  choice.source = s && SOURCES.includes(s) ? s : choice.tiles !== OSM_TILES ? 'custom' : 'osm';
+}
+/** The tile address of a source. */
+const tilesOf = (s: MapSource): string => s === 'esri' ? ESRI_TILES : s === 'lm' ? LM_TILES : s === 'custom' ? choice.tiles : OSM_TILES;
+/** Who is asked for the tiles: what the note names and what agreeing is remembered by. */
+const serviceOf = (s: MapSource): string => s === 'lm' ? 'Lantmäteriet' : tileHost(tilesOf(s));
+const mapOn = () => choice.map && choice.agreed.has(serviceOf(choice.source));
 
 /** The part of the viewer's mount options these choices make. No `map` key at all while the map is off. */
 export function surroundingsOptions(house: House | undefined): { map?: { tiles: string; attribution: string }; neighbours?: false; decorations?: NonNullable<MountOptions['features']>['decorations'] } {
   return {
-    ...(mapOn() && house?.site.geo && { map: { tiles: choice.tiles, attribution: '' } }),     // Render writes the credit itself
+    ...(mapOn() && house?.site.geo && { map: { tiles: tilesOf(choice.source), attribution: '' } }),     // Render writes the credit itself
     ...(!choice.neighbours && { neighbours: false as const }),
     ...(choice.christmas && { decorations: { advent_stars: true, advent_candles: true, wreath: true, eave_lights: true } }),
   };
 }
-/** Changes when the view must be mounted again. */
-export const surroundingsKey = (): string => `${mapOn() ? choice.tiles : ''}|${choice.neighbours}|${choice.christmas}`;
+/** Changes when the view must be mounted again. The neighbours are not in it: they switch in the view that is shown (#691). */
+export const surroundingsKey = (): string => `${mapOn() ? tilesOf(choice.source) : ''}|${choice.christmas}`;
 
+const link = (href: string, text: string) => h('a', { href, target: '_blank', rel: 'noreferrer' }, text);
 /** The map's credit, over the view: Render's panel would cover the viewer's own corner. */
 export function mapCredit(house: House | undefined): HTMLElement | null {
   if (!surroundingsOptions(house).map) return null;
-  const osm = /(^|\.)openstreetmap\.org$/.test(tileHost(choice.tiles));
-  return h('div', { class: 'render-map-credit' }, osm
-    ? h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noreferrer' }, '© OpenStreetMap contributors')
-    : t('Map: {host}', { host: tileHost(choice.tiles) }));
+  const s = choice.source, tiles = tilesOf(s);
+  const credit = s === 'esri' ? ['Powered by Esri · Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community']
+    : s === 'lm' ? ['© Lantmäteriet']
+    : /(^|\.)openstreetmap\.org$/.test(tileHost(tiles)) ? [link('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors')]
+    : [t('Map: {host}', { host: tileHost(tiles) })];
+  return h('div', { class: 'render-map-credit', 'data-source': s }, ...credit);
+}
+
+/** Lantmäteriet's settings on the dev server, or null where there is no such server (the hosted page, the card). */
+interface LmStatus { configured: boolean; url?: string; username?: string; passwordSaved: boolean; defaultUrl?: string }
+async function lmStatus(): Promise<LmStatus | null> {
+  if (inHomeAssistant()) return null;
+  try { const r = await fetch('api/map/lm/status', { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch { return null; }
 }
 
 export interface SurroundingsHost {
   house: House | undefined;
   /** A choice changed: show the view again. */
   changed(): void;
+  /** The neighbours were switched: show or hide them in the view on show (#691). */
+  neighbours(on: boolean): void;
   /** Go to House ▸ Place on map. */
   place(): void;
 }
@@ -78,24 +109,29 @@ export function surroundingsSection(host: SurroundingsHost): HTMLElement {
   }
   if (host.house?.site.context) {
     const n = check(t('Neighbouring buildings'), 'neighbours', choice.neighbours);
-    n.onchange = () => { choice.neighbours = n.checked; write(NEIGHBOURS_KEY, n.checked ? null : 'off'); host.changed(); };
+    n.onchange = () => { choice.neighbours = n.checked; write(NEIGHBOURS_KEY, n.checked ? null : 'off'); host.neighbours(n.checked); };
   }
   const xmas = check(t('Christmas decorations'), 'christmas', choice.christmas);
   xmas.onchange = () => { choice.christmas = xmas.checked; write(CHRISTMAS_KEY, xmas.checked ? 'on' : null); host.changed(); };
   if (choice.christmas) el.append(h('p', { class: 'muted' }, t('Shown from outside, from the first Sunday of Advent into January: a wreath on the front door and, after dark, stars and candles in the windows and lights along the eaves.')));
 
   /** Say what the map service learns, once per service, before anything is asked of it. */
-  const agree = (tiles: string, done: (yes: boolean) => void) => {
-    if (choice.agreed === tileHost(tiles)) return done(true);
+  const agree = (source: MapSource, done: (yes: boolean) => void) => {
+    const service = serviceOf(source);
+    if (choice.agreed.has(service)) return done(true);
     const yes = h('button', { value: 'yes', class: 'primary', 'data-surround': 'agree' }, t('Turn on|map'));
     const no = h('button', { value: 'no' }, t('Cancel'));
+    const learns = source === 'lm'
+      ? t('Lantmäteriet will see roughly where the house is, through your account; the tiles are fetched by this computer.')
+      : t('The map service ({host}) will see roughly where the house is, and your IP address.', { host: service });
     const dlg = h('dialog', { class: 'sheet-dialog map-note', 'aria-label': t('Show a map?') }, h('h3', {}, t('Show a map?')),
-      h('p', {}, t('The map service ({host}) will see roughly where the house is, and your IP address.', { host: tileHost(tiles) })),
+      h('p', {}, learns),
+      ...(source === 'esri' ? [h('p', {}, t('Aerial photos by Esri World Imagery, under Esri\'s terms of use:'), ' ', link(ESRI_TERMS, t('terms of use')))] : []),
       h('form', { method: 'dialog' }, no, yes)) as HTMLDialogElement;
     dlg.onclose = () => {
       const ok = dlg.returnValue === 'yes';
       dlg.remove();
-      if (ok) { choice.agreed = tileHost(tiles); write(OK_KEY, choice.agreed); }
+      if (ok) { choice.agreed.add(service); write(OK_KEY, [...choice.agreed].join('\n')); }
       done(ok);
     };
     el.append(dlg);
@@ -105,8 +141,38 @@ export function surroundingsSection(host: SurroundingsHost): HTMLElement {
   map.onchange = () => {
     if (!map.checked) return turn(false);
     map.checked = false;
-    agree(choice.tiles, (ok) => { if (ok) turn(true); });
+    agree(choice.source, (ok) => { if (ok) turn(true); });
   };
+
+  // which ground: a street map, an aerial photo, Lantmäteriet's orthophoto (when the dev server has an account) or an address
+  const source = h('select', { 'data-surround': 'source', 'aria-label': t('Ground') }) as HTMLSelectElement;
+  const option = (s: MapSource, label: string) => h('option', { value: s }, label);
+  source.append(option('osm', t('Street map (OpenStreetMap)')), option('esri', t('Aerial photo (Esri World Imagery)')));
+  const lmOption = option('lm', t('Orthophoto (Lantmäteriet, Sweden)'));
+  const customOption = option('custom', t('Own tile address'));
+  const showOptions = (lm: boolean) => {
+    lmOption.remove(); customOption.remove();
+    if (lm || choice.source === 'lm') source.append(lmOption);
+    if (choice.source === 'custom') source.append(customOption);
+    source.value = choice.source;
+  };
+  showOptions(false);
+  el.append(h('label', { class: 'r' }, t('Ground'), source));
+  /** Use a source (and for `custom`, its address) once the note has been answered. */
+  const pick = (s: MapSource, tiles = choice.tiles, cancelled = () => {}) => {
+    const save = () => {
+      choice.source = s;
+      write(SOURCE_KEY, s === 'osm' ? null : s);
+      if (s === 'custom') { choice.tiles = tiles; write(TILES_KEY, tiles === OSM_TILES ? null : tiles); }
+      showOptions(lmOk);
+      host.changed();
+    };
+    if (!choice.map || !placed) return save();                         // the note comes when the map is turned on
+    const was = choice.tiles;
+    if (s === 'custom') choice.tiles = tiles;                          // serviceOf reads it
+    agree(s, (ok) => { if (s === 'custom' && !ok) choice.tiles = was; if (ok) save(); else { source.value = choice.source; cancelled(); } });
+  };
+  source.onchange = () => pick(source.value as MapSource);
 
   const address = h('input', { type: 'url', 'data-surround': 'tiles', spellcheck: 'false', 'aria-label': t('Tile address') }) as HTMLInputElement;
   address.value = choice.tiles;
@@ -116,18 +182,47 @@ export function surroundingsSection(host: SurroundingsHost): HTMLElement {
     error.textContent = why ?? '';
     address.setAttribute('aria-invalid', String(!!why));
     if (why) return;
-    const save = () => {
-      choice.tiles = url;
-      write(TILES_KEY, url === OSM_TILES ? null : url);
-      address.value = url;
-      host.changed();
-    };
-    if (!choice.map || !placed) return save();                         // the note comes when the map is turned on
-    agree(url, (ok) => { if (ok) save(); else address.value = choice.tiles; });
+    if (url === OSM_TILES) { address.value = url; return pick('osm', url); }
+    pick('custom', url, () => { address.value = choice.tiles; });
   };
   address.onchange = () => use(address.value.trim() || OSM_TILES);
   const standard = h('button', { type: 'button', 'data-surround': 'standard' }, t('Use OpenStreetMap'));
   standard.onclick = () => use(OSM_TILES);
-  el.append(h('details', {}, h('summary', {}, t('Advanced')), h('label', { class: 'tiles' }, t('Tile address'), address), error, standard));
+  const advanced = h('details', {}, h('summary', {}, t('Advanced')), h('label', { class: 'tiles' }, t('Tile address'), address), error, standard);
+  el.append(advanced);
+
+  // Lantmäteriet's account, kept by the dev server: the password field is write-only, like Home Assistant's token
+  let lmOk = false;
+  void lmStatus().then((st) => {
+    if (!st) return;
+    lmOk = st.configured;
+    showOptions(lmOk);
+    const user = h('input', { type: 'text', 'data-lm': 'username', autocomplete: 'off', spellcheck: 'false' }) as HTMLInputElement;
+    const pass = h('input', { type: 'password', 'data-lm': 'password', autocomplete: 'off', spellcheck: 'false' }) as HTMLInputElement;
+    const url = h('input', { type: 'url', 'data-lm': 'url', spellcheck: 'false', placeholder: st.defaultUrl ?? '' }) as HTMLInputElement;
+    const say = h('p', { class: 'muted', role: 'status', 'data-lm': 'msg' });
+    const show = (s: LmStatus) => {
+      user.value = s.username ?? '';
+      url.value = s.url && s.url !== st.defaultUrl ? s.url : '';
+      pass.value = '';
+      pass.placeholder = s.passwordSaved ? t('saved|token') : '';
+      say.textContent = s.configured ? t('Saved on this computer. The orthophoto can be chosen as the ground.') : t('Not configured.');
+    };
+    show(st);
+    const save = h('button', { type: 'button', 'data-lm': 'save' }, t('Save'));
+    save.onclick = async () => {
+      const r = await fetch('api/map/lm/settings', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: user.value, url: url.value, ...(pass.value && { password: pass.value }) }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { say.textContent = String(j.error ?? r.status); return; }
+      show({ ...j, passwordSaved: j.configured });
+      lmOk = j.configured;
+      showOptions(lmOk);
+    };
+    advanced.append(h('fieldset', { class: 'lm' }, h('legend', {}, t('Lantmäteriet (Sweden)')),
+      h('p', { class: 'muted' }, t('Your Lantmäteriet account for the orthophoto. It stays in the dev server\'s settings file; the page never gets it back.')),
+      h('label', { class: 'tiles' }, t('Username'), user), h('label', { class: 'tiles' }, t('Password or API key'), pass),
+      h('label', { class: 'tiles' }, t('Service address (optional)'), url), say, save));
+  });
   return el;
 }
