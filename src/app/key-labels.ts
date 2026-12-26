@@ -23,6 +23,8 @@ export function mountKeyLabels(): void {
   // the File menu's keys and the top bar's tooltips (#575); `n` is the half of a shared row
   for (const [selector, id, n] of [['#save', 'save', 0], ['#undo', 'undo', 0], ['#redo', 'undo', 1], ['#find-button', 'find', 0]] as const) add(selector, (own) => tip(own, id, n));
   const aria = written('Mod') === '⌘' ? 'Meta' : 'Control';
+  const search = document.querySelector<HTMLElement>('#find-button');      // the field shows its key too (#752)
+  if (search) { search.querySelector('kbd')!.textContent = keyText('find'); search.setAttribute('aria-keyshortcuts', `${aria}+K`); }
   for (const hint of document.querySelectorAll<HTMLElement>('[data-shortcut]')) {
     const [id, n] = hint.dataset.shortcut!.split(':') as [string, string?];
     const spec = { open: ['O'], save: ['S', 'Shift+S'] }[id as 'open' | 'save'][Number(n ?? 0)]!;

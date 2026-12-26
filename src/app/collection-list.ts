@@ -50,7 +50,7 @@ function content(ed: Editor, draw: () => void): HTMLElement[] {
     out.push(form);
     if (picked.other) out.push(note(tn(picked.other, '{n} selected thing cannot be in a collection (walls, stairs, roofs, garden areas).', '{n} selected things cannot be in a collection (walls, stairs, roofs, garden areas).')));
   }
-  out.push(button(t('Find in the house…'), openFind, { id: 'collection-find' }));
+  out.push(button(t('Find in the house…'), () => openFind(), { id: 'collection-find' }));
   return out;
 }
 

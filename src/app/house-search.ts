@@ -41,7 +41,8 @@ export interface Entry {
   where: string[];
 }
 export interface Index { entries: Entry[]; byId: Map<string, Entry> }
-export interface Found { entry: Entry; score: number; /** every typed word is in its own name */ named: boolean }
+export interface Found { entry: Entry; score: number; /** every typed word is in its own name */ named: boolean;
+  /** a guess: a typed word fits only with letters left out */ guess: boolean }
 
 const split = (s: string): string[] => fold(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const spoken = (s: string): string => s.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
@@ -227,19 +228,21 @@ export function search(index: Index, query: string): Found[] {
   };
   const found: Found[] = [];
   for (const entry of index.entries) {
-    let sum = 0, named = true, fits = true;
+    let sum = 0, named = true, fits = true, guess = false;
     for (let i = 0; i < tokens.length && fits; i++) {
-      const name = best(i, entry.names);
-      const s = Math.max(name, best(i, entry.kinds) * 0.7, best(i, entry.where) * 0.5);
+      const name = best(i, entry.names), kind = best(i, entry.kinds), where = best(i, entry.where);
+      const s = Math.max(name, kind * 0.7, where * 0.5);
+      if (Math.max(name, kind, where) < 40) guess = true;
       if (!name) named = false;
       if (!s) fits = false; else sum += s;
     }
     if (!fits) continue;
     const whole = split(entry.title).join(' ');
     const score = (sum / tokens.length + (whole === typed ? 100 : whole.startsWith(typed) ? 60 : 0) - whole.length / 20) * (WEIGHT[entry.group] ?? 1);
-    found.push({ entry, score, named });
+    found.push({ entry, score, named, guess });
   }
-  return found.sort((a, b) => b.score - a.score || a.entry.title.localeCompare(b.entry.title) || a.entry.id.localeCompare(b.entry.id));
+  const sure = found.some((f) => !f.guess);      // guesses only when there is nothing else (#750)
+  return found.filter((f) => !sure || !f.guess).sort((a, b) => b.score - a.score || a.entry.title.localeCompare(b.entry.title) || a.entry.id.localeCompare(b.entry.id));
 }
 
 /** Grouped for reading: the group with the best match first, each group best first. */

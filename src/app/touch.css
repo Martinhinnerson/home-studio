@@ -163,7 +163,7 @@
 
 /* no keyboard: no shortcut letters */
 @media (hover: none) and (pointer: coarse) {
-  :is(.menu, [role=menu], [role=listbox], #panel, #context-bar) kbd, #tools button .k { display: none !important; }
+  :is(.menu, [role=menu], [role=listbox], #panel, #context-bar, #find, #find-button) kbd, #tools button .k { display: none !important; }
 }
 
 /* finger and pen: 40 px targets for what inspecting, measuring, placing and reviewing use */

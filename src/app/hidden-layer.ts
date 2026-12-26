@@ -62,7 +62,10 @@ export class HiddenLayer {
     const row = document.createElement('label');
     row.className = 'r';
     row.append(this.setting, ' ' + t('Show what is in the walls'));
-    document.querySelector('#settings-menu')?.append(row);
+    const head = document.createElement('div');        // its own heading: added last, it would read as Side panel (#753)
+    head.className = 'head';
+    head.textContent = t('Show');
+    document.querySelector('#settings-menu')?.append(head, row);
     ed.on((what) => {
       // another thing of the house taken: let go of the run (the same one is also told after every edit)
       if (what === 'selection') { const now = ed.selection?.src ?? null; if (now && now !== this.picked) this.select(null); this.picked = now; }

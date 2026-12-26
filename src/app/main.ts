@@ -1116,10 +1116,13 @@ function showMissing(): void {
   summary?.scrollIntoView({ block: 'start' });
 }
 // the command palette (#217): the same box as Find
+const drawingNow = () => !!downAt || !!tool.guidance?.cancel;
 useCommands({
   ed,
-  list: () => commandList({ ed, tool: () => tool.name, setSite, setRoof: () => setRoof(), setFloor, setTool, fit: fitView, clipboard: clipboardKey,
+  list: () => commandList({ ed, tool: () => tool.name, setSite, setRoof: () => setRoof(), setFloor, setTool, setView, busy: drawingNow, toFloor: () => setFloor(vp.roof ? underRoof() : vp.floor), fit: fitView, clipboard: clipboardKey,
     canPaste: () => !!clip && !vp.roof, showMissing, automations: () => render.automate(), context: contextMenu, selectionBar }),
+  busy: drawingNow,
+  leaveRender: () => render.leave(),
   opened: (redraw) => void fillRenovationMenu().then(redraw),
 });
 onToolNote(() => status());

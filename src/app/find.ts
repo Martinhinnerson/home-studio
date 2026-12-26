@@ -1,4 +1,4 @@
-// Find in the house (#427): Ctrl/⌘+K or the magnifier in the top bar. A typed phrase ("lamps in the kitchen") shows
+// Search (#427, #752): Ctrl/⌘+K or the field "Search or run a command" in the top bar. A typed phrase ("lamps in the kitchen") shows
 // how it was read, asks when it is ambiguous, and lists the matches; choosing one selects it and brings it into view.
 // Rule-based matching (core/spatial-filter.ts, English and Swedish words): no AI, nothing is sent anywhere. The same
 // box is the command palette (#217): matching commands are listed first (command-box.ts), ">" shows commands only.
@@ -15,6 +15,7 @@ import { elementName, floorName, haStates, hiddenRef, placeOf, roomName, setHook
 import { haEntities } from './ha-data.ts';
 import { buildIndex, grouped, GROUPS, search, type Found, type GroupKey, type Index } from './house-search.ts';
 import { docHouse } from './tool-roof.ts';
+import type { Kind } from './command-places.ts';
 import type { Editor } from './editor.ts';
 import type { House } from '../core/spec.ts';
 import { h } from './panel.ts';
@@ -70,18 +71,23 @@ class FindBox {
   private haAsked = false;
   private haNames = new Map<string, string>();
   commands: CommandSource | null = null;
+  private kind: Kind | null = null;          // the kind of commands opened from the empty box
+  private field = document.getElementById('find-button');
 
   constructor(private ed: Editor) {
     ed.on((what) => { if (what === 'doc' && this.box) this.run(); });
     window.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); e.stopPropagation(); this.open(); }
     }, true);
-    const button = document.getElementById('find-button');
-    if (button) button.onclick = () => (this.box ? this.close() : this.open());
+    if (this.field) this.field.onclick = () => (this.box ? this.close() : this.open());
+    window.addEventListener('resize', () => this.place());
   }
 
-  open(): void {
-    if (document.querySelector('.rendering, dialog[open], #help')) return;
+  /** `text`: what to look for; without it the box has what was typed last. */
+  open(text?: string): void {
+    if (document.querySelector('dialog[open], #help')) return;
+    if (document.body.classList.contains('rendering')) this.commands?.leaveRender();      // what it lists is the editor's
+    if (text !== undefined) { this.text = text; if (this.box) { this.input.value = text; this.run(); } }
     const from = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (this.box) {      // back into it from elsewhere (#735): closing returns there
       if (!this.box.contains(from)) this.opener = from;
@@ -89,21 +95,43 @@ class FindBox {
       return this.input.select();
     }
     this.opener = from;
+    this.kind = null;
     this.input = h('input', { type: 'search', id: 'find-input', autocomplete: 'off', spellcheck: 'false',
-      placeholder: t('Lamps in the kitchen, or a command'), 'aria-label': t('Find in the house') }) as HTMLInputElement;
+      placeholder: t('Lamps in the kitchen, or a command'), 'aria-label': t('Search or run a command'), 'aria-controls': 'find-out' }) as HTMLInputElement;
     this.input.value = this.text;
-    this.input.oninput = () => { this.text = this.input.value; this.answers.clear(); this.full.clear(); this.skipUnknown = this.naming = false; this.run(); };
+    this.input.oninput = () => { this.text = this.input.value; this.kind = null; this.answers.clear(); this.full.clear(); this.skipUnknown = this.naming = false; this.run(); };
     const close = h('button', { type: 'button', id: 'find-close' }, t('Close'));
     close.onclick = () => this.close();
     this.out = h('div', { id: 'find-out' });
     this.status = h('p', { class: 'sr-only', role: 'status' });
-    this.box = h('div', { id: 'find', role: 'dialog', 'aria-label': t('Find in the house') }, h('div', { class: 'find-head' }, this.input, close), this.status, this.out);
+    this.box = h('div', { id: 'find', role: 'dialog', 'aria-label': t('Search or run a command') }, h('div', { class: 'find-head' }, this.input, close), this.status, this.out);
     // the editor's one-letter keys stay quiet while the box has the focus
     this.box.addEventListener('keydown', (e) => this.key(e));
     document.body.append(this.box);
+    this.field?.setAttribute('aria-expanded', 'true');
+    this.place();
     this.run();
     this.input.select();
     this.commands?.opened(() => { if (this.box && document.activeElement === this.input) this.run(); });
+  }
+
+  /** Under the field it belongs to, inside the window. */
+  private place(): void {
+    if (!this.box) return;
+    const f = this.field?.getBoundingClientRect(), w = this.box.offsetWidth, room = document.documentElement.clientWidth;
+    const middle = f?.width ? f.left + f.width / 2 : room / 2;
+    this.box.style.left = `${Math.round(Math.max(8, Math.min(room - w - 8, middle - w / 2)))}px`;
+    this.box.style.top = `${Math.round((f?.width ? f.bottom : 46) + 8)}px`;
+  }
+
+  /** A kind of commands, or null: back to all kinds. The keyboard goes to its first row. */
+  private openKind(kind: Kind | null): void {
+    const was = this.kind;
+    this.kind = kind;
+    this.run();
+    this.out.scrollTop = 0;
+    const to = kind ? this.out.querySelector<HTMLElement>('.cmd-row') : this.out.querySelector<HTMLElement>(`.cmd-kind[data-kind="${was}"]`);
+    (to ?? this.input).focus({ preventScroll: !!kind });
   }
 
   /** `toRun`: a command is about to run, so the focus must be somewhere it can stay. */
@@ -114,6 +142,7 @@ class FindBox {
     const o = was && !was.isConnected && was.id ? document.getElementById(was.id) : was;      // the panel was drawn again
     this.box.remove();
     this.box = null;
+    this.field?.setAttribute('aria-expanded', 'false');
     if (!had) return;
     // a field or something gone by now is no place to leave the keyboard when a command runs
     const stays = !!o?.isConnected && o !== document.body && o.getClientRects().length > 0 && !(toRun && o.matches('input, select, textarea'));
@@ -135,7 +164,7 @@ class FindBox {
     if (e.ctrlKey || e.metaKey) return;
     e.stopPropagation();
     if (e.key === 'Escape') { e.preventDefault(); return this.close(); }
-    const rows = [...this.out.querySelectorAll<HTMLButtonElement>('.cmd-row, .find-row, .find-more')];
+    const rows = [...this.out.querySelectorAll<HTMLButtonElement>('.cmd-back, .cmd-row, .cmd-kind, .find-row, .find-more')];
     const at = document.activeElement as HTMLElement | null;
     const pin = at?.classList.contains('cmd-pin') ? at : null;
     const i = rows.indexOf((pin ? pin.previousElementSibling : at) as HTMLButtonElement);
@@ -146,7 +175,9 @@ class FindBox {
     } else if ((e.key === 'Home' || e.key === 'End') && i >= 0) {
       e.preventDefault();
       rows[e.key === 'Home' ? 0 : rows.length - 1]!.focus();
-    } else if (e.key === 'ArrowRight' && at?.classList.contains('cmd-row')) { e.preventDefault(); (at.nextElementSibling as HTMLElement).focus(); }
+    } else if (e.key === 'ArrowRight' && at?.classList.contains('cmd-kind')) { e.preventDefault(); at.click(); }
+    else if (this.kind && ((e.key === 'ArrowLeft' && i >= 0 && !pin) || (e.key === 'Backspace' && !this.input.value))) { e.preventDefault(); this.openKind(null); }
+    else if (e.key === 'ArrowRight' && at?.classList.contains('cmd-row')) { e.preventDefault(); (at.nextElementSibling as HTMLElement).focus(); }
     else if (e.key === 'ArrowLeft' && pin) { e.preventDefault(); (pin.previousElementSibling as HTMLElement).focus(); }
     else if (e.key === 'Enter' && e.target === this.input) {
       e.preventDefault();
@@ -158,6 +189,13 @@ class FindBox {
     const b = h('button', { type: 'button', ...attrs }, label) as HTMLButtonElement;
     b.onclick = fn;
     return b;
+  }
+
+  /** Choosing a thing takes up the Select tool: not while something is being drawn or dragged (#751). */
+  private held(): boolean {
+    if (!this.commands?.busy()) return false;
+    this.ed.toast(t('Finish or cancel what you are drawing first'));
+    return true;
   }
 
   private note(text: string, cls = 'find-note'): void { this.out.append(h('p', { class: cls }, text)); }
@@ -182,6 +220,8 @@ class FindBox {
     const commands = this.commands ? commandSection(this.commands, only ? text.slice(1).trim() : text, only, {
       close: () => this.close(true),
       redraw: () => this.run(),
+      kind: this.kind,
+      open: (kind) => this.openKind(kind),
     }) : null;
     if (commands) this.out.append(...commands.nodes);
     const actions = commands?.count ?? 0;
@@ -189,7 +229,7 @@ class FindBox {
     if (!this.ed.doc) return actions;
     const house = docHouse(this.ed);
     if (!house) { this.note(t('The house file has an error. Fix it or undo first.')); return actions; }
-    if (!text) { this.note(t('Type what to look for: a kind of thing, a room, a floor, a direction. Start with > for commands only.')); return actions; }
+    if (!text) { if (!this.kind) this.note(t('Type to find a thing in the house (“lamps in the kitchen”) or anything the editor can do. Start with > for commands only.')); return actions; }
     const kept = this.kept.get(house) ?? { els: houseElements(house, this.ed.raw) };
     this.kept.set(house, kept);
     const els = kept.els;
@@ -199,7 +239,7 @@ class FindBox {
     const rooms = roomsToIsolate(text, house.floors.flatMap((f) => f.rooms.map((r) => ({ src: r.src, name: String(r.name || r.key), floor: f.name }))));
     if (rooms.rooms.length) this.out.append(h('div', { class: 'find-actions' }, ...rooms.rooms.slice(0, 12).map((r) => this.button(
       house.floors.length > 1 ? t('Isolate room {name} · {floor}', { name: r.name, floor: r.floor }) : t('Isolate room {name}', { name: r.name }),
-      () => { const room = this.ed.selectionFrom({ src: r.src }); this.close(); if (room) isolateRoom(this.ed, room); }, { 'data-isolate': r.src }))));
+      () => { if (this.held()) return; const room = this.ed.selectionFrom({ src: r.src }); this.close(); if (room) isolateRoom(this.ed, room); }, { 'data-isolate': r.src }))));
     if (rooms.asked) { if (!rooms.rooms.length) this.note(t('No matches.'), 'find-note find-none'); return actions + rooms.rooms.length; }
 
     const words = search(index, text);
@@ -241,7 +281,7 @@ class FindBox {
       const all = this.full.has(key), shown = rows.slice(0, all ? MANY : HANDFUL), id = `find-group-${key}`;
       const section = h('div', { class: 'find-list', role: 'group', 'aria-labelledby': id, 'data-group': key }, h('h4', { id }, t(GROUPS[key])));
       for (const { entry: e } of shown) {
-        const row = this.button('', () => { this.close(); showEntry(this.ed, e); }, { class: 'find-row', 'data-id': e.id });
+        const row = this.button('', () => { if (this.held()) return; this.close(); showEntry(this.ed, e); }, { class: 'find-row', 'data-id': e.id });
         const small = [e.entity && e.entity !== e.title ? e.entity : '', e.material ? t('Where used') : e.place, hiddenRef(this.ed, e.ref) ? t('Hidden|result') : ''];
         row.append(h('span', {}, e.title), h('small', {}, small.filter(Boolean).join(' · ')));
         section.append(row);
@@ -296,11 +336,11 @@ class FindBox {
     }
     this.out.append(h('p', { class: 'find-count' }, tn(rows.length, '{n} match', '{n} matches')));
     const actions = h('div', { class: 'find-actions' },
-      this.button(t('Select all'), () => { const all = this.found; this.close(); showMany(this.ed, all); }, { id: 'find-all' }),
+      this.button(t('Select all'), () => { if (this.held()) return; const all = this.found; this.close(); showMany(this.ed, all); }, { id: 'find-all' }),
       this.button(t('Save as collection'), () => { this.naming = true; this.run(); (this.out.querySelector('#find-name') as HTMLInputElement | null)?.select(); }, { id: 'find-save' }));
     this.out.append(actions);
     if (this.naming) this.out.append(this.nameForm(filter, text));
-    return this.list([...rows.flatMap((r) => { const entry = index.byId.get(r.id); return entry ? [{ entry, score: scored.get(r.id)?.score ?? 0, named: true }] : []; }), ...extra]);
+    return this.list([...rows.flatMap((r) => { const entry = index.byId.get(r.id); return entry ? [{ entry, score: scored.get(r.id)?.score ?? 0, named: true, guess: false }] : []; }), ...extra]);
   }
 
   private nameForm(filter: Filter, text: string): HTMLElement {
@@ -329,7 +369,7 @@ export function initFind(ed: Editor, h: FindHooks): void {
   setHooks(h);
   box = new FindBox(ed);
 }
-export const openFind = (): void => box?.open();
+export const openFind = (text?: string): void => box?.open(text);
 export const escapeFind = (e: KeyboardEvent): boolean => box?.escape(e) ?? false;
 /** The editor's commands, listed in the same box (main.ts gives them once everything they act on exists). */
 export const useCommands = (source: CommandSource): void => { if (box) box.commands = source; };

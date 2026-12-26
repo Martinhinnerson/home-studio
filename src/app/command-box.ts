@@ -1,23 +1,29 @@
-// The commands' part of the Ctrl/⌘+K box (#217, #330): matching commands, or with nothing typed the pinned, the recent
-// and a few suggestions. A command that cannot run says why. Pins and the last commands run are kept in this browser
+// The commands' part of the Ctrl/⌘+K box (#217, #330, #752): matching commands, or with nothing typed the pinned, the
+// recent and everything the editor can do by kind, each kind opening its commands. Every row says where the thing
+// lives (command-places.ts). A command that cannot run says why. Pins and the last commands run are kept in this browser
 // by id; only a command that really ran moves in the list. The box itself and its keys: find.ts.
 import { trackAsks } from './ask-dialog.ts';
+import { byKind, placeOf, type Kind } from './command-places.ts';
 import { pinned, ran, rank, readKept, type Kept } from './command-search.ts';
 import type { Command } from './command-list.ts';
 import type { Editor } from './editor.ts';
 import { h } from './panel.ts';
-import { t } from './i18n.ts';
+import { t, tn } from './i18n.ts';
 
 export interface CommandSource {
   ed: Editor;
   list: () => Command[];
   /** the box opened; `redraw` when something the list depends on has been looked up */
   opened: (redraw: () => void) => void;
+  /** something is being drawn or dragged, which choosing a thing would end */
+  busy: () => boolean;
+  leaveRender: () => void;
 }
 
 const KEY = 'home-studio:commands';
 const MIXED = 6;            // commands listed above the things found in the house
 const SUGGESTED = 5;
+const LAST = 5;             // recent commands in the empty box, so the kinds below are in sight
 
 let kept: Kept | null = null;                      // also here, so private mode works for the page
 function read(): Kept {
@@ -40,14 +46,14 @@ function run(ed: Editor, c: Command): void {
   void asks.allYes().then((yes) => { if (yes && !ed.refusal) write(ran(read(), c.id)); });
 }
 
-export function commandSection(source: CommandSource, query: string, only: boolean, box: { close: () => void; redraw: () => void }): { nodes: HTMLElement[]; count: number } {
+export function commandSection(source: CommandSource, query: string, only: boolean, box: { close: () => void; redraw: () => void; kind: Kind | null; open: (kind: Kind | null) => void }): { nodes: HTMLElement[]; count: number } {
   const list = source.list(), byId = new Map(list.map((c) => [c.id, c] as const)), store = read();
   const nodes: HTMLElement[] = [];
   let count = 0;
 
   const row = (c: Command, strong = false): HTMLElement => {
     const main = h('button', { type: 'button', class: 'cmd-row', 'data-command': c.id }) as HTMLButtonElement;
-    main.append(h('span', { class: 'cmd-label' }, c.label), h('small', { class: 'cmd-group' }, c.group));
+    main.append(h('span', { class: 'cmd-label' }, c.label), h('small', { class: 'cmd-group' }, placeOf(c).home));
     if (c.key) main.append(h('kbd', {}, c.key));
     if (c.reason) {
       main.setAttribute('aria-disabled', 'true');              // still reached by the keyboard, so the reason can be read
@@ -81,19 +87,38 @@ export function commandSection(source: CommandSource, query: string, only: boole
     return { nodes, count };
   }
 
+  const canFirst = (items: Command[]) => [...items].sort((a, b) => Number(!!a.reason) - Number(!!b.reason));
+  const kinds = byKind(list), open = only ? undefined : kinds.find((k) => k.kind === box.kind);
+  if (open) {
+    const back = h('button', { type: 'button', class: 'cmd-back' }, `‹ ${t('Everything')}`) as HTMLButtonElement;
+    back.onclick = () => box.open(null);
+    nodes.push(back);
+    section(`${open.name} · ${open.items.length}`, canFirst(open.items).map((c) => row(c)));
+    return { nodes, count };
+  }
+
   const known = (ids: string[]) => ids.flatMap((id) => byId.get(id) ?? []);
-  const pins = known(store.pins), recent = known(store.recent).filter((c) => !store.pins.includes(c.id));
+  const pins = known(store.pins), recent = known(store.recent).filter((c) => !store.pins.includes(c.id)).slice(0, only ? undefined : LAST);
   const listed = new Set([...pins, ...recent].map((c) => c.id));
   const ids = !source.ed.doc ? ['menu-new', 'open', 'lesson']
     : source.ed.selection ? list.filter((c) => c.group === t('Selection')).map((c) => c.id)
-      : ['tool:walls', 'tool:rooms', 'tool:furniture', 'view:plan', 'view:floor', 'fit', 'missing', 'help'];
+      : [];
   const suggested = known(ids).filter((c) => !c.reason && !listed.has(c.id)).slice(0, SUGGESTED);
   section(t('Pinned'), pins.map((c) => row(c)));
   section(t('Recent'), recent.map((c) => row(c)));
-  section(t('Suggestions'), suggested.map((c) => row(c)));
+  section(source.ed.selection ? t('For the selection') : t('Suggestions'), suggested.map((c) => row(c)));
   if (only) {
     for (const c of suggested) listed.add(c.id);
-    section(t('All commands'), list.filter((c) => !listed.has(c.id)).sort((a, b) => Number(!!a.reason) - Number(!!b.reason)).map((c) => row(c)));
+    section(t('All commands'), canFirst(list.filter((c) => !listed.has(c.id))).map((c) => row(c)));
+  } else {
+    section(t('Everything the editor can do'), kinds.map((k) => {
+      const b = h('button', { type: 'button', class: 'cmd-kind', 'data-kind': k.kind },
+        h('span', { class: 'cmd-label' }, h('b', {}, k.name), h('small', {}, k.more)),
+        h('span', { class: 'cmd-count', 'aria-label': tn(k.items.length, '{n} command', '{n} commands') }, String(k.items.length)),
+        h('small', { class: 'cmd-group' }, `${k.home} ›`)) as HTMLButtonElement;
+      b.onclick = () => box.open(k.kind);
+      return b;
+    }));
   }
   return { nodes, count };
 }

@@ -48,6 +48,8 @@ const PATHS: Record<string, string> = {
   save: '<path d="M5 3h11l4 4v12a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2zM8 3v5h8M8 21v-7h8v7"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   turn: '<path d="M20 12a8 8 0 11-3-6.2M20 4v5h-5"/>',
+  // a hanging lamp: the Devices tool, apart from Layers (#753)
+  devices: '<path d="M12 3v6M4.5 17a7.5 7.5 0 0115 0zM9.5 20a2.5 2.5 0 005 0"/>',
   layers: '<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>',
   stairs: '<path d="M3 20h5v-5h5v-5h5V5h3"/>',
   roof: '<path d="M2 13l10-8 10 8M5 11v9h14v-9M15 7V4h3v5.5"/>',

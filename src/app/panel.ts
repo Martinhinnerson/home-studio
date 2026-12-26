@@ -44,6 +44,7 @@ import { furnishButton, selectedRoom } from './ai-furnish.ts';
 import { materialsLibrary, materialField } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
 import { floorAboveSection } from './panel-floor-above.ts';
+import { floorButtons } from './panel-floor-settings.ts';
 import { settleSection } from './panel-settle.ts';
 import { checksSection } from './panel-checks.ts';
 import { healthSection } from './layout-health.ts';
@@ -1100,6 +1101,11 @@ export class Panel {
     }
     this.addSetting(fs, fi);
     own.append(fs);
+    // move and delete (#754), worked out only while the section is open: they try the command on a copy
+    let buttons = false;
+    const showButtons = () => { if (own.open && !buttons) { buttons = true; own.append(floorButtons(ed, () => this.render())); } };
+    own.addEventListener('toggle', showButtons);
+    showButtons();
     this.el.append(own, infoSection(ed,['floors',fi],f,null));
     const bu = buildupSection(ed, fi);                   // the floor's build-up layers (#37)
     if (bu) this.el.append(bu);

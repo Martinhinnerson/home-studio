@@ -58,8 +58,11 @@ function tokenScore(token: string, words: string[], loose: boolean): number {
   return found;
 }
 
+/** How the typed words were found: 3, they are the shown name; 2, each starts a word of the name; 1, inside a word or as initials; 0, with letters left out. */
+type Tier = 0 | 1 | 2 | 3;
 export interface Hit {
   score: number;
+  tier: Tier;
   /** the typed text is the start of the shown name, or a whole other name: Enter takes it before a thing in the house */
   strong: boolean;
 }
@@ -69,29 +72,35 @@ export function match(query: string, c: Searchable, loose = false): Hit | null {
   const q = split(fold(query));
   if (!q.length) return null;
   const typed = q.join(' ');
-  let best = 0, strong = false;
+  let best = 0, tier: Tier = 0, strong = false;
   [c.label, ...c.words.split('|')].forEach((name, i) => {
     const words = split(fold(name));
     if (!words.length) return;
-    let sum = 0;
+    let sum = 0, least = Infinity;
     for (const token of q) {
       const s = tokenScore(token, words, loose);
       if (!s) return;
       sum += s;
+      least = Math.min(least, s);
     }
     const whole = words.join(' ');
+    const how: Tier = i === 0 && whole === typed ? 3 : least >= 100 ? 2 : least >= 40 ? 1 : 0;
     let score = sum / q.length + (whole === typed ? 100 : whole.startsWith(typed) ? 60 : 0) + (i === 0 ? 15 : 0) - whole.length / 20;
     if (q.length > 1 && whole.includes(typed)) score += 20;
-    best = Math.max(best, score);
+    if (how > tier || (how === tier && score > best)) best = score;
+    if (how > tier) tier = how;
     if (i === 0 ? whole.startsWith(typed) : whole === typed || (q.length > 1 && whole.startsWith(typed))) strong = true;
   });
-  return best ? { score: best, strong } : null;
+  return best ? { score: best, tier, strong } : null;
 }
 
-/** The matching commands: those that can run first, then those that cannot, each best first. */
+/** The matching commands: names with a word that starts as typed before names that only have it inside ("tour" is no
+ *  "contour"), and guesses with letters left out only when there is nothing else (#750). Within each, those that can
+ *  run first, then those that cannot, each best first. */
 export function rank<T extends Searchable>(query: string, list: readonly T[], loose = false): ({ item: T } & Hit)[] {
   const hits = list.flatMap((item) => { const m = match(query, item, loose); return m ? [{ item, ...m }] : []; });
-  return hits.sort((a, b) => Number(!!a.item.reason) - Number(!!b.item.reason) || b.score - a.score);
+  const top = Math.max(0, ...hits.map((h) => h.tier));
+  return hits.filter((h) => !top || h.tier).sort((a, b) => b.tier - a.tier || Number(!!a.item.reason) - Number(!!b.item.reason) || b.score - a.score);
 }
 
 export const RECENT_MAX = 8;

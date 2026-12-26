@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { fold, match, pinned, ran, rank, readKept, RECENT_MAX } from '../src/app/command-search.ts';
 import { WORDS } from '../src/app/command-list.ts';
+import { EN, SV } from './search-words.ts';
 
 const c = (label: string, words = '', reason = '') => ({ label, words, reason });
 const list = [
@@ -40,6 +41,28 @@ test('a sentence about the house is no command; loose takes letters spread over 
 test('commands that can run come before those that cannot', () => {
   expect(names('door')).toEqual(['Doors & windows', 'Flip hinge']);
   expect(rank('flip', list).map((h) => h.item.reason)).toEqual(['Select a door first']);
+});
+
+test('names that start as typed come before names that only have it inside; guesses only when nothing else fits (#750)', () => {
+  const l = [c('Contour lines and heights'), c('Open house folder…', 'öppna husmapp'), c('In the walls', 'dolda reglar drain'), c('Undo history'), c('Play tour', '', 'Save two views first'),
+    c('Map and neighbours', 'karta'), c('Weather: Rain', 'rain'), c('Undo', '', 'Nothing to undo')];
+  const first = (q: string) => rank(q, l).map((h) => h.item.label);
+  expect(first('tour')).toEqual(['Play tour', 'Contour lines and heights']);      // even when it cannot run now
+  expect(first('map')).toEqual(['Map and neighbours', 'Open house folder…']);
+  expect(first('rain')).toEqual(['Weather: Rain', 'In the walls']);
+  expect(first('undo')).toEqual(['Undo', 'Undo history']);                        // the whole shown name first
+  expect(names('wal')).toEqual(['Walls']);
+  expect(names('wls')).toEqual(['Walls']);
+});
+
+test('every everyday word leads to a command by its own names, in both languages (#750)', () => {
+  // the shown names come from the controls: test/browser/palette.ts checks the order in the editor itself
+  const list = Object.entries(WORDS).map(([id, words]) => ({ id, label: '', words }));
+  for (const [q, id] of [...Object.entries(EN), ...Object.entries(SV)]) {
+    const hits = rank(q, list).filter((h) => h.tier >= 2).map((h) => h.item.id);
+    if (id === null) expect([q, hits]).toEqual([q, []]);
+    else expect([q, hits.some((h) => h === id || h === id.split(':')[0])]).toEqual([q, true]);
+  }
 });
 
 test('strong: the shown name starts with what was typed, or another name is all of it', () => {

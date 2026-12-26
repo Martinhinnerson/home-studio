@@ -1,5 +1,5 @@
 /* #427: Find in the house (find.ts) and House ▸ Collections (collection-list.ts) */
-#find { position: fixed; z-index: 9; top: 54px; left: 50%; transform: translateX(-50%); width: min(520px, calc(100vw - 16px)); max-height: calc(100dvh - 70px); display: flex; flex-direction: column; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 34px #1c2a2240; }
+#find { position: fixed; z-index: 9; top: 54px; left: 8px; width: min(560px, calc(100vw - 16px)); max-height: calc(100dvh - 70px); display: flex; flex-direction: column; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 34px #1c2a2240; }
 .find-head { display: flex; gap: 6px; padding: 10px; }
 .find-head input { flex: 1; padding: 8px 10px; font-size: 15px; }
 #find-out { overflow: auto; padding: 0 10px 10px; min-height: 0; }
@@ -29,15 +29,41 @@
 #panel .collections button.danger { color: #a32b25; }
 .collection-new { display: flex; flex-wrap: wrap; gap: 4px; }
 .collection-new input { flex: 1 1 120px; }
-/* the magnifier joined the top bar: on a narrow phone the buttons close up so Settings stays on screen */
-@media (max-width: 430px) { #toolbar { gap: 1px; } #toolbar .icon-btn { padding-inline: 5px; } }
+/* the search field in the top bar (#752): a button that looks like a field, and says as much as its width allows */
+#toolbar #find-button { container-type: inline-size; flex: 0 1 330px; min-width: 40px; height: 32px; padding: 0; position: relative; overflow: hidden; text-align: left; background: var(--panel); border: 1px solid var(--line); color: var(--muted); cursor: text; }
+#toolbar #find-button:hover, #toolbar #find-button[aria-expanded=true] { border-color: var(--accent); }
+#find-button .i { position: absolute; left: 10px; top: calc(50% - 9px); }
+#find-button :is(span, kbd) { position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap; }
+#find-button span { left: 36px; }
+#find-button kbd { right: 7px; }
+#find-button :is(.short, .least) { display: none; }
+@container (max-width: 262px) { #find-button kbd { display: none; } }
+@container (max-width: 222px) { #find-button .long { display: none; } #find-button .short { display: block; } }
+@container (max-width: 172px) { #find-button .short { display: none; } #find-button .least { display: block; } }
+@container (max-width: 172px) { #find-button .i { left: 8px; } #find-button span { left: 30px; } }
+@container (max-width: 76px) { #find-button .least { display: none; } #find-button .i { left: calc(50% - 9px); } }
+@media (max-width: 820px) { #toolbar .spacer { display: none; } #toolbar #find-button { flex: 100 1 60px; } }
+@media (min-width: 821px) {
+  /* one row: the house's name gives way, its source first. A host page's own buttons may need a second row (#409). */
+  #toolbar:not(:has(#host-actions:not(:empty))) { flex-wrap: nowrap; }
+  #toolbar #find-button { min-width: 100px; }
+  #toolbar :is(.brand, .file-wrap, .sep, #save, .icon-btn) { flex: none; }
+  #toolbar .house { flex: 0 3 auto; min-width: 84px; }          /* a few letters and the unsaved mark stay */
+  #toolbar .house > span:first-child { flex: 0 1 auto; min-width: 2ch; }
+  #toolbar .house .dot { flex: none; }
+  #toolbar .house small { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (min-width: 821px) and (max-width: 900px) { #toolbar .brand-name { display: none; } }
+@media (min-width: 821px) and (max-width: 1000px) { #toolbar { column-gap: 4px; } #toolbar button#undo-list-button.icon-btn.ghost { margin-left: -4px; } }
+/* on a narrow phone the buttons close up so Settings stays on screen */
+@media (max-width: 430px) { #toolbar { gap: 1px; } #toolbar #find-button { min-width: 28px; } #toolbar .icon-btn { padding-inline: 5px; } }
 
 /* #331: the things of the house, by kind */
 .find-list h4 { margin: 8px 0 0; color: var(--muted); font-size: 12px; font-weight: 600; }
 .find-row { flex-wrap: wrap; }
 #find-out [data-enter] { box-shadow: inset 3px 0 0 var(--btn-on); }
 
-/* #217: the commands in the same box */
+/* #217, #752: the commands in the same box */
 .cmd-list { display: grid; gap: 4px; margin-bottom: 8px; }
 .cmd-list h4 { margin: 4px 0 0; color: var(--muted); font-size: 12px; font-weight: 600; }
 .cmd-item { display: flex; gap: 4px; align-items: stretch; }
@@ -47,5 +73,12 @@
 .cmd-row kbd { white-space: nowrap; }
 .cmd-row[aria-disabled] .cmd-label, .cmd-row[aria-disabled] kbd { color: var(--muted); }
 .cmd-why { flex: 1 0 100%; color: var(--muted); }
+.cmd-kind { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px 10px; padding: 7px 10px; text-align: left; background: var(--panel); }
+.cmd-kind .cmd-label { display: grid; }
+.cmd-kind b { font-weight: 550; }
+.cmd-kind small, .cmd-count { color: var(--muted); }
+.cmd-kind .cmd-group { max-width: 150px; text-align: right; }
+.cmd-count { font-variant-numeric: tabular-nums; }
+.cmd-back { margin-bottom: 4px; }
 #find .cmd-pin { flex: 0 0 36px; padding: 0; color: var(--muted); background: var(--panel); }
 #find .cmd-pin[aria-pressed=true] { color: var(--fg); }

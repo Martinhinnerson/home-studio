@@ -138,7 +138,7 @@ export class RunoffView {
       this.input.id = 'terrain-runoff';
       this.input.checked = this.on;
       this.input.onchange = () => this.set(this.input!.checked);
-      label.append(this.input, ' Rain runoff');
+      label.append(this.input, ' ' + t('Rain runoff'));
       menu.append(label);
     }
     ed.on(what => { if (what !== 'status') this.update(); });

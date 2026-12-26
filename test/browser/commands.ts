@@ -84,9 +84,9 @@ const rot = (page: Page) => page.evaluate(() => (window as any).studio.ed.raw.fl
 try {
   const page = await open(1280, 860);
 
-  // --- an empty box suggests; a tool by its name, run with Enter ----------------------------------------------------
+  // --- an empty box lists the kinds of commands (#752); a tool by its name, run with Enter ----------------------------
   await palette(page);
-  assert.ok((await sectionIds(page, 'Suggestions')).includes('tool:walls'));
+  assert.ok(await page.locator('#find .cmd-kind').count() >= 9);
   assert.equal(await page.locator('#find .cmd-list[aria-label=Recent]').count(), 0);
   await page.locator('#find-input').fill('walls');
   assert.equal((await commands(page))[0], 'tool:walls');
@@ -107,7 +107,7 @@ try {
   await page.keyboard.press('Escape');
   assert.equal(await sofa(page), 1);
   await palette(page);
-  const suggested = await sectionIds(page, 'Suggestions');
+  const suggested = await sectionIds(page, 'For the selection');
   assert.ok(suggested.includes('turn') && suggested.includes('duplicate'), String(suggested));
   await page.locator('#find-input').fill('turn 90');
   await page.keyboard.press('Enter');
@@ -198,7 +198,7 @@ try {
   await ready(page);
   await palette(page);
   assert.deepEqual(await sectionIds(page, 'Pinned'), ['fit']);
-  assert.deepEqual(await sectionIds(page, 'Recent'), kept.recent.filter((id) => id !== 'fit'));
+  assert.deepEqual(await sectionIds(page, 'Recent'), kept.recent.filter((id) => id !== 'fit').slice(0, 5));
   assert.ok(kept.recent.length <= 8);
   await shot(page, '1280-empty');
   // Home and End move between rows

@@ -2,7 +2,9 @@
 // a second way: a command presses the button, box or menu entry that already does it, or calls the same function
 // (the selection's actions are the canvas menu's and the Selection menu's own). Names come from those controls, the
 // other names to search by (English and Swedish, never shown) from here, and shortcuts from shortcuts.ts.
-// Ranking and the pinned and recent lists: command-search.ts.
+// Ranking and the pinned and recent lists: command-search.ts. Where each one lives (the words at a row's right):
+// command-places.ts. Rows for what is inside a panel or a pop-up: command-panels.ts. A command that needs another
+// level or view gives `needs` and is taken there (command-go.ts); `reason` is for what the person must do first.
 import { REPLACE_WHAT } from './replace-item.ts';
 import { manyBuildings } from './building-floors.ts';
 import { buildingName } from './building-view.ts';
@@ -12,9 +14,12 @@ import type { Editor } from './editor.ts';
 import * as actions from './selection-actions.ts';
 import type { SelectionBar } from './selection-bar.ts';
 import { exitRoom } from './room-view.ts';
+import { floorActions } from './panel-floor-settings.ts';
 import { keyText, toggleHelp } from './shortcuts.ts';
 import { bringInHeights } from './heights-import.ts';
 import { hasTerrain, suggestRetaining } from './tool-retaining.ts';
+import { away, goAndRun, interrupts, type Needs } from './command-go.ts';
+import { panelCommands } from './command-panels.ts';
 import { msg, t } from './i18n.ts';
 
 export interface Command extends Searchable {
@@ -32,6 +37,10 @@ export interface CommandDeps {
   setRoof: () => void;
   setFloor: (i: number) => void;
   setTool: (name: string) => void;
+  setView: (mode: 'plan' | 'floor') => void;
+  toFloor: () => void;
+  /** something is being drawn or dragged */
+  busy: () => boolean;
   fit: () => void;
   clipboard: (key: 'c' | 'v') => unknown;
   canPaste: () => boolean;
@@ -41,11 +50,15 @@ export interface CommandDeps {
   selectionBar: SelectionBar;
 }
 
+/** `went`: the command was taken to another level or view first. */
+export type AddCommand = (id: string, group: string, label: string, run: (went?: boolean) => unknown,
+  o?: { reason?: string; key?: string; words?: string; needs?: Needs }) => void;
+
 /** Other names by command id: English and Swedish, '|' between names. */
 export const WORDS: Record<string, string> = {
   'tool:select': 'select move turn|select tool|pointer|markeraverktyget|markera flytta vrid|välj',
   'tool:walls': 'walls|draw wall|väggar|rita vägg',
-  'tool:openings': 'doors windows|add door|add window|dörrar fönster|öppningar',
+  'tool:openings': 'doors windows|add door|add window|dörrar fönster|öppningar|window|door|fönster|dörr',
   'tool:rooms': 'rooms|draw room|rum|rita rum',
   'tool:stairs': 'stairs|floor opening|void|hatch|trappa trappor|bjälklagsöppning|lucka',
   'tool:furniture': 'furniture|library|möbler|möbelbibliotek',
@@ -55,22 +68,22 @@ export const WORDS: Record<string, string> = {
   'tool:dimension': 'dimension|annotation|mått|måttsätt',
   'tool:underlay': 'underlay|trace plan image|trace walls|scan|spåra väggar|underlag|planritning bild',
   'tool:guides': 'guides|helper lines|hjälplinjer',
-  'tool:section': 'section line|cut|sektion|snittlinje',
+  'tool:section': 'section line|cut|sektion|snittlinje|section|snitt',
   'tool:hidden': 'in the walls|hidden wire pipe stud drain|i väggarna|dolda ledningar rör reglar',
   'tool:measure': 'measure|distance|ruler|mät|avstånd|linjal',
   'tool:paths': 'paths roads|drive|gångar vägar|uppfart',
   'tool:areas': 'areas|lawn|deck|pond|ytor|gräsmatta|trädäck|damm',
   'tool:fences': 'fences hedges|gate|staket häckar|grind',
-  'tool:building': 'building|add building house cottage garage shed outbuilding template|byggnad|lägg till byggnad hus stuga garage förråd mall',
+  'tool:building': 'building|add building house cottage garage shed outbuilding template|byggnad|lägg till byggnad hus stuga garage förråd mall|second house|another house|ett hus till|andra huset',
   'tool:planting': 'planting|trees shrubs|växter|plantera|träd buskar',
   'tool:parcel': 'property line|plot boundary parcel setback|tomtgräns|fastighet tomt avstånd till gräns',
-  'tool:terrain': 'terrain|ground level|terräng|marknivå',
+  'tool:terrain': 'terrain|ground level|terräng|marknivå|slope|höjder',
   'ground-heights': 'terrain import|elevation survey|contour lines|geotiff asc|importera terräng|höjddata|höjdkurvor|markhöjder',
   'suggest-retaining': 'suggest retaining walls|steep ground|slope|föreslå stödmurar|stödmur|brant mark|slänt',
   'view:floor': '3d view|3d vy|tredimensionell',
   'view:plan': 'plan view|2d|planvy|ritning',
-  render: 'render|preview dashboard|rendera|förhandsvisa',
-  site: 'site|garden|plot|tomt|trädgård',
+  render: 'render|preview dashboard|rendera|rendering|förhandsvisa|dashboard preview|simulate',
+  site: 'site|garden|plot|tomt|trädgård|whole plot|hela tomten',
   roof: 'roof level|taknivå|tak',
   fit: 'fit floor|zoom to fit|frame|anpassa|visa hela planet',
   'fit-house': 'fit whole house|home|anpassa hela huset',
@@ -80,23 +93,23 @@ export const WORDS: Record<string, string> = {
   'look-forward': 'forward|framåt|nästa',
   'camera-back': 'camera back|previous view|undo view|kamera bakåt|föregående vy',
   'camera-forward': 'camera forward|next view|kamera framåt|nästa vy',
-  'saved-views': 'saved views|camera|sparade vyer|kamera',
+  'saved-views': 'saved views|camera|sparade vyer|kamera|sparade kameror',
   whole: 'whole walls|full height walls|hela väggar',
   xray: 'x-ray|xray|see through walls|röntgen|se genom väggar',
   'auto-half-walls': 'auto half walls|cutaway|halva väggar',
   surroundings: 'surroundings|context|omgivning',
-  realistic: 'realistic|sun shadows|realistisk|sol skuggor',
+  realistic: 'realistic|sun shadows|realistisk|sol skuggor|sun|shadows|sunlight|sol|skuggor|solljus',
   'around-ground': 'map|ground|street map|aerial photo|orthophoto|satellite|karta|mark|gatukarta|flygfoto|ortofoto',
   'around-neighbours': 'neighbours|neighbors|neighbouring buildings|houses around|grannar|grannhus|grannbyggnader',
   'around-christmas': 'christmas|decorations|eave lights|jul|juldekorationer|julbelysning',
   walk: 'walk|first person|eye height|game|walkthrough|gå|promenad|ögonhöjd',
   drawing: 'drawing|drawn plan|ritning',
-  grid: 'grid|rutnät',
+  grid: 'grid|rutnät|rutor',
   missing: 'unbound lights|unlinked lamps|lights without link|not linked to home assistant|missing links|lampor utan koppling|lampor utan home assistant|okopplade lampor|saknade kopplingar',
   'place-devices': 'place devices|add home assistant devices|placera enheter',
   chat: 'chat|ai|assistant|agent|chatt|assistent',
   tasks: 'tasks|todo|issues|uppgifter|ärenden',
-  help: 'help|keyboard shortcuts|change shortcuts|hjälp|kortkommandon|genvägar|ändra kortkommandon',
+  help: 'help|keyboard shortcuts|change shortcuts|hjälp|kortkommandon|genvägar|ändra kortkommandon|shortcuts|keys|tangenter',
   lesson: 'practice lesson|tutorial|övningslektion|lär dig',
   'menu-new': 'new house|nytt hus',
   open: 'open file|öppna fil',
@@ -105,14 +118,14 @@ export const WORDS: Record<string, string> = {
   'menu-save': 'save|spara',
   'save-as': 'save as|download|spara som|ladda ner',
   'menu-save-project': 'save as project|spara som projekt',
-  'menu-versions': 'earlier versions|history|backup|tidigare versioner|historik',
-  'menu-alternatives': 'alternatives|designs|options|variants|compare|choose|alternativ|förslag|varianter|jämför|välj',
+  'menu-versions': 'earlier versions|history|backup|tidigare versioner|historik|versions|yesterday|versioner|gårdagens version',
+  'menu-alternatives': 'alternatives|designs|options|variants|compare|choose|alternativ|förslag|varianter|jämför|välj|second design',
   'menu-renovation': 'renovation and timeline|demolition|renovering tidslinje|rivning',
   'export-archive': 'export project archive|exportera projektarkiv',
-  'export-drawing': 'export drawing|pdf svg|print|exportera ritning|skriv ut',
-  'export-drawing-set': 'export drawing set|pdf|exportera ritningsuppsättning',
-  'export-model': 'export for other programs|cad dxf autocad|3d model glb gltf blender sketchup|bim ifc building model revit archicad|exportera till andra program|3d-modell|byggnadsmodell|bygghandling arkitekt',
-  'menu-share': 'share a view|3d send partner carpenter|dela vy skicka snickare mäklare',
+  'export-drawing': 'export drawing|pdf|pdf svg|print|exportera ritning|skriv ut|drawing pdf|print plan|skriva ut',
+  'export-drawing-set': 'export drawing set|exportera ritningsuppsättning|schedule|schedules|door schedule|ritningar|förteckning|dörrförteckning',
+  'export-model': 'export for other programs|cad dxf autocad|3d model glb gltf blender sketchup|bim ifc building model revit archicad|exportera till andra program|3d-modell|byggnadsmodell|bygghandling arkitekt|export|exportera',
+  'menu-share': 'share a view|3d send partner carpenter|dela vy skicka snickare mäklare|share|dela',
   'menu-wishes': 'wishes|requests|notes|önskemål|anteckningar',
   'menu-handbook': 'house handbook|pdf manual contractor|husets pärm|hantverkare|överlämning',
   'menu-sheets': 'drawing sheets|layout|ritningsblad',
@@ -141,8 +154,8 @@ export const WORDS: Record<string, string> = {
   'turn-back': 'turn rotate back -90|vrid tillbaka rotera',
   replace: 'replace|swap|exchange furniture|change type|byt ut|ersätt|byt möbel',
   duplicate: 'duplicate|clone|duplicera',
-  delete: 'delete|remove|ta bort|radera',
-  hide: 'hide selection|göm dölj',
+  delete: 'delete|remove|ta bort|radera|erase|slänga',
+  hide: 'hide selection|göm dölj|hide',
   isolate: 'isolate selection|show only this|visa bara|isolera',
   lock: 'lock|lås',
   unlock: 'unlock|lås upp',
@@ -161,6 +174,9 @@ export const WORDS: Record<string, string> = {
   'copy-to': 'copy to floor|kopiera till våning',
   arrange: 'arrange|align|distribute|mirror|ordna|justera|fördela|spegla',
   floor: 'go to floor|storey|level|våning|plan',
+  'floor-up': 'move floor up|reorder floors|storey level|flytta våningen upp|byt plats på våningar',
+  'floor-down': 'move floor down|reorder floors|storey level|flytta våningen ner|byt plats på våningar',
+  'floor-delete': 'delete floor|remove floor|storey level|ta bort våning|radera våningsplan',
   layer: 'layer|show hide|lager|visa dölj',
   label: 'labels|etiketter',
   tab: 'panel tab|side panel|sidopanel flik',
@@ -170,16 +186,65 @@ export const WORDS: Record<string, string> = {
   'tab:house': 'house|rooms|floors|hus|rum',
   'tab:tree': 'contents|navigator|tree|outline|find hidden things|innehåll|navigator|trädvy|hitta dolda saker',
   'theme:system': 'theme system|appearance|tema system|utseende',
-  'theme:light': 'light theme|light mode|ljust tema|ljust läge',
-  'theme:dark': 'dark theme|dark mode|mörkt tema|mörkt läge',
-  'language:en': 'language english|språk engelska',
-  'language:sv': 'language swedish|svenska|språk',
-  units: 'units|measurements|enheter|måttenhet',
+  'theme:light': 'light theme|light mode|ljust tema|ljust läge|ljust',
+  'theme:dark': 'dark theme|dark mode|mörkt tema|mörkt läge|dark|mörkt',
+  'language:en': 'language|språk|language english|språk engelska',
+  'language:sv': 'language swedish|svenska|språk|language',
+  units: 'units|measurements|måttenhet|måttenheter',
+  'units:m': 'units|metres|måttenhet|måttenheter|meter',
+  'units:ft-in': 'units|feet|inches|måttenhet|måttenheter|fot|tum',
   snap: 'snap step|grid snapping|fästsprång|snappning',
   'ambient-occlusion': 'ambient occlusion|render quality|omgivningsocklusion',
   'drag-any': 'drag without selecting|dra utan att markera',
   'dark-canvas': 'dark drawing area|dark canvas|dark plan|mörk ritning|mörk ritytta',
   'reset-panel-layout': 'reset panel layout|återställ panellayout',
+  // inside a panel, a pop-up or a tool's options (command-panels.ts)
+  'light-levels': 'light levels|lux|brightness|how bright|illuminance|ljusnivåer|ljusstyrka|hur ljust',
+  coverage: 'coverage|sensor range|motion sensors see|camera view|täckning|rörelsevakter ser|räckvidd sensorer',
+  'label:terrain-runoff': 'runoff|rain water|drainage|flooding|avrinning|dagvatten|regnvatten|översvämning',
+  'sun-hours': 'sun hours|hours of sun|direct sunlight windows|soltimmar|sol i fönstren',
+  'worth-a-look': 'warnings|problems|mistakes|errors|issues in the house|varningar|problem|fel|brister',
+  'check-layout': 'check|check furniture|clearances|tight places|kontrollera|kontroll|trångt|fritt utrymme',
+  'layer:audio': 'sound|speakers|noise|ljud|högtalare|buller',
+  'sun-date': 'date|time of day|sun position|clock|season of the sun|datum|tid på dagen|klockslag|solens läge',
+  weather: 'weather|väder',
+  'weather:rain': 'rain|weather|regn|väder',
+  'weather:snow': 'snow|weather|snö|väder',
+  'weather:clear': 'weather|clear sky|väder|klar himmel',
+  'weather:cloudy': 'weather|clouds|väder|moln',
+  season: 'season|spring|summer|autumn|winter|årstid|vår|sommar|höst|vinter',
+  'lamps:on': 'lamps on|lights on|night|tänd lampor|natt',
+  'lamps:off': 'lamps off|lights off|släck lampor',
+  'lamps:time': 'lamps by time|dusk|lampor efter tid|skymning',
+  map: 'map|street map|aerial photo|satellite|neighbours|neighbors|neighbouring buildings|around the house|karta|flygfoto|satellit|grannar|grannhus|runt huset',
+  'save-view': 'save view|save camera|bookmark|spara vy|spara kamera|bokmärke',
+  tour: 'tour|play tour|walkthrough film|rundtur|spela rundtur',
+  turntable: 'turntable|spin|rotate round the house|snurra|runt huset',
+  video: 'video|film|record|movie|spela in|filma',
+  'plan-layers': 'layers|plan layers|lager|planlager',
+  pick: 'click picks first|active layer|klick väljer först',
+  split: 'side by side|split view|plan and 3d|delad vy|plan och 3d',
+  'undo-history': 'undo history|steps|ångringshistorik|steg',
+  settings: 'settings|preferences|options|inställningar|alternativ för editorn',
+  search: 'command|commands|command palette|palette|search|find|kommando|kommandon|kommandopalett|palett|sök|hitta',
+  'rename-house': 'rename house|house name|title|byt namn på huset|döp om huset|husets namn',
+  'add-floor': 'add floor|new floor|upper floor|another storey|copy floor|lägg till våning|ny våning|övervåning|kopiera våning',
+  'place-on-map': 'position|where the house is|latitude longitude|north|address|coordinates|compass|läge|plats|norr|väderstreck|adress|koordinater|latitud longitud',
+  'usual-sizes': 'usual sizes|defaults|standard sizes|wall thickness|vanliga mått|standardmått|väggtjocklek',
+  'floor-sizes': 'ceiling height|room height|floor height|takhöjd|rumshöjd|våningshöjd',
+  'floor-settings': 'floor settings|floor name|rename floor|facade|sloped ceiling|våningens inställningar|byt namn på våningen|fasad|snedtak',
+  'floor-buildup': 'floor layers|slab|bjälklag|golvets lager',
+  'plot-ground': 'plot size|ground level|grade|tomtens storlek|marknivå',
+  'house-language': 'house language|language of names|husets språk',
+  measured: 'measurements|confirmed measurements|certainty|sources|uppmätt|bekräftade mått|källor',
+  collections: 'collections|saved searches|groups|samlingar|sparade sökningar',
+  components: 'components|styles|window styles|komponenter|stilar|fönsterstilar',
+  circuits: 'circuits|fuses|electrical groups|grupper|säkringar|elcentral',
+  foundation: 'foundation|crawl space|slab on ground|grund|krypgrund|platta på mark',
+  'sit-on-ground': 'sit on ground|pad|settle|ställ på marken|markplatta|platå',
+  'plot:line': 'survey points|import plot|draw property line|inmätta punkter|importera tomt|rita tomtgräns',
+  'plot:limits': 'building rights|building regulations|setbacks|byggrätt|detaljplan|byggregler',
+  'plot:ground': 'slope|sloping plot|fall|corner heights|lutning|sluttning|hörnhöjder',
   example: 'open example|öppna exempel',
 };
 
@@ -195,6 +260,12 @@ const SELECTION: [string, string][] = [
   ['automate', msg('Select a lamp, a sensor, a door or a room first')],
   ['make-component', msg('Select furniture, lamps, stairs or garden things first.')],
 ];
+
+/** Tools that draw on the plan only (setTool in main.ts shows it). */
+const PLAN_TOOLS = ['dimension', 'underlay', 'guides', 'section', 'hidden'];
+
+/** Switches of the Layers list that are off to begin with: coming from another view, on is what was asked for. */
+const LATER = ['terrain-runoff', 'terrain-relief', 'auto-dims'];
 
 const LOCKED = msg('Locked. Unlock it to change it.');
 /** A shortcut of shortcuts.ts as this computer writes it; `n`: which half of a shared row ("Undo · Redo"). */
@@ -213,22 +284,28 @@ const name = (el: Element): string => {
 export function commandList(deps: CommandDeps): Command[] {
   const { ed } = deps, vp = ed.vp, out: Command[] = [];
   const noHouse = ed.doc ? '' : t('Open a house first.');
-  const add = (id: string, group: string, label: string, run: () => unknown, o: { reason?: string; key?: string; words?: string } = {}) =>
-    out.push({ id, group, label, run, words: o.words ?? WORDS[id] ?? '', reason: o.reason ?? '', ...(o.key ? { key: o.key } : {}) });
+  const busy = deps.busy() ? t('Finish or cancel what you are drawing first') : '';
+  const add: AddCommand = (id, group, label, run, o = {}) => {
+    const { needs } = o, own = o.words ?? '', more = WORDS[id] ?? WORDS[id.split(':')[0]!] ?? '', names = !more || own.includes(more) ? own : `${own}|${more}`;
+    out.push({ id, group, label, words: names, reason: (needs && noHouse) || o.reason || (busy && (interrupts(id) || (needs && away(vp, needs))) ? busy : ''),
+      run: needs && away(vp, needs) ? () => goAndRun({ ed, toFloor: deps.toFloor, setSite: deps.setSite, setView: deps.setView }, needs, run) : () => run(),
+      ...(o.key ? { key: o.key } : {}) });
+  };
   const hasHa = one('#menu-ha')?.hidden === false;
 
   // --- tools ---
   for (const b of all<HTMLButtonElement>('#tools [data-tool]')) {
     const tool = b.dataset.tool!, level = b.dataset.level;
-    add(`tool:${tool}`, t('Tools'), name(b), () => b.click(), {
-      key: key(tool === 'furniture' ? 'furniture' : `tool:${tool}`),
-      reason: noHouse || (level === 'floor' && vp.site ? t('Go to a floor first') : level === 'site' && !vp.site ? t('Go to the site first') : ''),
+    add(`tool:${tool}`, t('Tools'), name(b), () => (ed.alternative && tool !== 'select' ? void ed.lookOnly() : b.click()), {
+      key: key(tool === 'furniture' ? 'furniture' : `tool:${tool}`), reason: noHouse,
+      needs: ed.alternative || (level === 'floor' && vp.roof && tool === 'roof') || !level ? {}      // looked at only; the roof level has the Roof tool
+        : { level: level as 'floor' | 'site', ...(PLAN_TOOLS.includes(tool) ? { view: 'plan' as const } : {}) },
     });
   }
 
-  add('ground-heights', t('Tools'), t('Bring in heights from a file…'), () => bringInHeights(ed), { reason: noHouse || (!vp.site ? t('Go to the site first') : '') });
+  add('ground-heights', t('Tools'), t('Bring in heights from a file…'), () => bringInHeights(ed), { needs: { level: 'site' } });
   add('suggest-retaining', t('Tools'), t('Suggest retaining walls'), () => suggestRetaining(ed), {
-    reason: noHouse || (!vp.site ? t('Go to the site first') : !hasTerrain(ed) ? t('Only on the site, where there is terrain') : '') });
+    needs: { level: 'site' }, reason: hasTerrain(ed) ? '' : t('Only on the site, where there is terrain') });
 
   // --- views and floors ---
   for (const b of all<HTMLButtonElement>('#views [data-view]')) add(`view:${b.dataset.view}`, t('View'), name(b), () => b.click(), { key: key(`view:${b.dataset.view}`), reason: noHouse });
@@ -239,6 +316,8 @@ export function commandList(deps: CommandDeps): Command[] {
   }
   if (ed.house?.roofLevel) add('roof', t('Floor'), ed.house.roofLevel.name !== 'Roof' ? ed.house.roofLevel.name : t('Roof'), deps.setRoof);
   add('site', t('Floor'), t('Site'), deps.setSite, { key: key('site'), reason: noHouse });
+  // not taken there: these change a floor, so it must be the one being looked at
+  for (const a of floorActions(ed)) add(a.id, t('Floor'), a.label, a.run, { reason: noHouse || (vp.site || vp.roof ? t('Go to a floor first') : a.reason) });   // #754
   add('fit', t('View'), vp.site ? t('Fit the site') : t('Fit the floor'), deps.fit, { key: key('fit'), reason: noHouse });
   add('fit-house', t('View'), t('Fit the whole house'), () => vp.frame(vp.modelBox()), { key: key('fit-house'), reason: noHouse });
   for (const [id, sel] of [['zoom-in', '#zoom-in'], ['zoom-out', '#zoom-out']] as const) add(id, t('View'), name(one(sel)!), () => one(sel)!.click(), { reason: noHouse, key: key(id) });
@@ -254,44 +333,50 @@ export function commandList(deps: CommandDeps): Command[] {
   if (walk) add('walk', t('View'), t('Walk'), () => walk.click(), { words: `Walk|${WORDS.walk}`, reason: noHouse });
   const views = one('#views-button');
   if (views) add('saved-views', t('View'), name(views), () => views.click(), { reason: noHouse });
-  for (const [id, sel, shortcut] of [['whole', '#whole', 'whole'], ['auto-half-walls', '#auto-half-walls', ''], ['surroundings', '#site', 'surroundings'],
-    ['realistic', '#realistic', ''], ['drawing', '#drawing', ''], ['grid', '#grid-visible', '']] as const) {
+  // `on`: off to begin with, so whoever comes from another view wants to see it: it is not switched off on arrival
+  for (const [id, sel, shortcut, needs, on] of [['whole', '#whole', 'whole', { level: 'floor', view: 'floor' }, true], ['auto-half-walls', '#auto-half-walls', '', { level: 'floor', view: 'floor' }, false],
+    ['surroundings', '#site', 'surroundings', { level: 'floor', view: 'floor' }, false], ['realistic', '#realistic', '', { view: 'floor' }, true],
+    ['drawing', '#drawing', '', { view: 'plan' }, false], ['grid', '#grid-visible', '', {}, false]] as const) {
     const b = one<HTMLButtonElement>(sel);
     if (!b) continue;
     const label = b.getAttribute('aria-label') ?? name(b);
-    add(id, t('View'), t('Show or hide: {name}', { name: label }), () => b.click(), {
-      key: shortcut ? key(shortcut) : '', words: `${label}|${WORDS[id]}`, reason: noHouse || (b.hidden || b.disabled ? t('Not in this view') : ''),
+    add(id, t('View'), t('Show or hide: {name}', { name: label }), (went) => { if (!(on && went && b.getAttribute('aria-pressed') === 'true')) b.click(); }, {
+      key: shortcut ? key(shortcut) : '', words: label, needs, reason: noHouse || (id === 'auto-half-walls' && b.disabled ? t('Turn on Whole walls first') : ''),
     });
   }
-  // the Around menu (#743): the same controls, so a map service's note comes first as from the menu
-  const aroundMenu = one<HTMLDetailsElement>('#around-menu'), aroundWhy = noHouse || (!aroundMenu || aroundMenu.hidden ? t('Not in this view') : '');
+  // the Around menu (#743): the same controls, so a map service's note comes first as from the menu. Looked up when run:
+  // the menu makes its rows again as the house changes
+  const aroundMenu = one<HTMLDetailsElement>('#around-menu'), aroundNeeds: Needs = aroundMenu?.hidden ? { view: 'floor' } : {};
   const ground = one<HTMLSelectElement>('#around-menu [data-around=ground]');
   for (const o of ground ? [...ground.options] : []) {
-    add(`around-ground:${o.value || 'off'}`, t('View'), t('Ground: {name}', { name: o.text }), () => { ground!.value = o.value; ground!.dispatchEvent(new Event('change')); }, {
-      words: `${o.text}|${WORDS['around-ground']}`, reason: aroundWhy || (ground!.disabled ? t('A map needs to know where the house is.') : ground!.value === o.value ? t('Already shown') : ''),
-    });
+    const value = o.value;
+    add(`around-ground:${value || 'off'}`, t('View'), t('Ground: {name}', { name: o.text }), () => {
+      const now = one<HTMLSelectElement>('#around-menu [data-around=ground]')!;
+      now.value = value;
+      now.dispatchEvent(new Event('change'));
+    }, { needs: aroundNeeds, words: o.text, reason: ground!.disabled ? t('A map needs to know where the house is.') : ground!.value === value && !aroundMenu!.hidden ? t('Already shown') : '' });
   }
   for (const id of ['neighbours', 'christmas'] as const) {
-    const box = one<HTMLInputElement>(`#around-menu [data-around=${id}]`);
+    const at = `#around-menu [data-around=${id}]`, box = one<HTMLInputElement>(at);
     if (!box) continue;
     const label = box.parentElement!.textContent!.trim();
-    add(`around-${id}`, t('View'), t('Show or hide: {name}', { name: label }), () => box.click(), {
-      words: `${label}|${WORDS[`around-${id}`]}`, reason: aroundWhy || (box.disabled ? t('A map needs to know where the house is.') : ''),
+    add(`around-${id}`, t('View'), t('Show or hide: {name}', { name: label }), (went) => { const now = one<HTMLInputElement>(at)!; if (!(went && now.checked)) now.click(); }, {
+      needs: aroundNeeds, words: label, reason: box.disabled ? t('A map needs to know where the house is.') : '',
     });
   }
   const xray = one<HTMLButtonElement>('#xray')!;               // a command toggles; the key and a press hold
-  add('xray', t('View'), name(xray), () => xray.click(), { key: key('xray'), reason: noHouse || (xray.hidden ? t('Not in this view') : '') });
-  const planOnly = vp.mode !== 'plan' || !!one('#plan-layers')?.hidden;
+  add('xray', t('View'), name(xray), () => xray.click(), { key: key('xray'), needs: { view: 'floor' } });
   for (const box of all<HTMLInputElement>('#plan-layers .layer-menu input[type=checkbox]')) {
-    const id = `layer:${box.dataset.layer ?? (box.hasAttribute('data-audio-layer') ? 'audio' : 'sections')}`;
+    const id = `layer:${box.dataset.layer ?? 'audio'}`, at = box.dataset.layer ? `[data-layer="${box.dataset.layer}"]` : '[data-audio-layer]';
     const layer = box.previousElementSibling?.textContent?.trim() || box.getAttribute('aria-label') || '';
-    add(id, t('Layers'), t('Show or hide: {name}', { name: layer }), () => box.click(), { words: `${layer}|${box.dataset.layer ?? ''}|${WORDS.layer}`, reason: noHouse || (planOnly || one('#show-layers')?.hidden ? t('Plan view only') : '') });
+    add(id, t('Layers'), t('Show or hide: {name}', { name: layer }), () => one(`#plan-layers .layer-menu ${at}`)!.click(), { words: `${layer}|${box.dataset.layer ?? ''}|${WORDS.layer}`,
+      needs: id === 'layer:walls-hidden' ? { level: 'floor' } : { level: 'floor', view: 'plan', drawn: true } });
   }
   for (const box of all<HTMLInputElement>('#show-labels input, #show-floors input[type=checkbox], #show-terrain input')) {
-    const label = box.parentElement!.textContent!.trim(), terrain = !!box.closest('#show-terrain');
-    add(`label:${box.id}`, t('Layers'), t('Show or hide: {name}', { name: label }), () => box.click(), {
-      words: `${label}|${box.id.replace(/-/g, ' ')}|${WORDS.label}`,
-      reason: noHouse || (terrain && one('#show-terrain')?.hidden ? t('Only on the site, where there is terrain') : planOnly ? t('Plan view only') : ''),
+    const label = box.parentElement!.textContent!.trim(), terrain = !!box.closest('#show-terrain'), other = !!box.closest('#show-floors');
+    add(`label:${box.id}`, t('Layers'), t('Show or hide: {name}', { name: label }), (went) => { if (!(went && box.checked && LATER.includes(box.id))) box.click(); }, {
+      words: `${label}|${box.id.replace(/-/g, ' ')}|${WORDS.label}`, needs: terrain ? { level: 'site', view: 'plan', drawn: true } : { view: 'plan', ...(other ? { level: 'floor', drawn: true } : {}) },
+      reason: terrain ? (hasTerrain(ed) ? '' : t('Only on the site, where there is terrain')) : other && box.disabled ? t('Not for this floor') : '',
     });
   }
 
@@ -306,7 +391,7 @@ export function commandList(deps: CommandDeps): Command[] {
     deps.setTool('devices');
     const b = one<HTMLButtonElement>('.place-guide-open');
     if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
-  }, { reason: noHouse || (!hasHa ? t('Needs Home Assistant on the local server') : vp.site ? t('Go to a floor first') : '') });
+  }, { needs: { level: 'floor' }, reason: hasHa ? '' : t('Needs Home Assistant on the local server') });
 
   // --- files ---
   const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-alternatives', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'export-model', 'menu-handbook', 'menu-share', 'menu-sheets', 'menu-measure', 'menu-wishes', 'menu-assets', 'changes'];
@@ -343,9 +428,10 @@ export function commandList(deps: CommandDeps): Command[] {
   const some = ed.selection ? (selecting ? '' : t('Switch to the Select tool first')) : t('Select something first');
   for (const item of bar.items()) {
     if (!['type', 'room', 'box', 'next'].includes(item.name)) continue;        // the rest are the canvas menu's, above
-    const off = item.name === 'room' ? t('Select something in a room first') : item.name === 'box' ? t('Plan view only') : t('Click an object first.');
+    const off = item.name === 'room' ? t('Select something in a room first') : t('Click an object first.');
     add(`sel:${item.name}`, t('Selection'), item.label, () => bar.run(item.name), {
-      key: item.key, reason: noHouse || (item.name === 'box' || item.name === 'next' ? (item.on ? '' : off) : some || (item.on ? '' : off)),
+      key: item.key, ...(item.name === 'box' ? { needs: { view: 'plan' as const } } : {}),
+      reason: noHouse || (item.name === 'box' ? '' : item.name === 'next' ? (item.on ? '' : off) : some || (item.on ? '' : off)),
     });
   }
   add('whole-house', t('Selection'), t('Show whole house'), () => { exitRoom(ed); }, { key: 'Esc', reason: noHouse || (ed.states.room ? '' : t('No room is isolated')) });
@@ -371,7 +457,7 @@ export function commandList(deps: CommandDeps): Command[] {
   }
   for (const id of ['ambient-occlusion', 'drag-any', 'dark-canvas']) {
     const box = one<HTMLInputElement>(`#${id}`)!, label = name(box.parentElement!);
-    add(id, t('Settings'), t('Turn on or off: {name}', { name: label }), () => box.click(), { words: `${label}|${WORDS[id]}`, reason: box.disabled ? t('(3D views only)') : '' });
+    add(id, t('Settings'), t('Turn on or off: {name}', { name: label }), () => box.click(), { words: label, ...(id === 'ambient-occlusion' && vp.mode === 'plan' ? { needs: { view: 'floor' as const } } : { reason: box.disabled ? t('Not available here') : '' }) });
   }
   add('reset-panel-layout', t('Settings'), name(one('#reset-panel-layout')!), () => one('#reset-panel-layout')!.click());
   add('help', t('Help'), t('Keyboard shortcuts'), () => toggleHelp(true), { key: key('help') });
@@ -380,5 +466,6 @@ export function commandList(deps: CommandDeps): Command[] {
     const b = one<HTMLButtonElement>(`#${id}-button`);
     if (b && !b.hidden) add(id, t('Help'), name(b), () => b.click());
   }
+  panelCommands(deps, add);
   return out;
 }
