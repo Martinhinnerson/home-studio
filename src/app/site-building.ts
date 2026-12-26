@@ -106,6 +106,8 @@ function stayed(list: string[]): string {
 export class SiteBuildings {
   /** Show the designs of a building (#688, designs-view.ts). */
   openDesigns: ((name: string) => void) | null = null;
+  /** What a drag or a turn would do as it goes, and null when it ends (tryout-drag.ts, #748). */
+  onTrial: ((command: EditCommand | null) => void) | null = null;
   private name: string | null = null;
   private grab: { b: SiteBuilding; from: P; by: P; was: string | null; turn?: number } | null = null;     // turn: degrees so far, by the handle
   private angle: HTMLInputElement | null = null;
@@ -209,6 +211,7 @@ export class SiteBuildings {
     this.ov.tag('site-building', t('{name} moved {length}', { name: g.b.name, length: showLength(Math.hypot(dx, dy)) }),
       new THREE.Vector3((g.b.box[0] + g.b.box[2]) / 2 + dx, (g.b.box[1] + g.b.box[3]) / 2 + dy, (this.ed.house?.site.grade ?? 0) + 0.1).toArray() as [number, number, number], 'dim');
     this.ed.live(dx || dy ? [{ op: 'building.move', building: g.b.name, by: [dx, dy] } as EditCommand] : []);
+    this.onTrial?.({ op: 'building.move', building: g.b.name, by: [dx, dy] } as EditCommand);
   }
 
   /** The handle dragged: steps of 15 degrees on the site, free with Alt. */
@@ -222,6 +225,7 @@ export class SiteBuildings {
     this.drawKnob(g.turn);
     this.ov.tag('site-building', degrees(at), [...mid, (this.ed.house?.site.grade ?? 0) + 0.1], 'dim');
     this.ed.live(g.turn ? [{ op: 'building.turn', building: g.b.name, deg: g.turn } as EditCommand] : []);
+    this.onTrial?.({ op: 'building.turn', building: g.b.name, deg: g.turn } as EditCommand);
   }
 
   /** Let go. False: the press did not move, so it is the click it looks like. */
@@ -246,6 +250,7 @@ export class SiteBuildings {
   }
 
   private clearGhost(): void {
+    this.onTrial?.(null);
     this.ov.clear('site-building');
     this.ov.tag('site-building', null);
   }
@@ -361,19 +366,4 @@ export function siteBuildings(ed: Editor): SiteBuildings {
   let s = perEditor.get(ed);
   if (!s) perEditor.set(ed, s = new SiteBuildings(ed));
   return s;
-}
-
-/** The Site tab's list of detached buildings: choose one to turn, copy, delete or drag it. */
-export function buildingList(ed: Editor): HTMLElement | null {
-  const house = docHouse(ed), all = house ? siteBuildingsOf(house) : [];      // of the file as it is now
-  if (!all.length) return null;
-  const list = h('section', { class: 'room-list', 'aria-label': t('Buildings') }) as HTMLElement;
-  list.append(h('h4', {}, t('Buildings · ') + all.length), h('div', { class: 'sub' }, t('Choose one, or drag it on the plan with the Select tool.')));
-  for (const b of all) {
-    const el = h('button', { type: 'button', 'data-building': b.name }) as HTMLButtonElement;
-    el.onclick = () => siteBuildings(ed).pick(b.name);
-    el.append(h('span', {}, b.name), h('span', {}, b.floors.length === 1 ? t('1 floor') : t('{n} floors', { n: b.floors.length })));
-    list.append(el);
-  }
-  return list;
 }

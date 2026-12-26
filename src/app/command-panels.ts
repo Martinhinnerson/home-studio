@@ -64,6 +64,7 @@ export const SECTIONS: { id: string; label: string; level: 'floor' | 'site'; fin
   { id: 'circuits', label: msg('Circuits'), level: 'floor', find: at('.circuits') },
   { id: 'foundation', label: msg('Foundation'), level: 'floor', find: at('.foundation') },
   { id: 'sit-on-ground', label: msg('Building and ground'), level: 'floor', find: round('[data-settle]') },
+  { id: 'houses', label: msg('Houses on the plot'), level: 'site', find: at('.houses-list') },
   { id: 'plot:line', label: msg('Property line'), level: 'site', find: round('[data-parcel-act]') },
   { id: 'plot:limits', label: msg('Limits on what may be built'), level: 'site', find: at('.site-limits') },
   { id: 'plot:ground', label: msg('Slope of the plot'), level: 'site', find: at('.terrain-ground'), focus: '#terrain-fall' },

@@ -16,6 +16,7 @@ import { terrainCommand } from './terrain.ts';
 import { SHIFT_COMMANDS } from './building-move.ts';
 import { IMPORT_COMMAND } from './building-import.ts';
 import { REFRESH_COMMAND } from './building-refresh.ts';
+import { FROM_SHED_COMMAND } from './from-shed.ts';
 import { buildingEntry, dropEmptyEntry, hasPlace, shiftFoundation } from '../building-foundation.ts';
 
 export type BuildingCommand = { op: string; [k: string]: unknown };
@@ -45,6 +46,7 @@ export const BUILDING_COMMANDS = [
   ...SHIFT_COMMANDS,                                   // move, copy and turn (#601, ./building-move.ts)
   IMPORT_COMMAND,                                      // from a template or another house file (#602, ./building-import.ts)
   REFRESH_COMMAND,                                     // again from the file it was placed from (#641, ./building-refresh.ts)
+  FROM_SHED_COMMAND,                                   // a shed made a house (#746, ./from-shed.ts)
 ];
 
 const floorsOf = (raw: any): any[] => (Array.isArray(raw?.floors) ? raw.floors : []);

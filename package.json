@@ -158,6 +158,7 @@
     "test:site-freehand": "bun test/browser/site-freehand.ts",
     "test:building-move": "bun test/browser/building-move.ts",
     "test:designs": "bun test/browser/designs.ts",
+    "test:plot-houses": "bun test/browser/plot-houses.ts",
     "test:building-angle": "bun test/browser/building-angle.ts",
     "test:retaining": "bun test/browser/retaining.ts",
     "test:terrain-plan": "bun test/browser/terrain-plan.ts",

@@ -57,8 +57,8 @@ function open<T>(o: { title: string; text?: string | readonly string[]; ok: stri
 }
 
 /** Ask for a name (or other text; `options` are offered as you type): the trimmed answer, or null when cancelled. */
-export function askText(title: string, label: string, value = '', ok = t('OK'), options?: readonly string[]): Promise<string | null> {
-  return open({ title, ok, field: { label, value, options } }, (i) => i!.value.trim(), null);
+export function askText(title: string, label: string, value = '', ok = t('OK'), options?: readonly string[], extra?: readonly Node[]): Promise<string | null> {
+  return open({ title, ok, field: { label, value, options }, extra }, (i) => i!.value.trim(), null);
 }
 
 /** Ask yes or no: true when `ok` is pressed. `danger` marks a delete. */

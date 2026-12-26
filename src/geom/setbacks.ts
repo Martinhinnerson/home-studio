@@ -3,7 +3,7 @@
 import type { House, P2, Parcel, Rect } from '../core/spec.ts';
 import { ringToSite } from '../core/frame.ts';
 import { selfCrossing } from './opening-shapes.ts';
-import { baseFloorOf, stackFloors } from './settle.ts';
+import { groundFloorOf, stackFloors } from './settle.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const EPS = 1e-9;
@@ -173,17 +173,19 @@ export function encroachments(parcel: Parcel, footprints: Footprint[]): Encroach
   });
 }
 
-/** The footprint of the house and of each detached building: the real outline of the outer walls of its lowest floor
- *  at or above ground (a non-rectangular house gives an L, not its bounding box). With `eaves`, the roofs' overhang
+/** The footprint of the house and of each detached building: the real outline of the outer walls of its ground floor
+ *  together with any floor over it (a part that sticks out on one floor only counts; a basement does not; a non-rectangular house gives an L, not its bounding box). With `eaves`, the roofs' overhang
  *  counts too: the outline grows by each roof's eaves (and verge at the gables), and a roof with its own rect adds it. */
 export function houseFootprints(house: House, o: { eaves?: boolean } = {}): Footprint[] {
   const names = new Set<string | null>(house.floors.map((f) => f.building ?? null));
   const out: Footprint[] = [];
   for (const name of names) {
-    // a detached building stands on its lowest floor even below grade (settle.ts), the house on the lowest at or above it
-    const base = baseFloorOf(stackFloors(house.floors, name), name);
-    let rs = base.walls.filter((w) => w.outer).map((w) => w.rect);
-    if (!rs.length) rs = base.walls.map((w) => w.rect);
+    // what counts is the ground floor and whatever a floor over it sticks out with; a basement does not (settle.ts)
+    const base = groundFloorOf(house.floors, name, house.site)!;
+    const rs = stackFloors(house.floors, name).filter((f) => f.z >= base.z - 1e-6).flatMap((f) => {
+      const outer = f.walls.filter((w) => w.outer);
+      return (outer.length ? outer : f === base ? f.walls : []).map((w) => w.rect);
+    });
     if (!rs.length) continue;
     let rects = rs;
     if (o.eaves) {

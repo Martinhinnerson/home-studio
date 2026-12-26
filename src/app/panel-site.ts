@@ -14,7 +14,8 @@ import { terrainOverview } from './panel-terrain.ts';
 import { plantingList } from './panel-planting.ts';
 import { parcelSection } from './panel-parcel.ts';
 import { laysPattern } from './plan-site.ts';
-import { buildingList } from './site-building.ts';
+import { housesSection } from './houses-panel.ts';
+import { tryoutSection } from './tryout-panel.ts';
 import { designsSection } from './designs-panel.ts';
 import { limitsSection } from './limits-panel.ts';
 import { hasShape, pathShape } from './panel-path-shape.ts';
@@ -179,6 +180,8 @@ export function siteOverview(el: HTMLElement, ed: Editor): void {
   if (!site) return;
   const [x0, y0, x1, y1] = site.plot;
   el.append(h('div', { class: 'sub' }, t('Plot {w} × {d} m. Draw with Paths & roads, Areas and Fences & hedges; Select{key} a feature to edit it.', { key: inBrackets('tool:select'), w: fmt(Math.round((x1 - x0) * 100) / 100), d: fmt(Math.round((y1 - y0) * 100) / 100) })));
+  el.append(housesSection(ed) ?? '');   // every house on the plot (#746)
+  el.append(tryoutSection(ed) ?? '');    // houses being tried there (#748)
   const list = h('section', { class: 'room-list', 'aria-label': t('Garden features') });
   const features = site.features ?? [];
   list.append(h('h4', {}, t('Garden features · ') + features.length));
@@ -193,8 +196,6 @@ export function siteOverview(el: HTMLElement, ed: Editor): void {
   el.append(list);
   el.append(parcelSection(ed));         // #384
   el.append(limitsSection(ed) ?? '');   // what the owner may build (#687, #688)
-  const detached = buildingList(ed);    // #601
-  if (detached) el.append(detached);
   el.append(designsSection(ed) ?? '');   // each building's designs (#688)
   const planted = plantingList(ed);
   if (planted) el.append(planted);

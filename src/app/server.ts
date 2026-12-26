@@ -24,6 +24,7 @@ import { isPrivatePath, openProject } from '../io/project.ts';
 import { createAgentApi, isLoopbackHost, type AgentApiOptions } from './agent-api.ts';
 import { checkHost } from './host-check.ts';
 import { handleLibrary } from './library-api.ts';
+import { handleHouses } from './houses-api.ts';
 import { handlePlaceGuide } from './place-guide-api.ts';
 import { handleAlternatives } from './alternatives-api.ts';
 import { handleVersions, type VersionsHouses } from './versions-api.ts';
@@ -192,6 +193,9 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       // The person's own library of pieces (<config>/library), shared by their houses (#418).
       '/api/library/models': (req: Request, srv: any) => library ? handleLibrary(req, srv) : new Response('not found', { status: 404 }),
       '/api/library/models/*': (req: Request, srv: any) => library ? handleLibrary(req, srv) : new Response('not found', { status: 404 }),
+      // "My houses": houses saved to try again (<config>/houses, #748).
+      '/api/library/houses': (req: Request, srv: any) => library ? handleHouses(req, srv) : new Response('not found', { status: 404 }),
+      '/api/library/houses/*': (req: Request, srv: any) => library ? handleHouses(req, srv) : new Response('not found', { status: 404 }),
       '/api/measure': (req: Request, srv: any) => library ? handleMeasure(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),
       '/api/records': (req: Request, srv: any) => library ? handleRecords(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),
       '/api/wishes': (req: Request, srv: any) => library ? handleWishes(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),   // the register's wishes (#396)

@@ -1,0 +1,26 @@
+/* The houses on the plot (#746) and those being tried (#748). */
+.houses-list .house-designs { margin: -2px 0 4px 8px; }
+.houses-list > button { flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.houses-list > button span:last-child { font-size: 12px; opacity: .75; }
+.houses-list .house-actions, .try-houses .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.try-houses .try-spot { border: 1px solid var(--line, #ccd3ce); border-radius: 8px; padding: 6px 8px; margin: 6px 0; }
+.try-houses h5 { margin: 8px 0 4px; font-size: 13px; }
+.try-houses ul.try-choices, .try-houses ul.try-from { list-style: none; margin: 0 0 6px; padding: 0; }
+.try-houses ul.try-choices li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.try-houses ul.try-choices label { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 0; }
+.try-houses ul.try-from li { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 8px; }
+.try-houses .try-total { font-weight: 600; margin: 8px 0 2px; }
+#try-banner { position: absolute; z-index: 6; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center;
+  background: var(--panel, #fff); color: inherit; border: 1px solid var(--line, #ccd3ce); border-radius: 8px; padding: 8px 12px; box-shadow: 0 2px 10px rgb(0 0 0 / .18); max-width: calc(100% - 24px); box-sizing: border-box; }
+#try-live { position: absolute; z-index: 6; left: 8px; bottom: 8px; background: var(--panel, #fff); border: 1px solid var(--line, #ccd3ce); border-radius: 8px;
+  padding: 8px 10px; max-width: min(300px, calc(100% - 16px)); max-height: 55%; overflow: auto; pointer-events: none; font-size: 12px; }
+#back-to-plot { position: absolute; z-index: 5; top: 64px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; line-height: 1.2; white-space: nowrap; }
+#back-to-plot small { font-weight: 400; opacity: .7; font-size: 11px; }
+.check-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.house-choice { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; margin: 6px 0; padding: 8px 10px; }
+.house-choice small { font-weight: 400; opacity: .75; white-space: normal; }
+.try-dialog fieldset label { display: flex; gap: 8px; align-items: center; }
+dialog.try-compare { max-width: min(1200px, calc(100vw - 24px)); width: 1200px; }
+.try-pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.try-pictures figure { margin: 0; min-width: 0; }
+.try-pictures img { width: 100%; height: auto; border: 1px solid var(--line, #ccd3ce); border-radius: 8px; display: block; }

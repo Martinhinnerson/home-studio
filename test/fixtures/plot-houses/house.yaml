@@ -1,0 +1,43 @@
+# Made-up plot (#746, #748): a main house, an old cottage that is only a shed on the plot, trees and water on a slope.
+house: Lake plot
+site:
+  grade: 0
+  plot: [-22, -20, 24, 22]
+  parcel:
+    outline: [[-20, -18], [22, -18], [22, 20], [-20, 20]]
+    setbacks: {default: 4.5}
+  terrain:
+    points:
+      - {name: low west, at: [-22, 0], h: -1.4}
+      - {name: high east, at: [24, 0], h: 1.2}
+      - {name: house, at: [3, 3], h: 0}
+  features:
+    - {id: lake, type: water, name: Water, points: [[-22, -20], [6, -20], [2, -15], [-22, -13]]}
+  outdoor:
+    # the old cottage
+    - {id: old_cottage, type: shed, name: Old cottage, at: [-10, 6], rot: 30, size: [5, 3.6, 2.4], material: "#7d3228", roof: roof_tiles}
+    - {id: birch, type: tree, at: [12, 12], r: 1.6}
+    - {id: pine, type: tree, at: [-14, -6], r: 1.4}   # keep
+  limits:
+    - name: Small houses
+      buildings: [Attefall]
+      options:
+        - {count: 2, footprint_each: 30}
+      height_max: 4
+      distance_min: 4
+floors:
+  - id: main
+    name: Ground floor
+    z: 0.1
+    height: 2.5
+    walls:
+      - {id: m-s, from: [0, 0], to: [8, 0], outer: true}
+      - {id: m-e, from: [8, 0], to: [8, 6], outer: true}
+      - {id: m-n, from: [8, 6], to: [0, 6], outer: true}
+      - {id: m-w, from: [0, 6], to: [0, 0], outer: true}
+    rooms:
+      - {key: living, name: Living room, rects: [[0.1, 0.1, 7.9, 5.9]], floor: wood_floor}
+  - id: roof
+    kind: roof
+    roofs:
+      - {name: House roof, floor: main, type: gable, pitch: 30, overhang: 0.4}

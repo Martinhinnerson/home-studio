@@ -230,7 +230,12 @@ export function buildingChanged(baseText: string, text: string, b: string): bool
 
 /** Takes what `design` does to building `b` (against `base`) onto `current`. Nothing outside the building is taken. */
 function takeBuilding(baseText: string, text: string, current: string, b: string, wanted: (kind: string, id: string) => boolean = () => true): Taken {
-  const B = parse(baseText) ?? {}, D = parse(text) ?? {}, C = parse(current) ?? {};
+  let B = parse(baseText) ?? {};
+  const D = parse(text) ?? {}, C = parse(current) ?? {};
+  // the house no longer has the building (removed, or its only floor deleted) and the design does: all of the
+  // design's building is new to it, not only what differs from the base it was made on (#746)
+  const stands = (raw: any) => list(raw.floors).some((f: any) => f?.building === b);
+  if (!stands(C) && stands(D) && stands(B)) { B = C; baseText = current; }
   const isMine = roofFilter([B, D, C], b);
   const { elements: elementChanges, all: changes } = changesOf(B, D, b, isMine);
   const roofs = (raw: any) => rawRoofs(raw).filter(isMine);

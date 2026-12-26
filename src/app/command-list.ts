@@ -21,6 +21,7 @@ import { hasTerrain, suggestRetaining } from './tool-retaining.ts';
 import { away, goAndRun, interrupts, type Needs } from './command-go.ts';
 import { panelCommands } from './command-panels.ts';
 import { msg, t } from './i18n.ts';
+import { plotHouseCommands } from './plot-houses-commands.ts';
 
 export interface Command extends Searchable {
   id: string;
@@ -78,6 +79,9 @@ export const WORDS: Record<string, string> = {
   'tool:planting': 'planting|trees shrubs|växter|plantera|träd buskar',
   'tool:parcel': 'property line|plot boundary parcel setback|tomtgräns|fastighet tomt avstånd till gräns',
   'tool:terrain': 'terrain|ground level|terräng|marknivå|slope|höjder',
+  houses: 'houses on the plot|buildings|outbuildings|cottage|shed|garage|guest house|go inside|hus på tomten|byggnader|stugor|bodar|förråd|gäststuga',
+  'try-house': 'try another house on the plot|small house|cottage|attefall|compare houses|prova ett hus|testa hus|nytt hus på tomten|stuga|attefallshus|friggebod|jämför hus',
+  'make-house': 'shed to house|convert shed into building|cottage|bod till hus|gör om till hus|gör boden till ett hus|förråd|stuga',
   'ground-heights': 'terrain import|elevation survey|contour lines|geotiff asc|importera terräng|höjddata|höjdkurvor|markhöjder',
   'suggest-retaining': 'suggest retaining walls|steep ground|slope|föreslå stödmurar|stödmur|brant mark|slänt',
   'view:floor': '3d view|3d vy|tredimensionell',
@@ -385,6 +389,7 @@ export function commandList(deps: CommandDeps): Command[] {
     const id = `tab:${b.dataset.tab}`;
     add(id, t('Panel'), t('Open the {name} tab', { name: name(b) }), () => { b.click(); b.focus(); }, { words: `${name(b)}|${WORDS[id]}|${WORDS.tab}`, reason: noHouse });
   }
+  plotHouseCommands(ed, add);
   add('missing', t('House'), t('Lights without a Home Assistant link'), deps.showMissing, { reason: noHouse });
   add('automations', t('House'), t('Automation drafts'), deps.automations, { reason: noHouse });
   add('place-devices', t('House'), t('Place devices…'), () => {

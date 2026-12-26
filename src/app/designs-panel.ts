@@ -80,7 +80,7 @@ const short = (f: DesignFigures | null): string => (!f ? t('Cannot be shown: the
 export function designsSection(ed: Editor, building?: string): HTMLElement | null {
   if (!ed.fileDoc || !ed.source) return null;
   const raw = ed.fileDoc.raw(), { list, error } = designList(ed);
-  const all = designBuildings(raw, (list?.entries ?? []).map((e) => e.alt)).filter((b) => building === undefined || b.name === building);
+  const all = designBuildings(raw, (list?.entries ?? []).map((e) => e.alt)).filter((b) => (building === undefined ? b.inHouse : b.name === building));      // a spot being tried has its own list (tryout-panel.ts)
   if (!all.length) return null;
   const out = h('div', { class: 'designs-all' });
   for (const b of all) out.append(one(ed, b.name, b.inHouse, list, error));

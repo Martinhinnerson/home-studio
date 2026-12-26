@@ -6,7 +6,7 @@ import { metricsOf } from '../core/compare-alts.ts';
 import { freshBuildingOps, leftOutOps } from '../core/design-new.ts';
 import { buildingNames, composeDesigns } from '../core/designs.ts';
 import { loadHouse } from '../core/index.ts';
-import { baseFloorOf, floorBox, stackFloors } from '../geom/settle.ts';
+import { floorBox, groundFloorOf } from '../geom/settle.ts';
 import { rawRoofs } from '../core/roof-level.ts';
 import { revisionOf } from '../core/sha256.ts';
 import type { House } from '../core/spec.ts';
@@ -31,8 +31,8 @@ export function buildingPrint(text: string, b: string): string {
 export { buildingNames };
 
 /** A building's size on its ground floor, outside its walls, to the centimetre; null when it has no walls. */
-export function buildingSize(house: Pick<House, 'floors'>, b: string): [number, number] | null {
-  const base = baseFloorOf(stackFloors(house.floors, b), b), box = base && floorBox(base);
+export function buildingSize(house: Pick<House, 'floors' | 'site'>, b: string): [number, number] | null {
+  const base = groundFloorOf(house.floors, b, house.site), box = base && floorBox(base);
   if (!base || !box) return null;
   const cm = (v: number) => Math.round(v * 100) / 100;
   return [cm(box[2] - box[0]), cm(box[3] - box[1])];

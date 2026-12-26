@@ -6,7 +6,7 @@ import { lenRaw, areaRaw } from '../core/display-units.ts';
 import type { SiteLimit } from '../core/limits.ts';
 import { roomArea } from '../core/compare-alts.ts';
 import { encroachments, houseFootprints, inRing, polySegDistance, signedArea, type Footprint } from './setbacks.ts';
-import { baseFloorOf, stackFloors } from './settle.ts';
+import { groundFloorOf, stackFloors } from './settle.ts';
 import { groundAt, solveTerrain } from './terrain.ts';
 import { roofHeights } from './roof.ts';
 import { roofFloor } from './site.ts';
@@ -58,7 +58,7 @@ export function buildingNames(house: House): (string | null)[] {
 function footprintsOf(house: House): Map<string | null, Footprint & { poly: P2[]; exact: boolean }> {
   const eaves = !!house.site.parcel?.setbacks.count_eaves;
   return new Map(houseFootprints(house, { eaves }).map((f) => {
-    return [f.building, { ...f, poly: f.poly!, exact: !slanted(baseFloorOf(stackFloors(house.floors, f.building), f.building)) }];
+    return [f.building, { ...f, poly: f.poly!, exact: !stackFloors(house.floors, f.building).filter((x) => x.z >= groundFloorOf(house.floors, f.building, house.site)!.z - 1e-6).some(slanted) }];
   }));
 }
 

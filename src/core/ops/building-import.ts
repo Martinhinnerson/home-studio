@@ -13,7 +13,7 @@ import type { HouseDocument } from '../document.ts';
 import { HouseDocument as Doc } from '../document.ts';
 import { normalize } from '../normalize.ts';
 import { OpError } from '../edit-ops.ts';
-import { baseFloorOf, floorBox, highestGround, stackFloors } from '../../geom/settle.ts';
+import { floorBox, groundFloorOf, highestGround, stackFloors } from '../../geom/settle.ts';
 import { boxOnSite, toSite, type SiteFrame } from '../frame.ts';
 import { hasOldRoofs, rawRoofs, roofLevelIndex, roofsPath } from '../roof-level.ts';
 import { moveRoofsToLevel, migrateRoofLevel } from '../../migrate/roof-level.ts';
@@ -174,7 +174,7 @@ export function chooseIn(src: Source, b: string | null, field = 'building', empt
   const fids = fis.map((i) => String(floors[i].id));
   const stack = stackFloors(src.house.floors, b);
   if (!fis.length || !stack.some((f) => f.walls.length)) fail(`${src.what} is empty: ${b ? `building ${b}` : 'its house'} has no floors with walls, so there is nothing to import`, b ? field : emptyField ?? 'text');
-  const base = baseFloorOf(stack, b);
+  const base = groundFloorOf(src.house.floors, b, src.house.site)!;
   const box = floorBox(base) ?? fail(`${src.what}: its base floor ${base.id} has no walls`, 'text')!;
   return { b, others, fis, fids, base, box, top: stack[stack.length - 1]!.id };
 }

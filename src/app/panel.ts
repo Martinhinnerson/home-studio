@@ -77,6 +77,9 @@ import { flipDoor } from './door-flip.ts';
 import { exitRoom, isIsolated, isolateRoom } from './room-view.ts';
 import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
 import { designsSection } from './designs-panel.ts';
+import { canBeHouse } from '../core/ops/from-shed.ts';
+import { housesSection, makeHouseOfShed } from './houses-panel.ts';
+import { tryoutSection } from './tryout-panel.ts';
 import { plantingSections } from './panel-planting.ts';
 import { isPlantingPath } from './planting-logic.ts';
 import { terrainSections } from './panel-terrain.ts';
@@ -308,6 +311,11 @@ export class Panel {
       act.append(iconBtn('turn', t('Turn 90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:90}]))), btn(t('Turn −90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:-90}]))));
     }
     if (several && replaceable(ed)) act.append(this.replaceButton());
+    if (!several && s.kind === 'item' && s.uid && s.path[0] === 'site' && s.path[1] === 'outdoor' && value && canBeHouse(value)) {   // #746
+      const b = btn(t('Make this a house'), () => void makeHouseOfShed(ed, s.uid!));
+      b.dataset.act = 'make-house';
+      act.append(b);
+    }
     if (!several && s.kind === 'wall') act.append(btn(t('Front view'), () => openFrontView(ed, s)));
     if (s.kind === 'room' && s.path[0] === 'floors' && ed.selected.length === 1) {   // #345: only this room, and back
       const only = isIsolated(ed, s), b = btn(only ? t('Show whole house') : t('Isolate room'), () => { only ? exitRoom(ed) : isolateRoom(ed, s); });
@@ -1041,6 +1049,8 @@ export class Panel {
       }
     }
     this.el.append(list);
+    // a house opens at this level (#744): the houses on the plot are listed here too (#746, #748)
+    if (this.tab === 'house') this.el.append(housesSection(ed) ?? '', tryoutSection(ed) ?? '');
   }
 
   private renderHouse(): void {
@@ -1052,6 +1062,8 @@ export class Panel {
     this.el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))));
     if (ed.error) this.el.append(h('div', { class: 'err' }, ed.error));
     if (ed.raw) this.el.append(houseSection(ed));        // house name, language, defaults, site scalars (#129)
+    this.el.append(housesSection(ed) ?? '');             // the houses on the plot (#746)
+    this.el.append(tryoutSection(ed) ?? '');              // and those being tried there (#748)
     const sources = houseSources(ed, fi);                // how much of the house is checked (#430)
     if (sources) this.el.append(sources);
     if (ed.raw) this.el.append(alternativesSection(ed));  // other designs of the house (#388)

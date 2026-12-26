@@ -15,6 +15,13 @@ export const buildingName = (b: Building): string => b ?? t('Main house');
 
 const inRect = ([x, y]: P2, [x0, y0, x1, y1]: number[]) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
 
+/** The house as the site plan draws it while buildings are hidden in the view (#746). */
+export function withoutHidden(house: House, hidden: ReadonlySet<string>): House {
+  if (!hidden.size) return house;
+  const gone = new Set(house.floors.filter((f) => f.building && hidden.has(f.building)).map((f) => f.id));
+  return { ...house, floors: house.floors.filter((f) => !gone.has(f.id)), site: { ...house.site, roofs: house.site.roofs.filter((r) => !r.floor || !gone.has(r.floor)) } };
+}
+
 /** The building whose walls or rooms cover a plan point, or undefined. */
 export function buildingCovering(house: Pick<House, 'floors'>, q: P2): Building | undefined {
   for (const g of floorGroups(house.floors)) {
@@ -29,7 +36,8 @@ export function buildingCovering(house: Pick<House, 'floors'>, q: P2): Building 
 /** At the Site level, with more than one building: the building under the pointer, else undefined. */
 export function buildingUnder(ed: Editor, ev: { clientX: number; clientY: number }): Building | undefined {
   const vp = ed.vp, house = ed.house;
-  if (!vp.site || !house || !manyBuildings(vp.floors)) return undefined;
+  // on a floor, the 3D view shows the other buildings closed: a double click on one of them goes there too (#746)
+  if (!house || vp.roof || !manyBuildings(vp.floors) || (!vp.site && vp.drafting)) return undefined;
   if (vp.drafting) {
     const p = vp.floorPoint(ev);
     return p ? buildingCovering(house, p) : undefined;
@@ -40,12 +48,14 @@ export function buildingUnder(ed: Editor, ev: { clientX: number; clientY: number
   const roof = roofIndexOfSrc(String(hit.extras.src ?? ''));
   if (roof !== null) {
     const on = roofShapes(house).find((s) => s.i === roof)?.info.floor;
-    return on === undefined ? undefined : house.floors.find((f) => f.id === on)?.building ?? null;
+    const b = on === undefined ? undefined : house.floors.find((f) => f.id === on)?.building ?? null;
+    return !vp.site && b === (vp.floors[vp.floor]?.building ?? null) ? undefined : b;
   }
   const f = vp.floors.find((x) => x.id === floorOf(hit.obj));
   // the garden's things hang on the house's floor too: only what stands over a building's own plan is that building
-  return f && buildingCovering({ floors: house.floors.filter((x) => (x.building ?? null) === (f.building ?? null)) }, [hit.point[0], hit.point[1]]) !== undefined
+  const found = f && buildingCovering({ floors: house.floors.filter((x) => (x.building ?? null) === (f.building ?? null)) }, [hit.point[0], hit.point[1]]) !== undefined
     ? f.building ?? null : undefined;
+  return !vp.site && found === (vp.floors[vp.floor]?.building ?? null) ? undefined : found;
 }
 
 /** Which building each roof stands on, for what the floor views show; undefined for a house alone. */

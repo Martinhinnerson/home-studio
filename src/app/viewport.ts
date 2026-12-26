@@ -74,12 +74,13 @@ export interface ShownView {
   isolated: boolean;       // the floor alone
   wholeOwn: boolean;       // the viewed floor's walls stand whole
   roofs?: RoofBuildings;   // which building each roof stands on; only with detached buildings
+  hidden?: ReadonlySet<string>;   // detached buildings hidden in the view (#746)
 }
 /** A roof's index (roofIndexOfSrc) -> its building (null: the house). */
 export type RoofBuildings = ReadonlyMap<number, string | null>;
 /** Hide and show the floor roots' parts (see Viewport.updateVisibility). */
 export function applyVisibility(model: THREE.Object3D, view: ShownView): void {
-  const { floors, floor, outside, isolated, roofs } = view;
+  const { floors, floor, outside, isolated, roofs, hidden } = view;
   const viewed = floors[floor]?.building ?? null;
   // Every roof hangs under one floor root of the house, whatever it stands on. With detached buildings (#599) each
   // of its parts shows exactly when its own building is shown closed, not when that root is.
@@ -87,7 +88,7 @@ export function applyVisibility(model: THREE.Object3D, view: ShownView): void {
     const k = roofs && x.src !== undefined ? roofIndexOfSrc(String(x.src)) : null;
     return k === null ? undefined : roofs!.get(k) ?? null;
   };
-  const roofShown = (building: string | null) => outside || (!isolated && building !== viewed);
+  const roofShown = (building: string | null) => !hidden?.has(building ?? '') && (outside || (!isolated && building !== viewed));
   const hasRoof = (o: THREE.Object3D): boolean => { const b = roofOn(o.userData); return (b !== undefined && roofShown(b)) || o.children.some(hasRoof); };
   const index = new Map(floors.map((x, i) => [x.id, i]));
   for (const root of model.children) {
@@ -98,7 +99,7 @@ export function applyVisibility(model: THREE.Object3D, view: ShownView): void {
     // as from the Site level: their outsides, never their rooms (#122, #599).
     const apart = i >= 0 && (floors[i]?.building ?? null) !== (floors[floor]?.building ?? null);
     const closed = outside || (apart && !isolated);
-    root.visible = isolated ? own : closed || i <= floor;
+    root.visible = (isolated ? own : closed || i <= floor) && !hidden?.has(floors[i]?.building ?? '');
     // The garden, the site and the terrain belong to the house's main floor, but they are the surroundings of every floor:
     // when that floor's root is hidden (a floor above the one looked at), its ground still shows (#172).
     const groundOnly = !root.visible && !isolated;
@@ -170,6 +171,9 @@ export class Viewport {
     this.paper.innerHTML = markup;
     this.requestRender();
   }
+
+  /** Buildings hidden in the view (houses-panel.ts, #746): view state, never in the file. */
+  readonly hiddenBuildings = new Set<string>();
 
   /** Plan layers hidden by the user: not drawn, never picked. */
   readonly hiddenLayers = new Set<PlanLayer>(['electrical']);   // the sockets and switches: only when wanted (#435)
@@ -757,7 +761,7 @@ export class Viewport {
     applyVisibility(this.model, {
       floors: this.floors, floor: this.floor, outside,
       isolated: !outside && (this.drafting || !this.showContext) && this.floors.length > 0,
-      wholeOwn: this.mode === 'floor' && this.wholeWalls, roofs: this.roofBuildings,
+      wholeOwn: this.mode === 'floor' && this.wholeWalls, roofs: this.roofBuildings, hidden: this.hiddenBuildings,
     });
     this.modelVersion++;
     this.xray.sync(true);

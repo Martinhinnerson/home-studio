@@ -62,6 +62,7 @@ const PLACES: Record<string, [Kind, Home]> = {
   'sun-hours': ['study', 'realistic'], 'worth-a-look': ['study', 'house'], 'check-layout': ['study', 'house'], missing: ['study', 'house'],
   copy: ['selection', 'menu'], paste: ['selection', 'menu'], sel: ['selection', 'many'], 'copy-to': ['selection', 'many'], arrange: ['selection', 'arrange'],
   'whole-house': ['selection', 'menu'], 'show-all': ['selection', 'menu'],
+  houses: ['house', 'plot'], 'try-house': ['house', 'plot'], 'make-house': ['house', 'plot'],
   'ground-heights': ['house', 'plot'], 'suggest-retaining': ['house', 'plot'], plot: ['house', 'plot'], automations: ['house', 'render'],
   'menu-alternatives': ['house', 'project'], 'menu-renovation': ['house', 'project'], 'menu-measure': ['house', 'project'], 'menu-wishes': ['house', 'project'], 'menu-assets': ['house', 'project'],
   'menu-new': ['file', 'open'], open: ['file', 'open'], 'open-folder': ['file', 'open'], 'open-archive': ['file', 'open'], example: ['file', 'open'],

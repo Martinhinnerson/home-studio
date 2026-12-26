@@ -42,6 +42,7 @@ import { setNote } from '../core/ops/note.ts';
 /** A set command that only marks or unmarks `ha` (#318): the rest of the thing stays as it is. */
 const onlyHa = (c: Record<string, unknown>, target: string[]) => Object.keys(c).every((k) => k === 'op' || k === 'as' || k === 'ha' || target.includes(k));
 import * as buildingOps from '../core/ops/building.ts';
+import { planFromShed } from '../core/ops/from-shed.ts';
 import { shiftCommand } from '../core/ops/building-move.ts';
 import { importBuilding } from '../core/ops/building-import.ts';
 import type { Say } from '../core/templates.ts';
@@ -148,7 +149,7 @@ export type EditCommand = Base & (
   | { op: 'material.replace'; from: unknown; to: string; scope?: unknown; surfaces?: unknown; preview?: boolean }
   | { op: 'material.favourite'; id: string; on?: boolean }
   | modelOps.ModelCommand
-  | { op: 'building.add' | 'building.set' | 'building.delete' | 'building.settle' | 'building.pad' | 'building.move' | 'building.copy' | 'building.turn' | 'building.place'; building?: string | null; [field: string]: unknown }
+  | { op: 'building.add' | 'building.set' | 'building.delete' | 'building.settle' | 'building.pad' | 'building.move' | 'building.copy' | 'building.turn' | 'building.place' | 'building.from-shed'; building?: string | null; [field: string]: unknown }
   | { op: 'canopy.add' | 'canopy.set'; roof?: string; [field: string]: unknown }
   | { op: 'ramp.add' | 'ramp.set' | 'ramp.delete'; ramp?: string; [field: string]: unknown }
   | { op: 'planting.add' | 'planting.set' | 'planting.erase' | 'planting.override' | 'planting.delete'; [field: string]: unknown }
@@ -894,6 +895,17 @@ class Run {
         const r = importBuilding(doc, c as { op: string }, (v, f, signed) => this.len(v, f, signed), this.say);
         push(c.op, r.change);
         return this.bind(c, { kind: 'building', name: r.building });
+      }
+      case 'building.from-shed': {   // #746: ordinary commands, so one undo step
+        const p = planFromShed(doc, c as { op: string }), before = this.changes.length;
+        this.itemId(c.item);        // the shed is the person's reference: that one is checked as theirs
+        // the rest are made here, so their references by place need no --expect
+        const own = this as unknown as { explicit: boolean }, was = this.explicit;
+        own.explicit = false;
+        try { for (const sub of p.commands) this.run(sub); } finally { own.explicit = was; }
+        this.changes.length = before;
+        push(c.op, p.change);
+        return this.bind(c, { kind: 'building', name: p.name });
       }
       case 'building.refresh': {   // #641
         const r = refreshBuilding(doc, c as { op: string });

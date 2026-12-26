@@ -19,6 +19,27 @@ export function baseFloorOf(stack: Floor[], building: string | null): Floor {
   return (above.length ? above : stack)[0];
 }
 
+/** A basement where it stands: the ground round it (the average under its outline) is above the middle of its height.
+ *  Levels are the site's, so a level of 0 says nothing on its own: a ground floor on low ground lies far below it. */
+export function isBasement(f: Floor, site: SiteLike): boolean {
+  const box = floorBox(f);
+  if (!box) return false;
+  const grid = solveTerrain(site);
+  let level = site.grade;
+  if (grid) {
+    const [x0, y0, x1, y1] = box, at = [0, 0.25, 0.5, 0.75, 1];
+    level = at.reduce((s, u) => s + at.reduce((a, v) => a + groundAt(grid, ...toSite(f.frame, [x0 + (x1 - x0) * u, y0 + (y1 - y0) * v])), 0), 0) / (at.length * at.length);
+  }
+  return level > f.z + f.height / 2 - 0.05;
+}
+
+/** The ground floor of the house (building null) or of a detached building: its lowest floor with walls that is not
+ *  a basement where it stands (the lowest of all if every one is). What sizes, footprints and "Go inside" go by. */
+export function groundFloorOf(floors: Floor[], building: string | null, site: SiteLike): Floor | undefined {
+  const stack = stackFloors(floors, building), walled = stack.filter((f) => f.walls.length), pool = walled.length ? walled : stack;
+  return pool.find((f) => !isBasement(f, site)) ?? pool[0];
+}
+
 /** The outer walls' bounding box of a floor (all its walls when none is outer), or null with no walls. */
 export function floorBox(f: Floor): Rect | null {
   let rects = f.walls.filter((w) => w.outer).map((w) => w.rect);

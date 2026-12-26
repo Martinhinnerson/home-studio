@@ -251,7 +251,8 @@ site:
 
 `name` (unique) and `buildings` are required, with at least one of `options`, `height_max` and `distance_min`.
 
-- **Footprint:** the outline setbacks use: the outer walls of the building's lowest floor, with the eaves when
+- **Footprint:** the outline setbacks use: the outer walls of the building's ground floor together with every floor
+  over it (a part that sticks out on one floor only counts), with the eaves when
   `site.parcel.setbacks.count_eaves` is on. A building at an angle (`buildings:` with `rot`) is measured where it
   stands. Where outer walls are at an angle to each other or curved, the area and distances are only bounds: a
   rule they still satisfy is met, otherwise it cannot be checked.
@@ -264,7 +265,11 @@ site:
 `check` and `health` warn for each rule not met, or not checkable; limits are not part of `inspect.ignore`.
 Renaming a building (`building.set`) renames it here; deleting one leaves the name; a copy is not added.
 Commands: `limit.set` (by name; `null` removes a key, `to` renames) and `limit.delete`.
-The footprint of a detached building is its lowest floor, also below grade.
+The **ground floor** is the lowest floor that is not a basement where the building stands: a floor is a basement when
+the ground round it (the average under its outline, `site.grade` and the terrain) is above the middle of its height.
+The level 0 says nothing by itself: a ground floor on low ground lies far below it. A basement is not part of the
+footprint, nor are balconies, canopies and decks. A building's size (in lists and designs) is its ground floor's outline,
+and "Go inside" opens that floor.
 
 ### Survey points
 
@@ -635,6 +640,14 @@ floors:
 ```
 
 **A detached building** (a garage, a shed) is one or more floors with `building: <name>`. They are ordinary floors (walls, openings, rooms, roofs with `floor: <its id>`, the editor's tools), but they stack only among themselves: the house is the floors without a `building`, and the house's base floor, top floor (a roof's default), footprint and the next floor up are found among those. Its lowest floor gets a façade (from the garden's level up) and a plinth, and is cut out of lawns; the site plan draws it. Put it at the end of `floors`, with `z` its floor's level (the garden's, `site.grade`, for a garage on the ground).
+
+**Several houses on the plot (#746).** `building.from-shed {item, name, doors}` makes a building of a shed (`type: shed` in `site.outdoor`), or of a `type: box` at least 1.75 m high: outer walls with the same outer size, one floor at the level the thing stood on (the ground at its middle), one room, the wall and roof materials it was drawn with, a shed's gable roof (pitch 32.6°, overhang 0.25 m, no gutters) or a flat roof over a box, and a `buildings:` entry for its angle. The garden thing is removed; nothing else changes. `doors: true` adds the door and window a shed is drawn with; without it there is none and the level stays. They go on its front (+y as the shed is drawn) when the ground leaves a door there clear, else on a clear side; when every side is covered the floor is raised to the clearest one. `side` (`front`, `back`, `left`, `right`) chooses the side and `raise: true` lifts the floor until the door there is clear; with a named side and no `raise` the door may be covered, and `check` says so. A shed's white corner boards are not part of a building.
+
+**Houses being tried (#748).** A design (`<house>.alts/<name>.yaml` with `building:`) may be of a building the house file does not have: a spot, where today's state is "nothing here" and each design is one house to try. It is made with `building.import` and saved as `text`, the house with that building on it. The house file does not change until one is chosen, and the designs add no key to the house or to the alternative file, so an older Home Studio opens the house as before and lists these as designs of a building that is not in the house. Choosing one is an ordinary adoption of the design; the editor can add the spot's name to `site.limits[].buildings` in the same step. A spot that no limit names is checked in the editor as if every limit named it.
+
+A building that is removed from the house (or whose only floor is deleted) leaves its designs as such a spot, where each is shown whole again.
+
+**My houses (#748).** A house saved to try again is `<config>/houses/<id>.json`: `{name, made, text}`, `text` a house file holding that one building as its main house, at [0, 0] with its ground floor at 0. Kept on this computer only (`HOME_STUDIO_CONFIG` moves the folder), never in a house file.
 
 **A building at an angle (#603).** A detached building may have an entry in `buildings:` that says where it stands:
 

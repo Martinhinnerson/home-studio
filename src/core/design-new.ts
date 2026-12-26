@@ -1,6 +1,6 @@
 // The edit ops that start a new design of a building (#607): from a template, as an empty box, or left out. Used by
 // `alt create` (cli/alt.ts) and the Designs panel (app/designs-logic.ts).
-import { baseFloorOf, floorBox, stackFloors } from '../geom/settle.ts';
+import { floorBox, groundFloorOf } from '../geom/settle.ts';
 import { designPrefix } from './designs.ts';
 import { HouseDocument } from './document.ts';
 import { AltError } from './alternatives.ts';
@@ -13,7 +13,7 @@ export const leftOutOps = (b: string): unknown[] => [{ op: 'building.delete', bu
 /** The edit ops that start a design of `b` from a template or as an empty box, standing where the building stands. */
 export function freshBuildingOps(text: string, b: string, o: { template?: string; params?: Record<string, string | number>; box?: [number, number]; height?: number; /** over the box; none when left out */ roof?: { type: string; pitch?: number } }): unknown[] {
   const { house } = loadHouse(text, { lenient: true }), raw: any = HouseDocument.parse(text).raw();
-  const base = baseFloorOf(stackFloors(house.floors, b), b), box = base && floorBox(base);
+  const base = groundFloorOf(house.floors, b, house.site), box = base && floorBox(base);
   if (!box) throw new AltError(base ? `floor ${base.id} has no walls: draw ${b}'s walls first` : `there is no building ${b} to stand in the place of`, 'invalid_input');
   const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
   const mid: [number, number] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], frame = base.frame;

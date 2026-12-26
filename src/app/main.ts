@@ -125,7 +125,9 @@ import { mountRecent } from './recent-ui.ts';
 import { mountFloorChip } from './floor-chip.ts';
 import { type Building, type Shown, buildingAt, floorGroups, groundFloor, keptFloor, manyBuildings, shownFloor, stepLevel } from './building-floors.ts';
 import { docHouse, roofOfSelection } from './tool-roof.ts';
-import { buildingName, roofBox, roofBuildings, roofUnderlay } from './building-view.ts';
+import { buildingName, roofBox, roofBuildings, roofUnderlay, withoutHidden } from './building-view.ts';
+import { mountPlotHouses } from './plot-houses.ts';
+import { groundFloorOf } from '../geom/settle.ts';
 import { rememberRecent, repicture } from './recent.ts';
 import { mountDrafts, mountMissing } from './recovery-ui.ts';
 import { pictureUrl, planThumb } from './home-logic.ts';
@@ -378,7 +380,7 @@ function showRooms(): void {
   around.menu.hidden = vp.mode === 'plan' ? !vp.site : vp.mode !== 'floor';
   if (around.menu.hidden) around.menu.open = false;
   const shown = ed.drawnHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
-  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { rank: true, contours: contourToggle.checked, relief: reliefToggle.checked, ...around.planExtras(shown) }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor, (i) => vp.otherRoof(i)) : underlay.markup() + planDrawing(floor, false, itemTint(shown)) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown, floor.frame) : '') : '');
+  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(withoutHidden(shown, vp.hiddenBuildings), { rank: true, contours: contourToggle.checked, relief: reliefToggle.checked, ...around.planExtras(shown) }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor, (i) => vp.otherRoof(i)) : underlay.markup() + planDrawing(floor, false, itemTint(shown)) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown, floor.frame) : '') : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   if (vp.roof) {
@@ -828,7 +830,10 @@ function showFloor(i: number): void {
 }
 
 // a double click on a building in the site plan or the 3D site view opens it (#598)
-ed.openBuilding = (b) => openFromSite(() => setFloor(groundFloor(vp.floors, b, ed.house?.site.grade)));
+ed.openBuilding = (b) => openFromSite(() => {
+  const own = ed.house && groundFloorOf(ed.house.floors, b, ed.house.site), i = own ? vp.floors.findIndex((f) => f.id === own.id) : -1;
+  setFloor(i >= 0 ? i : groundFloor(vp.floors, b, ed.house?.site.grade));
+});
 
 /** The building on screen (#598); undefined at the Site level, which all of them share. */
 const shownBuilding = () => (vp.site ? undefined : vp.roof ? vp.roofBuilding : buildingAt(vp.floors, vp.floor));
@@ -1983,6 +1988,10 @@ mountDesigns(ed, $('#work'), {             // #688
   ready: () => { cancelPointer(); exitRoom(ed); setTool('select'); },
   redraw: () => panel.render(),
   open: showDesignsOf,
+});
+mountPlotHouses(ed, {                      // the houses on the plot and those being tried (#746, #748)
+  setSite, setView, setTool, redraw: () => panel.render(), redrawPlan: showRooms,
+  addBuilding: () => { setSite(); setTool('building'); },
 });
 placeGuideView(ed).setFloor = setFloor;    // "Place devices" (#420) shows the floor a device is suggested on
 mountFirstRoomCard(ed);                    // "Add your first room" on an empty floor (#402)
