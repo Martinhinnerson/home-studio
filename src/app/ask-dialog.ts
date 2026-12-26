@@ -72,6 +72,12 @@ export function askYes(message: string, ok = t('OK'), danger = false): Promise<b
   return askConfirm(title, rest.join('\n\n'), ok, danger);
 }
 
+/** Offer a safe way on after something failed (#714): `ok` is the main choice and has the focus. `detail`: a
+ *  technical line in small print. True when `ok` is pressed. */
+export function askOffer(title: string, text: readonly string[], ok: string, detail?: string): Promise<boolean> {
+  return open({ title, text, ok, detail }, () => true, false);
+}
+
 /** Ask before a step that is risky to take (#647): Cancel is the default and `ok` the second, non-default choice;
  *  `ok` null offers Cancel alone, so the dialog only says why. `text`: its paragraphs; `detail`: a technical line in
  *  small print under them (#703). True when `ok` is pressed. */

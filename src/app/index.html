@@ -54,6 +54,7 @@
           <button id="open-folder" role="menuitem" title="Open the house's folder: the house file and its models"><svg class="i"><use href="#i-file"/></svg>Open house folder…</button>
           <button id="open-archive" role="menuitem" title="Open a .hstudio project archive: the house with its models, textures and palettes in one file"><svg class="i"><use href="#i-open"/></svg>Open project archive…</button>
           <div id="menu-recent"></div>
+          <div id="menu-kept"></div>
           <div class="head sub-head" id="examples-head">Examples</div>
           <div id="examples" role="group" aria-labelledby="examples-head"></div>
           <div id="menu-drafts"></div>
@@ -208,12 +209,14 @@
       <div id="empty" class="hidden">
         <div class="start-card">
           <h2>Start a house</h2>
-          <p class="muted">Open the house file and its folder, or try an example. A Live Home 3D project (.lhzd) or a room scan (Apple RoomPlan, .json) opens as a new house.</p>
+          <p class="start-lead">Draw your home to scale. It stays on this device: nothing is uploaded.</p>
           <div id="restore" class="hidden"></div>
+          <div id="start-kept"></div>
           <div id="start-recent"></div>
           <div class="start-acts">
             <button id="new-house" class="primary"><svg class="i"><use href="#i-plus"/></svg>New house</button>
-            <button id="start-open" title="Open a house file (.yaml), a room scan (.json) or a Live Home 3D project (.lhzd)"><svg class="i"><use href="#i-open"/></svg>Open file…</button>
+            <button id="start-plan"><svg class="i"><use href="#i-plan"/></svg>Start from a plan picture…</button>
+            <button id="start-open" title="Open a house file (.yaml), a project archive (.hstudio), a room scan (Apple RoomPlan, .json) or a Live Home 3D project (.lhzd)"><svg class="i"><use href="#i-open"/></svg>Open file…</button>
             <button id="start-folder"><svg class="i"><use href="#i-file"/></svg>Open folder…</button>
           </div>
           <button id="start-lesson">New here? Try the practice lesson</button>

@@ -13,6 +13,7 @@ export const SUITES: Suite[] = [
   { name: 'static', script: 'static', secs: 2, smoke: true, paths: ['src/app/build-worker.ts', 'src/app/index.html', 'src/app/main.ts'] },
   { name: 'dev-start', script: 'dev-start', secs: 6, smoke: true, paths: ['src/app/server.ts', 'test/browser/dev-start.ts'] },   // as `bun run dev` serves it
   // the rest, by what they cover
+  { name: 'kept-houses', script: 'kept-houses', secs: 30, paths: ['src/app/{kept,kept-db,kept-ui,start-plan,start-examples,storage-problem,files,editor,main,recovery-ui,draft-offer,draft-match,disk-watch,underlay,project-export}.ts', 'src/app/{index.html,recent.css,style.css}', 'test/browser/kept-houses.ts'] },
   { name: 'split', script: 'split', secs: 40, weight: 2, paths: ['src/app/{split-view,split-companion,split-logic,viewport,editor,selection-draw,highlight,render-mode}.ts', 'src/app/{split.css,index.html,main.ts}', 'test/browser/split.ts'] },
   { name: 'building-floors', script: 'building-floors', secs: 40, weight: 2, paths: ['src/app/building-{floors,view}.ts', 'src/app/{floor-chip,viewport,render-mode}.ts', 'src/app/{main.ts,style.css}', 'test/browser/building-floors.ts', 'test/fixtures/buildings/**'] },
   { name: 'floor-chip', script: 'floor-chip', secs: 10, paths: ['src/app/floor-chip.ts', 'src/app/{index.html,main.ts,style.css}', 'test/browser/floor-chip.ts'] },

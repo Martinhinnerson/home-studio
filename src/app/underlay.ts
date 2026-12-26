@@ -16,7 +16,7 @@ import { runTrace, type TraceRun } from './trace-run.ts';
 import { TraceReview } from './trace-review.ts';
 import { heldMessage, storeImage, storePdf } from './underlay-files.ts';
 import { isPdf, paperSize } from './pdf-page.ts';
-import { pickPdfPage } from './pdf-dialog.ts';
+import { pickPdfPage, type PickedPage } from './pdf-dialog.ts';
 import type { Source } from './files.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import type { Editor } from './editor.ts';
@@ -84,6 +84,16 @@ interface Other { index: number; id: string; name: string; z: number }
 const FROM = ACCENT, TO = '#0b9b6a';
 /** Drawing scales offered for a PDF page, 1:n; with feet and inches, the architectural ones too. */
 const RATIOS = [20, 50, 100, 200, 500], IMPERIAL_RATIOS = [24, 48, 96, 192];
+
+
+/** The system's picker for a plan picture or PDF. Must be called from the person's own click. */
+export function pickPlanFile(then: (file: File) => void): void {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/png,image/jpeg,image/webp,application/pdf,.png,.jpg,.jpeg,.webp,.pdf';
+  input.onchange = () => { const f = input.files?.[0]; if (f) then(f); };
+  input.click();
+}
 
 export class UnderlayTool extends Tool {
   readonly name = 'underlay';
@@ -340,7 +350,8 @@ export class UnderlayTool extends Tool {
   /** The draft was written, or could not be: the note about a held picture says which (#709). */
   private sayHeld(): void {
     const note = document.querySelector('.underlay-options .underlay-note'), image = this.underlay?.image;
-    if (!note || !image || !this.ed.source?.held?.[image]) return;
+    if (!note || !image) return;
+    if (!this.ed.source?.held?.[image]) { if (note.classList.contains('held')) this.render(); return; }      // saved since (#714)
     const text = this.heldNote(image);
     if (note.textContent === text) return;
     note.textContent = text;
@@ -486,29 +497,25 @@ export class UnderlayTool extends Tool {
   }
 
   private pickFile(): void {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/png,image/jpeg,image/webp,application/pdf,.png,.jpg,.jpeg,.webp,.pdf';
-    input.onchange = () => { const f = input.files?.[0]; if (f) void this.add(f); };
-    input.click();
+    pickPlanFile((f) => void this.add(f));
   }
 
   /** Store the picked image, or a page of the picked PDF, and point the floor's underlay at it, keeping any
    *  calibration. */
-  async add(file: File): Promise<void> {
+  async add(file: File, picked?: PickedPage): Promise<void> {
     const source = this.ed.source, floor = this.floorId;
     if (!source || !this.ed.doc) return;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      if (isPdf(bytes)) await this.addPage(source, floor, file.name, bytes);
+      if (isPdf(bytes)) await this.addPage(source, floor, file.name, bytes, picked);
       else await this.use(source, floor, file.name, bytes);
     } catch (e) {
       this.ed.toast((e as Error).message || t('Could not read that image.'));
     }
   }
 
-  private async addPage(source: Source, floor: string, fileName: string, bytes: Uint8Array): Promise<void> {
-    const picked = await pickPdfPage(bytes, fileName);
+  private async addPage(source: Source, floor: string, fileName: string, bytes: Uint8Array, chosen?: PickedPage): Promise<void> {
+    const picked = chosen ?? await pickPdfPage(bytes, fileName);
     if (!picked || source !== this.ed.source || floor !== this.floorId) return;
     const file = await storePdf(source, fileName, bytes) ?? sourceName(fileName);
     this.remember(source, file, bytes);
@@ -533,7 +540,8 @@ export class UnderlayTool extends Tool {
     const fields: Record<string, unknown> = { image: stored.path, ...extra };
     // a crop was made for the picture it cut: another picture starts whole
     if (this.underlay?.crop && this.underlay.image !== stored.path) fields.crop = [...NO_CROP];
-    const f = this.ed.house?.floors[this.vp.floor];
+    // a house just made from this picture (#715) is not built yet: its floor is read from the text
+    const f = (this.ed.house ?? this.ed.doc?.house({ dir: '.' }))?.floors[this.vp.floor];
     if (f && !this.underlay) {
       const [x0, y0, x1, y1] = planBounds(f);
       Object.assign(fields, { at: [(x0 + x1) / 2, (y0 + y1) / 2], width: Math.max(10, x1 - x0 + 2) });

@@ -27,6 +27,7 @@ export interface Source {
   example?: string;                     // the name of the house on the dev server: its folder holds palettes/ (#205)
   restored?: boolean;                   // a copy of an earlier version (#424): held in memory, its alternatives come along
   project?: ProjectInfo & { root?: FileSystemDirectoryHandle; text?: string };   // a project folder's manifest (#398); text: project.yaml where there is no root
+  kept?: { id: string; seen?: string };   // a house kept in this browser (#714); seen: baseHash of the text last read or saved there
 }
 
 const w = globalThis as any;
@@ -39,7 +40,7 @@ const YAML_TYPES = [{ description: t('House file'), accept: { 'text/yaml': ['.ya
 
 /** Another program's project that opens as a new house (#504), or a room scan (#389; the kinds that cannot be read say so). */
 export const FOREIGN_FILE = /\.(lhzd|json|usdz|ply|e57|las|laz|pts|xyz)$/i;
-const OPEN_TYPES = [{ description: t('House file, room scan or Live Home 3D project'), accept: { 'text/yaml': ['.yaml', '.yml'], 'application/json': ['.json'], 'application/zip': ['.lhzd'] } }];
+const OPEN_TYPES = [{ description: t('House file, room scan or Live Home 3D project'), accept: { 'text/yaml': ['.yaml', '.yml'], 'application/json': ['.json'], 'application/zip': ['.lhzd', ARCHIVE_EXT] } }];
 
 // Compare actual YAML, so same-size changes and timestamp quirks are handled.
 const baselines = new WeakMap<FileSystemFileHandle, string>();
@@ -67,21 +68,23 @@ export async function openFile(go: () => Promise<boolean> = async () => true): P
       const [handle] = await w.showOpenFilePicker({ types: OPEN_TYPES, multiple: false });
       if (FOREIGN_FILE.test(handle.name)) return { foreign: await handle.getFile() };
       if (!await go()) return null;
+      if (handle.name.toLowerCase().endsWith(ARCHIVE_EXT)) return await archiveSource(new Uint8Array(await (await handle.getFile()).arrayBuffer()), handle.name);
       return { text: await readHouse(handle), source: { name: handle.name, label: handle.name, handle, readFile: noFiles } };
     } catch (e) {
       if ((e as Error).name === 'AbortError') return null;
       throw e;
     }
   }
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.yaml,.yml,text/yaml,.lhzd,.json';
+    input.accept = `.yaml,.yml,text/yaml,.lhzd,.json,${ARCHIVE_EXT}`;      // a downloaded copy with pictures is an archive (#714)
     input.onchange = async () => {
       const f = input.files?.[0];
       if (!f) return resolve(null);
       if (FOREIGN_FILE.test(f.name)) return resolve({ foreign: f });
       if (!await go()) return resolve(null);
+      if (f.name.toLowerCase().endsWith(ARCHIVE_EXT)) return archiveSource(new Uint8Array(await f.arrayBuffer()), f.name).then(resolve, reject);
       resolve({ text: await f.text(), source: { name: f.name, label: f.name, handle: null, readFile: noFiles } });
     };
     input.click();
@@ -234,6 +237,7 @@ export async function openExample(name: string): Promise<{ text: string; source:
 export type SaveResult =
   | { kind: 'written'; handle: FileSystemFileHandle }
   | { kind: 'cancelled' }
+  | { kind: 'kept' }          // in this browser (kept.ts)
   | { kind: 'downloaded' };
 
 interface SaveIO {
@@ -371,6 +375,7 @@ export interface Autosave {
   baseText?: string;      // and that text, to say what differs (#305)
   projectId?: string; house?: string;   // the project and its house file (#398)
   files?: HeldFiles;      // pictures and models that are in no folder yet (#709)
+  kept?: string;          // the house kept in this browser that it belongs to (#714)
 }
 
 /** The draft's text was kept, but its pictures and models did not fit. */
@@ -461,7 +466,7 @@ export class DraftQueue {
     }
     this.cleared = false;
     this.pending = { id: this.id, text, name: source?.name ?? 'house.yaml', label: source?.label ?? '', time: Date.now(),
-      ...(base ? { base } : {}), ...(baseText ? { baseText } : {}), ...(source?.project ? { projectId: source.project.id, house: source.project.house } : {}) };
+      ...(base ? { base } : {}), ...(baseText ? { baseText } : {}), ...(source?.kept ? { kept: source.kept.id } : {}), ...(source?.project ? { projectId: source.project.id, house: source.project.house } : {}) };
     this.from = source;
     this.timer = setTimeout(() => void this.flush(), 600);
   }

@@ -29,6 +29,7 @@
     "test:browser": "bun tools/browser.ts",
     "test:browser:all": "bun tools/browser.ts --all",
     "test:house-checks": "bun test/browser/house-checks.ts",
+    "test:kept-houses": "bun test/browser/kept-houses.ts",
     "test:landscape-phone": "bun test/browser/landscape-phone.ts",
     "test:option-bar": "bun test/browser/option-bar.ts",
     "test:property-line": "bun test/browser/property-line.ts",

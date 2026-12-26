@@ -2,7 +2,7 @@ import { wallShape } from './snap.ts';
 import { openMeasurePanel } from './measure-panel.ts';
 import { askCareful, askYes } from './ask-dialog.ts';
 import { mountUnits } from './units-setting.ts';      // first: labels and fields are made in the chosen units (#474)
-import { fetchFeatures } from './hosted.ts';
+import { fetchFeatures, inHomeAssistant } from './hosted.ts';
 import { displayUnits, showArea, showLength, saidIn } from '../core/display-units.ts';
 import { showChanges } from './changes.ts';
 import { roomInside } from '../geom/room-inside.ts';
@@ -137,7 +137,11 @@ import { designNames, mountDesigns } from './designs-view.ts';
 import { openDesigns } from './designs-panel.ts';
 import { mountHistoryList } from './history-list-ui.ts';
 import { canImportFolder, importFolder } from './folder-import.ts';
-import { askPosition, exportArchive, hasPosition } from './project-export.ts';
+import { askPosition, exportArchive, exportNote, hasPosition } from './project-export.ts';
+import { canSaveFile, keepsHere, keepsHouses, openKept } from './kept.ts';
+import { downloadCopy, markCopied, mountKept, saveKept } from './kept-ui.ts';
+import { startFromPlan } from './start-plan.ts';
+import { examplePicture, rememberExamplePicture } from './start-examples.ts';
 import { lang, t, chooseLanguage, translatePage, type Lang } from './i18n.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -982,7 +986,7 @@ function status(): void {
   if (ed.doc) {
     name.append(h('span', {}, String(ed.raw?.house ?? t('House'))));
     if (ed.dirty) name.append(h('span', { class: 'dot', title: t('Unsaved changes') }));
-    name.append(h('small', { class: 'source' }, ed.source ? sourceLabel(ed.source.label) + (ed.dirty ? t(' · unsaved') : '') : ''));
+    name.append(h('small', { class: 'source' }, ed.source ? (ed.source.kept ? t('kept in this browser') : sourceLabel(ed.source.label)) + (ed.dirty ? t(' · unsaved') : '') : ''));
   }
   const saveBtn = $('#save') as HTMLButtonElement;
   saveBtn.classList.toggle('primary', !!ed.doc && ed.dirty);
@@ -1483,10 +1487,9 @@ function openHouse(r: { text: string; source: files.Source }, view?: ViewMode, r
   setTimeout(() => remember(r.source, r.text, replaces), 0);      // drawing the card's picture waits for the house
   return true;
 }
-const examplePicture = (n: string) => `home-studio:example-picture:${n}`;
 function remember(source: files.Source, text: string, replaces?: string): void {
   const picture = planThumb(text);
-  if (source.example && picture) try { localStorage.setItem(examplePicture(source.example), picture); } catch { /* full or blocked */ }
+  if (source.example && picture) rememberExamplePicture(source.example, picture);
   void rememberRecent(source, { picture, replaces }).then(recent.fillStart).catch(console.warn);
 }
 const missing = mountMissing(ed, $('#work'), (r) => openHouse(r));
@@ -1497,6 +1500,15 @@ const recent = mountRecent({
   confirmDiscard, open: (r, replaces) => openHouse(r, undefined, replaces), toast: (m) => ed.toast(m),
   versions: (r) => void import('./versions.ts').then((m) => m.versionsDialog(ed, openVersion, r)),
 }, $('#menu-recent'), $('#start-recent'));
+if (inHomeAssistant()) $('.start-lead').hidden = true;      // there the house is kept by Home Assistant, not on this device only
+// houses kept in this browser (#714): where files cannot be written
+const keptLists = mountKept({ confirmDiscard, open: (r) => openHouse(r), toast: (m) => ed.toast(m), busy: () => !!ed.doc }, $('#menu-kept'), $('#start-kept'));
+if (keepsHouses) {
+  const item = $('#save-as');
+  [...item.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim())!.textContent = t('Download a copy');
+  item.title = t('Save a copy of the house as a file on this device');
+  $('#save').title = t('Save in this browser');
+}
 
 async function openFile(): Promise<void> {
   try {
@@ -1564,7 +1576,7 @@ function showFileMenu(open = fileMenu.hidden): void {
   fileButton.setAttribute('aria-expanded', String(open));
   // never taller than what is below it: a short window scrolls the menu (#573)
   if (open) fileMenu.style.maxHeight = `${innerHeight - fileMenu.getBoundingClientRect().top - 8}px`;
-  if (open) { void fillRenovationMenu(); void fillDraftMenu(); void recent.fillMenu(); (fileMenu.querySelector('button:not([hidden])') as HTMLElement | null)?.focus(); }
+  if (open) { void fillRenovationMenu(); void fillDraftMenu(); void recent.fillMenu(); void keptLists.fillMenu(); (fileMenu.querySelector('button:not([hidden])') as HTMLElement | null)?.focus(); }
 }
 fileButton.onclick = () => showFileMenu();
 // Any choice closes the menu; so do a click elsewhere and Escape.
@@ -1640,9 +1652,8 @@ $('#export-archive').onclick = async () => {
     if (!answer) return;
     const r = await exportArchive(source, text, answer);
     files.downloadBytes(r.file, r.bytes);
-    const note = [r.missing.length ? t('{length} referenced file(s) not found', { length: r.missing.length }) : '', r.skipped.length ? t('{length} credential file(s) left out', { length: r.skipped.length }) : '',
-      r.unreadable.length ? t('{length} unreadable file(s) left out', { length: r.unreadable.length }) : '', r.hidden ? t('position left out') : '',
-      ...(r.links ?? []).map((file) => t('left out: the link to {file} (a path on this computer)', { file }))].filter(Boolean).join('; ');
+    void markCopied(ed, text);
+    const note = exportNote(r);
     ed.toast(t('Exported project archive') + (note ? ` (${note})` : ''));
   } catch (e) { ed.toast(t('Could not export: {n}', { n: (e as Error).message })); }
 };
@@ -1663,6 +1674,10 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
   if (!panel.commitPending()) return;
   const source = ed.source;
   const doc = ed.fileDoc;       // the house itself, also while building designs are shown (#688)
+  if (source && keepsHere(source)) {                                                       // #714
+    if (as) return downloadCopy(ed);
+    return saveKept(ed, { open: (r) => openHouse(r), combine: (other, base) => disk.ask(other, base) });
+  }
   const keepVersion = as ? null : beforeSave(source, overwriteVersion);      // #424
   try {
     const outcome = await ed.save(as, overwriteVersion === undefined ? undefined :
@@ -1830,11 +1845,10 @@ void files.listExamples().then((list) => {
     const b = h('button', { role: 'menuitem', 'data-example': n }, icon('house'), h('span', { class: 'menu-label' }, exampleLabel(n)));
     b.onclick = () => void openExample(n);
     $('#examples').append(b);
-    let seen: string | null = null;      // a picture once it has been opened here: nothing is fetched for one
-    try { seen = localStorage.getItem(examplePicture(n)); } catch { /* blocked */ }
-    const c = h('button', { 'data-example': n }, ...(seen ? [h('img', { alt: '', src: pictureUrl(seen) })] : []), exampleLabel(n));
+    const c = h('button', { 'data-example': n }, exampleLabel(n));
     c.onclick = () => void openExample(n);
     $('#start-examples').append(c);
+    examplePicture(n, c);
   }
 });
 
@@ -1847,16 +1861,23 @@ floors:
     name: ${t('Ground floor')}
     z: 0
 `;
+const unsaved = () => ({ name: 'house.yaml', label: 'new house', handle: null, readFile: async (p: string): Promise<Uint8Array> => { throw new Error(`no file ${p}`); } });
 /** An empty house or one from a template (#425). Unsaved changes are asked about when it is to be replaced. */
 async function newHouse(): Promise<void> {
   const { newHouseDialog } = await import('./new-house.ts');
   newHouseDialog(emptyHouse, async (text, template) => {
-    if (!await confirmDiscard() || !loadText(text, { name: 'house.yaml', label: 'new house', handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan', template)) return false;
+    if (!await confirmDiscard() || !loadText(text, unsaved(), 'plan', template)) return false;
     if (template) ed.drafts.update(ed.doc!.toString(), ed.source, ed.base);   // the answers are work: closing the tab keeps them
     return true;
   });
 }
 $('#new-house').onclick = () => void newHouse();
+// a new house with a picture of the plan under it (#715): nothing is made until a file is chosen
+$('#start-plan').onclick = () => startFromPlan(async (file, picked) => {
+  if (!loadText(emptyHouse(t('New house')), unsaved(), 'plan')) return;
+  setTool('underlay');
+  await underlay.add(file, picked);
+});
 
 window.addEventListener('pagehide', () => void ed.drafts.flush());
 document.addEventListener('visibilitychange', () => { if (document.hidden) void ed.drafts.flush(); });
@@ -1923,6 +1944,8 @@ if (startExample) {
  *  belongs to, so that Save writes there (#398). */
 async function restoreDraft(a: files.Autosave, relink: boolean, into?: files.Source): Promise<boolean> {
   try {
+    if (!into && a.kept) into = (await openKept(a.kept))?.source;      // it belongs to that house (#714)
+    if (into?.kept && a.base) into.kept.seen = a.base;                 // saved since in another tab: Save asks
     const readFile = into ? into.readFile : relink ? await files.relinkFolder() : async (p: string) => { throw new Error(t('Missing model {p}. Restore with folder to link assets.', { p })); };
     if (!readFile) return false;
     const project = a.projectId ? { id: a.projectId, name: a.label || a.name, house: a.house ?? a.name } : undefined;

@@ -308,8 +308,15 @@ try {
   assert.deepEqual(await ed(safari, (e) => [e.source.handle, !!e.source.writeFile]), [null, false]);
   assert.equal(await safari.evaluate(() => (window as any).studio.ed.source.readFile('private/records.yaml').then(() => 'read', () => 'refused')), 'refused');
   await rename(safari, 'Changed');
-  const [saved] = await Promise.all([safari.waitForEvent('download'), safari.click('#save')]);
-  assert.match(readFileSync(await saved.path(), 'utf8'), /house: Changed/);
+  // Save keeps it in the browser (#714); a copy holds the house and its files, never the private ones
+  await safari.click('#save');
+  await safari.locator('.kept-dialog').getByRole('button', { name: 'OK' }).click();
+  assert.deepEqual(await ed(safari, (e) => [!!e.source.kept, e.dirty]), [true, false]);
+  const [copy] = await Promise.all([safari.waitForEvent('download'), menu(safari, '#save-as')]);
+  assert.equal(copy.suggestedFilename(), 'Changed.hstudio');
+  const inside = (await unpackArchive(new Uint8Array(readFileSync(await copy.path())))).files;
+  assert.match(new TextDecoder().decode(inside.get('house.yaml')!), /house: Changed/);
+  assert.ok(inside.has('assets/models/table.glb') && inside.has('assets/references/plan.png') && !inside.has('private/records.yaml'));
   assert.deepEqual(errors, []);
   console.log('save-project: ok');
 } finally {

@@ -44,10 +44,10 @@ If the service worker misbehaves:
 
 Keep publishing it that way for as long as visitors may have the old one (months). **Never delete `sw.js` from the site, and do not go back to a commit from before it:** when it is not found, browsers keep the one they have.
 
-One visitor can clear it by deleting the site's data in the browser, but that also deletes the drafts.
+One visitor can clear it by deleting the site's data in the browser, but that also deletes the drafts and the houses kept there.
 
 ## Checks
 
 `bun test test/offline-site.test.ts` covers the files and the rules. `bun run test:offline` serves the site from a folder, turns the server off, and goes through examples, updates and removal at desktop and phone width. Chrome reports a test's window as private (`in-incognito`), the only installability complaint the test allows.
 
-Safari cannot be tested here. By hand on an iPhone or iPad: open the site once, Share > Add to Home Screen, open it from there **once while online** (the home screen app may not share Safari's storage), turn on flight mode, start it again, open an example, change it and save. After a deploy, start it and check the note and that a draft is still offered. Safari may delete a site's stored files, drafts included, after seven days without a visit when it is not on the home screen.
+Safari cannot be tested here. By hand on an iPhone or iPad: open the site once, Share > Add to Home Screen, open it from there **once while online** (the home screen app may not share Safari's storage), turn on flight mode, start it again, open an example, change it and save. After a deploy, start it and check the note and that a draft is still offered. Safari may delete a site's stored files, drafts and houses kept in the browser included, after seven days without a visit when it is not on the home screen.

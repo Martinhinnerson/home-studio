@@ -5,6 +5,7 @@
 import { fetchFeatures } from './hosted.ts';
 import { combine, changesOnDisk, readable, type Combined } from './disk-merge.ts';
 import type { Editor } from './editor.ts';
+import { baseHash } from './draft-match.ts';
 import { lastText, readHouse, type Source } from './files.ts';
 import { t, tn } from './i18n.ts';
 import { h } from './panel.ts';
@@ -16,8 +17,8 @@ const none = { added: [], removed: [], changed: [] };
 export interface DiskWatch {
   /** The house was opened from `source` with this text (null: a draft, not the file's own text). */
   opened(source: Source, text: string | null): void;
-  /** Ask about this text now (a save found it). */
-  ask(disk: string): void;
+  /** Ask about this text now (a save found it). `base`: what this page saw last, for a house kept in the browser (#714). */
+  ask(disk: string, base?: string): void;
   check(): Promise<void>;
 }
 
@@ -57,7 +58,10 @@ export function watchDisk(ed: Editor, host: HTMLElement, busy: () => boolean): D
       return done = true;
     };
     if (source.handle) await readHouse(source.handle, (now) => now === disk && apply());
-    else if (apply()) seen.set(source, disk);
+    else if (apply()) {
+      seen.set(source, disk);
+      if (source.kept) source.kept.seen = baseHash(disk);
+    }
     return done;
   }
 
@@ -81,7 +85,7 @@ export function watchDisk(ed: Editor, host: HTMLElement, busy: () => boolean): D
       try { ok = text !== null && await take(source, text, disk, mine); } catch (e) { return ed.toast((e as Error).message); }
       if (!ok) { ed.toast(t('The file changed again. Look once more.')); return void check(); }
       hide();
-      ed.toast(t('Done. Undo takes it back. Save to keep it in the file.'));
+      ed.toast(source.kept ? t('Done. Undo takes it back. Save to keep it.') : t('Done. Undo takes it back. Save to keep it in the file.'));
     };
     const button = (label: string, act: string, run: () => void, primary = false) => {
       const b = h('button', { type: 'button', 'data-act': act, ...(primary ? { class: 'primary' } : {}) }, label);
@@ -89,9 +93,10 @@ export function watchDisk(ed: Editor, host: HTMLElement, busy: () => boolean): D
       return b;
     };
     const ul = (items: string[]) => h('ul', {}, ...items.slice(0, 12).map((x) => h('li', {}, x)), ...(items.length > 12 ? [h('li', {}, t('and {n} more', { n: items.length - 12 }))] : []));
-    const review = h('details', {}, h('summary', {}, t('What changed in the file')), list.length ? ul(list) : h('p', {}, t('Only the writing of the file differs')));
+    const tab = !!source.kept;                       // another tab of a house kept in the browser (#714)
+    const review = h('details', {}, h('summary', {}, tab ? t('What changed in the other tab') : t('What changed in the file')), list.length ? ul(list) : h('p', {}, t('Only the writing of the file differs')));
     const el = h('div', { id: 'disk-offer', class: 'offer-card', role: 'region', 'aria-labelledby': 'disk-offer-title' },
-      h('div', {}, h('strong', { id: 'disk-offer-title' }, t('The house file was changed by something else')),
+      h('div', {}, h('strong', { id: 'disk-offer-title' }, tab ? t('This house was saved in another tab') : t('The house file was changed by something else')),
         h('p', { role: 'status' }, both.kind === 'ok' ? t('You also have unsaved edits. The two can be combined.')
           : both.kind === 'conflict' ? t('You also have unsaved edits, and these were changed in both places:') : t('You also have unsaved edits, and the two cannot be combined.')),
         ...(both.kind === 'conflict' ? [ul(words(base, disk, new Set(both.keys)))] : []), review),
@@ -99,9 +104,9 @@ export function watchDisk(ed: Editor, host: HTMLElement, busy: () => boolean): D
         ...(both.kind === 'ok' ? [button(t('Combine both'), 'combine', () => void choose((c) => (c.kind === 'ok' ? c.text : null)), true)] : []),
         ...(both.kind === 'conflict' ? [
           button(t('Combine, mine for these'), 'mine-wins', () => void choose((c) => (c.kind === 'conflict' ? c.mineWins : null))),
-          button(t('Combine, the file’s for these'), 'disk-wins', () => void choose((c) => (c.kind === 'conflict' ? c.diskWins : null)))] : []),
-        button(t('Use the file'), 'disk', () => void choose(() => disk)),
-        button(t('Keep mine for now'), 'keep', () => { kept = disk; hide(); ed.toast(t('Nothing was changed. Saving will ask before it replaces the file.')); })));
+          button(tab ? t('Combine, the other tab’s for these') : t('Combine, the file’s for these'), 'disk-wins', () => void choose((c) => (c.kind === 'conflict' ? c.diskWins : null)))] : []),
+        button(tab ? t('Use the other one') : t('Use the file'), 'disk', () => void choose(() => disk)),
+        button(t('Keep mine for now'), 'keep', () => { kept = disk; hide(); ed.toast(tab ? t('Nothing was changed. Saving will ask before it replaces the other one.') : t('Nothing was changed. Saving will ask before it replaces the file.')); })));
     card = { el, disk, session: ed.session };
     host.prepend(el);
   }
@@ -135,7 +140,11 @@ export function watchDisk(ed: Editor, host: HTMLElement, busy: () => boolean): D
   document.addEventListener('visibilitychange', () => void check());
   return {
     opened: (source, text) => { kept = null; hide(); if (!source.handle && source.example && text !== null) seen.set(source, text); },
-    ask: (disk) => { kept = null; offer(disk); },
+    ask: (disk, base) => {
+      kept = null;
+      if (base !== undefined && ed.source) seen.set(ed.source, base);
+      offer(disk);
+    },
     check,
   };
 }

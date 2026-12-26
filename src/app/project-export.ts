@@ -102,6 +102,11 @@ export async function exportArchive(source: Source, text: string, opts: { positi
   return { file: `${folderName(project.name) || 'project'}-${today(now)}.hstudio`, bytes, skipped, missing, ...found, ...(links.length ? { links } : {}) };
 }
 
+/** What an export left out or did not find, in a few words; '' when nothing. */
+export const exportNote = (r: Exported): string => [r.missing.length ? t('{length} referenced file(s) not found', { length: r.missing.length }) : '', r.skipped.length ? t('{length} credential file(s) left out', { length: r.skipped.length }) : '',
+  r.unreadable.length ? t('{length} unreadable file(s) left out', { length: r.unreadable.length }) : '', r.hidden ? t('position left out') : '',
+  ...(r.links ?? []).map((file) => t('left out: the link to {file} (a path on this computer)', { file }))].filter(Boolean).join('; ');
+
 /** Does the export leave the position out unless asked? */
 export const hasPosition = (text: string): boolean => stripAnyLocation(text).removed.length > 0;
 

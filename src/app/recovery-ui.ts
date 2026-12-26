@@ -10,6 +10,8 @@ import { baseHash } from './draft-match.ts';
 import { draftDiff, houseName, isModelFile, missingFiles } from './home-logic.ts';
 import { t, tn } from './i18n.ts';
 import { sourceLabel } from './lesson-steps.ts';
+import { canSaveFile, openKept } from './kept.ts';
+import { storageNote } from './storage-problem.ts';
 import { h } from './panel.ts';
 import { listRecent } from './recent.ts';
 import { when } from './recent-ui.ts';
@@ -54,16 +56,18 @@ export function mountDrafts(host: DraftHost, el: HTMLElement) {
   let all = false;
 
   async function words(a: Autosave): Promise<{ head: string; groups: [string, string[]][] }> {
-    const base = a.baseText ?? (await fileOf(a, false))?.text;
+    const house = a.kept && a.baseText === undefined ? (await openKept(a.kept))?.text : undefined;
+    const base = a.baseText ?? (house !== undefined && baseHash(house) === a.base ? house : (await fileOf(a, false))?.text);
     if (base === undefined) {
-      return { head: a.base ? t('The saved file cannot be read from here, so the differences are not listed.') : t('This house was never saved to a file.'), groups: [] };
+      return { head: a.base ? t('The saved file cannot be read from here, so the differences are not listed.') : canSaveFile ? t('This house was never saved to a file.') : t('This house was never saved.'), groups: [] };
     }
     const diff = draftDiff(base, a.text);
     if (!diff) return { head: t('The differences cannot be listed: the drawing cannot be read.'), groups: [] };
     const d = describeDiff(diff, base, a.text);
     const groups = ([[t('Added'), d.added], [t('Changed'), d.changed], [t('Removed'), d.removed]] as [string, string[]][]).filter(([, items]) => items.length);
     const n = diff.changes.length;
-    return { head: n ? tn(n, '{n} change since the saved file', '{n} changes since the saved file') : t('Only the writing of the file differs'), groups };
+    const since = a.kept ? tn(n, '{n} change since you saved', '{n} changes since you saved') : tn(n, '{n} change since the saved file', '{n} changes since the saved file');
+    return { head: n ? since : t('Only the writing of the file differs'), groups };
   }
 
   const title = (a: Autosave) => houseName(a.text) || a.label || a.name;
@@ -126,7 +130,11 @@ export function mountDrafts(host: DraftHost, el: HTMLElement) {
         el.append(button(tn(drafts.length, 'Show {n} draft', 'Show all {n} drafts'), () => { all = true; void show(); }, { class: 'start-more' }));
       }
       el.classList.remove('hidden');
-    } catch (e) { host.toast(t('Local recovery unavailable: {n}', { n: String(e) })); }
+    } catch (e) {
+      if (host.busy()) return;
+      el.replaceChildren(storageNote(e));
+      el.classList.remove('hidden');
+    }
   }
 
   return { show };

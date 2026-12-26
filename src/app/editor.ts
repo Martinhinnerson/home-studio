@@ -217,12 +217,12 @@ export class Editor {
     try {
       const result = await write(source, text, as);
       if (this.generation !== generation) return 'obsolete';
-      if (result.kind === 'written') {
+      if (result.kind === 'written' || result.kind === 'kept') {
         this.savedText = text;
         this.base = baseHash(text);
         this.baseText = text;
-        const { handle } = result;
-        if (handle !== source.handle) {
+        if (result.kind === 'written' && result.handle !== source.handle) {
+          const { handle } = result;
           // Save As to another file is no longer the project's house (#398)
           const same = !!await source.handle?.isSameEntry?.(handle);
           if (this.generation !== generation) return 'obsolete';

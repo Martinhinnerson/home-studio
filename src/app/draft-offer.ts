@@ -6,6 +6,7 @@ import { draftFor } from './draft-match.ts';
 import type { Editor } from './editor.ts';
 import { autosave, type Autosave, type Source } from './files.ts';
 import { t } from './i18n.ts';
+import { showStorageProblem } from './storage-problem.ts';
 
 export function mountDraftOffer(ed: Editor, host: HTMLElement, restore: (a: Autosave) => void) {
   let card: HTMLElement | null = null, offered: Autosave | null = null;
@@ -20,13 +21,13 @@ export function mountDraftOffer(ed: Editor, host: HTMLElement, restore: (a: Auto
       if (!now || ed.base !== now.base) { hide(); return ed.toast(t('That draft is no longer there.')); }
       hide();
       restore(now);
-    } catch (e) { ed.toast(t('Local recovery unavailable: {n}', { n: String(e) })); }
+    } catch (e) { showStorageProblem(e); }
   }
 
   async function offer(text: string, source: Source): Promise<void> {
     const session = ed.session;
     let draft: Autosave | null;
-    try { draft = draftFor(await autosave.list(), { text, name: source.name, project: source.project }); } catch { return; }
+    try { draft = draftFor(await autosave.list(), { text, name: source.name, project: source.project, kept: source.kept?.id }); } catch { return; }
     if (!draft || ed.session !== session) return;
     const found = draft;
     hide();
@@ -36,7 +37,8 @@ export function mountDraftOffer(ed: Editor, host: HTMLElement, restore: (a: Auto
     const time = new Date(found.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
     card = h('div', { id: 'draft-offer', role: 'region', 'aria-labelledby': 'draft-offer-title' },
       h('div', {}, h('strong', { id: 'draft-offer-title' }, t('Unsaved changes found')),
-      h('p', { role: 'status' }, t('A draft from {time} was never saved to this file. If you ignore it, it stays under Unsaved drafts.', { time })),
+      h('p', { role: 'status' }, found.kept ? t('Changes from {time} were never saved. If you ignore them, they stay under Unsaved drafts.', { time })
+        : t('A draft from {time} was never saved to this file. If you ignore it, it stays under Unsaved drafts.', { time })),
         h('span', { class: 'draft-when', 'aria-hidden': 'true' }, time)),                        // a phone shows this in place of the sentence (#610)
       h('div', { class: 'draft-acts' }, yes, no));
     yes.onclick = () => void take(found, session);

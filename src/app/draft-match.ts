@@ -14,13 +14,14 @@ export function baseHash(text: string): string {
   return `${(4294967296 * (2097151 & b) + (a >>> 0)).toString(36)}.${text.length}`;
 }
 
-interface Candidate { id: string; text: string; name: string; time: number; base?: string; projectId?: string; house?: string }
-export interface Opened { text: string; name: string; project?: { id: string; house: string } }
+interface Candidate { id: string; text: string; name: string; time: number; base?: string; projectId?: string; house?: string; kept?: string }
+export interface Opened { text: string; name: string; project?: { id: string; house: string }; kept?: string }
 
 /** The newest draft of this house that started from the opened text and differs from it, or null. */
 export function draftFor<T extends Candidate>(drafts: readonly T[], opened: Opened): T | null {
   const base = baseHash(opened.text), p = opened.project;
+  // a house kept in this browser (#714) has its own drafts, and no other has them
   const same = drafts.filter((d) => d.base === base && d.text !== opened.text
-    && (p ? d.projectId === p.id && d.house === p.house : !d.projectId && d.name === opened.name));
+    && (opened.kept || d.kept ? d.kept === opened.kept : p ? d.projectId === p.id && d.house === p.house : !d.projectId && d.name === opened.name));
   return same.sort((x, y) => y.time - x.time)[0] ?? null;
 }

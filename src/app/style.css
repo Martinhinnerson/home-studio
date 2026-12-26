@@ -503,12 +503,14 @@ details.adv .path { font-size: 12px; }
 .start-card h2 { margin: 0 0 4px; font-size: 20px; }
 .start-card p { margin: 0 0 12px; }
 .start-card h4 { margin: 14px 0 6px; font-size: 13px; color: var(--muted); }
-.start-acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.start-card .start-lead { font-size: 15px; }
+.start-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.start-acts button:nth-child(odd):nth-last-child(1 of :not(.hidden)) { grid-column: 1 / -1; }
 .start-acts button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 6px; border-radius: 8px; }
 #start-examples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 #start-examples button { text-align: left; border-radius: 6px; }
 .no-house #views, .no-house #display-options, .no-house #nav, .no-house #floors, .no-house #floor-chip, .no-house .scale-bar, .no-house #save { display: none !important; }
-@media (max-width: 520px) { .start-acts, #start-examples { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { #start-examples { grid-template-columns: 1fr 1fr; } }
 .no-house #context-bar > *, .no-house #panel-tabs, .no-house #status .chip { visibility: hidden; }
 
 /* narrow windows (phones, ≤ 820 px): the tools along the bottom, the panel a sheet under the view */
