@@ -4,14 +4,17 @@
 // light stays in its room, its windows glow, lamps are switched by hand without touching the house, and a drag
 // sets up no lights. Weather dims the light and is view only; the windows' hours of sun are Render's, worked out
 // only while their list is open, and a click selects the window.
+// Outdoors: rain, snow and a season lie on the ground and go again, falling only while nobody edits and never
+// with reduced motion; the map and the neighbours are Render's, and no tile is asked for before a yes.
 // Run with bun run test:realistic (installed Chrome or CHROME_PATH). SHOTS=<folder> saves screenshots.
 import { strict as assert } from 'node:assert';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { metresPerDegree } from '../../src/core/geo.ts';
 import { chromium, deadline, serveEditor, stepTimeout, type Page } from './guard.ts';
 
-deadline(240000);
+deadline(420000);
 stepTimeout(60000);                             // software-rendered AO frames are slow
 const HOUSE = `house: Real # kept
 site: {latitude: 59.3, longitude: 18.1}
@@ -39,7 +42,14 @@ await Bun.write(join(folder, 'house.yaml'), HOUSE);
 // a second house: a bright lamp in the garden, 1 m west of the wall (#673)
 const garden = await mkdtemp(join(tmpdir(), 'realistic-garden-'));
 await Bun.write(join(garden, 'house.yaml'), HOUSE.replace('    lamps:\n', '    lamps:\n      - {entity: light.garden, kind: bollard, points: [[-1, 3]], watts: 60}\n'));
-const server = serveEditor(() => new Map([['real', folder], ['garden', garden]]));
+// a third: placed on the map, with a neighbour, a lawn and a paved path
+const around = await mkdtemp(join(tmpdir(), 'realistic-around-'));
+await Bun.write(join(around, 'house.yaml'), HOUSE.replace('site: {latitude: 59.3, longitude: 18.1}',
+  'site: {geo: {lat: 59.3, lon: 18.1}, context: n.geojson, ground: lawn, plot: [-6, -6, 14, 12], outdoor: [{type: paving, rect: [-6, -5, 14, -3], material: asphalt}]}'));
+const k = metresPerDegree(59.3);
+const ring = [[20, 0], [28, 0], [28, 7], [20, 7], [20, 0]].map(([x, y]) => [18.1 + x! / k.lon, 59.3 + y! / k.lat]);
+await Bun.write(join(around, 'n.geojson'), JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { height: 6 }, geometry: { type: 'Polygon', coordinates: [ring] } }] }));
+const server = serveEditor(() => new Map([['real', folder], ['garden', garden], ['around', around]]));
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
 const errors: string[] = [];
 
@@ -426,6 +436,120 @@ try {
   await still(g);
   assert(await colourOn(g, floorIn) > unlit.in + 8, `unbounded, it reaches indoors: ${unlit.in} -> ${await colourOn(g, floorIn)}`);
   await g.close();
+  // --- outdoors: weather, seasons, the map and the neighbours
+  const context = await browser.newContext({ viewport: { width: 1100, height: 760 }, reducedMotion: 'reduce' });
+  const asked: string[] = [];
+  const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNMX+VxBgADGgF6wUnEZAAAAABJRU5ErkJggg==', 'base64');
+  await context.route(/tiles\.test|openstreetmap|arcgisonline/, (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: tile });
+  });
+  await context.addInitScript(() => {
+    localStorage.setItem('home-studio:map-source', 'custom');
+    localStorage.setItem('home-studio:map-tiles', 'http://tiles.test/{z}/{x}/{y}.png');
+  });
+  const o = await context.newPage();
+  o.on('pageerror', (e) => errors.push(e.message));
+  o.on('console', (m) => { if (/THREE\.WebGLProgram|shader error/i.test(m.text())) errors.push(m.text()); });
+  await o.goto(server.url + '?example=around&view=floor');
+  await o.waitForFunction(() => (window as any).studio?.ed.ready && (window as any).studio.ed.lastBuild);
+  const house = await file(o);
+  await switchTo(o, true);
+  await setTime(o, 12 * 60); await still(o);
+  const kept = () => o.evaluate(() => (window as any).studio.realistic.outside.held() as { covers: number; map: boolean; neighbours: number; precip: boolean });
+  const scene = () => o.evaluate(() => {
+    const { vp } = (window as any).studio;
+    let patched = 0, outside = 0;
+    vp.model.traverse((x: any) => { for (const m of [x.material ?? []].flat()) if (/^(cover|puddle|leaf)/.test(m.customProgramCacheKey())) patched++; });
+    vp.root.traverse((x: any) => { if (x.name === 'Outside') outside++; });
+    const box = vp.modelBox();
+    return { patched, outside, box: [...box.min.toArray(), ...box.max.toArray()] };
+  });
+  const dry = await picture(o), box = (await scene()).box;
+  await o.waitForFunction(() => (window as any).studio.realistic.outside.held().neighbours > 0);
+  assert.equal(asked.length, 0, 'no tile without a yes');
+  assert.equal((await kept()).covers, 0, 'a clear sky covers nothing');
+  const looks: number[][] = [];
+  for (const weather of ['rain', 'snow']) {
+    await o.selectOption('[data-real=weather]', weather);
+    await still(o);
+    looks.push(await picture(o));
+    assert((await kept()).covers > 0 && (await kept()).precip, `${weather}: surfaces covered and something falling`);
+    assert.equal((await scene()).patched, 0, 'the model keeps its own materials between frames');
+    if (process.env.SHOTS) await o.screenshot({ path: join(process.env.SHOTS, `around-${weather}.png`) });
+  }
+  assert(difference(dry, looks[0]!) > 3 && difference(looks[0]!, looks[1]!) > 3, `rain and snow look different: ${difference(dry, looks[0]!)}, ${difference(looks[0]!, looks[1]!)}`);
+  assert(brightness(looks[1]!) > brightness(looks[0]!) + 5, 'snow lies white');
+  assert.deepEqual((await scene()).box, box, 'weather changes no bounds');
+  assert.equal(await o.evaluate(() => (window as any).studio.realistic.outside.stats.falls), 0, 'nothing moves with reduced motion');
+
+  // the map: the note first, and no tile when it is turned down
+  await o.click('[data-real=surroundings] summary');
+  assert.equal(await o.locator('#realistic-bar [data-surround=christmas]').count(), 0);
+  await o.click('#realistic-bar [data-surround=map]');
+  await o.click('dialog.map-note button[value=no]');
+  await still(o);
+  assert.equal(asked.length, 0, 'no tile after a no');
+  await o.click('#realistic-bar [data-surround=map]');
+  await o.click('[data-surround=agree]');
+  await o.waitForFunction(() => (window as any).studio.realistic.outside.held().map);
+  await still(o);
+  assert(asked.length > 0 && asked.every((u) => u.startsWith('http://tiles.test/')), 'tiles from the address chosen');
+  assert.equal(await o.evaluate(() => localStorage.getItem('home-studio:map')), 'on', 'the same setting as Render\'s');
+  assert.equal(await o.locator('.realistic-credit').count(), 1);
+  await o.click('#realistic-bar [data-surround=neighbours]');
+  await still(o);
+  assert.equal(await o.evaluate(() => (window as any).studio.realistic.outside.world.getObjectByName('Neighbours').visible), false);
+  await o.click('#realistic-bar [data-surround=neighbours]');
+
+  // edits with everything on: the same file, nothing doubled
+  await o.click('[data-real=surroundings] > summary');        // folded again: it lies over the clicks
+  const ids = (text: string) => text.replace(/\bw-\w+/g, 'w');     // a new wall's id is made up each time
+  assert.equal(ids(await edits(o)), ids(off.replace('site: {latitude: 59.3, longitude: 18.1}', house.split('\n')[1]!)), 'the same edits give the same file in the snow');
+  const hung = await o.evaluate(() => (window as any).studio.realistic.outside.world.children.map((c: any) => c.name || c.type).sort());
+  assert.deepEqual(hung, ['LineSegments', 'Map', 'Neighbours', 'Points'], 'one of each after rebuilds');
+  await o.evaluate(() => { const { ed } = (window as any).studio; while (ed.dirty) ed.undo(); });
+  await o.waitForFunction(() => (window as any).studio.ed.ready);
+  assert.equal(await file(o), house, 'nothing written to the house');
+
+  // a season: Render's date, a clear sky, the weather waits
+  await o.selectOption('[data-real=season]', 'winter');
+  await still(o);
+  assert.match(await o.inputValue('[data-real=date]'), /-01-15$/);
+  assert(await o.locator('[data-real=weather]').isDisabled());
+  assert(!(await kept()).precip && (await kept()).covers > 0, 'snow lies, nothing falls');
+  await o.selectOption('[data-real=season]', 'off');
+  assert.equal(await o.inputValue('[data-real=weather]'), 'snow', 'the weather is back');
+
+  // the plan shows none of it; off frees all of it
+  await o.click('#views [data-view="plan"]');
+  await still(o);
+  assert(await o.locator('.realistic-credit').isHidden());
+  assert.equal((await scene()).patched, 0);
+  await o.click('#views [data-view="floor"]');
+  await still(o);
+  await switchTo(o, false);
+  assert.deepEqual(await kept(), { covers: 0, map: false, neighbours: 0, precip: false });
+  assert.equal((await scene()).outside, 0);
+  assert.equal(await o.locator('.realistic-credit').count(), 0);
+  await context.close();
+
+  // falling: for a while after the view is turned or the weather chosen, then it hangs still
+  const f = await browser.newPage({ viewport: { width: 1100, height: 760 } });
+  f.on('pageerror', (e) => errors.push(e.message));
+  await f.goto(server.url + '?example=real&view=floor');
+  await f.waitForFunction(() => (window as any).studio?.ed.ready && (window as any).studio.ed.lastBuild);
+  await switchTo(f, true);
+  await f.selectOption('[data-real=weather]', 'rain');
+  const falls = () => f.evaluate(() => (window as any).studio.realistic.outside.stats.falls as number);
+  await f.waitForFunction(() => (window as any).studio.realistic.outside.stats.falls >= 2);
+  await f.waitForTimeout(5000);
+  await still(f);
+  const stopped = await falls();
+  await f.waitForTimeout(800);
+  assert.equal(await falls(), stopped, 'an idle view draws nothing');
+  await f.selectOption('[data-real=weather]', 'clear');
+  await f.close();
   assert.deepEqual(errors, []);
   console.log('realistic: ok');
 } finally {
@@ -433,4 +557,5 @@ try {
   server.stop();
   await rm(folder, { recursive: true, force: true });
   await rm(garden, { recursive: true, force: true });
+  await rm(around, { recursive: true, force: true });
 }

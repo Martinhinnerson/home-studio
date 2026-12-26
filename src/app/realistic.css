@@ -14,8 +14,22 @@
 #realistic-bar button[hidden] { display: none; }
 #realistic-bar { max-height: calc(100% - 140px); overflow-y: auto; }
 #realistic-bar > * { flex: none; }
-#realistic-bar .weather { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+#realistic-bar .weather { display: flex; gap: 6px; margin-top: 4px; }
+#realistic-bar .weather select { flex: 1; min-width: 0; }
 #realistic-bar select { font: inherit; color: inherit; background: transparent; border: 1px solid var(--muted); border-radius: 6px; padding: 1px 4px; }
+#realistic-bar select:disabled { opacity: 0.6; }
+#realistic-bar .note { margin: 2px 0 0; font-size: 11px; white-space: normal; }
+#realistic-bar .note[hidden] { display: none; }
+/* Render's "Surroundings" (render-map.ts), folded away */
+#realistic-bar .surroundings { margin: 0; padding: 0; border: 0; }
+#realistic-bar .surroundings h5 { display: none; }
+#realistic-bar .surroundings .muted { white-space: normal; }
+#realistic-bar .surroundings summary { margin-top: 4px; }
+#realistic-bar .surroundings button.link { color: var(--link); text-decoration: underline; white-space: normal; text-align: left; padding: 0; }
+#realistic-bar .surroundings input[type=url], #realistic-bar .surroundings input[type=text], #realistic-bar .surroundings input[type=password] { font: inherit; }
+/* the map's credit, clear of the view's own buttons */
+.render-map-credit.realistic-credit { bottom: 6px; }
+.rendering .realistic-credit { display: none; }
 /* direct sun by window: it scrolls inside itself, so the panel stays small */
 #realistic-bar summary { cursor: pointer; margin-top: 6px; }
 #realistic-bar .sun-windows { max-height: min(220px, 26vh); overflow-y: auto; overscroll-behavior: contain; }

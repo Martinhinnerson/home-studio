@@ -112,7 +112,7 @@ import { installPaletteDrop } from './palette-import.ts';
 import { mountAgentPanel } from './agent-panel.ts';
 import { mountFirstRoomCard } from './room-dialog.ts';
 import { mountLesson } from './lesson.ts';
-import { isRoofLevel, roofLevelIndex } from '../core/roof-level.ts';
+import { isRoofLevel, roofLevelIndex, roofIndexOfSrc } from '../core/roof-level.ts';
 import { roofOutlinesSvg, roofPlanSvg, roofShapes } from './plan-roof.ts';
 import { toOwn, toSite } from '../core/frame.ts';
 import { mountNorthNeedle } from './north-needle.ts';
@@ -122,8 +122,9 @@ import { dismissFileProblem, houseProblem, showFileProblem } from './file-proble
 import { mountDraftOffer } from './draft-offer.ts';
 import { mountRecent } from './recent-ui.ts';
 import { mountFloorChip } from './floor-chip.ts';
-import { type Shown, buildingAt, floorGroups, groundFloor, keptFloor, manyBuildings, shownFloor, stepLevel } from './building-floors.ts';
-import { buildingName, roofBox, roofUnderlay } from './building-view.ts';
+import { type Building, type Shown, buildingAt, floorGroups, groundFloor, keptFloor, manyBuildings, shownFloor, stepLevel } from './building-floors.ts';
+import { docHouse, roofOfSelection } from './tool-roof.ts';
+import { buildingName, roofBox, roofBuildings, roofUnderlay } from './building-view.ts';
 import { rememberRecent, repicture } from './recent.ts';
 import { mountDrafts, mountMissing } from './recovery-ui.ts';
 import { pictureUrl, planThumb } from './home-logic.ts';
@@ -359,11 +360,11 @@ function showRooms(): void {
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
   $('#site').hidden = vp.mode !== 'floor' || vp.site || vp.roof;
   const shown = ed.drawnHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
-  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { rank: true, contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor) : underlay.markup() + planDrawing(floor, false, itemTint(shown)) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown, floor.frame) : '') : '');
+  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { rank: true, contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor, (i) => vp.otherRoof(i)) : underlay.markup() + planDrawing(floor, false, itemTint(shown)) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown, floor.frame) : '') : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   if (vp.roof) {
-    for (const s of shown ? roofShapes(shown) : []) ed.overlay.label('room:' + s.i, s.roof.name, [...toOwn(vp.placedAs, toSite(s.frame, [(s.outline[0] + s.outline[2]) / 2, (s.outline[1] + s.outline[3]) / 2])), vp.floorZ()]);
+    for (const s of shown ? roofShapes(shown) : []) if (!vp.otherRoof(roofIndexOfSrc(s.roof.src) ?? s.i)) ed.overlay.label('room:' + s.i, s.roof.name, [...toOwn(vp.placedAs, toSite(s.frame, [(s.outline[0] + s.outline[2]) / 2, (s.outline[1] + s.outline[3]) / 2])), vp.floorZ()]);
     return;
   }
   const rooms = floor?.rooms ?? [], tags: RoomTag[] = [];
@@ -477,7 +478,7 @@ const onScreen = () => (ed.alternative ? ed.drawnHouse : ed.house);
 function fitView(): void {
   const house = onScreen();
   if (!vp.site || !house) {
-    const image = underlay.shownOutline;             // a shown plan image is part of what Fit frames (#377)
+    const image = vp.roof ? null : underlay.shownOutline; // a shown plan image is part of what Fit frames (#377)
     if (!image) return vp.frame();
     const box = vp.modelBox(true);
     for (const [x, y] of image) box.expandByPoint(new THREE.Vector3(x, y, vp.floorZ()));
@@ -492,7 +493,7 @@ function fitView(): void {
 type Camera = ReturnType<typeof vp.keepCamera>;
 let floorCamera: Camera | null = null, siteCamera: Camera | null = null;
 const siteSeen = new Set<ViewMode>();
-function forgetSiteCamera(): void { floorCamera = siteCamera = null; siteSeen.clear(); }
+function forgetSiteCamera(): void { floorCamera = siteCamera = null; siteSeen.clear(); inView = undefined; }
 /** Fit the plot if this view mode has not been shown at the Site level yet. */
 function fitSiteOnce(): void {
   if (!vp.site || siteSeen.has(vp.mode)) return;
@@ -501,6 +502,7 @@ function fitSiteOnce(): void {
 }
 function setSite(): void {
   if (vp.site || !ed.doc) return;
+  leaving();
   exitRoom(ed);
   cancelPointer();
   vp.setRoof(false);
@@ -528,7 +530,7 @@ function setTool(name: string): void {
   const next = tools[name];
   if (!next || !toolAtLevel(name)) return;
   if (name !== 'select' && ed.lookOnly()) return;             // an alternative is only looked at (#388)
-  if (vp.roof && !ROOF_TOOLS.includes(name)) setFloor(vp.floor);   // it needs a floor: the top one, under the roof
+  if (vp.roof && !ROOF_TOOLS.includes(name)) setFloor(underRoof());   // it needs a floor: the top one, under the roof
   cancelPointer();
   revealedLayer = '';
   if (name === 'dimension') {
@@ -621,7 +623,7 @@ function clipboardKey(k: string): boolean {
     return true;
   }
   if (!clip) return false;
-  if (vp.roof) setFloor(vp.floor);
+  if (vp.roof) setFloor(underRoof());
   if (pasteClip(ed, clip, pasteTo(hovered)) && tool.name !== 'select') setTool('select');
   return true;
 }
@@ -768,6 +770,11 @@ function fitSelection(): boolean {
 }
 
 function setFloor(i: number): void {
+  leaving();
+  showFloor(i);
+  arrived();
+}
+function showFloor(i: number): void {
   if (i < 0 || i >= vp.floors.length) return;
   exitRoom(ed);
   cancelPointer();
@@ -802,37 +809,68 @@ function setFloor(i: number): void {
 }
 
 // a double click on a building in the site plan or the 3D site view opens it (#598)
-ed.openBuilding = (b) => openLevel(b, () => setFloor(groundFloor(vp.floors, b, ed.house?.site.grade)));
+ed.openBuilding = (b) => openFromSite(() => setFloor(groundFloor(vp.floors, b, ed.house?.site.grade)));
 
 /** The building on screen (#598); undefined at the Site level, which all of them share. */
 const shownBuilding = () => (vp.site ? undefined : vp.roof ? vp.roofBuilding : buildingAt(vp.floors, vp.floor));
 
-/** A floor or the roof picked in the list, or a building clicked on the site: another building comes into view. */
-function openLevel(building: string | null, open: () => void, frame = () => vp.frame()): void {
-  const from = shownBuilding();
-  open();
-  if (!manyBuildings(vp.floors) || from === building) return;
-  vp.forgetOtherViews();
-  frame();
+// The building the floor and roof views' cameras are on (#738). However another one is reached (list, keys,
+// search, undo), the view shown frames it, and the other one (3D or plan) does when it is next shown.
+let inView: Building | undefined;
+function leaving(): void { if (!vp.site) inView = shownBuilding(); }
+function frameAnew(): void { vp.forgetOtherViews(); vp.frame(); }
+function arrived(): void {
+  const to = shownBuilding();
+  if (to === undefined) return;
+  if (inView !== undefined && to !== inView && manyBuildings(vp.floors)) frameAnew();
+  inView = to;
 }
+// at the roof level of one building among several, "the whole floor" is that building's roofs, not the house's
+vp.roofFocus = () => { const house = onScreen(); return house && manyBuildings(vp.floors) ? roofBox(house, vp.roofBuilding) : undefined; };
+
+/** A building opened from the site is framed even when it was the last one looked at. */
+function openFromSite(open: () => void): void {
+  const fromSite = vp.site;
+  open();
+  if (fromSite && manyBuildings(vp.floors)) frameAnew();
+}
+
+/** The floor under the roofs on screen: a detached building's own top one. */
+const underRoof = (): number => (vp.roofBuilding ? floorGroups(vp.floors).find((g) => g.building === vp.roofBuilding)?.floors[0] : undefined) ?? vp.floor;
+
+/** At the roof level: to another building's roofs. */
+function turnRoofs(building: Building): void {
+  vp.roofBuilding = building;
+  vp.updateVisibility();
+  showRooms();
+  renderFloors();
+  tool.deactivate();
+  tool.activate();
+  panel.render();
+  arrived();
+}
+// a roof chosen by name (the lists, search) on another building: its roof level, not this one's with that roof
+ed.on((what) => {
+  const at = what === 'selection' && vp.roof ? roofOfSelection(ed.selection) : null, house = at && docHouse(ed);
+  const of = house ? roofBuildings(house)?.get(at!.i) : undefined;
+  if (of === undefined || of === vp.roofBuilding) return;
+  leaving();
+  turnRoofs(of);
+  ed.drawSelection();
+});
 
 /** The roof level (#423), the floor list's entry over the top floor: the floor under it stays the viewed one.
  *  It is one level for the whole house; `building` is the one it was opened from, framed and listed first (#598). */
 function setRoof(building = vp.roof ? vp.roofBuilding : buildingAt(vp.floors, vp.floor)): void {
   const house = onScreen(), i = vp.floors.findIndex((f) => f.id === house?.roofLevel?.on);
   if (i < 0 || (vp.roof && vp.roofBuilding === building)) return;
-  const frameRoofs = () => { if (house && manyBuildings(vp.floors)) vp.frame(roofBox(house, building)); };
+  leaving();
   if (vp.roof) {                                            // from one building's roofs to another's
-    vp.roofBuilding = building;
-    vp.updateVisibility();
-    showRooms();
-    renderFloors();
     ed.select(null);
-    panel.render();
-    return frameRoofs();
+    return turnRoofs(building);
   }
   const keep = ROOF_TOOLS.includes(tool.name) ? tool.name : 'select';
-  setFloor(i);
+  showFloor(i);
   tool.deactivate();
   vp.roofBuilding = building;
   vp.setRoof(true);
@@ -844,7 +882,8 @@ function setRoof(building = vp.roof ? vp.roofBuilding : buildingAt(vp.floors, vp
   renderFloors();
   ed.select(null);
   panel.render();
-  frameRoofs();
+  inView = building;
+  if (manyBuildings(vp.floors)) frameAnew();
 }
 /** A floor by its place in the file (the roof level is the last one there, not one of the viewport's). */
 const goToFloor = (i: number): void => (i === roofLevelIndex(ed.raw) ? setRoof() : setFloor(i));
@@ -887,12 +926,12 @@ function renderFloors(): void {
       const label = level && level.name !== 'Roof' ? level.name : t('Roof');
       const b = h('button', { 'data-roof': '', title: t('The roofs, seen from above') }, label) as HTMLButtonElement;
       add(press(b, `roof ${g.building ?? ''}`, vp.roof && (!many || vp.roofBuilding === g.building),
-        () => openLevel(g.building, () => setRoof(g.building), () => {})), label);      // setRoof frames its own roofs
+        () => setRoof(g.building)), label);
     }
     for (const i of g.floors) {
       const f = vp.floors[i];
       const b = h('button', { title: saidIn(t('{id} · z {z} m · floor up, down: PageUp, PageDown', { id: f.id, z: f.z }), [[f.z, f.z]]) }, f.name) as HTMLButtonElement;
-      add(press(b, `floor ${f.id}`, i === vp.floor && !vp.site && !vp.roof, () => openLevel(g.building, () => setFloor(i))), f.name);
+      add(press(b, `floor ${f.id}`, i === vp.floor && !vp.site && !vp.roof, () => openFromSite(() => setFloor(i))), f.name);
     }
   }
   // The Site level sits at the bottom: the whole house and the garden.
@@ -908,18 +947,20 @@ let shown: (Shown & { source: unknown }) | null = null;
 function keepShownFloor(): void {
   if (!shown || shown.source !== ed.source || vp.site || vp.roof || !vp.floors.length) return;
   if (!manyBuildings(vp.floors) && !shown.building) return;
-  const i = keptFloor(vp.floors, shown, vp.floor);
-  if (i === vp.floor) return;
-  vp.changeFloor(i);
+  const i = keptFloor(vp.floors, shown, vp.floor), moved = vp.floors[i]?.id !== shown.id;
+  if (i !== vp.floor) vp.changeFloor(i);
+  else if (!moved) return;
+  if (moved) { inView = shown.building; arrived(); }
   showDims();
   ed.drawSelection();
   panel.render();
 }
 
-/** 'site', 'roof' or a floor's id (#339, #347). */
+/** 'site', 'roof' (or 'roof:<building>') or a floor's id (#339, #347). */
 function goToLevel(level: string): void {
   if (level === 'site') return setSite();
   if (level === 'roof') return setRoof();
+  if (level.startsWith('roof:')) return setRoof(level.slice(5) || null);
   const i = vp.floors.findIndex((f) => f.id === level);
   if (i >= 0 && (vp.site || vp.roof || i !== vp.floor)) setFloor(i);
 }
@@ -1886,7 +1927,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) void 
 window.addEventListener('beforeunload', (e) => { if (ed.dirty) e.preventDefault(); });
 
 initViews({ ed, vp, setView, setFloor, setSite });
-const historyFlash = new HistoryFlash(ed, { goTo: goToLevel, frame: (box) => vp.frame(box) });     // #339
+const historyFlash = new HistoryFlash(ed, { goTo: goToLevel, frame: (box) => vp.frame(box),     // #339
+  roofElsewhere: (src) => {
+    const house = docHouse(ed), i = roofIndexOfSrc(src), of = house && i !== null ? roofBuildings(house)?.get(i) : undefined;
+    return of === undefined || (vp.roof && of === vp.roofBuilding) ? undefined : `roof:${of ?? ''}`;
+  } });
 mountNorthNeedle(ed);          // #603
 const cameraBack = mountCameraBack(ed, $<HTMLButtonElement>('#camera-back'), $<HTMLButtonElement>('#camera-forward'),     // #347
   { setView, goTo: goToLevel, rendering: () => render.active });

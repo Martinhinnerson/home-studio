@@ -166,7 +166,8 @@ export class Companion {
   private place(): void {
     const vp = this.ed.vp;
     if (!vp.model.children.length || !vp.floors.length) return;
-    const level = `${vp.site ? 'site' : vp.roof ? 'roof' : 'floor'}|${frameKey({ frame: vp.placedAs })}`, room = this.ed.states.room?.src ?? '';
+    const building = vp.site ? '' : (vp.roof ? vp.roofBuilding : vp.floors[vp.floor]?.building) ?? '';
+    const level = `${vp.site ? 'site' : vp.roof ? 'roof' : 'floor'}|${building}|${frameKey({ frame: vp.placedAs })}`, room = this.ed.states.room?.src ?? '';
     const z = vp.floorZ();
     if (this.framed !== this.ed.session || level !== this.level || room !== this.room) {
       this.framed = this.ed.session;
@@ -259,7 +260,8 @@ export class Companion {
       const info = shown ? pickInfo(h.object) : null;
       if (!info) continue;
       const x = info.extras, f = vp.floors.find((q) => q.id === floorOf(info.obj));
-      if ((vp.site || vp.roof) && f && frameKey(f) !== frameKey({ frame: vp.placedAs })) continue;   // taken from its own floors (#603)
+      const roof = vp.roof && vp.roofBuildings ? roofIndexOfSrc(String(x.src ?? '')) : null;
+      if (roof !== null ? vp.otherRoof(roof) : (vp.site || vp.roof) && f && frameKey(f) !== frameKey({ frame: vp.placedAs })) continue;   // taken from its own floors (#603)
       if (vp.placedAs && (x.role === 'ground_item' || x.role === 'deck')) continue;
       if (vp.roof && roofIndexOfSrc(String(x.src ?? '')) === null) continue;
       if (!vp.site && !vp.roof && x.role !== 'ground_item' && x.role !== 'deck' && floorOf(info.obj) !== fid) continue;

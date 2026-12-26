@@ -1,0 +1,37 @@
+# Made-up plot (#738): a house with a gable roof and a shed turned 30 degrees with a hip roof of its own.
+# test/browser/roof-view.ts also opens it without the `buildings:` entry, the shed square to the house.
+house: Yard
+site:
+  plot: [-20, -20, 40, 25]
+buildings:
+  - {name: Shed, at: [-4, -10], rot: 30}
+floors:
+  - id: main
+    name: Main floor
+    z: 0
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true}
+      - {from: [8, 0], to: [8, 6], outer: true}
+      - {from: [8, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms:
+      - {key: hall, rects: [[0.15, 0.15, 7.85, 5.85]]}
+    furniture:
+      - {id: table, type: table, at: [2, 2]}
+  - id: shed
+    name: Shed floor
+    building: Shed
+    z: 0
+    height: 2.4
+    walls:
+      - {from: [20, 0], to: [24, 0], outer: true}
+      - {from: [24, 0], to: [24, 4], outer: true}
+      - {from: [24, 4], to: [20, 4], outer: true}
+      - {from: [20, 4], to: [20, 0], outer: true}
+    rooms:
+      - {key: store, rects: [[20.15, 0.15, 23.85, 3.85]]}
+  - id: roof
+    kind: roof
+    roofs:
+      - {name: House roof, floor: main, type: gable, pitch: 35, chimney: {at: [6, 3], size: [0.5, 0.6]}}
+      - {name: Shed roof, floor: shed, type: hip, pitch: 30, overhang: 0.3}

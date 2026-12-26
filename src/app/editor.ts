@@ -853,7 +853,7 @@ export class Editor {
     const p = this.vp.floorPoint(ev);
     if (!p) return null;
     if (this.vp.roof) {                  // the roof plan: only roofs and what is on them (plan-roof.ts)
-      const src = roofPick(this.shownHouse!, [p[0], p[1]], this.vp.placedAs);
+      const src = roofPick(this.shownHouse!, [p[0], p[1]], this.vp.placedAs, (i) => this.vp.otherRoof(i));
       return src ? { layer: 'items', src, d: 0, p } : null;
     }
     // the Site level: the garden's features and things (site-pick.ts), as items

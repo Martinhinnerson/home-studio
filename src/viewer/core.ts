@@ -155,7 +155,9 @@ import { FLOOR_PATTERNS, patternName, patternTexture, recolor } from './floor-pa
 import { autoQuality, GFX_KEY, GFX_RES, gfxPrefs, QUALITY_KEY } from './graphics-prefs.ts';
 import './light-chunks.ts';
 import { houseOutline, houseRects, siteFrom } from './site.ts';
-import { addGlow, AUTUMN, COVER_GLOW, FAR, GLOW, glowUniforms, patchBark, patchCover, patchFar, patchGlass, WINTER, YARD } from './surface-shaders.ts';
+import { addGlow, COVER_GLOW, FAR, GLOW, glowUniforms, patchBark, patchCover, patchFar, patchGlass, YARD } from './surface-shaders.ts';
+import { COVER_KINDS, coverColours, coversOutdoors, coverUniforms, freezeWater, isWater, paintCover, sheds, waterOf } from './cover.ts';
+import { fallRain, fallSnow, precipObjects, RAIN_COLOUR } from './precip.ts';
 import { CAP, CUT, cutAmount, cutFrame, cutUniforms, patchCutaway } from './cutaway.ts';
 import { dropInnerFloorFaces } from './floor-faces.ts';
 import { buildingPlace, frameMatrix, ownBox, ownXZ } from './building-place.ts';
@@ -184,7 +186,6 @@ const BUILDUP_GAP = 0.35;      // how far apart a build-up's layers float when l
 const BUILDUP_BASE = 1.5;      // and how high the lowest floats over the floor: above the cut walls
 
 const TO_MS = { 'km/h': 1 / 3.6, 'm/s': 1, 'mph': 0.447, 'kn': 0.514, 'ft/s': 0.305 };
-const DROP_TOP = 18;
 const SIM_GROUND = 'sensor.house3d_simulated_ground';  // stands in for the ground-cover sensor while simulating without one
 
 // Temperature overlay: a diverging scale, blue (cold) - grey (the comfortable middle) - red (warm),
@@ -2657,19 +2658,8 @@ export class HouseCore {
       const g = this._site.ground(x, z);
       this._drops.push({ x, z, phase: rnd(), house, roof, g, lift: g - this._site.grade });
     }
-    const rainGeo = new THREE.BufferGeometry();
-    rainGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3));
-    this._rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xb4cbe0, transparent: true, opacity: 0.6, depthWrite: false }));
-    const snowGeo = new THREE.BufferGeometry();
-    snowGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    const dot = document.createElement('canvas');
-    dot.width = dot.height = 32;
-    const g = dot.getContext('2d'), grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-    grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.5, 'rgba(255,255,255,0.8)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grad; g.fillRect(0, 0, 32, 32);
-    this._snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ size: 0.3, map: new THREE.CanvasTexture(dot), transparent: true,
-                                                                     depthWrite: false, color: 0xffffff }));
-    for (const o of [this._rain, this._snow]) { o.frustumCulled = false; o.visible = false; this._scene.add(o); }
+    ({ rain: this._rain, snow: this._snow } = precipObjects(n));
+    this._scene.add(this._rain, this._snow);
     this._setupSmoke(this._snow.material.map);
     // falling leaves on a windy autumn day: small orange and brown flakes that flutter down and drift
     if (this._config.leaves !== false) {
@@ -2735,13 +2725,7 @@ export class HouseCore {
       }
     }
     // Ground cover: snow and frost whiten the lawn, trees, roofs and paving; wet paving and
-    // roofs go darker and shinier
-    const KINDS = { 'Ground': 'grass', 'Grass': 'grass', 'Leaves': 'leaf', 'Leaves light': 'leaf', 'Hedge': 'leaf', 'Conifer': 'leaf', 'Roof tiles': 'roof', 'Roof metal': 'roof',
-                    'Lawn': 'grass', 'Standing seam': 'roof', 'Slabs': 'paved', 'Stone': 'paved',
-                    'Decking': 'paved', 'Decking grey': 'paved', 'Gravel': 'paved', 'Pavers': 'paved', 'Pavers herringbone': 'paved', 'Concrete': 'paved', 'Asphalt': 'paved', 'Concrete steps': 'paved', 'Steps': 'paved',
-                    // older Swedish names
-                    'Gräs': 'grass', 'Mark': 'grass', 'Löv': 'leaf', 'Löv ljus': 'leaf', 'Häck': 'leaf', 'Takpannor': 'roof', 'Plåt svart': 'roof',
-                    'Trall': 'paved', 'Trall grå': 'paved', 'Grus': 'paved', 'Marksten': 'paved', 'Marksten fiskben': 'paved', 'Betong': 'paved', 'Asfalt': 'paved', 'Betongtrappa': 'paved', 'Trappsteg': 'paved' };
+    // roofs go darker and shinier (which surfaces, and how: cover.ts)
     this._groundMats = [];
     // snow settles on the car's bonnet and roof too: its body gets copies of its materials (they may be
     // shared with things indoors), marked as cover. Not the glass, tyres, lights or trim.
@@ -2759,7 +2743,6 @@ export class HouseCore {
     {
       const fp = this._site.footprint, copies = new Map(), box = new THREE.Box3(), c = new THREE.Vector3();
       const ground = new Set(this._ground.map((g) => g.mesh));
-      const SKIP = /(glass|glas|ruta|water|vatten|lamp|light|glöd|glow|strålk|bulb|trunk|stam|bark)/i;   // (bark has a shader of its own)
       this._model.updateMatrixWorld(true);
       this._model.traverse((o) => {
         if (!o.isMesh || Array.isArray(o.material) || ground.has(o) || (this._car && this._car.node && o.parent && this._isUnder(o, this._car.node))) return;
@@ -2767,8 +2750,7 @@ export class HouseCore {
         // their animations hold on to their materials
         for (let q = o; q; q = q.parent) if (q.userData && (q.userData.entity_id || q.userData.ownMat || q.userData.upper)) return;
         const m = o.material;
-        if (!m || !m.isMeshStandardMaterial || m.transparent || (m.userData && m.userData.cover) || KINDS[m.name] || SKIP.test(m.name || '') || SKIP.test(o.name || '')) return;
-        if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.05) return;
+        if (!m || !coversOutdoors(m, o.name)) return;
         // already patched (glass, bark ...): a copy would lose the patch (clone() doesn't carry onBeforeCompile)
         if (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return;
         box.setFromObject(o).getCenter(c);
@@ -2787,19 +2769,12 @@ export class HouseCore {
           barks.add(m);
           patchBark(m, /^(Birch|Björk)/.test(m.name));
         }
-        const kind = (m.userData && m.userData.cover) || KINDS[m.name];
+        const kind = (m.userData && m.userData.cover) || COVER_KINDS[m.name];
         if (kind && !this._groundMats.some((x) => x.m === m)) {
-          const u = { amt: { value: 0 }, color: { value: new THREE.Color(1, 1, 1) }, grain: { value: 0 } };
-          if (kind === 'paved' && !/(Deck|Trall|Step|trapp)/i.test(m.name) && m.isMeshStandardMaterial && this._glassSky)   // no puddles on decks and steps
-            Object.assign(u, { wet: { value: 0 }, sky: this._glassSky, rain: (this._rainU ||= { value: new THREE.Vector2() }) });
-          const leaf = kind === 'leaf' && !this._low && this._config.leaves !== false;
-          const sheds = /^(Leaves|Löv)/.test(m.name);
-          if (leaf) u.season = sheds ? this._seasonU : { value: new THREE.Vector3() };   // hedges and conifers stay green
-          if (leaf) u.sway = this._swayU;
-          if (kind === 'grass' && this._config.leaves !== false) u.litter = this._seasonU;   // fallen leaves in autumn
-          if (sheds) u.bare = this._seasonU;           // a simulated winter thins them (#326)
+          const { u, leaf } = coverUniforms(m, kind, { sky: this._glassSky, rain: () => (this._rainU ||= { value: new THREE.Vector2() }),
+            season: this._seasonU, sway: this._swayU, leaves: this._config.leaves !== false, detail: !this._low });
           patchCover(m, u, leaf);
-          this._groundMats.push({ m, u, kind, base: m.color.clone(), rough: m.roughness ?? null, sheds: sheds && !leaf });
+          this._groundMats.push({ m, u, kind, base: m.color.clone(), rough: m.roughness ?? null, sheds: sheds(m.name) && !leaf });
         }
         if (/^(Leaves|Löv)/.test(m.name) && !(this._leafMeshes ||= []).includes(o)) this._leafMeshes.push(o);
       }
@@ -3205,7 +3180,7 @@ export class HouseCore {
     const pink = new THREE.Color(1, 0.72, 0.62);    // clouds lit from below by a low sun
     for (const cl of this._clouds || []) cl.userData.mat.color.setScalar(1 - 0.25 * c).multiplyScalar(0.35 + 0.65 * day).lerp(pink, 0.7 * gold);
     // rain and snowflakes are lit like everything else: faint after dark (they were as bright as by day)
-    if (this._rain) this._rain.material.color.setHex(0xb4cbe0).multiplyScalar(0.22 + 0.78 * day);
+    if (this._rain) this._rain.material.color.setHex(RAIN_COLOUR).multiplyScalar(0.22 + 0.78 * day);
     if (this._snow && this._snow.material.color) this._snow.material.color.setHex(this._snowHex ?? (this._snowHex = this._snow.material.color.getHex())).multiplyScalar(0.35 + 0.65 * day);
     w.gDirty = true;                                  // the snow's glow follows daylight
     this._shadowDirty = true;
@@ -3215,47 +3190,25 @@ export class HouseCore {
     const { snow, frost, wet } = this._wx.g, day = this._day ?? 1;
     this._snowman(snow);
     // snow: white patches that close up as it deepens; frost: a fine pale grain
-    const SNOW = new THREE.Color(0.94, 0.96, 0.98), RIME = new THREE.Color(0.86, 0.9, 0.92);
     // after dark the snow is moonlit, not glaring: the night light is set so that dark grass still shows,
     // and snow, three times as light, stood out white as by day
-    const dusk = 1 - day;
+    const dusk = 1 - day, colours = coverColours(day);
     COVER_GLOW.value = 0.25 * dusk;                   // as light as the snow on the unlit night lawn (below)
-    for (const c of [SNOW, RIME]) c.multiplyScalar(1 - 0.55 * dusk).lerp(new THREE.Color(0.3, 0.36, 0.5), 0.25 * dusk);
-    const AMOUNT = { grass: [1, 0.85], leaf: [0.7, 0.5], roof: [0.95, 0.5], paved: [0.85, 0.55], car: [0.8, 0.7], out: [0.8, 0.55] };
-    // ponds freeze: below freezing, or under snow, the water turns to pale, matt ice, and snow settles on it
     if (!this._water) {
       this._water = [];
       const seen = new Set();
-      this._model.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m && /^((pond|damm|pool) )?(water|vatten)$/i.test(m.name || '') && !seen.has(m)) {
-        seen.add(m); this._water.push({ m, base: m.color.clone(), rough: m.roughness ?? null, metal: m.metalness ?? null });
+      this._model.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (isWater(m) && !seen.has(m)) {
+        seen.add(m); this._water.push(waterOf(m));
       } });
     }
     if (this._water.length) {
       const h = this._hass, f = h && h.config && h.config.unit_system && h.config.unit_system.temperature === '°F', t = this._wx.temp;
       const c = Number.isFinite(t) ? (f ? (t - 32) / 1.8 : t) : 10;
-      const ice = Math.max(smooth(1.5, -2.5, c), Math.min(1, snow * 1.5)), onIce = ice * Math.min(1, snow * 1.2);
-      const ICE = new THREE.Color(0.52, 0.64, 0.72).multiplyScalar(1 - 0.5 * dusk);
-      for (const w of this._water) {
-        w.m.color.copy(w.base).lerp(ICE, ice * 0.85).lerp(SNOW, onIce * 0.9);
-        if (w.rough != null) w.m.roughness = w.rough + (0.3 - w.rough) * ice + 0.55 * onIce;   // ice still shines; snow on it does not
-        if (w.metal != null) w.m.metalness = w.metal * (1 - ice);
-      }
+      freezeWater(this._water, c, snow, colours.snow, day);
     }
     for (const s of this._groundMats) {
-      const [ks, kf] = AMOUNT[s.kind], sn = snow * ks, fr = frost * kf;
-      const snowy = sn >= fr * 0.8;
-      s.u.amt.value = Math.max(sn, fr);
-      s.u.color.value.copy(snowy ? SNOW : RIME);
-      s.u.grain.value = snowy ? 0 : 1;
-      const wetHere = s.kind === 'paved' || s.kind === 'roof' ? wet * (1 - s.u.amt.value) : 0;
-      s.m.color.copy(s.base).multiplyScalar(1 - 0.35 * wetHere);
-      if (s.u.wet) s.u.wet.value = wetHere;
-      if (s.sheds) {                                  // plain leaves (low quality) turn in one shade per material
-        const { x: autumn, y: winter } = this._seasonU.value, b = s.base, lum = 0.3 * b.r + 0.6 * b.g + 0.1 * b.b;
-        s.m.color.lerp(/(light|ljus)$/.test(s.m.name) ? AUTUMN[0] : AUTUMN[1], autumn * 0.8).lerp(WINTER.setRGB(lum * 0.8, lum * 0.64, lum * 0.4), winter * 0.7);
-      }
+      paintCover(s, this._wx.g, colours, this._seasonU.value);
       if (this._outTint && s.kind === 'grass') s.m.color.lerp(this._outTint, 0.75);   // temperature overlay: the lawn shows the outdoor temperature
-      if (s.rough != null && 'roughness' in s.m) s.m.roughness = s.rough + (0.25 - s.rough) * wetHere;
     }
     for (const g of this._ground) {                   // the unlit night version of the ground follows
       g.base.copy(g.lit.color);
@@ -3432,34 +3385,12 @@ export class HouseCore {
     const rainN = ground ? Math.round(n * w.rain) : 0, snowN = ground ? Math.round(n * w.snow) : 0;
     this._rain.visible = rainN > 0;
     this._snow.visible = snowN > 0;
-    const hide = -500;
     if (rainN) {
-      const pos = this._rain.geometry.attributes.position.array, v = 8;
-      const sx = THREE.MathUtils.clamp(w.wind.x / v, -0.8, 0.8), sz = THREE.MathUtils.clamp(w.wind.y / v, -0.8, 0.8);
-      for (let i = 0; i < rainN; i++) {
-        const d = drops[i], y = d.lift + DROP_TOP - THREE.MathUtils.euclideanModulo(d.phase * DROP_TOP + v * now, DROP_TOP);
-        const bottom = d.house ? (outside ? d.roof : Infinity) : d.g;
-        const fall = d.lift + DROP_TOP - y, j = i * 6;
-        if (y < bottom) { pos[j + 1] = pos[j + 4] = hide; continue; }
-        pos[j] = d.x + sx * fall; pos[j + 1] = y; pos[j + 2] = d.z + sz * fall;
-        pos[j + 3] = pos[j] - sx * 0.55; pos[j + 4] = y - 0.55; pos[j + 5] = pos[j + 2] - sz * 0.55;
-      }
-      this._rain.geometry.setDrawRange(0, rainN * 2);
-      this._rain.geometry.attributes.position.needsUpdate = true;
+      fallRain(this._rain, drops, rainN, now, w.wind, outside);
       next = this._low ? 80 : 33;
     }
     if (snowN) {
-      const pos = this._snow.geometry.attributes.position.array, v = 1.1;
-      const sx = THREE.MathUtils.clamp(w.wind.x * 0.25, -1.5, 1.5), sz = THREE.MathUtils.clamp(w.wind.y * 0.25, -1.5, 1.5);
-      for (let i = 0; i < snowN; i++) {
-        const d = drops[n - 1 - i], y = d.lift + DROP_TOP - THREE.MathUtils.euclideanModulo(d.phase * DROP_TOP + v * now, DROP_TOP);
-        const bottom = d.house ? (outside ? d.roof : Infinity) : d.g;
-        const fall = d.lift + DROP_TOP - y, j = i * 3, sway = 0.35 * Math.sin(now * 1.3 + d.phase * 40);
-        if (y < bottom) { pos[j + 1] = hide; continue; }
-        pos[j] = d.x + sx * fall * 0.3 + sway; pos[j + 1] = y; pos[j + 2] = d.z + sz * fall * 0.3 + sway * 0.6;
-      }
-      this._snow.geometry.setDrawRange(0, snowN);
-      this._snow.geometry.attributes.position.needsUpdate = true;
+      fallSnow(this._snow, drops, snowN, now, w.wind, outside);
       next = this._low ? 80 : 33;
     }
     // the puddles' rain rings (their clock wraps so the shader's float keeps its precision)

@@ -2909,6 +2909,8 @@ export const words: Record<string, string> = {
   'Winter': 'Vinter',
   'Simulated: {season}, {when} — not observed weather': 'Simulerat: {season}, {when} – inte observerat väder',
   'A season has a clear sky and shows no devices, so weather, lamps and sensors wait until it is off. Outdoor lights follow the sun.': 'En årstid har klar himmel och visar inga enheter, så väder, lampor och sensorer väntar tills den är av. Utebelysningen följer solen.',
+  'No season': 'Ingen årstid',
+  'A season has a clear sky, so the weather waits until it is off.': 'En årstid har klar himmel, så vädret väntar tills den är av.',
   'Leaves, snow, garden growth and outdoor lights as they would be on the date.': 'Löv, snö, växtlighet och utebelysning som de skulle vara på datumet.',
   'Show options': 'Visa alternativ',
   'Hide options': 'Dölj alternativ',

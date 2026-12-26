@@ -19,6 +19,11 @@ export function floorGroups(floors: readonly FloorRef[]): FloorGroup[] {
   return [...groups].map(([building, list]) => ({ building, floors: list.sort((a, b) => floors[b].z - floors[a].z || b - a) }));
 }
 
+/** Whether roof `i` stands on another building than `here`, by which building each roof stands on. A roof not
+ *  listed (just added, or a house alone) is nobody else's. */
+export const otherBuildings = (of: ReadonlyMap<number, Building> | undefined, here: Building, i: number): boolean =>
+  !!of?.has(i) && (of.get(i) ?? null) !== here;
+
 export const manyBuildings = (floors: readonly FloorRef[]): boolean => floorGroups(floors).length > 1;
 
 const inBuilding = (floors: readonly FloorRef[], building: Building): number[] =>

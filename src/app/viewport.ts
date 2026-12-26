@@ -11,6 +11,7 @@ import { createAO } from '../viewer/ao.ts';
 import { MetricGrid } from './grid.ts';
 import { canvasDark, holdLight, paintToolLines } from './canvas-theme.ts';
 import * as THREE from 'three';
+import { otherBuildings } from './building-floors.ts';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MaterialCache, dispose, floorOf, pickInfo, toThree } from './three-scene.ts';
 import type { WireNode, WireRoot } from './wire.ts';
@@ -860,8 +861,14 @@ export class Viewport {
   /** How many metres the view shows across (near the target). */
   visibleWidth(): number { return this.metresPerPixel() * (this.el.clientWidth || 1); }
 
+  /** What `frame` fits at the roof level when no box is given (main.ts: the roofs of the building on screen). */
+  roofFocus?: () => THREE.Box3 | undefined;
+  /** At the roof level: roof i stands on another building than the one on screen (#738). Seen, never taken. */
+  otherRoof(i: number): boolean { return this.roof && otherBuildings(this.roofBuildings, this.roofBuilding, i); }
+
   /** Fit a box (house coordinates), else the floor looked at (the whole house from outside). */
   frame(focus?: THREE.Box3): void {
+    focus ??= this.roof ? this.roofFocus?.() : undefined;
     const b = focus ?? this.modelBox(!this.site);
     const c = b.getCenter(new THREE.Vector3());
     const size = b.getSize(new THREE.Vector3());
@@ -979,7 +986,9 @@ export class Viewport {
       if (!this.site && !this.roof && info.extras.role !== 'ground_item' && info.extras.role !== 'deck' && floorOf(info.obj) !== fid) continue;
       // a turned building is edited from its own floors, in its own coordinates, and the garden from the site (#603)
       const strange = this.elsewhere(floorOf(info.obj)) && (this.site || this.roof), garden = info.extras.role === 'ground_item' || info.extras.role === 'deck';
-      if ((strange && !anywhere) || (this.placedAs && garden)) continue;
+      // the roofs all hang on one floor of the house: at the roof level each says for itself whose it is (#738)
+      const roof = this.roof && this.roofBuildings ? roofIndexOfSrc(String(info.extras.src ?? '')) : null;
+      if (((roof === null ? strange : this.otherRoof(roof)) && !anywhere) || (this.placedAs && garden)) continue;
       // in a floor view the only roofs shown are other buildings' (#599): surroundings, not things of this floor
       if (!this.site && !this.roof && this.roofBuildings && roofIndexOfSrc(String(info.extras.src ?? '')) !== null) continue;
       if (filter && !filter(info.extras)) continue;

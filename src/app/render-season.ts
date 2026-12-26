@@ -31,7 +31,8 @@ export function seasonSpec(choice: SeasonChoice, at: Date): SeasonSpec | null {
   return choice === 'off' ? null : choice === 'date' ? { date: at } : { season: choice, date: at };
 }
 
-const NAMES: Record<SeasonChoice, () => string> = {
+/** What each choice is called (Render's panel and the Realistic one). */
+export const NAMES: Record<SeasonChoice, () => string> = {
   off: () => t('Off'), date: () => t('As the date'),
   spring: () => t('Spring'), summer: () => t('Summer'), autumn: () => t('Autumn'), winter: () => t('Winter'),
 };

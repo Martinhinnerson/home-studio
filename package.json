@@ -188,6 +188,7 @@
     "test:undo-list": "bun test/browser/undo-list.ts",
     "test:floor-chip": "bun test/browser/floor-chip.ts",
     "test:building-floors": "bun test/browser/building-floors.ts",
+    "test:roof-view": "bun test/browser/roof-view.ts",
     "test:coverage": "bun test/browser/coverage.ts",
     "test:speakers": "bun test/browser/speakers.ts",
     "test:lighting": "bun test/browser/lighting.ts",

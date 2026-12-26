@@ -9,6 +9,7 @@ import { Materials } from '../geom/materials.ts';
 import type { Light } from './look.ts';
 import type { Bound } from './realistic-rooms.ts';
 import { WX, SKY_GREY, cloudLight } from '../viewer/weather.ts';
+import type { Drop } from '../viewer/precip.ts';
 
 type RGB = [number, number, number];
 type P3 = [number, number, number];
@@ -30,17 +31,43 @@ export interface Daylight extends Omit<Light, 'sky'> {
   skyBottom: string;
   /** How much the lamps are on: 0 by day, 1 after dusk. */
   lamps: number;
+  /** How much daylight there is, 0-1. */
+  day: number;
 }
 
-/** The skies to choose from. Rain and snow are Render's: here nothing falls or settles, so they would look as cloudy does. */
-export const SKIES = ['clear', 'cloudy'] as const;
+/** The skies to choose from. */
+export const SKIES = ['clear', 'cloudy', 'rain', 'snow'] as const;
 export type Sky = (typeof SKIES)[number];
+/** The skies with something falling. */
+export type Precip = 'rain' | 'snow';
+/** The card's condition each sky is (viewer/weather.ts). */
+const CONDITION: Record<Exclude<Sky, 'clear'>, string> = { cloudy: 'cloudy', rain: 'rainy', snow: 'snowy' };
+
+/** What lies on the ground and roofs: a season's snow and frost, else wet in rain and white in snow (as a
+ *  simulated Render without a ground sensor). null: nothing, and the surfaces are left alone. */
+export function coverNow(weather: Sky, season: { snow: number; frost: number } | null): { snow: number; frost: number; wet: number } | null {
+  if (season) return { snow: season.snow, frost: season.frost, wet: 0 };
+  return weather === 'rain' ? { snow: 0, frost: 0, wet: 1 } : weather === 'snow' ? { snow: 0.85, frost: 0, wet: 0 } : null;
+}
+
+/** `n` drops over the plot, the same every time. `inside(x, north)`: over the house, where drops stop at
+ *  `roof` seen from outside and never fall otherwise. */
+export function dropsFor(n: number, site: { plot: { x0: number; x1: number; z0: number; z1: number }; grade: number; ground(x: number, z: number): number },
+  roof: number, inside: (x: number, north: number) => boolean): Drop[] {
+  let seed = 4242;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const P = site.plot;
+  return Array.from({ length: n }, () => {
+    const x = P.x0 + rnd() * (P.x1 - P.x0), z = P.z0 + rnd() * (P.z1 - P.z0), phase = rnd(), g = site.ground(x, z);
+    return { x, z, phase, house: inside(x, -z), roof, g, lift: g - site.grade };
+  });
+}
 
 /** The light for the sun at `pos`, with the house's +y axis at compass bearing `north`. Cloud dims
  *  the sun and greys the sky light and the sky, by the viewer's numbers (viewer/weather.ts). */
 export function daylight(pos: SunPos, north = 0, weather: Sky = 'clear'): Daylight {
   const el = pos.elevation;
-  const [clouds = 0, rain = 0, , fog = 0] = weather === 'clear' ? [] : WX[weather]!;
+  const [clouds = 0, rain = 0, , fog = 0] = weather === 'clear' ? [] : WX[CONDITION[weather]]!;
   const cloud = cloudLight(clouds);
   const day = smooth(-6, 10, el), gold = smooth(-6, -1, el) * (1 - smooth(4, 16, el)) * (1 - 0.85 * Math.min(1, clouds + fog + rain));
   let dir: P3;
@@ -63,6 +90,7 @@ export function daylight(pos: SunPos, north = 0, weather: Sky = 'clear'): Daylig
     skyTop: skyColor(0x84b8e6, SKY_GREY.top, 0x0d1524, 0x6f7fae),
     skyBottom: skyColor(0xd6e8f6, SKY_GREY.bottom, 0x1b2536, 0xf3b07a),
     lamps: 1 - smooth(-3, 5, el),
+    day,
   };
 }
 

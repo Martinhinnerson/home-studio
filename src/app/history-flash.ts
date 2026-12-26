@@ -105,6 +105,8 @@ function lines(marks: Mark[], color: string, dash: number | null): THREE.Object3
 export interface FlashHost {
   /** go to a level ('site', 'roof' or a floor's id) */
   goTo(level: string): void;
+  /** a roof on another building than the roof level shows (#738): its level 'roof:<building>', else undefined */
+  roofElsewhere(src: string): string | undefined;
   /** frame a box in house coordinates */
   frame(box: THREE.Box3): void;
 }
@@ -139,8 +141,9 @@ export class HistoryFlash {
   }
 
   /** The Site level shows the roofs too. */
-  private visible(level: string): boolean {
+  private visible(level: string, src: string): boolean {
     const here = this.here();
+    if (here === 'roof' && level === 'roof' && this.host.roofElsewhere(src) !== undefined) return false;
     return level === here || (here === 'site' && level === 'roof');
   }
 
@@ -189,8 +192,8 @@ export class HistoryFlash {
       this.ms += performance.now() - t0;
       return [...marks, ...ghosts];
     };
-    this.pending = () => this.draw(place().filter((m) => this.visible(m.level)));
-    const elsewhere = changes.filter((c) => !this.visible((c.after ?? c.before)!.level));
+    this.pending = () => this.draw(place().filter((m) => this.visible(m.level, m.src)));
+    const elsewhere = changes.filter((c) => !this.visible((c.after ?? c.before)!.level, (c.after ?? c.before)!.src));
     if (elsewhere.length) this.say(elsewhere, place);
   }
 
@@ -206,11 +209,12 @@ export class HistoryFlash {
       : kind === 'added' ? t('Added on {floor}: {what}', { floor, what })
         : kind === 'removed' ? t('Removed on {floor}: {what}', { floor, what }) : t('Changed on {floor}: {what}', { floor, what });
     const there = level === 'site' || level === 'roof' || (this.ed.raw.floors ?? []).some((f: any) => String(f?.id) === level);
-    this.ed.toast(text, there ? { label: t('Show'), run: () => this.show(level, place) } : undefined);
+    const src = of(list[0]!).src;
+    this.ed.toast(text, there ? { label: t('Show'), run: () => this.show(level, src, place) } : undefined);
   }
 
-  private show(level: string, place: () => Mark[]): void {
-    this.host.goTo(level);
+  private show(level: string, src: string, place: () => Mark[]): void {
+    this.host.goTo((level === 'roof' && this.host.roofElsewhere(src)) || level);
     const run = () => {
       const marks = place().filter((m) => m.level === level);
       const box = new THREE.Box3();
@@ -229,7 +233,7 @@ export class HistoryFlash {
     this.clear();
     const thing = c.after ?? c.before!, side = c.after ? is : was, level = thing.level;
     if (level !== 'site' && level !== 'roof' && !this.ed.vp.floors.some((f) => f.id === level)) return false;
-    this.host.goTo(level);
+    this.host.goTo((level === 'roof' && this.host.roofElsewhere(thing.src)) || level);
     const at = boxer(this.ed, side.raw, side.house)(thing);
     if (!at) return false;
     const box = new THREE.Box3();

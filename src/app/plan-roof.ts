@@ -3,7 +3,7 @@
 // faint; on the top floor's own plan the roofs are dashed outlines. roofPick finds what is under a point.
 import { betweenFrames, frameKey, type SiteFrame } from '../core/frame.ts';
 import { roofInfo, type RoofInfo } from '../core/ops/roof.ts';
-import { roofRef } from '../core/roof-level.ts';
+import { roofRef, roofIndexOfSrc } from '../core/roof-level.ts';
 import type { Floor, House, Roof, RoofOutline } from '../core/spec.ts';
 import { dormerFrame, slopeOf } from '../geom/dormer.ts';
 import { inPoly } from '../core/capture-rooms.ts';
@@ -87,8 +87,8 @@ export function roofShapes(house: House): RoofShape[] {
 
 /** The src of the dormer, roof window or roof under a plan point (the topmost roof), or null. `frame`: whose
  *  coordinates p is in (#603); only the roofs written in them can be taken. */
-export function roofPick(house: House, p: P, frame?: SiteFrame): string | null {
-  const shapes = roofShapes(house).filter((s) => frameKey(s) === frameKey({ frame })).sort((a, b) => b.height - a.height || area(a.outline) - area(b.outline));
+export function roofPick(house: House, p: P, frame?: SiteFrame, other?: (i: number) => boolean): string | null {
+  const shapes = roofShapes(house).filter((s) => frameKey(s) === frameKey({ frame }) && !other?.(roofIndexOfSrc(s.roof.src) ?? s.i)).sort((a, b) => b.height - a.height || area(a.outline) - area(b.outline));
   for (const s of shapes) for (const part of s.parts) if (inside(p, part.box)) return part.src;
   const hit = shapes.find((s) => (s.ring ? inPoly(p, s.ring) : inside(p, s.outline)));
   return hit ? roofRef(house, hit.i) : null;
@@ -114,8 +114,8 @@ function put(s: RoofShape, frame: SiteFrame | undefined): string {
 }
 
 /** The roof plan: the floor below faint, the roofs over it (lower ones first). */
-export function roofPlanSvg(house: House, below: Floor): string {
-  const out = roofShapes(house).sort((a, b) => a.height - b.height).map((s) => `<g data-roof="${s.i}"${put(s, below.frame)}>`
+export function roofPlanSvg(house: House, below: Floor, other?: (i: number) => boolean): string {
+  const out = roofShapes(house).sort((a, b) => a.height - b.height).map((s) => `<g data-roof="${s.i}"${other?.(roofIndexOfSrc(s.roof.src) ?? s.i) ? ' opacity=".3"' : ''}${put(s, below.frame)}>`
     + `<path d="${path(s.ring ?? boxRing(s.outline), true)}" fill="#b9a99a" fill-opacity=".35" stroke="none"/>`
     + s.lines.map((l) => `<path d="${path(l)}" fill="none" stroke="#4a4e52" stroke-width=".045" stroke-linejoin="round"/>`).join('')
     + s.falls.map(arrow).join('')

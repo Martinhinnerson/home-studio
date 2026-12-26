@@ -29,6 +29,7 @@
 | 5 | `garden-life.ts`, `flights.ts`, `traffic.ts`, `fireworks.ts` | smoke and fireflies; birds and the sleigh; street lamps and the passing car; rockets. The core hands them the view as `_outsideView()` |
 | 5 | `snowman.ts`, `lightning.ts` | the snowman and the spot for it; a bolt's shape |
 | #415 | `weather.ts` | the weather's numbers (cloud, rain, snow, fog by condition; what cloud does to the light; the grey sky), shared with the editor's Realistic view. Numbers only |
+| #415 | `cover.ts`, `precip.ts` | which materials take snow, frost, wet and autumn and how they are painted; the rain's streaks, the snow's flakes and their fall. Shared with the editor's Realistic view |
 | 6 | `christmas.ts` | the wreath, the eaves' bulbs, the windows' stars and candles. When they show is still the core's |
 
 ## What stays in core.ts, and why

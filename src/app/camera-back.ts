@@ -20,7 +20,7 @@ export function mountCameraBack(ed: Editor, back: HTMLButtonElement, forward: HT
   let seen = '', session = ed.session, going = false;
 
   const paused = () => !ed.house || !!vp.filming || host.rendering() || !!ed.states.room;
-  const level = () => (vp.site ? 'site' : vp.roof ? 'roof' : vp.floors[vp.floor]?.id ?? '');
+  const level = () => (vp.site ? 'site' : vp.roof ? `roof:${vp.roofBuilding ?? ''}` : vp.floors[vp.floor]?.id ?? '');
   const now = (): Viewpoint => ({ mode: vp.mode, level: level(), camera: cameraNow(vp) });
   const buttons = () => {
     back.hidden = paused() || !history.back;
@@ -71,7 +71,7 @@ export function mountCameraBack(ed: Editor, back: HTMLButtonElement, forward: HT
   const step = (dir: -1 | 1) => {
     if (paused()) return;
     flush();
-    const to = history.step(dir, (v) => v.level === 'site' || (v.level === 'roof' ? !!ed.house?.roofLevel : vp.floors.some((f) => f.id === v.level)));
+    const to = history.step(dir, (v) => v.level === 'site' || (v.level.startsWith('roof') ? !!ed.house?.roofLevel : vp.floors.some((f) => f.id === v.level)));
     buttons();
     if (!to) return;
     going = true;

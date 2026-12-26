@@ -119,7 +119,8 @@ export interface SurroundingsHost {
   place(): void;
 }
 
-export function surroundingsSection(host: SurroundingsHost): HTMLElement {
+/** `christmas: false`: without the decorations, which only Render shows (the Realistic panel, #415). */
+export function surroundingsSection(host: SurroundingsHost, show: { christmas?: boolean } = {}): HTMLElement {
   const placed = !!host.house?.site.geo;
   const el = h('section', { class: 'render-sec surroundings' }, h('h5', {}, t('Surroundings')));
   const check = (label: string, name: string, on: boolean, disabled = false) => {
@@ -139,9 +140,11 @@ export function surroundingsSection(host: SurroundingsHost): HTMLElement {
     const n = check(t('Neighbouring buildings'), 'neighbours', choice.neighbours);
     n.onchange = () => { choice.neighbours = n.checked; write(NEIGHBOURS_KEY, n.checked ? null : 'off'); host.neighbours(n.checked); };
   }
-  const xmas = check(t('Christmas decorations'), 'christmas', choice.christmas);
-  xmas.onchange = () => { choice.christmas = xmas.checked; write(CHRISTMAS_KEY, xmas.checked ? 'on' : null); host.changed(); };
-  if (choice.christmas) el.append(h('p', { class: 'muted' }, t('Shown from outside, from the first Sunday of Advent into January: a wreath on the front door and, after dark, stars and candles in the windows and lights along the eaves.')));
+  if (show.christmas !== false) {
+    const xmas = check(t('Christmas decorations'), 'christmas', choice.christmas);
+    xmas.onchange = () => { choice.christmas = xmas.checked; write(CHRISTMAS_KEY, xmas.checked ? 'on' : null); host.changed(); };
+    if (choice.christmas) el.append(h('p', { class: 'muted' }, t('Shown from outside, from the first Sunday of Advent into January: a wreath on the front door and, after dark, stars and candles in the windows and lights along the eaves.')));
+  }
 
   const agree = (source: MapSource, done: (yes: boolean) => void) => mapNote(source, done, el);
   const turn = (on: boolean) => { choice.map = on; write(KEY, on ? 'on' : null); map.checked = on; host.changed(); };
