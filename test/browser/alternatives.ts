@@ -170,8 +170,58 @@ try {
   assert.equal(await page.evaluate(() => (window as any).studio.tools && (window as any).studio.ed.selection), null);
   assert.equal(await text(page), draft, 'clicks and keys change nothing');
   assert.equal(await page.evaluate(() => (window as any).studio.ed.history.steps.done.length), undoable, 'no undo step');
+  // --- Render (#820): the alternative as shown, read only; switching and Back to the house keep Render on
+  const rendered = (key: string) => page.waitForFunction((key) => { const r = (window as any).studio.render;
+    return r.active && r.shown && r.shownText === key && !r.building && document.querySelector<HTMLElement>('.render-msg')?.hidden; }, key);
+  const inRender = () => page.evaluate(() => { const { render, ed } = (window as any).studio, p = render.shownPair;
+    return { active: render.active, floors: Object.keys(p.twin.floors).sort(), chest: new TextDecoder().decode(p.glb).includes('chest'),
+      alt: document.querySelector('.render-alt:not([hidden]) p')?.textContent ?? '', info: document.querySelector('.render-info')!.getAttribute('title'),
+      text: ed.doc.toString(), shown: render.shown, id: render.draftId(), banner: !!document.querySelector('#alternative-shown') }; });
+  const key = () => page.evaluate(() => { const { ed } = (window as any).studio; return ed.alternative ? null : ed.doc.toString(); });
+  const altKey = () => page.waitForFunction(() => { const r = (window as any).studio.render, ed = (window as any).studio.ed;
+    return ed.alternative && r.shownText?.startsWith('alternative ') && r.shownText.endsWith(ed.alternative) && !r.building && document.querySelector<HTMLElement>('.render-msg')?.hidden; });
   await page.click('#render-button');
-  assert.equal(await page.$('#render-stage'), null, 'Render waits for the house');
+  await page.waitForSelector('#render-stage');
+  await altKey();
+  let r = await inRender();
+  assert.deepEqual([r.active, r.floors, r.chest, r.banner, r.text], [true, ['main'], false, true, draft], 'Render builds the alternative: no chest in it');
+  assert.equal(r.shown, r.id);
+  assert.match(r.alt, /Alternative “big-bath”/);
+  assert.match(r.info!, /Alternative “big-bath”, build/);
+  assert.equal(await page.evaluate(() => document.querySelector('#panel')!.hasAttribute('inert')), true, 'nothing to edit in Render');
+  await page.waitForTimeout(300);
+  await shot(page, '2b-render-alternative');
+  // another alternative, chosen in Render: built again, Render stays
+  await page.selectOption('.render-alt select', 'two-floors');
+  await page.waitForFunction(() => (window as any).studio.ed.alternative === 'two-floors');
+  await altKey();
+  r = await inRender();
+  assert.deepEqual([r.active, r.floors, r.chest, r.text], [true, ['cellar', 'main'], true, draft]);
+  assert.match(r.alt, /two-floors/);
+  assert.ok(await page.$('.render-floors [data-floor=cellar]'), 'its floors in Render');
+  // the house itself: its own build, not an alternative's
+  await page.selectOption('.render-alt select', { index: 0 });
+  await page.waitForSelector('#alternative-shown', { state: 'detached' });
+  await rendered((await key())!);
+  r = await inRender();
+  assert.deepEqual([r.active, r.floors, r.chest, r.alt, r.text], [true, ['main'], true, '', draft]);
+  assert.match(r.info!, /^Draft build/);
+  const houseBuild = r.shown;
+  // and the banner's Back to the house, while Render is on
+  await page.selectOption('.render-alt select', 'big-bath');
+  await altKey();
+  assert.equal((await inRender()).chest, false);
+  await page.click('#alternative-shown [data-act=back]');
+  await rendered((await key())!);
+  r = await inRender();
+  assert.deepEqual([r.active, r.chest, r.shown], [true, true, houseBuild], 'the house as it was built before');
+  await page.selectOption('.render-alt select', 'big-bath');
+  await altKey();
+  await page.click('#render-stage .render-back');
+  await page.waitForSelector('#render-stage', { state: 'detached' });
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.alternative), 'big-bath', 'the alternative stays on show');
+  assert.equal(await text(page), draft);
+  await page.waitForFunction(() => { const e = (window as any).studio.ed; return e.lookDrawn.length === 0 && !e.building; });
 
   // the draft kept in the browser
   const drafts = () => page.evaluate(async () => { await (window as any).studio.ed.drafts.flush(); return new Promise<string[]>((ok, no) => { const r = indexedDB.open('home-studio'); r.onerror = () => no(r.error); r.onsuccess = () => { const q = r.result.transaction('autosave').objectStore('autosave').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result.map((x: any) => x.text)); }; }; }); });

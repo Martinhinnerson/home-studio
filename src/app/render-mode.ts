@@ -33,6 +33,9 @@ import { StatusElement } from './render-state.ts';
 import { sunPosition } from '../core/solar.ts';
 import { mapCredit, surroundingsKey, surroundingsOptions, surroundingsSection } from './render-map.ts';
 import { msg, t } from './i18n.ts';
+import { rendered } from './render-shown.ts';
+import { alternativeChoices, showAlternativeFile } from './alternatives-panel.ts';
+import type { House } from '../core/spec.ts';
 
 // What the viewer's problems layer says (#395, viewer/problems.ts); it looks them up in the same dictionaries (i18n.ts addWords).
 msg('Unavailable'); msg('Unavailable since {time}'); msg('No news from it'); msg('No news since {time}'); msg('Battery low'); msg('Battery low: {n} %');
@@ -118,6 +121,8 @@ export class RenderMode {
   constructor(private host: RenderHost) {
     // a change to the draft while Render is shown (an autosave restore, a script): build again
     host.ed.on((what) => {
+      // another alternative shown, or back to the house (#820): build what is shown now
+      if (what === 'status' && this.active && this.drawnAlt !== host.ed.alternative) { this.drawAlternative(); void this.rebuild(); return; }
       if (what !== 'doc' || !this.active) return;
       // another house opened: Live (its stream and any control) ends; the person chooses Live again
       if (this.live && this.houseKey() !== this.liveHouse) this.setSource('simulated', t('Another house was opened, so Live was closed and control turned off.'));
@@ -150,10 +155,13 @@ export class RenderMode {
 
   get builds(): number { return this.builder?.started ?? 0; }
 
-  /** The build id of the draft as it is now (what Render must show). */
+  /** The build id of the draft as it is now, or of the alternative shown in its place (what Render must show). */
   draftId(): string | null {
-    try { return this.host.ed.doc ? buildId(this.host.ed.doc.house({ dir: '.' })) : null; } catch { return null; }
+    try { const r = rendered(this.host.ed); return r ? buildId(r.house()) : null; } catch { return null; }
   }
+
+  /** The house on show: the alternative's while one is shown (#820), else the house itself. */
+  private get drawn(): House | null { return this.host.ed.shownAlternative?.house ?? this.host.ed.house; }
 
   toggle(): void { this.active ? this.leave() : this.enter(); }
 
@@ -171,6 +179,7 @@ export class RenderMode {
 
   /** The automation drafts (#286), with a new one from this thing or room (a model id) when given. */
   automate(id: string | null = null): void {
+    if (this.host.ed.alternative) { this.host.ed.lookOnly(); return; }      // drafts are of the house itself (#820)
     if (!this.active) this.enter();
     if (!this.active) return;
     this.setSource('simulated');
@@ -209,9 +218,40 @@ export class RenderMode {
     if (b) b.disabled = !this.viewer || !this.shown || this.kind === 'stub';
   }
 
+  /** The alternative the panel last said was shown (#820); undefined: not said yet. */
+  private drawnAlt: string | null | undefined = undefined;
+
+  /** Which alternative Render shows, the way back to the house, and the others to switch to (#820). */
+  private drawAlternative(): void {
+    const { ed } = this.host;
+    this.drawnAlt = ed.alternative;
+    const box = this.stage?.querySelector<HTMLElement>('.render-alt');
+    if (!box) return;
+    const choices = alternativeChoices(ed), name = ed.alternative;
+    box.hidden = !name && !choices.length;
+    box.replaceChildren();
+    if (box.hidden) return;
+    if (name) box.append(h('p', { role: 'status' }, h('strong', {}, t('Alternative “{name}”', { name })), ' ',
+      t('Only shown: the house is not changed, and nothing can be edited here.')));
+    if (choices.length) {
+      const pick = h('select', { 'aria-label': t('Shown in Render') }) as HTMLSelectElement;
+      pick.append(new Option(t('The house'), ''), ...choices.map((c) => new Option(c.title, c.file, false, c.on)));
+      if (!name) pick.value = '';
+      pick.onchange = () => {
+        if (!pick.value) ed.leaveAlternative();
+        else void showAlternativeFile(ed, pick.value).then((ok) => { if (!ok) this.drawAlternative(); });
+      };
+      box.append(h('label', { class: 'r' }, t('Shown'), pick));
+    } else if (name) {
+      const back = h('button', { type: 'button', 'data-act': 'back' }, t('Back to the house'));
+      back.onclick = () => ed.leaveAlternative();
+      box.append(back);
+    }
+  }
+
   enter(): void {
     const { ed } = this.host;
-    if (this.active || !ed.doc || ed.lookOnly()) return;      // Render shows the house itself (#388)
+    if (this.active || !ed.doc) return;                  // an alternative on show is rendered as shown, read only (#820)
     this.active = true;
     this.session++;
     this.discarded = 0;
@@ -229,6 +269,8 @@ export class RenderMode {
     this.status = new StatusElement();
     this.stage.append(this.status.el);
     this.drawStatus();
+    this.drawnAlt = undefined;
+    this.drawAlternative();
     this.host.el.append(this.stage);
     this.builder = new PairBuilder();
     void this.rebuild();
@@ -240,6 +282,7 @@ export class RenderMode {
     if (!this.active) return;
     this.active = false;
     this.session++;
+    this.drawnAlt = undefined;
     this.walking.leave();
     this.wanted = null;
     this.wantedAutomation = null;
@@ -298,6 +341,7 @@ export class RenderMode {
       h('div', { class: 'render-floors float pill', role: 'group', 'aria-label': t('Render floors') }),
       h('aside', { class: 'render-panel', 'aria-label': t('Simulated states') },
         h('header', {}, h('h4', {}, t('Render')), walk, back),
+        h('div', { class: 'render-alt', hidden: '' }),
         h('div', { class: 'render-problems' }),          // the viewer's problems box (#395), clear of the view
         h('div', { class: 'seg render-source', role: 'group', 'aria-label': t('State source') }, sim, live),
         h('p', { class: 'render-live-why muted', hidden: '' }, ''),
@@ -319,7 +363,7 @@ export class RenderMode {
   // map and neighbours (#406): the panel part and the map's credit over the view
   private drawSurroundings(): void {
     if (!this.stage) return;
-    const house = this.host.ed.house ?? undefined;
+    const house = this.drawn ?? undefined;
     const open = this.q('.render-surroundings').querySelector('details')?.open;
     const section = surroundingsSection({ house, changed: () => void this.rebuild(), place: () => this.place(),
       neighbours: (on) => this.viewer?.setNeighbours?.(on) });
@@ -336,6 +380,7 @@ export class RenderMode {
   private place(): void {
     const { ed } = this.host;
     this.leave();
+    ed.leaveAlternative();                               // the house is placed, not an alternative of it
     ed.select(null);
     if (ed.vp.site) document.querySelector<HTMLButtonElement>('#floors button:not([data-site])')?.click();
     document.querySelector<HTMLButtonElement>('#panel-tabs [data-tab=house]')?.click();
@@ -416,22 +461,26 @@ export class RenderMode {
   async rebuild(): Promise<void> {
     const { ed } = this.host;
     if (!this.active || !ed.doc) return;
-    if (ed.doc.toString() === this.shownText && this.viewKey() === this.shownView) return;
+    if (rendered(ed)?.key === this.shownText && this.viewKey() === this.shownView) return;
     if (this.building) { this.again = true; return; }
     this.building = true;
     const session = this.session;
     try {
       for (;;) {
         this.again = false;
-        const text: string = ed.doc!.toString(), rev: number = ed.revision;
+        // the house, or the alternative shown in its place (#820): the key tells them apart
+        const now = rendered(ed);
+        if (!now) return;
+        const text = now.key, rev: number = ed.revision;
+        const same = () => rendered(ed)?.key === text;
         if (this.shownPair && text === this.shownText) {
           this.message(t('Applying graphics settings…'));
           await this.show(this.shownPair, this.shownPair.buildId, text);
-          if (session !== this.session || (!this.again && ed.doc?.toString() === text)) return;
+          if (session !== this.session || (!this.again && same())) return;
           continue;
         }
         let house;
-        try { house = ed.doc!.house({ dir: '.' }); }
+        try { house = now.house(); }
         catch (e) {
           this.message(t('The draft has an error, so it cannot be rendered: {n}', { n: (e as Error).message }), true);
           if (this.again) continue;
@@ -449,12 +498,12 @@ export class RenderMode {
         }
         if (session !== this.session) return;
         // stale: the draft changed while it was building, or the pair is not the one asked for
-        if (this.again || ed.revision !== rev || ed.doc!.toString() !== text || pair.buildId !== expect) {
+        if (this.again || ed.revision !== rev || !same() || pair.buildId !== expect) {
           this.discarded++;
           continue;
         }
         await this.show(pair, expect, text);
-        if (session !== this.session || (!this.again && ed.doc?.toString() === text)) return;
+        if (session !== this.session || (!this.again && same())) return;
       }
     } finally {
       if (session === this.session) this.building = false;
@@ -477,7 +526,7 @@ export class RenderMode {
     this.drawQuality();
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = URL.createObjectURL(new Blob([pair.glb as BlobPart], { type: 'model/gltf-binary' }));
-    const site = this.host.ed.house?.site;
+    const site = this.drawn?.site;
     const place = sunPlace(site);
     this.automation?.reset();                            // the states copied over are the person's, not a try-out's
     const prev = this.sim;
@@ -493,7 +542,7 @@ export class RenderMode {
     const live = this.source === 'live' ? this.live : null;
     const canvas = this.q('.render-canvas');
     canvas.replaceChildren();
-    const view = this.viewKey(), around = surroundingsOptions(this.host.ed.house ?? undefined);
+    const view = this.viewKey(), around = surroundingsOptions(this.drawn ?? undefined);
     const look = graphicsOptions(this.graphics);
     const v = this.module!.mount(canvas, {
       ...look, features: { ...look.features, ...(around.neighbours === false && { neighbours: false }), ...(around.decorations && { decorations: around.decorations }) }, map: around.map,
@@ -525,7 +574,8 @@ export class RenderMode {
     this.shownPair = pair;
     this.message(null);
     this.applySeason();
-    this.buildInfo = t('Draft build {expect} · {ms} ms', { expect, ms: Math.round(pair.ms) }) + (this.kind === 'stub' ? t(' · preview renderer') : '');
+    const alt = rendered(this.host.ed)?.alternative;
+    this.buildInfo = (alt ? t('Alternative “{name}”, build {expect} · {ms} ms', { name: alt, expect, ms: Math.round(pair.ms) }) : t('Draft build {expect} · {ms} ms', { expect, ms: Math.round(pair.ms) })) + (this.kind === 'stub' ? t(' · preview renderer') : '');
     this.drawQuality();
     this.drawSource();
     this.drawSurroundings();
@@ -580,7 +630,7 @@ export class RenderMode {
         sourceChanged: () => { if (this.live) this.viewer?.setStates(this.live.viewStates); },
         instanceChanged: (url) => { this.ha = { ok: true, url }; this.drawSource(); },
         sunAt: (ms) => {
-          const place = sunPlace(this.host.ed.house?.site), sun = sunPosition(new Date(ms), place.latitude, place.longitude), iso = new Date(ms).toISOString();
+          const place = sunPlace(this.drawn?.site), sun = sunPosition(new Date(ms), place.latitude, place.longitude), iso = new Date(ms).toISOString();
           return { entity_id: 'sun.sun', state: sun.elevation > 0 ? 'above_horizon' : 'below_horizon',
             attributes: { elevation: sun.elevation, azimuth: sun.azimuth, rising: sun.azimuth < 180 }, last_changed: iso, last_updated: iso };
         },
@@ -660,8 +710,8 @@ export class RenderMode {
   }
 
   private makeSimPanel(sim: SimulatedStates): HTMLElement {
-    const site = this.host.ed.house?.site;
-    this.sun = sunSection(sim, this.host.ed.house ?? null, site?.latitude != null && site.longitude != null, (what) => this.dateChanged(what));
+    const site = this.drawn?.site;
+    this.sun = sunSection(sim, this.drawn, site?.latitude != null && site.longitude != null, (what) => this.dateChanged(what));
     this.sun.setFloor(this.floor);
     this.seasonUi = seasonSection((choice) => this.setSeasonChoice(choice));
     // the draft stays through rebuilds of the same house; another house starts an empty one
@@ -672,7 +722,9 @@ export class RenderMode {
       starting: () => { if (this.season !== 'off') this.setSeasonChoice('off'); },
       changed: () => { if (this.simEl && this.sim) syncBoxes(this.simEl, this.sim); this.sun?.sync(); },
     });
-    return simPanel(sim, this.sun.el, this.seasonUi.el, this.automation.el);
+    // an automation draft is of the house's own things, and kept beside the house: not tried on an alternative (#820)
+    const auto = this.host.ed.alternative ? h('p', { class: 'muted render-alt-auto' }, t('Automation drafts are tried on the house itself. Go back to the house to try one.')) : this.automation.el;
+    return simPanel(sim, this.sun.el, this.seasonUi.el, auto);
   }
 
   private floors(floors: Record<string, { name?: string }>, v: HouseViewer): void {
@@ -697,7 +749,7 @@ export class RenderMode {
     button('outdoor', t('Whole house'));
     button('all', t('All floors'));
     // with detached buildings (#598), each one's floors under its name; which building a floor is, the house says
-    const own = new Map((this.host.ed.house?.floors ?? []).map((f) => [f.id, f]));
+    const own = new Map((this.drawn?.floors ?? []).map((f) => [f.id, f]));
     const list = Object.keys(floors).map((id) => ({ id, z: own.get(id)?.z ?? 0, building: own.get(id)?.building ?? null }));
     const groups = floorGroups(list);
     if (groups.length < 2) for (const { id } of list) button(id, floors[id]?.name || id);

@@ -716,6 +716,10 @@ details.adv .path { font-size: 12px; }
 /* four layers do not fit one row of the panel in every language (#395) */
 .render-panel .render-layers { flex-wrap: wrap; }
 .render-panel .render-layers button { flex: 1 0 40%; }
+/* the alternative on show (#820): its name and the choice of what Render shows */
+.render-alt { margin: 8px 0 4px; padding: 6px 8px; border-left: 3px solid var(--btn-on); background: var(--soft); border-radius: 6px; }
+.render-alt p { margin: 0 0 4px; font-size: 12px; overflow-wrap: anywhere; }
+.render-alt label.r select { flex: 1; min-width: 0; }
 .render-info { font-size: 11px; margin: 4px 0 2px; overflow-wrap: anywhere; }
 .render-quality { font-size: 11px; margin: 4px 0 2px; }
 .render-info .render-address { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

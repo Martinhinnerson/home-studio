@@ -190,6 +190,22 @@ async function remove(ed: Editor, e: AltEntry): Promise<void> {
   await read(ed);
 }
 
+// ---- the choice in Render (#820) -----------------------------------------------------------------------------
+
+/** The whole house's alternatives as last read in the House tab, to choose which one is shown elsewhere (Render); none
+ *  while they were not read. `on`: the one on show. */
+export function alternativeChoices(ed: Editor): { file: string; title: string; on: boolean }[] {
+  const s = stateOf(ed);
+  return (s.list?.entries ?? []).filter((e) => !e.alt.building)
+    .map((e) => ({ file: e.file, title: altTitle(e.alt), on: !!ed.alternative && s.shown?.file === e.file }));
+}
+
+/** Show the alternative kept in `file`, as its Show button does. False when it is not shown. */
+export function showAlternativeFile(ed: Editor, file: string): Promise<boolean> {
+  const e = stateOf(ed).list?.entries.find((x) => x.file === file);
+  return e ? look(ed, e) : Promise.resolve(false);
+}
+
 // ---- looking at one ------------------------------------------------------------------------------------------
 
 async function look(ed: Editor, e: AltEntry): Promise<boolean> {

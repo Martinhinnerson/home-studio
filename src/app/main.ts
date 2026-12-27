@@ -2029,8 +2029,8 @@ const cameraBack = mountCameraBack(ed, $<HTMLButtonElement>('#camera-back'), $<H
   { setView, goTo: goToLevel, rendering: () => render.active });
 Object.assign((window as any).studio, { historyFlash, cameraBack });
 mountAlternatives(ed, $('#work'), {        // #388
-  /** before one is drawn: what is half done is put to rest, and the editor's own view is on screen */
-  ready: () => { cancelPointer(); render.leave(); exitRoom(ed); setTool('select'); },
+  /** before one is drawn: what is half done is put to rest. Render stays and shows the alternative (#820) */
+  ready: () => { cancelPointer(); exitRoom(ed); setTool('select'); },
   house: () => panel.setTab('house'),
   point: (c, was, is) => historyFlash.point(c, was, is),
   redraw: () => panel.render(),
