@@ -73,3 +73,5 @@
   .pm-side { border-left: 0; border-top: 1px solid var(--line); }
   .pm-acts { flex: 1; justify-content: flex-end; }
 }
+/* the neighbouring buildings' rows (#794) */
+.place-map .place-neighbours { margin: 10px 0; }

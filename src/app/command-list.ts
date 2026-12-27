@@ -52,6 +52,7 @@ export interface CommandDeps {
   clipboard: (key: 'c' | 'v') => unknown;
   canPaste: () => boolean;
   showMissing: () => void;
+  shoppingList: () => void;
   automations: () => void;
   context: ContextMenu;
   selectionBar: SelectionBar;
@@ -100,7 +101,7 @@ export const WORDS: Record<string, string> = {
   'view:floor': '3d view|3d vy|tredimensionell',
   'view:plan': 'plan view|2d|planvy|ritning',
   render: 'render|preview dashboard|rendera|rendering|förhandsvisa|dashboard preview|simulate',
-  site: 'site|garden|plot|tomt|trädgård|whole plot|hela tomten',
+  site: 'site|garden|plot|tomt|trädgård|whole plot|hela tomten|garden and buildings|trädgård och hus',
   roof: 'roof level|taknivå|tak',
   fit: 'fit floor|zoom to fit|frame|anpassa|visa hela planet',
   'fit-house': 'fit whole house|home|anpassa hela huset',
@@ -114,13 +115,13 @@ export const WORDS: Record<string, string> = {
   whole: 'whole walls|full height walls|hela väggar',
   xray: 'x-ray|xray|see through walls|röntgen|se genom väggar|genomsiktligt',
   'auto-half-walls': 'auto half walls|cutaway|halva väggar|auto halvväggar',
-  surroundings: 'surroundings|context|omgivning|garden|trädgård',
+  surroundings: 'surroundings|context|omgivning|ytterområde|ytterområden|garden|trädgård',
   realistic: 'realistic|sun shadows|realistisk|sol skuggor|sun|shadows|sunlight|sol|skuggor|solljus',
   'around-ground': 'map|ground|street map|aerial photo|orthophoto|satellite|karta|mark|gatukarta|flygfoto|ortofoto',
   'around-neighbours': 'neighbours|neighbors|neighbouring buildings|houses around|grannar|grannhus|grannbyggnader',
   'around-christmas': 'christmas|decorations|eave lights|jul|juldekorationer|julbelysning',
   walk: 'walk|first person|eye height|game|walkthrough|gå|promenad|ögonhöjd',
-  drawing: 'drawing|drawn plan|ritning',
+  drawing: 'drawing|drawing view|drawn plan|ritning|rendered plan',
   grid: 'grid|rutnät|rutor',
   missing: 'unbound lights|unlinked lamps|lights without link|not linked to home assistant|missing links|lampor utan koppling|lampor utan home assistant|okopplade lampor|saknade kopplingar',
   'place-devices': 'place devices|add home assistant devices|placera enheter',
@@ -146,6 +147,8 @@ export const WORDS: Record<string, string> = {
   'menu-wishes': 'wishes|requests|notes|önskemål|anteckningar',
   'menu-handbook': 'house handbook|pdf manual contractor|husets pärm|hantverkare|överlämning',
   'menu-sheets': 'drawing sheets|layout|ritningsblad',
+  'menu-quantities': 'quantities|floor area|wall area|how much paint|materials|mängder|golvyta|väggyta|hur mycket färg|material',
+  'shopping-list': 'shopping list|what to buy|inköpslista|att köpa',
   'menu-assets': 'files the house uses|filer huset använder|assets models textures|tillgångar modeller texturer',
   'menu-measure': 'measuring session|laser meter readings paste measured values|lasermätare avstånd klistra in mått mätrunda',
   changes: 'changes since saving not saved|changes|diff|ändringar',
@@ -213,7 +216,7 @@ export const WORDS: Record<string, string> = {
   'units:m': 'units|metres|måttenhet|måttenheter|meter',
   'units:ft-in': 'units|feet|inches|måttenhet|måttenheter|fot|tum',
   snap: 'snap step|grid snapping|fästsprång|snappning',
-  'ambient-occlusion': 'ambient occlusion|render quality|omgivningsocklusion',
+  'ambient-occlusion': 'ambient occlusion|render quality|3d rendering|3d quality|3d-kvalitet|omgivningsocklusion',
   'drag-any': 'drag without selecting|dra utan att markera',
   'empty-drag': 'selection square|selection rectangle|marquee|drag to select|drag to pan|markera med ruta|markeringsruta|panorera',
   'dark-canvas': 'dark drawing area|dark canvas|dark plan|mörk ritning|mörk ritytta',
@@ -256,6 +259,7 @@ export const WORDS: Record<string, string> = {
   'add-floor': 'add floor|new floor|upper floor|another storey|copy floor|lägg till våning|ny våning|övervåning|kopiera våning',
   'line-up': 'align with the map|match the road|move the plot|move the house and the plot|shift the map|rotate the map|turn the plot|road does not match|passa in tomten|rikta in|flytta tomten|flytta kartan|vrid tomten|vrid kartan|vägen stämmer inte|justera mot vägen|linjera',
   'place-on-map': 'position|where the house is|latitude longitude|north|address|coordinates|compass|läge|plats|norr|väderstreck|adress|koordinater|latitud longitud',
+  'fetch-neighbours': 'fetch neighbours|get neighbours|neighbouring houses|download buildings|hämta grannar|hämta grannhus|hämta byggnader',
   'usual-sizes': 'usual sizes|defaults|standard sizes|wall thickness|vanliga mått|standardmått|väggtjocklek',
   'floor-sizes': 'ceiling height|room height|floor height|takhöjd|rumshöjd|våningshöjd',
   'floor-settings': 'floor settings|floor name|rename floor|facade|sloped ceiling|våningens inställningar|byt namn på våningen|fasad|snedtak',
@@ -333,7 +337,7 @@ export function commandList(deps: CommandDeps): Command[] {
   add('tool:railings', t('Tools'), t('Railings'), () => (ed.alternative ? void ed.lookOnly() : deps.setTool('railings')), { key: key('tool:railings'), reason: noHouse });
   add('ground-heights', t('Tools'), t('Bring in heights from a file…'), () => bringInHeights(ed), { needs: { level: 'site' } });
   add('suggest-retaining', t('Tools'), t('Suggest retaining walls'), () => suggestRetaining(ed), {
-    needs: { level: 'site' }, reason: hasTerrain(ed) ? '' : t('Only on the site, where there is terrain') });
+    needs: { level: 'site' }, reason: hasTerrain(ed) ? '' : t('Only on the whole plot, where there is terrain') });
 
   // --- views and floors ---
   for (const b of all<HTMLButtonElement>('#views [data-view]')) add(`view:${b.dataset.view}`, t('View'), name(b), () => b.click(), { key: key(`view:${b.dataset.view}`), reason: noHouse });
@@ -347,7 +351,7 @@ export function commandList(deps: CommandDeps): Command[] {
   // not taken there: these change a floor, so it must be the one being looked at
   for (const a of floorActions(ed)) add(a.id, t('Floor'), a.label, a.run, { reason: noHouse || (vp.site || vp.roof ? t('Go to a floor first') : a.reason) });   // #754
   for (const a of floorAlignCommands(ed)) add(a.id, t('Floor'), a.name, a.run, { words: WORDS['align-floor'], reason: noHouse || (vp.site || vp.roof ? t('Go to a floor first') : a.reason) });   // #774
-  add('fit', t('View'), vp.site ? t('Fit the site') : t('Fit the floor'), deps.fit, { key: key('fit'), reason: noHouse });
+  add('fit', t('View'), vp.site ? t('Fit the whole plot') : t('Fit the floor'), deps.fit, { key: key('fit'), reason: noHouse });
   add('fit-house', t('View'), t('Fit the whole house'), () => vp.frame(vp.modelBox()), { key: key('fit-house'), reason: noHouse });
   for (const [id, sel] of [['zoom-in', '#zoom-in'], ['zoom-out', '#zoom-out']] as const) add(id, t('View'), name(one(sel)!), () => one(sel)!.click(), { reason: noHouse, key: key(id) });
   for (const [id, shortcut] of [['look-back', 'look:back'], ['look-forward', 'look:forward']] as const) {
@@ -406,7 +410,7 @@ export function commandList(deps: CommandDeps): Command[] {
     const label = box.parentElement!.textContent!.trim(), terrain = !!box.closest('#show-terrain'), other = !!box.closest('#show-floors');
     add(`label:${box.id}`, t('Layers'), t('Show or hide: {name}', { name: label }), (went) => { if (!(went && box.checked && LATER.includes(box.id))) box.click(); }, {
       words: `${label}|${box.id.replace(/-/g, ' ')}|${WORDS.label}`, needs: terrain ? { level: 'site', view: 'plan', drawn: true } : { view: 'plan', ...(other ? { level: 'floor', drawn: true } : {}) },
-      reason: terrain ? (hasTerrain(ed) ? '' : t('Only on the site, where there is terrain')) : other && box.disabled ? t('Not for this floor') : '',
+      reason: terrain ? (hasTerrain(ed) ? '' : t('Only on the whole plot, where there is terrain')) : other && box.disabled ? t('Not for this floor') : '',
     });
   }
 
@@ -417,6 +421,7 @@ export function commandList(deps: CommandDeps): Command[] {
   }
   plotHouseCommands(ed, add);
   siteHandCommands(ed, add);          // level an area, level here, a ramp's profile (#771)
+  add('shopping-list', t('House'), t('Shopping list…'), deps.shoppingList, { reason: noHouse });
   add('missing', t('House'), t('Lights without a Home Assistant link'), deps.showMissing, { reason: noHouse });
   add('automations', t('House'), t('Automation drafts'), deps.automations, { reason: noHouse });
   add('place-devices', t('House'), t('Place devices…'), () => {
@@ -426,7 +431,7 @@ export function commandList(deps: CommandDeps): Command[] {
   }, { needs: { level: 'floor' }, reason: hasHa ? '' : t('Needs Home Assistant on the local server') });
 
   // --- files ---
-  const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-alternatives', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'export-model', 'menu-handbook', 'menu-share', 'menu-sheets', 'menu-measure', 'menu-wishes', 'menu-assets', 'changes'];
+  const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-alternatives', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'export-model', 'menu-handbook', 'menu-share', 'menu-sheets', 'menu-quantities', 'menu-measure', 'menu-wishes', 'menu-assets', 'changes'];
   const group = (id: string) => (['changes', 'menu-versions'].includes(id) ? t('Edit') : ['menu-ha', 'menu-designer'].includes(id) ? t('Settings')
     : one(`#${id}`)!.closest('#file-menu') ? t('File') : t('House'));
   for (const id of ['menu-new', 'open', 'open-folder', 'open-archive', ...needsHouse, 'menu-ha', 'menu-designer']) {

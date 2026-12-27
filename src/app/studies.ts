@@ -222,7 +222,7 @@ export class Studies {
 
   private stateOf(s: Study): string {
     if (!studied(this.deps.ed)) return '';
-    if (s.view?.on) return s.view.visible ? s.where() : s.needs.level === 'site' ? t('on, seen at the site in Plan') : t('on, seen in Plan');
+    if (s.view?.on) return s.view.visible ? s.where() : s.needs.level === 'site' ? t('on, seen on the whole plot in Plan') : t('on, seen in Plan');
     return s.lacks?.() || s.state?.() || '';
   }
 }

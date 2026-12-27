@@ -61,7 +61,7 @@ function placeAt(raw: any, path: string, change?: ReplaceChange): Place {
     out.where = t('Materials');
     out.what = t('{id} is based on it', { id: p[1]! });
   } else {
-    out.where = level || (floor ? t('Items') : p[0] === 'site' ? t('Site') : p[0] === 'roofs' || p[0] === 'roof' ? t('Roof') : t('This house'));
+    out.where = level || (floor ? t('Items') : p[0] === 'site' ? t('Whole plot') : p[0] === 'roofs' || p[0] === 'roof' ? t('Roof') : t('This house'));
     let node: any = raw;
     let named: any;
     for (const k of p.slice(0, -1)) { node = node?.[k]; if (node?.name || node?.type) named = node; }

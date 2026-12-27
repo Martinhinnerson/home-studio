@@ -80,8 +80,8 @@ async function phone(width: number, height: number, language: string): Promise<v
   await clear(page, `${what} idle`);
   await shot('idle');
 
-  // every tool: in the column, or behind More
-  assert.deepEqual(await unreachable(page, '#tools > button'), [], `${what}: the tool column`);
+  // every tool: in the column, or behind More (where the way to the garden's tools is on a phone, #796)
+  assert.deepEqual(await unreachable(page, '#tools > button:not(.to-plot)'), [], `${what}: the tool column`);
   assert.deepEqual(await small(page, '#tools > button, #views button, #nav button, #floor-chip button, #show-button, #side-handle'), []);
   const cut = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#tools > button .txt')].filter((s) => s.scrollWidth > s.clientWidth + 1).map((s) => s.textContent));
   assert.deepEqual(cut, [], `${what}: tool names are whole`);

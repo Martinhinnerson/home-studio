@@ -46,7 +46,7 @@ export function trail(ed: Editor, s: Selection, toFloor: (fi: number | null) => 
   const onFloor = s.path[0] === 'floors', fi = onFloor ? Number(s.path[1]) : null;
   const together = !several || ed.selected.every((x) => (x.path[0] === 'floors' ? Number(x.path[1]) : null) === fi);
   if (together) {
-    const root = fi === null ? t('Site') : floorName(ed, s);
+    const root = fi === null ? t('Whole plot') : floorName(ed, s);
     button(root, () => toFloor(fi), null);
     const floor = fi === null ? null : ed.house?.floors[fi];
     let refs: string[] = [], objects: PlanObject[] = [];
@@ -71,6 +71,6 @@ export function trail(ed: Editor, s: Selection, toFloor: (fi: number | null) => 
 
 /** What the old floor line said beyond the floor and the trail: the type of a named thing, which side, a height. */
 export function beyondTrail(ed: Editor, s: Selection, where: string): string {
-  const said = new Set([floorName(ed, s), t('Site'), t('Room')]);
+  const said = new Set([floorName(ed, s), t('Whole plot'), t('Room')]);
   return where.split(' · ').filter((p) => p && !said.has(p) && !(s.kind === 'opening' && p.startsWith('in '))).join(' · ');
 }

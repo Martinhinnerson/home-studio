@@ -2,9 +2,11 @@
 // from the house's `prices:`, and a shopping list rounded up to pack sizes. Logic: core/quantities.ts.
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { areaWord, areaValue, areaText, lenText, lengthValue, lengthWord } from '../core/display-units.ts';
+import { areaText, lenText } from '../core/display-units.ts';
 import { loadHouse, problemText } from '../core/index.ts';
 import { quantities, type Quantities } from '../core/quantities.ts';
+import { amount, buyDiffers, measureText, money, quantitiesCsv } from '../core/quantities-text.ts';
+export { quantitiesCsv };
 
 const HELP = `usage: home-studio quantities <house.yaml> [--room KEY|NAME|floor/key]... [--alternative NAME[,NAME]] [--shopping] [--json|--csv]
 Per room: floor area (per flooring material), wall area per material net of openings (paint: litres from coverage and coats),
@@ -14,14 +16,6 @@ top-level \`prices:\` (docs/format.md, Prices); without it you get the quantitie
   --shopping           the shopping list instead of the rooms: per material or product, waste added, rounded up to whole packs
   --json | --csv       machine output (csv: one row per line, or per shopping line with --shopping)
 Areas and lengths are shown in --display-units; prices, litres and pack sizes stay in the units of \`prices:\`.`;
-
-const money = (n: number | null, cur?: string) => (n == null ? '-' : `${n.toFixed(2)}${cur ? ' ' + cur : ''}`);
-const amount = (n: number | null, unit: string) => (n == null ? '?' : `${+n.toFixed(2)} ${unit === 'm2' ? 'm²' : unit}`);
-const csvCell = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-const csv = (rows: unknown[][]) => rows.map((r) => r.map(csvCell).join(',')).join('\n');
-
-/** The measure of a line as text: areas and lengths in the display units. */
-const measureText = (l: { measure: number; measureUnit: string }) => (l.measureUnit === 'm2' ? areaText(l.measure) : l.measureUnit === 'm' ? lenText(l.measure) : `${l.measure} pcs`);
 
 export function quantitiesText(q: Quantities, shopping: boolean, source: string): string {
   const out: string[] = [`${source}${q.currency ? ` (${q.currency})` : ''}`];
@@ -36,7 +30,7 @@ export function quantitiesText(q: Quantities, shopping: boolean, source: string)
     for (const r of q.rooms) {
       out.push(`${r.name} [${r.floor}/${r.key}]: floor ${areaText(r.floorArea)}, walls ${areaText(r.wallArea)}, ceiling ${areaText(r.ceilingArea)}, skirting ${lenText(r.skirtingLength)}${r.cost != null ? `, ${money(r.cost, q.currency)}` : ''}`);
       for (const l of r.lines) {
-        const buy = l.qty != null && (l.unit !== (l.measureUnit === 'm2' ? 'm2' : l.measureUnit) || l.qty !== l.measure) ? ` → ${amount(l.qty, l.unit)}` : '';
+        const buy = buyDiffers(l) ? ` → ${amount(l.qty, l.unit)}` : '';
         out.push(`  ${l.kind.padEnd(8)} ${l.name.padEnd(20)} ${measureText(l).padStart(10)}${buy}${l.price != null ? `  @ ${l.price}/${l.unit === 'm2' ? 'm²' : l.unit}` : ''}${l.cost != null ? `  ${money(l.cost, q.currency)}` : ''}${l.note ? `  (${l.note})` : ''}`);
       }
     }
@@ -46,16 +40,6 @@ export function quantitiesText(q: Quantities, shopping: boolean, source: string)
   }
   for (const n of q.notes) out.push(`note: ${n}`);
   return out.join('\n');
-}
-
-export function quantitiesCsv(qs: { source: string; q: Quantities }[], shopping: boolean): string {
-  if (shopping) {
-    return csv([['source', 'kind', 'ref', 'name', 'need', 'unit', 'pack', 'packs', 'buy', 'price', 'cost', 'rooms'],
-      ...qs.flatMap(({ source, q }) => q.shopping.map((s) => [source, s.kind, s.ref, s.name, s.need, s.unit, s.pack, s.packs, s.buy, s.price, s.cost, s.rooms.join('; ')]))]);
-  }
-  return csv([['source', 'floor', 'room', 'kind', 'ref', 'name', `measure (${areaWord()} / ${lengthWord() || 'ft-in'})`, 'measure_unit', 'qty', 'unit', 'price', 'cost'],
-    ...qs.flatMap(({ source, q }) => q.rooms.flatMap((r) => r.lines.map((l) => [source, r.floor, r.name, l.kind, l.ref, l.name,
-      l.measureUnit === 'm2' ? areaValue(l.measure) : l.measureUnit === 'm' ? lengthValue(l.measure) : l.measure, l.measureUnit, l.qty, l.unit, l.price, l.cost])))]);
 }
 
 export async function runQuantities(argv: string[]): Promise<number> {

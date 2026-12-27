@@ -62,7 +62,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'bar:chip', group: 'While drawing', label: t('Pick a type chip (first row of the bar)'), show: '[Shift+1]–[3] · [4]–[9]' },
   { id: 'bar:mode', group: 'While drawing', label: t('Draw mode: Points · Rectangle · Freehand'), show: '[J] · [Y] · [Z]' },
 
-  { id: 'site', group: 'View', label: t('Site: the whole house and garden'), show: '[1]', key: '1' },
+  { id: 'site', group: 'View', label: t('Whole plot: the house and garden'), show: '[1]', key: '1' },
   { id: 'view:plan', group: 'View', label: t('Plan'), show: '[2]', key: '2' },
   { id: 'view:floor', group: 'View', label: '3D', show: '[3]', key: '3' },
   { id: 'floor', group: 'View', label: t('Floor up · down'), show: '[PgUp] [PgDn]' },
@@ -117,7 +117,7 @@ export const SHORTCUTS: Shortcut[] = [
   // #585: only in "Compare on the plan" (version-plan.ts)
   { id: 'diff:next', group: 'View', label: t('Next change (comparing versions)'), show: '[F8]', key: 'F8', shift: false },
   { id: 'diff:prev', group: 'View', label: t('Previous change (comparing versions)'), show: '[Shift+F8]', key: 'F8', shift: true },
-  { id: 'find', group: 'Help', label: t('Find things and run commands'), show: '[Mod+K]' },     // find.ts
+  { id: 'find', group: 'Help', label: t('Search or run a command'), show: '[Mod+K]' },     // find.ts
   { id: 'help', group: 'Help', label: t('This sheet'), show: '[?]', key: '?' },
   { id: 'task', group: 'Help', label: t('Add a task (development)'), show: '[N]', key: 'n' },
 ];

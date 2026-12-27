@@ -18,7 +18,7 @@ const KIND_NAMES: Record<string, string> = { window: t('Window'), door: t('Door'
 export function floorName(ed: Editor, s: Selection): string {
   const fi = s.path[0] === 'floors' ? Number(s.path[1]) : -1;
   const f = ed.raw?.floors?.[fi];
-  return f ? String(f.name ?? f.id ?? t('Floor ') + (fi + 1)) : s.path[0] === 'site' ? t('Site') : '';
+  return f ? String(f.name ?? f.id ?? t('Floor ') + (fi + 1)) : s.path[0] === 'site' ? t('Whole plot') : '';
 }
 
 /** The side of the floor an outer wall faces: its normal pointing away from the floor's middle. */
@@ -70,17 +70,17 @@ export function describe(ed: Editor, s: Selection): Described {
   }
   if (isPlantingPath(s.path)) {
     const house = houseNow(ed), p = house ? allPlants(house)[s.path[2] as number]?.planting : undefined;
-    return { icon: 'plant', title: p ? plantingTitle(p) : t('Planting'), where: join(t('Site'), t('Planting')) };
+    return { icon: 'plant', title: p ? plantingTitle(p) : t('Planting'), where: join(t('Whole plot'), t('Planting')) };
   }
   if (s.kind === 'item' && s.path[0] === 'site' && s.path[1] === 'features') {
     const type = String(value?.type ?? 'feature');
     const area = ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool'].includes(type);
-    return { icon: area ? 'lawn' : ['fence', 'hedge', 'wall', 'rail'].includes(type) ? 'fence' : type === 'railing' ? 'railing' : 'road', title: String(value?.name || featureWord(type)), where: join(t('Site'), featureWord(type)) };
+    return { icon: area ? 'lawn' : ['fence', 'hedge', 'wall', 'rail'].includes(type) ? 'fence' : type === 'railing' ? 'railing' : 'road', title: String(value?.name || featureWord(type)), where: join(t('Whole plot'), featureWord(type)) };
   }
   if (isTerrainPath(s.path)) {           // a spot height, contour line or pad (#154)
     const point = s.path[2] === 'points', h = Number(value?.h ?? 0);
     const what = point ? t('Spot height') : value?.flat ? t('Pad') : t('Contour line');
-    return { icon: 'terrain', title: String(value?.name || what), where: join(t('Site'), what.toLowerCase(), `${h > 0 ? '+' : ''}${showLength(h, (m) => `${fmt(m)} m`)}`) };
+    return { icon: 'terrain', title: String(value?.name || what), where: join(t('Whole plot'), what.toLowerCase(), `${h > 0 ? '+' : ''}${showLength(h, (m) => `${fmt(m)} m`)}`) };
   }
   if (s.path[0] === 'floors') {
     const list = String(s.path[2]);
@@ -97,7 +97,7 @@ export function describe(ed: Editor, s: Selection): Described {
   if (/\.blocks\[\d+\]$/.test(s.src ?? '')) return { icon: 'wall', title: String(value?.name || t('Solid block')), where: floor };
   if (s.kind === 'stair') return { icon: 'stairs', title: t('Stairs'), where: floor };
   if (s.kind === 'void') return { icon: 'stairs', title: String(value?.name || (value?.kind === 'hatch' ? t('Hatch') : t('Floor void'))), where: floor };
-  if (s.kind === 'roof') return { icon: 'house', title: roofAt(s.path)?.w !== undefined ? t('Roof window') : roofAt(s.path)?.k !== undefined ? t('Dormer') : t('Roof'), where: s.path[0] === 'floors' ? floor : t('Site') };
+  if (s.kind === 'roof') return { icon: 'house', title: roofAt(s.path)?.w !== undefined ? t('Roof window') : roofAt(s.path)?.k !== undefined ? t('Dormer') : t('Roof'), where: s.path[0] === 'floors' ? floor : t('Whole plot') };
   return { icon: 'layers', title: s.label, where: floor };
 }
 

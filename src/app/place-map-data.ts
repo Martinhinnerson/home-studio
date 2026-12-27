@@ -24,7 +24,8 @@ function inTurn<T>(run: () => Promise<T>): Promise<T> {
 }
 
 const answers = new Map<string, Promise<unknown>>();
-function once<T>(key: string, run: () => Promise<T>): Promise<T> {
+function once<T>(key: string, run: () => Promise<T>, fresh = false): Promise<T> {
+  if (fresh) answers.delete(key);
   let p = answers.get(key) as Promise<T> | undefined;
   if (!p) {
     answers.set(key, p = inTurn(run));
@@ -33,15 +34,17 @@ function once<T>(key: string, run: () => Promise<T>): Promise<T> {
   return p;
 }
 
-/** The buildings within RADIUS metres of a point, as GeoJSON with its credit, and the streets there. */
-export const fetchBuildings = (lat: number, lon: number): Promise<{ file: ReturnType<typeof overpassToGeoJSON> & { attribution: string }; streets: [number, number][][] }> =>
+/** The buildings within RADIUS metres of a point, as GeoJSON with its credit, and the streets there. `fresh`: asked
+ *  again, not from what the page kept (#794). */
+export const fetchBuildings = (lat: number, lon: number, fresh = false): Promise<{ file: ReturnType<typeof overpassToGeoJSON> & { attribution: string }; streets: [number, number][][] }> =>
   once(`b ${lat.toFixed(4)} ${lon.toFixed(4)}`, async () => {
     const r = await fetch(OVERPASS, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: 'data=' + encodeURIComponent(placeQuery(lat, lon, RADIUS)), credentials: 'omit', signal: AbortSignal.timeout(25000) });
     if (!r.ok) throw new Error(String(r.status));
     const answer = await r.json();
+    if (answer?.remark && !answer.elements?.length) throw new Error('unfinished');      // timed out there: not "no buildings"
     return { file: { ...overpassToGeoJSON(onlyBuildings(answer)), attribution: 'Map data © OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright)' }, streets: streetsOf(answer) };
-  });
+  }, fresh);
 
 export interface Place { name: string; lat: number; lon: number }
 /** Up to five places for an address. */

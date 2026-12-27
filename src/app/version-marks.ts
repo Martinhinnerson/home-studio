@@ -215,7 +215,7 @@ export function compareVersions(from: Side, to: Side): Compared {
   const floorsOf = (r: Read) => (Array.isArray(r.raw.floors) ? r.raw.floors : []).flatMap((f: any, i: number) =>
     (obj(f) && f.kind !== 'roof' ? [{ id: String(f.id ?? `floor${i}`), name: String(f.name ?? f.id ?? '') }] : []));
   const names = new Map<string, string>([...floorsOf(a), ...floorsOf(b)].map((f) => [f.id, f.name]));
-  const levelName = (id: string) => (id === 'site' ? t('Site') : id === 'roof' ? t('Roof') : names.get(id) ?? id);
+  const levelName = (id: string) => (id === 'site' ? t('Whole plot') : id === 'roof' ? t('Roof') : names.get(id) ?? id);
   const oldPlace = placer(a), newPlace = a === b ? oldPlace : placer(b);
   const changes = from.text === to.text ? [] : joined(diffHouse(a.raw, b.raw));
 

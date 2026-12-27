@@ -201,7 +201,7 @@ export class HistoryFlash {
   private say(list: Altered[], place: () => Mark[]): void {
     const of = (c: Altered) => (c.after ?? c.before)!;
     const level = of(list[0]!).level, one = list.every((c) => of(c).level === level);
-    const floor = level === 'site' ? t('Site') : level === 'roof' ? t('Roof')
+    const floor = level === 'site' ? t('Whole plot') : level === 'roof' ? t('Roof')
       : this.names.get(level) ?? level;
     const what = list.length > 1 ? tn(list.length, '{n} object', '{n} objects') : nameOf(of(list[0]!));
     const kinds = new Set(list.map((c) => c.kind)), kind = kinds.size === 1 ? list[0]!.kind : 'altered';

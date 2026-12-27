@@ -29,6 +29,8 @@ export interface RowNow {
   needs?: Needs;
   /** The house must be placed on the map first. */
   place?: true;
+  /** There are no neighbouring buildings to show: they can be fetched (#794). */
+  fetch?: true;
   /** What the picture shows whatever the switch says, as at the roof level, where the walls are always whole. */
   shown?: boolean;
 }
@@ -59,7 +61,7 @@ export function rowNow(row: ShowRow, s: ShowState): RowNow {
     case 'map': case 'neighbours': case 'christmas': {
       if (row !== 'christmas' && s.liningUp) return { why: msg('Shown while you line up with the map') };
       if (row === 'christmas' && !s.christmas) return { why: msg('From Advent to 13 January') };
-      if (row === 'neighbours' && !s.hasNeighbours) return { why: msg('None saved for this house') };
+      if (row === 'neighbours' && !s.hasNeighbours) return { why: msg('None saved for this house'), fetch: true };
       if (row !== 'christmas' && !s.placed) return { why: msg('Not on the map yet'), place: true };
       if (row === 'christmas' ? s.mode === 'plan' : s.mode === 'plan' && !s.site) return { why: row === 'christmas' ? msg('3D only') : msg('3D or the whole plot'), needs: { view: 'floor' } };
       return s.mode !== 'plan' && !outside && !s.showContext ? { why: msg('Turn on the garden first') } : {};

@@ -384,7 +384,7 @@ export class RoofTool extends Tool {
     const src = r?.[0]?.src;
     if (typeof src === 'string') {
       this.ed.select(this.ed.selectionFrom({ src }));
-      if (!this.vp.site && !this.vp.roof) this.ov.note(t('Roof added. The Site level{key} shows it built.', { key: inBrackets('site') }), 'info', 4000);
+      if (!this.vp.site && !this.vp.roof) this.ov.note(t('Roof added. Whole plot{key} shows it built.', { key: inBrackets('site') }), 'info', 4000);
     }
   }
 

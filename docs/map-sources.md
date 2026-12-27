@@ -59,6 +59,14 @@ ha-home-studio's `custom_components/home_studio/ground.py`). The card asks the w
 loads tiles as pictures, which cannot send Home Assistant's token), never the account. Browser check:
 `test/browser/card-map.ts`. Details: ha-home-studio's docs/dashboard.md, Ground.
 
+## Neighbouring buildings from OpenStreetMap in the editor (#794)
+
+House ▸ Place on map ▸ **Fetch neighbouring houses…** asks first, then the browser asks `overpass-api.de` for the
+building outlines within 150 m of the house's place (latitude, longitude and radius; the service also sees your IP
+address) and saves them beside the house as `<house>.context.geojson` with the OpenStreetMap credit (ODbL), the file
+`geo fetch-context` writes. Only a house whose folder can be written takes it. Buildings on the plot are in the file
+and are not drawn: they are the house's own.
+
 ## Neighbouring buildings and the property line from Lantmäteriet (#694)
 
 Two commands use the same account file (`<config>/lantmateriet.json`, its `username` and `password`; the `url` there

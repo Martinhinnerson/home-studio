@@ -14,6 +14,7 @@ import { bearing, geoProblem } from '../core/geo.ts';
 import { surveyPlace } from './survey-place.ts';
 import { startLineUp } from './align-map.ts';
 import { placeLinks, roadLines } from '../core/place-links.ts';
+import { neighbourRows } from './neighbour-rows.ts';
 import { t } from './i18n.ts';
 
 /** "59.32507, 18.07078" (also with ; or spaces) as [lat, lon]; null for anything else, "59,3" (a decimal comma) too. */
@@ -76,6 +77,7 @@ export function placeSection(ed: Editor): HTMLElement {
     h('div', { class: 'place-note' }, t('In the drawing itself: slide and turn the map until the roads meet.')));
   root.querySelector<HTMLButtonElement>('.place-open')!.onclick = () => openPlaceMap(ed);
   root.querySelector<HTMLButtonElement>('.place-line-up')!.onclick = () => startLineUp(ed);
+  root.append(neighbourRows(ed));
   const row = (label: string, id: string, ...nodes: Node[]) => h('div', { class: 'row' }, h('label', { for: id }, label), h('div', { class: 'vals' }, ...nodes));
   const note = (text: string) => h('div', { class: 'place-note' }, text);
   const button = (text: string, fn: () => void, attrs: Record<string, string> = {}) => {

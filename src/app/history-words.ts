@@ -94,7 +94,7 @@ export function stepWords(before: any, after: any): string | undefined {
       const floor = is.find((f, i) => !same(f, was[i]));
       if (floor) return t('Changed the settings of {what}', { what: String(floor.name ?? floor.id) });
       if (!same(before?.materials, after?.materials)) return t('Changed materials');
-      if (!same(before?.site, after?.site)) return t('Changed the site');
+      if (!same(before?.site, after?.site)) return t('Changed the plot');
       return same(before, after) ? undefined : t('Changed house settings');
     }
     const verb = verbOf(list[0]!), first = (list[0]!.after ?? list[0]!.before)!;

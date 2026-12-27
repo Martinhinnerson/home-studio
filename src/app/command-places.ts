@@ -6,7 +6,7 @@ import { msg, t } from './i18n.ts';
 /** The kinds of things the editor does, in the order the empty box lists them; `more`: what is in it, `where`: the place most of it has. */
 export const KINDS = {
   draw: { name: msg('Draw and place'), more: msg('walls, rooms, stairs, furniture, garden…'), where: 'tools' },
-  go: { name: msg('Floors and views'), more: msg('floors, roof, site, plan, 3D, saved views…'), where: 'floors' },
+  go: { name: msg('Floors and views'), more: msg('floors, roof, whole plot, plan, 3D, saved views…'), where: 'floors' },
   see: { name: msg('What is shown'), more: msg('whole walls, layers, map, sun, weather, grid…'), where: 'show' },
   study: { name: msg('Studies'), more: msg('light levels, coverage, hours of sun, runoff, heat loss, Wi-Fi, things to check…'), where: 'studies' },
   selection: { name: msg('The selection'), more: msg('turn, replace, align, hide, lock…'), where: 'menu' },
@@ -35,7 +35,7 @@ export const HOMES = {
   panel: msg('Side panel'),
   house: msg('House tab'),
   own: msg('House tab ▸ This house'),
-  plot: msg('House tab, at the site'),
+  plot: msg('House tab, on the whole plot'),
   file: msg('File'),
   open: msg('File ▸ Open'),
   save: msg('File ▸ Save'),
@@ -67,7 +67,8 @@ const PLACES: Record<string, [Kind, Home]> = {
   houses: ['house', 'plot'], 'try-house': ['house', 'plot'], 'make-house': ['house', 'plot'],
   'ground-heights': ['house', 'plot'], 'suggest-retaining': ['house', 'plot'], 'level-area': ['draw', 'tools'], 'level-here': ['selection', 'panel'], 'ramp-profile': ['selection', 'panel'], plot: ['house', 'plot'], automations: ['house', 'render'],
   'menu-alternatives': ['house', 'own'], 'menu-renovation': ['house', 'own'], 'menu-measure': ['house', 'own'], 'menu-wishes': ['house', 'own'], 'menu-assets': ['house', 'own'],
-  measured: ['house', 'own'], 'place-on-map': ['house', 'own'], 'line-up': ['house', 'show'], 'plot-ground': ['house', 'own'], 'usual-sizes': ['house', 'own'], 'house-language': ['house', 'own'],
+  'menu-quantities': ['house', 'own'], 'shopping-list': ['house', 'own'],
+  measured: ['house', 'own'], 'place-on-map': ['house', 'own'], 'fetch-neighbours': ['house', 'own'], 'line-up': ['house', 'show'], 'plot-ground': ['house', 'own'], 'usual-sizes': ['house', 'own'], 'house-language': ['house', 'own'],
   'menu-new': ['file', 'open'], open: ['file', 'open'], 'open-folder': ['file', 'open'], 'open-archive': ['file', 'open'], example: ['file', 'open'],
   'menu-save': ['file', 'save'], 'save-as': ['file', 'save'], 'menu-save-project': ['file', 'save'],
   'export-archive': ['file', 'export'], 'export-drawing': ['file', 'export'], 'export-drawing-set': ['file', 'export'], 'export-model': ['file', 'export'],

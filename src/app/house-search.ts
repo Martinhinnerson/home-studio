@@ -92,7 +92,7 @@ interface Making extends Partial<Entry> { id: string; group: GroupKey; title: st
 export function buildIndex(house: House, raw: any, els: Element[] = houseElements(house, raw), entityNames: ReadonlyMap<string, string> = new Map()): Index {
   const entries: Entry[] = [], byId = new Map<string, Entry>();
   const floorNames = new Map(house.floors.map((f) => [f.id, String(f.name || f.id)] as const));
-  floorNames.set('site', t('Site'));
+  floorNames.set('site', t('Whole plot'));
   if (house.roofLevel) floorNames.set('roof', house.roofLevel.name !== 'Roof' ? house.roofLevel.name : t('Roof'));
   const rooms = new Map(els.filter((e) => e.kind === 'room').map((e) => [e.id, e] as const));
   const items = new Map<string, Item>();

@@ -237,7 +237,7 @@ try {
   await canvas.focus(); await heard();
   await key('Tab');
   assert.deepEqual(await selected(), ['bench']);
-  assert.deepEqual(await heard(), ['Garden bench, Outdoor item, Site']);
+  assert.deepEqual(await heard(), ['Garden bench, Outdoor item, Whole plot']);
   await key('2');
 
   // --- the keys are in the list ------------------------------------------------------------------------------------

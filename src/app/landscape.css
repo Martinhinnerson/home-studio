@@ -30,6 +30,9 @@
   html[lang=sv] #tools [data-tool=openings] .txt::after { content: 'Öppning'; }
   #tools > button[data-level=site] .txt { white-space: normal; line-height: 1.15; }   /* "Staket och / häckar" (#702) */
   #tools [hidden] { display: none; }
+  #tools .rail-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* #796: as on the phone upright, the row is in More */
+  #tools > .to-plot { display: none; }
+  #tools .to-plot.in-more:not([hidden]) { display: flex; }
   #tools #tools-more { display: flex; }
   #tools-more > span { font-size: 16px; }
   #extra-tools { display: none; }

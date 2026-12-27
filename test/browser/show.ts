@@ -111,7 +111,7 @@ async function wide(sv: boolean): Promise<void> {
   await settle(page);
   assert.equal(await page.locator('#show-head-light').textContent(), say('Light', 'Ljus'));
   assert.equal(await page.locator('#floors [data-site]').textContent(), say('Whole plot', 'Hela tomten'));
-  assert.equal((await rows(page)).neighbours, say('None saved for this house', 'Inga sparade för huset'));
+  assert.equal((await rows(page)).neighbours, say('None saved for this house · Fetch them', 'Inga sparade för huset · Hämta dem'));
   assert.equal((await rows(page)).christmas, say('From Advent to 13 January', 'Från advent till 13 januari'));
   await context.close();
 }

@@ -173,7 +173,7 @@ export interface SurroundingsHost {
 /** `christmas: false`: without the decorations, which only Render shows (the Realistic panel, #415). */
 export function surroundingsSection(host: SurroundingsHost, show: { christmas?: boolean } = {}): HTMLElement {
   const placed = !!host.house?.site.geo;
-  const el = h('section', { class: 'render-sec surroundings' }, h('h5', {}, t('Surroundings')));
+  const el = h('section', { class: 'render-sec surroundings' }, h('h5', {}, t('Around it')));
   const check = (label: string, name: string, on: boolean, disabled = false) => {
     const input = h('input', { type: 'checkbox', role: 'switch', 'data-surround': name }) as HTMLInputElement;
     input.checked = on;

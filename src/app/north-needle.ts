@@ -21,7 +21,7 @@ export function mountNorthNeedle(ed: Editor): void {
     el.hidden = !rot;
     if (!rot) return;
     needle.setAttribute('transform', `rotate(${to})`);
-    el.title = t('North. This building is drawn square to the screen; on the site it is turned {angle}°.', { angle: Math.round(rot * 100) / 100 });
+    el.title = t('North. This building is drawn square to the screen; on the plot it is turned {angle}°.', { angle: Math.round(rot * 100) / 100 });
     el.setAttribute('aria-label', el.title);
   };
 }

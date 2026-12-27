@@ -18,7 +18,7 @@ export interface Change {
 // the kinds named in a change; the fields that changed keep the house file's own words
 const LISTS: Record<string, string> = {
   walls: msg('walls|change'), openings: msg('openings|change'), rooms: msg('rooms|change'), furniture: msg('furniture|change'), devices: msg('devices|change'),
-  stairs: msg('stairs|change'), roofs: msg('roofs|change'), floors: msg('floors|change'), materials: msg('materials|change'), site: msg('site|change'),
+  stairs: msg('stairs|change'), roofs: msg('roofs|change'), floors: msg('floors|change'), materials: msg('materials|change'), site: msg('plot|change'),
 };
 const named = (key: string) => (Object.hasOwn(LISTS, key) ? t(LISTS[key]!) : key);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

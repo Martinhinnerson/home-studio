@@ -89,7 +89,7 @@ async function bar(page: Page, what: string): Promise<string[]> {
   assert.ok(r.high < 56, `${what}: one row (${r.high} px)`);
   return r.names;
 }
-const MOVED = ['menu-alternatives', 'menu-renovation', 'menu-measure', 'menu-wishes', 'menu-assets', 'changes', 'menu-versions', 'menu-ha', 'menu-designer'];
+const MOVED = ['menu-alternatives', 'menu-renovation', 'menu-quantities', 'menu-measure', 'menu-wishes', 'menu-assets', 'changes', 'menu-versions', 'menu-ha', 'menu-designer'];
 
 try {
   const page = await open(1280, 800);
@@ -173,7 +173,7 @@ try {
   // --- This house: the same group on a floor, at the site and at the roof, each thing once ------------------------------------
   const rows = () => page.locator('.this-house > :is(details, button):visible').evaluateAll((l) => l.map((e) => (e.querySelector(':scope > summary') ?? e).textContent!.trim()));
   await level(page, 'floor');
-  const all = ['Alternatives and designs', 'Measurements and measuring session', 'Place on map', 'Plot and ground', 'Usual sizes', 'Language', 'Renovation and timeline…', 'Wishes…', 'Files the house uses…'];
+  const all = ['Alternatives and designs', 'Measurements and measuring session', 'Place on map', 'Plot and ground', 'Usual sizes', 'Language', 'Renovation and timeline…', 'Quantities…', 'Wishes…', 'Files the house uses…'];
   await page.waitForSelector('#menu-wishes:not([hidden])');
   assert.deepEqual(await rows(), all);
   for (const id of ['alternatives', 'place', 'defaults', 'site', 'language']) assert.equal(await page.locator(`#properties [data-house-more=${id}]`).count(), 1, id);

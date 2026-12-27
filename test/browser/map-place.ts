@@ -1,5 +1,5 @@
 // #742, "Place on the map…": bun test/browser/map-place.ts (installed Chrome or CHROME_PATH; SHOT_DIR=<dir> keeps
-// screenshots; PART=1,2,3,4 runs some of it). The consent, the neighbours the house has, clicking a building, Turn,
+// screenshots; PART=1,2,3,4,5 runs some of it). The consent, the neighbours the house has, clicking a building, Turn,
 // dragging, turning, the keys, undo, Cancel and one undo step; a house with no position and an address search; a phone
 // with two fingers; services that do not answer; Swedish. Map tiles, buildings and addresses are answered here:
 // nothing leaves the machine. The place is a public square; the house and every building are made up.
@@ -12,11 +12,11 @@ import { chromium, deadline, serveEditor, stepTimeout } from './guard.ts';
 import { modelToLatLon, latLonToModel, type SiteGeo } from '../../src/core/geo.ts';
 import type { P2 } from '../../src/core/spec.ts';
 
-deadline(280000);
+deadline(300000);
 stepTimeout(45000);
 const shots = process.env.SHOT_DIR;
 if (shots) mkdirSync(shots, { recursive: true });
-const parts = (process.env.PART ?? '1,2,3,4').split(',').map(Number);
+const parts = (process.env.PART ?? '1,2,3,4,5').split(',').map(Number);
 const temp = mkdtempSync(join(tmpdir(), 'map-place-'));
 
 /** Where the house really stands: an L of 10 by 8 m, its plan's up facing 25 degrees. */
@@ -70,16 +70,19 @@ const browser = await chromium.launch({
 });
 
 interface Away { url: string; body: string }
-interface Open { page: Page; context: BrowserContext; away: Away[]; down: { overpass: boolean; tiles: boolean; search: boolean } }
+interface Open { page: Page; context: BrowserContext; away: Away[]; down: { overpass: boolean | 'offline' | 'empty' | 'one'; tiles: boolean; search: boolean } }
 const NO_PHOTO = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#cccccc"/><text x="60" y="130" font-size="14" fill="#777">Map data not yet available</text></svg>`;
 /** A page whose every request to another origin is answered here and remembered. */
-async function open(house: 'placed' | 'new', o: { width?: number; height?: number; language?: 'sv'; touch?: boolean } = {}): Promise<Open> {
+async function open(house: 'placed' | 'new' | 'folder', o: { width?: number; height?: number; language?: 'sv'; touch?: boolean } = {}): Promise<Open> {
   const context = await browser.newContext({ viewport: { width: o.width ?? 1440, height: o.height ?? 900 }, hasTouch: !!o.touch, isMobile: !!o.touch });
-  const away: Away[] = [], down = { overpass: false, tiles: false, search: false };
+  const away: Away[] = [], down: Open['down'] = { overpass: false, tiles: false, search: false };
   const cors = { 'access-control-allow-origin': '*' };
   await context.route((u) => !['blob:', 'data:'].includes(u.protocol) && u.origin !== origin, (route) => {
     const u = new URL(route.request().url());
     away.push({ url: u.href, body: decodeURIComponent(route.request().postData() ?? '') });
+    if (u.host === 'overpass-api.de' && down.overpass === 'offline') return route.abort('internetdisconnected');
+    if (u.host === 'overpass-api.de' && down.overpass === 'empty') return route.fulfill({ body: '{"elements":[]}', contentType: 'application/json', headers: cors });
+    if (u.host === 'overpass-api.de' && down.overpass === 'one') return route.fulfill({ body: JSON.stringify({ elements: [overpass.elements[1]] }), contentType: 'application/json', headers: cors });
     if (u.host === 'overpass-api.de') return down.overpass ? route.fulfill({ status: 429, body: '', headers: cors }) : route.fulfill({ body: JSON.stringify(overpass), contentType: 'application/json', headers: cors });
     if (u.host === 'nominatim.openstreetmap.org') {
       if (down.search) return route.abort();
@@ -90,12 +93,26 @@ async function open(house: 'placed' | 'new', o: { width?: number; height?: numbe
     if (u.host === 'server.arcgisonline.com' && Number(u.pathname.split('/tile/')[1]!.split('/')[0]) > 17) return route.fulfill({ body: NO_PHOTO, contentType: 'image/svg+xml', headers: cors });
     return down.tiles ? route.fulfill({ status: 503, body: '', headers: cors }) : route.fulfill({ body: tile, contentType: 'image/svg+xml', headers: cors });
   });
+  // a house in a folder of its own, which the page can write to: the browser's own private file system
+  if (house === 'folder') await context.addInitScript(() => { (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('house', { create: true }); });
   if (o.language) await context.addInitScript(() => localStorage.setItem('home-studio:language', 'sv'));
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (/59\.33|18\.06/.test(m.text())) errors.push('a coordinate in the console: ' + m.text()); });
-  await page.goto(`${server.url}?example=${house}&view=plan`);
-  await page.waitForFunction(() => (window as any).studio?.ed.ready);
+  if (house === 'folder') {
+    await page.goto(server.url.toString());
+    await page.evaluate(async (yaml) => {
+      const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('house', { create: true });
+      const w = await (await d.getFileHandle('house.yaml', { create: true })).createWritable();
+      await w.write(yaml); await w.close();
+    }, HOUSE.replace('GEO', `  geo: {lat: ${TRUE.lat}, lon: ${TRUE.lon}, north_deg: ${TRUE.north}}`));
+    await page.waitForFunction(() => !!(window as any).studio);
+    await page.evaluate(() => document.querySelector<HTMLButtonElement>('#open-folder')!.click());
+    await page.waitForFunction(() => /house\/house\.yaml/.test((window as any).studio.ed.source?.label ?? '') && (window as any).studio.ed.ready);
+  } else {
+    await page.goto(`${server.url}?example=${house}&view=plan`);
+    await page.waitForFunction(() => (window as any).studio?.ed.ready);
+  }
   return { page, context, away, down };
 }
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: join(shots, name + '.png') }); };
@@ -376,6 +393,180 @@ if (parts.includes(4)) {
     await page.waitForSelector('.place-dialog', { state: 'detached' });
     await context.close();
   }
+}
+
+if (parts.includes(5)) {
+  // ---- the neighbouring houses fetched from House ▸ Place on map (#794) ------------------------------------------
+  const rows = async (page: Page) => {
+    await page.click('#panel-tabs [data-tab=house]');
+    const fold = page.locator('[data-house-more=place]');
+    await fold.waitFor();
+    if (await fold.getAttribute('open') === null) await fold.locator(':scope > summary').click();
+    await page.locator('[data-neighbours=fetch]').scrollIntoViewIfNeeded();
+  };
+  const context_ = (page: Page) => page.evaluate(() => (window as any).studio.ed.raw.site.context ?? null);
+  const kept = (page: Page) => page.evaluate(async () => {
+    const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('house');
+    try { return await (await (await d.getFileHandle('house.context.geojson')).getFile()).text(); } catch { return null; }
+  });
+  const write = (page: Page, text: string) => page.evaluate(async (text) => {
+    const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('house');
+    const w = await (await d.getFileHandle('house.context.geojson', { create: true })).createWritable();
+    await w.write(text); await w.close();
+  }, text);
+  const status = (page: Page) => page.locator('[data-neighbours-status]').innerText();
+  const counted = (page: Page, re: RegExp) => page.waitForFunction((s) => new RegExp(s).test(document.querySelector('[data-neighbours-count]')?.textContent ?? ''), re.source);
+  const dialog = 'dialog[data-ask-dialog]';
+  const overpassAsked = (away: Away[]) => away.filter((a) => a.url.includes('overpass-api.de'));
+  const ask = async (page: Page) => { await page.click('[data-neighbours=fetch]'); await page.waitForSelector(dialog); return page.locator(dialog).innerText(); };
+  const answer = async (page: Page, yes: boolean) => { await page.click(`${dialog} [data-ask=${yes ? 'ok' : 'cancel'}]`); await page.waitForSelector(dialog, { state: 'detached' }); };
+  const failsWith = async (page: Page, re: RegExp) => {
+    await ask(page);
+    await answer(page, true);
+    await page.waitForFunction((s) => new RegExp(s).test(document.querySelector('[data-neighbours-status]')!.textContent!), re.source);
+  };
+
+  // no place on the map: grey, with the reason
+  fresh();
+  const bare = await open('new');
+  await rows(bare.page);
+  assert.ok(await bare.page.isDisabled('[data-neighbours=fetch]'));
+  assert.match(await bare.page.locator('[data-neighbour-rows]').innerText(), /Place the house on the map first/);
+  await bare.context.close();
+
+  // an example has no folder: said so, nothing asked or sent; what it has can be counted and removed
+  const example = await open('placed');
+  await rows(example.page);
+  await counted(example.page, /^2 neighbouring buildings, from OpenStreetMap\./);
+  await example.page.click('[data-neighbours=fetch]');
+  assert.match(await status(example.page), /no folder to save/);
+  assert.equal(await example.page.locator(dialog).count(), 0);
+  assert.equal(example.away.length, 0);
+  await example.page.click('[data-neighbours=remove]');
+  await example.page.waitForFunction(() => !(window as any).studio.ed.raw.site.context);
+  await example.page.evaluate(() => (window as any).studio.ed.undo());
+  await example.page.waitForFunction(() => (window as any).studio.ed.raw.site.context === 'house.context.geojson');
+  await example.context.close();
+
+  // a house in a folder: asked first, then saved, shown, and one undo step
+  const { page, context, away, down } = await open('folder');
+  await rows(page);
+  assert.equal(await context_(page), null);
+  const words = await ask(page);
+  assert.match(words, /overpass-api\.de \(OpenStreetMap\).*latitude and longitude.*radius of 150 m.*IP address.*house\.context\.geojson/s);
+  assert.doesNotMatch(words, /59\.3|18\.0/);
+  await shot(page, '1440-en-neighbours-ask');
+  await answer(page, false);
+  assert.equal(away.length, 0, 'nothing is sent before a yes, or after a no');
+  assert.equal(await kept(page), null);
+
+  for (const [how, re] of [[true, /refused the request \(429\).*Nothing was changed/], ['offline', /Check that you are online.*Nothing was changed/], ['empty', /no neighbouring buildings within 150 m.*Nothing was changed/]] as const) {
+    down.overpass = how;
+    await failsWith(page, re);
+    assert.equal(await context_(page), null, `${how}`);
+    assert.equal(await kept(page), null, `${how}`);
+  }
+  down.overpass = false;
+  await shot(page, '1440-en-neighbours-none');
+  const before = overpassAsked(away).length;
+  await ask(page);
+  await answer(page, true);
+  await page.waitForFunction(() => (window as any).studio.ed.raw.site.context === 'house.context.geojson');
+  assert.equal(overpassAsked(away).length, before + 1);
+  assert.match(overpassAsked(away).at(-1)!.body, /around:150,/);
+  await counted(page, /^2 neighbouring buildings, from OpenStreetMap\./);
+  assert.match(await page.locator('#toast').innerText(), /2 neighbouring buildings found and saved with the house/);
+  const file = JSON.parse((await kept(page))!);
+  assert.equal(file.features.length, 4);
+  assert.match(file.attribution, /OpenStreetMap/);
+  assert.ok(await page.isChecked('#around-menu [data-around=neighbours]'));
+  await shot(page, '1440-en-neighbours-saved');
+  // drawn on the plan of the whole plot: the two that are not on the plot, so the house is not there twice
+  const drawn = (page: Page, n: number) => page.waitForFunction((n) => (document.querySelector('.plan-neighbours')?.getAttribute('d')?.match(/M/g)?.length ?? 0) === n, n);
+  await page.click('#floors button[data-site]');
+  await page.click('#views [data-view=plan]');
+  await drawn(page, 2);
+  await shot(page, '1440-en-neighbours-plan');
+  await page.click('#floors button:not([data-site])');
+  await rows(page);
+  await page.evaluate(() => (window as any).studio.ed.undo());
+  await page.waitForFunction(() => !(window as any).studio.ed.raw.site.context);
+  await page.evaluate(() => (window as any).studio.ed.redo());
+  await page.waitForFunction(() => !!(window as any).studio.ed.raw.site.context);
+
+  // fetched again: it says the file is replaced, and more for one that is somebody's work
+  const mine = JSON.stringify(file, null, 2);
+  await write(page, mine);
+  assert.match(await ask(page), /replace house\.context\.geojson.*made or changed by hand/s);
+  await answer(page, false);
+  assert.equal(await kept(page), mine);
+  await write(page, JSON.stringify({ ...file, source: 'Lantmäteriet, Byggnad Direkt' }) + '\n');
+  assert.match(await ask(page), /from Lantmäteriet/);
+  await answer(page, false);
+  await write(page, JSON.stringify(file) + '\n');
+  const plain = await ask(page);
+  assert.match(plain, /replace house\.context\.geojson/);
+  assert.doesNotMatch(plain, /by hand|Lantmäteriet/);
+  down.overpass = 'empty';                                      // and really asked again, not from what the page kept
+  await answer(page, true);
+  await page.waitForFunction(() => /no neighbouring buildings/.test(document.querySelector('[data-neighbours-status]')!.textContent!));
+  assert.equal(await kept(page), JSON.stringify(file) + '\n');
+  // another answer under the same name is what is shown
+  down.overpass = 'one';
+  await ask(page);
+  await answer(page, true);
+  await counted(page, /^1 neighbouring building, from/);
+  await page.click('#floors button[data-site]');
+  await drawn(page, 1);
+  await page.click('#floors button:not([data-site])');
+  await rows(page);
+  down.overpass = false;
+
+  // Remove keeps the file; Show ▸ Neighbouring buildings then leads back to the button
+  await page.click('[data-neighbours=remove]');
+  await page.waitForFunction(() => !(window as any).studio.ed.raw.site.context);
+  assert.ok(await kept(page));
+  await page.click('#show-button');
+  await page.click('[data-show=neighbours] [data-around=fetch]');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-neighbours') === 'fetch');
+  await context.close();
+
+  // Place on the map…: the outlines it fetched can be kept, in the same one undo step
+  const dlg = await open('folder');
+  await openDialog(dlg.page);
+  await dlg.page.click('[data-pm=agree]');
+  await waitBuildings(dlg.page, 4);
+  await dlg.page.waitForSelector('[data-pm=keep-row]:not([hidden])');
+  assert.ok(await dlg.page.isChecked('[data-pm=keep]'));
+  await shot(dlg.page, '1440-en-neighbours-keep');
+  const placed = await geo(dlg.page), asked = overpassAsked(dlg.away).length;
+  await dlg.page.click('[data-pm=use]');
+  await dlg.page.waitForSelector('.place-dialog', { state: 'detached' });
+  await dlg.page.waitForFunction(() => (window as any).studio.ed.raw.site.context === 'house.context.geojson');
+  assert.equal(overpassAsked(dlg.away).length, asked, 'kept from what was fetched');
+  assert.deepEqual(await geo(dlg.page), placed, 'the place was not moved, so it is not written');
+  assert.equal(JSON.parse((await kept(dlg.page))!).features.length, 4);
+  await dlg.page.evaluate(() => (window as any).studio.ed.undo());
+  await dlg.page.waitForFunction(() => !(window as any).studio.ed.raw.site.context);
+  await dlg.context.close();
+
+  // a phone, in Swedish
+  const phone = await open('folder', { width: 390, height: 780, touch: true, language: 'sv' });
+  await phone.page.evaluate(() => {
+    document.querySelector<HTMLButtonElement>('#panel-tabs [data-tab=house]')!.click();
+    const fold = document.querySelector<HTMLDetailsElement>('[data-house-more=place]')!;
+    if (!fold.open) fold.querySelector('summary')!.click();
+    document.querySelector<HTMLButtonElement>('[data-neighbours=fetch]')!.click();
+  });
+  await phone.page.waitForSelector(dialog);
+  assert.match(await phone.page.locator(dialog).innerText(), /Hämta grannhusen\?.*IP-adress/s);
+  await shot(phone.page, '390-sv-neighbours-ask');
+  await answer(phone.page, true);
+  await phone.page.waitForFunction(() => !!(window as any).studio.ed.raw.site.context);
+  await counted(phone.page, /grannbyggnader, från OpenStreetMap/);
+  await phone.page.locator('[data-neighbours=remove]').scrollIntoViewIfNeeded();
+  await shot(phone.page, '390-sv-neighbours-saved');
+  await phone.context.close();
 }
 
 assert.deepEqual(errors, []);

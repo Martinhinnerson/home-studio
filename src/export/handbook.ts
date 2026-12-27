@@ -84,7 +84,7 @@ export interface RenovationInput { name: string; r: Renovation; proposed?: { hou
 export interface RedactionRule { id: string; tags: Sensitive[]; what: string }
 /** What a contractor copy leaves out. Each rule removes the values, rows, figures and links carrying its tag. */
 export const CONTRACTOR_RULES: RedactionRule[] = [
-  { id: 'location', tags: ['location'], what: msg('address, map position (site.geo, latitude/longitude) and neighbourhood context') },
+  { id: 'location', tags: ['location'], what: msg('address, map position (site.geo, latitude/longitude) and what is around the house') },
   { id: 'people', tags: ['people'], what: msg('people: person and device-tracker entities, owner, person and presence fields') },
   { id: 'ha-entities', tags: ['entity'], what: msg('Home Assistant entity and device ids') },
   { id: 'network', tags: ['network'], what: msg('IP and MAC addresses, host names, Wi-Fi names') },

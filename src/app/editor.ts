@@ -463,6 +463,11 @@ export class Editor {
 
   /** What the alternative on show is called; null while the house itself is shown. */
   get alternative(): string | null { return this.looking?.title ?? null; }
+  /** The alternative on show, to read what is in it (#795); `raw` is a copy, made when asked for. */
+  get shownAlternative(): { title: string; readonly raw: any; house: House } | null {
+    const look = this.looking;
+    return look && { title: look.title, house: look.house, get raw() { return look.doc.raw(); } };
+  }
 
   /** Draw this house text in the plan and in 3D in place of the open house. Throws, changing nothing, when it cannot be
    *  read. Resolves when the model is drawn, or when something else is shown instead. */

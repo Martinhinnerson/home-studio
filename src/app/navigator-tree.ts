@@ -79,7 +79,7 @@ export function buildTree(house: House, index: Index): Tree {
   };
   if (house.roofLevel) level('roof', house.roofLevel.name !== 'Roof' ? house.roofLevel.name : t('Roof'));
   for (const f of [...house.floors].sort((a, b) => b.z - a.z)) level(f.id, String(f.name || f.id));
-  level('site', t('Site'));
+  level('site', t('Whole plot'));
   for (const e of index.entries) {
     const n = e.group === 'ha' && e.ref && e.entity ? byRef.get(e.ref) : undefined;
     if (n && !n.entities.includes(e.entity!)) n.entities.push(e.entity!);

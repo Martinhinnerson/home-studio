@@ -216,7 +216,7 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
       ui.row(t('Retains'), ui.seg([['', t('No')], ['on', t('Retaining wall')]], r ? 'on' : '', (k) => choose('retain', k ? { upper: 1, lower: 0 } : null))),
       r && !stations.length && ui.row(t('Upper side (left)'), ui.num([...p, 'retain', 'upper'], r.upper, 'm', '0')),
       r && !stations.length && ui.row(t('Lower side (right)'), ui.num([...p, 'retain', 'lower'], r.lower, 'm', '0')),
-      r && h('div', { class: 'sub' }, t('Ground heights above the garden\'s level on each side, looking along the wall from its first point. The ground steps at the wall when the site has terrain.')),
+      r && h('div', { class: 'sub' }, t('Ground heights above the garden\'s level on each side, looking along the wall from its first point. The ground steps at the wall when the plot has terrain.')),
       r && retainStations(ui, p, r, stations, featureSize(pts, false, !!home?.closed)));
   }
   if (GATED.includes(type) && !v.retain) {

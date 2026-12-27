@@ -24,6 +24,7 @@ import { AudioView } from './audio-overlay.ts';
 import { planWords } from './panel-audio.ts';
 import type { Floor } from '../core/spec.ts';
 import { showAssets } from './assets-panel.ts';
+import { countedItems } from '../core/quantities.ts';
 import { isDeviceSelection } from './tool-devices.ts';
 import { deletePoints, electricalMarkup, isPointSelection } from './electrical-view.ts';
 import { placeGuideView } from './place-guide-panel.ts';
@@ -127,6 +128,7 @@ import { notHouse, notHouseWords } from './not-house.ts';
 import { dismissFileProblem, houseProblem, showFileProblem } from './file-problem.ts';
 import { mountDraftOffer } from './draft-offer.ts';
 import { mountRecent } from './recent-ui.ts';
+import { mountRail } from './rail-head.ts';
 import { mountFloorChip } from './floor-chip.ts';
 import { type Building, type Shown, buildingAt, floorGroups, groundFloor, keptFloor, manyBuildings, shownFloor, stepLevel } from './building-floors.ts';
 import { docHouse, roofOfSelection } from './tool-roof.ts';
@@ -909,7 +911,9 @@ function setRoof(building = vp.roof ? vp.roofBuilding : buildingAt(vp.floors, vp
 const goToFloor = (i: number): void => (i === roofLevelIndex(ed.raw) ? setRoof() : setFloor(i));
 
 const updateFloorChip = mountFloorChip();
+const updateRail = mountRail(() => ({ open: !!ed.doc, site: vp.site, roof: vp.roof }), () => setSite());   // #796
 function renderFloors(): void {
+  updateRail();
   const el = $('#floors');
   // a rebuilt list must not drop the keyboard's place (#598)
   const focused = el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
@@ -955,7 +959,7 @@ function renderFloors(): void {
     }
   }
   // The Site level sits at the bottom: the whole house and the garden.
-  const site = h('button', { 'data-site': '', title: t('The site: the plot, the house and the garden') }, t('Whole plot')) as HTMLButtonElement;
+  const site = h('button', { 'data-site': '', title: t('Whole plot: the land, the house and the garden') }, t('Whole plot')) as HTMLButtonElement;
   el.append(press(site, 'site', vp.site, () => setSite()));
   if (many) el.dataset.group = current ?? ''; else delete el.dataset.group;
   if (focused) [...el.querySelectorAll<HTMLElement>('button')].find((b) => b.dataset.key === focused)?.focus({ preventScroll: true });
@@ -1122,7 +1126,7 @@ const drawingNow = () => !!downAt || !!tool.guidance?.cancel;
 useCommands({
   ed,
   list: () => commandList({ ed, tool: () => tool.name, setSite, setRoof: () => setRoof(), setFloor, setTool, setView, busy: drawingNow, toFloor, fit: fitView, clipboard: clipboardKey,
-    canPaste: () => !!clip && !vp.roof, showMissing, automations: () => render.automate(), context: contextMenu, selectionBar }),
+    canPaste: () => !!clip && !vp.roof, showMissing, shoppingList: () => void showQuantities('shopping'), automations: () => render.automate(), context: contextMenu, selectionBar }),
   busy: drawingNow,
   leaveRender: () => render.leave(),
   opened: (redraw) => void renovationReady().then(redraw),
@@ -1877,11 +1881,32 @@ $('#menu-alternatives').onclick = () => {
 };
 $('#menu-measure').onclick = () => { if (panel.commitPending()) openMeasurePanel(ed, () => panel.commitPending()); };
 $('#menu-assets').onclick = () => { if (panel.commitPending()) void showAssets(ed); };
+/** Quantities (#795); a row of it selects the room or the things it counts, in the drawing. */
+async function showQuantities(part?: 'rooms' | 'shopping'): Promise<void> {
+  if (!panel.commitPending()) return;
+  if (!ed.doc) return ed.toast(t('Open a house first.'));
+  const { openQuantities } = await import('./quantities-panel.ts');
+  openQuantities(ed, { pick: (p) => {
+    const floors = ed.house?.floors ?? [];
+    if (p.kind === 'room') {
+      const i = floors.findIndex((f) => f.id === p.floor), ri = floors[i]?.rooms.findIndex((r) => r.key === p.key) ?? -1;
+      const s = ri >= 0 ? ed.selectionFrom({ src: `${p.floor}.rooms[${ri}]` }) : null;
+      if (s) showInHouse(s);
+      return;
+    }
+    const found = countedItems(ed.house!, p.type, p.floor, p.key);
+    // a selection is on one floor: the floor on show when it has any, else the first that does
+    const on = found.some((x) => x.floor === ed.floorId) && !vp.site && !vp.roof ? ed.floorId : found[0]?.floor;
+    const [first, ...rest] = found.filter((x) => x.floor === on).flatMap((x) => ed.selectionFrom({ uid: x.item.uid }) ?? []);
+    if (first) showInHouse(first, rest);
+  } }, part);
+}
+$('#menu-quantities').onclick = () => void showQuantities();
 /** Go to where an element is (its floor, the site or the roof), select and frame it. */
-function showInHouse(s: Selection): void {
+function showInHouse(s: Selection, others: Selection[] = []): void {
   if (s.path[0] === 'site') setSite(); else if (s.path[0] === 'floors') goToFloor(Number(s.path[1])); else setRoof();
   setTool('select');
-  ed.select(s);
+  ed.select(s, others);
   fitSelection();
 }
 // --- back and forward through what has been looked at (#316): never the undo history ---------------------

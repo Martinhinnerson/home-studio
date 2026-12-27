@@ -17,8 +17,9 @@ import { editRefusal } from './controls.ts';
 import { lang, t, tn } from './i18n.ts';
 import { h } from './panel.ts';
 import { connected, fileGeo, readPair } from './panel-place.ts';
-import { ESRI_TERMS, MAP_CREDITS, agreeTo, agreedTo, lmStatus, mapService, mapSource, mapTiles, tileHost, type MapSource } from './render-map.ts';
+import { ESRI_TERMS, MAP_CREDITS, agreeTo, agreedTo, lmStatus, mapService, mapSource, mapTiles, setNeighboursShown, tileHost, type MapSource } from './render-map.ts';
 import { keep } from './house-files.ts';
+import { asFetched, contextName, fileBytes, merged, neighbourCount, neighbourFileChanged, type Collection } from './neighbour-file.ts';
 import { fetchBuildings, OVERPASS_HOST, searchAddress, type Place } from './place-map-data.ts';
 import { fitView, scaleBar, tilesInView, toGround, toScreen, zoomAt, MAX_TILE_ZOOM, type View } from './place-map-logic.ts';
 import type { Editor } from './editor.ts';
@@ -169,9 +170,18 @@ export function openPlaceMap(ed: Editor): void {
     h('li', { class: 'k-map' }, t('Buildings on the map')), h('li', { class: 'k-plot' }, t('Plot edge')));
 
   const again = h('input', { type: 'checkbox', 'data-pm': 'again' }) as HTMLInputElement;
-  const againRow = h('label', { class: 'pm-again', hidden: '' }, again, h('span', {}, t('Also fetch the neighbouring buildings again (overpass-api.de): those kept with the house are for another place.')));
+  const editedWords = h('small', { 'data-pm': 'edited', hidden: '' }, ' ', t('The file kept with the house was not left as it is by fetching here: ticking this replaces it.'));
+  const againRow = h('label', { class: 'pm-again', hidden: '' }, again, h('span', {}, t('Also fetch the neighbouring buildings again (overpass-api.de): those kept with the house are for another place.'), editedWords));
   let againChosen = false;
   again.onchange = () => { againChosen = true; };
+  let edited = false;                                    // the kept file is not as fetching leaves it (#794)
+  // a house without neighbours can keep the outlines fetched here (#794)
+  const answers: Collection[] = [], newPath = !contextPath && source?.writeFile ? contextName(source.name) : '';
+  let oldFile: string | null = null, oldRead = false, addChosen = false;
+  const add = h('input', { type: 'checkbox', 'data-pm': 'keep' }) as HTMLInputElement;
+  const addWords = h('span', {});
+  const addRow = h('label', { class: 'pm-again', 'data-pm': 'keep-row', hidden: '' }, add, addWords);
+  add.onchange = () => { addChosen = true; };
   const use = button(t('Use this position'), () => { void save(); }, { 'data-pm': 'use', class: 'primary' });
   const close = () => dialog.close();
   const dialog = h('dialog', { class: 'sheet-dialog place-dialog', 'aria-label': t('Place on the map') },
@@ -179,7 +189,7 @@ export function openPlaceMap(ed: Editor): void {
     h('div', { class: 'pm-body' }, map,
       h('div', { class: 'pm-side' }, consent, said, next, hand, find,
         h('section', {}, h('div', { class: 'pm-line' }, h('label', {}, t('Background')), groundPick), here, status), legend)),
-    h('footer', {}, againRow, h('div', { class: 'pm-acts' }, button(t('Cancel'), close, { 'data-pm': 'cancel' }), use))) as HTMLDialogElement;
+    h('footer', {}, againRow, addRow, h('div', { class: 'pm-acts' }, button(t('Cancel'), close, { 'data-pm': 'cancel' }), use))) as HTMLDialogElement;
 
   // ---- the house in the frame ----------------------------------------------------------------------------------
   const poseOf = (s: Spot) => ({ north: s.north, at: toFrame(frame!, s.lat, s.lon) });
@@ -290,6 +300,7 @@ export function openPlaceMap(ed: Editor): void {
       if (closed) return;
       const list = buildingsOf(got.file);
       streets = [...streets, ...got.streets];
+      answers.push(got.file as Collection);
       fetched.push(at);
       buildings = addBuildings(buildings, list);
       status.textContent = list.length ? '' : t('OpenStreetMap has no building outlines here. Drag the house to its place.');
@@ -404,8 +415,15 @@ export function openPlaceMap(ed: Editor): void {
     here.hidden = !frame || busy || !agreedTo(OVERPASS_HOST) || !unfetched();
     const outside = !!contextPath && !!spot && !!context.length && !contextLm && !same(spot, was) && !covers(context, spot.lat, spot.lon);
     againRow.hidden = !outside;
+    editedWords.hidden = !edited;
     if (!outside) again.checked = false;
-    else if (!againChosen) again.checked = agreedTo(OVERPASS_HOST);
+    else if (!againChosen) again.checked = !edited && agreedTo(OVERPASS_HOST);
+    const near = !!spot && fetched.some(([a, b]) => Math.hypot(...toFrame(frameAt(a, b), spot!.lat, spot!.lon)) < 90);
+    addRow.hidden = !newPath || !oldRead || !near || !answers.some((f) => f.features.length);
+    const replaces = oldFile !== null && !asFetched(oldFile);
+    addWords.textContent = replaces ? t('Also save the neighbouring buildings shown here with the house, replacing {file}, which was not left as it is by fetching here.', { file: newPath })
+      : t('Also save the neighbouring buildings shown here with the house ({file}), for Show ▸ Neighbouring buildings.', { file: newPath });
+    if (!addChosen) add.checked = !addRow.hidden && !replaces;
   }
 
   // ---- the pointer: pan, pinch, drag the house, turn it, click a building ---------------------------------------
@@ -510,7 +528,18 @@ export function openPlaceMap(ed: Editor): void {
   async function save(): Promise<void> {
     if (!spot) return;
     const to = tidy(spot), unchanged = !!was && same(to, tidy(was));
-    let note = '';
+    let note = '', context = '';
+    if (!addRow.hidden && add.checked && source && ed.source === source && !ed.designs && ed.alternative === null) {
+      const file = merged(answers);
+      if (neighbourCount(file, { ...to, anchor }, house!.site.plot)) {
+        use.disabled = true;
+        const stored = await keep(source, newPath, fileBytes(file), 'neighbours.geojson');
+        neighbourFileChanged();
+        if (closed) return;
+        context = newPath;
+        note = stored.written ? t('The neighbouring buildings are saved with the house.') : t('It could not be written beside the house: a project archive takes it along.');
+      } else note = t('No neighbouring buildings were found round the house: none were saved.');
+    }
     if (!againRow.hidden && again.checked && contextPath && source && ed.source === source && !ed.designs && safeRelativePath(contextPath)) {
       use.disabled = true;
       status.textContent = t('Getting building outlines…');
@@ -518,7 +547,8 @@ export function openPlaceMap(ed: Editor): void {
         agreeTo(OVERPASS_HOST);
         const got = await fetchBuildings(to.lat, to.lon);
         if (closed) return;
-        const stored = await keep(source, contextPath, new TextEncoder().encode(JSON.stringify(got.file) + '\n'), 'neighbours.geojson');
+        const stored = await keep(source, contextPath, fileBytes(got.file as Collection), 'neighbours.geojson');
+        neighbourFileChanged();
         note = stored.written ? t('The neighbouring buildings were fetched again.') : t('The neighbouring buildings were fetched again. This browser cannot write them beside the house: a project archive takes them along.');
       } catch {
         note = t('The neighbouring buildings could not be fetched: the old ones are kept.');
@@ -526,11 +556,12 @@ export function openPlaceMap(ed: Editor): void {
       if (closed) return;
     }
     if (ed.source !== source) return close();
-    if (!unchanged) {
+    if (!unchanged || context) {
       const change = { lat: to.lat, lon: to.lon, north_deg: to.north, ...(anchor[0] || anchor[1] ? { anchor } : {}) };
-      const refused = editRefusal(ed, ed.edit((d) => { applyCommands(d, [{ op: 'site.set', geo: change } as EditCommand]); }));
+      const refused = editRefusal(ed, ed.edit((d) => { applyCommands(d, [{ op: 'site.set', ...(unchanged ? {} : { geo: change }), ...(context ? { context } : {}) } as EditCommand]); }));
       if (refused) { status.textContent = typeof refused === 'string' ? refused : refused.message; use.disabled = false; return; }
     }
+    if (context) setNeighboursShown(true);
     close();
     if (!unchanged) ed.toast([t('The house is placed on the map. Undo takes it back.'), note].filter(Boolean).join(' '));
     else if (note) ed.toast(note);
@@ -558,11 +589,14 @@ export function openPlaceMap(ed: Editor): void {
     groundPick.value = ground;
   });
   if (ground === 'lm') { groundPick.insertBefore(h('option', { value: 'lm' }, t('Orthophoto (Lantmäteriet, Sweden)')), groundPick.lastElementChild); groundPick.value = 'lm'; }
+  // a file already where the kept outlines would go (removed from the house earlier, or somebody's own)
+  if (newPath && source) void source.readFile(newPath).then((b) => new TextDecoder().decode(b), () => null).then((text) => { oldFile = text; oldRead = true; refresh(); });
   // the neighbours the house already has, from its own folder: nothing is fetched
   if (contextPath && source) void source.readFile(contextPath).then((bytes) => {
     if (closed) return;
     const json = JSON.parse(new TextDecoder().decode(bytes));
     contextLm = String(json?.source ?? '').includes('Lantmäteriet');
+    edited = !asFetched(new TextDecoder().decode(bytes));
     context = buildingsOf(json);
     buildings = addBuildings(context, buildings);
     refresh();

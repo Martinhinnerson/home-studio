@@ -16,6 +16,7 @@ import { plotRing } from '../viewer/neighbours.ts';
 import { siteFrom } from '../viewer/site.ts';
 import { growthScale, type SeasonState } from '../viewer/season.ts';
 import { neighbours } from '../build.ts';
+import { neighbourFileVersion } from './neighbour-file.ts';
 import { twinTerrain } from '../export/twin.ts';
 import { frameKey, toOwn, toSite } from '../core/frame.ts';
 import type { House } from '../core/spec.ts';
@@ -135,7 +136,7 @@ export class Outside {
 
   private syncNeighbours(house: House | null, shown: boolean): void {
     const s = house?.site;
-    const key = s?.context && s.geo ? `${s.context}|${this.ed.source?.label}|${this.siteKey}` : '';
+    const key = s?.context && s.geo ? `${s.context}|${this.ed.source?.label}|${this.siteKey}|${neighbourFileVersion()}` : '';
     if (this.blocks) this.blocks.visible = shown;
     if (key === this.blocksKey) return;
     this.dropNeighbours();

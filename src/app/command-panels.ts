@@ -51,6 +51,7 @@ export const SECTIONS: { id: string; label: string; level?: 'floor' | 'site'; fi
   { id: 'rename-house', label: msg('Name of the house'), level: 'floor', find: at('#hs-house-name') },
   { id: 'add-floor', label: msg('Add a floor above'), level: 'floor', find: round('[data-floor-above]') },
   { id: 'place-on-map', label: msg('Place on map'), find: at('[data-house-more=place]'), focus: '#hs-site-latitude' },
+  { id: 'fetch-neighbours', label: msg('Fetch neighbouring houses…'), level: 'floor', find: at('[data-house-more=place]'), focus: '[data-neighbours=fetch]:enabled' },   // grey until the house has a place: then the section's heading
   { id: 'usual-sizes', label: msg('Usual sizes'), find: at('[data-house-more=defaults]') },
   { id: 'floor-sizes', label: msg('Sizes on this floor'), level: 'floor', find: at('[data-house-more=floor-sizes]'), focus: 'input' },
   { id: 'floor-settings', label: msg('Settings for this floor'), level: 'floor', find: at('[data-house-more=floor]') },

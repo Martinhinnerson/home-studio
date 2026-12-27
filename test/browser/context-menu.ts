@@ -121,7 +121,7 @@ try {
   assert.deepEqual(await entries(page), ['duplicate', 'make-component', 'delete', 'hide', 'isolate', 'lock', 'frame', 'properties']);
 
   // --- dismissal: outside click, wheel, undo, another tool --------------------------------------------------
-  await page.mouse.click(5, 300);
+  await page.mouse.click(5, 780);                      // the tool rail's empty foot
   assert.equal(await isOpen(page), false, 'a click outside');
   await rightClick(page, 2, 2);
   const corner = await at(page, 7.5, 5.5);

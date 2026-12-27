@@ -28,7 +28,7 @@ const NOUNS: Record<string, Noun> = {
 };
 /** The keys of the house file that are one thing each. */
 const TOP: Record<string, string> = {
-  house: msg('The name of the house'), site: msg('The garden and site'), defaults: msg('The standard measurements'), materials: msg('Materials'),
+  house: msg('The name of the house'), site: msg('The garden and plot'), defaults: msg('The standard measurements'), materials: msg('Materials'),
   views: msg('Saved views'), sections: msg('Section cuts'), models: msg('Own furniture models'), roof_level: msg('The roof level'), roofs: msg('The roofs'),
 };
 

@@ -70,7 +70,7 @@ const LIST_WORDS = (): Record<string, string> => ({ furniture: t('Furniture'), l
 export function words(ed: Editor, s: Selection): string {
   const value: any = ed.doc?.get(s.path);
   const fi = s.path[0] === 'floors' ? Number(s.path[1]) : -1;
-  const floor = fi >= 0 ? String(ed.raw.floors?.[fi]?.name ?? ed.raw.floors?.[fi]?.id ?? '') : s.path[0] === 'site' ? t('Site') : '';
+  const floor = fi >= 0 ? String(ed.raw.floors?.[fi]?.name ?? ed.raw.floors?.[fi]?.id ?? '') : s.path[0] === 'site' ? t('Whole plot') : '';
   const extra = ed.states.isLocked(s.path) ? [t('locked')] : [];
   if (s.kind === 'wall') {
     const src = `${ed.raw.floors?.[fi]?.id}.walls[${s.path[3]}]`;

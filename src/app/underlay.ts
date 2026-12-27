@@ -206,7 +206,7 @@ export class UnderlayTool extends Tool {
     const u = this.underlay, n = this.pts.length;
     let step: string;
     if (!u) step = t('Add a picture of a floor plan to trace over.');
-    else if (!this.vp.drafting) step = t('Show the plan with Drawing on to see the image.');
+    else if (!this.vp.drafting) step = t('Show the plan with Drawn plan on to see the image.');
     else if (this.mode === 'trace') {
       const review = this.tracing?.review;
       return { step: review ? (review.found ? t('Click a wall, door or window to keep it or leave it out.') : '') : this.tracing?.run ? t('Looking for walls in the picture…') : t('Tracing measures by the picture\'s scale, so it must be right.'),

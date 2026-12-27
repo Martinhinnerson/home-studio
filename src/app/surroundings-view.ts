@@ -14,6 +14,7 @@ import type { House } from '../core/spec.ts';
 import { neighbours as loadNeighbours } from '../build.ts';
 import { eaveBulbs } from '../viewer/christmas.ts';
 import type { Editor } from './editor.ts';
+import { neighbourFileVersion } from './neighbour-file.ts';
 import type { Viewport } from './viewport.ts';
 import { Outside } from './realistic-outside.ts';
 import { christmasSeason, groundHeld, lmStatus, mapCredit, onSurroundings, setChristmas, setGround, setNeighboursShown, surroundChoice, surroundingsOptions, type MapSource } from './render-map.ts';
@@ -169,7 +170,7 @@ export class SurroundingsView {
   planExtras(house: House): { neighbours?: P[][]; under?: string } {
     if (groundHeld()) { const under = this.opts.planUnder(); return under ? { under } : {}; }
     const s = house.site, now = surroundChoice();
-    const key = s.context && s.geo ? JSON.stringify([s.context, s.geo, s.plot, this.ed.source?.label]) : '';
+    const key = s.context && s.geo ? JSON.stringify([s.context, s.geo, s.plot, this.ed.source?.label, neighbourFileVersion()]) : '';
     if (key !== this.plan.key) {
       this.plan.key = key;
       this.plan.list = null;

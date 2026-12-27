@@ -128,9 +128,16 @@ export class ShowList {
     const go = now.needs ? this.link(t('Switch|to another view'), () => this.go(id, now.needs!)) : now.place ? this.link(t('Place it|on the map'), () => {
       if (this.few.matches) this.open(false);
       this.host.place();
+    }) : now.fetch ? this.link(t('Fetch them'), () => {
+      if (this.few.matches) this.open(false);
+      this.host.place();                                        // House ▸ Place on map, then its button
+      const b = document.querySelector<HTMLButtonElement>('[data-neighbours=fetch]');
+      b?.scrollIntoView({ block: 'center' });
+      b?.focus({ preventScroll: true });
     }) : null;
     if (go) {
       if (now.place) go.dataset.around = 'place';
+      if (now.fetch) go.dataset.around = 'fetch';
       go.setAttribute('aria-label', `${go.textContent}: ${control.getAttribute('aria-label') ?? control.textContent!.trim()}`);
       why.append(' · ', go);
       if (held) go.focus({ preventScroll: true });

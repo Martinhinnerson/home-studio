@@ -37,7 +37,7 @@ export function haStates(loaded: () => void): Map<string, string> | undefined {
   return states;
 }
 
-export const floorName = (ed: Editor, id: string): string => (id === 'site' ? t('Site') : String(docHouse(ed)?.floors.find((f) => f.id === id)?.name ?? id));
+export const floorName = (ed: Editor, id: string): string => (id === 'site' ? t('Whole plot') : String(docHouse(ed)?.floors.find((f) => f.id === id)?.name ?? id));
 export const roomName = (els: Element[], id: string): string => els.find((e) => e.id === id)?.name ?? id;
 
 const KIND: Record<string, string> = { window: t('Window'), door: t('Door'), opening: t('Opening'), lamp: t('Lamp'), room: t('Room'), sensor: t('Sensor'), device: t('Device') };

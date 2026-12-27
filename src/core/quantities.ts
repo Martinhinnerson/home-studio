@@ -3,7 +3,7 @@
 // `prices:` (docs/format.md, Prices); a house without it still gets every quantity, only no money.
 // Builds on material-catalogue.ts (roomsOf, wallFaces: faces sampled every 5 cm, net of openings).
 import type { House, Item } from './spec.ts';
-import { roomsOf, wallFaces } from './material-catalogue.ts';
+import { roomsOf, wallFaces, type FloorRooms } from './material-catalogue.ts';
 
 /** One price entry: a material id, an item type, `skirting` or `ceiling`. */
 export interface Price {
@@ -100,6 +100,25 @@ const pt = (it: Item): [number, number] | null => (it.at && it.at.length >= 2 ? 
 
 interface Raw { floor: string; key: string; name: string; floorMat: string | null; area: number; walls: Map<string, number>; skirting: number; items: Map<string, number> }
 
+/** The things of a floor that are counted, each with the room it stands in (null: outside every room). */
+function placedItems(h: House, fi: number, rooms: FloorRooms[]): { item: Item; room: FloorRooms | null }[] {
+  const f = h.floors[fi];
+  return [...f.furniture, ...f.devices, ...f.lamps].filter((it) => it.kind !== 'listening').map((item) => {
+    const p = pt(item);
+    return { item, room: (p && rooms.find((r) => r.contains(p))) || null };
+  });
+}
+
+/** The things behind an item line: those of `type` counted in the room `key` of `floor` ('' : outside every room).
+ *  Without `floor`, in the whole house. For a list that selects what it counts. */
+export function countedItems(h: House, type: string, floor?: string, key?: string): { floor: string; item: Item }[] {
+  return h.floors.flatMap((f, fi) => {
+    if (floor !== undefined && f.id !== floor) return [];
+    const rooms = roomsOf(h, fi), label = key ? rooms.find((r) => f.rooms[r.ri].key === key)?.label : '';
+    return placedItems(h, fi, rooms).filter((x) => x.item.type === type && (key === undefined || (x.room?.label ?? '') === label)).map((x) => ({ floor: f.id, item: x.item }));
+  });
+}
+
 /** Measure every room: floor, wall faces by material (openings cut out), ceiling, skirting (not across doors), items by type. */
 function measureRooms(h: House): Raw[] {
   const out: Raw[] = [];
@@ -127,10 +146,7 @@ function measureRooms(h: House): Raw[] {
         if (s.h > 0.07 && !s.open.some(([sl]) => sl < 0.07)) r.skirting += s.dl;
       }
     }
-    for (const it of [...f.furniture, ...f.devices, ...f.lamps]) {
-      if (it.kind === 'listening') continue;
-      const p = pt(it);
-      const room = p && rooms.find((r) => r.contains(p));
+    for (const { item: it, room } of placedItems(h, fi, rooms)) {
       const r = (room && by.get(room.label)) || null;
       const target = r ?? (by.get('') ?? (by.set('', { floor: f.id, key: '', name: '(outside rooms)', floorMat: null, area: 0, walls: new Map(), skirting: 0, items: new Map() }), by.get('')!));
       target.items.set(it.type, (target.items.get(it.type) ?? 0) + 1);

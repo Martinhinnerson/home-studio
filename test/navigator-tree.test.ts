@@ -49,7 +49,7 @@ const node = (id: string) => tree.byId.get(id)!;
 
 describe('buildTree', () => {
   test('roof, floors from the top, site', () => {
-    expect(tree.roots.map((n) => n.title)).toEqual(['Roof', 'Upper floor', 'Ground floor', 'Site']);
+    expect(tree.roots.map((n) => n.title)).toEqual(['Roof', 'Upper floor', 'Ground floor', 'Whole plot']);
     expect(titles(node('level:roof'))).toEqual(['Main roof']);
     expect(titles(node('level:site'))).toEqual(['Tool shed']);
   });

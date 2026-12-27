@@ -125,7 +125,7 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
     const opening = (kind: 'door' | 'window') => () => { const why = deps.addOpening(kind, at!); if (why) ed.toast(why); };
     switch (id) {
       case 'paste': return { label: t('Paste'), key: written('Mod+V'), run: () => deps.paste?.(at), preview: () => deps.pasted(at) };
-      case 'fit': return { label: ed.vp.site ? t('Fit the site') : t('Fit the floor'), key: keyText('fit'), run: deps.fit };
+      case 'fit': return { label: ed.vp.site ? t('Fit the whole plot') : t('Fit the floor'), key: keyText('fit'), run: deps.fit };
       case 'show-all': return { label: t('Show all'), run: () => actions.showAll(ed) };
       case 'whole-house': return { label: t('Show whole house'), key: 'Esc', run: () => { exitRoom(ed); } };
       case 'measure': return { label: t('Measure'), key: keyText('tool:measure'), run: deps.measure };
