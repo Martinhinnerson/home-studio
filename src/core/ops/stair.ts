@@ -63,7 +63,9 @@ function check(f: StairFields) {
   if (f.shape != null && !['straight', 'l', 'u'].includes(f.shape as string)) bad('shape', 'shape is straight, l or u');
   if (f.turn != null && f.turn !== 'left' && f.turn !== 'right') bad('turn', 'turn is left or right: the way it turns going up');
   if (f.railing != null && !['left', 'right', 'both', 'none'].includes(f.railing as string) && !(isObj(f.railing) && f.railing.component !== undefined)) bad('railing', 'railing is left, right, both or none, or {component: <railing component>, side: left|right|both}');
-  if (f.steps != null && !(Number.isInteger(f.steps) && (f.steps as number) >= 2 && (f.steps as number) <= 100)) bad('steps', 'steps is a whole number, 2 to 100');
+  // a single step is a straight stair's (a step up onto a deck, #793); one that turns or has a landing needs two
+  const least = f.shape === 'l' || f.shape === 'u' || f.landing != null ? 2 : 1;
+  if (f.steps != null && !(Number.isInteger(f.steps) && (f.steps as number) >= least && (f.steps as number) <= 100)) bad('steps', `steps is a whole number, ${least} to 100`);
   if (f.flights != null) {
     const n = f.shape === 'l' || f.shape === 'u' || f.landing != null ? 2 : 1;
     const fl = f.flights as unknown[];

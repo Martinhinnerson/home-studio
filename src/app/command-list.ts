@@ -14,7 +14,7 @@ import type { Editor } from './editor.ts';
 import * as actions from './selection-actions.ts';
 import type { SelectionBar } from './selection-bar.ts';
 import { exitRoom } from './room-view.ts';
-import { attachedRailingOf, joinable, joinRailing, makeRailingEditable, selectedRailing, splitRailing } from './railing-actions.ts';
+import { attachedRailingOf, joinable, joinRailing, makeRailingEditable, makeStepsStair, selectedRailing, splitRailing, stepsOf } from './railing-actions.ts';
 import { floorAlignCommands } from './floor-align-ui.ts';
 import { floorActions } from './panel-floor-settings.ts';
 import { keyText, toggleHelp } from './shortcuts.ts';
@@ -478,6 +478,10 @@ export function commandList(deps: CommandDeps): Command[] {
   const attached = attachedRailingOf(ed, ed.selection), rail = selectedRailing(ed);
   add('railing-editable', t('Selection'), t('Make railing editable'), () => attached && makeRailingEditable(ed, attached),
     { reason: noHouse || (attached ? '' : t('Select a deck, terrace, balcony or stair with a railing first')) });
+  // #793: a deck's or terrace's steps as a stair of its own
+  const stepped = stepsOf(ed, ed.selection);
+  add('steps-stair', t('Selection'), t('Make steps a stair'), () => stepped && makeStepsStair(ed, stepped),
+    { reason: noHouse || (stepped ? '' : t('Select a deck or terrace with steps first')) });
   add('railing-split', t('Selection'), t('Split railing'), () => rail !== null && splitRailing(ed, rail), { reason: noHouse || (rail !== null ? '' : t('Select a railing first')) });
   add('railing-join', t('Selection'), t('Join railing'), () => rail !== null && joinRailing(ed, rail),
     { reason: noHouse || (rail === null ? t('Select a railing first') : joinable(ed, rail).length ? '' : t('No other railing ends where this one does')) });

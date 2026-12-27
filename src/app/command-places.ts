@@ -62,6 +62,7 @@ const PLACES: Record<string, [Kind, Home]> = {
   studies: ['study', 'display'], 'light-levels': ['study', 'studies'], coverage: ['study', 'studies'], 'label:terrain-runoff': ['study', 'studies'], 'layer:audio': ['study', 'studies'],
   'sun-hours': ['study', 'studies'], sections: ['study', 'studies'], 'heat-loss': ['study', 'studies'], 'radio-reach': ['study', 'studies'], 'cut-fill': ['study', 'studies'], 'worth-a-look': ['study', 'house'], 'check-layout': ['study', 'house'], missing: ['study', 'house'],
   copy: ['selection', 'menu'], paste: ['selection', 'menu'], sel: ['selection', 'many'], 'copy-to': ['selection', 'many'], arrange: ['selection', 'arrange'],
+  'steps-stair': ['selection', 'panel'],
   'whole-house': ['selection', 'menu'], 'show-all': ['selection', 'menu'], 'door-opens': ['selection', 'panel'],
   houses: ['house', 'plot'], 'try-house': ['house', 'plot'], 'make-house': ['house', 'plot'],
   'ground-heights': ['house', 'plot'], 'suggest-retaining': ['house', 'plot'], 'level-area': ['draw', 'tools'], 'level-here': ['selection', 'panel'], 'ramp-profile': ['selection', 'panel'], plot: ['house', 'plot'], automations: ['house', 'render'],

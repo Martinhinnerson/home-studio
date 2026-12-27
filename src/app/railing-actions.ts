@@ -1,6 +1,7 @@
 // What the editor does with railings (#762): "Make railing editable" on a deck, terrace or balcony that has one
 // as a property (railing.free, one undo step; the new railing is selected), and the selected railing's own
-// actions: split it, join it to the railing whose end meets its own, take a segment out. Each is one command
+// actions: split it, join it to the railing whose end meets its own, take a segment out; and a deck's or terrace's
+// steps made a stair of its own (#793, stair.free). Each is one command
 // through applyCommands, the same op `home-studio edit` runs. The Properties panel and Ctrl/Cmd+K call these.
 
 import { applyCommands, type EditCommand } from './commands.ts';
@@ -54,6 +55,24 @@ export function makeRailingEditable(ed: Editor, from: string): boolean {
   const uid = r?.railings?.[0];
   if (!uid) return false;
   ed.select(ed.selectionFrom({ uid }));
+  return true;
+}
+
+/** The `from` stair.free takes for the selection (#793): a deck or terrace with steps; null otherwise. */
+export function stepsOf(ed: Editor, s: Selection | null | undefined): string | null {
+  const p = s?.path;
+  if (!p || p[0] !== 'site' || p[1] !== 'features' || typeof p[2] !== 'number' || p.length !== 3) return null;
+  const e = ed.raw?.site?.features?.[p[2]];
+  return (e?.type === 'deck' || e?.type === 'terrace') && e.steps ? `site.features[${p[2]}]` : null;
+}
+
+/** Make a deck's or terrace's steps a stair of its own (#793, stair.free, one undo step), and select the stair. */
+export function makeStepsStair(ed: Editor, from: string): boolean {
+  const r = run(ed, { op: 'stair.free', from });
+  const src = r?.stair;
+  if (typeof src !== 'string') return false;
+  const sel = ed.selectionFrom({ src });
+  if (sel) ed.select(sel);
   return true;
 }
 

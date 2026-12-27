@@ -12,6 +12,7 @@ import type { P2 } from '../core/spec.ts';
 import * as ops from '../core/edit-ops.ts';
 import * as stableIds from '../core/stable-ids.ts';
 import * as stairOps from '../core/ops/stair.ts';
+import * as stairFreeOps from '../core/ops/stair-free.ts';
 import * as roofOps from '../core/ops/roof.ts';
 import * as roofWinOps from '../core/ops/roofwin.ts';
 import * as balconyOps from '../core/ops/balcony.ts';
@@ -128,6 +129,7 @@ export type EditCommand = Base & (
   | { op: 'sensor.set'; sensor: Ref; kind?: string | null; at?: Pt; room?: string; entity?: string | null; z?: Len | null; fov?: number | null; range?: Len | null; facing?: number | null; drop_refs?: boolean; ha?: 'none' | null }
   | { op: 'sensor.delete'; sensor: Ref; drop_refs?: boolean }
   | { op: 'stair.add' | 'stair.set' | 'stair.delete'; floor?: string; stair?: string; [field: string]: unknown }
+  | { op: 'stair.free'; from?: string; [field: string]: unknown }
   | { op: 'stairwell.set'; stair?: string; [field: string]: unknown }
   | underlayOps.UnderlayCommand
   | viewOps.ViewCommand
@@ -223,6 +225,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...wallEdit.WALL_EDIT_COMMANDS,
   ...alignOps.FLOOR_ALIGN_COMMANDS,   // #774
   ...stairOps.STAIR_COMMANDS,
+  ...stairFreeOps.STAIR_FREE_COMMANDS,   // #793
   ...wellOps.STAIRWELL_COMMANDS,
   ...underlayOps.UNDERLAY_COMMANDS,
   ...viewOps.VIEW_COMMANDS,
@@ -831,6 +834,11 @@ class Run {
       }
       case 'stair.add': case 'stair.set': case 'stair.delete': {
         const r = stairOps.stairCommand(doc, c as stairOps.StairCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
+      case 'stair.free': {   // #793
+        const r = stairFreeOps.stairFree(doc, c, this.aliases as any);
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }

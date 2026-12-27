@@ -185,7 +185,7 @@ export function railingRuns(house: House, f: SiteFeature): P[][] {
       const c = L / 2 + g.offset, lo = c - g.width / 2, hi = c + g.width / 2;
       on = on.flatMap(([s, e]) => [[s, Math.min(e, lo)], [Math.max(s, hi), e]] as [number, number][]).filter(([s, e]) => e - s > 0.05);
     }
-    return on;
+    return on.length ? on : null;   // a gap over the whole edge (#793)
   });
   const at = (i: number, t: number): P => {
     const a = p[i], b = p[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -840,7 +840,7 @@ function gateNodes(f: SiteFeature, base: number, mats: Materials, lift?: (p: P) 
 }
 
 /** Where a deck's or terrace's steps meet its edge: the ends of their top tread's front. */
-function stepSpan(f: SiteFeature): [P, P] | null {
+export function stepSpan(f: SiteFeature): [P, P] | null {
   const e = stepEdge(f);
   if (!e || !f.steps) return null;
   const [a, b] = e;

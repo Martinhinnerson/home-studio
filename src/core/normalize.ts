@@ -941,9 +941,10 @@ function stair(s: any, i: number, flId: string): Stair {
     if (typeof s.well_rail_material !== 'string' || !s.well_rail_material) throw new HouseError(`${where}: well_rail_material must be a material id or "#rrggbb"`);
     out.well_rail_material = s.well_rail_material;
   } else delete out.well_rail_material;
-  if (has(s, 'steps') && !(Number.isInteger(s.steps) && s.steps >= 2)) throw new HouseError(`${where}: steps must be a whole number, 2 or more`);
   const shape = get(s, 'shape', 'straight');
   if (!['straight', 'l', 'u'].includes(shape)) throw new HouseError(`${where}: shape must be straight, l or u`);
+  const least = shape === 'straight' && !has(s, 'landing') ? 1 : 2;   // a single step up onto a deck (#793)
+  if (has(s, 'steps') && !(Number.isInteger(s.steps) && s.steps >= least)) throw new HouseError(`${where}: steps must be a whole number, ${least} or more`);
   if (has(s, 'shape')) out.shape = shape;
   if (has(s, 'turn')) {
     if (s.turn !== 'left' && s.turn !== 'right') throw new HouseError(`${where}: turn must be left or right (the way it turns going up)`);

@@ -6738,6 +6738,9 @@ export const words: Record<string, string> = {
   "Stands": "Står",
   "No other railing ends where this one does. Drag an end onto another railing's end first.": "Inget annat räcke slutar där det här gör. Dra först en ände till ett annat räckes ände.",
   "Select a deck, terrace, balcony or stair with a railing first": "Markera först en trall, terrass, balkong eller trappa med räcke",
+  "Make steps a stair": "Gör stegen till en trappa",
+  "Turn these steps into a stair of its own at the same place, to move, resize and give a railing like any stair (one undo step)": "Gör stegen till en egen trappa på samma plats, som går att flytta, ändra storlek på och ge räcke som andra trappor (ett ångra-steg)",
+  "Select a deck or terrace with steps first": "Markera först en trall eller terrass med steg",
   // #764: stair railings of their own
   "Turn the stair's railing into railings of their own that follow the flight, to drag their ends along it and change their style, height and material (one undo step)": "Gör trappans räcke till egna räcken som följer trappan, så att ändarna går att dra längs den och stil, höjd och material att ändra (ett ångra-steg)",
   "On the stair, {side} side": "På trappan, {side} sida",

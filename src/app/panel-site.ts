@@ -23,7 +23,7 @@ import { Materials } from '../geom/materials.ts';
 import { t } from './i18n.ts';
 import { featureWord } from './words.ts';
 import { inBrackets } from './shortcuts.ts';
-import { cutRailing, joinable, joinRailing, makeRailingEditable, splitRailing } from './railing-actions.ts';
+import { cutRailing, joinable, joinRailing, makeRailingEditable, makeStepsStair, splitRailing } from './railing-actions.ts';
 
 export interface SiteUi {
   ed: Editor;
@@ -176,7 +176,8 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
       ui.set([...p, 'steps'], v.steps && typeof v.steps === 'object' ? { ...v.steps, side: k } : k);
     })),
     side && lengthField(ui, t('Steps width'), 'feature-steps-width', st.width, '1.2', (n) => steps('width', n)),
-    side && lengthField(ui, t('Steps offset'), 'feature-steps-offset', st.offset, '0', (n) => steps('offset', n)));
+    side && lengthField(ui, t('Steps offset'), 'feature-steps-offset', st.offset, '0', (n) => steps('offset', n)),
+    side && type !== 'pool' && stepsButton(ui.ed, p[2] as number));
   }
   if (STEPPED.includes(type)) {
     const rail = v.railing && typeof v.railing === 'object' ? v.railing : v.railing === true ? {} : null;
@@ -321,4 +322,11 @@ export function siteOverview(el: HTMLElement, ed: Editor): void {
     }
     el.append(things);
   }
+}
+
+/** #793: a deck's or terrace's steps as a stair of its own, to move, resize and give a railing like any stair. */
+function stepsButton(ed: Editor, i: number): HTMLButtonElement {
+  const b = h('button', { type: 'button', 'data-make-stair': '', title: t('Turn these steps into a stair of its own at the same place, to move, resize and give a railing like any stair (one undo step)') }, t('Make steps a stair')) as HTMLButtonElement;
+  b.onclick = () => makeStepsStair(ed, `site.features[${i}]`);
+  return b;
 }
