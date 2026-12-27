@@ -1,5 +1,6 @@
 // How quantities (core/quantities.ts) are written, the same for the `quantities` command and the editor's list (#795):
 // money, amounts to buy, measures in the display units, and the CSV. Pure; no sums are done here.
+import { csvCell } from './csv.ts';
 import { areaText, areaValue, areaWord, lengthValue, lengthWord, lenText } from './display-units.ts';
 import type { Line, Quantities } from './quantities.ts';
 
@@ -11,12 +12,6 @@ export const measureText = (l: { measure: number; measureUnit: string }) => (l.m
 /** Whether what to buy says more than what was measured: another unit, or waste on top. */
 export const buyDiffers = (l: Pick<Line, 'qty' | 'unit' | 'measure' | 'measureUnit'>) => l.qty != null && (l.unit !== l.measureUnit || l.qty !== l.measure);
 
-/** `safe`: a text that a spreadsheet would run as a formula (from a name: = + - @ first) gets a ' in front. */
-const csvCell = (v: unknown, safe: boolean) => {
-  let s = v == null ? '' : String(v);
-  if (safe && typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
 const csv = (rows: unknown[][], safe: boolean) => rows.map((r) => r.map((v) => csvCell(v, safe)).join(',')).join('\n');
 
 /** One row per line of every room, or with `shopping` one per line of the shopping list. */

@@ -2,6 +2,7 @@
 // (✓ confirmed, ~ guessed, none unmarked; #362). Pure: a raw house and its normalized House go in; plain tables come
 // out, and `toCsv` / `toHtml` write them. A cell with several sources (a finish area over many walls) takes the
 // weakest mark of what it is made of.
+import { csvCell } from './csv.ts';
 import { floorTitle } from './outbuild.ts';
 import { styleText } from '../geom/opening-styles.ts';
 import { leafHeight } from '../geom/openings.ts';
@@ -248,7 +249,6 @@ export function schedules(raw: any, h: House, which: ScheduleId[] = SCHEDULE_IDS
 // ---- writers --------------------------------------------------------------------------------------
 
 const show = (x: Cell) => (x.mark ? `${x.v}${MARK_SIGN[x.mark]}` : String(x.v));
-const csvCell = (s: string | number) => { const t = String(s); return /[",\n;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
 
 /** One CSV: a `schedule` section column, then each schedule's columns (a header row per schedule), values as numbers
  *  and the marks in a closing `marks` column ("Area m²=✓; Wall m²=~"). */
@@ -256,10 +256,10 @@ export function toCsv(list: Schedule[], single = list.length === 1): string {
   const out: string[] = [];
   for (const s of list) {
     const head = [...(single ? [] : ['schedule']), ...s.columns.map((x) => x.label), 'marks'];
-    out.push(head.map(csvCell).join(','));
+    out.push(head.map((v) => csvCell(v)).join(','));
     for (const r of [...s.rows, ...(s.totals ? [s.totals] : [])]) {
       const marks = r.map((x, i) => (x.mark ? `${s.columns[i].label}=${MARK_SIGN[x.mark]}` : '')).filter(Boolean).join('; ');
-      out.push([...(single ? [] : [s.id]), ...r.map((x) => x.v), marks].map(csvCell).join(','));
+      out.push([...(single ? [] : [s.id]), ...r.map((x) => x.v), marks].map((v) => csvCell(v)).join(','));
     }
     if (!single) out.push('');
   }

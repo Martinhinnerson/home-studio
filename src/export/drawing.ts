@@ -6,6 +6,7 @@
 // north up: y north). Pure: no file system, no DOM; the CLI (src/cli/drawing.ts) and the editor
 // (src/app/drawing-export.ts) call it. Tested in test/export-drawing.test.ts.
 
+import { csvCell } from '../core/csv.ts';
 import { floorTitle, rampSlope } from '../core/outbuild.ts';
 import { siteLayout } from './site-sheet.ts';
 import { arcFrame, arcPoint } from '../geom/arc.ts';
@@ -363,9 +364,8 @@ export function measurementList(house: House, floor?: string, o: SheetLanguage =
  *  empty columns to write the measured sizes in. */
 export function measurementCsv(rows: MeasureRow[], o: SheetLanguage = {}): string {
   const { say } = sheetWords(o);
-  const q = (v: string | number) => /[;"\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v);
   const head = ['Floor', 'Code', 'What', 'Name', 'Model width (mm)', 'Model height (mm)', 'Measured width (mm)', 'Measured height (mm)'].map((h) => say(h));
-  return [head, ...rows.map((r) => [r.floorName, r.code, r.what, r.name, r.width, r.height, '', ''])].map((r) => r.map(q).join(';')).join('\n') + '\n';
+  return [head, ...rows.map((r) => [r.floorName, r.code, r.what, r.name, r.width, r.height, '', ''])].map((r) => r.map((v) => csvCell(v)).join(';')).join('\n') + '\n';
 }
 
 // --- the sheet ---------------------------------------------------------------------------------
