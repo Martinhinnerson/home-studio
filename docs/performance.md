@@ -1,6 +1,6 @@
 # Speed of the editor
 
-What a person waits for in Studio, where that time goes, what was done about it (December 2026, #772, #776, #777) and what is left. The 3D picture's own quality and frame budgets are in [rendering-profiles.md](rendering-profiles.md).
+What a person waits for in Studio, where that time goes, what was done about it (December 2026: #772, #776, #777, then #784, #786, #789) and what is left. The 3D picture's own quality and frame budgets are in [rendering-profiles.md](rendering-profiles.md).
 
 ## Goals
 
@@ -28,7 +28,7 @@ The stages come from `src/app/perf.ts` (`stage`, `note`, `tally`): always on, tw
 | panel | one draw of the side panel's tab |
 | plan, plan at once | the plan's SVG; "at once" is the draw straight after a change, before the model |
 | read the house | `doc.house()`: normalize, cached per state of the file |
-| build (in the worker), build (waited) | `build()` in the worker, and the wait for it seen from the page |
+| build (in the worker), build (waited) | `build()` in the worker with the sending of what changed, and the wait for it seen from the page |
 | floors sent, objects sent | floor roots that changed, and the objects of them that were sent |
 | show the model | `Viewport.applyRoots`: three.js objects for what was sent, visibility, surroundings |
 | from the change to its model | from the edit to its model on screen |
@@ -66,6 +66,34 @@ Did the newest features make it slower? Yes, three of them: the surroundings' ap
 | 7 | The build starts at once (it waits 80 ms only while another runs); a build that was not shown is forgotten root by root; the panel is drawn once for a change that also moves the selection; Delete asks on a clone, not a parsed copy. | `editor.ts`, `panel.ts`, `selection-actions.ts` |
 
 Not changed: `HouseDocument.toString()` and its check against a full parse. Every text that goes to undo, a draft or a file is checked exactly as before (about 15 to 20 ms per edit on the large house).
+
+## Build only what changed (#784)
+
+After the first round every 3D edit and every step of a 3D drag still waited for one build of the whole house in the worker: 300 to 340 ms on the made-up house. A CPU profile of such a build: the garden's trees and bushes 65 %, reading and hashing every vertex to find what to send 13 %, the garden's features and the ground 9 %, the floors 7 %.
+
+The editor's worker now gives every build of one house the same `BuildKeep` (`src/geom/keep.ts`, `BuildOptions.keep`), and a build takes from it what an earlier build made when **everything that part is made from is the same value for value**:
+
+| Part | Made from (and compared by) | Where |
+|---|---|---|
+| A piece of furniture, a device, a garden tree or bush | the item, its floor's level, the height it stands at (the ground under a garden thing), whether it is in the garden | `buildThingKept`, `src/geom/furniture.ts` |
+| A garden feature (deck, lawn, path, water ...) | the feature, how many of its kind came before it, the grade, the plot, the solved ground; held at a floor's level, or a lawn: every floor's id, level, building and place, outer walls and rooms' outlines; a lawn: every feature, the flat garden things and the ramps | `FeatureKeep`, `src/geom/kept-parts.ts` |
+| A floor's shell (walls, openings, rooms, stairs with their railings, ceiling) | the floor as normalize left it, without its furniture, devices and lamps; its options (where the façade ends, which follows the floor above; whether it is the base floor; door sizes from the viewer); the opening styles, the language, the grade, the solved ground its plinth runs down to; under a roof: the roofs and every floor's id, level and building | `buildFloorKept`, `kept-parts.ts` |
+| The sloped ground | the solved grid, the plot, the holes, its level, its material | `terrainGroundHeld`, `terrain-mesh.ts` |
+| Everything | the house's materials, defaults and models, whether the build is lenient, where files are read from: when one of them is another, everything kept is dropped | `BuildKeep.begin`, `src/build.ts` |
+
+Why no stale picture can come of it:
+
+- **The inputs are compared, not listed by name.** A kept result is stored with a copy of its inputs and taken only when the inputs now are the same in every part (`same`: numbers bit for bit, 0 is not -0, keys in their order; anything that is not plain data is never the same).
+- **A part is built from those inputs alone.** A thing, a feature or a floor is made from a house that holds only what is compared (the rest is not there to read; the ground of the whole site is pinned to that part with `pinView`). A builder that comes to depend on something else gives a wrong model in every build with a keep, also the first one, where the guard below sees it, instead of a picture that goes stale after some edit. If such a build throws, the part is made from the whole house and not kept.
+- **Railings are left alone.** A railing of its own and a deck with a railing are made in every build from the whole house: that code is changing and reads what it needs. A stair's railing is built with its floor, from the floor's own data.
+- **A kept mesh is never changed.** It is marked (`Mesh.held`); code that adds to it is stopped before it does, everything kept is dropped, and that build is made from nothing. Every build gets nodes of its own round the kept meshes, since a build names and marks its nodes.
+- **The guard compares.** `test/perf-work.test.ts` makes every kind of edit (walls, openings, stairs, roofs, devices, lamps, furniture, materials, heights and levels, a moved and turned building, trees moved, resized and changed in kind, railings on decks and stairs, features, the terrain, the grade, the defaults, undo) and after each one holds the page's model, as patched from what was sent, against a build with nothing kept; twin.json and building.json too. `KEEP_FUZZ=250` runs 250 random edits on the made-up house and on each of the three examples.
+
+Also: `wireRoots` hashes a mesh once (a kept mesh is the same object in the next build, so it is neither copied into arrays nor read again unless its object is sent); `Mesh.add` copies without a list per triangle (the same numbers bit for bit); the editor's own build leaves out twin.json and building.json (`modelOnly`: the build id reads the whole house and the headroom every stair, and the editor shows neither).
+
+**Memory.** What is kept is what the last three builds used, and the three grounds used last, so a drag leaves nothing behind and undo finds its parts. It is bounded by triangles (`BuildKeep.limit`, 1.5 million; a kept triangle is about 200 bytes in the worker): the made-up house holds half a million, about 107 MB, the examples 16 to 51 MB. What does not fit is made in every build. Another house, or the house's files from another place: a new, empty keep. Exports, Render's pair and the command line pass no keep: they build everything, as before.
+
+**The side panel (#786).** The Delete key drew the panel three times: for the change, for the cleared selection and for the rooms that follow the wall. `Editor.allAtOnce` holds the panel's draw until all three are made: one draw, and the panel is right when the key's handler returns. The report of how many sizes are checked and the walls against the floor above and below are worked out once per state of the house (`src/app/per-state.ts`), not in every draw.
 
 ## Numbers
 
@@ -116,37 +144,148 @@ One build of the whole house, CPU ms in Bun, on the commit this work started fro
 
 What an edit sends to the page (the made-up house of the guard, about 190 objects): delete an inner wall 12, move a deck 1, move furniture 1, paint a room 1; the whole floor before.
 
-**Against the goals.** Plan: typing a size, undo and a drag meet them (seen in 40 to 110 ms, a drag step in 21 to 34 ms); deleting a wall is seen in about 200 ms, at the limit, because the Delete key holds the page for 160 to 190 ms (the side panel drawn three times, #786). 3D does not meet them yet: an edit is seen in 190 to 270 ms on the large house (400 to 570 ms on the made-up one) and a drag step takes 230 to 350 ms, because each still waits for one build of the whole house in the worker (#784, #785). Nothing holds the page for more than about 200 ms.
+### After #784, #786 and #789
+
+Milliseconds, `bun run perf`, before (main 660cccadd) and after, taken one after the other with a load average of 3.5 to 5; two runs each, the range given. The made-up house has railings now (#789: one deck with `railing: true`, two railings of their own on decks, one on a stair), in both columns. **build** is 'build (in the worker)' for one edit or one step.
+
+The made-up house (`bun run perf --synthetic --view floor`), 3D:
+
+| Action | Before: build / a step or held / seen | After: build / a step or held / seen |
+|---|---|---|
+| Move a deck with a railing, a step | 313 to 340 / 353 to 382 | 10 to 11 / 50 to 52 |
+| Move a piece of furniture, a step | 318 to 326 / 357 to 368 | 9 to 10 / 50 to 52 |
+| Move a wall, a step | 320 to 336 / 361 to 377 | 16 to 18 / 53 to 60 |
+| Delete a wall between two rooms with the Delete key, as the first edit after opening | 375 to 385 / 164 to 165 / 553 to 570 | 71 to 75 / 134 to 137 / 219 to 237 |
+| Type a wall thickness | 298 to 332 / 36 to 45 / 357 to 385 | 15 to 16 / 34 to 40 / 69 |
+
+The same house in the plan (the plan never waited for the build; **done** is when the 3D model is there too):
+
+| Action | Before: held / seen / done | After: held / seen / done |
+|---|---|---|
+| Delete a wall between two rooms with the Delete key, as the first edit after opening | 162 to 166 / 178 to 182 / 585 | 128 to 129 / 143 to 144 / 218 to 221 |
+| Type a wall thickness | 36 / 49 / 391 | 36 to 47 / 47 to 58 / 73 to 87 |
+| Move a deck, release to done | about 350 | about 25 |
+
+examples/hillside-house, 3D:
+
+| Action | Before: build / a step or held / seen | After: build / a step or held / seen |
+|---|---|---|
+| Move a deck, a step | 118 / 157 | 15 / 47 to 50 |
+| Move a wall, a step | 120 / 157 | 17 to 19 / 51 to 54 |
+| Delete a wall | 130 / 60 / 202 | 17 / 46 to 48 / 80 to 86 |
+| Type a wall thickness | 117 / 33 / 169 | 16 to 17 / 25 to 30 / 55 to 73 |
+
+The Delete key is the slowest edit left. It is two changes in one undo step (the wall goes, then the two rooms become one), and here it is the first edit after opening, when the worker's code for a floor has run only once: the same floor is built in 16 ms once it has been built a few times (the wall thickness above, typed after the drags). The page is held 130 ms, 165 before: the side panel is drawn once for the key, not three times (the count in the table's run is one more: the wall is selected first).
+
+A drag step reads 50 ms because the measuring counts whole frames, and a step is three of them: the frame that tries the change on a copy of the file (about 11 ms on the page: the copy 5, reading the house 4), the build in the worker (10 ms) with the house sent there and the objects sent back, and the frame that shows it. The page is idle for more than half of a step.
+
+One build with the sending of what changed, ms in Bun, the quickest of six (load average 3.5); `first` is what opening pays:
+
+| House | Before: first / an edit | After: first / nothing changed / furniture / a deck / a wall |
+|---|---|---|
+| The made-up house | 590 to 690 / 171 to 181 | 590 to 600 / 5 / 6 / 7 to 8 / 13 |
+| examples/small-villa | 150 to 190 / 78 to 87 | 100 / 7 |
+| examples/bungalow | 145 / 39 to 46 | 43 / 6 |
+| examples/hillside-house | 600 to 800 / 60 to 77 | 355 / 8 |
+
+**The railings (#789).** On the made-up house, with and without its four railings, taken in turn: reading the house (`doc.house()`) 1.6 to 2.5 ms either way; a build with nothing kept 162 to 164 ms without and 166 to 167 ms with them; a step of a deck drag with what is kept 3.3 ms without and 5.5 to 5.8 ms with (the deck with its railing and the two railings of their own are made every time); a moved stair 10 ms without and 13.5 ms with its railing, 5 and 7 objects sent. Nothing grew that needs a change in the railing code.
+
+**Against the goals.** Met on the made-up house and the examples but for the first Delete: an edit is seen in 50 to 100 ms in the plan and in 3D and holds the page 25 to 65 ms; a wall deleted between two rooms as the first edit after opening is seen in 145 ms in the plan and 220 to 240 ms in 3D, and holds the page 130 ms. A drag keeps up in the plan (24 to 32 ms a step) and takes three frames a step in 3D (50 ms), of which the work is about 20 ms: see #785 for the rest. The large private house was not measured in this round (see Not measured).
 
 **What the newest features cost.** Three railings on the made-up house's decks and one `railing: true`: a build 50 to 170 ms longer on main, 5 to 30 ms with this work; no difference that could be measured in reading the house (6 to 12 ms either way). A railing on a stair was not measured (#779, #789). After #774 and #775 the Delete key holds the page about 80 ms longer than before them, with and without this work: the House tab's draw went from about 14 to about 25 ms (walls against other floors, this house's sources, the confidence report) and is made three times.
 
 ## The guard
 
-- `bun test test/perf-work.test.ts`: on a made-up house, how many objects an edit sends (delete an inner wall 12 of about 190, move a deck or a piece of furniture 1, paint a room 1), that the ground and the draped garden are not made again, and that the page patched edit by edit equals a full build after each edit and after undoing all of them.
-- `bun run test:perf-guard` (browser): one build per edit, the plan at once and never the old plan again, the ground the same three.js object after a wall is deleted, no listener, object or geometry left behind by a series of edits and undos.
+- `bun test test/perf-work.test.ts`: on a made-up house, how many objects an edit sends (delete an inner wall 12 of about 190, move a deck or a piece of furniture 1, paint a room 1), that the ground and the draped garden are not made again, and that the page patched edit by edit equals a full build after each edit and after undoing all of them. A change of only a tree's kind makes that one tree again and nothing else. Then the series of every kind of edit on a small made-up house and of random edits on two examples, each held against a build with nothing kept (`KEEP_FUZZ=250 bun test test/perf-work.test.ts -t series` for 250 random edits on four houses, `KEEP_SEED=n` for another series; about two minutes), and the comparison itself (`same`), the limit and the dropping.
+- `bun run test:perf-guard` (browser): one build per edit, the plan at once and never the old plan again, one draw of the side panel for the Delete key, the ground the same three.js object after a wall is deleted, no listener, object or geometry left behind by a series of edits and undos.
 - `bun test test/slabs-minus.test.ts` (`SLABS_FUZZ=60` for a long run) and `test/app-build-state.test.ts` for the two quick paths themselves.
 
-When one of them fails after a change: something is rebuilt or sent again per edit that was not before. Fix that rather than raise the number.
+When one of them fails after a change: something is rebuilt or sent again per edit that was not before. Fix that rather than raise the number. When the series fails it names the edit and the object that differs: a builder reads something its part of the house does not hold (add it to the part and to what is compared, in `kept-parts.ts` or `buildThingKept`, never only to one of them), or something changed a kept mesh.
+
+## Opening
+
+What happens between asking for the page and a house one can use, on this computer and over a line (#787, #788).
+
+```
+bun run perf --synthetic --open              # only the opening: when each thing was seen, the stages, long tasks, what was fetched
+bun run perf <house> --open --app ../other-checkout
+bun run perf:visit --line slow               # a first visit to the published site over a throttled line (slow, normal, none)
+bun run perf:visit --line normal --again     # and the visit after it
+```
+
+The moments are marks in `src/app/perf.ts` (`mark`; `studio.perf.read().marks`): scripts read, editor ready, house file here, build asked for, house read, panels drawn, built, model shown. The throttled line is a server that sends slowly (`tools/perf-visit.ts`), so what the service worker fetches is slowed and counted too.
+
+**What was in the way.**
+
+1. The house was sent to the build worker only after the panels had been drawn from it, 0.25 to 0.3 s for the made-up house. Most of that is solving the sloped ground for the House tab.
+2. The worker asks the page for each model file, and a page busy drawing the panel does not answer. The files were also asked for one after another as the build came to them.
+3. The worker's own script was fetched when the first build was asked for.
+4. `api/features` was asked for about 15 times, once by each panel that wants to know what the server offers.
+5. Online, a browser version of `node:crypto` came along with the editor for one hash in the publishing code, and the Render view's code came with the plan.
+6. Online, the service worker fetched everything kept for offline use on the same line as the house being opened.
+
+**What was done.**
+
+| Cause | Change | Where |
+|---|---|---|
+| 1 | A house just opened goes to the worker before the panels are drawn from it. | `editor.ts` `buildAtOnce` |
+| 2 | Its model files are asked for ahead, together. The panel is empty until the worker has them (often most of the build, at most 1 s, `PANELS_WAIT`), then it is drawn while the worker builds on. | `models-ahead.ts`, `model.ts` `onHanded`, `editor.ts` `soon`, `panel.ts` |
+| 3 | The worker is started with the editor. | `model.ts` `warm` |
+| 4 | One answer is shared for 5 s. The agent panel still asks for itself. | `hosted.ts` |
+| 5 | The part of the publishing code that the editor needs is a file without the hash. The Render view's code is fetched when a Render view is opened. | `publish-compare.ts`, `render-viewer.ts` |
+| 6 | On a first visit the service worker is registered when the house is on the screen, or 20 s after the page has loaded. See [offline-site.md](offline-site.md). | `pwa.ts` |
+
+**Numbers.** Milliseconds from asking for the page to the house on the screen, `bun run perf <house> --open`, before (ba0aba872) and after, the quickest of three runs taken in turns, load average 4 to 7. The scripts are not minified here.
+
+| House | Plan: before / after | 3D: before / after |
+|---|---|---|
+| The made-up house | 1706 / 1351 | 1531 / 1161 |
+| examples/hillside-house | 1433 / 1220 | 1296 / 1120 |
+| examples/small-villa | 892 / 768 | 771 / 597 |
+
+The price: the side panel is empty for longer. On the made-up house it is now filled at about 0.9 to 1.05 s, on hillside-house at about 1.05 to 1.15 s, just before the house; earlier it was filled at about 0.75 s and the house came last.
+
+A first visit to the published site with examples/small-villa, one run on the slow line and the quicker of two on the normal one:
+
+| | Before | After |
+|---|---|---|
+| Slow line (1.6 Mbit/s, 150 ms): editor / house | 15.0 / 15.9 s | 10.9 / 12.7 s |
+| Slow line: works offline | 16.2 s | 17.1 s |
+| Normal line (20 Mbit/s, 40 ms): editor / house | 1.39 / 2.18 s | 1.13 / 1.73 s |
+| Normal line: works offline | 2.33 s | 2.84 s |
+| Fetched before the house is there (slow line) | 95 files, 2894 kB | 57 files, 2200 kB |
+| The whole visit | 100 files, 2912 kB | 103 files, 2745 kB |
+| Scripts before the first picture | 6 files, 6.82 MB (2.28 MB compressed) | 6 files, 5.90 MB (2.00 MB compressed) |
+| The next visit, normal line: house | 0.73 s | 0.55 s |
+
+**The guard.** All of it counts, nothing is timed. `bun run test:perf-guard`: opening builds a house once, the build is asked for before the panels are drawn, the panel is drawn at most three times, at most 12 requests, nothing asked for twice. `bun run test:offline`: at most 65 requests before the house of a first visit is there, and none of them for what is only kept for later. `test/offline-site.test.ts`: the scripts before the first picture are at most 7 files and 2.2 MiB compressed. `test/open-work.test.ts`: the files asked for ahead are those the build reads.
+
+**Left.**
+
+- The Swedish texts (489 kB of the scripts, before compression) are fetched by everyone, because search and the names of materials and models use them in both languages. Leaving them out for English would change what search finds.
+- With `?view=plan` the plan waits for the model, because its framing comes from the built house. Drawn earlier, it could jump when the model arrives.
+- The page holds still for about 0.2 s when the first 3D picture is drawn: the graphics programs are compiled then.
+- Over a slow line nearly all the wait is the main script. Splitting it further is the only thing left that would help much there.
 
 ## What is left, by gain
 
-Where a repeated build of the large house spends its time now (CPU profile in Bun): the garden's trees and bushes built again 23 %, copying meshes into their parents (`Mesh.add`) 24 %, the floors 11 %, lawns and paths copied from the kept drape 11 %, the earth round the basement 7 %.
+Where a build after an edit spends its time now (the made-up house, CPU profile in Bun, 5 to 13 ms): the floor that changed, the lamps (made every time), the earth round the basement, the holes of the ground worked out again to compare them, and for a moved deck the lawns (each is cut round every deck, so all are made again).
 
 | What | Gain | Effort | Task |
 |---|---|---|---|
-| Keep what a build made per tree, bush and floor, and build only what changed. A floor's key must hold its height, its level and the level of the floor above (#775). | The 3D edit from about 250 ms to under 100 ms; a 3D drag step likewise | Medium to large; the guard in `test/perf-work.test.ts` already holds any such cache against a build from nothing | #784 |
-| A 3D drag moves the dragged object's own three.js node with the pointer and builds at rest. On a slope the thing keeps its old height and posts until the build comes. | A 3D drag step from about 250 ms to a frame | Medium | #785 (owner's call on looks) |
-| The side panel is drawn three times when a wall is deleted (20 to 60 ms each) | 40 to 100 ms off the time the page is held | Small | #786 |
-| Opening: 2.5 to 4 s for the large house, of which the first build is 0.6 to 0.8 s. The rest is not broken down. | Unknown | Small to measure | #787 |
-| First visit to the online editor: what is fetched when, which chunks could wait | Unknown | Small to measure | #788 |
-| Measure again after the railings | Keeps #777 honest | Small | #789 |
-| A page error when a house opens in the dev server (`contains` on a non-node), before and after this work | None for speed | Small | #790 |
+| The Delete key on a wall between two rooms holds the page 130 ms: two edits, each with its check of the file against a full parse, the rooms' new outline, and the panel | 30 to 50 ms of held time | Medium | none yet |
+| The first build of a floor after opening takes 70 ms where later ones take 16 (the worker's code is not warm yet) | 55 ms off the first edit | Small: build once more, idle, after opening | none yet |
+| A 3D drag step is three frames (50 ms) though its work is 20 ms: the change is tried in the next frame, built, and shown in the frame after. Trying it at once when no build is on its way, or moving the dragged object's own three.js node with the pointer, takes it to one or two. | A 3D drag step from 50 ms to 17 to 33 ms | Small to medium | #785 (owner's call on looks) |
+| Each step of a drag copies the file to try the change on (5 ms) and reads the house again (4 ms) | 5 to 9 ms a step | Medium | none yet |
+| Lamps, the earth round a basement and roofs are made in every build; a lawn is made again when any feature changes | 2 to 5 ms a build; more on a house with many lawns | Small each | none yet |
+| A wall edit makes its whole floor again (7 ms on the made-up house's floor of 60 walls) | Little, unless floors grow much larger | Large (walls meet at corners) | none |
+| What is kept takes memory in the worker: about 200 bytes a triangle, numbers as 8 bytes each. Typed arrays in `Mesh` would halve it. | Memory, not time | Large | none yet |
 
 Left alone on purpose: the check of the held file against a full parse in every edit (15 to 20 ms). It is what guarantees that no text is saved that does not read back as the house; a cheaper check would be a different promise.
 
 ## Not measured
 
-- Opening the online editor for the first time (what is fetched when). Every `chunk-*.js` counts as shell and is fetched on the first visit; only `library/` and `pdfjs/` load later. `tools/site.ts` was being changed in another branch, so this is a task, not a change here.
 - Phones and slow tablets; a real GPU (headless Chrome draws with software here, so orbit frame times say little: see rendering-profiles.md for those).
-- A railing on a stair, and hand-edited ramps and pads (#771), on a house that has them (#789). The comparison with 598153b (before the surroundings and the houses being tried) was not run: what those two cost was found from profiles instead.
+- The large private house in the round of #784: only the made-up house and the examples were measured then. Its build after an edit should fall as theirs did (its time was in the same parts), but that is a guess until someone runs `bun run perf` on it.
+- Hand-edited ramps and pads (#771) on a house that has them. The comparison with 598153b (before the surroundings and the houses being tried) was not run: what those two cost was found from profiles instead.
 - On the large house the surroundings log two three.js warnings about a geometry with NaN positions when it opens in 3D, before and after this work. Not looked into.

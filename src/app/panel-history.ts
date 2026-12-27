@@ -1,5 +1,6 @@
 // The inspector's "Installation history" and "Where the measurements come from" sections (#430), and the House tab's
 // short summary of the latter. All folded until opened. Each change is one edit: one undo step.
+import { perState } from './per-state.ts';
 import { askYes } from './ask-dialog.ts';
 import { confidenceReport, type Metric } from '../core/confidence.ts';
 import type { ProvenanceKind } from '../core/certainty-format.ts';
@@ -193,7 +194,7 @@ export function houseSources(ed: Editor, fi: number): HTMLElement | null {
   if (!ed.doc || !ed.raw) return null;
   const el = folded('house-sources', t('Where the measurements come from'));
   try {
-    const all = confidenceReport(ed.raw).overall;
+    const raw = ed.raw, all = perState(raw, 'confidence', () => confidenceReport(raw)).overall;      // once per state of the file (#786)
     for (const m of all) if (m.total) el.append(h('p', { 'data-metric': m.id }, COUNTED[m.id].replace('{n}', String(m.verified)).replace('{total}', String(m.total))));
     const sourced = all.reduce((n, m) => n + m.sourced, 0);
     if (sourced) el.append(h('p', {}, tn(sourced, '{n} of these sizes comes from a drawing, a product sheet or Home Assistant and is not checked on site.', '{n} of these sizes come from a drawing, a product sheet or Home Assistant and are not checked on site.')));

@@ -1,0 +1,115 @@
+// The parts of a house the editor's build takes from the build before (#784, keep.ts, docs/performance.md): a garden
+// feature's nodes and a floor's shell. Each is made from a part of the house that holds only what it may read, and that
+// part is what a kept one is compared by: a builder cannot come to depend on something that is not compared without
+// the model being wrong in every build, also the first, where test/perf-work.test.ts sees it.
+
+import type { Floor, House, Item, Site, SiteFeature } from '../core/spec.ts';
+import type { Materials } from './materials.ts';
+import type { FloorBuild, SceneNode } from './scene.ts';
+import { copyOf, freshNode, holdNodes, trianglesOf, type BuildKeep, type Kept } from './keep.ts';
+import { FLAT_ITEMS, buildFeature } from './site-features.ts';
+import { buildFloor, type FloorOptions } from './floor.ts';
+import { pinView, solveTerrain } from './terrain.ts';
+import { ceilingOf } from './site.ts';
+
+/** What a feature may be made from, and so what a kept one is compared by. A feature is built from a house that
+ *  holds only this (`view`), so it cannot depend on anything that is not compared:
+ *  - always: the feature itself, how many of its type came before it, the grade, the plot and the solved ground;
+ *  - held at a floor's level, or a lawn: every floor's id, level, building and place, its outer walls and its
+ *    rooms' outlines (the floors' levels, the rooms under a deck, the house a lawn is cut round);
+ *  - a lawn: every feature, the flat garden things and the ramps (all cut out of it).
+ *  Railings (their own, and a deck's) are another part of the code that reads what it needs of the house: those
+ *  features are made every time, from the whole house. */
+export class FeatureKeep {
+  private nodes: Kept<SceneNode[]>;
+  private grid: number;
+  private floors: Floor[] | null = null;
+  private floorsToken = 0;
+  private lawn: { features: SiteFeature[]; outdoor: Item[]; ramps: House['site']['ramps']; token: number } | null = null;
+
+  constructor(private house: House, private mats: Materials, private keep: BuildKeep) {
+    this.nodes = keep.kind<SceneNode[]>('features');
+    this.grid = keep.idOf(house.site.terrain ? solveTerrain(house.site) : null);
+  }
+
+  private floorsView(): Floor[] {
+    if (!this.floors) {
+      this.floors = this.house.floors.map((f) => ({ id: f.id, z: f.z, building: f.building, frame: f.frame,
+        walls: f.walls.filter((w) => w.outer), rooms: f.rooms.map((r) => ({ points: r.points, rects: r.rects })) }) as unknown as Floor);
+      this.floorsToken = this.keep.token('features: floors', this.floors);
+    }
+    return this.floors;
+  }
+
+  private lawnView(): NonNullable<FeatureKeep['lawn']> {
+    if (!this.lawn) {
+      const site = this.house.site;
+      const features = site.features ?? [], outdoor = site.outdoor.filter((it) => FLAT_ITEMS.has(it.type)), ramps = site.ramps;
+      this.lawn = { features, outdoor, ramps, token: this.keep.token('features: lawn', [features, outdoor, ramps ?? null]) };
+    }
+    return this.lawn;
+  }
+
+  build(f: SiteFeature, k: number): SceneNode[] {
+    const { house } = this, site = house.site;
+    if (f.type === 'railing' || f.railing) return buildFeature(house, f, this.mats, k);
+    const lawn = f.type === 'lawn' ? this.lawnView() : null;
+    const floors = lawn || f.level ? this.floorsView() : null;
+    const inputs = { f, k, grade: site.grade, plot: site.plot, grid: this.grid, floors: floors ? this.floorsToken : 0, lawn: lawn ? lawn.token : 0 };
+    const slot = `${f.type}|${f.uid}`;
+    let hit = this.nodes.get(slot, inputs);
+    if (!hit) {
+      const part = { grade: site.grade, plot: site.plot, terrain: site.terrain, features: lawn ? lawn.features : [f], outdoor: lawn ? lawn.outdoor : [],
+        ...(lawn && lawn.ramps ? { ramps: lawn.ramps } : {}) } as Site;
+      const made = fromPart(site, part, () => buildFeature({ site: part, floors: floors ?? [] } as unknown as House, f, this.mats, k));
+      if (!made) return buildFeature(house, f, this.mats, k);
+      hit = this.nodes.put(slot, inputs, made, trianglesOf(made));
+      holdNodes(hit);
+    }
+    return hit.map((n) => freshNode(n));
+  }
+}
+
+/** `make()` while `part` stands for a part of the site with the site's own ground. Null when it could not be made
+ *  from the part: then the caller makes it from the whole house and keeps nothing (an error of the house itself
+ *  comes again there; a builder that has come to read more than its part still gives the right model). */
+function fromPart<T>(site: Site, part: Site, make: () => T): T | null {
+  const done = pinView(site, part);
+  try { return make(); } catch { return null; } finally { done(); }
+}
+
+/** The floor's build as build.ts asks for it: under its roof's sloping ceiling when it has one. */
+function floorBuilt(floor: Floor, house: House, mats: Materials, opts: FloorOptions): FloorBuild {
+  const sl = ceilingOf(floor, house);
+  return buildFloor(floor, house, mats, { ...opts, ceil: sl?.ceil ?? null, ceilKinks: sl?.kinks, ...(sl?.holes ? { ceilHoles: sl.holes } : {}), knee: sl?.knee ?? null });
+}
+
+/** A floor's shell (buildFloor under its ceiling, site.ts ceilingOf), from an earlier build of this house when
+ *  everything it is made from is the same: the floor as normalize left it (without its furniture, devices and lamps,
+ *  which are built apart), its options (what the floors round it decide: where the façade ends, whether it is the
+ *  base floor; door sizes from the viewer), the house's opening styles and language, the grade and the solved ground
+ *  its plinth runs down to, and for a floor with a ceiling under the roof: the roofs, and every floor's id, level and
+ *  building (which floor a roof sits on). The floor is built from a house that holds only those.
+ *  What is handed out is a copy round the kept meshes: the build adds to a floor's lists. */
+export function buildFloorKept(floor: Floor, house: House, mats: Materials, opts: FloorOptions, keep?: BuildKeep): FloorBuild {
+  if (!keep) return floorBuilt(floor, house, mats, opts);
+  const floors = keep.kind<FloorBuild>('floors');
+  const site = house.site;
+  const shell = { ...floor, furniture: [], devices: [], lamps: [] } as Floor;
+  const roofed = floor.ceiling !== null && floor.ceiling !== undefined && (floor.ceiling as unknown) !== false;
+  const stack = roofed ? house.floors.map((f) => (f === floor ? shell : { id: f.id, z: f.z, building: f.building } as Floor)) : [];
+  const inputs = { floor: shell, opts, styles: house.openingStyles, language: house.language, grade: site.grade,
+    grid: keep.idOf(site.terrain ? solveTerrain(site) : null),
+    roofs: roofed ? [site.roofs ?? null, stack.map((f) => (f === shell ? f.id : f))] : 0 };
+  let hit = floors.get(floor.id, inputs);
+  if (!hit) {
+    const part = { grade: site.grade, terrain: site.terrain, ...(roofed && site.roofs ? { roofs: site.roofs } : {}) } as Site;
+    const made = fromPart(site, part, () => floorBuilt(shell, { site: part, floors: stack, openingStyles: house.openingStyles, language: house.language } as unknown as House, mats, opts));
+    if (!made) return floorBuilt(floor, house, mats, opts);
+    hit = floors.put(floor.id, inputs, made, trianglesOf(made.objects) + trianglesOf(made.exterior));
+    holdNodes(hit.objects);
+    holdNodes(hit.exterior);
+  }
+  return { ...hit, objects: hit.objects.map((n) => freshNode(n)), exterior: hit.exterior.map((n) => freshNode(n)), bim: copyOf(hit.bim), twin: copyOf(hit.twin),
+    ...(hit.boxOut ? { boxOut: [...hit.boxOut] as [number, number, number, number] } : {}) };
+}

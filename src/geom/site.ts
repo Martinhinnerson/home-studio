@@ -9,12 +9,14 @@ import type { Floor, House, Rect, Roof } from '../core/spec.ts';
 import { DORMER_WALL, dormerFrame, slopeOf } from './dormer.ts';
 import { roofWindowFrames } from './roofwin.ts';
 import { buildFeatures, groundCuts } from './site-features.ts';
-import { buildingHoles, gridAt, retainingFaces, terrainGroundKept, terrainHoles, terrainOf } from './terrain-mesh.ts';
+import { buildingHoles, gridAt, retainingFaces, terrainGroundHeld, terrainGroundKept, terrainHoles, terrainOf } from './terrain-mesh.ts';
 import { areaMinus, ccw, inside, type P } from './site-shape.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
 import { baseSlabRects } from './base-slab.ts';
 import { openCrawls } from './foundation-mesh.ts';
+import type { BuildKeep } from './keep.ts';
+import { FeatureKeep } from './kept-parts.ts';
 
 export type CeilingFn = (x: number, y: number) => number;
 /** A hole in a sloping ceiling under a roof window (#202): its plan rectangle and the roof's underside over it. */
@@ -190,9 +192,12 @@ export function without(plot: Rect, holes: Rect[]): Rect[] {
  *  rooms) and round ponds. `ground: false`: none.
  *  It also adds the garden's features (site.features, site-features.ts) to the base floor's objects:
  *  build.ts (a shared contract) has no call of its own for them yet. */
-export function buildGround(house: House, base: FloorBuild, below: Floor[], mats: Materials): SceneNode | null {
+export function buildGround(house: House, base: FloorBuild, below: Floor[], mats: Materials, keep?: BuildKeep): SceneNode | null {
   const site = house.site;
-  if (site.features?.length) base.objects.push(...buildFeatures(house, mats));
+  if (site.features?.length) {
+    const kept = keep ? new FeatureKeep(house, mats, keep) : null;
+    base.objects.push(...buildFeatures(house, mats, kept ? (f, k) => kept.build(f, k) : undefined));
+  }
   if (site.ground === false) return null;
   const g = site.grade - base.z;
   const e = 0.04;                                     // inside the outer walls' faces, so the edge stays hidden
@@ -204,14 +209,15 @@ export function buildGround(house: House, base: FloorBuild, below: Floor[], mats
       for (const [a, c, b, d] of r.rects) holes.push([a - e, c - e, b + e, d + e]);
     }
   }
-  const mesh = new Mesh();
+  let mesh = new Mesh();
   const m = mats.get(site.ground || 'ground');
   const ponds = [...groundCuts(house), ...rampCuts(house)];
   const grid = terrainOf(site);
   const open = openCrawls(house);                     // on piers: no hole in the ground under it (#639)
   // sloped ground (#152): every building's lowest floor is cut out, the façade runs down to the ground
   if (grid) {
-    terrainGroundKept(mesh, grid, site.plot, terrainHoles(house, open), -base.z, m);
+    if (keep) mesh = terrainGroundHeld(keep, grid, site.plot, terrainHoles(house, open), -base.z, m);
+    else terrainGroundKept(mesh, grid, site.plot, terrainHoles(house, open), -base.z, m);
     const wall = retainingFaces(house, -base.z, mats.get('stone'));     // where a sunk terrace is cut out of higher ground (#179)
     if (wall) base.objects.push({ name: 'Terrace retaining edge', mesh: wall, loc: [0, 0, base.z], extras: { role: 'retaining' } });
   }

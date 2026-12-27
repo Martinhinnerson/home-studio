@@ -122,6 +122,13 @@ export function pinTerrain(site: Site): () => void {
   return () => { if (--p.n <= 0) pinned.delete(site); };
 }
 
+/** `view` holds a part of the pinned `site` for a builder that may read only that part (src/geom/keep.ts): its ground
+ *  is the site's own, not one solved from the part. Call what is returned when done. */
+export function pinView(site: Site, view: Site): () => void {
+  pinned.set(view, { n: 1, terrain: solveTerrain(site), controls: solveControls(site) });
+  return () => { pinned.delete(view); };
+}
+
 function terrainNow(site: Site): TerrainGrid | null {
   const sculpt = site.terrain?.sculpt;
   if (!sculpt) return solveControls(site);

@@ -7,7 +7,7 @@
 // A rename is matched by registry identity: the entity registry id or unique_id (+platform) the link (or an earlier
 // snapshot) recorded for the old entity_id; `unique_id` on a ConfirmedLink is optional and read when present.
 import type { ConfirmedLink, GraphModel } from './home-graph.ts';
-import { planPublish, type BuildManifest, type PublishPlan } from './publish-plan.ts';
+import { planPublish, type BuildManifest, type PublishPlan } from './publish-compare.ts';
 import { STALE_AFTER_MS } from './troubleshoot.ts';
 import { replacementFor } from './installs.ts';
 import { identityFinder } from './entity-identity.ts';

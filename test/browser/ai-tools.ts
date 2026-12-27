@@ -54,7 +54,14 @@ try {
     assert.equal(await alert.textContent(), '');
   };
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-  const picture = async () => { await card.locator('#ai-card-files').setInputFiles({ name: 'secret-address.png', mimeType: 'image/png', buffer: png }); await card.locator('.ai-pictures img').waitFor(); };
+  const pictures = card.locator('.ai-pictures img');
+  /** One more picture. It is drawn again before it is shown, so it comes a moment after the file: waited for by number,
+   *  as a picture from before would answer for it (#792). */
+  const picture = async () => {
+    const n = await pictures.count() + 1;
+    await card.locator('#ai-card-files').setInputFiles({ name: 'secret-address.png', mimeType: 'image/png', buffer: png });
+    await page.waitForFunction((k) => document.querySelectorAll('.ai-card .ai-pictures img').length === k, n);
+  };
 
   // ---- A. a material ----------------------------------------------------------------------------------------
   const before = await yaml();
@@ -172,7 +179,7 @@ try {
   await fails('fail');
   await fails('nomeasure');
   assert.match(await alert.innerText(), /No measurement could be read/);
-  assert.equal(await card.locator('.ai-pictures img').count(), 1, 'the picture is still there');
+  assert.equal(await pictures.count(), 1, 'the picture is still there');
   await text.fill('bad: the living room is 4 by 4 m');
   await send.click();
   await result.waitFor();
@@ -184,10 +191,11 @@ try {
   await shot('c1-draft');
   await card.locator('.ai-keep button', { hasText: 'Discard' }).click();
   await draftHas(JSON.stringify([[4, 0], [1, 0]]));
-  await picture();
+  assert.equal(await pictures.count(), 1, 'the sketch stays for another try: only the draft was discarded');
   await text.fill('the living room is 4 by 4 m');
   await send.click();
   await result.waitFor();
+  assert.equal(bodies.at(-1).input.photos.length, 1, 'the one sketch is sent, once');
   await card.locator('button', { hasText: 'Add the rooms' }).click();
   await card.waitFor({ state: 'detached' });
   const upper = (await raw()).floors[1];

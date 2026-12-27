@@ -6,12 +6,15 @@ import { isMarker, type House } from './core/spec.ts';
 import type { BuildResult, FloorBuild, SceneNode } from './geom/scene.ts';
 import type { ReadFile } from './io/contracts.ts';
 import { Materials } from './geom/materials.ts';
+import { HeldMeshError } from './geom/mesh.ts';
 import { buildFloor, floorOptions } from './geom/floor.ts';
 import { buildGround, ceilingOf } from './geom/site.ts';
 import { addFoundations } from './geom/foundation-buildings.ts';
 import { buildRoofs } from './geom/roof.ts';
 import { bindOverheadDoors } from './geom/overhead-door.ts';
-import { buildThing, type ThingContext } from './geom/furniture.ts';
+import { buildThingKept, type ThingContext } from './geom/furniture.ts';
+import type { BuildKeep } from './geom/keep.ts';
+import { buildFloorKept } from './geom/kept-parts.ts';
 import { buildLamp } from './geom/lamps.ts';
 import { buildElectrical } from './geom/electrical.ts';
 import { buildId, floorRoots, makeBuilding, makeTwin } from './export/twin.ts';
@@ -30,6 +33,12 @@ export interface BuildOptions {
   now?: Date;
   lenient?: boolean;                         // an unknown material id is drawn magenta, not an error (the editor)
   floors?: string[];                         // only these floors' nodes (the editor, after an edit)
+  /** What this build may take from the earlier builds of the same house, and leaves for the next (the editor, #784).
+   *  Without it everything is made. The model is the same either way (test/perf-work.test.ts). */
+  keep?: BuildKeep;
+  /** Only the model (`nodes`, `stats`): `twin` and `building` come back empty. The editor's own view shows nothing of
+   *  them, and they are a good part of a quick build (the build id reads the whole house, the headroom every stair). */
+  modelOnly?: boolean;
 }
 
 /** site.context (#406): the neighbours' footprints from the GeoJSON file next to the house, in model metres, for the
@@ -95,7 +104,18 @@ export function twinElements(house: House): Record<string, unknown>[] {
 
 export async function build(house: House, opts: BuildOptions): Promise<BuildResult> {
   const done = pinTerrain(house.site);      // the site is not changed while it is built
-  try { return await buildNow(house, opts); } finally { done(); }
+  // what every kept result depends on besides its own inputs
+  opts.keep?.begin({ materials: house.materials, lenient: !!opts.lenient, defaults: house.defaults, models: house.models, readFile: opts.readFile });
+  try { return await buildNow(house, opts); }
+  catch (e) {
+    // a builder added to a mesh that is kept between builds (stopped before it changed it): rather than an error in
+    // the editor or a wrong picture later, everything kept is dropped and the house is built from nothing
+    if (!(e instanceof HeldMeshError) || !opts.keep) throw e;
+    console.warn(`${e.message}: built again with nothing kept`);
+    opts.keep.forget();
+    return await buildNow(house, { ...opts, keep: undefined });
+  }
+  finally { done(); opts.keep?.end(); }
 }
 
 async function buildNow(house: House, opts: BuildOptions): Promise<BuildResult> {
@@ -105,19 +125,12 @@ async function buildNow(house: House, opts: BuildOptions): Promise<BuildResult> 
   const floors: FloorBuild[] = [];
   for (let i = 0; i < house.floors.length; i++) {
     const { floor: fs, skip } = bindOverheadDoors(house.floors[i], house);
-    const sl = ceilingOf(fs, house);
-    const fb = buildFloor(fs, house, mats, {
-      ...floorOptions(house, i),
-      ceil: sl?.ceil ?? null,
-      ceilKinks: sl?.kinks,
-      ...(sl?.holes ? { ceilHoles: sl.holes } : {}),
-      knee: sl?.knee ?? null,
-      registerSizes: sizes,
-    });
+    // under its roof's ceiling (ceilingOf); in the editor from the build before when nothing it is made from changed
+    const fb = buildFloorKept(fs, house, mats, { ...floorOptions(house, i), registerSizes: sizes }, opts.keep);
     const ctx: ThingContext = { house, floor: fs, z: fs.z, zBase: 0, ground: false, mats, readFile: opts.readFile };
     for (const it of [...fs.furniture, ...fs.devices]) {
       if (isMarker(it) || skip.has(it)) continue;   // a listening position is a plan/CLI annotation (#325), never a 3D object
-      const r = await buildThing(it, ctx);
+      const r = await buildThingKept(it, ctx, opts.keep);
       fb.objects.push(...r.nodes);
       if (r.exterior) fb.exterior.push(...r.exterior);
     }
@@ -139,7 +152,7 @@ async function buildNow(house: House, opts: BuildOptions): Promise<BuildResult> 
   const bi = Math.max(0, floors.findIndex((f, k) => !house.floors[k].building && Math.abs(f.z - baseZ) < 1e-6));
   const base = floors[bi];
   const below = mainFloors(house.floors).filter((f) => f.z < base.z - 1e-6);
-  const ground = buildGround(house, base, below, mats);
+  const ground = buildGround(house, base, below, mats, opts.keep);
   if (ground) base.objects.push(ground);
   addFoundations(house, floors, mats);                // only with `foundation:` blocks (#379, #640)
   // a deck or terrace held at a floor's level belongs to that floor (#524): the floor views below it leave it out, as
@@ -155,7 +168,7 @@ async function buildNow(house: House, opts: BuildOptions): Promise<BuildResult> 
     const at = it.at ? it.at.map(Number) : it.rect ? [(Number(it.rect[0]) + Number(it.rect[2])) / 2, (Number(it.rect[1]) + Number(it.rect[3])) / 2] : null;
     const rise = at ? riseAt(house.site, at[0], at[1]) : null;
     const draped = it.type === 'paving' && rise !== null && !it.model;   // paving drapes on the ground (#180)
-    const r = await buildThing(it, draped ? { ...gctx, terrain: solveTerrain(house.site) ?? undefined } : rise === null ? gctx : { ...gctx, zBase: gctx.zBase + rise });
+    const r = await buildThingKept(it, draped ? { ...gctx, terrain: solveTerrain(house.site) ?? undefined } : rise === null ? gctx : { ...gctx, zBase: gctx.zBase + rise }, opts.keep);
     // a garden thing with `level` is held at that floor like a deck (#682): the floor views below it leave it out
     const held = typeof it.level === 'string' ? floors.find((f, k) => !house.floors[k].building && f.key === it.level) : undefined;
     if (held) for (const n of r.nodes) n.extras = { ...n.extras, role: 'deck', level: it.level };
@@ -168,12 +181,15 @@ async function buildNow(house: House, opts: BuildOptions): Promise<BuildResult> 
   base.exterior.push(...out.exterior);
   base.objects.push(...out.objects);
 
-  const id = buildId(house);
-  const at = (opts.now ?? new Date()).toISOString().replace(/\.\d+Z$/, 'Z');
-  // the rain roof for the viewer is worked out from site.roofs in twin.ts (the main roof, `low` from the others)
-  const context = await neighbours(house, opts.readFile);
-  const twin = makeTwin(house, floors, { build: { id, at }, ...(house.site.rain ? { rain: house.site.rain } : {}), ...(context ? { context } : {}) });
-  const building = makeBuilding(house, floors);
+  let twin: BuildResult['twin'] = {}, building: BuildResult['building'] = {};
+  if (!opts.modelOnly) {
+    const id = buildId(house);
+    const at = (opts.now ?? new Date()).toISOString().replace(/\.\d+Z$/, 'Z');
+    // the rain roof for the viewer is worked out from site.roofs in twin.ts (the main roof, `low` from the others)
+    const context = await neighbours(house, opts.readFile);
+    twin = makeTwin(house, floors, { build: { id, at }, ...(house.site.rain ? { rain: house.site.rain } : {}), ...(context ? { context } : {}) });
+    building = makeBuilding(house, floors);
+  }
   const shown = opts.floors ? floors.filter((f) => opts.floors!.includes(f.key)) : floors;
   const nodes = floorRoots(shown, new Map(house.floors.filter((f) => f.building).map((f) => [f.id, f.building!] as const)));   // a detached building's floor: site context in every floor view
 

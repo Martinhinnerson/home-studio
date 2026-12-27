@@ -24,6 +24,7 @@
     "build:viewer": "bun build src/viewer/index.ts --format esm --target browser --external three --external 'three/*' --outfile out/viewer/house-viewer.js",
     "dev": "bun --hot src/app/server.ts",
     "perf": "bun tools/perf.ts",
+    "perf:visit": "bun tools/perf-visit.ts",
     "dev:live": "HOME_STUDIO_HMR=1 bun --hot src/app/server.ts",
     "studio": "PORT=${PORT:-5180} bun src/app/server.ts",
     "test": "bun test --parallel=4 --timeout 60000",

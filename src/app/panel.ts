@@ -1,4 +1,4 @@
-import { stage } from './perf.ts';
+import { mark as moment, stage } from './perf.ts';
 import { fieldUnit, showLength, saidIn } from '../core/display-units.ts';
 import { askYes } from './ask-dialog.ts';
 import { roofsByBuilding } from './building-view.ts';
@@ -197,7 +197,9 @@ export class Panel {
       input.blur();
     });
     // a change that also moves the selection tells of both, the selection first: drawn once, for the change (#776)
-    ed.on((what) => { if (what !== 'status' && what !== 'model' && !(what === 'selection' && ed.settling)) this.render(); });
+    // and several changes made in one go (Delete, #786) are drawn once, when all are made
+    const draw = () => this.render();
+    ed.on((what) => { if (what !== 'status' && what !== 'model' && !(what === 'selection' && ed.settling)) ed.whenChanged(draw); });
     ed.on(what => {
       if (what !== 'model') return;
       // the sound estimates come from the built house, which is only now up to date (#325)
@@ -215,10 +217,14 @@ export class Panel {
     document.getElementById('panel-body')?.scrollTo({ top: 0 });
   }
 
+  private readonly drawLate = () => this.render();
+
   /** Rebuild the tab; the control with the keyboard focus keeps it (#207). */
   render(): void {
+    if (this.ed.soon(this.drawLate)) return void this.el.replaceChildren();       // a house is opening: drawn once, when its build is under way, and never the last house's fields over this one (#787)
     const restore = this.tab === 'tree' ? null : keepFocus(this.el);      // the tree stays as it is, focus and all
     stage('panel', () => this.draw());
+    if (this.ed.doc) moment('panels drawn');       // the first time, for the opening report
     restore?.();
   }
 

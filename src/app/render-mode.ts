@@ -12,7 +12,7 @@ import { floorGroups } from './building-floors.ts';
 import { buildingName } from './building-view.ts';
 import type { Editor } from './editor.ts';
 import type { ReadFile } from '../io/contracts.ts';
-import type { CameraState, HouseViewer, TwinLayer, ViewerError } from '../viewer/contract.ts';
+import type { CameraState, HouseViewer, TwinLayer, ViewerError, ViewerModule } from '../viewer/contract.ts';
 import { buildId } from '../export/twin.ts';
 import { h } from './panel.ts';
 import { PairBuilder, type Pair } from './render-build.ts';
@@ -73,6 +73,7 @@ export class RenderMode {
   /** Every build id shown since entering (a stale one never appears). */
   history: string[] = [];
   readonly kind = viewerKind;
+  private module: ViewerModule | null = null;      // here before anything is shown: rebuild()
   /** The state source on screen; Live only when chosen. */
   source: 'simulated' | 'live' = 'simulated';
   /** The Live session (stream + control) while Live is chosen. */
@@ -439,7 +440,7 @@ export class RenderMode {
         const expect = buildId(house);
         this.message(this.viewer ? t('Updating to the changed draft…') : t('Building the draft…'));
         let pair: Pair;
-        try { pair = await this.builder!.build(house, this.readFile()); }
+        try { [pair, this.module] = await Promise.all([this.builder!.build(house, this.readFile()), viewerModule()]); }
         catch (e) {
           if (session !== this.session) return;
           this.message(t('The draft could not be built: {n}', { n: (e as Error).message }), true);
@@ -494,7 +495,7 @@ export class RenderMode {
     canvas.replaceChildren();
     const view = this.viewKey(), around = surroundingsOptions(this.host.ed.house ?? undefined);
     const look = graphicsOptions(this.graphics);
-    const v = viewerModule().mount(canvas, {
+    const v = this.module!.mount(canvas, {
       ...look, features: { ...look.features, ...(around.neighbours === false && { neighbours: false }), ...(around.decorations && { decorations: around.decorations }) }, map: around.map,
       model: { glbUrl: this.url, twin: pair.twin, buildId: expect },
       states: live ? live.viewStates : sim, actions: live?.controlOn ? live.adapter : undefined,

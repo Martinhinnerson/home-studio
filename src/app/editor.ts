@@ -36,7 +36,7 @@ import { linkRefusal } from './link-words.ts';
 import type { Viewport } from './viewport.ts';
 import { t, tn } from './i18n.ts';
 import { showHouseProblem } from './file-problem.ts';
-import { note, stage, tally } from './perf.ts';
+import { mark, note, stage, tally } from './perf.ts';
 import { changedRoot } from './wire.ts';
 
 export type SelKind = 'wall' | 'opening' | 'room' | 'item' | 'stair' | 'void' | 'roof' | 'entry';
@@ -58,6 +58,9 @@ function deepFreeze<T>(v: T): T {
   }
   return v;
 }
+
+/** The longest the panels wait for the build worker to have its files when a house is opened, ms. */
+const PANELS_WAIT = 1000;
 
 /** Why an edit was refused, as the user is told. */
 export function refusalWords(e: unknown): string {
@@ -183,7 +186,7 @@ export class Editor {
   /** Load a house file's text (a new document: history starts over unless keepHistory). */
   load(text: string, source: Source | null, opts: { keepHistory?: boolean; dirty?: boolean; draftId?: string; base?: string; baseText?: string } = {}): void {
     let doc: HouseDocument;
-    try { doc = HouseDocument.parse(text); } catch (e) {
+    try { doc = stage('parse the file', () => HouseDocument.parse(text)); } catch (e) {
       // the editor refuses this file: say why where tools can read it (studio.ed.error) and on the console (#128)
       this.error = (e as Error).message || String(e);
       console.error('Could not read the house file:', this.error);
@@ -226,8 +229,42 @@ export class Editor {
       this.skipModels = new Set();
     }
     this.rebuild(true);
+    if (!opts.keepHistory) this.buildAtOnce();
     this.emit('doc');
     this.validateSelection();
+  }
+
+  // --- opening (#787) ----------------------------------------------------------------------------------
+  // A house just opened goes to the build worker first, and the panels are drawn from it while the worker builds. The
+  // worker asks the page for each model file, and a page busy with the panels does not answer: so they wait until it
+  // has the last of them, which can be most of the build, and never longer than PANELS_WAIT.
+  private late: Set<() => void> | null = null;
+  private lateTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private buildAtOnce(): void {
+    // one that does not read waits its turn as always: the build says why, after the page is itself again
+    try { this.doc!.house({ dir: '.' }); } catch { return; }
+    if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
+    this.rebuildTimer = null;
+    if (typeof Worker !== 'undefined' && typeof document !== 'undefined') {
+      this.late ??= new Set();
+      this.builder.onHanded = () => this.drawLate();
+      clearTimeout(this.lateTimer);
+      this.lateTimer = setTimeout(() => this.drawLate(), PANELS_WAIT);
+    }
+    void this.runBuild();
+  }
+  /** While a house opens: `draw` runs in a moment, once, and this is true. Else false, and the caller draws now. */
+  soon(draw: () => void): boolean {
+    this.late?.add(draw);
+    return !!this.late;
+  }
+  private drawLate(): void {
+    const { late } = this;
+    if (!late) return;
+    clearTimeout(this.lateTimer);
+    this.late = null;
+    for (const draw of late) draw();
   }
 
   /** A write may finish after edits, undo, or even opening a different house. */
@@ -489,6 +526,28 @@ export class Editor {
    *  again for both (the panel) can wait for that one. */
   settling = false;
 
+  private together = 0;
+  private waiting = new Set<() => void>();
+
+  /** Several changes made in one go (Delete: the things go, the selection is put right, the rooms follow): what is
+   *  drawn from all of them and read by nobody meanwhile (the side panel) is drawn once, when `fn` returns (#786). */
+  allAtOnce<T>(fn: () => T): T {
+    this.together++;
+    try { return fn(); }
+    finally {
+      if (--this.together === 0) {
+        const run = [...this.waiting];
+        this.waiting.clear();
+        for (const f of run) f();
+      }
+    }
+  }
+
+  /** Run `draw` now, or once when the changes being made in one go are all made. */
+  whenChanged(draw: () => void): void {
+    if (this.together) this.waiting.add(draw); else draw();
+  }
+
   private changed(original: any): void {
     this.early = null;
     this.endLive();                 // in 3D what is shown stays until the model of the change itself is ready
@@ -699,7 +758,9 @@ export class Editor {
       };
       const t0 = performance.now();
       const shown = look ? house : this.states.shown(house);      // an alternative is shown whole: what is hidden here is hidden in the house
+      mark('build asked for');
       const built = await this.builder.build(this.skipModels.size ? withoutModels(shown, this.skipModels) : shown, readFile);
+      mark('built');
       note('build (waited)', performance.now() - t0);
       note('build (in the worker)', built.ms);
       tally('floors sent', built.roots.filter(changedRoot).length);
@@ -746,6 +807,7 @@ export class Editor {
       this.drawSelection();
       this.emit('model');
       this.emit('status');
+      mark('model shown');
     } catch (e) {
       this.builder.reset();
       if (look && look === this.looking) {
@@ -763,6 +825,7 @@ export class Editor {
       this.emit('status');
     } finally {
       this.building = false;
+      this.drawLate();
       if (this.again) { this.again = false; void this.runBuild(); }
       else this.nextTrial();
     }

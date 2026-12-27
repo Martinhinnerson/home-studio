@@ -253,7 +253,9 @@ export function newHouseDialog(emptyText: (name: string) => string, create: (tex
     if (text && await create(text, chosen !== EMPTY)) dialog.close();
   };
   cancel.onclick = () => dialog.close();
-  dialog.onkeydown = (event) => event.stopPropagation();      // the editor's shortcuts stay out
+  // the editor's shortcuts stay out while it is open: closed, it keeps the focus until the next frame, and a Save pressed
+  // right after Create is the editor's (#787)
+  dialog.onkeydown = (event) => { if (dialog.open) event.stopPropagation(); };
   dialog.onclose = () => { clearTimeout(timer); open = false; dialog.remove(); };
   document.body.append(dialog);
   choose(chosen);

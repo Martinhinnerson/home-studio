@@ -155,6 +155,7 @@ import { lang, t, chooseLanguage, translatePage, type Lang } from './i18n.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
+perf.mark('scripts read');
 translatePage();
 mountIcons();
 const languageChoice = $<HTMLSelectElement>('#language-choice');
@@ -169,6 +170,7 @@ const vpEl = $('#viewport');
 const vp = new Viewport(vpEl);
 onCanvasChange(() => vp.requestRender());
 const ed = new Editor(vp);
+ed.builder.warm();      // the build worker's script loads while the page sets itself up (#787)
 const tools = makeTools(ed);
 const place = new PlaceTool(ed, () => setTool('select'));
 tools.place = place;
@@ -660,7 +662,9 @@ function pasteTo(at: PointerEvent | null): [number, number] | null {
   return p ? [p[0], p[1]] : null;
 }
 
-function removeSelection(): void {
+/** Delete: what goes, the selection put right and the rooms that follow are one draw of the side panel (#786). */
+function removeSelection(): void { ed.allAtOnce(removeNow); }
+function removeNow(): void {
   const s = ed.selection;
   if (!s || !ed.doc) return;
   if (ed.selected.every(isPointSelection)) return deletePoints(ed);
@@ -1447,7 +1451,8 @@ window.addEventListener('keydown', (e) => {
     if (['Shift', 'Alt', 'Control', 'Meta'].includes(e.key)) return;      // they change the drag, never end it (below)
     if (mod || e.key === 'Delete' || e.key === 'Backspace' || k === 'r') cancelPointer();
   }
-  if (guide.contains(e.target as Node) && (e.key === 'Enter' || e.code === 'Space')) return;
+  // a key can be sent to the window itself, which is no node (#790)
+  if (e.target instanceof Node && guide.contains(e.target) && (e.key === 'Enter' || e.code === 'Space')) return;
   if (e.code === 'Space' && ticked) return;
   if (e.code === 'Space' && !typing && !mod) {
     // Hold Space and drag to pan, in every view and tool; it never draws (or presses a focused button).
@@ -1528,6 +1533,7 @@ function loadText(text: string, source: files.Source, view: ViewMode = 'floor', 
     tool.activate();
     forgetSiteCamera();
     ed.load(text, source, { dirty });
+    perf.mark('house read');
     disk.opened(source, dirty ? null : text);
     looked.reset();
     draftOffer.hide();
@@ -2038,6 +2044,7 @@ const browserDrafts = mountDrafts({ restore: restoreDraft, busy: () => !!ed.doc,
 (window as any).studio.showDrafts = () => browserDrafts.show();
 if (startExample) {
   files.openExample(startExample).then((r) => {
+    perf.mark('house file here');
     if (!openHouse(r, initialView, undefined, !requestedView && !params.get('floor') && !params.get('tool'))) return;
     const fl = params.get('floor');
     if (fl) {
@@ -2121,3 +2128,4 @@ $('#menu-handbook').onclick = async () => {
   fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
   handbookDialog(() => ({ house: ed.fileDoc!.house({ dir: '.' }), raw: ed.fileDoc!.raw(), text: ed.fileDoc!.toString() }), (m) => ed.toast(m), ed.source);
 };
+perf.mark('editor ready');

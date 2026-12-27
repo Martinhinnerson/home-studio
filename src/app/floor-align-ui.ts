@@ -1,5 +1,6 @@
 // Lining a floor's walls up with the floor above or below (#774): the line in a wall's properties with Align, the
 // check and "Align outer walls with …" in the House tab, and the same as a command of Search.
+import { perState } from './per-state.ts';
 import { askTicks } from './ask-dialog.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { refusalWords, type Editor, type Selection } from './editor.ts';
@@ -143,8 +144,9 @@ export function floorAlignSection(ed: Editor): HTMLElement | null {
   if (!a || ed.alternative) return null;
   const rows = a.refs.flatMap(({ which, ref }) => {
     const floor = nameOf(ref);
-    if (!outerWallsCompared(a.house, a.floor.id, ref.id)) return [];
-    const n = outerWallsOff(a.house, a.floor.id, ref.id).length;
+    // once per state of the house (#786): the panel is drawn for every change and selection
+    const n = perState(a.house, `walls off ${a.floor.id} ${ref.id}`, () => (outerWallsCompared(a.house, a.floor.id, ref.id) ? outerWallsOff(a.house, a.floor.id, ref.id).length : -1));
+    if (n < 0) return [];
     const said = h('div', { class: 'sub' }, n ? tn(n, '{n} outer wall is off {floor}’s.', '{n} outer walls are off {floor}’s.', { floor }) : t('Outer walls in line with {floor}.', { floor }));
     if (!n) return [h('div', { 'data-floor-align': which }, said)];
     const b = h('button', { type: 'button', 'data-act': `align-floor-${which}` }, t('Align outer walls with {floor}…', { floor })) as HTMLButtonElement;

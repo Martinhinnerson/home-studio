@@ -15,8 +15,15 @@ export interface Group {
   nrm: number[];
 }
 
+/** Something tried to add to a mesh that is kept between the editor's builds (keep.ts). */
+export class HeldMeshError extends Error {
+  constructor() { super('a mesh kept between builds was added to'); }
+}
+
 export class Mesh {
   groups = new Map<Material, Group>();
+  /** Kept between the editor's builds and shared by their models (keep.ts): it is not to be added to any more. */
+  held = false;
 
   get empty(): boolean {
     for (const g of this.groups.values()) if (g.pos.length) return false;
@@ -30,6 +37,7 @@ export class Mesh {
   }
 
   private group(m: Material): Group {
+    if (this.held) throw new HeldMeshError();
     let g = this.groups.get(m);
     if (!g) this.groups.set(m, (g = { material: m, pos: [], nrm: [] }));
     return g;
@@ -195,20 +203,23 @@ export class Mesh {
   /** Another mesh's triangles, transformed (turned rot degrees about z, then moved by t). */
   add(o: Mesh, t: V3 = [0, 0, 0], rot = 0, scale: V3 = [1, 1, 1], paint?: (m: Material) => Material): void {
     const c = Math.cos((rot * Math.PI) / 180), s = Math.sin((rot * Math.PI) / 180);
+    const sx = scale[0], sy = scale[1], sz = scale[2], tx = t[0], ty = t[1], tz = t[2];
+    const flip = sx * sy * sz < 0;
     for (const g of o.groups.values()) {
       const dst = this.group(paint ? paint(g.material) : g.material);
-      const flip = scale[0] * scale[1] * scale[2] < 0;
-      for (let i = 0; i < g.pos.length; i += 9) {
-        const tri: number[][] = [];
+      const P = g.pos, N = g.nrm, dp = dst.pos, dn = dst.nrm;
+      // vertex by vertex, in the triangle's order (the second and third swapped when the scale mirrors it); the
+      // sums are written as they always were, so every number comes out the same bit for bit
+      for (let i = 0; i < P.length; i += 9) {
         for (let k = 0; k < 3; k++) {
-          const x = g.pos[i + 3 * k] * scale[0], y = g.pos[i + 3 * k + 1] * scale[1], z = g.pos[i + 3 * k + 2] * scale[2];
-          let nx = g.nrm[i + 3 * k] / scale[0], ny = g.nrm[i + 3 * k + 1] / scale[1], nz = g.nrm[i + 3 * k + 2] / scale[2];
+          const j = i + 3 * (flip && k ? 3 - k : k);
+          const x = P[j] * sx, y = P[j + 1] * sy, z = P[j + 2] * sz;
+          let nx = N[j] / sx, ny = N[j + 1] / sy, nz = N[j + 2] / sz;
           const l = Math.hypot(nx, ny, nz) || 1;
           nx /= l; ny /= l; nz /= l;
-          tri.push([x * c - y * s + t[0], x * s + y * c + t[1], z + t[2], nx * c - ny * s, nx * s + ny * c, nz]);
+          dp.push(x * c - y * s + tx, x * s + y * c + ty, z + tz);
+          dn.push(nx * c - ny * s, nx * s + ny * c, nz);
         }
-        const order = flip ? [0, 2, 1] : [0, 1, 2];
-        for (const k of order) { dst.pos.push(tri[k][0], tri[k][1], tri[k][2]); dst.nrm.push(tri[k][3], tri[k][4], tri[k][5]); }
       }
     }
   }

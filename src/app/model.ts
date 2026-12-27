@@ -7,7 +7,9 @@ import { build } from '../build.ts';
 import type { House } from '../core/spec.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import type { FromWorker, ToWorker } from './build-worker.ts';
-import { wireRoots, type WireRoot } from './wire.ts';
+import { modelFiles, readAhead } from './models-ahead.ts';
+import { wireRoots, type WireMemo, type WireRoot } from './wire.ts';
+import { BuildKeep } from '../geom/keep.ts';
 
 export interface Built {
   roots: WireRoot[];
@@ -24,8 +26,14 @@ export class ModelBuilder {
   private pending = new Map<number, Pending>();
   private id = 0;
   private readFile: ReadFile | null = null;
+  private opening = true;           // the next build reads its house's files for the first time
+  private left = new Set<string>();             // of those, the ones the worker has not had yet
+  /** The worker has every file it asks the page for: from here on it builds whether the page is busy or not. */
+  onHanded: (() => void) | null = null;
   private sent = new Map<string, string>();    // the page's own builds: the hashes sent last
   private parts = new Map<string, string[]>();
+  private keep = new BuildKeep();              // the page's own builds: what one takes from the one before (#784)
+  private memo: WireMemo = new WeakMap();
 
   constructor(private workerUrl: string | null = 'build-worker.js') {}
 
@@ -62,7 +70,7 @@ export class ModelBuilder {
         // a copy is handed over: an archive's source gives the same bytes again (export, Save as project)
         (data) => { const copy = new Uint8Array(data); reply({ type: 'file', rid: m.rid, data: copy }, [copy.buffer]); },
         (e) => reply({ type: 'file', rid: m.rid, error: (e as Error).message }),
-      );
+      ).then(() => { if (this.left.delete(m.path) && !this.left.size) this.onHanded?.(); });
       return;
     }
     const p = this.pending.get(m.id);
@@ -72,8 +80,17 @@ export class ModelBuilder {
     else p.reject(new Error(m.error));
   }
 
+  /** Load the worker's script before there is a house to build, so that the first build does not wait for it (#787). */
+  warm(): void { this.start(); }
+
   /** Build the house. Rejects with the builder's error when the house can't be built. */
   async build(house: House, readFile: ReadFile): Promise<Built> {
+    if (this.opening) {
+      this.opening = false;
+      const files = modelFiles(house);
+      this.left = new Set(files);
+      readFile = readAhead(readFile, files);
+    }
     this.readFile = readFile;
     const w = this.start();
     if (w) {
@@ -91,8 +108,8 @@ export class ModelBuilder {
       }
     }
     const t0 = performance.now();
-    const r = await build(house, { readFile, lenient: true });
-    return { roots: wireRoots(r.nodes, this.sent, this.parts), engine: 'page', ms: performance.now() - t0, triangles: r.stats.triangles };
+    const r = await build(house, { readFile, lenient: true, keep: this.keep, modelOnly: true });
+    return { roots: wireRoots(r.nodes, this.sent, this.parts, this.memo), engine: 'page', ms: performance.now() - t0, triangles: r.stats.triangles };
   }
 
   /** Forget what was sent: the next build sends every root (a new house, or the view lost track), or only the roots
@@ -103,7 +120,12 @@ export class ModelBuilder {
   }
 
   /** The house's files are others now (another house, or its new folder). */
-  newFiles(): void { this.worker?.postMessage({ type: 'files' } satisfies ToWorker); }
+  newFiles(): void {
+    this.keep = new BuildKeep();
+    this.memo = new WeakMap();
+    this.opening = true;
+    this.worker?.postMessage({ type: 'files' } satisfies ToWorker);
+  }
 
   dispose(): void {
     this.worker?.terminate();

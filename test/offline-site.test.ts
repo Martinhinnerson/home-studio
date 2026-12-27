@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { inflateSync } from 'node:zlib';
+import { gzipSync, inflateSync } from 'node:zlib';
 import { cachePrefix, editorTabs, hashOf, laterCache, modelOf, OfflineSite, overLimit, route, shellCache, type FromOffline, type Listed, type SiteFiles } from '../src/app/sw-logic.ts';
 import { buildSite, LATER_LIMIT, MANIFEST } from '../tools/site.ts';
 import { iconPng } from '../tools/site-icons.ts';
@@ -71,6 +71,30 @@ test('every file is listed once with its own hash: the shell at once, library an
   expect(readFileSync(join(dir, 'index.html'), 'utf8')).toContain(`name="home-studio-version" content="${version}"`);
   // a first visit stays reasonable: say so here when something large is added on purpose
   expect(Object.values(shell).reduce((n, l) => n + l[1], 0)).toBeLessThan(9 * 1048576);
+});
+
+/** The scripts a page asks for before it can draw anything: its own, and whatever those import. */
+function firstScripts(d: string): string[] {
+  const html = readFileSync(join(d, 'index.html'), 'utf8'), out = new Set<string>();
+  const todo = [...html.matchAll(/<script[^>]* src="\.\/([^"]+)"/g)].map((m) => m[1]!);
+  for (let p = todo.pop(); p !== undefined; p = todo.pop()) {
+    if (out.has(p)) continue;
+    out.add(p);
+    todo.push(...[...readFileSync(join(d, p), 'utf8').matchAll(/(?:\bfrom|\bimport)\s*"\.\/([^"]+\.js)"/g)].map((m) => m[1]!));
+  }
+  return [...out].sort();
+}
+test('what a first visit fetches before the house is on the screen stays small (docs/performance.md, Opening)', () => {
+  const first = firstScripts(dir), size = (l: string[]) => l.reduce((n, p) => n + gzipSync(readFileSync(join(dir, p))).length, 0);
+  expect(first.length).toBeLessThanOrEqual(7);
+  // as they come over the line. Something large that is opened by a click belongs behind an import() of its own
+  expect(size(first)).toBeLessThan(2.2 * 1048576);
+  // the build worker's script is the page's own files, so opening a house fetches next to nothing more
+  const html = readFileSync(join(dir, 'build-worker.js'), 'utf8');
+  const worker = [...html.matchAll(/(?:\bfrom|\bimport)\s*"\.\/([^"]+\.js)"/g)].map((m) => m[1]!);
+  expect(worker.filter((p) => !first.includes(p))).toEqual([]);
+  // `node:crypto` in a page is a stand-in of half a megabyte (#787): publish-plan.ts and the like stay out of the editor
+  for (const p of first) expect([p, /createECDH|createDiffieHellman/.test(readFileSync(join(dir, p), 'utf8'))]).toEqual([p, false]);
 });
 
 test('the same content is the same version', () => expect(listOf(again)).toEqual(listOf(dir)));

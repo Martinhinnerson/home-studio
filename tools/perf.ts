@@ -3,9 +3,10 @@
 // long the handler held the page (sync), when the change was first drawn (seen: the plan, or in 3D the model), how
 // long until everything was there and at rest (done), the longest task that
 // blocked input, and the time by stage (src/app/perf.ts). Options: --view plan|floor (default both), --floor <id>,
-// --app <checkout> (the editor of another checkout, to compare), --json <file>, --profile <folder> (a CPU profile of the page per action, for Chrome's DevTools), --only <words>,
+// --app <checkout> (the editor of another checkout, to compare), --json <file>, --profile <folder> (a CPU profile of the page per action, for Chrome's DevTools), --only <words>, --open (only the opening, stage by stage),
 // --dev (as `bun run dev` serves it: with the house's alternatives and versions), --synthetic (the made-up large house
 // of test/perf-house.ts in place of a house).
+// Every run also prints how the house opened: what was seen when, the stages, long tasks and files.
 // Times are from one run on this machine under whatever else runs: compare runs taken in the same minutes, and
 // prefer the counts. Nothing is written to the house.
 import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
@@ -18,6 +19,8 @@ const opt = (name: string) => { const i = args.indexOf('--' + name); return i >=
 const views = opt('view')?.split(',') ?? ['plan', 'floor'];
 const wantFloor = opt('floor'), jsonOut = opt('json'), profileDir = opt('profile'), only = opt('only')?.split(',');
 const runs = Number(opt('runs') ?? 1);
+const openOnly = args.includes('--open');
+if (openOnly) args.splice(args.indexOf('--open'), 1);
 // --app <checkout>: measure the editor of another checkout (an older commit in a worktree) with this script; it has
 // no stages to print unless it has src/app/perf.ts
 const app = resolve(opt('app') ?? join(import.meta.dir, '..'));
@@ -32,7 +35,7 @@ if (synthetic) {
   target = join(mkdtempSync(join(tmpdir(), 'perf-house-')), 'house.yaml');
   writeFileSync(target, perfHouse());
 }
-if (!target) { console.error('usage: bun run perf <house folder | house.yaml | example name | --synthetic> [--dev] [--view plan,floor] [--floor id] [--only delete,drag] [--runs n] [--json file] [--profile folder]'); process.exit(2); }
+if (!target) { console.error('usage: bun run perf <house folder | house.yaml | example name | --synthetic> [--dev] [--view plan,floor] [--floor id] [--open] [--only delete,drag] [--runs n] [--json file] [--profile folder]'); process.exit(2); }
 deadline(Number(process.env.TEST_DEADLINE_MS ?? 300000));
 stepTimeout(60000);
 
@@ -81,20 +84,52 @@ const HARNESS = () => {
   };
 };
 
+/** Before the page's own scripts: long tasks, and the frames in which the plan or the model is first there. */
+const WATCH = () => {
+  const w = window as any, seen: Record<string, number> = {}, long: { at: number; ms: number }[] = [];
+  w.__open = { seen, long };
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) long.push({ at: e.startTime, ms: e.duration }); }).observe({ type: 'longtask', buffered: true }); } catch { /* none */ }
+  const look = () => {
+    const now = performance.now(), vp = w.studio?.vp;
+    if (document.querySelector('#toolbar')) seen['the page itself'] ??= now;
+    if (vp) seen['the editor'] ??= now;
+    if (vp?.drafting && vp.drawn.childElementCount) seen['the plan'] ??= now;
+    if (vp && !vp.drafting && vp.model.children.length) seen['the model'] ??= now;
+    if (now < 120000) requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+};
+type Opening = { view: string; seen: Record<string, number>; marks: Record<string, number>; stages: Record<string, number>; counts: Record<string, number>; long: { at: number; ms: number }[]; files: { path: string; from: number; to: number; bytes: number }[]; rest: number };
+const openings: Opening[] = [];
+/** In the page, once the house is built: waits until nothing is fetched and no long task has run for 0.8 s. */
+const OPENING = async (view: string): Promise<Opening> => {
+  const w = window as any, files = () => performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+  const last = () => Math.max(0, ...files().map((f) => f.responseEnd), ...w.__open.long.map((l: any) => l.at + l.ms));
+  while (performance.now() - last() < 800) await new Promise((r) => setTimeout(r, 100));
+  const read = w.studio.perf?.read() ?? {};
+  return { view, seen: { ...w.__open.seen }, marks: read.marks ?? {}, stages: read.ms ?? {}, counts: read.count ?? {}, long: [...w.__open.long], rest: last(),
+    files: files().map((f) => ({ path: f.name.replace(location.origin, '').split('?')[0]!, from: f.startTime, to: f.responseEnd, bytes: f.decodedBodySize })) };
+};
+
 try {
   for (const view of views) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en' });
     const page = await context.newPage();
-    page.on('pageerror', (e) => console.error('page error:', e.message));
+    await page.addInitScript(WATCH);
+    page.on('pageerror', (e) => console.error('page error:', e.message, (e.stack ?? '').split('\n').slice(1, 4).join(' ')));
     const cdp = profileDir ? await context.newCDPSession(page) : null;
     if (cdp) { mkdirSync(profileDir!, { recursive: true }); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); }
+    if (cdp) await cdp.send('Profiler.start');
     const t0 = Date.now();
     await page.goto(`${server.url}?example=${encodeURIComponent(name)}&view=${view}${wantFloor ? `&floor=${wantFloor}` : ''}`);
     await page.waitForFunction(() => (window as any).studio?.ed.ready && !(window as any).studio.ed.building, undefined, { timeout: 120000 });
     const opened = Date.now() - t0;
+    openings.push(await page.evaluate(OPENING, view));
+    if (cdp) writeFileSync(join(profileDir!, `${view}-open.cpuprofile`), JSON.stringify((await cdp.send('Profiler.stop')).profile));
     await page.evaluate(HARNESS);
     const first = await page.evaluate(() => { const b = (window as any).studio.ed.lastBuild; return { build: b.ms, show: b.show }; });
     rows.push({ view, action: 'open the house', sync: 0, done: opened, longest: 0, stages: { build: first.build, show: first.show }, counts: {} });
+    if (openOnly) { await context.close(); continue; }
     const measure = async (action: string, act: string, until?: string) => {
       if (only && !only.some((o) => action.includes(o))) return;
       let best: Row | null = null;
@@ -153,7 +188,7 @@ try {
         await drag(`move a ${has.deck >= 0 ? 'deck' : 'garden feature'} (12 steps, release)`, step, `const p = doc.get(${path}); doc.set(${path}, p.map((q) => [Math.round((q[0] + 0.6) * 1000) / 1000, q[1], ...q.slice(2)]));`);
         await measure('undo', '(s) => { s.ed.undo(); }');
       }
-      await measure('delete a wall (Delete key)', `async (s) => { s.ed.select(s.ed.selectionFrom({ src: ${JSON.stringify(has.wall)} })); await new Promise((r) => requestAnimationFrame(r)); const n = s.ed.history.undoStack.length; document.activeElement?.blur?.(); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true })); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true })); return s.ed.history.undoStack.length > n ? '' : 'NOT DELETED'; }`);
+      await measure('delete a wall (Delete key)', `async (s) => { s.ed.select(s.ed.selectionFrom({ src: ${JSON.stringify(has.wall)} })); await new Promise((r) => requestAnimationFrame(r)); const n = s.ed.history.undoStack.length; document.activeElement?.blur?.(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true, cancelable: true })); return s.ed.history.undoStack.length > n ? '' : 'NOT DELETED'; }`);
       await measure('undo', '(s) => { s.ed.undo(); }');
       await measure('redo', '(s) => { s.ed.redo(); }');
       await measure('undo', '(s) => { s.ed.undo(); }');
@@ -191,6 +226,19 @@ try {
 }
 
 const ms = (n: number) => (n >= 100 ? String(Math.round(n)) : n.toFixed(1));
+for (const o of openings) {
+  const list = (r: Record<string, number>, min = 0) => Object.entries(r).filter(([, v]) => v >= min).sort((a, b) => a[1] - b[1]).map(([k, v]) => `${k} ${ms(v)}`).join(', ');
+  console.log(`\nopening, ${o.view}; ms since the page was asked for`);
+  console.log(`  seen:   ${list(o.seen)}, at rest ${ms(o.rest)}`);
+  console.log(`  moments: ${list(o.marks)}`);
+  console.log(`  stages (how long, not when): ${Object.entries(o.stages).filter(([, v]) => v >= 0.5).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${ms(v)}`).join(', ')}`);
+  console.log(`  counts: ${Object.entries(o.counts).map(([k, v]) => `${k}×${v}`).join(' ')}`);
+  console.log(`  long tasks: ${o.long.map((l) => `${ms(l.ms)} at ${Math.round(l.at)}`).join(', ')}`);
+  const by = (f: Opening['files']) => `${f.length} files, ${(f.reduce((n, x) => n + x.bytes, 0) / 1048576).toFixed(2)} MB`;
+  const code = o.files.filter((f) => /\.(js|css)$/.test(f.path)), models = o.files.filter((f) => f.path.startsWith('/library/') || /\.glb$/.test(f.path));
+  console.log(`  fetched: ${by(o.files)}; code ${by(code)}, there at ${ms(Math.max(0, ...code.map((f) => f.to)))}; models ${by(models)}${models.length ? `, ${ms(Math.min(...models.map((f) => f.from)))} to ${ms(Math.max(...models.map((f) => f.to)))}` : ''}`);
+  for (const f of o.files.filter((x) => !models.includes(x))) console.log(`    ${f.path} ${ms(f.from)}-${ms(f.to)} ${Math.round(f.bytes / 1024)} kB`);
+}
 console.log(`\nload average ${loadavg().map((x) => x.toFixed(1)).join(' ')}; times in ms`);
 console.log(['view', 'action', 'sync', 'seen', 'done', 'longest task', 'stages (ms) and counts'].join(' | '));
 for (const r of rows) {
@@ -198,4 +246,4 @@ for (const r of rows) {
   const counts = Object.entries(r.counts).map(([k, v]) => `${k}×${v}`).join(' ');
   console.log([r.view, r.action, ms(r.sync), r.seen ? ms(r.seen) : '', ms(r.done), ms(r.longest), [stages, counts, r.note].filter(Boolean).join(' · ')].join(' | '));
 }
-if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ at: new Date().toISOString(), load: loadavg(), rows }, null, 1));
+if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ at: new Date().toISOString(), load: loadavg(), rows, openings }, null, 1));

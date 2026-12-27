@@ -153,8 +153,19 @@ function online(): void {
 }
 
 // --- start ---------------------------------------------------------------------------------------------
+const SHOWN_AT_MOST = 20_000;
+/** On a first visit the whole site is kept for later. That shares the line with what the page itself still fetches,
+ *  so it waits until the house, or the start page, is on the screen (#788), and at most `SHOWN_AT_MOST` after the page has loaded. */
+async function shown(): Promise<void> {
+  if (document.readyState !== 'complete') await new Promise((r) => addEventListener('load', r, { once: true }));
+  const opening = new URLSearchParams(location.search).has('example'), until = Date.now() + SHOWN_AT_MOST;
+  const there = () => { const ed = editor(); return !!ed && (ed.doc ? !!ed.lastBuild || !!ed.error : !opening || !!document.querySelector('dialog[open]')); };
+  while (!there() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+  await new Promise((r) => (window.requestIdleCallback ?? setTimeout)(r));
+}
 async function start(): Promise<void> {
   const sw = navigator.serviceWorker;
+  if (!sw.controller) await shown();
   sw.addEventListener('message', (e) => { if (e.data?.type === 'hs-missing') missing(e.data as FromOffline); });
   sw.addEventListener('controllerchange', () => void look());
   addEventListener('online', online);

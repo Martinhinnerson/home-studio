@@ -39,6 +39,24 @@ try {
   const select = `s.ed.select(s.ed.selectionFrom({ src: '${WALL}' }))`;
   const drawnWalls = `(s.ed.drawnHouse.floors[s.ed.floorIndex].walls.length)`;
 
+  // --- opening: one build, begun before the panel is drawn; each file asked for once (#787)
+  for (const view of ['plan', 'floor']) {
+    const asked: string[] = [], on = (q: { url(): string }) => { asked.push(new URL(q.url()).pathname); };
+    page.on('request', on);
+    await open(view);
+    page.off('request', on);
+    const got = await page.evaluate(() => (window as any).studio.perf.read() as { count: Record<string, number>; marks: Record<string, number> });
+    assert.equal(got.count['build (waited)'], 1, `${view}: opening a house builds it once`);
+    assert.equal(got.count['parse the file'], 1);
+    assert.ok(got.count.panel! <= 3, `${view}: the panel is drawn at most three times: ${got.count.panel}`);
+    assert.ok(got.marks['build asked for']! < got.marks['house read']!, `${view}: the worker is at it before the panels are drawn`);
+    // the agent panel asks with a time limit of its own; all the others share one answer
+    assert.ok(asked.filter((p) => p === '/api/features').length <= 2, `${view}: ${asked.filter((p) => p === '/api/features').length} requests for what the server offers`);
+    assert.deepEqual(asked.filter((p, i) => p !== '/api/features' && asked.indexOf(p) < i), [], `${view}: nothing else is asked for twice`);
+    assert.ok(asked.length <= 12, `${view}: ${asked.length} requests: ${asked.join(' ')}`);
+    assert.ok(await page.evaluate(() => document.querySelector('#properties')!.childElementCount > 3), `${view}: the panel is there with the house`);
+  }
+
   // --- the plan: drawn at once from the new house, the model follows
   await open('plan');
   const walls = await page.evaluate(() => (window as any).studio.ed.house.floors[1].walls.length as number);
@@ -55,6 +73,17 @@ try {
   assert.equal(r.seen.drawn, walls, 'undo shows at once too');
   assert.equal(await yaml(), TEXT, 'undo gives the file back, byte for byte');
   assert.equal(r.counts['build (waited)'], 1);
+
+  // the Delete key (#786): the wall goes, the selection is put right and the rooms along it follow: one draw of the side panel
+  r = await during(`async (s) => { ${select}; await new Promise((f) => requestAnimationFrame(f)); const n = s.ed.history.undoStack.length; s.perf.reset(); document.activeElement?.blur?.();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true, cancelable: true }));
+    return { deleted: s.ed.history.undoStack.length > n, selected: s.ed.selected.length, panel: document.querySelector('#panel-tabs [data-tab].on')?.dataset.tab }; }`);
+  assert.equal(r.seen.deleted, true, 'the Delete key deletes the wall');
+  assert.equal(r.seen.selected, 0);
+  assert.equal(r.seen.panel, 'house', 'and the side panel shows the house again at once');
+  assert.equal(r.counts.panel, 1, `the Delete key draws the side panel once: ${r.counts.panel}`);
+  await during('(s) => { s.ed.undo(); }');
+  assert.equal(await yaml(), TEXT);
 
   // a drag in the plan while the model of an edit is still building: the drag's picture, then the edit's, never the old house
   r = await during(`(s) => { s.ed.edit((d) => d.remove(d.pathOf('${WALL}'))); s.ed.live(null); return { drawn: ${drawnWalls} }; }`);

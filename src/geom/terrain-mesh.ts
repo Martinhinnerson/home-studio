@@ -16,6 +16,7 @@ import { rectRing, ringToSite, toSite, type SiteFrame } from '../core/frame.ts';
 import { highestUnder } from './terrain-drape.ts';
 import { baseSlabRects } from './base-slab.ts';
 import { buildings, mainFloors } from '../core/outbuild.ts';
+import { holdMesh, type BuildKeep } from './keep.ts';
 
 export type { TerrainGrid };
 
@@ -195,6 +196,24 @@ export function terrainGroundKept(mesh: Mesh, g: TerrainGrid, plot: Rect, holes:
   }
   // copies: whatever is added to the ground's mesh later never reaches the kept one
   mesh.groups.set(m, { material: m, pos: hit.pos.slice(), nrm: hit.nrm.slice() });
+}
+
+/** The terrain's ground as a mesh of its own, the very same one as in an earlier build of this house when the solved
+ *  grid and everything else it is made from are the same (the editor, #784). It is in every such build's model:
+ *  nothing may add to it. */
+export function terrainGroundHeld(keep: BuildKeep, g: TerrainGrid, plot: Rect, holes: P[][], dz: number, m: Material): Mesh {
+  const grounds = keep.kind<Mesh>('ground', 3);
+  const inputs = { grid: keep.idOf(g), plot, holes, dz, m };
+  let hit = grounds.get('', inputs);
+  if (hit) groundWork.kept++;
+  else {
+    groundWork.made++;
+    hit = new Mesh();
+    terrainGround(hit, g, plot, holes, dz, m);
+    grounds.put('', inputs, hit, hit.triangles());
+    holdMesh(hit);
+  }
+  return hit;
 }
 
 /** Does an edge of `q` come within a hair of the box? (By the edges' own boxes: yes too often, never no wrongly.) */

@@ -18,7 +18,8 @@ import { cutHeights, type HeightCut, type Place } from '../io/heights-place.ts';
 import { HeightFileError, type HeightFileProblem } from '../io/terrain-grid.ts';
 import type { ModelFormat } from '../export/model-file.ts';
 import type { StudyAnswer, StudyAsk } from './study-work.ts';
-import { buffers, rootBuffers, wireRoots, type WireRoot } from './wire.ts';
+import { buffers, rootBuffers, wireRoots, type WireMemo, type WireRoot } from './wire.ts';
+import { BuildKeep } from '../geom/keep.ts';
 
 export type ToWorker =
   | { type: 'build'; id: number; house: House }
@@ -88,6 +89,9 @@ const reader = () => (path: string): Promise<Uint8Array> => {
   });
 };
 let readFile = reader();
+// what a build takes from the builds of the same house before it (#784); another house's files: nothing
+let keep = new BuildKeep();
+let memo: WireMemo = new WeakMap();
 
 // builds run one at a time, in order
 let queue: Promise<void> = Promise.resolve();
@@ -99,7 +103,7 @@ scope.onmessage = (e) => {
     reads.delete(m.rid);
     if (r) m.data ? r.resolve(m.data) : r.reject(new Error(m.error ?? 'no file'));
   } else if (m.type === 'files') {
-    queue = queue.then(() => { readFile = reader(); });
+    queue = queue.then(() => { readFile = reader(); keep = new BuildKeep(); memo = new WeakMap(); });
   } else if (m.type === 'reset') {
     if (m.keys) for (const k of m.keys) { sent.delete(k); parts.delete(k); } else { sent.clear(); parts.clear(); }
   } else if (m.type === 'island') {
@@ -153,8 +157,8 @@ scope.onmessage = (e) => {
     queue = queue.then(async () => {
       const t0 = performance.now();
       try {
-        const r = await build(m.house, { readFile, lenient: true });
-        const roots = wireRoots(r.nodes, sent, parts);
+        const r = await build(m.house, { readFile, lenient: true, keep, modelOnly: true });
+        const roots = wireRoots(r.nodes, sent, parts, memo);
         const transfer = roots.flatMap((x) => rootBuffers(x));
         scope.postMessage({ type: 'built', id: m.id, roots, ms: performance.now() - t0, triangles: r.stats.triangles }, transfer);
       } catch (err) {

@@ -370,14 +370,15 @@ export function deleteSelection(ed: Editor): void {
   const plan = groupDeletion(ed);
   if ('why' in plan) return ed.toast(plan.why);
   const { refs, locked, bound, walls } = plan;
-  const go = () => {
+  // the things go, the selection is put right and the rooms follow: one draw of the side panel for all of it (#786)
+  const go = () => ed.allAtOnce(() => {
     const r = run(ed, plan.cmd);
     if (!r) return;
     const left = ed.selected.filter((s) => ed.states.isLocked(s.path));
     ed.select(left[0] ?? null, left.slice(1));
     ed.toast(report(t('{what} deleted', { what: count(refs.length) }), locked, []));
     if (walls.length) roomsFollow(ed, walls.map((w) => () => goneWallPlan(ed.doc!, w.floor, w.wall)));
-  };
+  });
   if (!bound) return go();
   void askYes(t('Delete {what} and remove the links to {bound}?', { what: count(refs.length), bound }), t('Delete'), true).then((ok) => { if (ok) go(); });
 }

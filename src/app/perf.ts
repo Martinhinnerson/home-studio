@@ -24,13 +24,21 @@ export function tally(name: string, by = 1): void {
   count[name] = (count[name] ?? 0) + by;
 }
 
+const marks: Record<string, number> = {};
+
+/** A moment of opening a house (docs/performance.md, Opening): ms since the page was asked for, the first time only,
+ *  so the first house opened in a page is the one described. `reset` leaves these alone. */
+export function mark(name: string): void {
+  marks[name] ??= now();
+}
+
 export function reset(): void {
   for (const k of Object.keys(ms)) delete ms[k];
   for (const k of Object.keys(count)) delete count[k];
 }
 
-export function read(): { ms: Record<string, number>; count: Record<string, number> } {
-  return { ms: { ...ms }, count: { ...count } };
+export function read(): { ms: Record<string, number>; count: Record<string, number>; marks: Record<string, number> } {
+  return { ms: { ...ms }, count: { ...count }, marks: { ...marks } };
 }
 
-export const perf = { note, stage, tally, reset, read };
+export const perf = { note, stage, tally, mark, reset, read };

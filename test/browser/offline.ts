@@ -29,11 +29,13 @@ await Promise.all([buildSite(sites.one, { offline: true }), buildSite(sites.two,
 
 const BASE = '/home-studio/';
 let site = sites.one, port = 0, asked = 0;
+const paths: string[] = [];
 const serve = () => track(Bun.serve({
   port, hostname: '127.0.0.1',
   async fetch(req) {
     asked++;
     const path = decodeURIComponent(new URL(req.url).pathname);
+    paths.push(path.slice(BASE.length) || 'index.html');
     const f = path.startsWith(BASE) && !path.includes('..') ? Bun.file(join(site, path.slice(BASE.length) || 'index.html')) : null;
     // as GitHub Pages: files may be kept for ten minutes
     return f && await f.exists() ? new Response(f, { headers: { 'cache-control': 'max-age=600' } }) : new Response('not found', { status: 404 });
@@ -217,6 +219,23 @@ async function journey(label: string, viewport: { width: number; height: number 
 try {
   await journey('desktop', { width: 1440, height: 900 });
   await journey('phone', { width: 390, height: 844 });
+
+  // a first visit to a house: what is kept for later is not fetched while the house is on its way (#788)
+  {
+    site = sites.one;
+    paths.length = 0;
+    const c = await newContext({ width: 1280, height: 800 }), p = await open(c, '?example=small-villa');
+    await controlled(p);
+    await built(p, 'small-villa');
+    const first = paths.slice(0, paths.indexOf('sw.js'));
+    for (const f of ['examples/small-villa/house.yaml', 'build-worker.js']) assert(first.includes(f), `${f} comes before the service worker`);
+    assert(first.filter((f) => f.startsWith('library/')).length > 20, 'so do the models of the house');
+    for (const f of ['api/share-runtime', 'view.js', 'examples/bungalow/house.yaml']) { assert(!first.includes(f), `${f} waits until the house is there`); assert(paths.includes(f), `${f} is kept all the same`); }
+    assert(first.length <= 65, `${first.length} requests before the house is there: ${first.join(' ')}`);
+    assert.deepEqual(first.filter((f, i) => first.indexOf(f) < i), [], 'nothing twice');
+    await c.close();
+    step(`a first visit: ${first.length} requests before the house is on the screen, ${paths.length} in all`);
+  }
 
   // Chrome's own answer to "can this be installed?"
   site = sites.one;

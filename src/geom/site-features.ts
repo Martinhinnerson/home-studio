@@ -26,7 +26,8 @@ const DIRS: Record<Side, P> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
 /** How far above the base the flat things' tops lie, so nothing lies in the same plane as another. */
 const LIFT: Record<string, number> = { lawn: 0.01, bed: 0.05, paving: 0.02, road: 0.02, driveway: 0.028, path: 0.03 };   // a road's centre marks reach 4 mm over it: a drive's mouth stays above them (#520)
 const CUTS_LAWN = new Set(['path', 'road', 'driveway', 'kerb', 'edging', 'hedge', 'wall', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool']);
-const FLAT_ITEMS = new Set(['paving', 'water', 'flowerbed', 'stones', 'shed']);
+/** The garden things a lawn is cut round. */
+export const FLAT_ITEMS = new Set(['paving', 'water', 'flowerbed', 'stones', 'shed']);
 /** The features that drape on a sloped ground (#155): built flat at grade, then lifted onto the terrain. */
 const DRAPED = new Set(['path', 'road', 'driveway', 'kerb', 'edging', 'lawn', 'paving', 'bed', 'hedge', 'wall']);
 
@@ -409,15 +410,16 @@ function tops(mesh: Mesh, pieces: P[][], z: number, m: Material): void {
   for (const q of pieces) mesh.face(ccw(q).map(([x, y]) => [x, y, z] as V3), m);
 }
 
-/** The whole garden: one node per feature, and one per gate. */
-export function buildFeatures(house: House, mats: Materials): SceneNode[] {
+/** The whole garden: one node per feature, and one per gate. `make`: another way to get a feature's nodes (the
+ *  editor takes them from an earlier build when nothing they are made from changed, kept-parts.ts). */
+export function buildFeatures(house: House, mats: Materials, make: (f: SiteFeature, k: number) => SceneNode[] = (f, k) => buildFeature(house, f, mats, k)): SceneNode[] {
   const out: SceneNode[] = [];
   const order = new Map<string, number>();
   for (const f of house.site.features ?? []) {
     if (f.type === 'railing' && f.stair) continue;   // a railing on a stair is its floor's, cut like the stair (#764, geom/floor.ts)
     const k = order.get(f.type) ?? 0;
     order.set(f.type, k + 1);
-    out.push(...buildFeature(house, f, mats, k));
+    out.push(...make(f, k));
   }
   return out;
 }

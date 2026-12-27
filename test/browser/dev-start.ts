@@ -37,6 +37,9 @@ async function check(live: boolean): Promise<void> {
     await page.goto(`${url}?example=small-villa&view=plan`);
     await page.waitForFunction(() => (window as any).studio?.ed.ready && !(window as any).studio.ed.error);
     assert.deepEqual(errors, [], `${lang}: a house opens without errors`);
+    // a key sent to the window itself, as `bun run perf` does: it has no element under it (#790)
+    await page.evaluate(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true })); });
+    assert.deepEqual(errors, [], `${lang}: a key with no element under it is no error`);
     await context.close();
   }
   server.kill();

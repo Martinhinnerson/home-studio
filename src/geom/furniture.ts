@@ -24,6 +24,7 @@ import { groundAt, type TerrainGrid } from './terrain.ts';
 import { load, place, placeSpec } from './furniture-library.ts';
 import { HOUSE_MODEL, type ModelSpec } from '../core/model-spec.ts';
 import { matureYears } from '../core/plantings.ts';
+import { freshNode, holdNodes, trianglesOf, type BuildKeep } from './keep.ts';
 
 export { TYPES, GROUND_TYPES } from './furniture-shapes.ts';
 
@@ -225,6 +226,37 @@ export async function buildThing(item: Item, ctx: ThingContext): Promise<{ nodes
     ...(sensorDoors.length ? { children: sensorDoors } : {}),
   };
   return exterior ? { nodes: [], exterior: [node] } : { nodes: [node] };
+}
+
+type Built = { nodes: SceneNode[]; exterior?: SceneNode[] };
+
+/** buildThing(), from an earlier build of this house when everything it reads is the same (#784): the item, the level
+ *  and the height it stands at, whether it is in the garden, and (through keep.begin in build.ts) the house's
+ *  materials, defaults, models and files. A thing that is made is made from those alone: buildThing is given nothing
+ *  else of the house, so it cannot come to depend on what is not compared. Where the item is written (`src`) only
+ *  labels its node, so a thing keeps its model when another is added or removed before it in the list. Paving laid on
+ *  a slope is always made (it depends on the whole ground). */
+export async function buildThingKept(item: Item, ctx: ThingContext, keep?: BuildKeep): Promise<Built> {
+  if (!keep || ctx.terrain) return buildThing(item, ctx);
+  const things = keep.kind<Built>('things');
+  // an import names every object of its file after where the item is written: its `src` is an input like the rest
+  const { src, ...rest } = item;
+  const label = (item.type || 'box') !== 'import' && typeof src === 'string' && src !== '';
+  const inputs = { item: label ? rest : item, label, z: ctx.z, zBase: ctx.zBase, ground: ctx.ground };
+  const slot = `${item.type}|${item.at}|${item.rect}|${ctx.ground ? '' : ctx.floor?.id}`;
+  let hit = things.get(slot, inputs);
+  if (!hit) {
+    const only = { defaults: ctx.house.defaults, models: ctx.house.models } as House;
+    let made: Built;
+    // not from this alone (the item's own error, or a builder that has come to read more): from everything, and not kept
+    try { made = await buildThing(item, { house: only, floor: null, z: ctx.z, zBase: ctx.zBase, ground: ctx.ground, mats: ctx.mats, readFile: ctx.readFile }); }
+    catch { return buildThing(item, ctx); }
+    hit = things.put(slot, inputs, made, trianglesOf(made.nodes) + trianglesOf(made.exterior ?? []));
+    holdNodes(hit.nodes);
+    if (hit.exterior) holdNodes(hit.exterior);
+  }
+  const again = (list: SceneNode[]) => list.map((n) => freshNode(n, label ? src as string : undefined));
+  return { nodes: again(hit.nodes), ...(hit.exterior ? { exterior: again(hit.exterior) } : {}) };
 }
 
 /** An object's name as in its model file ("Sofa.001" is "Sofa" again). */
