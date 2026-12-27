@@ -9,7 +9,7 @@ import { patchNature } from './nature.ts';
 
 /** The layer the plants themselves are on: picked by the editor's raycaster, never drawn by a camera. */
 export const PLANT_LAYER = 5;
-const BARK = new Set(['trunk', 'birch_bark']);
+const BARK = new Set(['trunk', 'birch_bark', 'pine_bark', 'pine_bark_grey']);
 
 function plantMaterial(m: THREE.Material): boolean {
   const x = m.userData ?? {};

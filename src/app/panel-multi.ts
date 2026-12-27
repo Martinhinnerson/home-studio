@@ -12,6 +12,7 @@ import { circuitsSection } from './panel-electrical.ts';
 import { isPointSelection } from './electrical-view.ts';
 import { inGroup, type Group } from './panel-sections.ts';
 import { sharedValue } from './shared-value.ts';
+import { treeKindRow } from './panel-tree.ts';
 import { t } from './i18n.ts';
 
 /** An object a shared property field reads and writes. */
@@ -70,6 +71,8 @@ export function multiSections(ui: MultiUi): HTMLElement[] {
     ui.mark(row, label, key, targets, field, [field.input], id);
     return row;
   };
+
+  add('geometry', treeKindRow(ed, all, (l, ...c) => ui.row(l, ...c)));   // #782: several trees
 
   const shared = (label: string, key: string) => ui.inheritNum(label, key, ui.targets(key));
   add('geometry',

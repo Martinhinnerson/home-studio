@@ -1,6 +1,6 @@
 // #448: the planting brush in the site view. Paint a stroke (preview while dragging, one undo step), plants kept off
 // the house and a path, a tap, the eraser, selecting a planting and changing it in the inspector, delete, a few
-// hundred plants, and a phone-width touch stroke in Swedish. Run with bun test/browser/planting.ts.
+// hundred plants, a phone-width touch stroke in Swedish, and the kind of selected trees (#782). Run with bun test/browser/planting.ts.
 // Screenshots: PLANT_SHOTS.
 import { strict as assert } from 'node:assert';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { chromium, serveEditor, stepTimeout, deadline, track } from './guard.ts';
 
 stepTimeout(60000);
-deadline(180000);
+deadline(300000);
 const dir = await mkdtemp(join(tmpdir(), 'planting-'));
 track(() => rm(dir, { recursive: true, force: true }));
 const shots = process.env.PLANT_SHOTS ?? join(dir, 'shots');
@@ -32,20 +32,40 @@ floors:
     rooms:
       - {key: hall, name: Hall, rects: [[0, 0, 8, 6]]}
 `);
-const server = serveEditor(() => new Map([['planted', dir]]));
+await mkdir(join(dir, 'trees'));
+await writeFile(join(dir, 'trees', 'house.yaml'), `house: Trees   # keep me
+site:
+  plot: [-12, -10, 22, 18]
+  outdoor:
+    - {id: a, type: tree, shape: conifer, at: [-4, -4], r: 2, h: 10, name: North spruce}   # by the gate
+    - {id: b, type: tree, at: [6, -4], r: 1.5, trunk: 2}
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true}
+      - {from: [8, 0], to: [8, 6], outer: true}
+      - {from: [8, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms:
+      - {key: hall, name: Hall, rects: [[0, 0, 8, 6]]}
+`);
+const server = serveEditor(() => new Map([['planted', dir], ['trees', join(dir, 'trees')]]));
 const errors: string[] = [];
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
   args: ['--enable-unsafe-swiftshader'],
 });
 
-async function open(size: { width: number; height: number }, language = 'en', touch = false) {
+async function open(size: { width: number; height: number }, language = 'en', touch = false, example = 'planted') {
   const context = await browser.newContext({ viewport: size, hasTouch: touch });
   await context.addInitScript((l) => localStorage.setItem('home-studio:language', l), language);
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/api/ha/**', (r) => r.fulfill({ status: 404, body: '{}' }));   // never a real Home Assistant
-  await page.goto(server.url + '?example=planted&view=plan');
+  await page.goto(server.url + `?example=${example}&view=plan`);
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
   if (size.width <= 820) await page.locator('#floor-current').click();   // the phone's floor list is behind its chip (#481)
   await page.locator('#floors [data-site]').click();
@@ -234,6 +254,84 @@ try {
   assert.ok((await phone.list())[0].overrides);
   await phone.page.locator('#panel-tabs [data-tab=properties]').tap();
   await phone.page.screenshot({ path: join(shots, 'phone-inspector-sv.png') });
+
+  // --- the kind of a tree (#782): Round, Birch, Spruce, Pine, changed in place and drawn anew in 3D --------------
+  for (const [size, language] of [[{ width: 1440, height: 900 }, 'en'], [{ width: 390, height: 800 }, 'sv']] as const) {
+    const tr = await open(size, language, false, 'trees'), p = tr.page;
+    const item = (i: number) => p.evaluate((i) => (window as any).studio.ed.raw.site.outdoor[i], i);
+    const source = () => p.evaluate(() => (window as any).studio.ed.doc.toString() as string);
+    const select = (...ids: string[]) => p.evaluate((ids) => {
+      const { ed } = (window as any).studio;
+      const [first, ...others] = ids.map((id) => ed.selectionFrom({ uid: id }));
+      ed.select(first, others);
+    }, ids);
+    // what is drawn of the trees: the batch's materials, and how low tree a's foliage reaches
+    const drawn = () => p.evaluate(() => {
+      const { vp } = (window as any).studio;
+      // the world's y is up
+      let low = Infinity;
+      for (const o of vp.objectsWhere((x: any) => x.uid === 'a')) o.traverse((m: any) => {
+        if (!m.isMesh) return;
+        const mats = [m.material].flat(), at = m.geometry.getAttribute('position'), v = m.position.clone();
+        const groups = m.geometry.groups.length ? m.geometry.groups : [{ start: 0, count: at.count, materialIndex: 0 }];
+        m.updateWorldMatrix(true, false);
+        for (const g of groups) {
+          if (!['conifer', 'pine_needles'].includes(mats[g.materialIndex ?? 0].userData.key)) continue;
+          for (let i = g.start; i < Math.min(g.start + g.count, at.count); i++) low = Math.min(low, v.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld).y);
+        }
+      });
+      return { keys: vp.trees.group.children.map((m: any) => m.material.userData.key).sort() as string[], low, plants: vp.trees.stats().plants };
+    });
+    const until = (key: string, there = true) => p.waitForFunction(([key, there]) =>
+      (window as any).studio.vp.trees.group.children.some((m: any) => m.material.userData.key === key) === there, [key, there] as const);
+    const press = async (kind: string) => {
+      if (size.width <= 820) await p.locator('#panel-tabs [data-tab=properties]').click();
+      await p.locator(`#panel .tree-kind [data-kind=${kind}]`).click();
+    };
+    const pressed = () => p.locator('#panel .tree-kind [aria-pressed=true]').allInnerTexts();
+    await p.evaluate(() => (window as any).studio.setView('floor'));
+    await until('conifer');
+    await select('a');
+    if (size.width <= 820) await p.locator('#panel-tabs [data-tab=properties]').click();
+    await p.locator('#panel .tree-kind').waitFor();
+    assert.deepEqual(await p.locator('#panel .tree-kind button').allTextContents(), language === 'sv' ? ['Lövträd', 'Björk', 'Gran', 'Tall'] : ['Round', 'Birch', 'Spruce', 'Pine']);
+    assert.deepEqual(await pressed(), [language === 'sv' ? 'Gran' : 'Spruce']);
+    const spruce = await drawn(), before = await source();
+    await p.locator('#panel .tree-kind').scrollIntoViewIfNeeded();
+    await p.screenshot({ path: join(shots, `tree-spruce-${size.width}.png`) });
+
+    await press('pine');
+    await until('pine_needles');
+    const pine = await drawn();
+    assert.deepEqual(await item(0), { id: 'a', type: 'tree', shape: 'pine', at: [-4, -4], r: 2, h: 10, name: 'North spruce' });
+    assert.match(await source(), /# by the gate/);
+    assert.ok(pine.keys.includes('pine_bark') && !pine.keys.includes('conifer'), pine.keys.join());
+    assert.ok(pine.low > spruce.low + 2, `the pine's lowest branches are higher: ${spruce.low} -> ${pine.low}`);
+    assert.equal(pine.plants, spruce.plants);
+    await p.locator('#panel .tree-kind').scrollIntoViewIfNeeded();
+    await p.screenshot({ path: join(shots, `tree-pine-${size.width}.png`) });
+    await p.keyboard.press('Control+z');
+    await until('pine_needles', false);
+    await until('conifer');
+    assert.equal(await source(), before);
+    assert.deepEqual(await drawn(), spruce, 'the spruce is drawn again');
+
+    // several at once, one undo step; the round tree keeps its height as a birch's trunk and a spruce's h
+    await select('a', 'b');
+    if (size.width <= 820) await p.locator('#panel-tabs [data-tab=properties]').click();
+    await p.locator('#panel .tree-kind').waitFor();
+    assert.deepEqual(await pressed(), [], 'mixed');
+    await p.locator('#panel .tree-kind').scrollIntoViewIfNeeded();
+    await p.screenshot({ path: join(shots, `tree-two-${size.width}.png`) });
+    await press('birch');
+    await until('birch_bark');
+    assert.deepEqual([(await item(0)).shape, (await item(0)).trunk, (await item(0)).h], ['birch', 5.8, undefined]);
+    assert.deepEqual([(await item(1)).shape, (await item(1)).trunk, (await item(1)).at, (await item(1)).r], ['birch', 1.25, [6, -4], 1.5]);
+    await p.keyboard.press('Control+z');
+    await until('birch_bark', false);
+    assert.equal(await source(), before);
+    await p.context().close();
+  }
 
   assert.deepEqual(errors, []);
   console.log('planting: ok, screenshots in ' + shots);

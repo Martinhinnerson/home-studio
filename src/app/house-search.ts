@@ -1,6 +1,7 @@
 // The things of the house as the Ctrl/⌘+K box searches them (#331): an index built once per version of the house, and
 // the ranking. Every typed word must fit a thing's name, what it is (English and Swedish), its room or its floor.
 // Records (records.yaml) are not read. No DOM: test/house-search.test.ts.
+import { treeKind, type TreeKind } from '../core/tree-kind.ts';
 import { houseElements, type Element } from '../core/spatial-filter.ts';
 import { roofRef } from '../core/roof-level.ts';
 import { usedMaterialIds } from '../core/material-catalogue.ts';
@@ -46,6 +47,9 @@ export interface Found { entry: Entry; score: number; /** every typed word is in
 
 const split = (s: string): string[] => fold(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const spoken = (s: string): string => s.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
+
+/** A tree is found by its kind too (#782). */
+const TREE_WORDS: Record<TreeKind, string> = { round: 'deciduous lövträd', birch: 'birch björk', conifer: 'spruce conifer gran', pine: 'pine tall' };
 
 /** Other words by kind: English and Swedish, never shown. */
 const SYNONYMS: Record<string, string> = {
@@ -129,7 +133,7 @@ export function buildIndex(house: House, raw: any, els: Element[] = houseElement
     const group: GroupKey = e.kind === 'door' || e.kind === 'window' || e.kind === 'opening' ? 'openings' : e.floor === 'site' ? 'garden' : 'things';
     // a room's own temperature or humidity binding is chosen as its room
     const ref = it ? e.id : e.src?.replace(/(\.rooms\[\d+\])\..*$/, '$1');
-    const extra = [type.replaceAll('_', ' '), known ?? '', known ? SV[known] ?? '' : '', lampKind.replaceAll('_', ' ')].join(' ');
+    const extra = [type.replaceAll('_', ' '), known ?? '', known ? SV[known] ?? '' : '', lampKind.replaceAll('_', ' '), type === 'tree' ? TREE_WORDS[treeKind(it as { shape?: unknown })] : ''].join(' ');
     add({ ...base, group, title, ref }, { room: e.room, entities: e.entities, kinds: `${synonyms(e.kind, ...e.kinds)} ${extra} ${word}` });
   }
 

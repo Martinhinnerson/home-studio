@@ -22,6 +22,7 @@ import { bringInHeights } from './heights-import.ts';
 import { hasTerrain, suggestRetaining } from './tool-retaining.ts';
 import { away, goAndRun, interrupts, type Needs } from './command-go.ts';
 import { rowReason } from './show-list.ts';
+import { splitOpen } from './split-view.ts';
 import type { ShowRow } from './show-rows.ts';
 import { panelCommands, reveal } from './command-panels.ts';
 import { msg, t } from './i18n.ts';
@@ -85,7 +86,7 @@ export const WORDS: Record<string, string> = {
   'railing-join': 'join railings|merge railing|sammanfoga räcken',
   'tool:railings': 'railings|railing|handrail|balustrade|guard rail|balcony railing|deck railing|räcke|räcken|ledstång|balkongräcke|trallräcke',
   'tool:building': 'building|add building house cottage garage shed outbuilding template|byggnad|lägg till byggnad hus stuga garage förråd mall|second house|another house|ett hus till|andra huset',
-  'tool:planting': 'planting|trees shrubs|växter|plantera|träd buskar',
+  'tool:planting': 'planting|trees shrubs birch spruce pine|växter|plantera|träd buskar björk gran tall',
   'tool:parcel': 'property line|plot boundary parcel setback|tomtgräns|fastighet tomt avstånd till gräns',
   'tool:terrain': 'terrain|ground level|terräng|marknivå|slope|höjder',
   houses: 'houses on the plot|buildings|outbuildings|cottage|shed|garage|guest house|go inside|hus på tomten|byggnader|stugor|bodar|förråd|gäststuga',
@@ -368,8 +369,10 @@ export function commandList(deps: CommandDeps): Command[] {
     const b = one<HTMLButtonElement>(sel);
     if (!b) continue;
     const label = b.getAttribute('aria-label') ?? name(b), row = ({ whole: 'whole', 'auto-half-walls': 'auto', realistic: 'realistic' } as Partial<Record<string, ShowRow>>)[id];
+    // side by side the walls are its 3D pane's (#780): no view to go to
+    const where: Needs = splitOpen() && (id === 'whole' || id === 'auto-half-walls') ? { level: 'floor' } : needs;
     add(id, t('View'), t('Show or hide: {name}', { name: label }), (went) => { if (!(on && went && b.getAttribute('aria-pressed') === 'true')) b.click(); }, {
-      key: shortcut ? key(shortcut) : '', words: label, needs, reason: noHouse || (row ? rowReason(row) : ''),
+      key: shortcut ? key(shortcut) : '', words: label, needs: where, reason: noHouse || (row ? rowReason(row) : ''),
     });
   }
   // Around it in Show (#743): the same controls, so a map service's note comes first as from the list

@@ -99,6 +99,9 @@ export const LIBRARY: Record<string, Entry> = {
   grass_tall: ['Ornamental grass', '#c2b27a', 0.95],
   trunk: ['Trunk', '#8a6a4f', 0.9],
   conifer: ['Conifer', '#3f6b4a', 0.95],
+  pine_bark: ['Pine bark', '#9a7258', 0.9],
+  pine_bark_grey: ['Pine bark grey', '#7c6a5c', 0.95],
+  pine_needles: ['Pine needles', '#4b7360', 0.95],
   birch_bark: ['Birch bark', '#e8e4dc', 0.8],
   soil: ['Soil', '#5a4636', 1.0],
   bark_mulch: ['Bark mulch', '#6e5040', 1.0],
@@ -139,7 +142,7 @@ export const PATTERNS = new Set(['wood_floor', 'floor_tiles', 'stone_tiles', 'de
   'boards_black', 'roof_seam', 'boards', 'garage_panel']);
 
 export const COVER: Record<string, string> = {
-  ground: 'grass', grass: 'grass', lawn: 'grass', leaves: 'leaf', leaves_light: 'leaf', hedge: 'leaf', conifer: 'leaf',
+  ground: 'grass', grass: 'grass', lawn: 'grass', leaves: 'leaf', leaves_light: 'leaf', hedge: 'leaf', conifer: 'leaf', pine_needles: 'leaf',
   shrub_dark: 'leaf', shrub_red: 'leaf', roof_tiles: 'roof', roof_metal: 'roof', roof_seam: 'roof', slabs: 'paved',
   stone: 'paved', decking: 'paved', decking_grey: 'paved', gravel: 'paved', pavers: 'paved', pavers_herringbone: 'paved',
   concrete: 'paved', asphalt: 'paved',

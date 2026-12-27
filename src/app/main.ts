@@ -101,7 +101,7 @@ import { RealisticView } from './realistic.ts';
 import { SurroundingsView } from './surroundings-view.ts';
 import { LineUp } from './align-map.ts';
 import { ShowList } from './show-list.ts';
-import { SplitView } from './split-view.ts';
+import { SplitView, splitOpen } from './split-view.ts';
 import { ScanTool } from './tool-scan.ts';
 import type { ScanFile } from './scan-open.ts';
 import { UnderlayTool } from './underlay.ts';
@@ -246,7 +246,7 @@ vp.beforeFrame = (real) => { around.frame(real); lineUp.frame(); };
 (window as any).studio.around = around;
 // the Show list (#755): everything that decides what is seen, the same rows in every view
 show = new ShowList({ ed, setSite, setView, toFloor, busy: () => drawingNow(), place: goToPlace,
-  state: () => ({ hasRoof: !!onScreen()?.roofLevel, plain: realistic.reason(), ...around.state() }), walk: () => (ed.alternative ? t('Not while an alternative is shown') : '') });
+  state: () => ({ hasRoof: !!onScreen()?.roofLevel, plain: realistic.reason(), split: splitOpen(), ...around.state() }), walk: () => (ed.alternative ? t('Not while an alternative is shown') : '') });
 $('#show-roof').onclick = () => (vp.roof ? toFloor() : setRoof());
 /** To House ▸ Place on map, from the Site level too. */
 function goToPlace(): void {
@@ -717,7 +717,9 @@ const render = new RenderMode({ ed, el: vpEl, changed: (on) => {
   split.block('render', on);
 } });
 // "Side by side" (#220): the plan beside a 3D pane of its own camera (split-view.ts).
-const split = new SplitView({ ed, work: $('#work'), views: $('#views'), tool: () => tool.name, showPlan: () => setView('plan'), fit: () => fitView() });
+const split = new SplitView({ ed, work: $('#work'), views: $('#views'), tool: () => tool.name, showPlan: () => setView('plan'), fit: () => fitView(),
+  // #780: the 3D pane shows whole walls, as a freshly opened house does, unless half walls were asked for
+  opening: () => { if (!cutChosen) setWholeWalls(true); }, changed: () => show?.sync(), toggleWalls: () => $('#whole').click() });
 $('#split-view').onclick = () => { render.leave(); split.toggle(); };
 (window as any).studio.split = split;
 renderBtn.onclick = () => render.toggle();
@@ -738,7 +740,8 @@ function setWholeWalls(on: boolean): void {
   vp.updateVisibility();
   ed.drawSelection();
 }
-$('#whole').onclick = () => setWholeWalls(!vp.wholeWalls);
+let cutChosen = false;      // half walls asked for (H, the row) since the house was opened
+$('#whole').onclick = () => { cutChosen = vp.wholeWalls; setWholeWalls(!vp.wholeWalls); };
 function setSurroundings(on: boolean): void {
   vp.showContext = on;
   show?.sync();
@@ -1352,7 +1355,7 @@ ownModels(ed, vpEl, (model, at) => { if (!at && replaceWithFile(ed, model)) retu
 /** H and C: the row's button; where it does nothing (the walls of a whole house) the key says why. */
 function pressRow(id: 'whole' | 'site'): void {
   const b = $<HTMLButtonElement>(`#${id}`), why = show!.row(id === 'whole' ? 'whole' : 'below');
-  if (!b.disabled) b.click(); else if (vp.mode === 'floor' && ed.doc) ed.toast(t(why.why!) + '.');
+  if (!b.disabled) b.click(); else if ((vp.mode === 'floor' || (id === 'whole' && splitOpen())) && ed.doc) ed.toast(t(why.why!) + '.');
 }
 // --- keys: the table in shortcuts.ts names them; run() does them --------------------------------------
 function run(id: string, e?: KeyboardEvent): void {
@@ -1536,10 +1539,11 @@ function loadText(text: string, source: files.Source, view: ViewMode = 'floor', 
     setView(view);
     // #744: a house opens whole, walls and roof (the roof level); the choice made in a session (H, Whole walls) holds
     // until another house is opened. A link that names a view, floor or tool shows just that.
+    if (fresh) cutChosen = false;
     if (fresh && view === 'floor') {
       setWholeWalls(true);
       roofWhenBuilt = true;               // the roof level needs the built house
-    }
+    } else if (fresh && split.active) setWholeWalls(true);
     panel.render();
     return true;
   } catch (e) {

@@ -41,10 +41,19 @@ describe('trees', () => {
     for (let i = 0; i < 8; i++) expect(Math.abs(top(await tree({ shape: 'conifer', at: [i * 3.1, 2], r: 2, h: 8, source: 'chm' })) - 8)).toBeLessThan(8 * 0.045);
   });
 
+  test('a tall, narrow pine: the stem reaches into its top clump (#782)', async () => {
+    for (const at of [[1, 1], [5, 2], [-3, 8]]) {
+      const pine = await tree({ shape: 'pine', at, r: 1.8, h: 14 });
+      const stem = Math.max(...verts(pine, 'pine_bark').map((v) => v[2])), h = top(pine);
+      expect(h - stem).toBeLessThan(1.8 * 0.75);
+    }
+  });
+
   test('a pine: a bare stem under a high crown; a birch: a white stem; a spruce stays a cheap shape', async () => {
     const pine = await tree({ shape: 'pine', at: [1, 1], r: 2, h: 12 });
-    expect(Math.min(...verts(pine, 'conifer').map((v) => v[2]))).toBeGreaterThan(12 * 0.45);
-    expect(verts(pine, 'trunk').length).toBeGreaterThan(0);
+    expect(Math.min(...verts(pine, 'pine_needles').map((v) => v[2]))).toBeGreaterThan(12 * 0.45);
+    expect(verts(pine, 'pine_bark_grey').length).toBeGreaterThan(0);
+    expect(verts(pine, 'pine_bark').length).toBeGreaterThan(0);
     expect(verts(await tree({ shape: 'birch', at: [1, 1], r: 1.2 }), 'birch_bark').length).toBeGreaterThan(0);
     expect((await tree({ shape: 'conifer', at: [1, 1], r: 2, h: 8 })).triangles()).toBeLessThan(300);
   });

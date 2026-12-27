@@ -170,3 +170,12 @@ test('OpenStreetMap trees with their tags; woods are counted, not filled', async
   expect(birch).toMatchObject({ shape: 'birch', h: 7 });
   expect(Math.hypot(birch.at[0] + 20, birch.at[1] + 20)).toBeLessThan(0.2);
 });
+
+test('--conifers pine writes the height data\'s conifers as pines; spruce is the default', async () => {
+  const f = house('e.yaml'), tif = chm(CONES);
+  const shapes = async (...args: string[]) => (await run(f, '--chm', tif, ...args)).trees.map((t: any) => t.shape ?? 'round').sort();
+  expect(await shapes()).toEqual(['birch', 'conifer', 'round']);
+  expect(await shapes('--conifers', 'spruce')).toEqual(['birch', 'conifer', 'round']);
+  expect(await shapes('--conifers', 'pine')).toEqual(['birch', 'pine', 'round']);
+  await expect(shapes('--conifers', 'fir')).rejects.toThrow('pine or spruce');
+});

@@ -6,6 +6,7 @@
 // What is ordinary in a garden is left out: a crown over a bench or a roof (only the trunk is solid), planting in
 // planting, planting against a fence or a wall, things on paving, decks and flowerbeds, a chair at a table, a thing
 // resting on another, a parasol, a pergola, a car on a drive. Heights count, from the ground at each thing.
+import { H_PER_R } from '../tree-kind.ts';
 import type { Door, Floor, House, Item, P2, SiteFeature } from '../spec.ts';
 import { bodyOf, circlePoly, doorZone, footprint, penetration, rotatedRect, wallPieces, type BodyOptions, type Poly } from '../../geom/clearance.ts';
 import { swingLeaves } from '../../geom/door-forms.ts';
@@ -80,8 +81,8 @@ function outdoorThing(it: Item, ground: (x: number, y: number) => number, opts: 
   let kind: Kind = 'solid', h: number, polys: Poly[], runs: P2[][] = [];
   if (type === 'tree') {
     const r = num(raw.r, 1.3), shape = raw.shape ?? 'round';
-    const trunk = shape === 'conifer' ? 0.07 + r * 0.04 : shape === 'birch' ? 0.06 + r * 0.03 : 0.09 + r * 0.05;
-    h = shape === 'conifer' ? num(raw.h, r * 3.6) : num(raw.trunk, 1.4) + r * (shape === 'birch' ? 1.2 : 0.5);
+    const trunk = shape === 'conifer' ? 0.07 + r * 0.04 : shape === 'pine' ? 0.08 + r * 0.05 : shape === 'birch' ? 0.06 + r * 0.03 : 0.09 + r * 0.05;
+    h = shape === 'conifer' || shape === 'pine' ? num(raw.h, r * H_PER_R[shape]!) : num(raw.trunk, 1.4) + r * (shape === 'birch' ? 1.2 : 0.5);
     kind = 'trunk'; polys = [circlePoly(at, trunk, 12)];
   } else if (type === 'bush' || type === 'plant') {
     const r = num(raw.r, type === 'plant' ? 0.16 : 0.5);

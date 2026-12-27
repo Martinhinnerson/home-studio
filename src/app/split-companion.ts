@@ -2,10 +2,13 @@
 // It builds nothing: its meshes are copies that share the editor's geometry and materials, with their own
 // visibility (the floor's 3D view while the editor shows the plan) and, during a drag, the dragged things'
 // places. It draws only when something changed. It looks and selects; editing is the plan pane's.
+// The walls are the editor's 3D view's (#780): whole or cut (vp.wholeWalls), and, whole, lowered when in the
+// camera's way (cutaway.ts, a cutaway of this pane's own camera).
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { roofIndexOfSrc } from '../core/roof-level.ts';
+import { Cutaway } from './cutaway.ts';
 import { frameBox, orbitPosition, PROFILES } from '../viewer/profiles.ts';
 import type { Editor, Selection } from './editor.ts';
 import { Highlight, type Mark } from './highlight.ts';
@@ -31,6 +34,11 @@ export class Companion {
   private readonly none = new THREE.Group();
   private readonly look: Look;
   private readonly highlight: Highlight;
+  /** Walls between this camera and what it looks at, lowered. */
+  readonly cutaway = new Cutaway();
+  private readonly prepared = new Set<THREE.Object3D>();   // the copies that have materials for it
+  private cutAt = 0;
+  private wallChoice = '';
   /** Each of the editor's floor roots and its copy here, object by object. */
   private copies = new Map<THREE.Object3D, { root: THREE.Object3D; kids: THREE.Object3D[]; pairs: [THREE.Object3D, THREE.Object3D][] }>();
   private layered: THREE.Object3D[] = [];
@@ -57,7 +65,7 @@ export class Companion {
     this.look = createLook(this.renderer, this.scene);
     this.look.setMode('floor');
     onCanvasChange(() => this.requestRender());
-    this.highlight = new Highlight(this.renderer, this.model, this.root, () => {});
+    this.highlight = new Highlight(this.renderer, this.model, this.root, (m) => this.cutaway.patch(m));
     const canvas = this.renderer.domElement;
     el.prepend(canvas);
     this.camera.position.set(10, 18, 22);
@@ -111,6 +119,8 @@ export class Companion {
   /** The editor drew a frame or changed something: draw here too if what is shown here changed. */
   changed(): void {
     const h = this.ed.vp.highlight;
+    const walls = `${this.ed.vp.wholeWalls}|${this.ed.vp.autoHalfWalls}`;
+    if (walls !== this.wallChoice) { this.wallChoice = walls; this.shownKey = ''; }   // show the parts again
     if (this.key() !== this.shownKey || this.marks?.[0] !== h.selected || this.marks?.[1] !== h.hovered) this.marksDirty = true;
     if (this.follow()) this.marksDirty = true;
     if (this.marksDirty) this.requestRender();
@@ -153,13 +163,14 @@ export class Companion {
     for (const o of this.layered) o.visible = true;
     this.layered = [];
     const outside = vp.site || vp.roof;
-    applyVisibility(this.model, { floors: vp.floors, floor: vp.floor, outside, isolated: !outside && !vp.showContext && vp.floors.length > 0, wholeOwn: false, roofs: vp.roofBuildings });
+    applyVisibility(this.model, { floors: vp.floors, floor: vp.floor, outside, isolated: !outside && !vp.showContext && vp.floors.length > 0, wholeOwn: vp.wholeWalls, roofs: vp.roofBuildings });
     const devices = new Set<string>();
     for (const f of this.ed.house?.floors ?? []) for (const d of [...f.devices, ...f.lamps]) if (d.uid) devices.add(d.uid);
     this.model.traverse((o) => {
       const layer = o.visible ? layerOf(o.userData, devices) : null;
       if (layer && layer !== 'electrical' && vp.hiddenLayers.has(layer)) { o.visible = false; this.layered.push(o); }
     });
+    this.prepareCuts();
     this.look.fit(vp.modelBox());
     this.place();
   }
@@ -190,7 +201,7 @@ export class Companion {
     if (!vp.site && !vp.roof) {
       const f = vp.floors[vp.floor];
       box.min.z = vp.floorZ();
-      box.max.z = box.min.z + (f?.cut ?? 1.2);
+      box.max.z = box.min.z + ((vp.wholeWalls ? f?.height : f?.cut) ?? 1.2);
     }
     const view = frameBox(box.min.toArray(), box.max.toArray(), this.camera.aspect, { fov: this.camera.fov });
     const world = ([x, y, z]: [number, number, number]) => new THREE.Vector3(x, z, -y);
@@ -215,7 +226,7 @@ export class Companion {
     this.marks = [vp.highlight.selected, vp.highlight.hovered];
     this.marksDirty = false;
     const view: MarkView = {
-      mode: 'floor', drafting: false, wholeWalls: false, site: vp.site, roof: vp.roof, hiddenLayers: vp.hiddenLayers, floorZ: () => vp.floorZ(),
+      mode: 'floor', drafting: false, wholeWalls: vp.wholeWalls, site: vp.site, roof: vp.roof, hiddenLayers: vp.hiddenLayers, floorZ: () => vp.floorZ(),
       objectsWhere: (pred) => { const out: THREE.Object3D[] = []; this.model.traverse((o) => { if (pred(o.userData)) out.push(o); }); return out; },
     };
     const selected: Mark[] = [];
@@ -239,12 +250,44 @@ export class Companion {
     this.sync();
     this.follow();
     if (this.marksDirty) this.mark();
+    const lowering = this.lower();
     const near = nearPlane(this.camera.position.distanceTo(this.controls.target));
     if (Math.abs(near - this.camera.near) > 1e-4) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
     this.look.sync(this.controls.target, this.none);
     this.renderer.render(this.scene, this.camera);
     this.highlight.render(this.camera, false);
     this.frames++;
+    if (lowering) this.requestRender();
+  }
+
+  /** New copies get materials of their own, cut for this camera (the copied ones are cut for the editor's);
+   *  those of copies taken away are freed. */
+  private prepareCuts(): void {
+    for (const root of this.prepared) if (root.parent !== this.model) { this.cutaway.release(root); this.prepared.delete(root); }
+    for (const root of this.model.children) {
+      if (this.prepared.has(root)) continue;
+      root.traverse((o) => { delete o.userData.cutPatched; });
+      this.cutaway.prepare(root);
+      this.prepared.add(root);
+    }
+  }
+
+  /** Lower the walls in this camera's way, as the editor's 3D view does (viewport.ts); true: still moving. */
+  private lower(): boolean {
+    const vp = this.ed.vp, now = performance.now(), dt = Math.min(0.05, (now - this.cutAt) / 1000);
+    this.cutAt = now;
+    const shown = new Set<string>();
+    for (const r of this.model.children) if (r.visible && r.userData.floor !== undefined) shown.add(String(r.userData.floor));
+    const own = frameKey({ frame: vp.placedAs });
+    return this.cutaway.update({
+      model: this.model, floors: vp.floors, dt, cam: this.camera.position, target: this.controls.target,
+      // the viewed floor's walls; from the plot and the roof level, every floor's of the building on screen
+      shown: (id) => {
+        const i = vp.floors.findIndex((f) => f.id === id);
+        return shown.has(id) && (vp.site || vp.roof ? i <= vp.floor && frameKey(vp.floors[i]!) === own : i === vp.floor);
+      },
+      active: vp.wholeWalls && vp.autoHalfWalls,
+    });
   }
 
   /** What the pointer is over, as the editor's own 3D view picks it (viewport.ts pick). */
@@ -259,6 +302,7 @@ export class Companion {
     for (const h of ray.intersectObjects(this.model.children, true)) {
       let shown = true;
       for (let o: THREE.Object3D | null = h.object; o; o = o.parent) shown &&= o.visible;
+      if (h.object.userData.cutPatched && this.cutaway.hides(h.point)) continue;   // a lowered wall: only what is left of it
       const info = shown ? pickInfo(h.object) : null;
       if (!info) continue;
       const x = info.extras, f = vp.floors.find((q) => q.id === floorOf(info.obj));
@@ -309,6 +353,8 @@ export class Companion {
       }
     });
     for (const t of textures) t.dispose();
+    for (const root of this.prepared) this.cutaway.release(root);
+    this.prepared.clear();
     (this.scene.environment as THREE.Texture | null)?.dispose();
     (this.scene.background as THREE.Texture | null)?.dispose?.();
     this.scene.traverse((o) => (o as THREE.DirectionalLight).shadow?.dispose?.());

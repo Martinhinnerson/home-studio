@@ -88,7 +88,7 @@ export function natureTree(b: B, it: Item): void {
   const g = new Grower(b, rnd.uniform(0, TAU), lean, dir);
   const own = it.material as string | undefined;
   if (shape === 'conifer') return spruce(b, g, rnd, r * ws, num(it.h, r * 3.6) * hs, b.M.get(own ?? 'conifer'));
-  if (shape === 'pine') return pine(b, g, rnd, r * ws, num(it.h, r * 4.2) * hs, b.M.get(own ?? 'conifer'));
+  if (shape === 'pine') return pine(b, g, rnd, r * ws, num(it.h, r * 4.2) * hs, b.M.get(own ?? 'pine_needles'));
   if (shape === 'birch') return birch(b, g, rnd, r * ws, num(it.trunk, 1.4) * hs, own);
   return round(b, g, rnd, r * ws, num(it.trunk, 1.4) * hs, own);
 }
@@ -118,12 +118,14 @@ function spruce(b: B, g: Grower, rnd: PyRandom, r: number, h: number, m: Materia
   }
 }
 
-/** A long bare stem and a high, flattish crown of a few lumpy clumps. */
+/** A long bare stem and a high, flattish crown of a few lumpy clumps. As a Scots pine: grey-brown bark at the foot,
+ *  orange-brown higher up and on the limbs, blue-green needles (#782). */
 function pine(b: B, g: Grower, rnd: PyRandom, r: number, h: number, m: Material): void {
-  const bark = b.M.get('trunk'), z1 = h * rnd.uniform(0.55, 0.66), kx = rnd.uniform(-0.25, 0.25) * r, ky = rnd.uniform(-0.25, 0.25) * r;
+  const foot = b.M.get('pine_bark_grey'), bark = b.M.get('pine_bark'), z1 = h * rnd.uniform(0.55, 0.66), kx = rnd.uniform(-0.25, 0.25) * r, ky = rnd.uniform(-0.25, 0.25) * r;
   const rt = 0.08 + r * 0.05;
-  g.stem([0, 0, 0], [kx * 0.5, ky * 0.5, z1 * 0.55], rt, rt * 0.8, bark);
-  g.stem([kx * 0.5, ky * 0.5, z1 * 0.55], [kx, ky, h * 0.85], rt * 0.8, rt * 0.3, bark);
+  g.stem([0, 0, 0], [kx * 0.5, ky * 0.5, z1 * 0.55], rt, rt * 0.8, foot);
+  // up into the top clump, also on a tall, narrow tree
+  g.stem([kx * 0.5, ky * 0.5, z1 * 0.55], [kx, ky, Math.max(h * 0.85, h - r * 0.5)], rt * 0.8, rt * 0.3, bark);
   const n = 5 + Math.floor(rnd.uniform(0, 3));
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU + rnd.uniform(-0.5, 0.5), d = i === 0 ? 0 : rnd.uniform(0.35, 0.75) * r;

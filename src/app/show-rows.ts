@@ -8,6 +8,7 @@ export type ShowRow = (typeof SHOW_ROWS)[number];
 
 export interface ShowState {
   mode: string;                 // 'plan' or 'floor' (3D)
+  split?: boolean;              // side by side: the walls' rows act on its 3D pane
   site: boolean;
   roof: boolean;
   drawing: boolean;             // the drawn plan, not the rendered one
@@ -46,9 +47,10 @@ export function rowNow(row: ShowRow, s: ShowState): RowNow {
     // only the level is wrong, and there it is shown whatever is chosen
     return always && lack.level && !lack.view ? { why: always, needs, shown: true } : { why: whereWords(lack), needs };
   };
+  const walls: Needs = s.split ? { level: 'floor' } : { level: 'floor', view: 'floor' };
   switch (row) {
-    case 'whole': return at({ level: 'floor', view: 'floor' }, msg('Always whole here')) ?? {};
-    case 'auto': return at({ level: 'floor', view: 'floor' }) ?? (s.wholeWalls ? {} : { why: msg('Turn on Whole walls first') });
+    case 'whole': return at(walls, msg('Always whole here')) ?? {};
+    case 'auto': return at(walls) ?? (s.wholeWalls ? {} : { why: msg('Turn on Whole walls first') });
     // the roof is a level of the floor list: on the whole plot it is always there, on a floor never
     case 'roof': return !s.hasRoof ? { why: msg('No roof yet'), shown: false } : s.site ? { why: msg('Always shown here'), needs: { level: 'floor' }, shown: true } : { shown: s.roof };
     case 'xray': return at({ view: 'floor' }) ?? {};

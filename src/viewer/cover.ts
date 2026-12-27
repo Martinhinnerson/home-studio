@@ -8,7 +8,7 @@ export type CoverKind = 'grass' | 'leaf' | 'roof' | 'paved' | 'car' | 'out';
 
 /** What a material of this name is, for the cover. */
 export const COVER_KINDS: Readonly<Record<string, CoverKind>> = {
-  'Ground': 'grass', 'Grass': 'grass', 'Leaves': 'leaf', 'Leaves light': 'leaf', 'Hedge': 'leaf', 'Conifer': 'leaf', 'Roof tiles': 'roof', 'Roof metal': 'roof',
+  'Ground': 'grass', 'Grass': 'grass', 'Leaves': 'leaf', 'Leaves light': 'leaf', 'Hedge': 'leaf', 'Conifer': 'leaf', 'Pine needles': 'leaf', 'Roof tiles': 'roof', 'Roof metal': 'roof',
   'Lawn': 'grass', 'Standing seam': 'roof', 'Slabs': 'paved', 'Stone': 'paved',
   'Decking': 'paved', 'Decking grey': 'paved', 'Gravel': 'paved', 'Pavers': 'paved', 'Pavers herringbone': 'paved', 'Concrete': 'paved', 'Asphalt': 'paved', 'Concrete steps': 'paved', 'Steps': 'paved',
   // older Swedish names

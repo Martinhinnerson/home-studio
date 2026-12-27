@@ -4,8 +4,9 @@
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, type Page } from './guard.ts';
+import { closeShow, openShow, pressInShow } from './show-open.ts';
 
-deadline(180000);
+deadline(240000);
 const server = serveEditor(() => new Map([['small-villa', join(import.meta.dir, '../../examples/small-villa')]]));
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
 
@@ -91,6 +92,135 @@ async function dragStart(page: Page, p: { x: number; y: number }, dx: number, dy
   await frames(page);
 }
 
+/** The 3D pane's walls (#780): whether the parts above the cut are drawn, how many walls are lowered, and the
+ *  height of the first outline above the floor. */
+const pane = (page: Page) => page.evaluate(() => {
+  const { vp, split, ed } = (window as any).studio, view = split.view;
+  view.draw();
+  let upper = 0;
+  for (const root of view.model.children) {             // the viewed floor's: floors below always stand whole
+    if (root.userData.floor !== vp.floors[vp.floor].id || !root.visible) continue;
+    root.traverseVisible((o: any) => { if (o.isMesh && o.userData.upper && o.userData.role === 'wall_upper') upper++; });
+  }
+  const mesh = view.highlight.selected[0]?.meshes[0], floor = ed.house.floors[vp.floor];
+  mesh?.geometry.computeBoundingBox();
+  return { whole: vp.wholeWalls as boolean, upper, lowered: view.cutaway.boxes.length as number,
+    mark: mesh?.userData.solid ? mesh.geometry.boundingBox.max.z - floor.z : null, height: floor.height as number, cut: floor.cut as number };
+});
+/** What the pane's pick finds over a grid of the pane. */
+const picks = (page: Page) => page.evaluate(() => {
+  const view = (window as any).studio.split.view, r = view.renderer.domElement.getBoundingClientRect(), out: string[] = [];
+  for (let y = r.top + 40; y < r.bottom - 60; y += 12) for (let x = r.left + 20; x < r.right - 20; x += 12) out.push(view.pick({ clientX: x, clientY: y })?.path.join('/') ?? '');
+  return out.join();
+});
+/** Wait until the pane has drawn what is chosen and its walls have stopped moving. */
+const settled = async (page: Page) => {
+  await frames(page);
+  await page.evaluate(() => { (window as any).lastBoxes = null; });
+  await page.waitForFunction(() => {
+    const w = window as any, view = w.studio.split.view;
+    const now = JSON.stringify(view.cutaway.boxes), same = w.lastBoxes === now;
+    w.lastBoxes = now;
+    view.draw();
+    return same;
+  }, null, { polling: 150 });
+};
+
+async function walls(page: Page) {
+  // a link to the plan opens the house without choosing whole walls: side by side shows them whole all the same
+  await page.goto(server.url + '?example=small-villa&view=plan');
+  await built(page);
+  await page.click('#split-view');
+  await page.waitForFunction(() => (window as any).studio.split.view?.frames > 0);
+  await settled(page);
+  let now = await pane(page);
+  assert.ok(now.whole && now.upper > 0, `whole walls by default: ${JSON.stringify(now)}`);
+  assert.ok(now.lowered > 0, 'the walls in the way are lowered');
+  assert.equal(await page.getAttribute('#split-whole', 'aria-pressed'), 'true');
+  await shot(page, 'split-1440-whole');
+
+  const wall = (await planPoints(page, 'wall'))[0]!;
+  await page.mouse.click(wall.x, wall.y);
+  await frames(page);
+  now = await pane(page);
+  assert.ok(Math.abs(now.mark! - now.height) < 0.01, `the outline is as high as the wall: ${JSON.stringify(now)}`);
+  await shot(page, 'split-1440-whole-selected');
+
+  // H: cut, and whole again; the outline follows
+  await page.keyboard.press('h');
+  await settled(page);
+  now = await pane(page);
+  assert.deepEqual([now.whole, now.upper, now.lowered], [false, 0, 0]);
+  assert.ok(Math.abs(now.mark! - now.cut) < 0.01, `the outline ends at the cut: ${JSON.stringify(now)}`);
+  assert.equal(await page.getAttribute('#split-whole', 'aria-pressed'), 'false');
+  await shot(page, 'split-1440-half');
+  // closed and opened again, half walls stay as asked for
+  await page.click('#split-view');
+  await page.click('#split-view');
+  await page.waitForFunction(() => (window as any).studio.split.view?.frames > 0);
+  assert.equal((await pane(page)).whole, false, 'half walls stay as asked for');
+  await page.click('#split-whole');
+  assert.equal((await pane(page)).whole, true, 'the button in the pane');
+
+  // the Show list's rows work here
+  await openShow(page);
+  assert.equal(await page.isEnabled('#whole'), true);
+  assert.equal(await page.getAttribute('#whole', 'aria-pressed'), 'true');
+  assert.equal(await page.isEnabled('#auto-half-walls'), true);
+  await shot(page, 'split-1440-show');
+  await closeShow(page);
+  await pressInShow(page, '#whole');
+  assert.equal((await pane(page)).upper, 0, 'the Show row cuts them');
+  await openShow(page);
+  assert.equal(await page.isDisabled('#auto-half-walls'), true, 'nothing to lower when cut');
+  await page.locator('#whole').click();
+  await closeShow(page);
+  await settled(page);
+
+  // lowered walls are clicked through; without lowering they are picked
+  const through = await picks(page);
+  await pressInShow(page, '#auto-half-walls');
+  await settled(page);
+  now = await pane(page);
+  assert.equal(now.lowered, 0, 'all walls stand');
+  assert.ok(now.upper > 0);
+  assert.notEqual(await picks(page), through, 'picking follows what is drawn');
+  await shot(page, 'split-1440-all-walls');
+
+  // at the whole plot walls are always whole; the row's Switch keeps side by side
+  await page.evaluate(() => (window as any).studio.setSite());
+  await frames(page);
+  assert.equal(await page.isDisabled('#split-whole'), true);
+  await openShow(page);
+  await page.locator('#show-list [data-show=whole] .why button').click();
+  await page.waitForFunction(() => !(window as any).studio.vp.site);
+  assert.equal(await page.locator('#split-3d').count(), 1, 'still side by side');
+  assert.equal(await page.evaluate(() => (window as any).studio.vp.mode), 'plan');
+  await closeShow(page);
+
+  // reload: whole again (as a house opens), and the lowering stays off as chosen
+  await page.reload();
+  await built(page);
+  await page.click('#split-view');
+  await page.waitForFunction(() => (window as any).studio.split.view?.frames > 0);
+  await settled(page);
+  now = await pane(page);
+  assert.ok(now.whole && now.upper > 0);
+  assert.equal(now.lowered, 0, 'the lowering stays off');
+  assert.equal(await page.getAttribute('#auto-half-walls', 'aria-pressed'), 'false');
+  await pressInShow(page, '#auto-half-walls');
+  await settled(page);
+
+  // narrow
+  await page.setViewportSize({ width: 960, height: 800 });
+  await frames(page);
+  await page.click('#frame');
+  await page.click('#split-fit');
+  await settled(page);
+  await shot(page, 'split-960-whole');
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en' });
   const page = await context.newPage(), errors: string[] = [];
@@ -114,7 +244,7 @@ try {
 
   // it draws only when something changed
   const drawn = () => page.evaluate(() => (window as any).studio.split.view.frames as number);
-  await frames(page);
+  await settled(page);                               // the walls in the camera's way are down (#780)
   const before = await drawn();
   await page.waitForTimeout(400);
   assert.equal(await drawn(), before, 'idle: nothing drawn');
@@ -428,6 +558,8 @@ try {
   await page.click('#split-view');
   await page.waitForFunction(() => (window as any).studio.split.view?.frames > 0);
   assert.equal(await share(), kept, 'the divider is remembered');
+
+  await walls(page);
 
   assert.deepEqual(errors, []);
   console.log('split: ok');

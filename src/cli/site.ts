@@ -11,7 +11,7 @@ import { parseGeoTiff } from '../io/terrain-tiff.ts';
 import { chmTrees, osmTrees, planTrees, type FoundTree } from '../geom/chm-trees.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
 
-const HELP = `home-studio site trees <house.yaml> --chm file.tif [--osm file.geojson] [--min-height 3] [--replace-guessed] [--all]
+const HELP = `home-studio site trees <house.yaml> --chm file.tif [--osm file.geojson] [--min-height 3] [--conifers pine|spruce] [--replace-guessed] [--all]
                        [--crs EPSG:3006] [--units dm|m] [--write] [--json]
 Trees from open data, at their real places with their real heights and crowns (the house must be placed: geo set).
   --chm     a canopy height model GeoTIFF (heights above the ground), such as Skogsstyrelsen's "Trädhöjd laserdata"
@@ -20,7 +20,9 @@ Trees from open data, at their real places with their real heights and crowns (t
   --osm     an OpenStreetMap GeoJSON export: natural=tree points become trees (height and crown from their tags);
             natural=wood areas are counted, not filled.
 Tree tops are the highest points around, at --min-height (m, default 3) or more; the crown is the region round a top at
-half its height or more; a narrow crown for its height is a conifer, else a birch or a round tree. Tops on buildings,
+half its height or more; a narrow crown for its height is a conifer, else a birch or a round tree. A conifer is written as a spruce
+(shape: conifer) unless --conifers pine; heights cannot tell them apart, but a tree OpenStreetMap names (Pinus, pine,
+tall) is a pine either way. Tops on buildings,
 paving, decks, roads, hedges and water are left out, and outside the plot unless --all. New trees get source: chm (or
 osm); a later run replaces them. Trees marked guessed: all are replaced only with --replace-guessed; trees placed by
 hand are always kept, and a found tree within 2 m of one is left out.
@@ -36,7 +38,7 @@ const num = (v: string | undefined, name: string, d: number) => {
 export async function runSite(argv: string[]): Promise<number> {
   try {
     const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-      chm: { type: 'string' }, osm: { type: 'string' }, 'min-height': { type: 'string' }, 'replace-guessed': { type: 'boolean' }, all: { type: 'boolean' },
+      chm: { type: 'string' }, osm: { type: 'string' }, 'min-height': { type: 'string' }, 'replace-guessed': { type: 'boolean' }, all: { type: 'boolean' }, conifers: { type: 'string' },
       crs: { type: 'string' }, units: { type: 'string' }, write: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } });
     if (values.help) { console.log(HELP); return 0; }
@@ -44,6 +46,8 @@ export async function runSite(argv: string[]): Promise<number> {
     if (sub !== 'trees' || !housePath || positionals.length > 2) { console.error(HELP); return 1; }
     if (!values.chm && !values.osm) throw new Error('site trees needs --chm file.tif or --osm file.geojson');
     if (values.units !== undefined && values.units !== 'dm' && values.units !== 'm') throw new Error('--units is dm or m');
+    if (values.conifers !== undefined && values.conifers !== 'pine' && values.conifers !== 'spruce') throw new Error('--conifers is pine or spruce');
+    const conifers = values.conifers === 'pine' ? 'pine' : 'conifer';
     const minHeight = num(values['min-height'], '--min-height', 3);
 
     const source = await readFile(housePath);
@@ -64,14 +68,14 @@ export async function runSite(argv: string[]): Promise<number> {
       if (!system) throw new Error(`${values.chm}: its coordinate system ${id ?? values.crs} cannot be converted (--crs EPSG:3006)`);
       const dm = values.units ? values.units === 'dm' : integer;
       if (dm) for (let i = 0; i < grid.values.length; i++) grid.values[i] /= 10;
-      const chm = chmTrees(grid, system, geo, minHeight, values.all ? undefined : [px0 - m, py0 - m, px1 + m, py1 + m]);
+      const chm = chmTrees(grid, system, geo, minHeight, values.all ? undefined : [px0 - m, py0 - m, px1 + m, py1 + m], conifers);
       found.push(...chm.trees);
       report.chm = { file: values.chm, crs: system.id, units: dm ? 'dm' : 'm', cell: grid.dx, tops: chm.trees.length, merged: chm.merged };
     }
     if (values.osm) {
       let data: unknown;
       try { data = JSON.parse((await readFile(values.osm, 'utf8')).replace(/^\uFEFF/, '')); } catch (e) { throw new Error(`${values.osm}: not JSON (${(e as Error).message})`); }
-      const osm = osmTrees(data, geo);
+      const osm = osmTrees(data, geo, conifers);
       found.push(...osm.trees);
       report.osm = { file: values.osm, trees: osm.trees.length, woods: osm.woods.count, woodArea: osm.woods.area };
     }

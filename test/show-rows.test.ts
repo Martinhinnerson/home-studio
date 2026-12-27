@@ -42,3 +42,9 @@ test('the ticks tell what is seen: a house opens on its roof with whole walls', 
   expect(rowNow('roof', site3d)).toMatchObject({ shown: true, needs: { level: 'floor' } });
   expect(rowNow('whole', floor3d)).toEqual({});                    // then the switch's own state is told
 });
+
+test('side by side: the walls rows work beside the plan, and Switch only changes level (#780)', () => {
+  const split = { ...base, mode: 'plan', split: true };
+  for (const row of ['whole', 'auto'] as const) expect(rowNow(row, split)).toEqual({});
+  expect(rowNow('whole', { ...split, roof: true }).needs).toEqual({ level: 'floor' });
+});

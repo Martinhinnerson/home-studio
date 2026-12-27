@@ -23,7 +23,7 @@ const NAMES: Record<string, [name: string, words?: string]> = {
   decking: [msg('Decking|material'), 'altan trädäck'], decking_grey: [msg('Decking grey|material'), 'altan trädäck'], timber: [msg('Timber|material'), 'virke'],
   fence: [msg('Fence|material'), 'plank'], lattice: [msg('Lattice|material'), 'trellis'], leaves: [msg('Leaves|material'), 'blad'], leaves_light: [msg('Leaves light|material'), 'blad'],
   hedge: [msg('Hedge|material')], shrub_dark: [msg('Shrub dark|material')], shrub_red: [msg('Shrub red|material')], grass_tall: [msg('Ornamental grass|material')],
-  trunk: [msg('Trunk|material')], conifer: [msg('Conifer|material'), 'gran tall'], birch_bark: [msg('Birch bark|material')], soil: [msg('Soil|material'), 'mull rabatt'],
+  trunk: [msg('Trunk|material')], conifer: [msg('Conifer|material'), 'gran tall'], pine_needles: [msg('Pine needles|material'), 'tall tallbarr'], pine_bark: [msg('Pine bark|material'), 'tall'], pine_bark_grey: [msg('Pine bark grey|material'), 'tall'], birch_bark: [msg('Birch bark|material')], soil: [msg('Soil|material'), 'mull rabatt'],
   bark_mulch: [msg('Bark mulch|material'), 'barkflis'], stone: [msg('Stone|material')], water: [msg('Water|material')], pond: [msg('Pond water|material')], pool_tile: [msg('Pool tile|material')],
   oak: [msg('Oak|material')], walnut: [msg('Walnut|material')], white: [msg('White|material')], black: [msg('Black|material')], grey: [msg('Grey|material'), 'gray'],
   steel: [msg('Steel|material'), 'rostfritt'], brass: [msg('Brass|material'), 'gold guld'], fabric: [msg('Fabric|material')], fabric_light: [msg('Fabric light|material')],

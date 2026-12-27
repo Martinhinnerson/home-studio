@@ -1,12 +1,13 @@
 // "Side by side" (#220): the plan in one pane, 3D in another; one house, one selection, one undo history.
 // The plan pane is the editor's own viewport with every tool; the 3D pane (split-companion.ts) has a camera of its
-// own and only looks and selects. Not offered on a phone: a window that narrows collapses to the plan until it
+// own and only looks and selects; its walls are whole unless cut was asked for (#780). Not offered on a phone: a window that narrows collapses to the plan until it
 // widens again. Closed, it holds nothing and changes nothing.
 
 import * as THREE from 'three';
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
 import { icon } from './icons.ts';
+import { inBrackets } from './shortcuts.ts';
 import { Companion } from './split-companion.ts';
 import { clampShare, DEFAULT_SHARE, keyShare, MAX_SHARE, MIN_SHARE, pointerShare, WIDE } from './split-logic.ts';
 
@@ -21,10 +22,19 @@ export interface SplitHost {
   showPlan: () => void;
   /** Fit the plan pane (the Fit button's framing). */
   fit: () => void;
+  /** The 3D pane is about to open: whole walls, unless half walls were asked for. */
+  opening: () => void;
+  /** The pane opened or closed: what the Show list says of its rows follows. */
+  changed: () => void;
+  /** As H and the Show list's "Whole walls". */
+  toggleWalls: () => void;
 }
 
 const KEY = 'home-studio:split-share';
 const SVG = 'http://www.w3.org/2000/svg';
+
+/** Side by side is on screen (the Show list's wall rows then act on its 3D pane). */
+export const splitOpen = (): boolean => !!document.querySelector('#work.split');
 
 export class SplitView {
   /** The 3D pane while it is on screen. */
@@ -36,6 +46,7 @@ export class SplitView {
   private readonly button: HTMLButtonElement;
   private divider: HTMLElement | null = null;
   private pane: HTMLElement | null = null;
+  private wallsButton: HTMLButtonElement | null = null;
   private share = DEFAULT_SHARE;
 
   constructor(private host: SplitHost) {
@@ -44,8 +55,8 @@ export class SplitView {
     const { ed } = host, vp = ed.vp;
     ed.modelShown = () => !!this.view;
     const after = vp.onRender;
-    vp.onRender = () => { after?.(); this.view?.changed(); };
-    ed.on(() => this.view?.changed());
+    vp.onRender = () => { after?.(); this.changed(); };
+    ed.on(() => this.changed());
     this.wide.addEventListener('change', () => this.apply());
     this.sync();
   }
@@ -69,6 +80,22 @@ export class SplitView {
   block(why: string, on: boolean): void {
     if (on) this.blocked.add(why); else this.blocked.delete(why);
     this.apply();
+  }
+
+  private changed(): void {
+    this.view?.changed();
+    this.walls();
+  }
+
+  /** The pane's "Whole walls" button: at the whole plot and the roof the walls are always whole. */
+  private walls(): void {
+    const b = this.wallsButton, vp = this.host.ed.vp;
+    if (!b) return;
+    const always = vp.site || vp.roof, on = always || vp.wholeWalls;
+    if (b.disabled === always && b.getAttribute('aria-pressed') === String(on)) return;
+    b.disabled = always;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
   }
 
   private makeButton(): HTMLButtonElement {
@@ -104,12 +131,13 @@ export class SplitView {
     const show = this.wanted && this.wide.matches && !this.blocked.size;
     if (show === !!this.view) return this.sync();
     const vp = this.host.ed.vp, fitted = this.wholeHouseShown();
-    if (show) this.open(); else this.shut();
+    if (show) { this.host.opening(); this.open(); } else this.shut();
     vp.resize();
     // a plan that showed the whole house still does in its new width; one zoomed in stays where it was
     if (fitted) this.host.fit();
     if (show) this.host.ed.drawSelection();             // a draft under review is built for the 3D pane too (#419)
     this.sync();
+    this.host.changed();
   }
 
   private wholeHouseShown(): boolean {
@@ -147,7 +175,10 @@ export class SplitView {
       b.append(icon(glyph));
       b.onclick = run;
       nav.append(b);
+      return b;
     };
+    this.wallsButton = act('split-whole', 'walls-whole', t('Whole walls'), this.host.toggleWalls);
+    this.wallsButton.title += inBrackets('whole');
     act('split-zoom-out', 'minus', t('Zoom out in 3D'), () => this.view?.zoomBy(1 / 1.25));
     act('split-zoom-in', 'plus', t('Zoom in in 3D'), () => this.view?.zoomBy(1.25));
     act('split-fit', 'fit', t('Fit in 3D'), () => this.view?.fit());
@@ -194,6 +225,7 @@ export class SplitView {
     });
 
     this.view = new Companion(ed, pane, this.host.tool, () => ed.toast(t('Choose the Select tool to pick things in the 3D view.')));
+    this.walls();
   }
 
   private shut(): void {
@@ -201,7 +233,7 @@ export class SplitView {
     this.view = null;
     this.divider?.remove();
     this.pane?.remove();
-    this.divider = this.pane = null;
+    this.divider = this.pane = this.wallsButton = null;
     this.host.work.classList.remove('split');
     this.host.work.style.gridTemplateColumns = '';
   }

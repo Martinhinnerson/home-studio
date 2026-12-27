@@ -14,7 +14,7 @@ export type Mix = { species: string; weight: number }[];
 
 export const SPECIES_LABELS: Record<string, string> = {
   shrub: msg('Shrubs'), grass: msg('Ornamental grass'), boxwood: msg('Boxwood'), column: msg('Column shrubs'),
-  tree: msg('Trees'), birch: msg('Birches'), conifer: msg('Conifers'),
+  tree: msg('Trees'), birch: msg('Birches'), conifer: msg('Spruces'), pine: msg('Pines'),
 };
 
 export interface Preset { id: string; label: string; mix: Mix }
@@ -22,7 +22,7 @@ const one = (species: string): Preset => ({ id: species, label: SPECIES_LABELS[s
 const blend = (id: string, label: string, ...parts: [string, number][]): Preset => ({ id, label, mix: parts.map(([species, weight]) => ({ species, weight })) });
 
 export const PRESETS: Preset[] = [
-  one('shrub'), one('grass'), one('boxwood'), one('column'), one('tree'), one('birch'), one('conifer'),
+  one('shrub'), one('grass'), one('boxwood'), one('column'), one('tree'), one('birch'), one('conifer'), one('pine'),
   blend('shrubs-grass', msg('Shrubs and grasses'), ['shrub', 3], ['grass', 1]),
   blend('mixed-shrubs', msg('Mixed shrubs'), ['shrub', 2], ['boxwood', 1], ['column', 1]),
   blend('mixed-trees', msg('Mixed trees'), ['tree', 1], ['birch', 1], ['conifer', 1]),

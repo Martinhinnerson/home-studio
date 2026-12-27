@@ -20,7 +20,7 @@ const LIB_KIND: Record<string, MaterialKind> = {
   roof_tiles: 'roofing', roof_metal: 'roofing', roof_seam: 'roofing', steel: 'metal', brass: 'metal',
   glass: 'glass', door_glass: 'glass', carpet: 'carpet', rug: 'carpet', fabric: 'fabric', fabric_light: 'fabric', fabric_warm: 'fabric', cushion: 'fabric', bedding: 'fabric', shade: 'fabric',
   ground: 'ground', grass: 'ground', lawn: 'ground', soil: 'ground', bark_mulch: 'ground', water: 'ground', pond: 'ground',
-  leaves: 'plant', leaves_light: 'plant', hedge: 'plant', shrub_dark: 'plant', shrub_red: 'plant', grass_tall: 'plant', trunk: 'plant', conifer: 'plant', birch_bark: 'plant', plant: 'plant', plant_light: 'plant',
+  leaves: 'plant', leaves_light: 'plant', hedge: 'plant', shrub_dark: 'plant', shrub_red: 'plant', grass_tall: 'plant', trunk: 'plant', conifer: 'plant', pine_needles: 'plant', pine_bark: 'plant', pine_bark_grey: 'plant', birch_bark: 'plant', plant: 'plant', plant_light: 'plant',
 };
 const LIB_TAG: Record<string, string> = {
   wood_floor: 'floor', herringbone: 'floor', floor_tiles: 'floor', stone_tiles: 'floor', carpet: 'floor', concrete: 'floor',

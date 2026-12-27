@@ -12,6 +12,7 @@ export const SPECIES: Record<string, { type: 'tree' | 'bush'; shape: string; r: 
   tree: { type: 'tree', shape: 'round', r: 1.3 },
   birch: { type: 'tree', shape: 'birch', r: 1.0 },
   conifer: { type: 'tree', shape: 'conifer', r: 0.9 },
+  pine: { type: 'tree', shape: 'pine', r: 1.2 },
   shrub: { type: 'bush', shape: 'clump', r: 0.5 },
   boxwood: { type: 'bush', shape: 'ball', r: 0.35 },
   grass: { type: 'bush', shape: 'grass', r: 0.3 },
@@ -21,7 +22,7 @@ export const SPECIES: Record<string, { type: 'tree' | 'bush'; shape: string; r: 
 /** Years a plant takes from planting to its species' mature size (#326's simulated growth; a guess per kind, overridden
  *  by an item's `mature_years`). Keyed by species, garden shape or type. */
 export const MATURE_YEARS: Record<string, number> = {
-  tree: 25, round: 25, birch: 20, conifer: 30, shrub: 5, clump: 5, boxwood: 8, ball: 8, grass: 2, column: 10, bush: 5, hedge: 8,
+  tree: 25, round: 25, birch: 20, conifer: 30, pine: 40, shrub: 5, clump: 5, boxwood: 8, ball: 8, grass: 2, column: 10, bush: 5, hedge: 8,
 };
 export function matureYears(type: string, shape?: string): number { return MATURE_YEARS[shape ?? ''] ?? MATURE_YEARS[type] ?? 15; }
 

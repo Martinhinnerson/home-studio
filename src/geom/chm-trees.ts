@@ -6,7 +6,9 @@
 //   at or above a minimum height; a top inside a taller tree's crown, or closer than a spacing to one, is the same tree
 // - crown: the connected cells around a top that are at least half its height and go no higher on the way out,
 //   claimed tallest tree first (so two crowns never share a cell); its radius is that of a circle of the same area, capped
-// - shape: a conifer when the crown is narrow for the height, a birch when it is fairly narrow, else a round broadleaf
+// - shape: a conifer when the crown is narrow for the height, a birch when it is fairly narrow, else a round broadleaf.
+//   Heights alone cannot tell a pine from a spruce: a pine is only one that open data names, or what the caller says
+//   the conifers are (`conifers`)
 // - the trunk: the part of the height under the crown, never less than a fifth or more than three fifths of it
 import type { House, Item, P2 } from '../core/spec.ts';
 import { latLonToModel, latLonToTm, modelToLatLon, type SiteGeo } from '../core/geo.ts';
@@ -18,7 +20,7 @@ import { ringToSite } from '../core/frame.ts';
 import { areaOf, boundsOf, inside, type P } from './site-shape.ts';
 
 /** A tree found in the data, in model metres. */
-export interface FoundTree { at: P2; h: number; r: number; shape: 'round' | 'birch' | 'conifer'; source: 'chm' | 'osm' }
+export interface FoundTree { at: P2; h: number; r: number; shape: 'round' | 'birch' | 'conifer' | 'pine'; source: 'chm' | 'osm'; /** open data names it a pine */ named?: boolean }
 /** Why a found tree is not added. */
 export type SkipReason = 'building' | 'paving' | 'road' | 'water' | 'hedge' | 'outside-plot' | 'near-tree' | 'near-chm';
 
@@ -108,7 +110,7 @@ function projection(geo: SiteGeo, system: System) {
 
 /** Trees in a canopy height model. `area` (model metres [x0, y0, x1, y1]) limits where tops are looked for; without
  *  it the whole raster. Heights in metres. */
-export function chmTrees(grid: SurveyGrid, system: System, geo: SiteGeo, minHeight: number, area?: [number, number, number, number]):
+export function chmTrees(grid: SurveyGrid, system: System, geo: SiteGeo, minHeight: number, area?: [number, number, number, number], conifers: 'conifer' | 'pine' = 'conifer'):
   { trees: FoundTree[]; merged: number; cells: number } {
   if (!system.tm) throw new Error(`${system.name} is in degrees: a canopy height model must be in metres (SWEREF 99 TM)`);
   const { toGrid, toModel } = projection(geo, system);
@@ -124,7 +126,8 @@ export function chmTrees(grid: SurveyGrid, system: System, geo: SiteGeo, minHeig
   const trees = tops.map((t): FoundTree => {
     const at = toModel([grid.west + t.col * grid.dx, grid.north - t.row * grid.dy]);
     const h = r1(t.h), r = r1(t.r);
-    return { at: [r1(at[0]), r1(at[1])], h, r, shape: shapeFor(h, r), source: 'chm' };
+    const shape = shapeFor(h, r);
+    return { at: [r1(at[0]), r1(at[1])], h, r, shape: shape === 'conifer' ? conifers : shape, source: 'chm' };
   });
   return { trees, merged, cells: Math.max(0, box[2] - box[0] + 1) * Math.max(0, box[3] - box[1] + 1) };
 }
@@ -138,8 +141,8 @@ const metres = (v: unknown): number => {
 
 /** natural=tree points and natural=wood (or landuse=forest) polygons in an OpenStreetMap GeoJSON export. A tree's
  *  height comes from `height` (default 8 m), its crown from `diameter_crown` (default a third of the height), its
- *  shape from `leaf_type` and `genus`/`species`/`taxon` (Betula is a birch). Woods are counted, never filled. */
-export function osmTrees(data: any, geo: SiteGeo): { trees: FoundTree[]; woods: { count: number; area: number } } {
+ *  shape from `leaf_type` and `genus`/`species`/`taxon` (Betula is a birch, Pinus or "tall" a pine, Picea a spruce). Woods are counted, never filled. */
+export function osmTrees(data: any, geo: SiteGeo, conifers: 'conifer' | 'pine' = 'conifer'): { trees: FoundTree[]; woods: { count: number; area: number } } {
   if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features)) throw new Error('the OSM file is no GeoJSON FeatureCollection');
   const system = systemOf(geoJsonSystem(data) ?? 'EPSG:4326');
   if (!system) throw new Error(`the OSM file is in ${geoJsonSystem(data)}, which cannot be converted`);
@@ -158,9 +161,11 @@ export function osmTrees(data: any, geo: SiteGeo): { trees: FoundTree[]; woods: 
       if (!at) continue;
       const tagged = metres(p.height), h = tagged > 0 && tagged < 120 ? tagged : 8;
       const crown = metres(p.diameter_crown), r = Math.min(MAX_CROWN, crown > 0 ? crown / 2 : h / 3);
-      const name = `${p.genus ?? ''} ${p.species ?? ''} ${p.taxon ?? ''} ${p['species:en'] ?? ''}`.toLowerCase();
-      const shape = /betula|birch/.test(name) ? 'birch' : p.leaf_type === 'needleleaved' ? 'conifer' : p.leaf_type === 'broadleaved' ? 'round' : shapeFor(h, r);
-      trees.push({ at: [r1(at[0]), r1(at[1])], h: r1(h), r: r1(r), shape, source: 'osm' });
+      const name = ['genus', 'species', 'taxon', 'genus:en', 'species:en', 'genus:sv', 'species:sv'].map((k) => p[k] ?? '').join(' ').toLowerCase();
+      const guess = p.leaf_type === 'needleleaved' ? 'conifer' : p.leaf_type === 'broadleaved' ? 'round' : shapeFor(h, r);
+      const shape = /betula|birch/.test(name) ? 'birch' : /\b(pinus|pine|tall)\b/.test(name) ? 'pine' : /\b(picea|spruce|gran)\b/.test(name) ? 'conifer'
+        : guess === 'conifer' ? conifers : guess;
+      trees.push({ at: [r1(at[0]), r1(at[1])], h: r1(h), r: r1(r), shape, source: 'osm', ...(shape === 'pine' && /\b(pinus|pine|tall)\b/.test(name) ? { named: true } : {}) });
     } else if ((p.natural === 'wood' || p.landuse === 'forest') && (g?.type === 'Polygon' || g?.type === 'MultiPolygon')) {
       count++;
       const polys: unknown[][] = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
@@ -181,7 +186,7 @@ export function osmTrees(data: any, geo: SiteGeo): { trees: FoundTree[]; woods: 
 export function treeItem(t: FoundTree): Record<string, unknown> {
   const under = t.shape === 'birch' ? t.h - 2.1 * t.r : t.h - 1.6 * t.r;
   const trunk = r1(Math.min(0.6 * t.h, Math.max(0.2 * t.h, under)));
-  return { type: 'tree', ...(t.shape === 'round' ? {} : { shape: t.shape }), at: t.at, r: t.r, h: t.h, ...(t.shape === 'conifer' ? {} : { trunk }), source: t.source };
+  return { type: 'tree', ...(t.shape === 'round' ? {} : { shape: t.shape }), at: t.at, r: t.r, h: t.h, ...(t.shape === 'conifer' || t.shape === 'pine' ? {} : { trunk }), source: t.source };
 }
 
 export interface TreesPlan {
@@ -254,7 +259,13 @@ export function planTrees(house: House, raw: unknown[], found: FoundTree[], opts
     const zone = zones.find(([, q]) => inside(p, q));
     if (zone) { skip(zone[0]); continue; }
     if (keptAt.some((k) => Math.hypot(k[0] - p[0], k[1] - p[1]) < NEAR_TREE)) { skip('near-tree'); continue; }
-    if (t.source === 'osm' && placed.some((c) => c.source === 'chm' && Math.hypot(c.at[0] - p[0], c.at[1] - p[1]) < NEAR_TREE + 0.5)) { skip('near-chm'); continue; }
+    const near = t.source === 'osm' ? placed.findIndex((c) => c.source === 'chm' && Math.hypot(c.at[0] - p[0], c.at[1] - p[1]) < NEAR_TREE + 0.5) : -1;
+    if (near >= 0) {
+      // the height data's tree stands, but what open data says it is counts: it cannot tell a pine itself
+      if (t.named) placed[near] = { ...placed[near]!, shape: 'pine' };
+      skip('near-chm');
+      continue;
+    }
     placed.push(t);
   }
   const add = placed.map(treeItem);

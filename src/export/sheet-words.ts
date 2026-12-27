@@ -89,7 +89,7 @@ export const NAMES_SV: Record<string, string> = {
   'Roof metal': 'Takplåt', 'Standing seam': 'Falsad plåt', 'Garage panel': 'Garageportspanel', 'Wood floor': 'Trägolv', 'Floor tiles': 'Klinker', 'Stone tiles': 'Stenplattor',
   'Wall tiles': 'Kakel', 'Carpet': 'Heltäckningsmatta', 'Grass': 'Gräs', 'Pavers': 'Marksten', 'Asphalt': 'Asfalt', 'Decking': 'Trall', 'Decking grey': 'Grå trall',
   'Timber': 'Virke', 'Lattice': 'Spaljé', 'Leaves light': 'Ljust bladverk', 'Shrub dark': 'Mörk buske', 'Shrub red': 'Röd buske', 'Trunk': 'Stam', 'Conifer': 'Barrträd',
-  'Birch bark': 'Björknäver', 'Soil': 'Jord', 'Bark mulch': 'Barkmull', 'Stone': 'Sten', 'Pond water': 'Dammvatten', 'Pool tile': 'Poolkakel', 'Oak': 'Ek', 'Walnut': 'Valnöt',
+  'Birch bark': 'Björknäver', 'Pine bark': 'Tallbark', 'Pine bark grey': 'Grå tallbark', 'Pine needles': 'Tallbarr', 'Soil': 'Jord', 'Bark mulch': 'Barkmull', 'Stone': 'Sten', 'Pond water': 'Dammvatten', 'Pool tile': 'Poolkakel', 'Oak': 'Ek', 'Walnut': 'Valnöt',
   'White': 'Vit', 'Black': 'Svart', 'Grey': 'Grå', 'Steel': 'Stål', 'Brass': 'Mässing', 'Fabric': 'Tyg', 'Fabric light': 'Ljust tyg', 'Fabric warm': 'Varmt tyg',
   'Bedding': 'Sängkläder', 'Kitchen fronts': 'Köksluckor', 'Worktop': 'Bänkskiva', 'Plant light': 'Ljus växt', 'Pot': 'Kruka', 'Lamp shade': 'Lampskärm', 'Screen': 'Skärm',
   'Porcelain': 'Porslin', 'Room glow': 'Rumsljus',

@@ -29,6 +29,7 @@ import { audioSection } from './panel-audio.ts';
 import { arrangeSections, groupOfTitle, inGroup } from './panel-sections.ts';
 import { multiSections, type Target } from './panel-multi.ts';
 import { lookSection } from './look-chooser.ts';
+import { treeKindRow } from './panel-tree.ts';   // #782
 import { lampLightSection } from './panel-lighting.ts';
 import { showsHaArea } from './ha-line.ts';
 import { itemWord } from './words.ts';
@@ -546,7 +547,7 @@ export class Panel {
         mat: (...a) => this.mat(...a), seg: (...a) => this.seg(...a), set: (...a) => this.set(...a) }, s, v);
     }
     if (s.kind === 'item') {
-      add(t('Item'), this.row(t('Name'), this.text([...p, 'name'], v.name, v.type ? itemWord(String(v.type)) : '')), this.row(t('Type'), h('span', { class: 'ro' }, v.type ? itemWord(String(v.type)) : '—'), ...(replaceable(ed) ? [this.replaceButton()] : [])));
+      add(t('Item'), this.row(t('Name'), this.text([...p, 'name'], v.name, v.type ? itemWord(String(v.type)) : '')), this.row(t('Type'), h('span', { class: 'ro' }, v.type ? itemWord(String(v.type)) : '—'), ...(replaceable(ed) ? [this.replaceButton()] : [])), ...[treeKindRow(ed, [s], (l, ...c) => this.row(l, ...c))].filter((x) => !!x));
       const look = lookSection(ed, s, v, () => this.render());      // a lamp drawn as a model (#493)
       if (look) this.el.append(inGroup(look, 'appearance'));
       const pos = this.el.appendChild(h('div', { class: 'sec' }, h('h4', {}, t('Position'))));

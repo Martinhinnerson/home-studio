@@ -463,6 +463,7 @@ html[lang=sv] #tool-options strong::before { content: 'Placera: '; }
 .seg { display: inline-flex; background: var(--btn); border-radius: 8px; padding: 2px; gap: 2px; }
 #panel .seg button { border: 0; background: transparent; padding: 3px 9px; border-radius: 6px; color: var(--muted); }
 #panel .seg button.on { background: #fff; color: var(--fg); box-shadow: 0 1px 2px #0002; }
+#panel .seg.tree-kind { display: inline-grid; grid-template-columns: repeat(2, auto); }   /* four kinds, two by two (#782) */
 .oplist { display: grid; gap: 3px; }
 #panel .oplist button { display: flex; justify-content: space-between; gap: 8px; text-align: left; background: #fff; }
 .oplist small { color: var(--muted); font-variant-numeric: tabular-nums; }

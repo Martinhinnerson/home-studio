@@ -2765,7 +2765,7 @@ export class HouseCore {
     this._scene.traverse((o) => {
       if (!o.isMesh || !o.material) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-        if (!this._low && this._config.leaves !== false && !m.userData.cutPatched && /^(Trunk|Stam|Birch bark|Björkstam)$/.test(m.name) && !barks.has(m)) {
+        if (!this._low && this._config.leaves !== false && !m.userData.cutPatched && /^(Trunk|Stam|Pine bark|Pine bark grey|Birch bark|Björkstam)$/.test(m.name) && !barks.has(m)) {
           barks.add(m);
           patchBark(m, /^(Birch|Björk)/.test(m.name));
         }
