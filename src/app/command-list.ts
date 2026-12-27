@@ -28,6 +28,7 @@ import { panelCommands, reveal } from './command-panels.ts';
 import { msg, t } from './i18n.ts';
 import { plotHouseCommands } from './plot-houses-commands.ts';
 import { siteHandCommands } from './site-handedit-commands.ts';
+import { piecePick } from './piece-pick.ts';
 
 export interface Command extends Searchable {
   id: string;
@@ -85,6 +86,9 @@ export const WORDS: Record<string, string> = {
   'railing-editable': 'make railing editable|free railing|edit deck railing|edit balcony railing|edit stair railing|stair railing|redigerbart räcke|ändra räcket|trappräcke',
   'railing-split': 'split railing|cut railing|dela räcke',
   'railing-join': 'join railings|merge railing|sammanfoga räcken',
+  'piece:balcony': 'balcony|add a balcony|balkong|lägg till balkong',
+  'piece:porch': 'porch roof|canopy|entrance roof|door canopy|lean-to|skärmtak|förstutak|entrétak|tak över dörren',
+  'piece:carport': 'carport|car shelter|car port|parking roof|biltak|bilskydd',
   'tool:railings': 'railings|railing|handrail|balustrade|guard rail|balcony railing|deck railing|räcke|räcken|ledstång|balkongräcke|trallräcke',
   'tool:building': 'building|add building house cottage garage shed outbuilding template|byggnad|lägg till byggnad hus stuga garage förråd mall|second house|another house|ett hus till|andra huset',
   'tool:planting': 'planting|trees shrubs birch spruce pine|växter|plantera|träd buskar björk gran tall',
@@ -335,6 +339,12 @@ export function commandList(deps: CommandDeps): Command[] {
 
   // #762: Railings is a mode of Walls and Fences & hedges, not a rail button of its own
   add('tool:railings', t('Tools'), t('Railings'), () => (ed.alternative ? void ed.lookOnly() : deps.setTool('railings')), { key: key('tool:railings'), reason: noHouse });
+  // #797: ready-made pieces: Balcony and Porch roof are choices of Doors & windows, Carport of Building
+  const piece = (id: 'balcony' | 'porch' | 'carport', label: string, tool: string, level: 'floor' | 'site') =>
+    add(`piece:${id}`, t('Tools'), label, () => { if (ed.alternative) return void ed.lookOnly(); piecePick.want = id; deps.setTool(tool); }, { reason: noHouse, needs: { level } });
+  piece('balcony', t('Add a balcony'), 'openings', 'floor');
+  piece('porch', t('Add a porch roof'), 'openings', 'floor');
+  piece('carport', t('Add a carport'), 'building', 'site');
   add('ground-heights', t('Tools'), t('Bring in heights from a file…'), () => bringInHeights(ed), { needs: { level: 'site' } });
   add('suggest-retaining', t('Tools'), t('Suggest retaining walls'), () => suggestRetaining(ed), {
     needs: { level: 'site' }, reason: hasTerrain(ed) ? '' : t('Only on the whole plot, where there is terrain') });

@@ -91,6 +91,7 @@ import { plantingSections } from './panel-planting.ts';
 import { isPlantingPath } from './planting-logic.ts';
 import { terrainSections } from './panel-terrain.ts';
 import { isRampPath, rampSections } from './panel-ramp.ts';
+import { balconySections, canopySections, isBalconyPath, type PieceUi } from './panel-pieces.ts';
 import { isTerrainPath } from './terrain-edit.ts';
 import { bayRoofCommand, docHouse, roofSection } from './tool-roof.ts';
 import { roofAt, roofRef } from '../core/roof-level.ts';
@@ -374,6 +375,7 @@ export class Panel {
       const kids = rows.filter(Boolean) as HTMLElement[];
       if (kids.length) this.el.append(inGroup(h('div', { class: 'sec' }, h('h4', {}, title), ...kids), groupOfTitle(title)));
     };
+    if (isBalconyPath(p) && ed.selected.length === 1 && balconySections(this.pieceUi(add), s, v, attachedRailingOf(ed, s))) return true;   // #797
     if (p[0] === 'floors' && p[2] === 'balconies' && p.length === 4) {
       // #762: a balcony's railing as a railing of its own, to drag and split like walls; the balcony's keys still show
       const from = attachedRailingOf(ed, s);
@@ -451,7 +453,7 @@ export class Panel {
       }
       if (!isDevice) return true;
     }
-    if (s.kind === 'roof') { for (const sec of roofSection(ed, s, () => this.render())) this.el.append(sec); return true; }
+    if (s.kind === 'roof') { for (const sec of [...roofSection(ed, s, () => this.render()), ...canopySections(this.pieceUi(add), s)]) this.el.append(sec); return true; }
     if (s.kind === 'wall') {
       const l = wallLine(v);
       const arc = arcOfWall(v), len = l ? arc?.length ?? Math.hypot(l[1][0] - l[0][0], l[1][1] - l[0][1]) : null;
@@ -853,6 +855,23 @@ export class Panel {
       inheritedCopy(els[1].querySelector('input')!, els[2] as HTMLInputElement, inherited, colour);
     }
     return els;
+  }
+
+  /** #797: the row and field builders a balcony's or canopy's sections use (panel-pieces.ts). */
+  private pieceUi(add: PieceUi['add']): PieceUi {
+    return { ed: this.ed, add, row: (l, ...c) => this.row(l, ...c), seg: (...a) => this.seg(...a),
+      material: (value, placeholder, onSet) => {
+        const els = this.materialInput(value, (m) => { if ((m || null) !== (value || null)) onSet(m || null); });
+        const input = els[1].querySelector('input')!;
+        input.placeholder = placeholder;
+        if (!value) {               // what it is without one of its own, as mat() shows it
+          const colour = swatchColor(this.ed, placeholder);
+          els[0].style.background = colour;
+          (els[2] as HTMLInputElement).value = colour === 'transparent' ? '#ffffff' : colour;
+          inheritedCopy(input, els[2] as HTMLInputElement, placeholder, colour);
+        }
+        return els;
+      } };
   }
 
   private seg(options: [string, string][], current: string, pick: (k: string) => void): HTMLElement {

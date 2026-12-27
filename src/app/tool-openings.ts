@@ -12,6 +12,8 @@ import { FloatInput } from './tool-input.ts';
 import { centreOf, parseOffset, type OffsetAt } from './tool-logic.ts';
 import { OpeningSlider } from './tool-opening-drag.ts';
 import { RoofWindowPlacer } from './tool-roofwin.ts';
+import { piecePick, WallPiecePlacer } from './tool-pieces.ts';
+import type { WallPiece } from './piece-logic.ts';
 import { t } from './i18n.ts';
 
 /** The wall under the pointer, how far along it (t, metres from `from`) and which face the pointer
@@ -49,7 +51,11 @@ type Kind = 'window' | 'door' | 'open';
 
 export class OpeningTool extends Tool {
   readonly name = 'openings';
-  readonly hint = t('Click a wall to place it; drag one along its wall. A door opens towards the side you point at. It snaps to the grid and the wall\'s middle. Type an offset (1.2 from the start, 0.8 e from the end, 2 c centre). X flips a door\'s hinge, Shift+X its swing. Roof window: click a roof\'s slope. Alt: no snapping.');
+  get hint(): string {
+    if (this.piece === 'balcony') return t('Click an outer wall to hang a balcony on it, centred there or on the door there. Change its size, railing and material in Properties.');
+    if (this.piece === 'porch') return t('Click an outer wall to put a porch roof on posts over it, centred there or on the door there. Change its size, height and material in Properties.');
+    return t('Click a wall to place it; drag one along its wall. A door opens towards the side you point at. It snaps to the grid and the wall\'s middle. Type an offset (1.2 from the start, 0.8 e from the end, 2 c centre). X flips a door\'s hinge, Shift+X its swing. Roof window: click a roof\'s slope. Alt: no snapping.');
+  }
   private kind: Kind = 'door';
   private width = '';
   readonly slider = new OpeningSlider(this.ed, (cmds) => this.commit(cmds));
@@ -60,17 +66,32 @@ export class OpeningTool extends Tool {
   /** "Roof window" chosen: the pointer places a roof window on the roof under it (#202). */
   private onRoof = false;
   readonly roofWin = new RoofWindowPlacer(this.ed, (cmds) => this.commit(cmds));
+  /** #797: "Balcony" or "Porch roof" chosen: a click on an outer wall puts that piece there. */
+  private piece: WallPiece | null = null;
+  readonly pieces = new WallPiecePlacer(this.ed, () => this.walls, (cmds) => this.commit(cmds));
 
   options(el: HTMLElement): void {
     const bar = optionBar(el);
-    bar.chips({ id: 'op-kinds', label: t('Opening type'), value: this.onRoof ? 'roofwin' : this.kind, native: { id: 'op-kind', label: 'type' },
-      options: [{ value: 'door', label: t('Door') }, { value: 'window', label: t('Window') }, { value: 'open', label: t('Opening') }, { value: 'roofwin', label: t('Roof window'), title: t('A window in a roof\'s slope: point at the roof') }],
-      onPick: (v) => { this.onRoof = v === 'roofwin'; if (!this.onRoof) this.kind = v as Kind; this.clearHover(); } });
+    const want = piecePick.want;
+    if (want === 'balcony' || want === 'porch') { this.piece = want; this.onRoof = false; piecePick.want = null; }
+    bar.chips({ id: 'op-kinds', label: t('Opening type'), value: this.piece ?? (this.onRoof ? 'roofwin' : this.kind), native: { id: 'op-kind', label: 'type' },
+      options: [{ value: 'door', label: t('Door') }, { value: 'window', label: t('Window') }, { value: 'open', label: t('Opening') }, { value: 'roofwin', label: t('Roof window'), title: t('A window in a roof\'s slope: point at the roof') },
+        { value: 'balcony', label: t('Balcony'), title: t('A balcony on an outer wall, with a railing') }, { value: 'porch', label: t('Porch roof'), title: t('A roof on posts over an outer wall\'s door') }],
+      onPick: (v) => {
+        const was = this.piece;
+        this.piece = v === 'balcony' || v === 'porch' ? v : null;
+        this.onRoof = v === 'roofwin';
+        if (!this.onRoof && !this.piece) this.kind = v as Kind;
+        this.clearHover();
+        if (!!was !== !!this.piece) this.options(el);      // a piece has no width chips
+      } });
+    if (this.piece) return void bar.hint(this.hint);
     const presets = bar.chips({ id: 'op-presets', label: t('Width'), value: this.width,
       options: [{ value: '', label: t('Auto'), title: t('The kind\'s usual width') }, ...['0.6', '0.8', '0.9', '1.2', '1.5'].map((v) => ({ value: v, label: showLength(+v, (m) => `${Math.round(m * 100)} cm`) }))],
       onPick: (v) => { this.width = v; custom.set(v); } });
     const custom = bar.number({ id: 'op-w', label: t('custom'), unit: 'm', step: 0.05, min: 0.2, value: this.width,
       onInput: (v) => { this.width = v; presets.set(v); } });
+    bar.hint(this.hint);
   }
 
   deactivate(): void { this.slider.cancel(); this.spot = null; this.input?.close(); this.vp.el.style.cursor = ''; super.deactivate(); }
@@ -86,6 +107,7 @@ export class OpeningTool extends Tool {
     this.ed.overlay.set('tool-ghost', null);
     this.ed.overlay.label('tool-off', null);
     this.roofWin.clear();
+    this.pieces.clear();
   }
 
   private widthFor(kind = this.kind): number {
@@ -102,6 +124,7 @@ export class OpeningTool extends Tool {
     this.ov.track(ev);
     if (this.input?.isOpen) { this.input.moveTo(ev); return; }
     if (this.onRoof) { this.spot = null; this.roofWin.hover(ev, parseFloat(this.width)); return; }
+    if (this.piece) { this.spot = null; this.pieces.hover(ev, this.piece); return; }
     const h = wallHit(this.ed, ev, this.walls);
     if (!h) { this.spot = null; return this.clearHover(); }
     const raw = this.ed.doc!.get(this.ed.doc!.pathOf(h.wall.src)) as any;
@@ -127,7 +150,7 @@ export class OpeningTool extends Tool {
 
   down(ev: PointerEvent): boolean {
     this.ov.clearNote();
-    if (this.onRoof) return false;
+    if (this.onRoof || this.piece) return false;
     const h = wallHit(this.ed, ev, this.walls);
     if (!h) return false;
     const raw = this.ed.doc!.get(this.ed.doc!.pathOf(h.wall.src)) as any;
@@ -148,7 +171,8 @@ export class OpeningTool extends Tool {
     // The hover tags and ghost go with the click (task #8); the next pointer move shows them again.
     this.clearHover();
     if (this.onRoof && this.roofWin.click(ev, parseFloat(this.width))) return;
-    const h = this.onRoof ? null : wallHit(this.ed, ev, this.walls);
+    if (this.piece && this.pieces.click(ev, this.piece)) return;
+    const h = this.onRoof || this.piece ? null : wallHit(this.ed, ev, this.walls);
     if (!h) return this.ed.select(this.ed.pickSelection(ev));
     const raw = this.ed.doc!.get(this.ed.doc!.pathOf(h.wall.src)) as any;
     const j = openingAt(raw, h.t);

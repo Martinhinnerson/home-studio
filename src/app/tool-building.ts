@@ -1,6 +1,7 @@
 // The Site level's Building tool (#602): draw a box, or place a building from a template or from another house file.
 // The outline follows the pointer; a click puts it there, on the ground, as one undo step. The new building is then
 // chosen, so it can be moved, turned, copied or deleted right away (site-building.ts). Logic in building-add-logic.ts.
+// #797: or a carport, a flat roof on posts (canopy.add), centred where it is clicked and selected afterwards.
 import * as THREE from 'three';
 import { fieldLength, fieldUnit, pairText, showLength } from '../core/display-units.ts';
 import { mainFloors } from '../core/outbuild.ts';
@@ -16,8 +17,11 @@ import { siteBuildings } from './site-building.ts';
 import { templateSay } from './template-say.ts';
 import { r3, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
+import { carportCommand, carportRect, freeRoofName, PIECE_SIZE } from './piece-logic.ts';
+import { piecePick, rectRing, selectChange } from './tool-pieces.ts';
+import { docHouse } from './tool-roof.ts';
 
-type Mode = 'draw' | 'template' | 'file';
+type Mode = 'draw' | 'template' | 'file' | 'carport';
 /** The template questions the bar has room for; the rest keep the template's own answers. */
 const ASKED = ['width', 'depth', 'storeys'];
 
@@ -35,12 +39,14 @@ export class BuildingTool extends Tool {
   private dragged = false;
   private at: P | null = null;
   private live = false;                     // this tool is the chosen one
+  private along: 'x' | 'y' = 'y';           // a carport's long side
 
   constructor(ed: Editor, private readonly setTool: (name: string) => void) { super(ed); }
 
   get hint(): string {
     if (this.mode === 'draw') return t('Drag a rectangle where the building goes, or click two corners.');
     if (this.mode === 'file' && !this.file) return t('Choose another house file. Its house can be placed on this plot.');
+    if (this.mode === 'carport') return t('Click where the middle of the carport goes. It stands on posts on the ground there; change its size, height and material in Properties.');
     return t('Click where the middle of the building goes. It stands on the ground there.');
   }
   get guidance() {
@@ -54,9 +60,17 @@ export class BuildingTool extends Tool {
   options(el: HTMLElement): void {
     this.bar = el;
     const bar = optionBar(el);
+    if (piecePick.want === 'carport') { this.mode = 'carport'; piecePick.want = null; }
     bar.chips({ id: 'building-from', label: t('Start from'), value: this.mode, options: [
-      { value: 'draw', label: t('Draw a box') }, { value: 'template', label: t('Template') }, { value: 'file', label: t('House file') }],
+      { value: 'draw', label: t('Draw a box') }, { value: 'template', label: t('Template') }, { value: 'file', label: t('House file') },
+      { value: 'carport', label: t('Carport'), title: t('A roof on posts over a parking place') }],
     onPick: (v) => { this.mode = v as Mode; this.reset(); this.options(el); } });
+    if (this.mode === 'carport') {
+      bar.chips({ id: 'carport-along', label: t('Long side'), value: this.along, options: [{ value: 'x', label: t('along x') }, { value: 'y', label: t('along y') }],
+        onPick: (v) => { this.along = v as 'x' | 'y'; this.ghost(); } });
+      bar.hint(this.hint);
+      return void this.ghost();
+    }
     if (this.mode === 'template') {
       bar.select({ id: 'building-template', label: t('Template'), value: this.template, options: buildingTemplates().map((x) => [x.id, TEMPLATE_TEXT[x.id]?.[0] ?? x.name]),
         onChange: (v) => { this.template = v; this.options(el); } });
@@ -149,6 +163,10 @@ export class BuildingTool extends Tool {
       const r = boxOf(this.from, at);
       this.ov.set('building-ghost', this.lines([[[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]]]));
       this.ov.tag('building-size', pairText(r[2] - r[0], r[3] - r[1]), [r[2], r[3], this.ed.house.site.grade + 0.12], 'dim');
+    } else if (this.mode === 'carport') {
+      const r = carportRect(at, this.along), z = this.ed.house.site.grade + 0.12;
+      this.ov.set('building-ghost', this.lines([rectRing(r, z).map(([x, y]) => [x, y] as P)]));
+      this.ov.tag('building-size', pairText(PIECE_SIZE.carport.width, PIECE_SIZE.carport.length), [r[2], r[3], z], 'dim');
     } else if (s && this.mode !== 'draw') {
       this.ov.set('building-ghost', this.lines(placed(s, at, this.rot)));
       this.ov.tag('building-size', pairText(s.size[0], s.size[1]), [at[0], at[1], this.ed.house.site.grade + 0.12], 'dim');
@@ -182,6 +200,7 @@ export class BuildingTool extends Tool {
     if (!this.ready()) return;
     const p = this.point(ev), s = this.source();
     if (!p || this.mode === 'draw') return;
+    if (this.mode === 'carport') return this.carport(p);
     if (!s || !this.shape) return void this.ov.note(this.hint, 'info', 4000);
     this.write(importCommand(this.naming(), s, p, this.rot));
   }
@@ -190,6 +209,16 @@ export class BuildingTool extends Tool {
     if (mainFloors(this.ed.house?.floors ?? []).some((f) => f.walls.length)) return true;
     this.ov.note(t('Draw the house first, on its ground floor. Then other buildings can stand beside it.'), 'info', 6000);
     return false;
+  }
+  /** A carport centred on p: one undo step, then selected with the Select tool. */
+  private carport(p: P): void {
+    const h = docHouse(this.ed), cmd = h && carportCommand(h, p, freeRoofName(h, t('Carport')), this.along);
+    if (!cmd) return;
+    const done = this.commit([cmd]);
+    if (!done) return;
+    this.setTool('select');
+    selectChange(this.ed, done);
+    this.ed.toast(t('{name} added', { name: String((cmd as unknown as Record<string, unknown>).name) }));
   }
   private naming(): string { return freeName(this.ed.raw ?? { floors: [] }, this.title || this.suggested()); }
 

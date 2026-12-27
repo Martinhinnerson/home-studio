@@ -29,6 +29,8 @@ export const HOMES = {
   studies: msg('Studies'),
   film: msg('Saved views'),
   devices: msg('Devices tool'),
+  openings: msg('Doors & windows tool'),
+  building: msg('Building tool'),
   menu: msg('Right-click menu'),
   many: msg('Selection menu'),
   arrange: msg('Arrange'),
@@ -51,6 +53,7 @@ export type Home = keyof typeof HOMES;
 /** By command id, or by the part before its ':' (the whole id wins). */
 const PLACES: Record<string, [Kind, Home]> = {
   tool: ['draw', 'tools'], 'tool:railings': ['draw', 'tools'], 'place-devices': ['draw', 'devices'],
+  'piece:balcony': ['draw', 'openings'], 'piece:porch': ['draw', 'openings'], 'piece:carport': ['draw', 'building'],
   view: ['go', 'views'], split: ['go', 'views'], render: ['go', 'views'], floor: ['go', 'floors'], roof: ['go', 'floors'], site: ['go', 'floors'],
   fit: ['go', 'display'], 'fit-house': ['go', 'display'], 'zoom-in': ['go', 'display'], 'zoom-out': ['go', 'display'], walk: ['go', 'display'],
   'camera-back': ['go', 'display'], 'camera-forward': ['go', 'display'], 'look-back': ['go', 'panel'], 'look-forward': ['go', 'panel'],

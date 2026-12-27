@@ -54,8 +54,9 @@ function check(f: Record<string, unknown>, raw: any): void {
   if (f.name != null && (typeof f.name !== 'string' || !f.name.trim())) bad('name', 'name must be a non-empty string');
 }
 
-/** The rect and `against` of a balcony hung on an outer wall: out of the wall's outside face, `offset` from its start, `width` along it. */
-function hang(h: House, fi: number, wi: number, offset: number, width: number | undefined, depth: number, side?: string): { rect: Rect; against: string } {
+/** The rect and `against` of a balcony hung on an outer wall: out of the wall's outside face, `offset` from its start, `width` along it.
+ *  The editor's porch roof (#797) hangs the same way. */
+export function hangOnWall(h: House, fi: number, wi: number, offset: number, width: number | undefined, depth: number, side?: string): { rect: Rect; against: string } {
   const fl = h.floors[fi], w = fl.walls[wi], [x0, y0, x1, y1] = w.rect;
   if (!w.outer) throw new OpError(`${fl.id}.walls[${wi}] is not an outer wall: a balcony hangs on an outer wall`, 'wall');
   const box = outerBox(fl) ?? [x0, y0, x1, y1];
@@ -92,7 +93,7 @@ export function balconyCommand(doc: HouseDocument, c: BalconyCommand, aliases: A
       if (t.fi !== fi) throw new OpError(`that wall is on floor ${raw.floors[t.fi].id}, not ${c.floor}`, 'wall');
       const depth = c.depth === undefined ? 1.2 : len(c.depth, 'depth');
       if (!(depth > 0.2)) throw new OpError('depth must be more than 0.2 m', 'depth');
-      const h = hang(house(doc), fi, t.wi, c.offset === undefined ? 0 : len(c.offset, 'offset'), c.width === undefined ? undefined : len(c.width, 'width'), depth, c.side as string | undefined);
+      const h = hangOnWall(house(doc), fi, t.wi, c.offset === undefined ? 0 : len(c.offset, 'offset'), c.width === undefined ? undefined : len(c.width, 'width'), depth, c.side as string | undefined);
       e.rect = h.rect; e.against = h.against;
     } else {
       if (given.rect === undefined || given.against === undefined) throw new OpError('give wall (with offset, width, depth), or rect and against', 'wall');
