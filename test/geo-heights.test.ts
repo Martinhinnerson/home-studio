@@ -214,7 +214,7 @@ describe('cli against fake services', () => {
   test('the operation it says is the same as --write: replayed on the house as it was, the same file', async () => {
     account(true);
     const { dir, f } = house(), before = readFileSync(f, 'utf8');
-    for (const flags of [[], ['--datum', '20.3'], ['--zero', '20.3']]) {
+    for (const flags of [[], ['--datum', '20.3'], ['--exclude', '[[-8,-8],[6,-8],[6,-4],[-8,-4]]', '--zero', '20.3']]) {
       writeFileSync(f, before);
       const w = await geo([f, 'fetch-heights', '--endpoint', `${base}/stac`, '--radius', '60', ...flags, '--write']);
       expect(w.code).toBe(0);
@@ -224,6 +224,11 @@ describe('cli against fake services', () => {
       const r = await editHouse({ file: join(dir, 'again.yaml'), expected: revisionOf(before), write: true, batch: async () => [operation] });
       expect(readFileSync(join(dir, 'again.yaml'), 'utf8')).toBe(written);
       expect(r.changes[0]).toMatchObject({ op: 'terrain.import', garden_height: terrain.datum, lines: terrain.summary.lines, points: terrain.summary.points });
+      // #798: an outline kept out is kept in the house, and the operation says it
+      if (flags.includes('--exclude')) {
+        expect(operation.exclude).toEqual([[[-8, -8], [6, -8], [6, -4], [-8, -4]]]);
+        expect(HouseDocument.parse(written).raw().site.terrain.import).toEqual({ exclude: [[[-8, -8], [6, -8], [6, -4], [-8, -4]]] });
+      }
     }
     // the house keeps its zero: the next fetch needs no --datum
     const next = await geo([f, 'fetch-heights', '--endpoint', `${base}/stac`, '--radius', '60', '--replace']);

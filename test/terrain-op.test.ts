@@ -155,6 +155,104 @@ describe('what is there stays', () => {
   }));
 });
 
+describe('where the heights do not go (#798)', () => {
+  type Seg = [[number, number], [number, number]];
+  /** the imported spot heights, and places every 5 cm along the imported lines */
+  const imported = (text: string): [number, number][] => {
+    const t = site(text).terrain, along = (ps: [number, number][], closed: boolean) => (closed ? [...ps, ps[0]!] : ps).flatMap((a, i, all) => {
+      const b = all[i + 1];
+      if (!b) return [a];
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.05));
+      return Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n] as [number, number]);
+    });
+    return [...(t.points ?? []).filter((p: any) => p.source === 'import').map((p: any) => p.at), ...(t.lines ?? []).filter((l: any) => l.source === 'import').flatMap((l: any) => along(l.points, !!l.closed))];
+  };
+  const toSeg = ([[ax, ay], [bx, by]]: Seg, [x, y]: [number, number]) => {
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(x - ax - t * dx, y - ay - t * dy);
+  };
+  const strip: [number, number][] = [[-4.7, 0], [0.125, 0], [0.125, 3.4], [-4.7, 3.4]];
+  /** inside a box, or nearer than m to it */
+  const near = ([x0, y0, x1, y1]: number[], m = 0) => ([x, y]: [number, number]) => Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, y0 - y, y - y1)) < m || (x > x0 && x < x1 && y > y0 && y < y1);
+  const inStrip = (p: [number, number], m = 0) => near([-4.7, 0, 0.125, 3.4], m)(p);
+
+  test('a ramp: nothing within its width and walls plus two grid steps of its centre line', () => folder(async (_, at) => {
+    const ramp = '  ramps:\n    - {name: Drive, points: [[-8, -6], [8, -6]], levels: [0, -1], width: 2.5, walls: {height: 0.3, thickness: 0.2}}\n';
+    const centre: Seg = [[-8, -6], [8, -6]], reach = 1.25 + 0.2 + 2 * 0.5;
+    const without = await edit(at('a.yaml'), house(), [op({ datum: 21, interval: 0.1 })]);
+    expect(imported(without.text).some((p) => toSeg(centre, p) < reach)).toBe(true);     // on the slope, lines cross where the ramp goes
+    const r = await edit(at('b.yaml'), house({ site: ramp }), [op({ datum: 21, interval: 0.1 })]);
+    expect(r.error).toBe('');
+    expect(imported(r.text).length).toBeGreaterThan(0);
+    expect(Math.min(...imported(r.text).map((p) => toSeg(centre, p)))).toBeGreaterThanOrEqual(reach - 1e-3);
+  }), 30000);
+
+  test('exclude and keep_clear are honoured and kept; a re-import with replace keeps out too; [] takes them away', () => folder(async (_, at) => {
+    const paving = '  features:\n    - {type: paving, name: Yard, points: [[12, 2], [18, 2], [18, 8], [12, 8]]}\n';
+    const yard = (p: [number, number], m = 0) => near([12, 2, 18, 8], m)(p);
+    const plain = await edit(at('a.yaml'), house({ site: paving }), [op({ datum: 21, interval: 0.1 })]);
+    expect(imported(plain.text).some((p) => inStrip(p))).toBe(true);
+    expect(imported(plain.text).some((p) => yard(p))).toBe(true);
+    const r = await edit(at('b.yaml'), house({ site: paving }), [op({ datum: 21, interval: 0.1, exclude: [strip], keep_clear: ['Yard'] })]);
+    expect(r.error).toBe('');
+    expect(site(r.text).terrain.import).toEqual({ exclude: [strip], keep_clear: ['Yard'] });
+    expect(imported(r.text).some((p) => inStrip(p, 1 - 1e-3) || yard(p, 1 - 1e-3))).toBe(false);
+    // the next file, without saying so again
+    const again = await edit(at('b.yaml'), r.text, [op({ replace: true, interval: 0.2 })]);
+    expect(again.error).toBe('');
+    expect(site(again.text).terrain.import).toEqual({ exclude: [strip], keep_clear: ['Yard'] });
+    expect(imported(again.text).length).toBeGreaterThan(0);
+    expect(imported(again.text).some((p) => inStrip(p, 1 - 1e-3) || yard(p, 1 - 1e-3))).toBe(false);
+    // one outline alone is a list of one; [] takes them away and the heights come back
+    const one = await edit(at('c.yaml'), house({ site: paving }), [op({ datum: 21, interval: 0.1, exclude: strip })]);
+    expect(site(one.text).terrain.import).toEqual({ exclude: [strip] });
+    const gone = await edit(at('b.yaml'), again.text, [op({ replace: true, interval: 0.1, exclude: [], keep_clear: [] })]);
+    expect(site(gone.text).terrain.import).toBeUndefined();
+    expect(imported(gone.text).some((p) => inStrip(p))).toBe(true);
+    // the command gives the same bytes
+    const cmd = await command(at('d.yaml'), house({ site: paving }), [at('heights.asc'), '--zero', '21', '--interval', '0.1', '--exclude', JSON.stringify(strip), '--keep-clear', 'Yard', '--write']);
+    expect(cmd.error).toBe('');
+    expect(cmd.text).toBe(r.text);
+  }), 30000);
+
+  test('the stripped case: two flat pads and an excluded strip between them, no low lines come back', () => folder(async (_, at) => {
+    const pads = '  terrain:\n    lines:\n'
+      + '      - {name: Grus vid nedfarten plan, points: [[-4.7, 0], [-2.5, 0], [-2.5, 3.4], [-4.7, 3.4]], h: 0, closed: true, flat: true}\n'
+      + '      - {name: Marken vid husets v\u00e4stra fot, points: [[-2, 0], [0.125, 0], [0.125, 3.4], [-2, 3.4]], h: 0, closed: true, flat: true}\n';
+    const r = await edit(at('a.yaml'), house({ site: pads }), [op({ datum: 21, interval: 0.1, exclude: [strip] })]);
+    expect(r.error).toBe('');
+    expect(site(r.text).terrain.lines.filter((l: any) => l.flat)).toHaveLength(2);
+    expect(imported(r.text).some((p) => inStrip(p, 1 - 1e-3))).toBe(false);
+  }), 30000);
+
+  test('by hand (origin) honours exclude too, and refusals name the field', () => folder(async (_, at) => {
+    const more = { file: 'contours.geojson', origin: [100, 200], rotate: 90 };
+    const plain = await edit(at('a.yaml'), house(), [op(more)]);
+    expect(imported(plain.text).some(near([-4, 3, 6, 7]))).toBe(true);
+    const r = await edit(at('b.yaml'), house(), [op({ ...more, exclude: [[[-4, 3], [6, 3], [6, 7], [-4, 7]]] })]);
+    expect(r.error).toBe('');
+    const pts = imported(r.text);
+    expect(pts.some(near([-4, 3, 6, 7], 1 - 1e-3))).toBe(false);
+    expect(site(r.text).terrain.lines.filter((l: any) => l.source === 'import').map((l: any) => l.points)).toEqual([[[-10, 5], [-5, 5]], [[7, 5], [20, 5]]]);   // on either side
+    expect((await edit(at('c.yaml'), house(), [op({ datum: 21, exclude: [[0, 0], [1, 1]] })])).error).toContain('exclude is a list of outlines');
+    expect((await edit(at('c.yaml'), house(), [op({ datum: 21, keep_clear: ['Nowhere'] })])).error).toContain('no garden feature is named "Nowhere"');
+  }), 30000);
+
+  test('site.terrain.import is checked when the house is read', () => {
+    const bad = (t: string) => () => loadHouse(house({ site: `  terrain:\n    import: ${t}\n` }));
+    expect(bad('{exclude: [[[0, 0], [1, 1], [2, 0]]], keep_clear: [Yard]}')).not.toThrow();
+    expect(bad('{other: 1}')).toThrow(/site\.terrain\.import.*'other' is not/);
+    expect(bad('{exclude: [[[0, 0], [1, 1]]]}')).toThrow(/site\.terrain\.import\.exclude\[0\]/);
+    expect(bad('{keep_clear: [1]}')).toThrow(/site\.terrain\.import\.keep_clear/);
+  });
+
+  test('a house without them reads and writes as before', () => folder(async (_, at) => {
+    const r = await edit(at('a.yaml'), house(), [op({ datum: 21 })]);
+    expect(site(r.text).terrain.import).toBeUndefined();
+    expect(r.text).not.toContain('import:');
+  }));
+});
+
 describe('the height above the sea', () => {
   test('is asked for when nothing says it; giving both that disagree is an error', () => folder(async (_, at) => {
     expect((await edit(at('h.yaml'), house(), [op()])).error).toContain('give garden_height');

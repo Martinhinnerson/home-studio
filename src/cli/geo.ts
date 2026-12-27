@@ -4,6 +4,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { keptOutArgs } from './terrain-import.ts';
 import { HouseDocument } from '../core/document.ts';
 import { normalize } from '../core/normalize.ts';
 import type { P2 } from '../core/spec.ts';
@@ -28,7 +29,7 @@ home-studio geo <house.yaml> from-registration [--crs EPSG:3006] [--anchor x,y] 
 home-studio geo <house.yaml> fit --building <osm way id | lat,lon> [--direction N] [--endpoint URL] [--write]
 home-studio geo <house.yaml> fetch-context [--source osm|lantmateriet] [--radius 150] [--out file.geojson] [--endpoint URL] [--write]
 home-studio geo <house.yaml> fetch-boundary [--collection ID] [--endpoint URL] [--default-setback M] [--replace] [--write]
-home-studio geo <house.yaml> fetch-heights [--source lantmateriet|copernicus] [--radius 100] [--out file.tif] [--datum H | --zero H] [--endpoint URL] [--replace] [--write]
+home-studio geo <house.yaml> fetch-heights [--source lantmateriet|copernicus] [--radius 100] [--out file.tif] [--datum H | --zero H] [--exclude '[[x,y],...]'] [--keep-clear NAME] [--endpoint URL] [--replace] [--write]
 Where the house is on the earth: site.geo {lat, lon, north_deg, anchor}. lat/lon (WGS84 degrees) is where the model point
   anchor (default 0,0) stands; north_deg is the compass bearing of the model's +y axis (0: +y is north).
 show prints the placement, the plot's corners as lat/lon and a map link.
@@ -63,6 +64,8 @@ fetch-heights fetches the ground's heights round the plot (--radius metres from 
   heights; --replace takes an earlier file's away). --datum H is the height above the sea of the GARDEN'S level
   (site.grade), --zero H that of the house's zero (z = 0); either is kept in site.datum unless the survey points have a
   height (they win). Without them, survey heights or site.datum, the ground at the house is put at the garden's level.
+  --exclude and --keep-clear keep the heights out of an outline or a garden feature, as in terrain import (kept in
+  site.terrain.import, which a later fetch keeps honouring).
   The output's "operation" is the same as a command of an edit batch (terrain.import).
 set, from-registration, fit, fetch-context, fetch-boundary and fetch-heights change the house only with --write.`;
 
@@ -89,7 +92,8 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
       lat: { type: 'string' }, lon: { type: 'string' }, north: { type: 'string' }, anchor: { type: 'string' }, crs: { type: 'string' },
       radius: { type: 'string' }, out: { type: 'string' }, endpoint: { type: 'string' }, write: { type: 'boolean' },
       building: { type: 'string' }, direction: { type: 'string' },
-      source: { type: 'string' }, datum: { type: 'string' }, zero: { type: 'string' }, collection: { type: 'string' }, 'default-setback': { type: 'string' }, replace: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      source: { type: 'string' }, datum: { type: 'string' }, zero: { type: 'string' }, collection: { type: 'string' }, 'default-setback': { type: 'string' }, replace: { type: 'boolean' },
+      exclude: { type: 'string', multiple: true }, 'keep-clear': { type: 'string', multiple: true }, help: { type: 'boolean', short: 'h' },
     } });
     if (values.help || positionals.length < 2) { console.log(HELP); return values.help ? 0 : 1; }
     const [housePath, sub] = positionals;
@@ -234,7 +238,7 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
     } else if (sub === 'fetch-heights') {
       // writes the house itself (commitHouse) when --write
       const r = await fetchHeights(housePath, { source: values.source, radius: number(values.radius, '--radius'), out: values.out, endpoint: values.endpoint,
-        write: values.write, replace: values.replace, datum: number(values.datum, '--datum'), zero: number(values.zero, '--zero') }, deps);
+        write: values.write, replace: values.replace, datum: number(values.datum, '--datum'), zero: number(values.zero, '--zero'), ...keptOutArgs(values.exclude, values['keep-clear']) }, deps);
       console.log(JSON.stringify(r));
       return 0;
     } else throw new Error(`unknown geo command "${sub}" (show, set, from-registration, fit, fetch-context, fetch-boundary, fetch-heights)`);

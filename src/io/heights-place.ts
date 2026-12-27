@@ -308,9 +308,10 @@ export function planHeights(cut: HeightCut, house: House, raw: any, o: PlanOptio
   return best;
 }
 
-/** Whether a place is too near something of the ground that stays. */
+/** Whether a place is too near something of the ground that stays: made by hand, flat areas, pools, retaining walls,
+ *  ramps (their width), and where the house keeps heights from a file out (site.terrain.import, #798). */
 function staying(house: House, raw: any, removeHand: boolean, reach: number): (p: P2) => boolean {
-  const t = rawTerrain(raw), points: P2[] = [], segments: [P2, P2][] = [], areas: P2[][] = [];
+  const t = rawTerrain(raw), points: P2[] = [], segments: [P2, P2][] = [], areas: P2[][] = [], out = inKeptOut(keptOut(house), reach);
   const line = (p: P2[], closed: boolean) => p.forEach((a, i) => { const b = p[i + 1] ?? (closed ? p[0]! : null); if (b) segments.push([a, b]); });
   if (!removeHand) {
     if (t.corners) points.push(...cornersOf(house.site.plot));
@@ -323,7 +324,39 @@ function staying(house: House, raw: any, removeHand: boolean, reach: number): (p
   for (const f of house.site.features ?? []) if (f.type === 'pool' && f.points.length > 2) areas.push(f.points.map((p) => [p[0], p[1]] as P2));
   for (const a of areas) line(a, true);
   for (const s of walls(house.site).flat()) segments.push([s.a, s.b]);
-  return (p) => points.some((q) => distance(p, q) < reach) || segments.some(([a, b]) => distPointSeg(p, a, b) < reach) || areas.some((a) => inRing(p, a));
+  return (p) => points.some((q) => distance(p, q) < reach) || segments.some(([a, b]) => distPointSeg(p, a, b) < reach) || areas.some((a) => inRing(p, a)) || out(p);
+}
+
+/** Where heights from a file do not go besides the margin round the ground that stays (#798): the ramps, the outlines
+ *  of site.terrain.import.exclude and the garden features its keep_clear names. Bands: a centre line and half its width. */
+export function keptOut(house: House, o: { ramps?: boolean } = {}): { areas: P2[][]; bands: { points: P2[]; closed: boolean; half: number }[] } {
+  const { site } = house, kept = site.terrain?.import, areas: P2[][] = [...(kept?.exclude ?? [])], bands: { points: P2[]; closed: boolean; half: number }[] = [];
+  if (o.ramps !== false) for (const r of site.ramps ?? []) if (r.points.length > 1) bands.push({ points: r.points, closed: false, half: r.width / 2 + (r.walls ? r.walls.thickness : 0) });
+  for (const name of kept?.keep_clear ?? []) {
+    const f = (site.features ?? []).find((x) => x.uid === name || x.src === name) ?? (site.features ?? []).find((x) => x.name === name);
+    if (!f) throw new Error(`site.terrain.import.keep_clear: no garden feature is named ${JSON.stringify(name)} (site.features: its name or id)`);
+    if (f.shape === 'area') areas.push(f.points.map((p) => [p[0], p[1]] as P2));
+    else bands.push({ points: f.points.map((p) => [p[0], p[1]] as P2), closed: f.closed, half: (f.width ?? 0) / 2 });
+  }
+  return { areas, bands };
+}
+
+/** Whether a place lies in what keptOut gives, or nearer to it than `reach`. */
+export function inKeptOut(out: ReturnType<typeof keptOut>, reach: number): (p: P2) => boolean {
+  const segs: [P2, P2, number][] = [];
+  const line = (p: P2[], closed: boolean, wide: number) => p.forEach((a, i) => { const b = p[i + 1] ?? (closed ? p[0]! : null); if (b) segs.push([a, b, wide]); });
+  for (const a of out.areas) line(a, true, 0);
+  for (const b of out.bands) line(b.points, b.closed, b.half);
+  return (p) => out.areas.some((a) => inRing(p, a)) || segs.some(([a, b, wide]) => distPointSeg(p, a, b) < reach + wide);
+}
+
+/** The parts of a line outside what is blocked, looked at every `every` metres: the line itself when nothing of it is. */
+export function linesOutside(line: P2[], blocked: (p: P2) => boolean, every: number): P2[][] {
+  const dots = along(line, every);
+  if (!dots.some(blocked)) return [line];
+  const runs: P2[][] = [];
+  dots.forEach((p, i) => { if (blocked(p)) return; if (i && !blocked(dots[i - 1]!)) runs[runs.length - 1]!.push(p); else runs.push([p]); });
+  return runs.map((r) => apart(simplify(r, 0.02))).filter((r) => r.length > 1);
 }
 
 /** Places with their heights, found by how near they are. */

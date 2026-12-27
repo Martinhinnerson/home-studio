@@ -535,6 +535,10 @@
          "h": {"type": "array", "items": {"type": "number", "minimum": -20, "maximum": 20}, "description": "offsets in metres, one every cell eastwards"}
         }
        }}
+      }},
+      "import": {"type": ["object", "null"], "description": "where heights from a file (terrain import, terrain.import, geo fetch-heights) do not go, besides two grid steps round what stays", "additionalProperties": false, "properties": {
+       "exclude": {"type": ["array", "null"], "description": "outlines on the plan", "items": {"type": "array", "minItems": 3, "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}}},
+       "keep_clear": {"type": ["array", "null"], "description": "garden features (site.features), by name or id: their area, or their line and width", "items": {"type": "string"}}
       }}
      }
     },

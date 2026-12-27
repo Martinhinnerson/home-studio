@@ -15,7 +15,8 @@ export function terrainImport(doc: HouseDocument, c: Record<string, unknown>, fi
   const num = (k: string) => (c[k] === undefined ? undefined : len(c[k], k, true));
   const text = (k: string) => (c[k] === undefined ? undefined : typeof c[k] === 'string' ? c[k] as string : fail(`${k} is a text`, k));
   if (c.replace !== undefined && typeof c.replace !== 'boolean') fail('replace is true or false', 'replace');
-  const settings: HeightSettings = { zero: num('datum'), garden: num('garden_height'), interval: num('interval'), replace: c.replace as boolean | undefined, who: 'op' };
+  const settings: HeightSettings = { zero: num('datum'), garden: num('garden_height'), interval: num('interval'), replace: c.replace as boolean | undefined, who: 'op',
+    exclude: c.exclude === undefined ? undefined : outlines(c.exclude, len), keepClear: c.keep_clear === undefined ? undefined : names(c.keep_clear) };
   if (c.guess !== undefined && typeof c.guess !== 'boolean') fail('guess is true or false', 'guess');
   if (c.by !== undefined && c.by !== 'geo') fail('by is "geo" (place the file by site.geo); leave it out to use the survey points', 'by');
   let origin: [number, number] | undefined;
@@ -37,6 +38,23 @@ export function terrainImport(doc: HouseDocument, c: Record<string, unknown>, fi
   } catch (e) {
     return fail((e as Error).message, 'file');
   }
+}
+
+/** exclude: one outline [[x, y], ...] or a list of them, on the plan. */
+function outlines(v: unknown, len: (v: unknown, field: string, signed?: boolean) => number): [number, number][][] {
+  const bad = () => fail('exclude is a list of outlines, each three or more [x, y] on the plan ([] takes the stored ones away)', 'exclude');
+  if (!Array.isArray(v)) return bad();
+  const one = v.length > 0 && Array.isArray(v[0]) && !Array.isArray(v[0][0]);
+  return (one ? [v] : v).map((o: unknown) => {
+    if (!Array.isArray(o) || o.length < 3) return bad();
+    return o.map((p: unknown) => (Array.isArray(p) && p.length === 2 ? [len(p[0], 'exclude', true), len(p[1], 'exclude', true)] as [number, number] : bad()));
+  });
+}
+/** keep_clear: a garden feature's name or id, or a list of them. */
+function names(v: unknown): string[] {
+  const list = typeof v === 'string' ? [v] : v;
+  if (!Array.isArray(list) || !list.every((n) => typeof n === 'string' && n.trim())) return fail('keep_clear is a list of garden features (their names or ids; [] takes the stored ones away)', 'keep_clear');
+  return list as string[];
 }
 
 type Result = ReturnType<typeof placeHeights>['result'] | ReturnType<typeof placeHeightsByHand>['result'];

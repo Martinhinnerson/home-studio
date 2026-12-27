@@ -25,7 +25,7 @@ import { commitHouse } from './commit.ts';
 import { importHeights } from './terrain-import.ts';
 
 export interface HeightsDeps { fetch?: typeof fetch; timeoutMs?: number }
-export interface HeightsOptions { source?: string; radius?: number; out?: string; endpoint?: string; write?: boolean; replace?: boolean; datum?: number; zero?: number }
+export interface HeightsOptions { source?: string; radius?: number; out?: string; endpoint?: string; write?: boolean; replace?: boolean; datum?: number; zero?: number; exclude?: [number, number][][]; keepClear?: string[] }
 
 const LATLON = systemOf('EPSG:4326')!, SWEREF = systemOf('EPSG:3006')!;
 /** The most of one file that is downloaded when its server will not send parts of it. */
@@ -158,7 +158,7 @@ export async function fetchHeights(housePath: string, o: HeightsOptions, deps: H
 
   // into site.terrain, by the same op as `terrain import`
   const heights = await readHeights(file, bytes);
-  const { doc, result } = importHeights(text, heights, { reg, garden: o.datum, zero: o.zero, replace: o.replace, write: o.write, guessLevel: true });
+  const { doc, result } = importHeights(text, heights, { reg, garden: o.datum, zero: o.zero, replace: o.replace, write: o.write, guessLevel: true, exclude: o.exclude, keepClear: o.keepClear });
   if (o.write) await commitHouse(housePath, Buffer.from(text), doc.toString());
   const { points: _p, lines: _l, version: _v, dryRun: _d, warnings: more, ...imported } = result as Record<string, unknown>;
   // the same as a command of a batch, for a house that is built again
@@ -166,6 +166,7 @@ export async function fetchHeights(housePath: string, o: HeightsOptions, deps: H
   const operation = heightsPathProblem(inside) ? undefined : {
     op: 'terrain.import', file: inside, ...(ownSystem ? {} : { by: 'geo' }),
     ...(o.zero !== undefined ? { datum: o.zero } : o.datum !== undefined ? { garden_height: o.datum } : (result as any).datumGuessed ? { guess: true } : {}), ...(o.replace ? { replace: true } : {}),
+    ...(o.exclude ? { exclude: o.exclude } : {}), ...(o.keepClear ? { keep_clear: o.keepClear } : {}),
   };
   return {
     version: 1, command: 'geo fetch-heights', sent, dryRun: !o.write, source,

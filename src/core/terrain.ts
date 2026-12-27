@@ -1,6 +1,6 @@
 // site.terrain (#151, docs/terrain-plan.md): reads and checks the terrain's controls (plot corners, spot heights,
 // contour lines and flat pads). Heights are above site.grade. src/geom/terrain.ts solves the surface from them.
-import type { P2, Rect, Terrain, TerrainLine, TerrainPoint, TerrainSculpt } from './spec.ts';
+import type { P2, Rect, Terrain, TerrainImport, TerrainLine, TerrainPoint, TerrainSculpt } from './spec.ts';
 import { slug } from './normalize.ts';
 import { selfCrossing } from '../geom/opening-shapes.ts';
 
@@ -8,7 +8,9 @@ type Fail = (message: string) => never;
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-export const TERRAIN_KEYS = ['corners', 'points', 'lines', 'step', 'tension', 'sculpt'];
+export const TERRAIN_KEYS = ['corners', 'points', 'lines', 'step', 'tension', 'sculpt', 'import'];
+/** site.terrain.import (#798): where heights from a file must not come. */
+export const TERRAIN_IMPORT_KEYS = ['exclude', 'keep_clear'];
 export const TERRAIN_SCULPT_KEYS = ['cell', 'rows'];
 export const TERRAIN_SCULPT_ROW_KEYS = ['y', 'x', 'h'];
 export const TERRAIN_POINT_KEYS = ['name', 'id', 'at', 'h', 'source'];
@@ -181,8 +183,32 @@ export function terrain(v: unknown, plot: Rect, fail: Fail, warn: (m: string) =>
       warn(`${lines[a].src} (${lines[a].name}, ${lines[a].h} m) and ${lines[b].src} (${lines[b].name}, ${lines[b].h} m) cross at different heights; the ground steps there`);
     }
   }
-  const sculpt = sculptOf(t.sculpt, plot, fail);
-  return { corners, points, lines, step, tension, ...(sculpt ? { sculpt } : {}) };
+  const sculpt = sculptOf(t.sculpt, plot, fail), kept = importOf(t.import, fail);
+  return { corners, points, lines, step, tension, ...(sculpt ? { sculpt } : {}), ...(kept ? { import: kept } : {}) };
+}
+
+/** site.terrain.import (#798), normalized (null: none). The names in keep_clear are looked up when a file comes in. */
+export function importOf(v: unknown, fail: Fail): TerrainImport | null {
+  if (v === undefined || v === null) return null;
+  if (!isObj(v)) fail('site.terrain.import: a mapping {exclude, keep_clear}');
+  const s = v as Record<string, any>;
+  for (const k of Object.keys(s)) if (!TERRAIN_IMPORT_KEYS.includes(k)) fail(`site.terrain.import: '${k}' is not a key of it (${TERRAIN_IMPORT_KEYS.join(', ')})`);
+  if (s.exclude !== undefined && s.exclude !== null && !Array.isArray(s.exclude)) fail('site.terrain.import.exclude: a list of outlines, each three or more [x, y]');
+  const exclude = ((s.exclude ?? []) as unknown[]).map((o, i) => {
+    const f = `site.terrain.import.exclude[${i}]`;
+    if (!Array.isArray(o) || o.length < 3) fail(`${f}: an outline of three or more [x, y]`);
+    const ps = (o as unknown[]).map((p, k) => {
+      if (!Array.isArray(p) || p.length !== 2 || !p.every(isNum)) fail(`${f}[${k}]: [x, y] in metres`);
+      return [Number((p as number[])[0]), Number((p as number[])[1])] as P2;
+    });
+    if (selfCrossing(ps)) fail(`${f}: an outline must not cross itself`);
+    return ps;
+  });
+  if (s.keep_clear !== undefined && s.keep_clear !== null && !(Array.isArray(s.keep_clear) && s.keep_clear.every((n: unknown) => typeof n === 'string' && n.trim()))) {
+    fail('site.terrain.import.keep_clear: a list of garden features (their names or ids)');
+  }
+  const keep = ((s.keep_clear ?? []) as string[]).map((n) => n.trim());
+  return exclude.length || keep.length ? { exclude, keep_clear: keep } : null;
 }
 
 /** site.terrain.sculpt, normalized (null: none). */

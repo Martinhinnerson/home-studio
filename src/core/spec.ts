@@ -555,6 +555,14 @@ export interface Terrain {
   step: number;            // grid spacing in metres (0.5)
   tension: number;         // 0 smoothest (may overshoot) .. 1 tight (no overshoot); 0.35
   sculpt?: TerrainSculpt;  // the brushes' height offsets (#246); absent: none
+  import?: TerrainImport;  // where heights from a file must not come (#798); absent: anywhere but near what stays
+}
+
+/** Where `terrain import` and terrain.import put no heights (site.terrain.import, #798), besides the margin round what
+ *  stays (controls made by hand, pads, pools, retaining walls, ramps). */
+export interface TerrainImport {
+  exclude: P2[][];         // outlines on the plan
+  keep_clear: string[];    // garden features (site.features) by name or id: their area, or their line and width
 }
 
 /** What the sculpting brushes add to the surface the controls make (#246): a grid of height offsets, `cell`

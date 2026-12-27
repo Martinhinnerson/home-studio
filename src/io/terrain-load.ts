@@ -8,10 +8,11 @@ import type { HouseDocument } from '../core/document.ts';
 import { normalize } from '../core/normalize.ts';
 import { modelToLatLon, type SiteGeo } from '../core/geo.ts';
 import { terrainCommand, type TerrainCommand } from '../core/ops/terrain.ts';
+import { importOf, TERRAIN_DEFAULTS } from '../core/terrain.ts';
 import type { House, P2, Rect } from '../core/spec.ts';
 import { converter, systemId, systemName, systemOf, type System } from './crs.ts';
 import { summaryOf, type HeightFile } from './heights-file.ts';
-import { clip, clippedLines, cutHeights, groundNow, groundRound, heightsHint, heightsProblem, houseZero, placeOf, planHeights, roundIn, unitsOfFile, writeHeights } from './heights-place.ts';
+import { clip, clippedLines, cutHeights, groundNow, inKeptOut, keptOut, linesOutside, groundRound, heightsHint, heightsProblem, houseZero, placeOf, planHeights, roundIn, unitsOfFile, writeHeights } from './heights-place.ts';
 import { boundsOf, conversion, fromSpec, isUnits, MAX_RESIDUAL, register, residualsOf, type Registration, type Units } from './registration.ts';
 import { gridFeatures, type SurveyFeature, type SurveyGrid } from './terrain-grid.ts';
 
@@ -21,8 +22,8 @@ const metres = (v: number) => `${v.toFixed(2)} m`;
 /** How the caller names its settings in a refusal: the commands' flags, or the op's fields. */
 type Speaker = 'command' | 'op';
 const names = (who: Speaker) => who === 'command'
-  ? { zero: '--zero H', garden: '--datum H', replace: '--replace', origin: '--origin E,N', crs: '--crs', units: '--units' }
-  : { zero: 'datum', garden: 'garden_height', replace: 'replace: true', origin: 'origin: [E, N]', crs: 'crs', units: 'units' };
+  ? { zero: '--zero H', garden: '--datum H', replace: '--replace', origin: '--origin E,N', crs: '--crs', units: '--units', exclude: '--exclude', keepClear: '--keep-clear' }
+  : { zero: 'datum', garden: 'garden_height', replace: 'replace: true', origin: 'origin: [E, N]', crs: 'crs', units: 'units', exclude: 'exclude', keepClear: 'keep_clear' };
 
 export interface HeightSettings {
   /** the height above the sea of the house's zero (z = 0) */
@@ -32,6 +33,32 @@ export interface HeightSettings {
   interval?: number;
   replace?: boolean;
   who?: Speaker;
+  /** outlines on the plan where no heights from the file go (#798); kept in site.terrain.import.exclude, [] removes them */
+  exclude?: P2[][];
+  /** garden features (names or ids) the heights keep clear of; kept in site.terrain.import.keep_clear, [] removes them */
+  keepClear?: string[];
+}
+
+/** Keeps where the heights must not come (site.terrain.import, #798), so that the next file keeps out of it too. */
+function keepOut(doc: HouseDocument, o: HeightSettings): void {
+  if (o.exclude === undefined && o.keepClear === undefined) return;
+  const n = names(o.who ?? 'command'), raw = doc.raw(), had = raw?.site?.terrain?.import;
+  const next: Record<string, unknown> = had && typeof had === 'object' && !Array.isArray(had) ? { ...had } : {};
+  if (o.exclude !== undefined) {
+    if (!Array.isArray(o.exclude) || !o.exclude.every((a) => Array.isArray(a) && a.length >= 3 && a.every((p) => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === 'number' && Number.isFinite(v))))) {
+      throw new Error(`${n.exclude}: a list of outlines, each three or more [x, y] on the plan`);
+    }
+    if (o.exclude.length) next.exclude = o.exclude.map((a) => a.map(([x, y]) => [r3(x), r3(y)])); else delete next.exclude;
+  }
+  if (o.keepClear !== undefined) {
+    if (!Array.isArray(o.keepClear) || !o.keepClear.every((k) => typeof k === 'string' && k.trim())) throw new Error(`${n.keepClear}: a list of garden features, by name or id`);
+    if (o.keepClear.length) next.keep_clear = o.keepClear.map((k) => k.trim()); else delete next.keep_clear;
+  }
+  try { importOf(next, (m) => { throw new Error(m); }); } catch (e) { throw new Error((e as Error).message.replace('site.terrain.import.exclude', n.exclude).replace('site.terrain.import.keep_clear', n.keepClear)); }
+  const t = raw?.site?.terrain;
+  if (!Object.keys(next).length) { if (had !== undefined) doc.remove(['site', 'terrain', 'import']); return; }
+  if (t === undefined || t === null) doc.set(['site', 'terrain'], {});
+  doc.set(['site', 'terrain', 'import'], next);
 }
 
 /** The garden's level as given, and what to say when the two ways of giving it disagree. */
@@ -82,6 +109,7 @@ export function placeHeights(doc: HouseDocument, file: HeightFile, o: PlaceOptio
   if (o.crs !== undefined && !crs) throw new Error(`unknown ${n.crs} ${o.crs} (EPSG:3006 to 3018, sweref99tm, sweref991800, utm28n to utm38n, EPSG:4326)`);
   const interval = o.interval;
   if (interval !== undefined && !(interval >= 0.001)) throw new Error('interval must be at least 0.001 m');
+  keepOut(doc, o);
   const before = doc.raw(), house = normalize(before);
   const { site } = house;
   const summary = summaryOf(file);
@@ -184,7 +212,10 @@ export function placeHeightsByHand(doc: HouseDocument, file: HandFile, o: HandOp
     const dx = e - east, dy = northing - north;
     return [finite(c * dx + s * dy, 'local x'), finite(c * dy - s * dx, 'local y')];
   };
-  const raw = doc.raw(), { site } = normalize(raw), { plot } = site;
+  keepOut(doc, o);
+  const raw = doc.raw(), house = normalize(raw), { site } = house, { plot } = site;
+  // where the house keeps heights from a file out (#798), with the margin the other import has
+  const blocked = inKeptOut(keptOut(house, { ramps: false }), 2 * (site.terrain?.step ?? TERRAIN_DEFAULTS.step));
   // a height given now, else the one the house itself says (site.datum): old houses have neither
   const known = site.datum === undefined ? null : houseZero(site);
   const asked = given(o, site.grade);
@@ -206,9 +237,9 @@ export function placeHeightsByHand(doc: HouseDocument, file: HandFile, o: HandOp
     const h = height - datum;
     if (points.length === 1) {
       const at = points[0]!;
-      if (clip(at, at, plot)) { additions.push({ op: 'terrain.point.add', at: roundIn(at, plot), h, source: 'import' }); took(height); }
+      if (clip(at, at, plot) && !blocked(at)) { additions.push({ op: 'terrain.point.add', at: roundIn(at, plot), h, source: 'import' }); took(height); }
     } else {
-      for (const line of clippedLines(points, plot)) {
+      for (const line of clippedLines(points, plot).flatMap((l) => linesOutside(l, blocked, (site.terrain?.step ?? TERRAIN_DEFAULTS.step) / 2))) {
         vertexCount += line.length;
         if (vertexCount > 4096) throw new Error('import exceeds the 4096 contour vertex limit');
         const closed = distance(line[0]!, line[line.length - 1]!) === 0;
