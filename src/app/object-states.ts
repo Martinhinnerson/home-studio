@@ -144,6 +144,21 @@ export class ObjectStates {
     this.isolated = true;
     this.refresh(raw);
   }
+  /** Hide things by their place in the file (a level, a room with what is in it, a part: #843). Doors and windows go with
+   *  their wall. Returns how many were hidden. */
+  hidePaths(raw: any, paths: Path[]): number {
+    const n = this.hidden;
+    for (const p of paths) if (p[4] !== 'openings') this.hiddenMarks.add(raw, p, '');
+    this.refresh(raw);
+    return this.hidden - n;
+  }
+  /** Show those again, leaving the rest hidden. */
+  showPaths(raw: any, paths: Path[]): void {
+    for (const p of paths) this.hiddenMarks.delete(p);
+    this.refresh(raw);
+  }
+  /** Where each hidden thing is now (not what an isolated room hides): to remember them in this browser (#843). */
+  hiddenPaths(): Path[] { return this.hiddenMarks.present.map(k => k.path); }
   /** One hidden thing again (the search's choice, #331). */
   show(raw: any, path: Path): void { this.hiddenMarks.delete(path); this.refresh(raw); }
   showAll(): void { this.hiddenMarks = new Marks(); this.isolated = false; this.refresh(this.raw); }

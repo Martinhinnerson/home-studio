@@ -2,12 +2,13 @@
 // each, from the search's index (house-search.ts) so there is one list of the house. No DOM:
 // test/navigator-tree.test.ts.
 import type { House } from '../core/spec.ts';
+import type { ResolvedPart } from '../core/house-parts.ts';
 import type { PlanLayer } from './plan-pick.ts';
 import { search, type Entry, type Index } from './house-search.ts';
 import { t } from './i18n.ts';
 
 export interface Node {
-  /** 'level:<floor>', 'loose:<floor>', 'stairs:<floor>', else the entry's id */
+  /** 'level:<floor>', 'loose:<floor>', 'stairs:<floor>', 'parts', 'part:<id>', else the entry's id */
   id: string;
   title: string;
   /** the thing of the house; a level or a group has none */
@@ -22,6 +23,8 @@ export interface Node {
   layer?: PlanLayer;
   /** ObjectStates can hide it on its own: doors, windows and sockets go with their wall, and openings in a floor and plantings are always drawn */
   hideable: boolean;
+  /** a part of the house (#843): its row hides, shows and selects the part's members */
+  part?: ResolvedPart;
 }
 export interface Tree { roots: Node[]; byId: Map<string, Node>; byRef: Map<string, Node> }
 
@@ -86,6 +89,15 @@ export function buildTree(house: House, index: Index): Tree {
   }
   const count = (n: Node): number => (n.count = n.children.reduce((sum, c) => sum + (c.entry && c.entry.group !== 'rooms' ? 1 : 0) + count(c), 0));
   roots.forEach(count);
+  // the parts of the house (#843) on top: one row each; their things stay where they are in the tree
+  if (house.parts?.length) {
+    const top = node('parts', t('Parts'));
+    roots.splice(roots.indexOf(top), 1);
+    roots.unshift(top);
+    for (const p of house.parts) node(`part:${p.id}`, p.name, top).part = p;
+    for (const c of top.children) c.count = c.part!.members.length - c.part!.missing.length;
+    top.count = top.children.length;
+  }
   return { roots, byId, byRef };
 }
 
@@ -100,4 +112,18 @@ export function filterTree(tree: Tree, index: Index, query: string): { keep: Set
     for (let at: Node | undefined = n; at && !keep.has(at); at = at.parent) keep.add(at);
   }
   return { keep, matches };
+}
+
+/** What a row's eye hides (#843), as the refs of the things: the thing itself and, unless `own`, all under it. A room's
+ *  row takes the furniture, devices and lamps the tree lists in it (the same "in the room" rule), never its walls: they
+ *  are shared with the next room. Doors and windows hide with their wall, so they are not listed. */
+export function refsUnder(n: Node, own = false): string[] {
+  const out: string[] = [];
+  const walk = (x: Node) => {
+    if (x.entry?.ref && x.hideable) out.push(x.entry.ref);
+    if (own && x.entry) return;
+    for (const c of x.children) walk(c);
+  };
+  walk(n);
+  return out;
 }

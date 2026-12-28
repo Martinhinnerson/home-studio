@@ -18,6 +18,7 @@ import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
 import { DraftQueue, FilesNotKept, folderWords, save as writeSource, type Home, type Source } from './files.ts';
 import { History } from './history.ts';
 import { DesignLocked, type DesignSession } from './design-session.ts';
+import { SHOWN_MARK } from './shown-mark.ts';
 import { ModelBuilder } from './model.ts';
 import { Overlay } from './overlay.ts';
 import { project, wallUnder, type WallLine } from './snap.ts';
@@ -201,6 +202,7 @@ export class Editor {
     this.early = null;
     this.looking = null;
     if (this.designs) { this.history = this.designs.houseHistory; this.doc = this.designs.house; this.designs = null; }
+    if (this.editing) { this.history = this.editing.houseHistory; this.doc = this.editing.house; this.editing = null; }
     const previous = this.doc?.raw();
     this.doc = doc;
     if (source || !opts.keepHistory) this.source = source;
@@ -313,6 +315,7 @@ export class Editor {
   moveTo(source: Source, written: string, relink: (text: string) => string): void {
     if (!this.doc) return;
     this.leaveDesigns();
+    this.leaveEditing();
     const now = this.doc!.toString(), next = relink(now), original = this.raw;
     this.history.map(relink);
     if (next !== now) this.doc = HouseDocument.parse(next);
@@ -463,6 +466,7 @@ export class Editor {
   takeFromDisk(text: string, disk: string): void {
     const doc = HouseDocument.parse(text), saved = HouseDocument.parse(disk).toString();
     this.leaveDesigns();
+    this.leaveEditing();
     this.stopLooking();                  // before the floor is read: an alternative has floors of its own
     const before = this.doc!.toString(), original = this.raw, floor = this.floorId;
     this.doc = doc;
@@ -501,6 +505,8 @@ export class Editor {
   showAlternative(title: string, text: string): Promise<void> {
     if (!this.doc) throw new Error(t('Open a house first.'));
     const doc = HouseDocument.parse(text), house = doc.house({ dir: '.' });
+    if (this.altDirty) throw new Error(this.unsavedWords());
+    this.leaveEditing();
     this.leaveDesigns();
     this.settleLook();
     this.looking = { title, doc, house, bare: true };
@@ -543,7 +549,7 @@ export class Editor {
    *  Throws, changing nothing, when it cannot be read, a locked object would change or the house is another by now. */
   takeAlternative(text: string, from: string, label: string): void {
     const doc = HouseDocument.parse(text);
-    if (this.designs || this.doc?.toString() !== from) throw new Error(t('The house was changed meanwhile. Look at the alternative once more.'));
+    if (this.designs || this.editing || this.doc?.toString() !== from) throw new Error(t('The house was changed meanwhile. Look at the alternative once more.'));
     this.states.guard(doc.raw());
     this.stopLooking();
     const original = this.raw, floor = this.floorId;
@@ -601,11 +607,12 @@ export class Editor {
   designs: DesignSession | null = null;
 
   /** The house itself: what is saved, published and exported. `doc` while no design is shown. */
-  get fileDoc(): HouseDocument | null { return this.designs?.house ?? this.doc; }
+  get fileDoc(): HouseDocument | null { return this.designs?.house ?? this.editing?.house ?? this.doc; }
 
   /** Show the designs `make` puts on the house; with none that can be shown, back to the house. */
   showDesigns(make: (house: HouseDocument) => DesignSession): DesignSession | null {
     if (!this.doc) return null;
+    if (this.editing) { this.toast(t('Go back to the house first: “{name}” is being edited.', { name: this.editing.title })); return null; }
     this.stopLooking();
     const session = make(this.fileDoc!);
     if (!session.shown.size) { this.leaveDesigns(); return session; }
@@ -633,6 +640,53 @@ export class Editor {
     this.keepFloor(floor);
     this.changed(original);
     this.emit('status');
+  }
+
+  // --- an alternative edited (#842) ----------------------------------------------------------------
+  // As with building designs, `doc` is then the alternative, drawn and edited as usual with an undo history of its own,
+  // marked so that nothing saves it as the house (shown-mark.ts). The house and its undo wait here, and `fileDoc` is the
+  // house: drafts, autosave and `dirty` stay the house's. Saving writes the alternative's file (alternatives-panel.ts).
+  editing: { title: string; house: HouseDocument; houseHistory: History<Change>; saved: string } | null = null;
+
+  /** What the alternative being edited is called; null while the house itself is edited. */
+  get editingAlternative(): string | null { return this.editing?.title ?? null; }
+  /** The alternative being edited has changes that are not in its file. */
+  get altDirty(): boolean { return !!this.editing && !!this.doc && this.doc.toString() !== this.editing.saved; }
+  /** The alternative being edited, as its own house text (without the mark). */
+  get altText(): string | null {
+    if (!this.editing || !this.doc) return null;
+    const s = this.doc.toString();
+    return s.startsWith(SHOWN_MARK) ? s.slice(SHOWN_MARK.length) : s;
+  }
+  unsavedWords(): string { return t('Save or discard the changes to “{name}” first.', { name: this.editing?.title ?? '' }); }
+
+  /** Edit this alternative's house text in place of the house. Throws, changing nothing, when it cannot be read or the
+   *  alternative being edited has unsaved changes. */
+  editAlternative(title: string, text: string): void {
+    if (!this.doc) throw new Error(t('Open a house first.'));
+    if (this.altDirty) throw new Error(this.unsavedWords());
+    const doc = HouseDocument.parse(SHOWN_MARK + text);
+    doc.house({ dir: '.' });
+    this.leaveEditing();
+    this.leaveDesigns();
+    this.stopLooking();
+    this.editing = { title, house: this.doc!, houseHistory: this.history, saved: doc.toString() };
+    this.swapHouse(null, doc, new History<Change>());
+  }
+  /** What the alternative's file now holds, as the edited document's text (`doc.toString()` when the save began). */
+  altSaved(text: string, title?: string): void {
+    if (!this.editing) return;
+    this.editing.saved = text;
+    if (title) this.editing.title = title;
+    this.emit('status');
+  }
+  /** Back to the house and its own undo; what was not saved in the alternative is dropped (the caller asks first). */
+  leaveEditing(): boolean {
+    const e = this.editing;
+    if (!e) return false;
+    this.editing = null;
+    this.swapHouse(null, e.house, e.houseHistory);
+    return true;
   }
 
   /** The house opened, but names materials it does not define: say so on screen and in the console (once per set). */

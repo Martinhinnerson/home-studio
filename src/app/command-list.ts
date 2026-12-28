@@ -14,6 +14,8 @@ import type { Editor } from './editor.ts';
 import * as actions from './selection-actions.ts';
 import type { SelectionBar } from './selection-bar.ts';
 import { exitRoom } from './room-view.ts';
+import { anythingHidden, makePart, selectPart, showEverything } from './house-parts-ui.ts';
+import { partsOf } from '../core/house-parts.ts';
 import { attachedRailingOf, joinable, joinRailing, makeRailingEditable, makeStepsStair, selectedRailing, splitRailing, stepsOf } from './railing-actions.ts';
 import { floorAlignCommands } from './floor-align-ui.ts';
 import { floorActions } from './panel-floor-settings.ts';
@@ -143,7 +145,7 @@ export const WORDS: Record<string, string> = {
   'save-as': 'save as|download|spara som|ladda ner',
   'menu-save-project': 'save as project|spara som projekt',
   'menu-versions': 'all earlier versions|earlier versions|history|backup|tidigare versioner|historik|versions|yesterday|versioner|gårdagens version',
-  'menu-alternatives': 'alternatives and designs|alternatives|designs|options|variants|compare|choose|alternativ|förslag|varianter|jämför|välj|second design',
+  'menu-alternatives': 'alternatives and designs|alternatives|designs|options|variants|compare|choose|alternativ|förslag|varianter|jämför|välj|second design|style|styles|style version|new alternative|edit alternative|stil|stilar|stilversion|nytt alternativ|ändra alternativ',
   'menu-renovation': 'renovation and timeline|demolition|renovering tidslinje|rivning',
   'export-archive': 'export project archive|exportera projektarkiv',
   'export-drawing': 'export drawing|pdf|pdf svg|print|exportera ritning|skriv ut|drawing pdf|print plan|skriva ut',
@@ -194,6 +196,9 @@ export const WORDS: Record<string, string> = {
   automations: 'automation drafts|automations|rule|when motion then light|utkast till automation|automationer|regel',
   properties: 'properties|inspector|egenskaper',
   'show-all': 'show all|unhide|visa alla',
+  'make-part': 'make a part|part|extension|group|hide|gör en del|del|tillbyggnad|grupp|dölj',
+  'show-everything': 'show everything|show all|unhide|hidden|hide|visa allt|visa alla|dolda|dölj|parts|delar',
+  part: 'part|parts|extension|planned|built|hide|del|delar|tillbyggnad|planerad|byggd|dölj',
   'unlock-all': 'unlock all|lås upp alla',
   restore: 'show and unlock everything|visa och lås upp allt',
   'sel:type': 'select all of this type|markera alla av samma typ',
@@ -516,6 +521,12 @@ export function commandList(deps: CommandDeps): Command[] {
     { reason: noHouse || (rail === null ? t('Select a railing first') : joinable(ed, rail).length ? '' : t('No other railing ends where this one does')) });
   add('whole-house', t('Selection'), t('Show whole house'), () => { exitRoom(ed); }, { key: 'Esc', reason: noHouse || (ed.states.room ? '' : t('No room is isolated')) });
   add('show-all', t('Selection'), t('Show all'), () => actions.showAll(ed), { reason: noHouse || (ed.states.hidden ? '' : t('Nothing is hidden')) });
+  // #843: parts of the house, and everything hidden in the view shown again
+  add('make-part', t('Selection'), t('Make a part…'), () => void makePart(ed), { reason: noHouse || (ed.selected.length ? '' : t('Select something first')) });
+  add('show-everything', t('View'), t('Show everything'), () => showEverything(ed), { reason: noHouse || (anythingHidden(ed) ? '' : t('Nothing is hidden')) });
+  let parts: ReturnType<typeof partsOf> = [];
+  try { parts = ed.doc ? partsOf(ed.raw) : []; } catch { /* a part list that cannot be read: the check says why */ }
+  for (const p of parts) add(`part:${p.id}`, t('Part'), t('Select the part: {name}', { name: p.name }), () => selectPart(ed, p), { words: `${p.name}|${WORDS.part}` });
   add('unlock-all', t('Selection'), t('Unlock all'), () => actions.unlockAll(ed), { reason: noHouse || (ed.states.locked ? '' : t('Nothing is locked')) });
   add('restore', t('Selection'), t('Show and unlock everything'), () => bar.run('restore'), { key: key('sel:restore'), reason: noHouse || (ed.states.hidden || ed.states.locked ? '' : t('Nothing is hidden or locked')) });
   if (ed.doc) {

@@ -6,6 +6,7 @@
 // Heights are above the floor. Change a height with `item.set {z}` or `electrical.set {height}` and the
 // drawing follows. Pure.
 
+import { builtOnly, forOthers, type PlannedOption } from '../core/house-parts.ts';
 import { floorTitle } from '../core/outbuild.ts';
 import { arcLocal } from '../geom/arc.ts';
 import { dirToSite } from '../core/frame.ts';
@@ -24,7 +25,7 @@ import { itemType, materialName } from './thing-names.ts';
 import { INK, Ink, LW, THIN, esc, f2, frame, place, placeBare, slug, svgDoc, type Pt } from './sheet.ts';
 
 export type { Face } from './elevation-names.ts';
-export interface ElevationOptions extends SheetLanguage {
+export interface ElevationOptions extends SheetLanguage, PlannedOption {
   face?: Face;               // default: inner on an outer wall, else left (seen from `from` towards `to`)
   floor?: string;
   sheet?: SheetSize; scale?: DrawingScale; orientation?: Orientation;
@@ -66,6 +67,7 @@ function itemHeight(it: Item): number {
 }
 
 export function elevationSvg(house: House, raw: unknown, wallId: string, opts: ElevationOptions = {}): ElevationDrawing {
+  house = forOthers(house, opts.planned);   // a planned part (#843) is not drawn for others unless asked for
   const words = sheetWords(opts, house.language), { say } = words;
   const { f, w, id } = findWall(house, raw, wallId, opts.floor);
   const { from, dir, length, t } = fromDir(w);
@@ -203,6 +205,7 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
 
 /** The faces with something on them: electrical points or things against them. */
 export function elevationFaces(house: House, raw: unknown, named?: Map<string, string>): { wall: string; floor: string; face: Face }[] {
+  house = builtOnly(house);   // a planned part (#843) is not drawn for others
   const out: { wall: string; floor: string; face: Face }[] = [], names = named ?? faceNames(house, sheetWords({}, house.language));
   for (const f of house.floors) for (const w of f.walls) {
     for (const face of facesOf(w)) {
@@ -217,7 +220,8 @@ export function elevationFaces(house: House, raw: unknown, named?: Map<string, s
 
 export interface ElevationChoice { wall: string; floor: string; face: Face; name: string; /** an outer wall's outside */ facade: boolean }
 /** What a drawing set can hold: the facades first (not a bare stub of wall beside a bay), then the inner faces with something on them. */
-export function elevationChoices(house: House, raw: unknown, o: SheetLanguage = {}): ElevationChoice[] {
+export function elevationChoices(house: House, raw: unknown, o: SheetLanguage & PlannedOption = {}): ElevationChoice[] {
+  house = forOthers(house, o.planned);   // a planned part (#843) is not drawn for others unless asked for
   const named = faceNames(house, sheetWords(o, house.language)), name = (wall: string, face: Face) => named.get(faceKey(wall, face))!;
   const facades = house.floors.flatMap((f) => f.walls.filter((w) => w.outer && (w.ops.length || fromDir(w).length >= 1))
     .map((w) => ({ wall: w.src, floor: f.id, face: 'outer' as Face, name: name(w.src, 'outer'), facade: true })));
@@ -227,6 +231,7 @@ export function elevationChoices(house: House, raw: unknown, o: SheetLanguage = 
 /** Which elevations go into a set: a group of them, or walls by id or place, `wall` or `wall:face`. */
 export type ElevationPick = 'facades' | 'inside' | 'all' | 'none' | string[];
 export function pickElevations(house: House, raw: unknown, pick: ElevationPick): { wall: string; floor?: string; face?: Face }[] {
+  house = builtOnly(house);   // a planned part (#843) is not drawn for others
   if (pick === 'none') return [];
   if (Array.isArray(pick)) return pick.map((p) => {
     const m = /^(.*):(inner|outer|left|right)$/.exec(p), wall = m ? m[1]! : p;

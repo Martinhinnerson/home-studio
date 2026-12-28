@@ -47,6 +47,8 @@ const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf|.
   --format dxf           (or --out x.dxf) CAD file in metres instead of a sheet: --floor F or --site; layers WALLS, DOORS,
                          WINDOWS, ROOMS, ROOM-LABELS, FURNITURE, DIMENSIONS, ...; same layer toggles; --units for figures
   --site                 the site plan (same as --floor site)
+  --planned              also draw the planned parts of the house (house_parts with built: false), for drawings of a
+                         planned change such as a building permit; by default only what is built is drawn
   --list FILE.csv        also write the measurement list: every door, window and room with its size, and empty
                          columns for what you measure on site (all floors; with --floor only that one)
 The sheet is in real millimetres: print at 100 % (no fit-to-page) and measure with a ruler.`;
@@ -63,6 +65,7 @@ export async function runDrawing(argv: string[]) {
     } else if (a === '-o') opt.out = argv[++i] ?? '';
     else if (a === '--site') opt.floor = 'site';
     else if (a === '--electrical') opt.electrical = 'on';
+    else if (a === '--planned') opt.planned = 'on';
     else if (a === '--levels') opt.levels = /^(off|false|no)$/.test(argv[i + 1] ?? '') ? (i++, '') : 'on';
     else if (a.startsWith('--')) opt[a.slice(2)] = argv[++i] ?? '';
     else pos.push(argv[i]);
@@ -86,7 +89,7 @@ export async function runDrawing(argv: string[]) {
   const loaded = loadHouse(await readFile(file, 'utf8'), { dir: dirname(file), lenient: true });
   if (loaded.problems.length) { console.error(`${file}: ${problemText(loaded.problems)}`); process.exit(2); }
   const house = phaseHouse ?? loaded.house;
-  const o: DrawingOptions = { floor: opt.floor, title: opt.title, phase: phaseOpt };
+  const o: DrawingOptions = { floor: opt.floor, title: opt.title, phase: phaseOpt, planned: !!opt.planned };
   try { Object.assign(o, cliLanguage(opt.lang, house.language)); } catch (e) { console.error((e as Error).message); process.exit(1); }
   if (phase === 'existing' && !opt.note) { opt.note = sheetWords(o).say('Existing'); opt.check ||= 'on'; }      // not the person's own note
   if (opt.sheet) o.sheet = opt.sheet.toUpperCase() as DrawingOptions['sheet'];
@@ -126,7 +129,7 @@ export async function runDrawing(argv: string[]) {
   if (opt.check) o.check = opt.check === 'on';
   if (opt.date) o.date = opt.date;
   if (dxf) {
-    const x = (await import('../export/dxf.ts')).drawingDxf(house, { floor: o.floor, layers: o.layers, units: o.units, electrical: o.electrical });
+    const x = (await import('../export/dxf.ts')).drawingDxf(house, { floor: o.floor, layers: o.layers, units: o.units, electrical: o.electrical, planned: o.planned });
     await writeFile(out, x.dxf);
     return console.log(`${x.floor === 'site' ? 'site plan' : `floor ${x.floor}`}: DXF in metres -> ${out}\nlayers: ${Object.entries(x.layers).map(([n, c]) => `${n} ${c}`).join(', ')}`);
   }

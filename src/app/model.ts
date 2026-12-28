@@ -108,7 +108,7 @@ export class ModelBuilder {
       }
     }
     const t0 = performance.now();
-    const r = await build(house, { readFile, lenient: true, keep: this.keep, modelOnly: true });
+    const r = await build(house, { readFile, lenient: true, keep: this.keep, modelOnly: true, planned: true });
     return { roots: wireRoots(r.nodes, this.sent, this.parts, this.memo), engine: 'page', ms: performance.now() - t0, triangles: r.stats.triangles };
   }
 

@@ -27,6 +27,7 @@ export const RULES = [
   { id: 'opening-overlap', group: 'building', level: 'error', what: 'doors and windows in a wall do not overlap' },
   { id: 'door-form', group: 'building', level: 'warning', what: 'sliding, pocket and double doors have the room they need' },
   { id: 'floor-overlap', group: 'building', level: 'error', what: 'two floors are not in the same height' },
+  { id: 'part-member', group: 'building', level: 'warning', what: 'every thing a part of the house names is still in the house' },
   { id: 'gaps', group: 'building', level: 'off', what: 'rooms are closed by walls and have a roof or a floor over them (off until the house is drawn)' },
   { id: 'ground', group: 'plot', level: 'warning', what: 'the ground does not come up through a floor, and no floor stands in the air' },
   { id: 'setback', group: 'plot', level: 'error', what: 'each building keeps the distance to the property line that is set there' },

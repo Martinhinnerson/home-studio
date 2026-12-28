@@ -20,7 +20,9 @@ const COMMON = `  -o, --out FILE         .svg, .pdf or .png (default: <house>-<n
   --sheet A4|A3          default A3
   --orientation landscape|portrait
   --lang en|sv           the language of the sheet's words (default the house's language, else English)
-  --title TEXT  --date TEXT  --note TEXT  --no-check  --units mm|m  --dpi N (PNG)  --json (also print what is drawn)`;
+  --title TEXT  --date TEXT  --note TEXT  --no-check  --units mm|m  --dpi N (PNG)  --json (also print what is drawn)
+  --planned              also draw the planned parts of the house (house_parts with built: false), for drawings of
+                         a planned change such as a building permit; by default only what is built is drawn`;
 const SECTION_HELP = `usage: home-studio section <house.yaml> <id> [options]
 A vertical cut along a line of the house's sections: (format.md, Sections): earth, ramps, slabs (open over stairs
 and voids), walls, roof, dormers and stairs cut and hatched; sloping ceilings along the roof; walls, stairs,
@@ -41,6 +43,7 @@ function args(argv: string[]) {
     const a = argv[i];
     if (a === '--json') opt.json = 'on';
     else if (a === '--no-check') opt.check = 'off';
+    else if (a === '--planned') opt.planned = 'on';
     else if (a === '-o') opt.out = argv[++i] ?? '';
     else if (a.startsWith('--')) opt[a.slice(2)] = argv[++i] ?? '';
     else pos.push(a);
@@ -49,8 +52,9 @@ function args(argv: string[]) {
 }
 
 function common(opt: Record<string, string>, house: { language: string }) {
-  const o: { sheet?: SheetSize; scale?: DrawingScale; orientation?: 'landscape' | 'portrait'; title?: string; date?: string; note?: string; units?: Units; check?: boolean } & SheetLanguage = cliLanguage(opt.lang, house.language);
+  const o: { sheet?: SheetSize; scale?: DrawingScale; orientation?: 'landscape' | 'portrait'; title?: string; date?: string; note?: string; units?: Units; check?: boolean; planned?: boolean } & SheetLanguage = cliLanguage(opt.lang, house.language);
   if (opt.check) o.check = false;
+  if (opt.planned) o.planned = true;
   if (opt.sheet) { const s = opt.sheet.toUpperCase() as SheetSize; if (!SHEETS[s]) throw Error('--sheet: A4 or A3'); o.sheet = s; }
   if (opt.scale) { const s = parseScale(opt.scale); if (!s) throw Error(`--scale: one of ${[...SCALES, ...IMPERIAL_SCALES].map((x) => '1:' + x).join(', ')}, or e.g. 1/4"=1'-0"`); o.scale = s; }
   if (opt.orientation) { if (opt.orientation !== 'landscape' && opt.orientation !== 'portrait') throw Error('--orientation: landscape or portrait'); o.orientation = opt.orientation; }

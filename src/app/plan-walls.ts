@@ -33,7 +33,7 @@ export function wallSvg(f: Floor): string {
   // solid blocks (#87) are drawn filled like a wall's cut
   // one with recesses or holes: as it is at the cut (#223), lower ones as seen from above
   const loop = (pts: P2[]) => `M${pts.map(p => `${n(p[0])} ${n(p[1])}`).join('L')}Z`;
-  const blocks = (f.blocks ?? []).map(b => `<path data-src="${b.src}" d="${blockSection(b, f).map(loop).join('')}"/>`).join('');
-  return `<g class="plan-walls" fill="${INK}" stroke="none">${butted(f.walls).map(w => wallParts(w,f)).join('')}${blocks}</g>` +
+  const blocks = (f.blocks ?? []).map(b => `<path data-src="${String(b.src).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}" d="${blockSection(b, f).map(loop).join('')}"/>`).join('');
+  return `<g class="plan-walls" fill="${INK}" stroke="none">${butted(f.walls).map(w => `<g data-src="${String(w.src).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}">${wallParts(w,f)}</g>`).join('')}${blocks}</g>` +
     f.doors.map(d => d.overhead ? overheadDoorSvg(d) : hasSwing(d) ? swingLeaves(d).map(swingSvg).join('') : slideDoorSvg(d)).join('');
 }

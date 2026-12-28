@@ -101,3 +101,38 @@ export function copyAlt(title: string, house: string, taken: (name: string) => b
   const name = freeName(altNameFor(title), taken);
   return { name, ...(name === title ? {} : { title }), created: now.toISOString(), copy: true, base: { revision: revisionOf(house), text: house } };
 }
+
+// ---- made and changed by a person (#842) ----------------------------------------------------------------------
+// Style versions of one house: made from the house as it is, edited in the editor, copied for a variant, renamed.
+
+/** A new alternative of the house as it is: a change set against it with no change yet. Unlike a whole copy
+ *  (copyAlt) it keeps only what is changed in it, so choosing it later leaves what was edited in the house since. */
+export function newAlt(title: string, house: string, taken: (name: string) => boolean, now = new Date()): Alternative {
+  const name = freeName(altNameFor(title), taken);
+  return { name, ...(name === title ? {} : { title }), created: now.toISOString(), base: { revision: revisionOf(house), text: house } };
+}
+
+/** The alternative after it was edited: `text` is its own house as edited. Its base is kept, so choosing it still takes
+ *  only what differs from that base (a whole copy stays a whole copy). Ops give way to the edited text; it is not
+ *  chosen any more, whatever it was before. */
+export function editedAlt(a: Alternative, text: string): Alternative {
+  const { ops: _o, text: _t, adopted: _a, ...rest } = a;
+  return text === a.base.text ? rest : { ...rest, text };
+}
+
+/** Another name for it to be shown by; its file keeps its name. */
+export function renamedAlt(a: Alternative, title: string): Alternative {
+  const t = title.trim().slice(0, 80);
+  if (!t) throw new AltError('a name is needed', 'invalid_input');
+  const { title: _t, ...rest } = a;
+  return t === a.name ? rest : { ...rest, title: t };
+}
+
+/** A copy of an alternative under another name, for a variant of it: the same base and changes, not chosen. */
+export function duplicateAlt(a: Alternative, title: string, taken: (name: string) => boolean, now = new Date()): Alternative {
+  const t = title.trim().slice(0, 80);
+  if (!t) throw new AltError('a name is needed', 'invalid_input');
+  const { adopted: _a, partial: _p, title: _t, ...rest } = a;
+  const name = freeName(ALT_NAME.test(t) ? t : altNameFor(a.building ? `${a.building} ${t}` : t), taken);
+  return { ...rest, name, ...(name === t ? {} : { title: t }), created: now.toISOString() };
+}

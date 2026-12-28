@@ -116,6 +116,54 @@ makes it an ordinary light). A lamp is outdoors (`place: outside`) when its `kin
 `spot`, or it has `outdoor: true` (`false` overrides). So "outdoor lights" is the porch lantern and path posts, not the
 string lights.
 
+## Parts of the house (`house_parts`, #843)
+
+A part is a named set of things to show, hide or plan together, e.g. an extension you are trying out:
+
+```yaml
+house_parts:
+  - id: extension
+    name: Extension
+    members: [w-3k9x2a, w-0b7rqe, r-8d0q1c, desk, ground/annex, ground.stairs[1]]
+    built: false            # planned: not built yet (default true)
+```
+
+`members` names each thing as the file already does: an item's uid (furniture, devices, lamps, garden things), the
+durable id of a wall, opening or room (see Walls, `id:`), a room's `<floor>/<key>`, the `id` of a stair, void, block,
+balcony or ramp, else its place (`ground.stairs[1]`, `roof.roofs[0]`, see Where things are). A thing may be in several
+parts. Nothing joins a part by itself: a lamp added later in a room of the part is not in it until it is added.
+
+`built: false` marks a planned part. The editor shows it (marked *planned* in Contents) and hides or shows it like any
+other, but everything made of the house for others leaves it out: the build for the viewer and Home Assistant's twin
+(`build()` in `src/build.ts` uses `builtOnly` from `src/core/house-parts.ts`), publish and its extra files, Live with
+Home Assistant, the 3D model exports, pictures, and the 2D drawings (plans, DXF, drawing sets, sheets, elevations,
+sections and the measurement list, in the editor and from the command line). A planned wall goes with its doors, windows and sockets. Hiding
+things in the editor's view is never in the file and never sent; only `built: false` leaves something out.
+
+Drawings of a planned change, such as for a building permit, can include the planned parts when asked: *Include
+planned parts* in the editor's export dialogs (Export drawing, Export drawing set, the sheet layout, Export for other
+programs: DXF, GLB and IFC), shown only when the house has a planned part and off each time; `--planned` on the
+command line's `drawing` (also `--format dxf` and `--list`), `drawings`, `sheets`, `section` and `elevation`; and
+`planned: true` in the export functions' options (`forOthers` in `src/core/house-parts.ts`). The twin, publish, the
+Home Assistant files, Live with Home Assistant, the send after Save and `home-studio build` (it writes the twin) always
+leave planned parts out.
+
+A member that names nothing any more (the thing was deleted, or renamed so its derived uid changed) is reported by the
+design rule `part-member` (`home-studio rules`, the editor's house check); take it out with `part.set`.
+
+Edit ops (`home-studio edit`, the editor's command layer):
+
+| Op | Fields | |
+|---|---|---|
+| `part.add` | `name`, `members`, `built`, `id` | Makes a part. A wall, opening or room given by its place gets a durable id, so the part keeps it when its list moves. `id` defaults to the name, slugged. |
+| `part.set` | `id`, `name`, `built`, `members`, `add`, `remove` | Renames it, marks it built or planned, sets its members or adds and takes out some. |
+| `part.remove` | `id` | Removes the part; its things stay. `part.delete` is the same. |
+
+```json
+[{"op": "part.add", "name": "Extension", "members": ["ground.walls[4]", "ground.rooms[2]", "desk"], "built": false},
+ {"op": "part.set", "id": "extension", "built": true}]
+```
+
 ## Constraints
 
 `constraints:` holds relationships that hold while geometry moves (A2, #213). Each edit (`home-studio edit`, the MCP
@@ -170,6 +218,7 @@ Metres. x runs east, y north, z up. Put the origin at the house's south-west cor
 | `materials` | your own materials: `{id: {color: "#rrggbb", rough, alpha, metal, name, like, pattern, scale, cover, paint}}` (see Materials) |
 | `prices` | optional unit prices for `home-studio quantities`: see Prices |
 | `collections` | saved dynamic collections, see Collections |
+| `house_parts` | named parts of the house (an extension), built or planned: see Parts of the house |
 | `grid` | *(viewer)* the main fuse box, for the power-flow overlay: `{sensor, at: [x, y, z], floor, street, entry}`. Passed through untyped; the electrical plan draws the box at `at`. Its circuits are `circuits` (see Electrical) |
 | `circuits` | the fuse box's circuits: `{id, name, fuse, rcd, phase, points, lamps, switches}` (see Electrical) |
 | `car` | *(viewer)* extra data for a car device: `{name, charger_mode, presence, windows, doors, label: [x, y, z], cable: [[x, y, z], ...], floor}` |
@@ -1552,6 +1601,14 @@ Kept beside the house, never in it: `name`, `created`, `base: {revision, text}` 
 `building: <name>`; it may change only that building's floors, the roofs on them, its `buildings:` entry and add
 definitions it needs. `restore: true` marks a building's kept present state (`<building>-before-<date>`). Its `buildings:`
 entries are merged one by one, by name.
+
+`title` is the name a person gave it when that cannot be the file name. `copy: true` (made by **Keep the house as an
+alternative…**) is a whole copy of the house in `base.text`: choosing it gives that house back, whatever was edited since.
+Without `copy`, the alternative is a change set: `alt create --text`, **New alternative…** and editing in the editor
+(#842) store the edited house as `text` against the unchanged `base`, so choosing it three-way merges base → text into the
+house as it is then, and what was edited in the house meanwhile stays. Editing an alternative replaces its `ops` with
+`text` (none when it equals the base) and drops `adopted`; a whole copy stays a whole copy. `alt rename` changes only
+`title`; `alt duplicate` copies base and changes under a new name.
 
 ## Renovation phases
 

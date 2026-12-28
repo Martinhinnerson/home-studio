@@ -48,7 +48,7 @@ const same = (a: unknown, b: unknown) => a === b || canon(a) === canon(b);
 
 // ---- one way of writing for both ----------------------------------------------------------------------------------
 
-const TOP_LISTS = ['views', 'sheets', 'sections', 'circuits', 'constraints', 'paths', 'collections', 'ha_sensors', 'buildings', 'material_favourites', 'materials', 'components', 'opening_styles', 'models'];
+const TOP_LISTS = ['views', 'sheets', 'sections', 'circuits', 'constraints', 'paths', 'collections', 'ha_sensors', 'buildings', 'material_favourites', 'materials', 'components', 'opening_styles', 'models', 'house_parts'];
 const FLOOR_LISTS = ['walls', 'rooms', 'furniture', 'devices', 'lamps', 'motion', 'leaks', 'power', 'stairs', 'balconies', 'blocks', 'voids', 'hidden'];
 const SITE_LISTS = ['features', 'outdoor', 'ramps', 'plantings', 'limits'];
 const IN_LISTS: Record<string, string[]> = { walls: ['openings', 'electrical'], features: ['gates'], blocks: ['cuts'], roofs: ['dormers', 'windows'] };
@@ -435,6 +435,13 @@ function topOps(k: string, w: any, g: any, v: View): Op[][] {
         ...p.filter((s) => !q.includes(s)).map((key) => [{ op: 'inspect.ignore', key, on: false }]), ...q.filter((s) => !p.includes(s)).map((key) => [{ op: 'inspect.ignore', key }])];
     }
     case 'site': return siteOps(a, b);
+    case 'house_parts': {   // #843: by id; members, name and built whole
+      const x: Obj[] = (Array.isArray(w) ? w : []).filter(isObj), y: Obj[] = (Array.isArray(g) ? g : []).filter(isObj), at = (l: Obj[], id: unknown) => l.find((p) => p.id === id);
+      const put = (p: Obj) => ({ name: p.name ?? p.id, members: p.members ?? [], built: p.built !== false });
+      return [...x.filter((p) => !at(y, p.id)).map((p) => [{ op: 'part.remove', id: String(p.id) }]),
+        ...y.filter((p) => at(x, p.id) && !same(at(x, p.id), p)).map((p) => [{ op: 'part.set', id: String(p.id), ...put(p) }]),
+        ...y.filter((p) => !at(x, p.id)).map((p) => [{ op: 'part.add', id: String(p.id), ...put(p) }])];
+    }
     default: return [];
   }
 }

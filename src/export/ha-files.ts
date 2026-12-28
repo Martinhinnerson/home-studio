@@ -7,6 +7,7 @@
 import { neighbours } from '../build.ts';
 import { derivedPayload, DERIVED_FILE } from '../core/derived-entities.ts';
 import type { House } from '../core/spec.ts';
+import { builtOnly } from '../core/house-parts.ts';
 import { SUN_FILE, sunTable } from '../core/sun-table.ts';
 import type { ReadFile } from '../io/contracts.ts';
 
@@ -35,6 +36,7 @@ const json = (v: unknown) => new TextEncoder().encode(JSON.stringify(v, null, 1)
 
 /** `raw` is the house file as parsed (HouseDocument.raw()), `house` the normalized house the build is made of. */
 export async function haExtraFiles(house: House, raw: unknown, o: HaExtraOptions): Promise<HaExtraFiles> {
+  house = builtOnly(house);   // a planned part (#843) makes no sensors
   const out: HaExtraFiles = { files: new Map([[BUILDING_FILE, json(o.building)]]), unresolved: [] };
   // deterministic (no clock), so it never changes a version alone
   if (house.ha_entities || house.ha_sensors?.some((d) => d.publish)) out.files.set(DERIVED_FILE, json(derivedPayload(house, raw, { draft: true })));

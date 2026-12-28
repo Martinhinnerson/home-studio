@@ -1,11 +1,16 @@
 // The Contents tab (#215): the house as a tree (navigator-tree.ts), two-way with the plan and the 3D view. Built the
 // first time it is opened; rows exist only for open branches, and a selection or a hidden thing only repaints them.
-// Nothing here edits the house: hiding and locking are ObjectStates, as on the canvas.
+// Nothing here edits the house: hiding and locking are ObjectStates, as on the canvas. Level, group, room and part rows
+// hide what is under them (#843); parts of the house are listed on top, and only their own menu edits the file.
 import type { Editor, Selection } from './editor.ts';
 import { elements, hiddenRef, hooks, showEntry, showRef } from './find-select.ts';
 import { buildIndex, type Index } from './house-search.ts';
 import { fold } from './command-search.ts';
-import { buildTree, filterTree, type Node, type Tree } from './navigator-tree.ts';
+import { buildTree, filterTree, refsUnder, type Node, type Tree } from './navigator-tree.ts';
+import { MemberIndex, memberPaths, PART_LISTS, plannedRefs, srcOfPath } from '../core/house-parts.ts';
+import type { Path } from '../core/document.ts';
+import { anythingHidden, partMenu, partNamed, selectPart, showEverything } from './house-parts-ui.ts';
+import { exitRoom } from './room-view.ts';
 import { byRef, toggle } from './selection-actions.ts';
 import { refOf } from './selection-set.ts';
 import { icon } from './icons.ts';
@@ -26,6 +31,9 @@ interface Row { el: HTMLElement; node: Node; name: string; twist: HTMLElement; n
 class Navigator {
   readonly el = el('div', 'nav');
   private input = el('input', 'nav-filter', { type: 'search', autocomplete: 'off', spellcheck: 'false' });
+  private everything = el('button', 'nav-everything', { type: 'button' });
+  /** the places and uids of what planned parts hold (#843) */
+  private planned = new Set<string>();
   private list = el('div', 'nav-tree', { role: 'tree', 'aria-multiselectable': 'true' });
   private note = el('p', 'nav-note', { role: 'status' });
   private index: Index | null = null;
@@ -33,6 +41,7 @@ class Navigator {
   private rows = new Map<Node, Row>();
   private visible: Node[] = [];
   private open = new Set<string>();
+  private hadParts = false;        // the tree had a Parts group when last built
   private shut = new Set<string>();               // closed while a filter holds them open
   private filtered: ReturnType<typeof filterTree> = null;
   private current: string | null = null;          // the row the keyboard is on
@@ -51,7 +60,10 @@ class Navigator {
     this.input.placeholder = t('Filter');
     this.input.setAttribute('aria-label', t('Filter the contents'));
     this.list.setAttribute('aria-label', t('Contents of the house'));
-    this.el.append(this.input, this.list, this.note);
+    this.everything.textContent = t('Show everything');
+    this.everything.title = t('Show everything that is hidden in the view, and forget what this browser keeps hidden for the house');
+    this.everything.onclick = () => { showEverything(this.ed); this.states(); };
+    this.el.append(this.input, this.everything, this.list, this.note);
     ed.on((what) => {
       if (what === 'status') return;
       if (what === 'doc') {
@@ -117,13 +129,20 @@ class Navigator {
     }
     this.index = buildIndex(found.house, this.ed.raw, found.els);
     this.tree = buildTree(found.house, this.index);
+    this.planned = plannedRefs(found.house);
+    this.index_ = null;
     if (this.session !== this.ed.session) {       // another house: from the start, open at the shown floor
       this.session = this.ed.session;
       this.open = new Set([`level:${this.shownLevel()}`]);
+      this.hadParts = false;
       this.input.value = '';
       this.current = null;
       this.lead = null;
     }
+    // the parts (#843) are few and on top: open when they first appear, e.g. after Make a part…; closed stays closed
+    const parts = this.tree.byId.has('parts');
+    if (parts && !this.hadParts) this.open.add('parts');
+    this.hadParts = parts;
     this.filtered = filterTree(this.tree, this.index, this.input.value);
     this.locks = this.ed.states.lockedRefs(this.ed.raw);
     this.painted = this.signature();
@@ -197,19 +216,28 @@ class Navigator {
       a.append(ha);
     }
     a.append(note);
-    if (n.children.length) {
+    if (n.children.length || n.part) {
       const count = el('span', 'nav-count', { title: tn(n.count, '{n} thing', '{n} things') });
       count.textContent = String(n.count);
       a.append(count);
     }
     row = { el: a, node: n, name: n.title, twist, note, acts };
+    const button = (act: string, pic: string, label: string) => {
+      const b = el('button', 'icon-btn nav-act', { type: 'button', tabindex: '-1', 'data-act': act, title: label, 'aria-label': label });
+      b.append(icon(pic));
+      acts.append(b);
+      return b;
+    };
+    if (!n.entry) {
+      // a level, group or part: one eye for all that is under it (#843)
+      row.eye = button('eye', 'eye', t('Hide {name}', { name: n.title }));
+      if (n.part) {
+        const more = button('part', 'pencil', t('Part {name}: built, rename, add or take out the selection, remove', { name: n.title }));
+        more.setAttribute('aria-haspopup', 'menu');
+      }
+      a.append(acts);
+    }
     if (n.entry) {
-      const button = (act: string, pic: string, label: string) => {
-        const b = el('button', 'icon-btn nav-act', { type: 'button', tabindex: '-1', 'data-act': act, title: label, 'aria-label': label });
-        b.append(icon(pic));
-        acts.append(b);
-        return b;
-      };
       button('go', 'fit', t('Go to {name}', { name: n.title }));
       row.eye = button('eye', 'eye', t('Hide {name}', { name: n.title }));
       row.lock = button('lock', 'unlock', t('Lock {name}', { name: n.title }));
@@ -235,9 +263,41 @@ class Navigator {
   }
   private selectionOf(n: Node): Selection | null { return n.entry?.ref ? byRef(this.ed, n.entry.ref) : null; }
 
+  /** Where the things a level, group, room or part row's eye hides are (#843). `own`: a room's row, the room alone. */
+  private pathsOf(n: Node, own = false): Path[] {
+    const doc = this.ed.doc, raw = this.ed.raw;
+    if (!doc) return [];
+    const index = () => (this.index_ ??= new MemberIndex(raw));
+    if (n.part) return memberPaths(raw, n.part, index());
+    if (n.id === 'parts') return n.children.flatMap((c) => (c.part ? memberPaths(raw, c.part, index()) : []));
+    const out = new Map<string, Path>();
+    const put = (p: Path | null | undefined) => { if (p && p[4] !== 'openings') out.set(p.join('/'), p); };
+    for (const ref of refsUnder(n, own)) {
+      if (/\.\w+\[\d+\]$/.test(ref)) { try { put(doc.pathOf(ref)); } catch { /* gone */ } }
+      else put(doc.findItem(ref)?.path);
+    }
+    // a whole floor: its walls and all the rest that is not listed
+    const level = /^level:(.+)$/.exec(n.id)?.[1];
+    const fi = level && level !== 'site' && level !== 'roof' ? (raw?.floors ?? []).findIndex((f: any) => String(f?.id) === level) : -1;
+    if (fi >= 0) for (const l of PART_LISTS.floor) (Array.isArray(raw.floors[fi][l]) ? raw.floors[fi][l] : []).forEach((_: unknown, i: number) => put(['floors', fi, l, i]));
+    return [...out.values()];
+  }
+  private index_: MemberIndex | null = null;
+  /** How many of a row's things are hidden, of how many. */
+  private shownOf(n: Node, own = false): { all: number; hidden: number; paths: Path[] } {
+    const paths = this.pathsOf(n, own), raw = this.ed.raw;
+    return { all: paths.length, hidden: paths.filter((p) => this.ed.states.hides(srcOfPath(raw, p) ?? undefined)).length, paths };
+  }
+  private isPlanned(n: Node): boolean {
+    return n.part ? n.part.built === false : !!n.entry?.ref && this.planned.has(n.entry.ref);
+  }
+
   private paint(row: Row): void {
     const n = row.node, states: string[] = [];
     const hidden = this.hidden(n), off = !hidden && this.layerOff(n);
+    const planned = this.isPlanned(n);
+    row.el.classList.toggle('nav-planned', planned);
+    if (planned) states.push(t('planned|part'));
     const locked = this.locked(n);
     let within = 0;
     if (this.ed.states.hidden || this.ed.states.room) {
@@ -250,9 +310,26 @@ class Navigator {
     if (within) states.push(t('Hidden: {n}', { n: within }));
     row.el.classList.toggle('nav-hidden', hidden || off);
     row.el.classList.toggle('nav-locked', locked);
-    row.note.textContent = within ? t('Hidden: {n}', { n: within }) : '';
+    row.note.textContent = within ? t('Hidden: {n}', { n: within }) : n.part?.built === false ? t('Planned|part') : '';
     row.el.setAttribute('aria-label', [row.name, ...(n.children.length ? [tn(n.count, '{n} thing', '{n} things')] : []), ...(n.entities.length ? [t('linked to Home Assistant')] : []), ...states].join(', '));
-    if (row.eye) {
+    const group = !n.entry || n.entry.group === 'rooms';
+    if (row.eye && group) {
+      // a level, group, part or room: everything under it; some hidden is "mixed", and a click shows all
+      const c = this.shownOf(n), some = c.hidden > 0, all = some && c.hidden === c.all;
+      const room = !!n.entry;
+      const label = some ? t('Show all of {name}', { name: row.name })
+        : room ? t('Hide {name} and what is in it (Alt: the room only). Its walls stay: other rooms share them.', { name: row.name })
+        : t('Hide all of {name}', { name: row.name });
+      row.eye.hidden = !c.all && !(room && (hidden || n.hideable));
+      row.eye.title = label;
+      row.eye.setAttribute('aria-label', label);
+      row.eye.setAttribute('aria-pressed', all ? 'true' : some ? 'mixed' : 'false');
+      row.eye.classList.toggle('nav-on', some);
+      row.eye.classList.toggle('nav-mixed', some && !all);
+      row.eye.replaceChildren(icon(some ? 'eye-off' : 'eye'));
+      if (!room && all) states.push(t('hidden'));
+      row.el.setAttribute('aria-label', [row.name, ...(n.children.length || n.part ? [tn(n.count, '{n} thing', '{n} things')] : []), ...states].join(', '));
+    } else if (row.eye) {
       const unseen = hidden || off, can = unseen || n.hideable;
       const label = !unseen ? t('Hide {name}', { name: row.name }) : off ? t('Show {name}: its plan layer is off', { name: row.name }) : t('Show {name}', { name: row.name });
       row.eye.hidden = !can;
@@ -272,12 +349,14 @@ class Navigator {
 
   private signature(): string {
     const s = this.ed.states, vp = this.ed.vp;
-    return `${s.version}|${s.locked}|${vp.drafting}|${[...vp.hiddenLayers].join()}`;
+    return `${s.version}|${s.locked}|${vp.drafting}|${[...vp.hiddenLayers].join()}|${vp.hiddenBuildings.size}`;
   }
   private states(): void {
+    this.everything.hidden = !anythingHidden(this.ed);
     const now = this.signature();
     if (now === this.painted) return;
     this.painted = now;
+    this.index_ = null;
     this.locks = this.ed.states.lockedRefs(this.ed.raw);
     for (const row of this.rows.values()) this.paint(row);
   }
@@ -379,7 +458,26 @@ class Navigator {
     this.states();
   }
 
-  private eye(n: Node): void {
+  /** A level, group, part or room row's eye (#843): hide all under it, or when any is hidden, show all. */
+  private eyeAll(n: Node): void {
+    const { hidden, paths } = this.shownOf(n);
+    if (!paths.length) return this.ed.toast(t('There is nothing to hide in {name}.', { name: n.title }));
+    if (hidden) {
+      if (this.ed.states.room) exitRoom(this.ed);
+      this.ed.states.showPaths(this.ed.raw, paths);
+      this.ed.rebuild();
+    } else {
+      const n0 = this.ed.states.hidePaths(this.ed.raw, paths);
+      const rest = this.ed.selected.filter((x) => !hiddenRef(this.ed, refOf(x)));
+      if (rest.length !== this.ed.selected.length) this.ed.select(rest[0] ?? null, rest.slice(1));
+      this.ed.rebuild();
+      this.ed.toast(tn(n0, 'Hid {name}: {n} thing. “Show everything” in Contents brings it back.', 'Hid {name}: {n} things. “Show everything” in Contents brings them back.', { name: n.title }));
+    }
+    this.states();
+  }
+
+  private eye(n: Node, alt = false): void {
+    if (!n.entry || (n.entry.group === 'rooms' && !alt)) return this.eyeAll(n);
     const s = this.selectionOf(n);
     if (!s) return this.ed.toast(t('That cannot be selected on screen.'));
     if (this.hidden(n) || this.layerOff(n)) {
@@ -412,7 +510,9 @@ class Navigator {
     const act = (e.target as Element).closest<HTMLElement>('button')?.dataset.act;
     this.rove(n);
     if (act === 'go') return this.go(n);
-    if (act === 'eye') return this.eye(n);
+    if (act === 'eye') return this.eye(n, e.altKey);
+    if (act === 'part' && n.part) { const p = partNamed(this.ed, n.part.id); if (p) partMenu(this.ed, p, (e.target as Element).closest('button')!, () => this.states()); return; }
+    if (n.part && !(e.target as Element).closest('.nav-twist')) { const p = partNamed(this.ed, n.part.id); if (p) { this.own = true; try { selectPart(this.ed, p); } finally { this.own = false; } } return; }
     if (act === 'lock') return this.lock(n);
     if ((e.target as Element).closest('.nav-twist') || !n.entry) { if (this.kids(n).length) this.expand(n, !this.isOpen(n)); return; }
     this.select(n, e.shiftKey || e.ctrlKey || e.metaKey);
@@ -426,7 +526,9 @@ class Navigator {
     if ((e.target as Element).closest('button') && (e.key === 'Enter' || e.key === ' ')) return e.stopPropagation();
     const i = this.visible.indexOf(n);
     const to = (x: Node | undefined) => { if (x) this.focus(x); };
-    if (e.key === ' ' && !this.typing()) { if (n.entry) this.select(n, add); else if (this.kids(n).length) this.expand(n, !this.isOpen(n)); }
+    const part = n.part && (e.key === ' ' || e.key === 'Enter') ? partNamed(this.ed, n.part.id) : undefined;
+    if (part) { this.own = true; try { selectPart(this.ed, part); } finally { this.own = false; } }
+    else if (e.key === ' ' && !this.typing()) { if (n.entry) this.select(n, add); else if (this.kids(n).length) this.expand(n, !this.isOpen(n)); }
     else if (e.key === 'Enter') { if (n.entry) this.go(n); else if (this.kids(n).length) this.expand(n, !this.isOpen(n)); }
     else if (e.ctrlKey || e.metaKey || e.altKey) return;           // Ctrl+K, undo ... as anywhere
     else if (e.key === 'ArrowDown') to(this.visible[i + 1]);

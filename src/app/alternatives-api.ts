@@ -4,8 +4,10 @@
 //   POST   /api/alternatives?house=<name>              {title, text}          → { name }: a whole copy of the sent house
 //   POST   /api/alternatives/<name>/adopt?house=       {seen, text, unlock?}  → { text, original }: the house with it taken in
 //   DELETE /api/alternatives/<name>?house=             {seen}                 → { ok }
-//   POST   /api/alternatives?house=<name>              {yaml}                 → { name }: a design of a building (#688)
-//   PUT    /api/alternatives/<name>?house=             {seen, yaml}           → { ok }: that design, changed
+//   POST   /api/alternatives?house=<name>              {yaml}                 → { name }: an alternative file sent whole: a design
+//                                                                                of a building (#688), a new or copied one (#842)
+//   PUT    /api/alternatives/<name>?house=             {seen, yaml}           → { ok }: that file, changed (edited, renamed);
+//                                                                                a design stays one of the same building
 // `text` is the open house, unsaved edits included; `seen` the revision of the alternative's file the person looked at.
 // Adopting decides as the command line does (core/adopt.ts) and keeps the house as it was as original-<date>. It never
 // writes the house: the editor takes the text as one undo step and the person saves. Access checks: agent-api.ts refuse.
@@ -58,18 +60,18 @@ export async function handleAlternatives(req: Request, srv: Parameters<typeof re
     const write = async (a: Alternative) => { await mkdir(dir, { recursive: true }); await writeFile(at(a.name), stringifyAlt(a), { flag: 'wx' }); };
     const loads = (text: string) => { loadHouse(text, { dir: dirname(house), lenient: true }); };
 
-    /** A design file sent whole: of one building, and it applies and loads. */
-    const design = (yaml: unknown): Alternative | null => {
+    /** An alternative file sent whole: a design of one building or another design of the whole house, and it loads. */
+    const sentAlt = (yaml: unknown): Alternative | null => {
       if (typeof yaml !== 'string') return null;
       const a = parseAlt(yaml);
-      if (!a.building || !ALT_NAME.test(a.name)) return null;
+      if (!ALT_NAME.test(a.name)) return null;
       loads(altText(a));
       return a;
     };
 
     if (create && sent.yaml !== undefined) {
-      const a = design(sent.yaml);
-      if (!a) return fail('a design is {yaml}, an alternative with building:');
+      const a = sentAlt(sent.yaml);
+      if (!a) return fail('an alternative file is {yaml}');
       if (existsSync(dir) && readdirSync(dir).length >= MAX_ALTS) return fail('there are too many alternatives; delete some first', 409);
       const named = { ...a, name: freeName(a.name, taken) };
       await write(named);
@@ -91,8 +93,9 @@ export async function handleAlternatives(req: Request, srv: Parameters<typeof re
     if (sent.seen !== revisionOf(raw)) return fail('the alternative changed on disk since it was read', 409, { code: 'changed' });
     if (remove) { unlinkSync(file); return Response.json({ ok: true }, { headers }); }
     if (replace) {
-      const a = design(sent.yaml);
-      if (!a) return fail('a design is {yaml}, an alternative with building:');
+      const a = sentAlt(sent.yaml);
+      if (!a) return fail('an alternative file is {yaml}');
+      if ((a.building ?? '') !== (parseAlt(raw).building ?? '')) return fail('a design stays a design of the same building, and an alternative of the whole house stays one');
       await writeFile(file, stringifyAlt(a));
       return Response.json({ ok: true }, { headers });
     }

@@ -10,6 +10,7 @@ import { houseDoorFormIssues, type DoorFormIssue } from './door-form-checks.ts';
 import { lenRaw, showLength } from './display-units.ts';
 import { assess, type ApplianceConflict, type SeatConflict } from './feasibility-checks.ts';
 import { houseChecks, openingOverlaps, type HouseCheck } from './house-checks.ts';
+import { missingMembers } from './house-parts.ts';
 import { ruleOf } from './inspect/by-rule.ts';
 import { inspectHouse, setAside } from './inspect/index.ts';
 import type { Finding } from './inspect/types.ts';
@@ -25,6 +26,7 @@ export type About =
   | { kind: 'openings' }
   | { kind: 'door-form'; issue: DoorFormIssue }
   | { kind: 'house'; check: HouseCheck }
+  | { kind: 'part'; part: string; name: string; member: string }
   | { kind: 'stairwell'; problem: StairwellProblem }
   | { kind: 'setback'; building: string | null; outside: boolean; distance: number; setback: number }
   | { kind: 'limit'; limit: LimitResult }
@@ -93,6 +95,8 @@ export function checkRules(house: House, ignore: readonly string[] = []): RuleRe
     const q = house.floors.find((f) => f.id === s.floor)?.stairs.find((x) => x.src === s.stair)?.rect.map(Number);
     add('stairs', { key: `stairwell:${s.stair}`, floor: s.floor, ref: s.stair, ids: [s.stair, s.upper], ...(q ? { box: [q[0], q[1], q[2], q[3]] } : {}), text: s.message, about: { kind: 'stairwell', problem: s } });
   }
+  for (const m of missingMembers(house)) add('part-member', { key: `part-member:${m.part}:${m.member}`, floor: 'site', ref: m.part, ids: [m.member],
+    text: `part ${m.name} (${m.part}) names ${m.member}, which is not in the house: take it out of the part (part.set remove)`, about: { kind: 'part', ...m } });
   for (const c of houseChecks(house)) {
     if (c.code === 'floor-overlap') add('floor-overlap', { key: `floor-overlap:${c.lower}:${c.upper}`, floor: c.upper, ref: c.upper, ids: [c.lower, c.upper], text: c.message, about: { kind: 'house', check: c } });
     else add('far-off', { key: `far-off:${c.id}`, floor: c.floor, ref: c.id, place: c.src, ids: [c.id], text: c.message, about: { kind: 'house', check: c } });

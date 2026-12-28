@@ -53,7 +53,7 @@ export function planDrawing(f: Floor, labels = false, tint?: (it: Item) => strin
   for (const [index, room] of f.rooms.entries()) {
     const path = room.points ? 'M' + room.points.join(' L') + 'Z' :
       room.rects.map(([x,y,u,v]) => 'M'+x+' '+y+'H'+u+'V'+v+'H'+x+'Z').join(' ');
-    rooms.push(`<path data-room-index="${index}" d="${path}" fill="${room.floor === null ? OUTSIDE : ROOM}"/>`);
+    rooms.push(`<path data-room-index="${index}" d="${path}" fill="${room.floor === null ? OUTSIDE : ROOM}" data-src="${String(room.src).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}"/>`);
     if (labels) {
       const { net: area } = roomInside(f, room), pl = places[index];     // inside the walls, less voids and hatches
       names.push(roomLabelSvg(room.name || room.key, pl.x, pl.y, area, pl.scale, pl.area));

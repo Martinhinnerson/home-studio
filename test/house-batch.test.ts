@@ -99,6 +99,13 @@ describe('what changed, as operations', () => {
   ];
   for (const [name, change, ops] of kinds) test(name, () => { expect(whole(change).map((o) => o.op).sort()).toEqual([...ops].sort()); });
 
+  test('parts of the house (#843): added, changed and removed as part ops, and the replay is the same house', () => {
+    const part = { id: 'ext', name: 'Extension', members: ['w5', 'sofa', 'ground/kitchen'], built: false };
+    expect(whole((d) => d.set(['house_parts'], [part]))).toEqual([{ op: 'part.add', id: 'ext', name: 'Extension', members: ['w5', 'sofa', 'ground/kitchen'], built: false }]);
+    const withPart = changed(HOUSE, (d) => d.set(['house_parts'], [part]));
+    expect(whole((d) => { d.set(['house_parts', 0, 'name'], 'Annex'); d.remove(['house_parts', 0, 'built']); d.set(['house_parts', 0, 'members'], ['w5', 'sofa']); }, withPart).map((o) => o.op)).toEqual(['part.set']);
+    expect(whole((d) => d.remove(['house_parts']), withPart)).toEqual([{ op: 'part.remove', id: 'ext' }]);
+  });
   test('a new material comes before what uses it, and one that goes away after', () => {
     const ops = whole((d) => { d.set(['materials'], { oak: { color: '#aa8855' }, slate: { color: '#334455' } }); d.set([f, 0, 'rooms', 1, 'floor'], 'slate'); }).map((o) => `${o.op} ${o.id ?? o.room}`);
     expect(ops[0]).toBe('material.add slate');

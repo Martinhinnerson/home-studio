@@ -6,6 +6,7 @@
 // north up: y north). Pure: no file system, no DOM; the CLI (src/cli/drawing.ts) and the editor
 // (src/app/drawing-export.ts) call it. Tested in test/export-drawing.test.ts.
 
+import { forOthers, type PlannedOption } from '../core/house-parts.ts';
 import { csvCell } from '../core/csv.ts';
 import { floorTitle, rampSlope } from '../core/outbuild.ts';
 import { siteLayout } from './site-sheet.ts';
@@ -101,7 +102,7 @@ export const DEFAULT_LAYERS: DrawingLayer[] = DRAWING_LAYERS.filter((l) => l !==
 /** The default layers of a page: a site page also has the parcel (outline, setbacks); a floor plan does not. */
 export const defaultLayers = (site: boolean): DrawingLayer[] => site ? [...DEFAULT_LAYERS, 'parcel'] : [...DEFAULT_LAYERS];
 
-export interface DrawingOptions extends SheetLanguage {
+export interface DrawingOptions extends SheetLanguage, PlannedOption {
   floor?: string;            // a floor id, or 'site'; default the first floor
   sheet?: SheetSize;         // default A3
   orientation?: Orientation; // default: landscape, else portrait when only that fits
@@ -337,7 +338,8 @@ export function houseCodes(house: House, o: SheetLanguage = {}): Map<string, str
 
 /** What to measure on site: every door and window (width, height) and every room (inner size), as the
  *  model has them, for one floor or all of them. The drawing's `codes` layer shows the same codes. */
-export function measurementList(house: House, floor?: string, o: SheetLanguage = {}): MeasureRow[] {
+export function measurementList(house: House, floor?: string, o: SheetLanguage & PlannedOption = {}): MeasureRow[] {
+  house = forOthers(house, o.planned);   // a planned part (#843) is not drawn for others unless asked for
   const { say } = sheetWords(o, house.language);
   const letters = floorLetters(house), rows: MeasureRow[] = [];
   const floors = floor && floor !== 'site' ? house.floors.filter((f) => f.id === floor) : floor === 'site' ? [] : house.floors;
@@ -600,6 +602,7 @@ function withoutRemovedDoors(f: Floor, marks: PhaseMarks): Floor {
 }
 
 export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
+  house = forOthers(house, opts.planned);   // a planned part (#843) is not drawn for others unless asked for
   const sheet = opts.sheet ?? 'A3';
   if (!SHEETS[sheet]) throw Error(`Sheet '${sheet}': use A4, A3, A2 or A1`);
   const layers = new Set(opts.layers ?? defaultLayers(opts.floor === 'site'));
@@ -703,8 +706,8 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     let rooms = part('rooms');
     if (style && style.rooms !== 'plain' && layers.has('rooms')) {
       const fill = (key: string) => style.rooms === 'white' ? '#ffffff' : softFill(key);
-      rooms = rooms.replace(/<path data-room-index="(\d+)" d="([^"]*)" fill="([^"]*)"\/>/g, (m, i, d, was) =>
-        was === PAPER_OUTSIDE ? m : `<path data-room-index="${i}" d="${d}" fill="${fill(f.rooms[Number(i)]?.name || f.rooms[Number(i)]?.key || i)}"/>`);
+      rooms = rooms.replace(/<path data-room-index="(\d+)" d="([^"]*)" fill="([^"]*)"([^>]*)\/>/g, (m, i, d, was, rest) =>
+        was === PAPER_OUTSIDE ? m : `<path data-room-index="${i}" d="${d}" fill="${fill(f.rooms[Number(i)]?.name || f.rooms[Number(i)]?.key || i)}"${rest}/>`);
     }
     let walls = part('walls');
     if (style) walls = walls.replace(/class="plan-walls" fill="[^"]*"/, `class="plan-walls" fill="${style.walls}"`);

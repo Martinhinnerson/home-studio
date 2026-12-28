@@ -151,7 +151,7 @@ import { beforeSave, keepFirst } from './versions-store.ts';
 import { watchDisk } from './disk-watch.ts';
 import { mountCameraBack } from './camera-back.ts';
 import { HistoryFlash } from './history-flash.ts';
-import { mountAlternatives, openAlternatives, showAgain, shownFile } from './alternatives-panel.ts';
+import { mountAlternatives, openAlternatives, saveEditing, showAgain, shownFile } from './alternatives-panel.ts';
 import { designNames, mountDesigns } from './designs-view.ts';
 import { openDesigns } from './designs-panel.ts';
 import { mountHistoryList } from './history-list-ui.ts';
@@ -169,6 +169,7 @@ import { mountTabHouse } from './tab-house.ts';
 import { startFromPlan } from './start-plan.ts';
 import { examplePicture, rememberExamplePicture } from './start-examples.ts';
 import { lang, t, chooseLanguage, reloadKeeping, translatePage, type Lang } from './i18n.ts';
+import { keepHidden } from './house-parts-ui.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -704,6 +705,7 @@ function removeNow(): void {
 // Several things at once (#209): the Selection menu in the tool bar and the hidden / locked notice.
 const selectionBar = new SelectionBar(ed, tools.select as SelectTool, () => tool.name, setTool);
 selectionBar.mirrorTool = () => tools['mirror-line'] as MirrorLineTool;
+keepHidden(ed);   // what is hidden in the view, kept in this browser per house (#843)
 
 // --- views and floors ---------------------------------------------------------------------------
 function setView(mode: ViewMode): void {
@@ -1092,7 +1094,7 @@ function status(): void {
   file.classList.toggle('said-above', !!ed.source);
   home?.status();
   const saveBtn = $('#save') as HTMLButtonElement;
-  saveBtn.classList.toggle('primary', !!ed.doc && ed.dirty);
+  saveBtn.classList.toggle('primary', !!ed.doc && (ed.dirty || ed.altDirty));
   saveBtn.hidden = !ed.doc;
   if (keepsHouses) saveBtn.title = ed.source && !keepsHere(ed.source) ? t('Save') : t('Save in this browser');
   // said in the editor's language; the parser's own words stay in the tooltip (#703)
@@ -1105,7 +1107,7 @@ function status(): void {
   ($('#delete') as HTMLButtonElement).disabled = !ed.selection;
   ($('#undo') as HTMLButtonElement).disabled = !ed.history.canUndo || !!ed.alternative;
   ($('#redo') as HTMLButtonElement).disabled = !ed.history.canRedo || !!ed.alternative;
-  document.title = `${ed.dirty ? '• ' : ''}${ed.raw?.house ?? 'home-studio'} — home-studio`;
+  document.title = `${ed.dirty || ed.altDirty ? '• ' : ''}${ed.raw?.house ?? 'home-studio'} — home-studio`;
   // The start screen: no tools, no view controls until there is a house.
   $('#empty').classList.toggle('hidden', !!ed.doc);
   document.body.classList.toggle('no-house', !ed.doc);
@@ -1545,6 +1547,7 @@ window.addEventListener('keydown', (e) => {
 
 // --- files ------------------------------------------------------------------------------------------
 async function confirmDiscard(): Promise<boolean> {
+  if (ed.altDirty && !await askYes(t('Discard the changes to “{name}”?', { name: ed.editingAlternative! }), t('Discard'), true)) return false;      // #842
   return !ed.dirty || askYes(t('Discard the changes to this house?'), t('Discard'), true);
 }
 
@@ -1560,7 +1563,7 @@ let typing: EventTarget | null = null;       // a field with something typed in 
 addEventListener('input', (e) => { typing = e.target; }, true);
 for (const done of ['change', 'focusout']) addEventListener(done, () => { typing = null; }, true);
 const underWay = () => drawingNow() || !!document.querySelector('dialog[open]') || (!!typing && typing === document.activeElement);
-const disk = watchDisk(ed, $('#work'), () => underWay() || !!ed.alternative || !!ed.designs || ed.saving);
+const disk = watchDisk(ed, $('#work'), () => underWay() || !!ed.alternative || !!ed.designs || !!ed.editing || ed.saving);
 let roofWhenBuilt: boolean | 'any view' = false;
 ed.on((what) => {
   if (what !== 'model' || !roofWhenBuilt || !ed.house || !vp.floors.length) return;
@@ -1830,6 +1833,11 @@ $('#start-folder').onclick = () => $('#open-folder').click();
 /** `auto`: by itself (auto-save.ts, #806). Then nothing is asked or said, and a save that fails rejects. */
 async function save(as = false, overwriteVersion?: string, auto = false): Promise<void> {
   if (!auto && !panel.commitPending()) return;
+  if (ed.editing) {          // an alternative is edited: Save keeps it in its own file, never in the house's (#842)
+    if (as) return void ed.toast(t('Go back to the house to save it as another file.'));
+    if (!auto) await saveEditing(ed);
+    return;
+  }
   if (!auto && autoSave?.running) {
     const { session } = ed;
     await autoSave.running;
@@ -2110,7 +2118,7 @@ $('#start-plan').onclick = () => startFromPlan(async (file, picked) => {
 window.addEventListener('pagehide', () => void ed.drafts.flush());
 document.addEventListener('visibilitychange', () => { if (document.hidden) void ed.drafts.flush(); });
 // the draft is written while the page is still here: at pagehide it is too late for the last edit (#821)
-window.addEventListener('beforeunload', (e) => { void ed.drafts.flush(); if (ed.dirty) e.preventDefault(); });
+window.addEventListener('beforeunload', (e) => { void ed.drafts.flush(); if (ed.dirty || ed.altDirty) e.preventDefault(); });
 
 initViews({ ed, vp, setView, setFloor, setSite, setWholeWalls });
 const historyFlash = new HistoryFlash(ed, { goTo: goToLevel, frame: (box) => vp.frame(box),     // #339

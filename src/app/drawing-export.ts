@@ -8,6 +8,8 @@ import { DrawingFitError, drawingSvg, measurementCsv, measurementList, scaleLabe
 import type { SheetLanguage } from '../export/sheet-words.ts';
 import { writePdf } from '../export/pdf-write.ts';
 import { missingLetters, pdfFonts } from './pdf-fonts.ts';
+import { plannedChoice } from './planned-choice.ts';
+import type { PlannedOption } from '../core/house-parts.ts';
 import { presetOptions, PRESET_NAMES, type PresetName } from '../export/presets.ts';
 import { presetPicker } from './drawing-picker.ts';
 import { lang, t } from './i18n.ts';
@@ -73,7 +75,7 @@ function tooLarge(e: unknown, paper: string): string {
 }
 
 /** The measurement list (CSV) for a floor, or all floors, as a download. */
-export function downloadMeasurements(house: House, floor?: string, words: SheetLanguage = {}) {
+export function downloadMeasurements(house: House, floor?: string, words: SheetLanguage & PlannedOption = {}) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([measurementCsv(measurementList(house, floor, words), words)], { type: 'text/csv' }));
   a.download = `${(house.name || 'house').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-measurements.csv`;
@@ -127,6 +129,8 @@ export function drawingDialog(house: House, floor: string, raw?: { language?: un
   const words = () => sheetLanguage(raw, lang, language.value);
   const check = field('check') as HTMLInputElement;
   check.checked = saved.check !== false;
+  const planned = plannedChoice(house, 'drawing-export');      // off each time (#843)
+  field('format').closest('label')!.after(planned.row);
 
   const look = () => {
     const { preset, style, electrical } = presetOptions(picker.preset || 'drawing');
@@ -137,7 +141,7 @@ export function drawingDialog(house: House, floor: string, raw?: { language?: un
     return { floor: plan.value, sheet: v('paper') as DrawingOptions['sheet'], orientation: (v('orientation') || undefined) as DrawingOptions['orientation'],
       scale: v('ratio') ? Number(v('ratio')) as DrawingOptions['scale'] : undefined, units: v('units') as Units,
       title: v('title') || undefined, note: v('note') || undefined, levels: (field('levels') as HTMLInputElement).checked,
-      check: check.checked ? undefined : false, ...words(),
+      check: check.checked ? undefined : false, ...words(), planned: planned.on(),
       ...look(), layers: picker.layers(), format: v('format').toLowerCase() as DrawingFormat };
   };
   const alert = q('[role=alert]'), img = q<HTMLImageElement>('.drawing-preview'), info = q('.drawing-info'), submit = q<HTMLButtonElement>('[type=submit]');
@@ -145,7 +149,7 @@ export function drawingDialog(house: House, floor: string, raw?: { language?: un
   const preview = () => {          // the live preview: the same SVG that is downloaded
     const o = options();
     check.disabled = !!o.note;                              // a note of one's own takes the line's place
-    try { localStorage.setItem(KEY, JSON.stringify({ ...o, language: undefined, check: check.checked, style: undefined, electrical: undefined, floor: undefined, ratio: field('ratio').value, paper: o.sheet, orientation: field('orientation').value, format: field('format').value })); } catch { /* private mode */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...o, planned: undefined, language: undefined, check: check.checked, style: undefined, electrical: undefined, floor: undefined, ratio: field('ratio').value, paper: o.sheet, orientation: field('orientation').value, format: field('format').value })); } catch { /* private mode */ }
     try {
       const d = drawingSvg(house, o);
       if (url) URL.revokeObjectURL(url);
@@ -159,7 +163,7 @@ export function drawingDialog(house: House, floor: string, raw?: { language?: un
   dialog.addEventListener('input', preview);
   dialog.addEventListener('change', preview);
   q('[data-cancel]').addEventListener('click', () => dialog.close());
-  q('[data-list]').addEventListener('click', () => downloadMeasurements(house, plan.value, words()));
+  q('[data-list]').addEventListener('click', () => downloadMeasurements(house, plan.value, { ...words(), planned: planned.on() }));
   dialog.querySelector('form')!.onsubmit = async ev => {
     ev.preventDefault();
     submit.disabled = true;

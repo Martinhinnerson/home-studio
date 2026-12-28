@@ -4,6 +4,7 @@
 // openings, not merged; a curved wall's with arc segments, #476), door swings are ARCs, labels TEXT. The same layer toggles as the SVG drawing.
 // Pure: the CLI (src/cli/drawing.ts, --format dxf) calls it. Tested in test/export-dxf.test.ts.
 
+import { forOthers, type PlannedOption } from '../core/house-parts.ts';
 import { blockSection } from '../app/plan-walls.ts';
 import type { Floor, House, Wall } from '../core/spec.ts';
 import { butted } from '../geom/butt.ts';
@@ -19,7 +20,7 @@ import { setbackReport } from '../geom/setbacks.ts';
 import { itemRect } from '../cli/render-plan.ts';
 import { areaLabel, defaultLayers, lengthText, type DrawingLayer, type Units } from './drawing.ts';
 
-export interface DxfOptions { floor?: string; site?: boolean; layers?: DrawingLayer[]; units?: Units; electrical?: boolean }
+export interface DxfOptions extends PlannedOption { floor?: string; site?: boolean; layers?: DrawingLayer[]; units?: Units; electrical?: boolean }
 export interface Dxf { dxf: string; layers: Record<string, number>; floor: string }
 
 /** The DXF layers: name, AutoCAD colour index, line type. */
@@ -249,6 +250,7 @@ function sitePlan(W: Writer, house: House, on: Set<DrawingLayer>, units: Units) 
 }
 
 export function drawingDxf(house: House, opts: DxfOptions = {}): Dxf {
+  house = forOthers(house, opts.planned);   // a planned part (#843) is not drawn for others unless asked for
   const site = opts.site || opts.floor === 'site';
   const floor = site ? undefined : opts.floor ? house.floors.find((f) => f.id === opts.floor) : house.floors[0];
   if (!site && !floor) throw Error(`No floor '${opts.floor}'; floors: ${house.floors.map((f) => f.id).join(', ')}, site`);

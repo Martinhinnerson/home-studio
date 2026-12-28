@@ -12,6 +12,8 @@ import { isModelFile } from './home-logic.ts';
 import { runModelFile, type ModelRun } from './model-export-run.ts';
 import { h } from './panel.ts';
 import { msg, t } from './i18n.ts';
+import { plannedChoice } from './planned-choice.ts';
+import { forOthers } from '../core/house-parts.ts';
 
 type Kind = 'dxf' | 'glb' | 'ifc';
 const KINDS: [Kind, string, string][] = [
@@ -67,6 +69,7 @@ export function modelExportDialog(draft: () => House, shown: { floor: string; al
   const haBox = h('input', { type: 'checkbox', name: 'ha-names', 'aria-describedby': 'model-export-ha' }) as HTMLInputElement;
   const ha = h('div', { class: 'ha-names' }, h('label', {}, haBox, t('Include Home Assistant names')),
     h('p', { class: 'note', id: 'model-export-ha' }, t('Without them, the file does not say what things and rooms are called in Home Assistant. The names you have given stay.')));
+  const planned = plannedChoice(house, 'model-export');      // off each time (#843)
   const status = h('div', { role: 'status' });
   const alert = h('p', { role: 'alert' });
   const cancel = h('button', { type: 'button' }, t('Cancel'));
@@ -78,7 +81,7 @@ export function modelExportDialog(draft: () => House, shown: { floor: string; al
     h('h2', { id: 'model-export-title' }, t('Export for other programs')),
     h('p', { class: 'what' }, what),
     h('fieldset', {}, h('legend', {}, t('What is it for?')), ...radios.map((r) => r.row)),
-    planRow, h('label', {}, t('File name'), h('span', { class: 'file-name' }, name, ending)), ha,
+    planRow, h('label', {}, t('File name'), h('span', { class: 'file-name' }, name, ending)), ha, planned.row,
     status, alert,
     h('div', { class: 'acts' }, cancel, go)) as HTMLFormElement;
   const dialog = h('dialog', { class: 'sheet-dialog drawing-set-dialog model-export-dialog', 'aria-labelledby': 'model-export-title' }, form) as HTMLDialogElement;
@@ -105,7 +108,7 @@ export function modelExportDialog(draft: () => House, shown: { floor: string; al
     return out;
   };
   const working = (on: boolean) => {
-    for (const el of [go, name, plan, haBox, ...radios.map((r) => r.box)]) el.disabled = on;
+    for (const el of [go, name, plan, haBox, planned.box, ...radios.map((r) => r.box)]) el.disabled = on;
     status.replaceChildren(...(on ? [h('p', {}, t('Making the file… A large house can take a while.')), h('progress', { 'aria-label': t('Making the file…') })] : []));
   };
 
@@ -119,12 +122,12 @@ export function modelExportDialog(draft: () => House, shown: { floor: string; al
     try {
       house = draft();
       if (kind === 'dxf') {
-        const { dxf } = drawingDxf(house, { floor: plan.value, ...(imperial() ? { units: 'ft-in' as const } : {}) });
+        const { dxf } = drawingDxf(house, { floor: plan.value, planned: planned.on(house), ...(imperial() ? { units: 'ft-in' as const } : {}) });
         downloadBytes(file, new TextEncoder().encode(dxf), MIME[kind]);
       } else {
         working(true);
         cancel.focus();
-        run = runModelFile(house, kind, reader, !ha.hidden && haBox.checked);
+        run = runModelFile(forOthers(house, planned.on(house)), kind, reader, !ha.hidden && haBox.checked);
         const { bytes } = await run.done;
         downloadBytes(file, bytes, MIME[kind]);
       }

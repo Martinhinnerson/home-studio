@@ -44,6 +44,7 @@ import { bearing, geoProblem, type SiteGeo } from './geo.ts';
 import { fitDatum, UNIT_FACTOR } from '../io/registration.ts';
 import { parseLimits } from './limits.ts';
 import { parseRules } from './rules.ts';
+import { PartError, partsOf, resolveParts } from './house-parts.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
 import { heatSettingsOf, thermalOf } from './heat-spec.ts';
 import { deviceRadioProblem, radioMaterialOf, radioSettingsOf } from './radio-spec.ts';
@@ -1608,6 +1609,8 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   try { views = viewsOf(house.views); paths = pathsOf(house.paths, views); sections = sectionsOf(house.sections); sheets = sheetsOf(house.sheets); } catch (e) { throw new HouseError((e as Error).message); }
   const rules = parseRules((house.inspect as { rules?: unknown } | null | undefined)?.rules, warn);
   const haEnt = haEntitiesOf(house.ha_entities), haSens = haSensorsOf(house.ha_sensors);
+  let parts: ReturnType<typeof resolveParts> = [];
+  try { parts = resolveParts(raw, partsOf(raw)); } catch (e) { if (e instanceof PartError) throw new HouseError(e.message); throw e; }   // places in the file as written (#843)
   const result: House = {
     format: 1,
     name: truthy(house.house) ? String(house.house) : truthy(house.name) ? String(house.name) : 'House',
@@ -1632,6 +1635,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     ...(has(house, 'heat') && house.heat !== null ? { heat: heatSettingsOf(house.heat, heatFail) } : {}),
     ...(has(house, 'radio') && house.radio !== null ? { radio: radioSettingsOf(house.radio, heatFail) } : {}),
     ...(Object.keys(rules).length ? { rules } : {}),
+    ...(parts.length ? { parts } : {}),
     grid: house.grid ?? null,
     ...(Array.isArray(house.circuits) && house.circuits.length ? { circuits: circuitsOf(house.circuits) } : {}),
     car: house.car ?? null,

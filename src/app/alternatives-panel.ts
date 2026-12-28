@@ -2,12 +2,14 @@
 // one of the house as it is, look at one in the plan and in 3D, compare it with the house, choose it, delete it. While
 // one is shown the house is read only (Editor.showAlternative) and a line over the drawing says so. Choosing is one
 // undo step in the open house, which the person then saves; what the house was is kept as an alternative first.
-import { assertAdoptable, keptAlt, planAdoption, removedConfirmed } from '../core/adopt.ts';
+// #842: make a new one, edit one (Editor.editAlternative: the drawing is the alternative, Save writes its file),
+// duplicate and rename them. Owners call them styles: a style version of the house is an alternative.
+import { assertAdoptable, duplicateAlt, editedAlt, keptAlt, newAlt, planAdoption, removedConfirmed, renamedAlt } from '../core/adopt.ts';
 import { revisionOf } from '../core/sha256.ts';
 import type { House } from '../core/spec.ts';
 import { altTitle, allWords, changesInWords, compareWith, givenBy, type Comparison, type Given } from './alternatives-logic.ts';
 import { alternativesOf, type AltEntry, type Alternatives } from './alternatives-store.ts';
-import { askConfirm, askText } from './ask-dialog.ts';
+import { askChoice, askConfirm, askText } from './ask-dialog.ts';
 import { HouseDocument } from './document.ts';
 import type { Editor } from './editor.ts';
 import type { Altered } from './history-diff.ts';
@@ -16,6 +18,7 @@ import { collapsible } from './panel-layout.ts';
 import { QUANTITY } from './panel-history.ts';
 import { h } from './panel.ts';
 import { altHouseText } from './renovation-logic.ts';
+import { refuseShownText } from './shown-mark.ts';
 
 interface Side { raw: any; house: House }
 export interface AlternativesHost {
@@ -35,6 +38,8 @@ let host: AlternativesHost | null = null;
 interface State {
   session: number; list: Alternatives | null; reading: boolean; error: string;
   shown: (Given & { file: string }) | null;
+  /** the file of the alternative being edited (#842) */
+  editing: string | null;
   compared: { file: string; from: string; result: Comparison | null; error: string } | null;
 }
 let state: State | null = null;
@@ -42,7 +47,7 @@ let state: State | null = null;
 let chosen: { session: number; entry: AltEntry; from: string; write: NonNullable<Alternatives['write']> } | null = null;
 
 const stateOf = (ed: Editor): State => (state?.session === ed.session ? state
-  : (state = { session: ed.session, list: null, reading: false, error: '', shown: null, compared: null }));
+  : (state = { session: ed.session, list: null, reading: false, error: '', shown: null, compared: null, editing: null }));
 const said = (e: unknown) => (e as Error).message || String(e);
 const day = (iso: string) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : d.toLocaleString(lang === 'sv' ? 'sv' : [], { dateStyle: 'medium', timeStyle: 'short' }); };
 
@@ -68,6 +73,14 @@ const button = (text: string, act: string, fn: () => unknown, cls = '') => {
   b.onclick = () => void fn();
   return b;
 };
+/** Greyed, saying why, when the alternatives cannot be written here (#830, #842). */
+const writes = (b: HTMLButtonElement, why: string | null): HTMLButtonElement => {
+  if (why === null) return b;
+  b.disabled = true;
+  b.title = why;
+  return b;
+};
+const whyNot = (s: State): string | null => (s.list?.write ? null : s.list?.why || t('Open the house’s folder to choose an alternative.'));
 
 // ---- the section ---------------------------------------------------------------------------------------------
 
@@ -109,7 +122,8 @@ function body(ed: Editor, s: State): HTMLElement[] {
   if (!s.list) return s.error ? out : [...out, h('p', { class: 'sub' }, t('Reading…'))];
   const { entries, broken, write, why } = s.list;
   if (!write) out.push(h('p', { class: 'alt-why' }, why));
-  if (write && !ed.alternative) out.push(h('div', { class: 'actions' }, button(t('Keep the house as an alternative…'), 'create', () => create(ed))));
+  if (!ed.alternative) out.push(h('div', { class: 'actions' }, writes(button(t('New alternative…'), 'new', () => start(ed), 'primary'), whyNot(s)),
+    ...(write ? [button(t('Keep the house as an alternative…'), 'create', () => create(ed))] : [])));
   if (broken.length) out.push(h('p', { class: 'err', role: 'alert' }, t('Could not read: {n}', { n: broken.join(', ') })));
   // a design of one building is listed under its building (#688), not among the whole house's
   const whole = entries.filter((e) => !e.alt.building);
@@ -132,14 +146,17 @@ function body(ed: Editor, s: State): HTMLElement[] {
 
 function row(ed: Editor, s: State, e: AltEntry, writable: boolean): HTMLElement {
   const title = altTitle(e.alt), on = !!ed.alternative && s.shown?.file === e.file, compared = s.compared?.file === e.file ? s.compared : null;
+  const editing = !!ed.editing && s.editing === e.file, why = whyNot(s);
   const adopted = e.alt.adopted?.at ? t('Chosen {date}', { date: day(e.alt.adopted.at) }) : '';
   const show = button(on ? t('Back to the house') : t('Show'), on ? 'back' : 'show', () => (on ? ed.leaveAlternative() : look(ed, e)), on ? 'on' : '');
   const compare = button(t('Compare'), 'compare', () => toggleCompare(ed, e));
   compare.setAttribute('aria-expanded', String(!!compared));
-  const acts = [show, compare, ...(writable ? [button(t('Choose…'), 'choose', () => choose(ed, e)), button(t('Delete…'), 'delete', () => remove(ed, e), 'danger')] : [])];
+  const edit = editing ? button(t('Done'), 'done', () => done(ed), 'on') : writes(button(t('Edit'), 'edit', () => editAlt(ed, e)), why);
+  const more = [writes(button(t('Duplicate…'), 'duplicate', () => duplicate(ed, e)), why), writes(button(t('Rename…'), 'rename', () => rename(ed, e)), why)];
+  const acts = [edit, show, compare, ...more, ...(writable ? [button(t('Choose…'), 'choose', () => choose(ed, e)), button(t('Delete…'), 'delete', () => remove(ed, e), 'danger')] : [])];
   // each says which one it is for
   for (const b of acts) b.setAttribute('aria-label', `${b.textContent} · ${title}`);
-  const li = h('li', { 'data-alt': e.file, ...(on ? { class: 'shown', 'aria-current': 'true' } : {}) },
+  const li = h('li', { 'data-alt': e.file, ...(on || editing ? { class: on ? 'shown' : 'editing', 'aria-current': 'true' } : {}) },
     h('strong', {}, title), h('small', {}, [day(e.alt.created), adopted].filter(Boolean).join(' · ')), h('div', { class: 'actions' }, ...acts));
   if (compared) li.append(comparison(ed, e, compared));
   return li;
@@ -150,11 +167,11 @@ function row(ed: Editor, s: State, e: AltEntry, writable: boolean): HTMLElement 
 async function create(ed: Editor): Promise<void> {
   ed.leaveDesigns();      // the house itself is what is kept
   const s = stateOf(ed), write = s.list?.write;
-  if (!write || !ed.doc) return;
+  if (!write || !ed.fileDoc) return;
   const title = await askText(t('Keep the house as an alternative'), t('Name'), '', t('Keep it'));
-  if (title === null || state !== s || !ed.doc) return;
+  if (title === null || state !== s || !ed.fileDoc) return;
   try {
-    await write.create(title.slice(0, 80), ed.doc.toString());
+    await write.create(title.slice(0, 80), ed.fileDoc.toString());
     ed.toast(ed.dirty ? t('Kept “{name}”, your unsaved changes included. Go on editing the house as before.', { name: title }) : t('Kept “{name}”. Go on editing the house as before.', { name: title }));
   } catch (e) { ed.toast(t('Could not keep the alternative: {n}', { n: said(e) })); }
   await read(ed);
@@ -184,10 +201,122 @@ async function remove(ed: Editor, e: AltEntry): Promise<void> {
   try {
     await write.remove(e);
     if (s.shown?.file === e.file && ed.alternative) ed.leaveAlternative();
+    if (s.editing === e.file && ed.editing) { ed.leaveEditing(); s.editing = null; }
     if (s.compared?.file === e.file) s.compared = null;
     ed.toast(t('Deleted “{name}”.', { name: altTitle(e.alt) }));
   } catch (x) { ed.toast(t('Could not delete the alternative: {n}', { n: said(x) })); }
   await read(ed);
+}
+
+// ---- making your own: new, edit, duplicate, rename (#842) --------------------------------------------------------
+
+/** Back to the house before something that needs it; false, and said, when the alternative being edited has changes
+ *  that are not saved. */
+function backFirst(ed: Editor): boolean {
+  if (!ed.editing) return true;
+  if (ed.altDirty) { ed.toast(ed.unsavedWords(), { label: t('Done'), run: () => void done(ed) }); return false; }
+  ed.leaveEditing();
+  return true;
+}
+
+/** A new alternative of the house as it is, under the name asked for, and straight on to editing it. */
+async function start(ed: Editor): Promise<void> {
+  const s = stateOf(ed), write = s.list?.write;
+  if (!write || !ed.fileDoc) return void ed.toast(whyNot(s) ?? '');
+  const title = await askText(t('New alternative'), t('Name'), '', t('Make it'));
+  if (title === null || state !== s || !ed.fileDoc || !backFirst(ed)) return;
+  let made: AltEntry;
+  try {
+    const house = ed.fileDoc.toString();
+    refuseShownText(house);
+    made = await write.add(newAlt(title.slice(0, 80), house, () => false));
+  } catch (e) { return void ed.toast(t('Could not keep the alternative: {n}', { n: said(e) })); }
+  await read(ed);
+  await editAlt(ed, s.list?.entries.find((x) => x.file === made.file) ?? made);
+}
+
+/** Edit the alternative in the drawing: everything works on it, and Save writes its file. */
+async function editAlt(ed: Editor, e: AltEntry): Promise<boolean> {
+  const s = stateOf(ed);
+  if (!s.list?.write) { ed.toast(whyNot(s) ?? ''); return false; }
+  if (ed.editing && s.editing === e.file) return true;
+  if (ed.altDirty) { ed.toast(ed.unsavedWords(), { label: t('Done'), run: () => void done(ed) }); return false; }
+  ed.leaveDesigns();
+  try {
+    const text = altHouseText(e.alt);
+    host?.ready();
+    ed.editAlternative(altTitle(e.alt), text);
+  } catch (x) { ed.toast(t('This alternative cannot be edited: {n}', { n: said(x) })); return false; }
+  s.editing = e.file;
+  host?.redraw();
+  ed.toast(t('Editing “{name}”. What you change goes into it, and Save keeps it there. The house is not changed.', { name: altTitle(e.alt) }));
+  return true;
+}
+
+/** Save for the alternative being edited: its file gets the edited house, against the base it had, so choosing it
+ *  still takes only what differs. The house file is never written. True when it was saved. */
+export async function saveEditing(ed: Editor): Promise<boolean> {
+  const s = stateOf(ed), file = s.editing, text = ed.altText, marked = ed.doc?.toString();
+  if (!ed.editing || !file || text === null || marked === undefined) return false;
+  const name = ed.editing.title;
+  if (!s.list) await read(ed);
+  const write = s.list?.write, e = s.list?.entries.find((x) => x.file === file);
+  if (!write) { ed.toast(whyNot(s) ?? ''); return false; }
+  if (!e) { ed.toast(t('“{name}” is no longer among the alternatives, so it was not saved.', { name })); return false; }
+  try {
+    refuseShownText(text);
+    const next = await write.put(e, editedAlt(e.alt, text));
+    const i = s.list!.entries.indexOf(e);
+    if (i >= 0) s.list!.entries[i] = next;
+    ed.altSaved(marked);
+    ed.toast(t('Saved “{name}”. The house is not changed.', { name }));
+    host?.redraw();
+    return true;
+  } catch (x) { ed.toast(t('Could not save “{name}”: {n}', { name, n: said(x) })); return false; }
+}
+
+/** Back to the house from editing; unsaved changes are saved or dropped as the person says. */
+async function done(ed: Editor): Promise<void> {
+  if (!ed.editing) return;
+  if (ed.altDirty) {
+    const how = await askChoice(t('“{name}” has changes that are not saved', { name: ed.editing.title }), t('Save them in the alternative, or leave them out?'),
+      [{ value: 'save', label: t('Save the changes') }, { value: 'drop', label: t('Discard the changes') }], t('Back to the house'));
+    if (how === null || !ed.editing) return;
+    if (how === 'save' && !await saveEditing(ed)) return;
+  }
+  ed.leaveEditing();
+  stateOf(ed).editing = null;
+  host?.redraw();
+}
+
+/** Run a change of one alternative's file as it is now, say what went wrong, read the list again. */
+async function change(ed: Editor, e: AltEntry, run: (write: NonNullable<Alternatives['write']>, now: AltEntry, list: Alternatives) => Promise<void>): Promise<void> {
+  const s = stateOf(ed);
+  await read(ed);
+  const list = s.list, now = list?.entries.find((x) => x.file === e.file);
+  if (!list?.write) return void ed.toast(whyNot(s) ?? '');
+  if (!now) return void ed.toast(t('This alternative was changed by something else. Look at it again.'));
+  try { await run(list.write, now, list); } catch (x) { ed.toast(t('Could not change the alternative: {n}', { n: said(x) })); }
+  await read(ed);
+}
+
+async function rename(ed: Editor, e: AltEntry): Promise<void> {
+  const title = await askText(t('Rename the alternative'), t('Name'), altTitle(e.alt), t('Rename'));
+  if (!title) return;
+  await change(ed, e, async (write, now) => {
+    const next = await write.put(now, renamedAlt(now.alt, title));
+    if (ed.editing && stateOf(ed).editing === e.file) ed.altSaved(ed.editing.saved, altTitle(next.alt));
+  });
+}
+
+async function duplicate(ed: Editor, e: AltEntry): Promise<void> {
+  const title = await askText(t('Duplicate the alternative'), t('Name'), t('{name}, copy', { name: altTitle(e.alt) }).slice(0, 80), t('Duplicate'));
+  if (!title) return;
+  await change(ed, e, async (write, now, list) => {
+    const names = new Set(list.entries.map((x) => x.file.toLowerCase()));
+    const made = await write.add(duplicateAlt(now.alt, title, (n) => names.has(n.toLowerCase())));
+    ed.toast(t('Made “{name}”.', { name: altTitle(made.alt) }));
+  });
 }
 
 // ---- the choice in Render (#820) -----------------------------------------------------------------------------
@@ -209,6 +338,7 @@ export function showAlternativeFile(ed: Editor, file: string): Promise<boolean> 
 // ---- looking at one ------------------------------------------------------------------------------------------
 
 async function look(ed: Editor, e: AltEntry): Promise<boolean> {
+  if (!backFirst(ed)) return false;
   ed.leaveDesigns();
   if (!ed.doc) return false;
   const s = stateOf(ed);
@@ -250,23 +380,53 @@ export function chooseShownControls(ed: Editor): HTMLElement[] {
   return [b];
 }
 
-/** The line over the drawing while an alternative is shown, with the way back. */
+/** "Edit" for the alternative on show (#842): greyed, saying why, when the alternatives cannot be written. */
+function editShownControls(ed: Editor): HTMLElement[] {
+  const s = state?.session === ed.session ? state : null, file = ed.alternative !== null ? s?.shown?.file : undefined;
+  const e = file ? s?.list?.entries.find((x) => x.file === file) : undefined;
+  if (!s || !file) return [];
+  return [writes(button(t('Edit'), 'edit-shown', () => e && editAlt(ed, e)), whyNot(s) ?? (e ? null : t('This alternative was changed by something else. Look at it again.')))];
+}
+
+/** The line over the drawing while an alternative is shown, or edited, with the way back. */
 function banner(ed: Editor, place: HTMLElement): void {
   let el: HTMLElement | null = null, said = '';
   const sync = () => {
-    const name = ed.alternative, asMade = !!state?.shown?.asMade, key = name === null ? '' : `${name}|${asMade}|${!!state?.list?.write}|${state?.shown?.file ?? ''}`;
+    const name = ed.alternative, asMade = !!state?.shown?.asMade, editing = ed.editingAlternative;
+    const key = editing !== null ? `edit|${editing}` : name === null ? '' : `${name}|${asMade}|${!!state?.list?.write}|${state?.shown?.file ?? ''}`;
     if (key === said) return;
     said = key;
     el?.remove();
     el = null;
+    if (editing !== null) {        // #842
+      el = h('div', { id: 'alternative-editing', role: 'region', 'aria-labelledby': 'alternative-editing-title' },
+        h('div', {}, h('strong', { id: 'alternative-editing-title', role: 'status' }, t('Editing “{name}”', { name: editing })),
+          h('p', {}, t('What you change goes into this alternative, and Save keeps it in its file. The house is not changed.'))),
+        h('div', { class: 'draft-acts' }, button(t('Save'), 'save-alt', () => saveEditing(ed)), button(t('Done'), 'done', () => done(ed), 'primary')));
+      place.prepend(el);
+      return;
+    }
     if (name === null) return;
     el = h('div', { id: 'alternative-shown', role: 'region', 'aria-labelledby': 'alternative-shown-title' },
       h('div', {}, h('strong', { id: 'alternative-shown-title', role: 'status' }, t('You are looking at “{name}”', { name })),
         h('p', {}, (asMade ? t('Shown as it was made: it cannot be combined with the house as it is now.') + ' ' : '') + t('The house is not changed. Saving, printing and sharing use the house, and editing waits.'))),
-      h('div', { class: 'draft-acts' }, ...chooseShownControls(ed), button(t('Back to the house'), 'back', () => ed.leaveAlternative(), 'primary')));
+      h('div', { class: 'draft-acts' }, ...editShownControls(ed), ...chooseShownControls(ed), button(t('Back to the house'), 'back', () => ed.leaveAlternative(), 'primary')));
     place.prepend(el);
   };
   ed.on((what) => { if (what === 'status' || what === 'selection') sync(); });
+}
+
+/** What uses the house itself waits while an alternative is edited: with nothing unsaved it goes back to the house
+ *  first, else it is refused, saying why. Save and Export for other programs take what is on screen. */
+const USES_HOUSE = '#file-menu button:not(#menu-save):not(#export-model):not(#menu-history), #menu-renovation, #menu-measure, #menu-walk, #menu-wishes, #undo-list :is(.hl-saving, .hl-versions) button, .ha-publish, .ha-versions, #export-drawing, #new-house';
+function guardHouse(ed: Editor): void {
+  document.addEventListener('click', (e) => {
+    if (!ed.editing || !(e.target as Element | null)?.closest?.(USES_HOUSE)) return;
+    if (!ed.altDirty) { ed.leaveEditing(); if (state) state.editing = null; return void ed.toast(t('Back to the house: this uses the house as it is.')); }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    ed.toast(t('This uses the house. {n}', { n: ed.unsavedWords() }), { label: t('Done'), run: () => void done(ed) });
+  }, true);
 }
 
 // ---- comparing -----------------------------------------------------------------------------------------------
@@ -276,7 +436,7 @@ function toggleCompare(ed: Editor, e: AltEntry): void {
   ed.leaveDesigns();
   if (s.compared?.file === e.file) s.compared = null;
   else {
-    const from = ed.doc!.toString();
+    const from = ed.fileDoc!.toString();      // the house itself, also while an alternative is edited
     try { s.compared = { file: e.file, from, result: compareWith(e.alt, from, givenBy(e.alt, from).text), error: '' }; }
     catch (x) { s.compared = { file: e.file, from, result: null, error: t('This alternative cannot be compared: {n}', { n: said(x) }) }; }
   }
@@ -330,6 +490,7 @@ export function chooseDesign(ed: Editor, e: AltEntry, list: Alternatives, done: 
 
 /** What choosing would change, named, then the choice. Nothing is written before "Choose it". */
 async function choose(ed: Editor, e: AltEntry, given: Alternatives | null = null, done?: () => void): Promise<void> {
+  if (!backFirst(ed)) return done?.();
   ed.leaveDesigns();
   const s = stateOf(ed), known = given ?? s.list, write = known?.write, b = e.alt.building;
   if (!write || !ed.doc) return done?.();
@@ -420,10 +581,11 @@ async function markSaved(ed: Editor): Promise<void> {
 export function mountAlternatives(ed: Editor, place: HTMLElement, h: AlternativesHost): void {
   host = h;
   banner(ed, place);
+  guardHouse(ed);
   ed.on((what) => {
     if (what === 'status') void markSaved(ed);
     // a comparison is with the house as it was then
-    if (what === 'doc' && state?.compared && ed.doc?.toString() !== state.compared.from) state.compared = null;
+    if (what === 'doc' && state?.compared && ed.fileDoc?.toString() !== state.compared.from) state.compared = null;
   });
   // an agent or the command line may have made one meanwhile
   addEventListener('focus', () => { if (ed.doc && document.querySelector('#properties .alts:is(section, [open])')) void read(ed); });

@@ -68,6 +68,7 @@ import * as wallEdit from '../core/ops/wall-edit.ts';
 import * as alignOps from '../core/ops/floor-align.ts';
 import * as viewOps from '../core/ops/view.ts';
 import * as sectionOps from '../core/ops/section.ts';
+import * as partOps from '../core/ops/part.ts';
 import * as parcelOps from '../core/ops/parcel.ts';
 import * as limitOps from '../core/ops/limit.ts';
 import * as hiddenOps from '../core/ops/hidden.ts';
@@ -141,6 +142,7 @@ export type EditCommand = Base & (
   | underlayOps.UnderlayCommand
   | viewOps.ViewCommand
   | sectionOps.SectionCommand
+  | partOps.PartCommand
   | parcelOps.ParcelCommand
   | limitOps.LimitCommand
   | { op: 'hidden.add' | 'hidden.set' | 'hidden.delete'; [field: string]: unknown }
@@ -239,6 +241,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...underlayOps.UNDERLAY_COMMANDS,
   ...viewOps.VIEW_COMMANDS,
   ...sectionOps.SECTION_COMMANDS,
+  ...partOps.PART_ROWS.map((r) => ({ ...r, fields: [...r.fields] })),
   ...parcelOps.PARCEL_COMMANDS,   // #384
   ...limitOps.LIMIT_COMMANDS,     // #687
   ...hiddenOps.HIDDEN_COMMANDS,
@@ -580,6 +583,7 @@ class Run {
       case 'site.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, settings.setSite(doc, fields)); }
       case 'foundation.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, foundationOps.setFoundation(doc, fields)); }
       case 'hidden.add': case 'hidden.set': case 'hidden.delete': { const { as: _a, ...rest } = c as any; return push(c.op, hiddenOps.hiddenCommand(doc, rest, { len: (v, f, signed) => this.len(v, f, signed), wall: (v, f) => this.wall(v, f), unlocks: this.unlocks }).change); }
+      case 'part.add': case 'part.set': case 'part.remove': case 'part.delete': { const { as: _a, ...rest } = c as any; return push(c.op, partOps.partCommand(doc, rest)); }
       case 'section.add': case 'section.set': case 'section.delete': { const { as: _a, ...rest } = c as any; return push(c.op, sectionOps.sectionCommand(doc, rest as sectionOps.SectionCommand)); }
       case 'parcel.set': case 'parcel.corner.add': case 'parcel.corner.set': case 'parcel.corner.delete': case 'parcel.side.set': case 'parcel.delete': {
         const { as: _a, ...rest } = c as any;

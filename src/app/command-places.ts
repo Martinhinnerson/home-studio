@@ -67,6 +67,7 @@ const PLACES: Record<string, [Kind, Home]> = {
   copy: ['selection', 'menu'], paste: ['selection', 'menu'], sel: ['selection', 'many'], 'copy-to': ['selection', 'many'], arrange: ['selection', 'arrange'],
   'steps-stair': ['selection', 'panel'],
   'whole-house': ['selection', 'menu'], 'show-all': ['selection', 'menu'], 'door-opens': ['selection', 'panel'],
+  'make-part': ['selection', 'panel'], 'show-everything': ['see', 'panel'], part: ['see', 'panel'],
   houses: ['house', 'plot'], 'try-house': ['house', 'plot'], 'make-house': ['house', 'plot'],
   'ground-heights': ['house', 'plot'], 'suggest-retaining': ['house', 'plot'], 'level-area': ['draw', 'tools'], 'level-here': ['selection', 'panel'], 'ramp-profile': ['selection', 'panel'], plot: ['house', 'plot'], automations: ['house', 'render'],
   'menu-alternatives': ['house', 'own'], 'menu-renovation': ['house', 'own'], 'menu-measure': ['house', 'own'], 'menu-walk': ['house', 'own'], 'menu-wishes': ['house', 'own'], 'menu-assets': ['house', 'own'],

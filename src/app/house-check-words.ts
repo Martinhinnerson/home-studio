@@ -32,6 +32,7 @@ export const RULE_NAMES: Record<RuleId, { name: string; limit?: string; note?: s
   'opening-overlap': { name: msg('Doors and windows do not overlap') },
   'door-form': { name: msg('Sliding, pocket and double doors have the room they need') },
   'floor-overlap': { name: msg('Floors do not overlap in height') },
+  'part-member': { name: msg('Parts of the house name only what is there') },
   gaps: { name: msg('No gaps: walls all round and a roof above'), note: msg('For a house that is drawn to the end.') },
   ground: { name: msg('The ground stays below the floors') },
   setback: { name: msg('Distance to the property line'), note: msg('The distances are set on the property line, under Whole plot.') },
@@ -91,6 +92,7 @@ export function resultWords(ed: Editor, house: House): (v: Violation) => string 
         const l = house.site.limits?.find((x) => x.name === a.limit.name);
         return `${a.limit.name}: ${(l ? findingWords(house, l, { ...a.limit, missing: [] }, new Set()) : []).join(' ') || t('Cannot be checked')}`;
       }
+      case 'part': return t('The part {name} names something that is no longer in the house ({member}).', { name: a.name, member: a.member });
       case 'slope': return t('{name} slopes {slope} %, the most set on it is {limit} %', { name: a.name, slope: String(a.slope), limit: String(a.limit) });
       case 'house': {
         const c = a.check;

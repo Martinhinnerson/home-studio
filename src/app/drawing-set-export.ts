@@ -7,6 +7,7 @@ import type { Alternative } from '../core/alternatives.ts';
 import type { PresetName } from '../export/presets.ts';
 import { writePdf } from '../export/pdf-write.ts';
 import { missingLetters, pdfFonts } from './pdf-fonts.ts';
+import { plannedChoice } from './planned-choice.ts';
 import { drawingSet, type SetPage } from '../export/drawing-set.ts';
 import type { Renovation } from '../core/renovation.ts';
 import { elevationChoices } from '../export/elevation.ts';
@@ -85,6 +86,7 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
   const alternative = h('select', { name: 'renovation' }, h('option', { value: '' }, t('None'))) as HTMLSelectElement;
   const renovation = h('label', {}, t('Demolition and proposed pages for'), alternative);
   renovation.hidden = true;
+  const planned = plannedChoice(house, 'drawing-set');      // off each time (#843)
   const alert = h('p', { role: 'alert' });
   const status = h('div', { role: 'status' });
   const cancel = h('button', { type: 'button' }, t('Cancel'));
@@ -98,6 +100,7 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
     picker.el,
     h('label', {}, h('span', {}, t('“Check measurements on site” line')), check),
     renovation,
+    planned.row,
     ...(boxes.length ? [h('fieldset', {}, h('legend', {}, t('Also include')), ...boxes.flatMap((b) => (b.name === 'elevations' ? [b.row, which] : [b.row])))] : []),
     status, alert,
     h('div', { class: 'acts' }, cancel, go)) as HTMLFormElement;
@@ -131,7 +134,7 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
       const set = drawingSet(now.house, { ...(imperial() ? { units: 'ft-in' as const } : {}), paper: choice.paper, scale: choice.scale, site: !!choice.site, check: choice.check ? undefined : false, schedules: !!choice.schedules,
         // the electrical preset already is the electrical plan
         electrical: !!choice.electrical && choice.preset !== 'electrical', sections: !!choice.sections, elevations: choice.elevations ? walls.filter((w) => w.box.checked).map((w) => w.box.value) : 'none', raw: now.raw, ...sheetLanguage(now.raw, lang, language.value),
-        preset: choice.preset || undefined, layers: choice.layers, renovation: phases });
+        preset: choice.preset || undefined, layers: choice.layers, renovation: phases, planned: planned.on(now.house) });
       const name = setFileName(now.house.name ?? '');
       const { bytes, missing } = await writePdf(set.svgs, set.pdfTitle, pdfFonts);
       if (!dialog.isConnected) return;       // closed while the font was fetched: nothing is saved

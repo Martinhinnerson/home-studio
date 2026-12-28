@@ -85,6 +85,7 @@ import { attachedRailingOf, makeRailingEditable } from './railing-actions.ts';
 import { designsSection } from './designs-panel.ts';
 import { canBeHouse } from '../core/ops/from-shed.ts';
 import { housesSection, makeHouseOfShed } from './houses-panel.ts';
+import { makePart } from './house-parts-ui.ts';
 import { tryoutSection } from './tryout-panel.ts';
 import { plantingSections } from './panel-planting.ts';
 import { isPlantingPath } from './planting-logic.ts';
@@ -342,6 +343,7 @@ export class Panel {
       act.append(b);
     }
     if (!several && s.kind === 'wall') act.append(btn(t('Front view'), () => openFrontView(ed, s)));
+    { const part = btn(t('Make a part…'), () => void makePart(ed)); part.dataset.act = 'make-part'; part.title = t('Name the selected things as a part of the house, e.g. an extension, to show, hide or plan it together'); act.append(part); }   // #843
     if (s.kind === 'room' && s.path[0] === 'floors' && ed.selected.length === 1) {   // #345: only this room, and back
       const only = isIsolated(ed, s), b = btn(only ? t('Show whole house') : t('Isolate room'), () => { only ? exitRoom(ed) : isolateRoom(ed, s); });
       b.dataset.act = 'isolate-room';

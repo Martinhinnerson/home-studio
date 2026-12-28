@@ -2,7 +2,9 @@
 // Calls src/geom/floor.ts, src/geom/{site,roof,furniture,lamps}.ts and src/export/twin.ts.
 
 import { insideAreas, makeElements } from './export/elements.ts';
-import { isMarker, type House } from './core/spec.ts';
+import { isMarker, type Floor, type House, type Wall } from './core/spec.ts';
+import { builtOnly, plannedWalls } from './core/house-parts.ts';
+import { Mesh } from './geom/mesh.ts';
 import type { BuildResult, FloorBuild, SceneNode } from './geom/scene.ts';
 import type { ReadFile } from './io/contracts.ts';
 import { Materials } from './geom/materials.ts';
@@ -38,6 +40,9 @@ export interface BuildOptions {
   /** Only the model (`nodes`, `stats`): `twin` and `building` come back empty. The editor's own view shows nothing of
    *  them, and they are a good part of a quick build (the build id reads the whole house, the headroom every stair). */
   modelOnly?: boolean;
+  /** Keep the parts of the house that are only planned (`built: false`, #843): the editor's own view. Everything else, the
+   *  twin, publish, exports and pictures, is made of the house as built (core/house-parts.ts builtOnly). */
+  planned?: boolean;
 }
 
 /** site.context (#406): the neighbours' footprints from the GeoJSON file next to the house, in model metres, for the
@@ -89,6 +94,7 @@ export function structureErrors(house: House): string[] {
 /** The twin's elements (doors, windows, room floors) without building the rest of the house: what the register's
  *  wishes are keyed by (#396). Throws as the structure build does. */
 export function twinElements(house: House): Record<string, unknown>[] {
+  house = builtOnly(house);
   const mats = new Materials(house.materials, true);
   const bim: Record<string, FloorBuild['bim']> = {};
   for (let i = 0; i < house.floors.length; i++) {
@@ -102,22 +108,25 @@ export function twinElements(house: House): Record<string, unknown>[] {
 }
 
 export async function build(house: House, opts: BuildOptions): Promise<BuildResult> {
+  if (!opts.planned) house = builtOnly(house);    // the one place a planned part is left out of what is made of the house
+  const ghosts = opts.planned ? plannedWalls(house) : null;   // the editor: planned walls as ghosts of their own (#844)
+  if (ghosts) house = ghosts.house;
   const done = pinTerrain(house.site);      // the site is not changed while it is built
   // what every kept result depends on besides its own inputs
   opts.keep?.begin({ materials: house.materials, lenient: !!opts.lenient, defaults: house.defaults, models: house.models, readFile: opts.readFile });
-  try { return await buildNow(house, opts); }
+  try { return await buildNow(house, opts, ghosts?.walls); }
   catch (e) {
     // a builder added to a mesh that is kept between builds (stopped before it changed it): rather than an error in
     // the editor or a wrong picture later, everything kept is dropped and the house is built from nothing
     if (!(e instanceof HeldMeshError) || !opts.keep) throw e;
     console.warn(`${e.message}: built again with nothing kept`);
     opts.keep.forget();
-    return await buildNow(house, { ...opts, keep: undefined });
+    return await buildNow(house, { ...opts, keep: undefined }, ghosts?.walls);
   }
   finally { done(); opts.keep?.end(); }
 }
 
-async function buildNow(house: House, opts: BuildOptions): Promise<BuildResult> {
+async function buildNow(house: House, opts: BuildOptions, ghosts?: ReadonlyMap<string, Wall[]>): Promise<BuildResult> {
   const mats = new Materials(house.materials, opts.lenient);
   const sizes = registerSizes(opts.register);
 
@@ -141,6 +150,7 @@ async function buildNow(house: House, opts: BuildOptions): Promise<BuildResult> 
     }
     fb.objects.push(...buildElectrical(fs, mats));   // switches, outlets ... on the walls (#232)
     if (fs.frame) fb.frame = fs.frame;
+    for (const w of ghosts?.get(fs.id) ?? []) fb.objects.push(ghostWall(w, fs, mats));
     floors.push(fb);
   }
 
@@ -221,4 +231,18 @@ async function buildNow(house: House, opts: BuildOptions): Promise<BuildResult> 
  *  model and the twin belong together (src/viewer/contract.ts checkPair). */
 export function writeHouseGlb(r: BuildResult, opts: { generator?: string } = {}): Uint8Array {
   return writeGlb(r.nodes, { generator: opts.generator ?? 'home-studio', assetExtras: { build: r.twin.build } });
+}
+
+/** A planned wall in the editor (#844): a plain block where it will stand, with its src so it is picked and edited as the
+ *  wall; the editor draws it pale (extras.planned). Its doors and windows are not cut. */
+function ghostWall(w: Wall, f: Floor, mats: Materials): SceneNode {
+  const m = new Mesh(), mat = mats.get(w.material, 'wall'), top = w.top ?? f.height;
+  const extras = { role: 'planned_wall', src: w.src, planned: 1 };
+  if (w.angle !== undefined && w.origin && w.length && w.thickness) {
+    m.box(0, -w.thickness / 2, w.length, w.thickness / 2, 0, top, mat);
+    return { name: 'Planned wall', mesh: m, loc: [w.origin[0], w.origin[1], f.z], rot: w.angle, extras };
+  }
+  const [x0, y0, x1, y1] = w.rect;
+  m.box(x0, y0, x1, y1, f.z, f.z + top, mat);
+  return { name: 'Planned wall', mesh: m, extras };
 }

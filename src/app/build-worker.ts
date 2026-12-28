@@ -157,7 +157,7 @@ scope.onmessage = (e) => {
     queue = queue.then(async () => {
       const t0 = performance.now();
       try {
-        const r = await build(m.house, { readFile, lenient: true, keep, modelOnly: true });
+        const r = await build(m.house, { readFile, lenient: true, keep, modelOnly: true, planned: true });   // the editor's own view shows planned parts (#843)
         const roots = wireRoots(r.nodes, sent, parts, memo);
         const transfer = roots.flatMap((x) => rootBuffers(x));
         scope.postMessage({ type: 'built', id: m.id, roots, ms: performance.now() - t0, triangles: r.stats.triangles }, transfer);

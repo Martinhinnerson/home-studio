@@ -7,6 +7,7 @@
 // cut, up to the cut's depth, are drawn thin. Level marks (each floor, ceiling, ridge) on the right,
 // a height chain on the left and the cut walls' positions along the bottom. Pure.
 
+import { forOthers, type PlannedOption } from '../core/house-parts.ts';
 import { floorTitle } from '../core/outbuild.ts';
 import type { Dormer, Floor, House, P2, Ramp, Wall } from '../core/spec.ts';
 import type { SectionCut } from '../core/sections.ts';
@@ -27,7 +28,7 @@ import { sheetWords, type SheetLanguage } from './sheet-words.ts';
 import { lookingText } from './elevation-names.ts';
 import { CUT_FILL, EARTH, INK, Ink, LW, THIN, esc, f2, frame, levelText, place, placeBare, slug, svgDoc, type Pt } from './sheet.ts';
 
-export interface SectionOptions extends SheetLanguage {
+export interface SectionOptions extends SheetLanguage, PlannedOption {
   sheet?: SheetSize;         // default A3
   scale?: DrawingScale;      // default: the most detailed standard scale that fits
   orientation?: Orientation;
@@ -173,6 +174,7 @@ function axisPoint(w: Wall, c: number): P2 {
 const stackKey = (f: Floor) => f.building ?? '';
 
 export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions = {}): SectionDrawing {
+  house = forOthers(house, opts.planned);   // a planned part (#843) is not drawn for others unless asked for
   const words = sheetWords(opts, house.language), { say } = words;
   const L = Math.hypot(cut.to[0] - cut.from[0], cut.to[1] - cut.from[1]);
   /** The cut in some coordinates: its ends, the point at `s` along it, and a point's place along it and distance past it. */

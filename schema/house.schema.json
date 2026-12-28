@@ -2962,6 +2962,15 @@
     "authorized": {"type": "boolean", "description": "actions may target it; effective target = members that still match"}
    }}
   },
+  "house_parts": {
+   "type": "array",
+   "description": "parts of the house (#843): named sets of things to show, hide or plan together (an extension). A member is an item's uid, a wall's, opening's or room's durable id, a stair's, void's, block's, balcony's or ramp's id, else its place (ground.stairs[0]). built: false (planned) leaves the part out of the twin, publish, exports and pictures; the editor still shows it",
+   "items": {"type": "object", "required": ["id"], "additionalProperties": false, "properties": {
+    "id": {"type": "string", "minLength": 1}, "name": {"type": "string"},
+    "members": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "built": {"type": "boolean", "description": "false: planned, not built yet (default true)"}
+   }}
+  },
   "constraints": {
    "type": "array",
    "description": "relationships kept while geometry moves (A2, #213): every edit fixes up what they drive in the same batch. Add and release with the edit ops constraint.add / constraint.remove; list with `home-studio constraints`",

@@ -5,10 +5,10 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { altNameFor, copyAlt, freeName, originalAlt, planAdoption } from '../src/core/adopt.ts';
+import { altNameFor, copyAlt, duplicateAlt, editedAlt, freeName, newAlt, originalAlt, planAdoption, renamedAlt } from '../src/core/adopt.ts';
 import { parseAlt, stringifyAlt, type Alternative } from '../src/core/alternatives.ts';
 import { altTitle, allWords, changesInWords, compareWith, givenBy } from '../src/app/alternatives-logic.ts';
-import { adoptAlt, compareCli, loadAlt, saveAlt } from '../src/cli/alt.ts';
+import { adoptAlt, compareCli, loadAlt, runAlt, saveAlt } from '../src/cli/alt.ts';
 
 const HOUSE = `# mine
 house: T
@@ -110,4 +110,44 @@ test('a new floor comes where the alternative has it, not last', () => {
   const text = HOUSE.replace('floors:\n', `floors:\n${floor('cellar', -2.7)}`) + floor('upper', 2.7) + floor('attic', 5.4);
   const a: Alternative = { name: 'floors', created: '2026-01-02T03:04:05Z', base: { revision: 'r', text: HOUSE }, text };
   expect(parse(planAdoption(a, text, moved).text!).floors.map((f: any) => f.id)).toEqual(['cellar', 'main', 'upper', 'attic']);
+});
+
+describe('alternatives a person makes and edits (#842)', () => {
+  const dark = HOUSE.replace('floor: oak', 'floor: walnut');
+  test('a new one is a change set of the house; edited, choosing it takes only the edit onto the house as it is then', () => {
+    const a = newAlt('Mörk stil', HOUSE, no, new Date('2026-01-02T03:04:05Z'));
+    expect([a.name, a.title, a.copy, a.text]).toEqual(['mork-stil', 'Mörk stil', undefined, undefined]);
+    expect(planAdoption(a, HOUSE, moved).outcome).toBe('same');           // nothing changed in it yet
+    const e = parseAlt(stringifyAlt(editedAlt({ ...a, adopted: { at: 'x', revision: 'r' } }, dark)));
+    expect([e.base.text, e.text, e.adopted]).toEqual([HOUSE, dark, undefined]);
+    const p = planAdoption(e, e.text!, moved);                               // the table was moved in the house since
+    expect(p.outcome).toBe('ready');
+    expect(p.text).toContain('floor: walnut');
+    expect(p.text).toContain('at: [4, 2]');
+    expect(editedAlt(e, HOUSE).text).toBeUndefined();                      // edited back to its base: no change left
+  });
+  test('an edited change set loses its ops to the text; a whole copy stays one', () => {
+    expect(editedAlt(wide, dark)).toMatchObject({ text: dark, base: wide.base });
+    expect(editedAlt(wide, dark).ops).toBeUndefined();
+    const c = editedAlt(copyAlt('x', HOUSE, no), dark);
+    expect([c.copy, planAdoption(c, c.text!, moved).text]).toEqual([true, dark]);
+  });
+  test('rename changes the title only; duplicate copies base and changes under a free name, not chosen', () => {
+    expect(renamedAlt(wide, 'Bred')).toMatchObject({ name: 'wide', title: 'Bred' });
+    expect(renamedAlt({ ...wide, title: 'x' }, 'wide').title).toBeUndefined();
+    expect(() => renamedAlt(wide, '  ')).toThrow();
+    const d = duplicateAlt({ ...wide, adopted: { at: 'x', revision: 'r' } }, 'Bred kopia', (n) => n === 'bred-kopia', new Date('2026-02-02T00:00:00Z'));
+    expect([d.name, d.title, d.adopted, d.created, d.ops, d.base]).toEqual(['bred-kopia-2', 'Bred kopia', undefined, '2026-02-02T00:00:00.000Z', wide.ops, wide.base]);
+  });
+  test('the command line renames and duplicates', async () => {
+    const house = join(mkdtempSync(join(tmpdir(), 'alts-')), 'house.yaml');
+    writeFileSync(house, HOUSE);
+    await saveAlt(house, editedAlt(newAlt('dark', HOUSE, no), dark));
+    expect(await runAlt(['rename', house, 'dark', 'Mörk', 'stil'])).toBe(0);
+    expect((await loadAlt(house, 'dark')).title).toBe('Mörk stil');
+    expect(await runAlt(['duplicate', house, 'dark', 'Mörk 2'])).toBe(0);
+    expect(await loadAlt(house, 'mork-2')).toMatchObject({ title: 'Mörk 2', text: dark, base: { text: HOUSE } });
+    expect(await runAlt(['rename', house, 'dark'])).toBe(2);
+    expect(readFileSync(house, 'utf8')).toBe(HOUSE);
+  });
 });

@@ -2,6 +2,8 @@
 // 3D, compare it and go to what differs, choose it (a clash, a confirmed measurement, undo, save), delete one. Above
 // all: while one is shown, Ctrl+S, the draft kept in the browser, the exports and a reload hold the house and never the
 // alternative. An opened folder (real handles from the browser's private file system) and an example of the dev server.
+// #842: a new one goes straight into editing; edits, undo and Save go into its file and never the house's; Done asks;
+// choosing an edited one brings the edit into the house; duplicate, rename; greyed where they cannot be written.
 // Only temporary houses. bun test/browser/alternatives.ts (installed Chrome or CHROME_PATH). Screenshots: KEEP_PNG.
 import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -366,6 +368,83 @@ try {
   assert.equal(parse(await text(page)).floors[0].walls[3].confirmed, undefined);
   await page.click('#undo');
 
+  // --- #842: a new alternative, edited in place; Save writes its file and never the house's
+  const saved = await text(page), ed = (f: string) => page.evaluate(f);
+  assert.equal((await onDisk(page))['house.yaml'], saved);
+  const houseSteps = await ed('studio.ed.history.steps.done.length');
+  const moveTable = (to: number[]) => page.evaluate((to) => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'furniture', 0, 'at'], to)), to);
+  const table = (t: string) => parse(t.replace(/^#.*\n/, '')).floors[0].furniture[0].at;
+  ask.text = 'Dark style';
+  await page.click('[data-act=new]');
+  await page.waitForSelector('#alternative-editing');
+  ask.text = null;
+  assert.equal(await ed('studio.ed.editingAlternative'), 'Dark style');
+  assert.match((await page.textContent('#alternative-editing'))!, /Editing “Dark style”/);
+  assert.ok(await page.isEnabled('#tools [data-tool=walls]'), 'the tools work on it');
+  assert.equal(await ed('studio.ed.history.steps.done.length'), 0, 'an undo history of its own');
+  assert.equal(await moveTable([1.5, 1.5]), true);
+  assert.equal(await ed('studio.ed.altDirty'), true);
+  await page.click('#undo');
+  assert.equal(await ed('studio.ed.altDirty'), false, 'undo works on it');
+  await page.click('#redo');
+  assert.deepEqual(table(await text(page)), [1.5, 1.5]);
+  await page.keyboard.press('Control+s');
+  await page.waitForFunction(() => !(window as any).studio.ed.altDirty);
+  disk = await onDisk(page);
+  let dark = parseAlt(disk['house.alts/dark-style.yaml']!);
+  assert.deepEqual([dark.title, dark.copy, dark.base.text, table(dark.text!)], ['Dark style', undefined, saved, [1.5, 1.5]], 'kept against the house it was made from');
+  assert.equal(disk['house.yaml'], saved, 'the house file is not written');
+  // Save as and what uses the house wait while it has changes not saved
+  assert.equal(await moveTable([2, 1]), true);
+  await page.keyboard.press('Control+Shift+s');
+  assert.match((await toast(page))!, /Go back to the house/);
+  await menu(page, '#export-drawing');
+  assert.match((await toast(page))!, /This uses the house/);
+  assert.equal(await page.$('.drawing-dialog[open]'), null);
+  await page.keyboard.press('Escape');
+  // Done asks, and saves (the first answer)
+  const asked = ask.asked.length;
+  await page.click('#alternative-editing [data-act=done]');
+  await page.waitForSelector('#alternative-editing', { state: 'detached' });
+  assert.match(ask.asked[asked]!, /“Dark style” has changes that are not saved/);
+  await ready(page);
+  assert.equal(await text(page), saved, 'back to the house as it was');
+  assert.equal(await ed('studio.ed.history.steps.done.length'), houseSteps, 'with its own undo');
+  dark = parseAlt((await onDisk(page))['house.alts/dark-style.yaml']!);
+  assert.deepEqual(table(dark.text!), [2, 1]);
+  assert.equal((await onDisk(page))['house.yaml'], saved);
+  // chosen, the edit comes into the house, and what was changed in the house since stays
+  await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['house'], 'Styled cabin')));
+  await act(page, 'dark-style', 'choose');
+  await page.click('.alt-dialog [data-act=choose-ok]');
+  await page.waitForSelector('.alt-dialog', { state: 'detached' });
+  now = await text(page);
+  assert.deepEqual([parse(now).house, table(now)], ['Styled cabin', [2, 1]]);
+  await page.click('#undo');
+  await page.click('#undo');
+  assert.equal(await text(page), saved);
+  // duplicated and renamed
+  ask.text = 'Dark style 2';
+  await act(page, 'dark-style', 'duplicate');
+  await page.waitForSelector('[data-alt=dark-style-2]');
+  ask.text = 'Mörk stil';
+  await act(page, 'dark-style', 'rename');
+  await page.waitForSelector('[data-alt=dark-style] strong:has-text("Mörk stil")');
+  ask.text = null;
+  disk = await onDisk(page);
+  const copy = parseAlt(disk['house.alts/dark-style-2.yaml']!);
+  assert.deepEqual([copy.title, copy.text, copy.base.text], ['Dark style 2', dark.text, dark.base.text]);
+  assert.deepEqual([parseAlt(disk['house.alts/dark-style.yaml']!).title, parseAlt(disk['house.alts/dark-style.yaml']!).text], ['Mörk stil', dark.text]);
+  // edited from where it is looked at; Done with nothing changed goes straight back
+  await show(page, 'dark-style-2');
+  await page.click('#alternative-shown [data-act=edit-shown]');
+  await page.waitForSelector('#alternative-editing');
+  assert.deepEqual(table(await text(page)), [2, 1]);
+  await page.click('#alternative-editing [data-act=done]');
+  await page.waitForSelector('#alternative-editing', { state: 'detached' });
+  assert.equal(await text(page), saved);
+  assert.equal((await onDisk(page))['house.yaml'], saved);
+
   // --- deleted after a question
   ask.answer = false;
   await act(page, 'two-floors', 'delete');
@@ -388,6 +467,8 @@ try {
   await single.waitForSelector('.alt-why');
   assert.match((await single.textContent('.alt-why'))!, /kept in the house’s folder/);
   assert.equal(await single.$('[data-act=create]'), null);
+  assert.ok(await single.isDisabled('[data-act=new]'), 'New alternative is greyed');
+  assert.match((await single.getAttribute('[data-act=new]', 'title'))!, /kept in the house’s folder/, 'and says why');
   await single.close();
   await context.close();
 
@@ -426,7 +507,13 @@ try {
   await open(plain);
   assert.match((await plain.textContent('.alt-why'))!, /use the editor on your own computer/);
   assert.equal(await plain.$('[data-act=choose]'), null);
+  for (const a of ['new', 'edit', 'duplicate', 'rename']) {
+    const b = a === 'new' ? '#properties [data-act=new]' : `[data-alt="big-bath"] [data-act=${a}]`;
+    assert.ok(await plain.isDisabled(b), `${a} is greyed`);
+    assert.match((await plain.getAttribute(b, 'title'))!, /use the editor on your own computer/);
+  }
   await show(plain, 'big-bath');
+  assert.ok(await plain.isDisabled('#alternative-shown [data-act=edit-shown]'), 'Edit is greyed where it is looked at');
   assert.ok(await plain.isDisabled('#alternative-shown [data-act=choose-shown]'), 'cannot be written: disabled');
   assert.ok((await plain.getAttribute('#alternative-shown [data-act=choose-shown]', 'title'))!.length > 0, 'and says why');
   await back(plain);

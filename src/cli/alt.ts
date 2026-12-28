@@ -1,11 +1,11 @@
-// home-studio alt create|list|compare|show|adopt|apply-preview <house.yaml> ...   (H1, #260; building designs #607)
+// home-studio alt create|list|compare|show|adopt|apply-preview|rename|duplicate <house.yaml> ...   (H1, #260; building designs #607)
 // Alternatives are change sets against one base revision, stored in <house>.alts/<name>.yaml. Logic: core/alternatives.ts, core/compare-alts.ts.
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parse } from 'yaml';
-import { adoptionRefusal, altNameFor, assertAdoptable, freeName, keptAlt, planAdoption, removedConfirmed, removedWords, takeOnto, type Removed } from '../core/adopt.ts';
+import { adoptionRefusal, altNameFor, assertAdoptable, duplicateAlt, freeName, renamedAlt, keptAlt, planAdoption, removedConfirmed, removedWords, takeOnto, type Removed } from '../core/adopt.ts';
 import { buildingChanged, buildingNames, composeDesigns, designText, outsideBuilding, outsideRefusal, type Composed } from '../core/designs.ts';
 import { HouseDocument } from '../core/document.ts';
 import { freshBuildingOps } from '../core/design-new.ts';
@@ -29,6 +29,8 @@ const HELP = `usage:
   home-studio alt compare <house.yaml> <name> [<name2>] [--building NAME] [--costs costs.yaml] [--json]
   home-studio alt apply-preview <house.yaml> <name> [--json]
   home-studio alt adopt <house.yaml> <name> [--only id,id] [--unlock id:qty,...] [--reconfirm] [--expect REV] [--json]
+  home-studio alt rename <house.yaml> <name> <new title> [--json]
+  home-studio alt duplicate <house.yaml> <name> <new title> [--json]
 An alternative is stored beside the house in <house>.alts/<name>.yaml with the base revision it starts from. 'create' takes
 edit-style JSON ops (as 'edit', stdin with '-') or a whole changed house file (--text); --from git:<rev> branches from the house as committed at that git revision (plain --from <hash> is refused: stored revisions keep summaries only).
 A name that is not a file name ("Big one") is kept as the title, and the file gets a name made from it, as in the editor.
@@ -46,7 +48,9 @@ the building is now; --template puts a template's building in its place, --box a
 same spot (walls H high, 2.4; --roof gable|hip|shed|flat with --pitch, 30, puts a roof on it). What a design adds gets ids starting with the building's name (cottage-1-bench).
 'show' prints the house with those designs on it, one per building, and writes nothing to the house. Adopting a design
 keeps the building as it was as <building>-before-<date>; adopting that one brings it back. --only does not apply.
---expect REV (the revision inspect gives) refuses when the house changed since.`;
+--expect REV (the revision inspect gives) refuses when the house changed since.
+'rename' gives it another title to be shown by; its file keeps its name. 'duplicate' copies it, base and changes, under a
+new title (and a file name made from it), for a variant; the copy is not marked as adopted. As in the editor (#842).`;
 
 const digest = (b: Buffer | string) => createHash('sha256').update(b).digest('base64url');
 export const altPath = (house: string, name: string) => join(altDir(house), name + '.yaml');
@@ -202,6 +206,19 @@ export async function adoptAlt(house: string, name: string, write = true, o: Ado
   return { ...base, ...removed, written: true, newRevision: newRev, original: keep };
 }
 
+/** Another title for an alternative; the file keeps its name (#842). */
+export async function renameAlt(house: string, name: string, title: string) {
+  const a = renamedAlt(await loadAlt(house, name), title);
+  await saveAlt(house, a);
+  return { name, title: a.title ?? a.name };
+}
+/** A copy of an alternative under a new title, for a variant (#842). */
+export async function duplicateAltFile(house: string, name: string, title: string) {
+  const a = duplicateAlt(await loadAlt(house, name), title, (n) => existsSync(altPath(house, n)));
+  await saveAlt(house, a);
+  return { name: a.name, title: a.title ?? a.name, from: name };
+}
+
 export async function metricsFor(house: string, text: string, costs?: Costs) {
   const loaded = loadHouse(text, { dir: dirname(house), lenient: true });
   const v = violationsOf(loaded).reduce((s, m) => s + (m.overlaps?.length ?? 0) + (m.doors?.length ?? 0) + (m.outside?.length ?? 0) + (m.inWalls?.length ?? 0) + (m.walls?.length ?? 0), 0);
@@ -292,6 +309,11 @@ export async function runAlt(argv: string[]): Promise<number> {
         ...(r.remaining?.length ? [`  ${r.remaining.length} change(s) stay in the alternative`] : []), ...(r.removed ? ['  ' + r.removed.message] : []), ...(r.refused ? ['  REFUSED: ' + r.refused] : [])];
       show(r, lines.join('\n'));
       return r.mode === 'conflict' || r.refused ? 3 : 0;
+    } else if (sub === 'rename' || sub === 'duplicate') {
+      const title = pos.slice(3).join(' ');
+      if (!name || !title.trim()) throw new AltError(`alt ${sub} needs a name and a new title`, 'invalid_input');
+      if (sub === 'rename') { const r = await renameAlt(house, name, title); show(r, `renamed ${r.name} “${r.title}”`); }
+      else { const r = await duplicateAltFile(house, name, title); show(r, `duplicated ${r.from} as ${r.name} “${r.title}”`); }
     } else throw new AltError(`unknown alt command '${sub}'. See alt --help`, 'invalid_input');
     return 0;
   } catch (e) {

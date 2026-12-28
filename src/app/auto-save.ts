@@ -153,7 +153,7 @@ export function mountAutoSave(ed: Editor, box: HTMLInputElement, o: {
       const { source } = ed;
       return !!source && !!(source.handle || source.kept) && ['changed', 'saved', 'browser'].includes(homeState({ source, dirty: ed.dirty, ha }));
     },
-    busy: () => o.busy() || ed.saving || !!ed.alternative || hostPublishes(),
+    busy: () => o.busy() || ed.saving || !!ed.alternative || !!ed.editing || hostPublishes(),
     reads: () => { try { ed.fileDoc!.house({ dir: '.' }); return true; } catch { return false; } },
     hindrance: async () => {
       const source = ed.source!, at = homeAt(source), history = !!serverHandle(source) || await inFolder(source);

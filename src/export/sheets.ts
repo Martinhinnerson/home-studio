@@ -4,6 +4,7 @@
 // flagged in `problems` (and outlined in red), never shrunk. Sheet millimetres throughout, so 1 m at 1:50 is
 // 20 mm in the SVG and the PDF. Pure.
 
+import { forOthers, type PlannedOption } from '../core/house-parts.ts';
 import type { House } from '../core/spec.ts';
 import type { SheetSpec, SheetViewSpec } from '../core/sheets.ts';
 import { SHEETS, drawingSvg, checkLine, scaleLabel, textWidth, type DrawingScale, type Units } from './drawing.ts';
@@ -28,7 +29,7 @@ export interface PlacedView {
 }
 export interface ComposedSheet { id: string; number: string; title: string; svg: string; views: PlacedView[]; problems: string[] }
 export interface SheetSetResult { /** with Helvetica only, as DrawingSet's */ readonly pdf: Uint8Array; pdfTitle: string; sheets: ComposedSheet[]; problems: string[] }
-export interface SheetOptions extends SheetLanguage { date?: string; units?: Units; title?: string; check?: boolean }
+export interface SheetOptions extends SheetLanguage, PlannedOption { date?: string; units?: Units; title?: string; check?: boolean }
 
 interface Drawn { svg: string; w: number; h: number; name: string; toSheet(a: number, b: number): Pt; preset?: string }
 
@@ -58,6 +59,7 @@ function embed(svg: string, x: number, y: number, id: string, data: string): str
 }
 
 export function composeSheet(house: House, raw: unknown, spec: SheetSpec, o: SheetOptions = {}): ComposedSheet {
+  house = forOthers(house, o.planned);   // a planned part (#843) is not drawn for others unless asked for
   const [a, b] = SHEETS[spec.size], W = spec.orientation === 'landscape' ? a : b, H = spec.orientation === 'landscape' ? b : a;
   // where views may go: inside the frame, above the bottom band of the title block
   const area = { x0: FRAME + PAD, y0: FRAME + PAD, x1: W - FRAME - PAD, y1: H - FRAME - STRIP - PAD };
@@ -115,6 +117,7 @@ export function composeSheet(house: House, raw: unknown, spec: SheetSpec, o: She
 
 /** Every sheet (or those in `only`, by id or number) as one PDF. */
 export function sheetSet(house: House, raw: unknown, o: SheetOptions & { only?: string[] } = {}): SheetSetResult {
+  house = forOthers(house, o.planned);   // a planned part (#843) is not drawn for others unless asked for
   const specs = (house.sheets ?? []).filter((s) => !o.only?.length || o.only.includes(s.id) || o.only.includes(s.number));
   const sheets = specs.map((s) => composeSheet(house, raw, s, o));
   const { say } = sheetWords(o, house.language), pdfTitle = `${o.title ?? (house.name || say('House'))} · ${say('sheets')}`;

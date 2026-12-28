@@ -17,6 +17,7 @@ import { downloadBytes } from './files.ts';
 import { lang, msg, t, tn } from './i18n.ts';
 import { languageSelect, sheetLanguage } from './sheet-names.ts';
 import { h } from './panel.ts';
+import { plannedChoice } from './planned-choice.ts';
 import { freeSpot, fullBox, pageOf, problemsOf, viewName, wallChoices, type WallChoice } from './sheet-model.ts';
 
 const KINDS = { plan: msg('Floor plan'), section: msg('Section'), elevation: msg('Wall elevation') };
@@ -115,6 +116,7 @@ export function sheetsDialog(ed: Editor): void {
 
   // the title block's line, as in the other two export dialogs; the preview shows the choice
   let check = checkKept();
+  let planned = false;      // "Include planned parts" (#843): off each time the dialog opens
   let chosen: string | undefined;                          // the language, once picked here
   const words = () => sheetLanguage(ed.raw, lang, chosen);
   function languageBox(): HTMLElement {
@@ -122,6 +124,13 @@ export function sheetsDialog(ed: Editor): void {
     el.dataset.key = 'language';
     el.onchange = () => { chosen = el.value; said = failed = ''; render(); };
     return h('label', { class: 'sl-check' }, h('span', {}, t('Language on the drawing')), el);
+  }
+  function plannedBox(): HTMLElement {
+    const c = plannedChoice(house, 'sheet-layout');
+    c.box.checked = planned;
+    c.box.dataset.key = 'planned';
+    c.box.onchange = () => { planned = c.box.checked; said = failed = ''; render(); };
+    return c.row;
   }
   function checkBox(): HTMLElement {
     const box = h('input', { type: 'checkbox', name: 'check', 'data-key': 'check' }) as HTMLInputElement;
@@ -141,12 +150,12 @@ export function sheetsDialog(ed: Editor): void {
       let name: string, problems: number, missing: string[] = [];
       const save = async (svgs: string[], pdfTitle: string) => { const w = await writePdf(svgs, pdfTitle, pdfFonts); missing = w.missing; downloadBytes(name, w.bytes, 'application/pdf'); };
       if (what === 'all') {
-        const set = sheetSet(now, ed.raw, { check, ...words() });
+        const set = sheetSet(now, ed.raw, { check, planned, ...words() });
         name = `${fileBase(title)}-sheets.pdf`;
         problems = set.problems.length;
         await save(set.sheets.map((s) => s.svg), set.pdfTitle);
       } else {
-        const c = composeSheet(now, ed.raw, now.sheets!.find((s) => s.id === sheetId)!, { check, ...words() });
+        const c = composeSheet(now, ed.raw, now.sheets!.find((s) => s.id === sheetId)!, { check, planned, ...words() });
         name = `${fileBase(title)}-sheet-${fileBase(c.number)}.${what}`;
         problems = c.problems.length;
         if (what === 'svg') downloadBytes(name, new TextEncoder().encode(c.svg), 'image/svg+xml');
@@ -198,7 +207,7 @@ export function sheetsDialog(ed: Editor): void {
     stage.replaceChildren(paper,
       h('p', { class: 'sl-info' }, `${spec.size} ${spec.orientation === 'landscape' ? t('Landscape') : t('Portrait')} · ${t('Print at 100% for accurate measurements.')}`),
       ...(problems.length ? [h('ul', { class: 'sl-problems', role: 'alert' }, ...problems.map((p) => h('li', {}, p)))] : []),
-      checkBox(), languageBox(),
+      checkBox(), plannedBox(), languageBox(),
       h('div', { class: 'sl-export' },
         button(t('Download PDF'), { 'data-key': 'pdf', class: 'on' }, () => exportFile('pdf')),
         button(t('Download SVG'), { 'data-key': 'svg' }, () => exportFile('svg')),
@@ -313,7 +322,7 @@ export function sheetsDialog(ed: Editor): void {
       const spec = sheet();
       selected = Math.max(0, Math.min(selected, (spec?.views.length ?? 1) - 1));
       if (hasElevation()) wallList();
-      composed = spec ? composeSheet(house, ed.raw, spec, { check, ...words() }) : null;
+      composed = spec ? composeSheet(house, ed.raw, spec, { check, planned, ...words() }) : null;
       drawHead();
       drawList();
       drawStage(spec);

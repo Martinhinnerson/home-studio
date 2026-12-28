@@ -3,6 +3,7 @@
 // does, and the page's `reason` says so. Rooms carry name, area and (rectangular rooms) inner width x depth.
 // Vector throughout: each page is the existing drawing SVG turned into PDF paths by pdf.ts. Pure.
 
+import { forOthers, type PlannedOption } from '../core/house-parts.ts';
 import type { House } from '../core/spec.ts';
 import { floorTitle } from '../core/outbuild.ts';
 import { schedules, SCHEDULE_IDS, type Schedule } from '../core/schedules.ts';
@@ -16,7 +17,7 @@ import { elevationSvg, pickElevations, type ElevationPick } from './elevation.ts
 import { faceNames } from './elevation-names.ts';
 import { readableSchedule } from './schedule-sheet.ts';
 
-export interface DrawingSetOptions extends SheetLanguage {
+export interface DrawingSetOptions extends SheetLanguage, PlannedOption {
   paper?: SheetSize;         // default A3
   scale?: DrawingScale;      // default 50
   site?: boolean;            // also the site plan
@@ -86,6 +87,7 @@ function schedulePages(list: Schedule[], paper: SheetSize, title: string, date: 
 }
 
 export function drawingSet(house: House, o: DrawingSetOptions = {}): DrawingSet {
+  house = forOthers(house, o.planned);   // a planned part (#843) is not drawn for others unless asked for
   const paper = o.paper ?? 'A3', want = o.scale ?? 50;
   const look = o.preset ? presetOptions(o.preset, o.layers) : { layers: o.layers ? presetOptions('drawing', o.layers).layers : [...DEFAULT_LAYERS, 'sizes'] as DrawingLayer[] };
   const elecLook = presetOptions('electrical');

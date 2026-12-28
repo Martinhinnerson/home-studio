@@ -1,6 +1,8 @@
 // #215: the Contents tab. The tree and its counts; hover, click, Shift-click and Ctrl-click as on the canvas and
 // without moving the camera; the canvas marking rows without taking focus; go there; hide, lock, find a hidden lamp
 // and show it with the rest left hidden; isolation and layers; filter; keys; no edit; 390 px in Swedish; times.
+// #843: a level's and a room's eye, mixed state, a part made from the selection and toggled, planned, kept over a reload,
+// Show everything. #843: Include planned parts in Export drawing. #844: a planned part pale in 3D and marked in the plan.
 // bun test/browser/navigator.ts   Screenshots: SHOTS.
 import { strict as assert } from 'node:assert';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -308,6 +310,125 @@ try {
   await page.waitForFunction(() => document.querySelector('.nav-row[data-id=sofa] .nav-name')?.textContent === 'Green sofa', null, { timeout: 5000 });
   await ready(page);
   assert.equal(await focused(page), 'sofa');
+
+  // --- #843: eyes on levels and rooms, parts, kept over a reload, Show everything ------------------------------------------------
+  {
+    const p = await open(1280, 860);
+    const hides = (ref: string) => p.evaluate((r) => (window as any).studio.ed.states.hides(r) as boolean, ref);
+    const hiddenCount = async () => (await state(p)).hidden;
+    await p.locator('#panel-tabs [data-tab=tree]').click();
+    await row(p, 'level:upper').waitFor();
+    // a level's eye: everything on it, walls too; then all back
+    await act(p, 'level:upper', 'eye');
+    assert.equal(await row(p, 'level:upper').locator('[data-act=eye]').getAttribute('aria-pressed'), 'true');
+    for (const r of ['lamp_c', 'upper.rooms[0]', 'upper.walls[0]']) assert.ok(await hides(r), `${r} hidden with its floor`);
+    assert.equal(await hides('sofa'), false, 'another floor stays');
+    await act(p, 'level:upper', 'eye');
+    assert.equal(await hiddenCount(), 0);
+    // some hidden: mixed, and a click shows all
+    await p.evaluate(() => { const { ed } = (window as any).studio; ed.states.hide(ed.raw, [ed.selectionFrom({ uid: 'lamp_c' })]); ed.rebuild(); });
+    await ready(p);
+    await p.waitForFunction(() => document.querySelector('.nav-row[data-id="level:upper"] [data-act=eye]')?.getAttribute('aria-pressed') === 'mixed', null, { timeout: 5000 });
+    await act(p, 'level:upper', 'eye');
+    assert.equal(await hiddenCount(), 0);
+    // a room's eye takes its furniture and lamps, not its walls; Alt the room alone
+    await act(p, 'ground/kitchen', 'eye');
+    for (const r of ['ground.rooms[0]', 'sofa', 'table', 'lamp_a']) assert.ok(await hides(r), `${r} hidden with the kitchen`);
+    assert.equal(await hides('ground.walls[0]'), false, 'walls are shared: they stay');
+    assert.match((await row(p, 'ground/hall').locator('[data-act=eye]').getAttribute('title'))!, /walls/);
+    await row(p, 'ground/hall').hover();
+    await row(p, 'ground/hall').locator('[data-act=eye]').click({ modifiers: ['Alt'] });
+    await ready(p);
+    assert.ok(await hides('ground.rooms[1]'));
+    assert.equal(await hides('lamp_b'), false, 'Alt: the room alone');
+    // Show everything
+    await p.locator('.nav-everything').click();
+    await ready(p);
+    assert.equal(await hiddenCount(), 0);
+    assert.ok(await p.locator('.nav-everything').isHidden());
+
+    // a part from the selection, found by "extension" in Ctrl/⌘+K
+    await p.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'ground.rooms[1]' }), [ed.selectionFrom({ uid: 'lamp_b' }), ed.selectionFrom({ src: 'ground.walls[4]' })]); });
+    await p.keyboard.press('Control+k');
+    await p.locator('#find-input').fill('extension');
+    await p.locator('#find .cmd-row[data-command="make-part"]').first().click();
+    await p.locator('dialog[data-ask-dialog] [data-ask-input]').fill('Extension');
+    await p.locator('dialog[data-ask-dialog] [data-ask=ok]').click();
+    await ready(p);
+    assert.match(await yaml(p), /house_parts:[\s\S]*name: Extension/);
+    await p.locator('#panel-tabs [data-tab=tree]').click();
+    await row(p, 'part:extension').waitFor();
+    assert.equal((await rows(p))[0], 'parts', 'parts on top');
+    // its eye hides its things, and again shows them
+    await act(p, 'part:extension', 'eye');
+    for (const r of ['ground.rooms[1]', 'lamp_b', 'ground.walls[4]']) assert.ok(await hides(r), `${r} hidden with the part`);
+    assert.equal(await hides('sofa'), false);
+    await act(p, 'part:extension', 'eye');
+    assert.equal(await hiddenCount(), 0);
+    // a click selects its things
+    await row(p, 'part:extension').locator('.nav-name').click();
+    await ready(p);
+    assert.deepEqual((await state(p)).selected.sort(), ['ground.rooms[1]', 'ground.walls[4]', 'lamp_b']);
+    // "Include planned parts" in Export drawing: only with a planned part, off each time (#843)
+    const plannedBox = async () => {
+      await p.click('#file-button'); await p.click('#export-drawing');
+      await p.waitForSelector('.drawing-dialog');
+      const shown = await p.locator('.drawing-dialog .planned-parts').isVisible();
+      const on = shown && await p.locator('.drawing-dialog [name=planned]').isChecked();
+      await p.locator('.drawing-dialog [data-cancel]').click();
+      await p.waitForSelector('.drawing-dialog', { state: 'detached' });
+      return { shown, on };
+    };
+    assert.deepEqual(await plannedBox(), { shown: false, on: false }, 'no planned part: no choice');
+    // planned: in the file, marked in the tree; the eye still works
+    await act(p, 'part:extension', 'part');
+    await p.locator('.nav-part-menu [data-act=built]').click();
+    await ready(p);
+    assert.match(await yaml(p), /built: false/);
+    await p.waitForFunction(() => document.querySelector('.nav-row[data-id="part:extension"]')?.classList.contains('nav-planned'), null, { timeout: 5000 });
+    assert.match((await row(p, 'lamp_b').count()) ? (await row(p, 'lamp_b').getAttribute('aria-label'))! : 'planned', /planned/);
+    assert.deepEqual(await plannedBox(), { shown: true, on: false }, 'a planned part: the choice, off');
+    // #844: drawn pale in 3D and marked in the plan, still there to pick
+    await p.waitForFunction(() => document.querySelector('#plan-paper [data-src="ground.rooms[1]"]')?.classList.contains('planned'), null, { timeout: 10000 });
+    assert.equal(await p.evaluate(() => document.querySelector('#plan-paper [data-src="ground.rooms[0]"]')?.classList.contains('planned')), false);
+    const looks = await p.evaluate(() => {
+      const out: Record<string, number[]> = {};
+      (window as any).studio.vp.model.traverse((o: any) => {
+        let u = o; while (u && !u.userData?.uid && !u.userData?.src) u = u.parent;
+        const id = u?.userData?.uid ?? u?.userData?.src;
+        if (o.isMesh && id) (out[id] ??= []).push(...[o.material].flat().map((m: any) => (m.transparent ? m.opacity : 1)));
+      });
+      return out;
+    });
+    assert.ok(looks.lamp_b?.length && looks.lamp_b.every((o) => o < 0.5), `the planned lamp is see-through: ${looks.lamp_b}`);
+    assert.ok(looks['ground.walls[4]']?.every((o) => o < 0.5), 'the planned wall is a pale ghost of its own');
+    assert.ok(looks.sofa?.every((o) => o === 1), 'the rest is as it was');
+    await act(p, 'part:extension', 'eye');
+    assert.ok(await hides('lamp_b'));
+    await shot(p, 'desktop-parts');
+
+    // what is hidden is kept in this browser over a reload, and Show everything forgets it
+    await act(p, 'level:upper', 'eye');
+    const kept = await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('home-studio:hidden:')));
+    assert.equal(kept.length, 1, 'one key for the house');
+    assert.doesNotMatch(await yaml(p), /hidden/, 'never in the file');
+    p.on('dialog', (d) => void d.accept());
+    await p.reload();
+    await ready(p);
+    await p.waitForFunction(() => (window as any).studio.ed.states.hidden > 0, null, { timeout: 10000 });
+    assert.ok(await hides('lamp_c'), 'the upper floor is hidden again');
+    assert.ok(await hides('lamp_b'), 'so is what the part hid, by its uid');
+    await p.locator('#panel-tabs [data-tab=tree]').click();
+    await p.locator('.nav-everything').click();
+    await ready(p);
+    assert.equal(await hiddenCount(), 0);
+    assert.equal(await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('home-studio:hidden:')).length), 0);
+    await p.reload();
+    await ready(p);
+    await p.waitForTimeout(300);
+    assert.equal(await hiddenCount(), 0, 'nothing comes back');
+    await p.context().close();
+  }
 
   // --- many things --------------------------------------------------------------------------------------------------------------------------
   const big = await open(1280, 860, 'many');

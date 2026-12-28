@@ -92,7 +92,7 @@ test('what is not an alternative of a served house is refused', async () => {
 test('a building design is written and replaced whole (#688), only when it is one and only over what was read', async () => {
   const yard = `${HOUSE}  - {id: shed, building: Shed, z: 0, height: 2.4, walls: [{id: s1, from: [10, 0], to: [13, 0], outer: true}, {id: s2, from: [13, 0], to: [13, 3], outer: true}, {id: s3, from: [13, 3], to: [10, 3], outer: true}, {id: s4, from: [10, 3], to: [10, 0], outer: true}]}\n`;
   const design = { name: 'shed-red', building: 'Shed', created: '2026-01-01T10:00:00Z', base: { revision: revisionOf(yard), text: yard }, text: yard };
-  expect((await call('POST', '', { yaml: stringifyAlt({ ...design, building: undefined }) })).status).toBe(400);
+  expect((await call('POST', '', { yaml: 'name: x' })).status).toBe(400);
   expect((await call('POST', '', { yaml: stringifyAlt(design) })).body).toEqual({ name: 'shed-red' });
   expect((await call('POST', '', { yaml: stringifyAlt(design) })).body).toEqual({ name: 'shed-red-2' });
   const next = stringifyAlt({ ...design, title: 'Red' });
@@ -100,5 +100,15 @@ test('a building design is written and replaced whole (#688), only when it is on
   expect((await call('PUT', '/shed-red', { seen: seen('shed-red'), yaml: next })).status).toBe(200);
   expect((await loadAlt(house, 'shed-red')).title).toBe('Red');
   expect((await call('PUT', '/shed-red', { seen: seen('shed-red'), yaml: next }, { headers: { origin: 'http://elsewhere.test' } })).status).toBe(403);
+  expect(readFileSync(house, 'utf8')).toBe(HOUSE);
+});
+
+test('an alternative of the whole house is made, edited and renamed whole (#842); it stays one of the whole house', async () => {
+  const style = { name: 'dark-kitchen', title: 'Dark kitchen', created: '2026-01-01T10:00:00Z', base: { revision: revisionOf(HOUSE), text: HOUSE } };
+  expect((await call('POST', '', { yaml: stringifyAlt(style) })).body).toEqual({ name: 'dark-kitchen' });
+  const edited = stringifyAlt({ ...style, text: HOUSE.replace('at: [3, 2]', 'at: [2, 2]') });
+  expect((await call('PUT', '/dark-kitchen', { seen: seen('dark-kitchen'), yaml: edited })).status).toBe(200);
+  expect((await loadAlt(house, 'dark-kitchen')).text).toContain('at: [2, 2]');
+  expect((await call('PUT', '/dark-kitchen', { seen: seen('dark-kitchen'), yaml: stringifyAlt({ ...style, building: 'Shed' }) })).status).toBe(400);
   expect(readFileSync(house, 'utf8')).toBe(HOUSE);
 });

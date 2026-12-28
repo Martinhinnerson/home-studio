@@ -57,4 +57,4 @@
 :is(#home-offer, .home-ask) .primary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-ask :is(h3, p) { overflow-wrap: anywhere; }
 #work:has(> #home-offer) { grid-template-rows: auto minmax(0, 1fr); }
-#work:has(> #home-offer ~ :is(#missing-files, #disk-offer, #draft-offer, #alternative-shown, #design-shown)), #work:has(> :is(#missing-files, #disk-offer, #draft-offer, #alternative-shown, #design-shown) ~ #home-offer) { grid-template-rows: auto auto minmax(0, 1fr); }
+#work:has(> #home-offer ~ :is(#missing-files, #disk-offer, #draft-offer, #alternative-shown, #alternative-editing, #design-shown)), #work:has(> :is(#missing-files, #disk-offer, #draft-offer, #alternative-shown, #alternative-editing, #design-shown) ~ #home-offer) { grid-template-rows: auto auto minmax(0, 1fr); }

@@ -20,8 +20,20 @@
 #panel .nav-row:is(:hover, :focus-within, [aria-selected=true]) .nav-act, #panel .nav-act.nav-on { display: inline-flex; }
 #panel .nav-act[hidden] { display: none; }
 #panel .nav-note { color: var(--muted); margin: 8px 4px; }
+/* #843: some of a level, group, room or part hidden; a planned part and what it holds; Show everything */
+#panel .nav-act.nav-mixed { opacity: .65; }
+.nav-planned .nav-name { opacity: .7; text-decoration: underline dashed var(--muted); text-underline-offset: 3px; }
+#panel .nav-everything { display: block; margin: 0 0 6px auto; }
+#panel .nav-everything[hidden] { display: none; }
+.nav-part-menu { z-index: 50; min-width: 200px; }
+.nav-part-menu button { border-color: transparent; background: none; padding: 6px 10px; text-align: left; }
+.nav-part-menu button:not(:disabled):is(:hover, :focus-visible) { background: var(--btn); }
+.nav-part-menu button:disabled { opacity: .45; }
+.nav-part-menu [aria-checked=true]::before { content: '✓ '; }
 @media (max-width: 820px) {
   #panel .nav-filter { top: -12px; }
   .nav-row { min-height: 36px; }
   #panel .nav-act { padding: 8px 9px; }
 }
+/* #844: what a planned part holds, in the plan: pale and dashed */
+svg .planned { opacity: .4; stroke: #5b6470; stroke-dasharray: .12 .08; stroke-width: .025; }
