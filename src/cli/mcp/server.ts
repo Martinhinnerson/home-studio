@@ -16,8 +16,9 @@ const MAX_MESSAGE = 1 << 20, MAX_RUNNING = 4, MAX_WAITING = 32;
 /** How long a cancelled 3D preview may take to close its Chrome (closeChrome's own limits are inside this). */
 const CLOSE_MS = 60_000;
 
-const HELP = `usage: home-studio mcp <project folder> [--write]
+const HELP = `usage: home-studio mcp <project folder> [--write] [--hide-ha]
 A Model Context Protocol server on stdin/stdout for the house files in one folder. Read-only without --write.
+--hide-ha: Home Assistant's ids and names from snapshot files reach the agent as numbers only.
 Setup for Claude Code and Codex: docs/mcp.md`;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -27,10 +28,11 @@ interface Call { id: Id; job: Job; child?: ReturnType<typeof Bun.spawn>; killer?
 export async function runMcp(argv: string[]) {
   if (argv.includes('--help')) return console.log(HELP);
   const write = argv.includes('--write');
-  const rest = argv.filter((a) => a !== '--write');
+  const hideHa = argv.includes('--hide-ha');
+  const rest = argv.filter((a) => a !== '--write' && a !== '--hide-ha');
   const root = rest.length === 1 && !rest[0].startsWith('-') ? await realpath(resolve(rest[0])).catch(() => '') : '';
   if (!root || !(await stat(root)).isDirectory()) { console.error(HELP); process.exitCode = 2; return; }
-  const list = tools(write);
+  const list = tools(write, hideHa);
   // made by the first marked preview, removed when the server ends
   const legendDir = join(tmpdir(), `hs-mcp-legends-${randomUUID()}`);
   const calls = new Map<Id, Call>(), waiting: Call[] = [];
@@ -119,7 +121,7 @@ export async function runMcp(argv: string[]) {
     const bad = invalid(tool.inputSchema, args);
     if (bad) return toolError(id, 'invalid_input', bad);
     if (waiting.length >= MAX_WAITING) return toolError(id, 'busy', 'too many calls waiting. Retry when one has answered');
-    const call: Call = { id, job: { tool: tool.name, args, root, legendDir } };
+    const call: Call = { id, job: { tool: tool.name, args, root, legendDir, ...(hideHa ? { hideHa } : {}) } };
     calls.set(id, call);
     waiting.push(call);
     next();

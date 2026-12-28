@@ -75,7 +75,7 @@ export const USAGE: Record<string, string> = {
   replace: `  home-studio replace <house.yaml> <element> --entity light.new [--date D] [--note T]  (a device replaced in a fixture's place; replace --help)`,
   inventory: `  home-studio inventory due <house.yaml> [--within 90d]  (warranties ending, services due)`,
   records: `  home-studio records <house.yaml> list|show <id>|set <id> key=value...|orphans [--json]  (private object records in <house>.records.yaml)`,
-  mcp: `  home-studio mcp     <project folder> [--write]  (MCP server on stdio, docs/mcp.md)`,
+  mcp: `  home-studio mcp     <project folder> [--write] [--hide-ha]  (MCP server on stdio, docs/mcp.md)`,
   drift: `  home-studio drift   <house.yaml> --snapshot f.json [--target dir:<path>|--manifest m.json] [--json]  (model vs HA vs deployed build)`,
   completeness: `  home-studio completeness <house.yaml> --snapshot f.json [--json]  (how complete the model is as a twin of the home; ha: none marks uninstrumented)`,
   related: `  home-studio related <house.yaml> <id|name> [--snapshot f.json] [--json]  (physical, logical and automation neighbours of a room, thing, entity or device)`,
@@ -94,7 +94,7 @@ export const USAGE: Record<string, string> = {
   lighting: `  home-studio lighting <house.yaml> [--floor F] [--room R] [--plane 0.8] [--json]  (room lux min/avg/max/uniformity from lamps with lumens, advisory targets)`,
   feasible: `  home-studio feasible <house.yaml> island --room R --size 2.0x0.9 [--clearance 1.1] | widen-door <opening id> --width 1.0 | layouts --room R [--pick N --write|--keep NAME] | --compare altA,altB [--json]  (renovation feasibility, feasible --help)`,
   cutfill: `  home-studio cutfill <from.yaml> <to.yaml> [--boundary "x,y;..."] [--step M] [--json]  (cut and fill m³, cutfill --help)`,
-  ha: `  home-studio ha sync <house.yaml> --from old.json --to new.json [--json]  (renamed/moved/removed/new HA entities, proposed rebinds; ha sync --help)
+  ha: `  home-studio ha sync <house.yaml> --from old.json --to new.json [--json | --ops]  (renamed/moved/removed/new HA entities, proposed rebinds; ha sync --help)
   home-studio ha status <project|house.yaml> [--json]  (one answer: this computer, HA's draft, what is published, and which is newest; ha status --help)
   home-studio ha draft <project|house.yaml> status|pull|push|merge [--force] [--dry-run] [--write] [--json]  (keep the project and HA's Studio draft in step; merge combines both; never publishes; ha draft --help)`,
   'place-guide': `  home-studio place-guide <house.yaml> --snapshot f list|next|skip <id>|unskip <id>|place <id> --at x,y [--floor f]  (HA devices not yet in the house, room by room; place-guide --help)`,

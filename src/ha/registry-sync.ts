@@ -48,17 +48,17 @@ function writeOps(node: ModelNode | undefined, from: string, to: string): { ops:
   if (node.kind === 'item' && node.type === 'lamp') return { ops: [{ op: 'lamp.set', id: node.id, entity: to }], undo: [{ op: 'lamp.set', id: node.id, entity: back }] };
   if (node.kind === 'item' && node.type === 'device') return { ops: [{ op: 'device.set', id: node.id, entity: to }], undo: [{ op: 'device.set', id: node.id, entity: back }] };
   if (node.kind === 'opening' && node.type === 'door' && node.src) return { ops: [{ op: 'opening.set', opening: node.src, door: { entity: to } }], undo: [{ op: 'opening.set', opening: node.src, door: { entity: back } }] };
-  return { ops: [], undo: [], note: 'no edit command writes this binding yet: change it in the YAML by hand' };
+  return { ops: [{ op: 'ha.relink', entity: from, to }], undo: [{ op: 'ha.relink', entity: to, to: from }], note: `changes every place in the house file that names ${from}` };
 }
 
 /** Compare two snapshots of the same instance. `model` (optional) turns the changes into binding proposals. */
 export function reconcile(prev: HaSnapshotV1, next: HaSnapshotV1, model?: GraphModel): Reconciliation {
-  const warnings: string[] = [];
-  if (prev.instance?.id !== next.instance?.id) warnings.push(`different instances (${prev.instance?.id} vs ${next.instance?.id}): everything looks changed`);
+  const warnings: string[] = [], same = prev.instance?.id === next.instance?.id;
+  if (prev.instance?.id !== next.instance?.id) warnings.push(`different instances (${prev.instance?.id} vs ${next.instance?.id}): nothing is judged, compare two snapshots of the same Home Assistant`);
   if (next.stale) warnings.push(`the new snapshot is stale (${next.connection?.status}): absences may be a lost connection, not removals`);
   const nextCaps = next.capabilities?.entities?.status;
-  const entitiesRead = !next.stale && (nextCaps === undefined || nextCaps === 'available');
-  if (!entitiesRead) warnings.push('the new snapshot has no readable entity registry: removals and renames are not judged');
+  const entitiesRead = same && !next.stale && (nextCaps === undefined || nextCaps === 'available');
+  if (same && !entitiesRead) warnings.push('the new snapshot has no readable entity registry: removals and renames are not judged');
 
   const P = new Map(prev.entities.map(e => [e.entity_id, e])), N = new Map(next.entities.map(e => [e.entity_id, e]));
   const gone = entitiesRead ? prev.entities.filter(e => !N.has(e.entity_id)) : [];
@@ -79,7 +79,7 @@ export function reconcile(prev: HaSnapshotV1, next: HaSnapshotV1, model?: GraphM
   // moves, judged on the entity as it is now (renamed ones compare under their new id)
   const was = new Map<string, SnapEntity>(); for (const e of prev.entities) was.set(N.has(e.entity_id) ? e.entity_id : (renamed.find(r => r.from === e.entity_id)?.to ?? e.entity_id), e);
   const moved: MovedEntity[] = [];
-  for (const e of next.entities) {
+  for (const e of same ? next.entities : []) {
     const o = was.get(e.entity_id);
     if (!o) continue;
     if ((o.area_id ?? null) !== (e.area_id ?? null) || (o.device_id ?? null) !== (e.device_id ?? null))
@@ -87,10 +87,10 @@ export function reconcile(prev: HaSnapshotV1, next: HaSnapshotV1, model?: GraphM
   }
   moved.sort((a, b) => a.entity.localeCompare(b.entity));
   const pd = new Map(prev.devices.map(d => [d.id, d]));
-  const movedDevices: MovedDevice[] = next.devices.filter(d => pd.has(d.id) && (pd.get(d.id)!.area_id ?? null) !== (d.area_id ?? null))
+  const movedDevices: MovedDevice[] = (same ? next.devices : []).filter(d => pd.has(d.id) && (pd.get(d.id)!.area_id ?? null) !== (d.area_id ?? null))
     .map(d => ({ device: d.id, name: d.name, area: { from: pd.get(d.id)!.area_id ?? null, to: d.area_id ?? null } })).sort((a, b) => a.device.localeCompare(b.device));
 
-  const ps = new Map(prev.states.map(s => [s.entity_id, s.state])), ns = new Map(next.states.map(s => [s.entity_id, s.state]));
+  const ps = new Map((same ? prev.states : next.states).map(s => [s.entity_id, s.state])), ns = new Map(next.states.map(s => [s.entity_id, s.state]));
   const stateChanges: StateChange[] = [];
   for (const [id, to] of ns) { const from = ps.get(id) ?? (renamed.find(r => r.to === id) ? ps.get(renamed.find(r => r.to === id)!.from) : undefined); if (from !== to) stateChanges.push({ entity: id, from: from ?? null, to }); }
   for (const [id, from] of ps) if (!ns.has(id) && !renamedFrom.has(id) && (!entitiesRead || !N.has(id))) stateChanges.push({ entity: id, from, to: null });
@@ -130,7 +130,7 @@ export function reconcile(prev: HaSnapshotV1, next: HaSnapshotV1, model?: GraphM
 
   let graph: Reconciliation['graph'];
   if (model) { const g: HomeGraph = buildGraph(model, [fromHaSnapshotV1(next)]), p = findProblems(g); graph = { digest: graphDigest(g), problems: p.ambiguous.length + p.unresolved.length + p.stale.length }; }
-  const changed = !!(renamed.length || moved.length || movedDevices.length || removed.length || added.length || stateChanges.length);
+  const changed = !!(renamed.length || moved.length || movedDevices.length || removed.length || added.length || stateChanges.length || !same);
   return { instance: next.instance?.id ?? '', from: prev.revision ?? null, to: next.revision ?? null, renamed, moved, movedDevices, removed, added, stateChanges, discovery, proposals, ...(graph ? { graph } : {}), warnings, changed };
 }
 
@@ -162,26 +162,14 @@ export function applyEvent(snap: HaSnapshotV1, ev: HaEvent): { snapshot: HaSnaps
     if (ev.action === 'update' && idx >= 0) {
       const e = s.entities[idx];
       if (ev.old_entity_id) { e.entity_id = ev.entity_id; e.domain = ev.entity_id.slice(0, ev.entity_id.indexOf('.')); const st = s.states.find(x => x.entity_id === ev.old_entity_id); if (st) st.entity_id = ev.entity_id; }
-      const ch = ev.changes ?? {}; let unknown = false;
-      for (const k of Object.keys(ch)) {
-        if (k === 'area_id') { e.area_id = (ch.area_id as string | null) ?? null; e.area_source = e.area_id ? 'entity' : null; }
-        else if (k === 'device_id') e.device_id = (ch.device_id as string | null) ?? null;
-        else if (k === 'entity_id') continue;
-        else unknown = true;   // name, labels, disabled_by...: the event holds the old value, not the new one
-      }
-      return { snapshot: s, needsRefresh: unknown };
+      // `changes` holds the old values, not the new ones: apart from a rename, what it is now has to be read
+      return { snapshot: s, needsRefresh: Object.keys(ev.changes ?? {}).some(k => k !== 'entity_id') };
     }
     return { snapshot: s, needsRefresh: true };   // create, or an update of an entity we do not know: details need a read
   }
   if (ev.type === 'device_registry_updated') {
     const d = s.devices.find(x => x.id === ev.device_id);
     if (ev.action === 'remove') { if (d) s.devices.splice(s.devices.indexOf(d), 1); return { snapshot: s, needsRefresh: false }; }
-    if (ev.action === 'update' && d && ev.changes && Object.keys(ev.changes).every(k => k === 'area_id')) {
-      d.area_id = (ev.changes.area_id as string | null) ?? null;
-      // the device's entities without an area of their own follow it: HA reports no per-entity events for that
-      for (const e of s.entities) if (e.device_id === d.id && e.area_source !== 'entity') { e.area_id = d.area_id; e.area_source = d.area_id ? 'device' : null; }
-      return { snapshot: s, needsRefresh: false };
-    }
     return { snapshot: s, needsRefresh: true };
   }
   return { snapshot: s, needsRefresh: true };   // area registry changes (names, floors) and reconnects

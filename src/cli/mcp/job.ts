@@ -32,7 +32,7 @@ import { autoSnapshot } from '../../io/snapshots.ts';
 export type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: 'image/png' };
 export interface Result { content: Content[]; isError?: boolean }
 /** `legendDir`: the server's own temporary folder for the legends of this session's marked previews. */
-export interface Job { tool: string; args: Record<string, any>; root: string; legendDir?: string }
+export interface Job { tool: string; args: Record<string, any>; root: string; legendDir?: string; hideHa?: boolean }
 
 /** Characters of text one call returns. */
 export const PAGE = 16_000;
@@ -263,6 +263,9 @@ Over MCP: draft {name, draft: {title?, trigger: [{motion: "Hall"}], conditions: 
 Triggers: motion, occupied, vacant (for), opened, closed (for), pressed, sun (offset), time. Conditions: between, dark (below, sensor), someone_home, nobody_home.
 Actions: turn_on, turn_off, toggle (a thing, a room or floor = its lamps, or a list; only: lamp|any, for, brightness 1-100).`;
 
+/** The owner started the server with --hide-ha: what would show Home Assistant's names is refused. */
+const hidden = (what: string) => new CliFailure(2, { code: 'hidden', message: `${what} is off: the owner started this server with --hide-ha. knowledge answers windows, batteries, links and entities with numbers for names` });
+
 /** The real paths of the snapshot and links files a call names, each inside the folder. */
 async function dataFiles(root: string, names: string[]): Promise<string[]> {
   if (names.length > 4) throw invalidInput('at most 4 snapshots');
@@ -278,7 +281,8 @@ function unreadable(e: unknown, real: string[], names: string[]): void {
 }
 
 /** `query <house> graph find`, with snapshot and links files only from inside the folder. */
-async function knowledge(args: Record<string, any>, root: string): Promise<Content[]> {
+async function knowledge(args: Record<string, any>, root: string, hideHa = false): Promise<Content[]> {
+  if (hideHa && args.snapshot?.length && (args.ask === 'find' || args.ask === 'completeness')) throw hidden(`ask "${args.ask}" with a snapshot`);
   const file = await housePath(root, args.house);
   if (args.ask === 'find') return findThings(args, root, file);
   if (args.text !== undefined || args.filter !== undefined) throw invalidInput('text and filter are for ask "find"');
@@ -291,7 +295,7 @@ async function knowledge(args: Record<string, any>, root: string): Promise<Conte
     return page(JSON.stringify(await completenessOf(file, real[0]).catch((e) => { unreadable(e, real, names); throw e; }), null, 1), 0);
   }
   if (args.links !== undefined) real.push(await dataPath(root, args.links));
-  const argv = [file, 'graph', 'find', args.ask, ...flags(args, ['floor', 'room', 'rel', 'answer', 'fresh', 'fields', 'limit', 'cursor']), '--json',
+  const argv = [file, 'graph', 'find', args.ask, ...flags(args, ['entity', 'floor', 'room', 'rel', 'answer', 'fresh', 'fields', 'limit', 'cursor']), ...(hideHa ? ['--hide-ha'] : []), '--json',
     ...real.flatMap((path, i) => [i < snaps.length ? '--snapshot' : '--links', path])];
   const r = await query(argv).catch((e) => {
     const failure = queryFailure(e);
@@ -376,7 +380,8 @@ export async function runJob(job: Job, signal?: AbortSignal): Promise<Result> {
     if (tool === 'proposal') return { content: await proposals(args, root) };
     if (tool === 'recipe') return { content: await recipes(args, root) };
     if (tool === 'trial') return { content: await trials(args, root) };
-    if (tool === 'knowledge') return { content: await knowledge(args, root) };
+    if (tool === 'knowledge') return { content: await knowledge(args, root, job.hideHa) };
+    if (job.hideHa && (tool === 'place_guide' || (tool === 'health' && args.snapshot?.length))) throw hidden(tool === 'health' ? 'health with a snapshot' : 'place_guide');
     if (tool === 'place_guide') return { content: await guide(args, root) };
     if (tool === 'automation') return { content: await automations(args, root) };
     const file = await housePath(root, args.house);

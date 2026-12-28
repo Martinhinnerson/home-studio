@@ -3,14 +3,14 @@
 import { readFile } from 'node:fs/promises';
 import type { House } from '../core/spec.ts';
 import {
-  buildGraph, entityContext, fromHaSnapshotV1, findDuplicateNames, findProblems, findWindows, graphDigest, graphStats, modelId, roomChains, type ConfirmedLink, type GraphEdge,
+  buildGraph, entityContext, fromHaSnapshotV1, findDuplicateNames, findProblems, findWindows, graphDigest, graphStats, hideHa, modelId, roomChains, type ConfirmedLink, type GraphEdge,
   type HaGraphSnapshot, type HomeGraph,
 } from '../core/home-graph.ts';
 import { modelFromHouse } from '../core/home-graph-model.ts';
 import { askGraph, KnowledgeError, type Question } from '../core/home-knowledge.ts';
 
 export const GRAPH_SUBS = ['summary', 'room', 'windows', 'entity', 'thing', 'duplicates', 'problems', 'find'];
-export interface GraphArgs { sub: string; arg?: string; snapshots: string[]; links?: string; now?: string; ask?: Omit<Question, 'topic'> }
+export interface GraphArgs { sub: string; arg?: string; snapshots: string[]; links?: string; now?: string; ask?: Omit<Question, 'topic'>; hideHa?: boolean }
 
 class GraphArgError extends Error { status = 2; }
 const readJson = async (path: string, what: string) => {
@@ -39,7 +39,9 @@ export async function graphQuery(house: House, raw: any, revision: string, a: Gr
   const need = (what: string) => { if (!a.arg) throw new GraphArgError(`graph ${a.sub} needs ${what}`); return a.arg; };
 
   if (a.sub === 'find') {
-    const result = askGraph(g, { ...a.ask, topic: need('what to find: windows, batteries or links') });
+    // a real id would look absent: it has a number here
+    if (a.hideHa && a.ask?.entity !== undefined && !/^(\d+|\?):entity:[a-z_]+\.\d+$/.test(a.ask.entity)) throw new GraphArgError('ids are hidden: ask for an entity by the id an answer gave, such as 1:entity:light.2');
+    const result = askGraph(a.hideHa ? hideHa(g) : g, { ...a.ask, topic: need('what to find: windows, batteries, links or entities') });
     return { result, text: [`${result.topic}: ${result.total} (${Object.entries(result.counts).map(([k, n]) => `${n} ${k}`).join(', ') || 'none'})`,
       ...result.rows.map((r) => '  ' + JSON.stringify(r)), ...(result.next ? [`more: --cursor ${result.next}`] : []), ...(result.note ? [result.note] : [])].join('\n') };
   }

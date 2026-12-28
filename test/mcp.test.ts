@@ -473,6 +473,25 @@ describe('recipes and house knowledge', () => {
     await c.close();
   });
 
+  test('--hide-ha: no Home Assistant name from a snapshot leaves the server, and the agent cannot switch it off', async () => {
+    const dir = await folder('hidden', { 'house.yaml': join(GRAPH, 'house.yaml'), 'snap.json': join(GRAPH, 'snap-main.json') });
+    const c = await start(dir, '--hide-ha').init();
+    const snap = JSON.parse(await readFile(join(dir, 'snap.json'), 'utf8')), before = await readFile(join(dir, 'house.yaml'), 'utf8');
+    const names = [...snap.devices.flatMap((d: any) => [d.id, d.name]), ...snap.entities.flatMap((e: any) => [e.entity_id, e.name])].filter((x: any) => typeof x === 'string' && x.length > 3 && !before.includes(x));
+    expect(names.length).toBeGreaterThan(3);      // the house's own names and ids are not hidden
+    for (const ask of ['batteries', 'entities', 'links', 'windows']) {
+      const said = textOf(await c.call('knowledge', { ask, snapshot: ['snap.json'], limit: 100 }));
+      expect(JSON.parse(said).result.snapshots).toHaveLength(1);
+      expect(names.filter((n: string) => said.includes(`"${n}"`) || said.includes(`:${n}"`) || said.includes(`:${n} `))).toEqual([]);
+    }
+    for (const [tool, args] of [['health', { snapshot: ['snap.json'] }], ['knowledge', { ask: 'find', text: 'windows', snapshot: ['snap.json'] }], ['knowledge', { ask: 'completeness', snapshot: ['snap.json'] }]] as const)
+      expect([tool, json(await c.call(tool, args)).error?.code]).toEqual([tool, 'hidden']);
+    expect(json(await c.call('knowledge', { ask: 'find', text: 'windows' })).result.ran).not.toBe(false);
+    expect((await c.request('tools/list')).result.tools.map((t: any) => t.name)).not.toContain('place_guide');
+    expect(await readFile(join(dir, 'house.yaml'), 'utf8')).toBe(before);
+    await c.close();
+  }, 60000);
+
   test('knowledge find (O6): a phrase or a filter, questions before running', async () => {
     const FIND = resolve(import.meta.dir, 'fixtures/find');
     const dir = await folder('find', { 'house.yaml': join(FIND, 'house.yaml'), 'snap.json': join(FIND, 'snap.json') });

@@ -9,7 +9,8 @@ no network listener, and runs on your computer.
 
 Replace `/path/to/home-studio` with this repository and `/path/to/project` with the folder holding `house.yaml`.
 Use full paths. Both commands below are read-only, which means no house file is ever changed (the agent can still
-[propose](#proposals) changes); add `--write` after the folder to let the agent save changes.
+[propose](#proposals) changes); add `--write` after the folder to let the agent save changes, and
+`--hide-ha` to [keep Home Assistant's names from it](#what-reaches-the-ai-provider).
 
 Claude Code (kept for you, in the folder where you run it):
 
@@ -63,7 +64,7 @@ with an example and `{"help": "do"}` explains the semantic commands.
 
 Results and errors are the CLI's. A failed call has `isError` and `{"version":1,"error":{code,message,…}}`: codes such
 as `invalid_input`, `stale_revision` (with the current `revision`), `not_found`, `ambiguous` (with `candidates`),
-`impossible`, and here also `path_refused`. One call returns at most 16 000 characters of text. A longer result says
+`impossible`, and here also `path_refused` and `hidden`. One call returns at most 16 000 characters of text. A longer result says
 how much there is and which `offset` continues it; after `apply`, use `inspect` with `since` instead, so nothing is
 written twice.
 
@@ -182,11 +183,13 @@ connects to Home Assistant and writes nothing. CLI: `query house.yaml graph find
 | --- | --- |
 | `windows` | window: is a contact sensor bound to it |
 | `batteries` | modelled device or bound thing: does it run on a battery; also battery devices in a room's area that nothing binds |
+| `entities` | Home Assistant entity: is it there, `available`, when it last `reported`, its device, area and integration, what in the house is bound to it (`bound_by`) and which automations use it (`used_by`). `entity` asks about one (`light.hall`); `room` and `floor` take those bound there or in the rooms' areas |
 | `links` | relationship (`rel`: `contains`, `binds`, `room_area`, `in_area`, `of_device`, `by_integration`, `used_by`) |
 
-Arguments: `snapshot` (up to 4 `.json` files), `links` (confirmed links), `floor`, `room`, `rel`, `answer`, `fresh`
+Arguments: `snapshot` (up to 4 `.json` files), `links` (confirmed links), `entity`, `floor`, `room`, `rel`, `answer`, `fresh`
 (`fresh` or `stale`), `fields`, `limit` (20, at most 100) and `cursor` (the `next` of the page before). A snapshot
-older than 5 minutes is stale.
+older than 5 minutes is stale. `stale` is about the snapshot; `reported` is the entity's own last report, and a quiet
+entity is not a broken one.
 
 `answer` is `present`, `absent` or `unknown`. `absent` is only said when every snapshot given is connected, fresh and
 complete; anything not read is `unknown`. For batteries, `absent` means Home Assistant reports no battery entity for
@@ -224,8 +227,17 @@ listed in `assumptions` ("near" with no distance means within 2 m), and anything
 {"name": "knowledge", "arguments": {"ask": "find", "filter": {"kind": ["room"], "without": {"kind": ["temperature"]}}}}
 ```
 
+### What reaches the AI provider
+
 The answers go to your agent and so to whatever model provider it uses, including names of rooms, devices and
-entities. A snapshot file also holds states, and the other tools' folder rules let an agent with file access read it:
+entities. Start the server with `--hide-ha` and `knowledge` gives Home Assistant's instances, areas, devices, entities,
+integrations and automations as numbers (`1:entity:light.4`, `1:device:2`) without names; the counts, the answers and
+the relationships stay. Only you can switch it off, by starting the server without it. The numbers hold for one set of
+snapshot files. What would show the names is refused with the code `hidden`: `place_guide`, `health` with a
+snapshot, and `find` and `completeness` with one. Not hidden: what the house file says, so the names of its rooms and the
+entity ids written in it still reach the agent through the other tools. CLI: `query … graph find … --hide-ha`.
+
+A snapshot file also holds states, and the other tools' folder rules let an agent with file access read it:
 put one in the project folder only if that is all right.
 
 ## Limits

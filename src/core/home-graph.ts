@@ -42,7 +42,9 @@ export interface HaGraphSnapshot {
   areas?: { area_id: string; name: string }[];
   devices?: { id: string; name?: string; name_by_user?: string | null; area_id?: string | null; manufacturer?: string | null; model?: string | null; integration?: string | null }[];
   entities?: { entity_id: string; name?: string; device_id?: string | null; area_id?: string | null; platform?: string | null; integration?: string | null;
-    device_class?: string | null; state?: string | null; disabled_by?: string | null; hidden_by?: string | null }[];
+    device_class?: string | null; state?: string | null; disabled_by?: string | null; hidden_by?: string | null;
+    /** When its state was last reported, where the snapshot says so. */
+    reported_at?: string | null }[];
   automations?: { id: string; name?: string; entities?: string[] }[];
   /** Parts HA could not or did not give ('entities', 'devices', 'areas'): empty then means unknown, never "none". */
   unread?: string[];
@@ -52,6 +54,7 @@ export interface HaGraphSnapshot {
  *  Typed loosely on purpose, so a later snapshot version with more fields still fits. */
 export function fromHaSnapshotV1(s: any): HaGraphSnapshot {
   const states = new Map<string, string>((s.states ?? []).map((x: any) => [String(x.entity_id), String(x.state)]));
+  const reported = new Map<string, string>((s.states ?? []).filter((x: any) => x.last_updated).map((x: any) => [String(x.entity_id), String(x.last_updated)]));
   const caps = s.capabilities ?? {};
   const unread = ['areas', 'devices', 'entities'].filter(c => caps[c] && caps[c].status !== 'available');
   return {
@@ -60,7 +63,8 @@ export function fromHaSnapshotV1(s: any): HaGraphSnapshot {
     areas: (s.areas ?? []).map((a: any) => ({ area_id: a.area_id, name: a.name })),
     devices: (s.devices ?? []).map((d: any) => ({ id: d.id, name: d.name, name_by_user: d.name_by_user, area_id: d.area_id, manufacturer: d.manufacturer, model: d.model })),
     entities: (s.entities ?? []).map((e: any) => ({ entity_id: e.entity_id, name: e.name, device_id: e.device_id, area_id: e.area_source === 'entity' ? e.area_id : null,
-      platform: e.platform, device_class: e.device_class, state: states.get(e.entity_id) ?? (e.has_state === false ? 'unavailable' : null), disabled_by: e.disabled ? 'integration' : null, hidden_by: e.hidden ? 'user' : null })),
+      platform: e.platform, device_class: e.device_class, state: states.get(e.entity_id) ?? (e.has_state === false ? 'unavailable' : null), disabled_by: e.disabled ? 'integration' : null, hidden_by: e.hidden ? 'user' : null,
+      ...(reported.has(e.entity_id) ? { reported_at: reported.get(e.entity_id) } : {}) })),
     automations: (s.automations ?? []).map((a: any) => ({ id: a.id ?? a.entity_id, name: a.name, entities: a.entities })),
     ...(unread.length ? { unread } : {}),
   };
@@ -86,6 +90,7 @@ export interface GraphNode {
   type?: string; instance?: string; unknown?: boolean;
   availability?: 'ok' | 'unavailable' | 'disabled'; deviceClass?: string; src?: string;
   wall?: string; rooms?: string[]; adjacent?: { room: string; wall: string; via: string[] }[];
+  reportedAt?: string;           // an entity: when its state was last reported
 }
 export interface HomeGraph {
   revision: string;
@@ -169,7 +174,7 @@ export function buildGraph(model: GraphModel, snapshots: HaGraphSnapshot[] = [],
       const state = e.state ?? undefined;
       const availability = e.disabled_by ? 'disabled' : state === 'unavailable' || state === 'unknown' || f.stale ? 'unavailable' : 'ok';
       nodes.set(id, { id, side: 'ha', kind: 'entity', name: e.name || e.entity_id, instance: s.instance, type: e.entity_id.slice(0, e.entity_id.indexOf('.')),
-        availability, deviceClass: e.device_class ?? undefined });
+        availability, deviceClass: e.device_class ?? undefined, ...(e.reported_at ? { reportedAt: e.reported_at } : {}) });
       entityBy.set(e.entity_id, [...(entityBy.get(e.entity_id) ?? []), s.instance]);
       const dev = e.device_id ? devices.get(e.device_id) : undefined;
       if (e.device_id && dev) addEdge({ from: id, to: haId(s.instance, 'device', e.device_id), type: 'of_device', kind: 'ha', source: src('entity_registry'), freshness: f });
@@ -272,6 +277,34 @@ function unknownAreaNode(nodes: Map<string, GraphNode>, area: string) {
   const id = `ha:?:area:${area}`;
   if (!nodes.has(id)) nodes.set(id, { id, side: 'ha', kind: 'area', name: area, unknown: true });
   return id;
+}
+
+/** The same graph with Home Assistant's ids and names as numbers ("1:entity:light.4", "1:device:2"), for an answer that
+ *  goes to somebody who should not read them (#282). The kinds, the relationships, the device classes and the house's own
+ *  names stay. The numbers follow the sorted ids, so they hold for one set of snapshots. */
+export function hideHa(g: HomeGraph): HomeGraph {
+  const instances = new Map(g.instances.map((i, k) => [i.instance, String(k + 1)] as const)), count = new Map<string, number>(), to = new Map<string, string>();
+  for (const n of [...g.nodes.values()].filter((x) => x.side === 'ha')) {
+    const domain = n.kind === 'entity' ? n.type || 'entity' : '', of = `ha:${n.instance === undefined ? '?' : instances.get(n.instance) ?? '?'}:${n.kind}:${domain && domain + '.'}`;
+    count.set(of, (count.get(of) ?? 0) + 1);
+    to.set(n.id, of + count.get(of));
+  }
+  const at = (id: string) => to.get(id) ?? id, isEntity = (name?: string) => !!name && /^[a-z_]+\.[a-z0-9_]+$/.test(name);
+  const nodes = new Map([...g.nodes.values()].map((n): [string, GraphNode] => {
+    if (n.side === 'model') return [n.id, isEntity(n.name) ? { ...n, name: undefined } : n];
+    // a battery is known by its id where the class is missing: say so before the id goes
+    const battery = n.kind === 'entity' && !n.deviceClass && /_battery(_level)?$/.test(n.id) ? 'battery' : n.deviceClass;
+    return [at(n.id), { id: at(n.id), side: 'ha', kind: n.kind, ...(n.kind === 'entity' && n.type ? { type: n.type } : {}), ...(n.instance === undefined ? {} : { instance: instances.get(n.instance) }),
+      ...(n.unknown ? { unknown: true } : {}), ...(n.availability ? { availability: n.availability } : {}), ...(battery ? { deviceClass: battery } : {}), ...(n.reportedAt ? { reportedAt: n.reportedAt } : {}) }];
+  }));
+  const source = (e: GraphEdge) => (e.source.startsWith('link:') ? 'link' : e.source.startsWith('ha:') ? 'ha:' + e.source.split(':').pop() : e.source);
+  const edges = g.edges.map((e): GraphEdge => ({ ...e, from: at(e.from), to: at(e.to), source: source(e), ...(e.ambiguity ? { ambiguity: { candidates: e.ambiguity.candidates.map(at), reason: 'several match' } } : {}) }));
+  const out = new Map<string, GraphEdge[]>(), inn = new Map<string, GraphEdge[]>();
+  for (const e of edges) {
+    (out.get(e.from) ?? out.set(e.from, []).get(e.from)!).push(e);
+    (inn.get(e.to) ?? inn.set(e.to, []).get(e.to)!).push(e);
+  }
+  return { revision: g.revision, nodes, edges, out, in: inn, warnings: [], instances: g.instances.map((i) => ({ ...i, instance: instances.get(i.instance)! })) };
 }
 
 // ---- traversal ---------------------------------------------------------------------------------------------
@@ -434,7 +467,8 @@ export function findProblems(g: HomeGraph) {
 
 /** A stable fingerprint of nodes and edges, to prove a rebuild gives the same graph. */
 export function graphDigest(g: HomeGraph): string {
-  const text = JSON.stringify([[...g.nodes.values()], g.edges, g.instances, g.warnings]);
+  // when an entity last reported is not part of what the graph says: it changes with every state
+  const text = JSON.stringify([[...g.nodes.values()], g.edges, g.instances, g.warnings], (k, v) => (k === 'reportedAt' ? undefined : v));
   let a = 0x811c9dc5, b = 0x1000193;                 // two FNV-style lanes: no crypto needed for a fingerprint
   for (let i = 0; i < text.length; i++) { a = Math.imul(a ^ text.charCodeAt(i), 0x01000193); b = Math.imul(b + text.charCodeAt(i), 0x85ebca6b) ^ (b >>> 13); }
   return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0');

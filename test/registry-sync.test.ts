@@ -2,6 +2,8 @@ import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { applyCommands } from '../src/app/commands.ts';
+import { HouseDocument } from '../src/core/document.ts';
 import { loadHouse } from '../src/core/index.ts';
 import { modelFromHouse } from '../src/core/home-graph-model.ts';
 import { buildSnapshot, CAPABILITIES, type CapabilityReport, type RawHaData } from '../src/ha/snapshot.ts';
@@ -97,8 +99,13 @@ test('applyEvent folds registry events; a rename keeps the unique_id and the sta
   expect(ren.snapshot.states.some(x => x.entity_id === 'light.renamed')).toBe(true);
   expect(reconcile(s, ren.snapshot, model()).renamed[0]).toMatchObject({ from: 'light.old_lamp', to: 'light.renamed' });
   expect(applyEvent(s, { type: 'entity_registry_updated', action: 'create', entity_id: 'light.x' }).needsRefresh).toBe(true);
-  const dev = applyEvent(s, { type: 'device_registry_updated', action: 'update', device_id: 'd1', changes: { area_id: 'kitchen' } });
-  expect(dev.needsRefresh).toBe(false);
+  // Home Assistant's `changes` holds the old value: a move has to be read, and the old area is not taken for the new one
+  for (const ev of [{ type: 'device_registry_updated', action: 'update', device_id: 'd1', changes: { area_id: 'hall' } },
+    { type: 'entity_registry_updated', action: 'update', entity_id: 'light.old_lamp', changes: { area_id: 'hall' } }] as HaEvent[]) {
+    const r = applyEvent(s, ev);
+    expect(r.needsRefresh).toBe(true);
+    expect(r.snapshot.entities).toEqual(s.entities);
+  }
 });
 
 class Fake implements SyncTransport {
@@ -169,4 +176,61 @@ test('ha sync CLI prints JSON with proposals and writes nothing', async () => {
   expect(j.renamed[0]).toMatchObject({ from: 'light.old_lamp', to: 'light.new_lamp' });
   expect(j.proposals[0]).toMatchObject({ kind: 'rebind' });
   expect(await Bun.file(join(d, 'house.yaml')).text()).toBe(HOUSE);
+});
+
+test('events played twice, out of order or lost end in what a clean read shows, without a change to the house', async () => {
+  const names = ['light.kitchen_spots', 'light.old_lamp', 'light.pendant', 'sensor.temp'];
+  for (let seed = 1; seed <= 40; seed++) {
+    let x = seed * 7919; const rnd = (n: number) => { x = (x * 1103515245 + 12345) % 2147483648; return Math.floor((x / 2147483648) * n); };
+    const t = new Fake(), clock = { t: 100_000 }, truth = base(), at = names.map((_, i) => i);
+    const s = mk(t, clock);
+    await s.start();
+    let events: HaEvent[] = [];
+    for (let k = 0; k < 12; k++) {
+      const i = at[rnd(at.length)]!, e = truth.entities![i], state = truth.states![i];
+      const what = rnd(3), seq = k + 1;
+      if (what === 0) { state.state = String(rnd(100)); events.push({ type: 'state_changed', entity_id: e.entity_id, new_state: { state: state.state }, seq }); }
+      else if (what === 1) { const old = e.entity_id; e.entity_id = state.entity_id = `${old.split('.')[0]}.n${seed}_${k}`; events.push({ type: 'entity_registry_updated', action: 'update', entity_id: e.entity_id, old_entity_id: old, changes: { entity_id: old }, seq }); }
+      else { const old = e.area_id ?? null; e.area_id = old === 'hall' ? 'kitchen' : 'hall'; events.push({ type: 'entity_registry_updated', action: 'update', entity_id: e.entity_id, changes: { area_id: old }, seq }); }
+    }
+    events = events.flatMap((e) => (rnd(5) === 0 ? [] : rnd(5) === 0 ? [e, e] : [e]));          // lost, doubled
+    for (let k = events.length - 1; k > 0; k--) if (rnd(3) === 0) [events[k], events[k - 1]] = [events[k - 1]!, events[k]!];
+    events.push({ type: 'reconnect' });
+    t.current = buildSnapshot(truth, meta(2));
+    for (const e of events) { t.push(e); if (rnd(3) === 0) { clock.t += 1000; await s.tick(); } }
+    clock.t += 60_000;
+    await s.tick();
+    expect([seed, s.snapshot]).toEqual([seed, t.current]);
+    // the links found from the first read to the last are the renames that happened, whatever came between
+    const r = reconcile(snap(), s.snapshot!, model());
+    expect([seed, r.removed]).toEqual([seed, []]);
+    expect(r.renamed.map((y) => [y.from, y.to]).sort()).toEqual(names.map((n, i) => [n, truth.entities![i].entity_id]).filter(([a, b]) => a !== b).sort());
+  }
+});
+
+test('two different Home Assistants are not compared: no link of the house is said to be gone', () => {
+  const other = { ...snap(r => { r.entities = r.entities!.slice(3); r.states = r.states!.slice(3); }), instance: { ...meta().instance, id: 'ha:other' } };
+  const r = reconcile(snap(), other, model());
+  expect([r.removed, r.renamed, r.moved, r.added, r.stateChanges, r.proposals, r.discovery]).toEqual([[], [], [], [], [], [], []]);
+  expect(r.changed).toBe(true);
+  expect(r.warnings.join()).toMatch(/different instances/);
+});
+
+test('a renamed window contact: ha sync --ops is an edit batch that changes every place and is undone exactly', async () => {
+  const d = mkdtempSync(join(tmpdir(), 'hasync-')); dirs.push(d);
+  const house = HOUSE.replace('- {from: [0, 0], to: [8, 0]}', '- {from: [0, 0], to: [8, 0], openings: [{type: window, offset: 1, width: 1, entity: sensor.temp}, {type: window, offset: 4, width: 1, entity: sensor.temp}]}  # mine');
+  writeFileSync(join(d, 'house.yaml'), house);
+  writeFileSync(join(d, 'a.json'), JSON.stringify(snap()));
+  writeFileSync(join(d, 'b.json'), JSON.stringify(snap(r => { for (const [i, n] of [[1, 'light.new_lamp'], [3, 'sensor.new_temp']] as const) r.entities![i].entity_id = r.states![i].entity_id = n; }, 2)));
+  const lines: string[] = [], log = console.log; console.log = (x: string) => { lines.push(String(x)); };
+  try { expect(await runHaSync([join(d, 'house.yaml'), '--from', join(d, 'a.json'), '--to', join(d, 'b.json'), '--ops'])).toBe(0); } finally { console.log = log; }
+  const ops = JSON.parse(lines[0]);
+  expect(ops.map((o: any) => o.op).sort()).toEqual(['ha.relink', 'lamp.set']);
+  const doc = HouseDocument.parse(house);
+  applyCommands(doc, ops);
+  expect(doc.toString()).toBe(house.replaceAll('sensor.temp', 'sensor.new_temp').replace('light.old_lamp', 'light.new_lamp'));
+  applyCommands(doc, [{ op: 'ha.relink', entity: 'sensor.new_temp', to: 'sensor.temp' }, { op: 'ha.relink', entity: 'light.new_lamp', to: 'light.old_lamp' }]);
+  expect(doc.toString()).toBe(house);
+  expect(() => applyCommands(doc, [{ op: 'ha.relink', entity: 'light.nowhere', to: 'light.x' }])).toThrow(/does not name light.nowhere/);
+  expect(() => applyCommands(doc, [{ op: 'ha.relink', entity: 'sensor.temp', to: 'no id' }])).toThrow(/entity id/);
 });

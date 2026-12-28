@@ -1,14 +1,14 @@
 // K5 (#282) · Bounded questions about the home graph, for the CLI, MCP and later chat. Pure and read-only.
 // Every row answers 'present', 'absent' or 'unknown': 'absent' needs a fresh and complete Home Assistant snapshot
 // that shows nothing; whenever something was not read, the answer is 'unknown'. Entity states are never returned.
-import { ancestors, descendants, findWindows, modelId, type EdgeType, type GraphEdge, type HomeGraph } from './home-graph.ts';
+import { ancestors, descendants, entityContext, findWindows, modelId, type EdgeType, type GraphEdge, type HomeGraph } from './home-graph.ts';
 
-export const TOPICS = ['windows', 'batteries', 'links'] as const;
+export const TOPICS = ['windows', 'batteries', 'links', 'entities'] as const;
 export const RELATIONS: EdgeType[] = ['contains', 'binds', 'room_area', 'in_area', 'of_device', 'by_integration', 'used_by'];
 export const ANSWERS = ['present', 'absent', 'unknown'] as const;
 export const FRESHNESS = ['fresh', 'stale'] as const;
 export interface Question {
-  topic: string; room?: string; floor?: string; rel?: string; answer?: string; fresh?: string;
+  topic: string; entity?: string; room?: string; floor?: string; rel?: string; answer?: string; fresh?: string;
   fields?: string; limit?: number; cursor?: string;
 }
 type Answer = typeof ANSWERS[number];
@@ -22,6 +22,7 @@ const bad = (message: string): never => { throw new KnowledgeError(message); };
 export const FIELDS: Record<string, string[]> = {
   windows: ['id', 'name', 'room', 'floor', 'answer', 'status', 'reason', 'entities', 'candidates', 'stale', 'evidence'],
   batteries: ['id', 'name', 'type', 'room', 'floor', 'answer', 'reason', 'device', 'battery', 'stale', 'evidence'],
+  entities: ['id', 'name', 'type', 'class', 'answer', 'reason', 'room', 'floor', 'available', 'reported', 'device', 'siblings', 'area', 'integration', 'bound_by', 'used_by', 'stale', 'evidence'],
   links: ['from', 'rel', 'to', 'kind', 'source', 'stale', 'ambiguous', 'unresolved'],
 };
 const DEFAULT_LIMIT = 20, MAX_LIMIT = 100;
@@ -134,6 +135,40 @@ function batteries(g: HomeGraph, ids: Set<string>): Row[] {
   return rows.sort((a, b) => (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0));
 }
 
+/** What a Home Assistant entity belongs to: its device, area and integration, the modelled things bound to it, the
+ *  automations that use it, and when it last reported. One entity, or those of the scope: bound there, or in its rooms' areas. */
+function entities(g: HomeGraph, ids: Set<string>, q: Question): Row[] {
+  const isEntity = (id: string) => g.nodes.get(id)?.kind === 'entity';
+  let want = [...g.nodes.keys()].filter(isEntity);
+  if (q.entity !== undefined) {
+    const e = q.entity.replace(/^ha:/, '');
+    want = want.filter((id) => short(id) === e || id.endsWith(':entity:' + e));
+    if (!want.length) return [{ id: cut(e), answer: complete(g) ? 'absent' : 'unknown', reason: complete(g) ? 'no snapshot given has it' : 'not every snapshot is fresh and complete, so absence is not confirmed', stale: g.instances.some((i) => i.stale), evidence: [] }];
+  } else if (q.floor !== undefined || q.room !== undefined) {
+    const near = new Set<string>();
+    for (const id of ids) for (const e of g.out.get(id) ?? []) {
+      if (e.type === 'binds') near.add(e.to);
+      if (e.type === 'room_area') for (const a of g.in.get(e.to) ?? []) if (a.type === 'in_area') near.add(a.from);
+    }
+    want = want.filter((id) => near.has(id));
+  }
+  return want.map((id) => {
+    const n = g.nodes.get(id)!, c = entityContext(g, id), of = (type: EdgeType) => (g.out.get(id) ?? []).find((e) => e.type === type);
+    const thing = c.things[0]?.id, room = thing ?? (c.areas[0] ? (g.in.get(c.areas[0]) ?? []).find((e) => e.type === 'room_area')?.from : undefined);
+    const at = room === undefined ? {} : g.nodes.get(room)?.kind === 'room' ? { ...where(g, room), room: short(room) } : where(g, room);
+    const known = !n.unknown;
+    return { id: short(id), name: cut(n.name), type: n.type, ...(n.deviceClass ? { class: n.deviceClass } : {}),
+      answer: known ? 'present' : complete(g) ? 'absent' : 'unknown',
+      reason: known ? 'it is in the snapshot' : complete(g) ? 'the house file names it and no snapshot given has it' : g.instances.length ? 'not every snapshot is fresh and complete, so absence is not confirmed' : 'no Home Assistant snapshot was given',
+      ...at, ...(known ? { available: n.availability } : {}), ...(n.reportedAt ? { reported: n.reportedAt } : {}),
+      ...(c.devices[0] ? { device: short(c.devices[0]), siblings: c.siblings.length } : {}), ...(c.areas[0] ? { area: short(c.areas[0]) } : {}),
+      ...(of('by_integration') ? { integration: short(of('by_integration')!.to) } : {}),
+      bound_by: c.things.map((t) => short(t.id)).slice(0, 6), used_by: c.automations.map(short).slice(0, 6),
+      stale: known ? g.instances.some((i) => i.instance === n.instance && i.stale) : g.instances.some((i) => i.stale),
+      evidence: [...(g.in.get(id) ?? []).filter((e) => e.type === 'binds'), ...(g.out.get(id) ?? []).filter((e) => e.type === 'of_device' || e.type === 'in_area')].slice(0, 6).map(step) };
+  }).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
 /** The relationships reachable from the scope, one row each, with who says so. */
 function links(g: HomeGraph, ids: Set<string>): Row[] {
   const found = new Set<GraphEdge>(), seen = new Set(ids), todo = [...ids];
@@ -162,7 +197,8 @@ export function askGraph(g: HomeGraph, q: Question) {
   };
   oneOf('rel', q.rel, RELATIONS); oneOf('answer', q.answer, ANSWERS); oneOf('fresh', q.fresh, FRESHNESS);
   if (q.rel !== undefined && q.topic !== 'links') bad('rel filters links only');
-  if (q.answer !== undefined && q.topic === 'links') bad('answer filters windows and batteries only');
+  if (q.answer !== undefined && q.topic === 'links') bad('answer filters windows, batteries and entities only');
+  if (q.entity !== undefined && (q.topic !== 'entities' || q.room !== undefined || q.floor !== undefined)) bad('entity goes with the question entities, without room or floor');
   const fields = q.fields === undefined ? undefined : q.fields.split(',').map((f) => f.trim()).filter(Boolean);
   const unknown = fields?.filter((f) => !FIELDS[q.topic].includes(f));
   if (unknown?.length) bad(`${q.topic} has no field '${unknown[0].slice(0, 40)}'. Fields: ${FIELDS[q.topic].join(', ')}`);
@@ -170,7 +206,7 @@ export function askGraph(g: HomeGraph, q: Question) {
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) bad(`limit must be 1..${MAX_LIMIT}`);
 
   const ids = new Set(scope(g, q));
-  const all = (q.topic === 'windows' ? windows : q.topic === 'batteries' ? batteries : links)(g, ids);
+  const all = (q.topic === 'windows' ? windows : q.topic === 'batteries' ? batteries : q.topic === 'entities' ? entities : links)(g, ids, q);
   const counts: Record<string, number> = {};
   for (const r of all) { const k = String(q.topic === 'links' ? r.rel : r.answer); counts[k] = (counts[k] ?? 0) + 1; }
   const matched = all.filter((r) => (q.rel === undefined || r.rel === q.rel) && (q.answer === undefined || r.answer === q.answer)

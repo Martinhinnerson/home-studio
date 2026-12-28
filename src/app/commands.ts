@@ -2,6 +2,7 @@
 // file through applyCommands. Each operation is parsed, applied to the document and checked; a failing
 // operation throws CommandError (with its index), and the caller drops the staged text, so a batch is
 // all or nothing. Wall, opening and room operations live in src/core/edit-ops.ts.
+import { relink } from './links-logic.ts';
 import { turnSeat } from '../core/ops/audio-turn.ts';
 import { lenText } from '../core/display-units.ts';
 import { styleIds } from '../geom/opening-styles.ts';
@@ -31,6 +32,7 @@ import { ITEM_REPLACE_FIELDS, replaceItem } from '../core/ops/item-replace.ts';
 import * as groupOps from '../core/ops/group.ts';
 import * as selectOps from '../core/ops/select.ts';
 import * as settings from '../core/ops/settings.ts';
+import { OpError } from '../core/edit-ops.ts';
 import * as foundationOps from '../core/ops/foundation.ts';
 import * as materialOps from '../core/ops/material.ts';
 import * as componentOps from '../core/ops/component.ts';   // #222
@@ -91,6 +93,7 @@ export type EditCommand = Base & (
   | { op: 'house.init'; name: string; language?: 'en' | 'sv'; defaults?: Record<string, unknown> }
   | { op: 'house.set'; name?: string; language?: 'en' | 'sv' | null; defaults?: Record<string, unknown> | null }
   | { op: 'inspect.ignore'; key: string; on?: boolean }
+  | { op: 'ha.relink'; entity: string; to: string }
   | { op: 'rule.set'; rule: string; level?: string | null; limit?: number | string | null }
   | { op: 'note.set'; id: string; floor?: string; text?: string | null; private?: boolean }
   | { op: 'floor.set'; floor: string; [setting: string]: unknown }
@@ -185,6 +188,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'house.set', fields: ['name', 'language', 'defaults'], summary: 'rename the house, set its language (renames element ids) or defaults (merged; null removes a key)', example: '{"op":"house.set","defaults":{"cut":"1.1 m","furniture":"simple"}}' },
   { op: 'note.set', fields: ['id', 'floor', 'text', 'private'], summary: 'the note written on a thing, room (by key, with floor if two have it), floor, wall or opening (by id); null text removes it; private leaves it out of the house handbook unless private details are asked for', example: '{"op":"note.set","id":"cabinet","text":"Spare key inside","private":true}' },
   { op: 'inspect.ignore', fields: ['key', 'on'], summary: 'leave a finding of the tour out from now on, by its key, ref, place or detector; on false brings it back', example: '{"op":"inspect.ignore","key":"placement:sofa:outside"}' },
+  { op: 'ha.relink', fields: ['entity', 'to'], summary: 'the entity has another id in Home Assistant now: change it everywhere the house file names it (lamps, devices, doors, windows, sensors, climate); an installation history keeps its earlier entries', example: '{"op":"ha.relink","entity":"binary_sensor.window_2","to":"binary_sensor.kitchen_window"}' },
   { op: 'rule.set', fields: ['rule', 'level', 'limit'], summary: 'change a design rule of this house (home-studio rules --list): level error|warning|off, limit the number it goes by (a length, or a share from 0 to 1); null puts back the usual', example: '{"op":"rule.set","rule":"walkway","level":"error","limit":"70 cm"}' },
   { op: 'floor.set', fields: ['floor', ...Object.keys(settings.FLOOR_FIELDS)], summary: 'set a floor\'s name, z, height, facade (material, #rrggbb or false), facade_from (plinth start), cut, ceiling (knee height or {knee, slope, across, from, to, flat}), buildup (layers [{name, thickness, material}] top-down), buildup_zones ([{name, rect or points, buildup}]) and wall/door/window defaults; null removes a key', example: '{"op":"floor.set","floor":"ground","facade":"brick","facade_from":"1.8 m","ceiling":{"knee":0.85}}' },
   { op: 'grid.set', fields: [...settings.GRID_KEYS], summary: 'the main fuse box for the power-flow overlay: sensor (entity), at [x,y,z], floor, street, entry; null removes a key', example: '{"op":"grid.set","sensor":"sensor.grid_power","at":[2,1,1.4],"floor":"basement"}' },
@@ -551,6 +555,14 @@ class Run {
       case 'grid.set': case 'car.set': case 'twin.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, settings.setViewerData(doc, c.op.slice(0, -4) as 'grid' | 'car' | 'twin', fields)); }
       case 'house.set': return push(c.op, settings.setHouse(doc, { name: c.name, language: c.language, defaults: c.defaults }));
       case 'inspect.ignore': return push(c.op, settings.setIgnore(doc, c.key, c.on));
+      case 'ha.relink': {
+        const id = (v: unknown, name: string) => { if (typeof v !== 'string' || !/^[a-z_]+\.[a-z0-9_]+$/.test(v)) throw new OpError(`${name} is an entity id such as light.hall`, name); return v; };
+        const from = id(c.entity, 'entity'), to = id(c.to, 'to');
+        if (from === to) throw new OpError('to is the same entity', 'to');
+        const places = relink(doc, from, to);
+        if (!places) throw new OpError(`the house file does not name ${from}`, 'entity');
+        return push(c.op, { entity: from, to, places });
+      }
       case 'rule.set': return push(c.op, settings.setRule(doc, c));
       case 'note.set': return push(c.op, setNote(doc, { ...c, id: typeof c.id === 'string' ? this.itemOrAlias(c.id) : c.id }));
       case 'floor.set': { const { op: _o, as: _a, floor, ...fields } = c; return push(c.op, settings.setFloor(doc, this.str(floor, 'floor'), fields)); }

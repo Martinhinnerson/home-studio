@@ -37,6 +37,12 @@ const SNAPSHOT = {
   ],
 };
 
+/** The same as Home Studio's own snapshot (K1), which knows when each state was reported. */
+const V1 = { schema: 'home-studio/ha-snapshot', version: 1, instance: { id: 'ha:abc' }, revision: 3, fetchedAt: SNAPSHOT.fetchedAt, updatedAt: SNAPSHOT.fetchedAt,
+  connection: { status: 'connected' }, areas: SNAPSHOT.areas, devices: SNAPSHOT.devices, entities: SNAPSHOT.entities.map(({ state: _, ...e }) => ({ ...e, platform: 'zha' })),
+  states: SNAPSHOT.entities.map((e) => ({ entity_id: e.entity_id, state: e.state, last_updated: '2026-12-22T09:00:00Z' })),
+  automations: [{ entity_id: 'automation.night_light', id: 'n1', name: 'Night light', entities: ['light.bed'] }] };
+
 async function run(snapshot: object | undefined, args: string[]) {
   const dir = await mkdtemp(join(tmpdir(), 'hs-know-'));
   try {
@@ -51,6 +57,39 @@ async function run(snapshot: object | undefined, args: string[]) {
 const answers = (r: any) => Object.fromEntries(r.result.rows.map((x: any) => [x.id, x.answer]));
 
 describe('graph find', () => {
+  test('one entity: where it is, what is bound to it, what uses it and when it last reported; no state', async () => {
+    const r = await run(V1, ['entities', '--entity', 'light.bed']);
+    expect(r.result.rows).toHaveLength(1);
+    expect(r.result.rows[0]).toMatchObject({ id: 'abc:entity:light.bed', answer: 'present', available: 'ok', reported: '2026-12-22T09:00:00Z', device: 'abc:device:d_lamp', siblings: 0,
+      area: 'abc:area:bedroom', integration: 'abc:integration:zha', room: 'upper/bed', floor: 'upper', bound_by: ['upper:lamp:bed-lamp'], used_by: ['abc:automation:n1'], stale: false });
+    expect(r.out).not.toContain('7777');
+    expect((await run(V1, ['entities', '--entity', 'light.nowhere'])).result.rows[0]).toMatchObject({ answer: 'absent' });
+    expect((await run({ ...V1, connection: { status: 'lost' } }, ['entities', '--entity', 'light.nowhere'])).result.rows[0]).toMatchObject({ answer: 'unknown' });
+    expect((await run(undefined, ['entities', '--entity', 'light.bed'])).result.rows[0]).toMatchObject({ answer: 'unknown', bound_by: ['upper:lamp:bed-lamp'] });
+  });
+
+  test('the entities of a floor: bound there or in its rooms, unbound ones too', async () => {
+    const r = await run(V1, ['entities', '--floor', 'upstairs', '--fields', 'id,bound_by']);
+    expect(r.result.rows.map((x: any) => [x.id.split(':').pop(), x.bound_by.length])).toEqual([['binary_sensor.bed_window', 1], ['sensor.bed_window_battery', 0], ['light.bed', 1], ['sensor.remote_battery', 0]].sort());
+    expect((await run(V1, ['entities', '--entity', 'light.bed', '--room', 'hall'])).error.message).toMatch(/without room or floor/);
+    expect((await run(V1, ['windows', '--entity', 'light.bed'])).error.message).toMatch(/entity goes with/);
+  });
+
+  test('--hide-ha: the same answers with numbers for ids and names', async () => {
+    const secrets = /bed_window|light\.bed|light\.hall|d_sensor|d_remote|d_lamp|remote|Remote|Night|Window sensor|zha|abc|:area:(hall|bedroom)/;
+    for (const topic of ['windows', 'batteries', 'links', 'entities']) {
+      const open = await run(V1, [topic, '--limit', '100']), hid = await run(V1, [topic, '--limit', '100', '--hide-ha']);
+      expect([topic, hid.result.total, hid.result.counts]).toEqual([topic, open.result.total, open.result.counts]);
+      expect(open.out).toMatch(secrets);
+      expect(hid.out).not.toMatch(secrets);
+    }
+    const b = await run(V1, ['batteries', '--floor', 'upstairs', '--hide-ha']), row = b.result.rows.find((x: any) => x.type === 'ha_device');
+    expect(row).toMatchObject({ answer: 'present', room: 'upper/bed' });
+    const one = await run(V1, ['entities', '--entity', row.battery, '--hide-ha']);
+    expect(one.result.rows[0]).toMatchObject({ id: row.battery, class: 'battery', answer: 'present' });
+    expect((await run(V1, ['entities', '--entity', 'light.bed', '--hide-ha'])).error.message).toMatch(/ids are hidden/);       // never "absent"
+  });
+
   test('upstairs devices that use batteries, with evidence, and no states', async () => {
     const r = await run(SNAPSHOT, ['batteries', '--floor', 'upstairs']);
     expect(answers(r)).toEqual({

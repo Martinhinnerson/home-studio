@@ -52,8 +52,8 @@ const trial = (write: boolean): Tool => ({
 const REFS: Record<string, Schema> = { legends: { type: 'array', items: S }, image: S };
 
 /** Read-only questions about the model joined to Home Assistant snapshot files (core/home-knowledge.ts). */
-const knowledge = read('knowledge', 'Model + HA snapshot files: window contacts, batteries, links, completeness (twin score + next steps), find (text or filter). answer: present|absent|unknown.',
-  object({ ask: { type: 'string', enum: ['windows', 'batteries', 'links', 'completeness', 'find'] }, snapshot: SNAPSHOTS, links: S,
+const knowledge = read('knowledge', 'Ask the model + HA snapshot files. windows: contact sensors; find: text or filter. answer: present|absent|unknown.',
+  object({ ask: { type: 'string', enum: ['windows', 'batteries', 'links', 'entities', 'completeness', 'find'] }, snapshot: SNAPSHOTS, links: S, entity: S,
     floor: S, room: S, rel: S, answer: S, fresh: S, fields: S, limit: I, cursor: S, text: S, filter: { type: 'object' } }, ['ask']));
 
 /** The HA placement guide (#367, cli/place-guide.ts); skip/unskip keep a private file, place (--write) edits the house. */
@@ -95,7 +95,7 @@ const proposal = (write: boolean): Tool => ({
   annotations: { readOnlyHint: false, destructiveHint: write },
 });
 
-export function tools(write: boolean): Tool[] {
+export function tools(write: boolean, hideHa = false): Tool[] {
   return [
     read('inspect', 'House summary and revision. A filter lists elements; since=REV gives changes. Start here.',
       object({ house: d(S, 'file in the project (default house.yaml)'), floor: S, kind: S, id: S, fields: d(S, 'e.g. id,type,at,ref'), bounds: d(S, 'xmin,ymin,xmax,ymax'), limit: I, cursor: S, since: S, offset: I })),
@@ -112,7 +112,7 @@ export function tools(write: boolean): Tool[] {
     recipe(write),
     trial(write),
     knowledge,
-    guide(write),
+    ...(hideHa ? [] : [guide(write)]),       // it lists Home Assistant's devices by name
     automation,
     ...(write ? [{
       name: 'apply', description: 'Write a change, as in dry_run; expect = current revision.',
