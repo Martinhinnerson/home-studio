@@ -27,13 +27,18 @@ function check(label: string, sim: string, on: boolean, change: (on: boolean) =>
 export function syncBoxes(panel: HTMLElement, src: SimulatedStates): void {
   for (const box of panel.querySelectorAll<HTMLInputElement>('.render-states input[type=checkbox]')) {
     const entity = box.dataset.sim?.replace(/^[a-z]+:/, '');
-    if (entity) box.checked = src.state(entity)?.state === 'on';
+    if (entity) box.checked = src.isOn(entity);
+  }
+  for (const slider of panel.querySelectorAll<HTMLInputElement>('.render-states input[type=range][data-sim^="cover:"]')) {
+    const at = String(src.state(slider.dataset.sim!.slice('cover:'.length))?.attributes?.current_position ?? 100);
+    slider.value = at;
+    if (slider.nextElementSibling) slider.nextElementSibling.textContent = `${at} %`;
   }
 }
 
 export function simPanel(src: SimulatedStates, sun: HTMLElement, season: HTMLElement, automation: HTMLElement): HTMLElement {
   const s = src.settings, e = src.entities;
-  const isOn = (id: string) => src.state(id)?.state === 'on';
+  const isOn = (id: string) => src.isOn(id);
   const root = h('fieldset', { class: 'render-states' });
 
   // weather
@@ -109,6 +114,17 @@ export function simPanel(src: SimulatedStates, sun: HTMLElement, season: HTMLEle
     root.append(section(t('Blinds and curtains'), h('div', { class: 'row' }, open, shut), list));
   }
 
+  // TVs, speakers and machines (#836): the same things a tap in the picture switches
+  if (e.devices.length) {
+    const list = h('div', { class: 'render-list' });
+    for (const d of e.devices) {
+      const row = check(d.label, `device:${d.entity}`, src.isOn(d.entity), (on) => src.turn(d.entity, on));
+      row.title = d.entity;
+      list.append(row);
+    }
+    root.append(section(t('TVs and other devices'), list));
+  }
+
   // rooms: occupancy and sensors
   const rooms = h('div', { class: 'render-list' });
   for (const m of e.motion) rooms.append(check(t('{name} occupied', { name: m.label }), `motion:${m.entity}`, isOn(m.entity), (on) => src.toggle(m.entity, on)));
@@ -120,5 +136,6 @@ export function simPanel(src: SimulatedStates, sun: HTMLElement, season: HTMLEle
   }
   for (const l of e.leaks) rooms.append(check(`${l.label}: water`, `leak:${l.entity}`, isOn(l.entity), (on) => src.toggle(l.entity, on)));
   if (rooms.children.length) root.append(section(t('Rooms and sensors'), rooms));
-  return h('div', { class: 'render-sim' }, season, sun, automation, root);
+  const hint = h('p', { class: 'muted render-tap-hint' }, t('Click or tap a lamp, TV, blind or door in the picture to switch it. The house file is not changed.'));
+  return h('div', { class: 'render-sim' }, hint, season, sun, automation, root);
 }

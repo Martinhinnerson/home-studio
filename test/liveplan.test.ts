@@ -137,6 +137,12 @@ const st = (state: string, attributes: any = {}, mins = 30) => ({ state, attribu
     const registry = JSON.parse(JSON.stringify(CONTROL_SERVICES));
     const behind = !core.CONTROL_SERVICES.cover;
     if (behind) delete registry.cover;
+    // #836 registered on/off for these; only exactly these may be missing from a mirror that is behind
+    const onOff = { toggle: [], turn_on: [], turn_off: [] };
+    for (const d of ['switch', 'fan', 'media_player', 'input_boolean']) if (!core.CONTROL_SERVICES[d]) {
+      expect(registry[d]).toEqual(onOff);
+      delete registry[d];
+    }
     expect(core.CONTROL_SERVICES).toEqual(registry);
     expect(Object.keys(core.CAPABILITIES).sort()).toEqual([...E3.DEVICE_KINDS].sort());
     for (const k of E3.DEVICE_KINDS) {

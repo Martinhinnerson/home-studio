@@ -25,6 +25,11 @@ export const READ_EVENTS = new Set(['state_changed', 'area_registry_updated', 'd
 export const CONTROL_SERVICES: Record<string, Record<string, readonly string[]>> = {
   light: { toggle: [], turn_on: ['brightness'], turn_off: [] },
   cover: { open_cover: [], close_cover: [], stop_cover: [] },   // window coverings only (control.ts)
+  // on and off only (#836), never with data of their own
+  switch: { toggle: [], turn_on: [], turn_off: [] },
+  fan: { toggle: [], turn_on: [], turn_off: [] },
+  media_player: { toggle: [], turn_on: [], turn_off: [] },
+  input_boolean: { toggle: [], turn_on: [], turn_off: [] },
 };
 export const CONTROL_TIMEOUT_MS = 5000;
 

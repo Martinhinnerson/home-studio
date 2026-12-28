@@ -343,7 +343,7 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
             if (mode === 'silent') return;
             const data = m.service_data ?? {};
             const target = states.find((x) => x.entity_id === data.entity_id);
-            if (mode === 'fail' || !target || (m.domain !== 'light' && m.domain !== 'cover')) return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'service_error', message: 'cannot run it' } }));
+            if (mode === 'fail' || !target || !['light', 'cover', 'switch', 'fan', 'media_player', 'input_boolean'].includes(m.domain)) return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'service_error', message: 'cannot run it' } }));
             calls.push({ domain: m.domain, service: m.service, data });
             if (m.domain === 'cover') {                  // open and close run at once; stop leaves it where it is
               const at = m.service === 'open_cover' ? 100 : m.service === 'close_cover' ? 0 : Number(target.attributes.current_position ?? 50);

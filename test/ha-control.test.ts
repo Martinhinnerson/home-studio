@@ -79,11 +79,11 @@ describe('control: session opt-in', () => {
     expect(s.status).toBe(200);
     expect(s.grant).toMatch(/^[0-9a-f]{48}$/);
     expect(s.instance).toBe(ha.url);
-    expect(s.allowed.map((x: any) => `${x.domain}.${x.service}`)).toEqual(['light.toggle', 'light.turn_on', 'light.turn_off']);
+    expect(s.allowed.map((x: any) => `${x.domain}.${x.service}`)).toEqual(['light.toggle', 'light.turn_on', 'light.turn_off', 'media_player.toggle', 'media_player.turn_on', 'media_player.turn_off']);
     expect(s.allowed[0].entities).toEqual(['light.kitchen_spots', 'light.living_room_ceiling']);
     const st = await (await a.handle(req('/api/ha/control?house=villa', undefined, { 'x-control-grant': s.grant }))).json();
     expect(st).toMatchObject({ available: true, instance: ha.url, enabled: true, house: 'villa', connected: false });
-    expect(st.allowed).toHaveLength(3);
+    expect(st.allowed).toHaveLength(6);
     const off = await (await a.handle(req('/api/ha/control?house=villa'))).json();
     expect(off).toMatchObject({ enabled: false, allowed: [] });
     expect((await a.handle(req('/api/ha/control?house=other', undefined, { 'x-control-grant': s.grant }))).status).toBe(200);
@@ -92,7 +92,7 @@ describe('control: session opt-in', () => {
   });
 
   test('only bound lamps and devices of a controllable domain count', () => {
-    expect(controllableEntities(HOUSE)).toEqual(['light.kitchen_spots', 'light.living_room_ceiling']);
+    expect(controllableEntities(HOUSE)).toEqual(['light.kitchen_spots', 'light.living_room_ceiling', 'media_player.living_room_tv']);
   });
 
   test('disable ends the session', async () => {
@@ -295,6 +295,53 @@ describe('control: perform', () => {
   });
 });
 
+describe('control: switches, fans, players and helpers (#836)', () => {
+  const HOME = { floors: [{ id: 'ground',
+    lamps: [{ entity: 'switch.plug_lamp', kind: 'floor' }],
+    devices: [{ type: 'tv', entity: 'media_player.tv', kind: 'screen' }, { type: 'washer', entity: 'switch.washer_plug', kind: 'running' },
+      { type: 'box', entity: 'fan.bathroom', kind: 'running' }, { type: 'box', entity: 'input_boolean.guests', kind: 'running' },
+      { type: 'box', entity: 'switch.gate_relay', kind: 'running' }, { type: 'box', entity: 'lock.front', kind: 'running' },
+      { type: 'box', entity: 'alarm_control_panel.home', kind: 'running' }, { type: 'box', entity: 'script.leave', kind: 'running' },
+      { type: 'box', entity: 'scene.evening', kind: 'running' }, { type: 'box', entity: 'automation.night', kind: 'running' }],
+    furniture: [{ type: 'sofa', entity: 'switch.sofa' }],
+    walls: [{ openings: [{ type: 'door', door: { entity: 'switch.gate_relay' } }, { type: 'window', covering: { entity: 'switch.blind_motor' } }] }],
+  }], grid: { sensor: 'switch.elsewhere' } };
+
+  test('only what a lamp or a device binds; never a lock, an alarm or a way in', () => {
+    expect(controllableEntities(HOME)).toEqual(['fan.bathroom', 'input_boolean.guests', 'media_player.tv', 'switch.plug_lamp', 'switch.washer_plug']);
+  });
+
+  test('sent with entity_id alone; unbound entities and extra data are refused', async () => {
+    URL_HOUSES.home = HOME;
+    for (const id of ['switch.plug_lamp', 'switch.washer_plug', 'fan.bathroom', 'input_boolean.guests', 'media_player.tv']) ha.push(id, 'off');
+    const a = make();
+    await openStream(a, 'home');
+    expect((await perform(a, 'nothing', { kind: 'media_player.turn_on', entity_id: 'media_player.tv' })).outcome).toBe('denied');   // off until enabled
+    const { grant } = await enable(a, 'home');
+    for (const [domain, id] of [['switch', 'switch.washer_plug'], ['fan', 'fan.bathroom'], ['media_player', 'media_player.tv'], ['input_boolean', 'input_boolean.guests']]) {
+      for (const service of ['turn_on', 'turn_off', 'toggle']) {
+        expect((await perform(a, grant, { kind: `${domain}.${service}`, entity_id: id })).outcome).toBe('done');
+        expect(ha.calls.at(-1)).toMatchObject({ domain, service, data: { entity_id: id } });
+        expect(Object.keys(ha.calls.at(-1)!.data)).toEqual(['entity_id']);
+      }
+    }
+    const sent = ha.calls.length;
+    for (const bad of [{ kind: 'switch.turn_on', entity_id: 'switch.sofa' }, { kind: 'switch.turn_on', entity_id: 'switch.elsewhere' },
+      { kind: 'switch.turn_on', entity_id: 'switch.gate_relay' }, { kind: 'switch.turn_on', entity_id: 'switch.blind_motor' },
+      { kind: 'media_player.turn_on', entity_id: 'media_player.other' }, { kind: 'media_player.turn_on', entity_id: 'media_player.tv', brightness: 1 },
+      { kind: 'media_player.turn_on', entity_id: 'media_player.tv', volume_level: 1 }, { kind: 'media_player.volume_set', entity_id: 'media_player.tv' },
+      { kind: 'lock.unlock', entity_id: 'lock.front' }, { kind: 'alarm_control_panel.alarm_disarm', entity_id: 'alarm_control_panel.home' },
+      { kind: 'switch.turn_on', entity_id: 'fan.bathroom' }, { kind: 'lock.lock', entity_id: 'lock.front' },
+      { kind: 'script.turn_on', entity_id: 'script.leave' }, { kind: 'scene.turn_on', entity_id: 'scene.evening' },
+      { kind: 'automation.toggle', entity_id: 'automation.night' }, { kind: 'homeassistant.turn_on', entity_id: 'switch.washer_plug' },
+      { kind: 'switch.turn_on', entity_id: 'switch.not_in_house' }]) {
+      expect((await perform(a, grant, bad)).outcome).toBe('denied');
+    }
+    expect(ha.calls).toHaveLength(sent);
+    delete URL_HOUSES.home;
+  });
+});
+
 describe('control: the clients', () => {
   test('the read-only client still refuses call_service', async () => {
     expect(READ_ONLY.has('call_service')).toBe(false);
@@ -302,7 +349,7 @@ describe('control: the clients', () => {
     await c.connect();
     expect(() => (c as any).send({ id: 9, type: 'call_service', domain: 'light', service: 'toggle', service_data: { entity_id: 'light.kitchen_spots' } })).toThrow('read-only');
     // the control path takes registered services only
-    for (const [d, s, data] of [['light', 'reload', { entity_id: 'light.hall' }], ['switch', 'toggle', { entity_id: 'switch.kitchen_fan' }], ['homeassistant', 'restart', { entity_id: 'light.hall' }],
+    for (const [d, s, data] of [['light', 'reload', { entity_id: 'light.hall' }], ['lock', 'unlock', { entity_id: 'lock.front' }], ['switch', 'toggle', { entity_id: 'switch.kitchen_fan', brightness: 5 }], ['homeassistant', 'restart', { entity_id: 'light.hall' }],
       ['light', 'toggle', { entity_id: 'switch.kitchen_fan' }], ['light', 'toggle', { entity_id: 'light.hall', brightness: 5 }], ['light', 'turn_on', { entity_id: 'light.hall', transition: 5 }]] as const) {
       await expect(c.callService(d, s, data as any)).rejects.toThrow('not a registered control action');
     }
@@ -325,7 +372,7 @@ describe('control: the clients', () => {
     const ok = await actions.enable('villa', ha.url);
     expect(ok).toMatchObject({ ok: true, instance: ha.url });
     expect(actions.enabled).toBe(true);
-    expect(actions.allowed.length).toBe(3);
+    expect(actions.allowed.length).toBe(6);                 // the lamps and the TV (#836)
     expect(await actions.perform(act)).toBe('done');
     expect(ha.state('light.kitchen_spots').state).toBe('on');
     expect(await actions.perform({ domain: 'light', service: 'turn_on', data: { entity_id: 'light.kitchen_spots', brightness: 40 } })).toBe('done');

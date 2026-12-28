@@ -134,6 +134,7 @@ import { growthScale, leafSeason, resolveSeason, seasonLabel, seasonState } from
 import { t as tr, num as fnum, weatherName, compass } from './i18n.ts';
 import { View } from './view.ts';
 import { coverDrawing, coverTap } from '../core/capabilities.ts';
+import { isSimId } from '../core/sim-ids.ts';
 import { posePart, restPose } from '../geom/coverings.ts';
 import { actionAllowed, ViewerError } from './contract.ts';
 import { forwardNames, disposeTree, disposeAny } from './host.ts';
@@ -348,7 +349,7 @@ export class HouseCore {
   // the pointer already said). 'action' events: pending, then the result; not allowed: denied only
   _perform(domain, service, data) {
     const a = this._actions, act = { domain, service, data };
-    if (this._dry.on) {                              // dry run (#407): the single guard; nothing is sent, nothing faked
+    if (this._dry.on && !(a && a.simulated)) {       // dry run (#407): the single guard; nothing is sent, nothing faked (simulated states send nothing)
       this._dryNote(dryRunNote(act));
       this._emit('action', { action: act, result: 'dry-run' });
       return guardAction(true, act, () => Promise.resolve('done'));
@@ -1426,7 +1427,7 @@ export class HouseCore {
     // a room's temperature sensor already says how it is on its label while temperature is shown: no second mark there
     const told = new Set(this._showTemps && !this._powerOn ? Object.values(this._tempReads(hass)).map((r) => r.entity) : []);
     if (this._showProblems) for (const e of this._problemLayer.entities()) told.add(e);
-    const marks = this._showAvail ? availabilityMarks(Object.keys(this._where).filter((e) => !told.has(e)), hass.states, this._freshOpts()) : [];
+    const marks = this._showAvail ? availabilityMarks(Object.keys(this._where).filter((e) => !told.has(e) && !isSimId(e)), hass.states, this._freshOpts()) : [];
     const key = marks.map((m) => m.entity + ':' + m.freshness + ':' + this._ago(m.updated)).join();
     if (key === this._availKey) return;
     this._availKey = key;
@@ -5043,6 +5044,16 @@ export class HouseCore {
       if (door && (door.kind === 'door' || door.slides)) return { door, entity: u.entity_id || null, element: u.element || null };
       return u.entity_id || u.element ? { entity: u.entity_id || null, element: u.element || null } : null;
     };
+    // a finger is wider than a lamp seen from above (#836): a tap on nothing switchable takes one close by
+    const near = (ev) => {
+      const h = pick(ev);
+      if (ev.pointerType !== 'touch' || (h && (h.entity || h.door || h.problem))) return h;
+      for (let i = 0; i < 8; i++) {
+        const a = pick({ clientX: ev.clientX + 16 * Math.cos(i * Math.PI / 4), clientY: ev.clientY + 16 * Math.sin(i * Math.PI / 4), pointerType: 'touch' });
+        if (a && a.entity && !a.door && !this._doors.some((d) => d.entity === a.entity)) return a;
+      }
+      return h;
+    };
     // a door, window or floor: the card's information panel (home-studio-info.js); other hosts get a request
     const info = (h, hold) => {
       if (this._info && h.element) { if (hold) this._info.hold(h.element); else this._info.open(h.element); return true; }
@@ -5052,7 +5063,7 @@ export class HouseCore {
     el.addEventListener('pointerdown', (ev) => {
       if (sk('down', ev)) { down = null; return; }
       if (this._edit) { down = null; return this._editor.pointer('down', ev); }
-      down = { x: ev.clientX, y: ev.clientY, hit: pick(ev), held: false };
+      down = { x: ev.clientX, y: ev.clientY, hit: near(ev), held: false };
       clearTimeout(holdTimer);
       if (down.hit) {
         holdTimer = setTimeout(() => {

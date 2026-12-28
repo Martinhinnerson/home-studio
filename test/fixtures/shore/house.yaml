@@ -1,0 +1,29 @@
+# A made-up plot falling to a lake along its south side (#838): the lake's level is the lowest ground round it, so
+# along most of the shore the ground stands above the water.
+house: Shore
+site:
+  grade: 0
+  ground: grass
+  plot: [0, 0, 40, 34]
+  terrain:
+    corners: [0.2, 0.9, 3.4, 3.0]
+    points:
+      - {at: [8, 13], h: 0.5}
+      - {at: [18, 14], h: 1.3}
+      - {at: [30, 13], h: 1.0}
+      - {at: [5, 11], h: 0.05}
+      - {at: [24, 11], h: 0.9}
+      - {at: [20, 22], h: 2.2}
+  features:
+    - {id: lake, type: water, name: Lake, points: [[0, 0], [40, 0], [40, 11], [33, 12], [27, 10.5], [21, 12], [14, 10], [9, 12.5], [4, 10], [0, 11.5]], radius: 1.5, depth: 1.2}
+floors:
+  - id: main
+    z: 2.4
+    facade: render
+    walls:
+      - {from: [14, 20], to: [24, 20], outer: true, thickness: 0.3}
+      - {from: [24, 20], to: [24, 26], outer: true, thickness: 0.3}
+      - {from: [24, 26], to: [14, 26], outer: true, thickness: 0.3}
+      - {from: [14, 26], to: [14, 20], outer: true, thickness: 0.3}
+    rooms:
+      - {key: living, name: Living room, rects: [[14, 20, 24, 26]]}

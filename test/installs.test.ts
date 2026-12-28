@@ -41,7 +41,7 @@ afterAll(() => tmp.forEach((d) => rmSync(d, { recursive: true, force: true })));
 describe('installation history', () => {
   test('an element with only entity: works as before', async () => {
     const doc = HouseDocument.parse(HOUSE);
-    expect(controllableEntities(doc.raw())).toEqual(['light.hall']);
+    expect(controllableEntities(doc.raw())).toEqual(['light.hall', 'media_player.tv']);
     const twin = await twinOf(doc);
     expect(twin.lamps.map((l: any) => [l.entity, l.uid])).toEqual([['light.hall', 'ground:lamp:hall']]);
     expect(twin.installs).toBeUndefined();
@@ -54,7 +54,7 @@ describe('installation history', () => {
     expect(r).toMatchObject({ element: 'ground:lamp:hall', closed: 'light.hall', pending: 'light.hall_2', date: '2026-03-02' });
     expect(validate(doc.raw())).toEqual([]);
     // live controls and live states target neither the removed nor the unconfirmed bulb
-    expect(controllableEntities(doc.raw())).toEqual([]);
+    expect(controllableEntities(doc.raw())).toEqual(['media_player.tv']);
     expect([...usedEntities(doc.raw()).keys()]).not.toContain('light.hall_2');
     expect([...usedEntities(doc.raw()).keys()]).not.toContain('light.hall');
     let twin = await twinOf(doc);
@@ -64,7 +64,7 @@ describe('installation history', () => {
 
     const c = confirmInstall(doc, 'ground:lamp:hall');   // the place keeps its uid although the entity changed
     expect(c).toMatchObject({ entity: 'light.hall_2', from: '2026-03-02' });
-    expect(controllableEntities(doc.raw())).toEqual(['light.hall_2']);
+    expect(controllableEntities(doc.raw())).toEqual(['light.hall_2', 'media_player.tv']);
     twin = await twinOf(doc);
     expect(twin.lamps.map((l: any) => [l.entity, l.uid])).toEqual([['light.hall_2', 'ground:lamp:hall']]);
     expect(twin.installs[0]).toMatchObject({ entity: 'light.hall_2', pending: null, since: '2026-03-02', replaced: '2026-03-02' });
@@ -83,7 +83,7 @@ describe('installation history', () => {
     const text = HOUSE.replace('{entity: light.hall, kind: ceiling, at: [3, 2]}',
       '{name: hall, entity: light.stale, kind: ceiling, at: [3, 2], installs: [{entity: light.a, from: 2024-01-01, to: 2025-01-01}, {entity: light.b, from: 2025-01-01}, {entity: light.c, from: 2026-01-01, confirmed: false}]}');
     const doc = HouseDocument.parse(text);
-    expect(controllableEntities(doc.raw())).toEqual(['light.b']);
+    expect(controllableEntities(doc.raw())).toEqual(['light.b', 'media_player.tv']);
     expect(doc.house().floors[0].lamps[0].entity).toBe('light.b');
   });
 

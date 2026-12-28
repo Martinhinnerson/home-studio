@@ -51,7 +51,8 @@ export function gather(nodes: readonly SceneNode[]): Gathered {
       if (top * m.k[2] > HEATHER) { m.k = [m.k[0] * 1.2, m.k[1] * 1.2, HEATHER * 1.7 / top]; m.at = [m.at[0], m.at[1], m.at[2] - HEATHER * 0.7]; }       // its widest at the ground
     }
     const bush = !kind && role === 'ground_item' && !n.extras?.feature && !!n.mesh && has(n.mesh, LEAF);
-    if (n.mesh) for (const g of n.mesh.groups.values()) {
+    // a room's plate over its floor is only for picking it and lighting it in Live: nothing draws it
+    if (n.mesh && n.extras?.room === undefined) for (const g of n.mesh.groups.values()) {
       const key = `${turn}|${role === 'ground' ? 1 : 0}|${g.material.key}`;
       let p = pieces.get(key);
       if (!kind && !p) pieces.set(key, p = { material: g.material, ground: role === 'ground', turn, pos: [], nrm: [] });

@@ -1,0 +1,21 @@
+# A made-up house for switching things in the picture (test/browser/live-tap.ts, #836): lamps and TVs with and
+# without an entity, a switched plug, a door with a contact and one without, a window with a blind.
+house: Tap test
+site: {ground: false}
+floors:
+  - id: ground
+    z: 0
+    walls:
+      - {from: [0, 0], to: [8, 0], openings: [{type: window, offset: 1.5, width: 1.6, covering: {type: roller, entity: cover.blind}}]}
+      - {from: [8, 0], to: [8, 5]}
+      - {from: [8, 5], to: [0, 5], openings: [{type: door, offset: 1, width: 0.9, door: {name: Front door, entity: binary_sensor.front_door}}, {type: door, offset: 5, width: 0.9, door: {name: Back door}}]}
+      - {from: [0, 5], to: [0, 0]}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 8, 5]], floor: wood_floor}
+    devices:
+      - {type: tv, entity: media_player.tv, kind: screen, at: [2, 1.6], z: 0.5, size: [1.2, 0.3, 0.7], rot: 180}
+      - {type: tv, name: Bedroom TV, at: [5.6, 1.6], z: 0.5, size: [1.2, 0.3, 0.7], rot: 180}
+      - {type: washer, entity: switch.plug, kind: running, at: [7.4, 2.5], rot: 90}
+    lamps:
+      - {entity: light.ceiling, kind: ceiling, at: [2.5, 3.2]}
+      - {kind: ceiling, name: Reading lamp, at: [5.5, 3.2]}

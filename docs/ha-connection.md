@@ -379,6 +379,8 @@ Task #82. Off by default and never persistent. The read connection above still s
 (`READ_ONLY` in `src/ha/client.ts` refuses `call_service`); controls use a separate method, `HaConnection.callService`,
 which sends only the registered services of `CONTROL_SERVICES` (today `light.toggle`, `light.turn_on` with an optional
 `brightness` 0–255, `light.turn_off`, and `cover.open_cover`, `cover.close_cover`, `cover.stop_cover`) and nothing else.
+Since #836 also `toggle`, `turn_on` and `turn_off` for `switch`, `fan`, `media_player` and `input_boolean`, with no data but
+`entity_id`. A switch can run a heater or a pump, and the confirmation says so.
 
 | Route | |
 |---|---|
@@ -390,7 +392,7 @@ which sends only the registered services of `CONTROL_SERVICES` (today `light.tog
 **Checks, in this order.** The grant exists (a grant ends when the configured address changes, and the live socket must be to that address), is for this house, and was used in the last 30 minutes (use extends it). It
 lives in the server's memory only, so a restart ends it. `id` is 1–64 characters. `kind` is registered and the entity
 belongs to its domain. The entity is bound by a **lamp or device `entity`** (a cover: only by a window's
-`covering.entity`, so never a garage door bound as a device) in the house file as it is on disk now
+`covering.entity`, so never a garage door bound as a device; a switch, fan, player or helper that is also bound under a door or window opening is refused) in the house file as it is on disk now
 (`controllableEntities`, over `usedEntities`); for an element with an installation history, only its current confirmed install, never a past device or a replacement waiting for confirmation ([format](format.md#installation-history-installs), #319). The action has no other fields, and brightness only on `turn_on`. The live
 stream for that house is connected, not stale. Only then is the command sent, once. Refused requests send nothing to
 Home Assistant. The grant is random and unrelated to the HA token; no response carries the token.
@@ -408,7 +410,8 @@ Browser side: `createHaActions()` in `src/app/ha-actions.ts` is the viewer's `Ac
 only, so a reload is off again.
 
 **In Live (#81, #239).** Live offers Home Assistant as a state source when `/api/ha/status` says a connection is configured (otherwise the
-Live button is disabled with the reason). One status element on the view always names the state:
+Live button is disabled with the reason). Inside Home Assistant's own panel Live opens with the real states (#840), observing only; on the local
+server it opens simulated. One status element on the view always names the state:
 
 | State | Means | Left by |
 |---|---|---|
@@ -417,10 +420,16 @@ Live button is disabled with the reason). One status element on the view always 
 | Controls enabled | a tap acts on real devices (or, with Dry run, shows what would) | Disable, Replay, anything below |
 | Historical | the last 24 hours as recorded; nothing can be pressed | Back to live (to Observing) |
 
+**Simulated** (#836): a click or tap on a lamp, switch, TV, speaker, fan, machine, window covering or a door switches it
+in the picture, and the panel's boxes follow. Lamps, TVs and speakers with no entity can be switched too: the preview is
+built with made-up entities (`light.home_studio_sim_…`, `src/app/sim-things.ts`) that are never written to the house
+file, never followed or controlled in Home Assistant. `bun run test:live-tap` checks it.
+
 It also shows the instance's name and how fresh the data is ("updated 5 s ago", "stale", "reconnecting").
 Entering Live starts in Observing. "Enable control…" shows the instance and the bound lamps and asks for the
-instance address; a tap on a bound light then toggles it and the inspector has a toggle and a brightness slider,
-each showing sending…, done, denied or timeout. Leaving Live, a house switch or reload of the house, a
+instance address; a tap on a bound light or switch then toggles it, and the box a tap opens has a turn on/off button
+(for a lamp also a brightness slider), each showing sending…, done, denied or timeout. While observing, that box says
+control is off and offers the same confirmation; for a thing with no entity it says it is not linked. Leaving Live, a house switch or reload of the house, a
 lost connection, a different instance, replay or a page reload turns control off; it never turns on by itself.
 The state machine is `src/app/live-state.ts`, the element `src/app/render-state.ts`, the session
 `src/app/render-live.ts`; `bun run test:live` and `test:live-workspace` check it in Chrome against the fake
@@ -445,8 +454,9 @@ The panel finds changes by comparing `hass.states` at each `set hass` (Home Assi
 state that changed): no subscription of its own is opened. The diff and throttle are `src/ha/panel-live.ts`
 (the panel's JavaScript is a copy of it; `test/ha-panel-live.test.ts`). The editor's side is
 `src/app/ha-panel-live.ts`: the same state source and control adapter interfaces as the dev server's, with
-`src/ha/control.ts`'s rules run in the page (only bound lights and window coverings, nothing while the states are
-not live, never a garage door or gate, nothing queued). Control keeps its opt-in (type the instance address, the
+`src/ha/control.ts`'s rules run in the page (only what the house binds, nothing while the states are
+not live, never a garage door or gate, nothing queued). Switches, fans, players and helpers are sent only when the panel's
+`features` includes `switching` (its copy of the service list takes them); else the box explains. Control keeps its opt-in (type the instance address, the
 page's own origin); a user who is not an administrator only observes. Playback reads
 `history/history_during_period` through the panel; "Why did this change?" needs the dev server and is not shown.
 No token is ever passed into the iframe. `bun test/browser/ha-live-panel.ts` checks it with a stand-in panel.

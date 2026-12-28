@@ -12,6 +12,7 @@ import type { V3 } from '../geom/mesh.ts';
 import type { PhotoWish } from './wish.ts';
 import { takePhoto } from './render.ts';
 import { gather } from './scene.ts';
+import { asShown } from './shown.ts';
 import { PhotoError, setup } from './setup.ts';
 import { findView, goodSun, LOWEST, realSun } from './shot.ts';
 
@@ -26,8 +27,8 @@ async function picture(dir: string, wish: PhotoWish, files: Record<string, strin
   const own = async (p: string) => { const f = files[cleanPath(p)]; if (!f) throw new Error(`no file ${p}`); return new Uint8Array(await readFile(join(dir, f))); };
   JSON.stringify(house, (k, v) => { if (k === 'model' && typeof v === 'string' && /\.(glb|gltf)$/i.test(v) && !v.startsWith('library:') && !files[cleanPath(v)]) gone.add(cleanPath(v)); return v; });
   const inLibrary = (p: string) => { if (p.split(/[\\/]/).includes('..')) throw new Error(`no file ${p}`); return library(p); };
-  const nodes = (await build(gone.size ? withoutModels(house, gone) : house, { readFile: async (p) => (p.startsWith('library:') ? inLibrary(p) : own(p)), lenient: true, modelOnly: true })).nodes;
-  const g = gather(nodes);
+  const seen = asShown(house, wish.shown), nodes = (await build(gone.size ? withoutModels(seen.house, gone) : seen.house, { readFile: async (p) => (p.startsWith('library:') ? inLibrary(p) : own(p)), lenient: true, modelOnly: true })).nodes;
+  const g = gather(seen.view(nodes));
   if (!g.pieces.length) throw new Wrong('empty');
   const camera = wish.camera ? { position: wish.camera.position as V3, target: wish.camera.target as V3, fov: wish.camera.fov } : findView(g, wish.width / wish.height);
   let sun = goodSun(camera);

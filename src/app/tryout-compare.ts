@@ -65,6 +65,7 @@ async function take(ed: Editor, want: { spot: string; entry: AltEntry }[]): Prom
   wait.showModal();
   const kept = vp.keepCamera(), compared = new Set(want.map((w) => w.spot));
   const made: One[] = [];
+  vp.drawInFull(true);      // pictures, whatever Detail the person edits with (#837)
   try {
     // where they all stand: one box round every one of them, so that the camera is the same for all
     const box = new THREE.Box3();
@@ -85,6 +86,7 @@ async function take(ed: Editor, want: { spot: string; entry: AltEntry }[]): Prom
     }
   } finally {
     for (const spot of compared) await showDesign(ed, spot, before[spot] ?? null);
+    vp.drawInFull(false);
     vp.restoreCamera(kept);
     host.setView(mode);
     if (!wasSite) ed.openBuilding(inside);

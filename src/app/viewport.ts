@@ -18,13 +18,14 @@ import type { WireNode, WirePatch, WireRoot } from './wire.ts';
 import type { PlanLayer } from './plan-pick.ts';
 import { Cutaway, type CutWall } from './cutaway.ts';
 import { Highlight } from './highlight.ts';
+import { DETAIL, detailLook, editRatio, onDetail } from './detail.ts';
 import { Nature } from './nature.ts';
 import { PLANT_LAYER, TreeBatch } from './tree-batch.ts';
 import { XRay } from './xray.ts';
 import { lensMove } from './lens-logic.ts';
 import { LOOK, createLook, type Look } from './look.ts';
 import { frameKey, toOwn, toSite, type SiteFrame } from '../core/frame.ts';
-import { PROFILES, frameBox, orbitPosition } from '../viewer/profiles.ts';
+import { frameBox, orbitPosition } from '../viewer/profiles.ts';
 
 export type ViewMode = 'floor' | 'plan';
 /** The realistic view (realistic.ts): lights the scene before a frame and draws it. */
@@ -231,7 +232,16 @@ export class Viewport {
     holdLight(!!filming);
     this.filming = filming;
     this.overlay.visible = !filming;
-    this.renderer.setPixelRatio(filming?.size ? 1 : Math.min(PROFILES.studio.pixelRatioCap, window.devicePixelRatio || 1));
+    this.drawnWith();
+  }
+  /** The person's Detail (detail.ts, #837) for the view being edited; a film or a picture is always drawn in full. */
+  drawInFull(on: boolean): void { this.full = on; this.drawnWith(); }
+  private full = false;
+  private drawnWith(): void {
+    const film = this.filming ?? (this.full ? {} : null);
+    this.renderer.setPixelRatio(film?.size ? 1 : film ? Math.min(DETAIL.high.ratio, window.devicePixelRatio || 1) : editRatio());
+    this.look.shadows((film ? DETAIL.high : detailLook()).shadows);
+    this.grid.pixelRatio = this.renderer.getPixelRatio();
     this.resize();
   }
   readonly look: Look;
@@ -253,7 +263,7 @@ export class Viewport {
 
   constructor(readonly el: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-    this.renderer.setPixelRatio(Math.min(PROFILES.studio.pixelRatioCap, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(editRatio());
     this.grid = new MetricGrid(this.renderer.getPixelRatio());
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -276,7 +286,9 @@ export class Viewport {
       selected: () => this.highlight.selected, cut: (m) => this.cutaway.patch(m), redraw: () => this.requestRender(),
     });
     this.look = createLook(this.renderer, this.scene);
+    this.look.shadows(detailLook().shadows);
     this.look.setMode(this.mode);
+    onDetail(() => this.drawnWith());
     this.persp = new THREE.PerspectiveCamera(LOOK.fov, 1, 0.05, 2000);
     this.persp.position.set(10, 18, 22);
     this.ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, -500, 500);

@@ -5,6 +5,7 @@
 // steps. Every node is `role: ground_item`, so the viewer counts it as the garden; a deck or terrace held at a floor's
 // `level` is `role: deck` with that `level`, and build.ts hangs it on that floor (#524): a floor below does not show it.
 
+import { shoreBank } from './shore.ts';
 import { wallOutline } from './arc.ts';
 import { Mesh, faceNormal, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
@@ -567,9 +568,12 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       break;
     case 'water': {
       if (!ground) { pond(mesh, f, base, m, mats, house.site.plot); break; }
-      // the water and the bottom keep their level; the sides' tops and the rim follow the ground round it
-      const flat = new Mesh();
-      pond(flat, f, base, m, mats, house.site.plot);
+      // the water and the bottom keep their level; the sides' tops and the rim follow the ground round it. A lake,
+      // and a pond with no rim of stones, has instead a bank the ground runs down into the water by (#838)
+      const flat = new Mesh(), o = waterOutline(f, house.site.plot), natural = !f.rim || areaOf([o]) >= LAKE;
+      pond(flat, f, base, m, mats, house.site.plot, !natural);
+      if (natural) shoreBank(mesh, ground, house.site.plot, o, base - waterBelow(o), base - (f.depth ?? 0.5),
+        mats.get(house.site.ground || 'ground'), mats.get('soil'));
       drapeKept(mesh, flat, ground, `pond ${base}`, (x, y, z) => (z > base - 0.03 ? groundAt(ground, x, y) - base : 0));
       break;
     }
@@ -581,7 +585,9 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
   }
   const bb = mesh.bounds();
   if (bb) {
-    const c: V3 = [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2, base];
+    // a shore goes on from the plot's ground: placed from the same corner, so the ground's pattern runs across the join
+    const shore = ground && f.type === 'water' && (!f.rim || areaOf([waterOutline(f, house.site.plot)]) >= LAKE);
+    const c: V3 = shore ? [0, 0, base] : [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2, base];
     const body = new Mesh();
     body.add(mesh, [-c[0], -c[1], -c[2]]);
     nodes.push({ name: f.name, mesh: body, loc: c, extras: extrasOf(house, f) });
@@ -884,14 +890,14 @@ function pool(mesh: Mesh, f: SiteFeature, base: number, tile: Material, mats: Ma
 /** A pond: cut into the ground, its sides and bottom, the water a little below the edge, stones round it.
  *  A lake that reaches the plot's edge has no side along it (#745): the water goes on past the plot, and a
  *  brown wall there made the model a box. */
-function pond(mesh: Mesh, f: SiteFeature, base: number, water: Material, mats: Materials, plot?: Rect): void {
+function pond(mesh: Mesh, f: SiteFeature, base: number, water: Material, mats: Materials, plot?: Rect, sides = true): void {
   const o = waterOutline(f, plot), depth = f.depth ?? 0.5;
-  const lake = areaOf([o]) >= LAKE, below = lake ? 0.04 : 0.1;    // a lake brim-full: no dark band of bank round it
+  const lake = areaOf([o]) >= LAKE, below = waterBelow(o);
   const side = mats.get('soil'), n = o.length;
   const onEdge = (a: P, b: P) => !!plot && [[0, plot[0]], [1, plot[1]], [0, plot[2]], [1, plot[3]]].some(([k, v]) => Math.abs(a[k] - v) < 1e-6 && Math.abs(b[k] - v) < 1e-6);
   for (let i = 0; i < n; i++) {
     const a = o[i], b = o[(i + 1) % n];
-    if (onEdge(a, b)) continue;
+    if (!sides || onEdge(a, b)) continue;
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     face(mesh, [[a[0], a[1], base - depth], [b[0], b[1], base - depth], [b[0], b[1], base], [a[0], a[1], base]], [-(b[1] - a[1]) / l, (b[0] - a[0]) / l, 0], side);
   }
@@ -905,3 +911,5 @@ function pond(mesh: Mesh, f: SiteFeature, base: number, water: Material, mats: M
 
 /** Water this large (m²) is a lake: brim-full, with no rim of stones. */
 export const LAKE = 400;
+/** How far below the lowest ground round it the water lies: a lake brim-full, no dark band of bank round it. */
+const waterBelow = (o: P[]) => (areaOf([o]) >= LAKE ? 0.04 : 0.1);

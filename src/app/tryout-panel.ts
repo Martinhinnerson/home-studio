@@ -2,6 +2,7 @@
 // them being "Nothing here". Trying changes nothing in the house: each choice is a design (core/designs.ts) of a
 // building the house does not have, shown on the plot like any other. "Choose" makes it part of the house.
 import { HouseDocument } from '../core/document.ts';
+import { normalize } from '../core/normalize.ts';
 import { composeDesigns, mergeDesign } from '../core/designs.ts';
 import { buildingsIn, freeSpotName, overlaps, spotsOf, standing, type StandingHouse } from '../core/tryout.ts';
 import { loadHouse } from '../core/index.ts';
@@ -51,6 +52,36 @@ export function placeOf(ed: Editor, e: AltEntry): StandingHouse | null {
     stood.set(key, found);
   }
   return stood.get(key)!;
+}
+
+/** How big a tried house is, for the list. It stands in no building of the house's own, so its size comes from the design
+ *  itself and the house's default sizes: an edit of the house leaves it. Putting each design on the house to read this,
+ *  as placeOf does, held the page for about 0.2 s a design on every edit (#837). */
+let now: { doc: unknown; revision: number; buildings: string[]; defaults: unknown } | null = null;
+/** The house itself (never a shown design), read once per state of the file. */
+function houseNow(ed: Editor) {
+  if (now?.doc !== ed.fileDoc || now?.revision !== ed.revision) {
+    const raw = (ed.fileDoc === ed.doc ? ed.raw : ed.fileDoc!.raw()) as { defaults?: unknown };
+    now = { doc: ed.fileDoc, revision: ed.revision, buildings: buildingsIn(raw), defaults: raw.defaults };
+  }
+  return now!;
+}
+const sizes = new Map<string, [number, number] | null>();
+export function sizeOf(ed: Editor, e: AltEntry): [number, number] | null {
+  const b = e.alt.building, mine = houseNow(ed);
+  if (!b || mine.buildings.includes(b)) return placeOf(ed, e)?.size ?? null;
+  const key = `${e.file}\n${JSON.stringify(mine.defaults ?? null)}\n${e.raw}`;
+  if (!sizes.has(key)) {
+    let size: [number, number] | null = null;
+    try {
+      const own = HouseDocument.parse(altHouseText(e.alt)).raw() as Record<string, unknown>;
+      if (mine.defaults === undefined) delete own.defaults; else own.defaults = structuredClone(mine.defaults);
+      size = standing(normalize(own)).find((x) => x.building === b)?.size ?? null;
+    } catch { size = null; }
+    if (sizes.size > 60) sizes.clear();
+    sizes.set(key, size);
+  }
+  return sizes.get(key)!;
 }
 
 const fileName = (list: Alternatives, spot: string, title: string): string => {
@@ -240,9 +271,9 @@ function spotBlock(ed: Editor, spot: Spot, write: boolean): HTMLElement {
     const r = h('input', { type: 'radio', name: group, 'data-try-choice': e?.file ?? '' }) as HTMLInputElement;
     r.checked = (e?.file ?? null) === (current?.file ?? null);
     r.onchange = () => void showDesign(ed, spot.name, e?.file ?? null).then(redraw);
-    const p = e && placeOf(ed, e);
+    const size = e && sizeOf(ed, e);
     return h('li', {}, h('label', {}, r, h('span', {}, e ? altTitle(e.alt) : t('Nothing here'))),
-      ...(p ? [h('small', {}, sizeWords(p.size[0], p.size[1]))] : []));
+      ...(size ? [h('small', {}, sizeWords(size[0], size[1]))] : []));
   };
   const out = h('div', { class: 'try-spot', 'data-spot': spot.name, role: 'group', 'aria-label': spot.name }, h('h5', {}, spot.name),
     h('ul', { class: 'try-choices' }, choice(null), ...spot.choices.map(choice)));

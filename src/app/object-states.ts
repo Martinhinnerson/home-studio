@@ -231,6 +231,9 @@ export class ObjectStates {
   hides(ref: string | undefined): boolean {
     return !!ref && this.hiddenRefs.size > 0 && (this.hiddenRefs.has(ref) || this.hiddenRefs.has(ref.replace(/\.openings\[\d+\]$/, '')));
   }
+  /** What is hidden, as it can be sent elsewhere (a picture, photo/shown.ts), and made again from that. */
+  get refs(): string[] { return [...this.hiddenRefs]; }
+  static of(refs: readonly string[]): ObjectStates { const s = new ObjectStates(); for (const r of refs) s.hiddenRefs.add(r); return s; }
   /** The house without what is hidden, to draw and build. The places in it stay those of the file. */
   shown(house: House): House {
     if (!this.hiddenRefs.size) return house;

@@ -215,6 +215,7 @@ export const WORDS: Record<string, string> = {
   'tab:materials': 'materials|material',
   'tab:house': 'house|rooms|floors|hus|rum',
   'tab:tree': 'contents|navigator|tree|outline|find hidden things|innehåll|navigator|trädvy|hitta dolda saker',
+  'detail': 'detail|quality|graphics|slow|lag|laptop|performance|faster|shadows|detaljer|grafik|trögt|långsam|snabbare|skuggor',
   'theme:system': 'theme system|appearance|tema system|utseende',
   'theme:light': 'light theme|light mode|ljust tema|ljust läge|ljust',
   'theme:dark': 'dark theme|dark mode|mörkt tema|mörkt läge|dark|mörkt',
@@ -526,7 +527,7 @@ export function commandList(deps: CommandDeps): Command[] {
 
   // --- settings, help and the rest ---
   const choose = (select: HTMLSelectElement, value: string) => () => { select.value = value; select.dispatchEvent(new Event('change')); };
-  for (const [sel, prefix, label] of [['#theme-choice', 'theme', msg('Theme: {name}')], ['#language-choice', 'language', msg('Language: {name}')],
+  for (const [sel, prefix, label] of [['#theme-choice', 'theme', msg('Theme: {name}')], ['#detail-choice', 'detail', msg('Detail while editing: {name}')], ['#language-choice', 'language', msg('Language: {name}')],
     ['#units-choice', 'units', msg('Units: {name}')], ['#empty-drag', 'empty-drag', msg('Dragging on empty paper: {name}')], ['#grid-step', 'snap', msg('Snap: {name}')]] as const) {
     const select = one<HTMLSelectElement>(sel);
     for (const o of select?.options ?? []) {

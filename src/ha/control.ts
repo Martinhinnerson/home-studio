@@ -23,7 +23,8 @@ const randomHex = (): string => [...globalThis.crypto.getRandomValues(new Uint8A
 export const actionKinds = (): string[] => Object.entries(CONTROL_SERVICES).flatMap(([d, s]) => Object.keys(s).map((x) => `${d}.${x}`));
 
 /** The entities of a house file that the dashboard may control: bound by a lamp or a device (`entity`), and
- *  covers only as a window's covering (`covering.entity`): never a garage door or a gate. */
+ *  covers only as a window's covering (`covering.entity`): never a garage door or a gate. A switch, fan, player or
+ *  helper that also works a door (bound under an opening, #836) is not one: the way in is never moved from here. */
 export function controllableEntities(raw: unknown): string[] {
   const out = new Set<string>();
   for (const [id, paths] of usedEntities(raw)) {
@@ -31,6 +32,7 @@ export function controllableEntities(raw: unknown): string[] {
     if (!CONTROL_SERVICES[domain]) continue;
     const bound = (p: (string | number)[]) => p.length >= 3 && p[p.length - 1] === 'entity'
       && (domain === 'cover' ? p[p.length - 2] === 'covering' && p.includes('openings') : p.includes('lamps') || p.includes('devices'));
+    if (domain !== 'cover' && domain !== 'light' && paths.some((p) => p.includes('openings'))) continue;
     if (paths.some(bound)) out.add(id);
   }
   return [...out].sort();

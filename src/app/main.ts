@@ -105,6 +105,7 @@ import { Lens } from './lens.ts';
 import { editorPlace } from './walk-mode.ts';
 import { RealisticView } from './realistic.ts';
 import { SurroundingsView } from './surroundings-view.ts';
+import { mountDetail } from './detail.ts';
 import { LineUp } from './align-map.ts';
 import { ShowList } from './show-list.ts';
 import { SplitView, splitOpen } from './split-view.ts';
@@ -291,6 +292,7 @@ const dimToggle = $('#dim-labels') as HTMLInputElement;
 const ao = document.querySelector<HTMLInputElement>('#ambient-occlusion')!;
 try { ao.checked = localStorage.getItem('home-studio:ao') === 'true'; } catch { /* storage unavailable */ }
 let aoBroken = false;
+mountDetail($('#detail-choice') as HTMLSelectElement);      // #837
 function applyAO() {
   void vp.setAO(ao.checked && vp.mode !== 'plan', () => {
     ao.checked = false;

@@ -382,6 +382,9 @@ export class AutomationTry {
     this.draw();
   }
 
+  /** A click in the house is picking something for the draft. */
+  get isPointing(): boolean { return !!this.pointing; }
+
   /** Escape stops pointing first. */
   stopPointing(): boolean {
     if (!this.pointing) return false;

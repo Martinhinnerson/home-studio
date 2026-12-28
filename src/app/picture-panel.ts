@@ -9,7 +9,7 @@ import { inHomeAssistant } from './hosted.ts';
 import { t } from './i18n.ts';
 import { h } from './panel.ts';
 import type { PhotoJob, PhotoState } from './photo-api.ts';
-import { cameraNow } from './views-camera.ts';
+import { photoCamera, shownNow } from './photo-shown.ts';
 
 interface Now { state: PhotoState; megabytes: number; job: PhotoJob | null }
 let open: { show: () => void } | null = null;
@@ -222,11 +222,11 @@ export function openPicture(ed: Editor): void {
   const setup = () => begin(() => post('/setup', {}));
   const halt = async () => { if (now?.job) { await post('/stop', { id: now.job.id }).catch(() => null); await look(); } };
   async function render(): Promise<void> {
-    const vp = ed.vp, c = view.s.value === 'this' ? cameraNow(vp) : null;
+    const vp = ed.vp, here = view.s.value === 'this', c = here ? photoCamera(vp) : null, shown = here ? shownNow(ed) : undefined;
     const m = measure();
     if (!m) return;
     const [width, height] = m, samples = QUALITIES[kept.quality], fov = c && Math.min(100, Math.max(5, c.fov ?? 38));
-    const wish: PhotoWish = { width, height, samples, ...(c ? { camera: { position: c.position, target: c.target, fov: size.s.value === 'view' ? fov! : fovFor(fov!, viewAspect(), width / height) } } : {}) };
+    const wish: PhotoWish = { width, height, samples, ...(shown ? { shown } : {}), ...(c ? { camera: { position: c.position, target: c.target, fov: size.s.value === 'view' ? fov! : fovFor(fov!, viewAspect(), width / height) } } : {}) };
     if (light.s.value === 'date') {
       const [hh, mm] = time.value.split(':').map(Number);
       if (!date.value || !Number.isInteger(hh) || !Number.isInteger(mm)) { said = t('Choose a date and a time.'); return draw(); }

@@ -44,6 +44,8 @@ export interface Look {
   light(l: Light | null): void;
   /** Before each render: the lights follow the orbit target; overlay materials skip tone mapping. */
   sync(target: THREE.Vector3, overlay: THREE.Object3D): void;
+  /** How fine the sun's shadow is, the side of its map in pixels; 0: none (detail.ts). */
+  shadows(size: number): void;
 }
 
 function skyTexture(): THREE.CanvasTexture {
@@ -117,6 +119,13 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       sun.color.setRGB(...l.sun.color); sun.intensity = l.sun.intensity;
       hemi.color.setRGB(...l.hemi.sky); hemi.groundColor.setRGB(...l.hemi.ground); hemi.intensity = l.hemi.intensity;
       fill.intensity = l.fill;
+    },
+    shadows(size) {
+      sun.castShadow = size > 0;                 // the lights changed, so the materials' programs follow by themselves
+      if (!size || sun.shadow.mapSize.x === size) return;
+      sun.shadow.mapSize.set(size, size);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;                     // made again in the new size at the next frame
     },
     fit(box) {
       if (box.isEmpty()) return;

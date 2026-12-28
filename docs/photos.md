@@ -12,6 +12,12 @@ is downloaded and sets it up. Then choose the view (as in the 3D view, or where 
 the size and the quality, and press **Render**. It says about how long that takes, and learns from each picture of the house. It goes on while you draw, or with
 the panel closed. **Save the picture** puts it with your downloads. An alternative or a design on show is what is rendered.
 
+**As in the 3D view now** shows what the view shows, from the same place: the same floor, with no roof over it, walls
+whole, cut at half height or folded down towards the camera, the floors below and the garden as on screen (or the floor
+alone), and hidden things hidden. Cut walls are closed on top. With the roof off, daylight comes in from above. At the
+whole plot or the roof level the picture is of the whole house with its roofs, without what you have hidden. **Where the
+house shows best** is always the whole house. `home-studio photo` renders the whole house too.
+
 - **Size**: the shape of the 3D view, 1280 × 720, 1920 × 1080, 4K (3840 × 2160), square, portrait, or your own width and height.
   A picture that is narrower than the 3D view keeps the whole width of the view and shows more above and below.
 - **Quality**: Draft, Normal or High. On an M2, a small house at 1920 × 1080 takes about 10 seconds, half a minute and a minute and a half;
@@ -67,9 +73,11 @@ Nothing about the house leaves the computer: setup only downloads, and the pictu
 
 The editor sends the house and its own models to its local server (`src/app/photo-api.ts`): this computer and the editor's own page
 only, one picture at a time, stopped after 20 minutes, or up to an hour for a large and fine one. The work is done by a program of its own, `src/photo/job.ts`.
+For the 3D view as it is, the page also sends what the view shows (`src/app/photo-shown.ts`), and `src/photo/shown.ts`
+takes the rest away from the built house, by the editor's own rule for what a view shows.
 
 `src/photo/scene.ts` turns the built model (`src/build.ts`) into a glTF scene, `patterns.ts` draws boards, tiles and bricks,
 `grass.ts` grows the grass,
 `shot.ts` places the camera and the sun, and `photo.blood` is the small Bloodshot program that renders it. `setup.ts` fetches
-the parts and thins the trees (`foliage.ts`) from millions of triangles to a fraction of them. `test/photo.test.ts` covers all but
+the parts and thins the trees (`foliage.ts`) from millions of triangles to a fraction of them. `test/photo.test.ts` and `test/photo-shown.test.ts` cover all but
 the rendering itself, which needs the Mac's graphics chip: after a change there, take a photo and look at it.

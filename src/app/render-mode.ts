@@ -17,6 +17,9 @@ import { buildId } from '../export/twin.ts';
 import { h } from './panel.ts';
 import { PairBuilder, type Pair } from './render-build.ts';
 import { SimulatedStates } from './render-sim.ts';
+import { simAdapter, simSelect } from './render-sim-tap.ts';
+import { withSimThings } from './sim-things.ts';
+import { isSimId } from '../core/sim-ids.ts';
 import { simPanel, syncBoxes } from './render-panel.ts';
 import { AutomationTry } from './render-automation.ts';
 import { sunPlace, sunSection, type SunSection } from './render-sun.ts';
@@ -134,7 +137,10 @@ export class RenderMode {
       if (what === 'status' && this.active && this.drawnAlt !== host.ed.alternative) { this.drawAlternative(); void this.rebuild(); return; }
       if (what !== 'doc' || !this.active) return;
       // another house opened: Live (its stream and any control) ends; the person chooses Live again
-      if (this.live && this.houseKey() !== this.liveHouse) this.setSource('simulated', t('Another house was opened, so Home Assistant states were closed and control turned off.'));
+      if (this.live && this.houseKey() !== this.liveHouse) {
+        this.setSource('simulated', t('Another house was opened, so Home Assistant states were closed and control turned off.'));
+        if (inPanel()) this.setSource('live');             // the real states of the house now open (#840); control stays off
+      }
       else {
         // the same name, but the draft was replaced by another load: control ends
         if (this.live && host.ed.source !== this.liveSource) { this.liveSource = host.ed.source; this.live.interrupt(t('Control turned off: the house was loaded again.')); }
@@ -167,7 +173,7 @@ export class RenderMode {
 
   /** The build id of the draft as it is now, or of the alternative shown in its place (what Render must show). */
   draftId(): string | null {
-    try { const r = rendered(this.host.ed); return r ? buildId(r.house()) : null; } catch { return null; }
+    try { const r = rendered(this.host.ed); return r ? buildId(withSimThings(r.house())) : null; } catch { return null; }
   }
 
   /** The house on show: the alternative's while one is shown (#820), else the house itself. */
@@ -192,6 +198,7 @@ export class RenderMode {
     if (this.host.ed.alternative) { this.host.ed.lookOnly(); return; }      // drafts are of the house itself (#820)
     if (!this.active) this.enter();
     if (!this.active) return;
+    this.chosen = true;                                  // a draft is tried on simulated states
     this.setSource('simulated');
     this.wantedAutomation = { id };
     this.startAutomation();
@@ -284,6 +291,7 @@ export class RenderMode {
     this.floor = 'all';
     this.mounts = 0;
     this.source = 'simulated';
+    this.chosen = false;
     this.season = 'off';
     this.ha = null;
     this.focusBack = document.activeElement;
@@ -348,8 +356,8 @@ export class RenderMode {
       title: t('Simulated: made-up states you set in this panel. Never contacts Home Assistant.') }, t('Simulated'));
     const live = h('button', { type: 'button', disabled: '', 'aria-pressed': 'false', 'data-source': 'live',
       title: t('Home Assistant: your own real states. Checking the connection…') }, t('Home Assistant'));
-    sim.onclick = () => this.setSource('simulated');
-    live.onclick = () => this.setSource('live');
+    sim.onclick = () => { this.chosen = true; this.setSource('simulated'); };
+    live.onclick = () => { this.chosen = true; this.setSource('live'); };
     const back = h('button', { type: 'button', class: 'render-back', title: t('Back to editing (Esc)') }, t('Back to editing'));
     back.onclick = () => this.leave();
     const graphics = h('select', { 'aria-label': t('Graphics') }) as HTMLSelectElement;
@@ -507,7 +515,7 @@ export class RenderMode {
           continue;
         }
         let house;
-        try { house = now.house(); }
+        try { house = withSimThings(now.house()); }        // lamps and TVs with no entity can be switched too (#836)
         catch (e) {
           this.message(t('The draft has an error, so it cannot be rendered: {n}', { n: (e as Error).message }), true);
           if (this.again) continue;
@@ -574,7 +582,7 @@ export class RenderMode {
     const v = this.module!.mount(canvas, {
       ...look, features: { ...look.features, ...(around.neighbours === false && { neighbours: false }), ...(around.decorations && { decorations: around.decorations }) }, map: around.map,
       model: { glbUrl: this.url, twin: pair.twin, buildId: expect },
-      states: live ? live.viewStates : sim, actions: live?.controlOn ? live.adapter : undefined,
+      states: live ? live.viewStates : sim, actions: live ? (live.controlOn ? live.adapter : undefined) : this.simActions,
       strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()), layers: this.layers,
       problemsBox: this.q('.render-problems'),
       walls: this.host.view.walls(), lens: this.host.view.lens(),
@@ -583,7 +591,9 @@ export class RenderMode {
     this.viewer = v;
     this.mounts++;
     v.on('layers', (e) => { if (this.viewer === v) { this.layers = e.layers; this.drawLayers(); } });
-    v.on('select', (e) => { if (this.viewer === v) this.automation?.pointed(e.entityId); });
+    v.on('select', (e) => { if (this.viewer === v) this.tapped(v, e); });
+    // walking, "use" on a TV asks for its details: simulated, it switches it (#836)
+    v.on('request', (r) => { if (this.viewer === v && r.type === 'more-info' && this.walking.active) this.tapped(v, { entityId: r.entityId, elementId: null }); });
     v.on('profile', () => { if (this.viewer === v) this.drawQuality(); });
     live?.attach(v);
     try {
@@ -613,6 +623,16 @@ export class RenderMode {
     this.startAutomation();
   }
 
+  // --- switching things in the picture (#836) ----------------------------------------------------------
+  private readonly simActions = simAdapter(() => (this.source === 'simulated' ? this.sim : null), () => this.simChanged());
+
+  private tapped(v: HouseViewer, e: { entityId: string | null; elementId: string | null; problem?: unknown }): void {
+    if (this.automation?.isPointing) { if (!e.entityId || !isSimId(e.entityId)) this.automation.pointed(e.entityId); return; }
+    if (this.source === 'simulated' && this.sim && !e.problem && simSelect(this.sim, v, e)) this.simChanged();
+  }
+
+  private simChanged(): void { if (this.simEl && this.sim) syncBoxes(this.simEl, this.sim); }
+
   // --- the state source: Simulated or Live ------------------------------------------------------------
   private simEl: HTMLElement | null = null;
   private sun: SunSection | null = null;
@@ -633,7 +653,14 @@ export class RenderMode {
     b.title = a.ok ? t('Home Assistant: the real states of {url}. Observe only until you enable control.', { url: a.url }) : a.why;
     why.hidden = a.ok;
     why.textContent = a.ok ? '' : a.why;
+    this.realFirst();
   }
+
+  /** The person (or an automation draft) has said which states to show since Live was opened. */
+  private chosen = false;
+  /** Inside Home Assistant, Live shows the real states from the start (#840). Observing only, as always: control is
+   *  its own choice. Simulated is a press away, and stays when it was chosen. */
+  private realFirst(): void { if (inPanel() && !this.chosen && this.source === 'simulated') this.setSource('live'); }
 
   /** Switch the state source, explicitly. Live opens the stream for this house; Simulated closes it (and control). */
   setSource(to: 'simulated' | 'live', notice?: string): void {
@@ -649,9 +676,10 @@ export class RenderMode {
       this.live = new LiveSession(this.liveHouse, this.entities(), this.ha.url, {
         stage: this.stage,
         covers: () => (Array.isArray(this.twin?.devices) ? this.twin!.devices as { entity?: string; kind?: string }[] : []).filter((d) => d.kind === 'covering').flatMap((d) => (d.entity ? [d.entity] : [])),
+        others: () => (Array.isArray(this.twin?.devices) ? this.twin!.devices as { entity?: string }[] : []).flatMap((d) => (d.entity && !isSimId(d.entity) ? [d.entity] : [])),
         lamps: () => {
           const ls = Array.isArray(this.twin?.lamps) ? this.twin!.lamps as { entity?: string }[] : [];
-          return [...new Set(ls.map((l) => l.entity).filter((x): x is string => !!x))].map((entity) => ({ entity, label: entity }));
+          return [...new Set(ls.map((l) => l.entity).filter((x): x is string => !!x && !isSimId(x)))].map((entity) => ({ entity, label: entity }));
         },
         controlChanged: (on) => { if (this.viewer && this.live) this.viewer.setActions(on ? this.live.adapter : null); },
         changed: () => this.drawStatus(),
@@ -666,7 +694,7 @@ export class RenderMode {
       if (this.viewer) this.live.attach(this.viewer);
     }
     this.viewer?.setStates(this.live ? this.live.viewStates : this.sim);
-    this.viewer?.setActions(null);
+    this.viewer?.setActions(this.live ? null : this.simActions);
     this.applySeason();                                  // a season is simulated only: Live shows the real states
     this.drawSource(notice);
   }

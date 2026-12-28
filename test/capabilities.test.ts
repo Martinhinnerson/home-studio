@@ -71,8 +71,10 @@ describe('actions', () => {
     // #479: a tap on a window covering; setting a position is wanted but not registered
     expect(allowedActions('cover').sort()).toEqual(['cover.close_cover', 'cover.open_cover', 'cover.stop_cover']);
     expect(allowedActions('cover', { cover: { open_cover: [] } })).toEqual(['cover.open_cover']);
-    expect(unclaimedActions()).toEqual([]);                                   // every registered service has a kind
-    expect(unclaimedActions({ ...CONTROL_SERVICES, lock: { unlock: [] } })).toEqual(['lock.unlock']);
+    // every registered service has a kind, but on/off of these (#836): the catalogue has no kind for them yet (#241)
+    const noKind = ['switch', 'fan', 'media_player', 'input_boolean'].flatMap((d) => ['toggle', 'turn_on', 'turn_off'].map((s) => `${d}.${s}`));
+    expect(unclaimedActions()).toEqual(noKind);
+    expect(unclaimedActions({ ...CONTROL_SERVICES, lock: { unlock: [] } })).toEqual([...noKind, 'lock.unlock']);
   });
   test('every kind has a fallback', () => {
     for (const c of Object.values(CAPABILITIES)) expect(c.fallback.icon).toMatch(/^mdi:/);

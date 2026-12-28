@@ -58,11 +58,11 @@ export class FeatureKeep {
     if (f.type === 'railing' || f.railing) return buildFeature(house, f, this.mats, k);
     const lawn = f.type === 'lawn' ? this.lawnView() : null;
     const floors = lawn || f.level ? this.floorsView() : null;
-    const inputs = { f, k, grade: site.grade, plot: site.plot, grid: this.grid, floors: floors ? this.floorsToken : 0, lawn: lawn ? lawn.token : 0 };
+    const inputs = { f, k, grade: site.grade, plot: site.plot, grid: this.grid, floors: floors ? this.floorsToken : 0, lawn: lawn ? lawn.token : 0, ...(f.type === 'water' ? { ground: site.ground } : {}) };
     const slot = `${f.type}|${f.uid}`;
     let hit = this.nodes.get(slot, inputs);
     if (!hit) {
-      const part = { grade: site.grade, plot: site.plot, terrain: site.terrain, features: lawn ? lawn.features : [f], outdoor: lawn ? lawn.outdoor : [],
+      const part = { grade: site.grade, plot: site.plot, terrain: site.terrain, ...(f.type === 'water' ? { ground: site.ground } : {}), features: lawn ? lawn.features : [f], outdoor: lawn ? lawn.outdoor : [],
         ...(lawn && lawn.ramps ? { ramps: lawn.ramps } : {}) } as Site;
       const made = fromPart(site, part, () => buildFeature({ site: part, floors: floors ?? [] } as unknown as House, f, this.mats, k));
       if (!made) return buildFeature(house, f, this.mats, k);

@@ -6,6 +6,7 @@
 import { FakeStateSource } from '../viewer/fakes.ts';
 import type { EntityState, Twin } from '../viewer/contract.ts';
 import { sunPosition, zonedTime } from '../core/solar.ts';
+import { simName } from './sim-things.ts';
 
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'snow';
 export const WEATHERS: Weather[] = ['clear', 'cloudy', 'rain', 'snow'];
@@ -22,12 +23,17 @@ export interface SimEntities {
   leaks: { entity: string; label: string; floor: string }[];
   /** window coverings on cover entities (#479) */
   covers: { entity: string; label: string; floor: string }[];
+  /** TVs, speakers, machines and the like (#836): switched by a tap */
+  devices: { entity: string; label: string; floor: string; kind: string }[];
 }
+
+/** The twin's device kinds a tap may switch in the simulation (not the car or the mower). */
+const TAPPABLE = new Set(['screen', 'speaker', 'turntable', 'running', 'charger', 'water', 'heat', 'heatpump']);
 
 type Row = Record<string, unknown>;
 const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((x): x is Row => !!x && typeof x === 'object') : []);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const nice = (entity: string) => entity.replace(/^[a-z_]+\./, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const nice = (entity: string) => simName(entity) ?? entity.replace(/^[a-z_]+\./, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 export function simEntities(twin: Twin): SimEntities {
   const seen = new Set<string>();
@@ -42,6 +48,7 @@ export function simEntities(twin: Twin): SimEntities {
       .map((r) => ({ entity: str(r.temperature), label: str(r.label) || str(r.key), floor: str(r.floor) }))),
     leaks: once(rows(twin.leaks).map((l) => ({ entity: str(l.entity), label: nice(str(l.entity)), floor: str(l.floor) }))),
     covers: once(rows(twin.devices).filter((d) => d.kind === 'covering').map((d) => ({ entity: str(d.entity), label: nice(str(d.entity)), floor: str(d.floor) }))),
+    devices: once(rows(twin.devices).filter((d) => TAPPABLE.has(str(d.kind))).map((d) => ({ entity: str(d.entity), label: nice(str(d.entity)), floor: str(d.floor), kind: str(d.kind) }))),
   };
 }
 
@@ -79,6 +86,7 @@ export class SimulatedStates extends FakeStateSource {
     for (const t of e.temperatures) this.set(t.entity, 21, { friendly_name: t.label, unit_of_measurement: '°C', device_class: 'temperature' });
     for (const l of e.leaks) this.set(l.entity, 'off', { friendly_name: l.label, device_class: 'moisture' });
     for (const c of e.covers) this.setCover(c.entity, 100, c.label);
+    for (const d of e.devices) this.set(d.entity, d.kind === 'charger' ? 'disconnected' : 'off', { friendly_name: d.label });
     this.applySky();
   }
 
@@ -118,6 +126,26 @@ export class SimulatedStates extends FakeStateSource {
     const cur = this.snapshot()[entity];
     if (!cur || cur.state === (on ? 'on' : 'off')) return;
     this.set(entity, on ? 'on' : 'off', cur.attributes);
+  }
+
+  /** May a tap switch it? */
+  tappable(entity: string): boolean {
+    const e = this.entities;
+    return !!this.state(entity) && [e.lamps, e.openings, e.covers, e.devices].some((l) => l.some((x) => x.entity === entity));
+  }
+
+  isOn(entity: string): boolean {
+    return !['off', 'disconnected', 'closed', 'unavailable', undefined].includes(this.state(entity)?.state);
+  }
+
+  /** On or off, in the words of the thing's kind: a TV or speaker plays, a radiator heats, a car charges. */
+  turn(entity: string, on: boolean): void {
+    const cur = this.state(entity), kind = this.entities.devices.find((d) => d.entity === entity)?.kind;
+    if (!cur) return;
+    const playing = kind === 'screen' || kind === 'speaker' || kind === 'turntable';
+    const state = kind === 'charger' ? (on ? 'connected_charging' : 'disconnected') : playing && entity.startsWith('media_player.') ? (on ? 'playing' : 'off') : on ? 'on' : 'off';
+    const extra = kind === 'heat' ? { hvac_action: on ? 'heating' : 'off' } : {};
+    this.set(entity, state, { ...cur.attributes, ...extra });
   }
 
   setAll(list: { entity: string }[], on: boolean): void {

@@ -1,7 +1,7 @@
 // Render a picture (#823): the setup that is only started by its button, a picture from the 3D view, stopping, what the
 // panel says where it cannot, search, Swedish and a phone. The renderer is a small stand-in.
 import { strict as assert } from 'node:assert';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from 'playwright-core';
@@ -31,6 +31,7 @@ while (existsSync(${JSON.stringify(slow)})) await new Promise((r) => setTimeout(
 if (job.setup) writeFileSync(${JSON.stringify(join(root, 'ready'))}, ''); else copyFileSync(${JSON.stringify(join(root, 'p.png'))}, dir + '/photo.png');
 console.log(JSON.stringify({ done: true }));`);
 let state: PhotoState = 'setup';
+process.env.HOME_STUDIO_PHOTO = join(root, 'renderer');        // nothing set up here, whatever this computer has (#829 counts what is missing)
 const server = serveEditor(() => new Map([['house', root], ['plain', plain]]), 0, true, undefined, false, { photo: { program: [process.execPath, fake], state: async () => state } });
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
 const errors: string[] = [], shots = process.env.SHOTS, panel = '#picture-panel';
@@ -75,6 +76,37 @@ try {
   assert.equal(await page.locator('.pic-result img').evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth)), 60);
   const [file] = await Promise.all([page.waitForEvent('download'), page.click(`${panel} [data-act=save]`)]);
   assert.equal(file.suggestedFilename(), 'little-house.png');
+
+  // --- as the 3D view shows it (#835): the walls folded towards the camera, walls cut, and the whole plot ------------
+  type Vp = { wholeWalls: boolean; cutaway: { boxes: unknown[] }; site: boolean };
+  const vp = <T>(f: (v: Vp) => T) => page.evaluate(`(${f})(window.studio.vp)`) as Promise<T>;
+  const sent = async (click: string | null) => {
+    if (click) await page.evaluate((c) => document.querySelector<HTMLElement>(c)!.click(), click);
+    rmSync(seen);
+    await render.click();
+    await says(page, 'Rendered in');
+    while (!existsSync(seen)) await Bun.sleep(20);
+    return saw().job.wish;
+  };
+  if (!await vp((v) => v.wholeWalls)) await page.evaluate(() => document.querySelector<HTMLElement>('#whole')!.click());
+  await page.waitForFunction(() => (window as any).studio.vp.cutaway.boxes.length > 0 && (window as any).studio.vp.cutaway.boxes.every((b: any) => b.y0 < 1.3));
+  const folded = (await sent(null)).shown;
+  assert.deepEqual([folded.floor, folded.outside, folded.whole, folded.alone], ['main', false, true, false]);
+  assert.equal(folded.lowered.length, await vp((v) => v.cutaway.boxes.length));
+  assert.ok(folded.lowered.every((b: number[]) => Math.abs(b[4]! - 1.25) < 0.1));
+  await page.evaluate(() => document.querySelector<HTMLElement>('#whole')!.click());
+  await page.waitForFunction(() => !(window as any).studio.vp.wholeWalls);
+  const half = (await sent(null)).shown;
+  assert.deepEqual([half.whole, half.lowered, half.doors], [false, [], []]);
+  assert.equal((await sent('#site')).shown.alone, true);                      // the floor alone, without its surroundings
+  await page.evaluate(() => { const vp = (window as any).studio.vp; vp.setSite(true); });
+  const plot = await sent(null);
+  assert.equal(plot.shown, undefined);
+  assert.ok(plot.camera);
+  await page.selectOption(`${panel} [data-pick=view]`, 'best');
+  const best = await sent(null);
+  assert.deepEqual([best.shown, best.camera], [undefined, undefined]);
+  await page.selectOption(`${panel} [data-pick=view]`, 'this');
 
   // --- stopping, closing meanwhile, the sun at a time, full size, an alternative -------------------------------------
   flag(true);

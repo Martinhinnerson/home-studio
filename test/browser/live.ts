@@ -169,7 +169,7 @@ try {
   await tapLamp(page, 'light.living_room_ceiling');
   await page.waitForSelector('[data-live=inspect]:not([hidden]) [data-live=inspect-entity]:has-text("light.living_room_ceiling")');
   assert.equal(await page.textContent('[data-live=inspect-state]'), 'on');
-  assert.match(await page.textContent('[data-live=inspect]') ?? '', /Observing only/);
+  assert.match(await page.textContent('[data-live=inspect]') ?? '', /Control is off/);
   await page.waitForTimeout(500);
   assert.equal(fake.state('light.living_room_ceiling').state, 'on', 'the tap did not switch the lamp');
   assert.deepEqual(perform, [], 'no command while observing');

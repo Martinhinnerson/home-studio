@@ -63,6 +63,7 @@ export class MetricGrid {
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private spacing: number | null = null;
 
+  set pixelRatio(v: number) { (this.mesh.material as THREE.ShaderMaterial).uniforms.uPixelRatio!.value = v; }
   constructor(pixelRatio = 1) {
     const mat = new THREE.ShaderMaterial({
       uniforms: { uFine: { value: 0.1 }, uUnit: { value: stepUnit() }, uCol: { value: new THREE.Color(LINE) }, uFade: { value: new THREE.Vector3() }, uAlpha: { value: 0.5 }, uPixelRatio: { value: pixelRatio } },

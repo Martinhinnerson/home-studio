@@ -5,7 +5,29 @@ export interface PhotoWish {
   camera?: { position: [number, number, number]; target: [number, number, number]; fov: number };
   /** the sun as it is then at the house's place; none: a good sun for the view */
   sun?: { date: string; minutes: number };
+  /** what the 3D view shows, when the picture is of that view; none: the whole house (shown.ts) */
+  shown?: PhotoShown;
   width: number; height: number; samples: number;
+}
+/** What the editor's 3D view shows (photo-shown.ts takes it from the viewport). */
+export interface PhotoShown {
+  /** the floor looked at, by id */
+  floor: string;
+  /** the whole plot or the roof level: the house closed */
+  outside: boolean;
+  /** the floor alone, without the floors below and the garden */
+  alone: boolean;
+  /** walls whole; otherwise cut at the floor's cut */
+  whole: boolean;
+  hiddenBuildings: string[];
+  /** hidden objects, by uid and place in the file (object-states.ts) */
+  hidden: string[];
+  /** where the building on screen stands, when it has a place of its own: `lowered` and `doors` are in its metres */
+  frame?: { at: [number, number]; rot: number };
+  /** walls folded down towards the camera: what is not drawn in each, [x0, y0, x1, y1, z0, z1] */
+  lowered: [number, number, number, number, number, number][];
+  /** doors kept low in those walls, by where each stands */
+  doors: [number, number, number][];
 }
 
 /** Sizes with a name; `view` has the shape of the drawing, `own` is typed. */
@@ -53,6 +75,18 @@ export function readKept(raw: string | null): Kept {
 
 const triple = (v: unknown): [number, number, number] | null => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Math.abs(x) < 1e5) ? [v[0], v[1], v[2]] : null);
 
+const numbers = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.length === n && v.every((x) => typeof x === 'number' && Math.abs(x) < 1e5);
+const list = <T>(v: unknown, most: number, ok: (x: unknown) => boolean): T[] | null => (Array.isArray(v) && v.length <= most && v.every(ok) ? (v as T[]) : null);
+const name = (x: unknown): boolean => typeof x === 'string' && x.length <= 200;
+
+function readShown(v: any): PhotoShown | null {
+  if (!v || typeof v !== 'object' || !name(v.floor) || [v.outside, v.alone, v.whole].some((b) => typeof b !== 'boolean')) return null;
+  const hiddenBuildings = list<string>(v.hiddenBuildings, 100, name), hidden = list<string>(v.hidden, 20_000, name);
+  const lowered = list<PhotoShown['lowered'][number]>(v.lowered, 64, (b) => numbers(b, 6)), doors = list<PhotoShown['doors'][number]>(v.doors, 500, (p) => numbers(p, 3));
+  if (!hiddenBuildings || !hidden || !lowered || !doors || (v.frame !== undefined && !(numbers(v.frame?.at, 2) && numbers([v.frame.rot], 1)))) return null;
+  return { floor: v.floor, outside: v.outside, alone: v.alone, whole: v.whole, hiddenBuildings, hidden, lowered, doors, ...(v.frame ? { frame: { at: [v.frame.at[0], v.frame.at[1]], rot: v.frame.rot } } : {}) };
+}
+
 /** The wish as it may be, or null: anything else in it is dropped. */
 export function readWish(v: unknown): PhotoWish | null {
   const w = v as any, whole = (n: unknown, lo: number, hi: number): n is number => Number.isInteger(n) && (n as number) >= lo && (n as number) <= hi;
@@ -66,6 +100,11 @@ export function readWish(v: unknown): PhotoWish | null {
   if (w.sun !== undefined) {
     if (typeof w.sun?.date !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(w.sun.date) || Number.isNaN(Date.parse(w.sun.date)) || !whole(w.sun.minutes, 0, 1439)) return null;
     out.sun = { date: w.sun.date, minutes: w.sun.minutes };
+  }
+  if (w.shown !== undefined) {
+    const shown = readShown(w.shown);
+    if (!shown) return null;
+    out.shown = shown;
   }
   return out;
 }

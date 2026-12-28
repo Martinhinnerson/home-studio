@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { roofIndexOfSrc } from '../core/roof-level.ts';
 import { Cutaway } from './cutaway.ts';
-import { frameBox, orbitPosition, PROFILES } from '../viewer/profiles.ts';
+import { frameBox, orbitPosition } from '../viewer/profiles.ts';
+import { detailLook, editRatio, onDetail } from './detail.ts';
 import type { Editor, Selection } from './editor.ts';
 import { Highlight, type Mark } from './highlight.ts';
 import { createLook, LOOK, type Look } from './look.ts';
@@ -56,17 +57,26 @@ export class Companion {
   private hoverAt: PointerEvent | null = null;
   private hoverFrame = 0;
   private readonly resize: ResizeObserver;
+  private readonly offDetail: () => void;
 
   constructor(private ed: Editor, private el: HTMLElement, private tool: () => string, private refuse: () => void) {
     this.camera.fov = ed.vp.lens;
-    this.renderer.setPixelRatio(Math.min(PROFILES.studio.pixelRatioCap, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(editRatio());
     this.renderer.shadowMap.enabled = true;
     this.root.rotation.x = -Math.PI / 2;
     this.root.add(this.model);
     this.scene.add(this.root);
     this.look = createLook(this.renderer, this.scene);
+    this.look.shadows(detailLook().shadows);
     this.look.setMode('floor');
     onCanvasChange(() => this.requestRender());
+    this.offDetail = onDetail(() => {
+      const r = this.el.getBoundingClientRect();
+      this.renderer.setPixelRatio(editRatio());
+      this.renderer.setSize(r.width, r.height, false);
+      this.look.shadows(detailLook().shadows);
+      this.requestRender();
+    });
     this.highlight = new Highlight(this.renderer, this.model, this.root, (m) => this.cutaway.patch(m));
     const canvas = this.renderer.domElement;
     el.prepend(canvas);
@@ -346,6 +356,7 @@ export class Companion {
   /** Free everything on the GPU. The shared geometry, materials and textures are freed too, so that nothing keeps
    *  a reference to this renderer; the editor's own renderer uploads them again when it next draws them. */
   dispose(): void {
+    this.offDetail();
     cancelAnimationFrame(this.frame3d);
     cancelAnimationFrame(this.hoverFrame);
     this.resize.disconnect();

@@ -14,6 +14,9 @@ import { DRY_RUN_KEY, dryRunState, type DryRunState } from '../viewer/dry-run.ts
 import { readStored } from '../viewer/stored.ts';
 import type { Action, ActionAdapter, ActionResult, EntityState, HouseViewer, StateEvent } from '../viewer/contract.ts';
 import { actionAllowed } from '../viewer/contract.ts';
+import { CONTROL_SERVICES } from '../ha/client.ts';
+import { isSimId } from '../core/sim-ids.ts';
+import { simName } from './sim-things.ts';
 import { createHaLive, type HaLive } from './ha-live.ts';
 import { createHaActions, type HaActions } from './ha-actions.ts';
 import { initialState, mayControl, mayEnable, reduce, type LiveEvent, type LiveState, type Link } from './live-state.ts';
@@ -74,6 +77,8 @@ export interface LiveHost {
   stage: HTMLElement;
   /** the lamps the draft binds (from its twin), for the enable dialog */
   lamps(): LiveLamp[];
+  /** the entities of the draft's TVs, speakers and other devices (#836): what may also be switched */
+  others?(): string[];
   /** the window coverings' cover entities (#479): what may also be moved */
   covers(): string[];
   /** control turned on or off: the host passes `adapter` to the viewer (or null) */
@@ -91,12 +96,14 @@ export interface LiveBackend {
   history(ids: string[], start: string, end: string): Promise<History>;
   /** is "Why did this change?" there (the dev server's /api/ha/why)? */
   why: boolean;
+  /** can it send on and off to switches, fans, players and helpers (#836)? */
+  switching(): Promise<boolean>;
 }
 
 /** The dev server's /api/ha/live, /control, /history and /instance. */
 export function devServerBackend(): LiveBackend {
   return {
-    states: createHaLive(), actions: createHaActions(), why: true,
+    states: createHaLive(), actions: createHaActions(), why: true, switching: async () => true,
     async instance() {
       try {
         const r = await fetch('/api/ha/instance', { cache: 'no-store' });
@@ -119,6 +126,8 @@ export function panelBackend(raw: () => unknown): LiveBackend {
   const states = createPanelLive({ request, onPush });
   return {
     states, actions: createPanelActions({ request, states, raw, instance: location.origin }), why: false,
+    // the panel's own check of services (ha-home-studio) says when it takes these; an older one refuses them
+    switching: () => request<{ features?: string[] }>('features', {}, 10_000).then((f) => !!f?.features?.includes('switching'), () => false),
     instance: () => panelInstance(request, location.origin),
     history: (ids, start, end) => panelHistory(request, ids, start, end),
   };
@@ -130,7 +139,7 @@ const ago = (iso: string | undefined) => {
   const t = new Date(iso);
   return Number.isNaN(t.getTime()) ? iso : t.toLocaleTimeString(lang === 'sv' ? 'sv' : []);
 };
-const nice = (id: string) => id.replace(/^[a-z_]+\./, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const nice = (id: string) => simName(id) ?? id.replace(/^[a-z_]+\./, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 /** One Live session: the stream for one house, the control adapter and their UI. close() ends both. */
 export class LiveSession {
@@ -145,6 +154,8 @@ export class LiveSession {
   private timeZone = 'UTC';
   private instanceName: string | null = null;
   private loadingHistory = false;
+  /** may switches, fans, players and helpers be sent (false until Home Assistant's panel says so) */
+  private switching = false;
   private tick: ReturnType<typeof setInterval>;
   /** the outcomes shown, oldest first (tests read them) */
   readonly log: { entity: string; service: string; outcome: Outcome }[] = [];
@@ -171,7 +182,10 @@ export class LiveSession {
     this.actions = this.backend.actions;
     const self = this;
     this.adapter = {
-      get allowed() { return mayControl(self.state) && self.states.status === 'live' ? self.actions.allowed : []; },
+      get allowed() {
+        const all = mayControl(self.state) && self.states.status === 'live' ? self.actions.allowed : [];
+        return self.switching ? all : all.filter((a) => a.domain === 'light' || a.domain === 'cover');
+      },
       perform: (a) => this.history ? playbackActions(null, this.history).perform(a) : this.perform(a),
     };
     this.panel = h('div', { class: 'render-live', 'data-live': 'panel' });
@@ -189,6 +203,7 @@ export class LiveSession {
     this.dryBox.onchange = () => { this.viewer?.setDryRun?.(this.dryBox.checked); this.draw(); this.drawPop(); };
     this.states.setScope(house, entities);
     void this.actions.refresh(house);
+    void this.backend.switching().then((yes) => { this.switching = yes; this.drawPop(); });
     this.draw();
   }
 
@@ -483,7 +498,8 @@ export class LiveSession {
     close.onclick = () => this.closeInspect();
     const title = (s?.attributes?.friendly_name as string | undefined) ?? (id ? nice(id) : this.popElement ?? '');
     const kids: Node[] = [h('header', {}, h('strong', {}, title), close)];
-    if (id) {
+    if (id && isSimId(id)) kids.push(h('p', { class: 'muted', 'data-live': 'inspect-unlinked' }, t('Not linked to Home Assistant, so it cannot be switched here. Link it to an entity in the editor.')));
+    else if (id) {
       kids.push(h('code', { 'data-live': 'inspect-entity' }, id));
       if (s) {
         kids.push(h('p', { class: 'state' }, t('State '), h('b', { 'data-live': 'inspect-state' }, String(s.state)),
@@ -506,17 +522,22 @@ export class LiveSession {
   private controls(id: string, s: EntityState | undefined): Node[] {
     if (this.history) return [h('p', { class: 'muted', 'data-live': 'inspect-observe' }, t('Recorded history: nothing can be pressed.'))];
     const allowed = this.adapter.allowed;
-    const toggle = { domain: 'light', service: 'toggle', data: { entity_id: id } };
+    const domain = id.slice(0, id.indexOf('.'));
     if (this.host.covers().includes(id)) return this.coverControls(id, s);
-    if (!id.startsWith('light.')) return [];
-    if (!this.controlOn) return [h('p', { class: 'muted', 'data-live': 'inspect-observe' }, t('Observing only. Enable control to switch it.'))];
-    if (!actionAllowed(allowed, toggle)) return [h('p', { class: 'muted' }, t('Not controllable: bind it as a lamp in the saved house file, with a live connection.'))];
+    const service = (name: string) => ({ domain, service: name, data: { entity_id: id } });
+    if (!CONTROL_SERVICES[domain]?.turn_on) return [];
+    if (domain !== 'light' && !this.switching) return [h('p', { class: 'muted', 'data-live': 'inspect-observe' },
+      t('This version of the Home Studio integration can only switch lights and move window coverings. Switch this in Home Assistant, or update the integration.'))];
+    if (!this.controlOn) return this.observing(t('Control is off, so a tap switches nothing.'));
+    const off = !s || ['off', 'standby', 'unavailable'].includes(String(s.state));
+    const toggle = service(domain === 'light' ? 'toggle' : off ? 'turn_on' : 'turn_off');
+    if (!actionAllowed(allowed, toggle)) return [h('p', { class: 'muted' }, t('Not controllable: bind it as a lamp or a device in the saved house file, with a live connection.'))];
     const out: Node[] = [];
     const last = [...this.log].reverse().find((x) => x.entity === id);
-    const b = h('button', { type: 'button', 'data-live': 'inspect-toggle' }, s?.state === 'on' ? t('Turn off') : t('Turn on'));
+    const b = h('button', { type: 'button', 'data-live': 'inspect-toggle' }, off ? t('Turn on') : t('Turn off'));
     b.onclick = () => void this.adapter.perform(toggle);
     out.push(h('div', { class: 'row' }, b, last ? h('span', { class: `render-outcome o-${last.outcome}`, 'data-live': 'inspect-outcome' }, outcomeText(last.outcome)) : ''));
-    if (actionAllowed(allowed, { domain: 'light', service: 'turn_on', data: { entity_id: id } })) {
+    if (domain === 'light' && actionAllowed(allowed, service('turn_on'))) {
       const r = h('input', { type: 'range', min: '0', max: '255', step: '1', 'data-live': 'brightness', 'aria-label': t('Brightness') }) as HTMLInputElement;
       r.value = String(Number(s?.attributes?.brightness ?? (s?.state === 'on' ? 255 : 0)));
       const pct = h('span', { class: 'muted' }, `${Math.round(Number(r.value) / 2.55)} %`);
@@ -527,10 +548,18 @@ export class LiveSession {
     return out;
   }
 
+  /** Why nothing happens, and the way to switch control on: the same confirmation as in the panel (#836). */
+  private observing(why: string): Node[] {
+    const on = h('button', { type: 'button', 'data-live': 'inspect-enable' }, t('Enable control…')) as HTMLButtonElement;
+    if (!mayEnable(this.state) || this.loadingHistory) { on.disabled = true; on.title = t('Control needs a live connection'); }
+    on.onclick = () => void this.openDialog();
+    return [h('p', { class: 'muted', 'data-live': 'inspect-observe' }, why), h('div', { class: 'row' }, on)];
+  }
+
   private coverControls(id: string, s: EntityState | undefined): Node[] {
-    if (!this.controlOn) return [h('p', { class: 'muted', 'data-live': 'inspect-observe' }, t('Observing only. Enable control to move it.'))];
-    const act = (service: string) => ({ domain: 'cover', service, data: { entity_id: id } });
     if (ENTRY_COVERS.includes(String(s?.attributes?.device_class ?? ''))) return [h('p', { class: 'muted' }, t('Garage doors and gates are not moved from here.'))];
+    if (!this.controlOn) return this.observing(t('Control is off, so a tap moves nothing.'));
+    const act = (service: string) => ({ domain: 'cover', service, data: { entity_id: id } });
     if (!actionAllowed(this.adapter.allowed, act('open_cover'))) return [h('p', { class: 'muted' }, t('Not controllable: bind it to a window in the saved house file, with a live connection.'))];
     const last = [...this.log].reverse().find((x) => x.entity === id);
     const button = (service: string, label: string) => {
@@ -552,12 +581,14 @@ export class LiveSession {
     if (this.closed || epoch !== this.state.epoch) return;
     const instance = info.instance ?? this.instance;
     const lamps = this.host.lamps(), covers = this.host.covers(), snap = this.states.snapshot();
+    // TVs, switches and fans the saved file binds too (#836)
+    const others = [...new Set(this.host.others?.() ?? [])].filter((id) => !id.startsWith('cover.') && !id.startsWith('light.') && CONTROL_SERVICES[id.slice(0, id.indexOf('.'))]?.turn_on && this.switching);
     const input = h('input', { type: 'text', 'data-live': 'confirm', autocomplete: 'off', spellcheck: 'false', placeholder: instance, 'aria-label': t('Instance address') }) as HTMLInputElement;
     const err = h('p', { class: 'render-dialog-err', 'data-live': 'confirm-error', role: 'alert' });
     const ok = h('button', { type: 'submit', class: 'primary', 'data-live': 'confirm-enable' }, t('Enable control')) as HTMLButtonElement;
     const cancel = h('button', { type: 'button', 'data-live': 'confirm-cancel' }, t('Cancel'));
     const form = h('form', { method: 'dialog' },
-      h('h3', {}, covers.length ? t('Control lights and window coverings in Home Assistant?') : t('Control lights in Home Assistant?')),
+      h('h3', {}, others.length ? t('Control lights and other devices in Home Assistant?') : covers.length ? t('Control lights and window coverings in Home Assistant?') : t('Control lights in Home Assistant?')),
       h('p', {}, t('Instance: '), h('code', { 'data-live': 'instance' }, instance)),
       h('p', {}, t('For this page only, a tap on a bound light switches it in that instance. It turns off when you leave Live, switch to Simulated, replay history, switch house, reload or lose the connection.')),
       h('h5', {}, t('Bound lamps ({length})', { length: lamps.length })),
@@ -565,8 +596,13 @@ export class LiveSession {
       ...(covers.length ? [h('h5', {}, t('Bound window coverings ({length})', { length: covers.length })),
         h('ul', { class: 'render-dialog-lamps' }, ...covers.map((id) => h('li', {}, h('code', {}, id), ` ${snap[id]?.state ?? t('unknown to Home Assistant')}`))),
         h('p', {}, t('A tap on a window covering opens, closes or stops it. Garage doors and gates are never moved.')),
-        h('p', { class: 'muted' }, t('Only lamps and window coverings bound in the saved house file can be controlled.'))]
-        : [h('p', { class: 'muted' }, t('Only lamps bound in the saved house file can be switched.'))]),
+        ...(others.length ? [] : [h('p', { class: 'muted' }, t('Only lamps and window coverings bound in the saved house file can be controlled.'))])]
+        : others.length ? [] : [h('p', { class: 'muted' }, t('Only lamps bound in the saved house file can be switched.'))]),
+      ...(others.length ? [h('h5', {}, t('Bound devices that can be turned on and off ({length})', { length: others.length })),
+        h('ul', { class: 'render-dialog-lamps', 'data-live': 'others' }, ...others.map((id) => h('li', {}, h('code', {}, id), ` ${snap[id]?.state ?? t('unknown to Home Assistant')}`))),
+        h('p', {}, t('A tap on a bound switch switches it. TVs, players, fans and helpers have a button in the box a tap opens.')),
+        h('p', { class: 'muted' }, t('Only what the saved house file binds can be controlled.'))] : []),
+      ...([...lamps.map((l) => l.entity), ...others].some((id) => id.startsWith('switch.')) ? [h('p', { 'data-live': 'switches' }, h('strong', {}, t('Switches are included, and a switch can run a heater or a pump. Check the list before you confirm.')))] : []),
       h('label', {}, t('Type the instance address to confirm'), input), err,
       h('div', { class: 'row' }, cancel, ok));
     const dlg = h('dialog', { class: 'render-dialog', 'data-live': 'dialog', 'aria-label': t('Enable control') }, form) as HTMLDialogElement;

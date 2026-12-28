@@ -40,6 +40,7 @@ const hass = window.hass = {
     'binary_sensor.hall_motion': st('binary_sensor.hall_motion', 'on', { device_class: 'motion' }),
     'sensor.kitchen_temperature': st('sensor.kitchen_temperature', '21.5', { unit_of_measurement: '°C', device_class: 'temperature' }),
     'sensor.house_power': st('sensor.house_power', '1840', { unit_of_measurement: 'W', device_class: 'power' }),
+    'switch.plug': st('switch.plug', 'off'),
     'sun.sun': st('sun.sun', 'above_horizon', { elevation: 20, azimuth: 180 }),
     'weather.home': st('weather.home', 'cloudy', { temperature: 3 }),
   },
@@ -164,13 +165,16 @@ try {
   assert.deepEqual(await P('hass.calls'), [], 'walking round sends nothing');
   await P(`window.setState('light.living_room_ceiling', 'on')`);
 
+  // a switch in the house (#836): this panel does not say it takes on/off, as an integration not yet updated
+  await F.evaluate(() => { const { ed } = (window as any).studio; ed.edit((d: any) => d.set(['floors', 0, 'devices'], [{ type: 'box', size: [0.6, 0.6, 0.8], entity: 'switch.plug', kind: 'running', at: [6.5, 4] }])); });
+
   // Render: Live is offered (Home Assistant itself, through the panel), and asks no dev server anything
   await F.click('#render-button');
   await F.waitForFunction(() => { const r = (window as any).studio.render; return r.active && r.shown && r.shown === r.draftId(); }, null, { timeout: 60_000 });
-  await F.waitForSelector('[data-source=live]:not([disabled])', { timeout: 15_000 });
+  // the real states from the start (#840), with nothing pressed; control is off (below)
+  await F.waitForSelector('[data-source=live][aria-pressed=true]:not([disabled])', { timeout: 15_000 });
   await F.click('.render-floors [data-floor=ground]');
   await F.evaluate(() => { const v = (window as any).studio.render.viewer; const c = v.getCamera(); v.setCamera({ polar: 30, distance: c.distance * 1.1 }); });
-  await F.click('[data-source=live]');
   await waitStatus('live');
   await waitViewerState('light.living_room_ceiling', 'on');
   for (const [id, s] of [['light.kitchen_spots', 'off'], ['binary_sensor.hall_motion', 'on'], ['sensor.kitchen_temperature', '21.5'], ['sensor.house_power', '1840'], ['sun.sun', 'above_horizon'], ['weather.home', 'cloudy']]) {
@@ -188,7 +192,7 @@ try {
   assert.equal(await R('r.live.controlOn'), false);
   await tapLamp('light.living_room_ceiling');
   await F.waitForSelector('[data-live=inspect]:not([hidden]) [data-live=inspect-entity]:has-text("light.living_room_ceiling")');
-  assert.match(await F.textContent('[data-live=inspect]') ?? '', /Observing only/);
+  assert.match(await F.textContent('[data-live=inspect]') ?? '', /Control is off/);
   await page.waitForTimeout(400);
   assert.deepEqual(await P('hass.calls'), [], 'nothing called while observing');
   assert.equal(await F.locator('[data-why]').count(), 0, '"Why did this change?" needs the dev server: not offered here');
@@ -213,6 +217,24 @@ try {
   assert.deepEqual(await P('hass.calls'), [{ domain: 'light', service: 'toggle', data: { entity_id: 'light.living_room_ceiling' } }]);
   await waitViewerState('light.living_room_ceiling', 'on');
 
+  // the switch: a tap explains, nothing is called and nothing fails
+  const plug = await F.evaluate(() => {
+    const k = (window as any).studio.render.viewer.core, node = k._devices.find((d: any) => d.entity === 'switch.plug').node;
+    let mesh: any = null;
+    node.traverse((m: any) => { mesh ??= m.isMesh ? m : null; });
+    mesh.geometry.computeBoundingSphere();
+    mesh.updateWorldMatrix(true, false);
+    const v = mesh.localToWorld(mesh.geometry.boundingSphere.center.clone()).project(k._camera), r = k._renderer.domElement.getBoundingClientRect();
+    return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+  });
+  await F.click('[data-live=inspect-close]');
+  const frameBox = (await page.locator('#f').boundingBox())!;
+  await page.mouse.click(frameBox.x + plug.x, frameBox.y + plug.y);
+  await F.waitForSelector('[data-live=inspect-entity]:has-text("switch.plug")');
+  await F.waitForSelector('[data-live=inspect-observe]:has-text("can only switch lights")');
+  assert.equal(await F.locator('[data-live=inspect-toggle]').count(), 0);
+  assert.equal((await P<any[]>('hass.calls')).length, 1, 'the switch is not sent to an older panel');
+
   // Home Assistant's socket drops: disconnected, control off; back: resynced with what changed meanwhile
   await P(`hass.connected = false; window.setState('light.kitchen_spots', 'on')`);
   await F.waitForSelector('[data-live=flag][data-status=disconnected]:not([hidden])');
@@ -233,6 +255,15 @@ try {
   await F.click('[data-source=simulated]');
   await page.waitForFunction(() => (window as any).watching() === null);
   assert.ok((await P<string[]>('window.ops')).includes('unwatch'));
+  // the choice stands while Live is open; opened again it starts with the real states, and with control off
+  assert.equal(await R('r.source'), 'simulated');
+  await F.click('.render-back');
+  await F.waitForFunction(() => !(window as any).studio.render.active);
+  await F.click('#render-button');
+  await F.waitForSelector('[data-source=live][aria-pressed=true]', { timeout: 15_000 });
+  await waitStatus('live');
+  assert.equal(await R('r.live.controlOn'), false);
+  await F.click('[data-source=simulated]');
 
   // not an administrator: Live observes, control cannot be enabled, nothing is called
   await P('hass.user.is_admin = false');
