@@ -9,7 +9,7 @@
 //     why (profile event, console info).
 // Screenshots go to KEEP_PNG (a folder) or a temporary folder. PROFILES_JSON=file writes the measurements.
 import { strict as assert } from 'node:assert';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { builtViewer } from './build.ts';
@@ -36,7 +36,12 @@ for (const [key, profile] of [['draft-a', undefined], ['draft-b', 'draft'], ['st
 }
 const bytes = (k: string) => readFileSync(cli[k]!.file);
 assert.equal(cli['draft-a']!.summary.profile, 'draft', 'the CLI renders in draft by default');
-assert.ok(bytes('draft-a').equals(bytes('draft-b')), 'two draft renders of the same house are byte-identical');
+if (!bytes('draft-a').equals(bytes('draft-b'))) {      // kept, to see what differs
+  const at = join(root, 'out/profiles-differ');
+  mkdirSync(at, { recursive: true });
+  for (const k of ['draft-a', 'draft-b']) copyFileSync(cli[k]!.file, join(at, `${k}-${stamp}.png`));
+  assert.fail(`two draft renders of the same house are byte-identical; these are not: ${at}`);
+}
 assert.equal(cli.studio!.summary.shadows, true);
 assert.ok(!bytes('studio').equals(bytes('draft-a')), 'studio (shadows) differs from draft');
 assert.ok(!bytes('presentation').equals(bytes('studio')), 'presentation (2x, scaled down) differs from studio');
@@ -82,14 +87,16 @@ try {
   await page.waitForFunction(() => (window as any).ok);
   const gpu = await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2')!; const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); });
 
-  const mountAndMeasure = (h: string, profile: string) => page.evaluate(async ({ h, profile, twin, ORBIT }) => {
+  /** `watch`: the viewer may step down after its first frames. Off where a profile is measured and compared: on a busy
+   *  machine it would be another profile under this one's name. */
+  const mountAndMeasure = (h: string, profile: string, watch: boolean) => page.evaluate(async ({ h, profile, twin, ORBIT, watch }) => {
     const { V, F } = window as any;
     const src = new F.FakeStateSource([F.entityState('sun.sun', 'above_horizon', { elevation: 35, azimuth: 200 }),
       F.entityState('weather.home', 'sunny', { temperature: 18, wind_speed: 0 })]);
     const el = document.getElementById('v')!;
     const t0 = performance.now();
     const v = V.mount(el, { model: { glbUrl: `/h/${h}/house.glb`, twinUrl: `/h/${h}/twin.json`, buildId: twin.build?.id }, states: src, strict: true,
-      profile, profileFallback: true, now: () => new Date('2026-06-21T11:00:00Z'), statusBadge: false,
+      profile, profileFallback: watch, now: () => new Date('2026-06-21T11:00:00Z'), statusBadge: false,
       camera: { floor: 'outdoor', azimuth: 200, polar: 55 } });
     (window as any).lastV = v;
     await v.ready;
@@ -125,29 +132,32 @@ try {
       antialias: !!gl.getContextAttributes().antialias, fps: core._prof.maxFps,
       gaps: core._probeGaps,
     };
-  }, { h, profile, twin: houses[h]!.twin, ORBIT });
+  }, { h, profile, twin: houses[h]!.twin, ORBIT, watch });
 
-  const images: Record<string, string> = {}, cold: Record<string, number> = {};
+  const images: Record<string, string> = {}, cold: Record<string, number> = {}, first: Record<string, number> = {};
   // round 0: cold (first mount of each house and profile: GLB parse, shader compiles); round 1 is reported
   for (const round of [0, 1]) for (const h of VIEWER_HOUSES) {
     for (const profile of PROFILE_NAMES) {
-      const m = await mountAndMeasure(h, profile);
-      if (!round) { cold[`${h}/${profile}`] = m.info.firstFrameMs; await page.evaluate(() => (window as any).lastV.dispose()); continue; }
-      if (m.info.profile !== profile) console.log(`${h} ${profile}: stepped down to ${m.info.profile}: ${m.info.reason}`);
-      const p = PROFILES[m.info.profile as keyof typeof PROFILES];
+      const m = await mountAndMeasure(h, profile, !round);
+      if (m.info.profile !== profile) {
+        console.log(`${h} ${profile}: stepped down to ${m.info.profile}: ${m.info.reason}`);
+        assert.ok(!round && /first frames took/.test(m.info.reason), 'only after slow first frames, and only when it may');
+      }
+      if (!round) { first[`${h}/${profile}`] = m.info.firstFramesMs; cold[`${h}/${profile}`] = m.info.firstFrameMs; await page.evaluate(() => (window as any).lastV.dispose()); continue; }
+      const p = PROFILES[profile];
       assert.equal(m.shadows, p.shadows !== 'off', `${h} ${profile}: shadows`);
       assert.equal(m.ao, p.ssao, `${h} ${profile}: SSAO`);
       assert.equal(m.env, p.environment, `${h} ${profile}: environment`);
       assert.equal(m.antialias, p.antialias, `${h} ${profile}: antialias`);
       if (p.shadows !== 'off') assert.equal(m.mapSize, p.shadowMapSize, `${h} ${profile}: shadow map`);
       if (m.info.profile === 'draft') assert.equal(m.pixelRatio, 1, 'draft draws at pixel ratio 1 on a 2x screen');
-      assert.ok(m.info.firstFrameMs > 0 && m.info.firstFramesMs > 0, `${h} ${profile}: first frames timed`);
+      assert.ok(m.info.firstFrameMs > 0 && first[`${h}/${profile}`]! > 0, `${h} ${profile}: first frames timed`);
       const file = join(shots, `viewer-${h}-${profile}.png`);
       const png = await page.locator('#v').screenshot({ path: file, scale: 'css' });
       images[`${h}/${profile}`] = 'data:image/png;base64,' + png.toString('base64');
       await page.evaluate(() => (window as any).lastV.dispose());
       rows.push({ house: h, profile, gpu, estMB: targetMemoryMB(p, W, H, m.pixelRatio), ...m, info: undefined,
-        firstFrameMs: m.info.firstFrameMs, coldFirstFrameMs: cold[`${h}/${profile}`], firstFramesMs: m.info.firstFramesMs });
+        firstFrameMs: m.info.firstFrameMs, coldFirstFrameMs: cold[`${h}/${profile}`], firstFramesMs: first[`${h}/${profile}`] });
     }
   }
   // visual difference: mean absolute difference of RGB, in percent of full scale

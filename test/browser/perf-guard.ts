@@ -81,6 +81,11 @@ try {
   assert.equal(r.seen.deleted, true, 'the Delete key deletes the wall');
   assert.equal(r.seen.selected, 0);
   assert.equal(r.seen.panel, 'house', 'and the side panel shows the house again at once');
+  assert.equal(r.counts.edit, 1, `the wall and the rooms that follow it are one edit (#834): ${r.counts.edit}`);
+  assert.equal(r.counts['told doc'], 1, 'told once');
+  assert.equal(r.counts['plan at once'], 1, 'one plan');
+  assert.equal(r.counts['build (waited)'], 1, 'and one build');
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors.find((f: any) => f.id === 'main').rooms.length), 15, 'the two rooms became one');
   assert.equal(r.counts.panel, 1, `the Delete key draws the side panel once: ${r.counts.panel}`);
   await during('(s) => { s.ed.undo(); }');
   assert.equal(await yaml(), TEXT);

@@ -4,8 +4,8 @@
 //
 // Built for ha-home-studio with `bun run build:viewer` (out/viewer/house-viewer.js, three external).
 
-import { VIEWER_API, ViewerError, type ActionAdapter, type CameraState, type HouseViewer, type HTMLElementLike,
-  type ModelSource, type MountOptions, type ProfileInfo, type SavedView, type SeasonInfo, type SeasonSpec, type StateSource, type TwinLayer, type ViewerEvents, type ViewerStyle, type ViewerModule, type Waypoint } from './contract.ts';
+import { VIEWER_API, ViewerError, type ActionAdapter, type CameraState, type HouseViewer, type HTMLElementLike, type LensChoice,
+  type ModelSource, type MountOptions, type ProfileInfo, type SavedView, type SeasonInfo, type SeasonSpec, type StateSource, type TwinLayer, type ViewCamera, type ViewerEvents, type ViewerStyle, type ViewerModule, type WallChoice, type Waypoint } from './contract.ts';
 import { fromOrbit, pathAt, tweenCamera, toOrbit, transitionMs } from './view-tween.ts';
 import { HouseCore, internals } from './core.ts';
 import { loadPair } from './model-load.ts';
@@ -13,12 +13,12 @@ import { BareHost } from './host.ts';
 import { CORE_NAMES, HOST_NAMES } from './host-names.ts';
 import { layerList } from './layers.ts';
 import { styleName } from './styles.ts';
-import { PROFILES } from './profiles.ts';
+import { CAMERA, PROFILES } from './profiles.ts';
 import * as season from './season.ts';
 import { addWords, languageFromHass, setLanguage } from './i18n.ts';
 
 export const apiVersion = VIEWER_API;
-export const version = '1.15.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406); 1.9: rendering profiles (#272); 1.10: simulated seasons (#326); 1.11: window coverings (#479); 1.12: a building at an angle, floors[k].frame (#603); 1.13: the problems layer (#395); 1.14: reload() and why a load failed (#663, #664); 1.15: neighbours as fading massing, setNeighbours() (#691)
+export const version = '1.16.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406); 1.9: rendering profiles (#272); 1.10: simulated seasons (#326); 1.11: window coverings (#479); 1.12: a building at an angle, floors[k].frame (#603); 1.13: the problems layer (#395); 1.14: reload() and why a load failed (#663, #664); 1.15: neighbours as fading massing, setNeighbours() (#691); 1.16: the walls and the lens as the host asks, setWalls() and setLens() (#831, #832)
 
 /** The user's reduced-motion setting: views then jump instead of moving. */
 function reducedMotion(): boolean {
@@ -67,6 +67,7 @@ class Viewer implements HouseViewer {
     const camera = shown ? old._getCam() : this.opts.camera;
     const layers = shown ? old.layers() : this.opts.layers;
     const style = old.style(), dry = old.getDryRun(), neighbours = old._showNeighbours;
+    const walls = { whole: old._fullWalls, lower: old._smartWalls, gables: old._gables }, lens = { ...old._lens }, viewLens = old._viewLens;
     const S = old._seasonSim, season = S ? { season: S.season, date: S.date, badge: S.badge } : old._seasonWant ?? null;
     if (S) old.setSeason(null);                   // (puts the config back that the simulation changed)
     const states = old._stateSrc, actions = old._actions, events = old._events;
@@ -84,6 +85,9 @@ class Viewer implements HouseViewer {
     core._setStates(states);
     if (style !== 'material') core._style = style;
     core._showNeighbours = neighbours;
+    core._takeWalls(walls);
+    core._takeLens(lens);
+    core._viewLens = viewLens;
     if (season) core.setSeason(season);
     core._start().catch((err: unknown) => core._fail('internal', err));
     return core._readyP;
@@ -106,6 +110,10 @@ class Viewer implements HouseViewer {
   setLayers(layers: readonly TwinLayer[]): void { this.live(); this.core.setLayers(layers); }
   setNeighbours(on: boolean): void { this.live(); this.core._setNeighbours(on); }
   getNeighbours(): { on: boolean; available: boolean } { this.live(); return { on: this.core._showNeighbours !== false, available: !!this.core._neighbours }; }
+  setWalls(walls: WallChoice): void { this.live(); this.core._setWalls(walls); }
+  getWalls(): Required<WallChoice> { this.live(); return { whole: this.core._fullWalls, lower: this.core._smartWalls, gables: this.core._gables }; }
+  setLens(lens: LensChoice): void { this.live(); this.core._setLens(lens); }
+  getLens(): LensChoice { this.live(); return { ...this.core._lens }; }
   getLayers(): TwinLayer[] { this.live(); return this.core.layers(); }
   setStyle(style: ViewerStyle, opts: { reducedMotion?: boolean } = {}): void {
     this.live();
@@ -118,29 +126,44 @@ class Viewer implements HouseViewer {
   getSeason(): SeasonInfo | null { this.live(); return this.core.getSeason(); }
   getView(): SavedView {
     this.live();
-    const c = this.core, cam = c._getCam();
-    return { id: 'current', camera: fromOrbit(cam), floor: cam.floor, cutaway: !c._fullWalls, layers: c.layers() };
+    const c = this.core, cam = c._getCam(), fov = c._viewLens ?? c._lens.orbit;
+    return { id: 'current', camera: { ...fromOrbit(cam), ...(fov && { fov }) }, floor: cam.floor, cutaway: !c._fullWalls, layers: c.layers() };
   }
   setView(view: SavedView, opts: { transition?: number; reducedMotion?: boolean } = {}): Promise<void> {
     this.live();
     this.stopPath();
     const from = this.getView().camera;           // before the floor switch moves the camera to its own default
     this.applyDiscrete(view);
+    const to = this.sameLens(from, view.camera);
     const ms = transitionMs(opts.transition, opts.reducedMotion ?? reducedMotion());
-    if (!ms) { this.core._setCam(toOrbit(view.camera), false); return Promise.resolve(); }
-    return this.run(ms, (p) => this.core._setCam(toOrbit(tweenCamera(from, view.camera, p)), false));
+    if (!ms) { this.place(view.camera); return Promise.resolve(); }
+    return this.run(ms, (p) => this.place(p >= 1 ? view.camera : tweenCamera(from, to, p)));
+  }
+  /** The camera where a saved view has it, with its lens. */
+  private place(c: ViewCamera): void { this.core._setViewLens(c.fov); this.core._setCam(toOrbit(c), false); }
+  /** Both ends of a move with a lens to ease between, when either has one of its own. */
+  private sameLens(from: ViewCamera, to: ViewCamera): ViewCamera {
+    const own = this.core._lens.orbit ?? CAMERA.fov;
+    if (from.fov === undefined && to.fov === undefined) return to;
+    from.fov ??= own;
+    return { ...to, fov: to.fov ?? own };
   }
   playPath(way: readonly Waypoint[], opts: { reducedMotion?: boolean } = {}): Promise<void> {
     this.live();
     this.stopPath();
     if (!way.length) return Promise.resolve();
+    // a lens of its own in one view: every view has one, to ease between
+    if (way.some((w) => w.view.camera.fov !== undefined)) {
+      const own = this.core._lens.orbit ?? CAMERA.fov;
+      way = way.map((w) => ({ ...w, view: { ...w.view, camera: { ...w.view.camera, fov: w.view.camera.fov ?? own } } }));
+    }
     const end = way[way.length - 1].at, last = way[way.length - 1].view;
-    if (opts.reducedMotion ?? reducedMotion()) { this.applyDiscrete(last); this.core._setCam(toOrbit(last.camera), false); return Promise.resolve(); }
+    if (opts.reducedMotion ?? reducedMotion()) { this.applyDiscrete(last); this.place(last.camera); return Promise.resolve(); }
     let at = '';
     return this.run(end * 1000, (p) => {
       const s = pathAt(way, p * end);
       if (s.view !== at) { at = s.view!; this.applyDiscrete({ id: s.view!, camera: s.camera, floor: s.floor, cutaway: s.cutaway, layers: s.layers as TwinLayer[] | undefined }); }
-      this.core._setCam(toOrbit(s.camera), false);
+      this.place(s.camera);
     });
   }
   stopPath(): void { if (this.anim) { const a = this.anim; this.anim = null; a.stop(); } }

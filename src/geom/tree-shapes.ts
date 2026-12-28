@@ -102,7 +102,7 @@ function spruce(b: B, g: Grower, rnd: PyRandom, r: number, h: number, m: Materia
     const t = i / n, zb = z0 + (h - z0) * t;
     const rb = (r * Math.pow(1 - t, 0.92) * rnd.uniform(0.86, 1.06)) + 0.12;
     const top = i === n - 1 ? h : zb + span * rnd.uniform(1.6, 1.9);
-    const apex: V3 = [0, 0, top], turn = rnd.uniform(0, TAU), slope = rb / (top - zb);
+    const apex: V3 = [0, 0, top], turn = rnd.uniform(0, TAU), slope = rb / (top - zb || 1);
     const rim: V3[] = [], rimN: V3[] = [];
     for (let s = 0; s < seg; s++) {
       const a = turn + (s / seg) * TAU, rr = rb * rnd.uniform(0.76, 1.1);
@@ -147,7 +147,7 @@ function birch(b: B, g: Grower, rnd: PyRandom, r: number, trunk: number, own: st
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU + rnd.uniform(-0.4, 0.4), f = i < 2 ? rnd.uniform(0, 0.3) : rnd.uniform(0.45, 0.85);
     const z = mid + rnd.uniform(-0.75, 0.85) * r * (i < 2 ? 0.6 : 1);
-    const taper = 1 - Math.abs(z - mid) / (r * 1.6);
+    const taper = 1 - Math.abs(z - mid) / (r * 1.6 || 1);      // no crown (r: 0): no place to divide by
     const c: V3 = [bx * 0.6 + Math.cos(a) * f * r * 0.8 * taper, by * 0.6 + Math.sin(a) * f * r * 0.8 * taper, z];
     if (i % 3 === 0 && f > 0.4) g.stem([bx * 0.6, by * 0.6, z - r * 0.35], c, rt * 0.3, rt * 0.12, bark, 4);
     g.clump(c, r * rnd.uniform(0.3, 0.42), i % 2 ? light : leaves, rnd, 0.28, 1.1, 1 + (i < 3 ? 1 : 0));

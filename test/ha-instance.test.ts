@@ -185,7 +185,7 @@ describe('on the command line', () => {
     forget();
     edit('name: Cook room', 'name: Kitchen');
     expect((await draftPush(house)).done).toBe('saved');
-    expect(Object.keys(sync()).sort()).toEqual(['at', 'hash', 'revision', 'url']);
+    expect(Object.keys(sync()).sort()).toEqual(['at', 'hash', 'revision', 'sent', 'url']);
   });
 
   test('publish: plan says it, apply and rollback stop before anything is sent', async () => {

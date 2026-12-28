@@ -93,6 +93,21 @@ try {
   assert.deepEqual([(await camera(page)).floor, (await camera(page)).whole], [1, true]);
   assert.equal(await steps(page), before);
 
+  // A view keeps the lens it was saved with (#832), and showing it leaves the person's own lens as it is.
+  const lens = () => page.evaluate(() => ({ now: Math.round((window as any).studio.vp.persp.fov), own: JSON.parse(localStorage.getItem('home-studio:lens') ?? '{}').orbit }));
+  const setLens = async (deg: number) => { await openShow(page); await page.locator('#lens').evaluate((el: HTMLInputElement, v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, deg); };
+  await setLens(50);
+  assert.deepEqual(await lens(), { now: 50, own: 50 });
+  await openPanel(page);
+  await page.click('#vw-show-view-1');
+  await same(page, first, 'recall view 1 from another lens');
+  assert.deepEqual(await lens(), { now: 25, own: 50 }, "the view's lens, not kept");
+  await page.click('#frame');
+  assert.deepEqual(await lens(), { now: 50, own: 50 }, 'Fit goes back to the own lens');
+  await setLens(25);
+  await openPanel(page);
+  await page.click('#vw-show-upstairs');
+
   // Rename, reorder, update, delete, undo.
   await page.click('#vw-more-view-1');
   await page.click('#vw-rename-view-1');

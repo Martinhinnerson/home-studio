@@ -1,6 +1,6 @@
 // #812: the mark, the rows and the buttons of the Home Assistant part, for each state. Made-up house and times.
 import { expect, test } from 'bun:test';
-import { actsOf, beforePublish, differsWords, filesNote, leftWords, markWords, namedText, otherWords, refusedWords, rows, verdict, whenWords } from '../src/app/ha-part-words.ts';
+import { actsOf, afterSaveWords, beforePublish, differsWords, filesNote, leftWords, markWords, namedText, otherWords, refusedWords, rows, verdict, whenWords } from '../src/app/ha-part-words.ts';
 import type { HaPartStatus } from '../src/app/house-ha-api.ts';
 import { HA_STATES } from '../src/core/ha-status.ts';
 
@@ -36,6 +36,16 @@ test('the buttons of each state, with publishing never the main one', () => {
   expect(acts({ state: 'not-reachable', draft: null })).toEqual({ acts: [], main: null });
   for (const state of HA_STATES) for (const draft of [apart, { ...apart, sameAsComputer: true }, { ...apart, source: 'none' }]) for (const canCombine of [true, false]) expect(acts({ state, draft, canCombine }).main).not.toBe('publish');
   expect(beforePublish(status({ state: 'ha-newer', draft: apart }))).toBe('fetch');
+});
+test('sent after each Save (#816): the mark says when it waits for a person, and why it does', () => {
+  const s = (o: Record<string, any>) => status({ draft: apart, ...o });
+  expect(markWords(s({ state: 'computer-newer', waits: 'confirmed' }))).toEqual({ text: 'needs a look', tone: 'act' });
+  expect(markWords(status({ waits: 'first' }))).toEqual({ text: 'in step', tone: 'ok' });
+  expect(afterSaveWords(s({ state: 'computer-newer' }))).toMatch(/half a minute/);
+  expect(afterSaveWords(status({ waits: 'first' }))).toMatch(/yourself the first time/);
+  for (const state of ['ha-newer', 'both-changed', 'other-instance']) expect(afterSaveWords(s({ state }))).toMatch(/before you have settled/);
+  expect(afterSaveWords(s({ state: 'not-reachable' }))).toMatch(/next Save/);
+  expect(new Set(['first', 'there', 'confirmed', 'files', 'unread'].map((waits) => afterSaveWords(s({ state: 'computer-newer', waits })))).size).toBe(5);
 });
 test('another Home Assistant (#817): never said to be another when it is not known, and no button is the main one', () => {
   const was = { host: 'a:8123', name: 'Home' }, now = { host: 'b:8123' }, other = { match: 'other', was, now }, unknown = { match: 'unknown', was, now };

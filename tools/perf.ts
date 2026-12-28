@@ -217,6 +217,7 @@ try {
     const first = await page.evaluate(() => { const b = (window as any).studio.ed.lastBuild; return { build: b.ms, show: b.show }; });
     rows.push({ view, action: 'open the house', sync: 0, done: opened, longest: 0, stages: { build: first.build, show: first.show }, counts: {} });
     if (openOnly) { await context.close(); continue; }
+    await page.waitForTimeout(2000);      // the first edit is made by a person, a moment after the house is there
     const measure = async (action: string, act: string, until?: string) => {
       if (only && !only.some((o) => action.includes(o))) return;
       let best: Row | null = null;

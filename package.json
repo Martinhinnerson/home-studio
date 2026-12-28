@@ -142,6 +142,7 @@
     "test:versions": "bun test/browser/versions.ts",
     "test:server-save": "bun test/browser/server-save.ts",
     "test:ha-part": "bun test/browser/ha-part.ts",
+    "test:ha-after-save": "bun test/browser/ha-after-save.ts",
     "test:version-plan": "bun test/browser/version-plan.ts",
     "test:archive": "bun test/browser/archive.ts",
     "test:archive-home": "bun test/browser/archive-home.ts",

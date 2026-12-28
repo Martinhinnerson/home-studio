@@ -8,7 +8,8 @@ import { h } from './panel.ts';
 import type { Editor } from './editor.ts';
 import type { RoomChange, RoomMerge, RoomSplit } from '../core/room-repair.ts';
 import { neighbourRooms } from '../core/room-repair.ts';
-import { applyMerge, applySplit, mergeLosses, mergeNeedsAsk, mergePlan, roomsByKey, type Loss } from './room-choices.ts';
+import type { HouseDocument } from './document.ts';
+import { applyMerge, applySplit, mergeLosses, mergeNeedsAsk, mergePlan, needsAsk, roomsByKey, type Loss } from './room-choices.ts';
 import { polyline } from './overlay.ts';
 import * as THREE from 'three';
 import { t } from './i18n.ts';
@@ -91,19 +92,26 @@ interface Way { amend: boolean; done(said: string): void; left(): void }
 
 /** Makes the split; the words about it, or null when it was refused (the editor says why). */
 export function doSplit(ed: Editor, plan: RoomChange, split: RoomSplit, amend: boolean, pick: { keep?: number; names?: (string | null)[] } = {}): string | null {
-  let keys: string[] = [];
-  const name = split.name;
-  if (!ed.edit((d) => { keys = applySplit(d, plan, split, pick).split[0]!.keys; }, { amend })) return null;
-  const made = keys.filter((k) => k !== split.key).map((k) => roomName(ed, split.floor, k));
-  return t('{room} is split. New: {names}', { room: name, names: made.join(', ') });
+  let made = () => '';
+  return ed.edit((d) => { made = splitNow(ed, d, plan, split, pick); }, { amend }) ? made() : null;
+}
+/** The split itself, on the document being edited; gives the words about it, for when the edit is made. */
+function splitNow(ed: Editor, d: HouseDocument, plan: RoomChange, split: RoomSplit, pick: { keep?: number; names?: (string | null)[] } = {}): () => string {
+  const { keys } = applySplit(d, plan, split, pick).split[0]!;
+  return () => t('{room} is split. New: {names}', { room: split.name, names: keys.filter((k) => k !== split.key).map((k) => roomName(ed, split.floor, k)).join(', ') });
 }
 
 export function doMerge(ed: Editor, plan: RoomChange, merge: RoomMerge, amend: boolean, pick: { keep?: string; name?: string } = {}): string | null {
-  const keep = pick.keep ?? merge.keep;
-  const losses = mergeLosses(ed.doc!, merge, keep, pick.name);
+  const losses = mergeLosses(ed.doc!, merge, pick.keep ?? merge.keep, pick.name);
+  let into = () => '';
+  if (!ed.edit((d) => { into = mergeNow(ed, d, plan, merge, losses, pick); }, { amend })) return null;
+  return into();
+}
+/** The merge itself, on the document being edited; gives the words about it, for when the edit is made. */
+function mergeNow(ed: Editor, d: HouseDocument, plan: RoomChange, merge: RoomMerge, losses: Loss[], pick: { keep?: string; name?: string } = {}): () => string {
   const names = merge.keys.map((k) => roomName(ed, merge.floor, k));
-  if (!ed.edit((d) => { applyMerge(d, plan, merge, pick); }, { amend })) return null;
-  return `${t('{rooms} become one room: {into}', { rooms: names.join(' + '), into: roomName(ed, merge.floor, keep) })}${losses.length ? `. ${droppedText(losses)}` : ''}`;
+  applyMerge(d, plan, merge, pick);
+  return () => `${t('{rooms} become one room: {into}', { rooms: names.join(' + '), into: roomName(ed, merge.floor, pick.keep ?? merge.keep) })}${losses.length ? `. ${droppedText(losses)}` : ''}`;
 }
 
 /** A part's floor inside the walls (#712). */
@@ -163,26 +171,45 @@ export function askMerge(ed: Editor, plan: RoomChange, merge: RoomMerge, way: Wa
   focusLeave(el, way.left);
 }
 
-/** After a wall was drawn or deleted (its own undo step): the rooms follow into that step. Several deleted walls
- *  give one plan each, worked out when its turn comes, on the rooms as the answers before it left them. */
-export function roomsFollow(ed: Editor, plans: RoomChange | null | (() => RoomChange | null)[]): void {
-  closeRoomAsk();
-  const later = Array.isArray(plans) ? [...plans] : [() => plans];
-  type Item = { plan: RoomChange } & ({ split: RoomSplit } | { merge: RoomMerge });
-  const queue: Item[] = [], said: string[] = [], left = new Set<string>();
-  const tell = () => { if (said.length) ed.toast(said.splice(0).join(' · ')); };
-  const next = (): void => {
-    let item = queue.shift();
-    while (!item) {
-      const make = later.shift();
-      if (!make) return tell();
+type Plans = (() => RoomChange | null)[];
+type Item = { plan: RoomChange } & ({ split: RoomSplit } | { merge: RoomMerge });
+
+/** The room changes of several plans, one at a time. Each plan is worked out when its turn comes, on the rooms as
+ *  the answers before it left them. */
+class Following {
+  said: string[] = [];
+  private queue: Item[] = [];
+  private later: Plans;
+  constructor(plans: Plans) { this.later = [...plans]; }
+  next(): Item | null {
+    while (!this.queue.length) {
+      const make = this.later.shift();
+      if (!make) return null;
       const plan = make();
       if (!plan) continue;
       const apart = t('The rooms make no single outline, so they stay apart.');
-      if (plan.notes.some((n) => n.endsWith('they stay apart')) && !said.includes(apart)) said.push(apart);
-      queue.push(...plan.split.map((split) => ({ plan, split })), ...plan.merge.map((merge) => ({ plan, merge })));
-      item = queue.shift();
+      if (plan.notes.some((n) => n.endsWith('they stay apart')) && !this.said.includes(apart)) this.said.push(apart);
+      this.queue.push(...plan.split.map((split) => ({ plan, split })), ...plan.merge.map((merge) => ({ plan, merge })));
     }
+    return this.queue.shift()!;
+  }
+  /** `item` comes next again. */
+  back(item: Item): void { this.queue.unshift(item); }
+}
+
+/** After a wall was drawn or deleted (its own undo step): the rooms follow into that step. Several deleted walls
+ *  give one plan each. */
+export function roomsFollow(ed: Editor, plans: RoomChange | null | Plans): void {
+  goOn(ed, new Following(Array.isArray(plans) ? plans : [() => plans]));
+}
+
+function goOn(ed: Editor, items: Following): void {
+  closeRoomAsk();
+  const { said } = items, left = new Set<string>();
+  const tell = () => { if (said.length) ed.toast(said.splice(0).join(' · ')); };
+  const next = (): void => {
+    const item = items.next();
+    if (!item) return tell();
     const { plan } = item, way: Way = { amend: true, done: (s) => { said.push(s); next(); }, left: next };
     if ('split' in item) {
       if (item.split.ambiguous) { tell(); return askSplit(ed, plan, item.split, way); }
@@ -198,6 +225,36 @@ export function roomsFollow(ed: Editor, plans: RoomChange | null | (() => RoomCh
     next();
   };
   next();
+}
+
+/** Delete walls (`change`) and let the rooms follow, in one edit with one check of the file (#834): what they do by
+ *  themselves is made with the change, up to the first thing that has to be asked. `made` runs when the change is made,
+ *  before the words about the rooms and any question. Where the rooms' part is refused (a locked room), the change is
+ *  made without it and the rooms are tried after it, which says why. */
+export function deleteWithRooms(ed: Editor, change: (d: HouseDocument) => void, plans: Plans, made: () => void): boolean {
+  let items = new Following(plans);
+  const words: (() => string)[] = [];
+  let followed = false;
+  const follow = (d: HouseDocument) => {
+    for (let item = items.next(); item; item = items.next()) {
+      followed = true;
+      if ('split' in item) {
+        if (item.split.ambiguous) return items.back(item);
+        words.push(splitNow(ed, d, item.plan, item.split));
+      } else {
+        const losses = mergeLosses(d, item.merge);
+        if (needsAsk(item.merge, losses)) return items.back(item);
+        words.push(mergeNow(ed, d, item.plan, item.merge, losses));
+      }
+    }
+  };
+  if (!ed.edit(change, { then: follow })) {
+    if (!followed || !ed.edit(change)) return false;
+    items = new Following(plans);
+  } else items.said.push(...words.map((w) => w()));
+  made();
+  goOn(ed, items);
+  return true;
 }
 
 /** The room action "Merge with…": pick a neighbouring room, then confirm what is kept. One undo step. */

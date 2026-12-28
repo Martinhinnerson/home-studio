@@ -119,6 +119,19 @@ try {
     assert(!(await page.isVisible('.walk-stick')), 'no pad without touch');
     await shot(page, 'walk-living-1440');
 
+    // the walk's own lens (#832): only the angle, the eyes stay where they are
+    const eyes = () => page.evaluate(() => { const c = (window as any).studio.render.viewer.core._camera; return [...c.position.toArray().map((n: number) => +n.toFixed(2)), Math.round(c.fov)]; });
+    await frames(page, 10);
+    const seen = await eyes();
+    assert.equal(seen[3], 72);
+    await page.locator('.walk-bar #lens').evaluate((el: HTMLInputElement) => { el.value = '95'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await frames(page, 10);
+    assert.deepEqual(await eyes(), [...seen.slice(0, 3), 95], 'a wider lens from the same spot');
+    await shot(page, 'walk-wide-1440');
+    await page.click('.walk-bar #lens-normal');
+    await frames(page);
+    assert.deepEqual(await eyes(), seen);
+
     // the keys walk, W and the up arrow alike
     await stand(page, 5.2, 6.0, 90);
     await hold(page, 'ArrowUp', 'x > 5.6');

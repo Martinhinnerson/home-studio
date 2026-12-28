@@ -27,8 +27,11 @@ export const CUT_ROLES = new Set([...WALL_ROLES, 'window', 'door', 'trim']);    
 
 /** Whether a part of the outside (façade, roofs) stands round a floor view with whole walls: the façade and
  *  its windows, not the roofs, nor a dormer's walls and window, which sit in the roof and stood in the rooms
- *  as dark fins once the roof round them was gone (#680). */
-export const showsWithFloor = (o) => ['window', 'facade'].includes(roleOf(o)) && !(o.userData && o.userData.dormer);
+ *  as dark fins once the roof round them was gone (#680).
+ *  gables false (#831): nothing of a roof at all, nor its gable walls (the triangles over the walls) and its windows. */
+export const showsWithFloor = (o, gables = true) => ['window', 'facade'].includes(roleOf(o)) && !(o.userData && o.userData.dormer) && (gables || !ofRoof(o));
+/** Part of a roof: it says which roof of the house file it is (extras src); a model without that, by its name. */
+export const ofRoof = (o) => /^(site|roof)\.roofs\[/.test(o.userData.src || '') || /^(Facade|Fasad)[ _]?(gable|gavel)/.test(o.name || '');
 
 /** Whether the model's names say the roles: only where none of its objects carries one. Set as a model is read. */
 export function setNamesSayRole(v) { namesSayRole = v; }

@@ -21,7 +21,7 @@ import { keyText, toggleHelp } from './shortcuts.ts';
 import { bringInHeights } from './heights-import.ts';
 import { hasTerrain, suggestRetaining } from './tool-retaining.ts';
 import { away, goAndRun, interrupts, type Needs } from './command-go.ts';
-import { rowReason } from './show-list.ts';
+import { openShow, rowReason } from './show-list.ts';
 import { splitOpen } from './split-view.ts';
 import type { ShowRow } from './show-rows.ts';
 import { panelCommands, reveal } from './command-panels.ts';
@@ -117,6 +117,7 @@ export const WORDS: Record<string, string> = {
   'camera-back': 'camera back|previous view|undo view|kamera bakåt|föregående vy',
   'camera-forward': 'camera forward|next view|kamera framåt|nästa vy',
   'saved-views': 'saved views|camera|sparade vyer|kamera|sparade kameror',
+  lens: 'lens|fov|field of view|angle of view|wide angle|zoom lens|camera angle|perspective|objektiv|bildvinkel|vidvinkel|synfält|brännvidd|kameravinkel',
   whole: 'whole walls|full height walls|hela väggar',
   xray: 'x-ray|xray|see through walls|röntgen|se genom väggar|genomsiktligt',
   'auto-half-walls': 'auto half walls|cutaway|halva väggar|auto halvväggar',
@@ -393,6 +394,13 @@ export function commandList(deps: CommandDeps): Command[] {
     add(id, t('View'), t('Show or hide: {name}', { name: label }), (went) => { if (!(on && went && b.getAttribute('aria-pressed') === 'true')) b.click(); }, {
       key: shortcut ? key(shortcut) : '', words: label, needs: where, reason: noHouse || (row ? rowReason(row) : ''),
     });
+  }
+  // the lens (#832): the slider in Show, and back to normal
+  const lens = one<HTMLInputElement>('#lens'), normalLens = one<HTMLButtonElement>('#lens-normal');
+  if (lens && normalLens) {
+    const where: Needs = splitOpen() ? {} : { view: 'floor' };
+    add('lens', t('View'), t('Lens: how wide the camera sees'), () => { openShow(); lens.focus(); }, { needs: where, reason: noHouse });
+    if (!normalLens.hidden) add('lens-normal', t('View'), t('Normal lens'), () => normalLens.click(), { needs: where, reason: noHouse });
   }
   // Around it in Show (#743): the same controls, so a map service's note comes first as from the list
   const aroundNeeds: Needs = vp.mode === 'plan' && !vp.site ? { view: 'floor' } : {};

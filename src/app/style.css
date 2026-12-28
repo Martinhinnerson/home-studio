@@ -916,24 +916,32 @@ details.adv .path { font-size: 12px; }
   padding: 6px 14px 10px; background: var(--surface); color: var(--fg); border-radius: 14px; box-shadow: 0 8px 30px #1c2a2230; font-size: 13px; text-align: left; }
 .display-list h5 { margin: 10px 0 2px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
 .display-list section[hidden] { display: none; }
-.display-list .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 26px; }
-.display-list .row > :is(button, label) { flex: 1 1 0; min-width: 130px; display: flex; align-items: center; gap: 8px; padding: 3px 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.display-list .row > button .txt { flex: 1; }
-.display-list .row > button:hover:not(:disabled) .txt, .display-list .row > label:hover:not(:has(:disabled)) { text-decoration: underline; text-underline-offset: 3px; }
-.display-list .row > button > kbd[data-key] { border: 0; background: none; padding: 0; color: var(--muted); font: inherit; font-size: 12px; }
-.display-list .row select { font: inherit; font-size: 12px; min-width: 0; max-width: 48%; padding: 2px 4px; }
-.display-list .row.off > :is(button, label) { color: var(--muted); cursor: default; opacity: 1; }
-.display-list .row.off > select { display: none; }
-.display-list .row.off > button > kbd[data-key] { display: none; }
-.display-list .why { margin-left: auto; color: var(--muted); font-size: 12px; text-align: right; }
-.display-list button.link { border: 0; background: none; padding: 2px 0; font: inherit; color: var(--link); cursor: pointer; }
-.display-list button.link:hover { text-decoration: underline; }
+:is(.display-list, .show-rows) .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 26px; }
+:is(.display-list, .show-rows) .row > :is(button, label) { flex: 1 1 0; min-width: 130px; display: flex; align-items: center; gap: 8px; padding: 3px 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+:is(.display-list, .show-rows) .row > button .txt { flex: 1; }
+:is(.display-list, .show-rows) .row > button:hover:not(:disabled) .txt, :is(.display-list, .show-rows) .row > label:hover:not(:has(:disabled)) { text-decoration: underline; text-underline-offset: 3px; }
+:is(.display-list, .show-rows) .row > button > kbd[data-key] { border: 0; background: none; padding: 0; color: var(--muted); font: inherit; font-size: 12px; }
+:is(.display-list, .show-rows) .row select { font: inherit; font-size: 12px; min-width: 0; max-width: 48%; padding: 2px 4px; }
+:is(.display-list, .show-rows) .row.off > :is(button, label) { color: var(--muted); cursor: default; opacity: 1; }
+:is(.display-list, .show-rows) .row.off > select { display: none; }
+:is(.display-list, .show-rows) .row.off > button > kbd[data-key] { display: none; }
+:is(.display-list, .show-rows) .why { margin-left: auto; color: var(--muted); font-size: 12px; text-align: right; }
+:is(.display-list, .show-rows) button.link { border: 0; background: none; padding: 2px 0; font: inherit; color: var(--link); cursor: pointer; }
+:is(.display-list, .show-rows) button.link:hover { text-decoration: underline; }
+/* the lens (#832) */
+:is(.display-list, .show-rows) .row > label:has(#lens) { cursor: default; flex: 1 1 100%; }
+:is(.display-list, .show-rows) .row > label:has(#lens):hover { text-decoration: none; }
+#lens { flex: 1; width: auto; min-width: 60px; accent-color: var(--btn-on); }
+#lens-says { flex: none; min-width: 82px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+:is(.display-list, .show-rows) .row > #lens-normal { flex: none; min-width: 0; margin-left: auto; padding: 2px 0; color: var(--link); }
+.row:not(.off) > #lens-normal[hidden], .row.off > #lens-normal { display: none; }
+.render-view { margin: 8px 0 4px; font-size: 13px; }
 .display-list p.muted { margin: 10px 0 0; font-size: 12px; }
 /* one box for a pressed button and for a tick box */
-.display-list .box, .display-list input[type=checkbox] { flex: none; appearance: none; width: 15px; height: 15px; margin: 0; box-sizing: border-box; border: 1px solid var(--muted); border-radius: 4px; background: var(--surface) center / 11px no-repeat; }
-.display-list [aria-pressed=true] > .box, .display-list input[type=checkbox]:checked { border-color: var(--btn-on); background-color: var(--btn-on);
+:is(.display-list, .show-rows) .box, :is(.display-list, .show-rows) input[type=checkbox] { flex: none; appearance: none; width: 15px; height: 15px; margin: 0; box-sizing: border-box; border: 1px solid var(--muted); border-radius: 4px; background: var(--surface) center / 11px no-repeat; }
+:is(.display-list, .show-rows) [aria-pressed=true] > .box, :is(.display-list, .show-rows) input[type=checkbox]:checked { border-color: var(--btn-on); background-color: var(--btn-on);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.5l2.3 2.3 4.7-5.3'/%3E%3C/svg%3E"); }
-.display-list .row.off :is(.box, input) { opacity: .5; }
+:is(.display-list, .show-rows) .row.off :is(.box, input) { opacity: .5; }
 .no-house .display-list, .rendering .display-list, .filming .display-list { display: none; }
 #xray { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }   /* held down (#337) */
 .grid-label { color: var(--muted); font-size: 12px; }
@@ -957,9 +965,9 @@ details.adv .path { font-size: 12px; }
 #show-foot #camera-steps { padding: 0; box-shadow: none; background: none; }
 #show-foot button:disabled { opacity: .5; }
 @media (pointer: coarse) {
-  .display-list .row > button > kbd[data-key] { display: none; }
-  .display-list .row, .display-list .row > :is(button, label), #plan-layers summary, .show-menu label, .display-list .row select, .display-list button.link { min-height: 44px; }
-  .display-list button.link { min-width: 44px; }
+  :is(.display-list, .show-rows) .row > button > kbd[data-key] { display: none; }
+  :is(.display-list, .show-rows) .row, :is(.display-list, .show-rows) .row > :is(button, label), #plan-layers summary, .show-menu label, :is(.display-list, .show-rows) .row select, :is(.display-list, .show-rows) button.link { min-height: 44px; }
+  :is(.display-list, .show-rows) button.link { min-width: 44px; }
 }
 @media (max-width: 520px) {
   #display-options { right: 8px; width: 54px; padding: 2px; }

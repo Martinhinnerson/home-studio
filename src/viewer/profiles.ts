@@ -135,6 +135,22 @@ export function cameraFov(aspect: number): number {
   return Math.min(CAMERA.maxFov, Math.max(CAMERA.fov, (2 * Math.atan(0.31 / a) * 180) / Math.PI));
 }
 
+/** The lens a person may choose (#832), degrees; `walk` is the normal one at eye height, CAMERA.fov the one round the house. */
+export const LENS = { min: 10, max: 100, walk: 72 } as const;
+const half = (deg: number) => Math.tan((deg * Math.PI) / 360);
+
+/** The camera's angle with a lens, given as its angle on a landscape screen: a narrow canvas widens it as it does the normal one. */
+export function lensFov(aspect: number, lens?: number | null): number {
+  const base = cameraFov(aspect);
+  if (!lens || lens === CAMERA.fov) return base;
+  return Math.min(LENS.max, Math.max(LENS.min, (2 * Math.atan(half(base) * half(lens) / half(CAMERA.fov)) * 180) / Math.PI));
+}
+/** How many times as far away the camera stands with a lens as with the normal one, for the same size of what it looks at. */
+export function lensDistance(aspect: number, lens?: number | null): number {
+  const base = cameraFov(aspect), fov = lensFov(aspect, lens);
+  return fov === base ? 1 : half(base) / half(fov);
+}
+
 export interface OrbitSpec { target: [number, number, number]; distance: number; azimuth: number; polar: number }
 
 /** The camera position (house metres) for an orbit spec. */

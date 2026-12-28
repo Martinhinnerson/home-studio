@@ -2,7 +2,7 @@
 // and goes back there. Nothing is noted while a tour plays, in Render or while a room is isolated: those have
 // their own way back.
 import { shortcutFor } from './shortcuts.ts';
-import { CameraHistory, type Viewpoint } from './camera-history.ts';
+import { CameraHistory, underLens, type Viewpoint } from './camera-history.ts';
 import type { Editor } from './editor.ts';
 import { cameraNow, moveCamera } from './views-camera.ts';
 
@@ -21,7 +21,7 @@ export function mountCameraBack(ed: Editor, back: HTMLButtonElement, forward: HT
 
   const paused = () => !ed.house || !!vp.filming || host.rendering() || !!ed.states.room;
   const level = () => (vp.site ? 'site' : vp.roof ? `roof:${vp.roofBuilding ?? ''}` : vp.floors[vp.floor]?.id ?? '');
-  const now = (): Viewpoint => ({ mode: vp.mode, level: level(), camera: cameraNow(vp) });
+  const now = (): Viewpoint => ({ mode: vp.mode, level: level(), camera: cameraNow(vp), lens: vp.lens });
   const buttons = () => {
     back.hidden = paused() || !history.back;
     forward.hidden = paused() || !history.forward;
@@ -78,7 +78,7 @@ export function mountCameraBack(ed: Editor, back: HTMLButtonElement, forward: HT
     if (level() !== to.level) host.goTo(to.level);
     const switched = vp.mode !== to.mode;
     if (switched) { host.setView(to.mode); vp.stopGlide(); }
-    moveCamera(vp, to.camera, switched ? null : cameraNow(vp));
+    moveCamera(vp, underLens(to, vp.lens).camera, switched ? null : cameraNow(vp));
     vp.requestRender();
     arm();
   };

@@ -138,7 +138,8 @@ export interface CameraState {
 export interface ViewCamera {
   position: [number, number, number];
   target: [number, number, number];
-  /** Vertical field of view, degrees; absent: the viewer's own. */
+  /** Vertical field of view on a landscape screen, degrees; absent: the viewer's own. Shown since 1.16 (#832), until
+   *  another view, floor or lens is chosen; a narrow screen widens it as it widens the normal one. */
   fov?: number;
   /** Orthographic (plan) view: the visible height in metres; absent: perspective. Stored and interpolated, not applied by 1.5. */
   ortho?: number;
@@ -236,8 +237,30 @@ export interface SeasonInfo {
   sun: { elevation: number; azimuth: number }; lightsOn: boolean; grown: number;
 }
 
+/** How the walls of a floor view stand (1.16, #831). Whole at the whole house and at eye height whatever is chosen. */
+export interface WallChoice {
+  /** Full height (default), or cut off at 1.25 m. */
+  whole?: boolean;
+  /** Whole walls between the camera and what it looks at are lowered to the cut (default as features.cutaway). */
+  lower?: boolean;
+  /** Whole walls carry the roof's gable walls and windows, and things standing on the ceiling show (default, as the
+   *  card always did). false: they go with the roof, so a floor ends at the top of its walls, as in Home Studio's 3D view. */
+  gables?: boolean;
+}
+/** The camera's angle (1.16, #832), degrees up and down on a landscape screen, 10 to 100. */
+export interface LensChoice {
+  /** Looking at the house: null or absent is the normal lens, 25. The camera moves so that the house keeps its size. */
+  orbit?: number | null;
+  /** At eye height: null or absent is 72. */
+  walk?: number | null;
+}
+
 export interface MountOptions {
   model: ModelSource;
+  /** The walls at start (1.16); absent: whole, lowered in front of the camera, with the gables. */
+  walls?: WallChoice;
+  /** The lens at start (1.16); absent: the normal one. */
+  lens?: LensChoice;
   /** An element of the host's own for the problems layer's box (1.13), for a host whose view has no free corner (Studio's
    *  Render puts it in its panel). Absent: the box lies over the view, bottom left. The marks stay on the view. */
   problemsBox?: HTMLElementLike;
@@ -306,6 +329,14 @@ export interface HouseViewer {
   setNeighbours?(on: boolean): void;
   /** Whether the neighbours are switched on, and whether the twin has any to show. (1.15) */
   getNeighbours?(): { on: boolean; available: boolean };
+  /** Change how the walls stand; what is left out stays. Not remembered by the viewer: that is the host's. (1.16, #831) */
+  setWalls?(walls: WallChoice): void;
+  /** The walls now. (1.16) */
+  getWalls?(): Required<WallChoice>;
+  /** Change the lens; what is left out stays, null is the normal one. Not remembered by the viewer. (1.16, #832) */
+  setLens?(lens: LensChoice): void;
+  /** The lens chosen: only what differs from the normal one. (1.16) */
+  getLens?(): LensChoice;
   /** Camera, floor, cutaway and layers now, as a saved view (id 'current'). (1.5) */
   getView?(): SavedView;
   /** Show a saved view. transition (ms, default 0) eases the camera there; 0, or the user's reduced-motion setting,

@@ -14,8 +14,7 @@ import { buildRoofs } from './geom/roof.ts';
 import { bindOverheadDoors } from './geom/overhead-door.ts';
 import { buildThingKept, type ThingContext } from './geom/furniture.ts';
 import type { BuildKeep } from './geom/keep.ts';
-import { buildFloorKept } from './geom/kept-parts.ts';
-import { buildLamp } from './geom/lamps.ts';
+import { buildFloorKept, buildLampKept, buildRoofsKept } from './geom/kept-parts.ts';
 import { buildElectrical } from './geom/electrical.ts';
 import { buildId, floorRoots, makeBuilding, makeTwin } from './export/twin.ts';
 import { writeGlb } from './export/glb.ts';
@@ -135,7 +134,7 @@ async function buildNow(house: House, opts: BuildOptions): Promise<BuildResult> 
       if (r.exterior) fb.exterior.push(...r.exterior);
     }
     for (const lp of fs.lamps) {
-      const r = buildLamp(lp, ctx);
+      const r = buildLampKept(lp, ctx, opts.keep);
       fb.objects.push(...r.nodes);
       if (r.exterior) fb.exterior.push(...r.exterior);
       fb.twin.lamps.push(...r.twinLamps);
@@ -175,7 +174,7 @@ async function buildNow(house: House, opts: BuildOptions): Promise<BuildResult> 
     (held ?? base).objects.push(...r.nodes);
     if (r.exterior) base.exterior.push(...r.exterior);
   }
-  const roofs = buildRoofs(house, floors, mats);
+  const roofs = buildRoofsKept(house, floors, mats, opts.keep);
   base.exterior.push(...roofs.nodes);
   const out = buildOutbuild(house, mats, floors);    // canopy posts and ramps (#122)
   base.exterior.push(...out.exterior);

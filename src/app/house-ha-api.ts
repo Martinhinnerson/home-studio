@@ -1,11 +1,13 @@
 // The Home Assistant part of the desktop editor, on the local server (#812; docs/ha-connection.md, "Keep a house in step").
 // It answers for the houses this server writes (house-save-api.ts), about the Home Assistant saved in the settings:
-//   POST /api/house-ha/status   {house, place, more?}                   → where the three copies stand; `more`: how many things differ
+//   POST /api/house-ha/status   {house, place, more?, auto?}            → where the three copies stand; `more`: how many things differ;
+//                                                                         `auto`: why a house that is newer here is not sent by itself
 //   POST /api/house-ha/preview  {house, place, base, what, ...choices}  → what `what` would do, with nothing done, and `shown`
 //   POST /api/house-ha/send     {house, place, base, shown, replace?, thisOne?}         the house here becomes the draft. Never publishes
 //   POST /api/house-ha/fetch    {house, place, base, shown, replace?, unlock?, files?, thisOne?}         the draft becomes the house here
 //   POST /api/house-ha/combine  {house, place, base, shown, mine?, theirs?, unlock?}   both into the house here
 //   POST /api/house-ha/publish  {house, place, base, shown, plan, thisOne?}             what the household sees. Only the plan of that hash
+//   POST /api/house-ha/after-save {house, place, base}                  → {done}: the house here becomes the draft if that needs no question (#816)
 // What keeps it safe. The checks, the token and the list of houses are house-save-api.ts's own (`asked`, `opened`). A field
 // that is not listed above is refused, so no request names a Home Assistant, an address or a file. `base` is the
 // fingerprint of the text the page holds: a page with another text than the file's gets nothing done. `shown` is the
@@ -20,7 +22,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parse } from 'yaml';
 import { DraftError, contextPathOf, draftPull, draftPush, look, noteInstance, readSync, syncPath, type Ctx, type DraftStatus } from '../cli/ha-draft.ts';
-import { fetchFile, mayNotWrite } from '../cli/ha-files.ts';
+import { compared, fetchFile, listToSend, mayNotWrite, upload } from '../cli/ha-files.ts';
 import { draftMerge } from '../cli/ha-merge.ts';
 import { haStatus, whyOf } from '../cli/ha-status.ts';
 import { makeDraft } from '../cli/publish.ts';
@@ -38,14 +40,16 @@ import { PublishError, applyPlan, makePlan, planNothing } from '../io/publish-fl
 import { HaTargetError, isHaTarget, parseTarget, type HaTarget } from '../io/publish-target.ts';
 import { autoSnapshot, createSnapshot, readObject } from '../io/snapshots.ts';
 import { changeList } from './change-list.ts';
-import { fingerprint, isLink, no, Refusal, reply, textOf, type House, type HouseSave } from './house-save-api.ts';
+import { fingerprint, isLink, no, Refusal, reply, textOf, turns, type House, type HouseSave } from './house-save-api.ts';
 
+// `/after-save` runs in the background, with nobody looking: `waits` decides, on what is read here and now, and it has no way to
+// say yes to anything. It never waits in the queue of the saves, and files go before the draft's own turn is taken.
 export const HA_PART = '/api/house-ha';
 const WHAT = ['differs', 'send', 'fetch', 'combine', 'publish'] as const;
 type What = (typeof WHAT)[number];
 const CHOICES: Record<What, readonly string[]> = { differs: [], send: ['replace', 'thisOne'], fetch: ['replace', 'unlock', 'files', 'thisOne'], combine: ['mine', 'theirs', 'unlock'], publish: ['thisOne'] };
 const FIELDS: Record<string, readonly string[]> = {
-  '/status': ['more'], '/preview': ['base', 'what', 'replace', 'unlock', 'mine', 'theirs'],
+  '/status': ['more', 'auto'], '/after-save': ['base'], '/preview': ['base', 'what', 'replace', 'unlock', 'mine', 'theirs'],
   '/send': ['base', 'shown', ...CHOICES.send], '/fetch': ['base', 'shown', ...CHOICES.fetch], '/combine': ['base', 'shown', ...CHOICES.combine], '/publish': ['base', 'shown', 'plan', ...CHOICES.publish],
 };
 const MAX_BODY = 256 * 1024, SECONDS = 180;
@@ -56,10 +60,16 @@ export interface HaOther { match: 'other' | 'unknown'; was: HaNamed; now: HaName
 export interface HaNamed { host: string; name?: string }
 /** How many things differ: here and in the draft since they were last the same, between the two, and in what is published. */
 export interface HaCounts { here: number | null; draft: number | null; between: number | null; published: number | null }
+/** Why a saved house is not sent by itself (#816): another Home Assistant, never sent by hand, changed there, a confirmed
+ *  measurement would change, a file there would be replaced, or it does not read as a house. */
+export type HaWaits = 'instance' | 'first' | 'there' | 'confirmed' | 'files' | 'unread';
+export interface HaSentAfter { done: 'sent' | 'nothing' | 'waits'; why?: HaWaits }
 export interface HaPartStatus extends Omit<HaStatus, 'unreachable' | 'lastSync' | 'url' | 'other'> { other?: HaOther;
   /** the same Home Assistant as at the last sync, which was at this other host then */
   movedFrom?: string;
   folder: string; host: string | null; lastSync: string | null; unreachable?: Unreachable; counts?: HaCounts;
+  /** asked with `auto`: why the house is not sent by itself when it is newer here; `first` is said before that too */
+  waits?: HaWaits;
   /** the Home Studio that runs inside Home Assistant (#814), when it says so */
   editor?: { version: string; commit: string } }
 /** What stays on this computer whatever is sent. */
@@ -176,6 +186,9 @@ const list = (v: unknown): string[] => (v === undefined ? [] : Array.isArray(v) 
 interface Choice { replace: boolean; unlock: string[]; mine: string[]; theirs: string[]; files: string[]; thisOne: boolean }
 
 export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTurn'>) {
+  /** What writes the draft or the last sync of a house, one at a time. Saving the house does not wait for it. */
+  const inTurn = turns(), background = turns();
+
   /** The three as they are now, for a page that holds the file's own text. */
   async function read(house: House, v: Record<string, unknown>, t: HaTarget): Promise<Ctx> {
     if (typeof v.base !== 'string' || !HASH.test(v.base)) no(400, 'bad', 'base is the fingerprint of the text the page holds');
@@ -289,6 +302,40 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
     return { ok: true };
   }
 
+  /** Why this house is not sent without a person, or null. The same comparison as a send by hand makes, without its force. */
+  async function waits(house: House, c: Ctx, t: HaTarget): Promise<HaWaits | null> {
+    const s = c.status;
+    if (s.other) return 'instance';
+    if (!s.lastSync?.sent) return 'first';
+    const r = await draftPush(house.file, { target: t, expect: { localHash: s.localHash, haRevision: s.haRevision }, dryRun: true });
+    if (s.haChanged && (!s.same || r.filesDone || r.contextDone)) return 'there';
+    const here = c.local.toString('utf8');
+    if (!readable(here)) return 'unread';
+    if (r.done === 'refused' || (r.context?.local === 'present' && r.context.ha === 'differs')) return 'files';      // nobody knows who changed the neighbours' file
+    return !s.same && c.draft.text !== null && confirmedLost(c.draft.text, here).length ? 'confirmed' : null;
+  }
+
+  /** After a Save, with nobody asked (#816). Everything is read anew in its turn, and the draft is saved only over the revision that was read. */
+  async function afterSave(house: House, v: Record<string, unknown>): Promise<HaSentAfter> {
+    noLinks(house);
+    for (let ahead = false; ; ahead = true) {
+      let files: (() => Promise<void>) | undefined;
+      const done = await inTurn(house.place, async (): Promise<HaSentAfter | null> => {
+        const t = connected(), c = await read(house, v, t), why = await waits(house, c, t);
+        if (why) return { done: 'waits', why };
+        if (!ahead && c.files.supported) {
+          const { list, sent } = listToSend(c.files, compared(c.files, c.files.mine));
+          if (sent.length) { files = () => upload(house.file, t, list, sent); return null; }
+        }
+        const r = await draftPush(house.file, { target: t, expect: { localHash: c.status.localHash, haRevision: c.status.haRevision } });
+        if (r.done === 'refused') return { done: 'waits', why: 'there' };
+        return { done: r.done === 'saved' || r.contextDone === 'sent' ? 'sent' : 'nothing' };
+      });
+      if (done) return done;
+      await files!();                      // nothing refers to them yet; a send by hand need not wait for them
+    }
+  }
+
   /** A last sync that does not know its Home Assistant's id yet gets it (#817), in turn with what writes it too. */
   async function note(house: House, t: HaTarget): Promise<void> {
     const { syncFile } = syncPath(house.file), unknown = async () => { const v = await readSync(syncFile); return v && !v.instance && v.url === t.url ? v : null; };
@@ -296,11 +343,11 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
       const draft = await t.draft();
       if (!draft.instance || !await unknown()) return;
       noLinks(house);
-      await saves.inTurn(house, async () => noteInstance(syncFile, await unknown(), t.url, draft));
+      await inTurn(house.place, async () => noteInstance(syncFile, await unknown(), t.url, draft));
     } catch { /* the next time */ }
   }
 
-  async function status(house: House, more: boolean): Promise<HaPartStatus> {
+  async function status(house: House, more: boolean, auto: boolean): Promise<HaPartStatus> {
     let t: HaTarget | undefined;
     try { t = connected(); } catch { /* haStatus says that none is set up */ }
     const { house: _, unreachable, lastSync, url, other: another, ...s } = await haStatus(house.file, t ? { target: t } : {});
@@ -309,6 +356,9 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
     if (other) out.other = other;
     else if (!unreachable && lastSync && url && lastSync.url !== url) out.movedFrom = host(lastSync.url) ?? '';
     if (t && !unreachable) await note(house, t);
+    if (auto && t && s.state === 'computer-newer') { const why = await waits(house, await look(house.file, t), t); if (why) out.waits = why; }
+    // in step, and only fetched until now: said before anyone counts on it
+    else if (auto && s.draft?.sameAsComputer && !another && !(await readSync(syncPath(house.file).syncFile))?.sent) out.waits = 'first';
     if (!more || !t || unreachable) return out;
     const editor = (await t.info().catch(() => null))?.editor;
     if (editor) out.editor = { version: editor.version, commit: editor.commit };
@@ -322,13 +372,14 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
     const { what, v } = await saves.asked(req, srv, HA_PART, Object.keys(FIELDS), { max: () => MAX_BODY });
     const known = ['house', 'place', ...FIELDS[what]!];
     if (Object.keys(v).some((k) => !known.includes(k))) no(400, 'bad', `only ${known.join(', ')} are taken`);
-    for (const k of ['replace', 'more', 'thisOne']) if (v[k] !== undefined && typeof v[k] !== 'boolean') no(400, 'bad', `${k} is true or false`);
+    for (const k of ['replace', 'more', 'auto', 'thisOne']) if (v[k] !== undefined && typeof v[k] !== 'boolean') no(400, 'bad', `${k} is true or false`);
     const o: Choice = { replace: v.replace === true, unlock: list(v.unlock), mine: list(v.mine), theirs: list(v.theirs), files: list(v.files), thisOne: v.thisOne === true };
     const house = saves.opened(v);
     // building the house can take longer than Bun's ten seconds, and pictures and models take what the network needs: each has its own limit (HaTarget)
     srv?.timeout?.(req, what === '/status' || what === '/preview' ? SECONDS : 0);
-    if (what === '/status') return status(house, v.more === true);
-    if (what !== '/preview') return saves.inTurn(house, () => act(house, what.slice(1) as Exclude<What, 'differs'>, v, o));
+    if (what === '/status') return status(house, v.more === true, v.auto === true);
+    if (what === '/after-save') return background(house.place, () => afterSave(house, v));
+    if (what !== '/preview') return inTurn(house.place, () => saves.inTurn(house, () => act(house, what.slice(1) as Exclude<What, 'differs'>, v, o)));
     const kind = v.what as What;
     if (!WHAT.includes(kind)) no(400, 'bad', `what is ${WHAT.join(', ')}`);
     const t = connected();

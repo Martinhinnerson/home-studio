@@ -31,6 +31,7 @@ export const haDraftHelp = `usage: home-studio ha draft <project|house.yaml> sta
        home-studio ha draft <project|house.yaml> pull [--replace-files]
        home-studio ha draft <project|house.yaml> merge [--take mine|theirs] [--mine <thing>] [--theirs <thing>]
                                                        [--unlock <id>:<quantity>] [--this-instance] [--write] [--json]
+       home-studio ha draft <project|house.yaml> changes [--out batch.json|batch.yaml] [--partial] [--json]
 Keeps the project and Home Assistant's Home Studio draft (the house its sidebar panel edits) in step, over the Home
 Assistant saved in the editor's settings (or HA_URL and HA_TOKEN).
   status  in sync, local changed, HA changed, both changed (a conflict) or never synced; and what HA holds (its saved
@@ -45,6 +46,10 @@ Assistant saved in the editor's settings (or HA_URL and HA_TOKEN).
           often as needed) or for all of them (--take mine|theirs). A confirmed measurement is changed only with
           --unlock. Sending the result is a separate push. It needs the text of the last sync, which pull and push keep;
           after a sync from before that, choose one side with --force
+  changes what changed in Home Assistant's draft since the last sync, as a batch for home-studio edit: for a house that
+          is made by replaying batches, which would lose an edit made in the panel. Reads only. The batch is replayed on
+          the text of the last sync and held against Home Assistant's house before it is given. Where something has no
+          operation, that is named, exit 5, and nothing is written unless --partial, which marks the file as partial
 The neighbours' file that the house's site.context names goes with it: push sends it when Home Assistant lacks it or
 has another, pull writes Home Assistant's beside the house when it is missing here (or replaces it when the house is
 pulled, or with --force), status says which. Home Assistant keeps it for administrators only; a site.context path
@@ -61,12 +66,15 @@ or when it cannot be told (a new address, and an older integration), pull, push 
 --dry-run says what pull or push would do and changes nothing. The last sync is kept in private/ha-draft.json (a
 loose house: <house>.ha-draft.json): the HA address, id and revision, never the token; the house text of that sync is kept
 beside it (ha-draft.base.txt). pack leaves both out.
-Exit 0 done or nothing to do, 1 cannot read or reach, 2 refused (a conflict, a stale revision, bad input).`;
+Exit 0 done or nothing to do, 1 cannot read or reach, 2 refused (a conflict, a stale revision, bad input),
+5 changes: not everything can be written as operations.`;
 
 export interface DraftSync { url: string;
   /** that Home Assistant's id and name (#817); absent: a sync from before them, or an integration that gives none */
   instance?: string; name?: string;
   revision: number; hash: string; at: string;
+  /** a house was sent to this Home Assistant from here, not only fetched (#816): sending by itself waits for the first one */
+  sent?: true;
   /** the house's files that were the same on both sides then (#813); absent: none, or a sync from before them */
   files?: FileList }
 export type DraftState = 'in-sync' | 'local-changed' | 'ha-changed' | 'conflict' | 'never-synced';
@@ -143,7 +151,7 @@ export async function readSync(file: string): Promise<DraftSync | null> {
   if (typeof v?.url !== 'string' || !Number.isInteger(v?.revision) || typeof v?.hash !== 'string') throw new DraftError(`${file} is not a Home Studio draft sync file; remove it to start over`, 2);
   const files = cleanFileList(v.files);
   const instance = cleanInstanceId(v.instance), name = cleanInstanceName(v.name);
-  return { url: v.url, ...(instance ? { instance } : {}), ...(name ? { name } : {}), revision: v.revision, hash: v.hash, at: String(v.at ?? ''), ...(Object.keys(files).length ? { files } : {}) };
+  return { url: v.url, ...(instance ? { instance } : {}), ...(name ? { name } : {}), revision: v.revision, hash: v.hash, at: String(v.at ?? ''), ...(v.sent === true ? { sent: true as const } : {}), ...(Object.keys(files).length ? { files } : {}) };
 }
 
 let written = 0;
@@ -161,12 +169,12 @@ export async function writeSync(files: { syncFile: string; baseFile: string }, s
   await writePrivate(files.syncFile, syncText({ ...s, hash: sha(text) }));
   return warn;
 }
-const syncText = (s: DraftSync) => JSON.stringify({ url: s.url, ...(s.instance ? { instance: s.instance } : {}), ...(s.name ? { name: s.name } : {}), revision: s.revision, hash: s.hash, at: s.at, ...(Object.keys(s.files ?? {}).length ? { files: s.files } : {}) }, null, 2) + '\n';
+const syncText = (s: DraftSync) => JSON.stringify({ url: s.url, ...(s.instance ? { instance: s.instance } : {}), ...(s.name ? { name: s.name } : {}), revision: s.revision, hash: s.hash, at: s.at, ...(s.sent ? { sent: true } : {}), ...(Object.keys(s.files ?? {}).length ? { files: s.files } : {}) }, null, 2) + '\n';
 
 /** Whom a sync is with: this Home Assistant, by its address and the id it gave, or the one known of it before. */
-export const syncedWith = (c: Pick<Ctx, 'status' | 'draft'>): Pick<DraftSync, 'url' | 'instance' | 'name'> => {
+export const syncedWith = (c: Pick<Ctx, 'status' | 'draft'>): Pick<DraftSync, 'url' | 'instance' | 'name' | 'sent'> => {
   const i = c.draft.instance, was = c.status.lastSync;
-  return { url: c.status.url, ...(i ? { instance: i.id, name: i.name } : { instance: was?.instance, name: was?.name }) };
+  return { url: c.status.url, ...(i ? { instance: i.id, name: i.name } : { instance: was?.instance, name: was?.name }), ...(was?.sent ? { sent: true } : {}) };
 };
 /** A last sync from before the id (#817) that is with this very address gets it, and nothing else of it changes. Only over the
  *  sync that was read; when it cannot be written it waits for the next time. */
@@ -473,7 +481,7 @@ async function pushHouse(c: Ctx, o: SyncOpts): Promise<DraftResult> {
   const now: FileList = {};
   for (const f of files) if (f.state === 'same' || sent.includes(f.path)) now[f.path] = c.files.here[f.path] as FileEntry;
   const after = list ? filesAfter(c, now) : c.files.base ?? {};
-  const record = async (revision: number) => { r.warnings.push(...await writeSync(status, { ...syncedWith(c), revision, at, files: after }, text)); };
+  const record = async (revision: number) => { r.warnings.push(...await writeSync(status, { ...syncedWith(c), sent: true, revision, at, files: after }, text)); };
   if (status.same && !sent.length) {
     if (!inSync || !status.canCombine || elsewhere(status) || !sameList(after, c.files.base)) await record(draft.revision);
     return { ...r, done: inSync ? 'nothing' : 'recorded' };
@@ -566,6 +574,7 @@ export async function runHaDraft(argv: string[], o: { target?: HaTarget; log?: (
   const log = o.log ?? console.log, err = o.err ?? console.error;
   if (argv.includes('--help') || argv.includes('-h')) { log(haDraftHelp); return 0; }
   if (argv.filter((a) => !a.startsWith('--'))[1] === 'merge') return (await import('./ha-merge.ts')).runHaMerge(argv, o);
+  if (argv.filter((a) => !a.startsWith('--'))[1] === 'changes') return (await import('./ha-changes.ts')).runHaChanges(argv, o);   // #815
   const flags = new Set(argv.filter((a) => a.startsWith('--'))), pos = argv.filter((a) => !a.startsWith('--'));
   const bad = [...flags].find((f) => !['--force', '--this-instance', '--dry-run', '--json', ...(pos[1] === 'pull' ? ['--replace-files'] : [])].includes(f));
   if (bad || pos.length !== 2 || !['status', 'pull', 'push'].includes(pos[1])) { err(bad ? `ha draft: unknown option ${bad}\n${haDraftHelp}` : haDraftHelp); return 2; }

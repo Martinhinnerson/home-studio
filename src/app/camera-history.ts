@@ -1,12 +1,19 @@
 // Camera back and forward (#347), without DOM: the viewpoints looked from, newest last. Apart from the undo history.
 import type { ViewCamera } from '../viewer/contract.ts';
+import { relens } from './lens-logic.ts';
 
 export interface Viewpoint {
   mode: 'floor' | 'plan';
   /** 'site', 'roof' or a floor's id */
   level: string;
   camera: ViewCamera;
+  /** The person's own lens then (#832), when the camera had it: it comes back with the one they have now. */
+  lens?: number;
 }
+
+/** The viewpoint as it looks with the lens now. */
+export const underLens = (v: Viewpoint, lens?: number): Viewpoint =>
+  (lens === undefined || v.lens === undefined || v.camera.fov !== v.lens ? v : { ...v, lens, camera: relens(v.camera, lens) });
 
 export const LIMIT = 30;
 
@@ -14,7 +21,7 @@ export const LIMIT = 30;
 export function near(a: Viewpoint, b: Viewpoint): boolean {
   if (a.mode !== b.mode || a.level !== b.level) return false;
   const gap = (p: readonly number[], q: readonly number[]) => Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!);
-  const x = a.camera, y = b.camera;
+  const x = underLens(a, b.lens).camera, y = b.camera;
   const span = x.ortho ?? gap(x.position, x.target);
   const slack = Math.max(0.05, span * 0.02);
   if (gap(x.target, y.target) > slack || gap(x.position, y.position) > slack) return false;

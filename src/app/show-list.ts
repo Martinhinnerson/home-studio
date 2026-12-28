@@ -21,6 +21,7 @@ export interface ShowHost extends Going {
   state: () => Pick<ShowState, 'hasRoof' | 'placed' | 'hasNeighbours' | 'christmas' | 'liningUp' | 'plain' | 'split'>;
   /** To House ▸ Place on map. */
   place: () => void;
+  lens?: () => void;           // the Lens row shows what the picture has
   walk: () => string;         // why Walk cannot be used now, or ''
 }
 
@@ -40,6 +41,9 @@ export class ShowList {
   private readonly rows = new Map<ShowRow, { el: HTMLElement; control: HTMLElement; why: HTMLElement }>();
   private readonly few = matchMedia(FEW_BUTTONS);
   private said = '';
+  /** The floor Live shows while it is on; null: the editor. */
+  private live: string | null = null;
+  private readonly lent = new Map<ShowRow, Comment>();
 
   constructor(private readonly host: ShowHost) {
     shown = this;
@@ -88,13 +92,27 @@ export class ShowList {
     if (had && !on) this.button.focus({ preventScroll: true });
   }
 
+  /** Live borrows rows for its own panel (#831, #832): the same controls, moved, and back again with null. */
+  lend(floor: string | null, to: Partial<Record<ShowRow, HTMLElement>> = {}): void {
+    this.live = floor;
+    for (const id of SHOW_ROWS) {
+      const { el } = this.rows.get(id)!, place = to[id], from = this.lent.get(id);
+      if (place && el.parentElement !== place) {
+        if (!from) { const c = document.createComment(id); el.before(c); this.lent.set(id, c); }
+        place.append(el);
+      } else if (floor === null && from) { from.replaceWith(el); this.lent.delete(id); }
+    }
+    this.sync();
+  }
+
   row(id: ShowRow): RowNow {
     const { vp } = this.host.ed;
-    return rowNow(id, { mode: vp.mode, site: vp.site, roof: vp.roof, drawing: vp.drawing, wholeWalls: vp.wholeWalls, showContext: vp.showContext, ...this.host.state() });
+    return rowNow(id, { mode: vp.mode, site: vp.site, roof: vp.roof, drawing: vp.drawing, wholeWalls: vp.wholeWalls, showContext: vp.showContext, live: this.live, ...this.host.state() });
   }
 
   /** Every row as it is now: what is on, what is grey and why. */
   sync(): void {
+    this.host.lens?.();
     const { vp } = this.host.ed, on: Partial<Record<ShowRow, boolean>> = { whole: vp.wholeWalls, auto: vp.autoHalfWalls, below: vp.showContext, drawing: vp.drawing };
     const walk = one<HTMLButtonElement>('#walk'), no = this.host.walk();
     walk.disabled = !!no;

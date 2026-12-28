@@ -68,6 +68,8 @@ export function refusalWords(e: unknown): string {
   return linkRefusal(e) ?? (e instanceof ConstraintError && e.code === 'driven' ? t('A rule keeps this in place. To move it, remove the rule under House, Rules.') : (e as Error).message);
 }
 
+export interface EditOptions { unlock?: string[]; reconfirm?: boolean; amend?: boolean; then?: (doc: HouseDocument) => void }
+
 /** One gesture's edits: the house before its step of undo, and as it left it. */
 export interface EditGroup { start?: string; after?: string }
 
@@ -363,22 +365,27 @@ export class Editor {
   /** Make one edit; it becomes one step of undo. False (and nothing changed) when it failed. A change to a measurement
    *  marked confirmed (#362) is refused unless `unlock` names it ("w1:length", "w1:all"; the owner's say-so) or a command
    *  batch in `fn` unlocked it; an unlocked quantity stays confirmed with `reconfirm`, else it becomes unmarked.
-   *  `amend` adds the change to the last step instead of making a new one (rooms following the wall just drawn, #421). */
-  edit(fn: (doc: HouseDocument) => void, opts: { unlock?: string[]; reconfirm?: boolean; amend?: boolean } = {}): boolean {
+   *  `amend` adds the change to the last step instead of making a new one (rooms following the wall just drawn, #421).
+   *  `then`: what follows from the change, made after it in the same edit with one check (the rooms round a deleted wall,
+   *  #834); the history list names the change itself. */
+  edit(fn: (doc: HouseDocument) => void, opts: EditOptions = {}): boolean {
     if (!this.doc || this.lookOnly()) return false;
     const te = performance.now();
     try { return this.editNow(fn, opts); } finally { note('edit', performance.now() - te); }
   }
-  private editNow(fn: (doc: HouseDocument) => void, opts: { unlock?: string[]; reconfirm?: boolean; amend?: boolean }): boolean {
+  private editNow(fn: (doc: HouseDocument) => void, opts: EditOptions): boolean {
     if (!this.doc) return false;
     const before = this.doc.toString();
     const original = this.raw;
-    let released = 0, mid: any = null, unlocked: ReturnType<typeof takeGrantedUnlocks> = [];
+    let released = 0, mid: any = null, named: any = null, unlocked: ReturnType<typeof takeGrantedUnlocks> = [];
     takePulled(this.doc);
     try {
-      const rules = constraintSnap(this.doc);   // relationships that hold (#213, #438): the same step moves what follows
-      fn(this.doc);
-      if (rules) { released = releaseGone(this.doc, rules).length; mid = this.raw; enforceConstraints(this.doc, rules); }
+      for (const step of opts.then ? [fn, opts.then] : [fn]) {
+        const rules = constraintSnap(this.doc);   // relationships that hold (#213, #438): the same step moves what follows
+        step(this.doc);
+        if (rules) { released += releaseGone(this.doc, rules).length; mid = this.raw; enforceConstraints(this.doc, rules); }
+        if (opts.then && step === fn) named = this.raw;
+      }
       this.states.guard(this.raw);
       // confirmed measurements (#362): whatever changed the document (a command batch, the inspector's doc.set, a
       // removal) may not change a confirmed quantity unless a batch in this edit unlocked it
@@ -404,7 +411,7 @@ export class Editor {
     if (this.doc.toString() === before) return true;
     const group = this.group, joins = !!group && group.after === before && this.history.top === group.start;
     if (!opts.amend && !joins) {
-      this.history.push(before, describeChange(original, this.raw));
+      this.history.push(before, describeChange(original, named ?? this.raw));
       if (group) group.start = before;
     }
     if (group) {

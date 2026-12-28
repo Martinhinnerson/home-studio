@@ -1,27 +1,8 @@
 // #806: when "Save automatically" saves, with a clock of its own. The file, the server and the panel: test/browser/auto-save.ts.
 import { expect, test } from 'bun:test';
-import { AGAIN_MS, AutoSave, QUIET_MS, type Clock } from '../src/app/auto-save.ts';
+import { AGAIN_MS, AutoSave, QUIET_MS } from '../src/app/auto-save.ts';
 import { homeLine, homeMore } from '../src/app/home-words.ts';
-
-class FakeClock implements Clock {
-  now = 0;
-  jobs: { at: number; run: () => void }[] = [];
-  set(run: () => void, ms: number) { const job = { at: this.now + ms, run }; this.jobs.push(job); return job; }
-  clear(job: any) { this.jobs = this.jobs.filter((j) => j !== job); }
-  async go(ms: number) {
-    const end = this.now + ms;
-    for (;;) {
-      const next = this.jobs.filter((j) => j.at <= end).sort((a, b) => a.at - b.at)[0];
-      if (!next) break;
-      this.now = next.at;
-      this.clear(next);
-      next.run();
-      await settle();
-    }
-    this.now = end;
-  }
-}
-const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+import { FakeClock, settle } from './fake-clock.ts';
 
 function made(on = true) {
   const clock = new FakeClock();

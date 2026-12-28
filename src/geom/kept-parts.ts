@@ -1,7 +1,7 @@
 // The parts of a house the editor's build takes from the build before (#784, keep.ts, docs/performance.md): a garden
-// feature's nodes and a floor's shell. Each is made from a part of the house that holds only what it may read, and that
-// part is what a kept one is compared by: a builder cannot come to depend on something that is not compared without
-// the model being wrong in every build, also the first, where test/perf-work.test.ts sees it.
+// feature's nodes, a floor's shell, a lamp and the roofs. Each is made from a part of the house that holds only what it
+// may read, and that part is what a kept one is compared by: a builder cannot come to depend on something that is not
+// compared without the model being wrong in every build, also the first, where test/perf-work.test.ts sees it.
 
 import type { Floor, House, Item, Site, SiteFeature } from '../core/spec.ts';
 import type { Materials } from './materials.ts';
@@ -10,7 +10,10 @@ import { copyOf, freshNode, holdNodes, trianglesOf, type BuildKeep, type Kept } 
 import { FLAT_ITEMS, buildFeature } from './site-features.ts';
 import { buildFloor, type FloorOptions } from './floor.ts';
 import { pinView, solveTerrain } from './terrain.ts';
-import { ceilingOf } from './site.ts';
+import { ceilingOf, outerBox } from './site.ts';
+import { buildLamp } from './lamps.ts';
+import { buildRoofs } from './roof.ts';
+import type { ThingContext } from './furniture.ts';
 
 /** What a feature may be made from, and so what a kept one is compared by. A feature is built from a house that
  *  holds only this (`view`), so it cannot depend on anything that is not compared:
@@ -112,4 +115,50 @@ export function buildFloorKept(floor: Floor, house: House, mats: Materials, opts
   }
   return { ...hit, objects: hit.objects.map((n) => freshNode(n)), exterior: hit.exterior.map((n) => freshNode(n)), bim: copyOf(hit.bim), twin: copyOf(hit.twin),
     ...(hit.boxOut ? { boxOut: [...hit.boxOut] as [number, number, number, number] } : {}) };
+}
+
+/** buildLamp, from an earlier build when the lamp, its floor's id, level, height and window heads and the grade are the
+ *  same (#834). A lamp is made from those alone. Where it is written (`src`) only labels its node, as for furniture. */
+export function buildLampKept(lamp: Item, ctx: ThingContext, keep?: BuildKeep): ReturnType<typeof buildLamp> {
+  if (!keep || !ctx.floor) return buildLamp(lamp, ctx);
+  const lamps = keep.kind<ReturnType<typeof buildLamp>>('lamps');
+  const { src, ...rest } = lamp, { id, height, head } = ctx.floor;
+  const floor = { id, height, head }, grade = ctx.house.site.grade, label = typeof src === 'string' && src !== '';
+  const inputs = { lamp: label ? rest : lamp, label, floor, z: ctx.z, grade }, slot = `${id}|${lamp.kind}|${lamp.at}`;
+  let hit = lamps.get(slot, inputs);
+  if (!hit) {
+    let made: ReturnType<typeof buildLamp>;
+    try { made = buildLamp(lamp, { ...ctx, floor: floor as Floor, house: { site: { grade } } as House }); } catch { return buildLamp(lamp, ctx); }
+    hit = lamps.put(slot, inputs, made, trianglesOf(made.nodes) + trianglesOf(made.exterior ?? []));
+    holdNodes(hit.nodes);
+    if (hit.exterior) holdNodes(hit.exterior);
+  }
+  const again = (list: SceneNode[]) => list.map((n) => freshNode(n, label ? src as string : undefined));
+  return { nodes: again(hit.nodes), twinLamps: copyOf(hit.twinLamps), ...(hit.exterior ? { exterior: again(hit.exterior) } : {}) };
+}
+
+type Roofs = { nodes: SceneNode[]; own: SceneNode[][]; rain: Record<string, unknown> | null };
+
+/** buildRoofs, from an earlier build when all of this is the same (#834): every roof, the grade, and of every floor its
+ *  id, level, height, façade, building and place, the box round its outer walls and its knee height. The roofs are made
+ *  together (they run into each other) and from those alone, so a wall moved inside the house leaves them be. The roofs
+ *  of a building with a place of its own go to its floor, as buildRoofs puts them there. */
+export function buildRoofsKept(house: House, built: FloorBuild[], mats: Materials, keep?: BuildKeep): ReturnType<typeof buildRoofs> {
+  const roofs = house.site.roofs ?? [];
+  if (!keep || !roofs.length) return buildRoofs(house, built, mats);
+  const kind = keep.kind<Roofs>('roofs'), site = { roofs, grade: house.site.grade } as Site;
+  const floors = house.floors.map((f) => ({ id: f.id, z: f.z, height: f.height, facade: f.facade, building: f.building, frame: f.frame, walls: [] }) as unknown as Floor);
+  const shells = built.map((b, i) => ({ key: b.key, boxOut: b.boxOut ?? outerBox(house.floors[i]!) ?? undefined, knee: b.knee }));
+  const inputs = { site, floors, shells };
+  let hit = kind.get('', inputs);
+  if (!hit) {
+    const own = shells.map((b) => ({ ...b, exterior: [] as SceneNode[] }) as unknown as FloorBuild);
+    let made: ReturnType<typeof buildRoofs>;
+    try { made = buildRoofs({ site, floors } as unknown as House, own, mats); } catch { return buildRoofs(house, built, mats); }
+    const all = { ...made, own: own.map((b) => b.exterior) };
+    hit = kind.put('', inputs, all, [all.nodes, ...all.own].reduce((n, list) => n + trianglesOf(list), 0));
+    for (const list of [hit.nodes, ...hit.own]) holdNodes(list);
+  }
+  hit.own.forEach((list, i) => built[i]!.exterior.push(...list.map((n) => freshNode(n))));
+  return { nodes: hit.nodes.map((n) => freshNode(n)), rain: hit.rain && copyOf(hit.rain) };
 }

@@ -237,6 +237,11 @@ const EDITS: Record<string, Edit> = {
   'a device moved': (d, raw, r) => there(inFloor(raw, r, 'devices', (x) => Array.isArray(x.at)), ([p, x]) => d.set([...p, 'at'], [round(x.at[0] + 0.15), round(x.at[1] - 0.1), ...x.at.slice(2)])),
   'a device deleted': (d, raw, r) => there(inFloor(raw, r, 'devices'), ([p]) => d.remove(p)),
   'a lamp moved': (d, raw, r) => there(inFloor(raw, r, 'lamps', (x) => Array.isArray(x.at)), ([p, x]) => d.set([...p, 'at'], [round(x.at[0] + 0.2), round(x.at[1] + 0.1), ...x.at.slice(2)])),
+  'a lamp\'s kind': (d, raw, r) => there(inFloor(raw, r, 'lamps', (x) => Array.isArray(x.at)), ([p, x]) => d.set([...p, 'kind'], pick(r, ['pendant', 'floor', 'table', 'ball', 'window', 'wall', 'bollard'].filter((v) => v !== x.kind)))),
+  'a lamp added first in the list': (d, raw, r) => there(inFloor(raw, r, 'rooms', (x) => !!x.rects), ([p, x]) => (raw.floors[p[1] as number].lamps ? d.insert(['floors', p[1]!, 'lamps'], 0, { kind: 'pendant', at: [round(x.rects[0][0] + 0.8), round(x.rects[0][1] + 0.8)] }) : d.set(['floors', p[1]!, 'lamps'], [{ kind: 'window', at: [1, 1] }]))),
+  'a lamp deleted': (d, raw, r) => there(inFloor(raw, r, 'lamps'), ([p]) => d.remove(p)),
+  'a roof put on': (d, raw, r) => there(pick(r, floorsOf(raw)), ([, f]) => d.insert(['site', 'roofs'], 0, { type: pick(r, ['gable', 'hip', 'shed', 'flat']), name: `Tried roof ${Math.floor(r() * 1000)}`, pitch: 25, floor: f.id })),
+  'a roof taken off': (d, raw, r) => there(inSite(raw, r, 'roofs', (x) => !raw.site.roofs.some((y: Raw) => y.joins)), ([p]) => d.remove(p)),
   'furniture moved': (d, raw, r) => there(inFloor(raw, r, 'furniture', (x) => Array.isArray(x.at)), ([p, x]) => d.set([...p, 'at'], [round(x.at[0] + (r() - 0.5) * 0.6), round(x.at[1] + (r() - 0.5) * 0.6), ...x.at.slice(2)])),
   'furniture turned': (d, raw, r) => there(inFloor(raw, r, 'furniture', (x) => Array.isArray(x.at)), ([p, x]) => d.set([...p, 'rot'], (Number(x.rot ?? 0) + 90) % 360)),
   'furniture painted': (d, raw, r) => there(inFloor(raw, r, 'furniture'), ([p]) => d.set([...p, 'material'], pick(r, ['oak', 'walnut', 'white', '#335577']))),
@@ -361,6 +366,53 @@ for (const [name, steps] of [['bungalow', 10], ['small-villa', 6], ...(LONG ? [[
     expect(done.length).toBeGreaterThanOrEqual(Math.floor((LONG || steps) / 3));
   }, LONG ? 600000 : 30000);
 }
+
+test('a lamp and the roofs are made again only when something they are made from changed (#834)', async () => {
+  const text = `house: Lamps and roofs
+site:
+  plot: [-5, -5, 30, 20]
+  roofs:
+    - {type: gable, name: Main roof, pitch: 30, floor: main}
+    - {type: shed, name: Shed roof, pitch: 12, floor: shed}
+buildings: [{name: Shed, at: [15, 2], rot: 20}]
+floors:
+  - id: main
+    walls: [{from: [0, 0], to: [8, 0], outer: true}, {from: [8, 0], to: [8, 5], outer: true}, {from: [8, 5], to: [0, 5], outer: true}, {from: [0, 5], to: [0, 0], outer: true}, {from: [4, 0], to: [4, 5]}]
+    lamps:
+      - {entity: light.one, kind: pendant, at: [2, 2]}
+      - {kind: floor, at: [6, 2]}
+      - {entity: light.garden, kind: bollard, points: [[10, 2], [10, 4]]}
+  - id: shed
+    building: Shed
+    walls: [{from: [0, 0], to: [3, 0], outer: true}, {from: [3, 0], to: [3, 2], outer: true}, {from: [3, 2], to: [0, 2], outer: true}, {from: [0, 2], to: [0, 0], outer: true}]
+`;
+  const keep = new BuildKeep(), d = HouseDocument.parse(text), at = { readFile: files, lenient: true, now: new Date(0) };
+  /** Builds it both ways and holds them against each other; how many lamps and roofs were made. */
+  const made = async (): Promise<[number, number]> => {
+    const had = keep.work(), kept = await build(d.house(), { ...at, keep }), fresh = await build(d.house(), at), now = keep.work();
+    expect(kept.nodes.map((n) => hashWire(toWire(n)))).toEqual(fresh.nodes.map((n) => hashWire(toWire(n))));
+    expect(JSON.stringify([kept.twin, kept.building])).toBe(JSON.stringify([fresh.twin, fresh.building]));
+    return [now.lamps!.made - (had.lamps?.made ?? 0), now.roofs!.made - (had.roofs?.made ?? 0)];
+  };
+  expect(await made()).toEqual([3, 1]);
+  expect(await made()).toEqual([0, 0]);
+  d.set(['floors', 0, 'walls', 4, 'thickness'], 0.2);          // an inner wall
+  expect(await made()).toEqual([0, 0]);
+  d.remove(['floors', 0, 'lamps', 1]);                         // the ones after it are written elsewhere now, not made again
+  expect(await made()).toEqual([0, 0]);
+  d.set(['floors', 0, 'lamps', 0, 'at'], [2.5, 2]);
+  expect(await made()).toEqual([1, 0]);
+  d.set(['floors', 0, 'height'], 2.8);                         // the ceiling the lamps hang from, the eaves
+  expect(await made()).toEqual([2, 1]);
+  d.set(['site', 'grade'], -0.3);
+  expect(await made()).toEqual([2, 1]);
+  d.set(['buildings', 0, 'rot'], 35);                          // the shed is turned, with its roof
+  expect(await made()).toEqual([0, 1]);
+  d.set(['floors', 0, 'walls', 0, 'thickness'], 0.5);          // the house's own outside
+  expect(await made()).toEqual([0, 1]);
+  d.set(['site', 'roofs', 0, 'pitch'], 40);
+  expect(await made()).toEqual([0, 1]);
+});
 
 test('the house\'s materials and how strict the build is are part of what is kept (#784)', async () => {
   const keep = new BuildKeep(), text = perfHouse({ trees: 3, lake: 8, step: 5, contours: 3 });

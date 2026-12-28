@@ -318,6 +318,7 @@ opens), and the **published** version (what the dashboards show).
 |---|---|---|
 | Look | `home-studio ha draft <house> status` | in sync, local changed, HA changed, both changed, never synced; and whether HA holds a draft, only a published house, or nothing |
 | Send | `ha draft <house> push` | saves the house as HA's draft over the last revision sent. Refused when HA's draft changed. `--force` replaces it |
+| List as operations | `ha draft <house> changes` | what changed in HA's draft since the last sync, as a batch for `edit`, checked by replaying it. Reads only |
 | Fetch | `ha draft <house> pull` | writes HA's draft into the house (a version is kept first). Refused when the local house changed. `--force` replaces it |
 | Publish | `publish <house> plan --target ha`, then `apply --approve <hash>` | builds the model here and uploads it. Refused without the exact hash of the plan that was read |
 | In the panel | Save, Publish, Versions | the same draft and the same publish, with the editor that was copied into the integration |
@@ -343,7 +344,7 @@ Checked in the code and with small probes. Items marked (use) came from real use
    "3 added, 3 removed, 0 changed". (use)
 5. **Files beside the house.** (Closed by H6.) Only the house and the neighbours file travel with the draft. Publishing takes six
    fixed files. Pictures, models and a heights file must be carried by hand, and the panel cannot show them. (use)
-6. **A house made by replaying edit batches.** An edit made in the panel is lost at the next replay unless someone
+6. **A house made by replaying edit batches.** (Closed by H8: `ha draft <house> changes`.) An edit made in the panel is lost at the next replay unless someone
    turns it into a batch by hand. Nothing lists "what changed in Home Assistant since I last sent" as operations. (use)
 7. **Publishing removes the oldest version without saying so first.** The integration keeps the active, the previous
    and the three newest. The plan does not name what will go. It is said afterwards ("pruned …"). (use)
@@ -434,17 +435,21 @@ ha-home-studio.
 | H5 done | The Home Assistant part in the desktop editor: the mark, the dialog, Send, Fetch, Combine, Publish, each with its list in words | L | new routes beside `ha-api.ts`, a new dialog module, `versions-words.ts` for the words | middle | The states of pictures 05 to 08 against the test stand-in. Nothing is sent before a confirm. The token never reaches the page | here |
 | H6 done here | Every file the house refers to travels with the draft and with Publish | M + M | `ha-draft.ts`, `publish-target.ts`; the integration needs a file store (admins only, 60 MB a file, 300 MB and 300 files in all, kept by SHA-256). An older integration: the house goes alone, and it is said | middle | A house with a plan picture and a heights file: after Send, the panel shows them. Status lists what Home Assistant lacks | here and ha |
 | H7 done here | "Built by": the editor's version in what is published, and the version of the editor inside Home Assistant, both in the status | S + S | `build.ts` or the manifest, `publish-flow.ts`; the integration stores and returns it | low | Status says "published: built by …; the editor in Home Assistant is …" | here and ha |
-| H8 | "What changed in Home Assistant since I last sent", as an edit batch file | M | new command on H4's kept text and the ops | middle | An edit made in the panel comes out as a batch that, replayed on the old house, gives the panel's house | here |
-| H9 | Opt-in: send the draft after each Save | S | on H5 | low | Sends only when the draft is unchanged since the last send. Otherwise the mark. Never publishes | here |
+| H8 done | "What changed in Home Assistant since I last sent", as an edit batch file | M | new command on H4's kept text and the ops | middle | An edit made in the panel comes out as a batch that, replayed on the old house, gives the panel's house | here |
+| H9 done | Opt-in: send the draft after each Save | S | on H5 | low | Sends only when the draft is unchanged since the last send. Otherwise the mark. Never publishes | here |
 | H10 done | Know the instance, not only its address | S | `ha-draft.ts`, sync file | low | The same instance under another address is recognised. Another instance asks first | here, small in ha |
 
 Tasks: S1 #800, S2 #801, S3 #818, S4 #802, S5 #803, S6 #804, S7 #805, S8 #806, S9 #819, S10 #807, H1 #808, H2 #809,
 H3 #810, H4 #811, H5 #812, H6 #813, H7 #814, H8 #815, H9 #816, H10 #817. Done: S1 to S5 (`home-words.ts`, `home-find.ts`,
 `home-ui.ts`, `test/browser/save-home.ts`), S9 (`archive-share.ts`, `archive-home.ts`, `export-ui.ts`,
 `test/browser/archive-home.ts`), S10 (`drop-open.ts`), S6 and S7 (`house-save-api.ts`, `server-house.ts`), S8 (`auto-save.ts`), and #821, a reload keeps the
-house open (`tab-house.ts`); H1 to H7 on the computer (`core/ha-files.ts`, `cli/ha-files.ts`, `house-ha-api.ts`), and H10
+house open (`tab-house.ts`); H1 to H7 on the computer (`core/ha-files.ts`, `cli/ha-files.ts`, `house-ha-api.ts`), H8 (`core/house-batch.ts`, `cli/ha-changes.ts`), and H10
 (`core/ha-instance.ts`): the sync file keeps the id that the integration gives its Home Assistant. How it works:
 docs/ha-connection.md, "Which Home Assistant".
+
+H9 (`after-save.ts`, `/api/house-ha/after-save`): **Send to the draft after each Save**, a choice of each house in the Home Assistant dialog, off at
+first. It waits for 25 seconds without a Save, so with Save automatically on it sends once for a run of saves. The server decides whether it may be sent, and sends
+nothing that a person would be asked about. When it stops and what the mark says then: docs/ha-connection.md, "Keep a house in step".
 
 H6 and H7 in the panel (`src/ha/panel-files.ts`): the editor inside Home Assistant reads the house's files from there, sends new ones
 before the text that names them, and publishes with them. Publish there says which editor built the house, and Versions shows

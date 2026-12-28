@@ -229,6 +229,95 @@ async function example(browser: Browser, url: string, house: string, errors: str
   } finally { await context.close(); }
 }
 
+/** The walls and the lens in Live (#831, #832): the Show list's own rows, one setting with the 3D view, nothing of a
+ *  roof over a floor, and the camera that keeps the house's size under another lens. */
+async function wallsAndLens(browser: Browser, url: string, errors: string[]): Promise<void> {
+  for (const [width, height, sv] of [[1280, 800, false], [390, 844, true]] as const) {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: sv, isMobile: sv, colorScheme: sv ? 'dark' : 'light' });
+    await context.addInitScript((l) => localStorage.setItem('home-studio:language', l), sv ? 'sv' : 'en');
+    const page = await context.newPage();
+    page.on('pageerror', (e) => errors.push(`walls: ${e.message}`));
+    try {
+      await page.goto(`${url}?example=small-villa&view=floor`);                // a link to a floor: half walls, which nobody chose
+      await page.waitForFunction(() => (window as any).studio?.ed.ready, null, { timeout: 60_000 });
+      const cut = await page.evaluate(() => (window as any).studio.vp.wholeWalls);
+      const live = async () => { await page.click('#render-button'); await waitShown(page); };
+      const now = () => page.evaluate(() => {
+        const { vp, render } = (window as any).studio, c = render.viewer.core, up = (o: any): boolean => !o || (o.visible && up(o.parent));
+        const roof: string[] = [];
+        c._model.traverse((o: any) => { if (/^site\.roofs?\b/.test(o.userData.src ?? '') && up(o)) roof.push(o.name); });
+        return { walls: render.viewer.getWalls(), editor: vp.wholeWalls, roof, fov: c._camera.fov as number, size: c._camera.position.distanceTo(c._controls.target) * Math.tan((c._camera.fov * Math.PI) / 360) };
+      });
+      const settled = () => page.waitForFunction(() => { const c = (window as any).studio.render.viewer.core; return !c._focus || ['x', 'y', 'z', 'dist'].every((k) => c._focus[k] === c._focusTo[k]); });
+      const row = (id: string) => page.locator(`.render-view [data-show=${id}]`);
+      await live();
+      let s = await now();
+      assert.deepEqual([s.walls, s.editor], [{ whole: true, lower: true, gables: false }, true], 'Live opens with whole walls');
+      for (const f of ['ground', 'all']) {
+        await page.click(`.render-floors [data-floor=${f}]`);
+        assert.deepEqual((await now()).roof, [], `${f}: nothing of the roof stands over the walls`);
+      }
+      await page.screenshot({ path: join(shots, `walls-whole-${width}.png`) });
+      assert.equal((await row('whole').locator('.txt').textContent())!.trim(), sv ? 'Hela väggar' : 'Whole walls');
+      assert.equal(await page.locator('#whole').count(), 1, 'one control, moved here');
+      // the panel's rows fit it
+      assert.deepEqual(await page.evaluate(() => { const p = document.querySelector('.render-view')!, r = p.getBoundingClientRect(); return [...p.querySelectorAll('button, input, label')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > r.right + 1).map((e) => e.id); }), []);
+      await page.click('#whole');
+      s = await now();
+      assert.deepEqual([s.walls!.whole, s.editor, await page.locator('#auto-half-walls').isDisabled()], [false, false, true], 'half walls, in 3D as well');
+      await page.screenshot({ path: join(shots, `walls-half-${width}.png`) });
+      await page.keyboard.press('h');
+      assert.equal((await now()).walls!.whole, true, 'H as in 3D');
+      await page.click('#auto-half-walls');
+      assert.equal((await now()).walls!.lower, false);
+      await page.click('#auto-half-walls');
+      // the whole house: always whole, with its roof
+      await page.click('.render-floors [data-floor=outdoor]');
+      assert((await now()).roof.length > 1, 'the whole house has its roof');
+      assert.equal(await row('whole').locator('.why').textContent(), sv ? 'Alltid hela här' : 'Always whole here');
+      await page.click('.render-floors [data-floor=ground]');
+      await settled();
+      // the lens: wider, the same size, remembered, and the same in 3D
+      const before = await now();
+      const lens = (deg: number) => page.locator('#lens').evaluate((el: HTMLInputElement, v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, deg);
+      await lens(60);
+      s = await now();
+      assert(s.fov > before.fov + 20, `a wider lens (${before.fov} to ${s.fov})`);
+      assert(Math.abs(s.size / before.size - 1) < 0.02, `what is looked at keeps its size (${before.size}, ${s.size})`);
+      assert.equal(await page.textContent('#lens-says'), sv ? 'Brett · 60°' : 'Wide · 60°');
+      await page.screenshot({ path: join(shots, `lens-wide-${width}.png`) });
+      await page.click('.render-floors [data-floor=upper]');
+      await settled();
+      assert(Math.abs((await now()).fov - s.fov) < 0.01, 'on another floor too');
+      await page.click('#lens-normal');
+      assert(Math.abs((await now()).fov - before.fov) < 0.01 && await page.locator('#lens-normal').isHidden(), 'back to normal');
+      await lens(40);
+      // a choice of walls made here holds after Live; without one the 3D view is as it was
+      await page.click('#render-button');
+      const back = await page.evaluate(() => { const { vp } = (window as any).studio; return { whole: vp.wholeWalls, fov: Math.round(vp.persp.fov), rows: document.querySelectorAll('#show-list [data-show]').length, own: localStorage.getItem('home-studio-walls') }; });
+      assert.deepEqual(back, { whole: true, fov: 40, rows: 14, own: null });
+      await page.reload();
+      await page.waitForFunction(() => (window as any).studio?.ed.ready);
+      assert.equal(await page.evaluate(() => Math.round((window as any).studio.vp.persp.fov)), 40, 'the lens is remembered');
+      assert.equal(await page.evaluate(() => (window as any).studio.vp.wholeWalls), true, 'and the walls chosen, in this tab');
+      // a tab where nobody chose: Live opens whole, and half walls come back after it
+      const tab = await context.newPage();
+      tab.on('pageerror', (e) => errors.push(`walls: ${e.message}`));
+      await tab.goto(`${url}?example=small-villa&view=floor`);
+      await tab.waitForFunction(() => (window as any).studio?.ed.ready, null, { timeout: 60_000 });
+      const whole = () => tab.evaluate(() => (window as any).studio.vp.wholeWalls as boolean);
+      assert.deepEqual([cut, await whole()], [false, false]);
+      await tab.click('#render-button');
+      await waitShown(tab);
+      assert.equal(await whole(), true);
+      await tab.click('#render-button');
+      assert.equal(await whole(), false, 'Live by itself changes nothing in 3D');
+      await tab.close();
+      console.log(`walls and lens at ${width}: ok`);
+    } finally { await context.close(); }
+  }
+}
+
 async function staticBuild(browser: Browser, errors: string[]): Promise<void> {
   const app = builtApp();
   const file = async (p: string) => { const f = Bun.file(p); return (await f.exists()) ? new Response(f) : new Response('not found', { status: 404 }); };
@@ -274,6 +363,7 @@ const browser = await chromium.launch({
 const errors: string[] = [];
 try {
   for (const h of HOUSES) await example(browser, server.url.toString(), h, errors);
+  await wallsAndLens(browser, server.url.toString(), errors);
   await staticBuild(browser, errors);
   assert.deepEqual(errors, []);
   console.log(`Render passed; screenshots in ${shots}`);

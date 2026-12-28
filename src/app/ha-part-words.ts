@@ -1,6 +1,6 @@
 // The words of the Home Assistant part (#812): the mark by the house's name, where the three copies stand, which buttons
 // make sense and what a refusal means. No DOM: test/ha-part-words.test.ts. The states are core/ha-status.ts's.
-import type { HaNamed, HaOther, HaPartStatus } from './house-ha-api.ts';
+import type { HaNamed, HaOther, HaPartStatus, HaWaits } from './house-ha-api.ts';
 import { versionText } from '../core/ha-status.ts';
 import { sizeWords, type HouseFile } from '../core/ha-files.ts';
 import { lang, t, tn } from './i18n.ts';
@@ -13,7 +13,7 @@ export function markWords(s: HaPartStatus): { text: string; tone: Tone } | null 
     case 'in-step': return { text: t('in step'), tone: 'ok' };
     case 'draft-newer': return { text: t('not published yet'), tone: 'act' };
     case 'published-differs': return { text: t('another version published'), tone: 'act' };
-    case 'computer-newer': return { text: t('older'), tone: 'act' };
+    case 'computer-newer': return { text: s.waits ? t('needs a look') : t('older'), tone: 'act' };
     case 'ha-newer': return { text: t('newer'), tone: 'act' };
     case 'both-changed': return { text: t('both changed'), tone: 'act' };
     case 'never-sent': return { text: t('not sent yet'), tone: 'act' };
@@ -49,6 +49,27 @@ export function verdict(s: HaPartStatus): string {
     case 'never-sent': return s.draft?.source === 'draft' ? t('This house was never sent to this Home Assistant, which has a draft of its own. See what differs, then choose one of them.') : t('This house was never sent to this Home Assistant.');
     case 'other-instance': return s.other ? otherWords(s.other) : t('This house was last in step with another Home Assistant.');
     case 'not-reachable': return whyWords(s.unreachable);
+  }
+}
+
+/** Why a newer house here waits for the person, although it is sent after each Save (#816). */
+export function waitsWords(why: HaWaits): string {
+  switch (why) {
+    case 'first': return t('Send it yourself the first time. After that it goes by itself after each Save.');
+    case 'confirmed': return t('A confirmed measurement is another in Home Assistant, so it is not sent by itself. Look at the list and send it yourself.');
+    case 'files': return t('A file in Home Assistant would be replaced, so it is not sent by itself. Look at the list and send it yourself.');
+    case 'unread': return t('The house has a mistake in it, so it is not sent by itself.');
+    default: return t('Home Assistant is not as it was after the last send, so it is not sent by itself. Look at the list and send it yourself.');
+  }
+}
+/** What sending after each Save does as things stand, under its tick box. */
+export function afterSaveWords(s: HaPartStatus): string {
+  if (s.waits) return waitsWords(s.waits);
+  switch (s.state) {
+    case 'in-step': case 'draft-newer': case 'published-differs': case 'computer-newer': return t('It is sent about half a minute after the last Save.');
+    case 'never-sent': return waitsWords('first');
+    case 'not-reachable': return t('It is tried again after the next Save.');
+    default: return t('Nothing is sent by itself before you have settled this.');
   }
 }
 

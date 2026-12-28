@@ -26,7 +26,7 @@ export function missingFor(vp: Shown, needs: Needs): Needs {
 export const away = (vp: Shown, needs: Needs): boolean => Object.keys(missingFor(vp, needs)).length > 0;
 
 /** Commands that leave a drawing or a drag under way alone: they only change what is seen around it. */
-const HARMLESS = /^(zoom-in|zoom-out|fit|fit-house|grid|whole|auto-half-walls|snap:.*|theme:.*|dark-canvas|drag-any|save-automatically|empty-drag:.*|ambient-occlusion|help)$/;
+const HARMLESS = /^(zoom-in|zoom-out|fit|fit-house|grid|whole|auto-half-walls|lens|lens-normal|snap:.*|theme:.*|dark-canvas|drag-any|save-automatically|empty-drag:.*|ambient-occlusion|help)$/;
 /** Whether running it now would end what is being drawn or dragged. */
 export const interrupts = (id: string): boolean => !HARMLESS.test(id);
 

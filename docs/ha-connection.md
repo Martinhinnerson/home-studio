@@ -41,6 +41,22 @@ household sees on the dashboards).
 4. Every button first shows its list: changed, added and removed, with the room and in your units. Nothing happens before the
    second button. If anything changed meanwhile, here or there, nothing is done and you are asked to look again.
 
+**Send to the draft after each Save** (#816) is a tick box in the same dialog, for each house and off at first, remembered in this browser. When it is
+on, the house and its files go to the draft in Home Assistant about half a minute after the last Save, by hand or automatic. It never
+publishes. Nothing asks and no message is shown; the mark says how things stand. It sends only what needs no question:
+
+| When | What the mark says | What goes on |
+|---|---|---|
+| The house was never sent from here, also when it was only fetched | **not sent yet**, **needs a look** | after you have sent it once yourself |
+| The draft was changed in Home Assistant, or is gone | **newer**, **both changed**, **needs a look** | after you have fetched, combined or sent in the dialog |
+| Another Home Assistant answers, or it cannot be told | **another than before**, **new address** | after you have said that it is the one you mean |
+| A confirmed measurement (✓) would change there, or a file there that was not sent from here would be replaced | **needs a look**, **newer**, **both changed** | after you have looked at the list and sent it yourself |
+| Home Assistant does not answer | **not reachable** | one new try after the next Save, never by itself |
+
+It waits while the dialog is open. Saving and editing never wait for it, also while a large model goes. If you close the page before it is
+sent, the house is saved in its file, the mark says **older** the next time, and it goes after the next Save. It is not there in the panel
+inside Home Assistant, whose Save already is the draft, in the online editor, or without a connection.
+
 Worth knowing:
 
 - Save first. With unsaved changes the dialog offers **Save first** and the other buttons wait.
@@ -69,7 +85,11 @@ How it is kept safe: the routes are `POST /api/house-ha/*` (`src/app/house-ha-ap
 started with, with the same checks and the token per start as saving (docs/saving-and-sync.md). The page never gets the Home Assistant token or a
 file path, and a request that names an address is refused. A preview answers with a fingerprint of everything it was made from; the write takes
 that fingerprint, makes the preview again and refuses if it differs. Publish also needs the hash of the plan that was shown.
-Tests: `test/house-ha-api.test.ts`, `test/ha-part-words.test.ts`, `bun run test:ha-part`.
+Sending after a Save is `POST /api/house-ha/after-save {house, place, base}`. The server decides (`waits` in `house-ha-api.ts`): it compares the text, the
+files, the revision and the Home Assistant with the last send, as Send does, and no field of the request can say yes to anything. Files are sent
+first, then everything is read again, and the draft is saved only over the revision that was read. Two tabs take turns, and the second
+finds nothing to send. `src/app/after-save.ts` decides when.
+Tests: `test/house-ha-api.test.ts`, `test/after-save.test.ts`, `test/ha-part-words.test.ts`, `bun run test:ha-part`, `bun run test:ha-after-save`.
 
 ## Where the token is kept
 
@@ -181,7 +201,7 @@ in, answer out; the files of the house count too, in `files`), and the editor's 
 
 ## Keeping a desktop project and Home Assistant's draft in step
 
-`home-studio ha draft <project|house.yaml> status|pull|push|merge [--force] [--this-instance] [--dry-run] [--json]` (#288) uses the same saved
+`home-studio ha draft <project|house.yaml> status|pull|push|merge|changes [--force] [--this-instance] [--dry-run] [--json]` (#288) uses the same saved
 connection and the integration's `home_studio/studio/draft` and `home_studio/studio/save`: the house the sidebar panel
 edits. `status` says in sync, local changed, HA changed, both changed (a conflict, exit 2) or never synced, and whether HA
 holds a saved draft, only the published house, or nothing. `pull` writes HA's draft into the project (a `before-ha-pull`
@@ -189,8 +209,8 @@ snapshot first, then the same locked write as every other command) and lists wha
 local house changed since the last sync. `push` is refused when the text of HA's draft is not the one last synced, and saves
 over the revision it just compared, so a draft saved in between is refused too (Home Assistant answers `stale`). `--force` takes or sends one side anyway; `--dry-run`
 changes nothing. **Push never publishes**: the dashboard keeps its build until `publish --target ha`. The last sync is
-kept in `private/ha-draft.json` (a loose house: `<house>.ha-draft.json`): `{url, instance?, name?, revision, hash, at, files?}`, the sha256 of the
-text at that moment and never the token. The text itself is kept beside it (`private/ha-draft.base.txt`, or
+kept in `private/ha-draft.json` (a loose house: `<house>.ha-draft.json`): `{url, instance?, name?, revision, hash, at, sent?, files?}`, the sha256 of the
+text at that moment and never the token. `sent` says that a house was sent from here, not only fetched (#816). The text itself is kept beside it (`private/ha-draft.base.txt`, or
 `<house>.ha-draft.base.txt`, #811) so both sides can be combined later. Neither file is published, exported or packed, not
 even with `pack --private`. Tests: `test/ha-draft.test.ts`.
 
@@ -262,6 +282,34 @@ Choose with --mine or --theirs for each, for example --mine ground/furniture/sof
 For programs: `draftMerge` in `src/cli/ha-merge.ts`, `combineInto` in `src/core/combine.ts`, the list in words in
 `src/app/change-list.ts`. `draftPull`, `draftPush` and `draftMerge` take `expect: {localHash, haRevision}` from a status that
 was shown, and refuse when either has changed since. Tests: `test/ha-merge.test.ts`.
+
+**What changed there, as an edit batch: `changes`** (#815). `home-studio ha draft <house> changes [--out batch.json|batch.yaml]
+[--partial] [--json]` is for a house that is made by replaying edit batches: an edit made in the panel would be lost at the next
+replay. It writes what changed in Home Assistant's draft since the last sync as operations that `home-studio edit` takes. It
+reads only: the house here, the draft and the record of the last sync stay as they are.
+
+- **Checked before it is given.** The batch is replayed on the text of the last sync and the result is held against Home
+  Assistant's house as data, lists in their order. Comments and formatting are not part of that comparison and do not come along.
+- **Never whole when it is not.** What has no operation, or comes out otherwise, is named and the exit code is 5. No file is
+  written then, unless `--partial`: the file says `partial: true` with `not_covered`, and `edit` refuses it without its own `--partial`.
+- No operation exists for: the order of things in a list (floors have `floor.move`), heating (`heat`), `timeline`, `paths`,
+  `collections`, `prices`, `ha_sensors`, `ha_entities`, `card`, `radio`, `plan_dimensions`, a wall's `layers` and `u`, `planted` of a
+  planting, and the `parts` of an outdoor thing.
+- Confirmed measurements that change are listed with the `--unlock` that the replay needs. The batch never holds an unlock.
+- More operations than one `edit` takes (100, or 64 KiB) come as `batch-1.json`, `batch-2.json` ..., to be used in turn. A file that is
+  there already is not written over.
+- Pictures, models and other files that the changes name are listed, not fetched.
+- With another Home Assistant, without a last sync, or when its text is not kept, it stops (exit 2) and says what to do.
+
+```
+home-studio ha draft house.yaml changes --out panel.json
+home-studio inspect house.yaml                                              # the revision
+home-studio edit house.yaml --expect REV --preview after.png < panel.json
+home-studio edit house.yaml --write --expect REV < panel.json
+```
+
+Code: `src/core/house-batch.ts` (pure), `src/cli/ha-changes.ts`, `id.set` in `src/core/ops/id.ts` (an id is made from the text of the
+file, so a batch has to say it). Tests: `test/house-batch.test.ts`, `test/ha-changes.test.ts`.
 
 **The neighbours' file** (#761). When the house's `site.context` names a GeoJSON beside it, it travels with the draft
 over `home_studio/studio/context` and `home_studio/studio/context/save` (also in `STUDIO_COMMANDS`). The integration

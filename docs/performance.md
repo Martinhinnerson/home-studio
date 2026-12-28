@@ -1,6 +1,6 @@
 # Speed of the editor
 
-What a person waits for in Studio, where that time goes, what was done about it (December 2026: #772, #776, #777, then #784, #786, #789) and what is left. The 3D picture's own quality and frame budgets are in [rendering-profiles.md](rendering-profiles.md).
+What a person waits for in Studio, where that time goes, what was done about it (December 2026: #772, #776, #777, then #784, #786, #789, #824, #834) and what is left. The 3D picture's own quality and frame budgets are in [rendering-profiles.md](rendering-profiles.md).
 
 ## Goals
 
@@ -78,6 +78,8 @@ The editor's worker now gives every build of one house the same `BuildKeep` (`sr
 | A piece of furniture, a device, a garden tree or bush | the item, its floor's level, the height it stands at (the ground under a garden thing), whether it is in the garden | `buildThingKept`, `src/geom/furniture.ts` |
 | A garden feature (deck, lawn, path, water ...) | the feature, how many of its kind came before it, the grade, the plot, the solved ground; held at a floor's level, or a lawn: every floor's id, level, building and place, outer walls and rooms' outlines; a lawn: every feature, the flat garden things and the ramps | `FeatureKeep`, `src/geom/kept-parts.ts` |
 | A floor's shell (walls, openings, rooms, stairs with their railings, ceiling) | the floor as normalize left it, without its furniture, devices and lamps; its options (where the façade ends, which follows the floor above; whether it is the base floor; door sizes from the viewer); the opening styles, the language, the grade, the solved ground its plinth runs down to; under a roof: the roofs and every floor's id, level and building | `buildFloorKept`, `kept-parts.ts` |
+| A lamp | the lamp without its place in the file, its name, its floor's id, level and head height, the grade | `buildLampKept`, `kept-parts.ts` |
+| The roofs, all together | the roofs, the grade, every floor's id, level, height, façade, building and place, each floor's outer outline | `buildRoofsKept`, `kept-parts.ts` |
 | The sloped ground | the solved grid, the plot, the holes, its level, its material | `terrainGroundHeld`, `terrain-mesh.ts` |
 | Everything | the house's materials, defaults and models, whether the build is lenient, where files are read from: when one of them is another, everything kept is dropped | `BuildKeep.begin`, `src/build.ts` |
 
@@ -219,10 +221,27 @@ Left:
 - Each step of a drag copies the document and reads the house from it.
 - The mouse drag in the plan was not measured: the script found nothing to pick there.
 
+## Delete between two rooms (#834)
+
+1. **Delete on a wall between two rooms is one edit.** The wall's removal and the room that follows are made in the same `Editor.edit` (its `then`): one check of the held file against a full parse, one change told, one undo step. The rules run after each half as before. When the second half is refused, the wall is deleted alone and the rooms are asked about afterwards, as before. `test/delete-rooms.test.ts` holds the result against the two edits: text, undo, words, selection (`DELETE_ALL=1`: every wall of four houses, singly and in pairs).
+2. **Lamps and roofs are kept** between builds (the table above). **The earth round a basement is not**: it takes 1 to 2 ms, it reads every floor's outline, the ramps, the holes and the ground, and any moved outer wall changes them.
+3. **A garden tree with `r: 0`, or a spruce with `h: 0`, had NaN positions or normals** (a division by its size), one cause of three.js' warnings about them. Fixed in `src/geom/tree-shapes.ts`.
+
+The made-up house, a wall between two rooms deleted as the first edit after opening (median of four runs of each in turns, load 3):
+
+| | Before | After |
+|---|---|---|
+| Seen in the plan | 185 ms | 149 ms |
+| Seen in 3D | 218 ms | 183 ms |
+| The key holds the page, plan | 170 ms | 133 ms |
+| The key holds the page, 3D | 154 ms | 124 ms |
+
+**Tried and taken out: warming the worker up.** The worker built small pieces of the house's floors while nothing went on after opening, so that the first edit would not meet code the browser had not compiled. The first edit's build came down from 46 to 44 ms in the plan and from 46 to 42 ms in 3D, which is within what two runs differ, so the code did not stay.
+
 ## The guard
 
 - `bun test test/perf-work.test.ts`: on a made-up house, how many objects an edit sends (delete an inner wall 12 of about 190, move a deck or a piece of furniture 1, paint a room 1), that the ground and the draped garden are not made again, and that the page patched edit by edit equals a full build after each edit and after undoing all of them. A change of only a tree's kind makes that one tree again and nothing else. Then the series of every kind of edit on a small made-up house and of random edits on two examples, each held against a build with nothing kept (`KEEP_FUZZ=250 bun test test/perf-work.test.ts -t series` for 250 random edits on four houses, `KEEP_SEED=n` for another series; about two minutes), and the comparison itself (`same`), the limit and the dropping.
-- `bun run test:perf-guard` (browser): one build per edit, the plan at once and never the old plan again, one draw of the side panel for the Delete key, the ground the same three.js object after a wall is deleted, no listener, object or geometry left behind by a series of edits and undos.
+- `bun run test:perf-guard` (browser): one build per edit, the plan at once and never the old plan again, for the Delete key on a wall between two rooms one edit, one build and one draw of the side panel; the ground the same three.js object after a wall is deleted, no listener, object or geometry left behind by a series of edits and undos.
 - `bun test test/slabs-minus.test.ts` (`SLABS_FUZZ=60` for a long run) and `test/app-build-state.test.ts` for the two quick paths themselves.
 
 When one of them fails after a change: something is rebuilt or sent again per edit that was not before. Fix that rather than raise the number. When the series fails it names the edit and the object that differs: a builder reads something its part of the house does not hold (add it to the part and to what is compared, in `kept-parts.ts` or `buildThingKept`, never only to one of them), or something changed a kept mesh.
@@ -294,15 +313,14 @@ A first visit to the published site with examples/small-villa, one run on the sl
 
 ## What is left, by gain
 
-Where a build after an edit spends its time now (the made-up house, CPU profile in Bun, 5 to 13 ms): the floor that changed, the lamps (made every time), the earth round the basement, the holes of the ground worked out again to compare them, and for a moved deck the lawns (each is cut round every deck, so all are made again).
+Where a build after an edit spends its time now (the made-up house, CPU profile in Bun, 5 to 13 ms): the floor that changed, the earth round the basement, the holes of the ground worked out again to compare them, and for a moved deck the lawns (each is cut round every deck, so all are made again).
 
 | What | Gain | Effort | Task |
 |---|---|---|---|
-| The Delete key on a wall between two rooms holds the page 130 ms: two edits, each with its check of the file against a full parse, the rooms' new outline, and the panel | 30 to 50 ms of held time | Medium | none yet |
-| The first build of a floor after opening takes 70 ms where later ones take 16 (the worker's code is not warm yet) | 55 ms off the first edit | Small: build once more, idle, after opening | none yet |
+| The first build of a floor after opening takes about 45 ms where later ones take 35 (the worker's code is not warm yet). Warming it up beforehand gave 2 to 4 ms (#834) | About 10 ms off the first edit | Unknown | none |
 | A 3D drag step is three frames (50 ms) though its work is 20 ms: the change is tried in the next frame, built, and shown in the frame after. Trying it at once when no build is on its way, or moving the dragged object's own three.js node with the pointer, takes it to one or two. | A 3D drag step from 50 ms to 17 to 33 ms | Small to medium | #785 (owner's call on looks) |
 | Each step of a drag copies the file to try the change on (5 ms) and reads the house again (4 ms) | 5 to 9 ms a step | Medium | none yet |
-| Lamps, the earth round a basement and roofs are made in every build; a lawn is made again when any feature changes | 2 to 5 ms a build; more on a house with many lawns | Small each | none yet |
+| A lawn is made again when any feature changes | A few ms a build on a house with many lawns | Small | none yet |
 | A wall edit makes its whole floor again (7 ms on the made-up house's floor of 60 walls) | Little, unless floors grow much larger | Large (walls meet at corners) | none |
 | What is kept takes memory in the worker: about 200 bytes a triangle, numbers as 8 bytes each. Typed arrays in `Mesh` would halve it. | Memory, not time | Large | none yet |
 
@@ -313,4 +331,4 @@ Left alone on purpose: the check of the held file against a full parse in every 
 - Phones and slow tablets; a real GPU (headless Chrome draws with software here, so orbit frame times say little: see rendering-profiles.md for those).
 - The large private house in the round of #784: only the made-up house and the examples were measured then. Its build after an edit should fall as theirs did (its time was in the same parts), but that is a guess until someone runs `bun run perf` on it.
 - Hand-edited ramps and pads (#771) on a house that has them. The comparison with 598153b (before the surroundings and the houses being tried) was not run: what those two cost was found from profiles instead.
-- On the large house the surroundings log two three.js warnings about a geometry with NaN positions when it opens in 3D, before and after this work. Not looked into.
+- On the large house the surroundings log two three.js warnings about a geometry with NaN positions when it opens in 3D, before and after this work. #834 looked for the cause with made-up data (doubled points, outlines without area, holes on an edge, neighbours without a height, terrain, walls and ramps): the surroundings and the neighbours never had a NaN, only garden trees without a size did. Whether those are what that house has is not known; the surroundings' own warnings were not reproduced.

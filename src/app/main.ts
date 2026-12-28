@@ -62,7 +62,7 @@ import { PlaceTool } from './place.ts';
 import { WallEditTool } from './tool-wall-edit.ts';
 import { MirrorLineTool } from './tool-mirror.ts';
 import { RoomSplitTool } from './tool-room-split.ts';
-import { mergeWith, roomsFollow } from './room-ask.ts';
+import { deleteWithRooms, mergeWith } from './room-ask.ts';
 import { DRAG_TYPE, startMyFurniture } from './library.ts';
 import { ownModels } from './own-model-ui.ts';
 import { emptyDragSelects, setEmptyDragSelects } from './square-select.ts';
@@ -101,6 +101,7 @@ import { barKeyPressed, helpOpen, inBrackets, onKeysChanged, shortcutFor, toggle
 import { mountKeyLabels } from './key-labels.ts';
 import { mountDisplayTips } from './display-tips.ts';
 import { RenderMode } from './render-mode.ts';
+import { Lens } from './lens.ts';
 import { editorPlace } from './walk-mode.ts';
 import { RealisticView } from './realistic.ts';
 import { SurroundingsView } from './surroundings-view.ts';
@@ -254,7 +255,7 @@ initFind(ed, { setTool, shownFloor: () => (vp.site ? 'site' : vp.floors[vp.floor
 const realistic = new RealisticView(ed, vp, $<HTMLButtonElement>('#realistic'), $('#show-light'));   // the 3D view with Render's light (#415)
 (window as any).studio.realistic = realistic;
 // Render's map ground, neighbours and Christmas lights while editing, in 3D and on the site plan (#743)
-let show: ShowList | undefined;
+let show: ShowList | undefined, lens: Lens | undefined;
 const around = new SurroundingsView(ed, vp, { plan: () => { if (vp.site && vp.drafting) showRooms(); }, changed: () => show?.sync(),
   lineUp: () => void lineUp.start(), planUnder: () => lineUp.planUnder() });
 const lineUp = new LineUp({ ed, setSite, setView, toFloor, setTool, tool: () => tool.name, busy: () => drawingNow(), leaveRender: () => render.leave(), redrawPlan: () => { if (vp.site && vp.drafting) showRooms(); } });   // #763
@@ -263,7 +264,7 @@ vp.beforeFrame = (real) => { around.frame(real); lineUp.frame(); };
 (window as any).studio.around = around;
 // the Show list (#755): everything that decides what is seen, the same rows in every view
 show = new ShowList({ ed, setSite, setView, toFloor, busy: () => drawingNow(), place: goToPlace,
-  state: () => ({ hasRoof: !!onScreen()?.roofLevel, plain: realistic.reason(), split: splitOpen(), ...around.state() }), walk: () => (ed.alternative ? t('Not while an alternative is shown') : '') });
+  state: () => ({ hasRoof: !!onScreen()?.roofLevel, plain: realistic.reason(), split: splitOpen(), ...around.state() }), lens: () => lens?.draw(), walk: () => (ed.alternative ? t('Not while an alternative is shown') : '') });
 $('#show-roof').onclick = () => (vp.roof ? toFloor() : setRoof());
 /** To House ▸ Place on map, from the Site level too. */
 function goToPlace(): void {
@@ -695,7 +696,7 @@ function removeNow(): void {
   const cmds = partDeletion(ed, s);
   if (cmds) { if (ed.edit(d => applyCommands(d, cmds))) ed.select(null); return; }
   const rooms = wallRooms(ed, s);
-  if (ed.edit((d) => removeAt(d, s.path))) { ed.select(null); roomsFollow(ed, rooms); }
+  deleteWithRooms(ed, (d) => removeAt(d, s.path), [() => rooms], () => ed.select(null));
 }
 
 // Several things at once (#209): the Selection menu in the tool bar and the hidden / locked notice.
@@ -728,13 +729,28 @@ function setView(mode: ViewMode): void {
 for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.onclick = () => { render.leave(); split.close(); setView(b.dataset.view as ViewMode); };
 // Render (#79): the draft in the shared viewer with simulated states; leaving restores the editor as it was.
 const renderBtn = $<HTMLButtonElement>('#render-button');
-const render = new RenderMode({ ed, el: vpEl, changed: (on) => {
+let cutBefore = false;      // half walls when Live opened, which nobody had chosen: they come back after it
+const render: RenderMode = new RenderMode({ ed, el: vpEl, view: {
+  walls: () => ({ whole: vp.wholeWalls, lower: vp.autoHalfWalls, gables: false }),
+  lens: () => lens!.choice(),
+  rows: (floor, walls, lensAt) => show?.lend(floor, walls && lensAt ? { whole: walls, auto: walls, lens: lensAt } : {}),
+  key: (e) => {
+    const at = e.target as HTMLElement | null, row = $<HTMLButtonElement>('#whole');
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || at?.closest?.('select, textarea, dialog, input:not([type=range], [type=checkbox])') || shortcutFor(e)?.id !== 'whole') return false;
+    if (!row.disabled) row.click();
+    return true;
+  },
+}, changed: (on) => {
+  // Live opens with whole walls, as side by side does (#780), unless half walls were asked for
+  if (on) { cutBefore = !vp.wholeWalls && !cutChosen; if (cutBefore) setWholeWalls(true); }
+  else if (cutBefore) { cutBefore = false; setWholeWalls(false); }
   if (on) { releaseXray(); show?.open(false); lineUp.stop(); }
   renderBtn.classList.toggle('on', on);
   renderBtn.setAttribute('aria-pressed', String(on));
   for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', !on && b.dataset.view === vp.mode);
   split.block('render', on);
 } });
+lens = new Lens(vp, () => (render.walking.active ? 'walk' : render.active ? 'live' : 'edit'), () => render.viewChanged());
 // "Side by side" (#220): the plan beside a 3D pane of its own camera (split-view.ts).
 const split = new SplitView({ ed, work: $('#work'), views: $('#views'), tool: () => tool.name, showPlan: () => setView('plan'), fit: () => fitView(),
   // #780: the 3D pane shows whole walls, as a freshly opened house does, unless half walls were asked for
@@ -758,15 +774,17 @@ $('#auto-half-walls').onclick = () => {
   try { localStorage.setItem('home-studio:auto-half-walls', String(vp.autoHalfWalls)); } catch { /* storage unavailable */ }
   show?.sync();
   vp.requestRender();
+  render.viewChanged();
 };
 function setWholeWalls(on: boolean): void {
   vp.wholeWalls = on;
   show?.sync();
   vp.updateVisibility();
   ed.drawSelection();
+  render.viewChanged();
 }
 let cutChosen = false;      // half walls asked for (H, the row) since the house was opened
-$('#whole').onclick = () => { cutChosen = vp.wholeWalls; setWholeWalls(!vp.wholeWalls); };
+$('#whole').onclick = () => { cutBefore = false; cutChosen = vp.wholeWalls; setWholeWalls(!vp.wholeWalls); };
 function setSurroundings(on: boolean): void {
   vp.showContext = on;
   show?.sync();

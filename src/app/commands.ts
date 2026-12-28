@@ -43,6 +43,7 @@ import { copyFloor, type FloorCopy } from '../core/ops/floor-copy.ts';
 import { setHa } from '../core/ops/ha-none.ts';
 import { ENTITY_ID } from '../ha/match.ts';
 import { setNote } from '../core/ops/note.ts';
+import { ID_COMMANDS, setId } from '../core/ops/id.ts';
 
 /** A set command that only marks or unmarks `ha` (#318): the rest of the thing stays as it is. */
 const onlyHa = (c: Record<string, unknown>, target: string[]) => Object.keys(c).every((k) => k === 'op' || k === 'as' || k === 'ha' || target.includes(k));
@@ -97,6 +98,7 @@ export type EditCommand = Base & (
   | { op: 'ha.relink'; entity: string; to: string }
   | { op: 'rule.set'; rule: string; level?: string | null; limit?: number | string | null }
   | { op: 'note.set'; id: string; floor?: string; text?: string | null; private?: boolean }
+  | { op: 'id.set'; id: string; to: string | null }
   | { op: 'floor.set'; floor: string; [setting: string]: unknown }
   | { op: 'site.set'; [setting: string]: unknown }
   | { op: 'foundation.set'; [setting: string]: unknown }
@@ -263,6 +265,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...selectOps.SELECT_COMMANDS,
   ...mirrorOps.MIRROR_COMMANDS,
   ...certaintyOps.CERTAINTY_COMMANDS,
+  ...ID_COMMANDS,   // #815
 ];
 
 export function commandHelp(): string {
@@ -566,6 +569,13 @@ class Run {
       }
       case 'rule.set': return push(c.op, settings.setRule(doc, c));
       case 'note.set': return push(c.op, setNote(doc, { ...c, id: typeof c.id === 'string' ? this.itemOrAlias(c.id) : c.id }));
+      case 'id.set': {   // #815
+        if (this.explicit && typeof c.id === 'string' && (/\[/.test(c.id) || (doc.findItem(c.id) && String(doc.findItem(c.id)!.item.id ?? '') !== c.id))) this.fail('derived ID requires --expect from inspect', 'id');
+        const r = setId(doc, typeof c.id === 'string' && c.id.startsWith('@') ? this.markRef(c.id) : c.id, c.to);
+        push(c.op, r);
+        this.rebind(r.from, r.id);
+        return;
+      }
       case 'floor.set': { const { op: _o, as: _a, floor, ...fields } = c; return push(c.op, settings.setFloor(doc, this.str(floor, 'floor'), fields)); }
       case 'site.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, settings.setSite(doc, fields)); }
       case 'foundation.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, foundationOps.setFoundation(doc, fields)); }

@@ -55,7 +55,7 @@ describe('ha draft', () => {
     expect(s.source).toBe('draft');
     const sync = readFileSync(join(dir, 'house.ha-draft.json'), 'utf8');
     expect(sync).not.toContain(FAKE_TOKEN);
-    expect(Object.keys(JSON.parse(sync)).sort()).toEqual(['at', 'hash', 'instance', 'name', 'revision', 'url']);
+    expect(Object.keys(JSON.parse(sync)).sort()).toEqual(['at', 'hash', 'instance', 'name', 'revision', 'sent', 'url']);
     expect(JSON.stringify(s)).not.toContain(FAKE_TOKEN);
     expect((await draftPush(house)).done).toBe('nothing');
   });

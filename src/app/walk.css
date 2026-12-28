@@ -20,7 +20,12 @@
 .render-stage.walking .fp .aim { display: block; }
 .render-stage.walking .aim.can::before, .render-stage.walking .aim.can::after { background: #ffd166; }
 .render-canvas .label kbd { margin-right: 6px; }
+/* the lens while walking (#832) */
+.walk-lens { flex: none; }
+.walk-lens .row { flex-wrap: nowrap; }
+.walk-lens .row > label:has(#lens) { flex: 1 1 210px; }
 @container vp (max-width: 700px) {
+  .walk-lens { order: 2; flex: 1 1 100%; }
   .walk-bar { left: 8px; right: 8px; bottom: 8px; transform: none; width: auto; max-width: none; border-radius: 16px; flex-wrap: wrap; row-gap: 4px; padding: 8px 8px 8px 12px; }
   .walk-bar b { flex: 1; }
   .walk-hint { order: 3; flex-basis: 100%; }

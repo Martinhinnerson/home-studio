@@ -43,6 +43,8 @@ export class ServerHandle {
   assets = '';
   /** Done before a save is sent: files that could not be written when they were added. */
   before: (() => Promise<void>) | null = null;
+  /** Told when a save has been written to the file (#816). */
+  written: (() => void) | null = null;
   #token = '';
   #place = '';
   #checked: string | undefined;
@@ -121,6 +123,7 @@ export class ServerHandle {
           if (e instanceof Refused && e.code === 'changed' && e.text !== undefined) throw new DiskConflict(e.text);
           throw e;
         }
+        this.written?.();
       },
     };
   }

@@ -11,8 +11,8 @@ test('each view greys what does nothing there', () => {
   expect(grey(floor3d)).toEqual({ drawing: 'Plan only', layers: 'Plan only' });
   expect(grey(roof3d)).toEqual({ whole: 'Always whole here', auto: 'On a floor only', 'walls-hidden': 'On a floor only', below: 'Always shown here', drawing: 'Plan only', layers: 'Plan only' });
   expect(grey(site3d)).toEqual({ ...grey(roof3d), roof: 'Always shown here' });
-  expect(grey(plan)).toEqual({ whole: '3D only', auto: '3D only', xray: '3D only', below: '3D only', map: '3D or the whole plot', neighbours: '3D or the whole plot', christmas: '3D only', realistic: '3D only' });
-  expect(grey(sitePlan)).toEqual({ whole: 'On a floor in 3D', roof: 'Always shown here', auto: 'On a floor in 3D', xray: '3D only', 'walls-hidden': 'On a floor only', below: 'On a floor in 3D', christmas: '3D only', realistic: '3D only' });
+  expect(grey(plan)).toEqual({ whole: '3D only', auto: '3D only', xray: '3D only', below: '3D only', map: '3D or the whole plot', neighbours: '3D or the whole plot', christmas: '3D only', realistic: '3D only', lens: '3D only' });
+  expect(grey(sitePlan)).toEqual({ whole: 'On a floor in 3D', roof: 'Always shown here', auto: 'On a floor in 3D', xray: '3D only', 'walls-hidden': 'On a floor only', below: 'On a floor in 3D', christmas: '3D only', realistic: '3D only', lens: '3D only' });
 });
 
 test('Switch goes to where the row then works, and nowhere it already is', () => {
@@ -45,6 +45,18 @@ test('the ticks tell what is seen: a house opens on its roof with whole walls', 
 
 test('side by side: the walls rows work beside the plan, and Switch only changes level (#780)', () => {
   const split = { ...base, mode: 'plan', split: true };
-  for (const row of ['whole', 'auto'] as const) expect(rowNow(row, split)).toEqual({});
+  for (const row of ['whole', 'auto', 'lens'] as const) expect(rowNow(row, split)).toEqual({});
   expect(rowNow('whole', { ...split, roof: true }).needs).toEqual({ level: 'floor' });
+});
+
+test('in Live the walls and the lens act on its picture, whatever the editor shows behind it (#831, #832)', () => {
+  for (const behind of [base, plan, roof3d, sitePlan]) {
+    const live = { ...behind, live: 'upper' };
+    for (const row of ['whole', 'auto', 'lens'] as const) expect(rowNow(row, live)).toEqual({});
+    expect(rowNow('auto', { ...live, wholeWalls: false })).toEqual({ why: 'Turn on Whole walls first' });
+    // the whole house stands with whole walls; there is nowhere for Switch to go
+    expect(rowNow('whole', { ...live, live: 'outdoor', wholeWalls: false })).toEqual({ why: 'Always whole here', shown: true });
+    expect(rowNow('auto', { ...live, live: 'outdoor' })).toEqual({ why: 'On a floor only' });
+    expect(rowNow('lens', { ...live, live: 'outdoor' })).toEqual({});
+  }
 });

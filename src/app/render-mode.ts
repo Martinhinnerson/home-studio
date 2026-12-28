@@ -12,7 +12,7 @@ import { floorGroups } from './building-floors.ts';
 import { buildingName } from './building-view.ts';
 import type { Editor } from './editor.ts';
 import type { ReadFile } from '../io/contracts.ts';
-import type { CameraState, HouseViewer, TwinLayer, ViewerError, ViewerModule } from '../viewer/contract.ts';
+import type { CameraState, HouseViewer, LensChoice, TwinLayer, ViewerError, ViewerModule, WallChoice } from '../viewer/contract.ts';
 import { buildId } from '../export/twin.ts';
 import { h } from './panel.ts';
 import { PairBuilder, type Pair } from './render-build.ts';
@@ -62,6 +62,15 @@ export interface RenderHost {
   ed: Editor;
   /** The viewport element the stage covers. */
   el: HTMLElement;
+  /** The walls and the lens (#831, #832): the editor's own settings, and its Show rows for them, lent to Live. */
+  view: {
+    walls(): WallChoice;
+    lens(): LensChoice;
+    /** Put the rows here; `floor`: what Live shows. Null: back where they came from. */
+    rows(floor: string | null, walls?: HTMLElement, lens?: HTMLElement): void;
+    /** A key for one of them: true when it was used. */
+    key(e: KeyboardEvent): boolean;
+  };
   /** Called after entering and after leaving (the host updates its buttons). */
   changed(active: boolean): void;
 }
@@ -145,6 +154,7 @@ export class RenderMode {
         return;
       }
       if (this.walking.key(e)) return;
+      if (!this.walking.active && this.host.view.key(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       const t = e.target as HTMLElement | null;
       if (t && this.stage?.contains(t)) return;
       const typing = t?.closest?.('input, select, textarea');
@@ -214,8 +224,21 @@ export class RenderMode {
   private walkEnded(): void { this.fromEditor = false; this.drawWalk(); }
 
   private drawWalk(): void {
+    this.viewRows();
     const b = this.stage?.querySelector<HTMLButtonElement>('.render-walk');
     if (b) b.disabled = !this.viewer || !this.shown || this.kind === 'stub';
+  }
+
+  /** The walls' and the lens's rows, in the panel or (the lens) in the bar while walking. */
+  private viewRows(): void {
+    if (!this.stage) return;
+    const panel = this.q('.render-view');
+    this.host.view.rows(this.floor, panel, this.stage.querySelector<HTMLElement>('.walk-lens') ?? panel);
+  }
+  /** The walls or the lens changed in the Show rows. */
+  viewChanged(): void {
+    this.viewer?.setWalls?.(this.host.view.walls());
+    this.viewer?.setLens?.(this.host.view.lens());
   }
 
   /** The alternative the panel last said was shown (#820); undefined: not said yet. */
@@ -273,6 +296,7 @@ export class RenderMode {
     this.drawnAlt = undefined;
     this.drawAlternative();
     this.host.el.append(this.stage);
+    this.viewRows();
     this.builder = new PairBuilder();
     void this.rebuild();
     void this.checkHa();
@@ -306,6 +330,7 @@ export class RenderMode {
     this.shownPair = null;
     this.building = false;
     this.again = false;
+    this.host.view.rows(null);
     this.stage?.remove();
     this.stage = null;
     this.status = null;
@@ -344,6 +369,7 @@ export class RenderMode {
         h('header', {}, h('h4', {}, t('Live')), walk, back),
         h('div', { class: 'render-alt', hidden: '' }),
         h('div', { class: 'render-problems' }),          // the viewer's problems box (#395), clear of the view
+        h('div', { class: 'render-view show-rows', role: 'group', 'aria-label': t('Show') }),   // the Show list's own rows
         h('div', { class: 'seg render-source', role: 'group', 'aria-label': t('State source') }, sim, live),
         h('p', { class: 'render-live-why muted', hidden: '' }, ''),
         h('p', { class: 'render-info muted' }, ''),
@@ -551,6 +577,7 @@ export class RenderMode {
       states: live ? live.viewStates : sim, actions: live?.controlOn ? live.adapter : undefined,
       strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()), layers: this.layers,
       problemsBox: this.q('.render-problems'),
+      walls: this.host.view.walls(), lens: this.host.view.lens(),
       camera: this.camera ? { ...this.camera, floor: this.floor } : this.floor !== 'all' ? { floor: this.floor } : undefined,
     });
     this.viewer = v;
@@ -739,6 +766,7 @@ export class RenderMode {
         this.floor = k;
         v.setFloor(k);
         this.sun?.setFloor(k);
+        this.viewRows();
         for (const x of el.querySelectorAll('button')) {
           x.classList.toggle('on', x === b);
           if (x.hasAttribute('aria-pressed')) x.setAttribute('aria-pressed', String(x === b));
@@ -764,5 +792,6 @@ export class RenderMode {
       for (const x of el.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.classList.contains('on')));
     }
     this.sun?.setFloor(this.floor);
+    this.viewRows();
   }
 }

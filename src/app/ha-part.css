@@ -24,8 +24,8 @@
 #viewport > .ha-mark[data-tone=off] { color: var(--muted); }
 /* longer words: the short name keeps them clear of the view buttons on a phone */
 @media (max-width: 480px) {
-  #viewport > .ha-mark[data-state=other-instance] .ha-long { display: none; }
-  #viewport > .ha-mark[data-state=other-instance] .ha-short { display: inline; }
+  #viewport > .ha-mark[data-brief] .ha-long { display: none; }
+  #viewport > .ha-mark[data-brief] .ha-short { display: inline; }
 }
 .rendering #viewport > .ha-mark, .no-house .ha-mark { display: none; }
 @media (pointer: coarse) { #viewport > .ha-mark { min-height: 40px; } }
@@ -62,4 +62,7 @@
 .ha-part fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 10px; padding: 6px 12px; min-width: 0; }
 .ha-part :is(fieldset, .ha-locked) label { display: flex; justify-content: flex-start; align-items: baseline; gap: 8px; margin: 6px 0; }
 .ha-part .ha-locked { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 12px 0; }
+.ha-part .ha-after { margin-top: 4px; }
+.ha-part .ha-after p { margin: 0 0 4px 24px; }
+.ha-part .ha-after p:empty { display: none; }
 @media (pointer: coarse) { .ha-part .actions button, .ha-part :is(fieldset, .ha-locked) label { min-height: 40px; } }

@@ -1,7 +1,7 @@
 // What a wall change, a split or a merge does to the rooms, worked out without the page (#421). The core
 // (core/room-repair.ts) plans it; here it is decided what the editor does at once and what it asks first,
 // and what a merge would drop.
-import { HouseDocument } from './document.ts';
+import type { HouseDocument } from './document.ts';
 import { applyRoomChange, mergeRooms, roomChangeFor, roomMergeFor, type RoomChange, type RoomMerge, type RoomSplit } from '../core/room-repair.ts';
 import type { P2 } from '../core/spec.ts';
 
@@ -35,7 +35,7 @@ export function goneWallPlan(doc: HouseDocument, floor: string, wall: any): Room
 
 function pieceGonePlan(doc: HouseDocument, floor: string, wall: any, at: number | null): RoomChange | null {
   try {
-    const trial = HouseDocument.parse(doc.toString());
+    const trial = doc.clone();
     const fi = (trial.raw().floors ?? []).findIndex((f: any) => String(f?.id) === floor);
     const n = trial.raw().floors[fi].walls?.length ?? 0;
     const i = at ?? n;
@@ -81,7 +81,7 @@ export function roomsByKey(doc: HouseDocument, floor: string): Map<string, any> 
 /** What a merge keeping room `keep` (renamed `name`) would lose, tried on a copy. */
 export function mergeLosses(doc: HouseDocument, m: RoomMerge, keep = m.keep, name?: string): Loss[] {
   const before = roomsByKey(doc, m.floor);
-  const trial = HouseDocument.parse(doc.toString());
+  const trial = doc.clone();
   const fi = (trial.raw().floors ?? []).findIndex((f: any) => String(f?.id) === m.floor);
   mergeRooms(trial, fi, m.keys, m.outline, { keep, ...(name ? { name } : {}) });
   const result = roomsByKey(trial, m.floor).get(keep);
@@ -94,8 +94,10 @@ export function mergeLosses(doc: HouseDocument, m: RoomMerge, keep = m.keep, nam
 
 /** A merge after a deleted wall is made at once only when nothing but a name is dropped. */
 export function mergeNeedsAsk(doc: HouseDocument, m: RoomMerge): boolean {
-  return m.ambiguous || mergeLosses(doc, m).some((l) => l.field !== 'name');
+  return needsAsk(m, m.ambiguous ? [] : mergeLosses(doc, m));
 }
+/** The same, when what it would lose is already known. */
+export const needsAsk = (m: RoomMerge, losses: Loss[]): boolean => m.ambiguous || losses.some((l) => l.field !== 'name');
 
 /** Makes one split of a plan: which part keeps the room, and the names. */
 export function applySplit(doc: HouseDocument, plan: RoomChange, split: RoomSplit, choice: { keep?: number; names?: (string | null)[] } = {}) {

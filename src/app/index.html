@@ -226,6 +226,9 @@
         <section id="show-light" aria-labelledby="show-head-light"><h5 id="show-head-light">Light</h5>
           <div class="row" data-show="realistic"><button type="button" id="realistic" class="tog" aria-pressed="false" title="Sun, shadows and lamps: the sun at a time of day, soft shadows in corners and the house's lamps after dark. Editing works as usual." aria-label="Sun, shadows and lamps"><span class="box" aria-hidden="true"></span><span class="txt">Sun, shadows and lamps</span></button></div>
         </section>
+        <section aria-labelledby="show-head-camera"><h5 id="show-head-camera">Camera</h5>
+          <div class="row" data-show="lens"><label title="Lens: how wide the camera sees. A wide lens takes in more of a room, a close one flattens the picture. Remembered in this browser."><span class="txt">Lens</span><input type="range" id="lens" min="15" max="75" step="1" value="25" aria-label="Lens"><span id="lens-says" class="muted" aria-hidden="true"></span></label><button type="button" id="lens-normal" class="link" title="Back to the normal lens" hidden>Normal lens</button></div>
+        </section>
         <section aria-labelledby="show-head-plan"><h5 id="show-head-plan">On the plan</h5>
           <div class="row" data-show="drawing"><button type="button" id="drawing" class="tog" aria-pressed="false" title="Drawn plan: lines and symbols. Off: the house seen from above" aria-label="Drawn plan"><span class="box" aria-hidden="true"></span><span class="txt">Drawn plan</span></button></div>
           <div class="row" data-show="layers"><details id="plan-layers">

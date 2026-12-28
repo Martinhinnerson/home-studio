@@ -8,7 +8,7 @@ import { changeGroups, changeLine, changesAt, changeList, type ChangeList } from
 import type { Editor } from './editor.ts';
 import type { HaAlong, HaOther, HaPartStatus, HaPreview, HaStays } from './house-ha-api.ts';
 import { fileKey, type HouseFile } from '../core/ha-files.ts';
-import { actsOf, beforePublish, differsWords, filesNote, leftWords, namedText, otherWords, refusedWords, rows, sizeText, verdict, whenWords, type Act } from './ha-part-words.ts';
+import { actsOf, afterSaveWords, beforePublish, differsWords, filesNote, leftWords, namedText, otherWords, refusedWords, rows, sizeText, verdict, whenWords, type Act } from './ha-part-words.ts';
 import { t, tn } from './i18n.ts';
 import { h } from './panel.ts';
 import { QUANTITY } from './panel-history.ts';
@@ -18,6 +18,8 @@ import { HaRefused, type ServerHandle } from './server-house.ts';
 export interface HaDialogOptions {
   save: () => Promise<void>; look: () => Promise<void>; files: () => void; settings: () => Promise<unknown>;
   told: (s: HaPartStatus) => void; from: HTMLElement;
+  /** the choice to send the draft after each Save (#816) */
+  after: { on: () => boolean; turn: (on: boolean) => void };
   /** what was just done, said above where they stand now */
   done?: string;
 }
@@ -139,7 +141,7 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
   async function overview(done = ''): Promise<void> {
     if (!house) return elsewhere();
     wait('Home Assistant', t('Looking at Home Assistant…'));
-    const s = await asked<HaPartStatus>('/status', { more: true });
+    const s = await asked<HaPartStatus>('/status', { more: true, auto: true });
     if (!s) return;
     status = s;
     o.told(s);
@@ -148,7 +150,7 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
     if (s.state === 'not-reachable') {
       const again = button(t('Look again'), 'again', () => void overview(), s.unreachable === 'not-set-up' ? '' : 'primary'), set = settings();
       if (s.unreachable === 'not-set-up') set.classList.add('primary');
-      return step({ title: 'Home Assistant', note: verdict(s), tone: 'act', body: [list], acts: [close(), ...(s.unreachable === 'not-set-up' ? [set] : [set, again])], focus: s.unreachable === 'not-set-up' ? set : again });
+      return step({ title: 'Home Assistant', note: verdict(s), tone: 'act', body: [list, s.unreachable !== 'not-set-up' && afterSave(s)], acts: [close(), ...(s.unreachable === 'not-set-up' ? [set] : [set, again])], focus: s.unreachable === 'not-set-up' ? set : again });
     }
     const { acts: can, main } = actsOf(s), unsaved = ed.dirty;
     const go: Record<Act, () => void> = { differs: () => void differs(), send: () => void send(), fetch: () => void fetchIt(), combine: () => void combine(), publish: () => void publish() };
@@ -157,8 +159,19 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
     step({ title: 'Home Assistant', note: [done, verdict(s)].filter(Boolean).join(' '), tone: s.state === 'in-step' ? '' : 'act',
       body: [s.other && whichView(s.other), s.movedFrom && p(t('The same Home Assistant as when this house was last in step, then at {host}.', { host: s.movedFrom }), 'ha-moved'),
         unsaved && p(t('You have changes that are not saved yet. Save first: only the saved house is sent or published, and nothing is fetched over unsaved changes.'), 'ha-unsaved'), list, filesNote(s) && p(filesNote(s), 'ha-files'),
-        can.length > 0 && p(t('Sending changes the draft only. Publishing changes what the household sees.'), 'muted')],
+        can.length > 0 && p(t('Sending changes the draft only. Publishing changes what the household sees.'), 'muted'), afterSave(s)],
       acts: [close(), ...buttons, ...(save ? [save] : [])], focus: save ?? buttons.find((b) => b.classList.contains('primary')) });
+  }
+  /** The choice of this house: off at first. What it does now is said beneath it, and only while it is on. */
+  function afterSave(s: HaPartStatus): HTMLElement {
+    const c = h('input', { type: 'checkbox', id: 'ha-after-save', 'aria-describedby': 'ha-after-save-more' }) as HTMLInputElement, now = p('', 'ha-after-now');
+    const say = () => { now.textContent = c.checked ? afterSaveWords(s) : ''; };
+    c.checked = o.after.on();
+    c.onchange = () => { o.after.turn(c.checked); c.checked = o.after.on(); say(); o.told(s); };
+    say();
+    now.setAttribute('role', 'status');
+    return h('div', { class: 'ha-locked ha-after' }, h('label', {}, c, ' ', t('Send to the draft after each Save')),
+      h('p', { id: 'ha-after-save-more', class: 'muted' }, t('For this house, in this browser. It never publishes, and it never replaces anything changed in Home Assistant.')), now);
   }
   async function saveFirst(): Promise<void> {
     dialog.close();                        // Save may have a question of its own

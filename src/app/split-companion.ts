@@ -18,6 +18,7 @@ import { isSurface, markOf, type MarkView } from './selection-draw.ts';
 import { layerOf } from './split-logic.ts';
 import { floorOf, pickInfo } from './three-scene.ts';
 import { frameKey } from '../core/frame.ts';
+import { lensMove } from './lens-logic.ts';
 import { applyVisibility, nearPlane } from './viewport.ts';
 
 const CLICK_PX = 5;
@@ -57,6 +58,7 @@ export class Companion {
   private readonly resize: ResizeObserver;
 
   constructor(private ed: Editor, private el: HTMLElement, private tool: () => string, private refuse: () => void) {
+    this.camera.fov = ed.vp.lens;
     this.renderer.setPixelRatio(Math.min(PROFILES.studio.pixelRatioCap, window.devicePixelRatio || 1));
     this.renderer.shadowMap.enabled = true;
     this.root.rotation.x = -Math.PI / 2;
@@ -121,6 +123,14 @@ export class Companion {
     const h = this.ed.vp.highlight;
     const walls = `${this.ed.vp.wholeWalls}|${this.ed.vp.autoHalfWalls}`;
     if (walls !== this.wallChoice) { this.wallChoice = walls; this.shownKey = ''; }   // show the parts again
+    if (this.camera.fov !== this.ed.vp.lens) {              // the lens is the 3D view's too (#832)
+      const t = this.controls.target, k = lensMove(this.camera.fov, this.ed.vp.lens);
+      this.camera.fov = this.ed.vp.lens;
+      this.camera.updateProjectionMatrix();
+      this.camera.position.sub(t).multiplyScalar(k).add(t);
+      this.controls.update();
+      this.requestRender();
+    }
     if (this.key() !== this.shownKey || this.marks?.[0] !== h.selected || this.marks?.[1] !== h.hovered) this.marksDirty = true;
     if (this.follow()) this.marksDirty = true;
     if (this.marksDirty) this.requestRender();

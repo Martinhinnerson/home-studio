@@ -45,6 +45,7 @@ export class WalkMode {
     const bar = h('div', { class: 'walk-bar', role: 'group', 'aria-label': t('Walk') },
       h('b', { 'data-k': 'room', 'aria-live': 'polite' }),
       h('span', { class: 'walk-hint' }, touch ? t('The round pad walks. Drag the picture to look.') : t('W A S D or arrow keys walk. Drag to look. E uses a door or a lamp. Esc leaves.')),
+      h('span', { class: 'walk-lens show-rows' }),       // the Lens row stands here meanwhile (#832)
       quit);
     const knob = h('i', {});
     const stick = h('div', { class: 'walk-stick', role: 'application', 'aria-label': t('Walking pad') }, knob);

@@ -12,7 +12,7 @@ import { closeShow, openShow } from './show-open.ts';
 
 deadline(420000);
 stepTimeout(60000);
-const ROWS = ['whole', 'roof', 'auto', 'xray', 'walls-hidden', 'below', 'map', 'neighbours', 'christmas', 'realistic', 'drawing', 'layers', 'grid'];
+const ROWS = ['whole', 'roof', 'auto', 'xray', 'walls-hidden', 'below', 'map', 'neighbours', 'christmas', 'realistic', 'lens', 'drawing', 'layers', 'grid'];
 const walls = (w: number, d: number) => [[0, 0, w, 0], [w, 0, w, d], [w, d, 0, d], [0, d, 0, 0]].map(([a, b, c, e]) => `      - {from: [${a}, ${b}], to: [${c}, ${e}], outer: true}`).join('\n');
 const HOUSE = `house: Show
 site: {geo: {lat: 59.3, lon: 18.1}, ground: lawn, plot: [-6, -6, 14, 12], roof: {type: gable, pitch: 30, overhang: 0.4}}
@@ -190,6 +190,22 @@ async function works(): Promise<void> {
   await openShow(page);
   assert.equal(await page.locator('.views-menu').first().isVisible(), false);
 
+  // --- the lens (#832): by the keys, the same size of what is looked at, camera back takes no step for it
+  const lens = () => page.evaluate(() => { const { vp } = (window as any).studio; return { fov: Math.round(vp.persp.fov), size: vp.persp.position.distanceTo(vp.controls.target) * Math.tan((vp.persp.fov * Math.PI) / 360) }; });
+  const normal = await lens();
+  assert.equal(normal.fov, 25);
+  await page.locator('#lens').focus();
+  await page.keyboard.press('End');
+  const wideLens = await lens();
+  assert.equal(wideLens.fov, 75);
+  assert.ok(Math.abs(wideLens.size / normal.size - 1) < 0.02, `the same size: ${normal.size}, ${wideLens.size}`);
+  assert.equal(await page.locator('#lens-says').textContent(), 'Wide · 75°');
+  await settle(page);
+  await shot(page, 'show-lens-1280');
+  await page.keyboard.press('f');
+  assert.equal((await lens()).fov, 75, 'Fit keeps the lens');
+  await page.locator('#lens-normal').click();
+  assert.deepEqual([(await lens()).fov, await page.evaluate(() => document.activeElement?.id)], [25, 'lens']);
   // --- light: its choices are under the row while it is on
   await page.locator('#realistic').click();
   await page.locator('#show-light #realistic-bar').waitFor();

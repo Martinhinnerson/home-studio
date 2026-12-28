@@ -21,6 +21,7 @@ import { Highlight } from './highlight.ts';
 import { Nature } from './nature.ts';
 import { PLANT_LAYER, TreeBatch } from './tree-batch.ts';
 import { XRay } from './xray.ts';
+import { lensMove } from './lens-logic.ts';
 import { LOOK, createLook, type Look } from './look.ts';
 import { frameKey, toOwn, toSite, type SiteFrame } from '../core/frame.ts';
 import { PROFILES, frameBox, orbitPosition } from '../viewer/profiles.ts';
@@ -160,6 +161,8 @@ export class Viewport {
   showContext = true;                         // 3D shows the surroundings (garden, terrain, floors below) round the floor; off: the floor alone
   wholeWalls = false;
   autoHalfWalls = true;
+  /** The person's own lens, degrees (lens.ts, #832). A saved view or a film may show another meanwhile (persp.fov). */
+  lens: number = LOOK.fov;
   showGrid = false;
   drawing = true;
   private paper = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -245,7 +248,7 @@ export class Viewport {
   readonly trees: TreeBatch;
   /** See-through walls and roofs while held (#337). */
   readonly xray: XRay;
-  private views = new Map<ViewMode, { target: THREE.Vector3; position: THREE.Vector3; floorZ: number; fov: number }>();
+  private views = new Map<ViewMode, { target: THREE.Vector3; position: THREE.Vector3; floorZ: number; fov: number; lens: number }>();
   onRender: (() => void) | null = null;
 
   constructor(readonly el: HTMLElement) {
@@ -665,14 +668,14 @@ export class Viewport {
     if (mode === this.mode) return;
     if (this.framed) this.views.set(this.mode, {
       target: this.controls.target.clone(), position: this.camera.position.clone(),
-      floorZ: this.floorZ(), fov: this.persp.fov,
+      floorZ: this.floorZ(), fov: this.persp.fov, lens: this.lens,
     });
     this.controls.dispose();
     this.mode = mode;
     this.look.setMode(mode);
     this.controls = this.makeControls();
     this.updateVisibility();
-    const saved = this.views.get(mode);
+    const saved = this.ownLens(mode, this.views.get(mode));
     if (!saved) {
       if (this.framed) this.frame();
       return;
@@ -689,9 +692,28 @@ export class Viewport {
     this.controls.update();
   }
 
+  /** Another lens (#832): the camera moves so that what it looks at keeps its size. The plan has none. */
+  setLens(deg: number): void {
+    this.lens = deg;
+    if (this.mode === 'plan') { this.persp.fov = deg; return; }
+    const k = lensMove(this.persp.fov, deg), t = this.controls.target;
+    this.glide = null;
+    this.persp.fov = deg;
+    this.persp.updateProjectionMatrix();
+    this.persp.position.sub(t).multiplyScalar(k).add(t);
+    this.controls.update();
+    this.requestRender();
+  }
+
+  /** A camera kept with the person's lens comes back with the one they have now; one of a saved view keeps its own. */
+  private ownLens<P extends { target: THREE.Vector3; position: THREE.Vector3; fov: number; lens: number }>(mode: ViewMode, p: P | undefined): P | undefined {
+    if (!p || mode === 'plan' || p.fov !== p.lens || p.lens === this.lens) return p;
+    return { ...p, position: p.position.clone().sub(p.target).multiplyScalar(lensMove(p.fov, this.lens)).add(p.target), fov: this.lens, lens: this.lens };
+  }
+
   /** Where the camera is, and the other view's saved one, to come back to (#345). */
   keepCamera() {
-    const pose = () => ({ target: this.controls.target.clone(), position: this.camera.position.clone(), floorZ: this.floorZ(), fov: this.persp.fov });
+    const pose = () => ({ target: this.controls.target.clone(), position: this.camera.position.clone(), floorZ: this.floorZ(), fov: this.persp.fov, lens: this.lens });
     return { frame: this.placedAs, mode: this.mode, pose: pose(), views: new Map(this.views), ortho: { top: this.ortho.top, bottom: this.ortho.bottom, zoom: this.ortho.zoom } };
   }
 
@@ -709,7 +731,7 @@ export class Viewport {
     Object.assign(this.ortho, kept.ortho);
     this.fitOrtho();
     if (kept.mode !== this.mode) this.views.set(kept.mode, here(kept.pose));
-    const to = kept.mode === this.mode ? here(kept.pose) : this.views.get(this.mode);
+    const to = this.ownLens(this.mode, kept.mode === this.mode ? here(kept.pose) : this.views.get(this.mode));
     if (!to) return false;
     const dy = this.floorZ() - to.floorZ;
     this.controls.target.copy(to.target).y += dy;
@@ -858,7 +880,7 @@ export class Viewport {
   focusBox(min: number[], max: number[]): void {
     const box = new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)).expandByScalar(0.35);
     if (this.mode === 'plan') return this.frame(box);
-    this.persp.fov = LOOK.fov;
+    this.persp.fov = this.lens;
     this.persp.updateProjectionMatrix();
     // the viewer's framing (house metres, z up); house (x, y, z) is world (x, z, -y)
     const view = frameBox(box.min.toArray(), box.max.toArray(), this.persp.aspect, { fov: this.persp.fov });
@@ -970,11 +992,11 @@ export class Viewport {
       this.ortho.position.set(target.x, target.y + 100, target.z);
     } else {
       const outside = this.site || this.roof;
-      const tanFull = Math.tan(THREE.MathUtils.degToRad(LOOK.fov / 2));
-      this.persp.fov = LOOK.fov;
+      const tanFull = Math.tan(THREE.MathUtils.degToRad(this.lens / 2));
+      this.persp.fov = this.lens;
       this.persp.updateProjectionMatrix();
       if (outside) {
-        const k = Math.tan(THREE.MathUtils.degToRad(22.5)) / Math.tan(THREE.MathUtils.degToRad(LOOK.fov / 2));   // the offsets were made for 45°
+        const k = Math.tan(THREE.MathUtils.degToRad(22.5)) / Math.tan(THREE.MathUtils.degToRad(this.lens / 2));   // the offsets were made for 45°
         this.persp.position.set(target.x - r * 0.575 * k, target.y + r * 2.185 * k, target.z + r * 1.725 * k);
       } else {
         const floor = this.floors[this.floor];

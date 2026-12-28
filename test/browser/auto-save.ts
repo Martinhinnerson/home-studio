@@ -362,7 +362,7 @@ try {
     await page.click('#file-button');
     await page.click('#open');
     await page.waitForFunction(() => (window as any).studio.ed.source.name === 'villa.yaml' && (window as any).studio.ed.ready);
-    const villa = () => page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle('villa.yaml')).getFile()).text());
+    const villa = () => page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle('villa.yaml')).getFile()).text()).catch((e: Error) => { if (/NotReadableError/.test(e.message)) return ''; throw e; });      // replaced while it was read
     await edit(page, 'File');
     await said(page, /^Press Save once, then it saves by itself$/);
     await shot(page, 'press-save-once');

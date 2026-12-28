@@ -3,7 +3,7 @@
 // stay where they are, and the message says how many did.
 import { askYes } from './ask-dialog.ts';
 import { goneWallPlan } from './room-choices.ts';
-import { roomsFollow } from './room-ask.ts';
+import { deleteWithRooms } from './room-ask.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { runNotes } from './run-notes.ts';
 import { HouseDocument } from './document.ts';
@@ -372,12 +372,11 @@ export function deleteSelection(ed: Editor): void {
   const { refs, locked, bound, walls } = plan;
   // the things go, the selection is put right and the rooms follow: one draw of the side panel for all of it (#786)
   const go = () => ed.allAtOnce(() => {
-    const r = run(ed, plan.cmd);
-    if (!r) return;
-    const left = ed.selected.filter((s) => ed.states.isLocked(s.path));
-    ed.select(left[0] ?? null, left.slice(1));
-    ed.toast(report(t('{what} deleted', { what: count(refs.length) }), locked, []));
-    if (walls.length) roomsFollow(ed, walls.map((w) => () => goneWallPlan(ed.doc!, w.floor, w.wall)));
+    deleteWithRooms(ed, (d) => { applyCommands(d, [plan.cmd]); }, walls.map((w) => () => goneWallPlan(ed.doc!, w.floor, w.wall)), () => {
+      const left = ed.selected.filter((s) => ed.states.isLocked(s.path));
+      ed.select(left[0] ?? null, left.slice(1));
+      ed.toast(report(t('{what} deleted', { what: count(refs.length) }), locked, []));
+    });
   });
   if (!bound) return go();
   void askYes(t('Delete {what} and remove the links to {bound}?', { what: count(refs.length), bound }), t('Delete'), true).then((ok) => { if (ok) go(); });

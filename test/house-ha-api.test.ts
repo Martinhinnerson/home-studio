@@ -433,6 +433,152 @@ describe('publish', () => {
   });
 });
 
+describe('sent after each Save, with nobody asked (#816)', () => {
+  const after = (o: object = {}) => ok(post('/after-save', { ...base(), ...o })), waits = async () => (await ok(post('/status', { auto: true }))).waits;
+  const syncFile = () => join(dir, 'house.ha-draft.json'), sync = () => JSON.parse(readFileSync(syncFile(), 'utf8'));
+  /** Nothing went there, and nothing here was written. */
+  const stops = async (why: string) => {
+    const now = () => [local(), ha.studio.draft.text, ha.studio.draft.revision, ha.studio.context, ha.studio.posts.length, ha.studio.fileCalls.length, existsSync(syncFile()) ? readFileSync(syncFile(), 'utf8') : ''], before = now();
+    expect(await after()).toEqual({ done: 'waits', why });
+    expect(now()).toEqual(before);
+  };
+  const move = () => edit('name: Table, at: [6, 2]', 'name: Table, at: [6.5, 2]');
+
+  test('the draft and never what is published; the same house again sends nothing', async () => {
+    await send(); await publish();
+    const posts = ha.studio.posts.length, active = ha.studio.active!.version;
+    move();
+    expect(await waits()).toBeUndefined();
+    expect(await after()).toEqual({ done: 'sent' });
+    expect([ha.studio.draft.text, ha.studio.draft.revision, sync().revision]).toEqual([local(), 2, 2]);
+    expect([ha.studio.posts.length, ha.studio.active!.version]).toEqual([posts, active]);
+    expect(await after()).toEqual({ done: 'nothing' });
+    expect([ha.studio.draft.revision, (await status()).state]).toEqual([2, 'draft-newer']);
+  });
+  test('two tabs at once send once, and one with an older text sends nothing', async () => {
+    await send();
+    const old = base();
+    move();
+    expect((await Promise.all([after(), after()])).map((x) => x.done)).toEqual(['sent', 'nothing']);
+    expect(ha.studio.draft.revision).toBe(2);
+    await refused(() => post('/after-save', old), 409, 'file');
+  });
+  test('the first send is by hand, also for a house that was only fetched', async () => {
+    await stops('first');
+    ha.studio.draft = { text: HOUSE, revision: 4 };
+    await ok(act('fetch', (await preview('fetch')).shown));
+    expect(await waits()).toBe('first');                      // said while they are still in step
+    move();
+    await stops('first');
+    expect(await waits()).toBe('first');
+    await send();
+    edit('name: Sofa', 'name: Red sofa');
+    expect(await after()).toEqual({ done: 'sent' });
+    haEdit('name: Table', 'name: Desk');                      // a fetch between does not make it the first time again
+    await ok(act('fetch', (await preview('fetch')).shown));
+    edit('name: Red sofa', 'name: Sofa');
+    expect(await after()).toEqual({ done: 'sent' });
+  });
+  test('a draft changed there, or gone, stops it; settled by hand it goes on', async () => {
+    await send();
+    haEdit('name: Living room', 'name: Lounge');
+    move();
+    await stops('there');
+    await ok(act('combine', (await preview('combine')).shown));
+    expect(await waits()).toBeUndefined();
+    expect(await after()).toEqual({ done: 'sent' });
+    expect(ha.studio.draft.text).toContain('name: Lounge');
+    ha.studio.draft = { text: null, revision: 9 };
+    edit('name: Lounge', 'name: Hall');
+    await stops('there');
+    expect(await waits()).toBe('there');
+  });
+  test('saved there in the very moment of sending: Home Assistant refuses, and nothing of it is lost', async () => {
+    await send();
+    edit('site: {ground: false}', 'site: {ground: false}\nunderlays: [{image: references/plan.png}]');
+    mkdirSync(join(dir, 'references'));
+    writeFileSync(join(dir, 'references/plan.png'), 'one');
+    ha.studio.onFile = () => { haEdit('name: Living room', 'name: Lounge'); return null; };
+    expect(await after()).toEqual({ done: 'waits', why: 'there' });
+    expect(ha.studio.draft.text).toContain('name: Lounge');
+  });
+  test('another Home Assistant, or one that cannot be told: stops', async () => {
+    await send();
+    move();
+    const was = ha.studio.instance;
+    ha.studio.instance = { id: 'c'.repeat(32), name: 'Cabin' };
+    await stops('instance');
+    ha.studio.instance = null;
+    connect(ha.url.replace('127.0.0.1', 'localhost'));
+    await stops('instance');
+    ha.studio.instance = was;
+    expect(await after()).toEqual({ done: 'sent' });
+  });
+  test('a confirmed measurement that would change waits for a send by hand', async () => {
+    await send();
+    edit('to: [8, 0], outer: true, confirmed', 'to: [7.5, 0], outer: true, confirmed');
+    await stops('confirmed');
+    expect(await waits()).toBe('confirmed');
+    await send();
+    move();
+    expect(await after()).toEqual({ done: 'sent' });
+  });
+  test('files go along without holding up a Save or a look; one that was changed there stops it', async () => {
+    const PLAN = 'references/plan.png', hash = (s: string) => new Bun.CryptoHasher('sha256').update(s).digest('hex');
+    edit('site: {ground: false}', 'site: {ground: false}\nunderlays: [{image: references/plan.png}]');
+    mkdirSync(join(dir, 'references'));
+    writeFileSync(join(dir, PLAN), 'one');
+    await send();
+    writeFileSync(join(dir, PLAN), 'two');
+    let go = () => {}, began = () => {};
+    const gate = new Promise<void>((r) => { go = r; }), sending = new Promise<void>((r) => { began = r; });
+    ha.studio.onFile = async () => { began(); await gate; return null; };
+    const first = got(post('/after-save', base()));
+    await sending;
+    const text = swap(local(), 'name: Sofa', 'name: Red sofa');
+    const saved = await fetch(`${url}/api/house-save`, { method: 'POST', headers: { origin: url, 'content-type': 'application/json', 'x-home-studio-token': token }, body: JSON.stringify({ house: 'cottage', place, ...base(), text }) });
+    expect([saved.status, local()]).toEqual([200, text]);
+    expect((await status()).state).toBe('computer-newer');
+    go();
+    expect((await first).v.code).toBe('file');                // a newer text was saved meanwhile: only that one is sent
+    ha.studio.onFile = undefined;
+    expect(await after()).toEqual({ done: 'sent' });
+    expect([ha.studio.draft.text, ha.studio.draftFiles![PLAN]!.sha256]).toEqual([text, hash('two')]);
+    ha.studio.files.set(hash('theirs'), Buffer.from('theirs'));
+    ha.studio.draftFiles = { [PLAN]: { sha256: hash('theirs'), size: 6 } };
+    move();
+    await stops('files');
+  });
+  test('the neighbours’ file goes when it is missing there; another one there is never replaced', async () => {
+    const geo = (n: number) => JSON.stringify({ type: 'FeatureCollection', features: [], n });
+    await send();
+    edit('site: {ground: false}', 'site: {ground: false, context: context.geojson}');
+    writeFileSync(join(dir, 'context.geojson'), geo(1));
+    expect(await after()).toEqual({ done: 'sent' });
+    expect(ha.studio.context).toBe(geo(1));
+    ha.studio.context = geo(2);
+    move();
+    await stops('files');
+    expect(await waits()).toBe('files');
+  });
+  test('unreachable or without a connection: said by a code, and the next one sends', async () => {
+    await send();
+    move();
+    connect('http://127.0.0.1:9');
+    expect((await refused(() => post('/after-save', base()), 502, 'ha')).why).toBe('connect');
+    rmSync(join(config, 'ha.json'));
+    expect((await refused(() => post('/after-save', base()), 409, 'ha')).why).toBe('not-set-up');
+    connect();
+    expect(await after()).toEqual({ done: 'sent' });
+  });
+  test('it cannot be told to go on anyway', async () => {
+    await send();
+    for (const k of ['replace', 'thisOne', 'unlock', 'force']) await refused(() => post('/after-save', { ...base(), [k]: true }), 400, 'bad');
+    await refused(() => post('/after-save', {}), 400, 'bad');
+    await refused(() => post('/after-save', base(), { 'x-home-studio-token': 'no' }), 403, 'token');
+  });
+});
+
 describe('the files of the house (#813)', () => {
   const PLAN = 'references/plan.png', hash = (s: string) => new Bun.CryptoHasher('sha256').update(s).digest('hex'), get = () => readFileSync(join(dir, PLAN), 'utf8');
   const put = (s: string, p = PLAN) => { mkdirSync(join(dir, 'references'), { recursive: true }); writeFileSync(join(dir, p), s); };

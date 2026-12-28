@@ -143,7 +143,7 @@ import { differsFromPattern } from '../geom/grass-colour.ts';   // #400, shared 
 import { categoryOf, explodedOffsets, overrideFor, isTransparent } from './styles.ts';
 import { boxOnSite, frameOfFloor, siteTwin, toOwn, toSite } from './frames.ts';
 import { baseOf, byHeight, floorUnder, stack, stackWith, standsBeside } from './floor-groups.ts';
-import { PROFILES, profileName, fitCaps, firstFramesVerdict, pixelRatioFor, stepDown, cameraFov, CAMERA } from './profiles.ts';
+import { PROFILES, profileName, fitCaps, firstFramesVerdict, pixelRatioFor, stepDown, cameraFov, CAMERA, LENS, lensDistance, lensFov } from './profiles.ts';
 import { readStored, removeStored } from './stored.ts';
 import { DRY_RUN_KEY, dryRunNote, dryRunState, guardAction } from './dry-run.ts';
 import { ProblemLayer } from './problem-layer.ts';
@@ -223,6 +223,11 @@ export class HouseCore {
     this._fullWalls = true;
     this._dryLoad();
     this._smartWalls = this._config.smart_walls !== false;
+    this._gables = true;
+    this._lens = {};
+    this._viewLens = null;
+    if (this._opts.walls) this._takeWalls(this._opts.walls);
+    if (this._opts.lens) this._takeLens(this._opts.lens);
     this._showTemps = this._config.temperatures === true;
     this._showBat = this._config.batteries === true;
     this._showDev = false;
@@ -1682,6 +1687,7 @@ export class HouseCore {
     if (this._game && !this._floors[this._vf(key)]) this._setGame(false, true);   // "Hela huset" ends the game
     if (!instant && key !== this._floor && this._ready) this._buzz();
     this._floor = key;
+    if (this._viewLens != null) { this._viewLens = null; this._relens(); }     // a saved view's lens ends with it
     const of = this._floors && this._floors[key] ? this._floors[key].of : this._stack;
     if (of !== this._stack) { this._stack = of; this._restack(); }
     for (const b of this._buttons) b.classList.toggle('on', b.dataset.floor === key);
@@ -1800,7 +1806,7 @@ export class HouseCore {
     const F = p && (p.own ? p.own.F : p.F);
     // a small building comes closer (never under 0.6 of the house's distance, so the garden round it shows)
     const size = p ? THREE.MathUtils.clamp(Math.max(F.x1 - F.x0, F.z1 - F.z0) / Math.max(H.x1 - H.x0, H.z1 - H.z0), 0.6, 1.3) : 1;
-    return 34 * size * this._floorFit(k);
+    return 34 * size * this._floorFit(k) * this._lensDist();
   }
 
   // A building's base floor: the house's is this._base; a detached one's is its lowest that its ground doesn't bury
@@ -1852,8 +1858,8 @@ export class HouseCore {
     const fy = (i) => this._floors[order[i]].z + this._floors[order[i]].base + 0.2;
     // the distances suit a wide card, where the stack's height is what has to fit; on a tall (phone) card
     // its width does, with room to spare up and down: closer, as far as width (and height) allow
-    const tv = Math.tan(THREE.MathUtils.degToRad(this._camera.fov) / 2), th = tv * this._camera.aspect;
-    const near = Math.min(1, Math.max(0.222 / tv, 0.6 * 0.344 / th));   // (1 at a 25 degree, 1.55:1 card)
+    const tv = Math.tan(THREE.MathUtils.degToRad(cameraFov(this._camera.aspect)) / 2), th = tv * this._camera.aspect;
+    const near = this._lensDist() * Math.min(1, Math.max(0.222 / tv, 0.6 * 0.344 / th));   // (1 at a 25 degree, 1.55:1 card)
     const ys = order.map((k, i) => fy(i)), all = { y: (Math.min(...ys) + Math.max(...ys)) / 2, dist: (30 + 9 * n) * near }, one = 36 * near;
     const lerp = THREE.MathUtils.lerp;
     let y, dist;
@@ -1938,6 +1944,98 @@ export class HouseCore {
     this._shadowDirty = true;
     this._invalidate();
   }
+
+  // The walls as the host asks (MountOptions.walls, HouseViewer.setWalls; #831): whole or cut, lowered in front of
+  // the camera or not, and the roof's gables with a floor or not. Nothing is remembered in the browser here:
+  // the card's own choice (home-studio-walls, home-studio-smart) is another view's.
+  _takeWalls(w) {
+    if (typeof w.whole === 'boolean') this._fullWalls = w.whole;
+    if (typeof w.lower === 'boolean') this._smartWalls = w.lower;
+    if (typeof w.gables === 'boolean') this._gables = w.gables;
+  }
+
+  _setWalls(w) {
+    const is = () => `${this._fullWalls}|${this._smartWalls}|${this._gables}`, was = is();
+    this._takeWalls(w);
+    if (!this._ready || is() === was) return;
+    this._gameWalls();
+    this._shadowDirty = true;
+    this._invalidate();
+  }
+
+  // What stands on a floor's ceiling, in the roof or on it (a chimney or an aerial drawn as a thing of its own), goes
+  // with the roof: it hung in the air over a floor view. That is: over the top of everything the floor's walls
+  // reach up to (in a room open to the ridge, its gable walls). Found the first time it is asked for.
+  _hideAloft(hide) {
+    if (!this._aloft) {
+      if (!hide) return;
+      this._aloft = [];
+      this._model.updateMatrixWorld(true);
+      const tops = {}, box = new THREE.Box3();
+      for (const u of this._uppers) if (!u.ext && !u.ceiling && u.floor && roleOf(u.node) === 'wall_upper') tops[u.floor] = Math.max(tops[u.floor] ?? -Infinity, box.setFromObject(u.node).max.y);
+      this._model.traverse((o) => {
+        if (roleOf(o) !== 'furniture') return;
+        let floor = null;
+        for (let p = o.parent; p; p = p.parent) {
+          if (p.userData.exterior || roleOf(p) === 'furniture') return;
+          floor ??= p.userData.floor || null;
+        }
+        if (tops[floor] !== undefined && box.setFromObject(o).min.y >= tops[floor] - 0.02) this._aloft.push(o);
+      });
+    }
+    for (const o of this._aloft) o.visible = !hide;
+  }
+
+  // --- the lens (#832): the camera's angle, degrees up and down as on a landscape screen. orbit: round the house
+  // (absent: 25, wider on a narrow screen, cameraFov); walk: at eye height (absent: 72).
+  // The camera moves in or out with it, so what it looks at keeps its size.
+  _takeLens(l) {
+    for (const k of ['orbit', 'walk']) {
+      if (l[k] === null) delete this._lens[k];
+      else if (Number.isFinite(l[k])) this._lens[k] = THREE.MathUtils.clamp(l[k], LENS.min, LENS.max);
+    }
+  }
+
+  _setLens(l) {
+    this._takeLens(l);
+    if (l.orbit !== undefined) this._viewLens = null;
+    this._relens();
+  }
+
+  // the camera round the house with the lens now, at the distance that keeps the size of what it looks at
+  _relens() {
+    if (!this._controls) return;
+    const now = this._lensDist(), was = this._lensAway ?? now, k = now / was;
+    this._lensAway = now;
+    this._controls.maxDistance = 80 * Math.max(1, now);
+    this._controls.minDistance = 2.5 * Math.min(1, now);
+    if (Math.abs(k - 1) > 1e-9 && !(this._game && this._game.cam === 'first')) {
+      for (const f of new Set([this._focus, this._focusTo])) if (f) f.dist *= k;
+      const t = this._controls.target;
+      this._camera.position.sub(t).multiplyScalar(k).add(t);
+      this._controls.update();
+    }
+    this._aimLens();
+    this._invalidate();
+  }
+
+  // a saved view's own lens (ViewCamera.fov), with its camera placed as it was saved; null: the person's own again
+  _setViewLens(fov) {
+    this._viewLens = fov ?? null;
+    this._lensAway = this._lensDist();
+    this._relens();
+  }
+
+  // the angle and the reach of the camera for its canvas and lens
+  _aimLens() {
+    const c = this._camera, walk = this._game && this._game.cam === 'first';
+    c.fov = walk ? this._lens.walk ?? Math.max(72, cameraFov(c.aspect)) : lensFov(c.aspect, this._viewLens ?? this._lens.orbit);
+    c.far = CAMERA.far * Math.max(1, this._lensDist());
+    c.updateProjectionMatrix();
+  }
+
+  // how much further away (or closer) than with the normal lens
+  _lensDist() { return lensDistance(this._camera.aspect, this._viewLens ?? this._lens?.orbit); }
 
   // Smart walls each frame: near fade always; the cutaway only with full walls (cut walls are low
   // anyway) and not in the outside view (the façade stays whole there). Off in first person, where
@@ -3462,7 +3560,7 @@ export class HouseCore {
     const c = this._centerOf(fk), rs = (((this._twin || {}).walls || {})[fk] || []).map((w) => w.rect).filter(Boolean);
     if (!rs.length) return 1;                         // rects are plan x, y; the scene's z is -y
     const reach = Math.max(...rs.map((r) => boxOnSite(f.frame, r)).map((r) => Math.max(c.x - r[0], r[2] - c.x, c.z + r[3], -r[1] - c.z)));
-    const th = Math.tan(THREE.MathUtils.degToRad(this._camera.fov) / 2) * this._camera.aspect;
+    const th = Math.tan(THREE.MathUtils.degToRad(cameraFov(this._camera.aspect)) / 2) * this._camera.aspect;
     return THREE.MathUtils.lerp(1, THREE.MathUtils.clamp((reach + 2.5) / th / 34, 0.6, 1), k);
   }
 
@@ -3471,7 +3569,7 @@ export class HouseCore {
   // there it comes a quarter closer, half that on an upright tablet.
   _outdoorDist() {
     const k = THREE.MathUtils.clamp((1 - this._camera.aspect) / 0.5, 0, 1);
-    return 52 * (1 - 0.25 * k);
+    return 52 * (1 - 0.25 * k) * this._lensDist();
   }
 
   // and where it looks: the plot's middle (garage and all), on a tall card half-way to the house's, which
@@ -3499,9 +3597,8 @@ export class HouseCore {
     this._renderer.setSize(w, h, false);
     this._camera.aspect = w / h;
     // keep the whole house in view on narrow (phone) screens
-    this._camera.fov = cameraFov(w / h);                // shared camera semantics (profiles.ts)
-    if (this._game && this._game.cam === 'first') this._camera.fov = Math.max(72, this._camera.fov);   // a wide view in first person
-    this._camera.updateProjectionMatrix();
+    // (shared camera semantics, profiles.ts; a wide view in first person)
+    this._relens();
     // turned (a phone or tablet rotated) or resized a lot: frame the view again for the new shape, as
     // choosing it would (the distances depend on the shape: _floorFit, _setExplode)
     const asp = this._camera.aspect;
@@ -4472,6 +4569,7 @@ export class HouseCore {
       if (!u.ext) u.node.visible = full || (out && u.shell);      // outside: the outer walls at full height
       if (u.cur !== 1) { u.cur = u.to = 1; for (const m of u.mats) { m.opacity = 1; m.transparent = false; m.needsUpdate = true; } }
     }
+    this._hideAloft(this._gables === false && !out && !full);
     for (const d of this._stretch) d.scale.y = out || full ? d.userData.stretch : 1;
     for (const m of this._clipped || []) m.clippingPlanes = null;   // the façade whole again (outside view)
     // the exploded view: an outer wall's plinth (its own, below its floor) would hang in the gap under
@@ -4497,7 +4595,7 @@ export class HouseCore {
         const top = above.length ? Math.min(...above) : null;
         const bottom = this._floor === 'all' ? this._floors[e.userData.exterior].z - 0.02 : null;   // no plinth hanging below
         for (const c of e.children) {
-          c.visible = showsWithFloor(c);
+          c.visible = showsWithFloor(c, this._gables);
           if (c.visible && (top != null || bottom != null)) this._clipFacade(c, top, bottom);     // and the windows of the floors above with it
         }
       }
@@ -4741,7 +4839,7 @@ export class HouseCore {
     if (this._floor !== p.floor) this._setFloor(p.floor);
     const v = f.node.localToWorld(p.pos.clone());
     v.y -= f.lift || 0;                                 // where it will be once the floor has settled
-    this._focusTo = { x: v.x, y: v.y - 0.3, z: v.z, dist: Math.min(18, (this._focusTo && this._focusTo.dist) || 18) };
+    this._focusTo = { x: v.x, y: v.y - 0.3, z: v.z, dist: Math.min(18 * this._lensDist(), (this._focusTo && this._focusTo.dist) || Infinity) };
     if (!this._focus) this._focus = { ...this._focusTo };
     this._invalidate();
     return true;

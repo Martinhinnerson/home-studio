@@ -3,7 +3,7 @@
 import { missingFor, type Needs } from './command-go.ts';
 import { msg } from './i18n.ts';
 
-export const SHOW_ROWS = ['whole', 'roof', 'auto', 'xray', 'walls-hidden', 'below', 'map', 'neighbours', 'christmas', 'realistic', 'drawing', 'layers', 'grid'] as const;
+export const SHOW_ROWS = ['whole', 'roof', 'auto', 'xray', 'walls-hidden', 'below', 'map', 'neighbours', 'christmas', 'realistic', 'drawing', 'layers', 'lens', 'grid'] as const;
 export type ShowRow = (typeof SHOW_ROWS)[number];
 
 export interface ShowState {
@@ -19,6 +19,8 @@ export interface ShowState {
   hasNeighbours: boolean;
   christmas: boolean;           // in season
   liningUp?: boolean;           // "Line up with the map" (#763) draws the map and the neighbours itself
+  /** Live is on (#831), at this of its floors: the rows it borrows act on its picture. */
+  live?: string | null;
   plain: 'small' | 'weak' | null;   // why this screen or device keeps the plain light
 }
 
@@ -50,7 +52,13 @@ export function rowNow(row: ShowRow, s: ShowState): RowNow {
     return always && lack.level && !lack.view ? { why: always, needs, shown: true } : { why: whereWords(lack), needs };
   };
   const walls: Needs = s.split ? { level: 'floor' } : { level: 'floor', view: 'floor' };
+  if (s.live) {
+    if (row === 'whole' && s.live === 'outdoor') return { why: msg('Always whole here'), shown: true };
+    if (row === 'auto') return s.live === 'outdoor' ? { why: msg('On a floor only') } : s.wholeWalls ? {} : { why: msg('Turn on Whole walls first') };
+    if (row === 'whole' || row === 'lens') return {};
+  }
   switch (row) {
+    case 'lens': return s.split ? {} : at({ view: 'floor' }) ?? {};
     case 'whole': return at(walls, msg('Always whole here')) ?? {};
     case 'auto': return at(walls) ?? (s.wholeWalls ? {} : { why: msg('Turn on Whole walls first') });
     // the roof is a level of the floor list: on the whole plot it is always there, on a floor never

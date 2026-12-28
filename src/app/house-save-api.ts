@@ -106,10 +106,21 @@ export async function reply(who: string, run: () => Promise<object>): Promise<Re
   }
 }
 
+/** One after another for each key, whatever became of the one before. */
+export function turns(): <T>(key: string, run: () => Promise<T>) => Promise<T> {
+  const queue = new Map<string, Promise<unknown>>();
+  return (key, run) => {
+    const mine = (queue.get(key) ?? Promise.resolve()).then(run, run);
+    const done = mine.catch(() => {}).then(() => { if (queue.get(key) === done) queue.delete(key); });
+    queue.set(key, done);
+    return mine;
+  };
+}
+
 export function createHouseSave(o: SaveOptions) {
   const token = o.token ?? randomBytes(32).toString('base64url');
   const first = new Map<string, string>();       // a name keeps the folder it first had, whatever comes and goes in the list
-  const queue = new Map<string, Promise<unknown>>();
+  const inQueue = turns();
 
   function find(name: unknown): House {
     const dir = typeof name === 'string' ? o.houses().get(name) : undefined;
@@ -131,12 +142,7 @@ export function createHouseSave(o: SaveOptions) {
   };
 
   /** One write at a time for each folder, so that a second tab meets the first one's text and not its lock. */
-  function inTurn<T>(house: House, run: () => Promise<T>): Promise<T> {
-    const mine = (queue.get(house.place) ?? Promise.resolve()).then(run, run);
-    const done = mine.catch(() => {}).then(() => { if (queue.get(house.place) === done) queue.delete(house.place); });
-    queue.set(house.place, done);
-    return mine;
-  }
+  const inTurn = <T>(house: House, run: () => Promise<T>): Promise<T> => inQueue(house.place, run);
 
   /** The text on the disk, kept in History before it is replaced: at most one in ten minutes, but always when something
    *  else wrote it (once: not when a version already holds it). Without its version nothing is written. */

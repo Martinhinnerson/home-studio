@@ -15,11 +15,14 @@ import { stageWithConstraints } from '../core/constraints-stage.ts';
 import { houseBatchFiles } from './batch-files.ts';
 import { newChecks } from '../core/house-checks.ts';
 import { fitFindings } from '../core/inspect/fit.ts';
+import { parse as parseYaml } from 'yaml';
 
 const help = `home-studio edit <house.yaml> [--expect REV] [--dry-run | --write]
   [--preview OUT.png [--view plan|3d] [--floor ID]] [--unlock ID:QTY[,ID:QTY...] [--reconfirm]]
-  [--legend FILE.marks.json]... [--image FILE]
-Read 1..100 JSON operations (at most 64 KiB) on stdin. Default is dry run.
+  [--legend FILE.marks.json]... [--image FILE] [--partial]
+Read 1..100 operations (at most 64 KiB) on stdin, as a JSON or YAML list. Default is dry run.
+A partial batch (home-studio ha draft ... changes --partial) is refused unless you give --partial: it does not
+hold every change, and names those it lacks.
 To commit, pass --write --expect REV using the revision from inspect. Cooperating
 writers use a lock. Avoid concurrent external saves during the final rename.
 A batch is all or nothing: a failing operation leaves the file as it was.
@@ -140,7 +143,16 @@ export async function editHouse({ file, expected, write = false, preview, view =
 
 const selectedOp = (planned: unknown[], i: number) => { const op = (planned[i] as any)?.op; return typeof op === 'string' ? `(planned ${op}) ` : ''; };
 
-async function readBatch() {
+/** The operations of a batch file: a list, as JSON or YAML (#815). A file that says it is partial needs a yes. */
+export function batchOf(text: string, partial = false): unknown {
+  const v: any = /^\s*[[{"]/.test(text) ? JSON.parse(text) : parseYaml(text);
+  if (!v || typeof v !== 'object' || Array.isArray(v) || v.partial !== true || !Array.isArray(v.operations)) return v;
+  if (partial) return v.operations;
+  const n = Array.isArray(v.not_covered) ? v.not_covered.length : 0;
+  throw new Error(`this batch is partial: ${n || 'some'} change${n === 1 ? ' is' : 's are'} not in it${n ? ` (${v.not_covered.slice(0, 3).map(String).join('; ')}${n > 3 ? '; ...' : ''})` : ''}. Add --partial to use it all the same`);
+}
+
+async function readBatch(partial = false) {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of process.stdin) {
@@ -148,7 +160,7 @@ async function readBatch() {
     if (size > 65536) throw new Error('batch exceeds 64 KiB');
     chunks.push(chunk);
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  return batchOf(Buffer.concat(chunks).toString('utf8'), partial);
 }
 
 export async function runEdit(args: string[]) {
@@ -163,7 +175,7 @@ export async function runEdit(args: string[]) {
   let file: string | undefined;
   try {
     let expected: string | undefined, dry = false, write = false;
-    let preview: string | undefined, view = 'plan', floor: string | undefined, unlock: string[] | undefined, reconfirm = false;
+    let preview: string | undefined, view = 'plan', floor: string | undefined, unlock: string[] | undefined, reconfirm = false, partial = false;
     const legends: string[] = [];
     let image: string | undefined;
     for (let i=0; i<args.length; i++) {
@@ -177,6 +189,7 @@ export async function runEdit(args: string[]) {
       else if (arg === '--floor' && !floor && args[i+1] && !args[i+1].startsWith('--')) floor = args[++i];
       else if (arg === '--unlock' && args[i+1] && !args[i+1].startsWith('--')) unlock = [...(unlock ?? []), ...args[++i].split(',').map((x) => x.trim()).filter(Boolean)];
       else if (arg === '--reconfirm' && !reconfirm) reconfirm = true;
+      else if (arg === '--partial' && !partial) partial = true;
       else if (arg === '--legend' && args[i+1] && !args[i+1].startsWith('--')) legends.push(args[++i]);
       else if (arg === '--image' && !image && args[i+1] && !args[i+1].startsWith('--')) image = args[++i];
       else if (!arg.startsWith('-') && !file) file = arg;
@@ -192,7 +205,7 @@ export async function runEdit(args: string[]) {
     if (reconfirm && !unlock) throw new Error('--reconfirm needs --unlock');
     if (image && !legends.length) throw new Error('--image needs --legend');
     if (!file) throw new Error('expected a house file. See edit --help');
-    console.log(JSON.stringify(await editHouse({ file, expected, write, preview, view, floor, batch: readBatch, unlock, reconfirm, legends, image })));
+    console.log(JSON.stringify(await editHouse({ file, expected, write, preview, view, floor, batch: () => readBatch(partial), unlock, reconfirm, legends, image })));
   } catch (e) {
     const f = e instanceof CliFailure ? e : await failure(e, 2, file);
     console.log(JSON.stringify(f.body));

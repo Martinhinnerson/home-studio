@@ -41,6 +41,13 @@ describe('trees', () => {
     for (let i = 0; i < 8; i++) expect(Math.abs(top(await tree({ shape: 'conifer', at: [i * 3.1, 2], r: 2, h: 8, source: 'chm' })) - 8)).toBeLessThan(8 * 0.045);
   });
 
+  test('a tree without a size (r: 0, h: 0) has no NaN in it: three.js warned about its positions (#834)', async () => {
+    for (const shape of ['round', 'conifer', 'pine', 'birch']) for (const size of [{ r: 0 }, { h: 0 }, { r: 0, h: 0 }, { r: 0, h: 30 }, { r: 0, trunk: 0 }]) {
+      const m = await tree({ shape, at: [3, 4], ...size });
+      for (const g of m.groups.values()) expect([shape, size, [...g.pos, ...g.nrm].every(Number.isFinite)]).toEqual([shape, size, true]);
+    }
+  });
+
   test('a tall, narrow pine: the stem reaches into its top clump (#782)', async () => {
     for (const at of [[1, 1], [5, 2], [-3, 8]]) {
       const pine = await tree({ shape: 'pine', at, r: 1.8, h: 14 });
