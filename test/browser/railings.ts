@@ -68,7 +68,7 @@ try {
     await p.waitForFunction(() => (window as any).studio.ed.raw.site.features[0].style === 'glass');
     await shot('glass');
 
-    // a deck with a railing: Make railing editable gives a railing on the deck, in one step
+    // a deck with a railing: Make each side its own railing gives one per side on the deck, in one step
     await p.evaluate(() => {
       const { ed } = (window as any).studio;
       ed.edit((d: any) => d.insert(['site', 'features'], 1, { type: 'deck', name: 'Deck', points: [[8, 0], [11, 0], [11, 3], [8, 3]], height: 0.5, railing: { style: 'bars' } }));
@@ -76,7 +76,7 @@ try {
     await p.waitForFunction(() => (window as any).studio.ed.house?.site.features?.length === 2 && (window as any).studio.ed.ready);
     await p.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'site:deck:deck' })); });
     await props.locator('[data-make-editable]').click();
-    await p.waitForFunction(() => (window as any).studio.ed.raw.site.features.length === 3, null, { timeout: 5000 });
+    await p.waitForFunction(() => (window as any).studio.ed.raw.site.features.length === 6, null, { timeout: 5000 });
     f = await feats();
     assert.equal(f[1].railing, undefined);
     assert.equal(f[2].type, 'railing');

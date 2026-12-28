@@ -27,6 +27,7 @@ import { SiteTool } from './tool-site.ts';
 import { BoxSelect } from './tool-group.ts';
 import { cycleAt, toggle } from './selection-actions.ts';
 import { isSurface } from './selection-draw.ts';
+import { RailingGapHandles } from './tool-railing-gaps.ts';
 import { refOf } from './selection-set.ts';
 import { autoDims } from './plan-autodims.ts';
 import { typeLength } from './type-length.ts';
@@ -36,6 +37,8 @@ import { siteBuildings } from './site-building.ts';
 import { SectionTool } from './tool-section.ts';
 import { HiddenTool } from './tool-hidden.ts';
 import { t } from './i18n.ts';
+import { pointEdit } from './point-edit.ts';
+import type { EditCommand } from './commands.ts';
 import { buildingUnder } from './building-view.ts';
 
 export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
@@ -57,6 +60,7 @@ export class SelectTool extends MoveTool {
   private readonly sizes = new SizeHandles(this.ed, () => this.handling, this.slider);
   /** The faces of a selected solid block (#223). */
   private readonly blocks = new BlockHandles(this.ed, () => this.handling);
+  readonly gaps = new RailingGapHandles(this.ed, () => this.handling);      // a deck railing's openings (#847)
   private handling = false;
   /** What was selected before the press: an Alt-click goes on from there. */
   private before: Selection[] = [];
@@ -77,7 +81,16 @@ export class SelectTool extends MoveTool {
   }
 
   /** What a right click takes (#332): as a click, but a floor or the ground too. */
-  thingAt(ev: MouseEvent): Selection | null { return this.vp.roof ? this.ed.pickSelection(ev) : this.target(ev as PointerEvent) ?? this.ed.pickSelection(ev); }
+  thingAt(ev: MouseEvent): Selection | null {
+    if (!this.vp.roof && this.ed.selected.length === 1 && pointEdit(this.ed)?.under(ev)) return this.ed.selection;      // a point or edge of it (#848)
+    return this.vp.roof ? this.ed.pickSelection(ev) : this.target(ev as PointerEvent) ?? this.ed.pickSelection(ev);
+  }
+  /** R and the menu turn the selected garden thing too (#850). */
+  turnSelected(deg: number): void { if (!pointEdit(this.ed)?.turnable()) super.turnSelected(deg); else pointEdit(this.ed)!.turn(deg); }
+  turnedCommands(deg: number): EditCommand[] { return this.points.turnCommands(deg) ?? super.turnedCommands(deg); }
+
+  /** At the roof level: a roof, or a thing in the garden (a deck, its railing), but not the ground (#847). */
+  private roofTarget(ev: PointerEvent): Selection | null { const s = this.ed.pickSelection(ev); return this.passes(s) ? null : s; }
 
   private isSelected(s: Selection): boolean {
     return this.ed.selected.some((x) => refOf(x) === refOf(s));
@@ -105,7 +118,7 @@ export class SelectTool extends MoveTool {
     return !!s && !ev.shiftKey && !this.passes(s) && this.grabs(s, ev) && !this.ed.states.isLocked(s.path) && (['item', 'wall', 'stair', 'void'].includes(s.kind) || this.group.takes(s));
   }
   hover(ev: PointerEvent): void {
-    if (this.vp.roof) return this.ed.hover(this.ed.pickSelection(ev));
+    if (this.vp.roof) return this.points.hovering(ev) ? this.leave() : this.ed.hover(this.roofTarget(ev));
     if (this.handles.hover(ev) || this.openings.hovering(ev) || this.sizes.hovering(ev) || this.blocks.hovering(ev) || this.points.hovering(ev)) return this.leave();
     super.hover(ev);
     // once a frame: in 3D each look under the pointer casts a ray through the model
@@ -124,11 +137,18 @@ export class SelectTool extends MoveTool {
   leave(): void { this.over = null; this.ed.hover(null); autoDims(this.ed)?.hover(null); sectionLines(this.ed)?.hover(null); }
 
   down(ev: PointerEvent): boolean {
-    if (this.vp.roof) return false;          // the roof level: a tap takes a roof, a drag moves the view (the Roof tool has the handles)
+    // the roof level: a tap takes a roof or a garden thing, a drag moves the view (the Roof tool has the roofs'
+    // handles) unless it starts on a handle of the selected deck or railing (#847)
+    if (this.vp.roof) { this.points.bodyDrags = false; return (this.grabbing = !ev.shiftKey && this.vp.mode !== 'plan' && this.points.down(ev)); }
     this.ov.clearNote();
     this.leave();
     this.before = this.ed.selected;
     // Shift at the press is about what is selected: a box in the plan, or adding with a click
+    // (a point of the selected garden thing, or an end of the selected wall, is dragged straight with it, #849)
+    if (ev.shiftKey && !this.box.armed) {
+      if (this.points.onPoint(ev)) return (this.grabbing = this.points.down(ev));
+      if (this.handles.down(ev)) return true;
+    }
     if (ev.shiftKey || this.box.armed) return this.box.begin(ev);
     // what nothing takes starts a selection square (#773), or leaves the drag to the view
     return this.take(ev) || this.box.begin(ev);
@@ -176,21 +196,21 @@ export class SelectTool extends MoveTool {
     if (this.buildings.dragging) { if (!this.buildings.up(moved)) this.click(ev); return; }
     if (sectionLines(this.ed)?.dragging) { sectionLines(this.ed)!.up(moved); return this.showSnap(null); }
     if (autoDims(this.ed)?.dragging) return autoDims(this.ed)!.up(moved);
-    if (this.handles.dragging) { this.handles.up(ev, moved); if (!moved && ev.altKey) this.click(ev); return; }
+    if (this.handles.dragging) { if (!moved && ev.shiftKey) { this.handles.cancel(); return this.click(ev); } this.handles.up(ev, moved); if (!moved && ev.altKey) this.click(ev); return; }
     if (this.openings.dragging) { this.openings.up(ev, moved); if (!moved && ev.altKey) this.click(ev); return; }
     if (this.sizes.dragging) return this.sizes.up(ev, moved);
     if (this.blocks.dragging) return this.blocks.up(ev, moved);
-    if (this.grabbing) { this.grabbing = false; return this.points.up(ev, moved); }
+    if (this.grabbing) { this.grabbing = false; if (!moved && ev.shiftKey) { this.points.cancel(); return this.click(ev); } return this.points.up(ev, moved); }
     if (this.box.active) { if (moved) return this.box.end(); this.box.cancel(); return this.click(ev); }
     super.up(ev, moved);
   }
   cancel(): void { this.buildings.cancel(); this.grabbing = false; this.handles.cancel(); this.openings.cancel(); this.sizes.cancel(); this.blocks.cancel(); this.box.cancel(); this.points.cancel(); autoDims(this.ed)?.cancel(); sectionLines(this.ed)?.cancel(); super.cancel(); }
   deactivate(): void { this.buildings.cancel(); this.buildings.pick(null); typeLength(this.ed).close(); this.leave(); this.handles.show(false); this.handling = false; this.openings.cancel(); this.sizes.cancel(); this.blocks.cancel(); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); super.deactivate(); }
   click(ev: PointerEvent): void {
-    if (this.vp.roof) return this.ed.select(this.ed.pickSelection(ev));
+    if (this.vp.roof) return this.ed.select(this.roofTarget(ev));
     if (ev.altKey) {
       this.ed.select(this.before[0] ?? null, this.before.slice(1));      // the press may have selected the thing on top
-      if (this.points.altEdit(ev)) return;      // a point of the selected ramp or contour line, added or removed (#771)
+      if (this.points.altEdit(ev)) return;      // a point of the selected garden thing, added or removed (#771, #848)
       return cycleAt(this.ed, ev);
     }
     if (!ev.shiftKey) {
@@ -211,12 +231,12 @@ export class SelectTool extends MoveTool {
   }
   private isArea(s: Selection): boolean {
     const f = s.path[0] === 'site' && s.path[1] === 'features' ? this.ed.house?.site.features?.[Number(s.path[2])] : null;
-    return f?.shape === 'area';
+    return f?.shape === 'area' && f.type !== 'deck' && f.type !== 'terrace';     // those stand up from the ground (#847)
   }
   private tagAt(ev: { clientX: number; clientY: number; pointerType?: string }): (() => void) | null {
     return this.ed.overlay.clickAt(ev.clientX, ev.clientY, ev.pointerType === 'touch' ? 12 : 2);
   }
-  key(e: KeyboardEvent): boolean { return this.buildings.key(e) || sectionLines(this.ed)?.key(e) || autoDims(this.ed)?.key(e) || super.key(e); }
+  key(e: KeyboardEvent): boolean { return this.buildings.key(e) || sectionLines(this.ed)?.key(e) || autoDims(this.ed)?.key(e) || this.points.key(e) || super.key(e); }
   dblclick(ev: MouseEvent): void {
     if (this.vp.roof) return;
     if (ev.shiftKey || ev.altKey || this.tagAt(ev)) return;
@@ -243,7 +263,7 @@ export class MeasureTool extends Tool {
   private done = false;
 
   hover(ev: PointerEvent): void {
-    const s = this.lock(this.snap(ev), ev, this.done ? undefined : this.pts.at(-1));
+    const s = this.lock(this.snap(ev), ev, this.done ? undefined : this.pts.at(-1), this.pts.at(-2));
     this.showSnap(s);
     if (s && this.pts.length && !this.done) this.show([...this.pts, s.p]);
   }
@@ -281,7 +301,7 @@ export class MeasureTool extends Tool {
   }
 
   click(ev: PointerEvent): void {
-    const s = this.lock(this.snap(ev), ev, this.done ? undefined : this.pts.at(-1));
+    const s = this.lock(this.snap(ev), ev, this.done ? undefined : this.pts.at(-1), this.pts.at(-2));
     if (!s) return;
     if (this.done) this.clear();
     if (this.pts.length && dist(this.pts[this.pts.length - 1], s.p) < 1e-4) return;

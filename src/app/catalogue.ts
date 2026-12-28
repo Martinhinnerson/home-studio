@@ -1,4 +1,5 @@
 import { LIB } from '../geom/furniture.ts';
+import { BOATS } from '../geom/boats.ts';
 import { uids } from '../core/normalize.ts';
 import type { P2, P3 } from '../core/spec.ts';
 import type { HouseDocument } from '../core/index.ts';
@@ -12,6 +13,7 @@ const builtIn: Record<string, P3> = {
   round_table: [1.1, 1.1, .74], rug: [2, 1.4, .012], piano: [1.4, .4, .95],
   tv: [1.2, .06, .675], speaker: [.12, .12, .18], radiator: [1, .1, .6],
   bookcase: [.9, .35, 2],
+  sport_boat: BOATS.sport_boat.size, small_motorboat: BOATS.small_motorboat.size,
 };
 const groups = {
   Living: ['sofa', 'armchair', 'rug', 'sideboard', 'bookcase', 'piano', 'plant', 'tv', 'speaker'],
@@ -21,17 +23,21 @@ const groups = {
   Kitchen: ['kitchen', 'island', 'fridge'],
   Bathroom: ['toilet', 'washbasin', 'bathtub', 'shower', 'washer'],
   Basics: ['box', 'cylinder', 'radiator'],
+  Outdoors: ['sport_boat', 'small_motorboat'],
 };
 
 /** What a parametric type gets written with when placed, so its options show (and edit) in Properties. */
 export const PLACE_DEFAULTS: Record<string, Record<string, unknown>> = {
   kitchen: { size: [2.4, 0.62, 2.2], units: 4, handle: 'bar', sink: true, hob: true, upper: true },
   closet: { size: [2.4, 0.6, 2.4], doors: 3, door_style: 'sliding' },
+  sport_boat: { size: BOATS.sport_boat.size }, small_motorboat: { size: BOATS.small_motorboat.size },
 };
 
 /** The options of the parametric types shown in Properties, as [key, label, kind, unit or choices]. */
-export type TypeOption = [key: string, label: string, kind: 'num' | 'seg' | 'bool' | 'list', extra?: string | [string, string][]];
+export type TypeOption = [key: string, label: string, kind: 'num' | 'seg' | 'bool' | 'list' | 'material', extra?: string | [string, string][]];
+const BOAT_OPTIONS: TypeOption[] = [['stripe', t('Stripe'), 'material'], ['fabric', t('Cushions'), 'material']];
 export const TYPE_OPTIONS: Record<string, TypeOption[]> = {
+  sport_boat: BOAT_OPTIONS, small_motorboat: BOAT_OPTIONS,
   kitchen: [
     ['units', t('Base units'), 'num', t('units')], ['handle', t('Handles'), 'seg', [['bar', t('Bar')], ['none', t('None')]]],
     ['sink', t('Sink'), 'bool'], ['hob', t('Hob'), 'bool'], ['upper', t('Wall units'), 'bool'],
@@ -47,11 +53,17 @@ export const CATALOGUE = Object.entries(groups).flatMap(([category, types]) => t
   size: LIB[type]?.[1] ?? builtIn[type], kit: !!LIB[type],
 })));
 
+/** Other words a thing is looked for by, in English and Swedish. */
+const ALSO: Record<string, string> = {
+  sport_boat: 'motorboat speedboat bowrider runabout water båt motorbåt sportbåt vatten',
+  small_motorboat: 'motorboat dinghy outboard water båt motorbåt aktersnurra snurra utombordsmotor jolle vatten',
+};
+
 export function searchCatalogue(query: string) {
   const words = query.toLowerCase().trim().split(/\s+/);
   return CATALOGUE.filter(({ type, category, size, name }) =>
     // the name is found in either language (#574)
-    words.every(word => (type + ' ' + category.toLowerCase() + ' ' + size.join(' ') + ` ${name} ${SV[name] ?? ''}`.toLowerCase() + (lang === 'en' ? '' : ` ${t(name)} ${t(category)}`.toLowerCase())).includes(word)));
+    words.every(word => (type + ' ' + (ALSO[type] ?? '') + ' ' + category.toLowerCase() + ' ' + size.join(' ') + ` ${name} ${SV[name] ?? ''}`.toLowerCase() + (lang === 'en' ? '' : ` ${t(name)} ${t(category)}`.toLowerCase())).includes(word)));
 }
 
 export function footprint(at: P2, [w,d]: P3, rot: number): P2[] {

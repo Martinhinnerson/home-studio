@@ -16,15 +16,16 @@ How each tool worked:
   context bar (#142) shows the tool name, a `type` dropdown, and per type: width (lines), steps (deck,
   terrace), fence style, a `gate` checkbox. Click points; Enter or double-click ends; Esc drops the draft;
   Backspace removes the last point. Snaps to the grid, feature points, the plot's and the house's corners;
-  Alt turns snapping off, Shift keeps to an axis (#360). A new feature is selected; its points show as handles: drag one, Alt-click a
-  handle removes it, Alt-click a segment adds one. A smaller handle in the middle of each edge (each segment of
-  a line) pushes that edge out or in across itself, its neighbours keeping their directions: a deck or terrace
+  Alt turns snapping off, Shift keeps lines straight (#849). A new feature is selected; its points show as handles: drag one, or click it
+  and press Delete to remove it (#848; Alt-click too). The **+** in the middle of each edge (each segment of
+  a line) adds a point there with a click and, dragged, pushes that edge out or in across itself, its neighbours keeping their directions: a deck or terrace
   grows on that side, a fence's run moves over (#747, feature.push). Every change is one command (feature.add,
   feature.set, feature.push, gate.add) and one undo step. Select (V) also drags points and edges (#173).
 - **Terrain** (tool-terrain.ts) already used segment buttons: Point / Contour line / Pad, a height field and
   a ring checkbox.
 - The Properties panel (panel-site.ts) edits a selected feature's type-specific fields; for a deck or terrace
-  also its railing's height, sides (the free sides, or N/E/S/W) and material, and its steps' width and offset (#747).
+  also its steps' width and offset (#747), and its railing (#847, deck-railing.ts): style, height, material and a row
+  per side (None or Railing, which way it faces, its openings by place and width, open by itself at steps and stairs).
 
 Friction:
 
@@ -89,8 +90,8 @@ Each drawing tool owns the floating context bar at the bottom of the viewer whil
 
 ### After placement
 
-The new feature is selected and stays editable with the same tool: drag a corner, Alt-click to remove or
-add one (as before, and Select does the same, #173/#183). Next (#196): with a feature selected, the type
+The new feature is selected and stays editable with the same tool: drag a corner, click one and press
+Delete to remove it, click a + to add one (Alt-click does both as before, and Select does the same, #173/#183). Next (#196): with a feature selected, the type
 chips show its type and a chip retypes it; Redraw sketches a new outline in place (same id, name and
 properties); Simplify removes corners at a larger tolerance. Every step is one command and one undo step.
 
@@ -148,3 +149,24 @@ floor editors move over in #198 (segment-options.ts still wraps their selects un
 
 Each task file carries its acceptance checks. #192 also gave the Paths and Fences tools their type chips,
 since they share the code.
+
+## Points, straight lines and turning (#848, #849, #850)
+
+- **The chosen point** (`point-edit.ts`). A click on a point of the selected thing chooses it (bigger, white in the middle).
+  Delete or Backspace then removes that point; the next is chosen, and at the fewest points a note says so, so Delete never
+  takes the whole thing by surprise. Escape, a click on the area or another selection lets go. The thing's Properties
+  have **Points**: how many, **Add point**, **Remove point**. The right-click menu (a long press on a phone) has **Add a
+  point here** on an edge and **Remove this point** on a point. Alt-click does what it did, now for areas in Select too.
+  It holds for every garden feature, ramps, contour lines and pads. A finger reaches 20 px from a handle.
+- **Shift: straight lines** (`straight.ts`, one rule for all tools). The next point goes to the nearest of the axes, the 45°
+  directions, and the previous edge's own direction and its square. Closing an area it also squares with the first corner when
+  both can hold. Dragging a point makes the edges beside it straight: both when a corner near the pointer allows it, else the
+  nearest one. A pink line shows what holds. Moving a whole thing with Shift keeps to an axis as before; so do rectangles,
+  stairs and openings. In Select, Shift pressed on a point or a wall's end drags it straight; pressed
+  elsewhere it is still the selection square, and a Shift-click still adds or removes.
+- **Turning** (`feature.rotate`, `turn-outline.ts`). In Select the ring and its knob turn the thing about its middle, in steps of 15°
+  (Alt: free), drawn live, one undo step. R and Shift+R, the right-click menu and **Turn by** in Properties do the same.
+  Round something too big for the view only the knob turns it. What goes with it is in format.md, Commands.
+- **Height in 3D** (`raisedTop` in site-features.ts). A deck's or terrace's handles, edges and ring are at its top, a railing's on
+  a deck or a floor at the railing's top, and a drag goes in that plane, so the point stays under the pointer. What lies on the ground
+  follows the ground, and so does anything new being drawn. A railing on a stair has its handles where they were.

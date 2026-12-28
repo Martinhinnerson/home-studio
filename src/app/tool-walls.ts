@@ -52,7 +52,7 @@ export class WallTool extends Tool {
       finish: n > 1, cancel: n > 0 };
   }
   readonly name = 'walls';
-  readonly hint = t('Click points to draw walls, or type a length (3.5, 3.5 < 90, x 2 y 1) and Enter. Enter, Esc or double-click ends. Drag a wall end or a wall to move it and the rooms on it (press Alt first: on its own). While drawing or dragging, Shift: along an axis, Alt: no snapping.');
+  readonly hint = t('Click points to draw walls, or type a length (3.5, 3.5 < 90, x 2 y 1) and Enter. Enter, Esc or double-click ends. Drag a wall end or a wall to move it and the rooms on it (press Alt first: on its own). While drawing or dragging, Shift: straight lines, Alt: no snapping.');
   /** The chain being drawn: its points so far. */
   chain: P[] = [];
   private grab: Grab | null = null;
@@ -153,7 +153,7 @@ export class WallTool extends Tool {
       const q = snapAxis(a, s.p);
       if (q !== s.p) return { p: [r3(q[0]), r3(q[1])], kind: 'axis' };
     }
-    if (ev.shiftKey && this.chain.length) return this.lock(s, ev, this.chain[this.chain.length - 1]);
+    if (ev.shiftKey && this.chain.length) return this.lock(s, ev, this.chain[this.chain.length - 1], this.chain[this.chain.length - 2]);
     return s && this.chain.length ? this.levelOnGuide(s, this.chain[this.chain.length - 1]) : s;
   }
 

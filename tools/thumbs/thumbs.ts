@@ -87,7 +87,7 @@ async function drawInPage(text: string, size: number, scale: number) {
   vp.root.updateMatrixWorld(true);
   // world-space box of everything drawn
   const lo = new V(1e9, 1e9, 1e9), hi = new V(-1e9, -1e9, -1e9);
-  const keep = new Set<any>(vp.objectsWhere((u: any) => u.role === 'furniture'));
+  const keep = new Set<any>(vp.objectsWhere((u: any) => u.role === 'furniture' || u.role === 'ground_item'));
   vp.model.traverse((o: any) => { if (o.isMesh) o.visible = false; });
   for (const root of keep) root.traverse((o: any) => { if (o.isMesh) o.visible = true; });
   for (const root of keep) root.traverse((o: any) => {

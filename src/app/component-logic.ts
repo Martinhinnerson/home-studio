@@ -211,8 +211,8 @@ export const UNIT_KINDS = ['door', 'drawers', 'tall', 'corner'] as const;
 const LENGTHS = new Set(['height', 'width', 'depth', 'z', 'plinth', 'counter', 'stile', 'rail', 'bottom', 'mullion', 'sash', 'overhang', 'thickness',
   'spacing', 'bar', 'w', 'top', 'sag', 'h', 'offset', 'ribs']);
 const WHOLE = new Set(['cols', 'rows', 'doors', 'drawers', 'sections', 'windows', 'steps', 'units', 'shelves', 'seats']);
-const BOOLS = new Set(['sink', 'hob', 'upper', 'inside', 'outside', 'mesh']);
-const MATERIALS = new Set(['material', 'worktop', 'fabric', 'fronts', 'legs', 'metal', 'soft', 'bedding', 'frame_material', 'under_material', 'railing_material']);
+const BOOLS = new Set(['sink', 'hob', 'upper', 'inside', 'outside', 'mesh', 'afloat']);
+const MATERIALS = new Set(['material', 'worktop', 'fabric', 'fronts', 'legs', 'metal', 'soft', 'bedding', 'stripe', 'frame_material', 'under_material', 'railing_material']);
 /** An opening style's mappings and their keys; `off`: false is a value too (no casing, no sill board). */
 const STYLE_GROUPS: Record<string, { keys: string[]; off: boolean }> = {
   casing: { keys: ['width', 'inside', 'outside', 'material'], off: true },

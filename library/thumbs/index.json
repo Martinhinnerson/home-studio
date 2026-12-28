@@ -164,6 +164,18 @@
    "bytes": 8086,
    "hash": "d2f3a7183f9639cf"
   },
+  "sport_boat": {
+   "file": "sport_boat.webp",
+   "size": 256,
+   "bytes": 10374,
+   "hash": "2383cbceaedfb7b1"
+  },
+  "small_motorboat": {
+   "file": "small_motorboat.webp",
+   "size": 256,
+   "bytes": 10928,
+   "hash": "1eb87f8f98b9bab2"
+  },
   "kenney:loungeSofa": {
    "file": "kenney/loungeSofa.webp",
    "size": 256,

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { clampShare, DEFAULT_SHARE, keyShare, layerOf, MAX_SHARE, MIN_SHARE, pointerShare } from '../src/app/split-logic.ts';
+import { clampShare, DEFAULT_SHARE, keyShare, layerOf, MAX_SHARE, MIN_SHARE, paneUsed, pointerShare } from '../src/app/split-logic.ts';
 
 test('the divider share stays in bounds and anything else is the default', () => {
   expect(clampShare(null)).toBe(DEFAULT_SHARE);
@@ -37,4 +37,14 @@ test('which parts of the model a plan layer hides', () => {
   expect(layerOf({ role: 'stairs' }, devices)).toBe('stairs');
   expect(layerOf({ role: 'ground' }, devices)).toBeNull();
   expect(layerOf({}, devices)).toBeNull();
+});
+
+test('the pane used last (#851): the 3D pane, or the plan and its zoom buttons; nothing else chooses', () => {
+  const inside = (...of: string[]) => ({ closest: (s: string) => (of.includes(s) ? {} : null) });
+  const canvas = inside('#viewport'), zoom = inside('#viewport', '.float', '#nav'), bar = inside('#viewport', '.float');
+  const pane = inside('#split-3d'), paneButton = inside('#split-3d', '.float'), divider = inside();
+  for (const was of ['plan', '3d'] as const) {
+    expect([canvas, zoom, pane, paneButton].map((at) => paneUsed(at, was))).toEqual(['plan', 'plan', '3d', '3d']);
+    expect([bar, divider, null].map((at) => paneUsed(at, was))).toEqual([was, was, was]);
+  }
 });

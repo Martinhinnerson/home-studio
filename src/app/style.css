@@ -502,6 +502,7 @@ html[lang=sv] #tool-options strong::before { content: 'Placera: '; }
 .unit i { font-style: normal; color: var(--muted); padding: 0 6px 0 2px; font-size: 12px; }
 .ro { font-variant-numeric: tabular-nums; }
 .seg { display: inline-flex; background: var(--btn); border-radius: 8px; padding: 2px; gap: 2px; }
+#panel .seg { flex-wrap: wrap; max-width: 100%; }   /* choices that do not fit go on a second line, never out of sight */
 #panel .seg button { border: 0; background: transparent; padding: 3px 9px; border-radius: 6px; color: var(--muted); }
 #panel .seg button.on { background: #fff; color: var(--fg); box-shadow: 0 1px 2px #0002; }
 #panel .seg.tree-kind { display: inline-grid; grid-template-columns: repeat(2, auto); }   /* four kinds, two by two (#782) */
@@ -1225,6 +1226,13 @@ dialog.pdf-pages p { margin: 0; }
 .wall-handle[data-part=mid], .wall-handle[data-part=size] { border-radius: 3px; }
 .wall-handle[data-part=bend] { border-radius: 60% 60% 3px 3px; background: #dce9ff; }
 .wall-handle[hidden] { display: none; }
+/* the openings of a deck's railing (#847): these take their own presses */
+.railing-gap { pointer-events: auto; cursor: grab; touch-action: none; }
+.railing-gap:active { cursor: grabbing; }
+@media (pointer: coarse) { .railing-gap::after { content: ''; position: absolute; inset: -14px; } }
+#panel .rail-side { border-left: 3px solid transparent; padding-left: 6px; margin: 2px 0 6px -9px; }
+#panel .rail-side:hover, #panel .rail-side:focus-within { border-left-color: #1769e0; }
+#panel .rail-side > .sub { margin: 2px 0 4px; }
 /* a path's width along it (#380): squares at the stations, a "+" where one can be added */
 .width-handle[data-part=add] { left: -8px; top: -8px; width: 16px; height: 16px; border-style: dashed; font: 700 13px/11px system-ui, sans-serif; color: #1769e0; text-align: center; }
 #host-actions { display: inline-flex; align-items: center; gap: 6px; }   /* a host page's own buttons (#409) */

@@ -8,6 +8,7 @@
 // Severity: a blocked entrance door is high, another blocked door or walkway medium, a covered window low.
 import type { Floor, House, Item, P2 } from '../spec.ts';
 import { floorScene, footprint, penetration, rotatedRect, type Body, type BodyOptions, type FloorScene, type Poly } from '../../geom/clearance.ts';
+import { BOATS } from '../../geom/boats.ts';
 import { onDeck } from '../../geom/site-features.ts';
 import { roomGeometry, type RoomGeometry } from '../../geom/room-geometry.ts';
 import { openingSpan, pointAt, wallFrame } from '../../geom/openings.ts';
@@ -308,6 +309,7 @@ function placementFindings(c: Ctx): Finding[] {
     const name = thingName(c, b.id), Name = name[0].toUpperCase() + name.slice(1);
     const home = roomAt(c, b.at);
     if (!home) {
+      if (Object.hasOwn(BOATS, b.type)) continue;      // a boat belongs out of doors, in the water or beside it (#852)
       if (inBalcony(b.at) || onDeck(c.house, c.f.z, b.at)) continue;
       out.push(finding('placement', 'medium', Math.min(b.size[0], b.size[1]), {
         ref: b.id, place: b.src !== b.id ? b.src : undefined, floor: c.f.id, what: 'outside', ids: [b.id], uids: [b.uid],

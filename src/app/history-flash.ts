@@ -12,6 +12,7 @@ import { diffHouse, type Altered, type Thing } from './history-diff.ts';
 import { t, tn } from './i18n.ts';
 import { wallPoly } from './overlay.ts';
 import { boxRing, roofShapes } from './plan-roof.ts';
+import { wallsNow } from './cutaway.ts';
 import { floorObjects, siteObjects, type P, type PlanObject } from './selection-set.ts';
 
 /** How long the marks stay, and the fading end of it (ms). */
@@ -61,7 +62,7 @@ function boxer(ed: Editor, raw: any, house: House) {
     let objects = floors.get(fi);
     if (!objects) floors.set(fi, objects = byRef(floorObjects(raw, floor, fi)));
     const o = objects.get(uid ?? thing.src);
-    const full = ed.vp.wholeWalls || ed.vp.mode === 'plan' ? floor.height : Math.min(floor.cut, floor.height);
+    const full = wallsNow(ed.vp).whole || ed.vp.mode === 'plan' ? floor.height : Math.min(floor.cut, floor.height);
     if (thing.list === 'walls') {
       const line = wallLine(thing.raw);
       const polys = o?.polys ?? (line ? [wallPoly(line[0], line[1], 0.2) as P[]] : null);

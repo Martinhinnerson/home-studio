@@ -32,7 +32,7 @@ export const RAILING_COMMANDS = [
   { op: 'railing.cut', fields: ['railing', 'segment', 'as'], summary: 'take one segment (from point k to k + 1) out of a railing: an open railing becomes two (or shorter, at an end; its only segment deletes it), a closed one opens there', example: '{"op":"railing.cut","railing":"Deck railing","segment":1}' },
   { op: 'railing.join', fields: ['railing', 'with'], summary: 'join two open railings whose ends meet (within 2 cm) into the first; the second is deleted. Both ends meeting closes it', example: '{"op":"railing.join","railing":"Deck railing","with":"Deck railing 2"}' },
   { op: 'railing.point', fields: ['railing', 'point', 'to', 'remove', 'after', 'at'], summary: 'move a railing\'s point (point: index, to: [x, y]), remove one (point, remove: true; at least 2 stay) or add one (after: index, at: [x, y])', example: '{"op":"railing.point","railing":"Deck railing","point":0,"to":[2,0.5]}' },
-  { op: 'railing.free', fields: ['from', 'as'], summary: 'make the railing a deck, terrace, balcony, stair or void has as a property editable (#762, #764): railings of their own at the same place, height, style and material (a deck\'s stand on it, `on`; a balcony\'s and a void\'s are held at its floor; a stair\'s follow its flight, `stair` and `side`, one per side, keeping a railing component), and the property is taken off (a stair\'s railing goes to none, a void\'s guard to false), in one step. from is the deck\'s or terrace\'s feature (uid, name or "site.features[i]"), a balcony ("upper.balconies[0]"), a stair (its id or "ground.stairs[0]") or a void ("upper.voids[0]"); "all": every deck, terrace, balcony and stair that has a railing. Alias: the first new railing', example: '{"op":"railing.free","from":"Deck"}' },
+  { op: 'railing.free', fields: ['from', 'split', 'as'], summary: 'make the railing a deck, terrace, balcony, stair or void has as a property editable (#762, #764): railings of their own at the same place, height, style and material (a deck\'s stand on it, `on`; a balcony\'s and a void\'s are held at its floor; a stair\'s follow its flight, `stair` and `side`, one per side, keeping a railing component), and the property is taken off (a stair\'s railing goes to none, a void\'s guard to false), in one step. from is the deck\'s or terrace\'s feature (uid, name or "site.features[i]"), a balcony ("upper.balconies[0]"), a stair (its id or "ground.stairs[0]") or a void ("upper.voids[0]"); "all": every deck, terrace, balcony and stair that has a railing. split: true gives a deck or terrace one railing per side (corner to corner), so each can have a style of its own. Alias: the first new railing', example: '{"op":"railing.free","from":"Deck"}' },
 ];
 export const RAILING_OPS = RAILING_COMMANDS.map((c) => c.op);
 
@@ -407,7 +407,9 @@ function free(doc: HouseDocument, c: GardenCommand, aliases: Aliases, len: Len):
   const f: SiteFeature = h.site.features![i]!;
   if (f.type !== 'deck' && f.type !== 'terrace') fail(`${f.uid} is a ${f.type}: railing.free takes a deck, a terrace, a balcony ("upper.balconies[0]"), a stair ("ground.stairs[0]" or its id) or a void ("upper.voids[0]")`, 'from');
   if (!f.railing) fail(`${f.uid} has no railing to make editable`, 'from');
-  const runs = railingRuns(h, f);
+  if (c.split !== undefined && typeof c.split !== 'boolean') fail('split must be true or false', 'split');
+  // split (#847): each run cut at the deck's corners, so every side is a railing by itself
+  const runs = c.split ? railingRuns(h, f).flatMap((run) => run.slice(1).map((q, k) => [run[k]!, q])) : railingRuns(h, f);
   // the deck keeps its uid from now on, so the railings' `on` stays right when it is renamed
   const raw = featuresOf(doc)[i];
   if (raw.id === undefined || raw.id === null || raw.id === '') doc.set(['site', 'features', i, 'id'], f.uid);

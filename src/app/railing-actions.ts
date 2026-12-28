@@ -49,9 +49,10 @@ function run(ed: Editor, c: Record<string, unknown>): Record<string, any> | null
   return out;
 }
 
-/** Make the selection's attached railing railings of their own, and select the first. */
-export function makeRailingEditable(ed: Editor, from: string): boolean {
-  const r = run(ed, { op: 'railing.free', from });
+/** Make the selection's attached railing railings of their own, and select the first. `split`: one for each side of
+ *  a deck, so each can have its own style (#847). */
+export function makeRailingEditable(ed: Editor, from: string, split = false): boolean {
+  const r = run(ed, { op: 'railing.free', from, ...(split ? { split } : {}) });
   const uid = r?.railings?.[0];
   if (!uid) return false;
   ed.select(ed.selectionFrom({ uid }));
@@ -117,4 +118,26 @@ export function joinRailing(ed: Editor, i: number): boolean {
 /** Take segment k (from point k to k + 1) out of the selected railing. */
 export function cutRailing(ed: Editor, i: number, k: number): boolean {
   return !!run(ed, { op: 'railing.cut', railing: `site.features[${i}]`, segment: k });
+}
+
+/** An opening `width` metres wide in the middle of segment k of railing i (#847): split on both sides of it and the
+ *  piece between taken out, one undo step. The part before it keeps the railing's id; a closed one opens there. */
+export function openingCommands(points: number[][], i: number, k: number, width: number, closed = false): EditCommand[] | null {
+  const a = points[k], b = points[(k + 1) % points.length];
+  if (!a || !b) return null;
+  const L = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!), half = Math.min(width, L - 0.2) / 2;
+  if (half < 0.1) return null;
+  const at = (t: number) => [0, 1].map((x) => Math.round((a[x]! + ((b[x]! - a[x]!) * t) / L) * 1000) / 1000);
+  const railing = `site.features[${i}]`;
+  const far = { op: 'railing.split', railing, at: at(L / 2 + half) }, near = { op: 'railing.split', railing, at: at(L / 2 - half) };
+  // split where it is closed, it starts and ends there: the opening is then its first segment
+  return (closed ? [far, near, { op: 'railing.cut', railing, segment: 0 }] : [far, { ...near, as: 'cut' }, { op: 'railing.delete', railing: '@cut' }]) as EditCommand[];
+}
+export function openRailing(ed: Editor, i: number, k: number, width: number): boolean {
+  const raw = ed.raw?.site?.features?.[i], cmds = openingCommands(raw?.points ?? [], i, k, width, !!ed.house?.site.features?.[i]?.closed);
+  if (!cmds) { ed.toast(t('This segment is too short for an opening. Take it out instead.')); return false; }
+  let message = '';
+  const ok = ed.edit((d) => { try { applyCommands(d, cmds); d.house(); } catch (e) { message = (e as Error).message; throw e; } });
+  if (!ok) ed.toast(message || t('the change was refused'));
+  return ok;
 }

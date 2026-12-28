@@ -105,7 +105,7 @@ const FLOOR_SIZES = ['height', 'wall', 'outer_wall', 'sill', 'head', 'door_heigh
 const KIND_WORD: Record<string, string> = { wall: t('Wall'), room: t('Room'), item: t('Item'), stair: t('Stairs'), void: t('Floor opening'), roof: t('Roof') };
 const SIDES: Record<string, string> = { n: t('North face'), s: t('South face'), e: t('East face'), w: t('West face'), left: t('Left face'), right: t('Right face') };
 
-const MATERIAL_KEYS = new Set(['material', 'floor', 'facade', 'plinth', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'gables', 'gutters', 'ground', 'roof']);
+const MATERIAL_KEYS = new Set(['material', 'floor', 'facade', 'plinth', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'stripe', 'gables', 'gutters', 'ground', 'roof']);
 /** The file keys that hold metres: their fields under Advanced take units ("35 cm"). */
 const METRE_KEYS = new Set(['thickness', 'top', 'offset', 'width', 'sill', 'head', 'z', 'height', 'cut', 'knee', 'wall', 'outer_wall', 'door_height', 'door_width', 'window_width', 'facade_from', 'slab', 'from', 'to', 'at', 'size', 'rect', 'points']);
 /** Units after a Properties field that are counts, not metres. */
@@ -582,6 +582,7 @@ export class Panel {
       if (options) add(t('Options'), ...options.map(([key, label, kind, extra]) => {
         const path = [...p, key];
         if (kind === 'num') return this.row(label, this.num(path, v[key], String(extra ?? ''), 'default'));
+        if (kind === 'material') return this.row(label, ...this.mat(path, v[key], 'default'));
         if (kind === 'list') {                       // whole numbers, comma separated; empty removes the key
           return this.row(label, ...textField<number[]>({
             id: fieldIdOf(path), label, value: Array.isArray(v[key]) ? v[key].join(', ') : '', placeholder: String(extra ?? ''),

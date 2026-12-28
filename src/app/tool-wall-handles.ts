@@ -105,11 +105,11 @@ export class WallHandles {
     return !!hit;
   }
 
-  /** Take the drag that starts on a handle. Shift is the selection box's. */
+  /** Take the drag that starts on a handle. Shift is the selection square's, but for an end, which it keeps straight (#849). */
   down(ev: PointerEvent): boolean {
     this.input?.close();
-    if (ev.shiftKey) return false;
     const hit = this.under(ev);
+    if (ev.shiftKey && hit?.part !== 'from' && hit?.part !== 'to') return false;
     if (!hit || !this.drag0.beginHandle(hit.wall, hit.part, ev)) return false;
     this.held = { part: hit.part };
     return true;

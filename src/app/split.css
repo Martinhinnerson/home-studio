@@ -11,6 +11,10 @@
 #split-3d .split-name { position: absolute; left: 12px; bottom: 16px; z-index: 2; padding: 4px 9px; border-radius: 10px; background: var(--panel); font-size: 12px; pointer-events: none; }
 #split-3d .split-nav { right: 12px; bottom: 12px; }
 #split-3d .split-nav button { padding: 6px 9px; }
+/* the pane that the camera keys move (#851): a thin line; the wider ring is for keyboard focus, as in style.css */
+#work.split[data-keys=plan] > #viewport::before, #work.split[data-keys='3d'] > #split-3d::before { content: ''; position: absolute; inset: 0; border: 1px solid var(--btn-on); pointer-events: none; z-index: 4; }
+#split-3d canvas:focus { outline: none; }
+#split-3d:has(> canvas:focus-visible:not([data-pointer]))::after { content: ''; position: absolute; inset: 0; border: 3px solid var(--link); pointer-events: none; z-index: 5; }
 /* a narrow plan pane: the view switcher to the right, the floor list under it */
 @container vp (max-width: 460px) {
   #work.split #views { left: auto; right: 8px; transform: none; }

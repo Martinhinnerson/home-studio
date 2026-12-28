@@ -16,8 +16,10 @@ import { buildings, mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
 import { rectRing, ringToSite } from '../core/frame.ts';
 import { groundAt, solveTerrain, type TerrainGrid } from './terrain.ts';
+import { stairLayout } from './stair-layout.ts';
 import { centreLine } from './path-profile.ts';
 import { widened, widthQuads } from './path-outline.ts';
+import { boatSize, isBoat } from './boats.ts';
 import { drape, drapeKept, highestUnder, lowestOnOutline, meshAt } from './terrain-drape.ts';
 import {
   type P, areaMinus, areaOf, between, ccw, fillet, inside, lengthOf, mitres, pointAt, runs, stripQuads,
@@ -133,7 +135,7 @@ export function stepEdge(f: SiteFeature): [P, P] | null {
 }
 
 /** The edge of an outline (counter-clockwise) that faces `side` most: its index, longest of equals. */
-function edgeFacing(p: P[], side: Side): number {
+export function edgeFacing(p: P[], side: Side): number {
   const want = DIRS[side];
   let best = -1, score = -Infinity;
   for (let i = 0; i < p.length; i++) {
@@ -147,7 +149,7 @@ function edgeFacing(p: P[], side: Side): number {
 }
 
 /** The side an outline's edge faces (outside is to its right). */
-function sideOf(a: P, b: P): Side {
+export function sideOf(a: P, b: P): Side {
   const nx = b[1] - a[1], ny = -(b[0] - a[0]);
   return Math.abs(nx) >= Math.abs(ny) ? (nx > 0 ? 'e' : 'w') : (ny > 0 ? 'n' : 's');
 }
@@ -167,24 +169,74 @@ function againstHouse(a: P, b: P, holes: P[][]): boolean {
   });
 }
 
+/** Where stairs of their own (floors[].stairs) arrive at an edge a-b of a deck or terrace whose top is at `top`: the
+ *  stretches of the edge ([from, to] metres along it) their top treads meet (#847). The deck is the top step, so the
+ *  stair may end a riser below it. */
+function stairLandings(house: House, a: P, b: P, top: number): [number, number][] {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), d: P = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], out: [number, number][] = [];
+  for (const fl of house.floors) for (const st of fl.stairs ?? []) {
+    const s = stairLayout(st, fl.height), last = s.parts.filter((p) => p.flight && p.dir && p.treads.length).at(-1);
+    const z = fl.z + s.base + s.rise;
+    if (!last || z > top + 0.1 || z < top - 0.3) continue;
+    const [x0, y0, x1, y1] = last.treads.at(-1)!.rect, [ux, uy] = last.dir!;
+    // the top tread's far side, the way one walks up
+    const end: P[] = Math.abs(ux) > Math.abs(uy) ? (ux > 0 ? [[x1, y0], [x1, y1]] : [[x0, y0], [x0, y1]]) : uy > 0 ? [[x0, y1], [x1, y1]] : [[x0, y0], [x1, y0]];
+    const q = ringToSite(fl.frame, end) as P[];
+    const along = q.map((p) => (p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]), off = q.map((p) => (p[0] - a[0]) * d[1] - (p[1] - a[1]) * d[0]);
+    if (off.some((o) => Math.abs(o) > 0.15)) continue;
+    const from = Math.max(0, Math.min(...along)), to = Math.min(L, Math.max(...along));
+    if (to - from > 0.3) out.push([from, to]);
+  }
+  return out;
+}
+
+/** An edge of a deck's or terrace's outline as its railing sees it (#847). */
+export interface RailEdge {
+  a: P; b: P; length: number;
+  side: Side;
+  house: boolean;                 // against the house's wall
+  faces: boolean;                 // the house's wall is against it or within about 60 cm
+  free: boolean;                  // carries a railing when no sides are named: not against the house, not the steps' edge
+  railed: boolean;                // a railing stands on it (less its openings)
+  openings: { from: number; to: number; by: 'gap' | 'steps' | 'stair'; gap?: number }[];   // metres along it; gap: its place in `gaps`
+  gapEdge: boolean;               // the edge a gap on this side is cut in (the one that faces it most)
+}
+
+/** The edges of a deck or terrace: which carry its railing, and the openings in them: the `gaps`, and by themselves
+ *  where its own steps go down and where a stair arrives. */
+export function railEdges(house: House, f: SiteFeature): RailEdge[] {
+  const p = f.points as P[], n = p.length, r = f.railing;
+  const holes = houseHoles(house), stepIdx = f.steps ? edgeFacing(p, f.steps.side) : -1, span = stepSpan(f), top = deckTop(house, f);
+  return p.flatMap((a, i): RailEdge[] => {
+    const b = p[(i + 1) % n], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const side = sideOf(a, b), wall = length > 1e-6 && againstHouse(a, b, holes);
+    if (length < 1e-6) return [{ a, b, length: 0, side, house: false, faces: false, free: false, railed: false, openings: [], gapEdge: false }];
+    const openings: RailEdge['openings'] = [];
+    (r?.gaps ?? []).forEach((g, gap) => {
+      if (edgeFacing(p, g.side) === i) openings.push({ from: length / 2 + g.offset - g.width / 2, to: length / 2 + g.offset + g.width / 2, by: 'gap', gap });
+    });
+    if (i === stepIdx && span) {
+      const t = span.map((q) => Math.hypot(q[0] - a[0], q[1] - a[1]));
+      openings.push({ from: Math.min(...t), to: Math.max(...t), by: 'steps' });
+    }
+    for (const [from, to] of stairLandings(house, a, b, top)) openings.push({ from, to, by: 'stair' });
+    const free = i !== stepIdx && !wall, out: P = [(b[1] - a[1]) / length, -(b[0] - a[0]) / length];
+    const faces = wall || [0.25, 0.5].some((k) => againstHouse([a[0] + out[0] * k, a[1] + out[1] * k], [b[0] + out[0] * k, b[1] + out[1] * k], holes));
+    return [{ a, b, length, side, house: wall, faces, free, railed: !!r && (r.sides ? r.sides.includes(side) : free), openings, gapEdge: edgeFacing(p, side) === i }];
+  });
+}
+
 /** A deck's or terrace's railing as open runs of its outline: the free sides (not against the house,
- *  not the side with steps) or the `sides` given, less the `gaps`. */
+ *  not the side with steps) or the `sides` given, less the `gaps` and where steps or a stair meet it. */
 export function railingRuns(house: House, f: SiteFeature): P[][] {
-  const r = f.railing;
-  if (!r || f.shape !== 'area') return [];
+  if (!f.railing || f.shape !== 'area') return [];
   const p = f.points as P[], n = p.length;
-  const holes = r.sides ? [] : houseHoles(house);
-  const stepIdx = f.steps ? edgeFacing(p, f.steps.side) : -1;
   // each edge: the stretches [t0, t1] (metres along it) that carry railing
-  const stretch: ([number, number][] | null)[] = p.map((a, i) => {
-    const b = p[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (L < 1e-6) return null;
-    if (r.sides ? !r.sides.includes(sideOf(a, b)) : i === stepIdx || againstHouse(a, b, holes)) return null;
-    let on: [number, number][] = [[0, L]];
-    for (const g of r.gaps ?? []) {
-      if (edgeFacing(p, g.side) !== i) continue;
-      const c = L / 2 + g.offset, lo = c - g.width / 2, hi = c + g.width / 2;
-      on = on.flatMap(([s, e]) => [[s, Math.min(e, lo)], [Math.max(s, hi), e]] as [number, number][]).filter(([s, e]) => e - s > 0.05);
+  const stretch: ([number, number][] | null)[] = railEdges(house, f).map((x) => {
+    if (!x.railed) return null;
+    let on: [number, number][] = [[0, x.length]];
+    for (const g of x.openings) {
+      on = on.flatMap(([s, e]) => [[s, Math.min(e, g.from)], [Math.max(s, g.to), e]] as [number, number][]).filter(([s, e]) => e - s > 0.05);
     }
     return on.length ? on : null;   // a gap over the whole edge (#793)
   });
@@ -244,6 +296,13 @@ export function deckTop(house: House, d: SiteFeature): number {
   return grid ? highestUnder(grid, ccw(shapeOf(d))) + d.z + (d.height ?? 0) : levels(d, house).top;
 }
 
+/** Where a feature's handles are drawn and dragged when it does not lie on the ground: a deck's or terrace's top, the top
+ *  of a railing on one or on a floor. Null: it follows the ground (or, on a stair, its flight). */
+export function raisedTop(house: House, f: SiteFeature): number | null {
+  if (f.type === 'deck' || f.type === 'terrace') return deckTop(house, f);
+  return f.type === 'railing' && !f.stair && (f.level || railingDeck(house, f)) ? levels(f, house).top : null;
+}
+
 /** The floor a feature belongs to (a deck or terrace, a railing with `level`, or a railing on such a deck), or undefined. */
 export function heldAt(house: House, f: SiteFeature): string | undefined {
   if (f.type === 'deck' || f.type === 'terrace') return f.level ?? undefined;
@@ -286,8 +345,9 @@ export function houseHoles(house: House): P[][] {
 /** A garden thing's footprint (an `at` with `size` and `rot`, or a `rect`). */
 export function itemFootprint(it: Item): P[] | null {
   if (it.rect) { const [a, b, c, d] = it.rect.map(Number); return [[a, b], [c, b], [c, d], [a, d]]; }
-  if (!it.at || !it.size) return null;
-  const [x, y] = it.at.map(Number), [w, d] = [Number(it.size[0] ?? 1), Number(it.size[1] ?? 1)];
+  const size = it.size ?? (isBoat(it) ? boatSize(it) : null);
+  if (!it.at || !size) return null;
+  const [x, y] = it.at.map(Number), [w, d] = [Number(size[0] ?? 1), Number(size[1] ?? 1)];
   const r = (Number(it.rot ?? 0) * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
   return ([[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]] as P[]).map(([u, v]) => [x + u * c - v * s, y + u * s + v * c] as P);
 }

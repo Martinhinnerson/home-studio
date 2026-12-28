@@ -17,14 +17,16 @@ import { createLook, LOOK, type Look } from './look.ts';
 import { onCanvasChange } from './canvas-theme.ts';
 import { isSurface, markOf, type MarkView } from './selection-draw.ts';
 import { layerOf } from './split-logic.ts';
-import { floorOf, pickInfo } from './three-scene.ts';
+import { floorOf, isGarden, pickInfo } from './three-scene.ts';
 import { frameKey } from '../core/frame.ts';
 import { lensMove } from './lens-logic.ts';
+import { groundAxes, orbitRound, panGround, type CameraPane } from './camera-moves.ts';
+import { wallsNow } from './cutaway.ts';
 import { applyVisibility, nearPlane } from './viewport.ts';
 
 const CLICK_PX = 5;
 
-export class Companion {
+export class Companion implements CameraPane {
   readonly renderer = new THREE.WebGLRenderer({ antialias: true });
   readonly camera = new THREE.PerspectiveCamera(LOOK.fov, 1, 0.05, 2000);
   readonly controls: OrbitControls;
@@ -215,21 +217,46 @@ export class Companion {
     this.controls.update();
   }
 
-  /** Frame the floor (the whole house from the site and roof levels). */
-  fit(): void {
-    const vp = this.ed.vp, box = vp.modelBox(!vp.site && !vp.roof);
-    if (!vp.site && !vp.roof) {
+  /** Frame the floor (the whole house from the site and roof levels, or when asked for). */
+  fit(house = false): void {
+    const vp = this.ed.vp, floor = !house && !vp.site && !vp.roof, box = vp.modelBox(floor);
+    if (floor) {
       const f = vp.floors[vp.floor];
       box.min.z = vp.floorZ();
       box.max.z = box.min.z + ((vp.wholeWalls ? f?.height : f?.cut) ?? 1.2);
     }
+    this.frame(box);
+    this.fitted = !house;                               // a new size fits the floor again
+  }
+
+  /** Look at a box in house coordinates, from this pane's usual side. */
+  frame(box: THREE.Box3): void {
     const view = frameBox(box.min.toArray(), box.max.toArray(), this.camera.aspect, { fov: this.camera.fov });
     const world = ([x, y, z]: [number, number, number]) => new THREE.Vector3(x, z, -y);
     this.controls.target.copy(world(view.target));
     this.camera.position.copy(world(orbitPosition(view)));
     this.controls.update();
-    this.fitted = true;
+    this.fitted = false;
     this.requestRender();
+  }
+
+  // --- the camera keys (#851), as in the editor's own 3D view ---
+  private get eye() { return { position: this.camera.position, target: this.controls.target }; }
+
+  visibleWidth(): number {
+    return 2 * this.camera.position.distanceTo(this.controls.target) * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
+  }
+
+  panBy(right: number, up: number): void {
+    this.fitted = false;
+    panGround(this.eye, groundAxes(this.eye), right, up);
+    this.controls.update();
+  }
+
+  orbitBy(rad: number): void {
+    this.fitted = false;
+    orbitRound(this.eye, rad);
+    this.controls.update();
   }
 
   zoomBy(factor: number): void {
@@ -298,15 +325,10 @@ export class Companion {
     this.cutAt = now;
     const shown = new Set<string>();
     for (const r of this.model.children) if (r.visible && r.userData.floor !== undefined) shown.add(String(r.userData.floor));
-    const own = frameKey({ frame: vp.placedAs });
     return this.cutaway.update({
       model: this.model, floors: vp.floors, dt, cam: this.camera.position, target: this.controls.target,
-      // the viewed floor's walls; from the plot and the roof level, every floor's of the building on screen
-      shown: (id) => {
-        const i = vp.floors.findIndex((f) => f.id === id);
-        return shown.has(id) && (vp.site || vp.roof ? i <= vp.floor && frameKey(vp.floors[i]!) === own : i === vp.floor);
-      },
-      active: vp.wholeWalls && vp.autoHalfWalls,
+      shown: (id) => shown.has(id) && vp.floors[vp.floor]?.id === id,      // the viewed floor's walls
+      active: wallsNow({ mode: 'floor', site: vp.site, roof: vp.roof, wholeWalls: vp.wholeWalls, autoHalfWalls: vp.autoHalfWalls }).lower,
     });
   }
 
@@ -319,6 +341,7 @@ export class Companion {
     ray.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), this.camera);
     this.scene.updateMatrixWorld();
     const fid = vp.floors[vp.floor]?.id;
+    let behind = false;                 // at the roof level: something of the house is in front
     for (const h of ray.intersectObjects(this.model.children, true)) {
       let shown = true;
       for (let o: THREE.Object3D | null = h.object; o; o = o.parent) shown &&= o.visible;
@@ -329,7 +352,7 @@ export class Companion {
       const roof = vp.roof && vp.roofBuildings ? roofIndexOfSrc(String(x.src ?? '')) : null;
       if (roof !== null ? vp.otherRoof(roof) : (vp.site || vp.roof) && f && frameKey(f) !== frameKey({ frame: vp.placedAs })) continue;   // taken from its own floors (#603)
       if (vp.placedAs && (x.role === 'ground_item' || x.role === 'deck')) continue;
-      if (vp.roof && roofIndexOfSrc(String(x.src ?? '')) === null) continue;
+      if (vp.roof && roofIndexOfSrc(String(x.src ?? '')) === null && (behind || !isGarden(x))) { behind = true; continue; }     // roofs, and the garden's things (#847)
       if (!vp.site && !vp.roof && x.role !== 'ground_item' && x.role !== 'deck' && floorOf(info.obj) !== fid) continue;
       if (!vp.site && !vp.roof && vp.roofBuildings && roofIndexOfSrc(String(x.src ?? '')) !== null) continue;   // another building's roof (#599)
       return ed.selectionFrom(x, [h.point.x, -h.point.z, h.point.y]);

@@ -68,7 +68,8 @@ export type MarkView = Pick<Editor['vp'], 'mode' | 'wholeWalls' | 'drafting' | '
 export function markOf(ed: Editor, s: Selection, strokes: Group, vp: MarkView = ed.vp): Mark | null {
   const doc = ed.doc!;
   /** How high a wall (or what is in it) is drawn above its floor. */
-  const top = (f: { cut: number; height: number }) => vp.site || vp.wholeWalls || vp.mode === 'plan' ? f.height : Math.min(f.cut, f.height);
+  const whole = vp.site || vp.roof || vp.wholeWalls;            // as wallsNow (cutaway.ts)
+  const top = (f: { cut: number; height: number }) => whole || vp.mode === 'plan' ? f.height : Math.min(f.cut, f.height);
   if (s.kind === 'opening') {
     const fi = ed.floorOfSrc(s.wall!);
     const wl = floorWalls(ed.raw, fi).find((w) => w.src === s.wall);
@@ -79,7 +80,7 @@ export function markOf(ed: Editor, s: Selection, strokes: Group, vp: MarkView = 
     const sill = op.type === 'door' || op.type === 'open' ? 0 : op.sill ?? f.sill;
     const head = op.head ?? (op.type === 'door' ? f.door_height : f.head);
     const poly = wallShape(wl, wl.thickness + 0.04, op.offset ?? 0, (op.offset ?? 0) + width);
-    return { meshes: [solid(poly, f.z + Math.min(sill, top(f)), f.z + Math.min(head, top(f)), vp.wholeWalls)] };
+    return { meshes: [solid(poly, f.z + Math.min(sill, top(f)), f.z + Math.min(head, top(f)), whole)] };
   }
   if (vp.roof && vp.drafting && s.kind === 'roof') {     // the roof plan has no meshes to outline
     const at = roofAt(s.path), shape = at && ed.house ? roofShapes(ed.house).find((x) => x.i === at.i) : null;
@@ -155,7 +156,7 @@ export function markOf(ed: Editor, s: Selection, strokes: Group, vp: MarkView = 
   const fi = s.src ? ed.floorOfSrc(s.src) : 0, f = ed.house?.floors[fi];
   if (s.kind === 'wall' && f) {
     const wl = floorWalls(ed.raw, fi).find((w) => w.src === s.src);
-    if (wl) return { meshes: [solid(wallShape(wl), f.z, f.z + top(f), vp.wholeWalls)] };
+    if (wl) return { meshes: [solid(wallShape(wl), f.z, f.z + top(f), whole)] };
   }
   // anything else without a mesh (a room with no floor material): its footprint
   const polys = footprints(ed, [s]).get(refOf(s));

@@ -39,6 +39,7 @@ import { t, tn } from './i18n.ts';
 import { showHouseProblem } from './file-problem.ts';
 import { mark, note, stage, tally } from './perf.ts';
 import { changedRoot } from './wire.ts';
+import { isGarden } from './three-scene.ts';
 
 export type SelKind = 'wall' | 'opening' | 'room' | 'item' | 'stair' | 'void' | 'roof' | 'entry';
 
@@ -1126,7 +1127,9 @@ export class Editor {
       const s = this.selectionFromPlan(this.planPick(ev, opts));
       return opts.only ? s : this.fitting(s);
     }
-    const hit = this.vp.pick(ev, this.vp.roof ? (x) => roofIndexOfSrc(String(x.src ?? '')) !== null : undefined);
+    let hit = this.vp.pick(ev);
+    // the roof level, where a house opens (#744): the roofs, seen through the walls, and what stands in the garden (#847)
+    if (this.vp.roof && hit && !isGarden(hit.extras)) hit = this.vp.pick(ev, (x) => roofIndexOfSrc(String(x.src ?? '')) !== null);
     const hole = this.holeUnder(ev, hit?.point);
     if (hole) return this.selectionFrom({ src: hole });
     if (!hit || this.onlyShown(hit.extras)) return null;

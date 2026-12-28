@@ -55,7 +55,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'draw:finish', group: 'While drawing', label: t('Finish'), show: t('[Enter] · double-click') },
   { id: 'draw:back', group: 'While drawing', label: t('Undo the last point'), show: '[Backspace]' },
   { id: 'draw:cancel', group: 'While drawing', label: t('Cancel, then deselect'), show: '[Esc]' },
-  { id: 'draw:axis', group: 'While drawing', label: t('Drawing or dragging: keep to an axis'), show: t('hold [Shift]') },
+  { id: 'draw:axis', group: 'While drawing', label: t('Drawing, or dragging a point: straight lines · moving a thing: along an axis'), show: t('hold [Shift]') },
   { id: 'draw:nosnap', group: 'While drawing', label: t('Suspend all snapping: grid, walls, guides'), show: t('hold [Alt]') },
   { id: 'draw:copy', group: 'While drawing', label: t('Copy furniture instead of moving it'), show: t('hold [Mod]') },
   // #199: the option bar's keys (option-bar.ts). No `key`, so the table never runs them itself.
@@ -82,6 +82,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'cam:pan', group: 'Move the camera', label: t('Pan (arrows: with nothing selected)'), show: t('[W] [A] [S] [D] · arrows') },
   { id: 'cam:fast', group: 'Move the camera', label: t('Pan faster'), show: t('hold [Shift]') },
   { id: 'cam:orbit', group: 'Move the camera', label: t('Orbit (3D)'), show: t('[Q] [E] · drag') },
+  { id: 'cam:pane', group: 'Move the camera', label: t('Side by side: the view used last moves'), show: t('click · wheel · [Tab]') },
   { id: 'zoom-in', group: 'Move the camera', label: t('Zoom in'), show: '[+]', key: '+', extra: t('wheel') },
   { id: 'zoom-in', group: 'Move the camera', label: '', show: '', key: '=' },
   { id: 'zoom-out', group: 'Move the camera', label: t('Zoom out'), show: '[−]', key: '-', extra: t('wheel') },
@@ -101,6 +102,8 @@ export const SHORTCUTS: Shortcut[] = [
   // the canvas from the keyboard (#482, canvas-keys.ts); no `key`: the canvas takes them itself
   { id: 'canvas:step', group: 'Selection', label: t('On the drawing: next · previous thing'), show: '[Tab] · [Shift+Tab]' },
   { id: 'canvas:open', group: 'Selection', label: t('Its properties (after Tab) · back'), show: t('[Enter] · [Esc]') },
+  { id: 'point:remove', group: 'Selection', label: t('Garden shapes: remove the point you clicked'), show: '[Del]' },
+  { id: 'point:edit', group: 'Selection', label: t('Garden shapes: add or remove a point (or click a +)'), show: t('[Alt]-click') },
   { id: 'delete', group: 'Selection', label: t('Delete'), show: '[Del]' },
   { id: 'turn', group: 'Selection', label: t('Turn 90° · back'), show: '[R] · [Shift+R]' },
   { id: 'flip-door', group: 'Selection', label: t('Flip a door: hinge · swing'), show: '[X] · [Shift+X]' },

@@ -129,6 +129,11 @@ export function planPicks(scene: PlanScene, p: P, opts: PlanPickOptions): PlanHi
     const u = dx * Math.cos(a) - dy * Math.sin(a), v = dx * Math.sin(a) + dy * Math.cos(a);
     add({ layer, uid: it.uid, d: rectDist([u, v], [-fp.w / 2, -fp.d / 2, fp.w / 2, fp.d / 2]) });
   }
+  // a railing of its own drawn on this floor's plan (#762, #847), before the stair it may stand on
+  if (f && on('stairs')) for (const r of f.railings ?? []) {
+    const pts = r.points as P[], n = r.closed ? pts.length : pts.length - 1;
+    for (let k = 0; k < n; k++) add({ layer: 'stairs', uid: r.uid, d: Math.max(0, segDist(p, pts[k]!, pts[(k + 1) % pts.length]!) - 0.05) });
+  }
   if (f && on('stairs')) for (const s of f.stairs) add({ layer: 'stairs', src: s.src, d: rectDist(p, s.rect) });
   // a floor opening is background like the room it is cut in (#486): a near miss of a wall or a thing wins
   if (f && on('stairs')) for (const v of f.voids ?? []) add({ layer: 'stairs', src: v.src, d: Math.min(...v.rects.map(q => rectDist(p, q))), back: true });

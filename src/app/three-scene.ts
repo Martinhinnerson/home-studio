@@ -125,6 +125,9 @@ export function pickInfo(obj: THREE.Object3D | null): { obj: THREE.Object3D; ext
   return null;
 }
 
+/** The garden, a deck or a railing on it: what every level shows and lets one take (extras of a pick). */
+export const isGarden = (x: Record<string, any>): boolean => x.role === 'ground_item' || x.role === 'deck';
+
 /** The floor an object belongs to: its floor root's extras.floor (or its exterior group's), or null. */
 export function floorOf(obj: THREE.Object3D | null): string | null {
   for (let o = obj; o; o = o.parent) {

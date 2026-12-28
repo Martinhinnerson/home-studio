@@ -2,15 +2,18 @@ import { test, expect } from 'bun:test';
 import { CATALOGUE, searchCatalogue, insertFurniture, footprint } from '../src/app/catalogue.ts';
 import { HouseDocument } from '../src/app/document.ts';
 import { TYPES, GROUND_TYPES } from '../src/geom/furniture.ts';
+import { BOATS } from '../src/geom/boats.ts';
 import { PlaceTool } from '../src/app/place.ts';
 
-test('catalogue covers indoor built-ins with positive dimensions', () => {
-  expect(CATALOGUE.map(x => x.type).sort()).toEqual(Object.keys(TYPES).filter(t => !GROUND_TYPES.has(t) && t !== 'parts').sort());
+test('catalogue covers indoor built-ins and the boats, with positive dimensions', () => {
+  expect(CATALOGUE.map(x => x.type).sort()).toEqual(Object.keys(TYPES).filter(t => (!GROUND_TYPES.has(t) || t in BOATS) && t !== 'parts').sort());
   expect(CATALOGUE.every(x => x.size.every(n => n > 0))).toBe(true);
   expect(searchCatalogue('Living SOFA 2.2')[0].size).toEqual([2.2,.9,.8]);
   expect(searchCatalogue('round table')[0].type).toBe('round_table');
   expect(searchCatalogue('cylinder')[0].size).toEqual([.6,.6,.8]);
   expect(searchCatalogue('unknown')).toEqual([]);
+  expect(searchCatalogue('aktersnurra').map(x => x.type)).toEqual(['small_motorboat']);
+  expect(searchCatalogue('båt').map(x => x.type)).toEqual(['sport_boat', 'small_motorboat']);
 });
 
 test('preview rotates about centre and stays aligned with click', () => {

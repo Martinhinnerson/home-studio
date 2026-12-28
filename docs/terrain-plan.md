@@ -168,7 +168,7 @@ No `site.terrain` means flat. The builder keeps the current box and `areaMinus` 
   - **Pad**: draw a closed line that is flat inside.
   - **Plot corners and slope**: four corner fields in the House tab under Site, and a "falls X m towards the south" helper.
 
-  The usual handles apply: drag a vertex, Alt-click a vertex to remove it, Alt-click a segment to add one. Each tool's change is one command and one undo step. Selecting a point or line opens its inspector (name, height, closed, flat).
+  The usual handles apply: drag a vertex, click it and press Delete to remove it, click a + to add one (with Select; Alt-click in both tools). Each tool's change is one command and one undo step. Selecting a point or line opens its inspector (name, height, closed, flat).
 - A *Retaining wall* option in the Fences tool sets the upper and lower heights.
 - *Sit on ground* button on a selected building. It also warns when soil covers a door threshold or window sill.
 

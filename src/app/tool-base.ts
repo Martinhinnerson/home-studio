@@ -6,7 +6,8 @@ import { type CommandHooks, applyCommands, type EditCommand } from './commands.t
 import { dryRun } from './tool-dry.ts';
 import { runNotes } from './run-notes.ts';
 import { floorId, floorWalls } from './edits.ts';
-import { ACCENT, DRAW, marker } from './overlay.ts';
+import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
+import { straightCorner, straightFrom, type Neighbours } from './straight.ts';
 import { bestSnap, buildSnapContext, dist, r3, type P, type SnapCandidate, type SnapContext, type Snapped, type WallLine } from './snap.ts';
 import { guideLayer } from './guide-layer.ts';
 import { guideCandidates, guidesOf, snapName } from './guides.ts';
@@ -15,6 +16,7 @@ import { otherFloorOf } from './other-floor-logic.ts';
 import { roomShape, shapeRings } from './tool-logic.ts';
 import { toolOverlay, type ToolOverlay } from './tool-overlay.ts';
 import { t } from './i18n.ts';
+import * as THREE from 'three';
 
 /** A snapped pointer: the point, its old-style kind (for colours) and the ranked candidate (G03/G04). */
 export type ToolSnap = Snapped & { cand?: SnapCandidate };
@@ -24,7 +26,8 @@ const SNAPPED_KIND: Record<SnapCandidate['kind'], Snapped['kind']> = {
   guide: 'line', 'guide-intersection': 'end',
 };
 
-/** Shift during a drag or while drawing: `p` on the line through `a` along x or y, whichever it is nearer. */
+/** Shift while a whole thing is moved: `p` on the line through `a` along x or y, whichever it is nearer. (Drawing point
+ *  by point and dragging a point: Tool.lock and Tool.straight, #849.) */
 export function onAxis(a: P, p: P): P {
   return Math.abs(p[0] - a[0]) >= Math.abs(p[1] - a[1]) ? [p[0], a[1]] : [a[0], p[1]];
 }
@@ -32,16 +35,53 @@ export function onAxis(a: P, p: P): P {
 export abstract class Tool {
   /** Alt was held when the drag began and still is: that press had a meaning of its own (detach a wall, add a corner). */
   protected pressAlt = false;
-  /** One rule in every tool (#360): Alt suspends all snapping, Shift keeps to an axis, Ctrl/⌘ copies. */
+  /** One rule in every tool (#360): Alt suspends all snapping, Shift makes it straight (a point: its edges, #849; a
+   *  whole thing: along x or y), Ctrl/⌘ copies. */
   protected unsnapped(ev: { altKey: boolean }): boolean {
     if (!ev.altKey) this.pressAlt = false;
     return ev.altKey && !this.pressAlt;
   }
-  /** A snapped point kept on the axis through `a` while Shift is held. */
-  protected lock<S extends ToolSnap | null>(s: S, ev: { shiftKey: boolean }, a: P | undefined): S | ToolSnap {
+  /** A snapped point on a straight line from `a` while Shift is held (#849): along x or y, at 45 degrees, or in line with
+   *  or square to the edge that comes to `a` from `before`. */
+  protected lock<S extends ToolSnap | null>(s: S, ev: { shiftKey: boolean; altKey?: boolean }, a: P | undefined, before?: P | null): S | ToolSnap {
+    if (!s || !a || !ev.shiftKey) { this.showStraight(null); return s; }
+    const q = straightFrom(a, s.p, before, ev.altKey ? 0 : this.ed.gridStep);
+    this.showStraight([[a, q]]);
+    return dist(q, s.p) < 1e-6 ? s : { p: q, kind: 'axis' };
+  }
+  /** The same for what can only lie along x and y (a stair, a floor opening's corner, a room dragged with its walls). */
+  protected level<S extends ToolSnap | null>(s: S, ev: { shiftKey: boolean }, a: P | undefined): S | ToolSnap {
     if (!s || !a || !ev.shiftKey) return s;
     const q = onAxis(a, s.p);
     return dist(q, s.p) < 1e-6 ? s : { p: [r3(q[0]), r3(q[1])], kind: 'axis' };
+  }
+  /** Shift on a point between two others (one dragged, or the next one of an outline being closed): the edges beside it
+   *  straight, both where both can be. */
+  protected straight(p: P | null, ev: { shiftKey: boolean; altKey?: boolean }, n: Neighbours, squareOnly = false): P | null {
+    if (!p || !ev.shiftKey || (!n.a && !n.b)) { this.showStraight(null); return p; }
+    const got = straightCorner(p, n, this.tol(24), ev.altKey ? 0 : this.ed.gridStep, squareOnly);
+    this.showStraight(got.held.map((from) => [from, got.p]));
+    return got.p;
+  }
+
+  private straightShown = false;
+  /** The lines a point is held to, drawn a little past it; gone when Shift or the button is let go. */
+  private showStraight(lines: [P, P][] | null): void {
+    if (!lines) { if (this.straightShown) { this.straightShown = false; this.ov.set('straight', null); } return; }
+    const g = new THREE.Group(), past = this.tol(60);
+    for (const [a, b] of lines) {
+      const L = dist(a, b);
+      if (L > 1e-6) g.add(polyline([this.at3(a, 0.07), this.at3([b[0] + ((b[0] - a[0]) * past) / L, b[1] + ((b[1] - a[1]) * past) / L], 0.07)], '#e040fb'));
+    }
+    this.ov.set('straight', g);
+    if (this.straightShown) return;
+    this.straightShown = true;
+    const ends = ['pointerup', 'pointercancel', 'keyup', 'blur'], done = (e: Event) => {
+      if (e.type === 'keyup' && (e as KeyboardEvent).key !== 'Shift') return;
+      for (const x of ends) window.removeEventListener(x, done);
+      this.showStraight(null);
+    };
+    for (const x of ends) window.addEventListener(x, done);
   }
 
   private snapCtx: { floor: number; grid: number; hidden: number; ctx: SnapContext } | null = null;
@@ -149,7 +189,7 @@ export abstract class Tool {
 
   protected showSnap(s: ToolSnap | null): void {
     const color = s?.kind === 'end' ? ACCENT : s?.kind === 'face' || s?.kind === 'line' ? '#0b9b6a' : DRAW;
-    this.ed.overlay.set('tool-snap', s ? marker([s.p[0], s.p[1], this.fz + 0.02], color, this.vp.mode === 'plan' ? 5 * this.vp.metresPerPixel() : Math.max(0.04, this.tol(5))) : null);
+    this.ed.overlay.set('tool-snap', s ? marker(this.at3(s.p, 0.02), color, this.vp.mode === 'plan' ? 5 * this.vp.metresPerPixel() : Math.max(0.04, this.tol(5))) : null);
     // candidate type and coordinate before the click (G04)
     const c = s?.cand, other = otherFloorOf(c);
     this.ov.tag('snap', s && c && c.kind !== 'grid' ? `${other ? otherFloors(this.ed)?.name(other) ?? other : snapName(c)} · ${displayUnits() === 'm' ? `${s.p[0].toFixed(2)}, ${s.p[1].toFixed(2)}` : `${showLength(s.p[0])}, ${showLength(s.p[1])}`}` : null, s ? this.at3(s.p, 0.02) : undefined, 'plain');

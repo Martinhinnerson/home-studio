@@ -9,6 +9,7 @@ import { keepFocus, inlineError } from './controls.ts';
 import type { Editor } from './editor.ts';
 import type { Viewport, ViewMode } from './viewport.ts';
 import { cameraNow, moveCamera } from './views-camera.ts';
+import { wallsNow } from './cutaway.ts';
 import { initFilm, timingFields } from './film-panel.ts';
 import { cameraKey, readLast, writeLast } from './views-memory.ts';
 import { t } from './i18n.ts';
@@ -48,8 +49,9 @@ export function initViews(host: ViewsHost): void {
     return ed.edit((d) => { applyCommands(d, [c]); });
   }
 
-  /** What saving or updating stores now. Cutaway is the 3D view's: false with whole walls. */
-  const current = () => ({ camera: cameraNow(vp), ...(floorId() ? { floor: floorId()! } : {}), ...(vp.mode === 'floor' ? { cutaway: !vp.wholeWalls } : {}) });
+  /** What saving or updating stores now. Cutaway is the 3D view's: false with whole walls, as they always are
+   *  at the whole plot and the roof. */
+  const current = () => ({ camera: cameraNow(vp), ...(floorId() ? { floor: floorId()! } : {}), ...(vp.mode === 'floor' ? { cutaway: !wallsNow(vp).whole } : {}) });
 
   const film = initFilm(host, menu, () => views());
 
@@ -63,7 +65,8 @@ export function initViews(host: ViewsHost): void {
       const i = vp.floors.findIndex((f) => f.id === view.floor);
       if (i >= 0 && (vp.site || vp.roof || i !== vp.floor)) host.setFloor(i);
     }
-    if (mode === 'floor' && view.cutaway !== undefined && vp.wholeWalls === view.cutaway) host.setWholeWalls(!view.cutaway);
+    // at the whole plot the walls are whole anyway: what was chosen for the floors stays (#845)
+    if (mode === 'floor' && !vp.site && !vp.roof && view.cutaway !== undefined && vp.wholeWalls === view.cutaway) host.setWholeWalls(!view.cutaway);
     moveCamera(vp, view.camera, from);
   }
 

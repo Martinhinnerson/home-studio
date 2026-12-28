@@ -29,6 +29,8 @@ export const ITEM_EXTRA_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'm
   'kind',
   // kitchen run and closet (src/geom/furniture-built-in.ts)
   'units', 'handle', 'worktop', 'doors', 'door_style', 'sensor_doors', 'plinth', 'counter',
+  // a boat (src/geom/boats.ts): the colour of its stripe, and whether it floats where no water is drawn
+  'stripe', 'afloat',
   // the house's reusable definition it follows (#222, src/core/components.ts)
   'component'] as const;
 /** Every field item.add takes besides the target (`floor` or `site`). */

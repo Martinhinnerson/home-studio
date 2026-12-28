@@ -144,7 +144,7 @@ export class VoidHandles extends Tool {
     if (!d) return;
     this.ov.track(ev);
     // Shift keeps a corner on an axis; a side only ever moves across itself
-    const s = this.lock(this.snap(ev), ev, d.h.kind === 'vertex' ? d.h.at : undefined);
+    const s = this.level(this.snap(ev), ev, d.h.kind === 'vertex' ? d.h.at : undefined);
     if (!s) return;
     this.showSnap(s);
     d.to = dragVoid(d.shape, d.h, s.p);

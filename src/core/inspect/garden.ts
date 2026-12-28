@@ -8,6 +8,7 @@
 // resting on another, a parasol, a pergola, a car on a drive. Heights count, from the ground at each thing.
 import { H_PER_R } from '../tree-kind.ts';
 import type { Door, Floor, House, Item, P2, SiteFeature } from '../spec.ts';
+import { BOATS } from '../../geom/boats.ts';
 import { bodyOf, circlePoly, doorZone, footprint, penetration, rotatedRect, wallPieces, type BodyOptions, type Poly } from '../../geom/clearance.ts';
 import { swingLeaves } from '../../geom/door-forms.ts';
 import { wallId, wallSegment } from '../../geom/wall-graph.ts';
@@ -45,7 +46,7 @@ const SURFACES = new Set(['table', 'round_table', 'desk', 'island']);
 const SIZES: Record<string, [number, number, number]> = {
   hedge: [4, 0.6, 1.2], fence: [4, 0.05, 1.1], car: [1.85, 4.6, 1.45], planter: [1.8, 0.8, 0.4], shed: [2.6, 2, 2.1],
   mailbox: [0.35, 0.45, 1.37], box: [1, 0.5, 0.8], table: [1.6, 0.9, 0.74], sofa: [2.2, 0.9, 0.8], armchair: [0.85, 0.85, 0.8],
-  chair: [0.44, 0.46, 0.88], desk: [1.4, 0.7, 0.74],
+  chair: [0.44, 0.46, 0.88], desk: [1.4, 0.7, 0.74], sport_boat: BOATS.sport_boat.size, small_motorboat: BOATS.small_motorboat.size,
 };
 /** Planting and fixed things that do not belong inside a building (furniture and cars may be kept in one). */
 const OUTSIDE_ONLY = new Set(['tree', 'bush', 'hedge', 'fence', 'shed', 'trampoline', 'mailbox', 'lamppost', 'wall']);
@@ -359,8 +360,8 @@ function plotFindings(house: House, things: Thing[]): Finding[] {
     const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
     return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t) <= 0.1;
   });
-  // a mailbox stands by the road
-  return things.filter(t => t.type !== 'mailbox' && !t.polys.some(q => q.some(meets)) && !meets(t.at)
+  // a mailbox stands by the road, and a boat may lie in the water past the outline
+  return things.filter(t => t.type !== 'mailbox' && !Object.hasOwn(BOATS, t.type) && !t.polys.some(q => q.some(meets)) && !meets(t.at)
     && !t.runs.some(run => along(run, 0.25).some(p => meets(p.at))))
     .map(t => finding('placement', 'medium', 0.5, {
       ref: t.id, place: t.src, floor: 'site', what: 'plot', ids: [t.id], uids: [t.uid], interior: false,

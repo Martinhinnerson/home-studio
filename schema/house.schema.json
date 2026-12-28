@@ -199,7 +199,7 @@
         "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its keys apply under this thing's own, which override them; null on a key here drops the component's value"},
        "type": {
         "type": "string",
-        "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; closet; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
+        "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; closet; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones; sport_boat; small_motorboat",
         "examples": [
          "box",
          "cylinder",
@@ -243,7 +243,9 @@
          "trampoline",
          "mailbox",
          "lamppost",
-         "stones"
+         "stones",
+         "sport_boat",
+         "small_motorboat"
         ]
        },
        "at": {
@@ -1387,7 +1389,7 @@
         "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its keys apply under this thing's own, which override them; null on a key here drops the component's value"},
         "type": {
          "type": "string",
-         "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
+         "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones; sport_boat; small_motorboat",
          "examples": [
           "box",
           "cylinder",
@@ -1432,7 +1434,9 @@
           "trampoline",
           "mailbox",
           "lamppost",
-          "stones"
+          "stones",
+          "sport_boat",
+          "small_motorboat"
          ]
         },
         "at": {
@@ -1734,7 +1738,7 @@
         "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
         "type": {
          "type": "string",
-         "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
+         "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones; sport_boat; small_motorboat",
          "examples": [
           "box",
           "cylinder",
@@ -1778,7 +1782,9 @@
           "trampoline",
           "mailbox",
           "lamppost",
-          "stones"
+          "stones",
+          "sport_boat",
+          "small_motorboat"
          ]
         },
         "at": {

@@ -11,6 +11,7 @@ import { placeWellLabels } from '../geom/plan-labels.ts';
 import { t } from './i18n.ts';
 import { INK, WEIGHT } from './plan-style.ts';
 import { railingPlanSvg } from './plan-railing.ts';
+import { boatSymbol } from './plan-boat.ts';
 
 function attr(value: string) {
   return String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -88,6 +89,7 @@ export function planItemSymbol(type: string, w: number, d: number, it?: Partial<
       for (let i = 1; i < fins; i++) p += `M${n(i*w/fins)} ${n(d*.15)}V${n(d*.85)}`;
       return rect(0,0,1,1,'#f4f4f2',.05) + `<path d="${p}" fill="none" stroke-opacity=".6"/>`;
     }
+    case 'sport_boat': case 'small_motorboat': return boatSymbol(type, w, d);
     case 'rug': return rect(0,0,1,1,'#eee8df') + rect(.035,.05,.93,.9,'none');
   }
 }

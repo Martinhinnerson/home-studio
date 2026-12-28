@@ -140,7 +140,7 @@ try {
   const z = await centre('to'), end = await at(8, 3);
   assert.ok(Math.hypot(z.x - end[0], z.y - end[1]) < 2, 'the handle follows the zoom');
 
-  // Space-drag elsewhere pans (a plain drag draws a square, #773); Shift-drag draws one, also from a handle
+  // Space-drag elsewhere pans (a plain drag draws a square, #773); Shift-drag draws one, but on a wall's end it drags the end straight (#849)
   const before = await at(0, 0);
   await page.keyboard.down('Space');
   await drag([7, 2], [7.4, 2.2]);
@@ -149,11 +149,23 @@ try {
   assert.ok(Math.hypot(after[0] - before[0], after[1] - before[1]) > 10, 'panned');
   assert.equal(await yaml(), file);
   await select(4);
+  const boxed = () => page.evaluate(() => (window as any).studio.tools.select.box.active);
   await page.keyboard.down('Shift');
-  await press([8, 3], [7, 2]);
-  assert.equal(await page.evaluate(() => (window as any).studio.tools.select.box.active), true);
+  await press([6.5, 2.5], [7, 2]);
+  assert.equal(await boxed(), true);
   await page.mouse.up();
   await page.keyboard.up('Shift');
+  assert.equal(await yaml(), file);
+  await select(4);
+  await page.keyboard.down('Shift');
+  await press([8, 3], [8.12, 3.6]);
+  assert.equal(await boxed(), false, 'the end takes the drag');
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await ready();
+  const [x0, , x1, y1] = (await walls())[4]!;
+  assert.ok(x0 === 8 && x1 === 8 && y1! > 3.3, `straight along the wall: ${[x0, x1, y1]}`);
+  await undo();
   assert.equal(await yaml(), file);
 
   // by touch: a finger near an end drags it, and a tap on it asks for a length

@@ -16,7 +16,8 @@ import type { Editor } from './editor.ts';
 import { solveTerrain, groundAt } from '../geom/terrain.ts';
 import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import { dist, r3, snapGrid, type P } from './snap.ts';
-import { onAxis, Tool } from './tool-base.ts';
+import { Tool } from './tool-base.ts';
+import { neighboursOf } from './straight.ts';
 import { hitSrc, isTerrainPath, terrainPick, terrainShape, type TerrainHit, type TerrainShape } from './terrain-edit.ts';
 import * as THREE from 'three';
 import { msg, t, tn } from './i18n.ts';
@@ -64,12 +65,12 @@ export class TerrainTool extends Tool {
 
   get hint(): string {
     if (this.mode === 'sculpt') return this.sculpt.hint;
-    if (this.mode === 'profile') return t('Click two points on the plan to see the ground along the line between them, or select a contour line or path and use it. Shift: along an axis, Alt: no snapping.');
+    if (this.mode === 'profile') return t('Click two points on the plan to see the ground along the line between them, or select a contour line or path and use it. Shift: straight lines, Alt: no snapping.');
     return this.mode === 'point'
-      ? t('Click to place a spot height, then type its height and Enter. Drag a handle to move a point or a line\'s vertex; click one to select it; Alt-click a vertex removes it, Alt-click a line adds one. Shift: along an axis, Alt: no snapping.')
+      ? t('Click to place a spot height, then type its height and Enter. Drag a handle to move a point or a line\'s vertex; click one to select it; Alt-click a vertex removes it, Alt-click a line adds one. Shift: straight lines, Alt: no snapping.')
       : this.mode === 'line'
-        ? t('Click points of a contour line (every point on it is at its height); Enter or double-click ends it, Esc drops it. Alt-click a vertex removes it, Alt-click a line adds one. Shift: along an axis, Alt: no snapping.')
-        : t('Click the corners of a flat pad; Enter or double-click closes it, Esc drops it. Alt-click a vertex removes it, Alt-click an edge adds one. Shift: along an axis, Alt: no snapping.');
+        ? t('Click points of a contour line (every point on it is at its height); Enter or double-click ends it, Esc drops it. Alt-click a vertex removes it, Alt-click a line adds one. Shift: straight lines, Alt: no snapping.')
+        : t('Click the corners of a flat pad; Enter or double-click closes it, Esc drops it. Alt-click a vertex removes it, Alt-click an edge adds one. Shift: straight lines, Alt: no snapping.');
   }
 
   get guidance() {
@@ -229,15 +230,18 @@ export class TerrainTool extends Tool {
     return best ?? snapGrid(raw, this.ed.gridStep);
   }
 
-  /** Shift: along x or y from `a`. */
-  private axis(p: P | null, ev: { shiftKey: boolean }, a: P | undefined): P | null { return p && a && ev.shiftKey ? onAxis(a, p) : p; }
+  /** Shift: straight from the last point; a pad's or ring's last corner square with its first point too (#849). */
+  private next(ev: PointerEvent): P | null {
+    const n = this.pts.length;
+    return this.straight(this.point(ev), ev, { a: this.pts[n - 1] ?? null, b: this.closed && n > 2 ? this.pts[0]! : null, beyondA: this.pts[n - 2], beyondB: this.pts[1] }, true);
+  }
 
   // ---- drawing -----------------------------------------------------------------------------------
 
   hover(ev: PointerEvent): void {
     if (this.mode === 'sculpt') return this.sculpt.hover(ev);
     this.ov.track(ev);
-    const p = this.axis(this.point(ev), ev, this.pts.at(-1));
+    const p = this.next(ev);
     this.cursor = p;
     this.showSnap(p ? { p, kind: 'none' } : null);
     this.preview();
@@ -266,7 +270,9 @@ export class TerrainTool extends Tool {
     if (this.mode === 'sculpt') return this.sculpt.drag(ev);
     const g = this.grab, t = this.terrain;
     if (!g || !t) return;
-    const p = this.axis(this.point(ev, g.from), ev, g.from);
+    // a line's point: the segments beside it straight; a spot height has none, so it stays level with where it was
+    const l0 = g.hit.kind === 'point' ? null : t.lines[g.hit.i];
+    const p = this.straight(this.point(ev, g.from), ev, l0 ? neighboursOf(l0.points, (g.hit as { vertex: number }).vertex, l0.closed) : { a: g.from, b: null });
     if (!p) return;
     g.to = p;
     this.ov.track(ev);
@@ -306,7 +312,7 @@ export class TerrainTool extends Tool {
   click(ev: PointerEvent): void {
     if (this.mode === 'sculpt') return;
     if (ev.altKey && !this.pts.length && this.mode !== 'profile') return this.altClick(ev);
-    const p = this.axis(this.point(ev), ev, this.pts.at(-1));
+    const p = this.next(ev);
     if (!p) return;
     if (this.mode === 'point') return this.addPoint(p);
     if (this.pts.length && dist(this.pts[this.pts.length - 1], p) < 1e-4) return;

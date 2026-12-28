@@ -51,13 +51,13 @@ export class RoomSplitTool extends Tool {
 
   hover(ev: PointerEvent): void {
     this.ov.track(ev);
-    const s = this.lock(this.snap(ev), ev, this.pts.at(-1));
+    const s = this.lock(this.snap(ev), ev, this.pts.at(-1), this.pts.at(-2));
     this.showSnap(s);
     if (s) this.line([...this.pts, s.p]);
   }
 
   click(ev: PointerEvent): void {
-    const s = this.lock(this.snap(ev), ev, this.pts.at(-1));
+    const s = this.lock(this.snap(ev), ev, this.pts.at(-1), this.pts.at(-2));
     if (!s || !this.room || (this.pts.length && dist(this.pts.at(-1)!, s.p) < 0.02)) return;
     this.pts.push(s.p);
     this.line(this.pts);

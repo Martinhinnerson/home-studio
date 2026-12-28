@@ -147,7 +147,7 @@ export type EditCommand = Base & (
   | limitOps.LimitCommand
   | { op: 'hidden.add' | 'hidden.set' | 'hidden.delete'; [field: string]: unknown }
   | sheetOps.SheetCommand
-  | { op: 'feature.add' | 'feature.set' | 'feature.push' | 'feature.delete' | 'gate.add' | 'gate.set' | 'gate.delete' | 'ground.add'; feature?: string; gate?: string; [field: string]: unknown }
+  | { op: 'feature.add' | 'feature.set' | 'feature.push' | 'feature.rotate' | 'feature.delete' | 'gate.add' | 'gate.set' | 'gate.delete' | 'ground.add'; feature?: string; gate?: string; [field: string]: unknown }
   | { op: 'railing.add' | 'railing.set' | 'railing.delete' | 'railing.split' | 'railing.cut' | 'railing.join' | 'railing.point' | 'railing.free'; railing?: string; [field: string]: unknown }
   | { op: 'roof.add' | 'roof.set'; roof?: string; [field: string]: unknown }
   | { op: 'roof.delete'; roof: string }
@@ -895,7 +895,7 @@ class Run {
         return push(c.op, componentOps.componentCommand(doc, c as componentOps.ComponentCommand));
       case 'model.add': case 'model.set': case 'model.rename': case 'model.remove':
         return push(c.op, modelOps.modelCommand(doc, c as modelOps.ModelCommand));
-      case 'feature.add': case 'feature.set': case 'feature.push': case 'feature.delete': case 'gate.add': case 'gate.set': case 'gate.delete': case 'ground.add': {
+      case 'feature.add': case 'feature.set': case 'feature.push': case 'feature.rotate': case 'feature.delete': case 'gate.add': case 'gate.set': case 'gate.delete': case 'ground.add': {
         const r = gardenOps.gardenCommand(doc, c as gardenOps.GardenCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);

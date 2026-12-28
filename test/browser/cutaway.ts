@@ -88,9 +88,48 @@ try {
   await orbit(0); await settle();
   assert((await lowered()).length === south.length, 'and lowers again');
 
+  // #845: at the whole plot and the roof level the house stands closed under its roof, whatever was chosen for the floors
+  const setTo = (level: string) => page.evaluate((level) => {
+    const s = (window as any).studio;
+    if (level === 'site') s.setSite(); else if (level === 'roof') document.querySelector<HTMLElement>('#floors [data-roof]')!.click(); else s.setFloor(0);
+  }, level);
+  const stands = () => page.evaluate(() => {
+    const { vp } = (window as any).studio;
+    let cut = 0, shell = 0;
+    vp.model.traverseVisible((o: any) => { if (o.userData.shell && o.userData.upper) shell++; });
+    vp.model.traverse((o: any) => { if (o.userData.shell && o.userData.upper && !o.visible) cut++; });
+    return { cut, shell: shell > 0, whole: vp.wholeWalls };
+  });
+  const standing = () => page.waitForFunction(() => (window as any).studio.vp.cutaway.boxes.length === 0);
+  assert(await page.locator('#floors [data-roof]').count(), 'the example has a roof');
+  for (const level of ['site', 'roof']) {
+    await setTo(level);
+    for (const az of [0, Math.PI / 2, Math.PI]) {
+      await orbit(az); await standing(); await settle();
+      assert.deepEqual(await lowered(), [], `${level}: no wall is lowered`);
+      assert.deepEqual(await stands(), { cut: 0, shell: true, whole: true }, level);
+    }
+    await shot(`cutaway-${level}.png`);
+    await setTo('floor');
+    await orbit(0); await settle();
+    assert((await lowered()).length > 0, 'back on the floor the walls lower again');
+  }
+
   await pressInShow(page, '#whole');                     // whole walls off: the cut view, nothing lowered
   await settle();
   assert.deepEqual(await lowered(), []);
+  // half walls chosen on a floor: whole from outside, H changes nothing there, and half again on the floor (#845)
+  for (const level of ['site', 'roof']) {
+    await setTo(level);
+    await page.keyboard.press('h');
+    await settle();
+    assert.deepEqual(await stands(), { cut: 0, shell: true, whole: false }, `${level} with half walls chosen`);
+    assert(await page.isDisabled('#whole'));
+    assert.equal(await page.getAttribute('#whole', 'aria-pressed'), 'true');
+    await setTo('floor');
+    assert((await stands()).cut > 0, 'the choice comes back');
+    assert.equal(await page.getAttribute('#whole', 'aria-pressed'), 'false');
+  }
   assert.deepEqual(errors, []);
   console.log('Cutaway passed');
 } finally {

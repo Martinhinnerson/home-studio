@@ -208,6 +208,23 @@ try {
   await page.setViewportSize({ width: 1280, height: 820 });
   await shot(page, 'desktop-dark');
 
+  // #845: a view of the whole plot has whole walls, and showing one leaves what was chosen for the floors alone
+  await page.evaluate(() => (window as any).studio.setFloor(0));
+  const chosen = async (whole: boolean) => { if ((await camera(page)).whole !== whole) await pressInShow(page, '#whole'); assert.equal((await camera(page)).whole, whole); };
+  await chosen(false);
+  await page.evaluate(() => (window as any).studio.setSite());
+  await openPanel(page);
+  await page.click('#views-add');
+  await page.fill('#views-input', 'Outside');
+  await page.keyboard.press('Enter');
+  const outside = (await views(page)).find((v) => v.name === 'Outside')!;
+  assert.deepEqual([outside.floor, outside.cutaway], ['all', false]);
+  await page.evaluate(() => (window as any).studio.setFloor(0));
+  await openPanel(page);
+  await page.click(`#vw-show-${outside.id}`);
+  assert.ok(await page.evaluate(() => (window as any).studio.vp.site));
+  assert.equal((await camera(page)).whole, false, 'half walls are still the choice for a floor');
+
   assert.deepEqual(errors, []);
   console.log('views-panel: ok');
 } finally {

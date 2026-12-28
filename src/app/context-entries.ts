@@ -28,6 +28,10 @@ export interface MenuContext {
   replaceable?: boolean;
   /** the selected thing can be part of an automation, or would if it were linked to Home Assistant (#286) */
   automatable?: boolean;
+  /** one garden thing with points is selected (#848): the menu was opened on an edge of it, on a point, or one of its
+   *  points is chosen; `fewest`: it has no point to spare */
+  point?: 'edge' | 'point';
+  fewest?: boolean;
 }
 
 export interface Entry {
@@ -66,6 +70,8 @@ export function menuEntries(c: MenuContext): Entry[] {
     if (c.opening === 'door') { add(0, 'flip-hinge', any); add(0, 'flip-swing', any); }
     add(0, 'select-wall');
   }
+  if (c.point === 'edge') add(0, 'add-point', any);
+  if (c.point === 'point' && !c.fewest) add(0, 'remove-point', any);
   if (c.turnable) { add(1, 'turn', any); add(1, 'turn-back', any); }
   if (c.replaceable) add(1, 'replace', any);
   if (c.duplicable) add(1, 'duplicate');

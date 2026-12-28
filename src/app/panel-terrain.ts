@@ -11,6 +11,7 @@ import { fmt } from './inspector.ts';
 import { h } from './panel.ts';
 import { bringInHeights } from './heights-import.ts';
 import type { SiteUi } from './panel-site.ts';
+import { pointRows } from './panel-points.ts';
 import { cornersSlope, DIR_NAMES, DIRS, slopeCorners, type Dir } from './terrain-edit.ts';
 import { suggestRetaining } from './tool-retaining.ts';
 import { msg, t } from './i18n.ts';
@@ -66,8 +67,7 @@ export function terrainSections(ui: SiteUi, s: Selection, v: any): boolean {
     closed && ui.row(t('Inside'), ui.seg([['slope', t('Slopes')], ['flat', t('Flat')]], flat ? 'flat' : 'slope', (k) => {
       if ((k === 'flat') !== flat) set({ flat: k === 'flat' ? true : null });
     })),
-    ui.row(t('Points'), h('span', { class: 'ro' }, String(pts.length))),
-    h('div', { class: 'sub' }, t('On the plan, with Select or the Terrain tool: drag a vertex, Alt-click a vertex to remove it, Alt-click the line to add one.')));
+    ...pointRows(ui));
   // #771: each point typed; an imported line edited here is the owner's own from then on (a new file leaves it)
   const list = h('div', { class: 'oplist', 'data-terrain-points': '' });
   if (pts.length <= 40) pts.forEach((q, k) => {     // a long traced line is edited on the plan only

@@ -22,9 +22,11 @@ import { limitsSection } from './limits-panel.ts';
 import { hasShape, pathShape } from './panel-path-shape.ts';
 import { Materials } from '../geom/materials.ts';
 import { t } from './i18n.ts';
+import { pointRows } from './panel-points.ts';
 import { featureWord } from './words.ts';
 import { inBrackets } from './shortcuts.ts';
-import { cutRailing, joinable, joinRailing, makeRailingEditable, makeStepsStair, splitRailing } from './railing-actions.ts';
+import { deckRailingRows } from './deck-railing.ts';
+import { cutRailing, joinable, joinRailing, makeStepsStair, openRailing, splitRailing } from './railing-actions.ts';
 
 export interface SiteUi {
   ed: Editor;
@@ -143,6 +145,7 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
     HEIGHT_TYPES.includes(type) && ui.row(type === 'deck' || type === 'terrace' ? t('Height above ground') : type === 'wall' && v.retain ? t('Parapet') : t('Height'), ui.num([...p, 'height'], v.height, 'm', fmt(Number(home?.height ?? def.height ?? 0)))),
     type === 'pool' && ui.row(t('Depth'), ui.num([...p, 'depth'], v.depth, 'm', '1.4')),
     ui.row(type === 'pool' ? t('Rim level above ground') : t('Raised by'), ui.num([...p, 'z'], v.z, 'm', '0')));
+  if (ui.ed.selected.length === 1) { const rows = pointRows(ui); if (rows.length) ui.add(t('Shape'), ...rows); }
   if (hasShape(type)) ui.add(t('Slope|path'), pathShape(ui.ed, p));
   if (!line && type !== 'pool' && type !== 'water') ui.add(t('Ground'), ui.row(t('Ground'), levelHere(ui, Number(p[2]))), h('div', { class: 'sub' }, t('Level here makes the ground flat under it: a pad you can raise or lower.')));
   ui.add(t('Look'), ui.row(type === 'pool' ? t('Tile') : t('Material'), ...ui.mat([...p, 'material'], v.material, String(home?.material ?? def.material))),
@@ -180,35 +183,7 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
     side && lengthField(ui, t('Steps offset'), 'feature-steps-offset', st.offset, '0', (n) => steps('offset', n)),
     side && type !== 'pool' && stepsButton(ui.ed, p[2] as number));
   }
-  if (STEPPED.includes(type)) {
-    const rail = v.railing && typeof v.railing === 'object' ? v.railing : v.railing === true ? {} : null;
-    const row = [ui.row(t('Railing'), ui.seg([['', t('None')], ['on', t('On')]], rail ? 'on' : '', (k) => choose('railing', k ? (rail ?? true) : null)))];
-    if (rail) row.push(ui.row(t('Style'), ui.seg([['picket', t('Picket')], ['board', t('Board')], ['panel', t('Panel|fence')], ['mesh', t('Mesh')], ['glass', t('Glass')], ['bars', t('Bars')]], String(rail.style ?? (home as any)?.railing?.style ?? 'picket'), (k) => choose('railing', { ...rail, style: k }))));
-    if (rail && type !== 'pool') {
-      // #747: its height, the sides it runs along (by default the free ones: not against the house, not where the
-      // steps go down) and its material, each one feature.set
-      const put = (k: string, val: unknown) => { const o = withKey(rail, k, val); choose('railing', Object.keys(o).length ? o : true); };
-      row.push(lengthField(ui, t('Railing height'), 'feature-railing-height', rail.height, fmt(Number((home as any)?.railing?.height ?? 1)), (n) => put('height', n)));
-      const sides: string[] = Array.isArray(rail.sides) ? rail.sides : [];
-      const chips = h('span', { class: 'seg', role: 'group', 'data-railing-sides': '' });
-      const free = h('button', { type: 'button', 'aria-pressed': String(!sides.length), class: sides.length ? '' : 'on', title: t('Along the free sides: not against the house, not where the steps go down') }, t('Free sides')) as HTMLButtonElement;
-      free.onclick = () => { if (sides.length) put('sides', null); };
-      chips.append(free);
-      for (const [k, label] of SIDE_NAMES.slice(1)) {
-        const on = sides.includes(k);
-        const b = h('button', { type: 'button', 'aria-pressed': String(on), class: on ? 'on' : '', 'data-side': k }, label) as HTMLButtonElement;
-        b.onclick = () => { const next = on ? sides.filter((x) => x !== k) : [...sides, k]; put('sides', next.length ? next : null); };
-        chips.append(b);
-      }
-      row.push(ui.row(t('Railing sides'), chips));
-      if (typeof v.railing === 'object') row.push(ui.row(t('Railing material'), ...ui.mat([...p, 'railing', 'material'], rail.material, String((home as any)?.railing?.material ?? 'timber'))));
-      // #762: the railing as railings of their own, at the same place, to drag and split like walls
-      const editable = h('button', { type: 'button', 'data-make-editable': '', title: t('Turn this railing into railings of their own at the same place and height, to drag, split and change like walls (one undo step)') }, t('Make railing editable')) as HTMLButtonElement;
-      editable.onclick = () => makeRailingEditable(ui.ed, `site.features[${p[2]}]`);
-      row.push(editable);
-    }
-    ui.add(t('Railing'), ...row);
-  }
+  if (type === 'deck' || type === 'terrace') ui.add(t('Railing'), ...deckRailingRows(ui, Number(p[2]), v));      // #847
   if (type === 'wall') {
     // a retaining wall (#160): the ground steps at it, each side held at its height above the garden's level
     const r = v.retain && typeof v.retain === 'object' ? v.retain : null;
@@ -244,6 +219,9 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
 const wrap = (el: HTMLElement): HTMLElement => { el.style.flexWrap = 'wrap'; return el; };
 const RAILING_STYLES: [string, string][] = [['bars', t('Bars')], ['glass', t('Glass')], ['panel', t('Panel|fence')], ['board', t('Board')], ['picket', t('Picket')], ['mesh', t('Mesh')], ['rail', t('Rail')]];
 
+/** How wide the next opening put in a railing of its own is, metres (#847). */
+let openingWidth = 1.2;
+
 /** #762: a railing's own section: its style, handrail and posts, what it stands on, and split, join and its segments. */
 function railingSection(ui: SiteUi, p: Path, v: any, home: any, choose: (key: string, value: unknown) => void): void {
   const i = Number(p[2]), ed = ui.ed;
@@ -261,8 +239,12 @@ function railingSection(ui: SiteUi, p: Path, v: any, home: any, choose: (key: st
     const a = pts[k]!, b = pts[(k + 1) % pts.length]!, L = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!);
     const x = h('button', { type: 'button', title: t('Take this segment out'), 'aria-label': t('Take segment {n} out', { n: k + 1 }), 'data-cut': String(k) }, '×') as HTMLButtonElement;
     x.onclick = () => cutRailing(ed, i, k);
-    segs.append(ui.row(t('Segment {n}', { n: k + 1 }), h('span', { class: 'ro' }, showLength(L, (m) => fmt(Math.round(m * 100) / 100) + ' m')), x));
+    // #847: an opening in the middle of it; its ends are then dragged like any railing's
+    const open = !home?.stair && h('button', { type: 'button', 'data-open': String(k), title: t('Make an opening in the middle of this segment; drag the ends beside it to move it') }, t('Opening')) as HTMLButtonElement | false;
+    if (open) open.onclick = () => openRailing(ed, i, k, openingWidth);
+    segs.append(ui.row(t('Segment {n}', { n: k + 1 }), h('span', { class: 'ro' }, showLength(L, (m) => fmt(Math.round(m * 100) / 100) + ' m')), ...(open ? [open] : []), x));
   }
+  const wide = numberField({ unit: 'm', id: 'railing-opening-width', label: t('Width of a new opening'), value: fmt(openingWidth), required: true, min: 0.2, max: 20, commit: (w) => { openingWidth = w!; return undefined; } });
   const split = h('button', { type: 'button', 'data-railing-split': '', title: t('Split it in two at its middle point; a closed railing opens there') }, t('Split')) as HTMLButtonElement;
   split.onclick = () => splitRailing(ed, i);
   const join = h('button', { type: 'button', 'data-railing-join': '', title: t('Join it to the railing whose end meets one of its ends') }, t('Join')) as HTMLButtonElement;
@@ -274,7 +256,8 @@ function railingSection(ui: SiteUi, p: Path, v: any, home: any, choose: (key: st
     ui.row(t('Posts at most'), ui.num([...p, 'spacing'], v.spacing, 'm', fmt(Number(home?.spacing ?? 2)))),
     ui.row(t('Stands'), h('span', { class: 'ro', 'data-railing-stands': '' }, stands)),
     ui.row(t('Edit'), split, join),
-    segs);
+    segs,
+    !home?.stair && ui.row(t('Width of a new opening'), h('span', { class: 'unit' }, wide.input, h('i', {}, fieldUnit())), wide.nodes.at(-1)!));
 }
 
 /** The House tab at the Site level: the plot and its features and things. */

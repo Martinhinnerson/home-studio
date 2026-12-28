@@ -100,6 +100,8 @@ export function poolPads(feats: SiteFeature[], plot: [number, number, number, nu
 
 /** For the viewer, passed on as they are. */
 export const PASS = ['entity', 'kind', 'alert', 'alert_text'];
+/** The marks of measured and estimated quantities (certainty-format.ts reads and checks them). */
+const MARKS = ['confirmed', 'guessed', 'provenance'];
 
 const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const SIDES: Side[] = ['n', 's', 'e', 'w'];
@@ -134,7 +136,7 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
   const where = `${src} (${type})`;
   const fail: Fail = (m) => fail0(`${where}: ${m}`);
   for (const k of Object.keys(e)) {
-    if (COMMON.includes(k) || PASS.includes(k)) continue;
+    if (COMMON.includes(k) || PASS.includes(k) || MARKS.includes(k)) continue;
     if (ONLY[k]) { if (!ONLY[k].includes(type)) fail(`'${k}' is only for ${ONLY[k].join(', ')}`); continue; }
     fail(`'${k}' is not a key of a garden feature (keys: ${[...COMMON, ...Object.keys(ONLY).filter((x) => ONLY[x].includes(type)), ...PASS].join(', ')})`);
   }

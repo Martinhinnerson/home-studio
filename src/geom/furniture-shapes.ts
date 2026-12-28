@@ -8,6 +8,7 @@ import type { Item } from '../core/spec.ts';
 import { PyRandom } from './furniture-rng.ts';
 import { kitchen, closet } from './furniture-built-in.ts';
 import { natureTree } from './tree-shapes.ts';
+import { boat } from './boats.ts';
 
 /** A Mesh with the Python builder's call shapes (bevels are accepted and left out: they don't
  *  change an object's size). */
@@ -616,8 +617,9 @@ export const TYPES: Record<string, Shape> = {
   box, cylinder, parts, sofa, armchair, bed, table, round_table, chair, desk, wardrobe, closet, bookcase, sideboard, kitchen, island,
   fridge, washer, toilet, washbasin, bathtub, shower, tv, speaker, radiator, plant, rug, piano, car, tree, bush, hedge, paving,
   fence, water, flowerbed, planter, parasol, trampoline, mailbox, shed, stones, lamppost, pergola,
+  sport_boat: boat, small_motorboat: boat,
 };
 
 /** Garden types: the viewer treats them as the garden wherever they stand. */
 export const GROUND_TYPES = new Set(['tree', 'bush', 'hedge', 'paving', 'fence', 'water', 'car', 'flowerbed', 'planter', 'parasol',
-  'trampoline', 'mailbox', 'shed', 'stones', 'lamppost', 'pergola']);
+  'trampoline', 'mailbox', 'shed', 'stones', 'lamppost', 'pergola', 'sport_boat', 'small_motorboat']);

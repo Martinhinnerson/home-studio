@@ -109,6 +109,8 @@ import { mountDetail } from './detail.ts';
 import { LineUp } from './align-map.ts';
 import { ShowList } from './show-list.ts';
 import { SplitView, splitOpen } from './split-view.ts';
+import type { CameraPane } from './camera-moves.ts';
+import { wallsNow } from './cutaway.ts';
 import { ScanTool } from './tool-scan.ts';
 import type { ScanFile } from './scan-open.ts';
 import { UnderlayTool } from './underlay.ts';
@@ -804,13 +806,13 @@ $('#zoom-in').onclick = () => vp.zoomBy(1.25);
 $('#zoom-out').onclick = () => vp.zoomBy(1 / 1.25);
 
 /** Frame the selection: its built objects, else its plan footprint (walls share their objects). */
-function fitSelection(): boolean {
+function fitSelection(on: { frame(box: THREE.Box3): void } = vp): boolean {
   const s = ed.selection;
   if (!s || !ed.house) return false;
   const box = new THREE.Box3();
   const fi = s.uid ? vp.floor : ed.floorOfSrc(s.wall ?? s.src ?? '');
   const f = ed.house.floors[fi];
-  const z0 = f?.z ?? vp.floorZ(), z1 = z0 + (vp.mode === 'floor' && !vp.wholeWalls ? f?.cut ?? 1.2 : f?.height ?? 2.5);
+  const z0 = f?.z ?? vp.floorZ(), z1 = z0 + (vp.mode === 'floor' && !wallsNow(vp).whole ? f?.cut ?? 1.2 : f?.height ?? 2.5);
   const add = (pts: [number, number][]) => { for (const [x, y] of pts) box.expandByPoint(new THREE.Vector3(x, y, z0)).expandByPoint(new THREE.Vector3(x, y, z1)); };
   if (s.kind === 'wall' || s.kind === 'opening') {
     const w = floorWalls(ed.raw, fi).find(x => x.src === (s.wall ?? s.src));
@@ -829,7 +831,7 @@ function fitSelection(): boolean {
     }
   }
   if (box.isEmpty()) return false;
-  vp.frame(box.expandByVector(new THREE.Vector3(0.3, 0.3, 0)));
+  on.frame(box.expandByVector(new THREE.Vector3(0.3, 0.3, 0)));
   return true;
 }
 
@@ -1163,7 +1165,7 @@ function showMissing(): void {
 const drawingNow = () => !!downAt || !!tool.guidance?.cancel;
 useCommands({
   ed,
-  list: () => commandList({ ed, tool: () => tool.name, setSite, setRoof: () => setRoof(), setFloor, setTool, setView, busy: drawingNow, toFloor, fit: fitView, clipboard: clipboardKey,
+  list: () => commandList({ ed, tool: () => tool.name, setSite, setRoof: () => setRoof(), setFloor, setTool, setView, busy: drawingNow, toFloor, fit: () => fitKey(), fitHouse: () => fitHouse(), zoomBy: (f) => keyPane().zoomBy(f), clipboard: clipboardKey,
     canPaste: () => !!clip && !vp.roof, showMissing, shoppingList: () => void showQuantities('shopping'), automations: () => render.automate(), context: contextMenu, selectionBar }),
   busy: drawingNow,
   leaveRender: () => render.leave(),
@@ -1410,16 +1412,16 @@ function run(id: string, e?: KeyboardEvent): void {
   if (kind === 'view') { split.close(); return setView(arg as ViewMode); }
   if (id === 'site') return setSite();
   if (id === 'whole') return pressRow('whole');
-  if (id === 'fit') return fitView();
-  if (id === 'fit-selection') return void fitSelection();
+  if (id === 'fit') return fitKey();
+  if (id === 'fit-selection') return void fitSelection(split.keyed ?? vp);
   if (kind === 'sel') return selectionBar.run(arg);
   if (id === 'help') return toggleHelp();
   if (id === 'look:back' || id === 'look:forward') return lookStep(id === 'look:back' ? -1 : 1);
   if (id === 'furniture') return openFurniture();
   if (id === 'view-back' || id === 'view-forward') return cameraBack.step(id === 'view-back' ? -1 : 1);
   if (id === 'surroundings') return pressRow('site');
-  if (id === 'zoom-in') return vp.zoomBy(1.25);
-  if (id === 'zoom-out') return vp.zoomBy(1 / 1.25);
+  if (id === 'zoom-in') return keyPane().zoomBy(1.25);
+  if (id === 'zoom-out') return keyPane().zoomBy(1 / 1.25);
   if (id === 'task') {
     const b = document.querySelector<HTMLButtonElement>('#tasks-button:not([hidden])');
     if (!b) return;
@@ -1431,6 +1433,10 @@ function run(id: string, e?: KeyboardEvent): void {
 }
 
 // --- camera keys (#23): WASD and the arrows pan, Q and E orbit, held keys keep moving -------------------
+// Side by side they move the pane used last (#851), as F, Home, + and - do
+const keyPane = (): CameraPane => split.keyed ?? vp;
+const fitKey = () => { if (split.keyed) split.keyed.fit(); else fitView(); };
+const fitHouse = () => { if (split.keyed) split.keyed.fit(true); else vp.frame(vp.modelBox()); };
 const PAN_KEYS: Record<string, [number, number]> = {
   w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1],
   a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0],
@@ -1450,9 +1456,9 @@ function camLoop(now: number): void {
     if (ORBIT_KEYS[k]) turn += ORBIT_KEYS[k] * e;
   }
   // About 40 % of the visible width per second; Shift: three times as fast.
-  const step = vp.visibleWidth() * 0.4 * (fast ? 3 : 1) * dt;
-  if (x || y) vp.panBy(x * step, y * step);
-  if (turn && vp.mode !== 'plan') vp.orbitBy(turn * dt * Math.PI * 0.5 * (fast ? 2 : 1));
+  const pane = keyPane(), step = pane.visibleWidth() * 0.4 * (fast ? 3 : 1) * dt;
+  if (x || y) pane.panBy(x * step, y * step);
+  if (turn) pane.orbitBy(turn * dt * Math.PI * 0.5 * (fast ? 2 : 1));
   if (ease || held.size) camFrame = requestAnimationFrame(camLoop);
 }
 function holdCamera(k: string, on: boolean): void {
@@ -1516,7 +1522,7 @@ window.addEventListener('keydown', (e) => {
   }
   // Enter presses a focused button; it is the tool's only when nothing else has the focus
   if (!(e.key === 'Enter' && (e.target as HTMLElement)?.closest?.('button, a, summary, [role=button], [role=tab]')) && tool.key(e)) { updateGuide(); e.preventDefault(); return; }
-  if (PAN_KEYS[k] || (ORBIT_KEYS[k] && vp.mode !== 'plan')) {
+  if (PAN_KEYS[k] || (ORBIT_KEYS[k] && (split.keyed || vp.mode !== 'plan'))) {
     e.preventDefault();
     fast = e.shiftKey;
     if (ed.doc && !e.repeat) holdCamera(k, true);
@@ -1532,7 +1538,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key === 'PageUp') { if (!vp.site && vp.floor === vp.floors.length - 1 && onScreen()?.roofLevel) setRoof(); else setFloor(vp.site ? vp.floors.length - 1 : vp.floor + 1); return; }
   if (e.key === 'PageDown') { if (vp.roof) setFloor(vp.floor); else if (!vp.site && vp.floor === 0) setSite(); else setFloor(vp.floor - 1); return; }
-  if (e.key === 'Home') return vp.frame(vp.modelBox());
+  if (e.key === 'Home') return fitHouse();
   if ((k === 'r' || k === 'x') && ed.selected.length > 1) return ed.toast(k === 'r' ? t('Turn several pieces of furniture with the Select tool{key}, then press R.', { key: inBrackets('tool:select') }) : t('Select one door to flip it.'));
   if (k === 'x' && selectedDoor(ed)) { flipDoor(ed, e.shiftKey ? 'swing' : 'hinge'); return; }
   if (k === 'r') {

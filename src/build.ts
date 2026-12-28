@@ -24,6 +24,7 @@ import { contextBuildings, type ContextBuilding } from './core/geo.ts';
 import { mainFloors } from './core/outbuild.ts';
 import { buildOutbuild } from './geom/outbuild.ts';
 import { riseAt } from './geom/terrain-drape.ts';
+import { putAfloat } from './geom/afloat.ts';
 import { pinTerrain, solveTerrain } from './geom/terrain.ts';
 import { plantingItems } from './geom/planting.ts';
 
@@ -138,7 +139,7 @@ async function buildNow(house: House, opts: BuildOptions, ghosts?: ReadonlyMap<s
     const ctx: ThingContext = { house, floor: fs, z: fs.z, zBase: 0, ground: false, mats, readFile: opts.readFile };
     for (const it of [...fs.furniture, ...fs.devices]) {
       if (isMarker(it) || skip.has(it)) continue;   // a listening position is a plan/CLI annotation (#325), never a 3D object
-      const r = await buildThingKept(it, ctx, opts.keep);
+      const r = await buildThingKept(...putAfloat(house, it, ctx, fs.frame), opts.keep);
       fb.objects.push(...r.nodes);
       if (r.exterior) fb.exterior.push(...r.exterior);
     }
@@ -177,7 +178,7 @@ async function buildNow(house: House, opts: BuildOptions, ghosts?: ReadonlyMap<s
     const at = it.at ? it.at.map(Number) : it.rect ? [(Number(it.rect[0]) + Number(it.rect[2])) / 2, (Number(it.rect[1]) + Number(it.rect[3])) / 2] : null;
     const rise = at ? riseAt(house.site, at[0], at[1]) : null;
     const draped = it.type === 'paving' && rise !== null && !it.model;   // paving drapes on the ground (#180)
-    const r = await buildThingKept(it, draped ? { ...gctx, terrain: solveTerrain(house.site) ?? undefined } : rise === null ? gctx : { ...gctx, zBase: gctx.zBase + rise }, opts.keep);
+    const r = await buildThingKept(...putAfloat(house, it, draped ? { ...gctx, terrain: solveTerrain(house.site) ?? undefined } : rise === null ? gctx : { ...gctx, zBase: gctx.zBase + rise }), opts.keep);
     // a garden thing with `level` is held at that floor like a deck (#682): the floor views below it leave it out
     const held = typeof it.level === 'string' ? floors.find((f, k) => !house.floors[k].building && f.key === it.level) : undefined;
     if (held) for (const n of r.nodes) n.extras = { ...n.extras, role: 'deck', level: it.level };

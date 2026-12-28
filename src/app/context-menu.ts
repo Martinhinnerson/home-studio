@@ -18,6 +18,7 @@ import { refOf } from './selection-set.ts';
 import { startWallEdit } from './tool-wall-edit.ts';
 import { automatable } from './automation-start.ts';
 import { t } from './i18n.ts';
+import { pointEdit } from './point-edit.ts';
 import { keyText, written } from './shortcuts.ts';
 import { replaceable, startReplace } from './replace-item.ts';
 import { canMakeComponent, makeComponentFromSelection } from './component-actions.ts';
@@ -98,12 +99,15 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
     const copies = (x: Selection) => !ed.vp.roof && x.kind !== 'room' && x.kind !== 'roof' && !isPlantingPath(x.path)
       && (x.kind !== 'opening' || walls.has(x.wall!)) && (isPointSelection(x) || !!x.uid || /^[^.\s]+\.\w+\[\d+\](\.openings\[\d+\])?$/.test(refOf(x)));
     const held = sels.filter((x) => ed.states.isLocked(x.path)).length;
+    const edit = sels.length === 1 ? pointEdit(ed) : undefined, pts = edit?.points();
     return {
       on,
       kinds: sels.map((x) => x.kind),
       opening: s?.kind === 'opening' ? String(value?.type ?? 'window') : undefined,
       duplicable: sels.some(copies),
-      turnable: !!value && sels.length === 1 && s!.kind === 'item' && !!s!.uid && !!itemPlace(value),
+      turnable: !!value && sels.length === 1 && ((s!.kind === 'item' && !!s!.uid && !!itemPlace(value)) || !!edit?.turnable()),
+      point: (pts && (at && edit!.under(at) || (pts.chosen !== null ? 'point' : null))) || undefined,
+      fewest: !!pts && pts.count <= pts.min,
       locked: !held ? 'none' : held === sels.length ? 'all' : 'some',
       level: ed.vp.site ? 'site' : ed.vp.roof ? 'roof' : 'floor',
       hidden: ed.states.hidden,
@@ -142,6 +146,8 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
       case 'flip-hinge': return { label: t('Flip hinge'), key: 'X', run: () => { flipDoor(ed, 'hinge'); }, preview: flip('hinge') };
       case 'flip-swing': return { label: t('Flip swing'), key: written('Shift+X'), run: () => { flipDoor(ed, 'swing'); }, preview: flip('swing') };
       case 'select-wall': return { label: t('Select wall'), run: () => ed.select(ed.selectionFrom({ src: s.wall })) };
+      case 'add-point': return { label: t('Add a point here'), run: () => pointEdit(ed)?.add(at) };
+      case 'remove-point': return { label: t('Remove this point'), key: 'Del', run: () => pointEdit(ed)?.remove(at) };
       case 'turn': return { label: t('Turn 90°'), key: 'R', run: turn(90), preview: () => deps.turned(90) };
       case 'turn-back': return { label: t('Turn −90°'), key: written('Shift+R'), run: turn(-90), preview: () => deps.turned(-90) };
       case 'duplicate': return { label: t('Duplicate'), key: written('Mod+D'), run: deps.duplicate, preview: () => actions.duplicateCommands(ed) };

@@ -12,6 +12,7 @@ import { ensureStableId, stableIds } from '../stable-ids.ts';
 import { DOMAINS, ENTITY_ID } from '../../ha/match.ts';
 import { roomGeometry } from '../../geom/room-geometry.ts';
 import { roomAt } from '../../ha/match.ts';
+import { railingsOn } from './garden.ts';
 import { lampPairs } from './rest.ts';
 import * as ops from '../edit-ops.ts';
 
@@ -113,6 +114,18 @@ export function moveGroup(doc: HouseDocument, refs: unknown, by: P2, fixed: unkn
   const rest = list.filter((t) => t.list !== 'walls');
   // sensors last: a motion sensor takes the room it ends up in
   rest.sort((a, b) => Number(SENSORS.includes(a.list)) - Number(SENSORS.includes(b.list)));
+  // the railings standing on a deck or terrace go along (once: not those named themselves, and not the fixed ones)
+  const railings: string[] = [], named = new Set([...list, ...stay].map((t) => t.path.join('/')));
+  if (rest.some((t) => t.list === 'features') && raw.site.features.some((f: any) => f?.type === 'railing' && f.on)) {
+    const fs = houseOf(doc).site.features!;
+    for (const t of [...rest]) for (const k of t.list === 'features' ? railingsOn(fs, t.path[2] as number) : []) {
+      const path: Path = ['site', 'features', k];
+      if (named.has(path.join('/'))) continue;
+      const next = translated({ points: raw.site.features[k].points }, by) ?? translated({ points: fs[k]!.points }, by)!;
+      doc.set([...path, 'points'], next.points);
+      railings.push(fs[k]!.uid);
+    }
+  }
   for (const t of rest) {
     if (t.list === 'openings') { if (moving.has(wallKey(t.path))) moved.push(t.ref); else skipped.push({ ref: t.ref, why: 'moves only with its wall' }); continue; }
     if (!FLOOR_LISTS.includes(t.list) && !SITE_LISTS.includes(t.list)) { skipped.push({ ref: t.ref, why: 'cannot move with a group' }); continue; }
@@ -125,10 +138,11 @@ export function moveGroup(doc: HouseDocument, refs: unknown, by: P2, fixed: unkn
   for (const t of list) if (['walls', 'rooms'].includes(t.list)) ensureStableId(doc, t.list === 'walls' ? 'wall' : 'room', t.path);
   const runs = followMovedWalls(doc, raw, by);      // wires and pipes on the plan (#654)
   if (moved.length) check(doc);
-  return { ...runs, moved, by: [r3(by[0]), r3(by[1])], ...(rooms.length ? { rooms } : {}), ...(left.length ? { rooms_left: left } : {}), ...(skipped.length ? { skipped } : {}) };
+  return { ...runs, moved, by: [r3(by[0]), r3(by[1])], ...(railings.length ? { railings } : {}), ...(rooms.length ? { rooms } : {}), ...(left.length ? { rooms_left: left } : {}), ...(skipped.length ? { skipped } : {}) };
 }
 
-function check(doc: HouseDocument) { try { doc.house(); } catch (e) { throw new OpError((e as Error).message); } }
+function houseOf(doc: HouseDocument) { try { return doc.house(); } catch (e) { throw new OpError((e as Error).message); } }
+function check(doc: HouseDocument) { houseOf(doc); }
 
 /** The entry without anything that names a Home Assistant entity (at any depth) or area; what went is in `dropped`. */
 export function unbound(value: any, dropped: string[]): any {
@@ -271,7 +285,7 @@ export type GroupCommand =
   | { op: 'group.delete'; refs: string[]; drop_refs?: boolean };
 
 export const GROUP_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
-  { op: 'group.move', fields: ['refs', 'by', 'fixed'], summary: 'move several things together by [dx, dy]: walls (joints stay closed, other joined walls stretch, and rooms drawn along them follow), rooms, stairs, floor openings, blocks, items, sensors and garden features, named by id or place; `fixed` things never change (a wall there does not stretch). A door or window moves only with its wall: what stays is in `skipped`', example: '{"op":"group.move","refs":["cabinet","ground.walls[0]"],"by":[0.5,0]}' },
+  { op: 'group.move', fields: ['refs', 'by', 'fixed'], summary: 'move several things together by [dx, dy]: walls (joints stay closed, other joined walls stretch, and rooms drawn along them follow), rooms, stairs, floor openings, blocks, items, sensors and garden features (a deck or terrace with the railings standing on it), named by id or place; `fixed` things never change (a wall there does not stretch). A door or window moves only with its wall: what stays is in `skipped`', example: '{"op":"group.move","refs":["cabinet","ground.walls[0]"],"by":[0.5,0]}' },
   { op: 'group.copy', fields: ['refs', 'floor', 'by'], summary: 'copy several things to another floor at the same coordinates (or moved `by`), with new ids and without any Home Assistant entity or area (`dropped`). A wall or room already there, or a window without its wall, is `skipped`', example: '{"op":"group.copy","refs":["cabinet","ground.rooms[0]"],"floor":"upper"}' },
   { op: 'group.delete', fields: ['refs', 'drop_refs'], summary: 'delete several things in one step (drop_refs to lose their Home Assistant bindings)', example: '{"op":"group.delete","refs":["cabinet","ground.walls[3]"]}' },
 ];

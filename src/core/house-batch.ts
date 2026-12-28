@@ -241,7 +241,10 @@ function candidates(key: string, raw: any, goal: any, v: View): Op[][] {
       const mine = [...(shape.length && sets.length ? [[...shape, sets[0]!]] : []), ...single(shape), ...(half.length ? [half] : []), ...single(sets)];
       out.push(...mine.map((c) => stamped(c, place)));
     } else if (kind?.set) {
-      out.push(...single(setting(kind.set, { [kind.target]: ref }, a, b, { ...kind.how, skip: [...(kind.how?.skip ?? []), ...(kind.target in a ? [kind.target] : [])] })));
+      const sets = setting(kind.set, { [kind.target]: ref }, a, b, { ...kind.how, skip: [...(kind.how?.skip ?? []), ...(kind.target in a ? [kind.target] : [])] });
+      out.push(...single(sets));
+      // a deck's new outline with the railings on it, or without: what differs then decides
+      if (list === 'features' && raw.site.features.some((f: any) => f?.type === 'railing' && f.on)) out.push(...single(sets.filter((o) => o.points).map((o) => ({ ...o, railings: false }))));
       if (list === 'outdoor' && typeof a.kind === 'string') out.push(...single(setting('device.set', { id: ref }, a, b)));
       out.push(...parts(list, ref, a, b));
     }

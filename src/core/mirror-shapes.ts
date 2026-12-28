@@ -95,6 +95,7 @@ export function mirrorShape(raw: any, entry: any): ShapeMirror {
     return out();
   }
   if (type === 'shed' && !e.model) return Number(e.size?.[0] ?? 2.6) > 1.8 ? { note: 'keeps its shape: its window stays on the same side of the door' } : {};
+  if ((type === 'sport_boat' || type === 'small_motorboat') && !e.model) return { note: 'keeps its shape: its helm stays on the starboard side' };
   if (type === 'parts' && !e.model && Array.isArray(e.parts)) {
     const list = e.parts.map((p: any) => {
       if (Array.isArray(p?.box)) return { ...p, box: [neg(p.box[3]), p.box[1], p.box[2], neg(p.box[0]), p.box[4], p.box[5]] };

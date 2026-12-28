@@ -7,6 +7,7 @@ import { imperial, showLength } from '../core/display-units.ts';
 import { wallSvg } from './plan-walls.ts';
 import { floorWalls } from './edits.ts';
 import { bestSnap, buildSnapContext } from './snap.ts';
+import { straightFrom } from './straight.ts';
 import { lengthInput } from './length-input.ts';
 import { applyCommands } from './commands.ts';
 import { planBounds } from './plan.ts';
@@ -717,6 +718,7 @@ export class UnderlayTool extends Tool {
     if (!p) return;
     if (this.mode === 'lineup') return this.lineUpClick(ev, p);
     if (this.pts.length === 2) this.pts = [];
+    if (this.mode === 'scale' && this.pts[0] && ev.shiftKey) p = straightFrom(this.pts[0], p);      // a known distance along a straight line (#849)
     this.pts.push(p);
     this.showPoints();
     if (this.pts.length === 2 && this.mode !== 'scale') {

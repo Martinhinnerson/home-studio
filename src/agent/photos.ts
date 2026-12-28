@@ -90,7 +90,7 @@ standard size (doors about 0.9 x 2.1 m, worktops 0.9 m high). Say in your answer
 
 // ---- the rules for proposals made from photos ------------------------------------------------------------
 
-const OUTDOOR = new Set(['car', 'tree', 'bush', 'hedge', 'paving', 'pergola', 'fence', 'water', 'flowerbed', 'planter', 'shed', 'parasol', 'trampoline', 'mailbox', 'lamppost', 'stones', 'parts']);
+const OUTDOOR = new Set(['car', 'tree', 'bush', 'hedge', 'paving', 'pergola', 'fence', 'water', 'flowerbed', 'planter', 'shed', 'parasol', 'trampoline', 'mailbox', 'lamppost', 'stones', 'parts', 'sport_boat', 'small_motorboat']);
 export const PHOTO_TYPES = ITEM_TYPES.filter((t) => !OUTDOOR.has(t));
 const LIB_MODELS = new Set((modelIndex as { models: { model: string }[] }).models.map((m) => m.model));
 const OPS: Record<string, readonly string[]> = {

@@ -46,6 +46,9 @@ const PLAIN: [RegExp, string, boolean?][] = [
   [/The block would be thinner than 1 cm/, msg('The block would be thinner than 1 cm'), true],
   [/The outline would cross itself/, msg('The outline would cross itself'), true],
   [/The side next to it runs the same way/, msg('The side next to it runs the same way. Remove the extra corner first'), true],
+  // a garden thing turned (#850)
+  [/ cannot stay on (the same edge|its sides): /, msg('At that angle the steps or the railing cannot stay on the same edge. Turn it a degree more or less.'), true],
+  [/^a railing on a stair follows its flight/, msg('A railing on a stair turns with the stair'), true],
   // roofs
   [/has no outer walls for the roof to rest on/, msg('There are no outer walls for the roof to rest on. Draw them first.')],
   [/\.windows\[\d+\]: the window .* does not fit/, msg('The roof window does not fit on the roof there')],

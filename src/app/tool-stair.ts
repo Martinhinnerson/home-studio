@@ -240,7 +240,7 @@ export class StairTool extends Tool {
       return this.voids.hover(ev);
     }
     if (this.grab) return;
-    const s = this.lock(this.snap(ev), ev, this.foot ?? undefined);
+    const s = this.level(this.snap(ev), ev, this.foot ?? undefined);
     this.showSnap(s);
     if (!s || !this.foot) { this.vp.el.style.cursor = this.handleAt(ev) ? 'grab' : ''; return; }
     const f = newFrame(this.kind, this.foot, s.p, this.width, this.turn);
@@ -251,7 +251,7 @@ export class StairTool extends Tool {
 
   click(ev: PointerEvent): void {
     if (this.mode === 'void') return this.voids.click(ev);
-    const s = this.lock(this.snap(ev), ev, this.foot ?? undefined);
+    const s = this.level(this.snap(ev), ev, this.foot ?? undefined);
     if (!s) return;
     if (!this.foot) {
       // a stair under the pointer gets the handles; elsewhere a new stair starts

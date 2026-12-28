@@ -12,6 +12,7 @@ import type { Editor, Selection } from './editor.ts';
 import { fmt } from './inspector.ts';
 import { h } from './panel.ts';
 import type { SiteUi } from './panel-site.ts';
+import { pointRows } from './panel-points.ts';
 import { removeRampPoint, segmentSlopes } from './ramp-logic.ts';
 import { groundProfile } from './ground-profile.ts';
 import { t } from './i18n.ts';
@@ -69,7 +70,7 @@ export function rampSections(ui: SiteUi, s: Selection, v: any): boolean {
   });
   const profile = h('button', { 'data-ramp-profile': '', title: t('The ground along the ramp, with a handle at each point to drag its level') }, t('Ground profile along it')) as HTMLButtonElement;
   profile.onclick = () => groundProfile(ed).open(pts);
-  ui.add(t('Centre line'), h('div', { class: 'sub' }, t('x, y and the level (above the garden\'s level) of each point, from the top end down. On the plan: drag a point, Alt-click a point to remove it, Alt-click the line to add one.')), list, profile);
+  ui.add(t('Centre line'), h('div', { class: 'sub' }, t('x, y and the level (above the garden\'s level) of each point, from the top end down. On the plan: drag a point to move it.')), list, ...pointRows(ui), profile);
   ui.add(t('Size'),
     ui.row(t('Width'), metres(`ramp-${i}-width`, t('Width'), r.width, (n) => set({ width: n }))),
     ui.row(t('Surface'), ...ui.mat([...s.path, 'material'], v.material, 'pavers')));

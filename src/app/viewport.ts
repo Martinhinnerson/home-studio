@@ -16,7 +16,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MaterialCache, dispose, floorOf, pickInfo, toThree } from './three-scene.ts';
 import type { WireNode, WirePatch, WireRoot } from './wire.ts';
 import type { PlanLayer } from './plan-pick.ts';
-import { Cutaway, type CutWall } from './cutaway.ts';
+import { groundAxes, orbitRound, panGround } from './camera-moves.ts';
+import { Cutaway, wallsNow, type CutWall } from './cutaway.ts';
 import { Highlight } from './highlight.ts';
 import { DETAIL, detailLook, editRatio, onDetail } from './detail.ts';
 import { Nature } from './nature.ts';
@@ -451,9 +452,9 @@ export class Viewport {
     const idx = new Map(this.floors.map((f, i) => [f.id, i]));
     return this.cutaway.update({
       model: this.model, floors: this.floors, dt, cam: this.persp.position, target: this.controls.target,
-      // Only the viewed floor's walls stand in the way; the floors below shown as surroundings keep theirs (the Site level: all).
-      shown: (id) => shown.has(id) && (this.site || this.roof ? (idx.get(id) ?? Infinity) <= this.floor && !this.elsewhere(id) : idx.get(id) === this.floor),
-      active: this.mode === 'floor' && this.wholeWalls && this.autoHalfWalls,
+      // Only the viewed floor's walls stand in the way; the floors below shown as surroundings keep theirs.
+      shown: (id) => shown.has(id) && idx.get(id) === this.floor,
+      active: wallsNow(this).lower,
     });
   }
 
@@ -922,20 +923,12 @@ export class Viewport {
    *  they are east and north; in 3D, the camera's right and its forward along the ground. */
   groundAxes(): { right: [number, number]; up: [number, number] } {
     if (this.mode === 'plan') return { right: [1, 0], up: [0, 1] };
-    const f = this.controls.target.clone().sub(this.persp.position);
-    let fx = f.x, fy = -f.z;                       // world (x, -z) is house (x, y)
-    const L = Math.hypot(fx, fy);
-    if (L < 1e-6) { fx = 0; fy = 1; } else { fx /= L; fy /= L; }
-    return { right: [fy, -fx], up: [fx, fy] };
+    return groundAxes({ position: this.persp.position, target: this.controls.target });
   }
 
   /** Pan by metres along the ground: right and up as groundAxes() gives them (the camera keys). */
   panBy(right: number, up: number): void {
-    const { right: r, up: u } = this.groundAxes();
-    const dx = r[0] * right + u[0] * up, dy = r[1] * right + u[1] * up;
-    const d = new THREE.Vector3(dx, 0, -dy);
-    this.controls.target.add(d);
-    this.camera.position.add(d);
+    panGround({ position: this.camera.position, target: this.controls.target }, this.groundAxes(), right, up);
     this.controls.update();
     this.requestRender();
   }
@@ -943,8 +936,7 @@ export class Viewport {
   /** Orbit about the target around the vertical by radians (3D views; Q and E). */
   orbitBy(rad: number): void {
     if (this.mode === 'plan') return;
-    const off = this.persp.position.clone().sub(this.controls.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), rad);
-    this.persp.position.copy(this.controls.target).add(off);
+    orbitRound({ position: this.persp.position, target: this.controls.target }, rad);
     this.controls.update();
     this.requestRender();
   }

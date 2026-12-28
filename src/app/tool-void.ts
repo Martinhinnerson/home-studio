@@ -101,7 +101,7 @@ export class VoidDraw extends Tool {
     return true;
   }
   drag(ev: PointerEvent): void {
-    const s = this.from && this.lock(this.snap(ev), ev, this.from);
+    const s = this.from && this.level(this.snap(ev), ev, this.from);
     if (!s || !this.from) return;
     this.showSnap(s);
     this.to = s.p;

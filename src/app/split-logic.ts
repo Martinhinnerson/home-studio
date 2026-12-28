@@ -30,6 +30,14 @@ export function pointerShare(x: number, left: number, width: number): number {
   return width > 0 ? clampShare((x - left) / width) : DEFAULT_SHARE;
 }
 
+export type Pane = 'plan' | '3d';
+/** The pane that `at`, just pressed, scrolled over or given the focus, belongs to: the camera keys move it from then
+ *  on (#851). The plan's floating bars and lists are the whole editor's and choose nothing, except its zoom buttons. */
+export function paneUsed(at: { closest(selector: string): unknown } | null, was: Pane): Pane {
+  if (at?.closest('#split-3d')) return '3d';
+  return at?.closest('#viewport') && (!at.closest('.float') || at.closest('#nav')) ? 'plan' : was;
+}
+
 const WALLS = new Set(['walls', 'wall_upper', 'facade', 'trim']);
 /** The plan layer a part of the model belongs to, for hiding it in the 3D pane; null: none. `devices`: the uids
  *  of the floors' devices, lamps and sensors (the plan's Devices layer). */

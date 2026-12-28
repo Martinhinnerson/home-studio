@@ -128,7 +128,7 @@ export class HiddenTool extends Tool {
       if (d < near) { best = [r3(m[0]), r3(m[1])]; near = d; }
     }
     if (best) { this.showSnap({ p: best, kind: 'end' }); return best; }
-    const s = this.lock(this.snap(ev), ev, this.draft[this.draft.length - 1]);
+    const s = this.lock(this.snap(ev), ev, this.draft[this.draft.length - 1], this.draft[this.draft.length - 2]);
     this.showSnap(s);
     return s?.p ?? null;
   }

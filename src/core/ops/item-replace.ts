@@ -13,7 +13,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 
 /** The options and colours a new piece may be given, and the old one's that go. */
 export const PIECE_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'r', 'h', 'trunk', 'shape', 'alt', 'greens', 'leafy', 'roof', 'rim',
-  'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'keep_materials', 'units', 'handle', 'worktop', 'doors', 'door_style', 'sensor_doors', 'plinth', 'counter'] as const;
+  'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'keep_materials', 'units', 'handle', 'worktop', 'doors', 'door_style', 'sensor_doors', 'plinth', 'counter', 'stripe', 'afloat'] as const;
 export const ITEM_REPLACE_FIELDS = ['type', 'model', 'size', 'material', 'name', ...PIECE_KEYS] as const;
 /** The old piece's shape, colours and definition: `lamp` only when it is a colour, not a light. */
 const OLD_ONLY = ['material', 'component', 'parts', 'stretch', ...PIECE_KEYS];

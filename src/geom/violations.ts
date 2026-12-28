@@ -3,6 +3,7 @@
 import type { Floor, House, Item, P2 } from '../core/spec.ts';
 import { findPairs, doorHits, wallIntrusions, type FloorScene } from './clearance.ts';
 import type { RoomGeometry } from './room-geometry.ts';
+import { isBoat } from './boats.ts';
 import { onDeck } from './site-features.ts';
 import { analyzeWalls } from './wall-graph.ts';
 
@@ -21,6 +22,7 @@ export function floorViolations(scene: FloorScene, floor: Floor | null | undefin
   }).filter(d => d.by.length);
   const inWalls = scene.bodies.flatMap(b => wallIntrusions(b.shape, scene.pieces).map(w => ({ id: b.id, wall: w.wall.id, depth: r3(w.depth), approx: flagsOf(b.flags) })));
   const outside = !rooms.length ? [] : items.flatMap(({ item, kind }) => {
+    if (isBoat(item)) return [];                 // out of doors, in the water or beside it (#852)
     if (kind === 'lamp') return [];
     const c: P2 | null = Array.isArray(item.at) ? [item.at[0], item.at[1]] : Array.isArray(item.rect) ? [(item.rect[0] + item.rect[2]) / 2, (item.rect[1] + item.rect[3]) / 2] : null;
     if (!c || rooms.some(r => r.geom?.contains(c)) || (floor && onDeck(house, floor.z, c))) return [];

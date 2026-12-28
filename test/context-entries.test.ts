@@ -17,6 +17,13 @@ test('a wall, a room, a door and a window each have their own', () => {
   expect(ids({ kinds: ['opening'], opening: 'door', turnable: false, duplicable: false })).toEqual(['flip-hinge', 'flip-swing', 'select-wall', 'delete', 'lock', 'frame', 'properties']);
   expect(ids({ kinds: ['opening'], opening: 'window', turnable: false, duplicable: false })).not.toContain('flip-hinge');
 });
+test('a garden thing: a point on the edge that was clicked, or the point itself away (#848), and turning (#850)', () => {
+  const c: Partial<MenuContext> = { kinds: ['entry'], level: 'site' };
+  expect(ids({ ...c, point: 'edge' }).slice(0, 3)).toEqual(['add-point', 'turn', 'turn-back']);
+  expect(ids({ ...c, point: 'point' })[0]).toBe('remove-point');
+  expect(ids({ ...c, point: 'point', fewest: true })[0]).toBe('turn');
+  expect(ids(c)[0]).toBe('turn');
+});
 test('several things: only what works on all of them', () => {
   expect(ids({ kinds: ['wall', 'item'], turnable: false })).toEqual(['duplicate', 'delete', 'hide', 'isolate', 'lock', 'frame', 'properties']);
 });

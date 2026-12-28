@@ -2,9 +2,10 @@
 // roads, Fences and hedges (line features) and Areas (polygon features). They run in the normal viewer,
 // in the plan and in 3D, on the ground. Click points, Enter or double-click ends, Escape drops
 // the draft. A new feature is selected, and while it is, its points show as handles: drag one to move
-// it, drag the small handle in the middle of an edge to push that edge out or in (#747: a deck grows on that
-// side, a fence's run moves across; feature.push), Alt-click a handle to remove it, Alt-click a segment to add
-// a point, or pick "Add gate" and click a segment of a fence, hedge or wall. Every change is one step of undo, through editor.edit(); the file's
+// it, or click it to choose it (#848: Delete then removes that point, not the feature); drag the + in the middle of an
+// edge to push that edge out or in (#747: a deck grows on that side, a fence's run moves across; feature.push), or click
+// it to add a point there. Alt-click a point removes it, Alt-click a segment adds one. In the Select tool a ring round it
+// turns it (#850, feature.rotate). "Add gate" and a click on a segment of a fence, hedge or wall adds a gate. Every change is one step of undo, through editor.edit(); the file's
 // own validation (doc.house()) refuses a bad shape and the draft stays. Every change is a command
 // (feature.add, feature.set, gate.add: src/core/ops/garden.ts) through applyCommands, as in `home-studio edit`.
 
@@ -16,10 +17,16 @@ import { freehandLine, freehandOutline, selfCrossing, simplifyLine, simplifyRing
 import { siteTargets, snapCorner, snapRectCorner, snapSketch } from '../geom/sketch-snap.ts';
 import { uidKey, uids } from '../core/normalize.ts';
 import type { Editor } from './editor.ts';
-import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
+import { ACCENT, DRAW, marker, plusOn, polyline } from './overlay.ts';
 import { dist, project, r3, snapGrid, type P } from './snap.ts';
 import { optionBar } from './option-bar.ts';
 import { onAxis, Tool } from './tool-base.ts';
+import { neighboursOf } from './straight.ts';
+import { chosenPoint, choosePoint, keepPoint, offerPoints, onPointChosen, renumbered } from './point-edit.ts';
+import { ringRadius } from './rotate-ring.ts';
+import { snapTurn } from './tool-item-snap.ts';
+import { raisedTop } from '../geom/site-features.ts';
+import { middleOf, turned } from '../geom/turn-outline.ts';
 import { sitePick } from './site-pick.ts';
 import { WidthHandles } from './tool-path-width.ts';
 import { hasTerrain, suggestRetaining } from './tool-retaining.ts';
@@ -33,17 +40,20 @@ import { insertRampPoint, removeRampPoint } from './ramp-logic.ts';
 import { railingRest, railTargets, snapRail } from './railing-snap.ts';
 import { railingMode } from './tool-switch.ts';
 
+/** A finger or a pen reaches for a bigger target than a mouse. */
+const big = (ev: { pointerType?: string }) => ev.pointerType === 'touch' || ev.pointerType === 'pen';
+
 export type SiteKind = 'paths' | 'fences' | 'areas' | 'railings';
 
 const KINDS: Record<SiteKind, { types: string[]; hint: string }> = {
   paths: { types: ['path', 'road', 'driveway', 'kerb', 'edging'],
-    hint: t('Click points to draw a path or road; Enter or double-click ends, Esc drops it. Select a feature{key} to drag its points with this tool, or the small handle mid-segment to move that segment across; Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
+    hint: t('Click points to draw a path or road; Enter or double-click ends, Esc drops it. On a selected one{key}: drag a point to move it, or click it and press Delete to remove it; click a + to add a point there, or drag the + to move that segment across. Shift: straight lines, Alt: no snapping.') },
   fences: { types: ['fence', 'hedge', 'wall', 'rail'],
-    hint: t('Click points to draw a fence, hedge or garden wall; Enter or double-click ends. Pick Add gate, then click a segment of the selected line to add a gate. Drag the small handle mid-segment to move that run across. Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
+    hint: t('Click points to draw a fence, hedge or garden wall; Enter or double-click ends. Pick Add gate, then click a segment of the selected line to add a gate. On a selected one: drag a point to move it, or click it and press Delete to remove it; click a + to add a point there, or drag the + to move that run across. Shift: straight lines, Alt: no snapping.') },
   railings: { types: ['railing'],
-    hint: t('Click points to draw a railing; Enter or double-click ends, Esc drops it. Points snap to wall faces, deck, balcony and stair edges. On a deck it stands on the deck; on a floor at that floor. Select a railing{key} to drag its points, or the small handle mid-segment to move that run across; Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
+    hint: t('Click points to draw a railing; Enter or double-click ends, Esc drops it. Points snap to wall faces, deck, balcony and stair edges. On a deck it stands on the deck; on a floor at that floor. On a selected one{key}: drag a point to move it, or click it and press Delete to remove it; click a + to add a point there, or drag the + to move that run across. Shift: straight lines, Alt: no snapping.') },
   areas: { types: ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool'],
-    hint: t('Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. Select an area{key} to drag its corners with this tool, or the small handle mid-edge to push that edge out or in; Alt-click a corner removes it, Alt-click an edge adds one. Shift: along an axis, Alt: no snapping.') },
+    hint: t('Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. On a selected one{key}: drag a corner to move it, or click it and press Delete to remove it; click a + to add a corner there, or drag the + to push that edge out or in. Shift: straight lines, Alt: no snapping.') },
 };
 
 
@@ -58,15 +68,15 @@ const DRAW_MODES: [DrawMode, string, string][] = [
 const MODE_KEY: Record<DrawMode, string> = { points: 'j', rect: 'y', freehand: 'z' };
 const MODE_HINT: Record<DrawMode, string> = {
   points: KINDS.areas.hint,
-  rect: t('Drag from one corner to the opposite one to draw a rectangular lawn, paving, deck, bed, pond, terrace or pool. Select an area{key} to drag its corners. Shift: along an axis, Alt: no snapping.'),
+  rect: t('Drag from one corner to the opposite one to draw a rectangular lawn, paving, deck, bed, pond, terrace or pool. Select an area{key} to drag its corners. Alt: no snapping.'),
   freehand: t('Drag to sketch the outline of a lawn, bed, pond or other area; let go to close it. It becomes a clean shape with fewer corners the further you zoom out; drag its corners after. Esc drops the sketch.'),
 };
 
 /** #194: the line tools draw Points or Freehand (a rectangle is for areas). */
 const LINE_FREEHAND_HINT: Record<SiteKind, string> = {
-  paths: t('Drag to sketch a path or road along the ground; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Shift: along an axis, Alt: no snapping.'),
-  fences: t('Drag to sketch a fence, hedge or garden wall; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Shift: along an axis, Alt: no snapping.'),
-  railings: t('Drag to sketch a railing; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Shift: along an axis, Alt: no snapping.'),
+  paths: t('Drag to sketch a path or road along the ground; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Alt: no snapping.'),
+  fences: t('Drag to sketch a fence, hedge or garden wall; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Alt: no snapping.'),
+  railings: t('Drag to sketch a railing; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Alt: no snapping.'),
   areas: '',
 };
 
@@ -107,6 +117,10 @@ export class SiteTool extends Tool {
   private edge: { k: number; from: P; by: number } | null = null;
   /** #355: the selected feature dragged whole (the Select tool only): where the press was and the offset so far. */
   private body: { from: P; by: P } | null = null;
+  /** #850: the ring dragged: the middle it turns about, the pointer's angle at the press and the turn so far. */
+  private turning: { c: P; z: number; a0: number; deg: number } | null = null;
+  /** metres per pixel when the handles were drawn: they are drawn again after a zoom */
+  private drawnAt = 0;
   /** Off: a drag on the selected feature is the camera's (the Select tool, a ground surface outside the Site level, #366). */
   bodyDrags = true;
   private cursor: P | null = null;
@@ -128,7 +142,23 @@ export class SiteTool extends Tool {
     this.name = kind;
     this.baseHint = KINDS[kind].hint;
     this.type = KINDS[kind].types[0];
-    ed.on((what) => { if (what === 'selection' && !this.selecting) this.fresh = null; if (this.live && (what === 'selection' || what === 'doc' || what === 'model')) { this.handles(); this.barSync?.(); } });
+    ed.on((what) => { if (what === 'selection' && !this.selecting) this.fresh = null; if (what === 'selection') keepPoint(ed); if (this.live && (what === 'selection' || what === 'doc' || what === 'model')) { this.handles(); this.barSync?.(); } });
+    onPointChosen(ed, () => { if (this.live) this.handles(); });
+    if (!move) return;
+    offerPoints(ed, {
+      points: () => { const f = this.picked(); return f && !f.bound ? { count: f.points.length, min: this.fewest(f), chosen: this.chosen(f) } : null; },
+      under: (ev) => { const f = this.picked(); return !f || f.bound || this.pts.length ? null : this.handleAt(f, ev as PointerEvent) >= 0 ? 'point' : this.segmentAt(f, ev as PointerEvent, 8) || this.edgeAt(f, ev as PointerEvent) >= 0 ? 'edge' : null; },
+      add: (ev) => { const f = this.picked(); if (!f) return; const s = ev && this.segmentAt(f, ev as PointerEvent); if (s) this.insertAt(f, s.after, this.pointOn(s, ev as PointerEvent)); else this.addPoint(f); },
+      remove: (ev) => { const f = this.picked(); if (!f) return; const at = ev ? this.handleAt(f, ev as PointerEvent) : -1, i = at >= 0 ? at : this.chosen(f); if (i !== null) this.removePoint(f, i); },
+      turnable: () => this.turns(this.picked()),
+      turn: (deg) => { const f = this.picked(); return !!f && this.turns(f) && this.run(this.turnCommand(f, deg)); },
+    });
+    const prev = ed.vp.onRender;
+    ed.vp.onRender = () => {
+      prev?.();
+      const m = this.live && !this.turning && !this.grab ? this.vp.metresPerPixel() : 0;
+      if (m && this.drawnAt && Math.abs(m - this.drawnAt) > this.drawnAt * 0.01) this.handles();
+    };
   }
 
   get hint(): string {
@@ -231,7 +261,20 @@ export class SiteTool extends Tool {
   hovering(ev: PointerEvent): boolean {
     if (this.widths?.hovering(ev)) return true;
     const f = this.picked();
-    return !!f && !this.pts.length && (this.handleAt(f, ev) >= 0 || (!this.gateMode && this.edgeAt(f, ev) >= 0));
+    if (!f || this.pts.length) return this.tip(null);
+    const i = this.handleAt(f, ev), ring = i < 0 && this.onRing(f, ev), k = i < 0 && !ring && !this.gateMode ? this.edgeAt(f, ev) : -1;
+    // what a handle does, beside it (#848): nothing else on the drawing says so
+    if (i >= 0) return this.tip(f.points[i]!, f.bound ? t('drag along the flight') : t('drag to move · click to choose, then Delete removes it'));
+    if (ring) return this.tip(this.ringOf(f).knob, t('drag to turn · R turns 90°'), 'grab');
+    return k >= 0 ? this.tip(this.edgeMids(f).find((m) => m.k === k)!.at, t('click to add a point · drag to move this edge')) : this.tip(null);
+  }
+
+  private tipped = false;
+  private tip(at: P | null, text = '', cursor = 'pointer'): boolean {
+    if (at || this.tipped) this.ov.tag('site-tip', at ? text : null, at ? this.at3(at, 0.1) : undefined);
+    if (at) this.vp.el.style.cursor = cursor;
+    this.tipped = !!at;
+    return this.tipped;
   }
 
   deactivate(): void {
@@ -246,7 +289,9 @@ export class SiteTool extends Tool {
     this.grab = null;
     this.body = null;
     this.edge = null;
+    this.turning = null;
     this.cursor = null;
+    choosePoint(this.ed, null);
     super.deactivate();
   }
 
@@ -257,10 +302,12 @@ export class SiteTool extends Tool {
     this.grab = null;
     this.body = null;
     this.edge = null;
+    this.turning = null;
     this.sketch = null;
     this.rect = null;
     this.ov.clear('site-sketch');
     this.ov.clear('site-grab');
+    this.ov.tag('site-len', null);
     this.handles();
   }
 
@@ -269,7 +316,7 @@ export class SiteTool extends Tool {
   /** The selected feature (a site.features entry), from the house file. */
   private picked(): Picked | null {
     const s = this.ed.selection, doc = this.ed.doc;
-    if (!s || !doc || s.path[0] !== 'site') return null;
+    if (!s || !doc || s.path[0] !== 'site' || this.ed.states.isLocked(s.path)) return null;
     const pointsOf = (raw: any): P[] => raw.points.map((p: number[]) => [+p[0], +p[1]] as P);
     // a ramp's centre line, a contour line or a pad (#771): their points, edited as a line's
     if (s.path[1] === 'ramps' && typeof s.path[2] === 'number') {
@@ -327,18 +374,80 @@ export class SiteTool extends Tool {
     this.ov.note(t('Nothing more to simplify.'), 'info', 2500);
   }
 
+  /** The chosen point (#848), while this one thing is selected. */
+  private chosen(f: Picked): number | null { return f.bound || this.ed.selected.length !== 1 ? null : chosenPoint(this.ed, f.path, f.points.length); }
+  private choose(f: Picked, index: number | null, count = f.points.length): void {
+    if (this.ed.selected.length === 1 && !f.bound) choosePoint(this.ed, index === null ? null : { path: f.path, count, index });
+  }
+
   private handles(): void {
     const f = this.picked();
-    if (!f || this.pts.length) { this.ov.clear('site-handles'); this.ov.clear('site-edges'); return; }
-    const g = new THREE.Group(), size = Math.max(0.05, this.tol(6));
-    for (const p of f.bound ? [f.points[0]!, f.points.at(-1)!] : f.points) g.add(marker(this.at3(p, 0.1), ACCENT, size));
+    this.drawnAt = 0;
+    if (!f || this.pts.length) { for (const k of ['site-handles', 'site-edges', 'site-turn']) this.ov.clear(k); return; }
+    this.drawnAt = this.vp.metresPerPixel();
+    const g = new THREE.Group(), size = Math.max(this.vp.mode === 'plan' ? 0 : 0.05, this.tolPx(6)), chosen = this.chosen(f);
+    for (const p of f.bound ? [f.points[0]!, f.points.at(-1)!] : f.points) g.add(marker(this.at3(p, 0.1), ACCENT, p === f.points[chosen ?? -1] ? size * 1.7 : size));
     this.ov.set('site-handles', g);
-    // #747: the edges' middles, smaller, in a group of their own
+    // #747, #848: the edges' middles in a group of their own, each a + (a click adds a point, a drag pushes the edge)
     const e = new THREE.Group();
     e.name = 'site-edges';
-    for (const m of this.edgeMids(f)) e.add(marker(this.at3(m.at, 0.1), DRAW, size * 0.7));
+    for (const m of this.edgeMids(f)) {
+      const at = this.at3(m.at, 0.1);
+      e.add(marker(at, DRAW, size), plusOn(at, size));
+    }
+    // the chosen point's middle is white: it is told from the others by more than its size
+    if (chosen !== null) e.add(marker(this.at3(f.points[chosen]!, 0.1), '#ffffff', size * 0.8));
     this.ov.set('site-edges', e);
+    this.drawRing(f, false);
   }
+
+  /** `px` screen pixels in metres (tol() is never less than 5 cm: too big for a handle close up in the plan). */
+  private tolPx(px: number): number { return px * this.vp.metresPerPixel(); }
+
+  // ---- turning it (#850) ---------------------------------------------------------------------------
+
+  private turns(f: Picked | null): boolean { return !!f && !f.bound && this.ed.selected.length === 1; }
+
+  /** The ring round it, as round a piece of furniture (rotate-ring.ts), with its knob on the side away from the points. */
+  private ringOf(f: Picked): { c: P; R: number; capped: boolean; knob: P; z: number } {
+    const c = middleOf(f.points, !this.isLineOf(f), f.closed), far = Math.max(...f.points.map((p) => dist(p, c)));
+    // ringRadius takes a box: one whose corners are where the furthest point is
+    const { R, capped } = ringRadius([far * Math.SQRT2, far * Math.SQRT2], this.vp.metresPerPixel());
+    const all = [...f.points, ...this.edgeMids(f).map((m) => m.at)];
+    let knob: P = [c[0] + R, c[1]], room = -1;
+    for (let k = 0; k < 16; k++) {
+      const a = Math.PI / 4 + (k * Math.PI) / 8, q: P = [c[0] + R * Math.cos(a), c[1] + R * Math.sin(a)], d = Math.min(...all.map((p) => dist(p, q)));
+      if (d > room * 1.05) { room = d; knob = q; }
+    }
+    return { c, R, capped, knob, z: this.at3(c, 0.1)[2] };
+  }
+
+  private onRing(f: Picked, ev: PointerEvent): boolean {
+    if (!this.move || !this.turns(f)) return false;
+    const { c, R, capped, knob, z } = this.ringOf(f), r = this.vp.el.getBoundingClientRect(), s = this.vp.toScreen([knob[0], knob[1], z]);
+    if (Math.hypot(ev.clientX - r.left - s[0], ev.clientY - r.top - s[1]) <= (big(ev) ? 20 : 10)) return true;
+    // the ring itself only where it goes round the outside: within a big lawn the knob alone turns it
+    const p = capped ? null : this.vp.floorPoint(ev, z);
+    return !!p && Math.abs(dist([p[0], p[1]], c) - R) < this.tolPx(6);
+  }
+
+  private drawRing(f: Picked, hot: boolean, deg = 0): void {
+    if (!this.move || !this.turns(f)) return this.ov.clear('site-turn');
+    const { c, R, knob, z } = this.ringOf(f), pts: [number, number, number][] = [];
+    for (let i = 0; i < 64; i++) pts.push([c[0] + R * Math.cos((i / 32) * Math.PI), c[1] + R * Math.sin((i / 32) * Math.PI), z]);
+    const g = new THREE.Group(), [k] = turned([knob], c, deg);
+    g.name = 'site-turn';
+    g.add(polyline(pts, hot ? ACCENT : DRAW, true), marker([k![0], k![1], z], hot ? ACCENT : DRAW, Math.max(this.vp.mode === 'plan' ? 0 : 0.04, this.tolPx(5))));
+    this.ov.set('site-turn', g);
+  }
+
+  /** The command that turns it: a garden feature with what belongs to it, a ramp's or contour line's points alone. */
+  private turnCommand(f: Picked, deg: number): EditCommand {
+    if (f.kind !== 'feature') return this.pointsCommand(f, turned(f.points, middleOf(f.points, !this.isLineOf(f), f.closed), deg));
+    return { op: 'feature.rotate', feature: `site.features[${f.index}]`, by: deg } as EditCommand;
+  }
+  /** What a turn of the selected thing runs, for the menus to preview (#340). */
+  turnCommands(deg: number): EditCommand[] | null { const f = this.picked(); return f && this.turns(f) ? [this.turnCommand(f, deg)] : null; }
 
   /** #747: the middle of each edge (a line's each segment) and the way pushing it moves: out of an area, to a
    *  line's left. */
@@ -355,7 +464,7 @@ export class SiteTool extends Tool {
   }
 
   /** The edge handle under the pointer (screen pixels), or -1. */
-  private edgeAt(f: Picked, ev: PointerEvent, px = 9): number {
+  private edgeAt(f: Picked, ev: PointerEvent, px = big(ev) ? 18 : 9): number {
     const r = this.vp.el.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
     let best = -1, bd = px;
     for (const m of this.edgeMids(f)) {
@@ -374,7 +483,7 @@ export class SiteTool extends Tool {
 
   /** The handle under the pointer, in screen pixels: a handle floats a little over the ground, so the
    *  ground point under the pointer is not where it is drawn (#183). */
-  private handleAt(f: Picked, ev: PointerEvent, px = 10): number {
+  private handleAt(f: Picked, ev: PointerEvent, px = big(ev) ? 20 : 10): number {
     const r = this.vp.el.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
     let best = -1, bd = px;
     f.points.forEach((p, i) => {
@@ -385,7 +494,32 @@ export class SiteTool extends Tool {
     return best;
   }
 
+  /** The height the selected thing's handles, edges, ring and drags are at when it stands above the ground (a deck, a
+   *  railing on it), 5 cm over its top as the handles of its railing's openings; null: they follow the ground, as a draft
+   *  does. It stays as it was at the press while something is dragged, though the ground under a moved deck may differ. */
+  private raised(): number | null {
+    if (this.free || this.pts.length || this.sketch || this.rect || this.redraw) return null;
+    const house = this.ed.house, s = this.ed.selection, i = s?.path[0] === 'site' && s.path[1] === 'features' && s.path.length === 3 ? s.path[2] as number : -1;
+    const m = this.topAt;
+    if (m && m.i === i && (m.house === house || this.grab || this.edge || this.body || this.turning)) return m.z;
+    const f = house?.site.features?.[i], z = house && f ? raisedTop(house, f) : null;
+    this.topAt = { house, i, z: z === null ? null : z + 0.05 };
+    return this.topAt.z;
+  }
+  private free = false;
+  private topAt: { house: unknown; i: number; z: number | null } | null = null;
+  /** The pointer on the ground: where something new is drawn, whatever is selected. */
+  private ground(ev: PointerEvent | MouseEvent): P | null { return this.vp.sitePoint(ev, this.ed.house?.site); }
+  /** The pointer at the selected thing's height (else on the ground), so that what is dragged stays under it. */
+  private under(ev: PointerEvent | MouseEvent): P | null {
+    const z = this.raised();
+    return z === null ? this.ground(ev) : this.vp.floorPoint(ev, z);
+  }
+  protected pointerPoint(ev: PointerEvent | MouseEvent): P | null { return this.grab && this.raised() !== null ? this.under(ev) : super.pointerPoint(ev); }
+
   protected at3(p: P, dz = 0.02): [number, number, number] {
+    const top = this.raised();
+    if (top !== null) return [p[0], p[1], top];
     if (this.kind === 'railings' && !this.vp.site) return [p[0], p[1], this.fz + dz];      // #762: drawn on the viewed floor
     const site = this.ed.house?.site;
     const grid = this.vp.mode !== 'plan' && site?.terrain && solveTerrain(site);
@@ -398,7 +532,7 @@ export class SiteTool extends Tool {
   /** The pointer on the ground: the grid, or a feature's point, the plot's or the house's corner (Alt: free). */
   private point(ev: PointerEvent | MouseEvent, skip?: { uid: string; index: number }): P | null {
     if (this.kind === 'railings' || (skip && this.picked()?.raw.type === 'railing')) return this.railPoint(ev, skip);
-    const raw = this.vp.sitePoint(ev, this.ed.house?.site);
+    const raw = skip ? this.under(ev) : this.ground(ev);
     if (!raw) return null;
     if (ev.altKey) return [r3(raw[0]), r3(raw[1])];
     const tol = this.tol();
@@ -416,7 +550,7 @@ export class SiteTool extends Tool {
    *  a deck's, balcony's or stair's edge, the draft's points, else the grid (Alt: free). */
   private railPoint(ev: PointerEvent | MouseEvent, skip?: { uid: string; index: number }): P | null {
     const floor = this.vp.site ? null : this.floorId;
-    const raw = this.kind === 'railings' && floor ? this.pointerPoint(ev) : this.vp.sitePoint(ev, this.ed.house?.site);
+    const raw = this.kind === 'railings' && floor ? this.pointerPoint(ev) : skip ? this.under(ev) : this.ground(ev);
     if (!raw) return null;
     if (ev.altKey) return [r3(raw[0]), r3(raw[1])];
     const tol = this.tol(), at: P = [raw[0], raw[1]];
@@ -435,24 +569,32 @@ export class SiteTool extends Tool {
   /** #195: a rectangle's corner: a feature or plot point, else aligned to the house's and plot's edges and the
    *  axis-aligned edges of features, else onto another edge, else the grid (Alt: free). */
   private rectPoint(ev: PointerEvent): P | null {
-    const raw = this.vp.sitePoint(ev, this.ed.house?.site);
+    const raw = this.ground(ev);
     if (!raw) return null;
     if (ev.altKey) return [r3(raw[0]), r3(raw[1])];
     const s = snapRectCorner([raw[0], raw[1]], siteTargets(this.snapSite), this.tol(8), (q) => snapGrid(q, this.ed.gridStep));
     return s.p;
   }
 
-  /** Shift: along x or y from `a`. */
-  private axis(p: P | null, ev: { shiftKey: boolean }, a: P | undefined): P | null { return p && a && ev.shiftKey ? onAxis(a, p) : p; }
+  /** The next point of the draft: with Shift straight from the last one, and an area's square with its first corner where
+   *  both edges can be (#849). */
+  private next(ev: PointerEvent): P | null {
+    const n = this.pts.length;
+    return this.straight(this.point(ev), ev, { a: this.pts[n - 1] ?? null, b: !this.isLine && n > 2 ? this.pts[0]! : null, beyondA: this.pts[n - 2], beyondB: this.pts[1] }, true);
+  }
 
   // ---- drawing -----------------------------------------------------------------------------------
 
   hover(ev: PointerEvent): void {
-    if (this.widths?.hovering(ev)) return;
+    const over = this.tipped;
+    if (this.hovering(ev)) { this.showSnap(null); return; }
+    if (over) this.vp.el.style.cursor = '';
     this.ov.track(ev);
-    const p = this.axis(this.point(ev), ev, this.pts.at(-1));
+    const p = this.next(ev);
     this.cursor = p;
+    this.free = true;      // the mark of where the next point goes: on the ground
     this.showSnap(p ? { p, kind: 'none' } : null);
+    this.free = false;
     this.preview();
   }
 
@@ -467,7 +609,11 @@ export class SiteTool extends Tool {
     }
   }
 
+  /** A press with Shift on a handle that can be dragged straight: it is the handle's, not the selection square's. */
+  onPoint(ev: PointerEvent): boolean { const f = this.picked(); return !!f && !this.pts.length && this.handleAt(f, ev) >= 0; }
+
   down(ev: PointerEvent): boolean {
+    this.tip(null);
     if (this.pts.length) return false;
     if (this.widths?.down(ev)) return true;
     if (ev.altKey) {      // Alt on the selected feature edits its points (click); else it draws without snapping
@@ -475,7 +621,7 @@ export class SiteTool extends Tool {
       if (this.move || this.mode === 'points' || (f && (this.handleAt(f, ev) >= 0 || this.segmentAt(f, ev)))) return false;
     }
     if (this.redraw) {
-      const q = this.editTarget() && this.vp.sitePoint(ev, this.ed.house?.site);
+      const q = this.editTarget() && this.under(ev);
       if (!q) return false;
       this.sketch = [[q[0], q[1]]];
       this.redrawing = true;
@@ -487,15 +633,19 @@ export class SiteTool extends Tool {
       this.grab = { index: i, to: f.points[i] };
       return true;
     }
+    if (f && !ev.altKey && this.onRing(f, ev)) {
+      const { c, z } = this.ringOf(f), q = this.vp.floorPoint(ev, z);
+      if (q) { this.turning = { c, z, a0: Math.atan2(q[1] - c[1], q[0] - c[0]), deg: 0 }; return true; }
+    }
     const k = f && !ev.altKey && !this.gateMode ? this.edgeAt(f, ev) : -1;
     if (f && k >= 0) {
-      const q = this.vp.sitePoint(ev, this.ed.house?.site);
+      const q = this.under(ev);
       if (q) { this.edge = { k, from: [q[0], q[1]], by: 0 }; return true; }
     }
     // #355: a press on the selected feature itself (the one picked there, not a bed on top of a lawn) moves it whole;
     // a press with Shift is the selection's (#209: the box, adding), Shift during the drag keeps to an axis
     if (this.move && this.bodyDrags && f && !f.bound && !ev.shiftKey) {
-      const q = this.vp.sitePoint(ev, this.ed.house?.site);
+      const q = this.under(ev);
       if (q && this.ed.house && sitePick(this.ed.house, [q[0], q[1]], this.tol(6)) === f.uid) {
         this.body = { from: [q[0], q[1]], by: [0, 0] };
         return true;
@@ -509,7 +659,7 @@ export class SiteTool extends Tool {
       this.rect = { from: p, to: p };
       return true;
     }
-    const p = this.vp.sitePoint(ev, this.ed.house?.site);
+    const p = this.ground(ev);
     if (!p) return false;
     this.sketch = [[p[0], p[1]]];
     return true;
@@ -529,7 +679,7 @@ export class SiteTool extends Tool {
   drag(ev: PointerEvent): void {
     if (this.widths?.dragging) return this.widths.drag(ev);
     if (this.sketch) {
-      const p = this.vp.sitePoint(ev, this.ed.house?.site);
+      const p = this.under(ev);
       if (p) this.sketch.push([p[0], p[1]]);
       this.ov.track(ev);
       // #195: the marker shows where the end of the sketch would snap to (Alt: nowhere)
@@ -545,8 +695,23 @@ export class SiteTool extends Tool {
       return this.showSketch();
     }
     const f = this.picked();
+    if (this.turning && f) {
+      const d = this.turning, q = this.vp.floorPoint(ev, d.z);
+      if (!q) return;
+      // as furniture turns: in steps of 15 degrees, Alt: free
+      const raw = ((Math.atan2(q[1] - d.c[1], q[0] - d.c[0]) - d.a0) * 180) / Math.PI;
+      d.deg = Math.round(snapTurn(((raw + 540) % 360) - 180, ev.altKey) * 10) / 10 + 0;
+      this.ov.track(ev);
+      this.ov.clear('site-handles');
+      this.ov.clear('site-edges');
+      this.ov.set('site-grab', polyline(turned(f.points, d.c, d.deg).map((p) => this.at3(p, 0.08)), ACCENT, f.closed));
+      this.drawRing(f, true, d.deg);
+      this.ed.live(d.deg ? [this.turnCommand(f, d.deg)] : []);
+      this.ov.tag('site-len', `${d.deg > 0 ? '+' : ''}${d.deg}°`, this.at3([q[0], q[1]], 0.1), 'dim');
+      return;
+    }
     if (this.body && f) {
-      const q = this.vp.sitePoint(ev, this.ed.house?.site);
+      const q = this.under(ev);
       if (!q) return;
       // the offset in grid steps (Alt: free), so a feature on the grid stays on it
       const step = ev.altKey ? 0 : this.ed.gridStep, snap = (v: number) => r3(step > 0 ? Math.round(v / step) * step : v);
@@ -560,7 +725,7 @@ export class SiteTool extends Tool {
       return;
     }
     if (this.edge && f) {
-      const q = this.vp.sitePoint(ev, this.ed.house?.site), m = this.edgeMids(f).find((e) => e.k === this.edge!.k);
+      const q = this.under(ev), m = this.edgeMids(f).find((e) => e.k === this.edge!.k);
       if (!q || !m) return;
       // across the edge only, in grid steps (Alt: free)
       const step = ev.altKey ? 0 : this.ed.gridStep, along = (q[0] - this.edge.from[0]) * m.n[0] + (q[1] - this.edge.from[1]) * m.n[1];
@@ -574,7 +739,8 @@ export class SiteTool extends Tool {
       return;
     }
     if (!this.grab || !f) return;
-    const o = f.points[this.grab.index]!, p = this.axis(this.point(ev, { uid: f.uid, index: this.grab.index }), ev, [o[0], o[1]]);
+    // Shift: the edges beside it straight (#849). The end of a railing on a stair moves along the flight anyway.
+    const to = this.point(ev, { uid: f.uid, index: this.grab.index }), p = f.bound ? to : this.straight(to, ev, neighboursOf(f.points, this.grab.index, f.closed));
     if (!p) return;
     this.grab.to = p;
     this.ov.track(ev);
@@ -596,14 +762,16 @@ export class SiteTool extends Tool {
     return { op: 'feature.set', feature: `site.features[${f.index}]`, points: pts } as EditCommand;
   }
 
-  /** #771: Alt-click on the selected ramp or contour line in the Select tool: on a point removes it, on a
-   *  segment adds one (else the Alt-click is the Select tool's: what is under the pointer, in turn). */
+  private numbered(f: Picked, i: number, by: 1 | -1): Record<string, unknown> { return f.kind === 'feature' ? renumbered(this.ed.raw?.site?.features?.[f.index], i, by) : {}; }
+
+  /** Alt-click on the selected thing in the Select tool: on a point removes it, on a segment adds one (#771, #848; else the
+   *  Alt-click is the Select tool's: what is under the pointer, in turn). */
   altEdit(ev: PointerEvent): boolean {
     const f = this.picked();
-    if (!f || f.kind === 'feature' || this.pts.length) return false;
+    if (!f || f.bound || this.pts.length) return false;
     const i = this.handleAt(f, ev);
     if (i >= 0) { this.removePoint(f, i); return true; }
-    if (!this.segmentAt(f, ev)) return false;
+    if (!this.segmentAt(f, ev, f.kind === 'feature' ? 8 : 14)) return false;
     this.insertPoint(f, ev);
     return true;
   }
@@ -611,14 +779,21 @@ export class SiteTool extends Tool {
   up(ev: PointerEvent, moved: boolean): void {
     if (this.widths?.dragging) return this.widths.up(ev, moved);
     if (this.sketch || this.rect) return this.endShape(moved, ev.altKey);
-    const g = this.grab, f = this.picked(), body = this.body, edge = this.edge;
+    const g = this.grab, f = this.picked(), body = this.body, edge = this.edge, turning = this.turning;
+    this.turning = null;
     this.grab = null;
     this.body = null;
     this.edge = null;
     this.ov.clear('site-grab');
+    if (turning) {
+      this.ov.tag('site-len', null);
+      if (!f || !moved || !turning.deg || !this.run(this.turnCommand(f, turning.deg))) this.handles();
+      return;
+    }
     if (edge) {
       this.ov.tag('site-len', null);
-      if (!f || !moved || !edge.by) return this.handles();
+      if (f && !moved) { const m = this.edgeMids(f).find((e) => e.k === edge.k); if (m) this.insertAt(f, edge.k, [r3(m.at[0]), r3(m.at[1])]); return; }      // a click on the + (#848)
+      if (!f || !edge.by) return this.handles();
       // one command, one undo step (#747); a ramp's or contour line's points pushed the same way (#771)
       if (f.kind !== 'feature') { const pts = this.pushed(f, edge.k, edge.by); if (typeof pts !== 'string') this.run(this.pointsCommand(f, pts)); return; }
       this.run({ op: 'feature.push', feature: `site.features[${f.index}]`, edge: edge.k, by: edge.by } as EditCommand);
@@ -627,11 +802,13 @@ export class SiteTool extends Tool {
     if (body) {
       this.ov.tag('site-len', null);
       const [dx, dy] = body.by;
+      if (f && !moved) this.choose(f, null);
       if (!f || !moved || (!dx && !dy)) return this.handles();
       // one command, one undo step: every point moved by the same offset (gates sit along the line, so they move with it)
       this.run(this.pointsCommand(f, f.points.map((q) => [r3(q[0] + dx), r3(q[1] + dy)])));
       return;
     }
+    if (g && f && !moved && !ev.altKey) return this.choose(f, g.index);      // a click on a point chooses it (#848)
     if (!g || !f || !moved) return this.handles();
     if (dist(g.to, f.points[g.index]) < 1e-6) return this.handles();
     if (f.bound) { this.run(this.endCommand(f, g.index, g.to)); return; }
@@ -648,7 +825,7 @@ export class SiteTool extends Tool {
       if (i >= 0) return this.removePoint(f, i);
       return this.insertPoint(f, ev);
     }
-    const p = this.axis(this.point(ev), ev, this.pts.at(-1));
+    const p = this.next(ev);
     if (!p) return;
     if (this.pts.length && dist(this.pts[this.pts.length - 1], p) < 1e-4) return;
     this.pts.push(p);
@@ -663,6 +840,10 @@ export class SiteTool extends Tool {
     if (e.key === 'Escape' && this.redraw) { this.redraw = this.redrawing = false; this.sketch = null; this.ov.clear('site-sketch'); this.barSync?.(); return true; }
     if (e.key === 'Escape' && this.widths?.dragging) { this.widths.cancel(); return true; }
     if (e.key === 'Escape' && (this.pts.length || this.grab)) { this.pts = []; this.grab = null; this.ov.clear('site-'); this.handles(); return true; }
+    const f = this.pts.length || this.grab || this.redraw ? null : this.picked(), i = f && this.chosen(f);
+    if (f && i !== null && (e.key === 'Delete' || e.key === 'Backspace')) { this.removePoint(f, i); return true; }      // the point, not the feature (#848)
+    if (f && i !== null && e.key === 'Escape') { this.choose(f, null); return true; }
+    if (f && this.turns(f) && e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey) { this.run(this.turnCommand(f, e.shiftKey ? -90 : 90)); return true; }
     if (e.key === 'Backspace' && this.pts.length) { this.pts.pop(); this.preview(); this.handles(); return true; }
     return false;
   }
@@ -751,16 +932,18 @@ export class SiteTool extends Tool {
   }
 
   private removePoint(f: Picked, i: number): void {
-    const min = this.isLineOf(f) && !(f.kind === 'terrain' && f.closed) ? 2 : 3;
+    const min = this.fewest(f);
     const word = f.kind === 'ramp' ? t('Ramp') : f.kind === 'terrain' ? (f.raw.flat ? t('Pad') : t('Contour line')) : featureWord(String(f.raw.type));
     if (f.points.length <= min) return this.ov.note(t('A {type} keeps at least {n} points. Delete the feature instead.', { type: word.toLowerCase(), n: min }), 'warning', 3000);
-    if (f.kind === 'ramp') {
-      const r = removeRampPoint(f.points, this.levels(f), i);
-      if (r) this.run(this.pointsCommand(f, r.points, r.levels));
-      return;
-    }
-    this.run(this.pointsCommand(f, f.points.filter((_, k) => k !== i)));
+    const was = this.chosen(f), r = f.kind === 'ramp' ? removeRampPoint(f.points, this.levels(f), i) : null;
+    if (f.kind === 'ramp' && !r) return;
+    if (!this.run(r ? this.pointsCommand(f, r.points, r.levels) : { ...this.pointsCommand(f, f.points.filter((_, k) => k !== i)), ...this.numbered(f, i, -1) })) return;
+    // the chosen one taken away: the next is chosen, so that Delete once more never takes the whole thing
+    const n = f.points.length - 1;
+    this.choose(f, was === i ? Math.min(i, n - 1) : null, n);
   }
+  /** The fewest points it can have. */
+  private fewest(f: Picked): number { return this.isLineOf(f) && !(f.kind === 'terrain' && f.closed) ? 2 : 3; }
 
   /** A ramp's levels, one per point. */
   private levels(f: Picked): number[] { return Array.isArray(f.raw.levels) ? f.raw.levels.map(Number) : f.points.map(() => 0); }
@@ -768,8 +951,8 @@ export class SiteTool extends Tool {
   private isLineOf(f: Picked): boolean { return f.kind !== 'feature' || FEATURE_TYPES[f.raw.type as keyof typeof FEATURE_TYPES]?.shape === 'line'; }
 
   /** The segment of f nearest the pointer: its index (the new point goes after it), the foot, and the distance along the line. */
-  private segmentAt(f: Picked, ev: PointerEvent): { after: number; foot: P; at: number; d: number } | null {
-    const raw = this.vp.sitePoint(ev, this.ed.house?.site);
+  private segmentAt(f: Picked, ev: PointerEvent, px = 14): { after: number; foot: P; at: number; d: number } | null {
+    const raw = this.under(ev);
     if (!raw) return null;
     const n = f.closed ? f.points.length : f.points.length - 1;
     let offset = 0, best: { after: number; foot: P; at: number; d: number } | null = null;
@@ -781,25 +964,34 @@ export class SiteTool extends Tool {
       if (!best || d < best.d) best = { after: k, foot, at: offset + tt, d };
       offset += len;
     }
-    return best && best.d <= this.tol(14) ? best : null;
+    return best && best.d <= this.tol(px) ? best : null;
   }
 
   private insertPoint(f: Picked, ev: PointerEvent): void {
     const s = this.segmentAt(f, ev);
     if (!s) return this.ov.note(t('Alt-click closer to a segment.'), 'info', 2500);
-    const p = this.pointOn(s, f, ev);
-    if (f.kind === 'ramp') {
-      const r = insertRampPoint(f.points, this.levels(f), s.after, p);
-      this.run(this.pointsCommand(f, r.points, r.levels));
-      return;
-    }
+    this.insertAt(f, s.after, this.pointOn(s, ev));
+  }
+  /** A new point after point `after`, and chosen, so that it can be dragged or taken away at once. */
+  private insertAt(f: Picked, after: number, p: P): void {
+    if (f.bound) return this.ov.note(t('A railing on a stair follows the flight: drag its ends along it.'), 'info', 3000);
+    if (f.points.some((q) => dist(q, p) < 0.005)) return this.ov.note(t('There is a point there already.'), 'info', 3000);
     const pts = [...f.points];
-    pts.splice(s.after + 1, 0, p);
-    this.run(this.pointsCommand(f, pts));
+    pts.splice(after + 1, 0, p);
+    const r = f.kind === 'ramp' ? insertRampPoint(f.points, this.levels(f), after, p) : null;
+    if (this.run(r ? this.pointsCommand(f, r.points, r.levels) : { ...this.pointsCommand(f, pts), ...this.numbered(f, after + 1, 1) })) this.choose(f, after + 1, pts.length);
+    else this.handles();
+  }
+  /** A point added from the panel: in the middle of the edge after the chosen point (a line's last: the one before it),
+   *  else of the longest edge. */
+  private addPoint(f: Picked): void {
+    const mids = this.edgeMids(f), at = this.chosen(f), len = (k: number) => dist(f.points[k]!, f.points[(k + 1) % f.points.length]!);
+    const m = at === null ? [...mids].sort((a, b) => len(b.k) - len(a.k))[0] : mids.find((x) => x.k === at) ?? mids.at(-1);
+    if (m) this.insertAt(f, m.k, [r3(m.at[0]), r3(m.at[1])]);
   }
 
   /** The new point: where the pointer is, on the grid, unless that leaves the segment (then the foot). */
-  private pointOn(s: { foot: P }, _f: Picked, ev: PointerEvent): P {
+  private pointOn(s: { foot: P }, ev: { clientX: number; clientY: number }): P {
     const g = this.point({ clientX: ev.clientX, clientY: ev.clientY, altKey: false, shiftKey: false } as PointerEvent);   // Alt is the click that adds it
     return g && dist(g, s.foot) < this.tol(14) ? g : s.foot;
   }

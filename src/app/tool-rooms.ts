@@ -151,7 +151,7 @@ export class RoomTool extends Tool {
 
   hover(ev: PointerEvent): void {
     this.ov.track(ev);
-    const s = this.lock(this.snap(ev), ev, this.pts.at(-1));
+    const s = this.lock(this.snap(ev), ev, this.pts.at(-1), this.pts.at(-2));
     this.showSnap(s);
     const raw = this.vp.floorPoint(ev);
     const sel = this.selectedRoom();
@@ -240,7 +240,7 @@ export class RoomTool extends Tool {
 
   drag(ev: PointerEvent): void {
     this.ov.track(ev);
-    const s = this.hd ? this.lock(this.snap(ev, shapeRings(this.hd.room.shape).map((_, k) => `${this.hd!.room.key}#${k}`)), ev, this.hd.h.kind === 'edge' ? undefined : this.hd.from) : this.snap(ev);
+    const s = this.hd ? this.level(this.snap(ev, shapeRings(this.hd.room.shape).map((_, k) => `${this.hd!.room.key}#${k}`)), ev, this.hd.h.kind === 'edge' ? undefined : this.hd.from) : this.snap(ev);
     if (!s) return;
     this.showSnap(s);
     if (this.hd) {
@@ -354,7 +354,7 @@ export class RoomTool extends Tool {
   }
 
   click(ev: PointerEvent): void {
-    const s = this.lock(this.snap(ev), ev, this.mode === 'outline' ? this.pts.at(-1) : undefined);
+    const s = this.lock(this.snap(ev), ev, this.mode === 'outline' ? this.pts.at(-1) : undefined, this.pts.at(-2));
     if (!s) return;
     if (this.mode === 'outline') {
       if (this.pts.length >= 3 && dist(this.pts[0], s.p) < this.tol()) return this.close();

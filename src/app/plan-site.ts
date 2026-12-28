@@ -5,6 +5,8 @@
 
 import type { Floor, House, Item, Rect, SiteFeature } from '../core/spec.ts';
 import { Materials } from '../geom/materials.ts';
+import { boatSize, isBoat } from '../geom/boats.ts';
+import { boatSymbol } from './plan-boat.ts';
 import { footprint, fencePosts, gateFrames, itemFootprint, levels, railingRuns, runsOf, shapeOf, stepEdge, takesPavingPattern, widthSides } from '../geom/site-features.ts';
 import { boundsOf, type P } from '../geom/site-shape.ts';
 import { plantingItems } from '../geom/planting.ts';
@@ -238,6 +240,11 @@ function itemsSvg(items: Item[], col: (k: string | null | undefined, f?: string)
     }
     if (it.type === 'stones' && Array.isArray(it.points)) {
       for (const q of it.points as number[][]) out.push(`<circle cx="${f3(q[0])}" cy="${f3(q[1])}" r=".22" fill="#a7a49c" stroke="#777" stroke-width=".02"/>`);
+      continue;
+    }
+    if (isBoat(it) && it.at) {
+      const [w, d] = boatSize(it);
+      out.push(`<g ${at} transform="translate(${f3(Number(it.at[0]))} ${f3(Number(it.at[1]))}) rotate(${f3(Number(it.rot ?? 0))}) translate(${f3(-w / 2)} ${f3(-d / 2)})" stroke="#555" stroke-width=".03" stroke-linejoin="round">${boatSymbol(it.type, w, d, col(it.material as string | undefined, '#faf9f5'))}</g>`);
       continue;
     }
     const kind = GARDEN_LOOK[it.type];

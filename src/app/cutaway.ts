@@ -15,6 +15,13 @@ export const CUT_HEIGHT = 1.25;               // the cut the card uses; a floor'
 const MAX_BOXES = 64;
 const SPEED = 5;                              // wall heights per second at full speed (about 0.2 s)
 
+/** The walls of a 3D view: drawn whole, and lowered in front of the camera. Whole or half is a choice for a floor. At
+ *  the whole plot and the roof level the house stands closed under its roof, so its walls are always whole (#845). */
+export function wallsNow(v: { mode: string; site: boolean; roof: boolean; wholeWalls: boolean; autoHalfWalls: boolean }): { whole: boolean; lower: boolean } {
+  const outside = v.site || v.roof;
+  return { whole: outside || v.wholeWalls, lower: !outside && v.mode === 'floor' && v.wholeWalls && v.autoHalfWalls };
+}
+
 export type Side = 'n' | 's' | 'e' | 'w';
 export interface CutWall {
   rect: [number, number, number, number];     // footprint, house coordinates (x0, y0, x1, y1)
@@ -104,7 +111,7 @@ export interface CutFrame {
   model: THREE.Object3D;                      // the floor roots (userData.floor), under the turned root
   floors: CutFloor[];
   shown: (id: string) => boolean;             // a floor drawn with whole walls
-  active: boolean;                            // the 3D floor view with whole walls
+  active: boolean;                            // a floor in 3D with whole walls (wallsNow)
   cam: THREE.Vector3;                         // world (three.js)
   target: THREE.Vector3;
   dt: number;                                 // seconds since the last frame

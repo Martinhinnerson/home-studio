@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { chromium, deadline, serveEditor, type Page } from './guard.ts';
 import { closeShow, openShow, pressInShow } from './show-open.ts';
 
-deadline(240000);
+deadline(300000);
 const server = serveEditor(() => new Map([['small-villa', join(import.meta.dir, '../../examples/small-villa')]]));
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
 
@@ -219,6 +219,103 @@ async function walls(page: Page) {
   await settled(page);
   await shot(page, 'split-960-whole');
   await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+/** The camera keys move the pane used last (#851). */
+async function keys(page: Page) {
+  await page.goto(server.url + '?example=small-villa&view=plan');
+  await built(page);
+  await page.click('#split-view');
+  await page.waitForFunction(() => (window as any).studio.split.view?.frames > 0);
+  await settled(page);
+  const used = () => page.getAttribute('#work', 'data-keys');
+  const cameras = async () => JSON.stringify([await planCamera(page), await camera3d(page)], (_, v) => typeof v === 'number' ? Math.round(v * 1e6) / 1e6 + 0 : v);
+  /** Which panes a key moves; a key that is held is let go once something has moved. */
+  const moves = async (key: string) => {
+    const plan = JSON.stringify(await planCamera(page)), three = JSON.stringify(await camera3d(page)), was = await cameras();
+    await page.keyboard.down(key);
+    for (let i = 0; i < 100 && await cameras() === was; i++) await frames(page);
+    await page.keyboard.up(key);
+    await frames(page);
+    return [JSON.stringify(await planCamera(page)) !== plan ? 'plan' : '', JSON.stringify(await camera3d(page)) !== three ? '3d' : ''].join('');
+  };
+  const middle = async (sel: string) => { const b = await box(page, sel); return [b.x + b.width / 2, b.y + b.height / 2] as const; };
+
+  // to begin with the plan, as when there is no other pane
+  assert.equal(await used(), 'plan');
+  for (const key of ['w', 'ArrowLeft', '+', '-']) assert.equal(await moves(key), 'plan', `${key} at first`);
+  await shot(page, 'split-keys-plan');
+
+  // scrolled over: the 3D pane, with Q and E too
+  await page.mouse.move(...await middle('#split-3d'));
+  await page.mouse.wheel(0, -100);
+  await page.waitForFunction(() => document.querySelector<HTMLElement>('#work')!.dataset.keys === '3d');
+  await frames(page);
+  for (const key of ['w', 'a', 's', 'd', 'q', 'e', 'ArrowUp', 'ArrowRight', '+', '-', 'Home', 'f']) assert.equal(await moves(key), '3d', `${key} after scrolling in 3D`);
+  await shot(page, 'split-keys-3d');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await shot(page, 'split-keys-3d-dark');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+
+  // the plan's lists choose nothing; its zoom buttons and its drawing do
+  await openShow(page);
+  await closeShow(page);
+  assert.equal(await used(), '3d', 'the Show list is not the plan');
+  await page.click('#zoom-in');
+  assert.equal(await used(), 'plan');
+  assert.equal(await moves('d'), 'plan');
+  await page.click('#split-zoom-in');
+  assert.equal(await moves('d'), '3d', "the 3D pane's own buttons");
+
+  // a selection made in 3D: the arrows nudge it and no camera moves; W A S D still move the pane
+  const at = (await point3d(page, 'item'))!;
+  await page.mouse.click(at.x, at.y);
+  assert.equal((await selected(page))?.path, at.path);
+  const before = await yaml(page), stood = await cameras();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction((was) => (window as any).studio.ed.doc.toString() !== was, before);
+  await built(page);
+  assert.equal(await cameras(), stood, 'a nudge moves no camera');
+  assert.equal(await moves('d'), '3d');
+  await page.keyboard.press('ControlOrMeta+z');
+  await built(page);
+  assert.equal(await yaml(page), before, 'one undo takes the nudge back');
+  assert.equal((await selected(page))?.path, at.path);
+  await page.keyboard.press('Delete');
+  await page.waitForFunction((was) => (window as any).studio.ed.doc.toString() !== was, before);
+  await page.keyboard.press('ControlOrMeta+z');
+  await built(page);
+  await page.evaluate(() => (window as any).studio.ed.select(null));
+
+  // the keyboard alone: Tab into a pane chooses it
+  await page.locator('#viewport > canvas').focus();
+  assert.equal(await used(), 'plan');
+  await page.focus('#split-divider');
+  assert.equal(await used(), 'plan', 'the divider is neither');
+  await page.keyboard.press('Tab');
+  assert.ok(await page.evaluate(() => document.activeElement === (window as any).studio.split.view.renderer.domElement), 'Tab reaches the 3D pane');
+  assert.equal(await moves('w'), '3d');
+  await shot(page, 'split-keys-3d-focus');
+
+  // the whole plot: no wall is lowered in the pane either (#845)
+  assert.ok((await pane(page)).lowered > 0, 'on the floor they are');
+  await page.evaluate(() => (window as any).studio.setSite());
+  await built(page);
+  await settled(page);
+  assert.equal((await pane(page)).lowered, 0);
+  await shot(page, 'split-site-whole');
+  await page.evaluate(() => (window as any).studio.setFloor(0));
+
+  // closed: the keys are the plan's again, also the next time
+  await page.click('#split-view');
+  assert.equal(await used(), null);
+  const plan = await planCamera(page);
+  await page.keyboard.down('w');
+  await page.waitForFunction((z) => (window as any).studio.vp.ortho.position.z !== z, plan[2]!);
+  await page.keyboard.up('w');
+  await page.click('#split-view');
+  await page.waitForFunction(() => (window as any).studio.split.view?.frames > 0);
+  assert.equal(await used(), 'plan');
 }
 
 try {
@@ -560,6 +657,7 @@ try {
   assert.equal(await share(), kept, 'the divider is remembered');
 
   await walls(page);
+  await keys(page);
 
   assert.deepEqual(errors, []);
   console.log('split: ok');

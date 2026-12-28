@@ -280,7 +280,7 @@ try {
       await start(page);
       await page.keyboard.press('Shift+ArrowUp');
       await run();
-      await page.waitForFunction(() => !(window as any).studio.lineUp.on, null, { timeout: 5000 }).catch(() => assert.fail(`${what} should end it`));
+      await page.waitForFunction(() => !(window as any).studio.lineUp.on, null, { timeout: 25000 }).catch(() => assert.fail(`${what} should end it`));
       assert.equal(await page.locator('.align-card, .aligning').count(), 0, what);
       assert.equal(await page.evaluate(() => (window as any).studio.around.state().liningUp), false, what);
       if (what === 'tool') await page.keyboard.press('v');

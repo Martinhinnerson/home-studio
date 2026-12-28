@@ -35,8 +35,9 @@ export function borrowView(host: ViewsHost) {
 
   /** What a view with this floor and cutaway shows; what it does not say stays as it was before the film. */
   function levelOf(v: Level) {
+    // at the whole plot the walls are whole anyway: the choice for the floors stays (#845)
+    if (v.floor === 'all' || v.floor === 'outdoor') return { floor: vp.floor, site: true, whole: before.whole };
     const whole = v.cutaway === undefined ? before.whole : !v.cutaway;
-    if (v.floor === 'all' || v.floor === 'outdoor') return { floor: vp.floor, site: true, whole };
     const i = vp.floors.findIndex((f) => f.id === v.floor);
     return i >= 0 ? { floor: i, site: false, whole } : { floor: before.floor, site: before.site, whole };
   }

@@ -103,7 +103,7 @@ try {
   assert.equal(await tool(page), 'select');
   await palette(page, 'turn 90');
   assert.equal(await row(page, 'turn').getAttribute('aria-disabled'), 'true');
-  assert.match(await row(page, 'turn').innerText(), /Select one piece of furniture first/);
+  assert.match(await row(page, 'turn').innerText(), /Select one piece of furniture or one garden shape first/);
   await page.keyboard.press('Escape');
   assert.equal(await sofa(page), 1);
   await palette(page);
@@ -165,9 +165,9 @@ try {
   // shortcut id → command id; the rest of the sheet are gestures and keys that mean nothing from a list
   const SAME: Record<string, string> = { furniture: 'tool:furniture', whole: 'whole', surroundings: 'surroundings', fit: 'fit', 'fit-selection': 'frame', 'fit-house': 'fit-house',
     'look:back': 'look-back', 'look:forward': 'look-forward', 'zoom-in': 'zoom-in', 'sel:type': 'sel:type', 'sel:hide': 'hide', 'sel:lock': 'lock', 'sel:restore': 'restore',
-    delete: 'delete', turn: 'turn', 'flip-door': 'flip-hinge', copy: 'copy', duplicate: 'duplicate', open: 'open', save: 'menu-save', undo: 'undo', help: 'help', site: 'site', xray: 'xray' };
+    delete: 'delete', turn: 'turn', 'point:remove': 'remove-point', 'flip-door': 'flip-hinge', copy: 'copy', duplicate: 'duplicate', open: 'open', save: 'menu-save', undo: 'undo', help: 'help', site: 'site', xray: 'xray' };
   Object.assign(SAME, { 'view-back': 'camera-back', 'view-forward': 'camera-forward', 'zoom-out': 'zoom-out', 'sel:room': 'sel:room', 'sel:isolate': 'isolate' });
-  const NOT_COMMANDS = /^(draw:|bar:|cam:|canvas:|diff:|sel:(add|surface|box|next)$|floor$|nudge$|clearance$|deselect$|find$|task$)/;
+  const NOT_COMMANDS = /^(draw:|bar:|cam:|canvas:|diff:|point:edit$|sel:(add|surface|box|next)$|floor$|nudge$|clearance$|deselect$|find$|task$)/;
   for (const s of SHORTCUTS.filter((x) => x.label)) {
     const id = /^(tool|view):/.test(s.id) ? s.id : SAME[s.id];
     if (!id) { assert.match(s.id, NOT_COMMANDS, `no command for the shortcut ${s.id}`); continue; }

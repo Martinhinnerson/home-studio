@@ -1,0 +1,32 @@
+house: Two floors
+floors:
+  - id: basement
+    name: Basement
+    z: -2.6
+    height: 2.4
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true}
+      - {from: [8, 0], to: [8, 6], outer: true}
+      - {from: [8, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms: [{key: store, name: Store, rects: [[0, 0, 8, 6]], floor: concrete}]
+  - id: main
+    name: Main floor
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true, openings: [{type: door, offset: 3, width: 0.9}]}
+      - {from: [8, 0], to: [8, 6], outer: true}
+      - {from: [8, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms: [{key: living, name: Living room, rects: [[0, 0, 8, 6]], floor: wood_floor}]
+  - id: roof
+    kind: roof
+    roofs: [{name: Main, type: gable, pitch: 27}]
+site:
+  grade: -1.4
+  plot: [-12, -14, 20, 16]
+  features:
+    - {type: lawn, name: Lawn, points: [[-12, -14], [20, -14], [20, 16], [-12, 16]]}
+    # a deck at the main floor's level, a railing on its two short sides and steps down on the east
+    - {type: deck, name: Deck, points: [[1, -4.2], [7, -4.2], [7, -0.2], [1, -0.2]], level: main, z: -0.02, railing: {style: panel, height: 0.9, sides: [e, w]}, steps: {side: e, width: 1.2, offset: 1}}

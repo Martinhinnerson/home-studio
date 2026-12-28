@@ -5,6 +5,7 @@
 // Ranking and the pinned and recent lists: command-search.ts. Where each one lives (the words at a row's right):
 // command-places.ts. Rows for what is inside a panel or a pop-up: command-panels.ts. A command that needs another
 // level or view gives `needs` and is taken there (command-go.ts); `reason` is for what the person must do first.
+import { pointEdit } from './point-edit.ts';
 import { REPLACE_WHAT } from './replace-item.ts';
 import { manyBuildings } from './building-floors.ts';
 import { buildingName } from './building-view.ts';
@@ -52,6 +53,9 @@ export interface CommandDeps {
   /** something is being drawn or dragged */
   busy: () => boolean;
   fit: () => void;
+  fitHouse: () => void;
+  /** as the + and - keys */
+  zoomBy: (factor: number) => void;
   clipboard: (key: 'c' | 'v') => unknown;
   canPaste: () => boolean;
   showMissing: () => void;
@@ -182,6 +186,8 @@ export const WORDS: Record<string, string> = {
   'select-wall': 'select wall|markera vägg',
   'door-opens': 'sliding door|sliding doors|slide|pocket door|double door|hinged door|skjutdörr|skjutdörrar|skjutbar dörr|pardörr|gångjärn',
   turn: 'turn rotate 90|vrid rotera',
+  'add-point': 'add point|add corner|new corner|lägg till punkt|lägg till hörn|nytt hörn',
+  'remove-point': 'remove point|delete corner|remove corner|ta bort punkt|ta bort hörn',
   'turn-back': 'turn rotate back -90|vrid tillbaka rotera',
   replace: 'replace|swap|exchange furniture|change type|byt ut|ersätt|byt möbel',
   duplicate: 'duplicate|clone|duplicera',
@@ -298,7 +304,8 @@ const SELECTION: [string, string][] = [
   ['isolate-room', msg('Select a room first')], ['rename', msg('Select a room first')], ['split-room', msg('Select a room first')], ['merge-room', msg('Select a room first')],
   ['offset', msg('Select a wall first')], ['extend', msg('Select a wall first')], ['trim', msg('Select a wall first')], ['split-joints', msg('Select a wall first')],
   ['flip-hinge', msg('Select a door first')], ['flip-swing', msg('Select a door first')], ['select-wall', msg('Select a door or window first')],
-  ['turn', msg('Select one piece of furniture first')], ['turn-back', msg('Select one piece of furniture first')],
+  ['turn', msg('Select one piece of furniture or one garden shape first')], ['turn-back', msg('Select one piece of furniture or one garden shape first')],
+  ['remove-point', msg('Click a point of a garden shape first')],
   ['replace', REPLACE_WHAT],
   ['duplicate', msg('Select something that can be copied')], ['delete', msg('Select something first')], ['hide', msg('Select something first')], ['isolate', msg('Select something first')],
   ['lock', msg('Select something unlocked first')], ['unlock', msg('Select something locked first')], ['frame', msg('Select something first')], ['properties', msg('Select something first')],
@@ -374,8 +381,8 @@ export function commandList(deps: CommandDeps): Command[] {
   for (const a of floorActions(ed)) add(a.id, t('Floor'), a.label, a.run, { reason: noHouse || (vp.site || vp.roof ? t('Go to a floor first') : a.reason) });   // #754
   for (const a of floorAlignCommands(ed)) add(a.id, t('Floor'), a.name, a.run, { words: WORDS['align-floor'], reason: noHouse || (vp.site || vp.roof ? t('Go to a floor first') : a.reason) });   // #774
   add('fit', t('View'), vp.site ? t('Fit the whole plot') : t('Fit the floor'), deps.fit, { key: key('fit'), reason: noHouse });
-  add('fit-house', t('View'), t('Fit the whole house'), () => vp.frame(vp.modelBox()), { key: key('fit-house'), reason: noHouse });
-  for (const [id, sel] of [['zoom-in', '#zoom-in'], ['zoom-out', '#zoom-out']] as const) add(id, t('View'), name(one(sel)!), () => one(sel)!.click(), { reason: noHouse, key: key(id) });
+  add('fit-house', t('View'), t('Fit the whole house'), deps.fitHouse, { key: key('fit-house'), reason: noHouse });
+  for (const [id, factor] of [['zoom-in', 1.25], ['zoom-out', 1 / 1.25]] as const) add(id, t('View'), name(one(`#${id}`)!), () => deps.zoomBy(factor), { reason: noHouse, key: key(id) });
   for (const [id, shortcut] of [['look-back', 'look:back'], ['look-forward', 'look:forward']] as const) {
     const b = one<HTMLButtonElement>(`#${id}`)!;
     add(id, t('View'), name(b), () => b.click(), { key: key(shortcut), reason: noHouse || (b.disabled ? t('Nothing looked at to go to') : '') });
@@ -498,6 +505,8 @@ export function commandList(deps: CommandDeps): Command[] {
     deps.context.commands(['properties'])[0]?.run();
     reveal(() => one('#panel-body .door-opens'), 'button[aria-pressed="true"]');
   }, { reason: noHouse || (door ? '' : t('Select a door first')) });
+  // a point of the selected garden shape (#848): the panel's button; on the canvas a click on a +
+  add('add-point', t('Selection'), t('Add point'), () => pointEdit(ed)?.add(), { reason: noHouse || (pointEdit(ed)?.points() ? '' : t('Select a garden shape first')) });
   const bar = deps.selectionBar;
   const some = ed.selection ? (selecting ? '' : t('Switch to the Select tool first')) : t('Select something first');
   for (const item of bar.items()) {

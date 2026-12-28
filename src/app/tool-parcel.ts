@@ -14,7 +14,8 @@ import { bringInParcel } from './parcel-import.ts';
 import { parcelArea, sides } from './parcel-logic.ts';
 import { parcelView, type ParcelPick, type ParcelState } from './parcel-view.ts';
 import { dist, r3, snapGrid, type P } from './snap.ts';
-import { onAxis, Tool } from './tool-base.ts';
+import { Tool } from './tool-base.ts';
+import { neighboursOf } from './straight.ts';
 import { FloatInput } from './tool-input.ts';
 import { parseDraft } from './tool-logic.ts';
 
@@ -41,8 +42,8 @@ export class ParcelTool extends Tool {
   private get parcel() { return this.house?.site.parcel; }
 
   get hint(): string {
-    if (this.parcel) return t('Drag a corner to move it. Tap a corner or a side to change it. Alt-click a side adds a corner, Alt-click a corner removes it. Shift: along an axis, Alt: no snapping.');
-    return t('Click corner by corner, or type a length and direction (12.5 < 90) and Enter. Click the first corner or press Finish to close. Backspace takes back a corner. Shift: along an axis, Alt: no snapping.');
+    if (this.parcel) return t('Drag a corner to move it. Tap a corner or a side to change it. Alt-click a side adds a corner, Alt-click a corner removes it. Shift: straight lines, Alt: no snapping.');
+    return t('Click corner by corner, or type a length and direction (12.5 < 90) and Enter. Click the first corner or press Finish to close. Backspace takes back a corner. Shift: straight lines, Alt: no snapping.');
   }
   get guidance() {
     if (this.parcel || !this.house) return null;
@@ -193,6 +194,12 @@ export class ParcelTool extends Tool {
     return best ? [best[0], best[1]] : snapGrid(raw, this.ed.gridStep);
   }
 
+  /** The next corner: with Shift straight from the last one, and square with the first where both can be (#849). */
+  private next(ev: PointerEvent): P | null {
+    const d = this.draft, n = d.length;
+    return this.straight(this.point(ev), ev, { a: d[n - 1] ?? null, b: n > 2 ? d[0]! : null, beyondA: d[n - 2], beyondB: d[1] }, true);
+  }
+
   private closes(ev: PointerEvent): boolean {
     return this.draft.length >= 3 && this.view.near(ev, this.draft[0]!, ev.pointerType === 'touch' ? 22 : 10);
   }
@@ -254,9 +261,8 @@ export class ParcelTool extends Tool {
   drag(ev: PointerEvent): void {
     const g = this.grab, from = g && this.parcel?.outline[g.corner];
     if (!g || !from) return;
-    let p = this.point(ev, g.corner);
+    const p = this.straight(this.point(ev, g.corner), ev, neighboursOf(this.parcel!.outline as P[], g.corner, true));
     if (!p) return;
-    if (ev.shiftKey) p = onAxis([from[0], from[1]], p);
     g.to = p;
     this.ov.track(ev);
     this.ed.live?.([{ op: 'parcel.corner.set', corner: g.corner, at: [p[0], p[1]] }]);
@@ -276,10 +282,7 @@ export class ParcelTool extends Tool {
     this.lastEv = ev;
     if (this.parcel) { this.vp.el.style.cursor = this.view.pick(ev) ? 'pointer' : ''; return; }
     this.ov.track(ev);
-    let p = this.point(ev);
-    const last = this.draft[this.draft.length - 1];
-    if (p && last && ev.shiftKey) p = onAxis(last, p);
-    this.cursor = p;
+    this.cursor = this.next(ev);
     this.closing = this.closes(ev);
     if (this.closing) this.cursor = this.draft[0]!;
     this.typing?.moveTo(ev);
@@ -300,9 +303,7 @@ export class ParcelTool extends Tool {
       return this.choose(pick);
     }
     if (this.closes(ev)) return this.finish();
-    let p = this.point(ev);
-    const last = this.draft[this.draft.length - 1];
-    if (p && last && ev.shiftKey) p = onAxis(last, p);
+    const p = this.next(ev);
     if (p) this.add(p);
   }
 

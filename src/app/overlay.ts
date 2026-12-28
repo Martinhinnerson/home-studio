@@ -288,6 +288,19 @@ export function wallPoly(from: [number, number], to: [number, number], t: number
   return [P(a, -1), P(b, -1), P(b, 1), P(a, 1)];
 }
 
+/** A white + on a marker of this size, turned to the camera in the plan and in 3D alike. Made after its marker, at the
+ *  same place, so that it is drawn over it. */
+export function plusOn(p: [number, number, number], size: number): THREE.Group {
+  const g = new THREE.Group(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+  for (const [w, d] of [[1.3, 0.3], [0.3, 1.3]] as const) {
+    const bar = new THREE.Mesh(new THREE.PlaneGeometry(size * w, size * d), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true, side: THREE.DoubleSide }));
+    bar.position.set(p[0], p[1], p[2]);
+    bar.onBeforeRender = (_r, _s, camera) => { bar.matrixWorld.compose(at.setFromMatrixPosition(bar.matrixWorld), camera.getWorldQuaternion(turn), one); };
+    g.add(bar);
+  }
+  return g;
+}
+
 export function marker(p: [number, number, number], color = DRAW, size = 0.09): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.SphereGeometry(size, 12, 8), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true }));
   m.position.set(p[0], p[1], p[2]);

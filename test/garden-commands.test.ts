@@ -183,3 +183,121 @@ describe('feature.push', () => {
     fails([{ op: 'feature.add', type: 'fence', name: 'F', points: [[0, 0], [5, 0]] }, { op: 'feature.push', feature: 'F', edge: 'n', by: 1 }], /line's edge is its number/);
   });
 });
+
+// #850: a feature turned about its middle, with what belongs to it
+describe('feature.rotate', () => {
+  const deck = { op: 'feature.add', type: 'deck', name: 'Deck', points: [[0, -4], [4, -4], [4, -1], [0, -1]], height: 0.4 };
+  const points = (r: any, i = 0) => raw(r).site.features[i].points;
+  test('about its middle; a quarter turn is exact and four come back', () => {
+    const r = stage([deck, { op: 'feature.rotate', feature: 'Deck', by: 90 }]);
+    expect(points(r)).toEqual([[3.5, -4.5], [3.5, -0.5], [0.5, -0.5], [0.5, -4.5]]);
+    expect(r.changes[1]).toMatchObject({ op: 'feature.rotate', id: 'site:deck:deck', by: 90, about: [2, -2.5], area: 12 });
+    const four = stage([deck, ...[1, 2, 3, 4].map(() => ({ op: 'feature.rotate', feature: 'Deck', by: 90 }))]);
+    expect(points(four)).toEqual(deck.points);
+  });
+  test('any angle, there and back, to the millimetre', () => {
+    const r = stage([deck, { op: 'feature.rotate', feature: 'Deck', by: 30 }]);
+    expect(points(r)[0]).toEqual([1.018, -4.799]);
+    const back = stage([deck, { op: 'feature.rotate', feature: 'Deck', by: 30 }, { op: 'feature.rotate', feature: 'Deck', by: -30 }]);
+    points(back).forEach((p: number[], i: number) => p.forEach((v, k) => expect(Math.abs(v - deck.points[i]![k]!)).toBeLessThanOrEqual(0.0021)));
+  });
+  test('about a point given; a line about its middle by length, its gates where they were along it', () => {
+    expect(points(stage([deck, { op: 'feature.rotate', feature: 'Deck', by: -90, about: [0, 0] }]))[0]).toEqual([-4, 0]);
+    const fence = { op: 'feature.add', type: 'fence', name: 'Fence', points: [[0, 10], [6, 10]], as: 'f' };
+    const r = stage([fence, { op: 'gate.add', feature: '@f', at: 2 }, { op: 'feature.rotate', feature: '@f', by: 90 }]);
+    expect(points(r)).toEqual([[3, 7], [3, 13]]);
+    expect(raw(r).site.features[0].gates).toEqual([{ at: 2 }]);
+  });
+  test('steps, railing sides and gaps keep to their edges', () => {
+    const full = { ...deck, steps: { side: 's', width: 1 }, railing: { style: 'board', sides: ['e', 'w'], gaps: [{ side: 'e', width: 1 }] } };
+    const f = raw(stage([full, { op: 'feature.rotate', feature: 'Deck', by: 90 }])).site.features[0];
+    expect(f.steps).toEqual({ side: 'e', width: 1 });
+    expect(f.railing).toEqual({ style: 'board', sides: ['n', 's'], gaps: [{ side: 'n', width: 1 }] });
+    // a small turn renames nothing
+    const g = raw(stage([full, { op: 'feature.rotate', feature: 'Deck', by: 15 }])).site.features[0];
+    expect(g.steps).toEqual({ side: 's', width: 1 });
+    expect(g.railing.sides).toEqual(['e', 'w']);
+    expect(raw(stage([{ ...deck, steps: 'w' }, { op: 'feature.rotate', feature: 'Deck', by: 180 }])).site.features[0].steps).toBe('e');
+  });
+  test('the railings standing on a deck turn with it, others do not', () => {
+    const rail = (name: string, more: object) => ({ op: 'feature.add', type: 'railing', name, points: [[4, -4], [4, -1]], ...more });
+    const r = stage([deck, rail('On it', { on: 'site:deck:deck' }), rail('Beside it', {}), { op: 'feature.rotate', feature: 'Deck', by: 90 }]);
+    expect(points(r, 1)).toEqual([[3.5, -0.5], [0.5, -0.5]]);
+    expect(points(r, 2)).toEqual([[4, -4], [4, -1]]);
+    expect((r.changes[3] as any).railings).toEqual([raw(r).site.features[1].id ?? 'site:railing:on-it']);
+  });
+  test('a confirmed position stays, unless it is unlocked', () => {
+    const c = { op: 'feature.rotate', feature: 'Deck', by: 15 }, d = stage([deck]).document;
+    d.set(['site', 'features', 0, 'confirmed'], ['position']);
+    fails([c], /Feature site:deck:deck position is confirmed/, d.toString());
+    expect(points(stage([c, { op: 'unlock', quantities: ['site:deck:deck:position'] }], d.toString()))).not.toEqual(deck.points);
+  });
+  test('refusals say why', () => {
+    fails([deck, { op: 'feature.rotate', feature: 'Deck', by: 0 }], /by is how far/);
+    fails([deck, { op: 'feature.rotate', feature: 'Deck', by: 360 }], /by is how far/);
+    fails([deck, { op: 'feature.rotate', feature: 'Deck', by: 10, about: 'x' }], /about is a point/);
+    fails([{ ...deck, steps: 'e' }, { op: 'feature.rotate', feature: 'Deck', by: 45 }], /its steps cannot stay on the same edge/);
+    fails([{ ...deck, railing: { sides: ['s'] } }, { op: 'feature.rotate', feature: 'Deck', by: 45 }], /its railing cannot stay/);
+  });
+});
+
+// the railings standing on a deck go along when it moves or changes shape
+describe('railings on a deck follow it', () => {
+  const deck = { op: 'feature.add', type: 'deck', id: 'deck', points: [[0, -4], [4, -4], [4, -1], [0, -1]], height: 0.4 };
+  const rail = (id: string, points: number[][], more: object = { on: 'deck' }) => ({ op: 'feature.add', type: 'railing', id, points, ...more });
+  // along the south and east sides, one across the middle, and one that is not on the deck
+  const base = stage([deck, rail('edge', [[0, -4], [4, -4], [4, -2]]), rail('inner', [[1, -3], [3, -3]]), rail('beside', [[4, -4], [4, -1]], {})]).document.toString();
+  const pts = (cmds: unknown[], text = base) => Object.fromEntries(raw(stage(cmds, text)).site.features.map((f: any) => [f.id, f.points]));
+  const was = pts([{ op: 'feature.set', feature: 'deck', height: 0.5 }]);
+  const set = (points: number[][], more = {}) => ({ op: 'feature.set', feature: 'deck', points, ...more });
+
+  test('moved whole: every railing on it, by the same, and the report names them', () => {
+    const cmd = set([[1, -4.5], [5, -4.5], [5, -1.5], [1, -1.5]]), now = pts([cmd]);
+    expect(now.edge).toEqual([[1, -4.5], [5, -4.5], [5, -2.5]]);
+    expect(now.inner).toEqual([[2, -3.5], [4, -3.5]]);
+    expect(now.beside).toEqual(was.beside);
+    expect((stage([cmd], base).changes[0] as any).railings).toEqual(['edge', 'inner']);
+  });
+  test('an edge pushed: what stands on it or on its corners', () => {
+    const south = pts([{ op: 'feature.push', feature: 'deck', edge: 's', by: 1 }]);
+    expect(south.edge).toEqual([[0, -5], [4, -5], [4, -2]]);      // the point on the east side still stands on it
+    expect(south.inner).toEqual(was.inner);
+    expect(pts([{ op: 'feature.push', feature: 'deck', edge: 'e', by: 0.5 }]).edge).toEqual([[0, -4], [4.5, -4], [4.5, -2]]);
+  });
+  test('a side made shorter than the railing on it takes its points along, in their order', () => {
+    expect(pts([{ op: 'feature.push', feature: 'deck', edge: 'n', by: -2 }]).edge).toEqual([[0, -4], [4, -4], [4, -3.333]]);
+  });
+  test('one corner dragged: the railing\'s corner, and a point along the side that turned', () => {
+    const now = pts([set([[0, -4], [5, -4], [4, -1], [0, -1]])]);
+    expect(now.edge).toEqual([[0, -4], [5, -4], [4.333, -2]]);
+    expect(now.inner).toEqual(was.inner);
+  });
+  test('within 2 cm counts as on it, and keeps its distance; further in stays', () => {
+    const near = stage([rail('near', [[0.015, -3.99], [4, -3.985]]), rail('far', [[0.1, -3.9], [3.9, -3.9]])], base).document.toString();
+    const now = pts([{ op: 'feature.push', feature: 'deck', edge: 's', by: 1 }], near);
+    expect(now.near).toEqual([[0.015, -4.99], [4, -4.985]]);
+    expect(now.far).toEqual([[0.1, -3.9], [3.9, -3.9]]);
+  });
+  test('another outline, the same one given from another corner, or railings: false: they stay', () => {
+    for (const c of [set([[0, -6], [5, -6], [6, -3], [4, -1], [0, -1]]), set([[4, -4], [4, -1], [0, -1], [0, -4]]), set([[0, -4], [0, -1], [4, -1], [4, -4]]), set([[1, -4], [5, -4], [5, -1], [1, -1]], { railings: false })]) {
+      const now = pts([c]);
+      expect([now.edge, now.inner]).toEqual([was.edge, was.inner]);
+    }
+    fails([set([[1, -4], [5, -4], [5, -1], [1, -1]], { railings: 'no' })], /railings is true/, base);
+  });
+  test('moved together in one selection they move once; a fixed one stays', () => {
+    for (const refs of [['deck'], ['deck', 'edge'], ['edge', 'inner', 'deck']]) {
+      const now = pts([{ op: 'group.move', refs, by: [1, 0] }]);
+      expect(now.edge).toEqual([[1, -4], [5, -4], [5, -2]]);
+      expect(now.inner).toEqual([[2, -3], [4, -3]]);
+      expect(now.beside).toEqual(was.beside);
+    }
+    expect(pts([{ op: 'group.move', refs: ['deck'], by: [1, 0], fixed: ['inner'] }]).inner).toEqual(was.inner);
+  });
+  test('a confirmed railing refuses the move, by name', () => {
+    const d = HouseDocument.parse(base);
+    d.set(['site', 'features', 1, 'confirmed'], ['position']);
+    for (const c of [set([[1, -4], [5, -4], [5, -1], [1, -1]]), { op: 'feature.push', feature: 'deck', edge: 's', by: 1 }, { op: 'group.move', refs: ['deck'], by: [1, 0] }]) fails([c], /edge position is confirmed/, d.toString());
+    expect(pts([{ op: 'feature.push', feature: 'deck', edge: 'w', by: 1 }, { op: 'unlock', quantities: ['edge:position'] }], d.toString()).edge[0]).toEqual([-1, -4]);
+  });
+});

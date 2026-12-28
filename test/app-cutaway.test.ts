@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import * as THREE from 'three';
-import { Cutaway, inLowered, loweredTop, lowerWalls, outsides, wallBox, type CutWall } from '../src/app/cutaway.ts';
+import { Cutaway, inLowered, loweredTop, lowerWalls, outsides, wallBox, wallsNow, type CutWall } from '../src/app/cutaway.ts';
 
 // a 10 × 6 house: four outer walls and one inner wall across the middle (x = 5)
 const wall = (rect: CutWall['rect'], outer: boolean, horiz: boolean): CutWall => ({ rect, horiz, outer });
@@ -106,4 +106,13 @@ test('Cutaway eases walls down and up, and shrinks doors with them', () => {
   frame([5, 10, 10], false);                           // switched off (cut walls): all whole at once
   while (frame([5, 10, 10], false) && n++ < 300);
   expect(c.boxes).toEqual([]);
+});
+
+test('under the roof the walls are always whole; whole or half is a choice for a floor (#845)', () => {
+  for (const wholeWalls of [true, false]) for (const autoHalfWalls of [true, false]) {
+    const floor = { mode: 'floor', site: false, roof: false, wholeWalls, autoHalfWalls };
+    expect(wallsNow(floor)).toEqual({ whole: wholeWalls, lower: wholeWalls && autoHalfWalls });
+    expect(wallsNow({ ...floor, mode: 'plan' }).lower).toBe(false);
+    for (const at of [{ site: true }, { roof: true }]) expect(wallsNow({ ...floor, ...at })).toEqual({ whole: true, lower: false });
+  }
 });

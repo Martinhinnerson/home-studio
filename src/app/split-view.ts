@@ -1,7 +1,7 @@
 // "Side by side" (#220): the plan in one pane, 3D in another; one house, one selection, one undo history.
 // The plan pane is the editor's own viewport with every tool; the 3D pane (split-companion.ts) has a camera of its
 // own and only looks and selects; its walls are whole unless cut was asked for (#780). Not offered on a phone: a window that narrows collapses to the plan until it
-// widens again. Closed, it holds nothing and changes nothing.
+// widens again. The camera keys move the pane used last (#851), which has a thin line round it. Closed, it holds nothing and changes nothing.
 
 import * as THREE from 'three';
 import type { Editor } from './editor.ts';
@@ -9,7 +9,7 @@ import { t } from './i18n.ts';
 import { icon } from './icons.ts';
 import { inBrackets } from './shortcuts.ts';
 import { Companion } from './split-companion.ts';
-import { clampShare, DEFAULT_SHARE, keyShare, MAX_SHARE, MIN_SHARE, pointerShare, WIDE } from './split-logic.ts';
+import { clampShare, DEFAULT_SHARE, keyShare, MAX_SHARE, MIN_SHARE, paneUsed, pointerShare, WIDE, type Pane } from './split-logic.ts';
 
 export interface SplitHost {
   ed: Editor;
@@ -48,6 +48,7 @@ export class SplitView {
   private pane: HTMLElement | null = null;
   private wallsButton: HTMLButtonElement | null = null;
   private share = DEFAULT_SHARE;
+  private used: Pane = 'plan';
 
   constructor(private host: SplitHost) {
     try { this.share = clampShare(localStorage.getItem(KEY)); } catch { /* storage unavailable */ }
@@ -58,10 +59,21 @@ export class SplitView {
     vp.onRender = () => { after?.(); this.changed(); };
     ed.on(() => this.changed());
     this.wide.addEventListener('change', () => this.apply());
+    for (const type of ['pointerdown', 'wheel', 'focusin'] as const) host.work.addEventListener(type, (e) => {
+      if (this.view) this.use(paneUsed(e.target instanceof Element ? e.target : null, this.used));
+    }, { capture: true, passive: true });
     this.sync();
   }
 
   get active(): boolean { return !!this.view; }
+
+  /** The 3D pane while the camera keys are its; null: they are the editor's own view's. */
+  get keyed(): Companion | null { return this.used === '3d' ? this.view : null; }
+
+  private use(pane: Pane): void {
+    this.used = pane;
+    this.host.work.dataset.keys = pane;
+  }
 
   toggle(): void {
     if (this.wanted) return this.close();
@@ -226,6 +238,14 @@ export class SplitView {
 
     this.view = new Companion(ed, pane, this.host.tool, () => ed.toast(t('Choose the Select tool to pick things in the 3D view.')));
     this.walls();
+    // reached with Tab like the plan; the ring is for the keyboard, as there (canvas-keys.ts)
+    const canvas = this.view.renderer.domElement;
+    canvas.tabIndex = 0;
+    canvas.setAttribute('role', 'application');
+    canvas.setAttribute('aria-label', t('3D view. The camera keys move it.'));
+    canvas.addEventListener('pointerdown', () => { canvas.dataset.pointer = ''; });
+    canvas.addEventListener('blur', () => { delete canvas.dataset.pointer; });
+    this.use('plan');
   }
 
   private shut(): void {
@@ -235,6 +255,8 @@ export class SplitView {
     this.pane?.remove();
     this.divider = this.pane = this.wallsButton = null;
     this.host.work.classList.remove('split');
+    this.used = 'plan';
+    delete this.host.work.dataset.keys;
     this.host.work.style.gridTemplateColumns = '';
   }
 

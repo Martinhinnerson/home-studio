@@ -115,6 +115,16 @@ describe('what changed, as operations', () => {
     const ops = whole((d) => put(d, [f], { id: 'attic', name: 'Attic', z: 5.4, height: 2, walls: [{ id: 'a1', from: [0, 0], to: [4, 0] }], furniture: [{ id: 'chest', type: 'box', name: 'Chest', at: [1, 1], size: [1, 0.5, 0.5] }] }));
     expect(ops[0]!.op).toBe('floor.add');
   });
+  test('a deck moved with the railing on it, without it, and each its own way', () => {
+    const deck = changed(HOUSE, (d) => {
+      put(d, ['site', 'features'], { id: 'rail', type: 'railing', on: 'deck', points: [[10, -3], [13, -3]] });
+      put(d, ['site', 'features'], { id: 'deck', type: 'deck', height: 0.4, points: [[10, -3], [13, -3], [13, -1], [10, -1]] });
+    });
+    const at = (i: number, y: number) => (d: HouseDocument) => d.set(['site', 'features', i, 'points'], i === 1 ? [[10, y], [13, y]] : [[10, y], [13, y], [13, y + 2], [10, y + 2]]);
+    expect(whole((d) => { at(1, -4)(d); at(2, -4)(d); }, deck).at(-1)).toMatchObject({ op: 'feature.set', feature: 'deck' });
+    expect(whole(at(2, -4), deck)).toEqual([{ op: 'feature.set', feature: 'deck', points: [[10, -4], [13, -4], [13, -2], [10, -2]], railings: false }]);
+    whole((d) => { at(1, -3.5)(d); at(2, -4)(d); }, deck);
+  });
   test('a wall moved with all that follows it is one operation', () => {
     const ops = whole((d) => { applyWithConstraints(d, [{ op: 'wall.move', wall: 'w5', by: [-0.4, 0] }] as any); });
     expect(ops.filter((o) => o.op !== 'id.set')).toEqual([{ op: 'wall.move', wall: 'w5', by: [-0.4, 0] }]);
