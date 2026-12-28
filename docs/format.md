@@ -1179,7 +1179,7 @@ Another piece in the same place: `item.replace {id, type and/or model, size?, ma
 | `upper` *(viewer)* | `1`: a part above the cut, shown with the walls at full height; `2`: one that never fades. |
 | `shell` *(viewer)* | `true` or `1` marks part of the floor's outside. Use `false` or `0` to disable. With `upper`, it shows only from outside. |
 | `ceiling` *(viewer)* | `true`: a ceiling part. With `upper`, it is not shown with the walls at full height. |
-| `stretch` *(viewer)* | A door leaf's height as a factor (`0.9`), in the views with walls at full height or from outside. |
+| `stretch` *(viewer)* | A door leaf's height as a factor (`0.9`), in the views with walls at full height or from outside. A GLB made for another program has it in the leaf's scale already. |
 | `greens` *(viewer)* | A bush's `clump` in several greens: a list of material ids, the big ball's first, then the small ones' in turn. Replaces `material` and `alt`. |
 | `lamp` *(viewer)* | `lamp: light.x` links the item to that light (tap toggles it, the glow follows). Any other `lamp:` value is paint for the model's lamp-role parts: a material name or a colour, e.g. `lamp: porcelain`. |
 

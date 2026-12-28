@@ -123,7 +123,7 @@ export function createPhotoApi(o: PhotoApiOptions = {}) {
       if (refuse(req, srv)) return no(403, 'refused');
       const path = new URL(req.url).pathname.replace(/^\/api\/photo\/?/, '');
       if (req.method === 'GET') {
-        if (!path) return answer({ state: await state(), megabytes: downloadSize(), job: shown() });
+        if (!path) return answer({ state: await state(), megabytes: await downloadSize(), job: shown() });
         return png && job && path === `${job.id}.png` ? new Response(new Uint8Array(png), { headers: { ...headers, 'content-type': 'image/png' } }) : no(404, 'gone');
       }
       if (req.method !== 'POST') return no(405, 'bad');

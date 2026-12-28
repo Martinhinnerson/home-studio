@@ -7,8 +7,10 @@ import { runPhoto } from '../src/cli/photo.ts';
 import { loadHouse } from '../src/core/index.ts';
 import { Materials } from '../src/geom/materials.ts';
 import { Mesh } from '../src/geom/mesh.ts';
+import type { SceneNode } from '../src/geom/scene.ts';
 import { readPng } from '../src/io/png-read.ts';
 import { pieces, thin, trim, type TriMesh } from '../src/photo/foliage.ts';
+import { grow, Ground, inSight, outcrops, RINGS, rockAt, scatter, sward } from '../src/photo/grass.ts';
 import { tileNoise, writePng } from '../src/photo/image.ts';
 import { surface } from '../src/photo/patterns.ts';
 import { cut, gather, openWater, writeScene, type PhotoAssets } from '../src/photo/scene.ts';
@@ -23,7 +25,7 @@ const triangle = (x: number, size = 0.1): number[] => [x, 0, 0, x + size, 0, 0, 
 const leaves = (n: number): TriMesh => ({ pos: Float32Array.from(Array.from({ length: n }, (_, i) => triangle(i)).flat()), nrm: new Float32Array(n * 9).fill(1), uv: new Float32Array(n * 6), idx: Uint32Array.from({ length: n * 3 }, (_, i) => i) });
 const part = (leaf: boolean) => ({ ...leaves(2), leaf, color: png, normal: png }), tree = { parts: [part(true), part(false)] };
 const ground = { color: png, normal: png, mean: [0.2, 0.2, 0.1] };
-const assets: PhotoAssets = { trees: { pine: tree, spruce: tree, leafy: tree }, grounds: { grass: ground, earth: ground, rock: ground, gravel: ground } };
+const assets: PhotoAssets = { trees: { pine: tree, spruce: tree, leafy: tree }, grounds: { grass: ground, earth: ground, rock: ground, gravel: ground, wild: ground, bedrock: ground } };
 const json = (glb: Uint8Array) => { const n = new DataView(glb.buffer, glb.byteOffset).getUint32(12, true); return JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + n))); };
 const box = (key: string, r: number[], role: string, extra: object = {}) => { const mesh = new Mesh(); mesh.box(r[0]!, r[1]!, r[2]!, r[3]!, r[4]!, r[5]!, M.get(key)); return { name: key, mesh, extras: { role, ...extra } }; };
 
@@ -52,6 +54,63 @@ describe('the scene of a real house', async () => {
     const s = goodSun(c).towards;
     expect(s[0] * (c.position[0] - c.target[0]) + s[1] * (c.position[1] - c.target[1])).toBeGreaterThan(0);        // never against the light
   });
+});
+
+describe('grass that stands up (#829)', () => {
+  const eye = { position: [0, 0, 1.6] as [number, number, number], target: [0, 10, 1] as [number, number, number], fov: 38, aspect: 16 / 9 };
+  const field = (x0: number, y0: number, x1: number, y1: number, z = (_x: number, _y: number) => 0) => [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]].flatMap(([x, y]) => [x!, y!, z(x!, y!)]);
+  const lay = (g: Ground, t: number[], kind: number) => { for (let i = 0; i < t.length; i += 9) g.lay(t, i, kind); return g; };
+  const green: [number, number, number] = [0.1, 0.16, 0.04], places = (g: Ground) => grow(g, eye, [{ growth: 'lawn', color: green }]).flatMap((s) => s.at.map((m) => ({ x: m[12]!, y: -m[14]!, z: m[13]!, m })));
+
+  test('a blade has an area, colours that can be, and its foot in the ground', () => {
+    for (const growth of ['lawn', 'wild'] as const) {
+      const m = sward(growth, 0.5, 1, green, 1, 3);
+      expect(Math.max(...m.idx)).toBeLessThan(m.pos.length / 3); expect(m.paint.every((v) => v >= 0 && v <= 1)).toBe(true);
+      let tall = 0; for (let i = 1; i < m.pos.length; i += 3) tall = Math.max(tall, m.pos[i]!);
+      expect(Math.min(...m.pos.filter((_, i) => i % 3 === 1))).toBeLessThan(0); expect(tall).toBeLessThan(growth === 'lawn' ? 0.1 : 0.35);
+    }
+    expect(sward('lawn', 1, RINGS[1].wider, green, 1, 3).idx.length).toBeLessThan(sward('lawn', 1, 1, green, 1, 3).idx.length / 2);
+  });
+  test('it grows on the grass only: not on a path that lies on it, under a wall, or behind the camera', () => {
+    const g = lay(lay(new Ground(eye.position), field(-60, -60, 60, 60), 1), field(-1, -60, 1, 60, () => 0.04), 0);
+    const wall = field(4, 8, 6, 10, () => 0.3); for (let i = 0; i < wall.length; i += 9) g.cover(wall, i);
+    const at = places(g);
+    expect(at.length).toBeGreaterThan(300);
+    expect(at.some((p) => Math.abs(p.x) < 0.95)).toBe(false); expect(at.some((p) => p.x > 4.1 && p.x < 5.9 && p.y > 8.1 && p.y < 9.9)).toBe(false);
+    expect(at.some((p) => p.y < -10)).toBe(false); expect(at.some((p) => p.y > 40)).toBe(true);
+    const seen = inSight(eye); expect(seen(0, 30, 0)).toBe(true); expect(seen(0, -30, 0)).toBe(false);
+  });
+  test('it follows a slope and stands upright on it', () => {
+    const at = places(lay(new Ground(eye.position), field(-60, -60, 60, 60, (x, y) => 0.3 * x + 0.1 * y), 1));
+    const large = at.filter(({ m }) => m[1] || m[9]);       // the smallest squares lie level
+    expect(large.length).toBeGreaterThan(300);
+    for (const { x, y, z, m } of large.slice(0, 200)) { expect(z).toBeCloseTo(0.3 * x + 0.1 * y, 3); expect([m[4], m[6]]).toEqual([0, 0]); expect(m[1]).toBeCloseTo(0.3 * m[0]! - 0.1 * m[2]!, 2); }
+  });
+  test('rock comes out of steep wild ground, never out of level ground', () => {
+    const up = (s: number) => { const l = Math.hypot(s, 1); return Array.from({ length: 6 }, () => [-s / l, 0, 1 / l]).flat(); }, all = (s: number) => { const c = cut(field(0, 0, 60, 60, (x) => x * s), up(s), 1); return outcrops(c).pos.length / c.pos.length; };
+    expect(all(0)).toBe(0); expect(all(0.4)).toBeGreaterThan(all(0.15)); expect(all(0.4)).toBeLessThan(0.9); expect(rockAt(3, 4, 0)).toBe(-1);
+  });
+  test('leaves stand out all over a hedge', () => {
+    const at = scatter(field(-1, 5, 1, 7), Array.from({ length: 6 }, () => [0, 0, 1]).flat(), 0.1, eye, 40, 1);
+    expect(at.length).toBeGreaterThan(350); expect(at.length).toBeLessThan(450); expect(at.every((m) => m[5]! > 0.7 && m[14]! <= -5 && m[14]! >= -7)).toBe(true);
+  });
+  test('a picture of a real house has it, the same every time, and it is what the renderer reads', async () => {
+    const dir = 'examples/small-villa', { house } = loadHouse(readFileSync(`${dir}/house.yaml`, 'utf8'), { dir, lenient: true }), g = gather((await build(house, { readFile: modelReader(dir), lenient: true, modelOnly: true })).nodes);
+    const view = { ...findView(g, 16 / 9), aspect: 16 / 9 }, a = writeScene(g, assets, { eye: view }), b = writeScene(g, assets, { eye: view }), j = json(a.glb);
+    expect(a.triangles).toBeGreaterThan(writeScene(g, assets).triangles + 50_000); expect(Buffer.compare(Buffer.from(a.glb), Buffer.from(b.glb))).toBe(0);
+    for (const n of j.nodes) if (n.matrix) expect(n.matrix.every(Number.isFinite)).toBe(true);
+    for (const v of j.accessors) expect(v.count).toBeGreaterThan(0);
+  });
+});
+
+test('every door stands at its full height, not the height the cut-open view gives it', async () => {
+  const dir = 'examples/small-villa', { house } = loadHouse(readFileSync(`${dir}/house.yaml`, 'utf8'), { dir, lenient: true }), nodes = (await build(house, { readFile: modelReader(dir), lenient: true, modelOnly: true })).nodes;
+  const doors: { stretch: number; built: number; shown: number }[] = [], tall = (n: SceneNode) => { const g = gather([{ ...n, loc: [0, 0, 0], children: [] }]).pieces.flatMap((p) => p.pos.filter((_, i) => i % 3 === 2)); return Math.max(...g); };
+  const walk = (n: SceneNode) => { if (n.extras?.stretch && n.mesh) doors.push({ stretch: Number(n.extras.stretch), built: tall({ ...n, extras: { ...n.extras, stretch: 1 } }), shown: tall(n) }); (n.children ?? []).forEach(walk); };
+  nodes.forEach(walk);
+  expect(doors.some((d) => d.stretch > 1.2)).toBe(true);
+  for (const d of doors) expect(d.shown).toBeCloseTo(d.built * d.stretch, 4);
+  expect(Math.max(...doors.map((d) => d.shown))).toBeGreaterThan(1.9);
 });
 
 test('a triangle with a corner that is not a number is left out, the rest stays', () => {

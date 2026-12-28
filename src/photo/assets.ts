@@ -19,15 +19,19 @@ export const DENOISER = {
 
 const PH = 'https://dl.polyhaven.org/file/ph-assets/';
 
-/** Ground pictures, 1024 px. `metres`: how much ground one covers. */
+/** Ground pictures, 1024 px or `px`. `metres`: how much ground one covers. */
 export const GROUNDS = {
   grass: { at: 'leafy_grass', metres: 2.3, sha256: ['cfa40bc9d9417d1852db8753a8d5917f110c40101179f63543c382e39bc05e4a', '832328216adc0a7e1f70a31d5ee48c9ab7f2152d83816122736cf42ac4b2ebd6'] },
   earth: { at: 'forest_ground_04', metres: 3.1, sha256: ['50a4dda30875020c64385261aa7e00e2155b592302fa6794165f58fae73cbd2c', '9c3a0200e02ce40edffbbf9f5f623ef08ea9b1b7812b556182ec978f88887151'] },
   rock: { at: 'rock_face_03', metres: 4.7, sha256: ['ea48e0e47ad42c8bd312476178b1248ec66f0eb19156a26a1c222f2a40caaf2d', 'c6423169583f31715cf0636954bad524e806848a5f2861fcea6794275f726ff0'] },
   gravel: { at: 'gravel_floor_02', metres: 2, sha256: ['ac9874264762a9e8d337e684259d51dac41a012933f0d8013033fee7076383f3', '7db09804733f912bd120a1a3179bb867a01819ab9539a1c80eadfaff7e22509e'] },
+  /** grass left to itself, with straws and twigs (#829) */
+  wild: { at: 'forrest_ground_01', px: '2k', metres: 2, sha256: ['e4d557ff61a0b42712a58e8a2e91c6010738977d4e172b7af47abd7d406ae735', 'aa23fa930c6303490f842f7c016c19d838263e8e4538d42508a9332e3fd76b69'] },
+  /** bare granite that comes through where the ground is steep */
+  bedrock: { at: 'rock_04', px: '2k', metres: 2.6, sha256: ['c5956655dbc6dd7f72569ed318fdacd88b8efe1a7a9958d13e54a23397defef2', 'c2f299ad32c36f66a5ef1075d71f7143b5e2662fda1fb86a4dd964e5c1e252b2'] },
 } as const;
 export type GroundName = keyof typeof GROUNDS;
-export const groundUrls = (at: string): [string, string] => [`${PH}Textures/jpg/1k/${at}/${at}_diff_1k.jpg`, `${PH}Textures/jpg/1k/${at}/${at}_nor_gl_1k.jpg`];
+export const groundUrls = (at: string, px = '1k'): [string, string] => [`${PH}Textures/jpg/${px}/${at}/${at}_diff_${px}.jpg`, `${PH}Textures/jpg/${px}/${at}/${at}_nor_gl_${px}.jpg`];
 
 export const SKY = { url: `${PH}HDRIs/hdr/2k/kloofendal_48d_partly_cloudy_puresky_2k.hdr`, sha256: '5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198', bytes: 5_451_493 };
 

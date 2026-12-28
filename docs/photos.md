@@ -15,7 +15,7 @@ the panel closed. **Save the picture** puts it with your downloads. An alternati
 - **Size**: the shape of the 3D view, 1280 × 720, 1920 × 1080, 4K (3840 × 2160), square, portrait, or your own width and height.
   A picture that is narrower than the 3D view keeps the whole width of the view and shows more above and below.
 - **Quality**: Draft, Normal or High. On an M2, a small house at 1920 × 1080 takes about 10 seconds, half a minute and a minute and a half;
-  4K takes about four times as long (High: about six minutes). Draft is already clean; High keeps more fine detail in leaves and shadows.
+  4K takes about four times as long (High: about six minutes). Much wild grass and many trees can make it three times as long. Draft is already clean; High keeps more fine detail in leaves and shadows.
 
 The size and quality you last chose are remembered for each house, in this browser.
 
@@ -57,6 +57,9 @@ Nothing about the house leaves the computer: setup only downloads, and the pictu
 - The house, the ground's shape, and each tree's place, kind, height and width come from the house file.
 - The trees are look-alikes: one pine, one spruce and one leafy tree, turned and scaled. A birch is drawn as the leafy tree. A tree right
   in front of the camera is left out, and `treesLeftOut` says how many.
+- Grass stands up as real blades within 75 m of the camera: short on a lawn, tufts with dry straws where the ground's material is a
+  grass that is not a lawn (`pattern: grass`). On steep ground of that kind the picture also lets bare rock come through. That rock is made
+  up, as are the leaves on hedges and bushes; heather is drawn low and wide.
 - Outside the plot the picture makes up plain land with woods in the distance, or open water when the plot has more than 500 m² of it.
 - It is always a summer day with some clouds. Lamps are not lit.
 
@@ -66,6 +69,7 @@ The editor sends the house and its own models to its local server (`src/app/phot
 only, one picture at a time, stopped after 20 minutes, or up to an hour for a large and fine one. The work is done by a program of its own, `src/photo/job.ts`.
 
 `src/photo/scene.ts` turns the built model (`src/build.ts`) into a glTF scene, `patterns.ts` draws boards, tiles and bricks,
+`grass.ts` grows the grass,
 `shot.ts` places the camera and the sun, and `photo.blood` is the small Bloodshot program that renders it. `setup.ts` fetches
 the parts and thins the trees (`foliage.ts`) from millions of triangles to a fraction of them. `test/photo.test.ts` covers all but
 the rendering itself, which needs the Mac's graphics chip: after a change there, take a photo and look at it.

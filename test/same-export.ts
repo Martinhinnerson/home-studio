@@ -1,4 +1,5 @@
 // Compares two exports of one house without the time they were made. '' when they are the same, else where they differ.
+import { packGlb } from '../src/export/glb.ts';
 import type { ModelFormat } from '../src/export/model-file.ts';
 
 export function sameExport(kind: ModelFormat | 'dxf', a: Uint8Array, b: Uint8Array): string {
@@ -30,4 +31,11 @@ export function sameGlb(a: Uint8Array, b: Uint8Array, eps = 1e-6): string {
     return '';
   };
   return differ(shape(json(a)), shape(json(b)), 'glb');
+}
+
+/** A GLB for other programs with its doors as low as the card's house.glb has them (their `stretch` taken out of their scale). */
+export function lowDoors(glb: Uint8Array): Uint8Array {
+  const n = new DataView(glb.buffer, glb.byteOffset).getUint32(12, true), j = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + n)));
+  for (const d of j.nodes) if (d.extras?.stretch && d.scale) { d.scale[1] /= d.extras.stretch; if (d.scale.every((v: number) => Math.abs(v - 1) < 1e-9)) delete d.scale; }
+  return packGlb(new TextEncoder().encode(JSON.stringify(j)), glb.subarray(20 + n + 8));
 }

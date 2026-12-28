@@ -20,8 +20,8 @@ export interface Photo { png: Uint8Array; triangles: number; leftOut: number; ms
 
 async function assets(dir: string, kinds: Set<TreeName>): Promise<PhotoAssets & { sky: { sunTurn: number; beam: number[]; sunHeight: number } }> {
   const at = assetDir(dir), bytes = async (n: string) => new Uint8Array(await readFile(join(at, n)));
-  const { means, ...sky } = JSON.parse(await readFile(join(at, 'sky.json'), 'utf8')), names = Object.keys(GROUNDS) as GroundName[];
-  const grounds = Object.fromEntries(await Promise.all(names.map(async (n) => [n, { color: await bytes(`${n}.jpg`), normal: await bytes(`${n}-normal.jpg`), mean: means[n] }]))) as PhotoAssets['grounds'];
+  const { means = {}, ...sky } = JSON.parse(await readFile(join(at, 'sky.json'), 'utf8')), names = Object.keys(GROUNDS) as GroundName[];
+  const grounds = Object.fromEntries(await Promise.all(names.map(async (n) => [n, { color: await bytes(`${n}.jpg`), normal: await bytes(`${n}-normal.jpg`), mean: means[n] ?? JSON.parse(await readFile(join(at, `${n}.json`), 'utf8')).mean }]))) as PhotoAssets['grounds'];
   const trees = Object.fromEntries(await Promise.all(treesReady(dir).filter((k) => kinds.has(k)).map(async (k) => [k, unpackTree(await bytes(`${k}.tree`))])));
   return { grounds, trees, sky };
 }
@@ -29,7 +29,7 @@ async function assets(dir: string, kinds: Set<TreeName>): Promise<PhotoAssets & 
 export async function takePhoto(g: Gathered, shot: Shot, signal?: AbortSignal, dir = photoDir(), rendering?: () => void): Promise<Photo> {
   const why = unsupported(); if (why) throw new PhotoError(why);
   if (!await ready(dir)) throw new PhotoError('photos are not set up on this Mac yet: run `home-studio photo setup`');
-  const t0 = performance.now(), { camera, sun } = shot, a = await assets(dir, new Set<TreeName>([...g.trees.map((t) => t.kind), 'spruce', 'leafy'])), without = inTheWay(g, camera.position), { glb, triangles } = writeScene(g, a, { without });
+  const t0 = performance.now(), { camera, sun } = shot, a = await assets(dir, new Set<TreeName>([...g.trees.map((t) => t.kind), 'spruce', 'leafy'])), without = inTheWay(g, camera.position), { glb, triangles } = writeScene(g, a, { without, eye: { ...camera, aspect: shot.width / shot.height } });
   const work = await mkdtemp(join(tmpdir(), 'home-studio-photo-'));
   try {
     const up = (v: V3) => toGltf(v), s = up(sun.towards), dome = turnSky(readHdr(new Uint8Array(await readFile(join(assetDir(dir), 'dome.hdr')))), Math.atan2(s[0], s[2]) - a.sky.sunTurn);

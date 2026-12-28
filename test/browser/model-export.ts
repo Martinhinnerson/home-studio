@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { createAlt } from '../../src/cli/alt.ts';
 import { readGlb } from '../../src/io/glb-read.ts';
 import { buildSite } from '../../tools/site.ts';
-import { sameExport, sameGlb } from '../same-export.ts';
+import { lowDoors, sameExport, sameGlb } from '../same-export.ts';
 import { chromium, deadline, serveEditor, track, type Page } from './guard.ts';
 
 deadline(240000);
@@ -112,7 +112,7 @@ try {
     const file = await download(page);
     assert.match(file.name, new RegExp(`^.+\\.${kind}$`));
     const own = new Uint8Array(readFileSync(join(cli, `house.${kind}`)));
-    assert.equal(kind === 'glb' ? sameGlb(file.bytes, own) : sameExport(kind, file.bytes, own), '', kind);
+    assert.equal(kind === 'glb' ? sameGlb(lowDoors(file.bytes), own) : sameExport(kind, file.bytes, own), '', kind);
     if (kind === 'dxf') assert.ok(file.text.endsWith('EOF\n') && file.text.includes('AC1009'));
     if (kind === 'glb') assert.ok((await readGlb(file.bytes, { name: file.name })).nodes.length > 50 && file.text.includes('Glow light.hallway'));
     if (kind === 'ifc') assert.ok(file.text.startsWith('ISO-10303-21;') && file.text.trimEnd().endsWith('END-ISO-10303-21;') && file.text.includes('IFCWALL(') && !file.text.includes('HAEntityId'));

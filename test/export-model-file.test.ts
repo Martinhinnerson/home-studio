@@ -10,7 +10,7 @@ import { drawingDxf } from '../src/export/dxf.ts';
 import { globalId } from '../src/export/ifc.ts';
 import { houseModelFile } from '../src/export/model-file.ts';
 import { shareReader } from '../src/share/reader.ts';
-import { sameExport } from './same-export.ts';
+import { lowDoors, sameExport } from './same-export.ts';
 
 const root = join(import.meta.dir, '..'), dir = mkdtempSync(join(tmpdir(), 'hs-model-file-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -26,14 +26,22 @@ const reader = shareReader(async (p) => new Uint8Array(readFileSync(join(dir, p)
 /** The house as the editor hands it to its worker. */
 const edited = () => structuredClone(HouseDocument.parse(readFileSync(file, 'utf8')).house({ dir: '.' }));
 
-test('GLB and IFC are the command line’s, but for the time; its house.glb is the card’s, with the names', async () => {
+test('GLB and IFC are the command line’s, but for the time and the doors’ height; its house.glb is the card’s, with the names', async () => {
   await cli('build', file, '--out', join(dir, 'out'), '--ifc');
   for (const [kind, haNames] of [['glb', true], ['ifc', false]] as const) {
     const bytes = await houseModelFile(edited(), kind, { readFile: reader, haNames });
     expect(bytes.length).toBeGreaterThan(100_000);
-    expect(sameExport(kind, bytes, new Uint8Array(readFileSync(join(dir, 'out', `house.${kind}`))))).toBe('');
+    const written = new Uint8Array(readFileSync(join(dir, 'out', `house.${kind}`)));
+    expect(sameExport(kind, kind === 'glb' ? lowDoors(bytes) : bytes, written)).toBe('');
   }
 }, BUSY);
+
+test('a door in a GLB for other programs is as high as it is, not as low as the cut-open view has it', async () => {
+  const bytes = await houseModelFile(edited(), 'glb', { readFile: reader }), j = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true))));
+  const doors = j.nodes.filter((n: any) => n.extras?.role === 'door' && n.mesh !== undefined);
+  expect(doors.length).toBeGreaterThan(2);
+  for (const n of doors) expect(Math.max(...j.meshes[n.mesh].primitives.map((p: any) => j.accessors[p.attributes.POSITION].max[1])) * (n.scale?.[1] ?? 1)).toBeGreaterThan(1.9);
+});
 
 test('DXF of a floor and of the site is the command line’s', async () => {
   const house = edited();

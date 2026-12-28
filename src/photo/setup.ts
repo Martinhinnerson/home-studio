@@ -6,7 +6,7 @@ import { chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BLOODSHOT, DENOISER, GROUNDS, groundUrls, SKY, shapesUrl, treeTexture, treeUrl, TREES, type TreeName, type TreeSource } from './assets.ts';
+import { BLOODSHOT, DENOISER, GROUNDS, type GroundName, groundUrls, SKY, shapesUrl, treeTexture, treeUrl, TREES, type TreeName, type TreeSource } from './assets.ts';
 import { thin, trim, type TriMesh } from './foliage.ts';
 import { toLinear, toSrgb, writePng } from './image.ts';
 import { readHdr, splitSky, writeHdr } from './sky.ts';
@@ -32,12 +32,19 @@ export function unsupported(platform: string = process.platform, arch: string = 
   return platform === 'darwin' && arch === 'arm64' ? null : 'realistic photos need a Mac with Apple silicon; use `home-studio preview` here';
 }
 export const treesReady = (dir = photoDir()): TreeName[] => (Object.keys(TREES) as TreeName[]).filter((k) => existsSync(join(assetDir(dir), `${k}.tree`)));
+/** Ground pictures that are not there yet, with their mean colour beside them; a setup from before #829 has the first four in sky.json. */
+const groundsMissing = (dir: string): GroundName[] => (Object.keys(GROUNDS) as GroundName[]).filter((k) => !existsSync(join(assetDir(dir), `${k}.json`)) && !(!('px' in GROUNDS[k]) && existsSync(join(assetDir(dir), 'sky.json'))));
 export async function ready(dir = photoDir()): Promise<boolean> {
-  return existsSync(await rendererPath(dir)) && existsSync(denoiserPath(dir)) && existsSync(join(assetDir(dir), 'sky.json')) && treesReady(dir).length === Object.keys(TREES).length;
+  return existsSync(await rendererPath(dir)) && existsSync(denoiserPath(dir)) && existsSync(join(assetDir(dir), 'sky.json')) && !groundsMissing(dir).length && treesReady(dir).length === Object.keys(TREES).length;
 }
 
-/** What setup will fetch, in megabytes. */
-export const downloadSize = (): number => Math.round((BLOODSHOT.bytes + DENOISER.bytes + 90e6 + 11e6 + SKY.bytes + Object.values(TREES).reduce((n, t) => n + t.bytes + 6e6, 0)) / 1e6);
+/** What setup will fetch, in megabytes: what is not there yet. */
+export async function downloadSize(dir = photoDir()): Promise<number> {
+  const at = assetDir(dir), renderer = existsSync(await rendererPath(dir)), have = treesReady(dir);
+  const bytes = (renderer ? 0 : 90e6 + (existsSync(join(dir, `bloodshot-${BLOODSHOT.version}`)) ? 0 : BLOODSHOT.bytes)) + (existsSync(denoiserPath(dir)) ? 0 : DENOISER.bytes) + (existsSync(join(at, 'sky.json')) ? 0 : SKY.bytes)
+    + groundsMissing(dir).reduce((n, k) => n + ('px' in GROUNDS[k] ? 8e6 : 3e6), 0) + (Object.keys(TREES) as TreeName[]).reduce((n, k) => n + (have.includes(k) ? 0 : TREES[k].bytes + 6e6), 0);
+  return Math.max(1, Math.round(bytes / 1e6));
+}
 
 type Log = (s: string) => void;
 
@@ -131,20 +138,20 @@ async function fetchTree(t: TreeSource, signal?: AbortSignal): Promise<Tree> {
 async function prepareAssets(dir: string, log: Log, signal?: AbortSignal) {
   const to = assetDir(dir);
   await mkdir(to, { recursive: true });
+  const missing = groundsMissing(dir);
   // written beside its place and then moved, so a file that is there is whole
   const put = async (name: string, b: Uint8Array | string) => { const at = join(to, name); await writeFile(at + '.part', b); await rename(at + '.part', at); };
   if (!existsSync(join(to, 'sky.json'))) {
-    log('sky and ground');
-    const means: Record<string, number[]> = {};
-    for (const [name, g] of Object.entries(GROUNDS)) {
-      const [c, n] = await Promise.all(groundUrls(g.at).map(async (u, i) => checked(await fetchBytes(u, undefined, signal), g.sha256[i]!, `${g.at} picture`)));
-      const color = await lighter(c!, 1);
-      means[name] = color.mean;
-      await put(`${name}.jpg`, c!); await put(`${name}-normal.jpg`, n!);
-    }
+    log('sky');
     const s = splitSky(readHdr(checked(await fetchBytes(SKY.url, undefined, signal), SKY.sha256, 'the sky')));
     await put('dome.hdr', writeHdr(s.dome));
-    await put('sky.json', JSON.stringify({ sunTurn: s.sunTurn, beam: s.beam, sunHeight: s.sunHeight, means }));
+    await put('sky.json', JSON.stringify({ sunTurn: s.sunTurn, beam: s.beam, sunHeight: s.sunHeight }));
+  }
+  if (missing.length) log('ground');
+  for (const name of missing) {
+    const g = GROUNDS[name], [c, n] = await Promise.all(groundUrls(g.at, 'px' in g ? g.px : undefined).map(async (u, i) => checked(await fetchBytes(u, undefined, signal), g.sha256[i]!, `${g.at} picture`)));
+    await put(`${name}.jpg`, c!); await put(`${name}-normal.jpg`, n!);
+    await put(`${name}.json`, JSON.stringify({ mean: (await lighter(c!, 1)).mean }));
   }
   for (const [name, t] of Object.entries(TREES)) {
     if (existsSync(join(to, `${name}.tree`))) continue;

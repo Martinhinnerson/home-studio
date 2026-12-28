@@ -14,6 +14,16 @@ export interface SceneNode {
   children?: SceneNode[];
 }
 
+/** A node's scale with its door at full height. A leaf is built as low as the cut-open view needs it, with `stretch` to raise it;
+ *  the viewer does that itself, anything else that shows the whole house needs this. */
+export function fullScale(n: SceneNode): V3 {
+  const [x, y, z] = n.scale ?? [1, 1, 1];
+  return [x, y, z * (Number(n.extras?.stretch) || 1)];
+}
+/** The nodes with every door at its full height (the given ones stay as they are). */
+export const fullDoors = (nodes: readonly SceneNode[]): SceneNode[] => nodes.map((n) => ({ ...n,
+  ...(n.extras?.stretch ? { scale: fullScale(n) } : {}), ...(n.children ? { children: fullDoors(n.children) } : {}) }));
+
 /** What building one floor gives (src/geom/floor.ts and the parts that add to a floor). */
 export interface FloorBuild {
   key: string;

@@ -14,7 +14,7 @@ import { exists, modelReader, needModels } from './model-files.ts';
 
 const HELP = `usage: home-studio photo <house.yaml> --out picture.png [--view ID | --camera x,y,z --target x,y,z [--fov DEG]] [--building NAME] [--alt NAME]
                          [--date YYYY-MM-DD --time HH:MM] [--size WxH] [--quality draft|normal|high] [--fast] [--brightness N]
-       home-studio photo setup [--yes]     fetch and build what photos are made with, once (about ${downloadSize()} MB down)
+       home-studio photo setup [--yes]     fetch and build what photos are made with, once (about 500 MB down)
 A realistic still picture of the house and its garden, rendered on this Mac (Apple silicon; ${unsupported() ? 'not this computer' : 'this one will do'}).
   With no view, it stands where the house shows best. --view: a saved view of the house file (views:).
   --building: frame one detached building (its name or floor id).
@@ -55,7 +55,7 @@ async function run(args: string[], signal?: AbortSignal): Promise<number> {
   if (positionals[0] === 'setup' && positionals.length === 1) {
     const no = unsupported(); if (no) throw new PhotoError(no);
     if (await ready()) { console.log('photos are set up'); return 0; }
-    if (!v.yes) { console.log(`This fetches about ${downloadSize()} MB (the Bloodshot renderer and its compiler, Intel's denoiser, and trees, ground and sky from Poly Haven)\nand keeps about 700 MB in ${photoDir()}. Delete that folder to undo it. To go on: home-studio photo setup --yes`); return 1; }
+    if (!v.yes) { console.log(`This fetches about ${await downloadSize()} MB (the Bloodshot renderer and its compiler, Intel's denoiser, and trees, ground and sky from Poly Haven)\nand keeps about 700 MB in ${photoDir()}. Delete that folder to undo it. To go on: home-studio photo setup --yes`); return 1; }
     await setup((s) => console.error(`photo setup: ${s}`), undefined, signal);
     console.log('photos are set up');
     return 0;

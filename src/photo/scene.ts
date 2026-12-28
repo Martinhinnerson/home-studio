@@ -3,9 +3,10 @@
 import { hexToLinear, toGltf } from '../export/glb.ts';
 import type { Material } from '../geom/materials.ts';
 import type { Mesh, V3 } from '../geom/mesh.ts';
-import type { SceneNode } from '../geom/scene.ts';
+import { fullScale, type SceneNode } from '../geom/scene.ts';
 import { GROUNDS, type GroundName, type TreeName } from './assets.ts';
 import { Gltf } from './gltf.ts';
+import { Ground, grow, outcrops, rough, scatter, spray, type Eye, type Growth } from './grass.ts';
 import { hasPattern, ripples, surface, uneven } from './patterns.ts';
 import type { TriMesh } from './foliage.ts';
 import { random } from './image.ts';
@@ -31,6 +32,7 @@ export function treeKind(n: SceneNode): TreeName | null {
   return has(n.mesh, keyed('pine_needles', 'pine_bark')) ? 'pine' : has(n.mesh, keyed('conifer')) ? 'spruce' : 'leafy';
 }
 
+const HEATHER = 0.38;
 const BUILDING = new Set(['walls', 'wall_upper', 'roof', 'facade']);
 
 export function gather(nodes: readonly SceneNode[]): Gathered {
@@ -40,9 +42,15 @@ export function gather(nodes: readonly SceneNode[]): Gathered {
   let floor: Box | null = null;
   const floors: Gathered['floors'] = new Map();
   const walk = (n: SceneNode, up: M, turn: number) => {
-    const rot = (n.rot ?? 0) * Math.PI / 180, c = Math.cos(rot), s = Math.sin(rot), k = n.scale ?? [1, 1, 1];
+    const rot = (n.rot ?? 0) * Math.PI / 180, c = Math.cos(rot), s = Math.sin(rot), k = fullScale(n);
     const m: M = { c: up.c * c - up.s * s, s: up.s * c + up.c * s, at: apply(up, ...(n.loc ?? [0, 0, 0] as V3)), k: [up.k[0] * k[0], up.k[1] * k[1], up.k[2] * k[2]] };
     const role = String(n.extras?.role ?? ''), kind = treeKind(n), own = box();
+    // heather is low and wide, whatever ball it is drawn as
+    if (n.mesh && role === 'ground_item' && !kind && has(n.mesh, keyed('heather'))) {
+      let top = 0; for (const g of n.mesh.groups.values()) for (let i = 2; i < g.pos.length; i += 3) top = Math.max(top, g.pos[i]!);
+      if (top * m.k[2] > HEATHER) { m.k = [m.k[0] * 1.2, m.k[1] * 1.2, HEATHER * 1.7 / top]; m.at = [m.at[0], m.at[1], m.at[2] - HEATHER * 0.7]; }       // its widest at the ground
+    }
+    const bush = !kind && role === 'ground_item' && !n.extras?.feature && !!n.mesh && has(n.mesh, LEAF);
     if (n.mesh) for (const g of n.mesh.groups.values()) {
       const key = `${turn}|${role === 'ground' ? 1 : 0}|${g.material.key}`;
       let p = pieces.get(key);
@@ -51,6 +59,7 @@ export function gather(nodes: readonly SceneNode[]): Gathered {
         // a corner that is not a number would stop the renderer: that triangle is left out
         if (i % 9 === 0 && ![...g.pos.slice(i, i + 9), ...g.nrm.slice(i, i + 9)].every(Number.isFinite)) { i += 6; continue; }
         const v = apply(m, g.pos[i]!, g.pos[i + 1]!, g.pos[i + 2]!);
+        if (bush && LEAF(g.material)) { const by = 1 + 0.45 * rough(v[0] * 2.2 + v[2] * 1.5, v[1] * 2.2 - v[2] * 1.5); v[0] = m.at[0] + (v[0] - m.at[0]) * by; v[1] = m.at[1] + (v[1] - m.at[1]) * by; v[2] = m.at[2] + (v[2] - m.at[2]) * by; }       // no bush is a ball
         if (kind) { grow(own, v); continue; }
         grow(all, v); if (BUILDING.has(role)) { grow(house, v); if (floor) grow(floor, v); } if (role === 'ground') grow(ground, v);
         const x = (g.nrm[i] ?? 0) / m.k[0], y = (g.nrm[i + 1] ?? 0) / m.k[1], z = (g.nrm[i + 2] ?? 1) / m.k[2], l = Math.hypot(x, y, z) || 1;
@@ -70,16 +79,18 @@ export function gather(nodes: readonly SceneNode[]): Gathered {
 }
 const ROOT: M = { c: 1, s: 0, at: [0, 0, 0], k: [1, 1, 1] };
 
-const GROUND_OF: Record<string, GroundName> = { ground: 'grass', grass: 'grass', lawn: 'grass', gravel: 'gravel', soil: 'earth', bark_mulch: 'earth', stone: 'rock' };
+const GROUND_OF: Record<string, GroundName> = { ground: 'grass', grass: 'wild', lawn: 'grass', gravel: 'gravel', soil: 'earth', bark_mulch: 'earth', stone: 'rock' };
 /** Which ground picture a material takes, or null. */
 export function groundOf(m: Material): GroundName | null {
   const key = String(m.extras.pattern ?? m.key);
   return GROUND_OF[key] ?? GROUND_OF[m.key] ?? null;
 }
 /** How far each picture leans towards the material's own hue. */
-const HUE: Record<GroundName, number> = { grass: 0.7, earth: 0.35, rock: 0.2, gravel: 0.35 };
+const HUE: Record<GroundName, number> = { grass: 0.7, wild: 0.25, earth: 0.35, rock: 0.2, bedrock: 0, gravel: 0.35 };
 /** How light each is drawn: the pictures are of dry, evenly lit ground. */
-const LIGHT: Record<GroundName, number> = { grass: 0.62, earth: 0.8, rock: 0.75, gravel: 0.55 };
+const LIGHT: Record<GroundName, number> = { grass: 0.36, wild: 0.5, earth: 0.8, rock: 0.75, bedrock: 0.95, gravel: 0.55 };
+/** Where blades stand up from the ground. */
+const GROWS: Partial<Record<GroundName, Growth>> = { grass: 'lawn', wild: 'wild' };
 const isWater = (m: Material) => ['water', 'pond'].includes(m.key) || /\bwater\b/i.test(m.name);
 const isGlass = (m: Material) => !isWater(m) && (m.alpha < 1 || !!m.extras.glass);
 
@@ -193,7 +204,7 @@ export function openWater(g: Gathered): number | null {
 }
 
 
-export interface SceneOptions { /** trees left out of the picture (in the camera's way) */ without?: ReadonlySet<TreeSpot> }
+export interface SceneOptions { /** trees left out of the picture (in the camera's way) */ without?: ReadonlySet<TreeSpot>; /** where the picture is taken from: grass and leaves stand up there */ eye?: Eye }
 
 export function writeScene(g: Gathered, assets: PhotoAssets, opts: SceneOptions = {}): { glb: Uint8Array; triangles: number } {
   const out = new Gltf(), pictures = new Map<string, number>(), once = (key: string, make: () => Uint8Array) => { let i = pictures.get(key); if (i === undefined) pictures.set(key, i = out.picture(make())); return i; };
@@ -204,10 +215,12 @@ export function writeScene(g: Gathered, assets: PhotoAssets, opts: SceneOptions 
     // turned a little, so the picture's rows never run along the plot
     out.place('ground', out.mesh(indexed(pos, nrm, lying ? (p) => [(p[0] * 0.921 + p[1] * 0.389) / size, (p[0] * 0.389 - p[1] * 0.921) / size] : onFace(pos, 0, size, size), paint ? (p) => patches(p[0], p[1]) : undefined), look));
   };
+  const eye = opts.eye, turf = eye ? new Ground(eye.position) : null, kinds: { growth: Growth; color: V3 }[] = [], rocks: number[][] = [];
   const sea = openWater(g), land = g.pieces.filter((p) => p.ground);
   for (const p of g.pieces) {
     const m = p.material, want = hexToLinear(m.color), on = groundOf(m);
     if (isWater(m)) {
+      if (turf) for (let i = 0; i < p.pos.length; i += 9) turf.lay(p.pos, i, 0);
       const w = ripples(), look = out.look({ color: want.map((v) => Math.min(0.03, v * 0.14)), rough: 0.08, bumps: once('water', () => w.normal) });
       const pos = [...p.pos], nrm = [...p.nrm];
       if (sea !== null && Math.abs(Math.max(...pos.filter((_, i) => i % 3 === 2)) - sea) < 0.01 && g.plot) {
@@ -217,22 +230,42 @@ export function writeScene(g: Gathered, assets: PhotoAssets, opts: SceneOptions 
       out.place('water', out.mesh(indexed(pos, nrm, (q) => [q[0] / w.size, -q[1] / w.size]), look));
     } else if (isGlass(m)) out.place('glass', out.mesh(indexed(p.pos, p.nrm, () => [0, 0]), out.look({})));
     else if (on && (p.ground || on !== 'rock')) {
-      const c = cut(p.pos, p.nrm, 1.5), flat = { pos: [] as number[], nrm: [] as number[] }, steep = { pos: [] as number[], nrm: [] as number[] };
+      const wild = on === 'wild', c = cut(p.pos, p.nrm, 1.5), part = () => ({ pos: [] as number[], nrm: [] as number[] }), flat = part(), steep = part();
+      const tint = lean(want, assets.grounds[on].mean, HUE[on]), growth = GROWS[on], fresh = [0.115, 0.165, 0.04];
+      const grown = growth ? kinds.push({ growth, color: tint.map((v, q) => v * assets.grounds[on].mean[q]! * (growth === 'lawn' ? 0.75 : 0.25) + (growth === 'lawn' ? 0 : fresh[q]! * 0.75)) as V3 }) : 0;
       for (let i = 0; i < c.pos.length; i += 9) {
         const n = cross(minus(corner(c.pos, i + 3), corner(c.pos, i)), minus(corner(c.pos, i + 6), corner(c.pos, i))), to = Math.abs(n[2]) < 0.45 * Math.hypot(...n) && p.ground ? steep : flat;
         for (let k = i; k < i + 9; k++) { to.pos.push(c.pos[k]!); to.nrm.push(c.nrm[k]!); }
+        turf?.lay(c.pos, i, to === flat ? grown : 0);
       }
-      ground(on, lean(want, assets.grounds[on].mean, HUE[on]), flat.pos, flat.nrm);
+      ground(on, tint, flat.pos, flat.nrm);
+      if (wild && turf) {
+        const rock = outcrops(cut(flat.pos, flat.nrm, 0.3, 700_000));
+        ground('bedrock', lean([0.3, 0.275, 0.255], assets.grounds.bedrock.mean, 0.85).map((v) => v * 0.85), rock.pos, rock.nrm);
+        rocks.push(rock.pos);
+      }
       ground('rock', [1, 1, 1], steep.pos, steep.nrm);
     } else if (LEAF(m)) {
-      const a = assets.grounds.grass;      // hedges and bushes: leaves, darker inside
-      out.place('leaf', out.mesh(indexed(p.pos, p.nrm, onFace(p.pos, p.turn, 0.9, 0.9)), out.look({ color: lean(want, a.mean, 0.5), rough: 0.8, picture: once('grass', () => a.color), bumps: once('grass bumps', () => a.normal), bumpiness: 1.5 })));
+      const a = assets.grounds.grass, fine = /heather|conifer|needle|yew|thuja/i.test(m.key);      // hedges and bushes: leaves, darker inside
+      if (eye) {
+        // heather is dark green with its colour in the tips of some sprigs
+        const heather = m.key === 'heather', leaf = (heather ? [0.075, 0.1, 0.035].map((v, q) => v + want[q]! * 0.1) : [0.72, 0.6, 0.46].map((v, q) => Math.min(1, v * want[q]!))) as V3, look = out.look({ rough: 0.7 }), at = scatter(p.pos, p.nrm, fine ? 0.075 : 0.085, eye, 40, 7);
+        const made = [1, 2, 3].map((seed) => out.mesh(fine ? spray(0.17, 70, heather ? 0.085 : 0.05, 0.005, leaf, seed) : spray(0.2, 34, 0.045, 0.026, leaf, seed), look));
+        at.forEach((t, i) => out.place('leaf', made[i % 3]!, t));
+      }
+      out.place('leaf', out.mesh(indexed(p.pos, p.nrm, onFace(p.pos, p.turn, 0.9, 0.9)), out.look({ color: lean(want, a.mean, 0.5).map((v) => v * (eye ? 0.45 : 1)), rough: 0.8, picture: once('grass', () => a.color), bumps: once('grass bumps', () => a.normal), bumpiness: 1.5 })));
     } else {
       const id = m.extras.pattern, big = Number(m.extras.scale ?? 1) || 1, s = hasPattern(id) ? { id, ...surface(id) } : { id: 'uneven', ...uneven() }, [w, h] = Array.isArray(s.size) ? s.size : [s.size, s.size];
       const even = m.rough < 0.5 && !hasPattern(id);         // glossy things are smooth
-      const look = out.look({ color: want.map((v) => Math.min(0.86, v / (even ? 1 : s.mean))), rough: Math.max(0.12, m.rough * (id === 'roof_tiles' ? 1.1 : 0.95)), metal: m.metal, ...(even ? {} : { picture: once(s.id, () => s.color), bumps: once(s.id + ' bumps', () => s.normal), bumpiness: hasPattern(id) ? 1 : 0.6 }) });
+      const look = out.look({ color: want.map((v) => Math.min(0.86, v / (even ? 1 : s.mean))), rough: Math.max(0.12, m.rough * (id === 'roof_tiles' ? 1.1 : 0.95)), metal: m.metal, ...(even ? {} : { picture: once(s.id, () => s.color), bumps: once(s.id + ' bumps', () => s.normal), bumpiness: hasPattern(id) ? 1 : 0.25 }) });
       out.place('solid', out.mesh(indexed(p.pos, p.nrm, onFace(p.pos, p.turn, w * big, h * big)), look));
     }
+  }
+  if (turf && eye) {
+    for (const p of g.pieces) if (!isWater(p.material) && !(groundOf(p.material) && (p.ground || groundOf(p.material) !== 'rock'))) for (let i = 0; i < p.pos.length; i += 9) turf.cover(p.pos, i);
+    for (const r of rocks) for (let i = 0; i < r.length; i += 9) turf.cover(r, i, 0.015);
+    const blades = out.look({ rough: 0.6 });
+    for (const s of grow(turf, eye, kinds)) { const mesh = out.mesh(s.mesh, blades); for (const t of s.at) out.place('leaf', mesh, t); }
   }
   if (g.plot) {
     const rest = beyond(land, g.plot, sea === null ? null : sea - 3), main = [...land].sort((a, b) => area(b) - area(a))[0], c = cut(rest.pos, rest.nrm, 12, 60_000);
@@ -254,7 +287,7 @@ export function writeScene(g: Gathered, assets: PhotoAssets, opts: SceneOptions 
     }
     // as tall as in the house file; as wide too, within what still looks like that tree
     const up = t.height / made.height, wide = Math.max(up * 0.75, Math.min(up * 1.5, t.radius / made.radius)), c = Math.cos(t.turn) * wide, s = Math.sin(t.turn) * wide, [x, y, z] = toGltf(t.at);
-    for (const [name, mesh] of made.parts) out.place(name, mesh, [c, 0, -s, 0, 0, up, 0, 0, s, 0, c, 0, x, y - 0.03, z, 1]);
+    for (const [name, mesh] of made.parts) out.place(name, mesh, [c, 0, -s, 0, 0, up, 0, 0, s, 0, c, 0, x, y - 0.03 - 0.012 * t.height, z, 1]);
   }
   return { glb: out.bytes(), triangles: out.triangles };
 }

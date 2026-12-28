@@ -10,6 +10,7 @@ import { writePng } from '../../src/photo/image.ts';
 import { chromium, serveEditor } from './guard.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'picture-')), seen = join(root, 'seen.json'), slow = join(root, 'slow'), fake = join(root, 'fake.ts');
+process.env.HOME_STUDIO_PHOTO = join(root, 'photo');       // nothing is set up there, whatever this computer has: the whole download is offered
 const house = (geo: string) => `house: Little house
 site: {ground: false${geo}}
 floors:

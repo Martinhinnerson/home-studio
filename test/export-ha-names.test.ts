@@ -8,6 +8,7 @@ import { build, writeHouseGlb } from '../src/build.ts';
 import { HouseDocument } from '../src/core/document.ts';
 import { drawingDxf } from '../src/export/dxf.ts';
 import { houseIfc, houseModelFile } from '../src/export/model-file.ts';
+import { lowDoors, sameExport } from './same-export.ts';
 import { withoutHa } from '../src/export/without-ha.ts';
 import { shareReader } from '../src/share/reader.ts';
 
@@ -81,7 +82,7 @@ test('the build itself, the card’s house.glb, is not changed; a house with no 
   withoutHa(h, r);
   houseIfc(h, r, now);
   expect(Buffer.from(writeHouseGlb(r)).equals(Buffer.from(before))).toBe(true);
-  expect(Buffer.from(await houseModelFile(house(), 'glb', { readFile: reader, haNames: true, now })).equals(Buffer.from(before))).toBe(true);
+  expect(sameExport('glb', lowDoors(await houseModelFile(house(), 'glb', { readFile: reader, haNames: true, now })), before)).toBe('');
   const plain = HouseDocument.parse(YAML.replace(/(entity(_down)?|area|temperature|remaining|alert): [\w.]+,? ?/g, '').replace(/    motion: .*\n/, '')).house({ dir: '.' });
   const p = await build(plain, { readFile: reader, now });
   expect(Buffer.from(writeHouseGlb(withoutHa(plain, p))).equals(Buffer.from(writeHouseGlb(p)))).toBe(true);
