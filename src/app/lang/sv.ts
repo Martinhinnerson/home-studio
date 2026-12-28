@@ -412,6 +412,7 @@ export const words: Record<string, string> = {
   'Its pictures are not shown, only its colours.': 'Modellens bilder visas inte, bara dess färger.',
   'It is very detailed ({n} triangles) and may make the drawing slow.': 'Den är mycket detaljerad ({n} trianglar) och kan göra ritningen långsam.',
   'One model at a time: {file}.': 'En modell i taget: {file}.',
+  'One house at a time: {file}.': 'Ett hus i taget: {file}.',
   'Model kept as {path}. Save the house to keep its place.': 'Modellen ligger nu som {path}. Spara huset för att behålla dess plats.',
   'The picture is kept in this browser for now.': 'Bilden sparas tills vidare i den här webbläsaren.',
   'The model is kept in this browser for now.': 'Modellen sparas tills vidare i den här webbläsaren.',
@@ -6305,6 +6306,7 @@ export const words: Record<string, string> = {
   'Draw the walls in Live Home 3D, save, and pick the new file.': 'Rita väggarna i Live Home 3D, spara och välj den nya filen.',
   'Open the drawing in Live Home 3D, save it again and pick the new file.': 'Öppna ritningen i Live Home 3D, spara den igen och välj den nya filen.',
   // houses kept in the browser (#714) and the start page (#715)
+  'You can also drop a house file or a house’s folder here.': 'Du kan också släppa en husfil eller ett hus mapp här.',
   'Draw your home to scale. It stays on this device: nothing is uploaded.': 'Rita ditt hem skalenligt. Det stannar på den här enheten: ingenting laddas upp.',
   'Start from a plan picture…': 'Börja med en bild på planritningen…',
   'Open a house file (.yaml), a project archive (.hstudio), a room scan (Apple RoomPlan, .json) or a Live Home 3D project (.lhzd)': 'Öppna en husfil (.yaml), ett projektarkiv (.hstudio), en rumsskanning (Apple RoomPlan, .json) eller ett Live Home 3D-projekt (.lhzd)',

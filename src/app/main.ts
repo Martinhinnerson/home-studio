@@ -127,6 +127,7 @@ import { roofOutlinesSvg, roofPlanSvg, roofShapes } from './plan-roof.ts';
 import { toOwn, toSite } from '../core/frame.ts';
 import { mountNorthNeedle } from './north-needle.ts';
 import { PRACTICE_LABEL, sourceLabel } from './lesson-steps.ts';
+import { droppedHouse, type Dropped } from './drop-open.ts';
 import { notHouse, notHouseWords } from './not-house.ts';
 import { dismissFileProblem, houseProblem, showFileProblem, Told } from './file-problem.ts';
 import { mountDraftOffer } from './draft-offer.ts';
@@ -1606,14 +1607,16 @@ if (keepsHouses) {
   $('#save').title = t('Save in this browser');
 }
 
+/** A photo, a PDF, some other YAML: said, and nothing is replaced. */
+function openIfHouse(r: { text: string; source: files.Source }): void {
+  const why = notHouse(r.source.name, r.text);
+  if (why) void askCareful(t('The file was not opened'), notHouseWords(r.source.name, why), null, why.error); else openHouse(r);
+}
 async function openFile(): Promise<void> {
   try {
     const r = await files.openFile(confirmDiscard);
     if (r && 'foreign' in r) await openForeign(r.foreign, true);
-    else if (r) {
-      const why = notHouse(r.source.name, r.text);       // a photo, a PDF, some other YAML: said, and nothing is replaced
-      if (why) void askCareful(t('The file was not opened'), notHouseWords(r.source.name, why), null, why.error); else openHouse(r);
-    }
+    else if (r) openIfHouse(r);
   } catch (e) { showFileProblem('', e); }
 }
 
@@ -1654,15 +1657,24 @@ async function openScanAsHouse(scan: ScanFile, ask = false): Promise<void> {
   ed.drafts.update(ed.doc!.toString(), ed.source, ed.base);   // closing the tab keeps it
   scanReport(scan, made);
 }
+/** A house file, archive or folder dropped on the page (#807): read and checked before the open house is replaced. */
+async function openDropped(d: Dropped): Promise<void> {
+  const r = await d.open();
+  if (!notHouse(r.source.name, r.text) && !await confirmDiscard()) return;
+  openIfHouse(r);
+  if (d.others) ed.toast(t('One house at a time: {file}.', { file: d.name }));
+}
 // before the drawing's own drop (a .glb) and the palettes' see the file
 document.addEventListener('drop', (ev) => {
-  const file = [...(ev.dataTransfer?.files ?? [])].find((f) => files.FOREIGN_FILE.test(f.name));
-  if (!file) return;
+  const house = droppedHouse((ev.dataTransfer?.items ?? []) as any);
+  const file = house ? null : [...(ev.dataTransfer?.files ?? [])].find((f) => files.FOREIGN_FILE.test(f.name));
+  if (!file && !house) return;
   ev.preventDefault();
   ev.stopImmediatePropagation();
   vpEl.classList.remove('file-over');
   dismissFileProblem();
-  if (!document.querySelector('dialog[open]')) void openForeign(file, true).catch((e) => showFileProblem(file.name, e));
+  if (document.querySelector('dialog[open]')) return;
+  void (house ? openDropped(house) : openForeign(file!, true)).catch((e) => showFileProblem((house ?? file!).name, e));
 }, true);
 
 // --- the File menu --------------------------------------------------------------------------------

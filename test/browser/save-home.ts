@@ -5,7 +5,8 @@
 // and permission is a switch in localStorage (perm: granted | prompt; ask: the answer to a question).
 // bun test/browser/save-home.ts [part of a name]. Screenshots go to KEEP_PNG when set.
 import { strict as assert } from 'node:assert';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, type Page } from './guard.ts';
 
@@ -337,6 +338,99 @@ try {
     await edit(page, 'Mine again');
     await said(page, 'Changes not saved yet');
     await shot(page, 'browser-only-changed');
+  });
+
+  // #807: dropped on the page. The browser lets a dropped folder be read only: the first Save asks for all of it
+  const drop = (page: Page, paths: string[], asFiles = false) => page.evaluate(async ([paths, asFiles]) => {
+    const items = await Promise.all((paths as string[]).map(async (path) => {
+      let h: any = await navigator.storage.getDirectory();
+      const parts = path.split('/');
+      for (const p of parts.slice(0, -1)) h = await h.getDirectoryHandle(p);
+      h = await h.getDirectoryHandle(parts.at(-1)!).catch(() => h.getFileHandle(parts.at(-1)!));
+      const entry = async (x: any): Promise<any> => {
+        if (x.kind === 'file') { const f = await x.getFile(); return { isDirectory: false, name: x.name, file: (ok: any) => ok(f) }; }
+        const all: any[] = [];
+        for await (const [, c] of x.entries()) all.push(await entry(c));
+        return { isDirectory: true, name: x.name, createReader: () => { const left = [...all]; return { readEntries: (ok: any) => ok(left.splice(0, 1)) }; } };
+      };
+      const e = await entry(h), file = h.kind === 'file' ? await h.getFile() : null;
+      return { kind: 'file', webkitGetAsEntry: () => e, getAsFile: () => file, ...(asFiles ? {} : { getAsFileSystemHandle: async () => h }) };
+    }));
+    const ev = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'dataTransfer', { value: { items, types: ['Files'], files: items.map((i) => i.getAsFile()).filter(Boolean) } });
+    (document.querySelector('#empty:not(.hidden)') ?? document.querySelector('#viewport'))!.dispatchEvent(ev);
+    if (!ev.defaultPrevented) throw new Error('the browser would open the file itself');
+  }, [paths, asFiles] as const);
+  const named = (page: Page, name: string) => page.waitForFunction((n) => (window as any).studio?.ed.raw?.house === n && (window as any).studio.ed.ready, name);
+
+  for (const project of [false, true]) await part(`dropped ${project ? 'project' : 'folder'}`, true, async (page) => {
+    await write(page, 'cottage/house.yaml', yaml);
+    if (project) await write(page, 'cottage/project.yaml', manifest);
+    await write(page, 'other/house.yaml', yaml.replace('Workshop', 'Other'));
+    await set(page, { perm: 'prompt' });
+    await page.goto(String(server.url));
+    assert.ok(await page.locator('.start-drop').isVisible());
+    await shot(page, 'drop-start');
+    await drop(page, ['cottage']);
+    await named(page, 'Workshop');
+    await said(page, 'Saved to house.yaml in cottage');
+    assert.deepEqual(await log(page, 'asked'), [], 'opening asks for nothing');
+    await edit(page, 'Edited');
+    await save(page);
+    await saved(page);
+    assert.deepEqual([await log(page, 'asked'), await log(page, 'saveAs')], [['readwrite'], []]);
+    assert.equal(house((await files(page))['cottage/house.yaml']), 'Edited');
+    // unsaved changes are asked about, and No keeps the house
+    await edit(page, 'Unsaved');
+    await drop(page, ['other']);
+    await page.click('dialog[open] [data-ask=cancel]');
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.house), 'Unsaved');
+    await drop(page, ['other', 'cottage']);
+    await page.click('dialog[open] [data-ask=ok]');
+    await named(page, 'Other');
+    await toast(page, /^One house at a time: other\.$/);
+  });
+
+  await part('dropped file', true, async (page) => {
+    await write(page, 'docs/villa.yaml', yaml);
+    await write(page, 'docs/shopping.yaml', 'milk: 2\n');
+    await page.goto(String(server.url));
+    await drop(page, ['docs/villa.yaml']);
+    await named(page, 'Workshop');
+    await edit(page, 'Edited');
+    await save(page);
+    await saved(page);
+    assert.equal(house((await files(page))['docs/villa.yaml']), 'Edited');
+    await drop(page, ['docs/shopping.yaml']);        // no house: said, and the open one stays
+    await page.waitForFunction(() => /shopping\.yaml/.test(document.querySelector('dialog[open]')?.textContent ?? ''));
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.house), 'Edited');
+  });
+
+  for (const what of ['cottage', 'cottage/house.yaml']) await part(`dropped without file access: ${what}`, false, async (page) => {
+    await write(page, 'cottage/house.yaml', yaml);
+    await write(page, 'cottage/models/a.glb', 'x');
+    await write(page, 'photos/a.txt', 'x');
+    await page.goto(String(server.url));
+    await drop(page, [what], true);
+    await named(page, 'Workshop');
+    assert.deepEqual(await page.evaluate(async () => { const s = (window as any).studio.ed.source; return [s.handle, s.home.kind, await s.readFile('models/a.glb').then((b: Uint8Array) => b.length, () => 'no')]; }), [null, 'browser', what === 'cottage' ? 1 : 'no']);
+    await drop(page, ['photos'], true);
+    await page.waitForFunction(() => /No house file \(\.yaml\) in photos/.test(document.querySelector('dialog[open]')?.textContent ?? ''));
+  });
+
+  // a real drop from outside the page, as Chrome gives it
+  await part('dropped for real', true, async (page) => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'hs-drop-')), 'lake.hstudio');
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'house.yaml'), yaml);
+    await page.goto(String(server.url));
+    await page.waitForSelector('#start-open');
+    const cdp = await page.context().newCDPSession(page);
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await cdp.send('Input.dispatchDragEvent', { type, x: 640, y: 400, data: { items: [], files: [dir], dragOperationsMask: 1 } });
+    await named(page, 'Workshop');
+    await said(page, 'Saved to house.yaml in lake');
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.source.handle.constructor.name), 'FileSystemFileHandle');
   });
 
   // the words fit: the bar is as high as without them, nothing lies over anything, and the first words are read

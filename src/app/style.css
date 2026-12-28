@@ -551,6 +551,8 @@ details.adv .path { font-size: 12px; }
 .start-card p { margin: 0 0 12px; }
 .start-card h4 { margin: 14px 0 6px; font-size: 13px; color: var(--muted); }
 .start-card .start-lead { font-size: 15px; }
+.start-card .start-drop { margin: 8px 0 12px; color: var(--muted); }
+@media (pointer: coarse) { .start-card .start-drop { display: none; } }      /* nothing to drop from */
 .start-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .start-acts button:nth-child(odd):nth-last-child(1 of :not(.hidden)) { grid-column: 1 / -1; }
 .start-acts button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 6px; border-radius: 8px; }

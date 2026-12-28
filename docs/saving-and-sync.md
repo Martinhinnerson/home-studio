@@ -116,7 +116,7 @@ finds no `showSaveFilePicker`. The editor decides by what the browser offers, no
 | **New house, a scan, a Live Home 3D project** | A new file chosen in *Save as* (run 11) | "Saved house.yaml" | Becomes its file from then on | Kept in the browser |
 | **Archive `.hstudio`** (read, not run) | A new `.yaml` chosen in *Save as*. Only the house file. A dialog then offers to copy the pictures and models if you choose the same folder again | "Saved … Its plan images and models are separate files" | **The archive never changes** | Kept in the browser, with its files |
 | **A house kept in the browser** | That kept house | "Saved … in this browser". First time: a dialog explains, with *Download a copy* | It has no file | The same |
-| **Drag and drop** (read, not run) | A house file or folder dropped on the editor is not opened. Only scans, Live Home 3D projects, models and palettes are taken | Nothing | not applicable | The same |
+| **Drag and drop** (#807) | A house file, archive or folder dropped on the page opens as from the File menu. A dropped folder may only be read until the first Save, which asks for the whole folder | As for Open file and Open folder | **Yes** | Read only, kept in the browser. An archive is a copy everywhere |
 | **After the page or browser was restarted** | Nothing opens by itself. The start page lists *Unsaved drafts*, *Open recent* and *Kept in this browser* | | | |
 | **Home Assistant panel** (read, not run) | The draft in Home Assistant, with the revision it was read at. Never a file, never a download | "Saved". A stale tab is refused and says so. Not connected: says so | The draft, yes. Pictures and models beside the house are not kept there | The same, in every browser |
 
@@ -414,7 +414,7 @@ ha-home-studio.
 | S7 ✓ | Pictures and models added in the editor are written through the server too | M | `house-save-api.ts`, `house-files.ts` | middle | An underlay image added in Firefox-like mode lands in the folder. A path outside it is refused | here |
 | S8 | Save automatically, opt-in | M | `editor.ts` (small), a new module, settings | middle | With it on, an edit reaches the file within a few seconds. Never during a drag, never over a changed file, never an unreadable house | here |
 | S9 | Archives are parcels: "choose where this house will live". Export: "For someone else" or "For myself", remembered. Say what is left out, also when opening | M | `project-export.ts`, `main.ts`, `files.ts` (archiveSource) | low | Export for myself, open it, save as a folder: the place on the map is still there | here |
-| S10 | A house file or folder dropped on the editor opens, with its file as home in Chrome | S | `main.ts` (drop) | low | Dropping a folder gives a house that saves into it | here |
+| S10 done | A house file or folder dropped on the editor opens, with its file as home in Chrome | S | `main.ts` (drop) | low | Dropping a folder gives a house that saves into it | here |
 
 ### Home Assistant
 
@@ -433,7 +433,7 @@ ha-home-studio.
 
 Tasks: S1 #800, S2 #801, S3 #818, S4 #802, S5 #803, S6 #804, S7 #805, S8 #806, S9 #819, S10 #807, H1 #808, H2 #809,
 H3 #810, H4 #811, H5 #812, H6 #813, H7 #814, H8 #815, H9 #816, H10 #817. Done: S1 to S5 (`home-words.ts`, `home-find.ts`,
-`home-ui.ts`, `test/browser/save-home.ts`), S6 and S7 (`house-save-api.ts`, `server-house.ts`), and #821, a reload keeps the
+`home-ui.ts`, `test/browser/save-home.ts`), S10 (`drop-open.ts`), S6 and S7 (`house-save-api.ts`, `server-house.ts`), and #821, a reload keeps the
 house open (`tab-house.ts`).
 
 Order: S1, S2, S3, S5, S4, then S6 (it also carries H5). H1, H2, H3 can go at once. H4 before H5. H6 to H8 as the

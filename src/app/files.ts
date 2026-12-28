@@ -116,7 +116,7 @@ export async function openFile(go: () => Promise<boolean> = async () => true): P
       if (FOREIGN_FILE.test(handle.name)) return { foreign: await handle.getFile() };
       if (!await go()) return null;
       if (handle.name.toLowerCase().endsWith(ARCHIVE_EXT)) return await archiveSource(new Uint8Array(await (await handle.getFile()).arrayBuffer()), handle.name);
-      return { text: await readHouse(handle), source: { name: handle.name, label: handle.name, handle, home: { file: handle.name, kind: 'file' }, readFile: noFiles } };
+      return await openRecentFile(handle);
     } catch (e) {
       if ((e as Error).name === 'AbortError') return null;
       throw e;
@@ -132,7 +132,7 @@ export async function openFile(go: () => Promise<boolean> = async () => true): P
       if (FOREIGN_FILE.test(f.name)) return resolve({ foreign: f });
       if (!await go()) return resolve(null);
       if (f.name.toLowerCase().endsWith(ARCHIVE_EXT)) return archiveSource(new Uint8Array(await f.arrayBuffer()), f.name).then(resolve, reject);
-      resolve({ text: await f.text(), source: { name: f.name, label: f.name, handle: null, home: { file: f.name, kind: 'browser' }, readFile: noFiles } });
+      resolve(await fileSource(f));
     };
     input.click();
   });
@@ -214,6 +214,11 @@ export async function openDirectory(dir: FileSystemDirectoryHandle, prefer?: str
 export const openRecentFolder = openDirectory;
 export async function openRecentFile(handle: FileSystemFileHandle): Promise<{ text: string; source: Source }> {
   return { text: await readHouse(handle), source: { name: handle.name, label: handle.name, handle, home: { file: handle.name, kind: 'file' }, readFile: noFiles } };
+}
+
+/** A house file that can only be read (no file handle): Save keeps the house in the browser. */
+export async function fileSource(f: File): Promise<{ text: string; source: Source }> {
+  return { text: await f.text(), source: { name: f.name, label: f.name, handle: null, home: { file: f.name, kind: 'browser' }, readFile: noFiles } };
 }
 
 export function dirReader(dir: FileSystemDirectoryHandle): ReadFile {
@@ -322,7 +327,8 @@ export async function save(source: Source, text: string, as = false,
       throw e;
     }
   } else {
-    const h: any = handle;
+    // a folder that was dropped may only be read so far: it is asked for whole, for its versions, pictures and models (#807)
+    const at = homeAt(source), h: any = at?.kind === 'folder' ? at.handle : handle;
     if (h.requestPermission && (await h.queryPermission?.({ mode: 'readwrite' })) !== 'granted') {
       if ((await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new NotAllowed();
     }
