@@ -139,6 +139,7 @@ async function main() {
   if (cmd === 'completeness') { process.exitCode = await (await import('./completeness.ts')).runCompleteness(rest); return; }
   if (cmd === 'related') { process.exitCode = await (await import('./related.ts')).runRelated(rest); return; }
   if (cmd === 'tour') { process.exitCode = await (await import('./tour.ts')).runTour(rest); return; }
+  if (cmd === 'rules') { process.exitCode = await (await import('./rules.ts')).runRules(rest); return; }
   if (cmd === 'health') { process.exitCode = await (await import('./health.ts')).runHealth(rest); return; }
   if (cmd === 'playback') { process.exitCode = await (await import('./playback.ts')).runPlayback(rest); return; }
   if (cmd === 'investigate') { process.exitCode = await (await import('./investigate.ts')).runInvestigate(rest); return; }
@@ -192,7 +193,8 @@ async function main() {
     const L = house.roofLevel;
     if (L) out.push(`${L.id.padEnd(10)} ${L.name.padEnd(16)} z ${L.z.toFixed(2).padStart(6)}  roof level: ${house.site.roofs.length} roof(s)${L.src ? '' : ' (site.roofs: home-studio migrate moves them here)'}`);
     const warnings: string[] = [];
-    const sw = stairwellProblems(house);
+    const { ownLevel } = await import('../core/rules.ts');      // a rule the house turned off (#827)
+    const sw = ownLevel(house, 'stairs') === 'off' ? [] : stairwellProblems(house);
     for (const p of sw) warnings.push(p.message);
     // layout (#498): blocked doors and walkways, covered windows, things through walls; all of them: home-studio tour
     const { layoutWarnings, limitIssues, reportOf } = await import('./health.ts');
@@ -208,10 +210,10 @@ async function main() {
     for (const f of pads) warnings.push(`${f.reason} [${f.ref}]`);
     // far off the plot or house, floors in the same height (#580)
     const { houseChecks } = await import('../core/house-checks.ts');
-    const checks = houseChecks(house);
+    const checks = houseChecks(house).filter((c) => ownLevel(house, c.code) !== 'off');
     for (const c of checks.slice(0, 20)) warnings.push(c.message);
     if (checks.length > 20) warnings.push(`and ${checks.length - 20} more`);
-    const limits = limitIssues(house);      // the owner's limits (#687)
+    const limits = ownLevel(house, 'building-limits') === 'off' ? [] : limitIssues(house);      // the owner's limits (#687)
     for (const l of limits) warnings.push(l.message);
     // site.context names a file that is not there (#740)
     const { contextWarnings } = await import('./project.ts');

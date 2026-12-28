@@ -1,4 +1,4 @@
-// "Links to Home Assistant" on the House tab (#289), after "To check" and "Worth a look": the house's links that no
+// "Links to Home Assistant" on the House tab (#289), after "Check the house": the house's links that no
 // longer match Home Assistant (src/ha/house-links.ts judges them), each with its repair, and one folded line about the
 // devices that are not on the plan. Read when the tab is first shown, and again when the page is looked at after a while.
 // Reads only: a repair changes the house file. Absent where the server has no Home Assistant, or none is set up.

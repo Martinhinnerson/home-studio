@@ -7,6 +7,7 @@ import { openFind } from './find.ts';
 import { studiesOf } from './studies.ts';
 import { viewsOf } from '../core/views.ts';
 import { goAndRun, type Going, type Needs } from './command-go.ts';
+import { checkHouse, openRules } from './house-check.ts';
 import { openShow, rowReason } from './show-list.ts';
 import { msg, t } from './i18n.ts';
 
@@ -38,7 +39,7 @@ export function reveal(find: () => HTMLElement | null, focus?: string): boolean 
   const el = find();
   if (!el) return false;
   show(el);
-  // some sections are drawn again once they have opened (Check the layout), which takes the keyboard out of them
+  // some sections are drawn again once they have opened (Check the house), which takes the keyboard out of them
   setTimeout(() => { const now = find(); if (now && document.activeElement === document.body) show(now); }, 60);
   return true;
 }
@@ -59,7 +60,7 @@ export const SECTIONS: { id: string; label: string; level?: 'floor' | 'site'; fi
   { id: 'plot-ground', label: msg('Plot and ground'), find: at('[data-house-more=site]'), focus: 'input' },
   { id: 'house-language', label: msg('Language of the house file'), find: at('[data-house-more=language]'), focus: 'select' },
   { id: 'measured', label: msg('Where the measurements come from'), find: at('[data-history=house-sources]') },
-  { id: 'check-layout', label: msg('Check the layout'), level: 'floor', find: at('.layout-check') },
+  { id: 'check-house', label: msg('Check the house'), find: at('.house-check'), focus: '[data-act=check-house]' },
   { id: 'collections', label: msg('Collections'), level: 'floor', find: at('.collections') },
   { id: 'components', label: msg('Components & styles'), level: 'floor', find: at('[data-house-more=components]') },
   { id: 'circuits', label: msg('Circuits'), level: 'floor', find: at('.circuits') },
@@ -71,12 +72,12 @@ export const SECTIONS: { id: string; label: string; level?: 'floor' | 'site'; fi
   { id: 'plot:ground', label: msg('Slope of the plot'), level: 'site', find: at('.terrain-ground'), focus: '#terrain-fall' },
 ];
 
-/** The House tab at one of its sections, or at what is worth a look, from any level. */
+/** The House tab at one of its sections, from any level. */
 export function openSection(to: Going, id: string): void {
   const s = SECTIONS.find((x) => x.id === id);
   goAndRun(to, { level: s?.level ?? 'floor' }, () => {
     one('#panel-tabs [data-tab=house]')!.click();
-    if (!reveal(s?.find ?? at('.house-checks:not([hidden])'), s?.focus)) to.ed.toast(t('This house has nothing to show there yet.'));
+    if (!reveal(s?.find ?? at('.house-check'), s?.focus)) to.ed.toast(t('This house has nothing to show there yet.'));
   });
 }
 
@@ -89,11 +90,8 @@ export function panelCommands(deps: CommandDeps, add: AddCommand): void {
     one('#panel-tabs [data-tab=house]')!.click();
     return reveal(find, focus) || none();
   };
-  for (const s of SECTIONS) add(s.id, t('House'), t(s.label), section(s.find, s.focus), { needs: s.level ? { level: s.level } : {} });
-  add('worth-a-look', t('House'), t('Worth a look'), () => {
-    one('#panel-tabs [data-tab=house]')!.click();
-    if (!reveal(at('.house-checks:not([hidden])'))) ed.toast(t('Nothing is worth a look, as the house was last saved.'));
-  }, { needs: { level: 'floor' } });
+  for (const s of SECTIONS) add(s.id, t('House'), t(s.label), s.id === 'check-house' ? () => { if (ed.lookOnly()) return false; const ok = section(s.find, s.focus)(); void checkHouse(ed); return ok; } : section(s.find, s.focus), { needs: s.level ? { level: s.level } : {} });
+  add('design-rules', t('House'), t('Design rules…'), () => openRules(ed), { reason: ed.doc ? '' : t('Open a house first.') });
 
   // --- studies (#756): the Studies list's own rows ---
   const studies = studiesOf(ed), noHouse = ed.doc ? '' : t('Open a house first.');

@@ -1,0 +1,135 @@
+// One check of a house against its design rules (core/rules.ts, #827), as KiCad's DRC: it runs when asked and gives one
+// list. The checks are those the tour, `check` and `health` already have; here each result comes under a rule, with the
+// level the house gives it. Pure: a loaded house in, a list out. The editor and `home-studio rules` show the same one.
+import type { House, P2 } from './spec.ts';
+import { checkLimits, type LimitResult } from '../geom/building-figures.ts';
+import { slopeProblems } from '../geom/path-profile.ts';
+import { houseFootprints, setbackReport } from '../geom/setbacks.ts';
+import { groundAt, solveTerrain } from '../geom/terrain.ts';
+import { houseDoorFormIssues, type DoorFormIssue } from './door-form-checks.ts';
+import { lenRaw, showLength } from './display-units.ts';
+import { assess, type ApplianceConflict, type SeatConflict } from './feasibility-checks.ts';
+import { houseChecks, openingOverlaps, type HouseCheck } from './house-checks.ts';
+import { ruleOf } from './inspect/by-rule.ts';
+import { inspectHouse, setAside } from './inspect/index.ts';
+import type { Finding } from './inspect/types.ts';
+import { stairwellProblems, type StairwellProblem } from './overlay.ts';
+import { RULES, ruleLevel, ruleLimit, type RuleId, type RuleLevel } from './rules.ts';
+
+/** What a result says, for words in another language than `text`. */
+export type About =
+  | { kind: 'finding'; finding: Finding }
+  | { kind: 'chair'; seat: SeatConflict }
+  | { kind: 'appliance'; appliance: ApplianceConflict }
+  | { kind: 'dark'; room: string }
+  | { kind: 'openings' }
+  | { kind: 'door-form'; issue: DoorFormIssue }
+  | { kind: 'house'; check: HouseCheck }
+  | { kind: 'stairwell'; problem: StairwellProblem }
+  | { kind: 'setback'; building: string | null; outside: boolean; distance: number; setback: number }
+  | { kind: 'limit'; limit: LimitResult }
+  | { kind: 'slope'; name: string; type: string; slope: number; limit: number; stretches: number };
+
+export interface Violation {
+  /** the same for the same thing in the next check; what `inspect.ignore` names */
+  key: string;
+  rule: RuleId;
+  level: Exclude<RuleLevel, 'off'>;
+  /** a floor's id, or "site" */
+  floor: string;
+  /** what it is about: the thing to show first */
+  ref: string;
+  place?: string;
+  ids: string[];
+  /** where, in plan metres (of the floor, or of the plot) */
+  box?: [number, number, number, number];
+  /** English, for the command line */
+  text: string;
+  about: About;
+}
+export interface RuleReport { errors: number; warnings: number; list: Violation[]; /** left out by `inspect.ignore`, each with the entry that does it */ aside: { violation: Violation; by: string }[] }
+
+const ORDER = new Map<string, number>(RULES.map((r, i) => [r.id, i]));
+const round = (p: P2, r = 0.4): [number, number, number, number] => [p[0] - r, p[1] - r, p[0] + r, p[1] + r];
+
+export function checkRules(house: House, ignore: readonly string[] = []): RuleReport {
+  const all: Violation[] = [], seen = new Set<string>();
+  const on = (rule: RuleId) => ruleLevel(house, rule) !== 'off';
+  const add = (rule: RuleId, v: Omit<Violation, 'rule' | 'level'>) => {
+    const level = ruleLevel(house, rule);
+    if (level === 'off' || seen.has(v.key)) return;
+    seen.add(v.key);
+    all.push({ rule, level, ...v });
+  };
+
+  for (const f of inspectHouse(house, { detail: true }).findings) add(ruleOf(f), {
+    key: f.key, floor: f.floor, ref: f.ref, place: f.place, ids: f.ids, box: [f.box[0], f.box[1], f.box[3], f.box[4]], text: f.reason, about: { kind: 'finding', finding: f } });
+
+  if (on('chair-room') || on('appliance-room') || on('room-window')) {
+    for (const f of house.floors) {
+      const a = assess({ ...house, floors: [f] }, { pullOut: ruleLimit(house, 'chair-room') });
+      const near = (id: string) => (a.items[id] ? { box: round(a.items[id].at as P2) } : {});
+      for (const s of a.seating) add('chair-room', { key: `chair-room:${s.seat}`, floor: f.id, ref: s.seat, ids: [s.seat, s.at, ...s.by.map((h) => h.id)], ...near(s.seat),
+        text: `${s.seat} at ${s.at}: ${showLength(s.free)} of the ${showLength(s.need)} to pull it out is free, ${s.by.map((h) => h.id).join(', ')} in the way`, about: { kind: 'chair', seat: s } });
+      for (const s of a.appliances) add('appliance-room', { key: `appliance-room:${s.item}`, floor: f.id, ref: s.item, ids: [s.item, ...s.by.map((h) => h.id)], ...near(s.item),
+        text: `${s.item} (${s.type}): ${showLength(s.free)} of the ${showLength(s.need)} its door needs is free, ${s.by.map((h) => h.id).join(', ')} in the way`, about: { kind: 'appliance', appliance: s } });
+      for (const d of a.windows.dark) {
+        const r = f.rooms.find((x) => `${f.id}/${x.key}` === d.room), q = r?.rects[0];
+        add('room-window', { key: `room-window:${d.room}`, floor: f.id, ref: d.room, place: r?.src, ids: [d.room], ...(q ? { box: [q[0], q[1], q[2], q[3]] } : {}), text: `${d.name} (${d.room}) has no window`, about: { kind: 'dark', room: d.name } });
+      }
+    }
+  }
+
+  const walls = new Map(house.floors.flatMap((f) => f.walls.map((w) => [`${f.id}|${(w as { id?: string }).id ?? w.src}`, w] as const)));
+  for (const o of openingOverlaps(house)) {
+    const w = walls.get(`${o.floor}|${o.wall}`);
+    add('opening-overlap', { key: `opening-overlap:${o.wall}:${o.message.replace(/^.*?: /, '').replace(/ overlap.*$/, '')}`, floor: o.floor, ref: o.wall, place: w?.src, ids: o.ids, ...(w ? { box: [w.rect[0], w.rect[1], w.rect[2], w.rect[3]] } : {}), text: o.message, about: { kind: 'openings' } });
+  }
+  for (const d of houseDoorFormIssues(house)) {
+    const door = house.floors.find((f) => f.id === d.floor)?.doors.find((x) => x.src === d.id);
+    add('door-form', { key: `door-form:${d.id}:${d.code}`, floor: d.floor, ref: d.id, ids: [d.id], ...(door ? { box: round([(door.hinge[0] + door.free[0]) / 2, (door.hinge[1] + door.free[1]) / 2], 0.6) } : {}), text: d.message, about: { kind: 'door-form', issue: d } });
+  }
+  for (const s of stairwellProblems(house)) {
+    const q = house.floors.find((f) => f.id === s.floor)?.stairs.find((x) => x.src === s.stair)?.rect.map(Number);
+    add('stairs', { key: `stairwell:${s.stair}`, floor: s.floor, ref: s.stair, ids: [s.stair, s.upper], ...(q ? { box: [q[0], q[1], q[2], q[3]] } : {}), text: s.message, about: { kind: 'stairwell', problem: s } });
+  }
+  for (const c of houseChecks(house)) {
+    if (c.code === 'floor-overlap') add('floor-overlap', { key: `floor-overlap:${c.lower}:${c.upper}`, floor: c.upper, ref: c.upper, ids: [c.lower, c.upper], text: c.message, about: { kind: 'house', check: c } });
+    else add('far-off', { key: `far-off:${c.id}`, floor: c.floor, ref: c.id, place: c.src, ids: [c.id], text: c.message, about: { kind: 'house', check: c } });
+  }
+
+  if (on('setback')) {
+    const prints = new Map(houseFootprints(house).map((f) => [f.building, f.rect]));
+    for (const b of setbackReport(house)?.buildings ?? []) {
+      if (b.status === 'ok') continue;
+      const e = b.edges.reduce((x, y) => (y.short > x.short ? y : x), b.edges[0]!), who = b.building ?? 'the house', q = prints.get(b.building);
+      add('setback', { key: `setback:${b.building ?? 'house'}`, floor: 'site', ref: `building:${b.building ?? 'house'}`, ids: b.building ? [b.building] : [], ...(q ? { box: [q[0], q[1], q[2], q[3]] } : {}),
+        text: b.status === 'outside' ? `${who} crosses the property line or stands outside it` : `${who} is ${lenRaw(e.distance)} from the property line, where ${lenRaw(e.setback)} is set`,
+        about: { kind: 'setback', building: b.building, outside: b.status === 'outside', distance: e.distance, setback: e.setback } });
+    }
+  }
+  // a building that is not there yet does not count; the limit's own list says so
+  if (on('building-limits') && house.site.limits) for (const l of checkLimits(house)) if (l.status !== 'met') add('building-limits', { key: `building-limits:${l.name}`, floor: 'site', ref: l.name, ids: l.buildings,
+    text: l.findings.filter((f) => f.status !== 'missing').map((f) => f.message).join('; ') || `${l.name}: cannot be checked`, about: { kind: 'limit', limit: l } });
+  if (on('path-slope')) {
+    const grid = house.site.features?.length ? solveTerrain(house.site) : null, by = new Map<string, ReturnType<typeof slopeProblems>>();
+    for (const s of slopeProblems(house.site.features, grid ? (x, y) => groundAt(grid, x, y) - house.site.grade : undefined)) by.set(s.id, [...(by.get(s.id) ?? []), s]);
+    for (const [id, list] of by) {
+      const top = list.reduce((a, b) => (Math.abs(b.slope) > Math.abs(a.slope) ? b : a)), pct = (v: number) => Math.round(Math.abs(v) * 10) / 10;
+      add('path-slope', { key: `path-slope:${id}`, floor: 'site', ref: id, ids: [id], text: `${top.type} ${top.name} slopes ${pct(top.slope)} %, the most set on it is ${pct(top.limit)} %`,
+        about: { kind: 'slope', name: top.name, type: top.type, slope: pct(top.slope), limit: pct(top.limit), stretches: list.length } });
+    }
+  }
+
+  all.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1) || ORDER.get(a.rule)! - ORDER.get(b.rule)! || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const list: Violation[] = [], aside: RuleReport['aside'] = [];
+  for (const v of all) { const by = ignoredBy(v, ignore); if (by === null) list.push(v); else aside.push({ violation: v, by }); }
+  const errors = list.filter((v) => v.level === 'error').length;
+  return { errors, warnings: list.length - errors, list, aside };
+}
+
+/** The entry of an ignore list that leaves a result out, or null: the tour's own rule for its findings, for the others the key, the thing or the rule. */
+function ignoredBy(v: Violation, ignore: readonly string[]): string | null {
+  const hit = (entry: string) => entry === v.key || entry === v.rule || (v.about.kind === 'finding' ? setAside([v.about.finding], [entry]).aside > 0 : entry === v.ref || entry === v.place);
+  return ignore.find(hit) ?? null;
+}

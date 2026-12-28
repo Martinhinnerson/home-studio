@@ -124,6 +124,20 @@ try {
   await settle(page);
   // the old name only said what it was: the bed's word, and the message names the piece as it was called (#728)
   assert.deepEqual([(await thing(page, 'c3')).type, (await thing(page, 'c3')).name], ['bed', 'Säng']);
+  assert.match(await toast(page).innerText(), /^Stol 3 byttes ut mot Säng\.\s+Ångra$/);     // no hints while one works (#827)
+  await page.evaluate(() => (window as any).studio.ed.undo());
+  await settle(page);
+
+  // chosen under Design rules, it is said
+  await page.locator('#panel-tabs [data-tab=house]').click();
+  await page.locator('.house-check [data-act=design-rules]').click();
+  await page.locator('dialog.design-rules input[name=work-hints]').check();
+  await page.locator('dialog.design-rules [data-act=rules-save]').click();
+  assert.equal(await text(page), before, 'a choice of this browser, not of the house');
+  await pick(page, 'c3');
+  await page.locator('#properties [data-act=replace-item]').click();
+  await page.locator('.library [data-place=bed]').first().click();
+  await settle(page);
   assert.match(await toast(page).innerText(), /^Stol 3 byttes ut mot Säng\..*Värt att titta på: Säng .*vägg/s);
   await shot(page, 'replace-warning-sv');
   await page.evaluate(() => (window as any).studio.ed.undo());

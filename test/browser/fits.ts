@@ -1,5 +1,5 @@
 // #462: "Does it fit?". Fit an island (places, gaps, one undo step; one that does not fit, in plain words), make a door
-// wider (preview, apply and undo; too wide; a confirmed width stays locked), Check the layout in House, and the checks
+// wider (preview, apply and undo; too wide; a confirmed width stays locked), and the checks
 // beside a design alternative. Run with bun test/browser/fits.ts. Screenshots: FITS_SHOTS.
 import { strict as assert } from 'node:assert';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -133,30 +133,6 @@ try {
   await page.screenshot({ path: join(shots, 'desktop-door-locked.png') });
   await page.locator('#fits .fits-close').click();
 
-  // --- Check the layout, in House ------------------------------------------------------------------------------------
-  await page.evaluate(() => (window as any).studio.ed.select(null));
-  await page.locator('#panel-tabs [data-tab=house]').click();
-  await page.locator('.layout-check > summary').click();
-  const layout = page.locator('.layout-check');
-  await layout.locator('.rel-row').first().waitFor();
-  const found = await layout.innerText();
-  assert.match(found, /Check the layout · \d+/);
-  assert.match(found, /Wall chair at Dining table/);
-  assert.match(found, /Tall closet \(2\.40 m tall\) stands in front of a window in Kitchen/);
-  assert.match(found, /Grey sofa is in the way of Study door/);
-  assert.match(found, /Study has no window/);
-  assert.match(found, /not building regulations/);
-  await layout.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: join(shots, 'desktop-layout.png') });
-  await layout.locator('.rel-row', { hasText: 'Tall closet' }).click();
-  await ready();
-  assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.selected.map((s: any) => s.uid)), ['tall']);
-  await page.evaluate(() => (window as any).studio.ed.select(null));
-  await page.locator('#panel-tabs [data-tab=house]').click();
-  await layout.locator('.rel-row', { hasText: 'Study door' }).first().click();
-  await ready();
-  assert.equal(await page.evaluate(() => (window as any).studio.ed.selection.kind), 'opening');
-
   // --- beside a design alternative -------------------------------------------------------------------------------------
   await page.evaluate(() => (window as any).studio.ed.select(null));
   await page.locator('#panel-tabs [data-tab=house]').click();
@@ -184,10 +160,6 @@ try {
   await phone.locator('#fits .fits-close').tap();
   await phone.evaluate(() => (window as any).studio.ed.select(null));
   await phone.locator('#panel-tabs [data-tab=house]').tap();
-  await phone.locator('.layout-check > summary').tap();
-  await phone.locator('.layout-check .rel-row').first().waitFor();
-  await phone.locator('.layout-check').scrollIntoViewIfNeeded();
-  await phone.screenshot({ path: join(shots, 'phone-layout-sv.png') });
   const wide = await phone.evaluate(() => document.documentElement.scrollWidth);
   assert.ok(wide <= 390, `page is ${wide}px wide`);
 

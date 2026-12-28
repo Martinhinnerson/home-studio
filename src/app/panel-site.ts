@@ -10,6 +10,7 @@ import type { Path } from './document.ts';
 import type { Editor, Selection } from './editor.ts';
 import { fmt } from './inspector.ts';
 import { h } from './panel.ts';
+import { houseCheckSection } from './house-check.ts';
 import { terrainOverview } from './panel-terrain.ts';
 import { plantingList } from './panel-planting.ts';
 import { parcelSection } from './panel-parcel.ts';
@@ -285,6 +286,7 @@ export function siteOverview(el: HTMLElement, ed: Editor): void {
   el.append(h('div', { class: 'sub' }, t('Plot {w} × {d} m. Draw with Paths & roads, Areas and Fences & hedges; Select{key} a feature to edit it.', { key: inBrackets('tool:select'), w: fmt(Math.round((x1 - x0) * 100) / 100), d: fmt(Math.round((y1 - y0) * 100) / 100) })));
   el.append(housesSection(ed) ?? '');   // every house on the plot (#746)
   el.append(tryoutSection(ed) ?? '');    // houses being tried there (#748)
+  el.append(houseCheckSection(ed));      // #827
   const list = h('section', { class: 'room-list', 'aria-label': t('Garden features') });
   const features = site.features ?? [];
   list.append(h('h4', {}, t('Garden features · ') + features.length));

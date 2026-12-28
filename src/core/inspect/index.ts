@@ -10,6 +10,7 @@ import { terrainFindings } from './terrain.ts';
 import { surfaceFindings } from './surfaces.ts';
 import { layoutFindings } from './layout.ts';
 import { gardenFindings } from './garden.ts';
+import { byRules } from './by-rule.ts';
 import type { Detector, Finding } from './types.ts';
 
 export type { Finding, Detector, InspectSeverity, Box3 } from './types.ts';
@@ -60,7 +61,7 @@ export function inspectHouse(house: House, opts: InspectOptions = {}): InspectRe
   const items = itemFindings(house, { ...opts, nominal: opts.nominal ?? nominalSize }).filter(f => !(f.detector === 'clipping' && through.has(f.ids.join('|'))));
   const all = [...items, ...stairFindings(house), ...terrainFindings(house), ...surfaceFindings(house), ...layout, ...gardenFindings(house, { ...opts, nominal: opts.nominal ?? nominalSize })];
   const seen = new Set<string>();
-  const unique = all.filter(f => !seen.has(f.key) && !!seen.add(f.key));
+  const unique = byRules(house, all).filter(f => !seen.has(f.key) && !!seen.add(f.key));
   const { kept, aside } = setAside(unique, opts.ignore);
   kept.sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   // repeats: the first (worst) of each group stands for the rest

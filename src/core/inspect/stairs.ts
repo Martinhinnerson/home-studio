@@ -2,6 +2,7 @@
 // `well: false`), and a stair that starts above its floor (`z`) with no stair arriving there to carry on from.
 import { lenText, showLength } from '../display-units.ts';
 import type { Floor, House } from '../spec.ts';
+import { ruleLimit } from '../rules.ts';
 import { floorReached } from '../../geom/stairwell.ts';
 import { levels, shapeOf } from '../../geom/site-features.ts';
 import { stairLayout } from '../../geom/stair-layout.ts';
@@ -15,6 +16,7 @@ const MEET = 0.03;
 const touches = (a: number[], b: number[], g = 0.05) => a[0] <= b[2] + g && b[0] <= a[2] + g && a[1] <= b[3] + g && b[1] <= a[3] + g;
 
 export function stairFindings(house: House): Finding[] {
+  const meet = ruleLimit(house, 'stairs');
   const out: Finding[] = [];
   const groups = new Map<string, Floor[]>();
   for (const f of house.floors) { const k = f.building ?? ''; groups.set(k, [...(groups.get(k) ?? []), f]); }
@@ -41,7 +43,7 @@ export function stairFindings(house: House): Finding[] {
             reason: above ? `stair top at ${lenText((f.z + top), 2)} reaches no floor (${above.id} is at ${lenText(above.z, 2)})` : `stair climbs ${lenText(top, 2)} to no floor (${f.id} is the top floor)` }));
         } else if (bi >= 0) {
           const B = floors[bi], d = f.z + top - B.z;
-          if (Math.abs(d) > MEET) {
+          if (Math.abs(d) > meet) {
             const severity: InspectSeverity = Math.abs(d) >= 0.1 ? 'high' : 'medium';
             out.push(finding('stairs', severity, Math.abs(d), { ...at, what: 'top',
               reason: `stair top is ${showLength(Math.abs(d), (v) => `${Math.round(v * 100)} cm`)} ${d < 0 ? 'below' : 'above'} floor ${B.id}` }));
@@ -50,7 +52,7 @@ export function stairFindings(house: House): Finding[] {
             reason: `stair climbs to ${B.id} but leaves no opening in it (well: false)` }));
         }
         // bottom
-        if (base > MEET) {
+        if (base > meet) {
           const carried = tops.some(o => o.st !== st && Math.abs(o.top - base) <= MEET && touches(o.st.rect.map(Number), r));
           const onBlock = (f.blocks ?? []).some(k => Math.abs((k.height ?? f.height) - base) <= MEET && touches(k.rect ?? [Math.min(...k.points.map(p => p[0])), Math.min(...k.points.map(p => p[1])), Math.max(...k.points.map(p => p[0])), Math.max(...k.points.map(p => p[1]))], r));
           if (!carried && !onBlock) out.push(finding('stairs', base >= 0.1 ? 'high' : 'medium', base, { ...at, what: 'bottom', box: [r[0], r[1], f.z, r[2], r[3], f.z + top],

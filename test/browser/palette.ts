@@ -237,8 +237,9 @@ try {
     assert.match(at.said, x.level === 'site' ? /Now showing Whole plot/ : /Now showing Ground floor/, x.id);
   }
   await go(page, 'site', 'plan');
-  await run(page, 'worth-a-look');
-  assert.ok(await page.evaluate(() => /worth a look/.test(document.querySelector('#toast')!.textContent!) || !!document.activeElement?.closest('.house-checks')));
+  await run(page, 'design-rules');
+  await page.locator('dialog.design-rules').waitFor();
+  await page.keyboard.press('Escape');
   const value = (sel: string) => page.evaluate((q) => (document.querySelector(q) as HTMLInputElement | null)?.value, sel);
   const real = '#realistic-bar [data-real=';
   await run(page, 'sun-date');

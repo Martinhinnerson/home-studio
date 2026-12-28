@@ -6,7 +6,7 @@
 // rule) and units that move as one piece (a table with its chairs, a bed with its bedside tables, a sofa with its coffee
 // table and rug, and whatever stands on them). A beam search stands the units along the walls and out on the floor.
 // Each result is then staged as ordinary operations and must pass the checks of feasibility-checks.ts and
-// geom/violations.ts, the same ones "Check the layout" and `feasible --compare` use. Measurements only: neither
+// geom/violations.ts, the same ones "Check the house" and `feasible --compare` use. Measurements only: neither
 // load-bearing walls nor building rules.
 import type { Floor, House, P2 } from './spec.ts';
 import { loadHouse, problemText } from './index.ts';
@@ -146,7 +146,7 @@ const inPoly = (poly: Poly, p: P2) => poly.every((a, i) => { const b = poly[(i +
 
 // ---- the checks, for one room ----------------------------------------------------------------------------------
 
-/** What the layout checks find that concerns `ids`. The same functions as "Check the layout" and `query violations`. */
+/** What the layout checks find that concerns `ids`. The same functions as "Check the house" and `query violations`. */
 export function roomProblems(house: House, floor: Floor, ids: ReadonlySet<string>, sc: FloorScene = floorScene(floor, { nominal, models: house.models })): RoomProblem[] {
   const a = assess({ ...house, floors: [floor] }), out: RoomProblem[] = [];
   const one = (check: RoomProblem['check'], part: Partial<Assessment>, things: string[]) => {

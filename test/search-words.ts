@@ -4,7 +4,7 @@
 export const EN: Record<string, string | null> = {
   roof: 'tool:roof', 'whole walls': 'whole', sun: 'realistic', 'light levels': 'light-levels', lux: 'light-levels', map: 'map', neighbours: 'map',
   export: 'export-model', pdf: 'export-drawing', measure: 'tool:measure', dark: 'theme:dark', units: 'units:m', feet: 'units:ft-in', language: 'language:en',
-  versions: 'menu-versions', undo: 'undo', warnings: 'worth-a-look', problems: 'worth-a-look', check: 'check-layout', alternatives: 'menu-alternatives',
+  versions: 'menu-versions', undo: 'undo', warnings: 'check-house', problems: 'check-house', check: 'check-house', 'design rules': 'design-rules', alternatives: 'menu-alternatives',
   'second house': 'tool:building', 'add building': 'tool:building', 'add floor': 'add-floor', stairs: 'tool:stairs', replace: 'replace', coverage: 'coverage',
   grid: 'grid', layers: 'plan-layers', section: 'tool:section', walk: 'walk', shadows: 'realistic', date: 'sun-date', weather: 'weather:clear', rain: 'weather:rain',
   print: 'export-drawing', share: 'menu-share', settings: 'settings', help: 'help', shortcuts: 'help', hide: 'hide', paint: 'tool:paint',
@@ -15,7 +15,7 @@ export const EN: Record<string, string | null> = {
 export const SV: Record<string, string | null> = {
   tak: 'tool:roof', 'hela väggar': 'whole', sol: 'realistic', ljusnivåer: 'light-levels', lux: 'light-levels', karta: 'map', grannar: 'map',
   exportera: 'export-model', pdf: 'export-drawing', mät: 'tool:measure', mörkt: 'theme:dark', enheter: 'tool:devices', måttenhet: 'units:m', fot: 'units:ft-in', språk: 'language:en',
-  versioner: 'menu-versions', ångra: 'undo', varningar: 'worth-a-look', problem: 'worth-a-look', kontrollera: 'check-layout', alternativ: 'menu-alternatives',
+  versioner: 'menu-versions', ångra: 'undo', varningar: 'check-house', problem: 'check-house', kontrollera: 'check-house', designregler: 'design-rules', alternativ: 'menu-alternatives',
   'andra huset': 'tool:building', 'lägg till byggnad': 'tool:building', 'lägg till våning': 'add-floor', trappor: 'tool:stairs', 'byt ut': 'replace', täckning: 'coverage',
   rutnät: 'grid', lager: 'plan-layers', snitt: 'tool:section', promenad: 'walk', skuggor: 'realistic', datum: 'sun-date', väder: 'weather:clear', regn: 'weather:rain',
   'skriv ut': 'export-drawing', dela: 'menu-share', inställningar: 'settings', hjälp: 'help', kortkommandon: 'help', dölj: 'hide', måla: 'tool:paint',

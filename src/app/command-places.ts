@@ -63,7 +63,7 @@ const PLACES: Record<string, [Kind, Home]> = {
   layer: ['see', 'layers'], label: ['see', 'layers'], pick: ['see', 'layers'], 'plan-layers': ['see', 'show'],
   'sun-date': ['see', 'show'], weather: ['see', 'show'], season: ['see', 'show'], lamps: ['see', 'show'], map: ['see', 'show'], 'around-ground': ['see', 'show'], 'around-neighbours': ['see', 'show'], 'around-christmas': ['see', 'show'],
   studies: ['study', 'display'], 'light-levels': ['study', 'studies'], coverage: ['study', 'studies'], 'label:terrain-runoff': ['study', 'studies'], 'layer:audio': ['study', 'studies'],
-  'sun-hours': ['study', 'studies'], sections: ['study', 'studies'], 'heat-loss': ['study', 'studies'], 'radio-reach': ['study', 'studies'], 'cut-fill': ['study', 'studies'], 'worth-a-look': ['study', 'house'], 'check-layout': ['study', 'house'], missing: ['study', 'house'],
+  'sun-hours': ['study', 'studies'], sections: ['study', 'studies'], 'heat-loss': ['study', 'studies'], 'radio-reach': ['study', 'studies'], 'cut-fill': ['study', 'studies'], 'check-house': ['study', 'house'], 'design-rules': ['house', 'house'], missing: ['study', 'house'],
   copy: ['selection', 'menu'], paste: ['selection', 'menu'], sel: ['selection', 'many'], 'copy-to': ['selection', 'many'], arrange: ['selection', 'arrange'],
   'steps-stair': ['selection', 'panel'],
   'whole-house': ['selection', 'menu'], 'show-all': ['selection', 'menu'], 'door-opens': ['selection', 'panel'],

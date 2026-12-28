@@ -14,6 +14,7 @@ import { stairwellProblems } from '../core/overlay.ts';
 import { houseChecks, openingOverlaps } from '../core/house-checks.ts';
 import { houseDoorFormIssues } from '../core/door-form-checks.ts';
 import { houseIgnore, setAside } from '../core/inspect/index.ts';
+import { ownLevel, type RuleId } from '../core/rules.ts';
 import { healthReport, newSince, type HealthInput, type HealthIssue, type HealthReport } from '../core/health.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { inventory } from '../io/asset-inventory.ts';
@@ -56,24 +57,25 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
   const input: HealthInput = { warnings: loaded.warnings };
   input.unknownMaterials = unknownMaterials(raw).map(u => ({ text: unknownMaterialText(u), at: u.at.map((p, i) => (typeof p === 'number' ? `[${p}]` : i ? `.${p}` : p)).join('') }));
   input.violations = violationsOf(loaded);
-  const sw = stairwellProblems(loaded.house);
+  const off = (id: RuleId) => ownLevel(loaded.house, id) === 'off';      // a rule the house turned off (#827)
+  const sw = off('stairs') ? [] : stairwellProblems(loaded.house);
   if (sw.length) input.stairwells = sw;
-  input.checks = houseChecks(loaded.house).map(c => c.code === 'far-off' ? { code: c.code, message: c.message, ids: [c.id], floor: c.floor } : { code: c.code, message: c.message, ids: [c.lower, c.upper] });
-  const df = houseDoorFormIssues(loaded.house);
+  input.checks = houseChecks(loaded.house).filter(c => !off(c.code)).map(c => c.code === 'far-off' ? { code: c.code, message: c.message, ids: [c.id], floor: c.floor } : { code: c.code, message: c.message, ids: [c.lower, c.upper] });
+  const df = off('door-form') ? [] : houseDoorFormIssues(loaded.house);
   if (df.length) input.doorForms = df;
-  const oo = openingOverlaps(loaded.house);
+  const oo = off('opening-overlap') ? [] : openingOverlaps(loaded.house);
   if (oo.length) input.openingOverlaps = oo;
   const lw = await layoutWarnings(loaded.house);
   // outside-rooms already reports a thing outside every room; what the house sets aside (inspect.ignore) is left out, as in check (#671)
-  const listed = setAside([...lw.lay.filter(f => !f.key.endsWith(':outside')), ...lw.pads], houseIgnore(raw));
+  const listed = setAside([...lw.lay.filter(f => !f.key.endsWith(':outside')), ...(off('ground') ? [] : lw.pads)], houseIgnore(raw));
   input.layout = listed.kept.map(f => ({ message: `${f.reason}`, ref: String(f.ref) }));
   const names = walk(dir), files = new Map<string, Uint8Array>();
   for (const p of names) if (/\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i.test(p)) files.set(p, new Uint8Array(readFileSync(join(dir, p))));
-  const sb = setbackReport(loaded.house);
+  const sb = off('setback') ? null : setbackReport(loaded.house);
   if (sb) input.parcel = sb.buildings.map(b => { const e = b.edges.reduce((m, x) => (x.short > m.short ? x : m), b.edges[0]); return { building: b.building, status: b.status, minDistance: b.minDistance, nearestEdge: b.nearestEdge, short: e.short, setback: e.setback }; });
-  if (loaded.house.site.limits) input.limits = limitIssues(loaded.house);
+  if (loaded.house.site.limits && !off('building-limits')) input.limits = limitIssues(loaded.house);
   const grid = solveTerrain(loaded.house.site), sl = slopeProblems(loaded.house.site.features, grid ? (x, y) => groundAt(grid, x, y) - loaded.house.site.grade : undefined);
-  if (sl.length) input.slopes = sl;
+  if (sl.length && !off('path-slope')) input.slopes = sl;
   input.inventory = inventory(raw, files, libraryEntries(), names);
   if (snapshots.length) input.graph = (await graphQuery(loaded.house, raw, revision, { sub: 'problems', snapshots })).result;
   if (snapshots.length) {

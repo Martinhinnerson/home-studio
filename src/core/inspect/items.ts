@@ -4,6 +4,7 @@
 //  - clipping: two things that collide (not stacked, tucked or touching), or a thing inside a wall, beyond 3 cm.
 import { areaRaw, showLength } from '../display-units.ts';
 import type { Floor, House, Item } from '../spec.ts';
+import { ruleLimit } from '../rules.ts';
 import { bodyPenetration, comparePair, findPairs, footprint, floorScene, overlapArea, penetration, wallDistances, wallIntrusions, type Body, type BodyOptions, type Poly } from '../../geom/clearance.ts';
 import { openingSpan, wallFrame } from '../../geom/openings.ts';
 import { r3, WEIGHT, type Box3, type Finding, type InspectSeverity } from './types.ts';
@@ -61,7 +62,7 @@ function inWindow(f: Floor, index: number, b: Body): boolean {
 }
 
 export function itemFindings(house: House, opts: BodyOptions = {}): Finding[] {
-  const out: Finding[] = [];
+  const out: Finding[] = [], over = ruleLimit(house, 'floating'), into = ruleLimit(house, 'overlap'), inWall = ruleLimit(house, 'in-wall');
   for (const f of house.floors) {
     const scene = floorScene(f, { models: house.models, ...opts });
     const items = new Map<string, Item>([...f.furniture, ...f.devices, ...f.lamps].map(i => [i.uid, i]));
@@ -69,7 +70,7 @@ export function itemFindings(house: House, opts: BodyOptions = {}): Finding[] {
 
     // floating
     for (const b of scene.bodies) {
-      if (b.kind !== 'furniture' || b.covering || b.z0 <= FLOAT_GAP) continue;
+      if (b.kind !== 'furniture' || b.covering || b.z0 <= over) continue;
       // what is under it: the highest top below its bottom among the things and blocks its footprint overlaps
       let under = 0;
       let stacked = false;
@@ -82,7 +83,7 @@ export function itemFindings(house: House, opts: BodyOptions = {}): Finding[] {
       if (ceilingHung(items.get(b.uid), b, f.height)) continue;
       for (const k of blocks) if (k.top <= b.z0 + FLOAT_GAP && penetration(b.shape, k.shape) != null) under = Math.max(under, k.top);
       const gap = b.z0 - under;
-      if (gap <= FLOAT_GAP) continue;
+      if (gap <= Math.max(over, 1e-3)) continue;
       if (wallDistances(b.shape, scene.pieces, HANG).length) continue;   // hangs on a wall (a wall cabinet, a shelf)
       const severity = sure(gap >= 0.3 ? 'high' : gap >= 0.05 ? 'medium' : 'low', [b]);
       out.push(finding('floating', severity, gap, {
@@ -94,7 +95,7 @@ export function itemFindings(house: House, opts: BodyOptions = {}): Finding[] {
 
     // clipping: things into each other
     for (const p of findPairs(scene)) {
-      if (p.kind !== 'collision' || p.depth <= CLIP_TOL || p.vertical <= CLIP_TOL) continue;
+      if (p.kind !== 'collision' || p.depth <= into || p.vertical <= into) continue;
       const a = scene.bodies.find(x => x.id === p.a)!, b = scene.bodies.find(x => x.id === p.b)!;
       const depth = Math.min(p.depth, p.vertical);
       const severity = sure(depth >= 0.15 ? 'high' : depth >= 0.06 ? 'medium' : 'low', [a, b]);
@@ -109,7 +110,7 @@ export function itemFindings(house: House, opts: BodyOptions = {}): Finding[] {
     for (const b of scene.bodies) {
       if (b.covering) continue;
       for (const w of wallIntrusions(footprint(b), scene.pieces)) {
-        if (w.depth <= CLIP_TOL || inWindow(f, w.wall.index, b)) continue;
+        if (w.depth <= inWall || inWindow(f, w.wall.index, b)) continue;
         const severity = sure(w.depth >= 0.15 ? 'high' : w.depth >= 0.06 ? 'medium' : 'low', [b], true);
         out.push(finding('clipping', severity, w.depth, {
           ref: b.id, place: b.src !== b.id ? b.src : undefined, floor: f.id, ids: [b.id, w.wall.id], uids: [b.uid], what: w.wall.id,

@@ -126,65 +126,6 @@ export function limiterName(l: Limiter): string {
     : l.kind === 'crossing' ? t('a wall that crosses here') : t('the end of the wall');
 }
 
-// ---- check the layout ----------------------------------------------------------------------------------------
-
-export type Pick = { kind: 'opening'; wall: string; index: number } | { kind: 'item'; uid: string } | { kind: 'room'; src: string };
-export interface Finding { check: 'doors' | 'seating' | 'appliances' | 'windows'; text: string; where: string; floor: string; at?: P2; pick: Pick }
-
-/** Every layout finding of the house, each with the thing to show for it. */
-export function findings(house: House, a: Assessment = assess(house)): Finding[] {
-  const out: Finding[] = [];
-  const perFloor = new Map(house.floors.map((f) => [f.id, things(house, f.id)]));
-  const uids = new Map<string, { floor: string; thing: Thing }>();
-  for (const [floor, m] of perFloor) for (const [id, thing] of m) if (thing.uid) uids.set(id, { floor, thing });
-  const middle = (p?: Poly): P2 | undefined => p && [p.reduce((s, v) => s + v[0], 0) / p.length, p.reduce((s, v) => s + v[1], 0) / p.length];
-  const floorName = (id: string) => String(house.floors.find((f) => f.id === id)?.name ?? id);
-  const roomOf = (ref: string) => {
-    const [fid, key] = ref.split('/');
-    const floor = house.floors.find((f) => f.id === fid), i = floor?.rooms.findIndex((r) => r.key === key) ?? -1;
-    return { floor: fid!, name: floor?.rooms[i]?.name ?? key!, src: `${fid}.rooms[${i}]` };
-  };
-  const itemRow = (check: Finding['check'], id: string, text: string) => {
-    const u = uids.get(id);
-    if (u) out.push({ check, text, where: floorName(u.floor), floor: u.floor, at: middle(u.thing.polys[0]), pick: { kind: 'item', uid: u.thing.uid! } });
-  };
-
-  const seen = new Set<string>();
-  for (const d of a.doors) {
-    const hit = /^(.*)\.(walls\[\d+\])\.openings\[(\d+)\]$/.exec(d.door);
-    if (!hit || seen.has(`${d.door}|${d.by.id}`)) continue;
-    seen.add(`${d.door}|${d.by.id}`);
-    const floor = hit[1]!, m = perFloor.get(floor)!;
-    out.push({ check: 'doors', floor, where: floorName(floor), at: middle(m.get(d.door)?.polys[0]), pick: { kind: 'opening', wall: `${floor}.${hit[2]}`, index: Number(hit[3]) },
-      text: t('{thing} is in the way of {door}.', { thing: nameOf(m, d.by.id), door: d.name || t('a door') }) });
-  }
-  for (const s of a.seating) {
-    const u = uids.get(s.seat);
-    if (!u) continue;
-    const m = perFloor.get(u.floor)!;
-    itemRow('seating', s.seat, t('{seat} at {table}: {free} of the {need} needed to pull it out. In the way: {what}.', {
-      seat: u.thing.name, table: nameOf(m, s.at), free: cm(s.free), need: cm(s.need), what: names(m, s.by.map((h) => h.id)) }));
-  }
-  for (const s of a.appliances) {
-    const u = uids.get(s.item);
-    if (!u) continue;
-    const m = perFloor.get(u.floor)!;
-    itemRow('appliances', s.item, t('{item}: {free} of the {need} its door needs is free. In the way: {what}.', {
-      item: u.thing.name, free: cm(s.free), need: cm(s.need), what: names(m, s.by.map((h) => h.id)) }));
-  }
-  for (const w of a.windows.blocked) {
-    const room = roomOf(w.room);
-    itemRow('windows', w.by, t('{item} ({height} tall) stands in front of a window in {room}.', { item: uids.get(w.by)?.thing.name ?? t('something'), height: metres(w.height), room: room.name }));
-  }
-  for (const d of a.windows.dark) {
-    const room = roomOf(d.room), floor = house.floors.find((f) => f.id === room.floor);
-    const r = floor?.rooms.find((x) => x.name === d.name), rect = r?.rects[0];
-    out.push({ check: 'windows', floor: room.floor, where: floorName(room.floor), pick: { kind: 'room', src: room.src },
-      at: rect ? [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2] : undefined, text: t('{room} has no window.', { room: room.name }) });
-  }
-  return out;
-}
-
 // ---- layouts that reuse the furniture (#394) ------------------------------------------------------------------
 
 export const thingName = (n: Named): string => n.name ?? typeName(n.type);

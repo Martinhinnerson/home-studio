@@ -18,8 +18,8 @@ import { roomGeometry } from '../../geom/room-geometry.ts';
 import { toOwn, toSite } from '../frame.ts';
 import { stackOf } from '../outbuild.ts';
 import { showLength } from '../display-units.ts';
-import { CLIP_TOL, finding } from './items.ts';
-import { PASSAGE, WALKWAY } from './layout.ts';
+import { ruleLimit } from '../rules.ts';
+import { finding } from './items.ts';
 import type { Box3, Finding, InspectSeverity } from './types.ts';
 
 /** soft: foliage (only its middle is solid); trunk: a tree; line: a hedge or fence; post: a mailbox or post light. */
@@ -164,7 +164,7 @@ function along(line: P2[], step: number, trim = 0): { at: P2; dir: P2 }[] {
   return out;
 }
 
-function buildingFindings(things: Thing[], built: Built[]): Finding[] {
+function buildingFindings(things: Thing[], built: Built[], inWall: number): Finding[] {
   const out: Finding[] = [];
   for (const t of things) {
     const tb = bounds(t.polys.flat());
@@ -189,7 +189,7 @@ function buildingFindings(things: Thing[], built: Built[]): Finding[] {
       }
       // planting grows against a wall: only when its middle is in it
       if (t.kind === 'soft' && !b.pieces.some(w => w.id === wall && inside(t.at, w.poly))) wall = '';
-      if (wall && worst > CLIP_TOL) { put(`wall:${wall}`, ladder(worst), worst, [wall], `${t.name} goes ${cm(worst)} into wall ${wall} of ${where}`); break; }
+      if (wall && worst > inWall) { put(`wall:${wall}`, ladder(worst), worst, [wall], `${t.name} goes ${cm(worst)} into wall ${wall} of ${where}`); break; }
       if (OUTSIDE_ONLY.has(t.type) && inRoom(b, t.at)) { put('building', 'high', 0.5, [b.floor.id], `${t.name} stands inside ${where}`); break; }
     }
   }
@@ -203,7 +203,7 @@ const rests = (a: Thing, b: Thing) => {
 };
 
 /** How deep two things are in each other when that is not ordinary; 0 when it is, or when they do not meet. */
-function clash(a: Thing, b: Thing): number {
+function clash(a: Thing, b: Thing, into: number): number {
   const kinds = [a.kind, b.kind], has = (k: Kind) => kinds.includes(k), only = (...ks: Kind[]) => kinds.every(k => ks.includes(k));
   // planting, hedges, fences and posts grow and stand in each other; two trunks in one place are a fault
   if (!has('solid') && !only('trunk')) return 0;
@@ -219,16 +219,16 @@ function clash(a: Thing, b: Thing): number {
     if (!hard.polys.some(p => inside(plant.at, p))) return 0;
   }
   // things are pushed into a hedge or set against a fence
-  if (d <= (has('line') ? 0.15 : CLIP_TOL)) return 0;
+  if (d <= (has('line') ? Math.max(0.15, into) : into)) return 0;
   return Math.min(d, vertical);
 }
 
-function pairFindings(things: Thing[]): Finding[] {
+function pairFindings(things: Thing[], into: number): Finding[] {
   const out: Finding[] = [], boxes = things.map(t => bounds(t.polys.flat()));
   for (let i = 0; i < things.length; i++) for (let j = i + 1; j < things.length; j++) {
     if (apart(boxes[i], boxes[j])) continue;
-    const a = things[i], b = things[j], d = clash(a, b);
-    if (d <= CLIP_TOL) continue;
+    const a = things[i], b = things[j], d = clash(a, b, into);
+    if (d <= into) continue;
     out.push(finding('clipping', ladder(d), d, {
       ref: a.id, place: a.src, floor: 'site', what: b.id, ids: [a.id, b.id], uids: [a.uid, b.uid], interior: false,
       reason: `${a.name} and ${b.name} are ${cm(d)} into each other`,
@@ -258,7 +258,7 @@ function doorFindings(house: House, things: Thing[], built: Built[], detail?: bo
   for (const b of built) {
     const f = b.floor, thickness = (i: number) => (f.walls[i] ? wallSegment(f.walls[i], i).thickness : undefined);
     for (const door of f.doors.filter((d: Door) => d.outer)) {
-      const zones = swingLeaves(door).map(d => doorZone(d, { thickness, passageDepth: PASSAGE })).filter(z => !!z)
+      const zones = swingLeaves(door).map(d => doorZone(d, { thickness, passageDepth: ruleLimit(house, 'door-blocked') })).filter(z => !!z)
         .flatMap(z => [z.swing, z.passage]).filter(z => z.length >= 3).map(z => z.map(q => toSite(f.frame, q)) as Poly);
       if (!zones.length) continue;
       // a car kept in the garage stands inside its own door
@@ -282,7 +282,7 @@ function gateFindings(house: House, things: Thing[], ground: (x: number, y: numb
     for (const g of gateFrames(f)) {
       const mid: P2 = [(g.hinge[0] + g.free[0]) / 2, (g.hinge[1] + g.free[1]) / 2];
       const width = Math.hypot(g.free[0] - g.hinge[0], g.free[1] - g.hinge[1]);
-      const zone = rotatedRect(mid, width, 2 * PASSAGE, g.angle), z = ground(mid[0], mid[1]) + f.z;
+      const zone = rotatedRect(mid, width, 2 * ruleLimit(house, 'door-blocked'), g.angle), z = ground(mid[0], mid[1]) + f.z;
       const hits = inWay(things.filter(t => t.uid !== f.uid), [zone], z + SILL, z + 1.8);
       if (!hits.length) continue;
       out.push(finding('doors', 'medium', hits[0].depth, {
@@ -321,7 +321,7 @@ function freeGap(width: number, spans: [number, number][]): number {
 }
 
 function pathFindings(house: House, things: Thing[], ground: (x: number, y: number) => number, floorZ: (id: string) => number | undefined): Finding[] {
-  const out: Finding[] = [];
+  const out: Finding[] = [], WALKWAY = ruleLimit(house, 'walkway');
   // a car on a drive is what the drive is for
   const obstacles = things.filter(t => t.type !== 'car').map(t => ({ t, bb: bounds(t.polys.flat()) }));
   for (const f of house.site.features ?? []) {
@@ -379,6 +379,6 @@ export function gardenFindings(house: House, opts: BodyOptions & { detail?: bool
   ].filter((t): t is Thing => !!t);
   if (!things.length) return [];
   const built = buildingsOf(house);
-  return [...buildingFindings(things, built), ...pairFindings(things), ...doorFindings(house, things, built, opts.detail),
+  return [...buildingFindings(things, built, ruleLimit(house, 'in-wall')), ...pairFindings(things, ruleLimit(house, 'overlap')), ...doorFindings(house, things, built, opts.detail),
     ...gateFindings(house, things, ground, opts.detail), ...pathFindings(house, things, ground, floorZ), ...plotFindings(house, things)];
 }

@@ -1,5 +1,5 @@
 // "Does it fit?" (#462), the UI for the feasibility checks (#266, #394): a room's "Fit an island…", a door's "Make it
-// wider…", House's "Check the layout" and the table beside a design alternative. Read only until "Place it here" or
+// wider…" and the table beside a design alternative. Read only until "Place it here" or
 // "Widen the door", each one undo step of the core's own proposed ops. Plain words: fits-logic.ts.
 import { saidIn } from '../core/display-units.ts';
 import { collapsible } from './panel-layout.ts';
@@ -19,13 +19,11 @@ import { floorScene, rotatedRect, type Poly } from '../geom/clearance.ts';
 import { applyCommands, stageCommands, type EditCommand } from './commands.ts';
 import { numberField } from './controls.ts';
 import { refusalWords, type Editor, type Selection } from './editor.ts';
-import { hooks } from './find-select.ts';
-import { compareRows, clearanceCount, cm, DEFAULT_WALKING, findings, gapLines, ISLAND_SIZE, islandShortfall, limiterName, metres, outside, things, wallStretch, type Finding, type Thing } from './fits-logic.ts';
+import { compareRows, clearanceCount, cm, DEFAULT_WALKING, gapLines, ISLAND_SIZE, islandShortfall, limiterName, metres, outside, things, wallStretch, type Thing } from './fits-logic.ts';
 import { searchIsland, type Search } from './fits-search.ts';
 import { t } from './i18n.ts';
 import { h } from './panel.ts';
 import { altHouseText } from './renovation-logic.ts';
-import { byRef } from './selection-actions.ts';
 import { refOf } from './selection-set.ts';
 
 const disclaimer = () => h('p', { class: 'fits-note' }, t('Geometric checks only: not building regulations or structural advice.'));
@@ -290,54 +288,6 @@ export function openWiden(ed: Editor, s: Selection): void {
   }
 
   run();
-}
-
-// ---- check the layout (House) --------------------------------------------------------------------------------
-
-/** the last answer: the House tab is drawn again far more often than the house changes */
-let checked: { text: string; list: Finding[] } | null = null;
-const HEADINGS: Record<Finding['check'], () => string> = {
-  doors: () => t('Door swings'), seating: () => t('Room to pull out chairs'), appliances: () => t('Appliance doors'), windows: () => t('Windows'),
-};
-
-function showFinding(ed: Editor, f: Finding): void {
-  hooks.goTo(f.floor);
-  hooks.setTool('select');
-  const sel = f.pick.kind === 'opening' ? ed.openingSel(f.pick.wall, f.pick.index) : f.pick.kind === 'item' ? ed.selectionFrom({ uid: f.pick.uid }) : byRef(ed, f.pick.src);
-  if (!sel) return ed.toast(t('That cannot be selected on screen.'));
-  ed.select(sel);
-  if (!f.at) return;
-  const z = ed.vp.floorZ(), [x, y] = f.at;
-  ed.vp.frame(new THREE.Box3(new THREE.Vector3(x - 3, y - 3, z), new THREE.Vector3(x + 3, y + 3, z + 1)));
-}
-
-export function layoutSection(ed: Editor, rerender: () => void): HTMLElement | null {
-  if (!ed.doc) return null;
-  const box = h('details', { class: 'layout-check' }) as HTMLDetailsElement;
-  const open = collapsible(box, 'layout-check').open;
-  const summary = h('summary', {}, t('Check the layout'));
-  box.append(summary);
-  box.ontoggle = () => { if (box.open !== open) rerender(); };
-  if (!open) return box;
-  let list: Finding[];
-  try {
-    const text = ed.doc.toString();
-    if (checked?.text !== text) checked = { text, list: findings(readText(text)) };
-    list = checked.list;
-  } catch (e) { console.warn(e); box.append(h('p', { class: 'sub' }, t('The house cannot be read. Fix or undo the last change first.'))); return box; }
-  summary.textContent = t('Check the layout · {n}', { n: list.length });
-  box.append(disclaimer());
-  if (!list.length) box.append(h('p', { class: 'sub' }, t('Nothing found.')));
-  for (const check of Object.keys(HEADINGS) as Finding['check'][]) {
-    const rows = list.filter((f) => f.check === check);
-    if (!rows.length) continue;
-    box.append(h('div', { class: 'missing-cat', 'data-check': check }, h('h5', {}, HEADINGS[check]()), ...rows.map((f) => {
-      const b = h('button', { type: 'button', class: 'rel-row' }, h('span', {}, f.text), h('small', {}, f.where));
-      b.onclick = () => showFinding(ed, f);
-      return b;
-    })));
-  }
-  return box;
 }
 
 // ---- beside a design alternative (the renovation view) -------------------------------------------------------

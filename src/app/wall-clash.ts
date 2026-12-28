@@ -1,6 +1,6 @@
 // Furniture that a drag puts into a wall (#361): moving a wall, a room, a stair's walls or the furniture itself. Pieces
 // that get into a wall by the drag are outlined in red and named while it lasts, and once more after the release;
-// nothing is refused. What stood in or against a wall before is left out: a wall TV, a built-in cupboard.
+// nothing is refused. Only when chosen under Design rules (work-hints.ts, #827). What stood in or against a wall before is left out: a wall TV, a built-in cupboard.
 import { wallFrame, wallLength, wallShape } from './snap.ts';
 import { Group } from 'three';
 import { uidKey, uids } from '../core/normalize.ts';
@@ -11,6 +11,7 @@ import { floorWalls } from './edits.ts';
 import { t, tn } from './i18n.ts';
 import { polyline } from './overlay.ts';
 import { toolOverlay } from './tool-overlay.ts';
+import { hintsWhileWorking } from './work-hints.ts';
 
 type P = [number, number];
 export interface Piece { id: string; name: string; ring: P[] }
@@ -89,6 +90,7 @@ export class WallClash {
 
   constructor(private ed: Editor) {
     ed.onLive?.add(() => {
+      if (!hintsWhileWorking()) return this.show([]);
       const raw = ed.raw;
       let now: any = raw;
       ed.asDrawn(() => { now = ed.raw; });
@@ -114,7 +116,7 @@ export class WallClash {
 
   /** Furniture dragged to these outlines (it moves without a trial of the house); none: the drag is over. */
   moved(to: { id: string; ring: P[] }[]): void {
-    if (!to.length || this.ed.vp.site || this.ed.vp.roof) return this.show([]);
+    if (!to.length || !hintsWhileWorking() || this.ed.vp.site || this.ed.vp.roof) return this.show([]);
     const from = this.before(), names = new Map(from.pieces.map((p) => [p.id, p.name]));
     this.show(intoWalls(from, { pieces: to.flatMap((p) => (names.has(p.id) ? [{ ...p, name: names.get(p.id)! }] : [])), walls: from.walls }));
   }

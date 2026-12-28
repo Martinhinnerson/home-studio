@@ -5,6 +5,7 @@
 import type { HouseDocument } from '../document.ts';
 import { OpError, floorIndex } from '../edit-ops.ts';
 import { DEFAULTS } from '../normalize.ts';
+import { limitProblem, RULE_LEVELS, ruleDef, RULES, type RuleLevel } from '../rules.ts';
 import { bearing, geoProblem } from '../geo.ts';
 import { parseLength } from '../units.ts';
 import { buildupRaw, zonesRaw } from '../buildup.ts';
@@ -202,7 +203,36 @@ export function setIgnore(doc: HouseDocument, key: unknown, on: unknown = true) 
   const at = was.indexOf(key.trim());
   if (on && at < 0) { if (was.length) doc.insert(['inspect', 'ignore'], was.length, key.trim()); else doc.set(['inspect', 'ignore'], [key.trim()]); }
   else if (!on && at >= 0) { if (was.length > 1) doc.remove(['inspect', 'ignore', at]); else doc.remove(['inspect', 'ignore']); }
+  dropEmptyInspect(doc);
   return { ignore: ((doc.raw() as any).inspect?.ignore ?? []) as string[] };
+}
+
+/** Back to nothing said about the inspection: the key goes too, so the file is as it was. */
+function dropEmptyInspect(doc: HouseDocument): void {
+  const v = (doc.raw() as { inspect?: unknown }).inspect;
+  if (isObj(v) && !Object.keys(v).length) doc.remove(['inspect']);
+}
+
+/** Change a design rule for this house (`inspect: {rules: ...}`, #827): its level, the number it goes by, or null for the usual. */
+export function setRule(doc: HouseDocument, c: { rule?: unknown; level?: unknown; limit?: unknown }) {
+  const def = typeof c.rule === 'string' ? ruleDef(c.rule) : undefined;
+  if (!def) throw new OpError(`rule is one of ${RULES.map((r) => r.id).join(', ')}`, 'rule');
+  if (c.level === undefined && c.limit === undefined) throw new OpError('give level or limit (null: as usual)', 'level');
+  if (c.level !== undefined && c.level !== null && !RULE_LEVELS.includes(c.level as RuleLevel)) throw new OpError(`level is ${RULE_LEVELS.join(', ')}`, 'level');
+  let limit = c.limit;
+  if (limit !== undefined && limit !== null) {
+    if (def.limit?.unit === 'm') limit = len(limit, 'limit');
+    const why = limitProblem(def, limit);
+    if (why) throw new OpError(why, 'limit');
+  }
+  const at = ['inspect', 'rules', def.id], now = () => (doc.raw() as any).inspect?.rules?.[def.id];
+  for (const [k, v] of [['level', c.level], ['limit', limit]] as const) {
+    if (v === undefined) continue;
+    if (v !== null) doc.set([...at, k], v);
+    else if (now()?.[k] !== undefined) doc.remove(Object.keys(now()).length > 1 ? [...at, k] : Object.keys((doc.raw() as any).inspect.rules).length > 1 ? at : ['inspect', 'rules']);
+  }
+  dropEmptyInspect(doc);
+  return { rule: def.id, ...(now() ?? {}) };
 }
 
 // ---- site -----------------------------------------------------------------------------------------

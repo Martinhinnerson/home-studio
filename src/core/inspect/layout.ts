@@ -12,6 +12,8 @@ import { onDeck } from '../../geom/site-features.ts';
 import { roomGeometry, type RoomGeometry } from '../../geom/room-geometry.ts';
 import { openingSpan, pointAt, wallFrame } from '../../geom/openings.ts';
 import { wallId } from '../../geom/wall-graph.ts';
+import { ruleLimit } from '../rules.ts';
+import { byRules } from './by-rule.ts';
 import { doorConflicts, isHabitable, windowChecks } from '../feasibility-checks.ts';
 import { showLength } from '../display-units.ts';
 import { CLIP_TOL, finding } from './items.ts';
@@ -151,7 +153,7 @@ function doorFindings(c: Ctx): { out: Finding[]; blocked: Map<string, Set<string
 // ---- windows -------------------------------------------------------------------------------------------------
 
 function windowFindings(c: Ctx): Finding[] {
-  return windowChecks(c.f, c.sc, isHabitable).blocked.map(w => {
+  return windowChecks(c.f, c.sc, isHabitable, ruleLimit(c.house, 'window-covered')).blocked.map(w => {
     const room = c.rooms.find(r => `${c.f.id}/${r.key}` === w.room), b = c.bodies.get(w.by);
     const half = w.width / 2;
     return finding('windows', 'low', w.covers * w.width, {
@@ -208,13 +210,13 @@ function obstacles(c: Ctx): Ob[] {
   for (const st of c.f.stairs) obs.push({ id: st.src, item: false, label: 'the stairs', poly: rect(st.rect.map(Number)), bb: [] });
   for (const w of c.f.wells ?? []) if (w.kind !== 'hatch') for (const r of w.rects)
     obs.push({ id: w.src, item: false, label: w.kind === 'void' ? 'the opening in the floor' : 'the stair opening', poly: rect(r), bb: [] });
-  const R = WALKWAY / 2;
+  const R = ruleLimit(c.house, 'walkway') / 2;
   for (const o of obs) { const b = bounds(o.poly); o.bb = [b[0] - R, b[1] - R, b[2] + R, b[3] + R]; }
   return obs;
 }
 
 function walkwayFindings(c: Ctx, blocked: Map<string, Set<string>>): Finding[] {
-  const out: Finding[] = [], R = WALKWAY / 2, obs = obstacles(c), ways = entries(c);
+  const out: Finding[] = [], wide = ruleLimit(c.house, 'walkway'), passage = ruleLimit(c.house, 'door-blocked'), R = wide / 2, obs = obstacles(c), ways = entries(c);
   for (const room of c.rooms) {
     const es = ways.get(room.key) ?? [];
     if (!es.length || room.g.area < SMALL_ROOM) continue;
@@ -262,31 +264,31 @@ function walkwayFindings(c: Ctx, blocked: Map<string, Set<string>>): Finding[] {
     for (const e of es) {
       // the cells just inside: the opening's width, up to the passage's depth from the wall face
       const reached = new Set<number>(), front = new Set<Ob>();
-      for (let s = 0; s <= PASSAGE + 1e-9; s += CELL) for (let u = -e.width / 2; u <= e.width / 2 + 1e-9; u += CELL) {
+      for (let s = 0; s <= passage + 1e-9; s += CELL) for (let u = -e.width / 2; u <= e.width / 2 + 1e-9; u += CELL) {
         const p: P2 = [e.mid[0] + e.into[0] * (e.face + s) + e.along[0] * u, e.mid[1] + e.into[1] * (e.face + s) + e.along[1] * u], i = cellAt(p);
         if (i < 0) continue;
         if (comp[i] > 0) reached.add(comp[i]);
         for (const id of by.get(i) ?? []) front.add(id);
       }
       if (reached.has(main)) continue;
-      const where: Poly = rotatedRect([e.mid[0] + e.into[0] * (e.face + PASSAGE / 2), e.mid[1] + e.into[1] * (e.face + PASSAGE / 2)], e.width, PASSAGE, Math.atan2(e.into[1], e.into[0]) * 180 / Math.PI - 90);
+      const where: Poly = rotatedRect([e.mid[0] + e.into[0] * (e.face + passage / 2), e.mid[1] + e.into[1] * (e.face + passage / 2)], e.width, passage, Math.atan2(e.into[1], e.into[0]) * 180 / Math.PI - 90);
       let hit: Ob[];
       const why = (os: Ob[]) => (os.length ? `: ${list(os.map(o => o.label!))} ${os.length > 1 || os[0].label === 'the stairs' ? 'are' : 'is'} in the way` : ' (it is too narrow there)');
       let reason: string;
       if (!reached.size) {
         hit = [...front];
-        reason = `Just inside ${e.label}${e.within ? '' : ` into the ${room.name}`} there is no ${cm(WALKWAY)} wide free space${why(hit)}`;
+        reason = `Just inside ${e.label}${e.within ? '' : ` into the ${room.name}`} there is no ${cm(wide)} wide free space${why(hit)}`;
       } else {
         const a = around(reached), b = around(new Set([main]));
         hit = [...a].filter(o => b.has(o));
         if (!hit.length) hit = [...a];
-        reason = `From ${e.label} there is no ${cm(WALKWAY)} wide way to the rest of the ${room.name}${why(hit)}`;
+        reason = `From ${e.label} there is no ${cm(wide)} wide way to the rest of the ${room.name}${why(hit)}`;
       }
       // the door finding already names the furniture standing at the door
       const known = blocked.get(e.id);
       if (known && hit.length && hit.every(o => known.has(o.id))) continue;
       const ids = hit.map(o => o.id), shapes = hit.map(o => o.poly);
-      out.push(finding('walkway', e.outer ? 'high' : 'medium', WALKWAY, {
+      out.push(finding('walkway', e.outer ? 'high' : 'medium', wide, {
         ref: e.id, floor: c.f.id, what: room.key, ids: [e.id, ...ids], uids: ids.map(i => c.bodies.get(i)?.uid).filter((u): u is string => !!u),
         reason, box: boxOf(c, [where, ...shapes], 2), interior: true,
       }));
@@ -348,12 +350,12 @@ function placementFindings(c: Ctx): Finding[] {
 export function layoutFindings(house: House, opts: BodyOptions & { detail?: boolean } = {}): Finding[] {
   const out: Finding[] = [];
   for (const f of house.floors) {
-    const sc = floorScene(f, { models: house.models, ...opts, passageDepth: PASSAGE });
+    const sc = floorScene(f, { models: house.models, ...opts, passageDepth: ruleLimit(house, 'door-blocked') });
     const rooms: Room[] = [];
     for (const r of f.rooms) try { rooms.push({ key: r.key, name: r.name || r.key, g: roomGeometry(r) }); } catch { /* an invalid outline */ }
     const c: Ctx = { detail: opts.detail, house, f, sc, rooms, items: new Map([...f.furniture, ...f.devices, ...f.lamps].map(i => [i.uid, i])), bodies: new Map(sc.bodies.map(b => [b.id, b])) };
     const d = doorFindings(c);
     out.push(...d.out, ...windowFindings(c), ...walkwayFindings(c, d.blocked), ...placementFindings(c));
   }
-  return out;
+  return byRules(house, out);
 }

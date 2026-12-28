@@ -93,16 +93,42 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 .room-list h4 { margin: 0 0 4px; }
 .room-list button { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 10px; text-align: left; background: var(--panel); }
 .room-list button:hover { background: var(--btn); border-color: var(--btn-on); }
-.house-checks button.err span, .house-checks button.err { white-space: normal; }
-/* worth a look (#584): a quiet count on the tab, a list with a cross to leave one out */
+/* check the house (#827): the results by rule, a cross to leave one out, and the count on the tab */
+.house-check .actions { margin: 0; }
+.house-check .actions button { display: inline-block; text-align: center; }
+.house-check p { margin: 2px 0; }
 #panel-tabs [data-tab=house] { position: relative; }
-.health-count { position: absolute; top: -1px; left: calc(100% - 7px); z-index: 1; box-sizing: border-box; min-width: 16px; padding: 0 3px; border-radius: 8px; background: var(--btn); color: var(--fg); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
-.health-count[hidden], .house-health[hidden] { display: none; }
-.health-row { display: flex; gap: 4px; min-width: 0; }
-.health-row button:first-child { flex: 1; min-width: 0; }
-.house-health .health-row button span:first-child { white-space: normal; }
-.health-row small { display: block; color: var(--muted); font-size: 12px; }
-.room-list .health-off { flex: none; align-items: center; justify-content: center; width: 32px; padding: 0; color: var(--muted); border-color: transparent; }
+.check-count { position: absolute; top: -1px; left: calc(100% - 7px); z-index: 1; box-sizing: border-box; min-width: 16px; padding: 0 3px; border-radius: 8px; background: var(--btn); color: var(--fg); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
+.check-count[hidden] { display: none; }
+.check-rule { display: grid; gap: 4px; min-width: 0; }
+.check-rule h5 { margin: 8px 0 0; }
+.check-dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: #c77700; }
+.check-rule[data-level=error] .check-dot { border-radius: 2px; background: #c62828; }
+.check-row { display: flex; gap: 4px; min-width: 0; align-items: center; }
+.check-row > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#panel .check-row button:first-child, #panel .check-row button:first-child span { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.check-row button[aria-current] { border-color: var(--btn-on); }
+.check-row small { display: block; color: var(--muted); font-size: 12px; }
+.room-list .check-off { flex: none; align-self: stretch; align-items: center; justify-content: center; width: 32px; padding: 0; color: var(--muted); border-color: transparent; }
+.check-aside { margin-top: 6px; }
+.check-aside summary { cursor: pointer; min-height: 32px; display: list-item; align-content: center; }
+.check-aside .check-row { margin: 6px 0; }
+.check-aside .check-row button { flex: none; }
+.design-rules { width: min(620px, calc(100vw - 16px)); box-sizing: border-box; max-height: 92dvh; overflow: auto; background: var(--panel); }
+.design-rules h3 { margin: 0 0 6px; }
+.design-rules fieldset { margin: 12px 0 0; border: 0; border-top: 1px solid var(--line); padding: 6px 0 0; min-width: 0; }
+.design-rules legend { padding: 0 8px 0 0; font-weight: 600; }
+.rule-row { display: grid; grid-template-columns: minmax(0, 1fr) 116px 150px; gap: 2px 10px; align-items: center; padding: 5px 0; }
+.rule-row small { display: block; color: var(--muted); font-size: 12px; }
+.rule-row .err { grid-column: 1 / -1; color: #a32b25; }
+.rule-row .err:empty { display: none; }
+.rule-row.is-off .rule-name, .rule-row.is-off .rule-limit { opacity: .6; }
+.design-rules .rule-limit { display: block; margin: 0; }
+.rule-limit span { display: block; font-size: 12px; color: var(--muted); }
+.rule-limit input, .rule-row select { width: 100%; box-sizing: border-box; }
+.design-rules label.check { justify-content: flex-start; gap: 8px; }
+.design-rules .actions { display: flex; flex-wrap: wrap; gap: 8px; position: sticky; bottom: -24px; margin: 12px 0 -24px; padding: 10px 0 24px; background: var(--panel); }
+@media (max-width: 560px) { .rule-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .rule-row .rule-name { grid-column: 1 / -1; } }
 /* links to Home Assistant (#289): what is wrong, how it is known, and the repair under it */
 .house-links { grid-template-columns: minmax(0, 1fr); }
 .house-links[hidden] { display: none; }

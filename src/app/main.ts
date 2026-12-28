@@ -87,7 +87,8 @@ import { installPhoneControls } from './phone-controls.ts';
 import * as THREE from 'three';
 import { icon, mountIcons } from './icons.ts';
 import { describe } from './inspector.ts';
-import { mountLayoutHealth } from './layout-health.ts';
+import { mountHouseCheck } from './house-check.ts';
+import { openSection } from './command-panels.ts';
 import { openHaSettings } from './ha-settings.ts';
 import { mountHaPart } from './ha-part.ts';
 import { mountFieldStepping } from './field-step.ts';
@@ -227,7 +228,7 @@ const panel = new Panel($('#properties'), ed, {
   floor: (i) => { if (vp.site || vp.roof || vp.floor !== i) goToFloor(i); },
 });
 mountReplace((tab) => { if (tool.name !== 'select') setTool('select'); panel.setTab(tab); });      // #724
-mountLayoutHealth(ed, $('#panel-tabs [data-tab=house]'), showInHouse);      // #584
+mountHouseCheck(ed, $('#panel-tabs [data-tab=house]'), { show: (s) => showInHouse(s), stay: () => panel.stayOnHouse(), section: (id) => openSection({ ed, toFloor, setSite, setView }, id) });      // #827
 (window as any).studio = { ed, vp, tools, perf };     // for debugging and headless checks
 new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-dims-show'))   // the plan's automatic dimensions (#434)
   .relink = (id) => { linkAgain(ed, id); setTool('dimension'); };

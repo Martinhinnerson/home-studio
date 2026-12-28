@@ -1,4 +1,4 @@
-// Furniture that a drag puts into a wall is outlined and named, and named again on release; nothing is refused (#361).
+// Furniture that a drag puts into a wall is outlined and named, and named again on release; nothing is refused (#361). Only when chosen under Design rules.
 // bun test/browser/wall-clash.ts (installed Chrome or CHROME_PATH). Screenshots go to SHOTS when it is set.
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -19,6 +19,7 @@ try {
   for (const lang of ['en', 'sv'] as const) {
     const said = lang === 'en' ? { drag: 'Blue sofa is in the wall', done: 'Blue sofa is now in a wall' } : { drag: 'Blue sofa står i väggen', done: 'Blue sofa står nu i en vägg' };
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await context.addInitScript(() => localStorage.setItem('home-studio:work-hints', '1'));      // off unless chosen (#827)
     if (lang === 'sv') await context.addInitScript(() => localStorage.setItem('home-studio:language', 'sv'));
     const page = await context.newPage(), errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));

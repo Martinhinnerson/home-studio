@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { checkIsland } from '../src/core/feasibility.ts';
 import { loadHouse } from '../src/core/index.ts';
 import { violationsOf } from '../src/cli/query.ts';
-import { clearanceCount, closest, compareRows, DEFAULT_WALKING, findings, gapLines, islandShortfall, outside, things, wallStretch } from '../src/app/fits-logic.ts';
+import { clearanceCount, closest, compareRows, DEFAULT_WALKING, gapLines, islandShortfall, outside, things, wallStretch } from '../src/app/fits-logic.ts';
 import { wallId } from '../src/geom/wall-graph.ts';
 import type { Poly } from '../src/geom/clearance.ts';
 
@@ -59,15 +59,6 @@ test('cut up floor and no walking space at all are said as such', () => {
   expect(islandShortfall(cut, things(house, 'ground')).text[0]).toContain('73 cm is missing on each long side');
   const none = { ...cut, evidence: { ...cut.evidence, bestAchievable: undefined } };
   expect(islandShortfall(none, things(house, 'ground')).text.at(-1)).toContain('even with no walking space');
-});
-
-test('layout findings point at what they are about', () => {
-  const list = findings(house);
-  const of = (check: string) => list.filter((f) => f.check === check);
-  expect(of('doors')).toHaveLength(1);
-  expect(of('doors')[0]).toMatchObject({ text: 'Grey sofa is in the way of Study door.', pick: { kind: 'opening', wall: 'ground.walls[4]', index: 0 } });
-  expect(of('seating')[0]!.pick).toEqual({ kind: 'item', uid: 'chair' });
-  expect(of('windows').map((f) => f.pick)).toEqual([{ kind: 'item', uid: 'tall' }, { kind: 'room', src: 'ground.rooms[1]' }]);
 });
 
 test('overlaps are counted as `feasibility --compare` counts them, and compared without a verdict', () => {

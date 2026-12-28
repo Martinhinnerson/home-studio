@@ -3052,7 +3052,10 @@
    "type": "object",
    "description": "the inspection tour (home-studio tour, H10 #269)",
    "additionalProperties": false,
-   "properties": {"ignore": {"type": "array", "items": {"type": "string"}, "description": "findings to leave out: refs, places, finding keys or detector names"}}
+   "properties": {"ignore": {"type": "array", "items": {"type": "string"}, "description": "findings to leave out: refs, places, finding keys or detector names"},
+    "rules": {"type": "object", "description": "the design rules this house changes (#827), by the rule's id (home-studio rules --list)", "additionalProperties": {
+     "type": "object", "additionalProperties": false,
+     "properties": {"level": {"enum": ["error", "warning", "off"]}, "limit": {"type": "number", "exclusiveMinimum": 0, "description": "the number the rule goes by: metres, or a share from 0 to 1"}}}}}
   },
   "ha_entities": {
    "type": "object",

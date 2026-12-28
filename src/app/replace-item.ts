@@ -9,7 +9,8 @@ import { fitFindings } from '../core/inspect/fit.ts';
 import { CATALOGUE, PLACE_DEFAULTS } from './catalogue.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor, Selection } from './editor.ts';
-import { layoutWords } from './layout-health.ts';
+import { layoutWords } from './house-check-words.ts';
+import { hintsWhileWorking } from './work-hints.ts';
 import { rememberPlaced } from './library.ts';
 import { MODEL_NAMES, modelName } from './model-names.ts';
 import { putInHouse } from './my-models.ts';
@@ -96,6 +97,7 @@ function run(ed: Editor, name: string, word: PieceWord, type: string, fields: (d
 
 /** What the new pieces stand in, block or no longer fit beside, in words: the worst, and how many more. */
 function misfits(ed: Editor, ids: string[]): string[] {
+  if (!hintsWhileWorking()) return [];      // the check runs when asked (#827)
   const house = docHouse(ed);
   if (!house) return [];
   try {

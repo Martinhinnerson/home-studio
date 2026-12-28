@@ -83,7 +83,7 @@ Already in the editor, though hard to find: confirm/guess a measurement (Propert
 | Banners over the drawing | Draft offer, alternative or design shown, missing files, isolated room chip | When that state holds |
 | Right panel tabs | Properties, Furniture, Materials, House, Contents (icon) | Always; a sheet on a phone |
 | Properties | Geometry, Appearance, Relationships, Home Assistant, Advanced; actions at the foot | By selection; tool pickers (Paint) when nothing is selected |
-| House tab | Name, Next steps, Language, Usual sizes, Plot and ground, Place on map, measurements, Alternatives, Worth a look, rooms, collections, components, checks, circuits, foundation, sizes, floor settings, add a floor | Content differs on a floor, at Roof and at Site |
+| House tab | Name, Next steps, Language, Usual sizes, Plot and ground, Place on map, measurements, Alternatives, Check the house, rooms, collections, components, circuits, foundation, sizes, floor settings, add a floor | Content differs on a floor, at Roof and at Site |
 | Right-click menu | The selection's actions; on empty canvas paste, fit, show all, measure | Select tool; Menu key; ⋯ on touch |
 | Render mode | Its own panel: Live, graphics, layers, Surroundings, season, sun and time, weather, doors | Render pressed; the editor's tools are gone |
 | Status bar | Coordinates, Grid tick box, Snap, file | Not on a phone |

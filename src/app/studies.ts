@@ -9,7 +9,7 @@ import { openSection } from './command-panels.ts';
 import { goAndRun, missingFor, type Going, type Needs } from './command-go.ts';
 import type { Editor } from './editor.ts';
 import { t, tn } from './i18n.ts';
-import { healthCount } from './layout-health.ts';
+import { checkCount, checkHouse, checkStale } from './house-check.ts';
 import { lightingView } from './lighting-overlay.ts';
 import { runoffView } from './runoff-overlay.ts';
 import { located, SectionStudy, SoundStudy, SunStudy, type SunDate } from './study-cards.ts';
@@ -91,8 +91,8 @@ export class Studies {
       { id: 'runoff', command: 'label:terrain-runoff', name: t('Rain runoff'), needs: { level: 'site', view: 'plan' }, icon: 'rain', view: runoff, set: (on) => (on ? runoff.ask() : runoff.set(false)), where: plan, lacks: () => (house()?.site.terrain ? '' : t('no heights on the plot')) },
       { id: 'sections', command: 'sections', name: t('Section and wall front views'), needs: { ...PLAN, drawn: true }, icon: 'section', view: sections, set: (on) => { if (!on || !ed.lookOnly()) sections.set(on); }, where: () => t('shown'), lacks: design,
         state: () => { const n = house()?.sections?.length ?? 0; return n ? tn(n, '{n} section line', '{n} section lines') : ''; } },
-      { id: 'checks', command: 'worth-a-look', name: t('Check the layout · warnings'), needs: {}, icon: 'check', set: () => { if (!ed.lookOnly()) openSection(deps, healthCount(ed) ? 'worth-a-look' : 'check-layout'); }, where: () => '', lacks: design,
-        state: () => { const n = healthCount(ed); return n === null ? '' : n ? tn(n, '{n} to look at', '{n} to look at') : t('nothing found'); } },
+      { id: 'checks', command: 'check-house', name: t('Check the house'), needs: {}, icon: 'check', set: () => { if (!ed.lookOnly()) { openSection(deps, 'check-house'); void checkHouse(ed); } }, where: () => '', lacks: design,
+        state: () => { const n = checkCount(ed); return n === null ? '' : checkStale(ed) ? t('changed since the last check') : n ? tn(n, '{n} to look at', '{n} to look at') : t('nothing found'); } },
       { id: 'heat', command: 'heat-loss', name: t('Heat loss per room'), needs: {}, icon: 'heat', view: heat, set: (on) => heat.set(on), where: () => t('shown'), lacks: () => (house()?.floors.some((f) => f.rooms.length) ? '' : t('no rooms yet')) },
       { id: 'radio', command: 'radio-reach', name: t('Wi-Fi, Zigbee and Thread reach'), needs: PLAN, icon: 'wifi', view: radio, set: (on) => radio.set(on), where: plan, lacks: () => (hasRadio(house()) ? '' : t('no radios placed')) },
       { id: 'earth', command: 'cut-fill', name: t('Cut and fill'), needs: { level: 'site', view: 'plan' }, icon: 'earth', view: earth, set: (on) => earth.set(on), where: plan, lacks: () => (house()?.site.terrain ? '' : t('no heights on the plot')) },

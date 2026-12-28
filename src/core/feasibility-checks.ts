@@ -200,7 +200,7 @@ export function windowCover(b: Body, w: WindowZone): number {
   return footprint(b).reduce((t, p) => t + overlapArea(p, w.zone), 0) / (w.width * WINDOW_REACH);
 }
 
-export function windowChecks(floor: Floor, sc: FloorScene, habitable: (k: string, n: string) => boolean) {
+export function windowChecks(floor: Floor, sc: FloorScene, habitable: (k: string, n: string) => boolean, most = WINDOW_COVER) {
   const rooms: { key: string; name: string; g: RoomGeometry }[] = [];
   for (const r of floor.rooms) try { rooms.push({ key: r.key, name: r.name, g: roomGeometry(r) }); } catch { /* invalid outline */ }
   const perRoom: Record<string, number> = Object.fromEntries(rooms.map(r => [`${floor.id}/${r.key}`, 0]));
@@ -210,7 +210,7 @@ export function windowChecks(floor: Floor, sc: FloorScene, habitable: (k: string
     perRoom[rid]++;
     for (const b of sc.bodies) {
       const cover = windowCover(b, w);
-      if (cover >= WINDOW_COVER) blocked.push({ window: `${wallId(floor.walls[w.wall])}:window@${r3(w.from)}`, room: rid, by: b.id, covers: r3(Math.min(1, cover)), height: r3(b.z1), width: r3(w.width), at: [r3(w.at[0]), r3(w.at[1])] });
+      if (cover >= most) blocked.push({ window: `${wallId(floor.walls[w.wall])}:window@${r3(w.from)}`, room: rid, by: b.id, covers: r3(Math.min(1, cover)), height: r3(b.z1), width: r3(w.width), at: [r3(w.at[0]), r3(w.at[1])] });
     }
   }
   const dark = rooms.filter(r => habitable(r.key, r.name) && !perRoom[`${floor.id}/${r.key}`]).map(r => ({ room: `${floor.id}/${r.key}`, name: r.name }));

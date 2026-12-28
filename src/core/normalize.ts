@@ -43,6 +43,7 @@ import { outlineProblem } from '../geom/setbacks.ts';
 import { bearing, geoProblem, type SiteGeo } from './geo.ts';
 import { fitDatum, UNIT_FACTOR } from '../io/registration.ts';
 import { parseLimits } from './limits.ts';
+import { parseRules } from './rules.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
 import { heatSettingsOf, thermalOf } from './heat-spec.ts';
 import { deviceRadioProblem, radioMaterialOf, radioSettingsOf } from './radio-spec.ts';
@@ -1605,6 +1606,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   const ofBuildings = Object.fromEntries(((house.buildings ?? []) as any[]).flatMap((e, i) => (e.foundation === undefined || e.foundation === null ? [] : [[String(e.name).trim(), foundationOf(e.foundation, `buildings[${i}].foundation`)]])));
   let views: ReturnType<typeof viewsOf> = [], paths: ReturnType<typeof pathsOf> = [], sections: ReturnType<typeof sectionsOf> = [], sheets: ReturnType<typeof sheetsOf> = [];
   try { views = viewsOf(house.views); paths = pathsOf(house.paths, views); sections = sectionsOf(house.sections); sheets = sheetsOf(house.sheets); } catch (e) { throw new HouseError((e as Error).message); }
+  const rules = parseRules((house.inspect as { rules?: unknown } | null | undefined)?.rules, warn);
   const haEnt = haEntitiesOf(house.ha_entities), haSens = haSensorsOf(house.ha_sensors);
   const result: House = {
     format: 1,
@@ -1629,6 +1631,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     ...(installs.length ? { installs } : {}),
     ...(has(house, 'heat') && house.heat !== null ? { heat: heatSettingsOf(house.heat, heatFail) } : {}),
     ...(has(house, 'radio') && house.radio !== null ? { radio: radioSettingsOf(house.radio, heatFail) } : {}),
+    ...(Object.keys(rules).length ? { rules } : {}),
     grid: house.grid ?? null,
     ...(Array.isArray(house.circuits) && house.circuits.length ? { circuits: circuitsOf(house.circuits) } : {}),
     car: house.car ?? null,

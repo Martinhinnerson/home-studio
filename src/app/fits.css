@@ -19,7 +19,6 @@
 .rendering #fits { display: none; }
 @media (max-width: 640px) { #fits { top: auto; bottom: 0; left: 0; right: 0; width: auto; max-height: 46dvh; border-radius: 14px 14px 0 0; } }
 
-#panel .layout-check .rel-row span { text-align: left; white-space: normal; overflow-wrap: anywhere; }
 
 .fits-compare table { border-collapse: collapse; width: 100%; max-width: 620px; }
 .fits-compare th, .fits-compare td { border-bottom: 1px solid var(--line); padding: 4px 8px 4px 0; text-align: left; vertical-align: top; }

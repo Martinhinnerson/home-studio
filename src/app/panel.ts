@@ -16,7 +16,7 @@ import { relatedSection } from './related-panel.ts';
 import { mountFieldCopy } from './field-copy.ts';
 import { inventoryOverview, inventorySection } from './panel-records.ts';
 import { missingSection } from './missing-panel.ts';
-import { layoutSection, openIsland, openWiden } from './fits.ts';
+import { openIsland, openWiden } from './fits.ts';
 import { openLayouts } from './fits-layouts.ts';
 import { DEVICE_KINDS, DEVICE_TYPE, FACING_LAMPS, LAMP_KINDS, POWER_KINDS, arcOfWall } from '../core/edit-ops.ts';
 import type { Floor, Room, WallArc } from '../core/spec.ts';
@@ -51,8 +51,7 @@ import { editCeilings, levelNote } from './ceiling-follow.ts';
 import { floorButtons } from './panel-floor-settings.ts';
 import { floorAlignSection, wallFloorRows } from './floor-align-ui.ts';
 import { settleSection } from './panel-settle.ts';
-import { checksSection } from './panel-checks.ts';
-import { healthSection } from './layout-health.ts';
+import { houseCheckSection } from './house-check.ts';
 import { endReplace, replaceable, replaceBanner, replaceEscape, replaceWith, startReplace } from './replace-item.ts';
 import { linksSection } from './panel-ha-links.ts';
 import { buildupSection } from './panel-buildup.ts';
@@ -216,6 +215,15 @@ export class Panel {
     this.tab = tab;
     this.render();
     document.getElementById('panel-body')?.scrollTo({ top: 0 });
+  }
+
+  /** The House tab with a thing selected: a list there is gone through one by one (#827). */
+  stayOnHouse(): void {
+    const body = document.getElementById('panel-body'), at = body?.scrollTop ?? 0;
+    this.tab = 'house';
+    this.shown = this.ed.selection;
+    this.render();
+    body?.scrollTo({ top: at });
   }
 
   private readonly drawLate = () => this.render();
@@ -1097,7 +1105,7 @@ export class Panel {
         list.append(b);
       }
     }
-    this.el.append(list);
+    this.el.append(list, houseCheckSection(ed));
     // a house opens at this level (#744): the houses on the plot are listed here too (#746, #748)
     if (this.tab === 'house') this.el.append(housesSection(ed) ?? '', tryoutSection(ed) ?? '');
   }
@@ -1113,8 +1121,7 @@ export class Panel {
     if (ed.raw) this.el.append(houseSection(ed));        // house name, language, defaults, site scalars (#129)
     this.el.append(housesSection(ed) ?? '');             // the houses on the plot (#746)
     this.el.append(tryoutSection(ed) ?? '');              // and those being tried there (#748)
-    this.el.append(checksSection(ed) ?? '');              // far off things, floors in the same height (#580)
-    this.el.append(healthSection(ed));                    // as last saved: blocked doors, things in walls (#584)
+    this.el.append(houseCheckSection(ed));                // the design rules, checked when asked (#827)
     this.el.append(linksSection(ed));                     // links Home Assistant no longer matches (#289)
     const wholeHouse = thisHouse(ed, this.el, fi);             // alternatives, measurements, place, wishes … (#757)
     if (!f) return void this.el.append(wholeHouse);
@@ -1134,7 +1141,6 @@ export class Panel {
       list.append(b);
     }
     this.el.append(list, wholeHouse, collectionsSection(ed), definitionsSection(ed));   // components and styles (#547)
-    this.el.append(layoutSection(ed, () => this.render()) ?? '');    // #462
     this.el.append(missingSection(ed, () => this.render()) ?? '');
     this.el.append(inventoryOverview(ed, () => this.render()) ?? '');   // #461
     const circuits = circuitsSection(ed);
