@@ -21,7 +21,7 @@ assert.equal(built.exitCode, 0, built.stderr.toString());
 const ha = track(startFakeHa(FAKE_TOKEN, { studio: true }));
 const studio = ha.studio;
 /** down: Home Assistant does not answer (home-studio-panel.js replies not_ready while it has no hass) */
-const ctl = { down: false };
+const ctl = { down: false, slow: 0 };        // slow: ms before a publish is taken
 
 // the panel's side of the protocol, as ha-home-studio's home-studio-panel.js answers it
 const PANEL = `<!doctype html><title>panel</title><iframe id="f" src="/studio/index.html?host=ha" style="width:390px;height:844px;border:0"></iframe><script>
@@ -63,6 +63,7 @@ const server = track(Bun.serve({
       if (msg.type === 'home_studio/studio/versions') return Response.json({ active: studio.active?.version ?? null, previous: null, versions: [...studio.versions].map(([version, v]) => ({ version, at: v.at, revision: v.revision, files: Object.fromEntries([...v.files.keys()].map((n) => [n, {}])) })) });
       return Response.json({ message: `not faked: ${msg.type}` }, { status: 400 });
     }
+    if (path === '/panel/publish') await Bun.sleep(ctl.slow);
     if (path === '/panel/publish') return fetch(`${ha.url}/api/home_studio/publish`, { method: 'POST', body: await req.formData(), headers: { authorization: `Bearer ${FAKE_TOKEN}` } });
     if (path.includes('..') || !path.startsWith('/studio/')) return new Response('not found', { status: 404 });
     if (path === '/studio/examples/index.json') return Response.json(['bungalow', 'small-villa']);
@@ -240,6 +241,46 @@ try {
   await status('Draft in Home Assistant · revision 8');
   await page.waitForTimeout(500);
   assert.equal(await offer.count(), 0);
+
+  // --- #806: "Save automatically" keeps the draft, and never publishes ------------------------------------------------
+  const change = (name: string) => page.frames().find((f) => f.url().includes('/studio/'))!.evaluate((name) => { (window as any).studio.ed.edit((d: any) => d.set(['house'], name)); }, name);
+  const sent = studio.posts.length;
+  await inFrame(() => { const box = document.querySelector<HTMLInputElement>('#save-automatically')!; if (box.checked) throw new Error('it is on by itself'); box.click(); });
+  await change('By itself');
+  await status('Saved in Home Assistant · revision 9');
+  await homeSays(/^Saved as the draft in Home Assistant · /);
+  assert.equal(nameIn(studio.draft.text), 'By itself');
+  assert.equal(studio.posts.length, sent, 'a draft only: nothing is published');
+  // an edit while a publish is under way waits, so that the draft stays the one being published
+  ctl.slow = 6000;
+  await frame.locator('.ha-publish').click();
+  await status('Publishing…');
+  await change('During a publish');
+  await toastSays('Published: open dashboards show this house');      // the line beside the button goes on to the next save
+  ctl.slow = 0;
+  assert.deepEqual([nameIn(published()), studio.posts.length], ['By itself', sent + 1]);
+  await status('Saved in Home Assistant · revision 10');
+  assert.equal(nameIn(studio.draft.text), 'During a publish');
+  // the draft was changed elsewhere: it is not replaced, and it is said
+  const elsewhere = sensorHouse();
+  studio.draft = { text: elsewhere, revision: 20 };
+  await change('Mine');
+  await homeSays(/^Not saved: the draft was changed somewhere else$/);
+  assert.deepEqual([studio.draft.text, studio.draft.revision, await frame.locator('dialog[open]').count()], [elsewhere, 20, 0]);
+  // another house opened over the draft, and a published house without a draft: the first Save is the person's own
+  await fileMenu('Small villa');
+  await asked.locator('[data-ask=ok]').click();
+  await page.waitForFunction(() => (document.querySelector('iframe')!.contentWindow as any).studio.ed.raw.house === 'Small villa');
+  await change('Another house');
+  await page.waitForTimeout(5000);
+  assert.deepEqual([studio.draft.text, await frame.locator('dialog[open]').count()], [elsewhere, 0]);
+  studio.draft = { text: null, revision: 20 } as typeof studio.draft;
+  page.once('dialog', (d) => void d.accept());
+  await openPanel();
+  await status('Opened the published house');
+  await change('Only published');
+  await page.waitForTimeout(5000);
+  assert.deepEqual([studio.draft.revision, studio.posts.length, downloads], [20, sent + 1, []]);
 
   assert.deepEqual(errors, []);
   console.log('A house opened over the Home Assistant draft is saved and published as the draft, never another house; while Home Assistant does not answer the panel says so and tries again; unsaved edits are offered back');

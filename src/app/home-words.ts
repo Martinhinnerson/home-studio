@@ -10,6 +10,8 @@ export interface HomeFacts {
   dirty: boolean;
   /** inside Home Assistant, where Save keeps a draft there */
   ha?: boolean;
+  /** why Save automatically did not save the changes (auto-save.ts) */
+  stopped?: { line: string; more: string } | null;
 }
 
 /** The home as it is now: a file handed over by a host page has only its name. */
@@ -38,7 +40,7 @@ export function homeLine(facts: HomeFacts, time = ''): string {
   const home = homeOf(facts.source, facts.ha), at = (words: string) => (time ? `${words} · ${time}` : words);
   switch (homeState(facts)) {
     case 'saved': return at(home!.kind === 'ha' ? t('Saved as the draft in Home Assistant') : t('Saved to {place}', { place: placeWords(home!) }));
-    case 'changed': return facts.source.kept || home!.kind === 'browser' ? t('Changes not saved yet') : `${t('Changes not saved yet')} · ${placeWords(home!)}`;
+    case 'changed': return facts.stopped ? facts.stopped.line : facts.source.kept || home!.kind === 'browser' ? t('Changes not saved yet') : `${t('Changes not saved yet')} · ${placeWords(home!)}`;
     case 'lost': return t('Not connected to its file');
     case 'browser': return t('Only in this browser');
     case 'read': return t('Opened from {place}, which this browser cannot change', { place: placeWords(home!) });
@@ -52,6 +54,7 @@ export function homeMore(facts: HomeFacts): string {
   if (state === 'lost') return t('This house lives in {place}.', { place: placeWords(home!) });
   if (state === 'browser') return t('Clearing this browser’s data removes houses kept here. Download a copy of anything you want to keep.');
   if (state === 'none') return facts.ha ? '' : t('Save asks where the house will live. Until then your changes are kept as a draft in this browser.');
+  if (state === 'changed' && facts.stopped) return facts.stopped.more;
   if (home!.kind === 'file' && (state === 'saved' || state === 'changed')) return t('Open the house’s folder instead of the file to get History and to have pictures saved with it.');
   return '';
 }

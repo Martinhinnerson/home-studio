@@ -152,7 +152,7 @@ describe('in the house file', () => {
     expect(stripLocation(doc.toString())).toMatchObject({ removed: ['site.registration'] });
     expect(stripLocation(doc.toString()).text).not.toMatch(gone);
     const built = await exportArchive({ name: 'house.yaml', label: 'house.yaml', handle: null, readFile: async () => { throw new Error('none'); } }, doc.toString());
-    expect(built.hidden).toBe(true);
+    expect(built.left.has('position')).toBe(true);
     for (const [, bytes] of (await unpackArchive(built.bytes)).files) expect(new TextDecoder().decode(bytes)).not.toMatch(gone);
   });
   test('the House tab says how many and how well', () => {

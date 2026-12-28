@@ -111,7 +111,7 @@ describe('Remove the location', () => {
   test('the project export leaves it out too', async () => {
     const built = await exportArchive({ name: 'house.yaml', label: 'house.yaml', handle: null, readFile: async () => { throw new Error('none'); } }, imported());
     const house = new TextDecoder().decode((await unpackArchive(built.bytes)).files.get('house.yaml')!);
-    expect(built.hidden).toBe(true);
+    expect(built.left.has('position')).toBe(true);
     expect(house).not.toMatch(/500\d{3}|6500\d{3}|registration/);
   });
 });

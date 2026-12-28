@@ -2,7 +2,7 @@
 // changes between the list that was shown and the yes. Against the fake Home Assistant only: a made-up house, a fake token
 // and a temporary config folder.
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fingerprint } from '../src/app/house-save-api.ts';
@@ -129,6 +129,93 @@ describe('where the three stand', () => {
     connect(other.url);
     expect(await status()).toMatchObject({ state: 'other-instance', next: null });
     other.stop();
+  });
+  const syncFile = () => join(dir, 'house.ha-draft.json'), sync = () => JSON.parse(readFileSync(syncFile(), 'utf8'));
+  const forget = () => { const { instance, name, ...v } = sync(); writeFileSync(syncFile(), JSON.stringify(v)); };
+  test('the same one under another address is the same; its id never reaches the page (#817)', async () => {
+    await send();
+    edit('name: Sofa', 'name: Red sofa');
+    connect(ha.url.replace('127.0.0.1', 'localhost'));
+    const s = await status(true), p = await preview('send');
+    expect(s).toMatchObject({ state: 'computer-newer', movedFrom: new URL(ha.url).host });
+    expect([s.other, p.other]).toEqual([undefined, undefined]);
+    for (const v of [s, p]) expect(JSON.stringify(v)).not.toContain(ha.studio.instance!.id);
+    await ok(act('send', p.shown));
+    expect(sync()).toMatchObject({ url: ha.url.replace('127.0.0.1', 'localhost'), instance: ha.studio.instance!.id });
+    expect((await status()).movedFrom).toBeUndefined();
+  });
+  test('a .local name that is gone and the IP address from HA_URL: known by the id; with an older integration asked, not called another (#817)', async () => {
+    await send();
+    const was = sync(), at = (v: object) => writeFileSync(syncFile(), JSON.stringify({ ...v, url: 'http://example-home.local:8123' }));
+    rmSync(join(config, 'ha.json'));
+    process.env.HA_URL = ha.url; process.env.HA_TOKEN = FAKE_TOKEN;
+    try {
+      at(was);
+      const s = await status();
+      expect([s.state, s.movedFrom, s.other]).toEqual(['draft-newer', 'example-home.local:8123', undefined]);
+      for (const what of ['send', 'publish']) expect((await preview(what)).other).toBeUndefined();
+      ha.studio.older = true;
+      at(was);
+      expect(await status()).toMatchObject({ state: 'other-instance', other: { match: 'unknown', was: { host: 'example-home.local:8123' }, now: { host: new URL(ha.url).host } } });
+      for (const what of ['send', 'fetch', 'publish']) {
+        const p = await preview(what);
+        expect(p.other.match).toBe('unknown');
+        await refused(() => act(what, p.shown, p.plan ? { plan: p.plan.hash } : {}), 409, 'instance');
+      }
+      await ok(act('send', (await preview('send')).shown, { thisOne: true }));
+      expect((await status()).state).toBe('draft-newer');
+    } finally { delete process.env.HA_URL; delete process.env.HA_TOKEN; }
+  });
+  test('another one: send, fetch and publish wait for a yes of their own, also when it holds the same house (#817)', async () => {
+    await send();
+    const other = startFakeHa(FAKE_TOKEN, { studio: true });
+    other.studio.instance!.name = 'Cabin';
+    connect(other.url);
+    const which = { match: 'other', was: { host: new URL(ha.url).host, name: 'Example home' }, now: { host: new URL(other.url).host, name: 'Cabin' } };
+    expect((await status()).other).toEqual(which);
+    other.studio.draft = { text: HOUSE, revision: 4 };            // the very same house there
+    expect(await status()).toMatchObject({ state: 'other-instance', draft: { sameAsComputer: true } });
+    for (const what of ['send', 'fetch', 'publish'] as const) {
+      const p = await preview(what), more = what === 'publish' ? { plan: p.plan.hash } : {};
+      expect(p.other).toEqual(which);
+      expect(JSON.stringify(p)).not.toContain(other.studio.instance!.id);
+      await refused(() => act(what, p.shown, more), 409, 'instance');
+      await refused(() => act(what, p.shown, { ...more, replace: what === 'publish' ? undefined : true }), 409, 'instance');
+      await refused(() => act(what, p.shown, { ...more, thisOne: 'yes' }), 400, 'bad');
+    }
+    expect([other.studio.draft.revision, other.studio.posts.length]).toEqual([4, 0]);
+    other.studio.draft = { text: HOUSE.replace('Table', 'Desk'), revision: 5 };
+    const p = await preview('send');
+    await refused(() => act('send', p.shown, { thisOne: true }), 409, 'replace');       // its draft is still guarded
+    await ok(act('send', p.shown, { thisOne: true, replace: true }));
+    expect(sync().instance).toBe(other.studio.instance!.id);
+    expect((await status()).state).toBe('draft-newer');
+    other.stop();
+  });
+  test('another one at the same address between the list and the yes: refused (#817)', async () => {
+    const p = await preview('send');
+    ha.studio.instance = { id: 'b'.repeat(32), name: 'Example home' };
+    await refused(() => act('send', p.shown), 409, 'changed');
+  });
+  test('a last sync without an id gets it from a look, but not through a link; an older integration is told by its address (#817)', async () => {
+    await send();
+    forget();
+    connect(ha.url.replace('127.0.0.1', 'localhost'));
+    expect((await status()).other).toMatchObject({ match: 'unknown' });
+    expect(sync().instance).toBeUndefined();
+    connect();
+    ha.studio.older = true;
+    expect((await status()).state).toBe('draft-newer');
+    expect(sync().instance).toBeUndefined();
+    ha.studio.older = false;
+    const real = join(root, 'elsewhere.json');
+    renameSync(syncFile(), real); symlinkSync(real, syncFile());
+    await status();
+    expect(sync().instance).toBeUndefined();
+    rmSync(syncFile()); renameSync(real, syncFile());
+    const before = sync();
+    await status();
+    expect(sync()).toEqual({ ...before, instance: ha.studio.instance!.id, name: 'Example home' });
   });
 });
 

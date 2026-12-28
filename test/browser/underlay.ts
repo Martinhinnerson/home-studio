@@ -13,6 +13,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
+import { exportFor } from './export.ts';
 import { chromium, serveEditor, type Page } from './guard.ts';
 
 /** A white 400 × 300 "scan": a slightly tilted black rectangle of walls with one inner wall. */
@@ -307,8 +308,7 @@ try {
   await openTool(page);
   await imageShown(page);
   await page.waitForFunction(() => /kept in this browser/.test(document.querySelector('.underlay-note')?.textContent ?? ''));
-  await page.click('#file-button');
-  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-archive')]);
+  const download = await exportFor(page, 'others', async () => { await page.click('#file-button'); await page.click('#export-archive'); });
   const archive = await unpackArchive(new Uint8Array(readFileSync((await download.path())!)));
   assert.equal(archive.files.get('references/my-plan.png')?.length, picture().length);
   assert.deepEqual(notFound, []);

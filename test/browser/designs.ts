@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAlt } from '../../src/cli/alt.ts';
 import { answerAsks } from './ask.ts';
+import { exportFor } from './export.ts';
 import { chromium, deadline, serveEditor, type Page } from './guard.ts';
 
 deadline(360000);
@@ -190,8 +191,7 @@ try {
   for (const d of await drafts(page)) assert.equal(d, unsaved, 'the draft kept in the browser is the house');
 
   // --- the File menu works on the house
-  await page.click('#file-button');
-  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-archive')]);
+  const download = await exportFor(page, 'others', async () => { await page.click('#file-button'); await page.click('#export-archive'); });
   assert.ok(download.suggestedFilename().endsWith('.hstudio'));
   assert.equal(await page.locator('#design-shown').count(), 0, 'exporting shows the present');
   assert.equal(await real(page), unsaved);

@@ -11,10 +11,12 @@ import type { HaTarget } from '../io/publish-target.ts';
 import { autoSnapshot } from '../io/snapshots.ts';
 import { countFiles, fileKey, sides, sizeWords, type FileList, type HouseFile } from '../core/ha-files.ts';
 import { bringFiles, compared, filesOf, mayNotWrite } from './ha-files.ts';
-import { DraftError, fileWarnings, filesAfter, filesDoneText, haDraftHelp, look, pullContext, writeHouse, writeSync, type DraftResult, type DraftStatus, type Expected } from './ha-draft.ts';
+import { DraftError, fileWarnings, filesAfter, filesDoneText, haDraftHelp, look, neverWith, noteInstance, notThisOne, pullContext, syncedWith, writeHouse, writeSync, type DraftResult, type DraftStatus, type Expected } from './ha-draft.ts';
 
 export interface MergeOpts {
   target?: HaTarget; now?: Date; expect?: Expected;
+  /** the person means this Home Assistant, though the last sync was with another, or it cannot be told (#817) */
+  thisInstance?: boolean;
   /** false: only what it would do */
   write?: boolean;
   /** for everything both changed; `mine` and `theirs` name single things and go first */
@@ -65,11 +67,14 @@ export async function draftMerge(houseOrProject: string, o: MergeOpts = {}): Pro
   const c = await look(houseOrProject, o.target, o.expect), { status, draft } = c, mine = c.local.toString('utf8'), theirs = draft.text;
   const r: MergeOutcome = { ...status, action: 'merge', done: 'nothing', questions: [], settled: [], warnings: [] };
   const no = (refused: string): MergeOutcome => ({ ...r, done: 'refused', refused });
+  const stop = notThisOne(c, o);
+  if (stop) return no(stop);
+  if (o.write) await noteInstance(status.syncFile, status.lastSync, status.url, draft);
   if (theirs === null) return no('Home Assistant has no draft and no published house to combine with; push sends this one');
   // the text and the files, each by the side that changed it (#813)
   const text0 = { same: status.same, here: status.localChanged, there: status.haChanged }, moved = sides(text0, status.fileCounts);
   if (status.same && !moved.here && !moved.there) return r;
-  if (status.state === 'never-synced' && !status.same) return no(`this house was never synced with this Home Assistant${status.otherInstance ? ` (the last sync was with ${status.otherInstance})` : ''}, so what each side changed is not known; choose one with pull --force or push --force`);
+  if (status.state === 'never-synced' && !status.same) return no(`${neverWith(status)}${status.otherInstance ? ` (the last sync was at ${status.otherInstance})` : ''}, so what each side changed is not known; choose one with pull --force or push --force`);
   if (!moved.there) return { ...r, next: 'push' };
   if (!moved.here) return { ...r, next: 'pull' };
   // when one side's text is as it was, that is the text both started with
@@ -142,7 +147,7 @@ export async function draftMerge(houseOrProject: string, o: MergeOpts = {}): Pro
   // a file that should have been replaced and could not be keeps what was known about it
   const now: FileList = {};
   for (const f of files) if (c.files.there[f.path] && !(comes(f) && !brought.fetched.includes(f.path) && !brought.replaced.includes(f.path))) now[f.path] = c.files.there[f.path]!;
-  r.warnings.push(...await writeSync(status, { url: status.url, revision: draft.revision, at: (o.now ?? new Date()).toISOString(), files: filesAfter(c, now) }, theirs));
+  r.warnings.push(...await writeSync(status, { ...syncedWith(c), revision: draft.revision, at: (o.now ?? new Date()).toISOString(), files: filesAfter(c, now) }, theirs));
   const ctx = { done: 'recorded' as const, same: false, house: r.house, warnings: r.warnings, contextDone: r.contextDone, ...(r.context ? { context: r.context } : {}) };
   await pullContext({ ...c, local: Buffer.from(text) }, ctx, {});                // the neighbours' file, when it is missing here
   return { ...r, done: 'written', snapshot: kept, contextDone: ctx.contextDone, ...(ctx.context ? { context: ctx.context } : {}) };
@@ -187,6 +192,7 @@ export async function runHaMerge(argv: string[], o: { target?: HaTarget; log?: (
     const a = argv[i]!;
     if (a === '--json') json = true;
     else if (a === '--write') m.write = true;
+    else if (a === '--this-instance') m.thisInstance = true;
     else if (a === '--dry-run') { /* what it does without --write */ }
     else if (['--take', '--mine', '--theirs', '--unlock'].includes(a)) {
       const v = argv[++i];

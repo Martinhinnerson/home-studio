@@ -22,7 +22,8 @@ export function saveProjectDialog(ed: Editor, host: SaveProjectHost): void {
   const what = h('p', {}), message = h('p', { class: 'pj-error', role: 'alert' }), list = h('ul', { class: 'pj-missing' }), busy = h('p', { class: 'pj-note', role: 'status' });
   const cancel = h('button', { type: 'button' }, t('Cancel')) as HTMLButtonElement;
   const go = h('button', { type: 'submit', class: 'primary' }, t('Choose folder…')) as HTMLButtonElement;
-  const privacy = source.project
+  const privacy = source.archive || source.extra ? h('p', { class: 'pj-note' }, t('Everything that came with the house goes along, also private files and history.'))
+    : source.project
     ? h('p', { class: 'pj-note' }, t('Private files and history of this project are not copied.'))
     : h('p', { class: 'pj-note' }, t('Measurements, notes, design alternatives and other private files beside the old house are not copied. To bring them too, use this command instead:'),
       h('code', {}, 'home-studio project migrate'));
@@ -86,7 +87,7 @@ export function saveProjectDialog(ed: Editor, host: SaveProjectHost): void {
         message.textContent = '';
         lock(true);
       }
-      const root = await writeNewProject(at, folder, newProjectFiles(wantedName, text, found));
+      const root = await writeNewProject(at, folder, newProjectFiles(wantedName, text, found, source!.archive ? source!.project?.text : undefined));
       const opened = await openDirectory(root);
       if (ed.session !== session) {
         host.toast(t('Saved the project {name}. The house you have open now was not changed.', { name: wantedName }));

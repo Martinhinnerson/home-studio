@@ -19,7 +19,7 @@ import { copyFile, link, mkdir, open, unlink } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { CommitConflict, commitHouse } from '../cli/commit.ts';
 import { loadHouse } from '../core/index.ts';
-import { throttled } from '../core/snapshots.ts';
+import { holdsText, throttled } from '../core/snapshots.ts';
 import { PROJECT_DIRS, isCredentialPath, isPrivateName, safeRelativePath } from '../io/project-deps.ts';
 import { isPrivatePath, openProject } from '../io/project.ts';
 import { createSnapshot, loadIndex } from '../io/snapshots.ts';
@@ -138,12 +138,13 @@ export function createHouseSave(o: SaveOptions) {
     return mine;
   }
 
-  /** The text on the disk, kept in History before it is replaced: at most one in ten minutes, but always when a change
-   *  the page has not read is replaced on purpose. Without its version nothing is written. */
+  /** The text on the disk, kept in History before it is replaced: at most one in ten minutes, but always when something
+   *  else wrote it (once: not when a version already holds it). Without its version nothing is written. */
   function keepVersion(house: House, disk: string, always: boolean): void {
     if ([house.history, join(house.history, 'objects'), join(house.history, 'index.json')].some(isLink)) no(403, 'link', 'the history folder is a link, which is not written through');
     try {
-      if (!always && throttled(loadIndex(house.file), 'before-save', new Date(), AUTO_MINUTES)) return;
+      const index = loadIndex(house.file);
+      if (always ? holdsText(index, createHash('sha256').update(disk).digest('base64url')) : throttled(index, 'before-save', new Date(), AUTO_MINUTES)) return;
       createSnapshot(house.file, { reason: 'before-save', text: disk, allow: (f) => o.allows(house.name, f) && statSync(f).size <= MAX_VERSION_FILE });
     } catch (e) {
       console.warn('house-save: no version was kept:', e);

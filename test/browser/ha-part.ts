@@ -67,6 +67,11 @@ const settled = (page: Page) => page.waitForFunction(() => document.querySelecto
 const press = async (page: Page, act: string) => { await part(page).locator(`[data-ha="${act}"]`).click(); await settled(page); };
 const shut = async (page: Page) => { if (!await part(page).locator('[data-ha=close]').count()) await press(page, 'back'); await part(page).locator('[data-ha=close]').click(); await part(page).waitFor({ state: 'detached' }); };
 const look = async (page: Page) => { await page.click('#ha-mark'); await settled(page); };
+/** The buttons and fields that the mark lies over. */
+const covered = (page: Page) => page.evaluate(() => {
+  const m = document.getElementById('ha-mark')!.getBoundingClientRect();
+  return [...document.querySelectorAll('button, input')].filter((b) => b.id !== 'ha-mark' && (b as HTMLElement).checkVisibility({ visibilityProperty: true })).filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left < m.right - 1 && r.right > m.left + 1 && r.top < m.bottom - 1 && r.bottom > m.top + 1; }).map((b) => b.id || b.className).join();
+});
 const shot = (page: Page, name: string) => page.screenshot({ path: join(shots, `${name}.png`) });
 const text = (page: Page) => part(page).innerText();
 const main = (page: Page) => part(page).locator('.actions .primary').getAttribute('data-ha');
@@ -309,6 +314,68 @@ try {
   await edit(page, 0, [3, 5]);
   await save(page);
 
+  // --- another Home Assistant than last time (#817): a question naming both before anything; the same one elsewhere is known ----
+  const SYNC = ['house.ha-draft.json', 'house.ha-draft.base.txt'].map((f) => [join(dir, f), readFileSync(join(dir, f))] as const);
+  const other = startFakeHa(FAKE_TOKEN, { studio: true });
+  track(() => other.stop());
+  other.studio.instance!.name = 'Cabin';
+  other.studio.draft = { text: disk(), revision: 3 };        // the very same house is there: not in step all the same
+  other.studio.draftFiles = {};
+  for (const f of [PLAN, 'models/sofa.glb']) { const b = readFileSync(at(f)); other.studio.files.set(sha(b), b); other.studio.draftFiles[f] = { sha256: sha(b), size: b.length }; }
+  connect(other.url);
+  await look(page);
+  await marked(page, 'Home Assistant: another than before');
+  assert.match(await text(page), /another Home Assistant than the one this house was last in step with[\s\S]*Example home \(127[\s\S]*Cabin \(127/);
+  assert.equal(await part(page).locator('.actions .primary').count(), 0, 'no main button');
+  await shot(page, 'other-1280');
+  for (const act of ['send', 'fetch', 'publish']) {
+    await press(page, act);
+    assert.match(await text(page), /Is this the one you mean\?[\s\S]*Example home \(127[\s\S]*Cabin \(127/);
+    assert.equal(await part(page).locator(`[data-ha=do-${act}]`).count(), 0, 'no list and no button before the yes');
+    assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.ha), 'back');
+    if (act === 'send') await shot(page, 'other-question-1280');
+    await press(page, 'back');
+  }
+  assert.deepEqual([other.studio.draft.revision, other.studio.posts.length, readFileSync(SYNC[0]![0], 'utf8')], [3, 0, String(SYNC[0]![1])]);
+  other.studio.draft = { text: null, revision: 0 };
+  await press(page, 'send');
+  await press(page, 'this-one');
+  assert.match(await text(page), /whole house is sent/);
+  await press(page, 'do-send');
+  assert.equal(other.studio.draft.text, disk());
+  assert.match(await text(page), /Sent to the draft/);
+  for (const [f, was] of SYNC) writeFileSync(f, was);
+  other.studio.instance = null;                             // an integration from before the id: not known, and said so
+  await shut(page);
+  await look(page);
+  await marked(page, 'Home Assistant: new address');
+  assert.match(await text(page), /cannot be told if it is the same one/);
+  await shot(page, 'unknown-1280');
+  await shut(page);
+  for (const [name, o] of [['390', { size: { width: 390, height: 844 } }], ['390-sv-dark', { size: { width: 390, height: 844 }, lang: 'sv', dark: true }]] as const) {
+    other.studio.instance = { id: 'b'.repeat(32), name: 'The cabin by the lake with a long name' };
+    const phone = await visit(o);
+    await open(phone);
+    await marked(phone, `Home Assistant: ${'lang' in o ? 'en annan än förut' : 'another than before'}`);
+    assert.equal(await covered(phone), '', `${name}: the mark covers nothing`);
+    await shot(phone, `other-mark-${name}`);
+    await look(phone);
+    await shot(phone, `other-${name}`);
+    await press(phone, 'send');
+    assert.equal(await phone.evaluate(() => { const b = document.querySelector('.ha-body')!; return b.scrollWidth <= b.clientWidth && document.documentElement.scrollWidth <= innerWidth; }), true, `${name}: nothing sideways`);
+    await shot(phone, `other-question-${name}`);
+    await phone.context().close();
+  }
+  connect(ha.url.replace('127.0.0.1', 'localhost'));        // the same one by another name
+  await look(page);
+  assert.match(await text(page), /This computer is newer[\s\S]*The same Home Assistant as when this house was last in step, then at 127/);
+  await shot(page, 'moved-1280');
+  await press(page, 'send');
+  assert.equal(await part(page).locator('[data-ha=do-send]').count(), 1, 'not asked');
+  await shut(page);
+  connect();
+  other.stop();
+
   // --- a house the server only lists: no mark, and one line that says where ------------------------------------------------------
   await open(page, 'listed');
   await page.waitForTimeout(400);
@@ -324,10 +391,7 @@ try {
     await open(page);
     await marked(page, `Home Assistant: ${'lang' in o ? 'äldre' : 'older'}`);
     await shot(page, `mark-${name}`);
-    assert.equal(await page.evaluate(() => {          // it covers no other button
-      const m = document.getElementById('ha-mark')!.getBoundingClientRect();
-      return [...document.querySelectorAll('button, input')].filter((b) => b.id !== 'ha-mark' && (b as HTMLElement).checkVisibility({ visibilityProperty: true })).filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left < m.right - 1 && r.right > m.left + 1 && r.top < m.bottom - 1 && r.bottom > m.top + 1; }).map((b) => b.id || b.className).join();
-    }), '', `${name}: the mark covers nothing`);
+    assert.equal(await covered(page), '', `${name}: the mark covers nothing`);
     assert.equal(await page.evaluate(() => { const n = document.querySelector('#house-name > span')!; return n.scrollWidth <= n.clientWidth + 1; }), true, `${name}: the house's name is whole`);
     assert.equal(await page.evaluate(() => { const s = document.querySelector('#house-name .source')!, w = s.getBoundingClientRect(); return !w.width || (w.width >= 110 && w.right <= document.getElementById('house-name')!.getBoundingClientRect().right + 1); }), true, `${name}: where the house lives is not cut off beside the mark`);
     await look(page);

@@ -4,7 +4,7 @@
 // panel have no such server: api/features names no house there, and nothing here is asked.
 import { baseHash } from './draft-match.ts';
 import { fetchFeatures } from './hosted.ts';
-import { DiskConflict, expectText, lastText, type Autosave, type Source } from './files.ts';
+import { DiskConflict, expectText, lastText, outsideText, type Autosave, type Source } from './files.ts';
 import { t } from './i18n.ts';
 
 const TOKEN_HEADER = 'x-home-studio-token';
@@ -115,8 +115,8 @@ export class ServerHandle {
         await this.open();
         await this.before?.();
         try {
-          // replace: the person chose Overwrite for a change this page has not taken in, which is always kept as a version
-          await this.#send('', { place: this.#place, base: await sha256(read), text, ...(read !== last ? { replace: true } : {}) });
+          // replace: what the file holds came from something else (Overwrite, or taken in here), so it is always kept as a version
+          await this.#send('', { place: this.#place, base: await sha256(read), text, ...(read !== last || outsideText({ handle: this as unknown as FileSystemFileHandle }) !== undefined ? { replace: true } : {}) });
         } catch (e) {
           if (e instanceof Refused && e.code === 'changed' && e.text !== undefined) throw new DiskConflict(e.text);
           throw e;

@@ -143,9 +143,9 @@ import { groundFloorOf } from '../geom/settle.ts';
 import { baseHash } from './draft-match.ts';
 import { rememberRecent, repicture } from './recent.ts';
 import { mountDrafts, mountMissing } from './recovery-ui.ts';
-import { pictureUrl, planThumb } from './home-logic.ts';
+import { houseName, pictureUrl, planThumb } from './home-logic.ts';
 import { saveProjectDialog } from './save-project-ui.ts';
-import { beforeSave } from './versions-store.ts';
+import { beforeSave, keepFirst } from './versions-store.ts';
 import { watchDisk } from './disk-watch.ts';
 import { mountCameraBack } from './camera-back.ts';
 import { HistoryFlash } from './history-flash.ts';
@@ -154,12 +154,15 @@ import { designNames, mountDesigns } from './designs-view.ts';
 import { openDesigns } from './designs-panel.ts';
 import { mountHistoryList } from './history-list-ui.ts';
 import { canImportFolder, importFolder } from './folder-import.ts';
-import { askPosition, exportArchive, exportNote, hasPosition } from './project-export.ts';
+import { askExport, exportNote } from './export-ui.ts';
+import { archiveOfDraft } from './archive-home.ts';
 import { canSaveFile, keepsHere, keepsHouses, openKept } from './kept.ts';
 import { downloadCopy, markCopied, mountKept, saveKept } from './kept-ui.ts';
 import { findHome, pickHome } from './home-find.ts';
 import { mountHome } from './home-ui.ts';
 import { homeOf, placeWords, savedWords } from './home-words.ts';
+import { mountAutoSave } from './auto-save.ts';
+import { adoptFiles } from './kept.ts';
 import { mountTabHouse } from './tab-house.ts';
 import { startFromPlan } from './start-plan.ts';
 import { examplePicture, rememberExamplePicture } from './start-examples.ts';
@@ -1043,6 +1046,7 @@ barFieldKeys($('#tool-options'));
 mountFieldStepping(ed, [$('#panel'), $('#tool-options')]);      // #334
 
 let home: ReturnType<typeof mountHome> | undefined;      // made further down, before the first house is opened
+let autoSave: ReturnType<typeof mountAutoSave> | undefined;      // the same (#806)
 function status(): void {
   contextMenu?.sync();
   canvasKeys?.label();
@@ -1535,8 +1539,8 @@ async function confirmDiscard(): Promise<boolean> {
 let typing: EventTarget | null = null;       // a field with something typed in it that is not taken yet
 addEventListener('input', (e) => { typing = e.target; }, true);
 for (const done of ['change', 'focusout']) addEventListener(done, () => { typing = null; }, true);
-const disk = watchDisk(ed, $('#work'), () => !!downAt || !!ed.alternative || !!ed.designs || ed.saving || !!tool.guidance?.cancel || !!document.querySelector('dialog[open]')
-  || (!!typing && typing === document.activeElement));
+const underWay = () => drawingNow() || !!document.querySelector('dialog[open]') || (!!typing && typing === document.activeElement);
+const disk = watchDisk(ed, $('#work'), () => underWay() || !!ed.alternative || !!ed.designs || ed.saving);
 let roofWhenBuilt: boolean | 'any view' = false;
 ed.on((what) => {
   if (what !== 'model' || !roofWhenBuilt || !ed.house || !vp.floors.length) return;
@@ -1782,13 +1786,12 @@ $('#export-archive').onclick = async () => {
   if (!source || !doc) return ed.toast(t('Open a house first.'));
   try {
     const text = doc.toString();
-    const answer = hasPosition(text) ? await askPosition() : { position: false };
-    if (!answer) return;
-    const r = await exportArchive(source, text, answer);
+    const r = await askExport(source, text, houseName(text));
+    if (!r) return;
     files.downloadBytes(r.file, r.bytes);
-    void markCopied(ed, text);
+    if (!r.left.kinds.length) void markCopied(ed, text);      // a copy of the whole house
     const note = exportNote(r);
-    ed.toast(t('Exported project archive') + (note ? ` (${note})` : ''));
+    ed.toast(t('Exported project archive') + (note ? `. ${note}` : ''));
   } catch (e) { ed.toast(t('Could not export: {n}', { n: (e as Error).message })); }
 };
 if (!files.canPickDir && !canImportFolder) { $('#open-folder').classList.add('hidden'); $('#start-folder').classList.add('hidden'); }
@@ -1804,33 +1807,41 @@ $('#menu-save-project').onclick = () => {
 $('#start-open').onclick = () => void openFile();
 $('#start-folder').onclick = () => $('#open-folder').click();
 
-async function save(as = false, overwriteVersion?: string): Promise<void> {
-  if (!panel.commitPending()) return;
+/** `auto`: by itself (auto-save.ts, #806). Then nothing is asked or said, and a save that fails rejects. */
+async function save(as = false, overwriteVersion?: string, auto = false): Promise<void> {
+  if (!auto && !panel.commitPending()) return;
+  if (!auto && autoSave?.running) {
+    const { session } = ed;
+    await autoSave.running;
+    if (ed.session !== session) return;
+  }
   const source = ed.source;
   const doc = ed.fileDoc;       // the house itself, also while building designs are shown (#688)
-  if (!as && home!.isLost()) return home!.ask();                                             // #803
+  if (home!.asks() && (!as || !source?.lost)) return home!.ask();                            // #803, #819
   if (source && keepsHere(source)) {                                                       // #714
-    if (as) return downloadCopy(ed);
-    return saveKept(ed, { open: (r) => openHouse(r), combine: (other, base) => disk.ask(other, base) });
+    if (as && !canSaveFile) return downloadCopy(ed);
+    if (!as) return saveKept(ed, { open: (r) => openHouse(r), combine: (other, base) => disk.ask(other, base) }, auto);
   }
   const keepVersion = as ? null : beforeSave(source, overwriteVersion);      // #424
+  const first = keepFirst(source, { always: overwriteVersion !== undefined, auto });
   try {
-    const outcome = await ed.save(as, overwriteVersion === undefined ? undefined :
-      (s, text) => files.save(s, text, false, { download: files.download, overwriteVersion }));
-    if (outcome === 'written') keepVersion?.();
+    const outcome = await ed.save(as, (s, text, as) =>
+      files.save(s, text, as, { pick: (window as any).showSaveFilePicker?.bind(window), download: files.download, overwriteVersion, replacing: first.replacing }));
+    if (outcome === 'written' && !first.kept) keepVersion?.();
     if (outcome === 'written' && ed.source) void repicture(ed.source, planThumb(doc!.toString()), doc!.toString()).catch(console.warn);
     if (source && (outcome === 'written' || outcome === 'downloaded')) void keepUnderlayImages(ed, source, outcome).catch((e) => ed.toast(t('Could not check the house\'s files: {n}', { n: (e as Error).message })));
     // saved under a new file: that is now the one to reopen
     if (source && outcome === 'written' && ed.source && ed.source.handle !== source.handle && source.label !== PRACTICE_LABEL) remember(ed.source, doc!.toString());
-    if (outcome === 'written') {
+    if (outcome === 'written' && !auto) {
       const at = homeOf(ed.source!)!, place = placeWords(at);
-      ed.toast(ed.alternative ? t('Saved your house to {place}. “{name}” is only shown and is not in it.', { place, name: ed.alternative })
+      ed.toast(first.lost ? t('Saved to {place}, but what it replaced could not be kept in History.', { place }) : ed.alternative ? t('Saved your house to {place}. “{name}” is only shown and is not in it.', { place, name: ed.alternative })
         : ed.designs ? t('Saved your house to {place}. The designs shown are not in it.', { place })
           : savedWords(at, { moved: ed.source!.home !== source?.home && ed.source !== source, newer: ed.dirty }));
     }
     if (outcome === 'downloaded') ed.toast(t('Download requested. Check your downloads before closing.'));
     if (outcome === 'busy') ed.toast(t('Save already in progress. Try again when it finishes.'));
   } catch (e) {
+    if (auto) throw e;
     if (source !== ed.source || doc !== ed.fileDoc) return;
     if (e instanceof files.DiskConflict) ed.leaveDesigns();      // what follows compares and combines the house
     const why = e instanceof files.NotAllowed || (e as Error).name === 'NotAllowedError' ? 'refused' : (e as Error).name === 'NotFoundError' ? 'gone' : null;
@@ -1872,6 +1883,7 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
 home = mountHome(ed, $('#house-name'), $('#home-line'), $('#work'), {
   save,
   dismissed: () => void missing.check(),
+  stopped: () => autoSave?.stopped,
   connected: (source, o) => {
     connectedTo(source, o.changed && !o.asks, o.asks);
     if (o.picked && ed.baseText !== undefined) remember(source, ed.baseText);
@@ -1879,9 +1891,17 @@ home = mountHome(ed, $('#house-name'), $('#home-line'), $('#work'), {
   },
 });
 home.status();
+autoSave = mountAutoSave(ed, $<HTMLInputElement>('#save-automatically'), {
+  busy: underWay, save: () => save(false, undefined, true),
+  lose: (why, at) => home!.lose(why, false, at), told: () => home!.status(),
+  changed: () => void disk.check(),
+  otherTab: (other) => void adoptFiles(ed.source!, other).then(() => disk.ask(other.text, ed.baseText)),
+});
+(window as any).studio.autoSave = autoSave;
 /** A draft is on its file: look whether something else changed that meanwhile (disk-watch.ts asks), and what is missing. */
 function connectedTo(source: files.Source, changed: boolean, asks = false): void {
   disk.opened(source, null);
+  files.markOutside(source);
   if (changed && source.handle && files.lastText(source.handle) === undefined) ed.toast(t('{place} has changed since this draft was made. Save asks before it replaces anything.', { place: placeWords(homeOf(source)!) }));
   else if (!asks) void disk.check();
   void missing.check();
@@ -2179,6 +2199,7 @@ if (startExample) {
 async function restoreDraft(a: files.Autosave, relink: boolean, into?: files.Source, back?: { own: boolean }): Promise<boolean> {
   try {
     if (!into && a.kept) into = (await openKept(a.kept))?.source;      // it belongs to that house (#714)
+    into ??= await archiveOfDraft(a);                                  // it came in an archive and lives nowhere yet (#819)
     const served = !into && !relink ? await servedDraft(a, files.openExample) : null;      // a house of the local server (#804)
     into ??= served ?? undefined;
     if (into?.kept && a.base) into.kept.seen = a.base;                 // saved since in another tab: Save asks
@@ -2207,6 +2228,7 @@ async function restoreDraft(a: files.Autosave, relink: boolean, into?: files.Sou
     ed.load(a.text, source, { dirty: true, draftId: back?.own === false ? undefined : a.id, base: a.base, baseText: a.baseText });
     if (back?.own === false) ed.drafts.update(ed.doc!.toString(), source, a.base, a.baseText);      // a copy of a tab: a draft of its own
     ed.drafts.restored(Object.keys(a.files ?? {}));
+    if (source.archive) void ed.drafts.hold(ed.doc!.toString(), source, a.base, a.baseText);
     draftOffer.hide();
     guideLayer(ed).clear();
     $('#restore').classList.add('hidden');

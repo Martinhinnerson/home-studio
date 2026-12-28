@@ -1,7 +1,7 @@
 // Saving in the browser (#714): where files cannot be written, Save keeps the house here under its own name, with its
 // pictures and models, and saving again updates that same house. kept-db.ts stores it, kept-ui.ts shows it.
 import { parse } from 'yaml';
-import { memoryReader } from '../io/archive.ts';
+import { splitFiles } from './archive-origin.ts';
 import { dependencyPaths } from '../io/project-deps.ts';
 import { baseHash } from './draft-match.ts';
 import type { Source } from './files.ts';
@@ -16,7 +16,7 @@ export const canSaveFile = typeof (globalThis as any).showSaveFilePicker === 'fu
 /** This browser keeps houses, as Save does here. Home Assistant has its own place for the house. */
 export const keepsHouses = !canSaveFile && !inHomeAssistant();
 /** Does Save keep this house in the browser? Never one with a file to write back to. */
-export const keepsHere = (source: Source): boolean => !source.handle && !inHomeAssistant() && (!!source.kept || !canSaveFile);
+export const keepsHere = (source: Source): boolean => !source.handle && !inHomeAssistant() && (!!source.kept || !canSaveFile || !!source.archive?.here);
 
 const newId = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
 
@@ -35,6 +35,7 @@ export async function filesOf(source: Source, text: string): Promise<{ files: He
       files[path] = { name: source.held?.[path] ?? path.split('/').pop()!, data: new Blob([bytes as BlobPart]) };
     } catch { if (named.includes(path)) missing.push(path); }
   }
+  for (const [path, bytes] of source.extra ?? []) files[path] = { name: path.split('/').pop()!, data: new Blob([bytes as BlobPart]) };      // what came along in its archive (#819)
   return { files: Object.keys(files).length ? files : undefined, missing };
 }
 
@@ -54,6 +55,7 @@ export async function keepHouse(source: Source, text: string, now = Date.now()):
   for (const path of Object.keys(files ?? {})) delete source.held?.[path];
   delete source.example;
   delete source.absent;
+  delete source.archive;
   return missing;
 }
 
@@ -61,14 +63,12 @@ const bytesOf = async (files: HeldFiles | undefined) => new Map(await Promise.al
   .map(async ([path, f]) => [path, new Uint8Array(await f.data.arrayBuffer())] as const)));
 
 /** Reads the files that were kept with a house. */
-export async function readerOf(files: HeldFiles | undefined): Promise<Required<Pick<Source, 'readFile' | 'list'>>> {
-  const all = await bytesOf(files);
-  return { readFile: memoryReader(all), list: async () => [...all.keys()] };
+export async function readerOf(files: HeldFiles | undefined): Promise<ReturnType<typeof splitFiles>> {
+  return splitFiles(await bytesOf(files));
 }
 
 export async function sourceOf(house: KeptHouse): Promise<{ text: string; source: Source }> {
-  const files = await bytesOf(house.files);
-  const source: Source = { name: house.file, label: house.name, handle: null, readFile: memoryReader(files), list: async () => [...files.keys()],
+  const source: Source = { name: house.file, label: house.name, handle: null, ...await readerOf(house.files),
     kept: { id: house.id, seen: baseHash(house.text) }, ...(house.project ? { project: house.project } : {}) };
   return { text: house.text, source };
 }

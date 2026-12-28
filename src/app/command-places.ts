@@ -77,7 +77,7 @@ const PLACES: Record<string, [Kind, Home]> = {
   'export-archive': ['file', 'export'], 'export-drawing': ['file', 'export'], 'export-drawing-set': ['file', 'export'], 'export-model': ['file', 'export'],
   'menu-handbook': ['file', 'export'], 'menu-share': ['file', 'export'], 'menu-sheets': ['file', 'export'],
   undo: ['history', 'top'], redo: ['history', 'top'], 'undo-history': ['history', 'top'], changes: ['history', 'history'], 'menu-versions': ['history', 'history'],
-  'menu-ha': ['settings', 'settings'], 'menu-designer': ['settings', 'settings'], snap: ['settings', 'status'],
+  'menu-ha': ['settings', 'settings'], 'menu-designer': ['settings', 'settings'], snap: ['settings', 'status'], 'save-automatically': ['settings', 'settings'],
   help: ['settings', 'top'], search: ['settings', 'top'], settings: ['settings', 'top'], chat: ['settings', 'top'], tasks: ['settings', 'top'],
 };
 

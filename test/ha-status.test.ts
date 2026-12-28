@@ -122,7 +122,8 @@ describe('ha status against the fake Home Assistant', () => {
     expect(JSON.stringify(ha.studio.draft)).toBe(drafts);
     expect([...new Set(ha.received.slice(seen).map((m) => m.type))].sort()).toEqual(['auth', 'home_studio/studio/draft', 'home_studio/studio/versions']);
     expect(q.out.join('\n')).not.toContain(FAKE_TOKEN);
-    expect(Object.keys(JSON.parse(q.out[0]!)).sort()).toEqual(['canCombine', 'computer', 'draft', 'house', 'lastSync', 'newest', 'next', 'published', 'state', 'url']);
+    expect(Object.keys(JSON.parse(q.out[0]!)).sort()).toEqual(['canCombine', 'computer', 'draft', 'house', 'lastSync', 'name', 'newest', 'next', 'published', 'state', 'url']);
+    expect(q.out.join('\n')).not.toContain(ha.studio.instance!.id);
   });
 
   test('not reachable: a wrong address, not a Home Assistant, a refused token, no integration, none set up', async () => {

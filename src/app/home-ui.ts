@@ -1,5 +1,6 @@
 // The house's home on screen (docs/saving-and-sync.md; #802, #803, #818): the words beside its name (a line under the
 // bar on a phone), and for a house that has lost its home a card and the question Save asks. Words: home-words.ts.
+import { archiveHome } from './archive-home.ts';
 import { h } from './panel.ts';
 import type { Editor } from './editor.ts';
 import { openExample, startAt, startedFrom, type HomeAt, type Lost, type Source } from './files.ts';
@@ -19,6 +20,8 @@ export interface HomeHost {
   connected(source: Source, o: { picked: boolean; changed: boolean; asks: boolean }): void;
   /** The card was put away: what else is there to say about the house. */
   dismissed(): void;
+  /** Why Save automatically has stopped, if it has. */
+  stopped(): HomeFacts['stopped'];
 }
 
 const w = globalThis as any;
@@ -32,8 +35,9 @@ const gone = (e: unknown) => ['NotFoundError', 'TypeMismatchError'].includes((e 
 export function mountHome(ed: Editor, name: HTMLElement, line: HTMLElement, work: HTMLElement, host: HomeHost) {
   const ha = inHomeAssistant();
   let card: HTMLElement | null = null, cardOf = '', put = -1, drawn = '', working = false;
-  const facts = (): HomeFacts => ({ source: ed.source!, dirty: ed.dirty, ha });
+  const facts = (): HomeFacts => ({ source: ed.source!, dirty: ed.dirty, ha, stopped: host.stopped() });
   const lostNow = () => !!ed.doc && !!ed.source && homeState(facts()) === 'lost';
+  const parcel = archiveHome(ed, { save: () => host.save(), dismissed: () => { hide(); host.dismissed(); } });      // #819
   const clock = () => (ed.savedAt ? new Date(ed.savedAt).toLocaleTimeString(lang === 'sv' ? 'sv' : [], { timeStyle: 'short' }) : '');
 
   /** Called with every change of the editor: draws only what is new. */
@@ -59,6 +63,13 @@ export function mountHome(ed: Editor, name: HTMLElement, line: HTMLElement, work
 
   function hide(): void { card?.remove(); card = null; cardOf = ''; }
   function offer(lost: boolean): void {
+    const from = lost ? null : parcel.key();
+    if (from) {
+      if (cardOf === from) return;
+      hide();
+      cardOf = from;
+      return work.prepend(card = parcel.card());
+    }
     if (!lost || put === ed.session) return hide();
     const source = ed.source!, words = lostWords(homeOf(source, ha)!, source.lost), key = JSON.stringify([words, ed.session, ed.dirty]);
     if (cardOf === key) return;
@@ -143,6 +154,7 @@ export function mountHome(ed: Editor, name: HTMLElement, line: HTMLElement, work
 
   /** Save on a house that has lost its home asks; it never picks another place by itself. */
   function ask(): void {
+    if (parcel.asks()) return parcel.ask();
     const source = ed.source!, words = lostWords(source.home!, source.lost);
     const d = h('dialog', { class: 'sheet-dialog ask-dialog kept-dialog home-ask', 'aria-labelledby': 'home-ask-title' }) as HTMLDialogElement;
     const close = () => d.close();
@@ -156,5 +168,5 @@ export function mountHome(ed: Editor, name: HTMLElement, line: HTMLElement, work
     d.showModal();
   }
 
-  return { status, ask, lose, isLost: lostNow };
+  return { status, ask, lose, asks: () => lostNow() || parcel.asks() };
 }

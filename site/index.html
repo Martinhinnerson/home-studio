@@ -56,7 +56,7 @@
     <div>
       <p class="eyebrow">Quick start</p>
       <h2 id="start-h">Try it in a minute</h2>
-      <p>The <a href="https://martinhinnerson.github.io/home-studio/">online editor</a> needs no account. Open a sample house and change it: your work stays on your device. Drop a house file or its folder on the page to open it. Save writes to the file you opened, and the top bar says where the house is and whether it is saved. On a phone, in Safari and in Firefox, Save keeps the house in the browser, where you can download a copy at any time.</p>
+      <p>The <a href="https://martinhinnerson.github.io/home-studio/">online editor</a> needs no account. Open a sample house and change it: your work stays on your device. Drop a house file or its folder on the page to open it. Save writes to the file you opened, and the top bar says where the house is and whether it is saved. Settings has a switch to save automatically after each change. On a phone, in Safari and in Firefox, Save keeps the house in the browser, where you can download a copy at any time.</p>
       <p>Running it on your computer lets every browser save into your house's folder, and adds the Home Assistant connection, the command line and the agent tools.</p>
       <p class="links">Open a sample: <a href="https://martinhinnerson.github.io/home-studio/?example=small-villa">Small villa</a> · <a href="https://martinhinnerson.github.io/home-studio/?example=bungalow">Bungalow</a> · <a href="https://martinhinnerson.github.io/home-studio/?example=hillside-house">Hillside house</a></p>
     </div>
@@ -184,7 +184,7 @@ home-studio propose house.yaml list</code></pre>
         <p>Because every device has a location, you can troubleshoot by place: devices with problems are marked where they are and grouped by likely cause, such as a low battery or a lost connection. Ask why a lamp turned on and see the automation or button behind it. The editor tells you when a linked entity was renamed or removed, and offers the repair.</p>
         <p>Draft an automation by pointing at rooms and lamps, and try it in the simulated house. Nothing is sent to Home Assistant until you install it yourself.</p>
         <p>Inside Home Assistant, the Home Studio sidebar panel edits the house that Home Assistant keeps, and its Live shows that house with Home Assistant's real states. The token never reaches the editor.</p>
-        <p>Keep the same house on your computer and in Home Assistant: a mark by the house's name says which is newest. Its dialog sends the house, fetches it, or combines both when both changed, and asks you about anything changed in both places. The pictures and models that the house uses go along, when the Home Studio integration there can keep them. You see the list of changes first, and publishing to the dashboards stays a separate step. The command line does the same.</p>
+        <p>Keep the same house on your computer and in Home Assistant: a mark by the house's name says which is newest. Its dialog sends the house, fetches it, or combines both when both changed, and asks you about anything changed in both places. The pictures and models that the house uses go along, when the Home Studio integration there can keep them. You see the list of changes first, and publishing to the dashboards stays a separate step. The command line does the same. If the connection points at another Home Assistant than last time, it asks before anything is sent.</p>
         <p class="note">The card lives in a companion integration that is still early and has no HACS release yet.</p>
         <p><a class="more" href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/ha-connection.md">Connect Home Assistant</a></p>
       </div>
@@ -233,7 +233,7 @@ home-studio propose house.yaml list</code></pre>
       <article class="card">
         <p class="eyebrow">Share</p>
         <h3>Send a 3D view to anyone</h3>
-        <p>Make one file that opens in a web browser: a read-only 3D view for a partner, a carpenter or an estate agent, without private details. The house handbook gathers plans, finishes and maintenance in one document.</p>
+        <p>Make one file that opens in a web browser: a read-only 3D view for a partner, a carpenter or an estate agent, without private details. The house handbook gathers plans, finishes and maintenance in one document. To hand over the whole project, export it for someone else: where the house is, private files and comments stay with you, and you see what is left out first.</p>
         <p><a class="more" href="https://github.com/Martinhinnerson/home-studio#what-you-can-do">How sharing works</a></p>
       </article>
       <article class="card">

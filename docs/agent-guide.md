@@ -37,8 +37,11 @@ that takes `<house.yaml>` takes the folder. `hs project new Name.hstudio` makes 
 and its sidecars into one (references become `assets/...`, alternatives included; `--move` removes the loose files
 after checking the copies); `hs project unmigrate Name.hstudio [--to DIR]` puts the loose layout back. A house file
 must only name files inside the folder: build and publish refuse others ("… is outside the project folder; move it
-into assets/"). `pack` writes `Name-<date>.hstudio` and leaves `private/` and `history/` out unless `--private` /
-`--history`.
+into assets/"). `pack` writes `Name-<date>.hstudio` `--for someone-else` (the default: no place on the
+map, neighbours, private files, history, comments, notes marked private, links or paths to other files, camera data in
+pictures) or `--for myself` (everything but passwords and tokens). `--location`, `--private` and `--history` add one
+thing each. It lists what it left out; `hstudio.json` keeps only the kinds (`left_out`), and `unpack` says them. Names,
+other notes, plan pictures and PDFs go along as they are (#819, `src/io/archive-share.ts`).
 
 **Templates (#308).** `hs new Name.hstudio --template villa [--width 14 --depth 9 --storeys 1 --storey-height 2.5
 --roof hip --pitch 22 --bedrooms 3 --plot-width 32 --plot-depth 30]` makes a project folder (a `.yaml` name: a loose
@@ -902,7 +905,7 @@ Mark a room, window, door, lamp or device that has no HA twin with `ha: none` in
 
 ## A house on this computer and in Home Assistant (`ha status`, `ha draft`, #810, #811)
 Start with `hs ha status house.yaml --json` (reads only): `state` is `in-step`, `draft-newer`, `published-differs`, `computer-newer`, `ha-newer`, `both-changed`, `never-sent`, `other-instance` or `not-reachable`, and `next` is `push`, `pull`, `merge`, `publish` or null (a person chooses). Exit 0 answered, 1 not reachable.
-`hs ha draft house.yaml push|pull [--dry-run]` sends or fetches the draft and refuses when the other side changed. When both changed: `hs ha draft house.yaml merge --json` lists `incoming`, `outgoing` and `questions` (`{key, mine, theirs}`, exit 2); answer each with `--mine <key>` or `--theirs <key>`, then add `--write`, then `push`. Do not choose for the owner: show them the questions. `locked` names confirmed measurements that need `--unlock` with the owner's say-so. Never use `--force` to get past a refusal without asking: it replaces one side. None of these publish. See docs/ha-connection.md.
+`hs ha draft house.yaml push|pull [--dry-run]` sends or fetches the draft and refuses when the other side changed. When both changed: `hs ha draft house.yaml merge --json` lists `incoming`, `outgoing` and `questions` (`{key, mine, theirs}`, exit 2); answer each with `--mine <key>` or `--theirs <key>`, then add `--write`, then `push`. Do not choose for the owner: show them the questions. `locked` names confirmed measurements that need `--unlock` with the owner's say-so. Never use `--force` to get past a refusal without asking: it replaces one side. `other-instance` means that the house was last in step with another Home Assistant (`other.match` is `other`), or that a new address does not tell (`unknown`): `push`, `pull`, `merge`, `publish apply` and `publish rollback` then stop, whatever `--force` says. Ask the owner which one is meant, and only then add `--this-instance`. None of these publish. See docs/ha-connection.md.
 The pictures, models and heights file that the house names go with it (#813): `files` in the status counts and names them, and the same text with another picture is `computer-newer`, `ha-newer` or `both-changed`. `push` sends them; `pull` adds what is missing here and leaves a different file alone unless `--replace-files` is given (ask the owner first; the old one is then in History). In `merge` a file is the key `file:<path>`.
 
 ## Drift between model, Home Assistant and the published build (`drift`, K12 #289, first slice)

@@ -123,7 +123,12 @@ describe('cli pack / unpack', () => {
       expect(await runArchive('pack', [src, '--out', file])).toBe(0);
       const dst = join(root, 'out');
       expect(await runArchive('unpack', [file, '--out', dst])).toBe(0);
-      expect(readFileSync(join(dst, 'house.yaml'), 'utf8')).toBe(YAML);
+      // for someone else, as nobody asked for more: no comments, and no path out of the folder (#819)
+      expect(readFileSync(join(dst, 'house.yaml'), 'utf8')).toBe('format: 1\nitems:\n  - model: models/chair.glb\n  - model: lib:sofa\n  - map: outside.png\n');
+      expect(await runArchive('pack', [src, '--out', file, '--for', 'myself'])).toBe(0);
+      expect(await runArchive('unpack', [file, '--out', join(root, 'mine')])).toBe(0);
+      expect(readFileSync(join(root, 'mine', 'house.yaml'), 'utf8')).toBe(YAML);
+      expect(existsSync(join(root, 'mine', '.env'))).toBe(false);
       expect(existsSync(join(dst, '.env'))).toBe(false);
       expect(readFileSync(join(dst, 'palettes/acme.json'), 'utf8')).toBe('{"vendor":"acme"}');
       // a bad archive writes nothing

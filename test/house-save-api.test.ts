@@ -89,6 +89,10 @@ describe('saving a house', () => {
     expect((await save(edited('Mine'), { replace: true })).status).toBe(200);
     const kept = listSnapshots(file).map((s) => readObject(file, loadManifest(file, s.id).house).toString());
     expect(kept.sort()).toEqual([HOUSE, theirs].sort());
+    // the same text there once more: a version already holds it
+    writeFileSync(file, theirs);
+    expect((await save(edited('Mine 2'), { replace: true })).status).toBe(200);
+    expect(listSnapshots(file).length).toBe(2);
   });
   test('two saves at once: one is written, the other is told of it', async () => {
     const both = await Promise.all([save(edited('One')), save(edited('Two'))]);

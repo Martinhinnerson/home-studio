@@ -6,7 +6,8 @@ import { haStateWords, haStatusOf, versionText, type HaFacts, type HaStatus, typ
 import { HaError } from '../ha/client.ts';
 import { HaTarget, isHaTarget, parseTarget } from '../io/publish-target.ts';
 import { countFiles, type FileList } from '../core/ha-files.ts';
-import { DraftError, filesText, readBase, readHouse, readSync, sha, syncPath } from './ha-draft.ts';
+import { matchInstance } from '../core/ha-instance.ts';
+import { DraftError, filesText, noteInstance, readBase, readHouse, readSync, sha, syncPath } from './ha-draft.ts';
 import { compared, lookAtFiles, namesFor } from './ha-files.ts';
 
 export const haStatusHelp = `usage: home-studio ha status <project|house.yaml> [--json]
@@ -19,7 +20,8 @@ opens) and what is published (what the dashboards show), each with its time, and
   ha-newer           the draft changed in Home Assistant: ha draft <house> pull
   both-changed       both changed since the last sync: ha draft <house> merge
   never-sent         never sent to or fetched from this Home Assistant
-  other-instance     the last sync was with another Home Assistant address
+  other-instance     the last sync was with another Home Assistant, or at another address where it cannot be told if this is the
+                     same one (other.match in --json: other or unknown): ask the owner which one is meant
   not-reachable      no answer, a refused token, no Home Studio integration, or none set up
 The house texts are compared, not their times, and so are the pictures, models and heights file that the house names: a
 house with the same text and another picture is not in step. They are counted and named below: the same, missing there,
@@ -36,7 +38,7 @@ export function whyOf(e: unknown): Unreachable {
   return e.code === 'connect' || e.code === 'timeout' ? e.code : 'error';
 }
 
-export async function haStatus(houseOrProject: string, o: { target?: HaTarget } = {}): Promise<HaStatus & { house: string }> {
+export async function haStatus(houseOrProject: string, o: { target?: HaTarget; /** a last sync that does not know its Home Assistant's id yet gets it (noteInstance) */ note?: boolean } = {}): Promise<HaStatus & { house: string }> {
   const paths = syncPath(houseOrProject), bytes = await readHouse(paths.house);
   const lastSync = await readSync(paths.syncFile), at = (await stat(paths.house)).mtime.toISOString();
   const facts: HaFacts = { url: null, computer: { hash: sha(bytes), at }, lastSync, canCombine: !!lastSync && (await readBase(paths, lastSync)) !== null };
@@ -48,8 +50,10 @@ export async function haStatus(houseOrProject: string, o: { target?: HaTarget } 
     facts.url = t.url;
     try {
       const d = await t.draft();
+      if (d.instance) { facts.instance = d.instance.id; if (d.instance.name) facts.name = d.instance.name; }
+      if (o.note) await noteInstance(paths.syncFile, lastSync, t.url, d);
       facts.draft = { hash: d.text === null ? null : sha(d.text), revision: d.revision, at: d.saved_at ?? null, source: d.source };
-      const local = bytes.toString('utf8'), sync = lastSync?.url === t.url ? lastSync : null, f = await lookAtFiles(paths.house, local, d, sync?.files, t);
+      const local = bytes.toString('utf8'), sync = lastSync && matchInstance(lastSync, { url: t.url, instance: d.instance?.id }) === 'same' ? lastSync : null, f = await lookAtFiles(paths.house, local, d, sync?.files, t);
       const list = compared(f, namesFor(f, { same: d.text === local, here: sha(bytes) !== sync?.hash, there: d.text === null || sha(d.text) !== sync?.hash }));
       if (list.length) facts.files = { counts: countFiles(list, f.supported), list };
       const v = await t.versions().catch(() => null), a = v?.active ? v.versions.find((x) => x.version === v.active) : undefined;
@@ -88,8 +92,8 @@ export function haStatusText(s: HaStatus & { house: string }): string {
     else row('published', p.at, [`version ${p.version}`, { same: d.source === 'draft' ? 'the same as the draft' : '', older: 'older than the draft', differs: 'not the same as the draft', unknown: 'not known if it is the draft', none: '' }[p.state], p.builtBy ? `built by Home Studio ${versionText(p.builtBy)}` : ''].filter(Boolean).join(', '));
   }
   if (s.files) L.push(...filesText(s.files.list, s.files.counts));
-  if (s.lastSync) row('last sync', s.lastSync.at, `revision ${s.lastSync.revision}${s.state === 'other-instance' ? `, with ${s.lastSync.url}` : ''}`);
-  L.push(`  Home Assistant ${s.url ?? 'none is set up'}`);
+  if (s.lastSync) row('last sync', s.lastSync.at, `revision ${s.lastSync.revision}${s.state === 'other-instance' ? `, with ${s.lastSync.url}` : s.url && s.lastSync.url !== s.url && !s.other ? `, the same Home Assistant, then at ${s.lastSync.url}` : ''}`);
+  L.push(`  Home Assistant ${s.url ?? 'none is set up'}${s.name ? ` (${s.name})` : ''}`);
   if (s.unreachable) L.push(`  ${s.unreachable.message}`);
   const house = JSON.stringify(s.house), DO: Record<Step, string> = {
     push: `send it: home-studio ha draft ${house} push`, pull: `fetch it: home-studio ha draft ${house} pull`,
@@ -97,7 +101,8 @@ export function haStatusText(s: HaStatus & { house: string }): string {
   };
   if (s.next) L.push(`Next, ${DO[s.next]}`);
   else if (s.state === 'both-changed') L.push('The text of the last sync is not kept, so they cannot be combined: choose one side with ha draft pull --force or push --force.');
-  else if (s.state === 'other-instance' || s.state === 'never-sent') L.push('Choose a side: ha draft pull --force takes the house Home Assistant has, push --force sends this one.');
+  else if (s.state === 'other-instance') L.push('If this is the one that is meant, choose a side: ha draft push --this-instance sends this house, pull --this-instance takes the house Home Assistant has. Where the other side would be replaced they need --force too.');
+  else if (s.state === 'never-sent') L.push('Choose a side: ha draft pull --force takes the house Home Assistant has, push --force sends this one.');
   return L.join('\n');
 }
 
@@ -107,7 +112,7 @@ export async function runHaStatus(argv: string[], o: { target?: HaTarget; log?: 
   const pos = argv.filter((a) => !a.startsWith('-')), bad = argv.find((a) => a.startsWith('-') && a !== '--json');
   if (bad || pos.length !== 1) { err(bad ? `ha status: unknown option ${bad}\n${haStatusHelp}` : haStatusHelp); return 2; }
   try {
-    const s = await haStatus(pos[0]!, o);
+    const s = await haStatus(pos[0]!, { ...o, note: true });
     log(argv.includes('--json') ? JSON.stringify(s, null, 2) : haStatusText(s));
     return s.state === 'not-reachable' ? 1 : 0;
   } catch (e) {

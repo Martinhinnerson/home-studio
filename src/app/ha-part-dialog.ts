@@ -6,9 +6,9 @@ import { parse } from 'yaml';
 import { certaintyCheck, findMarked } from '../core/certainty.ts';
 import { changeGroups, changeLine, changesAt, changeList, type ChangeList } from './change-list.ts';
 import type { Editor } from './editor.ts';
-import type { HaAlong, HaPartStatus, HaPreview, HaStays } from './house-ha-api.ts';
+import type { HaAlong, HaOther, HaPartStatus, HaPreview, HaStays } from './house-ha-api.ts';
 import { fileKey, type HouseFile } from '../core/ha-files.ts';
-import { actsOf, beforePublish, differsWords, filesNote, leftWords, refusedWords, rows, sizeText, verdict, whenWords, type Act } from './ha-part-words.ts';
+import { actsOf, beforePublish, differsWords, filesNote, leftWords, namedText, otherWords, refusedWords, rows, sizeText, verdict, whenWords, type Act } from './ha-part-words.ts';
 import { t, tn } from './i18n.ts';
 import { h } from './panel.ts';
 import { QUANTITY } from './panel-history.ts';
@@ -79,6 +79,9 @@ function filesView(a: HaAlong | undefined, stays: HaStays | undefined, files: Fi
   out.push(...leftView(files, 'send'), ...tooOld(files), ...staysView(stays));
   return out;
 }
+/** The person was asked and said yes: the list and its button stand only after that. */
+const sure = (v: HaPreview) => (v.other ? { thisOne: true } : {});
+const whichView = (o: HaOther) => h('dl', { class: 'ha-which' }, h('dt', {}, t('Last in step with')), h('dd', {}, namedText(o.was)), h('dt', {}, t('Set up now')), h('dd', {}, namedText(o.now)));
 function staysView(stays: HaStays | undefined): Child[] {
   if (!stays) return [];
   const stay = [stays.designs ? tn(stays.designs, '{n} design', '{n} designs') : '', stays.history ? t('the history') : '', stays.records ? t('your private records') : ''].filter(Boolean);
@@ -152,7 +155,8 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
     const buttons = can.map((a) => { const b = button(LABEL[a](), a, go[a], a === main && !unsaved ? 'primary' : ''); b.disabled = unsaved && a !== 'differs'; return b; });
     const save = unsaved ? button(t('Save first'), 'save', () => void saveFirst(), 'primary') : null;
     step({ title: 'Home Assistant', note: [done, verdict(s)].filter(Boolean).join(' '), tone: s.state === 'in-step' ? '' : 'act',
-      body: [unsaved && p(t('You have changes that are not saved yet. Save first: only the saved house is sent or published, and nothing is fetched over unsaved changes.'), 'ha-unsaved'), list, filesNote(s) && p(filesNote(s), 'ha-files'),
+      body: [s.other && whichView(s.other), s.movedFrom && p(t('The same Home Assistant as when this house was last in step, then at {host}.', { host: s.movedFrom }), 'ha-moved'),
+        unsaved && p(t('You have changes that are not saved yet. Save first: only the saved house is sent or published, and nothing is fetched over unsaved changes.'), 'ha-unsaved'), list, filesNote(s) && p(filesNote(s), 'ha-files'),
         can.length > 0 && p(t('Sending changes the draft only. Publishing changes what the household sees.'), 'muted')],
       acts: [close(), ...buttons, ...(save ? [save] : [])], focus: save ?? buttons.find((b) => b.classList.contains('primary')) });
   }
@@ -176,6 +180,18 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
     if (!saved()) return null;
     wait(title.textContent!, words);
     return asked(route, more);
+  }
+
+  /** Another Home Assistant than last time, or not known to be the same (#817): a question of its own before the list, naming
+   *  both. True to go on; Back and Close leave it unanswered, and then nothing follows. */
+  function meant(v: HaPreview, name: string): true | Promise<true> {
+    const { other } = v;
+    if (!other) return true;
+    return new Promise((yes) => {
+      const no = back(), go = button(t('Yes, this one'), 'this-one', () => yes(true));
+      no.classList.add('primary');
+      step({ title: name, note: `${otherWords(other)} ${t('Is this the one you mean?')}`, tone: 'bad', body: [whichView(other)], acts: [no, go], focus: no });
+    });
   }
 
   // ---- what differs -----------------------------------------------------------------------------------------------------
@@ -203,10 +219,10 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
   // ---- send ---------------------------------------------------------------------------------------------------------------
   async function send(): Promise<void> {
     const v = await preview('send');
-    if (!v) return;
+    if (!v || !await meant(v, t('Send to the draft in Home Assistant'))) return;
     const l = v.draft === null ? empty : listOf(v.draft, v.here), lost = v.replaces ? listOf(v.base ?? v.here, v.draft) : null;
     const go = button(v.replaces ? t('Replace the draft') : l?.changes.length ? tn(l.changes.length, 'Send {n} change', 'Send {n} changes') : t('Send'), 'do-send', async () => {
-      const r = await act('/send', t('Sending…'), { shown: v.shown, ...(v.replaces ? { replace: true } : {}) });
+      const r = await act('/send', t('Sending…'), { shown: v.shown, ...sure(v), ...(v.replaces ? { replace: true } : {}) });
       if (r) void overview(t('Sent to the draft. Nothing was published.'));
     }, v.replaces ? 'danger' : 'primary');
     const no = back();
@@ -235,11 +251,11 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
   }
   async function fetchIt(): Promise<void> {
     const v = await preview('fetch');
-    if (!v) return;
+    if (!v || !await meant(v, t('Fetch from Home Assistant'))) return;
     const l = listOf(v.here, v.draft), locked = v.locked ?? [], lost = v.replaces ? listOf(v.base ?? v.draft!, v.here) : null, files = v.files?.supported ? v.files : undefined;
     const comes = files?.list.filter((f) => f.state === 'not-here' && !files.refused.includes(f.path)) ?? [], other = files?.list.filter((f) => f.state === 'differs' && !files.refused.includes(f.path)) ?? [], ticked = new Set<string>();
     const go = button(v.replaces ? t('Replace the house here') : l?.changes.length ? tn(l.changes.length, 'Fetch {n} change', 'Fetch {n} changes') : t('Fetch'), 'do-fetch', async () => {
-      const r = await act('/fetch', t('Fetching…'), { shown: v.shown, ...(v.replaces ? { replace: true } : {}), ...(locked.length ? { unlock: locked } : {}), ...(ticked.size ? { files: [...ticked] } : {}) });
+      const r = await act('/fetch', t('Fetching…'), { shown: v.shown, ...sure(v), ...(v.replaces ? { replace: true } : {}), ...(locked.length ? { unlock: locked } : {}), ...(ticked.size ? { files: [...ticked] } : {}) });
       if (r) void taken(r.base, v.draft === v.here ? t('Fetched. What was replaced is in History.') : t('Fetched. The house as it was is in History, and Undo takes it back.'), comes.length + ticked.size > 0);
     }, v.replaces ? 'danger' : 'primary');
     const tick = h('input', { type: 'checkbox', 'data-ha-unlock': 'all' }) as HTMLInputElement;
@@ -316,11 +332,12 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
     if (!v?.plan) return;
     const plan = v.plan, no = back();
     if (plan.nothing) return step({ title: t('Publish'), note: t('The dashboards show this house already.'), acts: [close(), no], focus: no });
+    if (!await meant(v, t('Publish'))) return;
     const names = (title: string, l: string[]) => (l.length ? [h('h4', {}, title), h('ul', {}, ...l.slice(0, 12).map((x) => h('li', {}, x)), ...(l.length > 12 ? [h('li', {}, t('and {n} more', { n: l.length - 12 }))] : []))] : []);
     const gone = plan.removes === null ? p(t('It cannot be said which older version Home Assistant removes.')) : plan.removes.length
       ? h('ul', { 'data-removes': '' }, ...plan.removes.map((r) => h('li', {}, t('The version from {when} is removed and cannot be brought back.', { when: whenWords(r.at) || r.version })))) : p(t('No older version is removed.'));
     const go = button(t('Publish'), 'do-publish', async () => {
-      const r = await act('/publish', t('Publishing…'), { shown: v.shown, plan: plan.hash });
+      const r = await act('/publish', t('Publishing…'), { shown: v.shown, ...sure(v), plan: plan.hash });
       if (r) void overview(t('Published. Open dashboards show this house within seconds.'));
     });
     go.disabled = plan.blocked;

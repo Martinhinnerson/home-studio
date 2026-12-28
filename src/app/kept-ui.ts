@@ -7,10 +7,11 @@ import { autosave, download, downloadBytes } from './files.ts';
 import { houseName, pictureUrl } from './home-logic.ts';
 import { t, tn } from './i18n.ts';
 import { icon } from './icons.ts';
-import { adoptFiles, copyName, filesOf, keepHouse, openKept } from './kept.ts';
+import { adoptFiles, canSaveFile, copyName, filesOf, keepHouse, openKept } from './kept.ts';
 import { kept, KeptConflict, type KeptHouse } from './kept-db.ts';
 import { h } from './panel.ts';
-import { askPosition, exportArchive, exportNote, hasPosition } from './project-export.ts';
+import { askExport, exportNote } from './export-ui.ts';
+import { exportArchive } from './project-export.ts';
 import { when } from './recent-ui.ts';
 import { refuseShownText } from './shown-mark.ts';
 
@@ -35,18 +36,20 @@ export async function downloadCopy(ed: Editor): Promise<void> {
   if (!source || !doc) return ed.toast(t('Open a house first.'));
   try {
     const text = doc.toString(), stem = copyName(houseName(text) || source.name.replace(/\.ya?ml$/i, ''));
-    let note = '';
+    let note = '', whole = true;
     const has = source.project ? null : await filesOf(source, text);
     if (has && !has.files && !has.missing.length) download(`${stem}.yaml`, text);
     else {
-      const answer = hasPosition(text) ? await askPosition() : { position: false };
-      if (!answer) return;
-      const r = await exportArchive(source, text, answer);
+      // who it is for is asked where it matters; comments alone stay in a copy, as they do in a copy of the text
+      const plain = await exportArchive(source, text);
+      const r = plain.left.said.some((k) => k !== 'comments') ? await askExport(source, text, houseName(text)) : plain.left.said.length ? await exportArchive(source, text, { who: 'me' }) : plain;
+      if (!r) return;
       downloadBytes(`${stem}.hstudio`, r.bytes);
       note = exportNote(r);
+      whole = !r.left.kinds.length;
     }
-    void markCopied(ed, text);
-    ed.toast(t('Download requested. Check your downloads before closing.') + (note ? ` (${note})` : ''));
+    if (whole) void markCopied(ed, text);
+    ed.toast(t('Download requested. Check your downloads before closing.') + (note ? ` ${note}` : ''));
   } catch (e) { ed.toast(t('Could not export: {n}', { n: (e as Error).message })); }
 }
 
@@ -63,7 +66,7 @@ function tellOnce(ed: Editor): void {
     if (localStorage.getItem(TOLD)) return;
     localStorage.setItem(TOLD, '1');
   } catch { /* no flag: said again next time */ }
-  const d = dialog(t('Saved in this browser'), h('h3', {}, t('Saved in this browser')), h('p', {}, t('This browser cannot write files, so Home Studio keeps your house here. Open it again from the start page.')), h('p', {}, keptLimits()),
+  const d = dialog(t('Saved in this browser'), h('h3', {}, t('Saved in this browser')), h('p', {}, canSaveFile ? t('Home Studio keeps your house here. Open it again from the start page.') : t('This browser cannot write files, so Home Studio keeps your house here. Open it again from the start page.')), h('p', {}, keptLimits()),
     h('div', { class: 'actions' }, button(t('Download a copy'), () => { d.close(); void downloadCopy(ed); }), button(t('OK'), () => d.close(), { class: 'primary', autofocus: '' })));
 }
 
@@ -79,7 +82,9 @@ export interface SaveHost {
   combine(other: string, base: string): void;
 }
 
-export async function saveKept(ed: Editor, host: SaveHost): Promise<void> {
+let lacking = '';
+/** `auto`: by itself (auto-save.ts): says nothing of a save, and what went wrong is the caller's to say. */
+export async function saveKept(ed: Editor, host: SaveHost, auto = false): Promise<void> {
   const source = ed.source, doc = ed.doc;
   if (!source || !doc) return;
   try {
@@ -92,10 +97,14 @@ export async function saveKept(ed: Editor, host: SaveHost): Promise<void> {
     });
     if (outcome === 'busy') return ed.toast(t('Save already in progress. Try again when it finishes.'));
     if (outcome !== 'kept') return;
+    const lacks = missing.join('\n'), known = lacking === lacks;
+    lacking = lacks;
+    if (auto && (known || !lacks)) return;
     const said = ed.dirty ? t('Saved {name} in this browser. Newer edits are not saved yet', { name: source.label }) : t('Saved {name} in this browser', { name: source.label });
     ed.toast(missing.length ? `${said}. ${tn(missing.length, '{n} file the house uses could not be read and is not in it.', '{n} files the house uses could not be read and are not in it.')}` : said);
     tellOnce(ed);
   } catch (e) {
+    if (auto) throw e;
     if (source !== ed.source || doc !== ed.doc) return;
     if (e instanceof KeptConflict) return conflict(ed, host, e.other);
     const full = (e as Error).name === 'QuotaExceededError';

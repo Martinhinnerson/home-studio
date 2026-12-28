@@ -1,6 +1,6 @@
 // The words of the Home Assistant part (#812): the mark by the house's name, where the three copies stand, which buttons
 // make sense and what a refusal means. No DOM: test/ha-part-words.test.ts. The states are core/ha-status.ts's.
-import type { HaPartStatus } from './house-ha-api.ts';
+import type { HaNamed, HaOther, HaPartStatus } from './house-ha-api.ts';
 import { versionText } from '../core/ha-status.ts';
 import { sizeWords, type HouseFile } from '../core/ha-files.ts';
 import { lang, t, tn } from './i18n.ts';
@@ -16,7 +16,8 @@ export function markWords(s: HaPartStatus): { text: string; tone: Tone } | null 
     case 'computer-newer': return { text: t('older'), tone: 'act' };
     case 'ha-newer': return { text: t('newer'), tone: 'act' };
     case 'both-changed': return { text: t('both changed'), tone: 'act' };
-    case 'never-sent': case 'other-instance': return { text: t('not sent yet'), tone: 'act' };
+    case 'never-sent': return { text: t('not sent yet'), tone: 'act' };
+    case 'other-instance': return { text: s.other?.match === 'unknown' ? t('new address') : t('another than before'), tone: 'act' };
     case 'not-reachable': return { text: t('not reachable'), tone: 'off' };
   }
 }
@@ -46,10 +47,19 @@ export function verdict(s: HaPartStatus): string {
     case 'ha-newer': return n ? tn(n, 'Home Assistant is newer. This computer lacks {n} change.', 'Home Assistant is newer. This computer lacks {n} changes.') : t('Home Assistant is newer.');
     case 'both-changed': return s.canCombine ? t('Both changed since they were last the same.') : t('Both changed since they were last the same, and they cannot be combined: the house they both started from is not kept. Choose one of them.');
     case 'never-sent': return s.draft?.source === 'draft' ? t('This house was never sent to this Home Assistant, which has a draft of its own. See what differs, then choose one of them.') : t('This house was never sent to this Home Assistant.');
-    case 'other-instance': return t('This house was last in step with another Home Assistant. Check the address above before you send.');
+    case 'other-instance': return s.other ? otherWords(s.other) : t('This house was last in step with another Home Assistant.');
     case 'not-reachable': return whyWords(s.unreachable);
   }
 }
+
+/** Another Home Assistant than last time, or an address that does not tell (#817). */
+export function otherWords(o: HaOther): string {
+  if (o.match === 'unknown') return t('Home Assistant has another address than when this house was last in step, and it cannot be told if it is the same one.');
+  if (o.was.host === o.now.host) return t('Another Home Assistant answers at this address than when this house was last in step. It may have been set up anew.');
+  return t('This is another Home Assistant than the one this house was last in step with.');
+}
+/** "Cabin (homeassistant.local:8123)" */
+export const namedText = (x: HaNamed): string => (x.name ? `${x.name} (${x.host})` : x.host);
 
 export const sizeText = (bytes: number | null): string => sizeWords(bytes ?? 0, lang === 'sv');
 /** The pictures, models and other files of the house, where they are not simply the same: one or a few sentences, or ''. */
@@ -87,8 +97,10 @@ export type Act = 'send' | 'fetch' | 'combine' | 'publish' | 'differs';
 /** The buttons of a state, in the order they stand, and the main one. Publishing is never the main one. */
 export function actsOf(s: HaPartStatus): { acts: Act[]; main: Act | null } {
   if (s.state === 'not-reachable' || !s.draft) return { acts: [], main: null };
+  // the same text there is not "in step" with it: sending or fetching says that this one is meant
+  if (s.state === 'other-instance' && s.draft.source !== 'none') return { acts: ['differs', ...(s.draft.sameAsComputer && s.published.state === 'same' ? [] : ['publish' as const]), 'fetch', 'send'], main: null };
   if (s.draft.sameAsComputer) return { acts: s.published.state === 'same' ? [] : ['differs', 'publish'], main: null };
-  if (s.draft.source === 'none') return { acts: ['publish', 'send'], main: 'send' };
+  if (s.draft.source === 'none') return { acts: ['publish', 'send'], main: s.state === 'other-instance' ? null : 'send' };
   if (s.state === 'computer-newer') return { acts: ['differs', 'publish', 'send'], main: 'send' };
   if (s.state === 'ha-newer') return { acts: ['differs', 'publish', 'fetch'], main: 'fetch' };
   if (s.state === 'both-changed' && s.canCombine) return { acts: ['differs', 'publish', 'fetch', 'send', 'combine'], main: 'combine' };
@@ -121,7 +133,7 @@ export function rows(s: HaPartStatus, now?: Date): Row[] {
   const draft: Row = { title: t('Draft in Home Assistant'), what: d.source === 'none' ? t('Nothing there yet') : d.source === 'published' ? t('None saved: the editor there opens the published house') : t('What the editor inside Home Assistant opens'),
     when: d.source === 'draft' ? at((when) => t('Saved {when}', { when }), d.at, now) : '', strong: s.state === 'ha-newer',
     badge: d.source === 'none' ? '' : both ? (c?.draft ? tn(c.draft, '{n} change there', '{n} changes there') : t('Changed')) : s.state === 'computer-newer' ? behind(c?.between) : s.state === 'ha-newer' ? newest : s.state === 'in-step' ? step
-      : d.sameAsComputer ? newest : t('Another house') };
+      : d.sameAsComputer ? (s.state === 'other-instance' ? t('The same house') : newest) : t('Another house') };
   const published: Row = { title: t('Published'), what: t('What the household sees on the dashboards'), when: p.state === 'none' ? t('Nothing yet') : at((when) => t('Published {when}', { when }), p.at, now), strong: false,
     badge: p.state === 'none' || p.state === 'unknown' ? '' : p.state === 'same' ? (s.state === 'computer-newer' ? behind(c?.published ?? c?.between) : s.state === 'in-step' ? step : t('As the draft')) : p.sameAsComputer ? t('As this computer') : c?.published ? tn(c.published, '{n} change apart', '{n} changes apart') : p.state === 'older' ? t('Older') : t('Another version') };
   const by = [p.builtBy && t('Built by Home Studio {version}.', { version: versionText(p.builtBy) }), s.editor && t('Home Assistant runs {version}.', { version: versionText(s.editor) })].filter(Boolean).join(' ');
@@ -136,6 +148,7 @@ export function refusedWords(code: string, why?: string): string {
     case 'server': case 'failed': return t('The local server does not answer. Start it again with the house’s folder, and look again.');
     case 'token': case 'readonly': case 'gone': case 'moved': return t('The local server no longer has this house. Start it with the house’s folder again.');
     case 'changed': case 'replace': case 'locked': case 'nothing': return t('Something changed since this was shown, so nothing was done. Look again.');
+    case 'instance': return t('Nothing was done: this is not known to be the Home Assistant this house was last in step with. Look again.');
     case 'file': return t('The house file was changed by something else, so nothing was done. The editor takes that change in first. Look again in a moment.');
     case 'draft-differs': return t('The draft in Home Assistant is not the house here. Send or fetch first, then publish.');
     case 'history': return t('Nothing was done: the earlier version could not be kept in History first. Look at the folder’s free space and permissions.');

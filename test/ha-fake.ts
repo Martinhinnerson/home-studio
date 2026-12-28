@@ -136,6 +136,8 @@ export interface FakeStudio {
   draft: { text: string | null; revision: number };
   /** an integration from before the files of a house and `built_by` (#813): it knows neither, and says so as it did */
   older?: boolean;
+  /** which Home Assistant it is (#817), given with the draft; null, or `older`: an integration from before that */
+  instance: { id: string; name: string } | null;
   /** the store of files by fingerprint, the draft's list (absent: never saved one), and the PUTs and GETs that came, in order */
   files: Map<string, Uint8Array>; draftFiles?: Record<string, { sha256: string; size: number }>; fileCalls: string[];
   /** does something else with a request for a file: an answer, or null to go on as usual */
@@ -167,8 +169,9 @@ const hex = async (b: Uint8Array) => new Bun.CryptoHasher('sha256').update(b).di
 
 export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[]; studio?: boolean; recorder?: FakeRecorder; todo?: Record<string, FakeTodo> } = {}): FakeHa {
   const received: any[] = [];
-  const studio: FakeStudio = { versions: new Map(), active: null, draft: { text: null, revision: 0 }, context: null, viewer: '1.8.0', fail: null, refuse: null, posts: [], files: new Map(), fileCalls: [], limits: { file: 62914560, total: 314572800, count: 300 }, editor: null };
+  const studio: FakeStudio = { versions: new Map(), active: null, draft: { text: null, revision: 0 }, context: null, viewer: '1.8.0', fail: null, refuse: null, posts: [], files: new Map(), fileCalls: [], limits: { file: 62914560, total: 314572800, count: 300 }, editor: null, instance: { id: crypto.randomUUID().replaceAll('-', ''), name: 'Example home' } };
   let clock = 0;
+  const who = () => (studio.instance && !studio.older ? { instance: studio.instance } : {});
   const studioVersions = async () => {
     const versions = [];
     for (const [version, v] of studio.versions) {
@@ -357,9 +360,9 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
           case 'home_studio/studio/versions': return o.studio ? void studioVersions().then(ok) : unknown();
           case 'home_studio/studio/draft':
             if (!o.studio) return unknown();
-            if (studio.draft.text !== null) return ok({ text: studio.draft.text, revision: studio.draft.revision, saved_at: studio.savedAt ?? 'x', source: 'draft', ...(studio.older ? {} : { files: studio.draftFiles ?? {} }) });
+            if (studio.draft.text !== null) return ok({ text: studio.draft.text, revision: studio.draft.revision, saved_at: studio.savedAt ?? 'x', source: 'draft', ...who(), ...(studio.older ? {} : { files: studio.draftFiles ?? {} }) });
             { const y = studio.active && studio.versions.get(studio.active.version)?.files.get('house.yaml');
-              return ok({ text: y ? new TextDecoder().decode(y) : null, revision: studio.draft.revision, saved_at: null, source: y ? 'published' : 'none', ...(studio.older ? {} : { files: (y && studio.versions.get(studio.active!.version)?.house_files) || {} }) }); }
+              return ok({ text: y ? new TextDecoder().decode(y) : null, revision: studio.draft.revision, saved_at: null, source: y ? 'published' : 'none', ...who(), ...(studio.older ? {} : { files: (y && studio.versions.get(studio.active!.version)?.house_files) || {} }) }); }
           case 'home_studio/studio/info': return o.studio && !studio.older ? ok({ features: ['files', 'built_by'], editor: studio.editor, limits: studio.limits, keep: 3 }) : unknown();
           case 'home_studio/studio/files/have': return o.studio && !studio.older ? ok({ missing: m.sha256.filter((x: string) => !studio.files.has(x)) }) : unknown();
           case 'home_studio/studio/save':

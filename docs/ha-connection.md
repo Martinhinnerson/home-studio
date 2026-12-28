@@ -55,6 +55,9 @@ Worth knowing:
     named and stays where it is; the rest goes.
   - Only administrators of Home Assistant can read them there. It needs a Home Studio integration that keeps files. With an older one the house goes alone,
     as before, and the dialog says so.
+- The house remembers **which Home Assistant** it was last in step with. The same one under another address is recognised. When the
+  settings name another one, or when it cannot be told, Send, Fetch and Publish first ask **Is this the one you mean?** and name
+  both. See [Which Home Assistant](#which-home-assistant).
 - The row **Published** says which Home Studio built it, and which one runs inside Home Assistant, when Home Assistant knows.
 - The list for Publish needs the text of the house that was published. It is known when it was published from this computer;
   otherwise the dialog says that it cannot be listed.
@@ -171,14 +174,14 @@ Next, send it: home-studio ha draft "house.yaml" push
 ```
 
 `state` in the JSON is one of `in-step`, `draft-newer`, `published-differs`, `computer-newer`, `ha-newer`, `both-changed`,
-`never-sent`, `other-instance`, `not-reachable`; the names are stable. `next` is `push`, `pull`, `merge`, `publish` or null
+`never-sent`, `other-instance`, `not-reachable`; the names are stable. With `other-instance`, `other` is `{match: other|unknown, url, name?}`. `next` is `push`, `pull`, `merge`, `publish` or null
 when a person has to choose. `unreachable.why` is `not-set-up`, `connect`, `timeout`, `token-refused`, `no-integration` or
 `error`. Exit 0 answered, 1 not reachable or cannot read, 2 bad input. The rules are in `src/core/ha-status.ts` (pure: facts
 in, answer out; the files of the house count too, in `files`), and the editor's dialog gives the same answer. Tests: `test/ha-status.test.ts`.
 
 ## Keeping a desktop project and Home Assistant's draft in step
 
-`home-studio ha draft <project|house.yaml> status|pull|push|merge [--force] [--dry-run] [--json]` (#288) uses the same saved
+`home-studio ha draft <project|house.yaml> status|pull|push|merge [--force] [--this-instance] [--dry-run] [--json]` (#288) uses the same saved
 connection and the integration's `home_studio/studio/draft` and `home_studio/studio/save`: the house the sidebar panel
 edits. `status` says in sync, local changed, HA changed, both changed (a conflict, exit 2) or never synced, and whether HA
 holds a saved draft, only the published house, or nothing. `pull` writes HA's draft into the project (a `before-ha-pull`
@@ -186,10 +189,38 @@ snapshot first, then the same locked write as every other command) and lists wha
 local house changed since the last sync. `push` is refused when the text of HA's draft is not the one last synced, and saves
 over the revision it just compared, so a draft saved in between is refused too (Home Assistant answers `stale`). `--force` takes or sends one side anyway; `--dry-run`
 changes nothing. **Push never publishes**: the dashboard keeps its build until `publish --target ha`. The last sync is
-kept in `private/ha-draft.json` (a loose house: `<house>.ha-draft.json`): `{url, revision, hash, at, files?}`, the sha256 of the
+kept in `private/ha-draft.json` (a loose house: `<house>.ha-draft.json`): `{url, instance?, name?, revision, hash, at, files?}`, the sha256 of the
 text at that moment and never the token. The text itself is kept beside it (`private/ha-draft.base.txt`, or
 `<house>.ha-draft.base.txt`, #811) so both sides can be combined later. Neither file is published, exported or packed, not
 even with `pack --private`. Tests: `test/ha-draft.test.ts`.
+
+### Which Home Assistant
+
+An address does not tell which Home Assistant it is (#817): one has several, and another may get the same one. The Home Studio
+integration therefore makes a random id, once, and gives it with Home Assistant's name to administrators, as `instance: {id, name}` in the
+answer of `home_studio/studio/draft`. It is not Home Assistant's own uuid. The sync file keeps it. The page of the editor
+never gets the id, only names and hosts.
+
+| The last sync and this Home Assistant | Taken as |
+|---|---|
+| the same id, any address | the same one: the last sync counts, and the next one keeps the new address |
+| other ids, also at the same address (set up anew) | another one |
+| an id missing on either side, the same address | the same one. A sync without an id gets it at the next contact, `status` included |
+| an id missing on either side, another address | not known: asked, and not said to be another |
+
+With another one, or when it is not known, `push`, `pull` and `merge` stop (exit 2) with `--force` too, and so do `publish apply` and
+`publish rollback` with `--target ha` (exit 3); `publish plan` says it. **`--this-instance`** says that this one is meant. The house then counts
+as never synced with it, so a draft of its own there still needs `--force`. The same house in another Home Assistant is not "in step". A house without a last
+sync has nothing to compare with: publishing alone leaves none.
+
+- **A name that stops resolving**, such as a `.local` name, and the IP address in its place (in the settings or as `HA_URL`): the same one when
+  the integration gives an id and the last sync has it. With an older integration it is asked about.
+- **A backup restored on another machine** brings the id along (`.storage/home_studio.studio_instance`). For a move that is right: it is
+  the same Home Assistant. A copy that runs beside the first cannot be told from it, and `status` and the dialog only say that the address is
+  another. The draft is still compared by its text, so changes made in the copy are not overwritten. To
+  tell them apart, stop the copy, remove that file there and start it: it gets an id of its own.
+- The id stays through restarts and updates, and when the integration is removed and added. When it cannot be stored, none is given.
+- Code: `src/core/ha-instance.ts`. Tests: `test/ha-instance.test.ts`.
 
 **The files of the house** (#813). The pictures, models and heights file that the house names (`dependencyPaths`, inside its folder also
 after following links) travel with it. `status` counts and names them: the same, missing there, missing here, different and who

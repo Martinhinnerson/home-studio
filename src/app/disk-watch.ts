@@ -6,7 +6,7 @@ import { fetchFeatures } from './hosted.ts';
 import { combine, changesOnDisk, readable, type Combined } from './disk-merge.ts';
 import type { Editor } from './editor.ts';
 import { baseHash } from './draft-match.ts';
-import { lastText, readHouse, type Source } from './files.ts';
+import { lastText, markOutside, readHouse, type Source } from './files.ts';
 import { t, tn } from './i18n.ts';
 import { h } from './panel.ts';
 import { describeDiff } from './versions-words.ts';
@@ -62,6 +62,7 @@ export function watchDisk(ed: Editor, host: HTMLElement, busy: () => boolean): D
       seen.set(source, disk);
       if (source.kept) source.kept.seen = baseHash(disk);
     }
+    if (done) markOutside(source);
     return done;
   }
 

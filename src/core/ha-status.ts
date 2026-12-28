@@ -5,6 +5,7 @@
 // Texts are compared by their hash, never by their time: a file that was only touched is not newer. Times are for reading.
 
 import type { BuiltBy } from './built-by.ts';
+import { otherThan, otherWords, type HaIdentity, type OtherInstance } from './ha-instance.ts';
 import { sides, type FileCounts, type HouseFile } from './ha-files.ts';
 
 /** The one answer. Stable names: scripts and the editor's dialog go by them. */
@@ -16,7 +17,7 @@ export const HA_STATES = [
   'ha-newer',             // the draft changed in Home Assistant, nothing changed here
   'both-changed',         // both changed since the last sync
   'never-sent',           // this house was never sent to or fetched from this Home Assistant
-  'other-instance',       // the last sync was with another Home Assistant address
+  'other-instance',       // the last sync was with another Home Assistant, or it cannot be told if this is the same (`other`)
   'not-reachable',        // Home Assistant did not answer, refused, or is not set up here
 ] as const;
 export type HaState = (typeof HA_STATES)[number];
@@ -29,8 +30,10 @@ export type Step = 'push' | 'pull' | 'merge' | 'publish';
 export interface HaFacts {
   /** the Home Assistant asked; null when none is set up */
   url: string | null;
+  /** its id and name, when its integration gives them (#817) */
+  instance?: string; name?: string;
   computer: { hash: string; at: string | null };
-  lastSync: { url: string; revision: number; hash: string; at: string } | null;
+  lastSync: (HaIdentity & { revision: number; hash: string; at: string }) | null;
   /** the text of the last sync is kept, so both sides can be combined */
   canCombine: boolean;
   unreachable?: { why: Unreachable; message: string };
@@ -46,6 +49,10 @@ export interface HaFacts {
 export interface HaStatus {
   state: HaState;
   url: string | null;
+  /** what that Home Assistant is called, when it says so */
+  name?: string;
+  /** the Home Assistant of the last sync, when this is another one or it cannot be told */
+  other?: OtherInstance;
   /** the places that hold the newest house; empty when no one of them is */
   newest: Place[];
   /** what would bring them in step; null when nothing would, or a person has to choose a side */
@@ -77,9 +84,9 @@ function publishedState(d: NonNullable<HaFacts['draft']>, a: HaFacts['active']):
 }
 
 export function haStatusOf(f: HaFacts): HaStatus {
-  const other = !!f.lastSync && f.url !== null && f.lastSync.url !== f.url, sync = other ? null : f.lastSync;
+  const other = f.url === null ? undefined : otherThan(f.lastSync, { url: f.url, instance: f.instance }), sync = other ? null : f.lastSync;
   const base = {
-    url: f.url, canCombine: f.canCombine && !other,
+    url: f.url, ...(f.name ? { name: f.name } : {}), ...(other ? { other } : {}), canCombine: f.canCombine && !other,
     lastSync: f.lastSync && { url: f.lastSync.url, revision: f.lastSync.revision, at: f.lastSync.at },
     computer: { at: time(f.computer.at), changed: sync ? f.computer.hash !== sync.hash : null },
     ...(f.files ? { files: f.files } : {}),
@@ -129,7 +136,7 @@ export const HA_STATE_WORDS: Record<HaState, string> = {
   'ha-newer': 'Home Assistant is newer',
   'both-changed': 'Both changed since the last sync',
   'never-sent': 'This house was never sent to this Home Assistant',
-  'other-instance': 'The last sync was with another Home Assistant',
+  'other-instance': 'It is not known that this is the Home Assistant of the last sync',
   'not-reachable': 'Home Assistant is not reachable',
 };
 export function haStateWords(s: HaStatus): string {
@@ -137,6 +144,7 @@ export function haStateWords(s: HaStatus): string {
   if (s.state === 'draft-newer' && s.published.state === 'none') return 'This computer and the draft are the same house, and it is not published yet';
   if (s.state === 'computer-newer' && s.draft?.source === 'none') return 'This computer is newer: Home Assistant no longer has a house';
   if (s.state === 'never-sent' && s.draft?.source === 'draft') return 'This house was never sent to this Home Assistant, which holds a draft of its own';
+  if (s.state === 'other-instance' && s.other && s.url) { const w = otherWords(s.other, { url: s.url, name: s.name }); return w.charAt(0).toUpperCase() + w.slice(1); }
   return HA_STATE_WORDS[s.state];
 }
 /** "0.9 (a1b2c3d)", the commit in short, without the commit when it is not known. */

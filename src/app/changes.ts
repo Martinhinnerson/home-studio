@@ -12,7 +12,7 @@ export interface Change {
   // Later insertions, removals and reorders can invalidate positional references.
   shifted: string[];
   /** Taken from the file on disk (#473), not made here. */
-  disk?: boolean;
+  disk?: string;
 }
 
 // the kinds named in a change; the fields that changed keep the house file's own words

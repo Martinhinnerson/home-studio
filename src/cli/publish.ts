@@ -13,8 +13,9 @@ import { houseFileNames } from '../core/ha-files.ts';
 import { builtBy } from '../io/built-by.ts';
 import { referencedFiles } from '../io/project-deps.ts';
 import { exportReader, isPrivatePath, openProject, privateMatch } from '../io/project.ts';
+import { otherInstanceOf } from './ha-draft.ts';
 import { applyPlan, makePlan, PublishError, rollback, status, twinBindings, type Draft } from '../io/publish-flow.ts';
-import { parseTarget } from '../io/publish-target.ts';
+import { isHaTarget, parseTarget } from '../io/publish-target.ts';
 import { VIEWER_API } from '../viewer/contract.ts';
 import { version as VIEWER_VERSION } from '../viewer/index.ts';
 import { haExtraFiles } from '../export/ha-files.ts';
@@ -26,8 +27,8 @@ const fileReader = (dir: string) => async (p: string) => new Uint8Array(await re
 
 const HELP = `usage:
   home-studio publish <house.yaml> plan     --target T [--viewer house-viewer.js] [--preview plan.html] [--json]
-  home-studio publish <house.yaml> apply    --target T --approve <plan hash> [--viewer F] [--keep N]
-  home-studio publish <house.yaml> rollback --target T
+  home-studio publish <house.yaml> apply    --target T --approve <plan hash> [--viewer F] [--keep N] [--this-instance]
+  home-studio publish <house.yaml> rollback --target T [--this-instance]
   home-studio publish <house.yaml> status   --target T [--snapshot f.json]   (with a snapshot: drift summary)
 T is dir:<path> (versions go to <path>/versions/<id>/, <path>/active.json points at the live one) or ha: the Home
 Assistant saved in the editor's settings (or HA_URL and HA_TOKEN), through the Home Studio integration's Publish, as
@@ -35,7 +36,9 @@ its sidebar panel does; it keeps the versions, the viewer comes with it (no --vi
 the bound entities against Home Assistant's states.
 The pictures, models and heights file that the house names are kept there with the version, for administrators only (at
 most 60 MB a file, 300 MB and 300 files in all; it needs a Home Studio integration that keeps files). plan builds the draft in memory and compares it with what the
-target serves; it writes nothing (except --preview). apply refuses without the exact hash the plan printed.`;
+target serves; it writes nothing (except --preview). apply refuses without the exact hash the plan printed.
+When the house was last sent to or fetched from another Home Assistant, or it cannot be told if this is the same one, plan
+says so and apply and rollback stop (exit 3) until --this-instance says that this one is meant. Ask the owner first.`;
 
 /** Oldest viewer that reads this twin: 1.2 terrain, 1.3 floor build-up, else 1.0. */
 export function requiredViewer(twin: Record<string, unknown>): string {
@@ -97,7 +100,7 @@ export async function runPublish(argv: string[]): Promise<number> {
   const opt: Record<string, string | true> = {}, pos: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--json' || a === '--no-snapshot') opt[a.slice(2)] = true;
+    if (a === '--json' || a === '--no-snapshot' || a === '--this-instance') opt[a.slice(2)] = true;
     else if (a.startsWith('--')) opt[a.slice(2)] = argv[++i];
     else pos.push(a);
   }
@@ -115,6 +118,9 @@ export async function runPublish(argv: string[]): Promise<number> {
       console.log(opt.json ? JSON.stringify({ ...s, ...(ds ? { drift: ds } : {}) }, null, 2) : `active: ${s.active ? `${s.active.version} (previous ${s.active.previous ?? 'none'}, at ${s.active.at})` : 'nothing'}\nversions: ${s.versions.join(', ') || 'none'}${ds ? `\ndrift: ${ds.text}` : ''}`);
       return 0;
     }
+    const other = isHaTarget(t) && ['plan', 'apply', 'rollback'].includes(sub) ? await otherInstanceOf(resolve(house), t) : undefined;
+    if (other && sub === 'plan') console.warn(`warning: ${other.words}. To publish here, apply needs --this-instance`);
+    else if (other && !opt['this-instance']) throw new PublishError(`${other.words}. Nothing was published. If this is the one that is meant, add --this-instance`);
     if (sub === 'rollback') {
       const r = await rollback(t);
       console.log(`rolled back ${r.from} -> ${r.to}`);

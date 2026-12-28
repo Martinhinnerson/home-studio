@@ -289,6 +289,8 @@ home-studio project unmigrate <Name.hstudio> [--to dir] [--dry-run]             
 - `hstudio.json` stays `version: 1` and gains optional keys old readers ignore (unpackArchive only checks
   `format`, integer `version >= 1`, `house`, `files`):
   `{"format":"hstudio","version":1,"house":"house.yaml","project":"project.yaml","private":false,"history":false,"files":[...]}`.
+  `left_out` (#819) names the kinds of thing left out on purpose (`position`, `neighbours`, `maps`, `links`, `private`,
+  `history`, `notes`, `comments`, `pictures`, `other`), never which or where; an archive without it says nothing.
   A v1 reader opening a new archive still gets house.yaml with its `assets/...` paths, which resolve inside the zip.
 - Loose house packed as today: no `project` key; unpack recreates the loose layout. `unpack --project` turns any
   archive into `Name.hstudio/` (writing project.yaml when missing).

@@ -16,3 +16,10 @@
 .pj-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .pj-acts button { min-height: 36px; }
 .pj-dialog button.primary { background: var(--btn-on); border-color: var(--btn-on); color: #fff; }
+/* who an archive is for, and what stays out of it (#819) */
+.pj-dialog .pj-for { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 6px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--fg); cursor: pointer; }
+.pj-dialog .pj-for:has(input:checked) { border-color: var(--btn-on); }
+.pj-dialog .pj-for input { flex: none; width: auto; margin: 3px 0 0; }
+.pj-for :is(strong, small) { display: block; }
+.pj-for small { color: var(--muted); font-size: 12px; }
+.pj-left ul { margin: 4px 0 0; padding-left: 18px; overflow-wrap: anywhere; }

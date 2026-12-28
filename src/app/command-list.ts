@@ -224,6 +224,7 @@ export const WORDS: Record<string, string> = {
   'units:ft-in': 'units|feet|inches|måttenhet|måttenheter|fot|tum',
   snap: 'snap step|grid snapping|fästsprång|snappning',
   'ambient-occlusion': 'ambient occlusion|render quality|3d rendering|3d quality|3d-kvalitet|omgivningsocklusion',
+  'save-automatically': 'autosave|auto save|save by itself|spara automatiskt|autospara',
   'drag-any': 'drag without selecting|dra utan att markera',
   'empty-drag': 'selection square|selection rectangle|marquee|drag to select|drag to pan|markera med ruta|markeringsruta|panorera',
   'dark-canvas': 'dark drawing area|dark canvas|dark plan|mörk ritning|mörk ritytta',
@@ -525,7 +526,7 @@ export function commandList(deps: CommandDeps): Command[] {
       add(id, t('Settings'), t(label, { name: o.textContent!.trim() }), choose(select!, o.value), { words: `${o.textContent}|${WORDS[id] ?? WORDS[prefix] ?? ''}` });
     }
   }
-  for (const id of ['ambient-occlusion', 'drag-any', 'dark-canvas']) {
+  for (const id of ['ambient-occlusion', 'drag-any', 'save-automatically', 'dark-canvas']) {
     const box = one<HTMLInputElement>(`#${id}`)!, label = name(box.parentElement!);
     add(id, t('Settings'), t('Turn on or off: {name}', { name: label }), () => box.click(), { words: label, ...(id === 'ambient-occlusion' && vp.mode === 'plan' ? { needs: { view: 'floor' as const } } : { reason: box.disabled ? t('Not available here') : '' }) });
   }

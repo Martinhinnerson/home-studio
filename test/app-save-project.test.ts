@@ -119,9 +119,11 @@ test('where the house is stays out of an export unless asked, also in a loose ho
   const at = 'house: A\nsite:\n  geo: {lat: 48.8584, lon: 2.2945}\n  context: views/near.geojson\n  plot: [0, 0, 1, 1]\n';
   const s = source({ 'views/near.geojson': '{}', 'old.yaml': at, 'views/a.json': '{}' });
   for (const position of [false, true]) {
-    const { files } = await unpackArchive((await exportArchive(s, at, { position })).bytes);
+    const who = position ? 'me' : 'others';
+    const { files } = await unpackArchive((await exportArchive(s, at, { who })).bytes);
     expect(files.has('views/near.geojson')).toBe(position);
-    for (const name of ['house.yaml', 'old.yaml']) expect(dec.decode(files.get(name)).includes('48.8584')).toBe(position);
+    expect(dec.decode(files.get('house.yaml')).includes('48.8584')).toBe(position);
+    expect(files.has('old.yaml')).toBe(position);      // another house beside it is not this one's (#819)
     expect(files.has('views/a.json')).toBe(true);
   }
 });
@@ -132,7 +134,7 @@ test('an alternative holds whole houses: their position goes too, also when the 
   for (const loose of [true, false]) {
     const s = { ...source({ 'alts/b.yaml': alt, 'views/near.geojson': '{}', 'alts/broken.yaml': 'a: [48.8584' }), ...(loose ? {} : { project: { id: 'i', name: 'n', house: 'house.yaml' } }) };
     const out = await exportArchive(s, plain), { files } = await unpackArchive(out.bytes);
-    expect([out.hidden, out.unreadable]).toEqual([true, ['alts/broken.yaml']]);
+    expect([out.left.has('position'), out.left.names('unreadable')]).toEqual([true, ['alts/broken.yaml']]);
     expect([...files.values()].some((b) => dec.decode(b).includes('48.8584'))).toBe(false);
     expect(files.has('alts/b.yaml')).toBe(true);
     expect(files.has('views/near.geojson')).toBe(false);

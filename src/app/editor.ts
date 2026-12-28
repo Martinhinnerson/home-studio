@@ -293,7 +293,7 @@ export class Editor {
           const folder = !same && source.dir && (await source.dir.resolve?.(handle).catch(() => null))?.length === 1 ? folderWords(source.dir.name) : undefined;
           if (this.generation !== generation) return 'obsolete';
           const home: Home = { file: handle.name, kind: folder ? 'folder' : 'file', ...(folder ? { folder } : {}) };
-          this.source = same ? { ...source, handle } : { ...source, handle, name: handle.name, label: handle.name, project: undefined, home, lost: undefined };
+          this.source = same ? { ...source, handle } : { ...source, handle, name: handle.name, label: handle.name, project: undefined, home, lost: undefined, kept: undefined, archive: undefined, extra: undefined };
           if (!same) this.leaveDesigns();       // the designs are kept beside the other file
         }
         this.drafts.update(this.dirty ? this.fileDoc!.toString() : null, this.source, this.base, this.baseText);
@@ -463,7 +463,7 @@ export class Editor {
     this.base = baseHash(disk);
     this.baseText = disk;
     if (doc.toString() !== before) {
-      this.history.push(before, { label: t('Updated from the file'), shifted: ['*'], disk: true });
+      this.history.push(before, { label: t('Updated from the file'), shifted: ['*'], disk: baseHash(disk) });
       this.keepFloor(floor);
       this.changed(original);
     }

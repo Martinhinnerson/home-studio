@@ -7,6 +7,7 @@ import type { BuildManifest, ViewerRef } from '../core/publish-plan.ts';
 import { loadConfig, normalizeUrl, type HaConfigOptions } from '../ha/config.ts';
 import { HaConnection, HaError } from '../ha/client.ts';
 import { cleanBuiltBy, type BuiltBy } from '../core/built-by.ts';
+import { cleanInstance, type HaInstance } from '../core/ha-instance.ts';
 import { cleanFileList, cleanLimits, FILE_LIMITS, SHA256, type FileLimits, type FileList } from '../core/ha-files.ts';
 
 export interface ActivePointer { version: string; previous?: string; at: string }
@@ -135,7 +136,9 @@ export interface HaVersions { active: string | null; previous: string | null; ve
 export interface HaPointer { version: string; previous?: string; at: string; pruned?: string[] }
 export interface HaDraftInfo { text: string | null; revision: number; saved_at?: string | null; source: 'draft' | 'published' | 'none';
   /** the house's own files (#813); absent: the integration is older than them */
-  files?: FileList }
+  files?: FileList;
+  /** which Home Assistant it is (#817); absent: the integration is older than that, or could not keep its id */
+  instance?: HaInstance }
 /** What the integration can do (home_studio/studio/info). An older one: no features. `editor`: the Home Studio that runs inside it. */
 export interface HaInfo { files: boolean; builtBy: boolean; limits: FileLimits; editor: { version: string; commit: string; at: string | null } | null }
 /** The neighbours' file kept with the draft (site.context, #761): the integration's home_studio/studio/context. */
@@ -183,8 +186,9 @@ export class HaTarget {
   /** Makes a stored version the active one (what the panel's Versions → Use does). */
   activate(version: string): Promise<HaPointer> { return this.ws((c) => c.studioRequest('home_studio/studio/activate', { version })); }
   async draft(): Promise<HaDraftInfo> {
-    const { files, ...v } = await this.ws((c) => c.studioRequest('home_studio/studio/draft'));
-    return { ...v, ...(files && typeof files === 'object' ? { files: cleanFileList(files) } : {}) };
+    const { files, instance, ...v } = await this.ws((c) => c.studioRequest('home_studio/studio/draft'));
+    const who = cleanInstance(instance);
+    return { ...v, ...(files && typeof files === 'object' ? { files: cleanFileList(files) } : {}), ...(who ? { instance: who } : {}) };
   }
   /** Saves the Studio draft (what the panel's Save does) over `revision`; a stale one is refused (HaError haCode 'stale'). Never publishes.
    *  `files`: the whole new list, each of them there already (else haCode 'missing_files' and nothing is saved). */

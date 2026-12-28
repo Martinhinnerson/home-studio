@@ -218,7 +218,7 @@ function inHa(house: HouseInHa, now: () => Source | null): Pick<Source, 'readFil
   return { readFile: house.reader(), probe: (path) => (house.known(path) && !house.failed.has(path) ? Promise.resolve() : now()!.readFile(path)) };
 }
 
-interface Studio { ed: any; open?: (text: string, source: Source) => boolean; showDrafts?: () => Promise<void>; missingFiles?: () => Promise<void>; files?: HostFiles }
+interface Studio { ed: any; open?: (text: string, source: Source) => boolean; showDrafts?: () => Promise<void>; missingFiles?: () => Promise<void>; files?: HostFiles; autoSave?: { running: Promise<void> | null } }
 
 async function studioReady(): Promise<Studio> {
   for (let i = 0; i < 600; i++) {
@@ -461,7 +461,7 @@ export async function startPanelHost(): Promise<void> {
   };
   let told = false;
   let keeps = false;             // Home Assistant keeps files, as far as is known
-  const hostFiles: HostFiles = { get sent() { return keeps && ed.source?.handle === handle; }, mayAdd: async () => {
+  const hostFiles: HostFiles = { get sent() { return keeps && ed.source?.handle === handle; }, get publishing() { return publishing; }, mayAdd: async () => {
     const can = await Promise.race([support().catch(() => null), new Promise<null>((done) => setTimeout(done, 3000, null))]);
     if (!can || can.files || told) return true;       // no answer now: Save says it, if it is still so
     return told = await askConfirm(t('Home Assistant cannot keep pictures and models yet'),
@@ -582,6 +582,7 @@ export async function startPanelHost(): Promise<void> {
     publishBtn.disabled = true;
     publishBtn.classList.add('busy');
     try {
+      await studio.autoSave?.running;        // one that has begun (#806); none starts while this goes on
       // a house saved elsewhere (Save as) since it was opened here is kept in Home Assistant again (its models stay in this tab)
       if (ed.source && ed.source.handle !== handle) adopt();
       if (ed.dirty || !stored || await unsent().catch(() => false)) {

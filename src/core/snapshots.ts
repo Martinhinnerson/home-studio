@@ -62,6 +62,9 @@ export function throttled(index: SnapshotIndex, reason: SnapshotReason, now: Dat
   return index.snapshots.some((s) => s.reason === reason && !s.named && now.getTime() - Date.parse(s.at) < minutes * 60_000 && now.getTime() >= Date.parse(s.at));
 }
 
+/** A version holds the house text with this revision. */
+export const holdsText = (index: SnapshotIndex, revision: string): boolean => index.snapshots.some((s) => s.revision === revision);
+
 /** What prune removes: unnamed snapshots beyond the newest `keep`. Named ones always stay. */
 export function pruneSelect(index: SnapshotIndex, keep: number): SnapshotEntry[] {
   if (!Number.isInteger(keep) || keep < 0) throw new Error('--keep needs a whole number, 0 or more');

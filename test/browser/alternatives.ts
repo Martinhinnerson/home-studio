@@ -13,6 +13,7 @@ import { parseAlt, type Alternative } from '../../src/core/alternatives.ts';
 import { revisionOf } from '../../src/core/sha256.ts';
 import { unpackArchive } from '../../src/io/archive.ts';
 import { answerAsks } from './ask.ts';
+import { exportFor } from './export.ts';
 import { chromium, deadline, serveEditor, type Page } from './guard.ts';
 
 deadline(300000);
@@ -227,9 +228,8 @@ try {
   const drafts = () => page.evaluate(async () => { await (window as any).studio.ed.drafts.flush(); return new Promise<string[]>((ok, no) => { const r = indexedDB.open('home-studio'); r.onerror = () => no(r.error); r.onsuccess = () => { const q = r.result.transaction('autosave').objectStore('autosave').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result.map((x: any) => x.text)); }; }; }); });
   assert.deepEqual(await drafts(), [draft]);
   // the exports
-  const download = page.waitForEvent('download');
-  await menu(page, '#export-archive');
-  const zip = await unpackArchive(new Uint8Array(readFileSync((await (await download).path())!)));
+  const download = await exportFor(page, 'me', () => menu(page, '#export-archive'));
+  const zip = await unpackArchive(new Uint8Array(readFileSync((await download.path())!)));
   assert.equal(new TextDecoder().decode(zip.files.get('house.yaml')!), draft, 'an exported project holds the house');
   // the page left while it is shown: the house comes back with its unsaved edit, the alternative is not on show
   await page.goto(page.url().split('?')[0]!);

@@ -60,7 +60,7 @@ export const USAGE: Record<string, string> = {
   import: `  home-studio import  <plan.lhzd> <Name.hstudio|house.yaml> [--name NAME] [--force] [--dry-run]  (a new house from a Live Home 3D project; import --help)`,
   templates: `  home-studio templates [--json]  (villa, two-storey, hillside, apartment, cottage, small-cottage, garage, empty and their parameters)`,
   project: `  home-studio project migrate <house.yaml> [--to Name.hstudio] [--dry-run] [--move] | unmigrate <Name.hstudio> [--to DIR]`,
-  pack: `  home-studio pack    <house.yaml|folder> [--out x.hstudio] [--private] [--history]`,
+  pack: `  home-studio pack    <house.yaml|folder> [--out x.hstudio] [--for someone-else|myself] [--private] [--history] [--location]`,
   assets: `  home-studio assets  <house.yaml> [--json]`,
   sensors: `  home-studio sensors <house.yaml> list|preview [--snapshot f.json] [--json]  (user-defined spatial sensors, O5)`,
   quantities: `  home-studio quantities <house.yaml> [--room R] [--alternative A] [--shopping] [--json|--csv]  (floor, wall paint, ceiling, skirting, items per room with prices: and a shopping list; quantities --help)`,

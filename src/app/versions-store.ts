@@ -4,11 +4,11 @@
 
 import { fetchFeatures } from './hosted.ts';
 import { parse } from 'yaml';
-import { emptyIndex, indexText, manifestJson, newEntry, parseIndex, throttled, type SnapshotEntry, type SnapshotIndex, type SnapshotManifest, type SnapshotReason } from '../core/snapshots.ts';
+import { emptyIndex, holdsText, indexText, manifestJson, newEntry, parseIndex, throttled, type SnapshotEntry, type SnapshotIndex, type SnapshotManifest, type SnapshotReason } from '../core/snapshots.ts';
 import { dependencyPaths, safeRelativePath } from '../io/project-deps.ts';
-import { lastText, type Source } from './files.ts';
+import { lastText, outsideText, type Source } from './files.ts';
 import { t } from './i18n.ts';
-import { servedName } from './server-house.ts';
+import { servedName, serverHandle } from './server-house.ts';
 
 /** How often a save keeps a version, as the CLI's automatic ones (autoSnapshot). */
 export const AUTO_MINUTES = 10;
@@ -20,7 +20,7 @@ export interface VersionStore {
   list(): Promise<SnapshotEntry[]>;                       // newest first
   load(id: string, current: string): Promise<Version>;    // current: the open house's text
   object(id: string, hash: string): Promise<Uint8Array>;  // one file a version holds, checked against its hash
-  create(text: string, o: { name?: string; reason: SnapshotReason; minutes?: number }): Promise<SnapshotEntry | null>;   // null: one was kept recently
+  create(text: string, o: { name?: string; reason: SnapshotReason; minutes?: number; once?: boolean }): Promise<SnapshotEntry | null>;   // null: one was kept recently, or (once) one holds this text
 }
 
 const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -113,7 +113,7 @@ function folderStore(source: Source): VersionStore {
     },
     create: (text, o) => serial(async () => {
       const i = await index(), now = new Date();
-      if (throttled(i, o.reason, now, o.minutes ?? 0)) return null;
+      if (throttled(i, o.reason, now, o.minutes ?? 0) || (o.once && holdsText(i, base64url(await digest(enc.encode(text)))))) return null;
       const dir = await root.getDirectoryHandle(names.history, { create: true });
       const objects = await dir.getDirectoryHandle('objects', { create: true });
       const keep = async (bytes: Uint8Array) => {
@@ -188,4 +188,30 @@ export function beforeSave(source: Source | null, overwritten?: string): () => v
       lastProblem = '';
     })().catch((e) => { lastProblem = (e as Error).message; console.warn('No version was kept:', e); });
   };
+}
+
+/**
+ * For a save that replaces what something else wrote (Overwrite, or a change taken in here): that text is kept before
+ * the file is written, however new the last version is, and once. `replacing` goes to files.save. The local server does
+ * this itself; a home without History keeps none. When it cannot be kept, a save by itself (`auto`) goes no further.
+ */
+export function keepFirst(source: Source | null, o: { always: boolean; auto: boolean }) {
+  const first = {
+    kept: false, lost: false,
+    replacing: async (old: string): Promise<boolean> => {
+      if (!source?.handle || serverHandle(source) || !(o.always || outsideText(source) !== undefined) || !await inFolder(source)) return false;
+      try {
+        await folderStore(source).create(old, { reason: 'before-save', once: true });
+        first.kept = true;
+        lastProblem = '';
+      } catch (e) {
+        lastProblem = (e as Error).message;
+        console.warn('No version was kept:', e);
+        if (o.auto) throw new Error(t('What something else wrote in the file could not be kept in History first, so it was not replaced.'));
+        first.lost = true;
+      }
+      return true;
+    },
+  };
+  return first;
 }

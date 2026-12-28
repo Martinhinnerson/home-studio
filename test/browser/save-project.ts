@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unpackArchive } from '../../src/io/archive.ts';
+import { exportFor } from './export.ts';
 import { chromium, deadline, serveEditor, type Page } from './guard.ts';
 
 deadline(240000);
@@ -168,7 +169,7 @@ try {
   await write(page, `${made}/history/then.yaml`, 'secret: 1\n');
   await write(page, `${made}/out/model.glb`, 'x');
   await write(page, `${made}/.home-studio/proposals/p.json`, '{}');
-  const [dl] = await Promise.all([page.waitForEvent('download'), menu(page, '#export-archive')]);
+  const dl = await exportFor(page, 'others', () => menu(page, '#export-archive'));
   assert.match(dl.suggestedFilename(), /^Summer house-\d{4}-\d\d-\d\d\.hstudio$/);
   const zip = readFileSync(await dl.path());
   const { manifest, files } = await unpackArchive(new Uint8Array(zip));
@@ -198,12 +199,7 @@ try {
   await write(page, 'Tower.hstudio/alts/other.yaml', spot);
   await openFolder(page, 'Tower.hstudio', 'Tower');
   for (const include of [false, true]) {
-    await menu(page, '#export-archive');
-    assert.equal(await page.isChecked('#pj-position'), false);
-    assert.doesNotMatch((await page.locator('.pj-dialog').textContent())!, /48\.8|2\.29/);
-    if (!include) await shot(page, 'position');
-    if (include) await page.check('#pj-position');
-    const [out] = await Promise.all([page.waitForEvent('download'), page.click('.pj-dialog .primary')]);
+    const out = await exportFor(page, include ? 'me' : 'others', () => menu(page, '#export-archive'));
     const packed = (await unpackArchive(new Uint8Array(readFileSync(await out.path())))).files;
     assert.equal(packed.has('assets/around.geojson'), include);
     for (const name of ['house.yaml', 'alts/other.yaml']) assert.equal(/48\.8584|2\.2945/.test(new TextDecoder().decode(packed.get(name))), include, name);

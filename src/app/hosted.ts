@@ -8,8 +8,11 @@ export interface HostFiles {
   mayAdd(): Promise<boolean>;
   /** They go to Home Assistant with Save. */
   sent: boolean;
+  /** A publish is under way: it names the draft as it was saved last. */
+  publishing?: boolean;
 }
 const hostFiles = (): HostFiles | undefined => (globalThis as { studio?: { files?: HostFiles } }).studio?.files;
+export const hostPublishes = (): boolean => !!hostFiles()?.publishing;
 export const filesGoWithSave = (): boolean => !!hostFiles()?.sent;
 /** Go on with adding a file; at once, but where the host asks first. */
 export async function mayAddFiles(): Promise<boolean> { return await hostFiles()?.mayAdd() ?? true; }

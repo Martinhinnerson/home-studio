@@ -1,7 +1,8 @@
 # Saving a house, and keeping the computer and Home Assistant in step
 
 A review with proposals, 2026-12-27. The owner approved it. Built since: S1 to S5 (where the house lives, and Restore
-and Save going there), S6 and S7, saving through the local server ([what it may write](#what-the-local-server-may-write)),
+and Save going there), S9 (archives), S6 and S7, saving through the local server ([what it may write](#what-the-local-server-may-write)),
+S8, [saving automatically](#saving-automatically-as-built),
 and H1 to H6, the computer and Home Assistant in step ([how it works now](ha-connection.md#keep-a-house-in-step)).
 The rest of the page describes the editor as it was reviewed.
 Everything was checked with made-up houses and the test stand-in for Home Assistant.
@@ -140,8 +141,8 @@ Other places it runs:
 | D | The folder dialog in Safari and Firefox says "Save downloads the house file". Save keeps the house in the browser. | run 20 |
 | E | Permission lapses while working and is refused: only "no permission to write the file", in English in every language, with no next step. The edits stay as a draft. | runs 06, 10 |
 | F | *Save as* to another folder cuts the house loose from its folder. History stops. Only the History dialog says why. | read |
-| G | Saving a house opened from an archive writes only `house.yaml`. The dialog about its pictures comes after. | read |
-| H | Export leaves the position and the neighbours file out. The dialog says so and offers "Include the position", and the message afterwards says "position left out". Nothing says so when that archive is opened again, so putting it back into the folder loses the place on the map. | read |
+| G | **Fixed by S9.** Saving a house opened from an archive writes only `house.yaml`. The dialog about its pictures comes after. | read |
+| H | **Fixed by S9.** Export leaves the position and the neighbours file out. The dialog says so and offers "Include the position", and the message afterwards says "position left out". Nothing says so when that archive is opened again, so putting it back into the folder loses the place on the map. | read |
 | I | *Save as* starts in the folder the browser used last, not in the house's folder. | read (`startIn` is not set) |
 
 What works and should be kept: the check before overwriting (two tabs on one folder gave "This house changed on disk"
@@ -228,13 +229,18 @@ same lock, and the editor already notices outside changes on served houses.
 home, but only when it is connected, reads as a valid house, nothing is being dragged or typed, and the file has not
 changed underneath. If it has, autosave stops and the card asks. History keeps a version before the first save and
 then at most every ten minutes, as today. Undo still works. A house in "this browser" is the same. In Home Assistant
-autosave would save the draft, never publish.
+autosave would save the draft, never publish. Built: [how it works](#saving-automatically-as-built).
 
 **Archives.** An archive is a parcel, not a home. Opening one says "Opened from Summer cottage.hstudio. Choose where
 this house will live" with *Save as project folder…* (Chrome) or *Keep in this browser*. Save never rewrites the
 archive. Export gets two plain choices: "For someone else" (leaves out the position, the neighbours file, links to
 other folders, private files) and "For myself" (everything but credentials), remembered per house, with the list of
 what is left out shown before and after. Opening an archive whose position was left out says so.
+Built (#819): `io/archive-share.ts` decides what stays out, for the editor and for `pack --for someone-else|myself`;
+`archive-home.ts` asks; `archive-origin.ts` and `save-project.ts` take the archive's private files, History and heights
+file along to the chosen place. A dismissed question leaves a draft that holds the archive's files. Where this browser is
+the only place there is, Save keeps the house there without a question. For someone else, free text (names, notes not
+marked private) and what is printed on a picture or in a PDF still go along, and the dialog says so.
 
 **Browsers that cannot write files.** With the local server they save to the folder like any other. Without it the
 home is the browser. That is said plainly, with *Download a copy* beside it and the existing warning that clearing
@@ -343,7 +349,7 @@ Checked in the code and with small probes. Items marked (use) came from real use
    and the three newest. The plan does not name what will go. It is said afterwards ("pruned …"). (use)
 8. **Which editor built it.** The published files carry a build id and time, not the editor's version. The editor
    inside Home Assistant is a copy made at some commit, so it can build differently. Nothing shows either. (use)
-9. **Another Home Assistant.** The sync file keeps the address. Another address counts as "never synced", which is
+9. **Another Home Assistant.** (Closed by H10.) The sync file keeps the address. Another address counts as "never synced", which is
    right, but the same instance under two addresses is not recognised.
 10. **Offline.** Every command fails with "cannot reach". Nothing is queued, which is good. Nothing reminds you later.
 
@@ -413,8 +419,8 @@ ha-home-studio.
 | S5 ✓ | Save on a house that lost its home asks first: Reconnect, Save somewhere else, Download a copy. *Save as* starts in the house's folder | S | `main.ts` (save), `files.ts` | low | No *Save as* window opens without that question. `startIn` is set | here |
 | S6 ✓ | The local server writes the houses it was started with | L | new `src/app/house-save-api.ts`, a few lines in `server.ts`, a handle stand-in beside `files.ts`, tests | middle: a new write path | With the pickers removed, Save changes the file in the folder. Comments kept. A changed file gives the dialog. Another origin, another Host, a missing token, a path, an example: all refused. A crash mid-write leaves the old file | here |
 | S7 ✓ | Pictures and models added in the editor are written through the server too | M | `house-save-api.ts`, `house-files.ts` | middle | An underlay image added in Firefox-like mode lands in the folder. A path outside it is refused | here |
-| S8 | Save automatically, opt-in | M | `editor.ts` (small), a new module, settings | middle | With it on, an edit reaches the file within a few seconds. Never during a drag, never over a changed file, never an unreadable house | here |
-| S9 | Archives are parcels: "choose where this house will live". Export: "For someone else" or "For myself", remembered. Say what is left out, also when opening | M | `project-export.ts`, `main.ts`, `files.ts` (archiveSource) | low | Export for myself, open it, save as a folder: the place on the map is still there | here |
+| S8 done | Save automatically, opt-in | M | `editor.ts` (small), a new module, settings | middle | With it on, an edit reaches the file within a few seconds. Never during a drag, never over a changed file, never an unreadable house | here |
+| S9 ✓ | Archives are parcels: "choose where this house will live". Export: "For someone else" or "For myself", remembered. Say what is left out, also when opening | M | `project-export.ts`, `main.ts`, `files.ts` (archiveSource) | low | Export for myself, open it, save as a folder: the place on the map is still there | here |
 | S10 done | A house file or folder dropped on the editor opens, with its file as home in Chrome | S | `main.ts` (drop) | low | Dropping a folder gives a house that saves into it | here |
 
 ### Home Assistant
@@ -430,12 +436,15 @@ ha-home-studio.
 | H7 done here | "Built by": the editor's version in what is published, and the version of the editor inside Home Assistant, both in the status | S + S | `build.ts` or the manifest, `publish-flow.ts`; the integration stores and returns it | low | Status says "published: built by …; the editor in Home Assistant is …" | here and ha |
 | H8 | "What changed in Home Assistant since I last sent", as an edit batch file | M | new command on H4's kept text and the ops | middle | An edit made in the panel comes out as a batch that, replayed on the old house, gives the panel's house | here |
 | H9 | Opt-in: send the draft after each Save | S | on H5 | low | Sends only when the draft is unchanged since the last send. Otherwise the mark. Never publishes | here |
-| H10 | Know the instance, not only its address | S | `ha-draft.ts`, sync file | low | The same instance under another address is recognised. Another instance asks first | here, small in ha |
+| H10 done | Know the instance, not only its address | S | `ha-draft.ts`, sync file | low | The same instance under another address is recognised. Another instance asks first | here, small in ha |
 
 Tasks: S1 #800, S2 #801, S3 #818, S4 #802, S5 #803, S6 #804, S7 #805, S8 #806, S9 #819, S10 #807, H1 #808, H2 #809,
 H3 #810, H4 #811, H5 #812, H6 #813, H7 #814, H8 #815, H9 #816, H10 #817. Done: S1 to S5 (`home-words.ts`, `home-find.ts`,
-`home-ui.ts`, `test/browser/save-home.ts`), S10 (`drop-open.ts`), S6 and S7 (`house-save-api.ts`, `server-house.ts`), and #821, a reload keeps the
-house open (`tab-house.ts`); H1 to H7 on the computer (`core/ha-files.ts`, `cli/ha-files.ts`, `house-ha-api.ts`).
+`home-ui.ts`, `test/browser/save-home.ts`), S9 (`archive-share.ts`, `archive-home.ts`, `export-ui.ts`,
+`test/browser/archive-home.ts`), S10 (`drop-open.ts`), S6 and S7 (`house-save-api.ts`, `server-house.ts`), S8 (`auto-save.ts`), and #821, a reload keeps the
+house open (`tab-house.ts`); H1 to H7 on the computer (`core/ha-files.ts`, `cli/ha-files.ts`, `house-ha-api.ts`), and H10
+(`core/ha-instance.ts`): the sync file keeps the id that the integration gives its Home Assistant. How it works:
+docs/ha-connection.md, "Which Home Assistant".
 
 H6 and H7 in the panel (`src/ha/panel-files.ts`): the editor inside Home Assistant reads the house's files from there, sends new ones
 before the text that names them, and publishes with them. Publish there says which editor built the house, and Versions shows
@@ -444,6 +453,45 @@ Assistant's panel".
 
 Order: S1, S2, S3, S5, S4, then S6 (it also carries H5). H1, H2, H3 can go at once. H4 before H5. H6 to H8 as the
 integration allows.
+
+## Saving automatically, as built
+
+**Settings ▸ Save automatically** (also in Ctrl/⌘+K), off at first and remembered in this browser. When it is on, the
+house is saved three seconds after the last edit, through the editor's own Save: the same check against the file, the
+same locks, and the same History (a version before the first save, then at most one in ten minutes). It works for a
+folder, a single file, a house the local server writes, a house kept in the browser, and the draft in Home Assistant's
+panel. It never publishes. There is no message for each save: the words beside the house's name say it.
+
+It waits while something is dragged, drawn or typed, while a dialog is open, while an alternative is shown and while a
+publish in the panel is under way. Edits made during a save are saved next. The person's own Save waits for one that has
+begun. Undo and redo go on across the saves, and what they change is saved as well.
+
+What something else wrote in the file is never lost to a save. When a change from outside was taken in (by itself, or
+combined) and a save would replace that text, by hand or by itself, the text is first kept in History, however new the
+last version is, and once. Overwrite does the same. When that version cannot be written, nothing is saved automatically;
+the person's own Save in a folder goes on and says so, and the local server refuses. A draft that was brought back counts
+as well, because the page no longer knows where its starting text came from. A single file and a house kept in the
+browser have no History: a change from outside that was undone is replaced only by the person's own Save. The draft in
+Home Assistant's panel is never taken in while a house is open, so this does not arise there: a draft changed elsewhere
+is asked about.
+
+It never asks anything. Where Save would have to, it leaves the changes as they are and says why beside the name:
+
+| When | What is said | What goes on |
+|---|---|---|
+| The house has no home, or is not connected to it | as before: "Not saved anywhere yet", "Not connected to its file" | It saves by itself after the first Save, or once the house is connected again |
+| The browser has not allowed writing to the file yet | "Press Save once, then it saves by itself" | Save asks the browser, on that click |
+| The file, the other tab's house or the draft was changed by something else | "Not saved: the file was changed by something else", with the card that asks (in Home Assistant, Save asks) | The other text is never replaced. It goes on after the choice; **Keep mine for now** leaves it to Save |
+| A change from outside was undone, and there is no History to keep it in | "Press Save to replace the saved house" | After the person's own Save, or Redo |
+| The house would not open again | "Not saved: the house has a mistake in it" | After the next edit that corrects it |
+| The save failed (server away, file locked, disk full) | "Could not save automatically", with the reason | One new try after the next edit, never by itself |
+
+A draft that was brought back, also by loading the page again, is saved after the next edit and not before, so looking at
+an old draft changes no file. An archive has no home until one is chosen. In the panel, pictures and models that Home
+Assistant lacks are sent before the text, as with Save. That can take a while, and the house can be edited meanwhile.
+
+`src/app/auto-save.ts` (`AutoSave` decides when, `mountAutoSave` connects it), `test/auto-save.test.ts` with a clock of its
+own, `keepFirst` (`versions-store.ts`) and `test/auto-save-outside.test.ts`, `test/browser/auto-save.ts`, and the panel in `test/browser/ha-panel-draft.ts`.
 
 ## What was not checked
 

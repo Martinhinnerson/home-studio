@@ -3,6 +3,7 @@
 // without a question (that needs a click: then it opens as "Not connected", home-ui.ts), else from its draft. A house
 // that lives nowhere yet has a copy with its pictures in the browser for this. Not in Home Assistant, whose panel opens
 // the draft kept there.
+import { filesId } from './archive-origin.ts';
 import { baseHash } from './draft-match.ts';
 import type { Editor } from './editor.ts';
 import { autosave, type Autosave, type HomeAt, type Source } from './files.ts';
@@ -85,15 +86,14 @@ export function mountTabHouse(ed: Editor, host: TabHost) {
   async function copy(source: Source): Promise<void> {
     const id = ed.drafts.currentId, text = ed.fileDoc!.toString(), dirty = ed.dirty, of = session;
     const { files } = await filesOf(source, text);
-    const record: Autosave = { id: copyId(id), tab: dirty ? 'unsaved' : 'opened', text, name: source.name, label: source.label, time: Date.now(), home: source.home ?? null,
+    const record: Autosave = { id: copyId(id), tab: dirty ? 'unsaved' : 'opened', text, name: source.name, label: source.label, time: Date.now(), home: source.home ?? null, ...(source.archive ? { archive: source.archive } : {}),
       ...(source.project ? { projectId: source.project.id, house: source.project.house, project: source.project.text } : {}) };
     // a full browser: the text alone
     await autosave.write(files ? { ...record, files } : record).catch(() => autosave.write(record)).catch(() => {});
     if (copied !== of) await autosave.clear(record.id).catch(() => {});      // saved, or another house, meanwhile
   }
   async function fromCopy(a: Autosave): Promise<Opened> {
-    const { readFile, list } = await readerOf(a.files);
-    return { text: a.text, source: { name: a.name, label: a.label, handle: null, readFile, list, ...(a.home ? { home: a.home } : {}),
+    return { text: a.text, source: { name: a.name, label: a.label, handle: null, ...await readerOf(a.files), ...(a.archive ? { archive: a.archive } : {}), ...(a.home ? { home: a.home } : {}),
       ...(a.projectId ? { project: { id: a.projectId, name: a.label, house: a.house ?? a.name, ...(a.project ? { text: a.project } : {}) } } : {}) } };
   }
 
@@ -160,7 +160,7 @@ export function mountTabHouse(ed: Editor, host: TabHost) {
   }
   /** Copies whose tab was closed long ago. */
   async function sweep(): Promise<void> {
-    try { for (const a of await autosave.list(true)) if (a.tab && Date.now() - a.time > OLD) await autosave.clear(a.id); } catch { /* next time */ }
+    try { const all = await autosave.list(true); for (const a of all) if (a.tab && Date.now() - a.time > OLD && !(a.tab === 'files' && all.some((d) => filesId(d.id) === a.id))) await autosave.clear(a.id); } catch { /* next time */ }
   }
 
   ed.on((what) => {

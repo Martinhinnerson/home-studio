@@ -8,7 +8,9 @@ import { inHomeAssistant } from './hosted.ts';
 import { baseHash } from './draft-match.ts';
 import { parse as parseYaml } from 'yaml';
 import type { ReadFile } from '../io/contracts.ts';
-import { ARCHIVE_EXT, packArchive, memoryReader, unpackArchive } from '../io/archive.ts';
+import { ARCHIVE_EXT, unpackArchive } from '../io/archive.ts';
+import { leftKinds } from '../io/archive-share.ts';
+import { archiveFiles, filesId, livesNowhere, splitFiles, type ArchiveOrigin } from './archive-origin.ts';
 import { PROJECT_DIRS, cleanPath, dependencyPaths, isPrivateName, safeRelativePath } from '../io/project-deps.ts';
 import { tx } from './idb.ts';
 import { heldFiles, writeHeld, type HeldFiles } from './house-files.ts';
@@ -40,6 +42,8 @@ export interface Source {
   example?: string;                     // the name of the house on the dev server: its folder holds palettes/ (#205)
   restored?: boolean;                   // a copy of an earlier version (#424): held in memory, its alternatives come along
   project?: ProjectInfo & { root?: FileSystemDirectoryHandle; text?: string };   // a project folder's manifest (#398); text: project.yaml where there is no root
+  archive?: ArchiveOrigin;              // the archive it was opened from (#819), until it has a place to live
+  extra?: Map<string, Uint8Array>;      // private files and History that came along: kept with the house, never read by the page
   kept?: { id: string; seen?: string };   // a house kept in this browser (#714); seen: baseHash of the text last read or saved there
 }
 
@@ -83,6 +87,15 @@ export const lastText = (handle: FileSystemFileHandle): string | undefined => ba
 
 /** Save compares the file with this text: a draft started from it (#804). */
 export const expectText = (handle: FileSystemFileHandle, text: string): void => { baselines.set(handle, text); };
+
+// The text at a house's home that something else put there (#806): taken in while the house is open, or what a draft
+// brought back started from. It is kept as a version before a save replaces it, however new the last version is.
+const outside = new WeakMap<object, string>();
+type Place = Pick<Source, 'handle' | 'kept'>;
+const holds = (s: Place): string | undefined => { const text = s.handle && baselines.get(s.handle); return s.handle ? (typeof text === 'string' ? baseHash(text) : undefined) : s.kept?.seen; };
+export function markOutside(source: Place): void { const now = holds(source); if (now !== undefined) outside.set(source.handle ?? source, now); }
+/** The fingerprint of the text a save would replace, where that came from outside. */
+export function outsideText(source: Place): string | undefined { const now = holds(source); return now !== undefined && outside.get(source.handle ?? source) === now ? now : undefined; }
 
 export class DiskConflict extends Error {
   constructor(readonly diskText: string) {
@@ -309,6 +322,8 @@ interface SaveIO {
   pick?: (options: { suggestedName: string; types: typeof YAML_TYPES; id?: string; startIn?: FileSystemHandle }) => Promise<FileSystemFileHandle>;
   download: typeof download;
   overwriteVersion?: string; // explicit approval for one observed disk version only
+  /** Told the text that is about to be replaced; true when that took time, and the file is read once more. Rejects: nothing is written. */
+  replacing?: (old: string) => Promise<boolean>;
 }
 
 /** Only a completed close counts as a write. Permission and I/O failures reject. */
@@ -344,6 +359,10 @@ export async function save(source: Source, text: string, as = false,
     if (expected !== undefined || started !== undefined) {
       const current = await (await handle.getFile()).text();
       if (expected !== undefined ? current !== expected : baseHash(current) !== started) throw new DiskConflict(current);
+      if (await io.replacing?.(current)) {
+        const now = await (await handle.getFile()).text();
+        if (now !== current) throw new DiskConflict(now);
+      }
       serverHandle(source)?.expects(current);      // the local server compares once more, under the lock
     }
   }
@@ -352,6 +371,7 @@ export async function save(source: Source, text: string, as = false,
   await out.write(text);
   await out.close();
   baselines.set(handle, text);
+  outside.delete(handle);
   return { kind: 'written', handle };
 }
 
@@ -398,33 +418,17 @@ export async function archiveSource(bytes: Uint8Array, label: string): Promise<{
   const { manifest, files } = await unpackArchive(bytes);
   const text = new TextDecoder().decode(files.get(manifest.house)!);
   const name = manifest.house.split('/').pop()!;
-  let names = [...files.keys()].filter((n) => n !== 'hstudio.json');
+  files.delete('hstudio.json');
+  const archive: ArchiveOrigin = { name: label, left: leftKinds(manifest.left_out) };
   const yaml = manifest.project === undefined ? null : new TextDecoder().decode(files.get(manifest.project)!);
   const info = yaml === null ? null : readProjectManifest(yaml, label.replace(/\.hstudio$/i, ''));
-  if (!info) return { text, source: { name, label, handle: null, readFile: memoryReader(files), list: async () => names } };
+  if (!info) return { text, source: { name, label, handle: null, archive, ...splitFiles(files) } };
   // a project folder's archive (#398): the house's files are beside the house, private ones stay unread
   const prefix = manifest.house.slice(0, manifest.house.length - name.length);
-  names = names.filter((n) => n.startsWith(prefix) && n !== manifest.project && !isPrivateName(n)).map((n) => n.slice(prefix.length));
-  const own = new Map(names.map((n) => [n, files.get(prefix + n)!]));
-  return { text, source: { name, label: info.name, handle: null, readFile: memoryReader(own), list: async () => names, project: { ...info, text: yaml! } } };
-}
-
-/** The project as an archive: the house text as it is now, the files it names, and the project folders when the source can list them. */
-export async function buildArchive(source: Source, text: string, rewrite?: (files: Map<string, Uint8Array>) => void): Promise<{ bytes: Uint8Array; skipped: string[]; missing: string[] }> {
-  const house = source.name;
-  const files = new Map<string, Uint8Array>([[house, new TextEncoder().encode(text)]]);
-  let raw: unknown = null;
-  try { raw = parseYaml(text); } catch { /* the house text itself is still archived */ }
-  const wanted = new Set(dependencyPaths(raw));
-  try { for (const p of await source.list?.() ?? []) wanted.add(p); } catch { /* no listing: only the named files */ }
-  const missing: string[] = [];
-  for (const p of wanted) {
-    if (p === house) continue;
-    try { files.set(p, await source.readFile(p)); } catch { missing.push(p); }
-  }
-  rewrite?.(files);
-  const { bytes, skipped } = await packArchive({ house, files });
-  return { bytes, skipped, missing };
+  files.delete(manifest.project!);
+  const beside = splitFiles(new Map([...files].filter(([n]) => n.startsWith(prefix) && !isPrivateName(n)).map(([n, b]) => [n.slice(prefix.length), b])));
+  const extra = new Map([...files].filter(([n]) => !n.startsWith(prefix) || isPrivateName(n)));
+  return { text, source: { name, label: info.name, handle: null, archive, ...beside, ...(extra.size ? { extra } : {}), project: { ...info, text: yaml! } } };
 }
 
 export function downloadBytes(name: string, bytes: Uint8Array, type = 'application/zip'): void {
@@ -447,8 +451,9 @@ export interface Autosave {
   home?: Home | null;     // where the house lives, null for one that lives nowhere yet; absent in drafts made before it was kept (#818)
   at?: HomeAt;            // and how to find that again
   served?: { house: string; place: string };   // the house of the local server that it belongs to (#804, server-house.ts)
-  tab?: 'opened' | 'unsaved';      // no draft: a house that lives nowhere yet, for its tab to open again (#821, tab-house.ts)
+  tab?: 'opened' | 'unsaved' | 'files';      // no draft: a house that lives nowhere yet, for its tab to open again (#821, tab-house.ts); 'files': what came in the archive of a draft (#819)
   project?: string;       // of those: project.yaml
+  archive?: ArchiveOrigin;      // it was opened from an archive and lives nowhere yet (#819)
 }
 
 /** The draft's text was kept, but its pictures and models did not fit. */
@@ -469,7 +474,7 @@ export const autosave: { write(a: Autosave): Promise<void>; clear(id: string): P
       throw new FilesNotKept();
     }
   }),
-  clear: (id: string) => tx<void>('autosave', 'readwrite', s => s.delete(id)),
+  clear: (id: string) => tx<void>('autosave', 'readwrite', s => { s.delete(filesId(id)); return s.delete(id); }),
   /** The drafts; `all`: and the houses kept for a tab (#821). */
   async list(all = false) {
     const drafts = await tx<Autosave[]>('autosave', 'readonly', s => s.getAll());
@@ -497,6 +502,8 @@ export class DraftQueue {
   private stored = new Set<string>();
   private failed = false;
   private cleared = false;
+  private unhoused = false;      // the house itself is unsaved, also without a change (#819)
+  private packed = '';           // the draft whose archive's files are stored
   onKept: () => void = () => {};
   /** True: the stored draft has this file. False: it will be lost with the page. Undefined: not written yet. */
   keeps(path: string): boolean | undefined {
@@ -515,16 +522,26 @@ export class DraftQueue {
 
   open(restoredId?: string): void {
     void this.flush();
+    this.unhoused = false;
     this.id = restoredId ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
     this.note([], false, false);
   }
 
+  /** Keep a draft of a house that lives nowhere yet as it is now, and until it has a place. */
+  hold(text: string, source: Source, base?: string, baseText?: string): Promise<void> {
+    this.unhoused = true;
+    this.update(text, source, base, baseText);
+    return this.flush();
+  }
+
   update(text: string | null, source: Source | null, base?: string, baseText?: string): void {
+    if (text === null && this.unhoused && livesNowhere(source)) text = baseText ?? null;      // every change was undone
     if (text !== null) refuseShownText(text);
     clearTimeout(this.timer);
     this.pending = null;
     if (text === null) {
       const id = this.id;
+      this.packed = '';
       this.tail = this.tail.then(() => this.store.clear(id)).catch(this.onError);
       this.note([], false, true);
       return;
@@ -533,7 +550,7 @@ export class DraftQueue {
     const at = source ? homeAt(source) : undefined, mine = serverHandle(source);
     const served = mine?.place ? { house: source!.example!, place: mine.place } : source?.lost?.served;
     this.pending = { id: this.id, home: source?.home ?? null, ...(at ? { at } : {}), text, name: source?.name ?? 'house.yaml', label: source?.label ?? '', time: Date.now(),
-      ...(base ? { base } : {}), ...(baseText ? { baseText } : {}), ...(source?.kept ? { kept: source.kept.id } : {}), ...(served ? { served } : {}), ...(source?.project ? { projectId: source.project.id, house: source.project.house } : {}) };
+      ...(base ? { base } : {}), ...(baseText ? { baseText } : {}), ...(source?.kept ? { kept: source.kept.id } : {}), ...(served ? { served } : {}), ...(livesNowhere(source) ? { archive: { name: source!.archive!.name, left: source!.archive!.left } } : {}), ...(source?.project ? { projectId: source.project.id, house: source.project.house } : {}) };
     this.from = source;
     this.timer = setTimeout(() => void this.flush(), 600);
   }
@@ -546,10 +563,20 @@ export class DraftQueue {
       const files = this.from && heldFiles(this.from);      // read now: a model is held just after its placement
       // another draft may be open, or this one saved, by the time the write is done
       const still = () => draft.id === this.id && !this.cleared;
+      const from = this.from;
       this.tail = this.tail.then(() => this.store.write(files ? { ...draft, files } : draft))
+        .then(() => (draft.archive && from && still() ? this.pack(draft, from) : undefined))
         .then(() => { if (still()) this.note(Object.keys(files ?? {}), false, false); })
         .catch((e) => { if (still()) this.note([], true, false); this.onError(e); });
     }
     return this.tail;
+  }
+
+  /** What came in the archive, stored once beside its draft: the archive may be gone when the draft is restored. */
+  private async pack(draft: Autosave, from: Source): Promise<void> {
+    if (this.packed === draft.id) return;
+    const files = await archiveFiles(from);
+    if (files || from.project?.text) await this.store.write({ ...draft, id: filesId(draft.id), tab: 'files', text: '', baseText: undefined, ...(files ? { files } : {}), ...(from.project?.text ? { project: from.project.text } : {}) });
+    this.packed = draft.id;      // tried again with the next change when the browser did not take them
   }
 }

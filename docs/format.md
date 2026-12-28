@@ -231,7 +231,7 @@ The map under the house in the viewer is a viewer setting, not part of the house
 
 Like walls, the parcel takes `confirmed:`/`guessed:` marks: `position` (every corner), `length` (of every side), `setback` (the distances and `count_eaves`), named `parcel` in `confirm` and `unlock`.
 
-Privacy: the outline says where someone lives. A shared view (Share a view) leaves it out, as does publishing to Home Assistant. The house file, a project archive (with location removed it loses `geo`, `registration` and `context`, so no coordinates are left; the outline itself, in the house's own metres, stays), site drawings, drawing sets and DXF with the parcel layer include it.
+Privacy: the outline says where someone lives. A shared view (Share a view) leaves it out, as does publishing to Home Assistant. The house file, a project archive (one for someone else loses `geo`, `registration` and `context`, so no coordinates are left; the outline itself, in the house's own metres, stays), site drawings, drawing sets and DXF with the parcel layer include it.
 
 The `parcel` drawing layer draws the outline (dash-dot), the setback guide (thin dashed, distance on each edge) and a building corner inside a setback in red with its shortfall. On for site pages, off for floor plans; `drawing --layers +parcel` or `-parcel`.
 

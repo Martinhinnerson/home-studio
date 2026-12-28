@@ -2,10 +2,10 @@
 // It answers for the houses this server writes (house-save-api.ts), about the Home Assistant saved in the settings:
 //   POST /api/house-ha/status   {house, place, more?}                   → where the three copies stand; `more`: how many things differ
 //   POST /api/house-ha/preview  {house, place, base, what, ...choices}  → what `what` would do, with nothing done, and `shown`
-//   POST /api/house-ha/send     {house, place, base, shown, replace?}         the house here becomes the draft. Never publishes
-//   POST /api/house-ha/fetch    {house, place, base, shown, replace?, unlock?, files?}         the draft becomes the house here
+//   POST /api/house-ha/send     {house, place, base, shown, replace?, thisOne?}         the house here becomes the draft. Never publishes
+//   POST /api/house-ha/fetch    {house, place, base, shown, replace?, unlock?, files?, thisOne?}         the draft becomes the house here
 //   POST /api/house-ha/combine  {house, place, base, shown, mine?, theirs?, unlock?}   both into the house here
-//   POST /api/house-ha/publish  {house, place, base, shown, plan}             what the household sees. Only the plan of that hash
+//   POST /api/house-ha/publish  {house, place, base, shown, plan, thisOne?}             what the household sees. Only the plan of that hash
 // What keeps it safe. The checks, the token and the list of houses are house-save-api.ts's own (`asked`, `opened`). A field
 // that is not listed above is refused, so no request names a Home Assistant, an address or a file. `base` is the
 // fingerprint of the text the page holds: a page with another text than the file's gets nothing done. `shown` is the
@@ -13,11 +13,13 @@
 // result, and the files of the house on both sides (#813). What differs from it is refused, with nothing changed. `files`
 // names those that are different here and may be replaced: only ones the preview listed, each kept in History first. The token stays in HaTarget; answers carry codes, the
 // two house texts and the host of the address, never a message from below, which could name a path.
+// `thisOne`: the person was asked and means this Home Assistant, though the last sync was with another one or it cannot be told
+// (#817; the preview says so in `other`). Its id never goes to the page: only names and hosts do, for the question.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parse } from 'yaml';
-import { DraftError, contextPathOf, draftPull, draftPush, look, type Ctx, type DraftStatus } from '../cli/ha-draft.ts';
+import { DraftError, contextPathOf, draftPull, draftPush, look, noteInstance, readSync, syncPath, type Ctx, type DraftStatus } from '../cli/ha-draft.ts';
 import { fetchFile, mayNotWrite } from '../cli/ha-files.ts';
 import { draftMerge } from '../cli/ha-merge.ts';
 import { haStatus, whyOf } from '../cli/ha-status.ts';
@@ -27,6 +29,7 @@ import { readable } from '../core/combine.ts';
 import { sides, type HouseFile } from '../core/ha-files.ts';
 import type { HaStatus, Unreachable } from '../core/ha-status.ts';
 import { planHash, type PublishPlan } from '../core/publish-plan.ts';
+import type { OtherInstance } from '../core/ha-instance.ts';
 import { HaError } from '../ha/client.ts';
 import { isCredentialPath, isPrivateName, safeRelativePath } from '../io/project-deps.ts';
 import { isPrivatePath, openProject } from '../io/project.ts';
@@ -40,17 +43,23 @@ import { fingerprint, isLink, no, Refusal, reply, textOf, type House, type House
 export const HA_PART = '/api/house-ha';
 const WHAT = ['differs', 'send', 'fetch', 'combine', 'publish'] as const;
 type What = (typeof WHAT)[number];
-const CHOICES: Record<What, readonly string[]> = { differs: [], send: ['replace'], fetch: ['replace', 'unlock', 'files'], combine: ['mine', 'theirs', 'unlock'], publish: [] };
+const CHOICES: Record<What, readonly string[]> = { differs: [], send: ['replace', 'thisOne'], fetch: ['replace', 'unlock', 'files', 'thisOne'], combine: ['mine', 'theirs', 'unlock'], publish: ['thisOne'] };
 const FIELDS: Record<string, readonly string[]> = {
   '/status': ['more'], '/preview': ['base', 'what', 'replace', 'unlock', 'mine', 'theirs'],
-  '/send': ['base', 'shown', ...CHOICES.send], '/fetch': ['base', 'shown', ...CHOICES.fetch], '/combine': ['base', 'shown', ...CHOICES.combine], '/publish': ['base', 'shown', 'plan'],
+  '/send': ['base', 'shown', ...CHOICES.send], '/fetch': ['base', 'shown', ...CHOICES.fetch], '/combine': ['base', 'shown', ...CHOICES.combine], '/publish': ['base', 'shown', 'plan', ...CHOICES.publish],
 };
 const MAX_BODY = 256 * 1024, SECONDS = 180;
 const HASH = /^[0-9a-f]{64}$/;
 
+/** The Home Assistant of the settings (`now`) is another than the one of the last sync (`was`), or it cannot be told (`unknown`). */
+export interface HaOther { match: 'other' | 'unknown'; was: HaNamed; now: HaNamed }
+export interface HaNamed { host: string; name?: string }
 /** How many things differ: here and in the draft since they were last the same, between the two, and in what is published. */
 export interface HaCounts { here: number | null; draft: number | null; between: number | null; published: number | null }
-export interface HaPartStatus extends Omit<HaStatus, 'unreachable' | 'lastSync' | 'url'> { folder: string; host: string | null; lastSync: string | null; unreachable?: Unreachable; counts?: HaCounts;
+export interface HaPartStatus extends Omit<HaStatus, 'unreachable' | 'lastSync' | 'url' | 'other'> { other?: HaOther;
+  /** the same Home Assistant as at the last sync, which was at this other host then */
+  movedFrom?: string;
+  folder: string; host: string | null; lastSync: string | null; unreachable?: Unreachable; counts?: HaCounts;
   /** the Home Studio that runs inside Home Assistant (#814), when it says so */
   editor?: { version: string; commit: string } }
 /** What stays on this computer whatever is sent. */
@@ -62,6 +71,8 @@ export interface HaPreview {
   /** the house texts, for a list in the person's own words and units; null: none, or not known here */
   here: string; draft: string | null; base: string | null; published: string | null;
   source: 'draft' | 'published' | 'none'; publishedAt: string | null;
+  /** another Home Assistant than at the last sync, or not known to be the same: the request must say `thisOne` */
+  other?: HaOther;
   /** nothing would change */
   nothing?: boolean;
   /** changes on the other side would be lost, so the request must say `replace` */
@@ -83,6 +94,8 @@ export interface HaPlan {
 
 const sha = (v: unknown) => createHash('sha256').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex');
 const host = (url: string | null) => { try { return url === null ? null : new URL(url).host; } catch { return null; } };
+const named = (url: string, name?: string): HaNamed => ({ host: host(url) ?? '', ...(name ? { name } : {}) });
+const otherOf = (o: OtherInstance | undefined, url: string | null, name?: string): HaOther | undefined => (o && url ? { match: o.match, was: named(o.url, o.name), now: named(url, name) } : undefined);
 const inside = (root: string, p: string) => p === root || p.startsWith(root + sep);
 
 /** Home Assistant's own words, a path or an address never go on: a code does. */
@@ -160,7 +173,7 @@ async function published(t: HaTarget, house: House, c: Ctx): Promise<{ text: str
 }
 
 const list = (v: unknown): string[] => (v === undefined ? [] : Array.isArray(v) && v.length <= 2000 && v.every((x) => typeof x === 'string' && x.length <= 400) ? v as string[] : no(400, 'bad', 'a list of names is wanted'));
-interface Choice { replace: boolean; unlock: string[]; mine: string[]; theirs: string[]; files: string[] }
+interface Choice { replace: boolean; unlock: string[]; mine: string[]; theirs: string[]; files: string[]; thisOne: boolean }
 
 export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTurn'>) {
   /** The three as they are now, for a page that holds the file's own text. */
@@ -173,8 +186,10 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
 
   async function preview(house: House, what: What, c: Ctx, t: HaTarget, o: Choice): Promise<HaPreview> {
     const here = c.local.toString('utf8'), draft = c.draft.text, s = c.status, pub = await published(t, house, c);
-    const expect = { localHash: s.localHash, haRevision: s.haRevision }, common = { target: t, expect };
+    const expect = { localHash: s.localHash, haRevision: s.haRevision }, common = { target: t, expect, thisInstance: true };      // what it would do; whether it may is `other`, for act()
     const p: HaPreview = { what, shown: '', here, draft, base: c.base, published: pub.text, source: c.draft.source, publishedAt: pub.at };
+    const other = otherOf(s.other, s.url, s.haName);
+    if (other) p.other = other;
     const files = (r: Pick<DraftStatus, 'files' | 'fileCounts'>, writes = false) => { if (r.files?.length) p.files = { supported: !!r.fileCounts?.supported, list: r.files, refused: writes ? r.files.filter((f) => (f.state === 'not-here' || f.state === 'differs') && mayNotWrite(house.file, f.path)).map((f) => f.path) : [] }; };
     const along = (path: string | undefined, how: HaAlong['how'] | undefined) => { if (path && how) p.along = { name: basename(path), how }; };
     if (what === 'send') {
@@ -220,7 +235,7 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
       files(s);
     }
     // everything it was made from, and what was shown of it
-    p.shown = sha([what, t.url, s.localHash, s.haRevision, draft === null ? null : sha(draft), c.base === null ? null : sha(c.base), c.haContext === 'unsupported' ? c.haContext : c.haContext?.sha256 ?? null,
+    p.shown = sha([what, t.url, c.draft.instance?.id ?? null, p.other ?? null, s.localHash, s.haRevision, draft === null ? null : sha(draft), c.base === null ? null : sha(c.base), c.haContext === 'unsupported' ? c.haContext : c.haContext?.sha256 ?? null,
       p.replaces ?? false, p.locked ?? [], p.along ?? null, p.questions ?? [], p.result === undefined ? null : sha(p.result), p.kept ?? [], p.plan?.hash ?? null,
       p.files ?? null, c.files.all.map((x) => [x, c.files.here[x], c.files.there[x] ?? null, c.files.base?.[x] ?? null])]);
     return p;
@@ -239,8 +254,9 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
     noLinks(house);
     const t = connected(), c = await read(house, v, t), p = await preview(house, what, c, t, o);
     if (p.shown !== v.shown || p.questions) changed();
+    if (p.other && !o.thisOne) no(409, 'instance', 'this is not known to be the Home Assistant of the last sync');
     if (p.replaces && !o.replace) no(409, 'replace', 'changes on the other side would be lost');
-    const common = { target: t, expect: { localHash: c.status.localHash, haRevision: c.status.haRevision } };
+    const common = { target: t, expect: { localHash: c.status.localHash, haRevision: c.status.haRevision }, thisInstance: o.thisOne };
     if (p.locked?.some((x) => !o.unlock.includes(x))) no(409, 'locked', 'confirmed measurements would change', { locked: p.locked });
     if (what === 'send') {
       // Home Assistant keeps no earlier drafts: one with changes made there is kept here before it is replaced
@@ -273,11 +289,26 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
     return { ok: true };
   }
 
+  /** A last sync that does not know its Home Assistant's id yet gets it (#817), in turn with what writes it too. */
+  async function note(house: House, t: HaTarget): Promise<void> {
+    const { syncFile } = syncPath(house.file), unknown = async () => { const v = await readSync(syncFile); return v && !v.instance && v.url === t.url ? v : null; };
+    try {
+      const draft = await t.draft();
+      if (!draft.instance || !await unknown()) return;
+      noLinks(house);
+      await saves.inTurn(house, async () => noteInstance(syncFile, await unknown(), t.url, draft));
+    } catch { /* the next time */ }
+  }
+
   async function status(house: House, more: boolean): Promise<HaPartStatus> {
     let t: HaTarget | undefined;
     try { t = connected(); } catch { /* haStatus says that none is set up */ }
-    const { house: _, unreachable, lastSync, url, ...s } = await haStatus(house.file, t ? { target: t } : {});
+    const { house: _, unreachable, lastSync, url, other: another, ...s } = await haStatus(house.file, t ? { target: t } : {});
     const out: HaPartStatus = { ...s, folder: basename(resolve(house.dir)), host: host(url), lastSync: lastSync?.at ?? null, ...(unreachable ? { unreachable: unreachable.why } : {}) };
+    const other = otherOf(another, url, s.name);
+    if (other) out.other = other;
+    else if (!unreachable && lastSync && url && lastSync.url !== url) out.movedFrom = host(lastSync.url) ?? '';
+    if (t && !unreachable) await note(house, t);
     if (!more || !t || unreachable) return out;
     const editor = (await t.info().catch(() => null))?.editor;
     if (editor) out.editor = { version: editor.version, commit: editor.commit };
@@ -291,8 +322,8 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
     const { what, v } = await saves.asked(req, srv, HA_PART, Object.keys(FIELDS), { max: () => MAX_BODY });
     const known = ['house', 'place', ...FIELDS[what]!];
     if (Object.keys(v).some((k) => !known.includes(k))) no(400, 'bad', `only ${known.join(', ')} are taken`);
-    for (const k of ['replace', 'more']) if (v[k] !== undefined && typeof v[k] !== 'boolean') no(400, 'bad', `${k} is true or false`);
-    const o: Choice = { replace: v.replace === true, unlock: list(v.unlock), mine: list(v.mine), theirs: list(v.theirs), files: list(v.files) };
+    for (const k of ['replace', 'more', 'thisOne']) if (v[k] !== undefined && typeof v[k] !== 'boolean') no(400, 'bad', `${k} is true or false`);
+    const o: Choice = { replace: v.replace === true, unlock: list(v.unlock), mine: list(v.mine), theirs: list(v.theirs), files: list(v.files), thisOne: v.thisOne === true };
     const house = saves.opened(v);
     // building the house can take longer than Bun's ten seconds, and pictures and models take what the network needs: each has its own limit (HaTarget)
     srv?.timeout?.(req, what === '/status' || what === '/preview' ? SECONDS : 0);

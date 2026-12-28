@@ -1,6 +1,6 @@
 // #812: the mark, the rows and the buttons of the Home Assistant part, for each state. Made-up house and times.
 import { expect, test } from 'bun:test';
-import { actsOf, beforePublish, differsWords, filesNote, leftWords, markWords, refusedWords, rows, verdict, whenWords } from '../src/app/ha-part-words.ts';
+import { actsOf, beforePublish, differsWords, filesNote, leftWords, markWords, namedText, otherWords, refusedWords, rows, verdict, whenWords } from '../src/app/ha-part-words.ts';
 import type { HaPartStatus } from '../src/app/house-ha-api.ts';
 import { HA_STATES } from '../src/core/ha-status.ts';
 
@@ -37,6 +37,19 @@ test('the buttons of each state, with publishing never the main one', () => {
   for (const state of HA_STATES) for (const draft of [apart, { ...apart, sameAsComputer: true }, { ...apart, source: 'none' }]) for (const canCombine of [true, false]) expect(acts({ state, draft, canCombine }).main).not.toBe('publish');
   expect(beforePublish(status({ state: 'ha-newer', draft: apart }))).toBe('fetch');
 });
+test('another Home Assistant (#817): never said to be another when it is not known, and no button is the main one', () => {
+  const was = { host: 'a:8123', name: 'Home' }, now = { host: 'b:8123' }, other = { match: 'other', was, now }, unknown = { match: 'unknown', was, now };
+  expect([markWords(status({ state: 'other-instance', other }))!.text, markWords(status({ state: 'other-instance', other: unknown }))!.text]).toEqual(['another than before', 'new address']);
+  expect(verdict(status({ state: 'other-instance', other: unknown }))).toMatch(/cannot be told/);
+  expect(otherWords({ match: 'unknown', was, now })).not.toContain('another Home Assistant');
+  expect(otherWords({ match: 'other', was, now: was })).toMatch(/at this address/);
+  expect([namedText(was), namedText(now)]).toEqual(['Home (a:8123)', 'b:8123']);
+  for (const draft of [apart, { ...apart, sameAsComputer: true }, { ...apart, source: 'none' }]) {
+    const a = actsOf(status({ state: 'other-instance', other, draft }));
+    expect([a.main, a.acts.includes('send')]).toEqual([null, true]);
+  }
+  expect(rows(status({ state: 'other-instance', other }), NOW).map((r) => r.badge)).not.toContain('In step');
+});
 test('three rows, each with its time and where it stands', () => {
   const r = rows(status({ state: 'computer-newer', newest: ['computer'], draft: apart, counts: { here: 4, draft: 0, between: 4, published: 4 } }), NOW);
   expect(r.map((x) => [x.title, x.when, x.badge])).toEqual([['This computer', 'Saved today 14:32', 'Newest'], ['Draft in Home Assistant', 'Saved yesterday 18:05', '4 changes behind'], ['Published', 'Published 21 Dec 18:05', '4 changes behind']]);
@@ -64,5 +77,5 @@ test('who built what is published, and what runs in Home Assistant (#814): one l
 });
 test('every refusal of the server is said in words of its own', () => {
   const other = refusedWords('something new');
-  for (const code of ['changed', 'file', 'history', 'publish', 'different', 'ha', 'link', 'context', 'replace', 'locked', 'empty', 'unread', 'no-base', 'draft-differs', 'build', 'blocked', 'nothing', 'token', 'readonly', 'moved', 'gone', 'denied', 'full', 'bytes', 'path', 'failed', 'server']) expect(refusedWords(code)).not.toBe(code === 'ha' ? '' : other);
+  for (const code of ['changed', 'file', 'history', 'publish', 'different', 'ha', 'link', 'context', 'replace', 'locked', 'instance', 'empty', 'unread', 'no-base', 'draft-differs', 'build', 'blocked', 'nothing', 'token', 'readonly', 'moved', 'gone', 'denied', 'full', 'bytes', 'path', 'failed', 'server']) expect(refusedWords(code)).not.toBe(code === 'ha' ? '' : other);
 });

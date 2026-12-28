@@ -6,6 +6,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unpackArchive } from '../../src/io/archive.ts';
+import { exportFor } from './export.ts';
 import { chromium, serveEditor } from './guard.ts';
 
 const tmp = mkdtempSync(join(tmpdir(), 'hs-arch-'));
@@ -33,8 +34,7 @@ try {
   const rawJson = () => page.evaluate(() => JSON.stringify((window as any).studio.ed.raw));
   const before = await rawJson();
 
-  await page.click('#file-button');
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export-archive')]);
+  const dl = await exportFor(page, 'me', async () => { await page.click('#file-button'); await page.click('#export-archive'); });
   assert.match(dl.suggestedFilename(), /\.hstudio$/);
   const file = join(tmp, dl.suggestedFilename());
   await dl.saveAs(file);
