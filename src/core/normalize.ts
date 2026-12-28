@@ -102,7 +102,7 @@ export const WALL_MATERIAL = 'wall';
 export const ROOM_FLOOR = 'wood_floor';
 
 /** Roof defaults when the house file leaves them out. */
-export const ROOF_DEFAULTS = { type: 'gable', pitch: { gable: 35, hip: 35, shed: 10, flat: 0 }, overhang: 0.4, material: 'roof_tiles', gutters: 'roof_metal', chimney: { size: [0.6, 0.6] as P2, material: 'chimney' } } as const;
+export const ROOF_DEFAULTS = { type: 'gable', pitch: { gable: 35, hip: 35, shed: 10, flat: 0, gambrel: 30 }, overhang: 0.4, material: 'roof_tiles', gutters: 'roof_metal', chimney: { size: [0.6, 0.6] as P2, material: 'chimney' } } as const;
 
 const DIRS: Record<Side, P2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
 const SIDES: Side[] = ['n', 's', 'e', 'w'];
@@ -1021,7 +1021,7 @@ function items(list: unknown, sec: string, lst: string, ids: Map<string, string>
 function roof(r: any, src: string, floorIds: string[]): Roof {
   if (!isObj(r)) throw new HouseError(`${src}: a roof is a mapping ({type, pitch, overhang, material ...})`);
   const type = get(r, 'type', ROOF_DEFAULTS.type);
-  if (!['gable', 'hip', 'flat', 'shed'].includes(type)) throw new HouseError(`${src}: type must be gable, hip, flat or shed`);
+  if (!['gable', 'hip', 'flat', 'shed', 'gambrel'].includes(type)) throw new HouseError(`${src}: type must be gable, hip, flat, shed or gambrel`);
   const t = type as Roof['type'];
   if (r.floor !== undefined && r.floor !== null && !floorIds.includes(String(r.floor))) {
     throw new HouseError(`${src}: floor '${r.floor}' is not one of the floors (${floorIds.join(', ')})`);
@@ -1068,7 +1068,32 @@ function roof(r: any, src: string, floorIds: string[]): Roof {
   else if (r.low) out.low = r.low;
   else delete out.low;
   roofExtras(out, r, src, verge);
+  gambrelKeys(out, r, src);
   return out;
+}
+
+/** A gambrel's lower pitch and break (#871); refused on any other roof. What it cannot carry yet is refused too. */
+function gambrelKeys(out: Roof, r: Record<string, any>, src: string): void {
+  const given = (k: string) => r[k] !== undefined && r[k] !== null;
+  if (out.type !== 'gambrel') {
+    for (const k of ['lower_pitch', 'break']) if (given(k)) throw new HouseError(`${src}.${k}: only a gambrel roof has ${k === 'break' ? 'a break' : 'a lower pitch'}`);
+    return;
+  }
+  if (out.pitch <= 0 || out.pitch >= 80) throw new HouseError(`${src}.pitch: a gambrel's upper slopes, from above 0 to under 80 degrees`);
+  if (given('lower_pitch')) {
+    const lp = num(r.lower_pitch, `${src}.lower_pitch`);
+    if (lp <= out.pitch || lp >= 85) throw new HouseError(`${src}.lower_pitch: steeper than its pitch (${out.pitch}°) and under 85 degrees`);
+    out.lower_pitch = lp;
+  } else if (out.pitch >= 60) throw new HouseError(`${src}.pitch: under the lower slopes' 60 degrees (or give lower_pitch)`);
+  if (given('break')) {
+    const b = num(r.break, `${src}.break`);
+    if (b <= 0) throw new HouseError(`${src}.break: metres in from the walls, above 0`);
+    out.break = b;
+  }
+  for (const k of ['dormers', 'windows'] as const) {
+    if (Array.isArray(out[k]) && out[k]!.length) throw new HouseError(`${src}.${k}: a gambrel roof cannot carry ${k === 'dormers' ? 'dormers' : 'roof windows'} yet`);
+  }
+  if (out.joins) throw new HouseError(`${src}.joins: a gambrel roof cannot run into another roof yet (another roof can run into it)`);
 }
 
 const MATERIAL_OR_NONE = (v: unknown, where: string): string | null => {
@@ -1112,7 +1137,7 @@ function roofExtras(out: Roof, r: Record<string, any>, src: string, verge: numbe
   }
   if (has(r, 'joins') && r.joins !== null) {
     if (typeof r.joins !== 'string' || !r.joins) throw new HouseError(`${src}.joins: the name of the higher roof it runs into`);
-    if (t !== 'gable' && t !== 'shed') throw new HouseError(`${src}.joins: only a gable or shed roof can run into another roof`);
+    if (t !== 'gable' && t !== 'shed' && t !== 'gambrel') throw new HouseError(`${src}.joins: only a gable or shed roof can run into another roof`);
     out.joins = r.joins;
   }
   if (has(r, 'dormers') && r.dormers !== null) {

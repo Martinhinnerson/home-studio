@@ -2,7 +2,7 @@
 // Lists the opt-in model-derived HA entities. Reads files only (a snapshot file, a local publish target); never contacts HA.
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { derivedPayload } from '../core/derived-entities.ts';
+import { derivedPayload, exceptRooms } from '../core/derived-entities.ts';
 import { loadHouse, problemText } from '../core/index.ts';
 import { deployedManifest } from '../io/publish-flow.ts';
 import { parseTarget } from '../io/publish-target.ts';
@@ -29,6 +29,7 @@ export async function runEntities(argv: string[], print: (s: string) => void = (
     const published = m ? { version: m.version, buildId: m.buildId, at: m.at } : null;
     const p = derivedPayload(loaded.house, loaded.document.raw(), { snapshot, published, now: o.now });
     if (json) { print(JSON.stringify(p, null, 2)); return 0; }
+    for (const u of exceptRooms(loaded.house).unmatched) print(`ha_entities.except_rooms: ${u} names no room`);
     if (!p.entities.length) { print('no entities: the house has no ha_entities block (opt-in)'); return 0; }
     print([`revision ${p.revision}`, ...p.entities.map((e) => `${e.unique_id}  ${e.state ?? '-'}${e.unit_of_measurement ? ' ' + e.unit_of_measurement : ''}  ${e.availability.available ? 'available' : 'unavailable: ' + e.availability.reason}  (${e.name})`)].join('\n'));
     return 0;

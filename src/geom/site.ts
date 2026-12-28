@@ -2,6 +2,7 @@
 // the house and the ceilings of floors under a roof. The roofs are in roof.ts, the garden's things in
 // furniture.ts.
 
+import { gambrelIn, gambrelOf, gambrelRise } from './gambrel.ts';
 import { Mesh } from './mesh.ts';
 import type { Materials } from './materials.ts';
 import type { FloorBuild, SceneNode } from './scene.ts';
@@ -80,6 +81,17 @@ export function ceilingOf(floor: Floor, house: House): Ceiling | null {
   }
   const axis = r.ridge ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y');
   const hip = type === 'hip';
+  const half = (axis === 'x' ? y1 - y0 : x1 - x0) / 2;
+  const gam = gambrelOf(r as Roof, half);
+  if (gam) {                       // a gambrel (#871): steep from the knee walls up to the break, flatter above
+    const ceil: CeilingFn = (x, y) => {
+      const d = axis === 'x' ? Math.min(y - y0, y1 - y) : Math.min(x - x0, x1 - x);
+      return Math.min(full, knee + gambrelRise(gam, half, Math.max(0, d)));
+    };
+    const ins = [...new Set([...(gam.breakRise < full - knee ? [gam.run] : []), gambrelIn(gam, half, full - knee)])].filter((d) => d < half);
+    const k = ins.flatMap((d) => (axis === 'x' ? [y0 + d, y1 - d] : [x0 + d, x1 - d]));
+    return { ceil, kinks: axis === 'x' ? [[], k] : [k, []], knee };
+  }
   const ceil: CeilingFn = (x, y) => {
     const ds = axis === 'x' ? [y - y0, y1 - y] : [x - x0, x1 - x];
     if (hip) ds.push(...(axis === 'x' ? [x - x0, x1 - x] : [y - y0, y1 - y]));

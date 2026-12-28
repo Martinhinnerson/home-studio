@@ -19,6 +19,7 @@ import { isHaTarget, parseTarget } from '../io/publish-target.ts';
 import { VIEWER_API } from '../viewer/contract.ts';
 import { version as VIEWER_VERSION } from '../viewer/index.ts';
 import { haExtraFiles } from '../export/ha-files.ts';
+import { exceptRooms } from '../core/derived-entities.ts';
 import { fileURLToPath } from 'node:url';
 import { autoSnapshot } from '../io/snapshots.ts';
 
@@ -79,6 +80,7 @@ export async function makeDraft(housePath: string, opts: { viewer?: string; at?:
   // file's time (not the clock) for the same reason
   const extras = await haExtraFiles(house, HouseDocument.parse(text).raw(), { building: r.building, now: (await stat(file)).mtime.toISOString(), readFile: exportReader(file, fileReader(base)) });
   for (const u of extras.unresolved) console.warn(`ha_entities.sun: ${u} names no outer window or terrace; left out`);
+  for (const u of exceptRooms(house).unmatched) console.warn(`ha_entities.except_rooms: ${u} names no room`);
   if (extras.sunUnavailable) console.warn(`sun table unavailable: ${extras.sunUnavailable}`);
   for (const [name, bytes] of extras.files) files.set(name, bytes);
   if (opts.viewer) files.set('house-viewer.js', new Uint8Array(await readFile(resolve(opts.viewer))));

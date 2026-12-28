@@ -1,7 +1,7 @@
 # Realistic photos
 
 `home-studio photo` makes a realistic still picture of a house and its garden: sunlight, sky, real-looking trees, water,
-boards and roof tiles, from the same `house.yaml` as everything else. It is optional. Without it, nothing else changes.
+boards, herringbone floors and roof tiles, from the same `house.yaml` as everything else. It is optional. Without it, nothing else changes.
 
 It needs a Mac with Apple silicon. Blender is not needed. Elsewhere, use `preview` or the editor's **Show ▸ Sun, shadows and lamps**.
 
@@ -80,7 +80,7 @@ only, one picture at a time, stopped after 20 minutes, or up to an hour for a la
 For the 3D view as it is, the page also sends what the view shows (`src/app/photo-shown.ts`), and `src/photo/shown.ts`
 takes the rest away from the built house, by the editor's own rule for what a view shows.
 
-`src/photo/scene.ts` turns the built model (`src/build.ts`) into a glTF scene, `patterns.ts` draws boards, tiles and bricks,
+`src/photo/scene.ts` turns the built model (`src/build.ts`) into a glTF scene, `patterns.ts` draws boards, tiles, bricks, herringbone and lattice,
 `grass.ts` grows the grass,
 `shot.ts` places the camera and the sun, and `photo.blood` is the small Bloodshot program that renders it. `setup.ts` fetches
 the parts and thins the trees (`foliage.ts`) from millions of triangles to a fraction of them. `test/photo.test.ts` and `test/photo-shown.test.ts` cover all but

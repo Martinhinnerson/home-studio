@@ -23,6 +23,7 @@ import { eavesOf, growOutline, hipFaces, hipLines } from './roof-outline.ts';
 import { triangulate } from './triangulate.ts';
 import { frameKey } from '../core/frame.ts';
 import { roofWindowFrames, roofWindowMesh, type WinFrame } from './roofwin.ts';
+import { gambrelOf, gambrelRise, type Gambrel } from './gambrel.ts';
 
 const T = 0.12;                                       // the roof's thickness
 // How far the edge boards (a fascia of its own, or the gutters' metal) and the ridge cap's ends stand out
@@ -83,7 +84,7 @@ export function buildRoofs(house: House, floors: FloorBuild[], mats: Materials):
     const { roof, x0, y0, x1, y1 } = ctx;
     const to = ctx.floor.frame && ctx.fb ? ctx.fb.exterior : nodes;   // a building with a frame turns its roofs with it
     if (roof.joins && !ctx.all.has(roof.joins)) throw new Error(`${roof.src}.joins: no roof '${roof.joins}' to run into`);
-    const r = roof.type === 'flat' ? flat(ctx, to) : roof.type === 'hip' ? hip(ctx, to) : roof.type === 'shed' ? shed(ctx, to) : gable(ctx, to);
+    const r = roof.type === 'flat' ? flat(ctx, to) : roof.type === 'hip' ? hip(ctx, to) : roof.type === 'shed' ? shed(ctx, to) : roof.type === 'gambrel' ? planar(ctx, to) : gable(ctx, to);
     const area = (x1 - x0) * (y1 - y0);
     if (area > best) { best = area; rain = r; }
   }
@@ -113,11 +114,30 @@ function ridgeCap(b: Mesh, c: Ctx, p: V3, q: V3): void {
 /** A gable roof's gable triangle across its walls a0..a1 (ridge over mid): from the eaves up, or over a
  *  floor with knee walls from its ceiling's flat height up, since that floor's own gable walls (and their
  *  windows) stand under its sloping ceiling. Null when nothing is left above the floor. */
-function gableTriangle(c: Ctx, a0: number, a1: number, mid: number, ridge: number): V2[] | null {
+function gableTriangle(c: Ctx, a0: number, a1: number, mid: number, ridge: number, gam: Gambrel | null = null): V2[] | null {
   const base = c.full !== null && c.full > c.eave ? c.full : c.eave;
   if (ridge - base < 1e-6) return null;
+  if (gam) return gambrelGable(c, gam, a0, a1, mid, base);
   const run = (ridge - base) / c.slope;
   return [[Math.max(a0, mid - run), base], [Math.min(a1, mid + run), base], [mid, ridge]];
+}
+
+/** A gambrel's gable wall (#871): its five-sided profile under the roof, from `base` (the eaves, or an attic's flat
+ *  ceiling) up. */
+function gambrelGable(c: Ctx, g: Gambrel, a0: number, a1: number, mid: number, base: number): V2[] {
+  const half = mid - a0, z = (d: number) => c.eave + gambrelRise(g, half, d);
+  const side = [0, g.run, half].map((d) => [d, z(d)] as V2);           // in from the wall, up to the ridge
+  const up: V2[] = [];
+  for (let k = 1; k < side.length; k++) {
+    const [d0, z0] = side[k - 1], [d1, z1] = side[k];
+    if (z1 <= base + 1e-6) continue;
+    if (z0 < base) up.push([d0 + ((base - z0) / (z1 - z0)) * (d1 - d0), base]);
+    else if (!up.length) up.push([d0, z0]);
+    up.push([d1, z1]);
+  }
+  const left = up.map(([d, h]) => [a0 + d, h] as V2), right = up.map(([d, h]) => [a1 - d, h] as V2);
+  // counter-clockwise: along the base, up the right side to the ridge, down the left
+  return [left[0], right[0], ...right.slice(1, -1), [mid, z(half)], ...left.slice(1, -1).reverse()];
 }
 
 /** A barge board along a gable's edge: the roof's top edge (u across, z) as a board 3 cm thick,
@@ -293,7 +313,10 @@ function gableChimney(c: Ctx, nodes: SceneNode[], axis: 'x' | 'y', mid: number, 
   const [cx, cy] = ch.at.map(Number);
   const [cw, cd] = (ch.size ?? [0.6, 0.6]).map(Number);
   const ac = axis === 'x' ? cy : cx;
-  const surf = ridge - (Math.abs(ac - mid) - (axis === 'x' ? cd : cw) / 2) * c.slope;
+  const near = Math.abs(ac - mid) - (axis === 'x' ? cd : cw) / 2;         // its edge nearest the ridge, out from the ridge
+  const half = (axis === 'x' ? c.y1 - c.y0 : c.x1 - c.x0) / 2;
+  const gam = gambrelOf(c.roof, half);
+  const surf = gam ? c.eave + gambrelRise(gam, half, half - Math.max(0, near)) : ridge - near * c.slope;
   chimney(c, nodes, Math.max(surf, ridge - 0.3) + 0.7);
 }
 
@@ -523,7 +546,7 @@ function facesOf(c: Ctx): { faces: Face[]; top: number; foot: Rect } {
     return { faces: [shedFace(c, G)], top: dt, foot: footOf(G.axis, Math.min(G.ul, G.uh), Math.max(G.ul, G.uh), G.w0, G.w1) };
   }
   const P = gableGeom(c, [null, null]);
-  return { faces: P.faces, top: dt, foot: footOf(P.axis, P.a0 - P.o0, P.a1 + P.o1, P.w0, P.w1) };
+  return { faces: P.faces, top: P.gam ? T * Math.hypot(1, P.gam.s2) : dt, foot: footOf(P.axis, P.a0 - P.o0, P.a1 + P.o1, P.w0, P.w1) };
 }
 
 /** Every roof's slopes as flat polygons in the coordinates of its floor (Face.frame: a turned building's own), with their undersides as planes (z absolute).
@@ -535,7 +558,9 @@ export function roofFaces(house: House): Face[] {
     const floor = roofFloor(roof, house);
     const rect = floor && (roof.rect ?? outerBox(floor));
     if (!floor || !rect) continue;
-    for (const f of facesOf(faceCtx(house, roof, floor, rect)).faces) out.push({ poly: f.poly, plane: lift(f.plane, floor.z), ...(floor.frame ? { frame: floor.frame } : {}) });
+    const of = facesOf(faceCtx(house, roof, floor, rect));
+    const dz = roof.type === 'gambrel' ? { dz: of.top } : {};             // its slopes' common thickness (#871)
+    for (const f of of.faces) out.push({ poly: f.poly, plane: lift(f.plane, floor.z), ...dz, ...(floor.frame ? { frame: floor.frame } : {}) });
   }
   return out;
 }
@@ -574,7 +599,7 @@ function planeAcross(axis: 'x' | 'y', u0: number, z0: number, s: number, dir: nu
 }
 
 interface GableGeom { axis: 'x' | 'y'; a0: number; a1: number; w0: number; w1: number; o0: number; o1: number; g0: number; g1: number; mid: number; half: number; ridge: number;
-                      faces: (Face & { side: Side })[]; sA0: Side; sA1: Side; sW0: Side; sW1: Side }
+                      faces: (Face & { side: Side })[]; sA0: Side; sA1: Side; sW0: Side; sW1: Side; gam: Gambrel | null }
 
 /** A gable roof's two faces; ext: the ends that run on into another roof, to there. */
 function gableGeom(c: Ctx, ext: [number | null, number | null]): GableGeom {
@@ -587,12 +612,23 @@ function gableGeom(c: Ctx, ext: [number | null, number | null]): GableGeom {
   const [e0, e1] = axis === 'x' ? [x0, x1] : [y0, y1];
   const w0 = ext[0] ?? e0 - g0, w1 = ext[1] ?? e1 + g1;
   const mid = (a0 + a1) / 2, half = (a1 - a0) / 2;
+  const gam = gambrelOf(c.roof, half);
+  if (gam) {                       // a gambrel (#871): a steep lower face and a flatter upper one on each side
+    const b0 = a0 + gam.run, b1 = a1 - gam.run, zb = eave + gam.breakRise;
+    const faces = [
+      { poly: rectPoly(footOf(axis, a0 - o0, b0, w0, w1)), plane: planeAcross(axis, a0, eave, gam.s1, 1), side: sA0 },
+      { poly: rectPoly(footOf(axis, b0, mid, w0, w1)), plane: planeAcross(axis, b0, zb, gam.s2, 1), side: sA0 },
+      { poly: rectPoly(footOf(axis, mid, b1, w0, w1)), plane: planeAcross(axis, b1, zb, gam.s2, -1), side: sA1 },
+      { poly: rectPoly(footOf(axis, b1, a1 + o1, w0, w1)), plane: planeAcross(axis, a1, eave, gam.s1, -1), side: sA1 },
+    ].filter((f) => Math.abs(f.poly[1][0] - f.poly[0][0]) > 1e-6 && Math.abs(f.poly[2][1] - f.poly[1][1]) > 1e-6);
+    return { axis, a0, a1, w0, w1, o0, o1, g0, g1, mid, half, ridge: eave + gam.ridgeRise, faces, sA0, sA1, sW0, sW1, gam };
+  }
   const lowFace = rectPoly(footOf(axis, a0 - o0, mid, w0, w1)), highFace = rectPoly(footOf(axis, mid, a1 + o1, w0, w1));
   const faces = [
     { poly: lowFace, plane: planeAcross(axis, a0, eave, slope, 1), side: sA0 },
     { poly: highFace, plane: planeAcross(axis, a1, eave, slope, -1), side: sA1 },
   ];
-  return { axis, a0, a1, w0, w1, o0, o1, g0, g1, mid, half, ridge: eave + half * slope, faces, sA0, sA1, sW0, sW1 };
+  return { axis, a0, a1, w0, w1, o0, o1, g0, g1, mid, half, ridge: eave + half * slope, faces, sA0, sA1, sW0, sW1, gam: null };
 }
 
 function shedFace(c: Ctx, G: ShedGeom): Face & { side: Side } {
@@ -682,7 +718,7 @@ function planar(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
     let pieces = cut ? notUnder(f.poly, f.plane, dt, cut.under, cut.foot) : [f.poly];
     for (const [d, fr] of frames) if (d.side === f.side) pieces = pieces.flatMap((p) => minusRect(p, fr.hole));
     for (const wf of wins) if (wf.win.side === f.side) pieces = pieces.flatMap((p) => minusRect(p, wf.hole));
-    for (const p of pieces) slab(b, p, f.plane, dt, c.m);
+    for (const p of pieces) slab(b, p, f.plane, P?.gam ? T * Math.hypot(1, P.gam.s2) : dt, c.m);
   }
   // the eaves' gutters stop at the walls of the roof it runs into
   const [fw0, fw1] = cut ? (axis === 'x' ? [cut.walls[0], cut.walls[2]] : [cut.walls[1], cut.walls[3]]) : [w0, w1];
@@ -696,26 +732,32 @@ function planar(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
     shedWalls(c, nodes, G, free);
     rain = { axis, ridge: r3(G.uh), half: r3(G.a1 - G.a0 + 2 * over), eave: r3(c.floor.z + G.lo), slope: r3(slope), type: 'shed' };
   } else {
-    const { a0, a1, o0, o1, mid, half, ridge, sA0, sA1, sW0, sW1 } = P!;
-    const l0 = eave - o0 * slope, l1 = eave - o1 * slope, rt = ridge + dt;
+    const { a0, a1, o0, o1, mid, half, ridge, sA0, sA1, sW0, sW1, gam } = P!;
+    // a gambrel's eaves sit on its steep lower slopes; its covering is as thick straight up on all four, so their tops
+    // meet at the breaks (#871)
+    const sE = gam ? gam.s1 : slope, dE = gam ? T * Math.hypot(1, gam.s2) : dt, dR = dE;
+    const l0 = eave - o0 * sE, l1 = eave - o1 * sE, rt = ridge + dR;
     for (const [edge, out, l, sd] of [[a0 - o0, -1, l0, sA0], [a1 + o1, 1, l1, sA1]] as [number, number, number, Side][]) {
       if (c.against.has(sd) || gw1 <= gw0) continue;
-      for (const [p, q, pp] of eaveRuns(c, axis, edge, gw0, gw1, pipes)) eaveEdge(b, c, axis, edge, out, out < 0 ? a0 - 0.09 : a1 + 0.09, p, q, l, l + dt, pp);
+      for (const [p, q, pp] of eaveRuns(c, axis, edge, gw0, gw1, pipes)) eaveEdge(b, c, axis, edge, out, out < 0 ? a0 - 0.09 : a1 + 0.09, p, q, l, l + dE, pp);
     }
-    const edgeTop: V2[] = [[a0 - o0, l0 + dt], [mid, rt], [a1 + o1, l1 + dt]];
+    const breaks: V2[] = gam ? [[a0 + gam.run, eave + gam.breakRise + dE], [a1 - gam.run, eave + gam.breakRise + dE]] : [];
+    const edgeTop: V2[] = gam ? [[a0 - o0, l0 + dE], breaks[0], [mid, rt], breaks[1], [a1 + o1, l1 + dE]] : [[a0 - o0, l0 + dt], [mid, rt], [a1 + o1, l1 + dt]];
     if (free[0] && !c.against.has(sW0)) barge(b, c, edgeTop, axis, w0, -1);
     if (free[1] && !c.against.has(sW1)) barge(b, c, edgeTop, axis, w1, 1);
     ridgeCap(b, c, along(axis, w0, mid, rt), along(axis, w1, mid, rt));
     nodes.push(node(c, c.names.roof, b, 'roof'));
     const gb = new Mesh(), gm = gableMaterial(c);
-    const tri = gableTriangle(c, a0, a1, mid, ridge);
+    const tri = gableTriangle(c, a0, a1, mid, ridge, gam);
     const ends = axis === 'x' ? [c.x0, c.x1] : [c.y0, c.y1];
     for (const [e, s, sd, k] of [[ends[0], 1, sW0, 0], [ends[1], -1, sW1, 1]] as [number, number, Side, number][]) {
       if (tri && free[k] && !c.against.has(sd)) gb.prism(tri, e, e + s * 0.3, gm, axis);
     }
     if (!gb.empty) nodes.push(node(c, c.names.gable, gb, gableRole(c)));
     gableChimney(c, nodes, axis, mid, ridge);
-    rain = { axis, ridge: r3(mid), half: r3(half + over), eave: r3(c.floor.z + eave - over * slope), slope: r3(slope) };
+    // the viewer's rain stops on one slope a side: a gambrel's from its eaves straight to its ridge
+    const lo = eave - over * sE;
+    rain = { axis, ridge: r3(mid), half: r3(half + over), eave: r3(c.floor.z + lo), slope: r3(gam ? (ridge - lo) / (half + over) : slope) };
   }
   frames.forEach(([d, f], k) => dormer(c, nodes, d, f, k));
   roofWindows(c, nodes, wins, faces, dt);

@@ -7,6 +7,7 @@
 // Only this computer may ask: the peer is a loopback address, Host names a loopback host (no DNS rebinding), Origin is
 // this server (no cross-site requests) and a POST is JSON (so a plain form cannot send one). When HOME_STUDIO_HOST is
 // not a loopback address the chat is off. Bodies, messages and drafts are never logged.
+import { createAnthropicApiProvider, type AnthropicApiOptions } from '../agent/anthropic-api.ts';
 import { createClaudeProvider, type ClaudeOptions } from '../agent/claude.ts';
 import { createCodexProvider, type CodexOptions } from '../agent/codex.ts';
 import { createFakeProvider } from '../agent/fake.ts';
@@ -26,6 +27,8 @@ export interface AgentApiOptions {
   /** the Codex provider's options, or false for none. A server with the fake provider (tests, browser checks) offers
    *  Codex only when this is given, so a check never reaches a real model. */
   codex?: CodexOptions | false;
+  /** the Anthropic API provider's options, or false for none; with the fake provider only when given, as Codex */
+  anthropicApi?: AnthropicApiOptions | false;
   /** replaces the providers (tests) */
   providers?: Provider[];
   sessions?: Omit<SessionsOptions, 'providers'>;
@@ -85,7 +88,9 @@ export function createAgentApi(opt: AgentApiOptions = {}) {
   const enabled = isLoopbackHost(host);
   const fake = opt.fake ?? process.env.HOME_STUDIO_AGENT_FAKE === '1';
   const codex = opt.codex ?? (fake ? false : {});
-  const providers = opt.providers ?? [createClaudeProvider(opt.claude), ...(codex ? [createCodexProvider(codex)] : []), ...(fake ? [createFakeProvider()] : [])];
+  const api = opt.anthropicApi ?? (fake ? false : {});
+  const providers = opt.providers ?? [createClaudeProvider(opt.claude), ...(codex ? [createCodexProvider(codex)] : []),
+    ...(api ? [createAnthropicApiProvider(api)] : []), ...(fake ? [createFakeProvider()] : [])];
   const sessions = new AgentSessions({ houseDir: opt.houseDir, ...opt.sessions, providers });
 
   async function info(): Promise<AgentInfo> {

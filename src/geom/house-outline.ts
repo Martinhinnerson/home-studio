@@ -172,7 +172,8 @@ function variantsOf(house: House, main: P2[]): Variant[] {
     if (own?.building) continue;
     const r = roof.rect ?? [x0, y0, x1, y1], eave = roof.overhang ?? 0, verge = roof.verge ?? eave;
     const alongX = (roof.ridge ?? (r[2] - r[0] >= r[3] - r[1] ? 'x' : 'y')) === 'x';
-    const x = roof.type === 'gable' ? (alongX ? verge : eave) : eave, y = roof.type === 'gable' ? (alongX ? eave : verge) : eave;
+    const gable = roof.type === 'gable' || roof.type === 'gambrel';
+    const x = gable ? (alongX ? verge : eave) : eave, y = gable ? (alongX ? eave : verge) : eave;
     if (roof.rect && (r[0] < x0 - 0.3 || r[1] < y0 - 0.3 || r[2] > x1 + 0.3 || r[3] > y1 + 0.3)) {
       if (r[0] <= x1 + 0.6 && r[2] >= x0 - 0.6 && r[1] <= y1 + 0.6 && r[3] >= y0 - 0.6) beside.push({ name: roof.name, rect: r as Rect, x, y });
     } else { dx = Math.max(dx, x); dy = Math.max(dy, y); }

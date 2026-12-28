@@ -14,7 +14,7 @@ export const lift = (p: Plane, dz: number): Plane => ({ a: p.a, b: p.b, c: p.c +
 
 /** A roof face: its outline in plan (convex, counter-clockwise) and the plane of its underside. */
 /** `frame`: where its building stands on the site, when the face is in that building's own coordinates (#603). */
-export interface Face { poly: V2[]; plane: Plane; frame?: SiteFrame }
+export interface Face { poly: V2[]; plane: Plane; frame?: SiteFrame; /** its covering straight up, when not the usual for its slope (a gambrel's: #871) */ dz?: number }
 
 const EPS = 1e-9;
 

@@ -54,8 +54,8 @@ export class TemplateError extends Error {}
 export type Say = (english: string, vars?: Record<string, string | number>) => string;
 export const english: Say = (s, vars) => s.replace(/\|[a-z ]+$/, '').replace(/\{(\w+)\}/g, (m, k) => String(vars?.[k] ?? m));
 
-type Roof = 'gable' | 'hip' | 'shed' | 'flat';
-const ROOFS: Roof[] = ['gable', 'hip', 'shed', 'flat'];
+type Roof = 'gable' | 'hip' | 'shed' | 'flat' | 'gambrel';
+const ROOFS: Roof[] = ['gable', 'hip', 'shed', 'flat', 'gambrel'];
 
 /** How a template looks: façades, roof, frames. Library material ids, or ones declared in `materials`. */
 interface Style {
@@ -117,7 +117,7 @@ const P = {
   depth: (d: number): TemplateParam => ({ name: 'depth', label: 'Depth', type: 'number', unit: 'm', default: d, min: 6, max: 14, step: 0.1, help: 'the footprint south to north; grows if the rooms or the stair need it' }),
   storeys: (d: number): TemplateParam => ({ name: 'storeys', label: 'Storeys', type: 'integer', default: d, min: 1, max: 3, step: 1, help: 'floors above the ground; more than one gets a stair' }),
   storey_height: (d: number): TemplateParam => ({ name: 'storey_height', label: 'Ceiling height', type: 'number', unit: 'm', default: d, min: 2.3, max: 3.2, step: 0.05, help: 'floor to ceiling on every storey' }),
-  roof: (d: Roof): TemplateParam => ({ name: 'roof', label: 'Roof', type: 'choice', default: d, choices: [...ROOFS], help: 'gable, hip (four slopes), shed (one slope) or flat' }),
+  roof: (d: Roof): TemplateParam => ({ name: 'roof', label: 'Roof', type: 'choice', default: d, choices: [...ROOFS], help: 'gable, hip (four slopes), shed (one slope), flat or gambrel (brutet tak: the pitch is its upper slopes)' }),
   pitch: (d: number): TemplateParam => ({ name: 'pitch', label: 'Roof pitch', type: 'number', unit: 'deg', default: d, min: 3, max: 60, step: 1, help: 'degrees; a flat roof ignores it' }),
   bedrooms: (d: number): TemplateParam => ({ name: 'bedrooms', label: 'Bedrooms', type: 'integer', default: d, min: 0, max: 8, step: 1, help: 'as many as fit are laid out' }),
   plot_width: (d: number): TemplateParam => ({ name: 'plot_width', label: 'Plot width', type: 'number', unit: 'm', default: d, min: 12, max: 120, step: 1, help: 'east to west; grows to the house plus 4 m (and the garage)' }),

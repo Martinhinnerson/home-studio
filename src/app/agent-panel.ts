@@ -317,6 +317,7 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
           ...(tools ? [tn(tools, '{n} tool call', '{n} tool calls')] : []),
           ...(u ? [t('{in} tokens in, {out} out', { in: count(u.inputTokens), out: count(u.outputTokens) })] : []),
           ...(u?.costUsd ? [`$${u.costUsd.toLocaleString(lang, { minimumFractionDigits: u.costUsd < 0.01 ? 4 : 2, maximumFractionDigits: u.costUsd < 0.01 ? 4 : 2, useGrouping: false })}`] : []),
+          ...(u && u.costUsd === undefined ? [t('cost not known')] : []),   // Codex reports no cost
         ];
         if (parts.length) add(el('p', { class: 'chat-sent' }, parts.join(' · ')), reply);
       }

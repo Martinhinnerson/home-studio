@@ -237,10 +237,12 @@ describe('the Codex provider, against a stand-in codex', () => {
       const api = createAgentApi({ claude: { bin: join(base, 'no-claude') }, ...o });
       try { return api.sessions.ids(); } finally { await api.close(); }
     };
-    expect(await ids({ fake: false, codex: { bin: bins.isolated, codexHome: home } })).toEqual(['claude', 'codex']);
+    expect(await ids({ fake: false, codex: { bin: bins.isolated, codexHome: home } })).toEqual(['claude', 'codex', 'anthropic-api']);
     expect(await ids({ fake: true })).toEqual(['claude', 'fake']);
     expect(await ids({ fake: true, codex: { bin: bins.isolated } })).toEqual(['claude', 'codex', 'fake']);
-    expect(await ids({ fake: false, codex: false })).toEqual(['claude']);
+    expect(await ids({ fake: false, codex: false })).toEqual(['claude', 'anthropic-api']);
+    expect(await ids({ fake: false, codex: false, anthropicApi: false })).toEqual(['claude']);
+    expect(await ids({ fake: true, anthropicApi: {} })).toEqual(['claude', 'anthropic-api', 'fake']);
   });
 });
 

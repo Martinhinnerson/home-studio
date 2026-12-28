@@ -3080,7 +3080,8 @@
     "room": {"type": "array", "uniqueItems": true, "items": {"enum": ["area", "volume", "ceiling_height", "open_windows"]}},
     "floor": {"type": "array", "uniqueItems": true, "items": {"enum": ["area", "open_windows"]}},
     "house": {"type": "array", "uniqueItems": true, "items": {"enum": ["floor_area", "open_windows", "model_freshness"]}},
-    "sun": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "windows and terraces that get a sun sensor (K10, #287): `windows`, `terraces` (every one), or an element: an opening reference (its id, or floor.walls[i].openings[j]) or a terrace's id or name"}
+    "sun": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "windows and terraces that get a sun sensor (K10, #287): `windows`, `terraces` (every one), or an element: an opening reference (its id, or floor.walls[i].openings[j]) or a terrace's id or name"},
+    "except_rooms": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "rooms that get no room sensors (per-room opt-out, #285): `<floor>/<room key>`, a room key (on any floor) or a room name; they still count in the floor and house totals"}
    }
   },
   "ha_sensors": {
@@ -3194,9 +3195,10 @@
       "gable",
       "hip",
       "flat",
-      "shed"
+      "shed",
+      "gambrel"
      ],
-     "description": "default gable"
+     "description": "default gable; gambrel: a steep lower and a flatter upper slope a side (brutet tak)"
     },
     "rect": {
      "type": "array",
@@ -3224,7 +3226,18 @@
     },
     "pitch": {
      "type": "number",
-     "description": "degrees (default 35; a shed roof 10)"
+     "description": "degrees (default 35; a shed roof 10; a gambrel 30, its upper slopes)"
+    },
+    "lower_pitch": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "exclusiveMaximum": 85,
+     "description": "a gambrel's lower slopes, degrees (default 60), steeper than pitch"
+    },
+    "break": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "description": "a gambrel: how far in from the walls (m, across the ridge) its slopes break (default a quarter of the half span)"
     },
     "overhang": {
      "anyOf": [

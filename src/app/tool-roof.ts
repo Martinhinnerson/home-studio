@@ -4,6 +4,7 @@
 // for the overhang, a dormer or the chimney to move it) and with the fields in the tool bar and in
 // Properties (roofSection). Every change is a roof.* or dormer.* command through the command layer
 // (this.commit: ed.edit + applyCommands), one undo step each.
+import { gambrelOf } from '../geom/gambrel.ts';
 import { showLength, saidIn } from '../core/display-units.ts';
 import * as THREE from 'three';
 import { ROOF_PITCH_LIMIT, ROOF_TYPES, roofInfo, type RoofInfo, type RoofType } from '../core/ops/roof.ts';
@@ -31,7 +32,7 @@ type P3 = [number, number, number];
 type Handle = { kind: 'pitch' | 'overhang' | 'dormer' | 'chimney'; at: P3; k?: number };
 
 /** The lines of a roof's wireframe: the eaves, the ridge and the edges between them, in house coordinates. */
-export function roofWire(r: Pick<Roof, 'type' | 'pitch' | 'overhang' | 'verge' | 'low' | 'outline'>, info: RoofInfo, z0: number): P3[][] {
+export function roofWire(r: Pick<Roof, 'type' | 'pitch' | 'overhang' | 'verge' | 'low' | 'outline' | 'lower_pitch' | 'break'>, info: RoofInfo, z0: number): P3[][] {
   const [x0, y0, x1, y1] = info.rect, o = r.overhang, g = r.verge ?? o;
   const s = r.type === 'flat' ? 0 : Math.tan((r.pitch * Math.PI) / 180);
   const e = z0 + info.eave, lo = e - o * s;
@@ -64,6 +65,13 @@ export function roofWire(r: Pick<Roof, 'type' | 'pitch' | 'overhang' | 'verge' |
     const c = [pt(u0 - o, v0 - o, lo), pt(u1 + o, v0 - o, lo), pt(u1 + o, v1 + o, lo), pt(u0 - o, v1 + o, lo)];
     const a = pt(r0, mid, ridge), b = pt(r1, mid, ridge);
     return [[...c, c[0]], [a, b], [c[0], a, c[3]], [c[1], b, c[2]]];
+  }
+  const gam = gambrelOf(r, half);
+  if (gam) {                       // a gambrel (#871): the eaves on its steep slopes, the breaks, the ridge, and the gables' five sides
+    const zl = e - o * gam.s1, zb = e + gam.breakRise, zr = e + gam.ridgeRise;
+    const prof = (u: number): P3[] => [pt(u, v0 - o, zl), pt(u, v0 + gam.run, zb), pt(u, mid, zr), pt(u, v1 - gam.run, zb), pt(u, v1 + o, zl)];
+    const p0 = prof(u0 - g), p1 = prof(u1 + g);
+    return [...p0.map((p, k) => [p, p1[k]]), p0, p1];
   }
   const a = pt(u0 - g, mid, ridge), b = pt(u1 + g, mid, ridge);
   return [[pt(u0 - g, v0 - o, lo), pt(u1 + g, v0 - o, lo)], [pt(u0 - g, v1 + o, lo), pt(u1 + g, v1 + o, lo)], [a, b],
@@ -613,25 +621,27 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
     // a refused change leaves the roof as it was: say so (#739)
     choose(t('Type'), ROOF_TYPES.map((x) => [x, t(x)] as [string, string]), roof.type, (v) => { if (!set({ type: v })) ed.toast(t('{why} The roof is still {type}.', { why: ed.refusal, type: t(roof.type) })); }),
     roof.type !== 'flat' && own(t('Pitch'), 'pitch', '°', (v) => v !== null && set({ pitch: v }), () => set({ pitch: null })),
+    roof.type === 'gambrel' && num(t('Lower pitch'), roof.lower_pitch ?? 60, '°', (v) => set({ lower_pitch: v })),
+    roof.type === 'gambrel' && num(t('Break'), roof.break ?? (info ? Math.min(info.half, info.half * 0.25) : null), 'm', (v) => set({ break: v })),
     roof.type !== 'flat' && info && num(t('Ridge height'), info.ridgeHeight, 'm', (v) => v !== null && set({ ridge_height: v })),
     own(t('Overhang'), 'overhang', 'm', eaves, () => {   // the gables' own overhang stays
       const verge = (raw?.overhang as { gables?: number } | undefined)?.gables;
       set({ overhang: verge === undefined ? null : { gables: verge } });
     }),
-    roof.type === 'gable' && num(t('Gable overhang'), roof.verge ?? null, 'm', (v) => set({ overhang: v === null ? roof.overhang : { eaves: roof.overhang, gables: v } })),
+    (roof.type === 'gable' || roof.type === 'gambrel') && num(t('Gable overhang'), roof.verge ?? null, 'm', (v) => set({ overhang: v === null ? roof.overhang : { eaves: roof.overhang, gables: v } })),
     num(t('Eaves height'), roof.eave ?? info?.eave ?? null, 'm', (v) => set({ eave: v })),
     heightsRow(h, info, roof),
-    (roof.type === 'gable' || roof.type === 'hip') && choose(t('Ridge'), [['', t('along the long side')], ['x', t('along x')], ['y', t('along y')]], roof.ridge && raw?.ridge ? roof.ridge : '', (v) => set({ ridge: v || null })),
+    (roof.type === 'gable' || roof.type === 'hip' || roof.type === 'gambrel') && choose(t('Ridge'), [['', t('along the long side')], ['x', t('along x')], ['y', t('along y')]], roof.ridge && raw?.ridge ? roof.ridge : '', (v) => set({ ridge: v || null })),
     (roof.type === 'flat' || roof.type === 'hip') && !!(roof.outline || roof.follow !== undefined) && coversRow(),
     roof.type === 'shed' && choose(t('Low side'), ['n', 's', 'e', 'w'].map((x) => [x, t(x)] as [string, string]), roof.low ?? 's', (v) => set({ low: v })),
   ].filter(Boolean) as HTMLElement[];
   const parts = el('div', { class: 'actions' });
-  if (roof.type !== 'flat' && !roof.outline) {
+  if (roof.type !== 'flat' && roof.type !== 'gambrel' && !roof.outline) {
     const b = el('button', { type: 'button' }, t('+ Dormer')) as HTMLButtonElement;
     b.onclick = () => { const cmd = dormerCommand(h, target.i); if (cmd) run(cmd as Record<string, unknown>); };
     parts.append(b);
   }
-  if (roof.type !== 'flat' && !roof.outline) {
+  if (roof.type !== 'flat' && roof.type !== 'gambrel' && !roof.outline) {
     const w = el('button', { type: 'button' }, t('+ Roof window')) as HTMLButtonElement;
     w.onclick = () => { const cmd = roofWindowCommand(h, target.i); if (cmd) run(cmd as Record<string, unknown>); };
     parts.append(w);

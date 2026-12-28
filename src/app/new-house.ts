@@ -42,7 +42,7 @@ export const PARAM_LABEL: Record<string, string> = {
 /** What a parameter's field is called: a size measured outside the walls says so. */
 export const paramLabel = (p: TemplateParam): string => (p.outside ? (p.name === 'width' ? t('Width, outside') : t('Depth, outside')) : PARAM_LABEL[p.name] ?? p.label);
 
-const CHOICE: Record<string, string> = { gable: t('gable'), hip: t('hip'), shed: t('shed'), flat: t('flat') };
+const CHOICE: Record<string, string> = { gable: t('gable'), hip: t('hip'), shed: t('shed'), flat: t('flat'), gambrel: t('gambrel') };
 
 /** A typed value of a template's parameter. Empty is `undefined`: the template's own default. */
 export function readParam(p: TemplateParam, text: string): Parsed<number | string | undefined> {

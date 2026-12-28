@@ -297,7 +297,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   for (const face of roofFaces(house)) {
     const { A, B, at } = cutIn(face), t = clipConvex(A, B, face.poly as P2[]);
     if (!t) continue;
-    const { a, b, c } = face.plane, dz = ROOF_T * Math.hypot(1, a, b);
+    const { a, b, c } = face.plane, dz = face.dz ?? ROOF_T * Math.hypot(1, a, b);
     const zOf = (s: number) => { const p = at(s); return a * p[0] + b * p[1] + c; };
     for (const [s0, s1] of minus([[t[0] * L, t[1] * L]], dormerHoles)) {
       const z0 = zOf(s0), z1 = zOf(s1);

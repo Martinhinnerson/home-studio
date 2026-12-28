@@ -1,6 +1,8 @@
 // K8 (#285): model-derived Home Assistant entities, Studio side. Pure: house + optional K1 snapshot + the deployed
-// manifest in, entity descriptors and a versioned payload out. The calculation lives here; the transport that makes
-// HA sensors from the payload is K4 (#281), which is not built yet. Opt-in: a house without `ha_entities:` exposes nothing.
+// manifest in, entity descriptors and a versioned payload out. The calculation lives here; Publish ships the payload
+// as derived-entities.json and ha-home-studio makes a sensor of each entry from the published version (its
+// derived_entities.py; the bridge's derived_entities says which exist, docs/ha-connection.md). Opt-in: a house without
+// `ha_entities:` exposes nothing; `except_rooms` leaves rooms out of the room sensors.
 // unique_ids come from the house's durable keys (floor id, room key) and the quantity, never from names, so a rename or a
 // moved wall keeps the entity; a removed room's id simply stops being listed.
 import { floorTitle } from './outbuild.ts';
@@ -9,6 +11,7 @@ import { HouseError } from './normalize.ts';
 import { modelFromHouse } from './home-graph-model.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { roomInside } from '../geom/room-inside.ts';
+import { floorCeiling, roomVolume, type RoomVolume } from '../geom/room-volume.ts';
 import { buildId } from '../export/twin.ts';
 import type { HaSnapshotV1 } from '../ha/snapshot.ts';
 import { resolveSensor, evaluateSensor, statesOf } from './spatial-sensors.ts';
@@ -25,7 +28,7 @@ export const QUANTITIES = {
 export type Scope = keyof typeof QUANTITIES;
 /** `sun:` (K10, #287) lists the windows and terraces that get a sun sensor: `windows`, `terraces` (every one), or an
  *  element: an opening reference (its id, or `floor.walls[i].openings[j]`) or a terrace's id or name. See sun-table.ts. */
-export type HaEntitiesSpec = { [S in Scope]?: string[] } & { sun?: string[] };
+export type HaEntitiesSpec = { [S in Scope]?: string[] } & { sun?: string[]; except_rooms?: string[] };
 
 /** Read and check `ha_entities:` (default: none). Lists are de-duplicated and sorted so the result is stable. */
 export function haEntitiesOf(v: unknown): HaEntitiesSpec | undefined {
@@ -33,13 +36,19 @@ export function haEntitiesOf(v: unknown): HaEntitiesSpec | undefined {
   if (typeof v !== 'object' || Array.isArray(v)) throw new HouseError('ha_entities must be a mapping of room/floor/house to a list of quantities');
   const out: HaEntitiesSpec = {};
   for (const [scope, list] of Object.entries(v as Record<string, unknown>)) {
+    if (scope === 'except_rooms') {
+      if (!Array.isArray(list) || list.some((x) => typeof x !== 'string' || !x.trim())) throw new HouseError('ha_entities.except_rooms must be a list of rooms: <floor>/<room key>, a room key or a room name');
+      const uniq = [...new Set((list as string[]).map((x) => x.trim()))].sort();
+      if (uniq.length) out.except_rooms = uniq;
+      continue;
+    }
     if (scope === 'sun') {
       if (!Array.isArray(list) || list.some((x) => typeof x !== 'string' || !x.trim())) throw new HouseError('ha_entities.sun must be a list of windows, terraces or element references');
       const uniq = [...new Set((list as string[]).map((x) => x.trim()))].sort();
       if (uniq.length) out.sun = uniq;
       continue;
     }
-    if (!(scope in QUANTITIES)) throw new HouseError(`ha_entities.${scope}: unknown scope (room, floor, house, sun)`);
+    if (!(scope in QUANTITIES)) throw new HouseError(`ha_entities.${scope}: unknown scope (room, floor, house, sun, except_rooms)`);
     const allowed = QUANTITIES[scope as Scope] as readonly string[];
     if (!Array.isArray(list)) throw new HouseError(`ha_entities.${scope} must be a list of: ${allowed.join(', ')}`);
     for (const q of list) if (typeof q !== 'string' || !allowed.includes(q)) throw new HouseError(`ha_entities.${scope}: unknown quantity ${JSON.stringify(q)} (${allowed.join(', ')})`);
@@ -47,6 +56,17 @@ export function haEntitiesOf(v: unknown): HaEntitiesSpec | undefined {
     if (uniq.length) out[scope as Scope] = uniq;
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+/** Does an `except_rooms` entry name this room: `<floor>/<room key>`, a room key (on any floor) or its name (any case)? */
+const names = (entry: string, floor: string, r: { key: string; name?: string }) =>
+  entry === `${floor}/${r.key}` || entry === r.key || (!!r.name && entry.toLowerCase() === r.name.toLowerCase());
+
+/** The rooms `ha_entities.except_rooms` leaves out (as `<floor>/<room key>`), and the entries that name no room. */
+export function exceptRooms(house: House): { rooms: Set<string>; unmatched: string[] } {
+  const list = house.ha_entities?.except_rooms ?? [], rooms = new Set<string>(), hit = new Set<string>();
+  for (const f of house.floors) for (const r of f.rooms) for (const e of list) if (names(e, f.id, r)) { rooms.add(`${f.id}/${r.key}`); hit.add(e); }
+  return { rooms, unmatched: list.filter((e) => !hit.has(e)) };
 }
 
 export interface Published { version: string; buildId: string; at: string }
@@ -101,6 +121,7 @@ export function deriveEntities(house: House, raw: any, opts: DeriveOptions = {})
     wins.push({ entity: n.entities[0].entity, floor, room: p?.kind === 'room' ? p.id : null });
   }
   const main = new Set(house.floors.filter((f) => !f.building).map((f) => f.id));
+  const skip = exceptRooms(house).rooms;
   const out: DerivedEntity[] = [];
   const ok: Availability = { available: true };
   const mk = (uid: string, name: string, q: Omit<DerivedEntity, 'unique_id' | 'name' | 'domain' | 'attributes'>, attributes: Record<string, unknown> = {}) =>
@@ -132,18 +153,24 @@ export function deriveEntities(house: House, raw: any, opts: DeriveOptions = {})
   const areas = new Map<string, { area: number; bad: boolean; floors: string[] }>();      // per detached building (#604)
   for (const f of house.floors) {
     let floorArea = 0, geomFail = false;
+    const rq = spec.room ?? [];
+    const ceiling = rq.includes('volume') || rq.includes('ceiling_height') ? floorCeiling(f, house) : null;
     for (const r of f.rooms) {
       const id = `${f.id}/${r.key}`;
       let area: number | null = null;
       try { area = roomInside(f, r).area; } catch { geomFail = true; }
       if (area !== null) floorArea += area;
+      if (skip.has(id)) continue;          // left out of the room sensors; still counted in the floor and the house
       const why: Availability = { available: false, reason: 'the room outline is invalid' };
       const where = { floor: f.id, room: r.key };
-      const q = spec.room ?? [];
-      if (q.includes('area')) mk(`room:${id}:area`, `${r.name} area`, { device_class: 'area', unit_of_measurement: 'm²', state_class: 'measurement', state: area === null ? null : r2(area), availability: area === null ? why : ok }, where);
-      if (q.includes('volume')) mk(`room:${id}:volume`, `${r.name} volume`, { device_class: 'volume', unit_of_measurement: 'm³', state_class: null, state: area === null ? null : r2(area * f.height), availability: area === null ? why : ok }, { ...where, ceiling_height: f.height });
-      if (q.includes('ceiling_height')) mk(`room:${id}:ceiling_height`, `${r.name} ceiling height`, { device_class: 'distance', unit_of_measurement: 'm', state_class: 'measurement', state: r3(f.height), availability: ok }, where);
-      if (q.includes('open_windows')) windows(`room:${id}:open_windows`, `${r.name} open windows`, wins.filter((w) => w.room === id), where);
+      // under a sloping ceiling (the floor's `ceiling:` or its roof) the volume follows the slope (geom/room-volume.ts)
+      let air: RoomVolume | null = null;
+      if (area !== null && ceiling && (rq.includes('volume') || rq.includes('ceiling_height'))) { try { air = roomVolume(f, r, house, ceiling); } catch { air = null; } }
+      const slope = air?.sloped ? { ceiling: 'sloped', mean_ceiling_height: r3(air.meanHeight), min_ceiling_height: r3(air.minHeight) } : {};
+      if (rq.includes('area')) mk(`room:${id}:area`, `${r.name} area`, { device_class: 'area', unit_of_measurement: 'm²', state_class: 'measurement', state: area === null ? null : r2(area), availability: area === null ? why : ok }, where);
+      if (rq.includes('volume')) mk(`room:${id}:volume`, `${r.name} volume`, { device_class: 'volume', unit_of_measurement: 'm³', state_class: null, state: area === null ? null : r2(air ? air.volume : area * f.height), availability: area === null ? why : ok }, { ...where, ceiling_height: f.height, ...slope });
+      if (rq.includes('ceiling_height')) mk(`room:${id}:ceiling_height`, `${r.name} ceiling height`, { device_class: 'distance', unit_of_measurement: 'm', state_class: 'measurement', state: r3(f.height), availability: ok }, { ...where, ...slope });
+      if (rq.includes('open_windows')) windows(`room:${id}:open_windows`, `${r.name} open windows`, wins.filter((w) => w.room === id), where);
     }
     if (!f.building) houseArea += floorArea;
     else { const b = areas.get(f.building) ?? { area: 0, bad: false, floors: [] }; b.area += floorArea; b.bad ||= geomFail; b.floors.push(f.id); areas.set(f.building, b); }

@@ -504,6 +504,30 @@ actions are added to `CONTROL_SERVICES` with a test, one domain at a time.
 Limits: the dev server, or Home Assistant's panel (above); one session per house; sessions are not shared between server processes; `done` is HA's
 acceptance of the command, not a check that the lamp changed (the live state shows that).
 
+## Model-derived sensors (K8)
+
+A house can give Home Assistant sensors worked out from the model: a room's area, volume and ceiling height, open
+windows per room, floor and house, floor areas, when the model was published, and the `ha_sensors:` with
+`publish: true`. Opt in with `ha_entities:` (format.md); `except_rooms:` leaves rooms out. `home-studio entities
+house.yaml` lists what would be made.
+
+- **Only the published house.** Publish ships `derived-entities.json` with the version; the Home Studio integration
+  makes one sensor per entry from the active version. Saving the draft changes no sensor.
+- **Identity.** Each sensor's `unique_id` comes from the floor id, the room key and the quantity, never a name: a
+  renamed room keeps its entity id in Home Assistant. Changing a room's `key` makes a new sensor.
+- **Provenance.** Each sensor has `revision` (the build), `published_version` and `published_at` attributes.
+- **Removing.** A sensor the house no longer asks for is removed with the next publish, also from Home Assistant's
+  entity registry, also when you disabled it. A version without the file leaves the sensors unavailable.
+- **Going back** to an earlier version gives that version's values; after a restart Home Assistant reads the active
+  version again.
+- **Disabled** sensors stay disabled and make no errors.
+- **No loops.** Studio computes these from the model, never from their own states, and Home Assistant never uses one
+  derived sensor as an input of another (it lists it as `ignored_inputs`).
+- **Sloping ceilings.** A room under a sloping ceiling gets the volume under the slope; its `ceiling_height` is the
+  floor's height, with `mean_ceiling_height` and `min_ceiling_height` as attributes.
+- **Which exist.** The integration's bridge (`home_studio/bridge/derived_entities`, ha-home-studio's docs/bridge.md)
+  says which sensors it made, from which version, which are disabled and their states.
+
 ## Placement guide
 
 Task #367. Which Home Assistant devices are not in the house yet, one at a time, room by room. `src/core/placement-guide.ts`

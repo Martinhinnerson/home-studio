@@ -65,7 +65,7 @@ export function outbuildSvg(house: House, withBuildings = true, named = true): s
     const [x0, y0, x1, y1] = roof.rect, o = roof.overhang, ag = new Set(roof.against ?? []);
     const q: [number, number, number, number] = [x0 - (ag.has('w') ? 0 : o), y0 - (ag.has('s') ? 0 : o), x1 + (ag.has('e') ? 0 : o), y1 + (ag.has('n') ? 0 : o)];
     own.push(`<path data-canopy="${esc(roof.name)}" d="M${q[0]} ${q[1]}H${q[2]}V${q[3]}H${q[0]}Z" fill="#6b6f73" fill-opacity=".18" stroke="#4a4e52" stroke-width=".04" stroke-dasharray=".2 .1"/>`);
-    if (roof.type === 'gable' || roof.type === 'hip') {
+    if (roof.type === 'gable' || roof.type === 'hip' || roof.type === 'gambrel') {
       const axis = roof.ridge ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y');
       own.push(axis === 'x' ? `<path d="M${q[0]} ${f3((y0 + y1) / 2)}H${q[2]}" stroke="#4a4e52" stroke-width=".03"/>` : `<path d="M${f3((x0 + x1) / 2)} ${q[1]}V${q[3]}" stroke="#4a4e52" stroke-width=".03"/>`);
     }

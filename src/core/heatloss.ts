@@ -15,7 +15,7 @@
 import type { BuildupLayer, Floor, House, P2, Rect, Room, Thermal } from './spec.ts';
 import { HEAT_DEFAULTS, uValue, type ElementKind, type HeatSettings, type UResult } from './heat-spec.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
-import { roomInside } from '../geom/room-inside.ts';
+import { roomVolume } from '../geom/room-volume.ts';
 import { nearestOnSeg, wallSegment, type WallSeg } from '../geom/wall-graph.ts';
 import { arcFrame } from '../geom/arc.ts';
 import { baseSlabRects } from '../geom/base-slab.ts';
@@ -229,10 +229,8 @@ export function heatLoss(house: House, opts: HeatOptions = {}): HeatEstimate {
     const dA = g.area / pts.length;
     let neighbour = 0, neighbourUnder = 0;
     // the air is the floor inside the walls × height (#736), not the outline on the centre lines
-    const inside = roomInside(f, room);
-    const ipts: P2[] = [];
-    for (let x = inside.bounds[0] + STEP / 2; x < inside.bounds[2]; x += STEP) for (let y = inside.bounds[1] + STEP / 2; y < inside.bounds[3]; y += STEP) if (inside.contains([x, y])) ipts.push([x, y]);
-    const volume = ipts.length ? ipts.reduce((s, p) => s + heightAt(p), 0) * (inside.area / ipts.length) : inside.area * f.height;
+    const inside = roomVolume(f, room, house, ceiling);     // under a sloping ceiling, the volume under the slope
+    const volume = inside.volume;
     for (const p of pts) {
       // over it
       const open = aboveWells.some((r) => inRect(p, r));   // a stairwell or void: the room above shares its air

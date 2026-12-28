@@ -103,7 +103,7 @@ describe('roof.add', () => {
   });
 
   test('bad values are refused with the field', () => {
-    expect(fails([{ op: 'roof.add', floor: 'ground', type: 'mansard' }], /gable, hip, shed or flat/).field).toBe('type');
+    expect(fails([{ op: 'roof.add', floor: 'ground', type: 'mansard' }], /gable, hip, shed, flat or gambrel/).field).toBe('type');
     expect(fails([{ op: 'roof.add', floor: 'ground', pitch: 85 }], /pitch/).field).toBe('pitch');
     expect(fails([{ op: 'roof.add', floor: 'nope' }], /no floor 'nope'/).field).toBe('floor');
     expect(fails([{ op: 'roof.add', floor: 'ground', ridge: 'z' }], /ridge is x or y/).field).toBe('ridge');

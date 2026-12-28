@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadHouse } from '../src/core/index.ts';
-import { deriveEntities, derivedPayload, haEntitiesOf, type DerivedEntity } from '../src/core/derived-entities.ts';
+import { deriveEntities, derivedPayload, exceptRooms, haEntitiesOf, type DerivedEntity } from '../src/core/derived-entities.ts';
 import { buildSnapshot, CAPABILITIES, type CapabilityReport } from '../src/ha/snapshot.ts';
 import { applyPlan, makePlan, status } from '../src/io/publish-flow.ts';
 import { LocalTarget } from '../src/io/publish-target.ts';
@@ -20,13 +20,13 @@ const OPT = `ha_entities:
   floor: [area, open_windows]
   house: [floor_area, open_windows, model_freshness]
 `;
-const body = (o: { name?: string; x?: number } = {}) => `house: Derived fixture
+const body = (o: { name?: string; x?: number; ceiling?: string } = {}) => `house: Derived fixture
 defaults: {height: 2.5}
 site: {ground: false}
 floors:
   - id: ground
     z: 0
-    height: 2.4
+    height: 2.4${o.ceiling ? `\n    ceiling: ${o.ceiling}` : ''}
     walls:
       - {from: [0, 0], to: [8, 0], openings: [{type: window, offset: 1, width: 1.2, entity: binary_sensor.win_hall}]}
       - {from: [8, 0], to: [8, 5], openings: [{type: window, offset: 1, width: 1.2, entity: binary_sensor.win_kitchen}, {type: window, offset: 3, width: 1, entity: binary_sensor.win_kitchen}]}
@@ -133,4 +133,33 @@ test('a house without ha_entities ships no file and an unchanged build id; selec
   expect(out[0]).toMatch(/no entities/);
   const l = load(HOUSE);
   expect(derivedPayload(l.house, l.document.raw(), { now: NOW }).revision).toBe('unpublished');
+});
+
+test('except_rooms leaves rooms out of the room sensors, by floor/key, key or name; totals still count them', () => {
+  const all = derive(HOUSE);
+  for (const entry of ['ground/hall', 'hall', 'HALL']) {
+    const l = derive(HOUSE + `  except_rooms: [${entry}]\n`);
+    expect(l.some((e) => e.unique_id.startsWith('home_studio:room:ground/hall:'))).toBe(false);
+    expect(get(l, 'room:ground/kitchen:area').state).toBe(get(all, 'room:ground/kitchen:area').state);
+    expect(get(l, 'floor:ground:area').state).toBe(37.87);
+    expect(get(l, 'house:floor_area').state).toBe(37.87);
+  }
+  const l = load(HOUSE + '  except_rooms: [hall, attic]\n');
+  expect(l.house.ha_entities!.except_rooms).toEqual(['attic', 'hall']);
+  expect(exceptRooms(l.house)).toEqual({ rooms: new Set(['ground/hall']), unmatched: ['attic'] });
+  expect(() => haEntitiesOf({ except_rooms: 'hall' })).toThrow(/except_rooms/);
+  expect(haEntitiesOf({ room: ['area'], except_rooms: [] })).toEqual({ room: ['area'] });
+});
+
+test('under a sloping ceiling the volume follows the slope', () => {
+  const flat = derive(HOUSE), sloped = derive(body({ ceiling: '{knee: 1.0, slope: 0.7, across: y, from: 0, to: 5}' }) + OPT);
+  const v = get(sloped, 'room:ground/hall:volume'), fv = get(flat, 'room:ground/hall:volume');
+  expect(fv.attributes.ceiling).toBeUndefined();
+  expect(v.attributes).toMatchObject({ ceiling: 'sloped', ceiling_height: 2.4 });
+  expect(v.state as number).toBeLessThan(fv.state as number);
+  expect(v.state as number).toBeGreaterThan(18.93 * 1.0);           // never below the knee
+  expect(v.attributes.mean_ceiling_height as number).toBeCloseTo((v.state as number) / 18.93, 1);
+  expect(v.attributes.min_ceiling_height as number).toBeGreaterThanOrEqual(1.0);
+  expect(get(sloped, 'room:ground/hall:area').state).toBe(18.93);   // the floor area is the same
+  expect(get(sloped, 'room:ground/hall:ceiling_height')).toMatchObject({ state: 2.4, attributes: { ceiling: 'sloped' } });
 });

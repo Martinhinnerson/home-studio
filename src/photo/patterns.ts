@@ -5,13 +5,32 @@ import { greyPixels, normalMap, random, tileNoise, writePng } from './image.ts';
 export interface Surface { /** metres one picture covers, across and up */ size: [number, number]; color: Uint8Array; normal: Uint8Array; /** its mean light, 0..1 */ mean: number }
 const N = 1024;
 type Cell = { /** metres to the nearest edge */ edge: number; id: number; /** 0..1 across and up the piece */ u: number; v: number };
-type Look = { size: [number, number]; cell: (x: number, y: number) => Cell; gap: number; depth: number; /** how different the pieces are */ vary: number; grain?: 'up' | 'across'; rough: number; lift?: (c: Cell) => number };
+type Look = { size: [number, number]; cell: (x: number, y: number) => Cell; gap: number; depth: number; /** how different the pieces are */ vary: number; /** wood fibres: up or across the picture, or along each piece */ grain?: 'up' | 'across' | 'along'; rough: number; lift?: (c: Cell) => number; /** how light it is between the pieces */ open?: number };
 
 /** Pieces of w by h metres, each row moved `shift` of a piece; `n` by `rows` pieces make the picture. */
 function laid(w: number, h: number, n: number, rows: number, shift: number): Pick<Look, 'size' | 'cell'> {
   return { size: [w * n, h * rows], cell: (x, y) => {
     const j = Math.floor(y / h), s = x / w + (j % 2) * shift, i = Math.floor(s), u = s - i, v = y / h - j;
     return { edge: Math.min(u * w, (1 - u) * w, rows > 1 || h < 3 ? Math.min(v, 1 - v) * h : 9), id: ((i % n) + n) % n + j * n, u, v };
+  } };
+}
+const mod = (a: number, b: number) => ((a % b) + b) % b;
+/** Herringbone at 45°: pieces `n` times as long as they are wide (`w` metres), `across` zigzags wide by `up` high, which repeat every
+ *  √2 w across the columns and √2 n w along them. On a grid of w turned 45°, column i and row j hold a lying piece where (i - j) mod 2n < n. */
+function herringbone(w: number, n: number, across: number, up: number): Pick<Look, 'size' | 'cell'> {
+  return { size: [up * Math.SQRT2 * n * w, across * Math.SQRT2 * w], cell: (x, y) => {
+    const a = (y - x) / Math.SQRT2 / w, b = (y + x) / Math.SQRT2 / w, i = Math.floor(a), j = Math.floor(b), k = mod(i - j, 2 * n), lying = k < n;
+    const long = lying ? k + a - i : 2 * n - 1 - k + b - j, side = lying ? b - j : a - i, r = Math.floor((i - j) / (2 * n));
+    const s = (lying ? j : j - (2 * n - 1 - k)) + n * r;      // which zigzag along its row: the same after a whole picture
+    return { edge: Math.min(long, n - long, side, 1 - side) * w, id: (mod(r, up) * across + mod(s, across)) * 2 + (lying ? 0 : 1), u: long / n, v: side };
+  } };
+}
+/** Two layers of diagonal slats `wide` metres wide, one every `every` metres along the picture; dark between them. */
+function lattice(every: number, wide: number, n: number): Pick<Look, 'size' | 'cell'> {
+  return { size: [every * n, every * n], cell: (x, y) => {
+    const [a, b] = [x + y, x - y].map((v) => { const k = Math.floor(v / every); return { k: mod(k, n), off: (v / every - k - 0.5) * every / Math.SQRT2 }; }) as [{ k: number; off: number }, { k: number; off: number }];
+    const front = Math.abs(a.off) < wide / 2, on = front ? a : b;
+    return { edge: wide / 2 - Math.abs(on.off), id: on.k * 2 + (front ? 0 : 1), u: mod((front ? x - y : x + y) / (every * n), 1), v: Math.max(0, Math.min(1, on.off / wide + 0.5)) };
   } };
 }
 const BOARD = { gap: 0.006, depth: 0.008, vary: 0.16, grain: 'up' as const, rough: 0.0006 };
@@ -32,7 +51,8 @@ const LOOKS: Record<string, Look> = {
   wood_floor: { ...laid(2.4, 0.14, 1, 16, 0.37), gap: 0.001, depth: 0.001, vary: 0.2, grain: 'across', rough: 0.0002 },
   decking: { ...laid(4, 0.125, 1, 16, 0), gap: 0.005, depth: 0.01, vary: 0.2, grain: 'across', rough: 0.0006 },
 };
-LOOKS.decking_grey = LOOKS.decking!; LOOKS.pavers_herringbone = LOOKS.pavers!; LOOKS.herringbone = { ...LOOKS.wood_floor!, ...laid(0.6, 0.1, 4, 24, 0.5) };
+LOOKS.decking_grey = LOOKS.decking!; LOOKS.pavers_herringbone = { ...LOOKS.pavers!, ...herringbone(0.1, 2, 8, 4) }; LOOKS.herringbone = { ...LOOKS.wood_floor!, ...herringbone(0.07, 6, 12, 2), grain: 'along' };
+LOOKS.lattice = { ...lattice(0.25, 0.043, 4), gap: 0, depth: 0.03, vary: 0.08, rough: 0.0004, open: 0.1, lift: (c) => (c.id % 2 ? -0.008 : 0) };
 const made = new Map<string, Surface>();
 
 export const hasPattern = (id: unknown): id is string => typeof id === 'string' && id in LOOKS;
@@ -41,16 +61,17 @@ export function surface(id: string): Surface {
   const kept = made.get(id); if (kept) return kept;
   const p = LOOKS[id]!, [w, h] = p.size, shade = new Float32Array(N * N), height = new Float32Array(N * N), rnd = random(id.length * 131 + id.charCodeAt(0));
   const own = Float32Array.from({ length: 1024 }, () => 1 - p.vary * rnd());
-  const grain = p.grain ? tileNoise(N, p.grain === 'up' ? 128 : 4, p.grain === 'up' ? 4 : 128, 3, 7) : tileNoise(N, 64, 64, 4, 7), stain = tileNoise(N, 3, 3, 4, 19);
-  let sum = 0;
+  const grain = p.grain && p.grain !== 'along' ? tileNoise(N, p.grain === 'up' ? 128 : 4, p.grain === 'up' ? 4 : 128, 3, 7) : tileNoise(N, 64, 64, 4, 7), stain = tileNoise(N, 3, 3, 4, 19);
+  let sum = 0, lit = 0;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const i = y * N + x, c = p.cell((x + 0.5) / N * w, (1 - (y + 0.5) / N) * h), open = c.edge < p.gap / 2 ? 1 : 0;
+    const i = y * N + x, c = p.cell((x + 0.5) / N * w, (1 - (y + 0.5) / N) * h), open = c.edge < p.gap / 2;
+    const fibre = p.grain === 'along' ? 0.6 * Math.sin(c.v * 37 + c.id * 2.3 + 1.4 * Math.sin(c.u * 5 + c.id)) + 0.4 * Math.sin(c.v * 83 + c.id * 5.1 + 2 * Math.sin(c.u * 3 + c.id * 1.7)) : grain[i]!;
     const round = Math.max(0, 1 - (c.edge - p.gap / 2) / 0.004);      // edges are never quite sharp
-    height[i] = (p.lift?.(c) ?? 0) + (open ? -p.depth : -0.25 * p.depth * round * round) + grain[i]! * p.rough;
-    shade[i] = open ? 0.25 : own[c.id % 1024]! * (0.93 + 0.07 * stain[i]!) * (1 + (p.grain ? 0.09 : 0.04) * grain[i]!);
-    shade[i] = Math.max(0, Math.min(1, shade[i]!)); sum += shade[i]!;
+    height[i] = (p.lift?.(c) ?? 0) + (open ? -p.depth : -0.25 * p.depth * round * round) + fibre * p.rough;
+    shade[i] = open ? p.open ?? 0.25 : own[c.id % 1024]! * (0.93 + 0.07 * stain[i]!) * (1 + (p.grain ? 0.09 : 0.04) * fibre);
+    shade[i] = Math.max(0, Math.min(1, shade[i]!)); if (!(open && p.open !== undefined)) { sum += shade[i]!; lit++; }        // slats have the material's colour, whatever is seen between them
   }
-  const out = { size: p.size, color: writePng(N, N, greyPixels(shade)), normal: writePng(N, N, normalMap(N, height, w, h)), mean: sum / (N * N) };
+  const out = { size: p.size, color: writePng(N, N, greyPixels(shade)), normal: writePng(N, N, normalMap(N, height, w, h)), mean: sum / lit };
   made.set(id, out);
   return out;
 }

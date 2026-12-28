@@ -381,12 +381,14 @@ export interface RoofOutline {
 
 export interface Roof {
   name: string;
-  type: 'gable' | 'hip' | 'flat' | 'shed';
+  type: 'gable' | 'hip' | 'flat' | 'shed' | 'gambrel';
   rect?: Rect | null;      // the walls it covers; default: the outer walls of `floor`
   floor?: string | null;   // the floor it sits on (default: the top floor)
   eave?: number | null;    // height of the eaves above that floor (default: its height, or an attic's knee)
   ridge?: 'x' | 'y';       // the ridge's direction (default: along the long side)
-  pitch: number;           // degrees
+  pitch: number;           // degrees (a gambrel: its upper slopes)
+  lower_pitch?: number | null;   // a gambrel's lower slopes, degrees (default 60, #871)
+  break?: number | null;   // a gambrel: how far in from the walls its slopes break, metres (default a quarter of the half span)
   overhang: number;
   material: string;
   gables?: string | null;  // gable triangles' material (default: the floor's façade)

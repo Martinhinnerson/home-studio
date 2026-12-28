@@ -4,6 +4,7 @@
 // unchanged. What the old house files set by hand under `site.card` (footprint, centre, outdoor
 // centre, lift, the roof for rain) is worked out from the house here.
 
+import { gambrelOf } from '../geom/gambrel.ts';
 import { boxOnSite } from '../core/frame.ts';
 import { exportHidden } from '../core/hidden.ts';
 import { twinElectrical } from '../core/electrical.ts';
@@ -293,15 +294,17 @@ export function rainRoof(house: House, floors: FloorBuild[]): Record<string, unk
     return { r, fb, rect, eave };
   }).filter((p) => p.rect);
   // (not a roof of a building with a place of its own, #603: the ridge here is straight along the site's x or y)
-  const shaped = placed.filter((p) => (p.r.type === 'gable' || p.r.type === 'hip') && !p.fb.frame);
+  const shaped = placed.filter((p) => (p.r.type === 'gable' || p.r.type === 'hip' || p.r.type === 'gambrel') && !p.fb.frame);
   if (!shaped.length) return null;
   const main = shaped.reduce((a, b) => (area(b.rect!) > area(a.rect!) ? b : a));
   const { r, fb, eave } = main;
   const [x0, y0, x1, y1] = main.rect!;
   const over = r.overhang ?? 0.4;
-  const slope = Math.tan(((r.pitch ?? 35) * Math.PI) / 180);
   const axis = r.ridge ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y');
-  const lo = eave - over * slope;
+  // a gambrel (#871): one slope a side from its eaves (on the steep lower slope) straight to its ridge
+  const halfW = (axis === 'x' ? y1 - y0 : x1 - x0) / 2, gam = gambrelOf(r, halfW);
+  const lo = eave - over * (gam ? gam.s1 : Math.tan(((r.pitch ?? 35) * Math.PI) / 180));
+  const slope = gam ? (eave + gam.ridgeRise - lo) / (halfW + over) : Math.tan(((r.pitch ?? 35) * Math.PI) / 180);
   let out: Record<string, unknown>;
   if (r.type === 'hip') {
     const X0 = x0 - over, Y0 = y0 - over, X1 = x1 + over, Y1 = y1 + over;

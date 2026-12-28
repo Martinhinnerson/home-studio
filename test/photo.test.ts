@@ -5,7 +5,7 @@ import { build } from '../src/build.ts';
 import { modelReader } from '../src/cli/model-files.ts';
 import { runPhoto } from '../src/cli/photo.ts';
 import { loadHouse } from '../src/core/index.ts';
-import { Materials } from '../src/geom/materials.ts';
+import { Materials, PATTERNS } from '../src/geom/materials.ts';
 import { Mesh } from '../src/geom/mesh.ts';
 import type { SceneNode } from '../src/geom/scene.ts';
 import { readPng } from '../src/io/png-read.ts';
@@ -13,7 +13,7 @@ import { pieces, thin, trim, type TriMesh } from '../src/photo/foliage.ts';
 import { grow, Ground, inSight, outcrops, RINGS, rockAt, scatter, sward } from '../src/photo/grass.ts';
 import { carpet, heath, shrub, toned, tuft, wrapTrunk } from '../src/photo/plants.ts';
 import { tileNoise, writePng } from '../src/photo/image.ts';
-import { surface } from '../src/photo/patterns.ts';
+import { hasPattern, surface } from '../src/photo/patterns.ts';
 import { beyond, cut, gather, openWater, writeScene, type PhotoAssets } from '../src/photo/scene.ts';
 import { unsupported } from '../src/photo/setup.ts';
 import { BLOODSHOT, DENOISER, GROUNDS, SKY, TREES } from '../src/photo/assets.ts';
@@ -151,6 +151,25 @@ test('no made-up land lies across a lake between two far sides of the plot', () 
   const land = (r: number[]) => gather([box('grass', [...r, -1, 0], 'ground')]).pieces, plot = [0, 0, 100, 100] as [number, number, number, number];
   const pieces = [...land([80, 0, 100, 20]), ...land([80, 80, 100, 100])], out = beyond(pieces, plot, -3).pos;
   expect(out.length).toBeGreaterThan(0); expect(Math.min(...out.filter((_, i) => i % 3 === 0))).toBeGreaterThan(-900); expect(out.some((x, i) => i % 3 === 0 && x > 0 && x < 60 && out[i + 1]! > 0 && out[i + 1]! < 100)).toBe(false);
+});
+
+describe('patterns in pictures (#839)', () => {
+  test('every pattern a viewer draws is drawn, or is ground of its own', () => {
+    const ground = new Set(['grass', 'lawn', 'gravel']);
+    expect([...PATTERNS].filter((id) => !hasPattern(id) && !ground.has(id))).toEqual([]);
+  });
+  test('herringbone and lattice go on without a seam, and are not rows', () => {
+    for (const id of ['herringbone', 'pavers_herringbone', 'lattice']) {
+      const { width: w, height: h, rgba } = readPng(surface(id).color), at = (x: number, y: number) => rgba[(y * w + x) * 4]!;
+      const step = (a: (i: number) => [number, number], b: (i: number) => [number, number]) => { let d = 0; for (let i = 0; i < w; i++) d += Math.abs(at(...a(i)) - at(...b(i))); return d / w; };
+      const inside = Math.max(...[200, 300, 500, 700].flatMap((k) => [step((i) => [k, i], (i) => [k + 1, i]), step((i) => [i, k], (i) => [i, k + 1])]));
+      expect(step((i) => [w - 1, i], (i) => [0, i])).toBeLessThan(inside * 1.6 + 1); expect(step((i) => [i, h - 1], (i) => [i, 0])).toBeLessThan(inside * 1.6 + 1);
+      // a joint never runs straight across the picture, as it does between rows of boards or bricks
+      const rows = Array.from({ length: h }, (_, y) => { let s = 0; for (let x = 0; x < w; x += 4) s += at(x, y); return s / (w / 4); }), all = rows.reduce((s, v) => s + v, 0) / h;
+      expect(Math.min(...rows)).toBeGreaterThan(all * 0.7);
+    }
+    expect(surface('lattice').mean).toBeGreaterThan(0.85);
+  });
 });
 
 test('every door stands at its full height, not the height the cut-open view gives it', async () => {

@@ -11,7 +11,9 @@ A docked chat that asks a local agent about the draft you are editing (#273–#2
   `--mcp-config` + `--strict-mcp-config` for this server only, `--tools ""` (no shell, files or web),
   `--allowedTools mcp__home-studio`, `--setting-sources ""`, its own `--system-prompt`, and `--resume` to continue. It uses
   the login Claude Code already has. A **Codex provider** (below, "Codex") uses the installed `codex` with its own
-  login folder for Home Studio and the same single MCP server, limited by flags and checked before it is offered. A **fake** provider with scripted answers serves tests.
+  login folder for Home Studio and the same single MCP server, limited by flags and checked before it is offered. An
+  **Anthropic API provider** (below, "Anthropic API") calls the Messages API with an API key set on the server, with the same
+  single MCP server. A **fake** provider with scripted answers serves tests.
 - **Page**: the dock (`src/app/agent-panel.ts`) shows the destination and removable context chips before sending, streams
   the answer and offers Stop. Connecting is an explicit click.
   The Chat button appears only when `/api/features` says `agent: true` and `GET /api/agent` answers. Opening another house starts a new conversation.
@@ -105,6 +107,8 @@ computer's own name (`name`, `name.local`); another name for it answers 403, so 
   `CLAUDECODE` is removed from its environment, so a server started inside Claude Code still works.
 - `codex` (`src/agent/codex.ts`): see "Codex" below. Not offered by a server with the fake provider unless
   `{agent: {codex: {...}}}` names it, so tests and browser checks never reach it.
+- `anthropic-api` (`src/agent/anthropic-api.ts`): see "Anthropic API" below. Like Codex, not offered by a server with
+  the fake provider unless `{agent: {anthropicApi: {...}}}` names it.
 - `fake` (`src/agent/fake.ts`): offered only with `serveEditor(houses, 0, true, undefined, false, {agent: {fake: true}})`
   or `HOME_STUDIO_AGENT_FAKE=1`. Deterministic: `Fake answer N. The draft has F floors. You wrote C characters.` in
   deltas, one `inspect` tool event, usage `{inputTokens: 100·N, outputTokens: 20, costUsd: 0}`. A message containing
@@ -114,6 +118,53 @@ computer's own name (`name`, `name.local`); another name for it answers 403, so 
 Tests: `test/agent.test.ts` (requests, conversations, the fake, the Claude provider against
 `test/fixtures/agent/fake-claude.ts`, Stop and timeouts kill the process) and `test/agent-api.test.ts` (routes and access
 checks). Neither calls a real model. `test/agent-context.test.ts` covers the house's files, decisions and Stop.
+
+## Anthropic API (#274)
+
+For people with an Anthropic API key instead of Claude Code or Codex. The server calls the Messages API
+(`POST https://api.anthropic.com/v1/messages`, streamed, `anthropic-version: 2026-10-21`) with `fetch`; there is no SDK
+and no other program.
+
+**Turning it on.** Start the server with `HOME_STUDIO_ANTHROPIC_API_KEY` (or `ANTHROPIC_API_KEY`) set, for example
+`HOME_STUDIO_ANTHROPIC_API_KEY=sk-ant-… bun run dev`; without one the provider is listed as unavailable and says so.
+Choose **Anthropic API** in the dock and connect. Settings, all optional: `HOME_STUDIO_ANTHROPIC_MODEL` (default
+`claude-opus-5-5`), `HOME_STUDIO_ANTHROPIC_EFFORT` (default `medium`; `none` sends no effort, for a model without it).
+Note that `ANTHROPIC_API_KEY` in the server's environment is also seen by the `claude` command the Claude Code provider
+starts, which then bills that key instead of the Claude login; use `HOME_STUDIO_ANTHROPIC_API_KEY` to keep them apart.
+
+**The key stays on the server.** It is read from the environment and sent only in the `x-api-key` header to the API.
+It is never sent to the page (`GET /api/agent` gives the destination and model, not the key), never logged, never in an
+error (any text from the API that held it has it replaced), and the MCP server is started without any `ANTHROPIC_*`
+variable.
+
+**What is sent where.** To Anthropic, billed to the key's account: the system prompt (the same as Claude Code's), the
+list of home-studio tools, the `[Editor]` context and your message, photos if you add them, and then whatever the agent
+reads of the draft through the tools (tool results), plus the earlier messages of the conversation. The draft itself is
+not put in the message; the agent reads it with `inspect` and the other tools, as with the other providers. The
+conversation is kept in `<conversation folder>/anthropic-api.json` and removed with the folder. Requests ask for
+automatic prompt caching, and, for models that take them (`claude-opus-5-5` and the other current Opus, Sonnet and Fable
+models), server-side refusal fallbacks (`fallbacks: "default"`).
+
+**Tools.** Each turn starts `bun src/cli/main.ts mcp <folder>/house` (never `--write`) and talks to it over stdio as an
+MCP client. The model is offered exactly the tools that server lists; a call to any other name is answered with an
+error and not run, and the server checks each call's arguments itself. One-shot tasks (#418) get no tools at all, and a
+tool call in an answer ends the task. At most 40 requests to the model per turn.
+
+**Stop, errors.** Stop, `DELETE` and the turn timeout abort the request and close the MCP server. Your message is saved
+with the conversation before the first request, so the next turn continues from it. A rejected key (401, 403) makes the
+turn `unavailable`; other API errors, an `error` event in the stream, a stream that breaks or ends early, and a refusal
+are `provider_failed` with the API's words. There are no automatic retries.
+
+**Usage and cost.** `done` carries the tokens in (including cache reads and writes) and out, summed over the turn's
+requests, and the cost from `PRICES` in `src/agent/anthropic-api.ts` (list prices per million tokens; cache reads and
+writes at their own price; with a fallback each attempt at its own model's price). A model not in that table has no
+cost. The dock shows `N tokens in, M out · $0.0123` under each answer; Claude Code reports its own cost, Codex only
+tokens, so its line says "cost not known".
+
+Tests: `test/agent-anthropic-api.test.ts` with a fake `fetch` and a fake tool host (streaming, a tool call, a tool not
+offered, errors, a broken stream, Stop, `DELETE`, usage, the key kept out of bodies, errors, the page and the MCP
+server's environment), and once against the real home-studio MCP server. Not verified: a turn against the real API
+(no key was used).
 
 ## Photos (#403)
 
