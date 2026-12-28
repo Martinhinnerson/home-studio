@@ -19,8 +19,8 @@ const RETIRED_EN: [RegExp, string][] = [
   [/\bDrawing (view|on|off)\b/, 'Drawn plan'],
   [/\bFind (in|things)\b/i, 'Search'],
   [/3D rendering|render quality|rendered one/i, 'Live (Render is for pictures, #823)'],
-  // #828: Render as the name of the live-states mode. The word stays free for pictures (#823), so only the old phrasings are looked for.
-  [/^Render[:\s]|\b(in|of|leave|or|than|Shown in) Render\b|\bRender('s|\s+(floors|needs|also|panel|mode|view))/, 'Live (Render is for pictures, #823)'],
+  // #828: Render as the name of the live-states mode. The word stays free for pictures (#823), so only the old phrasings are looked for; "Render a picture" is #823's.
+  [/^Render[:\s](?!a picture)|\b(in|of|leave|or|than|Shown in) Render\b|\bRender('s|\s+(floors|needs|also|panel|mode|view))/, 'Live (Render is for pictures, #823)'],
 ];
 const RETIRED_SV: [RegExp, string][] = [
   [/ytterområd|omgivning/i, 'Trädgård och våningar under, eller Runt omkring'],

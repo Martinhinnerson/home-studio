@@ -105,6 +105,7 @@ export const WORDS: Record<string, string> = {
   'view:floor': '3d view|3d vy|tredimensionell',
   'view:plan': 'plan view|2d|planvy|ritning',
   render: 'live|live states|home assistant|real states|levande|render|preview dashboard|rendera|rendering|förhandsvisa|dashboard preview|simulate',
+  'render-picture': 'render|rendering|picture|photo|photorealistic|image|rendera|rendering|bild|foto|fotorealistisk',
   site: 'site|garden|plot|tomt|trädgård|whole plot|hela tomten|garden and buildings|trädgård och hus',
   roof: 'roof level|taknivå|tak',
   fit: 'fit floor|zoom to fit|frame|anpassa|visa hela planet',
@@ -353,6 +354,7 @@ export function commandList(deps: CommandDeps): Command[] {
   // --- views and floors ---
   for (const b of all<HTMLButtonElement>('#views [data-view]')) add(`view:${b.dataset.view}`, t('View'), name(b), () => b.click(), { key: key(`view:${b.dataset.view}`), reason: noHouse });
   add('render', t('View'), name(one('#render-button')!), () => one('#render-button')!.click(), { reason: noHouse });
+  add('render-picture', t('View'), t('Render a picture'), () => one('#picture-button')!.click(), { reason: noHouse });
   for (const [i, f] of [...vp.floors.entries()].sort((a, b) => b[1].z - a[1].z)) {
     const where = manyBuildings(vp.floors) && (f.building ?? f.name) !== f.name ? `${buildingName(f.building ?? null)} · ` : '';   // #598
     add(`floor:${f.id}`, t('Floor'), t('Floor: {name}', { name: where + f.name }), () => deps.setFloor(i), { words: `${f.name}|${WORDS.floor}`, reason: noHouse });

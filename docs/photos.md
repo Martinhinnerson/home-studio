@@ -1,0 +1,63 @@
+# Realistic photos
+
+`home-studio photo` makes a realistic still picture of a house and its garden: sunlight, sky, real-looking trees, water,
+boards and roof tiles, from the same `house.yaml` as everything else. It is optional. Without it, nothing else changes.
+
+It needs a Mac with Apple silicon. Blender is not needed. Elsewhere, use `preview` or the editor's **Show ▸ Sun, shadows and lamps**.
+
+## In the editor
+
+Run the editor on that Mac (`bun run dev`) and press **Render** at the top of the drawing. The first time, a button says how much
+is downloaded and sets it up. Then choose the view (as in the 3D view, or where the house shows best), the light and the size,
+and press **Render**. A quick picture takes well under a minute, a full-size one a minute or two. It goes on while you draw, or with
+the panel closed. **Save the picture** puts it with your downloads. An alternative or a design on show is what is rendered.
+
+The published site and Home Assistant cannot render: it needs the Mac's own graphics chip, so there the panel says so.
+
+## Set it up from the command line
+
+```sh
+bun src/cli/main.ts photo setup         # says what it would fetch
+bun src/cli/main.ts photo setup --yes   # about 490 MB down, a few minutes
+```
+
+Apple's command line tools are needed (`xcode-select --install`). What is fetched is checked against fixed checksums and
+kept in `~/.cache/home-studio/photo` (or the folder in `HOME_STUDIO_PHOTO`). Delete that folder to undo it.
+
+| What | From | Licence |
+|---|---|---|
+| The renderer, [Bloodshot](https://xerj.org/science/bloodshot-film-studio) 0.1.1, and its compiler | GitHub | MIT |
+| Open Image Denoise 2.5.1 | GitHub | Apache 2.0 |
+| Trees, ground and sky | [Poly Haven](https://polyhaven.com) | CC0 |
+
+## Take a photo from the command line
+
+```sh
+bun src/cli/main.ts photo examples/small-villa/house.yaml --out villa.png
+bun src/cli/main.ts photo examples/small-villa/house.yaml --building Garage --fast --out garage.png
+bun src/cli/main.ts photo examples/small-villa/house.yaml --camera=-6,-8,3 --target 5,4,2 --date 2026-06-21 --time 20:00 --out evening.png
+```
+
+With no view it picks a place where the house shows well, with the sun over the photographer's shoulder. `--view` uses a
+saved view, `--alt` an alternative of the house; `--camera x,y,z --target x,y,z` stands anywhere. `--date` and `--time` put the sun where it is then at the
+house's place, in daytime. `--fast` is smaller and coarser, to try a view. `photo --help` lists the rest.
+
+Nothing about the house leaves the computer: setup only downloads, and the picture is made on the Mac.
+
+## What is real and what is not
+
+- The house, the ground's shape, and each tree's place, kind, height and width come from the house file.
+- The trees are look-alikes: one pine, one spruce and one leafy tree, turned and scaled. A birch is drawn as the leafy tree. A tree right
+  in front of the camera is left out, and `treesLeftOut` says how many.
+- Outside the plot the picture makes up plain land with woods in the distance, or open water when the plot has more than 500 m² of it.
+- It is always a summer day with some clouds. Lamps are not lit.
+
+## How it works
+
+The editor sends the house and its own models to its local server (`src/app/photo-api.ts`): this computer and the editor's own page
+only, one picture at a time, stopped after 20 minutes. The work is done by a program of its own, `src/photo/job.ts`.
+
+`src/photo/scene.ts` turns the built model (`src/build.ts`) into a glTF scene, `patterns.ts` draws boards, tiles and bricks,
+`shot.ts` places the camera and the sun, and `photo.blood` is the small Bloodshot program that renders it. `setup.ts` fetches
+the parts and thins the trees (`foliage.ts`) from millions of triangles to a fraction of them. `test/photo.test.ts` covers all but
+the rendering itself, which needs the Mac's graphics chip: after a change there, take a photo and look at it.

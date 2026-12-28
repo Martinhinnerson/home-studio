@@ -28,6 +28,7 @@ cd home-studio && bun install && bun run dev    # needs Bun 1.5 or later
 - **Note what is in the walls**: wires, pipes and studs, and what is behind a spot before you drill.
 - **Keep the household's wishes**: what someone wants for a room or a thing, listed in the editor for a house folder you open (or one its own server serves), shown on the plan, answered and ticked off. With the editor run on your computer, wishes in a Home Assistant to-do list are listed with them, read only.
 - **See it at any hour**: turn on **Show ▸ Sun, shadows and lamps** in the 3D view for sun, rain, snow, the seasons and lit lamps, and the hours of direct sun at each window, while you edit, or open Live to simulate doors and sensors too. A street map, an aerial photo or, in Sweden, Lantmäteriet's orthophoto can lie under the plot in the 3D view, on the site plan and in Live (off until you switch it on; see [map sources](docs/map-sources.md)). `home-studio geo <house> fetch-heights` brings the ground's real heights in from Lantmäteriet's 1 m model (or Copernicus as a coarse fallback). `home-studio site trees` puts the garden's trees where they really stand, with their heights and crowns, from a canopy height raster (in Sweden Skogsstyrelsen's tree heights) or OpenStreetMap.
+- **Render a picture** of the house in its garden, with sunlight, water and real-looking trees: press Render in the editor, or use the command line. It is made on your own Mac with Apple silicon, after an optional download (see [Realistic photos](docs/photos.md)).
 - **Export** drawings as PDF, SVG, PNG or DXF, in English or Swedish, each sheet saying to check the measurements on site, and the model as GLB or IFC for other 3D and BIM tools, without your Home Assistant names unless you ask for them. All of them can be made in the editor's File menu, also online, and from the command line.
 - **Share a view** as one file that opens in a web browser: a read-only 3D view for a partner, a carpenter or an estate agent, without private details. To send a link instead, put the file on a web host that lets other sites read it (CORS); the link is then `https://martinhinnerson.github.io/home-studio/view.html#view=https://example.com/house-view.html`.
 - **Connect Home Assistant** (optional) to link lamps and sensors to the house and see their live state, find faulty devices by place, ask why something changed, repair links to renamed or removed entities, and draft automations that you try in the simulated house first. In Home Assistant's sidebar, Home Studio edits the house Home Assistant keeps, and Live there shows it with Home Assistant's states. Working on your own computer, a mark by the house's name says whether Home Assistant is in step, older or newer, and its dialog sends the house, fetches it, combines both or publishes, each with a readable list first ([how](docs/ha-connection.md#keep-a-house-in-step)). On the command line, `home-studio ha status <project>` says in one answer whether this computer, Home Assistant's draft or the published house is newest. `home-studio ha draft <project> push|pull|merge` sends, fetches or combines the two houses thing by thing; what both changed is asked, never guessed, and nothing is published.
@@ -38,6 +39,8 @@ cd home-studio && bun install && bun run dev    # needs Bun 1.5 or later
 | Plan | Live |
 |---|---|
 | ![Floor plan of the bungalow](docs/images/editor-plan.jpg) | ![The small villa in Live, with sun and weather controls](docs/images/render.jpg) |
+
+![A realistic photo of the small villa, made from the same file](docs/images/photo-small-villa.jpg)
 
 ## The house is a file
 
@@ -87,6 +90,7 @@ bun src/cli/main.ts build   examples/small-villa/house.yaml --out out/villa --if
 bun src/cli/main.ts preview examples/small-villa/house.yaml --view plan --out villa.png
 bun src/cli/main.ts preview examples/small-villa/house.yaml --floor ground --collisions --out hits.png   # what stands in the way
 bun src/cli/main.ts preview examples/small-villa/house.yaml --states evening.yaml --shot floor:ground --shot room:kitchen --out shots   # the dashboard card on made-up states, without Home Assistant
+bun src/cli/main.ts photo   examples/small-villa/house.yaml --out photo.png    # a realistic picture (Apple silicon; once first: photo setup)
 bun src/cli/main.ts share   examples/small-villa/house.yaml --out out/view --single-file   # a read-only 3D view to send
 bun src/cli/main.ts query   examples/small-villa/house.yaml contents living   # what is in the living room?
 ```
@@ -100,6 +104,7 @@ bun src/cli/main.ts query   examples/small-villa/house.yaml contents living   # 
 - [MCP server for agents](docs/mcp.md)
 - [Home Assistant connection](docs/ha-connection.md) and [automations](docs/automations.md)
 - [Plot and terrain tools](docs/site-tools.md) and [the map under the house, neighbouring buildings, the property line and ground heights from OpenStreetMap, Lantmäteriet or Copernicus](docs/map-sources.md)
+- [Realistic photos](docs/photos.md)
 - [IFC export](docs/ifc.md)
 - [Paint palettes](docs/paint-palettes.md)
 - [Roadmap](docs/product-roadmap.md)

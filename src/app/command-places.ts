@@ -54,7 +54,7 @@ export type Home = keyof typeof HOMES;
 const PLACES: Record<string, [Kind, Home]> = {
   tool: ['draw', 'tools'], 'tool:railings': ['draw', 'tools'], 'place-devices': ['draw', 'devices'],
   'piece:balcony': ['draw', 'openings'], 'piece:porch': ['draw', 'openings'], 'piece:carport': ['draw', 'building'],
-  view: ['go', 'views'], split: ['go', 'views'], render: ['go', 'views'], floor: ['go', 'floors'], roof: ['go', 'floors'], site: ['go', 'floors'],
+  view: ['go', 'views'], split: ['go', 'views'], render: ['go', 'views'], 'render-picture': ['go', 'views'], floor: ['go', 'floors'], roof: ['go', 'floors'], site: ['go', 'floors'],
   fit: ['go', 'display'], 'fit-house': ['go', 'display'], 'zoom-in': ['go', 'display'], 'zoom-out': ['go', 'display'], walk: ['go', 'display'],
   'camera-back': ['go', 'display'], 'camera-forward': ['go', 'display'], 'look-back': ['go', 'panel'], 'look-forward': ['go', 'panel'],
   'saved-views': ['go', 'display'], 'save-view': ['go', 'film'], tour: ['go', 'film'], turntable: ['go', 'film'], video: ['go', 'film'],

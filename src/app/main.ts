@@ -738,6 +738,12 @@ const split = new SplitView({ ed, work: $('#work'), views: $('#views'), tool: ()
 $('#split-view').onclick = () => { render.leave(); split.toggle(); };
 (window as any).studio.split = split;
 renderBtn.onclick = () => render.toggle();
+// Render (#823): a picture by the renderer on this Mac, of what is shown and from where the 3D view looks
+$('#picture-button').onclick = async () => {
+  if (!panel.commitPending()) return;
+  if (!ed.doc) return ed.toast(t('Open a house first.'));
+  (await import('./picture-panel.ts')).openPicture(ed);
+};
 // Walk (#586): from the 3D view, Render in walk mode where the editor looks; in Render, where Render looks.
 $('#walk').onclick = () => render.walk(render.active ? undefined : editorPlace(ed));
 (window as any).studio.render = render;

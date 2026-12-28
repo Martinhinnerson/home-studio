@@ -30,6 +30,7 @@
     "test": "bun test --parallel=4 --timeout 60000",
     "test:browser": "bun tools/browser.ts",
     "test:browser:all": "bun tools/browser.ts --all",
+    "test:picture": "bun test/browser/picture.ts",
     "test:house-checks": "bun test/browser/house-checks.ts",
     "test:kept-houses": "bun test/browser/kept-houses.ts",
     "test:landscape-phone": "bun test/browser/landscape-phone.ts",

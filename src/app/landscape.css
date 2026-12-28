@@ -42,7 +42,8 @@
 
   /* the rail, top down: the panel, the view options, the views, the floor, fit */
   #viewport #views { flex-direction: column; left: auto; transform: none; top: 92px; right: calc(-1 * var(--rail-w) + 4px); width: 44px; box-sizing: border-box; padding: 2px; gap: 1px; }
-  #viewport #views .txt, #viewport #split-view { display: none; }
+  /* Render: as on an upright phone (touch.css) */
+  #viewport #views .txt, #viewport #split-view, #viewport #picture-button { display: none; }
   #viewport #views .views-rule { width: auto; height: 1px; margin: 1px 4px; }
   #viewport #views button { padding: 0; width: 40px; justify-content: center; }
   /* Show in the rail, Studies to its left at the view's edge */

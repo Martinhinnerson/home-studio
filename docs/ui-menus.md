@@ -78,6 +78,8 @@ lined up is named afterwards. The whole-floor action is in Search (“line up wa
 
 **Update (#828): Render is now Live.** The view-switch button, its panel, Walk's tooltip, Ctrl/Cmd+K and the Swedish texts say **Live** (sv *Live*); the switch inside is **Simulated | Home Assistant** (sv *Simulerat | Home Assistant*), so *Live* is not used twice. *Render* is kept for realistic pictures (Bloodshot, #823) and is a retired word for this view in the editor's texts (`test/app-words.test.ts`). Ids, files, classes and settings keep their old names (`#render-button`, `render-mode.ts`, `.render-*`, `?render`), and "render" stays a search word in Ctrl/Cmd+K. Where the sections below say Live for the old Render, they mean this view.
 
+**Update (#823): Render makes a picture.** A button after Live in the view switch, and "Render a picture" in Ctrl/Cmd+K. It is not a view: it opens a panel beside the drawing (a sheet on a phone) with View, Light, Size and one **Render** button, then the picture and **Save the picture**. The drawing stays in use meanwhile, and closing the panel does not stop the picture. Where the renderer is not set up, the panel has only the button that says how much is downloaded; where it cannot run (another computer, the published site, Home Assistant), it says so. See [photos.md](photos.md).
+
 **Update (tasks #170, #171, #172, #174, 2026-12-22): the view controls changed.** The sections below describe the audit as it was; the current controls are:
 
 - **Top centre:** `3D · Plan` and Live. There is no Outside view. 3D shows its surroundings (the garden, site, terrain, and the floors below as context) by default; **Show ▸ Garden and floors below** (`#site`, C) turns them off to see the floor alone. The whole house with every floor (roofs, upper floors) is **Whole plot** (the site level) at the bottom of the floor switcher, or key **1**. An old `?view=outside` link opens the Site level.
@@ -166,6 +168,7 @@ One name for each thing, in every visible text, tooltip, label, message, help sh
 | Units | Måttenheter | Metres, centimetres, feet | Enheter |
 | Devices | Enheter | Lamps, sensors and other Home Assistant devices, and their tool | |
 | Live (was Render, #828) | Live | The live-states view: the house as the dashboard shows it, with simulated or Home Assistant states (*Render* is kept for pictures, #823; *puts* is the material) | Render, Rendering, render mode |
+| Render | Rendera | A realistic picture of the house in its garden, made on the Mac (#823) | Realistic photo |
 
 Right as they are: **Site plan** / Situationsplan (the sheet), *checked on site* (a measurement), the keys `site.geo` and `site.datum`, *other sites* (websites), and *Find the place* or *find the walls* (looking for something, not the search box).
 

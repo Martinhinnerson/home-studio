@@ -1,0 +1,90 @@
+/// One photo of a house (home-studio, #823). Everything is read from HOME_STUDIO_PHOTO_SCENE:
+/// scene.glb (part names say what a surface is), dome.hdr and shot.bin.
+namespace bloodshot.home_studio_photo
+
+priv struct Photo {
+    parts: Vec<bloodshot.GlbInstance3D>
+    shot: Vec<f32>
+    sky: bloodshot.Map3D
+    panel: bloodshot.MeshId
+}
+
+priv fn floats(data: [u8]) -> Vec<f32> {
+    let r: Vec<f32> = []
+    for i in 0..(data.len/4) { r.push(std.f32.from_bits(std.bytes.load_u32_le(data, 4*i))) }
+    r
+}
+
+priv fn at(p: [f32], i: u64) -> bloodshot.V3 { bloodshot.v3(p[i], p[i+1], p[i+2]) }
+
+impl bloodshot.Painter for Photo {
+    fn draw(r: Photo, _sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        v.stack("photo", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v => () }
+        // shot.bin: eye, target, field of view, exposure, towards the sun, sunlight, sky strength
+        let s = r.shot.view_of()
+        let cam = bloodshot.Camera3D { eye: at(s, 0), target: at(s, 3), fov_y_deg: s[6], focus_distance: 12.0 }
+        let dome = bloodshot.Environment3D { image: r.sky, linear_filter: true, strength: s[14] }
+        stage.scene3d.begin(cam, bloodshot.Trace3D {
+            spp: 64u32, bounces: 5u32, denoise_passes: 2u32, coverage_filter: 0.5
+            exposure: s[7], hdri: dome, firefly_limit: 8.0
+        })
+        for i in 0..r.parts.len() {
+            stage.scene3d.instance(r.parts[i].part.mesh, r.parts[i].world, r.parts[i].part.material)
+        }
+        stage.scene3d.directional(r.panel, at(s, 8).mul(-1.0), 0.35, at(s, 11))
+        stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+            agx_ocio: true, log_contrast: 1.18, vignette: 0.06, star_intensity: 0.0
+        })
+    }
+}
+
+priv fn load(dir: str, name: str) -> Vec<u8> needs { std.sys.Fs } fails { bloodshot.Error } {
+    try { std.sys.Fs.read("$dir/$name")? } catch {
+        std.sys.IoError { .. } => fail bloodshot.err(bloodshot.ErrorKind.Io, "cannot read $name")
+    }
+}
+
+priv fn photo(dir: str) -> bloodshot.Scene<Photo> needs { std.sys.Fs } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let parts = g.glb_scene(load(dir, "scene.glb")?.view_of())?
+    for i in 0..parts.len() {
+        let n = parts[i].name.clone()
+        if n == "leaf" { parts[i].part.material.diffuse_transmission = 0.35 }
+        if n == "water" { parts[i].part.material.base_ior = 1.33 }
+        if n == "glass" {
+            parts[i].part.material = bloodshot.Material3D {
+                albedo: bloodshot.v3(0.9, 0.93, 0.93), roughness: 0.0, ior: 1.5, transmission: 1.0, thin_thickness: 0.004
+            }
+        }
+    }
+    let sky = g.hdr(load(dir, "dome.hdr")?.view_of())?
+    let panel = g.add(bloodshot.Mesh3D.panel())
+    let shot = floats(load(dir, "shot.bin")?.view_of())
+    if shot.len() != 15 { fail bloodshot.err(bloodshot.ErrorKind.Io, "shot.bin has the wrong size") }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Photo")
+    seq.seek(bloodshot.ms(1000))
+    bloodshot.Scene<Photo> {
+        title: "Photo", duration_ns: bloodshot.ms(1000)
+        rig: Photo { parts: move parts, shot: move shot, sky, panel }
+        geometry: move g
+        spec: bloodshot.CanvasSpec { fps: bloodshot.Fps(24u32), scale: bloodshot.BackingScale.OneX, ..bloodshot.CanvasSpec.hd1080p60() }
+        tl: seq.compile_timeline()?, audio: []
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        let params = try { bloodshot.FilmParams.parse(std.os.args())? } catch { u => return cli.report(u) }
+        try {
+            params.apply_cli_overrides()?
+            let dir = std.sys.Env.var("HOME_STUDIO_PHOTO_SCENE") ?? "."
+            match params.finish()? {
+                .Some(opts) => bloodshot.run_scene_cli(photo(dir)?, opts)
+                .None => 0u8
+            }
+        } catch {
+            e => { std.sys.Stdio.eprintln("photo: ${e.detail}"); 1u8 }
+        }
+    }
+}

@@ -37,6 +37,7 @@ import { handleWishes } from './wishes-api.ts';
 import { handleAutomations } from './automations-api.ts';
 import { handleMeasure } from './measure-api.ts';
 import { pdfjsFiles } from './pdfjs-server.ts';
+import { createPhotoApi, type PhotoApiOptions } from './photo-api.ts';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
 // ha-home-studio, or ha-house3d where the folder still has the old name
@@ -133,7 +134,7 @@ function liveTimings(): { live?: { heartbeatMs: number; reconnectMs: number[] };
 }
 
 /** options.agent: the editor chat (docs/agent-chat.md), development only; `{fake: true}` offers scripted answers for tests. */
-export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string, hmr = dev, options: { agent?: AgentApiOptions; /** folders named at start: only their houses are written (#804) */ writable?: string[]; saveToken?: string } = {}) {
+export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string, hmr = dev, options: { agent?: AgentApiOptions; /** folders named at start: only their houses are written (#804) */ writable?: string[]; saveToken?: string; /** tests: a renderer of their own */ photo?: PhotoApiOptions } = {}) {
   let worker: Promise<string> | null = null;
   const listen = process.env.HOME_STUDIO_HOST ?? '127.0.0.1';
   let pdfjs: Map<string, string> | null = null;           // looked up when first asked for: the app starts without the package
@@ -154,6 +155,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
     houses: () => writableHouses(houses(), options.writable!, [EXAMPLES, BUNDLED_EXAMPLES]),
     allows: (name, file) => !!versioned(name)?.allows(file), token: options.saveToken }) : null;
   const houseHa = saves ? createHouseHa(saves) : null;      // those houses and Home Assistant's draft and published house (#812)
+  const photos = library ? createPhotoApi(options.photo) : null;      // pictures by the renderer on this Mac (#823): this computer only
   const houseDirOf = (req: Request) => {
     const name = new URL(req.url).searchParams.get('house');
     return name ? houses().get(name) : undefined;
@@ -182,7 +184,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       // Features of this server, so the page can ask without provoking a failed request.
       '/api/project-files': (req: Request) => handleProjectFiles(req, houseDirOf(req)),   // names of palettes/, models/ ... for .hstudio export (#304)
       '/api/share-runtime': async () => new Response(await (await import('../share/bundle.ts')).shareRuntime(), { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),   // the shared page's code (#631)
-      '/api/features': () => Response.json({ tasks: dev, ha: dev, lantmateriet: dev, agent: !!agent?.enabled, library, versions: library, alternatives: library, records: library, automations: library, wishes: library, ...(saves ? { saves: saves.names() } : {}) }),
+      '/api/features': async () => Response.json({ pictures: !!photos && await photos.offered(), tasks: dev, ha: dev, lantmateriet: dev, agent: !!agent?.enabled, library, versions: library, alternatives: library, records: library, automations: library, wishes: library, ...(saves ? { saves: saves.names() } : {}) }),
       // The task list is a development tool: no routes in a production run.
       '/api/tasks': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       '/api/tasks/*': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
@@ -209,6 +211,8 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       '/api/records': (req: Request, srv: any) => library ? handleRecords(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),
       '/api/wishes': (req: Request, srv: any) => library ? handleWishes(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),   // the register's wishes (#396)
       '/api/automations': (req: Request, srv: any) => library ? handleAutomations(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),   // drafts only (#286)
+      '/api/photo': (req: Request, srv: any) => photos ? photos.handle(req, srv) : new Response('not found', { status: 404 }),
+      '/api/photo/*': (req: Request, srv: any) => photos ? photos.handle(req, srv) : new Response('not found', { status: 404 }),
       '/api/versions': (req: Request, srv: any) => library ? handleVersions(req, srv, versioned) : new Response('not found', { status: 404 }),
       '/api/versions/*': (req: Request, srv: any) => library ? handleVersions(req, srv, versioned) : new Response('not found', { status: 404 }),
       '/api/house-save': (req: Request, srv: any) => saves ? saves.handle(req, srv) : new Response('not found', { status: 404 }),
@@ -237,9 +241,9 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       },
     }, listen),
   });
-  if (agent || ha) {   // stopping the server stops the chat's agents, removes their folders, and lets go of Home Assistant
+  if (agent || ha || photos) {   // stopping the server stops the chat's agents and a picture, removes their folders, and lets go of Home Assistant
     const stop = server.stop.bind(server);
-    server.stop = async (force?: boolean) => { ha?.close(); await agent?.close(); return stop(force); };
+    server.stop = async (force?: boolean) => { ha?.close(); await Promise.all([agent?.close(), photos?.close()]); return stop(force); };
   }
   return server;
 }

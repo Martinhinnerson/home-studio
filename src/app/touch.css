@@ -40,6 +40,8 @@
    floor. At its foot: one row of the tool's options, Fit, and Show and Studies above it. */
 @media (max-width: 520px) and (pointer: coarse) {
   #viewport #views { left: 8px; top: 8px; }
+  /* Render works only on the Mac itself, so the floor's name has its room; the search finds it */
+  #viewport #picture-button { display: none; }
   #viewport #views .views-rule { margin-inline: 1px; }
   #viewport #floor-chip:not([hidden]) { left: auto !important; right: 8px; top: 8px; bottom: auto !important; max-width: calc(100% - 164px); translate: none !important; margin: 0 !important; }
   #viewport #floor-chip :is(#floor-up, #floor-down) { display: none; }

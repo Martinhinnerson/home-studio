@@ -100,6 +100,7 @@ async function main() {
   if (cmd === 'edit') return (await import('./edit.ts')).runEdit(rest);
   if (cmd === 'marks') { process.exitCode = await (await import('./mark-refs.ts')).runMarks(rest); return; }
   if (cmd === 'preview') return (await import('./preview.ts')).runPreview(rest);
+  if (cmd === 'photo') { process.exitCode = await (await import('./photo.ts')).runPhoto(rest); return; }
   if (cmd === 'palette') { process.exitCode = await (await import('./palette.ts')).runPalette(rest); return; }
   if (cmd === 'new') { process.exitCode = await (await import('./new.ts')).runNew(rest); return; }
   if (cmd === 'import') { process.exitCode = await (await import('./import.ts')).runImport(rest); return; }
