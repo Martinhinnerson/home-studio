@@ -320,6 +320,37 @@ try {
     await says(page, /^Changes not saved yet/);
   }, { pickers: false });
 
+  await part('the start page does not flash by', async (page) => {
+    // every frame: is the start page seen while no house is open yet
+    await page.addInitScript(() => {
+      const w = window as any; w.startFrames = 0; w.startAt = [];
+      const look = () => {
+        const e = document.getElementById('empty');
+        if (e?.checkVisibility({ visibilityProperty: true })) { w.startFrames++; w.startAt.push(Math.round(performance.now())); }
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    const frames = () => page.evaluate(() => (window as any).startFrames as number);
+    await openFolder(page);
+    await page.waitForFunction(() => /"recent"/.test(sessionStorage.getItem('home-studio:tab') ?? ''));
+    await reload(page);
+    assert.equal(await frames(), 0, 'a folder opened again');
+    await page.goto(new URL('?example=cabin', server.url).href);
+    await ready(page);
+    assert.equal(await frames(), 0, 'an address with a house');
+    // the house is long in coming: nobody waits in front of nothing
+    await page.route('**/examples/cabin/house.yaml', async (r) => { await new Promise((f) => setTimeout(f, 3500)); await r.continue(); });
+    await page.goto(new URL('?example=cabin', server.url).href + '&view=plan');
+    await started(page);
+    assert.equal(await page.evaluate(() => !!(window as any).studio.ed.doc), false);
+    await ready(page);
+    // no house to come: at once
+    await page.goto(String(server.url));
+    await started(page);
+    assert.ok((await page.evaluate(() => (window as any).startAt[0] as number)) < 3000);
+  });
+
   await part('a house that fails to open', async (page) => {
     await openFolder(page);
     await page.waitForFunction(() => /"recent"/.test(sessionStorage.getItem('home-studio:tab') ?? ''));

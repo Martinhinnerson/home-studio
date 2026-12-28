@@ -2124,7 +2124,12 @@ const tab = mountTabHouse(ed, {
     void browserDrafts.show();
   },
 });
+// a house is on its way: no start page flashing by before it (#826), but never an empty page for long
+if (tab.coming || startExample) document.body.classList.add('house-coming');
+const noneYet = () => document.body.classList.remove('house-coming');
+setTimeout(noneYet, 2000);
 const firstHouse = tab.start().then((came) => { if (!came) return startFresh(); });
+firstHouse.then(noneYet, noneYet);
 function startFresh(): Promise<void> | void {
 if (startExample) {
   return files.openExample(startExample).then((r) => {

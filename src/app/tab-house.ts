@@ -177,6 +177,8 @@ export function mountTabHouse(ed: Editor, host: TabHost) {
 
   return {
     start,
+    /** A house is about to come back: `start` will try to open one. */
+    coming: !!back && (back.tries ?? 0) < TRIES && !!(back.draft || back.recent || back.kept),
     /** The house is in Open recent under this id. */
     recent(source: Source, id: string | null): void { if (ed.source === source) { note.recent = id ?? undefined; write(); } },
     /** The start page: nothing is thrown away, an unsaved house stays under Unsaved drafts. */
