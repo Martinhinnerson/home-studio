@@ -210,7 +210,7 @@ try {
   assert.ok(!kept.includes(LM_SECRET), 'the password is neither in the page nor in storage');
   for (const path of ['/', '/api/map/lm/status', '/api/features']) assert.ok(!(await (await fetch(origin + path)).text()).includes(LM_SECRET), path);
   await shot(page, 'render-orthophoto');
-  await page.reload();
+  await page.goto(page.url());      // a new visit: a reload keeps the edits (#821)
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['site', 'geo'], { lat: 59.32507, lon: 18.07078 })));
   await settle(page);
@@ -257,7 +257,7 @@ try {
   await rendered(page);
 
   // remembered in this browser; off again asks for nothing more
-  await page.reload();
+  await page.goto(page.url());      // a new visit: a reload keeps the edits (#821)
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
   assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.site.geo), undefined, 'the reloaded example has no position');
   away.length = 0;

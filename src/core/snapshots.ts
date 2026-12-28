@@ -5,7 +5,7 @@
 import { parse } from 'yaml';
 import { diffElements, type Change } from './alternatives.ts';
 
-export const SNAPSHOT_REASONS = ['manual', 'before-import', 'before-agent', 'before-publish', 'before-migrate', 'before-adopt', 'before-save', 'before-ha-pull'] as const;
+export const SNAPSHOT_REASONS = ['manual', 'before-import', 'before-agent', 'before-publish', 'before-migrate', 'before-adopt', 'before-save', 'before-ha-pull', 'replaced-ha-draft'] as const;
 export type SnapshotReason = (typeof SNAPSHOT_REASONS)[number];
 export const SNAPSHOT_FORMAT = 'home-studio-snapshots';
 
@@ -83,7 +83,7 @@ const delta = (a: Record<string, string>, b: Record<string, string>) => ({
 /** What `to` changes against `from`: house elements (the alternatives' element diff) and which alternatives/assets differ. */
 export function diffSnapshots(from: { text: string; manifest: SnapshotManifest }, to: { text: string; manifest: SnapshotManifest }): SnapshotDiff {
   const changes = from.text === to.text ? [] : diffElements(parse(from.text), parse(to.text));
-  const n = (op: Change['op']) => changes.filter((c) => c.op === op).length;
+  const n = (op: Change['op']) => changes.filter((c) => c.op === op && !c.ids).length;   // a thing that only got an id did not change (#808)
   return { changes, added: n('add'), changed: n('change'), removed: n('remove'), alts: delta(from.manifest.alts, to.manifest.alts), assets: delta(from.manifest.assets, to.manifest.assets) };
 }
 export function diffSummary(d: SnapshotDiff): string {

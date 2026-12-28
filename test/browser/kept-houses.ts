@@ -129,7 +129,7 @@ try {
   await closeTold(page);
   assert.match(await page.locator('#toast').innerText(), /Saved Stugan in this browser/);
   assert.deepEqual(downloads, []);
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await page.locator('#start-kept [data-kept]').waitFor();
   assert.deepEqual(await keptNames(page), ['Stugan']);
   await page.waitForSelector('#start-kept [data-kept] img');
@@ -147,7 +147,7 @@ try {
   await rename(page, 'Stugan vid sjön');
   await save(page);
   assert.equal(await page.locator('.kept-dialog').count(), 0, 'said once');
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await page.locator('#start-kept [data-kept]').waitFor();
   assert.deepEqual(await keptNames(page), ['Stugan vid sjön']);
 
@@ -156,7 +156,7 @@ try {
   await ready(page);
   await rename(page, 'Stugan 2');
   await page.evaluate(() => (window as any).studio.ed.drafts.flush());
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await page.locator('#restore [data-draft] >> nth=1').waitFor();
   await page.waitForFunction(() => document.querySelector('#restore')!.textContent!.includes('since you saved'));
   await shot(page, 'start-draft-390-en');
@@ -165,7 +165,7 @@ try {
   await page.locator('#draft-offer').getByRole('button', { name: 'Restore' }).click();
   await page.waitForFunction(() => (window as any).studio.ed.raw.house === 'Stugan 2' && (window as any).studio.ed.dirty);
   await save(page);
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await page.locator('#start-kept [data-kept]').waitFor();
   assert.deepEqual(await keptNames(page), ['Stugan 2']);
 
@@ -180,7 +180,7 @@ try {
   assert.equal(files.get('references/my-plan.png')!.length, picture().length);
   assert.match(new TextDecoder().decode(files.get('house.yaml')!), /house: Stugan 2/);
   // and Open file… takes it back, as another house once saved
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await page.locator('#start-open').waitFor();
   const back = await chooser(page, '#start-open');
   await back.setFiles(copy);
@@ -189,7 +189,7 @@ try {
   await imageShown(page);
   await menu(page, '#menu-save');      // nothing unsaved, so the toolbar's button may be off
   await page.waitForFunction(() => !!(window as any).studio.ed.source.kept);
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await page.locator('#start-kept [data-kept] >> nth=1').waitFor();
   assert.deepEqual(await keptNames(page), ['Stugan 2', 'Stugan 2'], 'two houses of one name stay two');
 
@@ -220,7 +220,7 @@ try {
   await save(page);
   assert.equal(await page.locator('.kept-dialog').count(), 0);
   await other.close();
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await page.locator('#start-kept [data-kept] >> nth=1').waitFor();
   assert.deepEqual(await keptNames(page), ['From this tab', 'Stugan 2']);
 
@@ -235,7 +235,7 @@ try {
   await page.keyboard.press('Escape');
 
   // remove: asks, naming it; no copy was downloaded of this save
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await page.locator('#start-kept [data-kept]').first().waitFor();
   ask.answer = false;
   await page.click('#start-kept [data-kept] >> nth=0 >> .card-remove');
@@ -307,7 +307,7 @@ try {
     await shot(page, `saved-${tag}`);
     await rename(page, 'Sommarstugan vid den långa sjön');
     await page.evaluate(() => (window as any).studio.ed.drafts.flush());
-    await page.reload();
+    await page.goto(page.url().split('?')[0]!);
     await page.locator('#start-kept [data-kept]').waitFor();
     await page.locator('#restore [data-draft]').waitFor();
     assert(await noSideways(page), `the start page with a house fits ${width} px`);

@@ -5,19 +5,31 @@
 
 import { refuseShownText } from './shown-mark.ts';
 import { inHomeAssistant } from './hosted.ts';
+import { baseHash } from './draft-match.ts';
 import { parse as parseYaml } from 'yaml';
 import type { ReadFile } from '../io/contracts.ts';
 import { ARCHIVE_EXT, packArchive, memoryReader, unpackArchive } from '../io/archive.ts';
 import { PROJECT_DIRS, cleanPath, dependencyPaths, isPrivateName, safeRelativePath } from '../io/project-deps.ts';
 import { tx } from './idb.ts';
-import { heldFiles, type HeldFiles } from './house-files.ts';
+import { heldFiles, writeHeld, type HeldFiles } from './house-files.ts';
 import { readProjectManifest, type ProjectInfo } from './project-manifest.ts';
 import { t } from './i18n.ts';
+import { serverHandle, serverHandleFor } from './server-house.ts';
+
+/** The place a house lives in (docs/saving-and-sync.md): what the words beside its name are made of. */
+export interface Home { file: string; folder?: string; kind: 'folder' | 'file' | 'browser' | 'server' | 'ha' }
+/** Where that is, as the browser can find it again: a folder with the house file in it, or the file itself. */
+export interface HomeAt { kind: 'folder' | 'file'; handle: FileSystemDirectoryHandle | FileSystemFileHandle; file: string }
+/** Why a house is not connected to its home. `again`: the browser refused more than once, so it is picked instead.
+ *  `server`: the local server does not have its folder now; `served` finds it there again. */
+export interface Lost { why: 'refused' | 'gone' | 'unsure' | 'server'; at?: HomeAt; again?: boolean; served?: { house: string; place: string } }
 
 export interface Source {
   name: string;                         // the file's name ("house.yaml")
   label: string;                        // what the title bar shows
   handle?: FileSystemFileHandle | null; // to save back to
+  home?: Home;                          // where the house lives, also while it is not connected to it (no handle)
+  lost?: Lost;                          // it lives in a file or folder that cannot be written now
   dir?: FileSystemDirectoryHandle;      // the house's folder, where it was opened as one
   readFile: ReadFile;                   // files relative to the house file
   list?: () => Promise<string[]>;       // every file of the project folder, relative paths (for project archives)
@@ -45,6 +57,20 @@ const OPEN_TYPES = [{ description: t('House file, room scan or Live Home 3D proj
 // Compare actual YAML, so same-size changes and timestamp quirks are handled.
 const baselines = new WeakMap<FileSystemFileHandle, string>();
 
+// Where a draft's own starting text is not known, its fingerprint is: a file that does not match it has changed.
+const startedAt = new WeakMap<FileSystemFileHandle, string>();
+
+/** A draft goes back over its file: a save compares with the text the draft started from, never with what the file
+ *  holds by now. False: the file has changed since. */
+export function startedFrom(handle: FileSystemFileHandle, base: string | undefined, baseText?: string): boolean {
+  const now = baselines.get(handle);
+  if (now !== undefined && base !== undefined && baseHash(now) === base) return true;
+  baselines.delete(handle);
+  if (base !== undefined && baseText !== undefined && baseHash(baseText) === base) baselines.set(handle, baseText);
+  else startedAt.set(handle, base ?? '');
+  return false;
+}
+
 export async function readHouse(handle: FileSystemFileHandle, accept?: (text: string) => boolean): Promise<string> {
   const text = await (await handle.getFile()).text();
   if (!accept || accept(text)) baselines.set(handle, text);
@@ -54,10 +80,31 @@ export async function readHouse(handle: FileSystemFileHandle, accept?: (text: st
 /** The file's text as it was last read or written here: what a save is about to replace. */
 export const lastText = (handle: FileSystemFileHandle): string | undefined => baselines.get(handle);
 
+/** Save compares the file with this text: a draft started from it (#804). */
+export const expectText = (handle: FileSystemFileHandle, text: string): void => { baselines.set(handle, text); };
+
 export class DiskConflict extends Error {
   constructor(readonly diskText: string) {
     super(t('This house changed on disk since you opened or saved it.'));
   }
+}
+
+const real = (x: unknown): boolean => typeof w.FileSystemHandle === 'function' && x instanceof w.FileSystemHandle;
+/** Where the browser finds this house's home again; undefined without one, or where it is no file of this computer. */
+export function homeAt(source: Source): HomeAt | undefined {
+  if (source.lost) return source.lost.at;
+  const { handle } = source, dir = source.project?.root ?? source.dir;
+  if (!handle || !real(handle)) return undefined;
+  return source.home?.kind === 'folder' && dir ? { kind: 'folder', handle: dir, file: source.name } : { kind: 'file', handle, file: source.name };
+}
+/** The picker opens where the house is, and else where a house was picked last. */
+export function startAt(source: Source): { id: string; startIn?: FileSystemHandle } {
+  const at = source.lost?.at?.handle ?? source.dir ?? source.handle;
+  return { id: 'house', ...(real(at) ? { startIn: at as FileSystemHandle } : {}) };
+}
+/** The browser did not let the editor write the house's file. */
+export class NotAllowed extends Error {
+  constructor() { super(t('The browser did not allow saving to the house’s file. Press Save again and allow it, or save the house somewhere else.')); }
 }
 
 /** Pick a house file. Returns its text and where it came from, or null when cancelled; another program's file comes back
@@ -69,7 +116,7 @@ export async function openFile(go: () => Promise<boolean> = async () => true): P
       if (FOREIGN_FILE.test(handle.name)) return { foreign: await handle.getFile() };
       if (!await go()) return null;
       if (handle.name.toLowerCase().endsWith(ARCHIVE_EXT)) return await archiveSource(new Uint8Array(await (await handle.getFile()).arrayBuffer()), handle.name);
-      return { text: await readHouse(handle), source: { name: handle.name, label: handle.name, handle, readFile: noFiles } };
+      return { text: await readHouse(handle), source: { name: handle.name, label: handle.name, handle, home: { file: handle.name, kind: 'file' }, readFile: noFiles } };
     } catch (e) {
       if ((e as Error).name === 'AbortError') return null;
       throw e;
@@ -85,7 +132,7 @@ export async function openFile(go: () => Promise<boolean> = async () => true): P
       if (FOREIGN_FILE.test(f.name)) return resolve({ foreign: f });
       if (!await go()) return resolve(null);
       if (f.name.toLowerCase().endsWith(ARCHIVE_EXT)) return archiveSource(new Uint8Array(await f.arrayBuffer()), f.name).then(resolve, reject);
-      resolve({ text: await f.text(), source: { name: f.name, label: f.name, handle: null, readFile: noFiles } });
+      resolve({ text: await f.text(), source: { name: f.name, label: f.name, handle: null, home: { file: f.name, kind: 'browser' }, readFile: noFiles } });
     };
     input.click();
   });
@@ -142,13 +189,16 @@ export async function projectList(dir: FileSystemDirectoryHandle, root: string, 
   return out;
 }
 
+/** A folder's name as it is said: a project folder's without its ending. */
+export const folderWords = (name: string): string => name.replace(/\.hstudio$/i, '') || name;
+
 /** Open a folder already picked. `prefer` names the house file of a plain folder (Open recent). */
 export async function openDirectory(dir: FileSystemDirectoryHandle, prefer?: string): Promise<{ text: string; source: Source }> {
   const project = await projectIn(dir);
   if (project) {
     const f = await projectFiles(dir, project);
     const handle = await f.dir.getFileHandle(f.file);
-    return { text: await readHouse(handle), source: { name: handle.name, label: project.name, handle, dir: f.dir, readFile: f.readFile, writeFile: f.writeFile, list: f.list, project: { ...project, root: dir } } };
+    return { text: await readHouse(handle), source: { name: handle.name, label: project.name, handle, home: { file: handle.name, folder: folderWords(dir.name), kind: 'folder' }, dir: f.dir, readFile: f.readFile, writeFile: f.writeFile, list: f.list, project: { ...project, root: dir } } };
   }
   let handle: FileSystemFileHandle | null = null;
   if (prefer) handle = await dir.getFileHandle(prefer);
@@ -158,12 +208,12 @@ export async function openDirectory(dir: FileSystemDirectoryHandle, prefer?: str
     for await (const [name, h] of (dir as any).entries()) if (h.kind === 'file' && /\.ya?ml$/i.test(name)) { handle = h; break; }
   }
   if (!handle) throw new Error(`no .yaml house file in ${dir.name}`);
-  return { text: await readHouse(handle), source: { name: handle.name, label: `${dir.name}/${handle.name}`, handle, dir, readFile: dirReader(dir), writeFile: dirWriter(dir), list: () => dirList(dir) } };
+  return { text: await readHouse(handle), source: { name: handle.name, label: `${dir.name}/${handle.name}`, handle, home: { file: handle.name, folder: folderWords(dir.name), kind: 'folder' }, dir, readFile: dirReader(dir), writeFile: dirWriter(dir), list: () => dirList(dir) } };
 }
 
 export const openRecentFolder = openDirectory;
 export async function openRecentFile(handle: FileSystemFileHandle): Promise<{ text: string; source: Source }> {
-  return { text: await readHouse(handle), source: { name: handle.name, label: handle.name, handle, readFile: noFiles } };
+  return { text: await readHouse(handle), source: { name: handle.name, label: handle.name, handle, home: { file: handle.name, kind: 'file' }, readFile: noFiles } };
 }
 
 export function dirReader(dir: FileSystemDirectoryHandle): ReadFile {
@@ -227,11 +277,20 @@ export async function listExamples(): Promise<string[]> {
 
 export async function openExample(name: string): Promise<{ text: string; source: Source }> {
   const base = new URL(`examples/${encodeURIComponent(name)}/`, location.href).href;
-  const r = await fetch(new URL('house.yaml', base));
+  const [r, mine] = await Promise.all([fetch(new URL('house.yaml', base)), serverHandleFor(name, location.href)]);
   if (!r.ok) throw new Error(`example ${name}: ${r.status}`);
   const text = await r.text(), named = new Set(dependencyPaths(parseYaml(text)));
-  return { text, source: { name: 'house.yaml', label: `example: ${name}`, handle: null, readFile: urlReader(base), example: name, absent: (p) => !named.has(p),
-    list: async () => { const l = await fetch(`api/project-files?house=${encodeURIComponent(name)}`); return l.ok ? await l.json() : []; } } };
+  const source: Source = { name: 'house.yaml', label: `example: ${name}`, handle: null, readFile: urlReader(base), example: name, absent: (p) => !named.has(p),
+    list: async () => { const l = await fetch(`api/project-files?house=${encodeURIComponent(name)}`); return l.ok ? await l.json() : []; } };
+  if (mine) {      // a folder the local server was started with: Save writes there (#804)
+    source.handle = mine as unknown as FileSystemFileHandle;
+    source.label = mine.file;
+    source.home = { file: mine.name, folder: folderWords(mine.folder), kind: 'server' };
+    source.writeFile = (path, bytes) => mine.writeFile(path, bytes);      // pictures and models (#805)
+    mine.before = () => writeHeld(source);
+    expectText(source.handle, text);
+  }
+  return { text, source };
 }
 
 export type SaveResult =
@@ -241,7 +300,7 @@ export type SaveResult =
   | { kind: 'downloaded' };
 
 interface SaveIO {
-  pick?: (options: { suggestedName: string; types: typeof YAML_TYPES }) => Promise<FileSystemFileHandle>;
+  pick?: (options: { suggestedName: string; types: typeof YAML_TYPES; id?: string; startIn?: FileSystemHandle }) => Promise<FileSystemFileHandle>;
   download: typeof download;
   overwriteVersion?: string; // explicit approval for one observed disk version only
 }
@@ -257,7 +316,7 @@ export async function save(source: Source, text: string, as = false,
       return { kind: 'downloaded' };
     }
     try {
-      handle = await io.pick({ suggestedName: source.name, types: YAML_TYPES });
+      handle = await io.pick({ suggestedName: source.name, types: YAML_TYPES, ...startAt(source) });
     } catch (e) {
       if ((e as Error).name === 'AbortError') return { kind: 'cancelled' };
       throw e;
@@ -265,7 +324,7 @@ export async function save(source: Source, text: string, as = false,
   } else {
     const h: any = handle;
     if (h.requestPermission && (await h.queryPermission?.({ mode: 'readwrite' })) !== 'granted') {
-      if ((await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('no permission to write the file');
+      if ((await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new NotAllowed();
     }
   }
   // Save As can yield a distinct handle for the same file. A different destination
@@ -274,10 +333,11 @@ export async function save(source: Source, text: string, as = false,
   const original = source.handle;
   const sameFile = original && (original === handle || await original.isSameEntry(handle));
   if (sameFile) {
-    const expected = io.overwriteVersion ?? baselines.get(original);
-    if (expected !== undefined) {
+    const expected = io.overwriteVersion ?? baselines.get(original), started = startedAt.get(original);
+    if (expected !== undefined || started !== undefined) {
       const current = await (await handle.getFile()).text();
-      if (current !== expected) throw new DiskConflict(current);
+      if (expected !== undefined ? current !== expected : baseHash(current) !== started) throw new DiskConflict(current);
+      serverHandle(source)?.expects(current);      // the local server compares once more, under the lock
     }
   }
   const out = await handle.createWritable();
@@ -376,6 +436,11 @@ export interface Autosave {
   projectId?: string; house?: string;   // the project and its house file (#398)
   files?: HeldFiles;      // pictures and models that are in no folder yet (#709)
   kept?: string;          // the house kept in this browser that it belongs to (#714)
+  home?: Home | null;     // where the house lives, null for one that lives nowhere yet; absent in drafts made before it was kept (#818)
+  at?: HomeAt;            // and how to find that again
+  served?: { house: string; place: string };   // the house of the local server that it belongs to (#804, server-house.ts)
+  tab?: 'opened' | 'unsaved';      // no draft: a house that lives nowhere yet, for its tab to open again (#821, tab-house.ts)
+  project?: string;       // of those: project.yaml
 }
 
 /** The draft's text was kept, but its pictures and models did not fit. */
@@ -383,9 +448,10 @@ export class FilesNotKept extends Error {
   constructor() { super(t('The draft is kept in this browser, but not its pictures and models. Export a project archive to keep them.')); }
 }
 
-export const autosave = {
+export const autosave: { write(a: Autosave): Promise<void>; clear(id: string): Promise<void>; list(all?: boolean): Promise<Autosave[]> } = {
   // the file's text is extra, and then the files: a full browser keeps the draft without them
   write: (a: Autosave) => tx<void>('autosave', 'readwrite', s => s.put(a, a.id)).catch(async (error) => {
+    if (a.at && (error as Error).name === 'DataCloneError') { const { at: _, ...plain } = a; return autosave.write(plain); }   // the text matters most
     if (!a.baseText && !a.files) throw error;
     const { baseText: _, ...rest } = a;
     try { return await tx<void>('autosave', 'readwrite', s => s.put(rest, rest.id)); } catch (e) {
@@ -396,10 +462,11 @@ export const autosave = {
     }
   }),
   clear: (id: string) => tx<void>('autosave', 'readwrite', s => s.delete(id)),
-  async list() {
+  /** The drafts; `all`: and the houses kept for a tab (#821). */
+  async list(all = false) {
     const drafts = await tx<Autosave[]>('autosave', 'readonly', s => s.getAll());
     // Older versions used a single "working" key without an id.
-    return drafts.map(a => ({ ...a, id: a.id || 'working' })).sort((a,b) => b.time - a.time);
+    return drafts.filter(a => all || !a.tab).map(a => ({ ...a, id: a.id || 'working' })).sort((a,b) => b.time - a.time);
   },
 };
 
@@ -407,16 +474,6 @@ export const autosave = {
 export async function folderReader(dir: FileSystemDirectoryHandle): Promise<ReadFile> {
   const project = await projectIn(dir);
   return project ? (await projectFiles(dir, project)).readFile : dirReader(dir);
-}
-
-/** A folder for a restored draft's models. */
-export async function relinkFolder(): Promise<ReadFile | null> {
-  try {
-    return await folderReader(await w.showDirectoryPicker({ mode: 'read' }));
-  } catch (e) {
-    if ((e as Error).name === 'AbortError') return null;
-    throw e;
-  }
 }
 
 // One identity per opening, independent of file name. Serialize commits so a slow
@@ -465,8 +522,10 @@ export class DraftQueue {
       return;
     }
     this.cleared = false;
-    this.pending = { id: this.id, text, name: source?.name ?? 'house.yaml', label: source?.label ?? '', time: Date.now(),
-      ...(base ? { base } : {}), ...(baseText ? { baseText } : {}), ...(source?.kept ? { kept: source.kept.id } : {}), ...(source?.project ? { projectId: source.project.id, house: source.project.house } : {}) };
+    const at = source ? homeAt(source) : undefined, mine = serverHandle(source);
+    const served = mine?.place ? { house: source!.example!, place: mine.place } : source?.lost?.served;
+    this.pending = { id: this.id, home: source?.home ?? null, ...(at ? { at } : {}), text, name: source?.name ?? 'house.yaml', label: source?.label ?? '', time: Date.now(),
+      ...(base ? { base } : {}), ...(baseText ? { baseText } : {}), ...(source?.kept ? { kept: source.kept.id } : {}), ...(served ? { served } : {}), ...(source?.project ? { projectId: source.project.id, house: source.project.house } : {}) };
     this.from = source;
     this.timer = setTimeout(() => void this.flush(), 600);
   }

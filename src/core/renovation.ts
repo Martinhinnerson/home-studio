@@ -76,7 +76,7 @@ const empty = (): PhaseMarks => ({ walls: [], openings: [], rooms: [], items: []
 /** The renovation from `existingText` (the house as it stands) to `proposedText` (the alternative taken onto it). */
 export function renovation(existingText: string, proposedText: string, opts: { dir?: string } = {}): Renovation {
   const existing = load(existingText, 'the existing house', opts.dir), proposed = load(proposedText, 'the proposed house', opts.dir);
-  const E = elements(parse(existingText)), P = elements(parse(proposedText));
+  const before = parse(existingText), E = elements(before), P = elements(parse(proposedText), before);
   const demolish = empty(), added = empty();
   const walls = { demolish: [] as WallQty[], new: [] as WallQty[] };
   const openings = { removed: [] as OpeningRow[], added: [] as OpeningRow[] };

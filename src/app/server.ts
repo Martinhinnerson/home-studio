@@ -1,11 +1,13 @@
 // The editor's development server: `bun --hot src/app/server.ts [house folder ...]`. Serves the app
 // (Bun bundles index.html and its TypeScript), the build worker (build-worker.ts, bundled on request:
-// Bun's HTML bundler doesn't bundle workers) and, in development, houses to open read-only: the
-// bundled examples, examples from ha-house3d, and any other house folders named on the command line or in
-// HOME_STUDIO_HOUSES (folders with a house.yaml, separated by the path delimiter, ":" on macOS).
+// Bun's HTML bundler doesn't bundle workers) and, in development, houses to open: the bundled examples and
+// examples from ha-home-studio, read-only, and any other house folders named on the command line or in
+// HOME_STUDIO_HOUSES (folders with a house.yaml, separated by the path delimiter, ":" on macOS), which Save
+// writes to (house-save-api.ts, #804).
 // GET /api/examples lists them; /examples/<name>/<file> serves a house file and its models;
 // /library/<file> the model library ("library:" paths). The app itself needs no server once bundled.
 
+import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join, normalize, relative, resolve, sep } from 'node:path';
@@ -28,6 +30,8 @@ import { handleHouses } from './houses-api.ts';
 import { handlePlaceGuide } from './place-guide-api.ts';
 import { handleAlternatives } from './alternatives-api.ts';
 import { handleVersions, type VersionsHouses } from './versions-api.ts';
+import { createHouseSave, writableHouses } from './house-save-api.ts';
+import { createHouseHa } from './house-ha-api.ts';
 import { handleRecords } from './records-api.ts';
 import { handleWishes } from './wishes-api.ts';
 import { handleAutomations } from './automations-api.ts';
@@ -129,7 +133,7 @@ function liveTimings(): { live?: { heartbeatMs: number; reconnectMs: number[] };
 }
 
 /** options.agent: the editor chat (docs/agent-chat.md), development only; `{fake: true}` offers scripted answers for tests. */
-export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string, hmr = dev, options: { agent?: AgentApiOptions } = {}) {
+export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string, hmr = dev, options: { agent?: AgentApiOptions; /** folders named at start: only their houses are written (#804) */ writable?: string[]; saveToken?: string } = {}) {
   let worker: Promise<string> | null = null;
   const listen = process.env.HOME_STUDIO_HOST ?? '127.0.0.1';
   let pdfjs: Map<string, string> | null = null;           // looked up when first asked for: the app starts without the package
@@ -145,6 +149,11 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
     const dir = houses().get(name);
     return dir ? { dir, allows: (file) => servedHouseFile(`${encodeURIComponent(name)}/${relative(dir, file).split(sep).map(encodeURIComponent).join('/')}`, houses()) !== null } : undefined;
   };
+  // Save writes the houses the server was started with (#804): development only, listening on this computer only
+  const saves = dev && isLoopbackHost(listen) && options.writable?.length ? createHouseSave({
+    houses: () => writableHouses(houses(), options.writable!, [EXAMPLES, BUNDLED_EXAMPLES]),
+    allows: (name, file) => !!versioned(name)?.allows(file), token: options.saveToken }) : null;
+  const houseHa = saves ? createHouseHa(saves) : null;      // those houses and Home Assistant's draft and published house (#812)
   const houseDirOf = (req: Request) => {
     const name = new URL(req.url).searchParams.get('house');
     return name ? houses().get(name) : undefined;
@@ -173,7 +182,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       // Features of this server, so the page can ask without provoking a failed request.
       '/api/project-files': (req: Request) => handleProjectFiles(req, houseDirOf(req)),   // names of palettes/, models/ ... for .hstudio export (#304)
       '/api/share-runtime': async () => new Response(await (await import('../share/bundle.ts')).shareRuntime(), { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),   // the shared page's code (#631)
-      '/api/features': () => Response.json({ tasks: dev, ha: dev, lantmateriet: dev, agent: !!agent?.enabled, library, versions: library, alternatives: library, records: library, automations: library, wishes: library }),
+      '/api/features': () => Response.json({ tasks: dev, ha: dev, lantmateriet: dev, agent: !!agent?.enabled, library, versions: library, alternatives: library, records: library, automations: library, wishes: library, ...(saves ? { saves: saves.names() } : {}) }),
       // The task list is a development tool: no routes in a production run.
       '/api/tasks': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       '/api/tasks/*': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
@@ -202,6 +211,9 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       '/api/automations': (req: Request, srv: any) => library ? handleAutomations(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),   // drafts only (#286)
       '/api/versions': (req: Request, srv: any) => library ? handleVersions(req, srv, versioned) : new Response('not found', { status: 404 }),
       '/api/versions/*': (req: Request, srv: any) => library ? handleVersions(req, srv, versioned) : new Response('not found', { status: 404 }),
+      '/api/house-save': (req: Request, srv: any) => saves ? saves.handle(req, srv) : new Response('not found', { status: 404 }),
+      '/api/house-save/*': (req: Request, srv: any) => saves ? saves.handle(req, srv) : new Response('not found', { status: 404 }),
+      '/api/house-ha/*': (req: Request, srv: any) => houseHa ? houseHa.handle(req, srv) : new Response('not found', { status: 404 }),
       // design alternatives of a served house (#388): made, taken onto the open house, deleted
       '/api/alternatives': (req: Request, srv: any) => library ? handleAlternatives(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),
       '/api/alternatives/*': (req: Request, srv: any) => library ? handleAlternatives(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),
@@ -216,7 +228,13 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
         return serveFile(pdfjs.get(new URL(req.url).pathname.slice('/pdfjs/'.length)) ?? null, req);
       },
       '/library/*': (req: Request) => serveFile(exampleFile(new URL(req.url).pathname.slice('/library/'.length), LIBRARY), req),
-      '/examples/*': (req: Request) => serveFile(servedHouseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req),
+      // sandbox: a page or drawing in a house folder, opened by its address, is not a page of this server and gets no token (#804)
+      '/examples/*': async (req: Request) => {
+        const r = await serveFile(servedHouseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req);
+        r.headers.set('content-security-policy', 'sandbox');
+        r.headers.set('x-content-type-options', 'nosniff');
+        return r;
+      },
     }, listen),
   });
   if (agent || ha) {   // stopping the server stops the chat's agents, removes their folders, and lets go of Home Assistant
@@ -228,14 +246,17 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
 
 if (import.meta.main) {
   const extra = [...(process.env.HOME_STUDIO_HOUSES ?? '').split(delimiter), ...process.argv.slice(2)].filter(Boolean);
-  // An example that ha-house3d also has is offered once, from there.
+  // An example that ha-home-studio also has is offered once, from there.
   const bundled = () => { const theirs = listExamples(EXAMPLES); return listExamples(BUNDLED_EXAMPLES).filter(n => !theirs.includes(n)).map(n => join(BUNDLED_EXAMPLES, n)); };
   const houses = () => houseFolders(EXAMPLES, [...bundled(), ...extra]);
   for (const e of extra) if (!hasHouse(resolve(e))) console.warn(`no house.yaml in ${e}: left out`);
   const dev = process.env.NODE_ENV !== 'production';
   const hmr = process.env.HOME_STUDIO_HMR === '1';
-  const server = serveEditor(houses, PORT, dev, undefined, hmr);
+  // one token for each start: `bun --hot` runs this file again when a source file changes, which is no new start
+  const saveToken: string = (globalThis as any).__homeStudioSaveToken ??= randomBytes(32).toString('base64url');
+  const server = serveEditor(houses, PORT, dev, undefined, hmr, { writable: extra, saveToken });
   if (dev && !hmr) console.log('reload the page yourself to see code changes (bun run dev:live reloads it for you)');
   console.log(`home-studio editor: ${server.url}`);
-  for (const [n, d] of houses()) console.log(`  ${server.url}?example=${encodeURIComponent(n)}   ${d}`);
+  const written = dev && isLoopbackHost(process.env.HOME_STUDIO_HOST ?? '127.0.0.1') ? writableHouses(houses(), extra, [EXAMPLES, BUNDLED_EXAMPLES]) : new Map();
+  for (const [n, d] of houses()) console.log(`  ${server.url}?example=${encodeURIComponent(n)}   ${d}${written.has(n) ? '   (Save writes here)' : ''}`);
 }

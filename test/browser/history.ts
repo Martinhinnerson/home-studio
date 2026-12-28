@@ -305,7 +305,7 @@ try {
   for (let i = 0; i < 5; i++) {
     await edit(many, `d.set(['house'], 'Draft ${i}')`);
     await many.evaluate(() => (window as any).studio.ed.drafts.flush());
-    await many.reload();
+    await many.goto(many.url());      // a new visit: a reload would go on with the draft (#821)
     await ready(many);
   }
   await many.click('#file-button');

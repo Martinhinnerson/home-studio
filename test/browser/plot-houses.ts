@@ -279,7 +279,7 @@ floors:
   // --- Swedish, at phone width
   await page.evaluate(() => localStorage.setItem('home-studio:language', 'sv'));
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.reload();
+  await page.goto(page.url());      // a new visit, without the edits so far (#821)
   await ready(page);
   await toSite(page);
   const wide = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.houses-list, .try-houses, dialog[open], #try-banner, #back-to-plot')]
@@ -319,7 +319,7 @@ floors:
   await page.waitForSelector('#try-banner');
   assert.deepEqual(await wide(), []);
   await shot(page, '15-phone-click-sv');
-  await page.mouse.click(250, 190);
+  await page.mouse.click(250, 190 + (await page.locator('#home-line').boundingBox())!.height);      // the line about where the house is (#802)
   await page.waitForSelector('dialog.try-dialog');
   assert.deepEqual(await wide(), []);
   await shot(page, '16-phone-what-sv');

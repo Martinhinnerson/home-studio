@@ -60,6 +60,12 @@ export async function keepHouse(source: Source, text: string, now = Date.now()):
 const bytesOf = async (files: HeldFiles | undefined) => new Map(await Promise.all(Object.entries(files ?? {})
   .map(async ([path, f]) => [path, new Uint8Array(await f.data.arrayBuffer())] as const)));
 
+/** Reads the files that were kept with a house. */
+export async function readerOf(files: HeldFiles | undefined): Promise<Required<Pick<Source, 'readFile' | 'list'>>> {
+  const all = await bytesOf(files);
+  return { readFile: memoryReader(all), list: async () => [...all.keys()] };
+}
+
 export async function sourceOf(house: KeptHouse): Promise<{ text: string; source: Source }> {
   const files = await bytesOf(house.files);
   const source: Source = { name: house.file, label: house.name, handle: null, readFile: memoryReader(files), list: async () => [...files.keys()],

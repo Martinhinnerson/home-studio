@@ -5,6 +5,7 @@ import { appendedLog, type Entry } from '../core/measure-session.ts';
 import type { Source } from './files.ts';
 import { inFolder } from './versions-store.ts';
 import { t } from './i18n.ts';
+import { servedName } from './server-house.ts';
 
 export interface MeasureStore {
   /** Said under the panel's title: where the log is. */
@@ -64,9 +65,9 @@ function browserStore(house: string): MeasureStore {
 /** `house`: the house's own name, so two files of the same name do not share a log kept in the browser. */
 export async function measureStoreFor(source: Source, house: string): Promise<MeasureStore> {
   if (await inFolder(source)) return folderStore(source);
-  if (source.example && !source.handle) {
-    const r = await fetch(`api/measure?house=${encodeURIComponent(source.example)}`, { cache: 'no-store' }).catch(() => null);
-    if (r?.ok) return serverStore(source.example);
+  if (servedName(source)) {
+    const r = await fetch(`api/measure?house=${encodeURIComponent(servedName(source))}`, { cache: 'no-store' }).catch(() => null);
+    if (r?.ok) return serverStore(servedName(source));
   }
   return browserStore(`${source.example ?? source.name}:${house}`);
 }

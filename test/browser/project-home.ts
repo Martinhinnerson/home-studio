@@ -63,7 +63,7 @@ const stored = (page: Page) => page.evaluate(() => new Promise<{ drafts: any[]; 
 const reload = async (page: Page) => {
   const leave = (d: { accept(): Promise<void> }) => void d.accept();       // beforeunload, when there are unsaved edits
   page.on('dialog', leave);
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   page.off('dialog', leave);
   await page.waitForSelector('#new-house');
 };

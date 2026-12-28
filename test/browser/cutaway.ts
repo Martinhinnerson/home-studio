@@ -58,9 +58,9 @@ try {
   assert.equal(await page.getAttribute('#auto-half-walls', 'aria-pressed'), 'false');
   assert.equal(await page.evaluate(() => (window as any).studio.vp.wholeWalls), true);
   await closeShow(page);
-  await page.reload();
+  await page.goto(page.url());      // a new visit: a reload keeps the walls as they were (#821)
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
-  assert.equal(await page.getAttribute('#auto-half-walls', 'aria-pressed'), 'false', 'preference survives reload');
+  assert.equal(await page.getAttribute('#auto-half-walls', 'aria-pressed'), 'false', 'the preference is kept');
   await pressInShow(page, '#whole');
   await orbit(0); await settle();
   assert.deepEqual(await lowered(), [], 'manual whole walls remains independent');

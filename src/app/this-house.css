@@ -13,5 +13,5 @@
 #panel .next-steps { margin-bottom: 12px; }
 #settings-menu button + button { margin-top: 4px; }
 /* File, with a recent list and drafts, fits a window 800 px high */
-@media (pointer: fine) and (max-height: 860px) { #file-menu button { min-height: 28px; padding-block: 3px; } }
+@media (pointer: fine) and (max-height: 860px) { #file-menu button { min-height: 26px; padding-block: 2px; } }
 #file-menu button[hidden] { display: none; }

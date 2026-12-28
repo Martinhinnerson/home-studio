@@ -45,7 +45,9 @@
   <link rel="stylesheet" href="./split.css">
   <link rel="stylesheet" href="./walk.css">
   <link rel="stylesheet" href="./landscape.css">
+  <link rel="stylesheet" href="./ha-part.css">
   <link rel="stylesheet" href="./touch.css">
+  <link rel="stylesheet" href="./home.css">
 </head>
 <body>
   <header id="toolbar">
@@ -64,12 +66,14 @@
           <div class="head sub-head" id="examples-head">Examples</div>
           <div id="examples" role="group" aria-labelledby="examples-head"></div>
           <div id="menu-drafts"></div>
+          <button id="menu-start" role="menuitem" hidden title="Leave this house and go to the start page. Unsaved changes stay there as a draft."><svg class="i"><use href="#i-house"/></svg>Start page</button>
         </div>
         <div role="group" aria-labelledby="menu-head-save">
           <div class="head" id="menu-head-save">Save</div>
           <button id="menu-save" role="menuitem"><svg class="i"><use href="#i-save"/></svg>Save<kbd data-shortcut="save">Ctrl+S</kbd></button>
           <button id="save-as" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Save as / download…<kbd data-shortcut="save:1">Ctrl+Shift+S</kbd></button>
           <button id="menu-save-project" role="menuitem" hidden title="Make a new project folder with the house, its models and images"><svg class="i"><use href="#i-file"/></svg>Save as project…</button>
+          <button id="menu-ha-house" role="menuitem" title="Keep this house in step with Home Assistant: see which is newest, send, fetch and publish"><svg class="i"><use href="#i-house"/></svg>House in Home Assistant…</button>
         </div>
         <div role="group" aria-labelledby="menu-head-export">
           <div class="head" id="menu-head-export">Export</div>
@@ -121,6 +125,7 @@
       </div>
     </div>
   </header>
+  <div id="home-line" hidden></div>
   <!-- History (#757): history-list-ui.ts fills it -->
   <div id="undo-list" class="menu" role="dialog" aria-label="History" tabindex="-1" hidden>
     <section class="hl-session" aria-labelledby="hl-session"><h3 class="head" id="hl-session">This session</h3><p class="hl-note"></p><ol></ol><p class="hl-summary" aria-hidden="true"></p></section>

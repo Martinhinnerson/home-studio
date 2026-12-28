@@ -12,6 +12,7 @@ import { newWishTarget, wishTarget, type Lookup, type Target, type TwinElement }
 import type { Editor } from './editor.ts';
 import { elementName, floorName, hooks, showRef } from './find-select.ts';
 import { fetchFeatures } from './hosted.ts';
+import { servedName } from './server-house.ts';
 import { byRef } from './selection-actions.ts';
 import { canPickDir, type Source } from './files.ts';
 import { docHouse } from './tool-roof.ts';
@@ -77,7 +78,7 @@ export function mountWishes(ed: Editor, beforeOpen: () => void = () => {}) {
   type Cache = { text: string; lookup: Lookup } | null;
   let cache: Cache = null, realCache: Cache = null;
 
-  const example = () => (ed.source?.example && !ed.source.handle ? ed.source.example : '');
+  const example = () => servedName(ed.source);
   /** Another house, or the same one somewhere else (Save as project, Open house folder). A plain save is neither. */
   const moved = () => source === undefined || ed.source?.handle !== source?.handle || ed.source?.dir !== source?.dir || ed.source?.example !== source?.example;
   const keyOf = (w: ListedWish) => `${w.el}\n${w.created ?? ''}\n${w.text}`;

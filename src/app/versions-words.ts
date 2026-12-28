@@ -10,7 +10,7 @@ import { lang, msg, t, tn } from './i18n.ts';
 export const REASON: Record<SnapshotReason, string> = {
   manual: msg('Saved version'), 'before-save': msg('Before saving'), 'before-import': msg('Before an import'), 'before-agent': msg('Before an AI change'),
   'before-publish': msg('Before publishing'), 'before-migrate': msg('Before moving to a project folder'), 'before-adopt': msg('Before adopting an alternative'),
-  'before-ha-pull': msg('Before taking the Home Assistant draft'),
+  'before-ha-pull': msg('Before taking the Home Assistant draft'), 'replaced-ha-draft': msg('Home Assistant’s draft, before it was replaced'),
 };
 
 /** A version's name, or where it came from; and when it was kept. */
@@ -27,7 +27,7 @@ const NOUNS: Record<string, Noun> = {
   other: [msg('{n} other object'), msg('{n} other objects')],
 };
 /** The keys of the house file that are one thing each. */
-const TOP: Record<string, string> = {
+export const TOP: Record<string, string> = {
   house: msg('The name of the house'), site: msg('The garden and plot'), defaults: msg('The standard measurements'), materials: msg('Materials'),
   views: msg('Saved views'), sections: msg('Section cuts'), models: msg('Own furniture models'), roof_level: msg('The roof level'), roofs: msg('The roofs'),
 };
@@ -37,11 +37,12 @@ export interface DiffWords { added: string[]; changed: string[]; removed: string
 /** `version` and `open` are the two house texts; the diff goes from the version to the open house. */
 export function describeDiff(diff: SnapshotDiff, version: string, open: string): DiffWords {
   const raw = (text: string): any => { try { return parse(text) ?? {}; } catch { return {}; } };
-  const a = raw(version), b = raw(open), was = elements(a), is = elements(b);
+  const a = raw(version), b = raw(open), was = elements(a), is = elements(b, a);
   const floorName = (id: string) => String([...(b.floors ?? []), ...(a.floors ?? [])].find((f: any, i: number) => String(f?.id ?? `#${i}`) === id)?.name ?? '');
   const out: DiffWords = { added: [], changed: [], removed: [], other: [] };
   const groups = new Map<string, { list: string[]; noun: Noun; floor: string; names: string[]; count: number }>();
-  for (const { key, op } of diff.changes) {
+  for (const { key, op, ids } of diff.changes) {
+    if (ids) continue;                                   // it only got an id: nothing a person changed
     const list = op === 'add' ? out.added : op === 'remove' ? out.removed : out.changed;
     const parts = key.split('/'), value: any = (op === 'remove' ? was : is).get(key)?.value;
     if (parts[0] === 'top') { list.push(t(TOP[parts[1]!] ?? msg('Other settings'))); continue; }

@@ -14,6 +14,7 @@ export interface RecentEntry {
   pinned?: boolean;
   picture?: string;             // a small plan (SVG), made here when it was opened or saved (#305)
   projectId?: string;
+  text?: string;                // the house as it was last read or saved here, for a tab that may not read it now (#821)
   handle: FileSystemFileHandle | FileSystemDirectoryHandle;
 }
 
@@ -54,8 +55,8 @@ async function place(source: Source): Promise<Pick<RecentEntry, 'kind' | 'handle
 /** A full or blocked browser keeps the entry without its picture rather than not at all. */
 async function put(entry: RecentEntry): Promise<void> {
   try { await tx<void>('recent', 'readwrite', (s) => s.put(entry, entry.id)); } catch (error) {
-    if (!entry.picture) throw error;
-    const { picture: _, ...rest } = entry;
+    if (!entry.picture && !entry.text) throw error;
+    const { picture: _, text: __, ...rest } = entry;
     await tx<void>('recent', 'readwrite', (s) => s.put(rest, rest.id));
   }
 }
@@ -70,24 +71,26 @@ async function sameAs(list: readonly RecentEntry[], at: Pick<RecentEntry, 'kind'
 }
 
 /** Put a source at the top of the list. Does nothing for one without a handle. `replaces` is the entry whose folder
- *  or file was chosen again: its pin and picture go on. */
-export async function rememberRecent(source: Source, o: { picture?: string; replaces?: string } = {}, now = Date.now()): Promise<void> {
-  if (!canRecent) return;
+ *  or file was chosen again: its pin and picture go on. The same place keeps its id (tabs know it by that, #821); null
+ *  when it is not in the list. */
+export async function rememberRecent(source: Source, o: { picture?: string; replaces?: string; text?: string } = {}, now = Date.now()): Promise<string | null> {
+  if (!canRecent) return null;
   const at = await place(source);
-  if (!at) return;
+  if (!at) return null;
   const list = await listRecent();
-  const old = [...await sameAs(list, at), ...list.filter((e) => e.id === o.replaces)];
+  const same = await sameAs(list, at), old = [...same, ...list.filter((e) => e.id === o.replaces)];
   const picture = o.picture || old.find((e) => e.picture)?.picture;
-  const entry: RecentEntry = { id: crypto.getRandomValues(new Uint32Array(4)).join('-'), opened: now, ...at,
+  const entry: RecentEntry = { id: same[0]?.id ?? o.replaces ?? crypto.getRandomValues(new Uint32Array(4)).join('-'), opened: now, ...at, ...(o.text !== undefined ? { text: o.text } : {}),
     ...(picture ? { picture } : {}), ...(old.some((e) => e.pinned) ? { pinned: true } : {}), ...(source.project ? { projectId: source.project.id } : {}) };
   const { drop } = recentAfter(list, entry, new Set(old.map((e) => e.id)));
   for (const id of drop) await removeRecent(id);
   await put(entry);
+  return entry.id;
 }
 
 /** The house was saved: its card gets the new plan, and stays where it is in the list. */
-export async function repicture(source: Source, picture: string): Promise<void> {
-  if (!canRecent || !picture) return;
+export async function repicture(source: Source, picture: string, text: string): Promise<void> {
+  if (!canRecent) return;
   const at = await place(source);
-  if (at) for (const e of await sameAs(await listRecent(), at)) await put({ ...e, picture });
+  if (at) for (const e of await sameAs(await listRecent(), at)) await put({ ...e, text, ...(picture ? { picture } : {}) });
 }

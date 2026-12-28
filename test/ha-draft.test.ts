@@ -1,13 +1,15 @@
 // ha draft (#288): a desktop project and Home Assistant's Studio draft kept in step, against the fake HA only
 // (a fake token, a temporary config folder, never ~/.config/home-studio).
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { draftPull, draftPush, draftStatus, runHaDraft } from '../src/cli/ha-draft.ts';
+import { draftDiff, draftPull, draftPush, draftStatus, runHaDraft } from '../src/cli/ha-draft.ts';
 import { runArchive } from '../src/cli/archive.ts';
 import { unpackArchive } from '../src/io/archive.ts';
-import { createProject } from '../src/io/project.ts';
+import { createProject, exportReader, isPrivatePath } from '../src/io/project.ts';
+import { makeDraft } from '../src/cli/publish.ts';
+import { exportable } from '../src/app/project-export.ts';
 import { listSnapshots } from '../src/io/snapshots.ts';
 import { FAKE_TOKEN, startFakeHa, type FakeHa } from './ha-fake.ts';
 
@@ -126,6 +128,38 @@ describe('ha draft', () => {
     const out = join(dir, 'loose.zip');
     expect(await runArchive('pack', [house, '--out', out, '--private'])).toBe(0);
     expect([...(await unpackArchive(new Uint8Array(readFileSync(out)))).files.keys()].some((k) => k.includes('ha-draft'))).toBe(false);
+  });
+
+  test('the text of the last sync stays on this computer: not packed, exported, read by a build or published (#811)', async () => {
+    const folder = join(dir, 'Kept.hstudio'), { housePath } = await createProject(folder, { name: 'Kept', houseText: local() });
+    await draftPush(folder, { force: true });
+    const loose = join(dir, 'loose'), one = join(loose, 'home.yaml');
+    mkdirSync(loose);
+    writeFileSync(one, readFileSync(housePath));
+    await draftPull(one, { force: true });
+    for (const [root, h, base] of [[folder, housePath, 'private/ha-draft.base.txt'], [loose, one, 'home.ha-draft.base.txt']] as const) {
+      const file = join(root, base);
+      expect(readFileSync(file, 'utf8')).toBe(readFileSync(h, 'utf8'));
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+      for (const rel of [base, `${base}.123.tmp`]) {
+        expect([rel, isPrivatePath(h, rel), exportable(rel)]).toEqual([rel, true, false]);
+        writeFileSync(join(root, rel), readFileSync(file));
+      }
+      await expect(exportReader(h, async () => new Uint8Array())(base)).rejects.toThrow('private');
+      for (const flag of [[], ['--private', '--history']]) {
+        const out = join(dir, `kept${flag.length}.hstudio.zip`);
+        expect(await runArchive('pack', [h, '--out', out, ...flag])).toBe(0);
+        expect([...(await unpackArchive(new Uint8Array(readFileSync(out)))).files.keys()].filter((k) => k.includes('ha-draft'))).toEqual([]);
+        rmSync(out);
+      }
+      expect(JSON.stringify([...(await makeDraft(h)).files.keys()])).not.toContain('ha-draft');
+    }
+  });
+
+  test('what only got an id is not removed and added again (#808)', () => {
+    const was = 'house: T\nfloors:\n  - id: g\n    z: 0\n    walls:\n      - {from: [0, 0], to: [6, 0]}\n    furniture:\n      - {type: box, name: Cabinet, at: [3, 2]}\n      - {uid: u-77, type: box, name: Shelf, at: [1, 1]}\n';
+    const is = was.replace('{type: box, name: Cab', '{id: cabinet, type: box, name: Cab').replace('{uid: u-77, type: box, name: Shelf, at: [1, 1]', '{id: shelf, uid: u-77, type: box, name: Shelf, at: [1, 1.5]').replace('{from', '{id: w1, from');
+    expect(draftDiff(was, is)).toMatchObject({ added: [], changed: ['g/furniture/u-77'], removed: [], ids: ['g/walls/#0', 'g/furniture/name:Cabinet'] });
   });
 
   test('bad input is refused with 2', async () => {

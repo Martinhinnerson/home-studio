@@ -137,7 +137,7 @@ try {
   // saved, reopened
   await page.click('#save');
   await page.waitForFunction(() => !(window as any).studio.ed.dirty);
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await openFolder(page);
   assert.deepEqual((await drawn(page, item.id)).size, look.size);
   // the same file again uses the same file; another of its name gets its own

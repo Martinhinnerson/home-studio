@@ -5,15 +5,16 @@
 import { askYes } from './ask-dialog.ts';
 import { canImportFolder } from './folder-import.ts';
 import type { Editor } from './editor.ts';
-import { autosave, canPickDir, folderReader, openRecentFile, openRecentFolder, type Autosave, type Source } from './files.ts';
+import { autosave, canPickDir, folderReader, openRecentFolder, type Autosave, type Source } from './files.ts';
 import { baseHash } from './draft-match.ts';
+import { findHome } from './home-find.ts';
 import { draftDiff, houseName, isModelFile, missingFiles } from './home-logic.ts';
 import { t, tn } from './i18n.ts';
+import { servedName } from './server-house.ts';
 import { sourceLabel } from './lesson-steps.ts';
 import { canSaveFile, openKept } from './kept.ts';
 import { storageNote } from './storage-problem.ts';
 import { h } from './panel.ts';
-import { listRecent } from './recent.ts';
 import { when } from './recent-ui.ts';
 import { picture } from './versions.ts';
 import { describeDiff } from './versions-words.ts';
@@ -28,36 +29,25 @@ const button = (text: string, act: () => void, attrs: Record<string, string> = {
   return b;
 };
 
-/** The file a draft started from, when one of the recent projects holds exactly that text. Only an entry of the same
- *  project is asked for permission (`ask`, from a click); the others are read only if the browser already allows it. */
-async function fileOf(draft: Autosave, ask: boolean): Promise<Opened | null> {
-  if (!draft.base) return null;
-  try {
-    for (const e of await listRecent()) {
-      if (draft.projectId ? e.projectId !== draft.projectId : e.projectId || e.file !== draft.name) continue;
-      const handle = e.handle as any, access = { mode: e.kind === 'folder' ? 'readwrite' : 'read' };
-      if (handle.queryPermission && await handle.queryPermission(access) !== 'granted'
-        && !(ask && draft.projectId && await handle.requestPermission(access) === 'granted')) continue;
-      const r = await (e.kind === 'folder' ? openRecentFolder(handle, e.file) : openRecentFile(handle)).catch(() => null);
-      if (r && baseHash(r.text) === draft.base) return r;
-    }
-  } catch { /* no storage or no access: restored without its file */ }
-  return null;
+/** The text a draft started from, when its file still holds it and the browser lets it be read without asking. */
+async function fileText(draft: Autosave): Promise<string | undefined> {
+  const found = await findHome(draft, false).catch(() => null);
+  return found?.kind === 'home' && found.exact ? found.opened.text : undefined;
 }
 
 export interface DraftHost {
-  /** Open a draft; `into`: the file it started from, so that Save writes there; `relink`: pick its folder. */
-  restore(a: Autosave, relink: boolean, into?: Source): Promise<boolean>;
+  /** Open a draft on the file it started from, asking the browser for that; `relink`: pick its folder. */
+  restore(a: Autosave, relink: boolean): Promise<boolean>;
   busy(): boolean;                  // a house is open
   toast(message: string): void;
 }
 
 export function mountDrafts(host: DraftHost, el: HTMLElement) {
-  let all = false;
+  let all = false, restoring = false;
 
   async function words(a: Autosave): Promise<{ head: string; groups: [string, string[]][] }> {
     const house = a.kept && a.baseText === undefined ? (await openKept(a.kept))?.text : undefined;
-    const base = a.baseText ?? (house !== undefined && baseHash(house) === a.base ? house : (await fileOf(a, false))?.text);
+    const base = a.baseText ?? (house !== undefined && baseHash(house) === a.base ? house : await fileText(a));
     if (base === undefined) {
       return { head: a.base ? t('The saved file cannot be read from here, so the differences are not listed.') : canSaveFile ? t('This house was never saved to a file.') : t('This house was never saved.'), groups: [] };
     }
@@ -73,9 +63,9 @@ export function mountDrafts(host: DraftHost, el: HTMLElement) {
   const title = (a: Autosave) => houseName(a.text) || a.label || a.name;
 
   async function restore(a: Autosave, relink: boolean): Promise<void> {
-    if (host.busy()) return;
-    const file = relink ? null : await fileOf(a, true);
-    if (await host.restore(a, relink, file?.source)) el.classList.add('hidden');
+    if (host.busy() || restoring) return;
+    restoring = true;               // the browser may be asking about the folder
+    try { if (await host.restore(a, relink)) el.classList.add('hidden'); } finally { restoring = false; }
   }
 
   async function discard(a: Autosave): Promise<boolean> {
@@ -179,12 +169,12 @@ export function mountMissing(ed: Editor, host: HTMLElement, open: (r: Opened) =>
   async function check(): Promise<void> {
     const source = ed.source, session = ed.session;
     hide();
-    if (!source || !ed.doc || source.example) return;
+    if (!source || !ed.doc || (source.example && !source.handle)) return;
     const missing = await missingFiles(ed.doc.toString(), source.readFile);
     if (ed.session !== session || !missing.length) return;
     const models = missing.filter(isModelFile);
     const acts: HTMLElement[] = [];
-    if (canPickDir || canImportFolder) acts.push(button(t('Choose the house’s folder…'), () => void chooseFolder(), { class: 'primary' }));
+    if ((canPickDir || canImportFolder) && !servedName(source)) acts.push(button(t('Choose the house’s folder…'), () => void chooseFolder(), { class: 'primary' }));
     if (models.length) {
       acts.push(button(t('Show without the missing models'), () => {
         ed.skipModels = new Set(models);

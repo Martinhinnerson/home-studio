@@ -1,10 +1,11 @@
 // Publish flow (E7, #245): apply an approved plan to a target, verify, switch, roll back.
-import { compatibility, liveCheck, planHash, planPublish, sha256, type BuildManifest, type PublishFile, type PublishPlan, type ViewerRef } from '../core/publish-plan.ts';
+import { compatibility, liveCheck, planHash, planPublish, removedByPublish, sha256, type BuildManifest, type PublishFile, type PublishPlan, type ViewerRef } from '../core/publish-plan.ts';
 import { usedEntities } from '../ha/match.ts';
 import { HA_PUBLISH_FILES, isHaTarget, type AnyTarget, type HaTarget, type PublishTarget } from './publish-target.ts';
 import { isPrivateName } from './project-deps.ts';
 
-export class PublishError extends Error {}
+/** `code` changed: the plan that was approved is not the plan any more. */
+export class PublishError extends Error { constructor(message: string, readonly code?: 'changed') { super(message); } }
 
 /** `skipped`: referenced files left out because they are private, outside the folder or unsafe (#398).
  *  `houseText`: the house file, which a Home Assistant target stores with the build (as the panel does). */
@@ -72,6 +73,7 @@ async function haDeployed(t: HaTarget, d?: Draft, viewer?: ViewerRef | null): Pr
 async function haPlan(t: HaTarget, d: Draft): Promise<PublishPlan> {
   if (d.manifest.viewer || d.files.has('house-viewer.js')) throw new PublishError('the dashboards\' viewer comes with the Home Studio integration; publish to Home Assistant without --viewer (update the integration to change the viewer)');
   const hd = haDraft(d, d.houseText);
+  const removes = removedByPublish(await t.versions(), new Date());
   const viewer = await t.viewer();
   const deployed = await haDeployed(t, hd, viewer);
   const warnings: string[] = [];
@@ -86,13 +88,13 @@ async function haPlan(t: HaTarget, d: Draft): Promise<PublishPlan> {
   const compat: PublishPlan['compat'] = !viewer
     ? { status: 'blocked', requires, deployedViewer: null, reason: 'could not read the viewer version the integration serves (/home_studio_card/vendor/house-viewer.js); update the Home Studio integration.' }
     : (() => { const c = compatibility(hd.manifest, { ...hd.manifest, viewer }); return c.status === 'ok' && !deployed ? { ...c, status: 'first' as const } : c; })();
-  return { ...plan, compat, blocked: compat.status === 'blocked' };
+  return { ...plan, removes, compat, blocked: compat.status === 'blocked' };
 }
 
 async function haApply(t: HaTarget, d: Draft, approve: string | undefined): Promise<ApplyResult> {
   const plan = await haPlan(t, d);
   if (!approve) throw new PublishError(`approval required: run \`publish plan\`, read it, then pass --approve ${planHash(plan)}`);
-  if (approve !== planHash(plan)) throw new PublishError(`approval ${approve} is not for this plan (now ${planHash(plan)}): the draft or Home Assistant changed since you saw it; run \`publish plan\` again`);
+  if (approve !== planHash(plan)) throw new PublishError(`approval ${approve} is not for this plan (now ${planHash(plan)}): the draft or Home Assistant changed since you saw it; run \`publish plan\` again`, 'changed');
   if (plan.blocked) throw new PublishError(`blocked: ${plan.compat.reason}`);
   if (plan.deployed && !plan.files.added.length && !plan.files.changed.length && !plan.files.removed.length) throw new PublishError('the draft is already what Home Assistant shows');
   const hd = haDraft(d, d.houseText);

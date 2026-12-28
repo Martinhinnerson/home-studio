@@ -92,7 +92,7 @@ export async function saveKept(ed: Editor, host: SaveHost): Promise<void> {
     });
     if (outcome === 'busy') return ed.toast(t('Save already in progress. Try again when it finishes.'));
     if (outcome !== 'kept') return;
-    const said = ed.dirty ? t('Saved snapshot. Newer edits are unsaved.') : t('Saved {name} in this browser', { name: source.label });
+    const said = ed.dirty ? t('Saved {name} in this browser. Newer edits are not saved yet', { name: source.label }) : t('Saved {name} in this browser', { name: source.label });
     ed.toast(missing.length ? `${said}. ${tn(missing.length, '{n} file the house uses could not be read and is not in it.', '{n} files the house uses could not be read and are not in it.')}` : said);
     tellOnce(ed);
   } catch (e) {

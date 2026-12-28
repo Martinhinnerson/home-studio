@@ -34,6 +34,12 @@ The version is a hash of all the files, so a deploy that changes nothing is no n
 - A page never gets files of another version. A library file that a deploy has changed is refused until the page is reloaded.
 - Drafts are in IndexedDB, which the service worker never touches.
 
+## Saving
+
+Loading the page again keeps the house open, also offline: see "a reload keeps the house open" in [ui-menus.md](ui-menus.md).
+
+Save works the same offline. In Chrome and Edge it writes to the folder or file the house was opened from, and the line beside the house's name says which. The browser may ask for permission again after it was closed: Restore on an unsaved draft asks on that click, and if the answer is no, the house is shown as "Not connected to its file" until you reconnect it. In other browsers Save keeps the house in the browser ("Only in this browser"); a folder opened there is only read.
+
 Old files are cleared when the new version takes over: only caches named `home-studio:<path>:`, since other sites share the address.
 
 ## The way out

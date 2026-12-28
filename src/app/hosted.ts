@@ -6,6 +6,9 @@ export const inHomeAssistant = (): boolean => typeof location !== 'undefined' &&
 const TOGETHER_MS = 5000;
 let answer: { at: number; got: Promise<Response> } | null = null;
 
+/** Ask anew next time: the server may have been started again (#803). */
+export const forgetFeatures = (): void => { answer = null; };
+
 /** What the server offers, as a response: in Home Assistant a local "not found", without a request. */
 export function fetchFeatures(init?: RequestInit): Promise<Response> {
   if (inHomeAssistant()) return Promise.resolve(new Response(null, { status: 404 }));

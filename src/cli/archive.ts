@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { ARCHIVE_EXT, ArchiveError, packArchive, unpackArchive } from '../io/archive.ts';
-import { dependencyPaths, isCredentialPath } from '../io/project-deps.ts';
+import { dependencyPaths, isCredentialPath, HA_SYNC_FILE } from '../io/project-deps.ts';
 import { MANIFEST as PROJECT_MANIFEST, parseManifest, PROJECT_FOLDERS, projectName, stripAnyLinks, stripAnyLocation, linkLeftOut } from '../io/project-format.ts';
 import { nodeWriter, folderPaths, loosePaths, openProject, privateMatch } from '../io/project.ts';
 import { altText, remap, SIDE_DIRS, SIDE_FILES } from './project.ts';
@@ -17,7 +17,8 @@ A .hstudio archive is a zip of the project (a Name.hstudio/ project folder, or a
 textures, palettes/, references/, views/) and a hstudio.json manifest. Credentials, dot-folders, out/, locks and *.tmp
 are never packed. Private files (a project folder's private/; a loose house's records, measuring log and photos,
 links, annotations) are left out unless --private, history unless --history; pack lists what it left out. The
-last sync with Home Assistant's draft (ha-draft.json, it names the HA address) is never packed.
+last sync with Home Assistant's draft (ha-draft.json, it names the HA address, and ha-draft.base.txt, the house as
+last sent or fetched) is never packed.
 Exact coordinates identify a home: site.geo, site.latitude/longitude and site.context (and its file) are left out
 unless --location (the house and every alternative lose their position). Alternatives are packed. The archive is named Name-<date>.hstudio beside the source unless --out.
 Unpacking checks everything before it writes; a project archive becomes Name.hstudio/ (its project name), and unpack
@@ -66,7 +67,7 @@ async function pack(src: string, out?: string, priv = false, history = false, lo
   const files = new Map<string, Uint8Array>(), left = new Map<string, number>(), haSync: string[] = [];
   for (const p of walk(dir)) {
     const why = privateMatch(project, p);
-    if (/(^|[/.])ha-draft\.json$/i.test(p)) { haSync.push(p); continue; }   // names a Home Assistant address (#288): never packed, even --private
+    if (HA_SYNC_FILE.test(p)) { haSync.push(p); continue; }   // names a Home Assistant address (#288) or is the house as last sent (#811): never packed, even --private
     if (why && !(isHistory(why) ? history : priv)) { left.set(why, (left.get(why) ?? 0) + 1); continue; }
     files.set(p, new Uint8Array(readFileSync(join(dir, p))));
   }

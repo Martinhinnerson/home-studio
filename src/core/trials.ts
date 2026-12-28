@@ -25,7 +25,7 @@ export const isStructural = (key: string) => { const k = changeKind(key); return
 export interface ChangeSummary { structural: Change[]; layout: Change[] }
 /** The changes base -> layout, structural ones (walls, openings, floor settings, stairs, roofs, blocks) apart. */
 export function classifyChanges(baseRaw: unknown, layoutRaw: unknown): ChangeSummary {
-  const all = diffElements(baseRaw, layoutRaw);
+  const all = diffElements(baseRaw, layoutRaw).filter((c) => !c.ids);
   return { structural: all.filter((c) => isStructural(c.key)), layout: all.filter((c) => !isStructural(c.key)) };
 }
 

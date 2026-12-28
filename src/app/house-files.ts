@@ -4,6 +4,7 @@
 import { safeRelativePath } from '../io/project-deps.ts';
 import type { Source } from './files.ts';
 import { t } from './i18n.ts';
+import { serverHandle } from './server-house.ts';
 
 /** `base`: "assets/" in a project folder, where the house's files live (#398). */
 export function assetName(dir: string, fileName: string, ext: string, fallback: string, n = 1, base = ''): string {
@@ -18,7 +19,7 @@ const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every(
 /** Where a file of that name goes: the first free path, or the one that already has these bytes. */
 export async function freePath(source: Source, dir: string, fileName: string, ext: string, fallback: string, bytes: Uint8Array): Promise<{ path: string; existing: boolean }> {
   for (let n = 1; ; n++) {
-    const path = assetName(dir, fileName, ext, fallback, n, source.project ? 'assets/' : '');
+    const path = assetName(dir, fileName, ext, fallback, n, source.project ? 'assets/' : serverHandle(source)?.assets ?? '');
     if (!safeRelativePath(path)) throw new Error(`cannot store ${path}`);
     const at = await there(source, path);
     if (!at) return { path, existing: false };
@@ -32,6 +33,7 @@ export async function freePath(source: Source, dir: string, fileName: string, ex
 async function there(source: Source, path: string): Promise<Uint8Array | null> {
   // (a folder the house was saved into since is asked: it may have the file)
   if (!source.writeFile && source.absent?.(path) && !inMemory(source, path)) return null;
+  if (!inMemory(source, path) && await serverHandle(source)?.taken(path).catch(() => true) === false) return null;      // the local server says so without a 404 (#805)
   try { return await source.readFile(path); } catch { return null; }
 }
 
@@ -76,6 +78,14 @@ export async function restoreHeld(source: Source, files: HeldFiles | undefined):
     if (at && same(at, bytes)) continue;
     if (!at) await keep(source, path, bytes, f.name);
     else hold(source, path, bytes, f.name);
+  }
+}
+
+/** Files held in the page because they could not be written when they were added, written now where that works. */
+export async function writeHeld(source: Source): Promise<void> {
+  for (const [path, name] of Object.entries(source.held ?? {})) {
+    const bytes = served.get(source)?.get(path);
+    if (bytes) await keep(source, path, bytes, name);
   }
 }
 

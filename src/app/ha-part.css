@@ -1,0 +1,57 @@
+/* The Home Assistant part (#812): the mark by the house's name (ha-part.ts) and its dialog (ha-part-dialog.ts) */
+.ha-mark { display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; font-size: 12px; }
+.ha-mark[hidden] { display: none; }
+#toolbar .ha-mark { padding: 3px 10px; border-radius: 999px; background: transparent; }
+#toolbar .ha-mark:hover { background: var(--btn); }
+.ha-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.ha-mark[data-tone=ok] .ha-dot { background: var(--btn-on); }
+.ha-mark[data-tone=act] .ha-dot { background: var(--warn); }
+.ha-mark[data-tone=off] { color: var(--muted); }
+.ha-mark[data-tone=off] .ha-dot { background: none; box-shadow: inset 0 0 0 2px var(--muted); }
+.ha-short { display: none; }
+/* beside where the house lives (home.css): the house's name and those words come before the product's own name and a long mark */
+@media (max-width: 1500px) {
+  #toolbar .ha-long { display: none; }
+  #toolbar .ha-short { display: inline; }
+  #toolbar:has(#ha-mark:not([hidden])) .brand-name { display: none; }
+}
+@media (min-width: 901px) {
+  #toolbar:has(#ha-mark:not([hidden])) .house > span:first-child { flex-shrink: 0; }
+}
+@media (min-width: 901px) and (max-width: 1200px) { #toolbar:has(#ha-mark:not([hidden])) #find-button { min-width: 84px; } }
+/* a phone's bar is full: the mark stands in the corner of the drawing */
+#viewport > .ha-mark { position: absolute; top: 10px; right: 10px; z-index: 6; padding: 5px 10px; border-radius: 999px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 1px 4px #0002; }
+#viewport > .ha-mark[data-tone=off] { color: var(--muted); }
+.rendering #viewport > .ha-mark, .no-house .ha-mark { display: none; }
+@media (pointer: coarse) { #viewport > .ha-mark { min-height: 40px; } }
+
+.ha-part { width: min(560px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); box-sizing: border-box; padding: 0; background: var(--surface); overflow: hidden; }
+.ha-part[open] { display: flex; flex-direction: column; }
+.ha-part header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 18px 20px 8px; }
+.ha-part h2 { margin: 0; font-size: 18px; outline: none; }
+.ha-part .ha-host { color: var(--muted); overflow-wrap: anywhere; }
+.ha-part .ha-note { margin: 0 20px 10px; }
+.ha-part .ha-note:empty { display: none; }
+.ha-part .ha-note:is(.act, .bad) { padding: 9px 12px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 16%, var(--surface)); font-weight: 600; }
+.ha-part .ha-note.bad { background: color-mix(in srgb, var(--danger) 13%, var(--surface)); }
+.ha-part .ha-body { padding: 0 20px; overflow: auto; min-height: 0; overflow-wrap: anywhere; }
+.ha-part .ha-body > :first-child { margin-top: 0; }
+.ha-part .ha-body h3 { margin: 16px 0 6px; font-size: 14px; }
+.ha-part .ha-body h4 { margin: 10px 0 4px; font-size: 13px; }
+.ha-part .ha-body p { margin: 0 0 8px; }
+.ha-part .ha-body ul { margin: 0 0 8px; padding-left: 20px; }
+.ha-part .ha-body .ha-rows { list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid var(--line); border-radius: 10px; }
+.ha-part .ha-rows li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; }
+.ha-part .ha-rows li + li { border-top: 1px solid var(--line); }
+.ha-part .ha-rows div { display: grid; gap: 1px; min-width: 0; }
+.ha-part .ha-what { color: var(--muted); }
+.ha-badge { flex: none; max-width: 45%; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; text-align: center; }
+.ha-badge.strong { background: var(--btn-on); border-color: var(--btn-on); color: var(--on-accent); }
+.ha-part .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 20px 18px; }
+.ha-part .actions button { min-height: 32px; }
+.ha-part button.danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+.ha-part button:disabled { opacity: .5; }
+.ha-part fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 10px; padding: 6px 12px; min-width: 0; }
+.ha-part :is(fieldset, .ha-locked) label { display: flex; justify-content: flex-start; align-items: baseline; gap: 8px; margin: 6px 0; }
+.ha-part .ha-locked { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 12px 0; }
+@media (pointer: coarse) { .ha-part .actions button, .ha-part :is(fieldset, .ha-locked) label { min-height: 40px; } }

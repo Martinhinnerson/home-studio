@@ -192,7 +192,7 @@ export function houseAt(text: string, phases: TimelinePhase[], at: string, opts:
   for (const p of done) if (!phaseDate(p)) unknowns.push({ what: `${p.name}: done, but no date: assumed before ${at}` });
   const later = done.filter((p) => phaseDate(p) && !by(phaseDate(p)!, at)).sort((a, b) => (start(phaseDate(b)!) < start(phaseDate(a)!) ? -1 : 1));
   for (const p of later) {
-    const d = phaseDate(p)!, changes = diffElements(parse(p.base), parse(p.text)), B = elements(parse(p.base)), C = elements(parse(cur));
+    const d = phaseDate(p)!, changes = diffElements(parse(p.base), parse(p.text)), B = elements(parse(p.base)), C = elements(parse(cur), parse(p.base));
     if (changes.length && changes.every((c) => canon(C.get(c.key)?.value) === canon(B.get(c.key)?.value))) { unknowns.push({ date: d, what: `${p.name}: marked done, but its changes are not in the house file (adopt it?): nothing taken back` }); continue; }
     const m = mergeAlt(p.text, p.base, cur);
     if (m.mode === 'conflict' || m.text == null) {

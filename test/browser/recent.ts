@@ -148,7 +148,7 @@ try {
 
   // reload: the start screen lists the folders, newest first
   page.once('dialog', (d) => void d.accept());       // beforeunload
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await page.waitForSelector('#start-recent .recent-item');
   assert.deepEqual(await page.locator('#start-recent .recent-item .menu-label').allTextContents(), ['Summer cottage', 'house.yaml']);
   await shot(page, 'start-recent');
@@ -235,7 +235,7 @@ try {
   await opened(page, 'Summer cottage');
   await edit(page, 'On the phone');
   page.once('dialog', (d) => void d.accept());
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await page.waitForSelector('#start-recent .recent-item');
   assert.equal(await page.locator('#start-recent .recent-item .menu-label').first().textContent(), 'Summer cottage');
   await shot(page, 'phone-dark-start');

@@ -1,7 +1,7 @@
 // Publish plan (E7, #245): the plan's hash, and the plan as text and as a page. The comparison itself is publish-compare.ts, the
 // part the editor uses: never import this file from the browser, `node:crypto` weighs half a megabyte there (#787).
 import { createHash } from 'node:crypto';
-import type { PublishPlan } from './publish-compare.ts';
+import type { PublishPlan, Removes } from './publish-compare.ts';
 
 export * from './publish-compare.ts';
 
@@ -10,6 +10,14 @@ export const sha256 = (b: Uint8Array | string): string => createHash('sha256').u
 /** The approval a person gives: a hash of exactly what the plan says will happen. */
 export function planHash(plan: PublishPlan): string {
   return sha256(JSON.stringify(plan)).slice(0, 16);
+}
+
+/** Which older versions Home Assistant will remove (#809). */
+export function removesText(r: Removes): string[] {
+  if (!r.known) return [`older versions: cannot say which Home Assistant will remove: ${r.why}`];
+  const kept = `it keeps the new one, the one shown now and the ${r.keep} newest`;
+  if (!r.versions.length) return [`older versions: none is removed (${kept})`];
+  return r.versions.map((v) => `removes version ${v.version}${v.at ? `, published ${v.at}` : ''}: Home Assistant deletes it and it cannot be gone back to (${kept})`);
 }
 
 export function planText(plan: PublishPlan): string {
@@ -24,6 +32,7 @@ export function planText(plan: PublishPlan): string {
   for (const e of plan.bindings.removed) L.push(`  binding - ${e}`);
   if (!plan.bindings.added.length && !plan.bindings.removed.length) L.push('  bindings unchanged');
   if (plan.live) L.push(`  live check: ${plan.live.checked} bound, ${plan.live.missing.length} not in Home Assistant, ${plan.live.unavailable.length} unavailable`);
+  if (plan.removes) L.push(...removesText(plan.removes));
   L.push(`viewer: ${plan.compat.status}${plan.blocked ? ' (BLOCKED)' : ''}: ${plan.compat.reason}`);
   for (const w of plan.warnings) L.push(`warning: ${w}`);
   L.push(`plan hash: ${planHash(plan)}`);

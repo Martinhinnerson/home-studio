@@ -70,13 +70,13 @@ export function chooseLanguage(next: Lang): void {
   reloadKeeping(() => { try { localStorage.setItem(KEY, next); } catch { /* storage unavailable */ } });
 }
 
-/** Load the page again, running `keep` only when it really goes (the browser may ask about unsaved edits). */
-export function reloadKeeping(keep: () => void): void {
+/** Load the page again (or `go` elsewhere), running `keep` only when it really goes (the browser may ask about unsaved edits). */
+export function reloadKeeping(keep: () => void, go: () => void = () => location.reload()): void {
   const stayed = () => {
     removeEventListener('pagehide', keep);
     for (const e of ['pointerdown', 'keydown']) removeEventListener(e, stayed, true);
   };
   addEventListener('pagehide', keep, { once: true });
   setTimeout(() => { for (const e of ['pointerdown', 'keydown']) addEventListener(e, stayed, true); });
-  location.reload();
+  go();
 }

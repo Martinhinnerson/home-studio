@@ -11,6 +11,7 @@ import type { Editor } from './editor.ts';
 import type { Source } from './files.ts';
 import { keep } from './house-files.ts';
 import { t, tn } from './i18n.ts';
+import { serverHandle } from './server-house.ts';
 import { asFetched, contextName, fileBytes, neighbourCount, neighbourFileChanged, neighbourFileVersion, originOf } from './neighbour-file.ts';
 import { h } from './panel.ts';
 import { fileGeo } from './panel-place.ts';
@@ -84,7 +85,7 @@ async function fetchNeighbours(ed: Editor, button: HTMLButtonElement, status: HT
   const say = (words: string) => { failed.set(source, words); status.textContent = words; ed.toast(words); };
   failed.delete(source);
   status.textContent = '';
-  if (!source.writeFile) return say(t('This house has no folder to save the neighbouring buildings in. Open the house’s folder (Open house folder, in Chrome or Edge) and fetch there. Nothing was sent.'));
+  if (!source.writeFile || serverHandle(source)) return say(t('This house has no folder to save the neighbouring buildings in. Open the house’s folder (Open house folder, in Chrome or Edge) and fetch there. Nothing was sent.'));
   const has = contextOf(ed);
   if (has && !has.safe) return say(t('The house names a neighbours’ file outside its folder, which is not written to. Nothing was sent.'));
   const path = has?.path ?? contextName(source.name);

@@ -231,8 +231,8 @@ try {
   await menu(page, '#export-archive');
   const zip = await unpackArchive(new Uint8Array(readFileSync((await (await download).path())!)));
   assert.equal(new TextDecoder().decode(zip.files.get('house.yaml')!), draft, 'an exported project holds the house');
-  // a reload while it is shown: the house comes back with its unsaved edit, the alternative is not on show
-  await page.reload();
+  // the page left while it is shown: the house comes back with its unsaved edit, the alternative is not on show
+  await page.goto(page.url().split('?')[0]!);
   await ask.until(1);
   await menu(page, '#open-folder');
   await ready(page);
@@ -245,7 +245,7 @@ try {
   await show(page, 'big-bath');
   await page.keyboard.press('Control+s');
   await page.waitForFunction(() => !(window as any).studio.ed.dirty);
-  assert.match((await toast(page))!, /Saved your house in house\.yaml.*only shown/);
+  assert.match((await toast(page))!, /Saved your house to house\.yaml.*only shown/);
   disk = await onDisk(page);
   assert.equal(disk['house.yaml'], draft, 'the file holds the house, not the alternative');
   assert.equal(disk['house.alts/big-bath.yaml'], files['house.alts/big-bath.yaml']);

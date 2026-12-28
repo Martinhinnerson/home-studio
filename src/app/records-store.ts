@@ -5,6 +5,7 @@ import { parseRecords, putRecord, RecordsConflict, type ObjectRecord, type Recor
 import type { Source } from './files.ts';
 import { inFolder } from './versions-store.ts';
 import { t } from './i18n.ts';
+import { servedName } from './server-house.ts';
 
 export interface RecordStore {
   /** Where they are kept, relative to the house's folder. */
@@ -60,9 +61,9 @@ function serverStore(house: string): RecordStore {
 /** Where this house's records are; `why` it has none, in words; null where there is nothing to say (the online demo). */
 export async function recordsFor(source: Source): Promise<{ store: RecordStore } | { why: string } | null> {
   if (await inFolder(source)) return { store: folderStore(source) };
-  if (source.example && !source.handle) {
+  if (servedName(source)) {
     const features = await fetchFeatures().then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    return features?.records ? { store: serverStore(source.example) } : null;
+    return features?.records ? { store: serverStore(servedName(source)) } : null;
   }
   return { why: t('Notes about your things are kept in a private file in the house’s folder. Use Open house folder… to keep them.') };
 }

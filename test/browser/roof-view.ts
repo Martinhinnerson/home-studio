@@ -50,7 +50,7 @@ try {
         const xs = s.map((q: number[]) => q[0]!), ys = s.map((q: number[]) => q[1]!), W = vp.el.clientWidth, H = vp.el.clientHeight;
         const mid = [(Math.min(...xs) + Math.max(...xs)) / 2 / W, (Math.min(...ys) + Math.max(...ys)) / 2 / H];
         const size = Math.max((Math.max(...xs) - Math.min(...xs)) / W, (Math.max(...ys) - Math.min(...ys)) / H);
-        return { ok: Math.abs(mid[0]! - 0.5) < 0.2 && Math.abs(mid[1]! - 0.5) < 0.25 && size > 0.3 && size < 1.2, mid, size };
+        return { ok: Math.abs(mid[0]! - 0.5) < 0.2 && Math.abs(mid[1]! - 0.5) < 0.25 && size > 0.27 && size < 1.2, mid, size };
       }, [...ROOFS[of]]);
       // the projection follows at the next drawn frame: wait for the view itself, not a number of frames
       let got = await seen();

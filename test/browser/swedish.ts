@@ -100,7 +100,7 @@ try {
   assert.equal(await text(page, '#tools [data-tool=walls] .txt'), 'Walls');
   // the lesson and Render above leave their own marks in the browser (the camera among them); only the language matters here
   await page.evaluate(() => { const l = localStorage.getItem('home-studio:language')!; localStorage.clear(); localStorage.setItem('home-studio:language', l); });
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await page.locator('#start-lesson').waitFor();
   assert.equal(await addRoom(page), english);
   assert.deepEqual(errors, []);

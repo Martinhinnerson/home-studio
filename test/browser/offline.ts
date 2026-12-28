@@ -175,7 +175,7 @@ async function journey(label: string, viewport: { width: number; height: number 
   assert.equal(await page.evaluate(async () => (await (await fetch('build-worker.js')).text()).includes('deploy 2')), true);
   assert.equal(await noteText(page), '');
   assert.deepEqual((await caches_(page)).filter((n) => !n.endsWith(':later')).sort(), ['another-site-v1', 'home-studio:/home-studio-2/:shell:x', `home-studio:${BASE}:shell:${two}`]);
-  await page.waitForSelector('#draft-offer');      // the draft is offered back
+  await page.waitForFunction(() => (window as any).studio.ed.dirty);      // the unsaved changes are back by themselves (#821)
   await shot(page, `${label}-after-update.png`);
   const drafts = await page.evaluate(() => new Promise<string[]>((done) => {
     const r = indexedDB.open('home-studio');

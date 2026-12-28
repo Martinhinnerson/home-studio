@@ -156,6 +156,7 @@ export const WORDS: Record<string, string> = {
   'menu-assets': 'files the house uses|filer huset använder|assets models textures|tillgångar modeller texturer',
   'menu-measure': 'measuring session|laser meter readings paste measured values|lasermätare avstånd klistra in mått mätrunda',
   changes: 'changes since saving not saved|changes|diff|ändringar',
+  'menu-ha-house': 'house in home assistant|publish|publish to dashboards|send to home assistant|fetch from home assistant|draft|sync|in step|combine|huset i home assistant|publicera|skicka till home assistant|hämta från home assistant|utkast|synka|i takt|slå ihop',
   'menu-ha': 'home assistant settings|connection|inställningar anslutning',
   'menu-designer': 'dashboard designer|dashboard',
   undo: 'undo|ångra',
@@ -444,7 +445,7 @@ export function commandList(deps: CommandDeps): Command[] {
   const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-alternatives', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'export-model', 'menu-handbook', 'menu-share', 'menu-sheets', 'menu-quantities', 'menu-measure', 'menu-wishes', 'menu-assets', 'changes'];
   const group = (id: string) => (['changes', 'menu-versions'].includes(id) ? t('Edit') : ['menu-ha', 'menu-designer'].includes(id) ? t('Settings')
     : one(`#${id}`)!.closest('#file-menu') ? t('File') : t('House'));
-  for (const id of ['menu-new', 'open', 'open-folder', 'open-archive', ...needsHouse, 'menu-ha', 'menu-designer']) {
+  for (const id of ['menu-new', 'open', 'open-folder', 'open-archive', ...needsHouse, 'menu-ha-house', 'menu-ha', 'menu-designer']) {
     const b = one<HTMLButtonElement>(`#${id}`);
     if (!b) continue;
     const hidden = b.hidden || b.classList.contains('hidden');

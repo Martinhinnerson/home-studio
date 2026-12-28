@@ -56,6 +56,16 @@ describe('combine', () => {
     expect(thing(r.mineWins, 'sofa').at).toEqual([1.5, 1]);
     expect(thing(r.diskWins, 'sofa')).toBeUndefined();
   });
+  test('a wall removed on one side and given a door on the other: named, and the door is kept or goes with its wall', () => {
+    const own = BASE.replace('- {id: w2, from: [4, 0], to: [4, 3]}', '- {id: w2, from: [4, 0], to: [4, 3], openings: [{id: d1, type: door, offset: 1}]}'), disk = BASE.split('\n').filter((l) => !l.includes('id: w2')).join('\n').replace('name: Main', 'name: Lower');
+    const r = combine(BASE, own, disk);
+    expect(r.kind).toBe('conflict');
+    if (r.kind !== 'conflict') return;
+    expect(r.keys).toEqual(['main/walls/w2']);
+    expect(parse(r.mineWins).floors[0].walls[1].openings).toHaveLength(1);
+    expect(parse(r.diskWins).floors[0].walls).toHaveLength(1);
+    expect([parse(r.mineWins).floors[0].name, parse(r.diskWins).floors[0].name]).toEqual(['Lower', 'Lower']);
+  });
   test('half-written or broken files are not taken', () => {
     expect(readable(BASE)).toBe(true);
     for (const bad of ['', 'house: Test\n', BASE.slice(0, BASE.indexOf(', 3]}')), BASE.replace('[4, 0]}', '[oops')]) expect(readable(bad)).toBe(false);

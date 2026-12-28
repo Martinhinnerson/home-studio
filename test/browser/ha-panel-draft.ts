@@ -99,6 +99,8 @@ try {
     await frame.getByRole('menuitem', { name: item, exact: true }).click();
   };
   const asked = frame.locator('dialog[data-ask-dialog]');
+  /** the line under the bar: where the house lives, and whether it is saved there (#802) */
+  const homeSays = async (words: RegExp) => { await frame.locator('#home-line .home-words', { hasText: words }).waitFor(); if (process.env.KEEP_PNG) await page.screenshot({ path: join(process.env.KEEP_PNG, `ha-panel-${words.source.replace(/\W+/g, '-').toLowerCase()}.png`) }); };
   const nameIn = (text: string | null) => /^house: (.*)$/m.exec(text ?? '')?.[1];
   const published = () => new TextDecoder().decode(studio.versions.get(studio.active!.version)!.files.get('house.yaml')!);
 
@@ -106,10 +108,12 @@ try {
   studio.draft = { text: sensorHouse(), revision: 1 };
   await openPanel();
   await status('Draft in Home Assistant · revision 1');
+  await homeSays(/^Saved as the draft in Home Assistant$/);
   await fileMenu('Small villa');
   await page.waitForFunction(() => (document.querySelector('iframe')!.contentWindow as any).studio.ed.raw.house === 'Small villa');
   await status('Not in Home Assistant yet');
   assert.doesNotMatch(await statusText(), /revision 1/, 'the status does not claim the old draft');
+  await homeSays(/^Not saved as a draft in Home Assistant yet$/);
   // Publish saves it first, asking before it replaces the other house in the draft; Cancel keeps both
   await frame.locator('.ha-publish').click();
   await asked.waitFor();
@@ -141,6 +145,7 @@ try {
   await asked.waitFor();
   await asked.locator('[data-ask=ok]').click();
   await status('Saved in Home Assistant · revision 3');
+  await homeSays(/^Saved as the draft in Home Assistant · /);
   assert.equal(nameIn(studio.draft.text), await houseName());
   assert.deepEqual(downloads, [], 'nothing downloaded');
   // the same house again: saved without asking

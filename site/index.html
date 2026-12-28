@@ -56,8 +56,8 @@
     <div>
       <p class="eyebrow">Quick start</p>
       <h2 id="start-h">Try it in a minute</h2>
-      <p>The <a href="https://martinhinnerson.github.io/home-studio/">online editor</a> needs no account. Open a sample house and change it: your work stays on your device. Save writes to your own disk, or on a phone, in Safari and in Firefox keeps the house in the browser, where you can download a copy at any time.</p>
-      <p>Running it on your computer adds the Home Assistant connection, the command line and the agent tools.</p>
+      <p>The <a href="https://martinhinnerson.github.io/home-studio/">online editor</a> needs no account. Open a sample house and change it: your work stays on your device. Save writes to the file you opened, and the top bar says where the house is and whether it is saved. On a phone, in Safari and in Firefox, Save keeps the house in the browser, where you can download a copy at any time.</p>
+      <p>Running it on your computer lets every browser save into your house's folder, and adds the Home Assistant connection, the command line and the agent tools.</p>
       <p class="links">Open a sample: <a href="https://martinhinnerson.github.io/home-studio/?example=small-villa">Small villa</a> · <a href="https://martinhinnerson.github.io/home-studio/?example=bungalow">Bungalow</a> · <a href="https://martinhinnerson.github.io/home-studio/?example=hillside-house">Hillside house</a></p>
     </div>
     <div class="code" role="region" aria-label="Install commands" tabindex="0">
@@ -67,7 +67,7 @@ cd home-studio
 bun install
 bun run dev            <span class="c"># open the address it prints</span>
 
-<span class="c"># list your own houses next to the samples</span>
+<span class="c"># work on your own house: Save writes into its folder</span>
 bun run dev ~/houses/cabin</code></pre>
     </div>
   </div>
@@ -184,7 +184,7 @@ home-studio propose house.yaml list</code></pre>
         <p>Because every device has a location, you can troubleshoot by place: devices with problems are marked where they are and grouped by likely cause, such as a low battery or a lost connection. Ask why a lamp turned on and see the automation or button behind it. The editor tells you when a linked entity was renamed or removed, and offers the repair.</p>
         <p>Draft an automation by pointing at rooms and lamps, and try it in the simulated house. Nothing is sent to Home Assistant until you install it yourself.</p>
         <p>Inside Home Assistant, the Home Studio sidebar panel edits the house that Home Assistant keeps, and its Render · Live shows that house with Home Assistant's real states. The token never reaches the editor.</p>
-        <p>Keep the same house on your computer and in Home Assistant: one command shows whether the desktop project or Home Assistant's draft changed, and takes or sends it, refusing when both changed. Publishing stays a separate step.</p>
+        <p>Keep the same house on your computer and in Home Assistant: a mark by the house's name says which is newest. Its dialog sends the house, fetches it, or combines both when both changed, and asks you about anything changed in both places. You see the list of changes first, and publishing to the dashboards stays a separate step. The command line does the same.</p>
         <p class="note">The card lives in a companion integration that is still early and has no HACS release yet.</p>
         <p><a class="more" href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/ha-connection.md">Connect Home Assistant</a></p>
       </div>
@@ -269,7 +269,7 @@ home-studio propose house.yaml list</code></pre>
     </div>
     <ul class="planned">
       <li><strong>Home Assistant App.</strong> Install Home Studio in Home Assistant, with nothing to run on a computer.</li>
-      <li><strong>Shared projects.</strong> Work on the same house from a desktop and from Home Assistant, with conflicts reviewed edit by edit (the command line already keeps the draft in step).</li>
+      <li><strong>Shared projects.</strong> Work on the same house from a desktop and from Home Assistant, with conflicts reviewed edit by edit (the editor on your computer already keeps the draft in step).</li>
       <li><strong>Augmented reality.</strong> Look at the model in place, through a phone.</li>
       <li><strong>HACS release.</strong> Install the dashboard card from the community store.</li>
     </ul>

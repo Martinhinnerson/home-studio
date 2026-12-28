@@ -3,6 +3,7 @@ import { openMeasurePanel } from './measure-panel.ts';
 import { askCareful, askYes } from './ask-dialog.ts';
 import { mountUnits } from './units-setting.ts';      // first: labels and fields are made in the chosen units (#474)
 import { fetchFeatures, inHomeAssistant } from './hosted.ts';
+import { servedDraft, servedName } from './server-house.ts';
 import { displayUnits, showArea, showLength, saidIn } from '../core/display-units.ts';
 import { showChanges } from './changes.ts';
 import { roomInside } from '../geom/room-inside.ts';
@@ -88,6 +89,7 @@ import { icon, mountIcons } from './icons.ts';
 import { describe } from './inspector.ts';
 import { mountLayoutHealth } from './layout-health.ts';
 import { openHaSettings } from './ha-settings.ts';
+import { mountHaPart } from './ha-part.ts';
 import { mountFieldStepping } from './field-step.ts';
 import { mountPanelDivider } from './panel-layout.ts';
 import { onToolNote, currentToolNote } from './tool-ui.ts';
@@ -125,7 +127,7 @@ import { toOwn, toSite } from '../core/frame.ts';
 import { mountNorthNeedle } from './north-needle.ts';
 import { PRACTICE_LABEL, sourceLabel } from './lesson-steps.ts';
 import { notHouse, notHouseWords } from './not-house.ts';
-import { dismissFileProblem, houseProblem, showFileProblem } from './file-problem.ts';
+import { dismissFileProblem, houseProblem, showFileProblem, Told } from './file-problem.ts';
 import { mountDraftOffer } from './draft-offer.ts';
 import { mountRecent } from './recent-ui.ts';
 import { mountRail } from './rail-head.ts';
@@ -135,6 +137,7 @@ import { docHouse, roofOfSelection } from './tool-roof.ts';
 import { buildingName, roofBox, roofBuildings, roofUnderlay, withoutHidden } from './building-view.ts';
 import { mountPlotHouses } from './plot-houses.ts';
 import { groundFloorOf } from '../geom/settle.ts';
+import { baseHash } from './draft-match.ts';
 import { rememberRecent, repicture } from './recent.ts';
 import { mountDrafts, mountMissing } from './recovery-ui.ts';
 import { pictureUrl, planThumb } from './home-logic.ts';
@@ -143,7 +146,7 @@ import { beforeSave } from './versions-store.ts';
 import { watchDisk } from './disk-watch.ts';
 import { mountCameraBack } from './camera-back.ts';
 import { HistoryFlash } from './history-flash.ts';
-import { mountAlternatives, openAlternatives } from './alternatives-panel.ts';
+import { mountAlternatives, openAlternatives, showAgain, shownFile } from './alternatives-panel.ts';
 import { designNames, mountDesigns } from './designs-view.ts';
 import { openDesigns } from './designs-panel.ts';
 import { mountHistoryList } from './history-list-ui.ts';
@@ -151,9 +154,13 @@ import { canImportFolder, importFolder } from './folder-import.ts';
 import { askPosition, exportArchive, exportNote, hasPosition } from './project-export.ts';
 import { canSaveFile, keepsHere, keepsHouses, openKept } from './kept.ts';
 import { downloadCopy, markCopied, mountKept, saveKept } from './kept-ui.ts';
+import { findHome, pickHome } from './home-find.ts';
+import { mountHome } from './home-ui.ts';
+import { homeOf, placeWords, savedWords } from './home-words.ts';
+import { mountTabHouse } from './tab-house.ts';
 import { startFromPlan } from './start-plan.ts';
 import { examplePicture, rememberExamplePicture } from './start-examples.ts';
-import { lang, t, chooseLanguage, translatePage, type Lang } from './i18n.ts';
+import { lang, t, chooseLanguage, reloadKeeping, translatePage, type Lang } from './i18n.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -1026,6 +1033,7 @@ $('#tool-options').addEventListener('change', updateGuide);
 barFieldKeys($('#tool-options'));
 mountFieldStepping(ed, [$('#panel'), $('#tool-options')]);      // #334
 
+let home: ReturnType<typeof mountHome> | undefined;      // made further down, before the first house is opened
 function status(): void {
   contextMenu?.sync();
   canvasKeys?.label();
@@ -1046,19 +1054,14 @@ function status(): void {
   eng.className = ed.engine.includes('(page)') ? 'warn' : '';
   eng.title = ed.engine.includes('(page)') ? t('no build worker: building on the page, which pauses it while a house builds') : t('the build (ms), the floors that changed, showing them (ms)');
   const file = $('#file');
-  file.textContent = ed.source ? `${sourceLabel(ed.source.label)}${ed.dirty ? ' •' : ''}` : '';
-  // #581: that this is an example (it cannot be saved over) is said once, by the house's name
-  file.classList.toggle('said-above', !!ed.source?.example && !ed.source.handle);
-  const name = $('#house-name');
-  name.replaceChildren();
-  if (ed.doc) {
-    name.append(h('span', {}, String(ed.raw?.house ?? t('House'))));
-    if (ed.dirty) name.append(h('span', { class: 'dot', title: t('Unsaved changes') }));
-    name.append(h('small', { class: 'source' }, ed.source ? (ed.source.kept ? t('kept in this browser') : sourceLabel(ed.source.label)) + (ed.dirty ? t(' · unsaved') : '') : ''));
-  }
+  file.textContent = ed.source ? `${ed.source.lost ? t('Not connected to its file') : sourceLabel(ed.source.label)}${ed.dirty ? ' •' : ''}` : '';
+  // #581: where the house lives is said once, by its name (home-ui.ts)
+  file.classList.toggle('said-above', !!ed.source);
+  home?.status();
   const saveBtn = $('#save') as HTMLButtonElement;
   saveBtn.classList.toggle('primary', !!ed.doc && ed.dirty);
   saveBtn.hidden = !ed.doc;
+  if (keepsHouses) saveBtn.title = ed.source && !keepsHere(ed.source) ? t('Save') : t('Save in this browser');
   // said in the editor's language; the parser's own words stay in the tooltip (#703)
   if (ed.error) {
     hint.textContent = ed.unread ? t('A file the house uses is missing: {file}', { file: ed.unread }) : houseProblem(ed.source?.label || ed.source?.name || '', ed.error).text[0]!;
@@ -1524,11 +1527,12 @@ addEventListener('input', (e) => { typing = e.target; }, true);
 for (const done of ['change', 'focusout']) addEventListener(done, () => { typing = null; }, true);
 const disk = watchDisk(ed, $('#work'), () => !!downAt || !!ed.alternative || !!ed.designs || ed.saving || !!tool.guidance?.cancel || !!document.querySelector('dialog[open]')
   || (!!typing && typing === document.activeElement));
-let roofWhenBuilt = false;
+let roofWhenBuilt: boolean | 'any view' = false;
 ed.on((what) => {
   if (what !== 'model' || !roofWhenBuilt || !ed.house || !vp.floors.length) return;
+  const any = roofWhenBuilt === 'any view';
   roofWhenBuilt = false;
-  if (vp.mode === 'floor' && !vp.site && !vp.roof) setRoof();
+  if ((any || vp.mode === 'floor') && !vp.site && !vp.roof) setRoof();
 });
 function loadText(text: string, source: files.Source, view: ViewMode = 'floor', dirty = false, fresh = true): boolean {
   try {
@@ -1581,7 +1585,7 @@ function openHouse(r: { text: string; source: files.Source }, view?: ViewMode, r
 function remember(source: files.Source, text: string, replaces?: string): void {
   const picture = planThumb(text);
   if (source.example && picture) rememberExamplePicture(source.example, picture);
-  void rememberRecent(source, { picture, replaces }).then(recent.fillStart).catch(console.warn);
+  void rememberRecent(source, { picture, replaces, text }).then((id) => { tab.recent(source, id); return recent.fillStart(); }).catch(console.warn);
 }
 const missing = mountMissing(ed, $('#work'), (r) => openHouse(r));
 const draftOffer = mountDraftOffer(ed, $('#work'), (a) => {
@@ -1668,6 +1672,7 @@ function showFileMenu(open = fileMenu.hidden): void {
   // never taller than what is below it: a short window scrolls the menu (#573)
   if (open) fileMenu.style.maxHeight = `${innerHeight - fileMenu.getBoundingClientRect().top - 8}px`;
   if (open) $('#menu-history-group').hidden = $('#menu-history').hidden = !ed.doc || !!historyButton.offsetWidth;      // a phone's way to History (#757)
+  if (open) $('#menu-start').hidden = !ed.doc || inHomeAssistant();
   if (open) { void fillDraftMenu(); void recent.fillMenu(); void keptLists.fillMenu(); (fileMenu.querySelector('button:not([hidden])') as HTMLElement | null)?.focus(); }
 }
 fileButton.onclick = () => showFileMenu();
@@ -1727,12 +1732,14 @@ void mountAgentPanel(ed, vp, {
 });
 // Home Assistant settings (#31): only where the server offers the connection.
 $('#menu-ha').onclick = () => { showSettings(false); settingsButton.focus(); void openHaSettings(); };
+mountHaPart(ed, { before: $('#save'), stage: $('#viewport'), menu: $('#menu-ha-house'), save: () => save(), commit: () => panel.commitPending(), look: () => disk.check(), settings: openHaSettings });      // #812
 $('#menu-designer').onclick = () => { showSettings(false); settingsButton.focus(); window.open('/designer', '_blank'); };
 void fetchFeatures().then(r => r.ok ? r.json() : null).then(f => {
   if (f?.ha === true) for (const x of document.querySelectorAll<HTMLElement>('.ha-only')) x.hidden = false;
 }).catch(() => {});
 $('#menu-new').onclick = () => { fileButton.focus(); void newHouse(); };   // closing the dialog returns focus here
 $('#menu-save').onclick = () => void save();
+$('#menu-start').onclick = () => { void ed.drafts.flush().then(() => reloadKeeping(tab.forgetOnLeave, () => location.assign(location.pathname))); };
 $('#open').onclick = () => void openFile();
 $('#open-folder').onclick = async () => {
   if (!await confirmDiscard()) return;
@@ -1780,6 +1787,7 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
   if (!panel.commitPending()) return;
   const source = ed.source;
   const doc = ed.fileDoc;       // the house itself, also while building designs are shown (#688)
+  if (!as && home!.isLost()) return home!.ask();                                             // #803
   if (source && keepsHere(source)) {                                                       // #714
     if (as) return downloadCopy(ed);
     return saveKept(ed, { open: (r) => openHouse(r), combine: (other, base) => disk.ask(other, base) });
@@ -1789,18 +1797,23 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
     const outcome = await ed.save(as, overwriteVersion === undefined ? undefined :
       (s, text) => files.save(s, text, false, { download: files.download, overwriteVersion }));
     if (outcome === 'written') keepVersion?.();
-    if (outcome === 'written' && ed.source) void repicture(ed.source, planThumb(doc!.toString())).catch(console.warn);
+    if (outcome === 'written' && ed.source) void repicture(ed.source, planThumb(doc!.toString()), doc!.toString()).catch(console.warn);
     if (source && (outcome === 'written' || outcome === 'downloaded')) void keepUnderlayImages(ed, source, outcome).catch((e) => ed.toast(t('Could not check the house\'s files: {n}', { n: (e as Error).message })));
     // saved under a new file: that is now the one to reopen
     if (source && outcome === 'written' && ed.source && ed.source.handle !== source.handle && source.label !== PRACTICE_LABEL) remember(ed.source, doc!.toString());
-    if (outcome === 'written' && ed.alternative) ed.toast(t('Saved your house in {file}. “{name}” is only shown and is not in it.', { file: ed.source!.name, name: ed.alternative }));
-    else if (outcome === 'written' && ed.designs) ed.toast(t('Saved your house in {file}. The designs shown are not in it.', { file: ed.source!.name }));
-    else if (outcome === 'written') ed.toast(ed.dirty ? t('Saved snapshot. Newer edits are unsaved.') : t('Saved {name}', { name: ed.source!.name }));
+    if (outcome === 'written') {
+      const at = homeOf(ed.source!)!, place = placeWords(at);
+      ed.toast(ed.alternative ? t('Saved your house to {place}. “{name}” is only shown and is not in it.', { place, name: ed.alternative })
+        : ed.designs ? t('Saved your house to {place}. The designs shown are not in it.', { place })
+          : savedWords(at, { moved: ed.source!.home !== source?.home && ed.source !== source, newer: ed.dirty }));
+    }
     if (outcome === 'downloaded') ed.toast(t('Download requested. Check your downloads before closing.'));
     if (outcome === 'busy') ed.toast(t('Save already in progress. Try again when it finishes.'));
   } catch (e) {
     if (source !== ed.source || doc !== ed.fileDoc) return;
     if (e instanceof files.DiskConflict) ed.leaveDesigns();      // what follows compares and combines the house
+    const why = e instanceof files.NotAllowed || (e as Error).name === 'NotAllowedError' ? 'refused' : (e as Error).name === 'NotFoundError' ? 'gone' : null;
+    if (!as && why && home!.lose(why, false, files.homeAt(source!))) return home!.ask();       // its file cannot be written now (#803)
     if (!(e instanceof files.DiskConflict) || !source?.handle) return ed.toast((e as Error).message);
     const inHA = source.label === 'Home Assistant';        // the draft kept there (#409)
     const dialog = document.createElement('dialog');
@@ -1828,12 +1841,29 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
         return loadText(text, source);
       }).catch(err => ed.toast(err.message));
     });
-    if (!inHA && doc && ed.dirty) action(t('Combine…'), () => disk.ask(e.diskText));
+    if (!inHA && doc && ed.dirty && files.lastText(source.handle) !== undefined) action(t('Combine…'), () => disk.ask(e.diskText));
     action(t('Overwrite'), () => void save(false, e.diskText));
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);
     dialog.showModal();
   }
+}
+home = mountHome(ed, $('#house-name'), $('#home-line'), $('#work'), {
+  save,
+  dismissed: () => void missing.check(),
+  connected: (source, o) => {
+    connectedTo(source, o.changed && !o.asks, o.asks);
+    if (o.picked && ed.baseText !== undefined) remember(source, ed.baseText);
+    panel.render();
+  },
+});
+home.status();
+/** A draft is on its file: look whether something else changed that meanwhile (disk-watch.ts asks), and what is missing. */
+function connectedTo(source: files.Source, changed: boolean, asks = false): void {
+  disk.opened(source, null);
+  if (changed && source.handle && files.lastText(source.handle) === undefined) ed.toast(t('{place} has changed since this draft was made. Save asks before it replaces anything.', { place: placeWords(homeOf(source)!) }));
+  else if (!asks) void disk.check();
+  void missing.check();
 }
 $('#save').onclick = () => void save();
 $('#save-as').onclick = () => void save(true);
@@ -1862,7 +1892,7 @@ async function renovationReady(): Promise<boolean> {
   const [{ hasDates }, { alternativeFiles }] = await Promise.all([import('./renovation-logic.ts'), import('./renovation-source.ts')]);
   const has = hasDates(ed.raw) || (await alternativeFiles(source).catch(() => [])).length > 0;
   if (asked !== renovationAsked) return false;
-  why.textContent = has ? '' : source.handle && !source.dir && !source.project?.root
+  why.textContent = has ? '' : source.handle && !source.dir && !source.project?.root && !servedName(source)
     ? t('Renovation view: open the house’s folder to see its design alternatives. This file has no dates of its own.')
     : t('Renovation view: this house has no design alternative or dates yet.');
   return has;
@@ -2016,7 +2046,8 @@ $('#start-plan').onclick = () => startFromPlan(async (file, picked) => {
 
 window.addEventListener('pagehide', () => void ed.drafts.flush());
 document.addEventListener('visibilitychange', () => { if (document.hidden) void ed.drafts.flush(); });
-window.addEventListener('beforeunload', (e) => { if (ed.dirty) e.preventDefault(); });
+// the draft is written while the page is still here: at pagehide it is too late for the last edit (#821)
+window.addEventListener('beforeunload', (e) => { void ed.drafts.flush(); if (ed.dirty) e.preventDefault(); });
 
 initViews({ ed, vp, setView, setFloor, setSite, setWholeWalls });
 const historyFlash = new HistoryFlash(ed, { goTo: goToLevel, frame: (box) => vp.frame(box),     // #339
@@ -2063,10 +2094,38 @@ const requestedView = params.get('view');
 // ?view=outside (an old link) is the site level: the whole house and garden
 const initialView: ViewMode = requestedView === 'plan' ? 'plan' : 'floor';
 const initialSite = requestedView === 'outside';
-const browserDrafts = mountDrafts({ restore: restoreDraft, busy: () => !!ed.doc, toast: (m) => ed.toast(m) }, $('#restore'));
+const browserDrafts = mountDrafts({ restore: (a, relink) => restoreDraft(a, relink), busy: () => !!ed.doc, toast: (m) => ed.toast(m) }, $('#restore'));
 // in Home Assistant the draft kept there opens; browser drafts stay in the File menu, and are offered on the start
 // card only when Home Assistant has no house (src/ha/panel-host.ts, #646)
 (window as any).studio.showDrafts = () => browserDrafts.show();
+const tab = mountTabHouse(ed, {
+  open: (r, dirty) => {
+    if (!(dirty || r.source.lost ? loadText(r.text, r.source, undefined, dirty, false) : openHouse(r, undefined, undefined, false))) return false;
+    if (r.source.lost) missing.hide();
+    return true;
+  },
+  restore: (a, own, into) => restoreDraft(a, false, into, { own }),
+  example: files.openExample,
+  place: () => { const alt = shownFile(ed); return { view: vp.mode === 'plan' ? 'plan' : 'floor', level: vp.site ? 'site' : vp.roof ? 'roof' : ed.floorIndex, whole: vp.wholeWalls, ...(alt ? { alt: baseHash(alt) } : {}) }; },
+  goTo: ({ view, level, whole, alt }) => {
+    setView(view ?? 'floor');
+    setWholeWalls(whole ?? true);
+    if (typeof level === 'number' && level < ed.raw.floors.length && level !== roofLevelIndex(ed.raw)) vp.floor = level;
+    roofWhenBuilt = level === 'roof' ? 'any view' : false;
+    if (level === 'site') setSite();
+    const named = startExample && params.get('tool');
+    if (named) setTool(named);
+    panel.render();
+    if (alt) void showAgain(ed, (file) => baseHash(file) === alt);
+  },
+  failed: (name, e) => { showFileProblem(name, e); void browserDrafts.show(); },
+  gaveUp: () => {
+    showFileProblem('', new Told(t('The house that was open here failed to open twice in a row, so this is the start page.'), t('Open it again from the lists here. Unsaved changes are under Unsaved drafts.')), t('The house was not opened again'));
+    void browserDrafts.show();
+  },
+});
+void tab.start().then((came) => { if (!came) startFresh(); });
+function startFresh(): void {
 if (startExample) {
   files.openExample(startExample).then((r) => {
     perf.mark('house file here');
@@ -2083,29 +2142,50 @@ if (startExample) {
     if (t) setTool(t);
   }).catch((e) => showFileProblem(startExample, e));
 } else if (params.get('host') !== 'ha') void browserDrafts.show();
+}
 
-/** Open an autosaved draft (with the house's folder for its models when relink). `into`: the opened file it
- *  belongs to, so that Save writes there (#398). */
-async function restoreDraft(a: files.Autosave, relink: boolean, into?: files.Source): Promise<boolean> {
+/** Open an autosaved draft on the file it started from, so that Save writes there (#398, #818): the browser is asked for
+ *  it on this click. `into`: that file, already open. `relink`: pick its folder. Without its file it opens all the same.
+ *  `back`: the page was loaded again (#821), so nothing is asked; `own`: this tab goes on with that draft. */
+async function restoreDraft(a: files.Autosave, relink: boolean, into?: files.Source, back?: { own: boolean }): Promise<boolean> {
   try {
     if (!into && a.kept) into = (await openKept(a.kept))?.source;      // it belongs to that house (#714)
+    const served = !into && !relink ? await servedDraft(a, files.openExample) : null;      // a house of the local server (#804)
+    into ??= served ?? undefined;
     if (into?.kept && a.base) into.kept.seen = a.base;                 // saved since in another tab: Save asks
-    const readFile = into ? into.readFile : relink ? await files.relinkFolder() : async (p: string) => { throw new Error(t('Missing model {p}. Restore with folder to link assets.', { p })); };
-    if (!readFile) return false;
+    const from = into || inHomeAssistant() ? null : relink ? await pickHome(a) : await findHome(a, !back);
+    if (from === 'cancelled') return false;
+    if (from && 'opened' in from) into = from.opened.source;
+    const lost = from && 'lost' in from ? from : null;
+    if (back && into) {      // saved just before the page went: the draft is only not cleared yet
+      const now = into.handle ? await into.handle.getFile().then((f) => f.text()).catch(() => null) : null;
+      if (now === a.text) {
+        files.startedFrom(into.handle!, baseHash(now), now);
+        await files.autosave.clear(a.id);
+        return openHouse({ text: now, source: into }, undefined, undefined, false);
+      }
+    }
+    const readFile = into ? into.readFile : from && 'readFile' in from ? from.readFile : async (p: string) => { throw new Error(t('Missing model {p}. Restore with folder to link assets.', { p })); };
     const project = a.projectId ? { id: a.projectId, name: a.label || a.name, house: a.house ?? a.name } : undefined;
     cancelPointer();
     tool.deactivate();
     tool.activate();
-    const source: files.Source = into ?? { name: a.name, label: a.label || a.name, handle: null, readFile, project };
+    const source: files.Source = into ?? { name: a.name, label: a.label || a.name, handle: null, readFile, project, ...(lost ? { home: lost.home, lost: lost.lost } : a.home?.kind === 'browser' ? { home: a.home } : {}) };
+    // what the draft started from is what a save compares with, not what the file holds by now
+    const same = !source.handle || files.startedFrom(source.handle, a.base, a.baseText);
+    const changed = served ? !same : !!from && 'exact' in from && !from.exact;
     await restoreHeld(source, a.files);      // pictures and models that were in no folder yet (#709)
-    ed.load(a.text, source, { dirty: true, draftId: a.id, base: a.base, baseText: a.baseText });
+    ed.load(a.text, source, { dirty: true, draftId: back?.own === false ? undefined : a.id, base: a.base, baseText: a.baseText });
+    if (back?.own === false) ed.drafts.update(ed.doc!.toString(), source, a.base, a.baseText);      // a copy of a tab: a draft of its own
     ed.drafts.restored(Object.keys(a.files ?? {}));
     draftOffer.hide();
     guideLayer(ed).clear();
     $('#restore').classList.add('hidden');
     setFloorDefault();
     panel.render();
-    void missing.check();
+    const saved = source.handle && (files.lastText(source.handle) ?? a.baseText);
+    if (saved) remember(source, saved);
+    if (source.lost) missing.hide(); else connectedTo(source, changed);      // one card at a time: home-ui.ts has the first
     return true;
   } catch (e) { ed.toast(String(e)); return false; }
 }

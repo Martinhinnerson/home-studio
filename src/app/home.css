@@ -1,0 +1,60 @@
+/* Where the house lives and whether it is saved (home-ui.ts, #802): beside its name, and on narrow windows a line under
+   the bar. After touch.css. */
+#toolbar .house .source { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 1px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; line-height: 18px; }
+.home-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot.home-saved { background: #1d7a55; }
+.dot.home-changed, .dot.home-lost { background: var(--warn); }
+.dot:is(.home-browser, .home-read, .home-none) { background: var(--muted); }
+:root[data-theme=dark] .dot.home-saved { background: var(--accent-text); }
+#toolbar .home-copy, #home-line .home-copy { flex: none; padding: 2px 9px; font-size: 12px; font-weight: 400; }
+#home-line { display: none; }
+
+@media (min-width: 901px) {
+  #toolbar .house { flex-shrink: 1; }
+  #toolbar .house .source { flex: 0 20 auto; min-width: clamp(118px, 12vw, 200px); }      /* the first words stay, whatever the names are */
+  #toolbar .house > span:first-child { max-width: 24ch; }
+  #toolbar #find-button { flex-shrink: 6; }
+}
+/* the search box keeps its words: the house's place is shortened before them */
+@media (min-width: 901px) { #toolbar #find-button { min-width: 84px; } }
+@media (min-width: 1001px) { #toolbar #find-button { min-width: 178px; } }
+@media (min-width: 1201px) { #toolbar #find-button { min-width: 228px; } }
+@media (min-width: 901px) and (max-width: 1180px) { #toolbar .brand-name { display: none; } }
+/* the button is in the File menu too */
+@media (max-width: 1240px) { #toolbar .home-copy { display: none; } }
+
+@media (max-width: 900px) {
+  #toolbar .house .source { display: none; }
+  #home-line:not([hidden]) { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 26px; padding: 0 12px; background: var(--panel); color: var(--muted); border-bottom: 1px solid var(--line); font-size: 12px; }
+  #home-line .home-words { flex: 0 1 auto; }
+  #home-line .home-copy { margin-left: auto; border: 0; background: none; color: var(--accent-text); text-decoration: underline; }
+  body:has(> #home-line:not([hidden])) { grid-template-rows: auto auto 1fr auto; }
+  body:has(> #home-line:not([hidden])):has(> #site-note) { grid-template-rows: auto auto auto 1fr auto; }
+}
+/* a phone held sideways has width and no height: the words stay in the bar */
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  #toolbar .house { flex: 1 1 0; }
+  #toolbar .house .source { display: inline-flex; flex: 0 1 auto; min-width: min(100%, 150px); }
+  #toolbar #find-button { flex: 0 0 44px; min-width: 40px; }      /* its words give their room to these */
+  #toolbar .spacer { display: none; }
+  #home-line:not([hidden]) { display: none; }
+  body:has(> #home-line:not([hidden])) { grid-template-rows: auto 1fr auto; }
+  body:has(> #home-line:not([hidden])):has(> #site-note) { grid-template-rows: auto auto 1fr auto; }
+}
+
+/* and on a small one the name is in the House tab and History in the File menu */
+@media (pointer: coarse) and (max-height: 500px) and (max-width: 740px) and (orientation: landscape) {
+  #toolbar .house > span:first-child, #toolbar :is(.brand, .sep, #undo-list-button) { display: none; }
+}
+
+/* the house has lost its file: a row of its own above the drawing, as the draft offer is (recent.css) */
+#home-offer { grid-column: 1 / -1; contain: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 14px; background: var(--soft); border-bottom: 1px solid var(--line); }
+#home-offer > div:first-child { flex: 1 1 260px; min-width: 0; }
+#home-offer strong { overflow-wrap: anywhere; }
+#home-offer p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+#home-offer .draft-acts { justify-content: flex-start; min-width: 0; max-width: 100%; }
+:is(#home-offer, .home-ask) .primary { display: inline-flex; max-width: min(100%, 340px); overflow: hidden; background: var(--btn-on); color: var(--on-accent); }
+:is(#home-offer, .home-ask) .primary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-ask :is(h3, p) { overflow-wrap: anywhere; }
+#work:has(> #home-offer) { grid-template-rows: auto minmax(0, 1fr); }
+#work:has(> #home-offer ~ :is(#missing-files, #disk-offer, #draft-offer, #alternative-shown, #design-shown)), #work:has(> :is(#missing-files, #disk-offer, #draft-offer, #alternative-shown, #design-shown) ~ #home-offer) { grid-template-rows: auto auto minmax(0, 1fr); }

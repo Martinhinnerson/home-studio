@@ -113,7 +113,7 @@ try {
   // closed and resumed, also after a reload: the practice house and its ticks come back
   await page.locator('#lesson-close').click();
   assert.equal(await page.locator('#lesson').count(), 0);
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await page.locator('#start-lesson').click();
   await ready(page);
   assert.deepEqual(await done(page), ['room', 'second', 'door', 'window']);

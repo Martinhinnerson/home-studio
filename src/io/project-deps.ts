@@ -31,8 +31,10 @@ export function isCredentialPath(p: string): boolean {
 
 // Private files of a project (#398): a folder's private/ and history/, and loose sidecars of any house beside it.
 // register.json: the wishes and notes people wrote about the house (the card's register, #396).
-export const PRIVATE_FILE = /(\.(records\.ya?ml|measure\.ya?ml|links\.json|annotations\.json|placement\.json|ha-draft\.json)|^register\.json)$/;
+export const PRIVATE_FILE = /(\.(records\.ya?ml|measure\.ya?ml|links\.json|annotations\.json|placement\.json)|\.ha-draft\.(json|base\.txt)(\.\d+\.tmp)?|^register\.json)$/;
 export const PRIVATE_DIR = /\.(measure|capture|attachments|history|automations)$/;
+/** What `ha draft` keeps about the last sync with Home Assistant (#288, #811), also half-written: in no archive, whatever is asked for. */
+export const HA_SYNC_FILE = /(^|[/.])ha-draft\.(json|base\.txt)(\.\d+\.tmp)?$/i;
 /** Lexical, case-insensitive: a relative path names a private file. src/io/project.ts isPrivatePath also follows links. */
 export function isPrivateName(p: string): boolean {
   const segs = p.toLowerCase().split('/');

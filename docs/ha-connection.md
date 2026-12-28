@@ -5,7 +5,7 @@ This page describes the current connection. See the [runtime plan](plan.md#share
 The development editor (`bun run dev`) can read a Home Assistant instance, so that the house's entity fields
 (a lamp's light, a door's contact, a room's area and sensors, a device's entity) are chosen from a list of the
 real entities with fuzzy search, instead of typed by hand. **It only reads, until you switch controls on for a session (see
-[Controlling bound lights and window coverings](#controlling-bound-lights-and-window-coverings)): it never calls a service otherwise, except the read `todo.get_items` for the to-do list you pick for the house's wishes.** Without a connection every field stays a plain text field that checks the
+[Controlling bound lights and window coverings](#controlling-bound-lights-and-window-coverings)): it never calls a service otherwise, except the read `todo.get_items` for the to-do list you pick for the house's wishes. The house itself is sent or published only by the buttons of [Keep a house in step](#keep-a-house-in-step).** Without a connection every field stays a plain text field that checks the
 entity id's format.
 
 ## Setup
@@ -18,6 +18,48 @@ entity id's format.
 
 The environment wins over saved settings. `/dev/ha?example=<house>` on the dev server is a test page with every
 Home Assistant field of a house and the picker on each; nothing on it is saved.
+
+## Keep a house in step
+
+For a house in a folder on your computer that also lives in Home Assistant (#812). There are three copies: **this computer**
+(the house file), **the draft in Home Assistant** (what the editor inside Home Assistant opens) and **what is published** (what the
+household sees on the dashboards).
+
+1. Start the editor with the house's folder: `bun run dev ~/houses/cabin`, and set up the connection as above, once.
+2. Open the house. Beside its name stands **Home Assistant: in step**, **older**, **newer**, **both changed**, **not sent yet**,
+   **not published yet**, **another version published** or **not reachable**. It says how Home Assistant stands to the house
+   on this computer. A house that the local server does not write, or without a connection, has no mark.
+3. Click the mark (or **File ▸ House in Home Assistant…**, or search for "publish" or "sync"). The dialog shows the three copies with
+   their times, and the button that makes sense now in green:
+   - **Send to the draft…** when this computer is newer. It changes the draft only; the household sees nothing of it.
+   - **Fetch from Home Assistant…** when the house was edited there. The house here is kept in History first, and Undo takes it back.
+   - **Combine both…** when both changed. What differs in different things is combined. What was changed in both places is asked,
+     one thing at a time. The result is in the house here; look at it, then send it.
+   - **Publish…** changes what the household sees. It is a step of its own, after Send, and never the green button. It shows what
+     changes for the household, entities Home Assistant does not have, and which older version is removed for good.
+   - **What differs…** only lists.
+4. Every button first shows its list: changed, added and removed, with the room and in your units. Nothing happens before the
+   second button. If anything changed meanwhile, here or there, nothing is done and you are asked to look again.
+
+Worth knowing:
+
+- Save first. With unsaved changes the dialog offers **Save first** and the other buttons wait.
+- A confirmed measurement (✓) is changed by Fetch or Combine only when you tick it.
+- When both changed and you send or fetch anyway, the other side's changes are replaced. The dialog lists them and keeps that text in
+  History on this computer first.
+- Pictures and models beside the house, designs, history and private records stay on this computer. Only the neighbouring buildings'
+  file goes along with the draft.
+- The list for Publish needs the text of the house that was published. It is known when it was published from this computer;
+  otherwise the dialog says that it cannot be listed.
+- The mark asks Home Assistant when the house is opened, after Save, and when you come back to the window, at most once a
+  minute. When Home Assistant is off, it says "not reachable" and nothing else.
+- The online editor cannot reach Home Assistant. Inside Home Assistant, the panel has its own Save and Publish.
+
+How it is kept safe: the routes are `POST /api/house-ha/*` (`src/app/house-ha-api.ts`), only for houses in folders the server was
+started with, with the same checks and the token per start as saving (docs/saving-and-sync.md). The page never gets the Home Assistant token or a
+file path, and a request that names an address is refused. A preview answers with a fingerprint of everything it was made from; the write takes
+that fingerprint, makes the preview again and refuses if it differs. Publish also needs the hash of the plan that was shown.
+Tests: `test/house-ha-api.test.ts`, `test/ha-part-words.test.ts`, `bun run test:ha-part`.
 
 ## Where the token is kept
 
@@ -103,20 +145,71 @@ publish through the Home Studio integration (ha-home-studio) the way its sidebar
 with the token as a Bearer header, and the websocket commands `home_studio/studio/versions`, `home_studio/studio/activate`
 and `home_studio/studio/draft` (with `home_studio/studio/save` for `ha draft push` below: `STUDIO_COMMANDS` in `src/ha/client.ts`, sent only by `studioRequest`; the read-only
 allow-list above is unchanged). The plan also reads `get_states` to list bound entities Home Assistant lacks or reports
-`unavailable`. Nothing is written without `apply --approve <plan hash>`. See docs/agent-guide.md (Publish).
+`unavailable`. The plan names the older versions Home Assistant will remove (#809). Nothing is written without `apply --approve <plan hash>`. See docs/agent-guide.md (Publish).
+
+## Which house is newest
+
+`home-studio ha status <project|house.yaml> [--json]` (#810) gives one answer for the three copies of a house: the file on
+this computer, the draft in Home Assistant (what the sidebar panel opens) and what is published (what the dashboards
+show). It only reads. The texts are compared, never their times: a file that was only touched is not newer.
+
+```
+This computer is newer.
+  this computer  2026-12-27 14:32  changed since the last sync
+  draft          2026-12-26 09:10  revision 6, as at the last sync
+  published      2026-12-26 09:12  version 20261226T0912-aa, the same as the draft
+  last sync      2026-12-26 09:10  revision 6
+  Home Assistant http://homeassistant.local:8123
+Next, send it: home-studio ha draft "house.yaml" push
+```
+
+`state` in the JSON is one of `in-step`, `draft-newer`, `published-differs`, `computer-newer`, `ha-newer`, `both-changed`,
+`never-sent`, `other-instance`, `not-reachable`; the names are stable. `next` is `push`, `pull`, `merge`, `publish` or null
+when a person has to choose. `unreachable.why` is `not-set-up`, `connect`, `timeout`, `token-refused`, `no-integration` or
+`error`. Exit 0 answered, 1 not reachable or cannot read, 2 bad input. The rules are in `src/core/ha-status.ts` (pure: facts
+in, answer out), and the editor's dialog gives the same answer. Tests: `test/ha-status.test.ts`.
 
 ## Keeping a desktop project and Home Assistant's draft in step
 
-`home-studio ha draft <project|house.yaml> status|pull|push [--force] [--dry-run] [--json]` (#288) uses the same saved
+`home-studio ha draft <project|house.yaml> status|pull|push|merge [--force] [--dry-run] [--json]` (#288) uses the same saved
 connection and the integration's `home_studio/studio/draft` and `home_studio/studio/save`: the house the sidebar panel
 edits. `status` says in sync, local changed, HA changed, both changed (a conflict, exit 2) or never synced, and whether HA
 holds a saved draft, only the published house, or nothing. `pull` writes HA's draft into the project (a `before-ha-pull`
 snapshot first, then the same locked write as every other command) and lists what it changes; it is refused when the
-local house changed since the last sync. `push` saves the local house over the last-synced revision, so a draft saved
-elsewhere in between is refused (Home Assistant answers `stale`). `--force` takes or sends one side anyway; `--dry-run`
+local house changed since the last sync. `push` is refused when the text of HA's draft is not the one last synced, and saves
+over the revision it just compared, so a draft saved in between is refused too (Home Assistant answers `stale`). `--force` takes or sends one side anyway; `--dry-run`
 changes nothing. **Push never publishes**: the dashboard keeps its build until `publish --target ha`. The last sync is
 kept in `private/ha-draft.json` (a loose house: `<house>.ha-draft.json`): `{url, revision, hash, at}`, the sha256 of the
-text at that moment and never the token; `pack` leaves it out even with `--private`. Tests: `test/ha-draft.test.ts`.
+text at that moment and never the token. The text itself is kept beside it (`private/ha-draft.base.txt`, or
+`<house>.ha-draft.base.txt`, #811) so both sides can be combined later. Neither file is published, exported or packed, not
+even with `pack --private`. Tests: `test/ha-draft.test.ts`.
+
+**Both changed: `merge`** (#811). `home-studio ha draft <house> merge [--take mine|theirs] [--mine <thing>] [--theirs <thing>]
+[--unlock <id>:<quantity>] [--write] [--json]` starts from the text of the last sync, finds what each side changed (a wall, a
+room, a piece of furniture, compared whole) and puts Home Assistant's changes into the house here. Without `--write` it only
+lists, in words, what would come in and what is left to send. With it, a version is kept first (no version, no write), and
+**sending stays a separate `push`**.
+
+```
+merge: nothing written: both changed the same thing; choose for each
+  ground/furniture/sofa
+    mine    Moved Sofa: 0.40 m · Living room, Ground floor
+    theirs  Renamed Red sofa: Name Sofa → Red sofa · Lounge, Ground floor
+Choose with --mine or --theirs for each, for example --mine ground/furniture/sofa, or for all with --take mine or --take theirs.
+```
+
+- What both changed is never guessed: it is listed and the exit code is 2. A thing changed here and removed there is asked too.
+- The result is the text here with Home Assistant's changes in it: comments, order and ids here stay. A comment written only
+  in Home Assistant's text does not come along.
+- A confirmed measurement changes only with `--unlock` (docs/agent-guide.md, Certainty), also when it follows from
+  something else, such as the height of a floor. What was measured anew in Home Assistant stays confirmed.
+- Without the text of the last sync (it was made before this program kept it, or the file is damaged) `merge` says so and does
+  nothing. A version in History with exactly that text is used when there is one.
+- Only one side changed: it says which, and to push or pull.
+
+For programs: `draftMerge` in `src/cli/ha-merge.ts`, `combineInto` in `src/core/combine.ts`, the list in words in
+`src/app/change-list.ts`. `draftPull`, `draftPush` and `draftMerge` take `expect: {localHash, haRevision}` from a status that
+was shown, and refuse when either has changed since. Tests: `test/ha-merge.test.ts`.
 
 **The neighbours' file** (#761). When the house's `site.context` names a GeoJSON beside it, it travels with the draft
 over `home_studio/studio/context` and `home_studio/studio/context/save` (also in `STUDIO_COMMANDS`). The integration

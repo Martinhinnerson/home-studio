@@ -11,6 +11,7 @@ import { refuseShownText } from './shown-mark.ts';
 import { altHouseText } from './renovation-logic.ts';
 import { alternativeFiles, alternativesFolder } from './renovation-source.ts';
 import { inFolder } from './versions-store.ts';
+import { servedName } from './server-house.ts';
 
 /** One alternative and its file: `file` its name without the folder and .yaml, `raw` what the file held when read. */
 export interface AltEntry { file: string; raw: string; alt: Alternative }
@@ -93,15 +94,15 @@ function serverWriter(house: string): AltWriter {
     },
     adopt: async (e, text, unlock) => call('POST', `${at(e)}/adopt`, { seen: revisionOf(e.raw), text, unlock }),
     remove: async (e) => { await call('DELETE', at(e), { seen: revisionOf(e.raw) }); },
-    adopted: async () => { /* an example is never saved over, so its house never holds it */ },
+    adopted: async () => { /* the server has no route to mark one, and an example is never saved over */ },
   };
 }
 
 async function writerFor(source: Source): Promise<{ write: AltWriter | null; why: string }> {
   if (await inFolder(source)) return { write: folderWriter(source), why: '' };
-  if (source.example && !source.handle) {
+  if (servedName(source)) {
     const features = await fetchFeatures().then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    return features?.alternatives ? { write: serverWriter(source.example), why: '' }
+    return features?.alternatives ? { write: serverWriter(servedName(source)), why: '' }
       : { write: null, why: t('The examples here cannot keep alternatives. Open a house folder of your own, or use the editor on your own computer.') };
   }
   if (source.label === 'Home Assistant') return { write: null, why: t('A house kept in Home Assistant has no alternatives. Open the house’s folder in the editor on your own computer to use them.') };

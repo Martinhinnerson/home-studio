@@ -178,7 +178,7 @@ try {
   await page.evaluate(() => { (window as any).showOpenFilePicker = undefined; });
   const archive = join(temp, 'a.hstudio');
   writeFileSync(archive, zip);
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await page.evaluate(async (b64) => {
     const file = new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'a.hstudio');
     (window as any).showOpenFilePicker = async () => [{ getFile: async () => file }];
@@ -275,7 +275,7 @@ try {
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.evaluate(() => { localStorage.setItem('home-studio:theme', 'dark'); localStorage.setItem('home-studio:language', 'sv'); });
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await openFolder(page, 'Old', 'Old/house.yaml');
   await menu(page, '#menu-save-project');
   assert.equal(await page.locator('#pj-title').textContent(), 'Spara som projekt');

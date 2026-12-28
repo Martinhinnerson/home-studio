@@ -73,7 +73,7 @@ const PLACES: Record<string, [Kind, Home]> = {
   'menu-quantities': ['house', 'own'], 'shopping-list': ['house', 'own'],
   measured: ['house', 'own'], 'place-on-map': ['house', 'own'], 'fetch-neighbours': ['house', 'own'], 'line-up': ['house', 'show'], 'plot-ground': ['house', 'own'], 'usual-sizes': ['house', 'own'], 'house-language': ['house', 'own'],
   'menu-new': ['file', 'open'], open: ['file', 'open'], 'open-folder': ['file', 'open'], 'open-archive': ['file', 'open'], example: ['file', 'open'],
-  'menu-save': ['file', 'save'], 'save-as': ['file', 'save'], 'menu-save-project': ['file', 'save'],
+  'menu-save': ['file', 'save'], 'save-as': ['file', 'save'], 'menu-save-project': ['file', 'save'], 'menu-ha-house': ['file', 'save'],
   'export-archive': ['file', 'export'], 'export-drawing': ['file', 'export'], 'export-drawing-set': ['file', 'export'], 'export-model': ['file', 'export'],
   'menu-handbook': ['file', 'export'], 'menu-share': ['file', 'export'], 'menu-sheets': ['file', 'export'],
   undo: ['history', 'top'], redo: ['history', 'top'], 'undo-history': ['history', 'top'], changes: ['history', 'history'], 'menu-versions': ['history', 'history'],

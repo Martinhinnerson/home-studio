@@ -191,7 +191,7 @@ try {
   const calibrated = await underlay(page);
   await page.click('#save');
   await page.waitForFunction(() => !(window as any).studio.ed.dirty);
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await openFolder(page);
   await imageShown(page);
   assert.deepEqual(await underlay(page), calibrated);
@@ -201,7 +201,7 @@ try {
     const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('house')).getDirectoryHandle('references');
     await d.removeEntry('my-plan.png');
   });
-  await page.reload();
+  await page.goto(page.url().split('?')[0]!);
   await openFolder(page);
   await page.waitForFunction(() => /Image missing: references\/my-plan\.png/.test(document.querySelector('#plan-paper')!.textContent ?? ''));
   assert.deepEqual(await underlay(page), calibrated);

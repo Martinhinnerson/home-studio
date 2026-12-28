@@ -83,7 +83,7 @@ try {
     await ready(p);
     assert.equal(await p.evaluate(() => (window as any).studio.ed.dirty), true);
     await p.evaluate(() => (window as any).studio.ed.drafts.flush());
-    await p.reload();
+    await p.goto(p.url().split('?')[0]!);
     await p.waitForFunction(() => /Kept cottage|unsaved/i.test(document.body.innerText) && !!document.querySelector('#new-house'));
     const found = await p.evaluate(() => new Promise<string>((done) => {
       const open = indexedDB.open('home-studio');

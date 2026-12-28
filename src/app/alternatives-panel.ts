@@ -225,6 +225,16 @@ async function look(ed: Editor, e: AltEntry): Promise<boolean> {
   }
 }
 
+/** The alternative on show, by its file; '' for none. */
+export const shownFile = (ed: Editor): string => (ed.alternative && state?.session === ed.session ? state.shown?.file ?? '' : '');
+/** Show the alternative whose file `is` says, as it was before the page was loaded again (#821). Nothing when it is gone. */
+export async function showAgain(ed: Editor, is: (file: string) => boolean): Promise<void> {
+  const s = stateOf(ed);
+  await read(ed);
+  const e = s.list?.entries.find((x) => is(x.file));
+  if (e && state === s && s.session === ed.session && !ed.alternative) await look(ed, e);
+}
+
 /** The line over the drawing while an alternative is shown, with the way back. */
 function banner(ed: Editor, place: HTMLElement): void {
   let el: HTMLElement | null = null, said = '';

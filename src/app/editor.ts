@@ -15,7 +15,7 @@ import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { roofIndexOfSrc } from '../core/roof-level.ts';
 import { roofPick } from './plan-roof.ts';
 import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
-import { DraftQueue, FilesNotKept, save as writeSource, type Source } from './files.ts';
+import { DraftQueue, FilesNotKept, folderWords, save as writeSource, type Home, type Source } from './files.ts';
 import { History } from './history.ts';
 import { DesignLocked, type DesignSession } from './design-session.ts';
 import { ModelBuilder } from './model.ts';
@@ -101,6 +101,7 @@ export class Editor {
   /** fingerprint of the file's text this house started from or was last saved as (#398: whose draft is whose) */
   base: string | undefined;
   baseText: string | undefined;     // that file's text, kept with drafts so their differences can be listed (#305)
+  savedAt: number | undefined;      // when this house was last saved here
   /** Model files that are missing: what uses them is left out of the 3D model, not out of the file (#305). */
   skipModels: ReadonlySet<string> = new Set();
   private generation = 0;
@@ -227,6 +228,7 @@ export class Editor {
       this.base = opts.dirty ? opts.base : baseHash(text);
       this.baseText = opts.dirty ? opts.baseText : text;
       this.skipModels = new Set();
+      this.savedAt = undefined;
     }
     this.rebuild(true);
     if (!opts.keepHistory) this.buildAtOnce();
@@ -282,12 +284,16 @@ export class Editor {
         this.savedText = text;
         this.base = baseHash(text);
         this.baseText = text;
+        this.savedAt = Date.now();
         if (result.kind === 'written' && result.handle !== source.handle) {
           const { handle } = result;
           // Save As to another file is no longer the project's house (#398)
           const same = !!await source.handle?.isSameEntry?.(handle);
+          // beside the file it was in, the house still has its folder
+          const folder = !same && source.dir && (await source.dir.resolve?.(handle).catch(() => null))?.length === 1 ? folderWords(source.dir.name) : undefined;
           if (this.generation !== generation) return 'obsolete';
-          this.source = same ? { ...source, handle } : { ...source, handle, name: handle.name, label: handle.name, project: undefined };
+          const home: Home = { file: handle.name, kind: folder ? 'folder' : 'file', ...(folder ? { folder } : {}) };
+          this.source = same ? { ...source, handle } : { ...source, handle, name: handle.name, label: handle.name, project: undefined, home, lost: undefined };
           if (!same) this.leaveDesigns();       // the designs are kept beside the other file
         }
         this.drafts.update(this.dirty ? this.fileDoc!.toString() : null, this.source, this.base, this.baseText);
@@ -313,9 +319,23 @@ export class Editor {
     this.savedText = HouseDocument.parse(written).toString();
     this.base = baseHash(written);
     this.baseText = written;
+    this.savedAt = Date.now();
     this.builder.reset();
     this.builder.newFiles();
     this.changed(original);
+    void this.drafts.flush();
+    this.emit('status');
+  }
+
+  /** The open house with its edits is connected to a file (#818): its own again after a restart, or none any more. */
+  connect(source: Source): void {
+    this.source = source;
+    this.generation++;          // a save still running belongs to the old place
+    this.skipModels = new Set();
+    this.builder.reset();
+    this.builder.newFiles();
+    this.rebuild(true);
+    this.drafts.update(this.dirty ? this.fileDoc!.toString() : null, this.source, this.base, this.baseText);
     void this.drafts.flush();
     this.emit('status');
   }

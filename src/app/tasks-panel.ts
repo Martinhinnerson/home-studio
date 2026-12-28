@@ -2,6 +2,7 @@ import { PRIORITIES, taskPriority } from '../tasks/priority.ts';
 import { DARK_PAPER, planCss } from './canvas-colours.ts';
 import { canvasDark } from './canvas-theme.ts';
 import { fetchFeatures } from './hosted.ts';
+import { servedName } from './server-house.ts';
 import { mountMarks } from './task-marks.ts';
 import { mountAnnotations } from './annotations-panel.ts';
 import { mountWishes } from './wishes-panel.ts';
@@ -165,7 +166,7 @@ async function mount(): Promise<void> {
   body.after(marks.controls);
   // Instructions for agents (#314): their own section under the form, saved beside the house.
   // only a house the server serves has them: a file or folder opened in the browser has no name there
-  const annotations = mountAnnotations((window as any).studio.ed, drawer, () => { const s = (window as any).studio.ed.source; return s?.example && !s.handle ? s.example : ''; });
+  const annotations = mountAnnotations((window as any).studio.ed, drawer, () => servedName((window as any).studio.ed.source));
   form.after(annotations.section);
   (window as any).studio.annotations = annotations;
 

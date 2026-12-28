@@ -28,8 +28,29 @@ export interface PublishPlan {
   compat: { status: Compat; requires: ViewerRef; deployedViewer: ViewerRef | null; reason: string };
   /** Bindings checked against Home Assistant's states before apply (#378), when the target could tell. */
   live?: LiveCheck;
+  /** Home Assistant only (#809): the stored versions this publish makes it remove, or why that cannot be said. */
+  removes?: Removes;
   blocked: boolean;
   warnings: string[];
+}
+
+export interface StoredVersion { version: string; at: string | null }
+export type Removes = { known: true; keep: number; versions: StoredVersion[] } | { known: false; why: string };
+/** How many of the newest versions the integration keeps, besides the one shown and the one before it. MUST match KEEP in
+ *  ha-home-studio custom_components/home_studio/studio.py, unless it reports its own (`keep` beside the versions). */
+export const HA_KEEP = 3;
+
+/** Which stored versions go when one more is published, by the integration's own rule (its prune()): the new one, the one
+ *  shown until then and the newest `keep`, the new one counted, stay. `now` is only held against the versions' times. */
+export function removedByPublish(info: { active: string | null; versions: StoredVersion[]; keep?: unknown }, now: Date): Removes {
+  if (info.keep !== undefined && !(Number.isInteger(info.keep) && (info.keep as number) >= 0)) return { known: false, why: 'the integration keeps its versions by a rule this program does not know' };
+  const keep = (info.keep as number | undefined) ?? HA_KEEP;
+  // a version from the future (a clock that was wrong) stands before the new one, so the new one's place is not known
+  const ahead = info.versions.find((v) => v.at && Date.parse(v.at) > now.getTime() + 60_000);
+  if (ahead) return { known: false, why: `version ${ahead.version} has a later time than now (${ahead.at}), so their order after this publish is not known` };
+  const text = (v: StoredVersion) => [v.at ?? '', v.version] as const;
+  const old = [...info.versions].sort((a, b) => { const [x, m] = text(a), [y, n] = text(b); return x !== y ? (x < y ? 1 : -1) : m < n ? 1 : -1; });
+  return { known: true, keep, versions: old.filter((v, i) => i + 1 >= keep && v.version !== info.active).map(({ version, at }) => ({ version, at })) };
 }
 
 export interface LiveCheck { checked: number; missing: string[]; unavailable: string[] }

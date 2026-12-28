@@ -155,6 +155,9 @@ try {
   await page.waitForFunction((x) => Math.abs((window as any).studio.vp.camera.position.x - x) < 0.02, last.p[0]!);
   await same(page, last, 'after reload');
   assert.equal((await camera(page)).floor, 1);
+  assert.ok((await views(page)).length, 'the unsaved views are back too (#821)');
+  await page.goto(page.url());      // a new visit reads the file
+  await ready(page);
   assert.deepEqual(await views(page), [], 'the unsaved views were not kept in the file');
   assert(!readFileSync(join(house, 'house.yaml'), 'utf8').includes('views'));
 

@@ -134,6 +134,8 @@ export interface FakeStudio {
   versions: Map<string, { at: string; revision: number | null; files: Map<string, Uint8Array> }>;
   active: { version: string; previous?: string; at: string } | null;
   draft: { text: string | null; revision: number };
+  /** when the draft was saved, as it says (default: no real time) */
+  savedAt?: string;
   /** the draft's neighbours' file (home_studio/studio/context, #761); `contextless`: an integration older than it */
   context: string | null;
   contextless?: boolean;
@@ -309,7 +311,7 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
           case 'home_studio/studio/versions': return o.studio ? void studioVersions().then(ok) : unknown();
           case 'home_studio/studio/draft':
             if (!o.studio) return unknown();
-            if (studio.draft.text !== null) return ok({ text: studio.draft.text, revision: studio.draft.revision, saved_at: 'x', source: 'draft' });
+            if (studio.draft.text !== null) return ok({ text: studio.draft.text, revision: studio.draft.revision, saved_at: studio.savedAt ?? 'x', source: 'draft' });
             { const y = studio.active && studio.versions.get(studio.active.version)?.files.get('house.yaml');
               return ok({ text: y ? new TextDecoder().decode(y) : null, revision: studio.draft.revision, saved_at: null, source: y ? 'published' : 'none' }); }
           case 'home_studio/studio/save':

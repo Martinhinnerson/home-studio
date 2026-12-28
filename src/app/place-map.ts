@@ -15,6 +15,7 @@ import { safeRelativePath } from '../io/project-deps.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { editRefusal } from './controls.ts';
 import { lang, t, tn } from './i18n.ts';
+import { serverHandle } from './server-house.ts';
 import { h } from './panel.ts';
 import { connected, fileGeo, readPair } from './panel-place.ts';
 import { ESRI_TERMS, MAP_CREDITS, agreeTo, agreedTo, lmStatus, mapService, mapSource, mapTiles, setNeighboursShown, tileHost, type MapSource } from './render-map.ts';
@@ -176,7 +177,7 @@ export function openPlaceMap(ed: Editor): void {
   again.onchange = () => { againChosen = true; };
   let edited = false;                                    // the kept file is not as fetching leaves it (#794)
   // a house without neighbours can keep the outlines fetched here (#794)
-  const answers: Collection[] = [], newPath = !contextPath && source?.writeFile ? contextName(source.name) : '';
+  const answers: Collection[] = [], newPath = !contextPath && source?.writeFile && !serverHandle(source) ? contextName(source.name) : '';
   let oldFile: string | null = null, oldRead = false, addChosen = false;
   const add = h('input', { type: 'checkbox', 'data-pm': 'keep' }) as HTMLInputElement;
   const addWords = h('span', {});

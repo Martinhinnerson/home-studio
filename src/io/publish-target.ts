@@ -115,25 +115,27 @@ export function interruptAfter(t: PublishTarget, n: number): PublishTarget {
 }
 
 // --- Home Assistant (#378) -------------------------------------------------------------------------------
-// The integration (ha-house3d custom_components/home_studio/studio.py, #409) keeps versions under
+// The integration (ha-home-studio custom_components/home_studio/studio.py, #409) keeps versions under
 // <config>/home_studio/versions/<version>/, switches active.json in one step and keeps the previous one. It
 // names the version itself and takes only these files. The same calls as the sidebar panel's Publish and
 // Versions (src/ha/panel-host.ts), made with a long-lived token instead of the panel's session.
 
-/** The single list of files Home Assistant takes. MUST match PUBLISH_FILES in ha-house3d
+/** The single list of files Home Assistant takes. MUST match PUBLISH_FILES in ha-home-studio
  *  custom_components/home_studio/studio.py (a separate repo, so no test can compare them: change both together).
  *  sun.json and derived-entities.json exist only when the house asks for them (`ha_entities:`); without them the
  *  integration creates no sun or derived sensors. Everything here is uploaded when the build produced it. */
 export const HA_PUBLISH_FILES = ['house.glb', 'twin.json', 'building.json', 'house.yaml', 'sun.json', 'derived-entities.json'] as const;
 export interface HaVersion { version: string; at: string | null; revision: number | null; files: Record<string, { size: number; sha256: string }> }
-export interface HaVersions { active: string | null; previous: string | null; versions: HaVersion[] }
+/** `keep`: how many of the newest versions it keeps, when the integration says so (none does yet: HA_KEEP). */
+export interface HaVersions { active: string | null; previous: string | null; versions: HaVersion[]; keep?: number }
 export interface HaPointer { version: string; previous?: string; at: string; pruned?: string[] }
 export interface HaDraftInfo { text: string | null; revision: number; saved_at?: string | null; source: 'draft' | 'published' | 'none' }
 /** The neighbours' file kept with the draft (site.context, #761): the integration's home_studio/studio/context. */
 export interface HaContextInfo { text: string | null; sha256: string | null; size: number; saved_at?: string | null; source: 'draft' | 'published' | 'none' }
 
 export class HaTargetError extends Error {
-  constructor(message: string, readonly status?: number) { super(message); }
+  /** `reason`: the integration's own word for a refusal, such as 'different_house' (#647) */
+  constructor(message: string, readonly status?: number, readonly reason?: string) { super(message); }
 }
 
 /** Home Assistant with the Home Studio integration. The token is only sent to `url`; it is never printed,
@@ -174,7 +176,7 @@ export class HaTarget {
     const body = await r.json().catch(() => ({})) as Record<string, unknown>;
     if (!r.ok) {
       const why = r.status === 401 ? 'the token was refused' : r.status === 404 ? 'the Home Studio integration is not set up there (or is older than its Publish)' : String(body.message ?? r.statusText);
-      throw new HaTargetError(`Home Assistant refused the publish (${r.status}): ${why}`, r.status);
+      throw new HaTargetError(`Home Assistant refused the publish (${r.status}): ${why}`, r.status, typeof body.reason === 'string' ? body.reason : undefined);
     }
     return body as unknown as HaPointer;
   }

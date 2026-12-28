@@ -121,6 +121,7 @@ async function main() {
   if (cmd === 'inventory') { process.exitCode = await (await import('./inventory.ts')).runInventory(rest); return; }
   if (cmd === 'records') { process.exitCode = await (await import('./records.ts')).runRecords(rest); return; }
   if (cmd === 'ha' && rest[0] === 'draft') { process.exitCode = await (await import('./ha-draft.ts')).runHaDraft(rest.slice(1)); return; }
+  if (cmd === 'ha' && rest[0] === 'status') { process.exitCode = await (await import('./ha-status.ts')).runHaStatus(rest.slice(1)); return; }
   if (cmd === 'ha' && rest[0] === 'sync') { process.exitCode = await (await import('./ha-sync.ts')).runHaSync(rest.slice(1)); return; }
   if (cmd === 'place-guide') { process.exitCode = await (await import('./place-guide.ts')).runPlaceGuide(rest); return; }
   if (cmd === 'notes') { process.exitCode = await (await import('./notes.ts')).runNotes(rest); return; }

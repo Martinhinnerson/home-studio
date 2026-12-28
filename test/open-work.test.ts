@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { modelFiles, readAhead } from '../src/app/models-ahead.ts';
 import { ModelBuilder } from '../src/app/model.ts';
-import { fetchFeatures } from '../src/app/hosted.ts';
+import { fetchFeatures, forgetFeatures } from '../src/app/hosted.ts';
 import { build } from '../src/build.ts';
 import { HouseDocument } from '../src/core/document.ts';
 
@@ -66,6 +66,7 @@ test('a model that cannot be read fails when the build asks for it, with its own
 const real = globalThis.fetch;
 afterEach(() => { globalThis.fetch = real; });
 test('what the server offers is asked once for all who ask together, and again after a failure', async () => {
+  forgetFeatures();      // another file in this process may have asked
   let asked = 0, ok = false;
   globalThis.fetch = (async () => { asked++; return ok ? Response.json({ ha: true }) : new Response('', { status: 503 }); }) as unknown as typeof fetch;
   expect((await fetchFeatures()).ok).toBe(false);

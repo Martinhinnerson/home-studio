@@ -78,6 +78,10 @@ async function phone(width: number, height: number, language: string): Promise<v
   assert.equal(await page.locator('#sheet-handle').isVisible(), false);
   await page.locator('#frame').tap();
   await clear(page, `${what} idle`);
+  // where the house lives and whether it is saved is read in the bar (#802)
+  const words = await page.evaluate(() => { const e = document.querySelector<HTMLElement>('#house-name .home-words')!, bar = document.querySelector('#toolbar')!, r = e.getBoundingClientRect(), last = document.querySelector('#settings-button')!.getBoundingClientRect();
+    return { text: e.textContent, cut: e.scrollWidth - e.clientWidth, in: document.elementFromPoint(r.right - 2, r.top + r.height / 2) === e, end: last.right <= innerWidth, height: bar.getBoundingClientRect().height, all: [...bar.children].filter((x) => (x as HTMLElement).offsetWidth).map((x) => `${x.id || x.className} ${Math.round(x.getBoundingClientRect().width)}`).join(', ') }; });
+  assert.ok(words.cut <= 0 && words.in && words.end && words.height <= 50, `${what}: the state is whole in the bar: ${JSON.stringify(words)}`);
   await shot('idle');
 
   // every tool: in the column, or behind More (where the way to the garden's tools is on a phone, #796)

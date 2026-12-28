@@ -1,7 +1,8 @@
 // "Open house folder…" where the browser cannot write folders (Safari, Firefox; #398): the folder's files come from
-// <input webkitdirectory>, are read on demand and never written. Private files are never read. Save downloads.
+// <input webkitdirectory>, are read on demand and never written. Private files are never read. Save keeps the house in the
+// browser (kept.ts).
 import { PROJECT_DIRS, cleanPath, isCredentialPath, isPrivateName } from '../io/project-deps.ts';
-import type { Source } from './files.ts';
+import { folderWords, type Source } from './files.ts';
 import { h } from './panel.ts';
 import { readProjectManifest } from './project-manifest.ts';
 import { t } from './i18n.ts';
@@ -38,7 +39,7 @@ export async function folderSource(picked: ArrayLike<PickedFile>): Promise<{ tex
   return {
     text: await readText(house),
     source: {
-      name, label: info?.name ?? `${folder}/${name}`, handle: null, ...(info ? { project: { ...info, text: yaml! } } : {}),
+      name, label: info?.name ?? `${folder}/${name}`, handle: null, home: { file: name, folder: folderWords(folder), kind: 'browser' }, ...(info ? { project: { ...info, text: yaml! } } : {}),
       readFile: async (path) => {
         const f = files.get(cleanPath(path));
         if (!f) throw new Error(`${path}: not in the folder`);
@@ -56,7 +57,7 @@ export function importFolder(): Promise<{ text: string; source: Source } | null>
     const go = h('button', { type: 'button', class: 'primary', autofocus: '' }, t('Choose folder…'));
     const dialog = h('dialog', { class: 'pj-dialog', 'aria-labelledby': 'pj-import-title' },
       h('h3', { id: 'pj-import-title' }, t('Open house folder')),
-      h('p', {}, t('This browser reads the folder but cannot save into it: Save downloads the house file. Private files are not read.')),
+      h('p', {}, t('This browser can read the folder but not save into it. Save keeps the house in this browser, and the folder is not changed. Private files are not read.')),
       h('div', { class: 'pj-acts' }, cancel, go)) as HTMLDialogElement;
     let picking = false;
     go.onclick = () => {

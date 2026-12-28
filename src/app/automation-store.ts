@@ -5,6 +5,7 @@ import { fetchFeatures } from './hosted.ts';
 import type { Source } from './files.ts';
 import { inFolder } from './versions-store.ts';
 import { t } from './i18n.ts';
+import { servedName } from './server-house.ts';
 
 export interface Kept { name: string; text: string }
 export interface DraftStore {
@@ -70,9 +71,9 @@ function serverStore(house: string): DraftStore {
 /** Where this house's drafts are kept, or why it has nowhere, in words. */
 export async function draftsFor(source: Source): Promise<{ store: DraftStore } | { why: string }> {
   if (await inFolder(source)) return { store: folderStore(source) };
-  if (source.example && !source.handle) {
+  if (servedName(source)) {
     const features = await fetchFeatures().then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    if (features?.automations) return { store: serverStore(source.example) };
+    if (features?.automations) return { store: serverStore(servedName(source)) };
   }
   if (source.example || source.label === 'Home Assistant') return { why: t('Saving drafts needs Home Studio on your own computer. Here you can still make one, try it and download it.') };
   return { why: t('Drafts are saved in the house’s folder. Use Open house folder… to save them. You can still make one, try it and download it.') };

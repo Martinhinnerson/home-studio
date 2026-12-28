@@ -31,7 +31,8 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  const errors: string[] = [], workers: string[] = [];
+  const errors: string[] = [], workers: string[] = [], saves: string[] = [];
+  page.on('request', r => { if (r.url().includes('house-save')) saves.push(r.url()); });
   page.on('pageerror', e => errors.push(e.message));
   page.on('worker', w => workers.push(w.url()));
   const built = async (name: string) => {
@@ -64,6 +65,18 @@ try {
   await page.evaluate(() => document.querySelector<HTMLElement>('#tools [data-tool=paint]')!.click());
   await page.waitForFunction(() => document.querySelector('.pp-note')?.textContent?.includes('your own computer'));
   assert.equal(await page.isVisible('.pp-import'), false);
+
+  // Save asks the browser, never a server: the local server's way to write (#804) is not reached from the published build
+  await page.evaluate(() => {
+    const w = window as any;
+    w.showSaveFilePicker = async () => { w.picked = true; throw new DOMException('', 'AbortError'); };
+    w.studio.ed.edit((d: any) => d.set(['house'], 'Edited here'));
+  });
+  await page.keyboard.press('Control+s');
+  await page.waitForFunction(() => { const { ed } = (window as any).studio; return !ed.saving; });
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.source.handle), null);
+  assert.deepEqual(saves, []);
+  await page.evaluate(() => (window as any).studio.ed.undo());
 
   assert.deepEqual(errors, []);
   assert.deepEqual(missed, [], 'the page asks only for files the site has');

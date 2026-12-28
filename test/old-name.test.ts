@@ -25,8 +25,7 @@ const ALLOWED: { files: RegExp; match?: RegExp; why: string }[] = [
   { files: /^docs\/viewer-contract\.md$/, match: /`house3d(\/\*|-\*)`|under the product's old name, House 3D/g, why: 'the old websocket commands and browser keys, still read' },
   { files: /^test\/browser\/parity\.ts$/, match: /house-3d-card/g, why: 'checks that the old element name still works' },
   // being worked on by others
-  { files: /^src\/app\/server\.ts$/, why: 'after #800-#812: its comments are corrected there' },
-  { files: /^src\/(ha\/(client|panel-host)|io\/publish-target)\.ts$/, match: /ha-house3d/g, why: 'after #800-#812: comments in files then being changed' },
+  { files: /^src\/app\/server\.ts$/, match: /ha-house3d/g, why: 'the sibling folder may still have the old name' },
 ];
 
 /** What git knows of; in the isolated copy that checkpoint and land test there is no git, and the folder is walked. */

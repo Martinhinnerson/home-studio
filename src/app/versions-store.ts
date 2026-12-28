@@ -8,6 +8,7 @@ import { emptyIndex, indexText, manifestJson, newEntry, parseIndex, throttled, t
 import { dependencyPaths, safeRelativePath } from '../io/project-deps.ts';
 import { lastText, type Source } from './files.ts';
 import { t } from './i18n.ts';
+import { servedName } from './server-house.ts';
 
 /** How often a save keeps a version, as the CLI's automatic ones (autoSnapshot). */
 export const AUTO_MINUTES = 10;
@@ -159,9 +160,9 @@ export async function inFolder(source: Source): Promise<boolean> {
 /** Where this house's versions are, or why it has none, in words for the person. */
 export async function versionsFor(source: Source): Promise<{ store: VersionStore } | { why: string }> {
   if (await inFolder(source)) return { store: folderStore(source) };
-  if (source.example && !source.handle) {
+  if (servedName(source)) {
     const features = await fetchFeatures().then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    return features?.versions ? { store: serverStore(source.example) } : { why: t('Examples in this online demo cannot keep versions. Open a house folder of your own to use them.') };
+    return features?.versions ? { store: serverStore(servedName(source)) } : { why: t('Examples in this online demo cannot keep versions. Open a house folder of your own to use them.') };
   }
   if (source.label === 'Home Assistant') return { why: t('The draft kept in Home Assistant has no earlier versions yet.') };
   if (!(globalThis as any).showDirectoryPicker) return { why: t('This browser cannot write into folders, so it cannot keep versions. Use Chrome or Edge and open the house folder.') };

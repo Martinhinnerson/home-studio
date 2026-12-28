@@ -1,5 +1,5 @@
 // Studio inside Home Assistant (#409): the editor runs in an iframe of the integration's admin-only
-// "Home Studio" panel (ha-house3d: custom_components/home_studio/frontend/home-studio-panel.js). This
+// "Home Studio" panel (ha-home-studio: custom_components/home_studio/frontend/home-studio-panel.js). This
 // script is loaded next to the editor's bundle when it is served by the integration (?host=ha). It talks
 // to Home Assistant only through the panel, which answers with the signed-in user's session: no token.
 //
@@ -154,9 +154,12 @@ async function studioReady(): Promise<Studio> {
   throw new Error(t('the editor did not start'));
 }
 
-function open(studio: Studio, text: string, handle: HaDraftHandle): void {
+const HA_HOME = { file: 'house.yaml', kind: 'ha' } as const;
+
+/** `stored`: Home Assistant holds it as a draft; else it is the published house. */
+function open(studio: Studio, text: string, handle: HaDraftHandle, stored: boolean): void {
   contextRead = null;
-  const source: Source = { name: 'house.yaml', label: 'Home Assistant', handle: handle as unknown as FileSystemFileHandle, readFile: sourceRead };
+  const source: Source = { name: 'house.yaml', label: 'Home Assistant', handle: handle as unknown as FileSystemFileHandle, readFile: sourceRead, ...(stored ? { home: HA_HOME } : {}) };
   // studio.open is main.ts's loadText (resets the tool, the floor and the panel); older editors: load directly
   if (studio.open) { studio.open(text, source); return; }
   studio.ed.load(text, source);
@@ -336,7 +339,7 @@ export async function startPanelHost(): Promise<void> {
   };
   const adopt = () => {
     if (!ed.source) return;
-    ed.source = { ...ed.source, handle: handle as unknown as FileSystemFileHandle, name: 'house.yaml', label: 'Home Assistant' };
+    ed.source = { ...ed.source, handle: handle as unknown as FileSystemFileHandle, name: 'house.yaml', label: 'Home Assistant', home: undefined, lost: undefined };
     stored = false;
     handle.confirm = askReplace;
   };
@@ -361,6 +364,7 @@ export async function startPanelHost(): Promise<void> {
     draftHouse = stored ? countsOf(d.text ?? '') : null;
     handle.onSaved = (r) => {
       stored = true;
+      if (ed.source?.handle === handle) ed.source.home = HA_HOME;       // said beside the house's name
       handle.confirm = null;
       draftHouse = countsOf(ed.fileDoc?.toString() ?? '');
       say(t('Saved in Home Assistant · revision {r}', { r }));
@@ -381,7 +385,7 @@ export async function startPanelHost(): Promise<void> {
       return;
     }
     showBlank(false);
-    open(studio, d.text!, handle);
+    open(studio, d.text!, handle, stored);
     say(d.source === 'draft' ? t('Draft in Home Assistant · revision {r}', { r: d.revision }) : t('Opened the published house'));
   };
   // #661: Home Assistant did not answer (the phone app reconnecting, the panel without hass yet): try again, sooner
