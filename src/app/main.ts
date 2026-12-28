@@ -2013,7 +2013,7 @@ void files.listExamples().then((list) => {
     const c = h('button', { 'data-example': n }, exampleLabel(n));
     c.onclick = () => void openExample(n);
     $('#start-examples').append(c);
-    examplePicture(n, c);
+    examplePicture(n, c, firstHouse);
   }
 });
 
@@ -2124,10 +2124,10 @@ const tab = mountTabHouse(ed, {
     void browserDrafts.show();
   },
 });
-void tab.start().then((came) => { if (!came) startFresh(); });
-function startFresh(): void {
+const firstHouse = tab.start().then((came) => { if (!came) return startFresh(); });
+function startFresh(): Promise<void> | void {
 if (startExample) {
-  files.openExample(startExample).then((r) => {
+  return files.openExample(startExample).then((r) => {
     perf.mark('house file here');
     if (!openHouse(r, initialView, undefined, !requestedView && !params.get('floor') && !params.get('tool'))) return;
     const fl = params.get('floor');

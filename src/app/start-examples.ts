@@ -19,8 +19,9 @@ async function draw(name: string): Promise<string> {
   return picture;
 }
 
-/** The place for the picture, at the button's top. */
-export function examplePicture(name: string, button: HTMLElement): void {
+/** The place for the picture, at the button's top. `after`: when it is known whether the page opens a house at once;
+ *  nothing is read or drawn for a start page that is only there until then. */
+export function examplePicture(name: string, button: HTMLElement, after: Promise<unknown>): void {
   const frame = h('span', { class: 'ex-picture', 'aria-hidden': 'true' });
   button.prepend(frame);
   const show = (picture: string) => { if (picture) frame.replaceChildren(h('img', { alt: '', src: pictureUrl(picture) })); };
@@ -32,5 +33,6 @@ export function examplePicture(name: string, button: HTMLElement): void {
     watch.disconnect();
     queue = queue.then(() => draw(name)).then(show, () => {});
   });
-  watch.observe(button);
+  const look = () => watch.observe(button);
+  after.then(look, look);
 }

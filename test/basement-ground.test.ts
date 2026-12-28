@@ -74,6 +74,16 @@ describe('the ground round a basement (#523)', () => {
     expect(hits(g, 5, 4)).toEqual([]);                       // over the basement: open
   });
 
+  test('a room corner drawn twice, or a hair apart, gives no corners that are not numbers (#825)', async () => {
+    const plain = tris(await ground(HOUSE)).filter((t) => t.material === 'soil');
+    for (const last of ['[0, 8], [0, 8]', '[0, 8], [0, 0]', '[0, 8], [0.0000000001, 8]']) {
+      const all = tris(await ground(HOUSE.replace('{key: store, name: Store, rects: [[0, 0, 10, 8]]}',
+        `{key: store, name: Store, points: [[0, 0], [10, 0], [10, 8], ${last}]}`)));
+      expect(all.flatMap((t) => t.p.flat()).filter((v) => !Number.isFinite(v))).toEqual([]);
+      expect(all.filter((t) => t.material === 'soil')).toHaveLength(plain.length);
+    }
+  });
+
   test('a ramp down to an open garage: no soil across its opening, none missing beside it, no lawn over the ramp', async () => {
     // the west side is open for 3 m; the ramp's end meets the basement floor there
     const open = HOUSE.replace('{from: [0, 8], to: [0, 0], outer: true}', '{from: [0, 8], to: [0, 5.5], outer: true}\n      - {from: [0, 2.5], to: [0, 0], outer: true}')

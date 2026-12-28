@@ -305,7 +305,8 @@ function outline(polys: P[][], all: P[][], cuts: P[][] = []): [P, P][] {
   for (const raw of polys) {
     const p = ccw(raw);
     for (let i = 0; i < p.length; i++) {
-      const a = p[i], b = p[(i + 1) % p.length];
+      const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l < 1e-6) continue;                                             // the same corner twice: an edge with no direction (#825)
       const ts = [0, 1];
       for (const q of [...all, ...cuts]) for (let k = 0; k < q.length; k++) {
         const c = q[k], d = q[(k + 1) % q.length];
@@ -315,7 +316,6 @@ function outline(polys: P[][], all: P[][], cuts: P[][] = []): [P, P][] {
         if (t2 !== null) ts.push(t2);
       }
       ts.sort((x, y) => x - y);
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const nx = (b[1] - a[1]) / l, ny = -(b[0] - a[0]) / l;
       for (let k = 1; k < ts.length; k++) {
         if (ts[k] - ts[k - 1] < 1e-9) continue;
