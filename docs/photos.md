@@ -65,7 +65,11 @@ Nothing about the house leaves the computer: setup only downloads, and the pictu
   in front of the camera is left out, and `treesLeftOut` says how many.
 - Grass stands up as real blades within 75 m of the camera: short on a lawn, tufts with dry straws where the ground's material is a
   grass that is not a lawn (`pattern: grass`). On steep ground of that kind the picture also lets bare rock come through. That rock is made
-  up, as are the leaves on hedges and bushes; heather is drawn low and wide.
+  up, as are the leaves on hedges and bushes.
+- Heather (a bush named heather, ljung or Calluna) on such ground is a knee-high carpet several times wider than the plant in the plan, and neighbours run together, so a few
+  plants cover a slope; other bushes there grow loose. In a lawn on a wild plot
+  the heather makes smaller patches; in an ordinary garden plants keep to the size and shape they were given.
+- By a lake or the sea a wild plot's rock is bare and goes on down under the water.
 - Outside the plot the picture makes up plain land with woods in the distance, or open water when the plot has more than 500 m² of it.
 - It is always a summer day with some clouds. Lamps are not lit.
 

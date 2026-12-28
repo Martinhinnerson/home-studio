@@ -7,6 +7,8 @@ import { random } from './image.ts';
 
 /** What grows: a mown lawn, or grass left to itself with dry straws among the green. */
 export type Growth = 'lawn' | 'wild';
+/** What covers one kind of ground: `mesh` makes a square of it, `tall` how high it stands at a place. */
+export interface Cover { mesh: (size: number, wider: number, seed: number) => Painted; tall: (x: number, y: number) => number }
 export interface Eye { position: V3; target: V3; fov: number; aspect: number }
 interface Kind { /** blades per m² up close */ blades: number; low: number; high: number; width: number; /** share of dry blades */ dry: number; /** how much blades stand together in tufts */ tufts: number }
 const KINDS: Record<Growth, Kind> = {
@@ -57,6 +59,8 @@ export function inSight(eye: Eye): (x: number, y: number, room: number) => boole
 /** The top of the ground on a fine grid round the camera: how high, what it is, and where something stands or lies on it. */
 export class Ground {
   static readonly CELL = 0.125;
+  /** Something stands or lies there. */
+  static readonly TAKEN = 255;
   readonly x0: number; readonly y0: number; readonly n: number;
   readonly high: Float32Array; readonly kind: Uint8Array;
   constructor(eye: V3, reach = RINGS[RINGS.length - 1]!.to) {
@@ -78,7 +82,11 @@ export class Ground {
   /** A triangle of ground; `kind` 0 for ground where nothing grows. */
   lay(t: readonly number[], i: number, kind: number): void { this.each(t, i, (at, z) => { if (z > this.high[at]!) { this.high[at] = z; this.kind[at] = kind; } }); }
   /** A triangle of anything else: nothing grows where it lies on the ground or stands just above it. After all `lay`. */
-  cover(t: readonly number[], i: number, from = -0.03): void { this.each(t, i, (at, z) => { const h = z - this.high[at]!; if (h > from && h < 0.8) this.kind[at] = 0; }); }
+  cover(t: readonly number[], i: number, from = -0.03): void { this.each(t, i, (at, z) => { const h = z - this.high[at]!; if (h > from && h < 0.8) this.kind[at] = Ground.TAKEN; }); }
+  /** What kind of ground a place is; undefined: out of reach. */
+  at(x: number, y: number): number | undefined { const i = Math.floor((x - this.x0) / Ground.CELL), j = Math.floor((y - this.y0) / Ground.CELL); return i >= 0 && j >= 0 && i < this.n && j < this.n && this.high[j * this.n + i]! > -Infinity ? this.kind[j * this.n + i] : undefined; }
+  /** Another kind takes over the free places where `where` says so. After all `cover`. */
+  sow(kind: number, where: (x: number, y: number, was: number) => boolean): void { for (let j = 0; j < this.n; j++) for (let i = 0; i < this.n; i++) { const at = j * this.n + i, was = this.kind[at]!; if (was !== Ground.TAKEN && this.high[at]! > -Infinity && where(this.x0 + (i + 0.5) * Ground.CELL, this.y0 + (j + 0.5) * Ground.CELL, was)) this.kind[at] = kind; } }
 
   /** Squares that hold one kind of ground each, following its slope: [kind, ring, size, middle x, y, z, slope in x, slope in y]. */
   squares(eye: Eye, put: (kind: number, ring: number, size: number, x: number, y: number, z: number, sx: number, sy: number) => void): void {
@@ -91,7 +99,7 @@ export class Ground {
       const kind = this.kind[j * this.n + i]!, at = (a: number, b: number) => this.high[(j + b) * this.n + i + a]!;
       if (whole) for (let b = 0; b < w && whole; b++) for (let a = 0; a < w; a++) if (this.kind[(j + b) * this.n + i + a] !== kind) { whole = false; break; }
       if (whole) {
-        if (!kind) return;
+        if (!kind || kind === Ground.TAKEN) return;
         if (w === 1) { put(kind, ring, size, x, y, at(0, 0), 0, 0); return; }
         const m = w - 1, [p, q, r, s] = [at(0, 0), at(m, 0), at(0, m), at(m, m)], run = m * S, sx = (q + s - p - r) / 2 / run, sy = (r + s - p - q) / 2 / run, z = (p + q + r + s) / 4;
         const off = Math.max(Math.abs(p - (z - (sx + sy) * run / 2)), Math.abs(at(m >> 1, m >> 1) - z));
@@ -118,32 +126,33 @@ export function rockAt(x: number, y: number, slope: number): number {
   return 0.4 * swell + 0.05 * rough(x * 3 + 5, y * 3) + 0.02 * rough(x * 9, y * 9 + 5);
 }
 const steep = (nz: number) => Math.sqrt(Math.max(0, 1 - nz * nz)) / Math.max(0.05, Math.abs(nz));
-/** The rock that comes out of this ground, uneven, its edges down in the earth: triangles in house metres. */
-export function outcrops(t: { pos: readonly number[]; nrm: readonly number[] }): { pos: number[]; nrm: number[] } {
+/** The rock that comes out of this ground, uneven, its edges down in the earth: triangles in house metres. By open water at `level` it is
+ *  bare everywhere, so that it goes on down the bank and under the water. */
+export function outcrops(t: { pos: readonly number[]; nrm: readonly number[] }, level = -Infinity): { pos: number[]; nrm: number[] } {
   const pos: number[] = [], nrm: number[] = [], e = 0.04;
   for (let i = 0; i + 8 < t.pos.length; i += 9) {
-    const h = [0, 3, 6].map((k) => rockAt(t.pos[i + k]!, t.pos[i + k + 1]!, steep(t.nrm[i + k + 2]!)));
+    const h = [0, 3, 6].map((k) => { const v = rockAt(t.pos[i + k]!, t.pos[i + k + 1]!, steep(t.nrm[i + k + 2]!)), bare = Math.max(0, Math.min(1, 1.6 - (t.pos[i + k + 2]! - level) / 0.6)); return bare ? v + (Math.max(0.05, Math.min(0.12, v)) - v) * bare : v; });
     if (Math.max(...h) < -0.02) continue;
     for (let k = 0; k < 3; k++) {
       const q = i + k * 3, x = t.pos[q]!, y = t.pos[q + 1]!, s = steep(t.nrm[q + 2]!), up = Math.max(-0.3, h[k]!);
-      const a = t.nrm[q]! - (rockAt(x + e, y, s) - h[k]!) / e, b = t.nrm[q + 1]! - (rockAt(x, y + e, s) - h[k]!) / e, c = t.nrm[q + 2]!, l = Math.hypot(a, b, c);
+      const own = rockAt(x, y, s), a = t.nrm[q]! - (rockAt(x + e, y, s) - own) / e, b = t.nrm[q + 1]! - (rockAt(x, y + e, s) - own) / e, c = t.nrm[q + 2]!, l = Math.hypot(a, b, c);
       pos.push(x, y, t.pos[q + 2]! + up); nrm.push(a / l, b / l, c / l);
     }
   }
   return { pos, nrm };
 }
 
-export interface Grown { mesh: Painted; at: number[][] }
+export interface Grown { mesh: Painted; at: number[][]; /** heather and the like, which does not shine as grass does */ dull: boolean }
 /** All squares in the picture. `kinds[k - 1]` says what kind number k of the ground is, and its colour. */
-export function grow(ground: Ground, eye: Eye, kinds: readonly { growth: Growth; color: V3 }[]): Grown[] {
+export function grow(ground: Ground, eye: Eye, kinds: readonly ({ growth: Growth; color: V3 } | Cover)[]): Grown[] {
   const made = new Map<string, Grown>(), rnd = random(829);
   ground.squares(eye, (kind, ring, size, x, y, z, sx, sy) => {
-    const k = kinds[kind - 1]!, r = rough(x + 40, y), v = Math.floor(rnd() * VARIANTS), thick = k.growth === 'wild' ? (r < -0.25 ? 0.35 : r < 0.15 ? 0.7 : 1) : 1;
+    const k = kinds[kind - 1]!, r = rough(x + 40, y), v = Math.floor(rnd() * VARIANTS), own = 'mesh' in k ? k : null, thick = !own && (k as { growth: Growth }).growth === 'wild' ? (r < -0.25 ? 0.35 : r < 0.15 ? 0.7 : 1) : 1;
     const key = `${kind}|${ring}|${size}|${v}|${thick}`;
     let g = made.get(key);
-    if (!g) made.set(key, g = { mesh: sward(k.growth, size, RINGS[ring]!.wider, k.color, thick, 1 + v * 97 + ring * 7 + Math.round(size * 1000)), at: [] });
+    if (!g) made.set(key, g = { mesh: 'mesh' in k ? k.mesh(size, RINGS[ring]!.wider, 1 + v * 97 + ring * 7 + Math.round(size * 1000)) : sward(k.growth, size, RINGS[ring]!.wider, k.color, thick, 1 + v * 97 + ring * 7 + Math.round(size * 1000)), at: [], dull: !!own });
     // turned by quarters; upright, and slid up along the slope. House x, y, z are glTF x, -z, y.
-    const [c, s] = [[1, 0], [0, 1], [-1, 0], [0, -1]][Math.floor(rnd() * 4)]!, tall = 0.85 + 0.3 * rnd() + 0.25 * Math.max(0, r);
+    const [c, s] = [[1, 0], [0, 1], [-1, 0], [0, -1]][Math.floor(rnd() * 4)]!, tall = own ? own.tall(x, y) * (0.92 + 0.16 * rnd()) : 0.85 + 0.3 * rnd() + 0.25 * Math.max(0, r);
     const col = (a: number, b: number): [number, number, number, number] => [a, a * sx - b * sy, b, 0];
     g.at.push([...col(c!, -s!), 0, tall, 0, 0, ...col(s!, c!), x, z, -y, 1]);
   });

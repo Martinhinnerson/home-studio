@@ -11,9 +11,10 @@ import type { SceneNode } from '../src/geom/scene.ts';
 import { readPng } from '../src/io/png-read.ts';
 import { pieces, thin, trim, type TriMesh } from '../src/photo/foliage.ts';
 import { grow, Ground, inSight, outcrops, RINGS, rockAt, scatter, sward } from '../src/photo/grass.ts';
+import { carpet, heath, shrub, toned, tuft, wrapTrunk } from '../src/photo/plants.ts';
 import { tileNoise, writePng } from '../src/photo/image.ts';
 import { surface } from '../src/photo/patterns.ts';
-import { cut, gather, openWater, writeScene, type PhotoAssets } from '../src/photo/scene.ts';
+import { beyond, cut, gather, openWater, writeScene, type PhotoAssets } from '../src/photo/scene.ts';
 import { unsupported } from '../src/photo/setup.ts';
 import { BLOODSHOT, DENOISER, GROUNDS, SKY, TREES } from '../src/photo/assets.ts';
 import { findView, goodSun, groundUnder, inTheWay, turnSky } from '../src/photo/shot.ts';
@@ -101,6 +102,55 @@ describe('grass that stands up (#829)', () => {
     for (const n of j.nodes) if (n.matrix) expect(n.matrix.every(Number.isFinite)).toBe(true);
     for (const v of j.accessors) expect(v.count).toBeGreaterThan(0);
   });
+});
+
+describe('wild plants and pine bark (#841)', () => {
+  const pink: [number, number, number] = [0.26, 0.16, 0.27], top = (m: TriMesh) => m.pos.reduce((t, v, i) => (i % 3 === 1 ? Math.max(t, v) : t), 0);
+  test('heather, a shrub and a tuft have colours that can be, whole triangles and their own height', () => {
+    for (const [m, low, high] of [[heath(0.5, 1, pink, 1), 0.2, 0.45], [shrub(pink, 1), 0.7, 1.5], [tuft(1), 0.6, 1.05]] as const) {
+      expect(Math.max(...new Set(m.idx))).toBeLessThan(m.pos.length / 3); expect(m.paint.every((v) => v >= 0 && v <= 1)).toBe(true); expect(m.pos.every(Number.isFinite)).toBe(true);
+      expect(top(m)).toBeGreaterThan(low); expect(top(m)).toBeLessThan(high);
+    }
+    expect(heath(0.5, 1, pink, 1)).toEqual(heath(0.5, 1, pink, 1));
+  });
+  test('heather spreads far wider than it is drawn, with a ragged edge, and neighbours run together', () => {
+    const one = carpet([{ at: [0, 0, 0], radius: 0.6 }]), two = carpet([{ at: [0, 0, 0], radius: 0.6 }, { at: [3.6, 0, 0], radius: 0.6 }]);
+    const edge = Array.from({ length: 24 }, (_, k) => { let d = 0; while (d < 6 && one(Math.cos(k / 24 * 6.283) * d, Math.sin(k / 24 * 6.283) * d) > 0) d += 0.05; return d; });
+    expect(Math.min(...edge)).toBeGreaterThan(0.6); expect(Math.max(...edge)).toBeGreaterThan(1.8); expect(Math.max(...edge) - Math.min(...edge)).toBeGreaterThan(0.3);
+    expect(one(20, 20)).toBeLessThan(0); expect(two(1.8, 0)).toBeGreaterThan(one(1.8, 0));
+  });
+  test('it spreads on wild plots, less in a lawn there, and in a garden stays just where it was put', () => {
+    const plant = (key: string, r: number, x: number) => { const m = box('hedge', [-r, -r, r, r, 0, 0.5], 'ground_item'); return { ...m, name: key, loc: [x, 6, 0] as [number, number, number] }; };
+    const eye = { position: [0, -4, 1.6] as [number, number, number], target: [0, 6, 0.5] as [number, number, number], fov: 40, aspect: 1.6 };
+    const spread = (on: string, ...more: any[]) => { const j = json(writeScene(gather([box(on, [-20, -20, 20, 20, -0.1, 0], 'ground'), ...more, plant('Ljung', 0.5, 0)]), assets, { eye }).glb);
+      const dull = new Set(j.meshes.map((m: any, i: number) => (j.materials[m.primitives[0].material].pbrMetallicRoughness.roughnessFactor === 1 ? i : -1)).filter((i: number) => i >= 0));
+      return j.nodes.filter((n: any) => n.name === 'leaf' && dull.has(n.mesh)).map((n: any) => Math.hypot(n.matrix?.[12] ?? 0, (n.matrix?.[14] ?? 0) + 6)); };
+    expect(Math.max(...spread('grass'))).toBeGreaterThan(1.5); expect(Math.max(...spread('lawn'))).toBeLessThan(0.75);
+    const inLawn = Math.max(...spread('grass', box('lawn', [-6, 0, 6, 12, 0, 0.02], 'ground_item')));        // a clearing on a wild plot: a smaller patch, not a ball
+    expect(inLawn).toBeGreaterThan(0.75); expect(inLawn).toBeLessThan(Math.max(...spread('grass')));
+  });
+  test('a trunk is wrapped in bark that repeats where its own picture ends, and no triangle is lost', () => {
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    for (let y = 0; y < 5; y++) for (let k = 0; k <= 8; k++) { const a = k / 8 * 2 * Math.PI; pos.push(1 + 0.2 * Math.cos(a) - 1, y - 0.1, 0.2 * Math.sin(a)); uv.push(k / 8, y > 1 ? 1 + y / 5 : y / 5); }
+    for (let y = 0; y < 4; y++) for (let k = 0; k < 8; k++) { const i = y * 9 + k; idx.push(i, i + 1, i + 9, i + 1, i + 10, i + 9); }
+    const m = { pos: Float32Array.from(pos), nrm: new Float32Array(pos.length).fill(0.577), uv: Float32Array.from(uv), idx: Uint32Array.from(idx) }, w = wrapTrunk(m)!;
+    expect(w.foot.idx.length + w.trunk.idx.length).toBe(m.idx.length); expect(w.trunk.idx.length).toBe(3 * 48);
+    for (let i = 0; i < w.trunk.uv.length; i += 6) { const u = [w.trunk.uv[i]!, w.trunk.uv[i + 2]!, w.trunk.uv[i + 4]!]; expect(Math.max(...u) - Math.min(...u)).toBeLessThan(0.2); }        // nowhere smeared round the back
+    expect(wrapTrunk({ ...m, uv: m.uv.map((v) => Math.min(1, v)) })).toBeNull();
+  });
+  test('a picture is toned without going over white', () => { const p = readPng(toned(writePng(1, 1, Uint8Array.of(100, 100, 200)), [1, 2, 4])).rgba; expect(p[0]).toBe(100); expect(p[1]).toBeGreaterThan(130); expect(p[2]).toBe(255); });
+});
+
+test('by open water the rock is bare all the way down, above the ground it lies on', () => {
+  const pos: number[] = [], nrm: number[] = [], up = [0.3 / 1.044, 0, 1 / 1.044];
+  for (let x = 0; x < 8; x += 0.5) for (let y = 0; y < 8; y += 0.5) for (const [a, b] of [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0], [0.5, 0.5], [0, 0.5]] as const) { pos.push(x + a, y + b, -0.3 * (x + a)); nrm.push(...up); }
+  const rock = outcrops({ pos, nrm }, -2.2), near = Array.from({ length: rock.pos.length / 3 }, (_, i) => rock.pos.slice(i * 3, i * 3 + 3)).filter(([x]) => x! >= 6.5);
+  expect(near.length).toBe(pos.filter((x, i) => i % 3 === 0 && x >= 6.5).length); expect(near.every(([x, , z]) => z! > -0.3 * x!)).toBe(true);
+});
+test('no made-up land lies across a lake between two far sides of the plot', () => {
+  const land = (r: number[]) => gather([box('grass', [...r, -1, 0], 'ground')]).pieces, plot = [0, 0, 100, 100] as [number, number, number, number];
+  const pieces = [...land([80, 0, 100, 20]), ...land([80, 80, 100, 100])], out = beyond(pieces, plot, -3).pos;
+  expect(out.length).toBeGreaterThan(0); expect(Math.min(...out.filter((_, i) => i % 3 === 0))).toBeGreaterThan(-900); expect(out.some((x, i) => i % 3 === 0 && x > 0 && x < 60 && out[i + 1]! > 0 && out[i + 1]! < 100)).toBe(false);
 });
 
 test('every door stands at its full height, not the height the cut-open view gives it', async () => {
