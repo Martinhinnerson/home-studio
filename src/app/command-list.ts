@@ -104,7 +104,7 @@ export const WORDS: Record<string, string> = {
   'ramp-profile': 'ramp profile|ramp levels|driveway ramp|rampens profil|ramp|nedfart',
   'view:floor': '3d view|3d vy|tredimensionell',
   'view:plan': 'plan view|2d|planvy|ritning',
-  render: 'render|preview dashboard|rendera|rendering|förhandsvisa|dashboard preview|simulate',
+  render: 'live|live states|home assistant|real states|levande|render|preview dashboard|rendera|rendering|förhandsvisa|dashboard preview|simulate',
   site: 'site|garden|plot|tomt|trädgård|whole plot|hela tomten|garden and buildings|trädgård och hus',
   roof: 'roof level|taknivå|tak',
   fit: 'fit floor|zoom to fit|frame|anpassa|visa hela planet',

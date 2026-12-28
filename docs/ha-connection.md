@@ -252,7 +252,7 @@ Limits: a page switch briefly reopens the HA socket; weather forecasts and entit
 
 ## Why did this change?
 
-Task #284. In Render · Live, and in its playback of the last 24 hours, a chosen thing has **Why did this change?**: its last five changes up to
+Task #284. In Live with the Home Assistant source, and in its playback of the last 24 hours, a chosen thing has **Why did this change?**: its last five changes up to
 the moment shown, each marked **Recorded** (Home Assistant's records name the person, automation, script or service),
 **Only probable** (something in the same room changed within two seconds before: a guess, and said to be one) or **Not known**
 (with the reason). A named thing can be chosen and a time shown in playback. `src/ha/why.ts` reads, `src/core/investigate.ts`
@@ -307,20 +307,20 @@ Browser side: `createHaActions()` in `src/app/ha-actions.ts` is the viewer's `Ac
 `perform` answers `denied` (without a request) until `enable(house, confirm)` succeeds. It keeps the grant in memory
 only, so a reload is off again.
 
-**In Render (#81, #239).** Render offers Live when `/api/ha/status` says a connection is configured (otherwise the
+**In Live (#81, #239).** Live offers Home Assistant as a state source when `/api/ha/status` says a connection is configured (otherwise the
 Live button is disabled with the reason). One status element on the view always names the state:
 
 | State | Means | Left by |
 |---|---|---|
 | Simulated | made-up states, no Home Assistant | choosing Live |
-| Observing | live states, nothing can be sent | Enable control, Replay, choosing Simulated, leaving Render |
+| Observing | live states, nothing can be sent | Enable control, Replay, choosing Simulated, leaving Live |
 | Controls enabled | a tap acts on real devices (or, with Dry run, shows what would) | Disable, Replay, anything below |
 | Historical | the last 24 hours as recorded; nothing can be pressed | Back to live (to Observing) |
 
 It also shows the instance's name and how fresh the data is ("updated 5 s ago", "stale", "reconnecting").
 Entering Live starts in Observing. "Enable control…" shows the instance and the bound lamps and asks for the
 instance address; a tap on a bound light then toggles it and the inspector has a toggle and a brightness slider,
-each showing sending…, done, denied or timeout. Leaving Live or Render, a house switch or reload of the house, a
+each showing sending…, done, denied or timeout. Leaving Live, a house switch or reload of the house, a
 lost connection, a different instance, replay or a page reload turns control off; it never turns on by itself.
 The state machine is `src/app/live-state.ts`, the element `src/app/render-state.ts`, the session
 `src/app/render-live.ts`; `bun run test:live` and `test:live-workspace` check it in Chrome against the fake
@@ -330,7 +330,7 @@ The state machine is `src/app/live-state.ts`, the element `src/app/render-state.
 
 In the integration's "Home Studio" sidebar panel (`?host=ha`) there is no dev server: the panel page holds `hass` and
 answers the editor over `postMessage` (`src/ha/panel-channel.ts`; the panel is ha-home-studio's
-`frontend/home-studio-panel.js`). Render offers Live when the panel answers `features` with `watch`; an older
+`frontend/home-studio-panel.js`). Live offers Home Assistant as a state source when the panel answers `features` with `watch`; an older
 integration says to update it. Then:
 
 | Request / push | What it does |

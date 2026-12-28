@@ -91,7 +91,7 @@ Why no stale picture can come of it:
 
 Also: `wireRoots` hashes a mesh once (a kept mesh is the same object in the next build, so it is neither copied into arrays nor read again unless its object is sent); `Mesh.add` copies without a list per triangle (the same numbers bit for bit); the editor's own build leaves out twin.json and building.json (`modelOnly`: the build id reads the whole house and the headroom every stair, and the editor shows neither).
 
-**Memory.** What is kept is what the last three builds used, and the three grounds used last, so a drag leaves nothing behind and undo finds its parts. It is bounded by triangles (`BuildKeep.limit`, 1.5 million; a kept triangle is about 200 bytes in the worker): the made-up house holds half a million, about 107 MB, the examples 16 to 51 MB. What does not fit is made in every build. Another house, or the house's files from another place: a new, empty keep. Exports, Render's pair and the command line pass no keep: they build everything, as before.
+**Memory.** What is kept is what the last three builds used, and the three grounds used last, so a drag leaves nothing behind and undo finds its parts. It is bounded by triangles (`BuildKeep.limit`, 1.5 million; a kept triangle is about 200 bytes in the worker): the made-up house holds half a million, about 107 MB, the examples 16 to 51 MB. What does not fit is made in every build. Another house, or the house's files from another place: a new, empty keep. Exports, Live's pair and the command line pass no keep: they build everything, as before.
 
 **The side panel (#786).** The Delete key drew the panel three times: for the change, for the cleared selection and for the rooms that follow the wall. `Editor.allAtOnce` holds the panel's draw until all three are made: one draw, and the panel is right when the key's handler returns. The report of how many sizes are checked and the walls against the floor above and below are worked out once per state of the house (`src/app/per-state.ts`), not in every draw.
 
@@ -246,7 +246,7 @@ The moments are marks in `src/app/perf.ts` (`mark`; `studio.perf.read().marks`):
 2. The worker asks the page for each model file, and a page busy drawing the panel does not answer. The files were also asked for one after another as the build came to them.
 3. The worker's own script was fetched when the first build was asked for.
 4. `api/features` was asked for about 15 times, once by each panel that wants to know what the server offers.
-5. Online, a browser version of `node:crypto` came along with the editor for one hash in the publishing code, and the Render view's code came with the plan.
+5. Online, a browser version of `node:crypto` came along with the editor for one hash in the publishing code, and the Live view's code came with the plan.
 6. Online, the service worker fetched everything kept for offline use on the same line as the house being opened.
 
 **What was done.**
@@ -257,7 +257,7 @@ The moments are marks in `src/app/perf.ts` (`mark`; `studio.perf.read().marks`):
 | 2 | Its model files are asked for ahead, together. The panel is empty until the worker has them (often most of the build, at most 1 s, `PANELS_WAIT`), then it is drawn while the worker builds on. | `models-ahead.ts`, `model.ts` `onHanded`, `editor.ts` `soon`, `panel.ts` |
 | 3 | The worker is started with the editor. | `model.ts` `warm` |
 | 4 | One answer is shared for 5 s. The agent panel still asks for itself. | `hosted.ts` |
-| 5 | The part of the publishing code that the editor needs is a file without the hash. The Render view's code is fetched when a Render view is opened. | `publish-compare.ts`, `render-viewer.ts` |
+| 5 | The part of the publishing code that the editor needs is a file without the hash. The Live view's code is fetched when a Live view is opened. | `publish-compare.ts`, `render-viewer.ts` |
 | 6 | On a first visit the service worker is registered when the house is on the screen, or 20 s after the page has loaded. See [offline-site.md](offline-site.md). | `pwa.ts` |
 
 **Numbers.** Milliseconds from asking for the page to the house on the screen, `bun run perf <house> --open`, before (ba0aba872) and after, the quickest of three runs taken in turns, load average 4 to 7. The scripts are not minified here.

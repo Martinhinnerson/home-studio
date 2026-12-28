@@ -52,10 +52,10 @@ export class SurroundingsView {
     const row = (id: string, input: HTMLInputElement, text: string, title: string, ...more: HTMLElement[]) =>
       h('div', { class: 'row', 'data-show': id }, h('label', { title }, input, ' ' + text), ...more);
     this.menu.append(
-      row('map', this.map, t('Map on the ground'), t('The same choice as Render\'s, kept in this browser. Shown in 3D and on the plan of the whole plot.'), this.ground),
+      row('map', this.map, t('Map on the ground'), t('The same choice as Live\'s, kept in this browser. Shown in 3D and on the plan of the whole plot.'), this.ground),
       h('div', { class: 'row' }, this.lineUp),
       row('neighbours', this.near, t('Neighbouring buildings'), t('The buildings round the plot, as saved with the house')),
-      row('christmas', this.xmas, t('Christmas decorations'), t('Here, lights along the eaves; Render also hangs the wreath and the stars and candles in the windows.')));
+      row('christmas', this.xmas, t('Christmas decorations'), t('Here, lights along the eaves; Live also hangs the wreath and the stars and candles in the windows.')));
     // the map is on once its service's note has been answered yes, never before
     this.map.onchange = () => { if (this.map.checked) this.show(surroundChoice().source); else setGround(null); };
     this.ground.onchange = () => this.show(this.ground.value as MapSource);

@@ -98,7 +98,7 @@ export class ShowList {
     const { vp } = this.host.ed, on: Partial<Record<ShowRow, boolean>> = { whole: vp.wholeWalls, auto: vp.autoHalfWalls, below: vp.showContext, drawing: vp.drawing };
     const walk = one<HTMLButtonElement>('#walk'), no = this.host.walk();
     walk.disabled = !!no;
-    walk.title = no || t('Walk: through the house at eye height, in Render. Esc goes back.');
+    walk.title = no || t('Walk: through the house at eye height, in Live. Esc goes back.');
     const states = SHOW_ROWS.map((id) => [id, this.row(id)] as const), said = JSON.stringify([states, on]);
     if (said === this.said) return;
     this.said = said;

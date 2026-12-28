@@ -8,7 +8,7 @@ test('Live is offered only with a configured connection, and says why not', asyn
   expect(await haAvailability(answer(200, { configured: true, url: 'http://ha.test:8123' }))).toEqual({ ok: true, url: 'http://ha.test:8123' });
   const off = await haAvailability(answer(200, { configured: false, url: null }));
   expect(off.ok).toBe(false);
-  expect(!off.ok && off.why).toMatch(/needs a Home Assistant connection/);
+  expect(!off.ok && off.why).toMatch(/need a Home Assistant connection/);
   const stat = await haAvailability(answer(404, 'not found'));
   expect(!stat.ok && stat.why).toMatch(/no connection to Home Assistant/);
   const down = await haAvailability((async () => { throw new TypeError('offline'); }) as unknown as typeof fetch);

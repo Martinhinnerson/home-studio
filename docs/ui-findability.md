@@ -7,7 +7,7 @@ Review of 2026-12-26 (main at 598153b), made in the running editor with a made-u
 ## The short answer
 
 1. **What cannot be done in the editor?** Little that an owner needs, but some of it is basic: a floor cannot be deleted or moved, a balcony, porch roof, ramp or carport cannot be added, neighbours, the property line and ground heights cannot be fetched, and heat loss, radio reach, cut and fill, the shopping list and the room recipes (kitchen, bathroom, terrace, garage) exist only on the command line. The rest of the command line (Home Assistant upkeep, conversions, agents' tools) is rightly there.
-2. **What is there but hard to find?** Most of what is asked about. The cause is not too few menus but four habits: **icons without words** (eight display buttons and the search), **things that come and go** with the view, level, tool or selection, **viewing choices kept inside tools and modes** (light levels in the Devices placing tool, the date in Realistic, the map in Render) and **several names and places for one thing**. A command palette exists (Ctrl/⌘+K) and nobody would know: it is a bare magnifier called "Find in the house", and opened empty it offers Walls, Rooms, Furniture, Plan and 3D, which are already on screen.
+2. **What is there but hard to find?** Most of what is asked about. The cause is not too few menus but four habits: **icons without words** (eight display buttons and the search), **things that come and go** with the view, level, tool or selection, **viewing choices kept inside tools and modes** (light levels in the Devices placing tool, the date in Realistic, the map in Live) and **several names and places for one thing**. A command palette exists (Ctrl/⌘+K) and nobody would know: it is a bare magnifier called "Find in the house", and opened empty it offers Walls, Rooms, Furniture, Plan and 3D, which are already on screen.
 3. **How instead?** Each kind of thing gets one home with a word on it, the homes never move, and Search says where each thing lives: **draw** in the left rail, **show** behind one Show button, **studies** behind one Studies button, **about the house** in the House tab, **files** in File, **history** in one History button, **preferences** in Settings. Search becomes a visible field, "Search or run a command  ⌘K". Steps are in the last section; the first three are small.
 
 ## Findings
@@ -22,9 +22,9 @@ Each: where · how to see it · why it matters · proposal.
 
 **4. Eight display buttons without words, a different set in each view.** Right edge, above zoom. 3D on a floor: Saved views, X-ray, Whole walls, Auto half walls, Surroundings, Realistic, Walk, Grid. Plan: Saved views, Drawing, Layers, Grid. 3D at Site: Saved views, X-ray, Realistic, Walk, Grid (Whole walls and Surroundings are gone). Camera back appears on top when there is somewhere to go, so the others move down. Same at 1440 px: the extra width is not used for words. · "Turn on whole walls" and "see the sun" start with guessing icons; a button learnt in one view is missing in the next. · One **Show** button with a word, opening one list that is the same in every view (finding 5).
 
-**5. Display choices are in seven places.** The display stack; Layers (plan only); the Realistic card (date, time, weather, lamps); Render ▸ Surroundings (map, neighbours); Settings ("Ambient occlusion", "Show what is in the walls", which sits under the heading *Side panel*); the status bar (a second Grid tick box, Snap); and tools' option bars. · Nobody can say where "what I see" is decided. · All of them in the Show list, in five groups: The house · Around it · Light · On the plan · Help lines. Rows that do not apply are grey, say why and offer **Switch**.
+**5. Display choices are in seven places.** The display stack; Layers (plan only); the Realistic card (date, time, weather, lamps); Live ▸ Surroundings (map, neighbours); Settings ("Ambient occlusion", "Show what is in the walls", which sits under the heading *Side panel*); the status bar (a second Grid tick box, Snap); and tools' option bars. · Nobody can say where "what I see" is decided. · All of them in the Show list, in five groups: The house · Around it · Light · On the plan · Help lines. Rows that do not apply are grey, say why and offer **Switch**.
 
-**6. Studies have no home.** Sun hours by window: Render, and folded in the Realistic card. Light levels and sensor coverage: tick boxes in the option bar of the Devices *placing* tool (plan only) and in a lamp's Properties. Rain runoff: Layers, only at Site level in Plan. Sound: Layers ▸ Audio. Sections: a tool under More. Wall front view and "What is behind here?": a wall's Properties. Warnings: House tab ▸ Worth a look and "Check the layout". Heat loss, radio reach, cut and fill: nowhere (#732). · To see light levels one must choose a tool for placing lamps. · One **Studies** button with a word and one list; each study keeps today's result card and "what this assumes"; it switches to the view it needs. #732's three get their rows there.
+**6. Studies have no home.** Sun hours by window: Live, and folded in the Realistic card. Light levels and sensor coverage: tick boxes in the option bar of the Devices *placing* tool (plan only) and in a lamp's Properties. Rain runoff: Layers, only at Site level in Plan. Sound: Layers ▸ Audio. Sections: a tool under More. Wall front view and "What is behind here?": a wall's Properties. Warnings: House tab ▸ Worth a look and "Check the layout". Heat loss, radio reach, cut and fill: nowhere (#732). · To see light levels one must choose a tool for placing lamps. · One **Studies** button with a word and one list; each study keeps today's result card and "what this assumes"; it switches to the view it needs. #732's three get their rows there.
 
 **7. The whole house with its roof is called "Site".** Floor list, last row. Nothing says that it is where the roof and whole walls are seen; Whole walls on a floor still shows no roof. · The owner's own wish #744. · #744 makes whole walls and roof the opening view; in the list call the row **Whole plot** (Swedish *Hela tomten*), and give Show a **Roof** row.
 
@@ -34,7 +34,7 @@ Each: where · how to see it · why it matters · proposal.
 
 **10. Three histories, three names, three places.** The small arrow between Undo and Redo ("Undo history"), File ▸ Changes…, File ▸ Earlier versions…. · "Go back to how it was yesterday" has no obvious start. · One **History** button beside Undo with the three as tabs or sections: This session · Since saving · Earlier versions.
 
-**11. One name for two things, two names for one.** *Render* is a mode, *Realistic* a switch, *Drawing* switches "the drawn plan or the rendered one", *3D rendering* is a Settings heading. *Surroundings* is a 3D switch (garden and floors below) and a Render section (map, neighbours); #743 adds *Around*. *Find* / *Search* / *command*. *Measure*, *Dimension*, *Measuring session*, *Where the measurements come from*. *Alternatives* and *Designs*. In Swedish **Enheter** is both the Devices tool and Units, so "enheter" in Search gives both. The Devices tool, the Layers button and File ▸ Alternatives share one icon (the stack). · Words are the only signposts; these point two ways. · The name list below.
+**11. One name for two things, two names for one.** *Live* is a mode, *Realistic* a switch, *Drawing* switches "the drawn plan or the rendered one", *3D rendering* is a Settings heading. *Surroundings* is a 3D switch (garden and floors below) and a Live section (map, neighbours); #743 adds *Around*. *Find* / *Search* / *command*. *Measure*, *Dimension*, *Measuring session*, *Where the measurements come from*. *Alternatives* and *Designs*. In Swedish **Enheter** is both the Devices tool and Units, so "enheter" in Search gives both. The Devices tool, the Layers button and File ▸ Alternatives share one icon (the stack). · Words are the only signposts; these point two ways. · The name list below.
 
 **12. A selection's actions are in four places.** The floating bar (Selection, ⋯, Arrange, Repeat in row), the right-click menu, the foot of Properties (Turn, Delete) and inside Properties (Replace with…). · Acceptable, since Properties is the obvious place and has most of it, but the bar's ⋯ and Selection menus overlap. · Keep Properties as the home; the bar keeps only what acts on the drawing (Arrange, Repeat, wall edits). No step of its own; do it when the bar is next touched.
 
@@ -72,7 +72,7 @@ Already in the editor, though hard to find: confirm/guess a measurement (Propert
 | Tool rail | Select; 7 floor tools; More: Paint, Dimension, Underlay image, Guides, Section line, In the walls, Measure | Floor tools only on a floor; 7 site tools only at Site; More is a pop-up below about 760 px height and on a phone |
 | Tool option bar (floating, bottom) | The tool's options; with Select: what is selected, Selection, ⋯, Arrange, Repeat, wall edits | Content depends on tool and selection. Holds Show coverage and Show light levels (Devices) |
 | Floor list | Buildings, their floors, Roof, Site | Always; a chip on a phone |
-| View switch | 3D, Plan, Side by side, Render | Always |
+| View switch | 3D, Plan, Side by side, Live | Always |
 | Display stack | 4 to 9 icon buttons | Set depends on view and level (finding 4) |
 | Layers pop-up | Layers with "click picks first", Labels, Other floors, Terrain | Plan only; Terrain only at Site with terrain |
 | Under the floor list (#774) | Show the floor above, Show the floor below (the same switches as Other floors) | Plan, a building with more than one floor |
@@ -85,7 +85,7 @@ Already in the editor, though hard to find: confirm/guess a measurement (Propert
 | Properties | Geometry, Appearance, Relationships, Home Assistant, Advanced; actions at the foot | By selection; tool pickers (Paint) when nothing is selected |
 | House tab | Name, Next steps, Language, Usual sizes, Plot and ground, Place on map, measurements, Alternatives, Check the house, rooms, collections, components, circuits, foundation, sizes, floor settings, add a floor | Content differs on a floor, at Roof and at Site |
 | Right-click menu | The selection's actions; on empty canvas paste, fit, show all, measure | Select tool; Menu key; ⋯ on touch |
-| Render mode | Its own panel: Live, graphics, layers, Surroundings, season, sun and time, weather, doors | Render pressed; the editor's tools are gone |
+| Live mode | Its own panel: Live, graphics, layers, Surroundings, season, sun and time, weather, doors | Live pressed; the editor's tools are gone |
 | Status bar | Coordinates, Grid tick box, Snap, file | Not on a phone |
 | Dialogs | New house, exports, handbook, share, versions, alternatives, measuring session, assets, changes, survey points, imports | From File, House tab or Search |
 
@@ -98,7 +98,7 @@ Mock-ups (proposals, drawn with the editor's colours over real pictures of a mad
 | Kind | Home | Always visible? |
 |---|---|---|
 | Draw and place | Left rail (as today; headings Floor / Plot) | Yes |
-| Where I am | Floor list and 3D · Plan · Side by side · Render (as today) | Yes |
+| Where I am | Floor list and 3D · Plan · Side by side · Live (as today) | Yes |
 | What I see | **Show** button → one list | Button yes; list on press, stays open while working |
 | What the house is like (nothing changes it) | **Studies** button → one list | Button yes |
 | The selected thing | Properties tab; the floating bar only for actions on the drawing | When selected |
@@ -118,7 +118,7 @@ The display stack becomes four buttons with a word under each icon, like the rai
 5. A second way in is allowed only as a link to the home, and in Search.
 6. Everything that has a button has a row in Search, and the row names its home.
 
-**Names** (one each, English / Swedish): Search / Sök (the field's text carries "or run a command"). Show / Visa. Studies / Studier. Whole plot / Hela tomten (was Site). Garden and floors below (was the Surroundings switch); Around it / Runt omkring for map and neighbours (#743's Around). Sun, shadows and lamps (was Realistic). Drawn plan (was Drawing). Units / Måttenheter, so that Enheter means only devices. Render stays the name of the dashboard preview only.
+**Names** (one each, English / Swedish): Search / Sök (the field's text carries "or run a command"). Show / Visa. Studies / Studier. Whole plot / Hela tomten (was Site). Garden and floors below (was the Surroundings switch); Around it / Runt omkring for map and neighbours (#743's Around). Sun, shadows and lamps (was Realistic). Drawn plan (was Drawing). Units / Måttenheter, so that Enheter means only devices. Live stays the name of the dashboard preview only.
 
 **About #743's Around menu.** One more icon that shows in 3D and at the plan's Site level and not on floor plans is the same pattern as findings 4 and 5: right content, one more moving icon. Until Show is built it is acceptable if it has its word in Search. Its three choices belong in Show ▸ Around it; on a floor plan they are grey with "At the plot or in 3D · Switch".
 

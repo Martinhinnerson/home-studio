@@ -129,7 +129,7 @@ It is isolated: `src/core/scenario.ts` and `src/cli/scenario.ts` import nothing 
 
 ## In the editor (#429, #286)
 
-Render ▸ Automation draft (`src/app/render-automation.ts`). Ways in: *Automation with this…* in the menu of a selected
+Live ▸ Automation draft (`src/app/render-automation.ts`). Ways in: *Automation with this…* in the menu of a selected
 lamp, sensor, device, door or room (right click, "more", Ctrl/⌘+K), *Automation drafts* in Ctrl/⌘+K, or the section
 itself. It never installs or contacts Home Assistant.
 

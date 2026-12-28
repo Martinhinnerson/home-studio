@@ -36,16 +36,16 @@ export async function haAvailability(doFetch: typeof fetch = fetch): Promise<HaA
       const f = await request<{ features?: string[] }>('features', {}, 10_000);
       if (f?.features?.includes('watch')) return { ok: true, url: location.origin };
     } catch { /* an older panel answers 'unknown request' */ }
-    return { ok: false, why: t('Live needs a newer Home Studio integration in Home Assistant: update it.') };
+    return { ok: false, why: t('Real states need a newer Home Studio integration in Home Assistant: update it.') };
   }
   try {
     const r = await doFetch('/api/ha/status', { cache: 'no-store' });
-    if (!r.ok) return { ok: false, why: t('Live shows your real home. This version of the page has no connection to Home Assistant.') };
+    if (!r.ok) return { ok: false, why: t('Home Assistant states show your real home. This version of the page has no connection to Home Assistant.') };
     const d: any = await r.json();
-    if (!d?.configured || typeof d.url !== 'string') return { ok: false, why: t('Live needs a Home Assistant connection: set it up under Settings ▸ Home Assistant…') };
+    if (!d?.configured || typeof d.url !== 'string') return { ok: false, why: t('Real states need a Home Assistant connection: set it up under Settings ▸ Home Assistant…') };
     return { ok: true, url: d.url };
   } catch {
-    return { ok: false, why: t('Live shows your real home. This version of the page has no connection to Home Assistant.') };
+    return { ok: false, why: t('Home Assistant states show your real home. This version of the page has no connection to Home Assistant.') };
   }
 }
 
@@ -386,7 +386,7 @@ export class LiveSession {
     const reason = this.states.reason;
     return {
       connecting: t('Connecting…'),
-      live: this.states.connection === 'resynced' ? t('Live · resynced after a reconnect') : t('Live'),
+      live: this.states.connection === 'resynced' ? t('Home Assistant · resynced after a reconnect') : t('Home Assistant'),
       stale: t('Stale: no update from Home Assistant lately') + (this.lastAt ? t(' (last {time})', { time: ago(this.lastAt) }) : ''),
       disconnected: reason === 'not-configured' ? t('Disconnected: no connection set up: showing the last known states, reconnecting…')
         : reason === 'old-panel' ? t('Disconnected: this Home Studio integration cannot show live states. Update it in Home Assistant.')
@@ -559,7 +559,7 @@ export class LiveSession {
     const form = h('form', { method: 'dialog' },
       h('h3', {}, covers.length ? t('Control lights and window coverings in Home Assistant?') : t('Control lights in Home Assistant?')),
       h('p', {}, t('Instance: '), h('code', { 'data-live': 'instance' }, instance)),
-      h('p', {}, t('For this page only, a tap on a bound light switches it in that instance. It turns off when you leave Live or Render, replay history, switch house, reload or lose the connection.')),
+      h('p', {}, t('For this page only, a tap on a bound light switches it in that instance. It turns off when you leave Live, switch to Simulated, replay history, switch house, reload or lose the connection.')),
       h('h5', {}, t('Bound lamps ({length})', { length: lamps.length })),
       h('ul', { class: 'render-dialog-lamps' }, ...lamps.map((l) => h('li', {}, h('code', {}, l.entity), ` ${snap[l.entity]?.state ?? t('unknown to Home Assistant')}`))),
       ...(covers.length ? [h('h5', {}, t('Bound window coverings ({length})', { length: covers.length })),

@@ -125,7 +125,7 @@ export class RenderMode {
       if (what === 'status' && this.active && this.drawnAlt !== host.ed.alternative) { this.drawAlternative(); void this.rebuild(); return; }
       if (what !== 'doc' || !this.active) return;
       // another house opened: Live (its stream and any control) ends; the person chooses Live again
-      if (this.live && this.houseKey() !== this.liveHouse) this.setSource('simulated', t('Another house was opened, so Live was closed and control turned off.'));
+      if (this.live && this.houseKey() !== this.liveHouse) this.setSource('simulated', t('Another house was opened, so Home Assistant states were closed and control turned off.'));
       else {
         // the same name, but the draft was replaced by another load: control ends
         if (this.live && host.ed.source !== this.liveSource) { this.liveSource = host.ed.source; this.live.interrupt(t('Control turned off: the house was loaded again.')); }
@@ -234,7 +234,7 @@ export class RenderMode {
     if (name) box.append(h('p', { role: 'status' }, h('strong', {}, t('Alternative “{name}”', { name })), ' ',
       t('Only shown: the house is not changed, and nothing can be edited here.')));
     if (choices.length) {
-      const pick = h('select', { 'aria-label': t('Shown in Render') }) as HTMLSelectElement;
+      const pick = h('select', { 'aria-label': t('Shown in Live') }) as HTMLSelectElement;
       pick.append(new Option(t('The house'), ''), ...choices.map((c) => new Option(c.title, c.file, false, c.on)));
       if (!name) pick.value = '';
       pick.onchange = () => {
@@ -321,7 +321,7 @@ export class RenderMode {
     const sim = h('button', { type: 'button', class: 'on', 'aria-pressed': 'true', 'data-source': 'simulated',
       title: t('Simulated: made-up states you set in this panel. Never contacts Home Assistant.') }, t('Simulated'));
     const live = h('button', { type: 'button', disabled: '', 'aria-pressed': 'false', 'data-source': 'live',
-      title: t('Live: your Home Assistant\'s real states. Checking the connection…') }, t('Live'));
+      title: t('Home Assistant: your own real states. Checking the connection…') }, t('Home Assistant'));
     sim.onclick = () => this.setSource('simulated');
     live.onclick = () => this.setSource('live');
     const back = h('button', { type: 'button', class: 'render-back', title: t('Back to editing (Esc)') }, t('Back to editing'));
@@ -336,11 +336,11 @@ export class RenderMode {
     };
     const walk = h('button', { type: 'button', class: 'render-walk', disabled: '', title: t('Walk through the house at eye height') }, t('Walk'));
     walk.onclick = () => this.walk();
-    const stage = h('div', { id: 'render-stage', class: 'render-stage', role: 'region', 'aria-label': t('Render') },
+    const stage = h('div', { id: 'render-stage', class: 'render-stage', role: 'region', 'aria-label': t('Live') },
       h('div', { class: 'render-canvas' }),
-      h('div', { class: 'render-floors float pill', role: 'group', 'aria-label': t('Render floors') }),
+      h('div', { class: 'render-floors float pill', role: 'group', 'aria-label': t('Live floors') }),
       h('aside', { class: 'render-panel', 'aria-label': t('Simulated states') },
-        h('header', {}, h('h4', {}, t('Render')), walk, back),
+        h('header', {}, h('h4', {}, t('Live')), walk, back),
         h('div', { class: 'render-alt', hidden: '' }),
         h('div', { class: 'render-problems' }),          // the viewer's problems box (#395), clear of the view
         h('div', { class: 'seg render-source', role: 'group', 'aria-label': t('State source') }, sim, live),
@@ -563,7 +563,7 @@ export class RenderMode {
     } catch (e) {
       if (session !== this.session || this.viewer !== v) return;
       const err = e as ViewerError;
-      this.message(err.code === 'pair' ? t('Not shown: {message}', { message: err.message }) : err.code === 'webgl' ? t('Render needs WebGL, which this browser does not offer.') : t('The viewer could not show the draft: {message}', { message: err.message }), true);
+      this.message(err.code === 'pair' ? t('Not shown: {message}', { message: err.message }) : err.code === 'webgl' ? t('Live needs WebGL, which this browser does not offer.') : t('The viewer could not show the draft: {message}', { message: err.message }), true);
       return;
     }
     if (session !== this.session || this.viewer !== v) return;
@@ -602,7 +602,7 @@ export class RenderMode {
     this.ha = a;
     const b = this.q<HTMLButtonElement>('[data-source=live]'), why = this.q('.render-live-why');
     b.disabled = !a.ok;
-    b.title = a.ok ? t('Live: the real states of {url}. Observe only until you enable control.', { url: a.url }) : a.why;
+    b.title = a.ok ? t('Home Assistant: the real states of {url}. Observe only until you enable control.', { url: a.url }) : a.why;
     why.hidden = a.ok;
     why.textContent = a.ok ? '' : a.why;
   }
@@ -696,11 +696,11 @@ export class RenderMode {
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     }
-    this.q('.render-panel').setAttribute('aria-label', live ? t('Live states') : t('Simulated states'));
+    this.q('.render-panel').setAttribute('aria-label', live ? t('Home Assistant states') : t('Simulated states'));
     const info = this.q('.render-info');
     info.replaceChildren();
     info.title = this.buildInfo;                        // which build this is, for whoever looks for it
-    if (this.buildInfo && live && this.ha?.ok) info.append(h('span', { class: 'render-address', title: this.ha.url }, t('Live from {url}', { url: this.ha.url })));
+    if (this.buildInfo && live && this.ha?.ok) info.append(h('span', { class: 'render-address', title: this.ha.url }, t('From Home Assistant at {url}', { url: this.ha.url })));
     const box = this.q('.render-controls');
     if (live && this.live) { if (this.live.panel.parentElement !== box || box.childElementCount > 1) box.replaceChildren(this.live.panel); }
     else if (this.sim && this.viewer) box.replaceChildren(this.simEl ??= this.makeSimPanel(this.sim));

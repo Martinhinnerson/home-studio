@@ -25,20 +25,20 @@ Use the [product roadmap](product-roadmap.md) for delivery order and the [editor
 
 ## Shared rendering and live Home Assistant access
 
-The [HA connection](ha-connection.md) supports entity lookup, scoped live subscriptions and session-enabled light controls. Render uses the [shared viewer](viewer-contract.md) for draft simulation and live observation. The roadmap adds a dedicated Live workspace, commissioning, history, additional device capabilities and release management.
+The [HA connection](ha-connection.md) supports entity lookup, scoped live subscriptions and session-enabled light controls. Live uses the [shared viewer](viewer-contract.md) for draft simulation and live observation. The roadmap adds a dedicated Live workspace, commissioning, history, additional device capabilities and release management.
 
-**User workflow.** Open a house, make an edit and choose Render without saving or publishing. Choose the state source separately from the model. A draft can show real conditions while the installed dashboard continues to use its deployed model.
+**User workflow.** Open a house, make an edit and choose Live without saving or publishing. Choose the state source separately from the model. A draft can show real conditions while the installed dashboard continues to use its deployed model.
 
 | Experience | Behaviour |
 | --- | --- |
 | Plan and 3D (with its surroundings) | Keep editing fast and usable offline. Preserve the lightweight deterministic agent previews. |
-| Render · Simulated | Run the card viewer inside Studio against the draft. Adjust daylight, rain, wind, lamps, doors and occupancy without contacting HA. |
-| Render · Live | Use the configured HA instance directly in Studio. Show real weather, lighting, sensors and dashboard views. Inspect entities and follow changes without rebuilding geometry. |
+| Live · Simulated | Run the card viewer inside Studio against the draft. Adjust daylight, rain, wind, lamps, doors and occupancy without contacting HA. |
+| Live · Home Assistant | Use the configured HA instance directly in Studio. Show real weather, lighting, sensors and dashboard views. Inspect entities and follow changes without rebuilding geometry. |
 | Live controls | Explicitly enable control for the session. Show the instance and target before acting. Start with bound lights and expand supported actions as parity tests pass. |
 
 **Ownership.** Home Studio owns documents, editing, local builds and the in-app experience. Maintain one versioned viewer for Studio and the HA dashboard. Move remaining authoring, validation, measurement, export and publishing tools into Studio after fixture parity (#270). Package the same viewer for both hosts (#271). The integration retains HA configuration, authentication, model hosting and service adapters. The dashboard operates independently of a running editor. Keep dashboard registration and HA integration packaging in the integration repository. Both hosts supply state and supported actions through adapters. The development server keeps credentials out of the viewer. Static builds retain offline simulation.
 
-**Behaviour on failure.** Show disconnected, stale and unavailable states explicitly. Stop actions on disconnect, clear subscriptions on house switch and refresh state on reconnect. Never silently substitute simulated data or replay commands. Keep live state out of YAML and history. Leaving Render restores the editing session. Publishing remains a separate owner-approved operation under Phase 2. The owner chose Studio-only model editing in #41. The dashboard retains interactive device controls while #203 removes model editing.
+**Behaviour on failure.** Show disconnected, stale and unavailable states explicitly. Stop actions on disconnect, clear subscriptions on house switch and refresh state on reconnect. Never silently substitute simulated data or replay commands. Keep live state out of YAML and history. Leaving Live restores the editing session. Publishing remains a separate owner-approved operation under Phase 2. The owner chose Studio-only model editing in #41. The dashboard retains interactive device controls while #203 removes model editing.
 
 **Foundation milestones.** The numbered tickets in `tasks/` contain acceptance checks. Use fake HA and public examples for automated tests.
 

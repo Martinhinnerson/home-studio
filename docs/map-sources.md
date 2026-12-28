@@ -1,6 +1,6 @@
-# The ground under the house in Render (#406, #692)
+# The ground under the house in Live (#406, #692)
 
-Render ▸ Surroundings ▸ **Map** draws map tiles on the ground round the plot, fading out towards its edge (the last
+Live ▸ Surroundings ▸ **Map** draws map tiles on the ground round the plot, fading out towards its edge (the last
 third of the radius). It is off until switched on, and a note first says which service is asked and what it learns:
 roughly where the house is (the tile coordinates) and, for services the browser asks itself, your IP address. The
 choices are kept in this browser (localStorage), never in the house file.
@@ -14,7 +14,7 @@ choices are kept in this browser (localStorage), never in the house file.
 
 ## Lantmäteriet
 
-Shown only when the dev server has an account. Enter it under Render ▸ Surroundings ▸ Advanced ▸ Lantmäteriet; the dev
+Shown only when the dev server has an account. Enter it under Live ▸ Surroundings ▸ Advanced ▸ Lantmäteriet; the dev
 server keeps it in `<config>/lantmateriet.json` (`HOME_STUDIO_CONFIG`, else `~/.config/home-studio`; mode 0600), the
 way it keeps Home Assistant's `ha.json`:
 
@@ -50,7 +50,7 @@ neatly at the tile edges than ones asked in EPSG:3857. Lantmäteriet's own terms
 
 The dashboard card (ha-home-studio) offers the same Ground choice: Layers ▸ Ground, or `map: off|osm|esri|lm` in the
 card's config, remembered per browser like its other layers, with the same first-use note per service (it shares the
-`home-studio:map-agreed` key with Render). OpenStreetMap and Esri are asked by the browser. Lantmäteriet goes through
+`home-studio:map-agreed` key with Live). OpenStreetMap and Esri are asked by the browser. Lantmäteriet goes through
 the integration instead of the dev server: the account is kept in the config entry's options (Settings ▸ Devices &
 services ▸ Home Studio ▸ Configure), never sent to the browser, and `/api/home_studio/map/lm/{z}/{x}/{y}` adds it,
 with the same address template, placeholders and unverified default as `src/app/map-lm-api.ts` (ported to Python in
@@ -84,7 +84,7 @@ authentication to Lantmäteriet, and never print them or pass on Lantmäteriet's
 Lantmäteriet's extra terms for free products that hold personal data. They are not open without an account: make a user
 on [Geotorget](https://geotorget.lantmateriet.se), order *Byggnad Direkt* (and *Fastighetsindelning Direkt* for the
 property line), and wait for Lantmäteriet's review of the order (*juridisk prövning*: the property register act and
-GDPR). Then enter the Geotorget username and password under Render ▸ Surroundings ▸ Advanced ▸ Lantmäteriet, or in the
+GDPR). Then enter the Geotorget username and password under Live ▸ Surroundings ▸ Advanced ▸ Lantmäteriet, or in the
 file. Without them the commands say this and ask nothing. A 403 means the account has no access to that product yet.
 
 **Buildings.** `POST /referens/geometri` with a GeoJSON Point at the anchor in SWEREF 99 TM
@@ -191,7 +191,7 @@ plan as a traced-over picture, already scaled, turned and placed, and locked. It
   that it matches the plan's local frame (core/geo.ts, metres per degree of the ellipsoid) and one `width` places every
   pixel; north on the picture is turned to north on the plan (`rot` = `north_deg`, counter-clockwise like every
   underlay turn), and `site.geo`'s anchor lies on its latitude and longitude.
-- The note per service is the same one Render's map shows, and is remembered the same way (in this browser).
+- The note per service is the same one Live's map shows, and is remembered the same way (in this browser).
 - The credit is kept with the underlay (`credit`) and drawn in the picture's bottom right corner.
 
 | Ground | Stored | Credit |

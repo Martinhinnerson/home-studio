@@ -22,7 +22,7 @@ export const HOMES = {
   tools: msg('Tools'),
   floors: msg('Floor list'),
   views: msg('Top of the drawing'),
-  render: msg('Render'),
+  render: msg('Live'),
   display: msg('Right edge of the drawing'),
   show: msg('Show'),
   layers: msg('Show ▸ Layers'),

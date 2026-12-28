@@ -18,13 +18,16 @@ const RETIRED_EN: [RegExp, string][] = [
   [/realistic/i, 'Sun, shadows and lamps'],
   [/\bDrawing (view|on|off)\b/, 'Drawn plan'],
   [/\bFind (in|things)\b/i, 'Search'],
-  [/3D rendering|render quality|rendered one/i, 'Render is the dashboard preview only'],
+  [/3D rendering|render quality|rendered one/i, 'Live (Render is for pictures, #823)'],
+  // #828: Render as the name of the live-states mode. The word stays free for pictures (#823), so only the old phrasings are looked for.
+  [/^Render[:\s]|\b(in|of|leave|or|than|Shown in) Render\b|\bRender('s|\s+(floors|needs|also|panel|mode|view))/, 'Live (Render is for pictures, #823)'],
 ];
 const RETIRED_SV: [RegExp, string][] = [
   [/ytterområd|omgivning/i, 'Trädgård och våningar under, eller Runt omkring'],
   [/realistisk|verklighetstrogen/i, 'Sol, skuggor och lampor'],
   [/tomtläge|tomtnivå/i, 'Hela tomten'],
-  [/3D-rendering|renderingskvalitet/i, 'Rendering är bara förhandsvisningen av dashboarden'],
+  [/3D-rendering|renderingskvalitet/i, 'Live (Rendering är för bilder, #823)'],
+  [/(^|\s)(i|av|från|Samma val som i) Rendering(en)?\b|^Rendering\b|\bi renderingen|Våningar i renderingen|Rendering (kräver|hänger)/, 'Live (Rendering är för bilder, #823)'],
 ];
 /** Texts about a unit of measure, where Swedish says Måttenhet: Enhet is a device (or the computer). */
 const UNIT = /\bunits?\b/i;

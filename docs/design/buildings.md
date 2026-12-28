@@ -103,7 +103,7 @@ the garden and other buildings round it at an angle. That is how a person draws 
 1. Format, `frame.ts`, the builder, the ground under it, the site plan, `building.place`. The other rows say "not yet".
    Done when a cottage at 336 degrees with a gable roof, stairs and furniture is right in the editor's 3D view and the site plan,
    and guard 1 passes for GLB geometry, ground and site plan.
-2. The twin and the viewer: Render shows it, lamps and labels are in place, and a room's view looks into the room.
+2. The twin and the viewer: Live shows it, lamps and labels are in place, and a room's view looks into the room.
 3. Editing its floors square to the screen, the turning handle in the Site level, the split view.
 4. Checks and figures: setbacks, planting, run-off, sun, spatial questions.
 5. Exports: IFC, DXF, drawings, sections, handbook. The section turns its line into each building's coordinates; IFC places the storeys.

@@ -126,7 +126,7 @@ try {
   await waitShown(page);
   await page.waitForSelector('.render-live-why:not([hidden])');
   assert(await page.isDisabled('[data-source=live]'), 'Live is disabled without a connection');
-  assert.match(await page.textContent('.render-live-why') ?? '', /needs a Home Assistant connection/);
+  assert.match(await page.textContent('.render-live-why') ?? '', /need a Home Assistant connection/);
   await shot(page, 'live-0-not-configured');
   await page.click('.render-back');
 

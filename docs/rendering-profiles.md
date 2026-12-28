@@ -1,6 +1,6 @@
 # Rendering profiles and budgets (#272, roadmap G0)
 
-One definition, `src/viewer/profiles.ts`, says how good the 3D picture is. The shared viewer (the HA card and Studio's Render) reads it at mount, the CLI `preview` reads it for its iso renders, and `test/browser/profiles.ts` measures it. The viewer side of the API is in [viewer-contract.md](viewer-contract.md) (1.9 additions).
+One definition, `src/viewer/profiles.ts`, says how good the 3D picture is. The shared viewer (the HA card and Studio's Live) reads it at mount, the CLI `preview` reads it for its iso renders, and `test/browser/profiles.ts` measures it. The viewer side of the API is in [viewer-contract.md](viewer-contract.md) (1.9 additions).
 
 ## Profiles
 
@@ -77,6 +77,6 @@ Draft against studio is the big step (shadows, SSAO, PBR, environment light). Pr
 
 ## Not yet
 
-- Render's Graphics menu (`src/app/render-graphics.ts`) passes `profile` with `profileFallback`: Low is draft, Medium and High are studio (without and with SSAO), Presentation is presentation; it shows the profile in use and says when it was lowered. Studio's editor viewport (`src/app/viewport.ts`) keeps its own, lighter renderer set-up and shares only the pixel-ratio cap, the field of view and the framing (`frameBox`).
+- Live's Graphics menu (`src/app/render-graphics.ts`) passes `profile` with `profileFallback`: Low is draft, Medium and High are studio (without and with SSAO), Presentation is presentation; it shows the profile in use and says when it was lowered. Studio's editor viewport (`src/app/viewport.ts`) keeps its own, lighter renderer set-up and shares only the pixel-ratio cap, the field of view and the framing (`frameBox`).
 - `frameBox` is not yet used by the editor's `focusBox` or the CLI framing (same maths, separate code).
 - Memory budgets are checked by measurement, not enforced at run time; no budget yet for a phone-sized device.
