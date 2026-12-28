@@ -69,7 +69,7 @@ const PLACES: Record<string, [Kind, Home]> = {
   'whole-house': ['selection', 'menu'], 'show-all': ['selection', 'menu'], 'door-opens': ['selection', 'panel'],
   houses: ['house', 'plot'], 'try-house': ['house', 'plot'], 'make-house': ['house', 'plot'],
   'ground-heights': ['house', 'plot'], 'suggest-retaining': ['house', 'plot'], 'level-area': ['draw', 'tools'], 'level-here': ['selection', 'panel'], 'ramp-profile': ['selection', 'panel'], plot: ['house', 'plot'], automations: ['house', 'render'],
-  'menu-alternatives': ['house', 'own'], 'menu-renovation': ['house', 'own'], 'menu-measure': ['house', 'own'], 'menu-wishes': ['house', 'own'], 'menu-assets': ['house', 'own'],
+  'menu-alternatives': ['house', 'own'], 'menu-renovation': ['house', 'own'], 'menu-measure': ['house', 'own'], 'menu-walk': ['house', 'own'], 'menu-wishes': ['house', 'own'], 'menu-assets': ['house', 'own'],
   'menu-quantities': ['house', 'own'], 'shopping-list': ['house', 'own'],
   measured: ['house', 'own'], 'place-on-map': ['house', 'own'], 'fetch-neighbours': ['house', 'own'], 'line-up': ['house', 'show'], 'plot-ground': ['house', 'own'], 'usual-sizes': ['house', 'own'], 'house-language': ['house', 'own'],
   'menu-new': ['file', 'open'], open: ['file', 'open'], 'open-folder': ['file', 'open'], 'open-archive': ['file', 'open'], example: ['file', 'open'],

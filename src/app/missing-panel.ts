@@ -40,6 +40,12 @@ export function missingSection(ed: Editor, rerender: () => void): HTMLElement | 
     return line;
   };
   box.append(h('p', { class: 'sub' }, m.connected ? t('Compared with Home Assistant as last read.') : t('Without Home Assistant: only what the house file binds is checked.')));
+  const walk = document.getElementById('menu-walk');      // there where Home Assistant can be listened to (#323)
+  if (m.missing && walk && !walk.hidden) {
+    const go = h('button', { type: 'button', 'data-act': 'walk' }, t('Walk round and link…'));
+    go.onclick = () => walk.click();
+    box.append(go);
+  }
   if (!m.missing && !m.onlyHa) box.append(h('p', { class: 'sub' }, t('Nothing is missing.')));
   for (const c of m.categories) {
     if (!c.missing.length && !c.excluded.length && !c.onlyHa.length) continue;

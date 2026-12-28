@@ -1,0 +1,35 @@
+/* walk round and link (#323): beside the plan on a desktop, a sheet under it on a phone */
+#walk-link { position: fixed; z-index: 30; top: 56px; right: 8px; width: min(380px, calc(100vw - 16px)); max-height: calc(100dvh - 100px); display: flex; flex-direction: column; background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 30px #0003; }
+#walk-link:focus { outline: none; }
+#walk-link header { display: flex; align-items: center; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line); }
+#walk-link h2 { margin: 0 auto 0 0; font-size: 14px; }
+#walk-link .walk-close { width: 36px; height: 36px; font-size: 20px; line-height: 1; }
+.walk-body { overflow: auto; padding: 10px 14px 14px; min-height: 0; overscroll-behavior: contain; }
+.walk-body p { margin: 0; }
+.walk-body button { min-height: 36px; }
+.walk-body small, .walk-where, .walk-save { color: var(--muted); }
+.walk-said { padding: 0 0 10px; }
+.walk-card { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.walk-name { font-size: 20px; overflow-wrap: anywhere; }
+.walk-card .walk-status { font-size: 16px; }
+.walk-card[data-phase=listening] .walk-status::before, .walk-card[data-phase=settling] .walk-status::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--accent); animation: walk-listen 1.4s ease-in-out infinite; }
+@keyframes walk-listen { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .walk-card .walk-status::before { animation: none !important; } }
+.walk-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.walk-acts .primary { flex: 1 1 100%; }
+.walk-offers { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.walk-offers li { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.walk-offers li > div { flex: 1; min-width: 0; }
+.walk-offers strong, .walk-offers small { display: block; overflow-wrap: anywhere; }
+.walk-offers button { flex: none; }
+.walk-list { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
+.walk-list summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+.walk-list h3 { margin: 10px 0 4px; font-size: 13px; color: var(--muted); }
+.walk-list .walk-pick { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; margin-bottom: 4px; }
+.walk-list .walk-pick[aria-current] { border-color: var(--accent); font-weight: 600; }
+.walk-save { padding-top: 12px; }
+@media (max-width: 820px) {
+  #walk-link { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 58dvh; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .walk-body button { min-height: 44px; }
+  #walk-link .walk-close { width: 44px; height: 44px; }
+}

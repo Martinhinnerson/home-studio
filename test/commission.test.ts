@@ -6,6 +6,8 @@ import { loadHouse } from '../src/core/index.ts';
 import { modelFromHouse } from '../src/core/home-graph-model.ts';
 import { bindingOps, commission, nameSimilarity, select } from '../src/core/commission.ts';
 import { buildSnapshot, CAPABILITIES, emptyCapabilities, validateSnapshot, type CapabilityReport, type RawHaData } from '../src/ha/snapshot.ts';
+import { HouseDocument } from '../src/core/document.ts';
+import { applyCommands } from '../src/app/commands.ts';
 import { runCommission } from '../src/cli/commission.ts';
 
 const HOUSE = `house: Commission fixture
@@ -71,7 +73,7 @@ test('ranks by area, kind and name with reasons; bound things are not targets', 
   expect(t['ground.walls[2].openings[0]'].candidates[0].id).toBe('binary_sensor.front_door');
   // wrong kind is never offered: no switch/sensor for a window
   expect(t['ground.walls[0].openings[0]'].candidates.every(c => c.id.startsWith('binary_sensor.'))).toBe(true);
-  expect(t['ground.walls[0].openings[0]'].applicable).toBe(false);
+  expect(t['ground.walls[0].openings[0]'].applicable).toBe(true);
 });
 
 test('the tray holds entities nothing uses (no diagnostics, no bound ones)', () => {
@@ -150,11 +152,23 @@ test('nameSimilarity ignores generic words and accents', () => {
   expect(nameSimilarity('Ceiling', 'Garden pump')).toBe(0);
 });
 
-test('bindingOps never targets a bound thing, and windows are refused', () => {
+test('bindingOps never targets a bound thing; a window is bound on its opening', () => {
   const r = commission(model(), snap());
   const sel = select(r, { ids: ['ground:lamp:bound', 'ground.walls[0].openings[0]', 'ground:lamp:ceiling'] });
-  expect(sel.chosen.map(b => b.target)).toEqual(['ground:lamp:ceiling']);
-  expect(sel.skipped.map(k => k.target)).toEqual(['ground:lamp:bound', 'ground.walls[0].openings[0]']);
+  expect(sel.chosen.map(b => b.target)).toEqual(['ground.walls[0].openings[0]', 'ground:lamp:ceiling']);
+  expect(sel.skipped.map(k => k.target)).toEqual(['ground:lamp:bound']);
+  // a contact Home Assistant says is on a door is a poor guess for a window
+  expect(byId(r)['ground.walls[0].openings[0]'].candidates[0].score).toBeLessThan(0.5);
+  sel.chosen.shift();
+  const window = bindingOps(r, [{ target: 'ground.walls[0].openings[0]', to: 'binary_sensor.window', score: 1 }]);
+  expect(window.ops).toEqual([{ op: 'opening.set', opening: 'ground.walls[0].openings[0]', entity: 'binary_sensor.window' }]);
+  const d = HouseDocument.parse(HOUSE);
+  applyCommands(d, window.ops as any);
+  expect(d.toString()).toContain('{type: window, offset: 1, width: 1.2, entity: binary_sensor.window');
+  expect(() => applyCommands(d, [{ op: 'opening.set', opening: 'ground.walls[0].openings[0]', entity: null }] as any)).toThrow(/drop_refs/);
+  expect(() => applyCommands(d, [{ op: 'opening.set', opening: 'ground.walls[2].openings[0]', entity: 'binary_sensor.x' }] as any)).toThrow(/door/);
+  applyCommands(d, window.undo as any);
+  expect(d.toString().replace(/, id: o-\w+/, '')).toBe(HOUSE);      // an opening that is edited gets an id
   expect(bindingOps(r, sel.chosen).ops).toEqual([{ op: 'lamp.set', id: 'ground:lamp:ceiling', entity: 'light.living_ceiling' }]);
 });
 

@@ -82,8 +82,7 @@ function targetsOf(model: GraphModel): { targets: Target[]; nodes: Map<string, M
       out.push({ ...base, kind: n.type, name: n.name ?? n.id, applicable: true });
     } else if (n.kind === 'opening' && (n.type === 'door' || n.type === 'window')) {
       const name = n.name && n.name !== n.src ? n.name : `${room?.name ?? ''} ${n.type}`.trim();
-      out.push({ ...base, kind: n.type, name, applicable: n.type === 'door',
-        ...(n.type === 'window' ? { note: 'a window\'s entity is written on the opening, which no edit command sets yet: bind it in the YAML (entity:) by hand' } : {}) });
+      out.push({ ...base, kind: n.type, name, applicable: true });
     }
   }
   return { targets: out, nodes };
@@ -167,6 +166,8 @@ export function commission(model: GraphModel, snap: HaSnapshotV1, opts: Commissi
         const known = !!t.area && haveAreas;
         let score = known ? areaPts + kindPts + namePts : (kindPts + namePts) / (W.kind + W.name) * NO_AREA_CEILING;
         if (known && e.area_id && e.area_id !== t.area!.id) score *= 0.5;
+        const other = t.kind === 'window' ? ['door', 'garage_door'] : t.kind === 'door' ? ['window'] : [];
+        if (other.includes(e.device_class ?? '')) { score *= 0.5; reasons.push({ part: 'kind', points: 0, text: `Home Assistant says it is on a ${e.device_class!.replace('_', ' ')}` }); }
         const flags: string[] = [];
         if (!avail(e)) { flags.push('unavailable'); reasons.push({ part: 'state', points: -0.1, text: 'unavailable right now' }); score -= 0.1; }
         if (sim === 0 && areaPts === 0) continue;   // nothing but a matching kind: not evidence
@@ -272,6 +273,9 @@ export function bindingOps(r: CommissionResult, chosen: Binding[]): { ops: Recor
     } else if (t.kind === 'door' && t.src) {
       ops.push({ op: 'opening.set', opening: t.src, door: { entity: b.to } });
       undo.push({ op: 'opening.set', opening: t.src, door: { entity: null }, drop_refs: true });
+    } else if (t.kind === 'window' && t.src) {
+      ops.push({ op: 'opening.set', opening: t.src, entity: b.to });
+      undo.push({ op: 'opening.set', opening: t.src, entity: null, drop_refs: true });
     }
   }
   return { ops, undo };

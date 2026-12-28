@@ -155,6 +155,7 @@ export const WORDS: Record<string, string> = {
   'menu-quantities': 'quantities|floor area|wall area|how much paint|materials|mängder|golvyta|väggyta|hur mycket färg|material',
   'shopping-list': 'shopping list|what to buy|inköpslista|att köpa',
   'menu-assets': 'files the house uses|filer huset använder|assets models textures|tillgångar modeller texturer',
+  'menu-walk': 'walk round and link devices|link lamps by switching them on|find which device it is|pair|identify|gå runt och länka|koppla lampor|vilken lampa är det',
   'menu-measure': 'measuring session|laser meter readings paste measured values|lasermätare avstånd klistra in mått mätrunda',
   changes: 'changes since saving not saved|changes|diff|ändringar',
   'menu-ha-house': 'house in home assistant|publish|publish to dashboards|send to home assistant|fetch from home assistant|draft|sync|in step|combine|huset i home assistant|publicera|skicka till home assistant|hämta från home assistant|utkast|synka|i takt|slå ihop',
@@ -444,7 +445,7 @@ export function commandList(deps: CommandDeps): Command[] {
   }, { needs: { level: 'floor' }, reason: hasHa ? '' : t('Needs Home Assistant on the local server') });
 
   // --- files ---
-  const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-alternatives', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'export-model', 'menu-handbook', 'menu-share', 'menu-sheets', 'menu-quantities', 'menu-measure', 'menu-wishes', 'menu-assets', 'changes'];
+  const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-alternatives', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'export-model', 'menu-handbook', 'menu-share', 'menu-sheets', 'menu-quantities', 'menu-measure', 'menu-walk', 'menu-wishes', 'menu-assets', 'changes'];
   const group = (id: string) => (['changes', 'menu-versions'].includes(id) ? t('Edit') : ['menu-ha', 'menu-designer'].includes(id) ? t('Settings')
     : one(`#${id}`)!.closest('#file-menu') ? t('File') : t('House'));
   for (const id of ['menu-new', 'open', 'open-folder', 'open-archive', ...needsHouse, 'menu-ha-house', 'menu-ha', 'menu-designer']) {

@@ -80,6 +80,10 @@ addEventListener('message', async (e) => {
       const t = m.msg.type;
       if (t === 'home_studio/studio/draft') result = draft;
       else if (t === 'get_config') result = { location_name: 'Test home', time_zone: 'Europe/Stockholm' };
+      else if (t === 'get_states') result = Object.values(hass.states);
+      else if (t === 'config/area_registry/list') result = [{ area_id: 'living_room', name: 'Living room' }, { area_id: 'kitchen', name: 'Kitchen' }];
+      else if (t === 'config/entity_registry/list') result = [{ entity_id: 'light.living_room_ceiling', area_id: 'living_room' }];
+      else if (t === 'config/device_registry/list') result = [];
       else if (t === 'history/history_during_period') {
         window.historyAsked = m.msg;
         const s = Date.parse(m.msg.start_time) / 1000;
@@ -142,6 +146,23 @@ try {
     const box = (await page.locator('#f').boundingBox())!;
     await page.mouse.click(box.x + p.x, box.y + p.y);
   };
+
+  // walk round and link (#323): the same watch, a lamp that is linked to nothing, and only the yes links it
+  await F.evaluate(() => { const { ed } = (window as any).studio; ed.edit((d: any) => d.remove(['floors', 0, 'lamps', 1, 'entity'])); });
+  await F.waitForFunction(() => !(document.querySelector('#menu-walk') as HTMLElement).hidden);
+  await F.evaluate(() => (document.querySelector('#menu-walk') as HTMLElement).click());
+  await F.waitForSelector('.walk-card[data-phase=away]');
+  await F.click('#walk-link [data-act=here]');
+  await F.waitForSelector('.walk-card[data-phase=listening]');
+  await P(`window.setState('light.living_room_ceiling', 'off')`);
+  await F.waitForSelector('.walk-card[data-phase=heard] li[data-entity="light.living_room_ceiling"]');
+  assert.equal(await F.evaluate(() => (window as any).studio.ed.raw.floors[0].lamps[1].entity ?? null), null);
+  await F.click('#walk-link [data-act=link]');
+  await F.waitForFunction(() => (window as any).studio.ed.raw.floors[0].lamps[1].entity === 'light.living_room_ceiling');
+  await F.click('#walk-link [data-act=close]');
+  await page.waitForFunction(() => (window as any).watching() === null);
+  assert.deepEqual(await P('hass.calls'), [], 'walking round sends nothing');
+  await P(`window.setState('light.living_room_ceiling', 'on')`);
 
   // Render: Live is offered (Home Assistant itself, through the panel), and asks no dev server anything
   await F.click('#render-button');

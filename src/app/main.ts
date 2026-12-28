@@ -1,5 +1,6 @@
 import { wallShape } from './snap.ts';
 import { openMeasurePanel } from './measure-panel.ts';
+import { canWalk, openWalkLink } from './walk-link.ts';
 import { askCareful, askYes } from './ask-dialog.ts';
 import { mountUnits } from './units-setting.ts';      // first: labels and fields are made in the chosen units (#474)
 import { fetchFeatures, inHomeAssistant } from './hosted.ts';
@@ -1929,6 +1930,8 @@ $('#menu-alternatives').onclick = () => {
   openAlternatives(ed);
 };
 $('#menu-measure').onclick = () => { if (panel.commitPending()) openMeasurePanel(ed, () => panel.commitPending()); };
+void canWalk().then((can) => { $('#menu-walk').hidden = !can; if (can) panel.render(); });      // #323
+$('#menu-walk').onclick = () => { if (panel.commitPending()) openWalkLink(ed, inHomeAssistant() ? {} : { connect: () => void openHaSettings() }); };
 $('#menu-assets').onclick = () => { if (panel.commitPending()) void showAssets(ed); };
 /** Quantities (#795); a row of it selects the room or the things it counts, in the drawing. */
 async function showQuantities(part?: 'rooms' | 'shopping'): Promise<void> {

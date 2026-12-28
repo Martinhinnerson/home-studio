@@ -381,7 +381,7 @@ Placing (`src/core/ops/place-guide.ts`, `placeCommands`) is one batch of ordinar
 | camera, climate, lawn mower, valve, switch/fan/vacuum | `device.add` camera, heat, mower, water, running, drawn and put at a height to suit (a switch with nothing else said is a smart plug) |
 | garage door | `device.add` lift |
 | motion, moisture, power sensor | `sensor.add` motion (in the room under the point), leak, power |
-| door contact | `opening.set` on the door clicked near (within 1.2 m); a window's contact is still bound in the file by hand |
+| door contact | `opening.set` on the door clicked near (within 1.2 m); a window's contact: `opening.set {entity}` or Walk round and link |
 | temperature/humidity sensor | `room.set` temperature and humidity of the room under the point |
 | anything else | `device.add` meter (tap for details) |
 
@@ -391,6 +391,26 @@ already drawn (a TV) can be bound as a screen.
 Skipped devices are kept per project in `private/placement.json` (a loose house: `<house>.placement.json`), never exported.
 CLI: `home-studio place-guide <house> --snapshot f.json list [--only id,id] | next | skip <id> | unskip <id> | place <id> --at x,y [--floor f] [--dry-run]`;
 MCP: the `place_guide` tool. Ids are HA device ids, or `entity:<entity_id>` for an entity without a device.
+
+## Walking round to link devices
+
+**Walk round and link…** (House tab ▸ This house, and under "Not linked to Home Assistant") goes through the lamps, doors,
+windows, sensors and devices that are linked to nothing, room by room (#323). It is made for a phone: open Home Studio in
+Home Assistant's sidebar, or use the editor on a computer near by.
+
+1. The plan shows the thing. Go there and press **I am there**: what changes on the way is not listened to.
+2. Work it by hand (switch it, open it, walk past it). What changed in Home Assistant and could be that thing is suggested.
+3. **Yes, link it** writes the link in the house file, one undo step. Nothing is linked without it, and nothing is ever sent
+   to Home Assistant.
+
+- Several changes at the same time are all listed, the room's own area and a like name first. **Work it once more** keeps
+  those that changed both times; **No** and **None of these** leave them out for that thing.
+- Nothing within a minute: **Listen again**, **Skip**, or **Not in Home Assistant** (`ha: none`).
+- Only entities of a fitting kind are followed: for a door a contact, never a motion sensor or a meter. What is linked
+  already is named, not offered. A device that goes away or comes back, and what changed while the connection was broken,
+  count for nothing. Something heard often without being chosen is listed last ("often changes by itself").
+- The choosing is `src/core/walk-match.ts`; the sheet is `src/app/walk-link.ts`. It listens over the same read-only stream as
+  Live. An agent does the same work from names and areas with `home-studio commission`.
 
 ## Links that no longer match
 

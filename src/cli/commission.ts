@@ -21,7 +21,7 @@ the house uses. Without --approve it only prints. --approve takes target ids (th
 ambiguous, contested or unavailable (refused on a stale snapshot). Approval writes ONE edit batch (revision recorded for
 inspect --since; the JSON gives the "undo" batch); --dry-run stages it only. It never replaces an existing binding.
 --previous: an earlier snapshot, to spot renamed entities (same registry id, new entity_id).
-Windows cannot be written yet (no edit command sets an opening's entity). Exit 1 I/O, 2 invalid input, 3 stale revision.`;
+Exit 1 I/O, 2 invalid input, 3 stale revision.`;
 
 const readJson = async (p: string, what: string) => { try { return JSON.parse(await readFile(p, 'utf8')); } catch (e) { throw Object.assign(new Error(`cannot read ${what} ${p}: ${(e as Error).message}`), { status: 1 }); } };
 

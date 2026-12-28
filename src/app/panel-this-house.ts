@@ -34,6 +34,6 @@ export function thisHouse(ed: Editor, tab: HTMLElement, floor = -1): HTMLElement
   const site = ed.raw ? tab.querySelector<HTMLElement>('[data-house-site]') ?? houseSection(ed) : null;
   const folds = (...ids: string[]) => ids.flatMap((id) => site?.querySelector<HTMLElement>(`:scope > [data-house-more=${id}]`) ?? []);
   group.append(...(ed.raw ? [alternativesSection(ed)] : []), measured, ...folds('place', 'site', 'defaults', 'language'),
-    action('menu-renovation'), action('menu-renovation-why'), action('menu-quantities'), action('menu-wishes'), action('menu-assets'));
+    action('menu-renovation'), action('menu-renovation-why'), action('menu-quantities'), action('menu-walk'), action('menu-wishes'), action('menu-assets'));
   return group;
 }

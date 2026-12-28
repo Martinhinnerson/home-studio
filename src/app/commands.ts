@@ -41,6 +41,7 @@ import * as roomOps from '../core/ops/room.ts';
 import * as floorOps from '../core/ops/floor.ts';
 import { copyFloor, type FloorCopy } from '../core/ops/floor-copy.ts';
 import { setHa } from '../core/ops/ha-none.ts';
+import { ENTITY_ID } from '../ha/match.ts';
 import { setNote } from '../core/ops/note.ts';
 
 /** A set command that only marks or unmarks `ha` (#318): the rest of the thing stays as it is. */
@@ -211,7 +212,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'wall.delete', fields: ['wall', 'drop_refs'], summary: 'delete a wall and its openings (drop_refs to lose a door sensor)', example: '{"op":"wall.delete","wall":"ground.walls[3]"}' },
   { op: 'opening.add', fields: ['wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door', 'shape', 'rise', 'points', 'style', 'covering'], summary: 'add a door, window or open passage; exactly one of centre, from_start (near edge, metres from the wall\'s `from`), from_end (from its `to`); a window or hole may have shape round|hex|arch (rise: the arch\'s height) or polygon (points: [[along, height], ...] from its offset and above the floor, at least three, inside its width and height; no width, sill or head); style: a door or window style from the library or the house\'s opening_styles', example: '{"op":"opening.add","wall":"ground.walls[0]","kind":"window","width":1.2,"centre":3,"sill":0.9,"head":2.1,"as":"win"}' },
   { op: 'opening.move', fields: ['opening', 'centre', 'from_start', 'from_end', 'by'], summary: 'slide an opening along its wall', example: '{"op":"opening.move","opening":"ground.walls[0].openings[0]","from_end":1}' },
-  { op: 'opening.set', fields: ['opening', 'kind', 'width', 'anchor', 'sill', 'head', 'frame', 'door', 'flip', 'drop_refs', 'shape', 'rise', 'points', 'style', 'ha', 'covering'], summary: 'ha "none": it has no Home Assistant entity (null removes); change kind, width (anchor start|centre|end), sill, head, shape (rect|round|hex|arch|polygon, null: rect), rise (an arch\'s), points (a polygon\'s [[along, height], ...]), door {name, entity, hinge, opens, swing ...}; flip "hinge", "swing" or both; style: a door\'s ' + styleIds('door').join('|') + ' or a window\'s ' + styleIds('window').join('|') + ' (null removes); covering: a window\'s {type venetian|roller|curtain|shutter|pleated, side in|out, material, entity cover.x}, keys given are changed, null removes', example: '{"op":"opening.set","opening":"ground.walls[2].openings[0]","flip":["hinge","swing"]}' },
+  { op: 'opening.set', fields: ['opening', 'kind', 'width', 'anchor', 'sill', 'head', 'frame', 'door', 'flip', 'drop_refs', 'shape', 'rise', 'points', 'style', 'ha', 'covering', 'entity'], summary: 'entity: a window\'s contact (null removes, with drop_refs; a door\'s is door.entity); ha "none": it has no Home Assistant entity (null removes); change kind, width (anchor start|centre|end), sill, head, shape (rect|round|hex|arch|polygon, null: rect), rise (an arch\'s), points (a polygon\'s [[along, height], ...]), door {name, entity, hinge, opens, swing ...}; flip "hinge", "swing" or both; style: a door\'s ' + styleIds('door').join('|') + ' or a window\'s ' + styleIds('window').join('|') + ' (null removes); covering: a window\'s {type venetian|roller|curtain|shutter|pleated, side in|out, material, entity cover.x}, keys given are changed, null removes', example: '{"op":"opening.set","opening":"ground.walls[2].openings[0]","flip":["hinge","swing"]}' },
   { op: 'opening.delete', fields: ['opening', 'drop_refs'], summary: 'delete an opening', example: '{"op":"opening.delete","opening":"ground.walls[0].openings[0]"}' },
   { op: 'room.add', fields: ['floor', 'key', 'name', 'rect', 'rects', 'points', 'from_click', 'material', 'area', 'temperature', 'humidity'], summary: 'add a room from rect(s), points, or from_click [x, y] inside walls (fails with the leak position)', example: '{"op":"room.add","floor":"ground","name":"Living room","from_click":[3,2]}' },
   { op: 'room.move-side', fields: ['room', 'floor', 'side', 'by', 'sides', 'keep_walls'], summary: 'move a side of a room by metres (positive outward): the walls along it, and those carrying on its straight line, move and every room follows. side is n, e, s, w or an edge index (edge i runs from corner i to i+1; a rect is (x0,y0),(x1,y0),(x1,y1),(x0,y1)); sides [{side, by}, ...] drags a corner; keep_walls reshapes this room only', example: '{"op":"room.move-side","room":"kitchen","side":"e","by":0.5}' },
@@ -733,6 +734,16 @@ class Run {
         if (!flip.every((f: unknown) => f === 'hinge' || f === 'swing')) this.fail('flip is "hinge", "swing" or both', 'flip');
         if (c.door !== undefined && c.door !== null && (typeof c.door !== 'object' || Array.isArray(c.door))) this.fail('door is a mapping (null removes it)', 'door');
         if (c.covering !== undefined && c.covering !== null && (typeof c.covering !== 'object' || Array.isArray(c.covering))) this.fail('covering is a mapping (null removes it)', 'covering');
+        if (c.entity !== undefined) {      // a window's contact (#323)
+          const path = ['floors', t.fi, 'walls', t.wi, 'openings', t.j], had = doc.get([...path, 'entity']);
+          if ((c.kind ?? (doc.get(path) as any)?.type) !== 'window') this.fail('entity is a window\'s contact; a door\'s is door: {entity}', 'entity');
+          if (c.entity === null) {
+            if (had && !this.bool(c.drop_refs, 'drop_refs')) this.fail(`the window is bound to ${had}; give drop_refs: true to remove the binding`, 'entity');
+            if (had !== undefined) doc.remove([...path, 'entity']);
+          } else if (!ENTITY_ID.test(this.str(c.entity, 'entity'))) this.fail('entity is a Home Assistant entity id like binary_sensor.window', 'entity');
+          else doc.set([...path, 'entity'], c.entity);
+          if (Object.keys(c).every((k) => ['op', 'as', 'opening', 'entity', 'drop_refs'].includes(k))) { push(c.op, { id: `${raw().floors[t.fi].id}.walls[${t.wi}].openings[${t.j}]`, fields: ['entity'] } as any); this.stamp('opening', t); return this.bind(c, { kind: 'opening', ...t }); }
+        }
         const nul = (k: string) => (c[k] === null ? null : this.optLen(c[k], k, true));
         // #357 opening styles: the old style off first and the new one on after the rest, so a kind change and its style go together
         if (c.style === null || (c.style !== undefined && c.kind !== undefined)) styleOps.setOpeningStyle(doc, t, null);
