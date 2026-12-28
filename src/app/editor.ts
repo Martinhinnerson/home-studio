@@ -1,4 +1,5 @@
 import { describeChange, type Change } from './changes.ts';
+import { outerSide } from '../geom/outer-side.ts';
 import { roofBuildings } from './building-view.ts';
 import { plainRefusal } from './refusals.ts';
 import { baseHash } from './draft-match.ts';
@@ -14,6 +15,7 @@ import { lampPairs } from '../core/ops/rest.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { roofIndexOfSrc } from '../core/roof-level.ts';
 import { roofPick } from './plan-roof.ts';
+import { isChimneySrc } from './plan-chimney.ts';
 import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
 import { DraftQueue, FilesNotKept, folderWords, save as writeSource, type Home, type Source } from './files.ts';
 import { History } from './history.ts';
@@ -454,6 +456,8 @@ export class Editor {
 
   /** Show a detached building, or the house (null): the Select tool's double click at the Site level (main.ts). */
   openBuilding: (building: string | null) => void = () => {};
+  /** main.ts: to the roof level, where a roof's handles are, with `s` selected (#872) */
+  openRoof: (s: Selection) => void = () => {};
 
   private restore(text: string): void {
     const original = this.raw;
@@ -871,7 +875,7 @@ export class Editor {
       }
       this.vp.setFloors(shown.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height, building: f.building ?? null, ...(f.frame ? { frame: f.frame } : {}),
         siteLamps: new Set(f.lamps.filter(l => l.kind === 'bollard' || l.kind === 'lantern' || l.kind === 'spot').map(l => l.src)),
-        walls: f.walls.map((w) => ({ rect: w.rect, horiz: w.horiz, outer: w.outer, out: w.out })),
+        walls: f.walls.map((w) => ({ rect: w.rect, horiz: w.horiz, outer: w.outer, out: w.outer ? outerSide(f, w) : w.out })),
       })), roofBuildings(shown));
       const t1 = performance.now();
       if (!stage('show the model', () => this.vp.applyRoots(built.roots))) {
@@ -982,6 +986,7 @@ export class Editor {
     if (/\.stairs\[\d+\]$/.test(src)) return { kind: 'stair', path, src, label: t('Stairs') };
     if (/\.voids\[\d+\]$/.test(src)) return { kind: 'void', path, src, label: t('Floor opening') };
     if (roofIndexOfSrc(src) !== null) return { kind: 'roof', path, src, label: t('Roof') };
+    if (isChimneySrc(src)) return { kind: 'entry', path, src, label: String((this.doc.get(path) as any)?.name ?? t('Chimney')) };
     if (/^site\.ramps\[\d+\]$/.test(src)) return { kind: 'entry', path, src, label: String((this.doc.get(path) as any)?.name ?? t('Ramp')) };
     return { kind: 'entry', path, src, label: src };
   }
@@ -1129,7 +1134,7 @@ export class Editor {
     }
     let hit = this.vp.pick(ev);
     // the roof level, where a house opens (#744): the roofs, seen through the walls, and what stands in the garden (#847)
-    if (this.vp.roof && hit && !isGarden(hit.extras)) hit = this.vp.pick(ev, (x) => roofIndexOfSrc(String(x.src ?? '')) !== null);
+    if (this.vp.roof && hit && !isGarden(hit.extras)) hit = this.vp.pick(ev, (x) => roofIndexOfSrc(String(x.src ?? '')) !== null || isChimneySrc(x.src));
     const hole = this.holeUnder(ev, hit?.point);
     if (hole) return this.selectionFrom({ src: hole });
     if (!hit || this.onlyShown(hit.extras)) return null;

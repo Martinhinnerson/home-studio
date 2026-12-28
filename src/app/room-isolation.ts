@@ -9,7 +9,7 @@ import type { Floor } from '../core/spec.ts';
 import { floorWalls } from './edits.ts';
 import { floorObjects, insidePoly, type P } from './selection-set.ts';
 
-const LISTS = ['walls', 'rooms', 'stairs', 'voids', 'blocks', 'balconies', 'furniture', 'devices', 'lamps', 'motion', 'leaks', 'power'];
+const LISTS = ['walls', 'rooms', 'stairs', 'voids', 'blocks', 'chimneys', 'balconies', 'furniture', 'devices', 'lamps', 'motion', 'leaks', 'power'];
 const SITE_LISTS = ['outdoor', 'features', 'ramps', 'roofs'];
 /** How far from a room's edge a wall's middle line may be, past half its thickness. */
 const NEAR = 0.12;

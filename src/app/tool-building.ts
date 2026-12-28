@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { fieldLength, fieldUnit, pairText, showLength } from '../core/display-units.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
+import { shedCommands, shedRing, SHED } from './shed-add.ts';
 import { boxOf, buildingParams, buildingTemplates, drawnCommand, fileName, freeName, importCommand, placed, readShape, tooSmall, type Shape, type Source } from './building-add-logic.ts';
 import type { Editor } from './editor.ts';
 import { inlineError } from './controls.ts';
@@ -21,7 +22,7 @@ import { carportCommand, carportRect, freeRoofName, PIECE_SIZE } from './piece-l
 import { piecePick, rectRing, selectChange } from './tool-pieces.ts';
 import { docHouse } from './tool-roof.ts';
 
-type Mode = 'draw' | 'template' | 'file' | 'carport';
+type Mode = 'draw' | 'template' | 'file' | 'carport' | 'shed';
 /** The template questions the bar has room for; the rest keep the template's own answers. */
 const ASKED = ['width', 'depth', 'storeys'];
 
@@ -47,6 +48,7 @@ export class BuildingTool extends Tool {
     if (this.mode === 'draw') return t('Drag a rectangle where the building goes, or click two corners.');
     if (this.mode === 'file' && !this.file) return t('Choose another house file. Its house can be placed on this plot.');
     if (this.mode === 'carport') return t('Click where the middle of the carport goes. It stands on posts on the ground there; change its size, height and material in Properties.');
+    if (this.mode === 'shed') return t('Click where the middle of the shed goes. It is one room with a door, standing on the ground there.');
     return t('Click where the middle of the building goes. It stands on the ground there.');
   }
   get guidance() {
@@ -63,7 +65,8 @@ export class BuildingTool extends Tool {
     if (piecePick.want === 'carport') { this.mode = 'carport'; piecePick.want = null; }
     bar.chips({ id: 'building-from', label: t('Start from'), value: this.mode, options: [
       { value: 'draw', label: t('Draw a box') }, { value: 'template', label: t('Template') }, { value: 'file', label: t('House file') },
-      { value: 'carport', label: t('Carport'), title: t('A roof on posts over a parking place') }],
+      { value: 'carport', label: t('Carport'), title: t('A roof on posts over a parking place') },
+      { value: 'shed', label: t('Shed'), title: t('A small house of one room with a door') }],
     onPick: (v) => { this.mode = v as Mode; this.reset(); this.options(el); } });
     if (this.mode === 'carport') {
       bar.chips({ id: 'carport-along', label: t('Long side'), value: this.along, options: [{ value: 'x', label: t('along x') }, { value: 'y', label: t('along y') }],
@@ -108,11 +111,12 @@ export class BuildingTool extends Tool {
   }
 
   private suggested(): string {
+    if (this.mode === 'shed') return t('Shed');
     return this.mode === 'draw' ? t('Building') : this.mode === 'template' ? TEMPLATE_TEXT[this.template]?.[0] ?? this.template : this.file?.name ?? t('Building');
   }
 
   private source(): Source | null {
-    if (this.mode === 'draw') return null;
+    if (this.mode === 'draw' || this.mode === 'shed') return null;
     if (this.mode === 'file') return this.file && { kind: 'file', text: this.file.text };
     const params: Record<string, number | string> = {};
     for (const p of buildingParams(this.template)) {
@@ -167,6 +171,10 @@ export class BuildingTool extends Tool {
       const r = carportRect(at, this.along), z = this.ed.house.site.grade + 0.12;
       this.ov.set('building-ghost', this.lines([rectRing(r, z).map(([x, y]) => [x, y] as P)]));
       this.ov.tag('building-size', pairText(PIECE_SIZE.carport.width, PIECE_SIZE.carport.length), [r[2], r[3], z], 'dim');
+    } else if (this.mode === 'shed') {
+      const z = this.ed.house.site.grade + 0.12;
+      this.ov.set('building-ghost', this.lines([shedRing(at, this.rot)]));
+      this.ov.tag('building-size', pairText(SHED.width, SHED.depth), [at[0], at[1], z], 'dim');
     } else if (s && this.mode !== 'draw') {
       this.ov.set('building-ghost', this.lines(placed(s, at, this.rot)));
       this.ov.tag('building-size', pairText(s.size[0], s.size[1]), [at[0], at[1], this.ed.house.site.grade + 0.12], 'dim');
@@ -201,6 +209,7 @@ export class BuildingTool extends Tool {
     const p = this.point(ev), s = this.source();
     if (!p || this.mode === 'draw') return;
     if (this.mode === 'carport') return this.carport(p);
+    if (this.mode === 'shed') return this.shed(p);
     if (!s || !this.shape) return void this.ov.note(this.hint, 'info', 4000);
     this.write(importCommand(this.naming(), s, p, this.rot));
   }
@@ -220,6 +229,15 @@ export class BuildingTool extends Tool {
     selectChange(this.ed, done);
     this.ed.toast(t('{name} added', { name: String((cmd as unknown as Record<string, unknown>).name) }));
   }
+  /** A shed centred on p (#861): one undo step, then chosen on the plot. */
+  private shed(p: P): void {
+    const name = this.naming();
+    if (!this.commit(shedCommands(this.ed.raw ?? { floors: [] }, name, p, this.rot))) return;
+    this.title = '';
+    this.setTool('select');
+    siteBuildings(this.ed).pick(name);
+    this.ed.toast(t('{name} added', { name }));
+  }
   private naming(): string { return freeName(this.ed.raw ?? { floors: [] }, this.title || this.suggested()); }
 
   private write(command: ReturnType<typeof importCommand>): void {
@@ -238,7 +256,10 @@ export class BuildingTool extends Tool {
     if (e.key === 'Escape' && this.from) { this.reset(); return true; }
     return false;
   }
-  cancel(): void { this.reset(); }
+  cancel(): void {
+    if (this.from && !this.dragged) { this.at = this.from; return this.ghost(); }   // clicked before this drag: it stays (#866)
+    this.reset();
+  }
   private reset(): void { this.from = null; this.dragged = false; this.ov.clear('building-'); this.ov.tag('building-size', null); }
   activate(): void { this.live = true; super.activate(); }
   deactivate(): void { this.live = false; this.reset(); this.at = null; super.deactivate(); }

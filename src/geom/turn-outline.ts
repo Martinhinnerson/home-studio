@@ -25,3 +25,11 @@ export function turned(pts: readonly (readonly number[])[], c: readonly number[]
   const s = q % 90 ? Math.sin(a) : [0, 1, 0, -1][q / 90]!, k = q % 90 ? Math.cos(a) : [1, 0, -1, 0][q / 90]!;
   return pts.map((p) => { const x = p[0]! - c[0]!, y = p[1]! - c[1]!; return [r3(c[0]! + x * k - y * s), r3(c[1]! + x * s + y * k)]; });
 }
+
+/** A rigid move on the site: `deg` counter-clockwise about `c`, then `by` (#857). */
+export interface SiteMove { c: P2; deg: number; by: P2 }
+
+export function movedPoint(m: SiteMove, p: readonly number[]): P2 {
+  const [q] = turned([p], m.c, m.deg);
+  return [r3(q![0] + m.by[0]), r3(q![1] + m.by[1])];
+}

@@ -3,11 +3,12 @@
 // faint; on the top floor's own plan the roofs are dashed outlines. roofPick finds what is under a point.
 import { betweenFrames, frameKey, type SiteFrame } from '../core/frame.ts';
 import { roofInfo, type RoofInfo } from '../core/ops/roof.ts';
-import { roofRef, roofIndexOfSrc } from '../core/roof-level.ts';
+import { roofIndexOfSrc } from '../core/roof-level.ts';
 import type { Floor, House, Roof, RoofOutline } from '../core/spec.ts';
 import { dormerFrame, slopeOf } from '../geom/dormer.ts';
 import { inPoly } from '../core/capture-rooms.ts';
 import { eavesOf } from '../geom/roof-outline.ts';
+import { chimneyRoofPick, chimneyRoofSvg } from './plan-chimney.ts';
 import { planDrawing } from './plan.ts';
 import { roofWire } from './tool-roof.ts';
 
@@ -59,7 +60,7 @@ export function roofShapes(house: House): RoofShape[] {
       const taken = roof.outline?.against === undefined ? null : awaySide(roof.outline);
       for (const side of roof.type === 'hip' ? ['n', 's', 'e', 'w'] : info.axis === 'x' ? ['n', 's'] : ['e', 'w']) if (side !== taken) down([mx, my], ends[side]!);
     }
-    const src = roofRef(house, i);
+    const src = roof.src;                                  // its own place: a hidden roof before it is not in `house` (#872)
     const parts: RoofShape['parts'] = [];
     const along = (side: string) => {
       const { edge, inn } = slopeOf(roof, info.axis, info.rect, side as 's');
@@ -88,10 +89,12 @@ export function roofShapes(house: House): RoofShape[] {
 /** The src of the dormer, roof window or roof under a plan point (the topmost roof), or null. `frame`: whose
  *  coordinates p is in (#603); only the roofs written in them can be taken. */
 export function roofPick(house: House, p: P, frame?: SiteFrame, other?: (i: number) => boolean): string | null {
+  const chimney = chimneyRoofPick(house, p, frame);       // one through the floors, over whatever roof (#859)
+  if (chimney) return chimney;
   const shapes = roofShapes(house).filter((s) => frameKey(s) === frameKey({ frame }) && !other?.(roofIndexOfSrc(s.roof.src) ?? s.i)).sort((a, b) => b.height - a.height || area(a.outline) - area(b.outline));
   for (const s of shapes) for (const part of s.parts) if (inside(p, part.box)) return part.src;
   const hit = shapes.find((s) => (s.ring ? inPoly(p, s.ring) : inside(p, s.outline)));
-  return hit ? roofRef(house, hit.i) : null;
+  return hit ? hit.roof.src : null;
 }
 
 export const boxRing = ([x0, y0, x1, y1]: Box): P[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
@@ -121,7 +124,7 @@ export function roofPlanSvg(house: House, below: Floor, other?: (i: number) => b
     + s.falls.map(arrow).join('')
     + s.parts.map((p) => `<path data-roof-part="${p.kind}" d="${path(boxRing(p.box), true)}" fill="${p.kind === 'window' ? '#cfe3ee' : p.kind === 'chimney' ? '#8a6f63' : '#e9e2d8'}" stroke="#4a4e52" stroke-width=".035"/>`).join('')
     + '</g>');
-  return `<g opacity=".3">${planDrawing(below)}</g><g transform="scale(1 -1)">${out.join('')}</g>`;
+  return `<g opacity=".3">${planDrawing(below)}</g><g transform="scale(1 -1)">${out.join('')}${chimneyRoofSvg(house, below.frame)}</g>`;
 }
 
 /** The roofs as dashed outlines over the plan of the floor under them. */

@@ -6,7 +6,7 @@
     "unintendedPaths": [],
     "calls": 10,
     "ops": 3,
-    "bytes": 8848,
+    "bytes": 8850,
     "previews": 1
   },
   "villa-since": {
@@ -16,7 +16,7 @@
     "unintendedPaths": [],
     "calls": 10,
     "ops": 3,
-    "bytes": 7563,
+    "bytes": 7565,
     "previews": 1
   },
   "tracing": {
@@ -26,7 +26,7 @@
     "unintendedPaths": [],
     "calls": 8,
     "ops": 7,
-    "bytes": 3921,
+    "bytes": 3923,
     "previews": 1
   },
   "kitchen": {
@@ -36,7 +36,7 @@
     "unintendedPaths": [],
     "calls": 9,
     "ops": 3,
-    "bytes": 8611,
+    "bytes": 8615,
     "previews": 1
   },
   "hillside": {
@@ -46,7 +46,7 @@
     "unintendedPaths": [],
     "calls": 9,
     "ops": 3,
-    "bytes": 3931,
+    "bytes": 3930,
     "previews": 1
   },
   "ha-commissioning": {
@@ -76,7 +76,7 @@
     "unintendedPaths": [],
     "calls": 7,
     "ops": 2,
-    "bytes": 2943,
+    "bytes": 3092,
     "previews": 0
   },
   "kitchen-recipe": {
@@ -96,7 +96,7 @@
     "unintendedPaths": [],
     "calls": 9,
     "ops": 1,
-    "bytes": 9716,
+    "bytes": 10714,
     "previews": 1
   },
   "stairs-recipe": {
@@ -116,7 +116,7 @@
     "unintendedPaths": [],
     "calls": 6,
     "ops": 3,
-    "bytes": 2511,
+    "bytes": 2660,
     "previews": 0
   },
   "bathroom-recipe": {
@@ -136,7 +136,7 @@
     "unintendedPaths": [],
     "calls": 6,
     "ops": 2,
-    "bytes": 2419,
+    "bytes": 2568,
     "previews": 0
   },
   "corner-recipe": {
@@ -156,7 +156,7 @@
     "unintendedPaths": [],
     "calls": 6,
     "ops": 1,
-    "bytes": 2487,
+    "bytes": 2636,
     "previews": 0
   },
   "terrace-recipe": {
@@ -176,7 +176,7 @@
     "unintendedPaths": [],
     "calls": 6,
     "ops": 4,
-    "bytes": 3607,
+    "bytes": 3756,
     "previews": 0
   },
   "garage-recipe": {

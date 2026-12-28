@@ -3,6 +3,7 @@
 // Lamps, devices and site features have their own commands. Same rules as edit-ops.ts: validate, change
 // the file through the document (comments and order stay), throw OpError and leave the caller to drop
 // the staged text.
+import { checkBelongs } from '../belongs.ts';
 import { didYouMean } from '../unrecognized.ts';
 import type { HouseDocument, Path } from '../document.ts';
 import { uidKey, uids } from '../normalize.ts';
@@ -25,6 +26,8 @@ export const ITEM_EXTRA_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'm
   'leafy', 'roof', 'rim', 'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'points', 'lamp', 'role', 'keep_materials',
   // a garden thing held at a floor's level, like a deck's `level` (#682): the floor views below that floor leave it out
   'level',
+  // what a garden thing belongs to (#857): a detached building's name, or `house`
+  'building',
   // what a thing with an entity is to the viewer (screen, speaker ...), as on a device
   'kind',
   // kitchen run and closet (src/geom/furniture-built-in.ts)
@@ -78,8 +81,15 @@ const checkAt = (at: unknown) => {
 };
 
 /** Add furniture to a floor (`fi`) or a garden thing to the site (`'site'`). Returns the new item's uid. */
+function checkOwner(doc: HouseDocument, outdoor: boolean, f: { extra?: Record<string, unknown> }) {
+  if (f.extra?.building === undefined) return;
+  if (!outdoor && f.extra.building !== null) throw new OpError('building is for a garden thing: furniture belongs to its floor', 'building');
+  checkBelongs(doc.raw(), f.extra.building);
+}
+
 export function addItem(doc: HouseDocument, target: number | 'site', f: ItemFields) {
   checkCommon(f);
+  checkOwner(doc, target === 'site', f);
   const own = f.model === undefined ? undefined : modelSize(doc, f.model, f.type);
   const comp = f.extra?.component;
   const type = f.type ?? (typeof comp === 'string' ? resolveComponents(doc.raw().components).defs[comp]?.type : undefined) ?? (f.model ? 'box' : undefined);
@@ -131,6 +141,7 @@ export function setItem(doc: HouseDocument, uid: string, f: Omit<ItemFields, 'ty
   checkCommon(f);
   if (f.at !== undefined) checkAt(f.at);
   const { path, item } = itemHit(doc, uid);
+  checkOwner(doc, path[0] === 'site', f);
   const comp = f.extra?.component;
   if (comp !== undefined && comp !== null) { const why = componentProblem(doc.raw(), comp, item.type); if (why) throw new OpError(why, 'component'); }
   if (f.entity === null && typeof item.entity === 'string' && item.entity && !f.dropRefs) {

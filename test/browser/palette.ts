@@ -198,7 +198,7 @@ try {
   await page.locator('.runoff-card').waitFor({ state: 'hidden' });
   // a reason that asks for a selection stays
   await ask(page, 'turn 90');
-  assert.match(await row(page, 'turn').innerText(), /Select one piece of furniture or one garden shape first/);
+  assert.match(await row(page, 'turn').innerText(), /Select one piece of furniture, one roof or one garden shape first/);
   await page.keyboard.press('Escape');
 
   // --- nothing under way is interrupted -----------------------------------------------------------------------------------

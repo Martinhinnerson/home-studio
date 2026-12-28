@@ -3,6 +3,7 @@
 // Records (records.yaml) are not read. No DOM: test/house-search.test.ts.
 import { treeKind, type TreeKind } from '../core/tree-kind.ts';
 import { houseElements, type Element } from '../core/spatial-filter.ts';
+import { chimneyRect } from '../core/chimneys.ts';
 import { roofRef } from '../core/roof-level.ts';
 import { usedMaterialIds } from '../core/material-catalogue.ts';
 import { LIBRARY } from '../geom/materials.ts';
@@ -58,7 +59,7 @@ const SYNONYMS: Record<string, string> = {
   sensor: 'sensor sensors givare', motion: 'motion presence movement rörelse närvaro', leak: 'leak water läckage vattenlarm', power: 'power energy effekt el',
   temperature: 'temperature temperatur termometer', humidity: 'humidity fukt luftfuktighet', smoke: 'smoke alarm brandvarnare rök', contact: 'contact magnet kontakt',
   switch: 'switch strömbrytare brytare', outlet: 'outlet socket uttag eluttag vägguttag', data: 'data network nätverk', tv: 'tv television', thermostat: 'thermostat termostat',
-  electrical: 'electrical el elpunkt', roof: 'roof tak', stairs: 'stairs stair trappa trappor', void: 'floor opening hole bjälklagsöppning lucka',
+  electrical: 'electrical el elpunkt', roof: 'roof tak', chimney: 'chimney fireplace skorsten murstock eldstad', stairs: 'stairs stair trappa trappor', void: 'floor opening hole bjälklagsöppning lucka',
   lawn: 'lawn grass gräsmatta', paving: 'paving stenläggning', deck: 'deck trädäck altan', terrace: 'terrace patio terrass altan', bed: 'flower bed rabatt', water: 'water pond damm vatten',
   pool: 'pool bassäng', path: 'path gång stig', road: 'road väg', driveway: 'driveway uppfart infart', kerb: 'kerb curb kantsten', edging: 'edging rabattkant', fence: 'fence staket',
   hedge: 'hedge häck', wall: 'garden wall mur', rail: 'rail handrail ledstång', railing: 'railing balustrade räcke balkongräcke', ramp: 'ramp', planting: 'planting plants växter plantering', material: 'material finish',
@@ -145,6 +146,7 @@ export function buildIndex(house: House, raw: any, els: Element[] = houseElement
       add({ id: p.src, group: 'things', title: p.name || word, level: f.id, ref: p.src, box: [...at, ...at] }, { room: roomAt(at), entities: [p.entity], kinds: `${synonyms(p.type, 'electrical')} ${word}` });
     }
     f.stairs.forEach((s) => add({ id: s.src, group: 'building', title: String((s as any).name || t('Stairs')), level: f.id, ref: s.src, box: s.rect }, { kinds: synonyms('stairs') }));
+    for (const c of f.chimneys ?? []) add({ id: c.src, group: 'things', title: c.name || t('Chimney'), level: f.id, ref: c.src, box: chimneyRect(c) }, { kinds: synonyms('chimney') });
     for (const v of f.voids ?? []) add({ id: v.src, group: 'building', title: v.name || t('Floor opening'), level: f.id, ref: v.src, box: around(v.rects.flatMap((r) => [[r[0], r[1]], [r[2], r[3]]] as P2[])) }, { kinds: synonyms('void') });
   }
 

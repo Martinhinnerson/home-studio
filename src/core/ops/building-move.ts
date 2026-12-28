@@ -1,9 +1,9 @@
 // building.move, building.copy and building.turn (#601): a detached building as one rigid thing. All its floors go
 // with everything on them (src/core/building-shift.ts), with its roofs on the roof level, the relationships
-// (constraints) inside it and the fuse box when it stands in it. Its floors' z follows the ground unless keep_z.
+// (constraints) inside it and the fuse box when it stands in it; the garden things and features whose `building:` names it go too (#857). Its floors' z follows the ground unless keep_z.
 //
 // Walls, openings, rooms and items keep their ids in a move and a turn, so what names them (views, sheets,
-// collections, sensors, circuits) still finds them; camera positions, section cuts and the garden stay where they
+// collections, sensors, circuits) still finds them; camera positions, section cuts and the rest of the garden stay where they
 // are, and the result says which of them that touches. A copy gets new ids and names and nothing that binds it to
 // Home Assistant; it is not added to circuits, collections, views or sheets. Saved proposals (<house>.alts) are
 // files of their own and are not changed.
@@ -14,8 +14,10 @@ import type { HouseDocument, Path } from '../document.ts';
 import { floorBox, baseFloorOf, highestGround, stackFloors } from '../../geom/settle.ts';
 import { normalize, uids } from '../normalize.ts';
 import { shiftFloor, shiftRoof } from '../building-shift.ts';
-import { about, axis, odd, side, type Frame } from '../rigid.ts';
+import { about, at as frameAt, axis, odd, side, type Frame } from '../rigid.ts';
 import { boxOnSite, toSite, type SiteFrame } from '../frame.ts';
+import { belongingTo, movedThing, type Belonging, type SiteMove } from '../belongs.ts';
+import { copyBelonging } from './belongs-copy.ts';
 import { markedElements, type Unlock } from '../certainty.ts';
 import { hiddenRuns } from '../hidden-certainty.ts';
 import { rawRoofs, roofLevelIndex, roofsPath } from '../roof-level.ts';
@@ -36,10 +38,10 @@ const clone = <T,>(v: T): T => structuredClone(v);
 
 export const SHIFT_COMMANDS = [
   { op: 'building.move', fields: ['building', 'by', 'to', 'keep_z'],
-    summary: 'move a detached building with everything in it and its roofs: by [dx, dy], or to [x, y] (where the south-west corner of its base floor\'s outer walls goes). Its floors\' z follows the ground under it (keep_z: true keeps them). Reports what stays (garden things beside it, views, sections) and refuses when a relationship to something outside would break',
+    summary: 'move a detached building with everything in it and its roofs: by [dx, dy], or to [x, y] (where the south-west corner of its base floor\'s outer walls goes). Its floors\' z follows the ground under it (keep_z: true keeps them). Garden things and features that belong to it (their `building:`) go with it. Reports what stays (other garden things beside it, views, sections) and refuses when a relationship to something outside would break',
     example: '{"op":"building.move","building":"Garage","by":[-3,0]}' },
   { op: 'building.copy', fields: ['building', 'name', 'by', 'to', 'keep_z'],
-    summary: 'copy a detached building as `name`, moved by or to as in building.move: new ids and names, no Home Assistant entities or areas, no certainty marks (`dropped`)',
+    summary: 'copy a detached building as `name`, moved by or to as in building.move, with what belongs to it: new ids and names, no Home Assistant entities or areas, no certainty marks (`dropped`)',
     example: '{"op":"building.copy","building":"Cottage","name":"Guest cottage","by":[12,0]}' },
   { op: 'building.turn', fields: ['building', 'deg', 'keep_z'],
     summary: 'turn a detached building about the middle of its footprint by deg degrees (+ is counter-clockwise). By 90, 180 or -90 its coordinates are written anew; any other angle gives it a place of its own (buildings: {name, at, rot}) and leaves them as they are',
@@ -67,6 +69,7 @@ interface Building {
   raw: any; house: House; b: string; fis: number[]; ids: string[];
   box: Rect;                                   // the base floor's outer walls (in its own coordinates when it has a frame)
   frame?: SiteFrame;                           // where it stands, when the file says so (#603)
+  own: Belonging[];                            // the garden things that belong to it (#857)
   site: Rect;                                  // the upright box round it on the site
   roofs: { path: Path; value: any; covers: Rect | null }[];
 }
@@ -87,7 +90,7 @@ function read(doc: HouseDocument, v: unknown): Building {
     const f = house.floors.find((x) => x.id === String(value.floor));
     return { path, value, covers: f ? floorBox(f) : null };
   });
-  return { raw, house, b, fis, ids, box, roofs, ...(base.frame ? { frame: base.frame } : {}), site: boxOnSite(base.frame, box) };
+  return { raw, house, b, fis, ids, box, roofs, own: belongingTo(raw, b, house), ...(base.frame ? { frame: base.frame } : {}), site: boxOnSite(base.frame, box) };
 }
 
 /** How far up the floors go with the move: the ground's change under the footprint. */
@@ -149,8 +152,9 @@ function leftBehind(s: Building): string[] {
   const site = isObj(s.raw.site) ? s.raw.site : {};
   const out: string[] = [];
   const things: [any[], string][] = [[list(site.outdoor), 'garden thing'], [list(site.features), 'garden feature'], [list(site.ramps), 'ramp'], [list(site.terrain?.lines), 'ground line']];
+  const comes = new Set(s.own.map((o) => o.value));
   for (const [all, what] of things) for (const e of all) {
-    if (isObj(e) && (near(e.at) || list(e.points).some(near) || (Array.isArray(e.rect) && (near([e.rect[0], e.rect[1]]) || near([e.rect[2], e.rect[3]]))))) out.push(`${what} ${e.name ?? e.id ?? e.type ?? ''}`.trim());
+    if (isObj(e) && !comes.has(e) && (near(e.at) || list(e.points).some(near) || (Array.isArray(e.rect) && (near([e.rect[0], e.rect[1]]) || near([e.rect[2], e.rect[3]]))))) out.push(`${what} ${e.name ?? e.id ?? e.type ?? ''}`.trim());
   }
   const onIt = (v: any) => s.ids.includes(String(v?.floor));
   for (const v of list(s.raw.views)) if (onIt(v)) out.push(`saved view ${v.name ?? v.id}`);
@@ -194,9 +198,11 @@ function rigid(doc: HouseDocument, s: Building, f: Frame, c: Command, to?: SiteF
   }
   const names = new Set(s.roofs.map((r) => String(r.value.name ?? '')).filter(Boolean));
   for (const r of rawRoofs(s.raw)) {
-    if (!isObj(r) || !r.joins) continue;
-    const a = names.has(String(r.name ?? '')), b = names.has(String(r.joins));
-    if (a !== b) fail(`roof ${r.name} runs into roof ${r.joins}, and only one of them is ${s.b}'s: set joins to null first (roof.set)`, 'building');
+    for (const k of ['joins', 'continues'] as const) {
+      if (!isObj(r) || !r[k]) continue;
+      const a = names.has(String(r.name ?? '')), b = names.has(String(r[k]));
+      if (a !== b) fail(`roof ${r.name} ${k === 'joins' ? 'runs into' : 'continues'} roof ${r[k]}, and only one of them is ${s.b}'s: set ${k} to null first (roof.set)`, 'building');
+    }
   }
   const stays = leftBehind(s);
   const frames: Unlock[] = markedElements(s.raw).filter((e) => e.confirmed.size && s.ids.includes(e.floor))
@@ -225,6 +231,18 @@ function rigid(doc: HouseDocument, s: Building, f: Frame, c: Command, to?: SiteF
     }
     if (k.kind === 'offset' && dz) follow.push(`${k.terrace} follows floor ${k.floor} up or down (constraint ${k.id}) and stays where it is in plan`);
   });
+  // what belongs to it goes round the same point of the site (#857)
+  if (s.own.length && moves) {
+    const mid: P2 = [(s.box[0] + s.box[2]) / 2, (s.box[1] + s.box[3]) / 2];
+    const was = toSite(s.frame, mid), now = to ? toSite(to, mid) : (frameAt(f, mid) as P2);
+    const move: SiteMove = { c: [r3(was[0]), r3(was[1])], deg: to ? to.rot - (s.frame?.rot ?? 0) : f.q * 90, by: [r3(now[0] - was[0]), r3(now[1] - was[1])] };
+    const marked = markedElements(s.raw).filter((e) => e.confirmed.size && e.floor === 'site');
+    for (const o of s.own) {
+      write(doc, ['site', o.list, o.i], o.value, movedThing(o.value, o.list, move, o.list === 'features' ? s.house.site.features![o.i] : undefined));
+      const m = marked.find((e) => e.path[1] === o.list && e.path[2] === o.i);
+      if (m) frames.push({ id: m.id, quantity: '', reconfirm: true, place: move });
+    }
+  }
   const grid = s.raw.grid;
   shiftFoundation(doc, s.b, f, dz);                    // its own (#640): level and steps follow
   if (to) setFrame(doc, s.b, to);
@@ -235,7 +253,7 @@ function rigid(doc: HouseDocument, s: Building, f: Frame, c: Command, to?: SiteF
   }
   try { doc.house(); } catch (e) { fail((e as Error).message, 'building'); }
   return {
-    change: { building: s.b, floors: s.ids, ...(s.roofs.length ? { roofs: s.roofs.length } : {}), ...(dz ? { raised: dz } : {}), ...(stays.length ? { stays } : {}), ...(follow.length ? { follows: follow } : {}) },
+    change: { building: s.b, floors: s.ids, ...(s.roofs.length ? { roofs: s.roofs.length } : {}), ...(s.own.length && moves ? { belonging: s.own.length } : {}), ...(dz ? { raised: dz } : {}), ...(stays.length ? { stays } : {}), ...(follow.length ? { follows: follow } : {}) },
     frames, building: s.b, fi: s.fis[0]!,
   };
 }
@@ -329,6 +347,7 @@ export function copyBuilding(doc: HouseDocument, c: Command, len: Len): ShiftRes
     doc.insert(['constraints'], doc.raw().constraints.length, e);
     constraints++;
   }
+  copyBelonging(doc, { raw, house: s.house, own: s.own, to: name, move: { c: [0, 0], deg: 0, by }, floorId, ref, dropped });
   try { doc.house(); } catch (e) { fail((e as Error).message, 'building'); }
 
   const notCopied = [
@@ -343,7 +362,7 @@ export function copyBuilding(doc: HouseDocument, c: Command, len: Len): ShiftRes
   };
   return {
     change: {
-      building: name, from: s.b, floors: s.ids.map((x) => floorId.get(x)!), by, ...(s.roofs.length ? { roofs: s.roofs.length } : {}), ...(constraints ? { constraints } : {}),
+      building: name, from: s.b, floors: s.ids.map((x) => floorId.get(x)!), by, ...(s.roofs.length ? { roofs: s.roofs.length } : {}), ...(s.own.length ? { belonging: s.own.length } : {}), ...(constraints ? { constraints } : {}),
       ...(dz ? { raised: dz } : {}), ...(Object.keys(lost).length ? { dropped: lost } : {}), ...(stays.length ? { stays } : {}),
     },
     frames: [], building: name, fi: list(doc.raw().floors).findIndex((x) => x?.building === name),

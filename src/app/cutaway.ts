@@ -221,14 +221,15 @@ uniform vec4 uCutLow[${MAX_BOXES}]; uniform vec4 uCutLowY[${MAX_BOXES}]; uniform
     return busy;
   }
 
-  /** Doors standing in a lowered wall (stretched to full height there) shrink with it. */
+  /** Doors standing in a lowered wall (stretched to full height there) shrink with it, and rise again with it,
+   *  also after the lowering is switched off (#864). A door drawn low with cut walls is left alone. */
   private doors(f: CutFrame): void {
     const p = new THREE.Vector3();
     const visit = (o: THREE.Object3D, floor: CutFloor | undefined) => {
       const x = o.userData;
       if (x.floor !== undefined) floor = f.floors.find((q) => q.id === String(x.floor));
       if (x.exterior !== undefined) return;
-      if (x.stretch && floor?.walls && x.role === 'door' && f.active) {
+      if (x.stretch && floor?.walls && x.role === 'door' && x.full !== false) {
         let c = x.cutWall as { walls: CutWall[]; i: number } | undefined;
         if (!c || c.walls !== floor.walls) {       // which wall the door stands in (the nearest within 0.3 m of its hinge), found once
           o.updateWorldMatrix(true, false);

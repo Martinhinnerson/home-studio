@@ -5,7 +5,7 @@ import { chromium, serveEditor } from './guard.ts';
 import { answerAsks } from './ask.ts';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
-import { cpSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 const shots = process.env.BUILDINGMOVE_SHOTS;
@@ -17,7 +17,9 @@ try {
   const b = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), args: ['--enable-unsafe-swiftshader'] });
   try {
     for (const width of [1440, 390]) {
-      cpSync(join(import.meta.dir, '../fixtures/building/cottage.yaml'), join(dir, 'house.yaml'));
+      // a deck that belongs to the cottage (#857)
+      writeFileSync(join(dir, 'house.yaml'), readFileSync(join(import.meta.dir, '../fixtures/building/cottage.yaml'), 'utf8').replace('  plot: [-30, -20, 40, 30]',
+        '  plot: [-30, -20, 40, 30]\n  features:\n    - {type: deck, name: Cabin deck, building: Cottage, points: [[14, -1], [16, -1], [16, 0.9], [14, 0.9]]}'));
       const p = await b.newPage({ viewport: { width, height: width > 600 ? 900 : 800 } });
       const errors: string[] = [];
       p.on('pageerror', (e) => { errors.push(e.message); console.error(e.message); });
@@ -76,12 +78,15 @@ try {
       await waitFrom((x, y) => Math.abs(x - 12) < 0.3 && Math.abs(y - 11) < 0.3, 'the drag did not move it');
       const moved = await raw(), up = moved.floors.find((f: any) => f.id === 'cottage_up');
       assert.ok(Math.abs(up.walls[0].from[1] - (await from())[1]) < 1e-6, 'the upper floor came along');
+      const deckY = () => p.evaluate(() => (window as any).studio.ed.raw.site.features[0].points[0][1] as number);
+      assert.ok(Math.abs(await deckY() - 9) < 0.3, 'the deck that belongs to it came along');
       await bar.waitFor({ state: 'visible' });
       await shot('2-moved');
       const box = (await bar.boundingBox())!;
       assert.ok(box.x >= 0 && box.x + box.width <= width, `${width} px: the bar fits (${box.x}, ${box.width})`);
       await undo();
       await waitFrom((x, y) => x === 12 && y === 1, 'one undo puts it back');
+      assert.equal(await deckY(), -1, 'the same undo puts the deck back');
 
       // turn: a quarter turn and back
       await act('right');
@@ -101,6 +106,19 @@ try {
       await act('delete');
       await floors(n);
       assert.equal(await bar.isVisible(), false);
+
+      // the deck says in Properties what it belongs to, and can be let go (#857)
+      if (width > 600) {
+        await p.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'site.features[0]' })); });
+        const owner = p.locator('[data-belongs]');
+        await owner.waitFor({ state: 'attached' });
+        assert.equal(await owner.inputValue(), 'Cottage');
+        await owner.evaluate((e: HTMLSelectElement) => { e.value = ''; e.dispatchEvent(new Event('change')); });
+        await p.waitForFunction(() => (window as any).studio.ed.raw.site.features[0].building === undefined);
+        await undo();
+        await p.waitForFunction(() => (window as any).studio.ed.raw.site.features[0].building === 'Cottage');
+        await p.evaluate(() => (window as any).studio.ed.select(null));
+      }
 
       // the Site tab's list chooses one; Delete asks before links are lost
       if (width > 600) {

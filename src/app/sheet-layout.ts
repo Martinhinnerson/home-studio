@@ -2,6 +2,7 @@
 // preview that is the SVG that is exported. The sheets are in the house file; every change is a sheet.* command,
 // one undo step each. A view is moved, never stretched; one that does not fit at its scale is said so.
 
+import { dragEscape } from './drag-escape.ts';
 import type { SheetSpec, SheetViewSpec } from '../core/sheets.ts';
 import type { House } from '../core/spec.ts';
 import { SCALES, type DrawingLayer } from '../export/drawing.ts';
@@ -225,6 +226,15 @@ export function sheetsDialog(ed: Editor): void {
       handle.setPointerCapture(down.pointerId);
       const k = page.w / paper.getBoundingClientRect().width;
       let at: [number, number] | null = null;
+      const off = dragEscape(() => {
+        handle.onpointermove = handle.onpointerup = handle.onpointercancel = null;
+        handle.releasePointerCapture(down.pointerId);
+        Object.assign(handle.style, was);
+        handle.classList.remove('dragging');
+        off();
+        return true;
+      });
+      const was = { left: handle.style.left, top: handle.style.top };
       handle.onpointermove = (ev) => {
         const dx = (ev.clientX - down.clientX) * k, dy = (ev.clientY - down.clientY) * k;
         if (!at && Math.hypot(ev.clientX - down.clientX, ev.clientY - down.clientY) < 4) return;
@@ -235,6 +245,7 @@ export function sheetsDialog(ed: Editor): void {
       };
       handle.onpointerup = handle.onpointercancel = (ev) => {
         handle.onpointermove = handle.onpointerup = handle.onpointercancel = null;
+        off();
         if (at && ev.type === 'pointerup') move(i, at);
         else { selected = i; render(); }
       };

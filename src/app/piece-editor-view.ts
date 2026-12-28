@@ -1,6 +1,7 @@
 // The piece in the piece editor (#856, piece-editor.ts), in 3D: turned freely, a part chosen by a click and dragged to
 // move it, with handles for its size and its height above the floor. It draws what it is given and says what the
 // person does; the piece itself is changed by the editor.
+import { dragEscape } from './drag-escape.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { ModelSpec, P3 } from '../core/model-spec.ts';
@@ -201,6 +202,7 @@ export class PieceView {
     const x = e.clientX, y = e.clientY;
     let far = false;
     const d = (this.dragging = { pointer: e.pointerId, target, to, last: null });
+    const off = dragEscape(() => this.dragging === d && this.escape());
     const move = (m: PointerEvent) => {
       if (m.pointerId !== d.pointer || this.dragging !== d) return;
       far ||= Math.hypot(m.clientX - x, m.clientY - y) > 4;
@@ -214,6 +216,7 @@ export class PieceView {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', end);
       target.removeEventListener('pointercancel', end);
+      off();
       if (this.dragging !== d) return;                             // Escape gave it up
       this.dragging = null;
       if (m.type === 'pointercancel') this.host.dropDrag();

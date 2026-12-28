@@ -3,7 +3,7 @@
 import { missingFor, type Needs } from './command-go.ts';
 import { msg } from './i18n.ts';
 
-export const SHOW_ROWS = ['whole', 'roof', 'auto', 'xray', 'walls-hidden', 'below', 'map', 'neighbours', 'christmas', 'realistic', 'drawing', 'layers', 'lens', 'grid'] as const;
+export const SHOW_ROWS = ['whole', 'roof', 'auto', 'xray', 'walls-hidden', 'below', 'plot', 'map', 'neighbours', 'christmas', 'realistic', 'drawing', 'layers', 'lens', 'grid'] as const;
 export type ShowRow = (typeof SHOW_ROWS)[number];
 
 export interface ShowState {
@@ -17,6 +17,7 @@ export interface ShowState {
   hasRoof: boolean;
   placed: boolean;              // the house has its place on the map
   hasNeighbours: boolean;
+  hasParcel: boolean;           // the house has a property line (#865)
   christmas: boolean;           // in season
   liningUp?: boolean;           // "Line up with the map" (#763) draws the map and the neighbours itself
   /** Live is on (#831), at this of its floors: the rows it borrows act on its picture. */
@@ -33,12 +34,15 @@ export interface RowNow {
   place?: true;
   /** There are no neighbouring buildings to show: they can be fetched (#794). */
   fetch?: true;
+  /** A choice that is kept for where it works: it says why it does nothing here and can still be switched (#864). */
+  can?: true;
   /** What the picture shows whatever the switch says, as at the roof level, where the walls are always whole. */
   shown?: boolean;
 }
 
 /** In words, what of `needs` is not on screen. */
 export function whereWords(lack: Needs): string {
+  if (lack.level === 'site') return msg('On the whole plot');
   if (lack.level === 'floor') return lack.view === 'floor' ? msg('On a floor in 3D') : lack.view === 'plan' ? msg('On a floor plan') : msg('On a floor only');
   return lack.view === 'plan' ? msg('Plan only') : msg('3D only');
 }
@@ -54,15 +58,20 @@ export function rowNow(row: ShowRow, s: ShowState): RowNow {
   const walls: Needs = s.split ? { level: 'floor' } : { level: 'floor', view: 'floor' };
   if (s.live) {
     if (row === 'whole' && s.live === 'outdoor') return { why: msg('Always whole here'), shown: true };
-    if (row === 'auto') return s.live === 'outdoor' ? { why: msg('On a floor only') } : s.wholeWalls ? {} : { why: msg('Turn on Whole walls first') };
+    if (row === 'auto') return s.live === 'outdoor' ? { why: msg('On a floor only'), can: true } : s.wholeWalls ? {} : { why: msg('Turn on Whole walls first'), can: true };
     if (row === 'whole' || row === 'lens') return {};
   }
   switch (row) {
     case 'lens': return s.split ? {} : at({ view: 'floor' }) ?? {};
     case 'whole': return at(walls, msg('Always whole here')) ?? {};
-    case 'auto': return at(walls) ?? (s.wholeWalls ? {} : { why: msg('Turn on Whole walls first') });
+    case 'auto': { const now = at(walls) ?? (s.wholeWalls ? {} : { why: msg('Turn on Whole walls first') }); return now.why ? { ...now, can: true } : now; }
     // the roof is a level of the floor list: on the whole plot it is always there, on a floor never
     case 'roof': return !s.hasRoof ? { why: msg('No roof yet'), shown: false } : s.site ? { why: msg('Always shown here'), needs: { level: 'floor' }, shown: true } : { shown: s.roof };
+    case 'plot': {
+      if (!s.hasParcel) return { why: msg('No property line yet') };
+      const now = at({ level: 'site' });
+      return now ? { ...now, can: true } : {};
+    }
     case 'xray': return at({ view: 'floor' }) ?? {};
     case 'walls-hidden': return at({ level: 'floor' }) ?? {};
     case 'below': return at({ level: 'floor', view: 'floor' }, msg('Always shown here')) ?? {};

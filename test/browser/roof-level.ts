@@ -113,6 +113,35 @@ try {
     assert.equal(await page.locator('#floors [data-roof]').count(), 1, 'the Roof entry stays while it is chosen');
     await undo(`${roofsJs}.length === 1`);
 
+    // #872: with Select the selected roof has its handles: a side sizes it, a drag on the roof moves it, R turns it
+    await click(5.5, 1);
+    await until(`window.studio.ed.selection?.path.join('/') === '${base}'`);
+    await until(`document.querySelectorAll('.roof-handle:not([hidden])').length >= 6`);
+    await shot('roof-handles');
+    const pull = async (x: number, y: number, dx: number, dy: number) => {
+      const z = await fz(), a = await at([x, y, z]), b = await at([x + dx, y + dy, z]);
+      await page.mouse.move(a[0], a[1]);
+      await page.mouse.down();
+      await page.mouse.move(b[0], b[1], { steps: 5 });
+      await page.mouse.up();
+    };
+    await pull(7.525, 3.5, 1, 0);                                       // the east side: the gable's overhang past the walls
+    await until(`Math.abs((${roofsJs}[0].rect?.[2] ?? 0) - 8.125) < 0.08 && ${roofsJs}[0].rect[0] === -0.125`);
+    await ready();
+    await undo(`!${roofsJs}[0].rect`);
+    await click(5.5, 1);
+    await until(`window.studio.ed.selection?.path.join('/') === '${base}'`);
+    await pull(5.5, 1, 1, 0);
+    await until(`Math.abs((${roofsJs}[0].rect?.[0] ?? 0) - 0.875) < 0.08 && Math.abs(${roofsJs}[0].dormers[0].at - 3) < 0.08`);
+    await ready();
+    await undo(`!${roofsJs}[0].rect`);
+    await click(5.5, 1);
+    await until(`window.studio.ed.selection?.path.join('/') === '${base}'`);
+    await page.keyboard.press('r');
+    await until(`${roofsJs}[0].dormers[0].side === 'e'`);
+    await ready();
+    await undo(`${roofsJs}[0].dormers[0].side === 's'`);
+
     // the Roof tool stays on the roof level: drag the ridge marker, add a roof window, undo each
     await page.keyboard.press('k');
     await until(`window.studio.vp.roof && document.querySelector('#tools [data-tool=roof]').classList.contains('on')`);
@@ -236,6 +265,38 @@ try {
     assert.deepEqual(errors, []);
     await page.close();
     console.log('roof-level (round end): ok');
+  }
+  // #858: the Look section, and a lean-to ticked to continue the roof it leans on follows that roof's pitch
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(server.url + '?example=workshop&view=plan');
+    await page.waitForFunction(() => (window as any).studio?.ed?.house, null, { timeout: 15000 });
+    const text = `house: Lean\nsite: {ground: false}\nfloors:\n  - id: ground\n    z: 0\n    walls:\n${walls}\n  - {id: roof, kind: roof, roofs: [{name: Main, type: gable, ridge: x, pitch: 30}, {name: Lean, type: shed, rect: [0, -1.5, 7, -0.125]}]}\n`;
+    await page.evaluate((t) => { const { ed } = (window as any).studio; ed.load(t, ed.source); }, text);
+    const until = (fn: string) => page.waitForFunction(`(() => { const [main, lean] = window.studio.ed.doc.house().site.roofs; return ${fn}; })()`, null, { timeout: 8000 });
+    await until(`lean?.name === 'Lean'`);
+    const select = (i: number) => page.evaluate((i) => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: `roof.roofs[${i}]` })); }, i);
+    await page.click('[role=tab][data-tab=properties]');
+    await select(1);
+    await page.click('#properties #roof-continues');
+    await until(`lean.continues === 'Main' && Math.abs(lean.pitch - 30) < 1e-6`);
+    await page.waitForFunction(() => (document.querySelector('#roof-continues') as HTMLInputElement | null)?.checked, null, { timeout: 8000 });
+    assert.equal(await page.locator('#properties').getByLabel('Pitch', { exact: true }).count(), 0, 'its pitch is not a field while it follows');
+    await select(0);
+    const pitch = page.locator('#properties').getByLabel('Pitch', { exact: true });
+    await pitch.fill('24');
+    await pitch.press('Enter');
+    await until(`main.pitch === 24 && Math.abs(lean.pitch - 24) < 1e-6`);
+    await page.click('#properties #roof-gutters');
+    await until(`main.gutters === null`);
+    await page.click('#properties #roof-gutters');
+    await until(`main.gutters === 'roof_metal'`);
+    await page.screenshot({ path: join(shots, 'lean-to.png') });
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log('roof-level (lean-to, #858): ok');
   }
   // #744: a house opened as a person opens one is whole, walls and roof; going down to a floor keeps whole walls, H cuts
   {

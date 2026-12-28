@@ -106,6 +106,11 @@ test('Cutaway eases walls down and up, and shrinks doors with them', () => {
   frame([5, 10, 10], false);                           // switched off (cut walls): all whole at once
   while (frame([5, 10, 10], false) && n++ < 300);
   expect(c.boxes).toEqual([]);
+  // the walls are still whole (lowering off, or the whole plot): the door rose with them (#864)
+  expect(door.scale.z).toBeCloseTo(1.4, 5);
+  door.userData.full = false; door.scale.z = 1;        // cut walls: the view draws the door low, and it stays so
+  frame([5, 10, 10], false);
+  expect(door.scale.z).toBe(1);
 });
 
 test('under the roof the walls are always whole; whole or half is a choice for a floor (#845)', () => {

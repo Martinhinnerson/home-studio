@@ -49,6 +49,7 @@ export const SHEET_SV: Record<string, string> = {
   'looking {side}': 'sedd mot {side}',
   'looking towards the top of the plan': 'sedd mot planens övre kant', 'looking towards the bottom of the plan': 'sedd mot planens nedre kant',
   'looking towards the left of the plan': 'sedd mot planens vänstra kant', 'looking towards the right of the plan': 'sedd mot planens högra kant',
+  'Chimney': 'Skorsten', 'Fireplace opening': 'Eldstadsöppning',
   'gables not drawn': 'gavelspetsar visas inte', 'curved wall: drawn unrolled along its arc': 'krökt vägg, utvecklad längs bågen',
   'North facade': 'Fasad mot norr', 'Northeast facade': 'Fasad mot nordost', 'East facade': 'Fasad mot öster', 'Southeast facade': 'Fasad mot sydost',
   'South facade': 'Fasad mot söder', 'Southwest facade': 'Fasad mot sydväst', 'West facade': 'Fasad mot väster', 'Northwest facade': 'Fasad mot nordväst',

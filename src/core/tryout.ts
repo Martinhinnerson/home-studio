@@ -4,10 +4,13 @@
 import { stringify } from 'yaml';
 import { chooseIn, bring, sourceOf } from './ops/building-import.ts';
 import { toSite } from './frame.ts';
+import { HOUSE } from './belongs.ts';
+import { writeCarried } from './ops/belongs-copy.ts';
+import { HouseDocument } from './document.ts';
 import { loadHouse } from './index.ts';
 import type { House, P2 } from './spec.ts';
 import type { SiteLimit } from './limits.ts';
-import { floorBox, groundFloorOf } from '../geom/settle.ts';
+import { floorBox, groundFloorOf, highestGround } from '../geom/settle.ts';
 import { distPointSeg, houseFootprints, inRing, polySegDistance } from '../geom/setbacks.ts';
 
 type Obj = Record<string, any>;
@@ -42,12 +45,21 @@ export function houseFileOf(text: string, building: string | null, name: string)
   const src = sourceOf({ op: 'building.import', text });
   const ch = chooseIn(src, building, 'building', 'text');
   const mid: P2 = [(ch.box[0] + ch.box[2]) / 2, (ch.box[1] + ch.box[3]) / 2];
-  const got = bring({ floors: [] }, src, ch, { name, f: { q: 0, k: [r3(-mid[0]), r3(-mid[1])] }, raised: r3(-ch.base.z), keep: false, prefix: '' });
+  // what belongs to it comes, about the same point (#857)
+  const was = toSite(ch.base.frame, mid);
+  const got = bring({ floors: [] }, src, ch, { name, f: { q: 0, k: [r3(-mid[0]), r3(-mid[1])] }, raised: r3(-ch.base.z), keep: false, prefix: '',
+    move: { c: [r3(was[0]), r3(was[1])], deg: -(ch.base.frame?.rot ?? 0), by: [r3(-was[0]), r3(-was[1])] } });
   const floors: Obj[] = got.floors.map((f) => { const { building: _, ...rest } = f; return rest; });
   if (got.roofs.length) floors.push({ id: floors.some((f) => f.id === 'roof') ? 'roof_level' : 'roof', kind: 'roof', roofs: got.roofs });
   const out: Obj = { house: name, floors };
   for (const [kind, id, v] of got.defs) (out[kind] ??= {})[id] = v;
-  const yaml = stringify(out, { collectionStyle: 'any', lineWidth: 0 });
+  if (got.things.length) {
+    // here the building is the house itself. Its garden level says how high its floors stand over the ground.
+    out.site = { grade: r3(highestGround(src.house.site, ch.box, ch.base.frame) - ch.base.z) };
+    for (const x of got.things) x.value.building = HOUSE;
+  }
+  let yaml = stringify(out, { collectionStyle: 'any', lineWidth: 0 });
+  if (got.things.length) { const doc = HouseDocument.parse(yaml); writeCarried(doc, got.things); yaml = doc.toString(); }
   loadHouse(yaml, { lenient: true });       // it must open
   return yaml;
 }

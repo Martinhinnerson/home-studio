@@ -9,6 +9,7 @@
 //   floor, view, tool or house change, an undo or Render ends it.
 // - Nothing new is asked of the network: the map's tiles and Overpass's streets and buildings, each after its own yes,
 //   as in "Place on the map…". Coordinates are not logged or shown.
+import { dragEscape } from './drag-escape.ts';
 import { MOUSE, Vector3 } from 'three';
 import type { SiteGeo } from '../core/geo.ts';
 import { lenText } from '../core/display-units.ts';
@@ -423,6 +424,9 @@ export class LineUp {
       const two = this.two();
       this.drag = { how: 'two', raw: n.pose, angle: two.angle, span: two.span, mid: two.mid, does: null };
     } else if (this.points.size === 1 && at) {
+      this.offEscape();
+      const before = { pose: n.pose, snap: n.snap, panned: n.panned.clone() };
+      this.offEscape = dragEscape(() => this.giveUp(before));
       const off: P2 = [at[0] - n.start.pivot[0], at[1] - n.start.pivot[1]], up = northOnPlan(n.pose.north);
       this.drag = { how: knob ? 'turn' : inOutline(at, n.ring) ? 'plot' : 'map', raw: n.pose, from: at, at: [e.clientX, e.clientY], grab: Math.atan2(off[1], off[0]) - Math.atan2(up[1], up[0]) };
       this.deps.ed.vp.el.classList.add('align-dragging');
@@ -501,12 +505,29 @@ export class LineUp {
     this.letGo();
   };
   private readonly letGo = (): void => {
+    this.offEscape();
     this.points.clear();
     this.drag = null;
     this.radius = 0;
     this.deps.ed.vp.el.classList.remove('align-dragging');
     if (this.now) this.set(this.now.pose, this.now.snap);
   };
+  private offEscape = (): void => {};
+  /** Escape during a drag (#866): the plot and the view back where they were at the press; lining up goes on. */
+  private giveUp(before: { pose: Pose; snap: unknown; panned: Vector3 }): boolean {
+    const n = this.now;
+    if (!n || !this.drag) return false;
+    const back = n.panned.clone().sub(before.panned), { vp } = this.deps.ed;
+    vp.camera.position.sub(back);
+    vp.controls.target.sub(back);
+    vp.controls.update();
+    n.panned.copy(before.panned);
+    this.points.clear();
+    n.pose = before.pose;
+    n.snap = before.snap as typeof n.snap;
+    this.letGo();
+    return true;
+  }
   private readonly still = (e: Event): void => { if (e.target === this.deps.ed.vp.renderer.domElement) this.keep(e); };
   private keep(e: Event): void { e.stopImmediatePropagation(); }
 

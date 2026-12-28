@@ -227,14 +227,18 @@ async function main() {
     const report = await reportOf(loaded, dirname(file), '');
     const healthErrors = report.issues.filter(i => i.severity === 'error' && i.source !== 'strict');   // strict-only findings fail under --strict, in load()
     for (const i of healthErrors) errors.push(`${i.code}: ${i.message}`);
+    // placed garden things that can be drawn ones (#861): said once, as information
+    const { placedDrawnNote } = await import('../core/ops/item-to-feature.ts');
+    const drawn = placedDrawnNote(house, loaded.document.raw()), info = drawn ? [drawn.message] : [];
     const summary = `site: ${house.site.outdoor.length} outdoor things; ${n ? n + ' warning(s)' : 'ok'}`;
     if (json) {
-      console.log(JSON.stringify({ file, ok: !errors.length, floors: house.floors.map(f => ({ id: f.id, name: f.name, z: f.z, walls: f.walls.length, doors: f.doors.length, rooms: f.rooms.length, things: f.furniture.length + f.devices.length, lamps: f.lamps.length })), warnings, errors, healthErrors, setAside: aside, outdoor: house.site.outdoor.length }));
+      console.log(JSON.stringify({ file, ok: !errors.length, floors: house.floors.map(f => ({ id: f.id, name: f.name, z: f.z, walls: f.walls.length, doors: f.doors.length, rooms: f.rooms.length, things: f.furniture.length + f.devices.length, lamps: f.lamps.length })), warnings, info, errors, healthErrors, setAside: aside, outdoor: house.site.outdoor.length }));
       if (errors.length) process.exitCode = 2;
       return;
     }
     for (const l of out) console.log(l);
     for (const w of warnings) console.log(`warning: ${w}`);
+    for (const m of info) console.log(`info: ${m}`);
     if (aside) console.log(`${aside} set aside in inspect.ignore`);
     console.log(summary);
     if (errors.length) { for (const m of errors) console.error(`error: ${m}`); console.error(`${file}: ${errors.length} build error(s)`); process.exit(2); }

@@ -52,6 +52,18 @@ const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (isObj(x) ? O
 const same = (a: unknown, b: unknown) => canon(a) === canon(b);
 
 const SITE = '@site', BUILDINGS = '@buildings';
+/** The first part of the keys of a floor and what is on it: its id, or `floor:<id>` when that would read as something
+ *  else: the house's own keys (`top/`), the site's (`@site/`), or two parts where there is a / in it. */
+export const floorKey = (id: string): string =>
+  (id === 'top' || /^@|^floor:|\//.test(id) ? `floor:${id.replace(/%/g, '%25').replace(/\//g, '%2F')}` : id);
+/** The key of the wall an opening's key is in; null for anything else, also a wall or a thing called `o`. */
+export const wallOfKey = (key: string): string | null => /^([^/]+\/walls\/[^/]+)\/o\//.exec(key)?.[1] ?? null;
+/** The id of the floor an element's key is on; null for the house's own keys, the site's and the buildings'. */
+export function floorOfKey(key: string): string | null {
+  const head = key.split('/')[0]!;
+  if (head === 'top' || head.startsWith('@')) return null;
+  return head.startsWith('floor:') ? head.slice(6).replace(/%2F/g, '/').replace(/%25/g, '%') : head;
+}
 /** One thing of the house. `own`: what it is called in its own file, when that is not the last part of its key (it was
  *  matched with a thing of the other house). `sure`: matched by what it is, not by its place in the list. */
 export interface Element { value: any; path: (string | number)[]; parent?: string; list?: (string | number)[]; own?: string; sure?: boolean }
@@ -202,7 +214,7 @@ export function elements(raw: any, ref?: any): Map<string, Element> {
   (Array.isArray(raw?.floors) ? raw.floors : []).forEach((f: Obj, fi: number) => {
     if (!isObj(f)) return;
     const fid = String(f.id ?? `#${fi}`), was = before.find((x, i) => isObj(x) && String(x.id ?? `#${i}`) === fid) as Obj | undefined;
-    const meta = split(f, was, (k, list) => add(`${fid}/${k}`, list, longs(was?.[k], k), ['floors', fi, k], k !== 'walls' ? undefined : (wk, w, i, at) => {
+    const head = floorKey(fid), meta = split(f, was, (k, list) => add(`${head}/${k}`, list, longs(was?.[k], k), ['floors', fi, k], k !== 'walls' ? undefined : (wk, w, i, at) => {
       const { openings, ...rest } = w;
       out.get(wk)!.value = rest;
       if (!Array.isArray(openings)) return;
@@ -210,7 +222,7 @@ export function elements(raw: any, ref?: any): Map<string, Element> {
       add(`${wk}/o`, openings, old, ['floors', fi, k, i, 'openings']);
       for (const [ok, e] of out) if (ok.startsWith(`${wk}/o/`)) e.parent = wk;
     }));
-    out.set(`${fid}/floor`, { value: meta, path: ['floors', fi] });
+    out.set(`${head}/floor`, { value: meta, path: ['floors', fi] });
   });
   return out;
 }
@@ -252,7 +264,7 @@ export function selectChanges(changes: Change[], only: string[]): { chosen: Chan
     for (const h of hits) want.add(h.key);
   }
   for (const k of [...want]) {
-    const wall = k.includes('/o/') ? k.slice(0, k.indexOf('/o/')) : null;
+    const wall = wallOfKey(k);
     if (wall && byKey.get(wall)?.op === 'add') want.add(wall);
     const floor = k.startsWith('top/') ? null : k.split('/')[0] + '/floor';
     if (floor && byKey.get(floor)?.op === 'add') want.add(floor);
@@ -262,7 +274,8 @@ export function selectChanges(changes: Change[], only: string[]): { chosen: Chan
 
 /** The thing another one is in: a wall for its openings, a floor for what is on it, the site for its things. */
 function holderOf(key: string): string | null {
-  if (key.includes('/o/')) return key.slice(0, key.indexOf('/o/'));
+  const wall = wallOfKey(key);
+  if (wall) return wall;
   if (key.startsWith(`${SITE}/`)) return 'top/site';
   if (key.startsWith('top/') || key.startsWith(`${BUILDINGS}/`) || key.endsWith('/floor')) return null;
   return `${key.split('/')[0]}/floor`;
@@ -355,7 +368,7 @@ export function mergeAlt(baseText: string, altText: string, currentText: string,
   const shift = (list: Path, from: number, by: 1 | -1) => {
     for (const p of at.values()) if (p.length > list.length && list.every((x, i) => x === p[i]) && (p[list.length] as number) >= from) p[list.length] = (p[list.length] as number) + by;
   };
-  const isWall = (k: string) => k.split('/')[1] === 'walls' && !k.includes('/o/');
+  const isWall = (k: string) => k.split('/')[1] === 'walls' && !wallOfKey(k);
   const rawOf = (e: Element): any => e.path.reduce<any>((o, k) => o?.[k], A);
   const added = new Set<string>();
   const order = (c: Change) => (c.op === 'remove' ? 0 : c.op === 'change' ? 1 : c.key.endsWith('/floor') || c.key.startsWith('top/') ? 2 : 3);

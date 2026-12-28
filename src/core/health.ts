@@ -65,6 +65,8 @@ export interface HealthInput {
   stairwells?: { stair: string; floor: string; upper: string; offset: number; message: string }[];
   /** houseChecks() (core/house-checks.ts, #580): things far off, floors in the same height. */
   checks?: { code: string; message: string; ids: string[]; floor?: string }[];
+  /** sameOutlines() (core/house-checks.ts, #862): rooms of one floor with the same outline. */
+  sameRooms?: { floor: string; message: string; ids: string[] }[];
   /** openingOverlaps() (core/house-checks.ts, #625): openings in one wall that overlap in span and height. */
   openingOverlaps?: { floor: string; wall: string; message: string; ids: string[] }[];
   /** doorFormIssues() (core/door-form-checks.ts, #357): sliding, pocket and double doors that do not fit well. */
@@ -100,6 +102,7 @@ export function healthReport(input: HealthInput): HealthReport {
     else add('load', 'warning', 'load-warning', w, [], 'Fix the key named (it is not read, or is doubtful), then run check --strict.', { kind: 'yaml', path: p }, w);
   }
   for (const c of input.checks ?? []) add('geometry', 'warning', c.code, c.message, c.ids, c.code === 'far-off' ? 'Move it back, or delete it.' : 'Raise the upper floor, or lower the height of the floor below.', c.ids[0] && c.floor ? { kind: 'id', id: c.ids[0], floor: c.floor } : { kind: 'floor', floor: c.ids[c.ids.length - 1] ?? '' }, c.message);
+  for (const r of input.sameRooms ?? []) add('geometry', 'warning', 'same-room-outline', r.message, r.ids, 'Delete the room that is not meant, or give it its own outline.', { kind: 'id', id: r.ids[r.ids.length - 1]!, floor: r.floor }, r.message);
   for (const o of input.openingOverlaps ?? []) add('geometry', 'error', 'opening-overlap', o.message, o.ids, 'Move or resize one of the openings, or raise one above the other.', { kind: 'id', id: o.wall, floor: o.floor }, o.message);
   for (const d of input.doorForms ?? []) add('geometry', 'warning', d.code, d.message, [d.id], 'Slide it the other way, move the door or the other opening, or choose another door style.', { kind: 'id', id: d.id, floor: d.floor }, d.message);
   for (const l of input.layout ?? []) add('geometry', 'warning', 'layout', l.message, [l.ref], 'Move the item or door, or change the swing; all of them: home-studio tour.', { kind: 'id', id: l.ref }, l.message);

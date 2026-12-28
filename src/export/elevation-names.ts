@@ -3,6 +3,7 @@
 // (site.geo) the sides are the plan's: top, bottom, left, right. No wall ids or places in the file. Pure.
 
 import { arcPoint } from '../geom/arc.ts';
+import { outerLeft } from '../geom/outer-side.ts';
 import { dirToSite } from '../core/frame.ts';
 import { floorTitle } from '../core/outbuild.ts';
 import { wallAxis } from '../core/electrical.ts';
@@ -44,14 +45,7 @@ export function faceNormal(f: Floor, w: Wall, face: Face): P2 | null {
   if (face === 'left') return left;
   if (face === 'right') return right;
   if (!w.outer) return null;
-  // outwards: the wall's `out`, else away from the middle of the floor's outer walls
-  let out: P2;
-  if (w.out) out = dot(left, COMPASS[w.out]) >= 0 ? left : right;
-  else {
-    const outs = f.walls.filter((x) => x.outer).map((x) => x.rect);
-    const c: P2 = [(Math.min(...outs.map((r) => r[0])) + Math.max(...outs.map((r) => r[2]))) / 2, (Math.min(...outs.map((r) => r[1])) + Math.max(...outs.map((r) => r[3]))) / 2];
-    out = dot(left, [from[0] + dir[0] * length / 2 - c[0], from[1] + dir[1] * length / 2 - c[1]]) >= 0 ? left : right;
-  }
+  const out = outerLeft(f, w) > 0 ? left : right;
   return face === 'outer' ? out : [-out[0], -out[1]];
 }
 

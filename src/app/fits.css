@@ -14,7 +14,7 @@
 .fits-step { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .fits-gaps { margin: 6px 0; padding-left: 18px; }
 .fits-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.fits-warn { color: #b3261e; }
+.fits-warn { color: var(--danger); }
 .fits-busy { color: var(--muted); }
 .rendering #fits { display: none; }
 @media (max-width: 640px) { #fits { top: auto; bottom: 0; left: 0; right: 0; width: auto; max-height: 46dvh; border-radius: 14px 14px 0 0; } }

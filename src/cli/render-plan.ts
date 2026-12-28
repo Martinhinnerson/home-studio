@@ -15,6 +15,7 @@ import { coveringSvg } from '../geom/plan-coverings.ts';
 import { itemFootprint as floorItemFootprint, itemSvg, planItemSymbol, type WellWords } from '../app/plan-items.ts';
 import { wallSvg } from '../app/plan-walls.ts';
 import type { House } from '../core/spec.ts';
+import { anchorLayers } from './raster-safe.ts';
 import { featureBounds, siteBounds, sitePlanSvg } from '../app/plan-site.ts';
 import { itemFootprint } from '../geom/site-features.ts';
 
@@ -254,9 +255,14 @@ export async function rasterise(svg: string, width: number, font = findFont()): 
   ready ??= readFile(createRequire(import.meta.url).resolve('@resvg/resvg-wasm/index_bg.wasm')).then(b => initWasm(b));
   await ready;
   const fontBuffers = font ? [new Uint8Array(await readFile(font.file))] : [];
-  const r = new Resvg(svg, { fitTo: { mode: 'width', value: width },
-    font: { fontBuffers, defaultFontFamily: font?.family, sansSerifFamily: font?.family, loadSystemFonts: false } });
-  const out = r.render().asPng();
-  r.free();
-  return out;
+  try {
+    const r = new Resvg(anchorLayers(svg), { fitTo: { mode: 'width', value: width },
+      font: { fontBuffers, defaultFontFamily: font?.family, sansSerifFamily: font?.family, loadSystemFonts: false } });
+    const out = r.render().asPng();
+    r.free();
+    return out;
+  } catch (e) {
+    // the renderer can abort inside its WebAssembly: say what can be done instead of its bare message
+    throw Error(`The PNG renderer failed on this drawing. Write SVG instead (--out name.svg), or try another crop or --pixels. (${(e as Error).message})`);
+  }
 }

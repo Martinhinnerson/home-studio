@@ -1,5 +1,6 @@
 // The "In the walls" layer over a wall's front view (#268): the runs in that wall, drawing one up to a socket, dragging
 // its points, and "What is behind here?" for a spot.
+import { dragEscape } from './drag-escape.ts';
 import { wallHits, type HiddenRun } from '../core/hidden.ts';
 import type { ElevationDrawing } from '../export/elevation.ts';
 import type { EditCommand } from './commands.ts';
@@ -204,6 +205,8 @@ export function frontWalls(ed: Editor, root: HTMLElement, head: HTMLElement, bef
     (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>('input, select')?.blur();      // what was typed counts
     svg.setPointerCapture(ev.pointerId);
     ev.preventDefault();
+    const off = dragEscape(() => { off(); if (!press) return false; press = null; overlay(); return true; });
+    svg.addEventListener('lostpointercapture', off, { once: true });
   });
   svg.addEventListener('pointermove', (ev) => {
     if (!info || !layer.on) return;

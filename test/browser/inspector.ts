@@ -28,6 +28,9 @@ floors:
     furniture:
       - {id: sofa, type: sofa, at: [2, 4]} # by the window
       - {id: chair, type: sofa, at: [6, 4], size: [1, 1, 1]}
+      - {id: run, type: kitchen, at: [3, 5.6], size: [2.4, 0.62], units: 4} # the run
+    devices:
+      - {id: speaker, type: speaker, at: [1, 1], name: Speaker} # no kind written
     lamps:
       - {id: lamp, kind: pendant, at: [2, 2], name: Lamp}
     stairs:
@@ -176,6 +179,46 @@ try {
     assert.equal(await page.locator('#panel-body details.adv').count(), 0);
     await shot('mixed-kinds');
 
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  for (const [width, height] of [[1280, 900], [390, 780]] as const) {
+    // #860: tile bands by height, a kitchen's units and a device's look are in Properties, not only under Advanced
+    const { context, page, errors, select, shot, raw, text } = await open(width, height);
+    const body = page.locator('#panel-body');
+    const floor = async () => (await raw()).floors[0];
+    await select('main.walls[0]');
+    const north = 'details[data-group="appearance"] [data-bands] [data-band-add]';
+    const side = await body.locator(north).first().getAttribute('data-band-add');
+    await body.locator(north).first().click();
+    await page.waitForFunction((k) => (window as any).studio.ed.raw.floors[0].walls[0].finish?.[k!], side);
+    const to = body.locator(`#band-${side}-0-to`);
+    await to.fill('2.1');
+    await to.press('Enter');
+    await page.waitForFunction((k) => (window as any).studio.ed.raw.floors[0].walls[0].finish[k!].at(-1).z[1] === 2.1, side);
+    assert.match(await text(), /# south/);
+    await shot('wall-bands');
+    await body.locator(`[data-band-remove="${side}-0"]`).click();
+    await page.waitForFunction(() => !(window as any).studio.ed.raw.floors[0].walls[0].finish);
+
+    await select('furniture[2]');
+    await body.locator('[data-act="units-list"]').click();
+    await page.waitForFunction(() => Array.isArray((window as any).studio.ed.raw.floors[0].furniture[2].units));
+    await body.locator('[data-unit-kind="0"]').selectOption('drawers');
+    await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].furniture[2].units[0].kind === 'drawers');
+    assert.equal((await floor()).furniture[2].units.length, 4);
+    await body.locator('[data-act="add-unit"]').click();           // a full run: the widest is split
+    await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].furniture[2].units.length === 5);
+    assert.equal((await floor()).furniture[2].units[0].kind, 'drawers');
+    await shot('kitchen-units');
+
+    await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: ed.house.floors[0].devices[0].uid })); });
+    assert.equal(await body.locator('.look-section').count(), 1, 'one Look section for a device');
+    await body.locator('.look-change').click();
+    await body.locator('.look-section .look-choice[data-look="device:speaker-shelf"]').first().click();
+    await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].devices[0].model === 'speakerSmall');
+    assert.match(await text(), /# no kind written/);
+    await shot('device-look');
     assert.deepEqual(errors, []);
     await context.close();
   }

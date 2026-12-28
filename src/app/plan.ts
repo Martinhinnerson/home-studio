@@ -16,7 +16,7 @@ function text(s: string) {
  *  metre). Outdoor lamps and garden things farther out belong on the site plan and are left out. With
  *  no building at all, everything counts. */
 export function planBounds(f: Floor): Rect {
-  const core: Rect[] = [...f.walls.map(w => w.rect), ...f.rooms.flatMap(r => r.rects ?? []), ...f.stairs.map(s => s.rect)];
+  const core: Rect[] = [...f.walls.map(w => w.rect), ...f.rooms.flatMap(r => r.rects ?? []), ...f.stairs.map(s => s.rect), ...(f.blocks ?? []).flatMap(b => b.chimney && b.rect ? [b.rect] : [])];
   const extra: Rect[] = [];
   for (const i of [...f.furniture, ...f.devices]) {
     if (isMarker(i)) continue;     // its symbol is counted below

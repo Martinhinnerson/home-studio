@@ -45,7 +45,7 @@ const PAVING_MATERIAL: Record<string, string> = { herringbone: 'pavers', stretch
 
 /** Keys every feature takes, and the keys only some types take. Anything else not listed in
  *  PASS is an error, so a typo doesn't go unnoticed. */
-const COMMON = ['type', 'id', 'name', 'points', 'material', 'z', 'level', 'radius'];
+const COMMON = ['type', 'id', 'name', 'points', 'material', 'z', 'level', 'radius', 'building'];
 export const ONLY: Record<string, string[]> = {
   width: ['path', 'road', 'driveway', 'kerb', 'edging', 'fence', 'hedge', 'wall', 'rail', 'railing'],
   thickness: ['wall', 'fence'],
@@ -63,6 +63,8 @@ export const ONLY: Record<string, string[]> = {
   gates: ['fence', 'wall', 'hedge'],
   pattern: ['paving'],
   fill: ['bed'],
+  colors: ['bed'],
+  density: ['bed'],
   depth: ['water', 'pool'],
   rim: ['water', 'wall', 'pool'],
   sides: ['deck', 'terrace'],
@@ -197,6 +199,10 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
     if (!floorIds.includes(String(e.level))) fail(`level: no floor '${e.level}' (the floors: ${floorIds.join(', ')})`);
     out.level = String(e.level);
   }
+  if (e.building !== undefined && e.building !== null) {
+    if (typeof e.building !== 'string' || !e.building) fail('building is the building it belongs to (a detached building\'s name, or house)');
+    out.building = e.building as string;
+  }
   if (def.shape === 'line') {
     if (e.width !== undefined && e.thickness !== undefined) fail('give width or thickness, not both');
     out.width = e.thickness !== undefined ? num('thickness', def.width!, 0, true) : num('width', def.width!, 0, true);
@@ -238,6 +244,14 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
   if (type === 'bed') {
     out.fill = oneOf('fill', ['soil', 'mulch'] as const, 'soil');
     out.material = out.fill === 'mulch' ? 'bark_mulch' : 'soil';
+    if (e.colors !== undefined && e.colors !== null) {
+      if (!Array.isArray(e.colors) || !e.colors.length || e.colors.some((c) => typeof c !== 'string' || !c)) fail('colors is a list of material ids or "#rrggbb"');
+      out.colors = e.colors as string[];
+    }
+    if (e.density !== undefined && e.density !== null) {
+      out.density = num('density', 7, 0);
+      if (out.density > 30) fail('density is at most 30 plants per square metre');
+    }
   }
   if (type === 'water') { out.depth = num('depth', 0.5, 0, true); out.rim = str('rim', 'stone'); }
   if (type === 'pool') { out.depth = num('depth', 1.4, 0.2); out.rim = str('rim', 'stone'); out.steps = steps(e.steps, fail); }

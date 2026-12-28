@@ -122,6 +122,25 @@ try {
   await page.waitForFunction(() => /no walls to place/.test(document.querySelector('#viewport')!.textContent!));
   assert.equal(await text(page), now);
 
+  // #861: a shed is one room with a door, one step; a placed hedge is made a drawn one with a button, one step
+  const plain = await text(page);
+  await tool(page);
+  await page.click('#building-from [data-value=shed]');
+  await page.mouse.click(...await at(page, -8, 12));
+  await page.waitForFunction(() => (window as any).studio.ed.house.floors.some((f: any) => f.building === 'Shed'));
+  const shed = await page.evaluate(() => { const f = (window as any).studio.ed.house.floors.find((x: any) => x.building === 'Shed'); return [f.rooms.length, f.doors.length]; });
+  assert.deepEqual(shed, [1, 1]);
+  await page.click('#undo');
+  assert.equal(await text(page), plain);
+  await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['site', 'outdoor'], [{ type: 'hedge', id: 'screen', at: [-8, 14], size: [4, 0.6, 1.2] }])));
+  const placedHedge = await text(page);
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'screen' })); });
+  await page.click('#properties [data-act=make-drawn]');
+  await page.waitForFunction(() => (window as any).studio.ed.house.site.features?.some((f: any) => f.uid === 'screen'));
+  await page.screenshot({ path: join(shots, 'drawn-hedge.png') });
+  await page.click('#undo');
+  assert.equal(await text(page), placedHedge);
+
   const phone = await (await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })).newPage();
   await phone.addInitScript(() => { try { localStorage.setItem('home-studio:language', 'sv'); } catch { /* none */ } });
   await site(phone);

@@ -2,6 +2,7 @@
 // saved beside the house (/api/annotations, development server). Each keeps its text, the camera, the objects it points
 // at and the draft revision. Show frames its target again; a target that is gone is reported and never replaced by
 // another object (the camera it was drawn from is shown instead). Agents read them with `home-studio annotations`.
+import { dragEscape } from './drag-escape.ts';
 import { askYes } from './ask-dialog.ts';
 import { Vector3 } from 'three';
 import { describeShape, describeTarget, pinTargets, resolveTargets, type Annotation, type AnnotationKind, type TargetState } from '../tasks/annotations.ts';
@@ -149,6 +150,16 @@ export function mountAnnotations(ed: Editor, drawer: HTMLElement, house: () => s
     if (!hit) return;
     ev.stopImmediatePropagation();
     layer.setPointerCapture(ev.pointerId);
+    const off = dragEscape(() => {                      // the mark goes, its kind stays ready (#866)
+      off();
+      if (!draft) return false;
+      const id = draft.pointer;
+      draft = null;
+      layer.releasePointerCapture(id);
+      draw();
+      return true;
+    });
+    layer.addEventListener('lostpointercapture', off, { once: true });
     draft = { kind: mode, floor: hit.floor, points: mode === 'note' ? [hit.point] : [hit.point, hit.point], surface: hit.surface, pointer: ev.pointerId };
     draw();
   }, true);

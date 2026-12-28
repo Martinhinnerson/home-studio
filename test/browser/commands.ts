@@ -103,7 +103,7 @@ try {
   assert.equal(await tool(page), 'select');
   await palette(page, 'turn 90');
   assert.equal(await row(page, 'turn').getAttribute('aria-disabled'), 'true');
-  assert.match(await row(page, 'turn').innerText(), /Select one piece of furniture or one garden shape first/);
+  assert.match(await row(page, 'turn').innerText(), /Select one piece of furniture, one roof or one garden shape first/);
   await page.keyboard.press('Escape');
   assert.equal(await sofa(page), 1);
   await palette(page);

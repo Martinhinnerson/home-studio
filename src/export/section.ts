@@ -25,6 +25,7 @@ import { siteSurface } from '../geom/cut-fill.ts';
 import type { DrawingScale, Orientation, SheetSize, Units } from './drawing.ts';
 import { checkLine } from './drawing.ts';
 import { sheetWords, type SheetLanguage } from './sheet-words.ts';
+import { chimneysInSection } from './chimney-drawings.ts';
 import { lookingText } from './elevation-names.ts';
 import { CUT_FILL, EARTH, INK, Ink, LW, THIN, esc, f2, frame, levelText, place, placeBare, slug, svgDoc, type Pt } from './sheet.ts';
 
@@ -40,7 +41,7 @@ export interface SectionOptions extends SheetLanguage, PlannedOption {
   bare?: boolean;           // only the drawing at `scale` (required), no frame or title block (#230)
 }
 /** Something the cut passes through: metres along the cut (s, from `from`) and absolute heights (z). */
-export interface SectionPiece { kind: 'wall' | 'slab' | 'roof' | 'ramp-wall' | 'dormer' | 'stair'; id: string; floor?: string; s0: number; s1: number; z0: number; z1: number }
+export interface SectionPiece { kind: 'wall' | 'slab' | 'roof' | 'ramp-wall' | 'dormer' | 'stair' | 'chimney'; id: string; floor?: string; s0: number; s1: number; z0: number; z1: number }
 export interface SectionDrawing {
   svg: string; width: number; height: number; sheet: SheetSize; orientation: Orientation; scale: DrawingScale;
   title: string; name: string; fileName: string; cut: SectionCut;
@@ -54,7 +55,7 @@ export interface SectionDrawing {
   /** Each floor's ceiling where the cut passes under it: [s, z] along the cut (a sloping one follows the roof). */
   ceilings: { floor: string; points: [number, number][] }[];
   /** The stairs and balustrades the cut passes through or sees: what and how. */
-  seen: { kind: 'stair' | 'rail' | 'dormer'; id: string; cut: boolean }[];
+  seen: { kind: 'stair' | 'rail' | 'dormer' | 'chimney'; id: string; cut: boolean }[];
   notes: string[];
   /** [s, z] to sheet millimetres. */
   toSheet(s: number, z: number): Pt;
@@ -468,6 +469,8 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
     if (any && !seen.some((x) => x.id === id)) seen.push({ kind: 'dormer', id, cut: false });
   }
 
+  const chimneyTops = chimneysInSection(house, { length: L, cutIn, addPiece, seeAll, seen });   // #859
+
   const surf = siteSurface(house.site);
   const ground = (s: number) => { const p = at(s); return surf(p[0], p[1]); };
 
@@ -534,7 +537,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   if (run.length > 1) groundRuns.push(run);
 
   // --- extent and placement ---
-  const zs = [...earthTop.map((p) => p[1]), ...pieces.flatMap((p) => [p.z0, p.z1])];
+  const zs = [...earthTop.map((p) => p[1]), ...pieces.flatMap((p) => [p.z0, p.z1]), ...chimneyTops];
   const zBot = Math.min(...zs) - 0.5, zTop = Math.max(...zs) + 0.3;
   const units = opts.units ?? 'mm', sheet = opts.sheet ?? 'A3';
   const title = opts.title ?? (house.name || say('House'));

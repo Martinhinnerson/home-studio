@@ -1,3 +1,4 @@
+import { dragEscape } from './drag-escape.ts';
 import { wallShape } from './snap.ts';
 import { openMeasurePanel } from './measure-panel.ts';
 import { canWalk, openWalkLink } from './walk-link.ts';
@@ -141,6 +142,7 @@ import { mountRail } from './rail-head.ts';
 import { mountFloorChip } from './floor-chip.ts';
 import { type Building, type Shown, buildingAt, floorGroups, groundFloor, keptFloor, manyBuildings, shownFloor, stepLevel } from './building-floors.ts';
 import { docHouse, roofOfSelection } from './tool-roof.ts';
+import { duplicateRoof, turnRoof } from './roof-actions.ts';
 import { buildingName, roofBox, roofBuildings, roofUnderlay, withoutHidden } from './building-view.ts';
 import { mountPlotHouses } from './plot-houses.ts';
 import { groundFloorOf } from '../geom/settle.ts';
@@ -268,7 +270,8 @@ vp.beforeFrame = (real) => { around.frame(real); lineUp.frame(); };
 (window as any).studio.around = around;
 // the Show list (#755): everything that decides what is seen, the same rows in every view
 show = new ShowList({ ed, setSite, setView, toFloor, busy: () => drawingNow(), place: goToPlace,
-  state: () => ({ hasRoof: !!onScreen()?.roofLevel, plain: realistic.reason(), split: splitOpen(), ...around.state() }), lens: () => lens?.draw(), walk: () => (ed.alternative ? t('Not while an alternative is shown') : '') });
+  parcelShown: () => parcelView(ed).shown,
+  state: () => ({ hasParcel: !!parcelView(ed).house?.site.parcel, hasRoof: !!onScreen()?.roofLevel, plain: realistic.reason(), split: splitOpen(), ...around.state() }), lens: () => lens?.draw(), walk: () => (ed.alternative ? t('Not while an alternative is shown') : '') });
 $('#show-roof').onclick = () => (vp.roof ? toFloor() : setRoof());
 /** To House ▸ Place on map, from the Site level too. */
 function goToPlace(): void {
@@ -667,7 +670,7 @@ function clipboardKey(k: string): boolean {
     return true;
   }
   if (k === 'd') {
-    if (vp.roof) return true;
+    if (duplicateRoof(ed) || vp.roof) return true;
     const own = copySelection(ed, true);
     if (own) pasteClip(ed, own, null);
     return true;
@@ -791,6 +794,10 @@ function setWholeWalls(on: boolean): void {
 }
 let cutChosen = false;      // half walls asked for (H, the row) since the house was opened
 $('#whole').onclick = () => { cutBefore = false; cutChosen = vp.wholeWalls; setWholeWalls(!vp.wholeWalls); };
+$('#property-line').onclick = () => {
+  parcelView(ed).shown = !parcelView(ed).shown;
+  show?.sync();
+};
 function setSurroundings(on: boolean): void {
   vp.showContext = on;
   show?.sync();
@@ -875,6 +882,14 @@ ed.openBuilding = (b) => openFromSite(() => {
   const own = ed.house && groundFloorOf(ed.house.floors, b, ed.house.site), i = own ? vp.floors.findIndex((f) => f.id === own.id) : -1;
   setFloor(i >= 0 ? i : groundFloor(vp.floors, b, ed.house?.site.grade));
 });
+
+ed.openRoof = (s) => {
+  const at = roofOfSelection(s), house = at && docHouse(ed);
+  if (!house) return;
+  setTool('select');
+  openFromSite(() => setRoof(roofBuildings(house)?.get(at.i) ?? null));
+  ed.select(s);
+};
 
 /** The building on screen (#598); undefined at the Site level, which all of them share. */
 const shownBuilding = () => (vp.site ? undefined : vp.roof ? vp.roofBuilding : buildingAt(vp.floors, vp.floor));
@@ -1216,6 +1231,9 @@ function cancelPointer(): void {
   }
 }
 
+// #866: Escape during a drag puts all back (every other drag registers in the same list, drag-escape.ts)
+dragEscape(() => { if (!downAt) return false; cancelPointer(); return true; });
+
 function holdSpace(on: boolean): void {
   if (on === spaceHeld) return;
   spaceHeld = on;
@@ -1495,7 +1513,6 @@ window.addEventListener('keydown', (e) => {
   }
   if (!fileMenu.hidden || (moreTools.getAttribute('aria-expanded') === 'true' && moreTools.parentElement?.contains(document.activeElement))) return;
   if (downAt && !typing) {
-    if (e.key === 'Escape') { e.preventDefault(); cancelPointer(); return; }
     if (['Shift', 'Alt', 'Control', 'Meta'].includes(e.key)) return;      // they change the drag, never end it (below)
     if (mod || e.key === 'Delete' || e.key === 'Backspace' || k === 'r') cancelPointer();
   }
@@ -1542,6 +1559,7 @@ window.addEventListener('keydown', (e) => {
   if ((k === 'r' || k === 'x') && ed.selected.length > 1) return ed.toast(k === 'r' ? t('Turn several pieces of furniture with the Select tool{key}, then press R.', { key: inBrackets('tool:select') }) : t('Select one door to flip it.'));
   if (k === 'x' && selectedDoor(ed)) { flipDoor(ed, e.shiftKey ? 'swing' : 'hinge'); return; }
   if (k === 'r') {
+    if (turnRoof(ed, e.shiftKey ? -90 : 90)) return;
     const s = ed.selection;
     if (s?.kind === 'item' && s.uid) ed.edit((d) => applyCommands(d, [{op: 'turn', id: s.uid!, deg: e.shiftKey ? -90 : 90}]));
     return;

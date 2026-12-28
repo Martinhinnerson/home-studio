@@ -59,7 +59,7 @@ function textInput(value: string, label: string, commit: (text: string) => void,
 
 // --- typed controls (#549) ----------------------------------------------------------------------------------------
 
-const UNIT_LABEL: Record<(typeof UNIT_KINDS)[number], string> = { door: t('Door|unit'), drawers: t('Drawers'), tall: t('Tall|unit'), corner: t('Corner|unit') };
+const UNIT_LABEL: Record<(typeof UNIT_KINDS)[number], string> = { door: t('Door|unit'), drawers: t('Drawers'), tall: t('Tall|unit'), corner: t('Corner|unit'), filler: t('Filler|unit') };
 
 /** The controls for one key: `commit` gets the new value (null: take the key out). The control's kind is in
  *  data-control on its first element, for the tests and the styles. */
@@ -131,7 +131,7 @@ export function keyEditor(ed: Editor, ctl: KeyControl, key: string, value: unkno
         del.onclick = () => put(rows.filter((_, k) => k !== i));
         list.append(h('div', { class: 'comp-unit' }, ...parts, del));
       });
-      list.append(button(t('Add a unit'), () => put([...rows, { w: 0.6, kind: 'door' }]), { 'data-act': 'add-unit' }));
+      list.append(button(t('Add a unit'), () => (ctx?.addUnit ? ctx.addUnit(rows) : put([...rows, { w: 0.6, kind: 'door' }])), { 'data-act': 'add-unit' }));
       return tag([list]);
     }
     case 'group': {

@@ -19,8 +19,8 @@
 
 #work:has(> :is(#alternative-shown, #alternative-editing)) { grid-template-rows: auto minmax(0, 1fr); }
 #work:has(> :is(#alternative-shown, #alternative-editing) ~ :is(#draft-offer, #disk-offer, #missing-files)) { grid-template-rows: auto auto minmax(0, 1fr); }
-:is(#alternative-shown, #alternative-editing) { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px 16px; padding: 8px 14px; background: var(--soft); border-bottom: 2px solid var(--btn-on); }
-:is(#alternative-shown, #alternative-editing) > div:first-child { flex: 1 1 0; min-width: 0; }
+:is(#alternative-shown, #alternative-editing) { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 14px; background: var(--soft); border-bottom: 2px solid var(--btn-on); }
+:is(#alternative-shown, #alternative-editing) > div:first-child { flex: 1 1 280px; min-width: 0; }   /* narrower: the buttons go below (#863) */
 :is(#alternative-shown, #alternative-editing) strong { overflow-wrap: anywhere; }
 :is(#alternative-shown, #alternative-editing) p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 :is(#alternative-shown, #alternative-editing) .primary { background: var(--btn-on); color: var(--on-accent); }

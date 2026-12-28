@@ -264,7 +264,7 @@ async function wallsAndLens(browser: Browser, url: string, errors: string[]): Pr
       assert.deepEqual(await page.evaluate(() => { const p = document.querySelector('.render-view')!, r = p.getBoundingClientRect(); return [...p.querySelectorAll('button, input, label')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > r.right + 1).map((e) => e.id); }), []);
       await page.click('#whole');
       s = await now();
-      assert.deepEqual([s.walls!.whole, s.editor, await page.locator('#auto-half-walls').isDisabled()], [false, false, true], 'half walls, in 3D as well');
+      assert.deepEqual([s.walls!.whole, s.editor, await page.locator('#auto-half-walls').isEnabled()], [false, false, true], 'half walls, in 3D as well');
       await page.screenshot({ path: join(shots, `walls-half-${width}.png`) });
       await page.keyboard.press('h');
       assert.equal((await now()).walls!.whole, true, 'H as in 3D');
@@ -295,7 +295,7 @@ async function wallsAndLens(browser: Browser, url: string, errors: string[]): Pr
       // a choice of walls made here holds after Live; without one the 3D view is as it was
       await page.click('#render-button');
       const back = await page.evaluate(() => { const { vp } = (window as any).studio; return { whole: vp.wholeWalls, fov: Math.round(vp.persp.fov), rows: document.querySelectorAll('#show-list [data-show]').length, own: localStorage.getItem('home-studio-walls') }; });
-      assert.deepEqual(back, { whole: true, fov: 40, rows: 14, own: null });
+      assert.deepEqual(back, { whole: true, fov: 40, rows: 15, own: null });
       await page.reload();
       await page.waitForFunction(() => (window as any).studio?.ed.ready);
       assert.equal(await page.evaluate(() => Math.round((window as any).studio.vp.persp.fov)), 40, 'the lens is remembered');

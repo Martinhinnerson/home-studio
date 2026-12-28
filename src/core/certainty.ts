@@ -18,6 +18,7 @@ import type { House } from './spec.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { insideOrNull } from '../geom/room-inside.ts';
 import { angle, at as framed, odd, type Frame } from './rigid.ts';
+import { movedPoint, type SiteMove } from '../geom/turn-outline.ts';
 import { compareRuns, dropRunMarks, hiddenRuns } from './hidden-certainty.ts';
 import { KEY_QUANTITIES, MARK_KEYS, marksOf, markValue, QUANTITIES, markablePlaces, type CertaintyKind, type Mark } from './certainty-format.ts';
 
@@ -219,7 +220,7 @@ const m2 = (v: number) => { const s = String(r3(v)); const d = s.split('.')[1]?.
 
 /** `frame` (never from a file or a user): the element's building was moved or turned as one rigid thing (#601), so what
  *  is confirmed is expected moved along. Such an entry unlocks nothing: any other change is still refused. */
-export interface Unlock { id: string; quantity: string; reconfirm: boolean; frame?: Frame; swapped?: true }
+export interface Unlock { id: string; quantity: string; reconfirm: boolean; frame?: Frame; place?: SiteMove; swapped?: true }
 export interface CertaintyChange { id: string; kind: CertaintyKind | 'hidden'; quantity: string; from: string; to: string }
 export interface CertaintyResult {
   violations: (CertaintyChange & { why: 'changed' | 'unmarked' })[];
@@ -275,6 +276,15 @@ function moveAlong(kind: CertaintyKind, q: string, v: number[], f: Frame): numbe
   return v;
 }
 
+/** The same for what stands on the site and belongs to a building (#857): places turned and shifted, its angle turned. */
+function moveOnSite(kind: CertaintyKind, q: string, v: number[], m: SiteMove): number[] {
+  const pairs = (p: number[]) => { const out = [...p]; for (let i = 0; i + 1 < p.length; i += 2) { const [x, y] = movedPoint(m, [p[i]!, p[i + 1]!]); out[i] = x; out[i + 1] = y; } return out; };
+  if (kind === 'feature' && q === 'position') return pairs(v);
+  if (kind === 'item' && q === 'position') return v.length ? [...pairs(v.slice(0, -1)), v[v.length - 1]!] : v;
+  if (kind === 'item' && q === 'rot') return v.map((a) => (((a + m.deg) % 360) + 360) % 360);
+  return v;
+}
+
 /** Compares the confirmed quantities of two states of a house. Pure: changes nothing. */
 export function certaintyCheck(before: any, after: any, unlocks: Unlock[] = []): CertaintyResult {
   const res: CertaintyResult = { violations: [], unlocked: [], deleted: [] };
@@ -290,10 +300,10 @@ export function certaintyCheck(before: any, after: any, unlocks: Unlock[] = []):
     const now = follow(el, afterEls, byKey, beforeKeys);
     if (!now) { res.deleted.push({ id: el.id, kind: el.kind, confirmed: QUANTITIES[el.kind].filter((q) => el.confirmed.has(q)) }); continue; }
     const vb = measureElement(before, hb, el), va = measureElement(after, ha, now);
-    const moves = unlocks.filter((u) => u.frame && el.refs.includes(u.id));
+    const moves = unlocks.filter((u) => (u.frame || u.place) && el.refs.includes(u.id));
     for (const q of QUANTITIES[el.kind]) {
       if (!el.confirmed.has(q)) continue;
-      const expected = moves.reduce((v, u) => moveAlong(el.kind, q, v, u.frame!), vb[q]);
+      const expected = moves.reduce((v, u) => (u.place ? moveOnSite(el.kind, q, v, u.place) : moveAlong(el.kind, q, v, u.frame!)), vb[q]);
       const change = { id: now.id, kind: el.kind, quantity: q, from: showValue(el.kind, q, vb[q]), to: showValue(el.kind, q, va[q]) };
       const u = unlocked(el, q) ?? unlocked(now, q);
       if (moved(q, el.kind, expected, va[q]) > tol(q)) {

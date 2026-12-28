@@ -142,6 +142,16 @@ const GUIDE_KIND: Record<string, GuideKind | null> = {
   screen: 'screen', speaker: 'speaker', turntable: 'speaker', camera: 'camera', heat: 'heat', heatpump: 'heat', running: 'running', fridge: 'running',
   mower: 'mower', water: 'water', meter: 'meter', charger: 'meter', car: 'meter', lift: null, listening: null, slide: null,
 };
+/** Network equipment (#860): any look may draw it, but it stays what it is to the radio coverage. */
+const KEEPS_KIND = new Set(['access_point', 'router', 'coordinator', 'border_router']);
+
+/** What to suggest looks as. A device written without a kind goes by the furniture it is drawn as. */
+function guideKind(item: any): GuideKind | null | undefined {
+  if (KEEPS_KIND.has(String(item.kind))) return 'meter';
+  if (item.kind === undefined) return deviceLooks().find((l) => l.type === item.type && l.kind)?.kind as GuideKind | undefined ?? 'meter';
+  return GUIDE_KIND[String(item.kind)];
+}
+
 /** The object whose chooser is open in Properties. */
 const openFor = new WeakMap<Editor, string>();
 
@@ -150,7 +160,7 @@ export function lookSection(ed: Editor, s: Selection, item: any, redraw: () => v
   const list = s.path[2] as 'lamps' | 'devices', id = s.uid;
   const pair = id && (s.path[2] === 'furniture' || (list === 'lamps' && item.mesh === false)) ? lampPairs(ed.raw).get(id) : undefined;     // a lamp drawn as a model
   if (!id || (!pair && ((list !== 'lamps' && list !== 'devices') || (list === 'lamps' && item.mesh === false)))) return null;
-  const lamp = !!pair || list === 'lamps', kind = lamp ? 'lamp' : GUIDE_KIND[String(item.kind)];
+  const lamp = !!pair || list === 'lamps', kind = lamp ? 'lamp' : guideKind(item);
   if (!kind) return null;
   const current = pair ? modelLook(ed.raw, pair.item) : currentLook(ed.raw, list, item);
   if (pair) item = pair.lamp;
@@ -173,7 +183,8 @@ export function lookSection(ed: Editor, s: Selection, item: any, redraw: () => v
       family: lamp ? 'lamp' : 'device', suggested, current, label: t('Look'),
       close,
       pick: (chosen) => {
-        const { before, look } = lookInHouse(ed.raw, chosen);
+        const placed = lookInHouse(ed.raw, chosen), before = placed.before;
+        const look = KEEPS_KIND.has(String(item.kind)) ? { ...placed.look, kind: undefined } : placed.look;
         const floor = ed.raw.floors?.[s.path[1] as number];
         const change = lamp ? changeLampLook(ed.raw, floor, id, look) : { commands: [changeLookCommand(ed.raw, floor, id, 'devices', item, look)], at: 0 };
         openFor.delete(ed);

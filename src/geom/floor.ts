@@ -34,6 +34,7 @@ import { slopedRailing, splitAt } from './site-features.ts';
 import { minusWells, onRoomFloor, railLine } from './stairwell.ts';
 import { baseSlabRects } from './base-slab.ts';
 import { butted } from './butt.ts';
+import { outerLeft, outerSide } from './outer-side.ts';
 import { ARC_TOL, arcFrame, arcPoint, arcPolyline, arcStations, wallEnds } from './arc.ts';
 import { bendMesh } from './arc-mesh.ts';
 import { buildupRegions, layerExtras, layerMesh } from './buildup.ts';
@@ -609,14 +610,8 @@ class FloorBuilder {
     };
     local.finish = lr(w.finish as Record<string, string> | undefined);
     local.bands = lr(w.bands as Record<string, FinishBand[]> | undefined);
-    if (w.outer && this.boxOut) {                    // which side is out: away from the house's middle (the façade, a style's outside casing)
-      const bx = this.boxOut;
-      const cx = (bx[0] + bx[2]) / 2, cy = (bx[1] + bx[3]) / 2;
-      const r = rad(ang);
-      // a curved wall: from its arc's middle, whose tangent runs along the chord
-      const [mx, my] = arc ? arcPoint(arc, L / 2) : [ox + (Math.cos(r) * L) / 2, oy + (Math.sin(r) * L) / 2];
-      const left = (cx - mx) * -Math.sin(r) + (cy - my) * Math.cos(r);
-      local.out = arc && w.out ? (arcSideOut(arc, w.out) ? 'n' : 's') : left > 0 ? 's' : 'n';
+    if (w.outer) {                                   // which side is out (the façade, a style's outside casing): left is its own north
+      local.out = (arc && w.out ? arcSideOut(arc, w.out) : outerLeft(this.s, w) > 0) ? 'n' : 's';
     }
     const saved = { W: this.W, WO: this.WO, F: this.F, G: this.G, FU: this.FU, GU: this.GU, walls: this.bim.walls, ceil: this.ceil };
     const tag = ' ' + w.src.split('.').pop();
@@ -703,12 +698,7 @@ class FloorBuilder {
     }
   }
 
-  outSide(w: W): Side {
-    const [x0, y0, x1, y1] = w.rect;
-    const bx = this.boxOut ?? [x0, y0, x1, y1];
-    const cx = (bx[0] + bx[2]) / 2, cy = (bx[1] + bx[3]) / 2;
-    return w.out ?? (w.horiz ? ((y0 + y1) / 2 > cy ? 'n' : 's') : ((x0 + x1) / 2 > cx ? 'e' : 'w'));
-  }
+  outSide(w: W): Side { return outerSide(this.s, w); }
 
   doneUpper(ub: Part, facade: boolean): void {
     if (!ub.size) return;
@@ -726,9 +716,7 @@ class FloorBuilder {
     const mf = w.facade ? this.M.get(w.facade) : this.M.get(typeof material === 'string' ? material : 'brick');
     const [x0, y0, x1, y1] = w.rect;
     const horiz = w.horiz;
-    const bx = this.boxOut!;
-    const cx = (bx[0] + bx[2]) / 2, cy = (bx[1] + bx[3]) / 2;
-    const side: Side = w.out ?? (horiz ? ((y0 + y1) / 2 > cy ? 'n' : 's') : ((x0 + x1) / 2 > cx ? 'e' : 'w'));
+    const side: Side = this.outSide(w);
     const [lo, hi] = horiz ? [x0, x1] : [y0, y1];
     const [v0, v1] = ({ n: [y1, y1 + t], s: [y0 - t, y0], w: [x0 - t, x0], e: [x1, x1 + t] } as Record<Side, [number, number]>)[side];
     // the garden, relative to this floor: on sloped ground the lowest ground along the wall's outer face (#152;

@@ -1,6 +1,7 @@
 // Buildings and the ground (#158, docs/terrain-plan.md): where a building's base floor stands against sloped ground.
 // Read-only over the solved terrain (src/geom/terrain.ts). Heights are absolute (world z), like floor.z.
 import type { Floor, House, Rect, Side } from '../core/spec.ts';
+import { outerSide } from './outer-side.ts';
 import { toSite, type SiteFrame } from '../core/frame.ts';
 import { groundAt, solveTerrain } from './terrain.ts';
 
@@ -61,20 +62,21 @@ export function highestGround(site: SiteLike, rect: Rect, frame?: SiteFrame): nu
   return best;
 }
 
+export interface SoilCover { floor: string; wall: string; side: Side; kind: 'door' | 'window'; at: number; over: number }
+
 /** Warnings for openings the soil covers: the ground just outside an outer wall, at the middle of a door or
  *  window, is higher than its threshold or sill. Only sites with terrain (flat ground is the author's choice). */
-export function soilWarnings(house: House): string[] {
+export function soilCovers(house: House): SoilCover[] {
   const grid = solveTerrain(house.site);
   if (!grid) return [];
-  const out: string[] = [];
+  const out: SoilCover[] = [];
   for (const f of house.floors) {
     const box = floorBox(f);
     if (!box) continue;
-    const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
     for (const w of f.walls) {
       if (!w.outer || w.origin || w.angle || !w.ops.length) continue;
       const [x0, y0, x1, y1] = w.rect;
-      const side: Side = w.out ?? (w.horiz ? ((y0 + y1) / 2 > cy ? 'n' : 's') : ((x0 + x1) / 2 > cx ? 'e' : 'w'));
+      const side: Side = outerSide(f, w);
       for (const o of w.ops) {
         if (o.kind === 'open') continue;
         const m = (o.a + o.b) / 2, d = 0.15;
@@ -82,10 +84,16 @@ export function soilWarnings(house: House): string[] {
         const bottom = f.z + (o.sill ?? (o.kind === 'door' ? 0 : f.sill));
         const soil = groundAt(grid, ...toSite(f.frame, [x, y]));
         if (soil > bottom + 0.02) {
-          out.push(`soil covers the ${o.kind === 'door' ? 'door' : 'window'} on ${w.src} at ${Math.round(m * 100) / 100} m: the ground outside is ${Math.round((soil - bottom) * 100) / 100} m above its ${o.kind === 'door' ? 'threshold' : 'sill'}`);
+          out.push({ floor: f.id, wall: w.src, side, kind: o.kind === 'door' ? 'door' : 'window', at: m, over: soil - bottom });
         }
       }
     }
   }
   return out;
+}
+
+/** The same as lines for the command line and the checks; the editor words its own (app/soil-words.ts). */
+export function soilWarnings(house: House): string[] {
+  const cm = (v: number) => Math.round(v * 100) / 100;
+  return soilCovers(house).map((c) => `soil covers the ${c.kind} on ${c.wall} at ${cm(c.at)} m: the ground outside is ${cm(c.over)} m above its ${c.kind === 'door' ? 'threshold' : 'sill'}`);
 }

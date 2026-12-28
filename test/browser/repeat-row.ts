@@ -128,6 +128,7 @@ try {
   });
   const previews = (p: typeof page) => p.evaluate(() => (window as any).studio.tools.select.ov.names().filter((n: string) => n.startsWith('repeat-row-')).length);
   const pick = async (p: typeof page, x: number, y: number) => {
+    await p.waitForFunction(() => (window as any).studio.ed.ready);      // right after Undo the plan is still the one before
     const at = await screen(p, x, y);
     await p.mouse.click(at.x, at.y);
     await p.waitForFunction(() => !!(window as any).studio.ed.selection);

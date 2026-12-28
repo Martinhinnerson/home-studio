@@ -3,6 +3,7 @@
 // HTML and take their own presses, so no tool has to know them; the railing follows while one is dragged, the release
 // is one step of undo and Escape drops the drag. The numbers are in Properties (deck-railing.ts).
 
+import { dragEscape } from './drag-escape.ts';
 import { showLength } from '../core/display-units.ts';
 import type { House, SiteFeature } from '../core/spec.ts';
 import { deckTop, railEdges, type RailEdge } from '../geom/site-features.ts';
@@ -79,6 +80,8 @@ export class RailingGapHandles {
       e.stopPropagation();
       this.held = { all, o, part: part as Part, now: null, id: e.pointerId, el };
       el.setPointerCapture(e.pointerId);
+      const off = dragEscape(() => { if (this.held?.el !== el) return false; this.drop(); off(); return true; });
+      el.addEventListener('lostpointercapture', off, { once: true });
     });
     el.addEventListener('pointermove', (e) => { if (this.held?.id === e.pointerId) this.drag(e); });
     el.addEventListener('pointerup', (e) => { if (this.held?.id === e.pointerId) this.drop(true); });

@@ -268,6 +268,7 @@ export interface Floor {
   building?: string | null; // a detached building (a garage): its floors stack only among themselves, apart from the house (#122)
   balconies?: Balcony[];   // slabs with a railing against an outer wall (#123)
   blocks?: Block[];        // solid masses that are not rooms: a chimney core, a built-in closet (#87)
+  chimneys?: import('./chimneys.ts').Chimney[];   // the chimneys that start on this floor (#859); on every floor they pass they are in `blocks` too
   buildup?: BuildupLayer[];         // the layers the floor is built of, top-down (#37)
   buildup_zones?: BuildupZone[];    // parts with a build-up of their own (#37)
   thermal?: Thermal;       // its floor slab's u or construction (#591; layers: its buildup), when given
@@ -328,6 +329,7 @@ export interface Block {
   material: string;        // its faces (wall)
   name?: string | null;
   cuts?: import('../geom/block-solid.ts').CutVolume[];   // what its recesses and holes take away (#223); only when any
+  chimney?: true;          // this floor's part of a chimney through the floors (#859, derived); its src is the chimney's
   src: string;
 }
 
@@ -402,6 +404,7 @@ export interface Roof {
   gable_facade?: boolean;  // false: its gable walls are part of the roof, not the façade (the card hides them in floor views)
   against?: Side[];        // sides that butt against a wall: no overhang, gutter, fascia or gable there
   joins?: string | null;   // the name of a higher roof it runs into: cut where the two meet
+  continues?: string | null;   // a shed roof: the name of the roof it leans on; its pitch and eave are worked out from that one (lean-to.ts, #858)
   dormers?: Dormer[];
   windows?: RoofWindow[];  // roof windows in the slopes
   posts?: Posts | null;    // a canopy on posts (a porch roof, a carport): the posts under its free corners (#122)
@@ -463,6 +466,7 @@ export interface PathProfile {
 
 export interface SiteFeature {
   uid: string;             // its `id`, else site:<type>:<slug of name>
+  building?: string;       // what it belongs to (#857): a detached building's name, or `house`
   src: string;             // "site.features[3]"
   type: LineFeatureType | AreaFeatureType;
   shape: 'line' | 'area';
@@ -485,6 +489,7 @@ export interface SiteFeature {
   zs?: number[];           // railing on a stair: the tread's top under each point, above its floor (derived, not in the file)
   pattern?: 'herringbone' | 'stretcher' | 'slabs' | 'gravel';   // paving
   fill?: 'soil' | 'mulch';                                  // bed
+  colors?: string[]; density?: number;   // bed: flowers and low shrubs on it (#861; geom/bed-plants.ts)
   depth?: number;          // water: how deep the pond is; pool: how deep its floor lies below the rim
   rim?: string | null;     // water, pool: the stones (coping) round it (null: none); wall: its coping
   sides?: string | null;   // deck, terrace: the material of its sides

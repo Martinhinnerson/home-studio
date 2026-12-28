@@ -5,6 +5,7 @@
 // and the editor's tools, as any floor does. building.set renames it or moves a floor in or out of it;
 // building.delete removes its floors and the roofs on them.
 import { renameInLimits } from './limit.ts';
+import { HOUSE, releaseBelongs, renameBelongs } from '../belongs.ts';
 import { rawRoofs, roofLevelIndex, roofsPath } from '../roof-level.ts';
 import type { HouseDocument } from '../document.ts';
 import { normalize, slug } from '../normalize.ts';
@@ -35,7 +36,7 @@ export const BUILDING_COMMANDS = [
     summary: 'rename a detached building (name), or with floor: put that floor into the building (building: null takes it out, back into the house)',
     example: '{"op":"building.set","building":"Garage","name":"Carport"}' },
   { op: 'building.delete', fields: ['building', 'drop_refs'],
-    summary: 'delete a detached building: its floors and the roofs on them (drop_refs to lose its HA entities)',
+    summary: 'delete a detached building: its floors and the roofs on them (drop_refs to lose its HA entities). Garden things that belong to it stay, without the reference (`kept`)',
     example: '{"op":"building.delete","building":"Garage"}' },
   { op: 'building.settle', fields: ['building', 'clearance'],
     summary: 'move a building\'s floors, all by the same amount, so its base floor sits at the highest ground under its footprint plus clearance (0.05 m). building: the detached building\'s name, or "house" (or leave it out) for the house\'s own floors',
@@ -124,6 +125,7 @@ export function setBuilding(doc: HouseDocument, c: BuildingCommand) {
       const left = raw.floors[fi].building;
       if (hasPlace(raw, left)) fail(`${raw.floors[fi].building} is written in its own metres (buildings:), so its floors cannot join the house`, 'floor');
       doc.remove(['floors', fi, 'building']);
+      if (!floorsOf(doc.raw()).some((f) => f?.building === left)) renameBelongs(doc, left, HOUSE);
       const lost = dropEmptyEntry(doc, left);
       check(doc, 'floor');
       return { change: { id: String(c.floor), building: null, ...(lost ? { foundation_removed: left } : {}) } };
@@ -131,6 +133,7 @@ export function setBuilding(doc: HouseDocument, c: BuildingCommand) {
     const b = name(c.building), was = raw.floors[fi].building;
     if (was !== b && (hasPlace(raw, b) || hasPlace(raw, was))) fail(`${hasPlace(raw, b) ? b : was} is written in its own metres (buildings:), so a floor cannot move in or out of it: its numbers would mean another place`, 'floor');
     doc.set(['floors', fi, 'building'], b);
+    if (was !== undefined && !floorsOf(doc.raw()).some((f) => f?.building === was)) renameBelongs(doc, was, b);
     const lost = was !== undefined && was !== b && dropEmptyEntry(doc, was);
     check(doc, 'floor');
     return { change: { id: String(c.floor), building: b, ...(lost ? { foundation_removed: was } : {}) } };
@@ -145,6 +148,7 @@ export function setBuilding(doc: HouseDocument, c: BuildingCommand) {
   }
   if (buildingEntry(raw, b) >= 0) doc.set(['buildings', buildingEntry(raw, b), 'name'], to);
   const limits = renameInLimits(doc, b, to);                  // the owner's limits follow (#687)
+  renameBelongs(doc, b, to);                                  // and what belongs to it (#857)
   check(doc);
   return { change: { building: to, from: b, floors: list.map((fi) => String(raw.floors[fi].id)), ...(limits.length ? { limits } : {}) } };
 }
@@ -163,6 +167,8 @@ export function deleteBuilding(doc: HouseDocument, c: BuildingCommand) {
   const ids = list.map((fi) => String(raw.floors[fi].id));
   if (c.drop_refs !== true && list.some((fi) => refs(raw.floors[fi]))) fail(`building ${b} has Home Assistant entities: give drop_refs: true to lose them`, 'drop_refs');
   if (list.length === floorsOf(raw).length) fail('the house needs at least one floor of its own', 'building');
+  let before: ReturnType<typeof normalize> | null = null;     // for what was held at its floors' levels (#857)
+  try { before = normalize(raw); } catch { before = null; }
   // the roofs on its floors go with it (from the back, so the indexes stay right)
   const roofs: any[] = rawRoofs(raw), base = roofsPath(raw);
   const gone = roofs.flatMap((r, i) => (isObj(r) && ids.includes(String(r.floor)) ? [i] : []));
@@ -171,8 +177,9 @@ export function deleteBuilding(doc: HouseDocument, c: BuildingCommand) {
   for (const fi of [...list].reverse()) doc.remove(['floors', fi]);
   const e = buildingEntry(raw, b);                           // its place on the site (#603)
   if (e >= 0) doc.remove(raw.buildings.length > 1 ? ['buildings', e] : ['buildings']);
+  const released = releaseBelongs(doc, before);              // its garden things stay, without the reference (#857)
   check(doc);
-  return { change: { building: b, floors: ids, roofs: gone.length } };
+  return { change: { building: b, floors: ids, roofs: gone.length, ...(released.length ? { kept: released } : {}) } };
 }
 
 /** The floors of a building (null: the house's own) with the base floor and its footprint, from the normalized house. */

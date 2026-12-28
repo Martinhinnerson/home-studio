@@ -182,7 +182,7 @@ export class StairTool extends Tool {
   cancel(): void {
     this.openings.cancel();
     this.voids.cancel();
-    if (this.grab) { this.grab = null; this.showHandles(); }
+    if (this.grab) { this.grab = null; this.reset(); this.showHandles(); }       // the dragged preview goes too
   }
   private reset(): void {
     this.foot = null;

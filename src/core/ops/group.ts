@@ -32,7 +32,7 @@ export interface GroupTarget {
 }
 export interface Skipped { ref: string; why: string }
 
-const FLOOR_LISTS = ['walls', 'rooms', 'stairs', 'voids', 'blocks', 'balconies', 'furniture', 'devices', 'lamps', 'motion', 'leaks', 'power'];
+const FLOOR_LISTS = ['walls', 'rooms', 'stairs', 'voids', 'blocks', 'chimneys', 'balconies', 'furniture', 'devices', 'lamps', 'motion', 'leaks', 'power'];
 const SITE_LISTS = ['outdoor', 'features', 'ramps'];
 const ITEMS = ['furniture', 'devices', 'lamps', 'outdoor'];
 const SENSORS = ['motion', 'leaks', 'power'];

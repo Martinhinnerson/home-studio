@@ -170,6 +170,11 @@ export function shiftFloor(fl: Record<string, any>, f: Frame, dz: number): strin
     if (s.up !== undefined || up !== 'n') s.up = up;
   }
   for (const b of list(fl.blocks)) block(b, f);
+  for (const c of list(fl.chimneys)) if (isObj(c)) {
+    places(c, f);
+    if (odd(f) && isPt(c.size)) c.size = [c.size[1], c.size[0]];
+    for (const o of list(c.openings)) if (isObj(o)) o.side = side(f, o.side);
+  }
   for (const b of list(fl.balconies)) if (isObj(b)) { places(b, f); b.against = side(f, b.against); }
   for (const k of ['furniture', 'devices'] as const) list(fl[k]).forEach((e, i) => { if (!item(e, f)) stayed.push(`${k}[${i}]`); });
   for (const e of list(fl.lamps)) lamp(e, f);

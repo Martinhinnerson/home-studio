@@ -40,7 +40,7 @@ try {
   assert.deepEqual(await lowered(), [], 'cut walls: no cutaway');
   await shot('cutaway-cut.png');
 
-  assert(await page.isDisabled('#auto-half-walls'), 'all walls are already cut');
+  assert(await page.isEnabled('#auto-half-walls'), 'it does nothing with cut walls and says so, but can be switched (#864)');
   await pressInShow(page, '#whole');
   assert(await page.isEnabled('#auto-half-walls'));
   await orbit(0); await settle();

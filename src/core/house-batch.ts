@@ -9,7 +9,7 @@
 // doors on it), so places of walls and floors weigh more than what stands on them. The sum only falls, so it ends.
 import { parse } from 'yaml';
 import { COMMANDS } from '../app/commands.ts';
-import { elements, pairList, type Element } from './alternatives.ts';
+import { elements, pairList, wallOfKey, type Element } from './alternatives.ts';
 import { certaintyCheck, findMarked, type CertaintyResult } from './certainty.ts';
 import { marksOf, parseProvenance, QUANTITIES, type CertaintyKind } from './certainty-format.ts';
 import { applyWithConstraints, stageWithConstraints } from './constraints-stage.ts';
@@ -49,9 +49,9 @@ const same = (a: unknown, b: unknown) => a === b || canon(a) === canon(b);
 // ---- one way of writing for both ----------------------------------------------------------------------------------
 
 const TOP_LISTS = ['views', 'sheets', 'sections', 'circuits', 'constraints', 'paths', 'collections', 'ha_sensors', 'buildings', 'material_favourites', 'materials', 'components', 'opening_styles', 'models', 'house_parts'];
-const FLOOR_LISTS = ['walls', 'rooms', 'furniture', 'devices', 'lamps', 'motion', 'leaks', 'power', 'stairs', 'balconies', 'blocks', 'voids', 'hidden'];
+const FLOOR_LISTS = ['walls', 'rooms', 'furniture', 'devices', 'lamps', 'motion', 'leaks', 'power', 'stairs', 'balconies', 'blocks', 'chimneys', 'voids', 'hidden'];
 const SITE_LISTS = ['features', 'outdoor', 'ramps', 'plantings', 'limits'];
-const IN_LISTS: Record<string, string[]> = { walls: ['openings', 'electrical'], features: ['gates'], blocks: ['cuts'], roofs: ['dormers', 'windows'] };
+const IN_LISTS: Record<string, string[]> = { walls: ['openings', 'electrical'], features: ['gates'], blocks: ['cuts'], chimneys: ['openings'], roofs: ['dormers', 'windows'] };
 
 /** The house as data, in one way of writing: a wall [x0, y0, x1, y1] as from and to, an empty list of things as none, marks
  *  in one order. Nothing else is evened out. */
@@ -78,6 +78,8 @@ export function asData(raw: any): any {
 
 interface Gap extends Omit<Uncovered, 'why' | 'thing'> { cost: number; /** the thing it is of */ el: string }
 type Gaps = Map<string, Gap>;
+/** Ends the key of a list's order: nothing a thing or a floor can be called. */
+const ORDER = '\u0000order';
 
 /** What a thing weighs that is there on one side only: the sum of its parts and a little for itself, so that bringing one
  *  part of it is always a step nearer. */
@@ -100,11 +102,11 @@ function deep(a: unknown, b: unknown, key: string, el: string, out: Gaps): void 
     const pairs = pairList(a, b), used = new Set(pairs.map((p) => p?.at));
     b.forEach((x, j) => deep(pairs[j] ? a[pairs[j]!.at] : undefined, x, `${key}[${pairs[j] ? pairs[j]!.at : `+${j}`}]`, el, out));
     a.forEach((x, i) => { if (!used.has(i)) deep(x, undefined, `${key}[${i}]`, el, out); });
-    if (outOfOrder(pairs.flatMap((p) => (p ? [p.at] : [])))) out.set(`${key} order`, { key, el, what: 'order', cost: 0.5 });
+    if (outOfOrder(pairs.flatMap((p) => (p ? [p.at] : [])))) out.set(`${key}${ORDER}`, { key, el, what: 'order', cost: 0.5 });
     return;
   }
   const field = key.slice(key.lastIndexOf('.') + 1), kind = el.split('/')[1];
-  put(key, 'different', kind === 'walls' && (field === 'from' || field === 'to') && !el.includes('/o/') ? 60 : kind === 'floor' && (field === 'z' || field === 'height') ? 400 : 1);
+  put(key, 'different', kind === 'walls' && (field === 'from' || field === 'to') && !wallOfKey(el) ? 60 : kind === 'floor' && (field === 'z' || field === 'height') ? 400 : 1);
 }
 const outOfOrder = (at: number[]) => at.some((x, i) => i > 0 && x < at[i - 1]!);
 
@@ -126,7 +128,7 @@ function look(work: any, goal: any): View {
   }
   for (const [key, x] of here) if (!there.has(key)) { if (key.startsWith('top/')) deep(x.value, undefined, key, key, gaps); else gaps.set(key, { key, el: key, what: 'extra', cost: weight(x.value) + lone(key.slice(0, key.lastIndexOf('/'))), here: x.value }); }
   // `there` goes by names, not by place: each list is read in its own order
-  for (const [k, at] of order) if (outOfOrder(at.sort((x, y) => x[0] - y[0]).map((x) => x[1]))) gaps.set(`${k} order`, { key: k, el: `${k} order`, what: 'order', cost: k === 'floors' ? 30 : 0.5 });
+  for (const [k, at] of order) if (outOfOrder(at.sort((x, y) => x[0] - y[0]).map((x) => x[1]))) gaps.set(k + ORDER, { key: k, el: k + ORDER, what: 'order', cost: k === 'floors' ? 30 : 0.5 });
   let cost = 0;
   for (const g of gaps.values()) cost += g.cost;
   return { gaps, cost, here, there };
@@ -190,6 +192,7 @@ const KINDS: Record<string, Kind> = {
   stairs: { add: 'stair.add', set: 'stair.set', del: 'stair.delete', target: 'stair', place: true },
   balconies: { add: 'balcony.add', set: 'balcony.set', del: 'balcony.delete', target: 'balcony', place: true },
   blocks: { add: 'block.add', set: 'block.set', del: 'block.delete', target: 'block', place: true },
+  chimneys: { add: 'chimney.add', set: 'chimney.set', del: 'chimney.delete', target: 'chimney', place: true },
   voids: { add: 'void.add', set: 'void.set', del: 'void.delete', target: 'void', place: true, how: { names: { id: 'id' } } },
   hidden: { add: 'hidden.add', set: 'hidden.set', del: 'hidden.delete', target: 'id', how: { merge: ['in_wall'], names: { confirmed: 'confirmed', guessed: 'guessed' } } },
   roofs: { add: 'roof.add', set: 'roof.set', del: 'roof.delete', target: 'roof', how: { merge: ['chimney'] } },
@@ -208,8 +211,8 @@ const placeOf = (raw: any, path: Path): string => (path[0] === 'floors' ? [Strin
 /** Groups of operations, any of which may bring `key` nearer to what it is in the other house. The caller tries them. */
 function candidates(key: string, raw: any, goal: any, v: View): Op[][] {
   const w = v.here.get(key), g = v.there.get(key), a = isObj(w?.value) ? w!.value : {}, b = isObj(g?.value) ? g!.value : {};
-  if (key === 'floors order') return floorOrder(raw, goal);
-  if (key.endsWith(' order')) return [];
+  if (key === 'floors' + ORDER) return floorOrder(raw, goal);
+  if (key.endsWith(ORDER)) return [];
   if (key.startsWith('top/')) return topOps(key.slice(4), w?.value, g?.value, v);
   if (key.startsWith('@buildings/')) return w && g ? [...single(setting('foundation.set', { building: a.name }, a.foundation ?? {}, b.foundation ?? {})), [{ op: 'building.place', building: a.name, at: b.at, rot: b.rot ?? 0 }], [{ op: 'building.set', building: a.name, name: b.name }]] : [];
   if (key.endsWith('/floor') && key.split('/').length === 2) return floorOps(raw, goal, w, g);
@@ -318,12 +321,15 @@ function parts(list: string, ref: string, a: Obj, b: Obj): Op[][] {
     return Object.keys(o).length > 2 ? [[o]] : [];
   }
   if (list === 'roofs') return [
+    // a lean-to let go keeps its slope, unless told what it has there (#858)
+    ...(a.continues && !b.continues ? [[{ op: 'roof.set', roof: ref, continues: null, pitch: b.pitch ?? null, eave: b.eave ?? null, low: b.low ?? null }]] : []),
     ...inside(a.dormers, b.dormers, { del: (i) => ({ op: 'dormer.delete', dormer: `${ref}.dormers[${i}]` }), set: (i, x, y) => setting('dormer.set', { dormer: `${ref}.dormers[${i}]` }, x, y), add: (y) => adding('dormer.add', { roof: ref }, y) }),
     ...inside(a.windows, b.windows, { del: (i) => ({ op: 'roof_window.remove', window: `${ref}.windows[${i}]` }), set: (i, x, y) => setting('roof_window.set', { window: `${ref}.windows[${i}]` }, x, y), add: (y) => adding('roof_window.add', { roof: ref }, y) }),
     ...single(setting('canopy.set', { roof: ref }, a, b)),
   ];
   if (list === 'features') return inside(a.gates, b.gates, { del: (i) => ({ op: 'gate.delete', gate: `${ref}.gates[${i}]` }), set: (i, x, y) => setting('gate.set', { gate: `${ref}.gates[${i}]` }, x, y), add: (y) => adding('gate.add', { feature: ref }, y) });
   if (list === 'blocks') return inside(a.cuts, b.cuts, { del: (i) => ({ op: 'block.cut.delete', block: ref, cut: i }), set: (i, x, y) => setting('block.cut.set', { block: ref, cut: i }, x, y), add: (y) => adding('block.cut.add', { block: ref }, y) });
+  if (list === 'chimneys') return inside(a.openings, b.openings, { del: (i) => ({ op: 'chimney.opening.delete', chimney: ref, opening: i }), set: (i, x, y) => setting('chimney.opening.set', { chimney: ref, opening: i }, x, y), add: (y) => adding('chimney.opening.add', { chimney: ref }, y) });
   if (list === 'plantings') {
     const was: Obj = a.overrides ?? {}, now: Obj = b.overrides ?? {};
     return [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((k) => !same(was[k], now[k])).map((k) => [
@@ -482,7 +488,7 @@ function siteOps(a: Obj, b: Obj): Op[][] {
 // ---- the search ---------------------------------------------------------------------------------------------------
 
 const LATE = ['views', 'sections', 'sheets', 'circuits', 'constraints'];
-const LISTS_IN_ORDER = ['walls', 'openings', 'rooms', 'roofs', 'stairs', 'voids', 'blocks', 'balconies', 'hidden', 'features', 'ramps', 'plantings', 'furniture', 'devices', 'lamps', 'outdoor'];
+const LISTS_IN_ORDER = ['walls', 'openings', 'rooms', 'roofs', 'stairs', 'voids', 'blocks', 'chimneys', 'balconies', 'hidden', 'features', 'ramps', 'plantings', 'furniture', 'devices', 'lamps', 'outdoor'];
 /** Within one list: what goes, from the end, so that the places before it stay; what changes; what is new, in the order it has there. */
 const turn = (el: string, v: View): number => {
   const w = v.here.get(el), g = v.there.get(el), nth = (e: Element) => Number(e.path[e.path.length - 1]) || 0;
@@ -494,10 +500,10 @@ const movedWhole = (a: any, b: any): boolean => [a?.from, a?.to, b?.from, b?.to]
 function rank(g: Gap, v: View): number {
   const el = g.el, step = g.what === 'extra' && g.key === el ? 0 : g.what === 'missing' && g.key === el ? 0.6 : 0.3;
   if (el.startsWith('top/')) return LATE.includes(el.slice(4)) ? 90 : el === 'top/site' ? 12 : 1;
-  if (el.startsWith('floors')) return 11;
+  if (el === 'floors' + ORDER) return 11;
   if (el.startsWith('@buildings')) return 13;
   if (el.endsWith('/floor') && el.split('/').length === 2) return 10 + step;
-  const list = el.includes('/o/') ? 'openings' : el.split('/')[1]!.replace(/ order$/, ''), i = LISTS_IN_ORDER.indexOf(list);
+  const list = wallOfKey(el) ? 'openings' : el.split('/')[1]!.replace(ORDER, ''), i = LISTS_IN_ORDER.indexOf(list);
   // a wall that moved as a whole goes first: its neighbours and its rooms follow it, as they did there
   return 20 + (i < 0 ? LISTS_IN_ORDER.length : i) + (list === 'walls' && movedWhole(v.here.get(el)?.value, v.there.get(el)?.value) ? 0.2 : step);
 }
@@ -538,7 +544,7 @@ export function houseToBatch(text: string, other: string, giveUp: () => boolean 
   /** Tries what there is for one thing; the operation that leaves least is kept. */
   const attempt = (el: string): boolean => {
     let best: { doc: HouseDocument; view: View; ops: Op[] } | undefined, refused: string | undefined, ran = false;
-    const place = el.split('/')[1] === 'walls' && !el.includes('/o/') || el.endsWith('/floor') || el === 'floors order';
+    const place = el.split('/')[1] === 'walls' && !wallOfKey(el) || el.endsWith('/floor') || el === 'floors' + ORDER;
     const seen = new Set<string>();
     for (const ops of candidates(el, work.raw(), goal, now)) {
       const k = JSON.stringify(ops);
@@ -628,8 +634,8 @@ export function houseToBatch(text: string, other: string, giveUp: () => boolean 
 }
 /** What lies inside something that is missing as a whole is not said again. */
 function outermost(gaps: Gap[]): Gap[] {
-  const gone = gaps.filter((g) => g.what === 'missing' || g.what === 'extra').map((g) => g.key);
-  return gaps.filter((g) => !gone.some((k) => k !== g.key && (g.key.startsWith(`${k}.`) || g.key.startsWith(`${k}[`))));
+  const gone = gaps.filter((g) => g.what === 'missing' || g.what === 'extra');
+  return gaps.filter((g) => !gone.some(({ el, key: k }) => el === g.el && k !== g.key && (g.key.startsWith(`${k}.`) || g.key.startsWith(`${k}[`))));
 }
 /** A thing that got its id in the batch: the check names it as it was or as it is. */
 const sameLock = (before: any, after: any, n: string, l: Locked) => n.endsWith(`:${l.quantity}`) && [before, after].some((r) => { const el = findMarked(r, n.slice(0, n.lastIndexOf(':'))); return !!el && el.refs.includes(l.id); });

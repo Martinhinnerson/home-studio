@@ -1,4 +1,5 @@
 // Task #158: buildings and the ground: building.add on a slope, building.settle, building.pad and the soil-over-opening warnings.
+import { soilLines } from '../src/app/soil-words.ts';
 import { expect, test, describe } from 'bun:test';
 import { stageCommands } from '../src/app/commands.ts';
 import { HouseDocument } from '../src/core/document.ts';
@@ -100,5 +101,16 @@ describe('soil over an opening', () => {
   test('quiet when the ground is below it, and on flat sites', () => {
     expect(warnings(withDoor(`site: {grade: 0, plot: [-20, -15, 20, 15], terrain: {corners: [-0.5, -0.5, -0.5, -0.5]}}`))).toEqual([]);
     expect(warnings(withDoor(`site: {grade: 1, plot: [-20, -15, 20, 15]}`))).toEqual([]);
+  });
+});
+
+describe('soil over an opening, in the panel', () => {
+  test('one plain line per floor, wall and kind, with no wall ids', () => {
+    const c = (over: number, kind: 'door' | 'window' = 'window') => ({ floor: 'ground', wall: 'ground.walls[0]', side: 's' as const, kind, at: 1, over });
+    const lines = soilLines([c(0.2), c(0.42), c(0.1, 'door')], () => 'Ground');
+    expect(lines).toEqual([
+      'Ground, south wall: the ground outside covers the bottom of 2 windows, by up to 0.42 m.',
+      'Ground, south wall: the ground outside is 0.10 m above the threshold of a door.',
+    ]);
   });
 });

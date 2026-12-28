@@ -136,7 +136,8 @@ export function applyVisibility(model: THREE.Object3D, view: ShownView): void {
         else if (x.role === 'ground_item' || x.role === 'ground') o.visible = closed || !isolated;   // the surroundings: the garden, the site, the terrain
         else if (x.role === 'floor_layer') o.visible = false;   // a floor's build-up layers (#37): only the card lifts them apart
       }
-      if (x.stretch) o.scale.z = closed || whole ? Number(x.stretch) : 1;
+      // `full`: this view draws the door at full height; a lowered wall may hold it short meanwhile (cutaway.ts)
+      if (x.stretch) { x.full = closed || whole; o.scale.z = x.full ? Number(x.stretch) : 1; }
       for (const c of o.children) walk(c, ext);
     };
     for (const c of root.children) walk(c, false);

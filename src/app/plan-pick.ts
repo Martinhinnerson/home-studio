@@ -134,6 +134,7 @@ export function planPicks(scene: PlanScene, p: P, opts: PlanPickOptions): PlanHi
     const pts = r.points as P[], n = r.closed ? pts.length : pts.length - 1;
     for (let k = 0; k < n; k++) add({ layer: 'stairs', uid: r.uid, d: Math.max(0, segDist(p, pts[k]!, pts[(k + 1) % pts.length]!) - 0.05) });
   }
+  if (f && !only && !hidden.has('walls')) for (const b of f.blocks ?? []) if (b.chimney) add({ layer: 'stairs', src: b.src, d: polyDist(p, b.points as P[]) });   // a chimney through the floors (#859)
   if (f && on('stairs')) for (const s of f.stairs) add({ layer: 'stairs', src: s.src, d: rectDist(p, s.rect) });
   // a floor opening is background like the room it is cut in (#486): a near miss of a wall or a thing wins
   if (f && on('stairs')) for (const v of f.voids ?? []) add({ layer: 'stairs', src: v.src, d: Math.min(...v.rects.map(q => rectDist(p, q))), back: true });

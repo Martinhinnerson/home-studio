@@ -46,6 +46,10 @@ const PLAIN: [RegExp, string, boolean?][] = [
   [/The block would be thinner than 1 cm/, msg('The block would be thinner than 1 cm'), true],
   [/The outline would cross itself/, msg('The outline would cross itself'), true],
   [/The side next to it runs the same way/, msg('The side next to it runs the same way. Remove the extra corner first'), true],
+  // chimneys through the floors (#859)
+  [/The chimney would be thinner than 5 cm|^size is \[w, d\], more than 5 cm/, msg('A chimney must be more than 5 cm each way'), true],
+  [/which the chimney would no longer go through/, msg('It has a fireplace opening on a floor it would no longer go through. Move or delete the opening first.')],
+  [/a chimney has recesses in its sides only/, msg('A block with a hole through it or a cut in its top cannot become a chimney')],
   // a garden thing turned (#850)
   [/ cannot stay on (the same edge|its sides): /, msg('At that angle the steps or the railing cannot stay on the same edge. Turn it a degree more or less.'), true],
   [/^a railing on a stair follows its flight/, msg('A railing on a stair turns with the stair'), true],
@@ -53,7 +57,15 @@ const PLAIN: [RegExp, string, boolean?][] = [
   [/has no outer walls for the roof to rest on/, msg('There are no outer walls for the roof to rest on. Draw them first.')],
   [/\.windows\[\d+\]: the window .* does not fit/, msg('The roof window does not fit on the roof there')],
   [/\.dormers\[\d+\]: the dormer (.* does not fit|reaches )/, msg('The dormer does not fit on the roof there')],
+  [/follows the walls under it: give it a rectangle/, msg('This roof follows the walls under it. Choose a rectangle under Covers in Properties to move or size it.')],
+  [/\.joins: neither end of it lies under/, msg('One of these roofs runs into the other, and they would no longer meet')],
   [/: it cannot run into it/, msg('The roof is too high to run into the other one')],
+  // a lean-to that continues another roof (#858)
+  [/does not stand against an eaves side|, so it slopes down to the /, msg('A lean-to continues this roof, or is to: it has to stand against its eaves side')],
+  [/would come down to its floor before its low side/, msg('The lean-to would come down to its floor before its low side. Make it shallower, or the main roof less steep.')],
+  [/^its pitch and eaves follow the roof it continues/, msg('Its pitch and eaves follow the roof it continues. Untick that first to set them.')],
+  [/is marked confirmed, so it cannot follow/, msg('Its pitch or eaves are marked confirmed, so it cannot follow another roof')],
+  [/\.continues: (only a shed roof|'.*'( is flat| follows curved walls| itself continues))/, msg('A lean-to continues this roof and needs its slope. Untick that on the lean-to first.')],
   [/a shed roof has one slope/, msg('A shed roof has one slope. Move or remove the dormers and roof windows on the other side first.')],
   [/flat roof.* no slope for a (dormer|roof window)/, msg('A flat roof has no slope for dormers or roof windows. Remove them first.')],
   // the foundation's settings (#379)

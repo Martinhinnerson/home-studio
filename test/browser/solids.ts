@@ -200,6 +200,44 @@ try {
   await page.locator('[data-act=add-hole]').scrollIntoViewIfNeeded().catch(() => {});
   await shot('11-phone-inspector');
 
+  // #859: a chimney drawn once goes through the floors: one selection on each of them, one side handle drag, one fireplace
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const wall = (a: string, b: string) => `      - {from: ${a}, to: ${b}, outer: true, thickness: 0.3}\n`;
+  const walls = `    walls:\n${wall('[0, 0]', '[8, 0]')}${wall('[8, 0]', '[8, 6]')}${wall('[8, 6]', '[0, 6]')}${wall('[0, 6]', '[0, 0]')}`;
+  await page.evaluate((text) => { const { ed } = (window as any).studio; ed.load(text, ed.source); },
+    `house: Stack\nsite: {ground: false}\nfloors:\n  - id: low\n    z: 0\n    height: 2.4\n${walls}  - id: high\n    z: 2.7\n    height: 2.4\n${walls}  - id: roof\n    name: Roof\n    kind: roof\n    roofs:\n      - {name: Roof, floor: high, type: gable, pitch: 40}\n`);
+  await built();
+  const chimney = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].chimneys?.[0]);
+  const at = (q: [number, number]) => page.evaluate(([x, y]) => { const { vp } = (window as any).studio, b = vp.el.getBoundingClientRect(), [sx, sy] = vp.toScreen([x, y, vp.floorZ()]); return [b.left + sx, b.top + sy] as [number, number]; }, q);
+  const floor = async (key: 'PageUp' | 'PageDown', i: number) => { await page.keyboard.press(key); await page.waitForFunction((i) => (window as any).studio.vp.floor === i, i); await built(); };
+  const selected = (src: string) => page.waitForFunction((src) => (window as any).studio.ed.selection?.src === src, src);
+  await page.waitForFunction(() => (window as any).studio.vp.floor === 0);
+  await page.locator('#tools [data-tool=walls]').click();
+  await page.locator('#wall-types button[data-value=block]').click();
+  await page.locator('#block-kinds button[data-value=chimney]').click();
+  for (const q of [[3.5, 2.5], [4.5, 3.25]] as [number, number][]) await page.mouse.click(...await at(q), { delay: 30 });
+  await selected('low.chimneys[0]');
+  await built();
+  await page.locator('#tools [data-tool=select]').click();
+  await page.locator('[data-act=add-fireplace]').click();
+  await built();
+  assert.equal((await chimney()).openings.length, 1);
+  await page.evaluate(() => (window as any).studio.ed.select(null));
+  await floor('PageUp', 1);                                  // the same chimney on the floor above
+  await page.mouse.click(...await at([4, 2.9]));
+  await selected('low.chimneys[0]');
+  await handles.first().waitFor();
+  await drawn();
+  assert.equal(await handles.count(), 4, 'a handle on each side');
+  const wide = (await chimney()).size[0];
+  await pull(1, 0.5 * await px(), 0);
+  await release();
+  assert.ok((await chimney()).size[0] > wide + 0.3, 'its east side was dragged from the upper floor');
+  await shot('12-chimney-upper-floor');
+  await page.locator('#chimney-to').selectOption('low');
+  await built();
+  assert.equal((await chimney()).to, 'low');
+
   assert.deepEqual(errors, []);
   console.log('solids: ok');
 } finally {

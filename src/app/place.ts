@@ -15,6 +15,7 @@ import { prismEdges, polyline, DRAW } from './overlay.ts';
 import { keepModel, type PlacedFile } from './own-model-ui.ts';
 import { sizeIn, UNITS, type FileUnit } from './own-model.ts';
 import { t } from './i18n.ts';
+import { offerBelongs } from './belongs-ui.ts';
 
 export class PlaceTool extends Tool {
   readonly name = 'place';
@@ -162,6 +163,7 @@ export class PlaceTool extends Tool {
     rememberPlaced(this.item.type, gardenThing(this.item.type) ? undefined : this.extra, this.piece?.id);   // only a finished placement (#341)
     if (this.file) void keepModel(this.ed, this.file).catch((e) => this.ed.toast((e as Error).message));
     this.ed.select(this.ed.selectionFrom({ uid }));
+    if (this.vp.site) offerBelongs(this.ed, uid);   // #857
     if (!this.repeat) this.finish();
   }
 }

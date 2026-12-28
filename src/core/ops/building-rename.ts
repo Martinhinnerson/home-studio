@@ -160,9 +160,10 @@ export function renameBuilding(o: RenameInput): Renamed {
       renew(r, 'key'); renew(r, 'id');
       if (r.name !== undefined) r.name = renamed(r.name);
     }
-    for (const k of ['furniture', 'devices', 'lamps', 'voids', 'stairs', 'hidden'] as const) for (const it of list(e[k])) { renew(it); renew(it, 'pair'); }
+    for (const k of ['furniture', 'devices', 'lamps', 'voids', 'stairs', 'hidden', 'chimneys'] as const) for (const it of list(e[k])) { renew(it); renew(it, 'pair'); }
     for (const d of list(e.dimensions?.linked)) renew(d);
     for (const k of ['furniture', 'devices', 'motion'] as const) for (const it of list(e[k])) if (it?.room !== undefined) it.room = ref(it.room);
+    for (const c of list(e.chimneys)) { if (c?.to != null) c.to = floorId.get(String(c.to)) ?? c.to; for (const x of list(c?.openings)) if (x?.floor != null) x.floor = floorId.get(String(x.floor)) ?? x.floor; }
     for (const h of list(e.hidden)) if (h?.in_wall) h.in_wall.wall = ref(h.in_wall.wall);
     for (const d of list(e.dimensions?.linked)) for (const end of [d.a, d.b]) for (const k of ['wall', 'opening', 'room']) if (end?.[k] !== undefined) end[k] = ref(end[k]);
     const key = (k: string) => k.replace(/^(open:|room:)(.+?)(:[wd])?$/, (_, a, id, b) => `${a}${ids.get(id) ?? id}${b ?? ''}`);
@@ -191,7 +192,7 @@ export function renameBuilding(o: RenameInput): Renamed {
     else e.floor = ref(e.floor) === e.floor ? floorId.get(String(e.floor)) ?? e.floor : ref(e.floor);
     if (e.wall !== undefined) e.wall = ref(e.wall);
     if (e.name !== undefined) e.name = roofName.get(e.name) ?? e.name;
-    if (e.joins !== undefined) { const j = roofName.get(String(e.joins)); if (j) e.joins = j; }
+    for (const k of ['joins', 'continues']) if (e[k] !== undefined) { const j = roofName.get(String(e[k])); if (j) e[k] = j; }
   }
   return { floors: o.floors, roofs: o.roofs, ids, floorId, ref, all };
 }

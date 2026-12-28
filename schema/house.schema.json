@@ -195,6 +195,7 @@
       "properties": {
        "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
+       "building": {"type": ["string", "null"], "description": "what it belongs to (#857): a detached building's name, or house for the house's own floors. It then goes with that building when it is moved, turned, copied, saved to My houses or tried on another spot"},
        "source": {"type": "string", "minLength": 1, "description": "where a garden thing came from (#726): chm (a canopy height model) or osm (OpenStreetMap); `site trees` replaces the trees of the source it reads"},
         "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its keys apply under this thing's own, which override them; null on a key here drops the component's value"},
        "type": {
@@ -1233,6 +1234,40 @@
            "size": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "[width, height] in metres"},
            "depth": {"type": "number", "description": "how deep a recess goes"},
            "hole": {"type": "boolean", "description": "true: it goes all the way through (no depth)"}
+          }
+         }
+        }
+       }
+      }
+     },
+     "chimneys": {
+      "type": "array",
+      "description": "chimneys that start on this floor (#859): each is one thing that goes up through every floor over it and the roof",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["at"],
+       "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "a name of its own, for house_parts"},
+        "name": {"type": "string"},
+        "at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "its middle [x, y] in metres"},
+        "size": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0.05}, "minItems": 2, "maxItems": 2, "description": "[along x, along y] in metres (0.6 x 0.6)"},
+        "material": {"type": "string", "description": "its faces (chimney)"},
+        "to": {"type": "string", "description": "the id of the last floor it goes through (default: as high as the building goes there, and out through the roof)"},
+        "above": {"type": "number", "minimum": 0, "description": "metres over the roof's surface (default: 0.7 over the roof there, or 0.4 over the ridge)"},
+        "openings": {
+         "type": "array",
+         "description": "fireplace openings: a recess in one side on one floor",
+         "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["side", "at", "size", "depth"],
+          "properties": {
+           "floor": {"type": "string", "description": "the id of the floor it is on (default: the floor the chimney starts on)"},
+           "side": {"enum": ["n", "s", "e", "w"], "description": "the side it is in, by the way that faces"},
+           "at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "[along the side from its left end seen from outside, above that floor]"},
+           "size": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "[width, height] in metres"},
+           "depth": {"type": "number", "description": "metres into the chimney"}
           }
          }
         }
@@ -3402,6 +3437,10 @@
      "type": "string",
      "description": "the name of a higher roof this (gable or shed) roof runs into: its ends under that roof run on to where the two meet, cut along the valleys"
     },
+    "continues": {
+     "type": ["string", "null"],
+     "description": "a shed roof (a lean-to): the name of the gable, hip, gambrel or shed roof whose slope it continues in one plane; its pitch and eave are worked out from that roof, so neither is given, and low is the side away from it"
+    },
     "dormers": {
      "type": "array",
      "items": {
@@ -3632,6 +3671,7 @@
    "anyOf": [{"required": ["points"]}, {"required": ["stair"]}],
    "additionalProperties": false,
    "properties": {
+    "building": {"type": ["string", "null"], "description": "what it belongs to (#857): a detached building's name, or house for the house's own floors. It then goes with that building when it is moved, turned, copied, saved to My houses or tried on another spot"},
     "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
     "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
         "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its keys apply under this thing's own, which override them; null on a key here drops the component's value"},
@@ -3784,6 +3824,8 @@
      ],
      "description": "a bed"
     },
+    "colors": {"type": "array", "items": {"type": "string"}, "description": "a bed: flowers on it in these colours (material ids or \"#rrggbb\")"},
+    "density": {"type": "number", "minimum": 0, "maximum": 30, "description": "a bed: flowers and low shrubs per square metre (7 with colors); neither colors nor density: a bare bed"},
     "depth": {
      "type": "number",
      "minimum": 0,

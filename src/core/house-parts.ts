@@ -26,10 +26,10 @@ export class PartError extends Error { constructor(message: string, readonly fie
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const ID = /^[A-Za-z0-9][\w.-]{0,59}$/;
 /** The lists of a floor a member can be in, and of the site. */
-const FLOOR_LISTS = ['walls', 'rooms', 'stairs', 'voids', 'blocks', 'balconies', 'furniture', 'devices', 'lamps', 'roofs'] as const;
+const FLOOR_LISTS = ['walls', 'rooms', 'stairs', 'voids', 'blocks', 'chimneys', 'balconies', 'furniture', 'devices', 'lamps', 'roofs'] as const;
 const SITE_LISTS = ['outdoor', 'features', 'ramps', 'roofs'] as const;
 /** Lists whose entries may carry an `id:` of their own besides walls and rooms. */
-const OWN_ID_LISTS = ['stairs', 'voids', 'blocks', 'balconies'] as const;
+const OWN_ID_LISTS = ['stairs', 'voids', 'blocks', 'chimneys', 'balconies'] as const;
 const ITEM_LISTS = new Set(['furniture', 'devices', 'lamps', 'outdoor', 'features']);
 
 /** `house_parts:` of a raw house file. Throws PartError naming the entry. */
@@ -173,7 +173,7 @@ export function builtOnly(house: House): House {
       walls: keep(f.walls),
       doors: f.doors.filter((d) => !off(d) && !gone.has(host(d.src))),
       rooms: keep(f.rooms), stairs: keep(f.stairs), furniture: keep(f.furniture), devices: keep(f.devices), lamps: keep(f.lamps),
-      ...(f.blocks ? { blocks: keep(f.blocks) } : {}), ...(f.balconies ? { balconies: keep(f.balconies) } : {}),
+      ...(f.blocks ? { blocks: keep(f.blocks) } : {}), ...(f.chimneys ? { chimneys: keep(f.chimneys) } : {}), ...(f.balconies ? { balconies: keep(f.balconies) } : {}),
       ...(f.voids ? { voids: keep(f.voids) } : {}), ...(f.wells ? { wells: keep(f.wells) } : {}),
       ...(f.electrical ? { electrical: f.electrical.filter((p) => !gone.has(p.wall) && !off(p)) } : {}),
     })),

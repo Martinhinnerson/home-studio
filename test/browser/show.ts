@@ -12,7 +12,7 @@ import { closeShow, openShow } from './show-open.ts';
 
 deadline(420000);
 stepTimeout(60000);
-const ROWS = ['whole', 'roof', 'auto', 'xray', 'walls-hidden', 'below', 'map', 'neighbours', 'christmas', 'realistic', 'lens', 'drawing', 'layers', 'grid'];
+const ROWS = ['whole', 'roof', 'auto', 'xray', 'walls-hidden', 'below', 'plot', 'map', 'neighbours', 'christmas', 'realistic', 'lens', 'drawing', 'layers', 'grid'];
 const walls = (w: number, d: number) => [[0, 0, w, 0], [w, 0, w, d], [w, d, 0, d], [0, d, 0, 0]].map(([a, b, c, e]) => `      - {from: [${a}, ${b}], to: [${c}, ${e}], outer: true}`).join('\n');
 const HOUSE = `house: Show
 site: {geo: {lat: 59.3, lon: 18.1}, ground: lawn, plot: [-6, -6, 14, 12], roof: {type: gable, pitch: 30, overhang: 0.4}}
@@ -131,6 +131,13 @@ async function works(): Promise<void> {
   assert.equal(await ticked(page, 'whole'), 'false');
   assert.equal((await rows(page)).auto, 'Turn on Whole walls first');
   await page.keyboard.press('h');
+  // --- #864: at the roof level and the whole plot the walls are not lowered; the row says why and can still be switched
+  await page.locator('#show-roof').click();
+  await page.locator('#auto-half-walls').click();
+  assert.equal(await ticked(page, 'auto-half-walls'), 'false');
+  await page.locator('#auto-half-walls').click();
+  assert.equal(await ticked(page, 'auto-half-walls'), 'true');
+  await page.locator('[data-show=whole] .why button').click();
   // --- Switch to the plan and back
   await page.locator('[data-show=drawing] .why button').click();
   assert.deepEqual([(await vp(page)).mode, await page.locator('#drawing').isEnabled()], ['plan', true]);

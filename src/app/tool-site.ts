@@ -31,6 +31,7 @@ import { sitePick } from './site-pick.ts';
 import { WidthHandles } from './tool-path-width.ts';
 import { hasTerrain, suggestRetaining } from './tool-retaining.ts';
 import * as THREE from 'three';
+import { offerBelongs } from './belongs-ui.ts';
 import { t } from './i18n.ts';
 import { featureWord } from './words.ts';
 import { inBrackets } from './shortcuts.ts';
@@ -297,7 +298,8 @@ export class SiteTool extends Tool {
 
   cancel(): void {
     this.widths?.cancel();
-    this.redraw = this.redrawing = false;
+    if (!this.redrawing) this.redraw = false;       // a redraw given up mid-stroke stays ready for another (#866)
+    this.redrawing = false;
     this.barSync?.();
     this.grab = null;
     this.body = null;
@@ -922,7 +924,7 @@ export class SiteTool extends Tool {
     this.pts = [];
     this.ov.clear('site-');
     const uid = this.featureUids().find((u) => !known.has(u));    // the new feature (not always the last one)
-    if (uid) { this.selecting = true; this.ed.select(this.ed.selectionFrom({ uid })); this.selecting = false; this.fresh = uid; }
+    if (uid) { this.selecting = true; this.ed.select(this.ed.selectionFrom({ uid })); this.selecting = false; this.fresh = uid; offerBelongs(this.ed, uid); }
     this.handles();
   }
 

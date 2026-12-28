@@ -488,6 +488,8 @@ try {
   await show(small, 'big-bath');
   await shot(small, '11-phone-shown');
   const box = await small.evaluate(() => ({ wide: document.documentElement.scrollWidth, banner: document.querySelector('#alternative-shown')!.getBoundingClientRect().right, h: document.querySelector('#viewport')!.getBoundingClientRect().height }));
+  // #863: the words are not squeezed beside the buttons
+  assert.ok(await small.evaluate(() => document.querySelector('#alternative-shown > div')!.getBoundingClientRect().width) > 250, 'the words have room');
   assert.ok(box.wide <= 390 && box.banner <= 390 && box.h > 120, JSON.stringify(box));
   await act(small, 'big-bath', 'choose');
   await small.waitForSelector('.alt-dialog');

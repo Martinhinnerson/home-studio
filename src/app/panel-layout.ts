@@ -2,6 +2,8 @@
 // sections are open, by a key that is not the shown title. A stored value that is missing, old or wrong is
 // ignored. On the phone layout the panel is a sheet under the view: no divider, and the width is left alone.
 
+import { dragEscape } from './drag-escape.ts';
+
 export const LAYOUT_KEY = 'home-studio:panel-layout';
 export const DEFAULT_WIDTH = 320, MIN_WIDTH = 260, MAX_WIDTH = 640, MIN_CANVAS = 360;
 /** The same limit as the phone layout in style.css. */
@@ -97,6 +99,15 @@ export function mountPanelDivider(main: HTMLElement, divider: HTMLElement): () =
     divider.setPointerCapture(e.pointerId);
     divider.classList.add('dragging');
     divider.focus({ preventScroll: true });
+    const before = current().width, off = dragEscape(() => {
+      off();
+      if (grab === null) return false;
+      grab = null; moved = false;
+      divider.classList.remove('dragging');
+      choose(before ?? null);
+      return true;
+    });
+    divider.addEventListener('lostpointercapture', off, { once: true });
   });
   const panelRight = () => divider.parentElement!.getBoundingClientRect().right;
   let moved = false;

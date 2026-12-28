@@ -90,6 +90,15 @@ try {
   await page.waitForFunction(() => (window as any).studio.ed.raw.floors.some((f: any) => f.building === 'Shed' && f.rooms.some((r: any) => r.key === 'tools')));
   await ready();
   assert.equal(await page.locator('[data-source-changed]').count(), 0);
+  // the ground over a window is a warning in plain words, never a wall's id (#863)
+  const high = stageCommands(`house: T\nsite: {grade: 0, plot: [-20, -15, 20, 15], terrain: {corners: [2, 2, 2, 2]}}\nfloors:\n  - id: ground\n    name: Ground\n    z: 0\n    walls:\n      - {from: [0, 0], to: [6, 0], outer: true}\n      - {from: [6, 0], to: [6, 5], outer: true}\n      - {from: [6, 5], to: [0, 5], outer: true}\n      - {from: [0, 5], to: [0, 0], outer: true}\n`,
+    [{ op: 'opening.add', wall: 'ground.walls[0]', kind: 'window', width: 1, centre: 3 }] as any).document.toString();
+  await page.evaluate((text) => { const { ed } = (window as any).studio; ed.load(text, ed.source); }, high);
+  await ready();
+  await page.click('#panel-tabs [data-tab=house]');
+  const soil = page.locator('[data-soil].elec-warn');
+  await soil.waitFor({ timeout: 5000 });
+  assert.match(await soil.innerText(), /^Ground, south wall: the ground outside is [\d.]+ m above the sill of a window\.$/);
   assert.deepEqual(errors, []);
   console.log('settle: ok');
 } finally {

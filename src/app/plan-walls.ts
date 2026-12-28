@@ -25,6 +25,7 @@ function swingSvg(d: Door): string {
 
 /** A block's outline at the floor view's cut: itself, or for one with cuts what is solid there. */
 export function blockSection(b: Block, f: Floor): P2[][] {
+  if (b.chimney && b.cuts) return sectionLoops(b.points, b.cuts.map((c) => ({ ...c, z0: -1, z1: 1e3 })), 1);   // a fireplace is shown wherever the cut is (#859)
   return b.cuts ? sectionLoops(b.points, b.cuts, Math.min(f.cut, b.height ?? f.height) - 1e-4) : [b.points];
 }
 

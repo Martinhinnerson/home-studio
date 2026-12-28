@@ -88,7 +88,7 @@ export function levelNote(ed: Editor, floorId: string): HTMLElement | null {
   if (!g) return null;
   const floor = g.subject.name;
   const box = h('section', { class: 'room-list', 'data-level-gap': floorId, 'aria-label': t('Floor above') });
-  box.append(h('div', { class: 'sub' }, gapWords(g)));
+  box.append(h('div', { class: 'elec-warn' }, gapWords(g)));
   if (g.confirmed.length) {
     box.append(h('div', { class: 'sub' }, t('{floor} is not moved: a level there is marked confirmed.', { floor })));
     return box;

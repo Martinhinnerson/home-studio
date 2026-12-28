@@ -7,6 +7,7 @@
 // (and `cover_i`); `posePart` says where each stands.
 
 import { arcPoint } from './arc.ts';
+import { outwardNormal } from './outer-side.ts';
 import type { Covering, CoveringType, Floor, Opening, P2, Wall } from '../core/spec.ts';
 import { Mesh, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
@@ -91,7 +92,7 @@ function inRoom(floor: Pick<Floor, 'rooms'>, [x, y]: P2): boolean {
 const OUT: Record<string, P2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0], o: [1, 0], v: [-1, 0] };
 
 /** Which side of a window is indoors (+1: local +y): the side with a room; else away from the wall's `out`
- *  side; else towards the middle of the floor's walls. */
+ *  side; else away from an outer wall's outside, and towards the middle of the floor's walls for an inner one. */
 export function insideFace(floor: Pick<Floor, 'rooms' | 'walls'>, w: Wall, u: number): 1 | -1 {
   const f = wallPlan(w), d = f.thickness / 2 + 0.2;
   const plus = inRoom(floor, f.at(u, d)), minus = inRoom(floor, f.at(u, -d));
@@ -100,6 +101,10 @@ export function insideFace(floor: Pick<Floor, 'rooms' | 'walls'>, w: Wall, u: nu
   const normal: P2 = [up[0] - here[0], up[1] - here[1]];
   const out = w.out ? OUT[w.out] : undefined;
   if (out) return normal[0] * out[0] + normal[1] * out[1] > 0 ? -1 : 1;
+  if (w.outer) {
+    const away = outwardNormal(floor, w);
+    return normal[0] * away[0] + normal[1] * away[1] > 0 ? -1 : 1;
+  }
   const xs = floor.walls.flatMap((x) => [x.rect[0], x.rect[2]]), ys = floor.walls.flatMap((x) => [x.rect[1], x.rect[3]]);
   const centre: P2 = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
   return normal[0] * (centre[0] - here[0]) + normal[1] * (centre[1] - here[1]) >= 0 ? 1 : -1;

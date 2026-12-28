@@ -463,7 +463,13 @@ export class WallEditTool extends Tool {
     this.point(ev);
     if (ev.pointerType !== 'touch') this.apply();
   }
-  cancel(): void { this.dragging = false; }
+  cancel(): void {                             // an offset dragged out and given up is not left to Finish (#866)
+    if (!this.dragging) return;
+    this.dragging = false;
+    this.at = null;
+    this.plan = null;
+    this.clear();
+  }
 
   click(ev: PointerEvent): void {
     // a finger has no hover: the first tap shows what would happen, the same again (or Finish) does it

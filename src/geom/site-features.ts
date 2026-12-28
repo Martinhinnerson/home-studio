@@ -20,6 +20,7 @@ import { stairLayout } from './stair-layout.ts';
 import { centreLine } from './path-profile.ts';
 import { widened, widthQuads } from './path-outline.ts';
 import { boatSize, isBoat } from './boats.ts';
+import { bedPlants } from './bed-plants.ts';
 import { drape, drapeKept, highestUnder, lowestOnOutline, meshAt } from './terrain-drape.ts';
 import {
   type P, areaMinus, areaOf, between, ccw, fillet, inside, lengthOf, mitres, pointAt, runs, stripQuads,
@@ -596,6 +597,7 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       break;
     case 'bed':
       mesh.slab(line, base - 0.05, base + h, m);
+      if (f.colors || f.density !== undefined) bedPlants(mesh, line, f, base + h, mats);
       break;
     case 'deck': case 'terrace': {
       const sides = f.sides ? mats.get(f.sides) : m;

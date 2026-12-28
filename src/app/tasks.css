@@ -23,6 +23,8 @@
 #tasks-drawer .task-id { color: var(--muted); }
 #tasks-drawer .task-text, #tasks-drawer .task-log div { white-space: pre-wrap; overflow-wrap: anywhere; }
 #tasks-drawer .task-context { font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
+#tasks-drawer .task-screen { display: grid; gap: 4px; justify-items: start; }
+#tasks-drawer .task-screen pre { width: 100%; max-height: 160px; overflow: auto; margin: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; box-sizing: border-box; }
 #tasks-drawer .task-shot { max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
 #tasks-drawer .task-log { border-left: 2px solid var(--line); padding-left: 6px; margin: 4px 0; }
 :is(#tasks-drawer, #wishes-drawer) .muted, :is(#tasks-drawer, #wishes-drawer) .task-meta { color: var(--muted); }

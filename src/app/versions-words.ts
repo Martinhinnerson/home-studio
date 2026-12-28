@@ -2,7 +2,7 @@
 // no element keys, only what a person calls the things.
 
 import { parse } from 'yaml';
-import { elements } from '../core/alternatives.ts';
+import { elements, floorOfKey, wallOfKey } from '../core/alternatives.ts';
 import type { SnapshotDiff, SnapshotEntry, SnapshotReason } from '../core/snapshots.ts';
 import { lang, msg, t, tn } from './i18n.ts';
 
@@ -47,12 +47,12 @@ export function describeDiff(diff: SnapshotDiff, version: string, open: string):
     const parts = key.split('/'), value: any = (op === 'remove' ? was : is).get(key)?.value;
     if (parts[0] === 'top') { list.push(t(TOP[parts[1]!] ?? msg('Other settings'))); continue; }
     if (parts[1] === 'floor') {
-      const name = String(value?.name ?? value?.id ?? parts[0]);
+      const name = String(value?.name ?? value?.id ?? floorOfKey(key));
       list.push(op === 'change' ? t('Settings of the floor “{name}”', { name }) : t('The floor “{name}”', { name }));
       continue;
     }
-    const kind = parts.includes('o') ? String(value?.kind ?? value?.type ?? 'open') : parts[1]!;
-    const noun = NOUNS[kind] ?? NOUNS.other!, floor = floorName(parts[0]!), id = `${op} ${noun[0]} ${parts[0]}`;
+    const kind = wallOfKey(key) ? String(value?.kind ?? value?.type ?? 'open') : parts[1]!;
+    const noun = NOUNS[kind] ?? NOUNS.other!, floor = floorName(floorOfKey(key) ?? ''), id = `${op} ${noun[0]} ${parts[0]}`;
     const group = groups.get(id) ?? { list, noun, floor, names: [], count: 0 };
     group.count++;
     if (typeof value?.name === 'string' && value.name) group.names.push(value.name);

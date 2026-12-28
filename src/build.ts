@@ -22,6 +22,7 @@ import { buildId, floorRoots, makeBuilding, makeTwin } from './export/twin.ts';
 import { writeGlb } from './export/glb.ts';
 import { contextBuildings, type ContextBuilding } from './core/geo.ts';
 import { mainFloors } from './core/outbuild.ts';
+import { addChimneyNodes } from './geom/chimney.ts';
 import { buildOutbuild } from './geom/outbuild.ts';
 import { riseAt } from './geom/terrain-drape.ts';
 import { putAfloat } from './geom/afloat.ts';
@@ -187,6 +188,7 @@ async function buildNow(house: House, opts: BuildOptions, ghosts?: ReadonlyMap<s
   }
   const roofs = buildRoofsKept(house, floors, mats, opts.keep);
   base.exterior.push(...roofs.nodes);
+  addChimneyNodes(house, floors, base, mats);        // the chimneys through the floors, above the roof (#859)
   const out = buildOutbuild(house, mats, floors);    // canopy posts and ramps (#122)
   base.exterior.push(...out.exterior);
   base.objects.push(...out.objects);

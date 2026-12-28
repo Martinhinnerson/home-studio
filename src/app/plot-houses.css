@@ -1,4 +1,7 @@
 /* The houses on the plot (#746) and those being tried (#748). */
+/* a long name and its sizes wrap, rather than squeezing the name to a letter a line (#863) */
+#panel .houses-list button { flex-wrap: wrap; }
+#panel .houses-list button span:last-child { white-space: normal; }
 .houses-list .house-designs { margin: -2px 0 4px 8px; }
 .houses-list > button { flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
 .houses-list > button span:last-child { font-size: 12px; opacity: .75; }

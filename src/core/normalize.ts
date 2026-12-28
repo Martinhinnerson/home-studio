@@ -3,6 +3,7 @@
 // A port of ha-home-studio's builder/home_studio_ha/spec.py (normalize, _wall, _diagonal_wall, _finish,
 // uids, slug): the same uids, the same `src` strings, the same defaults. Runs in Bun and the browser.
 
+import { addChimneys } from './chimneys.ts';
 import { cutVolumes } from '../geom/block-solid.ts';
 import { lenRaw, lenText } from './display-units.ts';
 import { HiddenError, parseHidden } from './hidden.ts';
@@ -48,6 +49,7 @@ import { PartError, partsOf, resolveParts } from './house-parts.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
 import { heatSettingsOf, thermalOf } from './heat-spec.ts';
 import { deviceRadioProblem, radioMaterialOf, radioSettingsOf } from './radio-spec.ts';
+import { continueRoofs } from './lean-to.ts';
 import { freeLevelId, isRoofLevel, ROOF_LEVEL_KEYS } from './roof-level.ts';
 import { installProblems, resolveInstalls } from './installs.ts';
 import { assignDoorIds } from './element-ids.ts';
@@ -1457,6 +1459,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     const clash = assignDoorIds(outFloors, lang === null ? 'en' : String(lang));
     if (clash.length) throw new HouseError(clash.join('\n'));
   }
+  addChimneys(outFloors, floors, (m) => { throw new HouseError(m); }, warn);   // the chimneys through the floors (#859)
   addWells(outFloors);                               // the openings stairs leave in the floors they climb to (#132)
 
   // the house's footprint: the outer walls of the lowest floor at or above ground
@@ -1515,6 +1518,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   }
   // a canopy's posts (#122): under its free corners by default, standing on the garden
   const rawRoofs: any[] = levelRaw ? (Array.isArray(levelRaw.roofs) ? levelRaw.roofs : []) : truthy(site0.roofs) ? site0.roofs : truthy(site0.roof) ? [site0.roof] : [];
+  continueRoofs(roofs, rawRoofs, outFloors, (m) => { throw new HouseError(m); });     // before the posts: they reach up to its eaves
   roofs.forEach((r, i) => {
     if (!isObj(rawRoofs[i]) || !has(rawRoofs[i], 'posts')) return;
     const fz = outFloors.find((f) => f.id === r.floor)?.z ?? null;
@@ -1621,6 +1625,11 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     const r = MODEL_ID.test(k) ? parseModelSpec(v) : { ok: false as const, problems: ['the id is lowercase letters, digits and -, at most 48'] };
     if (r.ok) models[k] = r.spec;
     else warn(`models.${k}: ${r.problems.join('; ')}`);
+  }
+  // what belongs to a building (#857) and names none that is here: kept, and said
+  const here = new Set(['house', ...outFloors.map((f) => f.building).filter(Boolean)]);
+  for (const x of [...(site.features ?? []), ...((site.outdoor ?? []) as Item[])] as { src: string; building?: unknown }[]) {
+    if (x.building !== undefined && x.building !== null && !here.has(x.building as string)) warn(`${x.src}: building: there is no building '${x.building}' (what it belongs to)`);
   }
   for (const it of [...outFloors.flatMap((f) => [...f.furniture, ...f.devices, ...f.lamps]), ...((site.outdoor ?? []) as Item[])]) {
     const m = typeof it.model === 'string' && it.model.startsWith(HOUSE_MODEL) ? it.model.slice(HOUSE_MODEL.length) : null;

@@ -8,6 +8,7 @@ import { editRefusal, numberField, textField } from './controls.ts';
 import type { Editor, Selection } from './editor.ts';
 import { fmt } from './inspector.ts';
 import { t } from './i18n.ts';
+import { oneChimneyButton } from './panel-chimney.ts';
 import { inGroup } from './panel-sections.ts';
 import { plainRefusal } from './refusals.ts';
 
@@ -134,6 +135,8 @@ export function blockSections(ui: BlockUi, s: Selection, v: any): boolean {
   const buttons = document.createElement('div');
   buttons.className = 'actions';
   buttons.append(addButton(false), addButton(true));
+  const chimney = oneChimneyButton(ed, { block: s.src! });   // only when asked for (#859)
+  if (chimney) buttons.append(chimney);
   ui.add(t('Recesses and holes'), buttons);
   return true;
 }

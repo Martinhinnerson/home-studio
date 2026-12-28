@@ -24,6 +24,7 @@ function nameOf(thing: Thing): string {
     case 'lamps': return t('Lamp');
     case 'stairs': return t('Stairs');
     case 'voids': return t('Floor opening');
+    case 'chimneys': return t('Chimney');
     case 'roofs': return t('Roof');
     case 'electrical': return t('Electrical point');
   }

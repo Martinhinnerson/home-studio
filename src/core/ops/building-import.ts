@@ -26,6 +26,8 @@ import { foundationOfBuilding, hasPlace, shiftedFoundation, writeEntryKey, write
 import type { Frame } from '../rigid.ts';
 import type { House, P2, Rect } from '../spec.ts';
 import { copyHash, textHash } from './building-link.ts';
+import { belongingTo, HOUSE, type SiteMove } from '../belongs.ts';
+import { carried, writeCarried, type Carried } from './belongs-copy.ts';
 
 type Command = { op: string; [k: string]: unknown };
 type Len = (v: unknown, field: string, signed?: boolean) => number;
@@ -59,6 +61,7 @@ export interface ImportPlan {
   foundation?: Record<string, any>;
   floors: any[];
   roofs: any[];
+  things: Carried[];
   /** definitions to add: [kind, id, value] */
   defs: [string, string, any][];
   ids: Record<string, string>;
@@ -181,12 +184,14 @@ export function chooseIn(src: Source, b: string | null, field = 'building', empt
 
 export interface Brought {
   floors: any[]; roofs: any[]; defs: [string, string, any][]; ids: Record<string, string>; all: Record<string, string>;
+  /** the garden things that belong to it (#857), when asked for with `move` */
+  things: Carried[];
   dropped: Record<string, unknown>; needs: string[]; stays: string[];
 }
 
 /** The chosen floors and the roofs on them, moved by `f` and raised by `raised`, with ids of their own in the house
  *  `raw` (`pin`: the ids they had before, used again where free), and the definitions they use. Writes nothing. */
-export function bring(raw: any, src: Source, ch: Chosen, o: { name: string; f: Frame; raised: number; keep: boolean; prefix: string; pin?: Record<string, string> }): Brought {
+export function bring(raw: any, src: Source, ch: Chosen, o: { name: string; f: Frame; raised: number; keep: boolean; prefix: string; pin?: Record<string, string>; move?: SiteMove }): Brought {
   const { name, f, raised, keep, prefix } = o, { b, fis, fids, top, others } = ch;
   const sraw = src.raw, floors = list(sraw.floors);
   const gone = stripped();
@@ -212,12 +217,16 @@ export function bring(raw: any, src: Source, ch: Chosen, o: { name: string; f: F
     ...(b ? { from: b } : { floorName: (old: unknown, id: string, n: number) => (n === 1 ? name : `${name} ${typeof old === 'string' ? old.toLowerCase() : id}`) }),
   });
 
+  // the garden things that belong to it, moved as the building stands now (#857)
+  const things = o.move ? carried({ raw: sraw, house: src.house, own: belongingTo(sraw, b ?? HOUSE, src.house), to: name, move: o.move,
+    floorId: named.floorId, ref: named.ref, dropped: gone, into: raw, ...(prefix ? { prefix } : {}), keep }) : [];
+
   // the definitions they use; one this house has with other values stays this house's
   const dropped: Record<string, unknown> = {};
   const add = (k: string, v: string) => { const a = (dropped[k] ??= []) as string[]; if (!a.includes(v)) a.push(v); };
   const defs: [string, string, any][] = [];
   const mentioned = strings(raw);
-  const used = strings([named.floors, named.roofs]);
+  const used = strings([named.floors, named.roofs, things.map((x) => x.value)]);
   const done = new Set<string>();
   for (let grew = true; grew;) {
     grew = false;
@@ -256,12 +265,12 @@ export function bring(raw: any, src: Source, ch: Chosen, o: { name: string; f: F
     else if (Array.isArray(v)) v.forEach((x) => walk(x, k));
     else if (isObj(v)) for (const [kk, x] of Object.entries(v)) walk(x, kk);
   };
-  walk([named.floors, named.roofs, defs.map((d) => d[2])]);
+  walk([named.floors, named.roofs, things.map((x) => x.value), defs.map((d) => d[2])]);
 
   const ids: Record<string, string> = {};
   for (const [a, z] of named.floorId) if (a !== z) ids[a] = z;
   for (const [a, z] of named.ids) ids[a] = z;
-  return { floors: named.floors, roofs: named.roofs, defs, ids, all: Object.fromEntries(named.all), dropped, needs: [...needs], stays };
+  return { floors: named.floors, roofs: named.roofs, things, defs, ids, all: Object.fromEntries(named.all), dropped, needs: [...needs], stays };
 }
 
 /** Works out the whole import against the house `raw`, writing nothing. Throws OpError on a refusal. */
@@ -304,7 +313,10 @@ export function planImport(raw: any, c: Command, len: Len = plainLen, say?: Say)
   const rect = boxOnSite(frame, own).map(r3) as Rect;
   const raised = r3(highestGround(here.site, own, frame) - highestGround(src.house.site, box, base.frame));
 
-  const got = bring(raw, src, ch, { name, f, raised, keep: c.keep_entities === true, prefix });
+  // the site is turned and shifted as the building is: round the middle of its footprint
+  const was = toSite(base.frame, mid);
+  const move: SiteMove = { c: [r3(was[0]), r3(was[1])], deg: rot - (base.frame?.rot ?? 0), by: [r3(A[0] - was[0]), r3(A[1] - was[1])] };
+  const got = bring(raw, src, ch, { name, f, raised, keep: c.keep_entities === true, prefix, move });
   const sraw = src.raw;
   const ownFoundation = b ? foundationOfBuilding(sraw, b) : isObj(sraw.foundation) ? sraw.foundation : undefined;
   // a building from a file keeps a link to it (#641): building.refresh brings that file's later changes in
@@ -313,7 +325,7 @@ export function planImport(raw: any, c: Command, len: Len = plainLen, say?: Say)
         copy_hash: copyHash(got.floors, got.roofs, f, raised) }
     : undefined;
   return {
-    name, rect, at: A, rot, ...(frame ? { frame } : {}), floors: got.floors, roofs: got.roofs, defs: got.defs, ids: got.ids, dropped: got.dropped,
+    name, rect, at: A, rot, ...(frame ? { frame } : {}), floors: got.floors, roofs: got.roofs, things: got.things, defs: got.defs, ids: got.ids, dropped: got.dropped,
     needs: got.needs, raised, stays: got.stays,
     // its foundation comes with it (#640): the building's own, or for a whole house the house's
     ...(ownFoundation ? { foundation: shiftedFoundation(ownFoundation, f, raised) } : {}),
@@ -344,10 +356,11 @@ export function importBuilding(doc: HouseDocument, c: Command, len?: Len, say?: 
     if (isObj(doc.raw()[kind])) doc.set([kind, id], v);
     else doc.set([kind], { [id]: v });
   }
+  writeCarried(doc, p.things);                                // after the materials they use
   try { doc.house(); } catch (e) { fail((e as Error).message, 'name'); }
   return {
     change: {
-      building: p.name, floors: p.floors.map((x) => String(x.id)), roofs: p.roofs.length, ids: p.ids, dropped: p.dropped,
+      building: p.name, floors: p.floors.map((x) => String(x.id)), ...(p.things.length ? { belonging: p.things.length } : {}), roofs: p.roofs.length, ids: p.ids, dropped: p.dropped,
       at: p.at, ...(p.rot ? { rot: p.rot } : {}), rect: p.rect, ...(p.raised ? { raised: p.raised } : {}),
       ...(p.needs.length ? { needs: p.needs } : {}), ...(p.stays.length ? { stays: p.stays } : {}),
       ...(p.source ? { source: { file: p.source.file, hash: p.source.hash } } : {}),

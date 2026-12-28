@@ -67,7 +67,13 @@ export class VoidDraw extends Tool {
     this.ov.tag('void', null);
   }
   deactivate(): void { this.reset(); super.deactivate(); }
-  cancel(): void { if (this.from) this.reset(); }
+  cancel(): void {
+    if (!this.from) return;
+    if (!this.start) return this.reset();
+    this.from = this.to = null;                // the first corner was clicked before this drag: it stays (#866)
+    this.showSnap(null);
+    this.show([this.start], false, null);
+  }
 
   private show(pts: P[], closed: boolean, text: string | null): void {
     this.ed.overlay.set('tool-void', pts.length > 1 ? polyline(pts.map((p) => this.at3(p, 0.05)), DRAW, closed)

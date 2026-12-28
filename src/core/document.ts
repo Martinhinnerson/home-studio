@@ -328,6 +328,70 @@ export class HouseDocument {
     this.changed(before);
   }
 
+  /** Moves the list entry at `from` to the end of the list at `to`, its text and the comments on and above it with
+   *  it (a placed garden thing made a drawn area, #861). Returns its place there. A list left empty is removed. */
+  transfer(from: Path, to: Path): number {
+    const list = from.slice(0, -1);
+    const before = this.text, was = this.get(to);
+    const n = Array.isArray(was) ? was.length : 0;
+    try {
+      // a list that is not there, or written `[]`, is made with its entries on lines of their own
+      if (n) this.insert(to, n, { moving: true });
+      else { if (was !== undefined) this.remove(to); this.set(to, [{ moving: true }]); }
+      const text = this.text.endsWith('\n') ? this.text : this.text + '\n';
+      const span = (path: Path): { a: number; b: number; col: number } | null => {
+        const seq = this.locate(path.slice(0, -1))?.node, item = seq && isSeq(seq) && !seq.flow ? (seq.items as Node[])[path[path.length - 1] as number] : null;
+        const dash = item ? this.dashPos(item) : -1;
+        if (!item || dash < 0) return null;
+        let a = lineStart(text, dash), b = item.range![1];
+        while (a > 0) { const above = lineStart(text, a - 1); if (!/^[ \t]*#/.test(text.slice(above, a))) break; a = above; }
+        if (text[b - 1] !== '\n') b = lineEndAfter(text, b);
+        return { a, b, col: col(text, dash) };
+      };
+      const src = span(from), dst = span([...to, n]);
+      if (!src || !dst) {                                          // a list written on one line: entry by entry
+        this.set([...to, n], this.get(from));
+        this.remove(from);
+      } else {
+        const shift = dst.col - src.col;
+        const block = text.slice(src.a, src.b).split('\n').map((l) => (!l ? l : shift >= 0 ? ' '.repeat(shift) + l : l.slice(Math.min(-shift, l.length - l.trimStart().length)))).join('\n');
+        const cuts: [number, number, string][] = [[src.a, src.b, ''], [dst.a, dst.b, block]];
+        let out = text;
+        for (const [a, b, put] of cuts.sort((x, y) => y[0] - x[0])) out = out.slice(0, a) + put + out.slice(b);
+        this.reparse(out);
+        this.changed(before);
+      }
+      const left = this.get(list);
+      if (left === null || (Array.isArray(left) && !left.length)) this.remove(list);
+    } catch (e) {
+      this.reparse(before);
+      throw e;
+    }
+    return (this.get(to) as unknown[]).length - 1;
+  }
+
+  /** Makes the list entry at `path` a mapping of exactly `next`'s keys, changing only what differs. A comment that
+   *  went with a removed key is kept on its own line above the entry. */
+  rewriteEntry(path: Path, next: Record<string, unknown>): void {
+    const comments = (): string[] => {
+      const node = this.locate(path)?.node;
+      if (!node?.range) return [];
+      let b = node.range[1];
+      if (this.text[b - 1] !== '\n') b = lineEndAfter(this.text, b);
+      return this.text.slice(lineStart(this.text, node.range[0]), b).split('\n').flatMap((l) => /(^|\s)#.*$/.exec(l.replace(/"(\\.|[^"\\])*"|'[^']*'/g, '""'))?.[0].trim() ?? []);
+    };
+    const had = comments();
+    for (const [k, v] of Object.entries(next)) if (JSON.stringify(v) !== JSON.stringify((this.get(path) as any)[k])) this.set([...path, k], v);
+    for (const k of Object.keys(this.get(path) as object)) if (!(k in next)) this.remove([...path, k]);
+    const now = comments(), lost = had.filter((c) => !now.includes(c));
+    if (!lost.length) return;
+    const node = this.locate(path)?.node, dash = node ? this.dashPos(node as Node) : -1;
+    if (dash < 0) return;
+    const at = lineStart(this.text, dash), before = this.text;
+    this.reparse(this.text.slice(0, at) + lost.map((c) => `${' '.repeat(col(this.text, dash))}${c}\n`).join('') + this.text.slice(at));
+    this.changed(before);
+  }
+
   /** Removes the map key or list entry at `path` (with its comment on the same line). */
   remove(path: Path): void {
     const before = this.text;

@@ -7,6 +7,8 @@
 // each op reports the stairs whose top floor changed. floor.delete refuses while other parts of the
 // file name the floor or what is on it (sheets, views, constraints, roofs, refs like "upper.walls[0]",
 // HA bindings on it) unless `force`, which drops or repairs them and lists what changed.
+import { rehomeChimneys } from './chimney.ts';
+import { releaseBelongs } from '../belongs.ts';
 import type { HouseDocument, Path } from '../document.ts';
 import { DEFAULTS, HouseError } from '../normalize.ts';
 import type { House } from '../spec.ts';
@@ -148,7 +150,7 @@ export function insertFloor(doc: HouseDocument, c: { above?: string; below?: str
 export interface FloorRef { at: string; ref: string; what: string; effect?: string }
 
 const HA_KEYS = new Set(['entity', 'entity_down', 'sensor', 'area', 'temperature', 'humidity', 'presence']);
-const NOT_REFS = new Set(['id', 'name', 'type', 'kind', 'model', 'material', 'title', 'text', 'note', 'number']);
+const NOT_REFS = new Set(['building', 'id', 'name', 'type', 'kind', 'model', 'material', 'title', 'text', 'note', 'number']);
 const FLOOR_KEYS = new Set(['floor', 'level', 'on', 'from', 'to']);
 
 const pathText = (p: Path) => p.reduce<string>((s, k) => typeof k === 'number' ? `${s}[${k}]` : s ? `${s}.${k}` : String(k), '');
@@ -222,6 +224,7 @@ const describe = (raw: any, path: Path): string => {
   if (top === 'collections') return 'collection';
   if (top === 'circuits') return 'circuit';
   if (top === 'floors' && isRoofLevel(raw.floors[path[1] as number])) return 'roof';
+  if (top === 'floors' && path[2] === 'chimneys') return 'chimney';
   if (top === 'site') return path[path.length - 1] === 'level' ? 'garden thing on its level' : 'garden thing';
   return String(top);
 };
@@ -279,6 +282,7 @@ export function deleteFloor(doc: HouseDocument, c: { floor: string; force?: bool
     if (typeof r.key === 'number' || ['views', 'grid', 'car'].includes(String(r.path[0])) && r.path.length <= 3 && r.key === 'floor') {
       drops.push(r.path); repaired.set(at, typeof r.key === 'number' ? 'removed from its list' : 'floor key removed'); continue;
     }
+    if (r.path[2] === 'chimneys' && r.key === 'to') { drops.push(r.path); repaired.set(at, 'goes as high as the building does'); continue; }   // #859
     // a map value: drop the list entry holding it (a sheet view, a constraint), else the key
     let q = parent;
     while (q.length && typeof q[q.length - 1] !== 'number') q = q.slice(0, -1);
@@ -291,6 +295,7 @@ export function deleteFloor(doc: HouseDocument, c: { floor: string; force?: bool
 
   const lost: Record<string, number> = {};
   for (const [k, v] of Object.entries(f)) if (Array.isArray(v) && v.length) lost[k] = v.length;
+  rehomeChimneys(doc, fid);                    // a chimney that starts here goes on from the floor over it (#859)
   doc.remove(['floors', floorIndex(doc.raw(), fid)]);
   if (f.building) {
     // the building's last floor takes the building with it: an entry that says where a building without floors stands
@@ -298,6 +303,7 @@ export function deleteFloor(doc: HouseDocument, c: { floor: string; force?: bool
     const left = doc.raw(), i = buildingEntry(left, f.building);
     if (i >= 0 && !(left.floors ?? []).some((x: any) => x?.building === f.building)) doc.remove(left.buildings.length > 1 ? ['buildings', i] : ['buildings']);
     else dropEmptyEntry(doc, f.building);      // its foundation goes with its lowest floor (#640)
+    releaseBelongs(doc, h);                    // and what belonged to a building now gone stays without it (#857)
   }
   // close the gap: the floors over it come down by its pitch (the lowest gone: the rest stay put)
   const rest = s.filter((l) => l.id !== fid);

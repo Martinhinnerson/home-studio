@@ -84,7 +84,7 @@ export class GroupMover {
 
   /** One thing on a floor that drags on its own through here: a solid block, a balcony, a sensor. Garden features drag by
    *  their points (tool-site.ts), and a room's outline does not leave its walls behind (#214). */
-  takes(s: Selection): boolean { return s.kind === 'entry' && s.path[0] === 'floors' && /^[^.\s]+\.(blocks|balconies|motion|leaks|power)\[\d+\]$/.test(refOf(s)); }
+  takes(s: Selection): boolean { return s.kind === 'entry' && s.path[0] === 'floors' && /^[^.\s]+\.(blocks|chimneys|balconies|motion|leaks|power)\[\d+\]$/.test(refOf(s)); }
 
   begin(ev: PointerEvent): boolean {
     const p = this.ed.vp.floorPoint(ev);

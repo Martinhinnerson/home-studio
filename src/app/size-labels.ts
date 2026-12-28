@@ -56,6 +56,7 @@ class SizeLabels {
       const item = house.site.outdoor.find((i) => (s.uid ? i.uid === s.uid : i.src === s.src));
       return item ? this.item(item, house.site.grade) : null;
     }
+    if (s.path[2] === 'chimneys') { const f = house.floors[vp.floor], b = f?.blocks?.find((x) => x.src === s.src); return b ? blockBox(b, f!.z, f!.height) : null; }   // on every floor it passes (#859)
     if (s.path[0] !== 'floors' || s.path[1] !== vp.floor) return null;
     const floor = house.floors[vp.floor], list = String(s.path[2]);
     if (!floor || s.path.length !== 4) return null;

@@ -16,7 +16,10 @@ import * as stairOps from '../core/ops/stair.ts';
 import * as stairFreeOps from '../core/ops/stair-free.ts';
 import * as roofOps from '../core/ops/roof.ts';
 import * as roofWinOps from '../core/ops/roofwin.ts';
+import { ROOF_PLACE_COMMANDS, roofPlaceCommand } from '../core/ops/roof-place.ts';
+import { Materials } from '../geom/materials.ts';
 import * as balconyOps from '../core/ops/balcony.ts';
+import * as chimneyOps from '../core/ops/chimney.ts';
 import * as electricalOps from '../core/ops/electrical.ts';
 import * as dimensionOps from '../core/ops/dimension.ts';
 import { DIMENSION_EDIT_ROW, dimensionEdit } from '../core/ops/dimension-edit.ts';
@@ -49,6 +52,7 @@ import { ID_COMMANDS, setId } from '../core/ops/id.ts';
 const onlyHa = (c: Record<string, unknown>, target: string[]) => Object.keys(c).every((k) => k === 'op' || k === 'as' || k === 'ha' || target.includes(k));
 import * as buildingOps from '../core/ops/building.ts';
 import { planFromShed } from '../core/ops/from-shed.ts';
+import { itemToFeature, TO_FEATURE_COMMAND } from '../core/ops/item-to-feature.ts';
 import { shiftCommand } from '../core/ops/building-move.ts';
 import { importBuilding } from '../core/ops/building-import.ts';
 import type { Say } from '../core/templates.ts';
@@ -88,6 +92,7 @@ export type EditCommand = Base & (
   | { op: 'setBase'; id: string; z: Len }
   | { op: 'item.copy'; id: string; at?: Pt; by?: Pt; drop_refs?: boolean; name?: string }
   | { op: 'item.delete'; id: string; drop_refs?: boolean }
+  | { op: 'item.to-feature'; id: string }
   | { op: 'item.replace'; id: string; type?: string; model?: string; size?: Len[]; material?: string; name?: string; [style: string]: unknown }
   | groupOps.GroupCommand
   | selectOps.SelectCommand
@@ -151,6 +156,7 @@ export type EditCommand = Base & (
   | { op: 'railing.add' | 'railing.set' | 'railing.delete' | 'railing.split' | 'railing.cut' | 'railing.join' | 'railing.point' | 'railing.free'; railing?: string; [field: string]: unknown }
   | { op: 'roof.add' | 'roof.set'; roof?: string; [field: string]: unknown }
   | { op: 'roof.delete'; roof: string }
+  | { op: 'roof.move' | 'roof.turn' | 'roof.copy'; roof: string; [field: string]: unknown }
   | { op: 'roof.level'; id?: string }
   | { op: 'dormer.add'; roof: string; [field: string]: unknown }
   | { op: 'dormer.set'; dormer: string; [field: string]: unknown }
@@ -159,6 +165,7 @@ export type EditCommand = Base & (
   | { op: 'balcony.add' | 'balcony.set' | 'balcony.delete'; floor?: string; balcony?: string; [field: string]: unknown }
   | { op: 'electrical.add' | 'electrical.set' | 'electrical.delete' | 'circuit.add' | 'circuit.set' | 'circuit.delete' | 'circuit.assign' | 'circuit.link' | 'circuit.unlink'; [field: string]: unknown }
   | { op: 'block.add' | 'block.set' | 'block.delete' | 'block.push' | 'block.cut.add' | 'block.cut.set' | 'block.cut.delete'; floor?: string; block?: string; [field: string]: unknown }
+  | { op: typeof chimneyOps.CHIMNEY_OPS[number]; floor?: string; chimney?: string; [field: string]: unknown }
   | { op: 'void.add' | 'void.set' | 'void.delete'; floor?: string; void?: string; [field: string]: unknown }
   | { op: 'dimension.add' | 'dimension.set' | 'dimension.remove' | 'dimension.edit'; [field: string]: unknown }
   | { op: 'material.add' | 'material.set'; id: string; [field: string]: unknown }
@@ -186,6 +193,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'setBase', fields: ['id','z'], summary: 'set furniture base relative to its floor or garden grade', example: '{"op":"setBase","id":"cabinet","z":"12 cm"}' },
   { op: 'item.copy', fields: ['id', 'at', 'by', 'drop_refs', 'name'], summary: 'copy an item to `at` or `by` from it (`name` names the copy); an HA entity or sensor is refused unless drop_refs (then the copy has none, at any depth). Alias names the copy', example: '{"op":"item.copy","id":"cabinet","by":[1,0],"as":"c2"}' },
   { op: 'item.delete', fields: ['id', 'drop_refs'], summary: 'delete an item (drop_refs to lose its HA entity or sensor)', example: '{"op":"item.delete","id":"cabinet"}' },
+  TO_FEATURE_COMMAND,
   { op: 'item.add', fields: ['floor', 'site', ...itemOps.ITEM_ADD_FIELDS], summary: 'add furniture on a floor, or a garden thing with site:true: a catalogue type (sofa, bed, tree ...) and/or a model (lib:<id>, house:<id>, a kit name or a .glb; lib: and house: give their size when none is given); at [x, y] or rect; rot, z (base), size [w, d, h], material (id or #rrggbb), name, id, entity (HA binding), and the style keys of the format (frame, fabric, r, shape ...). Without an id the uid is floor:type:name. Alias names it', example: '{"op":"item.add","floor":"ground","type":"sofa","at":[3,2],"rot":90,"size":[2.2,0.95,0.8],"material":"#6b7a8f","name":"Sofa","as":"sofa"}' },
   { op: 'item.set', fields: ['id', ...itemOps.ITEM_SET_FIELDS, 'drop_refs', 'ha'], summary: 'ha "none": no Home Assistant entity (null removes); change furniture or a garden thing: model (its size comes with it; null removes), at, rot, z, size, material, name, entity and the style keys; null removes a key (removing its entity needs drop_refs). A rename changes a derived uid', example: '{"op":"item.set","id":"ground:sofa:sofa","size":[2.4,1,0.8],"material":"#336699"}' },
   { op: 'item.replace', fields: ['id', ...ITEM_REPLACE_FIELDS], summary: 'put another piece where a piece of furniture or a garden thing stands: a type and/or a model (lib:<id>, house:<id>, a kit name or a .glb), with its own size, colours and options. The place, turn, height above the floor, name (unless name gives a new one), id, Home Assistant entity and notes stay; the old piece\'s size, colours, options and component go. A confirmed size needs unlock', example: '{"op":"item.replace","id":"ground:sofa:sofa","type":"armchair"}' },
@@ -209,7 +217,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'wall.add', fields: ['floor', 'from', 'to', 'points', 'closed', 'thickness', 'outer', 'material', 'finish', 'split'], summary: 'draw one wall (from, to) or a chain (points, closed); reports the walls it joins. split: true also splits walls where a new one meets or crosses them (split; a joint inside a door or window, or a confirmed length, is left whole: skipped). Alias @a is the first, @a.N the Nth (0-based)', example: '{"op":"wall.add","floor":"ground","points":[[0,0],[6,0],[6,4],[0,4]],"closed":true,"outer":true,"thickness":"30 cm","as":"shell"}' },
   { op: 'wall.move-end', fields: ['wall', 'end', 'at', 'detach', 'keep_rooms'], summary: 'drag one end; joined ends and the rooms along the walls follow (detach: neither; keep_rooms: rooms stay)', example: '{"op":"wall.move-end","wall":"ground.walls[0]","end":"to","at":[6.5,0]}' },
   { op: 'wall.move', fields: ['wall', 'by', 'detach', 'keep_rooms'], summary: 'translate a wall; joined walls and T-stems stretch, its openings go along, the rooms along it follow (detach: none of the others; keep_rooms: rooms stay)', example: '{"op":"wall.move","wall":"ground.walls[1]","by":[0.5,0]}' },
-  { op: 'wall.set', fields: ['wall', ...ops.WALL_FIELDS], summary: 'set thickness, outer, material, facade, plinth, top, out, extend, finish {side: material, a list of bands [{material, z: [from, to], offset, width}] or null}, bulge (a curved wall: metres its middle stands off the straight line between its ends, + to the left) or through (a point it passes); null removes', example: '{"op":"wall.set","wall":"ground.walls[0]","thickness":0.3,"finish":{"n":"wall_tiles"}}' },
+  { op: 'wall.set', fields: ['wall', ...ops.WALL_FIELDS], summary: 'set thickness, outer, material, facade, plinth, top, out, extend, finish {side: material, a list of bands [{material, z: [from, to], offset, width}] (a plain material in it: the face under them) or null}, bulge (a curved wall: metres its middle stands off the straight line between its ends, + to the left) or through (a point it passes); null removes', example: '{"op":"wall.set","wall":"ground.walls[0]","thickness":0.3,"finish":{"n":"wall_tiles"}}' },
   { op: 'wall.paint', fields: ['wall', 'side', 'material', 'at'], summary: 'paint a wall face; with `at` (metres from the wall\'s `from`) only the segment holding it, bounded by wall junctions and opening edges, as a full-height finish band; repainting replaces it, equal neighbours merge', example: '{"op":"wall.paint","wall":"ground.walls[3]","side":"s","material":"#c8d6e5","at":6}' },
   { op: 'wall.split', fields: ['wall', 'at', 'point', 'preview'], summary: 'split a wall at `at` (metres from its from) or the `point` [x, y] nearest on it: it keeps its id and the openings before the cut; a new wall (appended, with its own id) takes the rest. Every opening keeps its id. Alias @a names the new wall', example: '{"op":"wall.split","wall":"ground.walls[0]","at":2.5}' },
   { op: 'wall.split-joints', fields: ['wall', 'floor'], summary: 'split a `wall`, or every wall of a `floor`, where other walls end on it or cross it: each piece is a wall of its own, keeping openings, finishes and ids. Reports split, and skipped with why (a joint inside a door or window, a confirmed length without unlock)', example: '{"op":"wall.split-joints","wall":"ground.walls[0]"}' },
@@ -247,12 +255,14 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...hiddenOps.HIDDEN_COMMANDS,
   ...sheetOps.SHEET_COMMANDS,
   ...roofOps.ROOF_COMMANDS,
+  ...ROOF_PLACE_COMMANDS,
   ...roofWinOps.ROOFWIN_COMMANDS,
   ...balconyOps.BALCONY_COMMANDS,
   ...electricalOps.ELECTRICAL_COMMANDS,
   ...dimensionOps.DIMENSION_COMMANDS,
   DIMENSION_EDIT_ROW,   // #208
   ...blockOps.BLOCK_COMMANDS,
+  ...chimneyOps.CHIMNEY_COMMANDS,
   ...voidOps.VOID_COMMANDS,   // #475
   ...gardenOps.GARDEN_COMMANDS,
   ...railingOps.RAILING_COMMANDS,   // #762
@@ -295,6 +305,7 @@ type Target =
   | roofWinOps.RoofWinTarget
   | balconyOps.BalconyTarget
   | blockOps.BlockTarget
+  | chimneyOps.ChimneyTarget
   | voidOps.VoidTarget
   | gardenOps.GardenTarget
   | buildingOps.BuildingTarget
@@ -526,6 +537,12 @@ class Run {
         const id = this.itemId(c.id);
         push(c.op, replaceItem(doc, id, this.itemFields(c, true)));
         return this.bind(c, { kind: 'item', id });
+      }
+      case 'item.to-feature': {   // #861
+        const id = this.itemId(c.id), r = itemToFeature(doc, id, this.unlocks);
+        push(c.op, r.change);
+        for (const [k, t] of this.aliases) if (t.kind === 'item' && t.id === id) this.aliases.delete(k);
+        return this.bind(c, { kind: 'feature', i: r.i } as any);
       }
       case 'item.delete': {
         const id = this.itemId(c.id);
@@ -943,6 +960,11 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
+      case 'chimney.add': case 'chimney.set': case 'chimney.push': case 'chimney.delete': case 'chimney.opening.add': case 'chimney.opening.set': case 'chimney.opening.delete': case 'chimney.from': {   // #859
+        const r = chimneyOps.chimneyCommand(doc, c as chimneyOps.ChimneyCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
       case 'void.add': case 'void.set': case 'void.delete': {   // #475
         const r = voidOps.voidCommand(doc, c as voidOps.VoidCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
@@ -952,6 +974,11 @@ class Run {
         const r = roofOps.roofCommand(doc, c as roofOps.RoofCommand, this.aliases);
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
+      }
+      case 'roof.move': case 'roof.turn': case 'roof.copy': {   // #872
+        const r = roofPlaceCommand(doc, c as roofOps.RoofCommand, this.aliases, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        return this.bind(c, r.target);
       }
       case 'building.add': case 'building.set': case 'building.delete': case 'building.settle': case 'building.pad': {
         const r = buildingOps.buildingCommand(doc, c as buildingOps.BuildingCommand, (v, f, signed) => this.len(v, f, signed));
@@ -1120,6 +1147,33 @@ function deviceExtra(c: Record<string, unknown>): Record<string, unknown> | unde
   return Object.keys(out).length ? out : undefined;
 }
 
+/** An operation in the one documented spelling (#862). Also taken: `.remove` for `.delete` and back, `type` for
+ *  `kind` and back where the operation has only the other, and `floor` for `material` on room.set when it names no
+ *  floor. Anything else comes back as it is, so what was accepted before means what it meant. */
+function spelled(value: Record<string, unknown>, doc: HouseDocument): Record<string, unknown> {
+  let c = value;
+  const op = String(c.op);
+  if (!FIELDS[op]) {
+    const other = op.replace(/\.(delete|remove)$/, (_, v) => (v === 'delete' ? '.remove' : '.delete'));
+    if (other !== op && FIELDS[other]) c = { ...c, op: other };
+  }
+  const fields = FIELDS[String(c.op)];
+  if (!fields) return value;
+  for (const [given, known] of [['type', 'kind'], ['kind', 'type']] as const) {
+    if (c[given] === undefined || c[known] !== undefined || fields.includes(given) || !fields.includes(known)) continue;
+    const { [given]: v, ...rest } = c;
+    c = { ...rest, [known]: v };
+  }
+  if (c.op === 'room.set' && c.material === undefined && typeof c.floor === 'string') {
+    const raw = doc.raw() as any, floor = c.floor;
+    if (!(raw?.floors ?? []).some((f: any) => String(f?.id) === floor) && new Materials(raw?.materials).has(floor)) {
+      const { floor: material, ...rest } = c;
+      c = { ...rest, material };
+    }
+  }
+  return c;
+}
+
 function targetOf(c: Record<string, unknown>): string {
   for (const k of ['id', 'wall', 'opening', 'sensor', 'room', 'view', 'floor', 'name']) if (typeof c[k] === 'string') return c[k] as string;
   return '';
@@ -1174,7 +1228,7 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
   if (tree) for (const { key } of unknownUses(tree)) unknownBefore.set(key, (unknownBefore.get(key) ?? 0) + 1);
   batch.forEach((value, i) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new CommandError(i, '', 'expected command object');
-    const c = value as Record<string, unknown>;
+    const c = spelled(value as Record<string, unknown>, doc);
     const target = targetOf(c);
     const fields = FIELDS[String(c.op)];
     if (!fields) throw new CommandError(i, target, unknownOp(String(c.op)), 'op');

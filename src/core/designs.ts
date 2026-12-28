@@ -10,7 +10,7 @@
 // `text` is always the design's own house: its snapshot, or its ops replayed on its base (cli/alt.ts altText).
 import { parse } from 'yaml';
 import { moveRoofsToLevel } from '../migrate/roof-level.ts';
-import { AltError, diffElements, mergeAlt, type Alternative, type Change, type Conflict, type MergeResult } from './alternatives.ts';
+import { AltError, diffElements, elements, floorKey, floorOfKey, mergeAlt, type Alternative, type Change, type Conflict, type MergeResult } from './alternatives.ts';
 import { HouseDocument } from './document.ts';
 import { normalize, slug } from './normalize.ts';
 import { renameBuilding, stemOf, takenIds } from './ops/building-rename.ts';
@@ -55,7 +55,19 @@ function ownFloors(base: any, design: any, b: string): Set<string> {
   return out;
 }
 
-const isRoofKey = (k: string, levels: Set<string>) => k.startsWith('@site/roofs/') || [...levels].some((l) => k.startsWith(`${l}/roofs/`));
+/** Is a change of a garden thing one of what belongs to building `b` (#857): before and after it, where it is. */
+function siteThingsOf(B: any, D: any): (key: string, b: string) => boolean {
+  let was: ReturnType<typeof elements> | undefined, now: typeof was;
+  return (key, b) => {
+    if (!key.startsWith('@site/features/') && !key.startsWith('@site/outdoor/')) return false;
+    was ??= elements(B); now ??= elements(D, B);
+    const a = was.get(key)?.value, z = now.get(key)?.value;
+    const gone = !floorsOfBuilding(D, b).length;          // left out: its things stay without the reference
+    return (a || z) !== undefined && (!a || a.building === b) && (!z || z.building === b || (gone && !!a && z.building === undefined));
+  };
+}
+
+const isRoofKey = (k: string, levels: Set<string>) => k.startsWith('@site/roofs/') || [...levels].some((l) => k.startsWith(`${floorKey(l)}/roofs/`));
 const siteMeta = (raw: any) => { const { roofs: _, ...rest } = isObj(raw?.site) ? raw.site : ({} as Obj); return Object.fromEntries(Object.entries(rest).filter(([, v]) => !(Array.isArray(v) && (!v.length || v.some(isObj))))); };
 
 function words(c: Change): string {
@@ -64,9 +76,9 @@ function words(c: Change): string {
   if (k.startsWith('@buildings/')) return `where ${k.slice(11).replace(/^name:/, '')} stands (${verb})`;
   if (k.startsWith('@site/')) { const [, l, id] = k.split('/'); return `the site's ${l} ${id!.replace(/^name:/, '')} (${verb})`; }
   if (k.startsWith('top/')) return `the house's ${k.slice(4)} (${verb})`;
-  const p = k.split('/');
-  if (p[1] === 'floor') return `floor ${p[0]} (${verb})`;
-  return `floor ${p[0]}: ${p.slice(1).filter((x) => x !== 'o').join(' ').replace(/name:/g, '')} (${verb})`;
+  const p = k.split('/'), floor = floorOfKey(k);
+  if (p[1] === 'floor') return `floor ${floor} (${verb})`;
+  return `floor ${floor}: ${p.slice(1).filter((x) => x !== 'o').join(' ').replace(/name:/g, '')} (${verb})`;
 }
 
 /** What `design` changes against `base` that is not the building's, in plain words. Empty: it is a design of it. */
@@ -75,20 +87,22 @@ export function outsideBuilding(baseText: string, designText: string, building: 
   const mine = ownFloors(B, D, building), isMine = roofFilter([B, D], building);
   const levels = new Set([levelId(B), levelId(D)].filter((x): x is string => !!x));
   const out: string[] = [];
+  const things = siteThingsOf(B, D);
   for (const c of diffElements(B, D)) {
-    const k = c.key, head = k.split('/')[0]!;
+    const k = c.key, floor = floorOfKey(k);
+    if (things(k, building)) continue;                                    // what belongs to it (#857)
     if (isRoofKey(k, levels)) continue;                                   // compared below, as a whole
     if (k === `@buildings/name:${building}`) continue;
     if (k === 'top/buildings' && !list(B.buildings).length && !list(D.buildings).length) continue;
     if (k === 'top/site' && same(siteMeta(B), siteMeta(D))) continue;
-    if (head === 'top' && (DEFS as readonly string[]).includes(k.slice(4))) {
+    if (k.startsWith('top/') && (DEFS as readonly string[]).includes(k.slice(4))) {
       const was = isObj(B[k.slice(4)]) ? B[k.slice(4)] : {}, now = isObj(D[k.slice(4)]) ? D[k.slice(4)] : {};
       for (const id of Object.keys(was)) {
         if (!(id in now)) { if (!opts.allowRemovedDefinitions) out.push(`the ${k.slice(4)} ${id} (removed)`); } else if (!same(was[id], now[id])) out.push(`the ${k.slice(4)} ${id} (changed)`);
       }
       continue;
     }
-    if (levels.has(head) && k === `${head}/floor`) {
+    if (floor !== null && levels.has(floor) && k === `${floorKey(floor)}/floor`) {
       // the roof level itself may come with a building's first roof, and go with the house's last
       if (c.op === 'add' && !levelId(B)) continue;
       if (c.op === 'change') {
@@ -98,7 +112,7 @@ export function outsideBuilding(baseText: string, designText: string, building: 
       out.push(words(c));
       continue;
     }
-    if (!head.startsWith('@') && head !== 'top' && mine.has(head)) continue;
+    if (floor !== null && mine.has(floor)) continue;
     out.push(words(c));
   }
   const others = (raw: any) => rawRoofs(raw).filter((r) => !isMine(r));
@@ -162,7 +176,7 @@ export function designText(baseText: string, text: string, building: string): st
   renamed.roofs.forEach((r, k) => {
     const was = mineRoofs[k]![0] as Obj;
     if (was.name !== undefined) r.name = roofName(was.name);
-    if (was.joins !== undefined && was.joins !== null) r.joins = roofName(was.joins);
+    for (const k of ['joins', 'continues']) if (was[k] !== undefined && was[k] !== null) r[k] = roofName(was[k]);
   });
   renamed.floors.forEach((f, k) => writeLeaves(doc, ['floors', fis[k]!], D.floors[fis[k]!], f));
   const base = roofsPath(D);
@@ -213,9 +227,10 @@ function takeRoofs(doc: HouseDocument, D: any, from: any[], to: any[], b: string
 /** The changes of building `b` between two states of a house: its floors, its place and its roofs. */
 function changesOf(B: any, D: any, b: string, isMine: (r: unknown) => boolean): { elements: Change[]; all: Change[] } {
   const mine = ownFloors(B, D, b), levels = new Set([levelId(B), levelId(D)].filter((x): x is string => !!x)), diff = diffElements(B, D);
+  const things = siteThingsOf(B, D);
   const elements = diff.filter((c) => {
-    const head = c.key.split('/')[0]!;
-    return !isRoofKey(c.key, levels) && !levels.has(head) && (c.key === `@buildings/name:${b}` || mine.has(head));
+    const floor = floorOfKey(c.key) ?? '';
+    return !isRoofKey(c.key, levels) && !levels.has(floor) && (c.key === `@buildings/name:${b}` || mine.has(floor) || things(c.key, b));
   });
   const roofs = (raw: any) => rawRoofs(raw).filter(isMine);
   return { elements, all: [...elements, ...diff.filter((c) => isRoofKey(c.key, levels) && !same(roofs(B), roofs(D)))] };
@@ -247,7 +262,7 @@ function takeBuilding(baseText: string, text: string, current: string, b: string
     const since = diffElements(B, C).filter((c) => c.op === 'add' && gone.includes(c.key.split('/')[0]!));
     const floors = floorsOfBuilding(C, b).filter((f) => !list(B.floors).some((x) => x?.id === f.id));
     for (const c of since) conflicts.push(conflict(c.key, null, null, 'added since'));
-    for (const f of floors) conflicts.push(conflict(`${f.id}/floor`, null, null, 'added since'));
+    for (const f of floors) conflicts.push(conflict(`${floorKey(String(f.id))}/floor`, null, null, 'added since'));
   }
 
   // new ids must be new in this house too

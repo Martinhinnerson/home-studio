@@ -42,6 +42,11 @@ export const TYPE_OPTIONS: Record<string, TypeOption[]> = {
   kitchen: [
     ['units', t('Base units'), 'num', t('units')], ['handle', t('Handles'), 'seg', [['bar', t('Bar')], ['none', t('None')]]],
     ['sink', t('Sink'), 'bool'], ['hob', t('Hob'), 'bool'], ['upper', t('Wall units'), 'bool'],
+    ['worktop', t('Worktop|material'), 'material'], ['counter', t('Worktop height'), 'num', 'm'], ['plinth', t('Plinth'), 'num', 'm'],
+  ],
+  island: [
+    ['units', t('Base units'), 'num', t('units')],
+    ['worktop', t('Worktop|material'), 'material'], ['counter', t('Worktop height'), 'num', 'm'], ['plinth', t('Plinth'), 'num', 'm'],
   ],
   closet: [
     ['doors', t('Doors'), 'num', t('doors')], ['door_style', t('Door style'), 'seg', [['sliding', t('Sliding')], ['hinged', t('Hinged')]]],

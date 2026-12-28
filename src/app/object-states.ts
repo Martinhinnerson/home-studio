@@ -15,7 +15,7 @@ interface Kept { path: Path; floor: string | null; id: string | null; value: unk
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const at = (raw: any, path: Path): any => path.reduce<any>((o, k) => (o == null ? undefined : o[k]), raw);
 const key = (p: Path) => p.join('/');
-const FLOOR_LISTS = ['walls', 'rooms', 'stairs', 'voids', 'blocks', 'balconies', 'furniture', 'devices', 'lamps', 'motion', 'leaks', 'power', 'roofs'];
+const FLOOR_LISTS = ['walls', 'rooms', 'stairs', 'voids', 'blocks', 'chimneys', 'balconies', 'furniture', 'devices', 'lamps', 'motion', 'leaks', 'power', 'roofs'];
 const SITE_LISTS = ['outdoor', 'features', 'ramps', 'roofs'];
 const line = (w: any) => (Array.isArray(w) ? w.slice(0, 4) : isObj(w) ? [...(w.from ?? []), ...(w.to ?? [])] : null);
 /** An opening's place is its wall's too. */
@@ -259,7 +259,7 @@ export class ObjectStates {
       floors: house.floors.map(f => {
         const nth = <T>(list: string, l: T[]) => l.filter((_, i) => !this.hides(`${f.id}.${list}[${i}]`));
         return { ...f, walls: on(f.walls), doors: on(f.doors), rooms: on(f.rooms), stairs: on(f.stairs), furniture: on(f.furniture), devices: on(f.devices), lamps: on(f.lamps),
-          ...(f.blocks ? { blocks: on(f.blocks) } : {}), ...(f.balconies ? { balconies: on(f.balconies) } : {}), ...(f.wells ? { wells: on(f.wells) } : {}),
+          ...(f.blocks ? { blocks: on(f.blocks) } : {}), ...(f.chimneys ? { chimneys: on(f.chimneys) } : {}), ...(f.balconies ? { balconies: on(f.balconies) } : {}), ...(f.wells ? { wells: on(f.wells) } : {}),
           motion: nth('motion', f.motion), leaks: nth('leaks', f.leaks), power: nth('power', f.power) };
       }),
       site: { ...site, roofs: on(site.roofs), outdoor: on(site.outdoor), ...(site.features ? { features: on(site.features) } : {}), ...(site.ramps ? { ramps: on(site.ramps) } : {}) },

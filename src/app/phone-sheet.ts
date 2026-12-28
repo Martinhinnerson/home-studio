@@ -3,6 +3,7 @@
 // it grows up over the view (touch.css, --sheet-cover), and the view moves just enough to keep the selected
 // thing above it. Never while a pointer is down, and never for a thing that was panned out of sight.
 
+import { dragEscape } from './drag-escape.ts';
 import { Vector3 } from 'three';
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
@@ -127,6 +128,14 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
     grab = { id: e.pointerId, y: e.clientY, height: sheet()!.offsetHeight, moved: false };
     justDragged = false;
     handle.setPointerCapture(e.pointerId);
+    const off = dragEscape(() => {
+      off();
+      if (!grab) return false;
+      grab = null; dragged = null;
+      apply();
+      return true;
+    });
+    handle.addEventListener('lostpointercapture', off, { once: true });
   });
   handle.addEventListener('pointermove', (e) => {
     if (!grab || e.pointerId !== grab.id) return;

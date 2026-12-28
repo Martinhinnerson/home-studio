@@ -118,6 +118,27 @@ try {
   assert.equal(await yaml(), file);
   assert.equal(await selected(), 'main.walls[4]', 'Escape kept the selection');
 
+  // #866: an end that is held when Escape comes stays given up, the release does nothing, and a second Escape deselects
+  await select(4);
+  await press([8, 3], [9, 4]);
+  await page.keyboard.press('Escape');
+  await page.mouse.move(...await at(10, 5));
+  await page.mouse.up();
+  await ready();
+  assert.deepEqual([await yaml(), await selected()], [file, 'main.walls[4]']);
+  await page.keyboard.press('Escape');
+  assert.equal(await selected(), null, 'the next Escape is the editor\'s again');
+  await select(4);
+  // a drag that is not the drawing's: the panel's divider goes back to its width
+  const panelWidth = () => page.evaluate(() => getComputedStyle(document.querySelector('main')!).getPropertyValue('--panel-w'));
+  const wide = await panelWidth(), edge = (await page.locator('#panel-divider').boundingBox())!;
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(edge.x - 120, edge.y + 200, { steps: 4 });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.deepEqual([await panelWidth(), await selected()], [wide, 'main.walls[4]']);
+
   // a tap on an end takes an exact length, from the other end
   await page.mouse.click(...await at(8, 3));
   const input = page.locator('#wall-length');

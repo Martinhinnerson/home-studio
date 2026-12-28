@@ -19,6 +19,7 @@ import { CATALOGUE } from '../app/catalogue.ts';
 import { wallIds } from '../cli/render-marks.ts';
 import type { DrawingScale, Orientation, SheetSize, Units } from './drawing.ts';
 import { checkLine, textWidth } from './drawing.ts';
+import { chimneysAgainst } from './chimney-drawings.ts';
 import { pointWords, sheetWords, type SheetLanguage } from './sheet-words.ts';
 import { compassWord, faceKey, faceNames, faceNormal, facesOf, fromDir, sideOf, type Face } from './elevation-names.ts';
 import { itemType, materialName } from './thing-names.ts';
@@ -131,6 +132,7 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
     const z0 = Number(it.z ?? 0) || 0;
     items.push({ id: it.uid, name: it.name ? String(it.name) : words.name(itemType(it.type)), x0, x1, z0, z1: z0 + itemHeight(it) });
   }
+  items.push(...chimneysAgainst(f, { dist, xOf, length, top, reach: REACH, say }));   // #859
   const bands = (w.bands?.[side] ?? []).map((b) => {
     const a = b.a ?? null, e = b.b ?? null;
     const xa = a === null ? 0 : xOf(axisPoint(a)), xb = e === null ? length : xOf(axisPoint(e));

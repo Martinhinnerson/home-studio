@@ -1,5 +1,5 @@
 // Properties of the ready-made pieces (#797): a balcony (its size, slab, railing and material; balcony.set) and a
-// canopy, a roof on posts (a porch roof, a carport: its size, posts and roof material; roof.set and canopy.set),
+// canopy, a roof on posts (a porch roof, a carport: its size and posts; roof.set and canopy.set),
 // below the roof's own section (tool-roof.ts roofSection: type, pitch, eaves height). Each change is one command and
 // one undo step. Placed with the Doors & windows tool's Balcony and Porch roof and the Building tool's Carport
 // (tool-pieces.ts, tool-building.ts).
@@ -78,7 +78,7 @@ const withKey = (o: Record<string, unknown>, k: string, v: unknown): Record<stri
 };
 const wrap = (el: HTMLElement): HTMLElement => { el.style.flexWrap = 'wrap'; return el; };
 
-/** A selected roof on posts (a porch roof, a carport): its size, its posts and the roof's material; [] for another roof. */
+/** A selected roof on posts (a porch roof, a carport): its size and its posts (its covering is under Look, panel-roof.ts); [] for another roof. */
 export function canopySections(ui: PieceUi, s: Selection): HTMLElement[] {
   const ed = ui.ed, target = roofOfSelection(s), house = docHouse(ed);
   if (!target || target.k !== undefined || target.w !== undefined || !house) return [];
@@ -94,7 +94,6 @@ export function canopySections(ui: PieceUi, s: Selection): HTMLElement[] {
     ui.row(against ? t('Width') : t('Width (x)'), metres('canopy-width', t('Width'), width, (n) => size(n, depth))),
     ui.row(against ? t('Depth') : t('Length (y)'), metres('canopy-depth', t('Depth'), depth, (n) => size(width, n))),
     ui.row(t('Post size'), metres('canopy-post-size', t('Post size'), typeof ownPosts.size === 'number' ? ownPosts.size : undefined, (n) => posts({ post_size: n }), fmt(roof.posts.size))),
-    ui.row(t('Post material'), ...ui.material(typeof ownPosts.material === 'string' ? ownPosts.material : '', roof.posts.material, (m) => posts({ post_material: m }))),
-    ui.row(t('Roof material'), ...ui.material(typeof raw.material === 'string' ? raw.material : '', roof.material, (m) => run(ed, { op: 'roof.set', roof: ref, material: m }))));
+    ui.row(t('Post material'), ...ui.material(typeof ownPosts.material === 'string' ? ownPosts.material : '', roof.posts.material, (m) => posts({ post_material: m }))));
   return [out];
 }

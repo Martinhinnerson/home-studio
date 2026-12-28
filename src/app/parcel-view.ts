@@ -30,6 +30,9 @@ function outside(a: P2, b: P2, middle: P2): P2 {
   return [m[0] + nx * off, m[1] + ny * off + 4];
 }
 
+/** Show ▸ Property line (#865), kept in this browser. */
+const SHOWN_KEY = 'home-studio:property-line';
+
 const instances = new WeakMap<Editor, ParcelView>();
 export const parcelView = (ed: Editor): ParcelView => instances.get(ed) ?? new ParcelView(ed);
 
@@ -42,9 +45,18 @@ export class ParcelView {
   open: (pick: ParcelPick | null) => void = () => {};
 
   private read: House | null = null;
+  private kept = true;
+  /** Off: the line, its guide and marks are neither drawn nor picked, except while the Property line tool has them. */
+  get shown(): boolean { return this.kept; }
+  set shown(on: boolean) {
+    this.kept = on;
+    try { localStorage.setItem(SHOWN_KEY, String(on)); } catch { /* storage unavailable */ }
+    this.ed.vp.requestRender();
+  }
 
   constructor(private ed: Editor) {
     instances.set(ed, this);
+    try { this.kept = localStorage.getItem(SHOWN_KEY) !== 'false'; } catch { /* storage unavailable */ }
     const vp = ed.vp;
     this.svg.id = 'plan-parcel';
     vp.renderer.domElement.after(this.svg);
@@ -163,7 +175,7 @@ export class ParcelView {
 
   private render(): void {
     const house = this.visible ? this.house : null, state = this.state?.() ?? null;
-    const markup = !house ? '' : (house.site.parcel ? this.drawLine(house, state) : '') + (state ? this.drawDraft(state) : '');
+    const markup = !house ? '' : (house.site.parcel && (this.kept || state) ? this.drawLine(house, state) : '') + (state ? this.drawDraft(state) : '');
     if (markup !== this.markup) this.svg.innerHTML = this.markup = markup;
   }
 
@@ -180,7 +192,7 @@ export class ParcelView {
 
   /** The corner, else the side, of the property line under the pointer. */
   pick(ev: { clientX: number; clientY: number; pointerType?: string }): ParcelPick | null {
-    const parcel = this.visible ? this.house?.site.parcel : null;
+    const parcel = this.visible && (this.kept || this.state) ? this.house?.site.parcel : null;
     if (!parcel) return null;
     const p = this.at(ev), touch = ev.pointerType === 'touch';
     let best: ParcelPick | null = null, near = touch ? 22 : 10;

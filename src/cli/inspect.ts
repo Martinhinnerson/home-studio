@@ -9,12 +9,13 @@ import { certaintyField, compactDims, markedElements, type MarkedElement } from 
 import type { Rect, Wall } from '../core/spec.ts';
 import { openingSpan, wallFrame } from '../geom/openings.ts';
 import { arcPolyline } from '../geom/arc.ts';
+import { chimneyRect } from '../core/chimneys.ts';
 import { didYouMean } from '../core/unrecognized.ts';
 import { CliFailure } from './failure.ts';
 import { loadSnapshot, saveSnapshot, type Lookup, type Snapshot, type RowSig } from './revision-store.ts';
 
 const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width','src','certainty','dims','covering','outer'];
-const kinds = ['furniture','devices','lamps','outdoor','room','wall','opening','stair'];
+const kinds = ['furniture','devices','lamps','outdoor','room','wall','opening','stair','chimney'];
 const flags = ['floor','kind','id','fields','bounds','limit','cursor','since'];
 export const inspectHelp = `home-studio inspect <house.yaml> [--floor ID] [--kind KIND] [--id ID]
   [--fields LIST] [--bounds xmin,ymin,xmax,ymax] [--limit 1..100] [--cursor TOKEN]
@@ -160,6 +161,12 @@ function* rows({ house, document }: Loaded, revision: string) {
   // stairs (#120): "<floor>.stairs[k]", for stair.set and stair.delete
   for (const f of house.floors) for (const st of f.stairs) {
     yield { ref: { kind: 'stair' as const, src: st.src }, floor: f.id, kind: 'stair', id: st.src, type: st.shape ?? 'straight', z: st.z, bounds: st.rect, material: st.material };
+  }
+  // chimneys through the floors (#859): one row each, on the floor it starts on; type says what it goes through
+  for (const f of house.floors) for (const c of f.chimneys ?? []) {
+    const fires = c.openings.map((o, i) => `opening ${i}: ${o.floor} ${o.side} ${o.size[0]}x${o.size[1]}x${o.depth}`);
+    yield { ref: { kind: 'chimney' as const, src: c.src }, floor: f.id, kind: 'chimney', id: c.src, type: [...c.floors, ...(c.through ? ['roof'] : [])].join(' > '), ...(c.name ? { name: c.name } : {}),
+      at: c.at, size: c.size, bounds: chimneyRect(c), material: c.material, ...(fires.length ? { dims: fires.join(', ') } : {}) };
   }
 }
 

@@ -14,6 +14,7 @@ import { refOf } from './selection-set.ts';
 import { isDeviceSelection } from './tool-devices.ts';
 import { isTerrainPath } from './terrain-edit.ts';
 import { roofAt, roofRef } from '../core/roof-level.ts';
+import { roofDeletion } from './roof-actions.ts';
 
 /** A lamp, device or sensor: its command, and the Home Assistant link that goes with it (asked about first). */
 export function deviceDeletion(ed: Editor, s: Selection): { cmds: EditCommand[]; binding: string | undefined } {
@@ -31,6 +32,7 @@ export function partDeletion(ed: Editor, s: Selection): EditCommand[] | null {
   if (s.kind === 'void') return [{ op: 'void.delete', void: s.src! } as unknown as EditCommand];      // a floor opening (#486)
   if (isPlantingPath(s.path)) return [{ op: 'planting.delete', id: (ed.doc!.get(s.path) as { id: string }).id }];     // drops an empty site.plantings
   const at = s.kind === 'roof' ? roofAt(s.path) : null;
+  if (at && at.w === undefined && ed.house) return roofDeletion(ed.house, ed.raw, s);      // a roof, a dormer (#872)
   return at?.w !== undefined ? [{ op: 'roof_window.remove', window: `${roofRef(ed.house!, at.i)}.windows[${at.w}]` }] : null;   // a roof window (#202)
 }
 

@@ -1,3 +1,4 @@
+import { arrowStep } from './arrow-step.ts';
 import { sizeLabels } from './size-labels.ts';
 import { onFootprint, ringRadius } from './rotate-ring.ts';
 import { written } from './shortcuts.ts';
@@ -463,16 +464,7 @@ export abstract class MoveTool extends Tool {
     return uids.map((id) => ({ op: 'item.delete' as const, id }));
   }
 
-  /** One arrow press on the ground: a snap step (Shift: ten, Alt: 1 cm), along the axis nearest the key on the screen. */
-  private arrow(e: KeyboardEvent): P | null {
-    const v = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, P>)[e.key];
-    if (!v) return null;
-    const step = (e.altKey ? 0.01 : this.ed.gridStep || 0.05) * (e.shiftKey ? 10 : 1);
-    const { right, up } = this.vp.groundAxes();
-    const g: P = [right[0] * v[0] + up[0] * v[1], right[1] * v[0] + up[1] * v[1]];
-    const ax: P = Math.abs(g[0]) >= Math.abs(g[1]) ? [Math.sign(g[0]), 0] : [0, Math.sign(g[1])];
-    return [r3(ax[0] * step), r3(ax[1] * step)];
-  }
+  private arrow(e: KeyboardEvent): P | null { return arrowStep(this.ed, e); }
 
   /** Arrows on one selected thing that is not furniture. A room's outline alone does not move (#214). */
   private nudgeOther(e: KeyboardEvent): boolean {

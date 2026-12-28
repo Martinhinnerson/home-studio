@@ -19,9 +19,11 @@ import { startWallEdit } from './tool-wall-edit.ts';
 import { automatable } from './automation-start.ts';
 import { t } from './i18n.ts';
 import { pointEdit } from './point-edit.ts';
+import { copyRoofCommands, selectedRoof } from './roof-actions.ts';
 import { keyText, written } from './shortcuts.ts';
 import { canEditPiece, editPiece } from './piece-open.ts';
 import { replaceable, startReplace } from './replace-item.ts';
+import { drawableUid, makeDrawnArea } from './drawn-area.ts';
 import { canMakeComponent, makeComponentFromSelection } from './component-actions.ts';
 
 export interface MenuDeps {
@@ -100,13 +102,14 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
     const copies = (x: Selection) => !ed.vp.roof && x.kind !== 'room' && x.kind !== 'roof' && !isPlantingPath(x.path)
       && (x.kind !== 'opening' || walls.has(x.wall!)) && (isPointSelection(x) || !!x.uid || /^[^.\s]+\.\w+\[\d+\](\.openings\[\d+\])?$/.test(refOf(x)));
     const held = sels.filter((x) => ed.states.isLocked(x.path)).length;
+    const roof = on === 'selection' ? selectedRoof(ed) : null;
     const edit = sels.length === 1 ? pointEdit(ed) : undefined, pts = edit?.points();
     return {
       on,
       kinds: sels.map((x) => x.kind),
       opening: s?.kind === 'opening' ? String(value?.type ?? 'window') : undefined,
-      duplicable: sels.some(copies),
-      turnable: !!value && sels.length === 1 && ((s!.kind === 'item' && !!s!.uid && !!itemPlace(value)) || !!edit?.turnable()),
+      duplicable: sels.some(copies) || (!!roof && !roof.follows),
+      turnable: (!!roof && !roof.follows) || !!value && sels.length === 1 && ((s!.kind === 'item' && !!s!.uid && !!itemPlace(value)) || !!edit?.turnable()),
       point: (pts && (at && edit!.under(at) || (pts.chosen !== null ? 'point' : null))) || undefined,
       fewest: !!pts && pts.count <= pts.min,
       locked: !held ? 'none' : held === sels.length ? 'all' : 'some',
@@ -119,6 +122,7 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
       automatable: on === 'selection' && sels.length === 1 && automatable(ed, s!),
       piece: on === 'selection' && canEditPiece(ed),
       replaceable: on === 'selection' && !!replaceable(ed),
+      drawable: on === 'selection' && !!drawableUid(ed),
       componentable: on === 'selection' && canMakeComponent(ed),
     };
   }
@@ -152,13 +156,15 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
       case 'remove-point': return { label: t('Remove this point'), key: 'Del', run: () => pointEdit(ed)?.remove(at) };
       case 'turn': return { label: t('Turn 90°'), key: 'R', run: turn(90), preview: () => deps.turned(90) };
       case 'turn-back': return { label: t('Turn −90°'), key: written('Shift+R'), run: turn(-90), preview: () => deps.turned(-90) };
-      case 'duplicate': return { label: t('Duplicate'), key: written('Mod+D'), run: deps.duplicate, preview: () => actions.duplicateCommands(ed) };
+      case 'duplicate': return { label: t('Duplicate'), key: written('Mod+D'), run: deps.duplicate, preview: () => selectedRoof(ed) ? copyRoofCommands(ed) : actions.duplicateCommands(ed) };
       case 'delete': return { label: t('Delete'), key: 'Del', run: deps.remove, preview: deps.deletion };
       case 'hide': return { label: t('Hide'), key: keyText('sel:hide'), run: () => deps.selectionAction('hide'), preview: () => hideDraft(ed) };
       case 'isolate': return { label: t('Show only this'), key: keyText('sel:isolate'), run: () => deps.selectionAction('isolate') };
       case 'lock': return { label: t('Lock'), key: keyText('sel:lock'), run: () => deps.selectionAction('lock') };
       case 'unlock': return { label: t('Unlock'), key: keyText('sel:lock'), run: () => deps.selectionAction('lock') };
+      case 'edit-roof': return { label: t('Edit roof'), run: () => ed.openRoof(s) };
       case 'edit-piece': return { label: t('Edit piece…'), run: () => editPiece(ed) };
+      case 'make-drawn': return { label: t('Make it a drawn area'), run: () => makeDrawnArea(ed, drawableUid(ed)!) };
       case 'replace': return { label: t('Replace with…'), run: () => startReplace(ed) };
       case 'make-component': return { label: t('Make a component from this…'), run: () => { void makeComponentFromSelection(ed); } };
       case 'automate': return { label: t('Automation with this…'), run: deps.automate };

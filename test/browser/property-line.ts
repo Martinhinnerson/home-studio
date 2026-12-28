@@ -201,6 +201,18 @@ try {
     assert.match(await page.evaluate(() => (window as any).studio.ed.doc.toString()), /# keep me/);
     await shot('selected');
     await opened('selected-open');
+    // ---- Show ▸ Property line (#865): hidden it is neither drawn nor picked, and it is remembered ------
+    await byScript('[data-tool=select]');       // the tap took up the line's own tool, which always shows it
+    await byScript('#property-line');
+    assert.equal(await count('#plan-parcel [data-parcel-outline]'), 0);
+    await tap([4, -5]);
+    assert.equal(await count('#plan-parcel [data-parcel-picked]'), 0, 'a hidden line is not taken up');
+    assert.equal(await page.evaluate(() => localStorage.getItem('home-studio:property-line')), 'false');
+    await byScript('[data-tool=parcel]');
+    assert.equal(await count('#plan-parcel [data-parcel-outline]'), 1, 'its own tool shows it');
+    await byScript('[data-tool=select]');
+    await byScript('#property-line');
+    assert.equal(await count('#plan-parcel [data-parcel-outline]'), 1);
     await context.close();
   }
   assert.deepEqual(errors, []);

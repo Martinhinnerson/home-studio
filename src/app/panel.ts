@@ -13,6 +13,7 @@ import { wallActions } from './tool-wall-edit.ts';
 import { voidSections } from './panel-void.ts';
 import { stairSections } from './panel-stair.ts';
 import { blockSections } from './panel-block.ts';
+import { chimneySections } from './panel-chimney.ts';
 import { relatedSection } from './related-panel.ts';
 import { mountFieldCopy } from './field-copy.ts';
 import { inventoryOverview, inventorySection } from './panel-records.ts';
@@ -27,9 +28,12 @@ import { isPointSelection } from './electrical-view.ts';
 import { circuitsSection, pointSection } from './panel-electrical.ts';
 import { sensorViewSection } from './panel-coverage.ts';
 import { audioSection } from './panel-audio.ts';
+import { belongsSection } from './belongs-ui.ts';
 import { arrangeSections, groupOfTitle, inGroup } from './panel-sections.ts';
 import { multiSections, type Target } from './panel-multi.ts';
 import { lookSection } from './look-chooser.ts';
+import { bandSection } from './panel-bands.ts';
+import { unitsRows } from './panel-kitchen.ts';
 import { treeKindRow } from './panel-tree.ts';   // #782
 import { lampLightSection } from './panel-lighting.ts';
 import { showsHaArea } from './ha-line.ts';
@@ -58,6 +62,7 @@ import { pieceButton, piecesOf } from './piece-open.ts';   // #856
 import { linksSection } from './panel-ha-links.ts';
 import { buildupSection } from './panel-buildup.ts';
 import { houseSection, SIZE_LABELS } from './panel-house.ts';
+import { houseProblem } from './file-problem.ts';
 import { alternativesSection } from './alternatives-panel.ts';
 import { thisHouse } from './panel-this-house.ts';
 import { historyOwns, installSection, provenanceSection } from './panel-history.ts';
@@ -87,6 +92,7 @@ import { attachedRailingOf, makeRailingEditable } from './railing-actions.ts';
 import { designsSection } from './designs-panel.ts';
 import { canBeHouse } from '../core/ops/from-shed.ts';
 import { housesSection, makeHouseOfShed } from './houses-panel.ts';
+import { drawableUid, makeDrawnArea } from './drawn-area.ts';
 import { makePart } from './house-parts-ui.ts';
 import { tryoutSection } from './tryout-panel.ts';
 import { plantingSections } from './panel-planting.ts';
@@ -95,6 +101,7 @@ import { terrainSections } from './panel-terrain.ts';
 import { isRampPath, rampSections } from './panel-ramp.ts';
 import { balconySections, canopySections, isBalconyPath, type PieceUi } from './panel-pieces.ts';
 import { isTerrainPath } from './terrain-edit.ts';
+import { roofLook } from './panel-roof.ts';
 import { bayRoofCommand, docHouse, roofSection } from './tool-roof.ts';
 import { roofAt, roofRef } from '../core/roof-level.ts';
 import { COVERING_COLOURS } from '../geom/coverings.ts';
@@ -318,6 +325,8 @@ export class Panel {
     if (links) this.el.append(inGroup(links, s.kind === 'room' ? 'geometry' : 'relationships'));
     const comp = componentSection(ed, s);         // the component it follows, inherited and overridden keys (#547, #549: with several, they write to all)
     if (comp) this.el.append(inGroup(comp, 'relationships'));
+    const owner = several ? null : belongsSection(ed, s);   // #857
+    if (owner) this.el.append(inGroup(owner, 'relationships'));
     if (!several) for (const [sec, group] of [[installSection(ed, s, () => this.render()), 'ha'], [provenanceSection(ed, s), 'geometry'], [inventorySection(ed, s, () => this.render()), 'relationships']] as const) if (sec) this.el.append(inGroup(sec, group));   // #430
     // Advanced: the file's own keys, as they are written, with "add a key" and × to remove a key.
     const adv = h('details', { class: 'adv' }) as HTMLDetailsElement;
@@ -344,6 +353,12 @@ export class Panel {
       b.dataset.act = 'make-house';
       act.append(b);
     }
+    if (!several && drawableUid(ed)) {   // #861
+      const uid = drawableUid(ed)!, b = btn(t('Make it a drawn area'), () => makeDrawnArea(ed, uid));
+      b.dataset.act = 'make-drawn';
+      b.title = t('Turn it into a drawn area or line, to reshape it by its points');
+      act.append(b);
+    }
     if (!several && s.kind === 'wall') act.append(btn(t('Front view'), () => openFrontView(ed, s)));
     { const part = btn(t('Make a part…'), () => void makePart(ed)); part.dataset.act = 'make-part'; part.title = t('Name the selected things as a part of the house, e.g. an extension, to show, hide or plan it together'); act.append(part); }   // #843
     if (s.kind === 'room' && s.path[0] === 'floors' && ed.selected.length === 1) {   // #345: only this room, and back
@@ -368,6 +383,11 @@ export class Panel {
     if (s.kind === 'opening' && value?.type === 'door' && ed.selected.length === 1) {
       const b = btn(t('Make it wider…'), () => openWiden(ed, s));
       b.dataset.act = 'widen-door';
+      act.append(b);
+    }
+    if (!several && s.kind === 'roof' && !ed.vp.roof) {   // #872: its handles are at the roof level
+      const b = btn(t('Edit roof'), () => ed.openRoof(s));
+      b.dataset.act = 'edit-roof';
       act.append(b);
     }
     if (!several && s.kind === 'opening') act.append(btn(t('Select wall'), () => ed.select(ed.selectionFrom({ src: s.wall }))));
@@ -471,7 +491,7 @@ export class Panel {
       }
       if (!isDevice) return true;
     }
-    if (s.kind === 'roof') { for (const sec of [...roofSection(ed, s, () => this.render()), ...canopySections(this.pieceUi(add), s)]) this.el.append(sec); return true; }
+    if (s.kind === 'roof') { for (const sec of [...roofSection(ed, s, () => this.render()), ...canopySections(this.pieceUi(add), s)]) this.el.append(sec); roofLook(this.pieceUi(add), s); return true; }
     if (s.kind === 'wall') {
       const l = wallLine(v);
       const arc = arcOfWall(v), len = l ? arc?.length ?? Math.hypot(l[1][0] - l[0][0], l[1][1] - l[0][1]) : null;
@@ -492,6 +512,7 @@ export class Panel {
         this.inheritMat(t('Inside'), 'material', this.targets(s, 'material')),
         v.outer && (this.inheritMat(t('Façade'), 'facade', this.targets(s, 'facade')) ?? this.row(t('Façade'), ...this.mat([...p, 'facade'], v.facade, 'house façade', ''))),
         ...faces.map(([side, m]) => this.row(SIDES[side] ?? side + ' face', ...this.mat([...p, 'finish', side], m as string))));
+      if (ed.selected.length === 1) this.el.append(inGroup(bandSection(this.pieceUi(add), s, v, Number(v.top ?? docHouse(ed)?.floors[Number(p[1])]?.height ?? 2.5)), 'appearance'));   // #860
       const ops: any[] = Array.isArray(v.openings) ? v.openings : [];
       const list = h('div', { class: 'oplist' });
       ops.forEach((op, i) => {
@@ -534,6 +555,7 @@ export class Panel {
     }
     if (s.kind === 'stair') return stairSections({ ed, add, row: (l, ...c) => this.row(l, ...c), seg: (...a) => this.seg(...a) }, s);   // #733
     if (s.kind === 'void') return voidSections({ ed, add, row: (l, ...c) => this.row(l, ...c), seg: (...a) => this.seg(...a) }, s, v);
+    if (/\.chimneys\[\d+\]$/.test(s.src ?? '')) return chimneySections({ ed, add, row: (l, ...c) => this.row(l, ...c), material: () => this.row(t('Material'), ...this.mat([...p, 'material'], v.material, 'chimney')) }, s);   // #859
     if (/\.blocks\[\d+\]$/.test(s.src ?? '')) return blockSections({ ed, add, row: (l, ...c) => this.row(l, ...c), material: () => this.row(t('Material'), ...this.mat([...p, 'material'], v.material, 'wall')) }, s, v);
     if (s.kind === 'room') {
       add(t('Room'),
@@ -574,7 +596,7 @@ export class Panel {
     }
     if (s.kind === 'item') {
       add(t('Item'), this.row(t('Name'), this.text([...p, 'name'], v.name, v.type ? itemWord(String(v.type)) : '')), this.row(t('Type'), h('span', { class: 'ro' }, v.type ? itemWord(String(v.type)) : '—'), ...(replaceable(ed) ? [this.replaceButton()] : []), ...pieceButton(ed)), ...[treeKindRow(ed, [s], (l, ...c) => this.row(l, ...c))].filter((x) => !!x));
-      const look = lookSection(ed, s, v, () => this.render());      // a lamp drawn as a model (#493)
+      const look = isDeviceSelection(s) ? null : lookSection(ed, s, v, () => this.render());      // a lamp drawn as a model (#493); a device's is above
       if (look) this.el.append(inGroup(look, 'appearance'));
       const pos = this.el.appendChild(h('div', { class: 'sec' }, h('h4', {}, t('Position'))));
       if (Array.isArray(v.at)) pos.append(this.row(t('At'), this.num([...p, 'at', 0], v.at[0], 'x'), this.num([...p, 'at', 1], v.at[1], 'y')),
@@ -586,8 +608,11 @@ export class Panel {
       if (size) add(t('Size'), size);
       else if (Array.isArray(v.size)) add(t('Size'), this.row(t('W × D × H'), ...v.size.slice(0, 3).map((x: number, i: number) => this.num([...p, 'size', i], x, ['w', 'd', 'h'][i]))));
       const options = TYPE_OPTIONS[String(v.type)];
+      const units = () => unitsRows({ ed, count: () => this.row(t('Base units'), this.num([...p, 'units'], v.units, t('units'), 'default')),
+        set: (x) => (x === null ? this.unset([...p, 'units']) : this.set([...p, 'units'], x)) }, v);   // #860
       if (options) add(t('Options'), ...options.map(([key, label, kind, extra]) => {
         const path = [...p, key];
+        if (key === 'units') return units();
         if (kind === 'num') return this.row(label, this.num(path, v[key], String(extra ?? ''), 'default'));
         if (kind === 'material') return this.row(label, ...this.mat(path, v[key], 'default'));
         if (kind === 'list') {                       // whole numbers, comma separated; empty removes the key
@@ -1100,7 +1125,7 @@ export class Panel {
   private renderRoofLevel(): void {
     const ed = this.ed, house = docHouse(ed);
     this.el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))));
-    if (ed.error) this.el.append(h('div', { class: 'err', 'data-build': '' }, ed.error));
+    if (ed.error) this.el.append(buildError(ed));
     this.el.append(h('div', { class: 'sub' }, t('Roof')));
     if (!house) return;
     const list = h('section', { class: 'room-list', 'aria-label': t('Roofs') });
@@ -1128,7 +1153,7 @@ export class Panel {
     const fi = ed.floorIndex;
     const f = ed.raw?.floors?.[fi];
     this.el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))));
-    if (ed.error) this.el.append(h('div', { class: 'err', 'data-build': '' }, ed.error));
+    if (ed.error) this.el.append(buildError(ed));
     if (ed.raw) this.el.append(houseSection(ed));        // house name, language, defaults, site scalars (#129)
     this.el.append(housesSection(ed) ?? '');             // the houses on the plot (#746)
     this.el.append(tryoutSection(ed) ?? '');              // and those being tried there (#748)
@@ -1254,4 +1279,10 @@ function btn(text: string, fn: () => void): HTMLButtonElement {
   const b = h('button', {}, text) as HTMLButtonElement;
   b.onclick = fn;
   return b;
+}
+
+/** Why the house did not build: in the editor's words, as the status line says it (#863), the reader's own under it. */
+function buildError(ed: Editor): HTMLElement {
+  const said = ed.unread ? t('A file the house uses is missing: {file}', { file: ed.unread }) : houseProblem(ed.source?.label || ed.source?.name || '', ed.error!).text[0]!;
+  return h('div', { class: 'err', 'data-build': '' }, said, h('small', {}, ed.error!));
 }

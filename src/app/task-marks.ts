@@ -1,3 +1,4 @@
+import { dragEscape } from './drag-escape.ts';
 import { Plane, Raycaster, Vector2, Vector3 } from 'three';
 import { askText } from './ask-dialog.ts';
 import { cleanAnchor, cleanSketch, MAX_POINTS, type Anchor, type P3, type Sketch, type Stroke, type Surface } from '../tasks/sketch.ts';
@@ -190,6 +191,16 @@ export function mountMarks(ed: Editor, drawer: HTMLElement, open: (id:number) =>
     if (!hit) return;
     pointer = ev.pointerId;
     layer.setPointerCapture(pointer);
+    const off = dragEscape(() => {                      // the stroke goes, the tool stays ready (#866)
+      off();
+      if (!draft || pointer === -1) return false;
+      const id = pointer;
+      draft = null; pointer = -1;
+      layer.releasePointerCapture(id);
+      draw();
+      return true;
+    });
+    layer.addEventListener('lostpointercapture', off, { once: true });
     draft = { id: 's'+((pending.sketch?.strokes.length ?? 0)+1), kind: mode === 'pin' ? 'text' : mode,
       floor: hit.floor, points: [hit.point], surface: hit.surface, color: color.value };
   };

@@ -291,6 +291,7 @@ export function nameOf(thing: Thing): string {
     case 'electrical': return t('Electrical point');
     case 'stairs': return t('Stairs');
     case 'voids': return t('Floor opening');
+    case 'chimneys': return t('Chimney');
     case 'roofs': return t('Roof');
     default: return tn(1, '{n} object', '{n} objects');
   }

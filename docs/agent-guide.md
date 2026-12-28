@@ -299,11 +299,14 @@ use each other's `as` aliases. Code: `src/core/constraints.ts`.
 **Adding a building from a template or another file (#602).** `home-studio building import <house> <other.yaml | --template cottage> --name N [--at x,y] [--rot deg]` (or the op `building.import`). Read `dropped` and `needs` in the result.
 A building imported from a file keeps a link to it (#641): `home-studio building source <house> <building>` says whether the file changed since, and `home-studio building refresh <house> <building> [--dry-run]` brings its changes in (op `building.refresh {building, text}`). Show the owner `conflicts` (confirmed measurements here, kept) and `overwritten`/`warning` (edits made here that the file replaces) before writing.
 
+**Making a placed garden area a drawn one (#861).** `{"op":"item.to-feature","id":"site:paving:front-step"}`: only when asked for. The reply's `notes` say what is drawn another way; pass them on. See docs/format.md.
+
 **Making a shed a house (#746).** `{"op":"building.from-shed","item":"site:shed:old","name":"Old cottage","doors":false}`: a building in the same place with the same outer size, angle, height, materials and roof; the shed is removed. It has no door unless `doors: true`: say so to the owner. With doors the change says which `side` they went on, how far the floor was `raised` and whether anything still `covered` them; `side` and `raise: true` choose. To try a house on a spot without changing the house, make a design of a building that is not there: `alt create house.yaml <name> --building Attefall --ops ops.json` with one `building.import {name: "Attefall", template: "small-cottage", at: [x, y], rot, id_prefix: "attefall-"}`.
 
 **Moving a whole building (#601).** `building.move {building, by|to}`, `building.turn {building, deg}` and
 `building.copy {building, name, by|to}` take a detached building with everything in it and its roofs, one undo step each.
-Read the result: `stays` (garden things, views and sections left where they were), `raised` (floor `z` followed the
+A deck or garden thing with `building: <name>` goes along (#857; set it with `feature.set` / `item.set` when the owner says it belongs).
+Read the result: `belonging` (how many went), `stays` (garden things, views and sections left where they were), `raised` (floor `z` followed the
 ground; `keep_z: true` stops that), `dropped` (what a copy did not get: entities, areas, certainty marks). Never move
 its walls one by one to do this. Confirmed measurements need no unlock. The house itself cannot be moved
 (docs/format.md, "Moving, copying and turning a building"). A building with an entry in `buildings:` (#603) stands at an
@@ -1008,6 +1011,10 @@ When the owner shares photos of the house, the garden or rooms.
   (which side or room, what it shows) so a photo is not opened twice.
 - **Façade and colours:** wall materials (`wall.paint`, `wall.set`), library materials with the owner's colour
   (`material.add` with `like`); `materials --search` lists the catalogue.
+- **Lean-to:** `roof.set {continues: true}` (or the main roof's name) on a shed roof against a sloping roof's eaves side: pitch and eaves follow that roof, no numbers to work out (#858).
+- **Chimney:** one that goes through the house is `chimney.add` on the floor where it starts, with `chimney.opening.add` for
+  each fireplace; not a block per floor and a `chimney` on the roof. Leave an older house's parts alone unless asked
+  (`chimney.from` joins them). `inspect --kind chimney --fields id,type,at,size,material,dims` lists them and their openings.
 - **Roof:** `roof.set` type, pitch (rise ÷ half the gable's width), overhang, material; dormers, roof windows, the
   chimney. **Windows and doors:** count them per wall from outside; sill and head from brick courses (about 7.5 cm).
 - **Garden:** `feature.add` (paving, deck, lawn, beds, paths), `planting.add`, fences and gates, positions estimated

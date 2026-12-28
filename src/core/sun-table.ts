@@ -21,7 +21,7 @@
 import type { Floor, House, P2, SiteFeature } from './spec.ts';
 import type { ContextBuilding } from './geo.ts';
 import { sunPosition, sunVector } from './solar.ts';
-import { compass, houseBox, inPoly, roomAt, shadowTest, wallFrame as facadeFrame } from './sun-study.ts';
+import { compass, inPoly, roomAt, shadowTest, wallFrame as facadeFrame } from './sun-study.ts';
 import { dirToSite, toSite } from './frame.ts';
 import { gridAt, terrainOf, type TerrainGrid } from '../geom/terrain-mesh.ts';
 import { wallFrame as axisFrame } from '../geom/openings.ts';
@@ -144,7 +144,6 @@ function candidates(house: House, raw: any): { windows: (Target & { fl: string; 
   for (const f of house.floors) {
     const rf = (raw?.floors ?? []).find((x: any) => x?.id === f.id);
     if (!rf) continue;
-    const box = houseBox(f);
     f.walls.forEach((w) => {
       const m = /\.walls\[(\d+)\]$/.exec(w.src);
       if (!w.outer || !m) return;
@@ -153,7 +152,7 @@ function candidates(house: House, raw: any): { windows: (Target & { fl: string; 
       // wall.ops is sorted by position, the file's order is the reference (as feasibility.ts)
       const sign = axisFrame(w, wi).sign;
       const order = rawOps.map((_, j) => j).sort((p, q) => (+(rawOps[p]?.offset ?? 0) - +(rawOps[q]?.offset ?? 0)) * sign);
-      const fr = facadeFrame(w, box), n = dirToSite(f.frame, fr.n);
+      const fr = facadeFrame(w, f), n = dirToSite(f.frame, fr.n);
       const bearing = ((Math.atan2(n[0], n[1]) / RAD + north) % 360 + 360) % 360;
       order.forEach((j, k) => {
         const o = rawOps[j], op = w.ops[k];

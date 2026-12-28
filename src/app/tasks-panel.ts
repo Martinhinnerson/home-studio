@@ -7,6 +7,8 @@ import { mountMarks } from './task-marks.ts';
 import { mountAnnotations } from './annotations-panel.ts';
 import { mountWishes } from './wishes-panel.ts';
 import { describeAnchor, type Anchor } from '../tasks/sketch.ts';
+import { screenText } from './report-screen-logic.ts';
+import { houseNames, readScreen, watchScreen } from './report-screen.ts';
 import { lang, msg, t } from './i18n.ts';
 // The editor's task drawer (development server only): quick-add form, the task list and a task's log.
 // Mounted from index.html on its own, so it needs nothing from main.ts except what window.studio already
@@ -121,6 +123,7 @@ async function mount(): Promise<void> {
   const button = document.getElementById('tasks-button') as HTMLButtonElement | null;
   if (!button) return;
   button.hidden = false;
+  watchScreen();
   const count = el('span', { class: 'task-count', hidden: true });
   button.append(count);
   async function updateCount() {
@@ -140,10 +143,19 @@ async function mount(): Promise<void> {
   const priority = prioritySelect('task-priority');
   const shot = el('input', { type: 'checkbox', checked: true, id: 'task-shot' });
   const ctxBox = el('input', { type: 'checkbox', checked: true, id: 'task-ctx' });
+  // what was on screen, in words (#873): shown as it will be sent, read when the drawer is opened
+  const screenBox = el('input', { type: 'checkbox', checked: true, id: 'task-screen' });
+  const screen = el('pre', { id: 'task-screen-text', class: 'task-context', tabIndex: 0 });
+  const readAgain = el('button', { type: 'button', class: 'chip', textContent: t('Read the screen again'), onclick: () => readOfScreen() });
+  const screenNote = el('small', { class: 'muted', textContent: t('The picture has the 3D view or plan only, so these words go with the report. Not included: what is typed in fields, passwords, the chat, and the house’s name and entity ids in the messages.') });
+  const screenPart = el('div', { class: 'task-screen' }, screenNote, screen, readAgain);
+  const readOfScreen = () => { screen.textContent = screenText(readScreen(), houseNames()); };
+  screenBox.onchange = () => { screenPart.classList.toggle('hidden', !screenBox.checked); };
   const add = el('button', { type: 'submit', textContent: t('Add task'), class: 'on' });
   const message = el('div', { class: 'task-message' });
   const form = el('form', { class: 'task-form' }, title, body, el('div', { class: 'chips' }, ...chips),
-    el('label', {}, t('Priority') + ' ', priority), el('label', {}, shot, ' ' + t('attach screenshot of the view')), el('label', {}, ctxBox, ' ' + t('attach context')), add, message);
+    el('label', {}, t('Priority') + ' ', priority), el('label', {}, shot, ' ' + t('attach screenshot of the view')), el('label', {}, ctxBox, ' ' + t('attach context')),
+    el('label', {}, screenBox, ' ' + t('include what is on the screen, in words')), screenPart, add, message);
 
   const filter = el('select', { id: 'task-filter' }, el('option', { value: '', textContent: t('all|tasks') }),
     ...STATUSES.map((s) => el('option', { value: s, textContent: word(s) })));
@@ -256,7 +268,7 @@ async function mount(): Promise<void> {
       const context = captureContext();
       const screenshot = shot.checked ? await captureViewport().catch(() => null) : null;
       const created = await api<TaskView>('', { method: 'POST', body: {
-        title: title.value, body: body.value, priority: priority.value || null, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.value),
+        title: title.value, body: [body.value.trim(), screenBox.checked ? screen.textContent ?? '' : ''].filter(Boolean).join('\n\n'), priority: priority.value || null, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.value),
         ...annotations, ...(ctxBox.checked ? { context } : annotations.anchor ? { context: { house: context.house } } : {}), ...(screenshot ? { screenshot } : {}),
       } });
       title.value = ''; body.value = ''; priority.value = ''; marks.restore(); clearDraft(); say(t('Added #{id}.', { id: created.id }));
@@ -267,6 +279,7 @@ async function mount(): Promise<void> {
 
   const setOpen = (on: boolean) => {
     if (on) wishes.close();
+    if (on && drawer.classList.contains('hidden')) readOfScreen();      // as it was before the drawer covers it
     drawer.classList.toggle('hidden', !on);
     button.classList.toggle('on', on);
     marks.draw();

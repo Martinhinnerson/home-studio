@@ -134,11 +134,11 @@ export function planStructure(raw: any, refs: string[], line: [P2, P2], copy: bo
     });
   }
   const taken = [...rooms].map((i) => allRooms[i]);
-  for (const list of ['stairs', 'voids', 'blocks', 'balconies']) for (const [i, e] of (floor[list] ?? []).entries()) {
+  for (const list of ['stairs', 'voids', 'blocks', 'chimneys', 'balconies']) for (const [i, e] of (floor[list] ?? []).entries()) {
     const p = centre(e) ?? (Array.isArray(e?.rects) ? centre({ rect: e.rects[0] }) : null);
     const room = p && taken.find((r) => inside(p, r));
     if (!room) continue;
-    const what = list === 'stairs' ? 'a stair' : list === 'voids' ? 'a floor opening' : list === 'blocks' ? 'a solid block' : 'a balcony';
+    const what = list === 'stairs' ? 'a stair' : list === 'voids' ? 'a floor opening' : list === 'blocks' ? 'a solid block' : list === 'chimneys' ? 'a chimney' : 'a balcony';
     if (!copy) throw new MirrorRefusal('stands', `cannot mirror: ${what} stands in ${roomName(room)}, and it is not mirrored yet`, { room: roomName(room), what: list });
     s.skipped.push({ ref: `${fid}.${list}[${i}]`, why: `${what} is not mirrored yet` });
   }

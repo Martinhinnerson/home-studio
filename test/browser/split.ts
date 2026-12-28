@@ -172,7 +172,7 @@ async function walls(page: Page) {
   await pressInShow(page, '#whole');
   assert.equal((await pane(page)).upper, 0, 'the Show row cuts them');
   await openShow(page);
-  assert.equal(await page.isDisabled('#auto-half-walls'), true, 'nothing to lower when cut');
+  assert.equal(await page.isEnabled('#auto-half-walls'), true, 'nothing to lower when cut, and the choice can still be made (#864)');
   await page.locator('#whole').click();
   await closeShow(page);
   await settled(page);

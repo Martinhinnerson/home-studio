@@ -3,7 +3,7 @@
 // draining towards them. Assumptions are listed in the result, never hidden.
 import { areaRaw, areaText, lenRaw, lenText, showLength } from '../core/display-units.ts';
 import type { House, P2, Rect } from '../core/spec.ts';
-import { houseBox, wallFrame } from '../core/sun-study.ts';
+import { wallFrame } from '../core/sun-study.ts';
 import type { Surface } from './cut-fill.ts';
 import { dirToSite, toSite } from '../core/frame.ts';
 
@@ -257,12 +257,11 @@ function blockage(b: Barriers | undefined, x0: number, y0: number, step: number,
 export function exteriorDoors(house: House, surface?: (x: number, y: number) => number): DoorSpot[] {
   const out: DoorSpot[] = [];
   for (const f of house.floors) {
-    const box = houseBox(f);
     const rooms: P2[][] = f.rooms.flatMap(r => r.points?.length ? [r.points as P2[]]
       : r.rects.map(([a, b, c, d]) => [[a, b], [c, b], [c, d], [a, d]] as P2[]));
     f.walls.forEach((w, wi) => {
       if (!w.outer) return;
-      const fr = wallFrame(w, box), angled = w.angle != null && !!w.origin && w.length != null;
+      const fr = wallFrame(w, f), angled = w.angle != null && !!w.origin && w.length != null;
       const rad = (w.angle ?? 0) * Math.PI / 180;
       const half = angled ? (w.thickness ?? 0.2) / 2 : (w.horiz ? w.rect[3] - w.rect[1] : w.rect[2] - w.rect[0]) / 2;
       w.ops.forEach((o, oi) => {

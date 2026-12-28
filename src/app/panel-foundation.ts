@@ -103,7 +103,7 @@ function body(ed: Editor, building: string | null): HTMLElement {
     for (const [name, value] of s.figures) list.append(h('dt', {}, name), h('dd', {}, value));
     root.append(list);
     if (!s.problems.length) root.append(h('div', { class: 'sub', 'data-foundation-ok': '' }, t('No problems found.')));
-    for (const p of s.problems) root.append(h('div', { class: 'err', 'data-foundation-problem': '' }, p));
+    for (const p of s.problems) root.append(h('div', { class: 'elec-warn', 'data-foundation-problem': '' }, p));
   }
   return root;
 }

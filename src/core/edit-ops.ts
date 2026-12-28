@@ -569,8 +569,8 @@ export function setWall(doc: HouseDocument, t: WallT, fields: Record<string, unk
         if (!['n', 's', 'e', 'w', 'left', 'right'].includes(side)) throw new OpError(`finish side '${side}': use n, s, e, w, left or right`, k);
         if (m === null) delete merged[side];
         else if (typeof m === 'string' && m) merged[side] = m;
-        else if (Array.isArray(m) && m.length && m.every((b) => isObj(b) && typeof b.material === 'string' && b.material)) {
-          for (const b of m as Record<string, unknown>[]) for (const bk of Object.keys(b)) {
+        else if (Array.isArray(m) && m.length && m.every((b) => (typeof b === 'string' && b) || (isObj(b) && typeof b.material === 'string' && b.material))) {
+          for (const b of m.filter(isObj)) for (const bk of Object.keys(b)) {
             if (!['material', 'z', 'offset', 'width'].includes(bk)) throw new OpError(`finish ${side}: a band has material, z [from, to], offset and width, not ${bk}`, k);
           }
           merged[side] = m;                                // bands: checked with the house below

@@ -7,6 +7,7 @@ import { sunPosition, sunTimes, sunVector, zonedMinutes, zonedTime, type Zone } 
 import { roofFaces } from '../geom/roof.ts';
 import { zAt, type Face } from '../geom/roof-faces.ts';
 import { dirToOwn, dirToSite, frameKey, toOwn, toSite, type SiteFrame } from './frame.ts';
+import { COMPASS as SIDE_DIRS, outerSide, outwardNormal, type Sided } from '../geom/outer-side.ts';
 
 export interface Place { latitude: number; longitude: number; north: number; tz: Zone }
 export interface WindowSun {
@@ -23,23 +24,20 @@ export const compass = (b: number) => COMPASS[Math.round(((b % 360) + 360) % 360
 type Box = [number, number, number, number, number, number];   // x0 y0 z0 x1 y1 z1
 
 /** A wall's outward normal in house axes, and the centre of an opening on its outer face. */
-export function wallFrame(w: Wall, box: [number, number, number, number]) {
+export function wallFrame(w: Wall, floor: Sided) {
   const [x0, y0, x1, y1] = w.rect;
-  const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
   if (w.angle != null && w.origin && w.length != null) {
     const th = (w.thickness ?? 0.2), a = w.angle * Math.PI / 180;
     const u: [number, number] = [Math.cos(a), Math.sin(a)];
-    let n: [number, number] = [-u[1], u[0]];
-    const mx = w.origin[0] + u[0] * w.length / 2, my = w.origin[1] + u[1] * w.length / 2;
-    if (w.out === 'n') n = [0, 1]; else if (w.out === 's') n = [0, -1]; else if (w.out === 'e') n = [1, 0]; else if (w.out === 'w') n = [-1, 0];
-    else if ((mx - cx) * n[0] + (my - cy) * n[1] < 0) n = [-n[0], -n[1]];
+    const n: [number, number] = w.out ? [...SIDE_DIRS[w.out]] as [number, number] : outwardNormal(floor, w) as [number, number];
     return { n, at: (s: number): [number, number] => [w.origin![0] + u[0] * s + n[0] * (th / 2 + 0.05), w.origin![1] + u[1] * s + n[1] * (th / 2 + 0.05)] };
   }
+  const side = outerSide(floor, w);
   if (w.horiz) {
-    const side = w.out ?? ((y0 + y1) / 2 > cy ? 'n' : 's'), up = side === 'n';
+    const up = side === 'n';
     return { n: [0, up ? 1 : -1] as [number, number], at: (s: number): [number, number] => [s, up ? y1 + 0.05 : y0 - 0.05] };
   }
-  const side = w.out ?? ((x0 + x1) / 2 > cx ? 'e' : 'w'), east = side === 'e';
+  const east = side === 'e';
   return { n: [east ? 1 : -1, 0] as [number, number], at: (s: number): [number, number] => [east ? x1 + 0.05 : x0 - 0.05, s] };
 }
 
@@ -126,10 +124,9 @@ export function studyDay(h: House, date: string, place: Place, step = 10): DaySt
   }
   const windows: WindowSun[] = [];
   for (const f of h.floors) {
-    const box = houseBox(f);
     f.walls.forEach((w, wi) => {
       if (!w.outer) return;
-      const fr = wallFrame(w, box), n = dirToSite(f.frame, fr.n);
+      const fr = wallFrame(w, f), n = dirToSite(f.frame, fr.n);
       const bearing = (((Math.atan2(n[0], n[1]) * 180 / Math.PI) + place.north) % 360 + 360) % 360;
       w.ops.forEach((o, oi) => {
         if (o.kind !== 'window') return;

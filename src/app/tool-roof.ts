@@ -15,21 +15,26 @@ import { inherited, summarize } from '../core/inherit.ts';
 import { mark } from './inherited-field.ts';
 import { roofPick } from './plan-roof.ts';
 import { frameKey } from '../core/frame.ts';
+import { leansOn } from '../core/lean-to.ts';
 import { bayOutline, eavesOf, hipFaces, hipLines } from '../geom/roof-outline.ts';
 import { outerBox } from '../geom/site.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor, Selection } from './editor.ts';
-import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
+import { ACCENT, DRAW, polyline } from './overlay.ts';
 import type { P } from './snap.ts';
 import { Tool } from './tool-base.ts';
+import { overhangCommand } from './roof-grips.ts';
+import { nudgeRoof } from './roof-actions.ts';
+import { RoofHandles } from './tool-roof-handles.ts';
+import { rectSize, resizeRect, type Side } from './piece-logic.ts';
 import { t } from './i18n.ts';
 import { inGroup } from './panel-sections.ts';
 import { inBrackets } from './shortcuts.ts';
 import { inlineError, lengthText, numberField } from './controls.ts';
+import { oneChimneyButton } from './panel-chimney.ts';
 import { optionBar } from './option-bar.ts';
 
 type P3 = [number, number, number];
-type Handle = { kind: 'pitch' | 'overhang' | 'dormer' | 'chimney'; at: P3; k?: number };
 
 /** The lines of a roof's wireframe: the eaves, the ridge and the edges between them, in house coordinates. */
 export function roofWire(r: Pick<Roof, 'type' | 'pitch' | 'overhang' | 'verge' | 'low' | 'outline' | 'lower_pitch' | 'break'>, info: RoofInfo, z0: number): P3[][] {
@@ -122,7 +127,7 @@ export function roofWindowCommand(h: House, i: number): EditCommand | null {
 
 export class RoofTool extends Tool {
   readonly name = 'roof';
-  readonly hint = t('Click inside the floor\'s outer walls to put a roof on them (or choose Outline and click two corners). Drag the ridge marker up or down for the pitch, the eave marker for the overhang, a dormer or the chimney to move it. Alt: no snapping.');
+  readonly hint = t('Click inside the floor\'s outer walls to put a roof on them (or choose Outline and click two corners). Drag the ridge marker up or down for the pitch, the eave marker for the overhang, a square on a side for the size, a dormer or the chimney to move it. Alt: no snapping.');
   private type: RoofType = 'gable';
   private pitch = 35;
   private overhang = 0.4;
@@ -131,7 +136,7 @@ export class RoofTool extends Tool {
   private on: string | null = null;          // on the roof level: the floor a new roof rests on (null: the top one)
   private corner: P | null = null;
   private overField: ReturnType<ReturnType<typeof optionBar>['number']> | null = null;
-  private grab: { h: Handle; i: number; sy: number; start: P; value: number; now: number | P } | null = null;
+  private readonly grips = new RoofHandles(this.ed, () => this.active, false);
   private bar: HTMLElement | null = null;
   private errors: { set(message: string): void }[] = [];
 
@@ -147,7 +152,7 @@ export class RoofTool extends Tool {
   }
 
   activate(): void { super.activate(); this.active = true; this.draw(); }
-  deactivate(): void { this.active = false; this.corner = null; this.grab = null; this.bar = null; super.deactivate(); }
+  deactivate(): void { this.active = false; this.corner = null; this.grips.cancel(); this.bar = null; super.deactivate(); }
 
   // ---- the roof being changed ---------------------------------------------------------------------
 
@@ -176,42 +181,6 @@ export class RoofTool extends Tool {
   private z(): number { return this.vp.mode === 'plan' ? this.fz + 0.05 : this.fz; }
   private flat(p: P3): P3 { return this.vp.mode === 'plan' ? [p[0], p[1], this.fz + 0.05] : p; }
 
-  private handles(i: number): Handle[] {
-    const h = this.house, info = h && roofInfo(h, i);
-    if (!h || !info) return [];
-    const roof = h.site.roofs[i], z0 = this.base(info);
-    const [x0, y0, x1, y1] = info.rect, ax = info.axis === 'x';
-    const out: Handle[] = [];
-    if (roof.type !== 'flat') {
-      const rz = z0 + info.ridgeHeight;
-      out.push({ kind: 'pitch', at: roof.type === 'shed' ? [(x0 + x1) / 2, (y0 + y1) / 2, rz] : ax ? [(x0 + x1) / 2, (y0 + y1) / 2, rz] : [(x0 + x1) / 2, (y0 + y1) / 2, rz] });
-    }
-    const s = roof.type === 'flat' ? 0 : Math.tan((roof.pitch * Math.PI) / 180);
-    const ez = z0 + info.eave - roof.overhang * s;
-    out.push({ kind: 'overhang', at: ax || roof.type === 'flat' ? [(x0 + x1) / 2, y0 - roof.overhang, ez] : [x0 - roof.overhang, (y0 + y1) / 2, ez] });
-    (roof.dormers ?? []).forEach((d, k) => {
-      const into = d.setback + 0.6;
-      const at: P = d.side === 's' ? [d.at, y0 + into] : d.side === 'n' ? [d.at, y1 - into] : d.side === 'w' ? [x0 + into, d.at] : [x1 - into, d.at];
-      out.push({ kind: 'dormer', k, at: [at[0], at[1], z0 + info.eave + into * s] });
-    });
-    if (roof.chimney) out.push({ kind: 'chimney', at: [roof.chimney.at[0], roof.chimney.at[1], z0 + info.ridgeHeight + 0.7] });
-    return out;
-  }
-
-  private handleAt(ev: PointerEvent): Handle | null {
-    const i = this.current;
-    if (i === null) return null;
-    const box = this.vp.el.getBoundingClientRect();
-    const x = ev.clientX - box.left, y = ev.clientY - box.top;
-    let best: Handle | null = null, bd = 14;
-    for (const h of this.handles(i)) {
-      const [sx, sy] = this.vp.toScreen(this.flat(h.at));
-      const d = Math.hypot(sx - x, sy - y);
-      if (d < bd) { bd = d; best = h; }
-    }
-    return best;
-  }
-
   // ---- drawing --------------------------------------------------------------------------------------
 
   private draw(preview?: { roof: Pick<Roof, 'type' | 'pitch' | 'overhang' | 'verge' | 'low' | 'outline'>; info: RoofInfo } | null): void {
@@ -221,7 +190,6 @@ export class RoofTool extends Tool {
       const color = i === cur ? ACCENT : '#7a7f87';
       for (const line of roofWire(roof, info, this.base(info))) g.add(polyline(line.map((p) => this.flat(p)), color));
     }
-    if (cur !== null) for (const h of this.handles(cur)) g.add(marker(this.flat(h.at), h.kind === 'pitch' || h.kind === 'overhang' ? ACCENT : DRAW, Math.max(0.07, this.tol(6))));
     if (preview) for (const line of roofWire(preview.roof, preview.info, this.base(preview.info))) g.add(polyline(line.map((p) => this.flat(p)), DRAW));
     this.ov.set('roofs', g.children.length ? g : null);
     const c = cur !== null ? this.house?.site.roofs[cur] : null, ci = cur !== null && this.house ? roofInfo(this.house, cur) : null;
@@ -277,8 +245,8 @@ export class RoofTool extends Tool {
 
   hover(ev: PointerEvent): void {
     this.ov.track(ev);
-    const h = this.handleAt(ev);
-    this.vp.el.style.cursor = h ? (h.kind === 'pitch' ? 'ns-resize' : 'move') : '';
+    this.vp.el.style.cursor = '';
+    const h = this.grips.hovering(ev);
     const s = this.snap(ev);
     this.showSnap(s);
     if (!s || h) return this.draw();
@@ -287,83 +255,24 @@ export class RoofTool extends Tool {
     this.draw();
   }
 
-  /** Where the pointer is for a handle: at its height in 3D on the roof level, else on the viewed floor. */
-  private pointAt(ev: PointerEvent, h: Handle): P | null { return this.vp.floorPoint(ev, this.vp.roof && this.vp.mode !== 'plan' ? h.at[2] : this.fz); }
-
+  // the handles are the Select tool's (#872)
   down(ev: PointerEvent): boolean {
-    const h = this.handleAt(ev), i = this.current;
-    const p = h ? this.pointAt(ev, h) : null;
-    if (!h || i === null || !p || !this.house) return false;
-    const roof = this.house.site.roofs[i];
-    const value = h.kind === 'pitch' ? roof.pitch : h.kind === 'overhang' ? roof.overhang : 0;
-    this.grab = { h, i, sy: ev.clientY, start: p, value, now: value };
+    if (!this.grips.down(ev)) return false;
     this.showSnap(null);
     return true;
   }
-
-  drag(ev: PointerEvent): void {
-    const g = this.grab;
-    if (!g) return;
-    this.dragTo(g, ev);
-    const cmd = this.dragged(g);
-    this.ed.live(cmd ? [cmd] : []);
-  }
-  private dragTo(g: NonNullable<RoofTool['grab']>, ev: PointerEvent): void {
-    const h = this.house;
-    if (!h) return;
-    const info = roofInfo(h, g.i)!, roof = h.site.roofs[g.i];
-    const p = this.pointAt(ev, g.h);
-    if (g.h.kind === 'pitch') {
-      g.now = Math.round(Math.min(75, Math.max(3, g.value + (g.sy - ev.clientY) * 0.25)) * 2) / 2;
-      const rh = info.eave + info.half * Math.tan(((g.now as number) * Math.PI) / 180);
-      this.ov.tag('grab', saidIn(t('{pitch}° · ridge {height} m', { pitch: g.now, height: r2(rh) }), [[r2(rh), rh]]), this.flat([g.h.at[0], g.h.at[1], this.base(info) + rh]), 'dim');
-      return;
-    }
-    if (!p) return;
-    if (g.h.kind === 'overhang') {
-      const ax = info.axis === 'x' || roof.type === 'flat';
-      const out = ax ? g.start[1] - p[1] : g.start[0] - p[0];
-      g.now = Math.round(Math.max(0, g.value + out) * 100) / 100;
-      this.ov.tag('grab', `overhang ${typeof g.now === 'number' ? showLength(g.now, (m) => `${m} m`) : g.now}`, this.flat(g.h.at), 'dim');
-      return;
-    }
-    const s = ev.altKey || (this.vp.roof && this.vp.mode !== 'plan') ? p : this.snap(ev)?.p ?? p;
-    g.now = [r2(s[0]), r2(s[1])];
-    this.ov.tag('grab', g.h.kind === 'dormer' ? `at ${info.axis === 'x' ? r2(s[0]) : r2(s[1])}` : `${r2(s[0])}, ${r2(s[1])}`, this.flat([s[0], s[1], g.h.at[2]]), 'dim');
-  }
-
+  drag(ev: PointerEvent): void { this.grips.drag(ev); }
   up(ev: PointerEvent, moved: boolean): void {
-    const g = this.grab;
-    this.grab = null;
-    this.ov.set('grab', null);
-    this.ov.tag('grab', null);
-    if (!g) return;
+    if (!this.grips.dragging) return;
+    this.grips.up(ev, moved);
     if (!moved) return this.click(ev);
-    const cmd = this.dragged(g);
-    if (cmd) this.commit([cmd]);
     this.draw();
   }
 
-  /** The command that a drag comes to so far; null when nothing changed. */
-  private dragged(g: NonNullable<RoofTool['grab']>): EditCommand | null {
-    const name = this.ref(g.i), info = this.house && roofInfo(this.house, g.i);
-    if (g.now === g.value) return null;
-    if (g.h.kind === 'pitch') return { op: 'roof.set', roof: name, pitch: g.now } as EditCommand;
-    if (g.h.kind === 'overhang') return this.overhangCommand(g.i, g.now as number);
-    if (!Array.isArray(g.now)) return null;
-    if (g.h.kind === 'dormer') return info && ({ op: 'dormer.set', dormer: `${name}.dormers[${g.h.k}]`, at: info.axis === 'x' ? g.now[0] : g.now[1] } as EditCommand);
-    return { op: 'roof.set', roof: name, chimney: { at: g.now } } as EditCommand;
-  }
-
   /** Change the eaves' overhang (a roof with its own gables' overhang keeps that). */
-  private overhangTo(i: number, v: number): void { this.commit([this.overhangCommand(i, v)]); }
-  private overhangCommand(i: number, v: number): EditCommand {
-    const raw = rawRoofs(this.ed.raw)[i];
-    const value = raw && typeof raw.overhang === 'object' && raw.overhang ? { ...raw.overhang, eaves: v } : v;
-    return { op: 'roof.set', roof: this.ref(i), overhang: value } as EditCommand;
-  }
+  private overhangTo(i: number, v: number): void { this.commit([overhangCommand(this.house!, this.ed.raw, i, v)]); }
 
-  cancel(): void { this.showSnap(null); this.grab = null; this.ov.set('grab', null); this.ov.tag('grab', null); this.draw(); }
+  cancel(): void { this.showSnap(null); this.grips.cancel(); this.draw(); }
 
   click(ev: PointerEvent): void {
     if (this.vp.roof && this.mode !== 'outline') {      // the roof level: take the roof, dormer or roof window itself
@@ -398,7 +307,7 @@ export class RoofTool extends Tool {
 
   key(e: KeyboardEvent): boolean {
     if (e.key === 'Escape' && this.corner) { this.corner = null; this.ov.clearNote(); this.draw(); return true; }
-    return false;
+    return nudgeRoof(this.ed, e);
   }
 
   // ---- the tool bar -------------------------------------------------------------------------------------
@@ -534,6 +443,18 @@ function heightsRow(h: House, info: RoofInfo | null, roof: Roof): HTMLElement | 
   return el('div', { class: 'f', 'data-roof': 'heights' }, el('span', {}, t('Heights')), el('div', { class: 'vals' }, ...lines.map((l) => el('div', { class: 'ro' }, l))));
 }
 
+/** A lean-to's tick box: its pitch and eaves follow the roof it leans on. Greyed where it leans on none. */
+function continuesRow(ed: Editor, house: House, i: number, set: (f: Record<string, unknown>) => boolean): HTMLElement {
+  const roof = house.site.roofs[i]!, m = leansOn(house, i), main = m === null ? undefined : house.site.roofs[m];
+  const box = el('input', { type: 'checkbox', id: 'roof-continues' }) as HTMLInputElement;
+  box.checked = !!roof.continues;
+  box.disabled = !roof.continues && !main;
+  box.onchange = () => { if (!set({ continues: box.checked ? main!.name : null })) { box.checked = !!roof.continues; ed.toast(ed.refusal); } };
+  const label = el('label', { class: 'check' }, box, ' ' + t('Continue the roof it leans on'));
+  const say = roof.continues ? t('Its pitch and eaves follow {name}.', { name: roof.continues }) : main ? '' : t('Place it against the eaves side of a sloping roof first.');
+  return el('div', { 'data-roof': 'continues' }, label, say ? el('div', { class: 'sub' }, say) : '');
+}
+
 /** The Roof (or Dormer) section of Properties: type, pitch, ridge height, overhang, eaves, ridge direction; a
  *  dormer's side, position and size; buttons for a dormer and a chimney. Each change is one command. */
 export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLElement[] {
@@ -610,6 +531,15 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
     mark({ row: line, label, key, raw: ed.raw, vals: line.querySelector<HTMLElement>('.vals')!, inputs: [input], summary: summarize([info]), reset });
     return line;
   };
+  // its size, about its middle or out from the wall it stands against; a roof on posts has its own rows (panel-pieces.ts)
+  const against = (raw?.against !== undefined || roof.continues ? roof.against ?? [] : [])[0] as Side | undefined;   // not a side a lean-to took over (#858)
+  const size = info && !roof.outline && !roof.posts ? rectSize(info.rect, against) : null;
+  const sized = (w: number | null, d: number | null) => { if (w && d) set({ rect: resizeRect(info!.rect, against, w, d) }); };
+  const fits = () => {
+    const b = el('button', { type: 'button', 'data-act': 'fit-walls' }, t('Fit it to the outer walls')) as HTMLButtonElement;
+    b.onclick = () => { if (!set({ rect: null })) ed.toast(ed.refusal); };
+    return row('', b);
+  };
   const eaves = (v: number | null) => set({ overhang: v === null ? null : raw && typeof raw.overhang === 'object' ? { ...raw.overhang, eaves: v } : v });
   // what it covers, where walls are curved (#546)
   const coversRow = () => {
@@ -620,20 +550,25 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
   const rows = [
     // a refused change leaves the roof as it was: say so (#739)
     choose(t('Type'), ROOF_TYPES.map((x) => [x, t(x)] as [string, string]), roof.type, (v) => { if (!set({ type: v })) ed.toast(t('{why} The roof is still {type}.', { why: ed.refusal, type: t(roof.type) })); }),
-    roof.type !== 'flat' && own(t('Pitch'), 'pitch', '°', (v) => v !== null && set({ pitch: v }), () => set({ pitch: null })),
+    !!size && num(against ? t('Width') : t('Width (x)'), size.width, 'm', (v) => sized(v, size.depth)),
+    !!size && num(against ? t('Depth') : t('Length (y)'), size.depth, 'm', (v) => sized(size.width, v)),
+    !!size && !!raw?.rect && !!outerBox(h.floors.find((f) => f.id === info!.floor)!) && fits(),
+    ...(roof.type === 'shed' ? [continuesRow(ed, h, target.i, set)] : []),
+    !!roof.continues && row(t('Pitch'), el('span', { class: 'ro' }, `${r2(roof.pitch)}°`)),
+    roof.type !== 'flat' && !roof.continues && own(t('Pitch'), 'pitch', '°', (v) => v !== null && set({ pitch: v }), () => set({ pitch: null })),
     roof.type === 'gambrel' && num(t('Lower pitch'), roof.lower_pitch ?? 60, '°', (v) => set({ lower_pitch: v })),
     roof.type === 'gambrel' && num(t('Break'), roof.break ?? (info ? Math.min(info.half, info.half * 0.25) : null), 'm', (v) => set({ break: v })),
-    roof.type !== 'flat' && info && num(t('Ridge height'), info.ridgeHeight, 'm', (v) => v !== null && set({ ridge_height: v })),
+    roof.type !== 'flat' && !roof.continues && info && num(t('Ridge height'), info.ridgeHeight, 'm', (v) => v !== null && set({ ridge_height: v })),
     own(t('Overhang'), 'overhang', 'm', eaves, () => {   // the gables' own overhang stays
       const verge = (raw?.overhang as { gables?: number } | undefined)?.gables;
       set({ overhang: verge === undefined ? null : { gables: verge } });
     }),
     (roof.type === 'gable' || roof.type === 'gambrel') && num(t('Gable overhang'), roof.verge ?? null, 'm', (v) => set({ overhang: v === null ? roof.overhang : { eaves: roof.overhang, gables: v } })),
-    num(t('Eaves height'), roof.eave ?? info?.eave ?? null, 'm', (v) => set({ eave: v })),
+    !roof.continues && num(t('Eaves height'), roof.eave ?? info?.eave ?? null, 'm', (v) => set({ eave: v })),
     heightsRow(h, info, roof),
     (roof.type === 'gable' || roof.type === 'hip' || roof.type === 'gambrel') && choose(t('Ridge'), [['', t('along the long side')], ['x', t('along x')], ['y', t('along y')]], roof.ridge && raw?.ridge ? roof.ridge : '', (v) => set({ ridge: v || null })),
     (roof.type === 'flat' || roof.type === 'hip') && !!(roof.outline || roof.follow !== undefined) && coversRow(),
-    roof.type === 'shed' && choose(t('Low side'), ['n', 's', 'e', 'w'].map((x) => [x, t(x)] as [string, string]), roof.low ?? 's', (v) => set({ low: v })),
+    roof.type === 'shed' && !roof.continues && choose(t('Low side'), ['n', 's', 'e', 'w'].map((x) => [x, t(x)] as [string, string]), roof.low ?? 's', (v) => set({ low: v })),
   ].filter(Boolean) as HTMLElement[];
   const parts = el('div', { class: 'actions' });
   if (roof.type !== 'flat' && roof.type !== 'gambrel' && !roof.outline) {
@@ -648,7 +583,7 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
   }
   const c = el('button', { type: 'button' }, roof.chimney ? t('− Chimney') : t('+ Chimney')) as HTMLButtonElement;
   c.onclick = () => set({ chimney: roof.chimney ? null : true });
-  parts.append(c);
+  parts.append(c, ...[oneChimneyButton(ed, { roof: target.i })].filter((b) => !!b));   // #859
   return [el('div', { class: 'sec' }, el('h4', {}, t('Roof · {name}', { name: roof.name })), ...rows,
     row(t('Dormers'), el('span', { class: 'ro' }, String(roof.dormers?.length ?? 0))), row(t('Roof windows'), el('span', { class: 'ro' }, String(roof.windows?.length ?? 0))), parts)];
 }

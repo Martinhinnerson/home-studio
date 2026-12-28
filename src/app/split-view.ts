@@ -3,6 +3,7 @@
 // own and only looks and selects; its walls are whole unless cut was asked for (#780). Not offered on a phone: a window that narrows collapses to the plan until it
 // widens again. The camera keys move the pane used last (#851), which has a thin line round it. Closed, it holds nothing and changes nothing.
 
+import { dragEscape } from './drag-escape.ts';
 import * as THREE from 'three';
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
@@ -212,6 +213,15 @@ export class SplitView {
       divider.setPointerCapture(e.pointerId);
       divider.classList.add('dragging');
       divider.focus({ preventScroll: true });
+      const before = this.share, off = dragEscape(() => {
+        off();
+        if (!dragging) return false;
+        dragging = false;
+        divider.classList.remove('dragging');
+        this.place(before);
+        return true;
+      });
+      divider.addEventListener('lostpointercapture', off, { once: true });
     });
     divider.addEventListener('pointermove', (e) => {
       if (!dragging) return;

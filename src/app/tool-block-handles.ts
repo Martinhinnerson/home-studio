@@ -4,7 +4,8 @@
 // leaves everything as it was. HTML, so they keep their size on the screen, as the other handles do.
 import { showLength } from '../core/display-units.ts';
 import { blockOutline } from '../core/ops/block.ts';
-import { sideFace } from '../geom/block-solid.ts';
+import { CHIMNEY_DEFAULTS, chimneyRect } from '../core/chimneys.ts';
+import { rectOutline, sideFace } from '../geom/block-solid.ts';
 import type { EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
@@ -21,7 +22,10 @@ interface Handle { side: Side; at: P3; dir: P3 }
 const REACH = 12, TOUCH_REACH = 24;
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const dot = (a: P, b: P) => a[0] * b[0] + a[1] * b[1];
-const isBlock = (src: string | undefined) => !!src && /\.blocks\[\d+\]$/.test(src);
+const isBlock = (src: string | undefined) => !!src && /\.(blocks|chimneys)\[\d+\]$/.test(src);
+/** A chimney through the floors (#859) has the same handles on every floor it passes, but none on top. */
+const isChimney = (src: string) => src.includes('.chimneys[');
+const outlineOf = (e: any): P[] => (e.at ? rectOutline(chimneyRect({ at: e.at, size: e.size ?? CHIMNEY_DEFAULTS.size })) : blockOutline(e)) as P[];
 
 /** How far the block reaches behind side i, across it: a rect's width or depth. */
 export function extentAcross(outline: readonly P[], i: number): number {
@@ -50,10 +54,12 @@ export class BlockHandles extends Tool {
   /** The selected block with handles here, or null. */
   private block(): Block | null {
     const ed = this.ed, vp = ed.vp, s = ed.selection;
-    if (!this.on() || vp.site || vp.roof || !ed.ready || !ed.doc || ed.selected.length !== 1 || !s || !isBlock(s.src) || s.path[1] !== vp.floor) return null;
+    if (!this.on() || vp.site || vp.roof || !ed.ready || !ed.doc || ed.selected.length !== 1 || !s || !isBlock(s.src) || (s.path[1] !== vp.floor && !isChimney(s.src!))) return null;
     if (vp.hiddenLayers.has('walls') || ed.states.isLocked(s.path) || ed.states.hides(s.src)) return null;
     const b = ed.doc.get(s.path) as { rect?: number[]; points?: number[][]; height?: number } | undefined;
     const floor = ed.house?.floors[vp.floor];
+    const part = isChimney(s.src!) ? floor?.blocks?.find((x) => x.src === s.src) : null;
+    if (part) return { src: s.src!, outline: outlineOf(b), height: part.height! };
     if (!b || !floor || (!b.rect && !b.points)) return null;
     return { src: s.src!, outline: blockOutline(b), height: Number(b.height ?? floor.height) };
   }
@@ -66,7 +72,7 @@ export class BlockHandles extends Tool {
       const f = sideFace(b.outline, i);
       return { side: i, at: [f.a[0] + f.u[0] * f.len / 2, f.a[1] + f.u[1] * f.len / 2, z], dir: [f.n[0], f.n[1], 0] };
     });
-    if (!this.flat) {
+    if (!this.flat && !isChimney(b.src)) {
       // the top: the middle of the top edge nearest the viewer (the furniture's way)
       const near = [...out].sort((p, q) => this.ed.vp.toScreen([q.at[0], q.at[1], fz + b.height])[1] - this.ed.vp.toScreen([p.at[0], p.at[1], fz + b.height])[1])[0]!;
       out.push({ side: 'top', at: [near.at[0], near.at[1], fz + b.height], dir: [0, 0, 1] });
@@ -79,7 +85,7 @@ export class BlockHandles extends Tool {
     if (side === 'top') return { ...b, height: b.height + by };
     const got = dryRun(this.ed.doc!, [this.command(b.src, side, by)]);
     const next = got.ok ? got.doc.get(got.doc.pathOf(b.src)) as { rect?: number[]; points?: number[][] } : null;
-    return next ? { ...b, outline: blockOutline(next) } : b;
+    return next ? { ...b, outline: outlineOf(next) } : b;
   }
 
   private place(): void {
@@ -158,6 +164,7 @@ export class BlockHandles extends Tool {
   }
 
   private command(src: string, side: Side, by: number): EditCommand {
+    if (isChimney(src)) return { op: 'chimney.push', chimney: src, side: ['s', 'e', 'n', 'w'][side as number]!, by: r3(by) } as unknown as EditCommand;
     return { op: 'block.push', block: src, side, by: r3(by) } as unknown as EditCommand;
   }
 

@@ -214,7 +214,7 @@ try {
       await v.ready;
     }, [fx.twin, words]);
     await shown(page, 3);
-    assert.match((await page.textContent('#v .hv-problems'))!, /3 enheter borta sedan minst \d\d:\d\d: Hallen/);
+    assert.match((await page.textContent('#v .hv-problems'))!, /3 enheter borta sedan minst (\d+ \w+ )?\d\d:\d\d: Hallen/);
     await press(page, '#v .label.problem', true);
     await page.waitForSelector('#v .hv-problems .detail');
     assert.match((await page.textContent('#v .hv-problems .detail'))!, /Inte tillgänglig sedan minst .*Trolig orsak: hubb eller router/s);

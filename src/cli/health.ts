@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { loadHouse, problemText, type Loaded } from '../core/index.ts';
 import { stairwellProblems } from '../core/overlay.ts';
-import { houseChecks, openingOverlaps } from '../core/house-checks.ts';
+import { houseChecks, openingOverlaps, sameOutlines } from '../core/house-checks.ts';
 import { houseDoorFormIssues } from '../core/door-form-checks.ts';
 import { houseIgnore, setAside } from '../core/inspect/index.ts';
 import { ownLevel, type RuleId } from '../core/rules.ts';
@@ -65,6 +65,8 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
   if (df.length) input.doorForms = df;
   const oo = off('opening-overlap') ? [] : openingOverlaps(loaded.house);
   if (oo.length) input.openingOverlaps = oo;
+  const same = sameOutlines(loaded.house);
+  if (same.length) input.sameRooms = same;
   const lw = await layoutWarnings(loaded.house);
   // outside-rooms already reports a thing outside every room; what the house sets aside (inspect.ignore) is left out, as in check (#671)
   const listed = setAside([...lw.lay.filter(f => !f.key.endsWith(':outside')), ...(off('ground') ? [] : lw.pads)], houseIgnore(raw));

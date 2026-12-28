@@ -145,7 +145,10 @@ export class DevicesTool extends Tool {
     if (grab && at) this.commit(this.moveCommands(grab, at));
   }
 
-  cancel(): void { this.grabbed = null; }
+  cancel(): void {
+    if (this.grabbed) { this.ov.clear('snap'); this.ed.overlay.set('tool-snap', null); }
+    this.grabbed = null;
+  }
   key(e: KeyboardEvent): boolean {
     if (e.key === 'Escape' && this.guide.armed) { this.guide.stop(); return true; }
     if (e.key !== 'Escape' || !this.first) return false;

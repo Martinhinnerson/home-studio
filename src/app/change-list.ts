@@ -2,7 +2,7 @@
 // floor". The words are those of History (history-words.ts), the matching that of the merge (core/alternatives.ts), so
 // what is listed is what a merge takes. Pure, for the command line (`ha draft merge`) and the editor's dialogs.
 import { parse } from 'yaml';
-import { diffElements, elements, isIn, type Change, type Element } from '../core/alternatives.ts';
+import { diffElements, elements, floorOfKey, isIn, wallOfKey, type Change, type Element } from '../core/alternatives.ts';
 import { areaText, showLength } from '../core/display-units.ts';
 import { normalize } from '../core/normalize.ts';
 import { roomAt } from '../core/sun-study.ts';
@@ -104,10 +104,10 @@ function listed(c: Change, was: Side, is: Side): ListedChange {
   const details = detailsOf(a?.value, b?.value), base = { key: c.key, op };
   if (parts[0] === 'top') return { ...base, words: t(TOP[parts[1]!] ?? msg('Other settings')), details: details.filter((d) => d !== t('Other settings')), where: '' };
   if (parts[1] === 'floor') {
-    const name = String((b ?? a)?.value?.name ?? parts[0]);
+    const name = String((b ?? a)?.value?.name ?? floorOfKey(c.key));
     return { ...base, words: op === 'changed' ? t('Settings of the floor “{name}”', { name }) : op === 'added' ? t('Added {what}', { what: name }) : t('Removed {what}', { what: name }), details, where: '' };
   }
-  const list = parts.includes('o') ? 'openings' : parts[1]!, level = parts[0]!.startsWith('@') ? 'site' : parts[0]!;
+  const list = wallOfKey(c.key) ? 'openings' : parts[1]!, level = floorOfKey(c.key) ?? 'site';
   const thing = (e: Element) => ({ level, list, src: '', raw: e.value });
   const alt: Altered = { kind: op === 'changed' ? 'altered' : op, ...(a ? { before: thing(a) } : {}), ...(b ? { after: thing(b) } : {}) };
   const own = op === 'removed' ? was : is;

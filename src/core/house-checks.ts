@@ -2,7 +2,7 @@
 // one building in the same height. Warnings, never refusals. `check`, `edit`, `health` and the editor's House tab show them.
 import type { Floor, House, P2, Rect, Wall } from './spec.ts';
 import { leafHeight } from '../geom/openings.ts';
-import { roomGeometry } from '../geom/room-geometry.ts';
+import { roomGeometry, tidyOutline } from '../geom/room-geometry.ts';
 import { stackOf } from './outbuild.ts';
 import { boxOnSite, rectRing, ringToSite, toSite } from './frame.ts';
 import { showLength } from './display-units.ts';
@@ -167,6 +167,42 @@ export function newChecks(before: () => unknown, after: unknown, dir?: string): 
   let was: string[] = [];
   try { was = of(before()); } catch { /* a seed: nothing before */ }
   return now.filter((m) => !was.includes(m));
+}
+
+/** A room's outline as one string, however it was written (points either way round, or rectangles): its corners,
+ *  area and length, to the millimetre. Null for a shape that is none. */
+function outlineKey(room: { points?: P2[]; rects?: Rect[] }): string | null {
+  let g: ReturnType<typeof roomGeometry>;
+  try { g = roomGeometry(room); } catch { return null; }
+  const mm = (v: number) => Math.round(v * 1000) + 0, corners: string[] = [];
+  if (room.points) {
+    const p = tidyOutline(room.points);
+    p.forEach((b, i) => {
+      const a = p[(i + p.length - 1) % p.length]!, c = p[(i + 1) % p.length]!;
+      if (Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) > 1e-6) corners.push(`${mm(b[0])},${mm(b[1])}`);
+    });
+  } else {
+    // a corner of the rectangles together: an odd number of the four squares round the point is covered
+    const xs = [...new Set(room.rects!.flatMap((r) => [r[0], r[2]]))], ys = [...new Set(room.rects!.flatMap((r) => [r[1], r[3]]))], d = 1e-5;
+    const covered = (x: number, y: number) => room.rects!.some((r) => x > r[0] && x < r[2] && y > r[1] && y < r[3]);
+    for (const x of xs) for (const y of ys) {
+      if ([covered(x - d, y - d), covered(x + d, y - d), covered(x - d, y + d), covered(x + d, y + d)].filter(Boolean).length % 2) corners.push(`${mm(x)},${mm(y)}`);
+    }
+  }
+  return `${corners.sort().join(' ')} ${mm(g.area)} ${mm(g.perimeter)}`;
+}
+
+/** Rooms of one floor drawn with the same outline (#862): one finding for each such set. Nothing is removed. */
+export function sameOutlines(house: House): { floor: string; message: string; ids: string[] }[] {
+  return house.floors.flatMap((f) => {
+    const by = new Map<string, string[]>();
+    for (const r of f.rooms) {
+      const key = outlineKey(r);
+      if (key) by.set(key, [...(by.get(key) ?? []), r.key]);
+    }
+    return [...by.values()].filter((keys) => keys.length > 1).map((ids) => ({ floor: f.id, ids,
+      message: `floor ${f.id}: rooms ${ids.join(' and ')} have the same outline: delete the one that is not meant (room.delete)` }));
+  });
 }
 
 /** Two openings in one wall whose spans along it AND whose heights (sill to head) overlap by more than a millimetre (#625).

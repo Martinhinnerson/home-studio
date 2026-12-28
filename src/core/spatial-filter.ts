@@ -8,7 +8,7 @@ import { lenRaw } from './display-units.ts';
 import type { Floor, House, Item, P2, Rect, Wall } from './spec.ts';
 import { modelFromHouse } from './home-graph-model.ts';
 import { fromHaSnapshotV1, type HaGraphSnapshot } from './home-graph.ts';
-import { houseBox, wallFrame } from './sun-study.ts';
+import { wallFrame } from './sun-study.ts';
 import { toOwn, toSite, type SiteFrame } from './frame.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
 
@@ -148,14 +148,14 @@ export function houseElements(house: House, raw: any): Element[] {
 }
 
 /** The outward normal of a façade wall at a point, or undefined for an inside wall: rooms on one side and none on the
- *  other say which way is out; an `outer` wall with rooms on both sides (or none) falls back to the house's box. */
+ *  other say which way is out; an `outer` wall with rooms on both sides (or none) is decided as the façade is (geom/outer-side.ts). */
 function outward(f: Floor, w: Wall | undefined, at: P2, n: P2, geoms: Map<string, RoomGeometry | null>): P2 | undefined {
   const half = w ? Math.min(w.rect[2] - w.rect[0], w.rect[3] - w.rect[1]) / 2 : 0.1;
   const inside = (s: number) => [...geoms].some(([id, g]) => id.startsWith(f.id + '/') && g?.contains([at[0] + n[0] * s * (half + 0.15), at[1] + n[1] * s * (half + 0.15)]));
   const plus = inside(1), minus = inside(-1);
   if (plus && !minus) return [-n[0], -n[1]];
   if (minus && !plus) return n;
-  if (w?.outer) return wallFrame(w, houseBox(f)).n;
+  if (w?.outer) return wallFrame(w, f).n;
   return undefined;
 }
 

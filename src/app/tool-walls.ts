@@ -63,6 +63,8 @@ export class WallTool extends Tool {
   private outer = false;
   /** Solid-block mode (#87): two clicks, opposite corners, make a block.add rect instead of walls. */
   private block = false;
+  /** ... or a chimney that goes on up through the floors and the roof (#859): chimney.add from the same two clicks. */
+  private chimney = false;
   /** Draw mode (#198): Chain (click points), Rectangle (two corners, four walls) or Curve (#543: start, end and a
    *  point the wall goes through; the next one starts at the end). */
   private drawMode: 'chain' | 'rect' | 'curve' = 'chain';
@@ -83,7 +85,13 @@ export class WallTool extends Tool {
     bar.chips({ id: 'wall-types', label: t('Wall type'), value: type, native: { id: 'wall-type', label: 'type' },
       options: [{ value: 'inner', label: t('Inner') }, { value: 'outer', label: t('Outer') },
         { value: 'block', label: t('Solid block'), title: t('Two clicks, opposite corners: a solid block (a chimney or closet core), not a ring of walls') }],
-      onPick: (v) => { this.outer = v === 'outer'; this.block = v === 'block'; modes.el.hidden = this.block; this.finish(); } });
+      onPick: (v) => { this.outer = v === 'outer'; this.block = v === 'block'; this.chimney &&= this.block; modes.el.hidden = this.block; blocks.el.hidden = !this.block; this.finish(); } });
+    // in the place of the ways to draw a wall: the bar gets no higher over the drawing
+    const blocks = bar.chips({ id: 'block-kinds', label: t('Solid block'), value: this.chimney ? 'chimney' : 'floor',
+      options: [{ value: 'floor', label: t('This floor'), title: t('Two clicks, opposite corners: a solid block (a chimney or closet core), not a ring of walls') },
+        { value: 'chimney', label: t('Chimney'), title: t('Two clicks, opposite corners: a chimney from this floor up through the floors above and the roof') }],
+      onPick: (v) => { this.chimney = v === 'chimney'; this.finish(); } });
+    blocks.el.hidden = !this.block;
     const modes = bar.chips({ id: 'wall-modes', label: t('Draw'), value: this.drawMode,
       options: [{ value: 'chain', label: t('Chain'), title: t('Click points; walls join end to end') }, { value: 'rect', label: t('Rectangle'), title: t('Two clicks, opposite corners: four walls') }, { value: 'curve', label: t('Curve'), title: t('Three clicks: start, end and a point the curved wall goes through') }],
       onPick: (v) => { this.drawMode = v as 'chain' | 'rect' | 'curve'; this.finish(); } });
@@ -218,7 +226,7 @@ export class WallTool extends Tool {
       if (!r) { this.ov.clear('wall'); return; }
       const bad = r[2] - r[0] < 0.05 || r[3] - r[1] < 0.05;
       this.ov.set('wall-line', prismEdges([[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]], this.fz, this.fz + 0.05, bad ? ERROR : DRAW));
-      this.ov.tag('wall-len', `${pairText(r[2] - r[0], r[3] - r[1])}${this.block ? t(' · solid block') : t(' · four walls')}`, this.at3([(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]), 'dim');
+      this.ov.tag('wall-len', `${pairText(r[2] - r[0], r[3] - r[1])}${this.chimney ? t(' · chimney') : this.block ? t(' · solid block') : t(' · four walls')}`, this.at3([(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]), 'dim');
       return;
     }
     const seg = this.pending();
@@ -313,7 +321,7 @@ export class WallTool extends Tool {
       this.cursor = s.p;
       const r = this.blockRect();
       if (!r || r[2] - r[0] < 0.05 || r[3] - r[1] < 0.05) return this.finish();
-      const changes = this.commit([{ op: 'block.add', floor: this.floorId, rect: r.map(r3) }]);
+      const changes = this.commit([this.chimney ? { op: 'chimney.add', floor: this.floorId, at: [r3((r[0] + r[2]) / 2), r3((r[1] + r[3]) / 2)], size: [r3(r[2] - r[0]), r3(r[3] - r[1])] } : { op: 'block.add', floor: this.floorId, rect: r.map(r3) }]);
       this.finish();
       const sel = changes ? this.ed.selectionFrom({ src: changes[0].id }) : null;
       if (sel) this.ed.select(sel);

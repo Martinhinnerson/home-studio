@@ -2,7 +2,7 @@
 // (core/alternatives.ts) of its own, staged in isolation on the same base text. This module is pure: it sorts an
 // alternative's element changes into structural and layout ones, condenses the violations of a staged house into
 // clearance and collision lists, and lines the layouts up against the base. Files and the CLI are in src/cli/trial.ts.
-import { diffElements, type Change } from './alternatives.ts';
+import { diffElements, wallOfKey, type Change } from './alternatives.ts';
 import type { Metrics } from './compare-alts.ts';
 
 export const TRIAL_PART = /^[A-Za-z0-9][\w-]{0,28}$/;   // set and layout names; the alternative is `<set>.<layout>`
@@ -10,14 +10,14 @@ export const MIN_LAYOUTS = 2, MAX_LAYOUTS = 12;
 export const trialAltName = (set: string, layout: string) => `${set}.${layout}`;
 
 /** Element lists whose change alters the building itself rather than what is placed in it. */
-const STRUCTURAL = new Set(['walls', 'blocks', 'stairs', 'roofs', 'roof', 'dormers', 'balconies', 'columns', 'beams', 'slabs', 'buildup_zones', 'buildings', 'floors', 'voids']);
+const STRUCTURAL = new Set(['walls', 'blocks', 'chimneys', 'stairs', 'roofs', 'roof', 'dormers', 'balconies', 'columns', 'beams', 'slabs', 'buildup_zones', 'buildings', 'floors', 'voids']);
 
 /** Which part of the house an alternatives element key (see `elements`) belongs to. */
 export function changeKind(key: string): string {
   const p = key.split('/');
   if (p[0] === 'top') return p[1];
   if (p[1] === 'floor') return 'floor';
-  if (p.includes('o')) return 'openings';
+  if (wallOfKey(key)) return 'openings';
   return p[1];
 }
 export const isStructural = (key: string) => { const k = changeKind(key); return k === 'floor' || k === 'openings' || STRUCTURAL.has(k); };

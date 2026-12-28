@@ -32,6 +32,7 @@ import type { ShowRow } from './show-rows.ts';
 import { panelCommands, reveal } from './command-panels.ts';
 import { msg, t } from './i18n.ts';
 import { plotHouseCommands } from './plot-houses-commands.ts';
+import { drawnAreaCommands } from './drawn-area.ts';
 import { siteHandCommands } from './site-handedit-commands.ts';
 import { piecePick } from './piece-pick.ts';
 import { openRepeat, repeatable } from './tool-repeat.ts';
@@ -75,7 +76,7 @@ export type AddCommand = (id: string, group: string, label: string, run: (went?:
 /** Other names by command id: English and Swedish, '|' between names. */
 export const WORDS: Record<string, string> = {
   'tool:select': 'select move turn|select tool|pointer|markeraverktyget|markera flytta vrid|välj',
-  'tool:walls': 'walls|draw wall|väggar|rita vägg',
+  'tool:walls': 'walls|draw wall|chimney|väggar|rita vägg|skorsten',
   'tool:openings': 'doors windows|add door|add window|dörrar fönster|öppningar|window|door|fönster|dörr',
   'tool:rooms': 'rooms|draw room|rum|rita rum',
   'tool:stairs': 'stairs|floor opening|void|hatch|trappa trappor|bjälklagsöppning|lucka',
@@ -106,6 +107,7 @@ export const WORDS: Record<string, string> = {
   houses: 'houses on the plot|buildings|outbuildings|cottage|shed|garage|guest house|go inside|hus på tomten|byggnader|stugor|bodar|förråd|gäststuga',
   'try-house': 'try another house on the plot|small house|cottage|attefall|compare houses|prova ett hus|testa hus|nytt hus på tomten|stuga|attefallshus|friggebod|jämför hus',
   'make-house': 'shed to house|convert shed into building|cottage|bod till hus|gör om till hus|gör boden till ett hus|förråd|stuga',
+  'make-drawn': 'make drawn area|convert to area|paving|hedge|fence|pond|flowerbed|edit points|gör till ritad yta|beläggning|häck|staket|damm|rabatt|ändra punkter',
   'ground-heights': 'terrain import|elevation survey|contour lines|geotiff asc|importera terräng|höjddata|höjdkurvor|markhöjder',
   'suggest-retaining': 'suggest retaining walls|steep ground|slope|föreslå stödmurar|stödmur|brant mark|slänt',
   'level-area': 'level an area|flatten|flat pad|level ground|jämna till|plana ut|planera mark|plan yta',
@@ -130,6 +132,7 @@ export const WORDS: Record<string, string> = {
   whole: 'whole walls|full height walls|hela väggar',
   xray: 'x-ray|xray|see through walls|röntgen|se genom väggar|genomsiktligt',
   'auto-half-walls': 'auto half walls|cutaway|halva väggar|auto halvväggar',
+  'property-line': 'property line|plot line|boundary|tomtgräns|tomtlinje',
   surroundings: 'surroundings|context|omgivning|ytterområde|ytterområden|garden|trädgård',
   realistic: 'realistic|sun shadows|realistisk|sol skuggor|sun|shadows|sunlight|sol|skuggor|solljus',
   'around-ground': 'map|ground|street map|aerial photo|orthophoto|satellite|karta|mark|gatukarta|flygfoto|ortofoto',
@@ -193,6 +196,7 @@ export const WORDS: Record<string, string> = {
   'add-point': 'add point|add corner|new corner|lägg till punkt|lägg till hörn|nytt hörn',
   'remove-point': 'remove point|delete corner|remove corner|ta bort punkt|ta bort hörn',
   'turn-back': 'turn rotate back -90|vrid tillbaka rotera',
+  'edit-roof': 'edit roof|roof handles|change roof|redigera tak|ändra tak',
   'edit-piece': 'edit piece|edit furniture|change parts|furniture editor|parts of a piece|legs|cushions|redigera möbel|ändra delar|möbelredigerare|möbelns delar|bygg möbel',
   replace: 'replace|swap|exchange furniture|change type|byt ut|ersätt|byt möbel',
   duplicate: 'duplicate|clone|duplicera',
@@ -310,9 +314,9 @@ const SELECTION: [string, string][] = [
   ['isolate-room', msg('Select a room first')], ['rename', msg('Select a room first')], ['split-room', msg('Select a room first')], ['merge-room', msg('Select a room first')],
   ['offset', msg('Select a wall first')], ['extend', msg('Select a wall first')], ['trim', msg('Select a wall first')], ['split-joints', msg('Select a wall first')],
   ['flip-hinge', msg('Select a door first')], ['flip-swing', msg('Select a door first')], ['select-wall', msg('Select a door or window first')],
-  ['turn', msg('Select one piece of furniture or one garden shape first')], ['turn-back', msg('Select one piece of furniture or one garden shape first')],
+  ['turn', msg('Select one piece of furniture, one roof or one garden shape first')], ['turn-back', msg('Select one piece of furniture, one roof or one garden shape first')],
   ['remove-point', msg('Click a point of a garden shape first')],
-  ['edit-piece', EDIT_PIECE_WHAT], ['replace', REPLACE_WHAT],
+  ['edit-roof', msg('Select a roof in the whole plot first')], ['edit-piece', EDIT_PIECE_WHAT], ['replace', REPLACE_WHAT],
   ['duplicate', msg('Select something that can be copied')], ['delete', msg('Select something first')], ['hide', msg('Select something first')], ['isolate', msg('Select something first')],
   ['lock', msg('Select something unlocked first')], ['unlock', msg('Select something locked first')], ['frame', msg('Select something first')], ['properties', msg('Select something first')],
   ['automate', msg('Select a lamp, a sensor, a door or a room first')],
@@ -404,11 +408,11 @@ export function commandList(deps: CommandDeps): Command[] {
   if (views) add('saved-views', t('View'), t('Saved views'), () => views.click(), { reason: noHouse });
   // `on`: off to begin with, so whoever comes from another view wants to see it: it is not switched off on arrival
   for (const [id, sel, shortcut, needs, on] of [['whole', '#whole', 'whole', { level: 'floor', view: 'floor' }, true], ['auto-half-walls', '#auto-half-walls', '', { level: 'floor', view: 'floor' }, false],
-    ['surroundings', '#site', 'surroundings', { level: 'floor', view: 'floor' }, false], ['realistic', '#realistic', '', { view: 'floor' }, true],
+    ['surroundings', '#site', 'surroundings', { level: 'floor', view: 'floor' }, false], ['property-line', '#property-line', '', { level: 'site' }, true], ['realistic', '#realistic', '', { view: 'floor' }, true],
     ['drawing', '#drawing', '', { view: 'plan' }, false], ['grid', '#grid-visible', '', {}, false]] as const) {
     const b = one<HTMLButtonElement>(sel);
     if (!b) continue;
-    const label = b.getAttribute('aria-label') ?? name(b), row = ({ whole: 'whole', 'auto-half-walls': 'auto', realistic: 'realistic' } as Partial<Record<string, ShowRow>>)[id];
+    const label = b.getAttribute('aria-label') ?? name(b), row = ({ whole: 'whole', 'auto-half-walls': 'auto', 'property-line': 'plot', realistic: 'realistic' } as Partial<Record<string, ShowRow>>)[id];
     // side by side the walls are its 3D pane's (#780): no view to go to
     const where: Needs = splitOpen() && (id === 'whole' || id === 'auto-half-walls') ? { level: 'floor' } : needs;
     add(id, t('View'), t('Show or hide: {name}', { name: label }), (went) => { if (!(on && went && b.getAttribute('aria-pressed') === 'true')) b.click(); }, {
@@ -463,6 +467,7 @@ export function commandList(deps: CommandDeps): Command[] {
     add(id, t('Panel'), t('Open the {name} tab', { name: name(b) }), () => { b.click(); b.focus(); }, { words: `${name(b)}|${WORDS[id]}|${WORDS.tab}`, reason: noHouse });
   }
   plotHouseCommands(ed, add);
+  drawnAreaCommands(ed, add);        // a placed paving, hedge ... made a drawn area (#861)
   siteHandCommands(ed, add);          // level an area, level here, a ramp's profile (#771)
   add('shopping-list', t('House'), t('Shopping list…'), deps.shoppingList, { reason: noHouse });
   add('missing', t('House'), t('Lights without a Home Assistant link'), deps.showMissing, { reason: noHouse });

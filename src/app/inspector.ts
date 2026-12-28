@@ -2,6 +2,7 @@
 // inspector's header and the context bar use them; the file path stays under Advanced.
 
 import { showLength } from '../core/display-units.ts';
+import { outerSide } from '../geom/outer-side.ts';
 import { allPlants, houseNow, isPlantingPath, plantingTitle } from './planting-logic.ts';
 import type { Editor, Selection } from './editor.ts';
 import { roofAt } from '../core/roof-level.ts';
@@ -28,6 +29,10 @@ export function wallSide(ed: Editor, fi: number, wall: unknown): string {
   if (!l) return '';
   const pts = walls.flatMap(w => wallLine(w) ?? []);
   if (!pts.length) return '';
+  // an outer wall's side as the façade has it (geom/outer-side.ts), when the floor as built knows the wall
+  const floor = houseNow(ed)?.floors[fi], i = walls.findIndex((w) => w === wall || JSON.stringify(w) === JSON.stringify(wall));
+  const built = floor?.walls.find((w) => w.src === `${floor.id}.walls[${i}]`);
+  if (floor && built?.outer) return ({ n: 'north', s: 'south', e: 'east', w: 'west' })[outerSide(floor, built)];
   const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
   const [[x0, y0], [x1, y1]] = l, L = Math.hypot(x1 - x0, y1 - y0) || 1;
   let nx = -(y1 - y0) / L, ny = (x1 - x0) / L;
@@ -94,6 +99,7 @@ export function describe(ed: Editor, s: Selection): Described {
     const name = String(value?.name ?? '');
     return { icon: 'sofa', title: name || word, where: join(name && name !== word ? word : '', floor) };
   }
+  if (/\.chimneys\[\d+\]$/.test(s.src ?? '')) return { icon: 'house', title: String(value?.name || t('Chimney')), where: floor };
   if (/\.blocks\[\d+\]$/.test(s.src ?? '')) return { icon: 'wall', title: String(value?.name || t('Solid block')), where: floor };
   if (s.kind === 'stair') return { icon: 'stairs', title: t('Stairs'), where: floor };
   if (s.kind === 'void') return { icon: 'stairs', title: String(value?.name || (value?.kind === 'hatch' ? t('Hatch') : t('Floor void'))), where: floor };

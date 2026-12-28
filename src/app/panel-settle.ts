@@ -6,7 +6,8 @@ import type { Editor } from './editor.ts';
 import { h } from './panel.ts';
 import { foundationBlock } from './panel-foundation.ts';
 import { sourceBlock } from './panel-source.ts';
-import { soilWarnings } from '../geom/settle.ts';
+import { soilCovers } from '../geom/settle.ts';
+import { soilLines } from './soil-words.ts';
 import { baseFootprint } from '../geom/foundation.ts';
 import { t } from './i18n.ts';
 
@@ -36,8 +37,8 @@ export function settleSection(ed: Editor, f: any): HTMLElement | null {
   const from = building ? sourceBlock(ed, building) : null;   // placed from another house file (#641)
   if (from) sec.append(from);
   sec.append(h('div', { class: 'actions' }, sit, pad));
-  const warns = soilWarnings(house).filter((m) => stack.some((x) => m.includes(`on ${x.id}.`)));
-  for (const m of warns) sec.append(h('div', { class: 'err', 'data-soil': '' }, m));
+  const covers = soilCovers(house).filter((c) => stack.some((x) => x.id === c.floor));
+  for (const m of soilLines(covers, (id) => stack.find((x) => x.id === id)!.name)) sec.append(h('div', { class: 'elec-warn', 'data-soil': '' }, m));
   sec.append(foundationBlock(ed, building));                         // how it meets the ground (#379, #640)
   return sec;
 }

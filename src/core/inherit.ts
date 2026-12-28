@@ -126,7 +126,7 @@ function fallback(raw: any, cls: ObjectClass, path: readonly (string | number)[]
     case 'roof': {
       const type = (obj.type ?? ROOF_DEFAULTS.type) as keyof typeof ROOF_DEFAULTS.pitch;
       if (key === 'overhang') return builtIn(ROOF_DEFAULTS.overhang);
-      if (key === 'pitch') return type === 'flat' ? null : builtIn(ROOF_DEFAULTS.pitch[type] ?? null);
+      if (key === 'pitch') return type === 'flat' || written(obj.continues) ? null : builtIn(ROOF_DEFAULTS.pitch[type] ?? null);
       return null;
     }
   }

@@ -18,11 +18,12 @@ export interface ShowHost extends Going {
   /** Something is being drawn or dragged. */
   busy: () => boolean;
   /** What the rows need to know beyond the viewport. */
-  state: () => Pick<ShowState, 'hasRoof' | 'placed' | 'hasNeighbours' | 'christmas' | 'liningUp' | 'plain' | 'split'>;
+  state: () => Pick<ShowState, 'hasRoof' | 'hasParcel' | 'placed' | 'hasNeighbours' | 'christmas' | 'liningUp' | 'plain' | 'split'>;
   /** To House ▸ Place on map. */
   place: () => void;
   lens?: () => void;           // the Lens row shows what the picture has
   walk: () => string;         // why Walk cannot be used now, or ''
+  parcelShown: () => boolean;  // Show ▸ Property line (#865)
 }
 
 const one = <T extends HTMLElement = HTMLElement>(s: string): T => document.querySelector<T>(s)!;
@@ -32,7 +33,7 @@ export const openShow = (): void => shown?.open(true);
 /** Why a row does not work now, in words; '' when it does or when Switch would make it. */
 export function rowReason(row: ShowRow): string {
   const now = shown?.row(row);
-  return now?.why && !now.needs ? t(now.why) : '';
+  return now?.why && !now.needs && !now.can ? t(now.why) : '';
 }
 
 export class ShowList {
@@ -113,7 +114,7 @@ export class ShowList {
   /** Every row as it is now: what is on, what is grey and why. */
   sync(): void {
     this.host.lens?.();
-    const { vp } = this.host.ed, on: Partial<Record<ShowRow, boolean>> = { whole: vp.wholeWalls, auto: vp.autoHalfWalls, below: vp.showContext, drawing: vp.drawing };
+    const { vp } = this.host.ed, on: Partial<Record<ShowRow, boolean>> = { whole: vp.wholeWalls, auto: vp.autoHalfWalls, below: vp.showContext, drawing: vp.drawing, plot: this.host.parcelShown() };
     const walk = one<HTMLButtonElement>('#walk'), no = this.host.walk();
     walk.disabled = !!no;
     walk.title = no || t('Walk: through the house at eye height, in Live. Esc goes back.');
@@ -134,7 +135,8 @@ export class ShowList {
   private grey(id: ShowRow, el: HTMLElement, control: HTMLElement, why: HTMLElement, now: RowNow): void {
     const off = !!now.why, held = off && el.contains(document.activeElement);
     el.classList.toggle('off', off);
-    for (const c of id === 'layers' ? [] : el.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>(':scope > :is(button, select), :scope > label > input')) c.disabled = off;
+    el.classList.toggle('can', !!now.can);
+    for (const c of id === 'layers' ? [] : el.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>(':scope > :is(button, select), :scope > label > input')) c.disabled = off && !now.can;
     if (id === 'layers') {
       if (off) (control.parentElement as HTMLDetailsElement).open = false;
       control.tabIndex = off ? -1 : 0;

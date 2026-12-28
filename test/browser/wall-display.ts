@@ -25,7 +25,7 @@ try {
     await closeShow(page);
   }
   await openShow(page);
-  assert(await auto.isDisabled());
+  assert(await auto.isEnabled(), 'kept for whole walls: it says so and can be switched (#864)');
   await whole.click();
   assert(await auto.isEnabled());
   await auto.click();

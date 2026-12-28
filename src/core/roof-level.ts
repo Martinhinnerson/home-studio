@@ -66,7 +66,7 @@ export function freeLevelId(raw: any): string {
 /** What a house path into the roofs points at: ['floors', k, 'roofs', i, ...] (the roof level),
  *  ['site', 'roofs', i, ...] or ['site', 'roof', ...] (an older file). Null for anything else. */
 export function roofAt(path: readonly (string | number)[]): { i: number; k?: number; w?: number } | null {
-  if (path[0] === 'site' && path[1] === 'roof') return { i: 0 };
+  if (path[0] === 'site' && path[1] === 'roof') return roofAt(['site', 'roofs', 0, ...path.slice(2)]);
   const n = path[0] === 'site' ? 1 : path[0] === 'floors' ? 2 : 0;
   const i = path[n + 1];
   if (!n || path[n] !== 'roofs' || typeof i !== 'number') return null;

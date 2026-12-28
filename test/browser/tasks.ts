@@ -24,6 +24,11 @@ try {
     await page.click('#tasks-button');
     await page.waitForSelector('#tasks-drawer:not(.hidden)');
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'task-title');
+    // what is on the screen is shown in words before it is sent, without the house's name (#873)
+    const shown = await page.locator('#task-screen-text').innerText();
+    assert.match(shown, /Open tab: House/);
+    assert.match(shown, /Window 1280 × 800, language en/);
+    assert(!shown.includes(await page.evaluate(() => (window as any).studio.ed.raw.house)), 'no house name');
     await page.fill('#task-title', `Wall drag snaps wrong (${view})`);
     await page.fill('#task-body', 'Dragging the south wall jumps 5 cm.');
     await page.click('#tasks-drawer .chip:text("bug")');
@@ -55,6 +60,7 @@ try {
     assert.match(file, /labels:\n\s+- bug/);
     assert.match(file, new RegExp(`view: ${view}`));
     assert.match(file, /house: workshop/);
+    assert.match(file, /On the screen:/);
     assert.match(file, /screenshot: files\/\d-1\.png/);
     const png = join(tasks, 'files', `${n}-1.png`);
     assert(existsSync(png), 'screenshot written');

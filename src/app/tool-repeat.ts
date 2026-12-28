@@ -2,6 +2,7 @@
 // copies and a spacing in a direction, or filling to an end point; a click or drag on the drawing turns the row or
 // sets the end. The copies are previewed until "Create copies" makes them in one undo step; Escape or Cancel leaves
 // nothing. What can be repeated, where the copies go and the commands: repeat-logic.ts.
+import { dragEscape } from './drag-escape.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { uidKey } from '../core/normalize.ts';
 import { showLength } from '../core/display-units.ts';
@@ -138,6 +139,7 @@ export function openRepeat(ed: Editor): void {
 
   const canvas = (target: EventTarget | null) => target instanceof HTMLCanvasElement && vp.el.contains(target);
   let pointer: number | null = null;
+  let offEscape = () => {};
   const place = (ev: PointerEvent) => {
     const hit = things[0]!.site ? vp.sitePoint(ev, ed.house?.site) : vp.floorPoint(ev);
     if (!hit) return;
@@ -162,10 +164,21 @@ export function openRepeat(ed: Editor): void {
     if (ev.button !== 0 || !ev.isPrimary || !canvas(ev.target)) return;
     swallow(ev);
     pointer = ev.pointerId;
+    const before = { end, angle: angle.value };
+    offEscape();
+    offEscape = dragEscape(() => {             // the row turns back; the panel stays open (#866)
+      if (pointer === null) return false;
+      pointer = null;
+      end = before.end;
+      angle.value = before.angle;
+      syncAxis();
+      update();
+      return true;
+    });
     place(ev);
   };
   const onMove = (ev: PointerEvent) => { if (ev.pointerId === pointer) { swallow(ev); place(ev); } };
-  const onUp = (ev: PointerEvent) => { if (ev.pointerId === pointer) { swallow(ev); pointer = null; } };
+  const onUp = (ev: PointerEvent) => { if (ev.pointerId === pointer) { swallow(ev); pointer = null; offEscape(); } };
   const onClick = (ev: MouseEvent) => { if (canvas(ev.target)) swallow(ev); };
   const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { swallow(ev); done(); } };
   const events: [string, (ev: any) => void][] = [['pointerdown', onDown], ['pointermove', onMove], ['pointerup', onUp], ['pointercancel', onUp], ['click', onClick], ['dblclick', onClick], ['keydown', onKey]];
@@ -176,6 +189,7 @@ export function openRepeat(ed: Editor): void {
   const done = () => {
     if (close !== done) return;
     close = null;
+    offEscape();
     for (const [type, fn] of events) window.removeEventListener(type, fn, true);
     window.removeEventListener('home-studio:tool-left', onLeft);
     clear();

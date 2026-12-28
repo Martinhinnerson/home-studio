@@ -101,7 +101,7 @@ export function copyFloor(doc: HouseDocument, c: Omit<FloorCopy, 'op'>) {
   }
   try { doc.house(); } catch (e) { if (e instanceof HouseError) throw new OpError(e.message); throw e; }
 
-  const left = [...(['stairs', 'voids', 'balconies'] as const).filter((k) => list(src[k]).length)];
+  const left = [...(['stairs', 'voids', 'balconies', 'chimneys'] as const).filter((k) => list(src[k]).length)];
   const lost = {
     ...(dropped.entities.length ? { entities: [...new Set(dropped.entities)] } : {}), ...(dropped.areas.length ? { areas: [...new Set(dropped.areas)] } : {}),
     ...(dropped.marks ? { certainty_marks: dropped.marks } : {}), ...(dropped.installs ? { install_histories: dropped.installs } : {}),

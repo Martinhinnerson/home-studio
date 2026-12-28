@@ -19,6 +19,7 @@
 import type { Floor, P2, Side, Wall } from './spec.ts';
 import { findStable } from './stable-ids.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
+import { outwardNormal } from '../geom/outer-side.ts';
 
 export type WallFace = Side | 'left' | 'right' | 'inner' | 'outer';
 export type DimRef =
@@ -118,10 +119,6 @@ export function resolveLinked(raw: any, fi: number, f: Floor, defs: LinkedDimDef
     if (h.fi !== fi) throw new Broken(`${kind} '${id}' is on floor ${raw.floors[h.fi]?.id}`);
     return h;
   };
-  let mid: P2 | null = null;
-  const centre = (): P2 => mid ??= [
-    (Math.min(...f.walls.map((w) => w.rect[0])) + Math.max(...f.walls.map((w) => w.rect[2]))) / 2,
-    (Math.min(...f.walls.map((w) => w.rect[1])) + Math.max(...f.walls.map((w) => w.rect[3]))) / 2];
   const one = (r: DimRef): Resolved => {
     if ('wall' in r) {
       const h = hitOn(r.wall, 'wall');
@@ -131,9 +128,8 @@ export function resolveLinked(raw: any, fi: number, f: Floor, defs: LinkedDimDef
       let n: P2 | undefined;
       if (r.face) {
         if (r.face === 'inner' || r.face === 'outer') {
-          // the outside: the wall's `out`, else away from the middle of the floor's walls
-          const mid: P2 = [(L.from[0] + L.to[0]) / 2, (L.from[1] + L.to[1]) / 2], c = centre();
-          const outN: P2 = w.out ? SIDES[w.out] : dot(sub(mid, c), left) >= 0 ? left : [-left[0], -left[1]];
+          // the outside, as the façade has it (geom/outer-side.ts)
+          const outN: P2 = w.out ? SIDES[w.out] : outwardNormal(f, w);
           n = r.face === 'outer' ? outN : [-outN[0], -outN[1]];
         } else n = r.face === 'left' ? left : r.face === 'right' ? [-left[0], -left[1]] : SIDES[r.face];
         const face = r.face;

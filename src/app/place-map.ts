@@ -5,6 +5,7 @@
 // - Nothing is fetched before a yes: tiles (render-map.ts's services and its memory of the yes) and building outlines
 //   (place-map-data.ts). The neighbours in site.context are read from the house's own folder.
 // - Coordinates and addresses are private: nothing here logs them or puts them in the page's address or an error.
+import { dragEscape } from './drag-escape.ts';
 import { geoProblem, tileUrl, type SiteGeo } from '../core/geo.ts';
 import { addBuildings, buildingAt, buildingsOf, covers, fitBuilding, frameAt, fromFrame, poseAtMiddle, ringIn, toFrame, type Fit, type MapBuilding } from '../core/map-buildings.ts';
 import { middle, placed, verdictOf, inOutline } from '../core/map-fit.ts';
@@ -430,6 +431,7 @@ export function openPlaceMap(ed: Editor): void {
   // ---- the pointer: pan, pinch, drag the house, turn it, click a building ---------------------------------------
   const points = new Map<number, P2>();
   let drag: { mode: 'pan' | 'house' | 'turn' | 'pinch'; start: P2; last: P2; moved: boolean; before: Spot | null; span?: number } | null = null;
+  let offEscape = () => {};
   const local = (e: { clientX: number; clientY: number }): P2 => { const r = map.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const between = () => { const [a, b] = [...points.values()]; return { mid: [(a![0] + b![0]) / 2, (a![1] + b![1]) / 2] as P2, span: Math.hypot(a![0] - b![0], a![1] - b![1]) }; };
   map.addEventListener('pointerdown', (e) => {
@@ -446,6 +448,18 @@ export function openPlaceMap(ed: Editor): void {
     } else if (points.size === 1) {
       const on = !!frame && !!spot && inOutline(toGround(view, p[0], p[1]), onMap(main!, spot));
       drag = { mode: e.target === knob ? 'turn' : on ? 'house' : 'pan', start: p, last: p, moved: false, before: spot };
+      const seen = view, from = drag.before;
+      offEscape();
+      offEscape = dragEscape(() => {          // the house and the map back as at the press; the dialog stays (#866)
+        if (!drag) return false;
+        offEscape();
+        points.clear();
+        drag = null;
+        spot = from;
+        view = seen;
+        refresh();
+        return true;
+      });
     }
   });
   map.addEventListener('pointermove', (e) => {
@@ -487,6 +501,7 @@ export function openPlaceMap(ed: Editor): void {
   const release = (e: PointerEvent) => {
     if (!points.delete(e.pointerId) || !drag) return;
     if (points.size) return;
+    offEscape();
     const done = drag;
     drag = null;
     if (done.mode !== 'pinch' && done.mode !== 'turn' && !done.moved && e.type === 'pointerup' && frame) return choose(toGround(view, done.start[0], done.start[1]));
