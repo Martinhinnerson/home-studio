@@ -14,15 +14,15 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { JobLine } from '../photo/job.ts';
 import { downloadSize, ready, unsupported } from '../photo/setup.ts';
-import { readWish } from '../photo/wish.ts';
+import { limitMinutes, readWish } from '../photo/wish.ts';
 import { refuse } from './agent-api.ts';
 
 const MAX_HOUSE = 4 * 1024 * 1024, MAX_BODY = 120 * 1024 * 1024, MAX_FILES = 500;
-const MINUTES = { photo: 20, setup: 60 };
+const SETUP_MINUTES = 60;
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
 export type PhotoState = 'ready' | 'setup' | 'no';
 export interface PhotoJob { id: string; kind: 'photo' | 'setup'; status: 'running' | 'done' | 'failed' | 'stopped'; step: string; what?: string; seconds: number; code?: string; error?: string }
-export interface PhotoApiOptions { /** the program that does a job, given its folder */ program?: string[]; state?: () => Promise<PhotoState>; minutes?: Partial<typeof MINUTES> }
+export interface PhotoApiOptions { /** the program that does a job, given its folder */ program?: string[]; state?: () => Promise<PhotoState>; minutes?: { photo?: number; setup?: number } }
 
 const answer = (v: object, status = 200) => Response.json(v, { status, headers });
 const no = (status: number, code: string, more: object = {}) => answer({ code, ...more }, status);
@@ -38,7 +38,7 @@ export function createPhotoApi(o: PhotoApiOptions = {}) {
     return { ...rest, seconds: Math.round(((to ?? Date.now()) - from) / 1000) };
   };
 
-  function start(kind: PhotoJob['kind'], dir: string): void {
+  function start(kind: PhotoJob['kind'], dir: string, minutes: number): void {
     const mine = job = { id: randomUUID(), kind, status: 'running', step: kind === 'setup' ? 'setup' : 'house', from: Date.now() } as NonNullable<typeof job>;
     if (kind === 'photo') png = null;
     // a process group of its own, so that stopping it reaches the renderer or the compiler too; and none of this
@@ -48,7 +48,7 @@ export function createPhotoApi(o: PhotoApiOptions = {}) {
     const kill = (s: 'SIGTERM' | 'SIGKILL') => { try { process.kill(-p.pid, s); } catch { /* it has ended */ } };
     let why: 'stopped' | 'late' | null = null, last: ReturnType<typeof setTimeout> | undefined;
     halt = (w) => { if (why) return; why = w; kill('SIGTERM'); last = setTimeout(() => kill('SIGKILL'), 5000); };
-    const limit = setTimeout(() => halt?.('late'), (o.minutes?.[kind] ?? MINUTES[kind]) * 60_000);
+    const limit = setTimeout(() => halt?.('late'), (o.minutes?.[kind] ?? minutes) * 60_000);
     over = (async () => {
       let end: JobLine | null = null, rest = '';
       const read = (line: string) => {
@@ -77,17 +77,17 @@ export function createPhotoApi(o: PhotoApiOptions = {}) {
       }
     })();
   }
-  /** Runs `fill` on a new folder and starts the job there; one at a time. */
-  async function begin(kind: PhotoJob['kind'], fill: (dir: string) => Promise<Response | null>): Promise<Response> {
+  /** Runs `fill` on a new folder and starts the job there, with the minutes it says; one at a time. */
+  async function begin(kind: PhotoJob['kind'], fill: (dir: string) => Promise<Response | number>): Promise<Response> {
     if (taken || job?.status === 'running') return no(409, 'busy', { job: shown() });
     taken = true;
     let dir = '';
     try {
       await over;
       dir = await mkdtemp(join(tmpdir(), 'home-studio-render-'));
-      const wrong = await fill(dir);
-      if (wrong) { await rm(dir, { recursive: true, force: true }); return wrong; }
-      start(kind, dir);
+      const minutes = await fill(dir);
+      if (typeof minutes !== 'number') { await rm(dir, { recursive: true, force: true }); return minutes; }
+      start(kind, dir, minutes);
       return answer({ job: shown() }, 202);
     } catch (e) {
       console.warn('render:', e);
@@ -96,7 +96,7 @@ export function createPhotoApi(o: PhotoApiOptions = {}) {
     } finally { taken = false; }
   }
 
-  async function take(req: Request, dir: string): Promise<Response | null> {
+  async function take(req: Request, dir: string): Promise<Response | number> {
     let form: Awaited<ReturnType<Request['formData']>>;
     try { form = await req.formData(); } catch { return no(400, 'bad'); }
     let wish: ReturnType<typeof readWish> = null;
@@ -113,7 +113,7 @@ export function createPhotoApi(o: PhotoApiOptions = {}) {
     }
     await writeFile(join(dir, 'house.yaml'), house);
     await writeFile(join(dir, 'job.json'), JSON.stringify({ wish, files }));
-    return null;
+    return limitMinutes(wish.width, wish.height, wish.samples);
   }
 
   return {
@@ -142,7 +142,7 @@ export function createPhotoApi(o: PhotoApiOptions = {}) {
       const can = await state();
       if (path === 'setup') {
         if (can !== 'setup') return no(409, can);
-        return begin('setup', async (dir) => { await writeFile(join(dir, 'job.json'), '{"setup":true}'); return null; });
+        return begin('setup', async (dir) => { await writeFile(join(dir, 'job.json'), '{"setup":true}'); return SETUP_MINUTES; });
       }
       return can === 'ready' ? begin('photo', (dir) => take(req, dir)) : no(409, can);
     },

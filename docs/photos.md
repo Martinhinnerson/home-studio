@@ -8,9 +8,16 @@ It needs a Mac with Apple silicon. Blender is not needed. Elsewhere, use `previe
 ## In the editor
 
 Run the editor on that Mac (`bun run dev`) and press **Render** at the top of the drawing. The first time, a button says how much
-is downloaded and sets it up. Then choose the view (as in the 3D view, or where the house shows best), the light and the size,
-and press **Render**. A quick picture takes well under a minute, a full-size one a minute or two. It goes on while you draw, or with
+is downloaded and sets it up. Then choose the view (as in the 3D view, or where the house shows best), the light,
+the size and the quality, and press **Render**. It says about how long that takes, and learns from each picture of the house. It goes on while you draw, or with
 the panel closed. **Save the picture** puts it with your downloads. An alternative or a design on show is what is rendered.
+
+- **Size**: the shape of the 3D view, 1280 × 720, 1920 × 1080, 4K (3840 × 2160), square, portrait, or your own width and height.
+  A picture that is narrower than the 3D view keeps the whole width of the view and shows more above and below.
+- **Quality**: Draft, Normal or High. On an M2, a small house at 1920 × 1080 takes about 10 seconds, half a minute and a minute and a half;
+  4K takes about four times as long (High: about six minutes). Draft is already clean; High keeps more fine detail in leaves and shadows.
+
+The size and quality you last chose are remembered for each house, in this browser.
 
 The published site and Home Assistant cannot render: it needs the Mac's own graphics chip, so there the panel says so.
 
@@ -40,7 +47,8 @@ bun src/cli/main.ts photo examples/small-villa/house.yaml --camera=-6,-8,3 --tar
 
 With no view it picks a place where the house shows well, with the sun over the photographer's shoulder. `--view` uses a
 saved view, `--alt` an alternative of the house; `--camera x,y,z --target x,y,z` stands anywhere. `--date` and `--time` put the sun where it is then at the
-house's place, in daytime. `--fast` is smaller and coarser, to try a view. `photo --help` lists the rest.
+house's place, in daytime. `--size 3840x2160` and `--quality draft`, `normal` or `high` are as in the editor.
+`--fast` is small and coarse, to try a view. `photo --help` lists the rest.
 
 Nothing about the house leaves the computer: setup only downloads, and the picture is made on the Mac.
 
@@ -55,7 +63,7 @@ Nothing about the house leaves the computer: setup only downloads, and the pictu
 ## How it works
 
 The editor sends the house and its own models to its local server (`src/app/photo-api.ts`): this computer and the editor's own page
-only, one picture at a time, stopped after 20 minutes. The work is done by a program of its own, `src/photo/job.ts`.
+only, one picture at a time, stopped after 20 minutes, or up to an hour for a large and fine one. The work is done by a program of its own, `src/photo/job.ts`.
 
 `src/photo/scene.ts` turns the built model (`src/build.ts`) into a glTF scene, `patterns.ts` draws boards, tiles and bricks,
 `shot.ts` places the camera and the sun, and `photo.blood` is the small Bloodshot program that renders it. `setup.ts` fetches

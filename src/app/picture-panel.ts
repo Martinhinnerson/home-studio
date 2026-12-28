@@ -2,7 +2,7 @@
 // a picture goes on being made while the panel is closed, and is there when it is opened again.
 import { stringify } from 'yaml';
 import { dependencyPaths } from '../io/project-deps.ts';
-import { shapeOf, type PhotoWish, type SizeName } from '../photo/wish.ts';
+import { fovFor, guessSeconds, ownSize, QUALITIES, readKept, SIDE, SIZES, viewSize, type PhotoWish, type Quality, type SizeName } from '../photo/wish.ts';
 import type { Editor } from './editor.ts';
 import { isModelFile } from './home-logic.ts';
 import { inHomeAssistant } from './hosted.ts';
@@ -16,7 +16,13 @@ let open: { show: () => void } | null = null;
 /** The picture that was last here, with the name it is saved by: kept while the page is open. */
 let last: { id: string; url: string; name: string } | null = null;
 const names = new Map<string, string>();
-const chosen = { view: 'this', light: 'good', size: 'quick' as SizeName, date: '', time: '15:00' };
+/** What each picture was thought to take, by the plain rule, and for which house: how long it took corrects the next guess. */
+const guesses = new Map<string, { key: string; seconds: number }>();
+const chosen = { view: 'this', light: 'good', date: '', time: '15:00' };
+// size and quality are remembered for each house in this browser; never in the house file
+const keptKey = (ed: Editor) => `home-studio:picture:${ed.source ? ed.source.example ?? `${ed.source.label}/${ed.source.name}` : ''}`;
+const recall = (key: string) => { try { return readKept(localStorage.getItem(key)); } catch { return readKept(null); } };
+const about = (s: number) => (s < 90 ? t('about {n} s', { n: String(Math.max(5, Math.round(s / 5) * 5)) }) : t('about {n} min', { n: String(Math.round(s / 60)) }));
 
 const ask = async (path = '', init?: RequestInit): Promise<{ status: number; body: any }> => {
   const r = await fetch(`api/photo${path}`, init);
@@ -69,17 +75,31 @@ export function openPicture(ed: Editor): void {
     open = null;
     ed.off(onEvent);
     views.disconnect();
+    shape.disconnect();
     if (opener?.getClientRects().length) opener.focus();
   };
-  const choice = (name: 'view' | 'light' | 'size', label: string, options: [string, string][]) => {
+  let key = keptKey(ed), kept = recall(key);
+  const keep = () => { try { localStorage.setItem(key, JSON.stringify(kept)); } catch { /* for this page only */ } };
+  const picker = (name: string, label: string, options: [string, string][], pick: (v: string) => void) => {
     const s = h('select', { 'data-pick': name }, ...options.map(([v, l]) => h('option', { value: v }, l))) as HTMLSelectElement;
-    s.value = chosen[name];
-    s.onchange = () => { (chosen as Record<string, string>)[name] = s.value; draw(); };
+    s.onchange = () => { pick(s.value); draw(); };
     return { s, row: h('label', {}, h('span', {}, label), s) };
   };
+  const choice = (name: 'view' | 'light', label: string, options: [string, string][]) => picker(name, label, options, (v) => { chosen[name] = v; });
   const view = choice('view', t('View'), [['this', t('As in the 3D view now')], ['best', t('Where the house shows best')]]);
   const light = choice('light', t('Light'), [['good', t('A good sun for the view')], ['date', t('The sun at a date and time')]]);
-  const size = choice('size', t('Size'), [['quick', t('Quick, to try a view')], ['full', t('Full size')]]);
+  const dots = (label: string, [w, hi]: readonly [number, number]) => `${label} · ${w} × ${hi}`;
+  const size = picker('size', t('Size'), [['view', t('The shape of the 3D view')], ['small', dots(t('Small'), SIZES.small)], ['full', dots(t('Full HD'), SIZES.full)], ['large', dots('4K', SIZES.large)],
+    ['square', dots(t('Square'), SIZES.square)], ['portrait', dots(t('Portrait'), SIZES.portrait)], ['own', t('Own size')]], (v) => { kept.size = v as SizeName; keep(); });
+  const quality = picker('quality', t('Quality'), [['draft', t('Draft, to try a view')], ['normal', t('Normal|picture')], ['high', t('High, for fine detail')]], (v) => { kept.quality = v as Quality; keep(); });
+  const side = (label: string) => h('input', { type: 'number', inputmode: 'numeric', min: String(SIDE.min), max: String(SIDE.max), step: '2', 'aria-label': label }) as HTMLInputElement;
+  const wide = side(t('Width in pixels')), high = side(t('Height in pixels'));
+  const typed = () => ownSize(wide.valueAsNumber, high.valueAsNumber);
+  wide.oninput = high.oninput = () => { const o = typed(); if (o) { [kept.width, kept.height] = o; keep(); } draw(); };
+  const own = h('div', { class: 'pic-when pic-own' }, wide, h('span', { 'aria-hidden': 'true' }, '×'), high);
+  const fill = () => { wide.value = String(kept.width); high.value = String(kept.height); };
+  fill();
+  const guess = h('p', { class: 'pic-note pic-guess' });
   chosen.date ||= `${new Date().getFullYear()}-06-21`;
   const date = h('input', { type: 'date', 'aria-label': t('Date'), value: chosen.date }) as HTMLInputElement, time = h('input', { type: 'time', 'aria-label': t('Time'), value: chosen.time }) as HTMLInputElement;
   date.onchange = () => { chosen.date = date.value; };
@@ -87,7 +107,7 @@ export function openPicture(ed: Editor): void {
   const when = h('div', { class: 'pic-when' }, date, time);
   const go = button(t('Render'), 'render', () => void render(), { class: 'primary' });
   const why = h('p', { class: 'pic-note' });
-  const form = h('div', { class: 'pic-form' }, view.row, light.row, when, size.row, why, go);
+  const form = h('div', { class: 'pic-form' }, view.row, light.row, when, size.row, own, quality.row, why, guess, go);
   const setupText = h('p', {}), setupGo = button('', 'setup', () => void setup(), { class: 'primary' });
   const setupBox = h('div', { class: 'pic-setup' }, setupText, h('p', { class: 'pic-note' }, t('It comes from GitHub (the Bloodshot renderer and Intel’s denoiser) and Poly Haven (trees, ground and sky). Nothing about the house is sent anywhere.')), setupGo);
   const status = h('p', { class: 'pic-status', role: 'status' }), more = h('p', { class: 'pic-note' });
@@ -109,6 +129,12 @@ export function openPicture(ed: Editor): void {
     if (type === 'keydown' && (e as KeyboardEvent).key === 'Escape') close();
   });
 
+  const viewAspect = () => ed.vp.el.clientWidth / ed.vp.el.clientHeight;
+  /** The picture's size as chosen; null where what is typed cannot be rendered. */
+  const measure = (): [number, number] | null => {
+    const s = size.s.value as SizeName;
+    return s === 'own' ? typed() : s === 'view' ? viewSize(viewAspect()) : [...SIZES[s]];
+  };
   function draw(): void {
     const running = now?.job?.status === 'running', plan = ed.vp.mode === 'plan', placed = !!ed.house?.site.geo;
     setupBox.hidden = now?.state !== 'setup' || running;
@@ -121,8 +147,17 @@ export function openPicture(ed: Editor): void {
     (light.s.options[1] as HTMLOptionElement).disabled = !placed;
     light.s.value = placed ? chosen.light : 'good';
     when.hidden = light.s.value !== 'date';
+    const here = view.s.value === 'this';
+    (size.s.options[0] as HTMLOptionElement).disabled = !here;
+    size.s.value = !here && kept.size === 'view' ? 'full' : kept.size;
+    quality.s.value = kept.quality;
+    own.hidden = size.s.value !== 'own';
+    const m = measure();
+    guess.textContent = m ? t('{w} × {h} pixels, {time} on this Mac.', { w: String(m[0]), h: String(m[1]), time: about(guessSeconds(...m, QUALITIES[kept.quality], kept.pace)) })
+      : t('Width and height are {min} to {max} pixels, and no larger than 3840 × 2160 together.', { min: String(SIDE.min), max: String(SIDE.max) });
     why.textContent = [plan ? t('To choose the view yourself, go to 3D first.') : '', placed ? '' : t('Place the house on the map to choose a date and time.')].filter(Boolean).join(' ');
-    go.disabled = setupGo.disabled = running || sending;
+    setupGo.disabled = running || sending;
+    go.disabled = running || sending || !m;
     busy.hidden = !running && !sending;
     stop.hidden = !running;
     status.textContent = running ? doing(now!.job!) : sending ? t('Sending the house to the renderer…') : said;
@@ -158,6 +193,12 @@ export function openPicture(ed: Editor): void {
       if (last) URL.revokeObjectURL(last.url);
       last = { id: job.id, url: URL.createObjectURL(await r.blob()), name: names.get(job.id) ?? 'house.png' };
       said = t('Rendered in {n} s.', { n: String(job.seconds) });
+      const g = guesses.get(job.id);
+      if (g) {
+        const k = g.key === key ? kept : recall(g.key);
+        k.pace = Math.min(20, Math.max(0.1, job.seconds / g.seconds));
+        try { localStorage.setItem(g.key, JSON.stringify(k)); } catch { /* for this page only */ }
+      }
     } else if (watched) {
       said = job.status === 'done' ? t('Ready. Press Render to make the first picture.') : job.status === 'stopped' ? t('Stopped.')
         : job.kind === 'setup' ? t('It could not be set up. Try again; what was already downloaded is kept.') : wrong(job.code);
@@ -165,23 +206,27 @@ export function openPicture(ed: Editor): void {
       if (['empty', 'sun', 'place'].includes(job.code ?? '')) detail = '';
     }
   }
-  async function begin(run: () => Promise<{ status: number; body: any }>, name = ''): Promise<void> {
+  async function begin(run: () => Promise<{ status: number; body: any }>, name = '', seconds = 0): Promise<void> {
+    const mine = key;
     said = detail = ''; sending = true; draw();
     try {
       const { status: code, body } = await run();
-      if (code === 202) { now = { ...now!, job: body.job }; if (name) names.set(body.job.id, name); } else said = wrong(body?.code);
+      if (code === 202) { now = { ...now!, job: body.job }; if (name) { names.set(body.job.id, name); guesses.set(body.job.id, { key: mine, seconds }); } } else said = wrong(body?.code);
     } catch { said = t('The local server does not answer. Start it again, and try once more.'); }
     sending = false;
     if (!root.isConnected) return;
-    const keep = said;
+    const note = said;
     await look();
-    if (keep) { said = keep; draw(); }
+    if (note) { said = note; draw(); }
   }
   const setup = () => begin(() => post('/setup', {}));
   const halt = async () => { if (now?.job) { await post('/stop', { id: now.job.id }).catch(() => null); await look(); } };
   async function render(): Promise<void> {
-    const vp = ed.vp, here = view.s.value === 'this', c = here ? cameraNow(vp) : null, el = vp.el;
-    const wish: PhotoWish = { ...shapeOf(chosen.size, here ? el.clientWidth / el.clientHeight : 16 / 9), ...(c ? { camera: { position: c.position, target: c.target, fov: Math.min(100, Math.max(5, c.fov ?? 38)) } } : {}) };
+    const vp = ed.vp, c = view.s.value === 'this' ? cameraNow(vp) : null;
+    const m = measure();
+    if (!m) return;
+    const [width, height] = m, samples = QUALITIES[kept.quality], fov = c && Math.min(100, Math.max(5, c.fov ?? 38));
+    const wish: PhotoWish = { width, height, samples, ...(c ? { camera: { position: c.position, target: c.target, fov: size.s.value === 'view' ? fov! : fovFor(fov!, viewAspect(), width / height) } } : {}) };
     if (light.s.value === 'date') {
       const [hh, mm] = time.value.split(':').map(Number);
       if (!date.value || !Number.isInteger(hh) || !Number.isInteger(mm)) { said = t('Choose a date and a time.'); return draw(); }
@@ -193,12 +238,19 @@ export function openPicture(ed: Editor): void {
       form.set('wish', JSON.stringify(wish)); form.set('house', house);
       for (const [p, b] of files) form.set(`file:${p}`, new Blob([b as Uint8Array<ArrayBuffer>]), 'model');
       return ask('', { method: 'POST', body: form });
-    }, `${name}.png`);
+    }, `${name}.png`, guessSeconds(width, height, samples));
   }
-  const onEvent = (e: string) => { if (e !== 'selection') { if (!ed.doc) close(); else draw(); } };
+  const onEvent = (e: string) => {
+    if (e === 'selection') return;
+    if (!ed.doc) return close();
+    if (keptKey(ed) !== key) { key = keptKey(ed); kept = recall(key); fill(); }       // another house: its own choice
+    draw();
+  };
   ed.on(onEvent);
   const views = new MutationObserver(() => draw());        // 3D or the plan: the editor marks its button
   views.observe(document.querySelector('#views')!, { subtree: true, attributeFilter: ['class'] });
+  const shape = new ResizeObserver(() => draw());          // the size that follows the drawing's shape
+  shape.observe(ed.vp.el);
   document.body.append(root);
   draw();
   void look();

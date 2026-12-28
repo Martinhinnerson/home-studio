@@ -9,10 +9,11 @@ import type { V3 } from '../geom/mesh.ts';
 import { downloadSize, photoDir, PhotoError, ready, setup, unsupported } from '../photo/setup.ts';
 import { gather, type Box } from '../photo/scene.ts';
 import { findView, goodSun, LOWEST, realSun, type Camera } from '../photo/shot.ts';
+import { QUALITIES, type Quality } from '../photo/wish.ts';
 import { exists, modelReader, needModels } from './model-files.ts';
 
 const HELP = `usage: home-studio photo <house.yaml> --out picture.png [--view ID | --camera x,y,z --target x,y,z [--fov DEG]] [--building NAME] [--alt NAME]
-                         [--date YYYY-MM-DD --time HH:MM] [--size WxH] [--fast] [--brightness N]
+                         [--date YYYY-MM-DD --time HH:MM] [--size WxH] [--quality draft|normal|high] [--fast] [--brightness N]
        home-studio photo setup [--yes]     fetch and build what photos are made with, once (about ${downloadSize()} MB down)
 A realistic still picture of the house and its garden, rendered on this Mac (Apple silicon; ${unsupported() ? 'not this computer' : 'this one will do'}).
   With no view, it stands where the house shows best. --view: a saved view of the house file (views:).
@@ -20,7 +21,8 @@ A realistic still picture of the house and its garden, rendered on this Mac (App
   --alt: the house as in this alternative (alt list) instead of as it is.
   --camera, --target: where to stand and look, in house metres (use --camera=-3,2,1 when x is negative); --fov: up and down (default 38)
   --date, --time: the sun as it is then at the house's place, by local time (daytime only). Without them: a good sun for the view.
-  --size (default 1920x1080)   --fast: a quick, smaller and coarser one   --brightness: 1 is normal, 1.3 brighter
+  --size (default 1920x1080, at most 3840x2160)   --quality: draft is about three times as fast as normal, high three times as slow
+  --fast: small and coarse, to try a view   --brightness: 1 is normal, 1.3 brighter
 Trees, ground, water and sky are look-alikes: real trees of the same kind, height and width stand where the house's do.
 Nothing about the house leaves this computer. Prints one JSON line.`;
 
@@ -47,7 +49,7 @@ async function alternative(file: string, name: string): Promise<string> {
 async function run(args: string[], signal?: AbortSignal): Promise<number> {
   const { values: v, positionals } = parseArgs({ args, allowPositionals: true, options: {
     out: { type: 'string' }, view: { type: 'string' }, camera: { type: 'string' }, target: { type: 'string' }, fov: { type: 'string' }, building: { type: 'string' }, alt: { type: 'string' },
-    date: { type: 'string' }, time: { type: 'string' }, size: { type: 'string' }, fast: { type: 'boolean' }, brightness: { type: 'string' }, yes: { type: 'boolean' }, help: { type: 'boolean' },
+    date: { type: 'string' }, time: { type: 'string' }, size: { type: 'string' }, quality: { type: 'string' }, fast: { type: 'boolean' }, brightness: { type: 'string' }, yes: { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (v.help) { console.log(HELP); return 0; }
   if (positionals[0] === 'setup' && positionals.length === 1) {
@@ -64,6 +66,9 @@ async function run(args: string[], signal?: AbortSignal): Promise<number> {
   if ([v.view, v.camera, v.building].filter((x) => x !== undefined).length > 1) throw new Wrong('use one of --view, --camera and --building');
   if (!!v.camera !== !!v.target) throw new Wrong('--camera and --target go together');
   if (!!v.date !== !!v.time) throw new Wrong('--date and --time go together');
+  if (v.quality !== undefined && !Object.hasOwn(QUALITIES, v.quality)) throw new Wrong('--quality is draft, normal or high');
+  if (v.quality !== undefined && v.fast) throw new Wrong('use one of --quality and --fast');
+  const samples = v.fast ? 16 : QUALITIES[(v.quality ?? 'normal') as Quality];
   const size = /^(\d{2,4})x(\d{2,4})$/.exec(v.size ?? (v.fast ? '960x540' : '1920x1080'));
   if (!size || Number(size[1]) < 64 || Number(size[2]) < 64 || Number(size[1]) * Number(size[2]) > 8_400_000) throw new Wrong('--size is WIDTHxHEIGHT in pixels, at most 3840x2160');
   const width = Number(size[1]) & ~1, height = Number(size[2]) & ~1, fov = v.fov === undefined ? undefined : numbers(v.fov, 1, '--fov')[0]!, brightness = v.brightness === undefined ? 1 : numbers(v.brightness, 1, '--brightness')[0]!;
@@ -103,7 +108,7 @@ async function run(args: string[], signal?: AbortSignal): Promise<number> {
     if (sun.elevation < LOWEST) throw new Wrong(`the sun is ${sun.elevation < 0 ? 'down' : 'too low'} then: photos are of daytime`);
   }
   const { takePhoto } = await import('../photo/render.ts');
-  const p = await takePhoto(g, { camera, sun, width, height, samples: v.fast ? 16 : 32, brightness }, signal);
+  const p = await takePhoto(g, { camera, sun, width, height, samples, brightness }, signal);
   await writeFile(resolve(v.out), p.png, { flag: 'wx' });
   const r = (a: readonly number[]) => a.map((x) => Math.round(x * 100) / 100);
   console.log(JSON.stringify({ file: v.out, width, height, camera: { position: r(camera.position), target: r(camera.target), fov: camera.fov }, sun: { elevation: Math.round(sun.elevation) }, triangles: p.triangles, trees: g.trees.length - p.leftOut, treesLeftOut: p.leftOut, ms: p.ms }));

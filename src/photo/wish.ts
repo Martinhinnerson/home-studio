@@ -8,13 +8,47 @@ export interface PhotoWish {
   width: number; height: number; samples: number;
 }
 
-/** Pictures of the same number of dots, whatever their shape. */
-export const SIZES = { quick: { dots: 960 * 540, samples: 16 }, full: { dots: 1920 * 1080, samples: 32 } } as const;
-export type SizeName = keyof typeof SIZES;
-export function shapeOf(size: SizeName, aspect: number): { width: number; height: number; samples: number } {
-  const a = Math.min(2.4, Math.max(0.5, Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9)), { dots, samples } = SIZES[size];
+/** Sizes with a name; `view` has the shape of the drawing, `own` is typed. */
+export const SIZES = { small: [1280, 720], full: [1920, 1080], large: [3840, 2160], square: [1440, 1440], portrait: [1080, 1920] } as const;
+export type SizeName = keyof typeof SIZES | 'view' | 'own';
+/** How many light paths each dot gets. Every picture is smoothed afterwards, so few already look clean: more keep fine detail. */
+export const QUALITIES = { draft: 8, normal: 32, high: 96 } as const;
+export type Quality = keyof typeof QUALITIES;
+export const SIDE = { min: 64, max: 3840 }, MAX_DOTS = 3840 * 2160;
+
+/** The shape of the drawing, with as many dots as a full-size picture. */
+export function viewSize(aspect: number): [number, number] {
+  const a = Math.min(2.4, Math.max(0.5, Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9)), dots = 1920 * 1080;
   const even = (v: number) => Math.round(v / 2) * 2;
-  return { width: even(Math.sqrt(dots * a)), height: even(Math.sqrt(dots / a)), samples };
+  return [even(Math.sqrt(dots * a)), even(Math.sqrt(dots / a))];
+}
+/** A typed size as it can be rendered (even numbers), or null. */
+export function ownSize(width: number, height: number): [number, number] | null {
+  const ok = (v: number) => Number.isInteger(v) && v >= SIDE.min && v <= SIDE.max;
+  return ok(width) && ok(height) && width * height <= MAX_DOTS ? [width & ~1, height & ~1] : null;
+}
+/** The field of view (up and down, degrees) that keeps all that a view of another shape shows. */
+export function fovFor(fov: number, viewAspect: number, aspect: number): number {
+  const wider = viewAspect / aspect;
+  return wider > 1.01 ? Math.min(100, (Math.atan(Math.tan((fov * Math.PI) / 360) * wider) * 360) / Math.PI) : fov;
+}
+/** About how many seconds a picture takes: measured on an M2 with a small house. `pace` is how this house compares. */
+export const guessSeconds = (width: number, height: number, samples: number, pace = 1): number => (3 + (0.4 * width * height * samples) / 1e6) * pace;
+
+/** When a picture is stopped: far beyond the guess, as a large house on a slower Mac may need, but never without end. */
+export const limitMinutes = (width: number, height: number, samples: number): number => Math.min(60, Math.max(20, (8 * guessSeconds(width, height, samples)) / 60));
+
+/** What was last chosen for a house, as kept in this browser. */
+export interface Kept { size: SizeName; quality: Quality; width: number; height: number; pace: number }
+export function readKept(raw: string | null): Kept {
+  let v: any = null;
+  try { v = JSON.parse(raw ?? 'null'); } catch { /* not ours */ }
+  const own = ownSize(v?.width, v?.height) ?? [1920, 1080], size = v?.size;
+  return {
+    size: size === 'view' || size === 'own' || (typeof size === 'string' && Object.hasOwn(SIZES, size)) ? size : 'view',
+    quality: typeof v?.quality === 'string' && Object.hasOwn(QUALITIES, v.quality) ? v.quality : 'normal',
+    width: own[0], height: own[1], pace: typeof v?.pace === 'number' && v.pace >= 0.1 && v.pace <= 20 ? v.pace : 1,
+  };
 }
 
 const triple = (v: unknown): [number, number, number] | null => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Math.abs(x) < 1e5) ? [v[0], v[1], v[2]] : null);
@@ -22,7 +56,7 @@ const triple = (v: unknown): [number, number, number] | null => (Array.isArray(v
 /** The wish as it may be, or null: anything else in it is dropped. */
 export function readWish(v: unknown): PhotoWish | null {
   const w = v as any, whole = (n: unknown, lo: number, hi: number): n is number => Number.isInteger(n) && (n as number) >= lo && (n as number) <= hi;
-  if (!w || typeof w !== 'object' || !whole(w.width, 64, 3840) || !whole(w.height, 64, 3840) || w.width % 2 || w.height % 2 || w.width * w.height > 2_200_000 || !whole(w.samples, 1, 64)) return null;
+  if (!w || typeof w !== 'object' || !whole(w.width, SIDE.min, SIDE.max) || !whole(w.height, SIDE.min, SIDE.max) || w.width % 2 || w.height % 2 || w.width * w.height > MAX_DOTS || !whole(w.samples, 1, QUALITIES.high)) return null;
   const out: PhotoWish = { width: w.width, height: w.height, samples: w.samples };
   if (w.camera !== undefined) {
     const position = triple(w.camera?.position), target = triple(w.camera?.target), fov = w.camera?.fov;

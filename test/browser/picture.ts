@@ -84,7 +84,13 @@ try {
   await says(page, 'Stopped.');
   await page.selectOption(`${panel} [data-pick=light]`, 'date');
   await page.fill(`${panel} input[type=date]`, '2026-05-02'); await page.fill(`${panel} input[type=time]`, '09:30');
-  await page.selectOption(`${panel} [data-pick=size]`, 'full');
+  await page.selectOption(`${panel} [data-pick=size]`, 'own');
+  await page.fill(`${panel} .pic-own input >> nth=0`, '20');
+  assert.equal(await render.isDisabled(), true);
+  await page.fill(`${panel} .pic-own input >> nth=0`, '1200'); await page.fill(`${panel} .pic-own input >> nth=1`, '1600');
+  await page.selectOption(`${panel} [data-pick=quality]`, 'high');
+  assert.match(await page.locator('.pic-guess').innerText(), /^1200 × 1600 pixels, about \d+ (s|min) on this Mac\.$/);
+  await shot(page, 'options');
   await page.evaluate(() => { const ed = (window as any).studio.ed; return ed.showAlternative('Bigger', ed.doc.toString().replace('Living room', 'Great hall')); });
   await render.click();
   await says(page, 'Rendering');
@@ -93,7 +99,12 @@ try {
   await page.click('#picture-button');
   await says(page, 'Rendered in');
   assert.deepEqual(saw().job.wish.sun, { date: '2026-05-02', minutes: 570 });
-  assert.ok(saw().job.wish.width > 1500);
+  const tall = saw().job.wish;
+  assert.deepEqual([tall.width, tall.height, tall.samples], [1200, 1600, 96]);
+  assert.ok(tall.camera.fov > size.fov + 5);                    // as wide as the 3D view, so more up and down
+  // remembered for this house, and not for another
+  await page.waitForFunction(() => { const k = Object.keys(localStorage).filter((k) => k.startsWith('home-studio:picture:')); return k.length === 1 && JSON.parse(localStorage.getItem(k[0]!)!).pace !== 1; });
+  assert.deepEqual(await page.$$eval('#picture-panel [data-pick=size], #picture-panel [data-pick=quality]', (s) => s.map((e) => (e as HTMLSelectElement).value)), ['own', 'high']);
   assert.match(saw().house, /Great hall/);
   await page.evaluate(() => (window as any).studio.ed.leaveAlternative());
 
@@ -103,6 +114,17 @@ try {
   await page.locator(`${panel} [data-act=close]`).focus();
   await page.keyboard.press('Escape');
   assert.equal(await page.locator(panel).count(), 0);
+  await page.goto(`${String(server.url)}?example=plain&view=floor`);
+  await page.waitForFunction(() => (window as any).studio?.ed.house && (window as any).studio.ed.ready);
+  await page.click('#picture-button');
+  const picks = () => page.$$eval('#picture-panel [data-pick=size], #picture-panel [data-pick=quality]', (s) => s.map((e) => (e as HTMLSelectElement).value));
+  await page.waitForSelector(panel);
+  assert.deepEqual(await picks(), ['view', 'normal']);
+  await page.goto(`${String(server.url)}?example=house&view=floor`);
+  await page.waitForFunction(() => (window as any).studio?.ed.house && (window as any).studio.ed.ready);
+  await page.click('#picture-button');
+  await page.waitForSelector(panel);
+  assert.deepEqual(await picks(), ['own', 'high']);
   await page.close();
 
   // --- a house without a place, on a phone, in Swedish ------------------------------------------------------------
