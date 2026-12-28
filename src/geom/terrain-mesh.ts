@@ -16,7 +16,7 @@ import { rectRing, ringToSite, toSite, type SiteFrame } from '../core/frame.ts';
 import { highestUnder } from './terrain-drape.ts';
 import { baseSlabRects } from './base-slab.ts';
 import { buildings, mainFloors } from '../core/outbuild.ts';
-import { holdMesh, type BuildKeep } from './keep.ts';
+import { copyOf, holdMesh, same, type BuildKeep } from './keep.ts';
 
 export type { TerrainGrid };
 
@@ -175,11 +175,13 @@ function normals(g: TerrainGrid): Float32Array {
 // all of that alone (a wall inside the house, furniture, a deck), and the ground is most of a large plot's build.
 const kept = new WeakMap<TerrainGrid, Map<string, { pos: number[]; nrm: number[] }>>();
 /** How often the ground was made and how often the last build's was taken (the work guard, test/perf-work.test.ts). */
-export const groundWork = { made: 0, kept: 0, off: false };      // off: nothing is taken from an earlier build (tests)
+export const groundWork = { made: 0, kept: 0, off: false,      // off: nothing is taken from an earlier build (tests)
+  /** the cells cut and lifted, and the cells taken from the ground made before (#824) */
+  cells: 0, cellsKept: 0 };
 
 /** terrainGround into an empty `mesh`, from the last build's when nothing it is made from changed. */
 export function terrainGroundKept(mesh: Mesh, g: TerrainGrid, plot: Rect, holes: P[][], dz: number, m: Material): void {
-  if (groundWork.off) return terrainGround(mesh, g, plot, holes, dz, m);
+  if (groundWork.off) { terrainGround(mesh, g, plot, holes, dz, m); return; }
   let by = kept.get(g);
   if (!by) kept.set(g, (by = new Map()));
   const key = JSON.stringify([plot, holes, dz, m]);
@@ -209,11 +211,37 @@ export function terrainGroundHeld(keep: BuildKeep, g: TerrainGrid, plot: Rect, h
   else {
     groundWork.made++;
     hit = new Mesh();
-    terrainGround(hit, g, plot, holes, dz, m);
+    // only the holes are other than in the ground made last (a sunk terrace moved, a pond drawn): its cells away
+    // from what changed are taken as they are (#824)
+    const last = keep.off || groundWork.off ? undefined : lastGround.get(keep);
+    const from = last && last.grid === g && last.broken === keep.broken && same(last.rest, { plot, dz, m }) ? last.parts : undefined;
+    const parts = terrainGround(hit, g, plot, holes, dz, m, 0.2, from);
+    lastGround.set(keep, { grid: g, broken: keep.broken, rest: copyOf({ plot, dz, m }), parts });
     grounds.put('', inputs, hit, hit.triangles());
     holdMesh(hit);
   }
   return hit;
+}
+
+/** A ground cell by cell: where each cell's triangles begin in the mesh's numbers (the grid's cells row by row, one
+ *  more at the end), and the holes it was cut round. Never changed once made. */
+export interface GroundParts { holes: P[][]; starts: Int32Array; pos: number[]; nrm: number[] }
+/** The ground made last for each keep; not taken from once something kept was found changed (`broken`). */
+const lastGround = new WeakMap<BuildKeep, { grid: TerrainGrid; broken: number; rest: unknown; parts: GroundParts }>();
+
+/** Where the holes differ between two grounds: the boxes of the holes that are in one list and not in the other.
+ *  Null when the holes they share do not come in the same order (a cell is cut round its holes in their order). */
+function holesChanged(was: P[][], now: P[][]): Rect[] | null {
+  const count = new Map<string, number>(), keys = (l: P[][]) => l.map((q) => JSON.stringify(q));
+  const a = keys(was), b = keys(now);
+  for (const k of a) count.set(k, (count.get(k) ?? 0) + 1);
+  for (const k of b) count.set(k, (count.get(k) ?? 0) - 1);
+  const stays = (k: string) => count.get(k) === 0;
+  const sa = was.filter((_, i) => stays(a[i]!)), sb = now.filter((_, i) => stays(b[i]!));
+  if (!same(sa, sb)) return null;
+  const out: Rect[] = [];
+  for (const q of [...was.filter((_, i) => !stays(a[i]!)), ...now.filter((_, i) => !stays(b[i]!))]) { const box = boundsOf([q]); if (box) out.push(box); }
+  return out;
 }
 
 /** Does an edge of `q` come within a hair of the box? (By the edges' own boxes: yes too often, never no wrongly.) */
@@ -230,7 +258,7 @@ function edgeNear(q: P[], x0: number, y0: number, x1: number, y1: number): boole
 /** The terrain's ground into `mesh`: the plot's cells minus the holes, lifted onto the grid (`dz` added to
  *  every height: the node's level below the ground's own), its edge skirted down to a flat bottom `depth`
  *  below the lowest ground, the bottom with the same holes. */
-export function terrainGround(mesh: Mesh, g: TerrainGrid, plot: Rect, holes: P[][], dz: number, m: Material, depth = 0.2): void {
+export function terrainGround(mesh: Mesh, g: TerrainGrid, plot: Rect, holes: P[][], dz: number, m: Material, depth = 0.2, from?: GroundParts): GroundParts {
   const { nx, ny, step, x0: gx, y0: gy, h } = g;
   const N = normals(g);
   const [px0, py0, px1, py1] = plot;
@@ -238,10 +266,34 @@ export function terrainGround(mesh: Mesh, g: TerrainGrid, plot: Rect, holes: P[]
   const node = (i: number, j: number): V3 => [gx + i * step, gy + j * step, h[j * nx + i] + dz];
   const nrm = (i: number, j: number): V3 => { const k = (j * nx + i) * 3; return [N[k], N[k + 1], N[k + 2]]; };
   const e = 1e-9;
+  // `from`: a ground of this very grid, plot, level and material, cut round other holes. A cell is made from the
+  // holes whose boxes reach it, in their order: where none of the holes that differ comes near, its triangles are
+  // the same numbers, and they are copied
+  if (!mesh.empty || mesh.groups.size) from = undefined;
+  const starts = new Int32Array((nx - 1) * (ny - 1) + 1);
+  const moved = from && from.starts.length === starts.length ? holesChanged(from.holes, holes) : null;
+  let out = mesh.groups.get(m);
   for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) {
+    const ci = j * (nx - 1) + i;
+    starts[ci] = (out ??= mesh.groups.get(m))?.pos.length ?? 0;
     const cx0 = Math.max(gx + i * step, px0), cx1 = Math.min(gx + (i + 1) * step, px1);
     const cy0 = Math.max(gy + j * step, py0), cy1 = Math.min(gy + (j + 1) * step, py1);
     if (cx1 - cx0 < 1e-6 || cy1 - cy0 < 1e-6) continue;
+    if (moved && from) {
+      const r = 1e-6;
+      let touched = false;
+      for (const b of moved) if (b[0] <= cx1 + r && b[2] >= cx0 - r && b[1] <= cy1 + r && b[3] >= cy0 - r) { touched = true; break; }
+      if (!touched) {
+        const a = from.starts[ci]!, z = from.starts[ci + 1]!;
+        if (z > a) {
+          if (!out) mesh.groups.set(m, (out = { material: m, pos: [], nrm: [] }));
+          for (let k = a; k < z; k++) { out.pos.push(from.pos[k]!); out.nrm.push(from.nrm[k]!); }
+        }
+        groundWork.cellsKept++;
+        continue;
+      }
+    }
+    groundWork.cells++;
     const near: P[][] = [];
     let gone = false;
     for (const c of cuts) {
@@ -287,6 +339,7 @@ export function terrainGround(mesh: Mesh, g: TerrainGrid, plot: Rect, holes: P[]
       for (let k = 1; k + 1 < vs.length; k++) mesh.tri(vs[0][0], vs[k][0], vs[k + 1][0], m, [vs[0][1], vs[k][1], vs[k + 1][1]]);
     }
   }
+  starts[starts.length - 1] = (out ??= mesh.groups.get(m))?.pos.length ?? 0;
   // the skirt round the plot, down to the bottom
   let lo = Infinity;
   for (let k = 0; k < h.length; k++) lo = Math.min(lo, h[k]);
@@ -313,4 +366,6 @@ export function terrainGround(mesh: Mesh, g: TerrainGrid, plot: Rect, holes: P[]
   }
   const rect: P[] = [[px0, py0], [px1, py0], [px1, py1], [px0, py1]];
   for (const q of areaMinus([rect], holes)) mesh.face(q.map(([x, y]) => [x, y, zb] as V3).reverse(), m);
+  const made = mesh.groups.get(m);
+  return { holes: copyOf(holes), starts, pos: made?.pos ?? [], nrm: made?.nrm ?? [] };
 }

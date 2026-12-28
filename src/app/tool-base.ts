@@ -175,7 +175,7 @@ export abstract class Tool {
     /** a template's names in the editor's language (#710) */ say?: CommandHooks['say']): Record<string, any>[] | null {
     this.refusal = '';
     // asked first on a copy: a refused change to something there shows once, beside the pointer
-    const dry = this.ed.doc ? dryRun(this.ed.doc.toString(), cmds, maxOps, say) : null;
+    const dry = this.ed.doc ? dryRun(this.ed.doc, cmds, maxOps, say) : null;
     if (dry && !dry.ok) {
       this.refusal = dry.message;
       if (cmds.some((c) => c.op.endsWith('.add'))) this.refused(dry.message);

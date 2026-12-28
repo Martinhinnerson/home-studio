@@ -316,6 +316,12 @@ function trianglesOf(mesh: THREE.Mesh, toHouse: THREE.Matrix4, want: (m: THREE.M
   return out;
 }
 
+function sameNumbers(a: number[], b: number[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+  return true;
+}
+
 /** The z of the triangle under (x, y), or null. */
 function zIn(tris: number[], x: number, y: number): number | null {
   for (let i = 0; i + 8 < tris.length; i += 9) {
@@ -343,6 +349,13 @@ export class Nature {
   }
 
   private laid = '';
+  /** the upward triangles of a water or lawn mesh, as last walked (by its geometry; `said`: where, as what, drawn with what) */
+  private walked = new WeakMap<THREE.BufferGeometry, { said: string; tris: Map<THREE.Material, number[]> }>();
+  private shoreOf: { from: number[][]; said: string } | null = null;
+  /** what the apron was last made from (its corners and colours): the same again is left standing */
+  private apronOf: { w: number[]; g: number[]; col: number[]; water: string; plot: string } | null = null;
+  /** counts for checks: aprons laid, and aprons left standing because they would be the same */
+  readonly work = { laid: 0, stood: 0 };
 
   /** After a build: patch what is new, measure the shore, lay the apron. */
   rebuild(model: THREE.Object3D, root: THREE.Object3D): void {
@@ -386,8 +399,11 @@ export class Nature {
     for (const { mesh, feature, plot: own } of from) {
       M.multiplyMatrices(toRoot, mesh.matrixWorld);
       if (feature === 'water' || feature === 'lawn') {
-        for (const [m, tris] of trianglesOf(mesh, M, (m) => (feature === 'lawn' ? true : WATER.test(m.name + ' ' + (m.userData.key ?? ''))), true))
-          (feature === 'water' ? water : lawn).push({ tris, mat: m as THREE.MeshStandardMaterial });
+        // (a mesh that stands as it stood is not walked again: the lake, when a lawn was cut round a deck that moved)
+        const said = `${feature}|${M.elements.join()}|${materialsOf(mesh).map((m) => m.uuid).join()}`, had = this.walked.get(mesh.geometry);
+        const tris = had?.said === said ? had.tris : trianglesOf(mesh, M, (m) => (feature === 'lawn' ? true : WATER.test(m.name + ' ' + (m.userData.key ?? ''))), true);
+        this.walked.set(mesh.geometry, { said, tris });
+        for (const [m, t] of tris) (feature === 'water' ? water : lawn).push({ tris: t, mat: m as THREE.MeshStandardMaterial });
       } else {
         box.setFromObject(mesh).applyMatrix4(toRoot);
         const a = (box.max.x - box.min.x) * (box.max.y - box.min.y) + (own ? 1e9 : 0);   // the plate itself first
@@ -411,13 +427,22 @@ export class Nature {
       box.setFromObject(pl).applyMatrix4(toRoot);
       plot = Array.isArray(own) && own.length === 4 && own.every(Number.isFinite) ? own as [number, number, number, number] : [box.min.x, box.min.y, box.max.x, box.max.y];
     }
-    const flat: number[] = [];
-    for (const w of water) for (let i = 0; i + 2 < w.tris.length; i += 3) flat.push(w.tris[i], w.tris[i + 1]);
-    // the field again only when the water or the plot changed (most edits leave them be)
-    let sum = 0;
-    for (let i = 0; i < flat.length; i++) sum = (sum * 31 + Math.round(flat[i] * 100)) % 2147483647;
-    const key = `${flat.length}|${sum}|${plot?.join() ?? ''}`;
-    if (key !== this.shoreKey) { this.shoreKey = key; useShore(shoreField(flat, plot)); }
+    // the field again only when the water or the plot changed (most edits leave them be); the same water as last
+    // time (the very lists) is not added up again
+    const flatNow = () => {
+      const flat: number[] = [];
+      for (const w of water) for (let i = 0; i + 2 < w.tris.length; i += 3) flat.push(w.tris[i], w.tris[i + 1]);
+      return flat;
+    };
+    let flat: number[] | null = null;
+    if (!this.shoreOf || this.shoreOf.from.length !== water.length || water.some((w, i) => w.tris !== this.shoreOf!.from[i])) {
+      flat = flatNow();
+      let sum = 0;
+      for (let i = 0; i < flat.length; i++) sum = (sum * 31 + Math.round(flat[i] * 100)) % 2147483647;
+      this.shoreOf = { from: water.map((w) => w.tris), said: `${flat.length}|${sum}` };
+    }
+    const key = `${this.shoreOf.said}|${plot?.join() ?? ''}`;
+    if (key !== this.shoreKey) { this.shoreKey = key; useShore(shoreField(flat ?? flatNow(), plot)); }
     this.layApron(pl, plot, water, lawn, toRoot);
   }
 
@@ -428,11 +453,10 @@ export class Nature {
   }
 
   private layApron(plate: THREE.Mesh | null, plot: [number, number, number, number] | null, water: Surface[], lawn: Surface[], toRoot: THREE.Matrix4): void {
-    this.clearApron();
     this.plate = plate;
-    if (!plate || !plot) return;
+    if (!plate || !plot) { this.clearApron(); this.apronOf = null; return; }
     const [x0, y0, x1, y1] = plot;
-    if (x1 - x0 < 1 || y1 - y0 < 1) return;
+    if (x1 - x0 < 1 || y1 - y0 < 1) { this.clearApron(); this.apronOf = null; return; }
     // the plate's top along each side: its highest vertex at each spot of the edge
     const M = new THREE.Matrix4().multiplyMatrices(toRoot, plate.matrixWorld), pos = plate.geometry.getAttribute('position') as THREE.BufferAttribute;
     const sides: Map<number, number>[] = [new Map(), new Map(), new Map(), new Map()];   // s (x0..x1 or y0..y1, cm) -> z; sides S, E, N, W
@@ -510,6 +534,15 @@ export class Nature {
         }
       }
     }
+    // The same corners and colours as the apron that lies there (a lawn in the middle was cut round a deck that
+    // moved; the ground was cut where a terrace sank): it stays, with its materials. A new one would be the same
+    // numbers, and its new materials would have their shaders compiled again, on every step of a drag.
+    const now = { w: wPos, g: gPos, col: gCol, water: wMat ? `${wMat.color.r},${wMat.color.g},${wMat.color.b},${wMat.roughness}` : '', plot: plot.join() };
+    const was = this.apronOf;
+    this.apronOf = now;
+    if (was && was.water === now.water && was.plot === now.plot && sameNumbers(was.w, now.w) && sameNumbers(was.g, now.g) && sameNumbers(was.col, now.col) && (this.apron.children.length > 0 || !(now.w.length + now.g.length))) { this.work.stood++; return; }
+    this.work.laid++;
+    this.clearApron();
     const rect = new THREE.Vector4(x0, y0, x1, y1);
     const add = (p: number[], mat: THREE.Material, col?: number[]) => {
       if (!p.length) return;

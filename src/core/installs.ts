@@ -94,13 +94,14 @@ export function resolveInstalls(raw: unknown): { raw: any; records: InstallRecor
   const walk = (v: any, p: Path): any => {
     if (Array.isArray(v)) {
       let out: any[] | null = null;
-      v.forEach((x, i) => { const y = walk(x, [...p, i]); if (y !== x) (out ??= [...v])[i] = y; });
+      // only what can hold an `installs:` is walked into: a large plot is thousands of numbers (#824)
+      v.forEach((x, i) => { if (x === null || typeof x !== 'object') return; const y = walk(x, [...p, i]); if (y !== x) (out ??= [...v])[i] = y; });
       return out ?? v;
     }
     if (!isObj(v)) return v;
     let out: Record<string, any> | null = null;
     for (const [k, x] of Object.entries(v)) {
-      if (k === 'installs') continue;
+      if (k === 'installs' || x === null || typeof x !== 'object') continue;
       const y = walk(x, [...p, k]);
       if (y !== x) (out ??= { ...v })[k] = y;
     }
@@ -119,9 +120,9 @@ export function resolveInstalls(raw: unknown): { raw: any; records: InstallRecor
 export function installProblems(raw: unknown): string[] {
   const out: string[] = [];
   const walk = (v: any, p: Path) => {
-    if (Array.isArray(v)) v.forEach((x, i) => walk(x, [...p, i]));
+    if (Array.isArray(v)) v.forEach((x, i) => { if (x !== null && typeof x === 'object') walk(x, [...p, i]); });
     else if (isObj(v)) for (const [k, x] of Object.entries(v)) {
-      if (k !== 'installs') { walk(x, [...p, k]); continue; }
+      if (k !== 'installs') { if (x !== null && typeof x === 'object') walk(x, [...p, k]); continue; }
       const where = `${srcOf(raw, p)}.installs`;
       if (!Array.isArray(x)) { out.push(`${where} is a list of {entity, from, to, note, confirmed}`); continue; }
       x.forEach((e, i) => {

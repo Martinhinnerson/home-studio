@@ -38,9 +38,17 @@ function node(a: any, b: any, at: string): string {
   return '';
 }
 
+/** The full parse of the text checked last. A change made through the tools is tried on a copy and then made in the
+ *  house (src/app/tool-base.ts commit), so the same text is checked twice in a row, and on a large house the parse is
+ *  most of what a Delete key waits for (#824). The parse is read here and nowhere else, and never changed. */
+let parsed: { text: string; fresh: Document.Parsed } | null = null;
+/** How often a text was parsed in full for the check (tests). */
+export const checkWork = { parsed: 0 };
+
 /** What differs between `held` and a full parse of `text`, or ''. */
 export function heldDiffers(held: Document.Parsed, text: string): string {
-  const fresh = parseDocument(text, { uniqueKeys: true, prettyErrors: false });
+  if (parsed?.text !== text) { checkWork.parsed++; parsed = { text, fresh: parseDocument(text, { uniqueKeys: true, prettyErrors: false }) }; }
+  const fresh = parsed.fresh;
   if (fresh.errors.length) return `the text does not parse (${fresh.errors[0]!.code} at ${fresh.errors[0]!.pos[0]})`;
   if (String(held.range) !== String(fresh.range)) return `document range: ${held.range} for ${fresh.range}`;
   return node(held.contents, fresh.contents, '0');

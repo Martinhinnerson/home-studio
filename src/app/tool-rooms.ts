@@ -286,7 +286,7 @@ export class RoomTool extends Tool {
     const sent = d.cmd;
     this.timer = setTimeout(() => {
       if (this.hd !== d || d.cmd !== sent) return;
-      const r = dryRun(this.ed.doc!.toString(), [sent]);
+      const r = dryRun(this.ed.doc!, [sent]);
       this.ov.clear('room-drag-room');
       this.ov.clear('room-drag-walls');
       this.ov.note(r.ok ? null : r.message, 'error');

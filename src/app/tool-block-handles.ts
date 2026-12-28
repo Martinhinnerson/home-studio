@@ -77,7 +77,7 @@ export class BlockHandles extends Tool {
   /** The block with its face moved out by `by`. */
   private moved(b: Block, side: Side, by: number): Block {
     if (side === 'top') return { ...b, height: b.height + by };
-    const got = dryRun(this.ed.doc!.toString(), [this.command(b.src, side, by)]);
+    const got = dryRun(this.ed.doc!, [this.command(b.src, side, by)]);
     const next = got.ok ? got.doc.get(got.doc.pathOf(b.src)) as { rect?: number[]; points?: number[][] } : null;
     return next ? { ...b, outline: blockOutline(next) } : b;
   }
@@ -173,7 +173,7 @@ export class BlockHandles extends Tool {
     // the length across on the step, or the face against a wall beside it
     let by = r3(Math.round((was + raw) / step) * step - was);
     if (!free && h.side !== 'top') by = this.wallAt(block, h.side, raw, this.tol(10)) ?? by;
-    const got = by ? dryRun(this.ed.doc!.toString(), [this.command(block.src, h.side, by)]) : null;
+    const got = by ? dryRun(this.ed.doc!, [this.command(block.src, h.side, by)]) : null;
     if (got && !got.ok) this.ov.note(plainRefusal(got.message), 'error', 6000);      // the last size that was allowed stays
     else { this.ov.clearNote(); d.by = by; }
     const now = this.moved(block, h.side, d.by), at = this.handles(now).find((k) => k.side === h.side)!.at;

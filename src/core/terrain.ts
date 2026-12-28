@@ -97,6 +97,33 @@ function padNodes(pts: P2[], plot: Rect, step: number): Set<number> {
 /** site.terrain, normalized (null: no terrain, flat ground). Errors go to `fail`, doubts to `warn`. */
 export function terrain(v: unknown, plot: Rect, fail: Fail, warn: (m: string) => void = () => {}): Terrain | null {
   if (v === undefined || v === null) return null;
+  // Read once per terrain and plot as written (#824): every read of the house compares all its contour lines with
+  // each other, and an edit of anything else (each step of a drag) reads the house again. What is kept is a copy,
+  // and a copy is handed out; a terrain that is refused is read, and refused, every time.
+  const key = textOf([v, plot]);
+  const hit = READ.get(key);
+  if (hit) {
+    READ.delete(key); READ.set(key, hit);              // used last
+    for (const m of hit.warnings) warn(m);
+    return structuredClone(hit.terrain);
+  }
+  const warnings: string[] = [];
+  const made = terrainNow(v, plot, fail, (m) => { warnings.push(m); warn(m); });
+  if (made) {
+    READ.set(key, { terrain: structuredClone(made), warnings });
+    if (READ.size > 4) READ.delete(READ.keys().next().value!);
+  }
+  return made;
+}
+
+const READ = new Map<string, { terrain: Terrain; warnings: string[] }>();
+/** A text that is the same only for the same data: JSON, with what JSON blurs (-0, numbers that are none) kept apart. */
+function textOf(v: unknown): string {
+  return JSON.stringify(v, (_k, x) => (typeof x === 'number' && (Object.is(x, -0) || !Number.isFinite(x)) ? `\u0000${Object.is(x, -0) ? '-0' : String(x)}`
+    : typeof x === 'string' && x.startsWith('\u0000') ? `\u0000s${x}` : x === undefined ? '\u0000u' : x));
+}
+
+function terrainNow(v: unknown, plot: Rect, fail: Fail, warn: (m: string) => void): Terrain | null {
   if (!isObj(v)) fail('site.terrain: a mapping {corners, points, lines, step, tension}');
   const t = v as Record<string, any>;
   for (const k of Object.keys(t)) if (!TERRAIN_KEYS.includes(k)) fail(`site.terrain: '${k}' is not a key of the terrain (${TERRAIN_KEYS.join(', ')})`);

@@ -83,7 +83,7 @@ export class RoofWindowPlacer {
   private refusal(s: RoofWindowSpot): string | null {
     const key = JSON.stringify(s.cmd) + '|' + (this.ed.doc?.toString().length ?? 0);
     if (key !== this.checked.key) {
-      const dry = this.ed.doc ? dryRun(this.ed.doc.toString(), [s.cmd]) : null;
+      const dry = this.ed.doc ? dryRun(this.ed.doc, [s.cmd]) : null;
       this.checked = { key, error: dry && !dry.ok ? dry.message : null };
     }
     return this.checked.error;

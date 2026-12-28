@@ -45,7 +45,7 @@ export class ToolOverlay {
     this.noteEl.style.cssText = 'position:absolute;left:0;top:0;max-width:340px;white-space:normal;font-size:12px;padding:3px 7px;border-radius:4px;display:none;color:#fff;box-shadow:0 1px 4px #0003';
     this.box.appendChild(this.noteEl);
     const prev = vp.onRender;
-    vp.onRender = () => { prev?.(); this.place(); };
+    vp.onRender = () => { prev?.(); this.place(); this.release(); };
     // a new gesture starts fresh: a refused commit's message does not linger into the next drag (#42)
     vp.el.addEventListener('pointerdown', () => { if (this.sticky) this.clearNote(); }, true);
   }
@@ -58,7 +58,7 @@ export class ToolOverlay {
       old.traverse((o) => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose();
-        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat?.dispose();
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) if (mat) this.gone.push(mat);
       });
       this.parts.delete(name);
     }
@@ -68,6 +68,17 @@ export class ToolOverlay {
       this.parts.set(name, obj);
     }
     this.vp.requestRender();
+  }
+
+  /** The materials of previews that were replaced or removed. They are let go after the next frame is drawn, not at
+   *  once: a drag replaces its preview on every move, and a shader program whose last material is let go is thrown
+   *  away, to be compiled again for the new preview's (the page held for it in every step of the drag, #824). Drawn
+   *  first, the new one has taken the program over. */
+  private gone: THREE.Material[] = [];
+  private release(): void {
+    if (!this.gone.length) return;
+    for (const m of this.gone) m.dispose();
+    this.gone = [];
   }
 
   /** A text tag at a house point (null text removes it). */

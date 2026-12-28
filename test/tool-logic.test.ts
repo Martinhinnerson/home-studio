@@ -4,6 +4,7 @@ import {
   shapeCommand, shapeHandles, type RoomShape,
 } from '../src/app/tool-logic.ts';
 import { dryRun } from '../src/app/tool-dry.ts';
+import { HouseDocument } from '../src/core/document.ts';
 
 const close = (p: number[] | undefined, q: number[]) => {
   expect(p).toBeDefined();
@@ -160,5 +161,22 @@ describe('dryRun', () => {
     const cmds = [{ op: 'wall.move-end', wall: 'g.walls[0]', end: 'to', at: [5, 0] }] as any;
     const a = dryRun(text, cmds), b = dryRun(text, cmds);
     expect(b).toBe(a);
+  });
+  test('asked with the editor\'s document: the same answer as with its text, from a copy, also after changes were made in it (#824)', () => {
+    const doc = HouseDocument.parse(text);
+    doc.set(['floors', 0, 'walls', 1, 'to'], [4, 3.5]);                    // patched into what it holds parsed
+    doc.insert(['floors', 0, 'walls'], 2, { from: [9, 9], to: [12, 9] });
+    doc.remove(['floors', 0, 'walls', 2]);
+    const was = doc.toString();
+    for (const cmds of [[{ op: 'wall.add', floor: 'g', from: [4, 3.5], to: [0, 3.5] }], [{ op: 'wall.delete', wall: 'g.walls[0]' }], [{ op: 'wall.add', floor: 'g', from: [0, 0], to: [4, 0] }]] as any[]) {
+      const a = dryRun(doc, cmds);
+      dryRun('house: Another\n', []);                                       // so the text is asked afresh, not answered from the last
+      const b = dryRun(was, cmds);
+      expect(b).not.toBe(a);
+      expect(a.ok).toBe(b.ok);
+      if (a.ok && b.ok) { expect(a.changes).toEqual(b.changes); expect(a.doc.toString()).toBe(b.doc.toString()); expect(a.doc).not.toBe(doc); }
+      else if (!a.ok && !b.ok) expect(a.message).toBe(b.message);
+      expect(doc.toString()).toBe(was);
+    }
   });
 });

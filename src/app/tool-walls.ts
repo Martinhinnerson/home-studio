@@ -240,7 +240,7 @@ export class WallTool extends Tool {
     this.timer = setTimeout(() => {
       const now = this.pending();
       if (!now || dist(now[0], a) > 1e-9 || dist(now[1], b) > 1e-9) return;
-      const r = dryRun(this.ed.doc!.toString(), [this.addCmd(a, b, bulge)]);
+      const r = dryRun(this.ed.doc!, [this.addCmd(a, b, bulge)]);
       if (!r.ok) {
         this.ov.clear('wall-join');
         this.ov.set('wall-line', prismEdges(wallShape(line), this.fz, this.fz + 0.05, ERROR));
@@ -481,7 +481,7 @@ export class WallTool extends Tool {
   private previewMove(g: Grab, cmd: EditCommand, w0: WallLine): void {
     const zero = unmoved(g, w0);
     if (zero) { this.ov.clear('move-'); this.ov.note(null); return; }
-    const r = dryRun(this.ed.doc!.toString(), [cmd]);
+    const r = dryRun(this.ed.doc!, [cmd]);
     const ruled = r.ok ? followersOf(this.ed.raw, [cmd]) : null;
     if (!r.ok || ruled?.refusal) {
       const message = r.ok ? ruled!.refusal! : r.message;

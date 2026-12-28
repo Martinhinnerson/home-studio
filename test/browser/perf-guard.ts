@@ -105,6 +105,43 @@ try {
   await during('(s) => { s.ed.undo(2); }');
   assert.equal(await yaml(), TEXT);
 
+  // --- a tree moved (#824): the plants' one mesh per material is written into, not made again, and no shader is
+  // compiled for it: its materials are the ones it had
+  const frame = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(0)))));
+  const plants = () => page.evaluate(() => {
+    const { vp } = (window as any).studio, w = window as any, now = vp.trees.group.children.map((m: any) => m.material);
+    const same = !!w.__plants && w.__plants.length === now.length && now.every((m: any, i: number) => m === w.__plants[i]);
+    w.__plants = now;
+    // the shader programs made since the last look (one that is let go is no work)
+    const had: Set<number> = (w.__programs ??= new Set()), first = !had.size;
+    let fresh = 0;
+    for (const q of vp.renderer.info.programs) if (!had.has(q.id)) { had.add(q.id); fresh++; }
+    return { ...vp.trees.work, meshes: now.length, same, programs: first ? 0 : fresh };
+  });
+  await frame();
+  const p0 = await plants();
+  assert.ok(p0.meshes >= 2 && p0.built >= 1, `the plants are drawn in a few meshes: ${JSON.stringify(p0)}`);
+  r = await during(`(s) => { s.ed.edit((d) => { const i = d.raw().site.outdoor.findIndex((x) => x.type === 'tree'); const at = d.raw().site.outdoor[i].at; d.set(['site', 'outdoor', i, 'at'], [at[0] + 0.7, at[1] + 0.4]); }); }`);
+  assert.ok((r.counts['objects sent'] ?? 99) <= 2, `a moved tree sends itself: ${r.counts['objects sent']}`);
+  await frame();
+  const p1 = await plants();
+  // (a tree of this house grows by where it stands: moved, it has other corners, so the meshes are laid out again)
+  assert.equal(p1.written - p0.written, 1, `only the moved tree was worked out again: ${JSON.stringify([p0, p1])}`);
+  assert.ok(p1.built + p1.patched > p0.built + p0.patched, 'and it is drawn where it stands now');
+  assert.equal(p1.same, true, 'the same materials');
+  assert.equal(p1.programs, 0, 'no shader compiled');
+  // one deleted: the meshes are laid out again, every other plant copied as it was drawn, with the materials they had
+  r = await during(`(s) => { s.ed.edit((d) => { const i = d.raw().site.outdoor.findIndex((x) => x.type === 'tree'); d.remove(['site', 'outdoor', i]); }); }`);
+  await frame();
+  const p2 = await plants();
+  assert.equal(p2.built, p1.built + 1);
+  assert.ok(p2.copied - p1.copied > 100 && p2.written - p1.written < 20, `the plants that stand are copied: ${JSON.stringify([p1, p2])}`);
+  assert.equal(p2.same, true, 'the same materials after a tree was deleted');
+  assert.equal(p2.materials, p0.materials, 'no material made');
+  assert.equal(p2.programs, 0, 'no shader compiled for a deleted tree');
+  await during('(s) => { s.ed.undo(2); }');
+  assert.equal(await yaml(), TEXT);
+
   // --- a long session: listeners and objects do not pile up
   const size = () => page.evaluate(() => { const { ed, vp } = (window as any).studio; let n = 0; vp.model.traverse(() => n++); return { listeners: ed.listeners.size, live: ed.onLive.size, objects: n, geometries: vp.renderer.info.memory.geometries }; });
   const before = await size();

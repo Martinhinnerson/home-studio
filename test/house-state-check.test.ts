@@ -6,7 +6,7 @@ import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HouseDocument } from '../src/core/document.ts';
-import { HouseStateError, testHooks } from '../src/core/document-check.ts';
+import { checkWork, HouseStateError, testHooks } from '../src/core/document-check.ts';
 import { Editor } from '../src/app/editor.ts';
 import type { Source } from '../src/app/files.ts';
 import type { Viewport } from '../src/app/viewport.ts';
@@ -70,6 +70,26 @@ describe('HouseDocument', () => {
     expect(() => d.set(['house'], 'Other name')).toThrow(HouseStateError);   // a full parse would hide it
     expect(() => d.toString()).toThrow(HouseStateError);
     expect(good).toContain('at: [2, 2]');
+  });
+  test('the same text checked twice (a change tried on a copy, then made): parsed once, and a wrong copy is still caught (#824)', () => {
+    const d = HouseDocument.parse(HOUSE);
+    const trial = d.clone(), before = checkWork.parsed;
+    trial.insert(['floors', 0, 'furniture'], 9, { type: 'chair', at: [2, 2] });
+    trial.check();
+    d.insert(['floors', 0, 'furniture'], 9, { type: 'chair', at: [2, 2] });
+    d.check();
+    expect(checkWork.parsed).toBe(before + 1);
+    expect(d.toString()).toBe(trial.toString());
+    expect(d.toString()).toBe(HouseDocument.parse(d.toString()).toString());
+    // the same text again, held wrong this time: the remembered parse does not let it through
+    const sound = d.clone();
+    sound.insert(['floors', 0, 'furniture'], 9, { type: 'chair', at: [2, 1] });
+    sound.check();
+    breakIt();
+    d.insert(['floors', 0, 'furniture'], 9, { type: 'chair', at: [2, 1] });
+    expect(() => d.check()).toThrow(HouseStateError);
+    expect(() => d.toString()).toThrow(HouseStateError);
+    expect(sound.toString()).toContain('at: [2, 1]');
   });
   test('the details name nothing of the house', () => {
     const d = HouseDocument.parse(HOUSE);

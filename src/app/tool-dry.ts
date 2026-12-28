@@ -9,13 +9,15 @@ export type DryRun =
 
 let last: { text: string; key: string; result: DryRun } | null = null;
 
-/** Apply cmds to a copy of text. The last answer is kept, so asking again on every pointer move is cheap. */
-export function dryRun(text: string, cmds: readonly EditCommand[], maxOps?: number, say?: CommandHooks['say']): DryRun {
-  const key = JSON.stringify(cmds);
+/** Apply cmds to a copy of the house: of the editor's document (a copy of what it holds parsed, several times
+ *  quicker than reading a large file's text again, #824), or of a text. The last answer is kept, so asking again on
+ *  every pointer move is cheap. */
+export function dryRun(house: string | HouseDocument, cmds: readonly EditCommand[], maxOps?: number, say?: CommandHooks['say']): DryRun {
+  const key = JSON.stringify(cmds), text = typeof house === 'string' ? house : house.toString();
   if (last && last.text === text && last.key === key) return last.result;
   let result: DryRun;
   try {
-    const doc = HouseDocument.parse(text);
+    const doc = typeof house === 'string' ? HouseDocument.parse(text) : house.clone();
     result = { ok: true, changes: applyCommands(doc, cmds, false, { maxOps, say }), doc };
   } catch (e) {
     result = e instanceof CommandError ? { ok: false, message: e.message, field: e.field } : { ok: false, message: (e as Error).message };

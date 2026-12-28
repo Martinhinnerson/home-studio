@@ -194,6 +194,31 @@ One build with the sending of what changed, ms in Bun, the quickest of six (load
 
 **What the newest features cost.** Three railings on the made-up house's decks and one `railing: true`: a build 50 to 170 ms longer on main, 5 to 30 ms with this work; no difference that could be measured in reading the house (6 to 12 ms either way). A railing on a stair was not measured (#779, #789). After #774 and #775 the Delete key holds the page about 80 ms longer than before them, with and without this work: the House tab's draw went from about 14 to about 25 ms (walls against other floors, this house's sources, the confidence report) and is made three times.
 
+## Moving and deleting things in a large garden (#824)
+
+Moving and deleting things was slow in a house with a large, sloped garden. The counts below are from the made-up house and the guard; a house with more ground and more plants gains more.
+
+What cost the time, largest first:
+
+1. **3D, a plant moved.** The plants are drawn as one mesh per material. When any plant moved (each pointer move of a drag with the mouse, each edit) all of them were merged again and the batch's materials were let go. The last material that uses a shader program takes the program with it, so the programs were compiled again on the next frame: three programs on every pointer move. Now the batch keeps its materials for as long as a plant uses them, writes only the moved plant's corners into the mesh that is there, and when the plants are laid out again (one deleted, added, hidden) copies every plant that stands as it stood.
+2. **The tool's preview and the selection strokes** let their replaced materials go at once: one more program compiled on every pointer move. They are let go after the next frame now, when the new preview has taken the program over.
+3. **The surroundings round the plot** were laid again, with new materials (two more programs), whenever a lawn or the ground was sent again: a lawn cut round a deck being dragged, on every step. The apron that would be the same corners and colours now stays, and the lake is not walked again for it.
+4. **A terrace or deck held at a level and sunk in the slope**, moved or deleted, cut the whole ground again: every cell against every hole. Now only the cells under the hole's old and new place are cut; the others are copied from the ground before.
+5. **Delete** read the whole file from its text for its dry run, and then the check of the held file read the same text once in the dry run and once in the edit. The dry run now works on a copy of the document, and the same text is checked once.
+6. **Reading the house** after every step compared all contour lines pairwise and walked every number for `installs:`. The terrain read is remembered by its content (the last four), and the walk skips numbers and words.
+
+Plants dragged with the mouse compile one shader program for the whole drag, where the code before could compile three on every pointer move. It did not always do so, and why was not found.
+
+The guard (`bun run test:perf-guard`) now also moves and deletes a tree on the made-up house in 3D and counts: only the moved tree worked out again, the others copied, the same materials, no program compiled. `test/ground-cells.test.ts` holds the ground with reused cells against a ground cut from nothing, number for number, over random holes (`GROUND_FUZZ=400` for a long run). `test/tree-batch.test.ts` and `test/nature-apron-stands.test.ts` do the same for the plants and the apron. `tools/perf.ts` has the actions used above (`move a garden tree`, `delete a garden tree`, `delete a deck`, `drag a garden tree with the mouse`, which also names the materials whose programs were compiled).
+
+Left:
+
+- A deck moved on a lawn still costs the most of a step: the lawn is cut and draped again in the worker, then sent and shown, and the apron's edge is worked out before it is found to be the same. Cutting only the part of the lawn near the deck would take most of it.
+- One outdoor thing deleted sends every one after it again, because each carries its place in the file. A patch that only renames them would save that.
+- An edit by commands reads the file as data five or six times and reads the house again each time (twice for a tool's commit).
+- Each step of a drag copies the document and reads the house from it.
+- The mouse drag in the plan was not measured: the script found nothing to pick there.
+
 ## The guard
 
 - `bun test test/perf-work.test.ts`: on a made-up house, how many objects an edit sends (delete an inner wall 12 of about 190, move a deck or a piece of furniture 1, paint a room 1), that the ground and the draped garden are not made again, and that the page patched edit by edit equals a full build after each edit and after undoing all of them. A change of only a tree's kind makes that one tree again and nothing else. Then the series of every kind of edit on a small made-up house and of random edits on two examples, each held against a build with nothing kept (`KEEP_FUZZ=250 bun test test/perf-work.test.ts -t series` for 250 random edits on four houses, `KEEP_SEED=n` for another series; about two minutes), and the comparison itself (`same`), the limit and the dropping.

@@ -79,7 +79,7 @@ export class MirrorLineTool extends Tool {
     let why = '', cmd: EditCommand | null = null;
     if ('why' in plan) why = plan.why;
     else {
-      const dry = dryRun(this.ed.doc!.toString(), [plan.cmd]);
+      const dry = dryRun(this.ed.doc!, [plan.cmd]);
       if (dry.ok) cmd = plan.cmd;
       else why = dry.message;
     }

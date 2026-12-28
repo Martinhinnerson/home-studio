@@ -111,6 +111,93 @@ const OPENING = async (view: string): Promise<Opening> => {
     files: files().map((f) => ({ path: f.name.replace(location.origin, '').split('?')[0]!, from: f.startTime, to: f.responseEnd, bytes: f.decodedBodySize })) };
 };
 
+/** A garden thing dragged with the mouse, as a person does it with the Select tool (#824): the frames while the
+ *  pointer moves (the tool's own preview: the thing's objects are moved, the selection and the notes drawn), then
+ *  the release with its edit and build. The first garden thing that can be picked from where the camera stands. */
+async function mouseDrag(page: import('playwright-core').Page, view: string, rows: Row[], cdp: import('playwright-core').CDPSession | null): Promise<void> {
+  await page.evaluate(() => (window as any).__settle());
+  const tool = page.locator('[data-tool=select]');
+  if (await tool.count()) await tool.first().evaluate((e: HTMLElement) => e.click()).catch(() => {});
+  const found = await page.evaluate(() => {
+    const s = (window as any).studio, cam = s.vp.camera, V = cam.position.constructor;
+    const box = (document.querySelector('#view canvas') ?? document.querySelector('canvas'))!.getBoundingClientRect();
+    // a tree or bush drawn with the other plants first (the 3D picture draws them in one mesh per material), then anything
+    const planted = (o: any) => { let on = false; o.traverse((m: any) => { if (m.isMesh && m.layers.mask & (1 << 5)) on = true; }); return on; };
+    const things = s.vp.objectsWhere((x: any) => x.role === 'ground_item' && x.uid && /^site\.outdoor\[\d+\]$/.test(String(x.src ?? ''))) as any[];
+    for (const top of [...things.filter(planted), ...things.filter((o) => !planted(o))]) {
+      const uid = String(top.userData.uid), it = s.ed.doc.get(s.ed.doc.findItem(uid)?.path ?? []) as any;
+      if (!it || !Array.isArray(it.at)) continue;
+      if (s.vp.drafting) {
+        // the plan: where it is drawn, when that is well inside the picture
+        const host = s.vp.el.getBoundingClientRect(), [px, py] = s.vp.toScreen([it.at[0], it.at[1], 0]);
+        if (px < 60 || py < 60 || px > host.width - 260 || py > host.height - 120) continue;
+        const x = host.left + px, y = host.top + py;
+        if (s.ed.pickSelection({ clientX: x, clientY: y })?.uid === uid) return { id: uid, type: String(it.type), x, y, at: it.at };
+        continue;
+      }
+      top.updateWorldMatrix(true, false);
+      const e = top.matrixWorld.elements;
+      for (const up of [0.2, 0.6, 1, 1.6, 2.5, 4]) {
+        const p = new V(e[12], e[13] + up, e[14]).project(cam);
+        if (Math.abs(p.x) > 0.8 || Math.abs(p.y) > 0.8 || p.z > 1) continue;
+        const x = box.left + ((p.x + 1) / 2) * box.width, y = box.top + ((1 - p.y) / 2) * box.height;
+        if (s.ed.pickSelection({ clientX: x, clientY: y })?.uid === uid) return { id: uid, type: String(it.type), x, y, at: it.at };
+      }
+    }
+    return null;
+  });
+  if (!found) { rows.push({ view, action: 'drag a garden thing with the mouse', sync: 0, done: 0, longest: 0, stages: {}, counts: {}, note: 'none can be picked from here' }); return; }
+  // click to select, then drag: a drag on what is not selected moves the view
+  await page.mouse.move(found.x, found.y);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.evaluate(() => (window as any).__settle());
+  await page.waitForTimeout(700);                       // or the press is the second half of a double-click
+  await page.mouse.down();
+  if (cdp) await cdp.send('Profiler.start');
+  await page.evaluate(() => {
+    const w = window as any, rec = (w.__frames = { times: [] as number[], on: true, shaders: [] as string[] });
+    w.studio.perf?.reset();
+    // the shader programs made while the pointer moves: each is compiled when first drawn, and holds the page for it
+    const programs = () => (w.studio.vp.renderer?.info?.programs ?? []) as { id: number; name: string }[];
+    const had = new Set(programs().map((q) => q.id));
+    const tick = (t: number) => {
+      rec.times.push(t);
+      for (const q of programs()) if (!had.has(q.id)) { had.add(q.id); rec.shaders.push(q.name || '?'); }
+      if (rec.on) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const n = 24;
+  for (let k = 1; k <= n; k++) {
+    await page.mouse.move(found.x + k * 5, found.y + k * 2);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(0))));
+  }
+  const moved = await page.evaluate(() => {
+    const w = window as any, t: number[] = w.__frames.times; w.__frames.on = false;
+    const gaps = t.slice(1).map((x, i) => x - t[i]!);
+    const got = w.studio.perf?.read() ?? { ms: {}, count: {} };
+    w.studio.perf?.reset();
+    const shaders: Record<string, number> = {};
+    for (const name of w.__frames.shaders as string[]) shaders[name] = (shaders[name] ?? 0) + 1;
+    return { mean: gaps.reduce((a, b) => a + b, 0) / Math.max(1, gaps.length), worst: Math.max(0, ...gaps), frames: gaps.length, stages: got.ms, counts: got.count, t0: performance.now(),
+      shaders: Object.entries(shaders).map(([k, v]) => `${k}×${v}`).join(' ') || 'none' };
+  });
+  if (cdp) writeFileSync(join(profileDir!, `${view}-drag-with-the-mouse.cpuprofile`), JSON.stringify((await cdp.send('Profiler.stop')).profile));
+  await page.mouse.up();
+  const after = await page.evaluate(async ([id, at, t0]) => {
+    const w = window as any;
+    await w.__settle();
+    const got = w.studio.perf?.read() ?? { ms: {}, count: {} };
+    const now = (w.studio.ed.doc.get(w.studio.ed.doc.findItem(id)?.path ?? []) as any)?.at;
+    return { done: performance.now() - (t0 as number), stages: got.ms, counts: got.count, moved: JSON.stringify(now) !== JSON.stringify(at) };
+  }, [found.id, found.at, moved.t0] as const);
+  rows.push({ view, action: `drag a garden ${found.type} with the mouse (${n} moves)`, sync: 0, done: moved.mean * moved.frames, longest: moved.worst, stages: moved.stages, counts: moved.counts,
+    note: `a frame ${moved.mean.toFixed(1)} ms, worst ${Math.round(moved.worst)} ms, ${moved.frames} frames; shaders compiled: ${moved.shaders}` });
+  rows.push({ view, action: 'release it', sync: 0, done: after.done, longest: 0, stages: after.stages, counts: after.counts, note: after.moved ? '' : 'NOT MOVED' });
+  if (after.moved) { await page.evaluate(() => { (window as any).studio.ed.undo(); }); await page.evaluate(() => (window as any).__settle()); }
+}
+
 try {
   for (const view of views) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en' });
@@ -152,10 +239,18 @@ try {
       const deck = feats.findIndex((x) => x.type === 'deck' && Array.isArray(x.points));
       const item = ['furniture', 'devices'].flatMap((k) => (f[k] ?? []).map((x: any, i: number) => ({ path: [k, i], x }))).find((q: any) => Array.isArray(q.x.at) && (q.x.id || q.x.uid));
       const room = (f.rooms ?? []).findIndex((r: any) => r.rects || r.points);
-      return { floor: f.id, floors: raw.floors.length, wall: walls.length ? `${f.id}.walls[${wi}]` : null, deck, feature: deck >= 0 ? deck : feats.findIndex((x) => Array.isArray(x.points)),
+      // a garden thing (a tree first: a plot has many) and a deck, by their own ids
+      const out: any[] = raw.site?.outdoor ?? [];
+      const movable = (x: any) => Array.isArray(x.at);
+      const tree = out.findIndex((x) => x.type === 'tree' && movable(x)), garden = tree >= 0 ? tree : out.findIndex(movable);
+      // its uid: the house need not give ids, the model names every thing
+      const gardenUid = garden >= 0 ? String(out[garden].id ?? (window as any).studio.vp.objectsWhere((x: any) => x.src === `site.outdoor[${garden}]` && x.uid)[0]?.userData.uid ?? '') : '';
+      return { garden: garden >= 0 && gardenUid ? { index: garden, id: gardenUid, at: out[garden].at, type: String(out[garden].type) } : null, deckId: deck >= 0 && feats[deck].id ? String(feats[deck].id) : null,
+        floor: f.id, floors: raw.floors.length, wall: walls.length ? `${f.id}.walls[${wi}]` : null, deck, feature: deck >= 0 ? deck : feats.findIndex((x) => Array.isArray(x.points)),
         item: item ? { path: ['floors', fi, ...item.path], at: item.x.at } : null, room: room >= 0 ? `${f.id}.rooms[${room}]` : null, fi };
     });
     const sel = (src: string) => `(s) => { s.ed.select(s.ed.selectionFrom({ src: ${JSON.stringify(src)} })); }`;
+    const del = (pick: string) => `async (s) => { const sel = ${pick}; if (!sel) return 'NOT FOUND'; s.ed.select(sel); await new Promise((r) => requestAnimationFrame(r)); const n = s.ed.history.undoStack.length; document.activeElement?.blur?.(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true, cancelable: true })); return s.ed.history.undoStack.length > n ? '' : 'NOT DELETED'; }`;
     if (has.wall) {
       await measure('select a wall', sel(has.wall), '() => true');
       await measure('select nothing', '(s) => { s.ed.select(null); }', '() => true');
@@ -186,6 +281,20 @@ try {
         const path = JSON.stringify(['site', 'features', has.feature, 'points']);
         const step = `const p = doc.get(${path}); doc.set(${path}, p.map((q) => [q[0] + k * 0.05, q[1], ...q.slice(2)]));`;
         await drag(`move a ${has.deck >= 0 ? 'deck' : 'garden feature'} (12 steps, release)`, step, `const p = doc.get(${path}); doc.set(${path}, p.map((q) => [Math.round((q[0] + 0.6) * 1000) / 1000, q[1], ...q.slice(2)]));`);
+        await measure('undo', '(s) => { s.ed.undo(); }');
+      }
+      if (has.garden) {
+        // a tree, a box or a shed in the garden (#824): dragged, then deleted with the Delete key
+        const g = has.garden, path = JSON.stringify(['site', 'outdoor', g.index, 'at']);
+        const step = `doc.set(${path}, [${g.at[0]} + k * 0.05, ${g.at[1]}${g.at.length > 2 ? ', ' + g.at[2] : ''}]);`;
+        await drag(`move a garden ${g.type} (12 steps, release)`, step, step);
+        await measure('undo', '(s) => { s.ed.undo(); }');
+        await measure(`delete a garden ${g.type} (Delete key)`, del(`s.ed.selectionFrom({ uid: ${JSON.stringify(g.id)} })`));
+        await measure('undo', '(s) => { s.ed.undo(); }');
+      }
+      if (has.garden && (!only || only.some((o) => 'drag a garden thing with the mouse'.includes(o)))) await mouseDrag(page, view, rows, cdp);
+      if (has.deckId) {
+        await measure('delete a deck (Delete key)', del(`s.ed.selectionFrom({ uid: ${JSON.stringify(has.deckId)} })`));
         await measure('undo', '(s) => { s.ed.undo(); }');
       }
       await measure('delete a wall (Delete key)', `async (s) => { s.ed.select(s.ed.selectionFrom({ src: ${JSON.stringify(has.wall)} })); await new Promise((r) => requestAnimationFrame(r)); const n = s.ed.history.undoStack.length; document.activeElement?.blur?.(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true, cancelable: true })); return s.ed.history.undoStack.length > n ? '' : 'NOT DELETED'; }`);

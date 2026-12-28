@@ -23,7 +23,17 @@ export class Overlay {
     this.labelBox.className = 'labels';
     vp.el.appendChild(this.labelBox);
     const prev = vp.onRender;
-    vp.onRender = () => { prev?.(); this.placeLabels(); };
+    vp.onRender = () => { prev?.(); this.placeLabels(); this.release(); };
+  }
+
+  /** The materials of layers that were replaced or cleared: let go after the next frame is drawn, when what replaced
+   *  them has taken their shader programs over. Let go at once, a program whose last material it was is thrown away
+   *  and compiled again for the new layer: the selection's strokes are drawn again on every move of a drag (#824). */
+  private gone: THREE.Material[] = [];
+  private release(): void {
+    if (!this.gone.length) return;
+    for (const m of this.gone) m.dispose();
+    this.gone = [];
   }
 
   /** Replace a named layer's contents (null clears it). */
@@ -34,7 +44,7 @@ export class Overlay {
       old.traverse(o => {
         const mesh = o as THREE.Mesh;
         mesh.geometry?.dispose();
-        for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) mat?.dispose();
+        for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (mat) this.gone.push(mat);
       });
       this.layers.delete(name);
     }
