@@ -3,31 +3,35 @@
 //   POST /api/house-ha/status   {house, place, more?}                   → where the three copies stand; `more`: how many things differ
 //   POST /api/house-ha/preview  {house, place, base, what, ...choices}  → what `what` would do, with nothing done, and `shown`
 //   POST /api/house-ha/send     {house, place, base, shown, replace?}         the house here becomes the draft. Never publishes
-//   POST /api/house-ha/fetch    {house, place, base, shown, replace?, unlock?}         the draft becomes the house here
+//   POST /api/house-ha/fetch    {house, place, base, shown, replace?, unlock?, files?}         the draft becomes the house here
 //   POST /api/house-ha/combine  {house, place, base, shown, mine?, theirs?, unlock?}   both into the house here
 //   POST /api/house-ha/publish  {house, place, base, shown, plan}             what the household sees. Only the plan of that hash
 // What keeps it safe. The checks, the token and the list of houses are house-save-api.ts's own (`asked`, `opened`). A field
 // that is not listed above is refused, so no request names a Home Assistant, an address or a file. `base` is the
 // fingerprint of the text the page holds: a page with another text than the file's gets nothing done. `shown` is the
 // fingerprint of everything a preview was made from: the Home Assistant, both texts, the revision, the choices and the
-// result. What differs from it is refused, with nothing changed. The token stays in HaTarget; answers carry codes, the
+// result, and the files of the house on both sides (#813). What differs from it is refused, with nothing changed. `files`
+// names those that are different here and may be replaced: only ones the preview listed, each kept in History first. The token stays in HaTarget; answers carry codes, the
 // two house texts and the host of the address, never a message from below, which could name a path.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parse } from 'yaml';
-import { DraftError, contextPathOf, draftPull, draftPush, look, type Ctx } from '../cli/ha-draft.ts';
+import { DraftError, contextPathOf, draftPull, draftPush, look, type Ctx, type DraftStatus } from '../cli/ha-draft.ts';
+import { fetchFile, mayNotWrite } from '../cli/ha-files.ts';
 import { draftMerge } from '../cli/ha-merge.ts';
 import { haStatus, whyOf } from '../cli/ha-status.ts';
 import { makeDraft } from '../cli/publish.ts';
 import { certaintyCheck } from '../core/certainty.ts';
 import { readable } from '../core/combine.ts';
+import { sides, type HouseFile } from '../core/ha-files.ts';
 import type { HaStatus, Unreachable } from '../core/ha-status.ts';
 import { planHash, type PublishPlan } from '../core/publish-plan.ts';
 import { HaError } from '../ha/client.ts';
-import { isCredentialPath, isPrivateName, referencedFiles, safeRelativePath } from '../io/project-deps.ts';
+import { isCredentialPath, isPrivateName, safeRelativePath } from '../io/project-deps.ts';
 import { isPrivatePath, openProject } from '../io/project.ts';
-import { PublishError, applyPlan, makePlan } from '../io/publish-flow.ts';
+import { builtBy } from '../io/built-by.ts';
+import { PublishError, applyPlan, makePlan, planNothing } from '../io/publish-flow.ts';
 import { HaTargetError, isHaTarget, parseTarget, type HaTarget } from '../io/publish-target.ts';
 import { autoSnapshot, createSnapshot, readObject } from '../io/snapshots.ts';
 import { changeList } from './change-list.ts';
@@ -36,7 +40,7 @@ import { fingerprint, isLink, no, Refusal, reply, textOf, type House, type House
 export const HA_PART = '/api/house-ha';
 const WHAT = ['differs', 'send', 'fetch', 'combine', 'publish'] as const;
 type What = (typeof WHAT)[number];
-const CHOICES: Record<What, readonly string[]> = { differs: [], send: ['replace'], fetch: ['replace', 'unlock'], combine: ['mine', 'theirs', 'unlock'], publish: [] };
+const CHOICES: Record<What, readonly string[]> = { differs: [], send: ['replace'], fetch: ['replace', 'unlock', 'files'], combine: ['mine', 'theirs', 'unlock'], publish: [] };
 const FIELDS: Record<string, readonly string[]> = {
   '/status': ['more'], '/preview': ['base', 'what', 'replace', 'unlock', 'mine', 'theirs'],
   '/send': ['base', 'shown', ...CHOICES.send], '/fetch': ['base', 'shown', ...CHOICES.fetch], '/combine': ['base', 'shown', ...CHOICES.combine], '/publish': ['base', 'shown', 'plan'],
@@ -46,9 +50,11 @@ const HASH = /^[0-9a-f]{64}$/;
 
 /** How many things differ: here and in the draft since they were last the same, between the two, and in what is published. */
 export interface HaCounts { here: number | null; draft: number | null; between: number | null; published: number | null }
-export interface HaPartStatus extends Omit<HaStatus, 'unreachable' | 'lastSync' | 'url'> { folder: string; host: string | null; lastSync: string | null; unreachable?: Unreachable; counts?: HaCounts }
-/** What stays on this computer whatever is sent, and what Home Assistant cannot keep beside its draft. */
-export interface HaStays { designs: number; history: boolean; records: boolean; files: string[] }
+export interface HaPartStatus extends Omit<HaStatus, 'unreachable' | 'lastSync' | 'url'> { folder: string; host: string | null; lastSync: string | null; unreachable?: Unreachable; counts?: HaCounts;
+  /** the Home Studio that runs inside Home Assistant (#814), when it says so */
+  editor?: { version: string; commit: string } }
+/** What stays on this computer whatever is sent. */
+export interface HaStays { designs: number; history: boolean; records: boolean }
 /** The neighbours' file: `sent` or `fetched` with it, `same`, `missing` here, or `unsupported` by that integration. */
 export interface HaAlong { name: string; how: 'sent' | 'fetched' | 'same' | 'missing' | 'unsupported' | 'kept' }
 export interface HaPreview {
@@ -63,6 +69,8 @@ export interface HaPreview {
   /** "<id>:<quantity>": confirmed measurements that would change, which `unlock` must name */
   locked?: string[];
   stays?: HaStays; along?: HaAlong;
+  /** the house's own files (#813), and whether this Home Assistant keeps them; `refused`: fetching may not write them here */
+  files?: { supported: boolean; list: HouseFile[]; refused: string[] };
   /** combine: what both changed and nobody has settled; the combined house; what stays because it is confirmed here */
   questions?: string[]; result?: string; kept?: string[]; settled?: { key: string; took: 'mine' | 'theirs' }[];
   plan?: HaPlan;
@@ -80,13 +88,20 @@ const inside = (root: string, p: string) => p === root || p.startsWith(root + se
 /** Home Assistant's own words, a path or an address never go on: a code does. */
 function said(e: unknown): never {
   if (e instanceof Refusal) throw e;
-  if (e instanceof DraftError && e.code) return e.code === 'changed' ? changed() : no(500, 'history', 'no version could be kept first, so nothing was written');
+  if (e instanceof DraftError && e.code) switch (e.code) {
+    case 'changed': return changed();
+    case 'version': return no(500, 'history', 'no version could be kept first, so nothing was written');
+    case 'denied': return no(403, 'denied', 'the folder may not be written');
+    case 'full': return no(507, 'full', 'there is no room left on this computer');
+    case 'bytes': return no(502, 'bytes', 'a file came with other contents than Home Assistant says');
+    case 'path': return no(422, 'path', 'a file there has a name that is not written here');
+  }
   if (e instanceof PublishError) return e.code === 'changed' ? changed() : no(502, 'publish', 'Home Assistant did not publish it as it was sent');
   const at = e instanceof DraftError ? e.cause : e;
   if (at instanceof HaTargetError) {
     if (at.reason === 'different_house') return no(409, 'different', 'Home Assistant holds a very different house');
     if (at.status === 409) return changed();
-    return no(502, 'ha', 'Home Assistant did not take it', { why: at.status === 401 ? 'token-refused' : at.status === 404 ? 'no-integration' : at.status === undefined ? 'connect' : 'error' });
+    return no(502, 'ha', 'Home Assistant did not take it', { why: at.reason === 'not_admin' ? 'not-admin' : at.reason === 'no_room' ? 'no-room' : at.reason === 'no_file' ? 'no-file' : at.status === 401 ? 'token-refused' : at.status === 404 ? 'no-integration' : at.status === undefined ? 'connect' : 'error' });
   }
   if (at instanceof HaError) return no(502, 'ha', 'Home Assistant did not answer as it should', { why: whyOf(at) });
   throw e;
@@ -101,6 +116,9 @@ function connected(): HaTarget {
   const ask = t.draft.bind(t);
   let draft: ReturnType<HaTarget['draft']> | null = null;
   t.draft = () => (draft ??= ask());
+  const can = t.info.bind(t);
+  let info: ReturnType<HaTarget['info']> | null = null;
+  t.info = () => (info ??= can());
   return t;
 }
 
@@ -120,12 +138,10 @@ function contextMay(house: House, text: string): void {
   if (!/\.(geo)?json$/i.test(path) || isCredentialPath(path) || isPrivateName(path) || isPrivatePath(openProject(house.dir), at) || other()) no(422, 'context', 'the house there names a file that is not written here');
 }
 
-function stays(house: House, text: string): HaStays {
-  const { paths } = openProject(house.file), context = contextPathOf(text)?.replace(/^\.\//, '');
+function stays(house: House): HaStays {
+  const { paths } = openProject(house.file);
   const designs = existsSync(paths.alts) ? readdirSync(paths.alts).filter((n) => /\.ya?ml$/i.test(n)).length : 0;
-  let files: string[] = [];
-  try { files = [...new Set(referencedFiles(parse(text)).filter((d) => d.safe && d.path !== context).map((d) => d.path))].sort(); } catch { /* not YAML: said elsewhere */ }
-  return { designs, history: existsSync(paths.history), records: existsSync(paths.records), files };
+  return { designs, history: existsSync(paths.history), records: existsSync(paths.records) };
 }
 
 /** The confirmed measurements of `from` that `to` does not have as they were. */
@@ -144,7 +160,7 @@ async function published(t: HaTarget, house: House, c: Ctx): Promise<{ text: str
 }
 
 const list = (v: unknown): string[] => (v === undefined ? [] : Array.isArray(v) && v.length <= 2000 && v.every((x) => typeof x === 'string' && x.length <= 400) ? v as string[] : no(400, 'bad', 'a list of names is wanted'));
-interface Choice { replace: boolean; unlock: string[]; mine: string[]; theirs: string[] }
+interface Choice { replace: boolean; unlock: string[]; mine: string[]; theirs: string[]; files: string[] }
 
 export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTurn'>) {
   /** The three as they are now, for a page that holds the file's own text. */
@@ -159,13 +175,15 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
     const here = c.local.toString('utf8'), draft = c.draft.text, s = c.status, pub = await published(t, house, c);
     const expect = { localHash: s.localHash, haRevision: s.haRevision }, common = { target: t, expect };
     const p: HaPreview = { what, shown: '', here, draft, base: c.base, published: pub.text, source: c.draft.source, publishedAt: pub.at };
+    const files = (r: Pick<DraftStatus, 'files' | 'fileCounts'>, writes = false) => { if (r.files?.length) p.files = { supported: !!r.fileCounts?.supported, list: r.files, refused: writes ? r.files.filter((f) => (f.state === 'not-here' || f.state === 'differs') && mayNotWrite(house.file, f.path)).map((f) => f.path) : [] }; };
     const along = (path: string | undefined, how: HaAlong['how'] | undefined) => { if (path && how) p.along = { name: basename(path), how }; };
     if (what === 'send') {
       let r = await draftPush(house.file, { ...common, dryRun: true });
-      if (r.done === 'refused' && !s.same) { p.replaces = true; r = await draftPush(house.file, { ...common, dryRun: true, force: true }); }
+      if (r.done === 'refused') { p.replaces = true; r = await draftPush(house.file, { ...common, dryRun: true, force: true }); }
       if (r.done === 'refused') no(422, 'unread', 'the house here does not read as a house');
-      p.nothing = s.same && !r.contextDone;
-      p.stays = stays(house, here);
+      p.nothing = s.same && !r.contextDone && !r.filesDone;
+      p.stays = stays(house);
+      files(r);
       const x = r.context;
       if (x && x.local !== 'unsafe') along(x.path, x.ha === 'unsupported' ? 'unsupported' : r.contextDone ? 'sent' : x.local === 'missing' ? 'missing' : 'same');
     } else if (what === 'fetch') {
@@ -174,14 +192,16 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
       contextMay(house, draft);
       let r = await draftPull(house.file, { ...common, dryRun: true });
       if (r.done === 'refused') { p.replaces = true; r = await draftPull(house.file, { ...common, dryRun: true, force: true }); }
-      p.nothing = s.same && !r.contextDone;
+      files(r, true);
+      p.nothing = s.same && !r.contextDone && !r.filesDone && !p.files?.list.some((f) => f.state === 'differs');
       p.locked = confirmedLost(here, draft);
       const x = r.context;
       if (x && x.local !== 'unsafe') along(x.path, x.ha === 'unsupported' ? 'unsupported' : r.contextDone ? 'fetched' : x.ha === 'missing' && x.local === 'missing' ? 'missing' : x.ha === 'differs' ? 'kept' : 'same');
     } else if (what === 'combine') {
-      if (s.state !== 'conflict' || s.same || draft === null) return no(409, 'changed', 'there is nothing to combine any more');
-      if (!s.canCombine) no(409, 'no-base', 'the text of the last sync is not kept');
+      if (s.state !== 'conflict' || (s.same && !(s.fileCounts && sides({ same: true, here: false, there: false }, s.fileCounts).there)) || draft === null) return no(409, 'changed', 'there is nothing to combine any more');
+      if (!s.canCombine && !s.same && s.localChanged && s.haChanged) no(409, 'no-base', 'the text of the last sync is not kept');
       const r = await draftMerge(house.file, { ...common, mine: o.mine, theirs: o.theirs, unlock: o.unlock, keepConfirmed: true, text: true });
+      files(r, true);
       if (r.questions.length) p.questions = r.questions.map((q) => q.key);
       else if (r.locked) p.locked = r.locked;
       else if (r.done !== 'dry-run') no(422, 'unread', 'the two do not make a house that can be read');
@@ -190,17 +210,19 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
         Object.assign(p, { result: r.text, kept: r.kept ?? [], settled: r.settled });
       }
     } else if (what === 'publish') {
-      if (!s.same) no(409, 'draft-differs', 'the draft in Home Assistant is not the house here');
+      if (!s.same || (s.fileCounts && Object.values(sides({ same: true, here: false, there: false }, s.fileCounts)).some(Boolean))) no(409, 'draft-differs', 'the draft in Home Assistant is not the house here');
       const { plan, lacking } = await planOf(house, c, t);
       p.plan = { hash: planHash(plan), first: !plan.deployed, blocked: plan.blocked, kB: Math.round(plan.bytes.upload / 1024),
-        nothing: !!plan.deployed && !plan.files.added.length && !plan.files.changed.length && !plan.files.removed.length,
+        nothing: planNothing(plan),
         entities: plan.live?.checked ?? 0, missing: plan.live?.missing ?? [], unavailable: plan.live?.unavailable ?? [], linked: plan.bindings.added, unlinked: plan.bindings.removed,
         removes: plan.removes?.known ? plan.removes.versions.map(({ version, at }) => ({ version, at })) : null, lacking };
-      p.stays = stays(house, here);
+      p.stays = stays(house);
+      files(s);
     }
     // everything it was made from, and what was shown of it
     p.shown = sha([what, t.url, s.localHash, s.haRevision, draft === null ? null : sha(draft), c.base === null ? null : sha(c.base), c.haContext === 'unsupported' ? c.haContext : c.haContext?.sha256 ?? null,
-      p.replaces ?? false, p.locked ?? [], p.along ?? null, p.questions ?? [], p.result === undefined ? null : sha(p.result), p.kept ?? [], p.plan?.hash ?? null]);
+      p.replaces ?? false, p.locked ?? [], p.along ?? null, p.questions ?? [], p.result === undefined ? null : sha(p.result), p.kept ?? [], p.plan?.hash ?? null,
+      p.files ?? null, c.files.all.map((x) => [x, c.files.here[x], c.files.there[x] ?? null, c.files.base?.[x] ?? null])]);
     return p;
   }
 
@@ -222,7 +244,9 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
     if (p.locked?.some((x) => !o.unlock.includes(x))) no(409, 'locked', 'confirmed measurements would change', { locked: p.locked });
     if (what === 'send') {
       // Home Assistant keeps no earlier drafts: one with changes made there is kept here before it is replaced
-      if (p.replaces) try { createSnapshot(house.file, { reason: 'replaced-ha-draft', text: p.draft!, allow: (f) => !isPrivatePath(openProject(house.dir), f) }); } catch (e) {
+      const lost = p.replaces && p.files?.supported ? p.files.list.filter((f) => f.state === 'differs' && f.side !== 'here') : [], theirs = new Map<string, Uint8Array>();
+      for (const { path } of lost) theirs.set(path, await fetchFile(t, c.files.there[path]!));
+      if (p.replaces) try { createSnapshot(house.file, { reason: 'replaced-ha-draft', text: p.draft!, files: theirs, allow: (f) => !isPrivatePath(openProject(house.dir), f) }); } catch (e) {
         console.warn('house-ha: no version was kept:', e);
         no(500, 'history', 'no version could be kept first, so nothing was sent');
       }
@@ -230,13 +254,13 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
       return r.stale || r.done === 'refused' ? changed() : { ok: true };
     }
     if (what === 'fetch') {
-      const r = await draftPull(house.file, { ...common, force: !!p.replaces, needVersion: true });
+      if (o.files.some((x) => !p.files?.list.some((f) => f.path === x && f.state === 'differs') || p.files.refused.includes(x))) changed();
+      const r = await draftPull(house.file, { ...common, force: !!p.replaces, needVersion: true, replaceFiles: o.files });
       if (r.done === 'refused') changed();
       return { ok: true, base: fingerprint(textOf(readFileSync(house.file))) };
     }
     if (what === 'combine') {
       const r = await draftMerge(house.file, { ...common, mine: o.mine, theirs: o.theirs, unlock: o.unlock, keepConfirmed: true, write: true });
-      if (r.noVersion) no(500, 'history', 'no version could be kept first, so nothing was written');
       if (r.done !== 'written') changed();
       return { ok: true, base: fingerprint(textOf(readFileSync(house.file))) };
     }
@@ -245,7 +269,7 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
     if (p.plan!.nothing) no(409, 'nothing', 'the dashboards show this house already');
     const { draft } = await planOf(house, c, t);
     autoSnapshot(house.file, 'before-publish', { minutes: 0 });      // always: the list of the next publish starts from this text
-    await applyPlan(t, draft, v.plan as string);
+    await applyPlan(t, draft, v.plan as string, { builtBy: builtBy('desktop') });
     return { ok: true };
   }
 
@@ -255,6 +279,8 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
     const { house: _, unreachable, lastSync, url, ...s } = await haStatus(house.file, t ? { target: t } : {});
     const out: HaPartStatus = { ...s, folder: basename(resolve(house.dir)), host: host(url), lastSync: lastSync?.at ?? null, ...(unreachable ? { unreachable: unreachable.why } : {}) };
     if (!more || !t || unreachable) return out;
+    const editor = (await t.info().catch(() => null))?.editor;
+    if (editor) out.editor = { version: editor.version, commit: editor.commit };
     const c = await look(house.file, t), here = c.local.toString('utf8'), pub = (await published(t, house, c)).text;
     const n = (a: string | null, b: string | null) => { try { return a === null || b === null ? null : a === b ? 0 : changeList(a, b).changes.length; } catch { return null; } };
     const newest = s.state === 'ha-newer' ? c.draft.text : here;
@@ -266,9 +292,10 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
     const known = ['house', 'place', ...FIELDS[what]!];
     if (Object.keys(v).some((k) => !known.includes(k))) no(400, 'bad', `only ${known.join(', ')} are taken`);
     for (const k of ['replace', 'more']) if (v[k] !== undefined && typeof v[k] !== 'boolean') no(400, 'bad', `${k} is true or false`);
-    const o: Choice = { replace: v.replace === true, unlock: list(v.unlock), mine: list(v.mine), theirs: list(v.theirs) };
+    const o: Choice = { replace: v.replace === true, unlock: list(v.unlock), mine: list(v.mine), theirs: list(v.theirs), files: list(v.files) };
     const house = saves.opened(v);
-    srv?.timeout?.(req, SECONDS);                       // building the house to publish can take longer than Bun's ten seconds
+    // building the house can take longer than Bun's ten seconds, and pictures and models take what the network needs: each has its own limit (HaTarget)
+    srv?.timeout?.(req, what === '/status' || what === '/preview' ? SECONDS : 0);
     if (what === '/status') return status(house, v.more === true);
     if (what !== '/preview') return saves.inTurn(house, () => act(house, what.slice(1) as Exclude<What, 'differs'>, v, o));
     const kind = v.what as What;

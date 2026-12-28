@@ -5,7 +5,9 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promise
 import { dirname, join } from 'node:path';
 import type { BuildManifest, ViewerRef } from '../core/publish-plan.ts';
 import { loadConfig, normalizeUrl, type HaConfigOptions } from '../ha/config.ts';
-import { HaConnection } from '../ha/client.ts';
+import { HaConnection, HaError } from '../ha/client.ts';
+import { cleanBuiltBy, type BuiltBy } from '../core/built-by.ts';
+import { cleanFileList, cleanLimits, FILE_LIMITS, SHA256, type FileLimits, type FileList } from '../core/ha-files.ts';
 
 export interface ActivePointer { version: string; previous?: string; at: string }
 
@@ -125,11 +127,17 @@ export function interruptAfter(t: PublishTarget, n: number): PublishTarget {
  *  sun.json and derived-entities.json exist only when the house asks for them (`ha_entities:`); without them the
  *  integration creates no sun or derived sensors. Everything here is uploaded when the build produced it. */
 export const HA_PUBLISH_FILES = ['house.glb', 'twin.json', 'building.json', 'house.yaml', 'sun.json', 'derived-entities.json'] as const;
-export interface HaVersion { version: string; at: string | null; revision: number | null; files: Record<string, { size: number; sha256: string }> }
-/** `keep`: how many of the newest versions it keeps, when the integration says so (none does yet: HA_KEEP). */
+export interface HaVersion { version: string; at: string | null; revision: number | null; files: Record<string, { size: number; sha256: string }>;
+  /** the house's own files kept with it (#813), and who built it (#814); absent: the integration does not say */
+  house_files?: FileList; built_by?: BuiltBy }
+/** `keep`: how many of the newest versions it keeps, when the integration says so (else HA_KEEP). */
 export interface HaVersions { active: string | null; previous: string | null; versions: HaVersion[]; keep?: number }
 export interface HaPointer { version: string; previous?: string; at: string; pruned?: string[] }
-export interface HaDraftInfo { text: string | null; revision: number; saved_at?: string | null; source: 'draft' | 'published' | 'none' }
+export interface HaDraftInfo { text: string | null; revision: number; saved_at?: string | null; source: 'draft' | 'published' | 'none';
+  /** the house's own files (#813); absent: the integration is older than them */
+  files?: FileList }
+/** What the integration can do (home_studio/studio/info). An older one: no features. `editor`: the Home Studio that runs inside it. */
+export interface HaInfo { files: boolean; builtBy: boolean; limits: FileLimits; editor: { version: string; commit: string; at: string | null } | null }
 /** The neighbours' file kept with the draft (site.context, #761): the integration's home_studio/studio/context. */
 export interface HaContextInfo { text: string | null; sha256: string | null; size: number; saved_at?: string | null; source: 'draft' | 'published' | 'none' }
 
@@ -137,6 +145,9 @@ export class HaTargetError extends Error {
   /** `reason`: the integration's own word for a refusal, such as 'different_house' (#647) */
   constructor(message: string, readonly status?: number, readonly reason?: string) { super(message); }
 }
+
+/** How long a file may take: half a minute, and then what a slow network (250 kB/s) needs. */
+const fileSeconds = (bytes: number) => 30 + Math.ceil(bytes / 250_000);
 
 /** Home Assistant with the Home Studio integration. The token is only sent to `url`; it is never printed,
  *  stored or put into an error message. */
@@ -150,12 +161,80 @@ export class HaTarget {
     const c = new HaConnection(this.url, this.#token);
     try { await c.connect(); return await fn(c); } finally { c.close(); }
   }
-  versions(): Promise<HaVersions> { return this.ws((c) => c.studioRequest('home_studio/studio/versions')); }
+  async versions(): Promise<HaVersions> {
+    const v = await this.ws((c) => c.studioRequest('home_studio/studio/versions'));
+    if (Array.isArray(v?.versions)) v.versions = v.versions.map(({ built_by, house_files, ...x }: any) => {
+      const by = cleanBuiltBy(built_by);
+      return { ...x, ...(house_files && typeof house_files === 'object' ? { house_files: cleanFileList(house_files) } : {}), ...(by ? { built_by: by } : {}) };
+    });
+    return v;
+  }
+  /** What this integration can do; one from before the question can do none of it. */
+  async info(): Promise<HaInfo> {
+    let v: any;
+    try { v = await this.ws((c) => c.studioRequest('home_studio/studio/info')); } catch (e) {
+      if (e instanceof HaError && e.haCode === 'unknown_command') return { files: false, builtBy: false, limits: FILE_LIMITS, editor: null };
+      throw e;
+    }
+    const can = (f: string) => Array.isArray(v?.features) && v.features.includes(f);
+    const by = v?.editor ? cleanBuiltBy({ app: 'home-studio', version: v.editor.version, commit: v.editor.commit, where: 'panel' }) : null;
+    return { files: can('files'), builtBy: can('built_by'), limits: cleanLimits(v?.limits), editor: by && { version: by.version, commit: by.commit, at: typeof v.editor.at === 'string' ? v.editor.at.slice(0, 40) : null } };
+  }
   /** Makes a stored version the active one (what the panel's Versions → Use does). */
   activate(version: string): Promise<HaPointer> { return this.ws((c) => c.studioRequest('home_studio/studio/activate', { version })); }
-  draft(): Promise<HaDraftInfo> { return this.ws((c) => c.studioRequest('home_studio/studio/draft')); }
-  /** Saves the Studio draft (what the panel's Save does) over `revision`; a stale one is refused (HaError haCode 'stale'). Never publishes. */
-  saveDraft(text: string, revision: number): Promise<{ revision: number; saved_at: string | null }> { return this.ws((c) => c.studioRequest('home_studio/studio/save', { text, revision })); }
+  async draft(): Promise<HaDraftInfo> {
+    const { files, ...v } = await this.ws((c) => c.studioRequest('home_studio/studio/draft'));
+    return { ...v, ...(files && typeof files === 'object' ? { files: cleanFileList(files) } : {}) };
+  }
+  /** Saves the Studio draft (what the panel's Save does) over `revision`; a stale one is refused (HaError haCode 'stale'). Never publishes.
+   *  `files`: the whole new list, each of them there already (else haCode 'missing_files' and nothing is saved). */
+  saveDraft(text: string, revision: number, files?: FileList): Promise<{ revision: number; saved_at: string | null }> { return this.ws((c) => c.studioRequest('home_studio/studio/save', { text, revision, ...(files ? { files } : {}) })); }
+  /** Which of these fingerprints it does not hold yet. */
+  async lacks(sha256: string[]): Promise<Set<string>> {
+    if (!sha256.length) return new Set();
+    const v = await this.ws((c) => c.studioRequest('home_studio/studio/files/have', { sha256 }));
+    return new Set(Array.isArray(v?.missing) ? v.missing.filter((x: unknown) => sha256.includes(x as string)) : sha256);
+  }
+  /** One request to the address of the settings and nowhere else: a redirect is not followed, so the token stays there. What
+   *  went wrong is said by its code, never by the words of the runtime, which could hold a header. */
+  private async http(path: string, seconds: number, init: RequestInit = {}): Promise<Response> {
+    let r: Response;
+    try { r = await fetch(`${this.url}${path}`, { ...init, redirect: 'manual', signal: AbortSignal.timeout(seconds * 1000), headers: { ...init.headers, authorization: `Bearer ${this.#token}` } }); }
+    catch (e) { throw this.lost(e); }
+    if (r.status >= 300 && r.status < 400) throw new HaTargetError(`${this.url} sends to another address; give the address itself in the settings`, r.status);
+    return r;
+  }
+  private lost(e: unknown): HaTargetError {
+    const { name, code } = e as { name?: string; code?: unknown };
+    return new HaTargetError(`cannot reach Home Assistant at ${this.url}: ${name === 'TimeoutError' ? 'it took too long' : typeof code === 'string' ? code : 'the connection was lost'}`);
+  }
+  private fileRefused(r: Response): HaTargetError {
+    const [why, reason] = r.status === 401 ? ['the token was refused'] : r.status === 403 ? ['the token is not an administrator\'s', 'not_admin'] : r.status === 413 ? ['it is too large', 'too_large']
+      : r.status === 507 ? ['there is no room left', 'no_room'] : r.status === 404 ? ['it is not there', 'no_file'] : [`error ${r.status}`];
+    return new HaTargetError(`Home Assistant refused a file: ${why}`, r.status, reason);
+  }
+  /** PUT /api/home_studio/files/<sha256>: kept under its fingerprint, which Home Assistant checks. Again is no harm. */
+  async putHouseFile(sha256: string, bytes: Uint8Array): Promise<void> {
+    if (!SHA256.test(sha256) || bytes.length > FILE_LIMITS.file) throw new HaTargetError('not a file that can be sent');
+    const r = await this.http(`/api/home_studio/files/${sha256}`, fileSeconds(bytes.length), { method: 'PUT', body: bytes as BodyInit, headers: { 'content-type': 'application/octet-stream' } });
+    if (!r.ok) throw this.fileRefused(r);
+    await r.body?.cancel();
+  }
+  /** GET /api/home_studio/files/<sha256>, never more than `size` bytes. The caller holds them against the fingerprint. */
+  async getHouseFile(sha256: string, size: number): Promise<Uint8Array> {
+    if (!SHA256.test(sha256) || size > FILE_LIMITS.file) throw new HaTargetError('not a file that can be fetched');
+    const r = await this.http(`/api/home_studio/files/${sha256}`, fileSeconds(size));
+    if (!r.ok) throw this.fileRefused(r);
+    const out = new Uint8Array(size);
+    let at = 0;
+    try {
+      for await (const chunk of (r.body ?? []) as AsyncIterable<Uint8Array>) {
+        if (at + chunk.length > size) throw new HaTargetError('Home Assistant sent more than the file it named', undefined, 'other_bytes');
+        out.set(chunk, at); at += chunk.length;
+      }
+    } catch (e) { throw e instanceof HaTargetError ? e : this.lost(e); }
+    return out.subarray(0, at);
+  }
   /** The GeoJSON that the draft's site.context names (#761), kept by the integration under its own fixed name. */
   context(): Promise<HaContextInfo> { return this.ws((c) => c.studioRequest('home_studio/studio/context')); }
   /** Stores (null: removes) the draft's neighbours' file; refused (haCode 'invalid' or 'too_large') unless it is GeoJSON under 2 MB. */
@@ -163,16 +242,16 @@ export class HaTarget {
   states(): Promise<{ entity_id: string; state: string }[]> { return this.ws((c) => c.states()); }
 
   /** POST /api/home_studio/publish: stored, checked and switched by the integration; a failure keeps the active one. */
-  async publish(files: Record<string, Uint8Array>, revision?: number): Promise<HaPointer> {
+  async publish(files: Record<string, Uint8Array>, revision?: number, more: { houseFiles?: FileList; builtBy?: BuiltBy } = {}): Promise<HaPointer> {
     const form = new FormData();
     for (const [name, bytes] of Object.entries(files)) {
       if (!(HA_PUBLISH_FILES as readonly string[]).includes(name)) throw new HaTargetError(`Home Assistant does not take ${name}`);
       form.append(name, new Blob([bytes as BlobPart]), name);
     }
     if (revision !== undefined) form.append('revision', String(revision));
-    let r: Response;
-    try { r = await fetch(`${this.url}/api/home_studio/publish`, { method: 'POST', body: form, headers: { authorization: `Bearer ${this.#token}` } }); }
-    catch (e) { throw new HaTargetError(`cannot reach Home Assistant at ${this.url}: ${(e as Error).message}`); }
+    if (more.houseFiles) form.append('house_files', JSON.stringify(more.houseFiles));
+    if (more.builtBy) form.append('built_by', JSON.stringify(more.builtBy));
+    const r = await this.http('/api/home_studio/publish', 600, { method: 'POST', body: form });
     const body = await r.json().catch(() => ({})) as Record<string, unknown>;
     if (!r.ok) {
       const why = r.status === 401 ? 'the token was refused' : r.status === 404 ? 'the Home Studio integration is not set up there (or is older than its Publish)' : String(body.message ?? r.statusText);

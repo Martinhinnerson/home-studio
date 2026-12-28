@@ -138,7 +138,7 @@ describe('send', () => {
     writeFileSync(join(dir, 'context.geojson'), '{"type":"FeatureCollection","features":[]}');
     edit('site: {ground: false}', 'site: {ground: false, context: context.geojson}\nunderlays: [{image: references/plan.png}]');
     const p = await preview('send');
-    expect(p).toMatchObject({ what: 'send', draft: null, here: local(), along: { name: 'context.geojson', how: 'sent' }, stays: { designs: 1, history: false, records: false, files: ['references/plan.png'] } });
+    expect(p).toMatchObject({ what: 'send', draft: null, here: local(), along: { name: 'context.geojson', how: 'sent' }, stays: { designs: 1, history: false, records: false }, files: { supported: true, list: [{ path: 'references/plan.png', state: 'missing' }] } });
     expect([ha.studio.draft.text, ha.studio.context]).toEqual([null, null]);
     await ok(act('send', p.shown));
     expect([ha.studio.draft.text, ha.studio.active, ha.studio.posts.length]).toEqual([local(), null, 0]);
@@ -343,6 +343,98 @@ describe('publish', () => {
     const old = await preview('publish');
     expect(old.plan.blocked).toBe(true);
     await refused(() => act('publish', old.shown, { plan: old.plan.hash }), 409, 'blocked');
+  });
+});
+
+describe('the files of the house (#813)', () => {
+  const PLAN = 'references/plan.png', hash = (s: string) => new Bun.CryptoHasher('sha256').update(s).digest('hex'), get = () => readFileSync(join(dir, PLAN), 'utf8');
+  const put = (s: string, p = PLAN) => { mkdirSync(join(dir, 'references'), { recursive: true }); writeFileSync(join(dir, p), s); };
+  const there = (s: string) => { ha.studio.files.set(hash(s), Buffer.from(s)); ha.studio.draftFiles = { ...ha.studio.draftFiles, [PLAN]: { sha256: hash(s), size: s.length } }; ha.studio.draft.revision++; };
+  beforeEach(() => { edit('site: {ground: false}', 'site: {ground: false}\nunderlays: [{image: references/plan.png}]'); put('one'); });
+  const sent = async () => { await send(); expect(ha.studio.draftFiles![PLAN]!.sha256).toBe(hash('one')); };
+
+  test('the list names each with its size; the same house with another picture is not in step', async () => {
+    const p = await preview('send');
+    expect(p.files.list).toEqual([{ path: PLAN, state: 'not-there', here: 3, there: null }]);
+    expect(ha.studio.fileCalls).toEqual([]);
+    await sent();
+    expect(await status(true)).toMatchObject({ state: 'draft-newer', files: { counts: { same: 1 } } });
+    put('two!');
+    expect(await status(true)).toMatchObject({ state: 'computer-newer', next: 'push', draft: { sameAsComputer: false }, files: { counts: { changedHere: 1 } } });
+    await refused(() => post('/preview', { ...base(), what: 'publish' }), 409, 'draft-differs');
+    expect((await preview('send')).nothing).toBe(false);
+  });
+  test('a file changed between the list and the yes, here or there: refused', async () => {
+    const p = await preview('send');
+    put('two');
+    await refused(() => act('send', p.shown), 409, 'changed');
+    await send();
+    there('theirs');
+    const q = await preview('fetch');
+    put('mine');
+    await refused(() => act('fetch', q.shown, { files: [PLAN] }), 409, 'changed');
+    const r = await preview('fetch');
+    ha.studio.draftFiles![PLAN]!.sha256 = hash('one');
+    await refused(() => act('fetch', r.shown, { files: [PLAN] }), 409, 'changed');
+    expect(get()).toBe('mine');
+  });
+  test('a different file is replaced only when it is ticked, and only one that was listed; the old one is in History', async () => {
+    await sent();
+    there('theirs');
+    const p = await preview('fetch');
+    expect([p.nothing, p.files.list[0]]).toEqual([false, { path: PLAN, state: 'differs', here: 3, there: 6, side: 'there' }]);
+    for (const files of [['../x.png'], ['house.yaml'], [PLAN, 'references/other.png']]) await refused(() => act('fetch', p.shown, { files }), 409, 'changed');
+    await refused(() => act('fetch', p.shown, { files: PLAN }), 400, 'bad');
+    await ok(act('fetch', p.shown));
+    expect(get()).toBe('one');
+    await ok(act('fetch', (await preview('fetch')).shown, { files: [PLAN] }));
+    expect(get()).toBe('theirs');
+    expect(readObject(file, loadManifest(file, listSnapshots(file)[0]!.id).assets[PLAN]!).toString()).toBe('one');
+  });
+  test('sending over another file there keeps that file in History here first', async () => {
+    await sent();
+    there('theirs');
+    const p = await preview('send');
+    expect(p.replaces).toBe(true);
+    await refused(() => act('send', p.shown), 409, 'replace');
+    await ok(act('send', p.shown, { replace: true }));
+    expect(ha.studio.draftFiles![PLAN]!.sha256).toBe(hash('one'));
+    expect(readObject(file, loadManifest(file, listSnapshots(file)[0]!.id).assets[PLAN]!).toString()).toBe('theirs');
+    expect(get()).toBe('one');
+  });
+  test('both changed one: asked by its path; the choice is what is done', async () => {
+    await sent();
+    put('mine'); there('theirs');
+    expect(await status()).toMatchObject({ state: 'both-changed', canCombine: true });
+    const q = await preview('combine');
+    expect([q.questions, q.files.list[0].side]).toEqual([[`file:${PLAN}`], 'both']);
+    await ok(act('combine', (await preview('combine', { theirs: [`file:${PLAN}`] })).shown, { theirs: [`file:${PLAN}`] }));
+    expect([get(), (await status()).state]).toEqual(['theirs', 'draft-newer']);
+  });
+  test('other bytes, no room and no administrator are each said by a code, with nothing done', async () => {
+    const p = await preview('send');
+    for (const [s, why] of [[507, 'no-room'], [403, 'not-admin'], [500, 'error']] as const) { ha.studio.onFile = () => new Response('/config/secret', { status: s }); expect((await refused(() => act('send', p.shown), 502, 'ha')).why).toBe(why); }
+    ha.studio.onFile = undefined;
+    await sent();
+    rmSync(join(dir, PLAN));
+    ha.studio.onFile = () => new Response('two');
+    const q = await preview('fetch');
+    await refused(() => act('fetch', q.shown), 502, 'bytes');
+    expect(existsSync(join(dir, PLAN))).toBe(false);
+  });
+  test('an older integration: said in every list, and the house goes without them', async () => {
+    ha.studio.older = true;
+    const p = await preview('send');
+    expect(p.files.supported).toBe(false);
+    await ok(act('send', p.shown));
+    expect(await status(true)).toMatchObject({ state: 'draft-newer', files: { counts: { supported: false, total: 1 } } });
+    expect(ha.studio.fileCalls).toEqual([]);
+  });
+  test('who built what is published, and which Home Studio runs there', async () => {
+    writeFileSync(file, HOUSE);
+    await send(); await publish();
+    ha.studio.editor = { version: '0.9.0', commit: 'a1b2c3d4'.repeat(5), at: '2026-12-01T00:00:00Z' };
+    expect(await status(true)).toMatchObject({ published: { builtBy: { app: 'home-studio', where: 'desktop' } }, editor: { version: '0.9.0' } });
   });
 });
 

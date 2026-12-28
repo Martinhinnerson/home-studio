@@ -8,7 +8,7 @@
 
 import { t } from '../app/i18n.ts';
 
-export type HostOp = 'ws' | 'publish' | 'user' | 'hello' | 'menu' | 'features' | 'watch' | 'unwatch' | 'service';
+export type HostOp = 'ws' | 'publish' | 'user' | 'hello' | 'menu' | 'features' | 'watch' | 'unwatch' | 'service' | 'file-get' | 'file-put';
 type Reply = { hs: 'res'; id: string | number; ok: boolean; result?: any; error?: { code: string; message: string; reason?: string } };
 
 export class HostError extends Error {

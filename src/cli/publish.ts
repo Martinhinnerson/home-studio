@@ -9,6 +9,8 @@ import { HouseDocument, loadHouse } from '../core/index.ts';
 import { drift, driftSummary } from '../core/drift.ts';
 import { modelFromHouse } from '../core/home-graph-model.ts';
 import { planHash, planPreviewHtml, planText, sha256, type BuildManifest } from '../core/publish-plan.ts';
+import { houseFileNames } from '../core/ha-files.ts';
+import { builtBy } from '../io/built-by.ts';
 import { referencedFiles } from '../io/project-deps.ts';
 import { exportReader, isPrivatePath, openProject, privateMatch } from '../io/project.ts';
 import { applyPlan, makePlan, PublishError, rollback, status, twinBindings, type Draft } from '../io/publish-flow.ts';
@@ -30,7 +32,9 @@ const HELP = `usage:
 T is dir:<path> (versions go to <path>/versions/<id>/, <path>/active.json points at the live one) or ha: the Home
 Assistant saved in the editor's settings (or HA_URL and HA_TOKEN), through the Home Studio integration's Publish, as
 its sidebar panel does; it keeps the versions, the viewer comes with it (no --viewer, no --keep), and the plan checks
-the bound entities against Home Assistant's states. plan builds the draft in memory and compares it with what the
+the bound entities against Home Assistant's states.
+The pictures, models and heights file that the house names are kept there with the version, for administrators only (at
+most 60 MB a file, 300 MB and 300 files in all; it needs a Home Studio integration that keeps files). plan builds the draft in memory and compares it with what the
 target serves; it writes nothing (except --preview). apply refuses without the exact hash the plan printed.`;
 
 /** Oldest viewer that reads this twin: 1.2 terrain, 1.3 floor build-up, else 1.0. */
@@ -58,13 +62,15 @@ export async function makeDraft(housePath: string, opts: { viewer?: string; at?:
   const files = new Map<string, Uint8Array>();
   files.set('house.glb', writeHouseGlb(r));
   files.set('twin.json', new TextEncoder().encode(JSON.stringify(r.twin, null, 1)));
-  const missing: string[] = [], skipped: string[] = [];
+  const missing: string[] = [], skipped: string[] = [], own = new Set(houseFileNames(HouseDocument.parse(text).raw())), houseFiles = new Map<string, Uint8Array>();
   for (const d of referencedFiles(HouseDocument.parse(text).raw())) {
     const f = join(base, d.path);
     if (!d.safe || isPrivatePath(project, f)) { if (!skipped.includes(d.path)) skipped.push(d.path); continue; }   // private, outside or a link out (#398)
     // a folder project's references start with assets/; the draft keeps one assets/ level (Q4)
     const to = `assets/${project.kind === 'folder' ? d.path.replace(/^assets\//, '') : d.path}`;
-    if (existsSync(f)) files.set(to, new Uint8Array(await readFile(f))); else missing.push(d.path);
+    if (!existsSync(f)) { missing.push(d.path); continue; }
+    files.set(to, new Uint8Array(await readFile(f)));
+    if (own.has(d.path)) houseFiles.set(d.path, files.get(to)!);
   }
   // building.json, derived-entities.json and sun.json (shared with the panel's Publish, #490); computed at the house
   // file's time (not the clock) for the same reason
@@ -84,7 +90,7 @@ export async function makeDraft(housePath: string, opts: { viewer?: string; at?:
     ...(opts.viewer ? { viewer: { apiVersion: VIEWER_API, version: VIEWER_VERSION } } : {}),
     ...(missing.length ? { missing } : {}),
   };
-  return { manifest, files, houseText: text, ...(skipped.length ? { skipped } : {}) };
+  return { manifest, files, houseText: text, houseFiles, ...(skipped.length ? { skipped } : {}) };
 }
 
 export async function runPublish(argv: string[]): Promise<number> {
@@ -130,7 +136,7 @@ export async function runPublish(argv: string[]): Promise<number> {
     if (sub === 'apply') {
       const snap = opt.approve && !opt['no-snapshot'] ? autoSnapshot(house, 'before-publish') : {};   // only a real apply; --no-snapshot for tests
       if (snap.error) console.warn(`snapshot before publish failed: ${snap.error}`);
-      const r = await applyPlan(t, draft, typeof opt.approve === 'string' ? opt.approve : undefined, { keep: opt.keep ? Number(opt.keep) : undefined });
+      const r = await applyPlan(t, draft, typeof opt.approve === 'string' ? opt.approve : undefined, { keep: opt.keep ? Number(opt.keep) : undefined, builtBy: builtBy('cli') });
       console.log(`published ${r.version}: ${r.uploaded} uploaded, ${r.resumed} resumed${r.pruned.length ? `, pruned ${r.pruned.join(', ')}` : ''}`);
       return 0;
     }

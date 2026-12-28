@@ -97,7 +97,7 @@ export const USAGE: Record<string, string> = {
   cutfill: `  home-studio cutfill <from.yaml> <to.yaml> [--boundary "x,y;..."] [--step M] [--json]  (cut and fill m³, cutfill --help)`,
   ha: `  home-studio ha sync <house.yaml> --from old.json --to new.json [--json | --ops]  (renamed/moved/removed/new HA entities, proposed rebinds; ha sync --help)
   home-studio ha status <project|house.yaml> [--json]  (one answer: this computer, HA's draft, what is published, and which is newest; ha status --help)
-  home-studio ha draft <project|house.yaml> status|pull|push|merge [--force] [--dry-run] [--write] [--json]  (keep the project and HA's Studio draft in step; merge combines both; never publishes; ha draft --help)`,
+  home-studio ha draft <project|house.yaml> status|pull|push|merge [--force] [--replace-files] [--dry-run] [--write] [--json]  (keep the project, its pictures and models, and HA's Studio draft in step; merge combines both; never publishes; ha draft --help)`,
   'place-guide': `  home-studio place-guide <house.yaml> --snapshot f list|next|skip <id>|unskip <id>|place <id> --at x,y [--floor f]  (HA devices not yet in the house, room by room; place-guide --help)`,
   notes: `  home-studio notes   list [--shots DIR]|done <N> "text"|ask <N> "text" --register register.json | --todo todo.x  (wishes left in the viewer; notes --help)`,
   'card-info': `  home-studio card-info list|set|remove [<id>] --register house  (properties and links the card shows for a door, window or floor; card-info --help)`,

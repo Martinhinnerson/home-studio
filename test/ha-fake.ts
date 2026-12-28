@@ -131,9 +131,18 @@ export interface FakeTodo { name: string; items: { uid: string; summary: string;
 
 /** The integration's side (ha-home-studio studio.py), in memory: versions, active.json, the draft and its revision. */
 export interface FakeStudio {
-  versions: Map<string, { at: string; revision: number | null; files: Map<string, Uint8Array> }>;
+  versions: Map<string, { at: string; revision: number | null; files: Map<string, Uint8Array>; house_files?: Record<string, { sha256: string; size: number }>; built_by?: unknown }>;
   active: { version: string; previous?: string; at: string } | null;
   draft: { text: string | null; revision: number };
+  /** an integration from before the files of a house and `built_by` (#813): it knows neither, and says so as it did */
+  older?: boolean;
+  /** the store of files by fingerprint, the draft's list (absent: never saved one), and the PUTs and GETs that came, in order */
+  files: Map<string, Uint8Array>; draftFiles?: Record<string, { sha256: string; size: number }>; fileCalls: string[];
+  /** does something else with a request for a file: an answer, or null to go on as usual */
+  onFile?: (method: string, sha256: string, body: Uint8Array) => Response | null | Promise<Response | null>;
+  limits: { file: number; total: number; count: number };
+  /** studio/editor-version.json: the Home Studio that runs inside Home Assistant */
+  editor: { version: string; commit: string; at: string } | null;
   /** when the draft was saved, as it says (default: no real time) */
   savedAt?: string;
   /** the draft's neighbours' file (home_studio/studio/context, #761); `contextless`: an integration older than it */
@@ -158,18 +167,44 @@ const hex = async (b: Uint8Array) => new Bun.CryptoHasher('sha256').update(b).di
 
 export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[]; studio?: boolean; recorder?: FakeRecorder; todo?: Record<string, FakeTodo> } = {}): FakeHa {
   const received: any[] = [];
-  const studio: FakeStudio = { versions: new Map(), active: null, draft: { text: null, revision: 0 }, context: null, viewer: '1.8.0', fail: null, refuse: null, posts: [] };
+  const studio: FakeStudio = { versions: new Map(), active: null, draft: { text: null, revision: 0 }, context: null, viewer: '1.8.0', fail: null, refuse: null, posts: [], files: new Map(), fileCalls: [], limits: { file: 62914560, total: 314572800, count: 300 }, editor: null };
   let clock = 0;
   const studioVersions = async () => {
     const versions = [];
     for (const [version, v] of studio.versions) {
       const files: Record<string, { size: number; sha256: string }> = {};
       for (const [n, b] of v.files) files[n] = { size: b.length, sha256: await hex(b) };
-      versions.push({ version, at: v.at, revision: v.revision, files });
+      versions.push({ version, at: v.at, revision: v.revision, files, ...(studio.older ? {} : { house_files: v.house_files ?? {}, built_by: v.built_by ?? null }) });
     }
     versions.sort((a, b) => b.at.localeCompare(a.at) || b.version.localeCompare(a.version));
-    return { active: studio.active?.version ?? null, previous: studio.active?.previous ?? null, versions };
+    return { active: studio.active?.version ?? null, previous: studio.active?.previous ?? null, versions, ...(studio.older ? {} : { keep: 3 }) };
   };
+  // the files of a house (#813): kept once each by their fingerprint, a list only names them
+  const LISTED = /\.(glb|gltf|bin|png|jpg|jpeg|webp|svg|ktx2|hdr|exr|pdf|json|csv)$/i;
+  /** null: fine; else the error code */
+  function listProblem(l: any): string | null {
+    const all = Object.entries(l ?? {}) as [string, any][];
+    if (!l || typeof l !== 'object' || Array.isArray(l) || all.some(([p, e]) => !LISTED.test(p) || p.length > 240 || /[\\\u0000-\u001f]|^[a-z]:/i.test(p) || p.split('/').some((x) => ['', '.', '..'].includes(x)) || !/^[0-9a-f]{64}$/.test(e?.sha256) || !Number.isInteger(e?.size))) return 'invalid';
+    if (all.length > studio.limits.count) return 'too_large';
+    if (all.some(([, e]) => e.size > studio.limits.file) || [...new Map(all.map(([, e]) => [e.sha256, e.size as number])).values()].reduce((n, x) => n + x, 0) > studio.limits.total) return 'too_large';
+    return all.every(([, e]) => studio.files.get(e.sha256)?.length === e.size) ? null : 'missing_files';
+  }
+  async function studioFile(req: Request, sha256: string): Promise<Response> {
+    if (req.headers.get('authorization') !== `Bearer ${token}`) return json({ message: '401: Unauthorized' }, 401);
+    const body = new Uint8Array(await req.arrayBuffer());
+    studio.fileCalls.push(`${req.method} ${sha256}`);
+    const other = await studio.onFile?.(req.method, sha256, body);
+    if (other) return other;
+    if (!/^[0-9a-f]{64}$/.test(sha256)) return req.method === 'GET' ? json({ message: 'not found' }, 404) : json({ message: 'not a file name' }, 400);
+    if (req.method === 'GET') {
+      const b = studio.files.get(sha256);
+      return b ? new Response(b as BodyInit, { headers: { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store' } }) : json({ message: 'not found' }, 404);
+    }
+    if (body.length > studio.limits.file) return json({ message: 'too large' }, 413);
+    if (await hex(body) !== sha256) return json({ message: 'other contents' }, 400);
+    studio.files.set(sha256, body);
+    return json({ sha256, size: body.length });
+  }
   // home_studio/house/subscribe (#663): any signed-in user hears the active version now and on every switch
   const houseSubs = new Set<{ ws: any; id: number }>();
   const houseEvent = (s: { ws: any; id: number }) => s.ws.send(JSON.stringify({ id: s.id, type: 'event', event: { version: studio.active?.version ?? null } }));
@@ -202,10 +237,19 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
     const revision = fields.revision?.trim() ? Number(fields.revision) : null;
     if (revision !== null && revision !== studio.draft.revision) return json({ message: `This build is of draft revision ${revision}, but the draft is at ${studio.draft.revision}.` }, 409);
     if (studio.fail) return json({ message: 'could not store the new version; the last version stays published' }, 500);
+    let house_files = revision !== null ? studio.draftFiles : undefined, built_by: unknown;
+    if (!studio.older) {
+      if (revision === null && fields.house_files) {
+        house_files = JSON.parse(fields.house_files);
+        const bad = listProblem(house_files);
+        if (bad) return json({ message: bad }, 400);
+      }
+      try { built_by = JSON.parse(fields.built_by ?? 'null'); } catch { /* the publish goes on without it */ }
+    }
     const at = new Date(Date.UTC(2026, 11, 24, 12, 0, clock++)).toISOString();
     const digest = (await hex(new TextEncoder().encode((await Promise.all([...files.keys()].sort().map((n) => hex(files.get(n)!)))).join('')))).slice(0, 8);
     const version = `${at.replace(/[-:]/g, '').slice(0, 15)}-${digest}`;
-    studio.versions.set(version, { at, revision, files });
+    studio.versions.set(version, { at, revision, files, ...(house_files ? { house_files } : {}), ...(built_by ? { built_by } : {}) });
     const pointer = activate(version, at);
     const all = (await studioVersions()).versions, keep = new Set([studio.active!.version, studio.active!.previous]);
     const pruned = all.filter((v, i) => i >= 3 && !keep.has(v.version)).map((v) => v.version);
@@ -240,11 +284,13 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
   const server = Bun.serve<{ authed: boolean }>({
     hostname: '127.0.0.1',
     port: 0,
+    maxRequestBodySize: 400 * 1024 * 1024,
     fetch(req, srv) {
       const path = new URL(req.url).pathname;
       if (req.method === 'POST' && path.startsWith('/api/services/')) return service(req, path + new URL(req.url).search);
       if (path === '/api/websocket' && srv.upgrade(req, { data: { authed: false } })) return undefined;
       if (o.studio && req.method === 'POST' && path === '/api/home_studio/publish') return studioPublish(req);
+      if (o.studio && !studio.older && path.startsWith('/api/home_studio/files/') && ['PUT', 'GET'].includes(req.method)) return studioFile(req, path.slice('/api/home_studio/files/'.length));
       if (o.studio && req.method === 'GET' && (path.startsWith('/home_studio_house/') || path.startsWith('/home_studio_card/'))) return studioGet(path);
       return new Response('not found', { status: 404 });
     },
@@ -311,12 +357,19 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
           case 'home_studio/studio/versions': return o.studio ? void studioVersions().then(ok) : unknown();
           case 'home_studio/studio/draft':
             if (!o.studio) return unknown();
-            if (studio.draft.text !== null) return ok({ text: studio.draft.text, revision: studio.draft.revision, saved_at: studio.savedAt ?? 'x', source: 'draft' });
+            if (studio.draft.text !== null) return ok({ text: studio.draft.text, revision: studio.draft.revision, saved_at: studio.savedAt ?? 'x', source: 'draft', ...(studio.older ? {} : { files: studio.draftFiles ?? {} }) });
             { const y = studio.active && studio.versions.get(studio.active.version)?.files.get('house.yaml');
-              return ok({ text: y ? new TextDecoder().decode(y) : null, revision: studio.draft.revision, saved_at: null, source: y ? 'published' : 'none' }); }
+              return ok({ text: y ? new TextDecoder().decode(y) : null, revision: studio.draft.revision, saved_at: null, source: y ? 'published' : 'none', ...(studio.older ? {} : { files: (y && studio.versions.get(studio.active!.version)?.house_files) || {} }) }); }
+          case 'home_studio/studio/info': return o.studio && !studio.older ? ok({ features: ['files', 'built_by'], editor: studio.editor, limits: studio.limits, keep: 3 }) : unknown();
+          case 'home_studio/studio/files/have': return o.studio && !studio.older ? ok({ missing: m.sha256.filter((x: string) => !studio.files.has(x)) }) : unknown();
           case 'home_studio/studio/save':
             if (!o.studio) return unknown();
             if (m.revision !== studio.draft.revision) return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'stale', message: 'The draft was saved elsewhere' } }));
+            if (m.files !== undefined && !studio.older) {
+              const bad = listProblem(m.files);
+              if (bad) return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: bad, message: `The files: ${bad}` } }));
+              studio.draftFiles = m.files;
+            } else if (studio.draft.text === null && studio.active) studio.draftFiles = studio.versions.get(studio.active.version)?.house_files;   // the published house was opened
             studio.draft = { text: m.text, revision: studio.draft.revision + 1 };
             return ok({ revision: studio.draft.revision, saved_at: 'x' });
           case 'home_studio/studio/context': {

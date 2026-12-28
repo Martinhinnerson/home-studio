@@ -62,7 +62,8 @@ export class PairBuilder {
     if (m.type === 'read') {
       const rf = this.readFile ?? (async (p: string) => { throw new Error(`no file ${p}`); });
       rf(m.path).then(
-        (data) => w.postMessage({ type: 'file', rid: m.rid, data } satisfies ToWorker, [data.buffer as ArrayBuffer]),
+        // a copy is handed over: a file held in the page is read again (#813)
+        (data) => { const copy = new Uint8Array(data); w.postMessage({ type: 'file', rid: m.rid, data: copy } satisfies ToWorker, [copy.buffer]); },
         (e) => w.postMessage({ type: 'file', rid: m.rid, error: (e as Error).message } satisfies ToWorker),
       );
       return;
@@ -73,6 +74,9 @@ export class PairBuilder {
     if (m.type === 'paired') p.resolve({ glb: m.glb, twin: JSON.parse(m.twin) as Twin, buildId: m.buildId, ms: m.ms, engine: 'worker', ...(m.ha ? { ha: m.ha } : {}) });
     else if (m.type === 'failed') p.reject(new Error(m.error));
   }
+
+  /** The next build reads its files anew: another house, or another file at the same path. */
+  newFiles(): void { this.worker?.postMessage({ type: 'files' } satisfies ToWorker); }
 
   /** house.glb and twin.json of this house, with the build id both carry. `ha` (the house file's text and the
    *  time) also asks for the other files a publish sends (src/export/ha-files.ts). */

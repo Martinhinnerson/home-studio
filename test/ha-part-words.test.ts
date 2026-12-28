@@ -1,6 +1,6 @@
 // #812: the mark, the rows and the buttons of the Home Assistant part, for each state. Made-up house and times.
 import { expect, test } from 'bun:test';
-import { actsOf, beforePublish, markWords, refusedWords, rows, verdict, whenWords } from '../src/app/ha-part-words.ts';
+import { actsOf, beforePublish, differsWords, filesNote, leftWords, markWords, refusedWords, rows, verdict, whenWords } from '../src/app/ha-part-words.ts';
 import type { HaPartStatus } from '../src/app/house-ha-api.ts';
 import { HA_STATES } from '../src/core/ha-status.ts';
 
@@ -47,7 +47,22 @@ test('three rows, each with its time and where it stands', () => {
 test('a time that is not known is left out, never "Invalid Date"', () => {
   expect([whenWords(null), whenWords('x'), whenWords(new Date(2025, 0, 2, 9, 0).toISOString(), NOW)]).toEqual(['', '', '2 Jan 2025 09:00']);
 });
+test('the files of the house (#813): what is not simply the same, and nothing when all is', () => {
+  const none = { supported: true, total: 3, same: 3, notThere: 0, notHere: 0, changedHere: 0, changedThere: 0, ask: 0, missing: 0, tooLarge: 0, notAllowed: 0 }, note = (o: object) => filesNote(status({ files: { counts: { ...none, ...o }, list: [] } }));
+  expect([filesNote(status()), note({})]).toEqual(['', '']);
+  expect(note({ notThere: 1, changedHere: 1, missing: 1 })).toBe('Home Assistant lacks 2 files. 1 file that the house names was not found.');
+  expect(note({ supported: false, notThere: 3 })).toMatch(/3 pictures and models[^.]*\. This Home Assistant cannot keep them before the Home Studio integration there is updated/);
+  const f = { path: 'references/plan.png', here: 1_250_000, there: 4200 };
+  expect(differsWords({ ...f, state: 'differs', side: 'there' })).toBe('references/plan.png: changed in Home Assistant (1.3 MB here, 4 kB there)');
+  expect(leftWords({ ...f, state: 'too-large' }, 'send')).toContain('At most 60 MB');
+  expect([leftWords({ ...f, state: 'same' }, 'send'), leftWords({ ...f, state: 'not-there' }, 'send')]).toEqual(['', '']);
+});
+test('who built what is published, and what runs in Home Assistant (#814): one line, and none when it is not known', () => {
+  const by = (o: object) => rows(status(o), NOW)[2]!.by, builtBy = { app: 'home-studio', version: '0.9.0', commit: 'a1b2c3d', where: 'panel' };
+  expect(by({})).toBeUndefined();
+  expect(by({ published: { state: 'same', at: at(21), builtBy }, editor: { version: '0.8.0', commit: 'f'.repeat(40) } })).toBe('Built by Home Studio 0.9.0 (a1b2c3d). Home Assistant runs 0.8.0 (fffffff).');
+});
 test('every refusal of the server is said in words of its own', () => {
   const other = refusedWords('something new');
-  for (const code of ['changed', 'file', 'history', 'publish', 'different', 'ha', 'link', 'context', 'replace', 'locked', 'empty', 'unread', 'no-base', 'draft-differs', 'build', 'blocked', 'nothing', 'token', 'readonly', 'moved', 'gone', 'denied', 'failed', 'server']) expect(refusedWords(code)).not.toBe(code === 'ha' ? '' : other);
+  for (const code of ['changed', 'file', 'history', 'publish', 'different', 'ha', 'link', 'context', 'replace', 'locked', 'empty', 'unread', 'no-base', 'draft-differs', 'build', 'blocked', 'nothing', 'token', 'readonly', 'moved', 'gone', 'denied', 'full', 'bytes', 'path', 'failed', 'server']) expect(refusedWords(code)).not.toBe(code === 'ha' ? '' : other);
 });

@@ -14,6 +14,7 @@ import { ACCENT, marker, polyline } from './overlay.ts';
 import { Tool } from './tool-base.ts';
 import { runTrace, type TraceRun } from './trace-run.ts';
 import { TraceReview } from './trace-review.ts';
+import { mayAddFiles } from './hosted.ts';
 import { heldMessage, storeImage, storePdf } from './underlay-files.ts';
 import { isPdf, paperSize } from './pdf-page.ts';
 import { pickPdfPage, type PickedPage } from './pdf-dialog.ts';
@@ -92,7 +93,7 @@ export function pickPlanFile(then: (file: File) => void): void {
   input.type = 'file';
   input.accept = 'image/png,image/jpeg,image/webp,application/pdf,.png,.jpg,.jpeg,.webp,.pdf';
   input.onchange = () => { const f = input.files?.[0]; if (f) then(f); };
-  input.click();
+  void mayAddFiles().then((yes) => { if (yes) input.click(); });
 }
 
 export class UnderlayTool extends Tool {

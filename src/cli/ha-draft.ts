@@ -7,11 +7,13 @@
 // The neighbours' file that site.context names (#761) travels too: push sends it when HA's differs or is missing
 // (the integration keeps it under its own fixed name, admins only), pull brings HA's back when it is missing here (or
 // with the house it came with), status says when HA lacks it. A path outside the house's folder is never sent.
+// The house's own files (pictures, models, a heights file; #813) travel with it: ha-files.ts.
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { diffElements } from '../core/alternatives.ts';
+import { countFiles, cleanFileList, sides, sizeWords, type FileEntry, type FileList, type FileCounts, type HouseFile } from '../core/ha-files.ts';
 import { HaError } from '../ha/client.ts';
 import { openProject, ProjectError } from '../io/project.ts';
 import { safeRelativePath } from '../io/project-deps.ts';
@@ -19,8 +21,13 @@ import { HaTarget, isHaTarget, parseTarget, type HaContextInfo, type HaDraftInfo
 import { certaintyCheck } from '../core/certainty.ts';
 import { autoSnapshot, readObject } from '../io/snapshots.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
+import { DraftError } from './draft-error.ts';
+import { bringFiles, compared, listToSend, lookAtFiles, mayNotWrite, namesFor, upload, type FilesLook } from './ha-files.ts';
+
+export { DraftError } from './draft-error.ts';
 
 export const haDraftHelp = `usage: home-studio ha draft <project|house.yaml> status|pull|push [--force] [--dry-run] [--json]
+       home-studio ha draft <project|house.yaml> pull [--replace-files]
        home-studio ha draft <project|house.yaml> merge [--take mine|theirs] [--mine <thing>] [--theirs <thing>]
                                                        [--unlock <id>:<quantity>] [--write] [--json]
 Keeps the project and Home Assistant's Home Studio draft (the house its sidebar panel edits) in step, over the Home
@@ -41,12 +48,20 @@ The neighbours' file that the house's site.context names goes with it: push send
 has another, pull writes Home Assistant's beside the house when it is missing here (or replaces it when the house is
 pulled, or with --force), status says which. Home Assistant keeps it for administrators only; a site.context path
 outside the house's folder is never sent.
+The pictures, models and heights file that the house names go with it too: push sends those Home Assistant lacks or has
+otherwise, pull adds those that are missing here. A file that is different here is listed and stays, unless you give
+--replace-files; it is then kept in History first. No file is ever deleted here. In a merge, a file that one side changed
+follows that side, and one that both changed is asked like any other thing: --mine or --theirs file:<path>. At most 60 MB
+a file, 300 MB and 300 files in all; only administrators of Home Assistant can read them. It needs a Home Studio
+integration that keeps files: with an older one the house goes alone, and status says so.
 --dry-run says what pull or push would do and changes nothing. The last sync is kept in private/ha-draft.json (a
 loose house: <house>.ha-draft.json): the HA address and revision, never the token; the house text of that sync is kept
 beside it (ha-draft.base.txt). pack leaves both out.
 Exit 0 done or nothing to do, 1 cannot read or reach, 2 refused (a conflict, a stale revision, bad input).`;
 
-export interface DraftSync { url: string; revision: number; hash: string; at: string }
+export interface DraftSync { url: string; revision: number; hash: string; at: string;
+  /** the house's files that were the same on both sides then (#813); absent: none, or a sync from before them */
+  files?: FileList }
 export type DraftState = 'in-sync' | 'local-changed' | 'ha-changed' | 'conflict' | 'never-synced';
 export interface DraftDiff {
   from: { floors: number; rooms: number; items: number }; to: { floors: number; rooms: number; items: number };
@@ -75,6 +90,8 @@ export interface DraftStatus {
   otherInstance?: string;
   /** when the house names a neighbours' file (site.context) */
   context?: ContextStatus;
+  /** when the house names files of its own (#813): how many are where, and each of them */
+  fileCounts?: FileCounts; files?: HouseFile[];
 }
 export interface DraftResult extends DraftStatus {
   action: 'pull' | 'push'; done: 'written' | 'saved' | 'recorded' | 'nothing' | 'dry-run' | 'refused';
@@ -83,17 +100,10 @@ export interface DraftResult extends DraftStatus {
   stale?: true;
   /** what happened to the neighbours' file: sent to HA, restored from HA, or what a dry run would do */
   contextDone?: 'sent' | 'restored' | 'would-send' | 'would-restore';
+  /** the house's files that were sent, added here or replaced here, or, in a dry run, would be */
+  filesDone?: FilesDone;
 }
-
-/** `code`, for the editor, which says it in its own words: `changed` since it was shown, or `version`, none could be kept
- *  first. `cause`: what Home Assistant's side threw. */
-export class DraftError extends Error {
-  readonly code?: 'changed' | 'version';
-  constructor(message: string, readonly status: 1 | 2, more: { code?: 'changed' | 'version'; cause?: unknown } = {}) {
-    super(message, more.cause === undefined ? undefined : { cause: more.cause });
-    if (more.code) this.code = more.code;
-  }
-}
+export interface FilesDone { sent: string[]; fetched: string[]; replaced: string[] }
 
 export const sha = (t: string | Uint8Array) => createHash('sha256').update(t).digest('hex');
 
@@ -121,7 +131,8 @@ export async function readSync(file: string): Promise<DraftSync | null> {
     throw new DraftError(`cannot read ${file}: ${(e as Error).message}`, 1);
   }
   if (typeof v?.url !== 'string' || !Number.isInteger(v?.revision) || typeof v?.hash !== 'string') throw new DraftError(`${file} is not a Home Studio draft sync file; remove it to start over`, 2);
-  return { url: v.url, revision: v.revision, hash: v.hash, at: String(v.at ?? '') };
+  const files = cleanFileList(v.files);
+  return { url: v.url, revision: v.revision, hash: v.hash, at: String(v.at ?? ''), ...(Object.keys(files).length ? { files } : {}) };
 }
 
 async function writePrivate(file: string, text: string) {
@@ -130,12 +141,12 @@ async function writePrivate(file: string, text: string) {
   try { await writeFile(tmp, text, { mode: 0o600 }); await rename(tmp, file); } catch (e) { await rm(tmp, { force: true }); throw e; }
 }
 
-/** Remembers `text` as what both sides hold: the text first, then the sync (only these four fields: the token is not among
+/** Remembers `text` as what both sides hold: the text first, then the sync (only these fields: the token is not among
  *  them). Stopped between the two, the text's hash is not the sync's and it is not used. Says when the text was not kept. */
 export async function writeSync(files: { syncFile: string; baseFile: string }, s: Omit<DraftSync, 'hash'>, text: string): Promise<string[]> {
   let warn: string[] = [];
   try { await writePrivate(files.baseFile, text); } catch (e) { warn = [`the text of this sync could not be kept (${(e as Error).message}): if both sides change, they cannot be combined`]; }
-  await writePrivate(files.syncFile, JSON.stringify({ url: s.url, revision: s.revision, hash: sha(text), at: s.at }, null, 2) + '\n');
+  await writePrivate(files.syncFile, JSON.stringify({ url: s.url, revision: s.revision, hash: sha(text), at: s.at, ...(Object.keys(s.files ?? {}).length ? { files: s.files } : {}) }, null, 2) + '\n');
   return warn;
 }
 
@@ -158,7 +169,7 @@ function isHouseText(text: string): boolean {
   try { const v = parse(text); return !!v && typeof v === 'object' && !Array.isArray(v); } catch { return false; }
 }
 
-export interface Ctx { status: DraftStatus; local: Buffer; draft: HaDraftInfo; target: HaTarget; haContext: HaContextInfo | 'unsupported' | null; /** the text of the last sync, when it is kept */ base: string | null }
+export interface Ctx { status: DraftStatus; local: Buffer; draft: HaDraftInfo; target: HaTarget; haContext: HaContextInfo | 'unsupported' | null; /** the text of the last sync, when it is kept */ base: string | null; files: FilesLook }
 
 /** site.context of a house text, when it names one. */
 export function contextPathOf(text: string | null): string | null {
@@ -215,10 +226,14 @@ export async function look(houseOrProject: string, target?: HaTarget, expect?: E
   // by its text: a draft saved again as it was has another revision and is no change
   const haChanged = !saved || draft.text === null || sha(draft.text) !== saved.hash;
   const base = saved && await readBase(paths, saved);
-  const state: DraftState = !saved ? 'never-synced' : localChanged && haChanged ? 'conflict' : localChanged ? 'local-changed' : haChanged ? 'ha-changed' : 'in-sync';
+  const files = await lookAtFiles(paths.house, text, draft, saved?.files, t).catch((e) => { throw e instanceof DraftError ? e : new DraftError(`cannot ask Home Assistant about the files of the house: ${(e as Error).message}`, 1, { cause: e }); });
+  const changed = { same, here: localChanged, there: haChanged }, listed = compared(files, namesFor(files, changed)), fileCounts = countFiles(listed, files.supported);
+  // the text and its files together: the same text with another picture is not in sync
+  const by = sides(changed, fileCounts), side = by.here || by.there || !same ? by : { here: localChanged, there: haChanged };
+  const state: DraftState = !saved ? 'never-synced' : side.here && side.there ? 'conflict' : side.here ? 'local-changed' : side.there ? 'ha-changed' : 'in-sync';
   return {
-    local, draft, target: t, haContext, base,
-    status: { ...paths, localHash: sha(text), url: t.url, state, source: draft.source, haRevision: draft.revision, lastSync: saved, localChanged, haChanged, same, canCombine: base !== null, ...(otherInstance ? { otherInstance } : {}), ...(context ? { context } : {}) },
+    local, draft, target: t, haContext, base, files,
+    status: { ...paths, localHash: sha(text), url: t.url, state, source: draft.source, haRevision: draft.revision, lastSync: saved, localChanged, haChanged, same, canCombine: base !== null, ...(otherInstance ? { otherInstance } : {}), ...(context ? { context } : {}), ...(listed.length ? { fileCounts, files: listed } : {}) },
   };
 }
 
@@ -228,7 +243,8 @@ export async function draftStatus(houseOrProject: string, o: { target?: HaTarget
 
 /** What a person was shown (a status or a dry run) and said yes to: anything else is refused, with nothing changed. */
 export interface Expected { localHash: string; haRevision: number }
-type SyncOpts = { target?: HaTarget; force?: boolean; dryRun?: boolean; now?: Date; expect?: Expected; /** a pull that cannot keep a version first writes nothing */ needVersion?: boolean };
+type SyncOpts = { target?: HaTarget; force?: boolean; dryRun?: boolean; now?: Date; expect?: Expected; /** a pull that cannot keep a version first writes nothing */ needVersion?: boolean;
+  /** pull: the files that are different here and that Home Assistant's replace: all, or these */ replaceFiles?: true | readonly string[] };
 
 export async function draftPull(houseOrProject: string, o: SyncOpts = {}): Promise<DraftResult> {
   const c = await look(houseOrProject, o.target, o.expect);
@@ -242,6 +258,26 @@ export async function draftPush(houseOrProject: string, o: SyncOpts = {}): Promi
   const r = await pushHouse(c, o);
   await pushContext(c, r, o);
   return r;
+}
+
+export const OLD_FILES = 'Home Assistant needs a newer Home Studio integration to keep the pictures and models of a house: they stay on this computer, and the house goes without them';
+/** What both sides hold after a sync: `now` for the files that are the same, and what was known for the others, so that it
+ *  still shows who changed them. */
+export function filesAfter(c: Ctx, now: FileList): FileList {
+  const out: FileList = {};
+  for (const p of c.files.all) { const e = now[p] ?? c.files.base?.[p]; if (e) out[p] = e; }
+  return out;
+}
+const sameList = (a: FileList = {}, b: FileList = {}) => { const k = Object.keys(a); return k.length === Object.keys(b).length && k.every((p) => a[p]!.sha256 === b[p]?.sha256); };
+/** What is not as it should be about the files of the house that is sent or taken, in words. */
+export function fileWarnings(files: readonly HouseFile[], supported: boolean): string[] {
+  const out: string[] = [], names = (s: HouseFile['state']) => files.filter((f) => f.state === s).map((f) => f.path).join(', ');
+  if (!files.length) return out;
+  if (!supported) out.push(`${OLD_FILES}: ${files.map((f) => f.path).join(', ')}`);
+  if (names('missing')) out.push(`the house names files that neither this folder nor Home Assistant has: ${names('missing')}`);
+  if (names('not-allowed')) out.push(`not sent, because they are private, a link out of the house's folder or cannot be read: ${names('not-allowed')}`);
+  if (supported && names('too-large')) out.push(`too large (at most 60 MB a file, 300 MB and 300 files in all), so they stay where they are: ${names('too-large')}`);
+  return out;
 }
 
 const OLD_INTEGRATION = 'this Home Assistant\'s Home Studio integration is older than the neighbours file: the panel and the dashboards show no neighbouring buildings until it is updated';
@@ -306,60 +342,93 @@ async function pullHouse(c: Ctx, o: SyncOpts): Promise<DraftResult> {
   const at = (o.now ?? new Date()).toISOString(), text = local.toString('utf8');
   const r: DraftResult = { ...status, action: 'pull', done: 'nothing', warnings: [] };
   if (draft.text === null) return { ...r, done: 'refused', refused: 'Home Assistant has no draft and no published house to take' };
-  const record = async () => { r.warnings.push(...await writeSync(status, { url: status.url, revision: draft.revision, at }, draft.text!)); };
-  if (status.same) {
-    if (status.state === 'in-sync' && status.canCombine) return r;
-    if (!o.dryRun) await record();
-    if (status.state === 'in-sync') return r;
-    return { ...r, done: o.dryRun ? 'dry-run' : 'recorded' };
+  if (!status.same) {
+    r.diff = draftDiff(text, draft.text);
+    if (status.localChanged && !o.force) {
+      const why = !status.lastSync ? 'this project was never synced with this Home Assistant and its house differs from HA\'s'
+        : 'the local house changed since the last sync';
+      return { ...r, done: 'refused', refused: `${why}${status.state === 'conflict' && status.haChanged && status.canCombine ? ', and so did HA\'s draft; merge combines both' : ''}; pull --force replaces it with HA's ${draft.source === 'draft' ? 'draft' : 'published house'} (a snapshot is made first), or push it instead` };
+    }
+    if (!isHouseText(draft.text)) return { ...r, done: 'refused', refused: 'Home Assistant\'s draft is not a house (not a YAML mapping); nothing was written' };
+    r.warnings.push(...confirmedChanged(text, draft.text));
   }
-  r.diff = draftDiff(text, draft.text);
-  if (status.localChanged && !o.force) {
-    const why = status.state === 'never-synced' ? 'this project was never synced with this Home Assistant and its house differs from HA\'s'
-      : 'the local house changed since the last sync';
-    return { ...r, done: 'refused', refused: `${why}${status.state === 'conflict' && status.canCombine ? ', and so did HA\'s draft; merge combines both' : ''}; pull --force replaces it with HA's ${draft.source === 'draft' ? 'draft' : 'published house'} (a snapshot is made first), or push it instead` };
+  // the files of the house that will stand here
+  const files = compared(c.files, c.files.theirs), done: FilesDone = { sent: [], fetched: [], replaced: [] };
+  if (files.length) { r.files = files; r.fileCounts = countFiles(files, c.files.supported); }
+  r.warnings.push(...fileWarnings(files, c.files.supported));
+  if (c.files.supported) for (const f of files) {
+    const wanted = f.state === 'differs' && (o.replaceFiles === true || o.replaceFiles?.includes(f.path));
+    if (f.state !== 'not-here' && f.state !== 'differs') continue;
+    if (f.state === 'differs' && !wanted) { if (f.side !== 'here') r.warnings.push(`${f.path} is another file in Home Assistant; yours is kept (pull --replace-files takes theirs, and keeps yours in History)`); continue; }
+    const why = mayNotWrite(r.house, f.path);
+    if (why) r.warnings.push(`${f.path} is not fetched: ${why}`); else (wanted ? done.replaced : done.fetched).push(f.path);
   }
-  if (!isHouseText(draft.text)) return { ...r, done: 'refused', refused: 'Home Assistant\'s draft is not a house (not a YAML mapping); nothing was written' };
-  r.warnings.push(...confirmedChanged(text, draft.text));
-  if (o.dryRun) return { ...r, done: 'dry-run' };
-  const snap = autoSnapshot(status.house, 'before-ha-pull', { minutes: 0 });
-  if (o.needVersion && !snap.entry) throw new DraftError(`no version could be kept first (${snap.error ?? snap.skipped}); nothing was written`, 1, { code: 'version' });
-  if (snap.error) r.warnings.push(`snapshot before pull failed: ${snap.error}`);
-  try { await commitHouse(status.house, local, draft.text); } catch (e) {
+  const moved = done.fetched.length + done.replaced.length > 0;
+  if (moved) r.filesDone = done;
+  const inSync = !status.localChanged && !status.haChanged, now: FileList = {};
+  for (const f of files) if (f.state === 'same' || done.fetched.includes(f.path) || done.replaced.includes(f.path)) now[f.path] = c.files.there[f.path]!;
+  const after = c.files.supported ? filesAfter(c, now) : c.files.base ?? {};
+  if (o.dryRun) return { ...r, done: !status.same || moved || !inSync ? 'dry-run' : 'nothing' };
+  let snapshot: string | undefined;
+  const keep = (old: Map<string, Uint8Array>) => {
+    if (status.same && !old.size) return;                       // files that are only added take nothing away
+    const snap = autoSnapshot(status.house, 'before-ha-pull', { minutes: 0, files: old });
+    if ((o.needVersion || old.size) && !snap.entry) throw new DraftError(`no version could be kept first (${snap.error ?? snap.skipped}); nothing was written`, 1, { code: 'version' });
+    if (snap.error) r.warnings.push(`snapshot before pull failed: ${snap.error}`);
+    snapshot = snap.entry?.id;
+  };
+  await bringFiles(r.house, c.target, c.files, [...done.fetched, ...done.replaced], done.replaced, keep, async () => { if (!status.same) await writeHouse(status.house, local, draft.text!); });
+  if (!inSync || !status.canCombine || !sameList(after, c.files.base)) r.warnings.push(...await writeSync(status, { url: status.url, revision: draft.revision, at, files: after }, draft.text));
+  if (!status.same) return { ...r, done: 'written', revision: draft.revision, ...(snapshot ? { snapshot } : {}) };
+  return { ...r, done: inSync && !moved ? 'nothing' : 'recorded', ...(snapshot ? { snapshot } : {}) };
+}
+/** The house file, written over the text that was read and nothing else. */
+export async function writeHouse(house: string, was: Buffer, text: string): Promise<void> {
+  try { await commitHouse(house, was, text); } catch (e) {
     if (e instanceof CommitConflict) throw new DraftError(`not written: ${e.message}`, 2, { code: 'changed' });
-    throw new DraftError(`cannot write ${status.house}: ${(e as Error).message}`, 1);
+    throw new DraftError(`cannot write ${house}: ${(e as Error).message}`, 1);
   }
-  await record();
-  return { ...r, done: 'written', revision: draft.revision, ...(snap.entry ? { snapshot: snap.entry.id } : {}) };
 }
 
 async function pushHouse(c: Ctx, o: SyncOpts): Promise<DraftResult> {
   const { status, local, draft, target } = c;
   const at = (o.now ?? new Date()).toISOString(), text = local.toString('utf8');
   const r: DraftResult = { ...status, action: 'push', done: 'nothing', warnings: [] };
-  if (status.same) {
-    if (status.state === 'in-sync' && status.canCombine) return r;
-    if (!o.dryRun) r.warnings.push(...await writeSync(status, { url: status.url, revision: draft.revision, at }, text));
-    if (status.state === 'in-sync') return r;
-    return { ...r, done: o.dryRun ? 'dry-run' : 'recorded' };
+  const files = compared(c.files, c.files.mine), { list, sent } = c.files.supported ? listToSend(c.files, files) : { list: undefined, sent: [] as string[] };
+  if (files.length) { r.files = files; r.fileCounts = countFiles(files, c.files.supported); }
+  if (!status.same) {
+    if (!isHouseText(text)) return { ...r, done: 'refused', refused: 'the local house is not a YAML mapping; nothing was sent' };
+    r.diff = draftDiff(draft.text, text);
   }
-  if (!isHouseText(text)) return { ...r, done: 'refused', refused: 'the local house is not a YAML mapping; nothing was sent' };
-  r.diff = draftDiff(draft.text, text);
   // never synced: only HA's own saved draft can be lost; a published house or nothing is not a draft to keep
-  const haAtRisk = draft.text !== null && (status.state === 'never-synced' ? draft.source === 'draft' : status.haChanged);
-  if (haAtRisk && !o.force) {
-    const why = status.state === 'never-synced' ? 'this project was never synced with this Home Assistant and HA has a saved draft that differs'
+  const never = !status.lastSync, keeps = never ? draft.source === 'draft' : true;
+  if (!o.force && !status.same && draft.text !== null && keeps && (never || status.haChanged)) {
+    const why = never ? 'this project was never synced with this Home Assistant and HA has a saved draft that differs'
       : `HA's draft changed since the last sync (revision ${status.lastSync!.revision} -> ${draft.revision})`;
-    return { ...r, done: 'refused', refused: `${why}; ${status.state === 'conflict' && status.canCombine ? 'merge combines both' : 'pull it first'}, or push --force to save over it` };
+    return { ...r, done: 'refused', refused: `${why}; ${status.localChanged && status.haChanged && !never && status.canCombine ? 'merge combines both' : 'pull it first'}, or push --force to save over it` };
   }
-  if (o.dryRun) return { ...r, done: 'dry-run' };
+  const lost = c.files.supported && keeps ? files.filter((f) => f.state === 'differs' && f.side !== 'here').map((f) => f.path) : [];
+  if (!o.force && lost.length) return { ...r, done: 'refused', refused: `Home Assistant has another ${lost.join(', ')}, not changed here since the last sync or not known to be; merge chooses for each, pull --replace-files takes them, or push --force to send yours` };
+  r.warnings.push(...fileWarnings(files, c.files.supported));
+  if (sent.length) r.filesDone = { sent, fetched: [], replaced: [] };
+  const inSync = !status.localChanged && !status.haChanged;
+  if (o.dryRun) return { ...r, done: !status.same || sent.length || !inSync ? 'dry-run' : 'nothing' };
+  const now: FileList = {};
+  for (const f of files) if (f.state === 'same' || sent.includes(f.path)) now[f.path] = c.files.here[f.path] as FileEntry;
+  const after = list ? filesAfter(c, now) : c.files.base ?? {};
+  const record = async (revision: number) => { r.warnings.push(...await writeSync(status, { url: status.url, revision, at, files: after }, text)); };
+  if (status.same && !sent.length) {
+    if (!inSync || !status.canCombine || !sameList(after, c.files.base)) await record(draft.revision);
+    return { ...r, done: inSync ? 'nothing' : 'recorded' };
+  }
+  if (list) await upload(r.house, target, list, sent);
   // over the draft that was read and compared just now: one saved since then is refused by Home Assistant
   let saved;
-  try { saved = await target.saveDraft(text, draft.revision); } catch (e) {
-    if (e instanceof HaError && e.haCode === 'stale') return { ...r, done: 'refused', stale: true, refused: `HA's draft was saved elsewhere meanwhile (${e.message}); run status again` };
+  try { saved = await target.saveDraft(text, draft.revision, list); } catch (e) {
+    if (e instanceof HaError && e.haCode === 'stale') return { ...r, filesDone: undefined, done: 'refused', stale: true, refused: `HA's draft was saved elsewhere meanwhile (${e.message}); run status again` };
     throw new DraftError(`cannot save Home Assistant's draft at ${target.url}: ${(e as Error).message}`, 1, { cause: e });
   }
-  r.warnings.push(...await writeSync(status, { url: status.url, revision: saved.revision, at }, text));
+  await record(saved.revision);
   return { ...r, done: 'saved', revision: saved.revision };
 }
 
@@ -392,9 +461,29 @@ export function statusText(s: DraftStatus): string {
   if (s.state === 'conflict' && s.same) L[0] = `${s.house} <-> ${s.url}: both changed since the last sync, to the same house (push or pull records it)`;
   else if (s.state === 'conflict') L[0] += s.canCombine ? ' (merge combines them)' : ' (the text of the last sync is not kept: pull --force or push --force, one side is replaced)';
   if (s.otherInstance) L.push(`  the last sync was with another Home Assistant (${s.otherInstance})`);
+  if (s.state === 'conflict' && s.same && s.fileCounts && unsettled(s)) L[0] = `${s.house} <-> ${s.url}: the texts are the same, but not the files (merge combines them)`;
   L.push(`  HA holds ${SOURCE_TEXT[s.source]}, revision ${s.haRevision}${s.lastSync ? `; last sync revision ${s.lastSync.revision} at ${s.lastSync.at}` : ''}`);
   if (s.context) L.push(`  neighbours file ${s.context.path}: ${contextText(s.context)}`);
+  if (s.files && s.fileCounts) L.push(...filesText(s.files, s.fileCounts));
   return L.join('\n');
+}
+const unsettled = (s: DraftStatus) => { const c = s.fileCounts; return !!c?.supported && c.notThere + c.notHere + c.changedHere + c.changedThere + c.ask > 0; };
+
+const FILE_TEXT: Record<HouseFile['state'], string> = {
+  same: 'the same', 'not-there': 'Home Assistant lacks it (push sends it)', 'not-here': 'missing here (pull fetches it)', differs: 'different',
+  missing: 'missing here and in Home Assistant', 'too-large': 'too large to send', 'not-allowed': 'private, a link out of the folder or not readable; never sent',
+};
+const SIDE_TEXT = { here: 'changed here (push sends it)', there: 'changed in Home Assistant (pull --replace-files takes it)', both: 'different, changed on both sides (merge asks)' };
+/** One line for the files that are the same, and one for each that is not. */
+export function filesText(files: readonly HouseFile[], c: FileCounts): string[] {
+  if (!c.supported) return [`  files: ${c.total} beside the house. ${OLD_FILES}`];
+  const L = [`  files: ${c.total === c.same ? `${c.total}, the same in Home Assistant` : `${c.same} of ${c.total} the same in Home Assistant`}`];
+  for (const f of files) if (f.state !== 'same') L.push(`    ${f.path}${f.here ?? f.there ? ` (${sizeWords((f.here ?? f.there)!)})` : ''}: ${f.state === 'differs' && f.side ? SIDE_TEXT[f.side] : f.state === 'differs' ? 'different; not known who changed it (merge asks)' : FILE_TEXT[f.state]}`);
+  return L;
+}
+export function filesDoneText(d: FilesDone | undefined, files: readonly HouseFile[] | undefined, would: boolean): string[] {
+  const at = new Map(files?.map((f) => [f.path, f])), line = (paths: string[], what: string, side: 'here' | 'there') => (paths.length ? [`  ${would ? 'would be ' : ''}${what}: ${paths.map((p) => `${p} (${sizeWords(at.get(p)?.[side] ?? 0)})`).join(', ')}`] : []);
+  return d ? [...line(d.sent, 'sent to Home Assistant', 'here'), ...line(d.fetched, 'fetched from Home Assistant', 'there'), ...line(d.replaced, `replaced by Home Assistant's${would ? '' : ', yours is in History'}`, 'there')] : [];
 }
 
 export function resultText(r: DraftResult): string {
@@ -403,11 +492,12 @@ export function resultText(r: DraftResult): string {
   if (r.done === 'refused') L.push(`${what} refused: ${r.refused}`);
   else if (r.done === 'nothing') L.push(`${what}: nothing to do, in sync (revision ${r.haRevision})`);
   else if (r.done === 'recorded') L.push(`${what}: the texts are the same; recorded as in sync at revision ${r.haRevision}`);
-  else if (r.done === 'dry-run') L.push(`${what} --dry-run: would ${r.same ? 'record the sync (the texts are the same)' : r.action === 'pull' ? `write HA's revision ${r.haRevision} into ${r.house}` : `save ${r.house} as HA's draft over revision ${r.haRevision}`}; nothing changed`);
+  else if (r.done === 'dry-run') L.push(`${what} --dry-run: would ${r.same ? r.filesDone ? 'bring the files in step (the texts are the same)' : 'record the sync (the texts are the same)' : r.action === 'pull' ? `write HA's revision ${r.haRevision} into ${r.house}` : `save ${r.house} as HA's draft over revision ${r.haRevision}`}; nothing changed`);
   else if (r.done === 'written') L.push(`pulled HA's draft revision ${r.revision} into ${r.house}${r.snapshot ? ` (snapshot ${r.snapshot} before)` : ''}`);
   else L.push(`pushed ${r.house} as HA's draft, now revision ${r.revision}`);
   if (r.diff && r.done !== 'nothing') L.push(...diffText(r.diff));
   if (r.contextDone) L.push(`  neighbours file ${r.context!.path}: ${{ sent: 'sent to Home Assistant', restored: 'written from Home Assistant', 'would-send': 'would be sent to Home Assistant', 'would-restore': 'would be written from Home Assistant' }[r.contextDone]}`);
+  L.push(...filesDoneText(r.filesDone, r.files, r.done === 'dry-run'));
   if (r.action === 'push' && r.done !== 'refused' && (r.done !== 'nothing' || r.contextDone === 'sent')) L.push('  not published: the dashboard keeps the published house until you publish');
   for (const w of r.warnings) L.push(`warning: ${w}`);
   return L.join('\n');
@@ -418,7 +508,7 @@ export async function runHaDraft(argv: string[], o: { target?: HaTarget; log?: (
   if (argv.includes('--help') || argv.includes('-h')) { log(haDraftHelp); return 0; }
   if (argv.filter((a) => !a.startsWith('--'))[1] === 'merge') return (await import('./ha-merge.ts')).runHaMerge(argv, o);
   const flags = new Set(argv.filter((a) => a.startsWith('--'))), pos = argv.filter((a) => !a.startsWith('--'));
-  const bad = [...flags].find((f) => !['--force', '--dry-run', '--json'].includes(f));
+  const bad = [...flags].find((f) => !['--force', '--dry-run', '--json', ...(pos[1] === 'pull' ? ['--replace-files'] : [])].includes(f));
   if (bad || pos.length !== 2 || !['status', 'pull', 'push'].includes(pos[1])) { err(bad ? `ha draft: unknown option ${bad}\n${haDraftHelp}` : haDraftHelp); return 2; }
   const [house, cmd] = pos, json = flags.has('--json');
   if (cmd === 'status' && (flags.has('--force') || flags.has('--dry-run'))) { err('ha draft status takes only --json'); return 2; }
@@ -426,9 +516,9 @@ export async function runHaDraft(argv: string[], o: { target?: HaTarget; log?: (
     if (cmd === 'status') {
       const s = await draftStatus(house, o);
       log(json ? JSON.stringify(s, null, 2) : statusText(s));
-      return s.state === 'conflict' && !s.same ? 2 : 0;
+      return s.state === 'conflict' && (!s.same || unsettled(s)) ? 2 : 0;
     }
-    const r = await (cmd === 'pull' ? draftPull : draftPush)(house, { ...o, force: flags.has('--force'), dryRun: flags.has('--dry-run') });
+    const r = await (cmd === 'pull' ? draftPull : draftPush)(house, { ...o, force: flags.has('--force'), dryRun: flags.has('--dry-run'), ...(flags.has('--replace-files') ? { replaceFiles: true as const } : {}) });
     if (json) log(JSON.stringify(r, null, 2));
     else (r.done === 'refused' ? err : log)(resultText(r));
     return r.done === 'refused' ? 2 : 0;

@@ -53,6 +53,7 @@ export interface CreateOptions {
   name?: string; reason?: SnapshotReason; now?: Date;
   text?: string;                          // the house text to keep instead of the file's (the editor's open house, #424)
   allow?: (file: string) => boolean;      // which alternatives and referenced files may be read (the dev server)
+  files?: ReadonlyMap<string, Uint8Array>;   // more files to keep, by path: they go before what the folder holds (#813)
 }
 /** Snapshot the house, its alternatives and the files it references. Never touches the house. */
 export function createSnapshot(housePath: string, o: CreateOptions = {}): SnapshotEntry {
@@ -66,6 +67,7 @@ export function createSnapshot(housePath: string, o: CreateOptions = {}): Snapsh
   let raw: unknown = null;
   try { raw = HouseDocument.parse(text).raw(); } catch { /* an unparsable house is still worth keeping; just no assets */ }
   for (const p of dependencyPaths(raw)) { const f = join(base, p); if (isFile(f) && may(f)) manifest.assets[p] = store(house, readFileSync(f)); }
+  for (const [p, b] of o.files ?? []) manifest.assets[p] = store(house, b);
   const index = loadIndex(house), now = o.now ?? new Date(), reason = o.reason ?? 'manual';
   const entry = newEntry(index, { name: o.name, reason, now, revision: revisionOf(bytes), manifest });
   put(manifestPath(house, entry.id), manifestJson(manifest));   // manifest first: an index entry always has one
@@ -79,13 +81,13 @@ export function createSnapshot(housePath: string, o: CreateOptions = {}): Snapsh
  * per reason per `minutes` (default 10). Never throws: a snapshot that cannot be made must not block the work; the
  * problem is returned for the caller to warn about.
  */
-export function autoSnapshot(housePath: string, reason: SnapshotReason, o: { minutes?: number; now?: Date } = {}): { entry?: SnapshotEntry; skipped?: 'recent' | 'no-house'; error?: string } {
+export function autoSnapshot(housePath: string, reason: SnapshotReason, o: { minutes?: number; now?: Date; files?: CreateOptions['files'] } = {}): { entry?: SnapshotEntry; skipped?: 'recent' | 'no-house'; error?: string } {
   try {
     const house = openProject(housePath).housePath;
     if (!isFile(house)) return { skipped: 'no-house' };
     const now = o.now ?? new Date();
     if (throttled(loadIndex(house), reason, now, o.minutes ?? 10)) return { skipped: 'recent' };
-    return { entry: createSnapshot(house, { reason, now }) };
+    return { entry: createSnapshot(house, { reason, now, ...(o.files ? { files: o.files } : {}) }) };
   } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
 }
 

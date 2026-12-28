@@ -9,6 +9,7 @@ import { autosave, canPickDir, folderReader, openRecentFolder, type Autosave, ty
 import { baseHash } from './draft-match.ts';
 import { findHome } from './home-find.ts';
 import { draftDiff, houseName, isModelFile, missingFiles } from './home-logic.ts';
+import { inHomeAssistant } from './hosted.ts';
 import { t, tn } from './i18n.ts';
 import { servedName } from './server-house.ts';
 import { sourceLabel } from './lesson-steps.ts';
@@ -153,8 +154,9 @@ export function mountMissing(ed: Editor, host: HTMLElement, open: (r: Opened) =>
       const dir = await w.showDirectoryPicker({ mode: 'readwrite' });
       if (ed.session !== session) return;
       // the house's own folder: open it as one, so that it is remembered with its files
-      if (!ed.dirty && source.handle && (await dir.resolve(source.handle))?.length === 1) return open(await openRecentFolder(dir, source.handle.name));
-      source.readFile = await folderReader(dir);      // elsewhere, or with edits: only read the files from there
+      if (!inHomeAssistant() && !ed.dirty && source.handle && (await dir.resolve(source.handle))?.length === 1) return open(await openRecentFolder(dir, source.handle.name));
+      const here = await folderReader(dir), old = source.readFile;      // elsewhere, or with edits: only read the files from there
+      source.readFile = inHomeAssistant() ? async (p) => { try { return await here(p); } catch { return old(p); } } : here;      // (some are in Home Assistant)
       ed.skipModels = new Set();
       ed.builder.reset();
       ed.builder.newFiles();
@@ -170,7 +172,7 @@ export function mountMissing(ed: Editor, host: HTMLElement, open: (r: Opened) =>
     const source = ed.source, session = ed.session;
     hide();
     if (!source || !ed.doc || (source.example && !source.handle)) return;
-    const missing = await missingFiles(ed.doc.toString(), source.readFile);
+    const missing = await missingFiles(ed.doc.toString(), source.probe ?? source.readFile);
     if (ed.session !== session || !missing.length) return;
     const models = missing.filter(isModelFile);
     const acts: HTMLElement[] = [];

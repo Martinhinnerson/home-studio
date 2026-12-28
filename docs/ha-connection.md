@@ -47,8 +47,15 @@ Worth knowing:
 - A confirmed measurement (✓) is changed by Fetch or Combine only when you tick it.
 - When both changed and you send or fetch anyway, the other side's changes are replaced. The dialog lists them and keeps that text in
   History on this computer first.
-- Pictures and models beside the house, designs, history and private records stay on this computer. Only the neighbouring buildings'
-  file goes along with the draft.
+- The pictures, models and heights file that the house names go along with the draft and are kept with what is published, and so does
+  the neighbouring buildings' file. Every list names them with their size first. Designs, history and private records stay on this computer.
+  - A file that is missing here is added by Fetch. One that is different here stays, unless you tick it; the old one is then in History.
+    No file is deleted on this computer. In Combine, a file that one side changed follows that side, and one that both changed is asked.
+  - At most 60 MB a file, and 300 MB and 300 files in all. A file that is too large, missing, private or a link out of the folder is
+    named and stays where it is; the rest goes.
+  - Only administrators of Home Assistant can read them there. It needs a Home Studio integration that keeps files. With an older one the house goes alone,
+    as before, and the dialog says so.
+- The row **Published** says which Home Studio built it, and which one runs inside Home Assistant, when Home Assistant knows.
 - The list for Publish needs the text of the house that was published. It is known when it was published from this computer;
   otherwise the dialog says that it cannot be listed.
 - The mark asks Home Assistant when the house is opened, after Save, and when you come back to the window, at most once a
@@ -167,7 +174,7 @@ Next, send it: home-studio ha draft "house.yaml" push
 `never-sent`, `other-instance`, `not-reachable`; the names are stable. `next` is `push`, `pull`, `merge`, `publish` or null
 when a person has to choose. `unreachable.why` is `not-set-up`, `connect`, `timeout`, `token-refused`, `no-integration` or
 `error`. Exit 0 answered, 1 not reachable or cannot read, 2 bad input. The rules are in `src/core/ha-status.ts` (pure: facts
-in, answer out), and the editor's dialog gives the same answer. Tests: `test/ha-status.test.ts`.
+in, answer out; the files of the house count too, in `files`), and the editor's dialog gives the same answer. Tests: `test/ha-status.test.ts`.
 
 ## Keeping a desktop project and Home Assistant's draft in step
 
@@ -179,10 +186,24 @@ snapshot first, then the same locked write as every other command) and lists wha
 local house changed since the last sync. `push` is refused when the text of HA's draft is not the one last synced, and saves
 over the revision it just compared, so a draft saved in between is refused too (Home Assistant answers `stale`). `--force` takes or sends one side anyway; `--dry-run`
 changes nothing. **Push never publishes**: the dashboard keeps its build until `publish --target ha`. The last sync is
-kept in `private/ha-draft.json` (a loose house: `<house>.ha-draft.json`): `{url, revision, hash, at}`, the sha256 of the
+kept in `private/ha-draft.json` (a loose house: `<house>.ha-draft.json`): `{url, revision, hash, at, files?}`, the sha256 of the
 text at that moment and never the token. The text itself is kept beside it (`private/ha-draft.base.txt`, or
 `<house>.ha-draft.base.txt`, #811) so both sides can be combined later. Neither file is published, exported or packed, not
 even with `pack --private`. Tests: `test/ha-draft.test.ts`.
+
+**The files of the house** (#813). The pictures, models and heights file that the house names (`dependencyPaths`, inside its folder also
+after following links) travel with it. `status` counts and names them: the same, missing there, missing here, different and who
+changed it, missing in both, too large, or that Home Assistant needs a newer Home Studio integration. A house with the same text
+and other files is not in sync. `push` sends what Home Assistant lacks and then saves the draft with the list of them; a run
+that was cut off goes on where it stopped. `pull` adds those that are missing here and only names those that are different:
+`pull --replace-files` takes Home Assistant's, with yours in History first. In `merge` a file is `file:<path>` for `--mine` and `--theirs`.
+A fetched file is held against its size and SHA-256 before it is moved into place, all of them before the first, and only
+inside the house's folder: never through a link, over the house, or as a private, hidden or credential file. The sync file remembers the
+list (`files`), which tells who changed a file; one from before that is read too, and then a different file is asked about.
+Limits: 60 MB a file, 300 MB and 300 files in all. Home Assistant keeps the files by their SHA-256, for administrators only
+(`PUT` and `GET /api/home_studio/files/<sha256>`, `home_studio/studio/info` and `files/have`), and `publish --target ha` keeps the list
+with the version, with who built it (`built_by`: version, commit and `cli` or `desktop`; no user or computer name, #814).
+Code: `src/core/ha-files.ts`, `src/cli/ha-files.ts`. Tests: `test/ha-files.test.ts`.
 
 **Both changed: `merge`** (#811). `home-studio ha draft <house> merge [--take mine|theirs] [--mine <thing>] [--theirs <thing>]
 [--unlock <id>:<quantity>] [--write] [--json]` starts from the text of the last sync, finds what each side changed (a wall, a
@@ -350,6 +371,38 @@ not live, never a garage door or gate, nothing queued). Control keeps its opt-in
 page's own origin); a user who is not an administrator only observes. Playback reads
 `history/history_during_period` through the panel; "Why did this change?" needs the dev server and is not shown.
 No token is ever passed into the iframe. `bun test/browser/ha-live-panel.ts` checks it with a stand-in panel.
+
+### Pictures, models and versions inside Home Assistant's panel (#813, #814)
+
+The editor in the sidebar panel works with the house's own files, not only its text:
+
+- **Open** shows the plan pictures and the house's own models. Each file is fetched when it is first needed, a few at a time,
+  checked against its size and SHA-256, and kept in memory while the page is open.
+- **Add a picture or a model** as in the desktop editor. It says "goes to Home Assistant when you save". Until then it is in this
+  page and in the browser's draft.
+- **Save** first sends the files that Home Assistant lacks, then the text with the whole list of files the house refers to. If a file
+  is refused or the draft was saved elsewhere meanwhile, nothing is saved, the reason is said and nothing is lost in the editor.
+- **Publish** saves first when something is unsaved, and builds the house with the files.
+- **A file that does not come** is named on the card "files this house uses cannot be found". The house is open all the same, a save
+  goes through, and the house's text keeps naming the file.
+- **Versions** says which Home Studio built each version, when that is known, and which one this editor is. When the house on
+  the dashboards was built by another version, it says so. Publish builds it with this one.
+
+An integration or a panel page from before this works as before. Then the editor says that Home Assistant needs a newer Home Studio
+integration before a picture or model is picked. *Go on anyway* keeps the file in this browser only.
+
+| Request | What it does |
+|---|---|
+| `{op: 'ws', msg: {type: 'home_studio/studio/info'}}` | `features` (`files`, `built_by`), `limits`, and `editor`: the version of the editor served there. `unknown_command`: none of it |
+| `{op: 'features'}` | the panel page can carry files when its answer has `files` |
+| `{op: 'file-get', sha256}` | `{data: ArrayBuffer}` |
+| `{op: 'file-put', sha256, data}` | `{sha256, size}` |
+| `studio/files/have`, `studio/save` with `files`, `studio/draft` | what is missing there; `path -> {sha256, size}` for the whole house |
+
+The files are those of `dependencyPaths` (`src/io/project-deps.ts`), so never designs, history, private records or credentials.
+The neighbours' file goes its own way (above). `src/ha/panel-files.ts` has the logic and `src/ha/panel-host.ts` the panel's side. Home
+Assistant is often opened over plain http, where the browser has no `crypto.subtle`: the hash is then worked out in the
+page. Tests: `test/ha-panel-files.test.ts`, `bun run test:ha-panel-files`.
 
 ### Unsupported dashboard actions
 

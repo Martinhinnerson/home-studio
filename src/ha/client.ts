@@ -32,7 +32,8 @@ export const CONTROL_TIMEOUT_MS = 5000;
  *  `home-studio publish --target ha` (#378). `activate` switches the published house; nothing else here writes. */
 export const STUDIO_COMMANDS = new Set(['home_studio/studio/versions', 'home_studio/studio/activate', 'home_studio/studio/draft',
   'home_studio/studio/save',     // save: the draft only (`ha draft push`, #288), never a publish
-  'home_studio/studio/context', 'home_studio/studio/context/save']);   // the draft's neighbours' file (site.context, #761)
+  'home_studio/studio/context', 'home_studio/studio/context/save',     // the draft's neighbours' file (site.context, #761)
+  'home_studio/studio/info', 'home_studio/studio/files/have']);        // what this integration can do, and which files it lacks (#813)
 
 export class HaError extends Error {
   /** `haCode`: Home Assistant's own error code when it refused a request, e.g. 'unauthorized' or 'unknown_command'. */

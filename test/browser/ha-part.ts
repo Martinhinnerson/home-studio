@@ -234,6 +234,81 @@ try {
   assert.match(await text(page), /This computer is newer/);
   await page.keyboard.press('Escape');
 
+  // --- pictures and models go along (#813): named with their size before anything happens --------------------------------------
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), picture = (kB: number) => Buffer.concat([PNG, Buffer.alloc(kB * 1000 - PNG.length)]);
+  const sha = (b: Uint8Array) => new Bun.CryptoHasher('sha256').update(b).digest('hex'), PLAN = 'references/plan.png', model = readFileSync('library/kenney/floorFull.glb'), at = (p: string) => join(dir, p);
+  const theirs = (p: string, b: Buffer) => { ha.studio.files.set(sha(b), b); ha.studio.draftFiles = { ...ha.studio.draftFiles, [p]: { sha256: sha(b), size: b.length } }; ha.studio.draft.revision++; };
+  mkdirSync(join(dir, 'references'), { recursive: true });
+  writeFileSync(at(PLAN), picture(1240));
+  writeFileSync(file, swap(disk(), '    height: 2.5\n', `    height: 2.5\n    underlay: {image: ${PLAN}, at: [0, 0], width: 8}\n`));
+  writeFileSync(file, swap(disk(), 'name: Sofa,', 'name: Sofa, model: models/sofa.glb,'));
+  ha.studio.editor = { version: '0.1.0', commit: 'a1b2c3d4'.repeat(5), at: '2026-12-01T00:00:00Z' };
+  ha.studio.older = true;                                  // first with an integration that is older than the files
+  await page.goto(`${url}?example=cottage&view=plan`);      // without its model it is open and not built
+  await page.waitForFunction(() => (window as any).studio?.ed.doc?.toString().includes('sofa.glb'));
+  await marked(page, 'Home Assistant: older');
+  await look(page);
+  assert.match(await text(page), /cannot keep them before the Home Studio integration there is updated/);
+  await press(page, 'send');
+  assert.match(await text(page), /cannot keep these yet[\s\S]*references\/plan\.png/);
+  await shot(page, 'files-old-1280');
+  ha.studio.older = false;
+  await press(page, 'back');
+  await press(page, 'send');
+  assert.match(await text(page), /Files that go along[\s\S]*references\/plan\.png \(1\.2 MB\)[\s\S]*models\/sofa\.glb: found neither here nor/);
+  assert.equal(ha.studio.fileCalls.length, 0, 'nothing is sent before the yes');
+  await shot(page, 'files-send-1280');
+  await press(page, 'do-send');
+  assert.equal(ha.studio.draftFiles![PLAN]!.sha256, sha(picture(1240)));
+  assert.match(await text(page), /1 file that the house names was not found/);
+  // the text is the same and a picture is not; one that is missing here comes, one that differs only when it is ticked
+  theirs(PLAN, picture(860)); theirs('models/sofa.glb', model);
+  await shut(page);
+  await look(page);
+  await marked(page, 'Home Assistant: newer');
+  await press(page, 'fetch');
+  assert.match(await text(page), /The house itself is the same\.[\s\S]*Files that are fetched[\s\S]*models\/sofa\.glb \(2 kB\)[\s\S]*different here[\s\S]*plan\.png: changed in Home Assistant \(1\.2 MB here, 860 kB there\)/);
+  assert.equal(await part(page).locator('[data-ha-file]').isChecked(), false);
+  await shot(page, 'files-fetch-1280');
+  await part(page).locator('[data-ha-file]').check();
+  await part(page).locator('[data-ha=do-fetch]').click();
+  await page.waitForFunction(() => /Fetched\./.test(document.getElementById('ha-part')?.innerText ?? ''));
+  assert.deepEqual([sha(readFileSync(at(PLAN))), sha(readFileSync(at('models/sofa.glb')))], [sha(picture(860)), sha(model)]);
+  assert.equal(await part(page).locator('.actions .primary').count(), 0, 'the draft and this computer are the same again');
+  await page.waitForFunction(() => (window as any).studio.ed.ready);      // the page builds with the model that came
+  assert.equal(await page.evaluate(async (p) => (await (window as any).studio.ed.source.readFile(p)).length, PLAN), 860_000, 'and reads the new picture');
+  await page.waitForFunction(() => !document.getElementById('missing-files') && !document.querySelector('#panel .err[data-build], .err[data-build]'));      // nothing is said to be missing any more
+  // until now the model was missing here, which the page says; from here on nothing may go wrong
+  assert.deepEqual(errors.filter((e) => !/404 \(Not Found\)|models\/sofa\.glb/.test(e)), []);
+  errors.length = 0;
+  // both changed the picture: asked, nothing chosen beforehand
+  writeFileSync(at(PLAN), picture(700)); theirs(PLAN, picture(650));
+  await shut(page);
+  await look(page);
+  assert.equal(await main(page), 'combine');
+  await press(page, 'combine');
+  assert.match(await text(page), /references\/plan\.png[\s\S]*This computer its file, 700 kB[\s\S]*Home Assistant its file, 650 kB/);
+  assert.equal(await part(page).locator('input:checked').count(), 0);
+  await shot(page, 'files-question-1280');
+  await part(page).locator('input[value=mine]').check();
+  await press(page, 'choose');
+  assert.match(await text(page), /To send to Home Assistant afterwards[\s\S]*plan\.png \(700 kB\)/);
+  await part(page).locator('[data-ha=do-combine]').click();
+  await page.waitForFunction(() => /Combined in the house here/.test(document.getElementById('ha-part')?.innerText ?? ''));
+  assert.equal(sha(readFileSync(at(PLAN))), sha(picture(700)));
+  await press(page, 'send');
+  await press(page, 'do-send');
+  await press(page, 'publish');
+  assert.match(await text(page), /Files kept with the version, for administrators only[\s\S]*references\/plan\.png \(700 kB\)/);
+  await shot(page, 'files-publish-1280');
+  await press(page, 'do-publish');
+  assert.match(await text(page), /Built by Home Studio [\d.]+[^\n]*Home Assistant runs 0\.1\.0 \(a1b2c3d\)/);
+  await shot(page, 'built-by-1280');
+  await page.keyboard.press('Escape');
+  writeFileSync(at(PLAN), picture(720));                    // for the pictures below: this computer is newer
+  await edit(page, 0, [3, 5]);
+  await save(page);
+
   // --- a house the server only lists: no mark, and one line that says where ------------------------------------------------------
   await open(page, 'listed');
   await page.waitForTimeout(400);

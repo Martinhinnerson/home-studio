@@ -2,6 +2,18 @@
 // api/features or api/examples, so it does not ask (#577).
 export const inHomeAssistant = (): boolean => typeof location !== 'undefined' && new URLSearchParams(location.search).get('host') === 'ha';
 
+/** Home Assistant's panel (src/ha/panel-host.ts, #813) says here what it can do with the files a person adds. */
+export interface HostFiles {
+  /** Asked before a picture or model is picked; false: the person does not want to go on. */
+  mayAdd(): Promise<boolean>;
+  /** They go to Home Assistant with Save. */
+  sent: boolean;
+}
+const hostFiles = (): HostFiles | undefined => (globalThis as { studio?: { files?: HostFiles } }).studio?.files;
+export const filesGoWithSave = (): boolean => !!hostFiles()?.sent;
+/** Go on with adding a file; at once, but where the host asks first. */
+export async function mayAddFiles(): Promise<boolean> { return await hostFiles()?.mayAdd() ?? true; }
+
 /** While a page opens some fifteen panels ask what the server offers: one request answers those that ask together (#787). */
 const TOGETHER_MS = 5000;
 let answer: { at: number; got: Promise<Response> } | null = null;

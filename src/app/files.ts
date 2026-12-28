@@ -35,6 +35,7 @@ export interface Source {
   list?: () => Promise<string[]>;       // every file of the project folder, relative paths (for project archives)
   writeFile?: (path: string, bytes: Uint8Array) => Promise<void>;   // only where the house's folder is open (#224)
   absent?: (path: string) => boolean;  // an example: the house names no such file, so a new one may go there unasked
+  probe?: (path: string) => Promise<unknown>;   // rejects for a file that is not there, without fetching one that is (Home Assistant, #813)
   held?: Record<string, string>;        // underlay images only in this page's memory (#224): path -> the picked file's name
   example?: string;                     // the name of the house on the dev server: its folder holds palettes/ (#205)
   restored?: boolean;                   // a copy of an earlier version (#424): held in memory, its alternatives come along
@@ -346,6 +347,7 @@ export async function save(source: Source, text: string, as = false,
       serverHandle(source)?.expects(current);      // the local server compares once more, under the lock
     }
   }
+  (handle as { from?: (s: Source) => void }).from?.(source);       // Home Assistant's draft takes the house's files along (#813)
   const out = await handle.createWritable();
   await out.write(text);
   await out.close();

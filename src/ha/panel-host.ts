@@ -29,6 +29,10 @@
 //   with reason 'different_house', #647) its message is shown with Cancel as the default and "Publish anyway",
 //   which sends the same files again with the field force=true; an empty house (no rooms, no walls) gets no
 //   "Publish anyway". Any other refusal (a stale revision) fails as before, with Reload draft offered when stale.
+// - Files (#813): the pictures, models and other files the house refers to are kept in Home Assistant beside the draft
+//   (panel-files.ts): read when the editor needs them, and sent with Save, before the text that names them. An integration
+//   or a panel too old for that works as before, and says so when a file is about to be added.
+// - Built by (#814): Publish says which editor made it; Versions shows that for each version, and which editor this is.
 //
 // The editor is reached through `window.studio` (src/app/main.ts). The source's `handle` is a small
 // stand-in for a FileSystemFileHandle, so the editor's save path (src/app/files.ts save) writes to Home
@@ -36,13 +40,18 @@
 
 import { PairBuilder } from '../app/render-build.ts';
 import type { Source } from '../app/files.ts';
+import type { HostFiles } from '../app/hosted.ts';
+import { carryFiles, inMemory, letGo } from '../app/house-files.ts';
 import type { HaExtraFiles } from '../export/ha-files.ts';
 import { t, tn } from '../app/i18n.ts';
 import { askCareful, askConfirm, askYes } from '../app/ask-dialog.ts';
 import { hasHouse, houseCounts, isRefusal, refusal, replacesOther, retryDelay, type HouseCounts } from './panel-logic.ts';
 import { HouseDocument } from '../core/document.ts';
 
+import { cleanBuiltBy } from '../core/built-by.ts';
+import { cleanPath } from '../io/project-deps.ts';
 import { HostError, inPanel, onPush, request } from './panel-channel.ts';
+import { buildWords, cleanList, FileStore, NO_SUPPORT, panelBuiltBy, sameBuild, sendFiles, supportOf, wantedFiles, type FileEntry, type FileList, type Support } from './panel-files.ts';
 
 export { HostError, request };
 
@@ -51,7 +60,7 @@ let onHost: (m: { narrow?: boolean }) => void = () => {};
 
 const ws = <T = any>(msg: Record<string, unknown>) => request<T>('ws', { msg });
 
-export interface Draft { text: string | null; revision: number; saved_at: string | null; source: 'draft' | 'published' | 'none' }
+export interface Draft { text: string | null; revision: number; saved_at: string | null; source: 'draft' | 'published' | 'none'; files?: unknown }
 
 /** The draft in Home Assistant, shaped like the FileSystemFileHandle the editor saves to. */
 export class HaDraftHandle {
@@ -60,10 +69,20 @@ export class HaDraftHandle {
   /** The revision this tab last read or wrote; a save names it, and Home Assistant refuses it when stale. */
   revision: number;
   private seen: number | null = null;
-  onSaved: (revision: number) => void = () => {};
+  /** `text`, `source`: what was saved; another house may be open by now. */
+  onSaved: (revision: number, text: string, source: Source | null) => void = () => {};
   onStale: (message: string) => void = () => {};
+  onFailed: () => void = () => {};
   /** Asked before a write (#660): false keeps the draft in Home Assistant as it is, and the save fails with 'kept'. */
   confirm: (() => Promise<boolean>) | null = null;
+  /** Sends the files `text` refers to (#813) and gives the whole new list for the save; undefined: an integration
+   *  without files. Throws when one was not taken: then nothing is saved. */
+  files: ((text: string, source: Source | null) => Promise<FileList | undefined>) | null = null;
+  /** The draft as it was read again: by a save that compares, or by Reload. */
+  onRead: (d: Draft) => void = () => {};
+  private source: Source | null = null;
+  /** The house the next write is of (src/app/files.ts save). */
+  from(source: Source): void { this.source = source; }
 
   /** `connected` false (#661): Home Assistant has not answered yet. Saving says so, and never falls back to a file picker
    *  or a download as a source without a handle would. */
@@ -79,6 +98,7 @@ export class HaDraftHandle {
     this.online();
     const d = await ws<Draft>({ type: 'home_studio/studio/draft' });
     this.seen = d.revision;
+    this.onRead(d);
     return new File([d.text ?? ''], this.name, { type: 'text/yaml' });
   }
 
@@ -87,18 +107,19 @@ export class HaDraftHandle {
   async createWritable(): Promise<{ write(text: string): Promise<void>; close(): Promise<void> }> {
     this.online();
     let text = '';
-    const base = this.seen ?? this.revision;
+    const base = this.seen ?? this.revision, source = this.source;
     this.seen = null;
     return {
       write: async (t: string) => { text += t; },
       close: async () => {
         if (this.confirm && !await this.confirm()) throw new HostError('kept', t('Not saved: the draft in Home Assistant keeps its house'));
         try {
-          const r = await ws<{ revision: number }>({ type: 'home_studio/studio/save', text, revision: base });
+          const files = await this.files?.(text, source);
+          const r = await ws<{ revision: number }>({ type: 'home_studio/studio/save', text, revision: base, ...(files ? { files } : {}) });
           this.revision = r.revision;
-          this.onSaved(r.revision);
+          this.onSaved(r.revision, text, source);
         } catch (e) {
-          if ((e as HostError).code === 'stale') this.onStale((e as Error).message);
+          if ((e as HostError).code === 'stale') this.onStale((e as Error).message); else this.onFailed();
           throw e;
         }
       },
@@ -130,20 +151,74 @@ async function readContext(path: string): Promise<Uint8Array> {
   throw new Error(t('{path}: Home Assistant has no neighbours file for this house yet (home-studio ha draft push sends it)', { path }));
 }
 
-/** Models and images next to the house file are not kept in Home Assistant yet; library models are served with the
- *  editor; the neighbours' file of site.context is read from Home Assistant. */
-const readFile = async (path: string, context = openContext()): Promise<Uint8Array> => {
-  if (path.startsWith('library:')) {
-    const r = await fetch(new URL('library/' + path.slice('library:'.length), location.href));
-    if (r.ok) return new Uint8Array(await r.arrayBuffer());
-  }
-  if (context && plainPath(context) === plainPath(path)) return readContext(path);
-  throw new Error(t('{path}: files next to the house are not kept in Home Assistant yet', { path }));
-};
-/** The draft's Source.readFile: the path only (a caller's extra arguments never reach `context`). */
-const sourceRead = (path: string) => readFile(path);
+// --- the house's files (#813) ------------------------------------------------------------------------------------
 
-interface Studio { ed: any; open?: (text: string, source: Source) => boolean; showDrafts?: () => Promise<void> }
+/** What this Home Assistant can do, asked once. An integration without studio/info can do nothing of it; when it does
+ *  not answer at all this rejects, and is asked again next time. */
+let supported: Promise<Support> | null = null;
+const support = (): Promise<Support> => supported ??= (async () => {
+  let info: unknown;
+  try { info = await ws({ type: 'home_studio/studio/info' }); } catch (e) {
+    if ((e as HostError).code === 'unknown_command') return NO_SUPPORT;
+    throw e;
+  }
+  if (!supportOf(info, ['files']).files) return supportOf(info);
+  const panel = await request<{ features?: unknown[] }>('features', {}, 20_000).catch((e: HostError) => {
+    if (e.code === 'unknown') return { features: [] };       // a panel page from before 'features'
+    throw e;
+  });
+  return supportOf(info, Array.isArray(panel?.features) ? panel.features : []);
+})().catch((e) => { supported = null; throw e; });
+
+const store = new FileStore({
+  get: async (sha256) => (await request<{ data: ArrayBuffer }>('file-get', { sha256 }, 300_000)).data,
+  put: (sha256, bytes) => request('file-put', { sha256, data: bytes.slice().buffer }, 300_000),
+  have: async (sha256) => (await ws<{ missing: string[] }>({ type: 'home_studio/studio/files/have', sha256 })).missing,
+});
+
+/** The files of one opened house: what Home Assistant's list has or had for it, and which of those did not come. */
+class HouseInHa {
+  failed = new Set<string>();
+  /** The draft in Home Assistant is this house: what its list has gained elsewhere is this house's too. */
+  draft: boolean;
+  /** `own`: where a house opened elsewhere (an example, a file) has its files; Home Assistant's list is empty until it is saved. */
+  constructor(public list: FileList, private own: Source['readFile'] | null, private onFailed: () => void) { this.draft = !own; }
+
+  /** Library models are served with the editor; the neighbours' file of site.context is kept under a name of its own. */
+  reader(): Source['readFile'] {
+    return async (path) => {
+      if (this.own && !this.list[cleanPath(path)]) return this.own(path);
+      if (path.startsWith('library:')) {
+        const r = await fetch(new URL('library/' + path.slice('library:'.length), location.href));
+        if (r.ok) return new Uint8Array(await r.arrayBuffer());
+      }
+      const at = cleanPath(path), entry = this.list[at];
+      if (!this.own) {
+        const context = openContext();
+        if (context && plainPath(context) === plainPath(path)) try { return await readContext(path); } catch (e) { if (!entry) throw e; }
+      }
+      if (!entry) throw new Error(t('{path}: Home Assistant does not have this file', { path }));
+      try {
+        const bytes = await store.read(at, entry);
+        this.failed.delete(at);
+        return bytes;
+      } catch (e) {
+        if (!this.failed.has(at)) { this.failed.add(at); this.onFailed(); }
+        throw e;
+      }
+    };
+  }
+
+  known(path: string): FileEntry | undefined { return this.list[path]; }
+}
+const houses = new WeakMap<Source, HouseInHa>();
+
+/** The fields a source of the panel has for its files. */
+function inHa(house: HouseInHa, now: () => Source | null): Pick<Source, 'readFile' | 'probe'> {
+  return { readFile: house.reader(), probe: (path) => (house.known(path) && !house.failed.has(path) ? Promise.resolve() : now()!.readFile(path)) };
+}
+
+interface Studio { ed: any; open?: (text: string, source: Source) => boolean; showDrafts?: () => Promise<void>; missingFiles?: () => Promise<void>; files?: HostFiles }
 
 async function studioReady(): Promise<Studio> {
   for (let i = 0; i < 600; i++) {
@@ -157,9 +232,11 @@ async function studioReady(): Promise<Studio> {
 const HA_HOME = { file: 'house.yaml', kind: 'ha' } as const;
 
 /** `stored`: Home Assistant holds it as a draft; else it is the published house. */
-function open(studio: Studio, text: string, handle: HaDraftHandle, stored: boolean): void {
+function open(studio: Studio, text: string, handle: HaDraftHandle, stored: boolean, house: HouseInHa): void {
   contextRead = null;
-  const source: Source = { name: 'house.yaml', label: 'Home Assistant', handle: handle as unknown as FileSystemFileHandle, readFile: sourceRead, ...(stored ? { home: HA_HOME } : {}) };
+  const source: Source = { name: 'house.yaml', label: 'Home Assistant', handle: handle as unknown as FileSystemFileHandle, ...inHa(house, () => source),
+    absent: (path) => !house.known(path), ...(stored ? { home: HA_HOME } : {}) };
+  houses.set(source, house);
   // studio.open is main.ts's loadText (resets the tool, the floor and the panel); older editors: load directly
   if (studio.open) { studio.open(text, source); return; }
   studio.ed.load(text, source);
@@ -234,6 +311,7 @@ html.ha-blank #empty .start-card > h2:not(.ha-no-house-head), html.ha-blank #emp
 .ha-versions-dialog .ha-v-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ha-versions-dialog .ha-v-sub { color: var(--muted); overflow-wrap: anywhere; }
 .ha-versions-dialog .ha-v-id { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.ha-versions-dialog .ha-v-editor { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
 .ha-versions-dialog .ha-v-badge { flex: none; font-size: 12px; font-weight: 600; }
 .ha-versions-dialog button { min-height: 36px; }
 .ha-versions-dialog .actions { display: flex; justify-content: flex-end; margin-top: 16px; }
@@ -339,15 +417,74 @@ export async function startPanelHost(): Promise<void> {
   };
   const adopt = () => {
     if (!ed.source) return;
-    ed.source = { ...ed.source, handle: handle as unknown as FileSystemFileHandle, name: 'house.yaml', label: 'Home Assistant', home: undefined, lost: undefined };
+    // a list of its own (#813): the files of the house the draft had are no part of it
+    const was: Source = ed.source, house = new HouseInHa({}, was.readFile, filesFailed);
+    const source: Source = { ...was, handle: handle as unknown as FileSystemFileHandle, name: 'house.yaml', label: 'Home Assistant', home: undefined, lost: undefined, ...inHa(house, () => source) };
+    carryFiles(was, source);
+    houses.set(source, house);
+    ed.source = source;
     stored = false;
     handle.confirm = askReplace;
   };
+  // files that did not come are said together, by the editor's own card for missing files
+  let failing: ReturnType<typeof setTimeout> | undefined;
+  const filesFailed = () => { clearTimeout(failing); failing = setTimeout(() => void studio.missingFiles?.(), 300); };
+  /** Before the text is saved: the files it refers to go to Home Assistant (#813). */
+  const filesFor = async (text: string, source: Source | null): Promise<FileList | undefined> => {
+    let paths: string[] = [];
+    sent = undefined;
+    lacking = [];
+    try { paths = wantedFiles(HouseDocument.parse(text).raw()); } catch { /* the text is saved as it is */ }
+    const house = source && houses.get(source);
+    let can: Support;
+    try { can = await support(); } catch (e) {
+      if (!paths.length && !Object.keys(house?.list ?? {}).length) return undefined;
+      throw e;
+    }
+    if (!can.files || !source || !house) return undefined;
+    const { files, missing } = await sendFiles(store, { paths, limits: can.limits,
+      known: (path) => (inMemory(source, path) ? undefined : house.known(path) ?? (house.draft ? theirs?.files[path] : undefined)), read: (path) => source.readFile(path),
+      progress: (n, of) => source !== ed.source ? undefined : (publishing ? (x: string) => show('busy', x) : say)(t('Sending files to Home Assistant: {n} of {of}', { n, of })) });
+    lacking = missing;
+    return sent = files;
+  };
+  let sent: FileList | undefined, lacking: string[] = [];       // by the save under way
+  /** Has the open house a file that Home Assistant's list lacks and this page can read? Then Publish saves first. */
+  const unsent = async (): Promise<boolean> => {
+    const source: Source = ed.source, house = houses.get(source);
+    if (!house || !(await support()).files) return false;
+    for (const path of wantedFiles(ed.fileDoc.raw())) {
+      if (inMemory(source, path)) return true;
+      if (!house.known(path) && await source.readFile(path).then(() => true, () => false)) return true;
+    }
+    return false;
+  };
+  let told = false;
+  let keeps = false;             // Home Assistant keeps files, as far as is known
+  const hostFiles: HostFiles = { get sent() { return keeps && ed.source?.handle === handle; }, mayAdd: async () => {
+    const can = await Promise.race([support().catch(() => null), new Promise<null>((done) => setTimeout(done, 3000, null))]);
+    if (!can || can.files || told) return true;       // no answer now: Save says it, if it is still so
+    return told = await askConfirm(t('Home Assistant cannot keep pictures and models yet'),
+      t('It needs a newer Home Studio integration. Update it in Home Assistant and open this page again. If you go on now, the file is only in this browser, and it is missing when the house is opened from Home Assistant again.'), t('Go on anyway'));
+  } };
+  studio.files = hostFiles;
+  let theirs: { text: string; files: FileList } | null = null;       // the draft as it was read again
   let session = -1;               // the editor's house (ed.session) last seen here
   ed.on((what: string) => {
     if (what !== 'doc' || !ed.doc || ed.session === session) return;
     session = ed.session;
-    if (ed.source?.handle === handle) return;      // the draft opened here, or a browser draft of it restored into it
+    if (ed.source?.handle === handle) {      // the draft opened here, a browser draft of it restored into it, or the draft read again
+      const house = houses.get(ed.source);
+      if (house && theirs && theirs.text === ed.baseText && !ed.dirty && JSON.stringify(house.list) !== JSON.stringify(theirs.files)) {
+        house.list = theirs.files;
+        house.failed.clear();
+        ed.source.readFile = house.reader();       // a new one: what was made of the files before is not used again
+        ed.builder.newFiles();
+        ed.rebuild(true);
+        void studio.missingFiles?.();
+      }
+      return;
+    }
     showBlank(false);           // a house was chosen: imported, an example, a browser draft or a new one
     adopt();
     reloadBtn.hidden = true;
@@ -362,15 +499,30 @@ export async function startPanelHost(): Promise<void> {
     if (!connected) { connected = true; retryBtn.hidden = true; syncMenu(); }
     stored = d.source === 'draft';
     draftHouse = stored ? countsOf(d.text ?? '') : null;
-    handle.onSaved = (r) => {
+    handle.files = filesFor;
+    handle.onRead = (now) => {
+      if (now.text !== null) theirs = { text: now.text, files: cleanList(now.files) };
+    };
+    handle.onSaved = (r, text, source) => {
+      draftHouse = countsOf(text);
+      const house = source && houses.get(source);
+      if (house && sent) {        // read from there from now on, and no longer only in this page
+        house.list = { ...house.list, ...sent };       // one the house no longer names comes back with Undo
+        house.draft = true;
+        for (const path of Object.keys(sent)) letGo(source, path);
+      }
+      sent = undefined;
+      theirs = null;
+      if (source && source !== ed.source) return;       // another house was opened meanwhile: it is not the one saved
       stored = true;
       if (ed.source?.handle === handle) ed.source.home = HA_HOME;       // said beside the house's name
       handle.confirm = null;
-      draftHouse = countsOf(ed.fileDoc?.toString() ?? '');
-      say(t('Saved in Home Assistant · revision {r}', { r }));
+      say([t('Saved in Home Assistant · revision {r}', { r }), ...(lacking.length ? [t('without {files}, which could not be found', { files: lacking.join(', ') })] : [])].join(' · '));
       reloadBtn.hidden = true;
     };
     handle.onStale = () => { say(t('Saved elsewhere since you opened it')); reloadBtn.hidden = false; };
+    handle.onFailed = () => say(t('Not saved in Home Assistant'));
+    void support().then((can) => { keeps = can.files; }, () => {});
     if (recovering && ed.doc) {
       if (!ed.source?.handle || ed.source.handle === was) adopt();
       reloadBtn.hidden = !hasHouse(d);
@@ -385,7 +537,7 @@ export async function startPanelHost(): Promise<void> {
       return;
     }
     showBlank(false);
-    open(studio, d.text!, handle, stored);
+    open(studio, d.text!, handle, stored, new HouseInHa(cleanList(d.files), null, filesFailed));
     say(d.source === 'draft' ? t('Draft in Home Assistant · revision {r}', { r: d.revision }) : t('Opened the published house'));
   };
   // #661: Home Assistant did not answer (the phone app reconnecting, the panel without hass yet): try again, sooner
@@ -432,7 +584,7 @@ export async function startPanelHost(): Promise<void> {
     try {
       // a house saved elsewhere (Save as) since it was opened here is kept in Home Assistant again (its models stay in this tab)
       if (ed.source && ed.source.handle !== handle) adopt();
-      if (ed.dirty || !stored) {
+      if (ed.dirty || !stored || await unsent().catch(() => false)) {
         show('busy', t('Saving draft…'));
         const outcome = await ed.save();
         if (outcome !== 'written') throw new Error(outcome === 'busy' ? t('a save is running, try again') : t('the draft was not saved ({outcome})', { outcome }));
@@ -443,10 +595,11 @@ export async function startPanelHost(): Promise<void> {
       // one house, its text and its revision, all taken now: an edit while it builds is not half published
       // (the house comes from the text: ed.house is the last one built, and lags behind an edit by a moment)
       const text: string = ed.fileDoc.toString(), house = ed.fileDoc.house({ dir: '.' }), revision = handle.revision;
-      // library models are served with the editor (as the editor's own build reads them); the rest from where the house was opened
-      const own = ed.source?.readFile;
-      const read = (p: string) => (own && own !== sourceRead && !p.startsWith('library:') ? own(p) : readFile(p, house.site.context));
-      const pair = await builder.build(house, read, { text, now: new Date().toISOString() });
+      // library models are served with the editor (as the editor's own build reads them); the rest from Home Assistant, or
+      // from where the house was opened
+      const own: Source['readFile'] = ed.source.readFile, library = new HouseInHa({}, null, () => {}).reader();
+      builder.newFiles();       // the same path may be another file than in the last publish
+      const pair = await builder.build(house, (p) => (p.startsWith('library:') ? library(p) : own(p)), { text, now: new Date().toISOString() });
       show('busy', t('Publishing…'));
       const files: Record<string, Blob> = {
         'house.glb': new Blob([pair.glb as BlobPart], { type: 'model/gltf-binary' }),
@@ -456,7 +609,8 @@ export async function startPanelHost(): Promise<void> {
       // building.json, and derived-entities.json and sun.json when the house opts in (the files `home-studio publish`
       // sends). Inventory records next to the house are not read here, so twin.json has no public `records` (#497).
       for (const [name, bytes] of pair.ha!.files) files[name] = new Blob([bytes as BlobPart], { type: 'application/json' });
-      const fields = { revision: String(revision) };
+      const can = await support().catch(() => NO_SUPPORT), by = can.builtBy ? panelBuiltBy(can.editor) : null;
+      const fields = { revision: String(revision), ...(by ? { built_by: JSON.stringify(by) } : {}) };
       let r: { version: string };
       try { r = await request<{ version: string }>('publish', { files, fields }, 300_000); } catch (e) {
         // #647: Home Assistant refused a house very different from the published one: say why, and offer to send the
@@ -489,7 +643,7 @@ export async function startPanelHost(): Promise<void> {
   };
 
   menuVersions.onclick = () => versionsBtn.click();      // the File menu closes itself on a click
-  type Versions = { active: string | null; previous: string | null; versions: { version: string; at: string; revision: number | null; by?: string; summary?: string }[] };
+  type Versions = { active: string | null; previous: string | null; versions: { version: string; at: string; revision: number | null; by?: string; summary?: string; built_by?: unknown }[] };
   const when = (iso: string) => {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return iso;
@@ -500,12 +654,15 @@ export async function startPanelHost(): Promise<void> {
   };
   versionsBtn.onclick = async () => {
     let dialog: HTMLDialogElement | undefined;
-    const fill = (v: Versions) => {
+    const fill = (v: Versions, editor: Support['editor']) => {
       const list = el('ul');
+      const shown = cleanBuiltBy(v.versions.find((x) => x.version === v.active)?.built_by);
+      const about = editor ? [el('p', { className: 'ha-v-editor' }, t('This editor is {what}.', { what: buildWords(editor) }))] : [];
+      if (editor && shown && !sameBuild(editor, shown)) about.push(el('p', { className: 'ha-v-editor ha-v-other' }, t('The house on the dashboards was built by another version, {what}. Publish builds it with this one.', { what: buildWords(shown) })));
       for (const x of v.versions) {
-        const current = x.version === v.active;
+        const current = x.version === v.active, by = cleanBuiltBy(x.built_by);
         const sub = [x.by, x.summary, x.revision != null ? t('draft {r}', { r: x.revision }) : ''].filter(Boolean).join(' · ');
-        const main = el('span', { className: 'ha-v-main' }, el('strong', {}, when(x.at)), ...(sub ? [el('span', { className: 'ha-v-sub' }, sub)] : []), el('span', { className: 'ha-v-id' }, x.version));
+        const main = el('span', { className: 'ha-v-main' }, el('strong', {}, when(x.at)), ...(sub ? [el('span', { className: 'ha-v-sub' }, sub)] : []), ...(by ? [el('span', { className: 'ha-v-id ha-v-built' }, t('Built by {what}', { what: buildWords(by) }))] : []), el('span', { className: 'ha-v-id' }, x.version));
         const li = el('li', { className: current ? 'current' : '' }, main);
         if (current) li.append(el('span', { className: 'ha-v-badge' }, t('Showing now')));
         else {
@@ -523,13 +680,13 @@ export async function startPanelHost(): Promise<void> {
         }
         list.append(li);
       }
-      body.replaceChildren(v.versions.length ? list : el('p', {}, t('Nothing published yet.')));
+      body.replaceChildren(...about, v.versions.length ? list : el('p', {}, t('Nothing published yet.')));
     };
     const alert = el('p', { className: 'ha-v-alert' });
     alert.setAttribute('role', 'alert');
     const body = el('div');
     try {
-      const v = await ws<Versions>({ type: 'home_studio/studio/versions' });
+      const [v, can] = await Promise.all([ws<Versions>({ type: 'home_studio/studio/versions' }), support().catch(() => NO_SUPPORT)]);
       const close = el('button', { type: 'button', className: 'primary' }, t('Close'));
       dialog = el('dialog', { className: 'sheet-dialog ask-dialog ha-versions-dialog' });
       dialog.setAttribute('aria-label', t('Published versions'));
@@ -537,7 +694,7 @@ export async function startPanelHost(): Promise<void> {
       close.onclick = () => dialog!.close();
       dialog.onkeydown = (e) => e.stopPropagation();
       dialog.onclose = () => dialog!.remove();
-      fill(v);
+      fill(v, can.editor);
       document.body.append(dialog);
       dialog.showModal();
     } catch (e) { show('fail', (e as Error).message, { label: t('Retry'), run: () => versionsBtn.click() }); }

@@ -53,6 +53,17 @@ export function serve(source: Source, path: string, bytes: Uint8Array): void {
   files.set(path, bytes);
 }
 
+/** The house's source was replaced by another object (Home Assistant's panel, #813): what this page holds is held there too. */
+export function carryFiles(from: Source, to: Source): void {
+  for (const [path, bytes] of served.get(from) ?? []) serve(to, path, bytes);
+}
+
+/** `path` is kept elsewhere now, and read from there. */
+export function letGo(source: Source, path: string): void {
+  served.get(source)?.delete(path);
+  delete source.held?.[path];
+}
+
 /** The held files with their bytes, as the browser's draft keeps them (#709), or undefined when nothing is held. */
 export function heldFiles(source: Source): HeldFiles | undefined {
   const out: HeldFiles = {};
@@ -102,8 +113,7 @@ export async function keep(source: Source, path: string, bytes: Uint8Array, file
   if (source.writeFile) {
     try {
       await source.writeFile(path, bytes);
-      served.get(source)?.delete(path);
-      delete source.held?.[path];
+      letGo(source, path);
       return { path, written: true };
     } catch (e) { why = (e as Error).message; }
   }

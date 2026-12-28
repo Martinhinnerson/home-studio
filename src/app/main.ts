@@ -1528,6 +1528,7 @@ async function confirmDiscard(): Promise<boolean> {
 (window as any).studio.open = (text: string, source: files.Source): boolean => {
   if (!loadText(text, source)) return false;
   void draftOffer.offer(text, source);
+  void missing.check();
   return true;
 };
 // the house file changed by something else while it is open (#473)
@@ -1752,7 +1753,7 @@ void mountAgentPanel(ed, vp, {
 });
 // Home Assistant settings (#31): only where the server offers the connection.
 $('#menu-ha').onclick = () => { showSettings(false); settingsButton.focus(); void openHaSettings(); };
-mountHaPart(ed, { before: $('#save'), stage: $('#viewport'), menu: $('#menu-ha-house'), save: () => save(), commit: () => panel.commitPending(), look: () => disk.check(), settings: openHaSettings });      // #812
+mountHaPart(ed, { before: $('#save'), stage: $('#viewport'), menu: $('#menu-ha-house'), save: () => save(), commit: () => panel.commitPending(), look: () => disk.check(), files: () => void missing.check(), settings: openHaSettings });      // #812
 $('#menu-designer').onclick = () => { showSettings(false); settingsButton.focus(); window.open('/designer', '_blank'); };
 void fetchFeatures().then(r => r.ok ? r.json() : null).then(f => {
   if (f?.ha === true) for (const x of document.querySelectorAll<HTMLElement>('.ha-only')) x.hidden = false;
@@ -2119,6 +2120,7 @@ const initialSite = requestedView === 'outside';
 const browserDrafts = mountDrafts({ restore: (a, relink) => restoreDraft(a, relink), busy: () => !!ed.doc, toast: (m) => ed.toast(m) }, $('#restore'));
 // in Home Assistant the draft kept there opens; browser drafts stay in the File menu, and are offered on the start
 // card only when Home Assistant has no house (src/ha/panel-host.ts, #646)
+(window as any).studio.missingFiles = () => missing.check();      // a file did not come from Home Assistant (#813)
 (window as any).studio.showDrafts = () => browserDrafts.show();
 const tab = mountTabHouse(ed, {
   open: (r, dirty) => {

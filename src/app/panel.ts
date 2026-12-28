@@ -202,6 +202,7 @@ export class Panel {
     ed.on((what) => { if (what !== 'status' && what !== 'model' && !(what === 'selection' && ed.settling)) ed.whenChanged(draw); });
     ed.on(what => {
       if (what !== 'model') return;
+      if (ed.ready && this.el.querySelector('.err[data-build]')) return this.render();      // it builds after all: a missing file came (#813)
       // the sound estimates come from the built house, which is only now up to date (#325)
       if (this.tab !== 'house' && this.tab !== 'tree' && ed.selection && ['speaker', 'listening'].includes((ed.doc?.get(ed.selection.path) as any)?.kind)) return this.render();
       const size = this.el.querySelector('.model-size');
@@ -1089,7 +1090,7 @@ export class Panel {
   private renderRoofLevel(): void {
     const ed = this.ed, house = docHouse(ed);
     this.el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))));
-    if (ed.error) this.el.append(h('div', { class: 'err' }, ed.error));
+    if (ed.error) this.el.append(h('div', { class: 'err', 'data-build': '' }, ed.error));
     this.el.append(h('div', { class: 'sub' }, t('Roof')));
     if (!house) return;
     const list = h('section', { class: 'room-list', 'aria-label': t('Roofs') });
@@ -1117,7 +1118,7 @@ export class Panel {
     const fi = ed.floorIndex;
     const f = ed.raw?.floors?.[fi];
     this.el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))));
-    if (ed.error) this.el.append(h('div', { class: 'err' }, ed.error));
+    if (ed.error) this.el.append(h('div', { class: 'err', 'data-build': '' }, ed.error));
     if (ed.raw) this.el.append(houseSection(ed));        // house name, language, defaults, site scalars (#129)
     this.el.append(housesSection(ed) ?? '');             // the houses on the plot (#746)
     this.el.append(tryoutSection(ed) ?? '');              // and those being tried there (#748)

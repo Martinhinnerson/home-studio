@@ -4,6 +4,9 @@
 //
 // Texts are compared by their hash, never by their time: a file that was only touched is not newer. Times are for reading.
 
+import type { BuiltBy } from './built-by.ts';
+import { sides, type FileCounts, type HouseFile } from './ha-files.ts';
+
 /** The one answer. Stable names: scripts and the editor's dialog go by them. */
 export const HA_STATES = [
   'in-step',              // the same house in all three
@@ -34,7 +37,11 @@ export interface HaFacts {
   /** `source` published: no draft is saved, the panel opens the published house */
   draft?: { hash: string | null; revision: number; at: string | null; source: 'draft' | 'published' | 'none' };
   /** the version the dashboards show; null: nothing published; absent: it could not be read. `hash`: of its house file */
-  active?: { version: string; at: string | null; revision: number | null; hash: string | null } | null;
+  active?: { version: string; at: string | null; revision: number | null; hash: string | null;
+    /** its files are those of the draft; absent: Home Assistant did not say. And who built it, when it says so (#814) */
+    sameFiles?: boolean; builtBy?: BuiltBy } | null;
+  /** the house's own files (#813), when it names any */
+  files?: { counts: FileCounts; list: HouseFile[] };
 }
 export interface HaStatus {
   state: HaState;
@@ -46,7 +53,10 @@ export interface HaStatus {
   /** `changed`: since the last sync; null: never synced with this Home Assistant */
   computer: { at: string | null; changed: boolean | null };
   draft: { at: string | null; revision: number; source: 'draft' | 'published' | 'none'; changed: boolean | null; sameAsComputer: boolean } | null;
-  published: { state: PublishedState; version: string | null; at: string | null; revision: number | null; sameAsComputer: boolean };
+  published: { state: PublishedState; version: string | null; at: string | null; revision: number | null; sameAsComputer: boolean; builtBy?: BuiltBy };
+  /** the house's own files: how many are where, and each of them; absent when it names none. A house whose text is the same
+   *  and whose files are not is not in step */
+  files?: { counts: FileCounts; list: HouseFile[] };
   lastSync: { url: string; revision: number; at: string } | null;
   canCombine: boolean;
   unreachable?: { why: Unreachable; message: string };
@@ -58,9 +68,9 @@ function publishedState(d: NonNullable<HaFacts['draft']>, a: HaFacts['active']):
   if (a === undefined) return 'unknown';
   if (a === null) return 'none';
   if (d.source !== 'draft') return 'same';                     // the panel opens the published house itself
-  if (a.hash && a.hash === d.hash) return 'same';
+  if (a.hash && a.hash === d.hash && a.sameFiles !== false) return 'same';
   // each version records the draft revision it was built from, when it was built from the draft
-  if (a.revision !== null) return a.revision < d.revision ? 'older' : a.revision === d.revision && !a.hash ? 'same' : 'differs';
+  if (a.revision !== null) return a.revision < d.revision ? 'older' : a.revision === d.revision && (!a.hash || a.hash === d.hash) ? 'same' : 'differs';
   const [was, is] = [time(a.at), time(d.at)];
   if (was && is) return Date.parse(is) > Date.parse(was) ? 'older' : 'differs';
   return a.hash ? 'differs' : 'unknown';
@@ -72,15 +82,19 @@ export function haStatusOf(f: HaFacts): HaStatus {
     url: f.url, canCombine: f.canCombine && !other,
     lastSync: f.lastSync && { url: f.lastSync.url, revision: f.lastSync.revision, at: f.lastSync.at },
     computer: { at: time(f.computer.at), changed: sync ? f.computer.hash !== sync.hash : null },
+    ...(f.files ? { files: f.files } : {}),
   };
   if (f.unreachable || !f.draft) {
     return { ...base, state: 'not-reachable', newest: [], next: null, draft: null, published: { state: 'unknown', version: null, at: null, revision: null, sameAsComputer: false },
       unreachable: f.unreachable ?? { why: 'error', message: 'Home Assistant did not say what it holds' } };
   }
-  const d = f.draft, here = f.computer.hash, same = d.hash === here, a = f.active;
+  const d = f.draft, here = f.computer.hash, sameText = d.hash === here, a = f.active;
+  // the text and the files together: which side has something the other lacks
+  const by = sides({ same: sameText, here: base.computer.changed === true, there: !!sync && d.hash !== sync.hash }, f.files?.counts), same = sameText && !by.here && !by.there;
   const pub = publishedState(d, a);
-  const published = { state: pub, version: a?.version ?? null, at: time(a?.at), revision: a?.revision ?? null, sameAsComputer: !!a?.hash && a.hash === here };
-  const changed = sync ? d.hash !== sync.hash : null;
+  const published = { state: pub, version: a?.version ?? null, at: time(a?.at), revision: a?.revision ?? null, sameAsComputer: !!a?.hash && a.hash === here && (same || !sameText), ...(a?.builtBy ? { builtBy: a.builtBy } : {}) };
+  const changed = sync ? d.hash !== sync.hash || by.there : null;
+  if (sync) base.computer.changed ||= by.here;
   const out = (state: HaState, newest: Place[], next: Step | null): HaStatus => ({
     ...base, state, next, published, newest: [...newest, ...(newest.includes('computer') && published.sameAsComputer && !newest.includes('published') ? ['published' as const] : [])],
     draft: { at: time(d.at), revision: d.revision, source: d.source, changed, sameAsComputer: same },
@@ -92,10 +106,18 @@ export function haStatusOf(f: HaFacts): HaStatus {
     if (pub === 'differs') return out('published-differs', [], null);
     return out('in-step', pub === 'same' ? ['computer', 'draft', 'published'] : ['computer', 'draft'], null);
   }
+  // the same text, and other files: they say by themselves which side has something
+  const next = (): HaStatus => {
+    if (!by.here) return out('ha-newer', ['draft', ...(pub === 'same' ? ['published' as const] : [])], 'pull');
+    if (!by.there) return out('computer-newer', ['computer'], 'push');
+    // where one text is as it was, that is the one both started with
+    const canCombine = base.canCombine || sameText || (!!sync && (here === sync.hash || d.hash === sync.hash));
+    return { ...out('both-changed', [], canCombine ? 'merge' : null), canCombine };
+  };
+  if (sameText) return next();
   // nothing to compare with: only a saved draft there can be lost, a published house is kept as a version
   if (!sync) return out('never-sent', [], d.source === 'draft' ? null : 'push');
-  if (base.computer.changed && changed) return out('both-changed', [], f.canCombine ? 'merge' : null);
-  return base.computer.changed ? out('computer-newer', ['computer'], 'push') : out('ha-newer', ['draft', ...(pub === 'same' ? ['published' as const] : [])], 'pull');
+  return next();
 }
 
 /** The answer in one short sentence, in English (the editor's words are its own, by the same names). */
@@ -117,3 +139,5 @@ export function haStateWords(s: HaStatus): string {
   if (s.state === 'never-sent' && s.draft?.source === 'draft') return 'This house was never sent to this Home Assistant, which holds a draft of its own';
   return HA_STATE_WORDS[s.state];
 }
+/** "0.9 (a1b2c3d)", the commit in short, without the commit when it is not known. */
+export const versionText = (b: { version: string; commit: string }): string => (b.commit && b.commit !== 'unknown' ? `${b.version} (${b.commit.slice(0, 7)})` : b.version);

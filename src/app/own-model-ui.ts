@@ -4,6 +4,7 @@ import { freePath, inMemory, keep, serve } from './house-files.ts';
 import { heldMessage } from './underlay-files.ts';
 import { HEAVY, MAX_BYTES, readOwnModel, type OwnModel } from './own-model.ts';
 import type { Editor } from './editor.ts';
+import { mayAddFiles } from './hosted.ts';
 import { t } from './i18n.ts';
 
 export interface PlacedFile extends OwnModel { path: string }
@@ -18,7 +19,7 @@ export function pickModel(): void {
   input.type = 'file';
   input.accept = '.glb,model/gltf-binary';
   input.onchange = () => { const f = input.files?.[0]; if (f) picker?.(f); };
-  input.click();
+  void mayAddFiles().then((yes) => { if (yes) input.click(); });
 }
 
 /** `arm`: the Place tool with this model; `at`: where it was dropped. */
@@ -27,6 +28,7 @@ export function ownModels(ed: Editor, view: HTMLElement, arm: (m: PlacedFile, at
   const add = async (file: File, at?: PointerEvent) => {
     const source = ed.source, turn = ++latest;
     if (!source || !ed.doc || ed.error) return ed.toast(t('Open a house first.'));
+    if (!await mayAddFiles()) return;
     try {
       if (file.size > MAX_BYTES) throw new Error(t('{file} is too big: {size} MB, and at most {max} MB fits.', { file: file.name, size: Math.ceil(file.size / 1048576), max: MAX_BYTES >> 20 }));
       const model = readOwnModel(file.name, new Uint8Array(await file.arrayBuffer()));

@@ -2,10 +2,12 @@
 // One answer for the house on this computer, the draft in Home Assistant and what is published, and which is newest.
 // Reads only: the house file, the last sync beside it, and two questions to Home Assistant (its draft, its versions).
 import { stat } from 'node:fs/promises';
-import { haStateWords, haStatusOf, type HaFacts, type HaStatus, type Step, type Unreachable } from '../core/ha-status.ts';
+import { haStateWords, haStatusOf, versionText, type HaFacts, type HaStatus, type Step, type Unreachable } from '../core/ha-status.ts';
 import { HaError } from '../ha/client.ts';
 import { HaTarget, isHaTarget, parseTarget } from '../io/publish-target.ts';
-import { DraftError, readBase, readHouse, readSync, sha, syncPath } from './ha-draft.ts';
+import { countFiles, type FileList } from '../core/ha-files.ts';
+import { DraftError, filesText, readBase, readHouse, readSync, sha, syncPath } from './ha-draft.ts';
+import { compared, lookAtFiles, namesFor } from './ha-files.ts';
 
 export const haStatusHelp = `usage: home-studio ha status <project|house.yaml> [--json]
 One answer for the three copies of a house: this computer, the draft in Home Assistant (what its Home Studio panel
@@ -19,8 +21,11 @@ opens) and what is published (what the dashboards show), each with its time, and
   never-sent         never sent to or fetched from this Home Assistant
   other-instance     the last sync was with another Home Assistant address
   not-reachable      no answer, a refused token, no Home Studio integration, or none set up
-The house texts are compared, not their times. --json: {state, newest, next, computer, draft, published, lastSync,
-canCombine, unreachable}; the names above are stable.
+The house texts are compared, not their times, and so are the pictures, models and heights file that the house names: a
+house with the same text and another picture is not in step. They are counted and named below: the same, missing there,
+missing here, different, too large (60 MB a file, 300 MB and 300 files in all), or that Home Assistant needs a newer
+Home Studio integration to keep them. --json: {state, newest, next, computer, draft, published, lastSync, canCombine,
+files, unreachable}; the names above are stable.
 Exit 0 answered (whatever the state), 1 not reachable or cannot read, 2 bad input.`;
 
 /** Why Home Assistant gave no answer. */
@@ -44,8 +49,12 @@ export async function haStatus(houseOrProject: string, o: { target?: HaTarget } 
     try {
       const d = await t.draft();
       facts.draft = { hash: d.text === null ? null : sha(d.text), revision: d.revision, at: d.saved_at ?? null, source: d.source };
+      const local = bytes.toString('utf8'), sync = lastSync?.url === t.url ? lastSync : null, f = await lookAtFiles(paths.house, local, d, sync?.files, t);
+      const list = compared(f, namesFor(f, { same: d.text === local, here: sha(bytes) !== sync?.hash, there: d.text === null || sha(d.text) !== sync?.hash }));
+      if (list.length) facts.files = { counts: countFiles(list, f.supported), list };
       const v = await t.versions().catch(() => null), a = v?.active ? v.versions.find((x) => x.version === v.active) : undefined;
-      if (v) facts.active = !v.active ? null : a ? { version: a.version, at: a.at, revision: a.revision, hash: a.files['house.yaml']?.sha256 ?? null } : undefined;
+      if (v) facts.active = !v.active ? null : a ? { version: a.version, at: a.at, revision: a.revision, hash: a.files['house.yaml']?.sha256 ?? null,
+        ...(a.house_files && d.files ? { sameFiles: sameFiles(a.house_files, d.files) } : {}), ...(a.built_by ? { builtBy: a.built_by } : {}) } : undefined;
     } catch (e) {
       const why = whyOf(e);
       facts.unreachable = { why, message: why === 'no-integration' ? `the Home Studio integration at ${t.url} has no Studio draft (not set up, or older than its Studio)` : (e as Error).message };
@@ -53,6 +62,8 @@ export async function haStatus(houseOrProject: string, o: { target?: HaTarget } 
   }
   return { house: paths.house, ...haStatusOf(facts) };
 }
+
+const sameFiles = (a: FileList, b: FileList): boolean => { const k = Object.keys(a); return k.length === Object.keys(b).length && k.every((p) => a[p]!.sha256 === b[p]?.sha256); };
 
 const two = (n: number) => String(n).padStart(2, '0');
 /** The computer's own time, to the minute. */
@@ -74,8 +85,9 @@ export function haStatusText(s: HaStatus & { house: string }): string {
     const p = s.published;
     if (p.state === 'none') L.push('  published      nothing');
     else if (!p.version) L.push('  published      not known');
-    else row('published', p.at, [`version ${p.version}`, { same: d.source === 'draft' ? 'the same as the draft' : '', older: 'older than the draft', differs: 'not the same as the draft', unknown: 'not known if it is the draft', none: '' }[p.state]].filter(Boolean).join(', '));
+    else row('published', p.at, [`version ${p.version}`, { same: d.source === 'draft' ? 'the same as the draft' : '', older: 'older than the draft', differs: 'not the same as the draft', unknown: 'not known if it is the draft', none: '' }[p.state], p.builtBy ? `built by Home Studio ${versionText(p.builtBy)}` : ''].filter(Boolean).join(', '));
   }
+  if (s.files) L.push(...filesText(s.files.list, s.files.counts));
   if (s.lastSync) row('last sync', s.lastSync.at, `revision ${s.lastSync.revision}${s.state === 'other-instance' ? `, with ${s.lastSync.url}` : ''}`);
   L.push(`  Home Assistant ${s.url ?? 'none is set up'}`);
   if (s.unreachable) L.push(`  ${s.unreachable.message}`);

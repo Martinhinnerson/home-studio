@@ -32,6 +32,13 @@ export function planText(plan: PublishPlan): string {
   for (const e of plan.bindings.removed) L.push(`  binding - ${e}`);
   if (!plan.bindings.added.length && !plan.bindings.removed.length) L.push('  bindings unchanged');
   if (plan.live) L.push(`  live check: ${plan.live.checked} bound, ${plan.live.missing.length} not in Home Assistant, ${plan.live.unavailable.length} unavailable`);
+  if (plan.houseFiles) {
+    const { files, gone, left } = plan.houseFiles;
+    L.push(`  files kept with it: ${files.length} (${kb(files.reduce((n, f) => n + f.size, 0)).replace(/^\+/, '')})`);
+    for (const f of files) if (f.how !== 'same') L.push(`    ${f.how === 'new' ? '+' : '~'} ${f.path}  ${f.size} B`);
+    for (const p of gone) L.push(`    - ${p}  (the house names it no more)`);
+    for (const f of left) L.push(`    not kept: ${f.path}, ${f.why === 'missing' ? 'which is not found' : 'which is too large'}`);
+  }
   if (plan.removes) L.push(...removesText(plan.removes));
   L.push(`viewer: ${plan.compat.status}${plan.blocked ? ' (BLOCKED)' : ''}: ${plan.compat.reason}`);
   for (const w of plan.warnings) L.push(`warning: ${w}`);

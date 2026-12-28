@@ -30,6 +30,9 @@ export interface PublishPlan {
   live?: LiveCheck;
   /** Home Assistant only (#809): the stored versions this publish makes it remove, or why that cannot be said. */
   removes?: Removes;
+  /** Home Assistant only (#813): the house's own files kept with the version, against the version shown now; `left`: named by
+   *  the house and not kept. Absent: none, or an integration from before them */
+  houseFiles?: { files: { path: string; size: number; sha256: string; how: 'same' | 'new' | 'changed' }[]; gone: string[]; left: { path: string; why: 'missing' | 'too-large' }[] };
   blocked: boolean;
   warnings: string[];
 }

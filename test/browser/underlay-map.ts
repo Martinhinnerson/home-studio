@@ -130,6 +130,7 @@ try {
   assert.ok(Math.abs(u.width - want.width) < 0.002, `width ${u.width} vs ${want.width}`);
   assert.equal(u.rot, 20, 'turned to north');
   // its scale and place against site.geo: about 0.15 m a pixel this far north, and the anchor's lat/lon on the anchor
+  await page.waitForFunction(() => !!document.querySelector('#plan-paper .underlay-image'));      // drawn once it is decoded, which a busy computer does later
   const { w: pw, aspect } = await page.evaluate(async () => {
     const img = document.querySelector('#plan-paper .underlay-image') as SVGImageElement;
     const i = new Image(); i.src = img.href.baseVal; await i.decode();

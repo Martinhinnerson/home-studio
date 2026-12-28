@@ -17,6 +17,7 @@ import { askChoice, askConfirm } from './ask-dialog.ts';
 import { groundFloor, type FloorRef } from './building-floors.ts';
 import { lockedWords } from './design-session.ts';
 import { ESRI_TILES, LM_TILES, MAP_CREDITS, OSM_TILES, lmStatus, mapNote, type MapSource } from './render-map.ts';
+import { mayAddFiles } from './hosted.ts';
 import { heldMessage, storeImage } from './underlay-files.ts';
 import { TILE, cutMetresPerPixel, cutPlacement, cutSize, cutStretch, cutTiles, mapCut, mapImagePath, parseMapImage, type MapCut } from './underlay-map-logic.ts';
 import type { Editor } from './editor.ts';
@@ -131,7 +132,7 @@ export async function underlayFromMap(ed: Editor, floor: string, done: () => voi
   const picked = await askChoice(t('Underlay from a map'), [
     t('The plot and {margin} m round it, at {mpp} m a pixel ({n} tiles), placed by where the house is on the map, turned to north and locked.', { margin: 10, mpp: mpp.toFixed(2), n: cutTiles(cut).length }),
   ], choices, t('Fetch|map')) as MapService | null;
-  if (!picked) return;
+  if (!picked || (SAVED[picked] && !await mayAddFiles())) return;
   if (!await new Promise<boolean>((res) => mapNote(picked, res))) return;
   const index = (doc.raw().floors as any[]).findIndex((f) => String(f?.id) === floor);
   if (doc.raw().floors?.[index]?.underlay && !await askConfirm(t('Replace the plan picture?'), t('The floor\'s underlay picture and its calibration are replaced by the map. The old image file stays.'), t('Replace'))) return;

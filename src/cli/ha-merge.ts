@@ -9,8 +9,9 @@ import { combineInto, type Pick as Choice } from '../core/combine.ts';
 import { HouseDocument } from '../core/document.ts';
 import type { HaTarget } from '../io/publish-target.ts';
 import { autoSnapshot } from '../io/snapshots.ts';
-import { commitHouse, CommitConflict } from './commit.ts';
-import { DraftError, haDraftHelp, look, pullContext, writeSync, type DraftResult, type DraftStatus, type Expected } from './ha-draft.ts';
+import { countFiles, fileKey, sides, sizeWords, type FileList, type HouseFile } from '../core/ha-files.ts';
+import { bringFiles, compared, filesOf, mayNotWrite } from './ha-files.ts';
+import { DraftError, fileWarnings, filesAfter, filesDoneText, haDraftHelp, look, pullContext, writeHouse, writeSync, type DraftResult, type DraftStatus, type Expected } from './ha-draft.ts';
 
 export interface MergeOpts {
   target?: HaTarget; now?: Date; expect?: Expected;
@@ -43,9 +44,9 @@ export interface MergeOutcome extends DraftStatus {
   kept?: string[];
   /** with `text`: the house as it would be, or is, written here */
   text?: string;
-  /** refused because of that: no version could be kept first */
-  noVersion?: true;
   snapshot?: string; warnings: string[]; contextDone?: DraftResult['contextDone'];
+  /** the house's files that come in, or replace those here (#813); `files` are those the combined house names */
+  filesDone?: DraftResult['filesDone'];
 }
 
 /** The words of an --unlock, one per quantity. A measurement keeps its confirmed mark when `from`, where the new value was
@@ -65,28 +66,39 @@ export async function draftMerge(houseOrProject: string, o: MergeOpts = {}): Pro
   const r: MergeOutcome = { ...status, action: 'merge', done: 'nothing', questions: [], settled: [], warnings: [] };
   const no = (refused: string): MergeOutcome => ({ ...r, done: 'refused', refused });
   if (theirs === null) return no('Home Assistant has no draft and no published house to combine with; push sends this one');
-  if (status.same) return r;
-  if (status.state === 'never-synced') return no(`this house was never synced with this Home Assistant${status.otherInstance ? ` (the last sync was with ${status.otherInstance})` : ''}, so what each side changed is not known; choose one with pull --force or push --force`);
-  if (!status.haChanged) return { ...r, next: 'push' };
-  if (!status.localChanged) return { ...r, next: 'pull' };
-  if (c.base === null) return no('the text of the last sync is not kept (it was made before this program kept it), so what each side changed is not known and nothing is guessed; choose one with pull --force or push --force. The next sync keeps it');
+  // the text and the files, each by the side that changed it (#813)
+  const text0 = { same: status.same, here: status.localChanged, there: status.haChanged }, moved = sides(text0, status.fileCounts);
+  if (status.same && !moved.here && !moved.there) return r;
+  if (status.state === 'never-synced' && !status.same) return no(`this house was never synced with this Home Assistant${status.otherInstance ? ` (the last sync was with ${status.otherInstance})` : ''}, so what each side changed is not known; choose one with pull --force or push --force`);
+  if (!moved.there) return { ...r, next: 'push' };
+  if (!moved.here) return { ...r, next: 'pull' };
+  // when one side's text is as it was, that is the text both started with
+  const base = status.same || !status.localChanged ? mine : !status.haChanged ? theirs : c.base;
+  if (base === null) return no('the text of the last sync is not kept (it was made before this program kept it), so what each side changed is not known and nothing is guessed; choose one with pull --force or push --force. The next sync keeps it');
 
   const pick = (key: string): Choice | undefined => (o.mine?.includes(key) ? 'mine' : o.theirs?.includes(key) ? 'theirs' : o.take);
   const twice = o.mine?.find((k) => o.theirs?.includes(k));
   if (twice) return no(`${twice} is given to both --mine and --theirs`);
   const asked = new Set<string>();
-  let m = combineInto(c.base, mine, theirs, (k) => { asked.add(k); return pick(k); });
+  let m = combineInto(base, mine, theirs, (k) => { asked.add(k); return pick(k); });
   if (m.kind === 'failed') return no(m.why === 'unreadable' ? 'one of the two is not a house that can be read, so they cannot be combined' : 'the two do not make a house that can be read; nothing was changed');
+  // which files: those the combined house names, or both houses while it is not known yet
+  const listed = compared(c.files, m.kind === 'ok' ? filesOf(m.text) : c.files.all), both = c.files.supported ? listed.filter((f) => f.state === 'differs' && f.side !== 'here' && f.side !== 'there') : [];
+  for (const f of both) asked.add(fileKey(f.path));
   const wrong = [...(o.mine ?? []), ...(o.theirs ?? [])].find((k) => !asked.has(k));
   if (wrong !== undefined) return no(`${wrong} is not a thing that both changed${asked.size ? `; these are: ${[...asked].join(', ')}` : ''}`);
+  const question = (f: HouseFile): MergeQuestion => ({ key: fileKey(f.path), mine: [`The file here, ${sizeWords(f.here!)}`], theirs: [`The file in Home Assistant, ${sizeWords(f.there!)}`] });
+  const told = both.filter((f) => !pick(fileKey(f.path))).map(question);
+  const ask = (questions: MergeQuestion[]): MergeOutcome => ({ ...no(''), refused: `both changed ${questions.length === 1 ? 'the same thing' : `the same ${questions.length} things`}; choose for each`, questions, ...(listed.length ? { files: listed } : {}) });
   if (m.kind === 'conflict') {
-    const [ours, other] = [changeList(c.base, mine), changeList(c.base, theirs)];
+    const [ours, other] = [changeList(base, mine), changeList(base, theirs)];
     const did = (l: ChangeList, key: string, now: unknown) => { const x = changesAt(l, key).map(changeLine); return x.length ? x : [now === undefined ? 'Removed' : 'Changed']; };
-    return { ...no(''), refused: `both changed ${m.conflicts.length === 1 ? 'the same thing' : `the same ${m.conflicts.length} things`}; choose for each`, questions: m.conflicts.map((x) => ({ key: x.key, mine: did(ours, x.key, x.current), theirs: did(other, x.key, x.alternative) })) };
+    return ask([...m.conflicts.map((x) => ({ key: x.key, mine: did(ours, x.key, x.current), theirs: did(other, x.key, x.alternative) })), ...told]);
   }
+  if (told.length) return ask(told);
 
   // what a person measured, here or there, is not changed by the other side's edit without a word
-  const [B, M, T] = [c.base, mine, theirs].map((x) => parse(x));
+  const [B, M, T] = [base, mine, theirs].map((x) => parse(x));
   let given: { here: Unlock[]; there: Unlock[] };
   try { given = { here: unlocks(o.unlock ?? [], T), there: unlocks(o.unlock ?? [], M) }; } catch (e) { return no((e as Error).message); }
   const checks = (text: string) => { const R = parse(text); return [certaintyCheck(M, R, given.here), certaintyCheck(T, R, given.there)] as const; };
@@ -95,10 +107,10 @@ export async function draftMerge(houseOrProject: string, o: MergeOpts = {}): Pro
     const held = [...here.violations.map(at), ...here.deleted.flatMap((d) => d.confirmed.map((quantity) => at({ id: d.id, quantity }))).filter((x) => !o.unlock?.includes(x))];
     const places = new Map([...elements(M, B)].map(([key, e]) => [JSON.stringify(e.path), key]));
     const leave = new Set(held.flatMap((x) => { const el = findMarked(M, x.slice(0, x.lastIndexOf(':'))), key = el && places.get(JSON.stringify(el.path)); return key ? [key] : []; }));
-    const less = leave.size ? combineInto(c.base, mine, theirs, pick, leave) : m;
+    const less = leave.size ? combineInto(base, mine, theirs, pick, leave) : m;
     if (leave.size && less.kind === 'ok') { m = less; [here, there] = checks(m.text); r.kept = held; }
   }
-  r.settled = m.settled.map((s) => ({ key: s.conflict.key, took: s.pick }));
+  r.settled = m.settled.map((s) => ({ key: s.conflict.key, took: s.pick })).concat(both.map((f) => ({ key: fileKey(f.path), took: pick(fileKey(f.path))! })));
   const done = new Set(certaintyCheck(B, M).violations.map(at));                 // changed here on purpose, unlocked then
   const hits = [...here.violations, ...there.violations.filter((v) => !done.has(at(v)) && !here.violations.some((w) => at(w) === at(v)) && !r.kept?.includes(at(v)))];
   if (hits.length) return { ...no(`confirmed measurements would change: ${hits.map(hitText).join('; ')}. A person measured these: change them only when the owner says so, with --unlock ${hits.map(at).join(',')}`), locked: hits.map(at) };
@@ -108,18 +120,32 @@ export async function draftMerge(houseOrProject: string, o: MergeOpts = {}): Pro
 
   if (o.text) r.text = text;
   r.incoming = changeList(mine, text); r.outgoing = changeList(theirs, text);
-  if (!o.write) return { ...r, done: 'dry-run' };
-  const snap = autoSnapshot(status.house, 'before-ha-pull', { minutes: 0, ...(o.now ? { now: o.now } : {}) });
-  if (!snap.entry) return { ...no(`no version could be kept first (${snap.error ?? snap.skipped}); nothing was written`), noVersion: true };
-  try { await commitHouse(status.house, c.local, text); } catch (e) {
-    if (e instanceof CommitConflict) throw new DraftError(`not written: ${e.message}`, 2, { code: 'changed' });
-    throw new DraftError(`cannot write ${status.house}: ${(e as Error).message}`, 1);
+  const files = text === m.text ? listed : compared(c.files, filesOf(text)), brought = { sent: [] as string[], fetched: [] as string[], replaced: [] as string[] };
+  const late = c.files.supported ? files.filter((f) => f.state === 'differs' && f.side !== 'here' && f.side !== 'there' && !pick(fileKey(f.path))) : [];
+  if (late.length) return ask(late.map(question));
+  if (files.length) { r.files = files; r.fileCounts = countFiles(files, c.files.supported); }
+  r.warnings.push(...fileWarnings(files, c.files.supported));
+  const comes = (f: HouseFile) => f.state === 'not-here' || (f.state === 'differs' && (f.side === 'there' || (f.side !== 'here' && pick(fileKey(f.path)) === 'theirs')));
+  if (c.files.supported) for (const f of files.filter(comes)) {
+    const why = mayNotWrite(status.house, f.path);
+    if (why) r.warnings.push(`${f.path} is not fetched: ${why}`); else (f.state === 'differs' ? brought.replaced : brought.fetched).push(f.path);
   }
+  if (brought.fetched.length + brought.replaced.length) r.filesDone = brought;
+  if (!o.write) return { ...r, done: 'dry-run' };
+  let kept = '';
+  await bringFiles(status.house, c.target, c.files, [...brought.fetched, ...brought.replaced], brought.replaced, (old) => {
+    const snap = autoSnapshot(status.house, 'before-ha-pull', { minutes: 0, files: old, ...(o.now ? { now: o.now } : {}) });
+    if (!snap.entry) throw new DraftError(`no version could be kept first (${snap.error ?? snap.skipped}); nothing was written`, 2, { code: 'version' });
+    kept = snap.entry.id;
+  }, async () => { if (text !== mine) await writeHouse(status.house, c.local, text); });
   // both sides now start from Home Assistant's draft: what the result has besides is a change made here, for push to send
-  r.warnings.push(...await writeSync(status, { url: status.url, revision: draft.revision, at: (o.now ?? new Date()).toISOString() }, theirs));
+  // a file that should have been replaced and could not be keeps what was known about it
+  const now: FileList = {};
+  for (const f of files) if (c.files.there[f.path] && !(comes(f) && !brought.fetched.includes(f.path) && !brought.replaced.includes(f.path))) now[f.path] = c.files.there[f.path]!;
+  r.warnings.push(...await writeSync(status, { url: status.url, revision: draft.revision, at: (o.now ?? new Date()).toISOString(), files: filesAfter(c, now) }, theirs));
   const ctx = { done: 'recorded' as const, same: false, house: r.house, warnings: r.warnings, contextDone: r.contextDone, ...(r.context ? { context: r.context } : {}) };
   await pullContext({ ...c, local: Buffer.from(text) }, ctx, {});                // the neighbours' file, when it is missing here
-  return { ...r, done: 'written', snapshot: snap.entry.id, contextDone: ctx.contextDone, ...(ctx.context ? { context: ctx.context } : {}) };
+  return { ...r, done: 'written', snapshot: kept, contextDone: ctx.contextDone, ...(ctx.context ? { context: ctx.context } : {}) };
 }
 
 const quoted = (s: string) => (/^[\w./:@#+-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
@@ -141,7 +167,10 @@ export function mergeText(r: MergeOutcome): string {
     L.push(r.done === 'written' ? `merged into ${r.house} (version ${r.snapshot} kept before)` : 'merge: would combine both; nothing changed yet');
     if (r.incoming) L.push(...listText('Into the house here', r.incoming));
     if (r.outgoing) L.push(...listText('To send to Home Assistant afterwards', r.outgoing));
+    const later = r.files?.filter((f) => r.fileCounts?.supported && (f.state === 'not-there' || (f.state === 'differs' && !r.filesDone?.replaced.includes(f.path)))) ?? [];
+    if (later.length) L.push(`  files to send: ${later.map((f) => `${f.path} (${sizeWords(f.here!)})`).join(', ')}`);
     for (const s of r.settled) L.push(`  both changed ${s.key}: ${s.took === 'mine' ? 'yours is kept' : 'Home Assistant\'s is taken'}`);
+    L.push(...filesDoneText(r.filesDone, r.files, r.done === 'dry-run'));
     if (r.contextDone === 'restored') L.push(`  neighbours file ${r.context!.path}: written from Home Assistant`);
     L.push(r.done === 'written' ? 'Not sent: send it with ha draft push.' : 'Add --write to do it.');
   }

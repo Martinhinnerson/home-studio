@@ -7,7 +7,8 @@ import { certaintyCheck, findMarked } from '../core/certainty.ts';
 import { changeGroups, changeLine, changesAt, changeList, type ChangeList } from './change-list.ts';
 import type { Editor } from './editor.ts';
 import type { HaAlong, HaPartStatus, HaPreview, HaStays } from './house-ha-api.ts';
-import { actsOf, beforePublish, refusedWords, rows, verdict, whenWords, type Act } from './ha-part-words.ts';
+import { fileKey, type HouseFile } from '../core/ha-files.ts';
+import { actsOf, beforePublish, differsWords, filesNote, leftWords, refusedWords, rows, sizeText, verdict, whenWords, type Act } from './ha-part-words.ts';
 import { t, tn } from './i18n.ts';
 import { h } from './panel.ts';
 import { QUANTITY } from './panel-history.ts';
@@ -15,7 +16,7 @@ import { named } from './rule-words.ts';
 import { HaRefused, type ServerHandle } from './server-house.ts';
 
 export interface HaDialogOptions {
-  save: () => Promise<void>; look: () => Promise<void>; settings: () => Promise<unknown>;
+  save: () => Promise<void>; look: () => Promise<void>; files: () => void; settings: () => Promise<unknown>;
   told: (s: HaPartStatus) => void; from: HTMLElement;
   /** what was just done, said above where they stand now */
   done?: string;
@@ -56,21 +57,32 @@ function measureWords(ids: readonly string[], here: string, others: readonly (st
   return new Map(ids.map((k) => [k, out.get(k) ?? k.replace(/:([^:]*)$/, (_, q) => ` · ${QUANTITY[q] ?? q}`)]));
 }
 
-function filesView(a: HaAlong | undefined, stays: HaStays | undefined, draft: boolean): Child[] {
-  const out: Child[] = [];
-  if (a && draft) out.push(h('h4', {}, t('Files that go along')), h('ul', {}, h('li', {}, {
+type Files = HaPreview['files'];
+const items = (lines: string[], name = '') => h('ul', name ? { 'data-files': name } : {}, ...lines.map((x) => h('li', {}, x)));
+const withSize = (f: HouseFile, side: 'here' | 'there') => t('{file} ({size})', { file: f.path, size: sizeText(f[side]) });
+/** What a step leaves where it is, and why. */
+function leftView(files: Files, step: 'send' | 'fetch' | 'publish'): Child[] {
+  const left = [...(files?.list ?? []).map((f) => leftWords(f, step)).filter(Boolean), ...(step === 'fetch' ? files?.refused ?? [] : []).map((file) => t('{file}: may not be written here, so it is not fetched', { file }))];
+  return files?.supported && left.length ? [h('h4', {}, t('Files that stay where they are')), items(left, 'left')] : [];
+}
+/** This Home Assistant is older than the files of a house. */
+const tooOld = (files: Files): Child[] => (files && !files.supported ? [h('h4', {}, t('Home Assistant cannot keep these yet')), p(t('Update the Home Studio integration in Home Assistant to have the house’s pictures and models there too. The house itself goes without them:')), items(files.list.map((f) => f.path), 'old')] : []);
+
+function filesView(a: HaAlong | undefined, stays: HaStays | undefined, files: Files): Child[] {
+  const out: Child[] = [], sent = files?.supported ? files.list.filter((f) => f.state === 'not-there' || f.state === 'differs') : [], same = files?.supported ? files.list.filter((f) => f.state === 'same').length : 0;
+  if (a || sent.length || same) out.push(h('h4', {}, t('Files that go along')), h('ul', { 'data-files': 'sent' }, ...sent.map((f) => h('li', {}, f.state === 'differs' ? t('{file} ({size}): replaces the one there', { file: f.path, size: sizeText(f.here) }) : withSize(f, 'here'))),
+    ...(same ? [h('li', {}, tn(same, '{n} picture or model is there already', '{n} pictures and models are there already'))] : []), ...(a ? [h('li', {}, {
     sent: t('{file} (the neighbouring buildings)', { file: a.name }), same: t('{file} (the neighbouring buildings): already there', { file: a.name }),
     missing: t('{file} (the neighbouring buildings): not found beside the house, so it is not sent', { file: a.name }),
     unsupported: t('{file} (the neighbouring buildings): this Home Assistant is too old to keep it', { file: a.name }), fetched: '', kept: '',
-  }[a.how])));
-  if (!stays) return out;
-  const stay = [stays.designs ? tn(stays.designs, '{n} design', '{n} designs') : '', stays.history ? t('the history') : '', stays.records ? t('your private records') : ''].filter(Boolean);
-  if (stay.length) out.push(h('h4', {}, t('Stays on this computer')), p(stay.join(', ')));
-  if (draft && stays.files.length) {
-    out.push(h('h4', {}, t('Home Assistant cannot keep these yet')), p(t('Pictures and models beside the house are not sent with the draft, so the editor inside Home Assistant does not show them:')),
-      h('ul', {}, ...stays.files.slice(0, 8).map((x) => h('li', {}, x)), ...(stays.files.length > 8 ? [h('li', {}, t('and {n} more', { n: stays.files.length - 8 }))] : [])));
-  }
+  }[a.how])] : [])));
+  out.push(...leftView(files, 'send'), ...tooOld(files), ...staysView(stays));
   return out;
+}
+function staysView(stays: HaStays | undefined): Child[] {
+  if (!stays) return [];
+  const stay = [stays.designs ? tn(stays.designs, '{n} design', '{n} designs') : '', stays.history ? t('the history') : '', stays.records ? t('your private records') : ''].filter(Boolean);
+  return stay.length ? [h('h4', {}, t('Stays on this computer')), p(stay.join(', '))] : [];
 }
 
 export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOptions): void {
@@ -128,7 +140,7 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
     if (!s) return;
     status = s;
     o.told(s);
-    const list = h('ul', { class: 'ha-rows' }, ...rows(s).map((r) => h('li', {}, h('div', {}, h('strong', {}, r.title), h('span', { class: 'ha-what' }, r.what), ...(r.when ? [h('span', {}, r.when)] : [])),
+    const list = h('ul', { class: 'ha-rows' }, ...rows(s).map((r) => h('li', {}, h('div', {}, h('strong', {}, r.title), h('span', { class: 'ha-what' }, r.what), ...(r.when ? [h('span', {}, r.when)] : []), ...(r.by ? [h('span', { class: 'ha-what ha-by' }, r.by)] : [])),
       ...(r.badge ? [h('span', { class: r.strong ? 'ha-badge strong' : 'ha-badge' }, r.badge)] : []))));
     if (s.state === 'not-reachable') {
       const again = button(t('Look again'), 'again', () => void overview(), s.unreachable === 'not-set-up' ? '' : 'primary'), set = settings();
@@ -140,7 +152,7 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
     const buttons = can.map((a) => { const b = button(LABEL[a](), a, go[a], a === main && !unsaved ? 'primary' : ''); b.disabled = unsaved && a !== 'differs'; return b; });
     const save = unsaved ? button(t('Save first'), 'save', () => void saveFirst(), 'primary') : null;
     step({ title: 'Home Assistant', note: [done, verdict(s)].filter(Boolean).join(' '), tone: s.state === 'in-step' ? '' : 'act',
-      body: [unsaved && p(t('You have changes that are not saved yet. Save first: only the saved house is sent or published, and nothing is fetched over unsaved changes.'), 'ha-unsaved'), list,
+      body: [unsaved && p(t('You have changes that are not saved yet. Save first: only the saved house is sent or published, and nothing is fetched over unsaved changes.'), 'ha-unsaved'), list, filesNote(s) && p(filesNote(s), 'ha-files'),
         can.length > 0 && p(t('Sending changes the draft only. Publishing changes what the household sees.'), 'muted')],
       acts: [close(), ...buttons, ...(save ? [save] : [])], focus: save ?? buttons.find((b) => b.classList.contains('primary')) });
   }
@@ -177,6 +189,9 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
       const back = s.state === 'ha-newer';
       parts.push(h('h3', {}, back ? t('In the draft, and not on this computer yet') : t('On this computer, and not in the draft yet')), changesView(back ? listOf(v.here, v.draft) : listOf(v.draft, v.here)));
     }
+    const other = v.files?.supported ? v.files.list.filter((f) => f.state !== 'same') : [];
+    if (other.length) parts.push(h('h3', {}, t('Pictures, models and other files')), items(other.map(differsWords), 'differ'));
+    parts.push(...tooOld(v.files));
     if (s.published.state !== 'none') {
       const newest = s.state === 'ha-newer' ? v.draft : v.here;
       parts.push(h('h3', {}, t('Not published yet')), v.published === null ? p(t('It cannot be listed: Home Assistant does not give out the house that is published, and it is not kept here.')) : v.published === newest ? p(t('Nothing: it is published.')) : changesView(listOf(v.published, newest)));
@@ -197,35 +212,53 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
     const no = back();
     step({ title: t('Send to the draft in Home Assistant'), note: v.replaces ? t('The draft there has changes that were not made here. Sending replaces them. The draft as it is now is kept in History on this computer first.') : '', tone: v.replaces ? 'bad' : '',
       body: [...(lost ? [h('h3', {}, t('Replaced in Home Assistant')), changesView(lost), h('h3', {}, t('Sent'))] : []),
-        v.draft === null ? p(t('Home Assistant has no house yet. The whole house is sent.')) : changesView(l, t('No thing in the house differs, only how the file is written.')),
-        ...filesView(v.along, v.stays, true),
+        v.draft === null ? p(t('Home Assistant has no house yet. The whole house is sent.')) : changesView(l, v.draft === v.here ? t('The house itself is the same.') : t('No thing in the house differs, only how the file is written.')),
+        ...filesView(v.along, v.stays, v.files),
         p(v.publishedAt ? t('This changes the draft only. The household keeps seeing the version from {when} until you publish.', { when: whenWords(v.publishedAt) }) : t('This changes the draft only. The household sees nothing of it until you publish.'), 'muted')],
       acts: [no, go], focus: v.replaces ? no : go });
   }
 
   // ---- fetch --------------------------------------------------------------------------------------------------------------
   /** The house file was written: the page takes it in as when anything else writes it, as one undo step. */
-  async function taken(base: string | undefined, words: string): Promise<void> {
+  async function taken(base: string | undefined, words: string, files: boolean): Promise<void> {
     dialog.close();                        // the page takes nothing in under a dialog
     for (let i = 0; i < 20 && base && await house!.holds() !== base; i++) { await o.look(); await new Promise((r) => setTimeout(r, 150)); }
+    if (files && ed.source) {               // other pictures and models under the same names: read anew, not from what the page remembers
+      const read = ed.source.readFile;
+      ed.source.readFile = (path) => read(path);
+      ed.builder.reset();
+      ed.builder.newFiles();
+      ed.rebuild(true);
+      o.files();
+    }
     openHaPart(ed, house, { ...o, done: words });
   }
   async function fetchIt(): Promise<void> {
     const v = await preview('fetch');
     if (!v) return;
-    const l = listOf(v.here, v.draft), locked = v.locked ?? [], lost = v.replaces ? listOf(v.base ?? v.draft!, v.here) : null;
+    const l = listOf(v.here, v.draft), locked = v.locked ?? [], lost = v.replaces ? listOf(v.base ?? v.draft!, v.here) : null, files = v.files?.supported ? v.files : undefined;
+    const comes = files?.list.filter((f) => f.state === 'not-here' && !files.refused.includes(f.path)) ?? [], other = files?.list.filter((f) => f.state === 'differs' && !files.refused.includes(f.path)) ?? [], ticked = new Set<string>();
     const go = button(v.replaces ? t('Replace the house here') : l?.changes.length ? tn(l.changes.length, 'Fetch {n} change', 'Fetch {n} changes') : t('Fetch'), 'do-fetch', async () => {
-      const r = await act('/fetch', t('Fetching…'), { shown: v.shown, ...(v.replaces ? { replace: true } : {}), ...(locked.length ? { unlock: locked } : {}) });
-      if (r) void taken(r.base, t('Fetched. The house as it was is in History, and Undo takes it back.'));
+      const r = await act('/fetch', t('Fetching…'), { shown: v.shown, ...(v.replaces ? { replace: true } : {}), ...(locked.length ? { unlock: locked } : {}), ...(ticked.size ? { files: [...ticked] } : {}) });
+      if (r) void taken(r.base, v.draft === v.here ? t('Fetched. What was replaced is in History.') : t('Fetched. The house as it was is in History, and Undo takes it back.'), comes.length + ticked.size > 0);
     }, v.replaces ? 'danger' : 'primary');
     const tick = h('input', { type: 'checkbox', 'data-ha-unlock': 'all' }) as HTMLInputElement;
-    tick.onchange = () => { go.disabled = !tick.checked; };
-    go.disabled = locked.length > 0;
+    // a list where only files differ brings nothing before one is ticked
+    const only = v.draft === v.here && !comes.length && v.along?.how !== 'fetched' && other.length > 0;
+    const open = () => { go.disabled = (locked.length > 0 && !tick.checked) || (only && !ticked.size); };
+    tick.onchange = open;
+    open();
+    const ticks = other.length > 0 && h('div', { class: 'ha-locked' }, p(t('These files are different here, and stay as they are. Tick those that the ones in Home Assistant should replace. The file here is kept in History first:')), ...other.map((f) => {
+      const c = h('input', { type: 'checkbox', 'data-ha-file': f.path }) as HTMLInputElement;
+      c.onchange = () => { if (c.checked) ticked.add(f.path); else ticked.delete(f.path); open(); };
+      return h('label', {}, c, ' ', differsWords(f));
+    }));
     const no = back();
     step({ title: t('Fetch from Home Assistant'), note: v.replaces ? t('The house here has changes that are not in Home Assistant. Fetching replaces them. The house as it is now is kept in History first.') : '', tone: v.replaces ? 'bad' : '',
       body: [...(lost ? [h('h3', {}, t('Replaced here')), changesView(lost), h('h3', {}, t('Fetched'))] : []),
-        changesView(l, t('No thing in the house differs, only how the file is written.')),
+        changesView(l, v.draft === v.here ? t('The house itself is the same.') : t('No thing in the house differs, only how the file is written.')),
         locked.length > 0 && h('div', { class: 'ha-locked' }, p(t('These measurements are confirmed here, and fetching changes them:')), h('ul', {}, ...[...measureWords(locked, v.here, [v.draft]).values()].map((x) => h('li', {}, x))), h('label', {}, tick, ' ', t('Yes, change these too'))),
+        comes.length > 0 && h('h4', {}, t('Files that are fetched')), comes.length > 0 && items(comes.map((f) => withSize(f, 'there')), 'fetched'), ticks, ...leftView(files, 'fetch'), ...tooOld(v.files),
         v.along?.how === 'fetched' && p(t('{file}, with the neighbouring buildings, is fetched too.', { file: v.along.name })),
         p(t('The house here is kept in History first. Home Assistant is not changed.'), 'muted')],
       acts: [no, go], focus: v.replaces || locked.length ? no : go });
@@ -242,10 +275,11 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
       const go = button(t('Continue'), 'choose', () => void combine(now, unlock, seen), 'primary') as HTMLButtonElement;
       const open = () => { go.disabled = v.questions!.some((k) => !now[k]); };
       const did = (l: ChangeList, key: string) => changesAt(l, key).map(changeLine).join('; ') || t('Changed');
-      const asks = v.questions.map((key, i) => h('fieldset', { 'data-question': key }, h('legend', {}, (changesAt(mine, key)[0] ?? changesAt(theirs, key)[0])?.where || t('The house')), ...(['mine', 'theirs'] as const).map((s) => {
+      const fileOf = (key: string) => v.files?.list.find((f) => fileKey(f.path) === key);
+      const asks = v.questions.map((key, i) => h('fieldset', { 'data-question': key }, h('legend', {}, fileOf(key)?.path || (changesAt(mine, key)[0] ?? changesAt(theirs, key)[0])?.where || t('The house')), ...(['mine', 'theirs'] as const).map((s) => {
         const r = h('input', { type: 'radio', name: `ha-q-${i}`, value: s }) as HTMLInputElement;
         r.onchange = () => { now[key] = s; open(); };
-        return h('label', {}, r, h('span', {}, h('strong', {}, s === 'mine' ? t('This computer') : 'Home Assistant'), ` ${did(s === 'mine' ? mine : theirs, key)}`));
+        return h('label', {}, r, h('span', {}, h('strong', {}, s === 'mine' ? t('This computer') : 'Home Assistant'), ` ${fileOf(key) ? t('its file, {size}', { size: sizeText(fileOf(key)![s === 'mine' ? 'here' : 'there']) }) : did(s === 'mine' ? mine : theirs, key)}`));
       })));
       open();
       return step({ title: t('Combine both'), note: tn(v.questions.length, '{n} thing was changed in both places. Choose which to keep.', '{n} things were changed in both places. Choose which to keep.'), tone: 'act', body: asks, acts: [no, go], focus: asks[0]!.querySelector('input')! });
@@ -259,11 +293,14 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
       return h('label', {}, c, ' ', words.get(id)!);
     }));
     if (v.locked) return step({ title: t('Combine both'), note: t('Nothing has been changed yet.'), body: [box], acts: [no] });
+    const files = v.files?.supported ? v.files : undefined, theirs = (f: HouseFile) => !files!.refused.includes(f.path) && (f.state === 'not-here' || (f.state === 'differs' && (f.side === 'there' || v.settled?.some((x) => x.key === fileKey(f.path) && x.took === 'theirs'))));
+    const into = files?.list.filter(theirs) ?? [], out = files?.list.filter((f) => (f.state === 'not-there' || f.state === 'differs') && !theirs(f) && !files.refused.includes(f.path)) ?? [];
     const go = button(t('Combine'), 'do-combine', async () => {
       const r = await act('/combine', t('Combining…'), { shown: v.shown, ...choice });
-      if (r) void taken(r.base, t('Combined in the house here, and not sent yet. The house as it was is in History, and Undo takes it back.'));
+      if (r) void taken(r.base, t('Combined in the house here, and not sent yet. The house as it was is in History, and Undo takes it back.'), into.length > 0);
     }, 'primary');
-    step({ title: t('Combine both'), body: [h('h3', {}, t('Comes into the house here')), changesView(listOf(v.here, v.result!)), box, h('h3', {}, t('To send to Home Assistant afterwards')), changesView(listOf(v.draft, v.result!)),
+    step({ title: t('Combine both'), body: [h('h3', {}, t('Comes into the house here')), changesView(listOf(v.here, v.result!)), into.length > 0 && items(into.map((f) => (f.state === 'differs' ? t('{file} ({size}): replaces the one here, which is kept in History', { file: f.path, size: sizeText(f.there) }) : withSize(f, 'there'))), 'fetched'), box,
+      h('h3', {}, t('To send to Home Assistant afterwards')), changesView(listOf(v.draft, v.result!)), out.length > 0 && items(out.map((f) => withSize(f, 'here')), 'sent'), ...(files ? leftView({ ...files, list: [] }, 'fetch') : []), ...tooOld(v.files),
       p(t('The house here is kept in History first. The draft and what the household sees are not changed.'), 'muted')], acts: [no, go], focus: go });
   }
 
@@ -292,7 +329,8 @@ export function openHaPart(ed: Editor, house: ServerHandle | null, o: HaDialogOp
       body: [h('h3', {}, t('Changes for the household')), plan.first ? p(t('Nothing is published yet, so the whole house is new.')) : v.published === null ? p(t('It cannot be listed: Home Assistant does not give out the house that is published, and it is not kept here.')) : changesView(listOf(v.published, v.here), t('No thing in the house differs, but its files do.')),
         ...names(t('Entities that Home Assistant does not have'), plan.missing), ...names(t('Entities that are unavailable right now'), plan.unavailable),
         ...names(t('Files that were not found and are left out'), plan.lacking),
-        h('h4', {}, t('Older versions')), gone, ...filesView(undefined, v.stays, false)],
+        ...(v.files?.supported ? names(t('Files kept with the version, for administrators only'), v.files.list.filter((f) => f.state === 'same').map((f) => withSize(f, 'here'))) : []), ...leftView(v.files, 'publish'), ...tooOld(v.files),
+        h('h4', {}, t('Older versions')), gone, ...staysView(v.stays)],
       acts: [no, go], focus: no });
   }
 

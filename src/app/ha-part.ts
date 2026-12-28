@@ -23,6 +23,8 @@ export interface HaPartOptions {
   commit: () => boolean;
   /** look at the house file now, as when something else wrote it */
   look: () => Promise<void>;
+  /** pictures or models came: say again what the house names and cannot read */
+  files: () => void;
   settings: () => Promise<unknown>;
 }
 

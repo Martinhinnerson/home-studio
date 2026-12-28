@@ -3,7 +3,7 @@
 import { imageSize } from '../io/asset-inventory.ts';
 import { assetName, freePath, keep, type Stored } from './house-files.ts';
 import { canPickDir, type Source } from './files.ts';
-import { inHomeAssistant } from './hosted.ts';
+import { filesGoWithSave, inHomeAssistant } from './hosted.ts';
 import { t } from './i18n.ts';
 
 export type ImageKind = 'png' | 'jpg' | 'webp';
@@ -42,6 +42,7 @@ export async function storePdf(source: Source, fileName: string, bytes: Uint8Arr
  *  which Home Assistant and some browsers lack. */
 export function heldMessage(what: 'picture' | 'model', kept: boolean | undefined): string {
   const picture = what === 'picture';
+  if (filesGoWithSave()) return picture ? t('The picture goes to Home Assistant when you save.') : t('The model goes to Home Assistant when you save.');
   const now = kept === true
     ? (picture ? t('The picture is kept in this browser for now.') : t('The model is kept in this browser for now.'))
     : kept === false
