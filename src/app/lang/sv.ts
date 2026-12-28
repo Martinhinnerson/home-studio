@@ -3070,6 +3070,8 @@ export const words: Record<string, string> = {
   'Automation draft': 'Utkast till automation',
   'Start from': 'Börja från',
   'Choose…': 'Välj…',
+  'Choose this…': 'Välj den här…',
+  'Open the house’s folder to choose an alternative.': 'Öppna husets mapp för att välja ett alternativ.',
   'An empty draft': 'Ett tomt utkast',
   'Open a draft file…': 'Öppna en utkastfil…',
   'A draft. Nothing is sent to Home Assistant.': 'Ett utkast. Inget skickas till Home Assistant.',

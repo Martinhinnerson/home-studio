@@ -308,6 +308,11 @@ try {
   const mine = await text(page);
   await act(page, 'big-bath', 'show');
   await page.waitForSelector('#alternative-shown');
+  // #830: chosen from where it is looked at, too
+  assert.ok(await page.isEnabled('#alternative-shown [data-act=choose-shown]'));
+  await page.click('#alternative-shown [data-act=choose-shown]');
+  await page.waitForSelector('.alt-dialog');
+  await page.click('.alt-dialog [data-act=cancel]');
   await act(page, 'big-bath', 'choose');
   await page.waitForSelector('.alt-dialog');
   assert.match((await page.textContent('.alt-dialog'))!, /Removed: 1 piece of furniture \(Chest\).*unsaved changes included/s);
@@ -422,6 +427,8 @@ try {
   assert.match((await plain.textContent('.alt-why'))!, /use the editor on your own computer/);
   assert.equal(await plain.$('[data-act=choose]'), null);
   await show(plain, 'big-bath');
+  assert.ok(await plain.isDisabled('#alternative-shown [data-act=choose-shown]'), 'cannot be written: disabled');
+  assert.ok((await plain.getAttribute('#alternative-shown [data-act=choose-shown]', 'title'))!.length > 0, 'and says why');
   await back(plain);
   // and from the command search
   await plain.keyboard.press('Control+k');

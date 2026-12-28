@@ -34,7 +34,7 @@ import { sunPosition } from '../core/solar.ts';
 import { mapCredit, surroundingsKey, surroundingsOptions, surroundingsSection } from './render-map.ts';
 import { msg, t } from './i18n.ts';
 import { rendered } from './render-shown.ts';
-import { alternativeChoices, showAlternativeFile } from './alternatives-panel.ts';
+import { alternativeChoices, chooseShownControls, showAlternativeFile } from './alternatives-panel.ts';
 import type { House } from '../core/spec.ts';
 
 // What the viewer's problems layer says (#395, viewer/problems.ts); it looks them up in the same dictionaries (i18n.ts addWords).
@@ -247,6 +247,7 @@ export class RenderMode {
       back.onclick = () => ed.leaveAlternative();
       box.append(back);
     }
+    if (name) box.append(...chooseShownControls(ed));
   }
 
   enter(): void {

@@ -235,11 +235,26 @@ export async function showAgain(ed: Editor, is: (file: string) => boolean): Prom
   if (e && state === s && s.session === ed.session && !ed.alternative) await look(ed, e);
 }
 
+/** "Choose this…" for the alternative on show (#830), where it is looked at: the banner and Live. The button runs the same
+ *  choice as the list's. When the alternatives cannot be written it is disabled, and says why. Nothing when none is shown. */
+export function chooseShownControls(ed: Editor): HTMLElement[] {
+  const s = state?.session === ed.session ? state : null, file = ed.alternative !== null ? s?.shown?.file : undefined;
+  if (!s || !file) return [];
+  const e = s.list?.entries.find((x) => x.file === file), write = s.list?.write, why = s.list?.why || t('Open the house’s folder to choose an alternative.');
+  const b = button(t('Choose this…'), 'choose-shown', () => e && choose(ed, e));
+  if (!e || !write) {
+    b.disabled = true;
+    b.title = why;
+    return [b, h('span', { class: 'alt-why', 'data-act': 'choose-why' }, why)];
+  }
+  return [b];
+}
+
 /** The line over the drawing while an alternative is shown, with the way back. */
 function banner(ed: Editor, place: HTMLElement): void {
   let el: HTMLElement | null = null, said = '';
   const sync = () => {
-    const name = ed.alternative, asMade = !!state?.shown?.asMade, key = name === null ? '' : `${name}|${asMade}`;
+    const name = ed.alternative, asMade = !!state?.shown?.asMade, key = name === null ? '' : `${name}|${asMade}|${!!state?.list?.write}|${state?.shown?.file ?? ''}`;
     if (key === said) return;
     said = key;
     el?.remove();
@@ -248,7 +263,7 @@ function banner(ed: Editor, place: HTMLElement): void {
     el = h('div', { id: 'alternative-shown', role: 'region', 'aria-labelledby': 'alternative-shown-title' },
       h('div', {}, h('strong', { id: 'alternative-shown-title', role: 'status' }, t('You are looking at “{name}”', { name })),
         h('p', {}, (asMade ? t('Shown as it was made: it cannot be combined with the house as it is now.') + ' ' : '') + t('The house is not changed. Saving, printing and sharing use the house, and editing waits.'))),
-      h('div', { class: 'draft-acts' }, button(t('Back to the house'), 'back', () => ed.leaveAlternative(), 'primary')));
+      h('div', { class: 'draft-acts' }, ...chooseShownControls(ed), button(t('Back to the house'), 'back', () => ed.leaveAlternative(), 'primary')));
     place.prepend(el);
   };
   ed.on((what) => { if (what === 'status' || what === 'selection') sync(); });
