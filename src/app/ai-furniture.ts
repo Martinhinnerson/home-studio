@@ -14,6 +14,7 @@ import { t, tn } from './i18n.ts';
 import { ModelView } from './model-view.ts';
 import { categoryName, removeMyModel, saveMyModel } from './my-models.ts';
 import { h } from './panel.ts';
+import { editMine } from './piece-open.ts';
 
 const STEPS = {
   reading_link: () => t('Reading the page…'), asking: () => t('Designing the piece…'),
@@ -68,11 +69,12 @@ export async function openFurnitureAI(kept: (p: AskedPiece) => void, entry?: Lib
   const back = h('button', { type: 'button' }, icon('undo'), h('span', {}, t('Previous version'))) as HTMLButtonElement;
   const keep = h('button', { type: 'button' }, entry ? t('Save changes') : t('Add to my furniture')) as HTMLButtonElement;
   const place = h('button', { type: 'button', class: 'primary' }, entry ? t('Save and place') : t('Add and place')) as HTMLButtonElement;
+  const byHand = h('button', { type: 'button', class: 'ai-parts' }, t('Edit its parts…')) as HTMLButtonElement;      // #856
   const remove = h('button', { type: 'button', class: 'ai-remove' }, t('Delete')) as HTMLButtonElement;
   remove.hidden = !entry;
   const stageEl = h('div', { class: 'ai-stage' });
   const result = h('section', { class: 'ai-result', 'aria-label': t('The piece') }, stageEl,
-    h('label', { for: 'ai-name' }, t('Name')), name, facts, note, h('div', { class: 'ai-row ai-keep' }, back, remove, keep, place));
+    h('label', { for: 'ai-name' }, t('Name')), name, facts, note, h('div', { class: 'ai-row ai-keep' }, back, remove, byHand, keep, place));
 
   const close = h('button', { type: 'button', class: 'ghost ai-close', 'aria-label': t('Close') }, '×');
   const dialog = h('dialog', { class: 'ai-dialog', 'aria-labelledby': 'ai-title' },
@@ -101,6 +103,8 @@ export async function openFurnitureAI(kept: (p: AskedPiece) => void, entry?: Lib
     stop.hidden = !busy;
     for (const b of [go, add, who, back, keep, place, remove, name, text, link, width.input, depth.input, height.input] as (HTMLButtonElement | HTMLInputElement)[]) b.disabled = busy;
     back.hidden = versions.length < 2;
+    byHand.hidden = !entry || versions.length > 1;
+    byHand.disabled = busy;
     dialog.classList.toggle('has-piece', !!spec);
     strip.replaceChildren(...photos.map((p, i) => {
       const x = h('button', { type: 'button', 'aria-label': t('Remove picture {n}', { n: i + 1 }) }, '×') as HTMLButtonElement;
@@ -203,6 +207,7 @@ export async function openFurnitureAI(kept: (p: AskedPiece) => void, entry?: Lib
   back.onclick = () => { versions.pop(); show(); };
   keep.onclick = () => void save(false);
   place.onclick = () => void save(true);
+  byHand.onclick = () => { dialog.close(); editMine(entry!); };
   remove.onclick = async () => {
     if (!entry || !await askYes(t('Delete {name} from your furniture? Houses that use it keep it.', { name: entry.spec.name }), t('Delete'), true)) return;
     try { await removeMyModel(entry.id); versions = []; dialog.close(); } catch (e) { error.textContent = (e as Error).message; }

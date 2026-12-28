@@ -4,9 +4,10 @@
 
 import { fetchFeatures } from './hosted.ts';
 import { displayUnits, showLength } from '../core/display-units.ts';
-import { CATALOGUE, LIBRARY_MODELS, searchCatalogue, searchLibraryModels, libraryPlacement, type LibraryModel } from './catalogue.ts';
+import { CATALOGUE, LIBRARY_MODELS, placeable, searchCatalogue, searchLibraryModels, libraryPlacement, type LibraryModel } from './catalogue.ts';
 import { canPickModel, pickModel } from './own-model-ui.ts';
 import { thumbUrl } from './thumbs.ts';
+import { GARDEN_THINGS, gardenThing, searchGarden } from './garden-things.ts';
 import { modelName, modelWords } from './model-names.ts';
 import { icon } from './icons.ts';
 import { t } from './i18n.ts';
@@ -15,6 +16,7 @@ import { HOUSE_MODEL, type ModelSpec } from '../core/model-spec.ts';
 import { parseModelSpec } from '../core/model-spec-parse.ts';
 import { taskProviders } from './ai-task.ts';
 import { openFurnitureAI } from './ai-furniture.ts';
+import { withPieceEdit } from './piece-open.ts';
 import { modelPicture } from './model-view.ts';
 import { categoryName, hasLibrary, loadMyModels, myModels, onMyModels } from './my-models.ts';
 import { addRecent, availableRecent, parseRecent, recentKey, type Recent } from './recent-furniture.ts';
@@ -37,12 +39,14 @@ export function startMyFurniture(): void {
 }
 
 export const DRAG_TYPE = 'application/x-home-studio-furniture';
-type Entry = (typeof CATALOGUE)[number];
+type Entry = (typeof CATALOGUE)[number] | (typeof GARDEN_THINGS)[number];
 
 const RECENT_KEY = 'home-studio:recent-furniture';
 let query = '';
 let category = 'All';
 let replacesNow = false;
+/** The Furniture tab opens on its Outdoors group (the command box, #853). */
+export function showGarden(): void { category = 'Outdoors'; query = ''; }
 
 const PINNED_KEY = 'home-studio:pinned-furniture';
 
@@ -233,7 +237,7 @@ function recentCard(r: ReturnType<typeof availableRecent<LibraryModel, ReturnTyp
   const again = () => place(entry.type, entry.model ? { model: entry.model, ...(entry.size ? { size: entry.size } : {}) } : undefined);
   let b: HTMLButtonElement;
   if (r.kind === 'mine') b = myButton(r.piece, place);
-  else if (r.kind === 'type') b = card(CATALOGUE.find(c => c.type === entry.type)!, place);
+  else if (r.kind === 'type') b = card(placeable(entry.type)!, place);
   else {
     if (r.kind === 'library') b = libraryCard(r.model, entry.size ? again : place);
     else {
@@ -250,14 +254,16 @@ function recentCard(r: ReturnType<typeof availableRecent<LibraryModel, ReturnTyp
   return b;
 }
 
-const sources = (raw?: any) => ({
-  types: new Set(CATALOGUE.map(c => c.type)), library: LIBRARY_MODELS, models: raw?.models ?? {}, used: houseModels(raw),
+const sources = (raw?: any, garden = false) => ({
+  types: new Set([...CATALOGUE, ...(garden ? GARDEN_THINGS : [])].map(c => c.type)), library: LIBRARY_MODELS, models: raw?.models ?? {}, used: houseModels(raw),
   mine: hasLibrary() ? myModels() : [], kit: (model: string) => !!thumbUrl('kenney:' + model),
 });
 
-/** The Furniture tab's content. `replaces`: a click puts the piece where the selected one stands (#724). */
-export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false): HTMLElement {
+/** The Furniture tab's content. `replaces`: a click puts the piece where the selected one stands (#724).
+ *  `site`: the whole plot is shown, so the garden things are offered, and Outdoors comes first (#853). */
+export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false, site = false): HTMLElement {
   hidePreview();
+  const garden = site && !replaces;
   replacesNow = replaces;
   const root = el('section', 'catalogue library');
   const searchBox = el('div', 'search');
@@ -271,7 +277,8 @@ export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false):
   chips.setAttribute('role', 'group');
   chips.setAttribute('aria-label', t('Categories'));
   const results = el('div', 'lib-results');
-  const cats = ['All', ...new Set(CATALOGUE.map(c => c.category)), ...(LIBRARY_MODELS.length ? ['Library'] : [])];
+  const cats = ['All', ...new Set([...(garden ? ['Outdoors'] : []), ...CATALOGUE.map(c => c.category)]), ...(LIBRARY_MODELS.length ? ['Library'] : [])];
+  if (!cats.includes(category)) category = 'All';
   const create = el('button', 'ai-create');
   create.type = 'button';
   create.append(icon('sparkle'), el('span', '', t('Create with AI')));
@@ -315,12 +322,12 @@ export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false):
     hidePreview();
     query = search.value;
     results.replaceChildren();
-    const found = searchCatalogue(query).filter(e => category === 'All' || e.category === category);
+    const found: Entry[] = [...(garden ? searchGarden(query, t) : []), ...searchCatalogue(query)].filter(e => category === 'All' || e.category === category);
     const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
     const own = category !== 'All' ? [] : houseModels(raw).filter(m => words.every(w => `${m.name} ${m.type} ${modelWords(m.model)}`.toLowerCase().includes(w)));
     const ownGrid = () => {
       const g = el('div', 'grid');
-      for (const m of own) g.append(wrap(houseCard(m, place, raw), houseEntry(m)));
+      for (const m of own) g.append(withPieceEdit(wrap(houseCard(m, place, raw), houseEntry(m)), m));
       return g;
     };
     const libFound = category === 'All' || category === 'Library' ? searchLibraryModels(query) : [];
@@ -332,7 +339,7 @@ export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false):
     create.hidden = !canCreate;
     const mine = category !== 'All' || !hasLibrary() ? [] : myModels().filter(e => words.every(w => `${e.spec.name} ${e.spec.category} ${categoryName(e.spec.category)}`.toLowerCase().includes(w)));
     // Pinned comes first of all, when nothing is searched or filtered.
-    const pins = query.trim() || category !== 'All' ? [] : pinnedRows(pinned(), sources(raw));
+    const pins = query.trim() || category !== 'All' ? [] : pinnedRows(pinned(), sources(raw, garden)).filter(r => garden || !!r.entry.model || !gardenThing(r.entry.type));
     if (pins.length) {
       const g = el('div', 'grid pinned-grid');
       for (const r of pins) {
@@ -351,14 +358,15 @@ export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false):
       }
       results.append(head(t('My furniture · {n}', { n: mine.length })), g);
     }
-    if (!found.length && !own.length && !libFound.length && !mine.length && !pins.length) { results.append(el('p', 'muted', t('No matching items'))); return; }
+    if (!site && !found.length && category === 'All' && query.trim() && searchGarden(query, t).length) results.append(el('p', 'muted garden-elsewhere', t('Trees and garden things are placed at Whole plot.')));
+    if (!found.length && !own.length && !libFound.length && !mine.length && !pins.length) { if (!results.childElementCount) results.append(el('p', 'muted', t('No matching items'))); return; }
     if (own.length) results.append(head(t('This house · {n}', { n: own.length }), t('own models')), ownGrid());
     if (query.trim() || category !== 'All') {
       if (found.length) results.append(grid(found));
       if (libFound.length) results.append(head(t('Library · {n}', { n: libFound.length }), t('measured models')), libGrid());
       return;
     }
-    const last = availableRecent(recent(), sources(raw));
+    const last = availableRecent(recent(), sources(raw, garden));
     if (last.length) {
       const g = el('div', 'grid');
       for (const r of last) g.append(wrap(recentCard(r, place, raw), r.entry));

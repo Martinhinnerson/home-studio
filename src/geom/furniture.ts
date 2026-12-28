@@ -112,6 +112,14 @@ export function drawnFromModel(it: { type?: unknown; model?: unknown; style?: un
   return Boolean(it.model) || (style === 'library' && String(it.type || 'box') in LIB);
 }
 
+/** The item's own paint on a house model, per role. `material` paints the type's main role when the model has it, else
+ *  the role of its first part. */
+export function modelPaint(it: Item, t: string, spec: ModelSpec): Record<string, string> {
+  const roles = new Set(Object.values(spec.materials).map((m) => m.role));
+  const main = LIB[t]?.[2], role = main && roles.has(main as never) ? main : spec.materials[spec.parts[0].material].role;
+  return paintOf(it, role);
+}
+
 /** `model: house:<id>` (#418). A model the house does not have (or that is not valid: normalize warns) is drawn as a
  *  magenta box of the item's size, so the rest of the house still builds. */
 function houseModel(mesh: Mesh, it: Item, t: string, model: string, ctx: ThingContext): void {
@@ -126,10 +134,7 @@ function houseModel(mesh: Mesh, it: Item, t: string, model: string, ctx: ThingCo
   }
   const [w, d, h0] = sz(it, spec.size[0], spec.size[1], spec.size[2]);
   const h = h0 ?? (w / spec.size[0]) * spec.size[2];
-  // `material` paints the type's main role when the model has it, else the role of its first part
-  const roles = new Set(Object.values(spec.materials).map((m) => m.role));
-  const main = LIB[t]?.[2], role = main && roles.has(main as never) ? main : spec.materials[spec.parts[0].material].role;
-  placeSpec(mesh, spec, [w, d, h], paintOf(it, role), ctx.mats, it.keep_materials !== false, lampLink(it.lamp) ?? undefined);
+  placeSpec(mesh, spec, [w, d, h], modelPaint(it, t, spec), ctx.mats, it.keep_materials !== false, lampLink(it.lamp) ?? undefined);
 }
 
 /** Draw the item with a model (from LIB or its own `model`) into `mesh`; false when it has none. For a

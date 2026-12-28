@@ -112,6 +112,7 @@ export abstract class Tool {
   key(_e: KeyboardEvent): boolean { return false; }
   activate(): void { this.ov.tool = this.name; }
   deactivate(): void {
+    globalThis.dispatchEvent?.(new Event('home-studio:tool-left'));      // Repeat's panel closes (tool-repeat.ts)
     this.ed.overlay.clearTool();
     guideLayer(this.ed).highlight([]);
     this.ov.clear();

@@ -42,9 +42,9 @@ export function freeId(name: string, taken: Iterable<string>): string {
 }
 
 /** Save a piece under its own id, or a free one from its name. */
-export async function saveMyModel(spec: ModelSpec, id?: string): Promise<LibraryEntry> {
+export async function saveMyModel(spec: ModelSpec, id?: string, by: 'ai' | 'person' = 'ai'): Promise<LibraryEntry> {
   const entry: LibraryEntry = await answer(await fetch(at(id ?? freeId(spec.name, entries.map((e) => e.id))), {
-    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ spec, made: new Date().toISOString(), by: 'ai' }),
+    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ spec, made: new Date().toISOString(), by }),
   }));
   entries = [entry, ...entries.filter((e) => e.id !== entry.id)];
   changed();

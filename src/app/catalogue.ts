@@ -4,6 +4,7 @@ import { uids } from '../core/normalize.ts';
 import type { P2, P3 } from '../core/spec.ts';
 import type { HouseDocument } from '../core/index.ts';
 import { r3 } from './snap.ts';
+import { gardenThing } from './garden-things.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 
 // Nominal placement envelopes for built-ins without a fixed kit size.
@@ -72,19 +73,27 @@ export function footprint(at: P2, [w,d]: P3, rot: number): P2[] {
     [at[0] + (x*c-y*s)/2, at[1] + (x*s+y*c)/2]);
 }
 
+/** What a card's key places: a piece of CATALOGUE, or a garden thing (garden-things.ts). */
+export const placeable = (type: string) => CATALOGUE.find(item => item.type === type) ?? gardenThing(type);
+
 /** Place furniture from the Furniture tab: one `item.add` through the command layer (so one undo step). The
- *  id and name are numbered here (sofa-1, "Sofa 1"); `extra` is a library or house model (`model`, `size`). */
+ *  id and name are numbered here (sofa-1, "Sofa 1"); `extra` is a library or house model (`model`, `size`).
+ *  A garden thing (#853) stands at the whole plot only. */
 export function insertFurniture(doc: HouseDocument, target: number | 'site', type: string, at: P2, rot: number, z: number, extra?: Record<string, unknown>, name?: string) {
   const raw = doc.raw(), floor = target === 'site' ? null : raw.floors[target];
-  const entry = CATALOGUE.find(item => item.type === type);
+  const entry = placeable(type), garden = gardenThing(type);
+  if (garden && target !== 'site') throw new Error(t('Trees and garden things are placed at Whole plot.'));
   if (!entry || (target !== 'site' && !floor) || ![...at,rot,z].every(Number.isFinite)) throw new Error('Invalid furniture placement');
   const existing = new Set(uids(raw).values());
   const names = new Set(((target === 'site' ? raw.site?.outdoor : floor?.furniture) ?? []).map((item: any) => item.name));
-  const called = name ?? entry.name;
+  const called = name ?? entry.name, builds = garden?.builds ?? type;
   let n = 1;
-  while (existing.has(type + '-' + n) || names.has(called + ' ' + n)) n++;
-  const id = type + '-' + n;
-  const added = applyCommands(doc, [{ op: 'item.add', ...(target === 'site' ? { site: true } : { floor: String(floor.id) }), type, id, name: called + ' ' + n, at: at.map(r3) as [number, number], rot, z: r3(z), ...PLACE_DEFAULTS[type], ...extra } as EditCommand]);
+  // one type, several names (the tree kinds): the id and the name are then numbered each on its own
+  if (!garden) while (existing.has(builds + '-' + n) || names.has(called + ' ' + n)) n++;
+  let i = n;
+  if (garden) { while (existing.has(builds + '-' + i)) i++; while (names.has(called + ' ' + n)) n++; }
+  const id = builds + '-' + i;
+  const added = applyCommands(doc, [{ op: 'item.add', ...(target === 'site' ? { site: true } : { floor: String(floor.id) }), type: builds, id, name: called + ' ' + n, at: at.map(r3) as [number, number], rot, z: r3(z), ...(garden ? garden.extra : PLACE_DEFAULTS[type]), ...extra } as EditCommand]);
   return String(added[0].id);
 }
 

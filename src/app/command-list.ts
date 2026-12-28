@@ -5,8 +5,10 @@
 // Ranking and the pinned and recent lists: command-search.ts. Where each one lives (the words at a row's right):
 // command-places.ts. Rows for what is inside a panel or a pop-up: command-panels.ts. A command that needs another
 // level or view gives `needs` and is taken there (command-go.ts); `reason` is for what the person must do first.
+import { EDIT_PIECE_WHAT } from './piece-open.ts';
 import { pointEdit } from './point-edit.ts';
 import { REPLACE_WHAT } from './replace-item.ts';
+import { showGarden } from './library.ts';
 import { manyBuildings } from './building-floors.ts';
 import { buildingName } from './building-view.ts';
 import type { Searchable } from './command-search.ts';
@@ -32,6 +34,7 @@ import { msg, t } from './i18n.ts';
 import { plotHouseCommands } from './plot-houses-commands.ts';
 import { siteHandCommands } from './site-handedit-commands.ts';
 import { piecePick } from './piece-pick.ts';
+import { openRepeat, repeatable } from './tool-repeat.ts';
 
 export interface Command extends Searchable {
   id: string;
@@ -137,6 +140,7 @@ export const WORDS: Record<string, string> = {
   grid: 'grid|rutnät|rutor',
   missing: 'unbound lights|unlinked lamps|lights without link|not linked to home assistant|missing links|lampor utan koppling|lampor utan home assistant|okopplade lampor|saknade kopplingar',
   'place-devices': 'place devices|add home assistant devices|placera enheter',
+  'garden-things': 'tree|trees|bush|shrub|birch|spruce|pine|garden|parasol|trampoline|mailbox|träd|buske|buskar|björk|gran|tall|trädgård|parasoll|studsmatta|brevlåda',
   chat: 'chat|ai|assistant|agent|chatt|assistent',
   tasks: 'tasks|todo|issues|uppgifter|ärenden',
   help: 'help|keyboard shortcuts|change shortcuts|hjälp|kortkommandon|genvägar|ändra kortkommandon|shortcuts|keys|tangenter',
@@ -189,8 +193,10 @@ export const WORDS: Record<string, string> = {
   'add-point': 'add point|add corner|new corner|lägg till punkt|lägg till hörn|nytt hörn',
   'remove-point': 'remove point|delete corner|remove corner|ta bort punkt|ta bort hörn',
   'turn-back': 'turn rotate back -90|vrid tillbaka rotera',
+  'edit-piece': 'edit piece|edit furniture|change parts|furniture editor|parts of a piece|legs|cushions|redigera möbel|ändra delar|möbelredigerare|möbelns delar|bygg möbel',
   replace: 'replace|swap|exchange furniture|change type|byt ut|ersätt|byt möbel',
   duplicate: 'duplicate|clone|duplicera',
+  repeat: 'repeat|row|in a row|along a line|array|copies|upprepa|rad|i rad|kopior',
   delete: 'delete|remove|ta bort|radera|erase|slänga',
   hide: 'hide selection|göm dölj|hide',
   isolate: 'isolate selection|show only this|visa bara|isolera',
@@ -306,7 +312,7 @@ const SELECTION: [string, string][] = [
   ['flip-hinge', msg('Select a door first')], ['flip-swing', msg('Select a door first')], ['select-wall', msg('Select a door or window first')],
   ['turn', msg('Select one piece of furniture or one garden shape first')], ['turn-back', msg('Select one piece of furniture or one garden shape first')],
   ['remove-point', msg('Click a point of a garden shape first')],
-  ['replace', REPLACE_WHAT],
+  ['edit-piece', EDIT_PIECE_WHAT], ['replace', REPLACE_WHAT],
   ['duplicate', msg('Select something that can be copied')], ['delete', msg('Select something first')], ['hide', msg('Select something first')], ['isolate', msg('Select something first')],
   ['lock', msg('Select something unlocked first')], ['unlock', msg('Select something locked first')], ['frame', msg('Select something first')], ['properties', msg('Select something first')],
   ['automate', msg('Select a lamp, a sensor, a door or a room first')],
@@ -350,7 +356,8 @@ export function commandList(deps: CommandDeps): Command[] {
     const tool = b.dataset.tool!, level = b.dataset.level;
     add(`tool:${tool}`, t('Tools'), name(b), () => (ed.alternative && tool !== 'select' ? void ed.lookOnly() : b.click()), {
       key: key(tool === 'furniture' ? 'furniture' : `tool:${tool}`), reason: noHouse,
-      needs: ed.alternative || (level === 'floor' && vp.roof && tool === 'roof') || !level ? {}      // looked at only; the roof level has the Roof tool
+      // looked at only; the roof level has the Roof tool; Furniture is on floors and the plot (#853), placed from the roof on a floor
+      needs: ed.alternative || (level === 'floor' && vp.roof && tool === 'roof') ? {} : !level ? (tool === 'furniture' && vp.roof ? { level: 'floor' as const } : {})
         : { level: level as 'floor' | 'site', ...(PLAN_TOOLS.includes(tool) ? { view: 'plan' as const } : {}) },
     });
   }
@@ -460,6 +467,7 @@ export function commandList(deps: CommandDeps): Command[] {
   add('shopping-list', t('House'), t('Shopping list…'), deps.shoppingList, { reason: noHouse });
   add('missing', t('House'), t('Lights without a Home Assistant link'), deps.showMissing, { reason: noHouse });
   add('automations', t('House'), t('Automation drafts'), deps.automations, { reason: noHouse });
+  add('garden-things', t('House'), t('Place trees and garden things…'), () => { showGarden(); one<HTMLButtonElement>('#panel-tabs [data-tab=furniture]')!.click(); }, { needs: { level: 'site' }, reason: noHouse });
   add('place-devices', t('House'), t('Place devices…'), () => {
     deps.setTool('devices');
     const b = one<HTMLButtonElement>('.place-guide-open');
@@ -505,6 +513,7 @@ export function commandList(deps: CommandDeps): Command[] {
     deps.context.commands(['properties'])[0]?.run();
     reveal(() => one('#panel-body .door-opens'), 'button[aria-pressed="true"]');
   }, { reason: noHouse || (door ? '' : t('Select a door first')) });
+  add('repeat', t('Selection'), t('Repeat'), () => openRepeat(ed), { reason: noHouse || (repeatable(ed) ? '' : t('Select something that can be copied')) });
   // a point of the selected garden shape (#848): the panel's button; on the canvas a click on a +
   add('add-point', t('Selection'), t('Add point'), () => pointEdit(ed)?.add(), { reason: noHouse || (pointEdit(ed)?.points() ? '' : t('Select a garden shape first')) });
   const bar = deps.selectionBar;

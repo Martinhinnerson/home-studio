@@ -8,6 +8,12 @@ const held = (c: Partial<MenuContext>) => menuEntries({ ...base, ...c }).filter(
 test('a piece of furniture', () => {
   expect(ids({})).toEqual(['turn', 'turn-back', 'duplicate', 'delete', 'hide', 'isolate', 'lock', 'frame', 'properties']);
 });
+test('Edit piece comes before Replace with, and a lock holds it (#856)', () => {
+  const all = ids({ piece: true, replaceable: true });
+  expect(all.indexOf('edit-piece')).toBe(all.indexOf('replace') - 1);
+  expect(ids({})).not.toContain('edit-piece');
+  expect(held({ piece: true, locked: 'all' })).toContain('edit-piece');
+});
 test('a wall, a room, a door and a window each have their own', () => {
   expect(ids({ kinds: ['wall'], turnable: false }).slice(0, 6)).toEqual(['add-door', 'add-window', 'offset', 'extend', 'trim', 'split-joints']);
   expect(ids({ kinds: ['wall'], turnable: false, atPoint: false })).not.toContain('add-door');

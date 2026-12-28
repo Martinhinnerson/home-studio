@@ -3,7 +3,8 @@ import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import type { HouseDocument } from './document.ts';
 import type { Editor } from './editor.ts';
 import { Tool } from './tools.ts';
-import { CATALOGUE, footprint, insertFurniture } from './catalogue.ts';
+import { CATALOGUE, footprint, insertFurniture, placeable } from './catalogue.ts';
+import { gardenThing } from './garden-things.ts';
 import { snapGrid, snappedToWalls, r3, type P } from './snap.ts';
 import { guideLayer } from './guide-layer.ts';
 import { footprintToGuides } from './tool-item-snap.ts';
@@ -18,7 +19,7 @@ import { t } from './i18n.ts';
 export class PlaceTool extends Tool {
   readonly name = 'place';
   readonly hint = t('Click to place · R rotates · Alt disables snapping · Esc cancels');
-  private item = CATALOGUE[0];
+  private item: NonNullable<ReturnType<typeof placeable>> = CATALOGUE[0];
   private rotation = 0;
   private z = 0;
   private pointer: PointerEvent | null = null;
@@ -38,7 +39,7 @@ export class PlaceTool extends Tool {
     // another of a model file the house has: drawn in the same way
     const like = typeof extra?.model === 'string' && /\.glb$/i.test(extra.model) ? this.sameModel(extra.model) : undefined;
     if (like?.keep_materials !== undefined) this.extra = { keep_materials: like.keep_materials, ...extra };
-    this.item = CATALOGUE.find(x => x.type === type) ?? CATALOGUE[0];
+    this.item = placeable(type) ?? CATALOGUE[0];
     if (piece) this.item = { ...this.item, name: piece.spec.name, size: piece.spec.size };
     this.pointer = null;
     this.rotation = this.z = 0;
@@ -109,7 +110,11 @@ export class PlaceTool extends Tool {
     return true;
   }
 
+  /** A garden thing while a floor is shown (the level changed after it was picked): it stands at the plot. */
+  private get elsewhere(): boolean { return !this.vp.site && !!gardenThing(this.item.type) && !this.file && !this.piece; }
+
   private point(ev: PointerEvent): P | null {
+    if (this.elsewhere) return null;
     const p = this.vp.site ? this.vp.sitePoint(ev, this.ed.house?.site) : this.vp.floorPoint(ev, this.fz + this.z);
     if (!p) return null;
     let at = snapGrid(p, ev.altKey ? 0 : this.ed.gridStep);
@@ -133,7 +138,7 @@ export class PlaceTool extends Tool {
     this.ed.live({ key: `place ${this.vp.site ? 'site' : this.floorId} ${this.item.type} ${this.piece?.id ?? ''} ${p} ${this.rotation} ${this.z} ${JSON.stringify(this.extra ?? {})}`, apply: (d) => this.insert(d, p) });
     const site = this.vp.site ? this.ed.house?.site : undefined;
     const grid = this.vp.mode !== 'plan' && site?.terrain && solveTerrain(site);
-    const z = (grid ? groundAt(grid, ...p) : this.fz) + this.z;
+    const z = (grid ? groundAt(grid, ...p) : this.vp.site ? (site?.grade ?? 0) : this.fz) + this.z;
     const poly = footprint(p, this.item.size, this.rotation);
     const top = z + this.item.size[2];
     const ghost = prismEdges(poly, z, top, DRAW);
@@ -149,11 +154,12 @@ export class PlaceTool extends Tool {
   }
 
   click(ev: PointerEvent): void {
+    if (this.elsewhere) return void this.ed.toast(t('Trees and garden things are placed at Whole plot.'));
     const p = this.point(ev);
     if (!p) return;
     let uid = '';
     if (!this.ed.edit(d => { uid = this.insert(d, p); })) return;
-    rememberPlaced(this.item.type, this.extra, this.piece?.id);   // only a finished placement (#341)
+    rememberPlaced(this.item.type, gardenThing(this.item.type) ? undefined : this.extra, this.piece?.id);   // only a finished placement (#341)
     if (this.file) void keepModel(this.ed, this.file).catch((e) => this.ed.toast((e as Error).message));
     this.ed.select(this.ed.selectionFrom({ uid }));
     if (!this.repeat) this.finish();

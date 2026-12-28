@@ -26,6 +26,8 @@ export interface MenuContext {
   componentable?: boolean;
   /** furniture of one kind is selected: another piece can take its place (#724) */
   replaceable?: boolean;
+  /** a single thing that can be opened in the piece editor, or says why not (#856) */
+  piece?: boolean;
   /** the selected thing can be part of an automation, or would if it were linked to Home Assistant (#286) */
   automatable?: boolean;
   /** one garden thing with points is selected (#848): the menu was opened on an edge of it, on a point, or one of its
@@ -73,6 +75,7 @@ export function menuEntries(c: MenuContext): Entry[] {
   if (c.point === 'edge') add(0, 'add-point', any);
   if (c.point === 'point' && !c.fewest) add(0, 'remove-point', any);
   if (c.turnable) { add(1, 'turn', any); add(1, 'turn-back', any); }
+  if (c.piece) add(1, 'edit-piece', any);
   if (c.replaceable) add(1, 'replace', any);
   if (c.duplicable) add(1, 'duplicate');
   if (c.componentable) add(1, 'make-component', any);

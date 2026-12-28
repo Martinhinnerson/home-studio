@@ -23,7 +23,7 @@ import { onAxis, Tool } from './tool-base.ts';
 import { FloatInput } from './tool-input.ts';
 import { clearanceMove, footprintToGuides, parseClearance, snapFootprint, snapTurn, wallClearances, type FootprintSnap } from './tool-item-snap.ts';
 import { OK } from './tool-overlay.ts';
-import { openRepeat } from './tool-repeat.ts';
+import { openRepeat, repeatable } from './tool-repeat.ts';
 import { OpeningSlider } from './tool-opening-drag.ts';
 import { GroupMover, isMixed } from './tool-group.ts';
 import { FollowPreview, tiedTo } from './follow-preview.ts';
@@ -71,9 +71,8 @@ export abstract class MoveTool extends Tool {
   readonly follows = new FollowPreview(this.ed, 'follow-move');
   private axis: 'x' | 'y' | null = null;
   private input: FloatInput | null = null;
-  private repeatButton?: HTMLButtonElement;
-  private closeRepeat?: () => void;
   private lastEv: PointerEvent | null = null;
+  private repeatButton?: HTMLButtonElement;
   /** a refused delete or copy of items with HA entities: the same again soon drops them */
   private pending: { key: string; until: number } | null = null;
 
@@ -81,7 +80,6 @@ export abstract class MoveTool extends Tool {
     super(ed);
     ed.on?.((what) => {
       if (!this.active || this.drag0) return;
-      if (what === 'doc' || what === 'selection') this.closeRepeat?.();
       if (what === 'doc' || what === 'selection' || what === 'model') this.showIdle();
     });
     const prev = ed.vp.onRender;       // a ring held to a size on the screen is drawn again after a zoom (#581)
@@ -98,7 +96,6 @@ export abstract class MoveTool extends Tool {
 
   activate(): void { super.activate(); this.active = true; this.showIdle(); }
   deactivate(): void {
-    this.closeRepeat?.();
     this.cancel();
     this.input?.close();
     this.vp.el.style.cursor = '';
@@ -107,38 +104,15 @@ export abstract class MoveTool extends Tool {
     super.deactivate();
   }
 
+  /** "Repeat" in the bar too, beside Arrange: the same as the button in Properties (tool-repeat.ts, #854). */
   options(el: HTMLElement): void {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = t('Repeat in row');
-    button.onclick = () => this.repeatRow();
-    button.hidden = !this.repeatSource();
+    button.textContent = t('Repeat');
+    button.onclick = () => openRepeat(this.ed);
+    button.hidden = !repeatable(this.ed);
     this.repeatButton = button;
     el.append(button);
-  }
-
-  private repeatSource() {
-    const selected = this.selected;
-    const uid = selected[0];
-    const hit = selected.length === 1 && this.ed.doc?.findItem(uid);
-    return hit && hit.path[0] === 'floors' && hit.path[2] === 'furniture'
-      && itemPlace(hit.item) ? { uid, hit } : null;
-  }
-
-  private repeatRow(): void {
-    const source = this.repeatSource();
-    const m = source && this.member(source.uid);
-    if (!source || !m || !this.ed.doc) return;
-    this.input?.close();
-    const e = elevation(this.ed.doc, source.hit.path);
-    const z = this.fz + 0.04 + (this.vp.drafting ? 0 : e?.base ?? 0);
-    this.closeRepeat = openRepeat(m.at, (positions) => {
-      this.ov.clear('repeat-row-');
-      positions.forEach((at, i) => {
-        const corners = footprintCorners({ id: m.uid, at, size: m.size, rot: m.rot });
-        this.ov.set('repeat-row-' + i, polyline(corners.map(([x, y]) => [x, y, z]), OK, true));
-      });
-    }, (positions) => !!this.commit(positions.map((at) => ({ op: 'item.copy', id: m.uid, at, drop_refs: true }))));
   }
 
   // --- the selection ---------------------------------------------------------------------------
@@ -722,7 +696,7 @@ export abstract class MoveTool extends Tool {
   /** With nothing dragged: the ring and the clearances. */
   private showIdle(): void {
     if (!this.active || this.drag0) return;
-    if (this.repeatButton) this.repeatButton.hidden = !this.repeatSource();
+    if (this.repeatButton) this.repeatButton.hidden = !repeatable(this.ed);
     this.ov.clear('mv-');
     this.lift = null;
     const ms = isMixed(this.ed) ? [] : this.selected.map((u) => this.member(u)).filter((m): m is Member => !!m);

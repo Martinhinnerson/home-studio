@@ -4,6 +4,7 @@ import { askYes } from './ask-dialog.ts';
 import { roofsByBuilding } from './building-view.ts';
 import { inherited, objectClass, summarize, type Fallback } from '../core/inherit.ts';
 import { mark, materialName, shownValue } from './inherited-field.ts';
+import { openRepeat, repeatable } from './tool-repeat.ts';
 import { componentSection, definitionsSection, openingStyleRow } from './panel-components.ts';
 import { doorFormNotes, doorOpensRow } from './door-opens.ts';   // #778
 import { openingFormOf } from './opening-style-picker.ts';   // #547
@@ -53,6 +54,7 @@ import { floorAlignSection, wallFloorRows } from './floor-align-ui.ts';
 import { settleSection } from './panel-settle.ts';
 import { houseCheckSection } from './house-check.ts';
 import { endReplace, replaceable, replaceBanner, replaceEscape, replaceWith, startReplace } from './replace-item.ts';
+import { pieceButton, piecesOf } from './piece-open.ts';   // #856
 import { linksSection } from './panel-ha-links.ts';
 import { buildupSection } from './panel-buildup.ts';
 import { houseSection, SIZE_LABELS } from './panel-house.ts';
@@ -369,6 +371,11 @@ export class Panel {
       act.append(b);
     }
     if (!several && s.kind === 'opening') act.append(btn(t('Select wall'), () => ed.select(ed.selectionFrom({ src: s.wall }))));
+    if (repeatable(ed)) {   // #854: copies along a line, the same place for every kind that can be copied
+      const b = btn(t('Repeat'), () => openRepeat(ed));
+      b.dataset.act = 'repeat';
+      act.append(b);
+    }
     const del = iconBtn('trash', several ? t('Delete selected') : t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && (roofAt(s.path)?.w ?? roofAt(s.path)?.k) !== undefined) ? d.title : isPointSelection(s) ? t('Point') : isPlantingPath(s.path) ? t('Planting') : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
     del.classList.add('danger');
     del.title = t('Delete (Del)');
@@ -428,7 +435,7 @@ export class Panel {
         const current = v.kind ?? (isLamp ? 'ceiling' : isPower ? 'appliance' : '');
         add(t('Device'),
           choose(t('Kind'), kinds, current, kind => update({ kind, ...(isDevice && v.type === (DEVICE_TYPE[current] ?? 'box') ? { type: DEVICE_TYPE[kind] ?? 'box' } : {}) })),
-          isLamp && FACING_LAMPS.includes(current) && choose(t('Faces'), ['n', 'e', 's', 'w'], v.out ?? 's', out => update({ out })));
+          isLamp && FACING_LAMPS.includes(current) && choose(t('Faces'), ['n', 'e', 's', 'w'], v.out ?? 's', out => update({ out })), ...pieceButton(ed));
         const look = lookSection(ed, s, v, () => this.render());   // #459: how it looks, with pictures
         if (look) this.el.append(inGroup(look, 'appearance'));
       }
@@ -566,7 +573,7 @@ export class Panel {
         mat: (...a) => this.mat(...a), seg: (...a) => this.seg(...a), set: (...a) => this.set(...a) }, s, v);
     }
     if (s.kind === 'item') {
-      add(t('Item'), this.row(t('Name'), this.text([...p, 'name'], v.name, v.type ? itemWord(String(v.type)) : '')), this.row(t('Type'), h('span', { class: 'ro' }, v.type ? itemWord(String(v.type)) : '—'), ...(replaceable(ed) ? [this.replaceButton()] : [])), ...[treeKindRow(ed, [s], (l, ...c) => this.row(l, ...c))].filter((x) => !!x));
+      add(t('Item'), this.row(t('Name'), this.text([...p, 'name'], v.name, v.type ? itemWord(String(v.type)) : '')), this.row(t('Type'), h('span', { class: 'ro' }, v.type ? itemWord(String(v.type)) : '—'), ...(replaceable(ed) ? [this.replaceButton()] : []), ...pieceButton(ed)), ...[treeKindRow(ed, [s], (l, ...c) => this.row(l, ...c))].filter((x) => !!x));
       const look = lookSection(ed, s, v, () => this.render());      // a lamp drawn as a model (#493)
       if (look) this.el.append(inGroup(look, 'appearance'));
       const pos = this.el.appendChild(h('div', { class: 'sec' }, h('h4', {}, t('Position'))));
@@ -1193,8 +1200,9 @@ export class Panel {
 
   /** The Furniture tab: the picture library (library.ts). */
   private renderLibrary(): void {
+    piecesOf(this.ed);
     const banner = replaceBanner(this.ed);                 // the piece chosen replaces the selected (#724)
-    const library = furnitureLibrary((type, extra, piece) => { if (!replaceWith(this.ed, type, extra, piece)) this.actions.place(type, extra, piece); }, this.ed.raw, !!banner);
+    const library = furnitureLibrary((type, extra, piece) => { if (!replaceWith(this.ed, type, extra, piece)) this.actions.place(type, extra, piece); }, this.ed.raw, !!banner, this.ed.vp.site);
     if (banner) {
       library.prepend(banner);
       library.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !(e.target instanceof HTMLInputElement && e.target.value) && replaceEscape(this.ed)) { e.preventDefault(); e.stopPropagation(); } });

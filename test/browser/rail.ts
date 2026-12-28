@@ -80,6 +80,7 @@ try {
     const plot = await rail(page);
     assert.equal(plot.head, words.site, `${what}: heading on the plot`);
     assert.ok(plot.tools.includes('building') && !plot.tools.includes('walls'), `${what}: ${plot.tools}`);
+    assert.ok(plot.tools.includes('furniture'), `${what}: Furniture is on the plot too (#853)`);
     assert.deepEqual(plot.rows, [], `${what}: no row on the plot`);
     if (!phone) assert.deepEqual(plot.cut, [], `${what}: cut off on the plot`);
     assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.tool), 'building', `${what}: the focus went on to the plot's tools`);

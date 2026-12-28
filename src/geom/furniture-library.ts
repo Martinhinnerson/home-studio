@@ -231,15 +231,11 @@ export function place(out: Mesh, l: Loaded, model: string, box: [number, number,
 const drawn = new WeakMap<ModelSpec, Mesh>();
 const houseMaterials = new WeakMap<Materials, Map<string, Material>>();
 
-/** Add a house model to `out`, stretched from its `size` to `size`, standing on z = 0 and facing north. The model's
- *  own colours stay unless the item paints a role (keep false: every role is painted, as other models are).
- *  glow: a light entity; the `lamp` parts become that light's glow material. */
-export function placeSpec(out: Mesh, spec: ModelSpec, size: V3, paint: Record<string, string>, M: Materials, keep = true, glow?: string): void {
-  let mesh = drawn.get(spec);
-  if (!mesh) drawn.set(spec, (mesh = buildModel(spec)));
+/** What each of a house model's materials is drawn with: see placeSpec. */
+export function specMaterial(spec: ModelSpec, paint: Record<string, string>, M: Materials, keep = true, glow?: string): (own: Material) => Material {
   let made = houseMaterials.get(M);
   if (!made) houseMaterials.set(M, (made = new Map()));
-  const material = (own: Material): Material => {
+  return (own: Material): Material => {
     const { role } = spec.materials[own.key];
     const base = role.endsWith('_dark') ? role.slice(0, -5) : null;
     if (paint[role] !== undefined) return M.get(paint[role]);
@@ -252,5 +248,13 @@ export function placeSpec(out: Mesh, spec: ModelSpec, size: V3, paint: Record<st
     if (!m) made!.set(key, (m = { ...own, key, name: (glass ? 'Glass ' : 'Colour ') + own.color + ` (${own.rough}, ${own.metal})`, extras: glass ? { glass: 1 } : {} }));
     return m;
   };
-  out.add(mesh, [0, 0, 0], 0, [size[0] / spec.size[0], size[1] / spec.size[1], size[2] / spec.size[2]], material);
+}
+
+/** Add a house model to `out`, stretched from its `size` to `size`, standing on z = 0 and facing north. The model's
+ *  own colours stay unless the item paints a role (keep false: every role is painted, as other models are).
+ *  glow: a light entity; the `lamp` parts become that light's glow material. */
+export function placeSpec(out: Mesh, spec: ModelSpec, size: V3, paint: Record<string, string>, M: Materials, keep = true, glow?: string): void {
+  let mesh = drawn.get(spec);
+  if (!mesh) drawn.set(spec, (mesh = buildModel(spec)));
+  out.add(mesh, [0, 0, 0], 0, [size[0] / spec.size[0], size[1] / spec.size[1], size[2] / spec.size[2]], specMaterial(spec, paint, M, keep, glow));
 }

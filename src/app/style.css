@@ -620,6 +620,15 @@ details.adv .path { font-size: 12px; }
 .sheet-dialog::backdrop { background:#102a2355; }
 .sheet-dialog label { display:flex; gap:1em; justify-content:space-between; margin-block:8px; align-items:center; }
 .sheet-dialog [role=alert] { color:#a32b25; max-width:32em; }
+/* Repeat (#854): not modal, the drawing stays live beside it */
+.repeat-panel { position:fixed; margin:0; z-index:40; box-sizing:border-box; width:320px; overflow:auto; padding:12px 16px; background:var(--panel); box-shadow:0 6px 24px #0003; }
+.repeat-panel h3 { margin:0 0 4px; }
+.repeat-panel label { margin-block:4px; }
+.repeat-panel label.tick { justify-content:flex-start; }
+.repeat-panel p { margin:4px 0; }
+.repeat-panel input:not([type=checkbox]), .repeat-panel select { min-width:0; width:50%; }
+.repeat-panel [hidden] { display:none !important; }
+@media (max-width:820px) { .repeat-panel { width:auto; max-width:none; } }
 /* New house (#425): the questions on the left, the plan they give on the right; one column on a phone */
 .new-house-dialog { box-sizing:border-box; width:min(900px, calc(100vw - 24px)); max-width:none; max-height:calc(100dvh - 24px); padding:0; background:var(--surface); overflow:hidden; }
 .new-house-dialog[open] { display:flex; flex-direction:column; }

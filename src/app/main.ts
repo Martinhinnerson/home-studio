@@ -504,7 +504,7 @@ ed.onLive.add(() => {
 
 // --- tools ----------------------------------------------------------------------------------
 // --- the Site level: its own tools in the rail (tool-site.ts); the floor-building tools step aside -----
-const SITE_TOOLS = ['building', 'paths', 'fences', 'areas', 'planting', 'terrain', 'parcel'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices', 'stairs'];
+const SITE_TOOLS = ['building', 'paths', 'fences', 'areas', 'planting', 'terrain', 'parcel'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'devices', 'stairs'];
 FLOOR_TOOLS.push('roof');                       // the Roof tool (tool-roof.ts) puts roofs on a floor's walls
 FLOOR_TOOLS.push('underlay');
 FLOOR_TOOLS.push('scan');                       // the review of a room scan, from File > Open file (#389)

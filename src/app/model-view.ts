@@ -22,12 +22,12 @@ function object(spec: ModelSpec): THREE.Group {
   return group;
 }
 
-function clear(group: THREE.Group): void {
+export function clear(group: THREE.Group): void {
   for (const o of group.children as THREE.Mesh[]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
   group.clear();
 }
 
-function stage(): THREE.Scene {
+export function stage(): THREE.Scene {
   const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(0xfff4e6, 2.4), back = new THREE.DirectionalLight(0xe6eeff, 0.7);
   sun.position.set(2, 4, 3);
   back.position.set(-3, 2, -2);
@@ -36,7 +36,7 @@ function stage(): THREE.Scene {
 }
 
 /** Stand the camera where the whole piece is seen, a little from above and to one side. */
-function frame(camera: THREE.PerspectiveCamera, group: THREE.Group): THREE.Vector3 {
+export function frame(camera: THREE.PerspectiveCamera, group: THREE.Group): THREE.Vector3 {
   const box = new THREE.Box3().setFromObject(group), ball = box.getBoundingSphere(new THREE.Sphere());
   const fit = Math.min(camera.fov, 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)));
   const far = (Math.max(ball.radius, 0.05) / Math.sin(THREE.MathUtils.degToRad(fit / 2))) * 1.04;

@@ -176,6 +176,78 @@
    "bytes": 10928,
    "hash": "1eb87f8f98b9bab2"
   },
+  "tree": {
+   "file": "tree.webp",
+   "size": 256,
+   "bytes": 8928,
+   "hash": "64280c66195eefc6"
+  },
+  "birch": {
+   "file": "birch.webp",
+   "size": 256,
+   "bytes": 5220,
+   "hash": "e38c9ff59815ac6d"
+  },
+  "spruce": {
+   "file": "spruce.webp",
+   "size": 256,
+   "bytes": 5274,
+   "hash": "78b3dedca88b1256"
+  },
+  "pine": {
+   "file": "pine.webp",
+   "size": 256,
+   "bytes": 5596,
+   "hash": "fe80b11dbe61e6a8"
+  },
+  "bush": {
+   "file": "bush.webp",
+   "size": 256,
+   "bytes": 7340,
+   "hash": "5d542b1225ae9f68"
+  },
+  "planter": {
+   "file": "planter.webp",
+   "size": 256,
+   "bytes": 7776,
+   "hash": "1f84cbb5a75e4d13"
+  },
+  "parasol": {
+   "file": "parasol.webp",
+   "size": 256,
+   "bytes": 8864,
+   "hash": "d8cd0e5ff5637719"
+  },
+  "pergola": {
+   "file": "pergola.webp",
+   "size": 256,
+   "bytes": 14008,
+   "hash": "35949778f0796abb"
+  },
+  "trampoline": {
+   "file": "trampoline.webp",
+   "size": 256,
+   "bytes": 8156,
+   "hash": "8412b9d125489312"
+  },
+  "mailbox": {
+   "file": "mailbox.webp",
+   "size": 256,
+   "bytes": 3728,
+   "hash": "c29ca5040bb60af7"
+  },
+  "lamppost": {
+   "file": "lamppost.webp",
+   "size": 256,
+   "bytes": 2596,
+   "hash": "0ccca30b13697717"
+  },
+  "car": {
+   "file": "car.webp",
+   "size": 256,
+   "bytes": 8154,
+   "hash": "5b9cc66d46895d0d"
+  },
   "kenney:loungeSofa": {
    "file": "kenney/loungeSofa.webp",
    "size": 256,

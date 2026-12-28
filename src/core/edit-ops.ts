@@ -5,6 +5,7 @@
 // Identity: a wall is "<floor>.walls[i]", an opening "<floor>.walls[i].openings[j]" with j its YAML
 // index (openings are appended, never re-sorted), a room its key. Opening checks rebuild the wall's
 // ops in YAML order, so geom/openings.ts' `ignore` and indexes are YAML indexes here.
+import { unbound } from './ops/unbound.ts';
 import { dropRuns, fitRuns, runsIn, splitRuns } from './wall-runs.ts';
 import { ROLES } from './audio.ts';
 import { lampPairs } from './ops/rest.ts';
@@ -1170,7 +1171,7 @@ function itemAt(doc: HouseDocument, uid: string): { path: Path; item: any } {
 
 /** Copy an item to `to` (its centre). An HA entity or sensor is never copied silently: refused unless
  *  dropRefs, which leaves them off the copy. Returns the copy's uid. */
-export function copyItem(doc: HouseDocument, uid: string, to: { at: P2 } | { by: P2 }, dropRefs = false) {
+export function copyItem(doc: HouseDocument, uid: string, to: { at: P2 } | { by: P2 }, dropRefs = false, name?: string) {
   const { path, item } = itemAt(doc, uid);
   const refs = referenceImpact(doc.raw(), { kind: 'item', id: uid }, 'copy');
   const blocking = refs.filter((r) => r.blocking);
@@ -1178,7 +1179,10 @@ export function copyItem(doc: HouseDocument, uid: string, to: { at: P2 } | { by:
     throw new OpError(`copying '${uid}' would duplicate ${blocking.map((r) => `${r.ref} (${r.at})`).join(', ')}; pass drop_refs: true to leave them off the copy`, 'drop_refs');
   }
   const lamp = lampPairs(doc.raw()).get(uid)?.lamp;       // a lamp drawn as a model: its light comes too (#545)
-  const copy: Record<string, any> = structuredClone(item);
+  // with dropRefs no binding goes along at any depth (a gate's sensor, entity_down), nor the install history
+  const copy: Record<string, any> = dropRefs ? unbound(item, []) : structuredClone(item);
+  delete copy.installs;
+  if (name !== undefined) copy.name = name;
   for (const r of blocking) delete copy[r.at.slice(r.at.lastIndexOf('.') + 1)];
   if (lamp?.entity && copy.lamp === lamp.entity) delete copy.lamp;      // another lamp is another light
   delete copy.confirmed; delete copy.guessed; delete copy.provenance;   // a copy is a new thing nobody has measured (#362): unmarked
@@ -1200,8 +1204,19 @@ export function copyItem(doc: HouseDocument, uid: string, to: { at: P2 } | { by:
   if (!place) throw new OpError('this item has no position to copy to', 'id');
   const at: P2 = 'at' in to ? to.at : [place[0] + to.by[0], place[1] + to.by[1]];
   doc.moveItem(id, rp(at));
+  moveStations(doc, list.concat(n), [at[0] - place[0]!, at[1] - place[1]!]);
   const light = lamp && path[2] === 'furniture' ? copyLight(doc, path[1] as number, lamp, rp(at)) : undefined;
   return { id, from: uid, ...(light ? { light } : {}), ...(blocking.length ? { refs: blocking.map((r) => ({ ...compactRef(r), effect: 'dropped' })) } : {}) };
+}
+
+/** A path's stations and widths given as points on the plan (not `at` along the line) move with the copy. */
+function moveStations(doc: HouseDocument, path: Path, by: P2) {
+  const item = doc.get(path) as Record<string, any>;
+  for (const [keys, list] of [[['profile', 'stations'], item.profile?.stations], [['widths'], item.widths]] as const) {
+    (Array.isArray(list) ? list : []).forEach((s: any, i: number) => {
+      if (Array.isArray(s?.point)) doc.set([...path, ...keys, i, 'point'], rp([s.point[0] + by[0], s.point[1] + by[1]]));
+    });
+  }
 }
 
 /** A light like `lamp` in a copy of the model it is drawn with: no entity, no id of its own. */

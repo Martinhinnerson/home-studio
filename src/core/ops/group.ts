@@ -9,7 +9,8 @@ import type { HouseDocument, Path } from '../document.ts';
 import { uidKey, uids } from '../normalize.ts';
 import type { P2 } from '../spec.ts';
 import { ensureStableId, stableIds } from '../stable-ids.ts';
-import { DOMAINS, ENTITY_ID } from '../../ha/match.ts';
+import { unbound } from './unbound.ts';
+export { unbound };
 import { roomGeometry } from '../../geom/room-geometry.ts';
 import { roomAt } from '../../ha/match.ts';
 import { railingsOn } from './garden.ts';
@@ -143,20 +144,6 @@ export function moveGroup(doc: HouseDocument, refs: unknown, by: P2, fixed: unkn
 
 function houseOf(doc: HouseDocument) { try { return doc.house(); } catch (e) { throw new OpError((e as Error).message); } }
 function check(doc: HouseDocument) { houseOf(doc); }
-
-/** The entry without anything that names a Home Assistant entity (at any depth) or area; what went is in `dropped`. */
-export function unbound(value: any, dropped: string[]): any {
-  const entity = (v: unknown) => typeof v === 'string' && ENTITY_ID.test(v) && DOMAINS.has(v.split('.')[0]);
-  const walk = (v: any): any => {
-    if (entity(v)) { dropped.push(v); return undefined; }
-    if (Array.isArray(v)) { const n = dropped.length, out = v.map(walk).filter((x) => x !== undefined); return out.length || n === dropped.length ? out : undefined; }
-    if (!isObj(v)) return v;
-    const n = dropped.length, out: Record<string, any> = {};
-    for (const [k, x] of Object.entries(v)) { const y = walk(x); if (y !== undefined) out[k] = y; }
-    return Object.keys(out).length || n === dropped.length ? out : undefined;
-  };
-  return walk(value) ?? {};
-}
 
 export function freshName(base: string, taken: Set<string>, sep = '_'): string {
   const b = base.replace(/_\d+$/, '');

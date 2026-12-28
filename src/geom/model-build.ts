@@ -96,10 +96,11 @@ function turn(mesh: Mesh, rot: V3): void {
   }
 }
 
-interface Solid { part: number; mesh: Mesh }
+/** `side`: which way it is mirrored from the part as written (1 or -1 per axis). */
+export interface Solid { part: number; copy: number; side: V3; mesh: Mesh }
 
 /** Every solid of the model in its place: each part turned, repeated and mirrored. */
-function solids(spec: ModelSpec): Solid[] {
+export function solids(spec: ModelSpec): Solid[] {
   const materials = new Map<string, Material>();
   for (const [key, s] of Object.entries(spec.materials)) {
     materials.set(key, { key, name: key, color: s.color, rough: s.rough ?? 0.7, metal: s.metal ?? 0, alpha: s.role === 'glass' ? 0.35 : 1, extras: {} });
@@ -112,12 +113,12 @@ function solids(spec: ModelSpec): Solid[] {
     for (let k = 0; k < (p.repeat?.count ?? 1); k++) {
       const placed = new Mesh();
       placed.add(shape, [p.at[0] + k * step[0], p.at[1] + k * step[1], p.at[2] + k * step[2]]);
-      out.push({ part, mesh: placed });
+      out.push({ part, copy: k, side: [1, 1, 1], mesh: placed });
       const sides: V3[] = p.mirror === 'x' ? [[-1, 1, 1]] : p.mirror === 'y' ? [[1, -1, 1]] : p.mirror === 'xy' ? [[-1, 1, 1], [1, -1, 1], [-1, -1, 1]] : [];
       for (const s of sides) {
         const other = new Mesh();
         other.add(placed, [0, 0, 0], 0, s);                       // Mesh.add keeps mirrored faces outward
-        out.push({ part, mesh: other });
+        out.push({ part, copy: k, side: s, mesh: other });
       }
     }
   });

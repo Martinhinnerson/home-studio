@@ -3,13 +3,14 @@
 // One 256x256 image per entry in library/thumbs/ (webp, or png when Chrome cannot write webp) and
 // library/thumbs/index.json: id -> { file, size, bytes, hash }. An entry is drawn again only when
 // the hash of its inputs (its item, its model file, the builder and this script) changed.
-// Entries: every CATALOGUE type (id = type, e.g. "sofa") and every Kenney kit model ("kenney:loungeSofa").
+// Entries: every CATALOGUE type (id = type, e.g. "sofa"), every garden thing (id = its card's key) and every Kenney kit model ("kenney:loungeSofa").
 // The old Blender thumbnails in library/kenney/thumbs/ are left alone (ha-home-studio's card uses them).
 import { parseArgs } from 'node:util';
 import { dirname, join, resolve } from 'node:path';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { CATALOGUE } from '../../src/app/catalogue.ts';
+import { GARDEN_THINGS } from '../../src/app/garden-things.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const OUT = join(ROOT, 'library/thumbs');
@@ -23,6 +24,8 @@ export interface ThumbIndex { version: 1; size: number; thumbs: Record<string, I
 /** Every entry that gets a thumbnail: the catalogue's types and the Kenney kit's models. */
 export async function entries(): Promise<ThumbEntry[]> {
   const out: ThumbEntry[] = CATALOGUE.map(c => ({ id: c.type, file: c.type, item: { type: c.type, id: 'thumb', name: c.name, at: [0, 0] } }));
+  // `exterior: false`: a pergola is the outside of the house, which is not drawn with a floor
+  for (const g of GARDEN_THINGS) out.push({ id: g.type, file: g.type, item: { type: g.builds, id: 'thumb', name: g.name, at: [0, 0], ...g.extra, exterior: false } });
   const kit = JSON.parse(await readFile(join(ROOT, 'library/kenney/index.json'), 'utf8')) as { models: { name: string; size: number[] }[] };
   for (const m of kit.models) {
     const name = m.name.replace(/^kenney:/, '');
