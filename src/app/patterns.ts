@@ -1,5 +1,5 @@
 // Procedural pattern textures for the editor's views: a port of the HA card's FLOOR_PATTERNS
-// (ha-house3d house-3d-card.js) so the editor looks like the card. A material's `extras.pattern`
+// (ha-home-studio home-studio-card.js) so the editor looks like the card. A material's `extras.pattern`
 // names one (`herringbone`, `pavers_herringbone`, `wood_floor` ...); it is drawn once on a canvas,
 // tiled in metres, and a material of another colour gets the pattern recoloured, shades kept.
 // The same drawing makes library swatches and surface textures.

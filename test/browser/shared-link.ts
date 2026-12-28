@@ -118,7 +118,7 @@ try {
   let p = await page(ctx);
   await p.evaluate(async () => {
     localStorage.setItem('home-studio:language', 'sv');      // the editor's choice: the view page does not read it
-    localStorage.setItem('house3d-walls', 'full');
+    localStorage.setItem('home-studio-walls', 'full');
     document.cookie = 'mine=1; path=/';
     await new Promise<void>((res) => {
       const r = indexedDB.open('home-studio-drafts', 1);

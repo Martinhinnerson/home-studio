@@ -1,5 +1,5 @@
 // Python's random.Random (MT19937), seeded with an integer, so garden things scattered "at random"
-// (bushes, flowerbeds, hedges, stepping stones) come out exactly where ha-house3d's Blender builder
+// (bushes, flowerbeds, hedges, stepping stones) come out exactly where ha-home-studio's Blender builder
 // put them: the same house file gives the same garden.
 
 export class PyRandom {

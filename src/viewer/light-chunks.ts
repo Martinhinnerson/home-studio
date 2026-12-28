@@ -9,7 +9,7 @@ import * as THREE from 'three';
 (() => {
   const key = 'lights_fragment_begin', call = /^([ \t]*)(RE_Direct\( directLight,.*\);)$/gm;
   const [head, dir] = THREE.ShaderChunk[key].split('#if ( NUM_DIR_LIGHTS > 0 )');
-  if (dir === undefined) { console.warn('house-3d-card: three.js has changed, unlit lamps are not skipped'); return; }
+  if (dir === undefined) { console.warn('home-studio-card: three.js has changed, unlit lamps are not skipped'); return; }
   let h = head.replace(call, '$1if ( directLight.visible ) { $2 }');
   // a garden material (HOUSE_N rectangles, tested by HOUSE_IN(w, m)) takes no light from a lamp in the house
   const shut = (v) => `\n\t\t#ifdef HOUSE_N\n\t\tif ( hOutside && directLight.visible && hInHouse( ${v}.position, 0.15 ) ) directLight.visible = false;\n\t\t#endif`;
@@ -26,14 +26,14 @@ bool hInHouse( vec3 v, float m ) {
 }
 #endif
 `;
-  } else console.warn('house-3d-card: three.js has changed, indoor light reaches the garden');
+  } else console.warn('home-studio-card: three.js has changed, indoor light reaches the garden');
   THREE.ShaderChunk[key] = h + '#if ( NUM_DIR_LIGHTS > 0 )' + dir;
 })();
 
 // The sun's shadow map covers the plot only: shadows fade out towards its edge instead of ending in a straight line.
 (() => {
   const key = 'shadowmap_pars_fragment', from = 'return mix( 1.0, shadow, shadowIntensity );', src = THREE.ShaderChunk[key];
-  if (!src.includes(from)) { console.warn('house-3d-card: three.js has changed, shadows end sharply at the edge'); return; }
+  if (!src.includes(from)) { console.warn('home-studio-card: three.js has changed, shadows end sharply at the edge'); return; }
   THREE.ShaderChunk[key] = src.replace(from, `vec2 shEdge = min( shadowCoord.xy, 1.0 - shadowCoord.xy );
 return mix( 1.0, shadow, shadowIntensity * smoothstep( 0.0, 0.08, min( shEdge.x, shEdge.y ) ) );`);
 })();

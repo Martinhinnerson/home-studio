@@ -1,10 +1,10 @@
-// Test helpers for the site, roofs, furniture and lamps: ha-house3d's normalized house (Python's
+// Test helpers for the site, roofs, furniture and lamps: ha-home-studio's normalized house (Python's
 // spec.normalize, saved as a fixture) in the shape of src/core/spec.ts, a reader for Blender's
 // house.glb (every object with its extras and bounding box in house coordinates), and a ReadFile
 // for the model library.
 //
-// Regenerate the fixtures (needs ha-house3d and Blender):
-//   bun test/site-ref.ts <ha-house3d dir> <scratch dir>
+// Regenerate the fixtures (needs ha-home-studio and Blender):
+//   bun test/site-ref.ts <ha-home-studio dir> <scratch dir>
 
 import { join } from 'node:path';
 import type { House, Floor, Wall, Opening, Item } from '../src/core/spec.ts';
@@ -129,15 +129,15 @@ export function boundsOf(node: SceneNode): { min: V3; max: V3 } {
   return { min, max };
 }
 
-// bun test/site-ref.ts <ha-house3d dir> <scratch dir>
+// bun test/site-ref.ts <ha-home-studio dir> <scratch dir>
 if (import.meta.main) {
   const [src, scratch] = process.argv.slice(2);
   const { $ } = await import('bun');
   for (const h of ['small-villa', 'bungalow']) {
     const file = `${src}/examples/${h}/house.yaml`;
-    const py = await $`cd ${src} && uv run python -c ${'from house3d_builder import spec; import json, sys; h = spec.normalize(spec.load(sys.argv[1])); h.pop("dir", None); print(json.dumps(h, ensure_ascii=False))'} ${file}`.text();
+    const py = await $`cd ${src} && uv run python -c ${'from home_studio_ha import spec; import json, sys; h = spec.normalize(spec.load(sys.argv[1])); h.pop("dir", None); print(json.dumps(h, ensure_ascii=False))'} ${file}`.text();
     await Bun.write(join(import.meta.dir, `fixtures/site-${h}.normalized.json`), JSON.stringify(JSON.parse(py), null, 1));
-    await $`cd ${src} && uv run house3d build ${file} --out ${scratch}/site-${h}`.quiet();
+    await $`cd ${src} && uv run home-studio-ha build ${file} --out ${scratch}/site-${h}`.quiet();
     const refs = readRef(new Uint8Array(await Bun.file(`${scratch}/site-${h}/house.glb`).arrayBuffer()))
       .filter((r) => ['furniture', 'ground_item', 'lamp', 'roof', 'ground'].includes(String(r.extras.role)) || r.name.startsWith('Facade gable'));
     const twin = JSON.parse(await Bun.file(`${scratch}/site-${h}/twin.json`).text());

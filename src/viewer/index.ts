@@ -1,8 +1,8 @@
-// HouseViewer v1 (#78): the House3D card's renderer, extracted. `mount(el, opts)` shows a house.glb +
+// HouseViewer v1 (#78): the Home Studio card's renderer, extracted. `mount(el, opts)` shows a house.glb +
 // twin.json pair in `el`, keeps it in step with a StateSource, sends taps through an ActionAdapter and
 // asks its host for dialogs and navigation with `request` events. See docs/viewer-contract.md.
 //
-// Built for ha-house3d with `bun run build:viewer` (out/viewer/house-viewer.js, three external).
+// Built for ha-home-studio with `bun run build:viewer` (out/viewer/house-viewer.js, three external).
 
 import { VIEWER_API, ViewerError, type ActionAdapter, type CameraState, type HouseViewer, type HTMLElementLike,
   type ModelSource, type MountOptions, type ProfileInfo, type SavedView, type SeasonInfo, type SeasonSpec, type StateSource, type TwinLayer, type ViewerEvents, type ViewerStyle, type ViewerModule, type Waypoint } from './contract.ts';
@@ -31,7 +31,7 @@ type MountExt = MountOptions & { host?: object };
 class Viewer implements HouseViewer {
   readonly apiVersion = VIEWER_API;
   get ready(): Promise<void> { return this.core._readyP; }
-  /** The ported card (extension point for ha-house3d's panels; not part of v1). Replaced by reload(). */
+  /** The ported card (extension point for ha-home-studio's panels; not part of v1). Replaced by reload(). */
   core: any;
   private gone = false;
   private readonly host: object;
@@ -182,7 +182,7 @@ export function mount(el: HTMLElementLike, opts: MountOptions): HouseViewer {
   return new Viewer(el, opts as MountExt);
 }
 
-/** Not part of HouseViewer v1: what ha-house3d's card needs to stay the viewer's host (docs section 6). */
+/** Not part of HouseViewer v1: what ha-home-studio's card needs to stay the viewer's host (docs section 6). */
 export const ext = { HOST_NAMES, CORE_NAMES, internals, addWords, languageFromHass, setLanguage, PROFILES, season };
 
 const mod: ViewerModule = { apiVersion, version, mount };

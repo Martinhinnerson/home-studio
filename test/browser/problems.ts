@@ -168,7 +168,8 @@ try {
     await page.waitForSelector('#v .hv-problems .detail');
     assert.equal(await page.evaluate(() => (window as any).selected.at(-1)), m.entity);
     const detail = (await page.textContent('#v .hv-problems .detail'))!;
-    assert.match(detail, /Lamp \d.*Unavailable since \d\d:\d\d.*Likely cause: hub or router down/s, detail);
+    // with the date when it was yesterday: just after midnight
+    assert.match(detail, /Lamp \d.*Unavailable since (\d{1,2} \w+ )?\d\d:\d\d.*Likely cause: hub or router down/s, detail);
     await page.screenshot({ path: join(shots, `problems-${size.name}-detail.png`) });
     await page.click('#v .hv-problems .close');
     await page.waitForSelector('#v .hv-problems .detail', { state: 'detached' });

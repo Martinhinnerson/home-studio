@@ -1,6 +1,6 @@
-# What ha-house3d still does that Studio doesn't (#270, R1)
+# What ha-home-studio still does that Studio doesn't (#270, R1)
 
-Inventory of 2026-12-22 (statuses brought up to date 2026-12-25, #396), against ha-house3d `b574590` (read only) and this repository. Legacy paths are relative to ha-house3d, Studio paths to this repository. Nothing was deleted. The card editor's gestures and look are covered separately in [house3d-reuse.md](house3d-reuse.md).
+Inventory of 2026-12-22 (statuses brought up to date 2026-12-25, #396), against ha-home-studio `b574590` (read only) and this repository. Legacy paths are relative to ha-home-studio, Studio paths to this repository. Nothing was deleted. The card editor's gestures and look are covered separately in [card-editor-reuse.md](card-editor-reuse.md).
 
 ## Summary
 
@@ -77,7 +77,7 @@ Legacy has one fixed layout: A3 1:50, inner size under each room name, the list 
 
 Outside parity, found on the way (done in #351): `check` accepts an unknown furniture type that `build` rejects, and ignores misspelled floor keys. Accept: both are reported by `check --strict` with the path.
 
-Legacy-side follow-up (in ha-house3d): make `home-studio-ha check` call Studio's `check`. Accept: hillside-house passes and the table's failing inputs still fail.
+Legacy-side follow-up (in ha-home-studio): make `home-studio-ha check` call Studio's `check`. Accept: hillside-house passes and the table's failing inputs still fail.
 
 ## Remaining after #396 (2026-12-25)
 

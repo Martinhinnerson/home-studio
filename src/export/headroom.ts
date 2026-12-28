@@ -1,6 +1,6 @@
 // Usable headroom under a sloping ceiling, for the drawings: the line where the ceiling is 1.9 m above the
 // floor, and each room's floor area with at least that. The areas are the build's `area_190` (the same 5 cm
-// sampling as geom/floor.ts headroom()). Ported from ha-house3d's drawings/plans.py. Metres, plan coordinates.
+// sampling as geom/floor.ts headroom()). Ported from ha-home-studio's drawings/plans.py. Metres, plan coordinates.
 
 import type { Floor, House } from '../core/spec.ts';
 import { ceilingOf } from '../geom/site.ts';

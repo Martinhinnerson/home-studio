@@ -1,4 +1,4 @@
-// The site (a port of ha-house3d builder/house3d_builder/blender/site.py): the ground plate round
+// The site (a port of ha-home-studio the old Blender builder's blender/site.py): the ground plate round
 // the house and the ceilings of floors under a roof. The roofs are in roof.ts, the garden's things in
 // furniture.ts.
 

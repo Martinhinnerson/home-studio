@@ -19,7 +19,7 @@ const fake = track(startFakeHa(FAKE_TOKEN, { live: true }));
 saveConfig({ url: fake.url, token: FAKE_TOKEN });
 const examples = new Map(VIEWER_HOUSES.map(h => [h, join(import.meta.dir, '../fixtures/viewer', h)]));
 const studio = serveEditor(() => examples, 0, true, undefined, false);
-// the integration's checkout: ha-home-studio, or ha-house3d before the folder is renamed (the integration is home_studio in both)
+// the integration's checkout: ha-home-studio, or its old folder name ha-house3d (kept for older installations)
 const tails = ['ha-home-studio', 'ha-house3d'].map(repo => repo + '/custom_components/home_studio/frontend');
 // the isolated checkpoint copy lives in a temp folder, so also try the usual place next to the real checkout
 const frontend = [process.env.HOME_STUDIO_FRONTEND, process.env.HOUSE3D_FRONTEND,

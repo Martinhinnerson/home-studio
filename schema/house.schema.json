@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "home-studio/schema/house.schema.json",
  "title": "home-studio house file (format 1)",
- "description": "A house for home-studio: see docs/format.md. Metres; x east, y north, z up. A superset of the ha-house3d house file.",
+ "description": "A house for home-studio: see docs/format.md. Metres; x east, y north, z up. A superset of the ha-home-studio house file.",
  "type": "object",
  "required": [
   "house",
@@ -544,7 +544,7 @@
     },
     "card": {
      "type": "object",
-     "description": "no longer read (ha-house3d only); ignored with a warning"
+     "description": "no longer read (ha-home-studio only); ignored with a warning"
     },
     "center": {
      "type": "array",

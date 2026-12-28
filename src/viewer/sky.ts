@@ -1,4 +1,4 @@
-// @ts-nocheck — ported verbatim from ha-house3d's house-3d-sky.js (95213fb) for the viewer (#78); keep in step with the card's look.
+// @ts-nocheck — ported verbatim from ha-home-studio's home-studio-sky.js (95213fb) for the viewer (#78); keep in step with the card's look.
 // The night sky behind the house: the moon where it really is and in its real phase, the brightest
 // stars in their constellations (they turn with the hour and the season), and the glow round
 // outdoor lamps. Drawn around the camera, so nothing here has a distance.

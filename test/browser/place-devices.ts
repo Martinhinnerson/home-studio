@@ -128,7 +128,7 @@ try {
   await ready(page);
   assert.equal(await page.locator('#place-guide .guide-card').count(), 1);
   await page.screenshot({ path: join(shots, 'desktop-3d.png') });
-  const count = () => page.evaluate(() => Number(document.querySelector('.guide-progress')!.textContent!.match(/^\d+/)![0]));
+  const count = async () => Number((await page.locator('.guide-progress').first().textContent())!.match(/^\d+/)![0]);   // waits while the list is drawn again
   const placed = await count();
   await clickPlan(page, 3, 3);                       // a click in 3D places too
   assert.equal(await count(), placed + 1);

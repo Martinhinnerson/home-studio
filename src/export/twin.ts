@@ -1,6 +1,6 @@
 // The viewer data: twin.json (what the Home Assistant card needs besides the model) and
 // building.json (the building data per floor, for drawings). Port of the twin and building part of
-// ha-house3d builder/house3d_builder/blender/run.py, with the same keys, so the card reads them
+// ha-home-studio the old Blender builder's blender/run.py, with the same keys, so the card reads them
 // unchanged. What the old house files set by hand under `site.card` (footprint, centre, outdoor
 // centre, lift, the roof for rain) is worked out from the house here.
 

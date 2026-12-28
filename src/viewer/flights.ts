@@ -119,7 +119,7 @@ export function sleighFrame(S, now, w, d, { force, build, ...view }) {
 }
 
 export function buildSleigh(S, scene) {
-  const g = new THREE.Group(), M = (c, e = 0) => new THREE.MeshStandardMaterial({ name: 'house3d sleigh', color: c, roughness: 0.6, emissive: c, emissiveIntensity: e });
+  const g = new THREE.Group(), M = (c, e = 0) => new THREE.MeshStandardMaterial({ name: 'home-studio sleigh', color: c, roughness: 0.6, emissive: c, emissiveIntensity: e });
   const red = M(0xb3121d, 0.35), gold = M(0xd9a441, 0.4), brown = M(0x6b4528, 0.25), white = M(0xf2f2f2, 0.35), dark = M(0x2a1a10, 0.1);
   const add = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.raycast = () => {}; m.layers.set(1); parent.add(m); return m; };
   // the sleigh (front +z): a body with a high back, gold runners curling up at the front, Santa and his sack

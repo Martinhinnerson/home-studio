@@ -1,4 +1,4 @@
-// Copy the built viewer into ha-house3d as it vendors three (docs/viewer-contract.md section 4):
+// Copy the built viewer into ha-home-studio as it vendors three (docs/viewer-contract.md section 4):
 //   bun run build:viewer && bun tools/viewer/vendor.ts ../ha-home-studio/custom_components/home_studio/frontend/vendor
 // (../ha-home-studio/... once that checkout is renamed)
 // Bare `three` imports become ./three.module.min.js, `three/examples/jsm/.../X.js` become ./X.js (the

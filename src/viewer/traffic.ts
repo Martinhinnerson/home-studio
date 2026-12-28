@@ -10,9 +10,9 @@ export function lampMaterials() {
   grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.35, 'rgba(255,255,255,0.55)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
   const mats = {
-    pole: new THREE.MeshStandardMaterial({ name: 'house3d street lamp pole', color: 0x3b4046, roughness: 0.6, metalness: 0.4 }),
-    head: new THREE.MeshStandardMaterial({ name: 'house3d street lamp', color: 0x5a5e63, emissive: 0xffd49a, emissiveIntensity: 0, roughness: 0.5 }),
-    pool: new THREE.MeshBasicMaterial({ name: 'house3d street lamp light', color: 0xffd9a8, map: new THREE.CanvasTexture(dot), transparent: true,
+    pole: new THREE.MeshStandardMaterial({ name: 'home-studio street lamp pole', color: 0x3b4046, roughness: 0.6, metalness: 0.4 }),
+    head: new THREE.MeshStandardMaterial({ name: 'home-studio street lamp', color: 0x5a5e63, emissive: 0xffd49a, emissiveIntensity: 0, roughness: 0.5 }),
+    pool: new THREE.MeshBasicMaterial({ name: 'home-studio street lamp light', color: 0xffd9a8, map: new THREE.CanvasTexture(dot), transparent: true,
                                         opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
   };
   mats.pool.userData.ownMat = mats.head.userData.ownMat = true;
@@ -58,10 +58,10 @@ export function streetLamps(s, gb, site, M, streets) {
 export function trafficCar(T, lampMats, scene) {
   const car = new THREE.Group();
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.raycast = () => {}; m.layers.set(1); car.add(m); return m; };
-  T.paint = new THREE.MeshStandardMaterial({ name: 'house3d traffic paint', color: 0x8a1c1c, roughness: 0.35, metalness: 0.5 });
-  const dark = new THREE.MeshStandardMaterial({ name: 'house3d traffic glass', color: 0x1b2026, roughness: 0.2, metalness: 0.3 });
-  T.front = new THREE.MeshStandardMaterial({ name: 'house3d traffic headlight', color: 0xdddddd, emissive: 0xfff1d6, emissiveIntensity: 0.3 });
-  T.back = new THREE.MeshStandardMaterial({ name: 'house3d traffic tail light', color: 0x661111, emissive: 0xff2a14, emissiveIntensity: 0.3 });
+  T.paint = new THREE.MeshStandardMaterial({ name: 'home-studio traffic paint', color: 0x8a1c1c, roughness: 0.35, metalness: 0.5 });
+  const dark = new THREE.MeshStandardMaterial({ name: 'home-studio traffic glass', color: 0x1b2026, roughness: 0.2, metalness: 0.3 });
+  T.front = new THREE.MeshStandardMaterial({ name: 'home-studio traffic headlight', color: 0xdddddd, emissive: 0xfff1d6, emissiveIntensity: 0.3 });
+  T.back = new THREE.MeshStandardMaterial({ name: 'home-studio traffic tail light', color: 0x661111, emissive: 0xff2a14, emissiveIntensity: 0.3 });
   add(new THREE.BoxGeometry(4.2, 0.56, 1.78), T.paint, 0, 0.64, 0).castShadow = true;
   // the cabin: glass all round with a sloping windscreen and rear window, under a roof in the paint
   const cab = new THREE.Shape([[-1.45, 0], [0.75, 0], [0.2, 0.52], [-1.1, 0.52]].map(([x, y]) => new THREE.Vector2(x, y)));

@@ -1,4 +1,4 @@
-// Lamps (a port of ha-house3d builder/house3d_builder/blender/lamps.py): a fixture whose glowing
+// Lamps (a port of ha-home-studio the old Blender builder's blender/lamps.py): a fixture whose glowing
 // material ("Glow <entity>") the viewer lights from the light entity's state, and the light
 // source(s) the viewer places (twin.json lamps). Positions in metres on the floor; heights above the
 // floor.

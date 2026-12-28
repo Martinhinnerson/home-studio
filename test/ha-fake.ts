@@ -129,7 +129,7 @@ export interface FakeHa {
 /** A made-up to-do list: its name and items, as todo.get_items answers them. */
 export interface FakeTodo { name: string; items: { uid: string; summary: string; status: string; description?: string }[] }
 
-/** The integration's side (ha-house3d studio.py), in memory: versions, active.json, the draft and its revision. */
+/** The integration's side (ha-home-studio studio.py), in memory: versions, active.json, the draft and its revision. */
 export interface FakeStudio {
   versions: Map<string, { at: string; revision: number | null; files: Map<string, Uint8Array> }>;
   active: { version: string; previous?: string; at: string } | null;

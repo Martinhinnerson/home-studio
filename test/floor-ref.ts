@@ -1,9 +1,9 @@
-// Test helpers for the floor builder: ha-house3d's normalized house (Python's spec.normalize, saved
+// Test helpers for the floor builder: ha-home-studio's normalized house (Python's spec.normalize, saved
 // as a fixture) in the shape of src/core/spec.ts, and a few lines that read a Blender .glb into
 // per-object references (name, extras, bounding box in house coordinates, triangles).
 //
-// Regenerate the fixtures (needs ha-house3d and Blender):
-//   bun test/floor-ref.ts <house3d dir> <scratch dir>
+// Regenerate the fixtures (needs ha-home-studio and Blender):
+//   bun test/floor-ref.ts <ha-home-studio dir> <scratch dir>
 
 import type { House, Floor, Wall, Opening } from '../src/core/spec.ts';
 import type { SceneNode } from '../src/geom/scene.ts';
@@ -107,7 +107,7 @@ export function refOf(node: SceneNode, floor: string): RefObject {
   return { name: node.name, floor, extras: node.extras ?? {}, min, max, tris: node.mesh?.triangles() ?? 0, mats };
 }
 
-/** ha-house3d site.py's ceiling() (task D ports it for real): a floor under a gable or hip roof,
+/** ha-home-studio site.py's ceiling() (task D ports it for real): a floor under a gable or hip roof,
  *  or a sloping ceiling given on its own. Returns [ceil, kinks, knee] or null. */
 export function siteCeiling(fs: any, roof: any): [(x: number, y: number) => number, [number[], number[]], number | null] | null {
   const c = fs.ceiling, r = roof ?? {};
@@ -140,7 +140,7 @@ export function siteCeiling(fs: any, roof: any): [(x: number, y: number) => numb
   return [ceil, [axis === 'y' || hip ? [x0 + run, x1 - run] : [], axis === 'x' || hip ? [y0 + run, y1 - run] : []], knee];
 }
 
-// bun test/floor-ref.ts <ha-house3d dir> <scratch dir>: builds both examples with Python and
+// bun test/floor-ref.ts <ha-home-studio dir> <scratch dir>: builds both examples with Python and
 // Blender and saves the fixtures this test reads
 if (import.meta.main) {
   const [src, scratch] = process.argv.slice(2);
@@ -148,11 +148,11 @@ if (import.meta.main) {
   const houses: [string, string][] = [['small-villa', `${src}/examples/small-villa/house.yaml`],
     ['bungalow', `${src}/examples/bungalow/house.yaml`], ['features', `${import.meta.dir}/fixtures/floor-features.yaml`]];
   for (const [h, file] of houses) {
-    const py = (await $`cd ${src} && uv run python -c ${'from house3d_builder import spec; import json, sys; print(json.dumps(spec.normalize(spec.load(sys.argv[1]))))'} ${file}`.text());
+    const py = (await $`cd ${src} && uv run python -c ${'from home_studio_ha import spec; import json, sys; print(json.dumps(spec.normalize(spec.load(sys.argv[1]))))'} ${file}`.text());
     const norm = JSON.parse(py);
     delete norm.dir;                                       // a local path
     await Bun.write(`${import.meta.dir}/fixtures/floor-${h}.normalized.json`, JSON.stringify(norm, null, 1));
-    await $`cd ${src} && uv run house3d build ${file} --out ${scratch}/floor-${h}`.quiet();
+    await $`cd ${src} && uv run home-studio-ha build ${file} --out ${scratch}/floor-${h}`.quiet();
     const refs = readGlb(new Uint8Array(await Bun.file(`${scratch}/floor-${h}/house.glb`).arrayBuffer()));
     const building = JSON.parse(await Bun.file(`${scratch}/floor-${h}/building.json`).text());
     const twin = JSON.parse(await Bun.file(`${scratch}/floor-${h}/twin.json`).text());

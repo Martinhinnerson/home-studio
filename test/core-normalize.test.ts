@@ -1,4 +1,4 @@
-// normalize() against ha-house3d's Python normalize, on checked-in public fixtures.
+// normalize() against ha-home-studio's Python normalize, on checked-in public fixtures.
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -17,7 +17,7 @@ const ownerHouse = process.env.NORMALIZE_HOUSE;
 
 const PY = `
 import json, sys
-from house3d_builder import spec
+from home_studio_ha import spec
 out = {}
 for p in sys.argv[1:]:
     raw = spec.load(p)
@@ -55,7 +55,7 @@ const inputs = PUBLIC_HOUSES.map(([file]) => join(FIXTURES, file));
 if (ownerHouse) inputs.push(ownerHouse);
 
 const py = ownerHouse ? python([ownerHouse]) : null;
-if (ownerHouse && !py) throw new Error('NORMALIZE_HOUSE requires uv and the ha-house3d checkout');
+if (ownerHouse && !py) throw new Error('NORMALIZE_HOUSE requires uv and the ha-home-studio checkout');
 const cases = [
   ...PUBLIC_HOUSES.map(([file, snapshot]) => {
     const reference = JSON.parse(readFileSync(join(FIXTURES, snapshot), 'utf8'));
@@ -64,7 +64,7 @@ const cases = [
   ...(ownerHouse ? [{ path: ownerHouse, want: py![ownerHouse] }] : []),
 ];
 
-describe('normalize matches ha-house3d', () => {
+describe('normalize matches ha-home-studio', () => {
   for (const { path, want } of cases) {
     test(path.replace(homedir(), '~'), () => {
       const warnings: string[] = [];

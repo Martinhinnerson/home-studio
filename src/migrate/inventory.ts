@@ -1,6 +1,6 @@
 // The inventory of a house's imported models (`{type: import, model: x.glb, place, drop}` entries of an
-// ha-house3d house file): every object in them, with the entry's `place:` moves and turns applied the
-// way ha-house3d's builder applies them, in house coordinates. Generic: knows no particular house.
+// ha-home-studio house file): every object in them, with the entry's `place:` moves and turns applied the
+// way ha-home-studio's builder applies them, in house coordinates. Generic: knows no particular house.
 
 import { uids, uidKey, uidOfObject, slug } from '../core/normalize.ts';
 import {
@@ -47,7 +47,7 @@ export interface InventoryObject {
 
 const BINDINGS = ['entity', 'kind', 'steam', 'remaining', 'status', 'alert', 'alert_text'];
 
-/** Every `type: import` entry of a (raw) ha-house3d house file, with its uid. */
+/** Every `type: import` entry of a (raw) ha-home-studio house file, with its uid. */
 export function importEntries(raw: any): ImportEntry[] {
   const ids = uids(raw);
   const out: ImportEntry[] = [];
@@ -114,7 +114,7 @@ function isTopLevel(g: Gltf, i: number): boolean {
   return !(g.json.nodes ?? []).some((n: any) => (n.children ?? []).includes(i));
 }
 
-/** ha-house3d's _place: turn `rot` degrees about `pivot` (default: the middle of the object's footprint,
+/** ha-home-studio's _place: turn `rot` degrees about `pivot` (default: the middle of the object's footprint,
  *  from its local bounding box's corners, as Blender's bound_box), then move by `move`. House coordinates. */
 function placeMatrix(g: Gltf, i: number, m: M4, p: Record<string, any>): M4 {
   const mv = [...(p.move ?? []).map(Number), 0, 0, 0].slice(0, 3);

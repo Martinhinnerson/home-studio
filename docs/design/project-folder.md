@@ -25,7 +25,7 @@ Non-goals
   tools would show it oddly. Optional later, only if a native wrapper appears (open question Q6).
 - No multi-user sync or merge beyond what git and alternatives (#260/#388) already give.
 - No credentials in the project, ever (HA tokens stay in the environment / HA settings, as `home-studio.toml`'s
-  `token_env` already does in ha-house3d).
+  `token_env` already does in ha-home-studio).
 
 Why a folder rather than a single file: a zip working copy is rewritten whole on every save (slow with GLBs, no
 partial writes, no `git diff`, risky on crash), agents cannot `edit` inside it, and privacy would depend on filtering
@@ -108,7 +108,7 @@ export function newProject(dir: string, opts): Project;  // writes project.yaml,
 1. `x` is a directory with project.yaml → `kind: 'folder'`, root = x, housePath = root/manifest.house.
 2. `x` is a file inside a project folder (walk up at most to the first dir with project.yaml, stopping at the first
    `.git`/filesystem root, max 3 levels) → folder project, `housePath = x` (lets `inspect Villa.hstudio/house.yaml` and
-   ha-house3d's `house = ".../house.yaml"` get folder paths automatically).
+   ha-home-studio's `house = ".../house.yaml"` get folder paths automatically).
 3. Otherwise `x` is a loose house file (or a folder with house.yaml but no project.yaml, as the dev server and
    `pack` accept today) → `kind: 'loose'`, root = dirname, and **paths exactly as today**:
 
@@ -175,7 +175,7 @@ modules (src/core) must stay fs-free where they are pure today: the wrappers mov
 | src/app/files.ts autosave/DraftQueue | IndexedDB drafts keyed by random id, name + label | add projectId + house path (§5) |
 | src/agent/sessions.ts:158 | temp `house/house.yaml` + `.home-studio/proposals` | unchanged (loose shape in a temp folder) |
 | src/tasks/repo.ts, src/cli/task.ts, src/tasks/store.ts:297 | repo `tasks/`, `tasks/files/` (gitignored) | unchanged for dev tasks (§5) |
-| ha-house3d builder/home_studio_ha/config.py, `__main__.py` | `home-studio.toml house = "house.yaml"`, out beside it | works unchanged with `Villa.hstudio/house.yaml` (§8) |
+| ha-home-studio builder/home_studio_ha/config.py, `__main__.py` | `home-studio.toml house = "house.yaml"`, out beside it | works unchanged with `Villa.hstudio/house.yaml` (§8) |
 
 ## 4. Privacy rules
 
@@ -301,13 +301,13 @@ home-studio project unmigrate <Name.hstudio> [--to dir] [--dry-run]             
 
 ## 8. Home Assistant and publish
 
-- The HA integration (`ha-house3d/custom_components/home_studio`) only ever receives `house.glb`, `twin.json`,
+- The HA integration (`ha-home-studio/custom_components/home_studio`) only ever receives `house.glb`, `twin.json`,
   `building.json` (and `register.json`) by upload; it never sees house.yaml or the project. **No change.**
 - The card (vendored viewer) loads those files from `/home_studio_house/`; device-scope views use
   `deviceKey(project)` — #387's per-house camera memory is keyed by the project id when there is one (editor side); the published twin may carry the manifest `id` (non-personal UUID) as `project` so device
   views survive renames; optional, behind the viewer contract (docs/viewer-contract.md).
-- ha-house3d's `home-studio-ha` (`home-studio.toml house = ...`, `publish [house.yaml|DIR]`, out beside the house)
-  works unchanged with `house = "Villa.hstudio/house.yaml"`; accepting a project folder there is an ha-house3d change
+- ha-home-studio's `home-studio-ha` (`home-studio.toml house = ...`, `publish [house.yaml|DIR]`, out beside the house)
+  works unchanged with `house = "Villa.hstudio/house.yaml"`; accepting a project folder there is an ha-home-studio change
   for its owner, not this repo (it can call `home-studio project info --json`).
 - `publish` (src/cli/publish.ts makeDraft): takes a folder or house; draft `assets/` strips one leading `assets/` from
   a folder project's references (Q4 decided: `assets/models/x.glb` lands at draft `assets/models/x.glb`); skips private/history references (§4); records never enter (already true).

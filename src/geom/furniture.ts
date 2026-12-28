@@ -1,4 +1,4 @@
-// Furniture, devices and garden things (a port of ha-house3d builder/house3d_builder/blender/
+// Furniture, devices and garden things (a port of ha-home-studio the old Blender builder's blender/
 // furniture.py). Each item is {type, at: [x, y], rot (degrees, counter-clockwise), size: [width,
 // depth(, height)], material, name, z (its base above the floor)}. At rot 0 a piece's width runs
 // east-west and its front faces north (+y); `at` is its centre. Things that follow Home Assistant (a

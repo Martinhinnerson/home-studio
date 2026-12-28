@@ -5,7 +5,7 @@
 ## Rules for the seams
 
 - A module holds pure functions, or functions that take the record they work on (`T`, the traffic; `P`, the power flow) and what else they need as arguments. None takes the `HouseCore` or reads its private fields.
-- The state stays on the core, under the same names. ha-house3d's panels read and write it (`CORE_NAMES` in `host-names.ts`), so a field that moves into an object of its own breaks the card.
+- The state stays on the core, under the same names. ha-home-studio's panels read and write it (`CORE_NAMES` in `host-names.ts`), so a field that moves into an object of its own breaks the card.
 - For the same reason a method listed in `CORE_NAMES` stays as a method, often of one line, and calls between methods still go through `this`.
 - Imports go one way: `core.ts` imports the modules and no module imports `core.ts`.
 - `esc` and `picSrc` are in `html.ts` and can still be imported from `core.ts`. Every name that goes into `innerHTML` passes through one of them.

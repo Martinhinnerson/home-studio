@@ -1,6 +1,6 @@
 // One floor of the house: walls with windows and doors (outer walls carry the façade on their
 // outside face), door leaves, rooms, stairs and a sloping ceiling, built from a normalized floor.
-// A port of ha-house3d builder/house3d_builder/blender/floor.py (and the parts of run.py that set
+// A port of ha-home-studio the old Blender builder's blender/floor.py (and the parts of run.py that set
 // a floor up): the same object names, extras and geometry, so the Home Assistant card reads it as before.
 //
 // Like a plan drawing, the card shows each floor with its walls cut at `cut` (1.25 m): the walls'
@@ -1426,7 +1426,7 @@ export function pyRound(x: number): number {
   return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r;
 }
 
-/** An id stem the way ha-house3d's spec.slug makes one. */
+/** An id stem the way ha-home-studio's spec.slug makes one. */
 export function slug(s: string): string {
   let t = String(s).toLowerCase();
   for (const [a, b] of [['å', 'a'], ['ä', 'a'], ['ö', 'o'], ['é', 'e'], ['ü', 'u'], ['ø', 'o'], ['æ', 'ae']]) t = t.split(a).join(b);

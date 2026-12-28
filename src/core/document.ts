@@ -57,7 +57,7 @@ function leafy(v: unknown): boolean {
   return true;
 }
 
-/** Strings PyYAML (YAML 1.1, which ha-house3d reads the file with) would take for booleans or null get quotes. */
+/** Strings PyYAML (YAML 1.1, which ha-home-studio reads the file with) would take for booleans or null get quotes. */
 const YAML11_WORDS = /^(y|yes|n|no|on|off|true|false|null|~)$/i;
 
 function quoteAmbiguous(doc: Document) {

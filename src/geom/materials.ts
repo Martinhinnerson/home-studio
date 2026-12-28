@@ -136,7 +136,7 @@ export const LIBRARY: Record<string, Entry> = {
 
 const METALLIC: Record<string, number> = { brass: 0.8, steel: 0.6 };
 
-// the patterns a viewer draws on a material (house3d card: FLOOR_PATTERNS)
+// the patterns a viewer draws on a material (the card's FLOOR_PATTERNS)
 export const PATTERNS = new Set(['wood_floor', 'floor_tiles', 'stone_tiles', 'decking', 'grass', 'lawn', 'slabs', 'herringbone',
   'decking_grey', 'pavers', 'gravel', 'pavers_herringbone', 'brick', 'roof_tiles', 'fence', 'lattice', 'wall_tiles', 'panel_white',
   'boards_black', 'roof_seam', 'boards', 'garage_panel']);

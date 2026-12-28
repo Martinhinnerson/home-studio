@@ -1,5 +1,5 @@
 // CONTRACT: HouseViewer v1, the interface between the house renderer and its two hosts (the Home
-// Assistant card in ha-house3d and Home Studio's Render view). Types plus checkPair(), which tells
+// Assistant card in ha-home-studio and Home Studio's Render view). Types plus checkPair(), which tells
 // whether a house.glb and a twin.json belong together. No three.js and no DOM types here: hosts and
 // tests import this file anywhere. See docs/viewer-contract.md for the rules.
 
@@ -100,7 +100,7 @@ export function actionAllowed(allowed: readonly ActionSpec[], a: Pick<Action, 'd
 }
 
 // ------------------------------------------------------------------------------------------------
-// the house register (HA: websocket house3d/get, /set, /subscribe; stand-alone: serve_house.py's api)
+// the house register (HA: websocket home_studio/get, /set, /subscribe; stand-alone: serve_house.py's api)
 
 /** Per-element data people entered in the viewer: sizes (mm), properties, links, notes, zones. */
 export interface RegisterData { zones: unknown[]; items: Record<string, Record<string, unknown>> }
@@ -268,7 +268,7 @@ export interface MountOptions {
    *  `top` moves it below the host's bars (px, default 10). (1.1) */
   statusBadge?: boolean | { top?: number };
   /** Dry run (1.7, #407): true pins it on (and the switch off); `?dry_run=1` in the page URL does the same. Else this
-   *  browser's stored choice (key `house3d-dry-run`). While on, every device command is blocked and answers 'dry-run'. */
+   *  browser's stored choice (key `home-studio-dry-run`). While on, every device command is blocked and answers 'dry-run'. */
   dryRun?: boolean;
   /** A map under the house (1.8, #406): raster tiles from `tiles`, a URL template with {z}/{x}/{y} (and {s}); placed by
    *  twin.json site.geo, out to `radius` metres (default 150). `tiles` may be relative to the page, such as a proxy of its own server (#692). Absent: no map, and nothing is fetched. Privacy: the tile

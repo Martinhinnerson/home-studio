@@ -5,7 +5,7 @@
 // 1. A placed house, no choice yet: Layers → Ground says Off, and no tile is asked for.
 // 2. Esri: the note names server.arcgisonline.com and links Esri's terms before any tile is asked; after Turn on the
 //    viewer's map is Esri's tiles with Esri's credit, built without a reload.
-// 3. A page load later: Esri again at once, without the note; the choice is in house3d-overlays2. A cancelled note
+// 3. A page load later: Esri again at once, without the note; the choice is in home-studio-overlays2. A cancelled note
 //    (OpenStreetMap) changes nothing and asks nothing.
 // 4. Lantmäteriet: offered once home_studio/map/status says it is configured; its note, then the integration's tile
 //    address with the ticket (relative to Home Assistant).
@@ -87,7 +87,7 @@ const ground = (page: Page) => page.evaluate(() => {
   const c = document.querySelector('home-studio-card') as any, r = c.shadowRoot, sel = r.querySelector('.ovl select[data-map=source]');
   const dlg = r.querySelector('dialog.map-note');
   let stored: any = {};
-  try { stored = JSON.parse(localStorage.getItem('house3d-overlays2') || '{}'); } catch { /* none */ }
+  try { stored = JSON.parse(localStorage.getItem('home-studio-overlays2') || '{}'); } catch { /* none */ }
   return {
     row: !!sel && !sel.parentElement.hidden, value: sel?.value, options: sel ? [...sel.options].map((o: any) => o.value) : [],
     map: c._config.map ?? null, built: !!c._core._map, credit: r.querySelector('.map-attribution')?.textContent ?? null,

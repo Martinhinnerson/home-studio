@@ -1,4 +1,4 @@
-// Viewer compatibility fixtures: ha-house3d's public example houses (copied here as house.yaml), built
+// Viewer compatibility fixtures: ha-home-studio's public example houses (copied here as house.yaml), built
 // on demand. The built house.glb files are about 1.9 MB (bungalow) and 2.5 MB (small-villa), too large to
 // commit, so tests build them in memory (about 0.1-0.2 s each).
 //

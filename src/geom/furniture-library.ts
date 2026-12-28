@@ -1,4 +1,4 @@
-// Furniture from model files (a port of ha-house3d builder/house3d_builder/blender/library.py): the
+// Furniture from model files (a port of ha-home-studio the old Blender builder's blender/library.py): the
 // Kenney Furniture Kit (CC0, library/kenney/), the model library (library/models/<id>/, `model:
 // lib:<id>`) or a house's own .glb files.
 //

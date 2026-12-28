@@ -98,13 +98,13 @@ export function adventWindows(els, { c, G, floors, baseFloor, withStars, withCan
   const pts = [];
   for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8 + Math.PI / 2, r = i % 2 ? 0.075 : 0.17; pts.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r)); }
   const geo = new THREE.ShapeGeometry(new THREE.Shape(pts));
-  const mat = new THREE.MeshBasicMaterial({ name: 'house3d advent star', color: 0xffc46b, transparent: true, side: THREE.DoubleSide, fog: false });
+  const mat = new THREE.MeshBasicMaterial({ name: 'home-studio advent star', color: 0xffc46b, transparent: true, side: THREE.DoubleSide, fog: false });
   const dot = document.createElement('canvas');
   dot.width = dot.height = 64;
   const g = dot.getContext('2d'), grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   grad.addColorStop(0, 'rgba(255,200,120,0.9)'); grad.addColorStop(0.4, 'rgba(255,170,80,0.35)'); grad.addColorStop(1, 'rgba(255,160,60,0)');
   g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
-  const halo = new THREE.MeshBasicMaterial({ name: 'house3d advent star glow', map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false,
+  const halo = new THREE.MeshBasicMaterial({ name: 'home-studio advent star glow', map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false,
                                              blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
   const haloGeo = new THREE.PlaneGeometry(0.9, 0.9);
   const out = { group: new THREE.Group(), mat, halo };
@@ -156,8 +156,8 @@ export function adventWindows(els, { c, G, floors, baseFloor, withStars, withCan
     out.group.add(o);
   }
   if (cand.wood.length) {
-    const wood = new THREE.Mesh(mergeGeometries(cand.wood), new THREE.MeshBasicMaterial({ name: 'house3d advent candles', color: 0x2a1a12, side: THREE.DoubleSide, fog: false }));
-    const wax = new THREE.Mesh(mergeGeometries(cand.wax), new THREE.MeshBasicMaterial({ name: 'house3d advent candle', color: 0xf3ead8, transparent: true, side: THREE.DoubleSide, fog: false }));
+    const wood = new THREE.Mesh(mergeGeometries(cand.wood), new THREE.MeshBasicMaterial({ name: 'home-studio advent candles', color: 0x2a1a12, side: THREE.DoubleSide, fog: false }));
+    const wax = new THREE.Mesh(mergeGeometries(cand.wax), new THREE.MeshBasicMaterial({ name: 'home-studio advent candle', color: 0xf3ead8, transparent: true, side: THREE.DoubleSide, fog: false }));
     const fl = new THREE.Points(new THREE.BufferGeometry().setFromPoints(cand.flames),
                                 new THREE.PointsMaterial({ size: 0.12, map: halo.map, color: 0xffd9a0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
     for (const o of [wood, wax, fl]) { o.raycast = () => {}; o.layers.set(1); o.renderOrder = 2; out.group.add(o); }

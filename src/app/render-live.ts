@@ -11,6 +11,7 @@ import { ENTRY_COVERS } from '../core/capabilities.ts';
 // history and config do the same (panelBackend, ha-panel-live.ts), with the same rules.
 
 import { DRY_RUN_KEY, dryRunState, type DryRunState } from '../viewer/dry-run.ts';
+import { readStored } from '../viewer/stored.ts';
 import type { Action, ActionAdapter, ActionResult, EntityState, HouseViewer, StateEvent } from '../viewer/contract.ts';
 import { actionAllowed } from '../viewer/contract.ts';
 import { createHaLive, type HaLive } from './ha-live.ts';
@@ -263,7 +264,7 @@ export class LiveSession {
     const v = this.viewer?.getDryRun?.();
     if (v) return v;
     let stored: string | null = null;
-    try { stored = localStorage.getItem(DRY_RUN_KEY); } catch { /* storage unavailable */ }
+    try { stored = readStored(DRY_RUN_KEY); } catch { /* storage unavailable */ }
     return dryRunState(undefined, location.search, stored);
   }
 

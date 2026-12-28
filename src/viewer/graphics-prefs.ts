@@ -1,12 +1,14 @@
 // @ts-nocheck — the card's code, moved here from core.ts unchanged (#579); see docs/viewer-core.md.
 // The browser's graphics quality: worked out from the device, and the user's own choice.
 
+import { readStored } from './stored.ts';
+
 // Quality for quality: auto. iPhones/iPads and Apple GPUs get full quality; Android (also
 // tablets whose browser asks for the desktop site: Linux with a touch screen) and slow or
 // software GPUs get low. A device that turned out slow (see _adapt) is remembered.
-export const QUALITY_KEY = 'house3d-quality';
+export const QUALITY_KEY = 'home-studio-quality';
 export function autoQuality() {
-  try { if (localStorage.getItem(QUALITY_KEY) === 'low') return 'low'; } catch (e) { /* no storage */ }
+  try { if (readStored(QUALITY_KEY) === 'low') return 'low'; } catch (e) { /* no storage */ }
   const ua = navigator.userAgent, touch = navigator.maxTouchPoints || 0;
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch > 1);
   const android = /Android/i.test(ua) || (/Linux/.test(ua) && touch > 0);
@@ -25,8 +27,8 @@ export function autoQuality() {
 
 // The viewer's own graphics choice (⚙ → Graphics), per browser: {quality: auto|high|low, res: 0 (auto) | pixel ratio}.
 // It wins over the card's quality config; a poster ignores it.
-export const GFX_KEY = 'house3d-graphics';
+export const GFX_KEY = 'home-studio-graphics';
 export const GFX_RES = [0, 1, 1.5, 2];
 export function gfxPrefs() {
-  try { return JSON.parse(localStorage.getItem(GFX_KEY) || '{}') || {}; } catch (e) { return {}; }
+  try { return JSON.parse(readStored(GFX_KEY) || '{}') || {}; } catch (e) { return {}; }
 }

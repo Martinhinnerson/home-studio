@@ -1,5 +1,5 @@
 // Two straight walls that carry on one another end to end, in one line and as thick, each run half a thickness
-// past their joint. Alike, that overlap cannot be seen (and is how ha-house3d builds them). Where it would be
+// past their joint. Alike, that overlap cannot be seen (and is how ha-home-studio builds them). Where it would be
 // (an opening near the joint, or faces that differ: a wall split where others meet it, #363, then edited) both
 // end at the joint instead. For drawing and building only: the house is unchanged.
 import type { Wall } from '../core/spec.ts';

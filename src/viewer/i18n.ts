@@ -1,4 +1,4 @@
-// The viewer's few words (labels, tags, the weather chip), ported from ha-house3d's i18n.js (#78).
+// The viewer's few words (labels, tags, the weather chip), ported from ha-home-studio's i18n.js (#78).
 //
 // English strings double as keys: t('Basement') gives the word in the current language, or the English
 // text when there is none. The viewer ships no dictionaries: a host adds its own with addWords() (the

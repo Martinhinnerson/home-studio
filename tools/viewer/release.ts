@@ -1,7 +1,7 @@
 // One viewer release for both hosts (#271): bun run release:viewer
 // Builds the viewer and the Studio editor into out/release/ with manifest.json
 // {viewerVersion, apiVersion, contract, editorCommit, files: {path: sha256}}. Fails when src/viewer/index.ts and
-// docs/viewer-contract.md disagree on the version. ha-house3d takes the folder with card/vendor.py.
+// docs/viewer-contract.md disagree on the version. ha-home-studio takes the folder with card/vendor.py.
 //   out/release/viewer/house-viewer.js   (three external; the host rewrites the imports)
 //   out/release/studio/                  (editor, its build worker, the HA panel host, library models, example houses)
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';

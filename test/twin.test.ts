@@ -1,5 +1,5 @@
 // The viewer data (src/export/twin.ts, src/export/elements.ts) against what the Blender builder
-// wrote for ha-house3d's two example houses (test/fixtures/twin-*.json: the normalized house, each
+// wrote for ha-home-studio's two example houses (test/fixtures/twin-*.json: the normalized house, each
 // floor's building data and viewer data as Blender recorded them, and Blender's twin.json and
 // building.json).
 import { describe, expect, test } from 'bun:test';

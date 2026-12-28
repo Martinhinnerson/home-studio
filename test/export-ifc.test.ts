@@ -1,5 +1,5 @@
 // IFC export (src/export/ifc.ts): the file parsed back with a small STEP reader; entity counts against
-// the house, references, GlobalIds and the header. With the examples from ha-house3d when they exist.
+// the house, references, GlobalIds and the header. With the examples from ha-home-studio when they exist.
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';

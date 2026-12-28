@@ -1,9 +1,9 @@
-// @ts-nocheck — the card's renderer, ported from ha-house3d's house-3d-card.js (95213fb) by moving its scene
+// @ts-nocheck — the card's renderer, ported from ha-home-studio's card (now home-studio-card.js; at 95213fb) by moving its scene
 // methods here unchanged (#78). Typed edges are in index.ts and host.ts; this file stays the card's code so
 // the look and behaviour stay exactly the card's. Names the host owns (its DOM, panels, config: HOST_NAMES in
 // host-names.ts) read and write through to the host; see docs/viewer-contract.md section 6.
 //
-// Live 3D house card for Home Assistant (type: custom:house-3d-card).
+// Live 3D house card for Home Assistant (type: custom:home-studio-card).
 //
 // Shows the house model made by the builder (house.glb and twin.json) and keeps
 // it in step with Home Assistant: lamps follow on/off, brightness and colour,
@@ -14,7 +14,7 @@
 // charging) stands on the driveway while it is home and the charging cable
 // glows while it charges, the garage door opens, the sun follows sun.sun, and
 // tapping a lamp toggles it (hold for details; tap anything else for details). Doors, windows and
-// floors open an information panel (house-3d-info.js): sizes from the model, plus properties, links,
+// floors open an information panel (home-studio-info.js): sizes from the model, plus properties, links,
 // notes and floor build-ups from the house register, shared with the stand-alone viewer (index.html).
 // A long press on a floor shows that room on its own (room mode).
 // Also: the record player spins while it plays, the garden tap sprays while the hose
@@ -24,19 +24,19 @@
 // whichever view is open).
 //
 // Config:
-//   model:   URL of house.glb        (default /house3d_house/house.glb with the integration, else /local/house3d/house.glb)
-//   twin:    URL of twin.json        (default /house3d_house/twin.json with the integration, else /local/house3d/twin.json)
+//   model:   URL of house.glb        (default /home_studio_house/house.glb with the integration, else /local/house3d/house.glb)
+//   twin:    URL of twin.json        (default /home_studio_house/twin.json with the integration, else /local/house3d/twin.json)
 //   language: UI language (default: Home Assistant's; see i18n.js)
 //   floor:   a floor's key from twin.json (basement, ground, upper ...) | outdoor | all
 //            (view when the card opens; default the floor at garden level)
-//   start:   per device type, e.g. {phone: ground, tablet: outdoor, desktop: all} (also `saved`); see house-3d-view.js
+//   start:   per device type, e.g. {phone: ground, tablet: outdoor, desktop: all} (also `saved`); see home-studio-view.js
 //   quality: auto | low | high       (low: no shadows, one light per lamp, 1x resolution; for slow
 //                                     tablets. auto: high on iPhone/iPad and Apple GPUs, low on
 //                                     Android and old GPUs, and it steps down by itself if the frame
 //                                     rate drops while moving; a device found slow is remembered in
-//                                     its browser storage, key house3d-quality). ⚙ → Graphics shows
+//                                     its browser storage, key home-studio-quality). ⚙ → Graphics shows
 //                                     what is rendered (pixels, shadows, AO, GPU) and lets the viewer
-//                                     pick quality and resolution for that browser (key house3d-graphics)
+//                                     pick quality and resolution for that browser (key home-studio-graphics)
 //   profile: draft | studio | presentation  (rendering profiles, src/viewer/profiles.ts and docs/rendering-profiles.md;
 //            wins over quality, whose low and high are draft and studio)
 //   ao:      false turns off ambient occlusion (soft contact shadows in corners and under
@@ -96,21 +96,21 @@
 //   battery_link: a path the battery chip opens, e.g. /config/devices (default: none)
 //   attention_exclude: entity ids, device names or integrations the "Needs attention" layer leaves out
 //   attention_max_days: devices offline longer than this are left out unless the house names them (default 30)
-//   notes:   a to-do entity for edit mode's notes to agents (house-3d-edit.js; default: none, and
+//   notes:   a to-do entity for edit mode's notes to agents (the card's edit mode; default: none, and
 //            then the ✏️ button is hidden)
 //   temperatures: true to show the temperature overlay from the start (default off; 📊 → 🌡️ toggles it)
 //   ground:  sensor with snow, frost and wet (0-1) attributes for the ground and roofs
 //            (default: none; without it the ground is only white while it snows)
 //   info:    false turns the information panel off
 //   room_popup: false: a tap on a room's floor opens its information panel instead of the room sheet
-//            (house-3d-room.js: lamps, doors, media, machines, motion of that room; default on)
+//            (home-studio-room.js: lamps, doors, media, machines, motion of that room; default on)
 //   fallback: URL of a picture shown when the browser has no WebGL (default: a message)
 //   outdoor_temperature: sensor for the temperature overlay's lawn tint (default: the temperature
 //            sensor of the area `outdoor` in Home Assistant, else the weather entity's temperature)
 //   smart_walls: false starts with see-through walls off (the 👻 button under ⚙ toggles them;
-//            the choice is remembered per browser, key house3d-smart)
+//            the choice is remembered per browser, key home-studio-smart)
 //   api:     URL of the stand-alone register server (serve_house.py: ./api/register). In Home
-//            Assistant the register comes from the house3d integration instead.
+//            Assistant the register comes from the home_studio integration instead.
 //
 // Where the house stands comes from twin.json's `site` (Blender metres: x east, y north): footprint
 // [x0, y0, x1, y1] of the outer walls, plot [x0, y0, x1, y1] (where rain falls and the game figure
@@ -144,6 +144,7 @@ import { categoryOf, explodedOffsets, overrideFor, isTransparent } from './style
 import { boxOnSite, frameOfFloor, siteTwin, toOwn, toSite } from './frames.ts';
 import { baseOf, byHeight, floorUnder, stack, stackWith, standsBeside } from './floor-groups.ts';
 import { PROFILES, profileName, fitCaps, firstFramesVerdict, pixelRatioFor, stepDown, cameraFov, CAMERA } from './profiles.ts';
+import { readStored, removeStored } from './stored.ts';
 import { DRY_RUN_KEY, dryRunNote, dryRunState, guardAction } from './dry-run.ts';
 import { ProblemLayer } from './problem-layer.ts';
 import { age, availabilityMarks, DEFAULT_LAYERS, lampReading, layerList, roomTemperatures, STALE_AFTER_MS } from './layers.ts';
@@ -186,7 +187,7 @@ const BUILDUP_GAP = 0.35;      // how far apart a build-up's layers float when l
 const BUILDUP_BASE = 1.5;      // and how high the lowest floats over the floor: above the cut walls
 
 const TO_MS = { 'km/h': 1 / 3.6, 'm/s': 1, 'mph': 0.447, 'kn': 0.514, 'ft/s': 0.305 };
-const SIM_GROUND = 'sensor.house3d_simulated_ground';  // stands in for the ground-cover sensor while simulating without one
+const SIM_GROUND = 'sensor.home_studio_simulated_ground';  // stands in for the ground-cover sensor while simulating without one
 
 // Temperature overlay: a diverging scale, blue (cold) - grey (the comfortable middle) - red (warm),
 // from the dataviz reference palette. Indoors centred on 21 °C (18.5 full blue, 23.5 full red);
@@ -197,11 +198,11 @@ function tempColor(v, [mid, span]) {
   const t = THREE.MathUtils.clamp((v - mid) / span, -1, 1);
   return TEMP.mid.clone().lerp(t < 0 ? TEMP.cold : TEMP.warm, Math.abs(t));
 }
-const OVERLAY_KEY = 'house3d-overlays2';     // v2: all overlays off by default (the first key saved temperature on)
+const OVERLAY_KEY = 'home-studio-overlays2';     // v2: all overlays off by default (the first key saved temperature on)
 
 export class HouseCore {
   // ------------------------------------------------------------------ the viewer's own (#78)
-  // `host` is the card (ha-house3d) or, for any other host, a BareHost (host.ts). Every name the host owns
+  // `host` is the card (ha-home-studio) or, for any other host, a BareHost (host.ts). Every name the host owns
   // (HOST_NAMES: its DOM, its panels, its config) reads and writes through to it, so the methods below,
   // ported from the card, run unchanged.
   constructor(el, opts, host) {
@@ -274,7 +275,7 @@ export class HouseCore {
       this._hassDue = false;
       cancelAnimationFrame(raf); clearTimeout(to);
       if (this._ready) this._applyStates();
-      else { this._alarmHook(this._simHass()); if (this._dash) this._dash.hass(this._simHass()); }   // the alarm chip and view-only lock (house-3d-alarm.js)
+      else { this._alarmHook(this._simHass()); if (this._dash) this._dash.hass(this._simHass()); }   // the alarm chip and view-only lock (home-studio-alarm.js)
       this._afterStates();                          // the card: its poster lists the alerts and low batteries the states count
     };
     const raf = requestAnimationFrame(go), to = setTimeout(go, 100);
@@ -313,7 +314,7 @@ export class HouseCore {
   // dry run (#407): per browser, pinned by the option or ?dry_run=1
   _dryLoad() {
     let stored = null, search = '';
-    try { stored = localStorage.getItem(DRY_RUN_KEY); } catch (e) { /* no storage */ }
+    try { stored = readStored(DRY_RUN_KEY); } catch (e) { /* no storage */ }
     try { search = location.search; } catch (e) { /* no location */ }
     this._dry = dryRunState(this._opts.dryRun === true || this._config.dry_run === true ? true : undefined, search, stored);
   }
@@ -398,7 +399,7 @@ export class HouseCore {
     this._res = GFX_RES.includes(Number(pref.res)) ? Number(pref.res) : 0;   // 0: the quality decides
     // the start view per device type and the saved view (view.ts)
     const viewMod = this._config.poster ? null : Promise.resolve({ View });
-    if (this._config.poster && await this._posterStart()) return;   // the card's poster: stills first (house-3d-poster.js)
+    if (this._config.poster && await this._posterStart()) return;   // the card's poster: stills first (home-studio-poster.js)
     try {
       this._renderer = new THREE.WebGLRenderer({ antialias: this._prof.antialias, alpha: true, powerPreference: 'high-performance' });
     } catch (err) {
@@ -473,7 +474,7 @@ export class HouseCore {
       this._setupWeather();
       if (twin.example) this._exampleHint();
     } catch (err) {
-      console.error('house-3d-card', err);
+      console.error('home-studio-card', err);
       delete this._msg.dataset.loading;
       this._msg.textContent = tr('Could not load the house model');
       this._fail('load', err);
@@ -644,7 +645,7 @@ export class HouseCore {
       });
       if (meshes.length) dropped += dropInnerFloorFaces(meshes);
     });
-    if (dropped) console.debug('house-3d-card: dropped ' + dropped + ' hidden faces in the floors');
+    if (dropped) console.debug('home-studio-card: dropped ' + dropped + ' hidden faces in the floors');
     if (this._low) {                                  // Lambert shading is much cheaper than PBR on old GPUs
       const cache = new Map();
       model.traverse((o) => {
@@ -908,7 +909,7 @@ export class HouseCore {
     // pins last until the page is reloaded (they were remembered per browser at first, and a wall
     // tapped by mistake then never went down again, with nothing showing why)
     this._pins = [];
-    try { localStorage.removeItem('house3d-pins'); } catch (e) { /* private mode */ }
+    try { removeStored('home-studio-pins'); } catch (e) { /* private mode */ }
 
     // window glass reflects the sky (patchGlass); the sky colour follows the weather and time (_lightSky)
     this._glassSky = { value: new THREE.Color('#b8d4ea') };
@@ -1813,7 +1814,7 @@ export class HouseCore {
   // The floor a view shows: Outside shows the base floor (the one at garden level) from further out
   _vf(key) { return key === 'outdoor' ? this._base : key; }
 
-  // what an object is (glTF extras role, else its name); house-3d-info.js uses it too
+  // what an object is (glTF extras role, else its name); home-studio-info.js uses it too
   _roleOf(o) { return roleOf(o); }
 
   // A floor's name: the house file's, else the usual name for the usual keys
@@ -1921,7 +1922,7 @@ export class HouseCore {
 
   _setSmartWalls(on) {
     this._smartWalls = !!on;
-    try { localStorage.setItem('house3d-smart', on ? 'on' : 'off'); } catch (e) { /* private mode */ }
+    try { localStorage.setItem('home-studio-smart', on ? 'on' : 'off'); } catch (e) { /* private mode */ }
     if (this._smartBtn) this._smartBtn.classList.toggle('on', this._smartWalls);
     this._toast(on ? tr('Walls near the camera turn see-through') : tr('Walls are always whole'));
     this._invalidate();
@@ -1929,7 +1930,7 @@ export class HouseCore {
 
   _setFullWalls(on) {
     this._fullWalls = !!on;
-    try { localStorage.setItem('house3d-walls', on ? 'full' : 'cut'); } catch (e) { /* private mode */ }
+    try { localStorage.setItem('home-studio-walls', on ? 'full' : 'cut'); } catch (e) { /* private mode */ }
     if (this._wallsBtn) this._wallsBtn.classList.toggle('on', this._fullWalls);
     if (!this._ready) return;
     this._gameWalls();
@@ -2102,7 +2103,7 @@ export class HouseCore {
     return busy;
   }
 
-  // Wall edits (house-3d-walls.js): the walls the model has, less the ones moved or removed (gone: [{floor,
+  // Wall edits (the card's edit mode): the walls the model has, less the ones moved or removed (gone: [{floor,
   // src}]), plus the new and moved ones edit mode draws (added: [{floor, rect, h, horiz, line, src, edit}]).
   // The see-through walls, the cutaway and taps then treat them as walls like any other.
   _setWallEdits({ gone = [], added = [], paint = [] } = {}) {
@@ -3443,7 +3444,7 @@ export class HouseCore {
     const roof = this._boltRoof ?? (this._boltRoof = new THREE.Box3().setFromObject(this._model).max.y);
     const g = boltGeometry(this._camera, this._controls.target, this._site, roof, ray);
     if (!this._bolt) {
-      this._bolt = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'house3d lightning', color: 0xe8eeff, transparent: true, depthWrite: false,
+      this._bolt = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'home-studio lightning', color: 0xe8eeff, transparent: true, depthWrite: false,
                                                                     blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
       this._bolt.frustumCulled = false; this._bolt.raycast = () => {}; this._bolt.layers.set(1);
       this._scene.add(this._bolt);
@@ -3533,7 +3534,7 @@ export class HouseCore {
     try {
       this._ao = await createAO(this._scene, this._camera, this._config.ao === 'debug');
     } catch (err) {
-      console.warn('house-3d-card: no ambient occlusion', err);
+      console.warn('home-studio-card: no ambient occlusion', err);
       this._ao = null;
     }
   }
@@ -4705,7 +4706,7 @@ export class HouseCore {
   // a short buzz on a phone (where the browser can): a toggle, a long press, a floor change
   _buzz() { try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) { /* not allowed */ } }
 
-  // ---------------------------------------------- hooks for panels round the house (house-3d-dash.js)
+  // ---------------------------------------------- hooks for panels round the house (home-studio-dash.js)
   // Where a thing is: an entity the house places (lamp, device, door, sensor) or that Home Assistant puts
   // in a room's area, a room key, or a floor key. { floor, pos (in the floor's own coordinates), room }
   placeOf(target) {
@@ -4944,7 +4945,7 @@ export class HouseCore {
       if (door && (door.kind === 'door' || door.slides)) return { door, entity: u.entity_id || null, element: u.element || null };
       return u.entity_id || u.element ? { entity: u.entity_id || null, element: u.element || null } : null;
     };
-    // a door, window or floor: the card's information panel (house-3d-info.js); other hosts get a request
+    // a door, window or floor: the card's information panel (home-studio-info.js); other hosts get a request
     const info = (h, hold) => {
       if (this._info && h.element) { if (hold) this._info.hold(h.element); else this._info.open(h.element); return true; }
       return !!h.element && !!this._elementRequests && this._request({ type: 'element', elementId: h.element });
@@ -5006,5 +5007,5 @@ export class HouseCore {
   }
 }
 
-// what the card (its DOM and settings code, which stay in ha-house3d) uses from here
+// what the card (its DOM and settings code, which stay in ha-home-studio) uses from here
 export const internals = { THREE, ICONS, icon, FLOOR_LABELS, floorLabel, WX, TO_MS, siteFrom, b2t, OVERLAY_KEY, QUALITY_KEY, GFX_KEY, GFX_RES, gfxPrefs, autoQuality, recolor, differsFromPattern };

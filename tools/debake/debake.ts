@@ -1,4 +1,4 @@
-// De-bake an ha-house3d house: every object in its imported models (`type: import`) becomes a proper
+// De-bake an ha-home-studio house: every object in its imported models (`type: import`) becomes a proper
 // entry of a home-studio house file, by a reviewed mapping file. Generic: any house with imports.
 //
 //   bun tools/debake/debake.ts <house.yaml> --out <dir> [--map <debake-map.yaml>] [--scripts <dir>]
@@ -56,7 +56,7 @@ for (const r of res.rows) counts.set(r.decision, (counts.get(r.decision) ?? 0) +
 
 const md: string[] = [];
 md.push(`# Inventory of the imported models`, '');
-md.push(`From \`${house}\`, made by \`tools/debake/debake.ts\` (home-studio). Every object of every \`type: import\` model, with the entry's \`place:\` moves and turns and its \`drop:\` list applied as ha-house3d's builder applies them. Box: house coordinates (x east, y north, z up, metres; z absolute, the ground floor at 0). "Made by": the \`src\` the converter recorded (script and line) and the line itself.`, '');
+md.push(`From \`${house}\`, made by \`tools/debake/debake.ts\` (home-studio). Every object of every \`type: import\` model, with the entry's \`place:\` moves and turns and its \`drop:\` list applied as ha-home-studio's builder applies them. Box: house coordinates (x east, y north, z up, metres; z absolute, the ground floor at 0). "Made by": the \`src\` the converter recorded (script and line) and the line itself.`, '');
 md.push(`${res.rows.length} objects: ${[...counts.entries()].map(([k, v]) => `${v} ${k}`).join(', ')}. Every object has a row below; nothing was added that the models did not have.`, '');
 if (problems.length) md.push('Check of the new house file:', '', ...problems.map((p) => `- ${p}`), '');
 else md.push('The new house file normalizes without errors.', '');

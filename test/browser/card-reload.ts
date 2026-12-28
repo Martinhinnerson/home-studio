@@ -88,7 +88,7 @@ const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 // the expected console errors: the failed loads themselves (#664) and the 404s preview.html shrugs off
-const expected = /status of (404|503)|house-3d-card|house viewer|Could not load|not a house model|HTTP 503/;
+const expected = /status of (404|503)|home-studio-card|house viewer|Could not load|not a house model|HTTP 503/;
 async function open(query: string, size: { width: number; height: number; touch?: boolean }): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: !!size.touch, isMobile: !!size.touch });
   const page = await context.newPage();
@@ -143,11 +143,11 @@ try {
   assert.equal(glbAsked.length, 2, 'tried again once');
 
   // the neighbours (#691): in the Layers menu with a house that has them, on by default; a tap hides them at once and
-  // is remembered in house3d-overlays2
+  // is remembered in home-studio-overlays2
   const nb = () => page.evaluate(() => {
     const c = document.querySelector('home-studio-card') as any, b = c.shadowRoot.querySelector('.ovl [data-layer=neighbours]');
     let store: any = {};
-    try { store = JSON.parse(localStorage.getItem('house3d-overlays2') || '{}'); } catch { /* none */ }
+    try { store = JSON.parse(localStorage.getItem('home-studio-overlays2') || '{}'); } catch { /* none */ }
     return { item: !!b && !b.hidden, on: !!b && b.classList.contains('on'), shown: !!c._core._neighbours?.visible, viewer: c._viewer.getNeighbours(), stored: store.neigh };
   });
   const n0 = await nb();

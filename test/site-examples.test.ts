@@ -1,4 +1,4 @@
-// Every furniture, device, lamp and garden item, the ground and the roof of ha-house3d's two example
+// Every furniture, device, lamp and garden item, the ground and the roof of ha-home-studio's two example
 // houses, built here and checked against Blender's build (object names, extras, bounding boxes
 // within 2 cm; a tree, grown since #745, about where and as big as Blender's; the twin's lamps and the roof for rain).
 
@@ -68,7 +68,7 @@ for (const name of ['small-villa', 'bungalow']) {
   const yaml = join(HA, name, 'house.yaml');
   if (existsSync(yaml)) {
     cases.push([name, 'normalize()', async () => ({ house: loadHouse(readFileSync(yaml, 'utf8')).house, ref: (await loadFixture(name)).ref })]);
-  } else test.skip(`${name} (normalize()): needs the ha-house3d checkout`, () => {});
+  } else test.skip(`${name} (normalize()): needs the ha-home-studio checkout`, () => {});
 }
 
 for (const [name, how, load] of cases) {

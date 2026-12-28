@@ -2,7 +2,7 @@
 
 A house is one YAML (or JSON) file, `house.yaml`. home-studio builds it into a 3D model: in the editor in the browser, or on the command line. The editor writes your changes back into the same file and keeps its comments, key order and layout: only the lines an edit touches change.
 
-Format 1 is a superset of the ha-house3d house file, so a house written for ha-house3d loads unchanged. What is new is listed under [Changes from the ha-house3d house file](#changes-from-the-ha-house3d-house-file).
+Format 1 is a superset of the ha-home-studio house file, so a house written for ha-home-studio loads unchanged. What is new is listed under [Changes from the ha-home-studio house file](#changes-from-the-ha-home-studio-house-file).
 
 Editors that read JSON Schema (VS Code with the YAML extension, for example) check and complete the file when it starts with
 `# yaml-language-server: $schema=<path to>/schema/house.schema.json`. home-studio checks the file against the same schema.
@@ -1598,11 +1598,11 @@ home-studio timeline <house> --at 2031-06 [-o plan.svg|png|glb] [--floor F] [--j
 
 Every wall, door, room, stair and movable thing in the built model knows where it comes from in the house file, as a short path: `ground.walls[3]` (the fourth wall of the floor with id `ground`), `ground.walls[3].openings[0]`, `ground.rooms[1]`, `ground.furniture[4]`, `site.outdoor[2]`, `site.features[1]` (`site.features[1].gates[0]`), `roof.roofs[0]` (a roof on the roof level `roof`; `site.roofs[0]` in an older file). The editor finds the lines to change by it.
 
-## Changes from the ha-house3d house file
+## Changes from the ha-home-studio house file
 
 - `format: 1` at the top (optional; a file without it is format 1).
-- Several roofs, each over its own rectangle and floor, on the roof level (the last entry of `floors`, `kind: roof`), and the `shed` type, `rect`, `floor`, `eave`, `gutters`, `low` and `name` keys. ha-house3d's single `site.roof` (and home-studio's older `site.roofs`) is read as the roof level; `home-studio migrate` rewrites it.
-- A wall face's `finish` can be a list with bands (`{material, z, offset, width}`); `left`/`right` finishes on walls at an angle are built (ha-house3d left them out).
+- Several roofs, each over its own rectangle and floor, on the roof level (the last entry of `floors`, `kind: roof`), and the `shed` type, `rect`, `floor`, `eave`, `gutters`, `low` and `name` keys. ha-home-studio's single `site.roof` (and home-studio's older `site.roofs`) is read as the roof level; `home-studio migrate` rewrites it.
+- A wall face's `finish` can be a list with bands (`{material, z, offset, width}`); `left`/`right` finishes on walls at an angle are built (ha-home-studio left them out).
 - Stairs: `z`, `shape` (`straight`, `l`, `u`), `turn`, `width` and `landing`; `railing` (`left`, `right`, `both`, `none`) and `railing_material`.
 - Openings: `shape` (`round`, `hex`, `arch` with `rise`, `polygon` with `points`).
 - Roofs: `overhang: {eaves, gables}`, `fascia`, `barge`, `ridge_cap`, `gable_facade`, `against`, `joins` and `dormers`.

@@ -1,4 +1,4 @@
-// @ts-nocheck — ported verbatim from ha-house3d's house-3d-view.js (95213fb) for the viewer (#78). `card` is the viewer core.
+// @ts-nocheck — ported verbatim from ha-home-studio's home-studio-view.js (95213fb) for the viewer (#78). `card` is the viewer core.
 // Where the card opens, and the way back there.
 //
 // - Start view per device type: the `start` option ({phone: ground, tablet: outdoor, desktop: all}) picks
@@ -8,17 +8,19 @@
 //   browser, per card (its model) and device type; the card then opens there. "Forget saved view" drops it.
 // - Home: a small ⌂ button (and a double tap on empty sky or ground) glides back to the saved or start view.
 import { t as tr } from './i18n.ts';
+import { readStored, removeStored } from './stored.ts';
 
-const KEY = 'house3d-view:';
+const KEY = 'home-studio-view:';
 const HOME = 'M12 5.69L17 10.19V18H15V12H9V18H7V10.19L12 5.69M12 3L2 12H5V20H11V14H13V20H19V12H22L12 3Z';
 const SAVE = 'M17 3H5C3.89 3 3 3.9 3 5V19C3 20.1 3.89 21 5 21H19C20.1 21 21 20.1 21 19V7L17 3M19 19H5V5H16.17L19 7.83V19M12 12C10.34 12 9 13.34 9 15S10.34 18 12 18 15 16.66 15 15 13.66 12 12 12M6 6H15V10H6V6Z';
 const FORGET = 'M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z';
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 
 // phone: a narrow card on a touch screen; tablet: any other touch screen; desktop: a mouse or trackpad.
-// window.HOUSE3D_DEVICE ('phone', 'tablet', 'desktop') overrides it (tests, the preview).
+// window.HOME_STUDIO_DEVICE ('phone', 'tablet', 'desktop') overrides it (tests, the preview).
+// HOUSE3D_DEVICE is its old name, kept for older installations.
 export function deviceType(width) {
-  const forced = typeof window !== 'undefined' && window.HOUSE3D_DEVICE;
+  const forced = typeof window !== 'undefined' && (window.HOME_STUDIO_DEVICE || window.HOUSE3D_DEVICE);
   if (['phone', 'tablet', 'desktop'].includes(forced)) return forced;
   let coarse = false;
   try { coarse = matchMedia('(pointer: coarse)').matches; } catch (e) { /* old browser */ }
@@ -37,7 +39,7 @@ export class View {
 
   read() {
     try {
-      const v = JSON.parse(localStorage.getItem(this.key) || 'null');
+      const v = JSON.parse(readStored(this.key) || 'null');
       return v && typeof v.floor === 'string' && ['x', 'y', 'z', 'dist', 'az', 'pol'].every((k) => Number.isFinite(v[k])) ? v : null;
     } catch (e) { return null; }
   }
@@ -103,7 +105,7 @@ export class View {
   }
 
   forget() {
-    try { localStorage.removeItem(this.key); } catch (e) { /* private mode */ }
+    try { removeStored(this.key); } catch (e) { /* private mode */ }
     this.saved = null;
     this.menu();
   }

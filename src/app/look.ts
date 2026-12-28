@@ -1,5 +1,5 @@
-// The look of the 3D views, ported from the Home Assistant card (house-3d-card.js 1461-1520, 3860-3920 at
-// full day; docs/house3d-reuse.md section 3): ACES tone mapping, a room environment, a cool hemisphere
+// The look of the 3D views, ported from the Home Assistant card (home-studio-card.js 1461-1520, 3860-3920 at
+// full day; docs/card-editor-reuse.md section 3): ACES tone mapping, a room environment, a cool hemisphere
 // light, a warm sun with a soft shadow, a fill from the other side, a 25° camera and a sky gradient.
 // The plan keeps the flat, untoned look: setMode('plan') switches all of it off. viewport.ts only calls
 // createLook, look.setMode, look.fit and look.sync; every number lives here.

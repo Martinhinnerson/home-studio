@@ -1,4 +1,4 @@
-// The plan's look, from the house3d card (house-3d-plan.js: INK, PAPER): one place for the colours and
+// The plan's look, from the Home Assistant card's plan (INK, PAPER): one place for the colours and
 // line weights, so the editor's plan, the exported SVG and the CLI plan renderer draw the same.
 export const INK = '#30353d';          // walls, openings, symbols
 export const PAPER = '#f1efe9';        // the background, and the gaps cut in walls

@@ -1,6 +1,6 @@
 // Cutaway, as in The Sims: with whole walls, the wall segments that stand between the camera and what
 // it looks at are lowered to the cut (the floor's `cut`, 1.25 m by default) and rise again when the
-// camera moves round. A port of the card's _cutaway (ha-house3d house-3d-card.js, "Smart walls"):
+// camera moves round. A port of the card's _cutaway (ha-home-studio home-studio-card.js, "Smart walls"):
 // an outer wall whose outside faces the camera, seen from outside, and an inner wall across the view
 // on the camera's side of the target. The builder keeps the part of a wall above the cut in
 // its own objects (extras `upper`), several walls to an object, so the lowering is done where the card

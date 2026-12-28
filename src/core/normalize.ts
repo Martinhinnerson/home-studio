@@ -1,6 +1,6 @@
 // The house file -> the normalized house (src/core/spec.ts): every default filled in, walls as
 // rectangles with their openings along the wall, door leaves, rooms, stable uids for movable things.
-// A port of ha-house3d's builder/house3d_builder/spec.py (normalize, _wall, _diagonal_wall, _finish,
+// A port of ha-home-studio's builder/home_studio_ha/spec.py (normalize, _wall, _diagonal_wall, _finish,
 // uids, slug): the same uids, the same `src` strings, the same defaults. Runs in Bun and the browser.
 
 import { cutVolumes } from '../geom/block-solid.ts';
@@ -275,7 +275,7 @@ export const uidKey = (sec: string, lst: string, i: number) => `${sec}|${lst}|${
  *  devices and lamps per floor (section: the floor's id) and the garden (section: site, lists: outdoor
  *  and features).
  *  An entry's own `id:` wins; else `<section>:<type>:<slug of name>` (a lamp's type is `lamp`), with
- *  `-2`, `-3` ... for a second, third ... entry of that type and name. Same as ha-house3d's spec.uids. */
+ *  `-2`, `-3` ... for a second, third ... entry of that type and name. Same as ha-home-studio's spec.uids. */
 export function uids(house: any): Map<string, string> {
   const out = new Map<string, string>();
   const taken = new Set<string>();
@@ -787,7 +787,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
   }, doors];
 }
 
-/** An angled wall's finish: ha-house3d ignores it; here left/right are kept as they are (n/s/e/w too).
+/** An angled wall's finish: ha-home-studio ignores it; here left/right are kept as they are (n/s/e/w too).
  *  Bands' offsets are along the wall from `from` (its own axis). */
 function finishAngled(w: Record<string, any>, where: string): { finish: Partial<Record<Side, string>>; bands: Partial<Record<Side, FinishBand[]>> } {
   if (!isObj(w.finish)) throw new HouseError(`${where}: finish must be a mapping of a side (n, s, e, w, left, right) to a material or colour`);
@@ -1075,7 +1075,7 @@ const MATERIAL_OR_NONE = (v: unknown, where: string): string | null => {
   return v;
 };
 
-/** The roof keys beyond ha-house3d's: overhang at the gables, fascia, barge boards and a ridge cap,
+/** The roof keys beyond ha-home-studio's: overhang at the gables, fascia, barge boards and a ridge cap,
  *  whether its gable walls are façade, sides against a wall, a higher roof it runs into, dormers.
  *  Only the keys given are set, so a roof without them normalizes as before. */
 function roofExtras(out: Roof, r: Record<string, any>, src: string, verge: number | null): void {

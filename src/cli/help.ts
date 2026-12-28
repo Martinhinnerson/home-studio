@@ -120,7 +120,7 @@ export const USAGE: Record<string, string> = {
   playback: `  home-studio playback <history.json> [--at TIME] [--tz ZONE] [--changes] [--json]  (read-only replay, playback --help)`,
   check: `  home-studio check   <house.yaml> [--strict]`,
   build: `  home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc [--ha-names]] [--share] [--profile phone|tablet]   (+ sun.json with ha_entities.sun)`,
-  library: `  home-studio library [--json]   (materials and furniture types, for ha-house3d)`,
+  library: `  home-studio library [--json]   (materials and furniture types, for ha-home-studio)`,
   convert: `  home-studio convert <house3d.yaml> [--out house.yaml]`,
   migrate: `  home-studio migrate <house.yaml> [--write]   (an older file to the current form: the roofs onto the roof level; prints it without --write)`,
   'import-parcel': `  home-studio import-parcel <house.yaml> <outline>  (register --help)`,

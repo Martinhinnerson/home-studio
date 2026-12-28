@@ -113,8 +113,8 @@ describe('device store', () => {
     expect(deleteDeviceView(s, 'a', 'x')).toBe(true); expect(loadDeviceViews(s, 'a')).toEqual([]);
   });
   test('garbage and refusing storage never throw', () => {
-    const s = mem(); s.setItem('house3d-views:a', '{nope'); expect(loadDeviceViews(s, 'a')).toEqual([]);
-    s.setItem('house3d-views:a', JSON.stringify([{ id: 'ok', camera: cam([1, 1, 1]) }, { id: 'bad' }])); expect(loadDeviceViews(s, 'a')).toHaveLength(1);
+    const s = mem(); s.setItem('home-studio-views:a', '{nope'); expect(loadDeviceViews(s, 'a')).toEqual([]);
+    s.setItem('home-studio-views:a', JSON.stringify([{ id: 'ok', camera: cam([1, 1, 1]) }, { id: 'bad' }])); expect(loadDeviceViews(s, 'a')).toHaveLength(1);
     expect(saveDeviceView({ ...s, setItem() { throw new Error('full'); } }, 'a', v('z'))).toBe(false);
     expect(loadDeviceViews(null, 'a')).toEqual([]);
   });

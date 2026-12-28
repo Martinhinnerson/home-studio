@@ -1,5 +1,5 @@
 // The dashboard designer (dashboard plan L9): edit saved views and see each one in the real card at phone,
-// tablet and desktop sizes. The views are the card's (ha-house3d home-studio-presets-core.js, loaded from the card
+// tablet and desktop sizes. The views are the card's (ha-home-studio home-studio-presets-core.js, loaded from the card
 // so there is one model); the previews are the card's preview page on made-up states (preview.html?preset=on) in
 // iframes, told about every change by postMessage. Changes stay a draft until Save (this browser's storage);
 // Export writes the JSON that goes into the card's configuration (`views:`). Never touches the house file.

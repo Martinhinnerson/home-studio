@@ -7,7 +7,7 @@ Like the command line's, it leaves out what comes from Home Assistant unless ask
 On the command line, `bun src/cli/main.ts build house.yaml --ifc` also writes `house.ifc` next to `house.glb` (IFC4, ISO 16739,
 STEP physical file); add `--ha-names` to keep the Home Assistant names in it. Code: `src/export/ifc.ts`, `writeIfc(house, buildResult, {name, author?, now?})`.
 It works from building.json (the walls, openings, doors, rooms and stairs the build records) and the scene nodes
-(furniture, lamps, roofs). Ported from ha-house3d's `drawings/ifc.py`.
+(furniture, lamps, roofs). Ported from ha-home-studio's `drawings/ifc.py`.
 
 ## What is exported
 - IfcProject (SI units), IfcSite, IfcBuilding, one IfcBuildingStorey per floor at its elevation. House z-up metres as is;
@@ -24,8 +24,8 @@ It works from building.json (the walls, openings, doors, rooms and stairs the bu
 - Pset_WallCommon (Reference, IsExternal), IfcMaterial per wall material, and Pset_HomeStudio with ElementId, Source
   (the house file path) and, only with Home Assistant names included, HAEntityId (doors, furniture with an entity) and
   HAArea (rooms).
-- The legacy ha-house3d exporter wrote `Pset_House3D` {Material, Source} instead. Nothing reads that set (checked
-  2026-12-25: neither ha-house3d's card and integration nor this repository), so it is not written; the same
+- The legacy ha-home-studio exporter wrote `Pset_House3D` {Material, Source} instead. Nothing reads that set (checked
+  2026-12-25: neither ha-home-studio's card and integration nor this repository), so it is not written; the same
   values are `Material` and `Source` in Pset_HomeStudio. A tool that keyed on `Pset_House3D` needs the new name (#396).
 
 ## Home Assistant names (#722)
@@ -51,6 +51,6 @@ export instead. Code: `src/export/without-ha.ts`.
 - Windows in angled walls and unmatched doors get ids derived from the wall's source path, not an element id.
 
 ## Checking
-`test/export-ifc.test.ts` parses the output back (counts per type, references, GlobalIds, header). Both ha-house3d
+`test/export-ifc.test.ts` parses the output back (counts per type, references, GlobalIds, header). Both ha-home-studio
 examples also open and pass `ifcopenshell.validate` (0 messages) with
 `uv run --with ifcopenshell python -c ...`.

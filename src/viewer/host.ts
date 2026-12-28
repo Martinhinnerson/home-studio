@@ -1,6 +1,6 @@
 // The viewer core's host (#78). The core (core.ts) is the card's renderer, moved; the names it does not own
 // (HOST_NAMES: the card's DOM, panels, config and a few hooks) read and write through to a host object.
-// ha-house3d's card is its own host (MountOptions extension `host`, see docs/viewer-contract.md section 6);
+// ha-home-studio's card is its own host (MountOptions extension `host`, see docs/viewer-contract.md section 6);
 // every other host (Home Studio, tests) gets a BareHost: a wrapper element with the label layer, the
 // config made from MountOptions, and inert stand-ins for the card's panels and buttons.
 
@@ -70,7 +70,7 @@ export function disposeAny(v: unknown, seen: Set<unknown>, depth: number): void 
   if (Object.getPrototypeOf(o) === Object.prototype) for (const x of Object.values(o)) disposeAny(x, seen, depth + 1);
 }
 
-// the card's label and wrapper rules (house-3d-card.js _buildDom), for hosts without the card's DOM
+// the card's label and wrapper rules (home-studio-card.js _buildDom), for hosts without the card's DOM
 const CSS = `
 .hv-wrap { position: relative; width: 100%; height: 100%; min-height: 160px; touch-action: none; overflow: hidden; }
 .hv-wrap canvas { display: block; width: 100%; height: 100%; outline: none; }

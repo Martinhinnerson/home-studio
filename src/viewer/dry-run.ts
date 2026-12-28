@@ -1,6 +1,6 @@
 // Dry run (#407): while on, no device command leaves the viewer. Stored per browser; `?dry_run=1` or a host's
 // `dryRun: true` pins it on (the switch is then disabled). Pure helpers; the one guard is HouseCore._perform.
-export const DRY_RUN_KEY = 'house3d-dry-run';
+export const DRY_RUN_KEY = 'home-studio-dry-run';
 
 export interface DryRunState { on: boolean; pinned: boolean }
 

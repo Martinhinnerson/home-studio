@@ -1,4 +1,4 @@
-// The floor builder against Blender's build of the two ha-house3d examples and a test house with
+// The floor builder against Blender's build of the two ha-home-studio examples and a test house with
 // the rest of floor.py's paths (test/fixtures/floor-features.yaml): every object's name, extras and
 // bounding box (within 2 mm), roughly its triangles, and the building and viewer data.
 

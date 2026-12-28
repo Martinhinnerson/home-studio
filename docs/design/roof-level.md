@@ -72,7 +72,7 @@ switch is one step: new houses start with an empty roof level (`{id: roof, kind:
 The old `site.roofs` and `site.roof` still load: they are read as the roof level (an old file's roof
 `src` stays `site.roofs[i]`, since that is where it is in the file). `home-studio migrate <house.yaml>
 [--write]` moves them onto a roof level at the end of `floors` (the rest of the file keeps its layout
-and comments; a comment inside the old roofs list goes); `convert` (from ha-house3d) writes the roof
+and comments; a comment inside the old roofs list goes); `convert` (from ha-home-studio) writes the roof
 level. A file with both a roof level and `site.roofs` is an error naming the fix. The repo's examples
 keep `site.roof` until the editor hooks below are in (migrating them is
 `home-studio migrate examples/<name>/house.yaml --write`; checked: each builds the same objects and

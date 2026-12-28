@@ -29,7 +29,7 @@ const f = document.getElementById('f');
 addEventListener('message', async (e) => {
   const m = e.data;
   if (e.source !== f.contentWindow || m?.hs !== 'req') return;
-  // what ha-house3d's panel answers besides: 'hello' (Home Assistant is not narrow here) and 'menu'
+  // what ha-home-studio's panel answers besides: 'hello' (Home Assistant is not narrow here) and 'menu'
   if (m.op === 'hello' || m.op === 'menu') { e.source.postMessage({ hs: 'res', id: m.id, ok: true, result: m.op === 'hello' ? { narrow: false } : null }, location.origin); return; }
   let r;
   if (m.op === 'publish') {

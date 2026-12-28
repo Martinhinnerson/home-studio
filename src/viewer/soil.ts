@@ -123,7 +123,7 @@ export function soilBlock(f, k, ws, site, day) {
     // at night it glows faintly in its own colour, like the unlit night lawn, or the basement sits in a black hole
     emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.12 * (1 - day) }));
   if (f.frame) m.applyMatrix4(frameMatrix(f.frame));
-  m.material.name = 'house3d soil';
+  m.material.name = 'home-studio soil';
   m.receiveShadow = true;
   m.raycast = () => {};
   m.visible = false;

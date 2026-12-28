@@ -3,16 +3,17 @@
 // device view is marked `override: true`. Pure apart from the Storage it is given.
 import type { SavedView } from './contract.ts';
 import { viewOf } from '../core/views.ts';
+import { readStored, removeStored } from './stored.ts';
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 export type DeviceView = SavedView & { override?: boolean };
 
-export const deviceKey = (project: string): string => `house3d-views:${project}`;
+export const deviceKey = (project: string): string => `home-studio-views:${project}`;
 
 /** The device's views for a project; entries that no longer parse are dropped, never thrown. */
 export function loadDeviceViews(store: StorageLike | null | undefined, project: string): DeviceView[] {
   let raw: unknown;
-  try { raw = JSON.parse(store?.getItem(deviceKey(project)) ?? '[]'); } catch { return []; }
+  try { raw = JSON.parse((store && readStored(deviceKey(project), store)) ?? '[]'); } catch { return []; }
   if (!Array.isArray(raw)) return [];
   const out: DeviceView[] = [];
   raw.forEach((r, i) => {
@@ -31,7 +32,7 @@ export function saveDeviceView(store: StorageLike | null | undefined, project: s
 export function deleteDeviceView(store: StorageLike | null | undefined, project: string, id: string): boolean {
   const all = loadDeviceViews(store, project), rest = all.filter((v) => v.id !== id);
   if (rest.length === all.length) return false;
-  try { rest.length ? store!.setItem(deviceKey(project), JSON.stringify(rest)) : store!.removeItem(deviceKey(project)); return true; } catch { return false; }
+  try { rest.length ? store!.setItem(deviceKey(project), JSON.stringify(rest)) : removeStored(deviceKey(project), store!); return true; } catch { return false; }
 }
 
 export interface MergedView { view: SavedView; scope: 'project' | 'device' }

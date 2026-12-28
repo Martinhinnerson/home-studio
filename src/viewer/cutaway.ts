@@ -49,7 +49,7 @@ function cutKept(u, p, ext) {                          // a wall point that does
   for (let i = 0; i < u.uCutOutN.value; i++) if (cutIn(u.uCutOut.value[i], u.uCutOutY.value[i], p)) return true;
   return false;
 }
-function cutGone(u, p) {                               // a wall edit mode moved or removed (house-3d-walls.js)
+function cutGone(u, p) {                               // a wall edit mode moved or removed (the card's edit mode)
   for (let i = 0; i < u.uCutGoneN.value; i++) if (cutIn(u.uCutGone.value[i], u.uCutGoneY.value[i], p)) return true;
   return false;
 }
@@ -157,7 +157,7 @@ if (uCutOn > 0.5 && !cutPinned(vCutPos)) {
   }
 }`);
   };
-  // a wall face painted in edit mode (house-3d-walls.js): the faces lying in its plane (a thin slab), facing
+  // a wall face painted in edit mode (the card's edit mode): the faces lying in its plane (a thin slab), facing
   // across it (yUP.zw: the face's direction), take its colour; the wall's object and material stay one
   const ob = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {

@@ -1,4 +1,4 @@
-// The metric grid, ported from the house3d card (house-3d-grid.js): one shader plane whose lines are drawn
+// The metric grid, ported from the Home Assistant card's grid: one shader plane whose lines are drawn
 // by how far apart they are on the screen. The snap step, 0.5 m, 1 m, 10 m and 100 m lines each fade in
 // when they are 8 to 20 pixels apart, so the grid never turns into grey blur when zoomed out and gains
 // detail as you zoom in. Every metre is a darker line.

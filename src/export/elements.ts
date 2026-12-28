@@ -1,6 +1,6 @@
 // The building elements the viewer can show information about (doors, windows, room floors), and
 // the walls for its see-through walls and wall editing. Built from the building data each floor
-// records (BimFloor). Port of ha-house3d builder/house3d_builder/elements.py: same ids, names and keys.
+// records (BimFloor). Port of ha-home-studio builder/home_studio_ha/elements.py: same ids, names and keys.
 //
 // Element ids are stable as long as the house keeps its names and walls:
 //   door:<name>                     e.g. door:front-door

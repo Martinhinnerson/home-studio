@@ -233,7 +233,7 @@ materials:
 
 The card needs nothing. Colours arrive in the GLB as `baseColorFactor`. The paint record may ride along in
 material `extras`, so that later a card tooltip could show "Vågskum". That would be a separate, optional change
-in ha-house3d.
+in ha-home-studio.
 
 ## 4. Proposed tasks
 
@@ -258,7 +258,7 @@ Filed as `needs-owner`: #191, a question task covering the questions below.
 3. Should names follow one language (Swedish for your house), or keep every name a palette has?
 4. Should palettes also be possible per house, in a file next to house.yaml, so a shared house carries its
    palette? Only the used colours are stored today.
-5. Should the HA card show paint names (a tooltip in ha-house3d), or is the editor enough?
+5. Should the HA card show paint names (a tooltip in ha-home-studio), or is the editor enough?
 
 ## 5. Palette file reference (implemented, task #184)
 

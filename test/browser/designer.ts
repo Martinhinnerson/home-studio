@@ -38,7 +38,7 @@ try {
   // three sizes, each the card itself at that size, all showing Leaving home as a checklist
   await allShow({ id: 'leaving-home', representation: 'list', rounds: true, recovered: false }, 90000);
   const sizes = await page.evaluate(() => Object.fromEntries(Object.entries((window as any).designer.frames).map(([k, f]: any) =>
-    [k, [f.el.contentWindow.innerWidth, f.el.contentWindow.innerHeight, f.el.contentWindow.HOUSE3D_DEVICE]])));
+    [k, [f.el.contentWindow.innerWidth, f.el.contentWindow.innerHeight, f.el.contentWindow.HOME_STUDIO_DEVICE ?? f.el.contentWindow.HOUSE3D_DEVICE]])));
   assert.deepEqual(sizes, { phone: [390, 844, 'phone'], tablet: [820, 1180, 'tablet'], desktop: [1280, 800, 'desktop'] });
   // the checklist inside each card says what L3 says: the open kitchen window, the garage light, the unreadable contact
   const verdicts = (k: string) => page.evaluate((key) => {

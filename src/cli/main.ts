@@ -3,7 +3,7 @@
 //   check   <house.yaml> [--strict]   load, validate and normalize; print a summary
 //   build   <house.yaml> [--out DIR] [--register register.json]
 //                                                 house.glb, twin.json and building.json (no Blender)
-//   convert <house3d.yaml> [--out house.yaml]     an ha-house3d house file -> format 1
+//   convert <house3d.yaml> [--out house.yaml]     an ha-home-studio house file -> format 1
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { stairwellProblems } from '../core/overlay.ts';

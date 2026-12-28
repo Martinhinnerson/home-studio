@@ -1,9 +1,9 @@
 // The dashboard designer's server side (dashboard plan L9, src/app/designer.html). Development only.
-//   GET /card/<house>/preview.html      the card's preview page (ha-house3d preview/preview.html, made-up states)
+//   GET /card/<house>/preview.html      the card's preview page (ha-home-studio preview/preview.html, made-up states)
 //   GET /card/<house>/house.glb|twin.json   that house, built here from its house.yaml (once per server, per house)
-//   GET /card/<house>/<file>            the card's own files (ha-house3d custom_components/home_studio/frontend)
+//   GET /card/<house>/<file>            the card's own files (ha-home-studio custom_components/home_studio/frontend)
 //   GET /designer/sample.json           the public Rounds fixture (test/fixtures/rounds/states.json): made-up states
-// The card is found in HOME_STUDIO_FRONTEND, else a sibling or ~/Projects checkout of ha-home-studio (or ha-house3d, its old name). Nothing is written.
+// The card is found in HOME_STUDIO_FRONTEND, else a sibling or ~/Projects checkout of ha-home-studio (or its old folder name). Nothing is written.
 import { exportReader } from '../io/project.ts';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -15,6 +15,7 @@ const ROOT = resolve(import.meta.dir, '../..');
 const SAMPLE = join(ROOT, 'test/fixtures/rounds/states.json');
 
 export function cardFrontend(): string | null {
+  // the second is the old folder name ha-house3d, kept for older installations
   const tails = ['ha-home-studio', 'ha-house3d'].map((r) => r + '/custom_components/home_studio/frontend');
   const dirs = [process.env.HOME_STUDIO_FRONTEND, ...tails.flatMap((t) => [join(ROOT, '..', t), join(ROOT, '../../../..', t), join(homedir(), 'Projects', t)])];
   return dirs.find((d) => d && existsSync(join(d, 'home-studio-presets-core.js'))) ?? null;

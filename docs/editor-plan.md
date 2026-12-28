@@ -60,7 +60,7 @@ A dry run returns a diff and leaves previews of the file unchanged. Support prev
 
 ## Release exercises
 
-Run with synthetic fixtures in the repo plus both public ha-house3d examples when available. Keep private houses out of fixtures and logs. Record browser, viewport, hardware, sample size and revision. Proposed performance budgets require baseline measurements.
+Run with synthetic fixtures in the repo plus both public ha-home-studio examples when available. Keep private houses out of fixtures and logs. Record browser, viewport, hardware, sample size and revision. Proposed performance budgets require baseline measurements.
 
 | Exercise | Pass condition |
 |---|---|

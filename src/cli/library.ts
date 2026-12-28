@@ -1,5 +1,5 @@
 // home-studio library [--json]: the builder's materials (id -> name) and furniture types (type -> main role and paint),
-// read from its own tables. A stable export for ha-house3d (scripts/studio_library.py).
+// read from its own tables. A stable export for ha-home-studio (its former scripts/studio_library.py).
 import { LIBRARY } from '../geom/materials.ts';
 import { LIB } from '../geom/furniture.ts';
 import { readFileSync } from 'node:fs';

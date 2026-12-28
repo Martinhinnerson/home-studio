@@ -1,4 +1,4 @@
-// Roofs (a port of the roof part of ha-house3d builder/house3d_builder/blender/site.py, with
+// Roofs (a port of the roof part of ha-home-studio the old Blender builder's blender/site.py, with
 // several roofs and the shed roof added). Every roof in house.site.roofs sits over its own rectangle
 // (default: the outer walls of its floor, default the top floor) at its own eave height (default:
 // the floor's height, or an attic's knee walls). gable, hip, flat and shed (one slope, the high side

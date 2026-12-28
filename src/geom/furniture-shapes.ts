@@ -1,5 +1,5 @@
 // The built-in furniture and garden types, drawn from boxes, cylinders, balls and profiles (a port of
-// ha-house3d builder/house3d_builder/blender/furniture.py). Each draws one item in its own
+// ha-home-studio the old Blender builder's blender/furniture.py). Each draws one item in its own
 // coordinates: centred on (0, 0), base at z 0, width along x, front towards +y at rot 0.
 
 import { Mesh, faceNormal, type V2, type V3 } from './mesh.ts';

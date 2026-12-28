@@ -4,7 +4,7 @@
 // library/thumbs/index.json: id -> { file, size, bytes, hash }. An entry is drawn again only when
 // the hash of its inputs (its item, its model file, the builder and this script) changed.
 // Entries: every CATALOGUE type (id = type, e.g. "sofa") and every Kenney kit model ("kenney:loungeSofa").
-// The old Blender thumbnails in library/kenney/thumbs/ are left alone (ha-house3d's card uses them).
+// The old Blender thumbnails in library/kenney/thumbs/ are left alone (ha-home-studio's card uses them).
 import { parseArgs } from 'node:util';
 import { dirname, join, resolve } from 'node:path';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';

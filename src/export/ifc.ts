@@ -1,6 +1,6 @@
 // IFC export: a built house as an IFC4 STEP physical file (ISO 16739, `.ifc`), for BIM tools
-// (BlenderBIM/Bonsai, FreeCAD, IfcOpenShell, xeokit ...). Port and extension of ha-house3d's
-// builder/house3d_builder/drawings/ifc.py: it works from building.json (BimFloor/BimWall, the walls,
+// (BlenderBIM/Bonsai, FreeCAD, IfcOpenShell, xeokit ...). Port and extension of ha-home-studio's
+// builder/home_studio_ha/drawings/ifc.py: it works from building.json (BimFloor/BimWall, the walls,
 // openings, doors and rooms the build records) plus the scene nodes (furniture, lamps, roofs).
 //
 // What goes in: IfcProject (SI units), IfcSite, IfcBuilding, one IfcBuildingStorey per floor at its

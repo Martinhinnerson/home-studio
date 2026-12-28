@@ -212,7 +212,7 @@ try {
     await ev(`R.querySelector('.ovl button[data-layer=lighting]').click()`);
     assert.deepEqual(await ev('return c.layers()'), ['temperature']);
     assert.equal(await ev('return Object.values(c._lamps).filter((l) => l.to.i > 0).length'), 0, 'lighting off in the card');
-    assert.deepEqual(await ev(`const o = JSON.parse(localStorage.getItem('house3d-overlays2')); delete o.neigh; return o`), { temp: true, bat: false, dev: false, light: false, avail: false, problems: false }, 'remembered per browser');
+    assert.deepEqual(await ev(`const o = JSON.parse(localStorage.getItem('home-studio-overlays2')); delete o.neigh; return o`), { temp: true, bat: false, dev: false, light: false, avail: false, problems: false }, 'remembered per browser');
     await ev(`R.querySelector('.ovl').classList.remove('open')`);
     await frames(page, 6);
     await page.screenshot({ path: join(shots, 'layers-5-card-temperature.png') });

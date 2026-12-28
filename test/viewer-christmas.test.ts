@@ -21,7 +21,7 @@ const view = (over: Record<string, unknown> = {}) => ({
 const hang = (v: ReturnType<typeof view>) => { (HouseCore.prototype as any)._adventStars.call(v); return v; };
 /** The windows that got a star: the merged mesh has 17 rim points and a middle each. */
 const stars = (v: ReturnType<typeof view>) => {
-  const mesh = v._stars?.group.children.find((o: any) => o.material.name === 'house3d advent star');
+  const mesh = v._stars?.group.children.find((o: any) => o.material.name === 'home-studio advent star');
   const one = new THREE.ShapeGeometry(new THREE.Shape(Array.from({ length: 16 }, (_, i) =>
     new THREE.Vector2(Math.cos(i * Math.PI / 8) * (i % 2 ? 1 : 2), Math.sin(i * Math.PI / 8) * (i % 2 ? 1 : 2))))).attributes.position!.count;
   return mesh ? mesh.geometry.attributes.position.count / one : 0;

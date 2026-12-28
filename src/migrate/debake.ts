@@ -1,4 +1,4 @@
-// De-baking: the objects of an ha-house3d house's imported models (`type: import`) become proper
+// De-baking: the objects of an ha-home-studio house's imported models (`type: import`) become proper
 // entries of a home-studio house file, by a reviewed mapping (one decision per object, keyed by the
 // object's uid). Generic: the mapping holds the house's own choices; this code knows no house.
 //

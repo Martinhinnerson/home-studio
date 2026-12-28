@@ -1,4 +1,4 @@
-// HouseViewer v1 contract (src/viewer/contract.ts): the pair check on ha-house3d's two public example
+// HouseViewer v1 contract (src/viewer/contract.ts): the pair check on ha-home-studio's two public example
 // houses, built here and loaded with three.js 0.170's GLTFLoader (the card's loader), and the fake
 // state source and action adapter that later viewer tasks test against.
 
