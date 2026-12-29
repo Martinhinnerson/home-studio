@@ -4,6 +4,9 @@
 //   "propose"  renames the first room to "<name> (proposed)"
 //   "slow"     streams for about ten seconds, so Stop and timeouts can be tested
 //   "fail"     ends with provider_failed
+//   "busy"     waits once for a service that is busy, then answers; "overloaded" waits and gives up
+//   "long"     goes on until the limit per answer, if one was sent
+//   a chosen model is named at the end of the answer
 //   photos + "propose"  proposes a sofa from the photos, under the photo rules (#403)
 // One-shot tasks (#418) answer with a shelf of the given size; "bad" answers wrongly once and then well, "never" always
 // wrongly; "slow" and "fail" as above. For #419: a plank floor as the material; a bed, a desk, a chair and a wardrobe
@@ -85,7 +88,9 @@ export function createFakeProvider(opt: { delayMs?: number } = {}): Provider {
   return {
     id: 'fake',
     async info() {
-      return { id: 'fake', label: 'Test answers', available: true, photos: true, tasks: true, destination: 'Nowhere: scripted answers from this server, for tests', version: '1', note: 'Development only.' };
+      return { id: 'fake', label: 'Test answers', available: true, photos: true, tasks: true, limits: true,
+        models: [{ id: 'fake-large', label: 'Fake Large', use: 'most', price: { input: 4, output: 20 }, default: true }, { id: 'fake-small', label: 'Fake Small', use: 'simple' }],
+        destination: 'Nowhere: scripted answers from this server, for tests', version: '1', note: 'Development only.' };
     },
     async task(req: TaskTurnRequest): Promise<TaskTurnResult> {
       const msg = req.input.text.toLowerCase();
@@ -101,6 +106,11 @@ export function createFakeProvider(opt: { delayMs?: number } = {}): Provider {
       const say = async (s: string) => { await pause(delay, req.signal); emit({ type: 'text', delta: s }); };
       const msg = req.message.toLowerCase();
 
+      if (msg.includes('busy') || msg.includes('overloaded')) {
+        emit({ type: 'waiting', why: 'busy', seconds: 1, attempt: 2, tries: 2 });
+        await pause(1_000, req.signal);
+        if (msg.includes('overloaded')) throw new AgentFailure('provider_failed', 'the fake service answered 529: Overloaded (asked 2 times)', { why: 'busy', tries: 2 });
+      }
       await say(`Fake answer ${turn}. `);
       emit({ type: 'tool', name: 'inspect', summary: toolSummary('inspect') });
       let raw: any = null;
@@ -112,6 +122,8 @@ export function createFakeProvider(opt: { delayMs?: number } = {}): Provider {
 
       if (msg.includes('fail')) throw new AgentFailure('provider_failed', 'the fake provider was asked to fail');
       if (msg.includes('slow')) for (let i = 0; i < 100; i++) { await pause(100, req.signal); emit({ type: 'text', delta: '.' }); }
+      if (req.model) await say(` Answered by ${req.model}.`);
+      if (msg.includes('long') && req.limit) return { session: `fake-${turn}`, usage: { inputTokens: 100 * turn, outputTokens: 20, costUsd: 0.1 }, limited: true };
       if (req.images?.length) await say(` I got ${req.images.length} photo${req.images.length === 1 ? '' : 's'}.`);
       if (msg.includes('propose') && req.images?.length) {
         const floor = floors.find((f) => f?.id !== undefined);

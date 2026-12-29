@@ -19,6 +19,8 @@ A docked chat that asks a local agent about the draft you are editing (#273–#2
   The Chat button appears only when `/api/features` says `agent: true` and `GET /api/agent` answers. Opening another house starts a new conversation.
   A proposal with an id already shown replaces that card. `bun run test:chat` checks the dock against a scripted agent
   in the page, then against this server with the fake provider; neither calls a model.
+- **Model and limit** (`src/app/chat-choices.ts`, #274): with a provider that offers them (Anthropic API), a line above the
+  message box names the model and the limit per answer; it opens to change them. Kept in this browser, per provider.
 - **Review** (`src/app/proposal-review.ts`): groups are checked against the draft as it is now, and accepted groups are one
   undo step. A draft edited meanwhile marks the proposal stale and rechecks it. Accepting never saves or publishes.
   Under each group, two small plans show the draft with what the group requires, before and after the group (#650,
@@ -42,7 +44,7 @@ routes.
 **A turn.** The draft is written to `<tmp>/home-studio-chat-<pid>-<random>/house/house.yaml` (replaced every turn), then
 the provider runs. Events: `start` (the draft's revision, as `inspect` gives it, and the characters sent), `text` deltas,
 `tool` per tool call, `proposal` for each proposal stored during the turn that is open and bound to this turn's revision
-(sent when the tool call finishes), then `done` with usage, or `error`. A request refused before the turn starts gets one
+(sent when the tool call finishes), `waiting` while a busy service is asked again, then `done` with usage, or `error`. A request refused before the turn starts gets one
 `error` line and a status: 400 (`invalid_input`), 403 (not this computer or not this page), 409 (`busy`), 413 (too large),
 415 (not JSON), 503 (`unavailable`). Once streaming, the status is 200 and failures are `error` events: `timeout` after
 `LIMITS.turnMs`, `provider_failed` (with Claude's message, such as "Not logged in"; `stopped` when the request was
@@ -113,7 +115,7 @@ computer's own name (`name`, `name.local`); another name for it answers 403, so 
   or `HOME_STUDIO_AGENT_FAKE=1`. Deterministic: `Fake answer N. The draft has F floors. You wrote C characters.` in
   deltas, one `inspect` tool event, usage `{inputTokens: 100·N, outputTokens: 20, costUsd: 0}`. A message containing
   `propose` stores a real proposal renaming the first room to `<name> (proposed)` (id `rename-<key>`); `slow` streams dots
-  for about ten seconds (for Stop); `fail` ends with `provider_failed`.
+  for about ten seconds (for Stop); `busy` waits once and answers, `overloaded` waits and gives up; `long` ends at the limit; `fail` ends with `provider_failed`.
 
 Tests: `test/agent.test.ts` (requests, conversations, the fake, the Claude provider against
 `test/fixtures/agent/fake-claude.ts`, Stop and timeouts kill the process) and `test/agent-api.test.ts` (routes and access
@@ -127,8 +129,8 @@ and no other program.
 
 **Turning it on.** Start the server with `HOME_STUDIO_ANTHROPIC_API_KEY` (or `ANTHROPIC_API_KEY`) set, for example
 `HOME_STUDIO_ANTHROPIC_API_KEY=sk-ant-… bun run dev`; without one the provider is listed as unavailable and says so.
-Choose **Anthropic API** in the dock and connect. Settings, all optional: `HOME_STUDIO_ANTHROPIC_MODEL` (default
-`claude-opus-5-6`), `HOME_STUDIO_ANTHROPIC_EFFORT` (default `medium`; `none` sends no effort, for a model without it).
+Choose **Anthropic API** in the dock and connect. Settings, all optional: `HOME_STUDIO_ANTHROPIC_MODEL` (the model used
+until another is chosen in the dock, and for one-shot tasks; default `claude-opus-5-6`), `HOME_STUDIO_ANTHROPIC_EFFORT` (default `medium`; `none` sends no effort, for a model without it).
 Other choices are, for example, `claude-sonnet-5-6` (half the price) and `claude-haiku-5-5`; a model chosen earlier
 keeps working. `claude-opus-5-6` needs 30-day data retention: a key from an organization without it (some zero data
 retention arrangements) gets the API's error, and can set the model to `claude-opus-5-5` or `claude-sonnet-5-6`
@@ -137,7 +139,7 @@ Note that `ANTHROPIC_API_KEY` in the server's environment is also seen by the `c
 starts, which then bills that key instead of the Claude login; use `HOME_STUDIO_ANTHROPIC_API_KEY` to keep them apart.
 
 **The key stays on the server.** It is read from the environment and sent only in the `x-api-key` header to the API.
-It is never sent to the page (`GET /api/agent` gives the destination and model, not the key), never logged, never in an
+It is never sent to the page (`GET /api/agent` gives the destination and the models, not the key), never logged, never in an
 error (any text from the API that held it has it replaced), and the MCP server is started without any `ANTHROPIC_*`
 variable.
 
@@ -159,7 +161,31 @@ tool call in an answer ends the task. At most 40 requests to the model per turn.
 **Stop, errors.** Stop, `DELETE` and the turn timeout abort the request and close the MCP server. Your message is saved
 with the conversation before the first request, so the next turn continues from it. A rejected key (401, 403) makes the
 turn `unavailable`; other API errors, an `error` event in the stream, a stream that breaks or ends early, and a refusal
-are `provider_failed` with the API's words. There are no automatic retries.
+are `provider_failed` with the API's words.
+
+**When the service does not answer** (`src/agent/service-retry.ts`). A rate limit (429), an overload (529), another 5xx,
+408, 409 or no connection is asked again, at most five times in all, as the
+[API's error page](https://platform.claude.com/docs/en/api/errors#retries) describes: `x-should-retry` decides if it is
+sent; `retry-after` decides the wait, else about 1, 2, 4 and 8 s, each cut by up to half by chance. Each wait is a `waiting`
+event (`why`, `seconds`, `attempt`, `tries`) that the dock shows ("The service is busy. Trying again in 4 s"); Stop ends
+it at once. A wait of more than a minute is not sat through: the person is told how long the service asked for. The
+account's spending limit (`enforced_spend_limit_reached`) is not asked again. Giving up is an `error` with `gaveUp`, and
+the message goes back to the box if nothing of it was answered. A request is sent again only while no part of its answer has arrived, and tools
+run only after a whole answer, so no text is shown twice and no tool runs twice. What a stream had read when it broke
+off counts in the usage, since it may be billed.
+
+**Choosing the model.** `ProviderInfo.models` lists the latest of each kind (Opus 5.6, Sonnet 5.6, Haiku 5.5, Fable 5.2),
+and the server's own when it is another one, with prices from `PRICES`. The request names one (`model`); one not in the
+list is refused. A change goes on with the same conversation: the API leaves out earlier thinking the new model cannot
+read ([preserved thinking](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking)). The new model has not
+read the conversation before, so its first answer costs a little more.
+
+**The limit per answer.** `limit: {usd}`, or `{tokens}` (in and out together) for a model without a price; none unless
+the person sets one. Before each request `Allowance` works out what is left after the answers so far and an estimate of
+the next prompt, and asks for no more output (`max_tokens`) than that buys. When too little is left, the turn ends
+between two steps: the tools it asked for have run, a proposal is not lost, and "go on" continues, with the limit counted
+anew. `done` then has `limited` and the dock says so. The first request always goes, and prompt sizes are estimates, so
+an answer can end a little above the limit, by one step at most. A refusal fallback's extra attempt is not foreseen.
 
 **Usage and cost.** `done` carries the tokens in (including cache reads and writes) and out, summed over the turn's
 requests, and the cost from `PRICES` in `src/agent/anthropic-api.ts` (list prices per million tokens; cache reads and
@@ -169,7 +195,7 @@ in that table has no cost. The dock shows `N tokens in, M out · $0.0123` under 
 tokens, so its line says "cost not known".
 
 Tests: `test/agent-anthropic-api.test.ts` with a fake `fetch` and a fake tool host (streaming, a tool call, a tool not
-offered, errors, a broken stream, Stop, `DELETE`, usage, the key kept out of bodies, errors, the page and the MCP
+offered, errors, retries, the model, the limit, a broken stream, Stop, `DELETE`, usage, the key kept out of bodies, errors, the page and the MCP
 server's environment), and once against the real home-studio MCP server. Not verified: a turn against the real API
 (no key was used).
 

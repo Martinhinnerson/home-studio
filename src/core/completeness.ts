@@ -10,6 +10,7 @@
 //                "where to put them" step uses the placement guide's room suggestion (#367) instead of its own grouping
 //   ambiguous    unbound things whose best HA candidate is a near tie or contested (from commission)
 // score = (bound + excluded) / (modelled + haOnly), overall and per category. `nextSteps` ranks the five best fixes.
+import { isOwnEntity } from './own-entities.ts';
 import type { GraphModel, ModelNode } from './home-graph.ts';
 import type { HaSnapshotV1, SnapEntity } from '../ha/snapshot.ts';
 import { commission } from './commission.ts';
@@ -126,7 +127,7 @@ export function completeness(model: GraphModel, snap: HaSnapshotV1, raw?: any): 
   // HA only: entities of a tracked kind that no house thing binds
   const placed: { category: Category; area: string | null; id: string }[] = [];
   if (entitiesRead) for (const e of snap.entities as SnapEntity[]) {
-    if (e.disabled || e.hidden || e.entity_category || NOISE.has(e.domain) || boundEntities.has(e.entity_id)) continue;
+    if (e.disabled || e.hidden || e.entity_category || NOISE.has(e.domain) || boundEntities.has(e.entity_id) || isOwnEntity(e)) continue;
     const c = entityCategory(e.entity_id, e.device_class);
     if (!c) continue;
     const area = e.area_id ?? (e.device_id ? deviceArea.get(e.device_id) ?? null : null);

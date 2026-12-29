@@ -7,7 +7,7 @@ import { mkdtempSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium } from './guard.ts';
-import { FAKE_TOKEN, startFakeHa } from '../ha-fake.ts';
+import { FAKE_TOKEN, REGISTRY, startFakeHa, STATES } from '../ha-fake.ts';
 
 // never the owner's settings or instance
 delete process.env.HA_URL;
@@ -17,6 +17,9 @@ process.env.HOME_STUDIO_CONFIG = config;
 const shots = process.env.KEEP_PNG ?? mkdtempSync(join(tmpdir(), 'ha-browser-'));
 
 const { serveEditor, track } = await import('./guard.ts');
+// one of Home Studio's own sensors (#285), made of the house: offered nowhere
+REGISTRY.push({ entity_id: 'sensor.kitchen_average_temperature', unique_id: 'home_studio:sensor:average', platform: 'home_studio', device_id: null, area_id: 'kitchen' } as any);
+STATES.push({ entity_id: 'sensor.kitchen_average_temperature', state: '20.9', attributes: { friendly_name: 'Kitchen average temperature', device_class: 'temperature', unit_of_measurement: '°C' } });
 const fake = track(startFakeHa());
 const server = serveEditor(() => new Map([['picker', join(import.meta.dir, '../fixtures/ha')]]), 0, true, undefined, false);
 const errors: string[] = [];
@@ -58,7 +61,7 @@ try {
   await page.waitForSelector('.ha-msg.err:has-text("refused the token")');
   await page.fill('#ha-token', FAKE_TOKEN);
   await page.click('#ha-test');
-  await page.waitForSelector('.ha-msg.ok:has-text("9 entities in 3 areas")');
+  await page.waitForSelector('.ha-msg.ok:has-text("10 entities in 3 areas")');
   await page.click('#ha-save');
   await page.waitForSelector('.ha-msg.ok:has-text("Saved and connected")');
   assert.equal(await page.inputValue('#ha-token'), '');
@@ -104,6 +107,8 @@ try {
   await page.focus('#f-floors-0-rooms-1-temperature');
   await page.waitForSelector('.ha-pick:not(.hidden) .ha-row');
   assert.match(await page.textContent('.ha-pick:not(.hidden) .ha-row') ?? '', /Kitchen temperature.*21\.5 °C/);
+  assert.equal(await page.locator('.ha-pick:not(.hidden) .ha-row[data-id="sensor.kitchen_average_temperature"]').count(), 0, "Home Studio's own sensor is not offered");
+  await page.screenshot({ path: join(shots, 'ha-6-temperature.png') });
   await page.keyboard.press('Escape');
 
   assert.deepEqual(leaks, [], 'the token reached the page');

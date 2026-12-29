@@ -2,6 +2,7 @@
 // gone, are switched off or have been unavailable for long. core/drift.ts judges each link against the snapshot; this
 // feeds it every entity the house file names (a room's thermometer and a door contact too) and the identities seen
 // before, and keeps back whatever a restart or a short outage could explain. Pure: no files, network or clock.
+import { isOwnEntity } from '../core/own-entities.ts';
 import { drift } from '../core/drift.ts';
 import type { GraphModel } from '../core/home-graph.ts';
 import { usedEntities, type Path } from './match.ts';
@@ -40,7 +41,8 @@ export function remember(known: Known, snapshot: HaSnapshotV1, bound: Iterable<s
 
 export interface LinkRow {
   entity: string;
-  problem: 'renamed' | 'gone' | 'off' | 'unavailable';
+  /** own: it is one of Home Studio's own sensors (own-entities.ts): the house is linked to its own output. */
+  problem: 'renamed' | 'gone' | 'off' | 'unavailable' | 'own';
   /** What Home Assistant called it. */
   name: string | null;
   /** renamed: what it is called now. */
@@ -60,7 +62,7 @@ export interface HouseLinks {
   rows: LinkRow[];
 }
 
-const ORDER: LinkRow['problem'][] = ['renamed', 'gone', 'off', 'unavailable'];
+const ORDER: LinkRow['problem'][] = ['own', 'renamed', 'gone', 'off', 'unavailable'];
 
 export function houseLinks(raw: unknown, snapshot: HaSnapshotV1 | null, known: Known, now: number): HouseLinks {
   const used = usedEntities(raw), linked = used.size;
@@ -72,8 +74,13 @@ export function houseLinks(raw: unknown, snapshot: HaSnapshotV1 | null, known: K
   // every state starts afresh when Home Assistant does, so the oldest one tells how long it has been running at least
   const started = snapshot.states.reduce((t, s) => { const at = Date.parse(s.last_changed); return at < t ? at : t; }, now);
   const rows: LinkRow[] = [];
+  for (const [entity, paths] of used) {
+    const e = cur.get(entity);
+    if (e && isOwnEntity(e)) rows.push({ entity, name: e.name, paths, problem: 'own' });
+  }
+  const own = new Set(rows.map((r) => r.entity));      // said once: that it is one is the thing to put right
   for (const f of report.findings) {
-    if (!f.subject) continue;
+    if (!f.subject || own.has(f.entity)) continue;
     const e = cur.get(f.entity), was = Object.hasOwn(known, f.entity) ? known[f.entity] : undefined;
     const row = { entity: f.entity, name: e?.name ?? was?.name ?? null, paths: used.get(f.entity)! };
     if (f.category === 'renamed') rows.push({ ...row, problem: 'renamed', to: f.to! });

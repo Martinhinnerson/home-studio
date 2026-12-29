@@ -14,6 +14,7 @@
 // - `writes` lists the registered device actions (CONTROL_SERVICES): sent only through the explicit opt-in
 //   control session (src/ha/control.ts), never by reading the snapshot.
 
+import { isOwnEntity } from '../core/own-entities.ts';
 import { CONTROL_SERVICES } from './client.ts';
 import { compactState, type LiveState } from './live.ts';
 
@@ -64,6 +65,8 @@ export interface SnapEntity {
   disabled: boolean;
   /** Has a state right now (false for disabled or removed entities). */
   has_state: boolean;
+  /** One of Home Studio's own sensors (own-entities.ts), only when so: never offered or matched. */
+  own?: boolean;
 }
 export interface SnapService { domain: string; services: string[] }
 export interface SnapAutomation {
@@ -157,6 +160,7 @@ export function buildSnapshot(raw: RawHaData, meta: SnapshotMeta): HaSnapshotV1 
       labels: strs(r?.labels), device_class: str(attrs.device_class ?? r?.device_class ?? r?.original_device_class),
       unit: str(attrs.unit_of_measurement ?? r?.unit_of_measurement), entity_category: str(r?.entity_category),
       hidden: !!r?.hidden_by, disabled: !!r?.disabled_by, has_state: !!s,
+      ...(isOwnEntity({ platform: str(r?.platform), unique_id: str(r?.unique_id), attributes: attrs }) ? { own: true } : {}),
     });
   }
   entities.sort(byKey('entity_id'));

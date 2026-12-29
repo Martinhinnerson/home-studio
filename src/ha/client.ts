@@ -3,6 +3,7 @@
 // READ_ONLY. The one exception is `callService`, a separate explicit path that sends only the registered
 // services of CONTROL_SERVICES (lights, task #82; window coverings, #479); src/ha/control.ts decides when it may be used.
 
+import { isOwnEntity } from '../core/own-entities.ts';
 import type { HaArea, HaEntity, HaSnapshot } from './match.ts';
 
 /** The only messages this client ever sends. */
@@ -75,6 +76,7 @@ export function trimEntities(states: any[], areas: any[], devices: any[], regist
       device: d ? String(d.name_by_user ?? d.name ?? '') || null : null,
       state: String(s.state ?? ''),
       unit: attrs.unit_of_measurement ?? null,
+      ...(isOwnEntity({ platform: r?.platform, unique_id: r?.unique_id, attributes: attrs }) ? { own: true } : {}),
     });
   }
   entities.sort((a, b) => a.entity_id.localeCompare(b.entity_id));

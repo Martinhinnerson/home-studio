@@ -1,7 +1,7 @@
 // What a chat provider does for one turn (#274). A provider gets a folder holding the draft as house/house.yaml and a
 // prompt, streams what it says and does, and returns the session to continue from. src/agent/sessions.ts owns folders,
 // limits and proposals; providers only talk to their agent.
-import type { AgentErrorCode, Photo, ProviderId, ProviderInfo } from './protocol.ts';
+import type { AgentErrorCode, GaveUp, Photo, ProviderId, ProviderInfo, ServiceTrouble, TurnLimit } from './protocol.ts';
 import type { TaskInput, TaskKind } from './task-protocol.ts';
 
 export interface TurnRequest {
@@ -21,17 +21,27 @@ export interface TurnRequest {
   images?: Photo[];
   /** this conversation plans from photos: its MCP server applies the photo rules to proposals (src/agent/photos.ts) */
   photoRules?: boolean;
+  /** one of the provider's own `models`, and where the answer ends: checked by sessions.ts */
+  model?: string;
+  limit?: TurnLimit;
 }
 /** The MCP server's environment for a conversation with photo rules. */
 export const PHOTO_RULES_ENV = { HOME_STUDIO_PROPOSAL_RULES: 'photos' } as const;
 export type ProviderEvent =
   | { type: 'text'; delta: string }
   | { type: 'tool'; name: string; summary: string }
+  /** the service did not answer and is asked again in `seconds` */
+  | { type: 'waiting'; why: ServiceTrouble; seconds: number; attempt: number; tries: number }
   /** a tool call finished: its files (proposals) can be read now */
   | { type: 'tool_done' }
   /** the agent's session now holds this turn's message: resume it even if the turn is stopped */
   | { type: 'session'; session: string };
-export interface TurnResult { session?: string; usage?: { inputTokens: number; outputTokens: number; costUsd?: number } }
+export interface TurnResult {
+  session?: string;
+  usage?: { inputTokens: number; outputTokens: number; costUsd?: number };
+  /** the turn ended at the limit asked for, before the agent was finished */
+  limited?: boolean;
+}
 
 /** One question of a one-shot task (#418, src/agent/tasks/): no house, no tools, the task's own system prompt. */
 export interface TaskTurnRequest {
@@ -62,7 +72,7 @@ export interface Provider {
 }
 
 export class AgentFailure extends Error {
-  constructor(readonly code: AgentErrorCode, message: string) { super(message); }
+  constructor(readonly code: AgentErrorCode, message: string, readonly gaveUp?: GaveUp) { super(message); }
 }
 
 /** A tool call in words, for "Looking at the kitchen…". Arguments are summarised, never echoed whole. */

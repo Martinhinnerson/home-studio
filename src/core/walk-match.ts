@@ -57,7 +57,7 @@ export function walkTargets(nodes: ModelNode[], floors: string[], item: (src: st
 }
 
 /** 0: what the thing takes, 1: could be; null: never. */
-export function couldBe(target: WalkTarget, e: Pick<HaEntity, 'domain' | 'device_class'>): 0 | 1 | null {
+export function couldBe(target: WalkTarget, e: Pick<HaEntity, 'domain' | 'device_class' | 'own'>): 0 | 1 | null {
   if (target.takes === 'any' && !WORKED.has(e.domain)) return null;
   const tier = fit(target.takes, e);
   // a person walking about sets off motion sensors: never what a door or a machine is

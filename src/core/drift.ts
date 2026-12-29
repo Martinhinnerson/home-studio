@@ -6,6 +6,7 @@
 //   model side  unpublished-model-change                                        (the house vs the deployed build)
 // A rename is matched by registry identity: the entity registry id or unique_id (+platform) the link (or an earlier
 // snapshot) recorded for the old entity_id; `unique_id` on a ConfirmedLink is optional and read when present.
+import { isOwnEntity } from './own-entities.ts';
 import type { ConfirmedLink, GraphModel } from './home-graph.ts';
 import { planPublish, type BuildManifest, type PublishPlan } from './publish-compare.ts';
 import { STALE_AFTER_MS } from './troubleshoot.ts';
@@ -175,7 +176,7 @@ export function drift(inp: DriftInput): DriftReport {
     const areaRooms = new Map<string, string>();
     for (const n of inp.model.nodes) if (n.kind === 'room' && n.area) areaRooms.set(n.area, n.id);
     for (const e of ent(snap)) {
-      if (bound.has(e.entity_id) || e.hidden || e.disabled || e.entity_category) continue;
+      if (bound.has(e.entity_id) || e.hidden || e.disabled || e.entity_category || isOwnEntity(e)) continue;
       const via = e.device_id ? boundDevices.get(String(e.device_id)) : undefined;
       const dom = String(e.domain ?? e.entity_id.slice(0, e.entity_id.indexOf('.')));
       const room = e.area_id ? areaRooms.get(e.area_id) : undefined;

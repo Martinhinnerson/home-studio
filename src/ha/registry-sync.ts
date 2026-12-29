@@ -8,6 +8,7 @@
 //   RegistrySync                   the driver: coalesces events, and falls back to a full snapshot refresh at most once
 //                                  per `minRefreshMs` (default 60 s) when events are unavailable or a gap is detected.
 //                                  Clock and transport are injected; the transport can only subscribe and fetch.
+import { isOwnEntity } from '../core/own-entities.ts';
 import type { HaSnapshotV1, SnapEntity } from './snapshot.ts';
 import type { GraphModel, ModelNode } from '../core/home-graph.ts';
 import { buildGraph, findProblems, fromHaSnapshotV1, graphDigest, type HomeGraph } from '../core/home-graph.ts';
@@ -125,7 +126,7 @@ export function reconcile(prev: HaSnapshotV1, next: HaSnapshotV1, model?: GraphM
   }
   const tray = model ? new Map(commission(model, next).tray.map(t => [t.entity_id, t])) : null;
   const discovery = added.filter(id => !NOISE.has(id.slice(0, id.indexOf('.')))).map(id => N.get(id)!)
-    .filter(e => !e.disabled && !e.hidden && !e.entity_category && (!tray || tray.has(e.entity_id) || !model!.nodes.some(n => n.entities?.some(b => b.entity === e.entity_id))))
+    .filter(e => !e.disabled && !e.hidden && !e.entity_category && !isOwnEntity(e) && (!tray || tray.has(e.entity_id) || !model!.nodes.some(n => n.entities?.some(b => b.entity === e.entity_id))))
     .map(e => ({ entity: e.entity_id, name: e.name, area_id: e.area_id, ...(tray?.get(e.entity_id)?.suggestedFor ? { suggestedFor: tray.get(e.entity_id)!.suggestedFor } : {}) }));
 
   let graph: Reconciliation['graph'];

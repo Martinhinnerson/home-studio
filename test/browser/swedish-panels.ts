@@ -101,6 +101,14 @@ try {
     await swedishOnly(page, '.proposal-card .pr-status, .proposal-card .pr-actions', '', 2);
     await shot('03-chat-accepted');
     await click('.proposal-card .pr-undo');
+    // the model and the limit per answer (#274)
+    await click('.chat-choices summary');
+    await page.fill('.chat-choices input', '0.25');
+    assert.match(await page.locator('.chat-choices').innerText(), /Fake Large · högst \$0,25 per svar[\s\S]*\$4 in och \$20 ut per miljon token/);
+    await swedishOnly(page, '#chat .chat-form', '.chat-chip, .chat-sends, option');
+    await shot('03b-chat-choices');
+    await page.fill('.chat-choices input', '');
+    await click('.chat-choices summary');
     const jpeg = Buffer.from(await page.evaluate(async () => {
       const c = Object.assign(document.createElement('canvas'), { width: 800, height: 600 });
       const g = c.getContext('2d')!; g.fillStyle = '#d8c8b0'; g.fillRect(0, 0, 800, 600);

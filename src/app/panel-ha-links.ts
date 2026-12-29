@@ -74,6 +74,7 @@ const whenText = (iso: string) => new Date(iso).toLocaleString(lang === 'sv' ? '
 function words(r: LinkRow): [string, string] {
   const e = r.name && r.name !== r.entity ? `${r.name} (${r.entity})` : r.entity;
   switch (r.problem) {
+    case 'own': return [t('{entity} is a sensor Home Studio makes itself, so the house is linked to its own output.', { entity: e }), t('The link is kept. Choose a sensor of your own for this, or unlink it.')];
     case 'renamed': return [t('{old} is now called {new} in Home Assistant.', { old: r.entity, new: r.to! }), t('It is the same entity: its lasting id in Home Assistant has not changed.')];
     case 'gone': return [t('{entity} is no longer in Home Assistant.', { entity: e }), r.registered ? t('It has been removed from Home Assistant\'s list of entities, and nothing there has its lasting id.') : t('Home Assistant has been running for hours without it.')];
     case 'off': return [t('{entity} is switched off in Home Assistant.', { entity: e }), t('It is marked as disabled in Home Assistant\'s list of entities.')];

@@ -2,11 +2,11 @@
 // Home Assistant and a made-up house: a renamed, a removed and a long unavailable entity, an ordinary change of state,
 // the repairs with undo, an outage, Swedish and dark on a phone, no Home Assistant. Screenshots go to KEEP_PNG.
 import { strict as assert } from 'node:assert';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium, serveEditor, track, type Page } from './guard.ts';
-import { FAKE_TOKEN, startFakeHa } from '../ha-fake.ts';
+import { FAKE_TOKEN, FULL_REGISTRY, FULL_STATES, startFakeHa } from '../ha-fake.ts';
 
 // never the owner's settings or instance
 delete process.env.HA_URL;
@@ -18,6 +18,9 @@ const dir = mkdtempSync(join(tmpdir(), 'links-house-')), file = join(dir, 'house
 copyFileSync(join(import.meta.dir, '../fixtures/links/house.yaml'), file);
 const saved = readFileSync(file, 'utf8');
 
+// one of Home Studio's own sensors (#285), made of the house: offered nowhere
+FULL_REGISTRY.push({ id: 'r-own', entity_id: 'sensor.kitchen_average_temperature', unique_id: 'home_studio:sensor:average', platform: 'home_studio', device_id: null, area_id: 'kitchen', labels: [] } as any);
+FULL_STATES.push({ entity_id: 'sensor.kitchen_average_temperature', state: '20.9', attributes: { friendly_name: 'Kitchen average temperature', device_class: 'temperature', unit_of_measurement: '°C' } });
 const fake = track(startFakeHa(FAKE_TOKEN, { full: true }));
 const server = serveEditor(() => new Map([['home', dir]]), 0, true);
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
@@ -121,6 +124,21 @@ try {
   await page.screenshot({ path: join(shots, 'links-phone-dark-sv.png') });
   assert.equal(await section(page).evaluate((e) => e.scrollWidth <= e.clientWidth), true, 'nothing is wider than the panel');
   await page.close();
+
+  // a house already linked to one of Home Studio's own sensors (#285): kept, said, and not offered back
+  writeFileSync(file, saved.replace('temperature: sensor.kitchen_temperature', 'temperature: sensor.kitchen_average_temperature'));
+  page = await open({ width: 1280, height: 860 });
+  const own = page.locator('[data-problem=own]');
+  await own.waitFor();
+  assert.match(await own.innerText(), /is a sensor Home Studio makes itself[\s\S]*The link is kept/);
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].rooms[1].temperature), 'sensor.kitchen_average_temperature');
+  await own.locator('[data-k^="choose:"]').click();
+  await page.locator('.ha-pick:not(.hidden) .ha-row').first().waitFor();
+  assert.equal(await page.locator('.ha-pick:not(.hidden) .ha-row[data-id="sensor.kitchen_average_temperature"]').count(), 0);
+  await section(page).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(shots, 'links-own.png') });
+  await page.close();
+  writeFileSync(file, saved);
 
   // Home Assistant goes away: calm words, no row, no repair
   fake.stop();

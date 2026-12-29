@@ -6,10 +6,11 @@ import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { addUsage, createAnthropicApiProvider, DEFAULT_MODEL, echoed, sse, startMcpTools, toolEnv, usageOf, type AnthropicApiOptions, type ToolHost } from '../src/agent/anthropic-api.ts';
-import { AgentSessions } from '../src/agent/sessions.ts';
+import { addUsage, chatModels, createAnthropicApiProvider, DEFAULT_MODEL, echoed, PRICES, sse, startMcpTools, toolEnv, usageOf, type AnthropicApiOptions, type ToolHost } from '../src/agent/anthropic-api.ts';
+import { retryAfterMs } from '../src/agent/service-retry.ts';
+import { AgentSessions, parseChatRequest } from '../src/agent/sessions.ts';
 import { createAgentApi } from '../src/app/agent-api.ts';
-import type { AgentEvent, ChatRequest } from '../src/agent/protocol.ts';
+import type { AgentEvent, ChatModel, ChatRequest, TurnLimit } from '../src/agent/protocol.ts';
 import type { ProviderEvent } from '../src/agent/provider.ts';
 
 const DRAFT = readFileSync(resolve(import.meta.dir, 'fixtures/editor/house.yaml'), 'utf8');
@@ -45,7 +46,7 @@ function answer(parts: ({ text: string } | { tool: string; input: object; id?: s
 }
 interface Sent { url: string; headers: Record<string, string>; body: any }
 /** A fetch that answers each request with the next script; `hang` keeps the stream open until aborted. */
-function fakeFetch(scripts: (Ev[] | { status: number; body: string } | { events: Ev[]; hang?: boolean; cut?: boolean })[]) {
+function fakeFetch(scripts: (Ev[] | Error | { status: number; body: string; headers?: Record<string, string> } | { events: Ev[]; hang?: boolean; cut?: boolean })[]) {
   const sent: Sent[] = [];
   const fn = async (url: string, init: RequestInit): Promise<Response> => {
     const signal = init.signal!;
@@ -53,12 +54,15 @@ function fakeFetch(scripts: (Ev[] | { status: number; body: string } | { events:
     sent.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
     const s = scripts.shift();
     if (!s) throw new Error('no more answers');
-    if ('status' in s) return new Response(s.body, { status: s.status, headers: { 'content-type': 'application/json' } });
+    if (s instanceof Error) throw s;
+    if ('status' in s) return new Response(s.body, { status: s.status, headers: { 'content-type': 'application/json', ...s.headers } });
     const { events, hang, cut } = Array.isArray(s) ? { events: s } : s;
-    const enc = new TextEncoder();
+    const enc = new TextEncoder(), left = [...events];
     const body = new ReadableStream<Uint8Array>({
-      async start(c) {
-        for (const e of events) c.enqueue(enc.encode(frame(e)));
+      // one event at a time: an error would throw away what waits in the queue
+      pull(c) {
+        const e = left.shift();
+        if (e) return c.enqueue(enc.encode(frame(e)));
         if (cut) return c.error(new TypeError('socket closed'));
         if (!hang) return c.close();
         signal.addEventListener('abort', () => c.error(signal.reason), { once: true });
@@ -76,18 +80,20 @@ function fakeTools(log: { name: string; input: object }[] = [], closed = { n: 0 
     async close() { closed.n++; },
   });
 }
-const provider = (o: AnthropicApiOptions) => createAnthropicApiProvider({ apiKey: KEY, tools: fakeTools(), ...o });
+const provider = (o: AnthropicApiOptions) => createAnthropicApiProvider({ apiKey: KEY, tools: fakeTools(), retry: quick(), ...o });
+/** Waits that take no time and are written down. */
+function quick(waits: number[] = []) { return { pause: async (ms: number) => { waits.push(ms); }, random: () => 0 }; }
 async function folder() {
   const f = await mkdtemp(join(base, 'conv-'));
   await mkdir(join(f, 'house'));
   await writeFile(join(f, 'house', 'house.yaml'), DRAFT);
   return f;
 }
-async function turn(p: ReturnType<typeof provider>, o: { folder?: string; resume?: string; signal?: AbortSignal; prompt?: string } = {}) {
+async function turn(p: ReturnType<typeof provider>, o: { folder?: string; resume?: string; signal?: AbortSignal; prompt?: string; model?: string; limit?: TurnLimit } = {}) {
   const events: ProviderEvent[] = [];
   const f = o.folder ?? await folder();
   const result = await p.turn({ folder: f, house: join(f, 'house', 'house.yaml'), revision: 'r1', prompt: o.prompt ?? 'How many floors?', message: 'How many floors?',
-    resume: o.resume, signal: o.signal ?? new AbortController().signal }, (e) => events.push(e));
+    resume: o.resume, model: o.model, limit: o.limit, signal: o.signal ?? new AbortController().signal }, (e) => events.push(e));
   return { events, result, folder: f };
 }
 const textOf = (ev: { type: string; delta?: string }[]) => ev.flatMap((e) => (e.type === 'text' ? [e.delta] : [])).join('');
@@ -148,8 +154,9 @@ describe('the Anthropic API provider', () => {
     expect(err.code).toBe('unavailable');
     expect(err.message).toContain('401');
     expect(err.message).not.toContain(KEY);
-    const g = fakeFetch([{ status: 529, body: JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }) }]);
-    expect(await turn(provider({ fetch: g.fn })).catch((e) => [e.code, e.message])).toEqual(['provider_failed', 'the Anthropic API answered 529: Overloaded']);
+    const g = fakeFetch([{ status: 400, body: JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Too long' } }) }]);
+    expect(await turn(provider({ fetch: g.fn })).catch((e) => [e.code, e.message])).toEqual(['provider_failed', 'the Anthropic API answered 400: Too long']);
+    expect(g.sent.length).toBe(1);
     const h = fakeFetch([[...answer([{ text: 'Hal' }]).slice(0, 3), { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }]]);
     expect(await turn(provider({ fetch: h.fn })).catch((e) => e.message)).toBe('the Anthropic API: Overloaded');
     const r = fakeFetch([answer([], 'refusal')]);
@@ -188,7 +195,8 @@ describe('the Anthropic API provider', () => {
     const on = await createAnthropicApiProvider({ apiKey: KEY, model: 'claude-sonnet-5-5' }).info();
     expect(on).toMatchObject({ id: 'anthropic-api', available: true, photos: true, tasks: true });
     expect(on.destination).toContain('api.anthropic.com');
-    expect(on.destination).toContain('claude-sonnet-5-5');
+    expect(on.taskDestination).toContain('claude-sonnet-5-5');
+    expect(on.models!.find((m) => m.default)).toMatchObject({ id: 'claude-sonnet-5-5', price: { input: 2, output: 10 } });
     expect(JSON.stringify(on)).not.toContain(KEY);
   });
 
@@ -247,6 +255,150 @@ describe('the Anthropic API provider', () => {
     expect(f.sent[0]!.body.system).toEqual([{ type: 'text', text: 'Answer JSON.' }]);
     expect(await p.task!({ folder: f0, systemPrompt: 'x', prompt: 'y', signal: new AbortController().signal, kind: 'furniture', input: { text: 'y' } as any }).catch((e) => e.message))
       .toBe('the model asked for a tool where none is offered');
+  });
+});
+
+const overloaded = { status: 529, body: JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }) };
+const limited = (headers: Record<string, string> = {}, details?: object) =>
+  ({ status: 429, headers, body: JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'Slow down', ...(details ? { details } : {}) } }) });
+const waitsOf = (ev: ProviderEvent[]) => ev.filter((e) => e.type === 'waiting');
+
+describe('a service that does not take the request', () => {
+  test('it is asked again after 1, 2, 4 s; the person hears why; the answer is whole and once', async () => {
+    const waits: number[] = [];
+    const f = fakeFetch([overloaded, { status: 500, body: 'oops' }, new TypeError('connection refused'), answer([{ text: 'Two floors.' }])]);
+    const { events, result } = await turn(provider({ fetch: f.fn, retry: quick(waits) }));
+    expect(waits).toEqual([1000, 2000, 4000]);
+    expect(waitsOf(events)).toEqual([
+      { type: 'waiting', why: 'busy', seconds: 1, attempt: 2, tries: 5 },
+      { type: 'waiting', why: 'server', seconds: 2, attempt: 3, tries: 5 },
+      { type: 'waiting', why: 'connection', seconds: 4, attempt: 4, tries: 5 }]);
+    expect(textOf(events)).toBe('Two floors.');
+    for (const s of f.sent) expect(s.body).toEqual(f.sent[0]!.body);
+    expect(result.usage).toEqual({ inputTokens: 1000, outputTokens: 50, costUsd: 0.005 });
+  });
+  test('waits differ by chance, never longer than the step', async () => {
+    const waits: number[] = [];
+    const f = fakeFetch([overloaded, overloaded, answer([{ text: 'Hi.' }])]);
+    await turn(provider({ fetch: f.fn, retry: { ...quick(waits), random: () => 0.5 } }));
+    expect(waits).toEqual([750, 1500]);
+  });
+  test('retry-after is kept to; a pause too long to sit through is told at once', async () => {
+    const waits: number[] = [];
+    const f = fakeFetch([limited({ 'retry-after': '20' }), answer([{ text: 'Hi.' }])]);
+    const { events } = await turn(provider({ fetch: f.fn, retry: quick(waits) }));
+    expect(waits).toEqual([20_000]);
+    expect(waitsOf(events)).toEqual([{ type: 'waiting', why: 'rate', seconds: 20, attempt: 2, tries: 5 }]);
+    const g = fakeFetch([limited({ 'retry-after': '240' })]);
+    const e = await turn(provider({ fetch: g.fn, retry: quick(waits) })).catch((x) => x);
+    expect([e.gaveUp, g.sent.length]).toEqual([{ why: 'rate', tries: 1, seconds: 240 }, 1]);
+    expect([retryAfterMs('1.5'), retryAfterMs(null), retryAfterMs('soon'), retryAfterMs('Tue, 29 Dec 2026 10:00:30 GMT', Date.parse('2026-12-29T10:00:00Z'))]).toEqual([1500, undefined, undefined, 30_000]);
+  });
+  test('it gives up after five tries and says so', async () => {
+    const f = fakeFetch([overloaded, overloaded, overloaded, overloaded, overloaded, answer([{ text: 'too late' }])]);
+    const e = await turn(provider({ fetch: f.fn })).catch((x) => x);
+    expect([e.code, e.message, e.gaveUp]).toEqual(['provider_failed', 'the Anthropic API answered 529: Overloaded (asked 5 times)', { why: 'busy', tries: 5 }]);
+    expect(f.sent.length).toBe(5);
+  });
+  test('a spending limit and x-should-retry: false are not asked again; x-should-retry: true is', async () => {
+    const spend = fakeFetch([limited({}, { error_code: 'enforced_spend_limit_reached' })]);
+    expect((await turn(provider({ fetch: spend.fn })).catch((x) => x)).gaveUp).toEqual({ why: 'spend', tries: 1 });
+    const no = fakeFetch([{ status: 500, body: '{}', headers: { 'x-should-retry': 'false' } }]);
+    expect((await turn(provider({ fetch: no.fn })).catch((x) => x)).gaveUp).toEqual({ why: 'server', tries: 1 });
+    expect([spend.sent.length, no.sent.length]).toEqual([1, 1]);
+    const yes = fakeFetch([{ status: 400, body: '{}', headers: { 'x-should-retry': 'true' } }, answer([{ text: 'Hi.' }])]);
+    expect(textOf((await turn(provider({ fetch: yes.fn }))).events)).toBe('Hi.');
+  });
+  test('a stream that breaks before any of the answer is asked again, what it had read counted; after the first words never', async () => {
+    const begun = answer([{ text: 'x' }]).slice(0, 1);
+    const f = fakeFetch([[...begun, { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }], { events: begun, cut: true }, answer([{ text: 'Hi.' }])]);
+    const { events, result } = await turn(provider({ fetch: f.fn }));
+    expect([textOf(events), waitsOf(events).length]).toEqual(['Hi.', 2]);
+    expect(result.usage!.inputTokens).toBe(3000);
+    const g = fakeFetch([{ events: answer([{ text: 'Half an answer' }]).slice(0, 3), cut: true }, answer([{ text: 'Again' }])]);
+    await turn(provider({ fetch: g.fn })).catch((x) => x);
+    expect(g.sent.length).toBe(1);
+  });
+  test('a retry in the middle of a turn runs no tool twice', async () => {
+    const calls: { name: string; input: object }[] = [];
+    const f = fakeFetch([answer([{ text: 'Looking. ' }, { tool: 'inspect', input: {} }], 'tool_use'), overloaded, limited(), answer([{ text: 'Two.' }])]);
+    const { events } = await turn(provider({ fetch: f.fn, tools: fakeTools(calls) }));
+    expect([calls.length, textOf(events)]).toEqual([1, 'Looking. Two.']);
+    expect(f.sent[3]!.body).toEqual(f.sent[1]!.body);
+  });
+  test('Stop ends a wait at once, with the real clock', async () => {
+    const f = fakeFetch([limited({ 'retry-after': '50' }), answer([{ text: 'Hi.' }])]);
+    const stop = new AbortController(), closed = { n: 0 }, f0 = await folder();
+    const p = provider({ fetch: f.fn, retry: {}, tools: fakeTools([], closed) });
+    const e = await p.turn({ folder: f0, house: '', revision: 'r1', prompt: 'x', message: 'x', signal: stop.signal }, (ev) => { if (ev.type === 'waiting') stop.abort(new Error('stopped')); }).catch((x) => x);
+    expect([e.message, f.sent.length, closed.n]).toEqual(['stopped', 1, 1]);
+  });
+  test('the same message sent again after giving up is in the conversation once', async () => {
+    const f = fakeFetch([overloaded, answer([{ text: 'Hi.' }])]);
+    const p = provider({ fetch: f.fn, retry: { ...quick(), tries: 1 } }), f0 = await folder();
+    await turn(p, { folder: f0 }).catch(() => {});
+    await turn(p, { folder: f0, resume: 'any' });
+    expect(f.sent[1]!.body.messages).toEqual(f.sent[0]!.body.messages);
+  });
+});
+
+describe('the model', () => {
+  test('the choices, with prices from the table; another model set on the server is added and is the default', async () => {
+    const list = (await provider({ model: DEFAULT_MODEL }).info()).models!;
+    expect(list.map((m) => m.id)).toEqual(['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-fable-5-2']);
+    expect(list.filter((m) => m.default).map((m) => m.id)).toEqual([DEFAULT_MODEL]);
+    for (const m of list) expect(m.price).toMatchObject({ input: PRICES[m.id]!.input, output: PRICES[m.id]!.output });
+    expect(list.find((m) => m.id === 'claude-haiku-5-5')!.price!.from).toBe(true);
+    const own = chatModels('claude-some-future-model');
+    expect(own[0]).toEqual({ id: 'claude-some-future-model', label: 'claude-some-future-model', default: true } as ChatModel);
+    expect(own.length).toBe(5);
+  });
+  test('changing it goes on with the same conversation; a fallback block keeps its beta header', async () => {
+    const withFallback = answer([{ text: 'Hi.' }]);
+    withFallback.splice(1, 0, { type: 'content_block_start', index: 9, content_block: { type: 'fallback', from: { model: 'claude-opus-5-6' }, to: { model: 'claude-opus-4-8' } } });
+    const f = fakeFetch([withFallback, answer([{ text: 'Yes.' }], 'end_turn', undefined, 'claude-haiku-5-5')]);
+    const p = provider({ fetch: f.fn });
+    const first = await turn(p);
+    const { result } = await turn(p, { folder: first.folder, resume: first.result.session, prompt: 'Sure?', model: 'claude-haiku-5-5' });
+    const [a, b] = f.sent;
+    expect([a!.body.model, b!.body.model, b!.body.messages.length]).toEqual(['claude-opus-5-6', 'claude-haiku-5-5', 3]);
+    expect([b!.body.fallbacks, b!.headers['anthropic-beta']]).toEqual([undefined, 'server-side-fallback-2026-07-01']);
+    expect(result.usage!.costUsd).toBe(0.000125);
+  });
+});
+
+describe('the limit per answer', () => {
+  const look = (id: string, model = DEFAULT_MODEL) => answer([{ text: `Step ${id}. ` }, { tool: 'inspect', input: {}, id }], 'tool_use', { input_tokens: 10_000, output_tokens: 1_000 }, model);
+  test('in money: the turn ends between two steps, its tools run and their results kept, and the next message goes on', async () => {
+    const calls: { name: string; input: object }[] = [];
+    // each step: 10,000 in at $4 and 1,000 out at $20 a million = $0.06
+    const f = fakeFetch([look('a'), look('b'), answer([{ text: 'Done.' }])]);
+    const p = provider({ fetch: f.fn, tools: fakeTools(calls) });
+    const { events, result, folder: f0 } = await turn(p, { limit: { usd: 0.13 } });
+    expect(result).toMatchObject({ limited: true, usage: { inputTokens: 20_000, outputTokens: 2_000, costUsd: 0.12 } });
+    expect([f.sent.length, calls.length, textOf(events)]).toEqual([2, 2, 'Step a. Step b. ']);
+    // what the second request may write is what the money left buys, not the usual 16,000
+    expect(f.sent[0]!.body.max_tokens).toBeLessThan(6_500);
+    expect(f.sent[1]!.body.max_tokens).toBeLessThan(3_500);
+    const next = await turn(p, { folder: f0, resume: result.session, prompt: 'go on' });
+    expect([next.result.limited, f.sent[2]!.body.max_tokens]).toEqual([undefined, 16_000]);
+    expect(f.sent[2]!.body.messages.at(-1).content.map((b: any) => b.type)).toEqual(['tool_result', 'text']);
+  });
+  test('in tokens, also for a model without a price', async () => {
+    const f = fakeFetch([look('a', 'claude-some-future-model'), look('b')]);
+    const { result } = await turn(provider({ fetch: f.fn, model: 'claude-some-future-model' }), { limit: { tokens: 20_000 } });
+    expect([result.limited, f.sent.length, result.usage!.costUsd]).toEqual([true, 1, undefined]);
+  });
+  test('an answer cut off by the limit says limited; one that finishes does not; a cut-off tool call is not sent back', async () => {
+    const f = fakeFetch([answer([{ text: 'Half' }, { tool: 'inspect', input: {} }], 'max_tokens'), answer([{ text: 'Rest.' }])]);
+    const p = provider({ fetch: f.fn });
+    const { events, result, folder: f0 } = await turn(p, { limit: { usd: 0.05 } });
+    expect([result.limited, textOf(events)]).toEqual([true, 'Half']);
+    const next = await turn(p, { folder: f0, resume: result.session, prompt: 'go on', limit: { usd: 5 } });
+    expect(f.sent[1]!.body.messages[1]).toEqual({ role: 'assistant', content: [{ type: 'text', text: 'Half' }] });
+    expect(next.result.limited).toBeUndefined();
+    const g = fakeFetch([answer([{ text: 'Half' }], 'max_tokens')]);
+    expect(textOf((await turn(provider({ fetch: g.fn }))).events)).toContain('cut off at its length limit');
   });
 });
 
@@ -312,6 +464,27 @@ describe('through the chat server', () => {
     await (await s.start(chat())).run((e) => events.push(e), new AbortController().signal);
     expect(events[0]).toMatchObject({ type: 'start', sent: { message: 5, draft: DRAFT.length } });
     expect(events.at(-1)).toEqual({ type: 'done', usage: { inputTokens: 1000, outputTokens: 50, costUsd: 0.005 } });
+  });
+
+  test('the model, the limit and the waiting go through; what the provider does not offer is refused', async () => {
+    const f = fakeFetch([overloaded, answer([{ text: 'Half' }], 'max_tokens'), overloaded]);
+    const s = new AgentSessions({ providers: [provider({ fetch: f.fn, retry: { ...quick(), tries: 2 } })], root: base });
+    made.push(s);
+    const run = async (o: Partial<ChatRequest>) => { const ev: AgentEvent[] = []; await (await s.start(chat({ conversation: 'api-conv-0003', ...o }))).run((e) => ev.push(e), new AbortController().signal); return ev; };
+    const ok = await run({ model: 'claude-sonnet-5-6', limit: { usd: 0.05 } });
+    expect(ok.map((e) => e.type)).toEqual(['start', 'waiting', 'text', 'done']);
+    expect(ok.at(-1)).toMatchObject({ limited: { usd: 0.05 } });
+    expect(f.sent[1]!.body.model).toBe('claude-sonnet-5-6');
+    expect(await run({ model: 'gpt-1' })).toEqual([{ type: 'error', code: 'invalid_input', message: "Anthropic API does not offer the model 'gpt-1'" }]);
+    f.sent.length = 0;
+    const last = (await run({ message: 'again' })).at(-1);
+    expect(last).toMatchObject({ type: 'error', code: 'provider_failed', gaveUp: { why: 'connection', tries: 2 } });
+    const own = new AgentSessions({ providers: [provider({ fetch: f.fn, model: 'claude-some-future-model' })], root: base });
+    made.push(own);
+    const ev: AgentEvent[] = [];
+    await (await own.start(chat({ conversation: 'api-conv-0004', limit: { usd: 1 } }))).run((e) => ev.push(e), new AbortController().signal);
+    expect(ev[0]).toMatchObject({ type: 'error', code: 'invalid_input' });
+    for (const limit of [{ usd: 0 }, { usd: '1' }, { usd: 1, tokens: 5000 }, { tokens: 10 }, {}, 5]) expect(() => parseChatRequest({ ...chat(), limit }, ['anthropic-api'])).toThrow(/limit/);
   });
 
   test('DELETE stops a running turn', async () => {

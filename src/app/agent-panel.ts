@@ -3,7 +3,8 @@
 // Nothing here edits or saves the house: proposals are reviewed by proposal-review.ts. Model and server text is
 // only ever set as textContent.
 import { fetchFeatures } from './hosted.ts';
-import { LIMITS, type AgentErrorCode, type AgentEvent, type AgentInfo, type ChatContext, type ChatRequest, type ContextRef, type ProposalDecision, type ProviderInfo } from '../agent/protocol.ts';
+import { LIMITS, type AgentErrorCode, type AgentEvent, type AgentInfo, type ChatContext, type ChatRequest, type ContextRef, type ProposalDecision, type GaveUp, type ProviderInfo, type ServiceTrouble } from '../agent/protocol.ts';
+import { chatChoices, dollars, limitText } from './chat-choices.ts';
 import { chatMarks } from './chat-marks.ts';
 import { kb, photoTray } from './chat-photos.ts';
 import type { Editor, Selection } from './editor.ts';
@@ -34,6 +35,21 @@ const ERRORS: Record<AgentErrorCode, string> = {
   timeout: msg('The agent took too long'),
   provider_failed: msg('The agent failed'),
 };
+
+/** The service behind the agent did not take the request (#274). */
+const TROUBLE: Record<ServiceTrouble, string> = {
+  busy: msg('The service is busy'),
+  rate: msg('The service asks for a pause: too much was sent in a short time'),
+  spend: msg('The account has reached its spending limit'),
+  server: msg('The service has a problem'),
+  connection: msg('No contact with the service'),
+};
+function gaveUpText(g: GaveUp): string {
+  if (g.why === 'spend') return t('Asking again does not help until the limit is raised or starts over.');
+  const minutes = Math.ceil((g.seconds ?? 0) / 60);
+  return [...(g.tries > 1 ? [t('It was asked {n} times without an answer.', { n: g.tries })] : []),
+    minutes ? tn(minutes, 'Try again in about {n} minute.', 'Try again in about {n} minutes.') : t('Try again in a while.')].join(' ');
+}
 
 /** Shows the toolbar button and the dock, if this server offers an agent. */
 export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanelOptions = {}): Promise<void> {
@@ -79,8 +95,9 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
   const send = el('button', { type: 'submit', class: 'chat-send primary' }, t('Send'));
   const stop = el('button', { type: 'button', class: 'chat-stop' }, t('Stop'));
   const photos = photoTray(() => { placeholder(); renderContext(); }, (text) => notice(text));
+  const choices = chatChoices();
   const placeholder = () => { input.placeholder = photos.count() ? t('What should it draft from these photos? Empty: furniture, doors, windows and finishes') : t('Ask about this house…'); };
-  const form = el('form', { class: 'chat-form' }, photos.element, chips, sends, input, el('div', { class: 'chat-actions' }, photos.button, el('span', { class: 'chat-gap' }), send, stop));
+  const form = el('form', { class: 'chat-form' }, photos.element, chips, sends, choices.element, input, el('div', { class: 'chat-actions' }, photos.button, el('span', { class: 'chat-gap' }), send, stop));
   dock.replaceChildren(head, connect, log, activity, form);
 
   // --- connect -------------------------------------------------------------------------------------
@@ -90,7 +107,8 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     const facts = el('div', { class: 'chat-facts' });
     const show = () => facts.replaceChildren(...(chosen ? [
       el('dl', {}, el('dt', {}, t('Provider')), el('dd', {}, chosen.label + (chosen.version ? ' ' + chosen.version : '')),
-        el('dt', {}, t('Messages go to')), el('dd', {}, chosen.destination)),
+        el('dt', {}, t('Messages go to')), el('dd', {}, chosen.destination),
+        ...(chosen.models?.length ? [el('dt', {}, t('Models')), el('dd', {}, chosen.models.map((m) => m.label).join(', '))] : [])),
       ...(chosen.note ? [el('p', { class: 'muted' }, chosen.note)] : []),
     ] : []));
     const list = el('fieldset', {}, el('legend', {}, t('Provider')), ...providers.map((p) => {
@@ -208,6 +226,7 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     stop.hidden = !turn;
     send.disabled = !ed.doc;
     photos.offer(talking && !!connected!.photos);
+    choices.offer(connected);
     if (talking) {
       photos.rooms((ed.raw?.floors?.[vp.floor]?.rooms ?? []).filter((r: any) => r?.key !== undefined).map((r: any) => ({ key: String(r.key), name: String(r.name ?? r.key) })));
       measureDraft(); renderContext();
@@ -252,9 +271,11 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     if (!message || turn || !connected || !ed.doc) return;
     if (ed.designs) return ed.toast(t('Go back to the present to ask about the house.'), { label: t('Back to present'), run: () => ed.leaveDesigns() });
     if (opts.commit && !opts.commit()) return;
+    const chosen = choices.take();
+    if (!chosen) return;
     const text = ed.doc.toString();
     if (text.length > LIMITS.draft) return void add(el('p', { class: 'chat-error', role: 'alert' }, t('The draft is too large to send ({n} of at most {max} characters).', { n: count(text.length), max: count(LIMITS.draft) })));
-    const request: ChatRequest = { provider: connected.id, conversation, message, draft: { text }, context: context() };
+    const request: ChatRequest = { provider: connected.id, conversation, message, draft: { text }, context: context(), ...chosen };
     if (ed.source?.example) request.house = ed.source.example;
     const decisions = news();
     if (decisions.length) request.decisions = decisions;
@@ -273,9 +294,9 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     activity.textContent = t('Waiting for the agent…');
     refresh();
     let started = false, ended = false, words: HTMLElement | null = null, said = '', tools = 0;
-    const fail = (title: string, detail: string) => {
+    const fail = (title: string, detail: string, said = '') => {
       ended = true;
-      add(el('p', { class: 'chat-error', role: 'alert' }, `${title}. ${detail}`), reply);
+      add(el('p', { class: 'chat-error', role: 'alert' }, `${title}. ${detail}`, ...(said ? [el('small', {}, said)] : [])), reply);
       if (!started && !input.value && !standard) input.value = message;      // nothing was answered: the message is not lost
       if (!started && pics) photos.restore();                    // nor the photos
     };
@@ -289,6 +310,13 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
           : t('Sent {message} characters of message, {draft} of draft, {context} of context.', sizes)), asked);
         return;
       }
+      if (event.type === 'waiting') {
+        const text = t('{trouble}. Trying again in {s} s (try {n} of {max}).', { trouble: t(TROUBLE[event.why] ?? TROUBLE.server), s: event.seconds, n: event.attempt, max: event.tries });
+        activity.textContent = text;
+        setTimeout(() => { if (mine() && activity.textContent === text) activity.textContent = t('Waiting for the agent…'); }, event.seconds * 1000);
+        return;
+      }
+      if (event.type === 'error' && event.gaveUp) return fail(t(TROUBLE[event.gaveUp.why] ?? TROUBLE.server), gaveUpText(event.gaveUp), String(event.message));
       if (event.type === 'error') return fail(t(ERRORS[event.code] ?? ERRORS.provider_failed), String(event.message));
       started = true;
       if (event.type === 'text') {
@@ -316,9 +344,10 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
         const parts = [
           ...(tools ? [tn(tools, '{n} tool call', '{n} tool calls')] : []),
           ...(u ? [t('{in} tokens in, {out} out', { in: count(u.inputTokens), out: count(u.outputTokens) })] : []),
-          ...(u?.costUsd ? [`$${u.costUsd.toLocaleString(lang, { minimumFractionDigits: u.costUsd < 0.01 ? 4 : 2, maximumFractionDigits: u.costUsd < 0.01 ? 4 : 2, useGrouping: false })}`] : []),
+          ...(u?.costUsd ? [dollars(u.costUsd)] : []),
           ...(u && u.costUsd === undefined ? [t('cost not known')] : []),   // Codex reports no cost
         ];
+        if (event.limited) add(el('p', { class: 'chat-note chat-limited' }, t('Stopped at your limit of {limit} per answer, before it was finished. Write “go on” to let it continue, or raise the limit first.', { limit: limitText(event.limited) })), reply);
         if (parts.length) add(el('p', { class: 'chat-sent' }, parts.join(' · ')), reply);
       }
     };

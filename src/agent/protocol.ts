@@ -3,6 +3,20 @@
 import type { Proposal } from '../app/proposals.ts';
 
 export type ProviderId = 'claude' | 'codex' | 'anthropic-api' | 'fake';
+/** A model the person can choose for the chat (#274). `use` says what it is good for; the dock has the words. */
+export interface ChatModel {
+  id: string; label: string;
+  use?: 'hardest' | 'most' | 'quick' | 'simple';
+  /** US dollars per million tokens, where the price table has the model; `from`: long messages cost more */
+  price?: { input: number; output: number; from?: boolean };
+  /** used when the request names none */
+  default?: boolean;
+}
+/** Where one answer ends, in US dollars or in tokens (in and out together). */
+export type TurnLimit = { usd: number } | { tokens: number };
+/** Why a request to the model's service did not get through. `spend`: the account's own spending limit. */
+export type ServiceTrouble = 'busy' | 'rate' | 'spend' | 'server' | 'connection';
+
 export interface ProviderInfo {
   id: ProviderId; label: string; available: boolean;
   /** where a message goes, in words the person can read before sending */
@@ -14,6 +28,10 @@ export interface ProviderInfo {
   photos?: boolean;
   /** it can do one-shot tasks (#418, task-protocol.ts) */
   tasks?: boolean;
+  /** the models to choose from; a provider without them uses the one it is set up with */
+  models?: ChatModel[];
+  /** it can end an answer at a limit the person sets */
+  limits?: boolean;
   /** where a task goes, in words for the person (a task sends no draft and no house) */
   taskDestination?: string;
 }
@@ -41,6 +59,10 @@ export interface ChatRequest {
   decisions?: ProposalDecision[];
   /** room photos for the agent to plan from (#403): re-encoded by the page, so no camera or location data */
   photos?: PhotoSet;
+  /** one of the provider's `models` */
+  model?: string;
+  /** only for a provider with `limits`; money only for a model with a price */
+  limit?: TurnLimit;
 }
 /** One re-encoded photo: JPEG bytes as base64, nothing else (no file name, no camera data). */
 export interface Photo { type: 'image/jpeg'; data: string }
@@ -54,10 +76,17 @@ export type AgentEvent =
   | { type: 'text'; delta: string }
   | { type: 'tool'; name: string; summary: string }                      // a tool call, for "looking at the kitchen…"
   | { type: 'proposal'; proposal: Proposal }                             // staged in this turn, bound to `revision`
-  | { type: 'done'; usage?: { inputTokens: number; outputTokens: number; costUsd?: number } }
-  | { type: 'error'; code: AgentErrorCode; message: string };
+  /** the service did not answer; it is asked again in `seconds`, as try number `attempt` of `tries` */
+  | { type: 'waiting'; why: ServiceTrouble; seconds: number; attempt: number; tries: number }
+  /** `limited`: the answer ended at the person's limit, not because it was finished */
+  | { type: 'done'; usage?: { inputTokens: number; outputTokens: number; costUsd?: number }; limited?: TurnLimit }
+  /** `gaveUp`: the service was the trouble; `seconds`: when it says it can be asked again */
+  | { type: 'error'; code: AgentErrorCode; message: string; gaveUp?: GaveUp };
+export interface GaveUp { why: ServiceTrouble; tries: number; seconds?: number }
 
 export type AgentErrorCode = 'invalid_input' | 'unavailable' | 'busy' | 'timeout' | 'provider_failed';
 export const LIMITS = { message: 8_000, draft: 2_000_000, selection: 50, decisions: 50, turnMs: 300_000, running: 2,
+  /** what a limit per answer may be */
+  minUsd: 0.01, maxUsd: 1_000, minTokens: 1_000, maxTokens: 100_000_000,
   /** photos per message, bytes of one (decoded JPEG) and of all, the longest side the page re-encodes to */
   photos: 6, photoBytes: 700_000, photosBytes: 3_000_000, photoSide: 1600 } as const;

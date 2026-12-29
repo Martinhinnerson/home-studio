@@ -11,11 +11,16 @@
 //
 // Usage per turn: tokens in (with cache reads and writes) and out, summed over the turn's requests, and the cost from the
 // price table below (PRICES); a model not in it has no cost ("not known").
+//
+// A request the service could not take (rate limit, overload, a passing server error, no connection) is sent again a few
+// times (service-retry.ts), but only while nothing of its answer has arrived: no text is shown twice and, as tools run
+// only after a whole answer, no tool runs twice. A limit per answer is checked before each request (Allowance).
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { SYSTEM_PROMPT } from './claude.ts';
 import { AgentFailure, PHOTO_RULES_ENV, toolSummary, type Provider, type ProviderEvent, type TaskTurnRequest, type TaskTurnResult, type TurnRequest, type TurnResult } from './provider.ts';
-import type { ProviderInfo } from './protocol.ts';
+import type { ChatModel, ProviderInfo, TurnLimit } from './protocol.ts';
+import { asked, Passing, passingResponse, troubleOf, type RetryOptions, type Waiting } from './service-retry.ts';
 
 const MAIN = resolve(import.meta.dir, '../cli/main.ts');
 export const API_VERSION = '2026-10-21';
@@ -41,13 +46,34 @@ export const PRICES: Record<string, Price & { long?: Price & { over: number } }>
   'claude-opus-5-6': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   'claude-opus-5': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
+  'claude-mythos-5': { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
   'claude-opus-4-8': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
+  'claude-opus-4-7': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
+  'claude-opus-4-6': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
   'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   'claude-sonnet-5': { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
+  'claude-sonnet-4-6': { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
   'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125,
     long: { over: 100_000, input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625 } },
 };
+
+/** The models offered in the dock: the latest of each kind, as
+ *  https://platform.claude.com/docs/en/models/overview lists them (2026-12). */
+const OFFERED: Pick<ChatModel, 'id' | 'label' | 'use'>[] = [
+  { id: 'claude-opus-5-6', label: 'Claude Opus 5.6', use: 'most' },
+  { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', use: 'quick' },
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', use: 'simple' },
+  { id: 'claude-fable-5-2', label: 'Claude Fable 5.2', use: 'hardest' },
+];
+/** What the dock offers: those, and the model the server is set to when it is another one, which is the default. */
+export function chatModels(preset: string): ChatModel[] {
+  const list = OFFERED.some((m) => m.id === preset) ? OFFERED : [{ id: preset, label: preset }, ...OFFERED];
+  return list.map((m) => {
+    const p = PRICES[m.id];
+    return { ...m, ...(p ? { price: { input: p.input, output: p.output, ...(p.long ? { from: true } : {}) } } : {}), ...(m.id === preset ? { default: true } : {}) };
+  });
+}
 
 /** The Messages API's usage object, as far as we read it. */
 export interface ApiUsage { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number; iterations?: (ApiUsage & { model?: string })[] }
@@ -74,6 +100,40 @@ export function addUsage(a: Usage | undefined, b: Usage): Usage {
   if (!a) return b;
   const costUsd = a.costUsd !== undefined && b.costUsd !== undefined ? Math.round((a.costUsd + b.costUsd) * 1e6) / 1e6 : undefined;
   return { inputTokens: a.inputTokens + b.inputTokens, outputTokens: a.outputTokens + b.outputTokens, ...(costUsd !== undefined ? { costUsd } : {}) };
+}
+
+/** Fewer tokens than this are no use to the model: it thinks before it writes. */
+const LEAST_ANSWER = 1_000;
+/** What the person's limit leaves for the next request. An estimate: a prompt's size is known only once it is answered,
+ *  so an answer can end somewhat above the limit, never by more than one step. */
+export class Allowance {
+  private spentUsd = 0;
+  private spentTokens = 0;
+  private prompt = 0;   // tokens the service has already read: the last prompt and its answer
+  constructor(private limit: TurnLimit | undefined, private model: string) {}
+
+  add(u: Usage): void {
+    this.spentTokens += u.inputTokens + u.outputTokens;
+    // a fallback model without a listed price counts at the chosen model's
+    this.spentUsd += u.costUsd ?? usageOf(this.model, { input_tokens: u.inputTokens, output_tokens: u.outputTokens }).costUsd ?? 0;
+    this.prompt = u.inputTokens + u.outputTokens;
+  }
+  /** max_tokens for the next request, whose new part is `chars` long; 0 = the limit is reached. The first request of a
+   *  turn always goes. */
+  next(chars: number, most: number): number {
+    if (!this.limit) return most;
+    const fresh = Math.ceil(chars / 2.5);   // the current tokenizer: about 2.5 characters a token
+    let left: number;
+    if ('tokens' in this.limit) left = this.limit.tokens - this.spentTokens - this.prompt - fresh;
+    else {
+      const listed = PRICES[this.model];
+      if (!listed) return most;
+      const price = listed.long && this.prompt + fresh > listed.long.over ? listed.long : listed;
+      left = ((this.limit.usd - this.spentUsd) * 1e6 - this.prompt * price.cacheRead - fresh * price.cacheWrite) / price.output;
+    }
+    if (left < LEAST_ANSWER) return this.prompt ? 0 : Math.min(LEAST_ANSWER, most);
+    return Math.min(most, Math.floor(left));
+  }
 }
 
 /** Server-sent events, one {event, data} per event. */
@@ -194,6 +254,8 @@ export interface AnthropicApiOptions {
   maxRounds?: number;
   /** server-side refusal fallbacks (default on for the models that take them) */
   fallbacks?: boolean;
+  /** how a request that did not get through is sent again (tests: no real waiting) */
+  retry?: RetryOptions;
   /** replaces fetch (tests) */
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
   /** replaces the MCP server (tests) */
@@ -211,6 +273,11 @@ export function echoed(content: Block[]): Block[] {
   return at < 0 ? content : content.filter((b, i) => i >= at || b.type === 'text');
 }
 
+/** A stream that ended before any of the answer, with what it had read. */
+class Broken extends Passing {
+  constructor(why: Waiting['why'], failure: AgentFailure, readonly usage: Usage) { super(why, failure); }
+}
+
 export function createAnthropicApiProvider(opt: AnthropicApiOptions = {}): Provider {
   const key = () => opt.apiKey ?? process.env.HOME_STUDIO_ANTHROPIC_API_KEY ?? process.env.ANTHROPIC_API_KEY ?? '';
   const model = () => opt.model ?? process.env.HOME_STUDIO_ANTHROPIC_MODEL ?? DEFAULT_MODEL;
@@ -221,30 +288,45 @@ export function createAnthropicApiProvider(opt: AnthropicApiOptions = {}): Provi
   /** an error text with the key taken out, whatever sent it */
   const clean = (s: string) => { const k = key(); return (k ? s.split(k).join('[key]') : s).slice(0, 300); };
 
+  /** One answer, asking again while the service cannot take the request (service-retry.ts). */
+  async function ask(body: object, signal: AbortSignal, onText?: (s: string) => void, onWait?: (w: Waiting) => void): Promise<Answer> {
+    let lost: Usage | undefined;   // what tries that broke off had read: perhaps billed, so counted
+    const a = await asked(() => once(body, signal, onText).catch((e) => { if (e instanceof Broken) lost = addUsage(lost, e.usage); throw e; }), signal, onWait, opt.retry);
+    return lost ? { ...a, usage: addUsage(lost, a.usage) } : a;
+  }
   /** One streamed request: text deltas to `onText`, the finished answer back. */
-  async function ask(body: object, signal: AbortSignal, onText?: (s: string) => void, onTool?: (b: Block) => void): Promise<Answer> {
+  async function once(body: object, signal: AbortSignal, onText?: (s: string) => void): Promise<Answer> {
     const m = (body as { model: string }).model;
     const fallbacks = (opt.fallbacks ?? true) && FALLBACK_MODELS.has(m);
+    // a `fallback` block from an earlier answer is accepted only with the beta, also by a model without fallbacks
+    const beta = fallbacks || (body as { messages: Message[] }).messages.some((x) => x.content.some((b) => b.type === 'fallback'));
     let res: Response;
     try {
       res = await doFetch(`${base()}/v1/messages`, {
         method: 'POST', signal,
-        headers: { 'content-type': 'application/json', 'x-api-key': key(), 'anthropic-version': API_VERSION, ...(fallbacks ? { 'anthropic-beta': FALLBACK_BETA } : {}) },
+        headers: { 'content-type': 'application/json', 'x-api-key': key(), 'anthropic-version': API_VERSION, ...(beta ? { 'anthropic-beta': FALLBACK_BETA } : {}) },
         body: JSON.stringify({ ...body, stream: true, ...(fallbacks ? { fallbacks: 'default' } : {}) }),
       });
     } catch (e) {
       if (signal.aborted) throw signal.reason;
-      throw new AgentFailure('provider_failed', clean(`could not reach ${host()}: ${(e as Error)?.message ?? e}`));
+      throw new Passing('connection', new AgentFailure('provider_failed', clean(`could not reach ${host()}: ${(e as Error)?.message ?? e}`)));
     }
     if (!res.ok || !res.body) {
       const text = await res.text().catch(() => '');
-      let why = '';
-      try { const j = JSON.parse(text); why = String(j?.error?.message ?? j?.error?.type ?? ''); } catch { /* not JSON */ }
+      if (signal.aborted) throw signal.reason;
+      let why = '', error: { details?: { error_code?: unknown } } | undefined;
+      try { error = JSON.parse(text)?.error; why = String((error as any)?.message ?? (error as any)?.type ?? ''); } catch { /* not JSON */ }
       const said = clean(`the Anthropic API answered ${res.status}${why ? `: ${why}` : ''}`);
-      throw new AgentFailure(res.status === 401 || res.status === 403 ? 'unavailable' : 'provider_failed', said);
+      throw passingResponse(res.status, res.headers, error?.details?.error_code, said)
+        ?? new AgentFailure(res.status === 401 || res.status === 403 ? 'unavailable' : 'provider_failed', said);
     }
     const blocks: Block[] = [], partial = new Map<number, string>();
     let stop: string | null = null, usage: ApiUsage = {}, served = m, finished = false;
+    // while no block of the answer has begun, the same request can be sent again
+    const broke = (why: Waiting['why'], message: string) => {
+      const failure = new AgentFailure('provider_failed', message);
+      return blocks.length ? failure : new Broken(why, failure, usageOf(served, usage));
+    };
     try {
       for await (const { data } of sse(res.body)) {
         let e: any; try { e = JSON.parse(data); } catch { continue; }
@@ -272,7 +354,6 @@ export function createAnthropicApiProvider(opt: AnthropicApiOptions = {}): Provi
             if (b?.type === 'tool_use') {
               const raw = partial.get(e.index) ?? '';
               try { b.input = raw.trim() ? JSON.parse(raw) : {}; } catch { b.input = {}; b._badInput = true; }
-              onTool?.(b);
             }
             break;
           }
@@ -281,23 +362,27 @@ export function createAnthropicApiProvider(opt: AnthropicApiOptions = {}): Provi
             usage = { ...usage, ...(e.usage ?? {}) };
             break;
           case 'message_stop': finished = true; break;
-          case 'error': throw new AgentFailure('provider_failed', clean(`the Anthropic API: ${String(e.error?.message ?? e.error?.type ?? 'error')}`));
+          case 'error': {
+            const why = troubleOf(e.error?.type), said = clean(`the Anthropic API: ${String(e.error?.message ?? e.error?.type ?? 'error')}`);
+            throw why ? broke(why, said) : new AgentFailure('provider_failed', said);
+          }
         }
       }
     } catch (e) {
       if (signal.aborted) throw signal.reason;
-      if (e instanceof AgentFailure) throw e;
-      throw new AgentFailure('provider_failed', 'the connection to the Anthropic API broke before the answer was complete');
+      if (e instanceof AgentFailure || e instanceof Passing) throw e;
+      throw broke('connection', 'the connection to the Anthropic API broke before the answer was complete');
     }
     if (signal.aborted) throw signal.reason;
-    if (!finished) throw new AgentFailure('provider_failed', 'the connection to the Anthropic API ended before the answer was complete');
+    if (!finished) throw broke('connection', 'the connection to the Anthropic API ended before the answer was complete');
     return { content: blocks.filter(Boolean), stop, usage: usageOf(served, usage), model: served };
   }
 
-  const request = (system: string, messages: Message[], tools?: ApiTool[]) => {
+  const most = opt.maxTokens ?? 16_000;
+  const request = (system: string, messages: Message[], tools?: ApiTool[], chosen = model(), maxTokens = most) => {
     const e = effort();
     return {
-      model: model(), max_tokens: opt.maxTokens ?? 16_000,
+      model: chosen, max_tokens: maxTokens,
       system: [{ type: 'text', text: system }],
       messages,
       ...(tools?.length ? { tools } : {}),
@@ -322,6 +407,8 @@ export function createAnthropicApiProvider(opt: AnthropicApiOptions = {}): Provi
   /** The person's message, added to the last user message if the conversation ends with one (a stopped turn). */
   function withUser(messages: Message[], content: Block[]): Message[] {
     const last = messages.at(-1);
+    // the same message sent again after a failure is already there
+    if (last?.role === 'user' && JSON.stringify(last.content.slice(-content.length)) === JSON.stringify(content)) return messages;
     if (last?.role === 'user') return [...messages.slice(0, -1), { role: 'user', content: [...last.content, ...content] }];
     return [...messages, { role: 'user', content }];
   }
@@ -330,10 +417,10 @@ export function createAnthropicApiProvider(opt: AnthropicApiOptions = {}): Provi
   return {
     id: 'anthropic-api',
     async info(): Promise<ProviderInfo> {
-      const where = `the Anthropic API (${host()}), model ${model()}, with the API key set on this server`;
+      const where = `the Anthropic API (${host()}), with the API key set on this server`;
       const about = { id: 'anthropic-api' as const, label: 'Anthropic API', destination: `${where}: your message, the context and what the agent reads of the draft go to Anthropic, billed to that key's account` };
       if (!key()) return { ...about, available: false, note: 'Set HOME_STUDIO_ANTHROPIC_API_KEY (or ANTHROPIC_API_KEY) where the server starts, then restart it.' };
-      return { ...about, available: true, photos: true, tasks: true, taskDestination: `${where}: it goes to Anthropic, billed to that key's account`,
+      return { ...about, available: true, photos: true, tasks: true, models: chatModels(model()), limits: true, taskDestination: `the Anthropic API (${host()}), model ${model()}, with the API key set on this server: it goes to Anthropic, billed to that key's account`,
         note: 'It can read the draft and propose changes for you to review; it cannot save, publish or reach Home Assistant. Each answer shows its tokens and cost.' };
     },
 
@@ -344,18 +431,28 @@ export function createAnthropicApiProvider(opt: AnthropicApiOptions = {}): Provi
         const allowed = new Set(tools.tools.map((t) => t.name));
         let messages = withUser(await load(req.folder, req.resume), [...imageBlocks(req.images), { type: 'text', text: req.prompt }]);
         emit({ type: 'session', session: await save(req.folder, messages) });
+        const chosen = req.model ?? model(), allowance = new Allowance(req.limit, chosen);
+        const length = (blocks: Block[]) => JSON.stringify(blocks.filter((b) => b.type !== 'image')).length;
+        let fresh = SYSTEM_PROMPT.length + JSON.stringify(tools.tools).length + messages.reduce((n, m) => n + length(m.content), 0);
         let usage: Usage | undefined;
         for (let round = 0; ; round++) {
           if (round >= (opt.maxRounds ?? 40)) throw new AgentFailure('provider_failed', `the agent used more than ${opt.maxRounds ?? 40} steps for one answer`);
-          const a = await ask(request(SYSTEM_PROMPT, messages, tools.tools), req.signal, (delta) => emit({ type: 'text', delta }));
+          const room = allowance.next(fresh, most);
+          // between two steps: the tools have run and their results are saved, so the next message goes on from here
+          if (!room) return { session: await save(req.folder, messages), usage, limited: true };
+          const a = await ask(request(SYSTEM_PROMPT, messages, tools.tools, chosen, room), req.signal, (delta) => emit({ type: 'text', delta }), (w) => emit({ type: 'waiting', ...w }));
           usage = addUsage(usage, a.usage);
+          allowance.add(a.usage);
           if (a.stop === 'refusal') throw refusal();
           const kept = echoed(a.content);
           const calls = a.stop === 'tool_use' ? kept.filter((b) => b.type === 'tool_use') : [];
           if (!calls.length) {
-            if (a.stop === 'max_tokens') emit({ type: 'text', delta: '\n\n(The answer was cut off at its length limit.)' });
-            messages = [...messages, { role: 'assistant', content: kept.map(({ _badInput, ...b }) => b as Block) }];
-            return { session: await save(req.folder, messages), usage };
+            const cut = a.stop === 'max_tokens', limited = cut && room < most;
+            if (cut && !limited) emit({ type: 'text', delta: '\n\n(The answer was cut off at its length limit.)' });
+            // a call that was cut off never ran and gets no result, and an empty text is refused: neither can be sent back
+            const said = kept.filter((b) => b.type !== 'tool_use' && !(b.type === 'text' && !b.text));
+            if (said.length) messages = [...messages, { role: 'assistant', content: said }];
+            return { session: await save(req.folder, messages), usage, ...(limited ? { limited } : {}) };
           }
           const results: Block[] = [];
           for (const c of calls) {
@@ -369,6 +466,7 @@ export function createAnthropicApiProvider(opt: AnthropicApiOptions = {}): Provi
             results.push({ type: 'tool_result', tool_use_id: c.id, content: out.content, ...(out.isError ? { is_error: true } : {}) });
           }
           messages = [...messages, { role: 'assistant', content: kept.map(({ _badInput, ...b }) => b as Block) }, { role: 'user', content: results }];
+          fresh = length(results);
           emit({ type: 'session', session: await save(req.folder, messages) });
         }
       } finally { await tools.close(); }

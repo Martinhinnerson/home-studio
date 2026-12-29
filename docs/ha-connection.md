@@ -523,6 +523,11 @@ house.yaml` lists what would be made.
 - **Disabled** sensors stay disabled and make no errors.
 - **No loops.** Studio computes these from the model, never from their own states, and Home Assistant never uses one
   derived sensor as an input of another (it lists it as `ignored_inputs`).
+- **Never offered as a link.** These sensors and the sun sensors are left out of the entity pickers, of suggestions
+  and matching (Walk round and link, Place devices, `commission`, completeness, drift). One is known by its registry
+  entry (platform `home_studio`, `unique_id` starting with `home_studio:`), also after a rename; without the registry,
+  by its provenance attributes (`src/core/own-entities.ts`). A house that already links to one keeps the link: "Links to
+  Home Assistant" on the House tab and `home-studio health --snapshot` say so.
 - **Sloping ceilings.** A room under a sloping ceiling gets the volume under the slope; its `ceiling_height` is the
   floor's height, with `mean_ceiling_height` and `min_ceiling_height` as attributes.
 - **Which exist.** The integration's bridge (`home_studio/bridge/derived_entities`, ha-home-studio's docs/bridge.md)
@@ -583,6 +588,7 @@ Home Assistant's sidebar, or use the editor on a computer near by.
 The House tab lists the house's links that Home Assistant no longer matches (#289), under "Links to Home Assistant":
 an entity that was renamed, removed, switched off, or unavailable for more than a day. A row says how that is known,
 goes to the thing, and repairs the link in the house file in one undo step: link to the new name, choose another, or
+unlink. A link to one of Home Studio's own sensors (see Model-derived sensors) is listed too, with choose another or
 unlink. One folded line names the devices that are not on the plan and opens "Place devices".
 
 - A rename is recognised by the entity's registry id, else by its integration's `unique_id`, never by its name. For that

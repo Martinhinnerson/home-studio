@@ -1,3 +1,4 @@
+import { isOwnEntity } from '../core/own-entities.ts';
 import { boundEntity } from '../core/installs.ts';
 
 // Home Assistant entity matching for the editor's entity picker: what fits a field, fuzzy search, ranking,
@@ -14,6 +15,8 @@ export interface HaEntity {
   device: string | null;
   state: string;
   unit?: string | null;
+  /** one of Home Studio's own sensors (own-entities.ts): never offered */
+  own?: boolean;
 }
 export interface HaArea { area_id: string; name: string }
 export interface HaSnapshot { entities: HaEntity[]; areas: HaArea[]; fetchedAt: string }
@@ -23,8 +26,9 @@ export type HaKind =
   | 'light' | 'contact' | 'temperature' | 'humidity' | 'motion' | 'moisture' | 'power' | 'media' | 'running'
   | 'climate' | 'water' | 'sensor' | 'battery' | 'lift' | 'cover' | 'binary' | 'presence' | 'lock' | 'mower' | 'area' | 'any';
 
-/** 0: fits the field; 1: could fit (shown after); null: does not fit. */
-export function fit(kind: HaKind, e: Pick<HaEntity, 'domain' | 'device_class'>): 0 | 1 | null {
+/** 0: fits the field; 1: could fit (shown after); null: does not fit. Home Studio's own sensors fit nothing. */
+export function fit(kind: HaKind, e: Pick<HaEntity, 'domain' | 'device_class' | 'own'>): 0 | 1 | null {
+  if (isOwnEntity(e)) return null;
   const d = e.domain, c = e.device_class ?? '';
   const bin = (classes: string[]) => d === 'binary_sensor' ? (classes.includes(c) ? 0 : 1) : null;
   const sens = (cls: string) => d === 'sensor' ? (c === cls ? 0 : 1) : null;

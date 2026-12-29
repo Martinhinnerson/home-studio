@@ -21,6 +21,8 @@ import { inventory } from '../io/asset-inventory.ts';
 import { troubleInput, troubleshoot } from '../core/troubleshoot.ts';
 import { drift, driftHealth } from '../core/drift.ts';
 import { completeness, completenessHealth } from '../core/completeness.ts';
+import { isOwnEntity } from '../core/own-entities.ts';
+import { pathLabel, usedEntities } from '../ha/match.ts';
 import { modelFromHouse } from '../core/home-graph-model.ts';
 import { graphQuery } from './graph-query.ts';
 import { libraryEntries, walk } from './assets.ts';
@@ -88,6 +90,13 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
     }
     if (parts.length) input.troubleshoot = { incidents: parts.flatMap(p => p.incidents), devices: parts.flatMap(p => p.devices) };
     try { input.drift = driftHealth(drift({ model: modelFromHouse(loaded.house, raw, revision), snapshot: JSON.parse(readFileSync(snapshots[0], 'utf8')) })); } catch { /* an unreadable snapshot is reported by the graph */ }
+    // a link to one of Home Studio's own sensors is a circle: kept, and said (#285)
+    try {
+      const own = new Set((JSON.parse(readFileSync(snapshots[0], 'utf8')).entities as { entity_id: string; own?: boolean; platform?: string; unique_id?: string }[]).filter(isOwnEntity).map((e) => e.entity_id));
+      for (const [entity, paths] of usedEntities(raw)) if (own.has(entity)) (input.drift ??= []).push({ code: 'ha-own-output', severity: 'warning', ids: [entity],
+        message: `${entity} (${paths.map((p) => pathLabel(raw, p)).join(', ')}) is a sensor Home Studio makes itself, so the house is linked to its own output`,
+        action: 'The link is kept. Bind a sensor of your own instead, or unlink it.' });
+    } catch { /* an unreadable snapshot is reported by the graph */ }
     try { input.completeness = completenessHealth(completeness(modelFromHouse(loaded.house, raw, revision), JSON.parse(readFileSync(snapshots[0], 'utf8')), raw)); } catch { /* an unreadable snapshot is reported by the graph */ }
   }
   return { ...healthReport(input), setAside: listed.aside };

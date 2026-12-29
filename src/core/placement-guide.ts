@@ -7,6 +7,7 @@
 // left out: disabled, hidden, config/diagnostic entities, helpers and integration services (automation, input_*,
 // template, sun, weather, backup, `entry_type: service` devices ...). A device counts as placed as soon as the house
 // binds any one of its entities.
+import { isOwnEntity } from './own-entities.ts';
 import type { HaSnapshotV1, SnapDevice, SnapEntity } from '../ha/snapshot.ts';
 import { usedEntities } from '../ha/match.ts';
 import { nameSimilarity, norm } from './commission.ts';
@@ -85,7 +86,7 @@ export function physicalEntity(e: SnapEntity): boolean {
   if (e.disabled || e.hidden || e.entity_category) return false;
   if (NOISE_DOMAINS.has(e.domain) || e.domain.startsWith('input_')) return false;
   if (e.platform && HELPER_PLATFORMS.has(e.platform)) return false;
-  if (e.unique_id?.startsWith('home_studio:')) return false;
+  if (isOwnEntity(e)) return false;
   return true;
 }
 

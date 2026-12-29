@@ -9,6 +9,8 @@
 //   confirmed a person confirmed a link by hand (kept outside the house file, passed in as `links`)
 //   inferred  guessed here (a room named like an area, a contact sensor in the room's area); always shown as such
 // Every edge names its source and its freshness; an edge that fits several targets lists them as `ambiguity`.
+import { isOwnEntity } from './own-entities.ts';
+
 
 export type ModelKind = 'building' | 'floor' | 'room' | 'opening' | 'item';
 
@@ -42,7 +44,7 @@ export interface HaGraphSnapshot {
   areas?: { area_id: string; name: string }[];
   devices?: { id: string; name?: string; name_by_user?: string | null; area_id?: string | null; manufacturer?: string | null; model?: string | null; integration?: string | null }[];
   entities?: { entity_id: string; name?: string; device_id?: string | null; area_id?: string | null; platform?: string | null; integration?: string | null;
-    device_class?: string | null; state?: string | null; disabled_by?: string | null; hidden_by?: string | null;
+    device_class?: string | null; state?: string | null; disabled_by?: string | null; hidden_by?: string | null; own?: boolean; unique_id?: string | null;
     /** When its state was last reported, where the snapshot says so. */
     reported_at?: string | null }[];
   automations?: { id: string; name?: string; entities?: string[] }[];
@@ -63,7 +65,7 @@ export function fromHaSnapshotV1(s: any): HaGraphSnapshot {
     areas: (s.areas ?? []).map((a: any) => ({ area_id: a.area_id, name: a.name })),
     devices: (s.devices ?? []).map((d: any) => ({ id: d.id, name: d.name, name_by_user: d.name_by_user, area_id: d.area_id, manufacturer: d.manufacturer, model: d.model })),
     entities: (s.entities ?? []).map((e: any) => ({ entity_id: e.entity_id, name: e.name, device_id: e.device_id, area_id: e.area_source === 'entity' ? e.area_id : null,
-      platform: e.platform, device_class: e.device_class, state: states.get(e.entity_id) ?? (e.has_state === false ? 'unavailable' : null), disabled_by: e.disabled ? 'integration' : null, hidden_by: e.hidden ? 'user' : null,
+      platform: e.platform, ...(e.own ? { own: true } : {}), device_class: e.device_class, state: states.get(e.entity_id) ?? (e.has_state === false ? 'unavailable' : null), disabled_by: e.disabled ? 'integration' : null, hidden_by: e.hidden ? 'user' : null,
       ...(reported.has(e.entity_id) ? { reported_at: reported.get(e.entity_id) } : {}) })),
     automations: (s.automations ?? []).map((a: any) => ({ id: a.id ?? a.entity_id, name: a.name, entities: a.entities })),
     ...(unread.length ? { unread } : {}),
@@ -89,6 +91,7 @@ export interface GraphNode {
   id: string; side: 'model' | 'ha'; kind: ModelKind | HaKindName; name?: string;
   type?: string; instance?: string; unknown?: boolean;
   availability?: 'ok' | 'unavailable' | 'disabled'; deviceClass?: string; src?: string;
+  own?: boolean;            // one of Home Studio's own sensors (own-entities.ts): no candidate
   wall?: string; rooms?: string[]; adjacent?: { room: string; wall: string; via: string[] }[];
   reportedAt?: string;           // an entity: when its state was last reported
 }
@@ -174,7 +177,7 @@ export function buildGraph(model: GraphModel, snapshots: HaGraphSnapshot[] = [],
       const state = e.state ?? undefined;
       const availability = e.disabled_by ? 'disabled' : state === 'unavailable' || state === 'unknown' || f.stale ? 'unavailable' : 'ok';
       nodes.set(id, { id, side: 'ha', kind: 'entity', name: e.name || e.entity_id, instance: s.instance, type: e.entity_id.slice(0, e.entity_id.indexOf('.')),
-        availability, deviceClass: e.device_class ?? undefined, ...(e.reported_at ? { reportedAt: e.reported_at } : {}) });
+        availability, deviceClass: e.device_class ?? undefined, ...(isOwnEntity(e) ? { own: true } : {}), ...(e.reported_at ? { reportedAt: e.reported_at } : {}) });
       entityBy.set(e.entity_id, [...(entityBy.get(e.entity_id) ?? []), s.instance]);
       const dev = e.device_id ? devices.get(e.device_id) : undefined;
       if (e.device_id && dev) addEdge({ from: id, to: haId(s.instance, 'device', e.device_id), type: 'of_device', kind: 'ha', source: src('entity_registry'), freshness: f });
@@ -390,7 +393,7 @@ export interface WindowReport {
   reason: string;
 }
 
-const isContact = (n: GraphNode | undefined) => !!n && n.kind === 'entity' && n.type === 'binary_sensor' && (!n.deviceClass || CONTACT_CLASSES.has(n.deviceClass));
+const isContact = (n: GraphNode | undefined) => !!n && n.kind === 'entity' && !n.own && n.type === 'binary_sensor' && (!n.deviceClass || CONTACT_CLASSES.has(n.deviceClass));
 const isContactStrict = (n: GraphNode | undefined) => isContact(n) && !!n!.deviceClass;
 
 /** Windows and what watches them. `unmonitored` means HA was read (fresh) and nothing is bound or likely;

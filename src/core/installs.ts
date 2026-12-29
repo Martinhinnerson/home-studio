@@ -9,6 +9,7 @@
 // The current binding is the latest confirmed entry without `to` (`confirmed` defaults to true). An unconfirmed
 // replacement is never bound: until `confirm`, the twin, live states and live controls see no entity at that place (the
 // old one was closed by the replacement). An element with only `entity:` works as before. Pure: no files.
+import { isOwnEntity } from './own-entities.ts';
 import type { Path } from './document.ts';
 
 export interface Install { entity: string; device?: string; from?: string; to?: string; note?: string; confirmed?: boolean }
@@ -140,7 +141,7 @@ export function installProblems(raw: unknown): string[] {
 // ---- replacement suggestions --------------------------------------------------------------------------------------
 
 export interface ReplacementCandidate { entity: string; area: string | null; reason: string }
-interface EntityLike { entity_id: string; area_id?: string | null; device_class?: string | null; original_device_class?: string | null; domain?: string; hidden?: boolean; disabled?: boolean; entity_category?: string | null }
+interface EntityLike { entity_id: string; area_id?: string | null; device_class?: string | null; original_device_class?: string | null; domain?: string; hidden?: boolean; disabled?: boolean; entity_category?: string | null; own?: boolean; platform?: string | null; unique_id?: string | null }
 
 /** A new entity that could be the device now in the place of a vanished one: same domain, same device class when both
  *  say, in the same HA area. Only a suggestion: nothing is ever replaced automatically. Null when none or ambiguous. */
@@ -149,7 +150,7 @@ export function replacementFor(gone: { entity: string; area: string | null; devi
   const dom = gone.entity.slice(0, gone.entity.indexOf('.'));
   const cls = gone.device_class ?? null;
   const hits = fresh.filter((e) => {
-    if (e.entity_id === gone.entity || e.hidden || e.disabled || e.entity_category) return false;
+    if (e.entity_id === gone.entity || e.hidden || e.disabled || e.entity_category || isOwnEntity(e)) return false;
     if (e.entity_id.slice(0, e.entity_id.indexOf('.')) !== dom || (e.area_id ?? null) !== gone.area) return false;
     const c = e.device_class ?? e.original_device_class ?? null;
     return !cls || !c || c === cls;

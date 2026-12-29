@@ -13,7 +13,7 @@ import { parse as parseYaml } from 'yaml';
 import { syncAssets, type Copied } from './assets.ts';
 import { parsePhotos, photoBytes, photoContext, photoProblems } from './photos.ts';
 import { AgentFailure, type Provider, type ProviderEvent } from './provider.ts';
-import { LIMITS, type AgentEvent, type AgentInfo, type ChatContext, type ChatRequest, type ProposalDecision, type ProviderId } from './protocol.ts';
+import { LIMITS, type AgentEvent, type AgentInfo, type ChatContext, type ChatRequest, type ProposalDecision, type ProviderId, type ProviderInfo, type TurnLimit } from './protocol.ts';
 
 export const CONVERSATION = /^[a-z0-9-]{8,64}$/;
 const FOLDER = /^home-studio-chat-(\d+)-[A-Za-z0-9]+$/;
@@ -25,8 +25,8 @@ const text = (v: unknown, field: string, max: number) => (typeof v === 'string' 
 
 /** Checks a POST /api/agent/chat body; unknown fields are refused, so nothing is sent that the page did not show. */
 export function parseChatRequest(v: unknown, providers: readonly ProviderId[]): ChatRequest {
-  if (!isObj(v)) return bad('expected {provider, conversation, message, draft: {text}, context?, house?, decisions?, photos?}');
-  for (const k of Object.keys(v)) if (!['provider', 'conversation', 'message', 'draft', 'context', 'house', 'decisions', 'photos'].includes(k)) bad(`unknown field '${k}'`);
+  if (!isObj(v)) return bad('expected {provider, conversation, message, draft: {text}, context?, house?, decisions?, photos?, model?, limit?}');
+  for (const k of Object.keys(v)) if (!['provider', 'conversation', 'message', 'draft', 'context', 'house', 'decisions', 'photos', 'model', 'limit'].includes(k)) bad(`unknown field '${k}'`);
   if (!providers.includes(v.provider)) bad(`provider is one of ${providers.join(', ') || '(none)'}`);
   if (typeof v.conversation !== 'string' || !CONVERSATION.test(v.conversation)) bad('conversation is 8 to 64 of a-z, 0-9 and -');
   const message = text(v.message, 'message', LIMITS.message);
@@ -52,6 +52,8 @@ export function parseChatRequest(v: unknown, providers: readonly ProviderId[]): 
   }
   if (v.house !== undefined) out.house = text(v.house, 'house', 200);
   if (v.photos !== undefined) out.photos = parsePhotos(v.photos);
+  if (v.model !== undefined) out.model = text(v.model, 'model', 100);
+  if (v.limit !== undefined) out.limit = parseLimit(v.limit);
   if (v.decisions !== undefined) {
     if (!Array.isArray(v.decisions) || v.decisions.length > LIMITS.decisions) bad(`decisions is a list of at most ${LIMITS.decisions}`);
     out.decisions = v.decisions.map((d: unknown): ProposalDecision => {
@@ -62,6 +64,22 @@ export function parseChatRequest(v: unknown, providers: readonly ProviderId[]): 
     });
   }
   return out;
+}
+
+function parseLimit(v: unknown): TurnLimit {
+  if (!isObj(v) || Object.keys(v).length !== 1) return bad('limit is {usd} or {tokens}');
+  const within = (n: unknown, min: number, max: number): n is number => typeof n === 'number' && n >= min && n <= max;
+  if ('usd' in v) return within(v.usd, LIMITS.minUsd, LIMITS.maxUsd) ? { usd: v.usd } : bad(`limit.usd is ${LIMITS.minUsd} to ${LIMITS.maxUsd}`);
+  return within(v.tokens, LIMITS.minTokens, LIMITS.maxTokens) ? { tokens: Math.floor(v.tokens) } : bad(`limit.tokens is ${LIMITS.minTokens} to ${LIMITS.maxTokens}`);
+}
+
+/** The model and the limit against what the provider offers: an unknown one is refused, never silently replaced. */
+function checkChoices(req: ChatRequest, about: ProviderInfo): void {
+  const model = req.model === undefined ? about.models?.find((m) => m.default) : about.models?.find((m) => m.id === req.model);
+  if (req.model !== undefined && !model) bad(`${about.label} does not offer the model '${req.model}'`);
+  if (!req.limit) return;
+  if (!about.limits) bad(`${about.label} cannot end an answer at a limit`);
+  if ('usd' in req.limit && !model?.price) bad(`the price of ${model?.label ?? 'this model'} is not known: set the limit in tokens`);
 }
 
 /** The context as the agent reads it: a short block before the message. Empty without context. */
@@ -226,6 +244,7 @@ export class AgentSessions {
       const about = await provider.info();
       if (!about.available) throw new AgentFailure('unavailable', `${provider.id} is not available on this computer`);
       if (req.photos && !about.photos) throw new AgentFailure('invalid_input', `${about.label} cannot look at photos`);
+      checkChoices(req, about);
       const houseDir = join(c.folder, 'house'), house = join(houseDir, 'house.yaml'), proposals = join(houseDir, '.home-studio', 'proposals');
       const tmp = `${house}.${randomBytes(6).toString('hex')}.tmp`;
       await writeFile(tmp, req.draft.text, { mode: 0o600 });
@@ -271,7 +290,8 @@ export class AgentSessions {
       }));
 
       const result = await provider.turn({ folder: c.folder, house, revision, prompt: earlier + context + req.message, message: req.message, resume, signal: ac.signal,
-        ...(req.photos ? { images: req.photos.images } : {}), ...(c.photos ? { photoRules: true } : {}) },
+        ...(req.photos ? { images: req.photos.images } : {}), ...(c.photos ? { photoRules: true } : {}),
+        ...(req.model !== undefined ? { model: req.model } : {}), ...(req.limit ? { limit: req.limit } : {}) },
         (e: ProviderEvent) => {
           // kept even when stopped, so the next message continues from here
           if (e.type === 'session') { heard = true; c.session = e.session; c.revision = revision; c.unheard = []; return; }
@@ -285,11 +305,11 @@ export class AgentSessions {
       c.unheard = [];
       c.session = result.session;
       c.revision = revision;
-      emit({ type: 'done', ...(result.usage ? { usage: result.usage } : {}) });
+      emit({ type: 'done', ...(result.usage ? { usage: result.usage } : {}), ...(result.limited && req.limit ? { limited: req.limit } : {}) });
     } catch (e) {
       if (ac.signal.aborted && !heard) c.unheard = [...c.unheard, req.message].slice(-3);
       const f = ac.signal.aborted && ac.signal.reason instanceof AgentFailure ? ac.signal.reason : e;
-      emit(f instanceof AgentFailure ? { type: 'error', code: f.code, message: f.message }
+      emit(f instanceof AgentFailure ? { type: 'error', code: f.code, message: f.message, ...(f.gaveUp ? { gaveUp: f.gaveUp } : {}) }
         : { type: 'error', code: 'provider_failed', message: `the turn failed: ${String((f as Error)?.message ?? f).split('\n')[0]!.slice(0, 200)}` });
     } finally {
       clearTimeout(timer);

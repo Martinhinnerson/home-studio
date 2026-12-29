@@ -3,6 +3,7 @@
 // HA area, a lamp, device or door/window without an entity), the candidate entities by area match, kind (E3's
 // `kindOf`) and name similarity, with a score and the reasons. HA entities nothing in the model uses form the tray.
 // `bindingOps` turns chosen bindings into ordinary edit commands (never overwriting an existing binding).
+import { isOwnEntity } from './own-entities.ts';
 import type { GraphModel, ModelNode } from './home-graph.ts';
 import type { HaSnapshotV1, SnapEntity } from '../ha/snapshot.ts';
 import { kindOf, type DeviceKind } from './capabilities.ts';
@@ -99,7 +100,7 @@ export function commission(model: GraphModel, snap: HaSnapshotV1, opts: Commissi
   if (unread.length) warnings.push(`the snapshot has no ${unread.join(', ')} (${unread.map(c => snap.capabilities?.[c]?.reason ?? snap.capabilities?.[c]?.status ?? 'missing').join('; ')}): matching by ${haveAreas ? 'area' : 'kind and name'} only where it can`);
   if (snap.stale) warnings.push(`the snapshot is stale (${snap.connection?.status}): data is the last known`);
 
-  const entities = (snap.entities ?? []).filter(e => !e.disabled && !e.hidden);
+  const entities = (snap.entities ?? []).filter(e => !e.disabled && !e.hidden && !isOwnEntity(e));   // candidates and the tray
   const stateOf = new Map((snap.states ?? []).map(s => [s.entity_id, String(s.state)]));
   const byId = new Map((snap.entities ?? []).map(e => [e.entity_id, e]));
   const deviceName = new Map((snap.devices ?? []).map(d => [d.id, d.name]));

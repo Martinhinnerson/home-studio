@@ -28,7 +28,8 @@ const fake = (offered: boolean) => {
     if (!url.startsWith('api/agent')) return real(input, init);
     if (url === 'api/agent') return offered ? Response.json({ providers: [
       { id: 'claude', label: 'Claude Code', available: false, destination: 'Anthropic', note: 'not installed' },
-      { id: 'fake', label: 'Test agent', available: true, destination: 'this computer only', version: '1.0' },
+      { id: 'fake', label: 'Test agent', available: true, destination: 'this computer only', version: '1.0', limits: true, models: [
+        { id: 'large', label: 'Large', use: 'most', price: { input: 4, output: 20 }, default: true }, { id: 'small', label: 'Small', use: 'simple', price: { input: 0.1, output: 0.5, from: true } }, { id: 'odd', label: 'Odd' }] },
     ] }) : new Response('not found', { status: 404 });
     if (init?.method === 'DELETE') { state.deletes.push(new URL(url, location.href).searchParams.get('conversation')); return new Response(null, { status: 204 }); }
     state.requests.push(JSON.parse(String(init!.body)));
@@ -65,6 +66,71 @@ const ask = async (page: Page, message: string) => {
 const idle = (page: Page) => page.waitForSelector('.chat-send:not([hidden])');
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: join(shots, name + '.png') }); };
 const box = async (page: Page, sel: string) => (await page.locator(sel).boundingBox())!;
+
+/** The model, the limit per answer and a service that does not answer (#274): chosen with the keyboard, sent, kept. */
+async function choices(width: number, theme: string): Promise<void> {
+  const page = await load(width, true, theme);
+  await page.click('#chat-button');
+  assert.match(await page.locator('.chat-connect').innerText(), /Models\s+Large, Small, Odd/);
+  await page.click('.chat-go');
+  const line = page.locator('.chat-choices summary'), about = page.locator('#chat-model-note'), limit = page.locator('.chat-choices input');
+  assert.equal(await line.innerText(), 'Large · no limit per answer');
+  await line.focus();
+  await page.keyboard.press('Enter');
+  assert.match(await about.innerText(), /larger changes\. \$4 in and \$20 out per million tokens\./);
+  await page.selectOption('.chat-choices select', 'small');
+  assert.match(await about.innerText(), /From \$0\.10 in and \$0\.50 out/);
+  await limit.fill('0.001');
+  await limit.press('Enter');
+  assert.equal(await limit.inputValue(), '0.01', 'the least it can be');
+  await limit.fill('0.25');
+  await limit.press('Enter');
+  assert.equal((await agent<unknown[]>(page, 'requests')).length, 0, 'Enter in the field sends nothing');
+  assert.equal(await line.innerText(), 'Small · at most $0.25 per answer');
+  const dock = await box(page, '#chat'), field = await box(page, '.chat-choices select');
+  assert(field.x >= dock.x && field.x + field.width <= dock.x + dock.width, 'the choices fit the dock');
+  if (width < 500) assert(await page.evaluate(() => document.documentElement.scrollWidth) <= width, 'no sideways scrolling');
+  await limit.scrollIntoViewIfNeeded();
+  await shot(page, `choices-${width}-${theme}`);
+  await line.click();
+
+  await ask(page, 'Is it warm?');
+  const [first] = await agent<any[]>(page, 'requests');
+  assert.deepEqual([first.model, first.limit], ['small', { usd: 0.25 }]);
+  await push(page, start, { type: 'waiting', why: 'busy', seconds: 60, attempt: 2, tries: 5 });
+  await page.waitForFunction(() => document.querySelector('.chat-activity')!.textContent === 'The service is busy. Trying again in 60 s (try 2 of 5).');
+  assert(await page.locator('.chat-stop').isVisible(), 'Stop works while waiting');
+  await shot(page, `waiting-${width}-${theme}`);
+  await push(page, { type: 'error', code: 'provider_failed', message: 'answered 529: Overloaded', gaveUp: { why: 'busy', tries: 5 } });
+  await idle(page);
+  assert.match(await page.locator('.chat-error').innerText(), /^The service is busy\. It was asked 5 times without an answer\. Try again in a while\.\s*answered 529: Overloaded$/);
+  assert.equal(await page.inputValue('.chat-input'), 'Is it warm?', 'the message is kept');
+  await page.press('.chat-input', 'Enter');
+  await page.waitForFunction(() => (window as any).__agent.requests.length === 2);
+  await push(page, start, { type: 'text', delta: 'The living room is' }, { type: 'done', limited: { usd: 0.25 }, usage: { inputTokens: 1000, outputTokens: 40, costUsd: 0.24 } });
+  await idle(page);
+  assert.match(await page.locator('.chat-limited').innerText(), /^Stopped at your limit of \$0\.25 per answer, before it was finished\./);
+  await page.locator('.chat-log').evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await shot(page, `limited-${width}-${theme}`);
+
+  // a model without a price is limited in tokens; each unit keeps its own number, and the choices outlive the page
+  await line.click();
+  await page.selectOption('.chat-choices select', 'odd');
+  assert.match(await about.innerText(), /price is not known/);
+  assert.equal(await limit.inputValue(), '');
+  await limit.fill('5000');
+  await limit.press('Tab');
+  assert.equal(await line.innerText(), 'Odd · at most 5,000 tokens per answer');
+  await page.reload();
+  await page.waitForFunction(() => (window as any).studio?.ed.ready);
+  await page.click('#chat-button');
+  await page.click('.chat-go');
+  assert.equal(await line.innerText(), 'Odd · at most 5,000 tokens per answer');
+  await line.click();
+  await page.selectOption('.chat-choices select', 'small');
+  assert.equal(await limit.inputValue(), '0.25');
+  await page.close();
+}
 
 /** The dock against the real server (#274) with its fake provider: no model is called and claude is not started. */
 async function endToEnd(): Promise<void> {
@@ -131,6 +197,21 @@ async function endToEnd(): Promise<void> {
   await say(page, 'fail');
   await idle(page);
   assert.match(await last(page).innerText(), /The agent failed\. the fake provider was asked to fail/);
+
+  // the model, the limit and a busy service, through the server
+  await page.click('.chat-choices summary');
+  await page.selectOption('.chat-choices select', 'fake-large');
+  await page.fill('.chat-choices input', '0.5');
+  await page.press('.chat-choices input', 'Enter');
+  await page.click('.chat-choices summary');
+  await say(page, 'a long one');
+  await idle(page);
+  assert.match(await last(page).innerText(), /Answered by fake-large\.[\s\S]*Stopped at your limit of \$0\.50/);
+  await say(page, 'overloaded');
+  await page.waitForFunction(() => document.querySelector('.chat-activity')!.textContent!.startsWith('The service is busy. Trying again in 1 s'));
+  await idle(page);
+  assert.match(await last(page).innerText(), /The service is busy\. It was asked 2 times/);
+  await page.fill('.chat-input', '');
 
   // a refusal (one error line with a status): two other pages hold both running turns
   const others = [await open(), await open()];
@@ -336,6 +417,7 @@ try {
     await shot(p, `answer-${width}-${theme}`);
     await p.close();
   }
+  for (const [width, theme] of [[1280, 'light'], [390, 'dark']] as const) await choices(width, theme);
   await endToEnd();
   assert.deepEqual(errors, []);
   console.log('Chat dock: connect, context, streaming, stop, errors, new conversation and layouts passed');
