@@ -22,6 +22,7 @@ import { DORMER_WALL, dormerFrame, dormerHole, type DormerFrame } from './dormer
 import { eavesOf, growOutline, hipFaces, hipLines } from './roof-outline.ts';
 import { triangulate } from './triangulate.ts';
 import { frameKey } from '../core/frame.ts';
+import { outerSide } from './outer-side.ts';
 import { roofWindowFrames, roofWindowMesh, type WinFrame } from './roofwin.ts';
 import { parapetMeshes, parapetShape } from './parapet.ts';
 import { gambrelOf, gambrelRise, type Gambrel } from './gambrel.ts';
@@ -48,12 +49,9 @@ interface Ctx {
   made?: Face[];                 // its slopes as built, when they run on into another roof (planar)
 }
 
-/** Every roof of the house; `rain` is the viewer's site.roof (where rain stops) for the main roof (the largest).
- *  `sites`: filled with what solar panels see of each sloping roof (solar.ts), by the roof's src. */
-export function buildRoofs(house: House, floors: FloorBuild[], mats: Materials, sites?: Map<string, SolarSite>): { nodes: SceneNode[]; rain: Record<string, unknown> | null } {
+/** Every roof's context, roofs that meet each other sharing `all`. */
+function roofCtxs(house: House, floors: FloorBuild[], mats: Materials): Ctx[] {
   const roofs = house.site.roofs ?? [];
-  const nodes: SceneNode[] = [];
-  let rain: Record<string, unknown> | null = null, best = -1;
   const byPlace = new Map<string, Map<string, Ctx>>();       // roofs meet only those in the same coordinates (#603)
   const ctxs: Ctx[] = [];
   roofs.forEach((roof) => {
@@ -86,6 +84,16 @@ export function buildRoofs(house: House, floors: FloorBuild[], mats: Materials, 
     all.set(roof.name, ctx);
     ctxs.push(ctx);
   });
+  return ctxs;
+}
+
+/** Every roof of the house; `rain` is the viewer's site.roof (where rain stops) for the main roof (the largest).
+ *  `sites`: filled with what solar panels see of each sloping roof (solar.ts), by the roof's src. */
+export function buildRoofs(house: House, floors: FloorBuild[], mats: Materials, sites?: Map<string, SolarSite>): { nodes: SceneNode[]; rain: Record<string, unknown> | null } {
+  const roofs = house.site.roofs ?? [];
+  const nodes: SceneNode[] = [];
+  let rain: Record<string, unknown> | null = null, best = -1;
+  const ctxs = roofCtxs(house, floors, mats);
   for (const ctx of ctxs) {
     const { roof, x0, y0, x1, y1 } = ctx;
     const to = ctx.floor.frame && ctx.fb ? ctx.fb.exterior : nodes;   // a building with a frame turns its roofs with it
@@ -283,26 +291,22 @@ function roundHip(c: Ctx, nodes: SceneNode[], o: RoofOutline): Record<string, un
   return { axis, ridge: r3(mid), half: r3((top - lo) / (slope || 1)), eave: r3(c.floor.z + lo), slope: r3(slope), type: 'hip' };
 }
 
+/** Whether a point lies in a room of the floor, `edge` in from a rect's sides. */
+function inRooms(fb: FloorBuild, x: number, y: number, edge = 0): boolean {
+  return (fb.bim?.rooms ?? []).some((r) => (r.points?.length ? inside(r.points as V2[], [x, y]) : r.rects.some(([a, b, d, e]) => x > a + edge && x < d - edge && y > b + edge && y < e - edge)));
+}
+
 /** Where a downpipe at (x, y) ends (relative to the roof's floor, #918): on the ground, or just above a lower roof
  *  of the house under that spot (it drains onto it); null (no pipe) when the spot lies inside a room of its floor, or
  *  the lower roof comes up to the pipe's `head`. */
 function pipeFoot(c: Ctx, x: number, y: number, head: number): number | null {
-  const inPoly = (poly: V2[]): boolean => {
-    let ins = false;
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      const [xi, yi] = poly[i], [xj, yj] = poly[j];
-      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) ins = !ins;
-    }
-    return ins;
-  };
-  const rooms = c.fb?.bim?.rooms ?? [];
-  if (rooms.some((r) => (r.points?.length ? inPoly(r.points as V2[]) : r.rects.some(([a, b, d, e]) => x > a + 0.02 && x < d - 0.02 && y > b + 0.02 && y < e - 0.02)))) return null;
+  if (c.fb && inRooms(c.fb, x, y, 0.02)) return null;
   let foot = c.g + 0.15;
   for (const o of c.all.values()) {
     if (o === c || o.floor.z + o.eave >= c.floor.z + c.eave - 1e-6) continue;       // only a roof lower than this eave
     const { faces, top: thick } = facesOf(o);
     for (const f of faces) {
-      if (!inPoly(f.poly)) continue;
+      if (!inside(f.poly, [x, y])) continue;
       const top = o.floor.z + topAt(f, x, y, thick) - c.floor.z + 0.06;
       if (top > foot) foot = top;
     }
@@ -338,6 +342,119 @@ function eaveEdge(b: Mesh, c: Ctx, axis: 'x' | 'y', edge: number, out: number, w
   }
 }
 
+/** The top of a roof's covering at a point (relative to its floor), or null where it has none. */
+function roofTopAt(o: Ctx, x: number, y: number): number | null {
+  const { faces, top } = facesOf(o);
+  let z = -Infinity;
+  for (const f of faces) if (inside(f.poly, [x, y])) z = Math.max(z, f.top ? zAt(f.top, x, y) : zAt(f.plane, x, y) + top);
+  return z === -Infinity ? null : z;
+}
+
+/** How far the gutter and fascia hang below an eave, with a little to spare. */
+const HANG = 0.3;
+/** The lower roofs of the house that stand against the walls of this roof's eaves (#921: an extension built under
+ *  an eave): each with the side it meets, and the stretch along the wall. Only those whose top at the wall is about at
+ *  this eave, not far below it: over them the eave's overhang, gutter and fascia are left out. */
+function lowerAgainst(c: Ctx): { side: Side; g0: number; g1: number; cut: Rect }[] {
+  const out: { side: Side; g0: number; g1: number; cut: Rect }[] = [];
+  const eaveZ = c.floor.z + c.eave, R = Math.max(c.over, c.verge) + 1;
+  for (const o of c.all.values()) {
+    if (o === c || o.roof.joins === c.roof.name || o.roof.continues === c.roof.name || o.floor.z > c.floor.z + 1e-6 || o.roof.type === 'flat') continue;
+    const or: Rect = [o.x0, o.y0, o.x1, o.y1];
+    const sides: [Side, number, boolean, number, number, number, number][] = [   // side, wall, touches, o's range along, c's range along
+      ['s', c.y0, standsAgainst(or, 's', c.y0), o.x0, o.x1, c.x0, c.x1],
+      ['n', c.y1, standsAgainst(or, 'n', c.y1), o.x0, o.x1, c.x0, c.x1],
+      ['w', c.x0, standsAgainst(or, 'w', c.x0), o.y0, o.y1, c.y0, c.y1],
+      ['e', c.x1, standsAgainst(or, 'e', c.x1), o.y0, o.y1, c.y0, c.y1],
+    ];
+    for (const [side, wall, touches, a0, a1, b0, b1] of sides) {
+      const ex = Math.max(c.over, c.verge), g0 = a0, g1 = a1;     // the whole stretch it lies under, past the roof's ends too
+      if (!touches || Math.min(a1, b1 + ex) - Math.max(a0, b0 - ex) < 0.05) continue;
+      const m = (Math.max(a0, b0) + Math.min(a1, b1)) / 2, inn = side === 's' || side === 'w' ? -0.05 : 0.05;
+      const at: V2 = side === 's' || side === 'n' ? [m, wall + inn] : [wall + inn, m];
+      const z = roofTopAt(o, at[0], at[1]) ?? o.eave;
+      // it stands clear above the eave, or clear below what hangs down from it: nothing of the eave is in its way
+      if (o.floor.z + z > eaveZ + 0.3 || o.floor.z + z < eaveZ - ex * Math.max(c.slope, c.roof.lower_pitch ? Math.tan((c.roof.lower_pitch * Math.PI) / 180) : 0) - HANG) continue;
+      const cut: Rect = side === 's' ? [g0, wall - R, g1, wall] : side === 'n' ? [g0, wall, g1, wall + R] : side === 'w' ? [wall - R, g0, wall, g1] : [wall, g0, wall + R, g1];
+      out.push({ side, g0, g1, cut });
+    }
+  }
+  return out;
+}
+
+/** How far a lower roof's edge may lie off a wall's line and still stand against it. */
+const TOUCH = 0.1;
+/** Whether a roof over rectangle `r` stands against the line `wall` of a building's side `side` from outside: its edge
+ *  on that line (give or take TOUCH; or up to `deep` further in, inside the wall), the rest of it out past it. */
+function standsAgainst(r: Rect, side: Side, wall: number, deep = 0): boolean {
+  const K = TOUCH, d = side === 's' ? r[3] - wall : side === 'n' ? wall - r[1] : side === 'w' ? r[2] - wall : wall - r[0];
+  const past = side === 's' ? r[1] < wall - K : side === 'n' ? r[3] > wall + K : side === 'w' ? r[0] < wall - K : r[2] > wall + K;
+  return d > -K && d < K + deep && past;
+}
+
+/** A stretch of a floor's outer wall (#921) that a lower roof of the house stands against from outside, in the floor's
+ *  own coordinates: the wall's outside face on `side` at `at` (x for e/w, y for n/s), from `a` to `b` along it. Below
+ *  `top` (over the floor's level, the roof's covering there with a little to spare) the wall has no façade or trim
+ *  outside there: under the roof it would hang into what is built under it (floor.ts FloorOptions.underRoof). */
+export interface RoofFoot { side: Side; at: number; a: number; b: number; top: number }
+
+/** How far over the lower roof's covering the façade above it starts. */
+const FOOT_SPARE = 0.02;
+/** The longest piece of a stretch with one height: along a roof that slopes along the wall the cut steps with it. */
+const FOOT_STEP = 0.25;
+
+/** Where lower roofs stand against the outer walls of `floor` from outside (#921: an extension built against a wall of
+ *  the floor above), as lowerAgainst() finds them for the eaves: a roof (not a parapet's, not one with an outline) of
+ *  this floor or one below, in the same coordinates, whose edge lies on the wall (its outer face, or inside it) and whose covering there
+ *  reaches over the floor's level, only up to its cut (a roof that stands higher against it, as a porch's, has the
+ *  façade under it on show). Straight walls only. Only what the roofs and the walls give: a declared input of the
+ *  floor's build (floorOptions), so a roof that changes builds the floors it touches again. */
+export function roofsAgainst(house: House, floor: Floor): RoofFoot[] {
+  const roofs = house.site.roofs ?? [];
+  if (!roofs.length) return [];
+  // the outer walls' faces, a line of several pieces as one
+  const lines = new Map<string, { side: Side; at: number; lo: number; hi: number; deep: number }>();
+  for (const w of floor.walls) {
+    if (!w.outer || w.angle != null || w.arc) continue;
+    const side = outerSide(floor, w), [x0, y0, x1, y1] = w.rect, along = side === 's' || side === 'n';
+    const at = { s: y0, n: y1, w: x0, e: x1 }[side], [lo, hi] = along ? [x0, x1] : [y0, y1], key = `${side}|${at.toFixed(4)}`;
+    const deep = along ? y1 - y0 : x1 - x0, l = lines.get(key);
+    if (l) { l.lo = Math.min(l.lo, lo); l.hi = Math.max(l.hi, hi); l.deep = Math.max(l.deep, deep); } else lines.set(key, { side, at, lo, hi, deep });
+  }
+  if (!lines.size) return [];
+  const out: RoofFoot[] = [], place = frameKey(floor);
+  for (const roof of roofs) {
+    if (roof.outline || roof.parapet) continue;
+    const of = roofFloor(roof, house);
+    if (!of || frameKey(of) !== place || of.z > floor.z + 1e-6) continue;
+    const rect = roof.rect ?? outerBox(of);
+    if (!rect) continue;
+    let o: Ctx | null = null;
+    for (const { side, at, lo, hi, deep } of lines.values()) {
+      if (!standsAgainst(rect, side, at, deep)) continue;      // (its edge may be on the wall's middle line)
+      const along = side === 's' || side === 'n', [r0, r1] = along ? [rect[0], rect[2]] : [rect[1], rect[3]];
+      const a = Math.max(r0, lo - 1), b = Math.min(r1, hi + 1);
+      if (b - a < 0.05) continue;
+      o ??= faceCtx(house, roof, of, rect);
+      // its covering just inside its edge on the wall
+      const v = { s: rect[3] - 0.01, n: rect[1] + 0.01, w: rect[2] - 0.01, e: rect[0] + 0.01 }[side];
+      const topAt = (u: number): number => { const z = roofTopAt(o!, along ? u : v, along ? v : u); return z === null ? -Infinity : of.z + z - floor.z; };
+      const n = Math.max(1, Math.ceil((b - a) / FOOT_STEP));
+      let last: RoofFoot | null = null;
+      for (let k = 0; k < n; k++) {
+        const u0 = a + ((b - a) * k) / n, u1 = k === n - 1 ? b : a + ((b - a) * (k + 1)) / n;
+        const h = Math.max(topAt(u0 + 1e-3), topAt((u0 + u1) / 2), topAt(u1 - 1e-3));
+        // clear below the floor's level: nothing hangs into it; over the cut: a porch's roof, the façade stays
+        if (!(h > 0.01 && h < floor.cut)) { last = null; continue; }
+        const top = Number((h + FOOT_SPARE).toFixed(4));
+        if (last && Math.abs(last.top - top) < 1e-6) last.b = u1;
+        else out.push(last = { side, at, a: u0, b: u1, top });
+      }
+    }
+  }
+  return out;
+}
+
 /** An eave along w0..w1 (at `edge` across the ridge, outwards `out`) in pieces: without the stretches
  *  where a lower roof runs into this one under it (its outline with its overhang) or a lean-to continues it (#858),
  *  each piece with the downpipes that fall in it. */
@@ -349,6 +466,12 @@ function eaveRuns(c: Ctx, axis: 'x' | 'y', edge: number, w0: number, w1: number,
     const [u0, u1, g0, g1] = axis === 'x' ? [o.y0 - e, o.y1 + e, o.x0 - e, o.x1 + e] : [o.x0 - e, o.x1 + e, o.y0 - e, o.y1 + e];
     if (edge < u0 || edge > u1) continue;
     runs = runs.flatMap(([a, b]) => [[a, Math.min(b, g0)], [Math.max(a, g1), b]] as [number, number][]).filter(([a, b]) => b - a > 0.05);
+  }
+  // a lower roof built against the wall under this eave (#921): the eave lies over it
+  const sd: Side = axis === 'x' ? (edge < (c.y0 + c.y1) / 2 ? 's' : 'n') : (edge < (c.x0 + c.x1) / 2 ? 'w' : 'e');
+  for (const l of lowerAgainst(c)) {
+    if (l.side !== sd) continue;
+    runs = runs.flatMap(([a, b]) => [[a, Math.min(b, l.g0)], [Math.max(a, l.g1), b]] as [number, number][]).filter(([a, b]) => b - a > 0.05);
   }
   // a dormer whose front stands on the wall line breaks the eaves under it (#897)
   for (const d of c.roof.dormers ?? []) {
@@ -364,7 +487,7 @@ function eaveRuns(c: Ctx, axis: 'x' | 'y', edge: number, w0: number, w1: number,
 const holeOf = (c: Ctx, f: DormerFrame): Rect => dormerHole(f, Math.max(c.over, c.verge));
 
 function gable(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
-  if (c.roof.joins || c.roof.dormers?.length || c.roof.windows?.length || (c.roof.ridge_offset ?? null) !== null || (c.roof.other_pitch ?? null) !== null) return planar(c, nodes);
+  if (c.roof.joins || lowerAgainst(c).length || c.roof.dormers?.length || c.roof.windows?.length || (c.roof.ridge_offset ?? null) !== null || (c.roof.other_pitch ?? null) !== null) return planar(c, nodes);
   const { x0, y0, x1, y1, over, eave, slope, pitch } = c;
   const axis = c.roof.ridge ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y');
   const [sA0, sA1, sW0, sW1] = sidesOf(axis);
@@ -966,6 +1089,7 @@ function planar(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
   const b = new Mesh();
   for (const f of faces) {
     let pieces = cut ? notUnder(f.poly, f.plane, dt, cut.under, cut.foot) : [f.poly];
+    if (!G) for (const l of lowerAgainst(c)) if (l.side === f.side) pieces = pieces.flatMap((p) => minusRect(p, l.cut));   // no overhang over a lower roof against the wall (#921)
     for (const [d, fr] of frames) if (d.side === f.side) pieces = pieces.flatMap((p) => minusRect(p, holeOf(c, fr)));
     for (const wf of wins) if (wf.win.side === f.side) pieces = pieces.flatMap((p) => minusRect(p, wf.hole));
     for (const p of pieces) slab(b, p, f.plane, f.top ?? dt, c.m);

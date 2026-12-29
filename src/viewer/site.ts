@@ -63,6 +63,16 @@ export function houseOutline(twin, site, grow = 0.3, floor = null) {
   return { inside: (x, y) => parts.some((p) => p.grid.inside(...toOwn(p.frame, [x, y]))) };
 }
 
+// One floor's outline from its own outer walls, in its own metres (a building with a place of its own: as it
+// sees itself), as houseOutline's grid; null when the floor has no outer walls, or when they have a gap (a house
+// being drawn): the outline then holds the walls alone, which shows as most rooms' middles lying outside it.
+export function floorOutline(twin, floor, grow = 0) {
+  const rs = ((twin.walls || {})[floor] || []).filter((w) => w.outer).map((w) => w.rect);
+  if (!rs.length) return null;
+  const grid = outlineGrid(rs, grow), rooms = (twin.rooms || []).filter((r) => r.floor === floor && r.center);
+  return rooms.length && rooms.filter((r) => !grid.inside(r.center[0], r.center[1])).length > rooms.length / 2 ? null : grid;
+}
+
 function outlineGrid(rs, grow) {
   const S = 0.1, pad = Math.ceil(grow / S) + 2;
   const x0 = Math.min(...rs.map((r) => r[0])) - pad * S, y0 = Math.min(...rs.map((r) => r[1])) - pad * S;

@@ -10,7 +10,7 @@ import { copyOf, freshNode, holdNodes, trianglesOf, type BuildKeep, type Kept } 
 import { FLAT_ITEMS, buildFeature } from './site-features.ts';
 import { buildFloor, type FloorOptions } from './floor.ts';
 import { pinView, solveTerrain } from './terrain.ts';
-import { ceilingOf, outerBox } from './site.ts';
+import { ceilingOf, outerBox, roofFloor } from './site.ts';
 import { buildLamp } from './lamps.ts';
 import { buildRoofs } from './roof.ts';
 import { parapetWalls } from './parapet.ts';
@@ -144,7 +144,8 @@ export function buildLampKept(lamp: Item, ctx: ThingContext, keep?: BuildKeep): 
 type Roofs = { nodes: SceneNode[]; own: SceneNode[][]; rain: Record<string, unknown> | null };
 
 /** buildRoofs, from an earlier build when all of this is the same (#834): every roof, the grade, and of every floor its
- *  id, level, height, façade, building and place, the box round its outer walls and its knee height. The roofs are made
+ *  id, level, height, façade, building and place, the box round its outer walls and its knee height, and the rooms that
+ *  reach outside its roofs. The roofs are made
  *  together (they run into each other) and from those alone, so a wall moved inside the house leaves them be. The roofs
  *  of a building with a place of its own go to its floor, as buildRoofs puts them there. */
 export function buildRoofsKept(house: House, built: FloorBuild[], mats: Materials, keep?: BuildKeep): ReturnType<typeof buildRoofs> {
@@ -157,7 +158,16 @@ export function buildRoofsKept(house: House, built: FloorBuild[], mats: Material
   const walls = roofs.some((r) => r.parapet) ? parapetWalls : outer;
   const solar = roofs.some((r) => r.solar?.length);                 // solar panels keep clear of the chimneys (solar.ts)
   const floors = house.floors.map((f) => ({ id: f.id, z: f.z, height: f.height, facade: f.facade, building: f.building, frame: f.frame, walls: walls(f), ...(solar && f.chimneys ? { chimneys: f.chimneys } : {}) }) as unknown as Floor);
-  const shells = built.map((b, i) => ({ key: b.key, boxOut: b.boxOut ?? outerBox(house.floors[i]!) ?? undefined, knee: b.knee }));
+  const shells = built.map((b, i) => {
+    const boxOut = b.boxOut ?? outerBox(house.floors[i]!) ?? undefined;
+    // a downpipe stands outside its roof's walls and is left out inside a room (#918): only rooms that reach out there count
+    const on = roofs.filter((r) => roofFloor(r, house) === house.floors[i]);
+    const rooms = on.length ? (b.bim?.rooms ?? []).filter((m) => on.some((r) => {
+      const q = r.outline ? null : r.rect ?? boxOut;
+      return !q || (m.points?.length ? m.points.some(([x, y]) => x < q[0] || x > q[2] || y < q[1] || y > q[3]) : m.rects.some((v) => v[0] < q[0] || v[2] > q[2] || v[1] < q[1] || v[3] > q[3]));
+    })).map((m) => ({ rects: m.rects, ...(m.points?.length ? { points: m.points } : {}) })) : [];
+    return { key: b.key, boxOut, knee: b.knee, ...(rooms.length ? { bim: { rooms } } : {}) };
+  });
   const inputs = { site, floors, shells };
   let hit = kind.get('', inputs);
   if (!hit) {

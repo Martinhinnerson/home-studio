@@ -54,6 +54,14 @@ try {
   assert.equal((await list()).length, 0);
   await page.evaluate(() => (window as any).studio.ed.undo());
   assert.deepEqual(await list(), [moved]);
+  // the Select tool picks it too (#920): its bar says how long it is, Delete removes it
+  await page.click('[data-tool=select]', { timeout: 3000 });
+  await click(2, 3);
+  await page.waitForSelector('#autodim-bar:not([hidden]) input[data-act=offset]', { timeout: 3000 });
+  assert.match(await page.textContent('#autodim-bar') ?? '', /4/);
+  await page.keyboard.press('Delete');
+  await ready();
+  assert.equal((await list()).length, 0);
 } finally {
   await browser.close();
   server.stop(true);

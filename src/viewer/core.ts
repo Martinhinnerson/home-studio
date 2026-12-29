@@ -158,7 +158,8 @@ import { CUT_ROLES, isGlass, isScreen, roleOf, setNamesSayRole, showsWithFloor, 
 import { FLOOR_PATTERNS, patternName, patternTexture, recolor } from './floor-patterns.ts';
 import { autoQuality, GFX_KEY, GFX_RES, gfxPrefs, QUALITY_KEY } from './graphics-prefs.ts';
 import './light-chunks.ts';
-import { houseOutline, houseRects, siteFrom } from './site.ts';
+import { floorOutline, houseOutline, houseRects, siteFrom } from './site.ts';
+import { ceilingRects } from './plain-ceiling.ts';
 import { addGlow, COVER_GLOW, FAR as LAND, GLOW, glowUniforms, patchBark, patchCover, patchFar, patchGlass, YARD } from './surface-shaders.ts';
 import { COVER_KINDS, coverColours, coversOutdoors, coverUniforms, freezeWater, isWater, paintCover, sheds, waterOf } from './cover.ts';
 import { fallRain, fallSnow, precipObjects, RAIN_COLOUR } from './precip.ts';
@@ -4638,23 +4639,35 @@ export class HouseCore {
           }
         });
         const y = Math.min(b.max.y - 0.12, under - 0.01);
-        const shape = new THREE.Shape([[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]].map(([x, z]) => new THREE.Vector2(x, z)));
         const hole = new THREE.Box3();                  // the stairs of the floor above that reach down below it
         for (const src of this._navSrc) {
           if (src.floor !== above || !src.stairs) continue;
           const sb = this._ownBox(src.mesh, this._floors[k].frame);
           if (sb.min.y < this._floors[above].z - 0.3) hole.union(sb);
         }
-        if (!hole.isEmpty()) {
-          const x0 = Math.max(b.min.x + 0.05, hole.min.x), x1 = Math.min(b.max.x - 0.05, hole.max.x);
-          const z0 = Math.max(b.min.z + 0.05, hole.min.z), z1 = Math.min(b.max.z - 0.05, hole.max.z);
-          if (x1 > x0 && z1 > z0) shape.holes.push(new THREE.Path([[x0, z0], [x0, z1], [x1, z1], [x1, z0]].map(([x, z]) => new THREE.Vector2(x, z))));
+        const own = new THREE.Box3();                   // the floor's own stairs that climb to the floor above (#923)
+        if (above) for (const src of this._navSrc) {
+          if (src.floor !== k || !src.stairs) continue;
+          const sb = this._ownBox(src.mesh, this._floors[k].frame);
+          if (sb.max.y > this._floors[above].z - 0.3) own.union(sb);
         }
+        const cut: { x0: number; z0: number; x1: number; z1: number }[] = [];
+        for (const h of [hole, own]) {
+          if (h.isEmpty()) continue;
+          const x0 = Math.max(b.min.x + 0.05, h.min.x), x1 = Math.min(b.max.x - 0.05, h.max.x);
+          const z0 = Math.max(b.min.z + 0.05, h.min.z), z1 = Math.min(b.max.z - 0.05, h.max.z);
+          if (x1 > x0 && z1 > z0) cut.push({ x0, z0, x1, z1 });
+        }
+        // the floor's own shape inside its outer walls, not the box round them: that hung over the garden
+        // beside a wing, a veranda or an extension (#922)
+        const outline = floorOutline(this._twin || {}, k);
+        const shapes = ceilingRects(outline && outline.inside, { x0: b.min.x, z0: b.min.z, x1: b.max.x, z1: b.max.z }, cut.length ? cut : null)
+          .map((r) => new THREE.Shape([[r.x0, r.z0], [r.x1, r.z0], [r.x1, r.z1], [r.x0, r.z1]].map(([x, z]) => new THREE.Vector2(x, z))));
         // a standard material, like the walls: it gets the room's soft light (Lambert looked brown). Facing
         // down it gets no daylight at all and still looked taupe next to the white walls; a real ceiling is
         // lit by light bounced off the floor, so it glows a little by day (_lightSky)
         this._ceilMat = this._ceilMat || new THREE.MeshStandardMaterial({ color: 0xf3f1ec, roughness: 0.95, side: THREE.DoubleSide, emissive: 0xf3f1ec, emissiveIntensity: this._ceilGlow() });
-        c.mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), this._ceilMat);
+        c.mesh = new THREE.Mesh(new THREE.ShapeGeometry(shapes).rotateX(Math.PI / 2), this._ceilMat);
         c.mesh.position.y = y;
         hangCeilings(this._ownCeil, k, y);
         const frame = this._floors[k].frame;

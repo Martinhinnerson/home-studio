@@ -4,6 +4,8 @@
 // out or in, hide it; hidden ones come back. Each change is one floor.set, one undo step.
 // Saved dimensions that follow the house (#440, core/linked-dims.ts) are shown here whether the automatic ones
 // are on or not: drag the offset, change offset and text in the bar, delete, or link a broken one again.
+// So are a floor's fixed `plan_dimensions` (#920, free-dims.ts) while the Dimensions layer is on: drag the offset,
+// change it in the bar, delete.
 
 import { planDimensions, type PlanDims } from '../core/auto-dims.ts';
 import { buildingBounds } from '../export/drawing.ts';
@@ -18,7 +20,8 @@ import { planScene } from './plan-pick.ts';
 import { typeLength } from './type-length.ts';
 import { chainSpan, linkedSpan, type SpanOr } from './type-length-logic.ts';
 import { t } from './i18n.ts';
-import { changeDimensions, dimAt, layoutDims, ROW, TIER, FONT, type Box, type DimChange, type DimItem } from './plan-autodims-layout.ts';
+import { changeDimensions, dimAt, isSaved, layoutDims, ROW, TIER, FONT, type Box, type DimChange, type DimItem, type SavedDim } from './plan-autodims-layout.ts';
+import { editFree, freeDims, type FreeChange } from './free-dims.ts';
 import { lengthLabel } from './plan-dims.ts';
 
 const instances = new WeakMap<Editor, AutoDims>();
@@ -65,13 +68,19 @@ export class AutoDims {
     vp.onRender = () => { before?.(); this.render(); };
   }
 
-  /** Shown now: in the drawn plan of a floor, switched on or with saved dimensions on it. */
+  /** The floor's fixed dimensions are shown (the Dimensions layer, tool-dimension.ts showDimensions). */
+  private freeOn = true;
+  set showFree(on: boolean) { if (on !== this.freeOn) { this.freeOn = on; this.stale = true; this.ed.vp.requestRender(); } }
+
+  /** Shown now: in the drawn plan of a floor, switched on or with saved or fixed dimensions on it. */
   get visible(): boolean {
     const vp = this.ed.vp, floor = this.ed.house?.floors[vp.floor];
-    return vp.drafting && !vp.site && !vp.roof && !vp.filming && !this.ed.alternative && !!floor && (this.on || !!floor.dimensions?.linked?.length);
+    return vp.drafting && !vp.site && !vp.roof && !vp.filming && !this.ed.alternative && !!floor && (this.on || !!floor.dimensions?.linked?.length || this.free().length > 0);
   }
 
   private saved(floor: Floor | null): LinkedDim[] { return (floor?.dimensions?.linked ?? []) as LinkedDim[]; }
+  /** The fixed dimensions of the floor shown, as written (#920). */
+  private free(): SavedDim[] { return this.freeOn ? freeDims(this.ed.raw?.floors?.[this.ed.vp.floor]?.plan_dimensions) : []; }
 
   private render(): void {
     const vp = this.ed.vp;
@@ -97,7 +106,7 @@ export class AutoDims {
   private settings(floor: Floor): DimSettings {
     const s = floor.dimensions ?? { hide: [], adjust: {}, chains: [] };
     const p = this.press;
-    return p?.patch && p.item.kind !== 'linked' ? { ...s, adjust: { ...s.adjust, [p.key]: { ...s.adjust[p.key], ...(p.patch.at !== undefined ? { offset: 0 } : {}), ...p.patch } } } : s;
+    return p?.patch && !isSaved(p.item) ? { ...s, adjust: { ...s.adjust, [p.key]: { ...s.adjust[p.key], ...(p.patch.at !== undefined ? { offset: 0 } : {}), ...p.patch } } } : s;
   }
 
   private layout(floor: Floor, mpp: number, names: boolean): void {
@@ -115,7 +124,7 @@ export class AutoDims {
       return [x / mpp - w, -y / mpp - 16, x / mpp + w, -y / mpp + 16];
     }) : [];
     const p = this.press;
-    const linked = this.saved(floor).map((d) => p?.patch && p.key === d.id ? { ...d, offset: p.patch.offset! } : d);
+    const linked = [...this.saved(floor), ...this.free()].map((d) => p?.patch && p.key === d.id ? { ...d, offset: p.patch.offset! } : d);
     const ext = buildingBounds(floor);
     this.items = layoutDims(this.on && this.plan.ext ? this.plan : { ...this.plan, chains: [] }, ext.every(Number.isFinite) ? ext : [0, 0, 0, 0], linked, { mpp, width, avoid });
     if (this.selected && !this.items.some((i) => i.key === this.selected)) this.selected = null;
@@ -125,7 +134,7 @@ export class AutoDims {
 
   private draw(): void {
     this.group.innerHTML = this.items.map((i) => {
-      const cls = (i.broken ? ' broken' : '') + (i.own ? ' own' : '') + (i.kind === 'linked' ? ' linked' : '') + (i.key === this.selected ? ' selected' : i.key === this.over ? ' over' : '');
+      const cls = (i.broken ? ' broken' : '') + (i.own ? ' own' : '') + (isSaved(i) ? ' linked' : '') + (i.key === this.selected ? ' selected' : i.key === this.over ? ' over' : '');
       const d = i.lines.map(([a, b, c, e]) => `M${r(a)} ${r(b)}L${r(c)} ${r(e)}`).join('');
       const figures = i.figures.map((f) => `<text x="${r(f.x)}" y="${r(f.y)}"${f.rot ? ` transform="rotate(${f.rot} ${r(f.x)} ${r(f.y)})"` : ''}>${escape(f.text)}</text>`).join('');
       return `<g class="autodim${cls}" data-key="${escape(i.key)}" data-kind="${i.kind}"><path d="${d}"/>${figures}</g>`;
@@ -163,6 +172,7 @@ export class AutoDims {
     const name = document.createElement('span');
     this.bar.dataset.key = item.key;
     if (item.kind === 'linked') return this.fillSaved(item, name, button);
+    if (item.kind === 'free') return this.fillFree(item, name, button);
     name.textContent = t('Dimension {length}', { length: lengthLabel(item.length) });
     this.bar.replaceChildren(name, button(t('Hide'), () => this.change({ hide: item.key, dropped: this.plan!.dropped }), 'hide'));
     if (this.built.floor?.dimensions?.adjust[item.key]) this.bar.append(button(t('Reset position'), () => this.change({ reset: item.key }), 'reset'));
@@ -202,6 +212,29 @@ export class AutoDims {
     this.bar.replaceChildren(name, field(t('Text'), text), field(t('Offset (m)'), offset));
     if (d.text !== undefined) this.bar.append(button(t('Show measured value'), () => this.command({ op: 'dimension.set', id: d.id, text: null }), 'measured'));
     this.bar.append(remove);
+  }
+
+  /** A fixed dimension (#920): its length, the offset, delete. Its ends are fixed points, so it says it does not follow. */
+  private fillFree(item: DimItem, name: HTMLSpanElement, button: (text: string, run: () => void, id: string) => HTMLButtonElement): void {
+    name.textContent = t('Dimension {length}', { length: lengthLabel(item.length) });
+    name.title = t('This dimension will not follow the house.');
+    const offset = document.createElement('input');
+    offset.type = 'number';
+    offset.step = '0.05';
+    offset.dataset.act = 'offset';
+    offset.value = String(item.offset);
+    offset.onchange = () => { if (Number.isFinite(offset.valueAsNumber)) this.editFree(item.key, { offset: offset.valueAsNumber }); };
+    const field = document.createElement('label');
+    field.append(t('Offset (m)'), offset);
+    this.bar.replaceChildren(name, field, button(t('Delete'), () => this.editFree(item.key, { remove: true }), 'delete'));
+  }
+
+  /** One change of a fixed dimension, one undo step. */
+  private editFree(key: string, change: FreeChange): void {
+    if ('remove' in change) this.select(null);
+    const fi = this.ed.vp.floor;
+    this.ed.edit((d) => { editFree(d, fi, key, change); });
+    this.ed.vp.requestRender();
   }
 
   /** One dimension.set or dimension.remove, one undo step. */
@@ -247,8 +280,8 @@ export class AutoDims {
   /** Take the drag from here? By touch only once it is selected, so a drag can still move the view. */
   down(ev: PointerEvent, savedOnly = false): boolean {
     const item = this.at(ev);
-    if (!item || (savedOnly && item.kind !== 'linked') || (ev.pointerType === 'touch' && this.selected !== item.key)) return false;
-    const offset = item.kind === 'linked' ? item.offset! : this.plan!.chains.find((c) => c.key === item.key)!.offset;
+    if (!item || (savedOnly && !isSaved(item)) || (ev.pointerType === 'touch' && this.selected !== item.key)) return false;
+    const offset = isSaved(item) ? item.offset! : this.plan!.chains.find((c) => c.key === item.key)!.offset;
     this.press = { key: item.key, type: !savedOnly, figure: this.figureAt(ev, item), x: ev.clientX, y: ev.clientY, item, offset, patch: null };
     return true;
   }
@@ -260,7 +293,7 @@ export class AutoDims {
     const mpp = this.ed.vp.metresPerPixel(), i = p.item;
     const d = i.axis === 0 ? (p.y - ev.clientY) * mpp : (ev.clientX - p.x) * mpp;   // across the line, house metres
     const step = (v: number) => Math.round(v * 20) / 20;
-    if (i.kind === 'linked') {
+    if (isSaved(i)) {
       if (i.broken) return;                                      // nothing to measure from: link it again first
       const across = (ev.clientX - p.x) * mpp * i.normal![0] + (p.y - ev.clientY) * mpp * i.normal![1];
       p.patch = { offset: step(p.offset + across) };
@@ -284,6 +317,7 @@ export class AutoDims {
     // moved: the preview stays on screen until the rebuilt house is laid out
     if (moved && p.patch) {
       if (p.item.kind === 'linked') this.command({ op: 'dimension.set', id: p.key, offset: p.patch.offset });
+      else if (p.item.kind === 'free') this.editFree(p.key, { offset: p.patch.offset! });
       else this.change({ move: p.key, patch: p.patch });
     }
     else {
@@ -322,7 +356,7 @@ export class AutoDims {
   /** Type a new length in the number's place (#453). */
   private type(item: DimItem, seg: number): void {
     const vp = this.ed.vp, floor = this.built.floor;
-    if (!floor || item.broken) return;
+    if (!floor || item.broken || item.kind === 'free') return;     // fixed ends: nothing to resize (#920)
     let span: SpanOr | null = null;
     if (item.kind === 'linked') {
       const d = this.saved(floor).find((x) => x.id === item.key);
@@ -341,7 +375,9 @@ export class AutoDims {
     if (!this.selected || !this.visible) return false;
     if (e.key === 'Escape') { this.select(null); return true; }
     if (e.key !== 'Delete' && e.key !== 'Backspace') return false;
-    if (this.items.find((i) => i.key === this.selected)?.kind === 'linked') this.command({ op: 'dimension.remove', id: this.selected });
+    const kind = this.items.find((i) => i.key === this.selected)?.kind;
+    if (kind === 'linked') this.command({ op: 'dimension.remove', id: this.selected });
+    else if (kind === 'free') this.editFree(this.selected, { remove: true });
     else this.change({ hide: this.selected, dropped: this.plan!.dropped });
     return true;
   }

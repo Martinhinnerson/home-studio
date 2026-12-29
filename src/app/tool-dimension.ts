@@ -8,17 +8,15 @@ import { t } from './i18n.ts';
 import { linkAt, linkPair, type Link, type LinkPick } from './linked-snap.ts';
 import { autoDims } from './plan-autodims.ts';
 import { applyCommands } from './commands.ts';
+import { validFree } from './free-dims.ts';
 
 // Fixed plan coordinates in metres. No model objects or twin bindings.
 type Dimension = { a: P; b: P; offset: number };
-const point = (p: unknown): p is P => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 function dimensions(ed: Editor): Dimension[] {
   const list = ed.raw.floors?.[ed.vp.floor]?.plan_dimensions;
   return Array.isArray(list) ? list : [];
 }
-function valid(d: Dimension) {
-  return point(d?.a) && point(d.b) && Number.isFinite(d.offset) && dist(d.a, d.b) > 0;
-}
+const valid = (d: Dimension) => validFree(d);
 function geometry({ a, b, offset }: Dimension) {
   const length = dist(a, b), x = (b[0] - a[0]) / length, y = (b[1] - a[1]) / length;
   const shift = (p: P): P => [p[0] - offset * y, p[1] + offset * x];
@@ -42,10 +40,14 @@ function draw(ed: Editor, group: THREE.Group, d: Dimension, key: string, color: 
   ed.overlay.label(key, showLength(length, (m) => m.toFixed(3) + ' m'), [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2, z], { className: 'dim' });
 }
 
+/** The floor's fixed dimensions. In the drawn plan the automatic dimensions draw them, where the Select tool can
+ *  pick them (#920, plan-autodims.ts); here where those are not shown (the plain plan, an alternative). */
 export function showDimensions(ed: Editor, visible: boolean): number {
   const group = new THREE.Group();
   ed.overlay.clearLabels('saved-dim:');
-  if (visible && ed.doc && !ed.vp.site && ed.vp.mode === 'plan') {
+  const drawn = autoDims(ed);
+  if (drawn) drawn.showFree = visible;
+  if (visible && ed.doc && !ed.vp.site && ed.vp.mode === 'plan' && !drawn?.visible) {
     dimensions(ed).forEach((d, i) => {
       if (valid(d)) draw(ed, group, d, 'saved-dim:' + i, '#216377');
     });

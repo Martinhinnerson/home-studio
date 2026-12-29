@@ -393,6 +393,7 @@ drawing.onclick = () => {
   ed.select(null);
   vp.updateVisibility();
   showRooms();
+  showDims();                                   // the fixed dimensions: drawn by the plan's dimensions there (#920)
 };
 const roomTags = new RoomTags(ed.overlay, vp);
 const audioView = new AudioView(ed, () => audioOn);      // #325: a selected speaker's or listening place's paths

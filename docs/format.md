@@ -1008,7 +1008,7 @@ plan_dimensions:
 
 The endpoints are distinct fixed coordinates in metres. The signed perpendicular offset is positive to the left when facing from `a` toward `b`. Moving a wall leaves these points in place. The editor saves the annotations with the house and omits them from the physical model and twin.
 
-Choose **Dimension**, click the endpoints and click again to place the line. Drag the line to adjust its offset, or select it with Dimension and press Delete. **Measure** remains temporary. When both clicks land on something a saved dimension can name (below), the tool saves a linked dimension instead, and `plan_dimensions` is left alone.
+Choose **Dimension**, click the endpoints and click again to place the line. Drag the line to adjust its offset, or select it with Dimension and press Delete. In the drawn plan the **Select** tool picks it too, where no object is under the pointer (#920): the bar shows its length and offset, drag the line or type the offset, **Delete** removes it. Its ends are fixed points, so the length is not typed: a dimension that should change the house is a saved one (below). **Measure** remains temporary. When both clicks land on something a saved dimension can name (below), the tool saves a linked dimension instead, and `plan_dimensions` is left alone.
 
 ### Saved dimensions (associative)
 

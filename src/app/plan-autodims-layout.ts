@@ -14,7 +14,8 @@ export type Box = [number, number, number, number];
 export interface DimFigure { x: number; y: number; text: string; rot: 0 | -90; box: Box; /** which segment of its chain */ seg?: number }
 export interface DimItem {
   key: string;
-  kind: DimChain['kind'] | 'linked';
+  /** linked: a saved dimension that follows the house; free: a fixed one from `plan_dimensions` (#920). */
+  kind: DimChain['kind'] | 'linked' | 'free';
   side?: Side;
   axis: 0 | 1;
   /** Where the line is across its axis, metres. */
@@ -26,11 +27,16 @@ export interface DimItem {
   lines: Box[];
   figures: DimFigure[];
   broken?: boolean;
-  /** A saved dimension: its stored offset, the direction it grows in (house x, y) and its own text. */
+  /** A saved or fixed dimension: its stored offset, the direction it grows in (house x, y) and its own text. */
   offset?: number;
   normal?: [number, number];
   own?: boolean;
 }
+
+/** A saved dimension as laid out (core/linked-dims.ts LinkedDim), or a fixed one (free-dims.ts, `free`). */
+export type SavedDim = Pick<LinkedDim, 'id' | 'p' | 'anchor' | 'offset' | 'text' | 'value'> & { free?: boolean };
+/** A dimension the person placed, linked or fixed: its offset is dragged, set in the bar, and it is deleted. */
+export const isSaved = (i: Pick<DimItem, 'kind'>): boolean => i.kind === 'linked' || i.kind === 'free';
 
 export const ROW = 24, TIER = 18, FONT = 11;
 const TICK = 4, LIFT = 8;      // a figure stands this far above (left of) its line: a line through it reads as a colon
@@ -47,7 +53,7 @@ export interface LayoutOptions {
 }
 
 /** `ext`: the outline the outside chains stand off, as in the drawing (export/drawing.ts buildingBounds). */
-export function layoutDims(plan: PlanDims, ext: Rect, linked: LinkedDim[], o: LayoutOptions): DimItem[] {
+export function layoutDims(plan: PlanDims, ext: Rect, linked: SavedDim[], o: LayoutOptions): DimItem[] {
   const k = 1 / o.mpp;
   const P = (x: number, y: number): [number, number] => [x * k, -y * k];
   const taken: Box[] = [...(o.avoid ?? [])];
@@ -60,7 +66,7 @@ export function layoutDims(plan: PlanDims, ext: Rect, linked: LinkedDim[], o: La
   };
   const tick = ([x, y]: [number, number]): Box => [x - TICK, y + TICK, x + TICK, y - TICK];
 
-  // saved dimensions (#227) first, so that the chains' figures keep clear of theirs
+  // saved dimensions (#227) and fixed ones (#920) first, so that the chains' figures keep clear of theirs
   let lost = 0;
   for (const d of linked) {
     // nothing left to stand on: a short stub above the building's north west corner, so it can be taken care of
@@ -77,7 +83,7 @@ export function layoutDims(plan: PlanDims, ext: Rect, linked: LinkedDim[], o: La
     // beside the middle, else further along where another figure or a room name leaves room
     const places = [.5, .3, .7, .15, .85].map((s) => figureAt(qa[0] + (qb[0] - qa[0]) * s - (rot ? LIFT : 0), qa[1] + (qb[1] - qa[1]) * s - (rot ? 0 : LIFT), text, rot as 0 | -90));
     const f = places.find((p) => free(p.box)) ?? places[0]!;
-    out.push({ key: d.id, kind: 'linked', axis, across: 0, length: d.value ?? 0, broken: !d.p, offset, normal: n, own: d.text !== undefined,
+    out.push({ key: d.id, kind: d.free ? 'free' : 'linked', axis, across: 0, length: d.value ?? 0, broken: !d.p, offset, normal: n, own: d.text !== undefined,
       lines: [[...qa, ...qb], [...P(a[0], a[1]), ...qa], ...(d.p ? [[...P(b[0], b[1]), ...qb] as Box] : []), tick(qa), ...(d.p ? [tick(qb)] : [])], figures: [f] });
     taken.push(f.box);
   }

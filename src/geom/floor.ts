@@ -43,6 +43,7 @@ import { balconyMeshes } from './balcony.ts';
 import { stackOf, floorOver, SLAB_MAX, baseLevel } from '../core/outbuild.ts';
 import { plinthGround } from './terrain-mesh.ts';
 import { boardSolid, cornerBoards, type CornerBoard } from './corner-boards.ts';
+import { roofsAgainst, type RoofFoot } from './roof.ts';
 
 export interface FloorOptions {
   flushAbove?: boolean;   // a floor above has its level at this one's top: its walking surface is flush with the wall tops (#491)
@@ -57,6 +58,9 @@ export interface FloorOptions {
   knee?: number | null;
   corners?: CornerBoard[];   // the boards on its facade's corners (#885), when it has any
   registerSizes?: Record<string, { width?: number; height?: number }>;   // door sizes from the viewer, by element id
+  /** Where a lower roof stands against an outer wall from outside (#921, roof.ts roofsAgainst): there the façade and
+   *  the trims outside start over its top. What the roofs decide of this floor, so a kept floor is compared by it. */
+  underRoof?: RoofFoot[];
 }
 
 export const UPPER_FADES = 1, UPPER_STAYS = 2;
@@ -144,6 +148,7 @@ export function floorOptions(house: House, i: number): FloorOptions {
   // the façade reaches the next floor across a floor structure; over a wider gap it stops at the ceiling (#775)
   const skinTop = next !== undefined && next - fs.z - fs.height <= SLAB_MAX + 1e-3 ? next - fs.z : fs.height;
   const corners = fs.walls.some((w) => w.corners) ? cornerBoards(house, i, skinTop) : [];
+  const underRoof = roofsAgainst(house, fs);
   return {
     flushAbove: above.length > 0 && Math.abs(above[0] - fs.z - fs.height) < 1e-3,
     skinTop,
@@ -152,6 +157,7 @@ export function floorOptions(house: House, i: number): FloorOptions {
     plinth: isBase && !stackOf(house.floors, fs).some((o) => o.z < fs.z - 1e-6 && !!o.facade),
     openCrawl: (fs.building ? house.buildingFoundations?.[fs.building] : house.foundation)?.type === 'piers',
     ...(corners.length ? { corners } : {}),
+    ...(underRoof.length ? { underRoof } : {}),
     ...(lid ? { lid: { under: lid.z - fs.z - FLOOR_SLAB, wells: lid.wells ?? [] } } : {}),
   };
 }
@@ -699,7 +705,7 @@ class FloorBuilder {
     const ub = new Part(facade ? 'Wall upper outside' : 'Wall upper');
     const finBefore = new Map<Part, Snapshot>([[low, snapshot(low.mesh)]]);
     const clipped = this.ops(w, true);
-    this.trims(horiz, x0, y0, x1, y1, lo, hi, clipped, low, ub, undefined, undefined, undefined, w.outer ? this.outSide(w) : null);
+    this.trims(horiz, x0, y0, x1, y1, lo, hi, clipped, low, ub, undefined, undefined, undefined, w.outer ? this.outSide(w) : null, this.underRoof(w));
     // the solid wall round every hole, cut along its length at every opening edge so openings that share a stretch (a window with a
     // transom window above it) leave each their own gap and the wall between them stays (#635)
     const gapOf = (op: Op): [number, number] => op.shape || op.kind === 'window' ? [op.sill ?? this.SILL, op.head ?? this.HEAD]
@@ -872,6 +878,26 @@ class FloorBuilder {
 
   outSide(w: W): Side { return outerSide(this.s, w); }
 
+  /** The stretches along an outer wall's outside where a lower roof stands against it (#921, FloorOptions.underRoof):
+   *  [from, to, the height the façade and trims there start at]. Also the end of its façade that closes the corner
+   *  with a wall the roof stands against, out past that wall's face. None for a wall at an angle (its local copy). */
+  underRoof(w: W, t = 0.04): [number, number, number][] {
+    const list = this.o.underRoof;
+    if (!list?.length || !w.outer || w.origin || w.angle != null) return [];
+    const side = this.outSide(w), [x0, y0, x1, y1] = w.rect, face = { n: y1, s: y0, w: x0, e: x1 }[side];
+    const along = side === 'n' || side === 's', [lo, hi] = along ? [x0, x1] : [y0, y1];
+    const [v0, v1] = ({ n: [y1, y1 + t], s: [y0 - t, y0], w: [x0 - t, x0], e: [x1, x1 + t] } as Record<Side, [number, number]>)[side];
+    const out: [number, number, number][] = [];
+    for (const r of list) {
+      if (r.side === side && Math.abs(r.at - face) < 0.02) out.push([r.a, r.b, r.top]);
+      else if ((r.side === 'n' || r.side === 's') !== along && r.a <= v0 + 1e-6 && v1 <= r.b + 1e-6) {
+        const first = r.side === 's' || r.side === 'w';       // the face looks towards this wall's low end, or its high end
+        if (first ? Math.abs(r.at - lo) < 0.5 : Math.abs(r.at - hi) < 0.5) out.push(first ? [lo - 1, r.at, r.top] : [r.at, hi + 1, r.top]);
+      }
+    }
+    return out;
+  }
+
   doneUpper(ub: Part, facade: boolean): void {
     if (!ub.size) return;
     const ob = this.done(ub, { upper: UPPER_FADES, role: 'wall_upper', shell: facade ? 1 : null });
@@ -949,15 +975,20 @@ class FloorBuilder {
                           plinth: plinth.name, open_top: this.HEAD, src: w.src });
     // a hair into the wall behind it: side by side they left cracks, dashed lines along the cut faces
     const [i0, i1] = side === 'n' || side === 'e' ? [v0 - OVERLAP, v1] : [v0, v1 + OVERLAP];
+    // under a lower roof that stands against the wall the façade starts over its top (#921)
+    const feet = this.underRoof(w);
     const put = (a: number, b: number, z0: number, z1: number) => {
       a = Math.max(a, trimLo); b = Math.min(b, trimHi);
       if (b - a < 1e-4) return;
-      const parts: [Part, number, number, Material][] = [
-        [low, z0, this.o.openCrawl ? z0 : Math.min(z1, 0), plinth], [low, Math.max(z0, 0), Math.min(z1, H), mf], [ub, z0 > H ? z0 : H - OVERLAP, z1, mf]];
-      for (const [bld, za, zb, mm] of parts) {
-        if (zb - za < 1e-4) continue;
-        const cap = bld === low && zb >= H - 1e-6 ? this.m_cap : null;
-        this.piece(bld, horiz, a, b, i0, i1, za, zb, mm, cap);
+      for (const [pa, pb, foot] of raisedFoot(a, b, feet)) {
+        const parts: [Part, number, number, Material][] = [
+          [low, z0, this.o.openCrawl ? z0 : Math.min(z1, 0), plinth], [low, Math.max(z0, 0), Math.min(z1, H), mf], [ub, z0 > H ? z0 : H - OVERLAP, z1, mf]];
+        for (const [bld, zl, zb, mm] of parts) {
+          const za = Math.max(zl, foot);
+          if (zb - za < 1e-4) continue;
+          const cap = bld === low && zb >= H - 1e-6 ? this.m_cap : null;
+          this.piece(bld, horiz, pa, pb, i0, i1, za, zb, mm, cap);
+        }
       }
     };
     // An open passage in an outer wall leads into a room built onto the house: its outside is that
@@ -976,18 +1007,19 @@ class FloorBuilder {
    *  of its own. Below the cut they are in the wall's object below the cut (low), above it in the
    *  wall's own upper part (up). */
   trims(horiz: boolean, x0: number, y0: number, x1: number, y1: number, lo: number, hi: number, ops: Op[],
-        low: Part, up: Part, T = 0.012, BB = 0.07, CW = 0.06, outside: Side | null = null): void {
+        low: Part, up: Part, T = 0.012, BB = 0.07, CW = 0.06, outside: Side | null = null, feet: [number, number, number][] = []): void {
     const m = this.M.get('trim'), H = this.H;
     const bx = (bld: Part, u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, mt: Material) => {
       if (u1 - u0 < 1e-4 || z1 - z0 < 1e-4) return;
       if (horiz) bld.mesh.box(u0, v0, u1, v1, z0, z1, mt);
       else bld.mesh.box(v0, u0, v1, u1, z0, z1, mt);
     };
-    const put = (u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, mt = m) => {
+    const putAll = (u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, mt = m) => {
       if (this.FULL < this.s.height) z1 = Math.min(z1, this.FULL);      // no casing above a low wall's top (#888)
       bx(low, u0, u1, v0, v1, z0, Math.min(z1, H), mt);
       if (z1 > H && this.FULL > H) bx(up, u0, u1, v0, v1, z0 > H ? z0 : H - OVERLAP, z1, mt);
     };
+    const put = putAll;
     const [a0, a1] = horiz ? [y0, y1] : [x0, x1];
     // an opening's style may give its casings, lining and threshold (#222); without one, today's trims
     const styleOf = (op: Op) => (op.style && (op.kind === 'door' || op.kind === 'window') ? lookupStyle(op.style, this.house.openingStyles) : undefined);
@@ -1000,6 +1032,10 @@ class FloorBuilder {
       return [c.width ?? CW, c.material ? this.M.get(c.material) : m];
     };
     for (const [v0, v1, side] of faces) {
+      // outside, under a lower roof that stands against the wall, the trims start over its top (#921)
+      const put = side === outside && feet.length ? (u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, mt = m) => {
+        for (const [a, b, foot] of raisedFoot(u0, u1, feet)) putAll(a, b, v0, v1, Math.max(z0, foot), z1, mt);
+      } : putAll;
       let cur = lo;
       for (const op of ops) {
         if (op.kind === 'door' || (op.kind === 'open' && !(op.shape && (op.sill ?? 0) > 0.01))) {
@@ -1670,6 +1706,21 @@ function arcSideOut(arc: NonNullable<Wall['arc']>, out: Side): boolean {
   const { left } = arcFrame(arc, arc.length / 2);
   const d = ({ n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] } as Record<Side, V2>)[out];
   return left[0] * d[0] + left[1] * d[1] > 0;
+}
+
+/** a..b in pieces at the ends of the stretches `feet` ([from, to, foot]), each with the height its foot is raised to
+ *  (-Infinity where none is): the highest of the stretches over it (#921). Without any, a..b whole. */
+export function raisedFoot(a: number, b: number, feet: readonly [number, number, number][]): [number, number, number][] {
+  if (!feet.length) return [[a, b, -Infinity]];
+  const at = [...new Set([a, b, ...feet.flatMap(([p, q]) => [p, q]).filter((u) => u > a + 1e-6 && u < b - 1e-6)])].sort((p, q) => p - q);
+  const out: [number, number, number][] = [];
+  for (let k = 0; k + 1 < at.length; k++) {
+    const p = at[k]!, q = at[k + 1]!, m = (p + q) / 2;
+    const foot = Math.max(-Infinity, ...feet.filter(([f0, f1]) => f0 <= m && m <= f1).map((f) => f[2]));
+    const prev = out[out.length - 1];
+    if (prev && prev[2] === foot) prev[1] = q; else out.push([p, q, foot]);
+  }
+  return out;
 }
 
 /** Python's round(x, n) (near enough: halves away from zero after scaling). */
