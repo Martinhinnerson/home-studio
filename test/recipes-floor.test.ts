@@ -255,7 +255,7 @@ test('rooms are named by key or written name in any case; two that match are ref
 
 test('a house that is already wrong is said to be so before anything else', () => {
   const broken = HOUSE.replace('height: 2.5', 'height: tall');
-  const unreadable = HOUSE.replace('type: window, offset: 1.15', 'type: window, offset: 99');
+  const unreadable = HOUSE.replace('type: window, offset: 1.15', 'type: window, offset: 1.15, width: -1');
   for (const text of [broken, unreadable]) {
     expect(text).not.toBe(HOUSE);
     expect(err(() => runRecipe(text, 'room-devices', { room: 'living', devices: ['lamp'] })).message).toMatch(/^the house has 1 problem: /);

@@ -201,8 +201,8 @@ function shapeOf(room: RoomIn, ring: P2[]): RoomShape {
 
 /** New shapes of the rooms that change when `walls` (every wall of the floor, unchanged ones too)
  *  go from `old` to `next`. `left` lists rooms that would change but whose rects make no single
- *  outline: they stay as they are. */
-export function followRooms(rooms: RoomIn[], walls: WallMove[], opts: { skip?: Set<number> } = {}): Followed {
+ *  outline: they stay as they are; with `free` (#914) also one the walls would close. */
+export function followRooms(rooms: RoomIn[], walls: WallMove[], opts: { skip?: Set<number>; free?: boolean } = {}): Followed {
   const out: Followed = { changed: [], left: [] };
   if (!walls.some(lineMoved)) return out;
   // open edges that went along with a wall, and the rooms across them (#514): to a fixpoint, as a moved edge can pull the next
@@ -228,7 +228,9 @@ export function followRooms(rooms: RoomIn[], walls: WallMove[], opts: { skip?: S
       if ((room.rects ?? []).some((r) => pieces(rectRing(r.map(Number)), walls).some((p) => p.moved))) out.left.push(index);
       return;
     }
-    const next = followRing(ring, walls, name, shared);
+    let next: P2[] | null;
+    // free (#914): a room the walls would close or turn over stays as it is, as one that makes no outline
+    try { next = followRing(ring, walls, name, shared); } catch (e) { if (!opts.free) throw e; out.left.push(index); return; }
     if (next) out.changed.push({ index, shape: shapeOf(room, next) });
   });
   return out;

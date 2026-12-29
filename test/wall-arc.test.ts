@@ -50,7 +50,9 @@ test('bulge loads as a curved wall; too much bulge or too tight a curve is refus
   expect(load(mini(0)).floors[0].walls[0].arc).toBeUndefined();
   expect(() => load(mini(2.5))).toThrow(/bulge 2.5 is more than half/);
   expect(() => load(mini(2, ', thickness: 3.95'))).toThrow(/tighter than its thickness/);
-  expect(() => load(mini(0.3, ', openings: [{type: window, offset: 3.5, width: 1}]'))).toThrow(/along its arc/);
+  // one off the arc's end loads, built at its end (#914); the house check names it
+  const off = load(mini(0.3, ', openings: [{type: window, offset: 3.5, width: 1}]')).floors[0].walls[0];
+  expect(off.ops[0]!.b).toBeCloseTo(off.arc!.length);
   expect(loadHouse(mini(0.5)).warnings.join('\n')).not.toMatch(/bulge/);   // a known key
 });
 

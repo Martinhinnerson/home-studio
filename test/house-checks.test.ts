@@ -118,8 +118,9 @@ describe('an opening wider than its wall', () => {
   test('the refusal gives both widths', () => {
     expect(() => stageCommands(src, [{ op: 'opening.add', wall: 'a.walls[0]', kind: 'door', width: 25, from_start: 0 }], false))
       .toThrow('25.00 m door is wider than the 10.00 m wall');
-    expect(() => normalize({ floors: [{ id: 'a', walls: [{ from: [0, 0], to: [10, 0], openings: [{ type: 'door', offset: 0, width: 25 }] }] }] } as never))
-      .toThrow('wider than the wall (width 25.00, wall 10.00)');
+    // free editing (#914): a file with one loads, the opening built as wide as the wall; the house check names it
+    const op = normalize({ floors: [{ id: 'a', walls: [{ from: [0, 0], to: [10, 0], openings: [{ type: 'door', offset: 0, width: 25 }] }] }] } as never).floors[0]!.walls[0]!.ops[0]!;
+    expect([op.a, op.b]).toEqual([0, 10]);
   });
 
   test('a wall too short to cut says so', () => {

@@ -45,7 +45,7 @@ describe('plain-language refusals', () => {
     plain({ op: 'wall.add', floor: 'main', from: [20, 0], to: [20, 0] }, /no length/, /zero length/);
   });
   test('a window that no longer fits', () => {
-    plain({ op: 'wall.move-end', wall: 'main.walls[0]', end: 'to', at: [1, 0] }, /no longer fit/, /does not fit/);
+    plain({ op: 'wall.move-end', wall: 'main.walls[0]', end: 'to', at: [1, 0] }, /off the end of its wall/, /would strand the window/);   // strict (#914)
   });
   test('cutting a wall across a door', () => {
     plain({ op: 'wall.split', wall: 'main.walls[5]', at: 1.2 }, /door in the north wall of Living room/, /openings\[0\] is across the cut/);

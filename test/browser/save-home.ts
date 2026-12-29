@@ -288,7 +288,13 @@ try {
     await saved(page);
     assert.equal(house((await files(page))['moved/house.yaml']), 'Edited');
     // gone while it is open
-    await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry('moved', { recursive: true }));
+    // Chrome refuses while the editor still has the file it saved open: try again for a while
+    await page.evaluate(async () => {
+      for (let left = 50; ; left--) {
+        try { return await (await navigator.storage.getDirectory()).removeEntry('moved', { recursive: true }); }
+        catch (e) { if (!left || (e as Error).name !== 'InvalidModificationError') throw e; await new Promise((r) => setTimeout(r, 100)); }
+      }
+    });
     await edit(page, 'Again');
     await save(page);
     await page.locator('.home-ask').waitFor();

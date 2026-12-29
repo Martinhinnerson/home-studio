@@ -1,5 +1,5 @@
 /* #427: Find in the house (find.ts) and Contents ▸ Collections (collection-list.ts) */
-#find { position: fixed; z-index: 9; top: 54px; left: 8px; width: min(560px, calc(100vw - 16px)); max-height: calc(100dvh - 70px); display: flex; flex-direction: column; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 34px #1c2a2240; }
+#find { position: fixed; z-index: 11; top: 54px; left: 8px; width: min(560px, calc(100vw - 16px)); max-height: calc(100dvh - 70px); display: flex; flex-direction: column; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 34px #1c2a2240; }
 .find-head { display: flex; gap: 6px; padding: 10px; }
 .find-head input { flex: 1; padding: 8px 10px; font-size: 15px; }
 #find-out { overflow: auto; padding: 0 10px 10px; min-height: 0; }

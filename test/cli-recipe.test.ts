@@ -42,9 +42,9 @@ test('empty file -> walls -> openings -> rooms, builds and inspects', () => {
     { op: 'opening.add', wall: 'ground.walls[4]', kind: 'door', centre: 3, as: 'd' },
     { op: 'opening.set', opening: '@d', flip: 'swing' },
   ]);
-  // a door that does not fit is refused and the file stays
+  // a door over another is refused with --strict (#914) and the file stays
   const before = readFileSync(file, 'utf8');
-  const bad = cli(['edit', file, '--write', '--expect', rev()], [{ op: 'opening.add', wall: 'ground.walls[4]', kind: 'door', centre: 3.2 }]);
+  const bad = cli(['edit', file, '--write', '--expect', rev(), '--strict'], [{ op: 'opening.add', wall: 'ground.walls[4]', kind: 'door', centre: 3.2 }]);
   expect(bad.status).toBe(2);
   expect(JSON.parse(bad.out).error).toMatchObject({ index: 0, code: 'invalid_input' });
   expect(readFileSync(file, 'utf8')).toBe(before);

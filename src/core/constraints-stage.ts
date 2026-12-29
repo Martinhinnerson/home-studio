@@ -67,9 +67,11 @@ export function applyWithConstraints(doc: HouseDocument, batch: readonly EditCom
   return changes;
 }
 
-/** stageCommands (src/app/commands.ts) through applyWithConstraints. */
-export function stageWithConstraints(sourceText: string, commands: readonly EditCommand[], requireExplicit = false, hooks: CommandHooks = {}) {
+/** stageCommands (src/app/commands.ts) through applyWithConstraints. `free` (#914): a change that breaks a design rule is
+ *  made (HouseDocument.free), as `edit` does unless --strict. */
+export function stageWithConstraints(sourceText: string, commands: readonly EditCommand[], requireExplicit = false, hooks: CommandHooks = {}, free = false) {
   const document = HouseDocument.parse(sourceText);
+  document.free = free;
   const changes = applyWithConstraints(document, commands, requireExplicit, hooks);
   const warnings: string[] = [];
   normalize(document.raw(), { warnings });

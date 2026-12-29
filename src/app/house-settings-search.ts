@@ -17,7 +17,7 @@ const OTHER: Record<string, { label: string; words: string }> = {
 };
 interface Row { label: string; words: string; place: string; section: string; field?: string }
 let all: Row[] | null = null;
-function rows(): Row[] {
+export function rows(): Row[] {
   return all ??= CATEGORIES.flatMap((c) => c.sections.flatMap((id): Row[] => {
     const own = OTHER[id], place = t(c.name);
     return [{ label: t(own?.label ?? SECTIONS.find((s) => s.id === id)!.label), words: WORDS[own?.words ?? id] ?? '', place, section: id },

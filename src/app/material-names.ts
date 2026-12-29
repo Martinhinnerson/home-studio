@@ -9,6 +9,7 @@ const NAMES: Record<string, [name: string, words?: string]> = {
   wall: [msg('Wall|material'), 'paint väggfärg målad'], wall_cap: [msg('Wall cut|material')], ceiling: [msg('Ceiling|material'), 'tak takfärg'],
   trim: [msg('Trim|material'), 'skirting foder golvlist snickeri'], chimney: [msg('Chimney|material')], frame: [msg('Window frame|material'), 'fönster'],
   glass: [msg('Glass|material')], door: [msg('Outer door|material'), 'dörr'], door_inner: [msg('Inner door|material'), 'dörr'],
+  frosted_glass: [msg('Frosted glass|material'), 'frostat glas matt glas obscure'],
   door_glass: [msg('Door glass|material')], car_glass: [msg('Car glass|material')], door_dark: [msg('Door dark|material')],
   brick: [msg('Brick|material'), 'tegelsten fasad'], render: [msg('Render|material'), 'stucco putsad fasad'],
   panel_white: [msg('Panel white|material'), 'fasad pärlspont'], boards_black: [msg('Boards black|material'), 'wood trä fasad brädor'],

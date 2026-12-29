@@ -15,9 +15,10 @@ import { stageWithConstraints } from '../core/constraints-stage.ts';
 import { houseBatchFiles } from './batch-files.ts';
 import { newChecks } from '../core/house-checks.ts';
 import { fitFindings } from '../core/inspect/fit.ts';
+import { freeBreaks, newBreaks } from '../core/rule-check.ts';
 import { parse as parseYaml } from 'yaml';
 
-const help = `home-studio edit <house.yaml> [--expect REV] [--dry-run | --write]
+const help = `home-studio edit <house.yaml> [--expect REV] [--dry-run | --write] [--strict]
   [--preview OUT.png [--view plan|3d] [--floor ID]] [--unlock ID:QTY[,ID:QTY...] [--reconfirm]]
   [--legend FILE.marks.json]... [--image FILE] [--partial]
 Read 1..100 operations (at most 64 KiB) on stdin, as a JSON or YAML list. Default is dry run.
@@ -26,6 +27,9 @@ hold every change, and names those it lacks.
 To commit, pass --write --expect REV using the revision from inspect. Cooperating
 writers use a lock. Avoid concurrent external saves during the final rename.
 A batch is all or nothing: a failing operation leaves the file as it was.
+A change that breaks a design rule (home-studio rules) is made; JSON lists the results it added in "breaks" and first
+in "warnings". --strict refuses it. Locks, confirmed measurements, a wall of no length and a file that does not load
+are refused either way.
 Targets: items by id; walls "floor.walls[i]" and openings "floor.walls[i].openings[j]"
 (inspect --kind wall,opening); rooms by key (+ floor if the key is on two floors).
 Wall and opening indexes are derived: they need --expect, and they refer to the state
@@ -65,6 +69,8 @@ export interface EditRequest {
   batch: () => Promise<unknown>;
   /** For a batch our own code builds (#642, CommandHooks.maxOps); never taken from a request. */
   maxOps?: number;
+  /** Refuse a change that breaks a design rule (#914); by default it is made and named in `breaks`. */
+  strict?: boolean;
 }
 
 async function failure(e: unknown, status: number, file?: string): Promise<CliFailure> {
@@ -80,7 +86,7 @@ async function failure(e: unknown, status: number, file?: string): Promise<CliFa
 }
 
 /** Stage a batch on a house file, and commit it with `write`. Throws CliFailure. */
-export async function editHouse({ file, expected, write = false, preview, view = 'plan', floor, batch, unlock, reconfirm, legends = [], image, maxOps }: EditRequest) {
+export async function editHouse({ file, expected, write = false, preview, view = 'plan', floor, batch, unlock, reconfirm, legends = [], image, maxOps, strict = false }: EditRequest) {
   let status = 1;
   try {
     status = 2;
@@ -110,18 +116,22 @@ export async function editHouse({ file, expected, write = false, preview, view =
     try {
       expanded = expandSelectBatch(commands, (prefix, origin) => {
         if (!prefix.length) return HouseDocument.parse(text).raw();
-        try { return stageWithConstraints(text, prefix, explicit, { maxOps, files }).document.raw(); } catch (e) { throw back(e, prefix, origin); }
+        try { return stageWithConstraints(text, prefix, explicit, { maxOps, files }, !strict).document.raw(); } catch (e) { throw back(e, prefix, origin); }
       });
     } catch (e) { throw e instanceof SelectError ? new CommandError(e.index, '', e.message, e.field) : e; }
     const { ops: planned, origin, selected } = expanded;
     let staged;
     if (!planned.length && selected.length) staged = { document: HouseDocument.parse(text), changes: [], warnings: [] as string[] };   // the select ops found nothing to do
-    else try { staged = stageWithConstraints(text, planned, explicit, { maxOps, files }); } catch (e) { throw back(e, planned, origin); }
+    else try { staged = stageWithConstraints(text, planned, explicit, { maxOps, files }, !strict); } catch (e) { throw back(e, planned, origin); }
     const { document, changes } = staged;
     // what this batch brought far off, or into another floor's height (#580), first: the list is cut short
     const replaced = changes.filter((c: any) => c.op === 'item.replace').map((c: any) => String(c.id));      // #724: does the new piece fit there?
     const fit = () => { try { return fitFindings(document.house({ dir: dirname(file) }), replaced, document.raw()).map((f) => `${f.ref}: ${f.reason}`); } catch { return []; } };
     const warnings = changes.length ? [...newChecks(() => HouseDocument.parse(text).raw(), document.raw(), dirname(file)), ...(replaced.length ? fit() : []), ...staged.warnings] : staged.warnings;
+    // free editing (#914): the results of the house check this change added
+    const breaks = strict || !changes.length ? [] : newBreaks(freeBreaks(HouseDocument.parse(text)), freeBreaks(document)).map((v) => ({ rule: v.rule, level: v.level, ref: v.ref, text: v.text }));
+    // ...and as warnings first, so whoever reads only those still sees them
+    const broken = breaks.slice(0, 10).map((b) => `breaks the design rule ${b.rule} (${b.level}): ${b.text}`);
     let resultRevision = revision;
     if (write) {
       status = 1;
@@ -135,7 +145,7 @@ export async function editHouse({ file, expected, write = false, preview, view =
       status = 1;
       summary = await renderEditPreview(changes, document, { out: preview, view: view as 'plan'|'3d', floor, source: bytes.toString('utf8'), dir: dirname(file) });
     }
-    return {version:1, revision:resultRevision, dryRun:!write, units:'m', changes, warnings:warnings.slice(0,5), ...(resolved.length ? {resolved} : {}), ...(selected.length ? {selected} : {}), ...(summary ? {preview:{...summary, sourceBytes:bytes.length}} : {})};
+    return {version:1, revision:resultRevision, dryRun:!write, units:'m', changes, warnings:[...broken, ...warnings.slice(0,5)], ...(breaks.length ? {breaks:breaks.slice(0,20)} : {}), ...(resolved.length ? {resolved} : {}), ...(selected.length ? {selected} : {}), ...(summary ? {preview:{...summary, sourceBytes:bytes.length}} : {})};
   } catch (e) {
     throw await failure(e, status, file);
   }
@@ -175,7 +185,7 @@ export async function runEdit(args: string[]) {
   let file: string | undefined;
   try {
     let expected: string | undefined, dry = false, write = false;
-    let preview: string | undefined, view = 'plan', floor: string | undefined, unlock: string[] | undefined, reconfirm = false, partial = false;
+    let preview: string | undefined, view = 'plan', floor: string | undefined, unlock: string[] | undefined, reconfirm = false, partial = false, strict = false;
     const legends: string[] = [];
     let image: string | undefined;
     for (let i=0; i<args.length; i++) {
@@ -190,6 +200,7 @@ export async function runEdit(args: string[]) {
       else if (arg === '--unlock' && args[i+1] && !args[i+1].startsWith('--')) unlock = [...(unlock ?? []), ...args[++i].split(',').map((x) => x.trim()).filter(Boolean)];
       else if (arg === '--reconfirm' && !reconfirm) reconfirm = true;
       else if (arg === '--partial' && !partial) partial = true;
+      else if (arg === '--strict' && !strict) strict = true;
       else if (arg === '--legend' && args[i+1] && !args[i+1].startsWith('--')) legends.push(args[++i]);
       else if (arg === '--image' && !image && args[i+1] && !args[i+1].startsWith('--')) image = args[++i];
       else if (!arg.startsWith('-') && !file) file = arg;
@@ -205,7 +216,7 @@ export async function runEdit(args: string[]) {
     if (reconfirm && !unlock) throw new Error('--reconfirm needs --unlock');
     if (image && !legends.length) throw new Error('--image needs --legend');
     if (!file) throw new Error('expected a house file. See edit --help');
-    console.log(JSON.stringify(await editHouse({ file, expected, write, preview, view, floor, batch: () => readBatch(partial), unlock, reconfirm, legends, image })));
+    console.log(JSON.stringify(await editHouse({ file, expected, write, preview, view, floor, batch: () => readBatch(partial), unlock, reconfirm, legends, image, strict })));
   } catch (e) {
     const f = e instanceof CliFailure ? e : await failure(e, 2, file);
     console.log(JSON.stringify(f.body));

@@ -1,6 +1,7 @@
 // The design rules (#827): what the check of a house looks for, how serious each is, and the number it goes by. A house
 // changes them under `inspect: {rules: {walkway: {level: error, limit: 0.7}}}`; what it does not name is as here.
-// The check itself is core/rule-check.ts. It runs when asked, never by an edit.
+// The check itself is core/rule-check.ts. It runs when asked, never by an edit; an edit tells only of the breaks it made
+// itself (freeBreaks, #914).
 import type { House } from './spec.ts';
 
 export type RuleLevel = 'error' | 'warning' | 'off';
@@ -26,6 +27,11 @@ export const RULES = [
   { id: 'room-window', group: 'building', level: 'warning', what: 'a room to live in has a window' },
   { id: 'outside-rooms', group: 'furniture', level: 'warning', what: 'furniture stands in a room, and garden things on the plot' },
   { id: 'opening-overlap', group: 'building', level: 'error', what: 'doors and windows in a wall do not overlap' },
+  // what free editing (#914) lets an edit leave: the edit is made and these name it
+  { id: 'opening-host', group: 'building', level: 'error', what: 'each door and window lies on its wall, inside its ends and clear of other walls' },
+  { id: 'wall-joint', group: 'building', level: 'warning', what: 'two walls whose corner an edit pulled apart meet again' },
+  { id: 'room-overlap', group: 'building', level: 'warning', what: 'two rooms of a floor are not in the same place' },
+  { id: 'constraint', group: 'building', level: 'error', what: 'the constraints of the house hold (centred, gaps, heights, parallel walls, stairs)' },
   { id: 'door-form', group: 'building', level: 'warning', what: 'sliding, pocket and double doors have the room they need' },
   { id: 'floor-overlap', group: 'building', level: 'error', what: 'two floors are not in the same height' },
   { id: 'part-member', group: 'building', level: 'warning', what: 'every thing a part of the house names is still in the house' },

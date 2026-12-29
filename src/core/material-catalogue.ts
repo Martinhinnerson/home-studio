@@ -20,7 +20,7 @@ const LIB_KIND: Record<string, MaterialKind> = {
   floor_tiles: 'tile', wall_tiles: 'tile', pool_tile: 'tile', stone_tiles: 'stone', slabs: 'stone', pavers: 'stone', gravel: 'stone', stone: 'stone',
   brick: 'brick', boards: 'cladding', boards_black: 'cladding', panel_white: 'cladding', garage_panel: 'cladding',
   roof_tiles: 'roofing', roof_metal: 'roofing', roof_seam: 'roofing', steel: 'metal', brass: 'metal',
-  glass: 'glass', door_glass: 'glass', carpet: 'carpet', rug: 'carpet', fabric: 'fabric', fabric_light: 'fabric', fabric_warm: 'fabric', cushion: 'fabric', bedding: 'fabric', shade: 'fabric',
+  glass: 'glass', door_glass: 'glass', frosted_glass: 'glass', carpet: 'carpet', rug: 'carpet', fabric: 'fabric', fabric_light: 'fabric', fabric_warm: 'fabric', cushion: 'fabric', bedding: 'fabric', shade: 'fabric',
   ground: 'ground', grass: 'ground', lawn: 'ground', soil: 'ground', bark_mulch: 'ground', water: 'ground', pond: 'ground',
   leaves: 'plant', leaves_light: 'plant', hedge: 'plant', shrub_dark: 'plant', shrub_red: 'plant', grass_tall: 'plant', trunk: 'plant', conifer: 'plant', pine_needles: 'plant', pine_bark: 'plant', pine_bark_grey: 'plant', birch_bark: 'plant', plant: 'plant', plant_light: 'plant',
 };

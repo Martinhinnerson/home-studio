@@ -13,7 +13,7 @@ let last: { text: string; key: string; result: DryRun } | null = null;
  *  quicker than reading a large file's text again, #824), or of a text. The last answer is kept, so asking again on
  *  every pointer move is cheap. */
 export function dryRun(house: string | HouseDocument, cmds: readonly EditCommand[], maxOps?: number, say?: CommandHooks['say']): DryRun {
-  const key = JSON.stringify(cmds), text = typeof house === 'string' ? house : house.toString();
+  const key = JSON.stringify([cmds, typeof house !== 'string' && house.free]), text = typeof house === 'string' ? house : house.toString();
   if (last && last.text === text && last.key === key) return last.result;
   let result: DryRun;
   try {

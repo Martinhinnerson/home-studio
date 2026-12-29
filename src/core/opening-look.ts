@@ -12,7 +12,7 @@ export type Added = keyof typeof ADDED;
 export const isAdded = (id: string, local: StyleLib = {}): id is Added => id in ADDED && !local[id];
 
 /** Keys that stay when another look is picked: what was added and the trims, not how the leaf or sashes are built. */
-const KEEP = ['bars', 'side_light', 'casing', 'sill_board', 'threshold', 'frame_material'];
+const KEEP = ['bars', 'side_light', 'casing', 'sill_board', 'threshold', 'frame_material', 'glass'];
 
 const resolved = (style: unknown, local: StyleLib): OpeningStyle | undefined =>
   typeof style === 'string' ? lookupStyle(style, local) : isObj(style) ? resolveInlineStyle(style, 'style', local).style : undefined;

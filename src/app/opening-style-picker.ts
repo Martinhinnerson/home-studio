@@ -52,7 +52,7 @@ export function doubleStyle(leaf: string, now?: unknown): unknown {
   const keep = now && typeof now === 'object' ? Object.fromEntries(Object.entries(now).filter(([k]) => ADDED_KEYS.includes(k))) : {};
   return leaf !== 'flush' ? { like: leaf, leaves: 2, ...keep } : Object.keys(keep).length ? { like: 'double', ...keep } : 'double';
 }
-const ADDED_KEYS = ['side_light', 'casing', 'threshold', 'frame_material'];
+const ADDED_KEYS = ['side_light', 'casing', 'threshold', 'frame_material', 'glass'];
 /** The leaf look of a double door's style, or null when it is not one of the plain four. */
 export function doubleLeafOf(style: unknown): string | null {
   if (style === 'double') return 'flush';

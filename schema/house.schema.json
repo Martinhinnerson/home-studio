@@ -2638,6 +2638,10 @@
       "type": ["string", "null"],
       "description": "(#222) the frame's material (a window's frame, a door's lining): a material id or #rrggbb; default the house's frame (window) or trim (door); null puts the default back"
      },
+     "glass": {
+      "type": ["string", "null"],
+      "description": "(#916) the material of this opening's glass panes (leaf lites, a window's panes, transom and side lights): a material id (`frosted_glass` is built in: white, what is behind it shows only as faint shapes) or #rrggbb; default the house's glass; null puts the default back"
+     },
      "casing": {
       "type": ["object", "boolean", "null"],
       "additionalProperties": false,

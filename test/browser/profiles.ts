@@ -36,8 +36,8 @@ for (const [key, profile] of [['draft-a', undefined], ['draft-b', 'draft'], ['st
 }
 const bytes = (k: string) => readFileSync(cli[k]!.file);
 assert.equal(cli['draft-a']!.summary.profile, 'draft', 'the CLI renders in draft by default');
-if (!bytes('draft-a').equals(bytes('draft-b'))) {      // kept, to see what differs
-  const at = join(root, 'out/profiles-differ');
+if (!bytes('draft-a').equals(bytes('draft-b'))) {      // kept, to see what differs: not in the checkout, a landing's copy is removed (#915)
+  const at = join(tmpdir(), 'home-studio-profiles-differ');
   mkdirSync(at, { recursive: true });
   for (const k of ['draft-a', 'draft-b']) copyFileSync(cli[k]!.file, join(at, `${k}-${stamp}.png`));
   assert.fail(`two draft renders of the same house are byte-identical; these are not: ${at}`);

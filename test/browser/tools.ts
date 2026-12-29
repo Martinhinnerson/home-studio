@@ -340,15 +340,27 @@ try {
     });
     assert.deepEqual({ ...kept.door }, { ...flipped }, 'door metadata after reload');
     assert.equal(kept.offset, 4.6);
-    // a window that would hit the door is shown red and refused
+    // a window that would hit the door is placed all the same, and told of (#914)
     await page.selectOption('#op-kind', 'window');
+    const refuse = (on: boolean) => page.evaluate((on) => { const box = document.querySelector<HTMLInputElement>('#refuse-breaks')!; if (box.checked !== on) box.click(); }, on);
     const u2 = await h.undo();
+    await h.hover(0.3, 4);
+    await h.click(0.3, 4);
+    await h.ready();
+    assert.equal(await h.undo(), u2 + 1);
+    await page.waitForFunction(() => /breaks a design rule/.test(document.querySelector('#toast')?.textContent ?? ''));
+    await page.click('#undo');
+    await h.ready();
+    assert.equal(await h.undo(), u2);
+    // with the setting on it is shown red and refused
+    await refuse(true);
+    await h.hover(0.35, 4);
     await h.hover(0.3, 4);
     await h.click(0.3, 4);
     assert.equal(await h.undo(), u2);
     assert.match((await h.ov('openings')).note ?? '', /./);
 
-    // ---- W05: move a wall; one that strands an opening is refused --------------------------------
+    // ---- W05: move a wall; one that strands an opening is refused (the setting is still on) ------
     await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'walls', 0, 'openings'], [{ type: 'window', offset: 4.5, width: 1.2 }])));
     await h.ready();
     await h.tool('walls');
@@ -381,6 +393,7 @@ try {
     assert.deepEqual(await h.raw('floors.0.walls.0'), { from: [0, 0], to: [7, 0], openings: [{ type: 'window', offset: 4.5, width: 1.2 }] });
     assert.deepEqual(await h.raw('floors.0.walls.2.from'), [7, 4]);
     assert.equal(await h.undo(), u3 + 1);
+    await refuse(false);
     // Alt: the end moves on its own
     await h.drag([7, 4], [7, 5], { alt: true });
     await h.ready();

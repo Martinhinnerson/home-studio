@@ -66,6 +66,15 @@ export const shownKey = (st: OpeningStyle | undefined, key: string): unknown => 
   return v !== undefined || key === 'casing' || key === 'sill_board' ? { ...BUILT[key], ...v } : undefined;
 };
 
+/** The built-in frosted glass: white, light passes, nothing can be seen through it (#916). */
+export const FROSTED = 'frosted_glass';
+/** Does an opening of this style have panes of glass? A window always; a door when its leaf, strip, transom, side lights or lites have some. */
+const hasGlass = (st: OpeningStyle | undefined, kind: Kind): boolean => {
+  if (kind === 'window') return true;
+  const d = st as Obj | undefined;
+  return !!d && (!!d.bands?.some((b: Obj) => b.fill === 'glass') || !!d.strip || !!d.transom || !!d.side_light || d.slide === 'patio' || (d.overhead?.windows ?? 0) > 0);
+};
+
 /** Between panes of a window that had one: as the two-pane window's. */
 const MULLION = 0.06;
 
@@ -86,7 +95,7 @@ export function pressedLooks(style: unknown, local: StyleLib): Set<string> {
   return out;
 }
 /** A style that is a look with something added or trimmed, and not a leaf or sash of its own. */
-const onlyAdded = (style: Obj): boolean => Object.keys(style).every((k) => ['like', 'bars', 'side_light', 'casing', 'sill_board', 'threshold', 'frame_material'].includes(k) || (k === 'fold' && style.like === 'folding'));
+const onlyAdded = (style: Obj): boolean => Object.keys(style).every((k) => ['like', 'bars', 'side_light', 'casing', 'sill_board', 'threshold', 'frame_material', 'glass'].includes(k) || (k === 'fold' && style.like === 'folding'));
 /** The look the Style list shows for a style of the opening's own; '' when the list has none for it. */
 export const listedLook = (style: unknown, local: StyleLib): string =>
   style && typeof style === 'object' && onlyAdded(style as Obj) ? isAdded(String((style as Obj).like), local) ? String((style as Obj).like) : lookOf(style, local).look : '';
@@ -156,6 +165,16 @@ export function lookRows(ed: Editor, s: Selection, v: Obj, kind: Kind, draw: Dra
   if (kind === 'door' && (now.side_light || now.fold)) {
     const door = docHouse(ed)?.floors.flatMap((f) => f.doors).find((d) => d.src === refOf(s));
     if (door) out.push(el('div', { class: 'f', 'data-free-width': '' }, el('span', {}, t('Free width')), el('div', { class: 'vals' }, el('span', { class: 'ro' }, lenText(freeWidth(door), 2)))));
+  }
+  if (hasGlass(st, kind)) {                       // the panes' glass (#916): the house's, frosted, or a material
+    const g = typeof now.glass === 'string' ? now.glass : '', id = !g ? 'clear' : g === FROSTED ? 'frosted' : 'other';
+    const seg = buttons(t('Glass'), 'data-glass', [['clear', t('Clear|glass')], ['frosted', t('Frosted|glass')], ['other', t('Other|glass')]], id,
+      (pick) => { if (pick === 'other') (document.querySelector('#panel-body [data-glass-material] input') as HTMLElement | null)?.focus(); else put('glass', pick === 'frosted' ? FROSTED : null); });
+    seg.dataset.glassRow = '';
+    out.push(seg);
+    const mat = row(t('Glass material'), ...draw('glass', g || undefined, undefined, t('Glass material'), (x) => put('glass', x)));
+    mat.dataset.glassMaterial = '';
+    out.push(mat);
   }
   if (st?.kind === 'door' && st.overhead) return out;
   const more = collapsible(el('details', { class: 'look-more', 'data-look-more': '' }) as HTMLDetailsElement, `opening-look:${kind}`);

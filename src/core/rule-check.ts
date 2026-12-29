@@ -12,11 +12,13 @@ import { assess, type ApplianceConflict, type SeatConflict } from './feasibility
 import { houseChecks, openingOverlaps, type HouseCheck } from './house-checks.ts';
 import { missingMembers } from './house-parts.ts';
 import { ruleOf } from './inspect/by-rule.ts';
-import { inspectHouse, setAside } from './inspect/index.ts';
+import { houseIgnore, inspectHouse, setAside } from './inspect/index.ts';
 import type { Finding } from './inspect/types.ts';
 import { stairwellProblems, type StairwellProblem } from './overlay.ts';
 import { wellIssues, type WellIssue } from './well-checks.ts';
 import { RULES, ruleLevel, ruleLimit, type RuleId, type RuleLevel } from './rules.ts';
+import type { HouseDocument } from './document.ts';
+import { openJoints, openingHostIssues, roomOverlaps, unmetConstraints, type HostIssue, type OpenJoint, type RoomOverlap, type UnmetConstraint } from './free-breaks.ts';
 
 /** What a result says, for words in another language than `text`. */
 export type About =
@@ -32,7 +34,11 @@ export type About =
   | { kind: 'setback'; building: string | null; outside: boolean; distance: number; setback: number }
   | { kind: 'well'; issue: WellIssue }
   | { kind: 'limit'; limit: LimitResult }
-  | { kind: 'slope'; name: string; type: string; slope: number; limit: number; stretches: number };
+  | { kind: 'slope'; name: string; type: string; slope: number; limit: number; stretches: number }
+  | { kind: 'host'; issue: HostIssue }
+  | { kind: 'joint'; joint: OpenJoint }
+  | { kind: 'rooms'; rooms: RoomOverlap }
+  | { kind: 'constraint'; constraint: UnmetConstraint };
 
 export interface Violation {
   /** the same for the same thing in the next check; what `inspect.ignore` names */
@@ -56,7 +62,9 @@ export interface RuleReport { errors: number; warnings: number; list: Violation[
 const ORDER = new Map<string, number>(RULES.map((r, i) => [r.id, i]));
 const round = (p: P2, r = 0.4): [number, number, number, number] => [p[0] - r, p[1] - r, p[0] + r, p[1] + r];
 
-export function checkRules(house: House, ignore: readonly string[] = []): RuleReport {
+/** `doc`: the file the house was read from, for what only it tells (where a door or window is placed in the file, the
+ *  constraints); without it those rules are not checked. */
+export function checkRules(house: House, ignore: readonly string[] = [], doc?: HouseDocument): RuleReport {
   const all: Violation[] = [], seen = new Set<string>();
   const on = (rule: RuleId) => ruleLevel(house, rule) !== 'off';
   const add = (rule: RuleId, v: Omit<Violation, 'rule' | 'level'>) => {
@@ -84,11 +92,7 @@ export function checkRules(house: House, ignore: readonly string[] = []): RuleRe
     }
   }
 
-  const walls = new Map(house.floors.flatMap((f) => f.walls.map((w) => [`${f.id}|${(w as { id?: string }).id ?? w.src}`, w] as const)));
-  for (const o of openingOverlaps(house)) {
-    const w = walls.get(`${o.floor}|${o.wall}`);
-    add('opening-overlap', { key: `opening-overlap:${o.wall}:${o.message.replace(/^.*?: /, '').replace(/ overlap.*$/, '')}`, floor: o.floor, ref: o.wall, place: w?.src, ids: o.ids, ...(w ? { box: [w.rect[0], w.rect[1], w.rect[2], w.rect[3]] } : {}), text: o.message, about: { kind: 'openings' } });
-  }
+  for (const v of freeViolations(house, doc, on)) add(v.rule, v);
   for (const d of houseDoorFormIssues(house)) {
     const door = house.floors.find((f) => f.id === d.floor)?.doors.find((x) => x.src === d.id);
     add('door-form', { key: `door-form:${d.id}:${d.code}`, floor: d.floor, ref: d.id, ids: [d.id], ...(door ? { box: round([(door.hinge[0] + door.free[0]) / 2, (door.hinge[1] + door.free[1]) / 2], 0.6) } : {}), text: d.message, about: { kind: 'door-form', issue: d } });
@@ -137,6 +141,43 @@ export function checkRules(house: House, ignore: readonly string[] = []): RuleRe
   const errors = list.filter((v) => v.level === 'error').length;
   return { errors, warnings: list.length - errors, list, aside };
 }
+
+type Found = Omit<Violation, 'level'>;
+/** The results of the rules free editing names (#914): doors and windows off their wall or over each other, corners pulled apart, rooms in the same place, constraints
+ *  that do not hold. `on`: whether a rule is checked. */
+function freeViolations(house: House, doc: HouseDocument | undefined, on: (rule: RuleId) => boolean): Found[] {
+  const out: Found[] = [];
+  if (doc && on('opening-host')) for (const o of openingHostIssues(doc)) out.push({ rule: 'opening-host', key: `opening-host:${o.opening}`, floor: o.floor, ref: o.opening, place: o.opening, ids: [o.opening, o.wall], ...wallBox(house, o.floor, o.wall),
+    text: `${o.opening} (${o.kind}): ${o.code === 'blocked' ? 'it is inside another wall' : 'it runs off its wall'}: ${o.message}`, about: { kind: 'host', issue: o } });
+  if (on('opening-overlap')) for (const o of openingOverlaps(house)) out.push({ rule: 'opening-overlap', key: `opening-overlap:${o.wall}:${o.message.replace(/^.*?: /, '').replace(/ overlap.*$/, '')}`, floor: o.floor, ref: o.wall, place: house.floors.find((f) => f.id === o.floor)?.walls.find((w) => ((w as { id?: string }).id ?? w.src) === o.wall)?.src, ids: o.ids, ...wallBox(house, o.floor, o.wall), text: o.message, about: { kind: 'openings' } });
+  if (on('wall-joint')) for (const j of openJoints(house)) out.push({ rule: 'wall-joint', key: `wall-joint:${j.a}:${j.b}`, floor: j.floor, ref: j.a, place: j.a, ids: [j.a, j.b], box: round(j.at, 0.3),
+    text: `${j.a} stops ${lenRaw(j.gap)} past the end of ${j.b}, on its line: the corner between them is open`, about: { kind: 'joint', joint: j } });
+  if (on('room-overlap')) for (const r of roomOverlaps(house)) out.push({ rule: 'room-overlap', key: `room-overlap:${r.ids[0]}:${r.ids[1]}`, floor: r.floor, ref: r.a, place: r.a, ids: r.ids, box: r.box,
+    text: `${r.names[0]} (${r.ids[0]}) and ${r.names[1]} (${r.ids[1]}) are in the same place, over ${r.area} m²`, about: { kind: 'rooms', rooms: r } });
+  if (doc && on('constraint')) for (const c of unmetConstraints(doc)) out.push({ rule: 'constraint', key: `constraint:${c.id}`, floor: 'site', ref: c.id, ids: [c.id], text: c.message, about: { kind: 'constraint', constraint: c } });
+  return out;
+}
+function wallBox(house: House, floor: string, src: string): { box?: [number, number, number, number] } {
+  const r = house.floors.find((f) => f.id === floor)?.walls.find((w) => w.src === src || (w as { id?: string }).id === src)?.rect;
+  return r ? { box: [r[0], r[1], r[2], r[3]] } : {};
+}
+
+/** The keys of the breaks of the rules free editing names, for telling which an edit made (#914); cheap next to checkRules. */
+export function freeBreaks(doc: HouseDocument): Violation[] {
+  let house: House;
+  try { house = doc.house(); } catch { return []; }
+  const level = (rule: RuleId) => ruleLevel(house, rule), ignore = houseIgnore(doc.raw());
+  return freeViolations(house, doc, (rule) => level(rule) !== 'off').flatMap((v) => {
+    const one: Violation = { ...v, level: level(v.rule) as Violation['level'] };
+    return ignoredBy(one, ignore) === null ? [one] : [];
+  });
+}
+
+/** The breaks in `after` that `before` did not have. */
+export const newBreaks = (before: readonly Violation[], after: readonly Violation[]): Violation[] => {
+  const had = new Set(before.map((v) => v.key));
+  return after.filter((v) => !had.has(v.key));
+};
 
 /** The entry of an ignore list that leaves a result out, or null: the tour's own rule for its findings, for the others the key, the thing or the rule. */
 function ignoredBy(v: Violation, ignore: readonly string[]): string | null {

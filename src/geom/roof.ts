@@ -17,7 +17,7 @@ import type { Material, Materials } from './materials.ts';
 import type { FloorBuild, SceneNode } from './scene.ts';
 import type { Dormer, Floor, House, P2, Rect, Roof, RoofOutline, Side } from '../core/spec.ts';
 import { ceilingOf, outerBox, roofFloor, topFloor } from './site.ts';
-import { bar, clipHalf, lift, minusRect, notUnder, slab, slab3, zAt, type Face, type Plane } from './roof-faces.ts';
+import { bar, clipHalf, topAt, lift, minusRect, notUnder, slab, slab3, zAt, type Face, type Plane } from './roof-faces.ts';
 import { DORMER_WALL, dormerFrame, dormerHole, type DormerFrame } from './dormer.ts';
 import { eavesOf, growOutline, hipFaces, hipLines } from './roof-outline.ts';
 import { triangulate } from './triangulate.ts';
@@ -273,7 +273,7 @@ function roundHip(c: Ctx, nodes: SceneNode[], o: RoofOutline): Record<string, un
       const p = by.reduce((m, q) => (Math.hypot(q[0] - x, q[1] - y) < Math.hypot(m[0] - x, m[1] - y) ? q : m));
       if (pipes.every((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) > 1)) pipes.push(p);
     }
-    for (const [px, py] of pipes) b.cyl(px, py, 0.04, c.g + 0.15, lo - 0.1, metal, 12);
+    for (const [px, py] of pipes) { const foot = pipeFoot(c, px, py, lo - 0.1); if (foot !== null) b.cyl(px, py, 0.04, foot, lo - 0.1, metal, 12); }
   }
   if (c.roof.ridge_cap) for (const [p, q] of hipLines(faces)) ridgeCap(b, c, [p[0], p[1], p[2] + T], [q[0], q[1], q[2] + T]);
   nodes.push(node(c, c.names.roof, b, 'roof'));
@@ -281,6 +281,33 @@ function roundHip(c: Ctx, nodes: SceneNode[], o: RoofOutline): Record<string, un
   chimney(c, nodes, top + 0.7);
   const axis = c.roof.ridge ?? (c.x1 - c.x0 >= c.y1 - c.y0 ? 'x' : 'y'), mid = axis === 'x' ? (c.y0 + c.y1) / 2 : (c.x0 + c.x1) / 2;
   return { axis, ridge: r3(mid), half: r3((top - lo) / (slope || 1)), eave: r3(c.floor.z + lo), slope: r3(slope), type: 'hip' };
+}
+
+/** Where a downpipe at (x, y) ends (relative to the roof's floor, #918): on the ground, or just above a lower roof
+ *  of the house under that spot (it drains onto it); null (no pipe) when the spot lies inside a room of its floor, or
+ *  the lower roof comes up to the pipe's `head`. */
+function pipeFoot(c: Ctx, x: number, y: number, head: number): number | null {
+  const inPoly = (poly: V2[]): boolean => {
+    let ins = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) ins = !ins;
+    }
+    return ins;
+  };
+  const rooms = c.fb?.bim?.rooms ?? [];
+  if (rooms.some((r) => (r.points?.length ? inPoly(r.points as V2[]) : r.rects.some(([a, b, d, e]) => x > a + 0.02 && x < d - 0.02 && y > b + 0.02 && y < e - 0.02)))) return null;
+  let foot = c.g + 0.15;
+  for (const o of c.all.values()) {
+    if (o === c || o.floor.z + o.eave >= c.floor.z + c.eave - 1e-6) continue;       // only a roof lower than this eave
+    const { faces, top: thick } = facesOf(o);
+    for (const f of faces) {
+      if (!inPoly(f.poly)) continue;
+      const top = o.floor.z + topAt(f, x, y, thick) - c.floor.z + 0.06;
+      if (top > foot) foot = top;
+    }
+  }
+  return foot < head - 0.05 ? foot : null;
 }
 
 /** gutters along an eave edge (at `edge` across, outwards `out`), its fascia, and downpipes at both
@@ -302,7 +329,9 @@ function eaveEdge(b: Mesh, c: Ctx, axis: 'x' | 'y', edge: number, out: number, w
   else b.box(e0, w0, e1, w1, lo - 0.13, lo - 0.02, metal);
   for (const wpos of pipes) {
     const [px, py] = axis === 'x' ? [wpos, wallV] : [wallV, wpos];
-    b.cyl(px, py, 0.04, c.g + 0.15, lo - 0.25, metal, 12);
+    const foot = pipeFoot(c, px, py, lo - 0.25);
+    if (foot === null) continue;
+    b.cyl(px, py, 0.04, foot, lo - 0.25, metal, 12);
     const [p0, p1] = [wallV, edge + out * 0.07].sort((p, q) => p - q);
     if (axis === 'x') b.box(px - 0.04, p0, px + 0.04, p1, lo - 0.29, lo - 0.2, metal);
     else b.box(p0, py - 0.04, p1, py + 0.04, lo - 0.29, lo - 0.2, metal);
@@ -459,7 +488,7 @@ function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
     // a corner's downpipe goes where a gutter still runs to it
     ends.forEach((k, j) => { const w = j ? w1 : w0; if (!runs.some(([p, q]) => w >= p - 1e-6 && w <= q + 1e-6)) kept.delete(k); });
   }
-  if (metal) for (const k of kept) b.cyl(pipesAt[k][0], pipesAt[k][1], 0.04, c.g + 0.15, lo - 0.1, metal, 12);
+  if (metal) for (const k of kept) { const foot = pipeFoot(c, pipesAt[k][0], pipesAt[k][1], lo - 0.1); if (foot !== null) b.cyl(pipesAt[k][0], pipesAt[k][1], 0.04, foot, lo - 0.1, metal, 12); }
   if (c.roof.ridge_cap) {                             // along the ridge and down the four hips
     const top = (p: V2): V3 => [p[0], p[1], ridge + dt];
     ridgeCap(b, c, top(r0), top(r1));
@@ -537,7 +566,7 @@ function joinedHip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
       if (metal) box(false, Math.max(p, a0), Math.min(q, a1), W, W + out * 0.14, lo - 0.13, lo - 0.02, metal);
     }
   }
-  if (metal) for (const [x, y] of pipes) b.cyl(x, y, 0.04, c.g + 0.15, lo - 0.1, metal, 12);
+  if (metal) for (const [x, y] of pipes) { const foot = pipeFoot(c, x, y, lo - 0.1); if (foot !== null) b.cyl(x, y, 0.04, foot, lo - 0.1, metal, 12); }
   if (c.roof.ridge_cap) {                             // along the ridge and down the hips of the hipped end
     const top = (w: number, u: number): V3 => [...pt(w, u), ridge + dt] as V3, foot = (w: number, u: number): V3 => [...pt(w, u), lo + dt] as V3;
     ridgeCap(b, c, top(rA, mid), top(rB, mid));

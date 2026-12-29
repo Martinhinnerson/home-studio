@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fold, match, pinned, ran, rank, readKept, RECENT_MAX } from '../src/app/command-search.ts';
 import { WORDS } from '../src/app/command-list.ts';
 import { FIELDS, fieldCommand } from '../src/app/house-settings-fields.ts';
+import { rows } from '../src/app/house-settings-search.ts';
 import { EN, SV } from './search-words.ts';
 
 const c = (label: string, words = '', reason = '') => ({ label, words, reason });
@@ -102,4 +103,16 @@ test('commands named by a control of index.html are also found by its English wo
   expect(controls.length).toBeGreaterThan(30);
   const missing = controls.filter((x) => words(x.label).some((w) => !words(WORDS[x.key] ?? '').some((have) => have.startsWith(w) || w.startsWith(have))));
   expect(missing.map((x) => `${x.key}: ${x.label.trim()}`)).toEqual([]);
+});
+
+test('everyday words lead to the right section of House settings, in both languages (#868)', () => {
+  const first = (q: string) => rank(q, rows())[0]?.item.section;
+  const want: Record<string, string> = {
+    muntins: 'components', cabinet: 'components', spröjs: 'components', skåp: 'components', boundary: 'plot:line', inmätning: 'plot:line',
+    'max area': 'plot:limits', bygglov: 'plot:limits', terrain: 'plot:ground', terräng: 'plot:ground', 'retaining wall': 'plot:ground', stödmur: 'plot:ground',
+    basement: 'foundation', källare: 'foundation', entity: 'ha-links', enhet: 'ha-links', map: 'place-on-map', karta: 'place-on-map', norr: 'place-on-map', dörr: 'usual-sizes', takhöjd: 'usual-sizes',
+  };
+  expect(Object.fromEntries(Object.keys(want).map((q) => [q, first(q)]))).toEqual(want);
+  for (const room of ['kitchen', 'kök']) expect(rank(room, rows())).toEqual([]);          // a room's name finds the room, not a setting
+  expect(rank('door', rows()).map((h) => h.item.section)).toContain('components');       // door styles
 });

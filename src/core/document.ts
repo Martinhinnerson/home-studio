@@ -133,6 +133,12 @@ export class HouseDocument {
   private floorAt: Map<string, number> | null = null;   // floor id -> its index in `floors`
   private placeOf: Map<string, string> | null = null;   // uid -> its key in uids()
   private read: House | null = null;   // normalize(raw()) of this state (#642); never handed out, only copies of it
+  /** Free editing (#914): an edit that breaks a design rule (a door or window pushed off its wall or into another, a
+   *  wall moved past the end of a neighbour, a constraint that no longer holds) is made, and the house check names
+   *  the break. False refuses such edits, as code that searches for a change that fits wants; the editor and `edit`
+   *  make their documents free unless the owner asks for refusals. Locks, confirmed measurements and changes that
+   *  would leave a house that cannot be read are refused either way. Copied by clone(). */
+  free = false;
 
   private constructor(text: string) {
     this.text = text;
@@ -155,6 +161,7 @@ export class HouseDocument {
     copy.patched = this.patched;
     copy.lastPatch = this.lastPatch;
     copy.lost = this.lost;
+    copy.free = this.free;
     copy.listeners = new Set();
     copy.forget();
     return copy;
@@ -178,6 +185,13 @@ export class HouseDocument {
     this.doc = doc;
     this.patched = 0;
     this.forget();
+  }
+
+  /** Puts the file back as `text`, a state of this document that toString gave: a step taken back inside one edit. */
+  rollback(text: string): void {
+    const before = this.text;
+    this.reparse(text);
+    this.changed(before);
   }
 
   private forget() {

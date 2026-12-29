@@ -94,15 +94,31 @@ try {
   await undo();
   assert.equal(await yaml(), file, 'one step');
 
-  // an opening would be left outside its wall: refused, nothing changes
+  // an opening is left outside its wall: made, told of, and shown by the check (#914)
+  await select(0);
+  await drag([6, 0], [3.5, 0]);
+  assert.deepEqual((await walls())[0], [0, 0, 3.5, 0]);
+  await page.waitForFunction(() => /breaks a design rule/.test(document.querySelector('#toast')?.textContent ?? ''));
+  await shot('03-made');
+  await page.locator('#toast button', { hasText: 'Check the house' }).click();
+  await page.locator('.study-card[data-study=checks]', { hasText: 'runs off the end of its wall' }).first().waitFor();
+  await shot('03-checked');
+  await page.locator('.study-card[data-study=checks] header button').first().click();      // it lies over the next wall
+  await undo();
+  assert.equal(await yaml(), file, 'one step takes it back');
+
+  // with the setting on: refused, nothing changes
+  const refuse = (on: boolean) => page.evaluate((on) => { const box = document.querySelector<HTMLInputElement>('#refuse-breaks')!; if (box.checked !== on) box.click(); }, on);
+  await refuse(true);
   await select(0);
   await press([6, 0], [3.5, 0]);
-  await page.waitForFunction(() => /no longer fit/.test((window as any).studio.vp.el.querySelector('.tool-note')?.textContent ?? ''));
+  await page.waitForFunction(() => /off the end of its wall/.test((window as any).studio.vp.el.querySelector('.tool-note')?.textContent ?? ''));
   await shot('03-refused');
   await page.mouse.up();
   await ready();
   assert.equal(await yaml(), file);
-  assert.match((await page.locator('.tool-note').textContent())!, /A door or window would no longer fit in its wall/);
+  assert.match((await page.locator('.tool-note').textContent())!, /off the end of its wall/);
+  await refuse(false);
   // dragging the start keeps the window where it is
   await select(0);
   await drag([0, 0], [1, 0]);

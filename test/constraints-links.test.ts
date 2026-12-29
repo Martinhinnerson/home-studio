@@ -203,6 +203,8 @@ describe('agents, previews, copies and the refusals', () => {
     const west = followersOf(raw, [{ op: 'wall.move', wall: 'west', by: [-0.5, 0] }])!;
     expect(west.stairs).toEqual([{ floor: 0, stair: 0, rect: [-0.4, 3.5, 0.6, 5.5] }]);
     expect(followersOf(raw, [{ op: 'wall.move-end', wall: 'low', end: 'to', at: [8, 2.5] }])!.refusal).toBeTruthy();
+    // free editing (#914): the release makes it, so the drag does not call it refused; a held value edited directly still is
+    expect(followersOf(raw, [{ op: 'wall.move-end', wall: 'low', end: 'to', at: [8, 2.5] }], true)?.refusal ?? null).toBeNull();
   });
   test('constraint ops take the unlock of the batch', () => {
     const locked = run([{ op: 'confirm', id: 'high', quantities: ['position'] }]).text;

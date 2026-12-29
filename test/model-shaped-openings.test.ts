@@ -112,5 +112,5 @@ describe('shaped openings: errors', () => {
   test('a crossing outline', () => fails({ type: 'window', shape: 'polygon', offset: 1, points: [[0, 1], [1, 2], [1, 1], [0, 2]] }, /crosses itself/));
   test('rise only for an arch', () => fails({ type: 'window', shape: 'round', offset: 1, rise: 0.3 }, /rise is the height of an arch/));
   test('head above sill', () => fails({ type: 'window', shape: 'round', offset: 1, sill: 1.5, head: 1.0 }, /head .* must be above its sill/));
-  test('a polygon that does not fit the wall', () => fails({ type: 'window', shape: 'polygon', offset: 7.5, points: [[0, 1], [1, 1], [0.5, 2]] }, /does not fit in the wall/));
+  test('a polygon wider than the wall', () => fails({ type: 'window', shape: 'polygon', offset: 0, points: [[0, 1], [99, 1], [50, 2]] }, /does not fit in the wall/));
 });

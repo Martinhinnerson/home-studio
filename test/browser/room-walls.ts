@@ -146,7 +146,20 @@ try {
     door(s);
   });
 
-  // --- closing the neighbour is refused and changes nothing
+  // --- closing the neighbour is made and told of: the bedroom stays, under the living room that grew (#914)
+  await click(2, 2);
+  await once('closed', async () => {
+    await hold([5, 1.5], [9, 1.5]);
+    await page.mouse.up();
+    await page.waitForFunction(() => /breaks a design rule/.test(document.querySelector('#toast')?.textContent ?? ''));
+  }, (s) => {
+    near(rects(s)[0], [0, 0, 9, 6]);
+    near(rects(s)[1], [5, 0, 9, 6]);
+  });
+
+  // --- with the setting on it is refused and changes nothing
+  const refuse = (on: boolean) => page.evaluate((on) => { const box = document.querySelector<HTMLInputElement>('#refuse-breaks')!; if (box.checked !== on) box.click(); }, on);
+  await refuse(true);
   await click(2, 2);
   const u = (await state()).undo;
   await hold([5, 1.5], [9, 1.5]);
@@ -159,6 +172,7 @@ try {
   const s = await state();
   assert.equal(s.yaml, original);
   assert.equal(s.undo, u);
+  await refuse(false);
   assert.deepEqual(s.refs, ['main.rooms[0]']);
 
   // --- a wall drawn from one wall to another splits both (#363); one part then moves on its own

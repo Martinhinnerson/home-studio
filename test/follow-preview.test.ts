@@ -47,6 +47,7 @@ test('a selection moved together shows the piece it drags along', () => {
 
 test('a slide the rule refuses says so, and unrelated drags cost nothing', () => {
   expect(followersOf(raw, [{ op: 'opening.move', opening: 'main.walls[0].openings[0]', centre: 1 }])!.refusal).toContain('A rule keeps this in place');
+  expect(followersOf(raw, [{ op: 'opening.move', opening: 'main.walls[0].openings[0]', centre: 1 }], true)!.refusal).toContain('A rule keeps this in place');   // a held value is refused in free editing too
   expect(followersOf(raw, [{ op: 'move', id: 'stool', at: [4, 3] }])).toBeNull();
   expect(tiedTo(raw, ['desk'])).toEqual(['shelf']);
 });

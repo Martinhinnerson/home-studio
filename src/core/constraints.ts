@@ -233,14 +233,38 @@ const snap = (doc: HouseDocument): Snap => {
 };
 
 /** Fix up the driven geometry after a change from `before` (null: nothing moved, as when a constraint is added).
- *  Throws ConstraintError when a constraint cannot hold or the change edits a driven value directly. */
+ *  Throws ConstraintError when a constraint cannot hold or the change edits a driven value directly. On a free
+ *  document (#914) a constraint that cannot hold, conflicts or lost what it names is left unmet, and kept: the house
+ *  check names it (rule constraint). Editing a held value directly is refused either way, as the constraint is there
+ *  to stop just that; a constraint being added (`only`) must hold. */
 export function enforceConstraints(doc: HouseDocument, before: Snap | null, only?: string) {
+  if (!doc.free || only !== undefined || !before) return enforceAll(doc, before, only);
+  const all = readConstraints(doc.raw());
+  if (!all.length) return;
+  const problems = checkConstraints(doc.raw(), all), old = new Set(checkConstraints(before.raw, all).map((p) => p.id));
+  if (problems.some((p) => p.code === 'invalid' && !old.has(p.id))) return enforceAll(doc, before);   // a bad entry: refused
+  const skip = new Set(problems.map((p) => p.id));
+  const text = doc.toString();
+  try { return enforceAll(doc, before, undefined, skip); }
+  catch (e) { if (!unmet(e)) throw e; doc.rollback(text); }
+  // one at a time, in the order they are fixed up: each that holds is kept, each that cannot is left as it is
+  const order = [...all.filter(isLink), ...all.filter((c) => !isLink(c))].filter((c) => !skip.has(c.id));
+  for (const c of order) {
+    const at = doc.toString();
+    try { enforceAll(doc, before, c.id, skip); }
+    catch (e) { if (!unmet(e)) throw e; doc.rollback(at); }
+  }
+}
+/** A constraint that does not hold, as a free document leaves it (#914); not a held value edited directly. */
+const unmet = (e: unknown) => e instanceof ConstraintError && (e.code === 'broken' || e.code === 'cannot-hold' || e.code === 'conflict' || e.code === 'cycle');
+
+function enforceAll(doc: HouseDocument, before: Snap | null, only?: string, leave?: ReadonlySet<string>) {
   const all = readConstraints(doc.raw());
   if (!all.length) return;
   // a problem the house already had (reported by `constraints`) leaves that constraint out; a new one stops the edit
   const problems = checkConstraints(doc.raw(), all);
   const old = new Set(before ? checkConstraints(before.raw, all).map((p) => p.id) : all.filter((c) => c.id !== only).map((c) => c.id));
-  const fresh = problems.find((p) => !old.has(p.id));
+  const fresh = leave ? undefined : problems.find((p) => !old.has(p.id));
   if (fresh) {
     const c = all.find((x) => x.id === fresh.id);
     if (fresh.code === 'broken' && before && c) throw new ConstraintError(`${fresh.message}: this edit breaks constraint ${c.id} (${describe(c)}); release it first (constraint.remove {"id":"${c.id}"})`, 'broken');

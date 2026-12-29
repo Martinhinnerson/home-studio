@@ -182,8 +182,10 @@ export function floorIssues(h: House, raw: any, fi: number): Issues {
   });
   return out;
 }
-/** Throws when the change added an outside-host, blocked or overlap error to an opening on floor fi. */
+/** Throws when the change added an outside-host, blocked or overlap error to an opening on floor fi. A free document
+ *  (#914) takes the change: the house check names the opening (rules opening-host and opening-overlap). */
 export function guard(doc: HouseDocument, before: Issues, fi: number) {
+  if (doc.free) return;
   const raw = doc.raw();
   const after = floorIssues(house(doc), raw, fi);
   for (const [k, codes] of after) {
@@ -309,7 +311,7 @@ const wallMoves = (doc: HouseDocument, fi: number, before: Segment[]): WallMove[
 /** Writes the new shapes of the rooms in `moves`' way; only rooms that change are touched. */
 function writeRooms(doc: HouseDocument, fi: number, moves: WallMove[], skip?: Set<number>, only?: number): { rooms?: string[]; rooms_left?: string[] } {
   const rooms: any[] = doc.raw().floors[fi].rooms ?? [];
-  const r = followRooms(rooms, moves, { skip: only === undefined ? skip : new Set(rooms.map((_, i) => i).filter((i) => i !== only)) });
+  const r = followRooms(rooms, moves, { skip: only === undefined ? skip : new Set(rooms.map((_, i) => i).filter((i) => i !== only)), free: doc.free });
   for (const { index, shape } of r.changed) {
     const path: Path = ['floors', fi, 'rooms', index];
     if ('rects' in shape) doc.set([...path, 'rects'], shape.rects);
@@ -390,7 +392,7 @@ function heldJoints(walls: [P2, P2][], own: Set<number>, by: P2, fixed: Set<numb
 /** The walls of a held joint that run along the move: together they reach both the joint and the moved
  *  end. One from behind the move is pulled along; one that already reaches ahead stays, unless it must be
  *  lengthened or one behind has taken over the joint. */
-function stretchJoint(walls: [P2, P2][], at: P2, by: P2, skip: Set<number>, moves: Map<number, EndMove>, src: (k: number) => string) {
+function stretchJoint(walls: [P2, P2][], at: P2, by: P2, skip: Set<number>, moves: Map<number, EndMove>, src: (k: number) => string, free = false) {
   const step = Math.hypot(by[0], by[1]), to: P2 = [at[0] + by[0], at[1] + by[1]];
   const reach = (p: P2) => ((p[0] - at[0]) * by[0] + (p[1] - at[1]) * by[1]) / step;   // how far ahead of the joint
   const hits = walls.flatMap((l, k) => (!skip.has(k) && touches(l, at) && runsAlong(l, by)
@@ -398,7 +400,8 @@ function stretchJoint(walls: [P2, P2][], at: P2, by: P2, skip: Set<number>, move
   const behind = hits.some((h) => h.end < 0 || reach(h.l[1 - h.end]) < 0);
   const set = (k: number, end: number) => moves.set(k, { ...moves.get(k), [end ? 'to' : 'from']: to });
   const extend = (k: number, l: [P2, P2], end: number) => {
-    if (walls.some((o, i) => i !== k && !skip.has(i) && o.some((p) => dist(p, l[end]) < 0.005))) throw new OpError(`The wall cannot move that far: it would run past the end of ${src(k)}, where other walls join.`, undefined, `the wall would move past the end of ${src(k)}, where other walls are joined`);
+    // free (#914): it is lengthened all the same, and the walls joined at its end now end on it
+    if (!free && walls.some((o, i) => i !== k && !skip.has(i) && o.some((p) => dist(p, l[end]) < 0.005))) throw new OpError(`The wall cannot move that far: it would run past the end of ${src(k)}, where other walls join.`, undefined, `the wall would move past the end of ${src(k)}, where other walls are joined`);
     set(k, end);
   };
   for (const { k, l, end } of hits) {
@@ -468,7 +471,7 @@ export function moveWalls(doc: HouseDocument, fi: number, wis: number[], by: P2,
     });
   }
   for (const stem of stems.values()) stem();
-  for (const at of held) stretchJoint(lines, at, by, stay, moves, (k) => wallSrc(raw, { fi, wi: k }));
+  for (const at of held) stretchJoint(lines, at, by, stay, moves, (k) => wallSrc(raw, { fi, wi: k }), doc.free);
   // a wall carried along at both ends takes its openings with it
   for (const [k, m] of moves) if (!own.has(k) && m.from && m.to) {
     const [p, q] = line(walls[k]);
@@ -477,7 +480,10 @@ export function moveWalls(doc: HouseDocument, fi: number, wis: number[], by: P2,
   if (slide) for (const [k, m] of moves) {               // a neighbour that slid past its other end would turn round
     if (own.has(k) || !(m.from && m.to ? false : m.from || m.to)) continue;
     const [p, q] = lines[k], np = m.from ?? p, nq = m.to ?? q;
-    if ((nq[0] - np[0]) * (q[0] - p[0]) + (nq[1] - np[1]) * (q[1] - p[1]) < 0) throw new OpError(`The wall cannot move that far: it would pass the far end of ${wallRef(raw, fi, k)}.`, undefined, `the wall would move past the far end of ${wallSrc(raw, { fi, wi: k })}`);
+    const along = ((nq[0] - np[0]) * (q[0] - p[0]) + (nq[1] - np[1]) * (q[1] - p[1])) / (dist(p, q) || 1);
+    // free (#914): the neighbour stays as it is and the joint opens; the house check names it (rule wall-joint)
+    if (doc.free && along < 0.01) { moves.delete(k); continue; }
+    if (along < 0) throw new OpError(`The wall cannot move that far: it would pass the far end of ${wallRef(raw, fi, k)}.`, undefined, `the wall would move past the far end of ${wallSrc(raw, { fi, wi: k })}`);
   }
   applyEnds(doc, fi, moves);
   guard(doc, before, fi);
@@ -838,6 +844,9 @@ function check(doc: HouseDocument, t: WallT, cand: { kind: Opening['kind']; offs
     const had = new Set(validateOpening(y.wall, old, { floor: fh, solids, ignore }, t.wi).issues.filter((i) => i.severity === 'error').map(what));
     issues = issues.map((i) => ((i.field === 'position' || i.field === 'width') && had.has(what(i)) && !(i.code === 'min-width' && cand.width < was.width - 1e-3) ? { ...i, severity: 'warning' as const } : i));
   }
+  // free (#914): a door or window inside another wall or over another opening is placed all the same; the house check
+  // names it (opening-host, opening-overlap). One placed off its wall's ends is a request that cannot be: refused.
+  if (doc.free) issues = issues.map((i) => (i.code === 'blocked' || i.code === 'overlap' ? { ...i, severity: 'warning' as const } : i));
   const warnings = issueError(issues);
   let points: P2[] | undefined;
   if (cand.poly) {

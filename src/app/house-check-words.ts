@@ -31,6 +31,10 @@ export const RULE_NAMES: Record<RuleId, { name: string; limit?: string; note?: s
   'outside-rooms': { name: msg('Furniture stands in a room, garden things on the plot') },
   'room-window': { name: msg('Every room to live in has a window') },
   'opening-overlap': { name: msg('Doors and windows do not overlap') },
+  'opening-host': { name: msg('Doors and windows lie on their wall') },
+  'wall-joint': { name: msg('Corners pulled apart meet again') },
+  'room-overlap': { name: msg('Rooms do not lie over each other') },
+  constraint: { name: msg('What a rule holds in place stays there'), note: msg('These rules are in House settings, under Rules and limits.') },
   'door-form': { name: msg('Sliding, pocket and double doors have the room they need') },
   'floor-overlap': { name: msg('Floors do not overlap in height') },
   'part-member': { name: msg('Parts of the house name only what is there') },
@@ -105,6 +109,10 @@ export function resultWords(ed: Editor, house: House): (v: Violation) => string 
         return `${a.limit.name}: ${(l ? findingWords(house, l, { ...a.limit, missing: [] }, new Set()) : []).join(' ') || t('Cannot be checked')}`;
       }
       case 'part': return t('The part {name} names something that is no longer in the house ({member}).', { name: a.name, member: a.member });
+      case 'host': return a.issue.code === 'blocked' ? t('{name} is inside another wall', { name: name(a.issue.opening) }) : t('{name} runs off the end of its wall', { name: name(a.issue.opening) });
+      case 'joint': return t('{a} and {b} no longer meet: the corner between them is open', { a: name(a.joint.a), b: name(a.joint.b) });
+      case 'rooms': return t('{a} and {b} are in the same place', { a: a.rooms.names[0], b: a.rooms.names[1] });
+      case 'constraint': return t('The rule {id} no longer holds: {what}', { id: a.constraint.id, what: a.constraint.text });
       case 'slope': return t('{name} slopes {slope} %, the most set on it is {limit} %', { name: a.name, slope: String(a.slope), limit: String(a.limit) });
       case 'house': {
         const c = a.check;

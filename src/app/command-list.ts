@@ -82,6 +82,7 @@ export type AddCommand = (id: string, group: string, label: string, run: (went?:
 
 /** Other names by command id: English and Swedish, '|' between names. */
 export const WORDS: Record<string, string> = {
+  'refuse-breaks': 'strict editing|free editing|refuse edits|allow rule breaks|constraints|drc|strikt redigering|fri redigering|vägra ändringar|tillåt regelbrott|regler',
   'tool:select': 'select move turn|select tool|pointer|markeraverktyget|markera flytta vrid|välj',
   'tool:walls': 'walls|draw wall|chimney|väggar|rita vägg|skorsten',
   'wall:low': 'low wall|half wall|knee wall|pony wall|partition|room divider|parapet|solid block|pillar|chimney core|låg vägg|halvvägg|bröstning|skärmvägg|halvhög vägg|avdelare|massivt block|pelare',
@@ -124,7 +125,7 @@ export const WORDS: Record<string, string> = {
   'make-house': 'shed to house|convert shed into building|cottage|bod till hus|gör om till hus|gör boden till ett hus|förråd|stuga',
   'make-drawn': 'make drawn area|convert to area|paving|hedge|fence|pond|flowerbed|edit points|gör till ritad yta|beläggning|häck|staket|damm|rabatt|ändra punkter',
   'ground-heights': 'terrain import|elevation survey|contour lines|geotiff asc|importera terräng|höjddata|höjdkurvor|markhöjder',
-  'suggest-retaining': 'suggest retaining walls|steep ground|slope|föreslå stödmurar|stödmur|brant mark|slänt',
+  'suggest-retaining': 'retaining wall|suggest retaining walls|steep ground|slope|föreslå stödmurar|stödmur|brant mark|slänt',
   'level-area': 'level an area|flatten|flat pad|level ground|jämna till|plana ut|planera mark|plan yta',
   'level-here': 'level here|flatten|flat ground|level ground|jämna till här|plan mark',
   'ramp-profile': 'ramp profile|ramp levels|driveway ramp|rampens profil|ramp|nedfart',
@@ -209,6 +210,7 @@ export const WORDS: Record<string, string> = {
   'select-wall': 'select wall|markera vägg',
   'door-opens': 'sliding door|sliding doors|slide|pocket door|double door|hinged door|folding door|bifold|vikdörr|skjutdörr|skjutdörrar|skjutbar dörr|pardörr|gångjärn',
   'opening-look': 'glazing bars|muntins|window grid|side light|sidelight|folding door|three-pane window|sill board|threshold|casing|spröjs|spröjsar|spröjsat fönster|sidoljus|vikdörr|treluftsfönster|fönsterbräda|tröskel|foder',
+  'opening-glass': 'glass|frosted glass|frosted|obscured glass|privacy glass|tinted glass|pane|panes|frostat glas|frostat|matt glas|glas|ruta|rutor|färgat glas',
   'window-well': 'window well|light well|area well|basement window|egress window|ljusbrunn|ljusbrunnar|källarfönster|ljusschakt',
   'opening-shape': 'round window|arched window|arched passage|six-sided window|hexagon|porthole|runt fönster|rund|välvt fönster|valvöppning|sexkantigt fönster|sexkant',
   turn: 'turn rotate 90|vrid rotera',
@@ -310,7 +312,7 @@ export const WORDS: Record<string, string> = {
   'rename-house': 'rename house|house name|title|byt namn på huset|döp om huset|husets namn',
   'add-floor': 'add floor|new floor|upper floor|another storey|copy floor|lägg till våning|ny våning|övervåning|kopiera våning',
   'line-up': 'align with the map|match the road|move the plot|move the house and the plot|shift the map|rotate the map|turn the plot|road does not match|passa in tomten|rikta in|flytta tomten|flytta kartan|vrid tomten|vrid kartan|vägen stämmer inte|justera mot vägen|linjera',
-  'place-on-map': 'position|where the house is|address|coordinates|läge|plats|adress|koordinater',
+  'place-on-map': 'position|where the house is|address|coordinates|läge|plats|adress|koordinater|placera på kartan',
   'fetch-neighbours': 'fetch neighbours|get neighbours|neighbouring houses|download buildings|hämta grannar|hämta grannhus|hämta byggnader',
   areas: 'areas|living area|secondary area|footprint|gross area|floor area|boarea|biarea|byggnadsarea|bruttoarea|boyta|biyta|kvadratmeter',
   'house-settings': 'house settings|project settings|settings of the house|husets inställningar|projektinställningar|inställningar för huset',
@@ -324,17 +326,17 @@ export const WORDS: Record<string, string> = {
   'house-language': 'house language|language of names|husets språk',
   measured: 'measurements|confirmed measurements|certainty|sources|uppmätt|bekräftade mått|källor',
   collections: 'collections|saved searches|groups|samlingar|sparade sökningar',
-  components: 'components|styles|window styles|komponenter|stilar|fönsterstilar',
+  components: 'components|styles|window styles|komponenter|stilar|fönsterstilar|door styles|muntins|glazing bars|cabinets|dörrstilar|spröjs|skåp',
   inventory: 'inventory|warranty|service|serial number|receipts|inventarie|garanti|kvitton|serienummer',
   'ground-points': 'points and lines of the ground|spot heights|contour lines|pads|markens punkter och linjer|höjdpunkter|höjdkurvor',
   circuits: 'circuits|fuses|electrical groups|grupper|säkringar|elcentral',
   foundation: 'foundation|crawl space|slab on ground|grund|krypgrund|platta på mark',
   'sit-on-ground': 'sit on ground|pad|settle|ställ på marken|markplatta|platå',
   'kept-rules': 'kept rules|distances kept|regler som hålls|avstånd som hålls',
-  'ha-links': 'broken links|renamed entities|entities that are gone|trasiga kopplingar|omdöpta entiteter',
-  'plot:line': 'survey points|import plot|draw property line|inmätta punkter|importera tomt|rita tomtgräns',
-  'plot:limits': 'building rights|building regulations|setbacks|byggrätt|detaljplan|byggregler',
-  'plot:ground': 'slope|sloping plot|fall|corner heights|lutning|sluttning|hörnhöjder',
+  'ha-links': 'broken links|renamed entities|entities that are gone|trasiga kopplingar|omdöpta entiteter|entity|entities|entitet|enheter i home assistant',
+  'plot:line': 'survey points|import plot|draw property line|inmätta punkter|importera tomt|rita tomtgräns|boundary|plot boundary|inmätning',
+  'plot:limits': 'building rights|building regulations|setbacks|byggrätt|detaljplan|byggregler|largest area|max area|planning permission|bygglov',
+  'plot:ground': 'slope|sloping plot|fall|corner heights|lutning|sluttning|hörnhöjder|terrain|retaining walls|terräng|stödmurar',
   example: 'open example|öppna exempel',
 };
 
@@ -563,6 +565,8 @@ export function commandList(deps: CommandDeps): Command[] {
   add('opening-look', t('Selection'), t('How the door or window looks: panes, glazing bars, side light'), rowOf('#panel-body .style-rows .style-pictures'),
     { reason: noHouse || (kinds.length === 1 && (kinds[0] === 'door' || kinds[0] === 'window') ? '' : t('Select a door or window first')) });
   const wellKind = kinds.length === 1 && (kinds[0] === 'door' || kinds[0] === 'window');
+  add('opening-glass', t('Selection'), t('Glass of the door or window: clear, frosted or another material'), rowOf('#panel-body [data-glass-row]'),
+    { reason: noHouse || (kinds.length === 1 && (kinds[0] === 'door' || kinds[0] === 'window') ? '' : t('Select a door or window first')) });
   add('window-well', t('Selection'), t('Window well outside a basement window or door'), rowOf('#panel-body [data-window-well]'),
     { reason: noHouse || (!wellKind ? t('Select a door or window first') : offersWell(ed, ed.selected[0]) ? '' : t('Select a window or door whose lower edge is below the ground outside')) });
   add('opening-shape', t('Selection'), t('Shape of the window or passage: round, arched, six-sided'), rowOf('#panel-body .shape-pictures'),
@@ -626,9 +630,9 @@ export function commandList(deps: CommandDeps): Command[] {
       add(id, t('Settings'), t(label, { name: o.textContent!.trim() }), choose(select!, o.value), { words: `${o.textContent}|${WORDS[id] ?? WORDS[prefix] ?? ''}` });
     }
   }
-  for (const id of ['ambient-occlusion', 'drag-any', 'save-automatically', 'dark-canvas']) {
+  for (const id of ['ambient-occlusion', 'drag-any', 'refuse-breaks', 'save-automatically', 'dark-canvas']) {
     const box = one<HTMLInputElement>(`#${id}`)!, label = name(box.parentElement!);
-    add(id, t('Settings'), t('Turn on or off: {name}', { name: label }), () => box.click(), { words: label, ...(id === 'ambient-occlusion' && vp.mode === 'plan' ? { needs: { view: 'floor' as const } } : { reason: box.disabled ? t('Not available here') : '' }) });
+    add(id, t('Settings'), t('Turn on or off: {name}', { name: label }), () => box.click(), { words: `${label}|${WORDS[id] ?? ''}`, ...(id === 'ambient-occlusion' && vp.mode === 'plan' ? { needs: { view: 'floor' as const } } : { reason: box.disabled ? t('Not available here') : '' }) });
   }
   add('reset-panel-layout', t('Settings'), name(one('#reset-panel-layout')!), () => one('#reset-panel-layout')!.click());
   add('help', t('Help'), t('Keyboard shortcuts'), () => toggleHelp(true), { key: key('help') });

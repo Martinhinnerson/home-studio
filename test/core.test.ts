@@ -107,7 +107,9 @@ describe('normalize', () => {
   test('errors', () => {
     expect(() => normalize({ house: 'x', floors: [] })).toThrow('the house needs at least one floor');
     expect(() => normalize({ floors: [{ walls: [] }] })).toThrow('floor 1 needs an id');
-    expect(() => normalize({ floors: [{ id: 'a', walls: [{ from: [0, 0], to: [4, 0], openings: [{ type: 'window', offset: 4 }] }] }] })).toThrow('does not fit in the wall');
+    // one off its wall's end loads, built at the end (#914); the house check names it
+    const off = normalize({ floors: [{ id: 'a', walls: [{ from: [0, 0], to: [4, 0], openings: [{ type: 'window', offset: 4, width: 1 }] }] }] }).floors[0]!.walls[0]!.ops[0]!;
+    expect([off.a, off.b]).toEqual([3, 4]);
     expect(() => normalize({ floors: [{ id: 'a', walls: [{ from: [0, 0], to: [4, 0], openings: [{ type: 'door', offset: 1, door: { opens: 'e' } }] }] }] })).toThrow('opens must be n or s');
     expect(() => normalize({ floors: [{ id: 'a', walls: [{ from: [0, 0], to: [4, 0], finish: { e: 'x' } }] }] })).toThrow('finish side');
     // nothing built yet is a warning, with or without a plot (#402, #611): the first wall can be drawn or traced

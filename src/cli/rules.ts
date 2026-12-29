@@ -29,7 +29,7 @@ export async function runRules(argv: string[]): Promise<number> {
     console.log(json ? JSON.stringify({ rules: rows }) : rows.map((r) => `${r.rule.padEnd(16)} ${r.level.padEnd(8)}${(r.limit === undefined ? '' : `${r.limit}${r.unit === 'm' ? ' m' : ''}`).padEnd(8)}${r.changed ? '* ' : '  '}${r.what}`).join('\n') + '\n* changed in this house');
     return 0;
   }
-  const r = checkRules(house, houseIgnore(loaded.document.raw()));
+  const r = checkRules(house, houseIgnore(loaded.document.raw()), loaded.document);
   if (json) console.log(JSON.stringify({ errors: r.errors, warnings: r.warnings, setAside: r.aside.length, violations: r.list.map(({ about: _, ...v }) => v) }));
   else {
     console.log(`${r.errors} error(s), ${r.warnings} warning(s)${r.aside.length ? `, ${r.aside.length} set aside in inspect.ignore` : ''}`);

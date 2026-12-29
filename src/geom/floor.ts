@@ -716,7 +716,7 @@ class FloorBuilder {
         // (the header over a passage with a head is in around())
       } else if (op.kind === 'door') {
         const tr = op.style ? this.doorTransom(lookupStyle(op.style, this.house.openingStyles), head) : undefined;
-        if (tr && (op.frame ?? true)) this.transomLight(horiz, op.a, op.b, mid, tr, this.F, this.G, -Infinity, H, head);
+        if (tr && (op.frame ?? true)) this.transomLight(horiz, op.a, op.b, mid, tr, this.F, this.G, -Infinity, H, head, lookupStyle(op.style!, this.house.openingStyles));
         if (op.side_lights) this.sideLights(horiz, op, mid, tr, this.F, this.G, -Infinity, H, head);
         if (!tr || (op.frame ?? true)) this.overLeaf(horiz, op, mid, tr, this.F, this.G, -Infinity, H, head);
       } else if (op.kind === 'window') {
@@ -744,7 +744,7 @@ class FloorBuilder {
         if (tr) {
           this.FU ??= new Part('Window frames upper');
           this.GU ??= new Part('Window glass upper');
-          this.transomLight(horiz, op.a, op.b, mid, tr, this.FU, this.GU, H, Infinity, head);
+          this.transomLight(horiz, op.a, op.b, mid, tr, this.FU, this.GU, H, Infinity, head, lookupStyle(op.style, this.house.openingStyles));
         }
         if (op.side_lights) {
           this.FU ??= new Part('Window frames upper');
@@ -1139,14 +1139,20 @@ class FloorBuilder {
     // a style's own frame and sill board materials (#222); without them the house's window frame
     const fm = st.frame_material ? this.M.get(st.frame_material) : this.m_frame;
     const sm = st.sill_board && st.sill_board.material ? this.M.get(st.sill_board.material) : fm;
+    const gm = this.glassOf(st);
     for (const q of windowBoxes(st, a, b, s, h)) {
       const za = Math.max(q.z0, lo), zb = Math.min(q.z1, hi);
       if (zb - za < 1e-5) continue;
-      const [bld, m] = q.part === 'glass' ? [Gp, this.m_glass] : [Fp, q.part === 'sill' ? sm : fm];
+      const [bld, m] = q.part === 'glass' ? [Gp, gm] : [Fp, q.part === 'sill' ? sm : fm];
       if (horiz) bld.mesh.box(q.u0, c + q.v0, q.u1, c + q.v1, za, zb, m);
       else bld.mesh.box(c + q.v0, q.u0, c + q.v1, q.u1, za, zb, m);
     }
     if (h > this.H && this.H > s) editNew(Gp.mesh, before, (tr) => (tr.p.every((p) => Math.abs(p[2] - this.H) < 1e-4) ? null : undefined));
+  }
+
+  /** The material of a style's glass panes (#916): its own `glass`, else the house's. */
+  glassOf(st: OpeningStyle | undefined): Material {
+    return st?.glass ? this.M.get(st.glass) : this.m_glass;
   }
 
   /** The transom of a door style (#357), when the hole is tall enough for it over a leaf of 1.5 m or more. */
@@ -1155,8 +1161,8 @@ class FloorBuilder {
   }
 
   /** The fixed light over a door's leaf, in the wall's frame and glass parts, from z lo up to hi. */
-  transomLight(horiz: boolean, a: number, b: number, c: number, t: Transom, Fp: Part, Gp: Part, lo: number, hi: number, head = this.HEAD): void {
-    this.fixedLight(horiz, c, transomBoxes(t, a, b, head), Fp, Gp, lo, hi, head);
+  transomLight(horiz: boolean, a: number, b: number, c: number, t: Transom, Fp: Part, Gp: Part, lo: number, hi: number, head = this.HEAD, st?: OpeningStyle): void {
+    this.fixedLight(horiz, c, transomBoxes(t, a, b, head), Fp, Gp, lo, hi, head, this.m_frame, this.glassOf(st));
   }
 
   /** The frame between a door's leaf and what stands over it (#900), where a transom or side lights are in the hole:
@@ -1174,15 +1180,15 @@ class FloorBuilder {
     const { a, b, bar } = op.side_lights!, top = t ? head - t.height - t.bar : head;
     const st = op.style ? lookupStyle(op.style, this.house.openingStyles) : undefined;
     const boxes = [...(a ? sideLightBoxes(op.a, op.a + a, op.a + a + bar, top) : []), ...(b ? sideLightBoxes(op.b - b, op.b, op.b - b - bar, top) : [])];
-    this.fixedLight(horiz, c, boxes, Fp, Gp, lo, hi, head, st?.frame_material ? this.M.get(st.frame_material) : this.m_frame);
+    this.fixedLight(horiz, c, boxes, Fp, Gp, lo, hi, head, st?.frame_material ? this.M.get(st.frame_material) : this.m_frame, this.glassOf(st));
   }
 
-  fixedLight(horiz: boolean, c: number, boxes: StyleBox[], Fp: Part, Gp: Part, lo: number, hi: number, head: number, frame = this.m_frame): void {
+  fixedLight(horiz: boolean, c: number, boxes: StyleBox[], Fp: Part, Gp: Part, lo: number, hi: number, head: number, frame = this.m_frame, glass = this.m_glass): void {
     const before = snapshot(Gp.mesh);
     for (const q of boxes) {
       const za = Math.max(q.z0, lo), zb = Math.min(q.z1, hi);
       if (zb - za < 1e-5) continue;
-      const [bld, m] = q.part === 'glass' ? [Gp, this.m_glass] : [Fp, frame];
+      const [bld, m] = q.part === 'glass' ? [Gp, glass] : [Fp, frame];
       if (horiz) bld.mesh.box(q.u0, c + q.v0, q.u1, c + q.v1, za, zb, m);
       else bld.mesh.box(c + q.v0, q.u0, c + q.v1, q.u1, za, zb, m);
     }
@@ -1193,12 +1199,13 @@ class FloorBuilder {
    *  glass in the house's glass (so the viewer's glazing applies), the handle in steel. Laid out at its full
    *  height and pressed into h (the leaf under the cut), so the outside view's stretch gives it back true. */
   styledLeaf(mesh: Mesh, st: DoorStyle, width: number, fullH: number, h: number, leaf: Material): void {
+    // (leafBoxes takes the style's own glass, #916)
     // recessed panels a touch darker and grooves darker still, so a styled leaf reads without shadows (#527)
-    this.leafBoxes(mesh, doorLeaf(st, width, fullH), width, fullH, h, leaf);
+    this.leafBoxes(mesh, doorLeaf(st, width, fullH), width, fullH, h, leaf, this.glassOf(st));
   }
 
-  leafBoxes(mesh: Mesh, boxes: StyleBox[], width: number, fullH: number, h: number, leaf: Material): void {
-    const mat = { leaf, panel: this.M.shade(leaf, 0.92), frame: leaf, sill: leaf, bar: leaf, groove: this.M.shade(leaf, 0.7), glass: this.m_glass, handle: this.M.get('steel') };
+  leafBoxes(mesh: Mesh, boxes: StyleBox[], width: number, fullH: number, h: number, leaf: Material, glass = this.m_glass): void {
+    const mat = { leaf, panel: this.M.shade(leaf, 0.92), frame: leaf, sill: leaf, bar: leaf, groove: this.M.shade(leaf, 0.7), glass, handle: this.M.get('steel') };
     const k = h / fullH;
     for (const q of boxes) {
       if (q.part === 'leaf' && q.u1 - q.u0 >= width - 1e-6 && q.z1 - q.z0 >= fullH - 1e-6) roundedBox(mesh, q.u0, q.v0, q.u1, q.v1, 0, h, leaf, 0.008);
@@ -1283,7 +1290,7 @@ class FloorBuilder {
           const hz = Math.min(1.0, fullH / 2), u = w - 0.07;
           for (const s of [1, -1]) boxes.push({ u0: u, u1: u + 0.025, v0: Math.min(s * half, s * (half + 0.0015)), v1: Math.max(s * half, s * (half + 0.0015)), z0: hz - 0.09, z1: hz + 0.09, part: 'handle' });
         }
-        this.leafBoxes(b.mesh, boxes, w - 0.004, fullH, h, leaf);
+        this.leafBoxes(b.mesh, boxes, w - 0.004, fullH, h, leaf, this.glassOf(st));
         const props = { role: 'door', element, shell, entity_id: d.entity || null, kind: 'door', swing: k * turn };
         if (!parent) { parent = this.done(b, { ...props, stretch }, [at[0], at[1], 0], closed + open); continue; }
         const node: SceneNode = { name: b.name, loc: [w, 0, 0], rot: k * open, mesh: b.mesh, extras: { src: d.src, ...Object.fromEntries(Object.entries(props).filter(([, v]) => v !== null)) } };
@@ -1301,7 +1308,7 @@ class FloorBuilder {
           const hz = Math.min(1.0, fullH / 2), u = i === 0 ? p.w - 0.075 : 0.045;
           for (const s of [1, -1]) boxes.push({ u0: u, u1: u + 0.025, v0: Math.min(s * p.half, s * (p.half + 0.0015)), v1: Math.max(s * p.half, s * (p.half + 0.0015)), z0: hz - 0.09, z1: hz + 0.09, part: 'handle' });
         }
-        this.leafBoxes(b.mesh, boxes, p.w, fullH, h, leaf);
+        this.leafBoxes(b.mesh, boxes, p.w, fullH, h, leaf, this.glassOf(st));
         children.push({ name: b.name, loc: [p.u0, side * p.v, 0], mesh: b.mesh, extras: {
           src: d.src, role: p.moving ? 'door' : 'trim', stretch, ...(shell ? { shell } : {}),
           ...(p.moving ? { element, kind: 'slide', slide: round(p.dx, 4), ...(d.entity ? { entity_id: d.entity } : {}) } : {}) } });

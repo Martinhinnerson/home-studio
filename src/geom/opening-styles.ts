@@ -7,7 +7,7 @@
  *  (centre 0), z up from the floor. Window: u along the wall's axis, v across from the wall's centre. */
 export interface StyleBox {
   u0: number; u1: number; v0: number; v1: number; z0: number; z1: number;
-  /** leaf: the leaf's own material; panel: a recessed panel in it; glass: the house's glass; handle: steel;
+  /** leaf: the leaf's own material; panel: a recessed panel in it; glass: the house's glass unless the style has `glass`; handle: steel;
    *  frame: a window's frame material; bar: a glazing bar, in it too; groove: a joint or rib line, a darker shade of the leaf (it reads in flat light) */
   part: 'leaf' | 'panel' | 'glass' | 'handle' | 'frame' | 'groove' | 'sill' | 'bar';
 }
@@ -25,6 +25,8 @@ export interface Threshold { height?: number; depth?: number; material?: string 
 export interface StyleTrim {
   /** the frame's (a door's lining's) material; default: a window's `frame`, a door's `trim` */
   frame_material?: string;
+  /** the material of this opening's glass panes (#916), a material id or "#rrggbb"; default the house's `glass` */
+  glass?: string;
   /** false: no casings */
   casing?: Casing | false;
 }
@@ -186,11 +188,11 @@ export function styleProblem(style: unknown, kind: string, shaped = false, local
 // `like` starts from another style (the house's own or a built-in); the other keys override its fields. A null
 // removes an optional field (strip, transom). The house's id wins over a built-in one of the same name.
 
-const TRIM_KEYS = ['frame_material', 'casing'];
+const TRIM_KEYS = ['frame_material', 'glass', 'casing'];
 const DOOR_KEYS = ['stile', 'rail', 'bottom', 'bands', 'handle', 'strip', 'transom', 'overhead', 'leaves', 'slide', 'side_light', 'fold', 'frame', 'depth', ...TRIM_KEYS, 'threshold'];
 const WINDOW_KEYS = ['frame', 'depth', 'cols', 'rows', 'mullion', 'sash', 'transom', 'bars', ...TRIM_KEYS, 'sill_board'];
 /** Keys whose null puts the builder's default back (an optional part or a trim key). */
-const DROPPABLE = ['strip', 'transom', 'overhead', 'leaves', 'slide', 'side_light', 'fold', 'bars', 'frame_material', 'casing', 'sill_board', 'threshold'];
+const DROPPABLE = ['strip', 'transom', 'overhead', 'leaves', 'slide', 'side_light', 'fold', 'bars', 'frame_material', 'glass', 'casing', 'sill_board', 'threshold'];
 /** Object keys whose fields override the base style's one by one ({like: x, casing: {outside: false}}). */
 const MERGED = ['overhead', 'casing', 'sill_board', 'threshold', 'bars', 'side_light'];
 /** What a mapping starts from when the base style has none. */
@@ -251,8 +253,8 @@ function fieldValue(key: string, v: unknown, at: string): { ok: true; v: unknown
         ?? (v.windows === undefined || v.windows === 0 ? null : count(v.windows, `${at}.windows`))
         ?? (v.ribs === undefined || v.ribs === 0 ? null : num(v.ribs, 0.05, 1, `${at}.ribs`));
     }
-  } else if (key === 'frame_material') {
-    why = typeof v === 'string' && v.trim() ? null : `frame_material is a material id or "#rrggbb" (got ${JSON.stringify(v)})`;
+  } else if (key === 'frame_material' || key === 'glass') {
+    why = typeof v === 'string' && v.trim() ? null : `${key} is a material id or "#rrggbb" (got ${JSON.stringify(v)})`;
   } else if (key === 'casing' || key === 'sill_board' || key === 'threshold') {
     const mat = (o: Record<string, unknown>) => (o.material === undefined || (typeof o.material === 'string' && o.material.trim()) ? null : `${at}.material is a material id or "#rrggbb"`);
     const bool = (o: Record<string, unknown>, k: string) => (o[k] === undefined || typeof o[k] === 'boolean' ? null : `${at}.${k} is true or false`);

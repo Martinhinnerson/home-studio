@@ -504,7 +504,7 @@ export class WallTool extends Tool {
     const zero = unmoved(g, w0);
     if (zero) { this.ov.clear('move-'); this.ov.note(null); return; }
     const r = dryRun(this.ed.doc!, [cmd]);
-    const ruled = r.ok ? followersOf(this.ed.raw, [cmd]) : null;
+    const ruled = r.ok ? followersOf(this.ed.raw, [cmd], this.ed.doc!.free) : null;
     if (!r.ok || ruled?.refusal) {
       const message = r.ok ? ruled!.refusal! : r.message;
       const own = this.ov;

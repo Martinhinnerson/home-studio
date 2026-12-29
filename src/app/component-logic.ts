@@ -240,6 +240,7 @@ export function keyControl(key: string, value: unknown, ctx: KeyContext): KeyCon
     if (key === 'side') return { kind: 'enum', options: ['hinge', 'handle', 'both'] };
     if (key === 'slide') return { kind: 'enum', options: SLIDES };
     if (key === 'frame') return { kind: 'length' };
+    if (key === 'glass') return { kind: 'material' };
     if (STYLE_GROUPS[key] && (value === undefined || value === false || isObj(value))) return { kind: 'group', ...STYLE_GROUPS[key] };
   }
   if (key === 'style' && (value === undefined || typeof value === 'string')) {

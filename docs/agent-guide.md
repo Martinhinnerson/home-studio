@@ -229,6 +229,9 @@ Change it later with `opening.move`, `opening.set` (width, `flip`) or `opening.d
 
 **Panes, glazing bars, side lights, folding doors, shapes** (#883, #884): `"style":"three-pane"`, `{"like":"two-pane","bars":{"cols":2,"rows":3}}`, `{"like":"panel","side_light":{"side":"handle"}}` (`hinge`, `handle` or `both`), `folding` or `{"like":"folding","fold":4}`. A side light narrows the leaf, not the opening; with less than 0.80 m left the op is refused and says how wide the opening must be: give `width` first, in the same batch, if the owner wants that. `opening.set {shape: "arch"|"round"|"hex"|null, rise}` on windows and passages; take off `style` and `covering` first (`null`).
 
+**Frosted or coloured glass** (#916): the style key `glass` (material id or `#rrggbb`) sets one opening's panes: `{"op":"opening.set","opening":"d1","style":{"like":"full-glass","glass":"frosted_glass"}}`, or on a house style `{"op":"opening_style.set","id":"bath-door","glass":"frosted_glass"}` (null: the house's glass). `frosted_glass` is built in. Openings without the key keep the house's `glass`.
+
+
 **Window wells** (#890) at a basement window or door: `{"op":"opening.set","opening":"basement.walls[0].openings[1]","window_well":true}` or `{"depth":1.0,"grating":true}` (docs/format.md). `foundation` lists windows and doors under the ground without one; `rules` says when one is too deep without a grating or in the way of something.
 
 **Move walls and rooms:** rooms drawn along a wall follow `wall.move`, `wall.move-end` and `group.move` in the same step
@@ -300,8 +303,8 @@ window centred on its wall or on a room's side; `{kind: gap, a, b, axis?: x|y, d
 partner of a moved item follows, on along a chain); `{kind: offset, terrace, floor, dz?}` keeps a deck's or terrace's top
 `dz` above a floor's level (`distance` and `dz` default to what they are now). Each is applied at once, then after every
 later op in the same batch, so an edit and its fix-up are one undo step. Sliding a centred window or raising a held
-terrace is refused (release first: `constraint.remove {id}`), as are two constraints that cannot both hold and a gap that
-closes a loop. `{kind: parallel, a, b, distance?}` keeps the clear distance between two parallel walls (corridor width):
+terrace is refused (release first: `constraint.remove {id}`), as is adding two constraints that cannot both hold or a gap
+that closes a loop; a later edit that leaves one unmet is made and named (free editing, under `hs rules`; `--strict` refuses). `{kind: parallel, a, b, distance?}` keeps the clear distance between two parallel walls (corridor width):
 the other wall moves like `wall.move`. `{kind: stair, stair, wall, distance?}` keeps a stair by a wall, `{kind: stair,
 stair, other, by?}` over or under a stair on another floor. `{kind: area, room, area}` only notes a wanted area;
 `room.reach-area {room, wall, area?}` moves that one wall until the room has it, or refuses (nothing else moves walls to
@@ -476,6 +479,17 @@ Exit codes are those of `do`: 5 ambiguous (`error.candidates`), 6 impossible (th
 the way), 3 stale revision. Code calls `planRecipe` / `runRecipe` in `src/core/recipes/`.
 
 ## The design rules: `hs rules house.yaml`
+
+**Free editing (#914).** `edit` (and the MCP tools) make a change that breaks a design rule instead of refusing it: a door
+or window pushed off its wall or into another wall (`opening-host`) or over another (`opening-overlap`), a wall moved past
+the end of a neighbour (the neighbour stays and their corner opens: `wall-joint`) or over the whole room beside it (the room stays, under
+the one that grew: `room-overlap`), a constraint that no longer holds (kept,
+left unmet: `constraint`). The JSON's `breaks` lists what the change added, and each is also first in `warnings` (also
+with `--preview`, and in the MCP tools' results, which the chat uses): never leave one unmentioned; fix it in the next batch
+or tell the owner.
+`--strict` refuses such a change, as before. Locks, confirmed measurements, sliding a held value directly, malformed
+batches, a wall of no length and a file that would not load are refused either way. A door or window off its wall is built
+where it fits nearest (at the wall's end); the file keeps its own place.
 
 One check against the house's design rules, the same list as **Check the house** in the editor, with `--json` and exit 2 when there are errors. `--list` shows the rules with their level (`error`, `warning`, `off`) and the number each goes by. Nothing runs it by itself: run it when a round of edits is done. Change a rule with `{"op":"rule.set","rule":"walkway","level":"error","limit":"70 cm"}` (`null` puts back the usual) and leave one result out with `inspect.ignore` and its key; both are the owner's choices, so ask first. A rule the house changed holds for `tour`, `check` and `health` too: off leaves its findings out, an error is `high`, a warning `medium`. Code: `src/core/rules.ts` (the table), `src/core/rule-check.ts`.
 

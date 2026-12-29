@@ -58,6 +58,7 @@ export const LIBRARY: Record<string, Entry> = {
   door: ['Outer door', '#efeeea', 0.6],
   door_inner: ['Inner door', '#fbfaf7', 0.6],
   door_glass: ['Door glass', '#e6eef1', 0.2],
+  frosted_glass: ['Frosted glass', '#f4f6f7', 0.85, 0.9],
   car_glass: ['Car glass', '#2d3944', 0.08],
   door_dark: ['Door dark', '#3a3d42', 0.5],
   // façades and roofs

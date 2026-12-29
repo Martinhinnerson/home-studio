@@ -72,8 +72,9 @@ function slim(raw: any, need: Need, keep: Set<string>, floor: string | null): an
   return out;
 }
 
-/** What the rules do on top of `cmds`, or null when no rule can be touched by them. */
-export function followersOf(raw: any, cmds: readonly EditCommand[]): Followers | null {
+/** What the rules do on top of `cmds`, or null when no rule can be touched by them. `free`: as a free document takes
+ *  them (#914), where a rule that cannot hold is left unmet instead of refusing. */
+export function followersOf(raw: any, cmds: readonly EditCommand[], free = false): Followers | null {
   const rules = readConstraints(raw).filter((c) => c.kind !== 'offset' && c.kind !== 'area');
   if (!rules.length || !cmds.length) return null;
   const gaps = rules.flatMap((c) => (c.kind === 'gap' ? [c.a, c.b] : []));
@@ -90,6 +91,7 @@ export function followersOf(raw: any, cmds: readonly EditCommand[]): Followers |
   let doc: HouseDocument, snap: ReturnType<typeof constraintSnap>, plain: any, before: any;
   try {
     doc = HouseDocument.parse(JSON.stringify(slim(raw, need, new Set([...gaps, ...named]), floor), null, 1));
+    doc.free = free;
     before = doc.raw();
     snap = constraintSnap(doc);
     applyCommands(doc, cmds);
@@ -182,12 +184,12 @@ export class FollowPreview {
   }
 
   private draw(cmds: readonly EditCommand[]): void {
-    const key = JSON.stringify(cmds);
+    const away = lookingElsewhere(this.ed), key = JSON.stringify([cmds, away || this.ed.doc?.free]);
     if (key === this.key) return;
     this.key = key;
     this.erase();
-    if (lookingElsewhere(this.ed)) return;
-    const found = followersOf(this.ed.raw, cmds);
+    if (away) return;
+    const found = followersOf(this.ed.raw, cmds, this.ed.doc?.free);
     if (!found) return;
     const lockedPath = found.items.map((f) => this.ed.doc?.findItem(f.uid)?.path).find((p) => p && this.ed.states.isLocked(p));
     this.shown = lockedPath ? { ...NONE, refusal: t('A piece that would follow is locked. Unlock it to change it.') } : found;

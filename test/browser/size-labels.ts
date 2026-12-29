@@ -123,7 +123,9 @@ try {
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await settle(page);
-  assert.ok(Math.abs((await labels(page)).find((x) => x.text.startsWith('2.20'))!.x - before.x) < 2, 'Escape puts them back');
+  let back = Infinity;           // the labels follow with the next drawing, which a busy computer may be late with
+  for (const end = Date.now() + 5000; back >= 2 && Date.now() < end; await page.waitForTimeout(50)) back = Math.abs((await labels(page)).find((x) => x.text.startsWith('2.20'))!.x - before.x);
+  assert.ok(back < 2, `Escape puts them back: ${back} px off`);
   await page.keyboard.press('r');
   await settle(page);
   l = await labels(page);

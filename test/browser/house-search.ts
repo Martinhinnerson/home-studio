@@ -281,6 +281,13 @@ try {
   assert.equal(await phone.getByRole('group', { name: 'Saker' }).count(), 1);
   assert.match(await status(phone), /träffar/);
   await shot(phone, '390-lampa');
+  // a list as long as the page goes over the panel's handle: a result under it could not be pressed
+  await ask(phone, '>');
+  const over = await phone.evaluate(() => {
+    const handle = document.querySelector('#sheet-handle')!.getBoundingClientRect(), list = document.querySelector('#find')!.getBoundingClientRect();
+    return { reaches: list.bottom > handle.bottom, on: document.elementFromPoint(handle.left + handle.width / 2, handle.top + handle.height / 2)?.closest('#find, #sheet-handle')?.id };
+  });
+  assert.deepEqual(over, { reaches: true, on: 'find' });
   await ask(phone, 'kitchen');
   await shot(phone, '390-kitchen');
   const fits = await phone.evaluate(() => {

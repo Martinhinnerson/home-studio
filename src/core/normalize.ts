@@ -365,6 +365,19 @@ function opening(o: any, ow: string, d: FloorDefaults, styles?: StyleLib, src?: 
   return { kind, width, off: num(o.offset, `${ow} offset`) };
 }
 
+/** Where an opening is built along its wall. One that runs off its wall (the wall moved or was shortened under it, which
+ *  free editing allows, #914) is built where it fits nearest, at the wall's end, and as wide as the wall when it is wider;
+ *  the file keeps the place it gives, and the house check names it (rule opening-host). `reach`: how far it may run,
+ *  past the end by half a corner. A polygon cannot be narrowed: one wider than its wall does not load. */
+function fitted(width: number, off: number, length: number, reach: number, polygon: boolean, ow: string): { width: number; off: number } {
+  if (width > reach + 1e-6) {
+    if (polygon || !(length > 0)) throw new HouseError(`${ow}: does not fit in the wall: the opening is wider than the wall (width ${width.toFixed(2)}, wall ${length.toFixed(2)})`);
+    return { width: length, off: 0 };
+  }
+  if (off < -1e-6 || off + width > reach + 1e-6) return { width, off: Math.max(0, Math.min(off, length - width)) };
+  return { width, off };
+}
+
 /** An opening must have a positive width (#625). Overlap is a check error, not a load error (see openingOverlaps). */
 function openingSane(width: number, ow: string): void {
   if (!(width > 0)) throw new HouseError(`${ow}: width must be greater than 0 (got ${width})`);
@@ -677,16 +690,12 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
   const doors: Door[] = [];
   openings(w, where).forEach((o: any, j: number) => {
     const ow = `${where}, opening ${j + 1}`;
-    const { kind, width: w0, off } = opening(o, ow, d, styles, `${flId}.walls[${i}].openings[${j}]`);
+    const { kind, width: w0, off: given } = opening(o, ow, d, styles, `${flId}.walls[${i}].openings[${j}]`);
     const sh = shapeSpec(o, ow, kind);
-    const width = sh?.points ? Math.max(...sh.points.map((p) => p[0])) : w0;
+    const length = Math.abs(b[axis] - a[axis]);
+    const { width, off } = fitted(sh?.points ? Math.max(...sh.points.map((p) => p[0])) : w0, given, length, length + t, !!sh?.points, ow);
     const lo = sign > 0 ? a[axis] + off : a[axis] - off - width;
     const hi = lo + width;
-    const length = Math.abs(b[axis] - a[axis]);
-    if (width > length + t + 1e-6) throw new HouseError(`${ow}: does not fit in the wall: the opening is wider than the wall (width ${width.toFixed(2)}, wall ${length.toFixed(2)})`);
-    if (off < -1e-6 || off + width > length + t + 1e-6) {
-      throw new HouseError(`${ow}: does not fit in the wall (offset ${off.toFixed(2)} + width ${width.toFixed(2)} > length ${length.toFixed(2)})`);
-    }
     openingSane(width, ow);
     const op: Opening = { a: round(lo, 4), b: round(hi, 4), kind };
     windowExtra(op, o, ow, styles);
@@ -785,15 +794,11 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
   const doors: Door[] = [];
   openings(w, where).forEach((o: any, j: number) => {
     const ow = `${where}, opening ${j + 1}`;
-    const { kind, width: w0, off } = opening(o, ow, d, styles, `${flId}.walls[${i}].openings[${j}]`);
+    const { kind, width: w0, off: given } = opening(o, ow, d, styles, `${flId}.walls[${i}].openings[${j}]`);
     const sh = shapeSpec(o, ow, kind);
-    const width = sh?.points ? Math.max(...sh.points.map((p) => p[0])) : w0;
+    const { width, off } = fitted(sh?.points ? Math.max(...sh.points.map((p) => p[0])) : w0, given, along, along, !!sh?.points, `${ow}${arc ? ' (along its arc)' : ''}`);
     const lo = off;
     const hi = lo + width;
-    if (width > along + 1e-6) throw new HouseError(`${ow}: does not fit in the wall: the opening is wider than the wall (width ${width.toFixed(2)}, wall ${along.toFixed(2)}${arc ? ' along its arc' : ''})`);
-    if (lo < -1e-6 || hi > along + 1e-6) {
-      throw new HouseError(`${ow}: does not fit in the wall (offset ${lo.toFixed(2)} + width ${width.toFixed(2)} > length ${along.toFixed(2)}${arc ? ' along its arc' : ''})`);
-    }
     openingSane(width, ow);
     const op: Opening = { a: round(lo, 4), b: round(hi, 4), kind };
     windowExtra(op, o, ow, styles);

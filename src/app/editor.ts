@@ -33,6 +33,8 @@ import { showSelection } from './selection-draw.ts';
 import { ObjectStates } from './object-states.ts';
 import { applyUnlocks, assertCertainty, parseUnlock, takeGrantedUnlocks } from '../core/certainty.ts';
 import { ConstraintError, constraintSnap, enforceConstraints, releaseGone, takePulled } from '../core/constraints.ts';
+import { freeBreaks, newBreaks } from '../core/rule-check.ts';
+import { CHECK_EVENT, refuseBreaks } from './work-hints.ts';
 import { HouseStateError } from '../core/document-check.ts';
 import { blockedWords } from './rule-words.ts';
 import { linkRefusal } from './link-words.ts';
@@ -91,7 +93,11 @@ export type Draft = readonly EditCommand[] | {
 export type AltCheck = (before: string, after: string, raw: unknown) => string | null;
 
 export class Editor {
-  doc: HouseDocument | null = null;
+  private docNow: HouseDocument | null = null;
+  /** The house file being edited. Free (#914): an edit that breaks a design rule is made, unless the owner asked for such
+   *  edits to be refused (work-hints.ts refuseBreaks); what clones it for a drag or a try is the same. */
+  get doc(): HouseDocument | null { return this.docNow; }
+  set doc(d: HouseDocument | null) { if (d) d.free = !refuseBreaks(); this.docNow = d; }
   house: House | null = null;
   source: Source | null = null;
   selection: Selection | null = null;
@@ -388,6 +394,7 @@ export class Editor {
     const original = this.raw;
     let released = 0, mid: any = null, named: any = null, unlocked: ReturnType<typeof takeGrantedUnlocks> = [];
     takePulled(this.doc);
+    this.doc.free = !refuseBreaks();
     try {
       for (const step of opts.then ? [fn, opts.then] : [fn]) {
         const rules = constraintSnap(this.doc);   // relationships that hold (#213, #438): the same step moves what follows
@@ -420,6 +427,7 @@ export class Editor {
     }
     if (released) this.toast(tn(released, 'A rule about something that is gone was removed.', '{n} rules about things that are gone were removed.'));
     if (this.doc.toString() === before) return true;
+    if (this.doc.free) this.tellBreaks(before);
     const group = this.group, joins = !!group && group.after === before && this.history.top === group.start;
     if (!opts.amend && !joins) {
       this.history.push(before, describeChange(original, named ?? this.raw));
@@ -431,6 +439,26 @@ export class Editor {
     }
     this.changed(original);
     return true;
+  }
+
+  /** What the house broke when it was last looked at, and the look under way (#914). */
+  private broken: { text: string; list: ReturnType<typeof freeBreaks> } | null = null;
+  private breaksOf: { before: string; session: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  /** Says which design rules an edit broke, a moment after it: a large house takes a while to go through, and edits that
+   *  follow close on each other are told of together. Only what was not broken before them. */
+  private tellBreaks(before: string): void {
+    const of = this.breaksOf?.session === this.session ? this.breaksOf.before : before;
+    clearTimeout(this.breaksOf?.timer);
+    this.breaksOf = { before: of, session: this.session, timer: setTimeout(() => {
+      const same = this.breaksOf?.session === this.session;
+      this.breaksOf = null;
+      if (!same || !this.doc || this.alternative !== null) return;
+      const had = this.broken?.text === of ? this.broken.list : freeBreaks(HouseDocument.parse(of)), now = freeBreaks(this.doc);
+      this.broken = { text: this.doc.toString(), list: now };
+      const n = newBreaks(had, now).length;
+      if (n) this.toast(tn(n, 'Done. It breaks a design rule: Check the house lists it.', 'Done. It breaks {n} design rules: Check the house lists them.'),
+        { label: t('Check the house'), run: () => window.dispatchEvent(new Event(CHECK_EVENT)) });
+    }, 250) };
   }
 
   undo(count = 1): void {

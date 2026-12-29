@@ -17,6 +17,7 @@ import { StudyView } from './study-view.ts';
 import { h } from './panel.ts';
 import { byRef } from './selection-actions.ts';
 import { docHouse } from './tool-roof.ts';
+import { CHECK_EVENT, refuseBreaks, setRefuseBreaks } from './work-hints.ts';
 
 interface Row { v: Violation; words: string; where: string }
 interface Result { session: number; revision: number; rows: Row[]; aside: (Row & { by: string })[]; run: number }
@@ -43,7 +44,7 @@ export async function checkHouse(ed: Editor): Promise<boolean> {
   try {
     const house = docHouse(ed);
     if (!house) { ed.toast(t('The house cannot be read. Fix or undo the last change first.')); return false; }
-    const r = checkRules(house, houseIgnore(ed.raw)), say = resultWords(ed, house);
+    const r = checkRules(house, houseIgnore(ed.raw), ed.doc), say = resultWords(ed, house);
     const row = (v: Violation): Row => ({ v, words: say(v), where: floorName(ed, v.floor) });
     result = { session: ed.session, revision: ed.revision, rows: r.list.map(row), aside: r.aside.map((x) => ({ ...row(x.violation), by: x.by })), run: ++runs };
     current = '';
@@ -206,6 +207,14 @@ export function mountHouseCheck(ed: Editor, tab: HTMLElement, d: CheckDeps): voi
     study?.update();
   };
   ed.on((what) => { if (what === 'doc') tell(); });
+  // an edit that broke a rule says so with this (editor.ts, #914): the check, shown
+  window.addEventListener(CHECK_EVENT, () => { if (ed.lookOnly()) return; d.section('check-house'); void checkHouse(ed); });
+  // the setting in the editor's settings (the gear): refuse an edit that breaks a rule (#914)
+  const refuse = document.getElementById('refuse-breaks') as HTMLInputElement | null;
+  if (refuse) {
+    refuse.checked = refuseBreaks();
+    refuse.onchange = () => { setRefuseBreaks(refuse.checked); if (ed.doc) ed.doc.free = !refuse.checked; /* what a drag tries out goes by it at once */ ed.toast(refuse.checked ? t('Edits that break a rule are refused.') : t('Edits that break a rule are made. Check the house lists what they broke.')); };
+  }
   const prev = ed.vp.onRender;
   ed.vp.onRender = () => { prev?.(); marksNow(); };
 }

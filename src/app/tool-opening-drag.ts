@@ -210,7 +210,7 @@ export class OpeningSlider {
     this.ed.live([{ op: 'opening.move', opening: `${s.src}.openings[${s.j}]`, centre: +s.centre.toFixed(3) }]);
     // a rule that holds it says so while it is slid, not only on release
     const held = Math.abs(s.centre - (s.start + s.width / 2)) < 0.0005 ? null
-      : followersOf(this.ed.raw, [{ op: 'opening.move', opening: `${s.src}.openings[${s.j}]`, centre: +s.centre.toFixed(3) }])?.refusal;
+      : followersOf(this.ed.raw, [{ op: 'opening.move', opening: `${s.src}.openings[${s.j}]`, centre: +s.centre.toFixed(3) }], this.ed.doc!.free)?.refusal;
     if (held) this.ov.note(held, 'error');
   }
 
