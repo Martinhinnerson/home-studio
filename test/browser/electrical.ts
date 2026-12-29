@@ -182,9 +182,16 @@ try {
   await page.setViewportSize({ width: 390, height: 780 });
   await act(() => page.keyboard.press('b'));
   // the option box covers the plan's lower left here: pick the point from its circuit
-  await page.locator('#panel-tabs [data-tab="house"]').click();
+  await page.locator('#panel-tabs [data-tab="tree"]').click();
+  assert.match(await page.locator('[data-nav-list=circuits] > summary').innerText(), /Circuits · 1/);
   await page.locator('.circuit button', { hasText: 'sw-1' }).click();
   await ready();
+  assert.match((await selected())[0], /electrical/);
+  // from the whole plot too: its floor comes up
+  await page.evaluate(() => { const { ed, setSite } = (window as any).studio; ed.select(null); setSite(); });
+  await page.locator('.circuit button', { hasText: 'sw-1' }).click();
+  await ready();
+  assert.equal(await page.evaluate(() => (window as any).studio.vp.site), false);
   assert.match((await selected())[0], /electrical/);
   assert.equal(await page.locator('#tool-options input[type=checkbox]:visible').count(), 0, 'on a phone the overlay choices step aside while placing points');
   await page.screenshot({ path: join(shots, 'phone-point.png') });

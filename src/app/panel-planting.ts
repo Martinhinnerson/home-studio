@@ -8,7 +8,7 @@ import type { Editor, Selection } from './editor.ts';
 import { h } from './panel.ts';
 import { textField } from './controls.ts';
 import { SPECIES } from '../core/plantings.ts';
-import { allPlants, houseNow, mixFields, mixName, plantingTitle, presetOf, PRESETS, SPECIES_LABELS, type Mix } from './planting-logic.ts';
+import { allPlants, houseNow, mixFields, mixName, presetOf, PRESETS, SPECIES_LABELS, type Mix } from './planting-logic.ts';
 import { t, tn } from './i18n.ts';
 
 export function plantingSections(ui: SiteUi, s: Selection, v: any): boolean {
@@ -65,19 +65,4 @@ export function plantingSections(ui: SiteUi, s: Selection, v: any): boolean {
   ui.add(t('Actions'), h('div', { class: 'actions' }, shuffle, changed ? restore : ''),
     changed > 0 ? h('div', { class: 'sub' }, t('Erased plants are remembered by their place, so changing the mix or spacing can move the gaps.')) : null);
   return true;
-}
-
-/** The plantings in the Site level's overview. */
-export function plantingList(ed: Editor): HTMLElement | null {
-  const house = houseNow(ed);
-  if (!house?.site.plantings?.length) return null;
-  const list = h('section', { class: 'room-list', 'aria-label': t('Plantings') });
-  list.append(h('h4', {}, t('Plantings') + ' · ' + house.site.plantings.length));
-  allPlants(house).forEach((g, i) => {
-    const b = h('button', { 'data-planting': g.planting.id }) as HTMLButtonElement;
-    b.onclick = () => ed.select(ed.plantingSel(i));
-    b.append(h('span', {}, plantingTitle(g.planting)), h('span', {}, tn(g.instances.length, '{n} plant', '{n} plants')));
-    list.append(b);
-  });
-  return list;
 }

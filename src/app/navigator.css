@@ -11,6 +11,7 @@
 .nav-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-hidden .nav-name { color: var(--muted); font-style: italic; }
 .nav-ha { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+.nav-detail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .nav-note-of, .nav-count { flex: none; color: var(--muted); font-size: 11px; }
 .nav-count { min-width: 16px; text-align: right; }
 .nav-acts { flex: none; display: flex; }
@@ -30,7 +31,14 @@
 .nav-part-menu button:not(:disabled):is(:hover, :focus-visible) { background: var(--btn); }
 .nav-part-menu button:disabled { opacity: .45; }
 .nav-part-menu [aria-checked=true]::before { content: '✓ '; }
+/* the lists under the tree (#868) */
+.nav-lists { margin-top: 14px; }
+#panel .nav-list { border-top: 1px solid var(--line); padding: 8px 0; }
+#panel .nav-list > summary { cursor: pointer; font-weight: 600; }
+#panel .nav-list > :is(.room-list, .sec) { margin: 8px 0 4px; padding: 0; border: 0; }
+#panel .nav-list > :is(.room-list, .sec) > h4:first-child { display: none; }       /* the fold says it */
 @media (max-width: 820px) {
+  #panel .nav-list > summary { padding: 6px 0; }
   #panel .nav-filter { top: -12px; }
   .nav-row { min-height: 36px; }
   #panel .nav-act { padding: 8px 9px; }

@@ -14,6 +14,7 @@ import { answerAsks } from './ask.ts';
 import { openShow } from './show-open.ts';
 import { latLonToTile, modelToLatLon, tileToLatLon, type SiteGeo } from '../../src/core/geo.ts';
 import type { P2 } from '../../src/core/spec.ts';
+import { openSection } from './sections.ts';
 
 deadline(420000);
 stepTimeout(60000);
@@ -379,13 +380,12 @@ try {
     assert.equal(await page.locator('.align-chip').isVisible(), false);
     await act(page, 'cancel').click();
     await page.waitForFunction(() => document.querySelector('#plan-paper .plan-map-ground'));
-    // from House > Place on map
+    // from House settings > Place on map
     await page.click('#floors button:not([data-site])');
-    await page.click('#panel-tabs [data-tab=house]');
-    const fold = page.locator('[data-house-more=place]');
-    if (await fold.getAttribute('open') === null) await fold.locator(':scope > summary').click();
+    await openSection(page, 'place-on-map');
     await page.click('[data-place=line-up]');
     await page.locator('.align-card').waitFor();
+    assert.equal(await page.locator('#house-settings').count(), 0, 'the window makes room for the drawing');
     await context.close();
 
     const s = await open({ house: 'surveyed' }), asks = await answerAsks(s.page, false);

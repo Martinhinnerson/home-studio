@@ -108,3 +108,21 @@ test('locked things by uid and place, a wall\'s opening by its own', () => {
   for (const ref of ['chair10', 'ground.furniture[0]', 'ground.walls[0].openings[0]', 'shed']) expect(refs.has(ref)).toBe(true);
   expect(refs.has('ground.walls[0]')).toBe(false);
 });
+
+// #868: what shapes the ground was only in a list on the House tab
+test('the points and lines of the ground are one group under the plot, found by name and by what they are, and never hidden', () => {
+  const text = YAML.replace('  roofs:\n', `  terrain:
+    points: [{name: By the gate, at: [1, 9], h: 0.4}, {at: [2, 12], h: -0.2}]
+    lines: [{points: [[0, 9], [4, 9]], h: 0.3}, {points: [[0, 14], [3, 14], [3, 16]], h: 0, closed: true, flat: true}]
+  roofs:\n`);
+  const d = HouseDocument.parse(text), h = d.house(), ix = buildIndex(h, d.raw()), tr = buildTree(h, ix), group = tr.byId.get('ground:site')!;
+  expect(group.parent!.id).toBe('level:site');
+  expect(titles(group)).toEqual(['By the gate', 'Line 1', 'Pad 2', 'Point 2']);
+  expect(group.count).toBe(4);
+  expect(group.children.some((n) => n.hideable)).toBe(false);
+  expect(tr.byRef.get('site.terrain.lines[1]')!.title).toBe('Pad 2');
+  expect([...filterTree(tr, ix, 'gate')!.matches].map((n) => n.entry!.ref)).toEqual(['site.terrain.points[0]']);
+  expect([...filterTree(tr, ix, 'spot height')!.matches].map((n) => n.title).sort()).toEqual(['By the gate', 'Point 2']);
+  expect([...filterTree(tr, ix, 'höjdkurva')!.matches].map((n) => n.title)).toEqual(['Line 1']);
+  expect(tree.byId.has('ground:site')).toBe(false);
+});

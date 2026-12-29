@@ -7,6 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, serveEditor, type Page } from './guard.ts';
+import { thisFloor, unfold } from './sections.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'floor-manage-')), shots = process.env.FLOOR_MANAGE_SHOTS ?? dir;
 mkdirSync(shots, { recursive: true });
@@ -28,8 +29,7 @@ const open = async (p: Page, floor: string) => {
 };
 const settings = async (p: Page) => {
   await p.locator('[data-tab=house]').click();
-  const own = p.locator('[data-house-more=floor]');
-  if (!await own.evaluate((d) => (d as HTMLDetailsElement).open)) await own.locator('> summary').click();
+  await unfold(p, '[data-house-more=floor]');
   await p.locator('[data-floor-act=delete]').waitFor();
   await p.locator('[data-floor-buttons]').scrollIntoViewIfNeeded();
 };
@@ -211,10 +211,9 @@ try {
     // one wall with the old ceiling written out, one lower on purpose
     await p.evaluate((h) => { (window as any).studio.ed.edit((d: any) => { d.set(['floors', 0, 'walls', 0, 'top'], h); d.set(['floors', 0, 'walls', 1, 'top'], 2); }); }, was.height);
     await p.locator('[data-tab=house]').click();
-    const sizes = p.locator('[data-house-more=floor-sizes]');
-    if (!await sizes.evaluate((d) => (d as HTMLDetailsElement).open)) await sizes.locator('> summary').click();
+    await thisFloor(p);
     assert.equal(await p.locator('[data-level-gap]').count(), 0);
-    const height = was.up - was.z + 0.4, field = sizes.locator('input').first();
+    const height = was.up - was.z + 0.4, field = p.locator('#properties .this-floor input').first();
     await field.fill(height.toFixed(2));
     await field.press('Enter');
     await p.waitForFunction((n) => Math.abs((window as any).studio.ed.house.floors[0].height - n) < 1e-6, +height.toFixed(2));
@@ -269,9 +268,8 @@ try {
     };
     await reaches(z);
     await page.locator('[data-tab=house]').click();
-    const sizes = page.locator('[data-house-more=floor-sizes]');
-    if (!await sizes.evaluate((d) => (d as HTMLDetailsElement).open)) await sizes.locator('> summary').click();
-    const field = sizes.locator('input').first();
+    await thisFloor(page);
+    const field = page.locator('#properties .this-floor input').first();
     await field.fill('2.10');
     await field.press('Enter');
     const offer = page.locator('#toast button');

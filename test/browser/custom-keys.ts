@@ -8,6 +8,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, track, type Page } from './guard.ts';
+import { thisFloor } from './sections.ts';
 
 deadline(240000);
 const dir = await mkdtemp(join(tmpdir(), 'custom-keys-'));
@@ -133,7 +134,7 @@ try {
   assert.equal(await tool(page), 'walls');
   await page.keyboard.press('Escape');
   await page.keyboard.press('v');
-  await page.locator('#panel-tabs [data-tab=house]').click();
+  await thisFloor(page);
   const field = page.locator('#properties input:not([type=checkbox])').first();
   await field.focus();
   await page.keyboard.press('j');

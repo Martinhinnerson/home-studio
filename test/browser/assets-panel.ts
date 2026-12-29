@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, serveEditor } from './guard.ts';
+import { openSection } from './sections.ts';
 
 const png = (w: number, h: number) => { const b = new Uint8Array(40); new DataView(b.buffer).setUint32(0, 0x89504e47); new DataView(b.buffer).setUint32(16, w); new DataView(b.buffer).setUint32(20, h); return b; };
 function glb(json: object): Uint8Array {
@@ -49,7 +50,7 @@ try {
     await page.waitForFunction(() => (window as any).studio?.ed.ready);
     const text = () => page.evaluate(() => (window as any).studio.ed.doc.toString() as string);
     const original = await text();
-    await page.tap('#panel-tabs [data-tab=house]');
+    await openSection(page, 'files');
     await page.tap('#menu-assets');
     const d = page.locator('dialog.assets');
     await d.locator('tbody tr').nth(1).waitFor();

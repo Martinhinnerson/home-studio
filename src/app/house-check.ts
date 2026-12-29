@@ -1,5 +1,5 @@
-// "Check the house" on the House tab (#827): the house against its design rules, run when asked and never by an edit, a
-// drag or a save. The results stay listed, by rule, until the next check, with a mark each on the plan; one can be left
+// "Check the house" in Studies (#827, #868): the house against its design rules, run when asked and never by an edit, a
+// drag or a save. The results stay on their card, by rule, until the next check, with a mark each on the plan; one can be left
 // out from now on. The rules are changed in design-rules.ts. The check is core/rule-check.ts.
 import { Box3, Group, Vector3 } from 'three';
 import { houseIgnore } from '../core/inspect/index.ts';
@@ -13,14 +13,15 @@ import { floorName, hooks } from './find-select.ts';
 import { RULE_NAMES, resultWords } from './house-check-words.ts';
 import { t, tn } from './i18n.ts';
 import { polyline } from './overlay.ts';
+import { StudyView } from './study-view.ts';
 import { h } from './panel.ts';
 import { byRef } from './selection-actions.ts';
 import { docHouse } from './tool-roof.ts';
 
 interface Row { v: Violation; words: string; where: string }
 interface Result { session: number; revision: number; rows: Row[]; aside: (Row & { by: string })[]; run: number }
-/** What main.ts does for it: show a thing where it is, open a section of the House tab, bring the tab back with the thing still selected. */
-export interface CheckDeps { show: (s: Selection) => void; section: (id: string) => void; stay: () => void }
+/** What main.ts does for it: show a thing where it is, open a section of the settings. */
+export interface CheckDeps { show: (s: Selection) => void; section: (id: string) => void }
 
 const RED = '#c62828', AMBER = '#c77700', MOST = 12;
 let result: Result | null = null, busy = false, marks = true, current = '', runs = 0, deps: CheckDeps | null = null;
@@ -68,7 +69,7 @@ function showRow(ed: Editor, { v }: Row): void {
     const [x0, y0, x1, y1] = v.box, z = ed.vp.site ? ed.house?.site.grade ?? 0 : ed.vp.floorZ();
     ed.vp.frame(new Box3(new Vector3(x0 - 1.5, y0 - 1.5, z), new Vector3(x1 + 1.5, y1 + 1.5, z + 1)));
   }
-  deps?.stay();
+  changed();
 }
 
 /** An edit of the ignore list alone does not make the results old: they move between the two lists. */
@@ -93,15 +94,13 @@ const button = (label: string, act: string, run: () => void, cls = ''): HTMLButt
   return b;
 };
 
-/** The section on the House tab, at every level. */
-export function houseCheckSection(ed: Editor): HTMLElement {
-  const sec = h('section', { class: 'room-list house-check', 'aria-label': t('Check the house') });
-  if (!ed.doc) { sec.hidden = true; return sec; }
+/** What the card shows: the buttons, what was found and what was left out. */
+function checkResults(ed: Editor): HTMLElement {
+  const sec = h('div', { class: 'room-list house-check' });
   const r = now(ed);
   const go = button(busy ? t('Checking…') : r ? t('Check again') : t('Check the house'), 'check-house', () => void checkHouse(ed), 'primary');
   go.disabled = busy;
-  sec.append(h('h4', {}, t('Check the house')),
-    h('div', { class: 'actions' }, go, button(t('Design rules…'), 'design-rules', () => openRules(ed))));
+  sec.append(h('div', { class: 'actions' }, go, button(t('Design rules…'), 'design-rules', () => openRules(ed))));
   const say = h('p', { class: 'sub', role: 'status' });
   sec.append(say);
   if (!r) { say.textContent = t('Goes through the house by its design rules. It runs only when you ask.'); return sec; }
@@ -136,8 +135,34 @@ export function houseCheckSection(ed: Editor): HTMLElement {
     for (const x of r.aside) fold.append(h('div', { class: 'check-row' }, h('span', {}, x.words, h('small', {}, x.where)), button(t('Bring back'), 'check-back', () => leaveOut(ed, x.by, false))));
     sec.append(fold);
   }
-  sec.append(h('p', { class: 'fits-note' }, t('Geometric checks only: not building regulations or structural advice.')));
   return sec;
+}
+
+let study: CheckStudy | null = null;
+/** The card (#868): on at every level and in every view, beside whatever is selected. Off: its marks go too. */
+export class CheckStudy extends StudyView {
+  /** who asked for the check: a command or a link takes the keyboard to the card, a row of the list only when it is nowhere else */
+  private for: '' | 'row' | 'command' = '';
+  constructor(ed: Editor) { super(ed, 'checks', t('Check the house')); study = this; }
+  override set(on: boolean): void { this.for = on ? 'row' : ''; super.set(on); }
+  override byCommand(): void { if (this.on) this.for = 'command'; }
+  protected key(): string { return this.ed.alternative || !this.ed.doc ? '' : [this.ed.session, busy, checkStale(this.ed), now(this.ed)?.run ?? 0, current, [...more].join()].join('|'); }
+  protected override clear(): void { draw(this.ed); }
+  protected draw(): void {
+    const at = document.activeElement as HTMLElement | null, { act, check } = this.card.contains(at) ? at!.dataset : {} as DOMStringMap;
+    const aside = !!this.card.querySelector<HTMLDetailsElement>('.check-aside')?.open;
+    this.fill([checkResults(this.ed)], [t('Geometric checks only: not building regulations or structural advice.')]);
+    const fold = this.card.querySelector<HTMLDetailsElement>('.check-aside');
+    if (fold) fold.open = aside;
+    draw(this.ed);
+    // the keyboard stays where it was; a check asked for from the list or by a command takes it to the card
+    const to = [...this.card.querySelectorAll<HTMLElement>('[data-act], [data-check]')].find((x) => (act && x.dataset.act === act) || (check && x.dataset.check === check));
+    if (to) to.focus({ preventScroll: true });
+    if (busy || !this.for) return;
+    const asked = this.for;
+    this.for = '';
+    if (asked === 'command' || document.activeElement === document.body) this.card.querySelector<HTMLElement>('[data-act=check-house]')?.focus({ preventScroll: true });
+  }
 }
 
 /** The dialog with the rules; the house is checked again when they changed and there is a check to renew. */
@@ -149,7 +174,7 @@ export function openRules(ed: Editor): void {
 /** A mark round each result on the level that is shown, in the plan. */
 function draw(ed: Editor): void {
   const { vp } = ed, r = now(ed), floor = vp.site ? 'site' : vp.roof ? null : vp.floors[vp.floor]?.id;
-  if (!r || !marks || vp.mode !== 'plan' || floor === null) return ed.overlay.set('house-check', null);
+  if (!r || !marks || !study?.visible || vp.mode !== 'plan' || floor === null) return ed.overlay.set('house-check', null);
   const group = new Group(), z = (vp.site ? ed.house?.site.grade ?? 0 : vp.floorZ()) + 0.08;
   for (const { v } of [...r.rows].reverse()) {            // the errors last, on top
     if (v.floor !== floor || !v.box) continue;
@@ -159,10 +184,10 @@ function draw(ed: Editor): void {
   ed.overlay.set('house-check', group.children.length ? group : null);
 }
 
-/** The count on the tab's button, the marks on the plan, and the section drawn again when the check has news. */
+/** The count on the Studies button, the marks on the plan, and the card drawn again when the check has news. */
 export function mountHouseCheck(ed: Editor, tab: HTMLElement, d: CheckDeps): void {
   deps = d;
-  const count = h('span', { class: 'check-count', hidden: '' }), label = tab.textContent ?? '';
+  const count = h('span', { class: 'check-count', hidden: '' }), label = tab.getAttribute('aria-label') ?? '';
   tab.append(count);
   let drawn = '';
   const marksNow = () => {
@@ -173,17 +198,12 @@ export function mountHouseCheck(ed: Editor, tab: HTMLElement, d: CheckDeps): voi
     const n = checkCount(ed) ?? 0;
     count.hidden = !n;
     count.textContent = String(n);
-    if (n) tab.setAttribute('aria-label', `${label} · ${tn(n, '{n} result of the check', '{n} results of the check')}`); else tab.removeAttribute('aria-label');
+    if (n) tab.setAttribute('aria-label', `${label} · ${tn(n, '{n} result of the check', '{n} results of the check')}`); else tab.setAttribute('aria-label', label);
   };
   changed = () => {
     tell();
     marksNow();
-    const old = document.querySelector<HTMLElement>('.house-check');
-    if (!old) return;
-    const at = document.activeElement, act = old.contains(at) ? (at as HTMLElement).dataset.act : undefined, fresh = houseCheckSection(ed);
-    if (old.querySelector<HTMLDetailsElement>('.check-aside')?.open) { const f = fresh.querySelector<HTMLDetailsElement>('.check-aside'); if (f) f.open = true; }
-    old.replaceWith(fresh);
-    if (act) fresh.querySelector<HTMLElement>(`[data-act=${act}]`)?.focus({ preventScroll: true });
+    study?.update();
   };
   ed.on((what) => { if (what === 'doc') tell(); });
   const prev = ed.vp.onRender;

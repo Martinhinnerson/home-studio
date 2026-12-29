@@ -1,6 +1,6 @@
-// "Links to Home Assistant" on the House tab (#289), after "Check the house": the house's links that no
+// "Links to Home Assistant" in House settings (#289, #868), with one line on the House tab: the house's links that no
 // longer match Home Assistant (src/ha/house-links.ts judges them), each with its repair, and one folded line about the
-// devices that are not on the plan. Read when the tab is first shown, and again when the page is looked at after a while.
+// devices that are not on the plan. Read when either is first shown, and again when the page is looked at after a while.
 // Reads only: a repair changes the house file. Absent where the server has no Home Assistant, or none is set up.
 import { buildGuide } from '../core/placement-guide.ts';
 import { srcOf } from '../core/installs.ts';
@@ -11,6 +11,7 @@ import { elementName, elements, hooks, placeOf, showOne } from './find-select.ts
 import { haStatus, onHaEntities } from './ha-data.ts';
 import { mountHaField } from './ha-picker.ts';
 import { fetchFeatures } from './hosted.ts';
+import { leaveHouseSettings, openHouseSettings } from './house-settings-ways.ts';
 import { lang, t, tn } from './i18n.ts';
 import { relink } from './links-logic.ts';
 import { h } from './panel.ts';
@@ -24,6 +25,7 @@ let retry: ReturnType<typeof setTimeout> | undefined;
 let offered: Promise<boolean> | null = null;
 const houseOf = (ed: Editor) => `${ed.session}:${ed.source?.example ?? ''}`;
 const shown = () => document.querySelector<HTMLElement>('.house-links');
+const line = () => document.querySelector<HTMLElement>('.house-links-line');
 
 const get = async (path: string): Promise<any> => { try { const r = await fetch(path, { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch { return null; } };
 
@@ -45,12 +47,20 @@ async function load(ed: Editor): Promise<void> {
   configured = !!next;
   if (!choosing) redraw(ed);
   clearTimeout(retry);
-  if (next && (!next.snapshot || next.snapshot.stale)) retry = setTimeout(() => { if (shown()) void load(ed); }, RETRY_MS);
+  if (next && (!next.snapshot || next.snapshot.stale)) retry = setTimeout(() => { if (shown() || line()) void load(ed); }, RETRY_MS);
 }
 let configured = false;
 
+/** Sent from the line in the House tab when the links have been read again. */
+export const LINKS_READ = 'links-read';
 /** Draws the section again where it stands, with the keyboard where it was. */
 function redraw(ed: Editor): void {
+  const told = line();
+  if (told) {
+    const now = linksLine(ed);
+    told.replaceWith(now);
+    now.dispatchEvent(new Event(LINKS_READ, { bubbles: true }));
+  }
   const old = shown();
   if (!old) return;
   const active = old.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.k : undefined;
@@ -62,10 +72,10 @@ function redraw(ed: Editor): void {
 function watch(ed: Editor): void {
   if (watching) return;
   watching = true;
-  const again = () => { if (shown() && document.visibilityState === 'visible' && read && Date.now() - read.at > AGAIN_MS) void load(ed); };
+  const again = () => { if ((shown() || line()) && document.visibilityState === 'visible' && read && Date.now() - read.at > AGAIN_MS) void load(ed); };
   addEventListener('focus', again);
   document.addEventListener('visibilitychange', again);
-  onHaEntities(() => { if (shown()) void load(ed); });       // other settings, or read again by hand
+  onHaEntities(() => { if (shown() || line()) void load(ed); });       // other settings, or read again by hand
 }
 
 const whenText = (iso: string) => new Date(iso).toLocaleString(lang === 'sv' ? 'sv' : [], { dateStyle: 'medium', timeStyle: 'short' });
@@ -96,7 +106,7 @@ function linkRow(ed: Editor, r: LinkRow, now: ReturnType<typeof elements>): HTML
   const row = h('div', { class: 'link-row', 'data-link': r.entity, 'data-problem': r.problem });
   if (el) {
     const go = h('button', { type: 'button', 'data-k': `go:${r.entity}` }, ...text) as HTMLButtonElement;
-    go.onclick = () => showOne(ed, el);
+    go.onclick = () => { leaveHouseSettings(); showOne(ed, el); };
     row.append(go);
   } else row.append(h('div', { class: 'link-text' }, ...text));
 
@@ -143,6 +153,7 @@ function unplaced(ed: Editor, r: Read): HTMLElement | null {
   const box = collapsible(h('details', { class: 'link-new' }) as HTMLDetailsElement, 'ha-unplaced');
   const place = h('button', { type: 'button', 'data-k': 'place' }, t('Place devices…')) as HTMLButtonElement;
   place.onclick = () => {
+    leaveHouseSettings();
     hooks.setTool('devices');
     const open = document.querySelector<HTMLButtonElement>('.place-guide-open');
     if (open?.getAttribute('aria-expanded') === 'false') open.click();
@@ -152,17 +163,32 @@ function unplaced(ed: Editor, r: Read): HTMLElement | null {
   return box;
 }
 
+/** The House tab's one line about them, when some need a look; a hidden mark otherwise. It leads to the section. */
+export function linksLine(ed: Editor): HTMLElement {
+  watch(ed);
+  if (ed.raw && read?.house !== houseOf(ed)) void load(ed);
+  else if (read && Date.now() - read.at > AGAIN_MS) void load(ed);
+  const n = ed.raw && read?.house === houseOf(ed) && configured ? houseLinks(ed.raw, read.snapshot, read.known, Date.now()).rows.length : 0;
+  const el = h('div', { class: 'house-links-line', ...(n ? {} : { hidden: '' }) });
+  if (n) {
+    const go = h('button', { type: 'button', 'data-act': 'ha-links' }, tn(n, '{n} link to Home Assistant needs a look ›', '{n} links to Home Assistant need a look ›')) as HTMLButtonElement;
+    go.onclick = () => openHouseSettings('ha-links');
+    el.append(go);
+  }
+  return el;
+}
+
 /** The section, or a hidden mark where it would be: nothing to say, no Home Assistant, or not read yet. */
 export function linksSection(ed: Editor): HTMLElement {
   watch(ed);
-  const none = () => h('section', { class: 'house-links', hidden: '' });
+  const none = () => h('section', { class: 'house-links', 'data-settings': 'ha-links', hidden: '' });
   if (!ed.raw) return none();
   if (read?.house !== houseOf(ed)) { choosing = ''; void load(ed); return none(); }
   if (Date.now() - read.at > AGAIN_MS) void load(ed);
   if (!configured) return none();
   const links: HouseLinks = houseLinks(ed.raw, read.snapshot, read.known, Date.now());
   const n = links.rows.length, title = t('Links to Home Assistant');
-  const sec = h('section', { class: 'room-list house-checks house-links', 'aria-label': title, 'data-state': links.state });
+  const sec = h('section', { class: 'room-list house-checks house-links', 'aria-label': title, 'data-state': links.state, 'data-settings': 'ha-links', tabindex: '-1' });
   sec.append(h('h4', {}, n ? `${title} · ${n}` : title));
   const say = (text: string) => sec.append(h('div', { class: 'sub' }, text));
   if (links.state === 'offline') {

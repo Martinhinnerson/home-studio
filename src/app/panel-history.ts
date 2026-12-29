@@ -1,4 +1,4 @@
-// The inspector's "Installation history" and "Where the measurements come from" sections (#430), and the House tab's
+// The inspector's "Installation history" and "Where the measurements come from" sections (#430), and the house's
 // short summary of the latter. All folded until opened. Each change is one edit: one undo step.
 import { perState } from './per-state.ts';
 import { askYes } from './ask-dialog.ts';
@@ -189,16 +189,23 @@ const COUNTED: Record<Metric['id'], string> = {
   'opening-width': t('Opening widths: {n} of {total} confirmed or measured'), 'opening-height': t('Opening heights: {n} of {total} confirmed or measured'),
 };
 
-/** The House tab: how much of the house is checked, and the shown floor's own sources. */
-export function houseSources(ed: Editor, fi: number): HTMLElement | null {
+/** House settings: how much of the house is checked. */
+export function houseSources(ed: Editor): HTMLElement | null {
   if (!ed.doc || !ed.raw) return null;
-  const el = folded('house-sources', t('Where the measurements come from'));
+  const el = h('div', { class: 'history-sec', 'data-history': 'house-sources' });
   try {
     const raw = ed.raw, all = perState(raw, 'confidence', () => confidenceReport(raw)).overall;      // once per state of the file (#786)
     for (const m of all) if (m.total) el.append(h('p', { 'data-metric': m.id }, COUNTED[m.id].replace('{n}', String(m.verified)).replace('{total}', String(m.total))));
     const sourced = all.reduce((n, m) => n + m.sourced, 0);
     if (sourced) el.append(h('p', {}, tn(sourced, '{n} of these sizes comes from a drawing, a product sheet or Home Assistant and is not checked on site.', '{n} of these sizes come from a drawing, a product sheet or Home Assistant and are not checked on site.')));
   } catch { return null; }
-  if (ed.raw.floors?.[fi]) el.append(h('h5', {}, t('This floor')), ...sourceRows(ed, { path: ['floors', fi], kind: 'floor' }));
+  return el;
+}
+
+/** The House tab: where the shown floor's own measurements come from. */
+export function floorSources(ed: Editor, fi: number): HTMLElement | null {
+  if (!ed.doc || !ed.raw?.floors?.[fi]) return null;
+  const el = folded('floor-sources', t('Where this floor\'s measurements come from'));
+  el.append(...sourceRows(ed, { path: ['floors', fi], kind: 'floor' }));
   return el;
 }

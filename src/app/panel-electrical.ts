@@ -7,6 +7,7 @@ import { numberField, textField, type Field } from './controls.ts';
 import type { EditCommand } from './commands.ts';
 import type { Editor, Selection } from './editor.ts';
 import { documentHouse, pointOf, pointRef, runCommands, selectedPoints, typeName } from './electrical-view.ts';
+import { hooks } from './find-select.ts';
 import { t, tn } from './i18n.ts';
 import { inGroup } from './panel-sections.ts';
 
@@ -145,6 +146,8 @@ export function circuitsSection(ed: Editor): HTMLElement | null {
   if (!points.size && !report.circuits.length) return null;
   const pick = (ids: string[]) => {
     const sels = ids.flatMap((id) => { const p = points.get(id); const s = p && ed.selectionFrom({ src: p.src }); return s ? [s] : []; });
+    const first = points.get(ids[0]!)?.floor;
+    if (first && (ed.vp.site || ed.vp.roof)) hooks.goTo(first);        // from Contents, at any level (#868)
     ed.select(sels[0] ?? null, sels.slice(1));
     const away = house.floors.find((f) => f.id === points.get(ids[0]!)?.floor);
     if (away && away.id !== ed.floorId) ed.toast(t('That point is on {floor}.', { floor: away.name }));

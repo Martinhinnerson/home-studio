@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium, serveEditor } from './guard.ts';
 import { pressInShow } from './show-open.ts';
+import { thisFloor } from './sections.ts';
 
 const shots = process.env.ROOFLEVEL_SHOTS ?? join(import.meta.dir, '../../out/roof-level-shots');
 mkdirSync(shots, { recursive: true });
@@ -205,6 +206,7 @@ try {
 
     // a floor added above goes under the roof level, which stays last
     await page.evaluate(() => (window as any).studio.ed.select(null));
+    await thisFloor(page);
     await page.locator('[data-floor-above=empty]').click();
     await until(`window.studio.ed.raw.floors.length === ${form === 'level' ? 4 : 3}`);
     await ready();

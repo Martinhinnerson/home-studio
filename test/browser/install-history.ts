@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { answerAsks } from './ask.ts';
 import { chromium, serveEditor, track } from './guard.ts';
+import { closeSettings, openSection, unfold } from './sections.ts';
 
 const dir = await mkdtemp(join(tmpdir(), 'install-'));
 track(() => rm(dir, { recursive: true, force: true }));
@@ -168,12 +169,14 @@ try {
   await undo();
   assert.equal((await wall()).provenance.height, undefined);
 
-  // --- the House tab's summary -------------------------------------------------------------------------------------
+  // --- the house's summary in House settings, and the floor's own in the House tab -------------------------------------------------------------------------------------
   await page.evaluate(() => (window as any).studio.ed.select(null));
   await page.locator('#panel-tabs [data-tab=house]').click();
-  const house = page.locator('[data-history=house-sources]');
-  await house.locator(':scope > summary').click();
-  assert.match(await house.innerText(), /Wall lengths: 1 of 4 confirmed or measured/);
+  const figures = await openSection(page, 'measured');
+  assert.match(await figures.innerText(), /Wall lengths: 1 of 4 confirmed or measured/);
+  await closeSettings(page);
+  const house = page.locator('[data-history=floor-sources]');
+  await unfold(page, '[data-history=floor-sources]');
   await house.locator('[data-quantity=height] select').selectOption('measured');
   await ready();
   assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].provenance.height), 'measured');

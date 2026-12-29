@@ -48,11 +48,11 @@ Compared: `home-studio help --all`, the edit operations in `src/app/commands.ts`
 
 | Missing in the editor | For an owner? | Proposal |
 |---|---|---|
-| Delete a floor, move a floor up or down (`floor.delete`, `floor.move`) | Yes, basic | House tab ▸ Settings for this floor, beside Add a floor above |
+| Delete a floor, move a floor up or down (`floor.delete`, `floor.move`) | Yes, basic | House tab ▸ This floor ▸ Settings for this floor, beside Add a floor above |
 | Balcony, porch roof (canopy), ramp, carport (`balcony.add`, `canopy.add`, `ramp.add`, `car.set`) | Yes | With #747's building blocks: Areas tool at the plot, Doors & windows for a porch roof |
-| Fetch neighbours, the property line and ground heights (`geo fetch-context`, `fetch-boundary`, `fetch-heights`) | Yes: "show neighbours" is empty until the command has been run | House ▸ Place on map (with #742's button): **Fetch what is around…**, asking first as the map does |
+| Fetch neighbours, the property line and ground heights (`geo fetch-context`, `fetch-boundary`, `fetch-heights`) | Yes: "show neighbours" is empty until the command has been run | House settings ▸ Place on map (with #742's button): **Fetch what is around…**, asking first as the map does |
 | Heat loss, Wi-Fi/Zigbee/Thread reach, cut and fill (`heatloss`, `coverage --tech`, `cutfill`) | Yes (#732) | Rows in Studies |
-| Quantities and shopping list (`quantities --shopping`), schedules on their own (`schedule`) | Yes | House tab ▸ **Quantities…**; today only inside the handbook and the drawing set |
+| Quantities and shopping list (`quantities --shopping`), schedules on their own (`schedule`) | Yes | Studies ▸ **Quantities**; before that only inside the handbook and the drawing set |
 | Recipes: kitchen, bathroom, stairs, terrace, garage, room devices (`recipe`) | Probably | A room's Properties, beside Suggest layouts… |
 | Trees from height data (`site trees`), seasons sheet (`seasons`) | Rarely | Stay on the command line |
 | Remove old versions (`snapshot prune`) | Rarely | Stay |
@@ -83,7 +83,8 @@ Already in the editor, though hard to find: confirm/guess a measurement (Propert
 | Banners over the drawing | Draft offer, alternative or design shown, missing files, isolated room chip | When that state holds |
 | Right panel tabs | Properties, Furniture, Materials, House, Contents (icon) | Always; a sheet on a phone |
 | Properties | Geometry, Appearance, Relationships, Home Assistant, Advanced; actions at the foot | By selection; tool pickers (Paint) when nothing is selected |
-| House tab | Name, Next steps, Language, Usual sizes, Plot and ground, Place on map, measurements, Alternatives, Check the house, rooms, collections, components, circuits, foundation, sizes, floor settings, add a floor | Content differs on a floor, at Roof and at Site |
+| House tab (short since #868) | On a floor: name, Needs a look or Next steps, Rooms, This floor, Alternatives and designs, the work buttons. At Roof the roofs and the houses on the plot, at Site those houses and a line about the garden | At most six blocks at each level |
+| House settings (#868) | A window with a search field: General, Usual sizes, Components and styles, Place on map, Plot and property line, Ground and foundation, Rules and limits, Home Assistant | **House settings…** in the House tab, the gear, or Search, which also finds each field |
 | Right-click menu | The selection's actions; on empty canvas paste, fit, show all, measure | Select tool; Menu key; ⋯ on touch |
 | Live mode | Its own panel: Live, graphics, layers, Surroundings, season, sun and time, weather, doors | Live pressed; the editor's tools are gone |
 | Status bar | Coordinates, Grid tick box, Snap, file | Not on a phone |

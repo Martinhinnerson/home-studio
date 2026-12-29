@@ -21,9 +21,9 @@ export function linkRefusal(e: unknown): string | null {
   // the command's own words, when they can be said in the user's language
   const plain = cause ? plainRefusal(cause.message) : '';
   const why = cause && lang === 'sv' && plain === cause.message ? '' : plain;
-  const said = reason === 'skew' ? t('Not changed: a rule needs {walls} to stay straight and parallel. Remove the rule under House, Rules first.', { walls: what })
-    : reason === 'held' ? t('A rule holds this stair by {wall}. Move the wall, or remove the rule under House, Rules.', { wall: what })
-    : reason === 'both' ? t('Not changed: two rules, or both sides of one, cannot be kept at once. Remove one under House, Rules.')
+  const said = reason === 'skew' ? t('Not changed: a rule needs {walls} to stay straight and parallel. Remove the rule in House settings ▸ Rules and limits first.', { walls: what })
+    : reason === 'held' ? t('A rule holds this stair by {wall}. Move the wall, or remove the rule in House settings ▸ Rules and limits.', { wall: what })
+    : reason === 'both' ? t('Not changed: two rules, or both sides of one, cannot be kept at once. Remove one in House settings ▸ Rules and limits.')
     : reason === 'stuck' ? t('Not changed: {wall} cannot move along to keep a distance. {why}', { wall: what, why })
     : reason === 'not-side' ? t('That wall does not run along a side of this room.')
     : reason === 'same-area' ? t('The room already has that area.')
@@ -35,7 +35,7 @@ export function linkRefusal(e: unknown): string | null {
 /** A refusal of adding or keeping a rule that carries no reason code: its words by what the core said. */
 function ruleRefusal(e: ConstraintError): string {
   const m = e.message;
-  if (/both .*moved/.test(m)) return t('Not changed: two rules, or both sides of one, cannot be kept at once. Remove one under House, Rules.');
+  if (/both .*moved/.test(m)) return t('Not changed: two rules, or both sides of one, cannot be kept at once. Remove one in House settings ▸ Rules and limits.');
   if (e.code === 'conflict') return t('There is already a rule for this. Remove it first.');
   if (e.code === 'cycle') return t('Not added: the rules would go round in a loop. Remove one of them first.');
   if (/curved wall/.test(m)) return t('A curved wall has no one distance to another wall. Use straight walls.');

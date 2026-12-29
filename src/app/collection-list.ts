@@ -1,10 +1,10 @@
-// House ▸ Collections (#427): the saved sets of things. Select its members, rename, delete, and for a fixed set add
+// Contents ▸ Collections (#427, #868): the saved sets of things. Select its members, rename, delete, and for a fixed set add
 // or remove the selection. A saved search follows the house and says so; members that are gone are said.
 import { collectionsOf, type Collection } from '../core/collections.ts';
 import { addCollection, confirmMembers, deleteCollection, fixedCollection, membership, newId, renameCollection, setMembers, type Membership } from './collection-data.ts';
-import { houseElements, type Element } from '../core/spatial-filter.ts';
+import type { Element } from '../core/spatial-filter.ts';
 import { docHouse } from './tool-roof.ts';
-import { haStates, selectedIds, showMany, usesStates } from './find-select.ts';
+import { elements, haStates, selectedIds, showMany, usesStates } from './find-select.ts';
 import { openFind } from './find.ts';
 import type { Editor } from './editor.ts';
 import { h } from './panel.ts';
@@ -32,7 +32,7 @@ function content(ed: Editor, draw: () => void): HTMLElement[] {
   const out: HTMLElement[] = [h('h4', {}, t('Collections · {n}', { n: list.length }))];
   const house = docHouse(ed);
   if (!house) return out;
-  const raw = ed.raw, els = list.length || ed.selected.length ? houseElements(house, raw) : [];   // reading them takes a while (#561)
+  const raw = ed.raw, els = list.length || ed.selected.length ? elements(ed)?.els ?? [] : [];   // reading them takes a while (#561)
   if (!list.length) out.push(note(t('Save a selection or a search to come back to it.')));
   const picked = selectedIds(ed, els);
   for (const c of list) out.push(entry(ed, draw, c, membership(c, house, raw, usesStates(c.filter) ? haStates(draw) : undefined, els), els, picked.ids));

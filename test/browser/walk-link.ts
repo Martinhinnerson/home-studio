@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium, serveEditor, track, type Page } from './guard.ts';
 import { FAKE_TOKEN, startFakeHa } from '../ha-fake.ts';
+import { openSection } from './sections.ts';
 
 delete process.env.HA_URL;
 delete process.env.HA_TOKEN;
@@ -177,10 +178,9 @@ try {
   await page.context().close();
   assert.deepEqual(fake.calls, [], 'nothing is sent to Home Assistant');
 
-  // Swedish and dark; the way in from "Not linked to Home Assistant"
+  // Swedish and dark; the way in from "Not linked" in House settings
   page = await open({ width: 1280, height: 860, dark: true, sv: true });
-  await page.click('#panel-tabs [data-tab=house]');
-  await page.locator('.missing > summary').click();
+  await openSection(page, 'missing');
   await page.locator('.missing [data-act=walk]').click();
   await phase(page, 'away');
   assert.match(await page.locator('#walk-link').innerText(), /Gå runt och länka[\s\S]*Jag är där/);

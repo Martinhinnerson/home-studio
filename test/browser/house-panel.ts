@@ -1,9 +1,10 @@
-// #129: the House tab's "House & site" group: house name, language (with the id-rename warning), defaults and site
+// #129: House settings (#868): house name, language (with the id-rename warning), defaults and site
 // scalars, through house.set and site.set; each edit is one undo step.
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { answerAsks } from './ask.ts';
 import { chromium, serveEditor } from './guard.ts';
+import { closeSettings, openSection } from './sections.ts';
 
 const shots = process.env.SHOT_DIR;
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
@@ -21,23 +22,17 @@ try {
   const raw = () => page.evaluate(() => (window as any).studio.ed.raw);
   const settle = () => page.waitForFunction(() => (window as any).studio.ed.ready);
   await page.click('#panel-tabs [data-tab=house]');
-  const sec = page.locator('[data-house-site]'), group = page.locator('.this-house');      // the folds are in This house (#757)
-  await sec.waitFor();
+  const sec = page.locator('[data-house-site]'), group = page.locator('#house-settings');
   // #572: the name and the next steps show; the other groups are folded until opened
-  assert.equal(await sec.locator('details').count(), 0);
-  assert.equal(await group.locator('details[open]').count(), 0);
-  assert.equal(await sec.getByLabel('Name', { exact: true }).isVisible(), true);
-  assert.equal(await page.locator('#hs-site-latitude').isVisible(), false);
+  assert.equal(await page.locator('#properties h3').first().innerText(), 'Workshop');
+  assert.equal(await page.locator('#properties details[open]').count(), 0);
   await page.click('[data-next-step=place]');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'hs-site-latitude');
-  await page.click('[data-house-more=place] > summary');   // and folded again, from the keyboard
-  await page.focus('[data-house-more=language] > summary');
-  await page.keyboard.press('Enter');
-  await page.click('[data-house-more=site] > summary');   // folded until opened, and open through the edits (#416)
+  await closeSettings(page);
 
   // a redraw right after the click keeps what was opened, and what was closed (#416)
   const clickAndRedraw = () => page.evaluate(() => {
-    const more = () => document.querySelector<HTMLDetailsElement>('[data-house-more=defaults]')!;
+    const more = () => document.querySelector<HTMLDetailsElement>('[data-house-more=this-floor]')!;
     const before = more();
     before.querySelector('summary')!.click();
     const ed = (window as any).studio.ed;
@@ -49,10 +44,12 @@ try {
   assert.deepEqual(await clickAndRedraw(), { redrawn: true, open: false });
   await settle();
   for (let i = 0; i < 2; i++) { await page.evaluate(() => (window as any).studio.ed.undo()); await settle(); }
+  await openSection(page, 'rename-house');
   await sec.getByLabel('Name', { exact: true }).fill('Barn');
   await sec.getByLabel('Name', { exact: true }).blur();
   await settle();
   assert.equal((await raw()).house, 'Barn');
+  await openSection(page, 'plot-ground');
   await group.getByLabel('Grade', { exact: true }).fill('-0.8');
   await group.getByLabel('Grade', { exact: true }).blur();
   await settle();
@@ -67,6 +64,7 @@ try {
   assert.equal((await raw()).house, 'Workshop', 'one undo restores the name');
 
   // the language asks first, with the warning
+  await openSection(page, 'house-language');
   await page.selectOption('[name=house-language]', 'sv');
   await ask.until(1);
   await settle();
@@ -76,9 +74,11 @@ try {
   await page.evaluate(() => (window as any).studio.ed.undo()); await settle();
   assert.equal((await raw()).language, undefined);
 
+  await closeSettings(page);
+
   // #882: the area totals, and a room that counts as secondary
-  const areas = page.locator('[data-house-more=areas]'), sums = () => areas.locator('[data-area]').evaluateAll((l) => Object.fromEntries(l.map((r) => [(r as HTMLElement).dataset.area, parseFloat(r.querySelector('td')!.textContent!)])));
-  await areas.locator(':scope > summary').click();
+  const areas = page.locator('.study-card[data-study=areas]'), sums = () => areas.locator('[data-area]').evaluateAll((l) => Object.fromEntries(l.map((r) => [(r as HTMLElement).dataset.area, parseFloat(r.querySelector('td')!.textContent!)])));
+  await openSection(page, 'areas');                   // in Studies (#868)
   await areas.locator('[data-area=gross]').waitFor();
   const before = await sums();
   assert.ok(before.living! > 0 && before.gross! > before.living! && before.footprint! > 0, JSON.stringify(before));
@@ -91,13 +91,12 @@ try {
   await settle();
   if (shots) { await page.locator('[data-counts-as]').scrollIntoViewIfNeeded(); await page.screenshot({ path: join(shots, 'counts-as.png') }); }
   await page.evaluate(() => (window as any).studio.ed.select(null));
-  await page.click('#panel-tabs [data-tab=house]');
-  await areas.locator('[data-area=gross]').waitFor();
+  await page.waitForFunction((was) => document.querySelector('[data-area=secondary] td')!.textContent !== was, `${before.secondary!.toFixed(1)} m²`);
   const after = await sums();
   assert.ok(after.secondary! > before.secondary! && after.living! < before.living!, `${src} moved: ${JSON.stringify(after)}`);
   assert.ok(Math.abs(after.living! + after.secondary! - before.living! - before.secondary!) < 0.11, 'and the two together stay');
   await page.evaluate(() => (window as any).studio.ed.undo()); await settle();
-  await areas.locator('[data-area=gross]').waitFor();
+  await page.waitForFunction((was) => document.querySelector('[data-area=secondary] td')!.textContent === was, `${before.secondary!.toFixed(1)} m²`);
   assert.deepEqual(await sums(), before, 'one undo takes it back');
 
   await page.setViewportSize({ width: 375, height: 800 });

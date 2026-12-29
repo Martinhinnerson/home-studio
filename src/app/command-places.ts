@@ -1,6 +1,8 @@
 // Where each command lives in the editor, for the Ctrl/⌘+K box (#752): the words at the right of a row, and the kinds
 // the empty box lists. This is the only table of places: when something moves to another menu, change it here.
 // A command that is not named here gets the place its group has, so a new row always has one. No DOM: test/command-places.test.ts.
+import { FIELDS, fieldCommand } from './house-settings-fields.ts';
+import { whereIs } from './house-settings-places.ts';
 import { msg, t } from './i18n.ts';
 
 /** The kinds of things the editor does, in the order the empty box lists them; `more`: what is in it, `where`: the place most of it has. */
@@ -27,6 +29,7 @@ export const HOMES = {
   show: msg('Show'),
   layers: msg('Show ▸ Layers'),
   studies: msg('Studies'),
+  contents: msg('Contents'),
   film: msg('Saved views'),
   devices: msg('Devices tool'),
   openings: msg('Doors & windows tool'),
@@ -36,8 +39,15 @@ export const HOMES = {
   arrange: msg('Arrange'),
   panel: msg('Side panel'),
   house: msg('House tab'),
-  own: msg('House tab ▸ This house'),
   plot: msg('House tab, on the whole plot'),
+  'settings-general': msg('House settings ▸ General'),
+  'settings-sizes': msg('House settings ▸ Usual sizes'),
+  'settings-components': msg('House settings ▸ Components and styles'),
+  'settings-place': msg('House settings ▸ Place on map'),
+  'settings-plot': msg('House settings ▸ Plot and property line'),
+  'settings-ground': msg('House settings ▸ Ground and foundation'),
+  'settings-rules': msg('House settings ▸ Rules and limits'),
+  'settings-ha': msg('House settings ▸ Home Assistant'),
   file: msg('File'),
   open: msg('File ▸ Open'),
   save: msg('File ▸ Save'),
@@ -63,16 +73,15 @@ const PLACES: Record<string, [Kind, Home]> = {
   layer: ['see', 'layers'], label: ['see', 'layers'], pick: ['see', 'layers'], 'plan-layers': ['see', 'show'],
   lens: ['see', 'show'], 'lens-normal': ['see', 'show'], 'sun-date': ['see', 'show'], weather: ['see', 'show'], season: ['see', 'show'], lamps: ['see', 'show'], map: ['see', 'show'], 'around-ground': ['see', 'show'], 'around-neighbours': ['see', 'show'], 'around-distance': ['see', 'show'], 'around-christmas': ['see', 'show'],
   studies: ['study', 'display'], 'light-levels': ['study', 'studies'], coverage: ['study', 'studies'], 'label:terrain-runoff': ['study', 'studies'], 'layer:audio': ['study', 'studies'],
-  'sun-hours': ['study', 'studies'], sections: ['study', 'studies'], 'heat-loss': ['study', 'studies'], 'radio-reach': ['study', 'studies'], 'cut-fill': ['study', 'studies'], 'check-house': ['study', 'house'], 'design-rules': ['house', 'house'], missing: ['study', 'house'],
+  'sun-hours': ['study', 'studies'], sections: ['study', 'studies'], 'heat-loss': ['study', 'studies'], 'radio-reach': ['study', 'studies'], 'cut-fill': ['study', 'studies'], missing: ['study', 'house'],
   copy: ['selection', 'menu'], paste: ['selection', 'menu'], sel: ['selection', 'many'], 'copy-to': ['selection', 'many'], arrange: ['selection', 'arrange'],
   'steps-stair': ['selection', 'panel'], repeat: ['selection', 'panel'],
   'whole-house': ['selection', 'menu'], 'show-all': ['selection', 'menu'], 'door-opens': ['selection', 'panel'], 'opening-look': ['selection', 'panel'], 'window-well': ['selection', 'panel'], 'opening-shape': ['selection', 'panel'], 'roof-edge': ['selection', 'panel'],
   'make-part': ['selection', 'panel'], 'show-everything': ['see', 'panel'], part: ['see', 'panel'],
   houses: ['house', 'plot'], 'try-house': ['house', 'plot'], 'make-house': ['house', 'plot'],
   'ground-heights': ['house', 'plot'], 'suggest-retaining': ['house', 'plot'], 'level-area': ['draw', 'tools'], 'level-here': ['selection', 'panel'], 'ramp-profile': ['selection', 'panel'], plot: ['house', 'plot'], automations: ['house', 'render'],
-  'menu-alternatives': ['house', 'own'], 'menu-renovation': ['house', 'own'], 'menu-measure': ['house', 'own'], 'menu-walk': ['house', 'own'], 'menu-wishes': ['house', 'own'], 'menu-assets': ['house', 'own'],
-  'menu-quantities': ['house', 'own'], 'shopping-list': ['house', 'own'],
-  measured: ['house', 'own'], 'place-on-map': ['house', 'own'], 'fetch-neighbours': ['house', 'own'], 'line-up': ['house', 'show'], 'plot-ground': ['house', 'own'], 'usual-sizes': ['house', 'own'], areas: ['house', 'own'], 'house-language': ['house', 'own'],
+  'menu-alternatives': ['house', 'house'], 'menu-measure': ['house', 'house'], 'menu-walk': ['house', 'house'], 'menu-wishes': ['house', 'house'], 'menu-assets': ['house', 'settings-general'], 'house-settings': ['house', 'house'],
+  'menu-renovation': ['study', 'studies'], 'menu-quantities': ['study', 'studies'], 'shopping-list': ['study', 'studies'], 'line-up': ['house', 'show'],
   'menu-new': ['file', 'open'], open: ['file', 'open'], 'open-folder': ['file', 'open'], 'open-archive': ['file', 'open'], example: ['file', 'open'],
   'menu-save': ['file', 'save'], 'save-as': ['file', 'save'], 'menu-save-project': ['file', 'save'], 'menu-ha-house': ['file', 'save'],
   'export-archive': ['file', 'export'], 'export-drawing': ['file', 'export'], 'export-drawing-set': ['file', 'export'], 'export-model': ['file', 'export'],
@@ -92,6 +101,8 @@ const BY_GROUP: [string, [Kind, Home]][] = [
 export interface Place { kind: Kind; home: string }
 /** Where a command lives; `group` is the shown (translated) group. */
 export function placeOf(c: { id: string; group: string }): Place {
+  const where = whereIs(FIELDS.find((f) => fieldCommand(f) === c.id)?.section ?? c.id);
+  if (where) return { kind: where === 'studies' ? 'study' : 'house', home: t(where === 'studies' || where === 'contents' ? HOMES[where] : HOMES[`settings-${where}`]) };
   const [kind, home] = PLACES[c.id] ?? PLACES[c.id.split(':')[0]!] ?? BY_GROUP.find(([g]) => t(g) === c.group)?.[1] ?? ['house', 'several'];
   return { kind, home: t(HOMES[home]) };
 }

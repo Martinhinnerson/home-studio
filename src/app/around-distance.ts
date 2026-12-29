@@ -29,7 +29,7 @@ export function aroundNote(ed: Editor): Promise<AroundNote> {
     const reach = Math.round(reachOf(file, geo));
     const { total } = neighboursWithin(contextBuildings(file, geo, { plot, radius: contextReach(distance, geo.anchor, plot) }), plotRing({ parcel: s.parcel?.outline, plot, footprint: s.footprint }), distance ?? NEIGHBOUR_FADE);
     return { ...(distance !== null && reach < Math.min(distance, MOST_RADIUS) && { reach }), ...(total > MOST_NEIGHBOURS && { total }) };
-  }).catch(() => ({}));                                        // House ▸ Place on map says that it cannot be read
+  }).catch(() => ({}));                                        // House settings ▸ Place on map says that it cannot be read
   notes.set(source, { key, note });
   return note;
 }

@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { fold, match, pinned, ran, rank, readKept, RECENT_MAX } from '../src/app/command-search.ts';
 import { WORDS } from '../src/app/command-list.ts';
+import { FIELDS, fieldCommand } from '../src/app/house-settings-fields.ts';
 import { EN, SV } from './search-words.ts';
 
 const c = (label: string, words = '', reason = '') => ({ label, words, reason });
@@ -57,7 +58,7 @@ test('names that start as typed come before names that only have it inside; gues
 
 test('every everyday word leads to a command by its own names, in both languages (#750)', () => {
   // the shown names come from the controls: test/browser/palette.ts checks the order in the editor itself
-  const list = Object.entries(WORDS).map(([id, words]) => ({ id, label: '', words }));
+  const list = [...Object.entries(WORDS), ...FIELDS.map((f) => [fieldCommand(f), f.words] as const)].map(([id, words]) => ({ id, label: '', words }));
   for (const [q, id] of [...Object.entries(EN), ...Object.entries(SV)]) {
     const hits = rank(q, list).filter((h) => h.tier >= 2).map((h) => h.item.id);
     if (id === null) expect([q, hits]).toEqual([q, []]);

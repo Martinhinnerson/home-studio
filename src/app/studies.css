@@ -8,11 +8,16 @@
 #studies-list .row .name { flex: 1; min-width: 0; }
 #studies-list .row .state { color: var(--muted); font-size: 11px; text-align: right; max-width: 46%; }
 #studies-list .row.on .state { color: inherit; font-weight: 600; }
+#studies-list #menu-renovation-why { margin: 0 2px 6px; font-size: 11px; }
 #studies-list p { margin: 6px 0 0; font-size: 11px; }
 .no-house #studies-list, .rendering #studies-list, .rendering .study-card, .no-house .study-card { display: none; }
 /* the cards of the studies, like those of coverage, light and runoff */
 .study-card { position: absolute; right: 10px; top: 62px; z-index: 3; width: 262px; max-width: calc(100% - 20px); max-height: calc(100% - 250px); min-height: 60px; overflow: auto; overscroll-behavior: contain; padding: 8px 10px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 16px #1c2a2230; font-size: 13px; }
-.study-card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+/* Check the house and Areas (#868): long, with things to press in, so a little wider and clear of the display buttons */
+.study-card:is([data-study=checks], [data-study=areas]) { width: 300px; right: 84px; }
+.study-card .room-list { margin: 8px 0; }
+.study-card .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.study-card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 1; background: var(--panel); }     /* its name and close button stay while a long list scrolls */
 .study-card header button { padding: 0 8px; }
 .study-card h4 { margin: 0; font-size: 13px; }
 .study-card h5 { margin: 8px 0 2px; font-size: 12px; }
@@ -57,5 +62,7 @@
   #studies-list .row { min-height: 44px; }
 }
 @media (max-width: 700px) {
+  .study-card:is([data-study=checks], [data-study=areas]) { right: 72px; width: auto; left: 8px; }     /* a list to press in: clear of the display buttons */
   .study-card { right: 6px; width: 250px; max-height: 38%; padding: 6px 8px; font-size: 12px; }
+  .study-card:is([data-study=checks], [data-study=areas]) { max-height: 48%; }
 }

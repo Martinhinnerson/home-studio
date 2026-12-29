@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { chromium } from './guard.ts';
 import { serveEditor } from './guard.ts';
+import { unfold } from './sections.ts';
 
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
 const browser = await chromium.launch({
@@ -26,16 +27,16 @@ try {
   });
   await ready();
   const panel = page.locator('#properties');
-  // the floor's height is among its sizes, open since the file writes it (#346)
+  // the floor's height is the first field of This floor (#346, #868)
   const field = (name: string) => (name === 'height' ? panel.locator('#prop-floors-0-height') : panel.getByLabel(name, { exact: true }));
   const state = () => page.evaluate(() => {
     const { ed } = (window as any).studio;
     return { text: ed.doc.toString(), dirty: ed.dirty, writes: (window as any).writes, undo: ed.history.canUndo };
   });
-  await panel.locator('[data-house-more=floor] > summary').click();   // the floor's own fields are folded (#572)
+  await unfold(page, '#properties [data-house-more=floor]');   // the floor's own fields are folded (#572)
   const initial = await state();
-  for (const key of ['id', 'name', 'z', 'height']) {
-    await (key === 'height' ? panel.locator('[data-house-more="floor-sizes"] label[for="prop-floors-0-height"]') : panel.getByText(key, { exact: true }).first()).click();
+  for (const key of ['id', 'name', 'Level', 'height']) {
+    await (key === 'height' ? panel.locator('.this-floor > .f label[for="prop-floors-0-height"]') : panel.getByText(key, { exact: true }).first()).click();
     assert(await field(key).evaluate(el => el === document.activeElement), key);
   }
   await field('name').fill('Cancelled');

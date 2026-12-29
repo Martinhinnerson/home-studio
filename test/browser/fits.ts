@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, track } from './guard.ts';
+import { pressStudy } from './studies-open.ts';
 import { runAlt } from '../../src/cli/alt.ts';
 
 deadline(240000);
@@ -135,8 +136,7 @@ try {
 
   // --- beside a design alternative -------------------------------------------------------------------------------------
   await page.evaluate(() => (window as any).studio.ed.select(null));
-  await page.locator('#panel-tabs [data-tab=house]').click();
-  await page.locator('#menu-renovation').click();
+  await pressStudy(page, 'renovation');
   const table = page.locator('.fits-compare table');
   await table.waitFor();
   assert.match(await table.innerText(), /Now[\s\S]*no-sofa[\s\S]*Door swings in the way[\s\S]*Furniture to move or remove\s+1/);

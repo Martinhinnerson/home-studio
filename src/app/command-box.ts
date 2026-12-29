@@ -88,7 +88,8 @@ export function commandSection(source: CommandSource, query: string, only: boole
   }
 
   const canFirst = (items: Command[]) => [...items].sort((a, b) => Number(!!a.reason) - Number(!!b.reason));
-  const kinds = byKind(list), open = only ? undefined : kinds.find((k) => k.kind === box.kind);
+  // a field of House settings is found by its name; the lists have its section
+  const kinds = byKind(list.filter((c) => !c.id.startsWith('field:'))), open = only ? undefined : kinds.find((k) => k.kind === box.kind);
   if (open) {
     const back = h('button', { type: 'button', class: 'cmd-back' }, `‹ ${t('Everything')}`) as HTMLButtonElement;
     back.onclick = () => box.open(null);
@@ -109,7 +110,7 @@ export function commandSection(source: CommandSource, query: string, only: boole
   section(source.ed.selection ? t('For the selection') : t('Suggestions'), suggested.map((c) => row(c)));
   if (only) {
     for (const c of suggested) listed.add(c.id);
-    section(t('All commands'), canFirst(list.filter((c) => !listed.has(c.id))).map((c) => row(c)));
+    section(t('All commands'), canFirst(list.filter((c) => !listed.has(c.id) && !c.id.startsWith('field:'))).map((c) => row(c)));
   } else {
     section(t('Everything the editor can do'), kinds.map((k) => {
       const b = h('button', { type: 'button', class: 'cmd-kind', 'data-kind': k.kind },

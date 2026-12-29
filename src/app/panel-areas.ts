@@ -1,4 +1,4 @@
-// The area totals people are asked for (#882): "Areas" under This house in the House tab, a small table per building,
+// The area totals people are asked for (#882): "Areas" in Studies, a small table per building,
 // and "Counts as" in a room's Properties. The sums and the rules behind them are geom/area-totals.ts.
 import { showArea } from '../core/display-units.ts';
 import { floorTitle } from '../core/outbuild.ts';
@@ -7,42 +7,31 @@ import { areaTotals, askAbout, type AreaTotals, type Counts, type RoomCount } fr
 import type { Editor } from './editor.ts';
 import { msg, t } from './i18n.ts';
 import { area as rounded, otherName } from './limit-words.ts';
-import { collapsible } from './panel-layout.ts';
 import { h } from './panel.ts';
-import { docHouse } from './tool-roof.ts';       // the text as it is now: ed.house follows a moment later
+import { houseNumber, StudyView } from './study-view.ts';
 
 const area = (m2: number): string => showArea(m2, (a) => `${a.toFixed(1)} m²`);
 const NAMES: Record<Counts, string> = { living: msg('Living area'), secondary: msg('Secondary area'), none: msg('Not counted') };
 const AUTO: Record<RoomCount['auto'], string> = { living: msg('Automatic: living area'), secondary: msg('Automatic: secondary area'), both: msg('Automatic: partly living, partly secondary') };
 
-/** Folded until opened; the sums are only worked out then. */
-export function areasSection(ed: Editor): HTMLElement {
-  const fold = collapsible(h('details', { class: 'house-more areas', 'data-house-more': 'areas' }) as HTMLDetailsElement, 'house:areas');
-  fold.append(h('summary', {}, t('Areas|house')));
-  const body = h('div', { class: 'areas-body' });
-  fold.append(body);
-  const fill = () => { const house = fold.open && !body.childElementCount ? docHouse(ed) : null; if (house) body.append(...content(ed, house)); };
-  fold.addEventListener('toggle', fill);
-  fill();
-  return fold;
-}
-
-function content(ed: Editor, house: House): HTMLElement[] {
-  const all = areaTotals(house);
-  if (!all.length) return [h('p', { class: 'sub' }, t('Draw a room first. Then its areas are here.'))];
-  const planned = house.parts?.some((p) => p.built === false);
-  return [
-    ...all.flatMap((a) => building(ed, house, a, all.length > 1)),
-    h('p', { class: 'sub', 'data-areas-rule': '' }, t('Estimated from the drawing after the Swedish standard SS 21054. It is not a certified measurement.'), planned ? ' ' + t('Planned parts are counted.') : ''),
-    h('details', { class: 'areas-how' }, h('summary', {}, t('How it is counted')), h('ul', {}, ...[
+/** The card in Studies (#868): it changes nothing, so it is there with the other reports, beside Quantities. */
+export class AreasStudy extends StudyView {
+  constructor(ed: Editor) { super(ed, 'areas', t('Areas|house'), 200); }
+  protected key(house: House): string { return String(houseNumber(house)); }
+  protected draw(house: House): void {
+    const all = areaTotals(house), planned = house.parts?.some((p) => p.built === false);
+    this.fill(all.length ? [
+      ...all.flatMap((a) => building(this.ed, house, a, all.length > 1)),
+      h('p', { class: 'sub', 'data-areas-rule': '' }, t('Estimated from the drawing after the Swedish standard SS 21054. It is not a certified measurement.'), planned ? ' ' + t('Planned parts are counted.') : ''),
+    ] : [h('p', { class: 'sub' }, t('Draw a room first. Then its areas are here.'))], all.length ? [
       t('Living and secondary area: inside the outer walls. Inner walls and stairs count, openings in the floor do not.'),
       t('Under a sloping ceiling: the floor with at least 1.9 m of height, and 0.6 m further.'),
       t('Below the ground: secondary area. On a floor partly below it, living area reaches 6 m in from an outer wall that is free of the ground.'),
       t('Gross area: every floor to the outside of its outer walls.'),
       t('Footprint: the outside of the building on the ground. Roofs, balconies and floors that stick out count when they are low and deep enough.'),
       t('Not checked: whether a room can be reached from inside. Openings in floors, and where the ground meets a wall, are approximate.'),
-    ].map((s) => h('li', {}, s)))),
-  ];
+    ] : []);
+  }
 }
 
 function building(ed: Editor, house: House, a: AreaTotals, several: boolean): HTMLElement[] {

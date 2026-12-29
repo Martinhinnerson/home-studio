@@ -1,4 +1,4 @@
-// #436 / #450: File > Renovation and timeline… — existing, demolition and proposed plans of a design alternative, and
+// #436 / #450: Studies > Renovation and timeline — existing, demolition and proposed plans of a design alternative, and
 // the house at a date. View only: the house text, undo history and unsaved state are the same after as before. Also a
 // house with nothing to show, Swedish and a phone. Run with bun test/browser/renovation-view.ts.
 // Screenshots: RENOVATION_SHOTS.
@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { chromium, serveEditor, track } from './guard.ts';
+import { pressStudy } from './studies-open.ts';
 
 const dir = await mkdtemp(join(tmpdir(), 'renovation-'));
 track(() => rm(dir, { recursive: true, force: true }));
@@ -71,8 +72,7 @@ const state = (page: Page) => page.evaluate(() => {
   return { text: ed.doc.toString(), dirty: ed.dirty, undo: ed.history.canUndo, redo: ed.history.canRedo };
 });
 const enter = async (page: Page) => {
-  await page.locator('#panel-tabs [data-tab=house]').click();
-  await page.locator('#menu-renovation').click();
+  await pressStudy(page, 'renovation');
   await page.locator('.renovation-dialog .reno-figure svg').waitFor({ timeout: 15000 }).catch(async (e) => {
     console.error(await page.evaluate(() => document.querySelector('.renovation-dialog')?.outerHTML.slice(0, 3000) ?? document.querySelector('#toast')?.textContent), errors);
     throw e;
@@ -163,8 +163,7 @@ try {
 
   // --- nothing to show: the view does not open, a line says why ------------------------------------------------
   const plain = await open('bare', { width: 1280, height: 860 });
-  await plain.locator('#panel-tabs [data-tab=house]').click();
-  await plain.locator('#menu-renovation').click();
+  await pressStudy(plain, 'renovation');
   await plain.locator('#menu-renovation-why').waitFor();
   assert.equal(await plain.locator('.renovation-dialog').count(), 0);
   assert.match(await plain.locator('#menu-renovation-why').innerText(), /no design alternative or dates/);

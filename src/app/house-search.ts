@@ -62,7 +62,7 @@ const SYNONYMS: Record<string, string> = {
   electrical: 'electrical el elpunkt', roof: 'roof tak', chimney: 'chimney fireplace skorsten murstock eldstad', stairs: 'stairs stair trappa trappor', void: 'floor opening hole bjälklagsöppning lucka',
   lawn: 'lawn grass gräsmatta', paving: 'paving stenläggning', deck: 'deck trädäck altan', terrace: 'terrace patio terrass altan', bed: 'flower bed rabatt', water: 'water pond damm vatten',
   pool: 'pool bassäng', path: 'path gång stig', road: 'road väg', driveway: 'driveway uppfart infart', kerb: 'kerb curb kantsten', edging: 'edging rabattkant', fence: 'fence staket',
-  hedge: 'hedge häck', wall: 'garden wall mur', rail: 'rail handrail ledstång', railing: 'railing balustrade räcke balkongräcke', ramp: 'ramp', planting: 'planting plants växter plantering', material: 'material finish',
+  hedge: 'hedge häck', wall: 'garden wall mur', rail: 'rail handrail ledstång', railing: 'railing balustrade räcke balkongräcke', ramp: 'ramp', planting: 'planting plants växter plantering', terrain: 'terrain ground height heights level terräng mark markhöjd höjd höjder', spot: 'höjdpunkt', contour: 'höjdkurva höjdkurvor nivåkurva', pad: 'markplatta platå', material: 'material finish',
 };
 const synonyms = (...kinds: (string | undefined)[]): string => kinds.map((k) => (k ? SYNONYMS[k] ?? '' : '')).join(' ');
 
@@ -168,6 +168,11 @@ export function buildIndex(house: House, raw: any, els: Element[] = houseElement
     const pts = ((p as any).area ?? (p as any).stroke?.points ?? []) as P2[];
     site(`site.plantings[${i}]`, String((p as any).name || t('Planting')), 'planting', pts, t('Planting'));
   });
+
+  // the points and lines that shape the ground (#868); like a feature's, only the file's own name is kept
+  const ground = house.site.terrain, given = (list: 'points' | 'lines', i: number) => raw?.site?.terrain?.[list]?.[i]?.name;
+  ground?.points.forEach((p, i) => site(`site.terrain.points[${i}]`, String(given('points', i) || t('Point {n}', { n: i + 1 })), 'terrain', [p.at], `${t('Spot height')} ${synonyms('spot')}`));
+  ground?.lines.forEach((l, i) => site(`site.terrain.lines[${i}]`, String(given('lines', i) || (l.flat ? t('Pad {n}', { n: i + 1 }) : t('Line {n}', { n: i + 1 }))), 'terrain', l.points, l.flat ? `${t('Pad')} ${synonyms('pad')}` : `${t('Contour line')} ${synonyms('contour')}`));
 
   const own: Record<string, any> = raw?.materials ?? {};
   for (const id of usedMaterialIds(raw)) {

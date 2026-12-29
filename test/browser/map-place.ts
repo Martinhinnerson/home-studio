@@ -11,6 +11,7 @@ import type { BrowserContext, Page } from 'playwright-core';
 import { chromium, deadline, serveEditor, stepTimeout } from './guard.ts';
 import { modelToLatLon, latLonToModel, type SiteGeo } from '../../src/core/geo.ts';
 import type { P2 } from '../../src/core/spec.ts';
+import { closeSettings, openSection } from './sections.ts';
 
 deadline(300000);
 stepTimeout(45000);
@@ -118,9 +119,7 @@ async function open(house: 'placed' | 'new' | 'folder', o: { width?: number; hei
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: join(shots, name + '.png') }); };
 const geo = (page: Page) => page.evaluate(() => (window as any).studio.ed.raw.site.geo);
 const openDialog = async (page: Page) => {
-  await page.click('#panel-tabs [data-tab=house]');
-  const fold = page.locator('[data-house-more=place]');
-  if (await fold.getAttribute('open') === null) await fold.locator(':scope > summary').click();
+  await openSection(page, 'place-on-map');
   await page.click('[data-place=map]');
   await page.waitForSelector('.pm-map[data-ready]');
 };
@@ -344,12 +343,8 @@ if (parts.includes(4)) {
   for (const language of [undefined, 'sv'] as const) {
     fresh();
     const { page, context } = await open(language ? 'new' : 'placed', { width: 390, height: 780, touch: true, language });
-    await page.evaluate(() => { const tab = document.querySelector<HTMLButtonElement>('#panel-tabs [data-tab=house]')!; tab.click(); });
-    await page.evaluate(() => {
-      const fold = document.querySelector<HTMLDetailsElement>('[data-house-more=place]')!;
-      if (!fold.open) fold.querySelector('summary')!.click();
-      document.querySelector<HTMLButtonElement>('[data-place=map]')!.click();
-    });
+    await openSection(page, 'place-on-map');
+    await page.click('[data-place=map]');
     await page.waitForSelector('.pm-map[data-ready]');
     const dialog = (await page.locator('.place-dialog').boundingBox())!;
     assert.deepEqual([dialog.x, dialog.width], [0, 390]);
@@ -396,12 +391,9 @@ if (parts.includes(4)) {
 }
 
 if (parts.includes(5)) {
-  // ---- the neighbouring houses fetched from House ▸ Place on map (#794) ------------------------------------------
+  // ---- the neighbouring houses fetched from House settings ▸ Place on map (#794) ------------------------------------------
   const rows = async (page: Page) => {
-    await page.click('#panel-tabs [data-tab=house]');
-    const fold = page.locator('[data-house-more=place]');
-    await fold.waitFor();
-    if (await fold.getAttribute('open') === null) await fold.locator(':scope > summary').click();
+    await openSection(page, 'fetch-neighbours');
     await page.locator('[data-neighbours=fetch]').scrollIntoViewIfNeeded();
   };
   const context_ = (page: Page) => page.evaluate(() => (window as any).studio.ed.raw.site.context ?? null);
@@ -483,6 +475,7 @@ if (parts.includes(5)) {
   await shot(page, '1440-en-neighbours-saved');
   // drawn on the plan of the whole plot: the two that are not on the plot, so the house is not there twice
   const drawn = (page: Page, n: number) => page.waitForFunction((n) => (document.querySelector('.plan-neighbours')?.getAttribute('d')?.match(/M/g)?.length ?? 0) === n, n);
+  await closeSettings(page);
   await page.click('#floors button[data-site]');
   await page.click('#views [data-view=plan]');
   await drawn(page, 2);
@@ -517,6 +510,7 @@ if (parts.includes(5)) {
   await ask(page);
   await answer(page, true);
   await counted(page, /^1 neighbouring building, from/);
+  await closeSettings(page);
   await page.click('#floors button[data-site]');
   await drawn(page, 1);
   await page.click('#floors button:not([data-site])');
@@ -527,6 +521,7 @@ if (parts.includes(5)) {
   // building taken out of the file does not come back
   await write(page, JSON.stringify({ ...file, features: file.features.filter((f: any) => f.properties.osm_id !== 2) }) + '\n');
   const sent = overpassAsked(away).length;
+  await closeSettings(page);
   await page.click('#floors button[data-site]');      // on a floor's plan the choice is grey: nothing round the house is drawn
   await page.click('#show-button');
   await page.selectOption('#around-menu [data-around=distance]', '300');
@@ -550,6 +545,7 @@ if (parts.includes(5)) {
   await page.click('[data-neighbours=remove]');
   await page.waitForFunction(() => !(window as any).studio.ed.raw.site.context);
   assert.ok(await kept(page));
+  await closeSettings(page);
   await page.click('#show-button');
   await page.click('[data-show=neighbours] [data-around=fetch]');
   await page.waitForFunction(() => document.activeElement?.getAttribute('data-neighbours') === 'fetch');
@@ -576,12 +572,8 @@ if (parts.includes(5)) {
 
   // a phone, in Swedish
   const phone = await open('folder', { width: 390, height: 780, touch: true, language: 'sv' });
-  await phone.page.evaluate(() => {
-    document.querySelector<HTMLButtonElement>('#panel-tabs [data-tab=house]')!.click();
-    const fold = document.querySelector<HTMLDetailsElement>('[data-house-more=place]')!;
-    if (!fold.open) fold.querySelector('summary')!.click();
-    document.querySelector<HTMLButtonElement>('[data-neighbours=fetch]')!.click();
-  });
+  await openSection(phone.page, 'fetch-neighbours');
+  await phone.page.click('[data-neighbours=fetch]');
   await phone.page.waitForSelector(dialog);
   assert.match(await phone.page.locator(dialog).innerText(), /Hämta grannhusen\?.*IP-adress/s);
   await shot(phone.page, '390-sv-neighbours-ask');

@@ -3,6 +3,7 @@
 // sees the click, and it writes nothing itself: the caller gets the point. A wall's corner within reach is taken.
 // The survey points (#655) give the corners to take, which the arrow keys step through, and the points there are.
 import type { Editor } from './editor.ts';
+import { holdHouseSettings } from './house-settings-ways.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
 
@@ -57,6 +58,7 @@ function draw(ed: Editor): void {
 
 export function pickOnPlan(ed: Editor, done: (p: P) => void, o: PickOptions = {}): void {
   cancelPick();
+  const back = holdHouseSettings();                       // the window it was asked for in is closed meanwhile (#868)
   document.querySelector<HTMLButtonElement>('#views [data-view=plan]')?.click();
   const view = ed.vp.renderer.domElement.parentElement!, corners = o.corners ?? [];
   const cancel = h('button', { type: 'button' }, t('Cancel')) as HTMLButtonElement;
@@ -66,7 +68,7 @@ export function pickOnPlan(ed: Editor, done: (p: P) => void, o: PickOptions = {}
   view.classList.add('geo-picking');
   let down: P | null = null, step = -1;
   const mark = () => { draw(ed); ed.vp.requestRender(); };
-  const end = (p: P | null) => { stop = null; clean(); if (p) done(p); else o.ended?.(); };
+  const end = (p: P | null) => { stop = null; clean(); back(); if (p) done(p); else o.ended?.(); };
   const onPlan = (e: Event) => e.target === ed.vp.renderer.domElement;
   const press = (e: PointerEvent) => {
     if (!onPlan(e)) { if (!view.contains(e.target as Node)) stop?.(); return; }

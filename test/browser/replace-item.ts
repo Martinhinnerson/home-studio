@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, track, type Page } from './guard.ts';
+import { pressStudy } from './studies-open.ts';
 import { glb } from './glb-fixture.ts';
 
 deadline(200000);
@@ -129,7 +130,7 @@ try {
   await settle(page);
 
   // chosen under Design rules, it is said
-  await page.locator('#panel-tabs [data-tab=house]').click();
+  await pressStudy(page, 'checks');
   await page.locator('.house-check [data-act=design-rules]').click();
   await page.locator('dialog.design-rules input[name=work-hints]').check();
   await page.locator('dialog.design-rules [data-act=rules-save]').click();

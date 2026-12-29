@@ -49,11 +49,13 @@ export abstract class StudyView {
   protected shown = '';
   private timer: ReturnType<typeof setTimeout> | undefined;
   private assumesOpen = false;
+  private asked = false;
 
   /** `wait`: how long the house must stand still before the study is worked out again. */
   constructor(protected ed: Editor, id: string, protected title: string, private wait = 0) {
     this.card.dataset.study = id;
     this.card.setAttribute('aria-label', title);
+    this.card.tabIndex = -1;
     this.card.hidden = true;
     ed.vp.el.append(this.card);
     ed.on((what) => { if (what !== 'status') this.update(); });
@@ -71,6 +73,9 @@ export abstract class StudyView {
 
   protected watching(): boolean { return this.on || !!this.shown; }
   set(on: boolean): void { this.on = on; this.update(); }
+  /** A command or a link asked for it: the keyboard goes to the card once it is drawn (a row of the list keeps it). */
+  byCommand(): void { if (!this.on) return; this.asked = true; if (!this.card.hidden && this.shown) this.take(); }
+  private take(): void { if (!this.asked) return; this.asked = false; this.card.focus({ preventScroll: true }); }
   /** It is on the screen now. */
   get visible(): boolean { return !!this.shown; }
   protected current(): string { const h = this.on ? studied(this.ed) : null; return h ? this.key(h) : ''; }
@@ -104,5 +109,6 @@ export abstract class StudyView {
     this.card.replaceChildren(...all);
     this.card.hidden = false;
     this.card.scrollTop = at;
+    this.take();
   }
 }

@@ -11,6 +11,7 @@ import { readGlb } from '../../src/io/glb-read.ts';
 import { buildSite } from '../../tools/site.ts';
 import { lowDoors, sameExport, sameGlb } from '../same-export.ts';
 import { chromium, deadline, serveEditor, track, type Page } from './guard.ts';
+import { unfold } from './sections.ts';
 
 deadline(240000);
 const root = join(import.meta.dir, '../..'), temp = mkdtempSync(join(tmpdir(), 'hs-model-export-'));
@@ -209,8 +210,8 @@ try {
   await settled(plot);
   await plot.locator('#floors [data-site]').first().evaluate((e: HTMLElement) => e.click());
   const section = '#properties details.designs[data-designs="Cottage 1"]';
-  await plot.waitForSelector(section);
-  if (!await plot.$eval(section, (e) => (e as HTMLDetailsElement).open)) await plot.click(`${section} > summary`);
+  await plot.waitForSelector(section, { state: 'attached' });
+  await unfold(plot, section);
   await plot.click(`${section} li[data-design]:not([data-design=present]) [data-act=show]`);
   await plot.waitForSelector('#design-shown');
   await settled(plot);

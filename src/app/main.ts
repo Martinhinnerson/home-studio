@@ -39,7 +39,7 @@ import { RoomTags, type RoomTag } from './room-tags.ts';
 import { flowString } from '../core/document.ts';
 import { siteBounds, sitePlanSvg } from './plan-site.ts';
 import { SiteNames } from './site-names.ts';
-import { mountStudies } from './studies.ts';
+import { mountStudies, studiesOf } from './studies.ts';
 import { heightAbove } from './plan-terrain.ts';
 import { makeSiteTools } from './tool-site.ts';
 import { toolSwitch } from './tool-switch.ts';
@@ -91,6 +91,8 @@ import * as THREE from 'three';
 import { icon, mountIcons } from './icons.ts';
 import { describe } from './inspector.ts';
 import { mountHouseCheck } from './house-check.ts';
+import { mountHouseSettings } from './house-settings.ts';
+import { leaveHouseSettings, openHouseSettings } from './house-settings-ways.ts';
 import { openSection } from './command-panels.ts';
 import { openHaSettings } from './ha-settings.ts';
 import { mountHaPart } from './ha-part.ts';
@@ -240,8 +242,9 @@ const panel = new Panel($('#properties'), ed, {
   floor: (i) => { if (vp.site || vp.roof || vp.floor !== i) goToFloor(i); },
 });
 mountReplace((tab) => { if (tool.name !== 'select') setTool('select'); panel.setTab(tab); });      // #724
-mountHouseCheck(ed, $('#panel-tabs [data-tab=house]'), { show: (s) => showInHouse(s), stay: () => panel.stayOnHouse(), section: (id) => openSection({ ed, toFloor, setSite, setView }, id) });      // #827
-(window as any).studio = { ed, vp, tools, perf };     // for debugging and headless checks
+const going = { ed, toFloor, setSite, setView };
+mountHouseSettings(going);      // #868
+(window as any).studio = { ed, vp, tools, perf, section: (id: string) => openSection(going, id) };     // for debugging and headless checks
 new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-dims-show'))   // the plan's automatic dimensions (#434)
   .relink = (id) => { linkAgain(ed, id); setTool('dimension'); };
 new OtherFloors(ed, $('#show-floors'));   // the floor above or below under the plan (#226)
@@ -273,16 +276,8 @@ show = new ShowList({ ed, setSite, setView, toFloor, busy: () => drawingNow(), p
   parcelShown: () => parcelView(ed).shown,
   state: () => ({ hasParcel: !!parcelView(ed).house?.site.parcel, hasRoof: !!onScreen()?.roofLevel, plain: realistic.reason(), split: splitOpen(), ...around.state() }), lens: () => lens?.draw(), walk: () => (ed.alternative ? t('Not while an alternative is shown') : '') });
 $('#show-roof').onclick = () => (vp.roof ? toFloor() : setRoof());
-/** To House ▸ Place on map, from the Site level too. */
-function goToPlace(): void {
-  ed.select(null);
-  if (vp.site) document.querySelector<HTMLButtonElement>('#floors button:not([data-site])')?.click();
-  document.querySelector<HTMLButtonElement>('#panel-tabs [data-tab=house]')?.click();
-  const group = document.querySelector('[data-place-map]'), fold = group?.closest('details');
-  if (fold && !fold.open) fold.querySelector('summary')!.click();
-  group?.scrollIntoView({ block: 'start' });
-  group?.querySelector('input')?.focus({ preventScroll: true });
-}
+/** To House settings ▸ Place on map, from every level. */
+function goToPlace(): void { openHouseSettings('place-on-map'); }
 
 // --- item types ------------------------------------------------------------------------------
 const typeList = h('datalist', { id: 'type-list' });
@@ -341,10 +336,12 @@ emptyDrag.onchange = () => { setEmptyDragSelects(emptyDrag.value !== 'pan'); upd
 const settingsButton = $('#settings-button'), settingsMenu = $('#settings-menu');
 function showSettings(open = settingsMenu.hidden): void {
   settingsMenu.hidden = !open;
+  $('#open-house-settings').hidden = !ed.doc;
   settingsButton.setAttribute('aria-expanded', String(open));
   if (open) (settingsMenu.querySelector('input:not(:disabled)') as HTMLElement | null)?.focus();
 }
 settingsButton.onclick = () => showSettings();
+$('#open-house-settings').onclick = () => { showSettings(false); settingsButton.focus(); openHouseSettings(); };      // #868
 // Tab out of it closes it (#735); a press on its own text leaves the focus on nothing and does not.
 settingsButton.parentElement!.addEventListener('focusout', e => { const to = e.relatedTarget as Node | null; if (!settingsMenu.hidden && to && !settingsButton.parentElement!.contains(to)) showSettings(false); });
 document.addEventListener('pointerdown', e => { if (!settingsMenu.hidden && !(e.target as HTMLElement).closest('.settings-wrap')) showSettings(false); });
@@ -1167,23 +1164,12 @@ const contextMenu: ContextMenu = mountContextMenu(ed, {
   pasted: (at) => (clip && !vp.roof ? pasteCommands(ed, clip, pasteTo(at ?? hovered)) : null),
 });
 selectionBar.menuAt = (from) => contextMenu.openAt(from);
-/** House ▸ Not linked to Home Assistant, opened (#217: "unbound lights"). */
-function showMissing(): void {
-  if (vp.site || vp.roof) setFloor(vp.floor);
-  setTool('select');
-  ed.select(null);
-  panel.setTab('house');
-  const summary = document.querySelector<HTMLElement>('#properties details.missing > summary');
-  if (summary && !(summary.parentElement as HTMLDetailsElement).open) summary.click();
-  summary?.focus();
-  summary?.scrollIntoView({ block: 'start' });
-}
 // the command palette (#217): the same box as Find
 const drawingNow = () => !!downAt || !!tool.guidance?.cancel;
 useCommands({
   ed,
   list: () => commandList({ ed, tool: () => tool.name, setSite, setRoof: () => setRoof(), setFloor, setTool, setView, busy: drawingNow, toFloor, fit: () => fitKey(), fitHouse: () => fitHouse(), zoomBy: (f) => keyPane().zoomBy(f), clipboard: clipboardKey,
-    canPaste: () => !!clip && !vp.roof, showMissing, shoppingList: () => void showQuantities('shopping'), automations: () => render.automate(), context: contextMenu, selectionBar }),
+    canPaste: () => !!clip && !vp.roof, showMissing: () => openHouseSettings('missing'), shoppingList: () => void showQuantities('shopping'), automations: () => render.automate(), context: contextMenu, selectionBar }),
   busy: drawingNow,
   leaveRender: () => render.leave(),
   opened: (redraw) => void renovationReady().then(redraw),
@@ -1588,7 +1574,7 @@ async function confirmDiscard(): Promise<boolean> {
 let typing: EventTarget | null = null;       // a field with something typed in it that is not taken yet
 addEventListener('input', (e) => { typing = e.target; }, true);
 for (const done of ['change', 'focusout']) addEventListener(done, () => { typing = null; }, true);
-const underWay = () => drawingNow() || !!document.querySelector('dialog[open]') || (!!typing && typing === document.activeElement);
+const underWay = () => drawingNow() || !!document.querySelector('dialog[open]:not(#house-settings)') || (!!typing && typing === document.activeElement);
 const disk = watchDisk(ed, $('#work'), () => underWay() || !!ed.alternative || !!ed.designs || !!ed.editing || ed.saving);
 let roofWhenBuilt: boolean | 'any view' = false;
 ed.on((what) => {
@@ -1983,7 +1969,7 @@ async function openVersion(text: string, source: files.Source): Promise<boolean>
   return true;
 }
 // Renovation and timeline (#436, #450): the view when the house has an alternative or dates, else a line saying why not,
-// under the button in the House tab and as Search's reason. Found out when it is asked for: it reads the house's folder.
+// under its row in Studies and as Search's reason. Found out when it is asked for: it reads the house's folder.
 let renovationAsked = 0;
 $('#menu-renovation-why').textContent = t('Not available here');
 async function renovationReady(): Promise<boolean> {
@@ -2005,6 +1991,7 @@ $('#menu-renovation').onclick = async () => {
   cancelPointer();
   const has = await renovationReady();
   $('#menu-renovation-why').hidden = has || !$('#menu-renovation-why').textContent;
+  if (has) studiesOf(ed)?.show(false);
   if (has) void import('./renovation-view.ts').then((m) => m.renovationDialog(ed));
 };
 $('#menu-alternatives').onclick = () => {
@@ -2187,6 +2174,7 @@ mountFirstRoomCard(ed);                    // "Add your first room" on an empty 
 mountLesson({ ed, setTool, setView, furniture: openFurniture,
   open: async (text, label) => await confirmDiscard() && loadText(text, { name: 'practice.yaml', label, handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan') });
 mountStudies({ ed, toFloor, setSite, setView, setTool, busy: drawingNow, realistic });   // sun, light, sound, runoff … in one list (#756)
+mountHouseCheck(ed, $('#studies-button'), { show: (s) => showInHouse(s), section: (id) => openSection(going, id) });      // #827, #868
 Object.assign((window as any).studio, { setView, setFloor, setSite, fitSelection });   // the annotations (#314) show their target
 
 // --- start: ?example=<name>, else offer the autosaved working copy -------------------------------

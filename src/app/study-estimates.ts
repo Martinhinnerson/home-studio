@@ -237,7 +237,7 @@ export class EarthStudy extends WorkedOut<'earth'> {
   }
   private none(): void {
     this.clear();
-    this.fill([el('p', t('The plot has no heights, so there is no earth to move. Give it some with the Terrain tool, or under Slope of the plot in the House tab on the whole plot.'))], []);
+    this.fill([el('p', t('The plot has no heights, so there is no earth to move. Give it some with the Terrain tool, or in House settings ▸ Ground and foundation.'))], []);
   }
   /** The versions kept beside the house, asked for once per opened house. */
   private earlier(): void {

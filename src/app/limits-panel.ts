@@ -1,5 +1,5 @@
-// The owner's limits on what may be built on the plot (`site.limits`, #687), at the Site level next to the property
-// line: each limit with whether it is met as shown, and a form to add, change and remove one (limit.set and
+// The owner's limits on what may be built on the plot (`site.limits`, #687), in House settings
+// (#868): each limit with whether it is met as shown, and a form to add, change and remove one (limit.set and
 // limit.delete). Limits belong to the house, so while a building design is shown they cannot be changed.
 import type { SiteLimit } from '../core/limits.ts';
 import { showLength } from '../core/display-units.ts';
@@ -10,7 +10,6 @@ import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
 import { lengthInput } from './length-input.ts';
 import { findingWords, ruleWords, statusWords } from './limit-words.ts';
-import { collapsible } from './panel-layout.ts';
 import { h } from './panel.ts';
 
 const limitsOf = (ed: Editor): SiteLimit[] => { const v = ed.raw?.site?.limits; return Array.isArray(v) ? v : []; };
@@ -21,10 +20,9 @@ export function limitsSection(ed: Editor): HTMLElement | null {
   const limits = limitsOf(ed);
   if (!limits.length && !detached(ed).length) return null;
   const locked = !!ed.designs;
-  const fold = collapsible(h('details', { class: 'house-more site-limits' }) as HTMLDetailsElement, 'site:limits', limits.length > 0);
-  fold.append(h('summary', {}, t('Limits on what may be built')));
-  fold.append(h('p', { class: 'sub' }, t('Your own rules for the detached buildings, checked against what is shown.')));
-  if (locked) fold.append(h('p', { class: 'alt-why' }, t('Limits belong to the house. Go back to the present to change them.')));
+  const box = h('div', { class: 'site-limits' });
+  box.append(h('p', { class: 'sub' }, t('Your own rules for the detached buildings, checked against what is shown.')));
+  if (locked) box.append(h('p', { class: 'alt-why' }, t('Limits belong to the house. Go back to the present to change them.')));
   const house = ed.house, results = house ? checkLimits(house) : [];
   const leftOut = new Set((ed.designs?.buildings ?? []).filter((b) => !house?.floors.some((f) => f.building === b)));
   const button = (label: string, act: string, run: () => void, cls = '') => {
@@ -34,7 +32,7 @@ export function limitsSection(ed: Editor): HTMLElement | null {
     return b;
   };
   if (limits.length) {
-    fold.append(h('ul', { class: 'design-limits' }, ...limits.map((l) => {
+    box.append(h('ul', { class: 'design-limits' }, ...limits.map((l) => {
       const r = results.find((x) => x.name === String(l.name).trim());
       return h('li', { 'data-limit': l.name, ...(r ? { 'data-status': r.status } : {}) },
         h('strong', {}, l.name), ' ', r ? h('span', { class: `limit-${r.status}` }, statusWords(r.status)) : '',
@@ -43,8 +41,8 @@ export function limitsSection(ed: Editor): HTMLElement | null {
         h('div', { class: 'actions' }, button(t('Edit…'), 'limit-edit', () => form(ed, l)), button(t('Delete…'), 'limit-delete', () => void remove(ed, l.name), 'danger')));
     })));
   }
-  fold.append(h('div', { class: 'actions' }, button(t('Add a limit…'), 'limit-add', () => form(ed, null))));
-  return fold;
+  box.append(h('div', { class: 'actions' }, button(t('Add a limit…'), 'limit-add', () => form(ed, null))));
+  return box;
 }
 
 async function remove(ed: Editor, name: string): Promise<void> {

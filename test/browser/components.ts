@@ -10,6 +10,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor } from './guard.ts';
+import { closeSettings, openSection } from './sections.ts';
 
 deadline(120000);
 const HOUSE = `house: Components
@@ -135,17 +136,18 @@ try {
   assert.deepEqual([r.floors[0].furniture[1], r.floors[0].furniture[2]].map((f: any) => [f.component, f.material, f.size]), [['grey_sofa', undefined, undefined], ['grey_sofa', undefined, undefined]]);
   await shot('made');
 
-  // the House tab: definitions with their use counts; rename, then delete with detach
+  // House settings: definitions with their use counts; rename, then delete with detach
   await page.evaluate(() => (window as any).studio.ed.select(null));
-  await page.locator('#panel-tabs [data-tab="house"]').click();
-  const defs = page.locator('#panel-body details[data-house-more="components"]');
-  if (!(await defs.evaluate((d) => (d as HTMLDetailsElement).open))) await defs.locator('summary').click();
+  await openSection(page, 'components');
+  const defs = page.locator('#house-settings [data-house-more="components"]');
+  const unfold = (id: string) => defs.locator(`[data-component-def="${id}"] > summary`).click();
   const def = (id: string) => defs.locator(`[data-component-def="${id}"]`);
   assert.equal(await def('grey_sofa').locator('[data-uses]').getAttribute('data-uses'), '2');
   assert.equal(await def('soft').locator('[data-uses]').getAttribute('data-uses'), '0');
   assert.equal(await defs.locator('[data-style-def="front"] [data-uses]').getAttribute('data-uses'), '0');
-  await shot('definitions', '#panel-body details[data-house-more="components"]');
+  await shot('definitions', '#house-settings [data-house-more="components"]');
   // a definition's key edited: every thing that uses it follows
+  await unfold('grey_sofa');
   await def('grey_sofa').locator('[data-def-key="material"] input').fill('#3355aa');
   await def('grey_sofa').locator('[data-def-key="material"] input').press('Enter');
   await page.waitForFunction(() => (window as any).studio.ed.raw.components.grey_sofa.material === '#3355aa');
@@ -167,6 +169,7 @@ try {
   const control = async (id: string, k: string) => key(id, k).locator('[data-control]').first().getAttribute('data-control');
   assert.deepEqual([await control('oak_box', 'size'), await control('kit', 'handle'), await control('kit', 'sink'), await control('kit', 'plinth'), await control('kit', 'units'), await control('steel_rail', 'style')],
     ['size', 'enum', 'bool', 'length', 'units', 'enum']);
+  for (const id of ['oak_box', 'kit']) await unfold(id);
   await shot('typed', '[data-component-def="kit"]');
   const height = key('oak_box', 'size').locator('input').nth(2);
   await height.fill('0.7');
@@ -183,6 +186,8 @@ try {
   for (let i = 0; i < 4; i++) await undo();
   r = await raw();
   assert.deepEqual([r.components.oak_box.size, r.components.kit.handle, r.components.kit.sink, r.components.kit.units], [[1, 0.5, 0.6], 'bar', true, [0.6, { w: 0.6, kind: 'drawers' }]]);
+
+  await closeSettings(page);
 
   // a door's style: the house's own styles first, then the built-in ones
   await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.openingSel(ed.selectionFrom({ src: 'main.walls[0]' }).src, 0)); });

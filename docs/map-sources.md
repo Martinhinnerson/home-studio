@@ -61,7 +61,7 @@ loads tiles as pictures, which cannot send Home Assistant's token), never the ac
 
 ## Neighbouring buildings from OpenStreetMap in the editor (#794)
 
-House ▸ Place on map ▸ **Fetch neighbouring houses…** asks first, then the browser asks `overpass-api.de` for the
+House settings ▸ Place on map ▸ **Fetch neighbouring houses…** asks first, then the browser asks `overpass-api.de` for the
 building outlines within 150 m of the house's place (latitude, longitude and radius; the service also sees your IP
 address) and saves them beside the house as `<house>.context.geojson` with the OpenStreetMap credit (ODbL), the file
 `geo fetch-context` writes. Only a house whose folder can be written takes it. Buildings on the plot are in the file
@@ -189,7 +189,7 @@ general description, not from the pages read. Nothing here has been run against 
 ## Underlay from a map (#693)
 
 Plan view ▸ Underlay image ▸ **From map…**, on a building's ground floor, puts the plot and 10 m round it under the
-plan as a traced-over picture, already scaled, turned and placed, and locked. It needs House ▸ Place on map (`site.geo`).
+plan as a traced-over picture, already scaled, turned and placed, and locked. It needs House settings ▸ Place on map (`site.geo`).
 
 - The zoom is the finest whose pixels are at least 0.1 m on the ground (at most zoom 19; about 0.15 m in southern
   Sweden), coarser when more than 64 tiles would be needed. The tiles are fetched by the browser (Lantmäteriet's through

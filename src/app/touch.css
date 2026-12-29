@@ -171,10 +171,10 @@
   #context-bar label:has(> input[type=checkbox]) { min-height: 40px; }
   #context-bar input[type=checkbox] { width: 20px; height: 20px; }
   #panel-tabs button { min-height: 40px; min-width: 40px; }
-  #panel-body :is(button:not(.link), select, summary, input:not([type=checkbox], [type=radio], [type=color])) { min-height: 40px; }
-  #panel-body label:has(> input[type=checkbox]) { min-height: 40px; }
-  #panel-body input[type=checkbox] { width: 20px; height: 20px; }
-  #panel-body summary { line-height: 24px; }
+  :is(#panel-body, .settings-page) :is(button:not(.link), select, summary, input:not([type=checkbox], [type=radio], [type=color])) { min-height: 40px; }
+  :is(#panel-body, .settings-page) label:has(> input[type=checkbox]) { min-height: 40px; }
+  :is(#panel-body, .settings-page) input[type=checkbox] { width: 20px; height: 20px; }
+  :is(#panel-body, .settings-page) summary { line-height: 24px; }
   .proposal-card .pr-actions button, .proposal-card button.pr-link { min-height: 40px; min-width: 40px; }
   .proposal-card label { min-height: 40px; }
   .proposal-card input[type=checkbox] { width: 20px; height: 20px; }

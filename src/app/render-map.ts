@@ -176,7 +176,7 @@ export interface SurroundingsHost {
   changed(): void;
   /** The neighbours were switched: show or hide them in the view on show (#691). */
   neighbours(on: boolean): void;
-  /** Go to House ▸ Place on map. */
+  /** Go to House settings ▸ Place on map. */
   place(): void;
   /** The row "How far round the house" (around-distance.ts, #894). */
   distance?(): HTMLElement;

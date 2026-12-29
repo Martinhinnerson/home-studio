@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, serveEditor } from './guard.ts';
 import { stripIdText } from '../stable-id-strip.ts';
+import { thisFloor } from './sections.ts';
 
 const HOUSE = `house: Certainty # kept
 site: {ground: false}
@@ -63,6 +64,7 @@ try {
   const panel = page.locator('#properties');
   const field = (name: string) => panel.getByLabel(name, { exact: true });
   const height = panel.locator('#prop-floors-0-height');   // the floor's sizes (#346)
+  await thisFloor(page);
   await clearToast();
   await height.fill('2.7');
   await page.keyboard.press('Enter');
@@ -90,9 +92,9 @@ try {
   await refusedAt(field('W × D × H w'), '1.20', /bench size is confirmed.*unlock to change$/);
   await page.evaluate(() => (window as any).studio.ed.select(null));
   await page.click('#panel-tabs [data-tab=house]');
-  await panel.locator('[data-house-more=floor] > summary').click();   // the floor's own fields are folded (#572)
-  await panel.getByText('z', { exact: true }).first().click();
-  await field('z').fill('0.1');
+  await thisFloor(page);                                              // the floor's own fields are folded (#572, #868)
+  await panel.getByText('Level', { exact: true }).first().click();
+  await field('Level').fill('0.1');
   await page.keyboard.press('Enter');
   await ready();
   let s = await state();

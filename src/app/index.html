@@ -49,7 +49,8 @@
   <link rel="stylesheet" href="./history.css">
   <link rel="stylesheet" href="./version-plan.css">
   <link rel="stylesheet" href="./history-list.css">
-  <link rel="stylesheet" href="./this-house.css">
+  <link rel="stylesheet" href="./house-tab.css">
+  <link rel="stylesheet" href="./house-settings.css">
   <link rel="stylesheet" href="./sheets.css">
   <link rel="stylesheet" href="./navigator.css">
   <link rel="stylesheet" href="./split.css">
@@ -116,6 +117,7 @@
     <div class="file-wrap settings-wrap">
       <button id="settings-button" class="ghost icon-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" title="Settings: 3D quality and theme" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
       <div id="settings-menu" class="menu" role="group" aria-label="Settings" hidden>
+        <button type="button" id="open-house-settings" title="Name, usual sizes, place on the map, plot, ground, rules and Home Assistant">House settings…</button>
         <div class="head">3D quality</div>
         <label class="r" title="Less detail makes a large house easier to edit on a laptop: fewer pixels and simpler or no shadows. Pictures, films and what you publish are not changed. Remembered in this browser.">Detail while editing <select id="detail-choice"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
         <label class="r"><input type="checkbox" id="ambient-occlusion"> Ambient occlusion <span class="muted ao-note"></span></label>
@@ -144,16 +146,19 @@
     <section class="hl-saving" aria-labelledby="hl-saving"><h3 class="head" id="hl-saving">Since saving</h3><p class="hl-note"></p><button id="changes">Changes since saving…</button></section>
     <section class="hl-versions" aria-labelledby="hl-versions"><h3 class="head" id="hl-versions">Earlier versions</h3><p class="hl-note"></p><ul></ul><button id="menu-versions" title="Saved versions of this house: look at one and restore it as a copy">All earlier versions…</button></section>
   </div>
-  <!-- This house (#757): the House tab's group takes these while it is shown (panel-this-house.ts); Search presses them here -->
-  <div id="this-house-actions" hidden>
+  <!-- Work with the house (#757, #868): the House tab takes these while it is shown (house-work.ts); Search presses them here -->
+  <div id="house-work-actions" hidden>
     <button id="menu-alternatives" title="Other designs and style versions of this house: make and edit your own, compare one with the house and choose it"><svg class="i"><use href="#i-layers"/></svg>Alternatives and designs…</button>
-    <button id="menu-renovation" title="Existing, demolition and proposed plans, and the house at a date. View only."><svg class="i"><use href="#i-plan"/></svg>Renovation and timeline…</button>
-    <div id="menu-renovation-why" class="sub" role="status" hidden></div>
-    <button id="menu-quantities" title="Areas and materials for each room, and a shopping list"><svg class="i"><use href="#i-list"/></svg>Quantities…</button>
     <button id="menu-measure" title="Measure the house with a laser meter or a tape: one thing after another, or paste many values"><svg class="i"><use href="#i-list"/></svg>Measuring session…</button>
     <button id="menu-walk" hidden title="Go round the house with a phone and work one thing at a time: Home Assistant says which device it was"><svg class="i"><use href="#i-devices"/></svg>Walk round and link…</button>
     <button id="menu-wishes" hidden title="What people wished for in rooms and on things: show, answer and tick off"><svg class="i"><use href="#i-list"/></svg>Wishes…</button>
     <button id="menu-assets" title="Models and textures the house uses: size, triangles, duplicates, bulk relink"><svg class="i"><use href="#i-list"/></svg>Files the house uses…</button>
+  </div>
+  <!-- rows of the Studies list (#868): studies.ts puts them there -->
+  <div id="studies-actions" hidden>
+    <button id="menu-quantities" title="Areas and materials for each room, and a shopping list">Quantities</button>
+    <button id="menu-renovation" title="Existing, demolition and proposed plans, and the house at a date. View only.">Renovation and timeline</button>
+    <div id="menu-renovation-why" class="sub" role="status" hidden></div>
   </div>
   <main>
     <nav id="tools" aria-label="Tools">

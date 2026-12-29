@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stageCommands, type EditCommand } from '../../src/app/commands.ts';
 import { chromium, deadline, serveEditor, stepTimeout, type Page } from './guard.ts';
+import { openSection } from './sections.ts';
 
 deadline(240000);
 stepTimeout(60000);
@@ -62,14 +63,8 @@ async function open(page: Page, floor = 'Entry level', example = 'hill'): Promis
     if (await page.locator('#floor-chip').isVisible()) await page.click('#floor-current');   // a phone's floor list is a popover (#481)
     await chip.click();
   }
-  if (!(await page.locator('#panel-tabs [data-tab=house]').isVisible())) await page.click('#panel-toggle');
-  await page.click('#panel-tabs [data-tab=house]');
-  const block = page.locator('[data-house-more=foundation]');
-  await block.waitFor();
-  if (!(await block.evaluate((e: HTMLDetailsElement) => e.open))) {
-    assert.equal(await page.locator('#fnd-type').count(), 0, 'nothing is built while folded');
-    await block.locator('summary').click();
-  }
+  assert.equal(await page.locator('#fnd-type').count(), 0, 'nothing is built while House settings is closed');
+  await openSection(page, 'foundation');                 // it opens on the building on show (#868)
   await page.locator('#fnd-type').waitFor();
 }
 const set = async (page: Page, id: string, value: string) => {
@@ -154,7 +149,7 @@ try {
   // Swedish
   await page.evaluate(() => localStorage.setItem('home-studio:language', 'sv'));
   await open(page);
-  assert.equal((await page.textContent('[data-house-more=foundation] > summary'))!.trim(), 'Grund');
+  assert.equal((await page.textContent('[data-settings=foundation] > h4'))!.trim(), 'Grund');
   assert.match((await page.textContent('.foundation-body'))!, /Souterräng.*lattans tjocklek.*Betong.*Mark under huset/);
   await set(page, 'fnd-slab', '3');
   await page.locator('.foundation-body .ctl-error', { hasText: 'Högst 2 m' }).waitFor();
@@ -181,8 +176,7 @@ try {
     const p = await c.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
     await open(p, 'Garage', 'garage');
-    const block = p.locator('[data-house-more=foundation]');
-    assert.equal((await block.locator('summary').textContent())!.trim(), 'Foundation of Garage');
+    assert.equal(await p.locator('#settings-building option:checked').innerText(), 'Garage');
     assert.match((await p.textContent('[data-foundation-whose]'))!, /For Garage only/);
     assert.equal(await p.inputValue('#fnd-type'), 'slab');
     assert.equal(await p.getAttribute('#fnd-level', 'placeholder'), '-2');
@@ -211,7 +205,10 @@ try {
       await ready(p);
       // the house's block says whose it is, and that the garage has its own
       await open(p, 'Entry level', 'garage');
-      assert.equal((await block.locator('summary').textContent())!.trim(), 'Foundation of the house');
+      assert.equal(await p.locator('#settings-building option:checked').innerText(), 'Main house');
+      await p.selectOption('#settings-building', 'Garage');
+      assert.match((await p.textContent('[data-foundation-whose]'))!, /For Garage only/);
+      await p.selectOption('#settings-building', '');
       assert.match((await p.textContent('[data-foundation-whose]'))!, /For the house only/);
       const own = await drawn(p);
       await p.evaluate(() => (window as any).studio.ed.edit((d: any) => { d.set(['buildings', 0, 'foundation'], { type: 'slab' }); }));

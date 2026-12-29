@@ -19,7 +19,7 @@ export interface ShowHost extends Going {
   busy: () => boolean;
   /** What the rows need to know beyond the viewport. */
   state: () => Pick<ShowState, 'hasRoof' | 'hasParcel' | 'placed' | 'hasNeighbours' | 'christmas' | 'liningUp' | 'plain' | 'split'>;
-  /** To House ▸ Place on map. */
+  /** To House settings ▸ Place on map. */
   place: () => void;
   lens?: () => void;           // the Lens row shows what the picture has
   walk: () => string;         // why Walk cannot be used now, or ''
@@ -150,7 +150,7 @@ export class ShowList {
       this.host.place();
     }) : now.fetch ? this.link(t('Fetch them'), () => {
       if (this.few.matches) this.open(false);
-      this.host.place();                                        // House ▸ Place on map, then its button
+      this.host.place();                                        // House settings ▸ Place on map, then its button
       const b = document.querySelector<HTMLButtonElement>('[data-neighbours=fetch]');
       b?.scrollIntoView({ block: 'center' });
       b?.focus({ preventScroll: true });

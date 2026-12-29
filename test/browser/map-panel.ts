@@ -1,5 +1,5 @@
 // #406, the editor side of map placement: bun test/browser/map-panel.ts (installed Chrome or CHROME_PATH;
-// SHOT_DIR=<dir> keeps screenshots). House ▸ Place on map (a pasted pair, north and its compass, picking the point
+// SHOT_DIR=<dir> keeps screenshots). House settings ▸ Place on map (a pasted pair, north and its compass, picking the point
 // on the plan, Home Assistant's location from the fake) and Render ▸ Surroundings: no tile is requested while the
 // map is off, the note comes first, a bad address is refused; the aerial photo and Lantmäteriet's orthophoto through
 // the dev server's proxy (#692), whose fake upstream is here too, and whose password never reaches the page. Tiles are answered here: nothing leaves the machine.
@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import type { BrowserContext, Page } from 'playwright-core';
 import { chromium, deadline, serveEditor, stepTimeout, track } from './guard.ts';
 import { FAKE_TOKEN, startFakeHa } from '../ha-fake.ts';
+import { closeSettings, openSection } from './sections.ts';
 
 deadline(240000);
 stepTimeout(60000);
@@ -71,9 +72,7 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
 const site = (page: Page) => page.evaluate(() => (window as any).studio.ed.raw.site);
 const settle = (page: Page) => page.waitForFunction(() => (window as any).studio.ed.ready);
 const houseTab = async (page: Page) => {
-  await page.click('#panel-tabs [data-tab=house]');
-  const fold = page.locator('[data-house-more=place]');     // folded until opened, then as it was left (#572)
-  if (await fold.getAttribute('open') === null) await fold.locator(':scope > summary').click();
+  await openSection(page, 'place-on-map');
   await page.locator('[data-place-map]').scrollIntoViewIfNeeded();
 };
 const rendered = async (page: Page) => {
@@ -146,6 +145,7 @@ try {
   assert.equal((await site(page)).geo.anchor, undefined);
 
   // Render: off means not one request to another origin
+  await closeSettings(page);
   await page.click('#render-button');
   await rendered(page);
   const map = page.locator('[data-surround=map]');
@@ -271,6 +271,7 @@ try {
   await field('site-latitude').fill('59.32507, 18.07078');
   await field('site-latitude').press('Enter');
   await settle(page);
+  await closeSettings(page);
   await page.click('#render-button');
   await rendered(page);
   assert.equal(await map.isChecked(), true, 'the choice is remembered');
@@ -294,6 +295,7 @@ try {
     const wide = await s.page.locator('[data-place-map]').evaluate((e) => e.scrollWidth - e.clientWidth);
     assert.ok(wide <= 1, `${name}: the group is ${wide} px too wide`);
     await shot(s.page, 'panel-' + name);
+    await closeSettings(s.page);
     await s.page.click('#render-button');
     await rendered(s.page);
     await s.page.locator('[data-surround=map]').click();

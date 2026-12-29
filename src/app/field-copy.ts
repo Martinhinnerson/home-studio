@@ -16,7 +16,7 @@ import { plainRefusal } from './refusals.ts';
 import { clipText, findMaterial, fit, readColour, readText, written, type Accepts, type Kind, type MaterialName, type Read, type Typed } from './typed-value.ts';
 import { t } from './i18n.ts';
 
-const SCOPE = '#panel-body, #new-material';
+const SCOPE = '#panel-body, #house-settings, #new-material';
 const FIELD = 'input[data-copy], input[type=color]';
 const LABEL = '.f > label, .f > span, .row > label, #new-material label';
 const HOLD_MS = 500, HOLD_PX = 8;
@@ -113,7 +113,7 @@ export function mountFieldCopy(ed: Editor): void {
     const invalid = input.getAttribute('aria-invalid') === 'true';
     if (ed.refusal) {                                   // the panel may have been drawn again meanwhile
       const now = input.isConnected ? input
-        : (id ? document.getElementById(id) : name ? document.querySelector(`#panel-body input[aria-label="${CSS.escape(name)}"]`) : null) as HTMLInputElement | null;
+        : (id ? document.getElementById(id) : name ? document.querySelector(`:is(#panel-body, #house-settings) input[aria-label="${CSS.escape(name)}"]`) : null) as HTMLInputElement | null;
       if (!now) return;
       if (now === input) now.value = before;
       errorFor(now)(confirmedRefusal(ed.refusal) || plainRefusal(ed.refusal));

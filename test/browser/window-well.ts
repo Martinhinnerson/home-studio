@@ -6,6 +6,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, stepTimeout, type Page } from './guard.ts';
+import { openSection } from './sections.ts';
 
 deadline(120000);
 stepTimeout(30000);
@@ -69,8 +70,7 @@ try {
   await ready(page);
 
   // the Foundation block names the window without one and adds it
-  await page.click('#panel-tabs [data-tab=house]');
-  await page.locator('[data-house-more=foundation] summary').evaluate((e) => (e.parentElement as HTMLDetailsElement).open = true);
+  await openSection(page, 'foundation');
   await show(page, '[data-add-wells]', 'foundation');
   await page.click('[data-add-wells]');
   await becomes(page, 2, 0, true);

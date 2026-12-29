@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { createAlt } from '../../src/cli/alt.ts';
 import { chromium, serveEditor, track } from './guard.ts';
 import { FAKE_TOKEN, startFakeHa } from '../ha-fake.ts';
+import { unfold } from './sections.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'wishes-browser-')), file = join(dir, 'register.json');
 cpSync(join(import.meta.dir, '../../examples/small-villa/house.yaml'), join(dir, 'house.yaml'));
@@ -56,7 +57,7 @@ try {
   page.on('console', m => { if (m.type() === 'error' && !/409|503/.test(m.text())) errors.push(m.text()); });
   await page.goto(`${server.url}?example=villa&view=plan`);
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
-  /** House tab ▸ This house ▸ Wishes…, as a person opens them. */
+  /** House tab ▸ Wishes…, as a person opens them. */
   const openWishes = async () => { await page.click('#panel-tabs [data-tab=house]'); await page.click('#menu-wishes'); await page.waitForSelector('#wishes-drawer:not(.hidden)'); };
   await page.waitForSelector('#menu-wishes:not([hidden])', { state: 'attached' });
   await page.waitForSelector('#tasks-button:not([hidden])');
@@ -207,7 +208,7 @@ try {
     await page.evaluate(() => (window as any).studio.ed.select(null));          // the designs are listed with nothing selected
     await page.waitForSelector(section, { state: 'attached' });
     // as a person opens it (test/browser/designs.ts): the list is drawn only then, and the panel may draw the section anew
-    if (!await page.$eval(section, (e) => (e as HTMLDetailsElement).open)) await page.$eval(`${section} > summary`, (e) => (e as HTMLElement).click());
+    await unfold(page, section);
     await page.waitForSelector(`${section} .design-list`, { state: 'attached' });
     await page.locator(`${section} li[data-design="${key}"] [data-act=show]`).evaluate((e: HTMLElement) => e.click());
     await page.waitForFunction((key) => { const ed = (window as any).studio.ed; return ed.designs?.shown.get('Cottage 1')?.file === key && ed.ready && !ed.building; }, key);

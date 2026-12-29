@@ -11,6 +11,7 @@ import { createAlt } from '../../src/cli/alt.ts';
 import { answerAsks } from './ask.ts';
 import { exportFor } from './export.ts';
 import { chromium, deadline, serveEditor, type Page } from './guard.ts';
+import { closeSettings, openSection as openSettingsAt, unfold } from './sections.ts';
 
 deadline(360000);
 const shots = process.env.DESIGNS_SHOTS;
@@ -79,8 +80,8 @@ const plot = (page: Page) => studio<Record<string, { wide: number; items: string
   }));`);
 const section = (b: string) => `#properties details.designs[data-designs="${b}"]`;
 const openSection = async (page: Page, b: string) => {
-  await page.waitForSelector(section(b));
-  if (!await page.$eval(section(b), (e) => (e as HTMLDetailsElement).open)) await page.click(`${section(b)} > summary`);
+  await page.waitForSelector(section(b), { state: 'attached' });
+  await unfold(page, section(b));      // in Alternatives and designs (#868)
   await page.waitForSelector(`${section(b)} .design-list`);
 };
 const show = async (page: Page, b: string, key: string) => {
@@ -209,8 +210,8 @@ try {
   assert.equal((await plot(page))['Cottage 1']!.wide, was['Cottage 1']!.wide, 'no design came into the house');
 
   // --- a new design that leaves a building out stays reachable; limits
-  await page.click('#properties .site-limits > summary');
-  await page.click('#properties [data-act=limit-add]');
+  await openSettingsAt(page, 'plot:limits');
+  await page.click('#house-settings [data-act=limit-add]');
   await page.fill('[data-limit-field=name]', 'Outbuildings');
   await page.fill('[data-limit-field=count]', '1');
   await page.fill('[data-limit-field=footprint]', '40');
@@ -218,7 +219,8 @@ try {
   await page.fill('[data-limit-field=distance]', '4.5');
   await shot(page, 'limit-form-1440');
   await page.click('[data-act=limit-save]');
-  await page.waitForSelector('#properties [data-limit=Outbuildings][data-status=not-met]');
+  await page.waitForSelector('#house-settings [data-limit=Outbuildings][data-status=not-met]');
+  await closeSettings(page);
   await openSection(page, 'Cottage 2');
   await page.click(`${section('Cottage 2')} [data-act=new]`);
   await page.fill('[data-new=name]', 'None');
@@ -231,7 +233,9 @@ try {
   assert.match((await page.textContent(`${section('Cottage 2')} li.shown small`))!, /Left out: not built/);
   assert.match((await page.textContent(`${section('Cottage 2')} .design-figures`))!, /is left out, so it does not count|Cottage 2 is left out: not built/);
   await page.waitForSelector(`${section('Cottage 2')} [data-limit=Outbuildings]`);
-  assert.equal(await page.isDisabled('#properties [data-act=limit-add]'), true, 'limits are the house\'s: locked');
+  await openSettingsAt(page, 'plot:limits');
+  assert.equal(await page.isDisabled('#house-settings [data-act=limit-add]'), true, 'limits are the house\'s: locked');
+  await closeSettings(page);
   assert.equal(await edit(page, ['site', 'limits', 0, 'height_max'], 9), false);
   await shot(page, 'left-out-1440');
   await show(page, 'Cottage 2', 'present');

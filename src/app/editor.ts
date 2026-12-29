@@ -69,7 +69,7 @@ const PANELS_WAIT = 1000;
 /** Why an edit was refused, as the user is told. */
 export function refusalWords(e: unknown): string {
   if (e instanceof HouseStateError) return t('Home Studio lost track of the house file during this change, so the change was not made. Your house is as it was just before, and you can save it. Please report this: {detail}', { detail: e.detail });
-  return linkRefusal(e) ?? (e instanceof ConstraintError && e.code === 'driven' ? t('A rule keeps this in place. To move it, remove the rule under House, Rules.') : (e as Error).message);
+  return linkRefusal(e) ?? (e instanceof ConstraintError && e.code === 'driven' ? t('A rule keeps this in place. To move it, remove the rule in House settings ▸ Rules and limits.') : (e as Error).message);
 }
 
 export interface EditOptions { unlock?: string[]; reconfirm?: boolean; amend?: boolean; then?: (doc: HouseDocument) => void }

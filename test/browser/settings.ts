@@ -3,6 +3,7 @@
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { chromium, serveEditor } from './guard.ts';
+import { unfold } from './sections.ts';
 
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
 const browser = await chromium.launch({
@@ -36,7 +37,7 @@ try {
   const initial = await text();
   assert.equal((await floor()).facade, undefined);
 
-  await panel.locator('[data-house-more=floor] > summary').click();   // the floor's own fields are folded (#572)
+  await unfold(page, '#properties [data-house-more=floor]');   // the floor's own fields are folded (#572)
   const menu = panel.getByLabel('Add setting', { exact: true });
   const options = await menu.locator('option').allInnerTexts();
   assert(options.some((o) => /Façade/.test(o)) && options.some((o) => /Plinth/.test(o)) && options.some((o) => /Sloped ceiling/.test(o)), options.join('|'));

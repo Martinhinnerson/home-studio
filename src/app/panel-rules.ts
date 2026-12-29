@@ -1,5 +1,5 @@
 // Relationships that hold while editing (#213, #438): "Keep centred on its wall" on a door or window, and the list of
-// all of them under House, where each can be removed. Editor.edit keeps them (src/core/constraints.ts).
+// all of them in House settings, where each can be removed. Editor.edit keeps them (src/core/constraints.ts).
 import { ConstraintError, readConstraints, runConstraintOp, type Constraint } from '../core/constraints.ts';
 import { parseOpeningRef } from '../core/edit-ops.ts';
 import { itemCorners } from '../core/ops/select.ts';
@@ -57,8 +57,8 @@ export function keepDistance(ed: Editor): boolean {
   // tried on a copy, so a refusal is said in plain words
   try { runConstraintOp(HouseDocument.parse(ed.doc.toString()), cmd); } catch (e) {
     const code = e instanceof ConstraintError ? e.code : null;
-    return no(code === 'conflict' ? t('These two already keep a distance. To change it, remove the rule under House, Rules.')
-      : code === 'cycle' ? t('Not added: it would close a loop of distances. Remove one of the rules under House, Rules first.')
+    return no(code === 'conflict' ? t('These two already keep a distance. To change it, remove the rule in House settings ▸ Rules and limits.')
+      : code === 'cycle' ? t('Not added: it would close a loop of distances. Remove one of the rules in House settings ▸ Rules and limits first.')
         : code === 'invalid' || code === 'broken' ? t('One of these has no place of its own.')
           : t('This distance cannot be kept: {why}', { why: refusalWords(e) }));
   }
@@ -66,7 +66,7 @@ export function keepDistance(ed: Editor): boolean {
   if (!ed.edit((d) => { id = String(runConstraintOp(d, cmd).id); })) return false;
   ed.select(byRef(ed, a), [byRef(ed, b)].filter((s): s is Selection => !!s));
   const rule = readConstraints(ed.raw).find((c) => c.id === id);
-  if (rule) ed.toast(t('{rule}. Listed under House, Rules.', { rule: ruleWords(ed, rule) }));
+  if (rule) ed.toast(t('{rule}. Listed in House settings ▸ Rules and limits.', { rule: ruleWords(ed, rule) }));
   return true;
 }
 
@@ -77,7 +77,7 @@ export const ruleWords = (ed: Editor, c: Constraint): string => wordsOf(ed.doc, 
 export function rulesSection(ed: Editor): HTMLElement | null {
   const rules = lookingElsewhere(ed) ? [] : readConstraints(ed.raw);
   if (!rules.length) return null;
-  const el = h('fieldset', { 'data-rules': '' }, h('legend', {}, t('Rules')));
+  const el = h('fieldset', { 'data-rules': '' }, h('legend', {}, t('Kept rules')));
   for (const c of rules) el.append(ruleRow(ed, c));
   return el;
 }

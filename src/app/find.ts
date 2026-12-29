@@ -20,6 +20,7 @@ import type { Kind } from './command-places.ts';
 import type { Editor } from './editor.ts';
 import type { House } from '../core/spec.ts';
 import { h } from './panel.ts';
+import { leaveHouseSettings } from './house-settings-ways.ts';
 import { t, tn } from './i18n.ts';
 
 const HANDFUL = 5;  // rows of a group before "Show all"
@@ -86,7 +87,8 @@ class FindBox {
 
   /** `text`: what to look for; without it the box has what was typed last. */
   open(text?: string): void {
-    if (document.querySelector('dialog[open], #help')) return;
+    if (document.querySelector('dialog[open]:not(#house-settings), #help')) return;
+    leaveHouseSettings();                                  // what it finds is reached from the drawing (#868)
     if (document.body.classList.contains('rendering')) this.commands?.leaveRender();      // what it lists is the editor's
     if (text !== undefined) { this.text = text; if (this.box) { this.input.value = text; this.run(); } }
     const from = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -362,7 +364,7 @@ class FindBox {
         this.naming = false;
         saved = this.ed.edit((d) => addCollection(d, savedFind(id, n, filter, text, members)));
       } catch (e) { this.ed.toast((e as Error).message); }
-      if (saved) { this.ed.toast(t('Saved “{name}”. It is listed under House ▸ Collections and follows the search.', { name: n })); this.input.focus(); }
+      if (saved) { this.ed.toast(t('Saved “{name}”. It is listed under Contents ▸ Collections and follows the search.', { name: n })); this.input.focus(); }
     };
     return form;
   }

@@ -1,4 +1,4 @@
-// "Place on the map…" (#742), the first button of House ▸ Place on map: the house's outline over a map, fitted on the
+// "Place on the map…" (#742), the first button of House settings ▸ Place on map: the house's outline over a map, fitted on the
 // building the person clicks, or dragged and turned by hand. Nothing is written until "Use this position", which is
 // one `site.set` `geo` (and, when asked for, the neighbours' file of site.context fetched again).
 //

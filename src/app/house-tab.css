@@ -1,0 +1,29 @@
+/* The House tab's blocks (#868): head, what needs a look or comes next, the list, This floor, alternatives, work. */
+#panel :is(.this-floor, .alts) { margin: 14px 0; padding: 0; }
+#panel :is(.this-floor, .alts) > summary { cursor: pointer; font-weight: 600; margin: 0; padding: 4px 0; }
+#panel .this-floor > details > summary, #panel .alts .designs > summary { cursor: pointer; font-weight: 400; margin: 0; padding: 6px 2px; }
+#panel .this-floor > details[open] > summary, #panel .alts .designs[open] > summary { font-weight: 600; }
+#panel .this-floor .model-size { display: none; }     /* its ceiling and level are the first two fields */
+#panel .needs-look { margin: 12px 0; padding: 8px 10px; border: 1px solid var(--line); border-left: 4px solid #c77700; border-radius: 6px; }
+#panel :is(.needs-look, .house-work) h4 { margin: 0 0 6px; font-size: 13px; }
+#panel .needs-look .room-list { margin: 6px 0 0; }
+#panel .house-work { margin: 14px 0; }
+#panel .house-work button { display: flex; align-items: center; gap: 8px; }
+#panel .house-work button[hidden] { display: none; }
+#panel .house-work button .i { width: 16px; height: 16px; flex: none; color: var(--muted); }
+/* Areas (#882), a card in Studies */
+.study-card .areas-table { margin: 4px 0; }
+.study-card .areas-table caption { text-align: left; font-weight: 600; padding: 6px 0 2px; }
+.study-card .areas-table :is(th, td) { padding: 4px 0; }
+.study-card .areas-table tr + tr > * { border-top: 1px solid var(--line); }
+.study-card .areas-notes { color: var(--muted); }
+.study-card .areas-notes li + li { margin-top: 4px; }
+.study-card .areas-notes button.link { border: 0; background: none; padding: 0; min-height: 0; color: var(--link); text-decoration: underline; font-size: inherit; }
+#panel .next-steps { margin-bottom: 12px; }
+#settings-menu button + button { margin-top: 4px; }
+/* File, with a recent list and drafts, fits a window 800 px high */
+@media (pointer: fine) and (max-height: 860px) { #file-menu button { min-height: 26px; padding-block: 2px; } }
+#file-menu button[hidden] { display: none; }
+/* the garden in one line, on the whole plot (#868) */
+#panel .garden-line { margin: 14px 0; }
+#panel .garden-line p { margin: 0 0 6px; }

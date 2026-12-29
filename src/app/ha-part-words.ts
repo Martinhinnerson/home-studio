@@ -182,7 +182,7 @@ export function refusedWords(code: string, why?: string): string {
     case 'unread': return t('Nothing was done: one of the two houses cannot be read.');
     case 'context': return t('Nothing was done: the house in Home Assistant names a file for its neighbours that would replace another file here.');
     case 'no-base': return t('They cannot be combined: the house they both started from is not kept. Choose one of them.');
-    case 'build': return t('The house could not be built, so there is nothing to publish. Run Check the house in the House tab.');
+    case 'build': return t('The house could not be built, so there is nothing to publish. Run Check the house in Studies.');
     case 'different': return t('Home Assistant refused it: a very different house is published there. If it should be replaced, publish from the Home Studio panel in Home Assistant, which asks about it.');
     case 'blocked': return t('This house needs a newer Home Studio integration in Home Assistant. Update it there first.');
     case 'publish': return t('Home Assistant answered, but what it shows now is not what was sent. Look at the dashboards, and at Published versions in the Home Studio panel there.');

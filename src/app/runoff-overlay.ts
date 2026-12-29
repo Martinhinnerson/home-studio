@@ -249,7 +249,7 @@ export class RunoffView {
     head.append(el('h4', t('Rain runoff')), close);
     this.card.hidden = false;
     if (!r) {
-      this.card.replaceChildren(head, el('p', t('The plot has no heights, so there is no slope for the rain to follow. Give it some with the Terrain tool, or under Slope of the plot in the House tab on the whole plot.')));
+      this.card.replaceChildren(head, el('p', t('The plot has no heights, so there is no slope for the rain to follow. Give it some with the Terrain tool, or in House settings ▸ Ground and foundation.')));
       return;
     }
     const legend = el('div', '', 'runoff-legend');

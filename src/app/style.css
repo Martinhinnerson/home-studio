@@ -25,19 +25,19 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 #viewport { position: relative; min-width: 0; min-height: 0; overflow: hidden; touch-action: none; }
 #viewport canvas { display: block; width: 100%; height: 100%; }
 #panel { background: var(--panel); border-left: 1px solid var(--line); overflow: auto; padding: 18px 16px 40px; }
-#panel h3 { margin: 4px 0 2px; font-size: 17px; }
-#panel .sub { color: var(--muted); margin-bottom: 8px; overflow-wrap: anywhere; }
-#panel .row { display: grid; grid-template-columns: minmax(0, 96px) minmax(0, 1fr); gap: 6px; align-items: center; margin: 3px 0; }
-#panel .row > label { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#panel .vals { min-width: 0; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
-#panel .vals input[type=number] { width: 64px; }
-#panel .vals input[type=text] { flex: 1; }
-#panel fieldset { min-width: 0; border: 1px solid var(--line); border-radius: 6px; margin: 6px 0; padding: 4px 8px; }
-#panel legend { color: var(--muted); padding: 0 4px; }
-#panel .list button { margin: 2px 4px 2px 0; }
-#panel .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-#panel .err { color: #b3261e; white-space: pre-wrap; }
-#panel .err[data-build] small { display: block; margin-top: 2px; color: var(--muted); overflow-wrap: anywhere; }
+:is(#panel, #house-settings) h3 { margin: 4px 0 2px; font-size: 17px; }
+:is(#panel, #house-settings) .sub { color: var(--muted); margin-bottom: 8px; overflow-wrap: anywhere; }
+:is(#panel, #house-settings) .row { display: grid; grid-template-columns: minmax(0, 96px) minmax(0, 1fr); gap: 6px; align-items: center; margin: 3px 0; }
+:is(#panel, #house-settings) .row > label { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(#panel, #house-settings) .vals { min-width: 0; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+:is(#panel, #house-settings) .vals input[type=number] { width: 64px; }
+:is(#panel, #house-settings) .vals input[type=text] { flex: 1; }
+:is(#panel, #house-settings) fieldset { min-width: 0; border: 1px solid var(--line); border-radius: 6px; margin: 6px 0; padding: 4px 8px; }
+:is(#panel, #house-settings) legend { color: var(--muted); padding: 0 4px; }
+:is(#panel, #house-settings) .list button { margin: 2px 4px 2px 0; }
+:is(#panel, #house-settings) .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+:is(#panel, #house-settings) .err { color: #b3261e; white-space: pre-wrap; }
+:is(#panel, #house-settings) .err[data-build] small { display: block; margin-top: 2px; color: var(--muted); overflow-wrap: anywhere; }
 .swatch { width: 18px; height: 18px; border-radius: 4px; border: 1px solid var(--line); display: inline-block; flex: none; }
 .float { position: absolute; display: flex; gap: 4px; z-index: 2; }
 .float button { background: rgba(255,255,255,.92); }
@@ -97,12 +97,12 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 .room-list h4 { margin: 0 0 4px; }
 .room-list button { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 10px; text-align: left; background: var(--panel); }
 .room-list button:hover { background: var(--btn); border-color: var(--btn-on); }
-/* check the house (#827): the results by rule, a cross to leave one out, and the count on the tab */
+/* check the house (#827): the results by rule, a cross to leave one out, and the count on Studies */
 .house-check .actions { margin: 0; }
 .house-check .actions button { display: inline-block; text-align: center; }
 .house-check p { margin: 2px 0; }
-#panel-tabs [data-tab=house] { position: relative; }
-.check-count { position: absolute; top: -1px; left: calc(100% - 7px); z-index: 1; box-sizing: border-box; min-width: 16px; padding: 0 3px; border-radius: 8px; background: var(--btn); color: var(--fg); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
+#studies-button { position: relative; }
+.check-count { position: absolute; top: 2px; right: 2px; z-index: 1; box-sizing: border-box; min-width: 16px; padding: 0 3px; border-radius: 8px; background: var(--btn); color: var(--fg); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
 .check-count[hidden] { display: none; }
 .check-rule { display: grid; gap: 4px; min-width: 0; }
 .check-rule h5 { margin: 8px 0 0; }
@@ -110,7 +110,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 .check-rule[data-level=error] .check-dot { border-radius: 2px; background: #c62828; }
 .check-row { display: flex; gap: 4px; min-width: 0; align-items: center; }
 .check-row > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-#panel .check-row button:first-child, #panel .check-row button:first-child span { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+:is(#panel, .study-card) .check-row button:first-child, :is(#panel, .study-card) .check-row button:first-child span { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .check-row button[aria-current] { border-color: var(--btn-on); }
 .check-row small { display: block; color: var(--muted); font-size: 12px; }
 .room-list .check-off { flex: none; align-self: stretch; align-items: center; justify-content: center; width: 32px; padding: 0; color: var(--muted); border-color: transparent; }
@@ -286,8 +286,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 #plan-parcel { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
 .gliding #plan-parcel, .rendering #plan-parcel { visibility: hidden; }
 .parcel-note { align-self: center; }
-#panel .parcel-bad { color: #b3261e; }
-:root[data-theme=dark] #panel .parcel-bad { color: #ff8a80; }
+:is(#panel, #house-settings) .parcel-bad { color: #b3261e; }
+:root[data-theme=dark] :is(#panel, #house-settings) .parcel-bad { color: #ff8a80; }
 :root[data-canvas=dark] #plan-parcel [stroke="#5a3d8a"] { stroke: #c3adff; }
 :root[data-canvas=dark] #plan-parcel [fill="#5a3d8a"] { fill: #c3adff; }
 .gliding #plan-sections, .rendering #plan-sections, .rendering #section-bar { visibility: hidden; }
@@ -477,7 +477,7 @@ html[lang=sv] #tool-options strong::before { content: 'Placera: '; }
 #panel-tabs button:hover { color: var(--fg); background: var(--btn); }
 #panel-tabs button.on { color: var(--fg); border-bottom-color: var(--btn-on); font-weight: 600; background: transparent; }
 #panel-body { min-width: 0; overflow: auto; padding: 14px 16px 40px; min-height: 0; }
-#panel button.link { border: 0; background: none; padding: 0; color: var(--blue); cursor: pointer; }
+:is(#panel, #house-settings) button.link { border: 0; background: none; padding: 0; color: var(--blue); cursor: pointer; }
 .empty-hint { line-height: 1.5; }
 
 /* the inspector: header, plain sections with units, Advanced (the file's keys), footer */
@@ -498,17 +498,17 @@ html[lang=sv] #tool-options strong::before { content: 'Placera: '; }
 .trail li:has(> [aria-current]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .sec { border-top: 1px solid var(--line); padding: 10px 0 6px; }
 .sec h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
-#panel .f { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px; align-items: center; margin: 4px 0; }
-#panel .f > span, #panel .f > label { color: var(--muted); }
-#panel .f .vals input[type=text]:not(.unit input) { flex: 1; min-width: 0; }
+:is(#panel, #house-settings) .f { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px; align-items: center; margin: 4px 0; }
+:is(#panel, #house-settings) .f > span, :is(#panel, #house-settings) .f > label { color: var(--muted); }
+:is(#panel, #house-settings) .f .vals input[type=text]:not(.unit input) { flex: 1; min-width: 0; }
 .unit { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
-#panel .unit input { border: 0; width: 62px; text-align: right; flex: none; background: transparent; }
+:is(#panel, #house-settings) .unit input { border: 0; width: 62px; text-align: right; flex: none; background: transparent; }
 .unit i { font-style: normal; color: var(--muted); padding: 0 6px 0 2px; font-size: 12px; }
 .ro { font-variant-numeric: tabular-nums; }
 .seg { display: inline-flex; background: var(--btn); border-radius: 8px; padding: 2px; gap: 2px; }
-#panel .seg { flex-wrap: wrap; max-width: 100%; }   /* choices that do not fit go on a second line, never out of sight */
-#panel .seg button { border: 0; background: transparent; padding: 3px 9px; border-radius: 6px; color: var(--muted); }
-#panel .seg button.on { background: #fff; color: var(--fg); box-shadow: 0 1px 2px #0002; }
+:is(#panel, #house-settings) .seg { flex-wrap: wrap; max-width: 100%; }   /* choices that do not fit go on a second line, never out of sight */
+:is(#panel, #house-settings) .seg button { border: 0; background: transparent; padding: 3px 9px; border-radius: 6px; color: var(--muted); }
+:is(#panel, #house-settings) .seg button.on { background: #fff; color: var(--fg); box-shadow: 0 1px 2px #0002; }
 #panel .seg.tree-kind { display: inline-grid; grid-template-columns: repeat(2, auto); }   /* four kinds, two by two (#782) */
 .oplist { display: grid; gap: 3px; }
 #panel .oplist button { display: flex; justify-content: space-between; gap: 8px; text-align: left; background: #fff; }
@@ -517,8 +517,8 @@ details.adv { margin-top: 4px; }
 details.insp-group > summary, details.adv > summary { cursor: pointer; font-size: 13px; font-weight: 600; padding: 10px 0 6px; border-top: 1px solid var(--line); }
 details.insp-group > .sec:first-of-type { border-top: 0; padding-top: 2px; }
 details.adv .path { font-size: 12px; }
-#panel .actions .danger { color: #b3261e; }
-#panel .actions kbd { margin-left: 4px; }
+:is(#panel, #house-settings) .actions .danger { color: #b3261e; }
+:is(#panel, #house-settings) .actions kbd { margin-left: 4px; }
 #panel .sec fieldset { border: 0; padding: 0; margin: 0; }
 #panel .sec fieldset legend { display: none; }
 #panel .sec .row { grid-template-columns: 92px 1fr; }
@@ -592,8 +592,8 @@ details.adv .path { font-size: 12px; }
   .lib-preview { display: none; }
 }
 
-#panel .f .unit:only-child input, #panel .f .unit:first-child:nth-last-child(2):has(+ .ctl-error) input { width: 110px; min-width: 110px; flex: none; }
-#panel .vals input.num { flex: none; width: 64px; }
+:is(#panel, #house-settings) .f .unit:only-child input, :is(#panel, #house-settings) .f .unit:first-child:nth-last-child(2):has(+ .ctl-error) input { width: 110px; min-width: 110px; flex: none; }
+:is(#panel, #house-settings) .vals input.num { flex: none; width: 64px; }
 .task-count { background: var(--btn-on); color: white; border-radius: 12px; font-size: 11px; padding: 1px 5px; }
 #tools #tools-more { display: none; }
 #extra-tools { display: contents; }
@@ -911,7 +911,7 @@ details.adv .path { font-size: 12px; }
 .render-dialog .primary { background: #a33b00; color: #fff; border-color: #a33b00; }
 .render-dialog-err { color: #a32b25; min-height: 1em; margin: 6px 0 0; font-size: 12px; }
 
-#panel .vals :is(input, select, textarea) { max-width: 100%; }
+:is(#panel, #house-settings) .vals :is(input, select, textarea) { max-width: 100%; }
 
 /* The view's own buttons (#143, #755): a stack with a word under each icon, straight above the zoom group. Any button
    put in it gets the look, so Studies (#756) needs none of its own. Camera back and forward stand above the stack: showing them moves nothing. */
@@ -1038,16 +1038,16 @@ dialog.changes { width: min(520px, 94vw); max-height: 75vh; padding: 14px; }
   #context-bar:has(#drawing-guide:not([hidden])) #tool-options { flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   #context-bar:has(#drawing-guide:not([hidden])) #hint { display: none; }
 }
-#panel .house-more { margin: 6px 0; }
+:is(#panel, #house-settings) .house-more { margin: 6px 0; }
 /* a unit written after a field, not the box a field sits in */
-#panel span.unit:not(:has(input)) { border: 0; background: none; color: var(--muted); font-size: 12px; }
+:is(#panel, #house-settings) span.unit:not(:has(input)) { border: 0; background: none; color: var(--muted); font-size: 12px; }
 #engine:not(.warn) { display: none; }
 #panel .house-site summary, #panel [data-house-more=floor] > summary { cursor: pointer; font-weight: 600; margin: 4px 0; }
 #panel .next-steps h4 { margin: 10px 0 0; font-size: 13px; }
 #panel .next-steps .actions { margin-top: 6px; }
-/* the fold's summary already names the place; the legend stays for screen readers */
-#panel [data-house-more=place] .place-map { border: 0; padding: 0; margin: 0; }
-#panel [data-house-more=place] .place-map > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* the section's heading already names it; the legend stays for screen readers */
+#house-settings .place-map, #house-settings [data-rules] { border: 0; padding: 0; margin: 0; }
+#house-settings .place-map > legend, #house-settings [data-rules] > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Settings (top bar, right end): a menu of render settings */
 .settings-wrap { margin-left: 2px; }
@@ -1254,14 +1254,14 @@ dialog.pdf-pages p { margin: 0; }
 #host-actions { display: inline-flex; align-items: center; gap: 6px; }   /* a host page's own buttons (#409) */
 #host-actions:empty { display: none; }
 
-/* House ▸ Place on map (#406) */
-#panel .place-map h5 { margin: 10px 0 2px; font-size: 12px; }
-#panel .place-note, #panel .place-faces { font-size: 12px; margin: 3px 0; }
-#panel .place-note { color: var(--muted); }
-#panel .place-note:empty { display: none; }
-#panel .place-faces { font-weight: 600; }
-#panel .place-map .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-#panel .place-map .vals input { min-width: 0; flex: 1; }
+/* Place on map, in House settings (#406) */
+:is(#panel, #house-settings) .place-map h5 { margin: 10px 0 2px; font-size: 12px; }
+:is(#panel, #house-settings) .place-note, :is(#panel, #house-settings) .place-faces { font-size: 12px; margin: 3px 0; }
+:is(#panel, #house-settings) .place-note { color: var(--muted); }
+:is(#panel, #house-settings) .place-note:empty { display: none; }
+:is(#panel, #house-settings) .place-faces { font-weight: 600; }
+:is(#panel, #house-settings) .place-map .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+:is(#panel, #house-settings) .place-map .vals input { min-width: 0; flex: 1; }
 .place-found { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 6px 0; background: var(--soft); }
 .place-found[hidden] { display: none; }
 .place-found p { margin: 2px 0; }
@@ -1484,19 +1484,19 @@ body:has(#room-ask) #toast { bottom: auto; top: 58px; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Feet and inches are longer than metres (#474): room for 12' 11 15/16" in the paired fields */
-[data-units=ft-in] #properties .unit input { font-size: 12px; padding-left: 5px; min-width: 9.5em; }
-[data-units=ft-in] #properties .unit { flex: 0 1 auto; }
+[data-units=ft-in] :is(#properties, #house-settings) .unit input { font-size: 12px; padding-left: 5px; min-width: 9.5em; }
+[data-units=ft-in] :is(#properties, #house-settings) .unit { flex: 0 1 auto; }
 
 /* Inherited and set-here properties (#346): a dot beside a value set over something, and a slot, always as
    wide, for Reset or "show where it is set". */
-#panel .inh { position: relative; }
-#panel .inh-set::before { content: ''; position: absolute; left: -8px; top: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
-#panel .inh-slot { flex: none; display: inline-flex; width: 26px; height: 26px; }
-#panel .inh-slot button { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
-#panel .inh-slot button svg { width: 15px; height: 15px; }
-#panel .inh-slot .inh-go { opacity: .8; }
-#panel .inh-slot button:hover, #panel .inh-slot button:focus-visible { opacity: 1; color: var(--fg); background: var(--line); }
-#panel .inh-note { flex-basis: 100%; color: var(--muted); }
+:is(#panel, #house-settings) .inh { position: relative; }
+:is(#panel, #house-settings) .inh-set::before { content: ''; position: absolute; left: -8px; top: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+:is(#panel, #house-settings) .inh-slot { flex: none; display: inline-flex; width: 26px; height: 26px; }
+:is(#panel, #house-settings) .inh-slot button { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
+:is(#panel, #house-settings) .inh-slot button svg { width: 15px; height: 15px; }
+:is(#panel, #house-settings) .inh-slot .inh-go { opacity: .8; }
+:is(#panel, #house-settings) .inh-slot button:hover, :is(#panel, #house-settings) .inh-slot button:focus-visible { opacity: 1; color: var(--fg); background: var(--line); }
+:is(#panel, #house-settings) .inh-note { flex-basis: 100%; color: var(--muted); }
 #panel .lamp-light .f .unit input { width: 84px; min-width: 84px; }
 
 /* Copy and paste a field's value (#335): the label's menu. A long press on a label must not select it. */
@@ -1514,34 +1514,34 @@ body:has(#room-ask) #toast { bottom: auto; top: 58px; }
 .file-size { font-variant-numeric: tabular-nums; color: var(--muted); }
 
 /* components and opening styles (#547) */
-#panel .comp-tag { margin-left: 4px; padding: 0 5px; border-radius: 8px; background: var(--line); color: var(--muted); font-size: 11px; font-weight: 500; white-space: nowrap; }
-#panel .comp-own .comp-tag, #panel .inh-set .comp-tag { color: var(--fg); }
-#panel .comp-reset { flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
-#panel .comp-reset svg { width: 15px; height: 15px; }
-#panel .comp-reset:hover, #panel .comp-reset:focus-visible { color: var(--fg); background: var(--line); }
-#panel .comp-def { border-top: 1px solid var(--line); padding: 6px 0; }
-#panel .comp-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
-#panel .comp-add .vals input { min-width: 0; flex: 1; }
+:is(#panel, #house-settings) .comp-tag { margin-left: 4px; padding: 0 5px; border-radius: 8px; background: var(--line); color: var(--muted); font-size: 11px; font-weight: 500; white-space: nowrap; }
+:is(#panel, #house-settings) .comp-own .comp-tag, :is(#panel, #house-settings) .inh-set .comp-tag { color: var(--fg); }
+:is(#panel, #house-settings) .comp-reset { flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
+:is(#panel, #house-settings) .comp-reset svg { width: 15px; height: 15px; }
+:is(#panel, #house-settings) .comp-reset:hover, :is(#panel, #house-settings) .comp-reset:focus-visible { color: var(--fg); background: var(--line); }
+:is(#panel, #house-settings) .comp-def { border-top: 1px solid var(--line); padding: 6px 0; }
+:is(#panel, #house-settings) .comp-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
+:is(#panel, #house-settings) .comp-add .vals input { min-width: 0; flex: 1; }
 
 /* typed keys, railing blocks and the editor's own question dialogs (#549) */
-#panel .comp-block + .comp-block { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
-#panel .comp-fields .vals, #panel .comp-def .vals { flex-wrap: wrap; align-items: center; gap: 4px; }
-#panel .comp-len input, #panel .comp-num input { width: 5.5em; }
-#panel .comp-size { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); }
-#panel .comp-size input { width: 4.2em; }
-#panel .comp-mat { display: inline-flex; flex: 1; min-width: 8em; }
-#panel .comp-json { font-family: ui-monospace, monospace; font-size: 11.5px; }
-#panel .comp-units, #panel .comp-group { display: flex; flex-direction: column; gap: 3px; width: 100%; }
-#panel .f:has(> .vals > .comp-units), #panel .f:has(> .vals > .comp-group) { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-#panel .vals:has(> .comp-units) > .comp-reset, #panel .vals:has(> .comp-group) > .comp-reset { position: absolute; right: 0; top: -26px; }
-#panel .vals:has(> .comp-units), #panel .vals:has(> .comp-group) { position: relative; }
-#panel .comp-unit { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
-#panel .comp-unit .comp-len input { width: 4.5em; min-width: 0; }
-#panel .comp-unit select { min-width: 0; flex: 1; }
-#panel .comp-unit .comp-num input { width: 3em; }
-#panel .comp-units > button[data-act] { align-self: flex-start; }
-#panel .comp-group .f { margin: 0; padding-left: 8px; border-left: 2px solid var(--line); }
-#panel .comp-on { display: inline-flex; gap: 4px; align-items: center; }
+:is(#panel, #house-settings) .comp-block + .comp-block { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+:is(#panel, #house-settings) .comp-fields .vals, :is(#panel, #house-settings) .comp-def .vals { flex-wrap: wrap; align-items: center; gap: 4px; }
+:is(#panel, #house-settings) .comp-len input, :is(#panel, #house-settings) .comp-num input { width: 5.5em; }
+:is(#panel, #house-settings) .comp-size { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); }
+:is(#panel, #house-settings) .comp-size input { width: 4.2em; }
+:is(#panel, #house-settings) .comp-mat { display: inline-flex; flex: 1; min-width: 8em; }
+:is(#panel, #house-settings) .comp-json { font-family: ui-monospace, monospace; font-size: 11.5px; }
+:is(#panel, #house-settings) .comp-units, :is(#panel, #house-settings) .comp-group { display: flex; flex-direction: column; gap: 3px; width: 100%; }
+:is(#panel, #house-settings) .f:has(> .vals > .comp-units), :is(#panel, #house-settings) .f:has(> .vals > .comp-group) { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+:is(#panel, #house-settings) .vals:has(> .comp-units) > .comp-reset, :is(#panel, #house-settings) .vals:has(> .comp-group) > .comp-reset { position: absolute; right: 0; top: -26px; }
+:is(#panel, #house-settings) .vals:has(> .comp-units), :is(#panel, #house-settings) .vals:has(> .comp-group) { position: relative; }
+:is(#panel, #house-settings) .comp-unit { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+:is(#panel, #house-settings) .comp-unit .comp-len input { width: 4.5em; min-width: 0; }
+:is(#panel, #house-settings) .comp-unit select { min-width: 0; flex: 1; }
+:is(#panel, #house-settings) .comp-unit .comp-num input { width: 3em; }
+:is(#panel, #house-settings) .comp-units > button[data-act] { align-self: flex-start; }
+:is(#panel, #house-settings) .comp-group .f { margin: 0; padding-left: 8px; border-left: 2px solid var(--line); }
+:is(#panel, #house-settings) .comp-on { display: inline-flex; gap: 4px; align-items: center; }
 .ask-dialog { width: min(26em, 94vw); box-sizing: border-box; }
 .ask-dialog h3 { margin: 0 0 10px; font-size: 16px; }
 .ask-dialog p { margin: 0 0 12px; color: var(--muted); overflow-wrap: anywhere; }
@@ -1589,11 +1589,11 @@ body:has(#room-ask) #toast { bottom: auto; top: 58px; }
 @media (min-width: 821px) { #status #file.said-above { display: none; } }
 
 /* the Foundation block in the House tab (#379) */
-#panel .foundation > summary { cursor: pointer; font-weight: 600; margin: 4px 0; }
+:is(#panel, #house-settings) .foundation > summary { cursor: pointer; font-weight: 600; margin: 4px 0; }
 .foundation-body { display: grid; gap: 4px; }
-#panel .foundation-body .row { grid-template-columns: minmax(0, 120px) minmax(0, 1fr); }
-#panel .foundation-body .row > label { white-space: normal; }
-#panel .foundation-body select { max-width: 100%; }
+:is(#panel, #house-settings) .foundation-body .row { grid-template-columns: minmax(0, 120px) minmax(0, 1fr); }
+:is(#panel, #house-settings) .foundation-body .row > label { white-space: normal; }
+:is(#panel, #house-settings) .foundation-body select { max-width: 100%; }
 .foundation-body fieldset { margin: 4px 0; min-width: 0; }
 .foundation-figures { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; margin: 8px 0 4px; }
 .foundation-figures dt { color: var(--muted); }

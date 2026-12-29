@@ -135,6 +135,7 @@
     "test:replace-item": "bun test/browser/replace-item.ts",
     "test:badmat": "bun test/browser/badmat.ts",
     "test:house-panel": "bun test/browser/house-panel.ts",
+    "test:house-settings": "bun test/browser/house-settings.ts",
     "test:house-materials": "bun test/browser/house-materials.ts",
     "test:palette-picker": "bun test/browser/palette-picker.ts",
     "test:palette-materials": "bun test/browser/palette-materials.ts",

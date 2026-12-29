@@ -1,4 +1,4 @@
-// Where the survey points (site.registration) say the house stands: House ▸ Place on map ▸ From the survey (#406) and
+// Where the survey points (site.registration) say the house stands: House settings ▸ Place on map ▸ From the survey (#406) and
 // the warning of "Line up with the map" (#763). No network, no DOM.
 import { CRS, geoFromProjected, type SiteGeo } from '../core/geo.ts';
 import type { P2, SiteRegistration } from '../core/spec.ts';

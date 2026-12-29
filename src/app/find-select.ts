@@ -22,8 +22,12 @@ export const setHooks = (h: FindHooks): void => { hooks = h; };
 /** The house as it is now (ed.house is the last built one) and its elements. */
 export function elements(ed: Editor): { house: House; els: Element[] } | null {
   const house = docHouse(ed);
-  return house ? { house, els: houseElements(house, ed.raw) } : null;
+  if (!house) return null;
+  let els = elementsOf.get(house);
+  if (!els) elementsOf.set(house, els = houseElements(house, ed.raw));        // the tree and the lists under it read them for the same house
+  return { house, els };
 }
+const elementsOf = new WeakMap<House, Element[]>();
 
 export const usesStates = (f: Filter): boolean => !!f.state?.length || (!!f.with && usesStates(f.with)) || (!!f.without && usesStates(f.without));
 

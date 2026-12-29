@@ -7,6 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor } from './guard.ts';
+import { closeSettings } from './sections.ts';
 
 deadline(200000);
 const HOUSE = `house: Inherit # kept
@@ -135,11 +136,12 @@ try {
     assert.equal(await floorRow('wall').locator('input').getAttribute('title'), 'From the house: 0.15 m');
     await floorRow('wall').locator('.inh-go').click();
     await page.waitForFunction(() => document.activeElement?.id === 'hs-default-wall');
-    const house = page.locator('[data-house-more="defaults"] [data-inherit="wall"]');
+    const house = page.locator('#house-settings [data-house-more="defaults"] [data-inherit="wall"]');
     await house.locator('.inh-reset').click();
     await page.waitForFunction(() => (window as any).studio.ed.raw.defaults.wall === undefined);
     assert.equal(await house.locator('input').getAttribute('placeholder'), '0.12');
     await shot('house-sizes');
+    await closeSettings(page);
     await undo();
     assert.equal(await text(), initial);
 

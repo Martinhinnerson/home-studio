@@ -196,7 +196,7 @@ The normalizer validates the terrain:
 
 Owner decision: wanted soon. No network fetch: the user downloads a file from their survey or mapping agency and imports it with the CLI.
 
-In the editor (#385): **Bring in heights from a file…** under Ground in the House tab at the Site level, and in Ctrl/⌘+K. It and the command below share `src/io/heights-file.ts` (reading) and `src/io/heights-place.ts` (placing, thinning, writing).
+In the editor (#385): **Bring in heights from a file…** under Ground and foundation in House settings, and in Ctrl/⌘+K. It and the command below share `src/io/heights-file.ts` (reading) and `src/io/heights-place.ts` (placing, thinning, writing).
 
 Command: `home-studio terrain import house.yaml <file> [--units m|mm|cm|ft] [--crs EPSG:3006] [--interval 0.25] [--field elev] [--datum h | --zero h] [--dry | --write] [--replace]`
 

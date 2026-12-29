@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { chromium, serveEditor } from './guard.ts';
+import { openStudies, pressStudy } from './studies-open.ts';
 
 const shots = process.env.CHECKS_SHOTS ?? join(import.meta.dir, '../../out/house-checks-shots');
 mkdirSync(shots, { recursive: true });
@@ -29,32 +30,39 @@ try {
       ed.load(text, ed.source);
     });
     await ready();
-    await house();
-    const sec = page.locator('.house-check'), rows = sec.locator('[data-check]'), count = page.locator('.check-count'), status = sec.locator('[role=status]');
+    const sec = page.locator('.study-card[data-study=checks] .house-check'), rows = sec.locator('[data-check]'), count = page.locator('.check-count'), status = sec.locator('[role=status]');
     const go = sec.locator('[data-act=check-house]');
-    await go.waitFor();
 
     // nothing is checked by opening, editing or being idle
     await page.evaluate(() => { const { ed } = (window as any).studio; ed.edit((d: any) => d.set(['house'], 'Villa two')); });
     await ready();
     await page.waitForTimeout(700);
-    assert.equal(await rows.count(), 0);
+    assert.equal(await sec.count(), 0);
     assert.equal(await count.isVisible(), false);
+    await house();
+    assert.equal(await page.locator('#properties .house-check, #properties [data-act=check-house]').count(), 0, 'only in Studies (#868)');
 
-    await go.click();
+    await pressStudy(page, 'checks');
     await rows.first().waitFor();
+    if (width > 700) await page.keyboard.press('Escape');      // the list, not the card
+    assert.equal(await go.innerText(), lang === 'en' ? 'Check again' : 'Kontrollera igen');
     assert.match(await status.innerText(), lang === 'en' ? /\d+ warnings/ : /\d+ varningar/);
     const n = Number(await count.innerText());
     assert.ok(n >= 4 && n >= await rows.count());
-    const tabs = await page.locator('#panel-tabs').evaluate((e) => new Set([...e.querySelectorAll('[data-tab]')].map((x) => Math.round(x.getBoundingClientRect().top))).size);
-    assert.equal(tabs, 1, 'the count leaves the tabs on one row');
+    assert.equal(await page.locator('#studies-button .check-count').count(), 1, 'the count is on the Studies button');
+    assert.match((await page.locator('#studies-button').getAttribute('aria-label'))!, lang === 'en' ? /^Studies · \d+ results/ : /^Studier · \d+ resultat/);
     for (const text of await rows.allInnerTexts()) assert.doesNotMatch(text, /\[\d+\]|:\w+:/, `names, not ids: ${text}`);
     assert.ok(await rows.evaluateAll((all) => all.every((b) => b.querySelector('span')!.getBoundingClientRect().right <= b.getBoundingClientRect().right + 1 && b.scrollWidth <= b.clientWidth + 1)), 'long lines wrap');
     assert.ok(await page.evaluate(() => !!(window as any).studio.ed.overlay.layers.get('house-check')), 'marked on the plan');
     await sec.scrollIntoViewIfNeeded();
     await shot('checks');
-    const cross = (await sec.locator('.check-off').first().boundingBox())!, frame = (await page.locator('#properties').boundingBox())!;
-    assert.ok(cross.x + cross.width <= frame.x + frame.width, 'the cross is inside the panel');
+    await rows.last().scrollIntoViewIfNeeded();
+    const scrolled = await page.locator('.study-card[data-study=checks]').evaluate((c) => { const b = c.querySelector('header button')!.getBoundingClientRect(), top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return { by: c.scrollTop, over: c.scrollHeight - c.clientHeight, close: !!top?.closest('header') && c.contains(top) }; });
+    assert.ok(scrolled.over < 40 || (scrolled.by > 0 && scrolled.close), `the card can be closed while its list is scrolled: ${JSON.stringify(scrolled)}`);
+    await shot('scrolled');
+    await page.locator('.study-card[data-study=checks]').evaluate((c) => c.scrollTo({ top: 0 }));
+    const cross = (await sec.locator('.check-off').first().boundingBox())!, frame = (await page.locator('.study-card[data-study=checks]').boundingBox())!;
+    assert.ok(cross.x + cross.width <= frame.x + frame.width, 'the cross is inside the card');
 
     // a row selects its thing, and the list stays to go on with
     const twins = rows.and(page.locator('[data-check^="clipping:twin-"]')).first();
@@ -67,7 +75,7 @@ try {
 
     // an edit leaves the results as they are and says that they are old
     await page.evaluate(() => { const { ed } = (window as any).studio; ed.edit((d: any) => d.set(['house'], 'Villa three')); });
-    await house();
+    await page.waitForFunction(() => document.querySelector<HTMLElement>('.house-check')?.dataset.stale === '');
     assert.match(await status.innerText(), lang === 'en' ? /changed since/ : /ändrats sedan/);
     assert.equal(Number(await count.innerText()), n);
     await go.click();
@@ -104,11 +112,16 @@ try {
     await page.evaluate(() => (window as any).studio.ed.undo());
     assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.inspect?.rules), undefined);
 
-    // a garden thing goes to the plot view, where the section is too (#651)
-    await house();
+    // a garden thing goes to the plot view, where the card is too (#651)
     await rows.and(page.locator('[data-check^="clipping:stuck:wall:"]')).click();
     await page.waitForFunction(() => { const { ed, vp } = (window as any).studio; return vp.site && ed.selection?.uid === 'stuck' && !!document.querySelector('.house-check [aria-current]'); });
     await shot('garden');
+    // closed: the marks go with it, the count stays; the list says that the house has changed
+    await page.locator('.study-card[data-study=checks] header button').click();
+    assert.equal(await page.evaluate(() => !!(window as any).studio.ed.overlay.layers.get('house-check')), false);
+    assert.equal(await count.isVisible(), await page.locator('#studies-button').isVisible());
+    await openStudies(page);
+    assert.match(await page.locator('#studies-list [data-study=checks] .state').innerText(), lang === 'en' ? /changed since the last check/ : /ändra/);
     assert.deepEqual(errors, []);
     await context.close();
   }

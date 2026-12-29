@@ -98,7 +98,7 @@ const fits = (page: Page) => page.evaluate(() => {
 
 /** Each study, the card it shows, and where it can be seen ('' : anywhere). */
 const STUDIES: [id: string, card: string, where: '' | 'floor plan' | 'site plan'][] = [['sun', 'sun', ''], ['light', 'light', 'floor plan'], ['coverage', 'coverage', 'floor plan'], ['sound', 'sound', 'floor plan'],
-  ['runoff', 'runoff', 'site plan'], ['sections', 'sections', 'floor plan'], ['heat', 'heat', ''], ['radio', 'radio', 'floor plan'], ['earth', 'earth', 'site plan']];
+  ['runoff', 'runoff', 'site plan'], ['sections', 'sections', 'floor plan'], ['heat', 'heat', ''], ['radio', 'radio', 'floor plan'], ['earth', 'earth', 'site plan'], ['checks', 'checks', '']];
 const STARTS = [['floor', 'floor'], ['floor', 'plan'], ['site', 'floor']] as const;
 const PICTURES: Record<string, string> = { light: 'lighting', coverage: 'coverage', runoff: 'runoff', radio: 'radio', earth: 'earth' };
 
@@ -206,16 +206,15 @@ const PARTS: Record<string, () => Promise<void>> = {
     const at = () => page.evaluate(() => (document.activeElement as HTMLElement).dataset.study ?? document.activeElement!.id);
     await page.locator('#studies-button').focus();
     await page.keyboard.press('Enter');
-    assert.equal(await at(), 'sun', 'the keyboard is on the first row');
-    await page.keyboard.press('ArrowDown');
-    assert.equal(await at(), 'light');
+    assert.equal(await at(), 'checks', 'the keyboard is on the first row');
+    for (const id of ['quantities', 'areas', 'renovation', 'sun', 'light']) { await page.keyboard.press('ArrowDown'); assert.equal(await at(), id); }
     await page.keyboard.press('Enter');
     await shown(page, 'light');
     assert.equal(await page.locator(list).isVisible(), true, 'on a desk the list stays');
     await page.keyboard.press('End');
     assert.equal(await at(), 'earth');
     await page.keyboard.press('ArrowDown');
-    assert.equal(await at(), 'sun');
+    assert.equal(await at(), 'checks');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator(list).isVisible(), false);
     assert.equal(await at(), 'studies-button');
@@ -237,9 +236,18 @@ const PARTS: Record<string, () => Promise<void>> = {
     assert.equal(await page.locator(list).isVisible(), false);
     await openList(page);
     assert.deepEqual(await page.evaluate(() => (window as any).heard), ['show', 'studies']);
-    // opens the House tab's list
+    // the check is a card like the others, and a command runs it again instead of closing it
     await page.locator(`${list} [data-study=checks]`).click();
-    await page.waitForFunction(() => !!document.activeElement?.closest('#properties'));
+    await shown(page, 'checks');
+    assert.deepEqual(await cards(page), ['checks']);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+k');
+    await page.locator('#find-input').fill('check the house');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !!document.activeElement?.closest('.house-check'));
+    assert.deepEqual(await cards(page), ['checks']);
+    await page.locator('.study-card[data-study=checks] header button').click();
+    assert.deepEqual(await cards(page), []);
     // while a wall is drawn a study elsewhere waits, and Escape is the drawing's
     await page.locator('#tools [data-tool=walls]').click();
     await openList(page);

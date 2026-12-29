@@ -5,6 +5,7 @@ import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { answerAsks } from './ask.ts';
 import type { Browser, Page } from './guard.ts';
+import { openSection } from './sections.ts';
 
 export const LOOKS_HOUSE = `# A made-up house for looks
 house: Looks
@@ -185,8 +186,9 @@ export async function looks(browser: Browser, url: string, shots: string, errors
   await page.click('.render-back');
   await page.waitForFunction(() => !(window as any).studio.render.active);
 
-  // the House tab's styles show the same fields without a key written
+  // the styles in House settings show the same fields without a key written
   await page.evaluate(() => (window as any).studio.ed.select(null));
+  await openSection(page, 'components');
   await at('[data-style-def="cottage"]');
   const field = (id: string, key: string) => `[data-style-def="${id}"] [data-style-field="${key}"]`;
   await type(`${field('cottage', 'cols')} input`, '3');

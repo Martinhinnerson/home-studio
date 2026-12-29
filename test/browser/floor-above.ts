@@ -6,6 +6,7 @@ import { cpSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, serveEditor, type Page } from './guard.ts';
+import { thisFloor } from './sections.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'floor-above-')), shots = process.env.FLOOR_ABOVE_SHOTS ?? dir;
 mkdirSync(shots, { recursive: true });
@@ -34,7 +35,7 @@ try {
   await row.click();
   await page.waitForFunction(() => /18\.32 m²/.test(document.querySelector('#panel, #side')!.textContent!));
   await page.evaluate(() => (window as any).studio.ed.select(null));
-  await page.locator('[data-tab=house]').click();
+  await thisFloor(page);
 
   const before = await text(page);
   await page.locator('[data-floor-above=outer]').scrollIntoViewIfNeeded();
@@ -66,7 +67,7 @@ try {
   const phone = await (await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })).newPage();
   await phone.addInitScript(() => { try { localStorage.setItem('home-studio:language', 'sv'); localStorage.setItem('home-studio:theme', 'dark'); } catch { /* none */ } });
   await open(phone, 'garage');
-  await phone.locator('[data-tab=house]').tap();
+  await thisFloor(phone);
   const copy = phone.locator('[data-floor-above=outer]');
   await copy.scrollIntoViewIfNeeded();
   assert.equal(await copy.innerText(), 'Samma ytterväggar');

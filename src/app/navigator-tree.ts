@@ -8,7 +8,7 @@ import { search, type Entry, type Index } from './house-search.ts';
 import { t } from './i18n.ts';
 
 export interface Node {
-  /** 'level:<floor>', 'loose:<floor>', 'stairs:<floor>', 'parts', 'part:<id>', else the entry's id */
+  /** 'level:<floor>', 'loose:<floor>', 'stairs:<floor>', 'ground:site', 'parts', 'part:<id>', else the entry's id */
   id: string;
   title: string;
   /** the thing of the house; a level or a group has none */
@@ -21,12 +21,15 @@ export interface Node {
   entities: string[];
   /** the plan layer that draws it, on a floor */
   layer?: PlanLayer;
-  /** ObjectStates can hide it on its own: doors, windows and sockets go with their wall, and openings in a floor and plantings are always drawn */
+  /** ObjectStates can hide it on its own: doors, windows and sockets go with their wall, and openings in a floor, plantings and the ground's points are always drawn */
   hideable: boolean;
   /** a part of the house (#843): its row hides, shows and selects the part's members */
   part?: ResolvedPart;
 }
 export interface Tree { roots: Node[]; byId: Map<string, Node>; byRef: Map<string, Node> }
+
+/** A point, line or pad that shapes the ground (#868). */
+export const ofGround = (e: Entry): boolean => !!e.ref?.startsWith('site.terrain.');
 
 export function buildTree(house: House, index: Index): Tree {
   const byId = new Map<string, Node>(), byRef = new Map<string, Node>(), roots: Node[] = [];
@@ -55,7 +58,7 @@ export function buildTree(house: House, index: Index): Tree {
   const fill = (n: Node, e: Entry) => {
     const layer = layerOf(e);
     if (layer) n.layer = layer;
-    n.hideable = e.group !== 'openings' && !/\.(electrical|voids|plantings)\[\d+\]$/.test(e.ref!);
+    n.hideable = e.group !== 'openings' && !/\.(electrical|voids|plantings)\[\d+\]$/.test(e.ref!) && !ofGround(e);
   };
   const leaf = (parent: Node, e: Entry) => fill(node(e.id, e.title, parent, e), e);
   const byName = (a: Entry, b: Entry) => a.title.localeCompare(b.title, undefined, { numeric: true });
@@ -73,7 +76,13 @@ export function buildTree(house: House, index: Index): Tree {
       for (const e of inRoom.get(r.id)!.sort(byName)) leaf(n, e);
     }
     // the roof and the site have no rooms: their things sit right under them
-    if (id === 'roof' || id === 'site') { for (const e of loose.sort(byName)) leaf(top, e); return; }
+    if (id === 'roof' || id === 'site') {
+      loose.sort(byName);
+      for (const e of loose) if (!ofGround(e)) leaf(top, e);
+      const ground = loose.filter(ofGround);
+      if (ground.length) { const group = node('ground:site', t('Points and lines of the ground'), top); for (const e of ground) leaf(group, e); }
+      return;
+    }
     for (const [key, name, list] of [['loose', t('In no room'), loose], ['stairs', t('Stairs'), stairs]] as const) {
       if (!list.length) continue;
       const group = node(`${key}:${id}`, name, top);

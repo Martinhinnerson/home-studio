@@ -8,6 +8,7 @@ import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, serveEditor, type Page } from './guard.ts';
+import { closeSettings, openSection } from './sections.ts';
 
 const tmp = mkdtempSync(join(tmpdir(), 'hs-retain-')), houses = new Map<string, string>(), fixtures = join(import.meta.dir, '../fixtures/terrain');
 for (const name of ['hillside-walkout', 'garden', 'profile', 'walls-lean']) {
@@ -45,7 +46,7 @@ const site = async (page: Page, house: string) => {
   await page.waitForFunction(() => (window as any).studio.vp.site);
 };
 const listed = (page: Page) => page.waitForSelector('.retain-review .retain-list');
-const review = async (page: Page) => { await page.evaluate(() => (document.querySelector('#suggest-retaining') as HTMLElement).click()); await listed(page); };
+const review = async (page: Page) => { await openSection(page, 'plot:ground'); await page.evaluate(() => (document.querySelector('#suggest-retaining') as HTMLElement).click()); await listed(page); };
 const kept = (page: Page) => page.$$eval('.retain-list input[type=checkbox]:checked', (l) => l.length);
 const rows = (page: Page) => page.$$eval('.retain-list li', (l) => l.length);
 /** A row's wall, as the core suggests it, by its number in the list. */
@@ -57,8 +58,8 @@ try {
   await site(page, 'hillside-walkout');
   const before = await text(page), had = (await walls(page)).length;
 
-  // from the Ground section, where the ground is shaped
-  await page.click('#panel-tabs [data-tab=house]');
+  // from House settings, where the ground is shaped
+  await openSection(page, 'plot:ground');
   const door = page.locator('.terrain-ground #suggest-retaining');
   await door.scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(shots, 'door-light.png') });
@@ -202,12 +203,15 @@ try {
 
   // nothing to suggest is said; and terrain taken away under the review
   await site(page, 'profile');
+  await openSection(page, 'plot:ground');
   await page.evaluate(() => (document.querySelector('#suggest-retaining') as HTMLElement).click());
   await page.waitForFunction(() => /No retaining walls to suggest/.test(document.querySelector('.retain-summary')?.textContent ?? ''));
   await page.screenshot({ path: join(shots, 'none-light.png') });
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.remove(['site', 'terrain'])));
   await page.waitForFunction(() => /The plot is flat/.test(document.querySelector('.retain-summary')?.textContent ?? ''));
+  await openSection(page, 'plot:ground');
   assert.equal(await page.$('#suggest-retaining'), null, 'no button without terrain');
+  await closeSettings(page);
 
   // very many: the page stays quick, a name in the file stays text
   await site(page, 'many');

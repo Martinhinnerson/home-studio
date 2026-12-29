@@ -1,4 +1,4 @@
-// Quantities (House tab ▸ This house, #795): the list by room and the shopping list, what a row selects, how it follows
+// Quantities (in Studies, #795, #868): the list by room and the shopping list, what a row selects, how it follows
 // an edit and an alternative, copy and CSV, search, Swedish and a phone.
 import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from 'playwright-core';
 import { chromium, serveEditor } from './guard.ts';
+import { pressStudy } from './studies-open.ts';
 
 const house = (prices: boolean) => `house: Quantities
 site: {ground: false}
@@ -52,10 +53,9 @@ async function open(example: string, width: number, language = 'en', units = 'm'
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(([l, u]) => { localStorage.setItem('home-studio:language', l!); localStorage.setItem('home-studio:units', u!); }, [language, units]);
   await page.goto(`${server.url}?example=${example}&view=plan`);
-  await page.waitForFunction(() => (window as any).studio?.ed.house && (window as any).studio.ed.ready && document.querySelector('#properties .this-house'));
+  await page.waitForFunction(() => (window as any).studio?.ed.house && (window as any).studio.ed.ready && document.querySelector('#properties .house-work'));
   return page;
 }
-const press = async (page: Page, sel: string) => { await page.click('#panel-tabs [data-tab=house]'); await page.click(sel); };
 const text = (page: Page) => page.locator(`${panel} .q-body`).innerText();
 const has = (page: Page, s: string) => page.waitForFunction((s) => document.querySelector('#quantities-panel .q-body')?.textContent?.includes(s), s);
 const selected = (page: Page) => page.evaluate(() => { const ed = (window as any).studio.ed; return ed.selected.map((s: any) => s.uid ?? s.src); });
@@ -64,7 +64,7 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
 try {
   // --- without prices ---------------------------------------------------------------------------------------------
   const page = await open('plain', 1440);
-  await press(page, '#menu-quantities');
+  await pressStudy(page, 'quantities');
   await page.waitForSelector(panel);
   assert.equal(await page.locator(`${panel} .q-note`).first().innerText(), 'This house has no prices, so only quantities are shown.');
   assert.equal(await page.locator(`${panel} .q-section .q-cost:not(:empty)`).count(), 0);
@@ -87,7 +87,7 @@ try {
   // --- the room filter starts at the selected room ----------------------------------------------------------------
   await page.click(`${panel} [data-act=close]`);
   await page.evaluate(() => { const ed = (window as any).studio.ed; ed.select(ed.selectionFrom({ src: 'main.rooms[1]' })); });
-  await press(page, '#menu-quantities');
+  await pressStudy(page, 'quantities');
   assert.equal(await page.locator(`${panel} select`).inputValue(), 'main/study');
   assert.equal(await page.locator(`${panel} .q-section`).count(), 1);
   await page.selectOption(`${panel} select`, '');
@@ -108,7 +108,7 @@ try {
   // --- with prices, the shopping list, CSV and copy ---------------------------------------------------------------
   const p = await open('priced', 1440);
   await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await press(p, '#menu-quantities');
+  await pressStudy(p, 'quantities');
   await has(p, 'SEK');
   await shot(p, 'rooms-1440');
   await p.click(`${panel} [data-act=part-shopping]`);
@@ -144,7 +144,7 @@ try {
 
   // --- the editor's display units ----------------------------------------------------------------------------------
   const feet = await open('plain', 1440, 'en', 'ft');
-  await press(feet, '#menu-quantities');
+  await pressStudy(feet, 'quantities');
   await has(feet, 'ft²');
   assert.doesNotMatch(await text(feet), /m²/);
   await feet.click(`${panel} [data-act=part-shopping]`);
@@ -161,7 +161,7 @@ try {
 
   // --- a phone ----------------------------------------------------------------------------------------------------
   const phone = await open('priced', 390, 'sv');
-  await press(phone, '#menu-quantities');
+  await pressStudy(phone, 'quantities');
   await has(phone, 'SEK');
   for (const part of ['rooms', 'shopping']) {
     await phone.tap(`${panel} [data-act=part-${part}]`);

@@ -12,6 +12,7 @@ import { deflateSync } from 'node:zlib';
 import { converter, systemOf } from '../../src/io/crs.ts';
 import { packLzw } from '../lzw-encode.ts';
 import { chromium, deadline, serveEditor, track } from './guard.ts';
+import { closeSettings, openSection } from './sections.ts';
 
 deadline(240000);
 const dir = await mkdtemp(join(tmpdir(), 'heights-import-'));
@@ -111,13 +112,13 @@ try {
       await byScript('#floors [data-site]');
       await page.waitForFunction(() => (window as any).studio.vp.site);
       await byScript('[data-tool=terrain]');
-      await page.waitForSelector('[data-terrain-act=import]', { state: 'attached' });
     };
     const text = () => page.evaluate(() => (window as any).studio.ed.doc.toString() as string);
     const site = () => page.evaluate(() => JSON.parse(JSON.stringify((window as any).studio.ed.raw.site ?? null)));
     const dialog = page.locator('dialog[open]'), ok = page.locator('dialog[open] [data-ask=ok]'), zero = page.locator('dialog[open] #heights-zero');
     const give = async (name: string, content: string | Buffer, until: string) => {
       const chooser = page.waitForEvent('filechooser');
+      await openSection(page, 'plot:ground');
       await byScript('[data-terrain-act=import]');
       await (await chooser).setFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(content as string) });
       await page.waitForSelector(until, { timeout: 40000 });
@@ -216,11 +217,12 @@ try {
     assert.equal(t.lines[0].name, 'Patio', 'a flat area stays');
     await byScript('#undo');
     assert.equal((await site()).terrain.points[0].name, 'Knoll');
-    // the House tab offers it too
+    // House settings offers it
     await byScript('[data-tool=select]');
-    await byScript('#panel-tabs [data-tab=house]');
+    await openSection(page, 'plot:ground');
     await page.locator('[data-terrain-act=import]').first().evaluate((e) => e.scrollIntoView({ block: 'center' }));
     await shot('house-tab');
+    await closeSettings(page);
 
     // ---- the points in a local zone, the file in the national system ----------------------------------------
     await open(ZONE);

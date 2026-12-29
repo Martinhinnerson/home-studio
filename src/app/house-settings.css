@@ -1,0 +1,73 @@
+/* The House settings window (#868): eight categories at the left, one page at the right; the whole screen on a phone,
+   the list first. What is in it takes the side panel's own styles (:is(#panel, #house-settings) in style.css). */
+#house-settings { box-sizing: border-box; width: min(860px, calc(100vw - 32px)); height: min(620px, calc(100dvh - 32px)); max-width: none; max-height: none; padding: 0; overflow: hidden; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 40px #1c2a2240; }
+#house-settings[open] { display: grid; grid-template: auto minmax(0, 1fr) / 215px minmax(0, 1fr); }
+#house-settings::backdrop { background: #102a2355; }
+#house-settings > header { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; border-bottom: 1px solid var(--line); }
+#house-settings h2 { flex: 1; margin: 0; font-size: 16px; }
+#house-settings-search { flex: 0 1 280px; min-width: 0; box-sizing: border-box; padding: 6px 10px; font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+/* what the search finds, in place of the page */
+.settings-found { display: none; min-width: 0; overflow: auto; padding: 12px 20px 24px; }
+#house-settings.searching .settings-found { display: block; }
+#house-settings.searching .settings-main { display: none; }
+#house-settings.searching .settings-tabs [aria-selected=true] { background: transparent; color: inherit; font-weight: 400; }
+.settings-found .cmd-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; padding: 8px 10px; text-align: left; background: none; border-color: transparent; }
+.settings-found .cmd-row:is(:hover, :focus-visible) { background: var(--btn); }
+.settings-found small { flex: none; max-width: 50%; color: var(--muted); text-align: right; }
+.settings-found .settings-everything { margin-top: 12px; }
+#house-settings .settings-back { display: none; }
+#house-settings .settings-close { min-width: 32px; }
+.settings-tabs { display: flex; flex-direction: column; gap: 2px; padding: 8px; overflow: auto; border-right: 1px solid var(--line); }
+.settings-tabs button { flex: none; padding: 8px 10px; text-align: left; border-color: transparent; background: transparent; }
+.settings-tabs button:hover { background: var(--btn); }
+.settings-tabs button[aria-selected=true] { background: var(--soft); color: var(--accent-text, var(--fg)); font-weight: 600; }
+.settings-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#house-settings #house-settings-page { margin: 16px 20px 4px; }
+#house-settings :is(h3, .settings-page, section):focus { outline: none; }
+.settings-page { flex: 1; min-height: 0; overflow: auto; padding: 0 20px 32px; }
+.settings-page > section { padding: 12px 0; border-top: 1px solid var(--line); }
+.settings-page > section:first-child, .settings-why + section { border-top: 0; }
+.settings-page > section > h4 { margin: 0 0 6px; }
+.settings-page > .settings-hit { margin-inline: -10px; padding-inline: 10px; border-radius: 8px; background: var(--soft); }
+#house-settings .row { grid-template-columns: minmax(0, 180px) minmax(0, 1fr); gap: 8px; margin: 5px 0; }
+#house-settings .row > label { white-space: normal; }
+#house-settings .vals input[inputmode=decimal] { flex: 0 1 110px; }
+#house-settings .place-map .vals input { flex: 0 1 200px; }
+#house-settings .history-sec { border: 0; padding: 0; }
+#house-settings #menu-assets { display: inline-flex; align-items: center; gap: 8px; }
+.settings-why { margin: 4px 0 8px; padding: 10px 12px; border-radius: 8px; background: var(--soft); }
+.settings-why p { margin: 0 0 8px; }
+#panel .house-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+#panel .house-head h3 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+#panel .house-head button { flex: none; }
+@media (max-width: 820px), (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  #house-settings { width: 100vw; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  #house-settings > header button { min-height: 40px; min-width: 40px; }
+}
+@media (max-width: 820px) {
+  #house-settings[open] { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  #house-settings > header { flex-wrap: wrap; }
+  #house-settings-search { order: 1; flex: 1 0 100%; min-height: 44px; font-size: 16px; }
+  #house-settings.on-page:not(.searching) #house-settings-search, #house-settings.searching :is(.settings-tabs, .settings-back) { display: none; }
+  .settings-found { padding: 8px 6px 24px; }
+  .settings-found .cmd-row { min-height: 48px; align-items: center; border-radius: 0; border: 0; border-bottom: 1px solid var(--line); }
+  .settings-found .settings-everything { margin: 12px 10px; min-height: 44px; }
+  #house-settings:not(.on-page) .settings-main, #house-settings.on-page .settings-tabs { display: none; }
+  #house-settings.on-page .settings-back { display: block; }
+  .settings-tabs { padding: 0; gap: 0; border: 0; }
+  .settings-tabs button, .settings-tabs button[aria-selected=true] { display: flex; justify-content: space-between; min-height: 48px; padding: 12px 16px; border-radius: 0; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: inherit; font-weight: 400; }
+  .settings-tabs button::after { content: '›'; color: var(--muted); }
+  #house-settings #house-settings-page { margin: 12px 14px 4px; }
+  .settings-page { padding: 0 14px 32px; }
+  #house-settings .row { grid-template-columns: minmax(0, 135px) minmax(0, 1fr); }
+}
+.settings-page .room-list { margin: 0; }
+.settings-page .missing { border-top: 0; padding: 0; }
+.settings-page .comp-defs > h4 { margin: 12px 0 4px; }
+#house-settings .comp-def > summary { display: list-item; cursor: pointer; margin: 0; padding: 4px 0; }
+#house-settings .comp-def > summary small { margin-left: 6px; }
+#house-settings .settings-building { padding-top: 12px; border-top: 1px solid var(--line); }
+#house-settings .settings-building + section { border-top: 0; }
+.house-links-line button { width: 100%; margin: 6px 0; padding: 8px 10px; text-align: left; }
+.settings-page .room-list > button:not([data-parcel-act=side]) { justify-self: start; }
+.settings-page > [hidden] + section { border-top: 0; }

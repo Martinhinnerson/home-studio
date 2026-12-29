@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EN, SV } from '../search-words.ts';
 import { chromium, deadline, serveEditor, track, type Page } from './guard.ts';
+import { categoryOf, whereIs } from '../../src/app/house-settings-places.ts';
+import { closeSettings } from './sections.ts';
 
 deadline(300000);
 const dir = await mkdtemp(join(tmpdir(), 'palette-'));
@@ -229,12 +231,26 @@ try {
   const { SECTIONS } = await import('../../src/app/command-panels.ts');
   for (const x of SECTIONS) {
     await go(page, x.level === 'site' ? 'ground' : 'site', 'floor');
+    await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); document.querySelector('#toast')!.textContent = ''; });
     await run(page, x.id);
-    await page.waitForFunction(() => !!document.activeElement?.closest('#properties')).catch(() => assert.fail(`${x.id}: the keyboard is not on it`));
-    const at = await page.evaluate(() => { const e = document.activeElement as HTMLElement, r = e.getBoundingClientRect(), p = document.querySelector('#panel-body')!.getBoundingClientRect(), tabs = document.querySelector('#panel-tabs')!.getBoundingClientRect();
-      return { inside: !!e.closest('#properties'), seen: tabs.top >= document.querySelector('#toolbar')!.getBoundingClientRect().bottom - 1 && r.height > 0 && r.top >= p.top - 1 && r.bottom <= p.bottom + 1, open: !e.closest('details:not([open])'), said: document.querySelector('#toast')!.textContent! }; });
+    const where = whereIs(x.id);
+    // no Home Assistant and no kept rule in this house: said, in the window
+    if (x.id === 'kept-rules' || x.id === 'ha-links') { assert.match(await toast(page), /nothing to show there yet/, x.id); await closeSettings(page); continue; }
+    if (categoryOf(x.id)) {                             // in House settings (#868), over whatever is on show
+      await page.locator(`#house-settings [data-settings="${x.id}"]`).waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement!.closest<HTMLElement>('[data-settings]')?.dataset.settings), x.id);
+      await closeSettings(page);
+      continue;
+    }
+    // this house has no private file and a flat plot: said, in Contents (#868)
+    if (x.id === 'inventory' || x.id === 'ground-points') { assert.match(await toast(page), /nothing to show there yet/, x.id); continue; }
+    const home = where === 'studies' ? '.study-card' : '#properties';
+    await page.waitForFunction((h) => !!document.activeElement?.closest(h), home).catch(() => assert.fail(`${x.id}: the keyboard is not on it`));
+    const at = await page.evaluate((h) => { const e = document.activeElement as HTMLElement, r = e.getBoundingClientRect(), p = (h === '#properties' ? document.querySelector('#panel-body')! : e.closest(h)!).getBoundingClientRect(), tabs = document.querySelector('#panel-tabs')!.getBoundingClientRect();
+      return { inside: !!e.closest(h), seen: tabs.top >= document.querySelector('#toolbar')!.getBoundingClientRect().bottom - 1 && r.height > 0 && r.top >= p.top - 1 && r.bottom <= p.bottom + 1, open: !e.closest('details:not([open])'), said: document.querySelector('#toast')!.textContent! }; }, home);
     assert.deepEqual([x.id, at.inside, at.seen, at.open], [x.id, true, true, true]);
-    assert.match(at.said, x.level === 'site' ? /Now showing Whole plot/ : /Now showing Ground floor/, x.id);
+    if (!x.level) assert.doesNotMatch(at.said, /Now showing/, `${x.id}: at every level, so the one on show stays`);
+    else assert.match(at.said, x.level === 'site' ? /Now showing Whole plot/ : /Now showing Ground floor/, x.id);
   }
   await go(page, 'site', 'plan');
   await run(page, 'design-rules');

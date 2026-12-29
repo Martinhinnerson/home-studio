@@ -4,6 +4,7 @@
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { chromium, serveEditor } from './guard.ts';
+import { closeSettings, openSection, thisFloor } from './sections.ts';
 
 const shots = process.env.SHOT_DIR;
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
@@ -23,9 +24,7 @@ try {
   const focused = () => page.evaluate(() => document.activeElement?.id ?? '');
   await page.evaluate(() => { const { ed } = (window as any).studio; ed.load(ed.doc.toString().replace('site: {ground: false}', '# keep me\nsite: {ground: false}'), ed.source); });
   await ready();
-  await page.click('#panel-tabs [data-tab=house]');
-  await page.click('[data-house-more=site] > summary');   // folded until opened, and open through the edits (#416)
-  await page.click('[data-house-more=place] > summary');
+  await openSection(page, 'plot-ground');                 // in House settings (#868)
 
   // an unreadable value shows beside the field and changes nothing
   const before = await yaml();
@@ -44,6 +43,7 @@ try {
   await grade.fill('');
   assert.equal(await grade.getAttribute('aria-invalid'), null);
   // a value out of range shows its reason the same way (a map position ends at 85°, #406)
+  await openSection(page, 'place-on-map');
   const lat = page.locator('#hs-site-latitude');
   await lat.fill('120');
   await lat.blur();
@@ -51,7 +51,8 @@ try {
   assert.match((await page.locator(`#${await lat.getAttribute('aria-describedby')}`).textContent())!, /At most 85°/);
   assert.equal(await yaml(), before);
 
-  // Tab commits, the panel rebuilds, and the focus is on the next field
+  // Tab commits, the page is drawn again, and the focus is on the next field
+  await openSection(page, 'plot-ground');
   await grade.fill('-80 cm');
   await page.keyboard.press('Tab');
   await ready();
@@ -59,13 +60,16 @@ try {
   await page.waitForFunction(() => document.activeElement?.id === 'hs-site-plot-x0');
   assert.match(await yaml(), /# keep me/, 'comments stay');
   // a re-render from elsewhere keeps the focus too
+  await openSection(page, 'place-on-map');
   await page.locator('#hs-site-longitude').focus();
   await page.evaluate(() => (window as any).studio.ed.undo());
   await ready();
   assert.equal(await focused(), 'hs-site-longitude');
   assert.equal((await raw()).site.grade, undefined);
+  await closeSettings(page);
 
   // the material menu: type to filter, arrows, Enter, Escape
+  await thisFloor(page);
   await page.click('[data-add-layer]');
   await ready();
   const mat = page.locator('#bu-0-material');

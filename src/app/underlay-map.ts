@@ -7,8 +7,9 @@
 //   house under references/. Esri's terms allow no saved copy of its imagery, so an Esri underlay is never stored:
 //   its image is the address map:esri/<z>/<x0>/<y0>/<x1>/<y1>, fetched again when the house is shown.
 // - The service's credit is kept with the underlay (`credit`) and drawn in the picture's corner.
-// - Without site.geo it says to set the place first and goes to House ▸ Place on map. While a building design is
+// - Without site.geo it says to set the place first and goes to House settings ▸ Place on map. While a building design is
 //   shown it is refused like any other change outside the design, before anything is fetched.
+import { openHouseSettings } from './house-settings-ways.ts';
 import { tileUrl, type SiteGeo } from '../core/geo.ts';
 import type { Rect, Underlay } from '../core/spec.ts';
 import { NO_CROP, isMapImage } from '../core/underlay.ts';
@@ -32,17 +33,6 @@ export const SAVED: Record<MapService, boolean> = { osm: true, esri: false, lm: 
 export function offersMap(floors: readonly FloorRef[], index: number, grade = 0): boolean {
   const f = floors[index];
   return !!f && groundFloor(floors, f.building ?? null, grade) === index;
-}
-
-/** Go to House ▸ Place on map, as Render's Surroundings does. */
-function goToPlace(ed: Editor): void {
-  ed.select(null);
-  if (ed.vp.site) document.querySelector<HTMLButtonElement>('#floors button:not([data-site])')?.click();
-  document.querySelector<HTMLButtonElement>('#panel-tabs [data-tab=house]')?.click();
-  const group = document.querySelector('[data-place-map]'), fold = group?.closest('details');
-  if (fold && !fold.open) fold.querySelector('summary')!.click();
-  group?.scrollIntoView({ block: 'start' });
-  group?.querySelector('input')?.focus({ preventScroll: true });
 }
 
 /** Tiles that did not come; `missing`: only because the map has none at that zoom there. */
@@ -119,7 +109,7 @@ export async function underlayFromMap(ed: Editor, floor: string, done: () => voi
   if (!doc || !source) return;
   const site = doc.house({ dir: '.' }).site, geo: SiteGeo | undefined = site.geo;
   if (!geo) {
-    if (await askConfirm(t('Where is the house?'), t('A map underlay is placed by where the house is on the earth. Set that first in House ▸ Place on map.'), t('Place on map'))) goToPlace(ed);
+    if (await askConfirm(t('Where is the house?'), t('A map underlay is placed by where the house is on the earth. Set that first in House settings ▸ Place on map.'), t('Place on map'))) openHouseSettings('place-on-map');
     return;
   }
   const plot = site.plot as Rect, cut = mapCut(geo, plot), mpp = cutMetresPerPixel(geo, cut);

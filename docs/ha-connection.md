@@ -527,7 +527,7 @@ house.yaml` lists what would be made.
   and matching (Walk round and link, Place devices, `commission`, completeness, drift). One is known by its registry
   entry (platform `home_studio`, `unique_id` starting with `home_studio:`), also after a rename; without the registry,
   by its provenance attributes (`src/core/own-entities.ts`). A house that already links to one keeps the link: "Links to
-  Home Assistant" on the House tab and `home-studio health --snapshot` say so.
+  Home Assistant" in House settings and `home-studio health --snapshot` say so.
 - **Sloping ceilings.** A room under a sloping ceiling gets the volume under the slope; its `ceiling_height` is the
   floor's height, with `mean_ceiling_height` and `min_ceiling_height` as attributes.
 - **Which exist.** The integration's bridge (`home_studio/bridge/derived_entities`, ha-home-studio's docs/bridge.md)
@@ -565,7 +565,7 @@ MCP: the `place_guide` tool. Ids are HA device ids, or `entity:<entity_id>` for 
 
 ## Walking round to link devices
 
-**Walk round and link…** (House tab ▸ This house, and under "Not linked to Home Assistant") goes through the lamps, doors,
+**Walk round and link…** (House tab ▸ Work with the house, and under "Not linked" in House settings ▸ Home Assistant) goes through the lamps, doors,
 windows, sensors and devices that are linked to nothing, room by room (#323). It is made for a phone: open Home Studio in
 Home Assistant's sidebar, or use the editor on a computer near by.
 
@@ -585,7 +585,7 @@ Home Assistant's sidebar, or use the editor on a computer near by.
 
 ## Links that no longer match
 
-The House tab lists the house's links that Home Assistant no longer matches (#289), under "Links to Home Assistant":
+House settings ▸ Home Assistant lists the house's links that Home Assistant no longer matches (#289), under "Links to Home Assistant", and the House tab has one line that leads there when there are any:
 an entity that was renamed, removed, switched off, or unavailable for more than a day. A row says how that is known,
 goes to the thing, and repairs the link in the house file in one undo step: link to the new name, choose another, or
 unlink. A link to one of Home Studio's own sensors (see Model-derived sensors) is listed too, with choose another or

@@ -35,6 +35,12 @@ test('the sections of the House tab have names to search by', () => {
   expect(new Set(SECTIONS.map((s) => s.id)).size).toBe(SECTIONS.length);
 });
 
+test('what moved out of the House tab says where it is now (#868)', () => {
+  for (const id of ['collections', 'circuits', 'inventory', 'ground-points']) expect([id, at(id, 'House').home]).toEqual([id, 'Contents']);
+  for (const id of ['check-house', 'menu-quantities', 'menu-renovation', 'shopping-list']) expect([id, at(id, 'House').home]).toEqual([id, 'Studies']);
+  expect(at('design-rules', 'House').home).toBe('House settings ▸ Rules and limits');
+});
+
 test('what is missing on screen for a command', () => {
   const plan = { site: false, roof: false, mode: 'plan', drawing: true }, site3d = { site: true, roof: false, mode: 'floor', drawing: true };
   expect(missingFor(plan, { level: 'floor', view: 'plan', drawn: true })).toEqual({});

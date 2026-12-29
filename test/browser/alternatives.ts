@@ -103,10 +103,10 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
 const ready = (page: Page) => page.waitForFunction(() => (window as any).studio?.ed.ready && !(window as any).studio.ed.error);
 const text = (page: Page) => page.evaluate(() => (window as any).studio.ed.doc.toString() as string);
 const menu = async (page: Page, item: string) => { await page.click('#file-button'); await page.click(item); };
-/** House tab ▸ This house ▸ Alternatives and designs (#757), opened when it is folded. */
+/** House tab ▸ Alternatives and designs (#757), opened when it is folded. */
 const section = async (page: Page) => {
   await page.click('#panel-tabs [data-tab=house]');
-  if (!await page.locator('#properties .this-house .alts[open]').count()) await page.click('#alts-heading');
+  if (!await page.locator('#properties .alts[open]').count()) await page.click('#alts-heading');
 };
 const open = async (page: Page) => { await section(page); await page.waitForSelector('#properties .alt-list'); };
 /** A button of an alternative; the ones under More after opening it. */

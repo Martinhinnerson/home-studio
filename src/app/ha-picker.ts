@@ -144,6 +144,8 @@ export function mountEntityPicker(input: HTMLInputElement, o: PickerOptions): Pi
 
   function update(): void {
     if (!snap) { close(); return; }
+    const top = input.closest('dialog') ?? document.body;      // a modal window is above the page
+    if (box.parentElement !== top) top.append(box);
     rows = pickerRows(snap, typed ? input.value : '', o, raw());
     active = rows.length ? 0 : -1;
     if (!typed) { const cur = rows.findIndex((r) => r.id === input.value.trim()); if (cur >= 0) active = cur; }

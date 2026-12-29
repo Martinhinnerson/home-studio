@@ -7,6 +7,7 @@ import { chromium, serveEditor } from './guard.ts';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
+import { closeSettings, openSection } from './sections.ts';
 
 const shots = process.env.TERRAIN_TOOLS_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -127,11 +128,17 @@ try {
     await ready();
     await shot('inspector');
 
-    // the slope helper in the House tab: falls 3 m towards the south, level at the house
+    // the slope helper in House settings: falls 3 m towards the south, level at the house
     await p.keyboard.press('Escape');                  // deselect
     await p.click('#tools [data-tool=select]');
-    await p.click('#panel-tabs [data-tab=house]');
-    const ground = p.locator('#properties section[aria-label=Ground]');
+    await openSection(p, 'plot:ground');
+    const ground = p.locator('#house-settings [data-settings="plot:ground"]');
+    // each corner's name keeps clear of its field (#868)
+    const gaps = await ground.locator('label.corner').evaluateAll((ls) => ls.map((l) => {
+      const words = document.createRange(); words.selectNodeContents(l.querySelector('span')!);
+      return l.querySelector('input')!.parentElement!.getBoundingClientRect().left - words.getBoundingClientRect().right;
+    }));
+    assert.ok(gaps.length === 4 && gaps.every((g) => g >= 5), `gaps ${gaps}`);
     await ground.waitFor();
     const groundBefore = await groundRange();
     await p.fill('#terrain-fall', '3');
@@ -155,8 +162,25 @@ try {
     const groundAfter = await groundRange();
     assert.ok(Math.abs((groundAfter.hi - groundAfter.lo) - (groundBefore.hi - groundBefore.lo)) > 0.3, `ground ${JSON.stringify(groundBefore)} -> ${JSON.stringify(groundAfter)}`);
 
-    // delete the spot height: select it from the Ground list, then Delete
-    await ground.locator(`[data-terrain-src="site.terrain.points[${before}]"]`).click();
+    // delete the spot height: select it in Contents, where the plot's line leads (#868), then Delete
+    assert.equal(await ground.locator('[data-terrain-src]').count(), 0, 'listed in one place');
+    await closeSettings(p);
+    await p.locator('#panel-tabs [data-tab=house]').click();
+    if (await p.locator('[data-act=garden-contents]').count()) await p.locator('[data-act=garden-contents]').click();
+    else await p.locator('#panel-tabs [data-tab=tree]').click();
+    const group = p.locator('.nav-row[data-id="ground:site"]');
+    if (!await group.count()) await p.locator('.nav-row[data-id="level:site"]').click();
+    if (await group.getAttribute('aria-expanded') !== 'true') await group.click();
+    const spot = p.locator(`.nav-row[data-id="site.terrain.points[${before}]"]`);
+    assert.match(await spot.locator('.nav-detail').innerText(), /^Spot height · [+-]?\d/);
+    assert.equal(await spot.locator('[data-act=lock]').count(), 0);
+    await shot('contents-ground');
+    // and Search finds it
+    await p.keyboard.press('Control+k');
+    await p.locator('#find-input').fill('spot height');
+    await p.locator('#find-out', { hasText: /Point|spot/i }).waitFor();
+    await p.keyboard.press('Escape');
+    await spot.locator('.nav-name').click();
     await p.waitForFunction((n) => (window as any).studio.ed.selection?.path.join('.') === `site.terrain.points.${n}`, before);
     await p.locator('#viewport').hover();
     await p.keyboard.press('Delete');

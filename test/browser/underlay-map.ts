@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { chromium, serveEditor, type Page } from './guard.ts';
 import { cutPlacement, cutTiles, mapCut } from '../../src/app/underlay-map-logic.ts';
+import { closeSettings } from './sections.ts';
 
 /** A 256 × 256 PNG tile of one colour. */
 function tilePng(r: number, g: number, b: number): Buffer {
@@ -92,7 +93,8 @@ try {
   await page.waitForSelector('dialog[data-ask-dialog]');
   assert.match(await page.locator('dialog[data-ask-dialog]').innerText(), /Place on map/);
   await page.click('dialog[data-ask-dialog] [data-ask=ok]');
-  await page.locator('[data-place-map]').waitFor({ state: 'visible' });
+  await page.locator('#house-settings [data-place-map]').waitFor({ state: 'visible' });
+  await closeSettings(page);
   assert.equal(await underlay(page), null);
   assert.equal(away.length, 0, 'nothing asked without a place');
 

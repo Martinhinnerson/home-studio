@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { chromium, serveEditor, track } from './guard.ts';
 import { toggleLayers } from './show-open.ts';
 import { FAKE_TOKEN, startFakeHa } from '../ha-fake.ts';
+import { openSection } from './sections.ts';
 
 const dir = await mkdtemp(join(tmpdir(), 'related-'));
 track(() => rm(dir, { recursive: true, force: true }));
@@ -165,10 +166,9 @@ try {
 
   // --- what is missing from the twin, without Home Assistant -----------------------------------------------------------
   await press('Escape');
-  await page.locator('#panel-tabs [data-tab=house]').click();
-  const missing = page.locator('details.missing');
-  assert.match(await missing.locator('summary').innerText(), /Not linked to Home Assistant · 8/);
-  await missing.locator('summary').click();
+  await openSection(page, 'missing');
+  const missing = page.locator('.missing');
+  assert.equal(await missing.getAttribute('data-missing'), '8');
   const cat = (c: string) => page.locator(`.missing-cat[data-category=${c}]`);
   assert.match(await cat('lamps').innerText(), /Lamps\s+1 of 3 linked[\s\S]*Hall lamp\s+Hall · Ground floor[\s\S]*Not instrumented/);
   assert.match(await cat('motion').innerText(), /Motion sensor/);
@@ -180,7 +180,7 @@ try {
   assert.match(await text(), /ha: none[\s\S]*/);
   assert.match(await text(), /# not bound yet/);
   assert.match(await text(), /# keep me/);
-  assert.match(await missing.locator('summary').innerText(), /· 7/);
+  await page.waitForFunction(() => document.querySelector<HTMLElement>('.missing')?.dataset.missing === '7');
   assert.match(await cat('motion').innerText(), /Marked not instrumented[\s\S]*Count again/);
   await press('Control+z');
   assert.equal(await text(), before, 'one undo step');
@@ -190,6 +190,7 @@ try {
   assert.doesNotMatch(await text(), /ha: none/);
   await cat('lamps').locator('.missing-row[data-id=bed_lamp] .rel-row').click();
   await ready();
+  assert.equal(await page.locator('#house-settings').count(), 0, 'it is shown in the drawing');
   assert.equal(await floor(), 'upper');
   assert.deepEqual(await selected(), ['bed_lamp']);
 
@@ -245,11 +246,10 @@ try {
   process.env.HA_URL = fake.url;
   process.env.HA_TOKEN = FAKE_TOKEN;
   const linked = await open({ width: 1280, height: 860 });
-  await linked.locator('#panel-tabs [data-tab=house]').click();
-  await linked.locator('details.missing summary').click();
-  await linked.locator('details.missing', { hasText: 'Compared with Home Assistant' }).waitFor();
+  await openSection(linked, 'missing');
+  await linked.locator('.missing', { hasText: 'Compared with Home Assistant' }).waitFor();
   assert.match(await linked.locator('.missing-cat[data-category=lamps]').innerText(), /Sink lamp[\s\S]*its entity is not in Home Assistant[\s\S]*In Home Assistant, not in the house/);
-  await linked.locator('details.missing').scrollIntoViewIfNeeded();
+  await linked.locator('.missing').scrollIntoViewIfNeeded();
   await linked.screenshot({ path: join(shots, 'desktop-missing-ha.png') });
   delete process.env.HA_URL;
   delete process.env.HA_TOKEN;
@@ -266,8 +266,7 @@ try {
   await phone.locator('#look-back').tap();
   await phone.waitForFunction(() => (window as any).studio.ed.selection?.uid === 'hall_lamp');
   await phone.evaluate(() => (window as any).studio.ed.select(null));
-  await phone.locator('#panel-tabs [data-tab=house]').tap();
-  await phone.locator('details.missing summary').tap();
+  await openSection(phone, 'missing');
   await phone.locator('.missing-cat[data-category=lamps]').scrollIntoViewIfNeeded();
   await phone.screenshot({ path: join(shots, 'phone-missing-sv.png') });
   const wide = await phone.evaluate(() => document.documentElement.scrollWidth);

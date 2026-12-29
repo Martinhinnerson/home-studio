@@ -121,9 +121,10 @@ try {
   assert.equal((await records())['ground:fridge:fridge'].maker, 'Cliwrote');
   await page.keyboard.press('Escape');
 
-  // --- the House list ----------------------------------------------------------------------------------------------------
+  // --- the list in Contents ----------------------------------------------------------------------------------------------------
   await page.evaluate(() => (window as any).studio.ed.select(null));
-  const list = page.locator('[data-history=inventory-list]');
+  await page.locator('#panel-tabs [data-tab=tree]').click();
+  const list = page.locator('.nav-lists [data-history=inventory-list]');
   assert.match(await list.locator('summary').innerText(), /1 due/);
   await list.locator('summary').click();
   assert.match(await list.innerText(), /Stove[\s\S]*days late[\s\S]*Big fridge[\s\S]*Oldco Gone 1/);

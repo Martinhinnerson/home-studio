@@ -8,6 +8,7 @@
 // Leaving disposes the viewer and the worker; the editor (selection, floor, camera, dirty state,
 // undo history) was never touched, and Render writes nothing to the house file, history or autosave.
 
+import { openHouseSettings } from './house-settings-ways.ts';
 import { floorGroups } from './building-floors.ts';
 import { buildingName } from './building-view.ts';
 import type { Editor } from './editor.ts';
@@ -422,19 +423,12 @@ export class RenderMode {
     if (credit) this.stage.append(credit);
   }
 
-  /** Leave Render for House ▸ Place on map. */
+  /** Leave Render for House settings ▸ Place on map. */
   private place(): void {
     const { ed } = this.host;
     this.leave();
     ed.leaveAlternative();                               // the house is placed, not an alternative of it
-    ed.select(null);
-    if (ed.vp.site) document.querySelector<HTMLButtonElement>('#floors button:not([data-site])')?.click();
-    document.querySelector<HTMLButtonElement>('#panel-tabs [data-tab=house]')?.click();
-    const group = document.querySelector('[data-place-map]');
-    const fold = group?.closest('details');
-    if (fold && !fold.open) fold.querySelector('summary')!.click();
-    group?.scrollIntoView({ block: 'start' });
-    group?.querySelector('input')?.focus({ preventScroll: true });
+    openHouseSettings('place-on-map');
   }
 
   // twin layers (#242): one toggle each; the viewer's setLayers() does the rest

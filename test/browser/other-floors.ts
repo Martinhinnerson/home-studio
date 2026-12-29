@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { chromium, serveEditor, type Page } from './guard.ts';
 import { closeShow, openShow } from './show-open.ts';
 import { lHouse } from '../fixtures/floor-align-l.ts';
+import { thisFloor } from './sections.ts';
 
 const outer = '{from: [0, 0], to: [8, 0], thickness: 0.2}, {from: [8, 0], to: [8, 6], thickness: 0.2}, {from: [8, 6], to: [0, 6], thickness: 0.2}, {from: [0, 6], to: [0, 0], thickness: 0.2}';
 const HOUSE = `# a comment that must survive
@@ -186,7 +187,7 @@ try {
 
   // the whole floor: two ticked, the far one left out, one step
   await lined.evaluate(() => (window as any).studio.ed.select(null));
-  await lined.click('#panel-tabs [data-tab=house]');
+  await thisFloor(lined);
   const section = lined.locator('[data-floor-align=above]');
   await section.scrollIntoViewIfNeeded();
   assert.match((await section.textContent())!, /2 outer walls are off Main floor’s/);
@@ -218,7 +219,7 @@ try {
   await marked.waitForSelector('#properties [data-act=align-above]:disabled');
   assert.match((await marked.textContent('#properties [data-floor-align=above]'))!, /The east wall[^.]* is confirmed\. Unlock its measurement/);
   await marked.evaluate(() => (window as any).studio.ed.select(null));
-  await marked.click('#panel-tabs [data-tab=house]');
+  await thisFloor(marked);
   await marked.click('[data-act=align-floor-above]');
   await marked.waitForSelector('dialog[data-ask-dialog] [data-ask-tick]:disabled');
   await marked.screenshot({ path: join(shots, '1440-confirmed.png') });
@@ -230,7 +231,7 @@ try {
   await ell.locator('#floor-ghosts [data-ghost=above]').click();
   await ell.screenshot({ path: join(shots, '1440-casing.png') });
   const ellText = await text(ell);
-  await ell.click('#panel-tabs [data-tab=house]');
+  await thisFloor(ell);
   await ell.click('[data-act=align-floor-above]');
   const boxes = ell.locator('dialog[data-ask-dialog] [data-ask-tick]'), ticked = () => boxes.evaluateAll((all) => all.filter((b) => (b as HTMLInputElement).checked).length);
   await boxes.first().waitFor();
@@ -267,6 +268,7 @@ try {
   await ellPhone.screenshot({ path: join(shots, '390-casing.png') });
   await ellPhone.evaluate(() => document.querySelector<HTMLButtonElement>('#panel-tabs [data-tab=house]')!.click());
   await ellPhone.locator('#sheet-handle').tap();
+  await thisFloor(ellPhone);
   await ellPhone.locator('[data-act=align-floor-above]').scrollIntoViewIfNeeded();
   await ellPhone.locator('[data-act=align-floor-above]').tap();
   await ellPhone.waitForSelector('dialog[data-ask-dialog] [data-ask-tick]');
@@ -296,6 +298,7 @@ try {
   await small.evaluate(() => (window as any).studio.ed.select(null));
   await tap.waitFor();
   await small.evaluate(() => document.querySelector<HTMLButtonElement>('#panel-tabs [data-tab=house]')!.click());
+  await thisFloor(small);
   await small.locator('[data-act=align-floor-above]').scrollIntoViewIfNeeded();
   await small.locator('[data-act=align-floor-above]').tap();
   await small.waitForSelector('dialog[data-ask-dialog] [data-ask-tick]');

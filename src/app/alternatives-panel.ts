@@ -95,18 +95,22 @@ const whyNot = (s: State): string | null => (s.list?.write ? null : s.list?.why 
 
 // ---- the section ---------------------------------------------------------------------------------------------
 
-/** The House tab's fold; `whole`: all the panel shows, while an alternative is on screen. */
-export function alternativesSection(ed: Editor, whole = false): HTMLElement {
+/** The House tab's fold; `whole`: all the panel shows, while an alternative is on screen. `designs`: the buildings' own, last in the fold,
+ *  which is open from the start while one of them is shown. */
+export function alternativesSection(ed: Editor, whole = false, designs: HTMLElement | null = null): HTMLElement {
   const s = stateOf(ed);
   if (whole) {
     if (!s.list && !s.reading) void read(ed);
     return h('section', { class: 'alts', 'data-alternatives': 'shown' }, h('h3', { id: 'alts-heading', tabindex: '-1' }, t('Alternatives')), ...body(ed, s));
   }
-  const fold = collapsible(h('details', { class: 'house-more alts', 'data-house-more': 'alternatives' }) as HTMLDetailsElement, 'house:alternatives');
+  const fold = collapsible(h('details', { class: 'house-more alts', 'data-house-more': 'alternatives' }) as HTMLDetailsElement, 'house:alternatives', !!designs?.querySelector('details[open]'));
   fold.append(h('summary', { id: 'alts-heading' }, t('Alternatives and designs')));      // the id keeps the focus over a redraw
+  if (designs) fold.append(designs);
+  let filled = false;
   const fill = () => {
-    if (fold.childElementCount > 1) return;
-    fold.append(...body(ed, stateOf(ed)));
+    if (filled) return;
+    filled = true;
+    fold.firstElementChild!.after(...body(ed, stateOf(ed)));
     if (!stateOf(ed).list && !stateOf(ed).reading) void read(ed);
   };
   if (fold.open) fill();
@@ -118,8 +122,6 @@ export function alternativesSection(ed: Editor, whole = false): HTMLElement {
 export function openAlternatives(ed: Editor): void {
   if (!ed.alternative) host?.house();
   const section = document.querySelector<HTMLElement>('#properties .alts');
-  const group = section?.closest<HTMLDetailsElement>('.this-house:not([open])');
-  if (group) group.open = true;
   const summary = section?.querySelector<HTMLElement>(':scope > summary');
   if (summary && !(section as HTMLDetailsElement).open) summary.click();
   void read(ed);

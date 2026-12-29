@@ -1,5 +1,5 @@
 // #757: one History button (this session, since saving, earlier versions), File with files only, and the House tab's
-// group This house and Settings with what was under File ▸ Project: from their places, from Search, by keyboard and on
+// House tab's work buttons and Settings with what was under File ▸ Project: from their places, from Search, by keyboard and on
 // a phone, in English and Swedish. The steps themselves: undo-list.ts; the dialogs: changes.ts, versions.ts.
 // bun test/browser/history.ts   Screenshots: SHOTS.
 import { strict as assert } from 'node:assert';
@@ -7,6 +7,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, track, type Page } from './guard.ts';
+import { closeSettings, openSection } from './sections.ts';
+import { pressStudy } from './studies-open.ts';
 
 deadline(240000);
 const dir = await mkdtemp(join(tmpdir(), 'history-'));
@@ -170,62 +172,69 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForSelector('.versions-dialog', { state: 'detached' });
 
-  // --- This house: the same group on a floor, at the site and at the roof, each thing once ------------------------------------
-  const rows = () => page.locator('.this-house > :is(details, button):visible').evaluateAll((l) => l.map((e) => (e.querySelector(':scope > summary') ?? e).textContent!.trim()));
+  // --- the end of the House tab: the same on a floor, at the site and at the roof, each thing once ------------------------------------
+  const rows = () => page.locator('#properties > .alts > summary, .house-work button:visible').evaluateAll((l) => l.map((e) => e.textContent!.trim()));
   await level(page, 'floor');
-  const all = ['Alternatives and designs', 'Areas', 'Measurements and measuring session', 'Place on map', 'Plot and ground', 'Usual sizes', 'Language', 'Renovation and timeline…', 'Quantities…', 'Wishes…', 'Files the house uses…'];
+  const all = ['Alternatives and designs', 'Measuring session…', 'Wishes…'];
   await page.waitForSelector('#menu-wishes:not([hidden])');
   assert.deepEqual(await rows(), all);
-  for (const id of ['alternatives', 'place', 'defaults', 'site', 'language']) assert.equal(await page.locator(`#properties [data-house-more=${id}]`).count(), 1, id);
-  await page.locator('.this-house').scrollIntoViewIfNeeded();
+  for (const id of ['place', 'defaults', 'site', 'language', 'areas']) assert.equal(await page.locator(`#properties [data-house-more=${id}]`).count(), 0, `${id} is in House settings or Studies (#868)`);
+  await page.locator('.house-work').scrollIntoViewIfNeeded();
   await shot(page, 'house-1280-en');
   await level(page, 'site');
   assert.deepEqual(await rows(), all, 'at the site');
-  await page.click('.this-house > details:first-of-type > summary');
+  await page.click('#properties .alts > summary');
   await page.waitForSelector('#properties .alts .alt-why, #properties .alts [data-act=create]');
   assert.equal(await page.evaluate(() => (window as any).studio.vp.site), true, 'and it stays at the site');
+  await page.click('#properties .alts > summary');
 
   await level(page, 'roof');
   assert.deepEqual([await page.evaluate(() => (window as any).studio.vp.roof), await rows()], [true, all], 'at the roof');
   await level(page, 'site');
 
   // --- each opens from there ------------------------------------------------------------------------------------------------------
-  await page.click('.this-house [data-history=house-sources] > summary');
   await page.click('#menu-measure');
   await page.waitForSelector('#measure-panel');
   await page.locator('#measure-panel .measure-close').click();
   assert.equal(await focused(page), 'tab house', 'it has selected what is to be measured: back to the tab it came from');
-  await page.click('#panel-tabs [data-tab=house]');
+  await openSection(page, 'files');
   await page.click('#menu-assets');
   await page.waitForSelector('dialog.assets');
   assert.match(await page.locator('dialog.assets header').innerText(), /Files the house uses/);
   await page.keyboard.press('Escape');
   await page.waitForSelector('dialog.assets', { state: 'detached' });
   assert.equal(await focused(page), 'menu-assets');
+  await closeSettings(page);
+  await page.click('#panel-tabs [data-tab=house]');
   await page.click('#menu-wishes');
   await page.waitForSelector('#wishes-drawer:not(.hidden)');
   await page.keyboard.press('Escape');
   assert.deepEqual([await seen(page, '#wishes-drawer'), await focused(page)], [false, 'menu-wishes']);
-  await page.click('#menu-renovation');
+  assert.equal(await page.locator('.house-work :is(#menu-renovation, #menu-quantities)').count(), 0, 'in Studies (#868)');
+  await pressStudy(page, 'renovation');
   await page.waitForSelector('#menu-renovation-why:not([hidden])');
   assert.match(await page.locator('#menu-renovation-why').innerText(), /no design alternative or dates yet/);
+  assert.equal(await seen(page, '#studies-list'), true, 'the list stays, with why under the row');
+  await page.keyboard.press('Escape');
 
-  // --- the group folded, another tab on top: Search opens every one, and says where it lives ----------------------------------------
-  await page.click('.this-house > summary');
-  assert.equal(await seen(page, '#menu-assets'), false);
+  // --- another tab on top: Search opens every one, and says where it lives ----------------------------------------
   const from = async (id: string) => { await page.click('#panel-tabs [data-tab=furniture]'); return search(page, id); };
-  assert.equal(await from('menu-assets'), 'House tab ▸ This house');
+  assert.equal(await from('menu-assets'), 'House settings ▸ General');
   await page.waitForSelector('dialog.assets');
   await page.keyboard.press('Escape');
-  assert.equal(await from('menu-measure'), 'House tab ▸ This house');
+  assert.equal(await from('menu-measure'), 'House tab');
   await page.locator('#measure-panel .measure-close').click();
-  assert.equal(await from('menu-wishes'), 'House tab ▸ This house');
+  assert.equal(await from('menu-wishes'), 'House tab');
   await page.waitForSelector('#wishes-drawer:not(.hidden)');
   await page.keyboard.press('Escape');
-  for (const [id, sel] of [['menu-alternatives', '.alts > summary'], ['place-on-map', '#hs-site-latitude'], ['usual-sizes', '#hs-default-wall'], ['measured', '#menu-measure']] as const) {
-    if (await seen(page, '.this-house[open] > summary')) await page.click('.this-house > summary');      // folded again
-    assert.equal(await from(id), 'House tab ▸ This house', id);
-    assert.equal(await page.locator(`#properties .this-house ${sel}`).isVisible(), true, id);
+  for (const [id, sel] of [['menu-alternatives', '.alts > summary']] as const) {
+    assert.equal(await from(id), 'House tab', id);
+    assert.equal(await page.locator(`#properties ${sel}`).isVisible(), true, id);
+  }
+  for (const [id, sel, at] of [['place-on-map', '#hs-site-latitude', 'Place on map'], ['usual-sizes', '#hs-default-wall', 'Usual sizes'], ['measured', '[data-settings=measured]', 'General']] as const) {
+    assert.equal(await from(id), `House settings ▸ ${at}`, id);
+    assert.equal(await page.locator(`#house-settings ${sel}`).isVisible(), true, id);
+    await closeSettings(page);
   }
   assert.equal(await from('changes'), 'History');
   await page.waitForSelector('dialog.changes');
@@ -295,7 +304,7 @@ try {
   await shot(sv, 'history-1280-sv');
   await sv.keyboard.press('Escape');
   await level(sv, 'floor');
-  await sv.locator('.this-house').scrollIntoViewIfNeeded();
+  await sv.locator('.house-work').scrollIntoViewIfNeeded();
   await shot(sv, 'house-1280-sv');
   await widths(sv, 'sv', 'Historik');
   await sv.context().close();
@@ -328,7 +337,7 @@ try {
   assert.match(await online.locator('.versions-dialog .ver-why').innerText(), /online demo cannot keep versions/);
   await online.context().close();
 
-  // --- a phone, by touch: History under File, This house in the sheet -------------------------------------------------------------------------
+  // --- a phone, by touch: History under File, the House tab in the sheet -------------------------------------------------------------------------
   for (const language of ['en', 'sv']) {
     const phone = await open(390, 780, { language, touch: true, dark: language === 'sv' });
     for (let i = 0; i < 6; i++) await edit(phone, `d.set(['floors', 0, 'furniture', 0, 'at'], [${2 + (i + 1) * 0.1}, 2])`);
@@ -345,8 +354,8 @@ try {
     await phone.waitForSelector('dialog.changes');
     await phone.locator('dialog.changes header button').tap();
     await phone.tap('#panel-tabs [data-tab=house]');
-    await phone.locator('#menu-assets').scrollIntoViewIfNeeded();
     await shot(phone, `house-390-${language}`);
+    await openSection(phone, 'files');
     await phone.tap('#menu-assets');
     await phone.waitForSelector('dialog.assets');
     await phone.context().close();

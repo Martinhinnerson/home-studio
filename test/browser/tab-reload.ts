@@ -211,7 +211,7 @@ try {
     await page.goto(`${server.url}?example=cabin`);
     await ready(page);
     await page.click('#panel-tabs [data-tab=house]');
-    if (!await page.locator('#properties .this-house .alts[open]').count()) await page.click('#alts-heading');
+    if (!await page.locator('#properties .alts[open]').count()) await page.click('#alts-heading');
     await page.click('#properties .alts [data-act=show]');
     await page.locator('#alternative-shown').waitFor();
     await reload(page);

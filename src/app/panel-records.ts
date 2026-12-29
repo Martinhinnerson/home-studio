@@ -1,4 +1,4 @@
-// The inspector's "Inventory" and the House tab's list of what is noted and what is due (#461, on core/records.ts #391).
+// The inspector's "Inventory" and the list in Contents of what is noted and what is due (#461, on core/records.ts #391).
 // Everything here is read from and written to the private file beside the house, never the house file: it is not part of
 // undo, drafts, exports or the chat. The one edit to the house gives a thing without an `id:` the one it already has,
 // so its notes follow it when it is renamed.
@@ -204,7 +204,7 @@ function serviceForm(f: Form, redraw: () => void, put: Put): HTMLElement {
   return box;
 }
 
-/** House: what is due within 90 days, everything noted, and notes whose thing is gone. */
+/** Contents: what is due within 90 days, everything noted, and notes whose thing is gone. */
 export function inventoryOverview(ed: Editor, redraw: () => void): HTMLElement | null {
   const st = stateOf(ed, redraw);
   if (st.status === 'none' || st.status === 'loading') return null;

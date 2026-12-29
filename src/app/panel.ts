@@ -5,7 +5,7 @@ import { roofsByBuilding } from './building-view.ts';
 import { inherited, objectClass, summarize, type Fallback } from '../core/inherit.ts';
 import { mark, materialName, shownValue } from './inherited-field.ts';
 import { openRepeat, repeatable } from './tool-repeat.ts';
-import { componentSection, definitionsSection, openingStyleRow } from './panel-components.ts';
+import { componentSection, openingStyleRow } from './panel-components.ts';
 import { doorFormNotes, doorOpensRow } from './door-opens.ts';   // #778
 import { openingShapeRow } from './opening-looks.ts';   // #883, #884
 import { openingFormOf } from './opening-style-picker.ts';   // #547
@@ -17,8 +17,7 @@ import { blockSections } from './panel-block.ts';
 import { chimneySections } from './panel-chimney.ts';
 import { relatedSection } from './related-panel.ts';
 import { mountFieldCopy } from './field-copy.ts';
-import { inventoryOverview, inventorySection } from './panel-records.ts';
-import { missingSection } from './missing-panel.ts';
+import { inventorySection } from './panel-records.ts';
 import { openIsland, openWiden } from './fits.ts';
 import { openLayouts } from './fits-layouts.ts';
 import { DEVICE_KINDS, DEVICE_TYPE, FACING_LAMPS, LAMP_KINDS, POWER_KINDS, arcOfWall } from '../core/edit-ops.ts';
@@ -54,21 +53,18 @@ import { materialsLibrary, materialField } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
 import { countsAsSelect } from './panel-areas.ts';   // #882
 import { floorAboveSection } from './panel-floor-above.ts';
-import { editCeilings, levelNote } from './ceiling-follow.ts';
+import { editCeilings } from './ceiling-follow.ts';
 import { floorButtons } from './panel-floor-settings.ts';
 import { floorAlignSection, wallFloorRows } from './floor-align-ui.ts';
-import { settleSection } from './panel-settle.ts';
-import { houseCheckSection } from './house-check.ts';
 import { endReplace, replaceable, replaceBanner, replaceEscape, replaceWith, startReplace } from './replace-item.ts';
 import { pieceButton, piecesOf } from './piece-open.ts';   // #856
-import { linksSection } from './panel-ha-links.ts';
 import { buildupSection } from './panel-buildup.ts';
-import { houseSection, SIZE_LABELS } from './panel-house.ts';
+import { attention, houseHead, SIZE_LABELS } from './panel-house.ts';
+import { openHouseSettings } from './house-settings-ways.ts';
 import { houseProblem } from './file-problem.ts';
 import { alternativesSection } from './alternatives-panel.ts';
-import { thisHouse } from './panel-this-house.ts';
-import { historyOwns, installSection, provenanceSection } from './panel-history.ts';
-import { collectionsSection } from './collection-list.ts';
+import { houseWork } from './house-work.ts';
+import { floorSources, historyOwns, installSection, provenanceSection } from './panel-history.ts';
 import { infoSection, modelSize } from './element-info.ts';
 import { TYPE_OPTIONS } from './catalogue.ts';
 import YAML from 'yaml';
@@ -173,7 +169,7 @@ export class Panel {
   // while the keyboard gesture can still open the browser's file picker.
   commitPending(): boolean {
     const field = document.activeElement;
-    if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || !this.el.contains(field)) return true;
+    if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || !(this.el.contains(field) || field.closest('#house-settings'))) return true;
     this.rejected = false;
     const typed = field.value;
     field.blur();
@@ -196,20 +192,7 @@ export class Panel {
     watchFocus(el);
     mountFieldCopy(ed);                   // copy a field's value and paste it in another (#335)
     // Let autocomplete consume keys first. Notes keep their native multiline behaviour.
-    let before = '';
-    this.el.addEventListener('focusin', e => {
-      if (e.target instanceof HTMLInputElement) before = e.target.value;
-    });
-    this.el.addEventListener('keydown', e => {
-      const input = e.target;
-      if (e.defaultPrevented || e.isComposing || !(input instanceof HTMLInputElement) ||
-          !['text', 'number'].includes(input.type) || !input.onchange) return;
-      if (e.key !== 'Escape' && e.key !== 'Enter') return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.key === 'Escape') input.value = before;
-      input.blur();
-    });
+    fieldKeys(this.el);
     // a change that also moves the selection tells of both, the selection first: drawn once, for the change (#776)
     // and several changes made in one go (Delete, #786) are drawn once, when all are made
     const draw = () => this.render();
@@ -230,15 +213,6 @@ export class Panel {
     this.tab = tab;
     this.render();
     document.getElementById('panel-body')?.scrollTo({ top: 0 });
-  }
-
-  /** The House tab with a thing selected: a list there is gone through one by one (#827). */
-  stayOnHouse(): void {
-    const body = document.getElementById('panel-body'), at = body?.scrollTop ?? 0;
-    this.tab = 'house';
-    this.shown = this.ed.selection;
-    this.render();
-    body?.scrollTo({ top: at });
   }
 
   private readonly drawLate = () => this.render();
@@ -766,14 +740,15 @@ export class Panel {
     return row;
   }
 
-  /** To where an inherited value is set: the floor's sizes, or the house's usual ones, in the House tab. */
+  /** To where an inherited value is set: the floor's sizes, in the House tab, or the house's usual ones, in House settings. */
   private reveal(to: Fallback): void {
-    if (to.from === 'floor') this.actions.floor?.(to.floor!);
-    this.ed.select(null);
-    this.setTab('house');
-    const fold = this.el.querySelector<HTMLDetailsElement>(`[data-house-more="${to.from === 'floor' ? 'floor-sizes' : 'defaults'}"]`);
-    for (const d of [fold?.closest<HTMLDetailsElement>('.this-house'), fold]) if (d) d.open = true;
+    if (to.from === 'floor') {
+      this.actions.floor?.(to.floor!);
+      this.ed.select(null);
+      this.setTab('house');
+    } else openHouseSettings('usual-sizes');
     const field = document.getElementById(to.from === 'floor' ? fieldIdOf(['floors', to.floor!, to.key!]) : `hs-default-${to.key}`);
+    for (let d = field?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
     field?.focus({ preventScroll: true });
     field?.scrollIntoView({ block: 'center' });
   }
@@ -1142,7 +1117,7 @@ export class Panel {
   /** The roof level with nothing selected: its roofs. */
   private renderRoofLevel(): void {
     const ed = this.ed, house = docHouse(ed);
-    this.el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))));
+    this.el.append(houseHead(ed));
     if (ed.error) this.el.append(buildError(ed));
     this.el.append(h('div', { class: 'sub' }, t('Roof')));
     if (!house) return;
@@ -1159,28 +1134,22 @@ export class Panel {
         list.append(b);
       }
     }
-    this.el.append(list, houseCheckSection(ed));
-    // a house opens at this level (#744): the houses on the plot are listed here too (#746, #748)
+    this.el.append(list);
+    // a house opens at this level (#744), so the houses on the plot are here as on the whole plot, and not on a floor (#746, #748, #868)
     if (this.tab === 'house') this.el.append(housesSection(ed) ?? '', tryoutSection(ed) ?? '');
   }
 
   private renderHouse(): void {
     const ed = this.ed;
-    if (ed.vp.site) { siteOverview(this.el, ed); return void this.el.append(thisHouse(ed, this.el), collectionsSection(ed)); }
-    if (ed.vp.roof) { this.renderRoofLevel(); return void this.el.append(thisHouse(ed, this.el)); }
+    if (ed.vp.site) { siteOverview(this.el, ed); return void this.el.append(...houseWork(ed, this.el)); }
+    if (ed.vp.roof) { this.renderRoofLevel(); return void this.el.append(...houseWork(ed, this.el, ed.vp.roofBuilding ?? null)); }
     const fi = ed.floorIndex;
     const f = ed.raw?.floors?.[fi];
-    this.el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))));
+    this.el.append(houseHead(ed));                       // its name, and House settings… (#868)
     if (ed.error) this.el.append(buildError(ed));
-    if (ed.raw) this.el.append(houseSection(ed));        // house name, language, defaults, site scalars (#129)
-    this.el.append(housesSection(ed) ?? '');             // the houses on the plot (#746)
-    this.el.append(tryoutSection(ed) ?? '');              // and those being tried there (#748)
-    this.el.append(houseCheckSection(ed));                // the design rules, checked when asked (#827)
-    this.el.append(linksSection(ed));                     // links Home Assistant no longer matches (#289)
-    const wholeHouse = thisHouse(ed, this.el, fi);             // alternatives, measurements, place, wishes … (#757)
-    if (!f) return void this.el.append(wholeHouse);
-    this.el.append(h('div', { class: 'sub' }, String(f.name ?? f.id)));
-    if (typeof f.building === 'string') this.el.append(designsSection(ed, f.building) ?? '');   // #688
+    const work = houseWork(ed, this.el, typeof f?.building === 'string' ? f.building : null);      // alternatives, measuring session, wishes … (#757, #688)
+    if (!f) return void this.el.append(attention(ed, null), ...work);
+    this.el.append(h('div', { class: 'sub' }, String(f.name ?? f.id)), attention(ed, String(f.id)));
     const rooms = Array.isArray(f.rooms) ? f.rooms : [];
     const list = h('section', { class: 'room-list', 'aria-label': t('Rooms') });
     list.append(h('h4', {}, t('Rooms · ') + rooms.length));
@@ -1194,45 +1163,43 @@ export class Panel {
       b.append(h('span', {}, room.name), h('span', { class: room.error ? 'err' : '' }, room.measured));
       list.append(b);
     }
-    this.el.append(list, wholeHouse, collectionsSection(ed), definitionsSection(ed));   // components and styles (#547)
-    this.el.append(missingSection(ed, () => this.render()) ?? '');
-    this.el.append(inventoryOverview(ed, () => this.render()) ?? '');   // #461
-    const circuits = circuitsSection(ed);
-    if (circuits) this.el.append(circuits);
-    const settle = settleSection(ed, f);                  // sit on the ground, pad, soil warnings (#158)
-    if (settle) this.el.append(settle);
-    this.el.append(levelNote(ed, String(f.id)) ?? '');   // #775: the ceiling and the floor above
+    this.el.append(list, this.thisFloor(fi, f), ...work);
+  }
+
+  /** One fold for what is set for the floor on show (#868): its ceiling and level first. */
+  private thisFloor(fi: number, f: any): HTMLElement {
+    const { ed } = this, level = t('Level|floor'), at = ['floors', fi, 'z'];
+    const box = collapsible(h('details', { class: 'house-more this-floor', 'data-house-more': 'this-floor' }) as HTMLDetailsElement, 'house:this-floor');
+    const size = (k: string) => { const to = this.target(['floors', fi], k); return to ? this.inheritNum(SIZE_LABELS[k] ?? k, k, [to])! : ''; };
+    box.append(h('summary', {}, t('This floor')), size('height'),
+      this.row(level, ...(typeof f.z === 'number' ? this.fileNumber(at, level, f.z, (x) => this.set(at, x), false) : [this.num(at, f.z, 'm')])));
+    const others = FLOOR_SIZES.filter((k) => k !== 'height');
     const sizes = collapsible(h('details', { class: 'house-more', 'data-house-more': 'floor-sizes' }) as HTMLDetailsElement, 'house:floor-sizes',
-      FLOOR_SIZES.some((k) => f[k] !== undefined));                 // open when the floor writes one
-    sizes.append(h('summary', {}, t('Sizes on this floor')));
-    for (const k of FLOOR_SIZES) {
-      const to = this.target(['floors', fi], k);
-      if (to) sizes.append(this.inheritNum(SIZE_LABELS[k] ?? k, k, [to])!);
-    }
-    this.el.append(sizes);
-    this.el.append(cornerBlock(this.pieceUi(() => {}), fi) ?? '');   // #885
+      others.some((k) => f[k] !== undefined));                 // open when the floor writes one
+    sizes.append(h('summary', {}, t('Sizes on this floor')), ...others.map(size));
     const own = collapsible(h('details', { class: 'house-more', 'data-house-more': 'floor' }) as HTMLDetailsElement, 'house:floor');
     own.append(h('summary', {}, t('Settings for this floor')));
     const fs = h('fieldset');
     fs.append(h('legend', {}, t('floor')));
     for (const [k, v] of Object.entries(f)) {
-      if ((FLOOR_SIZES as readonly string[]).includes(k) || k === 'corner_boards') continue;
+      if ((FLOOR_SIZES as readonly string[]).includes(k) || k === 'corner_boards' || k === 'z') continue;
       if (v === null || typeof v !== 'object') this.field(fs, ['floors', fi, k], k, v);
       else if (k === 'ceiling' && !Array.isArray(v)) this.field(fs, ['floors', fi, k, 'knee'], 'ceiling knee', (v as any).knee);
     }
     this.addSetting(fs, fi);
     own.append(fs);
-    // move and delete (#754), worked out only while the section is open: they try the command on a copy
+    // move and delete (#754), worked out only while they are seen: they try the command on a copy
     let buttons = false;
-    const showButtons = () => { if (own.open && !buttons) { buttons = true; own.append(floorButtons(ed, () => this.render())); } };
-    own.addEventListener('toggle', showButtons);
+    const showButtons = () => { if (box.open && own.open && !buttons) { buttons = true; own.append(floorButtons(ed, () => this.render())); } };
+    for (const d of [box, own]) d.addEventListener('toggle', showButtons);
     showButtons();
-    this.el.append(own, infoSection(ed,['floors',fi],f,null));
-    const bu = buildupSection(ed, fi);                   // the floor's build-up layers (#37)
-    if (bu) this.el.append(bu);
-    this.el.append(floorAlignSection(ed) ?? '');        // the outer walls against the floor above and below (#774)
-    const above = floorAboveSection(ed, f);              // empty, the same outer walls, a copy (#630)
-    if (above) this.el.append(above);
+    box.append(sizes, cornerBlock(this.pieceUi(() => {}), fi) ?? '',      // #885
+      own, infoSection(ed, ['floors', fi], f, null),
+      buildupSection(ed, fi) ?? '',                        // the floor's build-up layers (#37)
+      floorAlignSection(ed) ?? '',                         // the outer walls against the floor above and below (#774)
+      floorAboveSection(ed, f) ?? '',                      // empty, the same outer walls, a copy (#630)
+      floorSources(ed, fi) ?? '');
+    return box;
   }
 
   /** "Replace with…" (#724): replace-item.ts. */
@@ -1279,6 +1246,26 @@ function inheritedCopy(input: HTMLInputElement, picker: HTMLInputElement, value:
 
 /** A Properties field's id: the same after a re-render, so it keeps the focus (#207). */
 const fieldIdOf = (path: Path): string => `prop-${path.join('-')}`;
+
+/** Enter in a field takes what is typed, Escape puts back what was there. `through`: an Escape with nothing to put back is
+ *  left to what is round the field (a window closes). */
+export function fieldKeys(root: HTMLElement, through = false): void {
+  let before = '';
+  root.addEventListener('focusin', e => {
+    if (e.target instanceof HTMLInputElement) before = e.target.value;
+  });
+  root.addEventListener('keydown', e => {
+    const input = e.target;
+    if (e.defaultPrevented || e.isComposing || !(input instanceof HTMLInputElement) ||
+        !['text', 'number'].includes(input.type) || !input.onchange) return;
+    if (e.key !== 'Escape' && e.key !== 'Enter') return;
+    if (through && e.key === 'Escape' && input.value === before) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') input.value = before;
+    input.blur();
+  });
+}
 
 export function h(tag: string, attrs: Record<string, string> = {}, ...kids: (string | Node)[]): HTMLElement {
   const e = document.createElement(tag);

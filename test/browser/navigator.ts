@@ -449,6 +449,37 @@ try {
   await big.evaluate(() => (window as any).studio.ed.live(null));
   assert.ok(await big.evaluate(() => (window as any).kept === document.querySelector('.nav-row[data-id=c0_1]')));
 
+  // --- the lists under the tree (#868): folds, remembered, by keyboard, from any level, reached from Search --------------
+  const lists = await open(1280, 860);
+  await lists.evaluate(() => (window as any).studio.setSite());
+  await lists.locator('#panel-tabs [data-tab=tree]').click();
+  const fold = lists.locator('[data-nav-list=collections]');
+  assert.equal(await fold.evaluate((e) => (e as HTMLDetailsElement).open), true);
+  assert.match(await fold.locator('summary').innerText(), /^Collections · \d+$/);
+  await fold.locator('summary').focus();
+  await lists.keyboard.press('Enter');
+  assert.equal(await fold.evaluate((e) => (e as HTMLDetailsElement).open), false);
+  await lists.reload();
+  await ready(lists);
+  await lists.locator('#panel-tabs [data-tab=tree]').click();
+  assert.equal(await fold.evaluate((e) => (e as HTMLDetailsElement).open), false, 'as it was left');
+  assert.equal(await fold.evaluate((e) => e.childElementCount), 1, 'nothing is worked out while it is closed');
+  await lists.locator('#panel-tabs [data-tab=house]').click();
+  assert.equal(await lists.locator('#properties .collections').count(), 0, 'in one place');
+  await lists.keyboard.press('Control+k');
+  await lists.locator('#find-input').fill('collections');
+  assert.match(await lists.locator('#find .cmd-row[data-command=collections]').innerText(), /Contents/);
+  await lists.locator('#find .cmd-row[data-command=collections]').click();
+  await lists.waitForFunction(() => document.activeElement?.parentElement?.matches('[data-nav-list=collections][open]'));
+  // the name being typed for a collection stays while more is selected
+  await lists.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'sofa' })); });
+  await lists.locator('#collection-name').fill('Seats');
+  await lists.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'sofa' }), [ed.selectionFrom({ uid: 'lamp_a' })]); });
+  assert.equal(await lists.locator('#collection-name').inputValue(), 'Seats');
+  await lists.locator('.collection-new button').click();
+  await lists.waitForFunction(() => (window as any).studio.ed.raw.collections?.[0]?.members.length === 2);
+  assert.match(await fold.locator('summary').innerText(), /· 1$/);
+
   // --- a phone, in Swedish -----------------------------------------------------------------------------------------------------------------------
   const phone = await open(390, 780, 'contents', 'sv', true);
   await phone.locator('#panel-tabs [data-tab=tree]').tap();

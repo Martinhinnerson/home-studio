@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { chromium, serveEditor } from './guard.ts';
 import { stageCommands } from '../../src/app/commands.ts';
+import { closeSettings, openSection } from './sections.ts';
 
 const shots = process.env.SETTLE_SHOTS ?? join(import.meta.dir, '../../out/settle-shots');
 mkdirSync(shots, { recursive: true });
@@ -45,7 +46,7 @@ try {
   const z = () => page.evaluate(() => (window as any).studio.ed.raw.floors.find((f: any) => f.id === 'garage').z);
   await page.locator('#floors button', { hasText: 'Garage' }).click();
   await page.waitForFunction(() => (window as any).studio.vp.floors[(window as any).studio.vp.floor]?.id === 'garage');
-  await page.click('#panel-tabs [data-tab=house]');
+  await openSection(page, 'sit-on-ground');
   const sit = page.locator('[data-settle]');
   await sit.waitFor({ timeout: 5000 });
   assert.equal(await z(), 0);
@@ -75,8 +76,9 @@ try {
     ed.load(text, { ...ed.source, readFile: async (p: string) => { if (p !== 'parts/shed.yaml') throw new Error('no ' + p); return new TextEncoder().encode(edited); } });
   }, [placed, edited]);
   await ready();
+  await closeSettings(page);
   await page.locator('#floors button', { hasText: 'Shed' }).click();
-  await page.click('#panel-tabs [data-tab=house]');
+  await openSection(page, 'sit-on-ground');
   const from = page.locator('[data-building-source="Shed"]');
   await from.waitFor({ timeout: 5000 });
   assert.match(await from.innerText(), /From parts\/shed\.yaml/);
@@ -95,7 +97,7 @@ try {
     [{ op: 'opening.add', wall: 'ground.walls[0]', kind: 'window', width: 1, centre: 3 }] as any).document.toString();
   await page.evaluate((text) => { const { ed } = (window as any).studio; ed.load(text, ed.source); }, high);
   await ready();
-  await page.click('#panel-tabs [data-tab=house]');
+  await openSection(page, 'sit-on-ground');
   const soil = page.locator('[data-soil].elec-warn');
   await soil.waitFor({ timeout: 5000 });
   assert.match(await soil.innerText(), /^Ground, south wall: the ground outside is [\d.]+ m above the sill of a window\.$/);

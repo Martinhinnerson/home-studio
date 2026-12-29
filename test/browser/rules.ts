@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAlt } from '../../src/cli/alt.ts';
 import { chromium, serveEditor } from './guard.ts';
+import { closeSettings, openSection } from './sections.ts';
 
 const shots = process.env.SHOT_DIR;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -88,7 +89,7 @@ try {
   assert.equal((await state()).offset, 2.5);
   // sliding the window itself is refused, in words that say what to do
   assert.equal(await edit(['floors', 0, 'walls', 0, 'openings', 0, 'offset'], 0.5), false);
-  assert.match(await page.evaluate(() => (window as any).studio.ed.refusal), /remove the rule under House/);
+  assert.match(await page.evaluate(() => (window as any).studio.ed.refusal), /remove the rule in House settings/);
   assert.equal((await state()).offset, 2.5);
 
   // two pieces: one moves, the other keeps its distance
@@ -103,15 +104,16 @@ try {
   await undo();
   assert.deepEqual((await state()).rules, ['gap', 'centre']);
 
-  // the list under House, and removing one there
+  // the list in House settings, and removing one there
   await page.evaluate(() => (window as any).studio.ed.select(null));
-  await page.click('#panel-tabs [data-tab=house]');
+  await openSection(page, 'kept-rules');
   const list = page.locator('[data-rules]');
   assert.match(await list.innerText(), /Desk and Shelf stay 50 cm apart/);
   await list.scrollIntoViewIfNeeded();
   if (shots) await page.screenshot({ path: join(shots, '2-house.png') });
   await list.locator('button').first().click();
   assert.deepEqual((await state()).rules, ['centre']);
+  await closeSettings(page);
   await pick();
   await page.uncheck('[name=keep-centred]');
   assert.deepEqual((await state()).rules, []);
@@ -134,7 +136,7 @@ try {
   if (shots) await page.screenshot({ path: join(shots, '3-arrange.png') });
   await page.click('[data-arrange=keep-distance]');
   assert.deepEqual((await state()).rules, ['gap']);
-  assert.match(await page.locator('#toast').innerText(), /Desk and Shelf stay 50 cm apart\. Listed under House, Rules\./);
+  assert.match(await page.locator('#toast').innerText(), /Desk and Shelf stay 50 cm apart\. Listed in House settings ▸ Rules and limits\./);
   await undo();
   assert.deepEqual((await state()).rules, []);
   await keep();
@@ -318,16 +320,16 @@ try {
     await undo();
     assert.equal((await now()).high, 3.3, 'one step');
 
-    // the rules are listed under House, where they are removed
+    // the rules are listed in House settings, where they are removed
     await p.evaluate(() => (window as any).studio.ed.select(null));
-    await panel();
-    await p.click('#panel-tabs [data-tab=house]');
+    await openSection(p, 'kept-rules');
     const list = p.locator('[data-rules]');
     await list.scrollIntoViewIfNeeded();
     assert.match(await list.innerText(), /Bedroom should be 24\.0 m²/);
     await shot('15-house-rules');
     await press('[data-rules] button');
     assert.deepEqual((await now()).rules, []);
+    await closeSettings(p);
     await context.close();
   }
 

@@ -2,15 +2,18 @@
 // first time it is opened; rows exist only for open branches, and a selection or a hidden thing only repaints them.
 // Nothing here edits the house: hiding and locking are ObjectStates, as on the canvas. Level, group, room and part rows
 // hide what is under them (#843); parts of the house are listed on top, and only their own menu edits the file.
+// Under the tree: collections, circuits and the inventory (#868, contents-lists.ts).
 import type { Editor, Selection } from './editor.ts';
 import { elements, hiddenRef, hooks, showEntry, showRef } from './find-select.ts';
 import { haveSwedish, swedishComing } from './lang/pack.ts';
 import { buildIndex, type Index } from './house-search.ts';
 import { fold } from './command-search.ts';
-import { buildTree, filterTree, refsUnder, type Node, type Tree } from './navigator-tree.ts';
+import { buildTree, filterTree, ofGround, refsUnder, type Node, type Tree } from './navigator-tree.ts';
 import { MemberIndex, memberPaths, PART_LISTS, plannedRefs, srcOfPath } from '../core/house-parts.ts';
 import type { Path } from '../core/document.ts';
 import { anythingHidden, partMenu, partNamed, selectPart, showEverything } from './house-parts-ui.ts';
+import { ContentsLists } from './contents-lists.ts';
+import { siteDetails } from './contents-detail.ts';
 import { exitRoom } from './room-view.ts';
 import { byRef, toggle } from './selection-actions.ts';
 import { refOf } from './selection-set.ts';
@@ -27,7 +30,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, attrs: R
   return e;
 };
 
-interface Row { el: HTMLElement; node: Node; name: string; twist: HTMLElement; note: HTMLElement; acts: HTMLElement; eye?: HTMLButtonElement; lock?: HTMLButtonElement }
+interface Row { el: HTMLElement; node: Node; name: string; /** its size, kind or height (things on the plot) */ detail: string; twist: HTMLElement; note: HTMLElement; acts: HTMLElement; eye?: HTMLButtonElement; lock?: HTMLButtonElement }
 
 class Navigator {
   readonly el = el('div', 'nav');
@@ -39,6 +42,8 @@ class Navigator {
   private note = el('p', 'nav-note', { role: 'status' });
   private index: Index | null = null;
   private tree: Tree | null = null;
+  private details: ReturnType<typeof siteDetails> | null = null;
+  private lists: ContentsLists;
   private rows = new Map<Node, Row>();
   private visible: Node[] = [];
   private open = new Set<string>();
@@ -64,7 +69,8 @@ class Navigator {
     this.everything.textContent = t('Show everything');
     this.everything.title = t('Show everything that is hidden in the view, and forget what this browser keeps hidden for the house');
     this.everything.onclick = () => { showEverything(this.ed); this.states(); };
-    this.el.append(this.input, this.everything, this.list, this.note);
+    this.lists = new ContentsLists(ed);
+    this.el.append(this.input, this.everything, this.list, this.note, this.lists.el);
     ed.on((what) => {
       if (what === 'status') return;
       if (what === 'doc') {
@@ -118,6 +124,7 @@ class Navigator {
 
   /** The tab has just been put in the panel. */
   show(): void {
+    this.lists.update();
     if (this.stale) return this.build();
     this.painted = '';                        // anything may have happened meanwhile
     this.states();
@@ -141,6 +148,7 @@ class Navigator {
     this.index = buildIndex(found.house, this.ed.raw, found.els);
     this.tree = buildTree(found.house, this.index);
     this.planned = plannedRefs(found.house);
+    this.details = siteDetails(found.house);
     this.index_ = null;
     if (this.session !== this.ed.session) {       // another house: from the start, open at the shown floor
       this.session = this.ed.session;
@@ -226,13 +234,15 @@ class Navigator {
       const ha = el('span', 'nav-ha', { title: n.entities.join(', '), 'aria-hidden': 'true' });
       a.append(ha);
     }
+    const detail = n.entry ? this.details?.(n.entry) : '';
+    if (detail) { const d = el('span', 'nav-detail'); d.textContent = detail; a.append(d); }
     a.append(note);
     if (n.children.length || n.part) {
       const count = el('span', 'nav-count', { title: tn(n.count, '{n} thing', '{n} things') });
       count.textContent = String(n.count);
       a.append(count);
     }
-    row = { el: a, node: n, name: n.title, twist, note, acts };
+    row = { el: a, node: n, name: n.title, detail: detail ?? '', twist, note, acts };
     const button = (act: string, pic: string, label: string) => {
       const b = el('button', 'icon-btn nav-act', { type: 'button', tabindex: '-1', 'data-act': act, title: label, 'aria-label': label });
       b.append(icon(pic));
@@ -251,7 +261,7 @@ class Navigator {
     if (n.entry) {
       button('go', 'fit', t('Go to {name}', { name: n.title }));
       row.eye = button('eye', 'eye', t('Hide {name}', { name: n.title }));
-      row.lock = button('lock', 'unlock', t('Lock {name}', { name: n.title }));
+      if (!ofGround(n.entry)) row.lock = button('lock', 'unlock', t('Lock {name}', { name: n.title }));
       a.append(acts);
     }
     a.setAttribute('aria-selected', String(this.marked.has(n)));
@@ -322,7 +332,7 @@ class Navigator {
     row.el.classList.toggle('nav-hidden', hidden || off);
     row.el.classList.toggle('nav-locked', locked);
     row.note.textContent = within ? t('Hidden: {n}', { n: within }) : n.part?.built === false ? t('Planned|part') : '';
-    row.el.setAttribute('aria-label', [row.name, ...(n.children.length ? [tn(n.count, '{n} thing', '{n} things')] : []), ...(n.entities.length ? [t('linked to Home Assistant')] : []), ...states].join(', '));
+    row.el.setAttribute('aria-label', [row.name, ...(row.detail ? [row.detail] : []), ...(n.children.length ? [tn(n.count, '{n} thing', '{n} things')] : []), ...(n.entities.length ? [t('linked to Home Assistant')] : []), ...states].join(', '));
     const group = !n.entry || n.entry.group === 'rooms';
     if (row.eye && group) {
       // a level, group, part or room: everything under it; some hidden is "mixed", and a click shows all
@@ -566,6 +576,18 @@ class Navigator {
     }
   }
 
+  /** A row by its id, with the branches above it and its own open; null when the house has none. */
+  bring(id: string): HTMLElement | null {
+    this.fresh();
+    const n = this.tree?.byId.get(id);
+    if (!n) return null;
+    if (this.filtered && !this.filtered.keep.has(n)) { this.input.value = ''; this.filter(); }
+    for (let at: Node | undefined = n; at; at = at.parent) if (at.children.length) { this.open.add(at.id); this.shut.delete(at.id); }
+    this.render();
+    this.rove(n);
+    return this.rows.get(n)?.el ?? null;
+  }
+
   private filter(): void {
     if (!this.tree || !this.index) return;
     this.filtered = filterTree(this.tree, this.index, this.input.value);
@@ -575,10 +597,14 @@ class Navigator {
 }
 
 const made = new WeakMap<Editor, Navigator>();
+let last: Navigator | undefined;
+/** A row of the tree on screen, its branch opened: 'level:site', 'ground:site' (#868). */
+export const contentsRow = (id: string): HTMLElement | null => (last?.el.isConnected ? last.bring(id) : null);
 /** Put the tree in the panel's body; a tree already there is left alone, with its focus and scroll. */
 export function showNavigator(ed: Editor, into: HTMLElement): void {
   let nav = made.get(ed);
   if (!nav) made.set(ed, nav = new Navigator(ed));
+  last = nav;
   if (nav.el.parentElement === into) return;
   into.replaceChildren(nav.el);
   nav.show();

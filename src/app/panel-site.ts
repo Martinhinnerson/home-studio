@@ -10,18 +10,16 @@ import type { Path } from './document.ts';
 import type { Editor, Selection } from './editor.ts';
 import { fmt } from './inspector.ts';
 import { h } from './panel.ts';
-import { houseCheckSection } from './house-check.ts';
-import { terrainOverview } from './panel-terrain.ts';
-import { plantingList } from './panel-planting.ts';
-import { parcelSection } from './panel-parcel.ts';
+import { houseHead } from './panel-house.ts';
+import { reveal } from './command-panels.ts';
+import { contentsRow } from './navigator.ts';
 import { laysPattern } from './plan-site.ts';
 import { housesSection } from './houses-panel.ts';
 import { tryoutSection } from './tryout-panel.ts';
 import { designsSection } from './designs-panel.ts';
-import { limitsSection } from './limits-panel.ts';
 import { hasShape, pathShape } from './panel-path-shape.ts';
 import { Materials } from '../geom/materials.ts';
-import { t } from './i18n.ts';
+import { t, tn } from './i18n.ts';
 import { pointRows } from './panel-points.ts';
 import { featureWord } from './words.ts';
 import { inBrackets } from './shortcuts.ts';
@@ -261,53 +259,28 @@ function railingSection(ui: SiteUi, p: Path, v: any, home: any, choose: (key: st
     !home?.stair && ui.row(t('Width of a new opening'), h('span', { class: 'unit' }, wide.input, h('i', {}, fieldUnit())), wide.nodes.at(-1)!));
 }
 
-/** The House tab at the Site level: the plot and its features and things. */
+/** The House tab at the Site level: the plot; its features and things are in Contents. */
 export function siteOverview(el: HTMLElement, ed: Editor): void {
   const site = ed.house?.site;
-  el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))), h('div', { class: 'sub' }, t('Whole plot')));
+  el.append(houseHead(ed), h('div', { class: 'sub' }, t('Whole plot')));
   if (!site) return;
   const [x0, y0, x1, y1] = site.plot;
   el.append(h('div', { class: 'sub' }, t('Plot {w} × {d} m. Draw with Paths & roads, Areas and Fences & hedges; Select{key} a feature to edit it.', { key: inBrackets('tool:select'), w: fmt(Math.round((x1 - x0) * 100) / 100), d: fmt(Math.round((y1 - y0) * 100) / 100) })));
   el.append(housesSection(ed) ?? '');   // every house on the plot (#746)
   el.append(tryoutSection(ed) ?? '');    // houses being tried there (#748)
-  el.append(houseCheckSection(ed));      // #827
-  const list = h('section', { class: 'room-list', 'aria-label': t('Garden features') });
-  const features = site.features ?? [];
-  list.append(h('h4', {}, t('Garden features · ') + features.length));
-  if (!features.length) list.append(h('div', { class: 'sub' }, t('None yet. Choose Paths & roads, Areas or Fences & hedges and click on the plan.')));
-  for (const f of features) {
-    const b = h('button', { 'data-feature': f.uid }) as HTMLButtonElement;
-    b.title = f.src;
-    b.onclick = () => ed.select(ed.selectionFrom({ uid: f.uid }));
-    b.append(h('span', {}, f.name), h('span', {}, f.shape === 'line' ? showLength(featureSize(f.points, false, f.closed), (m) => fmt(Math.round(m * 10) / 10) + ' m') : showArea(featureSize(f.points, true), (a) => fmt(Math.round(a * 10) / 10) + ' m²')));
-    list.append(b);
-  }
-  // #771: the ramps, to select one and edit it (its Properties, its points on the plan)
-  for (const r of site.ramps ?? []) {
-    const b = h('button', { 'data-ramp': r.uid }) as HTMLButtonElement;
-    b.title = r.src;
-    b.onclick = () => ed.select(ed.selectionFrom({ src: r.src }));
-    b.append(h('span', {}, r.name), h('span', {}, t('Ramp')));
-    list.append(b);
-  }
-  el.append(list);
-  el.append(parcelSection(ed));         // #384
-  el.append(limitsSection(ed) ?? '');   // what the owner may build (#687, #688)
-  el.append(designsSection(ed) ?? '');   // each building's designs (#688)
-  const planted = plantingList(ed);
-  if (planted) el.append(planted);
-  terrainOverview(el, ed);               // the ground's shape (#154)
-  if (site.outdoor.length) {
-    const things = h('section', { class: 'room-list', 'aria-label': t('Garden things') });
-    things.append(h('h4', {}, t('Things outdoors · ') + site.outdoor.length));
-    for (const it of site.outdoor) {
-      const b = h('button', {}) as HTMLButtonElement;
-      b.onclick = () => ed.select(ed.selectionFrom({ uid: it.uid }));
-      b.append(h('span', {}, String(it.name ?? it.type)), h('span', {}, String(it.type)));
-      things.append(b);
-    }
-    el.append(things);
-  }
+  el.append(gardenLine(ed));
+}
+
+/** What the garden has, in one line; the things themselves are listed in Contents (#868). */
+function gardenLine(ed: Editor): HTMLElement {
+  const site = ed.house!.site, sec = h('section', { class: 'garden-line', 'data-garden': '', 'aria-label': t('Garden') });
+  const areas = (site.features?.length ?? 0) + (site.ramps?.length ?? 0) + (site.plantings?.length ?? 0), things = site.outdoor.length;
+  if (!areas && !things) { sec.append(h('div', { class: 'sub' }, t('The garden is empty. Choose Paths & roads, Areas or Fences & hedges and click on the plan.'))); return sec; }
+  const b = h('button', { type: 'button', 'data-act': 'garden-contents' }, t('See them in Contents')) as HTMLButtonElement;
+  b.onclick = () => { document.querySelector<HTMLElement>('#panel-tabs [data-tab=tree]')!.click(); reveal(() => contentsRow('level:site')); };
+  const said = [areas ? tn(areas, '{n} area or line', '{n} areas and lines') : '', things ? tn(things, '{n} thing', '{n} things') : ''].filter(Boolean).join(', ');
+  sec.append(h('p', {}, t('Garden: {what}', { what: said })), b);
+  return sec;
 }
 
 /** #793: a deck's or terrace's steps as a stair of its own, to move, resize and give a railing like any stair. */

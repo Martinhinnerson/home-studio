@@ -1,10 +1,9 @@
-// The House tab's folded "Foundation" block (#379): how the house meets the ground. Every change is one
-// foundation.set command, so one undo step. The body, with the report, is built only while the block is open.
+// "Foundation" in House settings (#379, #868): how the house, or a detached building, meets the ground. Every change is
+// one foundation.set command, so one undo step. It is built, with its report, only while its page is on show.
 import { applyCommands, type EditCommand } from './commands.ts';
 import { editRefusal, inlineError, numberField, type Refusal } from './controls.ts';
 import type { Editor } from './editor.ts';
 import { h } from './panel.ts';
-import { collapsible } from './panel-layout.ts';
 import { docHouse } from './tool-roof.ts';
 import { t } from './i18n.ts';
 import { openingSrc } from '../core/ops/window-well.ts';
@@ -13,18 +12,8 @@ import type { Surface } from '../geom/cut-fill.ts';
 import { addStep, defaultOf, editStep, FIELD_NAMES, fieldsFor, removeStep, summaryOf, TYPE_LINES, TYPE_NAMES, type Step } from './foundation-logic.ts';
 
 /** `building`: a detached building's own foundation (#640), null the house's. */
-export function foundationBlock(ed: Editor, building: string | null = null): HTMLElement {
-  const el = collapsible(h('details', { class: 'house-more foundation', 'data-house-more': 'foundation', 'data-foundation-of': building ?? '' }) as HTMLDetailsElement, 'house:foundation');
-  const others = !!ed.house?.floors.some((x) => x.building);
-  el.append(h('summary', {}, building ? t('Foundation of {building}', { building }) : others ? t('Foundation of the house') : t('Foundation')));
-  const fill = () => { if (el.open && el.children.length === 1) el.append(body(ed, building)); };
-  el.addEventListener('toggle', fill);
-  fill();
-  return el;
-}
-
-function body(ed: Editor, building: string | null): HTMLElement {
-  const root = h('div', { class: 'foundation-body' });
+export function foundationSection(ed: Editor, building: string | null = null): HTMLElement {
+  const root = h('div', { class: 'foundation foundation-body', 'data-house-more': 'foundation', 'data-foundation-of': building ?? '' });
   const whole = docHouse(ed);                 // of the file as it is now: ed.house follows only when rebuilt
   // a detached building is looked at alone, straight in its own metres, over the ground as it sees it
   const alone = whole && building ? buildingAlone(whole, building) : null;
@@ -40,7 +29,7 @@ function body(ed: Editor, building: string | null): HTMLElement {
   const row = (label: string, id: string, ...nodes: Node[]) => h('div', { class: 'row' }, h('label', { for: id }, label), h('div', { class: 'vals' }, ...nodes));
 
   if (building) root.append(h('div', { class: 'sub', 'data-foundation-whose': '' }, t('For {building} only. The house and the other buildings are not changed.', { building })));
-  else if (house.floors.some((x) => x.building)) root.append(h('div', { class: 'sub', 'data-foundation-whose': '' }, t('For the house only. Each other building has its own: choose its floor.')));
+  else if (house.floors.some((x) => x.building)) root.append(h('div', { class: 'sub', 'data-foundation-whose': '' }, t('For the house only. Each other building has its own: choose it above.')));
 
   const select = h('select', { id: 'fnd-type', 'aria-label': t('Foundation type') }) as HTMLSelectElement;
   for (const k of FOUNDATION_TYPES) select.append(h('option', { value: k }, !f && k === 'slab' ? t('Slab (default)') : t(TYPE_NAMES[k])));

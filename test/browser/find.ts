@@ -140,7 +140,7 @@ try {
   assert.match(await text(), /# keep me/);
   await page.keyboard.press('Escape');
 
-  const house = async () => { await page.locator('#panel-tabs [data-tab=house]').click(); await settle(); };
+  const house = async () => { await page.locator('#panel-tabs [data-tab=tree]').click(); await settle(); };       // the lists are in Contents (#868)
   const row = (id: string) => page.locator(`.collection[data-collection="${id}"]`);
   await page.evaluate(() => (window as any).studio.ed.select(null));
   await house();
@@ -278,7 +278,7 @@ try {
   await phone.locator('#find-name').fill('Alla lampor');
   await phone.locator('.find-name button').tap();
   await phone.locator('#find-close').tap();
-  await phone.locator('#panel-tabs [data-tab=house]').tap();
+  await phone.locator('#panel-tabs [data-tab=tree]').tap();
   await phone.locator('.collections').scrollIntoViewIfNeeded();
   await phone.screenshot({ path: join(shots, 'phone-collections-sv.png') });
   const wide = await phone.evaluate(() => document.documentElement.scrollWidth);

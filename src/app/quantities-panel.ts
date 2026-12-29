@@ -1,4 +1,4 @@
-// Quantities (House tab ▸ This house, #795): areas and materials per room, and a shopping list. Beside the drawing and
+// Quantities (in Studies, #795): areas and materials per room, and a shopping list. Beside the drawing and
 // not in the way of it: a row selects what it counts, and the list follows the house. It is worked out only while
 // open, after a change has been drawn, so editing is not slowed. The model of the list: quantities-list.ts.
 import type { Editor } from './editor.ts';
@@ -34,7 +34,7 @@ export function openQuantities(ed: Editor, host: QuantitiesHost, part?: Part): v
     root.remove();
     open = null;
     ed.off(onEvent);
-    (opener?.getClientRects().length ? opener : document.querySelector<HTMLElement>('#panel-tabs [data-tab=house]'))?.focus();
+    (opener?.getClientRects().length ? opener : document.querySelector<HTMLElement>('#studies-button'))?.focus();
   };
   const parts = ([['rooms', t('By room')], ['shopping', t('Shopping list')]] as const).map(([id, label]) =>
     button(label, `part-${id}`, () => { current = id; render(); }, { 'aria-pressed': 'false' }));

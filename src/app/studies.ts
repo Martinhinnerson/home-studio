@@ -9,7 +9,8 @@ import { openSection } from './command-panels.ts';
 import { goAndRun, missingFor, type Going, type Needs } from './command-go.ts';
 import type { Editor } from './editor.ts';
 import { t, tn } from './i18n.ts';
-import { checkCount, checkHouse, checkStale } from './house-check.ts';
+import { AreasStudy } from './panel-areas.ts';
+import { checkCount, checkHouse, checkStale, CheckStudy } from './house-check.ts';
 import { lightingView } from './lighting-overlay.ts';
 import { runoffView } from './runoff-overlay.ts';
 import { located, SectionStudy, SoundStudy, SunStudy, type SunDate } from './study-cards.ts';
@@ -31,6 +32,8 @@ interface Study {
   name: string;
   needs: Needs;
   icon: string;
+  /** the row is this button of the page (#studies-actions), which opens something */
+  button?: string;
   /** none: the row only opens something */
   view?: { readonly on: boolean; readonly visible: boolean };
   set: (on: boolean) => void;
@@ -79,10 +82,17 @@ export class Studies {
     const sound = new SoundStudy(ed, { on: () => !!audioBox()?.checked, set: () => audioBox()?.click() });
     const heat = new HeatStudy(ed), radio = new RadioStudy(ed), earth = new EarthStudy(ed);
     const sections = new SectionStudy(ed, deps.setTool);
+    const check = new CheckStudy(ed), areas = new AreasStudy(ed), pages = (id: string) => () => document.getElementById(id)!.click();
     const plan = () => t('shown on the plan'), house = () => studied(ed), floor = () => house()?.floors[ed.vp.floor];
     const sensors = () => { const f = floor(); return f ? f.motion.length + f.devices.filter((d) => d.kind === 'camera').length : 0; };
     const design = () => (ed.alternative ? t('not for an alternative') : '');
+    const found = () => { const n = checkCount(ed); return n === null ? '' : checkStale(ed) ? t('changed since the last check') : n ? tn(n, '{n} to look at', '{n} to look at') : t('nothing found'); };
     this.list = [
+      // runs whenever it is asked for (#827); its results stay on the card until the next check
+      { id: 'checks', command: 'check-house', name: t('Check the house'), needs: {}, icon: 'check', view: check, set: (on) => { if (!on) check.set(false); else if (!ed.lookOnly()) { check.set(true); void checkHouse(ed); } }, where: () => found() || t('shown'), lacks: design, state: found },
+      { id: 'quantities', command: 'menu-quantities', button: 'menu-quantities', name: t('Quantities'), needs: {}, icon: 'list', set: pages('menu-quantities'), where: () => '' },
+      { id: 'areas', command: 'areas', name: t('Areas|house'), needs: {}, icon: 'rooms', view: areas, set: (on) => areas.set(on), where: () => t('shown'), lacks: () => (house()?.floors.some((f) => f.rooms.length) ? '' : t('no rooms yet')) },
+      { id: 'renovation', command: 'menu-renovation', button: 'menu-renovation', name: t('Renovation and timeline'), needs: {}, icon: 'plan', set: pages('menu-renovation'), where: () => '' },
       { id: 'sun', command: 'sun-hours', name: t('Sun hours by window'), needs: {}, icon: 'sun', view: sun, set: (on) => sun.set(on), where: () => t('shown'), lacks: () => (located(house()) ? '' : t('no place on the map')) },
       { id: 'light', command: 'light-levels', name: t('Light levels'), needs: PLAN, icon: 'devices', view: light, set: (on) => light.set(on), where: plan, lacks: () => (floor()?.lamps.length ? '' : t('no lamps here')) },
       { id: 'coverage', command: 'coverage', name: t('What sensors and cameras see'), needs: PLAN, icon: 'eye', view: coverage, set: (on) => coverage.set(on), where: plan, lacks: () => (sensors() ? '' : t('no sensors here')) },
@@ -91,8 +101,6 @@ export class Studies {
       { id: 'runoff', command: 'label:terrain-runoff', name: t('Rain runoff'), needs: { level: 'site', view: 'plan' }, icon: 'rain', view: runoff, set: (on) => (on ? runoff.ask() : runoff.set(false)), where: plan, lacks: () => (house()?.site.terrain ? '' : t('no heights on the plot')) },
       { id: 'sections', command: 'sections', name: t('Section and wall front views'), needs: { ...PLAN, drawn: true }, icon: 'section', view: sections, set: (on) => { if (!on || !ed.lookOnly()) sections.set(on); }, where: () => t('shown'), lacks: design,
         state: () => { const n = house()?.sections?.length ?? 0; return n ? tn(n, '{n} section line', '{n} section lines') : ''; } },
-      { id: 'checks', command: 'check-house', name: t('Check the house'), needs: {}, icon: 'check', set: () => { if (!ed.lookOnly()) { openSection(deps, 'check-house'); void checkHouse(ed); } }, where: () => '', lacks: design,
-        state: () => { const n = checkCount(ed); return n === null ? '' : checkStale(ed) ? t('changed since the last check') : n ? tn(n, '{n} to look at', '{n} to look at') : t('nothing found'); } },
       { id: 'heat', command: 'heat-loss', name: t('Heat loss per room'), needs: {}, icon: 'heat', view: heat, set: (on) => heat.set(on), where: () => t('shown'), lacks: () => (house()?.floors.some((f) => f.rooms.length) ? '' : t('no rooms yet')) },
       { id: 'radio', command: 'radio-reach', name: t('Wi-Fi, Zigbee and Thread reach'), needs: PLAN, icon: 'wifi', view: radio, set: (on) => radio.set(on), where: plan, lacks: () => (hasRadio(house()) ? '' : t('no radios placed')) },
       { id: 'earth', command: 'cut-fill', name: t('Cut and fill'), needs: { level: 'site', view: 'plan' }, icon: 'earth', view: earth, set: (on) => earth.set(on), where: plan, lacks: () => (house()?.site.terrain ? '' : t('no heights on the plot')) },
@@ -113,6 +121,14 @@ export class Studies {
     if (s.view?.on && here) { s.set(false); this.follow(); return; }
     if (this.deps.busy()) { ed.toast(t('Finish or cancel what you are drawing first')); return false; }
     return goAndRun(this.deps, s.needs, () => { s.set(true); this.follow(s.id); });
+  }
+
+  /** As press, but a study that is on is worked out once more instead of going off: what a command or a link does. */
+  start(id: string): unknown {
+    const s = this.list.find((x) => x.id === id || x.command === id);
+    const done = s?.view?.on ? (s.set(true), this.follow(s.id)) : this.press(id);
+    (s?.view as { byCommand?: () => void } | undefined)?.byCommand?.();
+    return done;
   }
 
   /** No room for the list beside what it shows. */
@@ -160,17 +176,23 @@ export class Studies {
     menu.setAttribute('aria-label', t('Studies'));
     menu.append(el('h5', t('Studies · nothing here changes the house')));
     for (const s of this.list) {
-      const r = el('button', '', 'row');
+      const own = s.button ? document.getElementById(s.button) as HTMLButtonElement : null, r = own ?? el('button');
       r.type = 'button';
+      r.classList.add('row');
       r.dataset.study = s.id;
       r.innerHTML = `<svg class="i" aria-hidden="true"><use href="#i-${s.icon}"/></svg>`;
-      r.append(el('span', s.name, 'name'), el('small', '', 'state'));
+      r.append(el('span', s.name, 'name txt'), el('small', '', 'state'));
+      menu.append(r);
+      if (own) {        // its own press, set in main.ts, opens it; why it cannot is said under it
+        const why = document.getElementById(`${s.button}-why`);
+        if (why) menu.append(why);
+        r.addEventListener('click', () => { if (!why) this.show(false); });
+        continue;
+      }
       r.onclick = () => {
         this.press(s.id);
-        // on a narrow view there is no room for the list beside what it shows; what opens the side panel leaves too
-        if (!s.view || this.narrow) this.show(false);
+        if (this.narrow) this.show(false);       // no room for the list beside what it shows
       };
-      menu.append(r);
     }
     menu.append(el('p', t('Each study shows its result and “What this assumes”. One is on at a time.'), 'muted'));
     ed.vp.el.append(menu);

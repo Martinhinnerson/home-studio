@@ -177,8 +177,13 @@ try {
   // the overview lists them, and 3D shows them
   await page.evaluate(() => (window as any).studio.ed.select(null));
   await page.locator('#panel-tabs [data-tab=house]').click();
-  assert.equal(await page.locator('[data-planting]').count(), 2);
-  await page.locator('[data-planting="planting-2"]').click();
+  assert.match(await page.locator('[data-garden]').innerText(), /^Garden: \d+ areas and lines/);
+  await page.locator('[data-act=garden-contents]').click();
+  const rows = page.locator('.nav-row[data-id^="site.plantings["]');
+  assert.equal(await rows.count(), 2);
+  assert.match(await rows.nth(1).locator('.nav-detail').innerText(), /^\d+ plants?$/);
+  await page.locator('.nav-row[data-id="site.plantings[1]"] .nav-name').click();
+  assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.selection?.path), ['site', 'plantings', 1]);
   const shown = await planted();
   await page.evaluate(() => (window as any).studio.setView('floor'));
   await ready();

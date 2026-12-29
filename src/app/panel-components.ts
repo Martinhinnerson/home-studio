@@ -11,7 +11,6 @@
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor, Selection } from './editor.ts';
 import { h } from './panel.ts';
-import { collapsible } from './panel-layout.ts';
 import { icon } from './icons.ts';
 import { t, tn } from './i18n.ts';
 import { itemWord } from './words.ts';
@@ -199,7 +198,7 @@ function holderBlock(ed: Editor, paths: Path[], railing: boolean): HTMLElement {
   };
   block.append(row(railing ? t('Railing') : t('Follows'), pick));
   if (!choices.length && !current) {
-    block.append(h('small', { class: 'sub' }, railing ? t('No railing component yet. Add one under House, Components & styles, with type railing.')
+    block.append(h('small', { class: 'sub' }, railing ? t('No railing component yet. Add one in House settings ▸ Components and styles, with type railing.')
       : t('No component fits the type {type} yet.', { type: kind === 'thing' ? itemWord(String(item?.type ?? 'box')) : kind === 'lamp' ? t('Lamp') : t('Stairs') })));
   }
   const same = !!current && paths.every((p) => get(raw, p)?.component === current);
@@ -305,18 +304,21 @@ export function openingStyleRow(ed: Editor, s: Selection, v: Obj): HTMLElement |
   return out;
 }
 
-/** The House tab's "Components & styles": every definition, its uses, its keys in typed controls, rename and delete. */
+/** Definitions just made or renamed: they stand open when the page is drawn. */
+const fresh = new Set<string>();
+
+/** "Components and styles" in House settings (#868): every definition folded, its uses, its keys in typed controls, rename and delete. */
 export function definitionsSection(ed: Editor): HTMLElement {
   const raw = ed.raw ?? {};
   const comps: Obj = isObj(raw.components) ? raw.components : {}, styles: Obj = isObj(raw.opening_styles) ? raw.opening_styles : {};
   const resolvedComps = resolveComponents(comps).defs, resolvedStyles = resolveStyles(styles).styles;
-  const root = collapsible(h('details', { class: 'house-more comp-defs', 'data-house-more': 'components' }) as HTMLDetailsElement, 'house:components');
-  root.append(h('summary', {}, t('Components & styles · {n}', { n: Object.keys(comps).length + Object.keys(styles).length })));
+  const root = h('div', { class: 'comp-defs', 'data-house-more': 'components' });
   const block = (lib: 'component' | 'opening_style', id: string, entry: Obj, count: { uses: number; likes: number }) => {
-    const el = h('div', { class: 'comp-def', [lib === 'component' ? 'data-component-def' : 'data-style-def']: id });
+    const el = h('details', { class: 'comp-def', [lib === 'component' ? 'data-component-def' : 'data-style-def']: id });
+    (el as HTMLDetailsElement).open = fresh.delete(`${lib}:${id}`);
     const uses = lib === 'component' ? tn(count.uses, '{n} thing uses it', '{n} things use it') : tn(count.uses, '{n} opening uses it', '{n} openings use it');
     const sub = [entry.type && t('for {type}', { type: entry.type }), entry.kind && String(entry.kind), entry.like && t('like {id}', { id: entry.like }), uses, count.likes && tn(count.likes, '{n} like it', '{n} like it')].filter(Boolean).join(' · ');
-    el.append(h('div', { class: 'comp-head' }, h('strong', {}, id), h('small', { class: 'sub', 'data-uses': String(count.uses) }, sub)));
+    el.append(h('summary', { class: 'comp-head' }, h('strong', {}, id), h('small', { class: 'sub', 'data-uses': String(count.uses) }, sub)));
     const set = (key: string, value: unknown): EditCommand => (lib === 'component' && key !== 'type' && key !== 'like'
       ? { op: 'component.set', id, keys: { [key]: value } } : { op: `${lib}.set`, id, [key]: value }) as unknown as EditCommand;
     const ctx: KeyContext = lib === 'component' ? { lib, type: resolvedComps[id]?.type ?? entry.type } : { lib, kind: resolvedStyles[id]?.kind ?? entry.kind };
@@ -356,7 +358,7 @@ export function definitionsSection(ed: Editor): HTMLElement {
     const act = h('div', { class: 'actions' });
     act.append(button(t('Rename…'), () => {
       void askText(t('Rename {id}', { id }), t('New id for {id}', { id }), id, t('Rename')).then((to) => {
-        if (to && to !== id) run(ed, [{ op: `${lib}.rename`, id, to } as unknown as EditCommand]);
+        if (to && to !== id) { fresh.add(`${lib}:${to}`); run(ed, [{ op: `${lib}.rename`, id, to } as unknown as EditCommand]); }
       });
     }, { 'data-act': 'rename-def' }), button(t('Delete'), () => {
       const n = count.uses + count.likes;
@@ -376,14 +378,20 @@ export function definitionsSection(ed: Editor): HTMLElement {
   const act = h('div', { class: 'actions' });
   act.append(button(t('New component…'), () => {
     void askText(t('New component…'), t('Name of the new component'), '', t('Add')).then((name) => {
-      if (name) run(ed, [{ op: 'component.add', id: componentId(name, Object.keys(comps)), keys: {} } as unknown as EditCommand]);
+      if (!name) return;
+      const id = componentId(name, Object.keys(comps));
+      fresh.add(`component:${id}`);
+      run(ed, [{ op: 'component.add', id, keys: {} } as unknown as EditCommand]);
     });
   }, { 'data-act': 'new-component' }), button(t('New door or window style…'), () => {
     const all = [...styleChoices(raw, 'door'), ...styleChoices(raw, 'window')].map((c) => c.id);
     void askText(t('New door or window style…'), t('Start from which style? (for example flush, casement)'), 'flush', t('Next'), all).then(async (like) => {
       if (!like) return;
       const name = await askText(t('New door or window style…'), t('Name of the new style'), `my-${like}`, t('Add'));
-      if (name) run(ed, [{ op: 'opening_style.add', id: componentId(name, Object.keys(styles)).replaceAll('_', '-'), like } as unknown as EditCommand]);
+      if (!name) return;
+      const id = componentId(name, Object.keys(styles)).replaceAll('_', '-');
+      fresh.add(`opening_style:${id}`);
+      run(ed, [{ op: 'opening_style.add', id, like } as unknown as EditCommand]);
     });
   }, { 'data-act': 'new-style' }));
   root.append(act);

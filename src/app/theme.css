@@ -47,14 +47,14 @@ input[aria-invalid=true] { border-color: var(--danger); }
 :root[data-theme=dark] #context-bar { background: #1b201df2; }
 :root[data-theme=dark] #context-bar #drawing-guide:not([hidden]) { background: var(--panel); }
 :root[data-theme=dark] #empty { background: var(--bg); }
-:root[data-theme=dark] #panel .seg button.on { background: var(--btn-on); color: var(--on-accent); }
+:root[data-theme=dark] :is(#panel, #house-settings) .seg button.on { background: var(--btn-on); color: var(--on-accent); }
 :root[data-theme=dark] #plan-options button.on { background: var(--soft); color: var(--accent-text); }
 :root[data-theme=dark] :is(.room-details strong, .ihead .ic, .element-info summary, .float.pill button.tog.on) { color: var(--accent-text); }
 :root[data-theme=dark] :is(.library .noimg, .lib-preview .noimg) { color: #4c544e; }
-:root[data-theme=dark] :is(#panel .err, #panel .actions .danger, #status .error, #hint.error, .render-msg.error, .render-outcome.o-denied, .render-outcome.o-timeout, .render-dialog-err, .sheet-dialog [role=alert], :is(#tasks-drawer, #wishes-drawer) .task-message.bad, .assets tr.bad td, .assets-preview .err) { color: var(--danger); }
+:root[data-theme=dark] :is(:is(#panel, #house-settings) .err, :is(#panel, #house-settings) .actions .danger, #status .error, #hint.error, .render-msg.error, .render-outcome.o-denied, .render-outcome.o-timeout, .render-dialog-err, .sheet-dialog [role=alert], :is(#tasks-drawer, #wishes-drawer) .task-message.bad, .assets tr.bad td, .assets-preview .err) { color: var(--danger); }
 :root[data-theme=dark] :is(#status .warn, #hint.warning, .assets-preview .warn, .render-control-on) { color: var(--warn); }
 :root[data-theme=dark] .render-outcome.o-done { color: var(--accent-text); }
-:root[data-theme=dark] #panel button.link { color: var(--link); }
+:root[data-theme=dark] :is(#panel, #house-settings) button.link { color: var(--link); }
 :root[data-theme=dark] #toast { border: 1px solid var(--line); }
 :root[data-theme=dark] .task-marks span { background: #1b201df0; }
 /* the Home Assistant dialog's own style (ha-settings.ts) writes its colours out */

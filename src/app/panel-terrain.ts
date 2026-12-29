@@ -1,13 +1,14 @@
 // The terrain in the inspector (#154, docs/terrain-plan.md): a selected spot height, contour line or pad in the
-// Properties tab (name, height, where, closed and flat), and the House tab's Ground section at the Site level
-// (the plot's corner heights, the "falls X m towards ..." slope helper and the list of controls). Every change
+// Properties tab (name, height, where, closed and flat), and the ground's shape in House settings (the plot's corner
+// heights and the "falls X m towards ..." slope helper; its points and lines are listed in Contents, #868). Every change
 // is one terrain.* command (src/core/ops/terrain.ts) through applyCommands: one undo step.
 
-import { fieldUnit, showLength, saidIn } from '../core/display-units.ts';
+import { fieldUnit, saidIn } from '../core/display-units.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { editRefusal, numberField, readNumber, type Refusal } from './controls.ts';
 import type { Editor, Selection } from './editor.ts';
 import { fmt } from './inspector.ts';
+import { onThePlot } from './house-settings-ways.ts';
 import { h } from './panel.ts';
 import { bringInHeights } from './heights-import.ts';
 import type { SiteUi } from './panel-site.ts';
@@ -81,16 +82,15 @@ export function terrainSections(ui: SiteUi, s: Selection, v: any): boolean {
   return true;
 }
 
-/** The House tab at the Site level: the ground's shape (corners, the slope helper, the controls). */
-export function terrainOverview(el: HTMLElement, ed: Editor): void {
+/** "Slope of the plot" in House settings (#868): the corners, the slope helper and what is done with the whole ground. */
+export function groundShape(ed: Editor): HTMLElement | null {
   const site = ed.house?.site, raw = ed.raw?.site?.terrain;
-  if (!site) return;
-  const sec = h('section', { class: 'room-list terrain-ground', 'aria-label': t('Ground') });
-  sec.append(h('h4', {}, t('Ground')));
+  if (!site) return null;
+  const sec = h('div', { class: 'room-list terrain-ground' });
   const corners: number[] | null = Array.isArray(raw?.corners) && raw.corners.length === 4 ? raw.corners.map(Number) : null;
   sec.append(h('div', { class: 'sub' }, saidIn(t('Heights in metres above the garden\'s level (grade {g} m) at the plot\'s corners: a plain slope. Points, contour lines and pads: the Terrain tool.', { g: fmt(site.grade) }), [[fmt(site.grade), site.grade]])));
   const file = h('button', { 'data-terrain-act': 'import', title: t('Heights from a survey or a map agency, placed on the plot by the survey points') }, t('Bring in heights from a file…')) as HTMLButtonElement;
-  file.onclick = () => bringInHeights(ed);
+  file.onclick = () => onThePlot(() => bringInHeights(ed));
   sec.append(file);
   // the four corners, laid out as the plot is: north above south
   const cornerField = (k: number) => {
@@ -100,9 +100,9 @@ export function terrainOverview(el: HTMLElement, ed: Editor): void {
       return editRefusal(ed, run(ed, { op: 'terrain.set', corners: next }));
     }, '0');
     box!.querySelector('input')!.setAttribute('data-corner', CORNERS[k].toLowerCase());
-    return h('label', { class: 'corner' }, h('span', {}, t(CORNER[CORNERS[k]!]![0])), box!, error!);
+    return h('label', { class: 'corner' }, h('span', { style: 'display:inline-block;min-width:1.8em;margin-right:6px' }, t(CORNER[CORNERS[k]!]![0])), box!, error!);
   };
-  const grid = h('div', { class: 'terrain-corners', style: 'display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin:4px 0' },
+  const grid = h('div', { class: 'terrain-corners', style: 'display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin:4px 0' },
     cornerField(3), cornerField(2), cornerField(0), cornerField(1));
   sec.append(grid);
   // the slope helper: falls X m towards a side, level at the house
@@ -111,7 +111,7 @@ export function terrainOverview(el: HTMLElement, ed: Editor): void {
   const fallField = numberField({ ...fallRule, id: 'terrain-fall', label: t('Fall across the plot'), value: now ? fmt(now.fall) : '', placeholder: '1', commit: () => {} });
   const fall = fallField.input, fallError = fallField.nodes[fallField.nodes.length - 1]!;
   fall.style.width = '4em';
-  const dir = h('select', { 'aria-label': t('Towards'), id: 'terrain-towards' }) as HTMLSelectElement;
+  const dir = h('select', { 'aria-label': t('The plot falls towards'), id: 'terrain-towards' }) as HTMLSelectElement;
   for (const d of DIRS) dir.append(new Option(t(DIR_NAMES[d]), d));
   dir.value = now?.dir ?? 's';
   const apply = h('button', { id: 'terrain-slope-apply', title: t('Set the corners to this slope; the ground stays level with the garden at the house') }, t('Apply')) as HTMLButtonElement;
@@ -136,20 +136,8 @@ export function terrainOverview(el: HTMLElement, ed: Editor): void {
   }
   if (raw) {
     const walls = h('button', { id: 'suggest-retaining', title: t('Look for steep ground beside flat pads, paths, decks and ramps, and choose which walls to add') }, t('Suggest retaining walls')) as HTMLButtonElement;
-    walls.onclick = () => suggestRetaining(ed);
+    walls.onclick = () => onThePlot(() => suggestRetaining(ed));
     sec.append(walls);
   }
-  // the controls
-  const ground = site.terrain;
-  const controls = [...(ground?.points ?? []).map((c, i) => ({ src: `site.terrain.points[${i}]`, name: c.name, what: 'point', h: c.h })),
-    ...(ground?.lines ?? []).map((c, i) => ({ src: `site.terrain.lines[${i}]`, name: c.name, what: c.flat ? 'pad' : 'line', h: c.h }))];
-  sec.append(h('h4', {}, t('Points and lines · ') + controls.length));
-  if (!controls.length) sec.append(h('div', { class: 'sub' }, t('None yet. Choose Terrain and click on the plan.')));
-  for (const c of controls) {
-    const b = h('button', { 'data-terrain-src': c.src }) as HTMLButtonElement;
-    b.onclick = () => ed.select(ed.selectionFrom({ src: c.src }));
-    b.append(h('span', {}, c.name), h('span', {}, `${c.what} · ${c.h > 0 ? '+' : ''}${showLength(c.h, (m) => `${fmt(m)} m`)}`));
-    sec.append(b);
-  }
-  el.append(sec);
+  return sec;
 }

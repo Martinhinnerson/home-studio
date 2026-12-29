@@ -41,6 +41,8 @@ export function openDesigns(ed: Editor, building: string, show: () => void): voi
   show();
   const section = document.querySelector<HTMLDetailsElement>(`#properties details.designs[data-designs="${CSS.escape(building)}"]`);
   if (!section) return;
+  const round = section.parentElement!.closest<HTMLDetailsElement>('details:not([open])');
+  round?.querySelector<HTMLElement>(':scope > summary')!.click();      // Alternatives and designs, folded (#868)
   if (!section.open) section.querySelector('summary')!.click();
   section.scrollIntoView({ block: 'start' });
   section.querySelector('summary')!.focus({ preventScroll: true });

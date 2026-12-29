@@ -34,6 +34,7 @@ const open = async (o: { width: number; height: number; dark?: boolean; sv?: boo
   await page.goto(`${server.url}?example=home&view=plan`);
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
   await page.click('#panel-tabs [data-tab=house]');
+  await page.evaluate(() => (window as any).studio.section('ha-links'));     // it comes there when Home Assistant has been read
   return page;
 };
 const section = (page: Page) => page.locator('.house-links');
@@ -74,7 +75,12 @@ try {
   // a row goes to its thing
   await page.locator('.link-row button').first().click();
   await page.waitForFunction(() => (window as any).studio.ed.selection?.uid === 'ceiling');
+  assert.equal(await page.locator('#house-settings').count(), 0);
+  // the House tab has one line about them, which leads there
   await page.click('#panel-tabs [data-tab=house]');
+  assert.equal(await page.locator('.house-links-line button').innerText(), '3 links to Home Assistant need a look ›');
+  await page.click('.house-links-line button');
+  await section(page).waitFor();
 
   // the repair by keyboard: one step, only that word changes, the row is gone; undo brings both back
   await page.locator('[data-k^="rename:"]').focus();
@@ -119,7 +125,7 @@ try {
   // a phone, dark, in Swedish
   page = await open({ width: 390, height: 844, dark: true, sv: true });
   await page.locator('.link-row').first().waitFor({ state: 'attached' });
-  await section(page).scrollIntoViewIfNeeded();
+  await section(page).evaluate((e) => e.scrollIntoView());      // at once: the section is drawn again when Home Assistant has been read
   assert.match(await section(page).innerText(), /Kopplingar till Home Assistant · 3[\s\S]*heter nu light\.lounge[\s\S]*Koppla till det nya namnet/);
   await page.screenshot({ path: join(shots, 'links-phone-dark-sv.png') });
   assert.equal(await section(page).evaluate((e) => e.scrollWidth <= e.clientWidth), true, 'nothing is wider than the panel');

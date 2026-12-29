@@ -1,4 +1,4 @@
-// House ▸ Place on map: the neighbouring buildings (#794). Fetched from OpenStreetMap after a yes, saved beside the
+// House settings ▸ Place on map: the neighbouring buildings (#794). Fetched from OpenStreetMap after a yes, saved beside the
 // house as `geo fetch-context` saves them, and named by `site.context` (one `site.set`, one undo step). Nothing is
 // sent before the yes, and no coordinate is logged or put in a message.
 import { lenText } from '../core/display-units.ts';

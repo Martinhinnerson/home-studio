@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { converter, systemOf } from '../../src/io/crs.ts';
 import { chromium, deadline, serveEditor, track } from './guard.ts';
+import { closeSettings, openSection } from './sections.ts';
 
 deadline(300000);
 const dir = await mkdtemp(join(tmpdir(), 'parcel-import-'));
@@ -199,9 +200,11 @@ try {
     await open(REGISTERED);
     await give('survey.csv', SURVEY);
     await byScript('dialog[open] [data-ask=ok]');
-    // the House tab offers it too
+    // House settings offers it too
     await byScript('[data-tool=select]');
-    assert.ok(await page.locator('[data-parcel-act=import]').count() >= 1, 'in the House tab');
+    await openSection(page, 'plot:line');
+    assert.equal(await page.locator('#house-settings [data-parcel-act=import]').count(), 1);
+    await closeSettings(page);
 
     // ---- a file in the national system, the points in a local zone ----------------------------------------
     await open(ZONE);
@@ -347,13 +350,13 @@ try {
     assert.equal(await page.evaluate(() => (window as any).studio.ed.doc.toString()), clean, 'one step for the points');
     await byScript('#redo');
 
-    // ---- and seen, changed and removed in the House tab ------------------------------------------------------
+    // ---- and seen, changed and removed in House settings ------------------------------------------------------
     await byScript('[data-tool=select]');
+    await openSection(page, 'plot:line');
     await page.waitForFunction(() => /3/.test(document.querySelector('[data-survey-summary]')?.textContent ?? ''));
-    await byScript('#panel-tabs [data-tab=house]');
     await page.locator('[data-parcel-act=points]').first().evaluate((e) => e.scrollIntoView({ block: 'center' }));
     await shot('survey-house-tab');
-    const tab = async () => { await byScript('[data-parcel-act=points]'); await page.waitForSelector('dialog.survey-points[open]'); };
+    const tab = async () => { await openSection(page, 'plot:line'); await byScript('[data-parcel-act=points]'); await page.waitForSelector('dialog.survey-points[open]'); };
     await tab();
     await page.locator('dialog[open] [data-survey-remove]').first().click();
     await cancel();

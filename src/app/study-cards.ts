@@ -30,7 +30,7 @@ export class SunStudy extends StudyView {
   protected key(house: House): string { return `${houseNumber(house)}/${this.date.get()}/${this.floor(house)}`; }
   protected draw(house: House): void {
     if (!located(house)) {
-      this.fill([el('p', t('The house has no place on the map, so the way of the sun is not known. Give its latitude and longitude under Place on map in the House tab.')),
+      this.fill([el('p', t('The house has no place on the map, so the way of the sun is not known. Give its latitude and longitude in House settings ▸ Place on map.')),
         button(t('Place on map'), this.place)], []);
       return;
     }

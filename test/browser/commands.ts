@@ -7,6 +7,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, deadline, serveEditor, track, type Page } from './guard.ts';
+import { closeSettings } from './sections.ts';
 
 deadline(240000);
 const dir = await mkdtemp(join(tmpdir(), 'commands-'));
@@ -182,7 +183,8 @@ try {
   await palette(page, 'unbound lights');
   assert.equal((await commands(page))[0], 'missing');
   await page.keyboard.press('Enter');
-  await page.locator('#properties details.missing[open] .missing-cat[data-category=lamps]').waitFor();
+  await page.locator('#house-settings .missing .missing-cat[data-category=lamps]').waitFor();
+  await closeSettings(page);
 
   // --- pins: by keyboard; recents and pins stay over a reload ----------------------------------------------------------
   await palette(page, 'fit the floor');
