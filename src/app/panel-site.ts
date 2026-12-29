@@ -156,6 +156,7 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
     ui.row(label, ui.seg(options, v[key] === undefined || v[key] === null || v[key] === false ? dflt : String(v[key]), (k) => choose(key, k === dflt ? null : k)));
   const kinds = [
     type === 'paving' && laysPattern(v.material, new Materials(ui.ed.raw.materials ?? {})) && pick(t('Pattern'), 'pattern', [['stretcher', t('Stretcher')], ['herringbone', t('Herringbone')], ['slabs', t('Slabs')], ['gravel', t('Gravel')]], 'stretcher'),
+    type === 'deck' && pick(t('Under it|deck'), 'under', [['solid', t('Solid|deck')], ['posts', t('On posts')]], 'solid'),   // #913: a jetty
     type === 'road' && pick(t('Centre line|road'), 'centre', [['dashed', t('Dashed')], ['solid', t('Solid')], ['none', t('None')]], 'dashed'),
     type === 'fence' && pick(t('Style'), 'style', [['picket', t('Picket')], ['board', t('Board')], ['panel', t('Panel|fence')], ['mesh', t('Mesh')], ['glass', t('Glass')], ['bars', t('Bars')]], 'picket'),
   ].filter(Boolean) as HTMLElement[];

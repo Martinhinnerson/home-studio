@@ -105,7 +105,7 @@ export const WORDS: Record<string, string> = {
   'tool:hidden': 'in the walls|hidden wire pipe stud drain|i väggarna|dolda ledningar rör reglar',
   'tool:measure': 'measure|distance|ruler|mät|avstånd|linjal',
   'tool:paths': 'paths roads|drive|gångar vägar|uppfart',
-  'tool:areas': 'areas|lawn|deck|pond|ytor|gräsmatta|trädäck|damm',
+  'tool:areas': 'areas|lawn|deck|pond|jetty|pier|boardwalk|deck on posts|posts|ytor|gräsmatta|trädäck|damm|brygga|spång|stolpar|däck på stolpar',
   'tool:fences': 'fences hedges|gate|staket häckar|grind',
   'railing-editable': 'make railing editable|free railing|edit deck railing|edit balcony railing|edit stair railing|stair railing|redigerbart räcke|ändra räcket|trappräcke',
   'railing-split': 'split railing|cut railing|dela räcke',

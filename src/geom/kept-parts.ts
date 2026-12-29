@@ -19,9 +19,10 @@ import type { ThingContext } from './furniture.ts';
 /** What a feature may be made from, and so what a kept one is compared by. A feature is built from a house that
  *  holds only this (`view`), so it cannot depend on anything that is not compared:
  *  - always: the feature itself, how many of its type came before it, the grade, the plot and the solved ground;
- *  - held at a floor's level, or a lawn: every floor's id, level, building and place, its outer walls and its
+ *  - held at a floor's level (also a pond under a deck on posts), or a lawn: every floor's id, level, building and place, its outer walls and its
  *    rooms' outlines (the floors' levels, the rooms under a deck, the house a lawn is cut round);
- *  - a lawn: every feature, the flat garden things and the ramps (all cut out of it).
+ *  - a lawn: every feature, the flat garden things and the ramps (all cut out of it);
+ *  - a deck on posts (#913): the ponds and lakes (a post over one goes down to its bottom).
  *  Railings (their own, and a deck's) are another part of the code that reads what it needs of the house: those
  *  features are made every time, from the whole house. */
 export class FeatureKeep {
@@ -58,12 +59,14 @@ export class FeatureKeep {
     const { house } = this, site = house.site;
     if (f.type === 'railing' || f.railing) return buildFeature(house, f, this.mats, k);
     const lawn = f.type === 'lawn' ? this.lawnView() : null;
-    const floors = lawn || f.level ? this.floorsView() : null;
-    const inputs = { f, k, grade: site.grade, plot: site.plot, grid: this.grid, floors: floors ? this.floorsToken : 0, lawn: lawn ? lawn.token : 0, ...(f.type === 'water' ? { ground: site.ground } : {}) };
+    const waters = f.type === 'deck' && f.under === 'posts' ? (site.features ?? []).filter((x) => x.type === 'water') : null;
+    const floors = lawn || f.level || waters?.some((w) => w.level) ? this.floorsView() : null;
+    const inputs = { f, k, grade: site.grade, plot: site.plot, grid: this.grid, floors: floors ? this.floorsToken : 0, lawn: lawn ? lawn.token : 0, ...(f.type === 'water' ? { ground: site.ground } : {}),
+      ...(waters ? { waters } : {}) };
     const slot = `${f.type}|${f.uid}`;
     let hit = this.nodes.get(slot, inputs);
     if (!hit) {
-      const part = { grade: site.grade, plot: site.plot, terrain: site.terrain, ...(f.type === 'water' ? { ground: site.ground } : {}), features: lawn ? lawn.features : [f], outdoor: lawn ? lawn.outdoor : [],
+      const part = { grade: site.grade, plot: site.plot, terrain: site.terrain, ...(f.type === 'water' ? { ground: site.ground } : {}), features: lawn ? lawn.features : waters ? [f, ...waters] : [f], outdoor: lawn ? lawn.outdoor : [],
         ...(lawn && lawn.ramps ? { ramps: lawn.ramps } : {}) } as Site;
       const made = fromPart(site, part, () => buildFeature({ site: part, floors: floors ?? [] } as unknown as House, f, this.mats, k));
       if (!made) return buildFeature(house, f, this.mats, k);

@@ -68,6 +68,7 @@ export const ONLY: Record<string, string[]> = {
   depth: ['water', 'pool'],
   rim: ['water', 'wall', 'pool'],
   sides: ['deck', 'terrace'],
+  under: ['deck'],
   steps: ['deck', 'terrace', 'pool'],
   railing: ['deck', 'terrace'],
   kerbs: ['path', 'driveway'],
@@ -265,6 +266,10 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
     out.sides = str('sides', type === 'deck' ? 'timber' : 'stone');
     out.steps = steps(e.steps, fail);
     out.railing = railing(e.railing, fail);
+  }
+  if (type === 'deck' && e.under !== undefined && e.under !== null && e.under !== 'solid') {
+    if (e.under !== 'posts') fail(`under must be solid or posts (a deck on posts, open beneath), got ${JSON.stringify(e.under)}`);
+    out.under = 'posts';
   }
   out.material = str('material', out.material) ?? fail('material cannot be none');
 

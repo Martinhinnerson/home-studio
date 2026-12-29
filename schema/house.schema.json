@@ -4095,6 +4095,10 @@
      ],
      "description": "a pond's stones, a garden wall's coping (false: none)"
     },
+    "under": {
+     "enum": ["solid", "posts"],
+     "description": "a deck (#913): solid, a block down to the ground (default); posts, a thin top of boards and joists on posts down to the ground or a lake's bottom, open beneath (a jetty, a boardwalk)"
+    },
     "sides": {
      "anyOf": [
       {

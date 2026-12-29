@@ -7,7 +7,7 @@ import type { Floor, House, Item, Rect, SiteFeature } from '../core/spec.ts';
 import { Materials } from '../geom/materials.ts';
 import { boatSize, isBoat } from '../geom/boats.ts';
 import { boatSymbol } from './plan-boat.ts';
-import { footprint, fencePosts, gateFrames, itemFootprint, levels, railingRuns, runsOf, shapeOf, stepEdge, takesPavingPattern, widthSides } from '../geom/site-features.ts';
+import { DECK_POSTS, deckPosts, footprint, fencePosts, gateFrames, itemFootprint, levels, railingRuns, runsOf, shapeOf, stepEdge, takesPavingPattern, widthSides } from '../geom/site-features.ts';
 import { boundsOf, type P } from '../geom/site-shape.ts';
 import { plantingItems } from '../geom/planting.ts';
 import { railingPlanSvg } from './plan-railing.ts';
@@ -111,6 +111,8 @@ export function featureSvg(house: House, opt: SitePlanOptions = {}): string {
       case 'deck': case 'terrace': {
         out.push(`<path ${at} d="${d(line, true)}" fill="${c}" stroke="${col(f.sides, '#666')}" stroke-width=".08"/>`);
         if (f.type === 'deck') out.push(hatch(line, 0, 0.15, '#00000022'));
+        // on posts (#913): the posts under the boards, dashed as hidden
+        if (f.type === 'deck' && f.under === 'posts') for (const [x, y] of deckPosts(f)) out.push(`<circle data-post="${esc(f.uid)}" cx="${f3(x)}" cy="${f3(y)}" r="${f3(DECK_POSTS.size / 2)}" fill="none" stroke="#3b3e41" stroke-width=".025" stroke-dasharray=".05 .04"/>`);
         const e = stepEdge(f);
         const { base, top } = levels(f, house);
         if (e && f.steps && top - base >= 0.12) out.push(stepsSvg(e, f.steps, c, Math.max(2, Math.round((top - base) / 0.17)) - 1));

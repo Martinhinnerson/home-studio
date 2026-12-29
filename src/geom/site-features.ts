@@ -604,6 +604,20 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       // its level, never inverted or dropped (the ground over it is not cut away)
       // a deck over a room of a floor below (a carport under the ground floor's deck, #524) is a slab, not a block to the ground
       const over = f.level && overRoom(house, line, top);
+      if (f.type === 'deck' && f.under === 'posts' && !over) {
+        // on posts (#913): a thin top of boards and joists, open beneath, on posts down to the ground or a lake's bottom
+        postedDeck(mesh, house, f, line, top, m, sides, grid);
+        const span = stepSpan(f);
+        if (span) {
+          const foot = grid ? groundAt(grid, (span[0][0] + span[1][0]) / 2, (span[0][1] + span[1][1]) / 2) + (f.level ? 0 : f.z) : base;
+          const st = new Mesh();
+          steps(st, f, foot, top, m, sides);
+          if (grid) drape(mesh, st, grid, (x, y, z) => (z < foot - 0.05 + 1e-6 ? groundAt(grid, x, y) - foot : 0));
+          else mesh.add(st);
+        }
+        if (f.railing) railing(mesh, house, f, top, mats);
+        break;
+      }
       const bot = over ? top - DECK_SLAB : top - (base - 0.05) > 0.02 ? base - 0.05 : top - 0.1, bot0 = bot === base - 0.05 ? base : bot + 0.05;
       if (grid && !over) {
         // the top keeps its level; the bottom of the sides and of the steps runs down onto the ground
@@ -655,6 +669,85 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
   }
   if (f.gates?.length) nodes.push(...gateNodes(f, base, mats, gateLift));
   return nodes;
+}
+
+/** A deck on posts (#913): its boards, joists and beams, and the posts under them. */
+export const DECK_POSTS = { boards: 0.035, depth: 0.18, joist: 0.12, size: 0.14, along: 1.9, across: 2.0, inset: 0.15, joists: 0.6 };
+
+/** Where a posted deck's posts stand: in rows along its longest edge, at most DECK_POSTS.along apart, the rows at most
+ *  DECK_POSTS.across apart, all inset from the edge; a post at every corner too. */
+export function deckPosts(f: SiteFeature): P[] {
+  const o = ccw(shapeOf(f)), { frame, poly } = deckFrame(o), { inset, along, across } = DECK_POSTS;
+  const ring = (growRing(o, -inset) as P[]).filter((p) => inside(p, o));
+  const out: P[] = [...ring];
+  const ts = poly.map((p) => p[1]), t0 = Math.min(...ts) + inset, t1 = Math.max(...ts) - inset;
+  const rows = Math.max(1, Math.ceil((t1 - t0) / across));
+  for (let r = 0; r <= rows; r++) {
+    const t = t1 > t0 ? t0 + ((t1 - t0) * r) / rows : (t0 + t1) / 2;
+    for (const [a, b] of chords(poly, t)) {
+      const s0 = a + inset, s1 = b - inset;
+      if (s1 < s0) continue;
+      const n = Math.max(1, Math.ceil((s1 - s0) / along));
+      for (let i = 0; i <= n; i++) {
+        const p = frame([s0 + ((s1 - s0) * i) / n, t]);
+        if (inside(p, o) && !out.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < along / 2)) out.push(p);
+      }
+    }
+  }
+  return out;
+}
+
+/** A frame along an outline's longest edge: s along it, t across; `frame` takes (s, t) back to the plan. */
+function deckFrame(o: P[]): { frame: (q: P) => P; local: (q: P) => P; poly: P[] } {
+  let k = 0, L = 0;
+  for (let i = 0; i < o.length; i++) { const a = o[i], b = o[(i + 1) % o.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > L) { L = l; k = i; } }
+  const a = o[k], b = o[(k + 1) % o.length], d: P = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n: P = [-d[1], d[0]];
+  const local = ([x, y]: P): P => [(x - a[0]) * d[0] + (y - a[1]) * d[1], (x - a[0]) * n[0] + (y - a[1]) * n[1]];
+  return { frame: ([s, t]) => [a[0] + d[0] * s + n[0] * t, a[1] + d[1] * s + n[1] * t], local, poly: o.map(local) };
+}
+
+/** The spans of s where the line t = const lies inside a polygon given in (s, t). */
+function chords(poly: P[], t: number): [number, number][] {
+  const xs: number[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const [s0, t0] = poly[i], [s1, t1] = poly[(i + 1) % poly.length];
+    if ((t0 <= t && t1 > t) || (t1 <= t && t0 > t)) xs.push(s0 + ((t - t0) / (t1 - t0)) * (s1 - s0));
+  }
+  xs.sort((p, q) => p - q);
+  const out: [number, number][] = [];
+  for (let i = 0; i + 1 < xs.length; i += 2) out.push([xs[i], xs[i + 1]]);
+  return out;
+}
+
+/** The level a posted deck's post stands on at p: a lake's or pond's bottom where p is over one, else the ground. */
+export function postFoot(house: House, p: P, grid: TerrainGrid | null): number {
+  for (const w of house.site.features ?? []) {
+    if (w.type !== 'water' || !inside(p, waterOutline(w, house.site.plot))) continue;
+    const base = grid && !w.level ? lowestOnOutline(grid, footprint(w)[0]) + w.z : levels(w, house).base;
+    return base - (w.depth ?? 0.5);
+  }
+  return grid ? groundAt(grid, p[0], p[1]) : house.site.grade;
+}
+
+/** A deck on posts (#913): the boards (its material) over joists and beams (its sides' material), a rim beam round the
+ *  edge, and a post under each place of deckPosts from the beams' underside down to the ground or a lake's bottom. */
+function postedDeck(mesh: Mesh, house: House, f: SiteFeature, line: P[], top: number, m: Material, sides: Material, grid: TerrainGrid | null): void {
+  const { boards, depth, joist, size, joists } = DECK_POSTS;
+  const o = ccw(line), under = top - boards, low = top - depth, { frame, local, poly } = deckFrame(o);
+  mesh.slab(o, under, top, m);
+  sweep(mesh, o, true, rectProfile(0, 0.05, low, under), sides);            // the rim beam, just inside the edge
+  const posts = deckPosts(f);
+  // beams along the long edge under each row of posts, joists across them
+  const rows = [...new Set(posts.map((p) => Math.round(local(p)[1] * 100) / 100))];
+  for (const t of rows) for (const [a, b] of chords(poly, t)) if (b - a > 0.1) obox(mesh, frame([a + 0.05, t]), frame([b - 0.05, t]), -0.035, 0.035, low, under - joist, sides);
+  const ss = poly.map((q) => q[0]), s0 = Math.min(...ss), s1 = Math.max(...ss);
+  const n = Math.max(1, Math.round((s1 - s0) / joists));
+  for (let i = 0; i <= n; i++) {
+    const s = Math.min(Math.max(s0 + ((s1 - s0) * i) / n, s0 + 0.08), s1 - 0.08);
+    const across = poly.map(([x, y]) => [y, x] as P);                        // chords at s = const: swap the axes
+    for (const [a, b] of chords(across, s)) if (b - a > 0.1) obox(mesh, frame([s, a + 0.05]), frame([s, b - 0.05]), -0.0225, 0.0225, under - joist, under, sides);
+  }
+  for (const p of posts) mesh.cyl(p[0], p[1], size / 2, Math.min(postFoot(house, p, grid), low - 0.05) - 0.1, low, sides, 12);
 }
 
 /** A road's centre marking: thin white strips 10 cm wide just above its surface, 1.5 m of paint and

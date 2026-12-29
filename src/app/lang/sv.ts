@@ -8308,4 +8308,7 @@ export const words: Record<string, string> = {
   // a link to one of Home Studio's own sensors (#285)
   '{entity} is a sensor Home Studio makes itself, so the house is linked to its own output.': '{entity} är en sensor som Home Studio själv skapar, så huset är kopplat till sitt eget resultat.',
   'The link is kept. Choose a sensor of your own for this, or unlink it.': 'Kopplingen finns kvar. Välj en egen sensor för det här, eller koppla bort den.',
+  // a deck on posts: a jetty or boardwalk (#913)
+  'Under it|deck': 'Under',
+  'Solid|deck': 'Massivt',
 };

@@ -535,6 +535,7 @@ export interface SiteFeature {
   depth?: number;          // water: how deep the pond is; pool: how deep its floor lies below the rim
   rim?: string | null;     // water, pool: the stones (coping) round it (null: none); wall: its coping
   sides?: string | null;   // deck, terrace: the material of its sides
+  under?: 'posts';         // deck (#913): on posts, a thin top open beneath (a jetty); absent: solid down to the ground
   steps?: { side: Side; width: number; offset: number } | null;   // terrace, deck: steps down on a side
   gates?: Gate[];          // fence, wall, hedge
   retain?: Retain | null;   // wall: a retaining wall (#160), the ground's height above grade on its left (upper) and right (lower), looking along it
