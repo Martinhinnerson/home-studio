@@ -1,5 +1,5 @@
 // material.replace and material.favourite (#256, roadmap G1).
-// material.replace puts `to` where `from` is the finish of wall faces, room floors (and ceilings, once they carry one), in the
+// material.replace puts `to` where `from` is the finish of wall faces, room floors and ceilings, in the
 // whole house, one floor or some rooms. It changes exact matches only: a material that merely looks the same (the same
 // name, colour or paint name) is another material and is reported as skipped, so two paints with one name and different
 // vendor codes are never merged. In a room scope a wall whose colour also shows in a room outside the scope keeps it,
@@ -9,6 +9,7 @@ import { OpError } from '../edit-ops.ts';
 import { LIBRARY } from '../../geom/materials.ts';
 import { materialRefs, roomsOf, wallFaces, type WallFace } from '../material-catalogue.ts';
 import type { House } from '../spec.ts';
+import { ceilingArea } from '../ceiling-area.ts';
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -16,7 +17,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const SURFACES = ['walls', 'floors', 'ceilings'] as const;
 type Surface = (typeof SURFACES)[number];
 
-export interface ReplaceChange { path: string; surface: 'wall' | 'floor' | 'facade' | 'plinth'; floor: string; rooms?: string[]; area?: number; how?: 'finish' }
+export interface ReplaceChange { path: string; surface: 'wall' | 'floor' | 'ceiling' | 'facade' | 'plinth'; floor: string; rooms?: string[]; area?: number; how?: 'finish' }
 export interface ReplaceSkip { path: string; value: string; reason: string }
 export interface ReplaceResult {
   op: 'material.replace'; from: string; to: string; scope: string; surfaces: Surface[]; preview?: boolean;
@@ -137,11 +138,11 @@ export function replaceMaterial(doc0: HouseDocument, c: Record<string, unknown>)
     const floorPath = doc.pathOf(`${f.id}.x`).slice(0, 2);
     const rooms = roomsOf(h, fi);
 
-    if (surfaces.includes('floors')) for (const r of rooms) {
-      const room = f.rooms[r.ri], p = [...doc.pathOf(room.src), 'floor'];
+    for (const [on, surface] of [['floors', 'floor'], ['ceilings', 'ceiling']] as const) if (surfaces.includes(on)) for (const r of rooms) {
+      const room = f.rooms[r.ri], p = [...doc.pathOf(room.src), surface];
       if (scope.kind === 'rooms' && !scoped!.has(r.label)) continue;
       const v = doc.get(p);
-      if (eq(v)) setRef(p, { surface: 'floor', floor: f.id, rooms: [r.label], area: r2(r.area) });
+      if (eq(v)) setRef(p, { surface, floor: f.id, rooms: [r.label], area: r2(surface === 'floor' ? r.area : ceilingArea(h, f, room)) });
       else { const why = lookalike(v); if (why) skipped.push({ path: ps(p), value: String(v), reason: why }); }
     }
 
@@ -213,7 +214,6 @@ export function replaceMaterial(doc0: HouseDocument, c: Record<string, unknown>)
       }
     }
   }
-  if (surfaces.includes('ceilings')) notes.push('ceilings have no material of their own in the house file yet; none changed');
   if (scope.kind === 'house') {
     const left = [...from].reduce((n, id) => n + materialRefs(doc.raw(), id).length, 0);
     if (left) notes.push(`${left} other use${left === 1 ? '' : 's'} (furniture, roofs, the site …) left as they are; material.delete with replace_with changes every use`);

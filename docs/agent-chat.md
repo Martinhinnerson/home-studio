@@ -128,7 +128,11 @@ and no other program.
 **Turning it on.** Start the server with `HOME_STUDIO_ANTHROPIC_API_KEY` (or `ANTHROPIC_API_KEY`) set, for example
 `HOME_STUDIO_ANTHROPIC_API_KEY=sk-ant-… bun run dev`; without one the provider is listed as unavailable and says so.
 Choose **Anthropic API** in the dock and connect. Settings, all optional: `HOME_STUDIO_ANTHROPIC_MODEL` (default
-`claude-opus-5-5`), `HOME_STUDIO_ANTHROPIC_EFFORT` (default `medium`; `none` sends no effort, for a model without it).
+`claude-opus-5-6`), `HOME_STUDIO_ANTHROPIC_EFFORT` (default `medium`; `none` sends no effort, for a model without it).
+Other choices are, for example, `claude-sonnet-5-6` (half the price) and `claude-haiku-5-5`; a model chosen earlier
+keeps working. `claude-opus-5-6` needs 30-day data retention: a key from an organization without it (some zero data
+retention arrangements) gets the API's error, and can set the model to `claude-opus-5-5` or `claude-sonnet-5-6`
+([data retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention#model-specific-data-retention-requirements)).
 Note that `ANTHROPIC_API_KEY` in the server's environment is also seen by the `claude` command the Claude Code provider
 starts, which then bills that key instead of the Claude login; use `HOME_STUDIO_ANTHROPIC_API_KEY` to keep them apart.
 
@@ -142,8 +146,10 @@ list of home-studio tools, the `[Editor]` context and your message, photos if yo
 reads of the draft through the tools (tool results), plus the earlier messages of the conversation. The draft itself is
 not put in the message; the agent reads it with `inspect` and the other tools, as with the other providers. The
 conversation is kept in `<conversation folder>/anthropic-api.json` and removed with the folder. Requests ask for
-automatic prompt caching, and, for models that take them (`claude-opus-5-5` and the other current Opus, Sonnet and Fable
-models), server-side refusal fallbacks (`fallbacks: "default"`).
+automatic prompt caching, and, for models that take them (the 5.5 and 5.6 Opus and Sonnet models, Opus 5 and the Fable
+and Mythos models; not Haiku), server-side refusal fallbacks (`fallbacks: "default"`, where the API picks the model that
+retries). Claude Opus 5.6 and Sonnet 5.6 refuse a conversation whose system prompt, tools or earlier messages changed, so
+the chat only ever adds to it.
 
 **Tools.** Each turn starts `bun src/cli/main.ts mcp <folder>/house` (never `--write`) and talks to it over stdio as an
 MCP client. The model is offered exactly the tools that server lists; a call to any other name is answered with an
@@ -157,8 +163,9 @@ are `provider_failed` with the API's words. There are no automatic retries.
 
 **Usage and cost.** `done` carries the tokens in (including cache reads and writes) and out, summed over the turn's
 requests, and the cost from `PRICES` in `src/agent/anthropic-api.ts` (list prices per million tokens; cache reads and
-writes at their own price; with a fallback each attempt at its own model's price). A model not in that table has no
-cost. The dock shows `N tokens in, M out · $0.0123` under each answer; Claude Code reports its own cost, Codex only
+writes at their own price; with a fallback each attempt at its own model's price). Haiku 5.5 costs five times as much
+for a prompt over 100,000 tokens (cache reads and writes counted), priced for each request by its own prompt. A model not
+in that table has no cost. The dock shows `N tokens in, M out · $0.0123` under each answer; Claude Code reports its own cost, Codex only
 tokens, so its line says "cost not known".
 
 Tests: `test/agent-anthropic-api.test.ts` with a fake `fetch` and a fake tool host (streaming, a tool call, a tool not

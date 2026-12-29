@@ -45,6 +45,10 @@ export class ServerHandle {
   before: (() => Promise<void>) | null = null;
   /** Told when a save has been written to the file (#816). */
   written: (() => void) | null = null;
+  /** Set before a save: the person's own, so the server keeps what it writes as a version (#896). */
+  hand = false;
+  /** The house was written, but the server could not keep that version. */
+  unkept = false;
   #token = '';
   #place = '';
   #checked: string | undefined;
@@ -118,7 +122,9 @@ export class ServerHandle {
         await this.before?.();
         try {
           // replace: what the file holds came from something else (Overwrite, or taken in here), so it is always kept as a version
-          await this.#send('', { place: this.#place, base: await sha256(read), text, ...(read !== last || outsideText({ handle: this as unknown as FileSystemFileHandle }) !== undefined ? { replace: true } : {}) });
+          this.unkept = false;
+          const done = await this.#send('', { place: this.#place, base: await sha256(read), text, ...(this.hand ? { hand: true } : {}), ...(read !== last || outsideText({ handle: this as unknown as FileSystemFileHandle }) !== undefined ? { replace: true } : {}) });
+          this.unkept = !!done.unkept;
         } catch (e) {
           if (e instanceof Refused && e.code === 'changed' && e.text !== undefined) throw new DiskConflict(e.text);
           throw e;

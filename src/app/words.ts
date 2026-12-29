@@ -9,6 +9,8 @@ const ITEM_WORDS: Record<string, string> = {
   tv: msg('TV'), speaker: msg('Speaker'), table: msg('Table'), round_table: msg('Round table'), chair: msg('Chair'), desk: msg('Desk'), bed: msg('Bed'),
   wardrobe: msg('Wardrobe'), closet: msg('Closet'), kitchen: msg('Kitchen'), island: msg('Island'), fridge: msg('Fridge'), toilet: msg('Toilet'),
   washbasin: msg('Washbasin'), bathtub: msg('Bathtub'), shower: msg('Shower'), washer: msg('Washer'), box: msg('Box'), cylinder: msg('Cylinder'), radiator: msg('Radiator'),
+  wood_stove: msg('Wood stove'), fireplace: msg('Fireplace'), tiled_stove: msg('Tiled stove'), sauna_heater: msg('Sauna heater'), sauna_bench: msg('Sauna bench'),
+  water_heater: msg('Water heater'), wall_heat_pump: msg('Wall heat pump'), dryer: msg('Dryer'), dishwasher: msg('Dishwasher'), oven: msg('Oven'),
   parts: msg('Custom shape'), import: msg('Imported model'), lamp: msg('Lamp'), car: msg('Car'), tree: msg('Tree'), bush: msg('Bush'), hedge: msg('Hedge'),
   paving: msg('Paving'), pergola: msg('Pergola'), fence: msg('Fence'), water: msg('Pond'), flowerbed: msg('Flower bed'), planter: msg('Planter'), shed: msg('Garden shed'),
   parasol: msg('Parasol'), trampoline: msg('Trampoline'), mailbox: msg('Mailbox'), lamppost: msg('Lamp post'), stones: msg('Stones'),
@@ -29,7 +31,8 @@ export const itemWord = (type: string): string => word(ITEM_WORDS, type);
 export const featureWord = (type: string): string => word(FEATURE_WORDS, type);
 
 export const DYNAMIC_WORDS = [
-  msg('All'), msg('Library'), msg('Living'), msg('Dining'), msg('Office'), msg('Bedroom'), msg('Kitchen'), msg('Bathroom'), msg('Basics'), msg('Outdoors'),
+  msg('All'), msg('Library'), msg('Living'), msg('Dining'), msg('Office'), msg('Bedroom'), msg('Kitchen'), msg('Bathroom'), msg('Basics'), msg('Outdoors'), msg('Heating'),
+  msg('Wood stove'), msg('Fireplace'), msg('Tiled stove'), msg('Sauna heater'), msg('Sauna bench'), msg('Water heater'), msg('Wall heat pump'), msg('Dryer'), msg('Dishwasher'), msg('Oven'),
   msg('Sofa'), msg('Armchair'), msg('Rug'), msg('Sideboard'), msg('Bookcase'), msg('Piano'), msg('Plant'), msg('TV'), msg('Speaker'), msg('Table'),
   msg('Round table'), msg('Chair'), msg('Desk'), msg('Bed'), msg('Wardrobe'), msg('Closet'), msg('Island'), msg('Fridge'), msg('Toilet'),
   msg('Washbasin'), msg('Bathtub'), msg('Shower'), msg('Washer'), msg('Box'), msg('Cylinder'), msg('Radiator'),

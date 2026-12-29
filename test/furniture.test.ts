@@ -54,11 +54,12 @@ const ctx = (over: Partial<ThingContext> = {}): ThingContext => ({ house, floor:
 const item = (x: Partial<Item>): Item => ({ uid: 'ground:box:x', src: 'ground.furniture[0]', type: 'box', ...x });
 
 describe('the Kenney kit', () => {
-  test('is in library/kenney with its licence, one model per LIB type', () => {
+  test('is in library/kenney with its licence, one model per LIB type (or one of the library)', () => {
     expect(existsSync(join(ROOT, 'library/kenney/License.txt'))).toBe(true);
     for (const [, [model]] of Object.entries(LIB)) {
       const names = typeof model === 'string' ? [model] : [model(1.6, 2), model(0.9, 2)];
-      for (const n of names) expect(existsSync(join(ROOT, `library/kenney/${n}.glb`))).toBe(true);
+      // an appliance may be drawn from the model library (#880): `lib:<id>`
+      for (const n of names) expect(existsSync(join(ROOT, n.startsWith('lib:') ? `library/models/${n.slice(4)}/model.glb` : `library/kenney/${n}.glb`))).toBe(true);
     }
   });
 

@@ -152,6 +152,7 @@ const WHY: Record<NoParts, () => string> = {
   import: () => t('This is an imported model file. It is in one piece here, so it has no parts to change.'),
   plant: () => t('This is drawn as it grows, so it has no parts to change.'),
   doors: () => t('The doors of this closet follow sensors, and a piece of your own cannot do that. Remove the sensor doors first if you want to change its parts.'),
+  flue: () => t('It goes up to the ceiling, which a piece of your own cannot follow. Set its flue pipe or chimney breast to None first if you want to change its parts.'),
   many: () => t('This has more parts or materials than a piece of your own can have. Make it smaller, or start from a box.'),
   shape: () => t('This is drawn as one shape, so it has no parts to change.'),
   missing: () => t('The description of this piece is missing in the house file, or has a mistake in it.'),

@@ -2,7 +2,7 @@
 // the house and the server writes it into the folder it was started with, so Save works in every browser without a
 // permission and after a reload.
 //   POST /api/house-save/open  {house}                          → { token, place, folder, assets }
-//   POST /api/house-save       {house, place, base, text, replace?} → { ok }, or 409 { code: 'changed', text }: the file now
+//   POST /api/house-save       {house, place, base, text, replace?, hand?} → { ok, unkept? }, or 409 { code: 'changed', text }: the file now
 //   POST /api/house-save/look  {house, place, path}             → { taken }: whether a picture or model is at that path
 //   POST /api/house-save/file  {house, place, path, data}       → { ok }: a picture or model (base64), never over another
 // What keeps it safe, in this order. Only houses in folders named when the server was started, chosen by their name in
@@ -19,7 +19,7 @@ import { copyFile, link, mkdir, open, unlink } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { CommitConflict, commitHouse } from '../cli/commit.ts';
 import { loadHouse } from '../core/index.ts';
-import { holdsText, throttled } from '../core/snapshots.ts';
+import { holdsText, newestHolds, throttled } from '../core/snapshots.ts';
 import { PROJECT_DIRS, isCredentialPath, isPrivateName, safeRelativePath } from '../io/project-deps.ts';
 import { isPrivatePath, openProject } from '../io/project.ts';
 import { createSnapshot, loadIndex } from '../io/snapshots.ts';
@@ -144,23 +144,41 @@ export function createHouseSave(o: SaveOptions) {
   /** One write at a time for each folder, so that a second tab meets the first one's text and not its lock. */
   const inTurn = <T>(house: House, run: () => Promise<T>): Promise<T> => inQueue(house.place, run);
 
-  /** The text on the disk, kept in History before it is replaced: at most one in ten minutes, but always when something
-   *  else wrote it (once: not when a version already holds it). Without its version nothing is written. */
-  function keepVersion(house: House, disk: string, always: boolean): void {
+  const revision = (text: string) => createHash('sha256').update(text).digest('base64url');
+  const allow = (house: House) => (f: string) => o.allows(house.name, f) && statSync(f).size <= MAX_VERSION_FILE;
+  const checkHistory = (house: House): void => {
     if ([house.history, join(house.history, 'objects'), join(house.history, 'index.json')].some(isLink)) no(403, 'link', 'the history folder is a link, which is not written through');
+  };
+  /** The text on the disk, kept in History before it is replaced, once: always for a save by hand and when something else
+   *  wrote it, else at most one in ten minutes. Without its version nothing is written. */
+  function keepVersion(house: House, disk: string, always: boolean): void {
+    checkHistory(house);
     try {
       const index = loadIndex(house.file);
-      if (always ? holdsText(index, createHash('sha256').update(disk).digest('base64url')) : throttled(index, 'before-save', new Date(), AUTO_MINUTES)) return;
-      createSnapshot(house.file, { reason: 'before-save', text: disk, allow: (f) => o.allows(house.name, f) && statSync(f).size <= MAX_VERSION_FILE });
+      if (holdsText(index, revision(disk)) || (!always && throttled(index, 'before-save', new Date(), AUTO_MINUTES))) return;
+      createSnapshot(house.file, { reason: 'before-save', text: disk, allow: allow(house) });
     } catch (e) {
       console.warn('house-save: no version was kept:', e);
       no(500, 'history', 'the earlier version could not be kept, so nothing was written');
     }
   }
 
+  /** What a person saved, kept as well (#896): another program that writes the file later cannot lose it. The house is
+   *  written by now, so a version that cannot be kept is only told. */
+  function keepSaved(house: House, text: string): { unkept?: true } {
+    try {
+      checkHistory(house);
+      if (!newestHolds(loadIndex(house.file), revision(text))) createSnapshot(house.file, { reason: 'saved', text, allow: allow(house) });
+      return {};
+    } catch (e) {
+      console.warn('house-save: the saved version was not kept:', e);
+      return { unkept: true };
+    }
+  }
+
   async function save(v: Record<string, unknown>): Promise<object> {
-    const { text, base, replace } = v;
-    if (typeof text !== 'string' || !text || typeof base !== 'string' || !/^[0-9a-f]{64}$/.test(base) || (replace !== undefined && typeof replace !== 'boolean')) return no(400, 'bad', 'a save is {house, place, base, text, replace?}');
+    const { text, base, replace, hand } = v;
+    if (typeof text !== 'string' || !text || typeof base !== 'string' || !/^[0-9a-f]{64}$/.test(base) || [replace, hand].some((x) => x !== undefined && typeof x !== 'boolean')) return no(400, 'bad', 'a save is {house, place, base, text, replace?, hand?}');
     const sent = Buffer.from(text);
     if (sent.length > MAX_HOUSE) no(413, 'large', 'the house is too large');
     if (text.includes(SHOWN_MARK.trimEnd())) no(422, 'design', 'this is the house with designs shown on it, not the house itself');
@@ -170,17 +188,18 @@ export function createHouseSave(o: SaveOptions) {
     return inTurn(house, async () => {
       const bytes = readFileSync(house.file), disk = textOf(bytes);
       if (fingerprint(disk) !== base) no(409, 'changed', 'the file changed since it was read', { text: disk });
-      if (disk === text) return { ok: true };
+      const done = () => ({ ok: true, ...(hand === true ? keepSaved(house, text) : {}) });
+      if (disk === text) return done();
       // a house that had something wrong before may be saved, but no save adds to it
       if (problems > 0 && problems > (problemsIn(disk) ?? 0)) no(422, 'unread', 'the text is not a valid house');
-      keepVersion(house, disk, replace === true);
-      try { await commitHouse(house.file, bytes, bytes.subarray(0, 3).equals(BOM) ? Buffer.concat([BOM, sent]) : sent); } catch (e) {
+      keepVersion(house, disk, replace === true || hand === true);
+      try { await commitHouse(house.file, bytes, bytes.subarray(0, 3).equals(BOM) ? Buffer.concat([BOM, sent]) : sent, { keep: false }); } catch (e) {
         if (!(e instanceof CommitConflict)) throw e;
         const now = readFileSync(house.file);
         if (!now.equals(bytes)) no(409, 'changed', 'the file changed since it was read', { text: textOf(now) });
         no(423, 'locked', 'another program is writing the house (house.yaml.home-studio.lock)');
       }
-      return { ok: true };
+      return done();
     });
   }
 

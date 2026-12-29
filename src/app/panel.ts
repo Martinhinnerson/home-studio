@@ -7,6 +7,7 @@ import { mark, materialName, shownValue } from './inherited-field.ts';
 import { openRepeat, repeatable } from './tool-repeat.ts';
 import { componentSection, definitionsSection, openingStyleRow } from './panel-components.ts';
 import { doorFormNotes, doorOpensRow } from './door-opens.ts';   // #778
+import { openingShapeRow } from './opening-looks.ts';   // #883, #884
 import { openingFormOf } from './opening-style-picker.ts';   // #547
 import { holderOf, mergedThing } from './component-logic.ts';
 import { wallActions } from './tool-wall-edit.ts';
@@ -51,6 +52,7 @@ import { aiReady } from './ai-task.ts';
 import { furnishButton, selectedRoom } from './ai-furnish.ts';
 import { materialsLibrary, materialField } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
+import { countsAsSelect } from './panel-areas.ts';   // #882
 import { floorAboveSection } from './panel-floor-above.ts';
 import { editCeilings, levelNote } from './ceiling-follow.ts';
 import { floorButtons } from './panel-floor-settings.ts';
@@ -104,8 +106,10 @@ import { isTerrainPath } from './terrain-edit.ts';
 import { roofLook } from './panel-roof.ts';
 import { bayRoofCommand, docHouse, roofSection } from './tool-roof.ts';
 import { roofAt, roofRef } from '../core/roof-level.ts';
+import { cornerBlock, cornerWallRows } from './panel-corners.ts';
 import { COVERING_COLOURS } from '../geom/coverings.ts';
 import { t } from './i18n.ts';
+import { windowWellSection } from './panel-window-well.ts';
 import { inBrackets, written } from './shortcuts.ts';
 
 /** A floor's sizes: what it may set over the house's defaults, shown with where each comes from (#346). */
@@ -114,7 +118,7 @@ const FLOOR_SIZES = ['height', 'wall', 'outer_wall', 'sill', 'head', 'door_heigh
 const KIND_WORD: Record<string, string> = { wall: t('Wall'), room: t('Room'), item: t('Item'), stair: t('Stairs'), void: t('Floor opening'), roof: t('Roof') };
 const SIDES: Record<string, string> = { n: t('North face'), s: t('South face'), e: t('East face'), w: t('West face'), left: t('Left face'), right: t('Right face') };
 
-const MATERIAL_KEYS = new Set(['material', 'floor', 'facade', 'plinth', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'stripe', 'gables', 'gutters', 'ground', 'roof']);
+const MATERIAL_KEYS = new Set(['material', 'floor', 'ceiling', 'facade', 'plinth', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'stripe', 'gables', 'gutters', 'ground', 'roof']);
 /** The file keys that hold metres: their fields under Advanced take units ("35 cm"). */
 const METRE_KEYS = new Set(['thickness', 'top', 'offset', 'width', 'sill', 'head', 'z', 'height', 'cut', 'knee', 'wall', 'outer_wall', 'door_height', 'door_width', 'window_width', 'facade_from', 'slab', 'from', 'to', 'at', 'size', 'rect', 'points']);
 /** Units after a Properties field that are counts, not metres. */
@@ -319,7 +323,7 @@ export class Panel {
     if (several) this.el.append(...multiSections({
       ed, row: (l, ...c) => this.row(l, ...c), targets: (key) => this.targets(s, key), inheritNum: (...a) => this.inheritNum(...a),
       inheritMat: (...a) => this.inheritMat(...a), inheritSize: (x) => this.inheritSize(x), write: (...a) => this.write(...a),
-      mark: (...a) => this.markRow(...a), materialInput: (...a) => this.materialInput(...a) }));
+      mark: (...a) => this.markRow(...a), materialInput: (...a) => this.materialInput(...a), corners: (walls) => cornerWallRows(this.pieceUi(() => {}), walls) }));
     const friendly = several || (obj ? this.sections(s, obj) : false);
     const links = several ? null : linkSection(ed, s);   // #213: distances, stair alignment, wanted area
     if (links) this.el.append(inGroup(links, s.kind === 'room' ? 'geometry' : 'relationships'));
@@ -500,7 +504,7 @@ export class Panel {
         this.inheritNum(t('Thickness'), 'thickness', this.targets(s, 'thickness')),
         ed.selected.length === 1 && this.curveRow(s, arc),
         ed.selected.length === 1 && !!arc && this.bayRoofRow(s),
-        v.outer && this.row(t('Top'), this.num([...p, 'top'], v.top, 'm', 'next floor')),
+        v.outer ? this.row(t('Top'), this.num([...p, 'top'], v.top, 'm', 'next floor')) : this.wallHeightRow(s, v.height),
         this.row(t('Kind'), this.seg([['inner', t('Inner')], ['outer', t('Outer')]], v.outer ? 'outer' : 'inner', k => this.set([...p, 'outer'], k === 'outer'))));
       if (Array.isArray(v.from) && Array.isArray(v.to)) add(t('Position'),
         this.row(t('Start'), this.num([...p, 'from', 0], v.from[0], 'x'), this.num([...p, 'from', 1], v.from[1], 'y')),
@@ -511,6 +515,7 @@ export class Panel {
       add(t('Finish|surface'),
         this.inheritMat(t('Inside'), 'material', this.targets(s, 'material')),
         v.outer && (this.inheritMat(t('Façade'), 'facade', this.targets(s, 'facade')) ?? this.row(t('Façade'), ...this.mat([...p, 'facade'], v.facade, 'house façade', ''))),
+        ...cornerWallRows(this.pieceUi(() => {}), [{ src: s.src, v }]),                    // #885
         ...faces.map(([side, m]) => this.row(SIDES[side] ?? side + ' face', ...this.mat([...p, 'finish', side], m as string))));
       if (ed.selected.length === 1) this.el.append(inGroup(bandSection(this.pieceUi(add), s, v, Number(v.top ?? docHouse(ed)?.floors[Number(p[1])]?.height ?? 2.5)), 'appearance'));   // #860
       const ops: any[] = Array.isArray(v.openings) ? v.openings : [];
@@ -530,10 +535,10 @@ export class Panel {
       add(t('Kind'), this.row(t('Kind'), this.seg([['window', t('Window')], ['door', t('Door')], ['open', t('Opening')]], v.type ?? 'window', k => {
         // only a window has a covering (#479), and a door's style is no window's (#357): what the new kind cannot
         // have comes off in the same step
-        const off = [k !== 'window' && 'covering', k !== (v.type ?? 'window') && 'style'].filter((key): key is string => !!key && v[key] !== undefined);
+        const off = [k !== 'window' && 'covering', k === 'open' && 'window_well', k !== (v.type ?? 'window') && 'style', ...(k === 'door' ? ['shape', 'rise', 'points'] : [])].filter((key): key is string => !!key && v[key] !== undefined);
         if (!off.length) this.set([...p, 'type'], k);
         else this.outcome(ed.edit((d) => { for (const key of off) d.remove([...p, key]); d.set([...p, 'type'], k); }));
-      })), doorOpensRow(ed, s, v), doorFormNotes(ed, s), openingStyleRow(ed, s, v));
+      })), doorOpensRow(ed, s, v), doorFormNotes(ed, s), openingShapeRow(ed, [s]), openingStyleRow(ed, s, v));
       add(t('Size'),
         this.inheritNum(t('Width'), 'width', this.targets(s, 'width')) ?? this.row(t('Width'), this.num([...p, 'width'], v.width, 'm')),
         v.type !== 'door' && (this.inheritNum(t('Sill'), 'sill', this.targets(s, 'sill')) ?? this.row(t('Sill'), this.num([...p, 'sill'], v.sill, 'm', fmt(0)))),
@@ -543,13 +548,14 @@ export class Panel {
       this.el.append(keepCentred(ed, s));      // #438
       this.el.append(openingPresets(ed, s));   // #49: type, width, height, sill presets and centre on wall
       const form = openingFormOf(ed.raw, v);   // two leaves or a sliding door (#357)
-      const slides = !!form && form !== 'double';
+      const slides = !!form && form !== 'double' && form !== 'folding';
       if (door || form) add(t('Door'),
         this.row(t('Name'), this.text([...p, 'door', 'name'], door?.name, t('Door'))),
         this.row(slides ? t('Slides towards') : t('Hinge'), this.text([...p, 'door', 'hinge'], door?.hinge, 'start')),
         form !== 'pocket' && this.row(slides ? t('Side|door') : t('Opens to'), this.text([...p, 'door', 'opens'], door?.opens, 'side')),
         this.flipRow(form));
       if (v.type === 'door') add(t('Home Assistant'), this.row(t('Sensor'), this.ha([...p, 'door', 'entity'], door?.entity, 'entity', 'binary_sensor')));
+      windowWellSection(this.pieceUi(add), s, v);   // #890
       if ((v.type ?? 'window') === 'window') this.covering(p, v, add);
       return true;
     }
@@ -566,8 +572,9 @@ export class Panel {
         this.row(t('Area'), h('span', {}, summary.measured)),
         'opened' in summary && summary.opened ? h('small', { class: 'room-open' }, summary.opened) : null,
         this.row(t('Boundary length'), h('span', { title: t('Along the inside of the walls, including door spans; not installed trim quantity') }, summary.perimeter)),
-        h('small', {}, t('Includes door spans; not installed trim.')));
-      add(t('Finish|surface'), this.inheritMat(t('Floor|surface'), 'floor', this.targets(s, 'floor'), 'none'));
+        h('small', {}, t('Includes door spans; not installed trim.')),
+        this.row(t('Counts as'), countsAsSelect(docHouse(ed), s.src ?? '', v.counts_as, (c) => { if (c) this.set([...p, 'counts_as'], c); else this.unset([...p, 'counts_as']); })));
+      add(t('Finish|surface'), this.inheritMat(t('Floor|surface'), 'floor', this.targets(s, 'floor'), 'none'), this.inheritMat(t('Ceiling|surface'), 'ceiling', this.targets(s, 'ceiling')));
       add(t('Home Assistant'),
         this.row(t('Area|ha'), this.ha([...p, 'area'], v.area, 'area')),
         this.row(t('Temperature'), this.ha([...p, 'temperature'], v.temperature, 'entity', 'sensor')),
@@ -780,7 +787,7 @@ export class Panel {
       b.title = title;
       return b;
     };
-    if (form && form !== 'double') return this.row(t('Flip'), one(t('Slide direction'), 'hinge', t('Slide the door the other way (X)')),
+    if (form && form !== 'double' && form !== 'folding') return this.row(t('Flip'), one(t('Slide direction'), 'hinge', t('Slide the door the other way (X)')),
       ...(form === 'pocket' ? [] : [one(t('Side|door'), 'swing', t('Move the sliding leaf to the other side of the wall ({keys})', { keys: written('Shift+X') }))]));
     const swing = one(t('Swing'), 'swing', t('Open the door to the other side of the wall ({keys})', { keys: written('Shift+X') }));
     if (form === 'double') return this.row(t('Flip'), swing);
@@ -846,6 +853,17 @@ export class Panel {
     const out = document.createDocumentFragment();
     out.append(box, field.nodes[field.nodes.length - 1]!);       // the message goes outside the box
     return out;
+  }
+
+  /** How high an inner wall goes (#888); empty: all the way up to the ceiling. */
+  private wallHeightRow(s: Selection, height: unknown): HTMLElement {
+    const now = typeof height === 'number' ? height : null;
+    const field = numberField({
+      unit: 'm', id: 'wall-height', label: t('Height'), value: now === null ? '' : fmt(now), placeholder: t('Full height'),
+      commit: (n) => (n === now ? undefined : editRefusal(this.ed, this.ed.edit((d) => { applyCommands(d, [{ op: 'wall.set', wall: s.src!, height: n }]); }))),
+    });
+    field.input.title = t('How high the wall goes. Empty: all the way up to the ceiling.');
+    return this.row(t('Height'), h('span', { class: 'unit' }, field.input, h('i', {}, fieldUnit())), field.nodes[field.nodes.length - 1]!);
   }
 
   /** How far a wall curves off the straight line between its ends (#543); empty or 0: straight. */
@@ -1192,12 +1210,13 @@ export class Panel {
       if (to) sizes.append(this.inheritNum(SIZE_LABELS[k] ?? k, k, [to])!);
     }
     this.el.append(sizes);
+    this.el.append(cornerBlock(this.pieceUi(() => {}), fi) ?? '');   // #885
     const own = collapsible(h('details', { class: 'house-more', 'data-house-more': 'floor' }) as HTMLDetailsElement, 'house:floor');
     own.append(h('summary', {}, t('Settings for this floor')));
     const fs = h('fieldset');
     fs.append(h('legend', {}, t('floor')));
     for (const [k, v] of Object.entries(f)) {
-      if ((FLOOR_SIZES as readonly string[]).includes(k)) continue;
+      if ((FLOOR_SIZES as readonly string[]).includes(k) || k === 'corner_boards') continue;
       if (v === null || typeof v !== 'object') this.field(fs, ['floors', fi, k], k, v);
       else if (k === 'ceiling' && !Array.isArray(v)) this.field(fs, ['floors', fi, k, 'knee'], 'ceiling knee', (v as any).knee);
     }

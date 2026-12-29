@@ -10,12 +10,12 @@
 import type { Door, P2, Side } from '../core/spec.ts';
 import type { DoorStyle } from './opening-styles.ts';
 
-export type DoorForm = 'double' | 'sliding' | 'pocket' | 'patio' | 'bypass';
+export type DoorForm = 'double' | 'sliding' | 'pocket' | 'patio' | 'bypass' | 'folding';
 
 export const formOf = (st: DoorStyle): DoorForm | undefined =>
-  st.slide === 'surface' ? 'sliding' : st.slide ? st.slide : st.leaves === 2 ? 'double' : undefined;
+  st.slide === 'surface' ? 'sliding' : st.slide ? st.slide : st.leaves === 2 ? 'double' : st.fold ? 'folding' : undefined;
 
-/** Does this door sweep an arc? A sliding door and a garage door do not. */
+/** Does this door sweep an arc? A sliding door, a folding door and a garage door do not. */
 export const hasSwing = (d: Door): boolean => !d.overhead && (!d.form || d.form === 'double');
 
 const SIDE: Record<Side, P2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
@@ -65,6 +65,38 @@ export function slidePanels(form: DoorForm, width: number, t: number): Panel[] {
   return [];
 }
 
+// ---- a folding door (#883)
+/** One panel of a folding door: `n` in all fill the hole inside the lining, hinged to each other, half as thick as a leaf. */
+export const foldPanel = (d: Pick<Door, 'width' | 'fold'>): { n: number; w: number; half: number; from: number } => {
+  const n = d.fold ?? 2;
+  return { n, w: (d.width - 2 * LINING) / n, half: 0.015, from: LINING };
+};
+/** The panels' ends along the door with every pair folded `deg` out of the line: [u, v], from the hinge jamb. */
+export function foldPoints(d: Pick<Door, 'width' | 'fold'>, deg: number): P2[] {
+  const { n, w, from } = foldPanel(d), a = (deg * Math.PI) / 180;
+  return Array.from({ length: n + 1 }, (_, i) => [from + i * w * Math.cos(a), i % 2 ? w * Math.sin(a) : 0]);
+}
+const foldAngle = (d: Pick<Door, 'swing'>) => Math.min(89, Math.abs(d.swing || 80));
+/** What the plan draws of a folding door: its panels half folded, and the rest of the hole as a dashed line. */
+export function foldSymbol(d: Door): { leaves: P2[]; track: [P2, P2] } {
+  const { width, at } = doorFrame(d), pts = foldPoints({ ...d, width }, 60);
+  return { leaves: pts.map(([u, v]) => at(u, v)), track: [at(pts[pts.length - 1][0], 0), at(width, 0)] };
+}
+/** The floor a folding door's panels pass over, as one convex outline (a little more than they need). */
+export function foldSweep(d: Door): P2[] {
+  const { width, at } = doorFrame(d), { w, from } = foldPanel({ ...d, width }), max = foldAngle(d), k = Math.sin((max * Math.PI) / 180);
+  const c = Math.cos((max * Math.PI) / 180);
+  return [at(0, 0), at(from + w * c, w * k), at(Math.max(from + w * c, width - from - w), w * k), at(width, 0)];
+}
+
+/** The width one can walk through, metres: a hinged door's leaf (never the side light beside it), a patio or bypass
+ *  door's one half, what a folding door's folded panels leave. */
+export function freeWidth(d: Door): number {
+  if (d.form === 'patio' || d.form === 'bypass') return d.width / 2;
+  if (d.form === 'folding') { const p = foldPoints(d, foldAngle(d)); return d.width - p[p.length - 1][0]; }
+  return d.width;
+}
+
 /** What the plan draws of a door that slides, house metres: the panels shut, where a moving one goes when open
  *  (dashed), the pocket in the wall, and an arrow the way it slides. `t` the wall's thickness. */
 export function slideSymbol(d: Door): { panels: P2[][]; dashed: P2[][]; slot: P2[] | null; arrow: [P2, P2][] } {
@@ -84,6 +116,7 @@ export function slideSymbol(d: Door): { panels: P2[][]; dashed: P2[][]; slot: P2
 
 /** The panels as convex outlines and lines, for drawing bounds and exports. */
 export const slidePoints = (d: Door): P2[] => {
+  if (d.form === 'folding') { const s = foldSymbol(d); return [...s.leaves, ...s.track]; }
   const s = slideSymbol(d);
   return [...s.panels, ...s.dashed, ...(s.slot ? [s.slot] : []), ...s.arrow].flat();
 };

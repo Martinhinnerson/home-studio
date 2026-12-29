@@ -5,8 +5,10 @@
 import { parse } from 'yaml';
 import { diffElements, type Change } from './alternatives.ts';
 
-export const SNAPSHOT_REASONS = ['manual', 'before-import', 'before-agent', 'before-publish', 'before-migrate', 'before-adopt', 'before-save', 'before-ha-pull', 'replaced-ha-draft'] as const;
+export const SNAPSHOT_REASONS = ['manual', 'before-import', 'before-agent', 'before-publish', 'before-migrate', 'before-adopt', 'before-save', 'before-ha-pull', 'replaced-ha-draft', 'saved', 'before-outside', 'before-command'] as const;
 export type SnapshotReason = (typeof SNAPSHOT_REASONS)[number];
+/** What a person made here (#896): saved by hand, or in the editor when something else wrote the file. */
+const OWN: readonly SnapshotReason[] = ['saved', 'before-outside'];
 export const SNAPSHOT_FORMAT = 'home-studio-snapshots';
 
 /** What one snapshot holds: path (relative to the house, or `alts/<name>.yaml`) -> sha256 of the bytes. */
@@ -31,6 +33,13 @@ export function parseIndex(text: string): SnapshotIndex {
   return v;
 }
 export const indexText = (i: SnapshotIndex) => JSON.stringify(i, null, 1) + '\n';
+/** The versions of `to` and those only `from` has, oldest first; null when one id means two different versions. */
+export function mergeIndex(to: SnapshotIndex, from: SnapshotIndex): SnapshotIndex | null {
+  const have = new Map(to.snapshots.map((s) => [s.id, s]));
+  if (from.snapshots.some((s) => have.has(s.id) && JSON.stringify(have.get(s.id)) !== JSON.stringify(s))) return null;
+  const more = from.snapshots.filter((s) => !have.has(s.id));
+  return more.length ? { ...to, snapshots: [...to.snapshots, ...more].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)) } : to;
+}
 
 /** `2026-12-24T09-30-00Z-before-import`, made unique among `taken`. */
 export function snapshotId(at: Date | string, reason: SnapshotReason, taken: Iterable<string> = []): string {
@@ -65,11 +74,18 @@ export function throttled(index: SnapshotIndex, reason: SnapshotReason, now: Dat
 /** A version holds the house text with this revision. */
 export const holdsText = (index: SnapshotIndex, revision: string): boolean => index.snapshots.some((s) => s.revision === revision);
 
-/** What prune removes: unnamed snapshots beyond the newest `keep`. Named ones always stay. */
+/** Newest first; of two made in the same moment, the later one. */
+export const newestFirst = (index: SnapshotIndex): SnapshotEntry[] => [...index.snapshots].reverse().sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+/** The newest version holds the text with this revision: saving it once more adds nothing (#896). */
+export const newestHolds = (index: SnapshotIndex, revision: string): boolean => newestFirst(index)[0]?.revision === revision;
+
+/** What prune removes: unnamed snapshots beyond the newest `keep`, and of those a person saved beyond their own newest
+ *  `keep`, so that many automatic ones never push out a save by hand (#896). Named ones always stay. */
 export function pruneSelect(index: SnapshotIndex, keep: number): SnapshotEntry[] {
   if (!Number.isInteger(keep) || keep < 0) throw new Error('--keep needs a whole number, 0 or more');
   const unnamed = index.snapshots.filter((s) => !s.named).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? 1 : -1));
-  return unnamed.slice(keep);
+  const own = (s: SnapshotEntry) => OWN.includes(s.reason);
+  return [...unnamed.filter(own).slice(keep), ...unnamed.filter((s) => !own(s)).slice(keep)];
 }
 
 /** The manifest as it is written to `<id>.json`. */

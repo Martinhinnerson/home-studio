@@ -10,7 +10,7 @@ type V2 = [number, number];
 type V3 = [number, number, number];
 type Rect4 = [number, number, number, number];
 /** A stair's parts in the order walked: flights (their direction) and landings, each with its treads (rect, top z). */
-export interface RunPart { flight: boolean; dir: V2 | null; treads: { rect: Rect4; z: number }[] }
+export interface RunPart { flight: boolean; dir: V2 | null; treads: { rect: Rect4; z: number }[]; wedges?: { rail: { left: V3[]; right: V3[] } } }
 
 /** How high a stair's handrail stands over the treads (its usual height; a bound railing's default). */
 export const STAIR_RAIL_HEIGHT = 0.9;
@@ -37,6 +37,7 @@ export function railStops(layout: RunPart[], side: 'left' | 'right'): V3[] {
   };
   const keep = (p: V3[]) => p.filter((_q, j) => j === 0 || j === p.length - 1 || j % 3 === 0);
   layout.forEach((part, k) => {
+    if (part.wedges) { for (const q of part.wedges.rail[side]) add([...q]); return; }     // a turn of wedge steps, a spiral (stair-wedges.ts)
     if (part.flight) {
       for (const q of keep(flightPts(part))) add([q[0], q[1], q[2]]);
       return;
@@ -58,7 +59,7 @@ export function railStops(layout: RunPart[], side: 'left' | 'right'): V3[] {
 
 /** The posts of a stair's side (railStops of its layout), for a stair on a floor `floorHeight` high. */
 export function stairRailStops(st: Parameters<typeof stairLayout>[0], floorHeight: number, side: 'left' | 'right'): V3[] {
-  return railStops(stairLayout(st, floorHeight).parts.map((p) => ({ flight: p.flight, dir: p.dir, treads: p.treads })), side);
+  return railStops(stairLayout(st, floorHeight).parts.map((p) => ({ flight: p.flight, dir: p.dir, treads: p.treads, ...(p.wedges ? { wedges: p.wedges } : {}) })), side);
 }
 
 /** Each point's distance along the line in plan. */

@@ -1,11 +1,19 @@
 // #50: patterns draw in the 3D view and the plan, and the Materials library arms Paint and adds materials.
 import { strict as assert } from 'node:assert';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from './guard.ts';
+import { chromium, deadline, stepTimeout } from './guard.ts';
 import { serveEditor } from './guard.ts';
 import modelIndex from '../../library/models/index.json';
 
-const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
+deadline(280000);
+stepTimeout(90000);                                                    // the walk at the end: software-rendered frames
+// two flat ceilings and one under a roof with roof windows (#892)
+const lids = mkdtempSync(join(tmpdir(), 'ceilings-'));
+writeFileSync(join(lids, 'house.yaml'), readFileSync(join(import.meta.dir, '../fixtures/model/roof-windows.yaml'), 'utf8')
+  .replace('{key: hall,', '{key: hall, ceiling: boards,').replace('{key: loft,', '{key: loft, ceiling: panel_white,'));
+const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')], ['lids', lids]]));
 const errors: string[] = [];
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
@@ -116,6 +124,65 @@ try {
   await recent.click();
   assert.equal(await hex.inputValue(), '#3eab40');
   assert.equal(await recent.getAttribute('aria-pressed'), 'true');
+
+  // A room's ceiling (#892): Paint takes it instead of the floor when that is ticked, and Properties shows it.
+  await page.check('#paint-ceiling');
+  await page.mouse.click(floor.x, floor.y);
+  await page.waitForFunction(() => { const { ed } = (window as any).studio; return ed.ready && ed.raw.floors[0].rooms[0].ceiling; });
+  const room = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].rooms[0]);
+  const { floor: under } = await room();
+  assert.equal((await room()).ceiling, '#3eab40');
+  assert.notEqual(under, '#3eab40', 'the floor is left alone');
+  const shot = async (page: any, name: string) => { if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, name + '.png') }); };
+  await shot(page, 'ceiling-paint');
+  await page.click('#tools [data-tool=select]');
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.select({ kind: 'room', path: ['floors', 0, 'rooms', 0], src: 'ground.rooms[0]' }); });
+  const row = page.locator('#properties [data-inherit=ceiling]');
+  await row.scrollIntoViewIfNeeded();
+  assert.match(await row.innerText(), /Ceiling/);
+  assert.equal(await row.locator('input').first().inputValue(), '#3eab40');
+  await shot(page, 'ceiling-properties');
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => { const { ed } = (window as any).studio; return ed.ready && !ed.raw.floors[0].rooms[0].ceiling; });
+
+  // In Walk it is over one's head, flat and under the roof; no other view has it.
+  const looks: { width: number; height: number; dark?: boolean; floors: number[] }[] = [{ width: 1400, height: 900, floors: [0, 1] }];
+  if (process.env.SHOT_DIR) looks.push({ width: 1400, height: 900, dark: true, floors: [1] }, { width: 390, height: 844, floors: [0, 1] });
+  for (const { width, height, dark, floors } of looks) for (const at of floors) {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 500, isMobile: width < 500, colorScheme: dark ? 'dark' : 'light' }), walk = await context.newPage();
+    walk.on('pageerror', e => errors.push(e.message));
+    await walk.goto(server.url + `?example=lids&view=floor&floor=${at ? 'attic' : 'ground'}`);
+    await walk.waitForFunction(() => (window as any).studio?.ed.ready);
+    const seen = await walk.evaluate(() => { let n = 0; (window as any).studio.vp.model.traverse((o: any) => { if (o.userData.finish && o.userData.role === 'ceiling') { let up = o, on = true; while (up) { on &&= up.visible; up = up.parent; } if (on) n++; } }); return n; });
+    assert.equal(seen, 0, 'no ceiling in the 3D view from above');
+    await walk.locator('#walk').evaluate((b: HTMLElement) => b.click());
+    await walk.waitForFunction(() => { const r = (window as any).studio.render; return r.active && r.walking.active && r.viewer?.core._game?.cam === 'first' && r.viewer.core._game.figY != null; });
+    const over = await walk.evaluate(() => {
+      const c = (window as any).studio.render.viewer.core, g = c._game;
+      g.pitch = 0.45; g.face = 0.9; c._invalidate();
+      const out: string[] = [];
+      c._scene.traverse((o: any) => { if (o.isMesh && o.parent) { let up = o, lid = false, on = true; while (up) { lid ||= up.userData.finish && up.userData.role === 'ceiling'; on &&= up.visible; up = up.parent; } if (lid && on) out.push(o.material.side); } });
+      return { sides: out, floor: g.floor };
+    });
+    assert.equal(over.floor, at ? 'attic' : 'ground');
+    // the plain ceiling's daylight, and 1 cm under it
+    const light = await walk.evaluate(() => {
+      const c = (window as any).studio.render.viewer.core, k = c._game.floor, plain = c._ceil[k]?.mesh, own = c._ownCeil.find((x: any) => x.floor === k).node, m: any[] = [];
+      own.traverse((o: any) => { if (o.isMesh) m.push(o); });
+      m[0].geometry.computeBoundingBox(); m[0].updateWorldMatrix(true, false);
+      return { glow: m.map((o) => o.material.emissiveIntensity), want: c._ceilGlow(), map: m.every((o) => !!o.material.map && o.material.emissiveMap === o.material.map),
+        under: plain ? plain.position.y - m[0].geometry.boundingBox.clone().applyMatrix4(m[0].matrixWorld).max.y : null };
+    });
+    assert(light.want > 0 && light.glow.every((v) => v === light.want), `daylight on the ceiling: ${JSON.stringify(light)}`);
+    assert(light.map, 'in its own pattern');
+    if (at) assert.equal(light.under, null, 'under the roof there is no plain flat one');
+    else assert(Math.abs(light.under! - 0.01) < 1e-4, `just under the plain ceiling: ${light.under}`);
+    assert(over.sides.length > 0, `the ceiling is there on foot, floor ${at}`);
+    assert(over.sides.every((v) => Number(v) === 0), 'drawn from below only: ' + over.sides);
+    await walk.evaluate(() => new Promise<void>((res) => { let i = 0; const f = () => (++i >= 6 ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); }));
+    await shot(walk, `ceiling-walk-${at ? 'slope' : 'flat'}-${width}${dark ? '-dark' : ''}`);
+    await context.close();
+  }
   assert.deepEqual(errors, []);
   console.log('Materials library passed');
 } finally { await browser.close(); server.stop(true); }

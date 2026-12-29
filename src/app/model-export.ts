@@ -2,22 +2,24 @@
 // by the same code as the command line (src/export/). Made in the browser, so it needs no server and works online.
 import { imperial } from '../core/display-units.ts';
 import type { House } from '../core/spec.ts';
-import { drawingDxf } from '../export/dxf.ts';
+import { drawingDxf, facadeDxf } from '../export/dxf.ts';
 import { usedAreas, usedEntities } from '../ha/match.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import { dependencyPaths } from '../io/project-deps.ts';
 import { shareReader } from '../share/reader.ts';
+import { addFacades, checkPlanned, chosenFacade } from './facade-options.ts';
 import { downloadBytes, type Source } from './files.ts';
 import { isModelFile } from './home-logic.ts';
 import { runModelFile, type ModelRun } from './model-export-run.ts';
 import { h } from './panel.ts';
-import { msg, t } from './i18n.ts';
+import { lang, msg, t } from './i18n.ts';
+import { sheetLanguage } from './sheet-names.ts';
 import { plannedChoice } from './planned-choice.ts';
 import { forOthers } from '../core/house-parts.ts';
 
 type Kind = 'dxf' | 'glb' | 'ifc';
 const KINDS: [Kind, string, string][] = [
-  ['dxf', msg('CAD drawing (DXF)'), msg('A floor plan in metres, for CAD programs, kitchen planners and electricians.')],
+  ['dxf', msg('CAD drawing (DXF)'), msg('A floor plan or a facade in metres, for CAD programs, kitchen planners and electricians.')],
   ['glb', msg('3D model (GLB)'), msg('The whole house with its colours, for 3D programs and viewers, such as Blender.')],
   ['ifc', msg('Building model (IFC)'), msg('Walls, doors, windows and rooms as building parts, for an architect’s or builder’s program.')],
 ];
@@ -61,6 +63,7 @@ export function modelExportDialog(draft: () => House, shown: { floor: string; al
   });
   const kindNow = (): Kind => radios.find((r) => r.box.checked)?.kind ?? 'dxf';
   const plan = h('select', { name: 'plan' }, ...house.floors.map((f) => h('option', { value: f.id }, f.name || f.id)), h('option', { value: 'site' }, t('Site plan'))) as HTMLSelectElement;
+  addFacades(plan, house);
   plan.value = shown.floor === 'site' || house.floors.some((f) => f.id === shown.floor) ? shown.floor : house.floors[0]?.id ?? 'site';
   const planRow = h('label', {}, t('Plan'), plan);
   const name = h('input', { type: 'text', name: 'file-name', maxlength: '100', autocomplete: 'off', spellcheck: 'false' }) as HTMLInputElement;
@@ -122,7 +125,9 @@ export function modelExportDialog(draft: () => House, shown: { floor: string; al
     try {
       house = draft();
       if (kind === 'dxf') {
-        const { dxf } = drawingDxf(house, { floor: plan.value, planned: planned.on(house), ...(imperial() ? { units: 'ft-in' as const } : {}) });
+        const facade = chosenFacade(house, plan.value), o = { planned: planned.on(house), ...(imperial() ? { units: 'ft-in' as const } : {}) };
+        if (facade) checkPlanned(house, facade.building, o.planned);
+        const { dxf } = facade ? facadeDxf(house, facade.side, { ...o, building: facade.building, ...sheetLanguage(undefined, lang, lang) }) : drawingDxf(house, { ...o, floor: plan.value });
         downloadBytes(file, new TextEncoder().encode(dxf), MIME[kind]);
       } else {
         working(true);

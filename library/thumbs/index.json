@@ -116,6 +116,18 @@
    "bytes": 3558,
    "hash": "dbdf3a21150c4050"
   },
+  "oven": {
+   "file": "oven.webp",
+   "size": 256,
+   "bytes": 3230,
+   "hash": "bf2c0a7101dd7334"
+  },
+  "dishwasher": {
+   "file": "dishwasher.webp",
+   "size": 256,
+   "bytes": 5396,
+   "hash": "fffa169b864e30c1"
+  },
   "toilet": {
    "file": "toilet.webp",
    "size": 256,
@@ -146,6 +158,60 @@
    "bytes": 6402,
    "hash": "05d9665d355065a3"
   },
+  "dryer": {
+   "file": "dryer.webp",
+   "size": 256,
+   "bytes": 5654,
+   "hash": "17158aed24907909"
+  },
+  "sauna_heater": {
+   "file": "sauna_heater.webp",
+   "size": 256,
+   "bytes": 6692,
+   "hash": "beba35a36192d825"
+  },
+  "sauna_bench": {
+   "file": "sauna_bench.webp",
+   "size": 256,
+   "bytes": 12244,
+   "hash": "fd94d4e57b88b566"
+  },
+  "wood_stove": {
+   "file": "wood_stove.webp",
+   "size": 256,
+   "bytes": 2442,
+   "hash": "dd8bdfe8ae020381"
+  },
+  "fireplace": {
+   "file": "fireplace.webp",
+   "size": 256,
+   "bytes": 3926,
+   "hash": "2228c94e3c9d76f1"
+  },
+  "tiled_stove": {
+   "file": "tiled_stove.webp",
+   "size": 256,
+   "bytes": 4082,
+   "hash": "743167b40ebdc970"
+  },
+  "radiator": {
+   "file": "radiator.webp",
+   "size": 256,
+   "bytes": 8086,
+   "hash": "d2f3a7183f9639cf"
+  },
+  "water_heater": {
+   "file": "water_heater.webp",
+   "size": 256,
+   "bytes": 3724,
+   "hash": "25240aba28f57232"
+  },
+  "wall_heat_pump": {
+   "file": "wall_heat_pump.webp",
+   "size": 256,
+   "bytes": 6608,
+   "hash": "bb200eff7020c076"
+  },
   "box": {
    "file": "box.webp",
    "size": 256,
@@ -157,12 +223,6 @@
    "size": 256,
    "bytes": 5238,
    "hash": "713ad9a8dcf21771"
-  },
-  "radiator": {
-   "file": "radiator.webp",
-   "size": 256,
-   "bytes": 8086,
-   "hash": "d2f3a7183f9639cf"
   },
   "sport_boat": {
    "file": "sport_boat.webp",

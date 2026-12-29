@@ -4,6 +4,7 @@ import { leafHeight } from '../geom/openings.ts';
 import { insideOrNull } from '../geom/room-inside.ts';
 import type { House, Item, Wall } from './spec.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
+import { wallHeight } from './wall-top.ts';
 
 export interface Costs { floor_m2?: number; wall_m?: number; wall_m2?: number; opening?: number; currency?: string;
   finishes?: Record<string, number> }   // per m2 of each finish material (room floors, wall faces and bands)
@@ -49,15 +50,15 @@ export function metricsOf(house: House, clearanceViolations: number, costs?: Cos
       for (const o of w.ops) {
         openings[o.kind]++; openings.total++;
         const sill = o.sill ?? (o.kind === 'window' ? f.sill : 0), head = (o.kind === 'window' ? o.head ?? f.head : o.kind === 'door' ? leafHeight(o.head, f) : o.head ?? f.door_height);
-        cut += Math.max(0, o.b - o.a) * Math.max(0, head - sill);
+        cut += Math.max(0, o.b - o.a) * Math.max(0, (w.height === undefined ? head : Math.min(head, w.height)) - sill);
       }
-      const face = Math.max(0, len * f.height - cut);
+      const face = Math.max(0, len * wallHeight(w, f) - cut);
       wl += len; wa += face;
       for (const side of new Set([...Object.keys(w.finish ?? {}), ...Object.keys(w.bands ?? {})]) as Set<'n' | 's' | 'e' | 'w'>) {
         let banded = 0;
         for (const b of w.bands?.[side] ?? []) {
           const lo = w.angle ? 0 : w.horiz ? w.rect[0] : w.rect[1], hi = w.angle ? len : w.horiz ? w.rect[2] : w.rect[3];   // a, b are on the wall's axis
-          const a = Math.min(len, Math.max(0, Math.min(b.b ?? hi, hi) - Math.max(b.a ?? lo, lo))) * Math.max(0, Math.min(b.z1 ?? f.height, f.height) - Math.max(b.z0 ?? 0, 0));
+          const a = Math.min(len, Math.max(0, Math.min(b.b ?? hi, hi) - Math.max(b.a ?? lo, lo))) * Math.max(0, Math.min(b.z1 ?? Infinity, wallHeight(w, f)) - Math.max(b.z0 ?? 0, 0));
           banded += a; fin(b.material, a);
         }
         fin(w.finish?.[side], Math.max(0, face - Math.min(banded, face)));

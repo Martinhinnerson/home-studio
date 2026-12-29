@@ -92,6 +92,23 @@ try {
   assert.equal(file.bytes.subarray(0, 5).toString(), '%PDF-');
   assert.match(file.name, /a2\.pdf$/);
 
+  // --- a facade (#874): a whole side of the house, in the same dialog; what only a plan has is put away ------------
+  await menu(page, '#export-drawing');
+  await d.locator('[name=plan]').selectOption('facade:south');
+  assert.deepEqual(await d.locator('[name=plan] optgroup option').allInnerTexts().then((l) => l.length), 4);
+  assert.equal(await d.locator('[name=preset]').isVisible(), false);
+  assert.equal(await d.locator('[name=levels]').isVisible(), false);
+  assert.equal(await d.locator('[data-list]').isVisible(), false);
+  await d.locator('[name=format]').selectOption('SVG');
+  await page.screenshot({ path: join(shots, 'desktop-facade.png') });
+  file = await download(page, () => d.locator('[type=submit]').click());
+  assert.match(file.name, /facade-south.*\.svg$/);
+  assert.match(file.bytes.toString(), /data-facade="south"/);
+  await menu(page, '#export-drawing');
+  await d.locator('[name=format]').selectOption('PDF');
+  assert.equal(await d.locator('[name=preset]').isVisible(), true, 'a plan has its layers again');
+  await d.locator('[data-cancel]').click();
+
   // --- the drawing set: a preset, A1, and the pages of a design alternative --------------------------------------
   await menu(page, '#export-drawing-set');
   const set = page.locator('.drawing-set-dialog');
@@ -103,8 +120,15 @@ try {
   file = await download(page, () => set.locator('[type=submit]').click());
   assert.equal(file.bytes.toString('latin1').match(/\/Type \/Page\b/g)!.length, 3, 'two floors and the proposed page');
 
-  // the elevations are offered by name, the facades ticked (#719), and only the ticked ones become pages
+  // four facades with one tick (#874)
   await menu(page, '#export-drawing-set');
+  await set.locator('[name=facades]').check();
+  file = await download(page, () => set.locator('[type=submit]').click());
+  assert.equal(file.bytes.toString('latin1').match(/\/Type \/Page\b/g)!.length, 6, 'two floors and four facades');
+
+  // the walls inside are offered by name (#719), and only the ticked ones become pages
+  await menu(page, '#export-drawing-set');
+  await set.locator('[name=facades]').uncheck();
   assert.equal(await set.locator('.set-walls').isVisible(), false);
   await set.locator('[name=elevations]').check();
   await set.locator('.set-walls summary').click();
@@ -140,6 +164,15 @@ try {
   assert.equal(await s.locator('.sl-problems').count(), 0, 'new views are put clear of each other');
   assert.equal(await s.locator('[data-view-handle]').count(), 3);
   assert.doesNotMatch(await s.locator('.sl-rows').innerText(), /ground|walls\[/, 'no internal ids');
+
+  // a facade is a view too; taken off again it leaves the sheet as it was
+  await add('facade', null, '200');
+  assert.equal((await sheets(page))[0].views[3].side, 'north');
+  assert.match(await s.locator('.sl-rows').innerText(), /4\. .*[Ff]acade/);
+  assert.equal(await s.locator('.sl-problems').count(), 0);
+  await page.screenshot({ path: join(shots, 'desktop-sheet-facade.png') });
+  await s.locator('[data-key=remove-view]').click();
+  assert.equal((await sheets(page))[0].views.length, 3);
 
   // relabel, and a preset for the plan
   await s.locator('[data-key=row-0]').click();

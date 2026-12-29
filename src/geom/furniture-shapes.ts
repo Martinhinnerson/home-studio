@@ -9,10 +9,14 @@ import { PyRandom } from './furniture-rng.ts';
 import { kitchen, closet } from './furniture-built-in.ts';
 import { natureTree } from './tree-shapes.ts';
 import { boat } from './boats.ts';
+import { dishwasher, fireplace, oven, saunaBench, saunaHeater, tiledStove, wallHeatPump, waterHeater, woodStove, type Flue } from './heating.ts';
 
 /** A Mesh with the Python builder's call shapes (bevels are accepted and left out: they don't
  *  change an object's size). */
 export class B {
+  /** Where a fire's flue pipe ends (#879), when the house says; heating.ts has what it assumes without. */
+  flue?: Flue;
+
   constructor(public mesh: Mesh, public M: Materials) {}
 
   box(x0: number, y0: number, x1: number, y1: number, z0: number, z1: number, m: Material, _bevel = 0): void {
@@ -618,6 +622,8 @@ export const TYPES: Record<string, Shape> = {
   fridge, washer, toilet, washbasin, bathtub, shower, tv, speaker, radiator, plant, rug, piano, car, tree, bush, hedge, paving,
   fence, water, flowerbed, planter, parasol, trampoline, mailbox, shed, stones, lamppost, pergola,
   sport_boat: boat, small_motorboat: boat,
+  wood_stove: woodStove, fireplace, tiled_stove: tiledStove, sauna_heater: saunaHeater, sauna_bench: saunaBench,
+  water_heater: waterHeater, wall_heat_pump: wallHeatPump, dishwasher, oven, dryer: washer,
 };
 
 /** Garden types: the viewer treats them as the garden wherever they stand. */

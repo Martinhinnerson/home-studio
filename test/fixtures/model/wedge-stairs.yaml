@@ -1,0 +1,34 @@
+# Stairs with wedge steps: an L with winders, a U with winders, a spiral stair once round with a round opening, and one
+# of three quarters of a turn with a square opening.
+format: 1
+house: Wedge stairs
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    facade: render
+    walls:
+      - {from: [0, 0], to: [12, 0], outer: true}
+      - {from: [12, 0], to: [12, 6], outer: true}
+      - {from: [12, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms:
+      - {key: hall, name: Hall, rects: [[0, 0, 12, 6]], floor: oak}
+    stairs:
+      - {rect: [0.8, 1.2, 3.2, 4.2], up: n, shape: l, turn: right, width: 0.8, winders: 3, steps: 15, railing: both}
+      - {rect: [4.0, 1.4, 5.8, 3.8], up: n, shape: u, turn: left, width: 0.85, winders: 6, steps: 16, railing: both, under: 0.2}
+      - {rect: [6.6, 1.6, 8.6, 3.6], up: n, shape: spiral, turn: right, steps: 15, railing: left}
+      - {rect: [9.3, 1.5, 11.5, 3.7], up: n, shape: spiral, turn: left, degrees: 270, steps: 15, railing: right, well_shape: square, under: solid}
+  - id: upper
+    z: 2.7
+    height: 2.4
+    facade: render
+    walls:
+      - {from: [0, 0], to: [12, 0], outer: true}
+      - {from: [12, 0], to: [12, 6], outer: true}
+      - {from: [12, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms:
+      - {key: landing, name: Landing, rects: [[0, 0, 12, 6]], floor: oak}
+sections:
+  - {id: a, name: A, from: [0, 2.6], to: [12, 2.6], look: left, depth: 4}

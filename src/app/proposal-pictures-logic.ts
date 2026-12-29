@@ -69,10 +69,10 @@ function floorShapes(f: Floor): Shape[] {
   for (const d of f.doors) add('door' + sig(d.hinge, d.free, d.opens, d.opens_vec, d.swing, d.form, d.overhead, d.thick), hull([d.hinge, d.free]));
   // an outline: by its corners; the name and the floor material are not shapes (only indoors or out is)
   for (const r of f.rooms) add('room' + sig(r.points ?? r.rects, r.floor === null), r.points ?? hull(r.rects.flatMap((x) => box(x))));
-  for (const s of f.stairs) add('stair' + sig(s.rect, s.up, s.shape, s.turn, s.width, s.landing, s.steps, s.rise, s.flights, f.height), box(s.rect));
+  for (const s of f.stairs) add('stair' + sig(s.rect, s.up, s.shape, s.turn, s.width, s.landing, s.steps, s.rise, s.flights, f.height, ...(s.winders || s.shape === 'spiral' ? [s.winders, s.degrees, s.pole, s.z] : [])), box(s.rect));
   for (const b of f.blocks ?? []) add('block' + sig(b.points, b.cuts, b.height), hull(b.points));
   for (const b of f.balconies ?? []) add('balcony' + sig(b.rect, b.against, !!b.railing), box(b.rect));
-  for (const w of f.wells ?? []) add('well' + sig(w.rects, w.rail), hull(w.rects.flatMap((x) => box(x))));
+  for (const w of f.wells ?? []) add('well' + sig(w.rects, w.rail, ...(w.polys ? [w.polys] : [])), hull(w.rects.flatMap((x) => box(x))));
   for (const it of [...f.furniture, ...f.devices]) { const s = itemShape(it); if (s) out.push(s); }
   for (const s of deviceSymbols(f)) for (const p of s.points) add('symbol' + sig(s.kind, s.glyph, s.facing, p), box([p[0] - DEVICE_SYMBOL_RADIUS, p[1] - DEVICE_SYMBOL_RADIUS, p[0] + DEVICE_SYMBOL_RADIUS, p[1] + DEVICE_SYMBOL_RADIUS]));
   return out;

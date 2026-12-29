@@ -3,13 +3,17 @@
 // every tread at its height, the steps and the rise, and the warnings stair.add would give. A placed
 // or clicked stair gets handles: run (the far end), width (the first flight's inner edge) and, for an
 // L or U stair, turn (the far side across: drag it over the first flight to turn the other way).
+// The turn of an L or U stair is a landing or wedge steps ('lw', 'uw'; #875). A spiral stair (#876) is placed about its pole:
+// press there and drag out to where one starts (or click twice); its handles are the diameter and how far it turns.
 // Everything goes through the command layer (stair.add / stair.set), one undo step per commit.
 import { displayUnits, showLength } from '../core/display-units.ts';
 // Its other mode, "Floor opening", cuts the floor without a stair (voids and hatches, tool-void.ts).
 import * as THREE from 'three';
 import type { Side, Stair } from '../core/spec.ts';
 import { floorAbove } from '../core/ops/stair.ts';
-import { stairLayout, stairProblems, type V2 } from '../geom/stair-layout.ts';
+import { stairLayout, stairProblems, treadPoly, treadWalk, WINDERS, type V2 } from '../geom/stair-layout.ts';
+import { SPIRAL_DEGREES, SPIRAL_POLE } from '../geom/stair-wedges.ts';
+import { stairPick, type StairKind } from './stair-pick.ts';
 import { problemText } from './stair-words.ts';
 import type { EditCommand } from './commands.ts';
 import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
@@ -20,12 +24,18 @@ import { t } from './i18n.ts';
 import { VoidDraw } from './tool-void.ts';
 import { VoidHandles } from './tool-void-handles.ts';
 
-export type StairKind = 'straight' | 'landing' | 'l' | 'u';
+export type { StairKind };
+/** What the kind's footprint is laid out as: wedge steps take the place of the landing in the same L or U. */
+export const plainKind = (k: StairKind): StairKind => (k === 'lw' ? 'l' : k === 'uw' ? 'u' : k);
+/** An L or U with its turn on wedge steps or a landing; another kind as it is. */
+const turning = (k: string, wedges: boolean): StairKind => (wedges && (k === 'l' || k === 'u') ? `${k}w` : k as StairKind);
+export const wedged = (k: StairKind): boolean => k === 'lw' || k === 'uw';
 const DIRS: Record<Side, V2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
 
 /** A stair as the tool sees it: its foot (the middle of the first step's front edge), the way up,
  *  how far it runs, the first flight's width, and across: from the first flight's outer edge to the far side. */
-export interface StairFrame { foot: P; up: Side; run: number; width: number; across: number; turn: 'left' | 'right'; kind: StairKind; landing?: number }
+export interface StairFrame { foot: P; up: Side; run: number; width: number; across: number; turn: 'left' | 'right'; kind: StairKind; landing?: number;
+  /** wedge steps of an L or U */ winders?: number; /** how far a spiral turns, and its pole's diameter */ degrees?: number; pole?: number }
 
 const dot = (a: V2, b: V2) => a[0] * b[0] + a[1] * b[1];
 /** Towards the turn (an L or U stair), or the right going up (a straight one). */
@@ -46,6 +56,8 @@ export function frameRect(f: StairFrame): [number, number, number, number] {
 /** The stair entry's keys for a frame (rect, up, shape, turn, width, landing). */
 export function frameKeys(f: StairFrame): Record<string, unknown> {
   const k: Record<string, unknown> = { rect: frameRect(f), up: f.up };
+  if (f.kind === 'spiral') return { ...k, shape: 'spiral', turn: f.turn, ...((f.degrees ?? SPIRAL_DEGREES) !== SPIRAL_DEGREES ? { degrees: f.degrees } : {}) };
+  if (wedged(f.kind)) return { ...k, shape: plainKind(f.kind), turn: f.turn, width: r3(f.width), winders: f.winders ?? WINDERS[plainKind(f.kind) as 'l' | 'u'] };
   if (f.kind === 'l' || f.kind === 'u') Object.assign(k, { shape: f.kind, turn: f.turn, width: r3(f.width) });
   if (f.kind === 'landing' || f.kind === 'u') k.landing = r3(f.landing ?? f.width);
   return k;
@@ -53,13 +65,37 @@ export function frameKeys(f: StairFrame): Record<string, unknown> {
 /** The frame of a stair in the file (the inverse of frameRect). */
 export function frameOf(st: Stair): StairFrame {
   const up = st.up ?? 'n', turn = st.turn ?? 'right';
-  const kind: StairKind = st.shape === 'l' || st.shape === 'u' ? st.shape : st.landing !== undefined ? 'landing' : 'straight';
+  const kind: StairKind = st.shape === 'spiral' ? 'spiral' : st.shape === 'l' || st.shape === 'u' ? (st.winders ? `${st.shape}w` as const : st.shape) : st.landing !== undefined ? 'landing' : 'straight';
   const [x0, y0, x1, y1] = st.rect;
   const U = DIRS[up], V = turnAxis(up, turn);
   const ox = U[0] > 0 || V[0] > 0 ? x0 : x1, oy = U[1] > 0 || V[1] > 0 ? y0 : y1;
   const run = Math.abs(U[0]) ? x1 - x0 : y1 - y0, across = Math.abs(U[0]) ? y1 - y0 : x1 - x0;
-  const width = kind === 'l' ? st.width ?? Math.min(run, across) / 2 : kind === 'u' ? st.width ?? across / 2 : across;
-  return { foot: [ox + V[0] * width / 2, oy + V[1] * width / 2], up, run, width, across, turn, kind, landing: st.landing };
+  const width = plainKind(kind) === 'l' ? st.width ?? Math.min(run, across) / 2 : plainKind(kind) === 'u' ? st.width ?? across / 2 : across;
+  return { foot: [ox + V[0] * width / 2, oy + V[1] * width / 2], up, run, width, across, turn, kind, landing: st.landing,
+    ...(st.winders ? { winders: st.winders } : {}), ...(kind === 'spiral' ? { degrees: st.degrees ?? SPIRAL_DEGREES, pole: st.pole ?? SPIRAL_POLE } : {}) };
+}
+
+/** The least a spiral stair may be across: steps 0.4 m wide (normalize.ts) round its pole. */
+export const leastSpiral = (pole = SPIRAL_POLE): number => r3(0.8 + pole);
+/** A spiral stair about its pole at `c`, one starting on the side `from` is on. */
+export function spiralFrame(c: P, from: P, turn: 'left' | 'right', degrees = SPIRAL_DEGREES): StairFrame | null {
+  const dx = from[0] - c[0], dy = from[1] - c[1], d = r3(2 * Math.hypot(dx, dy));
+  if (d < leastSpiral()) return null;
+  // walking on, the pole is on the side it turns to: straight ahead is square to the way out from the pole
+  const [ox, oy] = Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy) || 1], s = turn === 'left' ? 1 : -1;
+  const U: V2 = [-oy * s, ox * s];
+  return spiralAbout(c, d, { up: U[0] > 0 ? 'e' : U[0] < 0 ? 'w' : U[1] > 0 ? 'n' : 's', turn, degrees });
+}
+/** The frame of a spiral `d` across about `c`. */
+export function spiralAbout(c: P, d: number, f: Pick<StairFrame, 'up' | 'turn' | 'degrees' | 'pole'>): StairFrame {
+  const U = DIRS[f.up];
+  return { ...f, kind: 'spiral', foot: [c[0] - U[0] * d / 2, c[1] - U[1] * d / 2], run: d, width: d, across: d };
+}
+export const spiralCentre = (f: StairFrame): P => { const U = DIRS[f.up]; return [f.foot[0] + U[0] * f.run / 2, f.foot[1] + U[1] * f.run / 2]; };
+/** The point on its rim `degrees` into the turn. */
+function spiralRim(f: StairFrame, degrees: number): P {
+  const c = spiralCentre(f), V = turnAxis(f.up, f.turn), s = f.turn === 'left' ? 1 : -1, a = Math.atan2(-V[1], -V[0]) + (s * degrees * Math.PI) / 180;
+  return [r3(c[0] + Math.cos(a) * f.run / 2), r3(c[1] + Math.sin(a) * f.run / 2)];
 }
 
 /** A new stair's frame from its foot and the end of its first flight, by kind and width. */
@@ -68,15 +104,15 @@ export function newFrame(kind: StairKind, foot: P, end: P, width: number, turn: 
   const up: Side = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'e' : 'w') : (dy > 0 ? 'n' : 's');
   const run = r3(Math.abs(Math.abs(dx) > Math.abs(dy) ? dx : dy));
   if (run < 0.6) return null;
-  const across = kind === 'u' ? 2 * width : kind === 'l' ? width + Math.max(0.8, r3(run / 2)) : width;
+  const plain = plainKind(kind), across = plain === 'u' ? 2 * width : plain === 'l' ? width + Math.max(0.8, r3(run / 2)) : width;
   return { foot, up, run, width, across, turn, kind, landing: kind === 'landing' || kind === 'u' ? width : undefined };
 }
 
-/** "6, 7" as [6, 7]; undefined for blank; null when it is not a list of whole numbers. */
-export function flightList(text: string): number[] | undefined | null {
+/** "6, 7" as [6, 7]; undefined for blank; null when it is not a list of whole numbers (`least`: 0 beside wedge steps, which may be a flight's only ones). */
+export function flightList(text: string, least = 1): number[] | undefined | null {
   if (!text.trim()) return undefined;
   const list = text.split(/[\s,+]+/).filter(Boolean).map(Number);
-  return list.every((n) => Number.isInteger(n) && n >= 1) ? list : null;
+  return list.every((n) => Number.isInteger(n) && n >= least) ? list : null;
 }
 
 type Handle = 'run' | 'width' | 'turn';
@@ -84,6 +120,7 @@ type Handle = 'run' | 'width' | 'turn';
 export class StairTool extends Tool {
   readonly name = 'stairs';
   get hint(): string {
+    if (this.mode === 'stair' && this.kind === 'spiral') return t('Press where the pole stands and drag out to where the first step is, or click the two places. Drag its handles to change the diameter and how far it turns. Alt: no snapping. Escape cancels.');
     return this.mode === 'void' ? this.voids.hint : t('Click the foot of the stair, then where its first flight ends: it climbs to the floor above. Drag a stair\'s handles to change its run, width and turn. Shift: along an axis, Alt: no snapping. Escape cancels.');
   }
   /** What is drawn: a stair, or an opening without one. */
@@ -93,19 +130,23 @@ export class StairTool extends Tool {
   /** The selected opening's corners and sides (#494), while none is being drawn. */
   private readonly openings = new VoidHandles(this.ed, () => this.active && this.mode === 'void' && !this.voids.drawing);
   kind: StairKind = 'straight';
+  private wedges = false;         // an L or U turns on wedge steps, not on a landing
   turn: 'left' | 'right' = 'right';
   width = 1.0;
   z = 0;
   railing: 'none' | 'left' | 'right' | 'both' = 'none';
   flights = '';    // steps per flight, "6, 7" (blank: shared by length)
-  private foot: P | null = null;
+  degrees = SPIRAL_DEGREES;      // how far a spiral turns
+  private foot: P | null = null;          // where the first flight begins, or a spiral's pole
+  private pulling = false;                // a spiral drawn with the button held
   private current: number | null = null;          // the stair (index on the viewed floor) with handles
   private grab: { handle: Handle; frame: StairFrame } | null = null;
   private draft: StairFrame | null = null;
 
   get guidance() {
     if (this.mode === 'void') return this.voids.guidance;
-    return { step: this.foot ? t('Click where the first flight ends.') : this.current !== null ? t('Drag a handle, or click the foot of a new stair.') : t('Click the foot of the stair.'),
+    const round = this.kind === 'spiral';
+    return { step: this.foot ? (round ? t('Click where the first step is.') : t('Click where the first flight ends.')) : this.current !== null ? t('Drag a handle, or click the foot of a new stair.') : round ? t('Press where the pole stands and drag out.') : t('Click the foot of the stair.'),
       finish: false, cancel: !!this.foot || this.current !== null };
   }
 
@@ -132,18 +173,24 @@ export class StairTool extends Tool {
   options(el: HTMLElement): void {
     const bar = optionBar(el);
     if (this.mode === 'void') { this.voids.bar(bar); return this.modeChips(el, bar); }
-    const kind = bar.chips({ id: 'stair-kinds', label: t('Stair shape'), value: this.kind, native: { id: 'stair-kind', label: 'kind' },
+    if (stairPick.want) { this.kind = stairPick.want; this.wedges = wedged(this.kind); stairPick.want = null; }
+    const kind = bar.chips({ id: 'stair-kinds', label: t('Stair shape'), value: plainKind(this.kind), native: { id: 'stair-kind', label: 'kind' },
       options: [{ value: 'straight', label: t('Straight') }, { value: 'landing', label: t('Landing'), title: t('Straight, landing halfway') },
-        { value: 'l', label: 'L', title: t('L (quarter turn)') }, { value: 'u', label: 'U', title: t('U (half turn)') }],
-      onPick: (v) => { this.kind = v as StairKind; sync(); } });
+        { value: 'l', label: 'L', title: t('L (quarter turn)') }, { value: 'u', label: 'U', title: t('U (half turn)') },
+        { value: 'spiral', label: t('Spiral'), title: t('Spiral stair') }],
+      onPick: (v) => { if ((v === 'spiral') !== (this.kind === 'spiral')) this.reset(); this.kind = turning(v, this.wedges); sync(); bar.hint(this.hint); el.dispatchEvent(new Event('change', { bubbles: true })); } });
+    const width = bar.number({ id: 'stair-width', label: t('Width'), unit: 'm', step: 0.05, min: 0.5, max: 4, required: true, width: '4.5em', value: String(this.width), onInput: (v) => { this.width = Number(v); } });
     const turn = bar.chips({ id: 'stair-turns', label: t('Turn direction'), value: this.turn, native: { id: 'stair-turn', label: 'turn' },
       options: [{ value: 'right', label: t('Turn right') }, { value: 'left', label: t('Turn left') }],
       onPick: (v) => { this.turn = v as 'left' | 'right'; } });
-    const width = bar.number({ id: 'stair-width', label: t('Width'), unit: 'm', step: 0.05, min: 0.5, max: 4, required: true, width: '4.5em', value: String(this.width), onInput: (v) => { this.width = Number(v); } });
+    const degrees = bar.number({ id: 'stair-degrees', label: t('Turns by'), unit: '°', step: 15, min: 90, max: 1080, required: true, width: '4.5em', value: String(this.degrees), onInput: (v) => { this.degrees = Number(v); } });
     const z = bar.number({ id: 'stair-z', label: t('Starts at'), unit: 'm', step: 0.05, min: 0, width: '4.5em', value: String(this.z), onInput: (v) => { this.z = Number(v); } });
+    const wedges = bar.toggle({ id: 'stair-wedges', label: t('Wedge steps'), checked: this.wedges, onChange: (on) => { this.wedges = on; this.kind = turning(plainKind(this.kind), on); } });
+    wedges.el.title = t('Turn on wedge steps instead of a landing');
     const railing = bar.chips({ id: 'stair-railings', label: t('Railing sides'), value: this.railing, native: { id: 'stair-railing', label: 'railing' },
       options: [{ value: 'none', label: t('No rail') }, { value: 'left', label: t('Left') }, { value: 'right', label: t('Right') }, { value: 'both', label: t('Both') }],
       onPick: (v) => { this.railing = v as StairTool['railing']; } });
+    const outer = bar.toggle({ id: 'stair-outer-rail', label: t('Railing'), checked: this.railing !== 'none', onChange: (on) => { this.railing = on ? 'both' : 'none'; railing.set(this.railing); } });
     const fl = Object.assign(document.createElement('label'), { id: 'stair-flights-l', textContent: t('Steps per flight ') });
     const flights = fl.appendChild(Object.assign(document.createElement('input'), { id: 'stair-flights', type: 'text', placeholder: t('auto, e.g. 6, 7'), value: this.flights }));
     flights.style.width = '6em';
@@ -155,9 +202,18 @@ export class StairTool extends Tool {
     width.input.setAttribute('aria-label', t('Stair width'));
     z.input.setAttribute('aria-label', t('Stair start height'));
     flights.setAttribute('aria-label', t('Stair flights'));
-    const sync = () => { turn.el.hidden = this.kind === 'straight' || this.kind === 'landing'; };
+    const sync = () => {
+      const round = this.kind === 'spiral';
+      wedges.el.hidden = !['l', 'u'].includes(plainKind(this.kind));
+      turn.el.hidden = this.kind === 'straight' || this.kind === 'landing';
+      for (const x of [width.el, railing.el, fl]) x.hidden = round;
+      for (const x of [degrees.el, outer.el]) x.hidden = !round;
+      // the out-of-sight selects go with their chips: Tab does not stop at what is not asked for
+      for (const x of [turn, railing]) x.native!.parentElement!.style.display = x.el.hidden ? 'none' : '';
+      outer.input.checked = this.railing !== 'none';
+    };
     flights.onchange = () => {
-      const list = flightList(flights.value);
+      const list = flightList(flights.value, wedged(this.kind) ? 0 : 1);
       if (list === null) { flights.value = this.flights; this.ov.note(t('Steps per flight: whole numbers, one per flight, like 6, 7'), 'warning', 4000); return; }
       this.flights = flights.value.trim();
       const s = this.ed.selection;
@@ -182,10 +238,16 @@ export class StairTool extends Tool {
   cancel(): void {
     this.openings.cancel();
     this.voids.cancel();
+    if (this.pulling) this.reset();
     if (this.grab) { this.grab = null; this.reset(); this.showHandles(); }       // the dragged preview goes too
+  }
+  /** What the pointer at p makes of the stair being placed. */
+  private placed(p: P): StairFrame | null {
+    return this.kind === 'spiral' ? spiralFrame(this.foot!, p, this.turn, this.degrees) : newFrame(this.kind, this.foot!, p, this.width, this.turn);
   }
   private reset(): void {
     this.foot = null;
+    this.pulling = false;
     this.draft = null;
     this.showSnap(null);
     this.ed.overlay.set('tool-stair', null);
@@ -215,9 +277,9 @@ export class StairTool extends Tool {
     const fz = this.fz, flat = this.vp.mode === 'plan';
     const walk: [number, number, number][] = [];
     for (const p of L.parts) for (const t of p.treads) {
-      const [x0, y0, x1, y1] = t.rect, z = fz + (flat ? 0.05 : t.z);
-      g.add(polyline([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], color, true));
-      walk.push([(x0 + x1) / 2, (y0 + y1) / 2, z + 0.01]);
+      const z = fz + (flat ? 0.05 : t.z), [x, y] = treadWalk(t);
+      g.add(polyline(treadPoly(t).map(([a, b]): [number, number, number] => [a, b, z]), color, true));
+      walk.push([x, y, z + 0.01]);
     }
     if (walk.length > 1) g.add(polyline(walk, DRAW));
     this.ed.overlay.set('tool-stair', g);
@@ -233,6 +295,9 @@ export class StairTool extends Tool {
 
   dblclick(): void { if (this.mode === 'void') this.voids.dblclick(); }
 
+  /** The snapped point; a spiral's rim may be anywhere round its pole, not only along an axis. */
+  private at(ev: PointerEvent) { return this.level(this.snap(ev), ev, this.kind === 'spiral' ? undefined : this.foot ?? undefined); }
+
   hover(ev: PointerEvent): void {
     if (this.mode === 'void') {
       if (this.openings.hovering(ev)) return this.voids.showNothing();
@@ -240,18 +305,18 @@ export class StairTool extends Tool {
       return this.voids.hover(ev);
     }
     if (this.grab) return;
-    const s = this.level(this.snap(ev), ev, this.foot ?? undefined);
+    const s = this.at(ev);
     this.showSnap(s);
     if (!s || !this.foot) { this.vp.el.style.cursor = this.handleAt(ev) ? 'grab' : ''; return; }
-    const f = newFrame(this.kind, this.foot, s.p, this.width, this.turn);
+    const f = this.placed(s.p);
     this.draft = f;
     if (f) this.preview(this.entry(f));
-    else { this.ed.overlay.set('tool-stair', null); this.ov.tag('stair', t('at least 0.6 m'), this.at3(s.p)); }
+    else { this.ed.overlay.set('tool-stair', null); this.ov.tag('stair', this.kind === 'spiral' ? t('at least {size} across', { size: showLength(leastSpiral()) }) : t('at least 0.6 m'), this.at3(s.p)); }
   }
 
   click(ev: PointerEvent): void {
     if (this.mode === 'void') return this.voids.click(ev);
-    const s = this.level(this.snap(ev), ev, this.foot ?? undefined);
+    const s = this.at(ev);
     if (!s) return;
     if (!this.foot) {
       // a stair under the pointer gets the handles; elsewhere a new stair starts
@@ -267,13 +332,17 @@ export class StairTool extends Tool {
       this.clearHandles();
       return;
     }
-    const f = newFrame(this.kind, this.foot, s.p, this.width, this.turn);
-    if (!f) return;
+    const f = this.placed(s.p);
+    if (f) this.place(f);
+  }
+
+  /** Write the stair and give it the handles. */
+  private place(f: StairFrame): void {
     const cmd: Record<string, unknown> = { op: 'stair.add', floor: this.floorId, ...frameKeys(f) };
     if (this.z) cmd.z = this.z;
     if (this.railing !== 'none') cmd.railing = this.railing;
-    const flights = flightList(this.flights);
-    if (flights) cmd.flights = flights;
+    const flights = flightList(this.flights, wedged(f.kind) ? 0 : 1);
+    if (flights && f.kind !== 'spiral') cmd.flights = flights;
     const changes = this.commit([cmd as EditCommand]);
     if (!changes) return;
     const id = String(changes[0]?.id ?? '');
@@ -306,14 +375,15 @@ export class StairTool extends Tool {
   }
   /** Where each handle is (plan x, y). */
   handles(f: StairFrame): Record<Handle, P | null> {
+    if (f.kind === 'spiral') return { run: spiralRim(f, ((f.degrees ?? SPIRAL_DEGREES) % 360 || 360) / 2), width: null, turn: spiralRim(f, f.degrees ?? SPIRAL_DEGREES) };   // never on each other
     const U = DIRS[f.up], V = turnAxis(f.up, f.turn), O = origin(f);
     const at = (s: number, t: number): P => [r3(O[0] + U[0] * s + V[0] * t), r3(O[1] + U[1] * s + V[1] * t)];
-    const turned = f.kind === 'l' || f.kind === 'u';
-    const firstEnd = f.kind === 'l' ? f.run - f.width : f.kind === 'u' ? f.run - (f.landing ?? f.width) : f.run;
+    const kind = plainKind(f.kind), turned = kind === 'l' || kind === 'u';
+    const firstEnd = kind === 'l' ? f.run - f.width : kind === 'u' ? f.run - (f.landing ?? f.width) : f.run;
     return {
       run: at(f.run, f.width / 2),
       width: at(Math.max(0.2, firstEnd / 2), turned ? f.width : f.across),
-      turn: turned ? at(f.kind === 'l' ? f.run - f.width / 2 : f.run / 2, f.across) : null,
+      turn: turned ? at(kind === 'l' ? f.run - f.width / 2 : f.run / 2, f.across) : null,
     };
   }
   private clearHandles(): void { this.ed.overlay.set('tool-stair-handles', null); this.vp.el.style.cursor = ''; }
@@ -341,10 +411,20 @@ export class StairTool extends Tool {
 
   /** The frame after dragging a handle to p. */
   dragged(h: Handle, f: StairFrame, p: P): StairFrame {
+    if (f.kind === 'spiral') {
+      const c = spiralCentre(f);
+      if (h === 'run') return spiralAbout(c, Math.max(leastSpiral(f.pole), r3(2 * Math.hypot(p[0] - c[0], p[1] - c[1]))), f);
+      // round the pole: the nearest to what it turns now, so that it can be wound past once round, in steps of 15 degrees
+      const V = turnAxis(f.up, f.turn), s = f.turn === 'left' ? 1 : -1, was = f.degrees ?? SPIRAL_DEGREES;
+      const a = ((Math.atan2(p[1] - c[1], p[0] - c[0]) - Math.atan2(-V[1], -V[0])) * s * 180) / Math.PI;
+      const degrees = Math.round((a + 360 * Math.round((was - a) / 360)) / 15) * 15;
+      return { ...f, degrees: Math.min(1080, Math.max(90, degrees)) };
+    }
+    const kind = plainKind(f.kind);
     const U = DIRS[f.up], V = turnAxis(f.up, f.turn), O = origin(f);
     const s = r3(dot([p[0] - O[0], p[1] - O[1]], U)), t = r3(dot([p[0] - O[0], p[1] - O[1]], V));
     if (h === 'run') {
-      const min = f.kind === 'straight' ? 0.6 : f.kind === 'landing' ? (f.landing ?? f.width) + 1 : (f.kind === 'l' ? f.width : f.landing ?? f.width) + 0.5;
+      const min = f.kind === 'straight' ? 0.6 : f.kind === 'landing' ? (f.landing ?? f.width) + 1 : (kind === 'l' ? f.width : f.landing ?? f.width) + 0.5;
       return { ...f, run: Math.max(min, s) };
     }
     if (h === 'width') {
@@ -352,16 +432,16 @@ export class StairTool extends Tool {
         const w = Math.max(0.5, t);
         return { ...f, width: w, across: w, foot: [O[0] + V[0] * w / 2, O[1] + V[1] * w / 2] };
       }
-      const max = f.kind === 'u' ? f.across / 2 : f.across - 0.5;
+      const max = kind === 'u' ? f.across / 2 : f.across - 0.5;
       const w = Math.min(max, Math.max(0.5, t));
       return { ...f, width: w, foot: [O[0] + V[0] * w / 2, O[1] + V[1] * w / 2], ...(f.kind === 'u' && f.landing === undefined ? {} : {}) };
     }
     // turn: across the far side; over the first flight turns the other way (the first flight stays)
     if (t < -0.3) {
-      const across = Math.max(f.kind === 'u' ? 2 * f.width : f.width + 0.5, f.width - t);
+      const across = Math.max(kind === 'u' ? 2 * f.width : f.width + 0.5, f.width - t);
       return { ...f, turn: f.turn === 'left' ? 'right' : 'left', across };
     }
-    return { ...f, across: Math.max(f.kind === 'u' ? 2 * f.width : f.width + 0.5, t) };
+    return { ...f, across: Math.max(kind === 'u' ? 2 * f.width : f.width + 0.5, t) };
   }
 
   down(ev: PointerEvent): boolean {
@@ -369,7 +449,17 @@ export class StairTool extends Tool {
     if (this.foot) return false;
     const h = this.handleAt(ev);
     const st = this.stair();
-    if (!h || !st) return false;
+    if (!h || !st) {
+      // a spiral is pulled out from its pole; a press on a stair that is there still picks that one
+      if (this.kind !== 'spiral' || this.ed.pickSelection(ev, { only: ['stairs'] })?.kind === 'stair') return false;
+      const s = this.at(ev);
+      if (!s) return false;
+      this.foot = s.p;
+      this.pulling = true;
+      this.current = null;
+      this.clearHandles();
+      return true;
+    }
     this.grab = { handle: h, frame: frameOf(st) };
     this.showSnap(null);
     this.vp.el.style.cursor = 'grabbing';
@@ -377,6 +467,7 @@ export class StairTool extends Tool {
   }
   drag(ev: PointerEvent): void {
     if (this.mode === 'void') return this.openings.dragging ? this.openings.drag(ev) : this.voids.drag(ev);
+    if (this.pulling) return this.hover(ev);
     const g = this.grab, st = this.stair(), p = this.pointerPoint(ev);
     if (!g || !st || !p) return;
     const f = this.dragged(g.handle, g.frame, p);
@@ -394,6 +485,12 @@ export class StairTool extends Tool {
   }
   up(ev: PointerEvent, moved: boolean): void {
     if (this.mode === 'void') return this.openings.dragging ? this.openings.up(ev, moved) : this.voids.up(ev, moved);
+    if (this.pulling) {        // let go on the pole: it stands there, and the next click says how wide
+      this.pulling = false;
+      if (moved && this.draft) this.place(this.draft);
+      else if (moved) this.reset();
+      return;
+    }
     const g = this.grab, f = this.draft, st = this.stair();
     this.grab = null;
     this.vp.el.style.cursor = '';

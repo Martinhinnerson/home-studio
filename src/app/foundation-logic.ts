@@ -64,6 +64,7 @@ export function summaryOf(r: FoundationReport, floor: string, foundation: Founda
     [t('Floor above the ground at the edge'), span(r.exposed.min, r.exposed.max)],
   ];
   if (r.piers) figures.push([t('Piers'), t('{n}, {height} high', { n: r.piers.count, height: span(r.piers.min, r.piers.max) })]);
+  if (r.quantities.wells) figures.push([t('Window wells'), String(r.quantities.wells.count)]);
   const stepped = r.doors.filter((d) => d.steps > 0).length;
   if (stepped) figures.push([t('Outer doors needing steps'), String(stepped)]);
   const problems: string[] = [];
@@ -71,6 +72,8 @@ export function summaryOf(r: FoundationReport, floor: string, foundation: Founda
   if (r.holes.needsExcavation) problems.push(t('The ground rises {height} too high over {area}: dig it out or add a retaining wall.', { height: lenText(r.holes.maxDepth), area: areaText(r.holes.area, 1) }));
   const buried = r.doors.filter((d) => d.kind === 'buried');
   if (buried.length) problems.push(t('Ground covers the bottom of {n} outer doors, by up to {height}.', { n: buried.length, height: lenText(Math.max(...buried.map((d) => -d.rise))) }));
+  const dark = (r.windows ?? []).filter((w) => !w.well);
+  if (dark.length) problems.push(t('Windows with the ground above their lower edge: {n}, by up to {height}.', { n: dark.length, height: lenText(Math.max(...dark.map((w) => w.ground - w.sill))) }));
   if (r.piers?.short) problems.push(t('{n} piers are shorter than the crawl space height.', { n: r.piers.short }));
   return { figures, problems };
 }

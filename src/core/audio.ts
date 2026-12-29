@@ -6,6 +6,7 @@
 // Angles are degrees counter-clockwise from +x (east); relative angles are positive to the listener's left.
 import type { Floor, House, Item, P2 } from './spec.ts';
 import { crosses, inQuad, inRoom, wallPieces, type Piece } from './coverage.ts';
+import { passesOver } from './wall-top.ts';
 
 export const SPEED_OF_SOUND = 343;        // m/s
 export const IDEAL_INCLUDED_ANGLE = 60;   // degrees at the listener between a stereo pair
@@ -84,15 +85,23 @@ const topOf = (it: Item): number | null => {
   return h == null ? null : (num(it.z) ?? 0) + h;
 };
 
-function blockerOf(floor: Floor, from: P2, to: P2, ignore: Set<Item>): Blocker | undefined {
+/** Where the line p..c crosses the line through a and b. */
+function meet(p: P2, c: P2, a: P2, b: P2): P2 {
+  const dx = c[0] - p[0], dy = c[1] - p[1], ex = b[0] - a[0], ey = b[1] - a[1], den = dx * ey - dy * ex;
+  const t = den ? ((a[0] - p[0]) * ey - (a[1] - p[1]) * ex) / den : 0;
+  return [p[0] + dx * t, p[1] + dy * t];
+}
+
+function blockerOf(floor: Floor, from: P2, to: P2, ignore: Set<Item>, heights: [number, number]): Blocker | undefined {
   const hits: { t: number; b: Blocker }[] = [];
   const along = (p: P2) => Math.hypot(p[0] - from[0], p[1] - from[1]);
+  const far = along(to) || 1, zAt = (p: P2) => heights[0] + (heights[1] - heights[0]) * Math.min(1, along(p) / far);
   for (const w of floor.walls) {
     const id = (w as any).id ?? w.src;
     const pieces: Piece[] = wallPieces(w).filter(p => !inQuad(from, p.quad) && !inQuad(to, p.quad));
     for (const pc of pieces) for (let i = 0; i < 4; i++) {
       const a = pc.quad[i], b = pc.quad[(i + 1) % 4];
-      if (crosses(from, to, a, b)) { hits.push({ t: along([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), b: { kind: 'wall', id: String(id) } }); break; }
+      if (crosses(from, to, a, b) && !passesOver(w, zAt(meet(from, to, a, b)))) { hits.push({ t: along([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), b: { kind: 'wall', id: String(id) } }); break; }
     }
   }
   for (const it of [...floor.furniture, ...floor.devices]) {
@@ -181,7 +190,7 @@ export function floorAudio(floor: Floor, opts: AudioOptions = {}): FloorAudio {
     const ests: SpeakerEstimate[] = mine.map(s => {
       const d2 = Math.hypot(s.at[0] - l.at[0], s.at[1] - l.at[1]), dz = s.height - l.height;
       const az = angleTo(l.at, s.at);
-      const block = blockerOf(floor, s.at, l.at, new Set([raw.get(s.id)!, raw.get(l.id)!]));
+      const block = blockerOf(floor, s.at, l.at, new Set([raw.get(s.id)!, raw.get(l.id)!]), [s.height, l.height]);
       return {
         speaker: s.id, ...(s.role ? { role: s.role } : {}), ...(s.pair ? { pair: s.pair } : {}),
         distance: r2(Math.hypot(d2, dz)), angle: r1(wrap(az - (facing ?? 0))),

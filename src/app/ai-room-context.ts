@@ -11,7 +11,7 @@ import type { RoomContext } from '../agent/task-protocol.ts';
 import { CATALOGUE, LIBRARY_MODELS } from './catalogue.ts';
 
 /** Not to be placed by the AI: they hang on walls or are only boxes. */
-const NOT_TYPES = new Set(['box', 'cylinder', 'radiator', 'tv', 'speaker']);
+const NOT_TYPES = new Set(['box', 'cylinder', 'radiator', 'water_heater', 'wall_heat_pump', 'tv', 'speaker']);
 const LIBRARY_ROOMS = new Set(['Living', 'Bedroom', 'Storage', 'Office', 'Sofa', 'Bathroom']);
 export const furnishTypes = (): RoomContext['types'] => [
   ...CATALOGUE.filter((c) => !NOT_TYPES.has(c.type) && c.size).map((c) => ({ id: c.type, size: [c.size![0], c.size![1], c.size![2] ?? 0.8] as [number, number, number] })),

@@ -3,8 +3,8 @@
 import { isMarker } from '../core/spec.ts';
 import type { Floor, Item, Stair } from '../core/spec.ts';
 import { pyRound } from '../geom/floor.ts';
-import { stairLayout } from '../geom/stair-layout.ts';
-import { railLine } from '../geom/stairwell.ts';
+import { stairLayout, treadPoly, walkingLine } from '../geom/stair-layout.ts';
+import { wellPolys, wellRail } from '../geom/stairwell.ts';
 import { kitchenPlanMarks } from '../geom/furniture-built-in.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { placeWellLabels } from '../geom/plan-labels.ts';
@@ -77,7 +77,19 @@ export function planItemSymbol(type: string, w: number, d: number, it?: Partial<
     case 'island': return kitchenSymbol(w, d, it, true);
     case 'fridge': case 'freezer':
       return rect(0,0,1,1,'#faf9f5',.05) + line(0,.4,1,.4) + line(.15,.5,.15,.8) + line(.15,.12,.15,.3) + line(.3,.2,.7,.2) + line(.3,.7,.7,.7);
-    case 'washer': case 'dryer': case 'washing_machine': case 'dishwasher': {
+    // a dishwasher: its door's line at the front and the racks; a tumble dryer's drum has the heat in it
+    case 'dishwasher': {
+      let tines = '';
+      for (let i = 1; i <= 5; i++) tines += `M${x(.14+i*.12)} ${y(.2)}V${y(.64)}`;
+      return rect(0,0,1,1,'#faf9f5',.05) + rect(.14,.14,.72,.56,'none',.02) + `<path d="${tines}" fill="none"/>` + line(0,.84,1,.84);
+    }
+    case 'dryer': {
+      let heat = '';
+      for (const u of [.36, .5, .64]) heat += `M${x(u)} ${y(.44)}q${x(.06)} ${y(.07)} 0 ${y(.14)}t0 ${y(.14)}`;
+      return rect(0,0,1,1,'#faf9f5',.05) + rect(.1,.06,.8,.1,'none',.01) +
+        `<circle cx="${x(.5)}" cy="${y(.58)}" r="${n(Math.min(w, d)*.34)}" fill="none"/><path d="${heat}" fill="none"/>`;
+    }
+    case 'washer': case 'washing_machine': {
       const r = Math.min(w, d)*.34;
       return rect(0,0,1,1,'#faf9f5',.05) + rect(.1,.06,.8,.1,'none',.01) +
         `<circle cx="${x(.5)}" cy="${y(.58)}" r="${n(r)}" fill="none"/><circle cx="${x(.5)}" cy="${y(.58)}" r="${n(r*.55)}" fill="none" stroke-dasharray=".03 .03"/>`;
@@ -90,6 +102,29 @@ export function planItemSymbol(type: string, w: number, d: number, it?: Partial<
       return rect(0,0,1,1,'#f4f4f2',.05) + `<path d="${p}" fill="none" stroke-opacity=".6"/>`;
     }
     case 'sport_boat': case 'small_motorboat': return boatSymbol(type, w, d);
+    // the fires: the firebox hatched with a flame line, a sauna heater its stones, a bench its slats
+    case 'wood_stove':
+      return rect(0,0,1,1,'#e3e3e3',.04) + rect(.16,.5,.68,.4,'none',.02) + oval(.5,.28,Math.min(.075/w,.4),Math.min(.075/d,.4),'#faf9f5');
+    case 'fireplace':
+      return rect(0,0,1,1,'#f4f4f2') + rect(.18,.16,.64,.52,'#d9d2c7',0) + line(.18,.16,.82,.68) + line(.82,.16,.18,.68) + line(0,.68,1,.68);
+    case 'tiled_stove':
+      return it?.shape === 'square'
+        ? rect(0,0,1,1,'#faf9f5') + rect(.1,.1,.8,.8,'none') + rect(.3,.82,.4,.14,'#d9d2c7',0)
+        : oval(.5,.5,.5,.5,'#faf9f5') + oval(.5,.5,.4,.4,'none') + rect(.33,.84,.34,.12,'#d9d2c7',0);
+    case 'sauna_heater': {
+      let stones = '';
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) stones += oval(.2+i*.3 + (j%2)*.03, .2+j*.3, .13, .13, '#d9d2c7');
+      return rect(0,0,1,1,'#e3e3e3',.04) + stones;
+    }
+    case 'sauna_bench': {
+      const two = Number(it?.levels ?? 2) >= 2, slats = Math.max(2, Math.round(d / .105));
+      let p = '';
+      for (let i = 1; i < slats; i++) p += `M0 ${n(i*d/slats)}H${n(w)}`;
+      return rect(0,0,1,1,wood) + `<path d="${p}" fill="none" stroke-opacity=".45"/>` + (two ? line(0,.5,1,.5) : '');
+    }
+    case 'water_heater': return oval(.5,.5,.5,.5,'#f4f4f2') + oval(.35,.5,.07,.07,'none') + oval(.65,.5,.07,.07,'none');
+    case 'wall_heat_pump': return rect(0,0,1,1,'#f4f4f2',.05) + line(.06,.72,.94,.72);
+    case 'oven': return rect(0,0,1,1,'#faf9f5',.03) + rect(.12,.14,.76,.62,'none',.02) + line(.2,.88,.8,.88);
     case 'rug': return rect(0,0,1,1,'#eee8df') + rect(.035,.05,.93,.9,'none');
   }
 }
@@ -134,6 +169,7 @@ function furniture(it: Item, color?: string) {
  *  through the flights' middles with an arrow at the top. */
 export function stairTreadsSvg(s: Stair, height: number, src = s.src) {
   const L = stairLayout(s, height);
+  if (L.parts.some((p) => p.wedges)) return wedgeTreadsSvg(L, src);
   let cells = '', walk: [number, number][] = [];
   for (const p of L.parts) for (const t of p.treads) {
     const [x0,y0,x1,y1] = t.rect;
@@ -147,6 +183,17 @@ export function stairTreadsSvg(s: Stair, height: number, src = s.src) {
   return `<g data-src="${attr(src)}" stroke-opacity=".55">${cells}
     <path d="M${walk.map(([x,y]) => `${n(x)} ${n(y)}`).join('L')}${head}" fill="none" stroke="${INK}" stroke-opacity="1" stroke-width=".03"/>
   </g>`;
+}
+
+/** A stair with wedge steps: each step's outline, the pole of a spiral, and the walking line from the foot to where one
+ *  steps off, with an arrow there. */
+function wedgeTreadsSvg(L: ReturnType<typeof stairLayout>, src: string) {
+  const path = (p: [number, number][]) => p.map(([x,y]) => `${n(x)} ${n(y)}`).join('L');
+  const cells = L.parts.flatMap((p) => p.treads).map((t) => `<path d="M${path(treadPoly(t))}Z" fill="#f3ede3"/>`).join('');
+  const S = L.spiral, line = walkingLine(L);
+  return `<g data-src="${attr(src)}" stroke-opacity=".55">${cells}` +
+    (S ? `<circle cx="${n(S.centre[0])}" cy="${n(S.centre[1])}" r="${n(S.pole)}" fill="${INK}" fill-opacity=".55"/>` : '') +
+    `<path d="M${path(line.points)}M${path(line.head)}" fill="none" stroke="${INK}" stroke-opacity="1" stroke-width=".03"/></g>`;
 }
 
 function stair(s: Stair, height: number) {
@@ -175,15 +222,18 @@ export function wellSvg(f: Floor, called: WellWords = { void: t('void|plan'), ha
   const words = placeWellLabels(f, called);
   return (f.wells ?? []).map((w) => {
     const box = ([x0,y0,x1,y1]: number[]) => `M${n(x0)} ${n(y0)}H${n(x1)}V${n(y1)}H${n(x0)}Z`;
-    const rects = w.rects.map(box).join('');
+    const outline = (p: number[][]) => 'M' + p.map((q) => `${n(q[0])} ${n(q[1])}`).join('L') + 'Z';
+    const rects = w.polys ? (w.outline ? outline(w.outline) : wellPolys(w).map(outline).join('')) : w.rects.map(box).join('');
     // a void drawn by its corners is one outline with one cross, not the rects it is cut as
     const points = f.voids?.find((v) => v.src === w.src)?.points;
     const edge = points ? 'M' + points.map((p) => `${n(p[0])} ${n(p[1])}`).join('L') + 'Z' : rects;
     const crossed = points ? [...w.rects].sort((a,b) => (b[2]-b[0])*(b[3]-b[1]) - (a[2]-a[0])*(a[3]-a[1])).slice(0, 1) : w.rects;
-    const cross = crossed.map(([x0,y0,x1,y1]) => `M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}M${n(x0)} ${n(y1)}L${n(x1)} ${n(y0)}`).join('');
-    const rail = w.rail.map((p) => railLine(p, w.rects)).map(([x0,y0,x1,y1]) => `M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}`).join('');
+    // over a round opening an arrow says where one comes up and which way one steps off, in place of the cross
+    const e = w.exit, up = (a: number, b: number): string => `${n(e!.at[0] + e!.dir[0]*a - e!.dir[1]*b)} ${n(e!.at[1] + e!.dir[1]*a + e!.dir[0]*b)}`;
+    const cross = w.polys ? (e ? `M${up(-.15,0)}L${up(.35,0)}M${up(.26,.09)}L${up(.35,0)}L${up(.26,-.09)}` : '') : crossed.map(([x0,y0,x1,y1]) => `M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}M${n(x0)} ${n(y1)}L${n(x1)} ${n(y0)}`).join('');
+    const rail = w.rail.map((p) => wellRail(w, p)).map(([x0,y0,x1,y1]) => `M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}`).join('');
     return `<g data-src="${attr(w.src)}" data-well="1"><path d="${rects}" fill="#e6eaee" stroke="none"/>` +
-      `<path d="${cross}" fill="none" stroke="${INK}" stroke-opacity=".28" stroke-width=".01"/>` +
+      `<path d="${cross}" fill="none" stroke="${INK}" stroke-opacity="${w.polys ? '.8' : '.28'}" stroke-width="${w.polys ? '.02' : '.01'}"/>` +
       `<path d="${edge}" fill="none" stroke="${INK}" stroke-opacity=".6" stroke-width=".012" stroke-dasharray=".07 .05"/>` +
       (rail ? `<path d="${rail}" fill="none" stroke="${INK}" stroke-opacity=".9" stroke-width=".035" stroke-linecap="round"/>` : '') + '</g>';
   }).join('') + words.map((l) => `<text class="well-label" data-src="${attr(l.src)}" transform="translate(${n(l.x)} ${n(l.y - l.size * .34)}) scale(1 -1)" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="${l.size}" fill="${INK}" fill-opacity=".62" stroke="#e6eaee" stroke-width=".05" paint-order="stroke">${attr(l.text)}</text>`).join('');

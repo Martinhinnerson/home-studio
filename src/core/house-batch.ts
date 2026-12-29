@@ -231,7 +231,7 @@ function candidates(key: string, raw: any, goal: any, v: View): Op[][] {
     if (a.id !== b.id && !(list === 'voids' || list === 'hidden')) out.push([{ op: 'id.set', id: list === 'rooms' ? place : ref, to: b.id ?? null }]);
     if (list === 'walls') out.push(...wallOps(raw, goal, w, g, ref).map((c) => stamped(c)));
     else if (list === 'openings') {
-      const sets = setting('opening.set', { opening: ref, anchor: 'start' }, a, b, { names: { type: 'kind' }, merge: ['door', 'covering'] });
+      const sets = setting('opening.set', { opening: ref, anchor: 'start' }, a, b, { names: { type: 'kind' }, merge: ['door', 'covering', 'window_well'] });
       const move: Op = { op: 'opening.move', opening: ref, from_start: b.offset };
       if (a.offset !== b.offset) out.push(...(sets.length ? [[sets[0]!, move], [move, sets[0]!]] : []), [move]);
       out.push(...single(sets));
@@ -403,6 +403,7 @@ function topOps(k: string, w: any, g: any, v: View): Op[][] {
     case 'house': return g === undefined ? [] : [[{ op: 'house.set', name: g }]];
     case 'language': return [[{ op: 'house.set', language: g ?? null }]];
     case 'defaults': return [[{ op: 'house.set', defaults: g === undefined ? null : partly(a, b) }]];
+    case 'corner_boards': return [[{ op: 'house.set', corner_boards: g ?? null }]];
     case 'materials': return named(w, g, 'material', fields('material'));
     case 'opening_styles': return named(w, g, 'opening_style', fields('opening_style'));
     case 'models': return named(w, g, 'model', (id, was, spec) => [{ op: was ? 'model.set' : 'model.add', id, spec }], 'model.remove');

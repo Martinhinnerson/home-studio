@@ -145,7 +145,7 @@ describe('stairwell.set', () => {
       { op: 'stairwell.set', stair: '@back', rail: false },
     ]);
     expect(r.document.raw().floors[0].stairs[1].well_rail).toBe(false);
-    expect(() => stage([{ op: 'stairwell.set', stair: 'ground.stairs[0]' }])).toThrow(/give open, rail, height or material/);
+    expect(() => stage([{ op: 'stairwell.set', stair: 'ground.stairs[0]' }])).toThrow(/give open, rail, height, material or shape/);
     expect(() => stage([{ op: 'stairwell.set', stair: 'ground.stairs[0]', height: 5 }])).toThrow(/height/);
     expect(() => stage([{ op: 'stairwell.set', stair: 'ground.stairs[3]', rail: true }])).toThrow(/no stair/);
     expect(() => stage([{ op: 'stairwell.set', stair: 'ground.stairs[0]', rail: 'yes' }])).toThrow(/true or false/);

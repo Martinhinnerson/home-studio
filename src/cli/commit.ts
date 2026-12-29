@@ -1,6 +1,7 @@
 import { lstat, open, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
+import { keepReplaced } from '../io/snapshots.ts';
 
 export class CommitConflict extends Error {}
 
@@ -32,7 +33,9 @@ export async function lockRefusal(lockPath: string): Promise<string> {
 
 // All cooperating writers use the same exclusive lock. External editors can
 // still race the final read and rename. Never steal a possibly live lock.
-export async function commitHouse(file: string, original: Buffer, updated: string | Buffer) {
+// What is replaced is kept in the house's history when no version holds it (#896); `keep: false` for a caller that has
+// seen to that itself. A version that cannot be kept is said and does not stop the write.
+export async function commitHouse(file: string, original: Buffer, updated: string | Buffer, o: { keep?: boolean } = {}) {
   const lockPath = file + '.home-studio.lock';
   const lock = await open(lockPath, 'wx', 0o600).catch(async e => {
     if (e.code === 'EEXIST') throw new CommitConflict(await lockRefusal(lockPath));
@@ -50,7 +53,8 @@ export async function commitHouse(file: string, original: Buffer, updated: strin
       }
     };
     await verify();
-    if (original.equals(typeof updated === 'string' ? Buffer.from(updated) : updated)) return;
+    const bytes = typeof updated === 'string' ? Buffer.from(updated) : updated;
+    if (original.equals(bytes)) return;
     // Do not bypass a read-only source via writable parent directory.
     if (!(stat.mode & 0o222)) throw new Error('source is read-only');
     const writable = await open(file, 'r+');
@@ -64,9 +68,12 @@ export async function commitHouse(file: string, original: Buffer, updated: strin
         await tmp.chmod(stat.mode & 0o777);
         await tmp.sync();
       } finally { await tmp.close(); }
+      const kept = o.keep === false ? null : keepReplaced(file);
+      if (kept?.error) console.error(`warning: the text this replaces was not kept in history: ${kept.error}`);
       await verify();
       await rename(path, file);
       renamed = true;
+      kept?.written(bytes);
     } finally { if (!renamed) await unlink(path); }
   } finally {
     try { await lock.close(); } finally { await unlink(lockPath); }

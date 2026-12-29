@@ -1,6 +1,7 @@
 // The material catalogue (#256, roadmap G1): every material a house can use (the builder's library, the house's own
 // `materials:` and plain #rrggbb colours it names), searchable by name, kind, vendor, code, colour, tags and favourites,
 // and "where is this used": rooms, wall faces and floors with their areas. Pure: a raw house and its normalized House in.
+import { ceilingArea } from './ceiling-area.ts';
 import { leafHeight } from '../geom/openings.ts';
 import type { FinishBand, House, Wall } from './spec.ts';
 import { LIBRARY, PATTERNS, type MaterialSpec, type PaintRef } from '../geom/materials.ts';
@@ -9,6 +10,7 @@ import { roomInside } from '../geom/room-inside.ts';
 import { materialUses } from './ops/material.ts';
 
 import { MATERIAL_KINDS, type MaterialKind } from './material-kinds.ts';
+import { wallTop } from './wall-top.ts';
 export { MATERIAL_KINDS, type MaterialKind };
 
 const LIB_KIND: Record<string, MaterialKind> = {
@@ -192,7 +194,7 @@ export function wallFaces(h: House, fi: number, rooms = roomsOf(h, fi)): WallFac
     if (len <= 0) return;
     const angled = w.angle !== undefined && !w.line;
     const nrm: [number, number] = [-u[1], u[0]];
-    const H = w.top ?? f.height, n = Math.max(1, Math.ceil(len / step)), dl = len / n;
+    const H = wallTop(w, f), n = Math.max(1, Math.ceil(len / step)), dl = len / n;
     const sillHead = (o: Wall['ops'][number]): [number, number] => [o.sill ?? (o.kind === 'window' ? f.sill : 0), (o.kind === 'window' ? o.head ?? f.head : o.kind === 'door' ? leafHeight(o.head, f) : o.head ?? f.door_height)];
     for (const left of [true, false]) {
       let side: string, keys: string[];
@@ -216,12 +218,12 @@ export function wallFaces(h: House, fi: number, rooms = roomsOf(h, fi)): WallFac
   return out;
 }
 
-export interface RoomUse { floor: string; room: string; floorArea: number; wallArea: number }
+export interface RoomUse { floor: string; room: string; floorArea: number; wallArea: number; /** when it is on a ceiling (#892) */ ceilingArea?: number }
 export interface MaterialUsage {
   id: string;
   rooms: RoomUse[];
   /** Totals, m²: room floors and wall faces looking into rooms (net of openings). */
-  floorArea: number; wallArea: number;
+  floorArea: number; wallArea: number; ceilingArea?: number;
   /** Every place in the file that names it, as a path ("floors.0.walls.2.finish.n"). */
   places: string[];
 }
@@ -233,6 +235,7 @@ export function materialUsage(raw: any, h: House, id: string): MaterialUsage {
   h.floors.forEach((f, fi) => {
     const rooms = roomsOf(h, fi);
     for (const r of rooms) if (h.floors[fi].rooms[r.ri].floor === id) get(f.id, r.label).floorArea += r.area;
+    for (const r of rooms) { const room = f.rooms[r.ri]!; if (room.ceiling === id) { const u = get(f.id, r.label); u.ceilingArea = (u.ceilingArea ?? 0) + ceilingArea(h, f, room); } }
     for (const face of wallFaces(h, fi, rooms)) {
       const base = (face.wall.finish as Record<string, string> | undefined)?.[face.side] ?? face.wall.material;
       const bands = (face.wall.bands as Record<string, FinishBand[]> | undefined)?.[face.side] ?? [];
@@ -251,10 +254,11 @@ export function materialUsage(raw: any, h: House, id: string): MaterialUsage {
       }
     }
   });
-  const rooms = [...by.values()].map((r) => ({ ...r, floorArea: r2(r.floorArea), wallArea: r2(r.wallArea) })).filter((r) => r.floorArea || r.wallArea);
+  const rooms = [...by.values()].map((r) => ({ ...r, floorArea: r2(r.floorArea), wallArea: r2(r.wallArea), ...(r.ceilingArea ? { ceilingArea: r2(r.ceilingArea) } : {}) })).filter((r) => r.floorArea || r.wallArea || r.ceilingArea);
+  const lids = rooms.reduce((s, r) => s + (r.ceilingArea ?? 0), 0);
   return {
     id, rooms,
-    floorArea: r2(rooms.reduce((s, r) => s + r.floorArea, 0)), wallArea: r2(rooms.reduce((s, r) => s + r.wallArea, 0)),
+    floorArea: r2(rooms.reduce((s, r) => s + r.floorArea, 0)), wallArea: r2(rooms.reduce((s, r) => s + r.wallArea, 0)), ...(lids ? { ceilingArea: r2(lids) } : {}),
     places: materialRefs(raw, id).map((p) => p.join('.')),
   };
 }

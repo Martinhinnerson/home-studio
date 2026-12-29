@@ -7,6 +7,7 @@ import { h } from './panel.ts';
 import { collapsible } from './panel-layout.ts';
 import { docHouse } from './tool-roof.ts';
 import { t } from './i18n.ts';
+import { openingSrc } from '../core/ops/window-well.ts';
 import { analyseFoundation, baseFootprint, buildingAlone, FOUNDATION_TYPES, type FoundationType } from '../geom/foundation.ts';
 import type { Surface } from '../geom/cut-fill.ts';
 import { addStep, defaultOf, editStep, FIELD_NAMES, fieldsFor, removeStep, summaryOf, TYPE_LINES, TYPE_NAMES, type Step } from './foundation-logic.ts';
@@ -104,6 +105,17 @@ function body(ed: Editor, building: string | null): HTMLElement {
     root.append(list);
     if (!s.problems.length) root.append(h('div', { class: 'sub', 'data-foundation-ok': '' }, t('No problems found.')));
     for (const p of s.problems) root.append(h('div', { class: 'elec-warn', 'data-foundation-problem': '' }, p));
+    // windows and doors under the ground: a window well at each of them, in one step (#890)
+    const without = report.doors.filter((d) => d.kind === 'buried' && !d.well).map((d) => d.id).concat((report.windows ?? []).filter((w) => !w.well).map((w) => w.id));
+    const refs = without.flatMap((id) => {
+      const m = /^(.*)\.ops\[(\d+)\]$/.exec(id), wall = house.floors.flatMap((x) => x.walls).find((w) => w.src === m?.[1]), src = wall && openingSrc(ed.raw, wall, wall.ops[Number(m![2])]!);
+      return src ? [src] : [];
+    });
+    if (refs.length) {
+      const add = h('button', { type: 'button', 'data-add-wells': '' }, t('Add window wells')) as HTMLButtonElement;
+      add.onclick = () => { ed.edit((d) => { applyCommands(d, refs.map((opening) => ({ op: 'opening.set', opening, window_well: true }) as unknown as EditCommand)); }); };
+      root.append(h('div', { class: 'actions' }, add));
+    }
   }
   return root;
 }

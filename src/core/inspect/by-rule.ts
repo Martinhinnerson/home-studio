@@ -9,7 +9,7 @@ export function ruleOf(f: Finding): RuleId {
   switch (f.detector) {
     case 'doors': return what(f) === 'wall' || what(f).startsWith('swing:') ? 'door-swing' : 'door-blocked';
     case 'walkway': return 'walkway';
-    case 'stairs': return 'stairs';
+    case 'stairs': return what(f).startsWith('turn-') ? 'stair-turn' : 'stairs';
     case 'windows': return 'window-covered';
     case 'floating': return 'floating';
     case 'surfaces': return 'gaps';

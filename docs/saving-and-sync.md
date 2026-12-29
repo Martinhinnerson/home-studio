@@ -106,7 +106,7 @@ finds no `showSaveFilePicker`. The editor decides by what the browser offers, no
 |---|---|---|---|---|
 | **File ▸ Open folder** | `house.yaml` in the folder. From the second save, a version in `house.history/` (run 01) | "Saved house.yaml". Title: `folder/house.yaml` | **Yes** | The folder is only read. Save keeps the house in the browser: "Saved … in this browser". The folder never changes (run 20). The dialog before picking wrongly says "Save downloads the house file" |
 | **Project folder** (`project.yaml`, also `Name.hstudio/`) | The project's house file; versions in `history/` | "Saved house.yaml". Title: the project's name | **Yes** | As above |
-| **File ▸ Open file** | That file. Write permission is asked at the first Save (run 06) | "Saved house.yaml" | **Yes**. No History: "opened as a single file" | Kept in the browser (run 21) |
+| **File ▸ Open file** | That file. Write permission is asked at the first Save (run 06) | "Saved house.yaml" | **Yes**. Versions are kept in this browser (#896) | Kept in the browser (run 21) |
 | **Open recent**, same session | As the folder or file | As above | **Yes** | No list |
 | **Open recent after a restart** | Permission is asked on the click. Then as a folder (run 05) | The browser's permission window. Refused: "The browser was not given access to it" with *Allow access* (run 05b) | **Yes** when allowed | No list |
 | **Restore a draft from the start page, same session** | The file it came from (run 02) | "Saved house.yaml" | **Yes** | The house kept in the browser |
@@ -459,6 +459,23 @@ Assistant's panel".
 Order: S1, S2, S3, S5, S4, then S6 (it also carries H5). H1, H2, H3 can go at once. H4 before H5. H6 to H8 as the
 integration allows.
 
+## What you saved can be found again (#896)
+
+Until #896 a save kept only the text it *replaced*, at most once in ten minutes. What was saved was in the house file and
+nowhere else, so another program that wrote the whole file took it away. Now each Save by hand also keeps what it wrote:
+
+| Where the house lives | Where the versions are |
+|---|---|
+| A folder opened in the browser, or a house the local server writes | `history/` in the folder, so also after a reload and in another browser |
+| A single file, and the draft in Home Assistant's panel | This browser's storage, for that file only |
+| A house kept in the browser | None: no other program can write it, and another tab is asked about |
+
+The same content is stored once. Nothing is removed from a folder except by `snapshot prune`, which counts what a person
+saved apart from the automatic versions. When the open file is changed by something else, what was saved or typed here is
+kept before the file's version takes its place, and the card offers **Your version from 21:40**. One gap is left: text that
+only *Save automatically* wrote, less than ten minutes after the last version, is not kept when the file is overwritten by
+a program that is not `home-studio` while no editor has the house open.
+
 ## Saving automatically, as built
 
 **Settings ▸ Save automatically** (also in Ctrl/⌘+K), off at first and remembered in this browser. When it is on, the
@@ -475,8 +492,8 @@ What something else wrote in the file is never lost to a save. When a change fro
 combined) and a save would replace that text, by hand or by itself, the text is first kept in History, however new the
 last version is, and once. Overwrite does the same. When that version cannot be written, nothing is saved automatically;
 the person's own Save in a folder goes on and says so, and the local server refuses. A draft that was brought back counts
-as well, because the page no longer knows where its starting text came from. A single file and a house kept in the
-browser have no History: a change from outside that was undone is replaced only by the person's own Save. The draft in
+as well, because the page no longer knows where its starting text came from. A house kept in the
+browser has no History: a change from outside that was undone is replaced only by the person's own Save. The draft in
 Home Assistant's panel is never taken in while a house is open, so this does not arise there: a draft changed elsewhere
 is asked about.
 

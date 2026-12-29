@@ -156,7 +156,7 @@ export function markOf(ed: Editor, s: Selection, strokes: Group, vp: MarkView = 
   const fi = s.src ? ed.floorOfSrc(s.src) : 0, f = ed.house?.floors[fi];
   if (s.kind === 'wall' && f) {
     const wl = floorWalls(ed.raw, fi).find((w) => w.src === s.src);
-    if (wl) return { meshes: [solid(wallShape(wl), f.z, f.z + top(f), whole)] };
+    if (wl) return { meshes: [solid(wallShape(wl), f.z, f.z + Math.min(f.walls.find((w) => w.src === wl.src)?.height ?? Infinity, top(f)), whole)] };
   }
   // anything else without a mesh (a room with no floor material): its footprint
   const polys = footprints(ed, [s]).get(refOf(s));

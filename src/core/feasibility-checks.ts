@@ -3,7 +3,7 @@
 // `checkWidenDoor` (the wider leaf's swing).
 //   doors      a door's swing or passage blocked by furniture, its swing by another wall or another door's swing
 //   seating    chairs and stools at a table/desk/island/counter need pull-out room behind them
-//   appliances fridge, dishwasher, oven, washer and dryer doors need opening room in front
+//   appliances fridge, dishwasher, oven, washer and dryer doors need opening room in front, and a fire free floor
 //   windows    tall furniture in front of a window; habitable rooms without any window
 import type { Floor, House, P2 } from './spec.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
@@ -39,6 +39,8 @@ const APPLIANCE: [RegExp, (w: number) => number][] = [
   [/^(fridge|refrigerator|freezer)/i, w => Math.max(0.6, w)],
   [/^(dishwasher|oven|range|stove|cooker)/i, () => 0.6],
   [/^(washer|washing_?machine|dryer|tumble_?dryer)/i, () => 0.6],
+  // a fire's door: about 1 m clear of anything that burns, in front of it, is what installers ask for
+  [/^(wood_stove|tiled_stove|fireplace)$/i, () => 1.0],
 ];
 /** Rooms nobody lives in: no window required. English and Swedish words. */
 const NOT_HABITABLE = /bath|wc|toilet|shower|hall|corridor|entr|lobby|stor|closet|wardrobe|utility|laundry|garage|cellar|basement|boiler|pantry|stair|sauna|porch|balcon|terrace|tech|badrum|dusch|förråd|tvätt|klädkammare|kapprum|pannrum|trapp|groventr|garderob/i;

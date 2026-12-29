@@ -12,7 +12,7 @@ import { materialEntries } from './materials-library.ts';
 import { builtInName } from './material-names.ts';
 import { t } from './i18n.ts';
 
-const MATERIAL_KEYS = new Set(['material', 'facade', 'floor']);
+const MATERIAL_KEYS = new Set(['material', 'facade', 'floor', 'ceiling']);
 
 /** What a material is called: the house's own name for it, else the built-in one in the editor's language. */
 export function materialName(raw: any, id: string): string {

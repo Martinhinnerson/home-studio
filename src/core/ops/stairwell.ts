@@ -12,12 +12,12 @@ import { parseStairRef, stairSrc, type StairT } from './stair.ts';
 const MATERIAL = /^(#[0-9a-fA-F]{6}|[A-Za-z][\w-]*)$/;
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 
-export interface StairwellFields { open?: boolean; rail?: boolean; height?: number | null; material?: string | null }
-export type StairwellCommand = { op: 'stairwell.set'; stair?: string; open?: unknown; rail?: unknown; height?: unknown; material?: unknown; as?: string };
+export interface StairwellFields { open?: boolean; rail?: boolean; height?: number | null; material?: string | null; shape?: 'round' | 'square' | null }
+export type StairwellCommand = { op: 'stairwell.set'; stair?: string; open?: unknown; rail?: unknown; height?: unknown; material?: unknown; shape?: unknown; as?: string };
 
 /** For COMMANDS in src/app/commands.ts (edit --help). */
 export const STAIRWELL_COMMANDS = [
-  { op: 'stairwell.set', fields: ['stair', 'open', 'rail', 'height', 'material'], summary: 'the opening a stair leaves in the floor it climbs to (automatic: the floor and room floors over its treads are cut away) and the balustrade round it on that floor: open false closes the floor over the stair; rail false/true removes/restores the balustrade; height (default 0.9 m) and material (default steel; null restores them). Reports the floor it opens and the balustrade length', example: '{"op":"stairwell.set","stair":"ground.stairs[0]","rail":true,"height":1.0,"material":"#2b2f33"}' },
+  { op: 'stairwell.set', fields: ['stair', 'open', 'rail', 'height', 'material', 'shape'], summary: 'the opening a stair leaves in the floor it climbs to (automatic: the floor and room floors over its treads are cut away) and the balustrade round it on that floor: open false closes the floor over the stair; rail false/true removes/restores the balustrade; height (default 0.9 m) and material (default steel; null restores them); shape round (default) or square, over a spiral stair. Reports the floor it opens and the balustrade length', example: '{"op":"stairwell.set","stair":"ground.stairs[0]","rail":true,"height":1.0,"material":"#2b2f33"}' },
 ];
 
 export function setStairwell(doc: HouseDocument, t: StairT, f: StairwellFields) {
@@ -31,11 +31,14 @@ export function setStairwell(doc: HouseDocument, t: StairT, f: StairwellFields) 
   };
   if (f.height != null && !(f.height > 0 && f.height <= 3)) throw new OpError('height is the balustrade\'s height in metres, up to 3', 'height');
   if (f.material != null && !MATERIAL.test(f.material)) throw new OpError('material is a material id or "#rrggbb"', 'material');
-  if (f.open === undefined && f.rail === undefined && f.height === undefined && f.material === undefined) throw new OpError('give open, rail, height or material', 'stair');
+  if (f.shape != null && f.shape !== 'round' && f.shape !== 'square') throw new OpError('shape is round or square', 'shape');
+  if (f.shape != null && before.shape !== 'spiral') throw new OpError('only the opening over a spiral stair can be round or square: another stair\'s follows its steps', 'shape');
+  if (f.open === undefined && f.rail === undefined && f.height === undefined && f.material === undefined && f.shape === undefined) throw new OpError('give open, rail, height, material or shape', 'stair');
   if (f.open !== undefined) write('well', f.open ? null : false);
   if (f.rail !== undefined) write('well_rail', f.rail ? null : false);
   if (f.height !== undefined) write('well_rail_height', f.height === null || Math.abs(f.height - WELL_RAIL) < 1e-9 ? null : r3(f.height));
   if (f.material !== undefined) write('well_rail_material', f.material);
+  if (f.shape !== undefined) write('well_shape', f.shape === 'round' ? null : f.shape);
   let h;
   try { h = doc.house(); } catch (e) { if (e instanceof HouseError) throw new OpError(e.message); throw e; }
   const st = h.floors[t.fi].stairs[t.k];
@@ -68,6 +71,7 @@ export function stairwellCommand(doc: HouseDocument, c: StairwellCommand, aliase
     open: bool(c.open, 'open'), rail: bool(c.rail, 'rail'),
     height: c.height === undefined ? undefined : c.height === null ? null : len(c.height, 'height'),
     material: c.material === undefined ? undefined : c.material === null ? null : String(c.material),
+    shape: c.shape === undefined ? undefined : c.shape as 'round' | 'square' | null,
   };
   return { change: setStairwell(doc, t, f), target: { kind: 'stair', ...t } };
 }

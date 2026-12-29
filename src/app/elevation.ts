@@ -2,6 +2,7 @@ import { showLength, saidIn, fieldUnit } from '../core/display-units.ts';
 import type { Site } from '../core/spec.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { LIB } from '../geom/furniture.ts';
+import { HEATING_SIZES } from '../geom/heating.ts';
 import type { Editor, Selection } from './editor.ts';
 import type { HouseDocument, Path } from './document.ts';
 import { editRefusal, numberField } from './controls.ts';
@@ -26,6 +27,7 @@ const simple: Record<string, number[]> = {
   box: [1, 0.5, 0.8], speaker: [0.12, 0.12, 0.18], table: [1.6, 0.9, 0.74],
   round_table: [1.1, 1.1, 0.74], desk: [1.4, 0.7, 0.74], wardrobe: [1.2, 0.6, 2.2],
   sideboard: [1.6, 0.45, 0.75], fridge: [0.6, 0.62, 1.85],
+  ...HEATING_SIZES,
 };
 
 export function elevation(doc: HouseDocument, path: Path, site?: Site): Elevation | null {

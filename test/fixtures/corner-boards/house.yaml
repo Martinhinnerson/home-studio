@@ -1,0 +1,49 @@
+# Made up for test/corner-boards.test.ts: a wing, a bay at an angle, a porch roof and a shed at an angle (#885).
+house: Corners
+corner_boards: {material: white, width: 0.12}
+materials:
+  red: {like: boards, color: '#8c2f25'}
+site: {grade: -0.3, plot: [-20, -20, 40, 40]}
+buildings:
+  - {name: Shed, at: [-9, 1], rot: 20}
+floors:
+  - id: g
+    z: 0
+    facade: red
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [10, 0], outer: true, openings: [{type: window, offset: 0.25, width: 1.2}, {type: door, offset: 4, width: 1}]}
+      - {from: [10, 0], to: [10, 4], outer: true}
+      - {from: [10, 4], to: [14, 4], outer: true, out: s}
+      - {from: [14, 4], to: [14, 8], outer: true}
+      - {from: [14, 8], to: [3, 8], outer: true}
+      - {from: [3, 8], to: [0, 5], outer: true}
+      - {from: [0, 5], to: [0, 0], outer: true}
+    rooms: [{key: a, name: A, points: [[0.15, 0.15], [9.85, 0.15], [9.85, 4.15], [13.85, 4.15], [13.85, 7.85], [3.05, 7.85], [0.15, 4.95]]}]
+  - id: u
+    z: 2.8
+    facade: red
+    height: 2.4
+    walls:
+      - {from: [0, 0], to: [10, 0], outer: true, openings: [{type: window, offset: 2, width: 1.2}]}
+      - {from: [10, 0], to: [10, 5], outer: true}
+      - {from: [10, 5], to: [0, 5], outer: true}
+      - {from: [0, 5], to: [0, 0], outer: true}
+    rooms: [{key: b, name: B, rects: [[0.15, 0.15, 9.85, 4.85]]}]
+  - id: s
+    building: Shed
+    z: -0.3
+    facade: red
+    height: 2.2
+    walls:
+      - {from: [0, 0], to: [3, 0], outer: true}
+      - {from: [3, 0], to: [3, 2.4], outer: true}
+      - {from: [3, 2.4], to: [0, 2.4], outer: true}
+      - {from: [0, 2.4], to: [0, 0], outer: true}
+    rooms: [{key: c, name: C, rects: [[0.1, 0.1, 2.9, 2.3]]}]
+  - id: roof
+    kind: roof
+    roofs:
+      - {name: Main, floor: u, type: gable, ridge: x, pitch: 35, overhang: 0.4}
+      - {name: Porch, type: shed, floor: g, rect: [-1.6, -0.15, -0.19, 2], low: w, eave: 2.1, pitch: 10, overhang: 0.1, against: e, posts: true}
+      - {name: Shedroof, floor: s, type: gable, ridge: x, pitch: 30, overhang: 0.25}

@@ -21,6 +21,7 @@ import { angle, at as framed, odd, type Frame } from './rigid.ts';
 import { movedPoint, type SiteMove } from '../geom/turn-outline.ts';
 import { compareRuns, dropRunMarks, hiddenRuns } from './hidden-certainty.ts';
 import { KEY_QUANTITIES, MARK_KEYS, marksOf, markValue, QUANTITIES, markablePlaces, type CertaintyKind, type Mark } from './certainty-format.ts';
+import { wallTop } from './wall-top.ts';
 
 export { QUANTITIES, KEY_QUANTITIES, type CertaintyKind, type Mark } from './certainty-format.ts';
 
@@ -128,7 +129,7 @@ export function measureElement(raw: any, h: House, el: MarkedElement): Values {
       const nw = h.floors[fi].walls[wi];
       const thickness = nw?.line?.[2] ?? nw?.thickness ?? (typeof v.thickness === 'number' ? v.thickness : 0);
       const ang = ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + 360) % 180;
-      return { length: [Math.hypot(b[0] - a[0], b[1] - a[1])], height: [nw?.top ?? h.floors[fi].height], thickness: [thickness], position: [a[0], a[1], b[0], b[1]], angle: [ang] };
+      return { length: [Math.hypot(b[0] - a[0], b[1] - a[1])], height: [nw ? wallTop(nw, h.floors[fi]) : h.floors[fi].height], thickness: [thickness], position: [a[0], a[1], b[0], b[1]], angle: [ang] };
     }
     case 'opening': {
       const f = h.floors[el.path[1] as number];

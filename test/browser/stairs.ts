@@ -169,6 +169,93 @@ try {
   const names = await page.evaluate(() => { const n: string[] = []; (window as any).studio.vp.scene.traverse((o: any) => n.push(o.name)); return n.filter((x) => /^Stairs/.test(x)); });
   assert(names.some((n) => /Stairs 2\b/.test(n)), '3D has the stair: ' + names.join(', '));
   await page.screenshot({ path: join(shots, '4-3d.png') });
+
+  // #876: a spiral is drawn out from its pole in one drag; its handles, Properties and one undo step each
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(null); });
+  await page.keyboard.press('2');
+  await ready();
+  await page.waitForFunction(() => (window as any).studio.vp.mode === 'plan');
+  await page.keyboard.press('u');
+  await page.selectOption('[aria-label="Stair kind"]', 'spiral');
+  assert.equal(await page.locator('#stair-width-l').isVisible(), false, 'a spiral has no flights to give a width');
+  assert.equal(await page.locator('#stair-degrees-l').isVisible(), true);
+  await page.selectOption('[aria-label="Stair turn"]', 'left');
+  await page.locator('#stair-outer-rail').check();
+  const count = (await stairs()).length, was = await text();
+  await page.keyboard.down('Alt');
+  await drag([4.4, 1.7], [4.4, 0.7]);
+  await page.keyboard.up('Alt');
+  const near = (a: number[], b: number[]) => assert(a.every((v, i) => Math.abs(v - b[i]!) < 0.03), `${a} is about ${b}`);
+  const last = async () => (await stairs()).at(-1);
+  assert.equal((await stairs()).length, count + 1, 'one drag places it');
+  let s = await last();
+  near(s.rect, [3.4, 0.7, 5.4, 2.7]);
+  assert.deepEqual([s.shape, s.turn, s.up, s.railing, s.rise], ['spiral', 'left', 'e', 'right', 2.7]);
+  await page.screenshot({ path: join(shots, '6-spiral.png') });
+  await page.keyboard.down('Alt');
+  await drag([4.4, 0.7], [3.4, 1.7]);          // the end of the turn wound back a quarter
+  await page.keyboard.up('Alt');
+  assert.equal((await last()).degrees, 270);
+  await page.keyboard.press('v');
+  await page.evaluate((k) => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: `ground.stairs[${k}]` })); }, count);
+  await panel.locator('#stair-own-degrees').waitFor();
+  assert.equal(await panel.locator('#stair-own-kind').inputValue(), 'spiral');
+  assert.equal(await panel.locator('#stair-own-winders').count(), 0, 'only what means something for a spiral');
+  await field('stair-own-degrees', '300');
+  await ready();
+  assert.equal((await last()).degrees, 300);
+  await panel.locator('#stair-own-well').selectOption('square');
+  await ready();
+  assert.equal((await last()).well_shape, 'square');
+  await panel.locator('#stair-under').selectOption('solid');
+  await ready();
+  assert.equal((await last()).under, 'solid');
+  // solid cannot go on under a second turn: refused in words, nothing written
+  const solid = await text();
+  await field('stair-own-degrees', '450');
+  assert.match((await panel.locator('[role=alert]:visible').first().textContent())!, /cannot be solid under the steps/);
+  assert.equal(await text(), solid);
+  // #875: the same stair as a U on six wedge steps
+  await panel.locator('#stair-own-kind').selectOption('uw');
+  await ready();
+  s = await last();
+  assert.deepEqual([s.shape, s.winders, s.landing, s.degrees, s.well_shape], ['u', 6, undefined, undefined, undefined]);
+  await panel.locator('#stair-own-winders').selectOption('4');
+  await ready();
+  assert.equal((await last()).winders, 4);
+  // #893: under the steps of several stairs at once, one undo step
+  await page.evaluate(() => { const { ed } = (window as any).studio; const all = ed.raw.floors[0].stairs.map((_: any, i: number) => ed.selectionFrom({ src: `ground.stairs[${i}]` })); ed.select(all[0], all.slice(1)); });
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.selected.length), count + 1);
+  const several = await text();
+  await panel.locator('#stair-under').selectOption('closed');
+  await ready();
+  assert((await stairs()).every((x) => typeof x.under === 'number'), 'all of them: ' + JSON.stringify((await stairs()).map((x) => x.under)));
+  await page.click('#undo');
+  await ready();
+  assert.equal(await text(), several, 'one undo step');
+  // Search: the row for the selection, and a kind of stair, which picks the tool with it
+  const find = async (words: string, id: string) => {
+    await page.keyboard.press('Control+k');
+    await page.locator('#find-input').fill(words);
+    assert.equal(await page.locator('#find .cmd-row').first().getAttribute('data-command'), id, words);
+    await page.keyboard.press('Enter');
+    await ready();
+  };
+  await find('under the steps: open', 'under:open');
+  assert((await stairs()).every((x) => x.under === undefined));
+  await find('vindeltrappa', 'stair:spiral');
+  assert.equal(await page.inputValue('[aria-label="Stair kind"]'), 'spiral');
+  await page.keyboard.press('Escape');          // a stair with handles counts as being drawn: Search says so and waits
+  await find('kvartssvängd', 'stair:lw');
+  assert.deepEqual([await page.inputValue('[aria-label="Stair kind"]'), await page.locator('#stair-wedges').isChecked()], ['l', true]);
+  // two clicks place it, three wedge steps in the corner
+  await click(2.0, 1.0);
+  await click(2.0, 3.6);
+  await ready();
+  assert.deepEqual([(await last()).shape, (await last()).winders], ['l', 3]);
+  await page.screenshot({ path: join(shots, '7-wedges.png') });
+  assert.notEqual(await text(), was);
+
   assert.deepEqual(errors, []);
   console.log('Stair tool: U stair placed to the floor above, undo, run and turn handles, the Stairs section in Properties, 3D passed');
 } finally { await browser.close(); server.stop(true); await rm(houses, { recursive: true }); }

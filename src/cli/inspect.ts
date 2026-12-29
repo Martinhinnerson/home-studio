@@ -14,7 +14,7 @@ import { didYouMean } from '../core/unrecognized.ts';
 import { CliFailure } from './failure.ts';
 import { loadSnapshot, saveSnapshot, type Lookup, type Snapshot, type RowSig } from './revision-store.ts';
 
-const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width','src','certainty','dims','covering','outer'];
+const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width','src','certainty','dims','covering','window_well','outer','ceiling'];
 const kinds = ['furniture','devices','lamps','outdoor','room','wall','opening','stair','chimney'];
 const flags = ['floor','kind','id','fields','bounds','limit','cursor','since'];
 export const inspectHelp = `home-studio inspect <house.yaml> [--floor ID] [--kind KIND] [--id ID]
@@ -76,7 +76,7 @@ function parse(args: string[]) {
   if (pos.length !== 1) throw new QueryError('expected one house file. See inspect --help');
   if (opts.since && Object.keys(opts).some(k => k !== 'since' && k !== 'limit')) throw new QueryError('--since only combines with --limit');
   if (opts.kind) opts.kind = normalizeKinds(opts.kind);
-  const select = opts.fields?.split(',') ?? ['id','kind','floor','type','name','at','bounds','approx','certainty','covering'];
+  const select = opts.fields?.split(',') ?? ['id','kind','floor','type','name','at','bounds','approx','certainty','covering','window_well'];
   const odd = select.find(k => !fields.includes(k));
   if (odd !== undefined) throw new QueryError(`unknown field '${odd.slice(0, 32)}'${didYouMean(odd, fields)}; fields: ${fields.join(', ')}`);
   const limit = Number(opts.limit ?? 20);
@@ -146,7 +146,7 @@ function* rows({ house, document }: Loaded, revision: string) {
         material: value.material, bounds: itemBox(value), approx: !value.rect, ...mark(path) };
     } else if (ref.kind === 'room') {
       const room = f!.rooms[Number(path.at(-1))];
-      yield { ref, floor, kind: ref.kind, id: ref.key, name: room.name, bounds: union(room.rects), material: room.floor, ...mark(path) };
+      yield { ref, floor, kind: ref.kind, id: ref.key, name: room.name, bounds: union(room.rects), material: room.floor, ...(room.ceiling ? { ceiling: room.ceiling } : {}), ...mark(path) };
     } else if (ref.kind === 'wall') {
       const wall = f!.walls[ref.index];
       yield { ref, floor, kind: ref.kind, id: ref.id ?? wall.src, src: wall.src, bounds: wall.rect, material: wall.material, ...(value.outer ? { outer: true } : {}), ...mark(path) };
@@ -155,7 +155,7 @@ function* rows({ house, document }: Loaded, revision: string) {
       const wall = f!.walls[ref.wall], src = wall.src + '.openings[' + ref.index + ']';
       const wid = stableIdAt(raw, path.slice(0, -2));
       yield { ref, floor, kind: ref.kind, id: ref.id ?? (wid ? `${wid}.openings[${ref.index}]` : src), src, type: value.type,
-        offset: value.offset, width: value.width, ...(value.covering ? { covering: value.covering } : {}), bounds: openingBox(wall, value.offset), ...mark(path) };
+        offset: value.offset, width: value.width, ...(value.covering ? { covering: value.covering } : {}), ...(value.window_well ? { window_well: value.window_well } : {}), bounds: openingBox(wall, value.offset), ...mark(path) };
     }
   }
   // stairs (#120): "<floor>.stairs[k]", for stair.set and stair.delete

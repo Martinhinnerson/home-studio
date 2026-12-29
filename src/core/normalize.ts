@@ -4,6 +4,7 @@
 // uids, slug): the same uids, the same `src` strings, the same defaults. Runs in Bun and the browser.
 
 import { addChimneys } from './chimneys.ts';
+import { placeCornerBoards } from './corner-boards.ts';
 import { cutVolumes } from '../geom/block-solid.ts';
 import { lenRaw, lenText } from './display-units.ts';
 import { HiddenError, parseHidden } from './hidden.ts';
@@ -25,15 +26,18 @@ import { HOUSE_MODEL, MODEL_ID, type ModelSpec } from './model-spec.ts';
 import { parseModelSpec } from './model-spec-parse.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
 import { tidyOutline } from '../geom/room-geometry.ts';
-import { lookupStyle, resolveInlineStyle, resolveStyles, styleProblem, type OpeningStyle, type StyleLib } from '../geom/opening-styles.ts';
+import { lookupStyle, resolveInlineStyle, resolveStyles, SIDE_LIGHT_BAR, SIDE_LIGHT_LEAF_MIN, SIDE_LIGHT_WIDTH, sideLightNeeds, sideLightTakes, styleProblem, type OpeningStyle, type StyleLib } from '../geom/opening-styles.ts';
 import { formOf } from '../geom/door-forms.ts';
 import { balconyRailing, features, poolPads } from './site-features.ts';
 import { expandComponents } from './components.ts';
 import { kitchenProblem } from '../geom/furniture-built-in.ts';
 import { plantings } from './plantings.ts';
 import { buildingOf, mainFloors, postsOf, ramps, stackOf } from './outbuild.ts';
+import { wellOf, wellProblem } from './window-well.ts';
+import { floorWells } from '../geom/well-plan.ts';
 import { framesOf, toOwn, toSite } from './frame.ts';
 import { stairRailStops, trimRail } from '../geom/stair-railing.ts';
+import { SPIRAL_DEGREES, SPIRAL_POLE } from '../geom/stair-wedges.ts';
 import { terrain } from './terrain.ts';
 import { pathsOf, viewsOf } from './views.ts';
 import { sectionsOf } from './sections.ts';
@@ -53,6 +57,7 @@ import { continueRoofs } from './lean-to.ts';
 import { freeLevelId, isRoofLevel, ROOF_LEVEL_KEYS } from './roof-level.ts';
 import { installProblems, resolveInstalls } from './installs.ts';
 import { assignDoorIds } from './element-ids.ts';
+import { LEAST_WALL_HEIGHT } from './wall-top.ts';
 
 export class HouseError extends Error {
   constructor(message: string) {
@@ -102,6 +107,8 @@ export function houseFacade(house: unknown, floor: unknown): unknown {
 /** A wall face and a room floor that name no material. */
 export const WALL_MATERIAL = 'wall';
 export const ROOM_FLOOR = 'wood_floor';
+/** The plain ceiling's look where a room names none (#892). */
+export const ROOM_CEILING = 'ceiling';
 
 /** Roof defaults when the house file leaves them out. */
 export const ROOF_DEFAULTS = { type: 'gable', pitch: { gable: 35, hip: 35, shed: 10, flat: 0, gambrel: 30 }, overhang: 0.4, material: 'roof_tiles', gutters: 'roof_metal', chimney: { size: [0.6, 0.6] as P2, material: 'chimney' } } as const;
@@ -258,7 +265,7 @@ function electricalOf(rawWalls: unknown, walls: Wall[], floor: string, height: n
   try {
     return rawWalls.flatMap((w: any, i: number) => {
       if (!isObj(w) || w.electrical === undefined || w.electrical === null) return [];
-      const pts = parsePoints(w.electrical, walls[i], { id: floor, height });
+      const pts = parsePoints(w.electrical, walls[i], { id: floor, height: walls[i]?.height ?? height });
       for (const p of pts) {
         if (seen.has(p.id)) throw new HouseError(`${p.src}: id '${p.id}' is given twice (also ${seen.get(p.id)})`);
         seen.set(p.id, p.src);
@@ -488,6 +495,14 @@ function windowExtra(op: Opening, o: Record<string, any>, ow: string, styles?: S
   if (o.style != null) op.style = styleIdOf(o);
 }
 
+/** Its window well (#890), with the usual measures for what the file leaves out. */
+function windowWell(op: Opening, o: Record<string, any>, ow: string, src: string) {
+  const why = wellProblem(o.window_well, op.kind);
+  if (why) throw new HouseError(`${ow}: ${why}`);
+  const well = wellOf(o.window_well, op.kind, src);
+  if (well) op.window_well = well;
+}
+
 /** What the plan draws of a style's trims (#222): a window's sill board, a door's threshold, when its style sets them. */
 function styleDetail(op: Opening, st: OpeningStyle | undefined) {
   if (st?.kind === 'window' && op.kind === 'window' && st.sill_board) op.sill_board = { depth: st.sill_board.depth ?? 0.35, overhang: st.sill_board.overhang ?? 0.03 };
@@ -500,7 +515,22 @@ function doorForm(op: Opening, o: Record<string, any>, styles: StyleLib | undefi
   const st = o.style != null ? lookupStyle(styleIdOf(o), styles) : undefined;
   const form = st?.kind === 'door' ? formOf(st) : undefined;
   if (form === 'pocket') op.pocket = atLow ? 'a' : 'b';
-  return form ? { form, thick: round(thick, 4) } : {};
+  return form ? { form, thick: round(thick, 4), ...(st?.kind === 'door' && st.fold ? { fold: st.fold } : {}) } : {};
+}
+
+/** The stretch of a door's opening (lo..hi along the wall) its leaf hangs in: all of it, or what its style's side lights
+ *  leave (#883). The opening keeps its width and the leaf narrows, never below SIDE_LIGHT_LEAF_MIN: then it is refused. */
+function leafSpan(op: Opening, o: Record<string, any>, styles: StyleLib | undefined, lo: number, hi: number, hingeLow: boolean, ow: string): [number, number] {
+  const st = o.style != null ? lookupStyle(styleIdOf(o), styles) : undefined, light = st?.kind === 'door' ? st.side_light : undefined;
+  if (!light) return [lo, hi];
+  const leaf = hi - lo - sideLightTakes(light);
+  if (leaf < SIDE_LIGHT_LEAF_MIN - 1e-6) {
+    throw new HouseError(`${ow}: with ${light.side === 'both' ? 'side lights on both sides' : 'a side light'} there is ${lenText(Math.max(0, leaf), 2)} left for the door, and it needs ${lenText(SIDE_LIGHT_LEAF_MIN, 2)}: make the opening ${lenText(sideLightNeeds(light), 2)} wide or more, or the side light narrower`);
+  }
+  const w = light.width ?? SIDE_LIGHT_WIDTH, bar = light.bar ?? SIDE_LIGHT_BAR;
+  const a = light.side === 'both' || (light.side === 'hinge') === hingeLow, b = light.side === 'both' || !a;
+  op.side_lights = { ...(a ? { a: w } : {}), ...(b ? { b: w } : {}), bar };
+  return [a ? round(lo + w + bar, 4) : lo, b ? round(hi - w - bar, 4) : hi];
 }
 
 function doorCommon(dd: Record<string, any>, o: Record<string, any>, outer: boolean, width: number, d: FloorDefaults, ow: string, flId: string, i: number, j: number) {
@@ -593,6 +623,27 @@ function finishAndBands(w: Record<string, any>, a: number[], b: number[], horiz:
   return out;
 }
 
+/** An inner wall's own height (#888), when it stops below the ceiling. Its doors, windows and shaped holes must fit under
+ *  its top; a plain passage goes through it. An outer wall takes none (wallHeightWarnings says so). */
+function heightOf(w: Record<string, any>, outer: boolean, d: FloorDefaults, ops: Opening[], where: string): { height?: number } {
+  if (w.height === undefined || w.height === null) return {};
+  const h = num(w.height, `${where} height`);
+  if (!(h >= LEAST_WALL_HEIGHT - 1e-9)) throw new HouseError(`${where}: height must be at least ${lenRaw(LEAST_WALL_HEIGHT)} (leave it out for a wall up to the ceiling)`);
+  if (outer || h >= num(d.height, `${where} height`) - 1e-6) return {};
+  for (const op of ops) {
+    if (op.kind === 'open' && !op.shape) continue;
+    const head = num(op.head ?? d.head, `${where} head`);
+    if (head > h + 1e-6) throw new HouseError(`${where}: its ${op.kind === 'open' ? 'opening' : op.kind} reaches ${lenRaw(head)} and does not fit under the wall's top at ${lenRaw(h)}`);
+  }
+  return { height: round(h, 4) };
+}
+
+/** Warnings for a height written on an outer wall, which goes up to the ceiling whatever it says (#888). */
+function wallHeightWarnings(floors: unknown): string[] {
+  return (Array.isArray(floors) ? floors : []).flatMap((f: any) => (Array.isArray(f?.walls) ? f.walls : []).flatMap((w: any, i: number) =>
+    (isObj(w) && has(w, 'height') && w.height !== null && truthy(w.outer) ? [`${f.id}.walls[${i}]: height is for inner walls: an outer wall goes up to the ceiling (its façade's top is \`top\`)`] : [])));
+}
+
 function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: StyleLib): [Wall, Door[]] {
   const where = `floor ${flId}, wall ${i + 1}`;
   let w: Record<string, any>;
@@ -634,12 +685,14 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
     openingSane(width, ow);
     const op: Opening = { a: round(lo, 4), b: round(hi, 4), kind };
     windowExtra(op, o, ow, styles);
+    windowWell(op, o, ow, `${flId}.walls[${i}].openings[${j}]`);
     if (sh) applyShape(op, sh, o, (p) => (sign > 0 ? a[axis] + off + p : a[axis] - off - p), d, ow);
     ops.push(op);
     if (kind === 'door' && truthy(get(o, 'leaf', true))) {
       const dd: Record<string, any> = isObj(o.door) ? o.door : {};
       const hingeEnd = get(dd, 'hinge', 'start');
-      const [near, far] = sign > 0 ? [lo, hi] : [hi, lo];         // the opening's end nearer the wall's `from` point, and the other
+      const [l0, l1] = leafSpan(op, o, styles, lo, hi, (hingeEnd === 'start') === sign > 0, ow);   // beside its side lights (#883)
+      const [near, far] = sign > 0 ? [l0, l1] : [l1, l0];         // the opening's end nearer the wall's `from` point, and the other
       const hu = hingeEnd === 'start' ? near : far;
       const fu = hingeEnd === 'start' ? far : near;
       const c = horiz ? a[1] : a[0];
@@ -649,8 +702,8 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
         throw new HouseError(`${ow}: opens must be ${horiz ? 'n or s' : 'e or w'} for this wall`);
       }
       doors.push({
-        ...doorCommon(dd, o, outer, width, d, ow, flId, i, j),
-        ...doorForm(op, o, styles, t, hu === lo),
+        ...doorCommon(dd, o, outer, op.side_lights ? round(l1 - l0, 4) : width, d, ow, flId, i, j),
+        ...doorForm(op, o, styles, t, hu === l0),
         hinge: horiz ? [hu, c] : [c, hu],
         free: horiz ? [fu, c] : [c, fu],
         opens,
@@ -666,6 +719,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
     facade: w.facade ?? null,
     plinth: w.plinth ?? null,
     top: w.top ?? null,
+    ...heightOf(w, outer, d, ops, where),
     src: `${flId}.walls[${i}]`,
     line: [[round(a[0], 4), round(a[1], 4)], [round(b[0], 4), round(b[1], 4)], round(t, 4)],   // the centre line (wall editing)
   };
@@ -738,11 +792,13 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
     openingSane(width, ow);
     const op: Opening = { a: round(lo, 4), b: round(hi, 4), kind };
     windowExtra(op, o, ow, styles);
+    windowWell(op, o, ow, `${flId}.walls[${i}].openings[${j}]`);
     if (sh) applyShape(op, sh, o, (p) => off + p, d, ow);
     ops.push(op);
     if (kind === 'door' && truthy(get(o, 'leaf', true))) {
       const dd: Record<string, any> = isObj(o.door) ? o.door : {};
-      const [hu, fu] = get(dd, 'hinge', 'start') === 'start' ? [lo, hi] : [hi, lo];
+      const atStart = get(dd, 'hinge', 'start') === 'start', [l0, l1] = leafSpan(op, o, styles, lo, hi, atStart, ow);   // beside its side lights (#883)
+      const [hu, fu] = atStart ? [l0, l1] : [l1, l0];
       const at = (u: number): P2 => {
         const p = arc ? arcPoint(arc, u) : [a[0] + ux * u, a[1] + uy * u];
         return [round(p[0], 4), round(p[1], 4)];
@@ -757,8 +813,8 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
       else throw new HouseError(`${ow}: opens must be left or right (seen from \`from\` towards \`to\`), or n/s/e/w`);
       if (Math.abs(vx * lx + vy * ly) < 0.2) throw new HouseError(`${ow}: opens '${opens}' runs along the wall`);
       doors.push({
-        ...doorCommon(dd, o, outer, width, d, ow, flId, i, j),
-        ...doorForm(op, o, styles, t, hu === lo),
+        ...doorCommon(dd, o, outer, op.side_lights ? round(l1 - l0, 4) : width, d, ow, flId, i, j),
+        ...doorForm(op, o, styles, t, hu === l0),
         hinge: at(hu),
         free: at(fu),
         opens_vec: [vx, vy],
@@ -775,6 +831,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
     facade: w.facade ?? null,
     plinth: w.plinth ?? null,
     top: w.top ?? null,
+    ...heightOf(w, outer, d, ops, where),
     src: `${flId}.walls[${i}]`,
     angle: round(ang, 4),
     origin: [a[0], a[1]],
@@ -828,6 +885,15 @@ function room(r: any, i: number, flId: string): Room {
   if (has(rr, 'buildup')) {                                    // its own build-up (#37); null: the floor's
     const { buildup, ...rest } = rr;
     rr = buildup === null ? rest : { ...rest, buildup: buildupOf(buildup, `${flId}.rooms[${i}].buildup`, (m) => { throw new HouseError(m); }) };
+  }
+  if (has(rr, 'ceiling')) {                                    // its ceiling's material (#892); null: the plain one
+    if (rr.ceiling !== null && (typeof rr.ceiling !== 'string' || !rr.ceiling.trim())) throw new HouseError(`floor ${flId}, room ${r.key}: ceiling is a material id or "#rrggbb" (the ceiling's height and slope belong to the floor)`);
+    if (rr.ceiling === null) { const { ceiling: _c, ...rest } = rr; rr = rest; }
+  }
+  if (has(rr, 'counts_as')) {                                  // in the area totals (#882); null: worked out
+    const { counts_as, ...rest } = rr;
+    if (counts_as !== null && !['living', 'secondary', 'none'].includes(counts_as)) throw new HouseError(`floor ${flId}, room ${r.key}: counts_as must be living, secondary or none`);
+    rr = counts_as === null ? rest : { ...rest, counts_as };
   }
   if (has(rr, 'id')) { const { id: _id, ...rest } = rr; rr = rest; }   // a durable reference (D5), never part of the build
   return {
@@ -946,13 +1012,15 @@ function stair(s: any, i: number, flId: string): Stair {
     out.well_rail_material = s.well_rail_material;
   } else delete out.well_rail_material;
   const shape = get(s, 'shape', 'straight');
-  if (!['straight', 'l', 'u'].includes(shape)) throw new HouseError(`${where}: shape must be straight, l or u`);
-  const least = shape === 'straight' && !has(s, 'landing') ? 1 : 2;   // a single step up onto a deck (#793)
+  if (!['straight', 'l', 'u', 'spiral'].includes(shape)) throw new HouseError(`${where}: shape must be straight, l, u or spiral`);
+  wedgeKeys(s, out, shape, where);
+  if (shape === 'spiral') return spiral(s, out, where);
+  const least = shape === 'straight' && !has(s, 'landing') ? 1 : 2 + (out.winders ?? 0);   // a single step up onto a deck (#793); wedge steps with one more each side
   if (has(s, 'steps') && !(Number.isInteger(s.steps) && s.steps >= least)) throw new HouseError(`${where}: steps must be a whole number, ${least} or more`);
   if (has(s, 'shape')) out.shape = shape;
   if (has(s, 'turn')) {
     if (s.turn !== 'left' && s.turn !== 'right') throw new HouseError(`${where}: turn must be left or right (the way it turns going up)`);
-    if (shape === 'straight') throw new HouseError(`${where}: turn is for an l or u stair (shape: l or u)`);
+    if (shape === 'straight') throw new HouseError(`${where}: turn is for a stair that turns (shape: l, u or spiral)`);
   } else if (shape !== 'straight') throw new HouseError(`${where}: an ${shape} stair needs turn: left or right (the way it turns going up)`);
   if (has(s, 'width') && shape === 'straight') throw new HouseError(`${where}: width is for an l or u stair; a straight stair is as wide as its rect`);
   const [x0, y0, x1, y1] = out.rect;
@@ -961,8 +1029,11 @@ function stair(s: any, i: number, flId: string): Stair {
     const w = out.width ?? (shape === 'l' ? Math.min(across, along) / 2 : across / 2);
     if (w > across + 1e-6 || (shape === 'u' && 2 * w > across + 1e-6)) throw new HouseError(`${where}: its flights (${lenRaw(w)} wide) do not fit across its rect (${lenText(across, 2)})`);
     const land = shape === 'u' ? (out.landing ?? w) : w;
-    if (along - land < 0.5) throw new HouseError(`${where}: no room for a flight before the landing (${lenText(along, 2)} along, landing ${lenText(land, 2)})`);
-    if (shape === 'l' && across - w < 0.5) throw new HouseError(`${where}: no room for the flight after the turn (${lenText(across, 2)} across, ${lenRaw(w)} used by the first flight)`);
+    if (out.winders) {          // the wedge steps may begin at the foot, or end at the top: no flight there
+      if (along - w < -1e-6) throw new HouseError(`${where}: no room for the turn (${lenText(along, 2)} along, its flights ${lenRaw(w)} wide)`);
+      if (has(s, 'landing')) throw new HouseError(`${where}: a stair with wedge steps has no landing: leave landing out (or winders)`);
+    } else if (along - land < 0.5) throw new HouseError(`${where}: no room for a flight before the landing (${lenText(along, 2)} along, landing ${lenText(land, 2)})`);
+    if (shape === 'l' && !out.winders && across - w < 0.5) throw new HouseError(`${where}: no room for the flight after the turn (${lenText(across, 2)} across, ${lenRaw(w)} used by the first flight)`);
     if (shape === 'l' && has(s, 'landing')) throw new HouseError(`${where}: an l stair's landing is the corner, as wide as its flights: leave landing out`);
   } else if (out.landing !== undefined && along - out.landing < 1.0) {
     throw new HouseError(`${where}: a ${lenRaw(out.landing)} landing leaves less than 1 m for the flights (${lenText(along, 2)} along)`);
@@ -970,12 +1041,54 @@ function stair(s: any, i: number, flId: string): Stair {
   if (has(s, 'flights') && s.flights !== null) {
     const n = shape === 'straight' && out.landing === undefined ? 1 : 2;
     if (!Array.isArray(s.flights) || s.flights.length !== n) throw new HouseError(`${where}: flights is a list of ${n} step count${n > 1 ? 's' : ''}, one per flight (got ${Array.isArray(s.flights) ? s.flights.length : 'no list'})`);
-    if (!s.flights.every((c: unknown) => Number.isInteger(c) && (c as number) >= 1)) throw new HouseError(`${where}: each of flights is a whole number of steps, 1 or more`);
+    if (!s.flights.every((c: unknown) => Number.isInteger(c) && (c as number) >= (out.winders ? 0 : 1))) throw new HouseError(`${where}: each of flights is a whole number of steps, 1 or more`);
     const sum = s.flights.reduce((a: number, c: number) => a + c, 0);
     if (sum < 2) throw new HouseError(`${where}: flights add up to ${sum} steps, 2 or more`);
-    if (has(s, 'steps') && s.steps !== sum) throw new HouseError(`${where}: steps (${s.steps}) is not the flights' total (${sum}): leave steps out`);
+    const all = sum + (out.winders ?? 0);
+    if (has(s, 'steps') && s.steps !== all) throw new HouseError(`${where}: steps (${s.steps}) is not the flights' total (${all}${out.winders ? `, ${out.winders} of them wedge steps` : ''}): leave steps out`);
     out.flights = s.flights.slice();
   } else delete out.flights;
+  return out;
+}
+
+/** The keys of wedge steps (#875) and of a spiral stair (#876), each only on the shape it is for. */
+function wedgeKeys(s: any, out: Stair, shape: string, where: string): void {
+  const given = (k: string) => has(s, k) && s[k] !== null;
+  delete out.winders; delete out.degrees; delete out.pole; delete out.well_shape;
+  if (given('winders')) {
+    if (shape !== 'l' && shape !== 'u') throw new HouseError(`${where}: winders is for an l or u stair (a spiral stair is wedge steps all the way)`);
+    const [lo, hi] = shape === 'l' ? [2, 6] : [4, 12];
+    if (!Number.isInteger(s.winders) || s.winders < lo || s.winders > hi) throw new HouseError(`${where}: winders is how many wedge steps it turns on, a whole number, ${lo} to ${hi} for an ${shape} stair`);
+    if (shape === 'u' && s.winders % 2) throw new HouseError(`${where}: winders is an even number on a u stair, half of them in each corner (got ${s.winders})`);
+    out.winders = s.winders;
+  }
+  for (const k of ['degrees', 'pole', 'well_shape'] as const) if (given(k) && shape !== 'spiral') throw new HouseError(`${where}: ${k} is for a spiral stair (shape: spiral)`);
+}
+
+/** A spiral stair: its rect is the square round it, so it is placed, moved and measured like any stair. */
+function spiral(s: any, out: Stair, where: string): Stair {
+  const [x0, y0, x1, y1] = out.rect, d = Math.min(x1 - x0, y1 - y0);
+  out.shape = 'spiral';
+  if (Math.abs(x1 - x0 - (y1 - y0)) > 0.002) throw new HouseError(`${where}: a spiral stair is round: its rect must be a square (it is ${lenText(x1 - x0, 2)} by ${lenText(y1 - y0, 2)})`);
+  if (s.turn !== 'left' && s.turn !== 'right') throw new HouseError(`${where}: a spiral stair needs turn: left or right (the way it turns going up)`);
+  for (const k of ['width', 'landing', 'flights'] as const) if (has(s, k) && s[k] !== null) throw new HouseError(`${where}: ${k} is not for a spiral stair (its rect gives the diameter, steps the number of steps)`);
+  delete out.width; delete out.landing; delete out.flights;
+  if (has(s, 'pole') && s.pole !== null) out.pole = num(s.pole, `${where} pole`);
+  const pole = out.pole ?? SPIRAL_POLE;
+  if (!(pole >= 0.02 && pole <= 1)) throw new HouseError(`${where}: pole is the pole's diameter in metres, 0.02 to 1`);
+  if ((d - pole) / 2 < 0.4 - 1e-6) throw new HouseError(`${where}: a spiral stair needs steps at least 0.4 m wide: ${lenText(d, 2)} across with a ${lenRaw(pole)} pole leaves ${lenText((d - pole) / 2, 2)}`);
+  if (has(s, 'degrees') && s.degrees !== null) {
+    out.degrees = num(s.degrees, `${where} degrees`);
+    if (!(out.degrees >= 90 && out.degrees <= 1080)) throw new HouseError(`${where}: degrees is how far the spiral turns, 90 to 1080 (once round is 360)`);
+  }
+  if (has(s, 'steps') && !(Number.isInteger(s.steps) && s.steps >= 3)) throw new HouseError(`${where}: steps must be a whole number, 3 or more`);
+  if (out.under === 'solid' && (out.degrees ?? SPIRAL_DEGREES) > 360) throw new HouseError(`${where}: a spiral that turns more than once cannot be solid under the steps: the filling would block the turn below`);
+  const inner = s.turn;
+  if (out.railing === inner) throw new HouseError(`${where}: a spiral stair's railing is on its outer edge: ${inner === 'left' ? 'right' : 'left'} (the pole is on the ${inner})`);
+  if (has(s, 'well_shape') && s.well_shape !== null) {
+    if (s.well_shape !== 'round' && s.well_shape !== 'square') throw new HouseError(`${where}: well_shape must be round or square`);
+    out.well_shape = s.well_shape;
+  }
   return out;
 }
 
@@ -1438,6 +1551,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       power: Array.isArray(fl.power) ? fl.power : [],
     } as Floor;
   });
+  placeCornerBoards(house, outFloors, house.materials, (m) => { throw new HouseError(m); });   // the boards on a panelled house's corners (#885)
   const floorIds = outFloors.map((f) => f.id);
   for (const f of outFloors) {                       // saved associative dimensions, measured now (#227)
     if (!f.dimensions?.linked?.length) continue;
@@ -1574,6 +1688,13 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     f.zs = line.map((q) => round(q[2], 4));
     f.level = hit.fl.id;
   }
+  // window wells (#890): from the floor over the one they belong to one looks down on them
+  for (const fl of outFloors) {
+    const wells = floorWells(fl);
+    if (!wells.length) continue;
+    const over = stackOf(outFloors, fl).filter((x) => x.z > fl.z + 1e-6).sort((p, q) => p.z - q.z)[0];
+    if (over) over.wells_below = [...(over.wells_below ?? []), ...wells];
+  }
   // railings held at a floor (#762): its plan draws them, in the floor's own coordinates (a turned building's, #603)
   for (const fl of outFloors) {
     const held = (site.features ?? []).filter((x) => x.type === 'railing' && (x.level === fl.id || (x.on && site.features!.find((d) => d.uid === x.on)?.level === fl.id)));
@@ -1677,6 +1798,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   };
   if (opts.warnings && result.site.terrain) for (const m of soilWarnings(result)) warn(m);   // soil over a door or window (#158)
   if (opts.warnings) for (const m of wallThicknessWarnings(result)) warn(m);   // implausibly thick walls (#625)
+  if (opts.warnings) for (const m of wallHeightWarnings(house.floors)) warn(m);   // a height on an outer wall (#888)
   if (opts.warnings) for (const m of belowWarnings(result)) warn(m);
   if (opts.warnings) for (const m of buildupWarnings(result)) warn(m);   // build-up layers that do not fill the slab (#37)
   return result;

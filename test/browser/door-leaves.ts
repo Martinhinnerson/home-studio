@@ -3,12 +3,14 @@
 // Each style picked by its picture in the inspector, one undo step each, its plan symbol, its leaves in Render shut
 // and open from a simulated contact sensor seen from both sides, the Leaves choice, the direction control, the fit
 // notes, and the picker at phone width in English and Swedish. Then the "Opens" row, the advice with its buttons and
-// the Search command on a door that fills a short wall between two others (#778). Made-up houses.
+// the Search command on a door that fills a short wall between two others (#778). The looks put together and the
+// Shape row (#883, #884) are in door-looks.ts, run first. Made-up houses.
 import { strict as assert } from 'node:assert';
 import { mkdirSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { looks, LOOKS_HOUSE } from './door-looks.ts';
 import { chromium, deadline, serveEditor, stepTimeout, type Page } from './guard.ts';
 
 deadline(600_000);
@@ -52,7 +54,9 @@ const folder = await mkdtemp(join(tmpdir(), 'door-leaves-'));
 await Bun.write(join(folder, 'house.yaml'), HOUSE);
 const tight = await mkdtemp(join(tmpdir(), 'door-tight-'));
 await Bun.write(join(tight, 'house.yaml'), TIGHT);
-const server = serveEditor(() => new Map([['doors', folder], ['tight', tight]]));
+const look = await mkdtemp(join(tmpdir(), 'door-looks-'));
+await Bun.write(join(look, 'house.yaml'), LOOKS_HOUSE);
+const server = serveEditor(() => new Map([['doors', folder], ['tight', tight], ['looks', look]]));
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
   args: ['--enable-unsafe-swiftshader'],
@@ -103,6 +107,7 @@ async function sides(page: Page, name: string, target: number[] = [3.5, 3, 1.1],
 }
 
 try {
+  await looks(browser, String(server.url), shots, errors);
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, locale: 'en' });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));

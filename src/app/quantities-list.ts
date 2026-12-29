@@ -1,6 +1,6 @@
 // What the editor's Quantities panel (#795) shows: core/quantities.ts's numbers as rows of text in the editor's
 // language and display units, and what each row selects. No sums are done here, and no DOM.
-import { areaText, lenText } from '../core/display-units.ts';
+import { areaText, lenText, showLength } from '../core/display-units.ts';
 import { quantities, type Line, type LineKind, type Quantities, type ShoppingLine } from '../core/quantities.ts';
 import { amount, buyDiffers, money, quantitiesCsv } from '../core/quantities-text.ts';
 import type { House } from '../core/spec.ts';
@@ -29,12 +29,14 @@ export const roomChoices = (h: House): { id: string; name: string }[] => {
 export const listQuantities = (raw: unknown, h: House, part: Part, room: string): Quantities =>
   quantities(raw, h, part === 'rooms' && room ? { rooms: [room] } : {});
 
-const kindWord = (k: LineKind) => (k === 'floor' ? t('Floor|surface') : k === 'wall' ? t('Wall|surface') : k === 'ceiling' ? t('Ceiling|surface') : k === 'skirting' ? t('Skirting') : '');
+const kindWord = (k: LineKind) => (k === 'floor' ? t('Floor|surface') : k === 'wall' ? t('Wall|surface') : k === 'ceiling' ? t('Ceiling|surface') : k === 'skirting' ? t('Skirting') : k === 'corner' ? t('Corner boards') : '');
 
 /** A line's name: the price's own `name`, else what the editor calls the material or the thing. */
 function lineName(raw: any, l: { kind: LineKind; ref: string; name: string }): string {
-  if (l.kind === 'ceiling' || l.kind === 'skirting') return l.name === 'Ceiling' || l.name === 'Skirting' ? '' : l.name;
+  if (l.ref === 'ceiling' || l.kind === 'skirting') return l.name === 'Ceiling' || l.name === 'Skirting' ? '' : l.name;
   if (l.name !== l.ref) return l.name;
+  const board = l.kind === 'corner' && /^(.*) (\d+) mm$/.exec(l.ref);
+  if (board) return `${materialName(raw, board[1]!)}, ${showLength(Number(board[2]) / 1000, () => `${board[2]} mm`)}`;
   return l.kind === 'item' ? itemWord(l.ref) : materialName(raw, l.ref);
 }
 const label = (raw: any, l: { kind: LineKind; ref: string; name: string }) => [kindWord(l.kind), lineName(raw, l)].filter(Boolean).join(': ');

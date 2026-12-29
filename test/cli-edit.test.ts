@@ -51,7 +51,7 @@ test('write matches staged text, preserves mode and rejects stale replay', async
   expect(text).toBe(stageCommands(source,batch).document.toString());
   expect(text).toContain('# preserve');
   expect(statSync(file).mode & 0o777).toBe(0o640);
-  expect(readdirSync(dir)).toEqual(['house.yaml']);
+  expect(readdirSync(dir).sort()).toEqual(['house.history', 'house.yaml']);   // what it replaced (#896); no lock or half file
 });
 
 test('two competing writers cannot both commit the same revision', async () => {
@@ -59,7 +59,7 @@ test('two competing writers cannot both commit the same revision', async () => {
   const results = await Promise.allSettled(changes.map(text => commitHouse(file,Buffer.from(source),text)));
   expect(results.filter(x => x.status === 'fulfilled')).toHaveLength(1);
   expect(changes).toContain(readFileSync(file,'utf8'));
-  expect(readdirSync(dir)).toEqual(['house.yaml']);
+  expect(readdirSync(dir).sort()).toEqual(['house.history', 'house.yaml']);   // what it replaced (#896); no lock or half file
 });
 
 test('existing lock left after an interrupted writer blocks replacement', () => {

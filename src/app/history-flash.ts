@@ -66,7 +66,8 @@ function boxer(ed: Editor, raw: any, house: House) {
     if (thing.list === 'walls') {
       const line = wallLine(thing.raw);
       const polys = o?.polys ?? (line ? [wallPoly(line[0], line[1], 0.2) as P[]] : null);
-      return polys ? { polys, z0: floor.z, z1: floor.z + full } : null;
+      const low = floor.walls.find((w) => w.src === thing.src)?.height ?? full;
+      return polys ? { polys, z0: floor.z, z1: floor.z + Math.min(low, full) } : null;
     }
     if (!o) {                                                   // a socket or switch is not among the objects
       const q = thing.list === 'electrical' ? floor.electrical?.find((p) => p.src === thing.src) : undefined;

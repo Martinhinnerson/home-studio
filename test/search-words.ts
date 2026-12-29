@@ -8,7 +8,7 @@ export const EN: Record<string, string | null> = {
   'second house': 'tool:building', 'add building': 'tool:building', 'add floor': 'add-floor', stairs: 'tool:stairs', replace: 'replace', coverage: 'coverage',
   grid: 'grid', layers: 'plan-layers', section: 'tool:section', walk: 'walk', shadows: 'realistic', date: 'sun-date', weather: 'weather:clear', rain: 'weather:rain',
   print: 'export-drawing', share: 'menu-share', settings: 'settings', help: 'help', shortcuts: 'help', hide: 'hide', paint: 'tool:paint',
-  'rename house': 'rename-house', 'delete floor': 'floor-delete', 'move floor up': 'floor-up', christmas: 'around-christmas', north: 'place-on-map', position: 'place-on-map', terrain: 'tool:terrain', runoff: 'label:terrain-runoff', schedule: 'export-drawing-set',
+  'rename house': 'rename-house', 'delete floor': 'floor-delete', 'move floor up': 'floor-up', christmas: 'around-christmas', 'half wall': 'wall:low', 'low wall': 'wall:low', 'knee wall': 'wall:low', 'solid block': 'wall:low', north: 'place-on-map', position: 'place-on-map', terrain: 'tool:terrain', runoff: 'label:terrain-runoff', schedule: 'export-drawing-set',
   video: 'video', tour: 'tour', 'saved views': 'saved-views', compare: 'menu-alternatives', style: 'menu-alternatives', styles: 'menu-alternatives', render: 'render', 'ceiling height': 'floor-sizes',
   command: 'search', palette: 'search', furniture: 'tool:furniture', window: 'tool:openings', wifi: 'radio-reach', heat: 'heat-loss', zigbee: 'radio-reach', insulation: 'heat-loss', excavation: 'cut-fill', 'cut and fill': 'cut-fill', studies: 'studies', costs: null,
 };
@@ -19,7 +19,7 @@ export const SV: Record<string, string | null> = {
   'andra huset': 'tool:building', 'lägg till byggnad': 'tool:building', 'lägg till våning': 'add-floor', trappor: 'tool:stairs', 'byt ut': 'replace', täckning: 'coverage',
   rutnät: 'grid', lager: 'plan-layers', snitt: 'tool:section', promenad: 'walk', skuggor: 'realistic', datum: 'sun-date', väder: 'weather:clear', regn: 'weather:rain',
   'skriv ut': 'export-drawing', dela: 'menu-share', inställningar: 'settings', hjälp: 'help', kortkommandon: 'help', dölj: 'hide', måla: 'tool:paint',
-  'byt namn på huset': 'rename-house', 'ta bort våning': 'floor-delete', 'flytta våningen ner': 'floor-down', julbelysning: 'around-christmas', norr: 'place-on-map', plats: 'place-on-map', terräng: 'tool:terrain', avrinning: 'label:terrain-runoff', förteckning: 'export-drawing-set',
+  'byt namn på huset': 'rename-house', 'ta bort våning': 'floor-delete', 'flytta våningen ner': 'floor-down', julbelysning: 'around-christmas', halvvägg: 'wall:low', bröstning: 'wall:low', skärmvägg: 'wall:low', 'låg vägg': 'wall:low', 'massivt block': 'wall:low', norr: 'place-on-map', plats: 'place-on-map', terräng: 'tool:terrain', avrinning: 'label:terrain-runoff', förteckning: 'export-drawing-set',
   filma: 'video', rundtur: 'tour', 'sparade vyer': 'saved-views', jämför: 'menu-alternatives', stil: 'menu-alternatives', stilar: 'menu-alternatives', rendering: 'render', takhöjd: 'floor-sizes',
   kommandon: 'search', palett: 'search', möbler: 'tool:furniture', fönster: 'tool:openings', wifi: 'radio-reach', värme: 'heat-loss', räckvidd: 'radio-reach', värmeförlust: 'heat-loss', schakt: 'cut-fill', gräva: 'cut-fill', studier: 'studies', kostnader: null,
 };

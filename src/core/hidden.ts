@@ -12,6 +12,7 @@
 // Confidence uses the #362 vocabulary: `confirmed:`/`guessed:` list the quantities position, depth, size.
 import type { House, Wall } from './spec.ts';
 import { findStable, ID_RE } from './stable-ids.ts';
+import { wallHeight } from './wall-top.ts';
 
 export const HIDDEN_KINDS = ['wire', 'pipe', 'heating', 'drain', 'stud', 'insulation'] as const;
 export type HiddenKind = (typeof HIDDEN_KINDS)[number];
@@ -126,7 +127,7 @@ export function wallFrameOf(house: House, raw: any, wallId: string): WallFrame {
     if (w.horiz) { origin = [x0, (y0 + y1) / 2]; u = [1, 0]; length = x1 - x0; thickness = y1 - y0; }
     else { origin = [(x0 + x1) / 2, y0]; u = [0, 1]; length = y1 - y0; thickness = x1 - x0; }
   }
-  return { floor: fl.id, id: wallId, src: src!, origin, u, length, thickness, z0: fl.z, height: fl.height };
+  return { floor: fl.id, id: wallId, src: src!, origin, u, length, thickness, z0: fl.z, height: wallHeight(w, fl) };
 }
 
 // ---- queries ------------------------------------------------------------------------------------------------------------

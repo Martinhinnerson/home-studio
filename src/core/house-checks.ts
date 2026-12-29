@@ -3,6 +3,7 @@
 import type { Floor, House, P2, Rect, Wall } from './spec.ts';
 import { leafHeight } from '../geom/openings.ts';
 import { roomGeometry, tidyOutline } from '../geom/room-geometry.ts';
+import { inWells } from '../geom/stairwell.ts';
 import { stackOf } from './outbuild.ts';
 import { boxOnSite, rectRing, ringToSite, toSite } from './frame.ts';
 import { showLength } from './display-units.ts';
@@ -125,12 +126,12 @@ function shared(lower: Floor, upper: Floor): { over: number; below: number } {
   const a = geoms(lower), b = geoms(upper);
   const box = union(a.map((g) => g.bounds as Rect));
   if (!box || !b.length) return { over: 0, below: 0 };
-  const holes = (upper.wells ?? []).flatMap((w) => w.rects);
+  const holes = upper.wells ?? [];
   let over = 0, below = 0;
   for (let x = box[0] + STEP / 2; x < box[2]; x += STEP) for (let y = box[1] + STEP / 2; y < box[3]; y += STEP) {
     if (!a.some((g) => g.contains([x, y]))) continue;
     below++;
-    if (!holes.some((h) => x > h[0] && x < h[2] && y > h[1] && y < h[3]) && b.some((g) => g.contains([x, y]))) over++;
+    if (!inWells([x, y], holes) && b.some((g) => g.contains([x, y]))) over++;
   }
   return { over: over * STEP * STEP, below: below * STEP * STEP };
 }

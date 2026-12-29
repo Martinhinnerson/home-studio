@@ -13,6 +13,7 @@ import { contextFile, dependencyPaths, isCredentialPath, isPrivateName, PROJECT_
 import { pdfSources, projectFiles, projectName, relinkAssets, type ProjectFile } from '../io/project-format.ts';
 import { createProject, folderPaths, loosePaths, openProject, privateMatch, ProjectError, stemPath, type ProjectPaths } from '../io/project.ts';
 import { autoSnapshot } from '../io/snapshots.ts';
+import { indexText, mergeIndex, parseIndex, type SnapshotIndex } from '../core/snapshots.ts';
 
 const HELP = `usage:
   home-studio project new <Name.hstudio> [--name NAME] [--from house.yaml]   a new project folder (an empty lot, or a copy of a loose house)
@@ -280,8 +281,16 @@ function unmigrate(folder: string, opt: Record<string, string>): number {
     } else if (f.endsWith('.undo')) out.set(join(to, '.home-studio', 'proposals', f), new Uint8Array(readFileSync(from)));
   }
   const clash: string[] = [], write: [string, Uint8Array][] = [];
+  const hist = loosePaths(house).history;
   for (const [f, b] of out) {
     if (!existsSync(f)) write.push([f, b]);
+    else if (f === join(hist, 'commands.json')) continue;           // only which text a command wrote last: the one there stays
+    else if (f === join(hist, 'index.json')) {                      // the loose house keeps versions too (#896): the lists are joined
+      let had: SnapshotIndex, both: SnapshotIndex | null;
+      try { had = parseIndex(readFileSync(f, 'utf8')); both = mergeIndex(had, parseIndex(new TextDecoder().decode(b))); } catch { clash.push(f); continue; }
+      if (!both) clash.push(f);
+      else if (both !== had) write.push([f, te.encode(indexText(both))]);
+    }
     else if (sha(readFileSync(f)) !== sha(b)) clash.push(f);
   }
   console.log(`${'dry-run' in opt ? 'would unmigrate' : 'unmigrating'} ${root} -> ${house}`);

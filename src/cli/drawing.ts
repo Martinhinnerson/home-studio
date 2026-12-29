@@ -5,7 +5,9 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
+import { facadeChoices, facadeKey, facadeSvg, parseFacade } from '../export/facade.ts';
 import { loadHouse, problemText } from '../core/index.ts';
+import { forOthers } from '../core/house-parts.ts';
 import type { House } from '../core/spec.ts';
 import { defaultLayers, DRAWING_LAYERS, DrawingFitError, drawingSvg, measurementCsv, measurementList, parseScale, SCALES, IMPERIAL_SCALES, UNITS, type DrawingLayer, type DrawingOptions, type Units } from '../export/drawing.ts';
 import { imperial } from '../core/display-units.ts';
@@ -18,6 +20,8 @@ import { findFont, rasterise } from './render-plan.ts';
 
 const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf|.dxf [options]
   --floor ID|site        a floor id (default the first) or the site plan
+  --facade SIDE          instead of a floor: a whole side of the house as it is seen, north, east, south or west, with roof,
+                         levels and the ground line; --facade Garage:north for a detached building
   --sheet A4|A3          default A3
   --scale 50|100|200|500|1/4"=1'-0" default: the most detailed that fits; a scale that does not fit is an error
   --orientation landscape|portrait   default landscape, else portrait when only that fits
@@ -44,7 +48,7 @@ const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf|.
                          as it stands; demolition marks what the alternative demolishes (cross-hatched, dashed);
                          proposed draws the house with the alternative taken on and marks what is new
   --alt NAME             the alternative for --phase (see alt list)
-  --format dxf           (or --out x.dxf) CAD file in metres instead of a sheet: --floor F or --site; layers WALLS, DOORS,
+  --format dxf           (or --out x.dxf) CAD file in metres instead of a sheet: --floor F, --site or --facade SIDE; layers WALLS, DOORS,
                          WINDOWS, ROOMS, ROOM-LABELS, FURNITURE, DIMENSIONS, ...; same layer toggles; --units for figures
   --site                 the site plan (same as --floor site)
   --planned              also draw the planned parts of the house (house_parts with built: false), for drawings of a
@@ -128,13 +132,25 @@ export async function runDrawing(argv: string[]) {
   if (opt.note) o.note = opt.note;
   if (opt.check) o.check = opt.check === 'on';
   if (opt.date) o.date = opt.date;
+  let facade: ReturnType<typeof parseFacade> | undefined;
+  if (opt.facade !== undefined) {
+    const not = ['floor', 'preset', 'layers', 'overlay', 'electrical', 'levels', 'list', 'phase'].filter((k) => opt[k]);
+    if (not.length || toggles.size) { console.error(`--facade: not with ${not.length ? not.map((k) => `--${k}`).join(', ') : 'layers'}`); process.exit(1); }
+    try { facade = parseFacade(forOthers(house, !!opt.planned), opt.facade); }
+    catch (e) { console.error(`--facade: ${(e as Error).message}\nfacades: ${facadeChoices(house, o).map((c) => `${facadeKey(c)} (${c.name})`).join(', ')}`); process.exit(1); }
+    if (dxf) {
+      const x = (await import('../export/dxf.ts')).facadeDxf(house, facade.side, { ...o, building: facade.building });
+      await writeFile(out, x.dxf);
+      return console.log(`${x.name}: DXF in metres -> ${out}\nlayers: ${Object.entries(x.layers).map(([n, c]) => `${n} ${c}`).join(', ')}`);
+    }
+  }
   if (dxf) {
     const x = (await import('../export/dxf.ts')).drawingDxf(house, { floor: o.floor, layers: o.layers, units: o.units, electrical: o.electrical, planned: o.planned });
     await writeFile(out, x.dxf);
     return console.log(`${x.floor === 'site' ? 'site plan' : `floor ${x.floor}`}: DXF in metres -> ${out}\nlayers: ${Object.entries(x.layers).map(([n, c]) => `${n} ${c}`).join(', ')}`);
   }
   let d;
-  try { d = drawingSvg(house, o); }
+  try { d = facade ? facadeSvg(house, facade.side, { ...o, building: facade.building }) : drawingSvg(house, o); }
   catch (e) {
     if (e instanceof DrawingFitError) { console.error(e.message); process.exit(3); }
     throw e;
@@ -145,7 +161,7 @@ export async function runDrawing(argv: string[]) {
   }
   let what = '';
   if (ext === '.svg') await writeFile(out, d.svg);
-  else if (ext === '.pdf') await savePdf(out, [d.svg], `${d.title} · ${d.floorName} · 1:${d.scale}`);
+  else if (ext === '.pdf') await savePdf(out, [d.svg], `${d.title} · ${'floorName' in d ? d.floorName : d.name} · 1:${d.scale}`);
   else {
     const dpi = Number(opt.dpi ?? 200);
     if (!(dpi >= 20 && dpi <= 600)) { console.error('--dpi: 20 to 600'); process.exit(1); }
@@ -156,6 +172,6 @@ export async function runDrawing(argv: string[]) {
     await writeFile(out, png);
     what = `, ${px} x ${Math.round(d.height / 25.4 * dpi)} px at ${dpi} dpi`;
   }
-  console.log(`${d.floor === 'site' ? 'site plan' : `floor ${d.floor}`}: ${d.sheet} ${d.orientation}, 1:${d.scale}${what} -> ${out}` +
+  console.log(`${!('floor' in d) ? d.name : d.floor === 'site' ? 'site plan' : `floor ${d.floor}`}: ${d.sheet} ${d.orientation}, 1:${d.scale}${what} -> ${out}` +
     `\nprint at 100 % (actual size)`);
 }

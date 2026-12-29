@@ -4,17 +4,22 @@
 // weakest mark of what it is made of.
 import { csvCell } from './csv.ts';
 import { floorTitle } from './outbuild.ts';
+import { freeWidth } from '../geom/door-forms.ts';
 import { styleText } from '../geom/opening-styles.ts';
+import { lenText } from './display-units.ts';
 import { leafHeight } from '../geom/openings.ts';
 import type { House, Item, Room, Wall } from './spec.ts';
 import { markedElements, markOf, measureElement, MARK_SIGN, type MarkedElement } from './certainty.ts';
 import type { Mark } from './certainty-format.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { roomInside } from '../geom/room-inside.ts';
+import { ceilingArea } from './ceiling-area.ts';
+import { areaTotals } from '../geom/area-totals.ts';
 import { imperial, areaValue, areaWord, lengthValue, lengthWord } from './display-units.ts';
+import { wallTop } from './wall-top.ts';
 
-export type ScheduleId = 'rooms' | 'finishes' | 'openings' | 'items';
-export const SCHEDULE_IDS: ScheduleId[] = ['rooms', 'finishes', 'openings', 'items'];
+export type ScheduleId = 'rooms' | 'finishes' | 'openings' | 'items' | 'areas';
+export const SCHEDULE_IDS: ScheduleId[] = ['rooms', 'finishes', 'openings', 'items', 'areas'];
 /** `ref`: the place in the file of what the row is about (an opening's), for a reader that names it otherwise (#719). */
 export interface Cell { v: string | number; mark?: Mark; ref?: string }
 /** `q`: a column of lengths or areas, headed with its unit in the units shown (#496): label "Area" is "Area m²" or "Area ft²". */
@@ -90,7 +95,7 @@ function wallFaces(cx: Ctx, fi: number): FaceStat[] {
     if (len <= 0) return;
     const nrm: [number, number] = [-u[1], u[0]];
     const mark = weakest([markIn(cx.at.get(pathKey(fi, 'walls', wi)), ['length', 'height'])]);
-    const H = w.top ?? f.height, n = Math.max(1, Math.ceil(len / step)), dl = len / n;
+    const H = wallTop(w, f), n = Math.max(1, Math.ceil(len / step)), dl = len / n;
     const sillHead = (o: Wall['ops'][number]) => [o.sill ?? (o.kind === 'window' ? f.sill : 0), (o.kind === 'window' ? o.head ?? f.head : o.kind === 'door' ? leafHeight(o.head, f) : o.head ?? f.door_height)];
     for (let k = 0; k < n; k++) {
       const s = (k + 0.5) * dl;
@@ -126,6 +131,7 @@ function add(out: Map<string, FaceStat>, room: string, floorIdx: number, materia
 export function roomsSchedule(raw: any, h: House, cx = context(raw, h)): Schedule {
   const rows: Cell[][] = [];
   let area = 0, perim = 0, allMarks: Mark[] = [];
+  const lids = h.floors.some((f) => f.rooms.some((r) => r.ceiling));      // a ceiling with a material (#892): one more column
   h.floors.forEach((f, fi) => {
     const faces = wallFaces(cx, fi);
     const fmark = markIn(cx.at.get(pathKey(fi)), ['height']);
@@ -136,41 +142,49 @@ export function roomsSchedule(raw: any, h: House, cx = context(raw, h)): Schedul
       const inside = geo ? roomInside(f, room) : null, net = inside?.net ?? 0;   // inside the walls, less voids and hatches
       area += net; perim += inside?.perimeter ?? 0; allMarks.push(mark);
       rows.push([c(floorTitle(f)), c(label), c(geo ? r2(net) : '', mark), c(inside ? r2(inside.perimeter) : ''), c(f.height, fmark), c(room.floor ?? '—'),
-        c(mine.length ? mine.map((x) => x.material).join(', ') : '—', weakest(mine.map((x) => x.mark)))]);
+        c(mine.length ? mine.map((x) => x.material).join(', ') : '—', weakest(mine.map((x) => x.mark))), ...(lids ? [c(room.ceiling || '—')] : [])]);
     });
   });
   return unitised({
     id: 'rooms', title: 'Room schedule',
-    columns: [{ label: 'Floor' }, { label: 'Room' }, { label: 'Area', num: true, q: 'area' }, { label: 'Perimeter', num: true, q: 'len' }, { label: 'Ceiling', num: true, q: 'len' }, { label: 'Floor finish' }, { label: 'Wall finishes' }],
-    rows, totals: [c('Total'), c(`${rows.length} rooms`), c(r2(area), weakest(allMarks)), c(r2(perim)), c(''), c(''), c('')],
+    columns: [{ label: 'Floor' }, { label: 'Room' }, { label: 'Area', num: true, q: 'area' }, { label: 'Perimeter', num: true, q: 'len' }, { label: 'Ceiling', num: true, q: 'len' }, { label: 'Floor finish' }, { label: 'Wall finishes' }, ...(lids ? [{ label: 'Ceiling finish' }] : [])],
+    rows, totals: [c('Total'), c(`${rows.length} rooms`), c(r2(area), weakest(allMarks)), c(r2(perim)), c(''), c(''), c(''), ...(lids ? [c('')] : [])],
     note: 'Area and perimeter are inside the walls. Area leaves out floor voids and hatches. Perimeter includes door spans. Ceiling height is the floor height.',
   });
 }
 
 export function finishesSchedule(raw: any, h: House, cx = context(raw, h)): Schedule {
-  interface Acc { floor: number; open: number; wall: number; rooms: Set<string>; fm: Mark[]; wm: Mark[] }
+  interface Acc { floor: number; open: number; lid: number; lm: Mark[]; wall: number; rooms: Set<string>; fm: Mark[]; wm: Mark[] }
   const acc = new Map<string, Acc>();
-  const get = (m: string) => acc.get(m) ?? acc.set(m, { floor: 0, open: 0, wall: 0, rooms: new Set(), fm: [], wm: [] }).get(m)!;
+  const get = (m: string) => acc.get(m) ?? acc.set(m, { floor: 0, open: 0, lid: 0, lm: [], wall: 0, rooms: new Set(), fm: [], wm: [] }).get(m)!;
   h.floors.forEach((f, fi) => {
     for (const { room, label, geo } of cx.roomsOf(fi)) if (room.floor && geo) {
       const e = get(room.floor); const inside = roomInside(f, room); e.floor += inside.area; e.open += inside.open; e.rooms.add(label); e.fm.push(markIn(cx.at.get(pathKey(fi, 'rooms', cx.roomsOf(fi).findIndex((r) => r.room === room))), ['area']));
     }
+    cx.roomsOf(fi).forEach(({ room, label, geo }, ri) => {
+      if (!room.ceiling || !geo) return;
+      const e = get(room.ceiling); e.lid += ceilingArea(h, f, room); e.rooms.add(label); e.lm.push(markIn(cx.at.get(pathKey(fi, 'rooms', ri)), ['area']));
+    });
     for (const x of wallFaces(cx, fi)) { const e = get(x.material); e.wall += x.area; e.rooms.add(x.room); e.wm.push(x.mark); }
   });
   // `Floor m²` is the rooms inside the walls; where a void or hatch takes some of it (#475), one more column says what is left
-  const cut = [...acc.values()].some((e) => e.open > 0.005);
-  const rows = [...acc].sort((p, q) => q[1].floor + q[1].wall - p[1].floor - p[1].wall).map(([m, e]) =>
+  const cut = [...acc.values()].some((e) => e.open > 0.005), lids = [...acc.values()].some((e) => e.lid > 0);
+  const rows = [...acc].sort((p, q) => q[1].floor + q[1].wall + q[1].lid - p[1].floor - p[1].wall - p[1].lid).map(([m, e]) =>
     [c(m), c(e.floor ? r2(e.floor) : '', weakest(e.fm)), c(e.wall ? r2(e.wall) : '', weakest(e.wm)), c([...e.rooms].join(', ')),
-      ...(cut ? [c(e.floor ? r2(e.floor - e.open) : '', weakest(e.fm))] : [])]);
+      ...(cut ? [c(e.floor ? r2(e.floor - e.open) : '', weakest(e.fm))] : []), ...(lids ? [c(e.lid ? r2(e.lid) : '', weakest(e.lm))] : [])]);
   const sum = (i: number) => r2(rows.reduce((s, r) => s + (typeof r[i].v === 'number' ? (r[i].v as number) : 0), 0));
   return unitised({
     id: 'finishes', title: 'Finishes schedule',
-    columns: [{ label: 'Material' }, { label: 'Floor', num: true, q: 'area' }, { label: 'Wall', num: true, q: 'area' }, { label: 'Rooms' }, ...(cut ? [{ label: 'Floor net', num: true, q: 'area' as const }] : [])],
-    rows, totals: [c('Total'), c(sum(1)), c(sum(2)), c(''), ...(cut ? [c(sum(4))] : [])],
+    columns: [{ label: 'Material' }, { label: 'Floor', num: true, q: 'area' }, { label: 'Wall', num: true, q: 'area' }, { label: 'Rooms' }, ...(cut ? [{ label: 'Floor net', num: true, q: 'area' as const }] : []), ...(lids ? [{ label: 'Ceiling area', num: true, q: 'area' as const }] : [])],
+    rows, totals: [c('Total'), c(sum(1)), c(sum(2)), c(''), ...(cut ? [c(sum(4))] : []), ...(lids ? [c(sum(cut ? 5 : 4))] : [])],
     note: 'Wall area is the faces that look into a room, net of door and window openings. Outer faces are not counted.'
-      + (cut ? ' Floor area is inside the walls; floor net also leaves out floor voids and hatches.' : ''),
+      + (cut ? ' Floor area is inside the walls; floor net also leaves out floor voids and hatches.' : '')
+      + (lids ? ' Ceiling area follows a slope and leaves out stairs, voids and roof windows; plain ceilings are not listed.' : ''),
   });
 }
+
+/** A shaped window or passage, in the schedule's Style column (#884). */
+const SHAPE_WORDS: Record<string, string> = { round: 'round', arch: 'arched', hex: 'six-sided', polygon: 'own shape' };
 
 export function openingsSchedule(raw: any, h: House, cx = context(raw, h)): Schedule {
   const rows: Cell[][] = [];
@@ -194,12 +208,14 @@ export function openingsSchedule(raw: any, h: House, cx = context(raw, h)): Sche
         if (door) {
           const dir: [number, number] = door.opens_vec ?? ({ n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] } as Record<string, [number, number]>)[door.opens];
           const into = cx.roomsOf(fi).find((r) => r.geo?.contains([p[0] + dir[0] * (t / 2 + 0.3), p[1] + dir[1] * (t / 2 + 0.3)]))?.label;
-          swing = door.form === 'pocket' ? 'slides into the wall'
+          swing = door.form === 'folding' ? `folds, to the ${door.opens} side${into ? ` (${into})` : ''}` : door.form === 'pocket' ? 'slides into the wall'
             : door.form && door.form !== 'double' ? `slides, on the ${door.opens} side${into ? ` (${into})` : ''}`
             : `${door.opens}, ${Math.round(door.swing)}°${into ? ` into ${into}` : ''}`;
+          // beside a side light, or folded up, the way through is narrower than the opening (#883)
+          if (door.form === 'folding' || door.width < width - 0.01) swing += `, ${lenText(freeWidth(door), 2)} free`;
         }
         const m = (q: string) => markOf(el, q);
-        rows.push([{ ...c(el.id), ref: `${w.src}.openings[${j}]` }, c(floorTitle(f)), c(kind), c(el.value.style != null ? styleText(el.value.style) : '—'),
+        rows.push([{ ...c(el.id), ref: `${w.src}.openings[${j}]` }, c(floorTitle(f)), c(kind), c(el.value.style != null ? styleText(el.value.style) : SHAPE_WORDS[el.value.shape] ?? '—'),
           c(`${lengthValue(width)} × ${lengthValue(height)}`, weakest([m('width'), m('height')])), c(kind === 'window' || sill > 0 ? r2(sill) : '', kind === 'door' ? undefined : m('sill')),
           c(wallEl?.id ?? w.src), c(rms.join(' / ') || '—'), c(swing)]);
       });
@@ -240,9 +256,22 @@ export function itemsSchedule(raw: any, h: House, cx = context(raw, h)): Schedul
   };
 }
 
+/** The area totals per building (#882): living, secondary, footprint and gross area, after SS 21054. */
+export function areasSchedule(_raw: any, h: House): Schedule {
+  const all = areaTotals(h);
+  const named = (what: 'secondary' | 'none') => all.flatMap((t) => t.rooms.filter((r) => (r.given ?? r.auto) === what).map((r) => r.name));
+  const lists = [['Secondary', named('secondary')], ['Not counted', named('none')]].filter(([, l]) => l!.length).map(([k, l]) => ` ${k}: ${(l as string[]).join(', ')}.`).join('');
+  return unitised({
+    id: 'areas', title: 'Areas',
+    columns: [{ label: 'Building' }, { label: 'Living area', num: true, q: 'area' }, { label: 'Secondary area', num: true, q: 'area' }, { label: 'Footprint', num: true, q: 'area' }, { label: 'Gross area', num: true, q: 'area' }],
+    rows: all.map((t) => [c(t.building ?? 'Main house'), c(t.living), c(t.secondary), c(t.footprint), c(t.gross)]),
+    note: `Estimated from the model after the Swedish standard SS 21054, not a certified measurement. Living and secondary area are inside the outer walls, inner walls and stairs included, where the ceiling is 1.9 m or higher and 0.6 m further.${lists}`,
+  });
+}
+
 export function schedules(raw: any, h: House, which: ScheduleId[] = SCHEDULE_IDS): Schedule[] {
   const cx = context(raw, h);
-  const make = { rooms: roomsSchedule, finishes: finishesSchedule, openings: openingsSchedule, items: itemsSchedule };
+  const make = { rooms: roomsSchedule, finishes: finishesSchedule, openings: openingsSchedule, items: itemsSchedule, areas: areasSchedule };
   return which.map((id) => make[id](raw, h, cx));
 }
 

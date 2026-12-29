@@ -10,12 +10,15 @@ import { lang, msg, t, tn } from './i18n.ts';
 export const REASON: Record<SnapshotReason, string> = {
   manual: msg('Saved version'), 'before-save': msg('Before saving'), 'before-import': msg('Before an import'), 'before-agent': msg('Before an AI change'),
   'before-publish': msg('Before publishing'), 'before-migrate': msg('Before moving to a project folder'), 'before-adopt': msg('Before adopting an alternative'),
-  'before-ha-pull': msg('Before taking the Home Assistant draft'), 'replaced-ha-draft': msg('Home Assistant’s draft, before it was replaced'),
+  'before-ha-pull': msg('Before taking the Home Assistant draft'), saved: msg('Saved by you'), 'before-outside': msg('Your version, before the file’s was used'), 'before-command': msg('Before a change from the command line'),
+  'replaced-ha-draft': msg('Home Assistant’s draft, before it was replaced'),
 };
 
 /** A version's name, or where it came from; and when it was kept. */
 export const versionTitle = (e: SnapshotEntry): string => (e.named ? e.name : t(REASON[e.reason] ?? 'Saved version'));
 export const versionTime = (at: string): string => new Date(at).toLocaleString(lang === 'sv' ? 'sv' : [], { dateStyle: 'medium', timeStyle: 'short' });
+/** "21:40"; with the day when it is not today's. */
+export const shortTime = (at: number, now = Date.now()): string => new Date(at).toLocaleString(lang === 'sv' ? 'sv' : [], new Date(at).toDateString() === new Date(now).toDateString() ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' });
 
 type Noun = [one: string, many: string];
 /** The lists of a floor (and of the site) that people add to. */

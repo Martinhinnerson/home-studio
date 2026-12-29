@@ -12,6 +12,7 @@ export interface Material {
   alpha: number;
   emissive?: string;
   extras: Record<string, string | number>;
+  oneSided?: true;      // drawn from its front only: a room's ceiling (#892), not seen from above
 }
 
 export interface MaterialSpec {

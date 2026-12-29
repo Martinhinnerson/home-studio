@@ -12,6 +12,7 @@ import { t } from './i18n.ts';
 import { h } from './panel.ts';
 import { planSvg } from './plan.ts';
 import { versionPlan } from './version-plan.ts';
+import { KEEP_HERE } from './versions-here.ts';
 import { versionProblem, versionsFor, type Version, type VersionStore } from './versions-store.ts';
 import { describeDiff, shortDiff, versionTime as when, versionTitle as title } from './versions-words.ts';
 
@@ -73,7 +74,8 @@ export async function versionsDialog(ed: Editor, restore: (text: string, source:
     const problem = versionProblem();
     body.replaceChildren(form,
       // the dev server never saves an example, so nothing is kept by itself there
-      ...(source.example && !source.handle ? [] : [h('p', { class: 'ver-note' }, t('A version is also kept when you save, at most one every 10 minutes.'))]),
+      ...(source.example && !source.handle ? [] : [h('p', { class: 'ver-note' }, t('What you save is kept here each time. When the house saves automatically, a version is kept at most every 10 minutes.')
+        + (found.here ? ' ' + t('This house has no folder, so its versions are only in this browser, the newest {n}, without its pictures and models.', { n: KEEP_HERE }) : ''))]),
       ...(problem ? [h('p', { role: 'alert' }, t('The last automatic version could not be kept: {n}', { n: problem }))] : []),
       h('div', { class: 'ver-cols' }, list, look));
 
@@ -148,8 +150,8 @@ export async function versionsDialog(ed: Editor, restore: (text: string, source:
       for (const r of rows) r.row.onclick = () => void show(r.entry, r.row, loaded.get(r.entry.id));
       const first = rows.find((r) => r.entry.id === select) ?? rows[0]!;
       void show(first.entry, first.row);
-      // what happened since each one, filled in one at a time
-      for (const r of rows) {
+      // what happened since each one, filled in one at a time; of many, the older ones say it when they are chosen
+      for (const r of rows.slice(0, 40)) {
         if (!dialog.open) return;
         try {
           const v = await store.load(r.entry.id, current());

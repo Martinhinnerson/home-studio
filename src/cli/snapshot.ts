@@ -9,9 +9,9 @@ const HELP = `usage:
   home-studio snapshot <house> list [--json]
   home-studio snapshot <house> diff <id|name> [<id2>] [--json]      (against the current house unless a second snapshot is given)
   home-studio snapshot <house> restore <id|name> [--to PATH] [--json]   (always a copy: Name (restored DATE).hstudio, never the current house)
-  home-studio snapshot <house> prune --keep N [--json]               (keeps the newest N automatic snapshots and every named one)
+  home-studio snapshot <house> prune --keep N [--json]               (keeps the newest N automatic ones, the newest N a person saved, and every named one)
 A snapshot keeps the house, its alternatives and the files it references in history/ (a loose house: <house>.history/); unchanged files are stored once.
-Automatic snapshots are made before: project migrate, capture import, alt/capture adopt, publish apply and MCP apply; the editor also before Save (at most one per 10 minutes each).`;
+Automatic snapshots are made before: project migrate, capture import, alt/capture adopt, publish apply and MCP apply (at most one per 10 minutes each), and before any command replaces text that no snapshot holds. The editor keeps each Save by hand, and what it replaced.`;
 
 export async function runSnapshot(argv: string[]): Promise<number> {
   const pos: string[] = [], opt: Record<string, string> = {};

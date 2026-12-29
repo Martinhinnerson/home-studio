@@ -11,6 +11,7 @@ import type { House, Item, P2 } from '../core/spec.ts';
 import { SPECIES, type Planting } from '../core/plantings.ts';
 import { footprint, houseHoles, itemFootprint } from './site-features.ts';
 import { rampCuts } from './outbuild.ts';
+import { wellCuts } from './window-wells.ts';
 import { buildings } from '../core/outbuild.ts';
 import { ringToSite } from '../core/frame.ts';
 import { areaOf, boundsOf, inside, type P } from './site-shape.ts';
@@ -28,7 +29,7 @@ export interface Obstacles { hard: P[][]; house: P[][]; plants: { at: P; r: numb
 export function obstacles(house: House): Obstacles {
   const hard: P[][] = [];
   for (const f of house.site.features ?? []) if (KEEP_OFF.has(f.type)) hard.push(...footprint(f));
-  hard.push(...(rampCuts(house) as P[][]));
+  hard.push(...(rampCuts(house) as P[][]), ...wellCuts(house));
   const plants: { at: P; r: number }[] = [];
   for (const it of house.site.outdoor) {
     if ((it.type === 'tree' || it.type === 'bush') && it.at) plants.push({ at: [Number(it.at[0]), Number(it.at[1])], r: Number(it.r ?? SPECIES[it.type === 'tree' ? 'tree' : 'shrub'].r) });

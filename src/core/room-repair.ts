@@ -30,7 +30,7 @@ export interface SplitPart {
 }
 /** What the part that keeps the room takes; the other parts get a new key and name, and a copy of `copied`. */
 export const KEEPS = ['key', 'name', 'id', 'area', 'temperature', 'humidity', 'motion'] as const;
-export const COPIED = ['floor', 'buildup'] as const;
+export const COPIED = ['floor', 'ceiling', 'buildup', 'counts_as'] as const;
 export interface RoomSplit {
   floor: string;
   key: string;
@@ -41,7 +41,7 @@ export interface RoomSplit {
   choices: number[];
   why: string;          // why that part keeps it, or why it is unclear
 }
-export type MergeField = 'area' | 'temperature' | 'humidity' | 'floor' | 'buildup';
+export type MergeField = 'area' | 'temperature' | 'humidity' | 'floor' | 'ceiling' | 'buildup';
 export interface MergeConflict { field: MergeField; values: { key: string; value: unknown }[] }
 export interface RoomMerge {
   floor: string;
@@ -307,7 +307,7 @@ function planMerge(raw: any, fi: number, rooms: { room: any; ring: P2[] }[]): Ro
   const bound = order.filter((r) => hasBindings(r.room));
   const winner = (bound.length === 1 ? bound[0] : order[0]).room;
   const conflicts: MergeConflict[] = [];
-  for (const field of ['area', 'temperature', 'humidity', 'floor', 'buildup'] as const) {
+  for (const field of ['area', 'temperature', 'humidity', 'floor', 'ceiling', 'buildup'] as const) {
     const values = order.filter((r) => r.room[field] !== undefined && r.room[field] !== null).map((r) => ({ key: String(r.room.key), value: r.room[field] }));
     if (new Set(values.map((v) => JSON.stringify(v.value))).size > 1) conflicts.push({ field, values });
   }
@@ -494,7 +494,7 @@ export function mergeRooms(doc: HouseDocument, fi: number, keys: string[], outli
   if (!keys.includes(keep)) throw new OpError(`keep is one of ${keys.join(', ')}`, 'keep');
   const rooms = keys.map((k) => raw.floors[fi].rooms[roomIndex(raw, fi, k)]);
   const ri = roomIndex(raw, fi, keep), path: Path = ['floors', fi, 'rooms', ri], winner = raw.floors[fi].rooms[ri];
-  for (const field of ['area', 'temperature', 'humidity', 'floor', 'buildup'] as const) {
+  for (const field of ['area', 'temperature', 'humidity', 'floor', 'ceiling', 'buildup'] as const) {
     const from = o.take?.[field];
     if (from !== undefined && !keys.includes(from)) throw new OpError(`take.${field} is one of ${keys.join(', ')}`, 'take');
     const src = from !== undefined ? rooms[keys.indexOf(from)] : winner[field] != null ? null : rooms.find((r) => r[field] != null);

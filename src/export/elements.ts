@@ -217,7 +217,7 @@ export function makeWalls(floors: Record<string, BimFloor>): Record<string, Reco
       const best = Math.max(...Object.values(free));
       let o: string | null = best ? (Object.keys(free) as Dir[]).find((k) => free[k] === best)! : null;
       if (w.kind === 'skin') o = w.side || o;
-      const e: Record<string, unknown> = { rect: ([x0, y0, x1, y1] as Rect).map(r3), outer: Boolean(o), z, h, horiz: Boolean(w.horiz) };
+      const e: Record<string, unknown> = { rect: ([x0, y0, x1, y1] as Rect).map(r3), outer: Boolean(o), z, h: w.height ?? h, horiz: Boolean(w.horiz) };
       if (o) e.out = o;
       if (w.src) e.src = w.src;                     // the house file's wall (the viewer's wall editing)
       if (w.kind === 'skin') {

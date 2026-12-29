@@ -17,7 +17,7 @@ import type { ModelSpec } from '../core/model-spec.ts';
 import { partBoxes } from './model-build.ts';
 import { FACING_TURN, kitFootprint, libraryFootprint, type ModelFootprint } from './footprint.ts';
 import { liftDevicesOf } from './overhead-door.ts';
-import { hasSwing, swingLeaves } from './door-forms.ts';
+import { foldSweep, freeWidth, hasSwing, swingLeaves } from './door-forms.ts';
 import { wallId, wallSegment, type WallRef } from './wall-graph.ts';
 
 /** Contact tolerance, metres: touching or penetrating by no more than this is contact, not a collision. */
@@ -323,6 +323,8 @@ export const gap = (a: Body, b: Body): number => Math.min(...footprint(a).flatMa
 export interface WallPiece {
   wall: WallRef;
   thickness: number;
+  /** a wall lower than the ceiling (#888): its top above the floor; what is higher does not meet it */
+  top?: number;
   /** the solid stretch, metres from the wall's `from` end (a door or gap is not solid) */
   from: number;
   to: number;
@@ -333,6 +335,12 @@ export interface WallPiece {
 }
 
 const SIDE: Record<string, P2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
+
+const lowTop = (w: Wall): { top?: number } => w.height === undefined ? {} : { top: w.height };
+
+/** The walls that reach up to something `z` metres above the floor: not a low one it is clear of (#888). */
+export const piecesAt = (pieces: readonly WallPiece[], z: number): readonly WallPiece[] =>
+  pieces.some(p => p.top !== undefined && z >= p.top - TOL) ? pieces.filter(p => p.top === undefined || z < p.top - TOL) : pieces;
 
 /** The solid stretches of every wall: the whole wall less the doors and gaps that are open to the floor. */
 export function wallPieces(walls: readonly Wall[]): WallPiece[] {
@@ -352,7 +360,7 @@ export function wallPieces(walls: readonly Wall[]): WallPiece[] {
     for (const [from, to] of ranges) {
       if (to - from < 1e-6) continue;
       const pt = (u: number, k: number): P2 => [s.a[0] + s.dir[0] * u + n[0] * t / 2 * k, s.a[1] + s.dir[1] * u + n[1] * t / 2 * k];
-      out.push({ wall: { index, id: wallId(w) }, thickness: t, from, to, body: [pt(from, -1), pt(to, -1), pt(to, 1), pt(from, 1)],
+      out.push({ wall: { index, id: wallId(w) }, thickness: t, ...lowTop(w), from, to, body: [pt(from, -1), pt(to, -1), pt(to, 1), pt(from, 1)],
         faces: [{ side: 'left', facing: facing(1), a: pt(from, 1), b: pt(to, 1) }, { side: 'right', facing: facing(-1), a: pt(from, -1), b: pt(to, -1) }] });
     }
   });
@@ -379,7 +387,7 @@ function arcWallPieces(w: Wall, index: number): WallPiece[] {
       const n = arcFrame(arc, (u0 + u1) / 2).left;
       const facing = (sgn: number): 'interior' | 'exterior' | undefined =>
         !out2 || !w.outer ? undefined : (n[0] * out2[0] + n[1] * out2[1]) * sgn > 0 ? 'exterior' : 'interior';
-      out.push({ wall: { index, id: wallId(w) }, thickness: t, from: u0, to: u1, body: [pt(u0, -1), pt(u1, -1), pt(u1, 1), pt(u0, 1)],
+      out.push({ wall: { index, id: wallId(w) }, thickness: t, ...lowTop(w), from: u0, to: u1, body: [pt(u0, -1), pt(u1, -1), pt(u1, 1), pt(u0, 1)],
         faces: [{ side: 'left', facing: facing(1), a: pt(u0, 1), b: pt(u1, 1) }, { side: 'right', facing: facing(-1), a: pt(u0, -1), b: pt(u1, -1) }] });
     }
   }
@@ -451,7 +459,8 @@ export function doorZone(door: Door, opts: DoorZoneOptions = {}): DoorZone | nul
   const open: P2 = door.opens_vec ?? SIDE[door.opens] ?? [0, 0];
   const sgn = c[0] * open[1] - c[1] * open[0] >= 0 ? 1 : -1;
   const sweep = (door.swing || 80) * Math.PI / 180;
-  const swing: Poly = hasSwing(door) ? [[hx, hy]] : [];   // a sliding door sweeps nothing (#357)
+  // a sliding door sweeps nothing (#357); a folding one the strip its panels pass over (#883)
+  const swing: Poly = hasSwing(door) ? [[hx, hy]] : door.form === 'folding' ? foldSweep(door) : [];
   const N = hasSwing(door) ? 12 : -1;
   for (let k = 0; k <= N; k++) {
     const a = sgn * sweep * k / N, ca = Math.cos(a), sa = Math.sin(a);
@@ -462,7 +471,8 @@ export function doorZone(door: Door, opts: DoorZoneOptions = {}): DoorZone | nul
   const t = (wi != null ? opts.thickness?.(wi) : undefined) ?? 0.12;
   const reach = t / 2 + (opts.passageDepth ?? 0.5), n: P2 = [-c[1], c[0]];
   // a patio or bypass door opens only the half its moving panel leaves (the free side)
-  const half = door.form === 'patio' || door.form === 'bypass' ? 0.5 : 0, px = hx + dx * half, py = hy + dy * half;
+  // (a folding door the part its folded panels leave)
+  const half = door.form === 'patio' || door.form === 'bypass' ? 0.5 : door.form === 'folding' ? 1 - freeWidth(door) / door.width : 0, px = hx + dx * half, py = hy + dy * half;
   const passage: Poly = [
     [px - n[0] * reach, py - n[1] * reach], [hx + dx - n[0] * reach, hy + dy - n[1] * reach],
     [hx + dx + n[0] * reach, hy + dy + n[1] * reach], [px + n[0] * reach, py + n[1] * reach]];
@@ -557,7 +567,7 @@ export function bodyClearance(scene: FloorScene, body: Body, radius = 1.5): Body
   const others = scene.bodies.filter(b => b !== body);
   const pairs = others.map(o => comparePair(body, o)).filter((p): p is PairResult => !!p).map(p => (p.a === body.id ? p : { ...p, a: p.b, b: p.a }));
   const neighbours = others.map(o => ({ id: o.id, gap: gap(body, o) })).filter(n => n.gap > 0 && n.gap <= radius).sort((a, b) => a.gap - b.gap || (a.id < b.id ? -1 : 1));
-  return { body: body.id, walls: wallDistances(body.shape, scene.pieces, radius), inWalls: wallIntrusions(footprint(body), scene.pieces), pairs, neighbours,
+  return { body: body.id, walls: wallDistances(body.shape, scene.pieces, radius), inWalls: wallIntrusions(footprint(body), piecesAt(scene.pieces, body.z0)), pairs, neighbours,
     doors: doorHits(body, scene.doors) };
 }
 

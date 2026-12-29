@@ -3,7 +3,7 @@
 // nothing. The fallbacks are the model builder's own (normalize.ts, lamps.ts, furniture.ts, lighting.ts);
 // test/inherit.test.ts holds them to the built house.
 
-import { DEFAULTS, ROOF_DEFAULTS, ROOM_FLOOR, WALL_MATERIAL, floorDefaults, houseFacade, openingWidthKey, thicknessKey } from './normalize.ts';
+import { DEFAULTS, ROOF_DEFAULTS, ROOM_CEILING, ROOM_FLOOR, WALL_MATERIAL, floorDefaults, houseFacade, openingWidthKey, thicknessKey } from './normalize.ts';
 import { lumensFromWatts, SPOTS_BEAM } from './lighting.ts';
 import { defaultSize, drawnFromModel, LIB } from '../geom/furniture.ts';
 import { lampZ } from '../geom/lamps.ts';
@@ -92,7 +92,7 @@ function fallback(raw: any, cls: ObjectClass, path: readonly (string | number)[]
       if (key === 'head') return floorBack(raw, fi, 'head');
       return null;
     }
-    case 'room': return key === 'floor' ? builtIn(ROOM_FLOOR) : null;
+    case 'room': return key === 'floor' ? builtIn(ROOM_FLOOR) : key === 'ceiling' ? builtIn(ROOM_CEILING) : null;
     case 'item': {
       const type = String(obj.type || 'box'), style = raw.defaults?.furniture;
       if (type === 'import' || obj.rect || !drawnFromModel(obj, style)) return null;   // a built-in shape has sizes of its own

@@ -19,6 +19,10 @@ const PLAIN: [RegExp, string, boolean?][] = [
   [/^overlaps the (window|door|opening)\b/i, msg('There is already a door or window there'), true],
   [/^That would make .* overlap another door or window|^It would overlap/, msg('There is already a door or window there'), true],
   [/^That would (push|put) |^A door or window would no longer fit in its wall|this would strand /, msg('A door or window would no longer fit in its wall'), true],
+  [/up past the wall's top|above the wall's top|does not fit under the wall's top/, msg("A door or window would go up past the wall's top. Make it lower, or the wall higher."), true],
+  [/^An outer wall goes up to the ceiling\. Draw/, msg('An outer wall goes up to the ceiling. Draw a low wall as an inner wall.'), true],
+  [/^An outer wall goes up to the ceiling\. Take/, msg("An outer wall goes up to the ceiling. Take the wall's height away first."), true],
+  [/^height is metres above the floor, at least/, msg('A wall is at least 10 cm high')],
   [/^the [\d.]+ m (window|door|opening) (ends |is wider than )|^It does not fit on that wall|: does not fit in the wall/i, msg('The door or window does not fit in the wall there'), true],
   [/^Cannot cut here|is across the cut at/, msg('A door or window is in the way of the cut. Move it first, or cut elsewhere.'), true],
   [/outline crosses itself/, msg('The outline crosses itself')],
@@ -32,6 +36,12 @@ const PLAIN: [RegExp, string, boolean?][] = [
   // stairs
   [/no room for (a flight|the flight)|leaves less than .* for the flights/, msg('The stair is too short for its landing or turn')],
   [/flights .* do not fit across its rect/, msg('The stair is too narrow for two flights of that width')],
+  [/no room for the turn \(/, msg('The stair is too short for its turn')],
+  [/would block the turn below/, msg('A spiral that turns more than once cannot be solid under the steps: it would block the way below')],
+  [/a spiral stair needs steps at least 0\.4 m wide/, msg('A spiral stair needs steps at least 0.4 m wide: make it wider or its pole thinner')],
+  [/a spiral stair is round: its rect must be a square/, msg('A spiral stair is round: its width and depth must be the same')],
+  [/a spiral stair's railing is on its outer edge/, msg('A spiral stair has its railing on the outer edge')],
+  [/steps must be a whole number, \d+ or more/, msg('The stair needs more steps')],
   [/^there is no floor above /, msg('There is no floor above this one')],
   [/at or above floor /, msg('The stair starts above the floor it should climb to')],
   // voids and hatches

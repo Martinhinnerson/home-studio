@@ -9,6 +9,9 @@
 
 import { forOthers, type PlannedOption } from '../core/house-parts.ts';
 import { floorTitle } from '../core/outbuild.ts';
+import { dugWells, edgeHeights, holeFloor } from '../geom/window-wells.ts';
+import { wellPieces } from '../geom/well-plan.ts';
+import { buildingHoles } from '../geom/terrain-mesh.ts';
 import type { Dormer, Floor, House, P2, Ramp, Wall } from '../core/spec.ts';
 import type { SectionCut } from '../core/sections.ts';
 import { wallAxis } from '../core/electrical.ts';
@@ -19,8 +22,8 @@ import { roofFaces } from '../geom/roof.ts';
 import { frameKey, toOwn, toSite, type SiteFrame } from '../core/frame.ts';
 import { ceilingOf, outerBox, topFloor, type CeilingFn } from '../geom/site.ts';
 import { DORMER_WALL, dormerFrame, type DormerFrame } from '../geom/dormer.ts';
-import { stairLayout } from '../geom/stair-layout.ts';
-import { railLine } from '../geom/stairwell.ts';
+import { stairLayout, treadPoly, treadThickness } from '../geom/stair-layout.ts';
+import { wellPolys, wellRail } from '../geom/stairwell.ts';
 import { siteSurface } from '../geom/cut-fill.ts';
 import type { DrawingScale, Orientation, SheetSize, Units } from './drawing.ts';
 import { checkLine } from './drawing.ts';
@@ -28,6 +31,7 @@ import { sheetWords, type SheetLanguage } from './sheet-words.ts';
 import { chimneysInSection } from './chimney-drawings.ts';
 import { lookingText } from './elevation-names.ts';
 import { CUT_FILL, EARTH, INK, Ink, LW, THIN, esc, f2, frame, levelText, place, placeBare, slug, svgDoc, type Pt } from './sheet.ts';
+import { wallTop } from '../core/wall-top.ts';
 
 export interface SectionOptions extends SheetLanguage, PlannedOption {
   sheet?: SheetSize;         // default A3
@@ -41,7 +45,7 @@ export interface SectionOptions extends SheetLanguage, PlannedOption {
   bare?: boolean;           // only the drawing at `scale` (required), no frame or title block (#230)
 }
 /** Something the cut passes through: metres along the cut (s, from `from`) and absolute heights (z). */
-export interface SectionPiece { kind: 'wall' | 'slab' | 'roof' | 'ramp-wall' | 'dormer' | 'stair' | 'chimney'; id: string; floor?: string; s0: number; s1: number; z0: number; z1: number }
+export interface SectionPiece { kind: 'wall' | 'slab' | 'roof' | 'ramp-wall' | 'well' | 'dormer' | 'stair' | 'chimney'; id: string; floor?: string; s0: number; s1: number; z0: number; z1: number }
 export interface SectionDrawing {
   svg: string; width: number; height: number; sheet: SheetSize; orientation: Orientation; scale: DrawingScale;
   title: string; name: string; fileName: string; cut: SectionCut;
@@ -229,7 +233,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
       if (!t) continue;
       const s0 = t[0] * L, s1 = t[1] * L;
       ivs.push([s0, s1]);
-      const top = w.top ?? f.height;
+      const top = wallTop(w, f);
       const c = axisCoord(w, at((s0 + s1) / 2));
       const op = w.ops.find((o) => c > Math.min(o.a, o.b) + 1e-6 && c < Math.max(o.a, o.b) - 1e-6);
       const spans: Iv[] = [];
@@ -251,8 +255,8 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   for (const f of house.floors) { const k = stackKey(f), m = lowest.get(k); if (!m || f.z < m.z) lowest.set(k, f); }
   const slabBottom = new Map<Floor, number>();
   // a floor's slab is open over its stairwells and voids (#475): the cut shows the gap and its edges
-  const wellIvs = (f: Floor): Iv[] => merge((f.wells ?? []).flatMap((w) => w.rects.flatMap((r) => {
-    const { A, B } = cutIn(f), t = clipConvex(A, B, rectPoly(r));
+  const wellIvs = (f: Floor): Iv[] => merge((f.wells ?? []).flatMap((w) => wellPolys(w).flatMap((p) => {
+    const { A, B } = cutIn(f), t = clipConvex(A, B, p);
     return t ? [[t[0] * L, t[1] * L] as Iv] : [];
   })), 1e-6);
   for (const f of house.floors) {
@@ -382,20 +386,27 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
     const foot = Math.min(0, Ly.base);
     let wasCut = false, wasSeen = false;
     for (const part of Ly.parts) for (const t of part.treads) {
-      const z0 = Math.max(Ly.base, t.z - (part.flight ? 0.05 : 0.15));
+      const z0 = Math.max(Ly.base, t.z - treadThickness(part));
       const low = st.under === undefined ? z0 : st.under === 'solid' ? foot : Math.max(foot, t.z - Ly.riser - Number(st.under));
-      const poly = rectPoly(t.rect), tt = clipConvex(A, B, poly);
-      if (tt) { addPiece('stair', st.src, f.id, boxPts(tt[0] * L, tt[1] * L, f.z + low, f.z + t.z)); wasCut = true; }
+      const poly = treadPoly(t), one = t.poly ? null : clipConvex(A, B, poly), cuts = t.poly ? clipAny(A, B, poly) : one ? [one] : [];   // a wedge round the inner corner is not convex
+      if (cuts.length) { for (const tt of cuts) addPiece('stair', st.src, f.id, boxPts(tt[0] * L, tt[1] * L, f.z + low, f.z + t.z)); wasCut = true; }
       else if (within(poly, dOf)) {
         const sv = poly.map(sOf);
         seenBoxes.push({ s0: Math.min(...sv), s1: Math.max(...sv), z0: f.z + low, z1: f.z + t.z, id: st.src });
         wasSeen = true;
       }
     }
+    if (Ly.spiral) {      // the pole: cut through its circle, else seen
+      const S = Ly.spiral, z = f.z + Ly.base, top = z + Ly.rise + 0.9, round = Array.from({ length: 16 }, (_, k): P2 => [S.centre[0] + S.pole * Math.cos(k * Math.PI / 8), S.centre[1] + S.pole * Math.sin(k * Math.PI / 8)]);
+      const tt = clipConvex(A, B, round), sv = round.map(sOf);
+      if (tt) { addPiece('stair', st.src, f.id, boxPts(tt[0] * L, tt[1] * L, z, top)); wasCut = true; }
+      else if (within(round, dOf)) { seenBoxes.push({ s0: Math.min(...sv), s1: Math.max(...sv), z0: z, z1: top, id: st.src }); wasSeen = true; }
+    }
     // its railing: posts on the treads and a handrail 0.9 over them, along each open side (geom/floor.ts)
     if (st.railing && st.railing !== 'none') for (const sd of st.railing === 'both' ? ['left', 'right'] : [st.railing]) {
       const pts: V3[] = [];
       for (const part of Ly.parts) {
+        if (part.wedges) for (const [x, y, z] of part.wedges.rail[sd as 'left' | 'right']) pts.push([x, y, f.z + z]);
         if (!part.flight || !part.dir) continue;
         const D = part.dir, n: P2 = sd === 'left' ? [-D[1], D[0]] : [D[1], -D[0]];
         for (const t of part.treads) {
@@ -423,7 +434,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   // the balustrades round the floors' openings: cut (a post and the rail's section) or seen (the rail, its posts and bars)
   for (const f of house.floors) for (const w of f.wells ?? []) for (const piece of w.rail) {
     const { A, B } = cutIn(f);
-    const [x0, y0, x1, y1] = railLine(piece as [number, number, number, number], w.rects as [number, number, number, number][]);
+    const [x0, y0, x1, y1] = wellRail(w, piece);
     const rx = x1 - x0, ry = y1 - y0, ax = B[0] - A[0], ay = B[1] - A[1], den = ax * ry - ay * rx;
     let wasCut = false;
     if (Math.abs(den) > EPS) {
@@ -507,6 +518,19 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
     if (pts.length) rampLines.push({ id: r.uid, points: pts.sort((p, q) => p[0] - q[0]) });
   }
 
+  // --- window wells (#890): the edge that holds the ground back, their floor and a grating ---
+  const edgeIvs: { s0: number; s1: number }[] = [], dugIvs: { s0: number; s1: number; z: number }[] = [], grates: { s0: number; s1: number; z: number }[] = [];
+  const dug = dugWells(house), solid = dug.length ? buildingHoles(house) : [];
+  const across = (rings: P2[][]): Iv[] => merge(rings.flatMap((q): Iv[] => { const t = clipConvex(A, B, q); return t && (t[1] - t[0]) * L > 1e-4 ? [[t[0] * L, t[1] * L]] : []; }), 0.002);
+  for (const g of dug) {
+    const { edge, floors } = wellPieces(g, solid), { top, foot } = edgeHeights(g);
+    for (const [s0, s1] of across(edge)) edgeIvs.push({ s0, s1 }), addPiece('well', g.wells[0]!.spec.src, undefined, boxPts(s0, s1, foot, top));
+    g.holes.forEach((h, i) => { for (const [s0, s1] of across(floors[i]!)) {
+      dugIvs.push({ s0, s1, z: holeFloor(h) });
+      if (h.wells.some((w) => w.spec.grating)) grates.push({ s0, s1, z: top });
+    } });
+  }
+
   // --- the ground: the terrain, except under the buildings and the ramps ---
   const foot: Iv[] = merge([...lowest.values()].flatMap((f) => floorIvs.get(f) ?? []), 0.02);
   const footBottom = (s: number) => {
@@ -519,6 +543,8 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   for (let i = 0; i <= N; i++) samples.add(L * i / N);
   for (const [a, b] of foot) { samples.add(a); samples.add(b); }
   for (const r of rampIvs) { samples.add(r.s0); samples.add(r.s1); }
+  for (const w of dugIvs) for (const s of [w.s0, w.s1]) for (const d of [-1e-5, 0, 1e-5]) samples.add(s + d);
+  for (const e of edgeIvs) { samples.add(e.s0); samples.add(e.s1); }
   const ss = [...samples].filter((s) => s >= 0 && s <= L).sort((p, q) => p - q);
   const inside = (s: number, ivs: { s0: number; s1: number }[]) => ivs.some((iv) => s > iv.s0 + 1e-6 && s < iv.s1 - 1e-6);
   const footIv = foot.map(([s0, s1]) => ({ s0, s1 }));
@@ -527,11 +553,12 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   const earthTop: [number, number][] = [];
   for (const s of ss) {
     const g = ground(s), ramp = rampIvs.find((r) => s >= r.s0 - 1e-6 && s <= r.s1 + 1e-6);
+    const well = dugIvs.find((w) => s >= w.s0 - 1e-6 && s <= w.s1 + 1e-6);
     const inFoot = inside(s, footIv), onRamp = !!ramp && inside(s, rampIvs);
     if (inFoot) earthTop.push([s, Math.min(g, footBottom(s))]);
     else if (onRamp) earthTop.push([s, ramp!.z(s)]);
-    else earthTop.push([s, g]);
-    if (inFoot || onRamp) { if (run.length > 1) groundRuns.push(run); run = []; }
+    else earthTop.push([s, well ? well.z : g]);
+    if (inFoot || onRamp || well || inside(s, edgeIvs)) { if (run.length > 1) groundRuns.push(run); run = []; }
     else run.push([s, g]);
   }
   if (run.length > 1) groundRuns.push(run);
@@ -557,7 +584,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
     const ds = poly.map(dOf), sv = poly.map(sOf);
     const d0 = Math.min(...ds), s0 = Math.max(0, Math.min(...sv)), s1 = Math.min(L, Math.max(...sv));
     if (d0 <= 0 || d0 > cut.depth || s1 - s0 < 0.02) continue;
-    const top = w.top ?? f.height, cf = ceilings.get(f);
+    const top = wallTop(w, f), cf = ceilings.get(f);
     let topLine: [number, number][] = [[s0, f.z + top], [s1, f.z + top]];
     if (cf) {
       const { origin: o, u, length } = wallAxis(w), k = u[0] * dir[0] + u[1] * dir[1];
@@ -628,6 +655,8 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   S.push('<g data-ground="">');
   for (const r of groundRuns) S.poly(r.map(([s, z]) => toSheet(s, z)), { closed: false, stroke: INK, w: LW.cut });
   S.push('</g>');
+  for (const w of dugIvs) S.line(toSheet(w.s0, w.z), toSheet(w.s1, w.z), LW.cut, INK, ' data-window-well=""');
+  for (const w of grates) S.line(toSheet(w.s0, w.z - 0.015), toSheet(w.s1, w.z - 0.015), LW.cut, INK, ' data-well-grating=""');
   for (const r of rampLines) {   // the paving: a 100 band under the surface
     const top = r.points.map(([s, z]) => toSheet(s, z)), band = [...top, ...[...r.points].reverse().map(([s, z]) => toSheet(s, z - 0.1))];
     S.poly(band, { fill: CUT_FILL });

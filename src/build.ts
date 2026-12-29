@@ -15,6 +15,7 @@ import { addFoundations } from './geom/foundation-buildings.ts';
 import { buildRoofs } from './geom/roof.ts';
 import { bindOverheadDoors } from './geom/overhead-door.ts';
 import { buildThingKept, type ThingContext } from './geom/furniture.ts';
+import { HAS_FLUE } from './geom/heating.ts';
 import type { BuildKeep } from './geom/keep.ts';
 import { buildFloorKept, buildLampKept, buildRoofsKept } from './geom/kept-parts.ts';
 import { buildElectrical } from './geom/electrical.ts';
@@ -28,6 +29,7 @@ import { riseAt } from './geom/terrain-drape.ts';
 import { putAfloat } from './geom/afloat.ts';
 import { pinTerrain, solveTerrain } from './geom/terrain.ts';
 import { plantingItems } from './geom/planting.ts';
+import { wallTop } from './core/wall-top.ts';
 
 export interface BuildOptions {
   /** Reads a model: a path relative to the house file, or "library:<path>" in home-studio's library/. */
@@ -137,7 +139,9 @@ async function buildNow(house: House, opts: BuildOptions, ghosts?: ReadonlyMap<s
     const { floor: fs, skip } = bindOverheadDoors(house.floors[i], house);
     // under its roof's ceiling (ceilingOf); in the editor from the build before when nothing it is made from changed
     const fb = buildFloorKept(fs, house, mats, { ...floorOptions(house, i), registerSizes: sizes }, opts.keep);
-    const ctx: ThingContext = { house, floor: fs, z: fs.z, zBase: 0, ground: false, mats, readFile: opts.readFile };
+    // a fire's flue goes up to the ceiling over it, which follows the roof on a floor under it (#879)
+    const under = fs.furniture.some((it) => HAS_FLUE.has(String(it.type))) ? ceilingOf(fs, house)?.ceil : undefined;
+    const ctx: ThingContext = { house, floor: fs, z: fs.z, zBase: 0, ground: false, mats, readFile: opts.readFile, ceiling: under ?? (() => fs.height) };
     for (const it of [...fs.furniture, ...fs.devices]) {
       if (isMarker(it) || skip.has(it)) continue;   // a listening position is a plan/CLI annotation (#325), never a 3D object
       const r = await buildThingKept(...putAfloat(house, it, ctx, fs.frame), opts.keep);
@@ -239,7 +243,7 @@ export function writeHouseGlb(r: BuildResult, opts: { generator?: string } = {})
 /** A planned wall in the editor (#844): a plain block where it will stand, with its src so it is picked and edited as the
  *  wall; the editor draws it pale (extras.planned). Its doors and windows are not cut. */
 function ghostWall(w: Wall, f: Floor, mats: Materials): SceneNode {
-  const m = new Mesh(), mat = mats.get(w.material, 'wall'), top = w.top ?? f.height;
+  const m = new Mesh(), mat = mats.get(w.material, 'wall'), top = wallTop(w, f);
   const extras = { role: 'planned_wall', src: w.src, planned: 1 };
   if (w.angle !== undefined && w.origin && w.length && w.thickness) {
     m.box(0, -w.thickness / 2, w.length, w.thickness / 2, 0, top, mat);

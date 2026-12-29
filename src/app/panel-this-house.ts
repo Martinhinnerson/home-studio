@@ -4,6 +4,7 @@
 // while the tab does not show them, so that Search can press them from anywhere. The same group on every level.
 import { alternativesSection } from './alternatives-panel.ts';
 import type { Editor } from './editor.ts';
+import { areasSection } from './panel-areas.ts';
 import { t } from './i18n.ts';
 import { houseSources } from './panel-history.ts';
 import { houseSection } from './panel-house.ts';
@@ -33,7 +34,7 @@ export function thisHouse(ed: Editor, tab: HTMLElement, floor = -1): HTMLElement
   summary.after(action('menu-measure'));
   const site = ed.raw ? tab.querySelector<HTMLElement>('[data-house-site]') ?? houseSection(ed) : null;
   const folds = (...ids: string[]) => ids.flatMap((id) => site?.querySelector<HTMLElement>(`:scope > [data-house-more=${id}]`) ?? []);
-  group.append(...(ed.raw ? [alternativesSection(ed)] : []), measured, ...folds('place', 'site', 'defaults', 'language'),
+  group.append(...(ed.raw ? [alternativesSection(ed), areasSection(ed)] : []), measured, ...folds('place', 'site', 'defaults', 'language'),
     action('menu-renovation'), action('menu-renovation-why'), action('menu-quantities'), action('menu-walk'), action('menu-wishes'), action('menu-assets'));
   return group;
 }

@@ -21,6 +21,7 @@ export function wallWords(side: string, whole: boolean, room: string | null, mat
   return whole ? t('Painted the wall’s whole face with {material}', { material }) : outer ? t('Painted the outside of the wall with {material}', { material }) : t('Painted the wall with {material}', { material });
 }
 export const floorWords = (room: string, material: string): string => t('Painted the floor in {room} with {material}', { room, material });
+export const ceilingWords = (room: string, material: string): string => t('Painted the ceiling in {room} with {material}', { room, material });
 export const itemWords = (item: Pick<Item, 'type'> & { name?: unknown }, material: string): string => {
   const kind = CATALOGUE.find((e) => e.type === item.type)?.name;
   return t('Painted {name} with {material}', { name: String(item.name ?? (kind ? t(kind) : item.type)), material });

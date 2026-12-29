@@ -5,7 +5,7 @@
 import { areaRaw, showLength } from '../display-units.ts';
 import type { Floor, House, Item } from '../spec.ts';
 import { ruleLimit } from '../rules.ts';
-import { bodyPenetration, comparePair, findPairs, footprint, floorScene, overlapArea, penetration, wallDistances, wallIntrusions, type Body, type BodyOptions, type Poly } from '../../geom/clearance.ts';
+import { bodyPenetration, comparePair, findPairs, footprint, floorScene, overlapArea, penetration, piecesAt, wallDistances, wallIntrusions, type Body, type BodyOptions, type Poly } from '../../geom/clearance.ts';
 import { openingSpan, wallFrame } from '../../geom/openings.ts';
 import { r3, WEIGHT, type Box3, type Finding, type InspectSeverity } from './types.ts';
 
@@ -82,9 +82,10 @@ export function itemFindings(house: House, opts: BodyOptions = {}): Finding[] {
       if (stacked) continue;
       if (ceilingHung(items.get(b.uid), b, f.height)) continue;
       for (const k of blocks) if (k.top <= b.z0 + FLOAT_GAP && penetration(b.shape, k.shape) != null) under = Math.max(under, k.top);
+      for (const w of scene.pieces) if (w.top !== undefined && w.top <= b.z0 + FLOAT_GAP && penetration(b.shape, w.body) != null) under = Math.max(under, w.top);   // stands on a low wall
       const gap = b.z0 - under;
       if (gap <= Math.max(over, 1e-3)) continue;
-      if (wallDistances(b.shape, scene.pieces, HANG).length) continue;   // hangs on a wall (a wall cabinet, a shelf)
+      if (wallDistances(b.shape, piecesAt(scene.pieces, b.z0), HANG).length) continue;   // hangs on a wall (a wall cabinet, a shelf)
       const severity = sure(gap >= 0.3 ? 'high' : gap >= 0.05 ? 'medium' : 'low', [b]);
       out.push(finding('floating', severity, gap, {
         ref: b.id, place: b.src !== b.id ? b.src : undefined, floor: f.id, ids: [b.id], uids: [b.uid],
@@ -109,7 +110,7 @@ export function itemFindings(house: House, opts: BodyOptions = {}): Finding[] {
     // clipping: things into walls (a window's wall included, as `query violations` counts it)
     for (const b of scene.bodies) {
       if (b.covering) continue;
-      for (const w of wallIntrusions(footprint(b), scene.pieces)) {
+      for (const w of wallIntrusions(footprint(b), piecesAt(scene.pieces, b.z0))) {
         if (w.depth <= inWall || inWindow(f, w.wall.index, b)) continue;
         const severity = sure(w.depth >= 0.15 ? 'high' : w.depth >= 0.06 ? 'medium' : 'low', [b], true);
         out.push(finding('clipping', severity, w.depth, {

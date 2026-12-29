@@ -5,7 +5,8 @@ import { COVER, LIBRARY } from '../geom/materials.ts';
 
 /** The builder's own names (the viewer goes by some of them); anything else becomes "Part". */
 export const NODE_NAMES = ['Walls outside', 'Walls', 'Wall upper outside', 'Wall upper', 'Window frames upper', 'Window glass upper',
-  'Window frames', 'Window glass', 'Ceiling low', 'Ceiling', 'Floor', 'Room', 'Stairs', 'Door', 'Lamp', 'Base slab', 'Foundation', 'Earth', 'Roof'];
+  'Window frames', 'Window glass', 'Ceiling low', 'Ceiling', 'Floor', 'Room', 'Stairs', 'Door', 'Lamp', 'Base slab', 'Foundation', 'Earth', 'Roof',
+  'Corner boards upper', 'Corner boards'];
 export const MATERIAL_NAMES = new Set([...Object.values(LIBRARY).map((e) => e[0]), 'Leaves', 'Leaves light', 'Hedge', 'Conifer', 'Slabs', 'Stone',
   'Trunk', 'Birch bark', 'Lawn', 'Water', 'Asphalt', 'Concrete', 'Steps', 'Concrete steps']);
 export const ROLES = new Set(['walls', 'wall_upper', 'facade', 'window', 'door', 'trim', 'floor', 'stairs', 'ground', 'ground_item', 'deck',

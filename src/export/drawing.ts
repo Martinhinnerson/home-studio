@@ -6,6 +6,7 @@
 // north up: y north). Pure: no file system, no DOM; the CLI (src/cli/drawing.ts) and the editor
 // (src/app/drawing-export.ts) call it. Tested in test/export-drawing.test.ts.
 
+import { planWells } from '../geom/well-plan.ts';
 import { forOthers, type PlannedOption } from '../core/house-parts.ts';
 import { csvCell } from '../core/csv.ts';
 import { floorTitle, rampSlope } from '../core/outbuild.ts';
@@ -481,7 +482,7 @@ export function buildingBounds(f: Floor): Rect {
   const u = (bs: Rect[]): Rect => [Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))];
   const c = u(core), M = 1;
   const near = (b: Rect) => b[0] >= c[0] - M && b[1] >= c[1] - M && b[2] <= c[2] + M && b[3] <= c[3] + M;
-  const boxes = [...core];
+  const boxes = [...core, ...planWells(f).flatMap((g) => g.outer.map((q): Rect => [Math.min(...q.map((p) => p[0])), Math.min(...q.map((p) => p[1])), Math.max(...q.map((p) => p[0])), Math.max(...q.map((p) => p[1]))]))];   // window wells (#890)
   for (const i of f.furniture) {
     const b: Rect | undefined = i.rect ?? (i.at ? [i.at[0] - .5, i.at[1] - .5, i.at[0] + .5, i.at[1] + .5] : undefined);
     if (b && near(b)) boxes.push(b);

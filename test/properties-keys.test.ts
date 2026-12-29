@@ -40,10 +40,10 @@ const PLACED = 'at rot z size name type material entity component';
 
 /** The keys each kind has a friendly row, picker or button for. Keep in step with the panel's sections. */
 const ROWS: Record<string, string> = {
-  wall: `from to outer thickness material facade top openings bulge finish finish.material finish.z finish.offset finish.width ${RECORD}`,
-  opening: `type offset width sill head style covering covering.type covering.side covering.material covering.entity door door.height door.name door.hinge door.opens door.entity info installs ${RECORD}`,
-  room: `key name area floor temperature humidity info buildup ${RECORD}`,
-  furniture: `${PLACED} model installs ${RECORD}`,       // model, type: Replace, with pictures
+  wall: `from to outer thickness material facade top height corner_boards openings bulge finish finish.material finish.z finish.offset finish.width ${RECORD}`,
+  opening: `type offset width sill head style covering covering.type covering.side covering.material covering.entity window_well door door.height door.name door.hinge door.opens door.entity info installs ${RECORD}`,
+  room: `key name area floor temperature humidity info buildup ceiling counts_as ${RECORD}`,
+  furniture: `${PLACED} model installs flue base front levels ${RECORD}`,       // model, type: Replace, with pictures; the rest: TYPE_OPTIONS
   kitchen: 'units units.w units.kind units.drawers handle sink hob upper material worktop plinth counter',
   device: `${PLACED} model kind installs facing fov range ${RECORD}`,     // model, type: "Change look…"
   lamp: `kind at z out entity component installs lumens lm_m kelvin beam profile dir ${RECORD}`,
@@ -51,7 +51,7 @@ const ROWS: Record<string, string> = {
   leak: 'entity installs',
   power: 'kind sensor',
   point: 'type offset height side gang dimmer usb outdoor name',
-  stair: 'component up rise z shape turn width flights railing',
+  stair: 'component up rise z shape turn width flights railing winders degrees pole well_shape',
   void: 'name kind rect guard',
   balcony: 'rect railing thickness material',
   block: 'height material name cuts cuts.side cuts.at cuts.size cuts.depth cuts.hole',

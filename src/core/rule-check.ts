@@ -15,6 +15,7 @@ import { ruleOf } from './inspect/by-rule.ts';
 import { inspectHouse, setAside } from './inspect/index.ts';
 import type { Finding } from './inspect/types.ts';
 import { stairwellProblems, type StairwellProblem } from './overlay.ts';
+import { wellIssues, type WellIssue } from './well-checks.ts';
 import { RULES, ruleLevel, ruleLimit, type RuleId, type RuleLevel } from './rules.ts';
 
 /** What a result says, for words in another language than `text`. */
@@ -29,6 +30,7 @@ export type About =
   | { kind: 'part'; part: string; name: string; member: string }
   | { kind: 'stairwell'; problem: StairwellProblem }
   | { kind: 'setback'; building: string | null; outside: boolean; distance: number; setback: number }
+  | { kind: 'well'; issue: WellIssue }
   | { kind: 'limit'; limit: LimitResult }
   | { kind: 'slope'; name: string; type: string; slope: number; limit: number; stretches: number };
 
@@ -101,6 +103,10 @@ export function checkRules(house: House, ignore: readonly string[] = []): RuleRe
     if (c.code === 'floor-overlap') add('floor-overlap', { key: `floor-overlap:${c.lower}:${c.upper}`, floor: c.upper, ref: c.upper, ids: [c.lower, c.upper], text: c.message, about: { kind: 'house', check: c } });
     else add('far-off', { key: `far-off:${c.id}`, floor: c.floor, ref: c.id, place: c.src, ids: [c.id], text: c.message, about: { kind: 'house', check: c } });
   }
+
+  if (on('window-well')) for (const w of wellIssues(house, ruleLimit(house, 'window-well'))) add('window-well', { key: `window-well:${w.code}:${w.src}${w.thing ? `:${w.thing}` : ''}`, floor: w.floor, ref: w.src, place: w.src, ids: [w.src, ...(w.thing ? [w.thing] : [])], box: w.box,
+    text: w.code === 'deep' ? `the window well at ${w.src} is ${lenRaw(w.size)} deep and has no grating (window_well: {grating: true}) or other guard`
+      : w.code === 'dry' ? `the ground does not reach the window well at ${w.src}, so nothing is dug out` : `the window well at ${w.src} is where ${w.name} stands`, about: { kind: 'well', issue: w } });
 
   if (on('setback')) {
     const prints = new Map(houseFootprints(house).map((f) => [f.building, f.rect]));

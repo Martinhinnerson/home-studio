@@ -5,6 +5,7 @@
 // Identity: a wall is "<floor>.walls[i]", an opening "<floor>.walls[i].openings[j]" with j its YAML
 // index (openings are appended, never re-sorted), a room its key. Opening checks rebuild the wall's
 // ops in YAML order, so geom/openings.ts' `ignore` and indexes are YAML indexes here.
+import { cornerBoardsRaw } from './corner-boards.ts';
 import { unbound } from './ops/unbound.ts';
 import { dropRuns, fitRuns, runsIn, splitRuns } from './wall-runs.ts';
 import { ROLES } from './audio.ts';
@@ -34,6 +35,7 @@ import { componentProblem, resolveComponents } from './components.ts';
 import { len, wallRef, wallSpan, openingRef, roomLabel, floorLabel } from './human.ts';
 import { deviceRadioProblem } from './radio-spec.ts';
 import modelIndex from '../../library/models/index.json';
+import { LEAST_WALL_HEIGHT } from './wall-top.ts';
 
 /** A refusal. `message` is plain language for people (toasts); `detail` has the exact refs and coordinates for agents. */
 export class OpError extends Error {
@@ -136,6 +138,7 @@ function rawOpenings(raw: any, t: WallT): any[] {
 function house(doc: HouseDocument): House {
   try { return doc.house(); } catch (e) {
     const m = (e as Error).message;
+    if (/does not fit under the wall's top/.test(m)) throw new OpError("A door or window would go up past the wall's top. Make it lower, or the wall higher.", undefined, m);   // #888
     throw /does not fit/.test(m) ? new OpError('A door or window would no longer fit in its wall.', undefined, m) : new OpError(m);
   }
 }
@@ -520,7 +523,7 @@ function acrossIfJoined(walls: any[], wi: number, by: P2): P2 {
 /** How thick a wall may be (metres): wall.add, wall.set and the editor's fields. */
 export const WALL_THICKNESS = { min: 0.01, max: 2, message: 'thickness must be 0.01 to 2 m' } as const;
 
-export const WALL_FIELDS = ['thickness', 'outer', 'material', 'facade', 'plinth', 'top', 'out', 'extend', 'finish', 'id', 'bulge', 'through'] as const;
+export const WALL_FIELDS = ['thickness', 'outer', 'material', 'facade', 'plinth', 'corner_boards', 'top', 'height', 'out', 'extend', 'finish', 'id', 'bulge', 'through'] as const;
 
 /** A curved wall's bulge (#476) from a point it passes through: the arc from a to b through p, as the signed
  *  distance of its middle off the chord (+ to the left of a -> b). 0 when p is on the chord's line. */
@@ -560,8 +563,14 @@ export function setWall(doc: HouseDocument, t: WallT, fields: Record<string, unk
     if ((k === 'outer' || k === 'extend') && v !== null && typeof v !== 'boolean') throw new OpError(`${k} is true or false`, k);
     if (k === 'id' && v !== null) checkWallId(raw, v, t);
     if (k === 'top' && v !== null && typeof v !== 'number') throw new OpError('top is a height in metres or null', k);
+    if (k === 'height' && v !== null) {              // #888: an inner wall that stops below the ceiling
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < LEAST_WALL_HEIGHT) throw new OpError(`height is metres above the floor, at least ${LEAST_WALL_HEIGHT}, or null for a wall up to the ceiling`, k);
+      if (fields.outer ?? w.outer) throw new OpError('An outer wall goes up to the ceiling. Draw a low wall as an inner wall.', k, 'height is for inner walls (outer: false); an outer wall\'s façade has top');
+    }
+    if (k === 'outer' && v === true && w.height !== undefined && fields.height !== null) throw new OpError('An outer wall goes up to the ceiling. Take the wall\'s height away first.', k, 'an outer wall takes no height: give height: null too');
     if (['material', 'facade', 'plinth', 'out'].includes(k) && v !== null && (typeof v !== 'string' || !v)) throw new OpError(`${k} is a name or null`, k);
-    let next = k === 'bulge' && v === 0 ? null : v;  // a straight wall has no bulge
+    const full = k === 'height' && typeof v === 'number' && v >= house(doc).floors[t.fi]!.height - 1e-6;   // up to the ceiling: no height of its own
+    let next = (k === 'bulge' && v === 0) || full ? null : k === 'corner_boards' ? cornerBoardsRaw(v, (m) => { throw new OpError(m, k); }) : v;  // a straight wall has no bulge
     if (k === 'finish' && v !== null) {
       if (!isObj(v)) throw new OpError('finish is a mapping of side to material (null removes a side)', k);
       const merged: Record<string, unknown> = { ...(isObj(w.finish) ? w.finish : {}) };
@@ -868,6 +877,8 @@ export function addOpening(doc: HouseDocument, t: WallT, kind: Opening['kind'], 
   if (f.frame === false) entry.frame = false;
   if (f.covering) entry.covering = Object.fromEntries(Object.entries(f.covering).filter(([, v]) => v !== null && v !== undefined));
   if (shaped) entry.shape = f.shape;
+  // a shaped passage starts on the floor as a plain one does, not at the windows' sill (#884)
+  if (shaped && !poly && kind === 'open') { entry.sill = f.sill ?? 0; if (typeof f.head === 'number') entry.head = f.head; }
   if (typeof f.rise === 'number') { if (entry.shape !== 'arch') throw new OpError('rise is the height of an arch (shape arch)', 'rise'); entry.rise = f.rise; }
   if (poly) entry.points = res.points;
   if (kind === 'door') {
@@ -915,7 +926,11 @@ export function setOpening(doc: HouseDocument, t: OpeningT, f: OpeningFields & {
   if (f.shape !== undefined) checkShape(kind, f.shape, f.rise);
   // a door has no shape: becoming one drops it
   const shapeNow = kind === 'door' ? null : f.shape === undefined ? (o.shape ?? null) : f.shape === 'rect' ? null : f.shape;
-  const poly = shapeNow === 'polygon';
+  const poly = shapeNow === 'polygon', plainNow = !o.shape || o.shape === 'rect';
+  if (shapeNow && plainNow && kind === 'window') {   // said here, in words, before the house is read (#884)
+    if (o.style != null) throw new OpError(`a window's look fits only a rectangular window: take its style off first (style: null)`, 'shape');
+    if (o.covering != null && f.covering !== null) throw new OpError('a blind, curtain or shutter fits only a rectangular window: take the covering off first (covering: null)', 'shape');
+  }
   if (!poly && f.points !== undefined && f.points !== null) throw new OpError('points are for shape polygon', 'points');
   const res = check(doc, t, { kind, offset, width, sill: kind === 'window' ? sill : undefined, head: kind === 'window' ? head : undefined, poly, points: poly ? (f.points ?? (o.shape === 'polygon' ? o.points : undefined)) : undefined }, t.j,
   kind === oldKind ? { offset: r3(+o.offset), width: oldW } : undefined);
@@ -935,6 +950,7 @@ export function setOpening(doc: HouseDocument, t: OpeningT, f: OpeningFields & {
   } else for (const k of ['width', 'sill', 'head']) if (o[k] !== undefined) doc.remove([...path, k]);
   if (f.frame !== undefined) set('frame', f.frame === false ? false : null);
   // a covering is a window's: a door or hole drops it
+  if (kind === 'open' && o.window_well !== undefined) doc.remove([...path, 'window_well']);   // a window's or a door's (#890)
   if (kind !== 'window') { if (o.covering !== undefined) doc.remove([...path, 'covering']); }
   else if (f.covering === null) set('covering', null);
   else if (f.covering !== undefined) {
@@ -945,6 +961,9 @@ export function setOpening(doc: HouseDocument, t: OpeningT, f: OpeningFields & {
     }
   }
   if (shapeNow !== (o.shape ?? null)) set('shape', shapeNow);
+  // a passage keeps standing on the floor when it gets a shape, and has no sill without one (#884)
+  if (kind === 'open' && !poly && shapeNow && plainNow && o.sill === undefined && f.sill === undefined) set('sill', 0);
+  else if (kind === 'open' && !shapeNow && !plainNow && o.sill === 0 && f.sill === undefined) set('sill', null);
   if (poly) { if (f.points !== undefined && f.points !== null) doc.set([...path, 'points'], res.points); else if (o.shape !== 'polygon') doc.set([...path, 'points'], res.points); }
   else if (o.points !== undefined) doc.remove([...path, 'points']);
   if (f.rise !== undefined && f.rise !== null) {
@@ -1045,7 +1064,7 @@ function resolveShape(doc: HouseDocument, fi: number, shape: Shape): { rects: nu
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export interface RoomFields { key?: string; name?: string; material?: string | null; area?: string; temperature?: string; humidity?: string }
+export interface RoomFields { key?: string; name?: string; material?: string | null; ceiling?: string; area?: string; temperature?: string; humidity?: string }
 
 export function addRoom(doc: HouseDocument, fi: number, shape: Shape, f: RoomFields = {}) {
   const raw = doc.raw();
@@ -1064,7 +1083,7 @@ export function addRoom(doc: HouseDocument, fi: number, shape: Shape, f: RoomFie
   const entry: Record<string, unknown> = { key, name: f.name ?? cap(key.replace(/_/g, ' ')) };
   if ('rects' in s) entry.rects = s.rects; else if (s.rect && 'click' in shape) entry.rects = [s.rect]; else entry.points = s.points;
   if (f.material !== undefined) entry.floor = f.material;
-  for (const k of ['area', 'temperature', 'humidity'] as const) if (f[k] !== undefined) entry[k] = f[k];
+  for (const k of ['ceiling', 'area', 'temperature', 'humidity'] as const) if (f[k] !== undefined) entry[k] = f[k];
   const n = (raw.floors[fi].rooms ?? []).length;
   doc.insert(['floors', fi, 'rooms'], n, entry);
   house(doc);
@@ -1669,6 +1688,7 @@ export function addFloor(doc: HouseDocument, f: { id: string; z?: number; height
   const next = [...own].reverse().find((x) => (+x.z || 0) < z!) ?? own[0];
   const facade = f.facade !== undefined ? f.facade : next?.facade;
   if (facade !== undefined && facade !== null) entry.facade = facade;
+  if (f.facade === undefined && next?.corner_boards != null) entry.corner_boards = structuredClone(next.corner_boards);   // #885
   // inserted with a list so it is written as a block map; the list goes again
   doc.insert(['floors'], at, { ...entry, walls: [{ x: 0 }] });
   doc.remove(['floors', at, 'walls']);

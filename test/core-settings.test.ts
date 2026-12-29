@@ -60,7 +60,7 @@ describe('house.set and house.init seed', () => {
     expect(r.document.raw().defaults.sill).toBe(0.8);
   });
   test('errors', () => {
-    fails([{ op: 'house.set' }], /give name, language or defaults/);
+    fails([{ op: 'house.set' }], /give name, language, defaults or corner_boards/);
     fails([{ op: 'house.set', language: 'de' }], /"en" or "sv"/);
     fails([{ op: 'house.set', defaults: { colour: 1 } }], /defaults\.colour/);
     fails([{ op: 'house.set', defaults: { furniture: 'x' } }], /library/);

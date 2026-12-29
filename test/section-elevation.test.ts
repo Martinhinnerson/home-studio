@@ -82,7 +82,7 @@ test('drawings --sections: a page per cut and per face with points or things; no
   expect(set.pages.find((p) => p.kind === 'section')!.reason).toMatch(/Drawn at 1:100/);
   const { house, raw } = load(elecText);
   const e = drawingSet(house, { date: '2026-12-24', sections: true, raw });
-  expect(e.pages.filter((p) => p.kind === 'elevation').length).toBeGreaterThan(3);
+  expect(e.pages.filter((p) => p.kind === 'facade').length).toBe(4);   // the whole sides (#874)
   expect(Buffer.from(e.pdf).toString('latin1').startsWith('%PDF')).toBe(true);
 });
 

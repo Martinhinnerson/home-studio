@@ -16,6 +16,7 @@ import { rectRing, ringToSite, toSite, type SiteFrame } from '../core/frame.ts';
 import { highestUnder } from './terrain-drape.ts';
 import { baseSlabRects } from './base-slab.ts';
 import { buildings, mainFloors } from '../core/outbuild.ts';
+import { wellCuts } from './window-wells.ts';
 import { copyOf, holdMesh, same, type BuildKeep } from './keep.ts';
 
 export type { TerrainGrid };
@@ -114,13 +115,14 @@ export function sunkTerraces(house: House): { outline: P[]; top: number }[] {
 }
 
 /** Everything cut out of the sloped ground: the one list to extend (a new kind of hole is one more line). Buildings'
- *  lowest floors, ponds, ramps, sunk terraces. */
+ *  lowest floors, ponds, ramps, sunk terraces, window wells. */
 export function terrainHoles(house: House, open?: ReadonlySet<string>): P[][] {
   return [
     ...buildingHoles(house, open),
     ...groundCuts(house),
     ...rampCuts(house),
     ...sunkTerraces(house).map((t) => t.outline),
+    ...wellCuts(house),
   ];
 }
 

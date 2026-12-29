@@ -53,9 +53,11 @@ export const SECTIONS: { id: string; label: string; level?: 'floor' | 'site'; fi
   { id: 'add-floor', label: msg('Add a floor above'), level: 'floor', find: round('[data-floor-above]') },
   { id: 'place-on-map', label: msg('Place on map'), find: at('[data-house-more=place]'), focus: '#hs-site-latitude' },
   { id: 'fetch-neighbours', label: msg('Fetch neighbouring houses…'), level: 'floor', find: at('[data-house-more=place]'), focus: '[data-neighbours=fetch]:enabled' },   // grey until the house has a place: then the section's heading
+  { id: 'areas', label: msg('Areas|house'), find: at('[data-house-more=areas]') },
   { id: 'usual-sizes', label: msg('Usual sizes'), find: at('[data-house-more=defaults]') },
   { id: 'floor-sizes', label: msg('Sizes on this floor'), level: 'floor', find: at('[data-house-more=floor-sizes]'), focus: 'input' },
   { id: 'floor-settings', label: msg('Settings for this floor'), level: 'floor', find: at('[data-house-more=floor]') },
+  { id: 'corner-boards', label: msg('Corner boards'), level: 'floor', find: at('[data-house-more=corner-boards]'), focus: 'select' },
   { id: 'floor-buildup', label: msg('Floor build-up'), level: 'floor', find: at('[data-buildup]') },
   { id: 'plot-ground', label: msg('Plot and ground'), find: at('[data-house-more=site]'), focus: 'input' },
   { id: 'house-language', label: msg('Language of the house file'), find: at('[data-house-more=language]'), focus: 'select' },
@@ -141,6 +143,16 @@ export function panelCommands(deps: CommandDeps, add: AddCommand): void {
   add('tour', t('View'), t('Play tour'), film('#film-play', true), { reason: views < 2 ? t('Save two views to make a tour.') : '' });
   add('turntable', t('View'), t('Turntable'), film('#film-turn', true));
   add('video', t('View'), t('Record video'), film('#film-record', false));
+
+  // the Paint tool with its Ceilings on (#892)
+  add('paint-ceiling', t('Tools'), t('Paint a ceiling'), () => {
+    if (ed.alternative) return void ed.lookOnly();
+    one('#tools [data-tool=paint]')!.click();
+    const on = one<HTMLInputElement>('#paint-ceiling');
+    if (!on) return false;
+    if (!on.checked) on.click();
+    ed.toast(t('Choose a material, then click a room to paint its ceiling.'));
+  }, { needs: { level: 'floor' }, reason: noHouse });
 
   // --- lists and menus of their own ---
   add('plan-layers', t('Layers'), t('Layers'), () => {

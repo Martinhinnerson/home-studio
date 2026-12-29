@@ -157,7 +157,6 @@ export async function makeHouseOfShed(ed: Editor, uid: string): Promise<void> {
     return r;
   });
   const extra: Node[] = [h('p', {}, t('It stays where it is, with the same size, angle, height, colours and roof. It gets one floor and one room, and then you can go inside it.'))];
-  if (shed) extra.push(h('p', {}, t('Buildings have no white corner boards, so those are not kept.')));
   if (!shed) extra.push(h('p', {}, t('It gets no door or window. You add them inside.')));
   else if (!choices.length) extra.push(h('label', { class: 'check-row' }, box, t('Add the door and window the shed is drawn with')));
   else extra.push(h('p', { 'data-from-shed-cover': '' }, t('The ground would cover a door on the {side} side, where it is drawn, by {length}.', { side: facing(front!), length: metres(front!.cover) })),

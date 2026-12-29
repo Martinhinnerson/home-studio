@@ -3,7 +3,8 @@
 //   GET  /api/versions?house=<name>                     → { versions: SnapshotEntry[] } newest first
 //   GET  /api/versions/<id>?house=<name>                → { entry, manifest, text, now: {alts, assets} }
 //   GET  /api/versions/<id>/objects/<sha256>?house=     → one file that version holds
-//   POST /api/versions?house=<name>   {text, name}      → { entry }: the sent house text, its alternatives and files
+//   POST /api/versions?house=<name>   {text, name?, reason?} → { entry }: the sent house text, its alternatives and files; reason: saved or
+//        before-outside (#896), which is kept once (entry null when a version holds the text)
 // The access checks of the other local routes (refuse). Only houses the server already serves, ids looked up in the
 // index, objects only those a version's manifest names: no request names a path. Never writes the house.
 import { createHash } from 'node:crypto';
@@ -13,10 +14,12 @@ import { parse } from 'yaml';
 import { refuse } from './agent-api.ts';
 import { openProject, type Project } from '../io/project.ts';
 import { dependencyPaths } from '../io/project-deps.ts';
+import { holdsText } from '../core/snapshots.ts';
 import { createSnapshot, listSnapshots, loadIndex, loadManifest, readObject } from '../io/snapshots.ts';
 
 const BASE = '/api/versions';
-/** bytes of a request, of a file kept in a version, and how many versions a house may have */
+/** Bytes of a request, of a file kept in a version, and how many versions with a name a house may have: those made by
+ *  themselves are not counted, or many saves would stop a person from keeping one. */
 const MAX_BODY = 2 * 1024 * 1024, MAX_FILE = 100 * 1024 * 1024, MAX_VERSIONS = 2000;
 
 export interface VersionsHouse { dir: string; allows(file: string): boolean }   // allows: would the server serve this file
@@ -65,11 +68,14 @@ export async function handleVersions(req: Request, srv: Parameters<typeof refuse
       if (!(req.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) return fail('send application/json', 415);
       const body = await readBody(req);
       if (body === null) return fail('the house is too large', 413);
-      let v: { text?: unknown; name?: unknown };
+      let v: { text?: unknown; name?: unknown; reason?: unknown };
       try { v = JSON.parse(body); } catch { return fail('the body is not JSON'); }
-      if (typeof v?.text !== 'string' || !v.text || (v.name !== undefined && (typeof v.name !== 'string' || v.name.length > 120))) return fail('a version is {text, name?}');
-      if (loadIndex(path).snapshots.length >= MAX_VERSIONS) return fail('there are too many versions; remove some with the snapshot prune command', 409);
-      const entry = createSnapshot(path, { text: v.text, name: v.name as string | undefined, allow: (f) => house.allows(f) && statSync(f).size <= MAX_FILE });
+      if (typeof v?.text !== 'string' || !v.text || (v.name !== undefined && (typeof v.name !== 'string' || v.name.length > 120))
+        || ![undefined, 'manual', 'saved', 'before-outside'].includes(v.reason as string | undefined)) return fail('a version is {text, name?, reason?}');
+      const index = loadIndex(path), reason = v.reason as 'manual' | 'saved' | 'before-outside' | undefined;
+      if ((reason ?? 'manual') !== 'manual' && holdsText(index, createHash('sha256').update(v.text).digest('base64url'))) return Response.json({ entry: null }, { headers });
+      if (index.snapshots.filter((s) => s.named).length >= MAX_VERSIONS) return fail('there are too many versions with a name', 409);
+      const entry = createSnapshot(path, { text: v.text, name: v.name as string | undefined, reason, allow: (f) => house.allows(f) && statSync(f).size <= MAX_FILE });
       return Response.json({ entry }, { headers });
     }
     if (!parts.length) return Response.json({ versions: listSnapshots(path) }, { headers });

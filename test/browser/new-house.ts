@@ -242,6 +242,34 @@ try {
     await context.close();
   }
 
+  // the 1½-storey house (#891): both floors and the plot drawn, in Swedish on a dark phone, and the house it opens
+  for (const [width, height, scheme] of [[1280, 800, 'light'], [390, 740, 'dark']] as const) {
+    const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
+    await context.addInitScript(() => localStorage.setItem('home-studio:language', 'sv'));
+    const sv = await context.newPage();
+    sv.on('pageerror', (e) => errors.push(e.message));
+    await answerAsks(sv);
+    await start(sv);
+    await sv.click('#new-house');
+    await card(sv, '1½-planshus');
+    const tabs = sv.locator(`${DIALOG} .nh-tabs button`);
+    assert.equal(await tabs.count(), 3);
+    await shot(sv, `15-half-storey-dialog-${width}`);
+    const before = await picture(sv);
+    await tabs.nth(1).click();
+    await changed(sv, before);
+    await sv.locator(`${DIALOG} .nh-picture`).scrollIntoViewIfNeeded();
+    await shot(sv, `16-half-storey-upper-${width}`);
+    await sv.getByRole('button', { name: 'Skapa' }).click();
+    await closed(sv);
+    await ready(sv);
+    const house = await raw(sv);
+    assert.deepEqual(house.floors.filter((f: any) => f.kind !== 'roof').map((f: any) => f.rooms.length), [6, 5]);
+    assert.equal(await sv.evaluate(() => (window as any).studio.ed.error ?? null), null);
+    await shot(sv, `17-half-storey-house-${width}`);
+    await context.close();
+  }
+
   assert.deepEqual(errors, []);
   console.log('new-house: ok');
 } finally {

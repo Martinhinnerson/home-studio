@@ -66,7 +66,14 @@ describe('project migrate round trip', () => {
     expect(u.code).toBe(0);
     expect(tree(restored)).toEqual(Object.fromEntries(Object.entries(before)));
     // unmigrate into the original folder: the same bytes are there already, so nothing clashes
+    const index = () => JSON.parse(readFileSync(join(d, 'villa.history', 'index.json'), 'utf8')).snapshots.map((s: any) => s.reason);
+    expect(index()).toEqual(['before-command', 'before-migrate']);
     expect(cli('project', 'unmigrate', proj).code).toBe(0);
+    expect(index()).toEqual(['before-command', 'before-migrate']);      // its own versions stay
+    // a version only the project has comes along
+    expect(cli('snapshot', proj, 'create', '--name', 'mine').code).toBe(0);
+    expect(cli('project', 'unmigrate', proj).code).toBe(0);
+    expect(index()).toEqual(['before-command', 'before-migrate', 'manual']);
   });
 });
 

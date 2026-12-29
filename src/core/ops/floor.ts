@@ -101,6 +101,12 @@ export function facadeFrom(raw: any, ids: (string | undefined)[]): unknown {
   return id === undefined ? undefined : (raw.floors as any[]).find((f) => String(f?.id) === id)?.facade ?? undefined;
 }
 
+/** The `corner_boards:` of the first of these floors that there is, as facadeFrom (#885). */
+export function cornersFrom(raw: any, ids: (string | undefined)[]): unknown {
+  const id = ids.find((x) => x !== undefined), v = (raw.floors as any[]).find((f) => String(f?.id) === id)?.corner_boards;
+  return v == null ? undefined : structuredClone(v);
+}
+
 export function insertFloor(doc: HouseDocument, c: { above?: string; below?: string; id?: string; name?: string; height?: number; shift?: boolean; facade?: string | false; gap?: number }) {
   if ((c.above === undefined) === (c.below === undefined)) throw new OpError('give one of above or below: the floor the new one goes next to', c.above === undefined ? 'above' : 'below');
   const side = c.above !== undefined ? 'above' : 'below';
@@ -135,6 +141,8 @@ export function insertFloor(doc: HouseDocument, c: { above?: string; below?: str
   // the outer walls look like those of the floor it is added to (#600): the one below, else above
   const facade = c.facade !== undefined ? c.facade : facadeFrom(doc.raw(), [order[at - 1]?.id, order[at + 1]?.id]);
   if (facade !== undefined) entry.facade = facade;
+  const corners = c.facade !== undefined ? undefined : cornersFrom(doc.raw(), [order[at - 1]?.id, order[at + 1]?.id]);
+  if (corners !== undefined) entry.corner_boards = corners;
   // next to `ref` in the file (above: after it); inserted with a list so it is written as a block map
   const k = floorIndex(doc.raw(), ref) + (side === 'above' ? 1 : 0);
   const lk = roofLevelIndex(doc.raw());

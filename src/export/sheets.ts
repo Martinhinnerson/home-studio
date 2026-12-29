@@ -12,6 +12,7 @@ import { parseOverlay } from '../core/overlay.ts';
 import { presetOf, presetOptions } from './presets.ts';
 import { sectionSvg } from './section.ts';
 import { elevationSvg } from './elevation.ts';
+import { facadeSvg } from './facade.ts';
 import { FRAME, Ink, INK, PAD, STRIP, esc, f2, frame, scaleBar, svgDoc, type Placement, type Pt } from './sheet.ts';
 import { svgsToPdf } from './pdf.ts';
 import { sheetWords, type SheetLanguage } from './sheet-words.ts';
@@ -24,7 +25,7 @@ export interface PlacedView {
   index: number; kind: SheetViewSpec['view']; name: string; scale: DrawingScale; preset?: string;
   /** The drawing's box on the sheet, mm: [x0, y0, x1, y1] (the caption is under it). */
   box: [number, number, number, number];
-  /** The view's own coordinates to sheet mm: plan (x, y) house metres; section (s, z); elevation (x, z). */
+  /** The view's own coordinates to sheet mm: plan (x, y) house metres; section (s, z); elevation and facade (x, z). */
   toSheet(a: number, b: number): Pt;
 }
 export interface ComposedSheet { id: string; number: string; title: string; svg: string; views: PlacedView[]; problems: string[] }
@@ -45,6 +46,10 @@ function drawView(house: House, raw: unknown, v: SheetViewSpec, o: SheetOptions)
     const cut = house.sections?.find((s) => s.id === v.section);
     if (!cut) throw Error(`no section '${v.section}'; sections: ${(house.sections ?? []).map((s) => s.id).join(', ') || 'none'}`);
     const d = sectionSvg(house, cut, { scale, bare: true, units: o.units, ...lang });
+    return { svg: d.svg, w: d.width, h: d.height, name: d.name, toSheet: d.toSheet };
+  }
+  if (v.view === 'facade') {
+    const d = facadeSvg(house, v.side!, { building: v.building, scale, bare: true, units: o.units, ...lang });
     return { svg: d.svg, w: d.width, h: d.height, name: d.name, toSheet: d.toSheet };
   }
   const d = elevationSvg(house, raw, v.wall!, { scale, bare: true, units: o.units, ...lang, face: v.face, floor: v.floor });

@@ -7,10 +7,10 @@ import { showLength } from '../core/display-units.ts';
 import { materialField } from './materials-library.ts';
 import { swatchColor } from './panel.ts';
 import { materialName } from './inherited-field.ts';
-import { floorWords, itemWords, undoStep, wallWords } from './paint-shown.ts';
+import { ceilingWords, floorWords, itemWords, undoStep, wallWords } from './paint-shown.ts';
 import { roomsOf } from '../core/material-catalogue.ts';
 import type { HouseDocument } from '../core/document.ts';
-import { setItemMaterial, setRoomFloor } from './edits.ts';
+import { setItemMaterial, setRoomCeiling, setRoomFloor } from './edits.ts';
 import { DRAW, prismEdges } from './overlay.ts';
 import { faceSide, project, type P, type WallLine } from './snap.ts';
 import { palettePicker } from './palette-picker.ts';
@@ -57,10 +57,12 @@ function materialAt(v: unknown, t: number): string | null {
 
 export class PaintTool extends Tool {
   readonly name = 'paint';
-  readonly hint = t('Click a wall face to paint the section bounded by wall junctions and full-height openings (Alt-click: the whole wall line), a room\'s floor to set its floor, an item to set its material. Shift-click picks a material up.');
+  readonly hint = t('Click a wall face to paint the section bounded by wall junctions and full-height openings (Alt-click: the whole wall line), a room\'s floor to set its floor (or its ceiling, when that is ticked), an item to set its material. Shift-click picks a material up.');
   material = '#c8d6e5';
   /** Paint whole wall faces (the wall line through every room), as Alt-click does. */
   wholeLine = false;
+  /** A click in a room paints its ceiling, not its floor (#892): no view of the editor shows a ceiling to click. */
+  ceilings = false;
   private sampling = false;
   private sampleButton: HTMLButtonElement | null = null;
 
@@ -89,6 +91,7 @@ export class PaintTool extends Tool {
       <p>${t('Choose a colour, then click a wall face, floor or item. A wall face is painted up to wall junctions and full-height openings; Alt-click paints the whole wall line. Shift-click or touch and hold to sample.')}</p>
       <button type="button" id="paint-sample" aria-pressed="false">${t('Sample material')}</button>
       <label class="check"><input type="checkbox" id="paint-whole"> ${t('Whole wall line')}</label>
+      <label class="check" style="white-space:nowrap"><input type="checkbox" id="paint-ceiling"> ${t('Ceiling, not floor')}</label>
       <div class="palettes"><fieldset class="paint-recent"><legend>${t('Recent')}</legend><div></div></fieldset></div>
       <label for="paint-mat">${t('Material or hex colour')}</label>
       <div class="paint-input">
@@ -110,6 +113,9 @@ export class PaintTool extends Tool {
     sample.onclick = () => this.setSampling(!this.sampling);
     whole.checked = this.wholeLine;
     whole.onchange = () => { this.wholeLine = whole.checked; };
+    const lid = el.querySelector<HTMLInputElement>('#paint-ceiling')!;
+    lid.checked = this.ceilings;
+    lid.onchange = () => { this.ceilings = lid.checked; };
     const picker = palettePicker(this.ed, { onPick: (id, colour) => { this.take(id, colour.name ?? colour.code); } });
     el.querySelector('.palettes')!.before(picker.el);
     const buttons = new Map<string, HTMLButtonElement>();
@@ -214,7 +220,7 @@ export class PaintTool extends Tool {
     const a = seg.atStart ? -s.ext[0] : seg.a, e = seg.atEnd ? s.length + s.ext[1] : seg.b;
     const at = (u: number, off: number): [number, number] => [s.a[0] + s.dir[0] * u + N[0] * off, s.a[1] + s.dir[1] * u + N[1] * off];
     const poly = [at(a, half), at(e, half), at(e, half + 0.03), at(a, half + 0.03)];
-    this.ov.set('paint-face', prismEdges(poly, this.fz + 0.01, this.fz + b.floor.height - 0.01, DRAW));
+    this.ov.set('paint-face', prismEdges(poly, this.fz + 0.01, this.fz + (b.walls[b.index]?.height ?? b.floor.height) - 0.01, DRAW));
     const mid = at((a + e) / 2, half + 0.05);
     this.ov.tag('paint-face', `${seg.whole ? t('whole face') : t('this part|wall')} · ${showLength((e - a))}`, [mid[0], mid[1], this.fz + 0.1], 'plain');
   }
@@ -267,9 +273,10 @@ export class PaintTool extends Tool {
     if (!sel) return;
     const sample = this.sampling || ev.shiftKey || ev.altKey, name = materialName(this.ed.raw, this.material);
     if (sel.kind === 'room' && sel.src) {
-      if (sample) return this.take(String((doc.get(sel.path) as any)?.floor ?? 'wood_floor'));
-      const room = doc.get(sel.path) as any;
-      this.apply((d) => setRoomFloor(d, sel.src!, this.material), floorWords(String(room?.name || room?.key || ''), name));
+      const room = doc.get(sel.path) as any, called = String(room?.name || room?.key || '');
+      if (sample) return this.take(String(this.ceilings ? room?.ceiling ?? 'ceiling' : room?.floor ?? 'wood_floor'));
+      if (this.ceilings) this.apply((d) => setRoomCeiling(d, sel.src!, this.material), ceilingWords(called, name));
+      else this.apply((d) => setRoomFloor(d, sel.src!, this.material), floorWords(called, name));
     } else if (sel.kind === 'item' && sel.uid) {
       if (sample) return this.take(String((doc.get(sel.path) as any)?.material ?? ''));
       this.apply((d) => setItemMaterial(d, sel.uid!, this.material), itemWords(doc.get(sel.path) as any, name));

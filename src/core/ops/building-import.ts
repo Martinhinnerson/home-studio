@@ -201,6 +201,8 @@ export function bring(raw: any, src: Source, ch: Chosen, o: { name: string; f: F
     const e = strip(clone(floors[i]), gone, { marks: false, entities: !keep });
     delete e.building;
     if (e.height === undefined && height !== undefined) e.height = height;
+    // its house's corner boards come along on the floors that have them (#885)
+    if (e.corner_boards == null && sraw.corner_boards && src.house.floors.find((x) => x.id === String(floors[i].id))?.walls.some((w) => w.corners)) e.corner_boards = clone(sraw.corner_boards);
     for (const s of shiftFloor(e, f, raised)) stays.push(`${e.id}.${s} (a model drawn at its file's own coordinates)`);
     return e;
   });

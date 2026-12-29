@@ -1,0 +1,40 @@
+# Made up for window wells (#890): a small house with a basement under level ground. The south wall has two windows whose
+# wells meet and a third with a grating, the east wall a door in a well of its own, the north wall a window without one.
+house: Well house
+site:
+  grade: 0
+  plot: [-10, -10, 20, 18]
+  geo: {lat: 60.0, lon: 15.0, north_deg: 0}
+floors:
+  - id: basement
+    name: Basement
+    z: -2.0
+    height: 2.3
+    facade: concrete
+    walls:
+      - from: [0, 0]
+        to: [10, 0]
+        outer: true
+        thickness: 0.3
+        openings:
+          - {type: window, offset: 1.0, width: 1.0, sill: 1.2, head: 1.9, window_well: true}
+          - {type: window, offset: 2.5, width: 1.0, sill: 1.2, head: 1.9, window_well: {below: 0.3}}   # its well meets the one before it
+          - {type: window, offset: 7.0, width: 1.0, sill: 0.9, head: 1.9, window_well: {depth: 1.0, grating: true}}
+      - {from: [10, 0], to: [10, 7], outer: true, thickness: 0.3, openings: [{type: door, offset: 3, width: 0.9, head: 2.0, window_well: {depth: 1.4}}]}
+      - {from: [10, 7], to: [0, 7], outer: true, thickness: 0.3, openings: [{type: window, offset: 4, width: 1.0, sill: 1.2, head: 1.9}]}
+      - {from: [0, 7], to: [0, 0], outer: true, thickness: 0.3}
+    rooms: [{key: cellar, name: Cellar, rects: [[0.15, 0.15, 9.85, 6.85]]}]
+  - id: ground
+    name: Ground floor
+    z: 0.5
+    height: 2.5
+    facade: boards
+    walls:
+      - {from: [0, 0], to: [10, 0], outer: true, thickness: 0.3, openings: [{type: window, offset: 1.5, width: 1.6, sill: 0.8, head: 2.1}]}
+      - {from: [10, 0], to: [10, 7], outer: true, thickness: 0.3}
+      - {from: [10, 7], to: [0, 7], outer: true, thickness: 0.3}
+      - {from: [0, 7], to: [0, 0], outer: true, thickness: 0.3}
+    rooms: [{key: living, name: Living room, rects: [[0.15, 0.15, 9.85, 6.85]]}]
+  - id: roof
+    kind: roof
+    roofs: [{name: Roof, type: gable, floor: ground, ridge: x, pitch: 30, overhang: 0.4}]

@@ -16,7 +16,7 @@ export function readableSchedule(s: Schedule, house: House, raw: unknown, codes:
   const { say } = words, context = s.id === 'finishes' ? '|finish' : '';
   const label = (c: Column): Column => {
     const unit = [areaWord(), lengthWord()].find((u) => u && c.label.endsWith(' ' + u)), bare = unit ? c.label.slice(0, -unit.length - 1) : c.label;
-    const key = context && /^(Floor|Wall|Floor net)$/.test(bare) ? bare + context : bare;
+    const key = context && /^(Floor|Wall|Floor net)$/.test(bare) ? bare + context : s.id === 'areas' && /^(Footprint|Gross area)$/.test(bare) ? bare + '|measured' : bare;
     return { ...c, label: say(key) + (unit ? ' ' + unit : '') };
   };
   const put = (c: Cell, v: string | number): Cell => ({ ...c, v });
@@ -26,8 +26,9 @@ export function readableSchedule(s: Schedule, house: House, raw: unknown, codes:
     return rooms ? say('{n} rooms', { n: rooms[1]! }) : kinds ? say('{doors} doors, {windows} windows, {open} open', { doors: kinds[1]!, windows: kinds[2]!, open: kinds[3]! }) : v === 'Total' ? say('Total') : v;
   };
   const totals = s.totals?.map((c) => put(c, total(c.v)));
-  const named = { ...s, title: say(s.title), columns: s.columns.map(label), ...(totals ? { totals } : {}) };
+  const named = { ...s, title: say(s.id === 'areas' ? 'Areas|house' : s.title), columns: s.columns.map(label), ...(totals ? { totals } : {}) };
   if (s.id === 'rooms') return { ...named, rows: s.rows.map((r) => r.map((c, i) => (i >= 5 ? put(c, material(c.v)) : c))) };
+  if (s.id === 'areas') return { ...named, rows: s.rows.map(([b, ...r]) => [put(b!, b!.v === 'Main house' ? say('Main house') : b!.v), ...r]) };
   if (s.id === 'finishes') return { ...named, rows: s.rows.map((r) => r.map((c, i) => (i ? c : put(c, material(c.v))))) };
   // a box with a model is what the model shows: 'Box' says nothing
   if (s.id === 'items') return { ...named, rows: s.rows.map(([type, model, n, rooms]) => {

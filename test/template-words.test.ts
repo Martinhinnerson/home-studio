@@ -11,6 +11,7 @@ const CASES: Record<string, Record<string, number>[]> = {
   villa: [{}, { width: 24, bedrooms: 8 }, { width: 6, bedrooms: 0 }],
   'two-storey': [{}, { storeys: 1 }, { storeys: 3, width: 24, bedrooms: 8 }, { storeys: 3, width: 12, bedrooms: 0 }],
   hillside: [{}, { storeys: 3, width: 24, bedrooms: 0 }],
+  'one-and-a-half': [{}],
   apartment: [{}, { width: 24, bedrooms: 8 }],
   cottage: [{}],
   'small-cottage': [{}, { width: 6, depth: 6 }, { width: 8, depth: 5 }],

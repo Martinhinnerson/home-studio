@@ -1,7 +1,7 @@
 // What is wrong on one floor: overlapping items, blocked doors, items outside rooms or inside walls, wall
 // diagnostics. Pure: `query violations` prints it and the recipes (core/recipes) compare it before and after.
 import type { Floor, House, Item, P2 } from '../core/spec.ts';
-import { findPairs, doorHits, wallIntrusions, type FloorScene } from './clearance.ts';
+import { findPairs, doorHits, piecesAt, wallIntrusions, type FloorScene } from './clearance.ts';
 import type { RoomGeometry } from './room-geometry.ts';
 import { isBoat } from './boats.ts';
 import { onDeck } from './site-features.ts';
@@ -20,7 +20,7 @@ export function floorViolations(scene: FloorScene, floor: Floor | null | undefin
     const by = scene.bodies.flatMap(b => doorHits(b, [z]).filter(h => h.door === z.id).map(h => ({ id: b.id, zone: h.zone, depth: r3(h.depth), approx: flagsOf(b.flags) })));
     return { door: z.id, name: z.name, by };
   }).filter(d => d.by.length);
-  const inWalls = scene.bodies.flatMap(b => wallIntrusions(b.shape, scene.pieces).map(w => ({ id: b.id, wall: w.wall.id, depth: r3(w.depth), approx: flagsOf(b.flags) })));
+  const inWalls = scene.bodies.flatMap(b => wallIntrusions(b.shape, piecesAt(scene.pieces, b.z0)).map(w => ({ id: b.id, wall: w.wall.id, depth: r3(w.depth), approx: flagsOf(b.flags) })));
   const outside = !rooms.length ? [] : items.flatMap(({ item, kind }) => {
     if (isBoat(item)) return [];                 // out of doors, in the water or beside it (#852)
     if (kind === 'lamp') return [];

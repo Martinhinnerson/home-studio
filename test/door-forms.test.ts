@@ -186,3 +186,37 @@ describe('plan and checks', () => {
     expect(doorFormIssues(floor('double'))).toEqual([]);
   });
 });
+
+// Between a leaf's top and its frame there is only the play it needs (#900): the lining, or the frame under a transom or
+// between side lights, comes down to the leaf. No leaf reaches into it, shut or open.
+describe('no gap over a door leaf', () => {
+  const lib = `opening_styles:
+  over: {like: panel, transom: {height: 0.3, bar: 0.04}}
+  lights: {like: panel, side_light: {side: both, width: 0.25}}
+  all: {like: panel, transom: {height: 0.3, bar: 0.04}, side_light: {side: handle}}
+`;
+  for (const [style, own, top] of [[undefined, {}, 2.05], ['double', {}, 2.05], ['sliding', {}, 2.05], ['pocket', {}, 2.05], ['patio', {}, 2.05], ['bypass', {}, 2.05],
+    ['folding', {}, 2.05], ['sectional', {}, 2.05], ['up-and-over', {}, 2.05], ['side-light', {}, 2.05], ['lights', {}, 2.05], ['over', {}, 1.71], ['all', {}, 1.71],
+    ['over', { head: 2.4 }, 2.01], ['over', { head: 1.8 }, 1.75], [undefined, { head: 2.4 }, 2.35], [undefined, { head: 2.3, door: { height: 2 } }, 2.0]] as const) {
+    test(`${style ?? 'hinged'} ${JSON.stringify(own)}`, async () => {
+      const text = lib + yaml({ style, ...own }, '', 1.8);
+      const r = await build(house(text), { readFile: async () => { throw new Error('no models'); }, now: new Date(0) });
+      const frame: number[] = [], leaves: number[] = [];
+      const walk = (n: SceneNode) => {
+        const e = (n.extras ?? {}) as Record<string, any>;
+        if (n.mesh && e.role === 'door') leaves.push(Math.max(...triangles({ name: '', mesh: n.mesh }).flatMap((t: any) => t.p.map((p: number[]) => p[2]))) * (e.stretch ?? 1));
+        else if (n.mesh && /^(Wall|Window frames)/.test(n.name)) for (const t of triangles({ name: '', mesh: n.mesh }) as any[]) {
+          // the level faces over the leaf's middle line, whichever of its triangles covers it
+          const xs = t.p.map((p: number[]) => p[0]), ys = t.p.map((p: number[]) => p[1]);
+          if (t.p.every((p: number[]) => p[2] === t.p[0][2]) && Math.min(...xs) < 2.6 && Math.max(...xs) > 2.4 && Math.min(...ys) < -0.01 && Math.max(...ys) > 0.01 && t.p[0][2] > 1.5) frame.push(t.p[0][2]);
+        }
+        for (const c of n.children ?? []) walk(c);
+      };
+      r.nodes.forEach(walk);
+      const leaf = Math.max(...leaves), over = Math.min(...frame);
+      expect(leaf).toBeCloseTo(top, 4);
+      expect(over - leaf).toBeGreaterThan(0.001);
+      expect(over - leaf).toBeLessThan(0.006);
+    });
+  }
+});

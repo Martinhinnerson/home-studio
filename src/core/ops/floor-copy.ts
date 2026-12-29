@@ -56,6 +56,7 @@ export function copyFloor(doc: HouseDocument, c: Omit<FloorCopy, 'op'>) {
     if (what !== 'all') delete w.electrical;
     if (built.outer && w.openings) {
       w.openings = w.openings.filter((o: any) => openings === 'all' || (openings === 'windows' && (o?.type ?? 'window') === 'window'));
+      for (const o of w.openings) if (isObj(o)) delete o.window_well;   // the other floor is not under the ground (#890)
       if (!w.openings.length) delete w.openings;
     }
     return [w];

@@ -192,11 +192,12 @@ export const showValue = (v: unknown): string => (v === null || v === undefined 
 /** How a key of a component, an opening style or a thing that follows one is edited: a length in the chosen units, a
  *  plain number, a material, a light's colour ([r, g, b]), a checkbox, a choice, a size (width × depth × height), a
  *  kitchen run's units, a mapping of keys (an opening's casing, sill board, threshold ...; `off`: false means none),
- *  text, or the raw JSON when nothing better is known. */
+ *  text, or the raw JSON when nothing better is known. A group with `optional` is a part the style has only when it
+ *  says so: the control puts it in with those values and takes it out. */
 export type KeyControl =
   | { kind: 'length' } | { kind: 'number'; whole?: boolean } | { kind: 'material' } | { kind: 'colour' } | { kind: 'bool' }
   | { kind: 'enum'; options: readonly string[] } | { kind: 'size' } | { kind: 'units' }
-  | { kind: 'group'; keys: readonly string[]; off: boolean } | { kind: 'text' } | { kind: 'json' };
+  | { kind: 'group'; keys: readonly string[]; off: boolean; optional?: Record<string, unknown> } | { kind: 'text' } | { kind: 'json' };
 
 /** Where a key is: in a component (of `type`: kitchen, railing, lamp ...) or in an opening style (of `kind`: door,
  *  window). */
@@ -218,10 +219,12 @@ const WHOLE = new Set(['cols', 'rows', 'doors', 'drawers', 'sections', 'windows'
 const BOOLS = new Set(['sink', 'hob', 'upper', 'inside', 'outside', 'mesh', 'afloat']);
 const MATERIALS = new Set(['material', 'worktop', 'fabric', 'fronts', 'legs', 'metal', 'soft', 'bedding', 'stripe', 'frame_material', 'under_material', 'railing_material']);
 /** An opening style's mappings and their keys; `off`: false is a value too (no casing, no sill board). */
-const STYLE_GROUPS: Record<string, { keys: string[]; off: boolean }> = {
+const STYLE_GROUPS: Record<string, { keys: string[]; off: boolean; optional?: Record<string, unknown> }> = {
   casing: { keys: ['width', 'inside', 'outside', 'material'], off: true },
   sill_board: { keys: ['depth', 'overhang', 'material'], off: true },
-  threshold: { keys: ['height', 'depth', 'material'], off: false },
+  threshold: { keys: ['height', 'depth', 'material'], off: false, optional: {} },
+  bars: { keys: ['cols', 'rows', 'width'], off: false, optional: { cols: 2, rows: 3 } },
+  side_light: { keys: ['side', 'width', 'bar'], off: false, optional: { side: 'handle' } },
   strip: { keys: ['at', 'width', 'bottom', 'top'], off: false },
   transom: { keys: ['height', 'bar'], off: false },
   overhead: { keys: ['sections', 'windows', 'ribs'], off: false },
@@ -233,7 +236,8 @@ export function keyControl(key: string, value: unknown, ctx: KeyContext): KeyCon
   if (ctx.lib === 'opening_style') {
     if (key === 'kind') return { kind: 'enum', options: ['door', 'window'] };
     if (key === 'handle') return { kind: 'bool' };
-    if (key === 'leaves') return { kind: 'number', whole: true };
+    if (key === 'leaves' || key === 'fold') return { kind: 'number', whole: true };
+    if (key === 'side') return { kind: 'enum', options: ['hinge', 'handle', 'both'] };
     if (key === 'slide') return { kind: 'enum', options: SLIDES };
     if (key === 'frame') return { kind: 'length' };
     if (STYLE_GROUPS[key] && (value === undefined || value === false || isObj(value))) return { kind: 'group', ...STYLE_GROUPS[key] };

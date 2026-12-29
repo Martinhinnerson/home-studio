@@ -34,10 +34,12 @@ export interface Opening {
   outline?: P2[];
   style?: string;          // a window's or door's style from the openings library (#357): how its frame, sashes and glass are built
   covering?: Covering;     // a window's blind, curtain or shutter (#479)
+  window_well?: import('./window-well.ts').WindowWell;   // the dug-out space outside a window or door under the ground (#890)
   sill_board?: { depth: number; overhang: number };   // a window style's own sill board (#222), for the plan
   threshold?: { height: number; depth?: number };     // a door style's threshold (#222), for the plan
   thermal?: Thermal;       // a window's or door's u or construction (#591), when given
   pocket?: 'a' | 'b';      // a pocket door's leaf slides into the wall at this end (#357)
+  side_lights?: { a?: number; b?: number; bar: number };   // a door style's side lights (#883): their widths at the two ends, and the post between each and the leaf
 }
 
 export type CoveringType = 'venetian' | 'roller' | 'curtain' | 'shutter' | 'pleated';
@@ -68,9 +70,11 @@ export interface Wall {
   facade?: string | null;  // this wall's own façade material
   plinth?: string | null;  // an outer wall's plinth material
   top?: number | null;     // an outer wall's own top (a bay under a lower roof)
+  height?: number;         // an inner wall's own height, below the ceiling (#888); absent: up to the ceiling
   finish?: Partial<Record<Side, string>>;   // each face's material/colour: a property of the wall, never a part of its own
   bands?: Partial<Record<Side, FinishBand[]>>;   // parts of a face in another material, over `finish` (later bands over earlier ones)
   out?: Side;              // which side is outside, when given
+  corners?: CornerBoards;  // an outer wall's corner boards (#885), its own, its floor's or the house's
   line?: [P2, P2, number]; // the centre line from the house file and the thickness (straight walls)
   // an angled wall, built along its own axis and turned into place:
   angle?: number;          // degrees counter-clockwise from east
@@ -86,6 +90,9 @@ export interface Wall {
   radio?: import('./radio-spec.ts').RadioMaterial;   // its radio attenuation (#589), when given
   src: string;             // where in the house file: "ground.walls[3]"
 }
+
+/** Boards over the corners of a panelled facade (#885). */
+export interface CornerBoards { material: string; width: number }
 
 /** A curved wall's centre line: a circular arc. */
 export interface WallArc {
@@ -112,8 +119,9 @@ export interface Door {
   glass?: [number, number] | null;   // a glass strip, metres from the hinge
   style?: string;          // the leaf's style from the openings library (#357): flush, half-glass, full-glass, panel, sectional, up-and-over ...
   entity?: string | null;  // pass-through for Home Assistant
-  form?: 'double' | 'sliding' | 'pocket' | 'patio' | 'bypass';   // its style has two leaves or slides (#357, geom/door-forms.ts)
+  form?: 'double' | 'sliding' | 'pocket' | 'patio' | 'bypass' | 'folding';   // its style has two leaves or slides (#357, geom/door-forms.ts)
   thick?: number;          // with a form: its wall's thickness, metres
+  fold?: 2 | 4 | 6;        // a folding door's panels (#883)
   overhead?: true;         // its style is an overhead (garage) door: the plan draws the raised leaf, not a swing (#552)
   lift?: number;           // an overhead (garage) door's rise when open, metres (default its height; #537)
   element?: string;        // its element id where the name alone would clash with another building's door (#609): door:<building>:<name>
@@ -127,10 +135,12 @@ export interface Room {
   points?: P2[];           // an outline, counter-clockwise
   arcs?: boolean;          // its outline follows a curved wall (#476): `points` has the arc's points, the file a straight edge
   floor?: string | null;   // floor material; null: none
+  ceiling?: string | null; // ceiling material (#892); absent or null: the plain white ceiling
   area?: string | null;    // pass-through (HA area)
   temperature?: string | null;
   humidity?: string | null;
   buildup?: BuildupLayer[]; // its floor's layers, over the floor's own build-up (#37)
+  counts_as?: 'living' | 'secondary' | 'none';   // what it is in the area totals (#882); default: worked out (geom/area-totals.ts)
   src: string;
 }
 
@@ -167,15 +177,19 @@ export interface Stair {
   flights?: number[];      // the steps of each flight, in the order walked (a landing is the last step of the flight before it); their sum is `steps`
   material?: string;
   z?: number;              // where it starts, above the floor (a landing or a half level); default 0
-  shape?: 'straight' | 'l' | 'u';   // default straight
-  turn?: 'left' | 'right'; // an L or U stair: the way it turns, going up
+  shape?: 'straight' | 'l' | 'u' | 'spiral';   // default straight; a spiral stair fills its square rect (#876)
+  turn?: 'left' | 'right'; // an L, U or spiral stair: the way it turns, going up
   width?: number;          // an L or U stair: the flights' width
   landing?: number;        // a straight stair: a landing this deep halfway up; an U stair: the landing's depth
+  winders?: number;        // an L or U stair (#875): it turns on this many wedge steps instead of a landing
+  degrees?: number;        // a spiral stair: how far it turns from the first step to the last; default 360
+  pole?: number;           // a spiral stair: the diameter of its pole; default 0.1
   railing?: 'left' | 'right' | 'both' | 'none';   // posts and a handrail along its open sides (left/right going up); default none
   railing_material?: string;   // the posts' and handrail's material; default steel
   under?: 'solid' | number;    // below the treads: solid down to the floor, or this deep under each step (a closed stair); default open treads
   under_material?: string;     // what is below the treads; default white
   well?: boolean;              // the floor above is open over the stair (default true, when the stair climbs to a floor)
+  well_shape?: 'round' | 'square';   // a spiral stair's opening above; default round
   well_rail?: boolean;         // a balustrade round that opening on the floor above (default true)
   well_rail_height?: number;   // its height over the floor above; default 0.9
   well_rail_material?: string; // default steel
@@ -189,7 +203,10 @@ export interface Well {
   from: string;            // the floor it climbs from (a void: its own floor)
   kind?: 'void' | 'hatch'; // an opening without a stair (#475); absent: a stairwell
   rects: [number, number, number, number][];
-  rail: [number, number, number, number][];   // balustrade pieces [x0, y0, x1, y1] (empty without one)
+  polys?: P2[][];          // over a spiral stair, or one that ends in wedge steps: the opening as convex pieces; `rects` is then the box round them
+  outline?: P2[];          // with polys: its edge
+  exit?: { at: P2; dir: P2 };   // with polys: where the stair comes up, and the way one steps off it
+  rail: [number, number, number, number][];   // balustrade pieces [x0, y0, x1, y1] (empty without one); with polys they are where it stands
   height: number;
   material?: string;
 }
@@ -278,6 +295,7 @@ export interface Floor {
   voids?: Void[];          // openings in this floor without a stair (#475)
   railings?: SiteFeature[];   // the railings (site.features, type railing) held at this floor, in its own coordinates (derived, not in the file; #762)
   wells?: Well[];          // openings in this floor: the stairs below's and the voids' (derived, not in the file)
+  wells_below?: import('../geom/well-plan.ts').WellPlan[];   // the window wells of the floor under this one, which one looks down on from here (derived; #890)
   hidden?: import('./hidden.ts').HiddenRun[];   // wiring, pipes, studs behind walls (H9, #268); private unless house.hiddenExport
   electrical?: ElectricalPoint[];   // wall-hosted switches, outlets, sensors ... from the walls' `electrical:` (B9, #232); only when any
   furniture: Item[];

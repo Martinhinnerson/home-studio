@@ -3,15 +3,15 @@
 // that did not change is stored once. Restore always writes a NEW project folder; the current house is never touched.
 // Pure parts: src/core/snapshots.ts.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { HouseDocument } from '../core/document.ts';
 import {
-  diffSnapshots, emptyIndex, findSnapshot, indexText, parseIndex, pruneSelect, restoredName, manifestJson, newEntry, throttled,
+  diffSnapshots, emptyIndex, findSnapshot, holdsText, indexText, newestFirst, parseIndex, pruneSelect, restoredName, manifestJson, newEntry, throttled,
   type SnapshotDiff, type SnapshotEntry, type SnapshotIndex, type SnapshotManifest, type SnapshotReason,
 } from '../core/snapshots.ts';
 import { dependencyPaths } from './project-deps.ts';
-import { nodeWriter, openProject, projectFiles, ProjectError, stemPath } from "./project.ts";
+import { isPrivatePath, nodeWriter, openProject, projectFiles, ProjectError, stemPath } from "./project.ts";
 import { projectName } from "./project-format.ts";
 
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
@@ -91,7 +91,32 @@ export function autoSnapshot(housePath: string, reason: SnapshotReason, o: { min
   } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
 }
 
-export const listSnapshots = (housePath: string): SnapshotEntry[] => [...loadIndex(openProject(housePath).housePath).snapshots].sort((a, b) => (a.at < b.at ? 1 : -1));
+const isLink = (p: string) => { try { return lstatSync(p).isSymbolicLink(); } catch { return false; } };
+/** Beside the versions: the revision a command wrote last, so that its own text is told from a person's. */
+const COMMANDS_FILE = 'commands.json';
+/**
+ * For a command about to replace the house file (#896): its present text is kept when no version holds it. Text the
+ * commands wrote themselves at most once in ten minutes, so a script with many edits does not fill the folder; anybody
+ * else's always. Call `written` with the new bytes after the write. Never throws: `error` is for the caller to say.
+ */
+export function keepReplaced(file: string, now = new Date()): { error?: string; written(bytes: Uint8Array): void } {
+  const nothing = () => {};
+  try {
+    const project = openProject(file), dir = project.paths.history, house = project.housePath, marker = join(dir, COMMANDS_FILE);
+    // another file of the project (an alternative) is not its house
+    if (resolve(house) !== resolve(file) || (project.manifest && resolve(project.root, project.manifest.house) !== resolve(file))) return { written: nothing };
+    if ([dir, join(dir, 'objects'), join(dir, 'index.json'), marker].some(isLink)) return { error: 'the history folder is a link, which is not written through', written: nothing };
+    const written = (bytes: Uint8Array) => { try { put(marker, JSON.stringify({ revision: revisionOf(bytes) }) + '\n'); } catch { /* the next command keeps one version more */ } };
+    const index = loadIndex(house), revision = revisionOf(readFileSync(house));
+    if (holdsText(index, revision)) return { written };
+    let own = false;
+    try { own = JSON.parse(readFileSync(marker, 'utf8')).revision === revision; } catch { /* none yet */ }
+    if (!own || !throttled(index, 'before-command', now, 10)) createSnapshot(house, { reason: 'before-command', now, allow: (f) => !isPrivatePath(project, f) });
+    return { written };
+  } catch (e) { return { error: e instanceof Error ? e.message : String(e), written: nothing }; }
+}
+
+export const listSnapshots = (housePath: string): SnapshotEntry[] => newestFirst(loadIndex(openProject(housePath).housePath));
 
 function load(house: string, id: string) {
   const m = loadManifest(house, id);

@@ -1,5 +1,5 @@
-import type { Door, Floor, P2, Side, Wall } from '../core/spec.ts';
-import { slideSymbol } from './door-forms.ts';
+import type { Door, Floor, Opening, P2, Side, Wall } from '../core/spec.ts';
+import { foldSymbol, slideSymbol } from './door-forms.ts';
 import { INK, PAPER, WEIGHT } from './plan-style.ts';
 import { arcBand, arcPoint, arcPolyline, wallEnds } from './arc.ts';
 
@@ -40,6 +40,12 @@ export function wallSpan(w: Wall, floor: Floor) {
   return { half, t, transform, start, end, theta, ox, oy };
 }
 
+/** The side lights of a door (#883), each as the stretch of the wall its glass fills (its post comes after it). */
+export const sideLightSpans = (op: Pick<Opening, 'a' | 'b' | 'side_lights'>): [number, number][] => {
+  const s = op.side_lights;
+  return s ? [...(s.a ? [[op.a, op.a + s.a] as [number, number]] : []), ...(s.b ? [[op.b - s.b, op.b] as [number, number]] : [])] : [];
+};
+
 // Opening intervals are absolute along X or Y for straight walls and local
 // distances from the origin for diagonal ones. Work along each wall's axis.
 export function wallParts(w: Wall, floor: Floor): string {
@@ -66,6 +72,11 @@ export function wallParts(w: Wall, floor: Floor): string {
     } else if (op.kind === 'door') {
       const a = n(op.a), b = n(op.b), y = n(half);
       parts.push(`<path class="plan-jamb" fill="none" stroke="${INK}" stroke-width="${WEIGHT.jamb}" d="M${a} -${y} V${y} M${b} -${y} V${y}"/>`);
+      for (const [u0, u1] of sideLightSpans(op)) {   // a side light (#883): glass like a window's, and the post beside the leaf
+        const g = n(t * .2), post = u0 === op.a ? n(u1) : n(u0);
+        parts.push(`<path class="plan-side-light" fill="none" stroke="${INK}" stroke-width="${WEIGHT.glass}" d="M${n(u0)} -${g} H${n(u1)} M${n(u0)} ${g} H${n(u1)}"/>` +
+          `<rect class="plan-side-post" x="${n(u0 === op.a ? post : post - op.side_lights!.bar)}" y="-0.05" width="${n(op.side_lights!.bar)}" height="0.1"/>`);
+      }
       if (op.threshold) {   // a door style's threshold (#222): a strip across the hole's foot
         const ty = n((op.threshold.depth ?? t) / 2);
         parts.push(`<rect class="plan-threshold" x="${a}" y="-${ty}" width="${n(op.b - op.a)}" height="${n(2 * ty)}" fill="none" stroke="${INK}" stroke-width="${WEIGHT.glass}"/>`);
@@ -95,6 +106,11 @@ function arcWallParts(w: Wall, floor: Floor): string {
         `<path fill="none" stroke="${INK}" stroke-width="${WEIGHT.glass}" d="${poly(arcPolyline(arc, op.a, op.b, -g, 0.005))} ${poly(arcPolyline(arc, op.a, op.b, g, 0.005))}"/></g>`);
     } else if (op.kind === 'door') {
       parts.push(`<path class="plan-jamb" fill="none" stroke="${INK}" stroke-width="${WEIGHT.jamb}" d="${jambs(op.a, op.b)}"/>`);
+      for (const [u0, u1] of sideLightSpans(op)) {
+        const g = t * .2, p0 = u0 === op.a ? u1 : u0 - op.side_lights!.bar;
+        parts.push(`<path class="plan-side-light" fill="none" stroke="${INK}" stroke-width="${WEIGHT.glass}" d="${poly(arcPolyline(arc, u0, u1, -g, 0.005))} ${poly(arcPolyline(arc, u0, u1, g, 0.005))}"/>` +
+          `<path class="plan-side-post" d="${poly(arcBand(arc, p0, p0 + op.side_lights!.bar, -0.05, 0.05, 0.005))} Z"/>`);
+      }
     }
     start = Math.max(start, op.b);
   }
@@ -139,6 +155,11 @@ export function overheadDoorSvg(d: Door): string {
 /** The plan symbol of a door that slides (#357): its panels, where it goes (dashed), its pocket in the wall and an
  *  arrow. House metres. */
 export function slideDoorSvg(d: Door): string {
+  if (d.form === 'folding') {   // a folding door (#883): its panels half folded and the way they run
+    const { leaves, track: [a, b] } = foldSymbol(d), line = (p: P2[]) => `M${p.map((k) => `${n(k[0])} ${n(k[1])}`).join(' L')}`;
+    return `<g class="plan-door plan-door-fold" fill="none" stroke="${INK}"><path class="plan-leaf" stroke-width="${WEIGHT.leaf}" stroke-linejoin="round" d="${line(leaves)}"/>` +
+      `<path stroke-width="${WEIGHT.swing}" stroke-dasharray="0.1 0.07" d="${line([a, b])}"/></g>`;
+  }
   const { panels, dashed, slot, arrow } = slideSymbol(d);
   const loop = (p: P2[]) => `M${p.map((k) => `${n(k[0])} ${n(k[1])}`).join(' L')} Z`;
   return `<g class="plan-door plan-door-slide" fill="none" stroke="${INK}">` +

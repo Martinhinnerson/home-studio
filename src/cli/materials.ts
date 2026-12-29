@@ -46,8 +46,8 @@ export async function runMaterials(argv: string[]): Promise<number> {
     if (o.usage) {
       const u = materialUsage(raw, l.house, o.usage);
       if (json) { console.log(JSON.stringify(u, null, 2)); return 0; }
-      console.log(`${o.usage}: floors ${areaRaw(u.floorArea)}, walls ${areaRaw(u.wallArea)} (net of openings), ${u.places.length} place${u.places.length === 1 ? '' : 's'} in the file`);
-      for (const r of u.rooms) console.log(`  ${r.floor} / ${r.room}: floor ${areaRaw(r.floorArea)}, walls ${areaRaw(r.wallArea)}`);
+      console.log(`${o.usage}: floors ${areaRaw(u.floorArea)}, walls ${areaRaw(u.wallArea)} (net of openings)${u.ceilingArea ? `, ceilings ${areaRaw(u.ceilingArea)}` : ''}, ${u.places.length} place${u.places.length === 1 ? '' : 's'} in the file`);
+      for (const r of u.rooms) console.log(`  ${r.floor} / ${r.room}: floor ${areaRaw(r.floorArea)}, walls ${areaRaw(r.wallArea)}${r.ceilingArea ? `, ceiling ${areaRaw(r.ceilingArea)}` : ''}`);
       for (const p of u.places) console.log(`  ${p}`);
       return 0;
     }

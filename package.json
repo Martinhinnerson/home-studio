@@ -45,6 +45,7 @@
     "test:controls": "bun test/browser/controls.ts",
     "test:dark-canvas": "bun test/browser/dark-canvas.ts",
     "test:foundation-panel": "bun test/browser/foundation-panel.ts",
+    "test:window-well": "bun test/browser/window-well.ts",
     "test:live-drag": "bun test/browser/live-drag.ts",
     "test:perf-guard": "bun test/browser/perf-guard.ts",
     "test:split": "bun test/browser/split.ts",

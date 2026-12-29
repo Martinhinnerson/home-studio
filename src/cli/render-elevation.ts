@@ -6,11 +6,13 @@ import type { Floor, House, Item, P2, Rect, Side, Wall } from '../core/spec.ts';
 import { buildThing, type ThingContext } from '../geom/furniture.ts';
 import { Materials } from '../geom/materials.ts';
 import type { SceneNode } from '../geom/scene.ts';
+import { openingLines } from '../geom/opening-lines.ts';
 import { resolveOpening } from '../geom/openings.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import { itemFootprint } from '../app/plan-items.ts';
 import { badgeSvg, idColour, placeBadges, type Mark } from './marks.ts';
 import { wallIds } from './render-marks.ts';
+import { wallTop } from '../core/wall-top.ts';
 
 export interface ElevationObject extends Mark {
   left: number; width: number;      // metres from the left end of the face as seen
@@ -99,7 +101,7 @@ export async function elevationPreview(house: House, raw: any, opt: { wall: stri
   const out = (x: number, y: number) => (x - a[0]) * normal[0] + (y - a[1]) * normal[1] - t / 2;
   const u0 = Math.min(along(...a), along(...b)), length = len;
   const sign = right[0] * dir[0] + right[1] * dir[1] > 0 ? 1 : -1;  // +1: `from` is at the left
-  const height = w.top ?? f.height;
+  const height = wallTop(w, f);
   const approximate = new Set<string>();
   if (f.ceiling != null) approximate.add('drawn with a flat top: the sloped ceiling is not shown');
   else if (w.outer) approximate.add('drawn with a flat top: roof gables are not shown');
@@ -109,13 +111,15 @@ export async function elevationPreview(house: House, raw: any, opt: { wall: stri
     : along(w.horiz ? c : a[0], w.horiz ? a[1] : c) - u0;
   const ids = wallIds(raw, f.id, w).openings;
   const fileOpenings: any[] = raw?.floors?.find((x: any) => String(x.id) === f.id)?.walls?.[Number(/\[(\d+)\]$/.exec(w.src)![1])]?.openings ?? [];
-  type Drawn = Omit<ElevationObject, 'n'> & { outline?: P2[]; far: number };
+  type Drawn = Omit<ElevationObject, 'n'> & { outline?: P2[]; lines?: [number, number, number, number][]; far: number };
   const drawn: Drawn[] = w.ops.map((op, i) => {
     const r = resolveOpening(op, f), p = local(r.a), q = local(r.b);
     const entry = fileOpenings.find((o, j) => (o?.id ?? `${id}.openings[${j}]`) === ids[i]?.id);
     return { id: ids[i]?.id ?? `${w.src}.openings[${i}]`, kind: op.kind, name: ids[i]?.name ?? op.kind,
       left: Math.min(p, q), width: r.width, z0: r.sill, z1: r.leaf ?? r.head, offset: Number(entry?.offset), far: -1,
-      ...(op.outline ? { outline: op.outline.map(([c, z]) => [local(c), z] as P2) } : {}) };
+      ...(op.outline ? { outline: op.outline.map(([c, z]) => [local(c), z] as P2) } : {}),
+      ...((l) => (l ? { lines: [...l.glass, ...l.bars, ...(l.leaf ? [{ a: l.leaf[0], b: l.leaf[1], z0: 0, z1: r.leaf ?? r.head }] : []),
+        ...l.joints.map((u) => ({ a: u, b: u, z0: 0, z1: r.leaf ?? r.head }))].map((q) => [Math.min(local(q.a), local(q.b)), q.z0, Math.abs(q.b - q.a), q.z1] as [number, number, number, number]) } : {}))(openingLines(op, r.sill, r.head, house.openingStyles)) };
   });
 
   const ctx: ThingContext = { house, floor: f, z: 0, zBase: 0, ground: false, mats: new Materials(house.materials, true), readFile: opt.readFile };
@@ -134,7 +138,7 @@ export async function elevationPreview(house: House, raw: any, opt: { wall: stri
   if (f.lamps.length) approximate.add('lamps are not drawn');
   if (drawn.some(d => d.nominal)) approximate.add('dashed boxes: the model could not be built, so its stated size stands in');
   drawn.sort((p, q) => p.left - q.left || p.z0 - q.z0 || (p.id < q.id ? -1 : 1));
-  const objects = drawn.map(({ outline: _o, far: _f, ...o }, i): ElevationObject =>
+  const objects = drawn.map(({ outline: _o, lines: _l, far: _f, ...o }, i): ElevationObject =>
     ({ ...o, n: i + 1, left: r3(o.left), width: r3(o.width), z0: r3(o.z0), z1: r3(o.z1), ...(o.gap === undefined ? {} : { gap: r3(o.gap) }) }));
 
   // --- drawing, in pixels ---
@@ -159,6 +163,7 @@ export async function elevationPreview(house: House, raw: any, opt: { wall: stri
   for (const o of drawn.filter(d => d.far < 0)) {
     const style = `fill="${o.kind === 'window' ? '#cfe3ee' : o.kind === 'door' ? '#d8c3a5' : '#ffffff'}" stroke="#2f343c" stroke-width="1.5"`;
     body += o.outline ? `<path d="M${o.outline.map(([u, z]) => `${X(u)} ${Y(z)}`).join('L')}Z" ${style}/>` : rect(o.left, o.z0, o.width, o.z1, style);
+    for (const [u, z0, wd, z1] of o.lines ?? []) body += rect(u, z0, wd, z1, 'fill="none" stroke="#2f343c" stroke-width="0.8"');   // its panes, side lights and panels (#883)
   }
   for (const o of drawn.filter(d => d.far >= 0).sort((p, q) => p.far - q.far || (p.id < q.id ? -1 : 1))) {
     body += rect(o.left, o.z0, o.width, o.z1, `fill="#7fa58f" fill-opacity=".35" stroke="#3d5e4b" stroke-width="1.5"${o.nominal ? ' stroke-dasharray="5 3"' : ''}`);

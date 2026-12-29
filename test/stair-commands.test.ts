@@ -176,7 +176,7 @@ describe('the layout and the builder', () => {
 });
 
 describe('the Stair tool\'s frames', async () => {
-  const { frameKeys, frameOf, newFrame, StairTool } = await import('../src/app/tool-stair.ts');
+  const { frameKeys, frameOf, newFrame, spiralFrame, StairTool } = await import('../src/app/tool-stair.ts');
   test('a new stair from its foot and the end of its first flight, each kind', () => {
     expect(frameKeys(newFrame('straight', [2, 1], [2.3, 5], 1, 'right')!)).toEqual({ rect: [1.5, 1, 2.5, 5], up: 'n' });
     expect(frameKeys(newFrame('landing', [2, 1], [2, 6], 1, 'right')!)).toEqual({ rect: [1.5, 1, 2.5, 6], up: 'n', landing: 1 });
@@ -184,6 +184,21 @@ describe('the Stair tool\'s frames', async () => {
     expect(frameKeys(newFrame('u', [5.89, 8.12], [3.74, 8.2], 1.06, 'left')!)).toEqual({ rect: [3.74, 6.53, 5.89, 8.65], up: 'w', shape: 'u', turn: 'left', width: 1.06, landing: 1.06 });
     expect(frameKeys(newFrame('l', [0, 0], [3, 0], 1, 'right')!)).toEqual({ rect: [0, -2, 3, 0.5], up: 'e', shape: 'l', turn: 'right', width: 1 });
     expect(newFrame('straight', [0, 0], [0.3, 0.2], 1, 'right')).toBeNull();
+  });
+  test('a spiral is drawn out from its pole: one starts where the pointer is, and walks round the way it turns', () => {
+    expect(frameKeys(spiralFrame([5, 5], [5, 4], 'left')!)).toEqual({ rect: [4, 4, 6, 6], up: 'e', shape: 'spiral', turn: 'left' });
+    expect(frameKeys(spiralFrame([5, 5], [5, 4], 'right', 270)!)).toEqual({ rect: [4, 4, 6, 6], up: 'w', shape: 'spiral', turn: 'right', degrees: 270 });
+    expect(spiralFrame([5, 5], [5.3, 5], 'left')).toBeNull();
+    const f = spiralFrame([5, 5], [5, 4], 'left', 270)!, tool = Object.create(StairTool.prototype), h = tool.handles(f);
+    expect(h).toEqual({ run: [5.707, 5.707], width: null, turn: [4, 5] });
+    expect(frameKeys(tool.dragged('run', f, [7, 5])).rect).toEqual([3, 3, 7, 7]);
+    expect(tool.dragged('turn', f, [5, 6.2]).degrees).toBe(180);
+    expect(tool.dragged('turn', { ...f, degrees: 330 }, [6, 4]).degrees).toBe(405);        // wound on past once round
+  });
+  test('wedge steps in the frame', () => {
+    const f = newFrame('uw', [0, 0], [0, 3], 0.9, 'right')!;
+    expect(frameKeys(f)).toEqual({ rect: [-0.45, 0, 1.35, 3], up: 'n', shape: 'u', turn: 'right', width: 0.9, winders: 6 });
+    expect(frameKeys(frameOf({ ...(frameKeys(f) as any), winders: 8, src: '' }))).toEqual({ ...frameKeys(f), winders: 8 });
   });
   test('frameOf inverts frameKeys', () => {
     for (const st of [

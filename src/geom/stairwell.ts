@@ -6,7 +6,11 @@
 // cut), the plan (the opening and balustrade) and the stair commands' reports.
 import type { Floor, Well } from '../core/spec.ts';
 import { insideOrNull } from './room-inside.ts';
-import { stairLayout } from './stair-layout.ts';
+import { signedArea } from './mesh.ts';
+import { convexPieces, minusRects } from './roof-faces.ts';
+import { minusConvex } from './minus-convex.ts';
+import { stairExit, stairLayout, treadPoly, treadWalk, type StairLayout } from './stair-layout.ts';
+import { arcPoints, onCircle } from './stair-wedges.ts';
 
 type R = [number, number, number, number];
 type V2 = [number, number];
@@ -45,6 +49,11 @@ export function addWells(floors: Floor[]): void {
       const B = floors[bi];
       const L = stairLayout(st, A.height);
       const gap = B.z - A.z;
+      if (L.parts.some((p) => p.wedges)) {
+        const w = wedgeWell(st, A.id, L, gap, B);
+        if (w) (B.wells ??= []).push(w);
+        continue;
+      }
       const open: R[] = [], arrive: R[] = [];
       for (const p of L.parts) for (const t of p.treads) (t.z < gap - ARRIVE ? open : arrive).push(t.rect);
       if (!open.length) continue;
@@ -65,13 +74,108 @@ export function addWells(floors: Floor[]): void {
     const ws = f.wells ?? [];
     if (ws.length < 2) continue;
     for (const w of ws) {
-      const others = ws.filter((o) => o !== w).flatMap((o) => o.rects as R[]);
+      const others = ws.filter((o) => o !== w && !o.polys).flatMap((o) => o.rects as R[]);
       w.rail = w.rail.filter((piece) => {
-        const [x0, y0, x1, y1] = railLine(piece, w.rects as R[]);
+        const [x0, y0, x1, y1] = wellRail(w, piece);
         return !others.some((r) => inside([(x0 + x1) / 2, (y0 + y1) / 2], r, 0.005));
       });
     }
   }
+}
+
+type Wells = Pick<Well, 'rects' | 'polys'>[];
+
+/** Where a balustrade piece of an opening stands. */
+export const wellRail = (w: Pick<Well, 'rects' | 'polys'>, piece: R): R => (w.polys ? piece : railLine(piece, w.rects as R[]));
+
+/** An opening as convex outlines. */
+export const wellPolys = (w: Pick<Well, 'rects' | 'polys'>): V2[][] => w.polys ?? w.rects.map(([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+
+/** Whether a point is over one of the openings. */
+export function inWells(p: V2, wells: Wells): boolean {
+  return wells.some((w) => (w.polys ? w.polys.some((q) => insideConvex(p, q)) : w.rects.some((h) => p[0] > h[0] && p[0] < h[2] && p[1] > h[1] && p[1] < h[3])));
+}
+function insideConvex(p: V2, q: V2[]): boolean {
+  const s = signedArea(q) > 0 ? 1 : -1;
+  return q.every((a, i) => { const b = q[(i + 1) % q.length]!; return s * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) > 0; });
+}
+
+/** What of a room's floor is left once the openings are cut away, as outlines: for openings of any shape. */
+export function cutWells(r: { points?: number[][]; rects: number[][] }, wells: Wells): V2[][] {
+  const boxes = wells.filter((w) => !w.polys);
+  let left = r.points?.length ? minusRects(r.points as V2[], boxes.flatMap((w) => w.rects))
+    : r.rects.flatMap((rect) => minusWells(rect as R, boxes)).map(([x0, y0, x1, y1]): V2[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+  for (const w of wells) if (w.polys) {
+    const [x0, y0, x1, y1] = w.rects[0] as R;
+    // an outline that is not convex (an L-shaped room) is cut in its convex pieces
+    left = left.flatMap((p) => (p.some((q) => q[0] > x0) && p.some((q) => q[0] < x1) && p.some((q) => q[1] > y0) && p.some((q) => q[1] < y1) ? convexPieces(p) : [p]))
+      .flatMap((p) => w.polys!.reduce<V2[][]>((ps, by) => ps.flatMap((q) => minusConvex(q, by as V2[])), [p]));
+  }
+  return left.filter((p) => Math.abs(signedArea(p)) > 1e-8);
+}
+
+/** The opening over a stair of wedge steps: over winders it is the flights and the turn, as rects; over a spiral stair, or
+ *  a stair whose last step is a wedge, it is round, square or follows the steps. It leaves out the step one arrives on. */
+function wedgeWell(st: Floor['stairs'][number], from: string, L: StairLayout, gap: number, B: Floor): Well | null {
+  const walls = B.walls.map((w) => w.rect as R), height = st.well_rail_height ?? WELL_RAIL;
+  const make = (w: Pick<Well, 'rects' | 'rail'> & Partial<Well>): Well => ({ src: st.src, from, ...w, height, ...(st.well_rail_material ? { material: st.well_rail_material } : {}) });
+  const isOpen = (z: number) => z < gap - ARRIVE;
+  const treads = L.parts.flatMap((p) => p.treads), open = treads.filter((t) => isOpen(t.z)), arrive = treads.filter((t) => !isOpen(t.z));
+  if (!open.length) return null;
+  const x = stairExit(L), exit = arrive.length && x ? { at: treadWalk(arrive.at(-1)!), dir: x.dir } : undefined;
+  if (L.spiral) return make(spiralWell(st, L, open.length, arrive.length > 0, exit, walls));
+  const turn = L.parts.find((p) => p.wedges)!;
+  if (turn.treads.every((t) => isOpen(t.z))) {
+    const rects = L.parts.flatMap((p) => (p.wedges ? p.wedges.cover! : p.treads.filter((t) => isOpen(t.z)).map((t) => t.rect)));
+    return make({ rects: merge(rects), rail: st.well_rail === false ? [] : edges(rects, arrive.map((t) => t.rect), walls) });
+  }
+  // the stair ends in the turn: its steps one by one, a rail along each edge no other step shares
+  const polys = open.flatMap((t) => convexPieces(treadPoly(t)));
+  const all = [...polys, ...arrive.flatMap((t) => convexPieces(treadPoly(t)))];
+  const rail: R[] = [];
+  if (st.well_rail !== false) for (const p of polys) p.forEach((a, i) => {
+    const b = p[(i + 1) % p.length]!, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 0.02) return;
+    const s = signedArea(p) > 0 ? 1 : -1, out: V2 = [(s * (b[1] - a[1])) / len, (-s * (b[0] - a[0])) / len];
+    const mid: V2 = [(a[0] + b[0]) / 2 + out[0] * 0.03, (a[1] + b[1]) / 2 + out[1] * 0.03];
+    if (all.some((q) => insideConvex(mid, q)) || walls.some((r) => inside(mid, r, 0.01))) return;
+    rail.push([a[0] + out[0] * STAND, a[1] + out[1] * STAND, b[0] + out[0] * STAND, b[1] + out[1] * STAND]);
+  });
+  return make({ rects: [boxOf(polys.flat())], polys, ...(exit ? { exit } : {}), rail });
+}
+
+const boxOf = (p: V2[]): R => [Math.min(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1])), Math.max(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1]))];
+/** A spiral stair's opening: the circle (or the square round it) less the last step and what is left of the turn after it,
+ *  so one steps off onto the floor; the balustrade goes round it from where one arrives to the first step's edge. */
+function spiralWell(st: Floor['stairs'][number], L: StairLayout, open: number, arrives: boolean, exit: Well['exit'], walls: R[]): Pick<Well, 'rects' | 'rail' | 'polys' | 'outline' | 'exit'> {
+  const S = L.spiral!, d = S.sweep / L.steps, square = st.well_shape === 'square', c = S.centre, full = 2 * Math.PI;
+  const end = open * d, from = Math.max(0, S.sweep - full, end - full), whole = end - from > full - 1e-6;
+  const at = (a: number) => S.start + S.sign * a;
+  /** The opening's edge from one angle to another, `off` outside it. */
+  const rim = (a: number, b: number, off = 0, chord?: number): V2[] => {
+    if (!square) return arcPoints(c, S.radius + off, at(a), at(b), chord);
+    const R = S.radius + off, to = (v: number): V2 => { const p = onCircle([0, 0], 1, v), k = R / Math.max(Math.abs(p[0]), Math.abs(p[1])); return [c[0] + p[0] * k, c[1] + p[1] * k]; };
+    const out = [to(at(a))], lo = Math.min(at(a), at(b)), hi = Math.max(at(a), at(b)), turns: number[] = [];
+    for (let k = Math.ceil((lo - Math.PI / 4) / (Math.PI / 2)); k * (Math.PI / 2) + Math.PI / 4 < hi - 1e-9; k++) { const v = k * (Math.PI / 2) + Math.PI / 4; if (v > lo + 1e-9) turns.push(v); }
+    if (S.sign < 0) turns.reverse();
+    return [...out, ...turns.map(to), to(at(b))];
+  };
+  const span = end - from, parts = Math.max(1, Math.ceil(span / (Math.PI / 2) - 1e-9));   // sectors of a quarter turn at most: convex
+  const polys = Array.from({ length: parts }, (_, k): V2[] => [c, ...rim(from + (span * k) / parts, from + (span * (k + 1)) / parts)]);
+  const edge = rim(from, end), outline = whole ? edge.slice(0, -1) : [c, ...edge];
+  const rail: R[] = [];
+  if (st.well_rail !== false) {
+    const near = (a: V2, b: V2) => [0.25, 0.5, 0.75].filter((k) => walls.some((r) => inside([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], r, 0.01))).length >= 2;
+    const line = rim(from, end, STAND, 30).flatMap((p, i, all): V2[] => {      // pieces short enough to stop where a wall begins
+      const q = all[i + 1];
+      if (!q) return [p];
+      const m = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.6));
+      return Array.from({ length: m }, (_, k): V2 => [p[0] + ((q[0] - p[0]) * k) / m, p[1] + ((q[1] - p[1]) * k) / m]);
+    });
+    if (!whole) line.unshift(onCircle(c, S.pole, at(from)));       // along the first step's front edge, or behind the last one
+    for (let i = 0; i + 1 < line.length; i++) if (!near(line[i]!, line[i + 1]!)) rail.push([...line[i]!, ...line[i + 1]!] as R);
+  }
+  return { rects: [boxOf(polys.flat())], polys, outline, ...(arrives && exit ? { exit } : {}), rail };
 }
 
 /** An axis-aligned outline as rects (#475): the cells of its distinct x and y that lie inside it. */
@@ -103,7 +207,7 @@ export function onRoomFloor(f: (Pick<Floor, 'wells'> & Partial<Pick<Floor, 'wall
   const room = f?.rooms?.find((x) => x.key === r.key) ?? (r as Parameters<typeof insideOrNull>[1]);
   const inside = f?.walls ? insideOrNull(f as Parameters<typeof insideOrNull>[0], room) : null;
   const poly = r.points && r.points.length >= 3 ? r.points : null;
-  const open = (f?.wells ?? []).filter((w) => w.kind).flatMap((w) => w.rects);
+  const open = (f?.wells ?? []).filter((w) => w.kind).flatMap((w) => w.rects);      // voids and hatches: always rects
   return (x, y) => {
     if (open.some((h) => x > h[0] && x < h[2] && y > h[1] && y < h[3])) return false;
     if (inside) return inside.contains([x, y]);

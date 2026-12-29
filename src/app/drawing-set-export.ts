@@ -22,7 +22,7 @@ import { lang, t, tn } from './i18n.ts';
 import { languageSelect, sheetLanguage } from './sheet-names.ts';
 
 const KEY = 'home-studio.drawing-set';
-interface Choice { paper?: SheetSize; scale?: DrawingScale; site?: boolean; check?: boolean; schedules?: boolean; electrical?: boolean; sections?: boolean; elevations?: boolean; preset?: PresetName | ''; layers?: string }
+interface Choice { paper?: SheetSize; scale?: DrawingScale; site?: boolean; check?: boolean; schedules?: boolean; electrical?: boolean; sections?: boolean; elevations?: boolean; facades?: boolean; preset?: PresetName | ''; layers?: string }
 const PAPERS: SheetSize[] = ['A4', 'A3', 'A2', 'A1'];
 
 /** The house's name as a file name: only what file systems refuse is replaced. */
@@ -43,19 +43,23 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
   let saved: Choice = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}; } catch { /* none saved */ }
 
+  // until facades were pages of their own (#874) the one tick held them and the walls inside
+  if (saved.facades === undefined && saved.elevations) saved = { ...saved, facades: true, elevations: false };
+
   // only the extras this house has something for
-  const extras: ['site' | 'schedules' | 'electrical' | 'sections' | 'elevations', string, boolean][] = [];
+  const extras: ['site' | 'schedules' | 'electrical' | 'sections' | 'elevations' | 'facades', string, boolean][] = [];
   if (house.floors.some((f) => f.electrical?.length || f.lamps.length)) {
     extras.push(['electrical', t('Electrical plans'), saved.electrical ?? (house.floors.some((f) => f.electrical?.length) || !!house.circuits?.length)]);
   }
   if (house.sections?.length) extras.push(['sections', t('Sections|drawing'), saved.sections ?? true]);
-  // the walls by name, the facades ticked: a set of every wall with a socket would be many pages (#719)
-  const walls = elevationChoices(house, raw, sheetLanguage(raw, lang, lang)).map((c) => {
+  if (house.floors.some((f) => f.walls.length)) extras.push(['facades', t('Facades'), !!saved.facades]);
+  // the walls inside by name, to leave some out: a set of every wall with a socket can be many pages (#719)
+  const walls = elevationChoices(house, raw, sheetLanguage(raw, lang, lang)).filter((c) => !c.facade).map((c) => {
     const box = h('input', { type: 'checkbox', name: 'wall', value: `${c.wall}:${c.face}` }) as HTMLInputElement;
-    box.checked = c.facade;
+    box.checked = true;
     return { ...c, box, row: h('label', {}, h('span', {}, c.name), box) };
   });
-  if (walls.length) extras.push(['elevations', t('Facades and wall elevations'), !!saved.elevations]);
+  if (walls.length) extras.push(['elevations', t('Walls inside, with sockets, switches or furniture'), !!saved.elevations]);
   if (raw.site) extras.push(['site', t('Site plan'), !!saved.site]);
   if (house.floors.some((f) => f.rooms.length || f.walls.length)) extras.push(['schedules', t('Schedules (rooms, finishes, openings, items)'), !!saved.schedules]);
 
@@ -69,8 +73,7 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
     return { name, box, row: h('label', {}, h('span', {}, label), box) };
   });
   const chosen = h('summary', {}), which = h('details', { class: 'set-walls' }, chosen,
-    ...(walls.some((w) => w.facade) ? [h('p', {}, t('Facades')), ...walls.filter((w) => w.facade).map((w) => w.row)] : []),
-    ...(walls.some((w) => !w.facade) ? [h('p', {}, t('Walls inside, with sockets, switches or furniture')), ...walls.filter((w) => !w.facade).map((w) => w.row)] : []));
+    ...walls.map((w) => w.row));
   const showWalls = () => {
     which.hidden = !boxes.find((b) => b.name === 'elevations')?.box.checked;
     chosen.textContent = t('Walls to include: {n} of {total}', { n: walls.filter((w) => w.box.checked).length, total: walls.length });
@@ -133,7 +136,7 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
       }
       const set = drawingSet(now.house, { ...(imperial() ? { units: 'ft-in' as const } : {}), paper: choice.paper, scale: choice.scale, site: !!choice.site, check: choice.check ? undefined : false, schedules: !!choice.schedules,
         // the electrical preset already is the electrical plan
-        electrical: !!choice.electrical && choice.preset !== 'electrical', sections: !!choice.sections, elevations: choice.elevations ? walls.filter((w) => w.box.checked).map((w) => w.box.value) : 'none', raw: now.raw, ...sheetLanguage(now.raw, lang, language.value),
+        electrical: !!choice.electrical && choice.preset !== 'electrical', sections: !!choice.sections, facades: !!choice.facades, elevations: choice.elevations ? walls.filter((w) => w.box.checked).map((w) => w.box.value) : 'none', raw: now.raw, ...sheetLanguage(now.raw, lang, language.value),
         preset: choice.preset || undefined, layers: choice.layers, renovation: phases, planned: planned.on(now.house) });
       const name = setFileName(now.house.name ?? '');
       const { bytes, missing } = await writePdf(set.svgs, set.pdfTitle, pdfFonts);

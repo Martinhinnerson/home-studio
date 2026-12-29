@@ -10,7 +10,7 @@ export { quantitiesCsv };
 
 const HELP = `usage: home-studio quantities <house.yaml> [--room KEY|NAME|floor/key]... [--alternative NAME[,NAME]] [--shopping] [--json|--csv]
 Per room: floor area (per flooring material), wall area per material net of openings (paint: litres from coverage and coats),
-ceiling area, skirting length (broken at doors), furniture/devices/lamps by type. Prices and pack sizes come from the optional
+ceiling area, skirting length (broken at doors), corner boards by the metre, furniture/devices/lamps by type. Prices and pack sizes come from the optional
 top-level \`prices:\` (docs/format.md, Prices); without it you get the quantities only. Totals follow the --room filter.
   --alternative NAME   the same for an alternative (<house>.alts/NAME.yaml) as it was made; a comma list gives several, 'base' is the house
   --shopping           the shopping list instead of the rooms: per material or product, waste added, rounded up to whole packs

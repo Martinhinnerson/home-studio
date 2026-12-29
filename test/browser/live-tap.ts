@@ -91,7 +91,9 @@ async function switches(page: Page, id: string, to: string, name: string): Promi
   await click(page, id);
   await waitState(page, id, to);
   await frames(page, 40);                          // lamps and screens fade in
-  const d = await differ(page, before, await canvasShot(page));
+  let d = await differ(page, before, await canvasShot(page));
+  // a small lamp takes longer on a busy machine: until it is seen, at most 20 times more
+  for (let i = 0; i < 20 && d <= 0.0001; i++) { await frames(page, 20); d = await differ(page, before, await canvasShot(page)); }
   assert(d > 0.0001, `${name} changes the picture (${(d * 100).toFixed(3)} %)`);
   console.log(`  ${name}: ${to}, ${(d * 100).toFixed(2)} % of pixels`);
 }

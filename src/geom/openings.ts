@@ -277,7 +277,7 @@ export const DEFAULT_LIMITS: OpeningLimits = { minWidth: 0.3, minDoorWidth: 0.5,
 
 export type OpeningIssueCode =
   | 'not-finite' | 'min-width' | 'outside-host' | 'blocked' | 'overlap'
-  | 'end-clearance' | 'neighbour-clearance' | 'negative-sill' | 'head-below-sill' | 'min-height' | 'above-ceiling' | 'leaf-above-head' | 'ignored-field';
+  | 'end-clearance' | 'neighbour-clearance' | 'negative-sill' | 'head-below-sill' | 'min-height' | 'above-ceiling' | 'above-wall' | 'leaf-above-head' | 'ignored-field';
 export interface OpeningIssue {
   code: OpeningIssueCode;
   severity: 'error' | 'warning';
@@ -374,6 +374,10 @@ export function validateOpening(wall: Wall, op: Opening, ctx: OpeningContext, in
     if (ctx.floor.head > ctx.floor.height + EPS) err('above-ceiling', 'head', `the door hole (${m(ctx.floor.head)}) is above the ceiling (${m(ctx.floor.height)})`);
     if (resolved.leaf !== null && resolved.leaf > resolved.head + EPS) warn('leaf-above-head', 'head', `the door leaf (${m(resolved.leaf)}) is taller than its hole (${m(resolved.head)})`);
   }
+
+  // a wall that stops below the ceiling (#888)
+  const own = (wall as { height?: number }).height;
+  if (own !== undefined && op.kind !== 'open' && resolved.head > own + EPS) err('above-wall', 'head', `the ${op.kind} reaches ${m(resolved.head)}, above the wall's top (${m(own)})`);
 
   const sides = spansBeside(f, wall.ops.filter((_, i) => i !== ctx.ignore), op, { solids: ctx.solids });
   return { ok: !issues.some((i) => i.severity === 'error'), issues, resolved, span: s, sides };

@@ -3,12 +3,15 @@
 // below the door's height. A closed door stops it (glass in a door is ignored). Pure: no I/O.
 import type { Door, Floor, P2, Wall } from '../core/spec.ts';
 import { resolveOpening } from './openings.ts';
+import { sideLightSpans } from './plan-walls.ts';
 
 export interface Blocker {
   quad: P2[];
   box: [number, number, number, number];
   /** light passes at heights lo..hi (above the floor); null: solid */
   pass: [number, number] | null;
+  /** a low wall's top (#888): light passes over it */
+  top?: number;
 }
 
 const D2R = Math.PI / 180;
@@ -38,7 +41,7 @@ function wallBlockers(floor: Floor, w: Wall): Blocker[] {
   const add = (a: number, b: number, pass: Blocker['pass']) => {
     if (b - a <= 1e-6) return;
     const quad = quadOf(a, b), xs = quad.map((p) => p[0]), ys = quad.map((p) => p[1]);
-    out.push({ quad, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], pass });
+    out.push({ quad, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], pass, ...(w.height !== undefined ? { top: w.height } : {}) });
   };
   let cur = u0;
   for (const op of [...(w.ops ?? [])].sort((p, q) => p.a - q.a)) {
@@ -50,7 +53,12 @@ function wallBlockers(floor: Floor, w: Wall): Blocker[] {
       if (door) pass = door.open > 0 ? [0, door.height] : null;   // no door: a hole without a leaf
     }
     add(cur, a, null);
-    add(a, b, pass);
+    // the glass beside a door (#883) lets light by whether the door is open or not
+    const [s0, s1] = [op.side_lights?.a, op.side_lights?.b], glass = sideLightSpans(op);
+    const from = s0 ? glass[0][1] : a, to = s1 ? glass[glass.length - 1][0] : b;
+    if (s0) add(a, from, [0, r.head]);
+    add(from, to, pass);
+    if (s1) add(to, b, [0, r.head]);
     cur = b;
   }
   add(cur, u1, null);
@@ -88,8 +96,9 @@ export function rayBlocked(s: readonly number[], t: readonly number[], list: Blo
       const k = ((a[0] - s[0]) * ey - (a[1] - s[1]) * ex) / den;       // along the ray
       const m = ((a[0] - s[0]) * dy - (a[1] - s[1]) * dx) / den;       // along the edge
       if (k <= 1e-9 || k >= 1 - 1e-9 || m < 0 || m > 1) continue;
-      if (!b.pass) return true;
       const z = s[2] + (t[2] - s[2]) * k;
+      if (b.top !== undefined && z > b.top + 1e-6) continue;
+      if (!b.pass) return true;
       if (z < b.pass[0] - 1e-6 || z > b.pass[1] + 1e-6) return true;
     }
   }

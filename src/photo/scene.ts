@@ -1,5 +1,6 @@
 // From a built house to a scene Bloodshot can photograph (#823): the same model the editor and the card show, with real
 // boards, tiles, ground, water and trees on it. Pure: numbers in, bytes out. House metres come in (z up), glTF goes out (y up).
+import { UPRIGHT } from '../geom/ceiling-finish.ts';
 import { hexToLinear, toGltf } from '../export/glb.ts';
 import type { Material } from '../geom/materials.ts';
 import type { Mesh, V3 } from '../geom/mesh.ts';
@@ -16,7 +17,7 @@ import type { Tree } from './tree-file.ts';
 export interface PhotoAssets { trees: Partial<Record<TreeName, Tree>>; grounds: Record<GroundName, { color: Uint8Array; normal: Uint8Array; mean: readonly number[] }> }
 export interface TreeSpot { kind: TreeName; at: V3; height: number; radius: number; turn: number }
 /** Triangles of one material: corners in house metres, and which way the building they belong to is turned. */
-export interface Piece { material: Material; ground: boolean; turn: number; pos: number[]; nrm: number[] }
+export interface Piece { material: Material; ground: boolean; turn: number; /** its planks go up a slope, not level across it: a ceiling's (#892) */ upSlope?: boolean; pos: number[]; nrm: number[] }
 export interface Box { min: V3; max: V3 }
 /** A bush, as it is drawn in the house. */
 export interface Shrub { /** the middle of its foot */ at: V3; radius: number; height: number; heather: boolean; /** tall grass */ tuft: boolean; leaves: Piece[] }
@@ -49,13 +50,15 @@ export function gather(nodes: readonly SceneNode[]): Gathered {
     const rot = (n.rot ?? 0) * Math.PI / 180, c = Math.cos(rot), s = Math.sin(rot), k = fullScale(n);
     const m: M = { c: up.c * c - up.s * s, s: up.s * c + up.c * s, at: apply(up, ...(n.loc ?? [0, 0, 0] as V3)), k: [up.k[0] * k[0], up.k[1] * k[1], up.k[2] * k[2]] };
     const role = String(n.extras?.role ?? ''), kind = treeKind(n), own = box();
+    const lid = role === 'ceiling' && !!n.extras?.finish, lay = lid ? turn + rot : turn;       // a room's own ceiling (#892): its node is turned to lay the boards
     const bush = !kind && role === 'ground_item' && !n.extras?.feature && !!n.mesh && (has(n.mesh, LEAF) || has(n.mesh, TUFT)), plant = box(), leaves: Piece[] = [];
     // a room's plate over its floor is only for picking it and lighting it in Live: nothing draws it
     if (n.mesh && n.extras?.room === undefined) for (const g of n.mesh.groups.values()) {
-      const key = `${turn}|${role === 'ground' ? 1 : 0}|${g.material.key}`;
+      const upSlope = lid && !UPRIGHT.has(String(g.material.extras.pattern));
+      const key = `${lay}|${role === 'ground' ? 1 : 0}|${g.material.key}${upSlope ? '|up' : ''}`;
       let p = pieces.get(key);
       if (bush && (LEAF(g.material) || TUFT(g.material))) leaves.push(p = { material: g.material, ground: false, turn, pos: [], nrm: [] });
-      else if (!kind && !p) pieces.set(key, p = { material: g.material, ground: role === 'ground', turn, pos: [], nrm: [] });
+      else if (!kind && !p) pieces.set(key, p = { material: g.material, ground: role === 'ground', turn: lay, ...(upSlope ? { upSlope } : {}), pos: [], nrm: [] });
       for (let i = 0; i + 2 < g.pos.length; i += 3) {
         // a corner that is not a number would stop the renderer: that triangle is left out
         if (i % 9 === 0 && ![...g.pos.slice(i, i + 9), ...g.nrm.slice(i, i + 9)].every(Number.isFinite)) { i += 6; continue; }
@@ -146,14 +149,14 @@ function indexed(pos: number[], nrm: number[], uv: (p: V3, i: number) => [number
 }
 
 /** Metres along and up each triangle's own face: level across, whatever way the wall or roof is turned; lying faces follow the building. */
-function onFace(pos: number[], turn: number, w: number, h: number): (p: V3, i: number) => [number, number] {
+function onFace(pos: number[], turn: number, w: number, h: number, upSlope = false): (p: V3, i: number) => [number, number] {
   let last = -1, a: V3 = [1, 0, 0], b: V3 = [0, 1, 0];
   return (p, i) => {
     if (i !== last) {
       last = i;
       const n = cross(minus(corner(pos, i + 3), corner(pos, i)), minus(corner(pos, i + 6), corner(pos, i))), l = Math.hypot(...n) || 1, flat = Math.hypot(n[0], n[1]);
       if (flat / l < 0.02) { a = [Math.cos(turn), Math.sin(turn), 0]; b = [-Math.sin(turn), Math.cos(turn), 0]; }
-      else { a = [-n[1] / flat, n[0] / flat, 0]; b = cross([n[0] / l, n[1] / l, n[2] / l], a); }
+      else { a = [-n[1] / flat, n[0] / flat, 0]; b = cross([n[0] / l, n[1] / l, n[2] / l], a); if (upSlope) [a, b] = [b, a]; }
     }
     return [dot(p, a) / w, -dot(p, b) / h];
   };
@@ -227,7 +230,7 @@ export function writeScene(g: Gathered, assets: PhotoAssets, opts: SceneOptions 
     const id = m.extras.pattern, big = Number(m.extras.scale ?? 1) || 1, s = hasPattern(id) ? { id, ...surface(id) } : { id: 'uneven', ...uneven() }, [w, h] = Array.isArray(s.size) ? s.size : [s.size, s.size];
     const even = m.rough < 0.5 && !hasPattern(id);         // glossy things are smooth
     const look = out.look({ color: want.map((v) => Math.min(0.86, v / (even ? 1 : s.mean))), rough: Math.max(0.12, m.rough * (id === 'roof_tiles' ? 1.1 : 0.95)), metal: m.metal, ...(even ? {} : { picture: once(s.id, () => s.color), bumps: once(s.id + ' bumps', () => s.normal), bumpiness: hasPattern(id) ? 1 : 0.25 }) });
-    out.place('solid', out.mesh(indexed(p.pos, p.nrm, onFace(p.pos, p.turn, w * big, h * big)), look));
+    out.place('solid', out.mesh(indexed(p.pos, p.nrm, onFace(p.pos, p.turn, w * big, h * big, p.upSlope)), look));
   };
   const leafy = (p: Piece) => {
     const m = p.material, want = hexToLinear(m.color);

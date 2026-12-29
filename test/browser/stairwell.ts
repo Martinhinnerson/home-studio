@@ -137,6 +137,26 @@ try {
   assert.equal((await objects('Stairwell railing')).length, 0, 'no balustrade once the floor is closed');
   await page.screenshot({ path: join(shots, '6-villa-upper-closed.png') });
 
+  // ---- #876: over a spiral the opening is round, leaves the floor where one steps off, and follows the stair
+  {
+    const put = async (d: number, more: object = {}) => {
+      await page.evaluate((st) => (window as any).studio.ed.edit((doc: any) => doc.set(['floors', 0, 'stairs', 0], st)), { rect: [3.65, 4.75, 3.65 + d, 4.75 + d], up: 'n', shape: 'spiral', turn: 'left', rise: 2.7, steps: 15, railing: 'right', ...more });
+      await page.waitForFunction(() => (window as any).studio.ed.ready && !!document.querySelector('[data-well]'), null, { timeout: 30000 });
+    };
+    const opening = async () => { const b = await page.locator('[data-well]').first().boundingBox(); return b!.width; };
+    await view('plan');
+    await put(1.8);
+    const small = await opening();
+    const lines = await page.evaluate(() => document.querySelector('[data-well] path')!.getAttribute('d')!.split(/[ML]/).length);
+    assert(lines > 10, `a round outline: ${lines} points`);
+    await page.screenshot({ path: join(shots, '6b-spiral-plan.png') });
+    await put(2.2);
+    assert(await opening() > small * 1.1, 'the opening follows the diameter');
+    await view('floor');
+    assert.equal((await objects('Stairwell railing')).length, 1, 'one balustrade round it');
+    await page.screenshot({ path: join(shots, '6c-spiral-upper-3d.png') });
+  }
+
   // ---- the three-storey house with the stair hall
   {
     for (const [floor, view3] of [['ground', 'floor'], ['upper', 'floor'], ['upper', 'plan'], ['ground', 'outside']] as const) {

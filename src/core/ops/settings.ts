@@ -10,6 +10,7 @@ import { bearing, geoProblem } from '../geo.ts';
 import { parseLength } from '../units.ts';
 import { buildupRaw, zonesRaw } from '../buildup.ts';
 import { dimensionsRaw } from '../dims-settings.ts';
+import { cornerBoardsRaw } from '../corner-boards.ts';
 import { levelGapOf, watchCeilings } from './floor-height.ts';
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -58,8 +59,8 @@ function put(doc: HouseDocument, path: (string | number)[], value: unknown) {
 // ---- floors ---------------------------------------------------------------------------------------
 
 /** The scalar keys a floor takes besides its lists: [key, kind]. */
-export const FLOOR_FIELDS: Record<string, 'text' | 'z' | 'height' | 'len' | 'facade' | 'facade_from' | 'ceiling' | 'cut' | 'buildup' | 'zones' | 'dims'> = {
-  name: 'text', z: 'z', height: 'height', facade: 'facade', facade_from: 'facade_from', ceiling: 'ceiling', cut: 'cut',
+export const FLOOR_FIELDS: Record<string, 'text' | 'z' | 'height' | 'len' | 'facade' | 'facade_from' | 'ceiling' | 'cut' | 'buildup' | 'zones' | 'dims' | 'corners'> = {
+  name: 'text', z: 'z', height: 'height', facade: 'facade', facade_from: 'facade_from', corner_boards: 'corners', ceiling: 'ceiling', cut: 'cut',
   buildup: 'buildup', buildup_zones: 'zones', dimensions: 'dims',
   wall: 'len', outer_wall: 'len', sill: 'len', head: 'len', door_height: 'len', door_width: 'len', window_width: 'len',
 };
@@ -113,6 +114,7 @@ export function setFloor(doc: HouseDocument, floorId: string, fields: Record<str
       case 'cut': next = len(v, k, { min: 0.1, max: 20 }); break;
       case 'ceiling': next = ceiling(v, heightNow); break;
       case 'buildup': next = buildupRaw(v, 'buildup', (m) => { throw new OpError(m, k); }); break;   // #37
+      case 'corners': next = cornerBoardsRaw(v, (m) => { throw new OpError(m, k); }); break;   // #885
       case 'dims': next = dimensionsRaw(v, (m) => { throw new OpError(m, k); }); break;   // #229
       case 'zones': next = zonesRaw(v, String(f.id), (m) => { throw new OpError(m, k); }); break;
       default: next = len(v, k, { min: 0.01, max: 20 });
@@ -151,9 +153,9 @@ function checkDefaults(v: unknown): Record<string, unknown> {
 /** The warning when house.set changes the language (the panel shows it before applying). */
 export const LANGUAGE_WARNING = 'the language changed: element ids made from names (windows, floors, doors) are renamed, so references by id may need updating';
 
-export interface HouseSeed { language?: unknown; defaults?: unknown }
+export interface HouseSeed { language?: unknown; defaults?: unknown; corner_boards?: unknown }
 
-/** Language and defaults written by house.init and house.set. Returns what was written. */
+/** Language, defaults and corner boards (#885) written by house.init and house.set. Returns what was written. */
 export function seedHouse(doc: HouseDocument, s: HouseSeed) {
   const out: Record<string, unknown> = {};
   if (s.language !== undefined) {
@@ -171,14 +173,18 @@ export function seedHouse(doc: HouseDocument, s: HouseSeed) {
       out.defaults = d;
     }
   }
+  if (s.corner_boards !== undefined) {
+    out.corner_boards = cornerBoardsRaw(s.corner_boards, (m) => { throw new OpError(m, 'corner_boards'); });
+    put(doc, ['corner_boards'], out.corner_boards);
+  }
   return out;
 }
 
 /** house.set: the name, the language (renames element ids: warns) and the defaults (merged key by key, null removes). */
 export function setHouse(doc: HouseDocument, f: { name?: unknown } & HouseSeed) {
   const raw = doc.raw();
-  const keys = ['name', 'language', 'defaults'].filter((k) => (f as any)[k] !== undefined);
-  if (!keys.length) throw new OpError('give name, language or defaults', 'house');
+  const keys = ['name', 'language', 'defaults', 'corner_boards'].filter((k) => (f as any)[k] !== undefined);
+  if (!keys.length) throw new OpError('give name, language, defaults or corner_boards', 'house');
   const out: Record<string, unknown> = {};
   const warnings: string[] = [];
   if (f.name !== undefined) {

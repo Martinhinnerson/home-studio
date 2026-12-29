@@ -16,7 +16,7 @@
 // Node meshes are relative to the floor's level: every node's loc z is the floor's z.
 
 import { lenText } from '../core/display-units.ts';
-import type { Covering, Door, FinishBand, Floor, House, Side, Wall } from '../core/spec.ts';
+import type { Covering, Door, FinishBand, Floor, House, Side, Wall, Well } from '../core/spec.ts';
 import type { BimFloor, BimWall, FloorBuild, SceneNode } from './scene.ts';
 import { Mesh, type V2, type V3 } from './mesh.ts';
 import { cutMesh } from './block-solid.ts';
@@ -24,23 +24,25 @@ import type { Material, Materials } from './materials.ts';
 import { editNew, roundedBox, snapshot, type Snapshot } from './floor-mesh.ts';
 import { between, clipOutline, cutAt, inset } from './opening-shapes.ts';
 import { buildCovering, coverPlace } from './coverings.ts';
-import { doorFrame, LEAF_HALF, slidePanels } from './door-forms.ts';
-import { doorLeaf, lookupStyle, type StyleBox, transomBoxes, windowBoxes, type DoorStyle, type OpeningStyle, type Transom, type WindowStyle } from './opening-styles.ts';
+import { doorFrame, foldPanel, LEAF_HALF, slidePanels } from './door-forms.ts';
+import { doorLeaf, lookupStyle, sideLightBoxes, type StyleBox, transomBoxes, windowBoxes, type DoorStyle, type OpeningStyle, type Transom, type WindowStyle } from './opening-styles.ts';
 import { ROOM_FLOOR } from '../core/normalize.ts';
 import { bar, minusRects } from './roof-faces.ts';
-import { stairLayout } from './stair-layout.ts';
+import { stairLayout, treadThickness } from './stair-layout.ts';
 import { railStops, STAIR_RAIL_HEIGHT, type RunPart } from './stair-railing.ts';
 import { slopedRailing, splitAt } from './site-features.ts';
-import { minusWells, onRoomFloor, railLine } from './stairwell.ts';
+import { cutWells, minusWells, onRoomFloor, wellRail } from './stairwell.ts';
 import { baseSlabRects } from './base-slab.ts';
 import { butted } from './butt.ts';
 import { outerLeft, outerSide } from './outer-side.ts';
-import { ARC_TOL, arcFrame, arcPoint, arcPolyline, arcStations, wallEnds } from './arc.ts';
+import { ARC_TOL, arcFrame, arcLocal, arcPoint, arcPolyline, arcStations, wallEnds } from './arc.ts';
 import { bendMesh } from './arc-mesh.ts';
+import { ceilingFaces, ceilingMesh, UNDER } from './ceiling-finish.ts';
 import { buildupRegions, layerExtras, layerMesh } from './buildup.ts';
 import { balconyMeshes } from './balcony.ts';
 import { stackOf, floorOver, SLAB_MAX, baseLevel } from '../core/outbuild.ts';
 import { plinthGround } from './terrain-mesh.ts';
+import { boardSolid, cornerBoards, type CornerBoard } from './corner-boards.ts';
 
 export interface FloorOptions {
   flushAbove?: boolean;   // a floor above has its level at this one's top: its walking surface is flush with the wall tops (#491)
@@ -49,9 +51,11 @@ export interface FloorOptions {
   plinth: boolean;        // its façade runs down to the garden as a plinth
   openCrawl?: boolean;    // on piers (#639): the plinth is not built, the crawl space stays open (drawings keep it)
   ceil?: ((x: number, y: number) => number) | null;   // a sloping ceiling
+  lid?: { under: number; wells: Well[] };   // the floor above, for ceilings with a material (#892): its underside over this floor's level, and its openings
   ceilKinks?: [number[], number[]];
   ceilHoles?: { rect: [number, number, number, number]; top: (x: number, y: number) => number }[];   // under roof windows (#202)
   knee?: number | null;
+  corners?: CornerBoard[];   // the boards on its facade's corners (#885), when it has any
   registerSizes?: Record<string, { width?: number; height?: number }>;   // door sizes from the viewer, by element id
 }
 
@@ -65,11 +69,16 @@ export const OVERLAP = 0.003;
 /** Thickness of the room floor slab laid under each floor's level (see rooms()). */
 export const FLOOR_SLAB = 0.04;
 
+/** The play between a door leaf's top and the frame over it. */
+export const LEAF_PLAY = 0.003;
+
 /** What a door leaf is called in the house's language. */
 export const DOOR_WORD: Record<string, string> = { sv: 'Dörr' };
 
 type Kind = 'window' | 'door' | 'open';
-interface Op { a: number; b: number; kind: Kind; sill?: number; head?: number; frame?: boolean; shape?: string; outline?: V2[]; style?: string; covering?: Covering; pocket?: 'a' | 'b' }
+interface Op { a: number; b: number; kind: Kind; sill?: number; head?: number; frame?: boolean; shape?: string; outline?: V2[]; style?: string; covering?: Covering; pocket?: 'a' | 'b'; side_lights?: { a?: number; b?: number; bar: number };
+  /** The stretch of a door's hole its leaf hangs in, and the leaf's top (#900): the frame comes down to it. */
+  leaf?: { a: number; b: number; top: number } }
 /** A wall as the builder works on it: a copy (the mitre shortens it), with its mitred ends. */
 type W = Omit<Wall, 'rect'> & { rect: [number, number, number, number]; mitre: [number | null, number | null] };
 type Ceil = (x: number, y: number) => number;
@@ -93,6 +102,20 @@ class Cut {
       this.up.mesh.box(x0, y0, x1, y1, this.at - OVERLAP, z1, m);
     }
   }
+  /** A flat outline from z0 to z1 (a wedge step), cut as a box is. */
+  slab(p: V2[], z0: number, z1: number, m: Material): void {
+    if (z1 <= this.at + 1e-6) this.low.mesh.slab(p, z0, z1, m);
+    else if (z0 >= this.at - 1e-6) this.up.mesh.slab(p, z0, z1, m);
+    else {
+      this.low.mesh.slab(p, z0, this.at, m);
+      this.up.mesh.slab(p, this.at - OVERLAP, z1, m);
+    }
+  }
+  /** An upright pole, cut the same way. */
+  cyl(x: number, y: number, r: number, z0: number, z1: number, m: Material): void {
+    if (z0 < this.at) this.low.mesh.cyl(x, y, r, z0, Math.min(z1, this.at), m);
+    if (z1 > this.at) this.up.mesh.cyl(x, y, r, Math.max(z0, this.at - OVERLAP), z1, m);
+  }
   /** A bar from p to q, cut where it crosses the height. */
   bar(p: V3, q: V3, r: number, m: Material): void {
     const H = this.at;
@@ -114,16 +137,22 @@ export function floorOptions(house: House, i: number): FloorOptions {
   const baseZ = baseLevel(house.floors, fs, house.site.grade);
   const above = zs.filter((z) => z > fs.z + 1e-6);
   const isBase = Math.abs(fs.z - baseZ) < 1e-6;
+  // only for rooms whose ceiling has a material (#892): what lies over them
+  const lid = fs.rooms.some((r) => r.ceiling) ? floorOver(house.floors, fs) : undefined;
   // the floor the façade goes up to: the one over this one, else (a split level beside it) the next one up
   const next = floorOver(house.floors, fs)?.z ?? above[0];
+  // the façade reaches the next floor across a floor structure; over a wider gap it stops at the ceiling (#775)
+  const skinTop = next !== undefined && next - fs.z - fs.height <= SLAB_MAX + 1e-3 ? next - fs.z : fs.height;
+  const corners = fs.walls.some((w) => w.corners) ? cornerBoards(house, i, skinTop) : [];
   return {
     flushAbove: above.length > 0 && Math.abs(above[0] - fs.z - fs.height) < 1e-3,
-    // the façade reaches the next floor across a floor structure; over a wider gap it stops at the ceiling (#775)
-    skinTop: next !== undefined && next - fs.z - fs.height <= SLAB_MAX + 1e-3 ? next - fs.z : fs.height,
+    skinTop,
     isBase,
     // the base floor's façade runs down to the garden as a plinth, unless a basement has a façade of its own
     plinth: isBase && !stackOf(house.floors, fs).some((o) => o.z < fs.z - 1e-6 && !!o.facade),
     openCrawl: (fs.building ? house.buildingFoundations?.[fs.building] : house.foundation)?.type === 'piers',
+    ...(corners.length ? { corners } : {}),
+    ...(lid ? { lid: { under: lid.z - fs.z - FLOOR_SLAB, wells: lid.wells ?? [] } } : {}),
   };
 }
 
@@ -144,6 +173,7 @@ class FloorBuilder {
   key: string; Z: number; H: number; FULL: number; SILL: number; HEAD: number; DOOR_H: number;
   walls: W[];
   objects: SceneNode[] = [];
+  outside: SceneNode[] = [];
   ceil: Ceil | null;
   boxOut: [number, number, number, number] | undefined;
   bim: BimFloor;
@@ -151,6 +181,8 @@ class FloorBuilder {
   m_wall: Material; m_cap: Material; m_frame: Material; m_glass: Material;
   W!: Part; WO: Part | null = null; F!: Part; G!: Part; FU: Part | null = null; GU: Part | null = null;
   uppersPending: SceneNode[] = [];
+  /** The top of each door's hole. */
+  private heads = new Map<Door, number>();
   /** Where the wall being built is cut into pieces, so each band of its finish has faces of its own
    *  (along its axis, and heights); empty for a wall without bands. */
   cuts: { u: number[]; z: number[] } = { u: [], z: [] };
@@ -161,8 +193,29 @@ class FloorBuilder {
     this.SILL = s.sill; this.HEAD = s.head; this.DOOR_H = s.door_height;
     this.ceil = o.ceil ?? null;
     this.walls = butted(s.walls).map((w) => ({ ...w, rect: [...w.rect] as W['rect'], ops: w.ops.map((op) => ({ ...op })), mitre: [null, null] }));
+    for (const d of s.doors) this.hang(d);
     this.bim = { z: this.Z, ceiling: this.FULL, sloped: false, sill: this.SILL, head: this.HEAD, door_h: this.DOOR_H, walls: [], doors: [], rooms: [] };
     this.m_wall = M.get('wall'); this.m_cap = M.get('wall_cap'); this.m_frame = M.get('frame'); this.m_glass = M.get('glass');
+  }
+
+  /** Finds the opening a door's leaf hangs in and notes there how high the leaf goes (#900). */
+  private hang(d: Door): void {
+    const w = this.walls.find((o) => d.src.startsWith(`${o.src}.openings[`));
+    if (!w) return;
+    const m: V2 = [(d.hinge[0] + d.free[0]) / 2, (d.hinge[1] + d.free[1]) / 2], r = rad(w.angle ?? 0);
+    const u = w.arc ? arcLocal(w.arc, m).u : w.angle != null ? (m[0] - w.origin![0]) * Math.cos(r) + (m[1] - w.origin![1]) * Math.sin(r) : m[w.horiz ? 0 : 1];
+    const op = w.ops.find((o) => o.kind === 'door' && o.a < u && u < o.b) as Op | undefined;
+    if (!op) return;
+    this.heads.set(d, op.head ?? this.HEAD);
+    const { a, b, bar } = op.side_lights ?? { bar: 0 };
+    op.leaf = { a: a ? op.a + a + bar : op.a, b: b ? op.b - b - bar : op.b, top: this.leafTop(d).fullH };
+  }
+
+  /** A door leaf's full height, under its style's transom when that is built. */
+  private leafTop(d: Door): { fullH: number; tr: Transom | undefined } {
+    const st = d.style ? lookupStyle(d.style, this.house.openingStyles) : undefined, tr = this.doorTransom(st, this.heads.get(d));
+    const height = this.o.registerSizes?.[d.element ?? 'door:' + doorSlug(d.name)]?.height ?? d.height;
+    return { fullH: height - (tr ? tr.height + tr.bar : 0), tr };   // a transom takes its share off the leaf
   }
 
   build(): FloorBuild {
@@ -178,7 +231,7 @@ class FloorBuilder {
     this.bim.name = this.s.name;
     this.headroom();
     return {
-      key: this.key, z: this.Z, objects: this.objects, exterior: [], bim: this.bim, twin: this.twin,
+      key: this.key, z: this.Z, objects: this.objects, exterior: this.outside, bim: this.bim, twin: this.twin,
       ...(this.boxOut ? { boxOut: this.boxOut } : {}),
       knee: this.o.knee ?? null, ceil: this.ceil,
     };
@@ -213,8 +266,22 @@ class FloorBuilder {
     if (this.WO) this.done(this.WO, { role: 'walls', shell: 1 });
     this.done(this.F, { role: 'window', shell: 1 });
     this.done(this.G, { role: 'window', shell: 1 });
+    this.cornerBoards();
     for (const b of [this.FU, this.GU]) if (b) this.done(b, { upper: UPPER_STAYS, role: 'window', shell: 1 });
     this.coverings();
+  }
+
+  /** The boards on the façade's corners (#885, corner-boards.ts), below and above the cut as the façade they are on. */
+  private cornerBoards(): void {
+    if (!this.o.corners) return;
+    const low = new Part('Corner boards'), up = new Part('Corner boards upper'), H = this.H;
+    for (const b of this.o.corners) {
+      const m = this.M.get(b.material);
+      if (b.z0 < H) boardSolid(low.mesh, b, m, -Infinity, H, this.m_cap);
+      if (Math.max(...b.top) > H) boardSolid(up.mesh, b, m, H - OVERLAP);
+    }
+    if (low.size) this.done(low, { role: 'walls', shell: 1, part: 'corner_boards' });
+    if (up.size) this.done(up, { upper: UPPER_FADES, role: 'wall_upper', shell: 1, part: 'corner_boards' });
   }
 
   /** The windows' blinds, curtains and shutters (#479), each its own object so the viewer can move it.
@@ -289,7 +356,7 @@ class FloorBuilder {
   /** The sloping ceiling's surface (first person shows it; extras ceiling=1), and "Ceiling low". */
   buildCeiling(): void {
     const ceil = this.ceil;
-    if (!ceil || !this.boxOut) return;
+    if (!ceil || !this.boxOut) return this.finishCeilings(null);
     const [x0, y0, x1, y1] = this.boxOut;
     const [kx, ky] = this.o.ceilKinks ?? [[], []];
     const grid = (a: number, b: number, ks: number[]): number[] => {
@@ -314,6 +381,7 @@ class FloorBuilder {
     b.mesh.surface(verts, faces.map((f) => [...f].reverse()), this.M.get('ceiling'));     // facing down
     for (const h of holes) this.ceilingWell(b.mesh, h.rect, ceil, h.top);
     this.done(b, { upper: UPPER_FADES, ceiling: 1, role: 'ceiling' });
+    this.finishCeilings({ verts, faces });
     this.bim.sloped = true;
     // Where the slope comes down below the cut (by low knee walls), the floor views show the roof's
     // underside there: that part on its own, from both sides, and not hidden with the upper parts
@@ -339,6 +407,26 @@ class FloorBuilder {
       lo.mesh.surface(lv, lf.map((f) => [...f].reverse()), this.M.get('ceiling'));     // from below
       lo.mesh.surface(lv, lf, this.M.get('ceiling'));                                    // and from above
       this.done(lo, { role: 'ceiling_low' });
+    }
+  }
+
+  /** The rooms' ceilings with a material of their own (#892), under the plain one. A flat ceiling is not in the model (a
+   *  viewer draws a white one in first person, for floors without a ceiling part), so a flat one here goes with the outside
+   *  parts, which show in first person and never from above. */
+  private finishCeilings(plain: { verts: V3[]; faces: number[][] } | null): void {
+    const rooms = this.s.rooms.filter((r) => r.ceiling);
+    if (!rooms.length) return;
+    // the plain ceiling's triangles as Mesh.face cuts its squares
+    const tris = plain && plain.faces.flatMap(([a, b, c, d]) => [[d, c, b], [d, b, a]].map((t) => t.reverse().map((i) => plain.verts[i!]!) as [V3, V3, V3]));
+    const z = Math.min(this.FULL, (this.o.lid?.under ?? Infinity) - 0.01) - UNDER;      // the viewer's lies 1 cm under the floor above
+    for (const r of rooms) {
+      const faces = ceilingFaces(r, tris ? { plain: tris } : { z, wells: this.o.lid?.wells });
+      const p = new Part('Ceiling ' + r.name, r.src);
+      const { mesh, rot } = ceilingMesh(r, faces, this.M.get(r.ceiling));
+      if (mesh.empty) continue;
+      p.mesh = mesh;
+      const node = this.done(p, { role: 'ceiling', ceiling: 1, finish: 1, ...(tris ? { upper: UPPER_FADES } : {}) }, [0, 0, 0], rot);
+      if (!tris) { this.objects.pop(); this.outside.push(node); }
     }
   }
 
@@ -377,6 +465,8 @@ class FloorBuilder {
       if (o.shape && o.outline) { op.shape = o.shape; op.outline = o.outline; }
       if (o.style) op.style = o.style;
       if (o.covering) op.covering = o.covering;
+      if (o.side_lights) op.side_lights = o.side_lights;
+      if ((o as Op).leaf) op.leaf = (o as Op).leaf;
       return op;
     });
     const ceil = this.ceil;
@@ -454,7 +544,9 @@ class FloorBuilder {
       u: [...new Set(bands.flatMap((b) => [b.a, b.b]).filter((v): v is number => v != null))].sort((p, q) => p - q),
       z: [...new Set(bands.flatMap((b) => [b.z0, b.z1]).filter((v): v is number => v != null))].sort((p, q) => p - q),
     };
-    try { this.straight(w); } finally { this.cuts = { u: [], z: [] }; }
+    const full = this.FULL;
+    if (w.height !== undefined) this.FULL = w.height;      // a wall that stops below the ceiling (#888) is built as if the ceiling were there
+    try { this.straight(w); } finally { this.cuts = { u: [], z: [] }; this.FULL = full; }
   }
 
   /** The straight wall that carries on from this one's low or high end, in one line and as thick. */
@@ -496,6 +588,7 @@ class FloorBuilder {
                           ...(hasFinish ? { finish: { ...w.finish } as Record<string, string> } : {}),
                           ...bandsOut(w),
                           ops: this.ops(w).map((o) => [o.a, o.b, o.kind]), src: w.src,
+                          ...(w.height !== undefined ? { height: w.height } : {}),
                           ...(w.line ? { line: w.line } : {}) });
 
     const facade = !!this.s.facade && w.outer;
@@ -508,7 +601,7 @@ class FloorBuilder {
     // Keep their full lengths and drop only the two coplanar end faces.
     // An inner wall whose top is flush with the walking surface of the floor above (floor.add stacks
     // floors exactly that way) would z-fight with that floor: it stops at the floor's underside (#491).
-    const cap = !w.outer && this.o.flushAbove ? this.FULL - FLOOR_SLAB : Infinity;
+    const cap = !w.outer && this.o.flushAbove ? this.s.height - FLOOR_SLAB : Infinity;
     const piece = (part: Part, a: number, b: number, z0: number, z1: number, top: Material | null, openBottom = false) => {
       z1 = Math.min(z1, cap);
       if (z1 - z0 < 1e-4) return;
@@ -525,7 +618,7 @@ class FloorBuilder {
     const solid = (a: number, b: number, z0: number, z1: number) => {
       z1 = Math.min(z1, H);
       if (b - a < 1e-4 || z1 - z0 < 1e-4) return;
-      const top = z1 >= H - 1e-6 ? this.m_cap : null;
+      const top = z1 >= H - 1e-6 && !(w.height! <= H + 1e-6) ? this.m_cap : null;      // (a low wall's own top is not a cut)
       piece(low, a, b, z0, z1, top);
     };
     let TOP = facade ? Math.max(this.o.skinTop ?? this.FULL, this.FULL) : this.FULL;
@@ -542,7 +635,7 @@ class FloorBuilder {
       : op.kind === 'open' ? [0, this.openHead(op)] : [0, op.head ?? this.HEAD];
     const around = (z0: number, z1: number, put: (a: number, b: number, z0: number, z1: number) => void) =>
       wallAround(this.ops(w, true), lo, hi, z0, z1, gapOf, put);
-    around(0, H, solid);
+    around(0, w.height === undefined ? H : Math.min(H, TOP), solid);
     for (const op of this.ops(w, true)) {
       const sill = op.sill ?? this.SILL, head = op.head ?? this.HEAD;
       if (op.shape) {                                  // a shaped window or hole: the wall round its shape
@@ -553,6 +646,8 @@ class FloorBuilder {
       } else if (op.kind === 'door') {
         const tr = op.style ? this.doorTransom(lookupStyle(op.style, this.house.openingStyles), head) : undefined;
         if (tr && (op.frame ?? true)) this.transomLight(horiz, op.a, op.b, mid, tr, this.F, this.G, -Infinity, H, head);
+        if (op.side_lights) this.sideLights(horiz, op, mid, tr, this.F, this.G, -Infinity, H, head);
+        if (!tr || (op.frame ?? true)) this.overLeaf(horiz, op, mid, tr, this.F, this.G, -Infinity, H, head);
       } else if (op.kind === 'window') {
         if (op.frame ?? true) this.window(horiz, op.a, op.b, mid, sill, Math.min(head, H), null, null, sill, head, op.style);
       }
@@ -580,6 +675,12 @@ class FloorBuilder {
           this.GU ??= new Part('Window glass upper');
           this.transomLight(horiz, op.a, op.b, mid, tr, this.FU, this.GU, H, Infinity, head);
         }
+        if (op.side_lights) {
+          this.FU ??= new Part('Window frames upper');
+          this.GU ??= new Part('Window glass upper');
+          this.sideLights(horiz, op, mid, tr, this.FU, this.GU, H, Infinity, head);
+        }
+        if (this.FU && this.GU) this.overLeaf(horiz, op, mid, tr, this.FU, this.GU, H, Infinity, head);
       }
       if (op.kind === 'window' && head > H && (op.frame ?? true)) {
         this.FU ??= new Part('Window frames upper');
@@ -656,7 +757,7 @@ class FloorBuilder {
                  round(Math.max(...pts.map((p) => p[0])), 4), round(Math.max(...pts.map((p) => p[1])), 4)] as BimWall['rect'];
     this.bim.walls.push({ rect: box, horiz: true, mat: m.name, kind: 'wall', angle: ang, origin: [ox, oy], length: w.length!, thickness: t,
                           ...(arc ? { arc: { ...arc, centre: [arc.centre[0], arc.centre[1]] as [number, number] } } : {}),
-                          ops: this.ops(w).map((o) => [o.a, o.b, o.kind]), src: w.src, ...bandsOut(w) });
+                          ops: this.ops(w).map((o) => [o.a, o.b, o.kind]), src: w.src, ...bandsOut(w), ...(w.height !== undefined ? { height: w.height } : {}) });
   }
 
   /** The wall's finish (house file `finish:`, per side): the faces of this wall that lie in that
@@ -785,6 +886,7 @@ class FloorBuilder {
       else bld.mesh.box(v0, u0, v1, u1, z0, z1, mt);
     };
     const put = (u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, mt = m) => {
+      if (this.FULL < this.s.height) z1 = Math.min(z1, this.FULL);      // no casing above a low wall's top (#888)
       bx(low, u0, u1, v0, v1, z0, Math.min(z1, H), mt);
       if (z1 > H && this.FULL > H) bx(up, u0, u1, v0, v1, z0 > H ? z0 : H - OVERLAP, z1, mt);
     };
@@ -840,7 +942,9 @@ class FloorBuilder {
         };
         jamb(op.a, op.a + fw, op.pocket === 'a');
         jamb(op.b - fw, op.b, op.pocket === 'b');
-        put(op.a, op.b, l0, l1, head - fw, head, fm);
+        // the head lining comes down to the leaf (#900); under a transom or between side lights their own frame does
+        const down = op.leaf && !op.side_lights && !this.doorTransom(st, head) ? op.leaf.top + LEAF_PLAY : head;
+        put(op.a, op.b, l0, l1, Math.min(head - fw, down), head, fm);
         if (d?.threshold) {   // a threshold across the hole's foot, between the linings
           const th = d.threshold, [t0, t1] = th.depth === undefined ? [a0, a1] : [c - th.depth / 2, c + th.depth / 2];
           put(op.a + fw, op.b - fw, t0, t1, 0, th.height ?? 0.02, this.M.get(th.material ?? 'oak'));
@@ -955,11 +1059,33 @@ class FloorBuilder {
 
   /** The fixed light over a door's leaf, in the wall's frame and glass parts, from z lo up to hi. */
   transomLight(horiz: boolean, a: number, b: number, c: number, t: Transom, Fp: Part, Gp: Part, lo: number, hi: number, head = this.HEAD): void {
+    this.fixedLight(horiz, c, transomBoxes(t, a, b, head), Fp, Gp, lo, hi, head);
+  }
+
+  /** The frame between a door's leaf and what stands over it (#900), where a transom or side lights are in the hole:
+   *  as deep as their posts, in their frame's material. A plain door's lining does it (trims()). */
+  overLeaf(horiz: boolean, op: Op, c: number, t: Transom | undefined, Fp: Part, Gp: Part, lo: number, hi: number, head: number): void {
+    if (!op.leaf || !(t || op.side_lights)) return;
+    const st = op.style ? lookupStyle(op.style, this.house.openingStyles) : undefined, z0 = op.leaf.top + LEAF_PLAY, z1 = t ? head - t.height - t.bar : head;
+    const box: StyleBox = { u0: op.leaf.a, u1: op.leaf.b, v0: -0.05, v1: 0.05, z0, z1, part: 'frame' };
+    this.fixedLight(horiz, c, [box], Fp, Gp, lo, hi, head, !t && st?.frame_material ? this.M.get(st.frame_material) : this.m_frame);
+  }
+
+  /** The fixed lights beside a door's leaf (#883), under its transom when it has one: in the wall's frame and glass
+   *  parts like the transom's, or in the style's own frame material. */
+  sideLights(horiz: boolean, op: Op, c: number, t: Transom | undefined, Fp: Part, Gp: Part, lo: number, hi: number, head: number): void {
+    const { a, b, bar } = op.side_lights!, top = t ? head - t.height - t.bar : head;
+    const st = op.style ? lookupStyle(op.style, this.house.openingStyles) : undefined;
+    const boxes = [...(a ? sideLightBoxes(op.a, op.a + a, op.a + a + bar, top) : []), ...(b ? sideLightBoxes(op.b - b, op.b, op.b - b - bar, top) : [])];
+    this.fixedLight(horiz, c, boxes, Fp, Gp, lo, hi, head, st?.frame_material ? this.M.get(st.frame_material) : this.m_frame);
+  }
+
+  fixedLight(horiz: boolean, c: number, boxes: StyleBox[], Fp: Part, Gp: Part, lo: number, hi: number, head: number, frame = this.m_frame): void {
     const before = snapshot(Gp.mesh);
-    for (const q of transomBoxes(t, a, b, head)) {
+    for (const q of boxes) {
       const za = Math.max(q.z0, lo), zb = Math.min(q.z1, hi);
       if (zb - za < 1e-5) continue;
-      const [bld, m] = q.part === 'glass' ? [Gp, this.m_glass] : [Fp, this.m_frame];
+      const [bld, m] = q.part === 'glass' ? [Gp, this.m_glass] : [Fp, frame];
       if (horiz) bld.mesh.box(q.u0, c + q.v0, q.u1, c + q.v1, za, zb, m);
       else bld.mesh.box(c + q.v0, q.u0, c + q.v1, q.u1, za, zb, m);
     }
@@ -975,7 +1101,7 @@ class FloorBuilder {
   }
 
   leafBoxes(mesh: Mesh, boxes: StyleBox[], width: number, fullH: number, h: number, leaf: Material): void {
-    const mat = { leaf, panel: this.M.shade(leaf, 0.92), frame: leaf, sill: leaf, groove: this.M.shade(leaf, 0.7), glass: this.m_glass, handle: this.M.get('steel') };
+    const mat = { leaf, panel: this.M.shade(leaf, 0.92), frame: leaf, sill: leaf, bar: leaf, groove: this.M.shade(leaf, 0.7), glass: this.m_glass, handle: this.M.get('steel') };
     const k = h / fullH;
     for (const q of boxes) {
       if (q.part === 'leaf' && q.u1 - q.u0 >= width - 1e-6 && q.z1 - q.z0 >= fullH - 1e-6) roundedBox(mesh, q.u0, q.v0, q.u1, q.v1, 0, h, leaf, 0.008);
@@ -992,8 +1118,7 @@ class FloorBuilder {
     const word = DOOR_WORD[this.house.language] ?? 'Door';
     const width = reg.width ?? d.width;
     const st = d.style ? lookupStyle(d.style, this.house.openingStyles) : undefined;
-    const tr = this.doorTransom(st);
-    const fullH = (reg.height ?? d.height) - (tr ? tr.height + tr.bar : 0);   // a transom takes its share off the leaf
+    const { fullH, tr } = this.leafTop(d);
     const h = Math.min(fullH, this.H);
     const lower = d.name.toLowerCase();
     const name = lower.startsWith('door') || lower.startsWith(word.toLowerCase()) ? d.name : word + ' ' + d.name;
@@ -1031,8 +1156,7 @@ class FloorBuilder {
     const lower = d.name.toLowerCase();
     const name = lower.startsWith('door') || lower.startsWith(word.toLowerCase()) ? d.name : word + ' ' + d.name;
     const st = lookupStyle(d.style!, this.house.openingStyles) as DoorStyle;
-    const tr = this.doorTransom(st);
-    const fullH = (reg.height ?? d.height) - (tr ? tr.height + tr.bar : 0);
+    const { fullH, tr } = this.leafTop(d);
     // a pocket door stops just under the cut: its top would lie in the wall's cap there
     const h = Math.min(fullH, d.form === 'pocket' ? this.H - 0.004 : this.H);
     const leaf = this.M.get(d.material), stretch = round(fullH / h, 4);
@@ -1048,6 +1172,26 @@ class FloorBuilder {
         const turn = second ? -side : side;
         this.done(b, { role: 'door', stretch, element, shell, entity_id: d.entity || null, kind: 'door', swing: turn * Math.abs(d.swing) },
           second ? [d.free[0], d.free[1], 0] : [hx, hy, 0], closed + (second ? 180 : 0) + turn * (d.open ?? 0));
+      }
+    } else if (d.form === 'folding') {
+      // each panel hangs in the one before it (#883): the first turns out from the jamb, the next back twice as far, so
+      // all fold up together from the one state. The first carries the stretch; the others stand in it
+      const { n, w, half, from } = foldPanel({ ...d, width }), at = doorFrame(d).at(from, 0);
+      const turn = side * Math.min(89, Math.abs(d.swing || 80)), open = side * Math.min(89, Math.abs(d.open ?? 0));
+      let parent: SceneNode | null = null;
+      for (let i = 0; i < n; i++) {
+        const b = new Part(i ? `${name} panel ${i + 1}` : name, d.src), k = i === 0 ? 1 : i % 2 ? -2 : 2;
+        const boxes = doorLeaf({ ...st, handle: false }, w - 0.004, fullH).map((q) => ({ ...q, v0: q.v0 * half / LEAF_HALF, v1: q.v1 * half / LEAF_HALF }));
+        if (st.handle && i === n - 1) {
+          const hz = Math.min(1.0, fullH / 2), u = w - 0.07;
+          for (const s of [1, -1]) boxes.push({ u0: u, u1: u + 0.025, v0: Math.min(s * half, s * (half + 0.0015)), v1: Math.max(s * half, s * (half + 0.0015)), z0: hz - 0.09, z1: hz + 0.09, part: 'handle' });
+        }
+        this.leafBoxes(b.mesh, boxes, w - 0.004, fullH, h, leaf);
+        const props = { role: 'door', element, shell, entity_id: d.entity || null, kind: 'door', swing: k * turn };
+        if (!parent) { parent = this.done(b, { ...props, stretch }, [at[0], at[1], 0], closed + open); continue; }
+        const node: SceneNode = { name: b.name, loc: [w, 0, 0], rot: k * open, mesh: b.mesh, extras: { src: d.src, ...Object.fromEntries(Object.entries(props).filter(([, v]) => v !== null)) } };
+        (parent.children ??= []).push(node);
+        parent = node;
       }
     } else {
       const children: SceneNode[] = [];
@@ -1136,6 +1280,10 @@ class FloorBuilder {
    *  drawn by points is cut whatever its shape (#679). */
   laid(mesh: Mesh, r: Floor['rooms'][number], z0: number, z1: number, m: Material): void {
     const wells = this.s.wells ?? [];
+    if (wells.some((w) => w.polys)) {                 // a round opening (over a spiral stair)
+      for (const p of cutWells(r, wells)) if (p.length >= 3) mesh.slab(p, z0, z1, m);
+      return;
+    }
     if (r.points?.length) {
       const pieces = minusRects(r.points as V2[], wells.flatMap((w) => w.rects));
       for (const p of pieces) if (p.length >= 3) mesh.slab(p, z0, z1, m);
@@ -1153,7 +1301,7 @@ class FloorBuilder {
       const b = new Part(w.kind ? `Void railing ${k + 1}` : `Stairwell railing ${k + 1}`, w.src);
       const H = w.height, PW = 0.02;
       for (const piece of w.rail) {
-        const [x0, y0, x1, y1] = railLine(piece, w.rects as [number, number, number, number][]);
+        const [x0, y0, x1, y1] = wellRail(w, piece);
         const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(len / 1.1));
         const at = (t: number): [number, number] => [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
         for (let j = 0; j <= n; j++) { const [x, y] = at(j / n); b.mesh.box(x - PW, y - PW, x + PW, y + PW, 0, H, m); }
@@ -1220,8 +1368,16 @@ class FloorBuilder {
       const rail = st.railing && st.railing !== 'none';
       const layout: RunPart[] = [];
       if (rail || st.z !== undefined || (st.shape && st.shape !== 'straight') || st.landing !== undefined || st.under !== undefined) {
-        this.runs(st, step, cut, layout);
+        const wedge = (p: V2[], z0: number, z1: number) => {
+          cut.slab(p, z0, z1, m);
+          const k = data.mesh.v.length, c = p.length;
+          for (const z of [z0, z1]) for (const [x, y] of p) data.mesh.v.push([round(x, 4), round(y, 4), round(z, 4)]);
+          data.mesh.f.push(p.map((_, j) => k + c - 1 - j), p.map((_, j) => k + c + j), ...p.map((_, j) => [j, (j + 1) % c, c + ((j + 1) % c), c + j].map((v) => v + k)));
+          data.treads.push({ z: round(z1, 3), pts: p.map(([x, y]) => [round(x, 4), round(y, 4)]) });
+        };
+        this.runs(st, step, wedge, cut, layout);
         this.doneCut(cut);
+        this.pole(st, i);
         if (rail) this.railing(st, i, layout);
         out.push(data);
         return;
@@ -1305,24 +1461,34 @@ class FloorBuilder {
     }
   }
 
+  /** A spiral stair's pole (#876): from its foot to the height of a handrail over the top, in the railing's material. */
+  pole(st: Floor['stairs'][number], i: number): void {
+    const L = stairLayout(st, this.FULL), S = L.spiral;
+    if (!S) return;
+    const src = `${this.key}.stairs[${i}]`, cut = new Cut(new Part(`Stairs ${i + 1} pole`, src), new Part(`Stairs ${i + 1} pole upper`, src), this.H);
+    cut.cyl(S.centre[0], S.centre[1], S.pole, L.base, L.base + L.rise + STAIR_RAIL_HEIGHT, this.M.get(st.railing_material ?? 'steel'));
+    this.doneCut(cut);
+  }
+
   /** A stair in flights and landings (geom/stair-layout.ts): from z (above the floor) up `rise` in
    *  `steps` treads; a straight one with a landing halfway, an L turning on a corner landing, a U
-   *  turning back on a landing across its end. Treads are 5 cm thick, landings 15 cm; `under` fills
+   *  turning back on a landing across its end, either of them on wedge steps, or a spiral. Treads are 5 cm thick, landings 15 cm; `under` fills
    *  below them in `under_material` (`solid`: down to the floor, or to its foot when it starts below
    *  the floor; a number: that deep under the step below, a closed stair with a stepped underside). */
   runs(st: Floor['stairs'][number], step: (bx0: number, by0: number, bx1: number, by1: number, z0: number, z1: number) => void,
-       b: Cut, layout?: RunPart[]): void {
+       wedge: (poly: V2[], z0: number, z1: number) => void, b: Cut, layout?: RunPart[]): void {
     const L = stairLayout(st, this.FULL);
     const under = st.under, um = under !== undefined ? this.M.get(st.under_material ?? 'white') : null;
     const foot = Math.min(0, L.base);                   // the floor, or the stair's foot below it (front steps down to the garden)
     for (const p of L.parts) {
-      layout?.push({ flight: p.flight, dir: p.dir, treads: p.treads });
+      layout?.push({ flight: p.flight, dir: p.dir, treads: p.treads, ...(p.wedges ? { wedges: p.wedges } : {}) });
       for (const t of p.treads) {
-        const z0 = Math.max(L.base, t.z - (p.flight ? 0.05 : 0.15));
-        step(...t.rect, z0, t.z);
+        const z0 = Math.max(L.base, t.z - treadThickness(p));
+        if (t.poly) wedge(t.poly, z0, t.z); else step(...t.rect, z0, t.z);
         if (!um) continue;
         const low = under === 'solid' ? foot : Math.max(foot, t.z - L.riser - Number(under));
-        if (z0 - low > 1e-4) b.box(...t.rect, low, z0, um);
+        if (z0 - low <= 1e-4) continue;
+        if (t.poly) b.slab(t.poly, low, z0, um); else b.box(...t.rect, low, z0, um);
       }
     }
   }

@@ -100,7 +100,7 @@ function ways(ctx: Ctx, room: RoomRef): Way[] {
       const mid = (s.from + s.to) / 2;
       if (!room.geom.contains(wallPoint(f, fc.wall, fc.side, mid, g.thickness / 2 + 0.05))) continue;
       const door: Door | undefined = s.o.kind === 'door' ? f.doors.find(d => off(d.hinge) <= g.thickness / 2 + 0.01 && off(d.free) <= g.thickness / 2 + 0.01
-        && Math.abs((along(d.hinge) + along(d.free)) / 2 - mid) < 0.1) : undefined;
+        && Math.abs((along(d.hinge) + along(d.free)) / 2 - mid) < (s.o.side_lights ? (s.to - s.from) / 2 : 0.1)) : undefined;   // (a side light puts the leaf off the middle, #883)
       const latch = door ? (along(door.free) > along(door.hinge) ? { u: s.to, out: 1 as const } : { u: s.from, out: -1 as const }) : undefined;
       const wall = wallName(ctx, f, fc.wall);
       out.push({ wi: fc.wall, side: fc.side, from: s.from, to: s.to, kind: s.o.kind as 'door' | 'open', src: `${wall}@${r3(s.from)}`, name: door?.name ?? `${s.o.kind} on ${wall}`, latch });

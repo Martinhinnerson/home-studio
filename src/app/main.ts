@@ -5,7 +5,7 @@ import { canWalk, openWalkLink } from './walk-link.ts';
 import { askCareful, askYes } from './ask-dialog.ts';
 import { mountUnits } from './units-setting.ts';      // first: labels and fields are made in the chosen units (#474)
 import { fetchFeatures, inHomeAssistant } from './hosted.ts';
-import { servedDraft, servedName } from './server-house.ts';
+import { serverHandle, servedDraft, servedName } from './server-house.ts';
 import { displayUnits, showArea, showLength, saidIn } from '../core/display-units.ts';
 import { showChanges } from './changes.ts';
 import { roomInside } from '../geom/room-inside.ts';
@@ -151,7 +151,7 @@ import { rememberRecent, repicture } from './recent.ts';
 import { mountDrafts, mountMissing } from './recovery-ui.ts';
 import { houseName, pictureUrl, planThumb } from './home-logic.ts';
 import { saveProjectDialog } from './save-project-ui.ts';
-import { beforeSave, keepFirst } from './versions-store.ts';
+import { beforeSave, hasHistory, keepFirst, keepMine } from './versions-store.ts';
 import { watchDisk } from './disk-watch.ts';
 import { mountCameraBack } from './camera-back.ts';
 import { HistoryFlash } from './history-flash.ts';
@@ -1874,12 +1874,16 @@ async function save(as = false, overwriteVersion?: string, auto = false): Promis
     if (as && !canSaveFile) return downloadCopy(ed);
     if (!as) return saveKept(ed, { open: (r) => openHouse(r), combine: (other, base) => disk.ask(other, base) }, auto);
   }
-  const keepVersion = as ? null : beforeSave(source, overwriteVersion);      // #424
+  const keepVersion = beforeSave(as ? null : source, overwriteVersion);      // #424
+  const server = serverHandle(source);
+  if (server) server.hand = !auto;      // #896
   const first = keepFirst(source, { always: overwriteVersion !== undefined, auto });
   try {
     const outcome = await ed.save(as, (s, text, as) =>
       files.save(s, text, as, { pick: (window as any).showSaveFilePicker?.bind(window), download: files.download, overwriteVersion, replacing: first.replacing }));
-    if (outcome === 'written' && !first.kept) keepVersion?.();
+    if (outcome === 'written') void keepVersion({ hand: !auto, kept: first.kept, ...(as ? { to: ed.source } : {}) }).then((kept) => {
+      if (!kept && !auto && !first.lost) ed.toast(t('Saved, but this version could not be kept in History.'));
+    });
     if (outcome === 'written' && ed.source) void repicture(ed.source, planThumb(doc!.toString()), doc!.toString()).catch(console.warn);
     if (source && (outcome === 'written' || outcome === 'downloaded')) void keepUnderlayImages(ed, source, outcome).catch((e) => ed.toast(t('Could not check the house\'s files: {n}', { n: (e as Error).message })));
     // saved under a new file: that is now the one to reopen
@@ -1900,10 +1904,13 @@ async function save(as = false, overwriteVersion?: string, auto = false): Promis
     if (!as && why && home!.lose(why, false, files.homeAt(source!))) return home!.ask();       // its file cannot be written now (#803)
     if (!(e instanceof files.DiskConflict) || !source?.handle) return ed.toast((e as Error).message);
     const inHA = source.label === 'Home Assistant';        // the draft kept there (#409)
+    const history = await hasHistory(source).catch(() => false);      // #896
     const dialog = document.createElement('dialog');
     dialog.setAttribute('aria-label', inHA ? t('Draft changed in Home Assistant') : t('File changed on disk'));
     dialog.append(h('h3', {}, source.name), h('p', {}, inHA ? t('This house changed in Home Assistant (another tab) since you opened or saved it.') : e.message),
-      h('p', {}, inHA ? t('Reload discards local edits. Overwrite replaces the changed draft.') : t('Reload discards local edits. Overwrite replaces the changed file.')));
+      h('p', {}, history ? (inHA ? t('Reload opens the changed draft and keeps what you have here in History. Overwrite replaces the draft and keeps that one in History.')
+        : t('Reload opens the changed file and keeps what you have here in History. Overwrite replaces the file and keeps that one in History.'))
+        : inHA ? t('Reload discards local edits. Overwrite replaces the changed draft.') : t('Reload discards local edits. Overwrite replaces the changed file.')));
     const action = (label: string, run: () => void) => {
       const button = h('button', {}, label);
       button.onclick = () => {
@@ -1914,9 +1921,10 @@ async function save(as = false, overwriteVersion?: string, auto = false): Promis
     };
     action(t('Cancel'), () => {});
     action(t('Save a copy'), () => void save(true));
-    action(inHA ? t('Reload from Home Assistant') : t('Reload from disk'), () => {
+    action(inHA ? t('Reload from Home Assistant') : t('Reload from disk'), async () => {
       const before = doc?.toString();
-      void files.readHouse(source.handle!, text => {
+      if (history && !await keepMine(source, before!)) return ed.toast(t('What you have here could not be kept in History, so nothing was reloaded.'));
+      await files.readHouse(source.handle!, text => {
         if (source !== ed.source || doc !== ed.doc) return false;
         if (before !== doc?.toString()) {
           ed.toast(t('Reload cancelled because local edits changed.'));

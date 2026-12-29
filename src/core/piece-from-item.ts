@@ -5,6 +5,7 @@
 import { LIB, drawnFromModel, modelPaint } from '../geom/furniture.ts';
 import { B, TYPES } from '../geom/furniture-shapes.ts';
 import { closetSensorDoors } from '../geom/furniture-built-in.ts';
+import { HAS_FLUE } from '../geom/heating.ts';
 import { specMaterial } from '../geom/furniture-library.ts';
 import { Materials, type Material } from '../geom/materials.ts';
 import { Mesh, type V2 } from '../geom/mesh.ts';
@@ -23,6 +24,7 @@ const CATEGORY: Record<string, ModelCategory> = {
   sofa: 'Living', armchair: 'Living', rug: 'Living', tv: 'Living', piano: 'Living', speaker: 'Living', plant: 'Living', table: 'Dining', round_table: 'Dining', chair: 'Dining',
   desk: 'Office', bed: 'Bedroom', wardrobe: 'Storage', closet: 'Storage', bookcase: 'Storage', sideboard: 'Storage', kitchen: 'Kitchen', island: 'Kitchen', fridge: 'Kitchen',
   washer: 'Bathroom', toilet: 'Bathroom', washbasin: 'Bathroom', bathtub: 'Bathroom', shower: 'Bathroom', lamppost: 'Lighting',
+  wood_stove: 'Other', fireplace: 'Other', tiled_stove: 'Other', sauna_heater: 'Bathroom', sauna_bench: 'Bathroom', dryer: 'Bathroom', dishwasher: 'Kitchen', oven: 'Kitchen', water_heater: 'Other', wall_heat_pump: 'Other',
   car: 'Outdoor', fence: 'Outdoor', parasol: 'Outdoor', trampoline: 'Outdoor', mailbox: 'Outdoor', shed: 'Outdoor', pergola: 'Outdoor',
 };
 
@@ -32,9 +34,10 @@ const CATEGORY: Record<string, ModelCategory> = {
 export type Loss = 'options' | 'component' | 'screen' | 'pattern';
 /** Why a thing has no parts to open. `kit`: a ready-made model of the furniture kit; `library`, `file`: a model from
  *  the library or a file of one's own; `plant`: planting, ground or water; `doors`: a closet whose doors follow
- *  sensors; `many`: more parts than a piece can have; `shape`: drawn in a way that is not parts; `missing`: its model
+ *  sensors; `flue`: a fire
+ *  whose pipe follows the ceiling; `many`: more parts than a piece can have; `shape`: drawn in a way that is not parts; `missing`: its model
  *  is not in the house file, or is not valid. */
-export type NoParts = 'kit' | 'library' | 'file' | 'import' | 'plant' | 'doors' | 'many' | 'shape' | 'missing';
+export type NoParts = 'kit' | 'library' | 'file' | 'import' | 'plant' | 'doors' | 'flue' | 'many' | 'shape' | 'missing';
 
 export interface Piece {
   spec: ModelSpec;
@@ -230,7 +233,11 @@ export function pieceOf(house: Pick<House, 'materials' | 'models' | 'defaults'>,
   }
   const canSimple = !NOT_PIECES.has(type) && Object.hasOwn(LIB, type);
   if (model && !simple) return { ok: false, why: model.startsWith('lib:') ? 'library' : /\.(glb|gltf)$/i.test(model) ? 'file' : 'kit', ...(canSimple ? { simple: true as const } : {}) };
-  if (!model && !simple && drawnFromModel(item, house.defaults?.furniture)) return { ok: false, why: 'kit', ...(canSimple ? { simple: true as const } : {}) };
+  if (!model && !simple && drawnFromModel(item, house.defaults?.furniture)) {
+    const from = LIB[type]?.[0];
+    return { ok: false, why: typeof from === 'string' && from.startsWith('lib:') ? 'library' : 'kit', ...(canSimple ? { simple: true as const } : {}) };
+  }
+  if (HAS_FLUE.has(type) && item.flue !== 'none') return { ok: false, why: 'flue' };
   if (type === 'closet' && closetSensorDoors(item).length) return { ok: false, why: 'doors' };
   const r = recorded(item, mats, name, simple);
   if (typeof r === 'string') return { ok: false, why: r };

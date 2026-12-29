@@ -12,6 +12,7 @@ import { arcLocal } from '../geom/arc.ts';
 import { dirToSite } from '../core/frame.ts';
 import type { Floor, House, Item, P2, Side, Wall } from '../core/spec.ts';
 import { wallAxis } from '../core/electrical.ts';
+import { openingLines } from '../geom/opening-lines.ts';
 import { resolveOpening } from '../geom/openings.ts';
 import { ceilingOf, type CeilingFn } from '../geom/site.ts';
 import { itemFootprint } from '../app/plan-items.ts';
@@ -24,6 +25,7 @@ import { pointWords, sheetWords, type SheetLanguage } from './sheet-words.ts';
 import { compassWord, faceKey, faceNames, faceNormal, facesOf, fromDir, sideOf, type Face } from './elevation-names.ts';
 import { itemType, materialName } from './thing-names.ts';
 import { INK, Ink, LW, THIN, esc, f2, frame, place, placeBare, slug, svgDoc, type Pt } from './sheet.ts';
+import { wallTop } from '../core/wall-top.ts';
 
 export type { Face } from './elevation-names.ts';
 export interface ElevationOptions extends SheetLanguage, PlannedOption {
@@ -88,7 +90,7 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
     const o = wallAxis(w).origin;
     return w.horiz ? [c, o[1]] : [o[0], c];
   };
-  const top = w.top ?? f.height;
+  const top = wallTop(w, f);
   const notes: string[] = [];
   if (w.outer && face === 'outer') notes.push(say('gables not drawn'));
   if (w.arc) notes.push(say('curved wall: drawn unrolled along its arc'));
@@ -114,7 +116,7 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
   const openings = w.ops.map((op, i) => {
     const r = resolveOpening(op, f), a = xOf(axisPoint(r.a)), b = xOf(axisPoint(r.b));
     return { id: ids[i]?.id ?? `${w.src}.openings[${i}]`, kind: op.kind, x0: Math.min(a, b), x1: Math.max(a, b), z0: r.sill, z1: Math.min(r.head, top, lowTop(Math.min(a, b), Math.max(a, b))), leaf: r.leaf,
-      outline: op.outline?.map(([c, z]) => [xOf(axisPoint(c)), z] as P2) };
+      outline: op.outline?.map(([c, z]) => [xOf(axisPoint(c)), z] as P2), lines: openingLines(op, r.sill, r.head, house.openingStyles) };
   }).filter((o) => o.z1 > o.z0 + 0.01);
   const points = (f.electrical ?? []).filter((p) => p.wall === w.src && dot(p.normal, n) > .5)
     .map((p) => ({ id: p.id, type: p.type, gang: p.gang, label: pointWords(p, say), x: xOf([p.at[0], p.at[1]]), z: p.height }))
@@ -163,7 +165,18 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
     const fill = o.kind === 'window' ? '#dfeaf2' : '#fff';
     if (o.outline) S.poly(o.outline.map(([x, z]) => toSheet(x, z)), { fill, stroke: INK, w: .3, data: `data-opening="${esc(o.id)}"` });
     else S.poly(box(o.x0, o.x1, o.z0, o.z1), { fill, stroke: INK, w: .3, data: `data-opening="${esc(o.id)}"` });
-    if (o.kind === 'door' && o.leaf) S.poly(box(o.x0 + .04, o.x1 - .04, 0, Math.min(o.leaf, o.z1)), { stroke: THIN, w: LW.ext });
+    // its panes, glazing bars, side lights and folding panels (#883), under the ceiling as the opening is
+    const at = (u: number) => xOf(axisPoint(u)), part = (r: { a: number; b: number; z0: number; z1: number }, ink: string, w: number) => {
+      const [u, v] = [at(r.a), at(r.b)].sort((p, q) => p - q), z1 = Math.min(r.z1, o.z1);
+      if (z1 > r.z0) S.poly(box(u, v, r.z0, z1), { fill: '#dfeaf2', stroke: ink, w, data: 'data-pane=""' });
+    };
+    for (const r of o.lines?.glass ?? []) part(r, THIN, LW.ext);
+    for (const r of o.lines?.bars ?? []) part(r, THIN, LW.ext / 2);
+    const [l0, l1] = o.lines?.leaf ? o.lines.leaf.map(at).sort((p, q) => p - q) : [o.x0, o.x1];
+    if (o.kind === 'door' && o.leaf) {
+      S.poly(box(l0 + .04, l1 - .04, 0, Math.min(o.leaf, o.z1)), { stroke: THIN, w: LW.ext });
+      for (const u of o.lines?.joints ?? []) S.line([X(at(u)), Y(0)], [X(at(u)), Y(Math.min(o.leaf, o.z1))], LW.ext);
+    }
   }
   // things against the face
   for (const it of items) {

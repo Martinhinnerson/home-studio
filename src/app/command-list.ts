@@ -35,6 +35,10 @@ import { plotHouseCommands } from './plot-houses-commands.ts';
 import { drawnAreaCommands } from './drawn-area.ts';
 import { siteHandCommands } from './site-handedit-commands.ts';
 import { piecePick } from './piece-pick.ts';
+import { stairPick } from './stair-pick.ts';
+import { wallPick } from './wall-pick.ts';
+import { underActions } from './stair-under.ts';
+import { offersWell } from './panel-window-well.ts';
 import { openRepeat, repeatable } from './tool-repeat.ts';
 
 export interface Command extends Searchable {
@@ -77,13 +81,19 @@ export type AddCommand = (id: string, group: string, label: string, run: (went?:
 export const WORDS: Record<string, string> = {
   'tool:select': 'select move turn|select tool|pointer|markeraverktyget|markera flytta vrid|välj',
   'tool:walls': 'walls|draw wall|chimney|väggar|rita vägg|skorsten',
+  'wall:low': 'low wall|half wall|knee wall|pony wall|partition|room divider|parapet|solid block|pillar|chimney core|låg vägg|halvvägg|bröstning|skärmvägg|halvhög vägg|avdelare|massivt block|pelare',
   'tool:openings': 'doors windows|add door|add window|dörrar fönster|öppningar|window|door|fönster|dörr',
   'tool:rooms': 'rooms|draw room|rum|rita rum',
+  'stair:lw': 'winders|winder stair|winding stair|wedge steps|quarter turn|stairs without a landing|kvartssvängd trappa|svängd trappa|vinkeltrappa',
+  'stair:uw': 'winders|winder stair|winding stair|wedge steps|half turn|stairs without a landing|halvsvängd trappa|svängd trappa|u-trappa',
+  'stair:spiral': 'spiral staircase|spiral stairs|helical|round stairs|centre pole|spiraltrappa|vindeltrappa|rundtrappa',
+  under: 'under the stairs|below the steps|open risers|closed stairs|solid stairs|storage under stairs|under trappan|öppen trappa|sluten trappa|sättsteg|massiv trappa',
   'tool:stairs': 'stairs|floor opening|void|hatch|trappa trappor|bjälklagsöppning|lucka',
   'tool:furniture': 'furniture|library|möbler|möbelbibliotek',
   'tool:devices': 'devices|lamps|sensors|enheter|lampor|sensorer',
   'tool:roof': 'roof|dormer|chimney|tak|takkupa|skorsten',
   'tool:paint': 'paint|colour|color|material|måla|färg',
+  'paint-ceiling': 'ceiling|ceiling material|ceiling colour|panel ceiling|panelled ceiling|innertak|tak i rummet|måla tak|måla taket|paneltak|panel i taket',
   'tool:dimension': 'dimension|annotation|mått|måttsätt',
   'tool:underlay': 'underlay|trace plan image|trace walls|scan|spåra väggar|underlag|planritning bild',
   'tool:guides': 'guides|helper lines|hjälplinjer',
@@ -159,8 +169,8 @@ export const WORDS: Record<string, string> = {
   'menu-alternatives': 'alternatives and designs|alternatives|designs|options|variants|compare|choose|alternativ|förslag|varianter|jämför|välj|second design|style|styles|style version|new alternative|edit alternative|stil|stilar|stilversion|nytt alternativ|ändra alternativ',
   'menu-renovation': 'renovation and timeline|demolition|renovering tidslinje|rivning',
   'export-archive': 'export project archive|exportera projektarkiv',
-  'export-drawing': 'export drawing|pdf|pdf svg|print|exportera ritning|skriv ut|drawing pdf|print plan|skriva ut',
-  'export-drawing-set': 'export drawing set|exportera ritningsuppsättning|schedule|schedules|door schedule|ritningar|förteckning|dörrförteckning',
+  'export-drawing': 'export drawing|pdf|pdf svg|print|exportera ritning|skriv ut|drawing pdf|print plan|skriva ut|facade|facades|elevation drawing|north facade|east facade|south facade|west facade|fasad|fasader|fasadritning|norrfasad|österfasad|söderfasad|västerfasad|bygglov|building permit',
+  'export-drawing-set': 'export drawing set|exportera ritningsuppsättning|schedule|schedules|door schedule|ritningar|förteckning|dörrförteckning|facade drawings|fasadritningar',
   'export-model': 'export for other programs|cad dxf autocad|3d model glb gltf blender sketchup|bim ifc building model revit archicad|exportera till andra program|3d-modell|byggnadsmodell|bygghandling arkitekt|export|exportera',
   'menu-share': 'share a view|3d send partner carpenter|dela vy skicka snickare mäklare|share|dela',
   'menu-wishes': 'wishes|requests|notes|önskemål|anteckningar',
@@ -191,7 +201,10 @@ export const WORDS: Record<string, string> = {
   'flip-hinge': 'flip hinge|door|vänd gångjärn|dörr',
   'flip-swing': 'flip swing|door|vänd slagriktning|dörr',
   'select-wall': 'select wall|markera vägg',
-  'door-opens': 'sliding door|sliding doors|slide|pocket door|double door|hinged door|skjutdörr|skjutdörrar|skjutbar dörr|pardörr|gångjärn',
+  'door-opens': 'sliding door|sliding doors|slide|pocket door|double door|hinged door|folding door|bifold|vikdörr|skjutdörr|skjutdörrar|skjutbar dörr|pardörr|gångjärn',
+  'opening-look': 'glazing bars|muntins|window grid|side light|sidelight|folding door|three-pane window|sill board|threshold|casing|spröjs|spröjsar|spröjsat fönster|sidoljus|vikdörr|treluftsfönster|fönsterbräda|tröskel|foder',
+  'window-well': 'window well|light well|area well|basement window|egress window|ljusbrunn|ljusbrunnar|källarfönster|ljusschakt',
+  'opening-shape': 'round window|arched window|arched passage|six-sided window|hexagon|porthole|runt fönster|rund|välvt fönster|valvöppning|sexkantigt fönster|sexkant',
   turn: 'turn rotate 90|vrid rotera',
   'add-point': 'add point|add corner|new corner|lägg till punkt|lägg till hörn|nytt hörn',
   'remove-point': 'remove point|delete corner|remove corner|ta bort punkt|ta bort hörn',
@@ -291,9 +304,11 @@ export const WORDS: Record<string, string> = {
   'line-up': 'align with the map|match the road|move the plot|move the house and the plot|shift the map|rotate the map|turn the plot|road does not match|passa in tomten|rikta in|flytta tomten|flytta kartan|vrid tomten|vrid kartan|vägen stämmer inte|justera mot vägen|linjera',
   'place-on-map': 'position|where the house is|latitude longitude|north|address|coordinates|compass|läge|plats|norr|väderstreck|adress|koordinater|latitud longitud',
   'fetch-neighbours': 'fetch neighbours|get neighbours|neighbouring houses|download buildings|hämta grannar|hämta grannhus|hämta byggnader',
+  areas: 'areas|living area|secondary area|footprint|gross area|floor area|boarea|biarea|byggnadsarea|bruttoarea|boyta|biyta|kvadratmeter',
   'usual-sizes': 'usual sizes|defaults|standard sizes|wall thickness|vanliga mått|standardmått|väggtjocklek',
   'floor-sizes': 'ceiling height|room height|floor height|takhöjd|rumshöjd|våningshöjd',
   'floor-settings': 'floor settings|floor name|rename floor|facade|sloped ceiling|våningens inställningar|byt namn på våningen|fasad|snedtak',
+  'corner-boards': 'corner boards|corner trim|facade corners|white corners|trim boards|knutbrädor|knutar|hörnbrädor|vita knutar|fasadhörn',
   'floor-buildup': 'floor layers|slab|bjälklag|golvets lager',
   'plot-ground': 'plot size|ground level|grade|tomtens storlek|marknivå',
   'house-language': 'house language|language of names|husets språk',
@@ -366,6 +381,8 @@ export function commandList(deps: CommandDeps): Command[] {
     });
   }
 
+  // #888: a low wall or a solid block is a choice of Walls
+  add('wall:low', t('Tools'), t('Low wall or block'), () => { if (ed.alternative) return void ed.lookOnly(); wallPick.want = 'block'; deps.setTool('walls'); }, { reason: noHouse, needs: { level: 'floor' } });
   // #762: Railings is a mode of Walls and Fences & hedges, not a rail button of its own
   add('tool:railings', t('Tools'), t('Railings'), () => (ed.alternative ? void ed.lookOnly() : deps.setTool('railings')), { key: key('tool:railings'), reason: noHouse });
   // #797: ready-made pieces: Balcony and Porch roof are choices of Doors & windows, Carport of Building
@@ -374,6 +391,11 @@ export function commandList(deps: CommandDeps): Command[] {
   piece('balcony', t('Add a balcony'), 'openings', 'floor');
   piece('porch', t('Add a porch roof'), 'openings', 'floor');
   piece('carport', t('Add a carport'), 'building', 'site');
+  // #875, #876: the turning stairs are kinds of the Stair tool; #893: the row in Properties
+  for (const [k, label] of [['lw', t('Add an L stair with wedge steps')], ['uw', t('Add a U stair with wedge steps')], ['spiral', t('Add a spiral stair')]] as const) {
+    add(`stair:${k}`, t('Tools'), label, () => { if (ed.alternative) return void ed.lookOnly(); stairPick.want = k; deps.setTool('stairs'); }, { reason: noHouse, needs: { level: 'floor' } });
+  }
+  for (const a of underActions(ed)) add(a.id, t('Selection'), a.label, () => (ed.alternative ? void ed.lookOnly() : a.run()), { reason: noHouse || a.reason });
   add('ground-heights', t('Tools'), t('Bring in heights from a file…'), () => bringInHeights(ed), { needs: { level: 'site' } });
   add('suggest-retaining', t('Tools'), t('Suggest retaining walls'), () => suggestRetaining(ed), {
     needs: { level: 'site' }, reason: hasTerrain(ed) ? '' : t('Only on the whole plot, where there is terrain') });
@@ -518,6 +540,16 @@ export function commandList(deps: CommandDeps): Command[] {
     deps.context.commands(['properties'])[0]?.run();
     reveal(() => one('#panel-body .door-opens'), 'button[aria-pressed="true"]');
   }, { reason: noHouse || (door ? '' : t('Select a door first')) });
+  // how it looks and its shape (#883, #884): the rows of its Properties, also with several windows selected
+  const kinds = ed.selected.map((s) => (s.kind === 'opening' ? (ed.doc?.get(s.path) as { type?: unknown } | undefined)?.type ?? 'window' : ''));
+  const rowOf = (selector: string) => () => { deps.context.commands(['properties'])[0]?.run(); reveal(() => one(selector), 'button[aria-pressed="true"]'); };
+  add('opening-look', t('Selection'), t('How the door or window looks: panes, glazing bars, side light'), rowOf('#panel-body .style-rows .style-pictures'),
+    { reason: noHouse || (kinds.length === 1 && (kinds[0] === 'door' || kinds[0] === 'window') ? '' : t('Select a door or window first')) });
+  const wellKind = kinds.length === 1 && (kinds[0] === 'door' || kinds[0] === 'window');
+  add('window-well', t('Selection'), t('Window well outside a basement window or door'), rowOf('#panel-body [data-window-well]'),
+    { reason: noHouse || (!wellKind ? t('Select a door or window first') : offersWell(ed, ed.selected[0]) ? '' : t('Select a window or door whose lower edge is below the ground outside')) });
+  add('opening-shape', t('Selection'), t('Shape of the window or passage: round, arched, six-sided'), rowOf('#panel-body .shape-pictures'),
+    { reason: noHouse || (kinds.length && kinds.every((k) => k === 'window' || k === 'open') ? '' : t('Select a window or a passage first')) });
   add('repeat', t('Selection'), t('Repeat'), () => openRepeat(ed), { reason: noHouse || (repeatable(ed) ? '' : t('Select something that can be copied')) });
   // a point of the selected garden shape (#848): the panel's button; on the canvas a click on a +
   add('add-point', t('Selection'), t('Add point'), () => pointEdit(ed)?.add(), { reason: noHouse || (pointEdit(ed)?.points() ? '' : t('Select a garden shape first')) });

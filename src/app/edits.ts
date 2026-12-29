@@ -257,6 +257,10 @@ export function setRoomFloor(doc: Doc, src: string, material: string | null): vo
   doc.set([...doc.pathOf(src), 'floor'], material);
 }
 
+export function setRoomCeiling(doc: Doc, src: string, material: string): void {
+  doc.set([...doc.pathOf(src), 'ceiling'], material);
+}
+
 export function setItemMaterial(doc: Doc, uid: string, material: string): void {
   const hit = doc.findItem(uid);
   if (!hit) throw new Error(`no item ${uid}`);

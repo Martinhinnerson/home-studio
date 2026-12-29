@@ -92,7 +92,7 @@ export function writeGlb(roots: SceneNode[], opts: { generator?: string; doubleS
       },
     };
     if (alpha < 1) j.alphaMode = 'BLEND';
-    if (opts.doubleSided !== false) j.doubleSided = true;
+    if (opts.doubleSided !== false && !m.oneSided) j.doubleSided = true;
     if (m.emissive) j.emissiveFactor = hexToLinear(m.emissive).map(r6);
     const extras = cleanExtras(m.extras);
     if (extras) j.extras = extras;

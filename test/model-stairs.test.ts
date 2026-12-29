@@ -72,8 +72,8 @@ describe('stairs: errors', () => {
     expect(() => normalize(r)).toThrow(msg);
   };
   test('an L stair needs a turn', () => fails({ rect: [0, 0, 2, 3], shape: 'l' }, /needs turn: left or right/));
-  test('turn only for l or u', () => fails({ rect: [0, 0, 2, 3], turn: 'left' }, /turn is for an l or u stair/));
-  test('unknown shape', () => fails({ rect: [0, 0, 2, 3], shape: 'spiral' }, /shape must be straight, l or u/));
+  test('turn only for l or u', () => fails({ rect: [0, 0, 2, 3], turn: 'left' }, /turn is for a stair that turns/));
+  test('unknown shape', () => fails({ rect: [0, 0, 2, 3], shape: 'round' }, /shape must be straight, l, u or spiral/));
   test('flights too wide for a U', () => fails({ rect: [0, 0, 2, 3], shape: 'u', turn: 'left', width: 1.2 }, /do not fit across/));
   test('a landing that leaves no flights', () => fails({ rect: [0, 0, 1, 3], landing: 2.5 }, /leaves less than 1 m/));
   test('steps', () => fails({ rect: [0, 0, 1, 3], steps: 1.5 }, /steps must be a whole number/));

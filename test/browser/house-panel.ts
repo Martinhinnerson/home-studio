@@ -76,6 +76,30 @@ try {
   await page.evaluate(() => (window as any).studio.ed.undo()); await settle();
   assert.equal((await raw()).language, undefined);
 
+  // #882: the area totals, and a room that counts as secondary
+  const areas = page.locator('[data-house-more=areas]'), sums = () => areas.locator('[data-area]').evaluateAll((l) => Object.fromEntries(l.map((r) => [(r as HTMLElement).dataset.area, parseFloat(r.querySelector('td')!.textContent!)])));
+  await areas.locator(':scope > summary').click();
+  await areas.locator('[data-area=gross]').waitFor();
+  const before = await sums();
+  assert.ok(before.living! > 0 && before.gross! > before.living! && before.footprint! > 0, JSON.stringify(before));
+  assert.match(await areas.locator('[data-areas-rule]').innerText(), /SS 21054.*not a certified/);
+  if (shots) { await areas.scrollIntoViewIfNeeded(); await page.screenshot({ path: join(shots, 'areas-1280.png') }); }
+  const src = await page.evaluate(() => { const { ed } = (window as any).studio, f = ed.house.floors.find((x: any) => x.rooms.length); ed.select(ed.selectionFrom({ src: f.rooms[0].src })); return f.rooms[0].src as string; });
+  await page.locator('[data-counts-as]').waitFor();
+  assert.equal(await page.locator('[data-counts-as] option:checked').innerText(), 'Automatic: living area');
+  await page.selectOption('[data-counts-as]', 'secondary');
+  await settle();
+  if (shots) { await page.locator('[data-counts-as]').scrollIntoViewIfNeeded(); await page.screenshot({ path: join(shots, 'counts-as.png') }); }
+  await page.evaluate(() => (window as any).studio.ed.select(null));
+  await page.click('#panel-tabs [data-tab=house]');
+  await areas.locator('[data-area=gross]').waitFor();
+  const after = await sums();
+  assert.ok(after.secondary! > before.secondary! && after.living! < before.living!, `${src} moved: ${JSON.stringify(after)}`);
+  assert.ok(Math.abs(after.living! + after.secondary! - before.living! - before.secondary!) < 0.11, 'and the two together stay');
+  await page.evaluate(() => (window as any).studio.ed.undo()); await settle();
+  await areas.locator('[data-area=gross]').waitFor();
+  assert.deepEqual(await sums(), before, 'one undo takes it back');
+
   await page.setViewportSize({ width: 375, height: 800 });
   if (shots) await page.screenshot({ path: join(shots, 'house-375.png') });
   assert.deepEqual(errors, []);

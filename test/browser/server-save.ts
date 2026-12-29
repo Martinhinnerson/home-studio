@@ -84,7 +84,7 @@ try {
   await save(page);
   await homeSays(page, /^Saved to house\.yaml in cottage · /);
   assert.equal(disk(), HOUSE.replace('at: [2, 2]', 'at: [3, 2]'), 'only the edit, with every comment');
-  assert.deepEqual(versions().map((v: any) => v.reason), ['before-save']);
+  assert.deepEqual(versions().map((v: any) => v.reason), ['before-save', 'saved']);
   await page.reload();
   await loaded(page);
   await edit(page, 1, [5, 4]);
@@ -93,10 +93,48 @@ try {
   await page.evaluate(() => document.getElementById('menu-versions')!.click());
   const list = page.locator('.ver-list li');
   await list.first().waitFor();
-  assert.equal(await list.count(), 1);
-  assert.match(await page.locator('.ver-note').innerText(), /also kept when you save/);
+  assert.equal(await list.count(), 3);
+  assert.match(await page.locator('.ver-note').innerText(), /What you save is kept here each time/);
   await page.screenshot({ path: join(shots, 'history-1280.png') });
   await page.keyboard.press('Escape');
+
+  // --- a script writes the whole file after a save: said at once, and the saved house comes back (#896) ------------------
+  const mine = disk(), script = HOUSE.replace('Cottage ', 'Script ');
+  writeFileSync(file, script);
+  const told = page.locator('#disk-offer');
+  await told.waitFor({ timeout: 15000 });
+  assert.match(await told.innerText(), /You see the file’s version now\. Your version from .*\d.* is kept in History/);
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.house), 'Script');
+  await page.screenshot({ path: join(shots, 'yours-1280.png') });
+  await told.locator('[data-act=mine]').click();
+  await told.waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.house), 'Cottage');
+  assert.equal(disk(), script, 'only Save writes it');
+  await save(page);
+  assert.equal(disk(), mine);
+  // and with unsaved edits: the file's version is chosen, both of one's own are in History after a reload, in another browser
+  await edit(page, 1, [5, 5]);
+  writeFileSync(file, HOUSE.replace('Cottage ', 'Script two ').replace('at: [5, 3]', 'at: [6, 3]'));
+  await told.waitFor({ timeout: 15000 });
+  assert.match(await told.innerText(), /What you saved at .* and your edits go to History/);
+  await page.screenshot({ path: join(shots, 'yours-and-edits-1280.png') });
+  await told.locator('[data-act=disk]').click();
+  await told.waitFor({ state: 'detached' });
+  await page.context().close();
+  page = await visit();
+  await open(page);
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.house), 'Script two');
+  await page.evaluate(() => document.getElementById('menu-versions')!.click());
+  await page.locator('.ver-list button').first().waitFor();
+  assert.deepEqual((await page.locator('.ver-list button strong').allInnerTexts()).slice(0, 2), ['Your version, before the file’s was used', 'Saved by you']);
+  await page.locator('.ver-list button', { hasText: 'Saved by you' }).first().click();
+  await page.waitForFunction(() => document.querySelector('.ver-look h3')?.textContent === 'Saved by you' && !!document.querySelector('.ver-acts button.on'));
+  await page.screenshot({ path: join(shots, 'history-saved-1280.png') });
+  await page.locator('.ver-acts button.on').click();
+  await page.locator('.versions-dialog').waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.doc.toString()), mine, 'what was saved, byte for byte');
+  writeFileSync(file, mine);
+  await open(page);
 
   // --- the file changed by something else, before the page has looked ----------------------------------------------------
   await edit(page, 0, [3.5, 2]);
@@ -124,8 +162,8 @@ try {
   await second.locator('dialog[open] button', { hasText: 'Overwrite' }).click();
   await clean(second);
   assert.match(disk(), /at: \[4, 2\]/);
-  assert.equal(versions().length, before + 1);
-  const kept = JSON.parse(readFileSync(join(dir, `house.history/${versions().at(-1).id}.json`), 'utf8')).house;
+  assert.equal(versions().length, before + 1, 'the first tab’s save is a version already; the second one’s is new');
+  const kept = JSON.parse(readFileSync(join(dir, `house.history/${versions().at(-2).id}.json`), 'utf8')).house;
   assert.equal(readFileSync(join(dir, 'house.history/objects', kept), 'utf8'), first, 'what was overwritten is in History');
   await second.close();
 
@@ -229,6 +267,15 @@ try {
   await page.screenshot({ path: join(shots, 'restarted-390-sv.png') });
   await save(page);
   assert.match(disk(), /at: \[3\.1, 2\]/);
+  writeFileSync(file, disk().replace('house: Cottage', 'house: Skript'));
+  await page.locator('#disk-offer').waitFor({ timeout: 15000 });
+  assert.match(await page.locator('#disk-offer').innerText(), /Din version från \d\d:\d\d finns i historiken/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#disk-offer button')].every((b) => b.getBoundingClientRect().right <= innerWidth)), true);
+  await page.screenshot({ path: join(shots, 'yours-390-sv.png') });
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await page.screenshot({ path: join(shots, 'yours-390-sv-dark.png') });
+  await page.locator('#disk-offer [data-act=theirs]').click();
+  await page.locator('#disk-offer').waitFor({ state: 'detached' });
   await page.context().close();
 
   assert.deepEqual(errors, []);

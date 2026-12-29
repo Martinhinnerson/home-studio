@@ -243,7 +243,7 @@ class Model {
 // ---------------------------------------------------------------------------------------------
 // the export
 
-interface Dr { name: string; hinge: [number, number]; width: number; height: number; entity?: string | null; src: string }
+interface Dr { name: string; hinge: [number, number]; closed: number; width: number; height: number; entity?: string | null; src: string }
 type Placed = { ref: Ref; storey: number };
 
 const SLAB_LOWEST = 0.15;       // no data: default slab thickness under the lowest floor
@@ -327,7 +327,7 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
       seenSrc.set(w.kind + w.src, n);
       const idKey = `${w.kind === 'skin' ? 'skin' : 'wall'}:${key}:${w.src}${w.side ? ':' + w.side : ''}${n > 1 ? ':' + n : ''}`;
       const isSkin = w.kind === 'skin';
-      let frame: Frame, z0 = 0, z1 = ceiling;
+      let frame: Frame, z0 = 0, z1 = w.height ?? ceiling;
       const angled = w.angle !== undefined && w.angle !== null;
       const { arc } = w;
       if (arc) frame = { place, len: arc.length + w.thickness!, t: w.thickness!, u0: 0, end: (u) => arcPoint(arc, u) };
@@ -360,7 +360,7 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
         let oz0: number, oz1: number;
         if (kind === 'window') [oz0, oz1] = [fl.sill, fl.head];
         else if (kind === 'door') [oz0, oz1] = [0, fl.head];
-        else [oz0, oz1] = isSkin ? [z0 - 0.05, w.open_top ?? z1] : [-0.05, ceiling];
+        else [oz0, oz1] = isSkin ? [z0 - 0.05, w.open_top ?? z1] : [-0.05, z1];
         if (isSkin && kind === 'door') oz0 = 0;
         const opKey = `${idKey}/op/${pyRound(a, 3)}-${pyRound(b, 3)}`;
         const op = m.root('IFCOPENINGELEMENT', opKey, 'Opening', null, null, frame.place,
@@ -377,7 +377,10 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
           for (const dr of doors)
             hinge.forEach((h, k) => {
               const dist = Math.hypot(dr.hinge[0] - h[0], dr.hinge[1] - h[1]);
-              if (dist < frame.t + 0.15 && (!best || dist < best.d)) best = { d: dist, dr, k };
+              // beside a side light the leaf hangs inside the opening, not at its end (#883)
+              const inside = !!dr.src?.startsWith(w.src + '.') && dr.width < width - 0.1
+                && hinge.reduce((l, e) => l + Math.hypot(dr.hinge[0] - e[0], dr.hinge[1] - e[1]), 0) < width + 0.05;
+              if ((dist < frame.t + 0.15 || inside) && (!best || dist < best.d)) best = { d: dist, dr, k };
             });
           const found = best as { d: number; dr: Dr; k: number } | null;
           if (found) doors.splice(doors.indexOf(found.dr), 1);
@@ -388,14 +391,20 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
           const hh = Math.min(height, oz1 - oz0);
           const mid = frame.t / 2;
           const lining = m.vring(0, 0, width, hh, 0.05, mid - 0.04, mid + 0.04);
-          const leaf = m.vrect(0.05, 0, width - 0.05, hh - 0.05, mid - 0.02, mid + 0.02);
+          // the leaf's stretch of the opening: all of it, or what its side lights leave (their glass beside it, #883)
+          const at = dr ? (dr.hinge[0] - p[0]) * d[0] + (dr.hinge[1] - p[1]) * d[1] : 0, way = dr ? Math.cos((dr.closed * Math.PI) / 180) * d[0] + Math.sin((dr.closed * Math.PI) / 180) * d[1] : 1;
+          const lit = !!dr?.src?.startsWith(w.src + '.') && dr.width < width - 0.1;
+          const [l0, l1] = lit ? [Math.min(at, at + way * dr!.width), Math.max(at, at + way * dr!.width)] : [0, width];
+          const leaf = m.vrect(Math.max(0.05, l0), 0, Math.min(width - 0.05, l1), hh - 0.05, mid - 0.02, mid + 0.02);
+          const lights = lit ? ([[0.05, l0 - 0.05], [l1 + 0.05, width - 0.05]] as const).filter(([u, v]) => v - u > 0.05).map(([u, v]) => m.vrect(u, 0.05, v, hh - 0.05, mid - 0.005, mid + 0.005)) : [];
+          for (const g of lights) m.style(g, 'Glass', [0.7, 0.85, 0.95], 0.35);
           m.style(lining, 'Door frame', [0.93, 0.93, 0.9]);
           m.style(leaf, 'Door leaf', [0.8, 0.7, 0.55]);
-          const d = m.root('IFCDOOR', id, name, null, null, inPlace, m.shape([lining, leaf]), null,
+          const made = m.root('IFCDOOR', id, name, null, null, inPlace, m.shape([lining, leaf, ...lights]), null,
             height, width, en('DOOR'), en(found && found.k === 1 ? 'SINGLE_SWING_RIGHT' : 'SINGLE_SWING_LEFT'), null);
-          props(d, id, { ElementId: id, Source: dr?.src ?? w.src, HAEntityId: dr?.entity ?? undefined });
-          m.root('IFCRELFILLSELEMENT', `${id}/fills`, null, null, op, d);
-          add(key, d);
+          props(made, id, { ElementId: id, Source: dr?.src ?? w.src, HAEntityId: dr?.entity ?? undefined });
+          m.root('IFCRELFILLSELEMENT', `${id}/fills`, null, null, op, made);
+          add(key, made);
         } else {
           const bx = w.horiz && !angled && !arc
             ? [a, w.rect[1], z + fl.sill, b, w.rect[3], z + fl.head] : !angled && !arc ? [w.rect[0], a, z + fl.sill, w.rect[2], b, z + fl.head] : null;
@@ -495,11 +504,12 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
   const uids = new Set<string>();
   const visit = (n: SceneNode, storey: { key: string; z: number; place: Ref; building: string }, floorKey: string) => {
     const role = n.extras?.role as string | undefined;
+    const corner = n.extras?.part === 'corner_boards';                   // boards on the façade's corners (#885), as cladding
     if (n.extras?.floor && !role) { for (const c of n.children ?? []) visit(c, storey, floorKey); return; }
     if (n.extras?.exterior) { for (const c of n.children ?? []) visit(c, storey, floorKey); return; }
     const bound = role === 'stairs' && n.extras?.feature === 'railing';   // a railing that follows a stair (#764)
     if (bound && n.extras?.upper) return;                                // its part above the cut goes with the part below
-    const cls = role && (bound ? { t: 'IFCRAILING' } : ROLE[role]);
+    const cls = n.extras?.finish ? { t: 'IFCCOVERING', p: en('CEILING') } : corner ? ROLE.facade! : role && (bound ? { t: 'IFCRAILING' } : ROLE[role]);
     if (!cls) return;
     const target = role === 'roof' || role === 'facade' ? topOf(storey.building) : storey;
     const groups = meshOf(n, target.z);
@@ -522,7 +532,7 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
     const shape = m.shape(items, 'Tessellation');
     const isChimney = role === 'roof' && /chimney/i.test(n.name);
     const railing = n.extras?.feature === 'railing';          // a railing of its own (#762)
-    const kind = role === 'facade' ? { t: 'IFCCOVERING', p: en('CLADDING') } : isChimney ? { t: 'IFCCHIMNEY', p: en('NOTDEFINED') } : railing ? { t: 'IFCRAILING', p: en('GUARDRAIL') } : cls;
+    const kind = role === 'facade' || corner ? { t: 'IFCCOVERING', p: en('CLADDING') } : isChimney ? { t: 'IFCCHIMNEY', p: en('NOTDEFINED') } : railing ? { t: 'IFCRAILING', p: en('GUARDRAIL') } : cls;
     const attrs: Val[] = [null, null, place, shape, null];
     if (kind.p) attrs.push(kind.p);
     const el = m.root(kind.t, uid, n.name, ...attrs);

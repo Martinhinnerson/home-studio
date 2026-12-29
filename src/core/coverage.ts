@@ -32,7 +32,10 @@ export interface FloorCoverage { floor: string; cell: number; threshold: number;
 export const UNCOVERED_CAP = 200;
 
 type Quad = P2[];
-export interface Piece { quad: Quad; box: [number, number, number, number] }
+export interface Piece { quad: Quad; box: [number, number, number, number]; low?: true }
+
+/** A sensor or camera sees a person over a wall this high or lower (#888). */
+const SEE_OVER = 1.25;
 
 const D2R = Math.PI / 180;
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -49,7 +52,7 @@ export function wallPieces(w: Wall): Piece[] {
       cur = Math.max(cur, b);
     }
     if (u1 > cur + 1e-6) out.push({ quad: quadOf(cur, u1), box: [0, 0, 0, 0] });
-    for (const p of out) p.box = quadBox(p.quad);
+    for (const p of out) { p.box = quadBox(p.quad); if (w.height !== undefined && w.height <= SEE_OVER) p.low = true; }
     return out;
   };
   if (w.angle != null && w.origin && w.length != null) {
@@ -130,7 +133,7 @@ const mountsOf = (at: P2, pieces: Piece[]) => pieces.filter(p => deepIn(at, p.qu
 /** The outline of what one sensor sees (its fan, cut off at walls), for drawing: the sensor first, then the arc. */
 export function visibleFan(floor: Floor, s: { at: P2; facing: number; fov: number; range: number }): P2[] {
   const all = floor.walls.flatMap(wallPieces), mount = mountsOf(s.at, all);
-  const pieces = all.filter(p => !mount.includes(p) && p.box[0] <= s.at[0] + s.range && p.box[2] >= s.at[0] - s.range && p.box[1] <= s.at[1] + s.range && p.box[3] >= s.at[1] - s.range);
+  const pieces = all.filter(p => !p.low && !mount.includes(p) && p.box[0] <= s.at[0] + s.range && p.box[2] >= s.at[0] - s.range && p.box[1] <= s.at[1] + s.range && p.box[3] >= s.at[1] - s.range);
   const half = Math.min(s.fov, 360) / 2;
   const angles: number[] = [];
   for (let a = -half; a < half; a += 1.5) angles.push(a);
@@ -169,6 +172,7 @@ export function floorCoverage(floor: Floor, opts: CoverageOptions = {}): FloorCo
     `defaults when not given: PIR 90°/${lenRaw(7)}, mmWave presence 120°/${lenRaw(6)}, camera 100°/${lenRaw(10)} (fov/range); a sensor with no facing looks at the middle of its room`,
     'angles are degrees counter-clockwise from east (+x); a sensor inside a wall (not just on its face) is not blocked by that wall',
     `a candidate is the best wall/corner position (${lenRaw(0.15)} inside the room, facing 8 directions) for a room under ${threshold}%; it adds to the sensors already there`,
+    ...(pieces.some(p => p.low) ? [`a wall up to ${lenRaw(SEE_OVER)} high is seen over`] : []),
     'not modelled here: lighting, contact placement, vacuum access, multi-floor sight (wireless signal: coverage --tech)',
   ];
 
@@ -217,7 +221,7 @@ export function floorCoverage(floor: Floor, opts: CoverageOptions = {}): FloorCo
   const seen = rooms.map(r => new Uint8Array(r.cells.length));
   sensors.forEach(s => {
     const mount = mountsOf(s.at, pieces);
-    const visible = pieces.filter(p => !mount.includes(p));
+    const visible = pieces.filter(p => !p.low && !mount.includes(p));
     rooms.forEach((r, ri) => r.cells.forEach((c, ci) => {
       if (sees(s, c, visible)) { seen[ri][ci] = 1; s.covered += cell * cell; }
     }));
@@ -262,7 +266,7 @@ function bestCandidate(room: Room, cells: P2[], seen: Uint8Array, pieces: Piece[
       edge(move(a), move(b));
     }
   }
-  const def = SENSOR_DEFAULTS[kind];
+  const def = SENSOR_DEFAULTS[kind], tall = pieces.filter(p => !p.low);
   let best: Candidate | undefined, bestN = base;
   const seenKey = new Set<string>();
   for (const at of spots) {
@@ -272,7 +276,7 @@ function bestCandidate(room: Room, cells: P2[], seen: Uint8Array, pieces: Piece[
     for (let f = 0; f < 8; f++) {
       const facing = f * 45;
       let n = 0;
-      for (let i = 0; i < cells.length; i++) if (seen[i] || sees({ at, facing, fov: def.fov, range: def.range }, cells[i], pieces)) n++;
+      for (let i = 0; i < cells.length; i++) if (seen[i] || sees({ at, facing, fov: def.fov, range: def.range }, cells[i], tall)) n++;
       if (n > bestN) { bestN = n; best = { at: [Math.round(at[0] * 100) / 100, Math.round(at[1] * 100) / 100], facing, fov: def.fov, range: def.range, pct: 0, gain: 0 }; }
     }
   }

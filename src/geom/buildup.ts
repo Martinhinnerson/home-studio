@@ -9,9 +9,11 @@ import type { BuildupLayer, Floor } from '../core/spec.ts';
 import { layerSpans } from '../core/buildup.ts';
 import { baseSlabRects } from './base-slab.ts';
 import { clipConvex, clipHalf, minusRects } from './roof-faces.ts';
-import { minusWells } from './stairwell.ts';
+import { cutWells, minusWells } from './stairwell.ts';
+import { minusConvex } from './minus-convex.ts';
 import { signedArea, type Mesh, type V2 } from './mesh.ts';
 import type { Material } from './materials.ts';
+export { minusConvex };
 
 /** A part of the floor with one build-up: its layers and its pieces in plan (counter-clockwise). */
 export interface BuildupRegion {
@@ -25,24 +27,10 @@ export interface BuildupRegion {
 type R = [number, number, number, number];
 const rectPoly = ([x0, y0, x1, y1]: R): V2[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 
-/** A polygon without a convex one: up to one piece per edge of `by` (outside that edge, inside the ones before). */
-export function minusConvex(poly: V2[], by: V2[]): V2[][] {
-  const ccw = signedArea(by) > 0 ? by : [...by].reverse();
-  const out: V2[][] = [];
-  let rest = poly;
-  for (let i = 0; i < ccw.length && rest.length; i++) {
-    const a = ccw[i], b = ccw[(i + 1) % ccw.length];
-    const left = (p: V2) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-    const outside = clipHalf(rest, (p) => left(p));        // right of a -> b: outside the zone
-    if (outside.length) out.push(outside);
-    rest = clipHalf(rest, (p) => -left(p));
-  }
-  return out;
-}
-
 /** The floor's pieces under each room (stairwells cut away), as the room floors are laid. */
 function roomPieces(f: Floor, r: Floor['rooms'][number]): V2[][] {
   const wells = f.wells ?? [];
+  if (wells.some((w) => w.polys)) return cutWells(r, wells);     // a round opening (over a spiral stair)
   if (r.points?.length) {
     return minusRects(r.points as V2[], wells.flatMap((w) => w.rects));
   }

@@ -21,6 +21,7 @@ export const RULE_NAMES: Record<RuleId, { name: string; limit?: string; note?: s
   'door-swing': { name: msg('Doors open without hitting a wall or each other') },
   walkway: { name: msg('Room to walk'), limit: msg('Narrowest way through') },
   stairs: { name: msg('Stairs meet the floors'), limit: msg('Most out of line') },
+  'stair-turn': { name: msg('Turning and spiral stairs are easy to walk on') },
   'chair-room': { name: msg('Room to pull out chairs'), limit: msg('From the edge of the table') },
   'appliance-room': { name: msg('Room to open the doors of appliances') },
   overlap: { name: msg('Things do not stand in each other'), limit: msg('Most overlap') },
@@ -35,6 +36,7 @@ export const RULE_NAMES: Record<RuleId, { name: string; limit?: string; note?: s
   'part-member': { name: msg('Parts of the house name only what is there') },
   gaps: { name: msg('No gaps: walls all round and a roof above'), note: msg('For a house that is drawn to the end.') },
   ground: { name: msg('The ground stays below the floors') },
+  'window-well': { name: msg('Window wells are safe and have room'), limit: msg('Deepest without a grating') },
   setback: { name: msg('Distance to the property line'), note: msg('The distances are set on the property line, under Whole plot.') },
   'building-limits': { name: msg('Limits on what may be built'), note: msg('The limits are set under Whole plot.') },
   'path-slope': { name: msg('Paths and driveways are not too steep'), note: msg('The steepest slope is set on each path.') },
@@ -51,7 +53,11 @@ function headline(f: Finding, name: (id: string) => string): string {
     case 'walkway': return t('{name}: no {width} wide way through', { name: a, width: cm(f.floor === 'site' ? walkway : f.size) });
     case 'placement': return what === 'plot' ? t('{name} stands outside the property outline', { name: a }) : what === 'outside' ? t('{name} stands outside every room', { name: a }) : t('{name} goes through a wall', { name: a });
     case 'clipping': return what === 'building' ? t('{name} stands inside a building', { name: a }) : what.startsWith('wall:') || /\.walls\[|^wall/.test(f.ids[1] ?? '') ? t('{name} stands partly inside a wall', { name: a }) : t('{a} and {b} take up the same space', { a, b });
-    case 'stairs': return t('{name}: top or bottom does not meet the floor', { name: a });
+    case 'stairs': return what === 'turn-depth' ? t('{name}: the wedge steps are too shallow on the walking line', { name: a })
+      : what === 'turn-uneven' ? t('{name}: the wedge steps are not as deep as the straight ones', { name: a })
+      : what === 'turn-narrow' ? t('{name}: the wedge steps are too small at their narrow end', { name: a })
+      : what === 'turn-headroom' ? t('{name}: too low to walk under the turn above', { name: a })
+      : t('{name}: top or bottom does not meet the floor', { name: a });
     case 'floating': return t('{name} floats above the floor', { name: a });
     case 'windows': return t('{thing} stands in front of a window', { thing: b });
     case 'surfaces': return what === 'ceiling' ? t('{name} has nothing above it', { name: a }) : what === 'floor' ? t('{name} has no floor', { name: a })
@@ -88,6 +94,12 @@ export function resultWords(ed: Editor, house: House): (v: Violation) => string 
       case 'door-form': return a.issue.code === 'double-narrow' ? t('{name}: a double door this narrow has leaves too narrow to walk through', { name: a.issue.name }) : t('{name}: there is not enough wall beside it for the door to slide into', { name: a.issue.name });
       case 'stairwell': return t('{name}: the stair and its opening on {floor} are out of line', { name: name(a.problem.stair), floor: floorName(ed, a.problem.upper) });
       case 'setback': return a.outside ? t('{name} crosses the property line, or stands outside it', { name: otherName(a.building) }) : t('{name} is {distance} from the property line, at least {min} is set', { name: otherName(a.building), distance: metres(a.distance), min: metres(a.setback) });
+      case 'well': {
+        const w = a.issue, at = name(w.src);
+        return w.code === 'deep' ? t('{name}: the window well is {depth} deep. Put a grating on it or a railing round it.', { name: at, depth: metres(w.size) })
+          : w.code === 'dry' ? t('{name}: the ground does not reach up to the window well, so nothing is dug out.', { name: at })
+          : t('{name}: the window well is where {thing} stands.', { name: at, thing: w.building !== undefined ? otherName(w.building) : name(w.thing!) });
+      }
       case 'limit': {
         const l = house.site.limits?.find((x) => x.name === a.limit.name);
         return `${a.limit.name}: ${(l ? findingWords(house, l, { ...a.limit, missing: [] }, new Set()) : []).join(' ') || t('Cannot be checked')}`;

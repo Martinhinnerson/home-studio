@@ -9,6 +9,8 @@ import { Mesh } from './mesh.ts';
 import type { Material } from './materials.ts';
 import { baseSlabRects } from './base-slab.ts';
 import { inRing } from './setbacks.ts';
+import { wellSpaces } from './window-wells.ts';
+import { inside } from './site-shape.ts';
 
 export const PIER_SIZE = 0.25;       // m, a pier's square section (the analysis counts piers, it gives them no section)
 const UNDER = 0.04;                  // m, the floor's finish: what a room floor and the base slab take under their floor level
@@ -72,6 +74,7 @@ function walls(mesh: Mesh, m: Material, house: House, ground: Surface, levelAt: 
   const outer = base.floor.walls.filter((w) => w.outer && !w.angle).map((w) => Math.min(w.rect[2] - w.rect[0], w.rect[3] - w.rect[1]));
   const past = Math.max(0, t - Math.min(t, ...outer)) + CLEAR;
   const ccw = poly.reduce((a, q, i) => { const n = poly[(i + 1) % poly.length]; return a + q[0] * n[1] - n[0] * q[1]; }, 0) > 0;
+  const wells = wellSpaces(house, ground);                           // the wall is open where a window well is dug out (#890)
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i], b = poly[(i + 1) % poly.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (len < 1e-6) continue;
@@ -79,11 +82,15 @@ function walls(mesh: Mesh, m: Material, house: House, ground: Surface, levelAt: 
     const nx = ccw ? -dy : dy, ny = ccw ? dx : -dx;                  // inwards
     const stops = new Set<number>(Array.from({ length: n + 1 }, (_, k) => k / n));
     if (Math.abs(b[k0] - a[k0]) > 1e-9) for (const at of ats) { const u = (at - a[k0]) / (b[k0] - a[k0]); if (u > 0 && u < 1) stops.add(u); }
+    for (const w of wells) for (const [x, y] of w.ring) {
+      const u = ((x - a[0]) * dx + (y - a[1]) * dy) / len;
+      if (u > 0 && u < 1 && Math.abs((x - a[0]) * dy - (y - a[1]) * dx) < 0.05) stops.add(u);
+    }
     const us = [...stops].sort((p, q) => p - q);
     for (let k = 0; k + 1 < us.length; k++) {
       const p0: P2 = [a[0] + dx * len * us[k], a[1] + dy * len * us[k]], p1: P2 = [a[0] + dx * len * us[k + 1], a[1] + dy * len * us[k + 1]];
       const mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2;
-      const top = levelAt(mx, my) - z - UNDER, g = ground(mx, my) - z, e = top + UNDER - g;
+      const top = levelAt(mx, my) - z - UNDER, well = wells.find((w) => inside([mx - nx * 0.06, my - ny * 0.06], w.ring)), g = (well ? Math.min(well.z, ground(mx, my)) : ground(mx, my)) - z, e = top + UNDER - g;
       let z0 = g, z1 = top;
       if (e < 0 && f.type === 'walkout') { z0 = top; z1 = g - UNDER; }      // as tall as the ground is over the level
       else if (g > top - 0.01) continue;                                    // nothing stands free here

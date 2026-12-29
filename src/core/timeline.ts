@@ -164,7 +164,7 @@ function sameThing(house: House): (mark: string) => string {
   const by = new Map<string, string>();
   for (const f of house.floors) {
     for (const w of f.walls) {
-      const wall = JSON.stringify([f.id, w.line ?? w.rect, w.origin ?? null, w.angle ?? null, w.length ?? null, w.material, w.top ?? null]);
+      const wall = JSON.stringify([f.id, w.line ?? w.rect, w.origin ?? null, w.angle ?? null, w.length ?? null, w.material, w.height ?? w.top ?? null]);
       by.set(w.src, wall);
       w.ops.forEach((o, i) => by.set(`${w.src}:${i}`, wall + JSON.stringify([o.a, o.b, o.kind, o.sill ?? null, o.head ?? null])));
     }

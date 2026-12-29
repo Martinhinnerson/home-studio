@@ -134,10 +134,11 @@ try {
     await takenIn(page, DESK);
     await page.click('#undo');
     await until('the undo is saved', () => name(disk()) === 'Mine' && !disk().includes(DESK));
-    assert.deepEqual(history(), [HOUSE, theirs], 'what the other one wrote is in History');
+    const mine = HOUSE.replace('Cottage', 'Mine');
+    assert.deepEqual(history(), [HOUSE, mine, theirs], 'what was saved here, and what the other one wrote, are in History');
     await edit(page, 'Mine 2');
     await until('the next one', () => name(disk()) === 'Mine 2');
-    assert.equal(versions(), 2, 'one version of it, not one for each save');
+    assert.equal(versions(), 3, 'one version of each, not one for each save');
     // undone and the page loaded again before it was saved: Redo is gone, and the text is still kept first
     const more = desk(disk());
     writeFileSync(file, more);
@@ -149,7 +150,7 @@ try {
     assert.equal(disk(), more);
     await edit(page, 'Mine 3');
     await until('saved after an edit', () => name(disk()) === 'Mine 3');
-    assert.deepEqual([disk().includes(DESK), history()], [false, [HOUSE, theirs, more]]);
+    assert.deepEqual([disk().includes(DESK), history()], [false, [HOUSE, mine, theirs, HOUSE.replace('Cottage', 'Mine 2'), more]]);
   });
 
   for (const project of [false, true]) await part(`a change from outside, undone: a ${project ? 'project ' : ''}folder`, async (page) => {
@@ -170,7 +171,7 @@ try {
     await takenIn(page, DESK);
     await page.click('#undo');
     await until('the undo is saved', async () => !(await now()).includes(DESK));
-    assert.deepEqual(await history(), [HOUSE, theirs]);
+    assert.deepEqual(await history(), [HOUSE, HOUSE.replace('Cottage', 'Mine'), theirs]);
     // without its version nothing is replaced
     const more = desk(await now()).replace('Hall', 'Lobby');
     await put(page, `${past}/index.json`, 'broken');
@@ -200,13 +201,9 @@ try {
     await put(page, 'villa.yaml', more);
     await takenIn(page, 'Lobby');
     await page.click('#undo');
-    await said(page, /^Press Save to replace the saved house$/);
-    await shot(page, 'press-save-to-replace');
     await edit(page, 'And another');
-    await page.waitForTimeout(LONG);
-    assert.equal(await now(), more, 'there is no History here: only the person’s own Save replaces it');
-    await page.click('#save');
-    await until('saved by hand', async () => name(await now()) === 'And another' && !(await now()).includes('Lobby'));
+    // this browser keeps the versions of a single file (#896), so what the other one wrote is in History first
+    await until('saved', async () => name(await now()) === 'And another' && !(await now()).includes('Lobby'));
     await edit(page, 'Last');
     await until('and then by itself again', async () => name(await now()) === 'Last');
   });

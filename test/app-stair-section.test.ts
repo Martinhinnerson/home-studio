@@ -4,6 +4,7 @@ import { setDisplayUnits } from '../src/core/display-units.ts';
 import type { Stair } from '../src/core/spec.ts';
 import { stairChecks, stairLayout, stairProblems } from '../src/geom/stair-layout.ts';
 import { flightCounts, flightFields, kindFields, railingFields, treadText, turnFields, upFields, widthFields, widthLimit } from '../src/app/stair-section.ts';
+import { underCommands, underOf } from '../src/app/stair-under.ts';
 import { problemText, stepSize } from '../src/app/stair-words.ts';
 
 const stair = (s: object = {}) => ({ rect: [1, 1, 2, 5], up: 'n', rise: 2.7, src: 'g.stairs[0]', ...s }) as Stair;
@@ -79,4 +80,43 @@ describe('the fields of one stair.set', () => {
     expect(railingFields({ component: 'steel', side: 'left' }, 'both')).toEqual({ railing: { component: 'steel', side: 'both' } });
     expect(railingFields('both', 'none')).toEqual({ railing: null });
   });
+});
+
+describe('wedge steps and spirals (#875, #876)', () => {
+  const spiral = (s: object = {}) => stair({ rect: [1, 1, 3, 3], shape: 'spiral', turn: 'left', steps: 15, ...s });
+  test('kind: to and from wedge steps and a spiral', () => {
+    const s = stair({ steps: 15 }), l = stair({ rect: [1, 1, 4, 5], shape: 'l', turn: 'right', width: 1, flights: [8, 7] });
+    expect(kindFields(s, layout(s), 'uw')).toEqual({ rect: [1, 1, 3, 5], shape: 'u', turn: 'right', width: 1, winders: 6 });
+    expect(kindFields(l, layout(l), 'lw')).toEqual({ winders: 3, flights: null, steps: 15 });
+    expect(kindFields(s, layout(s), 'spiral')).toEqual({ rect: [0.45, 1.95, 2.55, 4.05], shape: 'spiral', turn: 'right' });
+    expect(kindFields(spiral({ degrees: 300 }), layout(spiral()), 'straight')).toEqual({ rect: [1.525, 0.05, 2.475, 3.95], shape: 'straight', turn: null, degrees: null });
+  });
+  test('turn, direction and diameter of a spiral keep its middle', () => {
+    expect(turnFields(spiral(), 'right')).toEqual({ turn: 'right' });
+    expect(upFields(spiral(), 'e')).toEqual({ up: 'e' });
+    expect(widthFields(spiral(), 1.8)).toEqual({ rect: [1.1, 1.1, 2.9, 2.9] });
+  });
+  test('its steps, and the straight steps beside wedges', () => {
+    const l = stair({ rect: [0, 0, 2.4, 3], shape: 'l', turn: 'right', width: 0.8, winders: 3 });
+    expect(flightCounts(layout(l)).reduce((a, c) => a + c, 0)).toBe(12);
+    expect(flightFields(l, layout(l), [0, 12])).toEqual({ flights: [0, 12] });
+    expect(flightCounts(layout(spiral()))).toEqual([15]);
+    expect(flightFields(spiral(), layout(spiral()), [16])).toEqual({ steps: 16 });
+    expect(flightFields(spiral(), layout(spiral()), undefined)).toEqual({ steps: null });
+    expect(treadText(layout(spiral()))).toBe('22 cm');
+  });
+  test('every warning has words', () => {
+    for (const s of [spiral({ rect: [0, 0, 1.4, 1.4] }), spiral({ degrees: 900 }), stair({ rect: [0, 0, 1.8, 2], shape: 'u', turn: 'left', width: 0.9, winders: 6 }), stair({ rect: [0, 0, 1.4, 1.6], shape: 'l', turn: 'left', width: 0.7, winders: 6 })]) {
+      const found = stairProblems(s, 2.5);
+      expect(found.length).toBeGreaterThan(0);
+      for (const p of found) expect(problemText(p)).not.toMatch(/\{|undefined|NaN/);
+    }
+  });
+});
+
+test('under the steps (#893): only the stairs that change are written', () => {
+  expect([undefined, 0.35, 'solid' as const].map(underOf)).toEqual(['open', 'closed', 'solid']);
+  const all = [{ src: 'a', now: 'open' as const }, { src: 'b', now: 'closed' as const }];
+  expect(underCommands(all, 'closed')).toEqual([{ op: 'stair.set', stair: 'a', under: 0.2 }] as any);
+  expect(underCommands(all, 'open')).toEqual([{ op: 'stair.set', stair: 'b', under: null }] as any);
 });

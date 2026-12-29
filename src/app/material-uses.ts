@@ -47,16 +47,19 @@ function placeAt(raw: any, path: string, change?: ReplaceChange): Place {
   if (floor && list === 'rooms' && index !== undefined) {
     const room = floor.rooms?.[Number(index)];
     out.where = join(String(room?.name || room?.key || index), level);
-    out.what = t('Floor');
+    out.what = p[4] === 'ceiling' ? t('Ceiling|surface') : t('Floor');
     out.target = { src: `${sec}.rooms[${index}]` };
   } else if (floor && list === 'walls' && index !== undefined) {
     const side = p[4] === 'finish' ? SIDES[p[5]!] : undefined;
     out.where = join(rooms || (change ? t('Not facing a room') : t('Walls')), level);
-    out.what = p[4] === 'facade' ? t('Façade') : p[4] === 'plinth' ? t('Plinth') : side ? t(side) : t('Wall');
+    out.what = p[4] === 'facade' ? t('Façade') : p[4] === 'plinth' ? t('Plinth') : p[4] === 'corner_boards' ? t('Corner boards') : side ? t(side) : t('Wall');
     out.target = { src: `${sec}.walls[${index}]` };
   } else if (floor && (list === 'facade' || list === 'plinth')) {
     out.where = level || String(floor.name ?? floor.id);
     out.what = list === 'facade' ? t('Façade') : t('Plinth');
+  } else if (list === 'corner_boards' || p[0] === 'corner_boards') {   // #885
+    out.where = floor ? level || String(floor.name ?? floor.id) : t('This house');
+    out.what = t('Corner boards');
   } else if (p[0] === 'materials') {
     out.where = t('Materials');
     out.what = t('{id} is based on it', { id: p[1]! });
@@ -199,7 +202,7 @@ export function replaceDialog(ed: Editor, from: string, name: string, done: () =
     const left = [...skipped.map((s) => s.place), ...(where ? [] : places.others.filter((p) => !why.has(p.path)))];
     if (left.length) {
       result.append(el('h4', '', tn(left.length, '{n} place stays as it is', '{n} places stay as they are')),
-        placeList(left, undefined, (p) => why.get(p.path) ?? t('Replace changes walls and room floors only')));
+        placeList(left, undefined, (p) => why.get(p.path) ?? t('Replace changes walls, room floors and ceilings only')));
     }
     if (where) result.append(el('p', 'muted', t('Places outside the chosen part stay as they are.')));
     ok.disabled = !changes.length;

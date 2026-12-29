@@ -6,10 +6,12 @@ import type { SheetSpec, SheetViewSpec } from '../core/sheets.ts';
 import { roomAt } from '../core/sun-study.ts';
 import type { House, P2 } from '../core/spec.ts';
 import { SHEETS, textWidth } from '../export/drawing.ts';
+import { facadeChoices, sideOfFacade } from '../export/facade.ts';
 import { elevationFaces, elevationSvg } from '../export/elevation.ts';
 import { FRAME, PAD, STRIP } from '../export/sheet.ts';
 import { CAPTION, type ComposedSheet, type PlacedView } from '../export/sheets.ts';
-import { t } from './i18n.ts';
+import { lang, t } from './i18n.ts';
+import { sheetLanguage } from './sheet-names.ts';
 
 /** [x0, y0, x1, y1] in sheet millimetres. */
 export type Box = [number, number, number, number];
@@ -66,6 +68,9 @@ export function viewName(house: House, v: SheetViewSpec, walls: readonly WallCho
     const cut = house.sections?.find((s) => s.id === v.section);
     return cut ? t('Section {name}', { name: cut.name }) : t('Section (removed)');
   }
+  if (v.view === 'facade') {
+    try { return facadeChoices(house, { ...sheetLanguage(undefined, lang, lang), planned: true }).find((c) => c.building === (v.building ?? null) && sideOfFacade(house, c.side, c.building) === sideOfFacade(house, v.side!, c.building))?.name ?? t('Facade'); } catch { return t('Facade'); }
+  }
   if (v.view === 'elevation') return walls.find((w) => w.wall === v.wall && w.face === (v.face ?? w.face))?.label ?? t('Wall elevation');
   if (v.floor === 'site') return t('Site plan');
   const f = v.floor === undefined ? house.floors[0] : house.floors.find((x) => x.id === v.floor);
@@ -84,6 +89,7 @@ export function plainProblem(problem: string, name: (n: number) => string): stri
   if (over) return t('View {n} ({name}) overlaps view {m}.', { ...v, m: over[1]! });
   if (/^no section /.test(why)) return t('View {n} cannot be drawn: its section line has been removed.', v);
   if (/^No wall is /.test(why)) return t('View {n} cannot be drawn: its wall has been removed.', v);
+  if (/^No building /.test(why)) return t('View {n} cannot be drawn: its building has been removed, or is only planned.', v);
   if (/^No floor /.test(why)) return t('View {n} cannot be drawn: its floor has been removed.', v);
   return t('View {n} cannot be drawn: {why}', { ...v, why });
 }

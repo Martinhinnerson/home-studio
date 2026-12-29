@@ -17,11 +17,13 @@ import type { Editor } from './editor.ts';
 import { downloadBytes } from './files.ts';
 import { lang, msg, t, tn } from './i18n.ts';
 import { languageSelect, sheetLanguage } from './sheet-names.ts';
+import { facadeNames } from './facade-options.ts';
+import { parseFacade } from '../export/facade.ts';
 import { h } from './panel.ts';
 import { plannedChoice } from './planned-choice.ts';
 import { freeSpot, fullBox, pageOf, problemsOf, viewName, wallChoices, type WallChoice } from './sheet-model.ts';
 
-const KINDS = { plan: msg('Floor plan'), section: msg('Section'), elevation: msg('Wall elevation') };
+const KINDS = { plan: msg('Floor plan'), section: msg('Section'), elevation: msg('Wall elevation'), facade: msg('Facade') };
 type Kind = keyof typeof KINDS;
 const HIDDEN: DrawingLayer[] = ['north', 'scalebar'];      // a view on a sheet has its own scale bar
 const CHECK = 'home-studio:sheet-check';      // '0': leave "Check measurements on site" out, remembered on this computer
@@ -90,7 +92,10 @@ export function sheetsDialog(ed: Editor): void {
     const v: Record<string, unknown> = { view: add.kind, scale };
     if (add.kind === 'plan') v.floor = add.which;
     else if (add.kind === 'section') v.section = add.which;
-    else {
+    else if (add.kind === 'facade') {
+      const { side, building } = parseFacade(house, add.which);
+      Object.assign(v, { side, ...(building ? { building } : {}) });
+    } else {
       const w = wallList()[Number(add.which)]!;
       Object.assign(v, { wall: w.wall, face: w.face, floor: w.floor, title: w.label });
     }
@@ -294,6 +299,7 @@ export function sheetsDialog(ed: Editor): void {
     const options: Record<Kind, [string, string][]> = {
       plan: [...house.floors.map((f): [string, string] => [f.id, f.name || f.id]), ...(ed.raw.site ? [['site', t('Site plan')] as [string, string]] : [])],
       section: (house.sections ?? []).map((s) => [s.id, t('Section {name}', { name: s.name })]),
+      facade: facadeNames(house, planned),
       elevation: wallList().map((w, i) => [String(i), w.label]),
     };
     if (!options[add.kind].length) add.kind = 'plan';

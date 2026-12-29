@@ -34,7 +34,7 @@ const pt = (v: unknown): [number, number] | null => (Array.isArray(v) && isNum(v
 const LENGTHS: Record<string, string> = {
   width: msg('Width'), height: msg('Height'), depth: msg('Depth'), length: msg('Length'), thickness: msg('Thickness'), sill: msg('Sill'), head: msg('Head'),
 };
-const TEXTS: Record<string, string> = { name: msg('Name'), type: msg('Type'), entity: msg('Entity'), material: msg('Material'), floor: msg('Floor finish') };
+const TEXTS: Record<string, string> = { name: msg('Name'), type: msg('Type'), entity: msg('Entity'), material: msg('Material'), floor: msg('Floor finish'), ceiling: msg('Ceiling finish') };
 
 const arrow = (label: string, a: string, b: string) => `${t(label)} ${a} → ${b}`;
 const size = (v: unknown) => (Array.isArray(v) && v.length && v.every(isNum) ? v.map((x) => showLength(x)).join(' × ') : null);

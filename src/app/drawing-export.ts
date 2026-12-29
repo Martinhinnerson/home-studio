@@ -5,8 +5,10 @@
 import { imperial } from '../core/display-units.ts';
 import type { House } from '../core/spec.ts';
 import { DrawingFitError, drawingSvg, measurementCsv, measurementList, scaleLabel, type Drawing, type DrawingLayer, type DrawingOptions, type Units } from '../export/drawing.ts';
+import { facadeSvg, type FacadeDrawing, type FacadeSide } from '../export/facade.ts';
 import type { SheetLanguage } from '../export/sheet-words.ts';
 import { writePdf } from '../export/pdf-write.ts';
+import { addFacades, checkPlanned, chosenFacade } from './facade-options.ts';
 import { missingLetters, pdfFonts } from './pdf-fonts.ts';
 import { plannedChoice } from './planned-choice.ts';
 import type { PlannedOption } from '../core/house-parts.ts';
@@ -18,19 +20,27 @@ import { languageSelect, sheetLanguage } from './sheet-names.ts';
 export type DrawingFormat = 'svg' | 'png' | 'pdf';
 export interface DrawingExportOptions extends DrawingOptions {
   format?: DrawingFormat;   // default pdf
+  facade?: { side: FacadeSide; building: string | null } | null;   // a whole side of a building (#874) instead of `floor`
   dpi?: number;             // PNG resolution (default 200; kept under 16 megapixels)
 }
 export { DrawingFitError } from '../export/drawing.ts';
 
+function drawn(house: House, o: DrawingExportOptions): Drawing | FacadeDrawing {
+  if (!o.facade) return drawingSvg(house, o);
+  checkPlanned(house, o.facade.building, o.planned);
+  return facadeSvg(house, o.facade.side, { ...o, building: o.facade.building });
+}
+const subject = (d: Drawing | FacadeDrawing) => ('floorName' in d ? d.floorName : d.name);
+
 /** The file for a drawing, without saving it. Throws DrawingFitError when the chosen scale does not fit
  *  (its message names the smallest scale that does; `fitsAt` has it). */
-export async function drawingFile(house: House, opts: DrawingExportOptions = {}): Promise<{ drawing: Drawing; name: string; blob: Blob; missing?: string[] }> {
+export async function drawingFile(house: House, opts: DrawingExportOptions = {}): Promise<{ drawing: Drawing | FacadeDrawing; name: string; blob: Blob; missing?: string[] }> {
   const format = opts.format ?? 'pdf';
-  const d = drawingSvg(house, opts);
+  const d = drawn(house, opts);
   const name = `${d.fileName}.${format}`;
   if (format === 'svg') return { drawing: d, name, blob: new Blob([d.svg], { type: 'image/svg+xml' }) };
   if (format === 'pdf') {
-    const { bytes, missing } = await writePdf([d.svg], `${d.title} · ${d.floorName} · 1:${d.scale}`, pdfFonts);
+    const { bytes, missing } = await writePdf([d.svg], `${d.title} · ${subject(d)} · 1:${d.scale}`, pdfFonts);
     return { drawing: d, name, blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }), missing };
   }
   let dpi = opts.dpi ?? 200;
@@ -53,7 +63,7 @@ export async function drawingFile(house: House, opts: DrawingExportOptions = {})
 
 /** Build the drawing and download it. Returns what was drawn (scale, sheet, orientation, file name) and the letters
  *  a PDF could not write. */
-export async function downloadDrawing(house: House, opts: DrawingExportOptions = {}): Promise<{ drawing: Drawing; name: string; missing: string[] }> {
+export async function downloadDrawing(house: House, opts: DrawingExportOptions = {}): Promise<{ drawing: Drawing | FacadeDrawing; name: string; missing: string[] }> {
   const { drawing, name, blob, missing = [] } = await drawingFile(house, opts);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -116,6 +126,7 @@ export function drawingDialog(house: House, floor: string, raw?: { language?: un
   const plan = field('plan') as HTMLSelectElement;
   for (const f of house.floors) plan.add(new Option(f.name || f.id, f.id));
   plan.add(new Option(t('Site plan'), 'site'));
+  addFacades(plan, house);
   plan.value = floor;
   // what was saved before presets existed is the measured drawing with its ticks
   const wanted = PRESET_NAMES.includes(saved.preset as PresetName) ? saved.preset as PresetName : 'drawing';
@@ -138,7 +149,7 @@ export function drawingDialog(house: House, floor: string, raw?: { language?: un
   };
   const options = (): DrawingExportOptions => {
     const v = (n: string) => field(n).value;
-    return { floor: plan.value, sheet: v('paper') as DrawingOptions['sheet'], orientation: (v('orientation') || undefined) as DrawingOptions['orientation'],
+    return { floor: plan.value, facade: chosenFacade(house, plan.value), sheet: v('paper') as DrawingOptions['sheet'], orientation: (v('orientation') || undefined) as DrawingOptions['orientation'],
       scale: v('ratio') ? Number(v('ratio')) as DrawingOptions['scale'] : undefined, units: v('units') as Units,
       title: v('title') || undefined, note: v('note') || undefined, levels: (field('levels') as HTMLInputElement).checked,
       check: check.checked ? undefined : false, ...words(), planned: planned.on(),
@@ -148,10 +159,12 @@ export function drawingDialog(house: House, floor: string, raw?: { language?: un
   let url = '';
   const preview = () => {          // the live preview: the same SVG that is downloaded
     const o = options();
+    // a facade has no layers, no level of its own and no list of doors to measure
+    picker.el.hidden = field('levels').closest('label')!.hidden = q<HTMLElement>('[data-list]').hidden = !!o.facade;
     check.disabled = !!o.note;                              // a note of one's own takes the line's place
-    try { localStorage.setItem(KEY, JSON.stringify({ ...o, planned: undefined, language: undefined, check: check.checked, style: undefined, electrical: undefined, floor: undefined, ratio: field('ratio').value, paper: o.sheet, orientation: field('orientation').value, format: field('format').value })); } catch { /* private mode */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...o, planned: undefined, language: undefined, check: check.checked, style: undefined, electrical: undefined, floor: undefined, facade: undefined, ratio: field('ratio').value, paper: o.sheet, orientation: field('orientation').value, format: field('format').value })); } catch { /* private mode */ }
     try {
-      const d = drawingSvg(house, o);
+      const d = drawn(house, o);
       if (url) URL.revokeObjectURL(url);
       img.src = url = URL.createObjectURL(new Blob([d.svg], { type: 'image/svg+xml' }));
       const size = { paper: d.sheet, scale: scaleLabel(d.scale) };

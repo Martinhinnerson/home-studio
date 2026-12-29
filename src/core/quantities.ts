@@ -4,6 +4,8 @@
 // Builds on material-catalogue.ts (roomsOf, wallFaces: faces sampled every 5 cm, net of openings).
 import type { House, Item } from './spec.ts';
 import { roomsOf, wallFaces, type FloorRooms } from './material-catalogue.ts';
+import { ceilingArea } from './ceiling-area.ts';
+import { floorOptions } from '../geom/floor.ts';
 
 /** One price entry: a material id, an item type, `skirting` or `ceiling`. */
 export interface Price {
@@ -23,13 +25,14 @@ export interface Price {
 }
 export interface Prices {
   currency?: string; coverage?: number; coats?: number;
-  materials?: Record<string, Price>; items?: Record<string, Price>; skirting?: Price; ceiling?: Price;
+  materials?: Record<string, Price>; items?: Record<string, Price>; skirting?: Price; ceiling?: Price; corner_boards?: Price;
 }
 
-export type LineKind = 'floor' | 'wall' | 'ceiling' | 'skirting' | 'item';
+/** `corner`: corner boards on the façade (#885), its `ref` the material and width ("white 120 mm"). */
+export type LineKind = 'floor' | 'wall' | 'ceiling' | 'skirting' | 'corner' | 'item';
 export interface Line {
   kind: LineKind; ref: string; name: string;
-  /** What was measured: m² (floor, wall, ceiling), m (skirting) or a count (item). */
+  /** What was measured: m² (floor, wall, ceiling), m (skirting, corner) or a count (item). */
   measure: number; measureUnit: 'm2' | 'm' | 'pcs';
   /** To buy, in `unit`, waste included (before pack rounding); null when it cannot be told (paint without coverage). */
   qty: number | null; unit: string; price: number | null; cost: number | null;
@@ -72,6 +75,7 @@ export function pricesOf(raw: any): Prices {
   return {
     ...(typeof p.currency === 'string' ? { currency: p.currency } : {}), ...(num(p.coverage) !== undefined ? { coverage: p.coverage } : {}), ...(num(p.coats) !== undefined ? { coats: p.coats } : {}),
     materials: map(p.materials), items: map(p.items), ...(entry(p.skirting) ? { skirting: entry(p.skirting) } : {}), ...(entry(p.ceiling) ? { ceiling: entry(p.ceiling) } : {}),
+    ...(entry(p.corner_boards) ? { corner_boards: entry(p.corner_boards) } : {}),
   };
 }
 
@@ -80,25 +84,25 @@ const canonUnit = (u: string) => u.toLowerCase().replace('m²', 'm2').replace(/^
 
 /** What to buy for one measure under one price entry. */
 function buy(kind: LineKind, measure: number, count: number, e: Price | undefined, P: Prices): { qty: number | null; unit: string; price: number | null; note?: string } {
-  const nat = kind === 'item' ? 'pcs' : kind === 'skirting' ? 'm' : 'm2';
+  const long = kind === 'skirting' || kind === 'corner', nat = kind === 'item' ? 'pcs' : long ? 'm' : 'm2';
   const unit = canonUnit(e?.unit ?? nat);
   const price = e?.price ?? null;
   if (!UNITS.has(unit)) return { qty: null, unit, price, note: `unknown unit '${e?.unit}'` };
   const waste = 1 + (e?.waste ?? 0) / 100;
   if (unit === 'l') {
     const cov = e?.coverage ?? P.coverage;
-    if (!cov || kind === 'skirting' || kind === 'item') return { qty: null, unit, price, note: cov ? 'litres only for surfaces' : 'paint in litres needs a coverage (m² per litre)' };
+    if (!cov || long || kind === 'item') return { qty: null, unit, price, note: cov ? 'litres only for surfaces' : 'paint in litres needs a coverage (m² per litre)' };
     return { qty: (measure * (e?.coats ?? P.coats ?? 2) / cov) * waste, unit, price };
   }
   const base = kind === 'item' ? count : measure;
   if ((unit === 'pcs') !== (kind === 'item')) return { qty: null, unit, price, note: `'${unit}' does not fit a ${kind}` };
-  if (unit === 'm' && kind !== 'skirting') return { qty: null, unit, price, note: `'m' does not fit a ${kind}` };
+  if (unit === 'm' && !long) return { qty: null, unit, price, note: `'m' does not fit a ${kind}` };
   return { qty: base * waste, unit, price };
 }
 
 const pt = (it: Item): [number, number] | null => (it.at && it.at.length >= 2 ? [it.at[0], it.at[1]] : it.rect && it.rect.length >= 4 ? [(it.rect[0] + it.rect[2]) / 2, (it.rect[1] + it.rect[3]) / 2] : null);
 
-interface Raw { floor: string; key: string; name: string; floorMat: string | null; area: number; walls: Map<string, number>; skirting: number; items: Map<string, number> }
+interface Raw { floor: string; key: string; name: string; floorMat: string | null; ceilingMat?: string | null; area: number; ceiling: number; walls: Map<string, number>; skirting: number; items: Map<string, number>; corners?: Map<string, number> }
 
 /** The things of a floor that are counted, each with the room it stands in (null: outside every room). */
 function placedItems(h: House, fi: number, rooms: FloorRooms[]): { item: Item; room: FloorRooms | null }[] {
@@ -126,11 +130,13 @@ function measureRooms(h: House): Raw[] {
     const rooms = roomsOf(h, fi), by = new Map<string, Raw>();
     for (const r of rooms) {
       const room = f.rooms[r.ri];
-      by.set(r.label, { floor: f.id, key: room.key, name: room.name || room.key, floorMat: room.floor ?? null, area: r.area, walls: new Map(), skirting: 0, items: new Map() });
+      by.set(r.label, { floor: f.id, key: room.key, name: room.name || room.key, floorMat: room.floor ?? null, ceilingMat: room.ceiling, area: r.area, ceiling: ceilingArea(h, f, room), walls: new Map(), skirting: 0, items: new Map() });
     }
     for (const face of wallFaces(h, fi, rooms)) {
       const bands = (face.wall.bands as Record<string, any[]> | undefined)?.[face.side] ?? [];
       const base = (face.wall.finish as Record<string, string> | undefined)?.[face.side] ?? face.wall.material ?? 'wall';
+      // a low wall's top is painted too (#888): half of it counts to the room on each side
+      const topHalf = face.wall.height === undefined ? 0 : (face.wall.line?.[2] ?? face.wall.thickness ?? 0.1) / 2, topMat = face.wall.material ?? 'wall';
       for (const s of face.samples) {
         const r = s.room && by.get(s.room);
         if (!r) continue;
@@ -143,12 +149,17 @@ function measureRooms(h: House): Raw[] {
           if (b.material && z > 0) r.walls.set(b.material, (r.walls.get(b.material) ?? 0) + z * s.dl);
         }
         if (rest > 0) r.walls.set(base, (r.walls.get(base) ?? 0) + rest * s.dl);
+        if (topHalf && s.h > 0) r.walls.set(topMat, (r.walls.get(topMat) ?? 0) + topHalf * s.dl);
         if (s.h > 0.07 && !s.open.some(([sl]) => sl < 0.07)) r.skirting += s.dl;
       }
     }
+    const outside = () => by.get('') ?? (by.set('', { floor: f.id, key: '', name: '(outside rooms)', floorMat: null, area: 0, ceiling: 0, walls: new Map(), skirting: 0, items: new Map() }), by.get('')!);
+    if (f.walls.some((w) => w.corners)) for (const b of floorOptions(h, fi).corners ?? []) {   // #885: metres of each board
+      const all = (outside().corners ??= new Map()), ref = `${b.material} ${Math.round(b.stock * 1000)} mm`;
+      all.set(ref, (all.get(ref) ?? 0) + Math.max(...b.top) - b.z0);
+    }
     for (const { item: it, room } of placedItems(h, fi, rooms)) {
-      const r = (room && by.get(room.label)) || null;
-      const target = r ?? (by.get('') ?? (by.set('', { floor: f.id, key: '', name: '(outside rooms)', floorMat: null, area: 0, walls: new Map(), skirting: 0, items: new Map() }), by.get('')!));
+      const target = (room && by.get(room.label)) || outside();
       target.items.set(it.type, (target.items.get(it.type) ?? 0) + 1);
     }
     out.push(...by.values());
@@ -185,8 +196,10 @@ export function quantities(raw: any, h: House, opts: { rooms?: string[] } = {}):
     };
     if (r.floorMat) add('floor', r.floorMat, r.floorMat, r.area, 'm2', P.materials?.[r.floorMat]);
     for (const [m, a] of [...r.walls].sort((x, y) => y[1] - x[1])) add('wall', m, m, a, 'm2', P.materials?.[m]);
-    if (r.area > 0) add('ceiling', 'ceiling', 'Ceiling', r.area, 'm2', P.ceiling);
+    const own = r.ceilingMat;                            // a material of its own (#892): its price, else the price of ceilings
+    if (r.ceiling > 0) add('ceiling', own || 'ceiling', own || 'Ceiling', r.ceiling, 'm2', (own && P.materials?.[own]) || P.ceiling);
     add('skirting', 'skirting', 'Skirting', r.skirting, 'm', P.skirting);
+    for (const [ref, m] of [...r.corners ?? []].sort()) add('corner', ref, ref, m, 'm', P.corner_boards);
     for (const [t, n] of [...r.items].sort()) {
       const e = P.items?.[t], b = buy('item', n, n, e, P);
       lines.push({ kind: 'item', ref: t, name: e?.name ?? t, measure: n, measureUnit: 'pcs', qty: b.qty != null ? r3(b.qty) : null, unit: b.unit, price: b.price, cost: b.qty != null && b.price != null ? r2(b.qty * b.price) : null, ...(b.note ? { note: b.note } : {}) });
@@ -199,7 +212,7 @@ export function quantities(raw: any, h: House, opts: { rooms?: string[] } = {}):
     const priced = lines.filter((l) => l.cost != null);
     const wallArea = [...r.walls.values()].reduce((t, a) => t + a, 0);
     return {
-      floor: r.floor, key: r.key, name: r.name, floorArea: r2(r.area), ceilingArea: r2(r.area), skirtingLength: r2(r.skirting), wallArea: r2(wallArea),
+      floor: r.floor, key: r.key, name: r.name, floorArea: r2(r.area), ceilingArea: r2(r.ceiling), skirtingLength: r2(r.skirting), wallArea: r2(wallArea),
       lines, cost: priced.length ? r2(priced.reduce((t, l) => t + l.cost!, 0)) : null,
     };
   });

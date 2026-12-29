@@ -4,13 +4,18 @@
 // openings, not merged; a curved wall's with arc segments, #476), door swings are ARCs, labels TEXT. The same layer toggles as the SVG drawing.
 // Pure: the CLI (src/cli/drawing.ts, --format dxf) calls it. Tested in test/export-dxf.test.ts.
 
+import { baseFloor } from '../app/plan-site.ts';
+import { planWells, wellLines } from '../geom/well-plan.ts';
+import { toSite } from '../core/frame.ts';
 import { forOthers, type PlannedOption } from '../core/house-parts.ts';
+import { underCut } from '../core/wall-top.ts';
 import { blockSection } from '../app/plan-walls.ts';
 import type { Floor, House, Wall } from '../core/spec.ts';
 import { butted } from '../geom/butt.ts';
-import { overheadDoorPlan, wallSpan } from '../geom/plan-walls.ts';
-import { hasSwing, slideSymbol, swingLeaves } from '../geom/door-forms.ts';
+import { overheadDoorPlan, sideLightSpans, wallSpan } from '../geom/plan-walls.ts';
+import { foldSymbol, hasSwing, slideSymbol, swingLeaves } from '../geom/door-forms.ts';
 import { arcFrame, arcPoint } from '../geom/arc.ts';
+import { stairLayout, treadPoly, walkingLine } from '../geom/stair-layout.ts';
 import { planDimensions, planOpenings, type DimChain } from '../core/auto-dims.ts';
 import { wallLinesFromWalls, type P } from '../app/snap.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
@@ -18,6 +23,8 @@ import { roomInside } from '../geom/room-inside.ts';
 import { footprint, itemFootprint } from '../geom/site-features.ts';
 import { setbackReport } from '../geom/setbacks.ts';
 import { itemRect } from '../cli/render-plan.ts';
+import { facadeSvg, type FacadeSide } from './facade.ts';
+import type { SheetLanguage } from './sheet-words.ts';
 import { areaLabel, defaultLayers, lengthText, type DrawingLayer, type Units } from './drawing.ts';
 
 export interface DxfOptions extends PlannedOption { floor?: string; site?: boolean; layers?: DrawingLayer[]; units?: Units; electrical?: boolean }
@@ -25,11 +32,14 @@ export interface Dxf { dxf: string; layers: Record<string, number>; floor: strin
 
 /** The DXF layers: name, AutoCAD colour index, line type. */
 export const DXF_LAYERS: Record<string, [number, string]> = {
-  WALLS: [7, 'CONTINUOUS'], OPENINGS: [3, 'CONTINUOUS'], DOORS: [1, 'CONTINUOUS'], WINDOWS: [5, 'CONTINUOUS'],
+  WALLS: [7, 'CONTINUOUS'], 'WALLS-LOW': [8, 'CONTINUOUS'], OPENINGS: [3, 'CONTINUOUS'], DOORS: [1, 'CONTINUOUS'], WINDOWS: [5, 'CONTINUOUS'],
   ROOMS: [8, 'CONTINUOUS'], 'ROOM-LABELS': [7, 'CONTINUOUS'], FURNITURE: [30, 'CONTINUOUS'], STAIRS: [30, 'CONTINUOUS'],
   DIMENSIONS: [4, 'CONTINUOUS'], ELECTRICAL: [6, 'CONTINUOUS'], GRID: [9, 'CONTINUOUS'],
   PLOT: [3, 'DASHDOT'], HOUSE: [7, 'CONTINUOUS'], 'SITE-FEATURES': [94, 'CONTINUOUS'], 'SITE-ITEMS': [30, 'CONTINUOUS'],
+  'WINDOW-WELLS': [8, 'CONTINUOUS'],       // #890
   PARCEL: [200, 'DASHDOT'], SETBACK: [200, 'DASHED'],
+  // a facade's lines by weight (#874)
+  'FACADE-OUTLINE': [7, 'CONTINUOUS'], 'FACADE-EDGE': [8, 'CONTINUOUS'], 'FACADE-DETAIL': [9, 'CONTINUOUS'], 'FACADE-THROUGH': [9, 'CONTINUOUS'], GROUND: [94, 'CONTINUOUS'], LEVELS: [4, 'DASHED'],
 };
 
 const g = (n: number) => String(Math.round(n * 1e5) / 1e5);
@@ -102,7 +112,7 @@ function arcRun(w: Wall, u0: number, u1: number, v: number): { pts: P[]; bulges:
 }
 
 /** A curved wall's plan: closed outlines with true arcs for its solid parts, jambs and the glass's two arcs. */
-function arcWall(W: Writer, w: Wall, f: Floor) {
+function arcWall(W: Writer, w: Wall, f: Floor, on: string) {
   const { half, start: s0, end } = wallSpan(w, f);
   const band = (a: number, b: number, layer: string) => {
     if (b - a < 1e-6) return;
@@ -110,16 +120,29 @@ function arcWall(W: Writer, w: Wall, f: Floor) {
     W.poly(layer, [...p.pts, ...q.pts], true, [...p.bulges, 0, ...q.bulges, 0]);
   };
   let start = s0;
-  for (const op of w.ops) { band(start, Math.min(end, op.a), 'WALLS'); start = Math.max(start, op.b); }
-  band(start, end, 'WALLS');
+  for (const op of w.ops) { band(start, Math.min(end, op.a), on); start = Math.max(start, op.b); }
+  band(start, end, on);
   for (const op of w.ops) {
     const jambs = (layer: string) => { for (const u of [op.a, op.b]) W.line(layer, arcPoint(w.arc!, u, -half) as P, arcPoint(w.arc!, u, half) as P); };
     if (op.kind === 'window') { jambs('WINDOWS'); for (const v of [-half * .6, half * .6]) { const r = arcRun(w, op.a, op.b, v); W.poly('WINDOWS', r.pts, false, r.bulges); } }
-    else if (op.kind === 'door') jambs('DOORS');
+    else if (op.kind === 'door') {
+      jambs('DOORS');
+      for (const [a, b] of sideLightSpans(op)) {   // its side lights (#883)
+        for (const v of [-half * .6, half * .6]) { const r = arcRun(w, a, b, v); W.poly('WINDOWS', r.pts, false, r.bulges); }
+        const p = a === op.a ? b : a - op.side_lights!.bar, q = p + op.side_lights!.bar;
+        W.poly('DOORS', [[p, -.05], [q, -.05], [q, .05], [p, .05]].map(([u, v]) => arcPoint(w.arc!, u, v) as P));
+      }
+    }
   }
 }
 
 const deg = (rad: number) => ((rad * 180 / Math.PI) % 360 + 360) % 360;
+
+/** Window wells (#890): the lines round their edges, outside and inside. */
+function windowWells(W: Writer, f: Floor) {
+  const on = (p: P): P => toSite(f.frame, p);
+  for (const g of planWells(f)) for (const [a, b] of wellLines(g)) W.line('WINDOW-WELLS', on(a), on(b));
+}
 
 function floorPlan(W: Writer, house: House, f: Floor, on: Set<DrawingLayer>, units: Units, electrical: boolean) {
   const rooms = on.has('rooms'), walls = on.has('walls');
@@ -132,15 +155,24 @@ function floorPlan(W: Writer, house: House, f: Floor, on: Set<DrawingLayer>, uni
     }
   }
   if (walls) {
+    windowWells(W, f);
     const lines = wallLinesFromWalls(f.walls), ops = planOpenings(f.walls, lines);
     for (const w of butted(f.walls)) {
-      if (w.arc) { arcWall(W, w, f); continue; }
+      const on = underCut(w, f) ? 'WALLS-LOW' : 'WALLS';      // seen from above, below the plan's cut (#888)
+      if (w.arc) { arcWall(W, w, f, on); continue; }
       const { half, solids, world } = wallPieces(w, f);
-      for (const [a, b] of solids) W.poly('WALLS', [world(a, -half), world(b, -half), world(b, half), world(a, half)]);
+      for (const [a, b] of solids) W.poly(on, [world(a, -half), world(b, -half), world(b, half), world(a, half)]);
       for (const op of w.ops) {
         const jambs = (layer: string) => { for (const u of [op.a, op.b]) W.line(layer, world(u, -half), world(u, half)); };
         if (op.kind === 'window') { jambs('WINDOWS'); for (const v of [-half * .6, half * .6]) W.line('WINDOWS', world(op.a, v), world(op.b, v)); }
-        else if (op.kind === 'door') jambs('DOORS');
+        else if (op.kind === 'door') {
+          jambs('DOORS');
+          for (const [a, b] of sideLightSpans(op)) {   // its side lights (#883): glass as a window's, and the post
+            for (const v of [-half * .6, half * .6]) W.line('WINDOWS', world(a, v), world(b, v));
+            const p = a === op.a ? b : a - op.side_lights!.bar, q = p + op.side_lights!.bar;
+            W.poly('DOORS', [world(p, -.05), world(q, -.05), world(q, .05), world(p, .05)]);
+          }
+        }
       }
     }
     for (const b of f.blocks ?? []) for (const loop of blockSection(b, f)) W.poly('WALLS', loop as P[]);
@@ -149,6 +181,12 @@ function floorPlan(W: Writer, house: House, f: Floor, on: Set<DrawingLayer>, uni
         const o = overheadDoorPlan(d);
         W.line('DOORS', o.leaf[0], o.leaf[1]);
         W.poly('DOORS', o.track);
+        continue;
+      }
+      if (d.form === 'folding') {         // a folding door: its panels half folded and the way they run (#883)
+        const s = foldSymbol(d);
+        for (let i = 1; i < s.leaves.length; i++) W.line('DOORS', s.leaves[i - 1], s.leaves[i]);
+        W.line('DOORS', ...s.track);
         continue;
       }
       if (!hasSwing(d)) {                 // a sliding door: its panels, where it goes and the arrow (#357)
@@ -185,8 +223,15 @@ function floorPlan(W: Writer, house: House, f: Floor, on: Set<DrawingLayer>, uni
       const fp = itemFootprint(it) ?? (itemRect(it) && (([a, b, c, d]) => [[a, b], [c, b], [c, d], [a, d]] as P[])(itemRect(it)!));
       if (fp) W.poly('FURNITURE', fp);
     }
-    for (const st of f.stairs) { const [a, b, c, d] = st.rect; W.poly('STAIRS', [[a, b], [c, b], [c, d], [a, d]]); }
-    for (const wl of f.wells ?? []) for (const [a, b, c, d] of wl.rects) W.poly('STAIRS', [[a, b], [c, b], [c, d], [a, d]]);
+    for (const st of f.stairs) if (st.winders || st.shape === 'spiral') {      // wedge steps: each one's outline, and the walking line with its arrow
+      const L = stairLayout(st, f.height);
+      for (const part of L.parts) for (const t of part.treads) W.poly('STAIRS', treadPoly(t));
+      if (L.spiral) W.circle('STAIRS', L.spiral.centre, L.spiral.pole);
+      const line = walkingLine(L);
+      for (const run of [line.points, line.head]) for (let i = 0; i + 1 < run.length; i++) W.line('STAIRS', run[i]!, run[i + 1]!);
+    } else { const [a, b, c, d] = st.rect; W.poly('STAIRS', [[a, b], [c, b], [c, d], [a, d]]); }
+    for (const wl of f.wells ?? []) if (wl.polys) for (const p of wl.outline ? [wl.outline] : wl.polys) W.poly('STAIRS', p);
+    else for (const [a, b, c, d] of wl.rects) W.poly('STAIRS', [[a, b], [c, b], [c, d], [a, d]]);
   }
   if (electrical) {
     for (const it of f.devices) if (it.at) { W.circle('ELECTRICAL', [Number(it.at[0]), Number(it.at[1])], .08); W.text('ELECTRICAL', [Number(it.at[0]), Number(it.at[1]) + .2], String(it.kind ?? it.type), .1); }
@@ -232,6 +277,7 @@ function sitePlan(W: Writer, house: House, on: Set<DrawingLayer>, units: Units) 
   const [px0, py0, px1, py1] = house.site.plot, [fx0, fy0, fx1, fy1] = house.site.footprint;
   W.poly('PLOT', [[px0, py0], [px1, py0], [px1, py1], [px0, py1]]);
   if (on.has('rooms') || on.has('walls')) W.poly('HOUSE', [[fx0, fy0], [fx1, fy0], [fx1, fy1], [fx0, fy1]]);
+  if (on.has('walls')) windowWells(W, baseFloor(house));
   for (const f of house.site.features ?? []) for (const poly of footprint(f)) W.poly('SITE-FEATURES', poly);
   if (on.has('furniture')) for (const it of house.site.outdoor ?? []) { const fp = itemFootprint(it); if (fp) W.poly('SITE-ITEMS', fp); }
   if (on.has('dims')) {
@@ -249,14 +295,8 @@ function sitePlan(W: Writer, house: House, on: Set<DrawingLayer>, units: Units) 
   if (on.has('grid')) grid(W, [px0, py0, px1, py1]);
 }
 
-export function drawingDxf(house: House, opts: DxfOptions = {}): Dxf {
-  house = forOthers(house, opts.planned);   // a planned part (#843) is not drawn for others unless asked for
-  const site = opts.site || opts.floor === 'site';
-  const floor = site ? undefined : opts.floor ? house.floors.find((f) => f.id === opts.floor) : house.floors[0];
-  if (!site && !floor) throw Error(`No floor '${opts.floor}'; floors: ${house.floors.map((f) => f.id).join(', ')}, site`);
-  const units = opts.units ?? 'mm', on = new Set<DrawingLayer>(opts.layers ?? (opts.electrical ? ['rooms', 'walls', 'labels'] : defaultLayers(!!site)));
-  const W = new Writer();
-  if (site) sitePlan(W, house, on, units); else floorPlan(W, house, floor!, on, units, !!opts.electrical);
+/** The whole file round what is drawn: header, line types, the layers in use, the text style. */
+function dxfFile(W: Writer, floor: string): Dxf {
   const used = Object.keys(DXF_LAYERS).filter((n) => W.counts[n]);
   const t = (code: number, v: string | number) => [String(code), String(v)];
   const head = [
@@ -278,5 +318,35 @@ export function drawingDxf(house: House, opts: DxfOptions = {}): Dxf {
     ...t(0, 'ENDSEC'),
   ];
   const lines = [...head, ...tables, ...t(0, 'SECTION'), ...t(2, 'ENTITIES'), ...W.out, ...t(0, 'ENDSEC'), ...t(0, 'EOF')];
-  return { dxf: lines.join('\n') + '\n', layers: Object.fromEntries(used.map((n) => [n, W.counts[n]])), floor: site ? 'site' : floor!.id };
+  return { dxf: lines.join('\n') + '\n', layers: Object.fromEntries(used.map((n) => [n, W.counts[n]])), floor };
+}
+
+export function drawingDxf(house: House, opts: DxfOptions = {}): Dxf {
+  house = forOthers(house, opts.planned);   // a planned part (#843) is not drawn for others unless asked for
+  const site = opts.site || opts.floor === 'site';
+  const floor = site ? undefined : opts.floor ? house.floors.find((f) => f.id === opts.floor) : house.floors[0];
+  if (!site && !floor) throw Error(`No floor '${opts.floor}'; floors: ${house.floors.map((f) => f.id).join(', ')}, site`);
+  const units = opts.units ?? 'mm', on = new Set<DrawingLayer>(opts.layers ?? (opts.electrical ? ['rooms', 'walls', 'labels'] : defaultLayers(!!site)));
+  const W = new Writer();
+  if (site) sitePlan(W, house, on, units); else floorPlan(W, house, floor!, on, units, !!opts.electrical);
+  return dxfFile(W, site ? 'site' : floor!.id);
+}
+
+/** A facade (#874) in metres: x from the building's left end as seen, y the height over the ground floor. The lines are
+ *  the drawing's own (facade.ts), one layer a line weight; the marks for the levels and the dimensions beside them. */
+export function facadeDxf(house: House, side: FacadeSide, opts: PlannedOption & SheetLanguage & { building?: string | null; units?: Units } = {}): Dxf & { name: string } {
+  const d = facadeSvg(house, side, { ...opts, bare: true, scale: 100 }), W = new Writer(), units = opts.units ?? 'mm';
+  for (const l of d.lines) W.line(`FACADE-${l.kind.toUpperCase()}`, l.a, l.b);
+  W.poly('GROUND', d.ground, false);
+  const xs = d.lines.flatMap((l) => [l.a[0], l.b[0]]), x1 = xs.reduce((a, b) => Math.max(a, b), d.length), x0 = xs.reduce((a, b) => Math.min(a, b), 0);
+  for (const l of d.levels) { W.line('LEVELS', [d.length, l.z], [x1 + 1, l.z]); W.text('LEVELS', [x1 + 2.2, l.z], l.label, .15); }
+  const low = d.ground.reduce((m, p) => Math.min(m, p[1]), Infinity) - .5, y = low - .3;
+  const dim = (a: P, b: P, off: P) => {                 // a dimension line, its ticks and its figure
+    W.line('DIMENSIONS', a, b);
+    for (const p of [a, b]) W.line('DIMENSIONS', [p[0] - off[0] * .08, p[1] - off[1] * .08], [p[0] + off[0] * .08, p[1] + off[1] * .08]);
+    W.text('DIMENSIONS', [(a[0] + b[0]) / 2 + (off[0] ? -.15 : 0), (a[1] + b[1]) / 2 + (off[1] ? .15 : 0)], lengthText(Math.hypot(b[0] - a[0], b[1] - a[1]), units), .15, off[0] ? 90 : 0);
+  };
+  dim([0, y], [d.length, y], [0, 1]);
+  d.heights.slice(1).forEach((z, i) => dim([x0 - 1, d.heights[i]!], [x0 - 1, z], [1, 0]));
+  return { ...dxfFile(W, side), name: d.name };
 }

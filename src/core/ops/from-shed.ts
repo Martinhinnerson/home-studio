@@ -14,7 +14,7 @@ type Command = { op: string; [k: string]: unknown };
 
 export const FROM_SHED_COMMAND = {
   op: 'building.from-shed', fields: ['item', 'name', 'doors', 'side', 'raise'],
-  summary: 'make a house of a shed (or a box-like garden thing at least 1.75 m high): a building in the same place with the same outer size, angle, wall height, materials and roof, one floor at the level the shed stood on, one room; the shed is removed and everything else stays. doors: true also adds the door and window a shed is drawn with (else it has none), on its front (+y as the shed is drawn) when the ground leaves that side clear, else on a clear side (side: front, back, left or right chooses; raise: true lifts the floor until the door there is clear, also the default when the ground covers every side). Without doors nothing about the level changes',
+  summary: 'make a house of a shed (or a box-like garden thing at least 1.75 m high): a building in the same place with the same outer size, angle, wall height, materials, white corner boards and roof, one floor at the level the shed stood on, one room; the shed is removed and everything else stays. doors: true also adds the door and window a shed is drawn with (else it has none), on its front (+y as the shed is drawn) when the ground leaves that side clear, else on a clear side (side: front, back, left or right chooses; raise: true lifts the floor until the door there is clear, also the default when the ground covers every side). Without doors nothing about the level changes',
   example: '{"op":"building.from-shed","item":"site:shed:old","name":"Old cottage","doors":true}',
 };
 
@@ -22,6 +22,8 @@ const fail = (message: string, field?: string): never => { throw new OpError(mes
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 /** The shed's roof as its shape draws it: the ridge 0.32 of the depth above the walls, 0.25 m of overhang. */
 export const SHED_ROOF = { rise: 0.32, overhang: 0.25 } as const;
+/** The width of its white corner boards. */
+export const SHED_CORNER = 0.1;
 export const SHED_PITCH = r3((Math.atan(SHED_ROOF.rise * 2) * 180) / Math.PI);
 
 /** A garden thing's outer size and height as it is drawn. */
@@ -119,6 +121,8 @@ export function planFromShed(doc: HouseDocument, c: Command): ShedPlan {
       ? { op: 'roof.add', floor: id, type: 'gable', ridge: 'x', pitch: SHED_PITCH, overhang: SHED_ROOF.overhang, material: String(it.roof ?? 'roof_tiles'), gables: material, gutters: false, name: `${name} roof` }
       : { op: 'roof.add', floor: id, type: 'flat', overhang: 0, material, name: `${name} roof` },
   ];
+  // the white boards a shed is drawn with on its corners (#885)
+  if (isShed) commands.push({ op: 'floor.set', floor: id, corner_boards: { material: 'white', width: SHED_CORNER } });
   // the door in the middle of its side, 0.9 m wide; the window beside it when the side is wide enough and clear
   if (door) {
     const along = door.side === 'front' || door.side === 'back', span = along ? w : d, sign = door.side === 'front' || door.side === 'right' ? 1 : -1;

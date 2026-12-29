@@ -68,10 +68,17 @@ try {
   await chip('wall-types', 'block');
   assert.equal(await pressed('wall-types'), 'block');
   assert(await page.locator('#wall-modes').isHidden(), 'a block has no draw modes');
+  assert(await page.locator('#wall-presets').isHidden(), 'nor a thickness');
+  assert.equal(await page.inputValue('#block-h'), '1.1', 'it asks for the height, with a low wall\'s to start from (#888)');
   const blocks = await count('blocks');
   await click(16, 1);
   await click(17, 2);
   assert.equal(await count('blocks'), blocks + 1, 'solid block: one block');
+  assert.equal((await floor()).blocks.at(-1).height, 1.1);
+  await chip('block-heights', '');
+  await click(18, 1); await click(19, 2);
+  assert.equal((await floor()).blocks.at(-1).height, undefined, 'full height: the ceiling\'s');
+  await chip('block-heights', '1.1');
   await page.selectOption('#wall-type', 'inner');            // the native select moves the chips
   assert.equal(await pressed('wall-types'), 'inner');
   assert(await page.locator('#wall-modes').isVisible());

@@ -114,12 +114,12 @@ export function confidenceReport(raw: any, opts: { floor?: string } = {}): Confi
       if (length > MIN_WALL_LENGTH) {
         const lk = provenanceOf(w, 'wall', 'length').kind;
         let hk = provenanceOf(w, 'wall', 'height').kind;
-        const ownTop = isObj(w) && w.top !== undefined;
+        const ownTop = isObj(w) && (w.top !== undefined || w.height !== undefined);
         if (!ownTop && !isVerified(hk) && !SOURCED_KINDS.includes(hk)) hk = floorH;
         tallies.get('wall-length')!.add(lk); tallies.get('wall-height')!.add(hk);
         lengthKinds.push({ ends, kind: lk });
         const id = isObj(w) && typeof w.id === 'string' && w.id ? w.id : `${fid}.walls[${wi}]`;
-        if (!isVerified(lk) || !isVerified(hk)) walls.push({ id, floor: fid, length: r2(length), height: r2(isObj(w) && typeof w.top === 'number' ? w.top : defaultH), lengthKind: lk, heightKind: hk });
+        if (!isVerified(lk) || !isVerified(hk)) walls.push({ id, floor: fid, length: r2(length), height: r2(isObj(w) && typeof (w.height ?? w.top) === 'number' ? w.height ?? w.top : defaultH), lengthKind: lk, heightKind: hk });
       } else lengthKinds.push({ ends, kind: 'estimated' });
       for (const o of isObj(w) && Array.isArray(w.openings) ? w.openings : []) {
         tallies.get('opening-width')!.add(provenanceOf(o, 'opening', 'width').kind);

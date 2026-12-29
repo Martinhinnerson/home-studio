@@ -162,6 +162,7 @@ import { COVER_KINDS, coverColours, coversOutdoors, coverUniforms, freezeWater, 
 import { fallRain, fallSnow, precipObjects, RAIN_COLOUR } from './precip.ts';
 import { CAP, CUT, cutAmount, cutFrame, cutUniforms, patchCutaway } from './cutaway.ts';
 import { dropInnerFloorFaces } from './floor-faces.ts';
+import { hangCeilings, lightCeilings, ownCeilings } from './own-ceilings.ts';
 import { buildingPlace, frameMatrix, ownBox, ownXZ } from './building-place.ts';
 import { buildNav, navAt, navOverlay, navSpawn } from './nav-map.ts';
 import { makeFigure } from './figure.ts';
@@ -3228,6 +3229,7 @@ export class HouseCore {
                                    Math.max(c, w.fog, w.rain, w.snow));
     this._rainbow();
     if (this._ceilMat) this._ceilMat.emissiveIntensity = this._ceilGlow();
+    if (this._ownCeil) lightCeilings(this._ownCeil, this._ceilGlow());
     this._adventStars();
     this._wreath();
     this._eaveLights();
@@ -4606,8 +4608,10 @@ export class HouseCore {
     for (const gm of this._ground) gm.mesh.visible = !(full && this._floors[g.floor].z < this._floors[this._baseFor(g.floor)].z - 0.1);
     // A white ceiling under the floor above, for the floors whose model has none of its own,
     // with a hole where stairs come down through it. It casts no shadow.
+    this._ownCeil = this._ownCeil || ownCeilings(this._floors);        // the rooms' own (#892): the same light and height
     if (full && !this._ceil) {
       this._ceil = {};
+      lightCeilings(this._ownCeil, this._ceilGlow());
       const own = new Set(this._uppers.filter((u) => u.ceiling).map((u) => u.floor));
       for (const u of this._uppers) {
         if (u.ext || u.node.userData.cover || own.has(u.floor)) continue;
@@ -4644,12 +4648,14 @@ export class HouseCore {
         this._ceilMat = this._ceilMat || new THREE.MeshStandardMaterial({ color: 0xf3f1ec, roughness: 0.95, side: THREE.DoubleSide, emissive: 0xf3f1ec, emissiveIntensity: this._ceilGlow() });
         c.mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), this._ceilMat);
         c.mesh.position.y = y;
+        hangCeilings(this._ownCeil, k, y);
         const frame = this._floors[k].frame;
         if (frame) c.mesh.applyMatrix4(this._frameMatrix(frame));
         this._floors[k].node.add(c.mesh);
       }
     }
     for (const c of Object.values(this._ceil || {})) c.mesh.visible = full;
+    for (const c of this._ownCeil) c.node.visible = full;
     this._shadowDirty = true;
   }
 

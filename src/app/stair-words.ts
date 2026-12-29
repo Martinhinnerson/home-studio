@@ -21,6 +21,15 @@ export function problemText(p: StairProblem): string {
         : t('Awkward: on flight {n} two risers and a tread make {size} (comfortable is {low} to {high}).', v);
     }
     case 'uneven': return t('Uneven: the flights\' treads are {sizes} deep.', { sizes: p.goings.map(stepSize).join(', ') });
+    case 'wedge-steep': return t('Steep: the wedge steps are {size} deep on the walking line (under {limit}).', { size: stepSize(p.going), limit: stepSize(0.22) });
+    case 'wedge-awkward': return t('Awkward: two risers and a wedge step make {size} on the walking line (comfortable is {low} to {high}).', { size: stepSize(p.sum), low: stepSize(0.57), high: stepSize(0.68) });
+    case 'wedge-uneven': {
+      const v = { wedge: stepSize(p.going), straight: stepSize(p.flight) };
+      return p.going > p.flight ? t('Uneven: the wedge steps are {wedge} deep on the walking line, the straight ones {straight}. Try more wedge steps or a longer stair.', v)
+        : t('Uneven: the wedge steps are {wedge} deep on the walking line, the straight ones {straight}. Try fewer wedge steps.', v);
+    }
+    case 'narrow': return t('Narrow: the wedge steps are {size} at their narrow end (at least {limit}). Make the stair longer or give it fewer wedge steps.', { size: stepSize(p.width), limit: stepSize(0.05) });
+    case 'headroom': return t('Low: {size} of free height under the turn above (at least {limit}). Let it turn less.', { size: stepSize(p.clear), limit: showLength(2) });
     case 'top': {
       const v = { size: stepSize(Math.abs(p.off)), floor: p.floor };
       return p.off < 0 ? t('The top is {size} below floor {floor}.', v) : t('The top is {size} above floor {floor}.', v);

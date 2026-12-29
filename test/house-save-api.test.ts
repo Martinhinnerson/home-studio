@@ -75,6 +75,24 @@ describe('saving a house', () => {
     expect(listSnapshots(file)).toHaveLength(1);
     expect(readdirSync(dir).sort()).toEqual(['house.history', 'house.yaml']);
   });
+  test('a save by hand is a version itself: it is there after another program has written the whole file (#896)', async () => {
+    const kept = () => listSnapshots(file).map((s) => [s.reason, readObject(file, loadManifest(file, s.id).house).toString()]);
+    const mine = edited('Mine'), more = edited('Mine 2');
+    expect(await (await save(mine, { hand: true })).json()).toEqual({ ok: true });
+    expect((await save(more, { hand: true })).status).toBe(200);
+    writeFileSync(file, HOUSE.replace('Cottage', 'Script'));
+    expect(kept()).toEqual([['saved', more], ['saved', mine], ['before-save', HOUSE]]);
+    // saved by itself first, then by hand: nothing is written, and it is kept; the same text only once
+    writeFileSync(file, edited('By itself'));
+    for (let i = 0; i < 2; i++) expect((await save(edited('By itself'), { hand: true })).status).toBe(200);
+    expect(kept().length).toBe(4);
+    await refused(save(mine, { hand: 'yes' }), 400);
+  });
+  test('a saved version that cannot be kept is told: the house is written all the same', async () => {
+    expect((await save(edited(), { hand: true })).status).toBe(200);
+    writeFileSync(join(dir, 'house.history/index.json'), 'broken');
+    expect(await (await save(now(), { hand: true })).json()).toEqual({ ok: true, unkept: true });
+  });
   test('a byte order mark stays, and the page need not know of it', async () => {
     writeFileSync(file, '\ufeff' + HOUSE);
     expect((await post('', { house: 'cottage', place, base: fingerprint(HOUSE), text: edited() })).status).toBe(200);

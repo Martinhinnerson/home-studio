@@ -17,9 +17,9 @@ const MATERIAL = /^(#[0-9a-fA-F]{6}|[A-Za-z][\w-]*)$/;
 export interface StairT { fi: number; k: number }
 export const STAIR_REF = /^([^.\s]+)\.stairs\[(\d+)\]$/;
 /** Every key a stair has in the file, in the order stair.add writes them. */
-export const STAIR_KEYS = ['rect', 'up', 'shape', 'turn', 'width', 'landing', 'z', 'rise', 'steps', 'flights', 'material', 'railing', 'railing_material', 'under', 'under_material', 'component'] as const;
+export const STAIR_KEYS = ['rect', 'up', 'shape', 'turn', 'width', 'landing', 'winders', 'degrees', 'pole', 'z', 'rise', 'steps', 'flights', 'material', 'railing', 'railing_material', 'under', 'under_material', 'component'] as const;
 /** The fields given in metres (lengths: numbers or text like "90 cm"). */
-export const STAIR_LENGTHS = ['width', 'landing', 'z', 'rise'] as const;
+export const STAIR_LENGTHS = ['width', 'landing', 'pole', 'z', 'rise'] as const;
 /** stair.add's fields besides `floor`: the keys, and `to` (the floor it climbs to). */
 export const STAIR_ADD_FIELDS = [...STAIR_KEYS, 'to'] as const;
 export const STAIR_SET_FIELDS = [...STAIR_KEYS, 'to'] as const;
@@ -60,7 +60,7 @@ function check(f: StairFields) {
     if (!(r[2] > r[0] && r[3] > r[1])) bad('rect', 'rect is [x0, y0, x1, y1] with x1 > x0 and y1 > y0');
   }
   if (f.up != null && !['n', 's', 'e', 'w'].includes(f.up as string)) bad('up', 'up is n, s, e or w: the way you walk going up');
-  if (f.shape != null && !['straight', 'l', 'u'].includes(f.shape as string)) bad('shape', 'shape is straight, l or u');
+  if (f.shape != null && !['straight', 'l', 'u', 'spiral'].includes(f.shape as string)) bad('shape', 'shape is straight, l, u or spiral');
   if (f.turn != null && f.turn !== 'left' && f.turn !== 'right') bad('turn', 'turn is left or right: the way it turns going up');
   if (f.railing != null && !['left', 'right', 'both', 'none'].includes(f.railing as string) && !(isObj(f.railing) && f.railing.component !== undefined)) bad('railing', 'railing is left, right, both or none, or {component: <railing component>, side: left|right|both}');
   // a single step is a straight stair's (a step up onto a deck, #793); one that turns or has a landing needs two
@@ -69,10 +69,12 @@ function check(f: StairFields) {
   if (f.flights != null) {
     const n = f.shape === 'l' || f.shape === 'u' || f.landing != null ? 2 : 1;
     const fl = f.flights as unknown[];
-    if (!Array.isArray(fl) || !fl.every((c) => Number.isInteger(c) && (c as number) >= 1)) bad('flights', 'flights is a list of whole step counts, 1 or more, one per flight');
+    if (!Array.isArray(fl) || !fl.every((c) => Number.isInteger(c) && (c as number) >= (f.winders === undefined || f.winders ? 0 : 1))) bad('flights', 'flights is a list of whole step counts, 1 or more, one per flight');
     if (f.shape !== undefined && fl.length !== n) bad('flights', `flights needs ${n} entr${n > 1 ? 'ies' : 'y'}, one per flight (a straight stair has 1, with a landing or an l or u shape 2)`);
   }
-  for (const k of ['width', 'landing', 'rise'] as const) if (f[k] != null && !((f[k] as number) > 0)) bad(k, `${k} must be more than 0`);
+  if (f.winders != null && !(Number.isInteger(f.winders) && (f.winders as number) >= 2 && (f.winders as number) <= 12)) bad('winders', 'winders is how many wedge steps the stair turns on: 2 to 6 for an l stair, an even number from 4 to 12 for a u stair');
+  if (f.degrees != null && !((f.degrees as number) >= 90 && (f.degrees as number) <= 1080)) bad('degrees', 'degrees is how far a spiral stair turns, 90 to 1080 (once round is 360)');
+  for (const k of ['width', 'landing', 'pole', 'rise'] as const) if (f[k] != null && !((f[k] as number) > 0)) bad(k, `${k} must be more than 0`);
   if (f.z != null && !Number.isFinite(f.z)) bad('z', 'z is a height in metres');
   if (f.under != null && f.under !== 'solid' && !((f.under as number) > 0)) bad('under', 'under is solid or a depth in metres');
   for (const k of ['material', 'railing_material', 'under_material'] as const) if (f[k] != null && (typeof f[k] !== 'string' || !MATERIAL.test(f[k] as string))) bad(k, `${k} is a material id or "#rrggbb"`);
@@ -91,7 +93,15 @@ function tidy(e: Record<string, any>): Record<string, any> {
   const shape = e.shape ?? 'straight';
   if (shape === 'straight') { delete e.turn; delete e.width; delete e.shape; }
   else if (!e.turn) e.turn = 'right';
-  if (shape === 'l') delete e.landing;
+  if (shape === 'l' || e.winders) delete e.landing;
+  if (shape === 'straight' || shape === 'spiral') delete e.winders;
+  if (shape === 'spiral') {
+    delete e.width; delete e.landing; delete e.flights;
+    // the railing goes with the outer edge: the other side is the pole's
+    const out = e.turn === 'left' ? 'right' : 'left';
+    if (typeof e.railing === 'string' && e.railing !== 'none') e.railing = out;
+    else if (isObj(e.railing) && e.railing.side && e.railing.side !== 'none') e.railing = { ...e.railing, side: out };
+  } else { delete e.degrees; delete e.pole; delete e.well_shape; }
   // a stair that follows a component (#222) may take its railing or under from it: its own materials stay
   if (e.railing === 'none' || (!e.railing && !e.component)) { delete e.railing; delete e.railing_material; }
   if (e.under == null && !e.component) { delete e.under; delete e.under_material; }
@@ -114,12 +124,13 @@ function house(doc: HouseDocument): House {
 export function stairSummary(h: House, fi: number, k: number, to?: string) {
   const st: Stair = h.floors[fi].stairs[k];
   const L = stairLayout(st, h.floors[fi].height);
-  const above = floorAbove(h, fi, to);
+  const above = floorAbove(h, fi, to), wedge = L.parts.find((p) => p.wedges);
   const warnings = stairChecks(st, h.floors[fi].height, above);
   if (!above && st.rise === undefined) warnings.push(`no floor above ${h.floors[fi].id}: it rises the floor's height + ${FLOOR_STRUCTURE} (${r3(L.rise)} m)`);
   return {
     rise: r3(L.rise), steps: L.steps, riser: r3(L.riser),
     going: L.parts.filter((p) => p.flight).map((p) => r3(p.going ?? 0)),
+    ...(wedge ? { walking_line: r3(wedge.going ?? 0) } : {}),        // the wedge steps' depth there
     ...(above ? { to: above.id } : {}),
     ...(warnings.length ? { warnings } : {}),
   };
@@ -213,8 +224,8 @@ export type StairCommand = { op: 'stair.add' | 'stair.set' | 'stair.delete'; flo
 
 /** For COMMANDS in src/app/commands.ts (edit --help). */
 export const STAIR_COMMANDS = [
-  { op: 'stair.add', fields: ['floor', ...STAIR_ADD_FIELDS], summary: 'add a stair on floor from rect [x0,y0,x1,y1], walking `up` (n|s|e|w) on its first flight; shape straight|l|u (turn left|right, width, landing), z (start above the floor), steps, flights [n per flight, e.g. [6,7]; a landing is the last step of the flight before it; their total is steps], railing left|right|both (or {component: <railing component>, side}), under solid|depth, component (a stair component: its materials, under and railing, never its geometry). It climbs to the next floor up (or `to`) unless rise is given; warns about steep, shallow or uneven steps and a top that misses the floor above. Alias names it', example: '{"op":"stair.add","floor":"ground","rect":[3.74,6.52,5.89,8.65],"up":"w","shape":"u","turn":"left","width":1.06,"landing":0.93,"steps":16,"railing":"right","as":"hall"}' },
-  { op: 'stair.set', fields: ['stair', ...STAIR_SET_FIELDS], summary: 'change a stair (null removes a key; a shape change drops the keys the new shape does not take; `to` sets the rise to reach that floor; a new z keeps a stair that met the floor above on it)', example: '{"op":"stair.set","stair":"ground.stairs[0]","railing":"both","under":0.2}' },
+  { op: 'stair.add', fields: ['floor', ...STAIR_ADD_FIELDS], summary: 'add a stair on floor from rect [x0,y0,x1,y1], walking `up` (n|s|e|w) on its first flight; shape straight|l|u (turn left|right, width, landing, or winders: that many wedge steps instead of the landing, l 2-6, u 4-12 even) or spiral (turn, a square rect: its diameter, degrees it turns, default 360, pole diameter; `up` is the way one walks on the first step), z (start above the floor), steps, flights [n per flight, e.g. [6,7]; a landing is the last step of the flight before it; their total, and winders, is steps], railing left|right|both (or {component: <railing component>, side}), under solid|depth, component (a stair component: its materials, under and railing, never its geometry). It climbs to the next floor up (or `to`) unless rise is given; warns about steep, shallow or uneven steps and a top that misses the floor above. Alias names it', example: '{"op":"stair.add","floor":"ground","rect":[3.74,6.52,5.89,8.65],"up":"w","shape":"u","turn":"left","width":1.06,"landing":0.93,"steps":16,"railing":"right","as":"hall"}' },
+  { op: 'stair.set', fields: ['stair', ...STAIR_SET_FIELDS], summary: 'change a stair (null removes a key; a shape change drops the keys the new shape does not take, and to spiral needs a square rect; `to` sets the rise to reach that floor; a new z keeps a stair that met the floor above on it)', example: '{"op":"stair.set","stair":"ground.stairs[0]","railing":"both","under":0.2}' },
   { op: 'stair.delete', fields: ['stair'], summary: 'delete a stair', example: '{"op":"stair.delete","stair":"ground.stairs[0]"}' },
 ];
 

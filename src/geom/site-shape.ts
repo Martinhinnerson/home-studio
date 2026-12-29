@@ -291,3 +291,46 @@ function mergeRows(tr: P[][]): P[][] {
 export function areaOf(polys: P[][]): number {
   return polys.reduce((s, p) => s + Math.abs(signedArea(p)), 0);
 }
+
+/** The outer boundary of the union of `polys` (each counter-clockwise) as segments, each running counter-clockwise
+ *  round the union (the outside on its right): every edge split where another polygon's edge crosses or touches it,
+ *  and the pieces whose outside lies in one of `all` dropped. Edges are also split where `cuts` cross them. */
+export function outline(polys: P[][], all: P[][], cuts: P[][] = []): [P, P][] {
+  const out: [P, P][] = [];
+  const cross = (a: P, b: P, c: P, d: P): number | null => {
+    const rx = b[0] - a[0], ry = b[1] - a[1], sx = d[0] - c[0], sy = d[1] - c[1], den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-12) return null;
+    const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den, u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / den;
+    return t > 1e-9 && t < 1 - 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 ? t : null;
+  };
+  const onEdge = (a: P, b: P, p: P): number | null => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2;
+    if (t <= 1e-9 || t >= 1 - 1e-9) return null;
+    return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]) < 1e-6 ? t : null;
+  };
+  for (const raw of polys) {
+    const p = ccw(raw);
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l < 1e-6) continue;                                             // the same corner twice: an edge with no direction (#825)
+      const ts = [0, 1];
+      for (const q of [...all, ...cuts]) for (let k = 0; k < q.length; k++) {
+        const c = q[k], d = q[(k + 1) % q.length];
+        const t = cross(a, b, c, d) ?? onEdge(a, b, c);
+        if (t !== null) ts.push(t);
+        const t2 = onEdge(a, b, d);
+        if (t2 !== null) ts.push(t2);
+      }
+      ts.sort((x, y) => x - y);
+      const nx = (b[1] - a[1]) / l, ny = -(b[0] - a[0]) / l;
+      for (let k = 1; k < ts.length; k++) {
+        if (ts[k] - ts[k - 1] < 1e-9) continue;
+        const at = (t: number): P => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+        const m = at((ts[k] + ts[k - 1]) / 2), probe: P = [m[0] + nx * 1e-3, m[1] + ny * 1e-3];
+        if (!all.some((q) => inside(probe, q))) out.push([at(ts[k - 1]), at(ts[k])]);
+      }
+    }
+  }
+  return out;
+}

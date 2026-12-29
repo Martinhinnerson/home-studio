@@ -14,6 +14,7 @@ import { loadHouse, problemText } from './index.ts';
 import { LISTS } from './normalize.ts';
 import type { Floor, House, Opening, Wall } from './spec.ts';
 import { roomArea, wallLength } from './compare-alts.ts';
+import { wallHeight } from './wall-top.ts';
 
 export type Phase = 'existing' | 'demolish' | 'new';
 export type PhaseView = 'existing' | 'demolition' | 'proposed';
@@ -46,7 +47,7 @@ export interface Renovation {
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const thick = (w: Wall) => w.thickness ?? w.line?.[2] ?? Math.min(w.rect[2] - w.rect[0], w.rect[3] - w.rect[1]);
-const wallSig = (w: Wall) => JSON.stringify([w.line?.slice(0, 2), r3(thick(w)), w.material, w.outer, w.top ?? null, w.angle ?? null, w.origin ?? null, w.length ?? null]);
+const wallSig = (w: Wall) => JSON.stringify([w.line?.slice(0, 2), r3(thick(w)), w.material, w.outer, w.height ?? w.top ?? null, w.angle ?? null, w.origin ?? null, w.length ?? null]);
 const opSig = (o: Opening) => JSON.stringify([o.a, o.b, o.kind, o.sill ?? null, o.head ?? null, o.shape ?? null]);
 const opHeight = (o: Opening, f: Floor) => (o.kind === 'window' ? o.head ?? f.head : o.kind === 'door' ? leafHeight(o.head, f) : o.head ?? f.door_height) - (o.sill ?? (o.kind === 'window' ? f.sill : 0));
 
@@ -68,7 +69,7 @@ function addWallQty(list: WallQty[], w: Wall, f: Floor) {
   const t = r3(thick(w)), len = wallLength(w);
   let q = list.find((x) => x.material === w.material && x.thickness === t);
   if (!q) list.push(q = { material: w.material, thickness: t, count: 0, length: 0, area: 0 });
-  q.count++; q.length = r3(q.length + len); q.area = r3(q.area + len * f.height);
+  q.count++; q.length = r3(q.length + len); q.area = r3(q.area + len * wallHeight(w, f));
 }
 
 const empty = (): PhaseMarks => ({ walls: [], openings: [], rooms: [], items: [] });

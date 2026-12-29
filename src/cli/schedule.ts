@@ -1,16 +1,17 @@
-// home-studio schedule <house.yaml> [rooms|finishes|openings|items|all] [--csv out.csv] [--html out.html]   (#408)
+// home-studio schedule <house.yaml> [rooms|finishes|openings|items|areas|all] [--csv out.csv] [--html out.html]   (#408)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
 import { SCHEDULE_IDS, schedules, toCsv, toHtml, type Schedule, type ScheduleId } from '../core/schedules.ts';
 import { MARK_SIGN } from '../core/certainty.ts';
 
-const HELP = `usage: home-studio schedule <house.yaml> [rooms|finishes|openings|items|all] [--csv out.csv] [--html out.html] [--json]
-Room, finish, opening and item schedules from the model. Read-only. Values carry their certainty (✓ confirmed, ~ guessed).
+const HELP = `usage: home-studio schedule <house.yaml> [rooms|finishes|openings|items|areas|all] [--csv out.csv] [--html out.html] [--json]
+Room, finish, opening, item and area schedules from the model. Read-only. Values carry their certainty (✓ confirmed, ~ guessed).
   rooms     name, floor, area, perimeter, ceiling height, floor finish, wall finishes
   finishes  per material: floor m² and wall m² (net of openings) and the rooms it is in
   openings  id, type, style, size, sill, wall, rooms, swing
   items     counts per type and model, with rooms
+  areas     per building: living, secondary, footprint and gross area, after SS 21054 (an estimate)
   --csv F   one CSV (a "schedule" column when several schedules)   --html F   one printable A4 page   --json   the tables as JSON
 With neither file, the tables print as text.`;
 
@@ -21,7 +22,7 @@ export function text(s: Schedule): string {
   const body = rows.map(line);
   if (s.totals) body.splice(body.length - 1, 0, '-'.repeat(line(rows[0]).length));
   body.splice(1, 0, '-'.repeat(line(rows[0]).length));
-  return [s.title, ...body].join('\n');
+  return [s.title, ...body, ...(s.id === 'areas' && s.note ? [s.note] : [])].join('\n');
 }
 
 export function runSchedule(argv: string[]): number {

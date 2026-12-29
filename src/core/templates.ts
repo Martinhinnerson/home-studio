@@ -1,4 +1,4 @@
-// House templates (N5, #308): a new user starts from a villa, a two-storey house, a house on a hillside, an
+// House templates (N5, #308): a new user starts from a villa, a two-storey house, a 1½-storey house (#891), a house on a hillside, an
 // apartment, a cottage, a small one-room cottage, a house with a garage or an empty plot, sized by a few parameters, instead of from nothing.
 // `templates()` lists them with their parameters (defaults and ranges, for a form or the CLI); `makeHouse(id, params)`
 // writes a commented house file: outer walls with windows, rooms laid out round a corridor with a door each, a U stair
@@ -10,6 +10,7 @@
 import { flowString } from './document.ts';
 import { migrateRoofLevel } from '../migrate/roof-level.ts';
 import { SMALL_COTTAGE, SMALL_WALL, smallCottageLayout } from './template-small-cottage.ts';
+import { HALF_STOREY, halfStoreyLayout } from './template-half-storey.ts';
 
 export interface TemplateParam {
   name: string;
@@ -64,6 +65,8 @@ interface Style {
   upper?: string;
   roof: string;
   materials: Record<string, Record<string, unknown>>;
+  /** white corner boards on its façade (#885), as wide as given (metres) */
+  corners?: number;
 }
 
 interface Def {
@@ -72,12 +75,14 @@ interface Def {
   description: string;
   kind: 'house' | 'apartment' | 'empty';
   defaults: { width?: number; depth?: number; storeys?: number; storey_height: number; roof?: Roof; pitch?: number; bedrooms?: number;
-    plot_width?: number; plot_depth?: number; slope?: number; cars?: number };
+    plot_width?: number; plot_depth?: number; slope?: number; cars?: number; knee?: number };
   style: Style;
   hillside?: boolean;
   garage?: boolean;
   /** one room and a bathroom (template-small-cottage.ts): its own sizes, one storey, a gable roof, no bedrooms */
   small?: boolean;
+  /** a room floor under a gable roof with knee walls (template-half-storey.ts): its own layout and sizes */
+  halfStorey?: boolean;
 }
 
 const FRAME_DARK = { frame: { color: '#2b2e31', name: 'Window frame', rough: 0.5 } };
@@ -89,6 +94,10 @@ const DEFS: Def[] = [
   { id: 'two-storey', name: 'Two-storey house', kind: 'house', description: 'Living room, kitchen and a shower room downstairs, bedrooms and a bathroom upstairs, a U stair in the hall.',
     defaults: { width: 10, depth: 8, storeys: 2, storey_height: 2.5, roof: 'gable', pitch: 35, bedrooms: 3, plot_width: 28, plot_depth: 30 },
     style: { look: 'white render below, black boards above, black frames and a black standing-seam roof', facade: 'render', upper: 'boards_black', roof: 'roof_seam', materials: { ...FRAME_DARK } } },
+  { id: 'one-and-a-half', name: '1½-storey house', kind: 'house', halfStorey: true, description: 'The Swedish 1½-storey house: bedrooms under a gable roof with knee walls, two dormers and roof windows.',
+    defaults: { width: 11, depth: 8, storey_height: 2.5, knee: 1.1, pitch: 40, plot_width: 28, plot_depth: 30 },
+    style: { look: 'yellow-painted boards, white frames and corner boards and a red tiled roof', facade: 'boards_yellow', roof: 'roof_tiles', corners: 0.12,
+      materials: { boards_yellow: { name: 'Yellow paint', like: 'boards', color: '#d8ad58' }, frame: { color: '#f4f2ee', name: 'Window frame' }, roof_tiles: { color: '#8f4535' } } } },
   { id: 'hillside', name: 'Hillside house', kind: 'house', hillside: true, description: 'A two-storey house on a level pad cut into a slope that rises to the north, under a low shed roof.',
     defaults: { width: 11, depth: 8, storeys: 2, storey_height: 2.5, roof: 'shed', pitch: 8, bedrooms: 3, plot_width: 32, plot_depth: 34, slope: 3 },
     style: { look: 'grey timber boards, black frames and a standing-seam shed roof', facade: 'boards_grey', roof: 'roof_seam',
@@ -102,7 +111,7 @@ const DEFS: Def[] = [
       materials: { cottage_red: { name: 'Red paint', like: 'boards', color: '#8e2c22' }, frame: { color: '#f4f2ee', name: 'Window frame' }, roof_tiles: { color: '#3d3a38' } } } },
   { id: 'small-cottage', name: 'Small cottage', kind: 'house', small: true, description: 'One room with a kitchenette and a bathroom under a low tiled gable roof.',
     defaults: { width: 4.5, depth: 5.5, storey_height: 2.4, pitch: 22, plot_width: 18, plot_depth: 18 },
-    style: { look: 'red-painted boards, white frames and a dark tiled roof', facade: 'cottage_red', roof: 'roof_tiles',
+    style: { look: 'red-painted boards, white frames and corner boards and a dark tiled roof', facade: 'cottage_red', roof: 'roof_tiles', corners: 0.1,
       materials: { cottage_red: { name: 'Red paint', like: 'boards', color: '#8e2c22' }, frame: { color: '#f4f2ee', name: 'Window frame' }, roof_tiles: { color: '#3d3a38' } } } },
   { id: 'garage', name: 'House with garage', kind: 'house', garage: true, description: 'A one-storey house with a detached garage beside it and a driveway to the street.',
     defaults: { width: 11, depth: 8.5, storeys: 1, storey_height: 2.5, roof: 'gable', pitch: 27, bedrooms: 2, plot_width: 34, plot_depth: 30, cars: 1 },
@@ -135,6 +144,16 @@ function paramsOf(d: Def): TemplateParam[] {
       { ...P.depth(v.depth!), ...depth, label: 'Depth, outside', outside: true, help: `the outside of the walls, south to north${small}` },
       { ...P.storey_height(v.storey_height), min: 2.2, max: 2.8, help: 'floor to ceiling (the wall height)' },
       { ...P.pitch(v.pitch!), min: 10, max: 45, help: 'degrees' },
+      P.plot_width(v.plot_width!), P.plot_depth(v.plot_depth!),
+    ];
+  }
+  if (d.halfStorey) {
+    return [
+      { ...P.width(v.width!), ...HALF_STOREY.width, help: 'along the ridge, east to west, outer wall centre lines' },
+      { ...P.depth(v.depth!), ...HALF_STOREY.depth, help: 'across the roof, south to north, outer wall centre lines' },
+      { ...P.storey_height(v.storey_height), min: 2.4, max: 2.7, help: 'floor to ceiling on the ground floor, and upstairs where the ceiling is flat' },
+      { name: 'knee', label: 'Knee wall', type: 'number', unit: 'm', default: v.knee!, min: 1, max: 1.2, step: 0.05, help: 'how high the outer walls stand upstairs before the roof starts' },
+      { ...P.pitch(v.pitch!), min: 38, max: 45 },
       P.plot_width(v.plot_width!), P.plot_depth(v.plot_depth!),
     ];
   }
@@ -579,6 +598,9 @@ function floorText(fl: FloorOut): string[] {
   return out;
 }
 
+/** The house's `corner_boards:` line, for a style that has them. */
+const cornerLines = (st: Style) => (st.corners ? [`corner_boards: ${f({ material: 'white', width: st.corners })}`, ''] : []);
+
 const STOREY_NAMES = ['Ground floor', 'Upper floor', 'Top floor'];
 /** The `materials:` lines, their names said. */
 const materialLines = (mats: Style['materials'], say: Say) => Object.entries(mats).map(([k, m]) => `  ${k}: ${f(typeof m.name === 'string' ? { ...m, name: say(m.name) } : m)}`);
@@ -606,7 +628,7 @@ function smallCottage(def: Def, v: TemplateValues, name: string, head: string[],
   const floor: FloorOut = { id: 'ground', name: say('Ground floor'), z: 0, height: h, facade: def.style.facade, stairs: [], balconies: [], extra: { outer_wall: SMALL_WALL, wall: 0.1 }, ...lay };   // on the floor, so they come along on import
   const lines = [...head, `# ${W} × ${D} m outside the walls, one room and a bathroom, ${h} m high, a gable roof at ${v.pitch}°.`,
     `house: ${q(name)}`, '', 'defaults: {outer_wall: 0.2, wall: 0.1}', '',
-    `# the look: ${def.style.look}`, 'materials:', ...materialLines(def.style.materials, say), '',
+    `# the look: ${def.style.look}`, 'materials:', ...materialLines(def.style.materials, say), '', ...cornerLines(def.style),
     ...site, '', 'floors:', ...floorText(floor), ''];
   return { text: migrateRoofLevel(lines.join('\n').replace(/\n+$/, '\n'), say('Roof')).text, params: v, notes };
 }
@@ -632,23 +654,33 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
   if (def.small) return smallCottage(def, v, name, head, say);
 
   const apartment = def.kind === 'apartment';
-  const W = Number(v.width), h = Number(v.storey_height), storeys = apartment ? 1 : Number(v.storeys), want = Number(v.bedrooms);
-  const b = bands(Number(v.depth), h, storeys, notes), D = b.D;
-  const { plans, bedrooms } = layout(W, D, b.c0, b.c1, storeys, want, notes);
-  const names = new Set<string>();
-  const floors: FloorOut[] = plans.map((plan, i) => {
-    const lay = layoutFloor({ plan, pre: STOREY_PRE[i], storey: i, h, stair: i < storeys - 1, arrive: i > 0, apartment, names, say });
-    const facade = i > 0 && def.style.upper ? def.style.upper : def.style.facade;
-    return { id: STOREY_IDS[i], name: say(apartment ? 'Apartment' : STOREY_NAMES[i]), z: r2(i * (h + SLAB)), height: h, facade, ...lay, balconies: [] };
-  });
+  const W = Number(v.width), h = Number(v.storey_height), storeys = apartment ? 1 : def.halfStorey ? 2 : Number(v.storeys);
+  const names = new Set<string>();   // door and thing names: no two alike
+  let D = Number(v.depth), bedrooms = 4, floors: FloorOut[], living: [number, number], doorX: number, roofExtra: Record<string, unknown> = {};
+  if (def.halfStorey) {
+    const made = halfStoreyLayout({ W, D, h, knee: Number(v.knee), pitch: Number(v.pitch), facade: def.style.facade, say });
+    ({ floors, living, doorX, roof: roofExtra } = made);
+  } else {
+    const want = Number(v.bedrooms), b = bands(D, h, storeys, notes);
+    D = b.D;
+    const laid = layout(W, D, b.c0, b.c1, storeys, want, notes), { plans } = laid;
+    bedrooms = laid.bedrooms;
+    floors = plans.map((plan, i) => {
+      const lay = layoutFloor({ plan, pre: STOREY_PRE[i], storey: i, h, stair: i < storeys - 1, arrive: i > 0, apartment, names, say });
+      const facade = i > 0 && def.style.upper ? def.style.upper : def.style.facade;
+      return { id: STOREY_IDS[i], name: say(apartment ? 'Apartment' : STOREY_NAMES[i]), z: r2(i * (h + SLAB)), height: h, facade, ...lay, balconies: [] };
+    });
+    const room = plans[0].south.find((c) => c.kind === 'living')!, hall = plans[0].hall;
+    living = [room.x0, room.x1];
+    const front = floors[0].walls.find((w) => w.id === `${STOREY_PRE[0]}-n`)!.openings.find((o) => o.type === 'door');
+    doorX = front ? r2(W - front.offset - front.width / 2) : r2((hall.x0 + hall.x1) / 2);
+  }
 
   const site: string[] = [];
-  const ground = floors[0], living = plans[0].south.find((c) => c.kind === 'living')!, hall = plans[0].hall;
-  const front = ground.walls.find((w) => w.id === `${STOREY_PRE[0]}-n`)!.openings.find((o) => o.type === 'door');
-  const doorX = front ? r2(W - front.offset - front.width / 2) : r2((hall.x0 + hall.x1) / 2);
+  const ground = floors[0], [lx0, lx1] = living;
   if (apartment) {
     // a balcony off the living room
-    const bx0 = r2(living.x0 + half(living.x0 === 0) + 0.1), bx1 = r2(Math.min(living.x1 - HI - 0.1, bx0 + 4.0));
+    const bx0 = r2(lx0 + half(lx0 === 0) + 0.1), bx1 = r2(Math.min(lx1 - HI - 0.1, bx0 + 4.0));
     ground.balconies.push({ rect: [bx0, -1.6, bx1, -HO], against: 'n' });
     ground.extra = { ...ground.extra, above: 'closed', below: 'closed' };   // neighbours' flats lie over and under it (#629, #689)
     site.push('# a flat: no garden and no roof (the floors above and below are neighbours\')', 'site:', '  ground: false');
@@ -660,10 +692,11 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
     if (PD < needD) { notes.push(`plot depth raised from ${PD} m to ${needD} m to fit the house`); PD = needD; }
     const x0 = r2(-(PW - W - (def.garage ? gap + gw : 0)) / 2), x1 = r2(x0 + PW);
     const frontDepth = r2(clamp((PD - D) * 0.35, 5, 10)), y1 = r2(D + frontDepth), y0 = r2(y1 - PD);
-    const roof = String(v.roof) as Roof;
+    const roof = (def.halfStorey ? 'gable' : String(v.roof)) as Roof;
     site.push('site:', `  grade: ${GRADE}                  # the garden lies 30 cm under the ground floor`, `  plot: ${f([x0, y0, x1, y1])}`, '  ground: lawn');
     const main: Record<string, unknown> = { name: say('Roof'), type: roof, ...(roof === 'flat' ? {} : { pitch: Number(v.pitch) }), overhang: roof === 'flat' ? 0.3 : 0.5, material: def.style.roof };
     if (roof === 'shed') main.low = 's';
+    Object.assign(main, roofExtra);
     site.push('  roofs:', `    - ${f(main)}`);
     const gx0 = r2(W + gap), gy0 = r2(D - gd);
     if (def.garage) site.push(`    - ${f({ name: say('Garage roof'), floor: 'garage', type: 'gable', ridge: 'y', pitch: 20, overhang: 0.35, material: def.style.roof })}`);
@@ -679,7 +712,7 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
     const od = (item: Record<string, unknown>, comment?: string) => { if (comment) out.push(`    # ${comment}`); out.push(`    - ${f(item)}`); };
     od({ type: 'paving', rect: [r2(doorX - 0.6), r2(D + HO), r2(doorX + 0.6), y1], material: 'slabs', name: say('Path') }, 'the path from the front door to the street');
     if (def.garage) od({ type: 'paving', rect: [r2(gx0 - 0.2), r2(D + 0.2), r2(gx0 + gw + 0.2), y1], material: 'pavers', name: say('Driveway') }, 'the driveway from the garage to the street');
-    const tx0 = r2(living.x0 + 0.3), tx1 = r2(Math.min(living.x1 - 0.3, tx0 + 5.5));
+    const tx0 = r2(lx0 + 0.3), tx1 = r2(Math.min(lx1 - 0.3, tx0 + 5.5));
     od({ type: 'paving', rect: [tx0, -3.2, tx1, -HO], material: 'decking', h: 0.25, name: say('Terrace') }, 'the terrace off the living room');
     od({ type: 'table', at: [r2(tx0 + 1.2), -1.7], z: 0.25, size: [1.4, 0.85, 0.74], material: 'timber', name: say('Garden table') });
     out.push('    # a hedge along the street, a few trees');
@@ -709,11 +742,12 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
     }
   }
 
-  const roofTxt = apartment ? '' : `, a ${v.roof} roof${v.roof === 'flat' ? '' : ` at ${v.pitch}°`}`;
-  lines.push(...head, `# ${W} × ${D} m, ${storeys} storey${storeys > 1 ? 's' : ''} of ${h} m${roofTxt}, ${bedrooms} bedroom${bedrooms === 1 ? '' : 's'}.`,
+  const roofTxt = apartment ? '' : def.halfStorey ? `, knee walls of ${v.knee} m under a gable roof at ${v.pitch}°`
+    : `, a ${v.roof} roof${v.roof === 'flat' ? '' : ` at ${v.pitch}°`}`;
+  lines.push(...head, `# ${W} × ${D} m, ${def.halfStorey ? '1½ storeys' : `${storeys} storey${storeys > 1 ? 's' : ''}`} of ${h} m${roofTxt}, ${bedrooms} bedroom${bedrooms === 1 ? '' : 's'}.`,
     `house: ${q(name)}`, '', 'defaults: {outer_wall: 0.3, wall: 0.12}', '');
   const mats = Object.entries(def.style.materials);
-  if (mats.length) lines.push(`# the look: ${def.style.look}`, 'materials:', ...materialLines(def.style.materials, say), '');
+  if (mats.length) lines.push(`# the look: ${def.style.look}`, 'materials:', ...materialLines(def.style.materials, say), '', ...cornerLines(def.style));
   lines.push(...site, '', 'floors:');
   for (const fl of floors) lines.push(...floorText(fl), '');
   // the roofs go on the roof level (#368/#469), not the old site.roofs

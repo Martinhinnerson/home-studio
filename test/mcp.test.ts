@@ -369,7 +369,7 @@ describe('proposals', () => {
     const bytes = await readFile(file);
     expect(await call({ action: 'reject', id: 'move-the-sofa', note: 'no' })).toMatchObject({ status: 'rejected' });
     expect((await readFile(file)).equals(bytes)).toBe(true);
-    expect((await readdir(dir)).sort()).toEqual(['.home-studio', 'house.yaml']);   // no lock or temporary file left
+    expect((await readdir(dir)).sort()).toEqual(['.home-studio', 'house.history', 'house.yaml']);   // no lock or temporary file left
     await c.close();
   });
 

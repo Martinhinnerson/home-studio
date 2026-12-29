@@ -28,7 +28,7 @@ for (const t of templates()) {
 }
 
 // furniture moves clear of the doorway, it is not left out (#628): at the defaults each template keeps its sofa, coffee table and beds
-const KEPT: Record<string, [number, number, number]> = { villa: [1, 1, 3], 'two-storey': [1, 1, 3], hillside: [1, 1, 3], apartment: [1, 1, 2], cottage: [1, 1, 2], garage: [1, 1, 2] };
+const KEPT: Record<string, [number, number, number]> = { villa: [1, 1, 3], 'two-storey': [1, 1, 3], 'one-and-a-half': [1, 1, 4], hillside: [1, 1, 3], apartment: [1, 1, 2], cottage: [1, 1, 2], garage: [1, 1, 2] };
 for (const [id, [sofas, tables, beds]] of Object.entries(KEPT)) {
   test(`${id} defaults keep ${sofas} sofa, ${tables} coffee table, ${beds} beds`, () => {
     const text = planHouse(id, {}).text;

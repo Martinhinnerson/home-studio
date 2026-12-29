@@ -74,11 +74,11 @@ function choice(name: string, value: string, checked: boolean, text: string): HT
 }
 
 const roomName = (ed: Editor, floor: string, key: string) => String(roomsByKey(ed.doc!, floor).get(key)?.name ?? key);
-const fieldName = (field: string) => ({ name: t('name'), floor: t('floor finish'), buildup: t('floor build-up'), area: t('Home Assistant area'),
+const fieldName = (field: string) => ({ name: t('name'), floor: t('floor finish'), ceiling: t('ceiling finish'), buildup: t('floor build-up'), area: t('Home Assistant area'),
   temperature: t('temperature sensor'), humidity: t('humidity sensor') } as Record<string, string>)[field] ?? field;
 /** A material's id as words. */
 const plain = (v: unknown) => String(v).replace(/_/g, ' ');
-const lossText = (l: Loss) => `${l.name}: ${fieldName(l.field)}${typeof l.value === 'string' ? ` “${l.field === 'floor' ? plain(l.value) : l.value}”` : ''}`;
+const lossText = (l: Loss) => `${l.name}: ${fieldName(l.field)}${typeof l.value === 'string' ? ` “${l.field === 'floor' || l.field === 'ceiling' ? plain(l.value) : l.value}”` : ''}`;
 export const droppedText = (losses: Loss[]) => (losses.length ? t('Dropped: {list}', { list: losses.map(lossText).join('; ') }) : t('Nothing is dropped.'));
 
 /** Selects a room by its key, wherever it now stands in the list. */

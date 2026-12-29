@@ -25,6 +25,7 @@ export const TEMPLATE_TEXT: Record<string, [name: string, description: string]> 
   [EMPTY]: [t('Empty house'), t('A ground floor with nothing on it yet. Draw the walls and rooms yourself.')],
   villa: [t('Villa'), t('A one-storey villa: living room and kitchen to the south, bedrooms off a corridor, a hip roof.')],
   'two-storey': [t('Two-storey house'), t('Living room, kitchen and a shower room downstairs, bedrooms and a bathroom upstairs, a U stair in the hall.')],
+  'one-and-a-half': [t('1½-storey house'), t('The Swedish 1½-storey house: bedrooms under a gable roof with knee walls, two dormers and roof windows.')],
   hillside: [t('Hillside house'), t('A two-storey house on a level pad cut into a slope that rises to the north, under a low shed roof.')],
   apartment: [t('Apartment'), t('One flat on one floor with a balcony; no garden and no roof.')],
   cottage: [t('Cottage'), t('A small red cottage with white frames under a steep tiled roof.')],
@@ -36,7 +37,7 @@ export const TEMPLATE_TEXT: Record<string, [name: string, description: string]> 
 export const PARAM_LABEL: Record<string, string> = {
   width: t('Width'), depth: t('Depth'), storeys: t('Storeys'), storey_height: t('Ceiling height'), roof: t('Roof'),
   pitch: t('Roof pitch'), bedrooms: t('Bedrooms'), plot_width: t('Plot width'), plot_depth: t('Plot depth'),
-  slope: t('Slope'), cars: t('Garage cars'),
+  slope: t('Slope'), cars: t('Garage cars'), knee: t('Knee wall'),
 };
 
 /** What a parameter's field is called: a size measured outside the walls says so. */

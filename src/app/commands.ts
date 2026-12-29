@@ -60,6 +60,7 @@ import { refreshBuilding } from '../core/ops/building-refresh.ts';
 import * as canopyOps from '../core/ops/canopy.ts';
 import * as rampOps from '../core/ops/ramp.ts';
 import * as styleOps from '../core/ops/opening-style.ts';
+import { setWindowWell } from '../core/ops/window-well.ts';
 import * as terrainOps from '../core/ops/terrain.ts';
 import * as terrainLoad from '../core/ops/terrain-load.ts';
 import type { CommandFiles } from '../io/batch-files.ts';
@@ -99,7 +100,7 @@ export type EditCommand = Base & (
   | { op: 'item.add'; floor?: string; site?: boolean; type?: string; model?: string; at?: Pt; rect?: Len[]; rot?: number; z?: Len; size?: Len[]; material?: string; name?: string; id?: string; entity?: string; [style: string]: unknown }
   | { op: 'item.set'; id: string; at?: Pt; rot?: number | null; z?: Len | null; size?: Len[] | null; material?: string | null; name?: string | null; entity?: string | null; drop_refs?: boolean; [style: string]: unknown }
   | { op: 'house.init'; name: string; language?: 'en' | 'sv'; defaults?: Record<string, unknown> }
-  | { op: 'house.set'; name?: string; language?: 'en' | 'sv' | null; defaults?: Record<string, unknown> | null }
+  | { op: 'house.set'; name?: string; language?: 'en' | 'sv' | null; defaults?: Record<string, unknown> | null; corner_boards?: unknown }
   | { op: 'inspect.ignore'; key: string; on?: boolean }
   | { op: 'ha.relink'; entity: string; to: string }
   | { op: 'rule.set'; rule: string; level?: string | null; limit?: number | string | null }
@@ -126,11 +127,11 @@ export type EditCommand = Base & (
   | { op: 'opening.move'; opening: Ref; centre?: Len; from_start?: Len; from_end?: Len; by?: Len }
   | { op: 'opening.set'; opening: Ref; [field: string]: unknown }
   | { op: 'opening.delete'; opening: Ref; drop_refs?: boolean }
-  | { op: 'room.add'; floor: string; key?: string; name?: string; rect?: Len[]; rects?: Len[][]; points?: Pt[]; from_click?: Pt; material?: string | null; area?: string; temperature?: string; humidity?: string }
+  | { op: 'room.add'; floor: string; key?: string; name?: string; rect?: Len[]; rects?: Len[][]; points?: Pt[]; from_click?: Pt; material?: string | null; ceiling?: string; area?: string; temperature?: string; humidity?: string }
   | { op: 'room.reshape'; room: string; floor?: string; rect?: Len[]; rects?: Len[][]; points?: Pt[]; from_click?: Pt }
   | { op: 'room.move-side'; room: string; floor?: string; side?: string | number; by?: Len; sides?: { side: string | number; by: Len }[]; keep_walls?: boolean }
   | { op: 'room.rename'; room: string; floor?: string; name: string }
-  | { op: 'room.set'; room: string; floor?: string; name?: string; material?: string | null; area?: string | null; temperature?: string | null; humidity?: string | null; ha?: 'none' | null }
+  | { op: 'room.set'; room: string; floor?: string; name?: string; material?: string | null; ceiling?: string | null; area?: string | null; temperature?: string | null; humidity?: string | null; ha?: 'none' | null; counts_as?: 'living' | 'secondary' | 'none' | null }
   | { op: 'room.delete'; room: string; floor?: string; drop_refs?: boolean }
   | { op: 'lamp.add'; floor: string; kind?: string; at?: Pt; points?: Pt[]; entity?: string; z?: Len; out?: string; name?: string; watts?: number; color?: number[]; sag?: number; mesh?: false; light?: string; entity_down?: string; aim?: number[]; h?: number; lumens?: number; lm_m?: number; kelvin?: number; beam?: number; profile?: string | [number, number][]; dir?: string }
   | { op: 'lamp.set'; id: string; kind?: string; at?: Pt; points?: Pt[]; entity?: string | null; z?: Len | null; out?: string | null; name?: string | null; watts?: number | null; drop_refs?: boolean; ha?: 'none' | null; color?: number[] | null; sag?: number | null; mesh?: false | null; light?: string | null; entity_down?: string | null; aim?: number[] | null; h?: number | null; lumens?: number | null; lm_m?: number | null; kelvin?: number | null; beam?: number | null; profile?: string | [number, number][] | null; dir?: string | null }
@@ -198,12 +199,12 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'item.set', fields: ['id', ...itemOps.ITEM_SET_FIELDS, 'drop_refs', 'ha'], summary: 'ha "none": no Home Assistant entity (null removes); change furniture or a garden thing: model (its size comes with it; null removes), at, rot, z, size, material, name, entity and the style keys; null removes a key (removing its entity needs drop_refs). A rename changes a derived uid', example: '{"op":"item.set","id":"ground:sofa:sofa","size":[2.4,1,0.8],"material":"#336699"}' },
   { op: 'item.replace', fields: ['id', ...ITEM_REPLACE_FIELDS], summary: 'put another piece where a piece of furniture or a garden thing stands: a type and/or a model (lib:<id>, house:<id>, a kit name or a .glb), with its own size, colours and options. The place, turn, height above the floor, name (unless name gives a new one), id, Home Assistant entity and notes stay; the old piece\'s size, colours, options and component go. A confirmed size needs unlock', example: '{"op":"item.replace","id":"ground:sofa:sofa","type":"armchair"}' },
   { op: 'house.init', fields: ['name', 'language', 'defaults'], summary: 'start an empty file, optionally with its language (en|sv) and defaults', example: '{"op":"house.init","name":"Cabin","language":"sv","defaults":{"height":2.4}}' },
-  { op: 'house.set', fields: ['name', 'language', 'defaults'], summary: 'rename the house, set its language (renames element ids) or defaults (merged; null removes a key)', example: '{"op":"house.set","defaults":{"cut":"1.1 m","furniture":"simple"}}' },
+  { op: 'house.set', fields: ['name', 'language', 'defaults', 'corner_boards'], summary: 'rename the house, set its language (renames element ids), defaults (merged; null removes a key) or corner_boards: the boards on the corners of every facade of boards, {material, width}, true (white, 12 cm) or false', example: '{"op":"house.set","defaults":{"cut":"1.1 m","furniture":"simple"}}' },
   { op: 'note.set', fields: ['id', 'floor', 'text', 'private'], summary: 'the note written on a thing, room (by key, with floor if two have it), floor, wall or opening (by id); null text removes it; private leaves it out of the house handbook unless private details are asked for', example: '{"op":"note.set","id":"cabinet","text":"Spare key inside","private":true}' },
   { op: 'inspect.ignore', fields: ['key', 'on'], summary: 'leave a finding of the tour out from now on, by its key, ref, place or detector; on false brings it back', example: '{"op":"inspect.ignore","key":"placement:sofa:outside"}' },
   { op: 'ha.relink', fields: ['entity', 'to'], summary: 'the entity has another id in Home Assistant now: change it everywhere the house file names it (lamps, devices, doors, windows, sensors, climate); an installation history keeps its earlier entries', example: '{"op":"ha.relink","entity":"binary_sensor.window_2","to":"binary_sensor.kitchen_window"}' },
   { op: 'rule.set', fields: ['rule', 'level', 'limit'], summary: 'change a design rule of this house (home-studio rules --list): level error|warning|off, limit the number it goes by (a length, or a share from 0 to 1); null puts back the usual', example: '{"op":"rule.set","rule":"walkway","level":"error","limit":"70 cm"}' },
-  { op: 'floor.set', fields: ['floor', ...Object.keys(settings.FLOOR_FIELDS)], summary: 'set a floor\'s name, z, height, facade (material, #rrggbb or false), facade_from (plinth start), cut, ceiling (knee height or {knee, slope, across, from, to, flat}), buildup (layers [{name, thickness, material}] top-down), buildup_zones ([{name, rect or points, buildup}]) and wall/door/window defaults; null removes a key', example: '{"op":"floor.set","floor":"ground","facade":"brick","facade_from":"1.8 m","ceiling":{"knee":0.85}}' },
+  { op: 'floor.set', fields: ['floor', ...Object.keys(settings.FLOOR_FIELDS)], summary: 'set a floor\'s name, z, height, facade (material, #rrggbb or false), facade_from (plinth start), corner_boards ({material, width}, true or false: over the house\'s, whatever its facade is), cut, ceiling (knee height or {knee, slope, across, from, to, flat}), buildup (layers [{name, thickness, material}] top-down), buildup_zones ([{name, rect or points, buildup}]) and wall/door/window defaults; null removes a key', example: '{"op":"floor.set","floor":"ground","facade":"brick","facade_from":"1.8 m","ceiling":{"knee":0.85}}' },
   { op: 'grid.set', fields: [...settings.GRID_KEYS], summary: 'the main fuse box for the power-flow overlay: sensor (entity), at [x,y,z], floor, street, entry; null removes a key', example: '{"op":"grid.set","sensor":"sensor.grid_power","at":[2,1,1.4],"floor":"basement"}' },
   { op: 'car.set', fields: ['name', 'charger_mode', 'presence', 'windows', 'doors', 'label', 'cable', 'floor'], summary: 'extra data of the car device: name, charger_mode, presence, windows, doors, label [x,y,z], cable [[x,y,z],...], floor; null removes a key', example: '{"op":"car.set","name":"Car","presence":"device_tracker.car","cable":[[1,2,1],[3,2,0.5]]}' },
   { op: 'twin.set', fields: ['path', 'value'], summary: 'other data passed to the viewer as it is: path (dotted, e.g. mower.zones) and value (null removes it)', example: '{"op":"twin.set","path":"mower.zones","value":[1,2]}' },
@@ -217,20 +218,20 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'wall.add', fields: ['floor', 'from', 'to', 'points', 'closed', 'thickness', 'outer', 'material', 'finish', 'split'], summary: 'draw one wall (from, to) or a chain (points, closed); reports the walls it joins. split: true also splits walls where a new one meets or crosses them (split; a joint inside a door or window, or a confirmed length, is left whole: skipped). Alias @a is the first, @a.N the Nth (0-based)', example: '{"op":"wall.add","floor":"ground","points":[[0,0],[6,0],[6,4],[0,4]],"closed":true,"outer":true,"thickness":"30 cm","as":"shell"}' },
   { op: 'wall.move-end', fields: ['wall', 'end', 'at', 'detach', 'keep_rooms'], summary: 'drag one end; joined ends and the rooms along the walls follow (detach: neither; keep_rooms: rooms stay)', example: '{"op":"wall.move-end","wall":"ground.walls[0]","end":"to","at":[6.5,0]}' },
   { op: 'wall.move', fields: ['wall', 'by', 'detach', 'keep_rooms'], summary: 'translate a wall; joined walls and T-stems stretch, its openings go along, the rooms along it follow (detach: none of the others; keep_rooms: rooms stay)', example: '{"op":"wall.move","wall":"ground.walls[1]","by":[0.5,0]}' },
-  { op: 'wall.set', fields: ['wall', ...ops.WALL_FIELDS], summary: 'set thickness, outer, material, facade, plinth, top, out, extend, finish {side: material, a list of bands [{material, z: [from, to], offset, width}] (a plain material in it: the face under them) or null}, bulge (a curved wall: metres its middle stands off the straight line between its ends, + to the left) or through (a point it passes); null removes', example: '{"op":"wall.set","wall":"ground.walls[0]","thickness":0.3,"finish":{"n":"wall_tiles"}}' },
+  { op: 'wall.set', fields: ['wall', ...ops.WALL_FIELDS], summary: 'set thickness, outer, material, facade, plinth, corner_boards ({material, width}, true or false: over its floor\'s), top, height (an inner wall lower than the ceiling, metres above the floor; null: up to the ceiling), out, extend, finish {side: material, a list of bands [{material, z: [from, to], offset, width}] (a plain material in it: the face under them) or null}, bulge (a curved wall: metres its middle stands off the straight line between its ends, + to the left) or through (a point it passes); null removes', example: '{"op":"wall.set","wall":"ground.walls[0]","thickness":0.3,"finish":{"n":"wall_tiles"}}' },
   { op: 'wall.paint', fields: ['wall', 'side', 'material', 'at'], summary: 'paint a wall face; with `at` (metres from the wall\'s `from`) only the segment holding it, bounded by wall junctions and opening edges, as a full-height finish band; repainting replaces it, equal neighbours merge', example: '{"op":"wall.paint","wall":"ground.walls[3]","side":"s","material":"#c8d6e5","at":6}' },
   { op: 'wall.split', fields: ['wall', 'at', 'point', 'preview'], summary: 'split a wall at `at` (metres from its from) or the `point` [x, y] nearest on it: it keeps its id and the openings before the cut; a new wall (appended, with its own id) takes the rest. Every opening keeps its id. Alias @a names the new wall', example: '{"op":"wall.split","wall":"ground.walls[0]","at":2.5}' },
   { op: 'wall.split-joints', fields: ['wall', 'floor'], summary: 'split a `wall`, or every wall of a `floor`, where other walls end on it or cross it: each piece is a wall of its own, keeping openings, finishes and ids. Reports split, and skipped with why (a joint inside a door or window, a confirmed length without unlock)', example: '{"op":"wall.split-joints","wall":"ground.walls[0]"}' },
   { op: 'wall.delete', fields: ['wall', 'drop_refs'], summary: 'delete a wall and its openings (drop_refs to lose a door sensor)', example: '{"op":"wall.delete","wall":"ground.walls[3]"}' },
-  { op: 'opening.add', fields: ['wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door', 'shape', 'rise', 'points', 'style', 'covering'], summary: 'add a door, window or open passage; exactly one of centre, from_start (near edge, metres from the wall\'s `from`), from_end (from its `to`); a window or hole may have shape round|hex|arch (rise: the arch\'s height) or polygon (points: [[along, height], ...] from its offset and above the floor, at least three, inside its width and height; no width, sill or head); style: a door or window style from the library or the house\'s opening_styles', example: '{"op":"opening.add","wall":"ground.walls[0]","kind":"window","width":1.2,"centre":3,"sill":0.9,"head":2.1,"as":"win"}' },
+  { op: 'opening.add', fields: ['wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door', 'shape', 'rise', 'points', 'style', 'covering', 'window_well'], summary: 'window_well: true, or {depth, sides, below, rise, thickness, material, grating}, a well dug out outside a window or door under the ground; add a door, window or open passage; exactly one of centre, from_start (near edge, metres from the wall\'s `from`), from_end (from its `to`); a window or hole may have shape round|hex|arch (rise: the arch\'s height) or polygon (points: [[along, height], ...] from its offset and above the floor, at least three, inside its width and height; no width, sill or head); style: a door or window style from the library or the house\'s opening_styles', example: '{"op":"opening.add","wall":"ground.walls[0]","kind":"window","width":1.2,"centre":3,"sill":0.9,"head":2.1,"as":"win"}' },
   { op: 'opening.move', fields: ['opening', 'centre', 'from_start', 'from_end', 'by'], summary: 'slide an opening along its wall', example: '{"op":"opening.move","opening":"ground.walls[0].openings[0]","from_end":1}' },
-  { op: 'opening.set', fields: ['opening', 'kind', 'width', 'anchor', 'sill', 'head', 'frame', 'door', 'flip', 'drop_refs', 'shape', 'rise', 'points', 'style', 'ha', 'covering', 'entity'], summary: 'entity: a window\'s contact (null removes, with drop_refs; a door\'s is door.entity); ha "none": it has no Home Assistant entity (null removes); change kind, width (anchor start|centre|end), sill, head, shape (rect|round|hex|arch|polygon, null: rect), rise (an arch\'s), points (a polygon\'s [[along, height], ...]), door {name, entity, hinge, opens, swing ...}; flip "hinge", "swing" or both; style: a door\'s ' + styleIds('door').join('|') + ' or a window\'s ' + styleIds('window').join('|') + ' (null removes); covering: a window\'s {type venetian|roller|curtain|shutter|pleated, side in|out, material, entity cover.x}, keys given are changed, null removes', example: '{"op":"opening.set","opening":"ground.walls[2].openings[0]","flip":["hinge","swing"]}' },
+  { op: 'opening.set', fields: ['opening', 'kind', 'width', 'anchor', 'sill', 'head', 'frame', 'door', 'flip', 'drop_refs', 'shape', 'rise', 'points', 'style', 'ha', 'covering', 'window_well', 'entity'], summary: 'window_well: as in opening.add, changing the keys given (null removes it); entity: a window\'s contact (null removes, with drop_refs; a door\'s is door.entity); ha "none": it has no Home Assistant entity (null removes); change kind, width (anchor start|centre|end), sill, head, shape (rect|round|hex|arch|polygon, null: rect), rise (an arch\'s), points (a polygon\'s [[along, height], ...]), door {name, entity, hinge, opens, swing ...}; flip "hinge", "swing" or both; style: a door\'s ' + styleIds('door').join('|') + ' or a window\'s ' + styleIds('window').join('|') + ' (null removes); covering: a window\'s {type venetian|roller|curtain|shutter|pleated, side in|out, material, entity cover.x}, keys given are changed, null removes', example: '{"op":"opening.set","opening":"ground.walls[2].openings[0]","flip":["hinge","swing"]}' },
   { op: 'opening.delete', fields: ['opening', 'drop_refs'], summary: 'delete an opening', example: '{"op":"opening.delete","opening":"ground.walls[0].openings[0]"}' },
-  { op: 'room.add', fields: ['floor', 'key', 'name', 'rect', 'rects', 'points', 'from_click', 'material', 'area', 'temperature', 'humidity'], summary: 'add a room from rect(s), points, or from_click [x, y] inside walls (fails with the leak position)', example: '{"op":"room.add","floor":"ground","name":"Living room","from_click":[3,2]}' },
+  { op: 'room.add', fields: ['floor', 'key', 'name', 'rect', 'rects', 'points', 'from_click', 'material', 'ceiling', 'area', 'temperature', 'humidity'], summary: 'add a room from rect(s), points, or from_click [x, y] inside walls (fails with the leak position)', example: '{"op":"room.add","floor":"ground","name":"Living room","from_click":[3,2]}' },
   { op: 'room.move-side', fields: ['room', 'floor', 'side', 'by', 'sides', 'keep_walls'], summary: 'move a side of a room by metres (positive outward): the walls along it, and those carrying on its straight line, move and every room follows. side is n, e, s, w or an edge index (edge i runs from corner i to i+1; a rect is (x0,y0),(x1,y0),(x1,y1),(x0,y1)); sides [{side, by}, ...] drags a corner; keep_walls reshapes this room only', example: '{"op":"room.move-side","room":"kitchen","side":"e","by":0.5}' },
   { op: 'room.reshape', fields: ['room', 'floor', 'rect', 'rects', 'points', 'from_click'], summary: 'new outline; keeps rects or points as the room had them', example: '{"op":"room.reshape","room":"living_room","rect":[0,0,5,4]}' },
   { op: 'room.rename', fields: ['room', 'floor', 'name'], summary: 'change the display name (key and HA area stay)', example: '{"op":"room.rename","room":"living_room","name":"Lounge"}' },
-  { op: 'room.set', fields: ['room', 'floor', ...roomOps.ROOM_SET_FIELDS], summary: 'ha "none": no Home Assistant area (null removes); change a room\'s name, floor material, HA area, temperature and humidity entities, and buildup (its floor layers [{name, thickness, material}] top-down, over the floor\'s) (null removes all but name)', example: '{"op":"room.set","room":"living_room","material":"oak","area":"living_room"}' },
+  { op: 'room.set', fields: ['room', 'floor', ...roomOps.ROOM_SET_FIELDS], summary: 'ha "none": no Home Assistant area (null removes); change a room\'s name, floor material, ceiling material, HA area, temperature and humidity entities, and buildup (its floor layers [{name, thickness, material}] top-down, over the floor\'s); counts_as living, secondary or none in the area totals (null removes all but name)', example: '{"op":"room.set","room":"living_room","material":"oak","area":"living_room"}' },
   { op: 'room.delete', fields: ['room', 'floor', 'drop_refs'], summary: 'delete a room (drop_refs to lose its area, sensors and motion entries)', example: '{"op":"room.delete","room":"living_room"}' },
   { op: 'lamp.add', fields: ['floor', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts', ...ops.LAMP_EXTRA_KEYS], summary: `add a lamp: kind ${ops.LAMP_KINDS.join('|')}; at [x, y], or points for ${ops.POINT_LAMPS.join(', ')}; out (n|s|e|w) for ${ops.FACING_LAMPS.join(', ')}; entity a light (may come later); color [r,g,b] 0-1; sag (string); entity_down: the lower light of a ${ops.TWO_LIGHT_LAMPS.join('/')} fitting (entity is the upper); mesh false: only the light (no kind; points [x,y,z], light POINT|SPOT, aim); spot: a garden spike spotlight (h, aim); strip: an LED strip along points. Light output: lumens (each fitting), kelvin, beam (degrees) or profile; a strip lm_m, dir up|down|out (dir out faces the side in out). Alias names it`, example: '{"op":"lamp.add","floor":"ground","kind":"ceiling","at":[3,2],"entity":"light.living_room","as":"lamp"}' },
   { op: 'lamp.set', fields: ['id', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts', 'drop_refs', 'ha', ...ops.LAMP_EXTRA_KEYS], summary: 'ha "none": no Home Assistant entity (null removes); change a lamp (the keys of lamp.add; null removes a key; removing its entity needs drop_refs). Changing kind between at and points kinds converts them', example: '{"op":"lamp.set","id":"ground:lamp:living_room","kind":"pendant","z":1.6}' },
@@ -285,10 +286,10 @@ export function commandHelp(): string {
   return COMMANDS.map((c) => `  ${c.op}: ${c.summary}\n    ${c.example}`).join('\n');
 }
 
-COMMANDS.find((x) => x.op === 'wall.add')!.fields.push('extend', 'top', 'facade', 'out', 'bulge', 'through');
+COMMANDS.find((x) => x.op === 'wall.add')!.fields.push('extend', 'top', 'height', 'facade', 'out', 'bulge', 'through');
 COMMANDS.find((x) => x.op === 'wall.add')!.fields.push('id');
 for (const op of ['sensor.add', 'sensor.set']) { const d = COMMANDS.find((x) => x.op === op)!; d.fields.push('label'); d.summary += '; label (a power sensor\'s short text beside it in the plan and the viewer; null removes)'; }
-COMMANDS.find((x) => x.op === 'wall.add')!.summary += '; id names a single wall (stable; any op takes it as the wall, wall.set id changes it); extend, top, facade, out as wall.set (finish sides that do not suit a segment are skipped for it); bulge or through curves a single wall, as in wall.set';
+COMMANDS.find((x) => x.op === 'wall.add')!.summary += '; id names a single wall (stable; any op takes it as the wall, wall.set id changes it); extend, top, height, facade, out as wall.set (finish sides that do not suit a segment are skipped for it); bulge or through curves a single wall, as in wall.set';
 COMMANDS.find((x) => x.op === 'opening.add')!.fields.push('at');
 COMMANDS.find((x) => x.op === 'opening.add')!.summary += '; or at [x, y] (projected onto the wall); door hinge start|end or a compass side n|s|e|w (the wall end that lies that way)';
 
@@ -577,7 +578,7 @@ class Run {
         return push(c.op, { ...r, ...settings.seedHouse(doc, { language: c.language, defaults: c.defaults }) });
       }
       case 'grid.set': case 'car.set': case 'twin.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, settings.setViewerData(doc, c.op.slice(0, -4) as 'grid' | 'car' | 'twin', fields)); }
-      case 'house.set': return push(c.op, settings.setHouse(doc, { name: c.name, language: c.language, defaults: c.defaults }));
+      case 'house.set': return push(c.op, settings.setHouse(doc, { name: c.name, language: c.language, defaults: c.defaults, corner_boards: c.corner_boards }));
       case 'inspect.ignore': return push(c.op, settings.setIgnore(doc, c.key, c.on));
       case 'ha.relink': {
         const id = (v: unknown, name: string) => { if (typeof v !== 'string' || !/^[a-z_]+\.[a-z0-9_]+$/.test(v)) throw new OpError(`${name} is an entity id such as light.hall`, name); return v; };
@@ -637,7 +638,7 @@ class Run {
         for (const a of added) push(c.op, a);
         // extend, top, facade and out go on the new walls as wall.set would put them
         const extras: Record<string, unknown> = {};
-        for (const k of ['extend', 'top', 'facade', 'out', 'bulge', 'through']) if (c[k] !== undefined) extras[k] = k === 'through' ? this.pt(c[k], k) : k === 'extend' ? this.bool(c[k], k) : k === 'bulge' ? this.len(c[k], k, true) : k === 'top' ? this.len(c[k], k, true) : this.str(c[k], k);
+        for (const k of ['extend', 'top', 'height', 'facade', 'out', 'bulge', 'through']) if (c[k] !== undefined) extras[k] = k === 'through' ? this.pt(c[k], k) : k === 'extend' ? this.bool(c[k], k) : k === 'bulge' ? this.len(c[k], k, true) : k === 'top' || k === 'height' ? this.len(c[k], k, true) : this.str(c[k], k);
         if (Object.keys(extras).length) added.forEach((_, k) => ops.setWall(doc, { fi, wi: n0 + k }, extras));
         if (c.id !== undefined) ops.setWall(doc, { fi, wi: n0 }, { id: c.id });   // its stable id (#128)
         added.forEach((a, k) => { const id = stableIds.ensureStableId(doc, 'wall', ['floors', fi, 'walls', n0 + k]); if (id) (a as Record<string, unknown>).stable = id; });   // durable ids (D5)
@@ -668,7 +669,7 @@ class Run {
         const fields: Record<string, unknown> = {};
         for (const k of ops.WALL_FIELDS) {
           if (c[k] === undefined) continue;
-          fields[k] = c[k] !== null && k === 'thickness' ? this.len(c[k], k) : c[k] !== null && (k === 'top' || k === 'bulge') ? this.len(c[k], k, true) : c[k] !== null && k === 'through' ? this.pt(c[k], k) : c[k];
+          fields[k] = c[k] !== null && k === 'thickness' ? this.len(c[k], k) : c[k] !== null && (k === 'top' || k === 'height' || k === 'bulge') ? this.len(c[k], k, true) : c[k] !== null && k === 'through' ? this.pt(c[k], k) : c[k];
         }
         if (!Object.keys(fields).length) this.fail(`give a field to set: ${ops.WALL_FIELDS.join(', ')}`, 'wall');
         push(c.op, { id: ops.wallSrc(raw(), t), ...ops.setWall(doc, t, fields) });
@@ -743,6 +744,7 @@ class Run {
         });
         const { j, ...change } = r;
         if (c.style !== undefined) styleOps.setOpeningStyle(doc, { ...t, j }, c.style);
+        if (c.window_well !== undefined) setWindowWell(doc, { ...t, j }, c.window_well);   // #890
         push(c.op, change);
         this.stamp('opening', { ...t, j });
         return this.bind(c, { kind: 'opening', fi: t.fi, wi: t.wi, j });
@@ -784,6 +786,7 @@ class Run {
           shape: c.shape as ops.OpeningFields['shape'], rise: nul('rise'), points: c.points, covering: c.covering,
         }));
         if (c.style !== undefined && c.style !== null) styleOps.setOpeningStyle(doc, t, c.style);
+        if (c.window_well !== undefined) setWindowWell(doc, t, c.window_well);   // #890
         this.stamp('opening', t);
         return this.bind(c, { kind: 'opening', ...t });
       }
@@ -796,9 +799,9 @@ class Run {
       }
       case 'room.add': {
         const fi = ops.floorIndex(raw(), this.str(c.floor, 'floor'));
-        for (const k of ['key', 'name', 'area', 'temperature', 'humidity']) if (c[k] !== undefined) this.str(c[k], k);
+        for (const k of ['key', 'name', 'ceiling', 'area', 'temperature', 'humidity']) if (c[k] !== undefined) this.str(c[k], k);
         if (c.material !== undefined && c.material !== null) this.str(c.material, 'material');
-        const r = ops.addRoom(doc, fi, this.shape(c), { key: c.key, name: c.name, material: c.material, area: c.area, temperature: c.temperature, humidity: c.humidity });
+        const r = ops.addRoom(doc, fi, this.shape(c), { key: c.key, name: c.name, material: c.material, ceiling: c.ceiling, area: c.area, temperature: c.temperature, humidity: c.humidity });
         push(c.op, r);
         this.stamp('room', { fi, key: r.id });
         return this.bind(c, { kind: 'room', fi, key: r.id });

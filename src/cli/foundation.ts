@@ -27,9 +27,10 @@ function show(r: FoundationReport): string[] {
   o.push(r.holes.needsExcavation ? `  ground above floor: ${areaRaw(r.holes.area)}, up to ${lenRaw(r.holes.maxDepth)} (needs excavation)`
     : r.holes.retained ? `  ground above floor: ${areaRaw(r.holes.area)}, up to ${lenRaw(r.holes.maxDepth)} (dug in by design: the walk-out's buried wall retains it)` : '  no ground above the floor');
   for (const d of r.doors) o.push(`  door ${d.id}: ${d.kind}, rise ${lenText(d.rise)}${d.steps ? `, ${d.steps} step(s)` : ''}${d.ramp ? `, or a ${lenRaw(d.rampLength)} ramp` : ''}`);
+  for (const w of r.windows ?? []) o.push(`  window ${w.id}: ground ${lenText(w.ground - w.sill)} above the sill, ${w.well ? 'in a window well' : 'no window well'}`);
   if (r.piers) o.push(`  piers ${r.piers.count} at ~${lenRaw(r.piers.spacing)}, height ${rangeText(r.piers.min, r.piers.max)}${r.piers.short ? `, ${r.piers.short} too short` : ''}`);
   const q = r.quantities;
-  o.push(`  concrete ${volRaw(q.concrete)}: slab ${areaRaw(q.slab.area)} × ${lenRaw(q.slab.thickness)} = ${volOnly(q.slab.volume)}; perimeter wall ${lenRaw(q.wall.length)} × ${lenRaw(q.wall.height)} avg (max ${lenOnly(q.wall.maxHeight)}) × ${lenRaw(q.wall.thickness)} = ${volOnly(q.wall.volume)}${q.retaining ? `; retaining wall ${lenRaw(q.retaining.length)} × ${lenRaw(q.retaining.height)} avg (max ${lenOnly(q.retaining.maxHeight)}) × ${lenRaw(q.retaining.thickness)} = ${volOnly(q.retaining.volume)}` : ''}${q.riser ? `; step risers ${lenRaw(q.riser.length)} × ${lenRaw(q.riser.thickness)} thick, up to ${lenOnly(q.riser.maxHeight)} = ${volOnly(q.riser.volume)}` : ''}`);
+  o.push(`  concrete ${volRaw(q.concrete)}: slab ${areaRaw(q.slab.area)} × ${lenRaw(q.slab.thickness)} = ${volOnly(q.slab.volume)}; perimeter wall ${lenRaw(q.wall.length)} × ${lenRaw(q.wall.height)} avg (max ${lenOnly(q.wall.maxHeight)}) × ${lenRaw(q.wall.thickness)} = ${volOnly(q.wall.volume)}${q.retaining ? `; retaining wall ${lenRaw(q.retaining.length)} × ${lenRaw(q.retaining.height)} avg (max ${lenOnly(q.retaining.maxHeight)}) × ${lenRaw(q.retaining.thickness)} = ${volOnly(q.retaining.volume)}` : ''}${q.riser ? `; step risers ${lenRaw(q.riser.length)} × ${lenRaw(q.riser.thickness)} thick, up to ${lenOnly(q.riser.maxHeight)} = ${volOnly(q.riser.volume)}` : ''}${q.wells ? `; ${q.wells.count} window well(s), edges ${volOnly(q.wells.volume)}` : ''}`);
   for (const w of r.warnings) o.push(`  ! ${w}`);
   return o;
 }
@@ -56,7 +57,7 @@ export function runFoundation(argv: string[]): number {
       const b = buildingAlone(l.house, name);
       house = b.house; ground = b.ground; place = (p) => toSite(b.frame, p);
     }
-    const what = building === null ? 'house' : 'building', placed = (r: FoundationReport) => ({ ...r, doors: r.doors.map((d) => ({ ...d, at: place(d.at) })) });
+    const what = building === null ? 'house' : 'building', placed = (r: FoundationReport) => ({ ...r, doors: r.doors.map((d) => ({ ...d, at: place(d.at) })), ...(r.windows ? { windows: r.windows.map((w) => ({ ...w, at: place(w.at) })) } : {}) });
     if (compare !== null) {
       const types = compare.split(',').map((s) => s.trim()).filter(Boolean);
       const bad = types.filter((t) => !(FOUNDATION_TYPES as string[]).includes(t));

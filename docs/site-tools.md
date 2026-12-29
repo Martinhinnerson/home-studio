@@ -97,8 +97,8 @@ properties); Simplify removes corners at a larger tolerance. Every step is one c
 
 ### The same pattern in other editors
 
-The bar is the place for "what will the next click make": Walls (type chips Inner / Outer / Solid block,
-thickness presets, modes Chain / Rectangle), Rooms (Enclosure / Rectangle / Points), Openings (Door /
+The bar is the place for "what will the next click make": Walls (type chips Inner, Outer, "Low / block" (a low wall or a solid block),
+thickness presets or, for a block, its height, modes Chain / Rectangle), Rooms (Enclosure / Rectangle / Points), Openings (Door /
 Window / Opening and size presets), Stairs (Straight / L / U), Terrain (already Point / Contour / Pad).
 Settings of an existing item stay in Properties. A shared builder (#197) renders chips, modes and fields
 the same way; #198 moves the floor editors onto it; #199 adds number keys for chips and letters for modes.

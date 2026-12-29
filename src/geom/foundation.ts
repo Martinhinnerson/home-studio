@@ -9,6 +9,7 @@ import { areaText, imperial, lenRaw, lenText, rangeText, volText } from '../core
 import { exteriorDoors } from './runoff.ts';
 import { onSite, type SiteFrame } from '../core/frame.ts';
 import { inRing, rectsOutline } from './setbacks.ts';
+import { buriedOpenings, wellQuantities } from './window-wells.ts';
 
 export type FoundationType = Foundation['type'];
 export const FOUNDATION_TYPES: FoundationType[] = ['slab', 'stepped', 'walkout', 'piers', 'raised'];
@@ -30,7 +31,10 @@ export interface DoorThreshold {
   steps: number;                     // risers needed (0 when level or buried)
   ramp: boolean;                     // a ramp of rampLength would do (rise up to 0.6 m)
   rampLength: number;
+  well?: true;                       // it stands in a window well (#890): `ground` is the well's floor
 }
+/** A window with its sill under the ground outside (#890). */
+export interface BuriedWindow { id: string; floor: string; at: P2; ground: number; sill: number; well: boolean }
 export interface FoundationReport {
   type: FoundationType;
   footprint: { rect: [number, number, number, number]; area: number };
@@ -43,6 +47,7 @@ export interface FoundationReport {
    *  needsExcavation is then false. */
   holes: { area: number; maxDepth: number; needsExcavation: boolean; retained: boolean };
   doors: DoorThreshold[];
+  windows?: BuriedWindow[];          // those under the ground, when there are any
   piers: { count: number; min: number; max: number; short: number; spacing: number } | null;
   quantities: FoundationQuantities;
   warnings: string[];
@@ -55,7 +60,8 @@ export interface FoundationQuantities {
   wall: { length: number; height: number; maxHeight: number; thickness: number; volume: number };
   retaining?: { length: number; height: number; maxHeight: number; thickness: number; volume: number };
   riser?: { length: number; maxHeight: number; thickness: number; volume: number };   // stepped: between two slab levels
-  concrete: number;                  // m³, slab + wall (+ retaining, + riser)
+  wells?: { count: number; volume: number };   // the retaining edges round the window wells (#890), whatever they are made of
+  concrete: number;                  // m³, slab + wall (+ retaining, + riser, + the wells' edges of concrete)
 }
 export interface FoundationComparison { rows: FoundationReport[]; table: string }
 
@@ -206,14 +212,23 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
   for (const d of exteriorDoors(house)) {
     const fl = house.floors.find((x) => x.id === d.floor)!;
     if (fl.building) continue;                        // another building's, with a foundation of its own (#604)
-    const g = ground(d.at[0], d.at[1]);
     const isBase = fl === base.floor;
     const lvl = isBase ? levelAt(d.at[0], d.at[1]) : fl.z + (levelAt(d.at[0], d.at[1]) - baseZ);
+    const [, wi, oi] = /walls\[(\d+)\]\.ops\[(\d+)\]$/.exec(d.id)!, well = fl.walls[Number(wi)].ops[Number(oi)].window_well;
+    const outside = ground(d.at[0], d.at[1]), dug = !!well && outside > lvl - well.below, g = dug ? lvl - well!.below : outside;
     const rise = lvl - g;
     const kind: DoorThreshold['kind'] = rise < -LEVEL_TOL ? 'buried' : rise <= LEVEL_TOL ? 'level' : rise <= RISER + LEVEL_TOL ? 'step' : 'stairs';
     const steps = kind === 'step' || kind === 'stairs' ? Math.ceil((rise - LEVEL_TOL) / RISER) : 0;
-    doors.push({ id: d.id, floor: d.floor, at: d.at, ground: r3(g), floorLevel: r3(lvl), rise: r3(rise), kind, steps, ramp: rise > LEVEL_TOL && rise <= 0.6, rampLength: rise > LEVEL_TOL ? r3(rise * RAMP_RATIO) : 0 });
-    if (kind === 'buried') warnings.push(`door ${d.id}: ground is ${lenText(-rise)} above the threshold (needs a light well or regrading)`);
+    doors.push({ id: d.id, floor: d.floor, at: d.at, ground: r3(g), floorLevel: r3(lvl), rise: r3(rise), kind, steps, ramp: rise > LEVEL_TOL && rise <= 0.6, rampLength: rise > LEVEL_TOL ? r3(rise * RAMP_RATIO) : 0, ...(dug ? { well: true as const } : {}) });
+    if (kind === 'buried') warnings.push(`door ${d.id}: ground is ${lenText(-rise)} above the threshold (needs a window well or regrading)`);
+  }
+  // windows under the ground (#890): content with a window well
+  const windows: BuriedWindow[] = [];
+  for (const b of buriedOpenings(house, { ground: (x, y) => ground(x, y) - (levelAt(x, y) - baseZ) })) {
+    if (b.building) continue;
+    const shift = levelAt(b.at[0], b.at[1]) - baseZ, id = `${b.wall.src}.ops[${b.wall.ops.indexOf(b.op)}]`;
+    windows.push({ id, floor: b.floor, at: b.at, ground: r3(b.ground + shift), sill: r3(b.sill + shift), well: b.well });
+    if (!b.well) warnings.push(`window ${id}: ground is ${lenText(b.ground - b.sill)} above the sill (needs a window well or regrading)`);
   }
 
   // piers
@@ -233,19 +248,21 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
   const slabV = hasSlab ? slabArea * slabT : 0, wv = hasWall ? wallV * wallT : 0, rv = f.type === 'walkout' ? burV * wallT : 0;
   let riserLen = 0, riserH = 0, riserV = 0;
   for (const s of risers(f, poly, levelAt)) { const len = s.spans.reduce((a, [p, q]) => a + q - p, 0); riserLen += len; riserH = Math.max(riserH, s.high - s.low); riserV += len * (s.high - s.low) * wallT; }
+  const wells = wellQuantities(house, ground);
   const quantities: FoundationQuantities = {
     slab: { thickness: slabT, area: r3(hasSlab ? slabArea : 0), volume: r3(slabV) },
     wall: { length: r3(hasWall ? exp : 0), height: r3(hasWall && exp > 0 ? wallV / exp : 0), maxHeight: r3(hasWall ? wallH : 0), thickness: wallT, volume: r3(wv) },
     ...(f.type === 'walkout' && buried > 0 ? { retaining: { length: r3(buried), height: r3(burV / buried), maxHeight: r3(burH), thickness: wallT, volume: r3(rv) } } : {}),
     ...(riserV > 0 ? { riser: { length: r3(riserLen), maxHeight: r3(riserH), thickness: wallT, volume: r3(riserV) } } : {}),
-    concrete: r3(slabV + wv + rv + riserV),
+    ...(wells ? { wells: { count: wells.count, volume: r3(wells.volume) } } : {}),
+    concrete: r3(slabV + wv + rv + riserV + (wells?.concrete ?? 0)),
   };
   return {
     type: f.type, footprint: { rect: base.rect, area: r3(area(poly)) }, baseLevel: baseZ,
     floor: { min: r3(fmin), max: r3(fmax) },
     ground: { min: r3(low), max: r3(high) },
     exposed: { min: r3(emin), max: r3(emax), buriedLength: r3(buried), exposedLength: r3(exp), perimeter: r3(buried + exp) },
-    cut: r3(cf.cut), fill: r3(cf.fill), net: r3(cf.net), holes, doors, piers, quantities, warnings,
+    cut: r3(cf.cut), fill: r3(cf.fill), net: r3(cf.net), holes, doors, ...(windows.length ? { windows } : {}), piers, quantities, warnings,
   };
 }
 

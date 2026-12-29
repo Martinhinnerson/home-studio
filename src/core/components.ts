@@ -38,7 +38,7 @@ export const KIND_TYPE: Record<Exclude<HolderKind, 'thing'>, string> = { lamp: '
 export const KIND_LOCAL_KEYS: Record<HolderKind, readonly string[]> = {
   thing: [],
   lamp: ['aim', 'out'],
-  stair: ['up', 'shape', 'turn', 'width', 'landing', 'z', 'rise', 'steps', 'flights', 'well', 'to'],
+  stair: ['up', 'shape', 'turn', 'width', 'landing', 'winders', 'degrees', 'pole', 'z', 'rise', 'steps', 'flights', 'well', 'well_shape', 'to'],
   railing: ['sides', 'gaps', 'side'],
 };
 const KIND_WORD: Record<HolderKind, string> = { thing: 'thing', lamp: 'lamp', stair: 'stair', railing: 'railing' };

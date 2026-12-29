@@ -28,6 +28,12 @@ export function compassWord(house: House, v: P2): string | null {
   return DIRS[((Math.round((Math.atan2(v[0], v[1]) * 180 / Math.PI + geo.north) / 45) % 8) + 8) % 8]!;
 }
 
+/** What a facade is called: by the compass side it looks to, else by its side on the plan. `v`: site coordinates; `side`: its own. */
+export function facadeName(house: House, v: P2, side: Side, { say }: SheetWords): string {
+  const dir = compassWord(house, v);
+  return say(dir ? `${dir.charAt(0).toUpperCase()}${dir.slice(1)} facade` : `Facade, ${PLAN[side]} side`);
+}
+
 /** The wall's `from` point and direction. */
 export function fromDir(w: Wall): { from: P2; dir: P2; length: number; t: number } {
   const ax = wallAxis(w);
@@ -76,8 +82,7 @@ export function faceNames(house: House, { say }: SheetWords): Map<string, string
     for (const w of f.walls) for (const face of facesOf(w)) {
       const n = faceNormal(f, w, face)!, site = dirToSite(f.frame, n) as P2;
       if (face === 'outer') {
-        const dir = compassWord(house, site);
-        all.push({ key: faceKey(w.src, face), name: say(dir ? `${cap(dir)} facade` : `Facade, ${PLAN[sideOf(n)]} side`) + on, more: roomsAlong(rooms, w, [-n[0], -n[1]], [-n[0], -n[1]]).join(', ') });
+        all.push({ key: faceKey(w.src, face), name: facadeName(house, site, sideOf(n), { say } as SheetWords) + on, more: roomsAlong(rooms, w, [-n[0], -n[1]], [-n[0], -n[1]]).join(', ') });
         continue;
       }
       // seen from the room, the wall is on the side its face looks away from

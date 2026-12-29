@@ -101,7 +101,7 @@ const dist = (p: P2, q: P2) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 // ---- what a thing is ------------------------------------------------------------------------------------------
 
 const PLUMBED = /toilet|\bwc\b|basin|bathtub|\bbath\b|shower|\bsink\b|washer|washing|dryer|boiler|water.?heater|bathroom.?(sink|cabinet)/i;
-const BUILT_IN = /^(kitchen|island|counter|closet|fridge|refrigerator|freezer|oven|range|stove|cooker|fireplace|radiator|stairs?|steps|column|pillar|sauna|import|car)\b|kitchen.?(cabinet|bar|fridge|stove|sink)|fireplace|cooker.?hood|oven.?cabinet|electrical.?panel|ev.?charger|heat.?pump|car.?electric|radiator/i;
+const BUILT_IN = /^(kitchen|island|counter|closet|fridge|refrigerator|freezer|oven|range|stove|cooker|fireplace|radiator|stairs?|steps|column|pillar|sauna|import|car|wood stove|tiled stove|water heater|wall heat pump|dishwasher)\b|kitchen.?(cabinet|bar|fridge|stove|sink)|fireplace|cooker.?hood|oven.?cabinet|electrical.?panel|ev.?charger|heat.?pump|car.?electric|radiator/i;
 /** Things that belong with their back to a wall. */
 const WALLISH = /sofa|bed|sideboard|book|shelf|ward|cabinet|desk|piano|dresser|drawer|bench|storage/i;
 const TV = /\btv\b|television|screen/i;

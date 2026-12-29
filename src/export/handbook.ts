@@ -192,8 +192,8 @@ export function handbook(input: HandbookInput): Handbook {
   // rooms and finishes, a wall face at a time
   if (want.has('rooms')) {
     const withUnit = (label: string, w: string) => (w ? `${label} ${w}` : label);
-    const roomTable: Table = { title: say('Rooms'), columns: [say('Floor'), say('Room'), withUnit(say('Area'), areaWord()), withUnit(say('Perimeter'), lengthWord()), withUnit(say('Ceiling height'), lengthWord()), say('Floor finish')], num: [2, 3, 4],
-      rows: rooms.rows.map((r) => ({ cells: [val(r[0].v), val(r[1].v), val(r[2].v), val(r[3].v), val(r[4].v), val(r[5].v === '—' ? '—' : matName(String(r[5].v)))] })), note: [say('Area leaves out floor voids and hatches. Perimeter follows the room outline, door spans included. Ceiling height is the floor height.'), ...opened].join(' ') };
+    const roomTable: Table = { title: say('Rooms'), columns: [say('Floor'), say('Room'), withUnit(say('Area'), areaWord()), withUnit(say('Perimeter'), lengthWord()), withUnit(say('Ceiling height'), lengthWord()), say('Floor finish'), ...(rooms.columns[7] ? [say('Ceiling finish')] : [])], num: [2, 3, 4],
+      rows: rooms.rows.map((r) => ({ cells: [val(r[0].v), val(r[1].v), val(r[2].v), val(r[3].v), val(r[4].v), val(r[5].v === '—' ? '—' : matName(String(r[5].v))), ...(r[7] ? [val(r[7].v === '—' ? '—' : matName(String(r[7].v)))] : [])] })), note: [say('Area leaves out floor voids and hatches. Perimeter follows the room outline, door spans included. Ceiling height is the floor height.'), ...opened].join(' ') };
     const faces: Row[] = [];
     h.floors.forEach((f, fi) => f.walls.forEach((w) => {
       const { origin: a, u, length, thickness } = wallAxis(w);
@@ -340,15 +340,16 @@ export function handbook(input: HandbookInput): Handbook {
   // materials and paint
   if (want.has('materials')) {
     const fin = finishesSchedule(raw, h);
+    const col = (label: string) => fin.columns.findIndex((c) => c.label.startsWith(label)), net = col('Floor net'), over = col('Ceiling');
     const used = new Map(fin.rows.map((r) => [String(r[0].v), r]));
     const ids = [...new Set([...used.keys(), ...Object.keys(raw?.materials ?? {})])];
     const rows: Row[] = ids.map((id) => {
       const m = mats.get(id), spec = (raw?.materials?.[id] ?? {}) as any, u = used.get(id), p = spec.paint;
       return { cells: [val(m.name, undefined, { swatch: m.color }), val(id), val(m.color), val(spec.pattern ?? spec.like ?? ''), val(p ? `${p.vendor} ${p.code}${p.name ? ` ${p.name}` : ''}` : ''), val(p?.ncs ?? ''),
-        val(u?.[4]?.v ?? u?.[1].v ?? ''), val(u?.[2].v ?? ''), val(u?.[3].v ?? '')] };
+        val(u?.[net]?.v ?? u?.[1].v ?? ''), val(u?.[2].v ?? ''), ...(over < 0 ? [] : [val(u?.[over]?.v ?? '')]), val(u?.[3].v ?? '')] };
     });
     sections.push({ id: 'materials', title: say('Materials and paint'), intro: say('Every material the rooms use or the house defines, with its paint where one is named.'), facts: [],
-      tables: [{ title: say('Materials'), columns: [say('Material'), say('Id'), say('Colour'), say('Pattern'), say('Paint|colour'), 'NCS', `${say('Floor|surface')} ${areaWord()}`, `${say('Wall')} ${areaWord()}`, say('Rooms')], num: [6, 7], rows, note: say('Wall area is the faces that look into a room, net of door and window openings. Outer faces are not counted.') + (fin.columns.length > 4 ? ` ${say('Floor area leaves out floor voids and hatches.')}` : '') }], figures: [] });
+      tables: [{ title: say('Materials'), columns: [say('Material'), say('Id'), say('Colour'), say('Pattern'), say('Paint|colour'), 'NCS', `${say('Floor|surface')} ${areaWord()}`, `${say('Wall')} ${areaWord()}`, ...(over < 0 ? [] : [`${say('Ceiling|surface')} ${areaWord()}`]), say('Rooms')], num: over < 0 ? [6, 7] : [6, 7, 8], rows, note: say('Wall area is the faces that look into a room, net of door and window openings. Outer faces are not counted.') + (fin.columns.length > 4 ? ` ${say('Floor area leaves out floor voids and hatches.')}` : '') }], figures: [] });
   }
 
   // costs: what the house file's own quantities and prices come to (#587), never a price of our own
@@ -418,8 +419,8 @@ function costSection(input: HandbookInput, say: ReturnType<typeof sayer>, matNam
   const money = (n: number | null) => (n == null ? '' : `${n.toFixed(2)}${cur ? ` ${cur}` : ''}`);
   const floorName = (id: string) => floorTitle(h.floors.find((f) => f.id === id) ?? { id });
   const roomName = (name: string) => (name === '(outside rooms)' ? say('(outside rooms)') : name);
-  const KIND = { floor: say('Floor|surface'), wall: say('Wall'), ceiling: say('Ceiling|surface'), skirting: say('Skirting'), item: say('Thing') };
-  const named = (kind: keyof typeof KIND, name: string, ref: string) => (kind === 'ceiling' || kind === 'skirting' ? KIND[kind] : kind === 'item' || name !== ref ? name : matName(ref));
+  const KIND = { floor: say('Floor|surface'), wall: say('Wall'), ceiling: say('Ceiling|surface'), skirting: say('Skirting'), corner: say('Corner boards'), item: say('Thing') };
+  const named = (kind: keyof typeof KIND, name: string, ref: string) => ((kind === 'ceiling' && ref === 'ceiling') || kind === 'skirting' ? KIND[kind] : kind === 'item' || name !== ref ? name : kind === 'corner' ? ref.replace(/^(.*) (\d+ mm)$/, (_, m, w) => `${matName(m)}, ${w}`) : matName(ref));
   const lines = q.rooms.flatMap((r) => r.lines);
   const without = lines.filter((l) => l.cost == null);
   const rows: Row[] = q.rooms.filter((r) => r.lines.length).map((r) => ({ cells: [val(floorName(r.floor)), val(roomName(r.name)), val(money(r.cost)),

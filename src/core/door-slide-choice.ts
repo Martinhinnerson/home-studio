@@ -6,16 +6,16 @@ import type { DoorForm } from '../geom/door-forms.ts';
 import { doorFormIssues, type DoorFormCode } from './door-form-checks.ts';
 import type { Door, Floor, Side } from './spec.ts';
 
-export const OPEN_WAYS = ['hinged', 'sliding', 'pocket', 'bypass', 'double'] as const;
+export const OPEN_WAYS = ['hinged', 'sliding', 'pocket', 'bypass', 'double', 'folding'] as const;
 export type OpenWay = (typeof OPEN_WAYS)[number];
 /** A patio door is two panels of which one slides past the other, so it counts as two leaves sliding. */
 export const wayOf = (form: DoorForm | undefined): OpenWay => (form === 'patio' ? 'bypass' : form ?? 'hinged');
 
 const WANT: Record<OpenWay, Record<string, unknown>> = {
-  hinged: {}, sliding: { slide: 'surface' }, pocket: { slide: 'pocket' }, bypass: { slide: 'bypass' }, double: { leaves: 2 },
+  hinged: {}, sliding: { slide: 'surface' }, pocket: { slide: 'pocket' }, bypass: { slide: 'bypass' }, double: { leaves: 2 }, folding: { fold: 2 },
 };
 /** Built-in styles that are a plain flush leaf but for the way they open: naming one in `like` adds nothing. */
-const PLAIN_LEAF = ['flush', 'double', 'sliding', 'pocket', 'bypass'];
+const PLAIN_LEAF = ['flush', 'double', 'sliding', 'pocket', 'bypass', 'folding'];
 
 /** The `style` that makes a door open `way`, keeping the look and colours it has; null: no style (a plain door). */
 export function wayStyle(current: unknown, way: OpenWay, local: StyleLib): unknown {
@@ -23,7 +23,10 @@ export function wayStyle(current: unknown, way: OpenWay, local: StyleLib): unkno
     : current && typeof current === 'object' ? { ...(current as Record<string, unknown>) } : {};
   const now = typeof current === 'string' ? lookupStyle(current, local)
     : current ? resolveInlineStyle(current, 'style', local).style : undefined;
-  delete look.slide; delete look.leaves; delete look.kind; delete look.label;
+  delete look.slide; delete look.leaves; delete look.fold; delete look.kind; delete look.label;
+  // a leaf that slides has no side light (#883)
+  const slides = 'slide' in WANT[way];
+  if (slides) { delete look.side_light; if (look.like === 'side-light' && !local['side-light']) delete look.like; }
   // a garage door's leaf is no other door's: only its colours and trim go along
   if (now?.kind === 'door' && now.overhead) { delete look.like; delete look.overhead; }
   const like = typeof look.like === 'string' ? look.like : undefined;
@@ -34,6 +37,8 @@ export function wayStyle(current: unknown, way: OpenWay, local: StyleLib): unkno
     if (base.slide && out.slide === undefined) out.slide = null;
     if (base.leaves === 2 && way !== 'double') out.leaves = null;
     if (base.overhead) out.overhead = null;
+    if (base.fold && way !== 'folding') out.fold = null;
+    if (base.side_light && slides) out.side_light = null;
   }
   const keys = Object.keys(out);
   if (!keys.length) return null;

@@ -8,6 +8,7 @@ import { roofFaces } from '../geom/roof.ts';
 import { zAt, type Face } from '../geom/roof-faces.ts';
 import { dirToOwn, dirToSite, frameKey, toOwn, toSite, type SiteFrame } from './frame.ts';
 import { COMPASS as SIDE_DIRS, outerSide, outwardNormal, type Sided } from '../geom/outer-side.ts';
+import { wallHeight } from './wall-top.ts';
 
 export interface Place { latitude: number; longitude: number; north: number; tz: Zone }
 export interface WindowSun {
@@ -98,7 +99,7 @@ type V3 = [number, number, number];
 export function shadowTest(h: House): (o: V3, d: V3) => boolean {
   const groups = new Map<string, { frame?: SiteFrame; walls: { w: Wall; z0: number; z1: number }[]; faces: Face[] }>();
   const of = (frame?: SiteFrame) => { const k = frameKey({ frame }); return groups.get(k) ?? groups.set(k, { frame, walls: [], faces: [] }).get(k)!; };
-  for (const f of h.floors) for (const w of f.walls) of(f.frame).walls.push({ w, z0: f.z, z1: f.z + f.height });
+  for (const f of h.floors) for (const w of f.walls) of(f.frame).walls.push({ w, z0: f.z, z1: f.z + wallHeight(w, f) });
   for (const r of roofFaces(h)) of(r.frame).faces.push(r);
   const all = [...groups.values()];
   return (o, d) => all.some((g) => {

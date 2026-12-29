@@ -1,11 +1,13 @@
 // Disconnected stairs (H10, #269): a stair's top that meets no floor level (or meets one with no opening over it,
-// `well: false`), and a stair that starts above its floor (`z`) with no stair arriving there to carry on from.
+// `well: false`), and a stair that starts above its floor (`z`) with no stair arriving there to carry on from. And wedge
+// steps (#875, #876) that are hard to walk on: the depth on the walking line, the narrow end, the free height.
 import { lenText, showLength } from '../display-units.ts';
 import type { Floor, House } from '../spec.ts';
 import { ruleLimit } from '../rules.ts';
 import { floorReached } from '../../geom/stairwell.ts';
 import { levels, shapeOf } from '../../geom/site-features.ts';
-import { stairLayout } from '../../geom/stair-layout.ts';
+import { HEADROOM, stairChecks, stairLayout, stairProblems } from '../../geom/stair-layout.ts';
+import { NARROW_END } from '../../geom/stair-wedges.ts';
 import { finding } from './items.ts';
 import type { Box3, InspectSeverity } from './types.ts';
 import type { Finding } from './types.ts';
@@ -50,6 +52,14 @@ export function stairFindings(house: House): Finding[] {
           }
           if (st.well === false) out.push(finding('stairs', 'high', Math.min(r[2] - r[0], r[3] - r[1]), { ...at, what: 'well',
             reason: `stair climbs to ${B.id} but leaves no opening in it (well: false)` }));
+        }
+        if (st.winders || st.shape === 'spiral') {
+          const said = stairChecks(st, f.height);
+          stairProblems(st, f.height).forEach((p, i) => {
+            const [what, off] = p.kind === 'wedge-steep' ? ['turn-depth', 0.22 - p.going] : p.kind === 'wedge-uneven' ? ['turn-uneven', Math.abs(p.going - p.flight)]
+              : p.kind === 'narrow' ? ['turn-narrow', NARROW_END - p.width] : p.kind === 'headroom' ? ['turn-headroom', HEADROOM - p.clear] : [];
+            if (what) out.push(finding('stairs', what === 'turn-headroom' ? 'high' : 'medium', off!, { ...at, what, reason: said[i]! }));
+          });
         }
         // bottom
         if (base > meet) {

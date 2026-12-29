@@ -28,6 +28,7 @@ const VARIANTS: Record<string, Record<string, unknown>[]> = {
   villa: [{ width: 8, depth: 7, bedrooms: 1, roof: 'gable', storey_height: 2.3 }, { width: 22, depth: 13, bedrooms: 6, roof: 'flat', storeys: 2, storey_height: 3.1 }],
   'two-storey': [{ width: 7, depth: 7, storeys: 3, bedrooms: 5, roof: 'hip' }, { width: 16, depth: 11, bedrooms: 0, roof: 'shed', pitch: 12 }],
   hillside: [{ slope: 7, width: 14, storeys: 1 }, { slope: 0.5, width: 8, depth: 9, storeys: 3, bedrooms: 4 }],
+  'one-and-a-half': [{ width: 10.5, depth: 7.6, storey_height: 2.4, knee: 1, pitch: 38 }, { width: 13, depth: 9.5, storey_height: 2.7, knee: 1.2, pitch: 45 }],
   apartment: [{ width: 6, depth: 6, bedrooms: 0 }, { width: 18, depth: 12, bedrooms: 4, storey_height: 3 }],
   cottage: [{ width: 6, depth: 6, pitch: 60, bedrooms: 1 }, { width: 12, storeys: 2, bedrooms: 3 }],
   'small-cottage': [{ width: 4, depth: 4.5, storey_height: 2.2, pitch: 10 }, { width: 8, depth: 5, storey_height: 2.8, pitch: 45 }],
@@ -46,9 +47,9 @@ function haBindings(v: unknown, path = ''): string[] {
   return typeof v === 'string' && HA_VALUE.test(v) ? [`${path}: ${v}`] : [];
 }
 
-test('the list: eight templates, each parameter with a default inside its range', () => {
+test('the list: nine templates, each parameter with a default inside its range', () => {
   const list = templates();
-  expect(list.map((t) => t.id)).toEqual(['villa', 'two-storey', 'hillside', 'apartment', 'cottage', 'small-cottage', 'garage', 'empty']);
+  expect(list.map((t) => t.id)).toEqual(['villa', 'two-storey', 'one-and-a-half', 'hillside', 'apartment', 'cottage', 'small-cottage', 'garage', 'empty']);
   for (const t of list) {
     expect(t.name.length).toBeGreaterThan(0);
     for (const p of t.params) {
@@ -190,7 +191,7 @@ describe('CLI', () => {
       expect(run(dir, 'new', 'cottage.yaml').code).toBe(2);                         // exists
       expect(run(dir, 'new', 'x.yaml', '--template', 'apartment', '--roof', 'flat').code).toBe(1);
       const list = JSON.parse(run(dir, 'templates', '--json').out);
-      expect(list.length).toBe(8);
+      expect(list.length).toBe(9);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

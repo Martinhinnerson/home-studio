@@ -4,10 +4,13 @@
 import { doorAdvice, fittingFlips, OPEN_WAYS, wayOf, wayStyle, type DoorFix, type OpenWay } from '../core/door-slide-choice.ts';
 import { lenText } from '../core/display-units.ts';
 import { resolveStyles } from '../geom/opening-styles.ts';
+import { sideLightShort } from '../core/opening-look.ts';
+import { askConfirm } from './ask-dialog.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor, Selection } from './editor.ts';
 import { msg, t } from './i18n.ts';
 import { openingFormOf } from './opening-style-picker.ts';
+import { openingNow } from './tool-opening-presets.ts';
 import { docHouse } from './tool-roof.ts';
 
 type Obj = Record<string, any>;
@@ -18,18 +21,27 @@ const WAY_LABEL: Record<OpenWay, string> = {
   pocket: msg('Slides into the wall'),
   bypass: msg('Two leaves sliding'),
   double: msg('Double door'),
+  folding: msg('Folds up'),
 };
 
 const floorOf = (ed: Editor, s: Selection) => docHouse(ed)?.floors.find((f) => f.id === s.wall!.split('.')[0]);
 
-/** Give a door this style; one that newly slides beside or into the wall is turned the way its leaf fits. */
-export function setDoorStyle(ed: Editor, s: Selection, style: unknown): void {
+/** Give a door this style; one that newly slides beside or into the wall is turned the way its leaf fits. A side light
+ *  that would leave the door too narrow asks before the opening is made wider, never by itself (#883). */
+export function setDoorStyle(ed: Editor, s: Selection, style: unknown, width?: number): void {
   if (s.kind !== 'opening' || !s.wall || s.index === undefined) return;
+  const has = openingNow(ed, s)?.width, short = width === undefined && has !== undefined && style ? sideLightShort(style, has, resolveStyles((ed.raw as Obj)?.opening_styles).styles) : null;
+  if (short) {
+    const m = (x: number) => lenText(x, 2);
+    void askConfirm(t('The door gets too narrow'), t('The side light leaves {left} for the door, and it needs {least}. The opening has to be {width} wide.', { left: m(short.left), least: m(short.least), width: m(short.width) }),
+      t('Make it {width} wide', { width: m(short.width) })).then((yes) => { if (yes) setDoorStyle(ed, s, style, short.width); });
+    return;
+  }
   const wall = s.wall, index = s.index, opening = `${wall}.openings[${index}]`;
   const v = (ed.doc?.get(s.path) ?? {}) as Obj;
   const before = openingFormOf(ed.raw, v), after = openingFormOf(ed.raw, { ...v, style });
   const ok = ed.edit((d) => {
-    applyCommands(d, [{ op: 'opening.set', opening, style } as unknown as EditCommand]);
+    applyCommands(d, [{ op: 'opening.set', opening, ...(width === undefined ? {} : { width }), style } as unknown as EditCommand]);
     if (after === before || (after !== 'sliding' && after !== 'pocket')) return;
     const floor = d.house().floors.find((f) => f.id === wall.split('.')[0]);
     const flip = floor ? fittingFlips(floor, opening, after) : null;

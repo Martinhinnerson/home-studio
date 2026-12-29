@@ -131,7 +131,7 @@ try {
   await select(4);
   // a drag that is not the drawing's: the panel's divider goes back to its width
   const panelWidth = () => page.evaluate(() => getComputedStyle(document.querySelector('main')!).getPropertyValue('--panel-w'));
-  const wide = await panelWidth(), edge = (await page.locator('#panel-divider').boundingBox())!;
+  const wide = await panelWidth(), endAt = await at(8, 3), edge = (await page.locator('#panel-divider').boundingBox())!;
   await page.mouse.move(edge.x + edge.width / 2, edge.y + 200);
   await page.mouse.down();
   await page.mouse.move(edge.x - 120, edge.y + 200, { steps: 4 });
@@ -140,6 +140,8 @@ try {
   assert.deepEqual([await panelWidth(), await selected()], [wide, 'main.walls[4]']);
 
   // a tap on an end takes an exact length, from the other end
+  // (the drawing takes a frame or two to go back to its place after the divider)
+  for (let i = 0; i < 200 && Math.abs((await at(8, 3))[0] - endAt[0]) > 1; i++) await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
   await page.mouse.click(...await at(8, 3));
   const input = page.locator('#wall-length');
   await input.waitFor();

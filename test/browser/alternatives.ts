@@ -273,7 +273,7 @@ try {
   // a drawing printed meanwhile is of the house, which has no cellar
   await menu(page, '#export-drawing');
   await page.waitForSelector('.drawing-dialog');
-  assert.deepEqual(await page.$$eval('.drawing-dialog [name=plan] option', (l) => l.map((o) => (o as HTMLOptionElement).value)), ['main', 'site']);
+  assert.deepEqual(await page.$$eval('.drawing-dialog [name=plan] option', (l) => l.map((o) => (o as HTMLOptionElement).value)), ['main', 'site', 'facade:north', 'facade:east', 'facade:south', 'facade:west']);
   assert.equal(await page.inputValue('.drawing-dialog [name=plan]'), 'main');
   await page.selectOption('.drawing-dialog [name=format]', { label: 'SVG' });
   const drawing = page.waitForEvent('download');

@@ -6,7 +6,7 @@ import { OpError } from '../edit-ops.ts';
 import { sheetsOf } from '../sheets.ts';
 
 export const SHEET_FIELDS = ['number', 'title', 'size', 'orientation'] as const;
-export const SHEET_VIEW_FIELDS = ['view', 'floor', 'section', 'wall', 'face', 'preset', 'layers', 'scale', 'at', 'title'] as const;
+export const SHEET_VIEW_FIELDS = ['view', 'floor', 'section', 'wall', 'face', 'side', 'building', 'preset', 'layers', 'scale', 'at', 'title'] as const;
 export type SheetCommand = { op: 'sheet.add' | 'sheet.set' | 'sheet.delete' | 'sheet.view.add' | 'sheet.view.set' | 'sheet.view.delete'; id?: string; sheet?: string; index?: number; [field: string]: unknown };
 
 /** For COMMANDS in src/app/commands.ts (edit --help). */
@@ -14,7 +14,7 @@ export const SHEET_COMMANDS = [
   { op: 'sheet.add', fields: ['id', ...SHEET_FIELDS, 'views'], summary: 'add a drawing sheet: number, title, size A4|A3|A2|A1 (default A3), orientation landscape|portrait, views (as sheet.view.add takes them; default none)', example: '{"op":"sheet.add","id":"s1","number":"A101","title":"Plans","size":"A2"}' },
   { op: 'sheet.set', fields: ['id', ...SHEET_FIELDS], summary: 'change a sheet\'s number, title, size or orientation; null removes the title', example: '{"op":"sheet.set","id":"s1","size":"A1"}' },
   { op: 'sheet.delete', fields: ['id'], summary: 'delete a sheet', example: '{"op":"sheet.delete","id":"s1"}' },
-  { op: 'sheet.view.add', fields: ['sheet', ...SHEET_VIEW_FIELDS], summary: 'put a view on a sheet: view plan|section|elevation, scale 50|100|200|500; floor (a floor id or site), section (a cut id), wall (a wall id or place) and face; preset and layers for a plan; at [x, y] mm from the sheet\'s top-left (default: the next free place); title', example: '{"op":"sheet.view.add","sheet":"s1","view":"plan","floor":"ground","scale":100}' },
+  { op: 'sheet.view.add', fields: ['sheet', ...SHEET_VIEW_FIELDS], summary: 'put a view on a sheet: view plan|section|elevation|facade, scale 50|100|200|500; floor (a floor id or site), section (a cut id), wall (a wall id or place) and face; side north|east|south|west and building (the name of a detached one) for a facade; preset and layers for a plan; at [x, y] mm from the sheet\'s top-left (default: the next free place); title', example: '{"op":"sheet.view.add","sheet":"s1","view":"plan","floor":"ground","scale":100}' },
   { op: 'sheet.view.set', fields: ['sheet', 'index', ...SHEET_VIEW_FIELDS], summary: 'change the view at place `index` (0 is first): the keys of sheet.view.add; null removes one', example: '{"op":"sheet.view.set","sheet":"s1","index":0,"scale":50,"at":[15,15]}' },
   { op: 'sheet.view.delete', fields: ['sheet', 'index'], summary: 'take the view at place `index` off its sheet', example: '{"op":"sheet.view.delete","sheet":"s1","index":0}' },
 ];
@@ -31,6 +31,7 @@ function check(raw: any, sheet: Record<string, unknown>) {
   for (const v of parsed!.views) {
     if (v.view === 'plan' && v.floor !== undefined && v.floor !== 'site' && !(raw.floors ?? []).some((f: any) => String(f?.id) === v.floor)) throw new OpError(`there is no floor '${v.floor}'`, 'floor');
     if (v.view === 'section' && !(Array.isArray(raw.sections) ? raw.sections : []).some((s: any) => String(s?.id) === v.section)) throw new OpError(`there is no section '${v.section}'`, 'section');
+    if (v.view === 'facade' && v.building !== undefined && !(raw.floors ?? []).some((f: any) => f?.building === v.building)) throw new OpError(`there is no building '${v.building}'`, 'building');
   }
 }
 

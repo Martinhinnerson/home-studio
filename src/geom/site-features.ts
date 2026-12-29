@@ -14,9 +14,10 @@ import type { Floor, Gate, House, Item, Rect, Side, SiteFeature } from '../core/
 import { PAVING, growRing, retainAt } from '../core/site-features.ts';
 import { buildings, mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
+import { wellCuts } from './window-wells.ts';
 import { rectRing, ringToSite } from '../core/frame.ts';
 import { groundAt, solveTerrain, type TerrainGrid } from './terrain.ts';
-import { stairLayout } from './stair-layout.ts';
+import { stairExit, stairLayout } from './stair-layout.ts';
 import { centreLine } from './path-profile.ts';
 import { widened, widthQuads } from './path-outline.ts';
 import { boatSize, isBoat } from './boats.ts';
@@ -176,13 +177,10 @@ function againstHouse(a: P, b: P, holes: P[][]): boolean {
 function stairLandings(house: House, a: P, b: P, top: number): [number, number][] {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), d: P = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], out: [number, number][] = [];
   for (const fl of house.floors) for (const st of fl.stairs ?? []) {
-    const s = stairLayout(st, fl.height), last = s.parts.filter((p) => p.flight && p.dir && p.treads.length).at(-1);
+    const s = stairLayout(st, fl.height), last = stairExit(s);
     const z = fl.z + s.base + s.rise;
     if (!last || z > top + 0.1 || z < top - 0.3) continue;
-    const [x0, y0, x1, y1] = last.treads.at(-1)!.rect, [ux, uy] = last.dir!;
-    // the top tread's far side, the way one walks up
-    const end: P[] = Math.abs(ux) > Math.abs(uy) ? (ux > 0 ? [[x1, y0], [x1, y1]] : [[x0, y0], [x0, y1]]) : uy > 0 ? [[x0, y1], [x1, y1]] : [[x0, y0], [x1, y0]];
-    const q = ringToSite(fl.frame, end) as P[];
+    const q = ringToSite(fl.frame, last.edge as P[]) as P[];      // the top tread's far side, the way one walks up
     const along = q.map((p) => (p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]), off = q.map((p) => (p[0] - a[0]) * d[1] - (p[1] - a[1]) * d[0]);
     if (off.some((o) => Math.abs(o) > 0.15)) continue;
     const from = Math.max(0, Math.min(...along)), to = Math.min(L, Math.max(...along));
@@ -365,6 +363,7 @@ export function lawnPieces(house: House, f: SiteFeature): P[][] {
   for (const o of all) if (CUTS_LAWN.has(o.type)) cut.push(...footprint(o));
   for (const it of house.site.outdoor) if (FLAT_ITEMS.has(it.type)) { const q = itemFootprint(it); if (q) cut.push(q); }
   cut.push(...rampCuts(house));                        // a ramp drops below the lawn, as it does below the ground plate
+  cut.push(...wellCuts(house));
   return areaMinus([shapeOf(f)], cut);
 }
 

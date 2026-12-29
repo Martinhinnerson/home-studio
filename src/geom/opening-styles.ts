@@ -8,8 +8,8 @@
 export interface StyleBox {
   u0: number; u1: number; v0: number; v1: number; z0: number; z1: number;
   /** leaf: the leaf's own material; panel: a recessed panel in it; glass: the house's glass; handle: steel;
-   *  frame: a window's frame material; groove: a joint or rib line, a darker shade of the leaf (it reads in flat light) */
-  part: 'leaf' | 'panel' | 'glass' | 'handle' | 'frame' | 'groove' | 'sill';
+   *  frame: a window's frame material; bar: a glazing bar, in it too; groove: a joint or rib line, a darker shade of the leaf (it reads in flat light) */
+  part: 'leaf' | 'panel' | 'glass' | 'handle' | 'frame' | 'groove' | 'sill' | 'bar';
 }
 
 /** The casings (architraves) round an opening on the wall's faces (#222): `width` (default 6 cm), on the inside faces
@@ -28,6 +28,22 @@ export interface StyleTrim {
   /** false: no casings */
   casing?: Casing | false;
 }
+
+/** Glazing bars (#883): each pane's glass split into `cols` across and `rows` up by bars `width` wide (default 2.5 cm).
+ *  They work on whatever panes the window has: one, two or three across. */
+export interface GlazingBars { cols: number; rows: number; width?: number }
+/** A fixed light from floor to head beside a door's leaf (#883), at its hinge, its handle or both: `width` (default
+ *  35 cm) with a post `bar` wide (default 5 cm) between it and the leaf. The opening keeps its width; the leaf narrows. */
+export interface SideLight { side: 'hinge' | 'handle' | 'both'; width?: number; bar?: number }
+export const SIDE_LIGHT_WIDTH = 0.35, SIDE_LIGHT_BAR = 0.05;
+/** The least width a side light leaves the door, metres: the 0.80 m clear passage Swedish building rules advise for
+ *  an entrance (Boverket's BBR, section 3:143). */
+export const SIDE_LIGHT_LEAF_MIN = 0.8;
+/** How much of the opening's width a style's side lights and their posts take. */
+export const sideLightTakes = (l: SideLight): number =>
+  (l.side === 'both' ? 2 : 1) * ((l.width ?? SIDE_LIGHT_WIDTH) + (l.bar ?? SIDE_LIGHT_BAR));
+/** The narrowest opening that has room for the side lights and the door, up to a whole centimetre. */
+export const sideLightNeeds = (l: SideLight): number => Math.ceil((SIDE_LIGHT_LEAF_MIN + sideLightTakes(l)) * 100 - 1e-6) / 100;
 
 /** One band of a door leaf between its rails, bottom to top. */
 export interface DoorBand {
@@ -68,8 +84,16 @@ export interface DoorStyle extends StyleTrim {
   /** a door that slides: `surface` beside the wall, `pocket` into it, `patio` one fixed and one sliding panel,
    *  `bypass` two leaves that pass each other. Its `hinge` is the jamb it slides towards, `opens` the side */
   slide?: Slide;
+  /** fixed lights beside the leaf (#883) */
+  side_light?: SideLight;
+  /** a folding door (#883): this many panels, hinged to each other in pairs, folding up at the hinge jamb */
+  fold?: Fold;
 }
 
+export type Fold = 2 | 4 | 6;
+export const FOLDS: readonly Fold[] = [2, 4, 6];
+/** How many panels a door's leaf is in: 1 unless it folds. */
+export const doorFold = (st: DoorStyle): number => st.fold ?? 1;
 export type Slide = 'surface' | 'pocket' | 'patio' | 'bypass';
 export const SLIDES: readonly Slide[] = ['surface', 'pocket', 'patio', 'bypass'];
 
@@ -95,6 +119,8 @@ export interface WindowStyle extends StyleTrim {
   sash: number;
   /** a fixed light across the top, over the panes */
   transom?: Transom;
+  /** glazing bars in each pane (#883) */
+  bars?: GlazingBars;
 }
 
 export type OpeningStyle = DoorStyle | WindowStyle;
@@ -116,9 +142,13 @@ export const OPENING_STYLES: Readonly<Record<string, OpeningStyle>> = {
   pocket: { kind: 'door', label: 'Pocket door', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, slide: 'pocket' },
   patio: { kind: 'door', label: 'Sliding patio door', stile: 0.07, rail: 0.07, bottom: 0.09, bands: [{ fill: 'glass', share: 1 }], handle: true, slide: 'patio' },
   bypass: { kind: 'door', label: 'Bypass sliding doors', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, slide: 'bypass' },
+  'side-light': { kind: 'door', label: 'Door with side light', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, side_light: { side: 'handle' } },
+  folding: { kind: 'door', label: 'Folding door', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, fold: 2 },
   fixed: { kind: 'window', label: 'Fixed window', frame: 0.05, depth: 0.1, cols: 1, rows: 1, mullion: 0, sash: 0 },
   casement: { kind: 'window', label: 'Casement window', frame: 0.05, depth: 0.1, cols: 1, rows: 1, mullion: 0, sash: 0.05 },
   'two-pane': { kind: 'window', label: 'Two-pane window', frame: 0.05, depth: 0.1, cols: 2, rows: 1, mullion: 0.06, sash: 0.045 },
+  'three-pane': { kind: 'window', label: 'Three-pane window', frame: 0.05, depth: 0.1, cols: 3, rows: 1, mullion: 0.06, sash: 0.045 },
+  'glazing-bars': { kind: 'window', label: 'Window with glazing bars', frame: 0.05, depth: 0.1, cols: 1, rows: 1, mullion: 0, sash: 0.05, bars: { cols: 2, rows: 3 } },
   transom: { kind: 'window', label: 'Window with transom', frame: 0.05, depth: 0.1, cols: 2, rows: 1, mullion: 0.06, sash: 0.045, transom: { height: 0.4, bar: 0.05 } },
 };
 
@@ -157,12 +187,14 @@ export function styleProblem(style: unknown, kind: string, shaped = false, local
 // removes an optional field (strip, transom). The house's id wins over a built-in one of the same name.
 
 const TRIM_KEYS = ['frame_material', 'casing'];
-const DOOR_KEYS = ['stile', 'rail', 'bottom', 'bands', 'handle', 'strip', 'transom', 'overhead', 'leaves', 'slide', 'frame', 'depth', ...TRIM_KEYS, 'threshold'];
-const WINDOW_KEYS = ['frame', 'depth', 'cols', 'rows', 'mullion', 'sash', 'transom', ...TRIM_KEYS, 'sill_board'];
+const DOOR_KEYS = ['stile', 'rail', 'bottom', 'bands', 'handle', 'strip', 'transom', 'overhead', 'leaves', 'slide', 'side_light', 'fold', 'frame', 'depth', ...TRIM_KEYS, 'threshold'];
+const WINDOW_KEYS = ['frame', 'depth', 'cols', 'rows', 'mullion', 'sash', 'transom', 'bars', ...TRIM_KEYS, 'sill_board'];
 /** Keys whose null puts the builder's default back (an optional part or a trim key). */
-const DROPPABLE = ['strip', 'transom', 'overhead', 'leaves', 'slide', 'frame_material', 'casing', 'sill_board', 'threshold'];
+const DROPPABLE = ['strip', 'transom', 'overhead', 'leaves', 'slide', 'side_light', 'fold', 'bars', 'frame_material', 'casing', 'sill_board', 'threshold'];
 /** Object keys whose fields override the base style's one by one ({like: x, casing: {outside: false}}). */
-const MERGED = ['overhead', 'casing', 'sill_board', 'threshold'];
+const MERGED = ['overhead', 'casing', 'sill_board', 'threshold', 'bars', 'side_light'];
+/** What a mapping starts from when the base style has none. */
+const FRESH: Record<string, object> = { bars: { cols: 1, rows: 1 }, side_light: { side: 'handle' } };
 /** The keys an `opening_styles` entry may have, by kind (for the schema check). */
 export const STYLE_KEYS = { door: DOOR_KEYS, window: WINDOW_KEYS, common: ['like', 'kind', 'label'] } as const;
 const RANGE: Record<string, [number, number]> = {
@@ -188,7 +220,17 @@ function fieldValue(key: string, v: unknown, at: string): { ok: true; v: unknown
   else if (key === 'handle') why = typeof v === 'boolean' ? null : `handle is true or false (got ${JSON.stringify(v)})`;
   else if (key === 'leaves') why = v === 1 || v === 2 ? null : `leaves is 1 or 2 (got ${JSON.stringify(v)})`;
   else if (key === 'slide') why = SLIDES.includes(v as Slide) ? null : `slide is ${SLIDES.join(', ')} (got ${JSON.stringify(v)})`;
-  else if (key === 'bands') {
+  else if (key === 'fold') why = FOLDS.includes(v as Fold) ? null : `fold is the number of panels: ${FOLDS.join(', ')} (got ${JSON.stringify(v)})`;
+  else if (key === 'bars') {
+    if (!isObj(v)) why = 'bars is {cols, rows, width}';
+    else why = objKeys(v, ['cols', 'rows', 'width'], at) ?? (v.cols === undefined ? null : count(v.cols, `${at}.cols`))
+      ?? (v.rows === undefined ? null : count(v.rows, `${at}.rows`)) ?? (v.width === undefined ? null : num(v.width, 0.01, 0.08, `${at}.width`));
+  } else if (key === 'side_light') {
+    if (!isObj(v)) why = 'side_light is {side: hinge|handle|both, width, bar}';
+    else why = objKeys(v, ['side', 'width', 'bar'], at)
+      ?? (v.side === undefined || ['hinge', 'handle', 'both'].includes(v.side as string) ? null : `${at}.side is hinge, handle or both (got ${JSON.stringify(v.side)})`)
+      ?? (v.width === undefined ? null : num(v.width, 0.15, 1.2, `${at}.width`)) ?? (v.bar === undefined ? null : num(v.bar, 0.02, 0.2, `${at}.bar`));
+  } else if (key === 'bands') {
     if (!Array.isArray(v) || v.length > 8) why = 'bands is a list of up to 8 {fill: glass|panel, share, cols, rows}, bottom to top';
     else for (let i = 0; i < v.length && !why; i++) {
       const b = v[i], n = `${at}[${i}]`;
@@ -282,7 +324,7 @@ export function resolveStyles(raw: unknown, base: StyleLib = {}, place: (id: str
       const r = fieldValue(k, v, `${at}.${k}`);
       // an overhead's (a casing's, a sill board's, a threshold's) keys override the base style's one by one
       // (like: up-and-over, overhead: {ribs: 0.3}; like: casement, casing: {outside: false})
-      const prev = isObj(out[k]) ? out[k] as object : {};
+      const prev = isObj(out[k]) ? out[k] as object : FRESH[k] ?? {};
       if (r.ok) out[k] = k === 'overhead' ? { sections: 4, windows: 0, ribs: 0, ...prev, ...(r.v as object) }
         : MERGED.includes(k) && isObj(r.v) ? { ...prev, ...r.v } : r.v;
       else { problems.push(r.why); ok = false; }
@@ -297,6 +339,14 @@ export function resolveStyles(raw: unknown, base: StyleLib = {}, place: (id: str
     }
     if (ok && kind === 'door' && out.overhead && (out.slide || out.leaves === 2)) {
       problems.push(`${at}.overhead: a garage door has no leaves or slide (set them to null, or overhead: null)`);
+      ok = false;
+    }
+    if (ok && kind === 'door' && out.fold && (out.slide || out.leaves === 2 || out.overhead)) {
+      problems.push(`${at}.fold: a folding door has no slide, leaves: 2 or overhead (set them to null, or fold: null)`);
+      ok = false;
+    }
+    if (ok && kind === 'door' && out.side_light && (out.slide || out.overhead)) {
+      problems.push(`${at}.side_light: only a door on hinges or a folding door has a side light, not a ${out.slide ? 'sliding' : 'garage'} door (set side_light: null, or ${out.slide ? 'slide' : 'overhead'}: null)`);
       ok = false;
     }
     if (ok && kind === 'door' && out.strip && (out.bands as unknown[]).length) {
@@ -327,7 +377,14 @@ export function styleText(v: unknown): string {
   if (typeof v === 'string') return v;
   if (!isObj(v)) return '';
   const keys = Object.keys(v).filter((k) => k !== 'like' && k !== 'kind' && k !== 'label');
-  return `${typeof v.like === 'string' ? v.like : typeof v.kind === 'string' ? v.kind : 'own'}${keys.length ? ` + ${keys.join(', ')}` : ''}`;
+  // what was added to the look is said with its numbers (#883)
+  const said = (k: string): string => {
+    const x = v[k];
+    if (k === 'bars' && isObj(x)) return `glazing bars ${x.cols ?? 1} × ${x.rows ?? 1}`;
+    if (k === 'side_light' && isObj(x)) return x.side === 'both' ? 'side lights' : 'side light';
+    return k === 'fold' && typeof x === 'number' ? `folding, ${x} panels` : k;
+  };
+  return `${typeof v.like === 'string' ? v.like : typeof v.kind === 'string' ? v.kind : 'own'}${keys.length ? ` + ${keys.map(said).join(', ')}` : ''}`;
 }
 
 const LEAF = 0.022, PANEL = 0.01, PANE = 0.004, BAR = 0.03, FIELD = 0.04;
@@ -485,8 +542,33 @@ export function windowBoxes(style: WindowStyle, a: number, b: number, sill: numb
       box(u0 + sash, u1 - sash, z1 - sash, z1, 'frame', sd);
     }
     box(u0 + sash, u1 - sash, z0 + sash, z1 - sash, 'glass', 0.012);
+    if (style.bars) for (const q of barBoxes(style.bars, u0 + sash, u1 - sash, z0 + sash, z1 - sash)) out.push(q);
   }
   return out;
+}
+
+/** The glazing bars over one pane's glass (#883): upright ones all the way, level ones between them. As many as leave
+ *  each square at least 8 cm. */
+function barBoxes(b: GlazingBars, u0: number, u1: number, z0: number, z1: number): StyleBox[] {
+  const w = b.width ?? 0.025, t = 0.02;
+  const fit = (n: number, span: number) => Math.max(1, Math.min(n, Math.floor((span + w) / (0.08 + w))));
+  const us = cells(u0, u1, fit(b.cols, u1 - u0), w), zs = cells(z0, z1, fit(b.rows, z1 - z0), w), out: StyleBox[] = [];
+  for (let i = 1; i < us.length; i++) out.push({ u0: us[i - 1][1], u1: us[i][0], v0: -t, v1: t, z0, z1, part: 'bar' });
+  for (let k = 1; k < zs.length; k++) for (const [a, c] of us) out.push({ u0: a, u1: c, v0: -t, v1: t, z0: zs[k - 1][1], z1: zs[k][0], part: 'bar' });
+  return out;
+}
+
+/** A side light beside a door (#883) from a to b along the wall (its post not counted), floor to `top`, and the post
+ *  from b to `post` (which may lie before a). In the wall's own frame, as the transom's light. */
+export function sideLightBoxes(a: number, b: number, post: number, top: number): StyleBox[] {
+  const d = 0.05, f = 0.04, foot = 0.1, edge = post > b ? b : a;
+  const bx = (u0: number, u1: number, z0: number, z1: number, part: StyleBox['part'], v = d): StyleBox => ({ u0, u1, v0: -v, v1: v, z0, z1, part });
+  return [
+    bx(Math.min(edge, post), Math.max(edge, post), 0, top, 'frame'),
+    bx(a, a + f, 0, top, 'frame'), bx(b - f, b, 0, top, 'frame'),
+    bx(a + f, b - f, 0, foot, 'frame'), bx(a + f, b - f, top - f, top, 'frame'),
+    bx(a + f, b - f, foot, top - f, 'glass', 0.012),
+  ].filter((q) => q.u1 - q.u0 > 1e-6 && q.z1 - q.z0 > 1e-6);
 }
 
 /** The fixed light over a door's leaf, in the wall's own frame (it does not swing): a..b along the wall, the hole's top

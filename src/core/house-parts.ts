@@ -175,6 +175,7 @@ export function builtOnly(house: House): House {
       rooms: keep(f.rooms), stairs: keep(f.stairs), furniture: keep(f.furniture), devices: keep(f.devices), lamps: keep(f.lamps),
       ...(f.blocks ? { blocks: keep(f.blocks) } : {}), ...(f.chimneys ? { chimneys: keep(f.chimneys) } : {}), ...(f.balconies ? { balconies: keep(f.balconies) } : {}),
       ...(f.voids ? { voids: keep(f.voids) } : {}), ...(f.wells ? { wells: keep(f.wells) } : {}),
+      ...(f.wells_below ? { wells_below: f.wells_below.filter((w) => !gone.has(host(w.spec.src))) } : {}),
       ...(f.electrical ? { electrical: f.electrical.filter((p) => !gone.has(p.wall) && !off(p)) } : {}),
     })),
     site: { ...site, roofs: keep(site.roofs), outdoor: keep(site.outdoor), ...(site.features ? { features: keep(site.features) } : {}), ...(site.ramps ? { ramps: keep(site.ramps) } : {}) },
@@ -207,7 +208,7 @@ export function plannedWalls(house: House): { house: House; walls: Map<string, W
       if (!out.length) return f;
       walls.set(f.id, out);
       return { ...f, walls: f.walls.filter((w) => !gone.has(w.src)), doors: f.doors.filter((d) => !gone.has(host(d.src))),
-        ...(f.electrical ? { electrical: f.electrical.filter((p) => !gone.has(p.wall)) } : {}) };
+        ...(f.electrical ? { electrical: f.electrical.filter((p) => !gone.has(p.wall)) } : {}), ...(f.wells_below ? { wells_below: f.wells_below.filter((w) => !gone.has(host(w.spec.src))) } : {}) };
     }) },
   };
 }

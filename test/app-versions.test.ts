@@ -53,6 +53,13 @@ describe('version routes', () => {
     expect((await fetch(`${url}/examples/villa/house.history/index.json`)).status).toBe(404);
   });
 
+  test('what was open when the file changed outside is kept once, without a name (#896)', async () => {
+    const text = HOUSE.replace('Test', 'Mine'), send = async (reason: string) => post({ text, reason });
+    expect((await (await send('before-outside')).json()).entry).toMatchObject({ reason: 'before-outside', named: false });
+    expect((await (await send('saved')).json()).entry).toBeNull();
+    expect((await send('before-publish')).status).toBe(400);
+  });
+
   test('lists a version the CLI made and hands out only what it holds', async () => {
     const made = createSnapshot(join(house, 'house.yaml'), { name: 'From the CLI', now: new Date('2030-01-01T00:00:00Z') });
     const { versions } = await (await fetch(`${url}/api/versions?house=villa`)).json();

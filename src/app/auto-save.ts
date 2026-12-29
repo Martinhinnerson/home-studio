@@ -9,8 +9,7 @@ import { homeState } from './home-words.ts';
 import { hostPublishes, inHomeAssistant } from './hosted.ts';
 import { t } from './i18n.ts';
 import { KeptConflict, type KeptHouse } from './kept-db.ts';
-import { serverHandle } from './server-house.ts';
-import { inFolder } from './versions-store.ts';
+import { hasHistory } from './versions-store.ts';
 
 /** After the last edit; and between looks while something is under way. */
 export const QUIET_MS = 3000, AGAIN_MS = 1000;
@@ -156,7 +155,7 @@ export function mountAutoSave(ed: Editor, box: HTMLInputElement, o: {
     busy: () => o.busy() || ed.saving || !!ed.alternative || !!ed.editing || hostPublishes(),
     reads: () => { try { ed.fileDoc!.house({ dir: '.' }); return true; } catch { return false; } },
     hindrance: async () => {
-      const source = ed.source!, at = homeAt(source), history = !!serverHandle(source) || await inFolder(source);
+      const source = ed.source!, at = homeAt(source), history = await hasHistory(source);
       if (at && !await allowed(at, false)) return needsOk();
       // a change from outside that was taken in and undone would be gone; Home Assistant's draft is never taken in here
       const theirs = history || ha ? undefined : outsideText(source);

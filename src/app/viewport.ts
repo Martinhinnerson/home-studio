@@ -113,6 +113,7 @@ export function applyVisibility(model: THREE.Object3D, view: ShownView): void {
     const walk = (o: THREE.Object3D, ext: boolean) => {
       const x = o.userData;
       if (x.ctxHid) { o.visible = true; x.ctxHid = false; }
+      if (ext && x.finish && x.role === 'ceiling') { o.visible = false; return; }   // a room's own flat ceiling (#892) is for eyes inside: with the roof hidden it would lie over the rooms
       const on = roofOn(x);
       if (on !== undefined) {
         o.visible = roofShown(on);

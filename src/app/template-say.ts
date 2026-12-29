@@ -20,6 +20,7 @@ export const TEMPLATE_NAMES: string[] = [
   msg('Roof'), msg('Garage roof'), msg('House pad'), msg('Path'), msg('Driveway'), msg('Terrace'), msg('Garden table'),
   msg('Hedge west'), msg('Hedge middle'), msg('Hedge east'), msg('Tree'), msg('Birch'), msg('Spruce'),
   msg('Window frame'), msg('Red paint'), msg('Grey boards'),
+  msg('Yellow paint'), msg('Bookcase'), msg('{room} bathtub'),
 ];
 /** A translator for template names: a room named inside a sentence ("Dörr till sovrum 2") is in lower case. */
 export const roomSay = (tr: Say): Say => (s, vars) =>

@@ -20,6 +20,7 @@ import { readGlb } from '../io/glb-read.ts';
 import { B, GROUND_TYPES, TYPES, sz } from './furniture-shapes.ts';
 import { closetSensorNodes } from './furniture-built-in.ts';
 import { drape } from './terrain-drape.ts';
+import { flueOf, HAS_FLUE, HEATING_SIZES, type Flue } from './heating.ts';
 import { groundAt, type TerrainGrid } from './terrain.ts';
 import { load, place, placeSpec } from './furniture-library.ts';
 import { HOUSE_MODEL, type ModelSpec } from '../core/model-spec.ts';
@@ -37,6 +38,9 @@ export interface ThingContext {
   mats: Materials;
   readFile: ReadFile;
   terrain?: TerrainGrid;  // the sloped ground, for garden paving that drapes on it (#180)
+  /** The ceiling over a point of the floor, above the floor (a fire's flue goes up to it, #879). */
+  ceiling?: (x: number, y: number) => number;
+  flue?: Flue;            // this thing's, already worked out
 }
 
 type Pick = string | ((w: number, d: number) => string);
@@ -57,7 +61,15 @@ export const LIB: Record<string, [Pick, V3 | null, string, Record<string, string
   washbasin: ['bathroomSink', [0.6, 0.45, 0.9], 'soft', { soft: 'porcelain', soft_metal: 'porcelain' }],
   bathtub: ['bathtub', [1.7, 0.75, 0.55], 'soft', { soft: 'porcelain', soft_metal: 'porcelain', dark: 'steel' }],
   plant: ['pottedPlant', null, 'plant', { plant: 'plant', frame: 'pot' }],
+  dryer: ['dryer', [0.6, 0.6, 0.85], 'soft_metal', { soft_metal: 'white', soft: 'white', metal: 'steel' }],
+  dishwasher: ['lib:dishwasher-front', HEATING_SIZES.dishwasher!, 'frame', { frame: 'white' }],
+  oven: ['lib:oven-cabinet', HEATING_SIZES.oven!, 'frame', { frame: 'white', dark: 'black' }],
 };
+
+/** Appliances drawn from a model of the kit or the library (#880). Their entry in LIB is for the thing without a
+ *  `model:` of its own: with one it is painted and sized as before they were types. */
+const APPLIANCE_MODELS = new Set(['dryer', 'dishwasher', 'oven']);
+const libEntry = (t: string, model: unknown) => (model && APPLIANCE_MODELS.has(t) ? undefined : LIB[t]);
 
 /** Keys a device passes on to the viewer (extra data some kinds use). */
 export const DEVICE_KEYS = ['presence', 'lock', 'navigate', 'tap', 'boost', 'hot_water', 'supply', 'label', 'activity', 'location', 'tilt',
@@ -102,7 +114,7 @@ export function defaultSize(t: string, it: { model?: unknown; r?: unknown; size?
     const r = Number(it.r ?? 0.16);
     return { size: [r * 2.4, r * 2.4, r * 4.6], from: 'catalogue' };
   }
-  const own = LIB[t]?.[1];
+  const own = libEntry(t, it.model)?.[1];
   return own ? { size: own, from: 'catalogue' } : { size: [1.0, 0.5, 0.8], from: 'built-in' };
 }
 
@@ -140,7 +152,7 @@ function houseModel(mesh: Mesh, it: Item, t: string, model: string, ctx: ThingCo
 /** Draw the item with a model (from LIB or its own `model`) into `mesh`; false when it has none. For a
  *  house's own model file: where the file's origin is, in the item's coordinates (else null). */
 async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Promise<false | V3 | null> {
-  const entry = LIB[t];
+  const entry = libEntry(t, it.model);
   let model: Pick | undefined = (it.model as string | undefined) || entry?.[0];
   if (!model) return false;
   if (typeof model === 'string' && model.startsWith(HOUSE_MODEL)) { houseModel(mesh, it, t, model, ctx); return null; }
@@ -155,9 +167,27 @@ async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Prom
   const ownFile = /\.(glb|gltf)$/i.test(model) && !model.startsWith('lib:');
   // a library model that came in with its own materials (model.json: keep_materials) keeps them unless the item says `keep_materials: false`;
   // its plain "Glow" material becomes the glow of the item's `lamp: light.x`
-  const keep = it.keep_materials === undefined ? l.info?.keep_materials === true : it.keep_materials === true;
-  const origin = place(mesh, l, model, [-w / 2, -d / 2, w / 2, d / 2, 0, h], paint, typeof it.facing === 'string' ? it.facing : undefined, ctx.mats, keep, ownFile, lampLink(it.lamp) ?? undefined);
+  // an appliance drawn from a library model is white unless it says otherwise, not the model's own dark fronts
+  const keep = it.keep_materials === undefined ? l.info?.keep_materials === true && !(APPLIANCE_MODELS.has(t) && !it.model) : it.keep_materials === true;
+  const box: [number, number, number, number, number, number] = t === 'dishwasher' && !it.model ? dishwasherCarcass(mesh, w, d, h, ctx.mats) : [-w / 2, -d / 2, w / 2, d / 2, 0, h];
+  // the library's oven cabinet has its door on the side the others have their right end: it is turned a quarter
+  const turned = t === 'oven' && !it.model, into = turned ? new Mesh() : mesh;
+  const origin = place(into, l, model, turned ? [-d / 2, -w / 2, d / 2, w / 2, 0, h] : box, paint, typeof it.facing === 'string' ? it.facing : undefined, ctx.mats, keep, ownFile, lampLink(it.lamp) ?? undefined);
+  if (turned) {
+    mesh.add(into, [0, 0, 0], 90);
+    mesh.hcyl(0, d / 2 + 0.012, h * 0.6, 0.01, w * 0.7, ctx.mats.get('steel'), 'x', 12);   // the oven's handle
+  }
   return ownFile ? origin : null;
+}
+
+/** The library's dishwasher is the front panel of a built-in one: a cabinet behind it, a toe kick and a handle make
+ *  it a whole appliance. Returns the box the front goes in. */
+function dishwasherCarcass(mesh: Mesh, w: number, d: number, h: number, mats: Materials): [number, number, number, number, number, number] {
+  const plinth = Math.min(0.09, h * 0.12), back = d / 2 - 0.06;
+  mesh.box(-w / 2, -d / 2, w / 2, back - 0.05, 0, plinth, mats.get('door_dark'));
+  mesh.box(-w / 2, -d / 2, w / 2, back, plinth, h, mats.get('white'));
+  mesh.hcyl(0, d / 2 - 0.01, h - 0.08, 0.01, w * 0.7, mats.get('steel'), 'x', 12);
+  return [-w / 2, back, w / 2, d / 2 - 0.02, plinth, h];
 }
 
 /** The item's type when nothing can draw it (no built-in shape, no `model`); else null. */
@@ -185,7 +215,11 @@ export async function buildThing(item: Item, ctx: ThingContext): Promise<{ nodes
   const mesh = new Mesh();
   const useLib = drawnFromModel(it, ctx.house.defaults?.furniture);
   const drawn = useLib ? await library(mesh, it, t, ctx) : false;
-  if (drawn === false) TYPES[t](new B(mesh, ctx.mats), it);
+  if (drawn === false) {
+    const builder = new B(mesh, ctx.mats);
+    if (HAS_FLUE.has(t)) builder.flue = ctx.flue ?? flueOf(it, t, { ceiling: ctx.ceiling, walls: ctx.floor?.walls, zBase: ctx.zBase });
+    TYPES[t](builder, it);
+  }
   const at = (it.at ?? [0, 0]) as number[];
   if (t === 'paving' && ctx.terrain && drawn === false) {        // #180: garden paving is laid on the slope, as `site.features` paving is
     const g = ctx.terrain, flat = ctx.z + ctx.zBase + Number(it.z ?? 0), world = new Mesh(), draped = new Mesh();
@@ -247,14 +281,16 @@ export async function buildThingKept(item: Item, ctx: ThingContext, keep?: Build
   // an import names every object of its file after where the item is written: its `src` is an input like the rest
   const { src, ...rest } = item;
   const label = (item.type || 'box') !== 'import' && typeof src === 'string' && src !== '';
-  const inputs = { item: label ? rest : item, label, z: ctx.z, zBase: ctx.zBase, ground: ctx.ground };
+  // a fire's pipe reads the ceiling over it and the wall behind it, so where it ends is an input too
+  const flue = HAS_FLUE.has(String(item.type)) && !item.model ? flueOf(item, String(item.type), { ceiling: ctx.ceiling, walls: ctx.floor?.walls, zBase: ctx.zBase }) : undefined;
+  const inputs = { item: label ? rest : item, label, z: ctx.z, zBase: ctx.zBase, ground: ctx.ground, ...(flue ? { flue } : {}) };
   const slot = `${item.type}|${item.at}|${item.rect}|${ctx.ground ? '' : ctx.floor?.id}`;
   let hit = things.get(slot, inputs);
   if (!hit) {
     const only = { defaults: ctx.house.defaults, models: ctx.house.models } as House;
     let made: Built;
     // not from this alone (the item's own error, or a builder that has come to read more): from everything, and not kept
-    try { made = await buildThing(item, { house: only, floor: null, z: ctx.z, zBase: ctx.zBase, ground: ctx.ground, mats: ctx.mats, readFile: ctx.readFile }); }
+    try { made = await buildThing(item, { house: only, floor: null, z: ctx.z, zBase: ctx.zBase, ground: ctx.ground, mats: ctx.mats, readFile: ctx.readFile, flue }); }
     catch { return buildThing(item, ctx); }
     hit = things.put(slot, inputs, made, trianglesOf(made.nodes) + trianglesOf(made.exterior ?? []));
     holdNodes(hit.nodes);

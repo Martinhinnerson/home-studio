@@ -102,7 +102,7 @@ describe('the Anthropic API provider', () => {
     expect(s!.url).toBe('https://api.anthropic.com/v1/messages');
     expect(s!.headers['x-api-key']).toBe(KEY);
     expect(s!.headers['anthropic-version']).toBe('2026-10-21');
-    expect(s!.body).toMatchObject({ model: 'claude-opus-5-5', stream: true, fallbacks: 'default', output_config: { effort: 'medium' }, cache_control: { type: 'ephemeral' } });
+    expect(s!.body).toMatchObject({ model: 'claude-opus-5-6', stream: true, fallbacks: 'default', output_config: { effort: 'medium' }, cache_control: { type: 'ephemeral' } });
     expect(s!.body.tools.map((t: any) => t.name)).toEqual(['inspect']);
     expect(s!.body.messages).toEqual([{ role: 'user', content: [{ type: 'text', text: 'How many floors?' }] }]);
     expect(JSON.stringify(s!.body)).not.toContain(KEY);
@@ -192,6 +192,51 @@ describe('the Anthropic API provider', () => {
     expect(JSON.stringify(on)).not.toContain(KEY);
   });
 
+  // Claude Opus 5.6 and Sonnet 5.6 refuse a request whose system, tools or earlier messages changed after a thinking
+  // block was made, and Opus 5.6 is the default
+  test('the next turn sends the system prompt, tools and earlier messages back unchanged, thinking included', async () => {
+    const thought: Ev[] = [
+      { type: 'message_start', message: { id: 'msg_0', model: DEFAULT_MODEL, usage: { input_tokens: 10 } } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'sig-1' } },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'toolu_t', name: 'inspect', input: {} } },
+      { type: 'content_block_stop', index: 1 },
+      { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 5 } }, { type: 'message_stop' },
+    ];
+    const f = fakeFetch([thought, answer([{ text: 'Two.' }]), answer([{ text: 'Yes.' }])]);
+    const p = provider({ fetch: f.fn });
+    const first = await turn(p);
+    await turn(p, { folder: first.folder, resume: first.result.session, prompt: 'Sure?' });
+    const [a, b, c] = f.sent.map((s) => s.body);
+    for (const next of [b, c]) { expect(next.system).toEqual(a.system); expect(next.tools).toEqual(a.tools); }
+    expect(b.messages[1].content[0]).toEqual({ type: 'thinking', thinking: '', signature: 'sig-1' });
+    expect(c.messages.slice(0, b.messages.length)).toEqual(b.messages);
+  });
+
+  test('a chosen older model is still used, with its own price', async () => {
+    const before = process.env.HOME_STUDIO_ANTHROPIC_MODEL;
+    process.env.HOME_STUDIO_ANTHROPIC_MODEL = 'claude-opus-4-8';
+    try {
+      const f = fakeFetch([answer([{ text: 'Hi.' }], 'end_turn', { input_tokens: 1000, output_tokens: 100 }, 'claude-opus-4-8')]);
+      const { result } = await turn(provider({ fetch: f.fn }));
+      expect(f.sent[0]!.body.model).toBe('claude-opus-4-8');
+      expect(f.sent[0]!.body.fallbacks).toBeUndefined();
+      expect(f.sent[0]!.headers['anthropic-beta']).toBeUndefined();
+      expect(result.usage?.costUsd).toBe(0.0075);
+    } finally {
+      if (before === undefined) delete process.env.HOME_STUDIO_ANTHROPIC_MODEL; else process.env.HOME_STUDIO_ANTHROPIC_MODEL = before;
+    }
+  });
+
+  test('server-side fallbacks are asked for only where the model takes them', async () => {
+    for (const [model, takes] of [['claude-opus-5-6', true], ['claude-sonnet-5-6', true], ['claude-opus-5-5', true], ['claude-sonnet-5-5', true], ['claude-haiku-5-5', false]] as const) {
+      const f = fakeFetch([answer([{ text: 'Hi.' }], 'end_turn', undefined, model)]);
+      await turn(provider({ fetch: f.fn, model }));
+      expect([model, f.sent[0]!.body.fallbacks, f.sent[0]!.headers['anthropic-beta']]).toEqual(takes ? [model, 'default', 'server-side-fallback-2026-07-01'] : [model, undefined, undefined]);
+    }
+  });
+
   test('a one-shot task has no tools; a tool call ends it', async () => {
     const f = fakeFetch([answer([{ text: '{"name":"Shelf"}' }]), answer([{ tool: 'inspect', input: {} }], 'tool_use')]);
     const p = provider({ fetch: f.fn });
@@ -211,6 +256,27 @@ describe('usage and cost', () => {
       .toEqual({ inputTokens: 11_100, outputTokens: 200, costUsd: 0.0114 });
     expect(usageOf('claude-some-future-model', { input_tokens: 100, output_tokens: 10 })).toEqual({ inputTokens: 100, outputTokens: 10 });
     expect(addUsage({ inputTokens: 1, outputTokens: 1, costUsd: 1 }, { inputTokens: 1, outputTokens: 1 })).toEqual({ inputTokens: 2, outputTokens: 2 });
+  });
+  test('the 5.6 models have their own prices', () => {
+    const u = { input_tokens: 1_000_000, cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000, output_tokens: 1_000_000 };
+    expect(DEFAULT_MODEL).toBe('claude-opus-5-6');
+    expect(usageOf('claude-opus-5-6', u).costUsd).toBe(29.2);   // 4 + 0.20 + 5 + 20
+    expect(usageOf('claude-sonnet-5-6', u).costUsd).toBe(14.6);   // 2 + 0.10 + 2.50 + 10
+  });
+  test('Haiku 5.5 costs more for a prompt over 100,000 tokens, cache reads and writes counted', () => {
+    const cost = (input_tokens: number, cache_read_input_tokens: number, cache_creation_input_tokens: number) =>
+      usageOf('claude-haiku-5-5', { input_tokens, cache_read_input_tokens, cache_creation_input_tokens, output_tokens: 10_000 }).costUsd;
+    // exactly 100,000 is still short: 0.10, 0.01, 0.125 and 0.50 a million
+    expect(cost(20_000, 70_000, 10_000)).toBe(0.00895);
+    // one token more, most of it from the cache: every part at 0.50, 0.05, 0.625 and 2.50
+    expect(cost(20_001, 70_000, 10_000)).toBe(0.044751);
+    expect(cost(0, 0, 200_000)).toBe(0.15);
+  });
+  test('each request is priced by its own prompt, not by the turn\'s sum', () => {
+    const one = usageOf('claude-haiku-5-5', { input_tokens: 60_000, output_tokens: 0 });
+    expect(addUsage(one, one)).toEqual({ inputTokens: 120_000, outputTokens: 0, costUsd: 0.012 });
+    expect(usageOf('claude-haiku-5-5', { input_tokens: 120_000, output_tokens: 0, iterations: [
+      { model: 'claude-haiku-5-5', input_tokens: 60_000, output_tokens: 0 }, { model: 'claude-haiku-5-5', input_tokens: 60_000, output_tokens: 0 }] }).costUsd).toBe(0.012);
   });
   test('after a fallback each attempt is priced by its own model', () => {
     expect(usageOf('claude-opus-4-8', { input_tokens: 1000, output_tokens: 0, iterations: [

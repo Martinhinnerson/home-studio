@@ -1,6 +1,7 @@
 // The inspector of several selected things (#216): only what they all have. A shared field shows "Mixed" when
 // they differ, writes only that key to all of them as one undo step, and says where it is set. Fields that
 // speak for one thing only (name, place, entity, file keys) are left to selecting it alone.
+import { openingShapeRow } from './opening-looks.ts';
 import { showLength, fieldUnit } from '../core/display-units.ts';
 import type { Inherited, Value } from '../core/inherit.ts';
 import type { Path } from './document.ts';
@@ -13,6 +14,7 @@ import { isPointSelection } from './electrical-view.ts';
 import { inGroup, type Group } from './panel-sections.ts';
 import { sharedValue } from './shared-value.ts';
 import { treeKindRow } from './panel-tree.ts';
+import { underRow } from './stair-under.ts';
 import { t } from './i18n.ts';
 
 /** An object a shared property field reads and writes. */
@@ -29,6 +31,8 @@ export interface MultiUi {
   write(targets: Target[], key: string, value: unknown | ((t: Target) => unknown)): Refusal | undefined;
   mark(row: HTMLElement, label: string, key: string, targets: Target[], field: Field, inputs: Element[], id: string): void;
   materialInput(value: string, set: (m: string) => void): HTMLElement[];
+  /** Several outer walls' corner boards (#885). */
+  corners(walls: { src?: string | null; v: any }[]): HTMLElement[];
 }
 
 export function multiSections(ui: MultiUi): HTMLElement[] {
@@ -74,10 +78,13 @@ export function multiSections(ui: MultiUi): HTMLElement[] {
 
   add('geometry', treeKindRow(ed, all, (l, ...c) => ui.row(l, ...c)));   // #782: several trees
 
+  add('geometry', openingShapeRow(ed, all));              // #884: several windows and passages
+
   const shared = (label: string, key: string) => ui.inheritNum(label, key, ui.targets(key));
   add('geometry',
     shared(t('Thickness'), 'thickness'),
     walls && every((_, v) => !!v.outer) ? plain(t('Top'), 'top', 'm', t('next floor')) : null,
+    walls && every((_, v) => !v.outer) ? plain(t('Height'), 'height', 'm', t('Full height')) : null,   // #888
     shared(t('Width'), 'width'), shared(t('Sill'), 'sill'), shared(t('Leaf height'), 'door.height'), shared(t('Head'), 'head'),
     lamps ? shared(t('Height'), 'z') : null,
     ui.inheritSize(ui.targets('size')) ?? (furniture && every((_, v) => Array.isArray(v.size) && v.size.length >= 3) ? sizeRow(ui, values) : null),
@@ -86,7 +93,10 @@ export function multiSections(ui: MultiUi): HTMLElement[] {
   add('appearance',
     ui.inheritMat(t('Material'), 'material', ui.targets('material')),
     ui.inheritMat(t('Façade'), 'facade', ui.targets('facade')),
-    ui.inheritMat(t('Floor|surface'), 'floor', ui.targets('floor')));
+    ...(walls ? ui.corners(all.map((s, i) => ({ src: s.src, v: values[i] }))) : []),
+    ui.inheritMat(t('Floor|surface'), 'floor', ui.targets('floor')),
+    ui.inheritMat(t('Ceiling|surface'), 'ceiling', ui.targets('ceiling')));
+  add('appearance', underRow(ed, all, (l, ...c) => ui.row(l, ...c)));   // #893: several stairs
   if (lamps) {
     const sec = lampLightSection(ed, values[all.indexOf(ed.selection!)] ?? values[0], () => {},
       (label, key, unit, min, max) => ui.inheritNum(label, key, ui.targets(key), { unit, id: `lamp-${key}`, min, max }));

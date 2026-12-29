@@ -19,9 +19,11 @@ import { roomVolume } from '../geom/room-volume.ts';
 import { nearestOnSeg, wallSegment, type WallSeg } from '../geom/wall-graph.ts';
 import { arcFrame } from '../geom/arc.ts';
 import { baseSlabRects } from '../geom/base-slab.ts';
+import { inWells } from '../geom/stairwell.ts';
 import { ceilingOf, roofFloor, type Ceiling } from '../geom/site.ts';
 import { stackOf } from './outbuild.ts';
 import { areaText, imperial, airVolText } from './display-units.ts';
+import { wallTop } from './wall-top.ts';
 
 const STEP = 0.25;
 const ON_WALL = 0.06;
@@ -210,7 +212,7 @@ export function heatLoss(house: House, opts: HeatOptions = {}): HeatEstimate {
     const below = stack.filter((o) => o.z < f.z - 0.5).sort((a, b) => b.z - a.z)[0];
     const aboveRooms = above ? onFloor(above) : [], belowRooms = below ? onFloor(below) : [];
     const belowSlab = below ? baseSlabRects(below) : [];
-    const aboveWells = (above?.wells ?? []).flatMap((w) => w.rects);
+    const aboveWells = above?.wells ?? [];
     const ceiling: Ceiling | null = (() => { try { return ceilingOf(f, house); } catch { return null; } })();
     const heightAt = (p: P2) => (ceiling ? Math.max(0, Math.min(f.height, ceiling.ceil(p[0], p[1]))) : f.height);
     const slopeAt = (p: P2) => {
@@ -233,7 +235,7 @@ export function heatLoss(house: House, opts: HeatOptions = {}): HeatEstimate {
     const volume = inside.volume;
     for (const p of pts) {
       // over it
-      const open = aboveWells.some((r) => inRect(p, r));   // a stairwell or void: the room above shares its air
+      const open = aboveWells.some((w) => (w.polys ? inWells(p, [w]) : w.rects.some((r) => inRect(p, r))));   // a stairwell or void: the room above shares its air
       const up = open ? undefined : at(aboveRooms, p);
       if (open) { /* covered by the room above */ }
       else if (!up || up.room.floor === null) {
@@ -280,7 +282,7 @@ export function heatLoss(house: House, opts: HeatOptions = {}): HeatEstimate {
         const beyond = at(mine, beyondP, info);
         if (beyond?.heated) continue;
         let h = heightAt(p);
-        if (w.top != null) h = Math.min(h, w.top);
+        if (w.height != null || w.top != null) h = Math.min(h, wallTop(w, f));
         const area = ds * h;
         if (beyond) { add('wall', 'unheated', w.src, `wall to ${beyond.room.name || beyond.room.key}`, w.outer ? 'outer_wall' : 'inner_wall', area, u(w.outer ? 'outer_wall' : 'inner_wall', w.thermal, w.src)); continue; }
         if (!w.outer) continue;

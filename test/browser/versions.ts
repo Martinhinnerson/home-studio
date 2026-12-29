@@ -105,6 +105,13 @@ const history = async (page: Page) => {
   if (await page.isVisible('#undo-list-button')) await page.click('#undo-list-button');
   else { await page.click('#file-button'); await page.click('#menu-history'); }       // a phone's bar has no room for it (#757)
   await page.waitForFunction(() => !/^(Reading…|)$/.test(document.querySelector('.hl-versions .hl-note')!.textContent!)); };      // #757
+/** Until the folder's History has this many: they are written after the save. */
+const kept = (page: Page, at: string, n: number) => page.waitForFunction(async ([at, n]) => {
+  try {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(at as string);
+    return JSON.parse(await (await (await (await dir.getDirectoryHandle('house.history')).getFileHandle('index.json')).getFile()).text()).snapshots.length === n;
+  } catch { return false; }
+}, [at, n] as const);
 const versions = async (page: Page) => { await history(page); await page.click('#menu-versions'); await page.waitForSelector('.versions-dialog .ver-body > *'); };
 const rows = (page: Page) => page.$$eval('.ver-list button strong', (l) => l.map((x) => x.textContent));
 const rowCount = (page: Page, n: number) => page.waitForFunction((n) => document.querySelectorAll('.ver-list button').length === n, n);
@@ -154,13 +161,13 @@ try {
   await close(page);
   assert.equal((await tree(page, 'cabin'))['house.yaml'], Buffer.from(house('Cabin')).toString('base64'), 'keeping a version does not save the house');
 
-  // saving keeps the text it replaced, once per ten minutes
+  // saving keeps the text it replaced, and each time what was saved (#896)
   await save(page);
   await page.waitForFunction(async () => {
     try {
       const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('cabin');
       const file = await (await (await dir.getDirectoryHandle('house.history')).getFileHandle('index.json')).getFile();
-      return (await file.text()).includes('before-save');
+      return (await file.text()).includes('"saved"');
     } catch (e) {
       // the editor has not made the history yet, or wrote the file while it was read: look again
       if (['NotReadableError', 'NotFoundError'].includes((e as Error).name)) return false;
@@ -169,19 +176,20 @@ try {
   });
   await rename(page, 'Cabin three');
   await save(page);
+  await kept(page, 'cabin', 5);
   await versions(page);
-  await rowCount(page, 3);
-  assert.deepEqual(await rows(page), ['Before saving', 'Before the sauna', 'Made by the CLI']);
+  await rowCount(page, 5);
+  assert.deepEqual(await rows(page), ['Saved by you', 'Saved by you', 'Before saving', 'Before the sauna', 'Made by the CLI']);
   await page.waitForSelector('.ver-picture img');
   await shot(page, 'desktop');
 
   // the CLI reads what the editor wrote
   const back = join(await download(page, 'cabin'), 'house.yaml');
   const listed = listSnapshots(back);
-  assert.deepEqual(listed.map((s) => s.reason), ['before-save', 'manual', 'manual']);
+  assert.deepEqual(listed.map((s) => s.reason), ['saved', 'saved', 'before-save', 'manual', 'manual']);
   assert.equal(diffSnapshot(back, 'Before the sauna').diff.changed, 1);
-  assert.equal(listed[1]!.assets, 1);
-  const restored = restoreSnapshot(back, listed[0]!.id, { to: join(temp, 'restored.hstudio') });
+  assert.equal(listed[3]!.assets, 1);
+  const restored = restoreSnapshot(back, listed[2]!.id, { to: join(temp, 'restored.hstudio') });
   assert.match(readFileSync(join(restored.folder, 'house.yaml'), 'utf8'), /house: Cabin\n/);
 
   // restore as a copy: asks about unsaved work, opens unsaved with the version's text and files, writes nothing
@@ -241,11 +249,27 @@ try {
   assert.match(await ed(page, (e) => e.source.label), /^Proj \(restored /);
   assert.deepEqual(await ed(page, async (e) => (await e.source.list()).filter((p: string) => p.startsWith('alts/'))), ['alts/a.yaml']);
 
-  // one file on its own has none
+  // one file on its own: this browser keeps them, says so, and has them after a reload
   await page.evaluate(() => sessionStorage.setItem('pick', 'cabin'));
   await menu(page, '#open');
   await page.waitForFunction(() => (window as any).studio.ed.source?.label === 'house.yaml');
-  await why(page, /single file/);
+  await versions(page);
+  assert.match((await page.textContent('.ver-note'))!, /no folder, so its versions are only in this browser/);
+  await close(page);
+  await rename(page, 'Alone');
+  await save(page);
+  await write(page, 'cabin/house.yaml', Buffer.from(house('Script')));
+  await page.reload();
+  await page.waitForFunction(() => !!(window as any).studio);
+  await menu(page, '#open');
+  await page.waitForFunction(() => (window as any).studio.ed.raw?.house === 'Script');
+  await versions(page);
+  await page.waitForFunction(() => document.querySelector('.ver-list button strong')?.textContent === 'Saved by you');
+  await page.waitForSelector('.ver-picture img');
+  await shot(page, 'single-file');
+  await page.click('.ver-acts button.on');
+  await page.waitForSelector('.versions-dialog', { state: 'detached' });
+  assert.equal(await ed(page, (e) => e.raw.house), 'Alone');
 
   // an example house: the dev server keeps them beside it, at a phone's width
   await page.setViewportSize({ width: 390, height: 780 });

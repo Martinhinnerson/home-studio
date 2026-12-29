@@ -15,6 +15,7 @@ import {
   ATTENUATION, BANDS, FREQ_MHZ, RADIO_DEFAULTS, bandOf, classOfWord, isMesh, scaled, strength,
   type Attenuation, type Band, type DeviceRadio, type RadioMaterial, type RadioSettings, type Role, type Tech,
 } from './radio-spec.ts';
+import { passesOver } from './wall-top.ts';
 
 export type TechFilter = Tech | 'wifi';
 const round1 = (v: number) => Math.round(v * 10) / 10;
@@ -157,6 +158,7 @@ export class RadioModel {
       const h = hit(p, q, l.a, l.b);
       if (!h) continue;
       const u = l.along(h[1]), zLocal = zp + (zq - zp) * h[0] - g.floor.z;
+      if (passesOver(l.w, zLocal)) continue;                 // over a low wall (#888)
       const op = l.w.ops.find(o => u >= o.a - 1e-6 && u <= o.b + 1e-6);
       let cls = l.loss.cls, db = l.loss.db[band], what = l.w.src;
       if (op) {

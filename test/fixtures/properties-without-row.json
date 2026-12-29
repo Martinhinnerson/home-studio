@@ -4,7 +4,7 @@
   "room": ["ha","id","points","rects"],
   "furniture": ["bedding","ceiling","drop","exterior","fabric","facing","fov","frame","greens","h","ha","id","keep_materials","kind","lamp","legs","metal","parts","place","points","r","radio","range","rect","role","sensor_doors","shell","soft","stretch","style","upper"],
   "kitchen": [],
-  "device": ["bedding","ceiling","exterior","fabric","frame","greens","h","ha","id","keep_materials","lamp","legs","metal","parts","points","r","radio","rect","role","sensor_doors","shell","soft","stretch","style","upper"],
+  "device": ["base","bedding","ceiling","exterior","fabric","flue","frame","front","greens","h","ha","id","keep_materials","lamp","legs","levels","metal","parts","points","r","radio","rect","role","sensor_doors","shell","soft","stretch","style","upper"],
   "lamp": ["aim","color","entity_down","h","ha","id","light","mesh","n","name","points","sag","w","watts"],
   "motion": ["at","ha","keep_materials"],
   "leak": ["at","ha"],

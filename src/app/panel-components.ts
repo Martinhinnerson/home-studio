@@ -22,6 +22,7 @@ import { makeComponentFromSelection } from './component-actions.ts';
 import { resolveComponents } from '../core/components.ts';
 import { lookupStyle, OPENING_STYLES, resolveStyles } from '../geom/opening-styles.ts';
 import { setDoorStyle } from './door-opens.ts';
+import { chooseLook, FIELD_KEYS, keyWord, listedLook, lookRows, pressedLooks, shownKey, sideWord } from './opening-looks.ts';
 import { DOUBLE_LEAVES, doubleLeafOf, doubleStyle, stylePicture } from './opening-style-picker.ts';
 import {
   colourHex, componentChoices, componentId, componentUseCounts, detachRailingCommands, hexColour, holderContext, holderFields, holderOf,
@@ -62,18 +63,20 @@ function textInput(value: string, label: string, commit: (text: string) => void,
 const UNIT_LABEL: Record<(typeof UNIT_KINDS)[number], string> = { door: t('Door|unit'), drawers: t('Drawers'), tall: t('Tall|unit'), corner: t('Corner|unit'), filler: t('Filler|unit') };
 
 /** The controls for one key: `commit` gets the new value (null: take the key out). The control's kind is in
- *  data-control on its first element, for the tests and the styles. */
-export function keyEditor(ed: Editor, ctl: KeyControl, key: string, value: unknown, label: string, commit: (v: unknown) => void, ctx?: KeyContext): HTMLElement[] {
+ *  data-control on its first element, for the tests and the styles. `shown`: the value that counts while the key is
+ *  not given (a style's own fields, #883). */
+export function keyEditor(ed: Editor, ctl: KeyControl, key: string, value: unknown, label: string, commit: (v: unknown) => void, ctx?: KeyContext, shown?: unknown): HTMLElement[] {
   const id = nextId();
   const tag = (els: HTMLElement[]) => { els[0]?.setAttribute('data-control', ctl.kind); return els; };
+  const hint = (v: unknown) => (typeof v === 'number' ? { placeholder: String(v) } : {});
   const length = (v: unknown, lab: string, done: (n: number | null) => void, fieldId = nextId()) => {
-    const f = numberField({ id: fieldId, label: lab, unit: 'm', value: typeof v === 'number' ? v : '', commit: (n) => { done(n); } });
+    const f = numberField({ id: fieldId, label: lab, unit: 'm', value: typeof v === 'number' ? v : '', ...hint(shown), commit: (n) => { done(n); } });
     return h('span', { class: 'unit comp-len' }, ...f.nodes);
   };
   switch (ctl.kind) {
     case 'length': return tag([length(value, label, (n) => commit(n), id)]);
     case 'number': {
-      const f = numberField({ id, label, value: typeof value === 'number' ? value : '', commit: (n) => {
+      const f = numberField({ id, label, value: typeof value === 'number' ? value : '', ...hint(shown), commit: (n) => {
         if (n !== null && ctl.whole && !Number.isInteger(n)) return t('A whole number');
         commit(n);
       } });
@@ -90,14 +93,14 @@ export function keyEditor(ed: Editor, ctl: KeyControl, key: string, value: unkno
     }
     case 'bool': {
       const i = h('input', { type: 'checkbox', id, 'aria-label': label }) as HTMLInputElement;
-      i.checked = value === true;
+      i.checked = (value ?? shown) === true;
       i.onchange = () => commit(i.checked);
       return tag([i]);
     }
     case 'enum': {
       const s = h('select', { id, 'aria-label': label }) as HTMLSelectElement;
       if (value === undefined || value === null) s.append(new Option(t('Default|value'), ''));
-      s.append(...ctl.options.map((o) => new Option(o, o)));
+      s.append(...ctl.options.map((o) => new Option(key === 'side' ? sideWord(o) : o, o)));
       if (typeof value === 'string' && !ctl.options.includes(value)) s.append(new Option(value, value));
       s.value = typeof value === 'string' ? value : '';
       s.onchange = () => commit(s.value || null);
@@ -139,18 +142,26 @@ export function keyEditor(ed: Editor, ctl: KeyControl, key: string, value: unkno
       const box = h('div', { class: 'comp-group', 'data-group': key });
       if (ctl.off) {
         const on = h('input', { type: 'checkbox', id, 'aria-label': t('{key}: on', { key: label }) }) as HTMLInputElement;
-        on.checked = value !== false;
+        on.checked = (value ?? shown) !== false;
         on.onchange = () => commit(on.checked ? {} : false);
         box.append(h('label', { class: 'comp-on', for: id }, on, t('On')));
       }
-      if (value !== false) for (const k of ctl.keys) {
+      // a part a look has only when it says so (glazing bars, a side light, a threshold): put in and taken out here (#883)
+      const has = ctl.optional === undefined || isObj(value) || isObj(shown);
+      if (ctl.optional !== undefined) {
+        const on = h('input', { type: 'checkbox', id, 'aria-label': t('{key}: on', { key: label }), 'data-part': key }) as HTMLInputElement;
+        on.checked = has;
+        on.onchange = () => commit(on.checked ? { ...ctl.optional } : null);
+        box.append(h('label', { class: 'comp-on', for: id }, on, t('On')));
+      }
+      if ((value ?? shown) !== false && has) for (const k of ctl.keys) {
         const sub = keyControl(k, obj?.[k], ctx ?? { lib: 'opening_style' });
         const els = keyEditor(ed, sub, k, obj?.[k], `${label} ${k}`, (v) => {
           const next: Obj = { ...(obj ?? {}) };
           if (v === null || v === undefined) delete next[k]; else next[k] = v;
-          commit(Object.keys(next).length ? next : null);
-        }, ctx);
-        const r = row(k, ...els);
+          commit(Object.keys(next).length || (ctl.optional && isObj(value)) ? next : null);
+        }, ctx, isObj(shown) ? shown[k] : undefined);
+        const r = row(ctx?.lib === 'opening_style' ? keyWord(k, key) : k, ...els);
         r.dataset.sub = k;
         box.append(r);
       }
@@ -258,7 +269,8 @@ export function openingStyleRow(ed: Editor, s: Selection, v: Obj): HTMLElement |
     pick.append(g);
   }
   const leaf = kind === 'door' && !resolveStyles(ed.raw?.opening_styles).styles.double ? doubleLeafOf(v.style) : null;
-  const now = typeof v.style === 'string' ? v.style : leaf ? 'double' : '';
+  const styles = resolveStyles(ed.raw?.opening_styles).styles;
+  const now = typeof v.style === 'string' ? v.style : leaf ? 'double' : listedLook(v.style, styles);
   if (now && !choices.some((c) => c.id === now)) pick.append(new Option(now, now));
   // a look of the door's own ({like: ..., keys}) is not "Plain" (#778)
   const custom = !now && !!v.style;
@@ -269,15 +281,15 @@ export function openingStyleRow(ed: Editor, s: Selection, v: Obj): HTMLElement |
     if (kind === 'door') return setDoorStyle(ed, s, style);   // a sliding leaf is turned the way it fits (#778)
     if (run(ed, [{ op: 'opening.set', opening: `${s.wall}.openings[${s.index}]`, style } as unknown as EditCommand]) && s.wall && s.index !== undefined) ed.select(ed.openingSel(s.wall, s.index));
   };
-  pick.onchange = () => { if (pick.value !== '*') set(pick.value || null); };
+  pick.onchange = () => { if (pick.value !== '*') chooseLook(ed, s, kind, v.style, pick.value); };
   // the same choices as pictures (#357): one tap picks
-  const local = resolveStyles(ed.raw?.opening_styles).styles;
+  const local = styles, pressed = leaf ? pressedLooks(v.style, local).add('double') : pressedLooks(v.style, local);
   const pictures = h('div', { class: 'style-pictures', role: 'group', 'aria-label': t('Style pictures') });
   for (const c of [{ id: '', label: t('Plain|style'), house: false }, ...choices]) {
     const name = !c.id ? c.label : c.house ? c.id : t(c.label);
-    const b = h('button', { type: 'button', title: name, 'aria-pressed': String(c.id === now && (!!c.id || v.style == null)), 'data-style-picture': c.id }) as HTMLButtonElement;
+    const b = h('button', { type: 'button', title: name, 'aria-pressed': String(pressed.has(c.id)), 'data-style-picture': c.id }) as HTMLButtonElement;
     b.append(stylePicture(c.id ? lookupStyle(c.id, local) : undefined, kind), h('span', {}, name));
-    b.onclick = () => set(c.id || null);
+    b.onclick = () => chooseLook(ed, s, kind, v.style, c.id);
     pictures.append(b);
   }
   const out = h('div', { class: 'style-rows' }, row(t('Style'), pick), pictures);
@@ -285,9 +297,11 @@ export function openingStyleRow(ed: Editor, s: Selection, v: Obj): HTMLElement |
     const leaves = h('select', { 'aria-label': t('Leaves'), 'data-leaf-pick': '' }) as HTMLSelectElement;
     leaves.append(...DOUBLE_LEAVES.map((id) => new Option(t(OPENING_STYLES[id].label), id)));
     leaves.value = leaf;
-    leaves.onchange = () => set(doubleStyle(leaves.value));
+    leaves.onchange = () => set(doubleStyle(leaves.value, v.style));
     out.append(row(t('Leaves'), leaves));
   }
+  const ctx: KeyContext = { lib: 'opening_style', kind };
+  out.append(...lookRows(ed, s, v, kind, (key, value, shown, label, commit) => keyEditor(ed, keyControl(key, value, ctx), key, value, label, commit, ctx, shown)));
   return out;
 }
 
@@ -310,8 +324,8 @@ export function definitionsSection(ed: Editor): HTMLElement {
     for (const [k, v] of Object.entries(entry)) {
       const els = k === 'like' ? keyEditor(ed, { kind: 'enum', options: likes }, k, v, `${id} ${k}`, (x) => run(ed, [set(k, x)]))
         : k === 'type' ? [textInput(showValue(v), `${id} ${k}`, (text) => run(ed, [set(k, text.trim() || null)]))]
-        : keyEditor(ed, keyControl(k, v, ctx), k, v, `${id} ${k}`, (x) => run(ed, [set(k, x)]), ctx);
-      const r = row(k, ...els);
+        : keyEditor(ed, keyControl(k, v, ctx), k, v, `${id} ${k}`, (x) => run(ed, [set(k, x)]), ctx, lib === 'opening_style' ? shownKey(resolvedStyles[id], k) : undefined);
+      const r = row(lib === 'opening_style' ? keyWord(k) : k, ...els);
       r.dataset.defKey = k;
       if (k !== 'type' && k !== 'like') {
         const del = h('button', { type: 'button', class: 'comp-reset', title: t('Remove {key}', { key: k }), 'aria-label': t('Remove {key}', { key: k }), 'data-act': 'remove-key' }) as HTMLButtonElement;
@@ -319,6 +333,18 @@ export function definitionsSection(ed: Editor): HTMLElement {
         del.onclick = () => run(ed, [set(k, null)]);
         r.querySelector('.vals')!.append(del);
       }
+      el.append(r);
+    }
+    // the fields every style has, with what counts now where it says nothing of its own (#883): nobody has to write keys
+    const style = lib === 'opening_style' ? resolvedStyles[id] : undefined;
+    if (style) for (const k of FIELD_KEYS[style.kind]) {
+      if (k in entry || (style.kind === 'door' && (style.overhead || style.slide) && (k === 'side_light' || k === 'fold'))) continue;
+      const shown = shownKey(style, k);
+      const put = (x: unknown) => run(ed, [set(k, x), ...((k === 'cols' || k === 'rows') && Number(x) > 1 && style.kind === 'window' && !style.mullion ? [set('mullion', 0.06)] : [])]);
+      const r = row(keyWord(k), ...keyEditor(ed, keyControl(k, undefined, ctx), k, undefined, `${id} ${k}`, (x) => { if (x !== null) put(x); }, ctx, shown));
+      // what the style it is like has cannot be taken out here
+      if (shown !== undefined) for (const part of r.querySelectorAll<HTMLInputElement>('[data-part]')) part.disabled = true;
+      r.dataset.styleField = k;
       el.append(r);
     }
     // a new key: typed by its name once it is known (a length, a material ...), raw text otherwise

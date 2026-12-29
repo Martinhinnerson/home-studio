@@ -1,15 +1,21 @@
 // Drawing sheets (B7, #230): `sheets:` in the house file. Each sheet is a paper size with a number, a title
-// and views placed on it at a fixed scale: a floor plan (in a #228 preset), a section cut or a wall face.
+// and views placed on it at a fixed scale: a floor plan (in a #228 preset), a section cut, a wall face or a whole
+// side of a building (#874).
 // src/export/sheets.ts composes them; a view that does not fit at its scale is flagged, never rescaled.
 
 export type SheetPaper = 'A4' | 'A3' | 'A2' | 'A1';
+/** A side of a building by the way it looks. The four are enough for any building; the ones between name a turned one exactly. */
+export const FACADE_SIDES = ['north', 'east', 'south', 'west', 'northeast', 'southeast', 'southwest', 'northwest'] as const;
+export type FacadeSide = typeof FACADE_SIDES[number];
 export type SheetScale = 50 | 100 | 200 | 500 | 24 | 48 | 96 | 192;
 export interface SheetViewSpec {
-  view: 'plan' | 'section' | 'elevation';
+  view: 'plan' | 'section' | 'elevation' | 'facade';
   floor?: string;          // plan: a floor id or 'site' (default the first floor); elevation: the wall's floor
   section?: string;        // section: a cut's id in sections:
   wall?: string;           // elevation: a wall id or place
   face?: 'inner' | 'outer' | 'left' | 'right';
+  side?: FacadeSide;       // facade: the side of the building (#874)
+  building?: string;       // facade: a detached building's name (default the house itself)
   preset?: string;         // plan: a drawing preset (default drawing)
   layers?: string;         // plan: `+dims,-furniture` on top of the preset
   overlay?: string;        // plan: another level as a faint reference, `above:0.3,below:0.2` (#226)
@@ -47,17 +53,22 @@ export function scaleOf(v: unknown, at: string): SheetScale {
 function viewOf(v: unknown, at: string): SheetViewSpec {
   if (!isObj(v)) throw new Error(`${at} must be a mapping {view, scale, at, ...}`);
   const view = v.view;
-  if (view !== 'plan' && view !== 'section' && view !== 'elevation') throw new Error(`${at}.view is plan, section or elevation`);
+  if (view !== 'plan' && view !== 'section' && view !== 'elevation' && view !== 'facade') throw new Error(`${at}.view is plan, section, elevation or facade`);
   const out: SheetViewSpec = { view, scale: scaleOf(v.scale, `${at}.scale`), src: at };
   if (v.at !== undefined) {
     if (!Array.isArray(v.at) || v.at.length !== 2 || !v.at.every((n: unknown) => typeof n === 'number' && Number.isFinite(n))) throw new Error(`${at}.at must be [x, y] in mm from the sheet's top-left`);
     out.at = [v.at[0], v.at[1]];
   }
-  for (const k of ['floor', 'section', 'wall', 'preset', 'layers', 'overlay', 'title'] as const) { const s = str(v[k], `${at}.${k}`); if (s !== undefined) out[k] = s; }
+  for (const k of ['floor', 'section', 'wall', 'preset', 'layers', 'overlay', 'title', 'building'] as const) { const s = str(v[k], `${at}.${k}`); if (s !== undefined) out[k] = s; }
   if (v.face !== undefined) {
     if (!['inner', 'outer', 'left', 'right'].includes(v.face)) throw new Error(`${at}.face is inner, outer, left or right`);
     out.face = v.face;
   }
+  if (v.side !== undefined) {
+    if (!FACADE_SIDES.includes(v.side)) throw new Error(`${at}.side is ${FACADE_SIDES.join(', ')}`);
+    out.side = v.side;
+  }
+  if (view === 'facade' && !out.side) throw new Error(`${at}: a facade view names its side (side: north)`);
   if (view === 'section' && !out.section) throw new Error(`${at}: a section view names its cut (section: <id>)`);
   if (view === 'elevation' && !out.wall) throw new Error(`${at}: an elevation view names its wall (wall: <id>)`);
   return out;

@@ -37,7 +37,7 @@ export class FeatureKeep {
 
   private floorsView(): Floor[] {
     if (!this.floors) {
-      this.floors = this.house.floors.map((f) => ({ id: f.id, z: f.z, building: f.building, frame: f.frame,
+      this.floors = this.house.floors.map((f) => ({ id: f.id, z: f.z, sill: f.sill, head: f.head, building: f.building, frame: f.frame,
         walls: f.walls.filter((w) => w.outer), rooms: f.rooms.map((r) => ({ points: r.points, rects: r.rects })) }) as unknown as Floor);
       this.floorsToken = this.keep.token('features: floors', this.floors);
     }

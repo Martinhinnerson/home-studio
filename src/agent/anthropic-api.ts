@@ -19,23 +19,34 @@ import type { ProviderInfo } from './protocol.ts';
 
 const MAIN = resolve(import.meta.dir, '../cli/main.ts');
 export const API_VERSION = '2026-10-21';
-export const DEFAULT_MODEL = 'claude-opus-5-5';
+export const DEFAULT_MODEL = 'claude-opus-5-6';
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
-/** Models that take server-side refusal fallbacks (`fallbacks: "default"`). */
-const FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1']);
+/** Models that take server-side refusal fallbacks (`fallbacks: "default"`, the API picks the model to retry on). Haiku
+ *  5.5 has none. https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback */
+const FALLBACK_MODELS = new Set(['claude-fable-5-2', 'claude-mythos-5-2', 'claude-fable-5-1', 'claude-mythos-5-1', 'claude-fable-5',
+  'claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5']);
 const HISTORY = 'anthropic-api.json';
 
-/** US dollars per million tokens: input, output, cache read, cache write (5 minutes). The Claude API's list prices,
- *  2026-11; check https://platform.claude.com/docs/en/about-claude/pricing when adding a model. Haiku 5.5's price is the
- *  one for prompts up to 100K tokens. */
-export const PRICES: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }> = {
+/** US dollars per million tokens: input, output, cache read, cache write (5 minutes). */
+export interface Price { input: number; output: number; cacheRead: number; cacheWrite: number }
+/** The Claude API's list prices, 2026-12; check https://platform.claude.com/docs/en/about-claude/pricing when adding a
+ *  model. `long` is the price of a request whose whole prompt (cache reads and writes included) is over `over` tokens
+ *  (Haiku 5.5 only). Older models stay listed, so a saved choice of one keeps its cost. */
+export const PRICES: Record<string, Price & { long?: Price & { over: number } }> = {
   'claude-fable-5-2': { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 },
+  'claude-mythos-5-2': { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 },
+  'claude-fable-5-1': { input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5 },
+  'claude-mythos-5-1': { input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5 },
+  'claude-fable-5': { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
+  'claude-opus-5-6': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   'claude-opus-5': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
   'claude-opus-4-8': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
+  'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   'claude-sonnet-5': { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
-  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125,
+    long: { over: 100_000, input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625 } },
 };
 
 /** The Messages API's usage object, as far as we read it. */
@@ -44,7 +55,8 @@ type Usage = NonNullable<TurnResult['usage']>;
 
 const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
-/** One request's tokens and cost. With server-side fallbacks `iterations` has each attempt, priced by its own model. */
+/** One request's tokens and cost. With server-side fallbacks `iterations` has each attempt, priced by its own model
+ *  and its own prompt length. */
 export function usageOf(model: string, u: ApiUsage): Usage {
   const parts = Array.isArray(u.iterations) && u.iterations.some((i) => i && typeof i === 'object' && 'input_tokens' in i) ? u.iterations : [u];
   let inputTokens = 0, outputTokens = 0, cost: number | undefined = 0;
@@ -52,7 +64,8 @@ export function usageOf(model: string, u: ApiUsage): Usage {
     const read = n(p.cache_read_input_tokens), write = n(p.cache_creation_input_tokens), plain = n(p.input_tokens), out = n(p.output_tokens);
     inputTokens += plain + read + write;
     outputTokens += out;
-    const price = PRICES[(p as { model?: string }).model ?? model];
+    const listed = PRICES[(p as { model?: string }).model ?? model];
+    const price = listed?.long && plain + read + write > listed.long.over ? listed.long : listed;
     cost = price && cost !== undefined ? cost + (plain * price.input + read * price.cacheRead + write * price.cacheWrite + out * price.output) / 1e6 : undefined;
   }
   return { inputTokens, outputTokens, ...(cost !== undefined ? { costUsd: Math.round(cost * 1e6) / 1e6 } : {}) };
@@ -170,7 +183,7 @@ export async function startMcpTools(o: ToolHostOptions, main = MAIN): Promise<To
 export interface AnthropicApiOptions {
   /** default HOME_STUDIO_ANTHROPIC_API_KEY, else ANTHROPIC_API_KEY */
   apiKey?: string;
-  /** default HOME_STUDIO_ANTHROPIC_MODEL, else claude-opus-5-5 */
+  /** default HOME_STUDIO_ANTHROPIC_MODEL, else claude-opus-5-6 */
   model?: string;
   /** default HOME_STUDIO_ANTHROPIC_EFFORT, else medium; "none" sends no effort */
   effort?: string;

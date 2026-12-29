@@ -23,6 +23,7 @@
    ],
    "description": "the language of the names the builder makes (windows, floors, door leaves) and of element ids; default en"
   },
+  "corner_boards": {"$ref": "#/$defs/cornerBoards"},
   "defaults": {
    "type": "object",
    "properties": {
@@ -200,7 +201,7 @@
         "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its keys apply under this thing's own, which override them; null on a key here drops the component's value"},
        "type": {
         "type": "string",
-        "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; closet; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones; sport_boat; small_motorboat",
+        "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; closet; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones; sport_boat; small_motorboat; wood_stove; fireplace; tiled_stove; sauna_heater; sauna_bench; water_heater; wall_heat_pump; dishwasher; dryer; oven",
         "examples": [
          "box",
          "cylinder",
@@ -246,7 +247,17 @@
          "lamppost",
          "stones",
          "sport_boat",
-         "small_motorboat"
+         "small_motorboat",
+         "wood_stove",
+         "fireplace",
+         "tiled_stove",
+         "sauna_heater",
+         "sauna_bench",
+         "water_heater",
+         "wall_heat_pump",
+         "dishwasher",
+         "dryer",
+         "oven"
         ]
        },
        "at": {
@@ -291,6 +302,10 @@
         "type": "string",
         "description": "a library model (lib:<id>), a model of the house (house:<id>, see models), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
        },
+       "flue": {"enum": ["ceiling", "wall", "none"], "description": "a stove: its flue pipe goes up to the ceiling (default), out through the wall behind it, or there is none. A fireplace: ceiling (default) is a chimney breast up to the ceiling, none leaves it out"},
+       "base": {"enum": ["legs", "pedestal"], "description": "what a wood_stove stands on (legs)"},
+       "front": {"enum": ["open", "insert"], "description": "a fireplace: open (default) or an insert with a glass door"},
+       "levels": {"type": "integer", "minimum": 1, "maximum": 2, "description": "the steps of a sauna_bench (2)"},
        "keep_materials": {
         "type": "boolean",
         "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
@@ -627,6 +642,7 @@
      "height": {
       "type": "number"
      },
+     "corner_boards": {"$ref": "#/$defs/cornerBoards"},
      "facade": {
       "anyOf": [
        {
@@ -786,6 +802,7 @@
            "type": "string",
            "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
           },
+          "corner_boards": {"$ref": "#/$defs/cornerBoards"},
           "facade": {
            "anyOf": [
             {
@@ -838,6 +855,11 @@
           "top": {
            "type": "number",
            "description": "an outer wall's top, metres above the floor, when it shouldn't reach the next floor (a bay under its own lower roof); never below the floor's height"
+          },
+          "height": {
+           "type": "number",
+           "minimum": 0.1,
+           "description": "an inner wall that stops below the ceiling (a half wall, a low screen), metres above the floor; absent: up to the ceiling. Doors and windows must fit under it. Not for outer walls (see top)"
           },
           "openings": {
            "type": "array",
@@ -944,6 +966,20 @@
              "leaf": {
               "type": "boolean"
              },
+             "window_well": {
+              "type": ["boolean", "object"],
+              "additionalProperties": false,
+              "description": "a window or door under the ground outside: the space dug out in front of it (#890); true for the usual measures",
+              "properties": {
+               "depth": {"type": "number", "minimum": 0.2, "maximum": 6, "description": "clear depth out from the wall (default 0.9 m; a door 1.2)"},
+               "sides": {"type": "number", "minimum": 0, "maximum": 3, "description": "clear room past the opening on each side (default 0.2 m)"},
+               "below": {"type": "number", "minimum": 0, "maximum": 2, "description": "its floor under the sill (default 0.15 m; a door 0)"},
+               "rise": {"type": "number", "minimum": 0, "maximum": 1, "description": "its edge over the highest ground beside it (default 0.1 m)"},
+               "thickness": {"type": "number", "minimum": 0.02, "maximum": 0.6, "description": "the edge's thickness (default 0.15 m)"},
+               "material": {"type": "string", "description": "the edge: a material id or \"#rrggbb\" (default concrete)"},
+               "grating": {"type": "boolean", "description": "a steel grating over it (default false)"}
+              }
+             },
              "covering": {
               "type": "object",
               "additionalProperties": false,
@@ -981,7 +1017,7 @@
              },
              "style": {
               "type": ["string", "object"],
-              "description": "a style from the openings library (#357): a door's flush, half-glass, full-glass, panel, glass-strip, transom-door, two leaves (double), a sliding door (sliding, pocket, patio, bypass), or a garage door's sectional, sectional-windows or up-and-over; a window's fixed, casement, two-pane or transom; or one of the house's own opening_styles (not a shaped window); or a style of its own (#222), {like: <style>, ...keys} with the keys of an opening_styles entry, checked like one. Without it the opening builds as before"
+              "description": "a style from the openings library (#357): a door's flush, half-glass, full-glass, panel, glass-strip, transom-door, two leaves (double), a sliding door (sliding, pocket, patio, bypass), a folding door (folding), side-light, or a garage door's sectional, sectional-windows or up-and-over; a window's fixed, casement, two-pane, three-pane, glazing-bars or transom; or one of the house's own opening_styles (not a shaped window); or a style of its own (#222), {like: <style>, ...keys} with the keys of an opening_styles entry, checked like one. Without it the opening builds as before"
              },
              "frame": {
               "const": false,
@@ -1118,6 +1154,7 @@
           }
          ]
         },
+        "ceiling": {"type": ["string", "null"], "description": "the ceiling's material, a material id (panel_white, boards ...) or \"#rrggbb\"; default the plain white ceiling (#892)"},
         "temperature": {
          "type": "string",
          "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
@@ -1139,7 +1176,8 @@
          "minItems": 3,
          "description": "instead of rects: the room's outline as points (for rooms that aren't rectangles)"
         },
-        "buildup": {"anyOf": [{"$ref": "#/$defs/buildup"}, {"type": "null"}], "description": "this room's floor build-up, over the floor's (null: the floor's)"}
+        "buildup": {"anyOf": [{"$ref": "#/$defs/buildup"}, {"type": "null"}], "description": "this room's floor build-up, over the floor's (null: the floor's)"},
+        "counts_as": {"enum": ["living", "secondary", "none", null], "description": "what it is in the area totals (#882): living area, secondary area or neither; default (or null): worked out from where its floor stands"}
        }
       }
      },
@@ -1338,17 +1376,21 @@
          "enum": [
           "straight",
           "l",
-          "u"
+          "u",
+          "spiral"
          ],
-         "description": "straight (default), l (a quarter turn on a corner landing) or u (a half turn on a landing across its end)"
+         "description": "straight (default), l (a quarter turn on a corner landing), u (a half turn on a landing across its end) or spiral (round a pole in the middle of its square rect, #876)"
         },
         "turn": {
          "enum": [
           "left",
           "right"
          ],
-         "description": "an l or u stair: the way it turns, going up"
+         "description": "an l, u or spiral stair: the way it turns, going up"
         },
+        "winders": {"type": "integer", "minimum": 2, "maximum": 12, "description": "an l or u stair (#875): it turns on this many wedge steps instead of a landing; l 2 to 6 (usually 3), u an even number, 4 to 12 (usually 6). They count among steps, and come on top of flights"},
+        "degrees": {"type": "number", "minimum": 90, "maximum": 1080, "description": "a spiral stair: how far it turns from the first step's front edge to the last one's far edge (default 360)"},
+        "pole": {"type": "number", "minimum": 0.02, "maximum": 1, "description": "a spiral stair: the diameter of its pole in metres (default 0.1)"},
         "width": {
          "type": "number",
          "description": "an l or u stair: its flights' width (default: l half the shorter side, u half across)"
@@ -1361,9 +1403,9 @@
          "type": "array",
          "items": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 0
          },
-         "description": "the steps of each flight in the order walked, one entry per flight (a landing is the last step of the flight before it); their sum is the stair's steps and sets the rise per step"
+         "description": "the steps of each flight in the order walked, one entry per flight (a landing is the last step of the flight before it); their sum is the stair's steps and sets the rise per step. With winders: the straight steps only, 0 where the turn is at the foot or the top"
         },
         "railing": {
          "anyOf": [{"enum": ["left", "right", "both", "none"]}, {"type": "object", "required": ["component"], "additionalProperties": false, "properties": {"component": {"type": "string", "description": "a railing component (type: railing): its material is the railing's (unless railing_material is given)"}, "side": {"enum": ["left", "right", "both", "none"], "description": "default both"}, "material": {"type": "string"}, "height": {"type": "number"}, "style": {"type": "string"}}}],
@@ -1393,6 +1435,7 @@
          "type": "boolean",
          "description": "the floor the stair climbs to is open over its treads (default true); false keeps that floor closed"
         },
+        "well_shape": {"enum": ["round", "square"], "description": "a spiral stair: the shape of the opening in the floor above (default round)"},
         "well_rail": {
          "type": "boolean",
          "description": "a balustrade round the opening on the floor above (default true)"
@@ -1424,7 +1467,7 @@
         "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its keys apply under this thing's own, which override them; null on a key here drops the component's value"},
         "type": {
          "type": "string",
-         "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones; sport_boat; small_motorboat",
+         "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones; sport_boat; small_motorboat; wood_stove; fireplace; tiled_stove; sauna_heater; sauna_bench; water_heater; wall_heat_pump; dishwasher; dryer; oven",
          "examples": [
           "box",
           "cylinder",
@@ -1471,7 +1514,17 @@
           "lamppost",
           "stones",
           "sport_boat",
-          "small_motorboat"
+          "small_motorboat",
+          "wood_stove",
+          "fireplace",
+          "tiled_stove",
+          "sauna_heater",
+          "sauna_bench",
+          "water_heater",
+          "wall_heat_pump",
+          "dishwasher",
+          "dryer",
+          "oven"
          ]
         },
         "at": {
@@ -1516,6 +1569,10 @@
          "type": "string",
          "description": "a library model (lib:<id>), a model of the house (house:<id>, see models), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
         },
+        "flue": {"enum": ["ceiling", "wall", "none"], "description": "a stove: its flue pipe goes up to the ceiling (default), out through the wall behind it, or there is none. A fireplace: ceiling (default) is a chimney breast up to the ceiling, none leaves it out"},
+        "base": {"enum": ["legs", "pedestal"], "description": "what a wood_stove stands on (legs)"},
+        "front": {"enum": ["open", "insert"], "description": "a fireplace: open (default) or an insert with a glass door"},
+        "levels": {"type": "integer", "minimum": 1, "maximum": 2, "description": "the steps of a sauna_bench (2)"},
         "keep_materials": {
          "type": "boolean",
          "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
@@ -1773,7 +1830,7 @@
         "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
         "type": {
          "type": "string",
-         "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones; sport_boat; small_motorboat",
+         "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones; sport_boat; small_motorboat; wood_stove; fireplace; tiled_stove; sauna_heater; sauna_bench; water_heater; wall_heat_pump; dishwasher; dryer; oven",
          "examples": [
           "box",
           "cylinder",
@@ -1819,7 +1876,17 @@
           "lamppost",
           "stones",
           "sport_boat",
-          "small_motorboat"
+          "small_motorboat",
+          "wood_stove",
+          "fireplace",
+          "tiled_stove",
+          "sauna_heater",
+          "sauna_bench",
+          "water_heater",
+          "wall_heat_pump",
+          "dishwasher",
+          "dryer",
+          "oven"
          ]
         },
         "at": {
@@ -1864,6 +1931,10 @@
          "type": "string",
          "description": "a library model (lib:<id>), a model of the house (house:<id>, see models), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
         },
+        "flue": {"enum": ["ceiling", "wall", "none"], "description": "a stove: its flue pipe goes up to the ceiling (default), out through the wall behind it, or there is none. A fireplace: ceiling (default) is a chimney breast up to the ceiling, none leaves it out"},
+        "base": {"enum": ["legs", "pedestal"], "description": "what a wood_stove stands on (legs)"},
+        "front": {"enum": ["open", "insert"], "description": "a fireplace: open (default) or an insert with a glass door"},
+        "levels": {"type": "integer", "minimum": 1, "maximum": 2, "description": "the steps of a sauna_bench (2)"},
         "keep_materials": {
          "type": "boolean",
          "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
@@ -2539,6 +2610,30 @@
       "minimum": 0,
       "maximum": 0.15
      },
+     "bars": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "description": "(#883) window: glazing bars, each pane's glass split into `cols` across and `rows` up by bars `width` wide (default 0.025); keys override the base style's one by one; null removes an inherited one",
+      "properties": {
+       "cols": {"type": "integer", "minimum": 1, "maximum": 8},
+       "rows": {"type": "integer", "minimum": 1, "maximum": 8},
+       "width": {"type": "number", "minimum": 0.01, "maximum": 0.08}
+      }
+     },
+     "side_light": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "description": "(#883) door on hinges or folding: a fixed light from floor to head beside the leaf, at its `hinge`, its `handle` or `both`, `width` wide (default 0.35) with a post `bar` wide (default 0.05). The opening keeps its width and the leaf narrows, never below 0.8 m; null removes an inherited one",
+      "properties": {
+       "side": {"enum": ["hinge", "handle", "both"]},
+       "width": {"type": "number", "minimum": 0.15, "maximum": 1.2},
+       "bar": {"type": "number", "minimum": 0.02, "maximum": 0.2}
+      }
+     },
+     "fold": {
+      "enum": [2, 4, 6, null],
+      "description": "(#883) a folding door: this many panels hinged in pairs, folding up at the hinge; not with slide, leaves: 2 or overhead"
+     },
      "frame_material": {
       "type": ["string", "null"],
       "description": "(#222) the frame's material (a window's frame, a door's lining): a material id or #rrggbb; default the house's frame (window) or trim (door); null puts the default back"
@@ -2870,7 +2965,7 @@
     "coats": {"type": "number", "exclusiveMinimum": 0},
     "materials": {"type": "object", "description": "material id -> price: a floor or wall finish", "additionalProperties": {"type": "object", "description": "a unit price (#587)", "properties": {
      "price": {"type": "number", "minimum": 0, "description": "per unit"},
-     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting; pcs for items); l is paint litres and needs coverage"},
+     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting and corner boards; pcs for items); l is paint litres and needs coverage"},
      "waste": {"type": "number", "minimum": 0, "description": "per cent extra for cuts and spill"},
      "pack": {"type": "number", "exclusiveMinimum": 0, "description": "the shop's pack size in unit: the shopping list rounds up to whole packs"},
      "coverage": {"type": "number", "exclusiveMinimum": 0, "description": "paint: m² per litre per coat"},
@@ -2879,7 +2974,7 @@
     }, "additionalProperties": false}},
     "items": {"type": "object", "description": "furniture, device or lamp type -> price", "additionalProperties": {"type": "object", "description": "a unit price (#587)", "properties": {
      "price": {"type": "number", "minimum": 0, "description": "per unit"},
-     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting; pcs for items); l is paint litres and needs coverage"},
+     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting and corner boards; pcs for items); l is paint litres and needs coverage"},
      "waste": {"type": "number", "minimum": 0, "description": "per cent extra for cuts and spill"},
      "pack": {"type": "number", "exclusiveMinimum": 0, "description": "the shop's pack size in unit: the shopping list rounds up to whole packs"},
      "coverage": {"type": "number", "exclusiveMinimum": 0, "description": "paint: m² per litre per coat"},
@@ -2888,7 +2983,7 @@
     }, "additionalProperties": false}},
     "skirting": {"type": "object", "description": "a unit price (#587)", "properties": {
      "price": {"type": "number", "minimum": 0, "description": "per unit"},
-     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting; pcs for items); l is paint litres and needs coverage"},
+     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting and corner boards; pcs for items); l is paint litres and needs coverage"},
      "waste": {"type": "number", "minimum": 0, "description": "per cent extra for cuts and spill"},
      "pack": {"type": "number", "exclusiveMinimum": 0, "description": "the shop's pack size in unit: the shopping list rounds up to whole packs"},
      "coverage": {"type": "number", "exclusiveMinimum": 0, "description": "paint: m² per litre per coat"},
@@ -2897,7 +2992,25 @@
     }, "additionalProperties": false},
     "ceiling": {"type": "object", "description": "a unit price (#587)", "properties": {
      "price": {"type": "number", "minimum": 0, "description": "per unit"},
-     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting; pcs for items); l is paint litres and needs coverage"},
+     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting and corner boards; pcs for items); l is paint litres and needs coverage"},
+     "waste": {"type": "number", "minimum": 0, "description": "per cent extra for cuts and spill"},
+     "pack": {"type": "number", "exclusiveMinimum": 0, "description": "the shop's pack size in unit: the shopping list rounds up to whole packs"},
+     "coverage": {"type": "number", "exclusiveMinimum": 0, "description": "paint: m² per litre per coat"},
+     "coats": {"type": "number", "exclusiveMinimum": 0, "description": "paint: coats (default 2)"},
+     "name": {"type": "string"}
+    }, "additionalProperties": false},
+    "corner_boards": {"type": "object", "description": "a unit price (#587)", "properties": {
+     "price": {"type": "number", "minimum": 0, "description": "per unit"},
+     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting and corner boards; pcs for items); l is paint litres and needs coverage"},
+     "waste": {"type": "number", "minimum": 0, "description": "per cent extra for cuts and spill"},
+     "pack": {"type": "number", "exclusiveMinimum": 0, "description": "the shop's pack size in unit: the shopping list rounds up to whole packs"},
+     "coverage": {"type": "number", "exclusiveMinimum": 0, "description": "paint: m² per litre per coat"},
+     "coats": {"type": "number", "exclusiveMinimum": 0, "description": "paint: coats (default 2)"},
+     "name": {"type": "string"}
+    }, "additionalProperties": false},
+    "ceiling": {"type": "object", "description": "a unit price (#587)", "properties": {
+     "price": {"type": "number", "minimum": 0, "description": "per unit"},
+     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting and corner boards; pcs for items); l is paint litres and needs coverage"},
      "waste": {"type": "number", "minimum": 0, "description": "per cent extra for cuts and spill"},
      "pack": {"type": "number", "exclusiveMinimum": 0, "description": "the shop's pack size in unit: the shopping list rounds up to whole packs"},
      "coverage": {"type": "number", "exclusiveMinimum": 0, "description": "paint: m² per litre per coat"},
@@ -3057,11 +3170,13 @@
     "size": {"enum": ["A4", "A3", "A2", "A1"], "description": "default A3"},
     "orientation": {"enum": ["landscape", "portrait"], "description": "default landscape"},
     "views": {"type": "array", "items": {"type": "object", "required": ["view", "scale"], "additionalProperties": false, "properties": {
-     "view": {"enum": ["plan", "section", "elevation"]},
+     "view": {"enum": ["plan", "section", "elevation", "facade"]},
      "floor": {"type": "string", "description": "plan: a floor id or site; elevation: the wall's floor"},
      "section": {"type": "string", "description": "section: the cut's id in sections"},
      "wall": {"type": "string", "description": "elevation: a wall id or place"},
      "face": {"enum": ["inner", "outer", "left", "right"]},
+     "side": {"enum": ["north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest"], "description": "facade: the side of the building, by where it looks (#874)"},
+     "building": {"type": "string", "description": "facade: a detached building's name; default the house itself"},
      "preset": {"enum": ["drawing", "furnished", "technical", "presentation", "electrical"], "description": "plan: the drawing preset (#228), default drawing"},
      "layers": {"type": "string", "description": "plan: layer overrides on the preset, e.g. +dims,-furniture"},
      "scale": {"type": ["string", "number"], "description": "1:50, 1:100, 1:200 or 1:500"},
@@ -3180,6 +3295,16 @@
  },
  "additionalProperties": false,
  "$defs": {
+  "cornerBoards": {
+   "description": "boards over the corners of a panelled facade (#885): on the house, a floor over it, a wall over that; true is white and 0.12 m wide, false none",
+   "anyOf": [
+    {"type": "boolean"},
+    {"type": "object", "properties": {
+     "material": {"type": "string", "description": "a material id or \"#rrggbb\"; default white"},
+     "width": {"type": "number", "minimum": 0.05, "maximum": 0.4, "description": "metres, seen from in front of the wall; default 0.12"}},
+     "additionalProperties": false}
+   ]
+  },
   "info": {"description": "what is written about this part (docs/format.md, Element information): never geometry or a Home Assistant binding", "type": "object", "properties": {"notes": {"type": "string"}, "private": {"type": "boolean", "description": "true: the house handbook leaves out what is written about the part (#329)"}, "properties": {"type": "object"}, "links": {"type": "object"}}},
   "provenance": {"description": "where each quantity's value comes from (#317): quantity -> kind, or {kind, source, date}. Kinds: measured, imported, specified, estimated, calculated, confirmed, live. Does not protect a value; `confirmed` does", "type": "object", "additionalProperties": {"anyOf": [{"enum": ["measured", "imported", "specified", "estimated", "calculated", "confirmed", "live"]}, {"type": "object", "required": ["kind"], "additionalProperties": false, "properties": {"kind": {"enum": ["measured", "imported", "specified", "estimated", "calculated", "confirmed", "live"]}, "source": {"type": "string"}, "date": {"type": "string"}}}]}},
   "certainty": {"description": "how sure the file is of an element's measurements (#362): `all` or a list of quantity names (wall: length, height, thickness, position, angle; opening: width, height, sill, offset; floor: z, height; item: size, position, rot; garden feature: position, width, height; room: size, area)", "anyOf": [{"const": "all"}, {"type": "array", "items": {"enum": ["length", "height", "thickness", "position", "angle", "width", "sill", "offset", "z", "size", "rot", "area"]}}]},

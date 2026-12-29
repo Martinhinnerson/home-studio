@@ -32,7 +32,7 @@ type Shape = Partial<Pick<Room, 'points' | 'rects'>>;
 const boxPoly = ([x0, y0, x1, y1]: number[]): P2[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 
 /** Every wall's and solid block's footprint in plan, with its bounding box. */
-function solids(floor: Walled): { poly: P2[]; box: Rect }[] {
+export function solids(floor: Walled): { poly: P2[]; box: Rect }[] {
   const polys: P2[][] = [];
   for (const w of floor.walls ?? []) {
     if (w.angle == null) { polys.push(boxPoly(w.rect)); continue; }
@@ -130,7 +130,7 @@ function measure(floor: Walled, room: Shape, walls: { poly: P2[]; box: Rect }[])
   const cut = walls.filter((w) => near(w.box)).map((w) => w.poly);
   const theirs = another(floor, room, g.area);
   const inside = parts(keep, cut, theirs);
-  const wells = (floor.wells ?? []).filter((w) => w.kind).flatMap((w) => w.rects).filter((r) => near(r as Rect)).map(boxPoly);
+  const wells = (floor.wells ?? []).filter((w) => w.kind).flatMap((w) => w.polys ?? w.rects.map((r) => boxPoly(r as Rect))).filter((p) => near(boxOf(p)));
   const net = wells.length ? parts(keep, [...cut, ...wells], theirs).area : inside.area;
   const slabs = inside.slabs;
   const box = slabs.length ? boxOf(slabs.flatMap((s): P2[] => [[s.a, s.y0], [s.b, s.y0], [s.c, s.y1], [s.d, s.y1]])) : g.bounds;

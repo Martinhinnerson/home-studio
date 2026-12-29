@@ -62,9 +62,12 @@ test('a section says which way it looks, without coordinates', () => {
 const set = (o: DrawingSetOptions, h = plain) => drawingSet(h.house, { raw: h.raw, date: '2026-01-01', ...o });
 
 test('which elevations a set holds: the facades with the sections, or what is asked for', () => {
-  const walls = (o: DrawingSetOptions) => set(o).pages.filter((p) => p.kind === 'elevation').map((p) => p.name);
+  const walls = (o: DrawingSetOptions) => set(o).pages.filter((p) => p.kind === 'elevation' || p.kind === 'facade').map((p) => p.name);
+  const four = ['Facade, top side', 'Facade, right side', 'Facade, bottom side', 'Facade, left side'];
   expect(walls({})).toEqual([]);
-  expect(walls({ sections: true })).toHaveLength(4);
+  expect(walls({ sections: true })).toEqual(four);
+  expect(walls({ facades: true })).toEqual(four);
+  expect(walls({ facades: true, elevations: 'inside' })).toEqual([...four, 'Kök <b> / Hall, top wall']);
   expect(walls({ elevations: 'inside' })).toEqual(['Kök <b> / Hall, top wall']);
   expect(walls({ elevations: 'all' })).toHaveLength(5);
   expect(walls({ sections: true, elevations: 'none' })).toEqual([]);
