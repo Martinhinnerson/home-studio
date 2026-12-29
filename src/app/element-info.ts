@@ -19,7 +19,7 @@ function dimensions(...values: number[]) {
 
 export function modelSize(ed: Editor, s: Selection | null): string {
   if (!ed.ready || !ed.house) return '';
-  const floor = ed.house.floors[ed.floorIndex];
+  const floor = ed.stateHouse!.floors[ed.floorIndex];
   if (!floor) return '';
   if (!s) return displayUnits() === 'm' ? t('Level ') + floor.z + t(' m · Ceiling ') + floor.height + ' m' : `${t('Level ')}${showLength(floor.z)} · ${t('Ceiling height')} ${showLength(floor.height)}`;
   if (s.kind === 'opening') {

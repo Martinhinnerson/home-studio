@@ -74,6 +74,28 @@ changed, added or took out. A file without those notes (older, made by hand, fro
 buildings further out than it reaches are added. To start over: `geo fetch-context --replace`, or delete the file.
 `geo fetch-context --source lantmateriet` writes the file anew.
 
+## What the account can give (#928)
+
+`geo account` says it before anything is fetched. Lantmäteriet has two families of products, each ordered and approved
+alone on Geotorget: **direct** services that answer a question at once, and **downloads**, files that an open STAC
+catalogue lists. One can answer 403 while the other works.
+
+| Product on Geotorget | Kind | Read by |
+| --- | --- | --- |
+| Byggnad Direkt | direct | `geo fetch-context --source lantmateriet` |
+| Fastighetsindelning Direkt | direct | `geo fetch-boundary` |
+| Ortofoto Visning | direct | the map on the ground and Underlay ▸ From map |
+| Byggnad Nedladdning, vektor | download | `geo fetch-context --source lantmateriet`, when Byggnad Direkt answers 403 |
+| Fastighetsindelning Nedladdning, vektor | download | nothing yet: a map program, then `import-parcel` |
+| Markhöjdmodell Nedladdning | download | `geo fetch-heights` |
+| Ortofoto Nedladdning | download | `geo fetch-photo` |
+
+**What is sent:** the account, to Lantmäteriet (Ortofoto Visning: to the address in the settings), with one small question
+a product: the direct services about Stortorget, a public square in Stockholm, the files for their first byte. No house
+is read and nothing of one is sent. Without an account nothing is asked. Each product gets a `state`: `answers`,
+`not ordered` (403, or a 401 when the same login works for another product), `login refused` (401 everywhere),
+`no answer`, `unclear` with a `note`, `not asked`. Code: `src/cli/geo-account.ts`; tests: `test/geo-lm-download.test.ts`.
+
 ## Neighbouring buildings and the property line from Lantmäteriet (#694)
 
 Two commands use the same account file (`<config>/lantmateriet.json`, its `username` and `password`; the `url` there
@@ -104,6 +126,16 @@ the plot (the house itself, its sheds) are left out, as are deregistered ones. T
 1 000 000 m², so the radius is at most 500 m. Byggnad Direkt has **no height or storeys**: the neighbours get the
 viewer's 6 m default (a `height` or storey count in a later version would be read).
 
+**Buildings from the download product (#928).** When Byggnad Direkt answers 403 (and only then), or with
+`--product download`, the buildings are taken from *Byggnad Nedladdning, vektor*; the output says so (`product`, `note`,
+`files`). `GET https://api.lantmateriet.se/stac-vektor/v1/search?collections=byggnader&bbox=…` **sends the box** `--radius`
+metres round the anchor, in longitude and latitude and without the account, and names the municipality's file. The file
+(a zip with one GeoPackage, some tens of MB, at most 200 MB) is downloaded with the account, read, and deleted. Buildings
+that reach within the radius are written the same way as Byggnad Direkt's. A GeoPackage is an SQLite file, which Bun reads
+itself (`bun:sqlite`), so nothing was added for it. Curved outlines are not read; how many were left out is a warning. A
+file without a layer that is recognised is refused with the list of its layers. `--product direct` never falls back.
+Code: `src/cli/lm-buildings-file.ts`, `src/cli/lm-files.ts`.
+
 **Property line.** `GET /collections` names the service's collections; the one of property areas
 (*registerenhetsområden*) is chosen by its id or title (not samfälligheter, fishing areas, boundary points), or given with
 `--collection`. `GET /collections/{id}/items?bbox=…` asks a box of a few metres round the anchor in CRS84 (OGC API
@@ -124,9 +156,18 @@ Verified from Lantmäteriet's public documentation, without asking their API:
 - Byggnad Direkt v3 in full: paths, request bodies, `includeData`, `srid`, the 250-id and area limits, HTTP Basic or
   OAuth 2.0, the GeoJSON answer and that it has no height: the OpenAPI description `byggnad-3.0.3.yaml` and schema
   `byggnad-3.0.3.json` under `https://namespace.lantmateriet.se/distribution/produkter/byggnad/v3/`.
+- The download catalogues `stac-vektor/v1` and `stac-bild/v1`: that they answer without an account, that `/search` takes
+  `bbox` in longitude and latitude, the collection `byggnader` (CC BY 4.0, one item a municipality, asset `data`, a zip on
+  `dl1.lantmateriet.se`, SWEREF 99 TM) and `fastighetsindelning`: read from the catalogues' own pages.
+- That a file is downloaded with the Geotorget username and password: Lantmäteriet's guide *Guide, nedladdning av ortofoto*.
 - That Lantmäteriet's HVD APIs take HTTP Basic (Geotorget username and password) for people and organisations, and
   OAuth 2.0 keys from the API portal for organisations: Lantmäteriet's HVD presentations (GIS-samverkan 2025-03-04,
   Kartdagarna 2026-03-11).
+
+**Checked with real files** (three municipalities, 68,000 buildings, December 2026): the zip holds `byggnad_kn<code>.gpkg`
+with one layer `byggnad` in EPSG:3006, multipolygons, and the columns `objektidentitet`, `andamal1`, `objekttyp` and
+`huvudbyggnad`; every shape is read. A house near a border may be in the next municipality's file. The command itself has
+not been run against the service.
 
 **Not verified**: Fastighetsindelning Direkt's technical description sits behind a Geotorget login, so its collection
 ids, attribute names (the designation is read from any `…beteckning` property) and whether it answers in CRS84 by
@@ -185,6 +226,49 @@ not, a 10 km tile is downloaded whole, which may be over the 160 MB limit). The 
 are not stated (LZW, Deflate and none are read; BigTIFF is not). For Copernicus, that the file inside each folder is
 `<tile>.tif`, the vertical datum EGM2008, float32 samples and the exact attribution wording are from the product's
 general description, not from the pages read. Nothing here has been run against the real services.
+
+## Aerial photo of the plot (#929)
+
+`geo <house> fetch-photo [--list] [--leaves on|off] [--year N] [--margin 10] [--floor ID] [--out F.jpg] [--replace] [--write]`
+puts Lantmäteriet's aerial photo of the plot (and `--margin` metres round it, at most 200) under the plan as the ground
+floor's reference picture (`underlay`): already scaled, turned to the model's own axes, placed and locked. Unlike
+**From map** below it needs no browser, has the photo's own pixels, and lets you choose the day.
+
+| Run as | What is sent | What is written |
+| --- | --- | --- |
+| (nothing more) | nothing | nothing; it says what the other two would send and write |
+| `--list` | **the box round the plot**, in longitude and latitude, to the open catalogue `api.lantmateriet.se`, without the account | nothing; it lists the photos with day, leaves, metres a pixel and how much of the box they cover |
+| `--write` | the same box, then the account with byte-range requests for the parts of the photo's files that the box needs | `references/aerial-photo.jpg` (`assets/references/` in a project folder; `-2023`, `-leaves-off` when asked for) and the floor's `underlay` |
+
+- **Source:** *Ortofoto Nedladdning*, STAC catalogue `https://api.lantmateriet.se/stac-bild/v1`, `GET /search?bbox=…`. Files of
+  one collection (`orto-<area>-<year>`), kind and pixel size are one photo; two or more are joined. Colour photos
+  (`rgb`, `rgbi`) are taken, grey ones (`gra`, `pan`: the oldest) when there is no other or with `--year`; infrared (`cir`) and the
+  surface model's photos (`orto-dsm-cog`, another product) are not.
+- **Leaves** are guessed from the day and the latitude, since the catalogue does not say: `off`, `on`, `soon` (about when they
+  come out or fall) or `unknown` (only the year is known). Before leaves for ground, hedges and shores; with leaves for crowns.
+- **Limits:** at most 40 million pixels are read (at 0.16 m a pixel a box of about 1000 x 1000 m) and 12 million written,
+  4096 a side; a larger plot gets larger pixels. A server that sends no parts of files may send at most 160 MB.
+- **How exact:** Lantmäteriet gives a mean error of 0.2 m at 0.16 m a pixel, 0.3 m at 0.25 m, 0.8 m at 0.4 m and about 1 m at
+  0.5 m. The photo is straightened by the ground's heights: a roof or a tree top may lean from where it stands.
+- **Licence:** CC BY 4.0, © Lantmäteriet. A copy may be kept; the credit, with the photo's day and that it was cut and turned, is
+  kept with the underlay (`credit`) and drawn in the picture's corner.
+- Files are read as GeoTIFF with 8 bits a band, uncompressed, LZW or Deflate (no dependency). Another packing, JPEG too,
+  is refused with a message that names it.
+
+Look at outlines on it with `preview <house> --view plan --floor site --underlay --out site.png` (docs/agent-guide.md). Code:
+`src/cli/geo-photo.ts`, `src/io/photo-sources.ts`, `src/io/cog-window.ts`; tests with made-up photos: `test/geo-photo.test.ts`.
+
+### What is verified (December 2026)
+
+- From the catalogue's own pages, without an account: the collections, `flygar`, `datetime`, `spektraltyp`, `upplosning`,
+  `proj:code` EPSG:3006 and `proj:bbox`, the asset `data` (a cloud-optimized GeoTIFF on `dl1.lantmateriet.se`), CC BY 4.0, and that
+  `/search` takes `bbox` in longitude and latitude. That the date is 1 January where only the year is known.
+- From Lantmäteriet's product description *Ortofoto* 3.9 (2021-11-10): the order of the bands (red, green, blue, infrared), 8
+  bits a band, pixels without a picture are 0,0,0, LZW, the mean errors.
+- From *Guide, nedladdning av ortofoto*: a file is downloaded with the Geotorget username and password.
+
+**Known from another program** (GDAL, December 2026): a photo file at `dl1.lantmateriet.se` was read in parts with HTTP
+Basic, and is packed with LZW. **Not verified**: this command itself has not been run against the real files.
 
 ## Underlay from a map (#693)
 

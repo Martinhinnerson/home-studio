@@ -60,7 +60,33 @@ saved view, `--alt` an alternative of the house; `--camera x,y,z --target x,y,z`
 house's place, in daytime. `--size 3840x2160` and `--quality draft`, `normal` or `high` are as in the editor.
 `--fast` is small and coarse, to try a view. `photo --help` lists the rest.
 
+A camera that stands inside something would give a black picture. `photo` looks first, in a second or two, and says what it is
+(a wall, a hedge, a neighbour's block, a loft, the ground, water) with exit code 2, before it renders. In a room is fine, and a tree in front
+of the camera is left out of the picture anyway. `--anyway` renders it all the same.
+
+For a film along a saved walkthrough or the tour of the views, see [Films](film.md).
+
 Nothing about the house leaves the computer: setup only downloads, and the picture is made on the Mac.
+
+## Light in the rooms
+
+A picture is exposed for a sunny garden, and by that measure a room is nearly black. So with the camera in a room, the house's lamps are lit,
+bound to a light or not, and a plain soft light without highlights adds what they lack: a room with few lamps or none is as light as the
+others. How the lamps share the light follows their `lumens`, `kelvin`, points and kind, but the level is chosen for the picture, not
+calculated in lux. Every room the light reaches is lit, through an open doorway or up a gallery; what is behind a shut door costs no time.
+The ceiling is the plain white one a room has unless the file names another.
+
+- `--lights auto` (the default) does this in a room and changes nothing in a picture from outside, at any hour: there the sun gives the light.
+- `--lights on` also lights the lamps and the rooms seen from outside, for an evening. There is still no night.
+- `--lights off` is daylight only, as pictures were before.
+
+The editor's **Render** follows `auto`. A view with the roof off is lit by the sky and stays as it is.
+
+```sh
+bun src/cli/main.ts photo examples/small-villa/house.yaml --camera 0.4,3.6,1.5 --target 6,0.8,1.2 --fov 65 --out living-room.png
+```
+
+The renderer is built anew for this, once: `photo setup` says so after an update (about a minute, nothing new to download when the parts are there).
 
 ## What is real and what is not
 
@@ -75,7 +101,7 @@ Nothing about the house leaves the computer: setup only downloads, and the pictu
   the heather makes smaller patches; in an ordinary garden plants keep to the size and shape they were given.
 - By a lake or the sea a wild plot's rock is bare and goes on down under the water.
 - Outside the plot the picture makes up plain land with woods in the distance. By more than 500 m² of water, that water goes on to the horizon; where a whole side of the plot is land, the land goes on behind it (#926).
-- It is always a summer day with some clouds. Lamps are not lit.
+- It is always a summer day with some clouds. Lamps are lit in pictures from inside a room, see below; from outside only with `--lights on`.
 
 ## How it works
 
@@ -92,6 +118,6 @@ The job ends the worker when it is done, stopped, or its server is gone.
 
 `src/photo/scene.ts` turns the built model (`src/build.ts`) into a glTF scene, `patterns.ts` draws boards, tiles, bricks, herringbone and lattice,
 `grass.ts` grows the grass,
-`shot.ts` places the camera and the sun, and `photo.blood` is the small Bloodshot program that renders it. `setup.ts` fetches
-the parts and thins the trees (`foliage.ts`) from millions of triangles to a fraction of them. `test/photo.test.ts`, `test/photo-shown.test.ts` and `test/photo-live.test.ts` cover all but
+`shot.ts` places the camera and the sun, `stand.ts` asks `src/geom/camera-place.ts` whether the camera can see anything (#932), `lights.ts` lights the rooms (#933), and `photo.blood` is the small Bloodshot program that renders it. `setup.ts` fetches
+the parts and thins the trees (`foliage.ts`) from millions of triangles to a fraction of them. `test/photo.test.ts`, `test/photo-shown.test.ts`, `test/photo-lights.test.ts` and `test/photo-live.test.ts` cover all but
 the rendering itself, which needs the Mac's graphics chip: after a change there, take a photo and look at it.

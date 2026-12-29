@@ -32,6 +32,7 @@ import { formOf } from '../geom/door-forms.ts';
 import { balconyRailing, features, poolPads } from './site-features.ts';
 import { expandComponents } from './components.ts';
 import { kitchenProblem } from '../geom/furniture-built-in.ts';
+import { kitchenUnitProblem } from '../geom/kitchen-unit.ts';
 import { plantings } from './plantings.ts';
 import { buildingOf, mainFloors, postsOf, ramps, stackOf } from './outbuild.ts';
 import { wellOf, wellProblem } from './window-well.ts';
@@ -509,6 +510,14 @@ function coveringSpec(o: Record<string, any>, ow: string, kind: Opening['kind'])
   return out;
 }
 
+/** Where in the file each opening is: said on it (`src`) only in a wall with an opening that a part of the house names. */
+const OPENING_SRC = new WeakMap<Opening, string>();
+/** The openings of a wall say their place in the file where a part names one of them, so that it can be left out (#935). */
+function nameOpenings(floors: Floor[], parts: { refs: string[]; out?: string[] }[]): void {
+  const walls = new Set(parts.flatMap((p) => [...p.refs, ...(p.out ?? [])]).flatMap((r) => /^(.*)\.openings\[\d+\]$/.exec(r)?.[1] ?? []));
+  if (walls.size) for (const f of floors) for (const w of f.walls) if (walls.has(w.src)) for (const op of w.ops) op.src = OPENING_SRC.get(op);
+}
+
 const heatFail = (m: string): never => { throw new HouseError(m); };
 
 function windowExtra(op: Opening, o: Record<string, any>, ow: string, styles?: StyleLib) {
@@ -715,6 +724,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
     windowWell(op, o, ow, `${flId}.walls[${i}].openings[${j}]`);
     if (sh) applyShape(op, sh, o, (p) => (sign > 0 ? a[axis] + off + p : a[axis] - off - p), d, ow);
     ops.push(op);
+    OPENING_SRC.set(op, `${flId}.walls[${i}].openings[${j}]`);
     if (kind === 'door' && truthy(get(o, 'leaf', true))) {
       const dd: Record<string, any> = isObj(o.door) ? o.door : {};
       const hingeEnd = get(dd, 'hinge', 'start');
@@ -818,6 +828,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
     windowWell(op, o, ow, `${flId}.walls[${i}].openings[${j}]`);
     if (sh) applyShape(op, sh, o, (p) => off + p, d, ow);
     ops.push(op);
+    OPENING_SRC.set(op, `${flId}.walls[${i}].openings[${j}]`);
     if (kind === 'door' && truthy(get(o, 'leaf', true))) {
       const dd: Record<string, any> = isObj(o.door) ? o.door : {};
       const atStart = get(dd, 'hinge', 'start') === 'start', [l0, l1] = leafSpan(op, o, styles, lo, hi, atStart, ow);   // beside its side lights (#883)
@@ -1148,8 +1159,8 @@ function items(list: unknown, sec: string, lst: string, ids: Map<string, string>
     if (e.source !== undefined && e.source !== null && (typeof e.source !== 'string' || !e.source.trim())) throw new HouseError(`${where}[${i}]: source is a word for where it came from, such as chm or osm`);   // #726
     if (lst === 'lamps') { const lp = lightingProblem(e); if (lp) throw new HouseError(`${where}[${i}]: ${lp}`); }
     if (e.radio !== undefined) { const rp = deviceRadioProblem(e.radio); if (rp) throw new HouseError(`${where}[${i}]: ${rp}`); }   // #589
-    if (type === 'kitchen' || type === 'island') {     // a kitchen run's own keys, its component's included (#222)
-      const kp = kitchenProblem(e);
+    if (type === 'kitchen' || type === 'island' || type === 'kitchen_unit') {     // a kitchen run's own keys, its component's included (#222), or one cabinet's (#937)
+      const kp = type === 'kitchen_unit' ? kitchenUnitProblem(e) : kitchenProblem(e);
       if (kp) throw new HouseError(`${where}[${i}]: ${kp}${typeof e.component === 'string' ? ` (with component '${e.component}')` : ''}`);
     }
     return { ...e, type, uid: ids.get(uidKey(sec, lst, i))!, src: `${sec}.${lst}[${i}]` } as Item;
@@ -1329,9 +1340,18 @@ function roofExtras(out: Roof, r: Record<string, any>, src: string, verge: numbe
   }
 }
 
+/** The outer walls of the house's lowest floor at or above ground (all its walls when none is an outer one). */
+function outerRects(floors: Floor[]): { base: Floor; outer: Rect[] } {
+  const above = mainFloors(floors).filter((f) => f.z >= -1e-6);
+  const pool = above.length ? above : mainFloors(floors);
+  const base = pool.reduce((m, f) => (f.z < m.z ? f : m), pool[0]);
+  const outer = base.walls.filter((w) => w.outer).map((w) => w.rect);
+  return { base, outer: outer.length ? outer : base.walls.map((w) => w.rect) };
+}
+const boxRound = (l: Rect[]): Rect => [Math.min(...l.map((r) => r[0])), Math.min(...l.map((r) => r[1])), Math.max(...l.map((r) => r[2])), Math.max(...l.map((r) => r[3]))];
+
 /** The outline of a roof that follows its walls (#546), once the walls are known. */
 function followWalls(r: Roof, floors: Floor[], raw: any[]): void {
-  const top = mainFloors(floors).reduce((m, f) => (f.z > m.z ? f : m)), floor = floors.find((f) => f.id === (r.floor ?? top.id));
   const slopes = (r.dormers?.length ?? 0) + (r.windows?.length ?? 0) + (r.solar?.length ?? 0) > 0;
   if (r.wall) {
     const byId = raw.flatMap((f) => (Array.isArray(f?.walls) ? f.walls : []).flatMap((x: any, k: number) => (x?.id === r.wall ? [`${f.id}.walls[${k}]`] : [])))[0];
@@ -1346,10 +1366,32 @@ function followWalls(r: Roof, floors: Floor[], raw: any[]): void {
     return;
   }
   if (r.follow && slopes) throw new HouseError(`${r.src}.follow: a roof with dormers, roof windows or solar panels keeps to a rectangle`);
+  outlineOnWalls(r, floors);
+}
+
+/** Its outline round the walls of the floor it covers, when the roof follows them. */
+function outlineOnWalls(r: Roof, floors: Floor[]): void {
+  const top = mainFloors(floors).reduce((m, f) => (f.z > m.z ? f : m)), floor = floors.find((f) => f.id === (r.floor ?? top.id));
+  const slopes = (r.dormers?.length ?? 0) + (r.windows?.length ?? 0) + (r.solar?.length ?? 0) > 0;
   if (!floor || r.rect || slopes || r.posts || (r.type !== 'flat' && r.type !== 'hip') || !(r.follow ?? (!!r.parapet || floor.walls.some((w) => w.outer && w.arc)))) return;
   const outline = wallsOutline(floor.walls, r.parapet && bendsAt(floor.facade));
   if (outline && r.parapet && isBox(outline)) return;          // the walls carried up round a plain box: the box says it all
   if (outline && (r.type === 'flat' || canHip(outline))) r.outline = outline;
+}
+
+/** What was worked out from walls that are not all there in one state of the house (#935, part-states.ts), from those
+ *  that are: the footprint, and the outline of a roof that follows its walls. */
+export function onTheseWalls(floors: Floor[], site: Pick<Site, 'footprint' | 'roofs'>): Pick<Site, 'footprint' | 'roofs'> {
+  const { outer } = outerRects(floors);
+  return {
+    footprint: outer.length ? boxRound(outer).map((v) => round(v, 3)) as Rect : site.footprint,
+    roofs: site.roofs.map((r) => {
+      if (!r.outline || r.wall) return r;
+      const { outline: _, ...own } = r;
+      outlineOnWalls(own, floors);
+      return own;
+    }),
+  };
 }
 
 /** A flat roof's parapet (#881): `true`, a height, or {height, cap}. It takes the overhang's place: the file may keep
@@ -1659,11 +1701,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   addWells(outFloors);                               // the openings stairs leave in the floors they climb to (#132)
 
   // the house's footprint: the outer walls of the lowest floor at or above ground
-  const above = mainFloors(outFloors).filter((f) => f.z >= -1e-6);
-  const pool = above.length ? above : mainFloors(outFloors);
-  const base = pool.reduce((m, f) => (f.z < m.z ? f : m), pool[0]);
-  let outer = base.walls.filter((w) => w.outer).map((w) => w.rect);
-  if (!outer.length) outer = base.walls.map((w) => w.rect);
+  let { base, outer } = outerRects(outFloors);
   // an empty floor is allowed while a batch builds the house (floors first, walls after, #128); with
   // walls elsewhere the footprint comes from those, and `check --strict` reports the empty floor
   if (!outer.length) {
@@ -1679,7 +1717,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     warn(`floor ${base.id} has no walls (${plotted ? 'nothing is built on the plot yet' : 'nothing is built yet'})`);
     outer = [[cx - 0.5, cy - 0.5, cx + 0.5, cy + 0.5]];
   }
-  const fp: Rect = [Math.min(...outer.map((r) => r[0])), Math.min(...outer.map((r) => r[1])), Math.max(...outer.map((r) => r[2])), Math.max(...outer.map((r) => r[3]))];
+  const fp = boxRound(outer);
 
   // roofs: the roof level's, or the old site.roofs / single site.roof (read as the roof level)
   if (has(site0, 'roof') && has(site0, 'roofs') && truthy(site0.roof) && truthy(site0.roofs)) {
@@ -1853,6 +1891,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   const haEnt = haEntitiesOf(house.ha_entities), haSens = haSensorsOf(house.ha_sensors);
   let parts: ReturnType<typeof resolveParts> = [];
   try { parts = resolveParts(raw, partsOf(raw)); } catch (e) { if (e instanceof PartError) throw new HouseError(e.message); throw e; }   // places in the file as written (#843)
+  nameOpenings(outFloors, parts);
   const result: House = {
     format: 1,
     name: truthy(house.house) ? String(house.house) : truthy(house.name) ? String(house.name) : 'House',

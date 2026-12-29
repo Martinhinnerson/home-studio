@@ -7,6 +7,7 @@
 import { defaultSize, drawnFromModel, LIB } from '../geom/furniture.ts';
 import modelIndex from '../../library/models/index.json';
 import { resolveComponents } from './components.ts';
+import { UNIT_SIZES, unitOf } from '../geom/kitchen-unit.ts';
 import { HOUSE_MODEL, type ModelPart, type ModelSpec } from './model-spec.ts';
 
 // Measured from the files in library/ (test/mirror.test.ts checks them again): pieces the same across their
@@ -83,6 +84,12 @@ export function mirrorShape(raw: any, entry: any): ShapeMirror {
     if (hob && D > 0 && Math.abs(L / 2 - 0.45) > 0.001) set.hob = e.hob === 'right' ? true : 'right';
     return out();
   }
+  if (type === 'kitchen_unit' && !e.model) {       // one cabinet: its single door hangs on the other side; a corner is the same across its diagonal
+    const unit = unitOf(e), [w, d] = [0, 1].map((i) => Number(e.size?.[i] ?? UNIT_SIZES[unit][i]));
+    if (unit === 'base_corner' || unit === 'wall_corner') { if (Math.abs(w! - d!) > 1e-6) set.size = [d, w, ...(e.size ?? UNIT_SIZES[unit]).slice(2)]; return { ...out(), turn: 90 }; }
+    if (/_(door|glass|hood|larder|fridge|oven)$/.test(unit) && unit !== 'base_oven' && w! <= 0.601) set.hinge = e.hinge === 'right' ? 'left' : 'right';
+    return out();
+  }
   if (type === 'closet' && !e.model) {
     if (Array.isArray(e.sensor_doors) && e.sensor_doors.length) {
       const n = doorsOf(e), list = e.sensor_doors.map((j: unknown) => n + 1 - Number(j)).sort((a: number, b: number) => a - b);
@@ -123,7 +130,8 @@ export function mirrorShape(raw: any, entry: any): ShapeMirror {
     flipped.name = `${String(spec.name).replace(/ \(mirrored\)$/, '')} (mirrored)`.slice(0, 80);
     return { set: { model: HOUSE_MODEL + next }, ...(models[next] ? {} : { model: { id: next, spec: flipped } }) };
   }
-  const diagonal = SAME_ACROSS_DIAGONAL.includes(name), anti = SAME_ACROSS_ANTIDIAGONAL.includes(name);
+  const library = name.startsWith('lib:') ? (modelIndex.models as { model: string; mirror?: string }[]).find((m) => m.model === name)?.mirror : undefined;
+  const diagonal = SAME_ACROSS_DIAGONAL.includes(name) || library === 'diagonal', anti = SAME_ACROSS_ANTIDIAGONAL.includes(name);
   if (diagonal || anti) {
     const lib = (modelIndex.models as { model: string; size: number[] }[]).find((m) => m.model === name);
     const full = size && size.length > 1 ? size : defaultSize(type, e, lib?.size).size;
@@ -133,6 +141,6 @@ export function mirrorShape(raw: any, entry: any): ShapeMirror {
     if (Math.abs(w - d) > 1e-6) set.size = [d, w, ...full.slice(2).map(Number)];
     return { ...out(), turn: diagonal ? 90 : -90 };
   }
-  if (HANDED.includes(name) || /\.(glb|gltf)$/i.test(name)) return { note: NO_MIRRORED_FORM };
+  if (HANDED.includes(name) || library === 'handed' || /\.(glb|gltf)$/i.test(name)) return { note: NO_MIRRORED_FORM };
   return {};
 }

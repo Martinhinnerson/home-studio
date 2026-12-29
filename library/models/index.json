@@ -2,6 +2,28 @@
   "about": "The open model library (CC0); written by `bun run library:build`",
   "models": [
     {
+      "id": "armchair-bentwood",
+      "name": "Lounge chair, bent wood",
+      "category": "Living",
+      "size": [
+        0.664,
+        0.983,
+        0.927
+      ],
+      "facing": "n",
+      "model": "lib:armchair-bentwood",
+      "thumb": "models/armchair-bentwood/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "armchair easy chair springy wooden vilstol fåtölj länstol",
+      "type": "armchair",
+      "plan": "armchair"
+    },
+    {
       "id": "armchair-oak",
       "name": "Armchair, oak and upholstery",
       "category": "Living",
@@ -20,6 +42,206 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "armchair-recliner",
+      "name": "Recliner with footstool",
+      "category": "Living",
+      "size": [
+        0.76,
+        1.592,
+        0.964
+      ],
+      "facing": "n",
+      "model": "lib:armchair-recliner",
+      "thumb": "models/armchair-recliner/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "armchair reclining leather lounge läsfåtölj fåtölj fotpall snurrfåtölj",
+      "type": "armchair",
+      "plan": "model"
+    },
+    {
+      "id": "armchair-tub",
+      "name": "Tub chair",
+      "category": "Living",
+      "size": [
+        0.746,
+        0.678,
+        0.76
+      ],
+      "facing": "n",
+      "model": "lib:armchair-tub",
+      "thumb": "models/armchair-tub/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "armchair round barrel club fåtölj karmstol skålfåtölj",
+      "type": "armchair",
+      "plan": "armchair"
+    },
+    {
+      "id": "armchair-wing",
+      "name": "Wing chair",
+      "category": "Living",
+      "size": [
+        0.78,
+        0.921,
+        1.051
+      ],
+      "facing": "n",
+      "model": "lib:armchair-wing",
+      "thumb": "models/armchair-wing/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "armchair high back reading fåtölj läsfåtölj hög rygg öronlapp",
+      "type": "armchair",
+      "plan": "armchair"
+    },
+    {
+      "id": "bar-stool",
+      "name": "Bar stool with back",
+      "category": "Dining",
+      "size": [
+        0.41,
+        0.404,
+        0.88
+      ],
+      "facing": "n",
+      "model": "lib:bar-stool",
+      "thumb": "models/bar-stool/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "counter high kitchen island stool barstol hög pall köksö",
+      "type": "chair",
+      "plan": "chair"
+    },
+    {
+      "id": "bar-table",
+      "name": "Bar table, high",
+      "category": "Dining",
+      "size": [
+        0.7,
+        0.7,
+        1.05
+      ],
+      "facing": "n",
+      "model": "lib:bar-table",
+      "thumb": "models/bar-table/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "standing tall cafe table ståbord cafébord högt",
+      "type": "round_table",
+      "plan": "round_table"
+    },
+    {
+      "id": "bathroom-tall",
+      "name": "Bathroom cabinet, tall",
+      "category": "Bathroom",
+      "size": [
+        0.4,
+        0.368,
+        1.8
+      ],
+      "facing": "n",
+      "model": "lib:bathroom-tall",
+      "thumb": "models/bathroom-tall/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "towels storage linen badrumsskåp handdukar förvaring",
+      "type": "bookcase",
+      "plan": "cabinet",
+      "mirror": "handed"
+    },
+    {
+      "id": "bean-bag",
+      "name": "Bean bag",
+      "category": "Living",
+      "size": [
+        0.9,
+        0.9,
+        0.8
+      ],
+      "facing": "n",
+      "model": "lib:bean-bag",
+      "thumb": "models/bean-bag/thumb.webp",
+      "roles": {
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "beanbag chair gaming soft sittsäck säck ungdom",
+      "type": "armchair",
+      "plan": "round"
+    },
+    {
+      "id": "bed-120",
+      "name": "Bed, 120 cm",
+      "category": "Bedroom",
+      "size": [
+        1.28,
+        2.08,
+        0.85
+      ],
+      "facing": "n",
+      "model": "lib:bed-120",
+      "thumb": "models/bed-120/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "small double teenager bed ungdomssäng 120",
+      "type": "bed",
+      "plan": "bed"
+    },
+    {
+      "id": "bed-90",
+      "name": "Bed, 90 cm",
+      "category": "Bedroom",
+      "size": [
+        0.98,
+        2.08,
+        0.8
+      ],
+      "facing": "n",
+      "model": "lib:bed-90",
+      "thumb": "models/bed-90/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "single bed wooden enkelsäng träsäng 90",
+      "type": "bed",
+      "plan": "bed"
     },
     {
       "id": "bed-child",
@@ -42,6 +264,96 @@
       "keep_materials": true
     },
     {
+      "id": "bed-storage",
+      "name": "Bed with drawers, 160 cm",
+      "category": "Bedroom",
+      "size": [
+        1.72,
+        2.08,
+        0.95
+      ],
+      "facing": "n",
+      "model": "lib:bed-storage",
+      "thumb": "models/bed-storage/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "fabric": "fabric",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "double storage bed dubbelsäng förvaring låda 160",
+      "type": "bed",
+      "plan": "bed"
+    },
+    {
+      "id": "bed-upholstered",
+      "name": "Bed, upholstered, 180 cm",
+      "category": "Bedroom",
+      "size": [
+        1.84,
+        2.1,
+        1.12
+      ],
+      "facing": "n",
+      "model": "lib:bed-upholstered",
+      "thumb": "models/bed-upholstered/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "soft": "soft",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "double king box spring headboard dubbelsäng kontinentalsäng sänggavel 180",
+      "type": "bed",
+      "plan": "bed"
+    },
+    {
+      "id": "bedside-open",
+      "name": "Bedside table with shelf",
+      "category": "Bedroom",
+      "size": [
+        0.45,
+        0.36,
+        0.55
+      ],
+      "facing": "n",
+      "model": "lib:bedside-open",
+      "thumb": "models/bedside-open/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "nightstand night table sängbord nattygsbord",
+      "type": "sideboard",
+      "plan": "chest"
+    },
+    {
+      "id": "bedside-table",
+      "name": "Bedside table, two drawers",
+      "category": "Bedroom",
+      "size": [
+        0.4,
+        0.414,
+        0.55
+      ],
+      "facing": "n",
+      "model": "lib:bedside-table",
+      "thumb": "models/bedside-table/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "nightstand night table sängbord nattygsbord låda",
+      "type": "sideboard",
+      "plan": "chest"
+    },
+    {
       "id": "bin-wheelie",
       "name": "Waste bin, wheeled",
       "category": "Garden",
@@ -62,6 +374,118 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "bookcase-glass",
+      "name": "Bookcase with glass doors",
+      "category": "Storage",
+      "size": [
+        0.8,
+        0.324,
+        2.02
+      ],
+      "facing": "n",
+      "model": "lib:bookcase-glass",
+      "thumb": "models/bookcase-glass/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "glass": "glass",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "display cabinet vitrine shelf books vitrinskåp hylla skåp",
+      "type": "bookcase",
+      "plan": "cabinet"
+    },
+    {
+      "id": "bookcase-narrow",
+      "name": "Bookcase, narrow",
+      "category": "Storage",
+      "size": [
+        0.4,
+        0.28,
+        2.02
+      ],
+      "facing": "n",
+      "model": "lib:bookcase-narrow",
+      "thumb": "models/bookcase-narrow/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "shelf tall shelves books hylla böcker hög 40",
+      "type": "bookcase",
+      "plan": "bookcase"
+    },
+    {
+      "id": "bookcase-top",
+      "name": "Bookcase top unit",
+      "category": "Storage",
+      "size": [
+        0.8,
+        0.324,
+        0.35
+      ],
+      "facing": "n",
+      "model": "lib:bookcase-top",
+      "thumb": "models/bookcase-top/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "extension doors add-on hylla påbyggnad höjddel",
+      "type": "bookcase",
+      "z": 2.02,
+      "plan": "bookcase"
+    },
+    {
+      "id": "bookcase-wide",
+      "name": "Bookcase, wide",
+      "category": "Storage",
+      "size": [
+        0.8,
+        0.28,
+        2.02
+      ],
+      "facing": "n",
+      "model": "lib:bookcase-wide",
+      "thumb": "models/bookcase-wide/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "shelf tall shelves books hylla böcker hög 80",
+      "type": "bookcase",
+      "plan": "bookcase"
+    },
+    {
+      "id": "bunk-bed",
+      "name": "Bunk bed",
+      "category": "Children",
+      "size": [
+        0.98,
+        2.06,
+        1.62
+      ],
+      "facing": "n",
+      "model": "lib:bunk-bed",
+      "thumb": "models/bunk-bed/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "kids two beds ladder barnsäng stege barnrum",
+      "type": "bed",
+      "plan": "bed",
+      "mirror": "handed"
     },
     {
       "id": "cabinet-blue",
@@ -108,6 +532,204 @@
       "keep_materials": true
     },
     {
+      "id": "chair-shell",
+      "name": "Chair, moulded seat",
+      "category": "Dining",
+      "size": [
+        0.45,
+        0.535,
+        0.821
+      ],
+      "facing": "n",
+      "model": "lib:chair-shell",
+      "thumb": "models/chair-shell/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "dining plastic shell metal legs chair matstol plast skal stapelstol",
+      "type": "chair",
+      "plan": "chair"
+    },
+    {
+      "id": "chair-spindle",
+      "name": "Chair, spindle back",
+      "category": "Dining",
+      "size": [
+        0.45,
+        0.471,
+        0.882
+      ],
+      "facing": "n",
+      "model": "lib:chair-spindle",
+      "thumb": "models/chair-spindle/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "dining wooden stick kitchen chair pinnstol matstol köksstol trä",
+      "type": "chair",
+      "plan": "chair"
+    },
+    {
+      "id": "chair-upholstered",
+      "name": "Chair, upholstered",
+      "category": "Dining",
+      "size": [
+        0.47,
+        0.576,
+        0.854
+      ],
+      "facing": "n",
+      "model": "lib:chair-upholstered",
+      "thumb": "models/chair-upholstered/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "dining padded fabric chair matstol stoppad tygklädd",
+      "type": "chair",
+      "plan": "chair"
+    },
+    {
+      "id": "changing-table",
+      "name": "Changing table",
+      "category": "Children",
+      "size": [
+        0.86,
+        0.564,
+        0.96
+      ],
+      "facing": "n",
+      "model": "lib:changing-table",
+      "thumb": "models/changing-table/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "baby nursery diaper drawers bebis blöjor skötbyrå",
+      "type": "sideboard",
+      "plan": "chest"
+    },
+    {
+      "id": "chest-3",
+      "name": "Chest of 3 drawers",
+      "category": "Bedroom",
+      "size": [
+        0.8,
+        0.492,
+        0.78
+      ],
+      "facing": "n",
+      "model": "lib:chest-3",
+      "thumb": "models/chest-3/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "dresser drawers byrå låda sovrum",
+      "type": "sideboard",
+      "plan": "chest"
+    },
+    {
+      "id": "chest-4",
+      "name": "Chest of 4 drawers",
+      "category": "Bedroom",
+      "size": [
+        0.8,
+        0.492,
+        1
+      ],
+      "facing": "n",
+      "model": "lib:chest-4",
+      "thumb": "models/chest-4/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "dresser drawers byrå låda sovrum",
+      "type": "sideboard",
+      "plan": "chest"
+    },
+    {
+      "id": "chest-6",
+      "name": "Chest of 6 drawers, wide",
+      "category": "Bedroom",
+      "size": [
+        1.6,
+        0.492,
+        0.78
+      ],
+      "facing": "n",
+      "model": "lib:chest-6",
+      "thumb": "models/chest-6/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "dresser drawers low byrå låda sovrum låg",
+      "type": "sideboard",
+      "plan": "chest"
+    },
+    {
+      "id": "chest-8",
+      "name": "Chest of 8 drawers",
+      "category": "Bedroom",
+      "size": [
+        1.6,
+        0.492,
+        1
+      ],
+      "facing": "n",
+      "model": "lib:chest-8",
+      "thumb": "models/chest-8/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "dresser drawers wide byrå låda sovrum bred",
+      "type": "sideboard",
+      "plan": "chest"
+    },
+    {
+      "id": "chest-tall",
+      "name": "Chest of 6 drawers, tall",
+      "category": "Bedroom",
+      "size": [
+        0.8,
+        0.492,
+        1.23
+      ],
+      "facing": "n",
+      "model": "lib:chest-tall",
+      "thumb": "models/chest-tall/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "dresser drawers byrå låda sovrum hall",
+      "type": "sideboard",
+      "plan": "chest"
+    },
+    {
       "id": "christmas-tree",
       "name": "Christmas tree with lights",
       "category": "Decor",
@@ -131,6 +753,95 @@
       "keep_materials": true
     },
     {
+      "id": "clothes-rail",
+      "name": "Clothes rail",
+      "category": "Bedroom",
+      "size": [
+        1.026,
+        0.472,
+        1.563
+      ],
+      "facing": "n",
+      "model": "lib:clothes-rail",
+      "thumb": "models/clothes-rail/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "fabric": "fabric",
+        "soft": "soft",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "garment rack hanging clothes klädhängare galge kläder",
+      "type": "box",
+      "plan": "rail",
+      "mirror": "handed"
+    },
+    {
+      "id": "coffee-table",
+      "name": "Coffee table with shelf",
+      "category": "Living",
+      "size": [
+        1.18,
+        0.6,
+        0.45
+      ],
+      "facing": "n",
+      "model": "lib:coffee-table",
+      "thumb": "models/coffee-table/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "low table lounge soffbord trä vardagsrum",
+      "type": "table",
+      "plan": "table"
+    },
+    {
+      "id": "coffee-table-round",
+      "name": "Coffee table, round",
+      "category": "Living",
+      "size": [
+        0.9,
+        0.9,
+        0.428
+      ],
+      "facing": "n",
+      "model": "lib:coffee-table-round",
+      "thumb": "models/coffee-table-round/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "low table lounge soffbord rund vardagsrum",
+      "type": "round_table",
+      "plan": "round_table"
+    },
+    {
+      "id": "console-table",
+      "name": "Console table",
+      "category": "Hall",
+      "size": [
+        1.1,
+        0.34,
+        0.78
+      ],
+      "facing": "n",
+      "model": "lib:console-table",
+      "thumb": "models/console-table/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "hallway narrow entry table konsolbord hallbord smalt",
+      "type": "table",
+      "plan": "table"
+    },
+    {
       "id": "cooker-hood",
       "name": "Cooker hood",
       "category": "Appliances",
@@ -148,6 +859,163 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "cot",
+      "name": "Cot",
+      "category": "Children",
+      "size": [
+        0.66,
+        1.24,
+        0.85
+      ],
+      "facing": "n",
+      "model": "lib:cot",
+      "thumb": "models/cot/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "baby crib bed nursery barnsäng bebis spjäl",
+      "type": "bed",
+      "plan": "cot"
+    },
+    {
+      "id": "cube-shelf-2x2",
+      "name": "Cube shelf, 2 × 2",
+      "category": "Storage",
+      "size": [
+        0.769,
+        0.39,
+        0.769
+      ],
+      "facing": "n",
+      "model": "lib:cube-shelf-2x2",
+      "thumb": "models/cube-shelf-2x2/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "bookcase cube shelving unit low kuber hylla bokhylla låg",
+      "type": "bookcase",
+      "plan": "bookcase"
+    },
+    {
+      "id": "cube-shelf-2x4",
+      "name": "Cube shelf, 2 × 4",
+      "category": "Storage",
+      "size": [
+        0.769,
+        0.39,
+        1.474
+      ],
+      "facing": "n",
+      "model": "lib:cube-shelf-2x4",
+      "thumb": "models/cube-shelf-2x4/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "bookcase cube shelving unit room divider kuber hylla bokhylla",
+      "type": "bookcase",
+      "plan": "bookcase"
+    },
+    {
+      "id": "cube-shelf-4",
+      "name": "Cube shelf, 1 × 4",
+      "category": "Storage",
+      "size": [
+        0.42,
+        0.39,
+        1.474
+      ],
+      "facing": "n",
+      "model": "lib:cube-shelf-4",
+      "thumb": "models/cube-shelf-4/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "bookcase cube shelving unit narrow kuber hylla bokhylla smal",
+      "type": "bookcase",
+      "plan": "bookcase"
+    },
+    {
+      "id": "cube-shelf-4x4",
+      "name": "Cube shelf, 4 × 4",
+      "category": "Storage",
+      "size": [
+        1.474,
+        0.39,
+        1.474
+      ],
+      "facing": "n",
+      "model": "lib:cube-shelf-4x4",
+      "thumb": "models/cube-shelf-4x4/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "bookcase cube shelving unit room divider kuber hylla bokhylla rumsavdelare",
+      "type": "bookcase",
+      "plan": "bookcase"
+    },
+    {
+      "id": "cube-shelf-doors",
+      "name": "Cube shelf with doors, drawers and baskets",
+      "category": "Storage",
+      "size": [
+        0.769,
+        0.408,
+        1.474
+      ],
+      "facing": "n",
+      "model": "lib:cube-shelf-doors",
+      "thumb": "models/cube-shelf-doors/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "fabric": "fabric",
+        "metal": "metal",
+        "frame_dark": "frame_dark",
+        "fabric_dark": "fabric_dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "bookcase cube shelving inserts 2 × 4 kuber hylla inredning korg låda lucka",
+      "type": "bookcase",
+      "plan": "bookcase",
+      "mirror": "handed"
+    },
+    {
+      "id": "daybed",
+      "name": "Daybed with drawers",
+      "category": "Bedroom",
+      "size": [
+        2.08,
+        0.94,
+        0.874
+      ],
+      "facing": "n",
+      "model": "lib:daybed",
+      "thumb": "models/daybed/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "fabric": "fabric",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "guest bed sofa bed gästsäng bäddsoffa utdragssäng",
+      "type": "bed",
+      "plan": "model"
     },
     {
       "id": "dehumidifier",
@@ -187,6 +1055,111 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "dining-bench",
+      "name": "Bench",
+      "category": "Dining",
+      "size": [
+        1.4,
+        0.34,
+        0.45
+      ],
+      "facing": "n",
+      "model": "lib:dining-bench",
+      "thumb": "models/dining-bench/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "dining seat wooden sittbänk matbänk trä",
+      "type": "box",
+      "plan": "bench"
+    },
+    {
+      "id": "dining-table-6",
+      "name": "Dining table for six",
+      "category": "Dining",
+      "size": [
+        1.8,
+        0.9,
+        0.74
+      ],
+      "facing": "n",
+      "model": "lib:dining-table-6",
+      "thumb": "models/dining-table-6/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "kitchen table wood 180 matbord köksbord trä 6",
+      "type": "table",
+      "plan": "table"
+    },
+    {
+      "id": "dining-table-8",
+      "name": "Dining table for eight, trestle",
+      "category": "Dining",
+      "size": [
+        2.4,
+        0.96,
+        0.745
+      ],
+      "facing": "n",
+      "model": "lib:dining-table-8",
+      "thumb": "models/dining-table-8/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "long kitchen table farmhouse 240 långbord köksbord lantligt 8",
+      "type": "table",
+      "plan": "table"
+    },
+    {
+      "id": "dining-table-oval",
+      "name": "Dining table, oval",
+      "category": "Dining",
+      "size": [
+        2,
+        1,
+        0.74
+      ],
+      "facing": "n",
+      "model": "lib:dining-table-oval",
+      "thumb": "models/dining-table-oval/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "kitchen table 200 six eight köksbord oval",
+      "type": "table",
+      "plan": "oval"
+    },
+    {
+      "id": "dining-table-round",
+      "name": "Dining table, round",
+      "category": "Dining",
+      "size": [
+        1.2,
+        1.2,
+        0.74
+      ],
+      "facing": "n",
+      "model": "lib:dining-table-round",
+      "thumb": "models/dining-table-round/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "pedestal kitchen table four 120 köksbord pelarbord rund fyra",
+      "type": "round_table",
+      "plan": "round_table"
     },
     {
       "id": "dishwasher-front",
@@ -230,6 +1203,29 @@
       "keep_materials": true
     },
     {
+      "id": "drawer-unit",
+      "name": "Drawer unit on wheels",
+      "category": "Office",
+      "size": [
+        0.42,
+        0.589,
+        0.579
+      ],
+      "facing": "n",
+      "model": "lib:drawer-unit",
+      "thumb": "models/drawer-unit/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "dark": "dark",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "desk pedestal drawers castors rullhurts lådhurts skrivbord låda",
+      "type": "sideboard",
+      "plan": "chest"
+    },
+    {
       "id": "dresser-oak",
       "name": "Dresser, six drawers",
       "category": "Bedroom",
@@ -249,6 +1245,29 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "dressing-table",
+      "name": "Dressing table with mirror",
+      "category": "Bedroom",
+      "size": [
+        1,
+        0.444,
+        1.339
+      ],
+      "facing": "n",
+      "model": "lib:dressing-table",
+      "thumb": "models/dressing-table/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal",
+        "glass": "glass"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "vanity make-up makeup toalettbord spegel",
+      "type": "desk",
+      "plan": "table"
     },
     {
       "id": "electrical-panel",
@@ -349,6 +1368,28 @@
       "keep_materials": true
     },
     {
+      "id": "footstool",
+      "name": "Footstool",
+      "category": "Living",
+      "size": [
+        0.65,
+        0.49,
+        0.43
+      ],
+      "facing": "n",
+      "model": "lib:footstool",
+      "thumb": "models/footstool/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "ottoman stool pall puff sittpall",
+      "type": "armchair",
+      "plan": "model"
+    },
+    {
       "id": "garden-pond",
       "name": "Garden pond with stone rim and plants",
       "category": "Garden",
@@ -445,6 +1486,27 @@
       "keep_materials": true
     },
     {
+      "id": "high-chair",
+      "name": "High chair",
+      "category": "Children",
+      "size": [
+        0.482,
+        0.606,
+        0.925
+      ],
+      "facing": "n",
+      "model": "lib:high-chair",
+      "thumb": "models/high-chair/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "baby toddler feeding matstol bebis småbarn",
+      "type": "chair",
+      "plan": "chair"
+    },
+    {
       "id": "home-gym",
       "name": "Home gym corner, rubber mat and rack",
       "category": "Living",
@@ -484,6 +1546,50 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "kids-table",
+      "name": "Children's table with two chairs",
+      "category": "Children",
+      "size": [
+        1.28,
+        0.48,
+        0.54
+      ],
+      "facing": "n",
+      "model": "lib:kids-table",
+      "thumb": "models/kids-table/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "kids play set small lekbord barnrum litet bord stol",
+      "type": "table",
+      "plan": "model"
+    },
+    {
+      "id": "kitchen-settle",
+      "name": "Kitchen settle",
+      "category": "Dining",
+      "size": [
+        1.824,
+        0.58,
+        0.97
+      ],
+      "facing": "n",
+      "model": "lib:kitchen-settle",
+      "thumb": "models/kitchen-settle/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "bench high back storage farmhouse pinnsoffa kökssoffa allmoge bänk",
+      "type": "sofa",
+      "plan": "model"
     },
     {
       "id": "lamp-candlestick",
@@ -727,6 +1833,36 @@
       "keep_materials": true
     },
     {
+      "id": "loft-bed",
+      "name": "Loft bed with desk",
+      "category": "Children",
+      "size": [
+        1.004,
+        2.08,
+        1.95
+      ],
+      "facing": "n",
+      "model": "lib:loft-bed",
+      "thumb": "models/loft-bed/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "fabric": "fabric",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0, 1, 0.714],
+        [0, 0.714, 0.091, 1],
+        [0.909, 0.714, 1, 1]
+      ],
+      "words": "high bed teenager student loftsäng ungdom höga sängen",
+      "type": "bed",
+      "plan": "bed",
+      "mirror": "handed"
+    },
+    {
       "id": "mattress",
       "name": "Mattress, single",
       "category": "Bedroom",
@@ -745,6 +1881,52 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "mirror-cabinet",
+      "name": "Mirror cabinet",
+      "category": "Bathroom",
+      "size": [
+        0.6,
+        0.141,
+        0.7
+      ],
+      "facing": "n",
+      "model": "lib:mirror-cabinet",
+      "thumb": "models/mirror-cabinet/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "glass": "glass"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "medicine bathroom wall cabinet badrumsskåp spegel väggskåp",
+      "type": "box",
+      "z": 1.2,
+      "plan": "cabinet"
+    },
+    {
+      "id": "nest-tables",
+      "name": "Nest of two tables",
+      "category": "Living",
+      "size": [
+        0.91,
+        0.72,
+        0.5
+      ],
+      "facing": "n",
+      "model": "lib:nest-tables",
+      "thumb": "models/nest-tables/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "side coffee tables nesting set satsbord soffbord sidobord",
+      "type": "table",
+      "plan": "model",
+      "mirror": "handed"
     },
     {
       "id": "oven-cabinet",
@@ -877,6 +2059,49 @@
       "keep_materials": true
     },
     {
+      "id": "play-tent",
+      "name": "Play tent",
+      "category": "Children",
+      "size": [
+        1.121,
+        1.121,
+        1.561
+      ],
+      "facing": "n",
+      "model": "lib:play-tent",
+      "thumb": "models/play-tent/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "tipi teepee kids tent tält barn barnrum lek",
+      "type": "box",
+      "plan": "tent"
+    },
+    {
+      "id": "pouffe",
+      "name": "Pouffe, round",
+      "category": "Living",
+      "size": [
+        0.53,
+        0.522,
+        0.395
+      ],
+      "facing": "n",
+      "model": "lib:pouffe",
+      "thumb": "models/pouffe/thumb.webp",
+      "roles": {
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "ottoman pouf knitted puff pall stickad",
+      "type": "armchair",
+      "plan": "round"
+    },
+    {
       "id": "record-disc",
       "name": "Vinyl record",
       "category": "Decor",
@@ -940,6 +2165,28 @@
       "keep_materials": true
     },
     {
+      "id": "rocking-chair",
+      "name": "Rocking chair",
+      "category": "Living",
+      "size": [
+        0.604,
+        0.846,
+        1.069
+      ],
+      "facing": "n",
+      "model": "lib:rocking-chair",
+      "thumb": "models/rocking-chair/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "armchair nursery wooden spindle fåtölj amning trä",
+      "type": "armchair",
+      "plan": "armchair"
+    },
+    {
       "id": "shelf-tall-black",
       "name": "Shelf, tall, black frame",
       "category": "Storage",
@@ -959,8 +2206,170 @@
       "keep_materials": true
     },
     {
+      "id": "shoe-cabinet",
+      "name": "Shoe cabinet",
+      "category": "Hall",
+      "size": [
+        0.8,
+        0.214,
+        1.16
+      ],
+      "facing": "n",
+      "model": "lib:shoe-cabinet",
+      "thumb": "models/shoe-cabinet/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "shoes narrow hallway tip-out skor smalt hall förvaring",
+      "type": "sideboard",
+      "plan": "chest"
+    },
+    {
+      "id": "side-table-square",
+      "name": "Side table, square",
+      "category": "Living",
+      "size": [
+        0.55,
+        0.55,
+        0.45
+      ],
+      "facing": "n",
+      "model": "lib:side-table-square",
+      "thumb": "models/side-table-square/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "simple end table lamp small avlastningsbord soffbord litet fyrkantigt",
+      "type": "table",
+      "plan": "table"
+    },
+    {
+      "id": "side-table-tray",
+      "name": "Side table with tray top",
+      "category": "Living",
+      "size": [
+        0.45,
+        0.45,
+        0.545
+      ],
+      "facing": "n",
+      "model": "lib:side-table-tray",
+      "thumb": "models/side-table-tray/thumb.webp",
+      "roles": {
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "round end table metal tray sidobord avlastningsbord bricka",
+      "type": "round_table",
+      "plan": "round_table"
+    },
+    {
+      "id": "sofa-2-seat",
+      "name": "Sofa, 2 seats",
+      "category": "Living",
+      "size": [
+        1.72,
+        0.93,
+        0.842
+      ],
+      "facing": "n",
+      "model": "lib:sofa-2-seat",
+      "thumb": "models/sofa-2-seat/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "couch settee two seater tvåsits tvåsitssoffa",
+      "type": "sofa",
+      "plan": "sofa"
+    },
+    {
+      "id": "sofa-3-seat",
+      "name": "Sofa, 3 seats",
+      "category": "Living",
+      "size": [
+        2.28,
+        0.93,
+        0.842
+      ],
+      "facing": "n",
+      "model": "lib:sofa-3-seat",
+      "thumb": "models/sofa-3-seat/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "couch settee three seater tresits tresitssoffa",
+      "type": "sofa",
+      "plan": "sofa"
+    },
+    {
+      "id": "sofa-chaise",
+      "name": "Sofa with chaise longue",
+      "category": "Living",
+      "size": [
+        2.6,
+        1.58,
+        0.842
+      ],
+      "facing": "n",
+      "model": "lib:sofa-chaise",
+      "thumb": "models/sofa-chaise/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0, 1, 0.625],
+        [0, 0.625, 0.423, 1]
+      ],
+      "words": "couch sectional L-shaped divan divansoffa hörnsoffa",
+      "type": "sofa",
+      "plan": "model",
+      "mirror": "handed"
+    },
+    {
+      "id": "sofa-corner",
+      "name": "Corner sofa",
+      "category": "Living",
+      "size": [
+        2.5,
+        2.5,
+        0.842
+      ],
+      "facing": "n",
+      "model": "lib:sofa-corner",
+      "thumb": "models/sofa-corner/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0, 1, 0.4],
+        [0, 0.4, 0.4, 1]
+      ],
+      "words": "couch sectional L-shaped five seats vinkelsoffa femsits",
+      "type": "sofa",
+      "plan": "model",
+      "mirror": "diagonal"
+    },
+    {
       "id": "sofa-jattebo",
-      "name": "Sofa, U-shaped (JÄTTEBO style)",
+      "name": "Sofa, U-shaped",
       "category": "Sofa",
       "size": [
         3.034,
@@ -981,6 +2390,140 @@
         [0.774, 0.13, 1, 1],
         [0.323, 0.565, 0.774, 1]
       ]
+    },
+    {
+      "id": "sofa-module-corner",
+      "name": "Sofa module, corner",
+      "category": "Living",
+      "size": [
+        0.93,
+        0.93,
+        0.84
+      ],
+      "facing": "n",
+      "model": "lib:sofa-module-corner",
+      "thumb": "models/sofa-module-corner/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "couch sectional modular modulsoffa sektion hörndel",
+      "type": "sofa",
+      "plan": "model",
+      "mirror": "diagonal"
+    },
+    {
+      "id": "sofa-module-seat",
+      "name": "Sofa module, seat",
+      "category": "Living",
+      "size": [
+        0.8,
+        0.93,
+        0.842
+      ],
+      "facing": "n",
+      "model": "lib:sofa-module-seat",
+      "thumb": "models/sofa-module-seat/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "couch sectional armless modular modulsoffa sektion",
+      "type": "sofa",
+      "plan": "model"
+    },
+    {
+      "id": "toy-storage",
+      "name": "Toy storage with bins",
+      "category": "Children",
+      "size": [
+        0.99,
+        0.448,
+        0.94
+      ],
+      "facing": "n",
+      "model": "lib:toy-storage",
+      "thumb": "models/toy-storage/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "fabric": "fabric",
+        "soft": "soft"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "boxes trays kids shelf backar lådor barn leksaker barnrum hylla",
+      "type": "sideboard",
+      "plan": "chest"
+    },
+    {
+      "id": "trolley",
+      "name": "Trolley, three shelves",
+      "category": "Kitchen",
+      "size": [
+        0.426,
+        0.37,
+        0.788
+      ],
+      "facing": "n",
+      "model": "lib:trolley",
+      "thumb": "models/trolley/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "cart kitchen wheels storage serveringsvagn kökskärra förvaring",
+      "type": "box",
+      "plan": "shelves"
+    },
+    {
+      "id": "tv-bench",
+      "name": "TV bench",
+      "category": "Living",
+      "size": [
+        1.8,
+        0.449,
+        0.48
+      ],
+      "facing": "n",
+      "model": "lib:tv-bench",
+      "thumb": "models/tv-bench/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "media unit television stand low mediabänk tv-möbel låg",
+      "type": "sideboard",
+      "plan": "cabinet"
+    },
+    {
+      "id": "tv-storage",
+      "name": "TV storage with shelves",
+      "category": "Living",
+      "size": [
+        2.4,
+        0.449,
+        1.95
+      ],
+      "facing": "n",
+      "model": "lib:tv-storage",
+      "thumb": "models/tv-storage/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "media wall unit television combination cabinet tv-möbel vägg bokhylla kombination",
+      "type": "bookcase",
+      "plan": "cabinet"
     },
     {
       "id": "tv-wall",
@@ -1042,6 +2585,191 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "wall-shelf",
+      "name": "Wall shelf",
+      "category": "Storage",
+      "size": [
+        1,
+        0.24,
+        0.178
+      ],
+      "facing": "n",
+      "model": "lib:wall-shelf",
+      "thumb": "models/wall-shelf/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "floating bracket hylla konsol hyllplan",
+      "type": "box",
+      "z": 1.4,
+      "plan": "shelf"
+    },
+    {
+      "id": "wardrobe-100",
+      "name": "Wardrobe, framed doors",
+      "category": "Bedroom",
+      "size": [
+        1,
+        0.628,
+        2.36
+      ],
+      "facing": "n",
+      "model": "lib:wardrobe-100",
+      "thumb": "models/wardrobe-100/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "closet cupboard clothes two doors 100 skåp kläder två dörrar",
+      "type": "wardrobe",
+      "plan": "wardrobe"
+    },
+    {
+      "id": "wardrobe-50",
+      "name": "Wardrobe, one door",
+      "category": "Bedroom",
+      "size": [
+        0.5,
+        0.628,
+        2.36
+      ],
+      "facing": "n",
+      "model": "lib:wardrobe-50",
+      "thumb": "models/wardrobe-50/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "closet cupboard clothes 50 skåp kläder garderobsskåp",
+      "type": "wardrobe",
+      "plan": "wardrobe",
+      "mirror": "handed"
+    },
+    {
+      "id": "wardrobe-75",
+      "name": "Wardrobe, 75 cm",
+      "category": "Bedroom",
+      "size": [
+        0.75,
+        0.628,
+        2.36
+      ],
+      "facing": "n",
+      "model": "lib:wardrobe-75",
+      "thumb": "models/wardrobe-75/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "closet cupboard clothes two doors skåp kläder två dörrar",
+      "type": "wardrobe",
+      "plan": "wardrobe"
+    },
+    {
+      "id": "wardrobe-sliding",
+      "name": "Wardrobe, sliding doors",
+      "category": "Bedroom",
+      "size": [
+        2,
+        0.66,
+        2.36
+      ],
+      "facing": "n",
+      "model": "lib:wardrobe-sliding",
+      "thumb": "models/wardrobe-sliding/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal",
+        "glass": "glass"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "closet cupboard clothes mirror 200 skåp kläder spegel skjutdörrsgarderob",
+      "type": "wardrobe",
+      "plan": "wardrobe",
+      "mirror": "handed"
+    },
+    {
+      "id": "washstand-120",
+      "name": "Washstand, double",
+      "category": "Bathroom",
+      "size": [
+        1.2,
+        0.504,
+        0.976
+      ],
+      "facing": "n",
+      "model": "lib:washstand-120",
+      "thumb": "models/washstand-120/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "metal": "metal",
+        "soft_metal": "soft_metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "vanity unit two basins sinks bathroom cabinet tvättställ handfat badrumsskåp dubbelt",
+      "type": "washbasin",
+      "plan": "washstand"
+    },
+    {
+      "id": "washstand-60",
+      "name": "Washstand, two drawers",
+      "category": "Bathroom",
+      "size": [
+        0.6,
+        0.504,
+        0.976
+      ],
+      "facing": "n",
+      "model": "lib:washstand-60",
+      "thumb": "models/washstand-60/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "metal": "metal",
+        "soft_metal": "soft_metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "vanity unit basin sink bathroom cabinet tvättställ handfat badrumsskåp",
+      "type": "washbasin",
+      "plan": "washbasin"
+    },
+    {
+      "id": "wine-rack",
+      "name": "Wine rack",
+      "category": "Kitchen",
+      "size": [
+        0.608,
+        0.28,
+        0.84
+      ],
+      "facing": "n",
+      "model": "lib:wine-rack",
+      "thumb": "models/wine-rack/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "bottles storage vin flaskor flaskställ hylla",
+      "type": "box",
+      "plan": "shelves",
+      "mirror": "handed"
     },
     {
       "id": "workbench",

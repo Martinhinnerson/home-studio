@@ -14,8 +14,8 @@ The sheets: list of the house file as one PDF, a page per sheet (docs/format.md,
 scale: a view that does not fit or overlaps another is an error (exit 3); --force writes it outlined in red.
 --no-check leaves "Check measurements on site" out of the title blocks. --lang is the language of the sheets'
 words (default the house's language, else English).
---planned also draws the planned parts of the house (house_parts with built: false), for drawings of a planned
-change such as a building permit; by default only what is built is drawn.
+--planned also draws the planned parts of the house (house_parts with built: false), without what they replace, for
+drawings of a planned change such as a building permit; by default only what is built is drawn.
 --svg DIR also writes each sheet as SVG. Print at 100 %.`;
 
 export async function runSheets(argv: string[]): Promise<number> {

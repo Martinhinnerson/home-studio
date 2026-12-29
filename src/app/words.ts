@@ -14,7 +14,7 @@ const ITEM_WORDS: Record<string, string> = {
   parts: msg('Custom shape'), import: msg('Imported model'), lamp: msg('Lamp'), car: msg('Car'), tree: msg('Tree'), bush: msg('Bush'), hedge: msg('Hedge'),
   paving: msg('Paving'), pergola: msg('Pergola'), fence: msg('Fence'), water: msg('Pond'), flowerbed: msg('Flower bed'), planter: msg('Planter'), shed: msg('Garden shed'),
   parasol: msg('Parasol'), trampoline: msg('Trampoline'), mailbox: msg('Mailbox'), lamppost: msg('Lamp post'), stones: msg('Stones'),
-  sport_boat: msg('Sport boat'), small_motorboat: msg('Small motorboat'),
+  sport_boat: msg('Sport boat'), small_motorboat: msg('Small motorboat'), kitchen_unit: msg('Kitchen cabinet'),
 };
 /** What site.features can be: a bed there is a flower bed and a wall a garden wall. */
 const FEATURE_WORDS: Record<string, string> = {
@@ -32,7 +32,7 @@ export const featureWord = (type: string): string => word(FEATURE_WORDS, type);
 
 export const DYNAMIC_WORDS = [
   msg('All'), msg('Library'), msg('Living'), msg('Dining'), msg('Office'), msg('Bedroom'), msg('Kitchen'), msg('Bathroom'), msg('Basics'), msg('Outdoors'), msg('Heating'),
-  msg('Wood stove'), msg('Fireplace'), msg('Tiled stove'), msg('Sauna heater'), msg('Sauna bench'), msg('Water heater'), msg('Wall heat pump'), msg('Dryer'), msg('Dishwasher'), msg('Oven'),
+  msg('Wood stove'), msg('Fireplace'), msg('Tiled stove'), msg('Sauna heater'), msg('Sauna bench'), msg('Water heater'), msg('Wall heat pump'), msg('Dryer'), msg('Dishwasher'), msg('Oven'), msg('Base cabinet, door'),
   msg('Sofa'), msg('Armchair'), msg('Rug'), msg('Sideboard'), msg('Bookcase'), msg('Piano'), msg('Plant'), msg('TV'), msg('Speaker'), msg('Table'),
   msg('Round table'), msg('Chair'), msg('Desk'), msg('Bed'), msg('Wardrobe'), msg('Closet'), msg('Island'), msg('Fridge'), msg('Toilet'),
   msg('Washbasin'), msg('Bathtub'), msg('Shower'), msg('Washer'), msg('Box'), msg('Cylinder'), msg('Radiator'),

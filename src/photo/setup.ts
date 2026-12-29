@@ -46,6 +46,13 @@ export async function downloadSize(dir = photoDir()): Promise<number> {
   return Math.max(1, Math.round(bytes / 1e6));
 }
 
+/** What to say when `ready` is false: never set up, or set up for an earlier version whose renderer has to be built again. */
+export async function notReady(dir = photoDir()): Promise<string> {
+  return !existsSync(await rendererPath(dir)) && existsSync(denoiserPath(dir)) && existsSync(join(assetDir(dir), 'sky.json'))
+    ? `the photo renderer has changed since it was built on this Mac: run \`home-studio photo setup --yes\` once (about ${await downloadSize(dir)} MB and a minute or two)`
+    : 'photos are not set up on this Mac yet: run `home-studio photo setup`';
+}
+
 type Log = (s: string) => void;
 
 async function fetchBytes(url: string, range?: [number, number], signal?: AbortSignal): Promise<Uint8Array> {

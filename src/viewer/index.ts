@@ -18,7 +18,7 @@ import * as season from './season.ts';
 import { addWords, languageFromHass, setLanguage } from './i18n.ts';
 
 export const apiVersion = VIEWER_API;
-export const version = '1.18.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406); 1.9: rendering profiles (#272); 1.10: simulated seasons (#326); 1.11: window coverings (#479); 1.12: a building at an angle, floors[k].frame (#603); 1.13: the problems layer (#395); 1.14: reload() and why a load failed (#663, #664); 1.15: neighbours as fading massing, setNeighbours() (#691); 1.16: the walls and the lens as the host asks, setWalls() and setLens() (#831, #832); 1.17: how far round the plot, `around` (#894); 1.18: the building an apartment is in, site.within and setBuilding() (#917)
+export const version = '1.19.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406); 1.9: rendering profiles (#272); 1.10: simulated seasons (#326); 1.11: window coverings (#479); 1.12: a building at an angle, floors[k].frame (#603); 1.13: the problems layer (#395); 1.14: reload() and why a load failed (#663, #664); 1.15: neighbours as fading massing, setNeighbours() (#691); 1.16: the walls and the lens as the host asks, setWalls() and setLens() (#831, #832); 1.17: how far round the plot, `around` (#894); 1.18: the building an apartment is in, site.within and setBuilding() (#917)
 
 /** The user's reduced-motion setting: views then jump instead of moving. */
 function reducedMotion(): boolean {
@@ -130,7 +130,7 @@ class Viewer implements HouseViewer {
   getView(): SavedView {
     this.live();
     const c = this.core, cam = c._getCam(), fov = c._viewLens ?? c._lens.orbit;
-    return { id: 'current', camera: { ...fromOrbit(cam), ...(fov && { fov }) }, floor: cam.floor, cutaway: !c._fullWalls, layers: c.layers() };
+    return { id: 'current', camera: { ...fromOrbit(cam), ...(fov && { fov }) }, floor: cam.floor, cutaway: !c._fullWalls, layers: c.layers(), ...(c._within && { building: c._withinMode }) };
   }
   setView(view: SavedView, opts: { transition?: number; reducedMotion?: boolean } = {}): Promise<void> {
     this.live();
@@ -165,13 +165,14 @@ class Viewer implements HouseViewer {
     let at = '';
     return this.run(end * 1000, (p) => {
       const s = pathAt(way, p * end);
-      if (s.view !== at) { at = s.view!; this.applyDiscrete({ id: s.view!, camera: s.camera, floor: s.floor, cutaway: s.cutaway, layers: s.layers as TwinLayer[] | undefined }); }
+      if (s.view !== at) { at = s.view!; this.applyDiscrete({ id: s.view!, camera: s.camera, floor: s.floor, cutaway: s.cutaway, layers: s.layers as TwinLayer[] | undefined, building: s.building }); }
       this.place(s.camera);
     });
   }
   stopPath(): void { if (this.anim) { const a = this.anim; this.anim = null; a.stop(); } }
   private anim: { stop(): void } | null = null;
   private applyDiscrete(v: SavedView): void {
+    if (v.building !== undefined) this.core._setWithin(v.building);      // first: from outside, the floor is framed by it
     if (v.floor !== undefined) this.setFloor(v.floor);
     if (v.cutaway !== undefined && this.core._ready && this.core._fullWalls === v.cutaway) this.core._setFullWalls(!v.cutaway);
     if (v.layers) { const now = this.core.layers().join(), want = layerList(v.layers).join(); if (now !== want) this.core.setLayers(v.layers); }

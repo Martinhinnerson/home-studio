@@ -1,6 +1,6 @@
 {
   "id": "sofa-jattebo",
-  "name": "Sofa, U-shaped (JÄTTEBO style)",
+  "name": "Sofa, U-shaped",
   "category": "Sofa",
   "size": [
     3.034,
@@ -29,9 +29,9 @@
       "note": "seat and back cushions, a shade lighter"
     }
   },
-  "copy_of": "IKEA JÄTTEBO, 3-seat modules with chaise longue and one backless seat module, Samsala blue",
+  "copy_of": "none: a general U-shaped module sofa, three seats with a chaise longue and one backless seat module, blue",
   "measured": true,
-  "source": "make_sofa.py of the first house (Blender), rewritten with the home-studio mesh kernel; dimensions measured with a tape",
+  "source": "a Blender script of the project, rewritten with the home-studio mesh kernel",
   "variants": {
     "seats": "number of 1-seat modules with a backrest (default 3)",
     "chaise": "chaise longue at one end (default true)",

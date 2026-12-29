@@ -1,0 +1,62 @@
+{
+  "id": "loft-bed",
+  "name": "Loft bed with desk",
+  "category": "Children",
+  "size": [
+    1.004,
+    2.08,
+    1.95
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "soft": "soft",
+    "fabric": "fabric",
+    "metal": "metal"
+  },
+  "default_materials": {
+    "frame": "black",
+    "soft": "bedding",
+    "fabric": "fabric",
+    "metal": "oak"
+  },
+  "materials": {
+    "frame": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "frame"
+    },
+    "soft": {
+      "color": "#f4f1ea",
+      "rough": 1,
+      "role": "soft"
+    },
+    "fabric": {
+      "color": "#7d8fa3",
+      "rough": 0.95,
+      "role": "fabric"
+    },
+    "metal": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "high bed teenager student loftsäng ungdom höga sängen",
+  "type": "bed",
+  "plan": "bed",
+  "main": "frame",
+  "footprint": [
+    [0, 0, 1, 0.714],
+    [0, 0.714, 0.091, 1],
+    [0.909, 0.714, 1, 1]
+  ]
+}

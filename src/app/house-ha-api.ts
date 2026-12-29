@@ -193,7 +193,7 @@ export function createHouseHa(saves: Pick<HouseSave, 'asked' | 'opened' | 'inTur
   async function read(house: House, v: Record<string, unknown>, t: HaTarget): Promise<Ctx> {
     if (typeof v.base !== 'string' || !HASH.test(v.base)) no(400, 'bad', 'base is the fingerprint of the text the page holds');
     const c = await look(house.file, t);
-    if (fingerprint(textOf(c.local)) !== v.base) no(409, 'file', 'the page does not hold the text of the file');
+    if (fingerprint(textOf(c.file)) !== v.base) no(409, 'file', 'the page does not hold the text of the file');
     return c;
   }
 

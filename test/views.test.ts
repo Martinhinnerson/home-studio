@@ -27,6 +27,16 @@ describe('format', () => {
     expect(h.paths![1].duration).toBe(2);
     expect(loadHouse(TEXT).house.views).toBeUndefined();
   });
+  test('a view may say how the building round the home is shown (#924)', () => {
+    const v = (building?: unknown) => ({ id: 'a', camera: cam([1, 1, 1]), ...(building !== undefined && { building }) });
+    for (const m of ['whole', 'through', 'cut', 'off']) expect(viewsOf([v(m)])[0]!.building).toBe(m as never);
+    expect(viewsOf([v()])[0]).not.toHaveProperty('building');
+    expect(() => viewsOf([v('half')])).toThrow('views[0].building must be whole, through, cut, off');
+    // it switches halfway like the floor, and stays where the next view says nothing of it
+    const way = resolvePath({ id: 'p', name: 'p', duration: 2, views: ['a', 'b', 'c'] }, viewsOf([v('cut'), { ...v('off'), id: 'b' }, { ...v(), id: 'c', camera: cam([5, 5, 5]) }]));
+    expect([0, 0.4, 0.6, 1.4].map((t) => pathAt(way, t).building)).toEqual(['cut', 'cut', 'off', 'off']);
+    expect(pathAt(way, 1.6).building).toBe('off');
+  });
   test('bad input is refused with where', () => {
     expect(() => load('views: [{id: a, camera: {position: [1,1,1], target: [1,1,1]}}]\n')).toThrow(/differ/);
     expect(() => load('views: [{id: a, camera: {position: [1,1,1], target: [0,0,0]}, layers: [x]}]\n')).toThrow();

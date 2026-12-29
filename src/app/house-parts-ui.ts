@@ -13,9 +13,10 @@ import { exitRoom } from './room-view.ts';
 import { byRef } from './selection-actions.ts';
 import { refOf } from './selection-set.ts';
 import { t, tn } from './i18n.ts';
+import { deleteReplaced, keepSelection, replacedSelected, replaceSelection, selectReplaced, showParts } from './part-states-ui.ts';
 
 /** How the part names the selected things; what cannot be in a part (a socket, a planting) is left out. */
-function selectedMembers(ed: Editor): { refs: string[]; left: number } {
+export function selectedMembers(ed: Editor): { refs: string[]; left: number } {
   const index = new MemberIndex(ed.raw), refs: string[] = [];
   let left = 0;
   for (const s of ed.selected) {
@@ -25,7 +26,7 @@ function selectedMembers(ed: Editor): { refs: string[]; left: number } {
   return { refs, left };
 }
 
-function run(ed: Editor, cmds: EditCommand[]): boolean {
+export function run(ed: Editor, cmds: EditCommand[]): boolean {
   let ok = false;
   try { ok = ed.edit((d) => applyCommands(d, cmds)); } catch (e) { ed.toast((e as Error).message); return false; }
   return ok;
@@ -60,8 +61,12 @@ function selectionAt(ed: Editor, path: Path): Selection | null {
 
 /** Select the part's things on one level: the shown one, else the one with the most of them. */
 export function selectPart(ed: Editor, part: HousePart): void {
-  const paths = memberPaths(ed.raw, part);
-  if (!paths.length) return ed.toast(t('The part {name} has nothing in it.', { name: part.name }));
+  if (ed.states.switches(part.id)) showParts(ed, [part.id], true);      // planned, and today's things were shown in its place (#935)
+  selectPaths(ed, memberPaths(ed.raw, part), t('The part {name} has nothing in it.', { name: part.name }));
+}
+/** Select what is at these places, on one level; `none`: what to say when there is nothing. */
+export function selectPaths(ed: Editor, paths: Path[], none: string): void {
+  if (!paths.length) return ed.toast(none);
   const levels = paths.map((p) => levelOf(ed.raw, p));
   let level = hooks.shownFloor() ?? '';
   if (!levels.includes(level)) level = [...new Set(levels)].sort((a, b) => levels.filter((x) => x === b).length - levels.filter((x) => x === a).length)[0]!;
@@ -108,6 +113,13 @@ export function partMenu(ed: Editor, part: HousePart, from: HTMLElement, done: (
     const { refs } = selectedMembers(ed);
     if (refs.length) run(ed, [{ op: 'part.set', id: part.id, remove: refs } as EditCommand]);
   }, { off: some });
+  // #935: what it takes the place of
+  entry(t('Replace the selection'), 'replace', () => replaceSelection(ed, part), { off: some });
+  if (part.replaces?.length) {
+    entry(t('Do not replace the selection'), 'keep', () => keepSelection(ed, part), { off: replacedSelected(ed, part).length ? '' : t('Select something it replaces first') });
+    if (part.built === false) entry(t('Select what it replaces'), 'replaced', () => selectReplaced(ed, part));
+    else entry(t('Delete what it replaced…'), 'clear', () => deleteReplaced(ed, part));
+  }
   entry(t('Remove part'), 'remove', async () => {
     if (await askConfirm(t('Remove the part {name}?', { name: part.name }), t('Its walls, rooms and things stay in the house.'), t('Remove part'))) run(ed, [{ op: 'part.remove', id: part.id } as EditCommand]);
   });
@@ -178,6 +190,9 @@ function markPlan(svg: Element, gone: ReadonlySet<string>): void {
   for (const e of svg.querySelectorAll<SVGElement>('[data-src], [data-uid]')) e.classList.toggle('planned', isPlanned({ src: e.dataset.src, uid: e.dataset.uid }, gone));
 }
 
+/** In what is remembered, before the id of a planned part that is not shown (#935). */
+const OFF = 'part-off:';
+
 /** Remember what is hidden for each house in this browser, and hide it again when the house is opened. Planned parts are
  *  drawn pale whenever the model or the plan is drawn again (#844). */
 export function keepHidden(ed: Editor): void {
@@ -195,7 +210,8 @@ export function keepHidden(ed: Editor): void {
       if (Array.isArray(names) && names.length) {
         const index = new MemberIndex(ed.raw);
         const paths = names.filter((n): n is string => typeof n === 'string').map((n) => index.path(n)).filter((p): p is Path => !!p);
-        if (paths.length && ed.states.hidePaths(ed.raw, paths)) ed.rebuild();
+        const off = names.filter((n) => typeof n === 'string' && n.startsWith(OFF)).map((n) => ed.states.showPart(n.slice(OFF.length), false)).some(Boolean);
+        if ((paths.length && ed.states.hidePaths(ed.raw, paths)) || off) ed.rebuild();
       }
       version = ed.states.version;
       return;
@@ -203,7 +219,7 @@ export function keepHidden(ed: Editor): void {
     if (ed.states.version === version) return;
     version = ed.states.version;
     try {
-      const names = hiddenNames(ed.raw, ed.states.hiddenPaths());
+      const names = [...hiddenNames(ed.raw, ed.states.hiddenPaths()), ...ed.states.off.map((id) => OFF + id)];
       if (names.length) localStorage.setItem(key, JSON.stringify(names)); else localStorage.removeItem(key);
     } catch { /* not remembered */ }
   });
@@ -213,6 +229,7 @@ export function keepHidden(ed: Editor): void {
 export function showEverything(ed: Editor): void {
   if (ed.states.room) exitRoom(ed);
   if (ed.states.hidden) ed.states.showAll();
+  showParts(ed, ed.states.off, true);
   if (ed.vp.hiddenBuildings.size) { ed.vp.hiddenBuildings.clear(); ed.vp.updateVisibility(); }
   try { if (ed.source) localStorage.removeItem(hiddenKey(ed.source)); } catch { /* storage unavailable */ }
   ed.rebuild();
@@ -220,4 +237,4 @@ export function showEverything(ed: Editor): void {
 }
 
 /** Is anything hidden in the view? */
-export const anythingHidden = (ed: Editor): boolean => !!ed.states.hidden || !!ed.states.room || ed.vp.hiddenBuildings.size > 0;
+export const anythingHidden = (ed: Editor): boolean => !!ed.states.hidden || !!ed.states.off.length || !!ed.states.room || ed.vp.hiddenBuildings.size > 0;

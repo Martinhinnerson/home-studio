@@ -20,7 +20,7 @@ priv fn at(p: [f32], i: u64) -> bloodshot.V3 { bloodshot.v3(p[i], p[i+1], p[i+2]
 impl bloodshot.Painter for Photo {
     fn draw(r: Photo, _sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
         v.stack("photo", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v => () }
-        // shot.bin: eye, target, field of view, exposure, towards the sun, sunlight, sky strength
+        // shot.bin: 15 numbers, then 13 for each light in the rooms: eye, target, field of view, exposure, towards the sun, sunlight, sky strength
         let s = r.shot.view_of()
         let cam = bloodshot.Camera3D { eye: at(s, 0), target: at(s, 3), fov_y_deg: s[6], focus_distance: 12.0 }
         let dome = bloodshot.Environment3D { image: r.sky, linear_filter: true, strength: s[14] }
@@ -32,6 +32,15 @@ impl bloodshot.Painter for Photo {
             stage.scene3d.instance(r.parts[i].part.mesh, r.parts[i].world, r.parts[i].part.material)
         }
         stage.scene3d.directional(r.panel, at(s, 8).mul(-1.0), 0.35, at(s, 11))
+        for i in 0..((s.len()-15)/13) {
+            // where, how strong, which way, the cosines of its beam, how large, whether it makes highlights
+            let k = 15 + 13*i
+            stage.scene3d.point_light(r.panel, bloodshot.PointLight3D {
+                position: at(s, k), intensity: at(s, k+3), direction: at(s, k+6)
+                inner_cos: s[k+9], outer_cos: s[k+10], softening2: s[k+11], specular_scale: s[k+12]
+                ignore: 7u8, scatter: 0.0
+            })
+        }
         stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
             agx_ocio: true, log_contrast: 1.18, vignette: 0.06, star_intensity: 0.0
         })
@@ -50,6 +59,7 @@ priv fn photo(dir: str) -> bloodshot.Scene<Photo> needs { std.sys.Fs } fails { b
     for i in 0..parts.len() {
         let n = parts[i].name.clone()
         if n == "leaf" { parts[i].part.material.diffuse_transmission = 0.35 }
+        if n == "lamp" { parts[i].part.material.shadow_group = 7u8 }
         if n == "water" { parts[i].part.material.base_ior = 1.33 }
         if n == "glass" {
             parts[i].part.material = bloodshot.Material3D {
@@ -60,7 +70,7 @@ priv fn photo(dir: str) -> bloodshot.Scene<Photo> needs { std.sys.Fs } fails { b
     let sky = g.hdr(load(dir, "dome.hdr")?.view_of())?
     let panel = g.add(bloodshot.Mesh3D.panel())
     let shot = floats(load(dir, "shot.bin")?.view_of())
-    if shot.len() != 15 { fail bloodshot.err(bloodshot.ErrorKind.Io, "shot.bin has the wrong size") }
+    if shot.len() < 15 || (shot.len()-15)%13 != 0 { fail bloodshot.err(bloodshot.ErrorKind.Io, "shot.bin has the wrong size") }
     let seq = bloodshot.Seq.new()
     let _ = seq.beat("Photo")
     seq.seek(bloodshot.ms(1000))

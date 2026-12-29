@@ -43,7 +43,7 @@ const ROWS: Record<string, string> = {
   wall: `from to outer thickness material facade top height corner_boards openings bulge finish finish.material finish.z finish.offset finish.width ${RECORD}`,
   opening: `type offset width sill head style covering covering.type covering.side covering.material covering.entity window_well door door.height door.name door.hinge door.opens door.entity info installs ${RECORD}`,
   room: `key name area floor temperature humidity info buildup ceiling counts_as ${RECORD}`,
-  furniture: `${PLACED} model installs flue base front levels ${RECORD}`,       // model, type: Replace, with pictures; the rest: TYPE_OPTIONS
+  furniture: `${PLACED} model installs flue base front levels front_style drawers hinge ${RECORD}`,       // model, type: Replace, with pictures; the rest: TYPE_OPTIONS
   kitchen: 'units units.w units.kind units.drawers handle sink hob upper material worktop plinth counter',
   device: `${PLACED} model kind installs facing fov range ${RECORD}`,     // model, type: "Change look…"
   lamp: `kind at z out entity component installs lumens lm_m kelvin beam profile dir ${RECORD}`,

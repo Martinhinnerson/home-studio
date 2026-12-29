@@ -17,6 +17,7 @@ import { ceilingArea } from './ceiling-area.ts';
 import { areaTotals } from '../geom/area-totals.ts';
 import { imperial, areaValue, areaWord, lengthValue, lengthWord } from './display-units.ts';
 import { wallTop } from './wall-top.ts';
+import { plannedHouse } from './part-states.ts';
 
 export type ScheduleId = 'rooms' | 'finishes' | 'openings' | 'items' | 'areas';
 export const SCHEDULE_IDS: ScheduleId[] = ['rooms', 'finishes', 'openings', 'items', 'areas'];
@@ -48,14 +49,18 @@ const uniq = <T,>(a: T[]) => [...new Set(a)];
 
 interface Ctx {
   h: House;
-  at: Map<string, MarkedElement>;                 // by path: "0/walls/2", "0/rooms/1", "0/walls/2/openings/0", "0/furniture/3", "site/outdoor/0"
+  at: Map<string, MarkedElement>;                 // by place in the house `h`, and an opening by its wall's place in the file: "0/walls/2", "0/rooms/1", "0/walls/2/openings/0", "0/furniture/3", "site/outdoor/0"
   roomsOf: (fi: number) => { room: Room; label: string; geo: ReturnType<typeof roomGeometry> | null }[];
 }
 const pathKey = (...p: (string | number)[]) => p.join('/');
 
 function context(raw: any, h: House): Ctx {
   const at = new Map<string, MarkedElement>();
-  for (const el of markedElements(raw)) at.set(el.path.slice(el.path[0] === 'floors' ? 1 : 0).join('/'), el);
+  const own = new Map(markedElements(raw).map((el) => [el.path.slice(el.path[0] === 'floors' ? 1 : 0).join('/'), el] as const));
+  for (const [k, el] of own) if (!/^(\d+\/\w+|site\/outdoor)\/\d+$/.test(k)) at.set(k, el);      // the openings of a wall by its place in the file
+  const place = (k: string, x: { src: string }, i: number) => { const el = own.get(`${k}/${/\[(\d+)\]$/.exec(x.src)?.[1] ?? i}`); if (el) at.set(`${k}/${i}`, el); };
+  h.floors.forEach((f, fi) => { for (const l of ['walls', 'rooms', 'furniture', 'devices', 'lamps'] as const) (f[l] as { src: string }[]).forEach((x, i) => place(`${fi}/${l}`, x, i)); });
+  (h.site.outdoor ?? []).forEach((x, i) => place('site/outdoor', x as { src: string }, i));
   const cache = new Map<number, ReturnType<Ctx['roomsOf']>>();
   const roomsOf = (fi: number) => {
     if (!cache.has(fi)) cache.set(fi, h.floors[fi].rooms.map((room) => {
@@ -190,11 +195,13 @@ export function openingsSchedule(raw: any, h: House, cx = context(raw, h)): Sche
   const rows: Cell[][] = [];
   const counts = { door: 0, window: 0, open: 0 };
   h.floors.forEach((f, fi) => {
-    f.walls.forEach((w, wi) => {
-      const raws = (cx.at.get(pathKey(fi, 'walls', wi)) ? (raw.floors[fi].walls[wi]?.openings ?? []) : []) as any[];
+    f.walls.forEach((w, at) => {
+      const wi = Number(/\[(\d+)\]$/.exec(w.src)?.[1] ?? at), there = w.ops.some((o) => o.src) ? new Set(w.ops.map((o) => o.src)) : null;
+      const raws = (cx.at.get(pathKey(fi, 'walls', at)) ? (raw.floors[fi].walls[wi]?.openings ?? []) : []) as any[];
       const { a, u, t } = axis(w), nrm: [number, number] = [-u[1], u[0]];
-      const wallEl = cx.at.get(pathKey(fi, 'walls', wi));
+      const wallEl = cx.at.get(pathKey(fi, 'walls', at));
       raws.forEach((_o, j) => {
+        if (there && !there.has(`${w.src}.openings[${j}]`)) return;      // not in this state of the house (#935)
         const el = cx.at.get(pathKey(fi, 'walls', wi, 'openings', j));
         if (!el) return;
         const v = measureElement(raw, h, el), kind = (el.value.type ?? 'window') as 'door' | 'window' | 'open';
@@ -270,6 +277,7 @@ export function areasSchedule(_raw: any, h: House): Schedule {
 }
 
 export function schedules(raw: any, h: House, which: ScheduleId[] = SCHEDULE_IDS): Schedule[] {
+  h = plannedHouse(h);     // one state of the house (#935)
   const cx = context(raw, h);
   const make = { rooms: roomsSchedule, finishes: finishesSchedule, openings: openingsSchedule, items: itemsSchedule, areas: areasSchedule };
   return which.map((id) => make[id](raw, h, cx));

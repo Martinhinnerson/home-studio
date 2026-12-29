@@ -382,10 +382,11 @@ circuits:
   - {id: K1, name: Kitchen worktop, fuse: 16, rcd: true, phase: L3, points: [o-kitchen-1, o-kitchen-2]}
   - {id: B1, name: Washing machine and dryer, fuse: 16, rcd: true, phase: L1, points: [o-washer]}
 
-# cameras in the house's own metres; the street is at z -13.3
+# cameras in the house's own metres; the street is at z -13.3. `building` is how the corner building is shown: the views
+# from outside say so, as one of them has it cut above the apartment
 views:
-  - {id: street, name: From the street, floor: all, camera: {position: [-15.5, -17, -11.5], target: [12, 3, -2], fov: 62}}
-  - {id: above, name: The city from above, floor: all, camera: {position: [-62, -6, 58], target: [14, 10, -6], fov: 48}}
-  - {id: cut, name: The building cut at the apartment, floor: home, camera: {position: [-9, -14, 17], target: [7, 6, -1], fov: 45}}
+  - {id: street, name: From the street, floor: all, building: whole, camera: {position: [-15.5, -17, -11.5], target: [12, 3, -2], fov: 62}}
+  - {id: above, name: The city from above, floor: all, building: whole, camera: {position: [-62, -6, 58], target: [14, 10, -6], fov: 48}}
+  - {id: cut, name: The building cut at the apartment, floor: all, building: cut, camera: {position: [-9, -14, 17], target: [7, 6, -1], fov: 45}}
   - {id: living, name: Living room and kitchen, floor: home, cutaway: false, camera: {position: [0.75, 3.7, 1.7], target: [5.6, 1.1, 0.95], fov: 70}}
-  - {id: balcony, name: Balcony, floor: all, camera: {position: [-3.5, -10.5, 3.2], target: [5.6, 0, 0.8], fov: 45}}
+  - {id: balcony, name: Balcony, floor: all, building: whole, camera: {position: [-3.5, -10.5, 3.2], target: [5.6, 0, 0.8], fov: 45}}

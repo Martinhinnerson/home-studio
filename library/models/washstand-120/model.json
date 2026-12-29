@@ -1,0 +1,59 @@
+{
+  "id": "washstand-120",
+  "name": "Washstand, double",
+  "category": "Bathroom",
+  "size": [
+    1.2,
+    0.504,
+    0.976
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "soft": "soft",
+    "metal": "metal",
+    "soft_metal": "soft_metal"
+  },
+  "default_materials": {
+    "frame": "oak",
+    "soft": "porcelain",
+    "metal": "steel",
+    "soft_metal": "steel"
+  },
+  "materials": {
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "soft": {
+      "color": "#fbfbfa",
+      "rough": 0.2,
+      "role": "soft"
+    },
+    "metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "metal"
+    },
+    "soft_metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "soft_metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "vanity unit two basins sinks bathroom cabinet tvättställ handfat badrumsskåp dubbelt",
+  "type": "washbasin",
+  "plan": "washstand",
+  "main": "frame"
+}

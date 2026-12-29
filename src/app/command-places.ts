@@ -67,7 +67,7 @@ const PLACES: Record<string, [Kind, Home]> = {
   view: ['go', 'views'], split: ['go', 'views'], render: ['go', 'views'], 'render-picture': ['go', 'views'], floor: ['go', 'floors'], roof: ['go', 'floors'], site: ['go', 'floors'],
   fit: ['go', 'display'], 'fit-house': ['go', 'display'], 'zoom-in': ['go', 'display'], 'zoom-out': ['go', 'display'], walk: ['go', 'display'],
   'camera-back': ['go', 'display'], 'camera-forward': ['go', 'display'], 'look-back': ['go', 'panel'], 'look-forward': ['go', 'panel'],
-  'saved-views': ['go', 'display'], 'save-view': ['go', 'film'], tour: ['go', 'film'], turntable: ['go', 'film'], video: ['go', 'film'],
+  'saved-views': ['go', 'display'], 'save-view': ['go', 'film'], 'compare-photo': ['go', 'film'], tour: ['go', 'film'], turntable: ['go', 'film'], video: ['go', 'film'],
   'floor-up': ['house', 'house'], 'floor-down': ['house', 'house'], 'floor-delete': ['house', 'house'], 'align-floor': ['house', 'house'],
   tab: ['go', 'panel'],
   layer: ['see', 'layers'], label: ['see', 'layers'], pick: ['see', 'layers'], 'plan-layers': ['see', 'show'],
@@ -78,6 +78,7 @@ const PLACES: Record<string, [Kind, Home]> = {
   'steps-stair': ['selection', 'panel'], repeat: ['selection', 'panel'],
   'whole-house': ['selection', 'menu'], 'show-all': ['selection', 'menu'], 'door-opens': ['selection', 'panel'], 'opening-look': ['selection', 'panel'], 'opening-glass': ['selection', 'panel'], 'window-well': ['selection', 'panel'], 'opening-shape': ['selection', 'panel'], 'roof-edge': ['selection', 'panel'],
   'make-part': ['selection', 'panel'], 'show-everything': ['see', 'panel'], part: ['see', 'panel'],
+  'house-today': ['see', 'panel'], 'house-planned': ['see', 'panel'], 'part-replaces': ['selection', 'panel'],      // #935
   houses: ['house', 'plot'], 'try-house': ['house', 'plot'], 'make-house': ['house', 'plot'],
   'ground-heights': ['house', 'plot'], 'suggest-retaining': ['house', 'plot'], 'level-area': ['draw', 'tools'], 'level-here': ['selection', 'panel'], 'ramp-profile': ['selection', 'panel'], plot: ['house', 'plot'], automations: ['house', 'render'],
   'menu-alternatives': ['house', 'house'], 'menu-measure': ['house', 'house'], 'menu-walk': ['house', 'house'], 'menu-wishes': ['house', 'house'], 'menu-assets': ['house', 'settings-general'], 'house-settings': ['house', 'house'],

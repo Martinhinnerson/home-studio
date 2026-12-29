@@ -6,6 +6,7 @@ import { t } from './i18n.ts';
 import { h } from './panel.ts';
 import { listCsv, listText, quantitiesList, roomChoices, type Part, type Pick, type QList } from './quantities-list.ts';
 import { designNames } from './designs-view.ts';
+import { plannedHouse } from '../core/part-states.ts';
 
 export interface QuantitiesHost { pick: (p: Pick) => void }
 let open: { show: (part?: Part) => void } | null = null;
@@ -72,8 +73,9 @@ export function openQuantities(ed: Editor, host: QuantitiesHost, part?: Part): v
 
   /** The house on screen: an alternative (#388) shown instead of the open one, or the open one. */
   const shown = () => {
-    if (ed.shownAlternative) return ed.shownAlternative;
-    return ed.house && ed.doc ? { title: '', raw: ed.raw, house: ed.house } : null;
+    const alt = ed.shownAlternative;
+    if (alt) return { title: alt.title, raw: alt.raw, house: plannedHouse(alt.house) };
+    return ed.stateHouse && ed.doc ? { title: '', raw: ed.raw, house: ed.stateHouse } : null;
   };
   const whatText = (alternative: string) => t('Alternative shown: {name}', { name: alternative });
   const refOf = (p: Pick) => JSON.stringify(p);

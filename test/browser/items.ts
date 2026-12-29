@@ -126,13 +126,15 @@ try {
   await ready();
   assert.equal((await furniture()).find(f => f.id === uid)!.material, '#aa2233');
   const name = page.getByLabel('Name', { exact: true });
+  const named = await name.inputValue();
+  assert.match(named, /^Cabinet, tall, blue/, 'a library piece is placed under its own name (#937)');
   await name.fill('Tall cabinet');
   await name.press('Tab');
   await ready();
   assert.equal((await furniture()).find(f => f.id === uid)!.name, 'Tall cabinet');
   await page.screenshot({ path: join(shots, '2-properties.png') });
   await page.click('#undo');
-  assert.equal((await furniture()).find(f => f.id === uid)!.name, 'Box 1', 'a Properties edit is one undo step');
+  assert.equal((await furniture()).find(f => f.id === uid)!.name, named, 'a Properties edit is one undo step');
 
   // #458: furniture taller than the lowered walls stands whole in the floor view, never sliced or capped
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.insert(['floors', 0, 'furniture'], 0, {

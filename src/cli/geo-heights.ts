@@ -6,71 +6,25 @@
 // Authorization header of requests to Lantmäteriet; they are never printed, nor are the services' own error texts.
 import { writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { lmFile, loadLm } from '../app/map-lm-api.ts';
 import { HouseDocument } from '../core/document.ts';
-import { modelToLatLon } from '../core/geo.ts';
 import { normalize } from '../core/normalize.ts';
-import type { P2, Rect } from '../core/spec.ts';
-import { cogHeader, readWindow, type Range } from '../io/cog-window.ts';
-import { boxIn, boxOf, copernicusTiles, copernicusUrl, COPERNICUS_ATTRIBUTION, COPERNICUS_URL, EGM2008, fillGrid, gridOver, LM_STAC_URL, MAX_HEIGHTS_RADIUS, rangeOf, RH2000, stacSearchQuery, stacTiles } from '../io/elevation-sources.ts';
-import { converter, inUse, systemOf, type System } from '../io/crs.ts';
+import { cogHeader, readWindow } from '../io/cog-window.ts';
+import { boxIn, copernicusTiles, copernicusUrl, COPERNICUS_ATTRIBUTION, COPERNICUS_URL, EGM2008, fillGrid, gridOver, LM_STAC_URL, MAX_HEIGHTS_RADIUS, rangeOf, RH2000, stacSearchQuery, stacTiles } from '../io/elevation-sources.ts';
+import { systemOf, type System } from '../io/crs.ts';
 import { readHeights } from '../io/heights-file.ts';
-import { LM_ATTRIBUTION, LM_LICENCE, lmHowTo } from '../io/lantmateriet.ts';
-import { applyTransform, fromSpec, invertTransform, type Registration } from '../io/registration.ts';
+import { LM_ATTRIBUTION, LM_HEIGHTS, LM_LICENCE } from '../io/lantmateriet.ts';
+import type { Registration } from '../io/registration.ts';
 import { geoPlacement } from '../io/terrain-load.ts';
 import { heightsPathProblem } from '../io/batch-files.ts';
 import type { SurveyGrid } from '../io/terrain-grid.ts';
 import { writeGeoTiff } from '../io/tiff-write.ts';
 import { commitHouse } from './commit.ts';
+import { boxesOf, inSweden, placeOnMap } from './geo-place.ts';
+import { lmAuthorization, lmOwn, Missing, ranged, refusal, type AskDeps } from './lm-files.ts';
 import { importHeights } from './terrain-import.ts';
 
-export interface HeightsDeps { fetch?: typeof fetch; timeoutMs?: number }
+export type HeightsDeps = AskDeps;
 export interface HeightsOptions { source?: string; radius?: number; out?: string; endpoint?: string; write?: boolean; replace?: boolean; datum?: number; zero?: number; exclude?: [number, number][][]; keepClear?: string[] }
-
-const LATLON = systemOf('EPSG:4326')!, SWEREF = systemOf('EPSG:3006')!;
-/** The most of one file that is downloaded when its server will not send parts of it. */
-const MOST_WHOLE = 160 * 1024 * 1024;
-const MB = (n: number) => `${Math.round(n / 1e5) / 10} MB`;
-
-class Missing extends Error {}
-
-/** Reads parts of a file at `url`. A server that sends the whole file instead is let do it once, with a warning. */
-function ranged(url: string, headers: Record<string, string>, deps: HeightsDeps, who: string, warn: (s: string) => void, keepSecrets: boolean): Range {
-  let whole: Uint8Array | null = null;
-  const where = (() => { const u = new URL(url); return u.host + u.pathname; })();
-  return async (start, end) => {
-    if (whole) return whole.subarray(start, Math.min(end, whole.length));
-    let r: Response;
-    try {
-      r = await (deps.fetch ?? fetch)(url, { headers: { ...headers, 'user-agent': 'home-studio', range: `bytes=${start}-${end - 1}` }, redirect: keepSecrets ? 'error' : 'follow',
-        signal: AbortSignal.timeout(deps.timeoutMs ?? 60000) });
-    } catch { throw new Error(`${who} did not answer (${where})`); }
-    if (r.status === 404 || (r.status === 403 && !keepSecrets)) throw new Missing(where);
-    if (r.status === 416) return new Uint8Array(0);
-    if (!r.ok) {
-      const why = !keepSecrets ? '' : r.status === 401 ? ': check the username and password' : r.status === 403 ? ': the account has no access to Markhöjdmodell yet (order it on Geotorget)' : '';
-      throw new Error(`${who} answered ${r.status} (${where})${why}`);
-    }
-    const size = Number(r.headers.get('content-length') ?? NaN);
-    if (r.status === 200 && size > MOST_WHOLE) { await r.body?.cancel(); throw new Error(`${who} will not send part of the file, and all of it is ${MB(size)} (${where})`); }
-    const bytes = new Uint8Array(await r.arrayBuffer());
-    if (r.status === 206) return bytes;
-    if (bytes.length > MOST_WHOLE) throw new Error(`${who} will not send part of the file, and all of it is too large (${where})`);
-    warn(`${who} does not send parts of files: all of ${where} was downloaded (${MB(bytes.length)})`);
-    whole = bytes;
-    return whole.subarray(start, Math.min(end, whole.length));
-  };
-}
-
-/** The system the heights are written in: the survey points' when they name a projected one, else SWEREF 99 TM in
- *  Sweden, else the UTM zone (WGS 84). */
-function systemFor(reg: Registration | null, at: [lat: number, lon: number]): System {
-  const own = systemOf(reg?.crs);
-  if (own?.tm) return own;
-  if (inUse(SWEREF, converter(LATLON, SWEREF)([at[1], at[0]]))) return SWEREF;
-  const zone = Math.min(60, Math.max(1, Math.floor((at[1] + 180) / 6) + 1));
-  return systemOf(`EPSG:${at[0] >= 0 ? 32600 + zone : 32700 + zone}`)!;
-}
 
 export async function fetchHeights(housePath: string, o: HeightsOptions, deps: HeightsDeps = {}): Promise<Record<string, unknown>> {
   const source = (o.source ?? 'lantmateriet').toLowerCase();
@@ -79,42 +33,24 @@ export async function fetchHeights(housePath: string, o: HeightsOptions, deps: H
   const radius = o.radius ?? 100;
   if (!(radius > 0 && radius <= MAX_HEIGHTS_RADIUS)) throw new Error(`--radius: 1 to ${MAX_HEIGHTS_RADIUS} metres`);
   const text = await Bun.file(housePath).text();
-  const house = normalize(HouseDocument.parse(text).raw()), { site } = house, g = site.geo;
-  const own = site.registration ? fromSpec(site.registration) : null, ownSystem = systemOf(own?.crs)?.tm ? own : null;
-  if (!g && !ownSystem) throw new Error('place the house first: geo set --lat N --lon E --write, or register --crs EPSG:3006 --write with survey points');
-  const warnings: string[] = [];
-  if (own && !ownSystem) warnings.push('the survey points do not say their system: the heights are placed by site.geo instead (register --crs EPSG:3006 --write)');
+  const { site } = normalize(HouseDocument.parse(text).raw());
+  const place = placeOnMap(site, 'the heights are'), { target, survey: ownSystem, warnings } = place;
   // the model's plot and the box round it, from its middle
   const [px0, py0, px1, py1] = site.plot, cx = (px0 + px1) / 2, cy = (py0 + py1) / 2;
-  const modelBox: Rect = [Math.min(cx - radius, px0 - 5), Math.min(cy - radius, py0 - 5), Math.max(cx + radius, px1 + 5), Math.max(cy + radius, py1 + 5)];
-  const anchor: [number, number] = g ? [g.lat, g.lon] : (() => { const s = systemOf(own!.crs)!, q = converter(s, LATLON)(applyTransform(invertTransform(own!.transform), [cx, cy])); return [q[1], q[0]]; })();
-  const target = systemFor(ownSystem, anchor);
-  // where model points stand in the target system: through the survey points, else through site.geo
-  const toTarget = (p: P2): P2 => {
-    if (ownSystem) { const q = applyTransform(invertTransform(ownSystem.transform), p); return converter(systemOf(ownSystem.crs)!, target)(q); }
-    const [lat, lon] = modelToLatLon(g!, p);
-    return converter(LATLON, target)([lon, lat]);
-  };
-  const reg: Registration = ownSystem ?? geoPlacement(g!, site.plot, target);
-  const box = boxOf([[modelBox[0], modelBox[1]], [modelBox[2], modelBox[1]], [modelBox[2], modelBox[3]], [modelBox[0], modelBox[3]]].map((p) => toTarget(p as P2)));
-  const lonLat = boxIn(box, target, LATLON).map((v) => Math.round(v * 1e7) / 1e7) as Rect;
-  if (lm && !inUse(SWEREF, converter(LATLON, SWEREF)([(lonLat[0] + lonLat[2]) / 2, (lonLat[1] + lonLat[3]) / 2]))) throw new Error('Lantmäteriet\'s heights cover Sweden only: use --source copernicus');
+  const { box, lonLat } = boxesOf(place, [Math.min(cx - radius, px0 - 5), Math.min(cy - radius, py0 - 5), Math.max(cx + radius, px1 + 5), Math.max(cy + radius, py1 + 5)]);
+  const reg: Registration = ownSystem ?? geoPlacement(place.geo!, site.plot, target);
+  if (lm && !inSweden(lonLat)) throw new Error('Lantmäteriet\'s heights cover Sweden only: use --source copernicus');
 
   const base = (o.endpoint ?? (lm ? LM_STAC_URL : COPERNICUS_URL)).replace(/\/+$/, '');
   const host = new URL(base).host;
   // the account is looked for before anything is sent
-  let auth: Record<string, string> = {};
-  if (lm) {
-    const c = loadLm();
-    if (!c || !c.username) throw new Error(lmHowTo('Markhöjdmodell Nedladdning', lmFile()));
-    auth = { authorization: 'Basic ' + Buffer.from(`${c.username}:${c.password}`).toString('base64') };
-  }
+  const auth: Record<string, string> = lm ? lmAuthorization(LM_HEIGHTS) : {};
   const sent = { to: host, box: lonLat, what: 'the box round the plot, in longitude and latitude: nothing else of the house' };
   console.error(`Sends the box round the plot (longitude ${lonLat[0]} to ${lonLat[2]}, latitude ${lonLat[1]} to ${lonLat[3]}) to ${host}; nothing else of the house is sent.`);
 
   const windows: { grid: SurveyGrid; system: System }[] = [], tiles: string[] = [];
-  const read = async (url: string, headers: Record<string, string>, fallback: string, keepSecrets: boolean) => {
-    const range = ranged(url, headers, deps, lm ? 'Lantmäteriet' : 'Copernicus', (s) => warnings.push(s), keepSecrets);
+  const read = async (url: string, headers: Record<string, string>, fallback: string) => {
+    const range = ranged(url, headers, deps, lm ? 'Lantmäteriet' : 'Copernicus', (s) => warnings.push(s), lm ? LM_HEIGHTS : undefined);
     const h = await cogHeader(range);
     const system = systemOf(h.crs === 'EPSG:5845' ? 'EPSG:3006' : h.crs ?? fallback) ?? systemOf(fallback)!;
     const grid = await readWindow(range, h, boxIn(box, target, system));
@@ -128,22 +64,19 @@ export async function fetchHeights(housePath: string, o: HeightsOptions, deps: H
       r = await (deps.fetch ?? fetch)(`${base}/search?${stacSearchQuery(lonLat)}`, { headers: { ...auth, accept: 'application/geo+json, application/json', 'user-agent': 'home-studio' }, redirect: 'error',
         signal: AbortSignal.timeout(deps.timeoutMs ?? 30000) });
     } catch { throw new Error(`Lantmäteriet did not answer (${where})`); }
-    if (!r.ok) throw new Error(`Lantmäteriet answered ${r.status} (${where}/search)${r.status === 401 ? ': check the username and password' : r.status === 403 ? ': the account has no access to Markhöjdmodell yet (order it on Geotorget)' : ''}`);
+    if (!r.ok) throw new Error(`Lantmäteriet answered ${r.status} (${where}/search)${refusal(r.status, LM_HEIGHTS)}`);
     let items: unknown;
     try { items = JSON.parse(await r.text()); } catch { throw new Error(`Lantmäteriet answered with something that is not JSON (${where}/search)`); }
     const found = stacTiles(items);
     if (!found.length) throw new Error('Lantmäteriet has no Markhöjdmodell tiles round the plot');
-    const origin = new URL(base).origin;
     for (const t of found) {
       const u = new URL(t.href, base + '/');
-      // the account goes only to Lantmäteriet: the API's own address, or theirs over https
-      const theirs = u.origin === origin || (u.protocol === 'https:' && /(^|\.)lantmateriet\.se$/.test(u.hostname));
-      if (!theirs) { warnings.push(`tile ${t.id} lies at ${u.host}, which is not Lantmäteriet's: left out`); continue; }
-      try { if (await read(u.href, auth, t.crs ?? 'EPSG:3006', true)) tiles.push(t.id); } catch (e) { if (e instanceof Missing) warnings.push(`tile ${t.id} is not there (${e.message})`); else throw e; }
+      if (!lmOwn(u.href, base)) { warnings.push(`tile ${t.id} lies at ${u.host}, which is not Lantmäteriet's: left out`); continue; }
+      try { if (await read(u.href, auth, t.crs ?? 'EPSG:3006')) tiles.push(t.id); } catch (e) { if (e instanceof Missing) warnings.push(`tile ${t.id} is not there (${e.message})`); else throw e; }
     }
   } else {
     for (const t of copernicusTiles(lonLat)) {
-      try { if (await read(copernicusUrl(t, base), {}, 'EPSG:4326', false)) tiles.push(t); } catch (e) { if (e instanceof Missing) warnings.push(`Copernicus has no tile ${t} (the sea, or not released)`); else throw e; }
+      try { if (await read(copernicusUrl(t, base), {}, 'EPSG:4326')) tiles.push(t); } catch (e) { if (e instanceof Missing) warnings.push(`Copernicus has no tile ${t} (the sea, or not released)`); else throw e; }
     }
   }
   if (!windows.length) throw new Error(`${lm ? 'Lantmäteriet' : 'Copernicus'} has no heights round the plot`);

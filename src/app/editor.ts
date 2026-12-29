@@ -9,6 +9,7 @@ import { withoutModels } from './home-logic.ts';
 import type { ReadFile } from '../io/contracts.ts';
 
 import type { House } from '../core/spec.ts';
+import { plannedHouse } from '../core/part-states.ts';
 import { HouseDocument, type Path } from './document.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { lampPairs } from '../core/ops/rest.ts';
@@ -234,7 +235,7 @@ export class Editor {
       this.hovered = null;
       this.extras = [];
       this.anchors.clear();
-      this.states.clear();
+      this.states.clear(doc.raw());
       this.vp.reframe();
     }
     else this.states.sync(doc.raw(), previous);
@@ -853,7 +854,7 @@ export class Editor {
   /** While true the selection's marks and measurements would name the wrong things: draw none. */
   get bare(): boolean { return !!this.trial?.bare; }
   /** What the plan draws: the house, or while something is dragged the trial, without the hidden objects. */
-  get drawnHouse(): House | null { return this.looking ? this.looking.house : this.trial ? this.states.shown(this.trial.house) : this.shownHouse; }
+  get drawnHouse(): House | null { return this.looking ? plannedHouse(this.looking.house) : this.trial ? this.states.shown(this.trial.house) : this.shownHouse; }
 
   private async runBuild(): Promise<void> {
     if (!this.doc) return;
@@ -881,7 +882,7 @@ export class Editor {
         return new Uint8Array(await r.arrayBuffer());
       };
       const t0 = performance.now();
-      const shown = look ? house : this.states.shown(house);      // an alternative is shown whole: what is hidden here is hidden in the house
+      const shown = look ? plannedHouse(house) : this.states.shown(house);      // an alternative is shown whole: what is hidden here is hidden in the house
       mark('build asked for');
       const built = await this.builder.build(this.skipModels.size ? withoutModels(shown, this.skipModels) : shown, readFile);
       mark('built');
@@ -974,12 +975,14 @@ export class Editor {
 
   private validateSelection(): void {
     if (!this.selection || !this.doc) return;
-    const kept = this.selected.filter((s) => { const a = this.anchors.get(s); return !!a && follow(this.doc!, s, a); });
+    const kept = this.selected.filter((s) => { const a = this.anchors.get(s); return !!a && follow(this.doc!, s, a) && !this.states.out(s.uid ?? s.src); });
     this.select(kept[0] ?? null, kept.slice(1));
   }
 
   /** The house as it is drawn: without the hidden objects. */
   get shownHouse(): House | null { return this.house && this.states.shown(this.house); }
+  /** The house in the state that is shown, today's or as planned (#935), with what is hidden in the view: for figures and measuring. */
+  get stateHouse(): House | null { return this.house && this.states.state(this.house); }
 
   /** The house as something being dragged would leave it, else null. */
   get trialHouse(): House | null { return this.trial?.house ?? null; }
@@ -1045,7 +1048,7 @@ export class Editor {
   wallAtPoint(floor: string, point: [number, number, number]): { wall: WallLine; t: number } | null {
     const fi = (this.raw.floors ?? []).findIndex((f: any) => String(f?.id) === floor);
     if (fi < 0) return null;
-    return wallUnder([point[0], point[1]], floorWalls(this.raw, fi));
+    return wallUnder([point[0], point[1]], floorWalls(this.raw, fi).filter((w) => !this.states.out(w.src)));
   }
 
   openingSel(wallSrc: string, index: number): Selection {
@@ -1062,7 +1065,7 @@ export class Editor {
     const fi = this.floorOfSrc(src);
     const f = this.house?.floors[fi];
     const { t } = project([point[0], point[1]], { from: line[0], to: line[1] });
-    const i = openingAt(w, t);
+    const i = openingAt(w, t, undefined, (j) => this.states.out(`${src}.openings[${j}]`));
     if (i < 0) return -1;
     const op = (w as any).openings[i];
     const zl = point[2] - (f?.z ?? 0);
@@ -1133,7 +1136,7 @@ export class Editor {
   /** Every plan shape at a floor point, best first (#209: overlapping objects), without the hidden ones. */
   planPicksAt(p: [number, number], opts: Partial<PlanPickOptions> = {}): PlanHit[] {
     if (this.vp.roof || this.looking) return [];
-    const scene = planScene(this.raw, this.house?.floors[this.floorIndex] ?? null, this.floorIndex);
+    const scene = planScene(this.raw, this.house?.floors[this.floorIndex] ?? null, this.floorIndex, (src) => this.states.out(src));
     const hidden = new Set([...this.vp.hiddenLayers, ...(opts.hidden ?? [])]);
     return planPicks(scene, p, { tol: 6 * this.vp.metresPerPixel(), active: this.vp.pickLayer, ...opts, hidden }).filter((h) => !this.states.hides(h.uid ?? h.src));
   }

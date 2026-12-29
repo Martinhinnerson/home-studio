@@ -85,9 +85,9 @@ export function faceAt(ed: Editor, p: P, reach: number, step = 0): Face | null {
 
 /** Why a point cannot sit at this place of the wall (a door or window is there), or ''. */
 export function blocked(ed: Editor, face: Face, height: number): string {
-  const fi = ed.vp.floor, floor = ed.house?.floors[fi];
+  const fi = ed.vp.floor, floor = ed.stateHouse?.floors[fi];
   if (!floor) return '';
-  for (const o of planScene(ed.raw, null, fi).openings) {
+  for (const o of planScene(ed.raw, null, fi, (src) => ed.states.out(src)).openings) {
     if (o.wall !== face.wall || face.offset <= o.a || face.offset >= o.b) continue;
     const op: any = ed.doc!.get([...ed.doc!.pathOf(face.wall), 'openings', o.index]);
     const sill = o.type === 'window' ? Number(op?.sill ?? floor.sill) : 0;

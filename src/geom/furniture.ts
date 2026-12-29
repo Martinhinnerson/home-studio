@@ -156,14 +156,15 @@ async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Prom
   let model: Pick | undefined = (it.model as string | undefined) || entry?.[0];
   if (!model) return false;
   if (typeof model === 'string' && model.startsWith(HOUSE_MODEL)) { houseModel(mesh, it, t, model, ctx); return null; }
-  const role = entry?.[2] ?? 'frame';
   const libSize = typeof model === 'string' && model.startsWith('lib:') && !it.size ? (await load(model, ctx.readFile)).info?.size : undefined;
   const { size } = defaultSize(t, it, libSize);
   const [w, d, h0] = sz(it, size[0], size[1], size[2]);
   if (typeof model === 'function') model = model(w, d);
   const l = await load(model, ctx.readFile);
   const h = h0 ?? (w / (l.ext[0] || 1)) * l.ext[2];              // keep the model's proportions
-  const paint = paintOf(it, role, entry?.[3]);
+  // a library piece that says which part `material` paints (#937) has colours of its own, whatever type it is placed as
+  const own = typeof l.info?.main === 'string' ? l.info.main : null;
+  const paint = own ? paintOf(it, own) : paintOf(it, entry?.[2] ?? 'frame', entry?.[3]);
   const ownFile = /\.(glb|gltf)$/i.test(model) && !model.startsWith('lib:');
   // a library model that came in with its own materials (model.json: keep_materials) keeps them unless the item says `keep_materials: false`;
   // its plain "Glow" material becomes the glow of the item's `lamp: light.x`

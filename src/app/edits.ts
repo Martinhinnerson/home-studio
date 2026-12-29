@@ -158,12 +158,13 @@ export function expandWall(doc: Doc, src: string): Path {
 
 // --- openings ---------------------------------------------------------------------------------
 
-/** The opening of a wall (house file) that covers t metres from its `from`, if any. */
-export function openingAt(wall: any, t: number, defaults = DEF): number {
+/** The opening of a wall (house file) that covers t metres from its `from`, if any. `skip`: openings to
+ *  pass over, that are not in the house as it is shown (#935). */
+export function openingAt(wall: any, t: number, defaults = DEF, skip?: (i: number) => boolean): number {
   const ops = Array.isArray(wall) ? [] : (wall?.openings ?? []);
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i];
-    if (!op) continue;
+    if (!op || skip?.(i)) continue;
     const width = op.width ?? (op.type === 'door' ? defaults.door_width : defaults.window_width);
     const off = op.offset ?? 0;
     if (t >= off - 0.02 && t <= off + width + 0.02) return i;

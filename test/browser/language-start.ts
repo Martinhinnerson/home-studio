@@ -66,12 +66,13 @@ try {
     assert(!before.includes(swedish), 'English fetches no Swedish before the house is there');
     await page.evaluate(() => document.querySelector<HTMLElement>('#panel-tabs [data-tab=furniture]')!.click());
     const search = page.locator('#panel .library input[type=search]').first();
-    await search.fill('fåtölj');
+    // a word that only the Swedish names have: the library's own search words hold the common ones (#937)
+    await search.fill('bergvärmepump');
     await page.getByText('Searching…', { exact: true }).first().waitFor();
     await shot(page, 'english-search-waits.png');
     go();
     await page.locator('#panel .library .card').first().waitFor();
-    assert.equal(await search.inputValue(), 'fåtölj');
+    assert.equal(await search.inputValue(), 'bergvärmepump');
     await shot(page, 'english-search-found.png');
     // Ctrl+K, now that they are here
     await page.keyboard.press('Control+k');

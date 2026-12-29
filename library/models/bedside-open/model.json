@@ -1,0 +1,36 @@
+{
+  "id": "bedside-open",
+  "name": "Bedside table with shelf",
+  "category": "Bedroom",
+  "size": [
+    0.45,
+    0.36,
+    0.55
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame"
+  },
+  "default_materials": {
+    "frame": "oak"
+  },
+  "materials": {
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "nightstand night table sängbord nattygsbord",
+  "type": "sideboard",
+  "plan": "chest",
+  "main": "frame"
+}

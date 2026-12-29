@@ -23,7 +23,7 @@ export function limitsSection(ed: Editor): HTMLElement | null {
   const box = h('div', { class: 'site-limits' });
   box.append(h('p', { class: 'sub' }, t('Your own rules for the detached buildings, checked against what is shown.')));
   if (locked) box.append(h('p', { class: 'alt-why' }, t('Limits belong to the house. Go back to the present to change them.')));
-  const house = ed.house, results = house ? checkLimits(house) : [];
+  const house = ed.stateHouse, results = house ? checkLimits(house) : [];
   const leftOut = new Set((ed.designs?.buildings ?? []).filter((b) => !house?.floors.some((f) => f.building === b)));
   const button = (label: string, act: string, run: () => void, cls = '') => {
     const b = h('button', { type: 'button', 'data-act': act, ...(cls ? { class: cls } : {}) }, label) as HTMLButtonElement;

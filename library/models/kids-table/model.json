@@ -1,0 +1,43 @@
+{
+  "id": "kids-table",
+  "name": "Children's table with two chairs",
+  "category": "Children",
+  "size": [
+    1.28,
+    0.48,
+    0.54
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "fabric": "fabric"
+  },
+  "default_materials": {
+    "frame": "white",
+    "fabric": "plant_light"
+  },
+  "materials": {
+    "frame": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "frame"
+    },
+    "fabric": {
+      "color": "#86b46c",
+      "rough": 0.9,
+      "role": "fabric"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "kids play set small lekbord barnrum litet bord stol",
+  "type": "table",
+  "plan": "model",
+  "main": "frame"
+}

@@ -5,6 +5,9 @@ import type { Editor } from './editor.ts';
 import { Tool } from './tools.ts';
 import { CATALOGUE, footprint, insertFurniture, placeable } from './catalogue.ts';
 import { gardenThing } from './garden-things.ts';
+import { kitchenThing } from './kitchen-things.ts';
+import { besideUnit } from './unit-snap.ts';
+import { modelName } from './model-names.ts';
 import { snapGrid, snappedToWalls, r3, type P } from './snap.ts';
 import { guideLayer } from './guide-layer.ts';
 import { footprintToGuides } from './tool-item-snap.ts';
@@ -16,6 +19,8 @@ import { keepModel, type PlacedFile } from './own-model-ui.ts';
 import { sizeIn, UNITS, type FileUnit } from './own-model.ts';
 import { t } from './i18n.ts';
 import { offerBelongs } from './belongs-ui.ts';
+
+const isLibrary = (model: unknown) => typeof model === 'string' && model.startsWith('lib:');
 
 export class PlaceTool extends Tool {
   readonly name = 'place';
@@ -42,8 +47,14 @@ export class PlaceTool extends Tool {
     if (like?.keep_materials !== undefined) this.extra = { keep_materials: like.keep_materials, ...extra };
     this.item = placeable(type) ?? CATALOGUE[0];
     if (piece) this.item = { ...this.item, name: piece.spec.name, size: piece.spec.size };
+    // a library model stands with its own size and name, not its type's (a box's)
+    else if (Array.isArray(extra?.size) && extra.size.length === 3) this.item = { ...this.item, size: extra.size as [number, number, number], ...(isLibrary(extra.model) ? { name: modelName(String(extra.model)) } : {}) };
     this.pointer = null;
-    this.rotation = this.z = 0;
+    this.rotation = 0;
+    // what hangs on a wall or from a ceiling starts at its usual height, which the Base field then shows
+    const usual = extra?.z ?? kitchenThing(type)?.extra.z;
+    this.z = typeof usual === 'number' ? usual : 0;
+    if (extra?.z !== undefined) { const { z: _, ...rest } = extra; this.extra = rest; }
     this.repeat = false;
   }
 
@@ -127,6 +138,7 @@ export class PlaceTool extends Tool {
         guides, { tolerance: this.tolAt(p) }) : null;     // construction guides (#376)
       at = g?.at ?? s.at;
       on = g?.guides.map((x) => x.id) ?? [];
+      if (!g && this.item.type.startsWith('kitchen_unit')) at = besideUnit(this.ed.raw?.floors?.[this.vp.floor]?.furniture ?? [], at, this.item.size, this.rotation, this.z) ?? at;     // #937
     }
     guideLayer(this.ed).highlight(on);
     return [r3(at[0]),r3(at[1])];
@@ -151,7 +163,7 @@ export class PlaceTool extends Tool {
 
   private insert(d: HouseDocument, p: P): string {
     const extra = this.piece ? { ...this.extra, model: putInHouse(d, this.piece.id, this.piece.spec), size: this.piece.spec.size } : this.extra;
-    return insertFurniture(d, this.vp.site ? 'site' : this.vp.floor, this.item.type, p, this.rotation, this.z, extra, this.piece?.spec.name ?? this.file?.name);
+    return insertFurniture(d, this.vp.site ? 'site' : this.vp.floor, this.item.type, p, this.rotation, this.z, extra, this.piece?.spec.name ?? this.file?.name ?? (isLibrary(extra?.model) ? this.item.name : undefined));
   }
 
   click(ev: PointerEvent): void {

@@ -1,0 +1,58 @@
+{
+  "id": "bed-storage",
+  "name": "Bed with drawers, 160 cm",
+  "category": "Bedroom",
+  "size": [
+    1.72,
+    2.08,
+    0.95
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "soft": "soft",
+    "fabric": "fabric",
+    "metal": "metal"
+  },
+  "default_materials": {
+    "frame": "white",
+    "soft": "bedding",
+    "fabric": "fabric_light",
+    "metal": "steel"
+  },
+  "materials": {
+    "frame": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "frame"
+    },
+    "soft": {
+      "color": "#f4f1ea",
+      "rough": 1,
+      "role": "soft"
+    },
+    "fabric": {
+      "color": "#e9dfcd",
+      "rough": 1,
+      "role": "fabric"
+    },
+    "metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "double storage bed dubbelsäng förvaring låda 160",
+  "type": "bed",
+  "plan": "bed",
+  "main": "frame"
+}

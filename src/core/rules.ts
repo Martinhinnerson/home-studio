@@ -29,6 +29,7 @@ export const RULES = [
   { id: 'opening-overlap', group: 'building', level: 'error', what: 'doors and windows in a wall do not overlap' },
   // what free editing (#914) lets an edit leave: the edit is made and these name it
   { id: 'opening-host', group: 'building', level: 'error', what: 'each door and window lies on its wall, inside its ends and clear of other walls' },
+  { id: 'opening-clearance', group: 'building', level: 'warning', what: 'each door and window has 10 cm of wall to another wall, to its wall\'s ends and to the next one' },
   { id: 'wall-joint', group: 'building', level: 'warning', what: 'two walls whose corner an edit pulled apart meet again' },
   { id: 'room-overlap', group: 'building', level: 'warning', what: 'two rooms of a floor are not in the same place' },
   { id: 'constraint', group: 'building', level: 'error', what: 'the constraints of the house hold (centred, gaps, heights, parallel walls, stairs)' },

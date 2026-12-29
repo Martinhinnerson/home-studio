@@ -56,7 +56,7 @@ export async function openFurnishAI(ed: Editor): Promise<void> {
 
   const insert = (d: HouseDocument, p: Piece) => {
     const lib = LIBRARY_MODELS.find((m) => m.model === p.item.type);
-    p.id = insertFurniture(d, at.fi, lib ? 'box' : p.item.type, [p.item.at[0] + origin[0], p.item.at[1] + origin[1]], p.item.rot, 0,
+    p.id = insertFurniture(d, at.fi, lib ? lib.type ?? 'box' : p.item.type, [p.item.at[0] + origin[0], p.item.at[1] + origin[1]], p.item.rot, 0,
       { size: p.item.size, ...(lib ? { model: lib.model } : {}), ...(p.item.color ? { material: p.item.color } : {}) }, lib ? t(lib.name) : t(CATALOGUE.find((c) => c.type === p.item.type)!.name));
   };
   const chosen = () => pieces.filter((p) => p.on);

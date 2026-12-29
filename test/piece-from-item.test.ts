@@ -63,7 +63,7 @@ const SIZES: Record<string, object[]> = {
   closet: [{}, { size: [1.8, 0.6, 2.2], doors: 3, door_style: 'hinged' }], kitchen: [{}, { size: [3.6, 0.62, 2.2], handle: 'bar', units: [0.6, { w: 0.6, kind: 'drawers' }, 0.8, { w: 0.6, kind: 'tall' }], hob: 'right', sink: false }],
   radiator: [{}, { size: [1.6, 0.1, 0.5] }], pergola: [{}, { roof: 'solid', open: 'n' }, { roof: 'glass', size: [4, 3] }], shed: [{}, { size: [1.6, 1.4, 2] }], tv: [{}, { size: [1.45, 0.06] }],
 };
-const NEVER = ['tree', 'bush', 'hedge', 'paving', 'water', 'flowerbed', 'planter', 'stones', 'parasol', 'sport_boat', 'small_motorboat'];
+const NEVER = ['tree', 'bush', 'hedge', 'paving', 'water', 'flowerbed', 'planter', 'stones', 'parasol', 'sport_boat', 'small_motorboat', 'kitchen_unit'];
 
 describe('a built-in type opens as what it draws', () => {
   test('every type is offered or knowingly not', () => {

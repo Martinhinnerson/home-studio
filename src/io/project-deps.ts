@@ -47,7 +47,10 @@ export function cleanPath(p: string): string {
   return p.split('/').filter((s) => s !== '' && s !== '.').join('/');
 }
 
-/** Every string in the document that names a file next to the house file. Library and URL references are not files of the project. */
+/** Where a saved view, or an operation that makes one, stands in a file. */
+const OF_VIEW = /^(views|ops)\.\d+$/;
+/** Every string in the document that names a file next to the house file. Library and URL references are not files of the project.
+ *  Not a saved view's photo (#934): it stays with the person's own copy, and what keeps that one asks viewPhotoFiles. */
 export function referencedFiles(raw: unknown): Dependency[] {
   const out: Dependency[] = [];
   const seen = new Set<string>();
@@ -59,7 +62,7 @@ export function referencedFiles(raw: unknown): Dependency[] {
       seen.add(path + '\0' + at);
       out.push({ path, at, safe: safeRelativePath(path) && !isCredentialPath(path) && !isPrivateName(path) });
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, at ? `${at}.${i}` : String(i)));
-    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if ((at || k !== 'models') && k !== 'provenance') walk(x, at ? `${at}.${k}` : k);   // models: is data only (#418); provenance source is free text
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if ((at || k !== 'models') && k !== 'provenance' && !(k === 'photo' && OF_VIEW.test(at))) walk(x, at ? `${at}.${k}` : k);   // models: is data only (#418); provenance source is free text
   };
   walk(raw, '');
   return out;

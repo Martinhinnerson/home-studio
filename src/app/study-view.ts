@@ -5,7 +5,7 @@ import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
 
 /** The house a study is about: the alternative while one is shown (null until it is drawn), else the house itself. */
-export const studied = (ed: Editor): House | null => (ed.alternative ? ed.drawnHouse : ed.house) ?? null;
+export const studied = (ed: Editor): House | null => (ed.alternative ? ed.drawnHouse : ed.stateHouse) ?? null;
 
 const numbers = new WeakMap<House, number>();
 let last = 0;

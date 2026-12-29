@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { loadHouse } from '../core/index.ts';
 import { houseAudio, reportedLines, reportedStates, type Blocker } from '../core/audio.ts';
+import { plannedHouse } from '../core/part-states.ts';
 
 class CliFailure extends Error {}
 
@@ -32,7 +33,7 @@ async function run(argv: string[]): Promise<number> {
   let loaded;
   try { loaded = loadHouse(await readFile(file, 'utf8'), { dir: dirname(file), lenient: true }); }
   catch (e) { throw new CliFailure(`${file}: ${e instanceof Error ? e.message : e}`); }
-  const house = loaded.house;
+  const house = plannedHouse(loaded.house);      // as planned: planned parts in, what they replace out (#935)
   if (opt.floor && !house.floors.some(f => f.id === opt.floor)) throw new CliFailure(`no floor '${opt.floor}' (${house.floors.map(f => f.id).join(', ')})`);
   const report = houseAudio(house, { floor: opt.floor || undefined, room: opt.room || undefined });
   if (opt.states !== undefined) {

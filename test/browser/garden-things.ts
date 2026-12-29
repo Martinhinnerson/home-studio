@@ -125,7 +125,7 @@ async function atThePlot(width: number, height: number, touch: boolean): Promise
   for (const not of ['paving', 'hedge', 'fence', 'water', 'flowerbed', 'shed']) assert.equal(await page.locator(`#panel-body [data-place=${not}]`).count(), 0, not);
   await shot('garden-group');
   await page.locator('#panel-body .catalogue input').fill('tall');
-  assert.deepEqual(await page.locator('#panel-body .grid [data-place]').evaluateAll((l) => l.map((e) => (e as HTMLElement).dataset.place)), ['pine']);
+  assert.deepEqual(await page.locator('#panel-body .grid [data-place]').evaluateAll((l) => l.map((e) => (e as HTMLElement).dataset.place)), ['pine', 'kitchen_unit:larder', 'kitchen_unit:fridge', 'kitchen_unit:tall-oven'], 'the garden\'s own first');
   await page.locator('#panel-body .catalogue input').fill('');
 
   await place('pine', -6, 5, 'Pine 1');

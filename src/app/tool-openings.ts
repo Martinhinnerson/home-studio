@@ -115,6 +115,9 @@ export class OpeningTool extends Tool {
     return w > 0 ? w : this.slider.widthFor(kind);
   }
 
+  /** The opening under the pointer, of those in the house as it is shown (#935). */
+  private openingAt(raw: any, h: { wall: WallLine; t: number }): number { return openingAt(raw, h.t, undefined, (j) => this.ed.states.out(`${h.wall.src}.openings[${j}]`)); }
+
   private preview(w: WallLine, centre: number, width: number, kind: Kind, ignore?: number, side = 0) {
     return this.slider.preview(w, centre, width, kind, ignore, side);
   }
@@ -128,7 +131,7 @@ export class OpeningTool extends Tool {
     const h = wallHit(this.ed, ev, this.walls);
     if (!h) { this.spot = null; return this.clearHover(); }
     const raw = this.ed.doc!.get(this.ed.doc!.pathOf(h.wall.src)) as any;
-    const j = openingAt(raw, h.t);
+    const j = this.openingAt(raw, h);
     if (j >= 0) {
       // an opening already there: show where it stands; drag to slide it
       this.spot = null;
@@ -154,7 +157,7 @@ export class OpeningTool extends Tool {
     const h = wallHit(this.ed, ev, this.walls);
     if (!h) return false;
     const raw = this.ed.doc!.get(this.ed.doc!.pathOf(h.wall.src)) as any;
-    const j = openingAt(raw, h.t);
+    const j = this.openingAt(raw, h);
     if (j < 0) return false;
     this.ed.select(this.ed.openingSel(h.wall.src, j));
     return this.slider.begin(h.wall.src, j, ev);
@@ -175,7 +178,7 @@ export class OpeningTool extends Tool {
     const h = this.onRoof || this.piece ? null : wallHit(this.ed, ev, this.walls);
     if (!h) return this.ed.select(this.ed.pickSelection(ev));
     const raw = this.ed.doc!.get(this.ed.doc!.pathOf(h.wall.src)) as any;
-    const j = openingAt(raw, h.t);
+    const j = this.openingAt(raw, h);
     if (j >= 0) return this.ed.select(this.ed.openingSel(h.wall.src, j));
     const L = wallLength(h.wall), width = Math.min(this.widthFor(), L);
     this.add(h.wall.src, { centre: +this.slider.centreAt(h.wall, h.t, width, ev.altKey, this.tol(10)).toFixed(3) }, width, h.side);
@@ -186,7 +189,7 @@ export class OpeningTool extends Tool {
     const h = wallHit(this.ed, ev, this.walls);
     if (!h) return t('There is no wall here.');
     const raw = this.ed.doc!.get(this.ed.doc!.pathOf(h.wall.src)) as any;
-    if (openingAt(raw, h.t) >= 0) return t('There is already an opening here.');
+    if (this.openingAt(raw, h) >= 0) return t('There is already an opening here.');
     const was = this.kind;
     this.kind = kind;
     const width = Math.min(this.widthFor(kind), wallLength(h.wall));

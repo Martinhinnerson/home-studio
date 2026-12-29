@@ -19,6 +19,7 @@ import { FACING_TURN, kitFootprint, libraryFootprint, type ModelFootprint } from
 import { liftDevicesOf } from './overhead-door.ts';
 import { foldSweep, freeWidth, hasSwing, swingLeaves } from './door-forms.ts';
 import { wallId, wallSegment, type WallRef } from './wall-graph.ts';
+import { wallAt } from '../core/file-places.ts';
 
 /** Contact tolerance, metres: touching or penetrating by no more than this is contact, not a collision. */
 export const TOL = 0.005;
@@ -445,11 +446,8 @@ export interface DoorZoneOptions {
   /** how far the passage runs beyond each wall face, metres. Default 0.5. */
   passageDepth?: number;
   /** wall thickness by wall index */
-  thickness?: (wallIndex: number) => number | undefined;
+  thickness?: (src: string) => number | undefined;
 }
-
-/** "ground.walls[3].openings[1]" -> 3 */
-export const wallIndexOf = (src: string): number | undefined => { const m = /walls\[(\d+)\]/.exec(src); return m ? +m[1] : undefined; };
 
 /** The area a door's leaf sweeps and the strip people walk through. */
 export function doorZone(door: Door, opts: DoorZoneOptions = {}): DoorZone | null {
@@ -467,8 +465,7 @@ export function doorZone(door: Door, opts: DoorZoneOptions = {}): DoorZone | nul
     swing.push([hx + len * (c[0] * ca - c[1] * sa), hy + len * (c[0] * sa + c[1] * ca)]);
   }
   if (sgn < 0) swing.reverse();
-  const wi = wallIndexOf(door.src);
-  const t = (wi != null ? opts.thickness?.(wi) : undefined) ?? 0.12;
+  const t = opts.thickness?.(door.src) ?? 0.12;
   const reach = t / 2 + (opts.passageDepth ?? 0.5), n: P2 = [-c[1], c[0]];
   // a patio or bypass door opens only the half its moving panel leaves (the free side)
   // (a folding door the part its folded panels leave)
@@ -525,7 +522,7 @@ export function floorScene(floor: Floor, opts: BodyOptions & DoorZoneOptions = {
       const b = bodyOf(it, kind, floor.id, opts);
       if (b) bodies.push(b); else if (kind !== 'lamp') unmeasured.push((it as { id?: string }).id || it.uid);
     }
-  const thickness = (i: number) => (floor.walls[i] ? wallSegment(floor.walls[i], i).thickness : undefined);
+  const thickness = (src: string) => { const i = wallAt(floor, src); return i < 0 ? undefined : wallSegment(floor.walls[i], i).thickness; };
   const doors = floor.doors.flatMap(swingLeaves).map(d => doorZone(d, { thickness, ...opts })).filter((z): z is DoorZone => !!z);
   for (const z of doors) {                           // an overhead door's own lift device (#551)
     const d = floor.doors.find(x => x.src === z.id);

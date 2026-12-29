@@ -1,6 +1,8 @@
 // Realistic photos (#823) without the renderer or its downloads: the scene, the shot, the sky and the thinning of trees.
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { build } from '../src/build.ts';
 import { modelReader } from '../src/cli/model-files.ts';
 import { runPhoto } from '../src/cli/photo.ts';
@@ -15,7 +17,7 @@ import { carpet, heath, shrub, toned, tuft, wrapTrunk } from '../src/photo/plant
 import { tileNoise, writePng } from '../src/photo/image.ts';
 import { hasPattern, surface } from '../src/photo/patterns.ts';
 import { beyond, cut, gather, openWater, writeScene, type PhotoAssets } from '../src/photo/scene.ts';
-import { unsupported } from '../src/photo/setup.ts';
+import { assetDir, denoiserPath, notReady, unsupported } from '../src/photo/setup.ts';
 import { BLOODSHOT, DENOISER, GROUNDS, SKY, TREES } from '../src/photo/assets.ts';
 import { findView, goodSun, groundUnder, inTheWay, turnSky } from '../src/photo/shot.ts';
 import { readHdr, splitSky, writeHdr } from '../src/photo/sky.ts';
@@ -281,4 +283,13 @@ test('every download has a checksum, each tree\'s pictures too', () => {
   const sums = [BLOODSHOT.sha256, DENOISER.sha256, SKY.sha256, ...Object.values(GROUNDS).flatMap((g) => g.sha256), ...Object.values(TREES).flatMap((t) => [t.gltf, t.geometry, ...Object.values(t.pictures)])];
   for (const s of sums) expect(s).toMatch(/^[0-9a-f]{64}$/);
   for (const t of Object.values(TREES)) expect(Object.keys(t.pictures)).toContain(t.shapes);
+});
+
+test('a renderer from an earlier version is said to need a new build, not that nothing is set up (#933)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hs-photo-'));
+  try {
+    expect(await notReady(dir)).toContain('not set up on this Mac yet');
+    for (const f of [denoiserPath(dir), join(assetDir(dir), 'sky.json')]) { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, ''); }
+    expect(await notReady(dir)).toContain('has changed since it was built');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

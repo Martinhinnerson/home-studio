@@ -10,6 +10,7 @@ import { inHomeAssistant } from './hosted.ts';
 import { serve, type HeldFiles } from './house-files.ts';
 import { PRACTICE_LABEL } from './lesson-steps.ts';
 import { kept, type KeptHouse } from './kept-db.ts';
+import { viewPhotoFiles } from '../core/view-photo.ts';
 import { underlayPdfs } from './underlay-save.ts';
 
 export const canSaveFile = typeof (globalThis as any).showSaveFilePicker === 'function';
@@ -24,7 +25,7 @@ const newId = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
 export async function filesOf(source: Source, text: string): Promise<{ files: HeldFiles | undefined; missing: string[] }> {
   let raw: unknown = null;
   try { raw = parse(text); } catch { /* the text itself is still kept */ }
-  const named = dependencyPaths(raw);
+  const named = [...dependencyPaths(raw), ...viewPhotoFiles(raw)];
   const wanted = new Set([...named, ...Object.keys(source.held ?? {}), ...underlayPdfs(raw)]);
   try { for (const p of await source.list?.() ?? []) wanted.add(p); } catch { /* no listing: only the named files */ }
   const files: HeldFiles = {}, missing: string[] = [];

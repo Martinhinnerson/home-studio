@@ -20,7 +20,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const LISTS = ['furniture', 'devices'] as const;
 /** Types with a flat top to put things on, and the size they are drawn at when the file gives none. */
 const TOPS: Record<string, [number, number, number]> = {
-  round_table: [1.1, 1.1, 0.74], kitchen: [2.4, 0.62, 2.2], island: [1.8, 0.9, 0.91], box: [1, 0.5, 0.8], cylinder: [0.6, 0.6, 0.8],
+  round_table: [1.1, 1.1, 0.74], kitchen: [2.4, 0.62, 2.2], kitchen_unit: [0.6, 0.62, 0.91], island: [1.8, 0.9, 0.91], box: [1, 0.5, 0.8], cylinder: [0.6, 0.6, 0.8],
   ...Object.fromEntries(['table', 'desk', 'sideboard', 'washer'].map((k) => [k, LIB[k]![1]!])),
 };
 /** A model drawn in a type's place: its file name says whether it has a top (a glass-door cabinet is too tall, below). */

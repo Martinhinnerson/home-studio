@@ -9,6 +9,7 @@ import { parse } from 'yaml';
 import { elements, parseAlt, stringifyAlt } from '../core/alternatives.ts';
 import { HouseDocument } from '../core/document.ts';
 import { applyRelink, assetRefs, type RelinkChange } from '../io/asset-inventory.ts';
+import { viewPhotoFiles } from '../core/view-photo.ts';
 import { contextFile, dependencyPaths, isCredentialPath, isPrivateName, PROJECT_DIRS } from '../io/project-deps.ts';
 import { pdfSources, projectFiles, projectName, relinkAssets, type ProjectFile } from '../io/project-format.ts';
 import { createProject, folderPaths, loosePaths, openProject, privateMatch, ProjectError, stemPath, type ProjectPaths } from '../io/project.ts';
@@ -129,7 +130,7 @@ export function planMigration(houseArg: string, opts: { to?: string; name?: stri
     noLink(join(dir, p));
     assets.set(p, new Uint8Array(readFileSync(join(dir, p))));
   };
-  for (const p of dependencyPaths(raw)) if (existsSync(join(dir, p)) && statSync(join(dir, p)).isFile()) take(p); else missing.push(p);
+  for (const p of [...dependencyPaths(raw), ...viewPhotoFiles(raw)]) if (existsSync(join(dir, p)) && statSync(join(dir, p)).isFile()) take(p); else missing.push(p);
   for (const d of PROJECT_DIRS) for (const f of files(join(dir, d))) take(`${d}/${f}`);
   // site.context (#740): the neighbours' GeoJSON stays at its path beside the house, not under assets/
   const ctx = contextFile(raw);

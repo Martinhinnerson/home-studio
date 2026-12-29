@@ -19,8 +19,18 @@ export const LM_MAX_RADIUS = 500;
 /** ids in one request for buildings */
 export const LM_BATCH = 250;
 
+/** The products as Geotorget names them: services that answer at once, and files to download. Each is ordered alone. */
+export const LM_BUILDINGS = 'Byggnad Direkt', LM_PARCELS = 'Fastighetsindelning Direkt', LM_HEIGHTS = 'Markhöjdmodell Nedladdning';
+export const LM_BUILDING_FILES = 'Byggnad Nedladdning, vektor', LM_PARCEL_FILES = 'Fastighetsindelning Nedladdning, vektor', LM_PHOTOS = 'Ortofoto Nedladdning';
+export type LmProduct = typeof LM_BUILDINGS | typeof LM_PARCELS | typeof LM_HEIGHTS | typeof LM_BUILDING_FILES | typeof LM_PARCEL_FILES | typeof LM_PHOTOS;
+/** The STAC catalogues of the downloads: maps as vectors, and pictures (read from the APIs' own pages, December 2026). */
+export const LM_VECTOR_STAC = 'https://api.lantmateriet.se/stac-vektor/v1', LM_PHOTO_STAC = 'https://api.lantmateriet.se/stac-bild/v1';
+/** Whether a collection of the picture catalogue is ordinary aerial photos (one a district and year: orto-a2-2018), not
+ *  the ones of the surface model (orto-dsm-cog), which is another product. */
+export const isPhotoCollection = (id: unknown): boolean => typeof id === 'string' && /^orto-(?!dsm)/.test(id);
+
 /** What to do without an account: the products are free, but Lantmäteriet grants each one after a review. */
-export const lmHowTo = (product: 'Byggnad Direkt' | 'Fastighetsindelning Direkt' | 'Markhöjdmodell Nedladdning', file: string) =>
+export const lmHowTo = (product: LmProduct, file: string) =>
   `Lantmäteriet needs an account for this. Make a user on Geotorget (geotorget.lantmateriet.se), order the free product ` +
   `"${product}" there (Lantmäteriet reviews the order before it gives access), then enter the Geotorget username and ` +
   `password in the editor under Render > Surroundings > Advanced > Lantmäteriet, or in ${file} as {"username": "…", "password": "…"}.`;

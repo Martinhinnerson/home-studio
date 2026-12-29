@@ -9,6 +9,7 @@ import { roomGeometry } from '../geom/room-geometry.ts';
 import { wallFrame } from '../geom/openings.ts';
 import { badgeSvg, idColour, placeBadges, type Mark, type Target, type Unlabelled } from './marks.ts';
 import type { Layer, PlanResult } from './render-plan.ts';
+import { openingOrder } from '../core/file-places.ts';
 
 export const MARK_KINDS = ['items', 'openings', 'stairs', 'sensors', 'walls', 'rooms', 'features'] as const;
 export type MarkKind = typeof MARK_KINDS[number];
@@ -58,8 +59,7 @@ export function wallIds(raw: any, floor: string, w: Wall): { id: string; opening
   const list: any[] = entry && !Array.isArray(entry) && Array.isArray(entry.openings) ? entry.openings : [];
   const sign = wallFrame(w).sign;
   // the normalized openings are sorted along the axis: the file's are matched by their offsets
-  const order = list.map((o, j) => [j, sign * Number(o?.offset)]).sort((p, q) => p[1] - q[1]);
-  return { id: own ?? w.src, openings: order.map(([j]) => {
+  return { id: own ?? w.src, openings: openingOrder(w, list, sign).map((j) => {
     const o = list[j];
     // src is the position the built scene's doors carry
     return { id: typeof o?.id === 'string' && o.id ? o.id : `${own ?? w.src}.openings[${j}]`, src: `${w.src}.openings[${j}]`, name: o?.name ?? o?.door?.name };

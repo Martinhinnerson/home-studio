@@ -8,18 +8,25 @@
 // or ramp, else its place ("ground.stairs[0]", "roof.roofs[1]"). A thing may be in several parts. Nothing joins a part by itself.
 //
 // `built: false` marks a planned part: the editor shows it, but everything made for the twin and for others leaves it out
-// (build() and the files sent to Home Assistant call builtOnly). Hiding a part in the editor's view is no part of the
+// (build() and the files sent to Home Assistant call builtOnly). `replaces` (#935) names what the part takes the place of,
+// as `members` does: those things are out where the part is in, so one file holds today's house and the planned one
+// (part-states.ts). Nothing leaves the file by it. Hiding a part in the editor's view is no part of the
 // file: that is editor state (object-states.ts). Pure: no DOM, no files.
 import type { House, Wall } from './spec.ts';
+import { houseWith, plannedHouse } from './part-states.ts';
 import type { Path } from './document.ts';
 import { uidKey, uids } from './normalize.ts';
 import { stableIds } from './stable-ids.ts';
 
 export const PARTS_KEY = 'house_parts';
 
-export interface HousePart { id: string; name: string; members: string[]; built?: false }
+export interface HousePart { id: string; name: string; members: string[]; built?: false; /** what the part takes the place of (#935); only when it names anything */ replaces?: string[] }
 /** A part as the normalized house holds it: its members' places ("ground.walls[2]") and uids, and what names nothing. */
-export interface ResolvedPart extends HousePart { refs: string[]; missing: string[] }
+export interface ResolvedPart extends HousePart {
+  refs: string[]; missing: string[];
+  /** of what it replaces: the places and uids, what names nothing, and what is a member of the part too (it stays a member) */
+  out?: string[]; missingOut?: string[]; both?: string[];
+}
 
 export class PartError extends Error { constructor(message: string, readonly field?: string) { super(message); } }
 
@@ -36,19 +43,19 @@ const ITEM_LISTS = new Set(['furniture', 'devices', 'lamps', 'outdoor', 'feature
 export function partsOf(raw: any): HousePart[] {
   const l = raw?.[PARTS_KEY];
   if (l === undefined || l === null) return [];
-  if (!Array.isArray(l)) throw new PartError(`${PARTS_KEY} must be a list of {id, name, members, built}`);
+  if (!Array.isArray(l)) throw new PartError(`${PARTS_KEY} must be a list of {id, name, members, replaces, built}`);
   const seen = new Set<string>();
   return l.map((v: unknown, i: number) => {
     const at = `${PARTS_KEY}[${i}]`;
-    if (!isObj(v)) throw new PartError(`${at} must be a mapping {id, name, members, built}`);
-    for (const k of Object.keys(v)) if (!['id', 'name', 'members', 'built'].includes(k)) throw new PartError(`${at}.${k.slice(0, 40)}: unknown. Keys: id, name, members, built`);
+    if (!isObj(v)) throw new PartError(`${at} must be a mapping {id, name, members, replaces, built}`);
+    for (const k of Object.keys(v)) if (!['id', 'name', 'members', 'replaces', 'built'].includes(k)) throw new PartError(`${at}.${k.slice(0, 40)}: unknown. Keys: id, name, members, replaces, built`);
     if (typeof v.id !== 'string' || !ID.test(v.id)) throw new PartError(`${at}.id is a short id of letters, digits, _ - .`);
     if (seen.has(v.id)) throw new PartError(`${PARTS_KEY}: id '${v.id}' twice`);
     seen.add(v.id);
     if (v.name !== undefined && typeof v.name !== 'string') throw new PartError(`${at}.name must be text`);
-    if (v.members !== undefined && v.members !== null && (!Array.isArray(v.members) || v.members.some((m: unknown) => typeof m !== 'string' || !m))) throw new PartError(`${at}.members must be a list of ids or places`);
+    for (const k of ['members', 'replaces']) if (v[k] !== undefined && v[k] !== null && (!Array.isArray(v[k]) || v[k].some((m: unknown) => typeof m !== 'string' || !m))) throw new PartError(`${at}.${k} must be a list of ids or places`);
     if (v.built !== undefined && typeof v.built !== 'boolean') throw new PartError(`${at}.built is true or false`);
-    return { id: v.id, name: typeof v.name === 'string' && v.name.trim() ? v.name : v.id, members: [...new Set<string>(v.members ?? [])], ...(v.built === false ? { built: false as const } : {}) };
+    return { id: v.id, name: typeof v.name === 'string' && v.name.trim() ? v.name : v.id, members: [...new Set<string>(v.members ?? [])], ...(v.replaces?.length ? { replaces: [...new Set<string>(v.replaces)] } : {}), ...(v.built === false ? { built: false as const } : {}) };
   });
 }
 
@@ -124,17 +131,24 @@ export function memberOf(raw: any, path: Path, ids = uids(raw)): string | null {
 export function resolveParts(raw: any, parts = partsOf(raw)): ResolvedPart[] {
   if (!parts.length) return [];
   const index = new MemberIndex(raw), ids = uids(raw);
-  return parts.map((p) => {
-    const refs: string[] = [], missing: string[] = [];
-    for (const m of p.members) {
+  const find = (names: string[], skip: ReadonlySet<string> = new Set()) => {
+    const refs: string[] = [], missing: string[] = [], both: string[] = [];
+    for (const m of names) {
       const path = index.path(m);
       if (!path) { missing.push(m); continue; }
       const src = srcOfPath(raw, path);
+      if (src && skip.has(src)) { both.push(m); continue; }
       if (src) refs.push(src);
       const own = memberOf(raw, path, ids);
       if (own && own !== src) refs.push(own);
     }
-    return { ...p, refs, missing };
+    return { refs, missing, both };
+  };
+  return parts.map((p) => {
+    const { refs, missing } = find(p.members);
+    if (!p.replaces) return { ...p, refs, missing };
+    const r = find(p.replaces, new Set(refs));      // a thing that is a member too stays a member: the check says so
+    return { ...p, refs, missing, ...(r.refs.length ? { out: r.refs } : {}), ...(r.missing.length ? { missingOut: r.missing } : {}), ...(r.both.length ? { both: r.both } : {}) };
   });
 }
 
@@ -151,41 +165,34 @@ export interface PlannedOption { planned?: boolean }
  *  counted as built, so that builtOnly further in leaves it as it is. Never for the twin, publish or the HA files. */
 export function forOthers(house: House, planned?: boolean): House {
   if (!planned) return builtOnly(house);
-  if (!house.parts?.some((p) => p.built === false)) return house;
-  return { ...house, parts: house.parts.map(({ built: _b, ...p }) => p) };
+  const whole = plannedHouse(house);                    // without what the parts replace (#935)
+  if (!whole.parts?.some((p) => p.built === false)) return whole;
+  return { ...whole, parts: whole.parts.map(({ built: _b, ...p }) => p) };
 }
 
-/** The house as it is built: without what a planned part holds (a wall with its doors, windows and sockets). The
- *  places in it stay those of the file. Every output for the twin and for others is made of this (build.ts). */
+/** The house as it is built: without what a planned part holds (a wall with its doors, windows and sockets), and without
+ *  what a built part replaces. The places in it stay those of the file. Every output for the twin and for others is made
+ *  of this (build.ts). */
 export function builtOnly(house: House): House {
-  const gone = plannedRefs(house);
-  if (!gone.size) return house;
-  const off = (x: { src?: string; uid?: string }) => (!!x.src && gone.has(x.src)) || (!!x.uid && gone.has(x.uid));
-  const keep = <T extends { src?: string; uid?: string }>(l: T[]) => l.filter((x) => !off(x));
-  const host = (src: string) => src.replace(/\.(openings|electrical)\[\d+\]$/, '');
-  const site = house.site;
-  const built = (house.parts ?? []).filter((p) => p.built !== false);
-  return {
-    ...house,
-    ...(built.length ? { parts: built } : { parts: undefined }),   // done once: a second call has nothing to leave out
-    floors: house.floors.map((f) => ({
-      ...f,
-      walls: keep(f.walls),
-      doors: f.doors.filter((d) => !off(d) && !gone.has(host(d.src))),
-      rooms: keep(f.rooms), stairs: keep(f.stairs), furniture: keep(f.furniture), devices: keep(f.devices), lamps: keep(f.lamps),
-      ...(f.blocks ? { blocks: keep(f.blocks) } : {}), ...(f.chimneys ? { chimneys: keep(f.chimneys) } : {}), ...(f.balconies ? { balconies: keep(f.balconies) } : {}),
-      ...(f.voids ? { voids: keep(f.voids) } : {}), ...(f.wells ? { wells: keep(f.wells) } : {}),
-      ...(f.wells_below ? { wells_below: f.wells_below.filter((w) => !gone.has(host(w.spec.src))) } : {}),
-      ...(f.electrical ? { electrical: f.electrical.filter((p) => !gone.has(p.wall) && !off(p)) } : {}),
-    })),
-    site: { ...site, roofs: keep(site.roofs), outdoor: keep(site.outdoor), ...(site.features ? { features: keep(site.features) } : {}), ...(site.ramps ? { ramps: keep(site.ramps) } : {}) },
-  };
+  const today = houseWith(house, (p) => p.built !== false);
+  if (today === house) return house;
+  const built = (today.parts ?? []).filter((p) => p.built !== false);
+  return { ...today, ...(built.length ? { parts: built } : { parts: undefined }) };   // done once: a second call has nothing to leave out
 }
 
-/** Members that name nothing in the house now, by part: for the check. */
-export function missingMembers(house: Pick<House, 'parts'>): { part: string; name: string; member: string }[] {
-  return (house.parts ?? []).flatMap((p) => p.missing.map((member) => ({ part: p.id, name: p.name, member })));
+/** What a part names wrongly, for the check: a name of nothing in the house now (`in` says which list has it), or a
+ *  thing that is both a member and replaced (`both`: it counts as a member). */
+export interface PartNaming { part: string; name: string; member: string; in?: 'replaces'; both?: true }
+export function missingMembers(house: Pick<House, 'parts'>): PartNaming[] {
+  return (house.parts ?? []).flatMap((p) => [
+    ...p.missing.map((member) => ({ part: p.id, name: p.name, member })),
+    ...(p.missingOut ?? []).map((member) => ({ part: p.id, name: p.name, member, in: 'replaces' as const })),
+    ...(p.both ?? []).map((member) => ({ part: p.id, name: p.name, member, both: true as const })),
+  ]);
 }
+
+/** The paths of everything a part replaces that is there now (#935). */
+export const replacedPaths = (raw: any, part: HousePart, index = new MemberIndex(raw)): Path[] => memberPaths(raw, { ...part, members: part.replaces ?? [] }, index);
 
 /** The paths of every member of a part that is there now. */
 export function memberPaths(raw: any, part: HousePart, index = new MemberIndex(raw)): Path[] {

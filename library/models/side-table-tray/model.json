@@ -1,0 +1,36 @@
+{
+  "id": "side-table-tray",
+  "name": "Side table with tray top",
+  "category": "Living",
+  "size": [
+    0.45,
+    0.45,
+    0.545
+  ],
+  "facing": "n",
+  "roles": {
+    "metal": "metal"
+  },
+  "default_materials": {
+    "metal": "black"
+  },
+  "materials": {
+    "metal": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "round end table metal tray sidobord avlastningsbord bricka",
+  "type": "round_table",
+  "plan": "round_table",
+  "main": "metal"
+}

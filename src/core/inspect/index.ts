@@ -11,6 +11,7 @@ import { surfaceFindings } from './surfaces.ts';
 import { layoutFindings } from './layout.ts';
 import { gardenFindings } from './garden.ts';
 import { byRules } from './by-rule.ts';
+import { inEveryState } from '../part-states.ts';
 import type { Detector, Finding } from './types.ts';
 
 export type { Finding, Detector, InspectSeverity, Box3 } from './types.ts';
@@ -54,14 +55,19 @@ export function setAside(findings: readonly Finding[], ignore: readonly string[]
   return { kept, aside: new Set(findings.filter(f => ignored(f, skip)).map(f => f.key)).size };
 }
 
-export function inspectHouse(house: House, opts: InspectOptions = {}): InspectReport {
+/** Every finding in one state of the house (part-states.ts), before what is set aside and folded. */
+function findingsIn(house: House, opts: InspectOptions): Finding[] {
   const layout = layoutFindings(house, opts);
   // a thing through a wall is one finding (placement), not also its clipping into that wall
   const through = new Set(layout.filter(f => f.detector === 'placement' && f.ids.length === 2).map(f => f.ids.join('|')));
   const items = itemFindings(house, { ...opts, nominal: opts.nominal ?? nominalSize }).filter(f => !(f.detector === 'clipping' && through.has(f.ids.join('|'))));
   const all = [...items, ...stairFindings(house), ...terrainFindings(house), ...surfaceFindings(house), ...layout, ...gardenFindings(house, { ...opts, nominal: opts.nominal ?? nominalSize })];
   const seen = new Set<string>();
-  const unique = byRules(house, all).filter(f => !seen.has(f.key) && !!seen.add(f.key));
+  return byRules(house, all).filter(f => !seen.has(f.key) && !!seen.add(f.key));
+}
+
+export function inspectHouse(house: House, opts: InspectOptions = {}): InspectReport {
+  const unique = inEveryState(house, (h) => findingsIn(h, opts), (f) => f.key);     // today's house and the planned one, never both at once (#935)
   const { kept, aside } = setAside(unique, opts.ignore);
   kept.sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   // repeats: the first (worst) of each group stands for the rest

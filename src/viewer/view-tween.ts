@@ -1,7 +1,7 @@
 // Saved views in motion (#258, G3): pure maths, no three.js and no DOM, so tests and the CLI run it directly.
 // The camera moves by its orbit around the target: the target moves in a straight line, the direction from target to
 // camera turns by the shortest arc (slerp, never through a flip) and the distance eases between the two. Floor,
-// cutaway and layers are not blended: they switch at the halfway point of a move.
+// cutaway, layers and building are not blended: they switch at the halfway point of a move.
 
 import type { SavedView, ViewCamera, Waypoint } from './contract.ts';
 
@@ -78,22 +78,22 @@ export function fromOrbit(o: { target: V3; distance: number; azimuth: number; po
   return { target: [...o.target], position: add(o.target, [Math.sin(az) * h, Math.cos(az) * h, Math.cos(pol) * o.distance]) };
 }
 
-/** The discrete parts (floor, cutaway, layers) shown at progress p: a's until halfway, then b's; a missing one stays. */
-export function discrete(a: SavedView, b: SavedView, p: number): Pick<SavedView, 'floor' | 'cutaway' | 'layers'> {
-  const from = p < 0.5 ? a : b, out: Pick<SavedView, 'floor' | 'cutaway' | 'layers'> = {};
-  const pick = <K extends 'floor' | 'cutaway' | 'layers'>(k: K) => { const v = from[k] ?? (p < 0.5 ? b[k] : a[k]); if (v !== undefined) (out as any)[k] = v; };
-  pick('floor'); pick('cutaway'); pick('layers');
+/** The discrete parts (floor, cutaway, layers, building) shown at progress p: a's until halfway, then b's; a missing one stays. */
+export function discrete(a: SavedView, b: SavedView, p: number): Pick<SavedView, 'floor' | 'cutaway' | 'layers' | 'building'> {
+  const from = p < 0.5 ? a : b, out: Pick<SavedView, 'floor' | 'cutaway' | 'layers' | 'building'> = {};
+  const pick = <K extends 'floor' | 'cutaway' | 'layers' | 'building'>(k: K) => { const v = from[k] ?? (p < 0.5 ? b[k] : a[k]); if (v !== undefined) (out as any)[k] = v; };
+  pick('floor'); pick('cutaway'); pick('layers'); pick('building');
   return out;
 }
 
-export interface Sample { t: number; frame: number; camera: ViewCamera; floor?: string; cutaway?: boolean; layers?: string[]; view?: string }
+export interface Sample { t: number; frame: number; camera: ViewCamera; floor?: string; cutaway?: boolean; layers?: string[]; building?: SavedView['building']; view?: string }
 
 /** The walkthrough's state at `t` seconds (before the first: the first; after the last: the last). */
 export function pathAt(w: readonly Waypoint[], t: number): Sample {
   if (!w.length) throw new Error('a path needs at least one waypoint');
   const first = w[0], last = w[w.length - 1];
   const at = (v: SavedView, tt: number): Sample => ({ t: tt, frame: 0, camera: clone(v.camera), ...(v.floor !== undefined ? { floor: v.floor } : {}),
-    ...(v.cutaway !== undefined ? { cutaway: v.cutaway } : {}), ...(v.layers ? { layers: [...v.layers] } : {}), view: v.id });
+    ...(v.cutaway !== undefined ? { cutaway: v.cutaway } : {}), ...(v.layers ? { layers: [...v.layers] } : {}), ...(v.building ? { building: v.building } : {}), view: v.id });
   if (t <= first.at || w.length === 1) return at(first.view, t);
   if (t >= last.at) return at(last.view, t);
   let i = 1;

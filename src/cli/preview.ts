@@ -13,12 +13,15 @@ import { collisionFrame, markCollisions } from './render-collisions.ts';
 import { elevationPreview } from './render-elevation.ts';
 import { idColour, type MarkLegend } from './marks.ts';
 import { exists, modelReader, needModels } from './model-files.ts';
+import { standOf } from './card-stand.ts';
 import { SHOT_KINDS } from './card-states.ts';
 import { WEATHERS } from '../app/render-sim.ts';
 import { LAYER_IDS } from '../core/views.ts';
 import { PROFILES, profileName } from '../viewer/profiles.ts';
+import { stuckText } from '../geom/camera-place.ts';
 import type { Rect, Side } from '../core/spec.ts';
 import type { TwinLayer } from '../viewer/contract.ts';
+import { plannedHouse } from '../core/part-states.ts';
 
 const help = `home-studio preview house.yaml --out FILE [--floor ID] [--focus ID] [--view iso|plan] [--fast] [--pixels N] [--layers LIST]
   iso (default): one floor from the built scene in a fixed camera, no app chrome; FILE is .png (needs Chrome).
@@ -27,6 +30,8 @@ const help = `home-studio preview house.yaml --out FILE [--floor ID] [--focus ID
     house gives the same image; studio adds sun shadows; presentation also draws at 2x and scales down (smoother edges)
   plan: FILE is .svg or .png (PNG is rasterised headless by resvg-wasm; no Chrome).
   --floor site (plan only): the site plan: the plot, the house's footprint, garden features (site.features) and outdoor things
+  --underlay (with --floor site) the placed reference picture (an aerial photo from geo fetch-photo, a floor's underlay) under
+    the site plan, whose surfaces become see-through, to check outlines against it; more detail: --bounds and --pixels
   --focus  an item id/uid (plan also: room key, wall or sensor src; site: a feature or outdoor thing); picks its floor and frames it
   --pixels plan pixel budget, width x height (default 400000)   --width  iso width in px (default 1280, --fast 720)
   --layers rooms,walls,furniture,devices,labels,ids,relief (plan; relief = hill-shade of a sloped site; default ${DEFAULT_LAYERS.join(',')}; ids = item uids on the plan)
@@ -40,14 +45,24 @@ const help = `home-studio preview house.yaml --out FILE [--floor ID] [--focus ID
   --collisions (plan; implied view) highlight and number only what overlaps or blocks something (overlap, door swing,
     walkway, inside a wall: the tour's findings, without those in inspect.ignore); the legend lists each pair and its size
   --xray (3D) walls and roofs see-through; with --marks, what is behind them counts as seen
+  --camera x,y,z --target x,y,z [--fov DEG] one picture from just that place, in house metres (--camera=-3,2,1 when x is negative;
+    needs Chrome). Outside: the whole house with its roofs; in a room: whole walls and the ceiling. --fov is up and down, 5 to 100
+    (default 38, in a room 65). A clear afternoon in June, lamps off, unless --states says otherwise. --width, --fast, --profile
+    as with --states. Inside a building, a plant or the ground is refused before anything is drawn; --anyway draws it
+  --compare VIEW a saved view's photo (its "photo") and the model from the same camera, side by side in the photo's
+    proportions (.png, needs Chrome). --blend: over each other, half of each. --width is the longer side of each picture
   --states FILE the dashboard card as it would look with these made-up Home Assistant states (needs Chrome; never contacts
     Home Assistant). FILE is a scenario file (YAML or JSON): {states: {light.hall: on, cover.blind: {state: open,
     attributes: {current_position: 50}}}, date: YYYY-MM-DD, start: "22:00", weather: ${WEATHERS.join('|')}}; the rest is off or closed
     --shot [NAME=]WHAT one picture each, all from one browser start: ${SHOT_KINDS}
       several: --out is a folder (NAME.png each); one, or --floor / --focus: --out is a .png
+      a camera: with a lens FOV stands exactly there, and in a room shows its ceiling; without one it is the card's own camera,
+      which keeps to the plot and shows a floor cut open. Inside a building, a plant or the ground is refused before anything is drawn; --anyway draws it
     --layers ${LAYER_IDS.join(',')} (default lighting)   --profile default studio, as the card   --width, --fast
 Prints one JSON line: size, extent/bounds in metres, and items omitted or drawn approximately (plan) or missing models (iso).`;
 
+/** A picture for a person, without a states file: a clear summer afternoon, whatever today is. */
+const SUMMER = new Date('2026-06-21T12:00:00Z');
 const sha = (data: string | Uint8Array) => createHash('sha256').update(data).digest('base64url');
 const revisionOf = sha;   // the revision inspect and edit --expect use
 const sidecar = (out: string) => out.replace(/\.(png|svg)$/i, '') + '.marks.json';
@@ -68,14 +83,15 @@ async function fresh(files: (string | undefined)[]) {
   for (const f of named) if (await exists(f)) throw Error(`EEXIST: file already exists: ${f}`);
 }
 
-/** `--states`: the card's own viewer on made-up states (card-shots.ts). */
+/** `--states` and `--camera`: the card's own viewer on made-up states (card-shots.ts). */
 async function cardPreview(v: Record<string, any>, positionals: string[], emit: (summary: object) => void, signal?: AbortSignal) {
-  const t0 = performance.now(), takes = ['states', 'shot', 'out', 'floor', 'focus', 'layers', 'profile', 'width', 'fast', 'json'];
+  const t0 = performance.now(), takes = ['states', 'shot', 'out', 'floor', 'focus', 'layers', 'profile', 'width', 'fast', 'json', 'anyway', 'camera', 'target', 'fov'], lone = v.camera !== undefined || v.target !== undefined || v.fov !== undefined;
   const other = Object.keys(v).find(k => !takes.includes(k) && !(k === 'view' && v.view === 'iso'));
-  if (other) throw Error(`--states shows the card: it takes no --${other}`);
+  if (other) throw Error(`--${v.states === undefined ? 'camera' : 'states'} shows the card: it takes no --${other}`);
   if (!v.out || positionals.length !== 1) throw Error(help);
-  if ([v.shot, v.floor, v.focus].filter(x => x !== undefined).length > 1) throw Error('Use one of --shot, --floor and --focus');
+  if ([v.shot, v.floor, v.focus, lone || undefined].filter(x => x !== undefined).length > 1) throw Error('Use one of --shot, --floor, --focus and --camera');
   const single = v.out.toLowerCase().endsWith('.png');
+  if (!single && lone) throw Error('--camera makes one picture: --out FILE.png');
   if (!single && /\.(svg|jpe?g|webp|gif)$/i.test(v.out)) throw Error('--states makes .png pictures: --out FILE.png, or a folder');
   if (single && v.shot?.length > 1) throw Error('Several --shot need --out FOLDER, not a .png');
   const profile = profileName(v.profile ?? 'studio');
@@ -84,19 +100,21 @@ async function cardPreview(v: Record<string, any>, positionals: string[], emit: 
   if (bad) throw Error(`Unknown card layer '${bad}'. With --states: ${LAYER_IDS.join(', ')}`);
   const width = Math.round(Number(v.width ?? (v.fast ? 720 : 1280))), height = Math.round(width * 0.75);
   if (!(width >= 200 && width <= 4000)) throw Error('--width is 200 to 4000 px');
-  const { buildCard, cardWorld, drawCard, freshFiles, parseShot, writeNew } = await import('./card-shots.ts');
-  const card = await buildCard(await realpath(positionals[0]!)), world = await cardWorld(card, v.states);
+  const { buildCard, cardWorld, drawCard, freshFiles, parseShot, standShot, stuckShot, writeNew } = await import('./card-shots.ts');
+  const card = await buildCard(await realpath(positionals[0]!)), world = await cardWorld(card, v.states, v.states === undefined ? SUMMER : undefined);
   const floors = [...card.house.floors].sort((a, b) => a.z - b.z), first = (floors.find(f => f.z >= 0) ?? floors.at(-1))?.id;
   const specs: string[] = v.shot ?? [v.focus ? `item:${v.focus}` : v.floor === 'all' || v.floor === 'outdoor' ? v.floor : `floor:${v.floor ?? first}`];
-  const shots = specs.map(s => parseShot(s, card.house, card.twin, width / height));
+  const shots = lone ? [standShot(standOf(card.house, v))] : specs.map(s => parseShot(s, card.house, card.twin, width / height));
   const files = shots.map(s => single ? v.out as string : join(v.out, `${s.name}.png`));
   await freshFiles(files);
+  const caught = v.anyway ? null : await stuckShot(card, shots);
+  if (caught) throw Error(stuckText(caught.eye, caught.stuck));
   const drawn = await drawCard(card, world, shots, { width, height, profile, layers, signal });
   await writeNew(drawn.map((d, i) => ({ path: files[i]!, data: d.png })));
   if (world.unknown.length) console.error(`preview: not in this house, so not shown: ${world.unknown.join(', ')}`);
   emit({ view: 'card', width, height, profile, simulated: true,
-    shots: drawn.map(({ shot, png, settled }, i) => ({ name: shot.name, of: shot.of, file: files[i], bytes: png.byteLength, floor: shot.floor, ...(shot.camera ? { camera: shot.camera } : {}), layers: shot.layers ?? layers ?? ['lighting'], ...(settled ? {} : { settled }) })),
-    states: { file: v.states, date: world.date, time: world.time, weather: world.weather, set: world.set, unknown: world.unknown, ignored: world.ignored },
+    shots: drawn.map(({ shot, png, settled }, i) => ({ name: shot.name, of: shot.of, file: files[i], bytes: png.byteLength, floor: shot.floor, ...(shot.stand ? { camera: { position: shot.stand.eye, target: shot.stand.target, fov: shot.stand.fov }, inside: shot.stand.room !== undefined } : shot.camera ? { camera: shot.camera } : {}), layers: shot.layers ?? layers ?? ['lighting'], ...(settled ? {} : { settled }) })),
+    states: { ...(v.states === undefined ? {} : { file: v.states }), date: world.date, time: world.time, weather: world.weather, set: world.set, unknown: world.unknown, ignored: world.ignored },
     ms: Math.round(performance.now() - t0), warnings: card.warnings.slice(0, 3) });
 }
 
@@ -107,13 +125,18 @@ export async function runPreview(args: string[], emit: (summary: object) => void
     view: { type: 'string' }, collisions: { type: 'boolean' }, xray: { type: 'boolean' }, floor: { type: 'string' }, focus: { type: 'string' },
     out: { type: 'string' }, fast: { type: 'boolean' }, help: { type: 'boolean' },
     pixels: { type: 'string' }, layers: { type: 'string' }, width: { type: 'string' },
+    compare: { type: 'string' }, blend: { type: 'boolean' },
     marks: { type: 'boolean' }, 'mark-kinds': { type: 'string' }, 'max-marks': { type: 'string' }, legend: { type: 'string' },
     idmap: { type: 'string' }, profile: { type: 'string' }, bounds: { type: 'string' }, wall: { type: 'string' }, side: { type: 'string' },
-    states: { type: 'string' }, shot: { type: 'string', multiple: true }, json: { type: 'boolean' },
+    underlay: { type: 'boolean' },
+    states: { type: 'string' }, shot: { type: 'string', multiple: true }, json: { type: 'boolean' }, anyway: { type: 'boolean' },
+    camera: { type: 'string' }, target: { type: 'string' }, fov: { type: 'string' },
   } });
+  if (!values.help && (values.compare !== undefined || values.blend)) return (await import('./preview-compare.ts')).comparePreview(values, positionals, emit, signal);      // #934
   if (values.help) return console.log(help);
-  if (values.states !== undefined) return cardPreview(values, positionals, emit, signal);
+  if (values.states !== undefined || values.camera !== undefined || values.target !== undefined || values.fov !== undefined) return cardPreview(values, positionals, emit, signal);
   if (values.shot) throw Error('--shot needs --states FILE');
+  if (values.anyway) throw Error('--anyway needs --camera or --states');
   const out = values.out?.toLowerCase() ?? '';
   values.view ??= values.collisions ? 'plan' : 'iso';
   if (values.collisions) {
@@ -130,6 +153,7 @@ export async function runPreview(args: string[], emit: (summary: object) => void
     if (used && !ok) throw Error(`--${used} needs ${views}`);
   };
   only(['bounds'], plan, '--view plan');
+  only(['underlay'], plan && values.floor === 'site', '--view plan and --floor site');
   only(['xray'], !plan && !elevation, '--view iso');
   only(['wall', 'side'], elevation, '--view elevation');
   only(['profile'], !plan && !elevation, '--view iso');
@@ -165,7 +189,7 @@ export async function runPreview(args: string[], emit: (summary: object) => void
   const t0 = performance.now();
   const input = await realpath(positionals[0]);
   const text = source ?? await readFile(input, 'utf8');
-  const { house, warnings } = loadHouse(text, { dir: dirname(input), lenient: true });
+  const loaded = loadHouse(text, { dir: dirname(input), lenient: true }), { warnings } = loaded, house = elevation ? loaded.house : plannedHouse(loaded.house);   // #935
   if (elevation) {
     const font = findFont();
     if (!font && (values.marks || out.endsWith('.png'))) throw Error('No font for the elevation\'s text (set HOME_STUDIO_FONT)');
@@ -223,7 +247,9 @@ export async function runPreview(args: string[], emit: (summary: object) => void
     // a crop of one's own is kept; the plan's frame grows to hold what is highlighted
     const wider = values.collisions && !bounds && !values.focus ? collisionFrame(r.extent, house, parseYaml(text), undefined) : undefined;
     if (wider) r = draw(wider);
-    const extra = { features: house.site.features?.length ?? 0 };
+    const reference = values.underlay ? await (await import('./render-reference.ts')).overReference(r, house, parseYaml(text), dirname(input), { png: out.endsWith('.png'), text: out.endsWith('.svg') || !!font }) : undefined;
+    if (reference) r = reference.plan;
+    const extra = { features: house.site.features?.length ?? 0, ...(reference ? { underlay: reference.used } : {}) };
     if (values.marks || values.idmap || values.collisions) return printMarked(r, 'site', font, extra,
       (family) => values.collisions ? markCollisions(r, house, parseYaml(text), undefined, family) : markSite(r, house, { kinds, max: maxMarks, family }), (marks) => siteIdMap(r, house, marks));
     const bytes = out.endsWith('.svg') ? (await writeFile(values.out, r.svg, { flag: 'wx' }), Buffer.byteLength(r.svg))

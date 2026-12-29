@@ -1,0 +1,43 @@
+{
+  "id": "kitchen-settle",
+  "name": "Kitchen settle",
+  "category": "Dining",
+  "size": [
+    1.824,
+    0.58,
+    0.97
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "fabric": "fabric"
+  },
+  "default_materials": {
+    "frame": "white",
+    "fabric": "fabric"
+  },
+  "materials": {
+    "frame": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "frame"
+    },
+    "fabric": {
+      "color": "#7d8fa3",
+      "rough": 0.95,
+      "role": "fabric"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "bench high back storage farmhouse pinnsoffa kökssoffa allmoge bänk",
+  "type": "sofa",
+  "plan": "model",
+  "main": "frame"
+}

@@ -142,7 +142,7 @@ export async function draftMerge(houseOrProject: string, o: MergeOpts = {}): Pro
     const snap = autoSnapshot(status.house, 'before-ha-pull', { minutes: 0, files: old, ...(o.now ? { now: o.now } : {}) });
     if (!snap.entry) throw new DraftError(`no version could be kept first (${snap.error ?? snap.skipped}); nothing was written`, 2, { code: 'version' });
     kept = snap.entry.id;
-  }, async () => { if (text !== mine) await writeHouse(status.house, c.local, text); });
+  }, async () => { if (text !== mine) await writeHouse(status.house, c.file, text); });
   // both sides now start from Home Assistant's draft: what the result has besides is a change made here, for push to send
   // a file that should have been replaced and could not be keeps what was known about it
   const now: FileList = {};

@@ -108,6 +108,22 @@ describe('site within', () => {
     expect((await run([f, 'within', '--remove', '--write'])).code).toBe(0);
     expect(parse(readFileSync(f, 'utf8')).site.within).toBeUndefined();
   });
+  test('the windows: how far apart, how large and how high up, each on its own (#924)', async () => {
+    const f = file(), had = parse(text).site.within.windows;
+    const r = await run([f, 'within', '--window-spacing', '2.5', '--window-sill', '0,9', '--write']);
+    expect(r.err).toBe('');
+    expect(parse(readFileSync(f, 'utf8')).site.within.windows).toEqual({ ...had, spacing: 2.5, sill: 0.9 });
+    expect((await run([f, 'within', '--window-width', '1.2', '--window-height', '1.6'])).json().within.windows).toMatchObject({ spacing: 2.5, width: 1.2, height: 1.6, sill: 0.9, sides: { 5: false } });
+    // the usual ones first, then what is said
+    expect((await run([f, 'within', '--windows', 'yes', '--window-width', '1'])).json().within.windows).toEqual({ spacing: 3, width: 1, height: 1.4, sill: 0.8, sides: {} });
+    expect((await run([f, 'within', '--windows', 'no', '--write'])).json().within.windows).toBe(false);
+    expect((await run([f, 'within', '--window-width', '1'])).json().within.windows).toMatchObject({ spacing: 3, width: 1 });
+    // with another outline, what was said of a side that is gone goes
+    expect((await run([file(), 'within', '--size', '40x20', '--window-width', '1'])).json().within.windows).toMatchObject({ width: 1, sides: {} });
+    expect((await run([f, 'within', '--windows', 'no', '--window-width', '1'])).err).toContain('--windows no');
+    expect((await run([f, 'within', '--window-width', 'wide'])).err).toContain('--window-width must be a number');
+    expect((await run([f, 'within', '--window-width', '90'])).code).toBe(2);
+  });
   test('a rectangle, with the rest guessed and marked', async () => {
     const r = (await run([file(alone()), 'within', '--size', '36x14', '--on-floor', '2'])).json();
     expect(r.within).toMatchObject({ on_floor: 2, floors: 3, guessed: ['floor_height', 'floors', 'roof'] });

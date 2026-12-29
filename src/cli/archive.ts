@@ -115,6 +115,7 @@ async function pack(src: string, out?: string, priv = false, history = false, lo
   for (const [p, n] of left) console.log(`left out (${isHistory(p) ? 'history, --history' : 'private, --private'} packs it): ${p}${p.endsWith('/') ? ` (${n} file${n === 1 ? '' : 's'})` : ''}`);
   if (haSync.length) console.log(`left out (Home Assistant sync state, never packed): ${haSync.join(', ')}`);
   if (stripped.length) console.log(`left out (location, --location packs it): ${stripped.join(', ')}`);
+  if (leftOut.names('private').length) console.log(`left out (photos of saved views, --private packs them): ${leftOut.names('private').join(', ')}`);
   for (const l of leftOut.names('links')) console.log(`${linkLeftOut(l)}; --private packs it`);
   for (const [kind, words] of MORE) if (leftOut.has(kind)) console.log(`left out (${words}): ${leftOut.names(kind).join(', ') || 'yes'}`);
   if (!location && !priv && !history) console.log('made for someone else; for yourself, with everything but passwords and tokens: --for myself');

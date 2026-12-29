@@ -66,7 +66,8 @@ import { alternativesSection } from './alternatives-panel.ts';
 import { houseWork } from './house-work.ts';
 import { floorSources, historyOwns, installSection, provenanceSection } from './panel-history.ts';
 import { infoSection, modelSize } from './element-info.ts';
-import { TYPE_OPTIONS } from './catalogue.ts';
+import { typeOptions } from './catalogue.ts';
+import { UNIT_SIZES } from '../geom/kitchen-unit.ts';
 import YAML from 'yaml';
 import { LIBRARY } from '../geom/materials.ts';
 import type { Path } from './document.ts';
@@ -588,7 +589,7 @@ export class Panel {
       const size = this.inheritSize(this.targets(s, 'size'));
       if (size) add(t('Size'), size);
       else if (Array.isArray(v.size)) add(t('Size'), this.row(t('W × D × H'), ...v.size.slice(0, 3).map((x: number, i: number) => this.num([...p, 'size', i], x, ['w', 'd', 'h'][i]))));
-      const options = TYPE_OPTIONS[String(v.type)];
+      const options = typeOptions(v);
       const units = () => unitsRows({ ed, count: () => this.row(t('Base units'), this.num([...p, 'units'], v.units, t('units'), 'default')),
         set: (x) => (x === null ? this.unset([...p, 'units']) : this.set([...p, 'units'], x)) }, v);   // #860
       if (options) add(t('Options'), ...options.map(([key, label, kind, extra]) => {
@@ -596,6 +597,7 @@ export class Panel {
         if (key === 'units') return units();
         if (kind === 'num') return this.row(label, this.num(path, v[key], String(extra ?? ''), 'default'));
         if (kind === 'material') return this.row(label, ...this.mat(path, v[key], 'default'));
+        if (kind === 'width') return this.row(label, this.seg(extra as [string, string][], String(v.size?.[0] ?? ''), k => this.set([...p, 'size'], [Number(k), ...(v.size ?? UNIT_SIZES.base_door).slice(1)])));
         if (kind === 'list') {                       // whole numbers, comma separated; empty removes the key
           return this.row(label, ...textField<number[]>({
             id: fieldIdOf(path), label, value: Array.isArray(v[key]) ? v[key].join(', ') : '', placeholder: String(extra ?? ''),

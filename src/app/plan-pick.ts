@@ -42,16 +42,17 @@ export interface PlanPickOptions {
   reach?: number;
 }
 
-/** The plan's pickable shapes on floor fi (raw: the house file; floor: its normalized floor). */
-export function planScene(raw: any, floor: Floor | null, fi: number): PlanScene {
-  const walls = floorWalls(raw, fi);
+/** The plan's pickable shapes on floor fi (raw: the house file; floor: its normalized floor). `out`: the walls and
+ *  openings that are not in the house as it is shown (#935). */
+export function planScene(raw: any, floor: Floor | null, fi: number, out: (src: string) => boolean = () => false): PlanScene {
+  const walls = floorWalls(raw, fi).filter((w) => !out(w.src));
   const openings: PlanOpening[] = [];
   const doorW = floorSetting(raw, fi, 'door_width', 0.9), windowW = floorSetting(raw, fi, 'window_width', 1.2);
   for (const w of walls) {
     const rw = raw?.floors?.[fi]?.walls?.[w.index];
     const ops = Array.isArray(rw) ? [] : rw?.openings ?? [];
     ops.forEach((op: any, index: number) => {
-      if (!op) return;
+      if (!op || out(`${w.src}.openings[${index}]`)) return;
       const type = String(op.type ?? 'window');
       const width = Number(op.width ?? (type === 'door' ? doorW : type === 'open' ? 1.0 : windowW));
       const a = Number(op.offset ?? 0);

@@ -1,0 +1,50 @@
+{
+  "id": "toy-storage",
+  "name": "Toy storage with bins",
+  "category": "Children",
+  "size": [
+    0.99,
+    0.448,
+    0.94
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "fabric": "fabric",
+    "soft": "soft"
+  },
+  "default_materials": {
+    "frame": "white",
+    "fabric": "fabric_light",
+    "soft": "plant_light"
+  },
+  "materials": {
+    "frame": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "frame"
+    },
+    "fabric": {
+      "color": "#e9dfcd",
+      "rough": 1,
+      "role": "fabric"
+    },
+    "soft": {
+      "color": "#86b46c",
+      "rough": 0.9,
+      "role": "soft"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "boxes trays kids shelf backar lådor barn leksaker barnrum hylla",
+  "type": "sideboard",
+  "plan": "chest",
+  "main": "frame"
+}

@@ -1,0 +1,43 @@
+{
+  "id": "sofa-3-seat",
+  "name": "Sofa, 3 seats",
+  "category": "Living",
+  "size": [
+    2.28,
+    0.93,
+    0.842
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "frame": "frame"
+  },
+  "default_materials": {
+    "fabric": "fabric",
+    "frame": "oak"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#7d8fa3",
+      "rough": 0.95,
+      "role": "fabric"
+    },
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "couch settee three seater tresits tresitssoffa",
+  "type": "sofa",
+  "plan": "sofa",
+  "main": "fabric"
+}

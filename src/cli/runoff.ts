@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
 import { houseRunoff } from '../geom/runoff-barriers.ts';
 import { compass } from '../core/sun-study.ts';
+import { plannedHouse } from '../core/part-states.ts';
 
 const HELP = `usage: home-studio runoff <house.yaml> [--step M] [--json]
 Slope, approximate downhill flow, basins and water draining towards exterior doors, from the solved ground over the
@@ -25,7 +26,7 @@ export function runRunoff(argv: string[]): number {
     const path = resolve(pos[0]);
     const l = loadHouse(readFileSync(path, 'utf8'), { dir: dirname(path), lenient: true });
     if (l.problems.length) throw new Error(`${pos[0]}: ${problemText(l.problems)}`);
-    const r = houseRunoff(l.house, step);
+    const r = houseRunoff(plannedHouse(l.house), step);
     if (json) {
       const { height, slopePct, slopeDeg, aspect, flowDir, accumulation, solid, depressions, ...rest } = r;
       let maxAcc = 0; for (const v of accumulation) maxAcc = Math.max(maxAcc, v);

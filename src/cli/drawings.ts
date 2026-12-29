@@ -29,8 +29,8 @@ Every title block says "Check measurements on site" ; --note TEXT replaces it, -
 leaves it out. --lang is the language of the sheets' words (default the house's language, else English).
 --loose also draws garden furniture and other loose things outside on the facades; by default only what is fixed to
 the building is drawn, and the title block names the rest.
---planned also draws the planned parts of the house (house_parts with built: false), for drawings of a planned
-change such as a building permit; by default only what is built is drawn.
+--planned also draws the planned parts of the house (house_parts with built: false), without what they replace, for
+drawings of a planned change such as a building permit; by default only what is built is drawn.
 Default A3 at 1:50. A floor that does not fit takes the most detailed scale that does, and the reason is printed.`;
 
 export async function runDrawings(argv: string[]): Promise<number> {

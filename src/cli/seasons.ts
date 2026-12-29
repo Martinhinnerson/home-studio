@@ -15,6 +15,7 @@ import { zonedTime, zoneOffset, type Zone } from '../core/solar.ts';
 import { frameBox, PROFILES, profileName } from '../viewer/profiles.ts';
 import { DEFAULT_PLACE, SEASON_DAYS, SEASON_NAMES, seasonLabel, seasonOf, type SeasonName } from '../viewer/season.ts';
 import { findFont, rasterise } from './render-plan.ts';
+import { plannedHouse } from '../core/part-states.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const LIBRARY = join(ROOT, 'library');
@@ -50,7 +51,7 @@ export async function runSeasons(argv: string[], emit: (o: object) => void = (o)
   if (!(W >= 200 && W <= 2000)) { console.error('--width is 200 to 2000 px'); return 2; }
 
   const file = resolve(positionals[0]!), dir = dirname(file);
-  const { house } = loadHouse(await readFile(file, 'utf8'), { dir, lenient: true });
+  const house = plannedHouse(loadHouse(await readFile(file, 'utf8'), { dir, lenient: true }).house);      // as planned: planned parts in, what they replace out (#935)
   const site = house.site;
   const located = Number.isFinite(site.latitude) && Number.isFinite(site.longitude);
   const place = located ? { latitude: Number(site.latitude), longitude: Number(site.longitude) } : { ...DEFAULT_PLACE };

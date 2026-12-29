@@ -24,7 +24,8 @@ The apartment house a home is in (site.within): a plain white building round the
   context: seen in 3D, in the plan and by the sun, and in no area, quantity or model file.
 settings: --floors N (storeys above the ground)  --on-floor N (the storey of the home's lowest floor; 0: the ground floor)
   --floor-height M  --ground-height M (the ground floor's)  --plinth M  --roof flat|gable|hip  --roof-height M
-  --color '#rrggbb'  --windows yes|no  --name TEXT
+  --color '#rrggbb'  --windows yes|no (yes: the usual ones)  --window-spacing M (from middle to middle)  --window-width M
+  --window-height M  --window-sill M (over each floor)  --name TEXT
 --building takes the outline from the site.context file when it has the building, else from OpenStreetMap through the
   Overpass API: THAT SENDS the way number, or the point given, to the service. The home is laid against the building's
   walls; the ways to lay it are listed best first (flush: the share of its outline against the building's, 0 to 1), and --direction N
@@ -35,16 +36,17 @@ The home never moves: the ground is put under it (site.grade is taken away, as t
 A dry run unless --write.`;
 
 const OVERPASS = 'https://overpass-api.de/api/interpreter';
+const WINDOW = ['spacing', 'width', 'height', 'sill'] as const;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export async function runWithin(argv: string[], deps: { fetch?: typeof fetch } = {}): Promise<number> {
   try {
     const text = { type: 'string' } as const, { values: v, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
       building: text, direction: text, endpoint: text, size: text, outline: text, floors: text, 'on-floor': text, 'floor-height': text, 'ground-height': text, plinth: text,
-      roof: text, 'roof-height': text, color: text, windows: text, name: text, remove: { type: 'boolean' }, write: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      roof: text, 'roof-height': text, color: text, windows: text, 'window-spacing': text, 'window-width': text, 'window-height': text, 'window-sill': text, name: text, remove: { type: 'boolean' }, write: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } });
     if (v.help || positionals.length !== 1) { (v.help ? console.log : console.error)(HELP); return v.help ? 0 : 1; }
-    const num = (k: 'direction' | 'floors' | 'on-floor' | 'floor-height' | 'ground-height' | 'plinth' | 'roof-height'): number | undefined => {
+    const num = (k: 'direction' | 'floors' | 'on-floor' | 'floor-height' | 'ground-height' | 'plinth' | 'roof-height' | `window-${typeof WINDOW[number]}`): number | undefined => {
       const s = v[k];
       if (s === undefined) return undefined;
       const n = Number(s.replace(',', '.'));
@@ -97,9 +99,14 @@ export async function runWithin(argv: string[], deps: { fetch?: typeof fetch } =
 
     // what was said by hand is no guess
     const roof = { ...(fields.roof as object | undefined), ...(v.roof !== undefined && { type: v.roof }), ...(num('roof-height') !== undefined && { height: num('roof-height') }) };
+    const sizes = Object.fromEntries(WINDOW.map((k) => [k, num(`window-${k}`)] as const).filter(([, x]) => x !== undefined)), sized = Object.keys(sizes).length > 0;
+    if (v.windows !== undefined && v.windows !== 'yes' && v.windows !== 'no') throw new Error('--windows is yes or no');
+    if (v.windows === 'no' && sized) throw new Error('--windows no goes without --window-spacing, --window-width, --window-height and --window-sill');
+    // sizes change the windows there are, side by side; after --windows yes, the usual ones
+    const windows = v.windows === 'no' ? false : !sized ? null : v.windows === 'yes' ? { spacing: null, width: null, height: null, sill: null, sides: null, ...sizes } : sizes;
     const given: Record<string, unknown> = { floors: num('floors'), on_floor: onFloor, floor_height: num('floor-height'), ground_height: num('ground-height'), plinth: num('plinth'), color: v.color, name: v.name,
       ...(v.roof !== undefined || v['roof-height'] !== undefined ? { roof: { ...(had && !fields.roof ? had.roof : {}), ...roof } } : {}),
-      ...(v.windows !== undefined ? { windows: v.windows === 'no' ? false : v.windows === 'yes' ? null : (() => { throw new Error('--windows is yes or no'); })() } : {}) };
+      ...(v.windows !== undefined || sized ? { windows } : {}) };
     for (const [k, x] of Object.entries(given)) if (x !== undefined) { fields[k] = x; if (Array.isArray(fields.guessed)) fields.guessed = fields.guessed.filter((g) => g !== k); }
     if (Array.isArray(fields.guessed) && !fields.guessed.length) delete fields.guessed;
     if (v.remove) { if (Object.keys(fields).length) throw new Error('--remove goes alone'); if (!had) throw new Error('the house has no site.within'); }

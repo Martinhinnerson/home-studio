@@ -1,5 +1,5 @@
 // `geo` (#406): place the house on the map. set / show / from-registration / fetch-context / fetch-boundary. Dry runs
-// unless --write; fetch-context, fetch-boundary and fetch-heights (and fit, for a building the
+// unless --write; account, fetch-context, fetch-boundary, fetch-heights and fetch-photo (and fit, for a building the
 // house's context file does not have) are the only commands that go on the network, and only when run.
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -11,7 +11,7 @@ import type { P2 } from '../core/spec.ts';
 import { bearing, contextBuildings, geoFromProjected, geoProblem, latLonToModel, modelToLatLon, overpassQuery, overpassToGeoJSON, type SiteGeo } from '../core/geo.ts';
 import { mergeFetched, stamped, type Collection } from '../core/neighbour-merge.ts';
 import { systemId, systemOf } from '../io/crs.ts';
-import { LM_ATTRIBUTION, LM_BUILDINGS_URL, LM_LICENCE, LM_MAX_RADIUS, LM_PARCELS_URL } from '../io/lantmateriet.ts';
+import { LM_ATTRIBUTION, LM_BUILDINGS_URL, LM_LICENCE, LM_MAX_RADIUS, LM_PARCELS_URL, LM_VECTOR_STAC } from '../io/lantmateriet.ts';
 import { writeImportedParcel } from '../io/parcel-import.ts';
 import { houseZero } from '../io/heights-place.ts';
 import { importParcel, inSurvey } from '../io/registration.ts';
@@ -20,17 +20,27 @@ import { addBuildings, buildingAt, buildingsOf, fitBuilding, frameAt, geoOf, onl
 import { houseShape } from '../geom/house-outline.ts';
 import { refuseShownText } from '../app/shown-mark.ts';
 import { lmBuildings, lmParcel } from './geo-lm.ts';
+import { accountReport } from './geo-account.ts';
 import { fetchHeights } from './geo-heights.ts';
+import { fetchPhoto } from './geo-photo.ts';
+import { lmBuildingsFromFile, sizeWords, type FetchedFile } from './lm-buildings-file.ts';
+import { LmRefused } from './lm-files.ts';
 import { applyTransform, fromSpec, invertTransform } from '../io/registration.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
 
-const HELP = `home-studio geo <house.yaml> show
+const HELP = `home-studio geo account
+home-studio geo <house.yaml> show
 home-studio geo <house.yaml> set --lat N --lon E [--north DEG] [--anchor x,y] [--write]
 home-studio geo <house.yaml> from-registration [--crs EPSG:3006] [--anchor x,y] [--write]
 home-studio geo <house.yaml> fit --building <osm way id | lat,lon> [--direction N] [--endpoint URL] [--write]
-home-studio geo <house.yaml> fetch-context [--source osm|lantmateriet] [--radius 150] [--out file.geojson] [--endpoint URL] [--replace] [--write]
+home-studio geo <house.yaml> fetch-context [--source osm|lantmateriet] [--radius 150] [--product direct|download] [--out file.geojson] [--endpoint URL] [--replace] [--write]
 home-studio geo <house.yaml> fetch-boundary [--collection ID] [--endpoint URL] [--default-setback M] [--replace] [--write]
 home-studio geo <house.yaml> fetch-heights [--source lantmateriet|copernicus] [--radius 100] [--out file.tif] [--datum H | --zero H] [--exclude '[[x,y],...]'] [--keep-clear NAME] [--endpoint URL] [--replace] [--write]
+home-studio geo <house.yaml> fetch-photo [--list] [--leaves on|off] [--year N] [--margin 10] [--floor ID] [--out references/photo.jpg] [--endpoint URL] [--replace] [--write]
+account says what the Lantmäteriet account can give, before anything is fetched: the direct services and the download
+  products are ordered one by one on Geotorget, and one may answer (state: answers) while another is refused (not
+  ordered: 403). It needs no house and SENDS nothing of one: only the account, to Lantmäteriet, with a question about a
+  public square in Stockholm and for the first byte of a file. Without an account it asks nothing and says how to get one.
 Where the house is on the earth: site.geo {lat, lon, north_deg, anchor}. lat/lon (WGS84 degrees) is where the model point
   anchor (default 0,0) stands; north_deg is the compass bearing of the model's +y axis (0: +y is north).
 show prints the placement, the plot's corners as lat/lon and a map link.
@@ -52,6 +62,11 @@ fetch-context downloads the building outlines within --radius metres from OpenSt
   --source lantmateriet asks Lantmäteriet's Byggnad Direkt instead (radius at most 500 m), with the account in
   <config>/lantmateriet.json (HOME_STUDIO_CONFIG, else ~/.config/home-studio); © Lantmäteriet, CC BY 4.0. The house's
   own buildings (their middle on the plot) are left out. Without an account it says how to get one (Geotorget).
+  When the account has no access to Byggnad Direkt (403), the download product "Byggnad Nedladdning, vektor" is used
+  instead, and the output says so (product: download, and note). That SENDS THE BOX round the house's place to
+  Lantmäteriet's open catalogue and downloads the whole municipality's buildings (some tens of MB), of which only those
+  within --radius are kept. --product download asks for it at once, --product direct never falls back on it;
+  --catalogue URL is another address of the catalogue.
 fetch-boundary asks Lantmäteriet's Fastighetsindelning Direkt (same account) for the property area that holds the
   site.geo anchor and writes it as site.parcel, as import-parcel does: through site.registration when its survey points
   name their system, else through site.geo. Setbacks and hand-moved corners stay (--replace overwrites them).
@@ -71,7 +86,17 @@ fetch-heights fetches the ground's heights round the plot (--radius metres from 
   --exclude and --keep-clear keep the heights out of an outline or a garden feature, as in terrain import (kept in
   site.terrain.import, which a later fetch keeps honouring).
   The output's "operation" is the same as a command of an edit batch (terrain.import).
-set, from-registration, fit, fetch-context, fetch-boundary and fetch-heights change the house only with --write.`;
+fetch-photo puts Lantmäteriet's aerial photo of the plot (and --margin metres round it) under the plan: cut out of the
+  download product "Ortofoto Nedladdning", turned and scaled into the model's frame, saved in the house's folder
+  (references/, assets/references/ in a project) and placed, locked, as the ground floor's reference picture
+  (underlay.set) with its credit; © Lantmäteriet, CC BY 4.0. Without --list or --write it SENDS NOTHING and says what
+  would be sent and written. --list SENDS THE BOX round the plot, in longitude and latitude and without the account, to
+  the open catalogue, and lists the photos with their dates. --write does that and reads the parts of the photo that the
+  box needs, with the account (order "Ortofoto Nedladdning" on Geotorget). The newest photo in colour is taken;
+  --leaves off is good for ground, hedges and shores, --leaves on for tree crowns (guessed from the date), --year N picks
+  a year. At most 40 million pixels are read and 12 million written. --replace takes the place of a picture that is there.
+  See it with the plan on it: preview --view plan --floor site --underlay.
+set, from-registration, fit, fetch-context, fetch-boundary, fetch-heights and fetch-photo change the house only with --write.`;
 
 const pair = (s: string, what: string): P2 => {
   const v = s.split(',').map((x) => Number(x.trim()));
@@ -96,9 +121,14 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
       lat: { type: 'string' }, lon: { type: 'string' }, north: { type: 'string' }, anchor: { type: 'string' }, crs: { type: 'string' },
       radius: { type: 'string' }, out: { type: 'string' }, endpoint: { type: 'string' }, write: { type: 'boolean' },
       building: { type: 'string' }, direction: { type: 'string' },
-      source: { type: 'string' }, datum: { type: 'string' }, zero: { type: 'string' }, collection: { type: 'string' }, 'default-setback': { type: 'string' }, replace: { type: 'boolean' },
+      source: { type: 'string' }, product: { type: 'string' }, catalogue: { type: 'string' }, datum: { type: 'string' }, zero: { type: 'string' }, collection: { type: 'string' }, 'default-setback': { type: 'string' }, replace: { type: 'boolean' },
+      leaves: { type: 'string' }, year: { type: 'string' }, margin: { type: 'string' }, floor: { type: 'string' }, list: { type: 'boolean' },
       exclude: { type: 'string', multiple: true }, 'keep-clear': { type: 'string', multiple: true }, help: { type: 'boolean', short: 'h' },
     } });
+    if (!values.help && (positionals[0] === 'account' && positionals.length === 1 || positionals[1] === 'account')) {
+      console.log(JSON.stringify(await accountReport(deps, values.endpoint)));
+      return 0;
+    }
     if (values.help || positionals.length < 2) { console.log(HELP); return values.help ? 0 : 1; }
     const [housePath, sub] = positionals;
     const source = await readFile(housePath);
@@ -197,11 +227,22 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
       if (radius <= 0 || radius > most) throw new Error(`--radius: 1 to ${most} metres${lm ? ' (Lantmäteriet answers no larger area)' : ''}`);
       const dir = dirname(resolve(housePath));
       const file = resolve(values.out ?? join(dir, basename(housePath).replace(/\.ya?ml$/i, '') + '.context.geojson'));
-      let gj: Collection & { licence?: string }, own: number | undefined;
+      let gj: Collection & { licence?: string }, own: number | undefined, from: Record<string, unknown> = {};
+      const product = values.product;
+      if (product !== undefined && (!lm || (product !== 'direct' && product !== 'download'))) throw new Error(lm ? `--product: direct or download, not "${product}"` : '--product needs --source lantmateriet');
       if (lm) {
-        const r = await lmBuildings(g, radius, site.plot, values.endpoint ?? LM_BUILDINGS_URL, deps);
-        gj = { type: 'FeatureCollection', features: r.features, attribution: LM_ATTRIBUTION, licence: LM_LICENCE, source: 'Lantmäteriet, Byggnad Direkt', radius };
+        let r: { features: Collection['features']; own: number } | undefined, file: FetchedFile | undefined;
+        if (product !== 'download') try {
+          r = await lmBuildings(g, radius, site.plot, values.endpoint ?? LM_BUILDINGS_URL, deps);
+        } catch (e) {
+          if (product === 'direct' || !(e instanceof LmRefused) || e.status !== 403) throw e;
+          console.error('Byggnad Direkt answered 403: the account has no access to it. The download product is used instead.');
+        }
+        if (!r) r = file = await lmBuildingsFromFile(g, radius, site.plot, values.catalogue ?? LM_VECTOR_STAC, deps, (s) => console.error(s));
+        gj = { type: 'FeatureCollection', features: r.features, attribution: LM_ATTRIBUTION, licence: LM_LICENCE, source: file ? 'Lantmäteriet, Byggnad Nedladdning, vektor' : 'Lantmäteriet, Byggnad Direkt', radius };
         own = r.own;
+        from = { product: file ? 'download' : 'direct', ...(file ? { files: file.files, warnings: file.warnings } : {}),
+          ...(file && product !== 'download' ? { note: `Byggnad Direkt answered 403, so the buildings are from the download product: ${sizeWords(file)}` } : {}) };
       } else {
         const endpoint = values.endpoint ?? OVERPASS;
         const f = deps.fetch ?? fetch;
@@ -217,9 +258,9 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
       const rel = relative(dir, file).split('\\').join('/');
       const shown = contextBuildings(gj, g, { radius: radius * 1.5, plot: site.plot }).length;
       if (doc.get(['site', 'context']) !== rel) { doc.set(['site', 'context'], rel); changed = true; }
-      out = { version: 1, command: 'geo fetch-context', dryRun: !values.write, source, file, buildings: gj.features.length, ...(own !== undefined ? { ownLeftOut: own } : {}),
+      out = { version: 1, command: 'geo fetch-context', dryRun: !values.write, source, ...from, file, buildings: gj.features.length, ...(own !== undefined ? { ownLeftOut: own } : {}),
         neighbours: shown, context: rel, attribution: gj.attribution,
-        ...(values.write ? {} : { note: 'site.context not set: pass --write' }) };
+        ...(values.write ? {} : { note: [from.note, 'site.context not set: pass --write'].filter(Boolean).join('. ') }) };
     } else if (sub === 'fetch-boundary') {
       const g = site.geo;
       if (!g) throw new Error('place the house first: geo set --lat N --lon E --write, or geo from-registration --write');
@@ -247,7 +288,12 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
         write: values.write, replace: values.replace, datum: number(values.datum, '--datum'), zero: number(values.zero, '--zero'), ...keptOutArgs(values.exclude, values['keep-clear']) }, deps);
       console.log(JSON.stringify(r));
       return 0;
-    } else throw new Error(`unknown geo command "${sub}" (show, set, from-registration, fit, fetch-context, fetch-boundary, fetch-heights)`);
+    } else if (sub === 'fetch-photo') {
+      const r = await fetchPhoto(housePath, { leaves: values.leaves, year: number(values.year, '--year'), margin: number(values.margin, '--margin'), floor: values.floor, out: values.out,
+        endpoint: values.endpoint, list: values.list, replace: values.replace, write: values.write }, deps);
+      console.log(JSON.stringify(r));
+      return 0;
+    } else throw new Error(`unknown geo command "${sub}" (account, show, set, from-registration, fit, fetch-context, fetch-boundary, fetch-heights, fetch-photo)`);
 
     if (values.write && changed) await commitHouse(housePath, source, doc.toString());
     console.log(JSON.stringify(out));

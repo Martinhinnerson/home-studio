@@ -1,0 +1,44 @@
+{
+  "id": "tv-storage",
+  "name": "TV storage with shelves",
+  "category": "Living",
+  "size": [
+    2.4,
+    0.449,
+    1.95
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "metal": "metal"
+  },
+  "default_materials": {
+    "frame": "white",
+    "metal": "steel"
+  },
+  "materials": {
+    "frame": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "frame"
+    },
+    "metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "media wall unit television combination cabinet tv-möbel vägg bokhylla kombination",
+  "type": "bookcase",
+  "plan": "cabinet",
+  "main": "frame"
+}

@@ -16,6 +16,7 @@ import { stageWithConstraints } from '../core/constraints-stage.ts';
 import { revisionOf } from '../core/sha256.ts';
 import { AltError } from '../core/alternatives.ts';
 import { checkIsland, checkWidenDoor, FeasibilityError, FEASIBILITY_EXIT, INFEASIBLE_EXIT, islandText, widenText } from '../core/feasibility.ts';
+import { plannedHouse } from '../core/part-states.ts';
 
 const HELP = `usage: home-studio feasible <house.yaml> island --room <key|floor/key|name> --size 2.0x0.9 [--clearance 1.1] [--end-clearance M] [--floor ID] [--grid M] [--limit N] [--json]
        home-studio feasible <house.yaml> widen-door <opening id> --width 1.0 [--jamb 0.1] [--json]
@@ -87,7 +88,7 @@ async function compare(house: string, o: Record<string, string>, json: boolean):
   const costs = o.costs ? parse(await readFile(resolve(o.costs), 'utf8')) as Costs : undefined;
   const current = await readFile(house, 'utf8'), dir = dirname(house);
   const entry = async (name: string, text: string, extra: Partial<FeasInput> = {}): Promise<FeasInput> => ({
-    name, house: loadHouse(text, { dir, lenient: true }).house, metrics: await metricsFor(house, text, costs), ...extra,
+    name, house: plannedHouse(loadHouse(text, { dir, lenient: true }).house), metrics: await metricsFor(house, text, costs), ...extra,
     ...(im ? { island: checkIsland(text, { room: im[1], size: [+im[2], +im[3]] }) } : {}),
   });
   const inputs = [await entry('base', current)];

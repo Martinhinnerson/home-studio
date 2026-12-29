@@ -154,6 +154,8 @@ export interface SavedView {
   cutaway?: boolean;
   /** Exactly these layers on; absent: leave as they are. */
   layers?: TwinLayer[];
+  /** How the building the home is in is shown; absent: leave as it is. (1.19, #924) */
+  building?: BuildingMode;
   /** Seconds the editor's tour takes to fly here (0: cut) and pauses here (#404). The viewer ignores both. */
   travel?: number;
   hold?: number;
@@ -350,10 +352,10 @@ export interface HouseViewer {
   setLens?(lens: LensChoice): void;
   /** The lens chosen: only what differs from the normal one. (1.16) */
   getLens?(): LensChoice;
-  /** Camera, floor, cutaway and layers now, as a saved view (id 'current'). (1.5) */
+  /** Camera, floor, cutaway, layers and, when the twin has one, the building round the home now, as a saved view (id 'current'). (1.5) */
   getView?(): SavedView;
   /** Show a saved view. transition (ms, default 0) eases the camera there; 0, or the user's reduced-motion setting,
-   *  jumps. Floor, cutaway and layers switch at once. Resolves when the camera is there (or the move was replaced). (1.5) */
+   *  jumps. Floor, cutaway, layers and building switch at once. Resolves when the camera is there (or the move was replaced). (1.5) */
   setView?(view: SavedView, opts?: { transition?: number; reducedMotion?: boolean }): Promise<void>;
   /** Fly through the waypoints, each reached at its `at` seconds. Resolves at the end or when stopped. (1.5) */
   playPath?(waypoints: readonly Waypoint[], opts?: { reducedMotion?: boolean }): Promise<void>;

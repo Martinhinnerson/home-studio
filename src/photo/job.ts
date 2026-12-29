@@ -13,6 +13,8 @@ import type { V3 } from '../geom/mesh.ts';
 import type { PhotoWish } from './wish.ts';
 import { takePhoto } from './render.ts';
 import { gather } from './scene.ts';
+import { litScene } from './lights.ts';
+import { stuckInPhoto } from './stand.ts';
 import { asShown } from './shown.ts';
 import { PhotoError, setup } from './setup.ts';
 import { findView, goodSun, LOWEST, realSun } from './shot.ts';
@@ -29,9 +31,9 @@ async function picture(dir: string, wish: PhotoWish, files: Record<string, strin
   JSON.stringify(house, (k, v) => { if (k === 'model' && typeof v === 'string' && /\.(glb|gltf)$/i.test(v) && !v.startsWith('library:') && !files[cleanPath(v)]) gone.add(cleanPath(v)); return v; });
   const inLibrary = (p: string) => { if (p.split(/[\\/]/).includes('..')) throw new Error(`no file ${p}`); return library(p); };
   const seen = asShown(house, wish.shown), nodes = (await build(gone.size ? withoutModels(seen.house, gone) : seen.house, { readFile: async (p) => (p.startsWith('library:') ? inLibrary(p) : own(p)), lenient: true, modelOnly: true })).nodes;
-  const g = gather(seen.view(nodes));
+  const shown = seen.view(nodes), g = gather(shown);
   if (!g.pieces.length) throw new Wrong('empty');
-  const camera = wish.camera ? { position: wish.camera.position as V3, target: wish.camera.target as V3, fov: wish.camera.fov } : findView(g, wish.width / wish.height);
+  const camera = wish.camera ? { position: wish.camera.position as V3, target: wish.camera.target as V3, fov: wish.camera.fov } : findView(g, wish.width / wish.height, undefined, ((stuck) => (eye) => !!stuck(eye))(stuckInPhoto(house, shown, g)));
   let sun = goodSun(camera);
   if (wish.sun) {
     const { latitude, longitude } = house.site;
@@ -42,7 +44,7 @@ async function picture(dir: string, wish: PhotoWish, files: Record<string, strin
   say({ step: 'scene' });
   const put = async (name: string, png: Uint8Array) => { const at = join(dir, name); await writeFile(at + '.part', png); await rename(at + '.part', at); };
   let looks = 0;
-  const p = await takePhoto(g, { camera, sun, width: wish.width, height: wish.height, samples: wish.samples }, signal, undefined, () => say({ step: 'render' }),
+  const room = litScene(seen.house, shown, g, camera.position, { whole: !wish.shown || wish.shown.outside }), p = await takePhoto(room.g, { camera, lights: room.lights, sun, width: wish.width, height: wish.height, samples: wish.samples }, signal, undefined, () => say({ step: 'render' }),
     async (png) => { await put('look.png', png); say({ step: 'render', look: ++looks }); });
   await put('photo.png', p.png);
 }

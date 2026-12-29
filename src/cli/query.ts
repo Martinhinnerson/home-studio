@@ -24,6 +24,7 @@ import {
   bodyClearance, floorScene, gap, outdoorScene, polySegDistance, rotatedRect, wallDistances,
   type Body, type FloorScene, type PairResult,
 } from '../geom/clearance.ts';
+import { statesOf } from '../core/part-states.ts';
 
 export const queryHelp = `home-studio query <house.yaml> <command> [args] [--json]
   contents <room key|floor/key>   items, devices, lamps and openings in a room
@@ -327,7 +328,24 @@ function violations(ctx: Ctx, floor: string | undefined, limit: number) {
 }
 
 /** The `violations` matches of a loaded house (staged text included), for the health report. */
-export const violationsOf = (loaded: { house: House; document: { raw(): any } }, limit = 500) => violations(context(loaded.house, loaded.document.raw()), undefined, limit).matches;
+export const violationsOf = (loaded: { house: House; document: { raw(): any } }, limit = 500) => inStates(loaded.house, loaded.document.raw(), undefined, limit).matches;
+
+/** `violations` of the house in each of its states, today's and the planned one (#935), put together floor by floor: what is found in both is said once. */
+function inStates(house: House, raw: any, floor: string | undefined, limit: number): ReturnType<typeof violations> {
+  const [first, ...rest] = statesOf(house).map((h) => violations(context(h, raw), floor, limit));
+  for (const { matches } of rest) for (const m of matches) {
+    const had = first!.matches.find((x) => x.floor === m.floor);
+    if (!had) { first!.matches.push(m); continue; }
+    for (const k of ['overlaps', 'doors', 'outside', 'inWalls', 'walls'] as const) {
+      const list = had[k] as unknown[], seen = new Set(list.map((x) => JSON.stringify(x))), more = (m[k] as unknown[]).filter((x) => !seen.has(JSON.stringify(x)));
+      list.push(...more);
+      had.counts[k] += more.length;
+    }
+    had.unmeasured = m.unmeasured || had.unmeasured ? [...new Set([...(had.unmeasured ?? []), ...(m.unmeasured ?? [])])] : undefined;
+    had.truncated ||= m.truncated;
+  }
+  return first!;
+}
 
 // ---- ground --------------------------------------------------------------------------------------------------------
 
@@ -458,7 +476,7 @@ export async function query(args: string[]) {
   const result = p.command === 'contents' ? contents(ctx, p.target!, p.floor)
     : p.command === 'near' ? near(ctx, p.target!, p.floor, radius, p.limit)
     : p.command === 'clearance' ? clearance(ctx, p.target!, p.floor, radius)
-    : violations(ctx, p.floor, p.limit);
+    : inStates(loaded.house, loaded.document.raw(), p.floor, p.limit);
   // Problems for --fail: overlaps, blocked doors, outside rooms, in walls and wall diagnostics; not stacked, touching or info.
   const problems = p.command === 'violations'
     ? (result as { matches: { counts: Record<string, number> }[] }).matches.reduce((n, m) =>

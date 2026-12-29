@@ -7,7 +7,7 @@ import { HaError } from '../ha/client.ts';
 import { HaTarget, isHaTarget, parseTarget } from '../io/publish-target.ts';
 import { countFiles, type FileList } from '../core/ha-files.ts';
 import { matchInstance } from '../core/ha-instance.ts';
-import { DraftError, filesText, noteInstance, readBase, readHouse, readSync, sha, syncPath } from './ha-draft.ts';
+import { DraftError, filesText, noteInstance, readBase, readHouse, readSync, sha, syncPath, withoutPhotos } from './ha-draft.ts';
 import { compared, lookAtFiles, namesFor } from './ha-files.ts';
 
 export const haStatusHelp = `usage: home-studio ha status <project|house.yaml> [--json]
@@ -39,7 +39,7 @@ export function whyOf(e: unknown): Unreachable {
 }
 
 export async function haStatus(houseOrProject: string, o: { target?: HaTarget; /** a last sync that does not know its Home Assistant's id yet gets it (noteInstance) */ note?: boolean } = {}): Promise<HaStatus & { house: string }> {
-  const paths = syncPath(houseOrProject), bytes = await readHouse(paths.house);
+  const paths = syncPath(houseOrProject), bytes = withoutPhotos(await readHouse(paths.house));
   const lastSync = await readSync(paths.syncFile), at = (await stat(paths.house)).mtime.toISOString();
   const facts: HaFacts = { url: null, computer: { hash: sha(bytes), at }, lastSync, canCombine: !!lastSync && (await readBase(paths, lastSync)) !== null };
   let t = o.target;

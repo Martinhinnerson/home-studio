@@ -1,0 +1,36 @@
+{
+  "id": "chair-spindle",
+  "name": "Chair, spindle back",
+  "category": "Dining",
+  "size": [
+    0.45,
+    0.471,
+    0.882
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame"
+  },
+  "default_materials": {
+    "frame": "black"
+  },
+  "materials": {
+    "frame": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "dining wooden stick kitchen chair pinnstol matstol köksstol trä",
+  "type": "chair",
+  "plan": "chair",
+  "main": "frame"
+}

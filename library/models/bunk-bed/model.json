@@ -1,0 +1,50 @@
+{
+  "id": "bunk-bed",
+  "name": "Bunk bed",
+  "category": "Children",
+  "size": [
+    0.98,
+    2.06,
+    1.62
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "soft": "soft",
+    "fabric": "fabric"
+  },
+  "default_materials": {
+    "frame": "white",
+    "soft": "bedding",
+    "fabric": "fabric_warm"
+  },
+  "materials": {
+    "frame": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "frame"
+    },
+    "soft": {
+      "color": "#f4f1ea",
+      "rough": 1,
+      "role": "soft"
+    },
+    "fabric": {
+      "color": "#dfa94b",
+      "rough": 0.95,
+      "role": "fabric"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "kids two beds ladder barnsäng stege barnrum",
+  "type": "bed",
+  "plan": "bed",
+  "main": "frame"
+}

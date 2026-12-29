@@ -7,6 +7,7 @@ import { HOUSE_MODEL } from '../core/model-spec.ts';
 import { showLength } from '../core/display-units.ts';
 import { fitFindings } from '../core/inspect/fit.ts';
 import { CATALOGUE, PLACE_DEFAULTS } from './catalogue.ts';
+import { kitchenThing } from './kitchen-things.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor, Selection } from './editor.ts';
 import { layoutWords } from './house-check-words.ts';
@@ -114,13 +115,16 @@ function misfits(ed: Editor, ids: string[]): string[] {
 export function replaceWith(ed: Editor, type: string, extra?: Record<string, unknown>, piece?: { id: string; spec: ModelSpec }): boolean {
   if (!replacing(ed)) return false;
   if (swedishComing(replaceWith, () => { replaceWith(ed, type, extra, piece); })) return true;      // a moment, just after the opening
+  // one of the kitchen cabinets, or a model with a usual height: the piece keeps the height the old one stood at
+  const unit = kitchenThing(type), { z: _z, ...made } = { ...unit?.extra, ...extra } as Record<string, unknown>;
+  const cardName = unit?.name ?? CATALOGUE.find((c) => c.type === type)?.name ?? type;
   const model = typeof extra?.model === 'string' ? extra.model : '', own = model.startsWith(HOUSE_MODEL) ? ed.raw?.models?.[model.slice(HOUSE_MODEL.length)]?.name : null;
-  const name = piece?.spec.name ?? (model ? String(own || modelName(model)) : t(CATALOGUE.find((c) => c.type === type)?.name ?? type));
+  const name = piece?.spec.name ?? (model ? String(own || modelName(model)) : t(cardName));
   const word = !piece && Object.hasOwn(MODEL_NAMES, model) ? pieceWord(MODEL_NAMES[model]!)
-    : !piece && !model ? pieceWord(CATALOGUE.find((c) => c.type === type)?.name ?? type) : { en: String(name), sv: String(name) };
+    : !piece && !model ? pieceWord(cardName) : { en: String(name), sv: String(name) };
   const like = /\.glb$/i.test(model) ? [...(ed.raw?.floors ?? []).flatMap((f: any) => f?.furniture ?? []), ...(ed.raw?.site?.outdoor ?? [])].find((x: any) => x?.model === model) : null;
   const drawn = like?.keep_materials !== undefined ? { keep_materials: like.keep_materials } : {};      // as the house already draws that file
-  if (run(ed, name, word, type, (d) => (piece ? { model: putInHouse(d, piece.id, piece.spec), size: piece.spec.size } : { ...PLACE_DEFAULTS[type], ...drawn, ...extra }))) rememberPlaced(type, extra, piece?.id);
+  if (run(ed, name, word, unit?.builds ?? type, (d) => (piece ? { model: putInHouse(d, piece.id, piece.spec), size: piece.spec.size } : { ...PLACE_DEFAULTS[type], ...drawn, ...made }))) rememberPlaced(type, extra, piece?.id);
   return true;
 }
 

@@ -32,6 +32,7 @@ export const RULE_NAMES: Record<RuleId, { name: string; limit?: string; note?: s
   'room-window': { name: msg('Every room to live in has a window') },
   'opening-overlap': { name: msg('Doors and windows do not overlap') },
   'opening-host': { name: msg('Doors and windows lie on their wall') },
+  'opening-clearance': { name: msg('Doors and windows have wall beside them') },
   'wall-joint': { name: msg('Corners pulled apart meet again') },
   'room-overlap': { name: msg('Rooms do not lie over each other') },
   constraint: { name: msg('What a rule holds in place stays there'), note: msg('These rules are in House settings, under Rules and limits.') },
@@ -111,8 +112,12 @@ export function resultWords(ed: Editor, house: House): (v: Violation) => string 
         const l = house.site.limits?.find((x) => x.name === a.limit.name);
         return `${a.limit.name}: ${(l ? findingWords(house, l, { ...a.limit, missing: [] }, new Set()) : []).join(' ') || t('Cannot be checked')}`;
       }
-      case 'part': return t('The part {name} names something that is no longer in the house ({member}).', { name: a.name, member: a.member });
+      case 'part': return a.both ? t('The part {name} both holds {member} and says that it replaces it. It counts as in the part.', { name: a.name, member: a.member })
+        : a.in === 'replaces' ? t('The part {name} replaces something that is no longer in the house ({member}).', { name: a.name, member: a.member })
+        : t('The part {name} names something that is no longer in the house ({member}).', { name: a.name, member: a.member });
       case 'host': return a.issue.code === 'blocked' ? t('{name} is inside another wall', { name: name(a.issue.opening) }) : t('{name} runs off the end of its wall', { name: name(a.issue.opening) });
+      case 'clearance': return a.issue.other ? t('{a} and {b} have too little wall between them', { a: name(a.issue.other), b: name(a.issue.opening) })
+        : t('{name} has too little wall beside it', { name: name(a.issue.opening) });
       case 'joint': return t('{a} and {b} no longer meet: the corner between them is open', { a: name(a.joint.a), b: name(a.joint.b) });
       case 'rooms': return t('{a} and {b} are in the same place', { a: a.rooms.names[0], b: a.rooms.names[1] });
       case 'constraint': return t('The rule {id} no longer holds: {what}', { id: a.constraint.id, what: a.constraint.text });

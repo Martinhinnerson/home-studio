@@ -21,6 +21,7 @@ import { safeRelativePath } from '../io/project-deps.ts';
 import { HaTarget, isHaTarget, parseTarget, type HaContextInfo, type HaDraftInfo } from '../io/publish-target.ts';
 import { certaintyCheck } from '../core/certainty.ts';
 import { autoSnapshot, readObject } from '../io/snapshots.ts';
+import { withoutViewPhotos, withViewPhotos } from '../core/view-photo-text.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
 import { DraftError } from './draft-error.ts';
 import { bringFiles, compared, listToSend, lookAtFiles, mayNotWrite, namesFor, upload, type FilesLook } from './ha-files.ts';
@@ -217,7 +218,9 @@ function isHouseText(text: string): boolean {
   try { const v = parse(text); return !!v && typeof v === 'object' && !Array.isArray(v); } catch { return false; }
 }
 
-export interface Ctx { status: DraftStatus; local: Buffer; draft: HaDraftInfo; target: HaTarget; haContext: HaContextInfo | 'unsupported' | null; /** the text of the last sync, when it is kept */ base: string | null; files: FilesLook }
+export interface Ctx { status: DraftStatus;
+  /** the house here as it is sent and compared: without its views' photos (#934), which stay on this computer */ local: Buffer;
+  /** the house file, as read */ file: Buffer; draft: HaDraftInfo; target: HaTarget; haContext: HaContextInfo | 'unsupported' | null; /** the text of the last sync, when it is kept */ base: string | null; files: FilesLook }
 
 /** site.context of a house text, when it names one. */
 export function contextPathOf(text: string | null): string | null {
@@ -249,13 +252,19 @@ async function writeAtomic(file: string, text: string) {
   await rename(tmp, file);
 }
 
+/** Its own bytes when no view has a photo. */
+export function withoutPhotos(file: Buffer): Buffer {
+  const text = file.toString('utf8'), out = withoutViewPhotos(text);
+  return out === text ? file : Buffer.from(out);
+}
+
 export async function look(houseOrProject: string, target?: HaTarget, expect?: Expected): Promise<Ctx> {
   const paths = syncPath(houseOrProject);
   let t = target;
   if (!t) {
     try { const x = parseTarget('ha'); if (!isHaTarget(x)) throw new Error('not Home Assistant'); t = x; } catch (e) { throw new DraftError((e as Error).message, 2); }
   }
-  const local = await readHouse(paths.house);
+  const file = await readHouse(paths.house), local = withoutPhotos(file);
   let saved = await readSync(paths.syncFile);
   let draft: HaDraftInfo;
   try { draft = await t.draft(); } catch (e) {
@@ -281,7 +290,7 @@ export async function look(houseOrProject: string, target?: HaTarget, expect?: E
   const by = sides(changed, fileCounts), side = by.here || by.there || !same ? by : { here: localChanged, there: haChanged };
   const state: DraftState = !saved ? 'never-synced' : side.here && side.there ? 'conflict' : side.here ? 'local-changed' : side.there ? 'ha-changed' : 'in-sync';
   return {
-    local, draft, target: t, haContext, base, files,
+    local, file, draft, target: t, haContext, base, files,
     status: { ...paths, localHash: sha(text), url: t.url, state, source: draft.source, haRevision: draft.revision, lastSync: saved, localChanged, haChanged, same, canCombine: base !== null, ...(other ? { otherInstance: other.url, other } : {}), ...(haName ? { haName } : {}), ...(context ? { context } : {}), ...(listed.length ? { fileCounts, files: listed } : {}) },
   };
 }
@@ -440,16 +449,16 @@ async function pullHouse(c: Ctx, o: SyncOpts): Promise<DraftResult> {
     if (snap.error) r.warnings.push(`snapshot before pull failed: ${snap.error}`);
     snapshot = snap.entry?.id;
   };
-  await bringFiles(r.house, c.target, c.files, [...done.fetched, ...done.replaced], done.replaced, keep, async () => { if (!status.same) await writeHouse(status.house, local, draft.text!); });
+  await bringFiles(r.house, c.target, c.files, [...done.fetched, ...done.replaced], done.replaced, keep, async () => { if (!status.same) await writeHouse(status.house, c.file, draft.text!); });
   if (!inSync || !status.canCombine || elsewhere(status) || !sameList(after, c.files.base)) r.warnings.push(...await writeSync(status, { ...syncedWith(c), revision: draft.revision, at, files: after }, draft.text));
   if (!status.same) return { ...r, done: 'written', revision: draft.revision, ...(snapshot ? { snapshot } : {}) };
   return { ...r, done: inSync && !moved ? 'nothing' : 'recorded', ...(snapshot ? { snapshot } : {}) };
 }
 /** The same Home Assistant under another address than at the last sync. */
 const elsewhere = (s: DraftStatus) => !!s.lastSync && s.lastSync.url !== s.url;
-/** The house file, written over the text that was read and nothing else. */
+/** The house file, written over the text that was read and nothing else. The photos of the views it had stay (#934). */
 export async function writeHouse(house: string, was: Buffer, text: string): Promise<void> {
-  try { await commitHouse(house, was, text); } catch (e) {
+  try { await commitHouse(house, was, withViewPhotos(text, was.toString('utf8'))); } catch (e) {
     if (e instanceof CommitConflict) throw new DraftError(`not written: ${e.message}`, 2, { code: 'changed' });
     throw new DraftError(`cannot write ${house}: ${(e as Error).message}`, 1);
   }

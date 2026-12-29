@@ -28,6 +28,9 @@ import { gridAt, terrainOf, type TerrainGrid } from '../geom/terrain-mesh.ts';
 import { wallFrame as axisFrame } from '../geom/openings.ts';
 import { parseOpeningRef } from './edit-ops.ts';
 import { buildId } from '../export/twin.ts';
+import { openingOrder } from './file-places.ts';
+import { builtOnly } from './house-parts.ts';
+import { replacesAny } from './part-states.ts';
 
 export const SUN_SCHEMA = 'home-studio/sun-table';
 export const SUN_VERSION = 1;
@@ -152,7 +155,7 @@ function candidates(house: House, raw: any): { windows: (Target & { fl: string; 
       const rawOps: any[] = Array.isArray(rw?.openings) ? rw.openings : [];
       // wall.ops is sorted by position, the file's order is the reference (as feasibility.ts)
       const sign = axisFrame(w, wi).sign;
-      const order = rawOps.map((_, j) => j).sort((p, q) => (+(rawOps[p]?.offset ?? 0) - +(rawOps[q]?.offset ?? 0)) * sign);
+      const order = openingOrder(w, rawOps, sign);
       const fr = facadeFrame(w, f), n = dirToSite(f.frame, fr.n);
       const bearing = ((Math.atan2(n[0], n[1]) / RAD + north) % 360 + 360) % 360;
       order.forEach((j, k) => {
@@ -227,6 +230,7 @@ export function sunTargets(house: House, raw: any): { targets: Target[]; unresol
 /** The sun table for the elements `ha_entities.sun` selects, or null when it selects nothing. */
 export function sunTable(house: House, raw: any, opts: SunTableOptions = {}): SunTable | null {
   if (!house.ha_entities?.sun?.length) return null;
+  if (replacesAny(house)) house = builtOnly(house);      // what Home Assistant gets is always today's house (#935)
   const { targets, unresolved } = sunTargets(house, raw);
   const now = opts.now ?? new Date().toISOString();
   const neighbours = opts.neighbours ?? [];

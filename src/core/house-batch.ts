@@ -446,9 +446,9 @@ function topOps(k: string, w: any, g: any, v: View): Op[][] {
         ...p.filter((s) => !q.includes(s)).map((key) => [{ op: 'inspect.ignore', key, on: false }]), ...q.filter((s) => !p.includes(s)).map((key) => [{ op: 'inspect.ignore', key }])];
     }
     case 'site': return siteOps(a, b);
-    case 'house_parts': {   // #843: by id; members, name and built whole
+    case 'house_parts': {   // #843: by id; members, replaces, name and built whole
       const x: Obj[] = (Array.isArray(w) ? w : []).filter(isObj), y: Obj[] = (Array.isArray(g) ? g : []).filter(isObj), at = (l: Obj[], id: unknown) => l.find((p) => p.id === id);
-      const put = (p: Obj) => ({ name: p.name ?? p.id, members: p.members ?? [], built: p.built !== false });
+      const put = (p: Obj) => ({ name: p.name ?? p.id, members: p.members ?? [], ...(p.replaces !== undefined || at(x, p.id)?.replaces !== undefined ? { replaces: p.replaces ?? [] } : {}), built: p.built !== false });
       return [...x.filter((p) => !at(y, p.id)).map((p) => [{ op: 'part.remove', id: String(p.id) }]),
         ...y.filter((p) => at(x, p.id) && !same(at(x, p.id), p)).map((p) => [{ op: 'part.set', id: String(p.id), ...put(p) }]),
         ...y.filter((p) => !at(x, p.id)).map((p) => [{ op: 'part.add', id: String(p.id), ...put(p) }])];

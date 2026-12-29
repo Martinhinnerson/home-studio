@@ -1,6 +1,5 @@
-// Corner sofa in the style of the IKEA JÄTTEBO: 1-seat modules with backrests, a chaise longue at one end
-// and a backless seat module at the other, so it forms a U. Measured from the owner's living-room sofa
-// (3.05 x 2.29 x 0.71 m). CC0.
+// A sofa of modules: 1-seat modules with backrests, a chaise longue at one end and a backless seat module at the
+// other, so it forms a U. CC0. (The folder's name is an id that saved houses use, so it stays.)
 // Generated, not drawn: `bun run library:build` writes model.glb and model.json from this file.
 // The model faces -y (the glTF convention, facing "s"), chaise on the west side as read; the builder
 // turns it to face north at rot 0 with the chaise on the east.
@@ -32,12 +31,12 @@ export const defaults: Params = {
 
 export const meta: ModelMeta = {
   id: 'sofa-jattebo',
-  name: 'Sofa, U-shaped (JÄTTEBO style)',
+  name: 'Sofa, U-shaped',
   category: 'Sofa',
   facing: 's',
-  copy_of: 'IKEA JÄTTEBO, 3-seat modules with chaise longue and one backless seat module, Samsala blue',
+  copy_of: 'none: a general U-shaped module sofa, three seats with a chaise longue and one backless seat module, blue',
   measured: true,
-  source: 'make_sofa.py of the first house (Blender), rewritten with the home-studio mesh kernel; dimensions measured with a tape',
+  source: 'a Blender script of the project, rewritten with the home-studio mesh kernel',
   author: 'home-studio',
   materials: {
     base: { color: '#273f71', rough: 0.95, role: 'fabric_dark', note: 'the module bases' },

@@ -272,7 +272,7 @@ export interface OpeningLimits {
   jamb: number;
 }
 /** an opening this close to a joining wall's face sits flush against it (m) */
-const FLUSH = 0.005;
+export const FLUSH = 0.005;
 export const DEFAULT_LIMITS: OpeningLimits = { minWidth: 0.3, minDoorWidth: 0.5, minHeight: 0.3, jamb: 0.1 };
 
 export type OpeningIssueCode =
@@ -303,7 +303,16 @@ export interface OpeningContext {
   solids?: readonly Solid[];
   /** index into wall.ops to leave out: the opening being moved or resized */
   ignore?: number;
+  /** more of wall.ops to leave out: what is never in the house at the same time (#935) */
+  apart?: ReadonlySet<number>;
   limits?: Partial<OpeningLimits>;
+}
+
+/** A length that is less than what is needed, for a message: rounded down, to the millimetre when centimetres would
+ *  round it, so that it never reads as enough (0.0999 m is "0.099 m" where 0.10 m is needed, #938). */
+export function shortLenText(v: number): string {
+  const mm = Math.max(0, Math.floor(v * 1000 + 1e-6));
+  return lenText(mm / 1000, mm % 10 ? 3 : 2);
 }
 
 /** Check one opening, as it would stand on the host wall, against the host's ends, other walls, neighbouring openings, the floor's heights. */
@@ -316,6 +325,7 @@ export function validateOpening(wall: Wall, op: Opening, ctx: OpeningContext, in
   const err = (code: OpeningIssueCode, field: OpeningIssue['field'], message: string, other?: OpeningIssue['other']) => issues.push({ code, severity: 'error', field, message, ...(other !== undefined ? { other } : {}) });
   const warn = (code: OpeningIssueCode, field: OpeningIssue['field'], message: string) => issues.push({ code, severity: 'warning', field, message });
   const m = (v: number) => `${lenText(v, 2)}`;
+  const short = (v: number) => shortLenText(v);
 
   const nums = [op.a, op.b, op.sill, op.head].filter((v): v is number => v !== undefined);
   if (nums.some((v) => !Number.isFinite(v))) {
@@ -340,26 +350,26 @@ export function validateOpening(wall: Wall, op: Opening, ctx: OpeningContext, in
         if (gap < lim.jamb - EPS) {
           // a joining wall's face is a finished edge: an open passage, or an opening flush against it (no sliver of wall left), is only a warning
           const joining = sol.kind !== 'crossing', flush = gap < FLUSH;
-          const text = `only ${m(gap)} of wall between the opening and ${sol.by.id}, need ${m(lim.jamb)}`;
+          const text = `only ${short(gap)} of wall between the opening and ${sol.by.id}, need ${m(lim.jamb)}`;
           if (joining && (op.kind === 'open' || flush)) warn('end-clearance', 'position', text);
           else err('end-clearance', 'position', text, sol.by);
         }
       }
     }
-    if (s.from < lim.jamb - EPS && !(ctx.solids ?? []).some((q) => q.kind === 'end-from')) err('end-clearance', 'position', `only ${m(s.from)} of wall before the opening, need ${m(lim.jamb)}`);
-    if (f.length - s.to < lim.jamb - EPS && !(ctx.solids ?? []).some((q) => q.kind === 'end-to')) err('end-clearance', 'position', `only ${m(f.length - s.to)} of wall after the opening, need ${m(lim.jamb)}`);
+    if (s.from < lim.jamb - EPS && !(ctx.solids ?? []).some((q) => q.kind === 'end-from')) err('end-clearance', 'position', `only ${short(s.from)} of wall before the opening, need ${m(lim.jamb)}`);
+    if (f.length - s.to < lim.jamb - EPS && !(ctx.solids ?? []).some((q) => q.kind === 'end-to')) err('end-clearance', 'position', `only ${short(f.length - s.to)} of wall after the opening, need ${m(lim.jamb)}`);
   }
 
   // neighbours
   wall.ops.forEach((o, i) => {
-    if (i === ctx.ignore) return;
+    if (i === ctx.ignore || ctx.apart?.has(i)) return;
     const t = openingSpan(f, o);
     const gap = Math.max(t.from - s.to, s.from - t.to);
     // one above the other (a transom window over a window): the heights, sill to head, do not meet, so they do not touch (#635)
     const ro = resolveOpening(o, ctx.floor);
     if (gap < 1e-3 && !(resolved.sill < ro.head - 1e-3 && ro.sill < resolved.head - 1e-3)) return;
     if (gap < -EPS) err('overlap', 'position', `overlaps the ${o.kind} at ${m(t.from)}..${m(t.to)}`, i);
-    else if (gap < lim.jamb - EPS) err('neighbour-clearance', 'position', `only ${m(gap)} between this and the ${o.kind} next to it, need ${m(lim.jamb)}`, i);
+    else if (gap < lim.jamb - EPS) err('neighbour-clearance', 'position', `only ${short(gap)} between this and the ${o.kind} next to it, need ${m(lim.jamb)}`, i);
   });
 
   // heights
@@ -379,7 +389,7 @@ export function validateOpening(wall: Wall, op: Opening, ctx: OpeningContext, in
   const own = (wall as { height?: number }).height;
   if (own !== undefined && op.kind !== 'open' && resolved.head > own + EPS) err('above-wall', 'head', `the ${op.kind} reaches ${m(resolved.head)}, above the wall's top (${m(own)})`);
 
-  const sides = spansBeside(f, wall.ops.filter((_, i) => i !== ctx.ignore), op, { solids: ctx.solids });
+  const sides = spansBeside(f, wall.ops.filter((_, i) => i !== ctx.ignore && !ctx.apart?.has(i)), op, { solids: ctx.solids });
   return { ok: !issues.some((i) => i.severity === 'error'), issues, resolved, span: s, sides };
 }
 

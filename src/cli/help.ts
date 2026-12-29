@@ -19,7 +19,7 @@ export const GROUPS: Record<string, string[]> = {
   everyday: Object.keys(EVERYDAY),
   change: ['do', 'propose', 'recipe', 'building', 'confirm', 'guess', 'unmark', 'alt', 'trial', 'snapshot', 'timeline', 'renovation'],
   files: ['import', 'templates', 'project', 'pack', 'unpack', 'assets', 'relink', 'library', 'materials', 'palette', 'convert', 'migrate'],
-  look: ['photo', 'find', 'related', 'dimensions', 'constraints', 'collection', 'marks', 'views', 'annotations', 'schedule', 'confidence', 'completeness', 'rules', 'tour', 'cost'],
+  look: ['photo', 'film', 'find', 'related', 'dimensions', 'constraints', 'collection', 'marks', 'views', 'annotations', 'schedule', 'confidence', 'completeness', 'rules', 'tour', 'cost'],
   drawings: ['drawing', 'drawings', 'sheets', 'section', 'elevation', 'profile', 'handbook', 'share', 'seasons'],
   ground: ['terrain', 'register', 'import-parcel', 'geo', 'site', 'cutfill', 'foundation', 'runoff', 'suggest-walls'],
   analysis: ['quantities', 'heatloss', 'feasible', 'sun', 'lighting', 'audio', 'coverage', 'electrical', 'hidden'],
@@ -42,12 +42,14 @@ export const USAGE: Record<string, string> = {
   home-studio building source <house.yaml> <building>  (the file a placed building came from: current, changed or missing)
   home-studio building refresh <house.yaml> <building> [--dry-run] [--expect REV]  (bring that file's changes in)`,
   register: `  home-studio register <house.yaml> --control "x,y=E,N" ...   (register --help)`,
-  geo: `  home-studio geo     <house.yaml> <show|set|from-registration|fit|fetch-context|fetch-boundary|fetch-heights>  (place it on the map, neighbours, the property line and ground heights from OSM, Lantmäteriet or Copernicus; geo --help)`,
+  geo: `  home-studio geo     account  (what your Lantmäteriet account can give)
+  home-studio geo     <house.yaml> <show|set|from-registration|fit|fetch-context|fetch-boundary|fetch-heights|fetch-photo>  (place it on the map, neighbours, the property line, ground heights and an aerial photo from OSM, Lantmäteriet or Copernicus; geo --help)`,
   site: `  home-studio site    <house.yaml> within --building <osm way id | lat,lon> | --size WxD | --outline JSON [--floors N] [--on-floor N] [--floor-height M] [--roof flat|gable|hip] [--write]  (the building an apartment is in; site within --help)
   home-studio site    trees <house.yaml> --chm file.tif [--osm file.geojson] [--min-height 3] [--replace-guessed] [--write] [--json]  (trees from a canopy height raster and OpenStreetMap; site --help)`,
   terrain: `  home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)`,
-  preview: `  home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast] [--profile draft|studio|presentation]\n                         [--states FILE [--shot WHAT ...]]  (the dashboard card on made-up states)`,
+  preview: `  home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--floor site --underlay] [--fast] [--profile draft|studio|presentation]\n                         [--states FILE [--shot WHAT ...]]  (the dashboard card on made-up states)\n                         [--compare VIEW [--blend]]  (a saved view's photo beside the model)`,
   photo: `  home-studio photo   <house.yaml> --out picture.png [--view ID | --camera x,y,z --target x,y,z | --building NAME] [--date D --time HH:MM] [--fast]  (a realistic picture, on a Mac with Apple silicon; once first: photo setup; photo --help)`,
+  film: `  home-studio film    <house.yaml> --out film.mp4 [--path ID | --tour] [--quick] [--dry-run] [--title T --text T] [--captions rooms|views]  (a saved walkthrough as a film, doors open; film --help)`,
   marks: `  home-studio marks   <legend.marks.json...> [--house house.yaml] [N...]  (what the numbers on a marked preview are)`,
   inspect: `  home-studio inspect <house.yaml> [filters]  (inspect --help for examples)`,
   query: `  home-studio query   <house.yaml> <contents|near|clearance|violations|ground|profile> ...  (query --help)`,

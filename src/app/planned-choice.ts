@@ -18,7 +18,7 @@ export function plannedChoice(house: House, id: string): PlannedChoice {
   const box = h('input', { type: 'checkbox', name: 'planned', class: 'include-planned', 'aria-describedby': `${id}-planned` }) as HTMLInputElement;
   const row = h('div', { class: 'planned-parts' }, h('label', {}, box, t('Include planned parts')),
     h('p', { class: 'note', id: `${id}-planned` }, t('For drawings of a planned change, such as for a building permit. Without it, only what is built is drawn.')));
-  const has = (x: House) => plannedRefs(x).size > 0;
+  const has = (x: House) => plannedRefs(x).size > 0 || !!x.parts?.some((p) => p.built === false && p.out);      // a part that only takes things away (#935)
   row.hidden = !has(house);
   return { row, box, on: (now = house) => !row.hidden && box.checked && has(now) };
 }

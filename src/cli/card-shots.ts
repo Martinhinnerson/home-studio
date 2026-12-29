@@ -9,19 +9,23 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { build, writeHouseGlb } from '../build.ts';
+import type { ContextBuilding } from '../core/geo.ts';
 import { toSite, type SiteFrame } from '../core/frame.ts';
 import { loadHouse } from '../core/index.ts';
+import { stuckIn, type Stuck } from '../geom/camera-place.ts';
+import type { SceneNode } from '../geom/scene.ts';
 import type { Wish } from '../core/notes.ts';
 import type { House } from '../core/spec.ts';
 import { sunSite } from '../core/sun-day.ts';
 import { wishTarget } from '../core/wish-targets.ts';
 import { usedEntities } from '../ha/match.ts';   // which entities a house file names: text only, no connection
-import type { CameraState, StateMap, Twin, TwinLayer } from '../viewer/contract.ts';
+import type { BuildingMode, CameraState, StateMap, Twin, TwinLayer } from '../viewer/contract.ts';
 import { frameOfFloor } from '../viewer/frames.ts';
 import { frameBox, type RenderProfileName } from '../viewer/profiles.ts';
 import { DEFAULT_PLACE } from '../viewer/season.ts';
 import { toOrbit } from '../viewer/view-tween.ts';
 import { cardSource, readCardStates, SHOT_KINDS, type CardPlace } from './card-states.ts';
+import { standAt, standInPage, type Stand } from './card-stand.ts';
 import { exists, modelReader, needModels } from './model-files.ts';
 import { focusBox3 } from './render-plan.ts';
 import { browserZone } from './seasons.ts';
@@ -32,8 +36,14 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export interface CardShot {
   name: string; of: string; floor: string;
   camera?: Pick<CameraState, 'target' | 'distance' | 'azimuth' | 'polar'>;
-  cutaway?: boolean; layers?: TwinLayer[];
+  cutaway?: boolean; layers?: TwinLayer[]; building?: BuildingMode;
+  /** where the camera was put, when the command said so itself (`camera:`) */
+  eye?: [number, number, number];
+  /** from exactly there, with this lens (#931) */
+  stand?: Stand;
 }
+/** The picture `preview --camera` makes. */
+export const standShot = (stand: Stand): CardShot => ({ name: 'camera', of: 'camera', floor: stand.room ?? 'outdoor', eye: stand.eye, stand });
 
 type Box = [number, number, number, number, number, number];
 /** A box in a floor's own metres as the camera that fits it, from the card's usual direction. `air`: metres left round it. */
@@ -72,13 +82,18 @@ export function parseShot(text: string, house: House, twin: Twin, aspect: number
     if (kind === 'view') {
       const v = house.views?.find((x) => x.id === what);
       if (!v) throw none('saved view', (house.views ?? []).map((x) => x.id));
-      return { name, of, floor: v.floor ?? 'all', camera: toOrbit(v.camera), ...(v.cutaway !== undefined ? { cutaway: v.cutaway } : {}), ...(v.layers ? { layers: v.layers } : {}) };
+      return { name, of, floor: v.floor ?? 'all', camera: toOrbit(v.camera), ...(v.cutaway !== undefined ? { cutaway: v.cutaway } : {}), ...(v.layers ? { layers: v.layers } : {}), ...(v.building ? { building: v.building } : {}) };
     }
     if (kind === 'camera') {
       const [floor, at, more] = what.split(':'), n = (at ?? '').split(',').map((x) => (x.trim() ? Number(x) : NaN));
-      if (more !== undefined || n.length !== 6 || !n.every(Number.isFinite) || [0, 1, 2].every((i) => n[i] === n[i + 3])) throw new Error(`--shot ${text}: camera:FLOOR:x,y,z,tx,ty,tz, where it stands and what it looks at, in metres`);
+      if (more !== undefined || (n.length !== 6 && n.length !== 7) || !n.every(Number.isFinite) || [0, 1, 2].every((i) => n[i] === n[i + 3])) throw new Error(`--shot ${text}: camera:FLOOR:x,y,z,tx,ty,tz[,FOV], where it stands and what it looks at, in metres, and its lens in degrees`);
       if (![...floors, 'all', 'outdoor'].includes(floor!)) throw new Error(`--shot ${text}: no floor '${floor}' (${[...floors, 'all', 'outdoor'].join(', ')})`);
-      return { name, of, floor: floor!, camera: toOrbit({ position: n.slice(0, 3) as [number, number, number], target: n.slice(3) as [number, number, number] }) };
+      if (n.length === 7) {
+        let stand: Stand;
+        try { stand = standAt(house, n.slice(0, 3) as [number, number, number], n.slice(3, 6) as [number, number, number], n[6]); } catch (e) { throw new Error(`--shot ${text}: ${(e as Error).message.replace('--fov', 'the lens')}`); }
+        return { ...standShot(stand), name, of, floor: stand.room ?? floor! };
+      }
+      return { name, of, floor: floor!, eye: n.slice(0, 3) as [number, number, number], camera: toOrbit({ position: n.slice(0, 3) as [number, number, number], target: n.slice(3) as [number, number, number] }) };
     }
   }
   throw new Error(`--shot ${text}: use ${SHOT_KINDS}`);
@@ -105,13 +120,26 @@ export function wishShots(wishes: readonly Wish[], card: Pick<Card, 'house' | 't
 }
 
 /** The house, built once for all its pictures. */
-export interface Card { file: string; house: House; raw: any; twin: Twin; glb: Uint8Array; findItem: (uid: string) => any; warnings: string[] }
+export interface Card { file: string; house: House; raw: any; twin: Twin; glb: Uint8Array; nodes: readonly SceneNode[]; findItem: (uid: string) => any; warnings: string[] }
 export async function buildCard(houseFile: string): Promise<Card> {
   const file = resolve(houseFile), dir = dirname(file);
   const { house, document, warnings } = loadHouse(await readFile(file, 'utf8'), { dir, lenient: true });
   await needModels(house.floors, dir);
   const built = await build(house, { readFile: modelReader(dir), lenient: true });
-  return { file, house, raw: document.raw(), twin: JSON.parse(JSON.stringify(built.twin)) as Twin, glb: writeHouseGlb(built), findItem: (uid) => document.findItem(uid) ?? null, warnings };
+  return { file, house, raw: document.raw(), twin: JSON.parse(JSON.stringify(built.twin)) as Twin, glb: writeHouseGlb(built), nodes: built.nodes, findItem: (uid) => document.findItem(uid) ?? null, warnings };
+}
+
+/** The first picture whose camera can see nothing, and what it stands in (#932). */
+export async function stuckShot(card: Pick<Card, 'house' | 'nodes' | 'twin'>, shots: readonly CardShot[]): Promise<{ eye: [number, number, number]; stuck: Stuck } | null> {
+  if (!shots.some((s) => s.eye)) return null;
+  const [{ gather }, { aroundModel }] = await Promise.all([import('../photo/scene.ts'), import('../photo/stand.ts')]);
+  const around = { ...aroundModel(gather(card.nodes)), neighbours: (card.twin.site as { context?: ContextBuilding[] } | undefined)?.context, within: true };
+  for (const s of shots) if (s.eye) {
+    // a floor is shown with the house cut open over it, unless one stands in a room of it with a lens of one's own
+    const stuck = stuckIn(card.house, card.nodes, s.eye, { ...around, open: s.floor !== 'outdoor' });
+    if (stuck) return { eye: s.eye, stuck };
+  }
+  return null;
 }
 
 /** The made-up states of a picture: everything the house binds, with the states file's on top. */
@@ -175,6 +203,7 @@ export async function drawCard(card: Pick<Card, 'glb' | 'twin'>, world: CardWorl
       await page.route('**/*', (route) => (route.request().url().startsWith(origin + '/') ? route.continue() : route.abort()));
       await page.goto(origin + '/');
       await page.waitForFunction(() => (window as any).ok);
+      await page.evaluate(`window.stand = ${standInPage}`);
       for (const shot of shots) {
         await page.evaluate(({ shot, world, profile, layers }) => {
           const w = window as any, el = document.getElementById('v')!;
@@ -188,7 +217,8 @@ export async function drawCard(card: Pick<Card, 'glb' | 'twin'>, world: CardWorl
           w.shown = null;
           v.ready.then(() => {
             // walls as a new visitor's card has them, or as the saved view says
-            v.setView({ ...v.getView(), cutaway: shot.cutaway ?? v.getView().cutaway }, { transition: 0 });
+            v.setView({ ...v.getView(), cutaway: shot.cutaway ?? v.getView().cutaway, ...(shot.building && { building: shot.building }) }, { transition: 0 });
+            if (shot.stand) w.stand(v.core, shot.stand);
             // quiet: nothing eases any more and the snow lies as deep as it will (rain and clouds never rest)
             const core = v.core, since = performance.now();
             let still = 0;

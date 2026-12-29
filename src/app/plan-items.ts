@@ -12,6 +12,8 @@ import { t } from './i18n.ts';
 import { INK, WEIGHT } from './plan-style.ts';
 import { railingPlanSvg } from './plan-railing.ts';
 import { boatSymbol } from './plan-boat.ts';
+import { modelPlan, modelSymbol, PLAN_AS } from './plan-models.ts';
+import { kitchenUnitPlan } from '../geom/kitchen-unit.ts';
 
 function attr(value: string) {
   return String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -75,6 +77,7 @@ export function planItemSymbol(type: string, w: number, d: number, it?: Partial<
     case 'plant': return oval(.5,.5,.5,.5,'#c9d9c2') + oval(.5,.5,.26,.26,'#aac1a5');
     case 'kitchen': return kitchenSymbol(w, d, it, false);
     case 'island': return kitchenSymbol(w, d, it, true);
+    case 'kitchen_unit': return kitchenUnitPlan(w, d, it);
     case 'fridge': case 'freezer':
       return rect(0,0,1,1,'#faf9f5',.05) + line(0,.4,1,.4) + line(.15,.5,.15,.8) + line(.15,.12,.15,.3) + line(.3,.2,.7,.2) + line(.3,.7,.7,.7);
     // a dishwasher: its door's line at the front and the racks; a tumble dryer's drum has the heat in it
@@ -159,8 +162,9 @@ function furniture(it: Item, color?: string) {
   const f = itemFootprint(it);
   if (!f) return '';
   const { x, y, w, d, rot } = f;
-  const proxy = it.model || !entry ? ' data-proxy="true" stroke-dasharray=".055 .035"' : '';
-  const symbol = planItemSymbol(it.type,w,d,it) ?? `<rect x="0" y="0" width="${n(w)}" height="${n(d)}" rx=".025" fill="#faf9f5"/>`;
+  const kind = modelPlan(it.model), above = Number(it.z ?? 0) >= 1.2;    // a library piece's own symbol; dashed when it hangs overhead
+  const proxy = kind ? (above ? ' stroke-dasharray=".055 .035"' : '') : it.model || !entry ? ' data-proxy="true" stroke-dasharray=".055 .035"' : '';
+  const symbol = (kind ? modelSymbol(kind, String(it.model), w, d) ?? planItemSymbol(PLAN_AS[kind] ?? it.type, w, d) : planItemSymbol(it.type,w,d,it)) ?? `<rect x="0" y="0" width="${n(w)}" height="${n(d)}" rx=".025" fill="#faf9f5"/>`;
   return `<g data-uid="${attr(it.uid)}" transform="translate(${x} ${y}) rotate(${rot})"${proxy}>` +
     `<g transform="translate(${-w/2} ${-d/2})">${color && /^#[0-9a-f]{6}$/i.test(color) ? tinted(symbol, color) : symbol}</g></g>`;
 }

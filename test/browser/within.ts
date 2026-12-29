@@ -93,6 +93,16 @@ try {
   await mode('cut');
   await page.evaluate(() => (window as any).hv.reload());
   assert.deepEqual((({ mode, levels }) => [mode, levels])(await state()), ['cut', 4], 'reload keeps the choice');
+  // a saved view may say how it is shown; one that does not leaves it (#924)
+  assert.deepEqual(await page.evaluate(async () => {
+    const v = (window as any).hv, own = v.getView(), out = [own.building];
+    await v.setView({ ...own, building: 'through' }); out.push(v.getBuilding().mode);
+    await v.setView({ id: 'plain', camera: own.camera }); out.push(v.getBuilding().mode);
+    await v.setView({ ...own, building: 'off' }); out.push(v.getBuilding().mode);
+    const a = v.getView().camera.position;
+    out.push(Math.hypot(a[0] - own.camera.position[0], a[1] - own.camera.position[1], a[2] - own.camera.position[2]) < 0.01);
+    return out;
+  }), ['cut', 'through', 'through', 'off', true], 'the view, with its camera');
   await mode('whole');
   if (shots) {
     await page.waitForTimeout(500);
@@ -145,9 +155,23 @@ try {
     await ed.waitForFunction(([l, t]) => { const h = (window as any).studio.within.held(); return h.levels === l && h.through === t; }, [levels, through] as const);
     await snap(`editor-${m}`);
   }
+  // a view saved now has the building cut; showing it again does not change the choice kept in this browser (#924)
+  const kept = () => ed.evaluate(() => localStorage.getItem('home-studio:building-round'));
+  await ed.click('#views-button');
+  await ed.click('#views-add');
+  await ed.fill('#views-input', 'Cut');
+  await ed.keyboard.press('Enter');
+  assert.equal(await ed.evaluate(() => (window as any).studio.ed.raw.views[0].building), 'cut');
+  assert.match(await ed.innerText('#vw-show-cut'), /building cut/);
   await ed.evaluate(() => (window as any).studio.within.mode('off'));
   await ed.waitForFunction(() => !(window as any).studio.within.held().visible);
+  await ed.click('#vw-show-cut');
+  await ed.waitForFunction(() => { const h = (window as any).studio.within.held(); return h.visible && h.levels === 4; });
+  assert.equal(await kept(), 'off', 'the person\'s own choice');
+  await snap('editor-view-cut');
+  await ed.click('#views-close');
   await ed.evaluate(() => (window as any).studio.within.mode('whole'));
+  await ed.waitForFunction((n) => (window as any).studio.within.held().levels === n, n);
   // the plan: a faint outline under the drawing, on the plot and on the floor
   await ed.click('#views [data-view=plan]');
   await ed.waitForFunction(() => (window as any).studio.vp.mode === 'plan' && document.querySelectorAll('.plan-within').length === 1);

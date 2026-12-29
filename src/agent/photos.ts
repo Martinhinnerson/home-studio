@@ -94,7 +94,7 @@ const OUTDOOR = new Set(['car', 'tree', 'bush', 'hedge', 'paving', 'pergola', 'f
 export const PHOTO_TYPES = ITEM_TYPES.filter((t) => !OUTDOOR.has(t));
 const LIB_MODELS = new Set((modelIndex as { models: { model: string }[] }).models.map((m) => m.model));
 const OPS: Record<string, readonly string[]> = {
-  'item.add': ['op', 'floor', 'type', 'model', 'at', 'rect', 'rot', 'z', 'size', 'material', 'name', 'as', 'id', 'frame', 'fabric', 'r', 'shape', 'units', 'handle', 'sink', 'hob', 'upper', 'doors', 'door_style'],
+  'item.add': ['op', 'floor', 'type', 'model', 'at', 'rect', 'rot', 'z', 'size', 'material', 'name', 'as', 'id', 'frame', 'fabric', 'r', 'shape', 'units', 'handle', 'sink', 'hob', 'upper', 'doors', 'door_style', 'unit', 'front_style', 'drawers', 'hinge', 'worktop'],
   'opening.add': ['op', 'wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door', 'shape', 'rise', 'style', 'as'],
   'wall.paint': ['op', 'wall', 'side', 'material', 'at'],
   'room.set': ['op', 'room', 'floor', 'material'],

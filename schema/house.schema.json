@@ -276,7 +276,8 @@
          "wall_heat_pump",
          "dishwasher",
          "dryer",
-         "oven"
+         "oven",
+         "kitchen_unit"
         ]
        },
        "at": {
@@ -325,6 +326,10 @@
        "base": {"enum": ["legs", "pedestal"], "description": "what a wood_stove stands on (legs)"},
        "front": {"enum": ["open", "insert"], "description": "a fireplace: open (default) or an insert with a glass door"},
        "levels": {"type": "integer", "minimum": 1, "maximum": 2, "description": "the steps of a sauna_bench (2)"},
+       "unit": {"enum": ["base_door", "base_drawers", "base_oven", "base_dishwasher", "base_pullout", "base_corner", "base_open", "wall_door", "wall_glass", "wall_open", "wall_corner", "wall_hood", "tall_larder", "tall_fridge", "tall_oven", "worktop", "plinth", "panel"], "description": "what a kitchen_unit is (#937)"},
+       "front_style": {"enum": ["flat", "framed"], "description": "the fronts of a kitchen_unit (flat)"},
+       "drawers": {"type": "integer", "minimum": 1, "maximum": 6, "description": "how many drawers a kitchen_unit of base_drawers has (3)"},
+       "hinge": {"enum": ["left", "right"], "description": "the side a kitchen_unit's single door hangs on, seen from the front (left)"},
        "keep_materials": {
         "type": "boolean",
         "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
@@ -1543,7 +1548,8 @@
           "wall_heat_pump",
           "dishwasher",
           "dryer",
-          "oven"
+          "oven",
+         "kitchen_unit"
          ]
         },
         "at": {
@@ -1592,6 +1598,10 @@
         "base": {"enum": ["legs", "pedestal"], "description": "what a wood_stove stands on (legs)"},
         "front": {"enum": ["open", "insert"], "description": "a fireplace: open (default) or an insert with a glass door"},
         "levels": {"type": "integer", "minimum": 1, "maximum": 2, "description": "the steps of a sauna_bench (2)"},
+       "unit": {"enum": ["base_door", "base_drawers", "base_oven", "base_dishwasher", "base_pullout", "base_corner", "base_open", "wall_door", "wall_glass", "wall_open", "wall_corner", "wall_hood", "tall_larder", "tall_fridge", "tall_oven", "worktop", "plinth", "panel"], "description": "what a kitchen_unit is (#937)"},
+       "front_style": {"enum": ["flat", "framed"], "description": "the fronts of a kitchen_unit (flat)"},
+       "drawers": {"type": "integer", "minimum": 1, "maximum": 6, "description": "how many drawers a kitchen_unit of base_drawers has (3)"},
+       "hinge": {"enum": ["left", "right"], "description": "the side a kitchen_unit's single door hangs on, seen from the front (left)"},
         "keep_materials": {
          "type": "boolean",
          "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
@@ -1905,7 +1915,8 @@
           "wall_heat_pump",
           "dishwasher",
           "dryer",
-          "oven"
+          "oven",
+         "kitchen_unit"
          ]
         },
         "at": {
@@ -1954,6 +1965,10 @@
         "base": {"enum": ["legs", "pedestal"], "description": "what a wood_stove stands on (legs)"},
         "front": {"enum": ["open", "insert"], "description": "a fireplace: open (default) or an insert with a glass door"},
         "levels": {"type": "integer", "minimum": 1, "maximum": 2, "description": "the steps of a sauna_bench (2)"},
+       "unit": {"enum": ["base_door", "base_drawers", "base_oven", "base_dishwasher", "base_pullout", "base_corner", "base_open", "wall_door", "wall_glass", "wall_open", "wall_corner", "wall_hood", "tall_larder", "tall_fridge", "tall_oven", "worktop", "plinth", "panel"], "description": "what a kitchen_unit is (#937)"},
+       "front_style": {"enum": ["flat", "framed"], "description": "the fronts of a kitchen_unit (flat)"},
+       "drawers": {"type": "integer", "minimum": 1, "maximum": 6, "description": "how many drawers a kitchen_unit of base_drawers has (3)"},
+       "hinge": {"enum": ["left", "right"], "description": "the side a kitchen_unit's single door hangs on, seen from the front (left)"},
         "keep_materials": {
          "type": "boolean",
          "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
@@ -3116,8 +3131,9 @@
   },
   "views": {
    "type": "array",
-   "description": "saved views, project scope (#258): camera, floor, cutaway and layers to recall",
-   "items": {"type": "object", "required": ["id", "camera"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string", "description": "a floor id, outdoor or all"}, "cutaway": {"type": "boolean", "description": "true: walls near the camera cut away"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability", "problems"]}, "description": "exactly these twin layers on"}, "travel": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour flies here from the view before; 0 cuts (default 3)"}, "hold": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour pauses here (default 1)"}}}
+   "description": "saved views, project scope (#258): camera, floor, cutaway, layers and building to recall",
+   "items": {"type": "object", "required": ["id", "camera"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string", "description": "a floor id, outdoor or all"}, "cutaway": {"type": "boolean", "description": "true: walls near the camera cut away"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability", "problems"]}, "description": "exactly these twin layers on"}, "building": {"enum": ["whole", "through", "cut", "off"], "description": "how the building the home is in (site.within) is shown; absent: as it is"}, "travel": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour flies here from the view before; 0 cuts (default 3)"}, "hold": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour pauses here (default 1)"},
+    "photo": {"type": "string", "description": "a JPEG, PNG or WebP in the house's folder, taken from this view, to compare the model with; never shared, published or sent"}}}
   },
   "collections": {
    "type": "array",
@@ -3132,10 +3148,11 @@
   },
   "house_parts": {
    "type": "array",
-   "description": "parts of the house (#843): named sets of things to show, hide or plan together (an extension). A member is an item's uid, a wall's, opening's or room's durable id, a stair's, void's, block's, balcony's or ramp's id, else its place (ground.stairs[0]). built: false (planned) leaves the part out of the twin, publish, exports and pictures; the editor still shows it",
+   "description": "parts of the house (#843): named sets of things to show, hide or plan together (an extension). A member is an item's uid, a wall's, opening's or room's durable id, a stair's, void's, block's, balcony's or ramp's id, else its place (ground.stairs[0]). built: false (planned) leaves the part out of the twin, publish, exports and pictures; the editor still shows it. replaces: what it takes the place of (#935)",
    "items": {"type": "object", "required": ["id"], "additionalProperties": false, "properties": {
     "id": {"type": "string", "minLength": 1}, "name": {"type": "string"},
     "members": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "replaces": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "what the part takes the place of, named as members are (a window that becomes a doorway, a wall that goes): out where the part is in the house, in where a planned part is not (#935)"},
     "built": {"type": "boolean", "description": "false: planned, not built yet (default true)"}
    }}
   },
@@ -3162,7 +3179,7 @@
    "items": {"type": "object", "required": ["id"], "additionalProperties": false, "properties": {
     "id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "duration": {"type": "number", "exclusiveMinimum": 0},
     "views": {"type": "array", "items": {"type": "string"}},
-    "keyframes": {"type": "array", "items": {"type": "object", "required": ["at", "camera"], "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string"}, "cutaway": {"type": "boolean"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability", "problems"]}}}}}
+    "keyframes": {"type": "array", "items": {"type": "object", "required": ["at", "camera"], "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string"}, "cutaway": {"type": "boolean"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability", "problems"]}}, "building": {"enum": ["whole", "through", "cut", "off"], "description": "how the building the home is in (site.within) is shown; absent: as it is"}}}}
    }}
   },
   "sections": {

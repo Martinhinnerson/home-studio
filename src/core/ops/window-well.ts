@@ -31,6 +31,7 @@ export function setWindowWell(doc: HouseDocument, t: OpeningT, v: unknown): void
  *  place along it, the file in any order. Null when the file has other openings than the wall. */
 export function openingSrc(raw: any, wall: Wall, op: Opening): string | null {
   const m = /^(.*)\.walls\[(\d+)\]$/.exec(wall.src), list = m && raw?.floors?.find((f: any) => String(f?.id) === m[1])?.walls?.[Number(m[2])]?.openings;
+  if (op.src) return op.src;
   if (!Array.isArray(list) || list.length !== wall.ops.length) return null;
   const sign = wallFrame(wall, Number(m![2])).sign, order = list.map((_, j) => j).sort((p, q) => (Number(list[p]?.offset) - Number(list[q]?.offset)) * sign);
   const j = order[wall.ops.indexOf(op)];

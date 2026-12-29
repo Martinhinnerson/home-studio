@@ -4,6 +4,8 @@
 // the house they came from.
 import { parse, parseDocument, stringify, visit, isMap, isScalar, isSeq, isPair, type Document } from 'yaml';
 import { revisionOf } from '../core/sha256.ts';
+import { viewPhotoFiles } from '../core/view-photo.ts';
+import { withoutViewPhotos } from '../core/view-photo-text.ts';
 import { cleanImage, pictureType } from './picture-clean.ts';
 import { PROJECT_DIRS, cleanPath, contextFile, dependencyPaths, isPrivateName } from './project-deps.ts';
 import { MANIFEST, isAltFile, manifestText, pdfSources, hasLocation, stripLinks, stripLocation, type ProjectManifest } from './project-format.ts';
@@ -145,6 +147,7 @@ class Cleaner {
       const s = stripLinks(out);
       out = s.text;
       for (const l of s.links) this.left.add('links', l);
+      out = withoutViewPhotos(out);      // the file itself is named in leaveOut (#934)
     }
     const doc = parseDocument(out);
     return this.document(doc) ? String(doc) : out;
@@ -201,6 +204,7 @@ class Cleaner {
     if (!op || typeof op !== 'object' || Array.isArray(op)) return this.data(op);
     let o = { ...(op as Record<string, unknown>) };
     if (!this.keep.private && o.op === 'building.import' && typeof o.file === 'string') { this.left.add('links', o.file); delete o.file; }
+    if (!this.keep.private && /^view\./.test(String(o.op ?? ''))) delete o.photo;      // #934
     if (!this.keep.position && /^(site|terrain|geo|registration)/.test(String(o.op ?? ''))) {
       const place = (v: any): any => {
         if (Array.isArray(v)) return v.map(place);
@@ -286,11 +290,12 @@ export function leaveOut(files: Map<string, Uint8Array>, at: Packed, keep: Keep,
   if (house === null) throw new Error(`${at.house} is not a text`);
 
   // what the houses in it name, and where they say they are
-  const named = new Set<string>(), context = new Set<string>();
+  const named = new Set<string>(), context = new Set<string>(), photos = new Set<string>();
   const look = (v: any) => {
     clean.learn(v);
     for (const p of dependencyPaths(v)) named.add((prefix + p).toLowerCase());
     for (const r of pdfSources(v)) named.add((prefix + cleanPath(r.value.split('#')[0]!)).toLowerCase());
+    for (const p of [...viewPhotoFiles(v), ...viewPhotoFiles({ views: Array.isArray(v?.ops) ? v.ops.map((o: any) => ({ ...o, id: '' })) : [] })]) photos.add((prefix + p).toLowerCase());
     const c = contextFile(v);
     if (c) context.add(cleanPath(prefix + c.path).toLowerCase());
   };
@@ -310,6 +315,8 @@ export function leaveOut(files: Map<string, Uint8Array>, at: Packed, keep: Keep,
       if (context.has(low) || /\.context\.geojson$/i.test(path)) { out('neighbours'); continue; }
       if (MAP_FILE.test(path)) { out('maps'); continue; }
     }
+    // what a saved view is compared with shows the home itself (#934); also one that no view names any more, where the editor puts them
+    if (!keep.private && path !== at.house && !named.has(low) && (photos.has(low) || /^(assets\/)?views\/.*\.(png|jpe?g|webp)$/i.test(near))) { out('private'); continue; }
     if (!keep.private && !secret && path !== at.house && path !== at.project) {
       const placed = [...PROJECT_DIRS, 'assets'].some((d) => near.startsWith(`${d}/`)) || named.has(low);
       const map = context.has(low) || MAP_FILE.test(path);      // still here: the position stays, and these with it

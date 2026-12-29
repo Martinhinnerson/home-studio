@@ -7,6 +7,7 @@ import { loadHouse } from '../core/index.ts';
 import { houseCoverage, type SensorKindFilter } from '../core/coverage.ts';
 import { compareMeasured, measuredOf, radioCoverage, type RadioReport, type TechFilter } from '../core/radio.ts';
 import { TECHS } from '../core/radio-spec.ts';
+import { plannedHouse } from '../core/part-states.ts';
 class CliFailure extends Error {}
 
 const HELP = `usage: home-studio coverage <house.yaml> [--floor F] [--kind motion|camera] [--threshold PCT] [--cell M] [--json]
@@ -47,7 +48,7 @@ async function run(argv: string[]): Promise<number> {
   try { loaded = loadHouse(await readFile(file, 'utf8'), { dir: dirname(file), lenient: true }); }
   catch (e) { throw new CliFailure(`${file}: ${e instanceof Error ? e.message : e}`); }
   if (opt.floor && !loaded.house.floors.some(f => f.id === opt.floor)) throw new CliFailure(`no floor '${opt.floor}' (${loaded.house.floors.map(f => f.id).join(', ')})`);
-  const floors = houseCoverage(loaded.house, { floor: opt.floor, kind: opt.kind as SensorKindFilter | undefined, threshold, cell });
+  const floors = houseCoverage(plannedHouse(loaded.house), { floor: opt.floor, kind: opt.kind as SensorKindFilter | undefined, threshold, cell });
   if ('json' in opt) { console.log(JSON.stringify({ version: 1, floors }, null, 1)); return 0; }
   for (const f of floors) {
     console.log(`floor ${f.floor}: ${f.sensors.length} sensor(s)`);
@@ -80,7 +81,7 @@ async function runRadio(path: string, opt: Record<string, string>): Promise<numb
   if (cell !== undefined && !(cell >= 0.1 && cell <= 5)) throw new CliFailure('--cell is metres, 0.1 to 5');
   if (weak !== undefined && !(weak <= -20 && weak >= -120)) throw new CliFailure('--weak is dBm, -120 to -20');
   if (opt.png !== undefined && opt.svg !== undefined) throw new CliFailure('give --png or --svg, not both');
-  const loaded = await load(path), house = loaded.house;
+  const loaded = await load(path), house = plannedHouse(loaded.house);
   if (opt.floor && !house.floors.some(f => f.id === opt.floor)) throw new CliFailure(`no floor '${opt.floor}' (${house.floors.map(f => f.id).join(', ')})`);
   const image = opt.png ?? opt.svg;
   const rep = radioCoverage(house, { tech: t === 'radio' ? undefined : t as TechFilter, floor: opt.floor, cell, weak, full: image !== undefined });

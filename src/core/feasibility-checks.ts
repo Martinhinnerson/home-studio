@@ -10,7 +10,7 @@ import { CATALOGUE } from '../app/catalogue.ts';
 import { floorScene, footprint, overlapArea, penetration, rotatedRect, TOL, type Body, type DoorZone, type FloorScene, type Poly } from '../geom/clearance.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
 import { openingSpan, pointAt, resolveOpening, wallFrame } from '../geom/openings.ts';
-import { wallIndexOf } from '../geom/clearance.ts';
+import { wallAt } from './file-places.ts';
 import { wallId } from '../geom/wall-graph.ts';
 
 const r3 = (v: number) => Math.round(v * 1e3) / 1e3 + 0;
@@ -95,7 +95,7 @@ export function doorConflicts(floor: Floor, sc: FloorScene = floorScene(floor, {
   const swings = (z: DoorZone) => z.swing.length > 0;
   sc.doors.forEach((z, i) => {
     if (only && !only.has(z.id)) return;
-    const own = wallIndexOf(z.id);
+    const own = wallAt(floor, z.id);
     for (const b of sc.bodies) {
       if (!standing(b) || b.z0 >= z.height || z.drivenBy?.has(b.uid)) continue;
       for (const zone of ['swing', 'passage'] as const) {

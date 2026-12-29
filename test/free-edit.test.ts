@@ -12,6 +12,7 @@ import { Editor } from '../src/app/editor.ts';
 import type { Viewport } from '../src/app/viewport.ts';
 import { setRefuseBreaks } from '../src/app/work-hints.ts';
 import { build } from '../src/build.ts';
+import { shortLenText } from '../src/geom/openings.ts';
 
 const HOUSE = `house: T
 site: {ground: false}
@@ -182,4 +183,33 @@ test('a wall moved over the whole room beside it leaves that room, and the check
   expect(more).toEqual([]);
   expect([r!.rule, r!.ids, r!.box]).toEqual(['room-overlap', ['g/a', 'g/b'], [7, 0, 9, 6]]);
   expect(r!.text).toContain('over 12 m²');
+});
+
+// #938: too little wall beside a door or window is a design rule like the others
+test('an opening with too little wall beside it: made and listed when free; strict refuses, and never says it has enough', () => {
+  // the wall from [3, 0] joins from y 0: its face is 5 cm off x 3
+  const text = HOUSE.replace('      - {from: [0, 4], to: [0, 0]}\n', '      - {from: [0, 4], to: [0, 0]}\n      - {from: [3, 0], to: [3, 4]}\n');
+  const gapped = [{ op: 'opening.move', opening: 'win', from_start: 3.1499 }];
+  const doc = stage(gapped, true, text);
+  expect(doc.raw().floors[0].walls[0].openings[0].offset).toBe(3.15);
+  const move = [{ op: 'opening.move', opening: 'win', from_start: 3.1 }];
+  expect(freeBreaks(stage(move, true, text)).map((v) => [v.rule, v.level])).toEqual([['opening-clearance', 'warning']]);
+  expect(() => stage(move, false, text)).toThrow('Only 0.04 m of wall between the opening and another wall, need 0.10 m.');
+  for (const ops of [[{ op: 'opening.set', opening: 'win', width: 2.1, anchor: 'end' }], [{ op: 'opening.add', wall: 'main.walls[2]', kind: 'window', width: 1, from_start: 0.1 }]]) {
+    expect(rules(stage(ops, true, text))).toContain('opening-clearance');
+    expect(() => stage(ops, false, text)).toThrow('of wall');
+  }
+});
+
+test('two openings too close are listed once, as a pair', () => {
+  const add = [{ op: 'opening.add', wall: 'main.walls[0]', kind: 'window', width: 1, from_start: 2.95 }];   // 5 cm before the window at 4
+  const found = checkRules(stage(add, true).house(), [], stage(add, true)).list.filter((v) => v.rule === 'opening-clearance');
+  expect(found.map((v) => v.ids)).toEqual([['main.walls[0].openings[1]', 'main.walls[0].openings[0]']]);
+  expect(() => stage(add, false)).toThrow('between this and the window next to it');
+  // touching, as a door and its side light: no sliver of wall, not listed
+  expect(rules(stage([{ ...add[0], from_start: 3 }], true))).not.toContain('opening-clearance');
+});
+
+test('a gap just under the least is never written as the least', () => {
+  expect([0.0999, 0.0999999 - 1e-6, 0.096, 0.05].map(shortLenText)).toEqual(['0.099 m', '0.099 m', '0.096 m', '0.05 m']);
 });

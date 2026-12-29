@@ -60,7 +60,22 @@ export function infoOf(g: Generator, size: [number, number, number]) {
     copy_of: m.copy_of, measured: m.measured, source: m.source,
     variants: m.variants ?? {}, licence: 'CC0-1.0', author: m.author,
     generator: 'model.ts (home-studio mesh kernel)', parameters: g.defaults,
+    words: m.words, type: m.type, z: m.z, plan: m.plan, main: m.main, keep_materials: m.keep_materials,
   };
+}
+
+/** How a piece is mirrored (src/core/mirror-shapes.ts): `diagonal` when it is the same across its x = y diagonal (a corner
+ *  sofa), `handed` when its left and right differ, else nothing: it is its own mirror image. */
+export function mirrorOf(mesh: Mesh): 'handed' | 'diagonal' | undefined {
+  const b = mesh.bounds()!, cell = 0.025, seen = new Set<string>(), pts: number[][] = [];
+  const key = (p: number[]) => p.map((v) => Math.round(v / cell)).join();
+  for (const g of mesh.groups.values()) for (let i = 0; i < g.pos.length; i += 3) {
+    const p = [0, 1, 2].map((k) => g.pos[i + k]! - (b.min[k]! + (k < 2 ? b.max[k]! : b.min[k]!)) / (k < 2 ? 2 : 2));
+    pts.push(p); seen.add(key(p));
+  }
+  const near = (p: number[]) => { for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (let e = -1; e <= 1; e++) if (seen.has(key([p[0]! + a * cell, p[1]! + c * cell, p[2]! + e * cell]))) return true; return false; };
+  if (pts.every(([x, y, z]) => near([-x!, y!, z!]))) return undefined;
+  return pts.every(([x, y, z]) => near([y!, x!, z!])) ? 'diagonal' : 'handed';
 }
 
 /** The floor footprint of a model.glb as the builder reads it (#529): null when its plan box is its footprint. */
@@ -114,7 +129,8 @@ export async function buildAll(only: string[] = []): Promise<string[]> {
     }
     const footprint = await withFootprint(id);
     index.push({ id: info.id, name: info.name, category: info.category, size: info.size, facing: info.facing, model: 'lib:' + id,
-      thumb: `models/${id}/thumb.webp`, roles: info.roles, licence: info.licence, measured: info.measured, ...(footprint ? { footprint } : {}) });
+      thumb: `models/${id}/thumb.webp`, roles: info.roles, licence: info.licence, measured: info.measured, ...(footprint ? { footprint } : {}),
+      ...(g.meta.words ? { ...(info.keep_materials ? { keep_materials: true } : {}), words: info.words, type: info.type, z: info.z, plan: info.plan, mirror: g.meta.mirror ?? mirrorOf(mesh) } : {}) });
   }
   for (const id of await importedIds()) {
     const footprint = await withFootprint(id);

@@ -1,8 +1,11 @@
 // Saved views and walkthrough paths (#258, G3), project scope: `views:` and `paths:` in the house file. Pure.
-//   views: [{id, name, camera: {position: [x,y,z], target: [x,y,z], fov?, ortho?}, floor?, cutaway?, layers?: [lighting|temperature|availability|problems], travel?: seconds, hold?: seconds}]
-//   paths: [{id, name, duration?: seconds, views?: [view id ...] | keyframes?: [{at: seconds, camera, floor?, cutaway?, layers?}]}]
+//   views: [{id, name, camera: {position: [x,y,z], target: [x,y,z], fov?, ortho?}, floor?, cutaway?, layers?: [lighting|temperature|availability|problems], building?: whole|through|cut|off, travel?: seconds, hold?: seconds}]
+//   paths: [{id, name, duration?: seconds, views?: [view id ...] | keyframes?: [{at: seconds, camera, floor?, cutaway?, layers?, building?}]}]
+//   A view may also name a reference photo, `photo` (view-photo.ts, #934).
 // Device scope (this browser only) lives in src/viewer/view-store.ts and has the same shape.
+import { WITHIN_MODES } from './within.ts';
 import type { SavedView, TwinLayer, ViewCamera, Waypoint } from '../viewer/contract.ts';
+import { viewPhotoProblem } from './view-photo.ts';
 export type { SavedView, ViewCamera, Waypoint, TwinLayer };
 
 export interface WalkPath { id: string; name: string; duration: number; views?: string[]; keyframes?: (SavedView & { at: number })[] }
@@ -45,12 +48,19 @@ export function viewOf(v: unknown, at: string): SavedView {
     if (bad !== undefined) throw new Error(`${at}.layers: '${bad}' is not a layer (${LAYER_IDS.join(', ')})`);
     out.layers = LAYER_IDS.filter((l) => v.layers.map(String).includes(l)) as TwinLayer[];
   }
+  if (v.building !== undefined && v.building !== null) {
+    if (!(WITHIN_MODES as readonly unknown[]).includes(v.building)) throw new Error(`${at}.building must be ${WITHIN_MODES.join(', ')}`);
+    out.building = v.building;
+  }
   for (const key of ['travel', 'hold'] as const) {
     const s = v[key];
     if (s === undefined || s === null) continue;
     if (!fin(s) || s < 0 || s > MAX_VIEW_SECONDS) throw new Error(`${at}.${key} must be 0 to ${MAX_VIEW_SECONDS} seconds`);
     out[key] = s;
   }
+  // a reference photo (#934) is checked and not given on: what is built, shared or sent is made from what this returns
+  const photo = v.photo === undefined || v.photo === null ? null : viewPhotoProblem(v.photo);
+  if (photo) throw new Error(`${at}.photo: ${photo}`);
   return out;
 }
 

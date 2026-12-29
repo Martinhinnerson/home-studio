@@ -74,7 +74,7 @@ export class AutoDims {
 
   /** Shown now: in the drawn plan of a floor, switched on or with saved or fixed dimensions on it. */
   get visible(): boolean {
-    const vp = this.ed.vp, floor = this.ed.house?.floors[vp.floor];
+    const vp = this.ed.vp, floor = this.ed.stateHouse?.floors[vp.floor];
     return vp.drafting && !vp.site && !vp.roof && !vp.filming && !this.ed.alternative && !!floor && (this.on || !!floor.dimensions?.linked?.length || this.free().length > 0);
   }
 
@@ -95,7 +95,7 @@ export class AutoDims {
       return;
     }
     this.svg.style.display = '';
-    const floor = this.ed.house!.floors[vp.floor], mpp = vp.metresPerPixel();
+    const floor = this.ed.stateHouse!.floors[vp.floor], mpp = vp.metresPerPixel();
     const names = (document.querySelector('#room-labels') as HTMLInputElement | null)?.checked !== false && !vp.hiddenLayers.has('rooms');
     if (this.stale || floor !== this.built.floor || names !== this.built.names || Math.abs(mpp / this.built.mpp - 1) > 0.04) this.layout(floor, mpp, names);
     const [x, y] = vp.toScreen([0, 0, vp.floorZ()]);
@@ -363,7 +363,7 @@ export class AutoDims {
       if (d?.p) span = linkedSpan(d.id, item.length, d.p[0], d.p[1]);
     } else {
       const chain = this.plan?.chains.find((c) => c.key === item.key);
-      if (chain) span = chainSpan(chain, seg, item.across, String(this.ed.raw.floors[vp.floor].id), floorWalls(this.ed.raw, vp.floor), planScene(this.ed.raw, null, vp.floor).openings);
+      if (chain) span = chainSpan(chain, seg, item.across, String(this.ed.raw.floors[vp.floor].id), floorWalls(this.ed.raw, vp.floor), planScene(this.ed.raw, null, vp.floor, (src) => this.ed.states.out(src)).openings);
     }
     if (!span) return;
     if ('refused' in span) return this.ed.toast(span.refused);

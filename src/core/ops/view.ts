@@ -4,13 +4,15 @@ import type { HouseDocument } from '../document.ts';
 import { OpError } from '../edit-ops.ts';
 import { viewOf } from '../views.ts';
 
-export const VIEW_FIELDS = ['name', 'camera', 'floor', 'cutaway', 'layers', 'travel', 'hold'] as const;
+export const VIEW_FIELDS = ['name', 'camera', 'floor', 'cutaway', 'layers', 'building', 'travel', 'hold'] as const;
+/** With the reference photo (#934), a picture in the house's folder. */
+const FIELDS = [...VIEW_FIELDS, 'photo'] as const;
 export type ViewCommand = { op: 'view.add' | 'view.set' | 'view.move' | 'view.delete'; view?: string; [field: string]: unknown };
 
 /** For COMMANDS in src/app/commands.ts (edit --help). */
 export const VIEW_COMMANDS = [
-  { op: 'view.add', fields: ['id', ...VIEW_FIELDS], summary: 'save a camera view: camera {position: [x,y,z], target: [x,y,z], fov?, ortho?} in metres; name; id (from the name when not given); floor (a floor id, or all: the whole house and garden); cutaway (false: whole walls); layers (lighting, temperature, availability, problems); travel (seconds the tour flies here, 0 cuts) and hold (seconds it pauses)', example: '{"op":"view.add","name":"From the south","camera":{"position":[4,-12,9],"target":[4,3,0]},"floor":"ground"}' },
-  { op: 'view.set', fields: ['view', ...VIEW_FIELDS], summary: 'rename a saved view or give it a new camera, floor, cutaway, layers, travel or hold; null removes all but the camera. The id stays', example: '{"op":"view.set","view":"from-the-south","name":"Garden side"}' },
+  { op: 'view.add', fields: ['id', ...FIELDS], summary: 'save a camera view: camera {position: [x,y,z], target: [x,y,z], fov?, ortho?} in metres; name; id (from the name when not given); floor (a floor id, or all: the whole house and garden); cutaway (false: whole walls); layers (lighting, temperature, availability, problems); building (how the building round the home is shown: whole, through, cut or off); travel (seconds the tour flies here, 0 cuts) and hold (seconds it pauses); photo (a picture in the house\'s folder taken from there, to compare with: never shared, published or sent)', example: '{"op":"view.add","name":"From the south","camera":{"position":[4,-12,9],"target":[4,3,0]},"floor":"ground"}' },
+  { op: 'view.set', fields: ['view', ...FIELDS], summary: 'rename a saved view or give it a new camera, floor, cutaway, layers, building, travel, hold or photo; null removes all but the camera. The id stays', example: '{"op":"view.set","view":"from-the-south","name":"Garden side"}' },
   { op: 'view.move', fields: ['view', 'to'], summary: 'put a saved view at place `to` in the list (0 is first)', example: '{"op":"view.move","view":"from-the-south","to":0}' },
   { op: 'view.delete', fields: ['view', 'drop_refs'], summary: 'delete a saved view (drop_refs to take it out of the walkthrough paths that use it; a path left empty goes too)', example: '{"op":"view.delete","view":"from-the-south"}' },
 ];
@@ -45,7 +47,7 @@ export function viewCommand(doc: HouseDocument, c: ViewCommand) {
     } else if (typeof id !== 'string' || !/^[A-Za-z][\w-]{0,59}$/.test(id)) throw new OpError('id starts with a letter and holds letters, digits, _ and -', 'id');
     else if (used.has(id)) throw new OpError(`there is already a view '${id}'`, 'id');
     const view: Record<string, unknown> = { id };
-    for (const k of VIEW_FIELDS) if (c[k] !== undefined && c[k] !== null) view[k] = c[k];
+    for (const k of FIELDS) if (c[k] !== undefined && c[k] !== null) view[k] = c[k];
     check(raw, view);
     if (Array.isArray(raw.views)) doc.insert(['views'], list.length, view);
     else doc.set(['views'], [view]);
@@ -53,8 +55,8 @@ export function viewCommand(doc: HouseDocument, c: ViewCommand) {
   }
   const i = indexOf(raw, c.view), view = listOf(raw)[i];
   if (c.op === 'view.set') {
-    const given = VIEW_FIELDS.filter((k) => c[k] !== undefined);
-    if (!given.length) throw new OpError(`give ${VIEW_FIELDS.join(', ')}`, 'view');
+    const given = FIELDS.filter((k) => c[k] !== undefined);
+    if (!given.length) throw new OpError(`give ${FIELDS.join(', ')}`, 'view');
     const next: Record<string, unknown> = { ...view };
     for (const k of given) {
       if (c[k] !== null) next[k] = c[k];

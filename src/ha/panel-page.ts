@@ -47,6 +47,7 @@ import { t, tn } from '../app/i18n.ts';
 import { askCareful, askConfirm, askYes } from '../app/ask-dialog.ts';
 import { hasHouse, houseCounts, isRefusal, refusal, replacesOther, retryDelay, type HouseCounts } from './panel-logic.ts';
 import { HouseDocument } from '../core/document.ts';
+import { withoutViewPhotos } from '../core/view-photo-text.ts';
 
 import { cleanBuiltBy } from '../core/built-by.ts';
 import { cleanPath } from '../io/project-deps.ts';
@@ -115,7 +116,7 @@ export class HaDraftHandle {
         if (this.confirm && !await this.confirm()) throw new HostError('kept', t('Not saved: the draft in Home Assistant keeps its house'));
         try {
           const files = await this.files?.(text, source);
-          const r = await ws<{ revision: number }>({ type: 'home_studio/studio/save', text, revision: base, ...(files ? { files } : {}) });
+          const r = await ws<{ revision: number }>({ type: 'home_studio/studio/save', text: withoutViewPhotos(text), revision: base, ...(files ? { files } : {}) });
           this.revision = r.revision;
           this.onSaved(r.revision, text, source);
         } catch (e) {
@@ -605,7 +606,7 @@ export async function startPanelHost(): Promise<void> {
       const files: Record<string, Blob> = {
         'house.glb': new Blob([pair.glb as BlobPart], { type: 'model/gltf-binary' }),
         'twin.json': new Blob([JSON.stringify(pair.twin)], { type: 'application/json' }),
-        'house.yaml': new Blob([text], { type: 'text/yaml' }),
+        'house.yaml': new Blob([withoutViewPhotos(text)], { type: 'text/yaml' }),      // #934
       };
       // building.json, and derived-entities.json and sun.json when the house opts in (the files `home-studio publish`
       // sends). Inventory records next to the house are not read here, so twin.json has no public `records` (#497).

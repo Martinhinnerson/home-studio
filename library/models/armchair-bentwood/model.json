@@ -1,0 +1,43 @@
+{
+  "id": "armchair-bentwood",
+  "name": "Lounge chair, bent wood",
+  "category": "Living",
+  "size": [
+    0.664,
+    0.983,
+    0.927
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "frame": "frame"
+  },
+  "default_materials": {
+    "fabric": "fabric_light",
+    "frame": "oak"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#e9dfcd",
+      "rough": 1,
+      "role": "fabric"
+    },
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "armchair easy chair springy wooden vilstol fåtölj länstol",
+  "type": "armchair",
+  "plan": "armchair",
+  "main": "fabric"
+}

@@ -16,6 +16,8 @@ import { polyline } from './overlay.ts';
 import { StudyView } from './study-view.ts';
 import { h } from './panel.ts';
 import { byRef } from './selection-actions.ts';
+import { bringBack } from './part-states-ui.ts';
+import { refOf } from './selection-set.ts';
 import { docHouse } from './tool-roof.ts';
 import { CHECK_EVENT, refuseBreaks, setRefuseBreaks } from './work-hints.ts';
 
@@ -71,6 +73,8 @@ function showRow(ed: Editor, { v }: Row): void {
   const f = a.kind === 'finding' ? a.finding : null;
   const s = byRef(ed, f ? target(f) : v.ref) ?? (f?.uids?.[0] ? ed.selectionFrom({ uid: f.uids[0] }) : null) ?? (v.place ? ed.selectionFrom({ src: v.place }) : null);
   if (!s) return ed.toast(t('That is no longer in the house.'));
+  const back = bringBack(ed, refOf(s));      // of today's house, or of the planned one: that one is shown (#935)
+  if (back) ed.toast(back);
   deps?.show(s);
   if (v.box) {                 // with what is round it, to see what is in the way
     const [x0, y0, x1, y1] = v.box, z = ed.vp.site ? ed.house?.site.grade ?? 0 : ed.vp.floorZ();

@@ -17,7 +17,7 @@ import type { Tree } from './tree-file.ts';
 export interface PhotoAssets { trees: Partial<Record<TreeName, Tree>>; grounds: Record<GroundName, { color: Uint8Array; normal: Uint8Array; mean: readonly number[] }> }
 export interface TreeSpot { kind: TreeName; at: V3; height: number; radius: number; turn: number }
 /** Triangles of one material: corners in house metres, and which way the building they belong to is turned. */
-export interface Piece { material: Material; ground: boolean; turn: number; /** its planks go up a slope, not level across it: a ceiling's (#892) */ upSlope?: boolean; pos: number[]; nrm: number[] }
+export interface Piece { material: Material; ground: boolean; turn: number; /** its planks go up a slope, not level across it: a ceiling's (#892) */ upSlope?: boolean; /** part of a lamp that is lit (#933) */ lamp?: boolean; pos: number[]; nrm: number[] }
 export interface Box { min: V3; max: V3 }
 /** A bush, as it is drawn in the house. */
 export interface Shrub { /** the middle of its foot */ at: V3; radius: number; height: number; heather: boolean; /** tall grass */ tuft: boolean; leaves: Piece[] }
@@ -32,6 +32,8 @@ const LEAF = (m: Material) => m.extras.cover === 'leaf', TUFT = keyed('grass_tal
 /** Heather goes by its name, or its material's: the library has no plant of its own for it. */
 const HEATHER = /\b(heather|ljung|calluna)/i;
 
+const isGlow = (m: Material) => m.key.startsWith('glow:');
+
 /** What kind of tree a garden thing is, from what it is drawn with; null: not a tree. */
 export function treeKind(n: SceneNode): TreeName | null {
   if (n.extras?.role !== 'ground_item' || n.extras.feature || !n.mesh || !has(n.mesh, LEAF) || !has(n.mesh, keyed('trunk', 'pine_bark', 'pine_bark_grey', 'birch_bark'))) return null;
@@ -40,7 +42,8 @@ export function treeKind(n: SceneNode): TreeName | null {
 
 const BUILDING = new Set(['walls', 'wall_upper', 'roof', 'facade']);
 
-export function gather(nodes: readonly SceneNode[]): Gathered {
+/** `lamps`: they are lit, so theirs are pieces of their own. */
+export function gather(nodes: readonly SceneNode[], opts: { lamps?: boolean } = {}): Gathered {
   const pieces = new Map<string, Piece>(), trees: TreeSpot[] = [], shrubs: Shrub[] = [];
   const box = (): Box => ({ min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }), all = box(), house = box(), ground = box();
   const grow = (b: Box, p: V3) => { for (let c = 0; c < 3; c++) { if (p[c]! < b.min[c]!) b.min[c] = p[c]!; if (p[c]! > b.max[c]!) b.max[c] = p[c]!; } };
@@ -54,11 +57,11 @@ export function gather(nodes: readonly SceneNode[]): Gathered {
     const bush = !kind && role === 'ground_item' && !n.extras?.feature && !!n.mesh && (has(n.mesh, LEAF) || has(n.mesh, TUFT)), plant = box(), leaves: Piece[] = [];
     // a room's plate over its floor is only for picking it and lighting it in Live: nothing draws it
     if (n.mesh && n.extras?.room === undefined) for (const g of n.mesh.groups.values()) {
-      const upSlope = lid && !UPRIGHT.has(String(g.material.extras.pattern));
-      const key = `${lay}|${role === 'ground' ? 1 : 0}|${g.material.key}${upSlope ? '|up' : ''}`;
+      const upSlope = lid && !UPRIGHT.has(String(g.material.extras.pattern)), lamp = !!opts.lamps && (role === 'lamp' || isGlow(g.material));
+      const key = `${lay}|${role === 'ground' ? 1 : 0}|${g.material.key}${upSlope ? '|up' : ''}${lamp ? '|lamp' : ''}`;
       let p = pieces.get(key);
       if (bush && (LEAF(g.material) || TUFT(g.material))) leaves.push(p = { material: g.material, ground: false, turn, pos: [], nrm: [] });
-      else if (!kind && !p) pieces.set(key, p = { material: g.material, ground: role === 'ground', turn: lay, ...(upSlope ? { upSlope } : {}), pos: [], nrm: [] });
+      else if (!kind && !p) pieces.set(key, p = { material: g.material, ground: role === 'ground', turn: lay, ...(upSlope ? { upSlope } : {}), ...(lamp ? { lamp } : {}), pos: [], nrm: [] });
       for (let i = 0; i + 2 < g.pos.length; i += 3) {
         // a corner that is not a number would stop the renderer: that triangle is left out
         if (i % 9 === 0 && ![...g.pos.slice(i, i + 9), ...g.nrm.slice(i, i + 9)].every(Number.isFinite)) { i += 6; continue; }
@@ -95,10 +98,12 @@ export function groundOf(m: Material): GroundName | null {
 const HUE: Record<GroundName, number> = { grass: 0.7, wild: 0.25, earth: 0.35, rock: 0.2, bedrock: 0, gravel: 0.35 };
 /** How light each is drawn: the pictures are of dry, evenly lit ground. */
 const LIGHT: Record<GroundName, number> = { grass: 0.36, wild: 0.5, earth: 0.8, rock: 0.75, bedrock: 0.95, gravel: 0.55 };
+/** How bright a lit lamp's own glass is: white in the picture, without lighting the room twice. */
+const GLOW = 1.6;
 /** Where blades stand up from the ground. */
 const GROWS: Partial<Record<GroundName, Growth>> = { grass: 'lawn', wild: 'wild' };
-const isWater = (m: Material) => ['water', 'pond'].includes(m.key) || /\bwater\b/i.test(m.name);
-const isGlass = (m: Material) => !isWater(m) && (m.alpha < 1 || !!m.extras.glass);
+export const isWater = (m: Material) => ['water', 'pond'].includes(m.key) || /\bwater\b/i.test(m.name);
+export const isGlass = (m: Material) => !isWater(m) && (m.alpha < 1 || !!m.extras.glass);
 
 /** The colour a ground picture is multiplied by to lean towards the material's: never above 1. */
 export function lean(want: readonly number[], mean: readonly number[], how: number): number[] {
@@ -261,10 +266,12 @@ export function writeScene(g: Gathered, assets: PhotoAssets, opts: SceneOptions 
   const eye = opts.eye, turf = eye ? new Ground(eye.position) : null, kinds: ({ growth: Growth; color: V3 } | Cover)[] = [], rocks: number[][] = [];
   const solid = (p: Piece) => {
     const m = p.material, want = hexToLinear(m.color);
+    if (p.lamp && isGlow(m)) { out.place('lamp', out.mesh(indexed(p.pos, p.nrm, () => [0, 0]), out.look({ color: want, glow: want.map((v) => v * GLOW) }))); return; }
+    if (m.extras.plain) { out.place('solid', out.mesh(indexed(p.pos, p.nrm, () => [0, 0]), out.look({ color: want, rough: 0.95 }))); return; }
     const id = m.extras.pattern, big = Number(m.extras.scale ?? 1) || 1, s = hasPattern(id) ? { id, ...surface(id) } : { id: 'uneven', ...uneven() }, [w, h] = Array.isArray(s.size) ? s.size : [s.size, s.size];
     const even = m.rough < 0.5 && !hasPattern(id);         // glossy things are smooth
     const look = out.look({ color: want.map((v) => Math.min(0.86, v / (even ? 1 : s.mean))), rough: Math.max(0.12, m.rough * (id === 'roof_tiles' ? 1.1 : 0.95)), metal: m.metal, ...(even ? {} : { picture: once(s.id, () => s.color), bumps: once(s.id + ' bumps', () => s.normal), bumpiness: hasPattern(id) ? 1 : 0.25 }) });
-    out.place('solid', out.mesh(indexed(p.pos, p.nrm, onFace(p.pos, p.turn, w * big, h * big, p.upSlope)), look));
+    out.place(p.lamp ? 'lamp' : 'solid', out.mesh(indexed(p.pos, p.nrm, onFace(p.pos, p.turn, w * big, h * big, p.upSlope)), look));
   };
   const leafy = (p: Piece) => {
     const m = p.material, want = hexToLinear(m.color);

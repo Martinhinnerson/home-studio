@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
 import { heatLoss, heatText, historyFit, roomMatches, type HistoryFit, type HistorySample } from '../core/heatloss.ts';
+import { plannedHouse } from '../core/part-states.ts';
 
 const HELP = `usage: home-studio heatloss <house.yaml> [--room R] [--outdoor T] [--indoor T] [--ach N] [--history f.json] [--json]
 A heat-loss estimate per heated room at a design temperature difference: each element facing the outside, the ground
@@ -64,6 +65,7 @@ export async function runHeatloss(argv: string[]): Promise<number> {
     const file = resolve(pos[0]);
     const loaded = loadHouse(await readFile(file, 'utf8'), { dir: dirname(file), lenient: true });
     if (loaded.problems.length) console.error(`${pos[0]}: ${problemText(loaded.problems)}`);
+    loaded.house = plannedHouse(loaded.house);      // as planned: planned parts in, what they replace out (#935)
     let ach: number | undefined;
     if (opt.ach !== undefined) { ach = Number(opt.ach); if (!Number.isFinite(ach) || ach < 0) throw new Error(`--ach: air changes per hour, 0 or more, got '${opt.ach}'`); }
     const est = heatLoss(loaded.house, { outdoor: temp('outdoor'), indoor: temp('indoor'), ach, room: opt.room });

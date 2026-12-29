@@ -5,6 +5,8 @@
 import type { House } from '../core/spec.ts';
 import { uidKey, uids } from '../core/normalize.ts';
 import type { Path } from '../core/document.ts';
+import { PartError, partsOf, resolveParts, type ResolvedPart } from '../core/house-parts.ts';
+import { hostOf as wallOf, houseWith, outRefs, replacesAny } from '../core/part-states.ts';
 import type { Selection } from './editor.ts';
 import { t } from './i18n.ts';
 import { wallPlace } from '../core/human.ts';
@@ -117,6 +119,12 @@ export class ObjectStates {
   private saved: { marks: Marks; isolated: boolean } | null = null;
   room: { src: string; name: string } | null = null;
   private raw: any = null;
+  /** #935: the parts of the house when one replaces something, else none: which of them are in what is drawn (today's
+   *  house or the planned one), and so what is out of it. Not hiding: the thing is not in the house that is shown. */
+  private parts: ResolvedPart[] = [];
+  private offParts = new Set<string>();
+  private outNow = new Set<string>();
+  private stated = new WeakMap<House, House>();
   /** the last hide was "show only the selection" */
   isolated = false;
   /** counts changes of what is hidden, for caches made from it */
@@ -124,7 +132,7 @@ export class ObjectStates {
 
   get hidden(): number { return this.hiddenMarks.present.length; }
   get locked(): number { return this.lockedMarks.present.length; }
-  clear(): void { this.hiddenMarks = new Marks(); this.roomMarks = new Marks(); this.saved = null; this.room = null; this.lockedMarks = new Marks(); this.hiddenRefs.clear(); this.isolated = false; this.version++; }
+  clear(raw: any = null): void { this.offParts.clear(); this.readParts(raw); this.hiddenMarks = new Marks(); this.roomMarks = new Marks(); this.saved = null; this.room = null; this.lockedMarks = new Marks(); this.hiddenRefs.clear(); this.isolated = false; this.version++; }
 
   /** Hide things. A door or window belongs to its wall: it is not hidden alone. Returns how many were hidden. */
   hide(raw: any, sels: Selection[]): number {
@@ -220,12 +228,59 @@ export class ObjectStates {
     if (hit.length) throw new LockedError(hit.length > 1 ? t('{what} and {n} more are locked. Unlock to change them.', { what: hit[0].label || t('An object'), n: hit.length - 1 }) : t('{what} is locked. Unlock to change it.', { what: hit[0].label || t('An object') }));
   }
   sync(raw: any, before: any): void {
+    this.readParts(raw);
     if (!this.hiddenMarks.list.length && !this.lockedMarks.list.length && !this.room) return;
     this.roomMarks.sync(raw, before);
     this.saved?.marks.sync(raw, before);
     this.hiddenMarks.sync(raw, before);
     this.lockedMarks.sync(raw, before);
     this.refresh(raw);
+  }
+
+  // --- today's house and the planned one (#935) ---
+
+  private readParts(raw: any): void {
+    let parts: ResolvedPart[] = [];
+    if (Array.isArray(raw?.house_parts) && raw.house_parts.some((p: any) => p?.replaces?.length))
+      try { parts = resolveParts(raw, partsOf(raw)); } catch (e) { if (!(e instanceof PartError)) throw e; }      // the check says what is wrong with it
+    this.parts = parts.some((p) => p.out) ? parts : [];
+    this.takeOut();
+  }
+  private takeOut(): void {
+    const out = this.parts.length ? outRefs(this.parts, this.isIn) : new Set<string>();
+    if (out.size !== this.outNow.size || [...out].some((r) => !this.outNow.has(r))) this.version++;
+    this.outNow = out;
+    this.stated = new WeakMap();
+  }
+  private isIn = (p: ResolvedPart): boolean => p.built !== false || !this.offParts.has(p.id);
+  /** Is this a planned part that takes the place of something: shown, its place is the planned house's, else today's. */
+  switches(id: string): boolean { return this.parts.some((p) => p.id === id && p.built === false && !!p.out); }
+  /** The planned parts that are not shown: where they are, today's house is. */
+  get off(): string[] { return this.parts.filter((p) => this.switches(p.id) && this.offParts.has(p.id)).map((p) => p.id); }
+  /** The parts that can be shown or not, for "today's house" and "the planned house". */
+  get switching(): string[] { return this.parts.filter((p) => this.switches(p.id)).map((p) => p.id); }
+  /** Show a planned part, or what is there today. True when that changed something. */
+  showPart(id: string, on: boolean): boolean {
+    if (this.offParts.has(id) !== on) return false;
+    if (on) this.offParts.delete(id); else this.offParts.add(id);
+    this.version++;
+    this.takeOut();
+    return true;
+  }
+  /** Not in the house as it is shown: replaced by a part that is, or in a planned part that is not. */
+  out(ref: string | undefined): boolean { return !!ref && this.outNow.size > 0 && (this.outNow.has(ref) || this.outNow.has(wallOf(ref))); }
+  /** The part that says so. `replaced`: it takes the thing's place; else the thing is in it and it is not shown. */
+  outBy(ref: string): { part: ResolvedPart; replaced: boolean } | null {
+    const names = (l: readonly string[] | undefined) => !!l && (l.includes(ref) || l.includes(wallOf(ref)));
+    const by = this.parts.find((p) => this.isIn(p) && names(p.out)), inOff = this.parts.find((p) => !this.isIn(p) && names(p.refs));
+    return by ? { part: by, replaced: true } : inOff ? { part: inOff, replaced: false } : null;
+  }
+  /** The house in the one state that is shown, with what is hidden in it: for figures, and tools that measure in it. */
+  state(house: House): House {
+    if (!this.parts.length || !replacesAny(house)) return house;
+    let now = this.stated.get(house);
+    if (!now) this.stated.set(house, now = houseWith(house, this.isIn));
+    return now;
   }
 
   private refresh(raw: any): void {
@@ -242,15 +297,16 @@ export class ObjectStates {
       if (uid) this.hiddenRefs.add(uid);
     }
   }
-  /** Is the thing with this uid or place hidden (a door with its wall)? */
+  /** Is the thing with this uid or place hidden (a door with its wall), or not in the house as it is shown? */
   hides(ref: string | undefined): boolean {
-    return !!ref && this.hiddenRefs.size > 0 && (this.hiddenRefs.has(ref) || this.hiddenRefs.has(ref.replace(/\.openings\[\d+\]$/, '')));
+    return this.out(ref) || !!ref && this.hiddenRefs.size > 0 && (this.hiddenRefs.has(ref) || this.hiddenRefs.has(ref.replace(/\.openings\[\d+\]$/, '')));
   }
   /** What is hidden, as it can be sent elsewhere (a picture, photo/shown.ts), and made again from that. */
   get refs(): string[] { return [...this.hiddenRefs]; }
   static of(refs: readonly string[]): ObjectStates { const s = new ObjectStates(); for (const r of refs) s.hiddenRefs.add(r); return s; }
   /** The house without what is hidden, to draw and build. The places in it stay those of the file. */
-  shown(house: House): House {
+  shown(whole: House): House {
+    const house = this.state(whole);
     if (!this.hiddenRefs.size) return house;
     const on = <T extends { src: string; uid?: string }>(l: T[]) => l.filter(x => !this.hides(x.uid) && !this.hides(x.src));
     const site = house.site;

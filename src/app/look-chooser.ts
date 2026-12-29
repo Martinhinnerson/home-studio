@@ -93,7 +93,7 @@ const myLook = (id: string, spec: ModelSpec): ChosenLook => ({ id: `my:${id}`, t
 export function allLooks(family: 'lamp' | 'device'): ChosenLook[] {
   const mine = myModels().map((e) => myLook(e.id, e.spec));
   const library = LIBRARY_MODELS.filter((m) => family === 'device' || m.category === 'Lamps')
-    .map((m): ChosenLook => ({ id: m.model, type: 'box', model: m.model, size: m.size, thumb: m.model, z: 0 }));
+    .map((m): ChosenLook => ({ id: m.model, type: 'box', model: m.model, size: m.size, thumb: m.model, z: m.z ?? 0 }));
   if (family === 'lamp') return [...lampLooks(), ...library, ...mine];
   const types = CATALOGUE.map((c): ChosenLook => ({ id: `type:${c.type}`, type: c.type, size: c.size!, thumb: c.type, z: 0 }));
   return [...deviceLooks(), ...types, ...library, ...mine];

@@ -18,6 +18,8 @@ import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
 import { DEFAULT_LIMITS, openingSpan, resolveOpening, solidSpans, wallFrame } from '../geom/openings.ts';
 import { wallSegment, wallId } from '../geom/wall-graph.ts';
 import { doorConflicts, type DoorConflict } from './feasibility-checks.ts';
+import { openingOrder } from './file-places.ts';
+import { plannedHouse, statesOf } from './part-states.ts';
 
 export type FeasibilityCode = 'invalid_input' | 'not_found' | 'ambiguous';
 export class FeasibilityError extends Error {
@@ -109,7 +111,7 @@ export function findRoomRef(house: House, name: string, floorId?: string): { flo
 }
 
 export function checkIsland(source: string, o: IslandOptions): IslandResult {
-  const { house } = load(source);
+  const house = plannedHouse(load(source).house);      // as planned (#935)
   const [w, d] = o.size;
   if (!(w > 0 && d > 0) || !Number.isFinite(w + d)) fail('invalid_input', 'size must be two positive numbers, metres (e.g. 2.0x0.9)');
   const c = o.clearance ?? 1.1;
@@ -291,29 +293,33 @@ export interface WidenResult {
 const limiterKind = (k: string): Limiter['kind'] => (k === 'end-from' || k === 'end-to' ? 'corner' : k === 'stem' ? 't-junction' : 'crossing');
 
 export function checkWidenDoor(source: string, o: WidenOptions): WidenResult {
-  const { house, raw } = load(source);
+  const { house: whole, raw } = load(source);
   const W = o.width, jamb = o.jamb ?? DEFAULT_LIMITS.jamb;
   if (!(W > 0) || !Number.isFinite(W)) fail('invalid_input', 'width must be a positive number, metres');
   let t;
   try { t = parseOpeningRef(raw, o.opening); } catch (e) { return fail('not_found', (e as Error).message); }
-  const floor = house.floors[t.fi], wall = floor?.walls[t.wi];
+  // among what is in the house with it: as planned, or today's house for one that a part replaces (#935)
+  const place = `${raw.floors[t.fi].id}.walls[${t.wi}]`, at = (h: House) => h.floors[t.fi]?.walls.findIndex((w) => w.src === place) ?? -1;
+  const has = (h: House) => { const w = h.floors[t.fi]?.walls[at(h)]; return !!w && w.ops.every((o) => o.src) ? w.ops.some((o) => o.src === `${place}.openings[${t.j}]`) : !!w; };
+  const house = statesOf(whole).find(has) ?? whole, wi = at(house);
+  const floor = house.floors[t.fi], wall = floor?.walls[wi];
   if (!floor || !wall) return fail('not_found', `no opening ${o.opening}`);
-  const frame = wallFrame(wall, t.wi);
+  const frame = wallFrame(wall, wi);
   const rawOps: any[] = raw.floors[t.fi].walls[t.wi]?.openings ?? [];
   // wall.ops is sorted by position; the file's order is the opening's id. Non-overlapping openings: the file's offsets give the same order.
-  const order = rawOps.map((_, j) => j).sort((p, q) => (+rawOps[p].offset - +rawOps[q].offset) * frame.sign);
+  const order = openingOrder(wall, rawOps, frame.sign);
   const k = order.indexOf(t.j);
   const op = wall.ops[k];
   if (!op) return fail('not_found', `no opening ${o.opening}`);
   const wid = (m: number) => `${floor.id}.walls[${t.wi}].openings[${order[m]}]`;
   const me = openingSpan(frame, op);
   const mid = (me.from + me.to) / 2;
-  const seg = wallSegment(wall, t.wi);
+  const seg = wallSegment(wall, wi);
 
   type Bound = { limit: number; lim: Limiter };
   let left: Bound = { limit: 0, lim: { side: 'start', kind: 'wall-end', id: wallId(wall), at: 0, gap: me.from } };
   let right: Bound = { limit: frame.length, lim: { side: 'end', kind: 'wall-end', id: wallId(wall), at: frame.length, gap: frame.length - me.to } };
-  for (const s of solidSpans(floor.walls, t.wi)) {
+  for (const s of solidSpans(floor.walls, wi)) {
     const m = (s.from + s.to) / 2, kind = limiterKind(s.kind);
     if (m < mid) { if (s.to >= left.limit) left = { limit: s.to, lim: { side: 'start', kind, id: s.by.id, at: r3(m), gap: r3(me.from - s.to) } }; }
     else if (s.from <= right.limit) right = { limit: s.from, lim: { side: 'end', kind, id: s.by.id, at: r3(m), gap: r3(s.from - me.to) } };
@@ -360,7 +366,7 @@ export function checkWidenDoor(source: string, o: WidenOptions): WidenResult {
   let swing: WidenResult['swing'];
   if (op.kind === 'door') {
     const before = doorConflicts(floor, undefined, new Set([src]));
-    const after = verified ? (() => { try { const h = loadHouse(staged, { lenient: true }).house; return doorConflicts(h.floors[t.fi], undefined, new Set([src])); } catch { return null; } })() : null;
+    const after = verified ? (() => { try { const now = loadHouse(staged, { lenient: true }).house, h = statesOf(now).find(has) ?? now; return doorConflicts(h.floors[t.fi], undefined, new Set([src])); } catch { return null; } })() : null;
     const fresh = after ? after.filter(c => !before.some(b => key(b) === key(c))) : [];
     swing = { checked: !!after, clear: !!after && !fresh.length, conflicts: fresh, before: before.length };
   }

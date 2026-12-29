@@ -11,6 +11,7 @@ import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { CATALOGUE } from '../../src/app/catalogue.ts';
 import { GARDEN_THINGS } from '../../src/app/garden-things.ts';
+import { KITCHEN_THINGS } from '../../src/app/kitchen-things.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const OUT = join(ROOT, 'library/thumbs');
@@ -26,6 +27,7 @@ export async function entries(): Promise<ThumbEntry[]> {
   const out: ThumbEntry[] = CATALOGUE.map(c => ({ id: c.type, file: c.type, item: { type: c.type, id: 'thumb', name: c.name, at: [0, 0] } }));
   // `exterior: false`: a pergola is the outside of the house, which is not drawn with a floor
   for (const g of GARDEN_THINGS) out.push({ id: g.type, file: g.type, item: { type: g.builds, id: 'thumb', name: g.name, at: [0, 0], ...g.extra, exterior: false } });
+  for (const k of KITCHEN_THINGS) out.push({ id: k.type, file: k.type.replace('kitchen_unit:', 'kitchen/'), item: { type: k.builds, id: 'thumb', name: k.name, at: [0, 0], ...k.extra } });
   const kit = JSON.parse(await readFile(join(ROOT, 'library/kenney/index.json'), 'utf8')) as { models: { name: string; size: number[] }[] };
   for (const m of kit.models) {
     const name = m.name.replace(/^kenney:/, '');
@@ -184,6 +186,7 @@ export async function renderAll(todo: { entry: ThumbEntry; hash: string }[], ind
       });
       await mkdir(join(out, 'kenney'), { recursive: true });
       await mkdir(join(out, 'models'), { recursive: true });
+      await mkdir(join(out, 'kitchen'), { recursive: true });
       for (const { entry, hash } of todo) {
         const r = await page.evaluate(`(${drawInPage.toString()})(${JSON.stringify(houseYaml(entry.item))}, ${SIZE}, ${SUPERSAMPLE})`) as
           { type: string; b64: string };

@@ -1,0 +1,43 @@
+{
+  "id": "rocking-chair",
+  "name": "Rocking chair",
+  "category": "Living",
+  "size": [
+    0.604,
+    0.846,
+    1.069
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "fabric": "fabric"
+  },
+  "default_materials": {
+    "frame": "oak",
+    "fabric": "fabric_light"
+  },
+  "materials": {
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "fabric": {
+      "color": "#e9dfcd",
+      "rough": 1,
+      "role": "fabric"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "armchair nursery wooden spindle fåtölj amning trä",
+  "type": "armchair",
+  "plan": "armchair",
+  "main": "frame"
+}

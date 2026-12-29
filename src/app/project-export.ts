@@ -6,6 +6,7 @@ import { packArchive } from '../io/archive.ts';
 import { FOR_ME, FOR_OTHERS, LeftOut, leaveOut } from '../io/archive-share.ts';
 import { MANIFEST, manifestText, newManifest, pdfSources, privatePrefixes } from '../io/project-format.ts';
 import { HA_SYNC_FILE, contextFile, dependencyPaths, isCredentialPath, isPrivateName, safeRelativePath } from '../io/project-deps.ts';
+import { viewPhotoFiles } from '../core/view-photo.ts';
 import { dirReader, type Source } from './files.ts';
 import { folderName } from './save-project.ts';
 
@@ -53,7 +54,7 @@ export async function exportArchive(source: Source, text: string, opts: { who?: 
   let raw: unknown = null;
   try { raw = parse(text); } catch { /* the house text itself is still archived */ }
   const context = contextFile(raw), left = new LeftOut();
-  const named = [...dependencyPaths(raw), ...pdfSources(raw).map((r) => r.value.split('#')[0]!).filter(safeRelativePath), ...(context?.safe ? [context.path] : [])];
+  const named = [...dependencyPaths(raw), ...(mine ? viewPhotoFiles(raw) : []), ...pdfSources(raw).map((r) => r.value.split('#')[0]!).filter(safeRelativePath), ...(context?.safe ? [context.path] : [])];
   const wanted = new Set([...named, ...Object.keys(source.held ?? {})].map((p) => prefix + p));
   if (root) for (const p of await folderFiles(root, project ? null : source.name.replace(/\.ya?ml$/i, ''))) wanted.add(p);
   else for (const p of await source.list?.().catch(() => []) ?? []) wanted.add(prefix + p);

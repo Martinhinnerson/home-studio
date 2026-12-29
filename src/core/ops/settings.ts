@@ -303,7 +303,7 @@ function mergeWithin(site: Record<string, any>, v: unknown): Record<string, unkn
   }
   // an outline with fewer corners: what was said of a side that is gone goes with it
   const corners = Array.isArray(change.outline) ? change.outline.length : Infinity, windows = (change.windows ?? cur.windows) as Record<string, any> | undefined;
-  if (v.windows === undefined && isObj(windows) && isObj(windows.sides) && Object.keys(windows.sides).some((k) => Number(k) >= corners)) {
+  if (!(isObj(v.windows) && v.windows.sides !== undefined) && isObj(windows) && isObj(windows.sides) && Object.keys(windows.sides).some((k) => Number(k) >= corners)) {
     const { sides, ...other } = windows, left = Object.fromEntries(Object.entries(sides).filter(([k]) => Number(k) < corners));
     change.windows = Object.keys(left).length ? { ...other, sides: left } : other;
   }

@@ -36,6 +36,14 @@ describe('view commands', () => {
     expect(next).toContain('# the street');
   });
 
+  test('a view keeps how the building round the home is shown (#924)', () => {
+    const text = run(TEXT, { op: 'view.add', name: 'Cut', camera: cam, building: 'cut' });
+    expect(views(text)[0]!.building).toBe('cut');
+    expect(views(run(text, { op: 'view.set', view: 'cut', building: 'through' }))[0]!.building).toBe('through');
+    expect(run(text, { op: 'view.set', view: 'cut', building: null })).toBe(run(TEXT, { op: 'view.add', name: 'Cut', camera: cam }));
+    expect(() => run(text, { op: 'view.set', view: 'cut', building: 'gone' })).toThrow(/building must be/);
+  });
+
   test('move reorders, each entry taking its comment along', () => {
     const text = three().replace('  - id: over-koket\n', '  # from above\n  - id: over-koket\n');
     const up = run(text, { op: 'view.move', view: 'over-koket', to: 0 });
@@ -65,6 +73,29 @@ describe('view commands', () => {
     expect(() => run(text, { op: 'view.set', view: 'front', camera: null })).toThrow(/needs a camera/);
     expect(() => run(text, { op: 'view.move', view: 'front', to: 3 })).toThrow(/0 to 2/);
   });
+});
+
+test('a view shows the building its way for now, and the person\'s own choice is kept (#924)', async () => {
+  const had = globalThis.localStorage, kept = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) } });
+  try {
+    const { onWithinMode, setWithinMode, showWithinMode, withinMode } = await import('../src/app/within-mode.ts');
+    let told = 0;
+    const stop = onWithinMode(() => { told++; });
+    setWithinMode('through');
+    showWithinMode('cut');
+    expect([withinMode(), [...kept.values()], told]).toEqual(['cut', ['through'], 2]);
+    showWithinMode();
+    expect(withinMode()).toBe('through');
+    // choosing what a view already shows is a choice too
+    showWithinMode('off');
+    setWithinMode('off');
+    showWithinMode();
+    expect([withinMode(), [...kept.values()]]).toEqual(['off', ['off']]);
+    setWithinMode('whole');
+    expect(kept.size).toBe(0);
+    stop();
+  } finally { Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: had }); }
 });
 
 describe('the remembered camera', () => {

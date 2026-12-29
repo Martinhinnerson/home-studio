@@ -75,7 +75,7 @@ export function words(ed: Editor, s: Selection): string {
   if (s.kind === 'wall') {
     const src = `${ed.raw.floors?.[fi]?.id}.walls[${s.path[3]}]`;
     const w = floorWalls(ed.raw, fi).find((x) => x.src === src);
-    const n = Array.isArray(value) ? 0 : value?.openings?.length ?? 0;
+    const n = Array.isArray(value) ? 0 : (value?.openings ?? []).filter((_: unknown, j: number) => !ed.states.out(`${src}.openings[${j}]`)).length;
     return sentence({ name: wallTitle(value), extra: [...(w ? [`${showLength(wallLength(w))}`] : []), ...(n ? [tn(n, '{n} opening', '{n} openings')] : []), ...extra], floor });
   }
   if (s.kind === 'opening') {

@@ -5,6 +5,7 @@ import { loadHouse } from '../core/index.ts';
 import { studyDay, defaultDates, type DayStudy } from '../core/sun-study.ts';
 import { incidenceOf, isSun, sunAt, sunMinutes, sunTable } from '../core/sun-table.ts';
 import { neighbours } from '../build.ts';
+import { plannedHouse } from '../core/part-states.ts';
 class CliFailure extends Error {}
 
 const HELP = `usage: home-studio sun <house.yaml> [--date YYYY-MM-DD] [--lat N --lon E] [--north DEG] [--tz HOURS|ZONE] [--json]
@@ -56,7 +57,7 @@ async function run(argv: string[]): Promise<number> {
   const dates = opt.date ? opt.date.split(',') : defaultDates(new Date().getUTCFullYear());
   for (const d of dates) if (!/^\d{4}-\d\d-\d\d$/.test(d)) throw new CliFailure(`bad date '${d}', want YYYY-MM-DD`);
   const place = { latitude, longitude, north, tz };
-  const days: DayStudy[] = dates.map(d => studyDay(loaded.house, d, place));
+  const days: DayStudy[] = dates.map(d => studyDay(plannedHouse(loaded.house), d, place));
   if ('json' in opt) { console.log(JSON.stringify({ version: 1, place, days }, null, 1)); return 0; }
   console.log(`sun at ${latitude}, ${longitude} (${typeof tz === 'string' ? tz : `UTC${tz >= 0 ? '+' : ''}${tz}`}, north ${north}°)`);
   console.log('judged at the middle of each window; dormer windows and roof windows are not listed');

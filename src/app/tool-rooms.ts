@@ -169,7 +169,7 @@ export class RoomTool extends Tool {
   private showOutline(pts: P[]): void {
     let color = DRAW, text: string | null = null;
     if (pts.length >= 3) {
-      try { const drawn = roomOutline(pts).area, floor = this.ed.house?.floors[this.vp.floor]; text = m2((floor && insideOrNull(floor, { points: pts })?.area) || drawn); } catch (e) { color = ERROR; text = (e as Error).message; }
+      try { const drawn = roomOutline(pts).area, floor = this.ed.stateHouse?.floors[this.vp.floor]; text = m2((floor && insideOrNull(floor, { points: pts })?.area) || drawn); } catch (e) { color = ERROR; text = (e as Error).message; }
     }
     this.ov.set('room-draft', polyline(pts.map((p) => this.at3(p)), color, pts.length >= 3));
     this.ov.tag('room-draft-area', text, this.at3(pts[pts.length - 1], 0.1), color === ERROR ? 'error' : 'plain');
@@ -191,7 +191,7 @@ export class RoomTool extends Tool {
       this.ov.tag('room-find-tag', this.ov.tagText('room-find-tag'), this.at3(p, 0.1), 'ok');
       return;
     }
-    const fl = this.ed.house?.floors[this.vp.floor];
+    const fl = this.ed.stateHouse?.floors[this.vp.floor];
     const walls = fl ? [...fl.walls, ...blockWalls(fl.blocks, fl.walls)] : [];   // blocks bound rooms (#87)
     const e: Enclosure = inBlock(fl?.blocks, p) ? { status: 'on-wall', point: p, issues: [], onWall: [] } : findEnclosure(walls, p);
     this.lastEnc = e;
@@ -262,7 +262,7 @@ export class RoomTool extends Tool {
     const small = x1 - x0 < 0.8 || y1 - y0 < 0.8;
     this.ov.note(plan && !plan.ok && !small ? plan.message : null, 'error');
     // the sides as drawn, the area as the room will read: inside the walls it gets (#712)
-    const floor = this.ed.house?.floors[this.vp.floor], added = (plan?.ok ? plan.plan.segments : []).map((w) => ({
+    const floor = this.ed.stateHouse?.floors[this.vp.floor], added = (plan?.ok ? plan.plan.segments : []).map((w) => ({
       rect: [Math.min(w.from[0], w.to[0]) - w.thickness / 2, Math.min(w.from[1], w.to[1]) - w.thickness / 2, Math.max(w.from[0], w.to[0]) + w.thickness / 2, Math.max(w.from[1], w.to[1]) + w.thickness / 2],
     }) as Floor['walls'][number]);
     const inside = floor && insideOrNull({ ...floor, walls: [...floor.walls, ...added] }, { rects: [[x0, y0, x1, y1]] })?.area;
@@ -293,14 +293,14 @@ export class RoomTool extends Tool {
       if (!r.ok) { this.ov.tag('room-drag-area', this.ov.tagText('room-drag-area'), this.at3(to, 0.1), 'error'); return; }
       const fi = this.vp.floor, before = this.ed.raw.floors[fi].rooms ?? [], raw = r.doc.raw() as any;
       const after = raw.floors[fi].rooms ?? [];
-      const built = r.doc.house().floors[fi];
+      const built = this.ed.states.state(r.doc.house()).floors[fi];
       const own = roomShape(after.find((x: any) => String(x?.key) === d.room.key));
       if (own) this.drawDragged(d, own, to, built);
       const others = roomChanges(before, after, (r.changes[0].rooms ?? []).filter((k: string) => k !== d.room.key));
       const rooms = new THREE.Group(), walls = new THREE.Group();
       for (const o of others) {
         for (const ring of o.rings) rooms.add(this.ring(ring, OK));
-        const [from, to2] = [floorArea(this.ed.house?.floors[fi], before, o.key) ?? o.from, floorArea(built, after, o.key) ?? o.to];
+        const [from, to2] = [floorArea(this.ed.stateHouse?.floors[fi], before, o.key) ?? o.from, floorArea(built, after, o.key) ?? o.to];
         this.ov.tag(`room-drag-room-${o.key}`, `${m2(from)} → ${m2(to2)}`, this.at3(o.at, 0.1), 'plain');
       }
       const moving: string[] = r.changes[0].walls ?? [];
@@ -313,7 +313,7 @@ export class RoomTool extends Tool {
   /** The selected room's outline as it was and as dragged, with its area. */
   private drawDragged(d: HandleDrag, shape: RoomShape, at: P, after?: Floor): void {
     // inside the walls (#712); until the change has been tried, against the walls as they are
-    const floor = this.ed.house?.floors[this.vp.floor], area = (f: Floor | undefined, s: RoomShape) => (f && insideOrNull(f, s)?.area) ?? shapeArea(s);
+    const floor = this.ed.stateHouse?.floors[this.vp.floor], area = (f: Floor | undefined, s: RoomShape) => (f && insideOrNull(f, s)?.area) ?? shapeArea(s);
     const a0 = area(floor, d.room.shape), a1 = area(after ?? floor, shape), delta = a1 - a0;
     const g = new THREE.Group();
     for (const ring of shapeRings(d.room.shape)) g.add(this.ring(ring, '#9aa5ad', 0.02));

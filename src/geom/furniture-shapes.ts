@@ -7,6 +7,7 @@ import type { Material, Materials } from './materials.ts';
 import type { Item } from '../core/spec.ts';
 import { PyRandom } from './furniture-rng.ts';
 import { kitchen, closet } from './furniture-built-in.ts';
+import { kitchenUnit } from './kitchen-unit.ts';
 import { natureTree } from './tree-shapes.ts';
 import { boat } from './boats.ts';
 import { dishwasher, fireplace, oven, saunaBench, saunaHeater, tiledStove, wallHeatPump, waterHeater, woodStove, type Flue } from './heating.ts';
@@ -623,7 +624,7 @@ export const TYPES: Record<string, Shape> = {
   fence, water, flowerbed, planter, parasol, trampoline, mailbox, shed, stones, lamppost, pergola,
   sport_boat: boat, small_motorboat: boat,
   wood_stove: woodStove, fireplace, tiled_stove: tiledStove, sauna_heater: saunaHeater, sauna_bench: saunaBench,
-  water_heater: waterHeater, wall_heat_pump: wallHeatPump, dishwasher, oven, dryer: washer,
+  water_heater: waterHeater, wall_heat_pump: wallHeatPump, dishwasher, oven, dryer: washer, kitchen_unit: kitchenUnit,
 };
 
 /** Garden types: the viewer treats them as the garden wherever they stand. */

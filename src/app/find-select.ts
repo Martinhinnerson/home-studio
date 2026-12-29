@@ -7,6 +7,7 @@ import { elementRef } from './collection-data.ts';
 import type { Editor, Selection } from './editor.ts';
 import { haEntities } from './ha-data.ts';
 import type { Entry } from './house-search.ts';
+import { bringBack } from './part-states-ui.ts';
 import { exitRoom } from './room-view.ts';
 import { byRef } from './selection-actions.ts';
 import { refOf } from './selection-set.ts';
@@ -95,6 +96,9 @@ export const hiddenRef = (ed: Editor, ref: string | undefined): boolean => ed.st
  *  what to say. */
 export function showRef(ed: Editor, sel: Selection, ref: string): string[] {
   const said: string[] = [];
+  const back = bringBack(ed, ref);      // not in the house as it is shown: today's or the planned one (#935)
+  if (back) said.push(back);
+  if (ed.states.out(ref)) return said;
   const hidden = () => hiddenRef(ed, ref);
   if (hidden() && ed.states.room) { exitRoom(ed); said.push(t('The whole house is shown again.')); }
   if (hidden()) {

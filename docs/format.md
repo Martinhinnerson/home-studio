@@ -16,12 +16,27 @@ Keys marked *(viewer)* are not used to build the model: they are passed through 
 ## Saved views
 
 `views:` holds the saved cameras of the editor's Views panel, in list order (metres, house coordinates):
-`{id, name, camera: {position: [x, y, z], target: [x, y, z], fov?, ortho?}, floor?, cutaway?, layers?, travel?, hold?}`.
+`{id, name, camera: {position: [x, y, z], target: [x, y, z], fov?, ortho?}, floor?, cutaway?, layers?, building?, travel?, hold?}`.
+`building` (`whole`, `through`, `cut` or `off`) is how the building the home is in (`site.within`) is shown in the view;
+without it the choice stays as it is. The editor saves it for a home in a building; showing the view does not change the
+person's own choice in Show, which is back when a house is opened again.
 `travel` and `hold` (0 to 60 seconds) time the editor's tour: the seconds to fly to this view from the one before
 (default 3; `0` cuts) and to pause on it (default 1). A change of `floor` is always a cut, and a view reached by a
 cut is shown for at least 1 s. The viewer and `paths:` ignore both. Walkthrough paths: docs/agent-guide.md.
 
 ## Sections
+
+**A reference photo (#934).** A view can also name a photo taken from where its camera stands, to compare the model with:
+
+- `photo: views/south.jpg`: a JPEG, PNG or WebP in the house's own folder, relative to the house file. An absolute path,
+  a web address or a path or link that leads out of the folder is refused. The editor puts the photos it is given in `views/`.
+- The photo's full height is what the view's `fov` shows, so set the camera and `fov` until the two agree. Not used by a
+  plan view (`ortho`).
+- A missing photo never stops the house from opening: comparing says that it is missing.
+- **It stays with you.** Neither the picture nor its name is in what is published, the viewer's files, the house or draft
+  kept in Home Assistant, exports, shared pages and views, handbooks, archives made for someone else, or what the editor's chat
+  sends. A fetch from Home Assistant keeps the photos you have here. Your own copies do have it: the project folder,
+  the copy in this browser, and an archive packed for yourself (`pack --private`).
 
 `sections:` holds section cuts (A8): `{id, name?, from: [x, y], to: [x, y], look?: left|right, depth?}`. The cut is a
 vertical plane along the line from `from` to `to`; `look` is the side seen, standing at `from` facing `to` (default
@@ -179,12 +194,50 @@ leave planned parts out.
 A member that names nothing any more (the thing was deleted, or renamed so its derived uid changed) is reported by the
 design rule `part-member` (`home-studio rules`, the editor's house check); take it out with `part.set`.
 
+### What a part replaces (`replaces`, #935)
+
+A planned change also takes things away: a window becomes a doorway, a wall goes, a shed is pulled down. `replaces` names
+them as `members` does, and today's house and the planned one come from one file:
+
+```yaml
+house_parts:
+  - id: garden-room
+    name: Garden room
+    built: false
+    members: [w-new1, w-new2, r-garden, o-doorway]
+    replaces: [o-old-window, w-inner, old-shed]
+```
+
+| | members | what it replaces |
+|---|---|---|
+| planned (`built: false`), today's house: the twin, publish, Live, pictures, drawings without `--planned` | out | in |
+| the planned house: `--planned`, *Include planned parts*, the editor while the part is shown | in | out |
+| built | in | out |
+
+Nothing is deleted from the file by this. When the part is built, delete the old things and empty the list: *Delete what it
+replaced…* in the part's menu in Contents, or `group.delete` and `part.set` with `replaces: []`.
+
+- The new opening lies where the old one is, in the same wall. Overlap checks and edit ops let that pair be, and still tell
+  of two openings that are in the house at the same time. A new one is drawn over the old and then put in the part; until
+  then the rule `opening-overlap` tells of it.
+- Every check (`rules`, `check`, `health`, `tour`, the editor's house check) judges one state at a time, today's house and the
+  planned one, and says once what is wrong in both.
+- Figures (`schedule`, `quantities`, `heatloss`, `lighting`, `coverage`, `audio`, `runoff`, `foundation`, `seasons`, `sun`,
+  `feasible`) are of the planned house. `inspect` and `query contents` or `near` list what the file holds, both states. The handbook and the sun table for Home Assistant are of today's.
+- When a wall goes and two rooms become one, make the new room under a key of its own (`open-kitchen`), as a member, and let
+  the part replace the two old rooms. Things that stand in them stay unless they are named too.
+- A thing two parts replace is out as soon as one of them is in the house. A thing that is a member of one part and replaced by
+  another is in only while the first is in and the second is not. Two planned parts that put different doorways in the same
+  place are both in the planned house and are told of: use design alternatives for that choice.
+- A thing in both lists of one part counts as a member; the ops refuse to make that, and the rule `part-member` tells of it,
+  and of a name in `replaces` that points at nothing.
+
 Edit ops (`home-studio edit`, the editor's command layer):
 
 | Op | Fields | |
 |---|---|---|
-| `part.add` | `name`, `members`, `built`, `id` | Makes a part. A wall, opening or room given by its place gets a durable id, so the part keeps it when its list moves. `id` defaults to the name, slugged. |
-| `part.set` | `id`, `name`, `built`, `members`, `add`, `remove` | Renames it, marks it built or planned, sets its members or adds and takes out some. |
+| `part.add` | `name`, `members`, `replaces`, `built`, `id` | Makes a part. A wall, opening or room given by its place gets a durable id, so the part keeps it when its list moves. `id` defaults to the name, slugged. |
+| `part.set` | `id`, `name`, `built`, `members`, `add`, `remove`, `replaces`, `add_replaces`, `remove_replaces` | Renames it, marks it built or planned, sets its members or adds and takes out some, and the same for what it replaces. |
 | `part.remove` | `id` | Removes the part; its things stay. `part.delete` is the same. |
 
 ```json
@@ -806,7 +859,7 @@ The house itself cannot be moved: it is not a building in the format, just the f
 
 **Soil over an opening.** On a site with terrain, `check` (and every load, `edit` and the editor's House settings) warns when the ground just outside an outer wall (15 cm out, at the middle of a door or window) is more than 2 cm higher than the door's threshold or the window's sill: `soil covers the door on ground.walls[2] at 3.4 m: the ground outside is 0.35 m above its threshold`. Flat sites are not checked.
 
-`home-studio preview house.yaml --view plan --floor site --out site.png` draws the site plan: the plot, the house's walls and rooms, the features (gates with their swing, fence posts, steps), the outdoor things and their names (`--layers ids` for uids; `--focus` a feature or thing to crop to it).
+`home-studio preview house.yaml --view plan --floor site --out site.png` draws the site plan (with `--underlay` over its reference picture, to check outlines against an aerial photo): the plot, the house's walls and rooms, the features (gates with their swing, fence posts, steps), the outdoor things and their names (`--layers ids` for uids; `--focus` a feature or thing to crop to it).
 
 ## Floors
 
@@ -1011,7 +1064,7 @@ A scan or picture of a drawing, shown under the plan in the editor so walls can 
 
 In the editor: Plan view, More → Underlay. **Crop** drags the edges and corners (**Whole picture** undoes it). **Line up with another floor** takes two points on this floor's picture and then the same two points on the floor below or above, and sets position and rotation, and the scale too when **Keep scale** is unticked. The other floor's picture and walls can be shown faintly underneath; which reference pictures show is not saved. Fit frames the pictures that show. A missing file keeps its calibration; put it back to see it again. Commands: `underlay.set` and `underlay.remove`. Project archives (`.hstudio`) carry the image. Save As into another folder offers to copy it there. Where the house's folder cannot be written (a new house, an opened file, the online demo), the picture, like a model of your own, is held by the page and kept with the browser's unsaved draft: restoring the draft brings it back, and Save as project, a project archive and Save take it along.
 
-**From map…** (#693), on a building's ground floor, takes the plot and 10 m round it from a street map (OpenStreetMap), an aerial photo (Esri World Imagery) or, when the dev server has an account, Lantmäteriet's orthophoto, and places it already scaled (metres a pixel from the tile zoom and the latitude, about 0.1 to 0.3 m), turned so north on the picture is north on the plan (`rot` = `site.geo.north_deg`) and placed so `site.geo`'s anchor lies on its latitude and longitude; it is locked. It needs `site.geo` (House settings ▸ Place on map; without it the entry says so and goes there). Before the first tile, the same note as Live's map says what the service learns. The street map and the orthophoto are stored like any underlay image (`references/map-openstreetmap.png`, `references/map-lantmateriet.jpg`); Esri's terms allow no stored copy, so an Esri underlay keeps only its `map:esri/…` address and is fetched again when the house is shown. Refused while a building design is shown. See [map sources](map-sources.md).
+**From map…** (#693), on a building's ground floor, takes the plot and 10 m round it from a street map (OpenStreetMap), an aerial photo (Esri World Imagery) or, when the dev server has an account, Lantmäteriet's orthophoto, and places it already scaled (metres a pixel from the tile zoom and the latitude, about 0.1 to 0.3 m), turned so north on the picture is north on the plan (`rot` = `site.geo.north_deg`) and placed so `site.geo`'s anchor lies on its latitude and longitude; it is locked. It needs `site.geo` (House settings ▸ Place on map; without it the entry says so and goes there). Before the first tile, the same note as Live's map says what the service learns. The street map and the orthophoto are stored like any underlay image (`references/map-openstreetmap.png`, `references/map-lantmateriet.jpg`); Esri's terms allow no stored copy, so an Esri underlay keeps only its `map:esri/…` address and is fetched again when the house is shown. Refused while a building design is shown. See [map sources](map-sources.md). On the command line `geo <house> fetch-photo` places Lantmäteriet's aerial photo the same way, already turned to the plan's axes (`rot` 0).
 
 **Trace walls** (#590) finds the walls in the picture and shows them over it: click one, or untick its row, to leave it out, then **Add** puts the kept ones in as one undo step, marked guessed. It works on the kept part of the picture (after the crop) on this computer, without any service. Solid walls and walls drawn with two lines are found when they stand mostly square to each other; the whole drawing may be turned. Slanting and curved walls, walls drawn as one line and pale fills without an outline are not found. Doubtful ones (standing apart from the rest, like furniture or dimension lines) are shown unticked. Sizes are read finer than a pixel and never rounded to a nicer number. Everything is measured by the picture's scale, so the tool asks whether that is right unless the picture is locked or its scale was set just before. Walls in the house are never changed or doubled. A wall with the outside on one side is added as an outer wall (#678) and says so in the list; one toward an area that is not closed, or at the picture's edge, is not, and a line under the list says how many to check. Doors, windows and passages (#612): where a gap between two walls in line shows a swing arc, sliding leaves, lines across it, or is simply a door wide, the two are suggested as one wall with that opening, listed under it with a word for how sure it is. Leave one out (the wall is then whole) or make it a door, a window or a plain opening, in the list or by clicking it on the plan; leaving a wall out leaves out its openings. A door gets its hinge side and swing only when an arc shows them; two arcs meeting make it a `double` door and two leaves side by side a `patio` door (in a wall 20 cm or thicker) or a `bypass` one; sill and height are the house's usual ones. A gap that shows something else, is too wide, or would not pass the house's checks stays a gap: draw a wall across it, then place the opening in it. On the command line: `capture house.yaml trace` (PNG only; docs/agent-guide.md).
 
@@ -1080,7 +1133,7 @@ walls:
   - [6, 0, 6, 4.6]             # short form: from x, y to x, y
 ```
 
-`offset` is measured along the wall from its `from` point to the opening's near edge, so moving a wall's ends keeps its openings where they are on the wall. An opening that runs off its wall's ends (free editing, #914: the wall was moved or shortened under it) still loads: it is built where it fits nearest, at the wall's end (as wide as the wall when it is wider; a polygon wider than its wall does not load), the file keeps its own `offset`, and the design rule `opening-host` names it.
+`offset` is measured along the wall from its `from` point to the opening's near edge, so moving a wall's ends keeps its openings where they are on the wall. An opening that runs off its wall's ends (free editing, #914: the wall was moved or shortened under it) still loads: it is built where it fits nearest, at the wall's end (as wide as the wall when it is wider; a polygon wider than its wall does not load), the file keeps its own `offset`, and the design rule `opening-host` names it. One placed with less than 10 cm of wall to another wall, its wall's end or the next opening is made too and `opening-clearance` names it (#938); two openings that touch are not listed.
 
 **Finish bands.** A face's finish can also be a list: its own material (a plain entry; optional) and bands over it. A band is `{material, z: [from, to], offset, width}`: heights above the floor (default: the whole height) and, like an opening, metres along the wall from its `from` point (default: the whole length; `offset` alone runs to the wall's end, `width` alone from its start, past an extended end too). The Paint tool writes such full-height bands when it paints one segment of a face: the part bounded by wall junctions and floor-to-ceiling openings. Later bands lie over earlier ones. In the editor a wall's Properties list each face's bands under **Tiles and bands** (material, From height, To height, From the start, Width, Remove band) with **Add a band** for each face (tiles from 0.9 to 1.5 m at first); `wall.set finish` takes such a list, the plain material included.
 
@@ -1252,7 +1305,7 @@ certified measurement. Nothing is stored but a room's `counts_as`.
   counts. `limits` and setbacks go by the outer walls alone, or with all of the eaves (`count_eaves`).
 - **Not known**: whether a room can be reached from inside, and what a detached building is used for. Decks without a roof
   are not counted. Outer walls that are curved or at an angle are measured by the rooms and walls instead.
-- Planned parts (`built: false`) count in the editor and `schedule`; a drawing set leaves them out unless `--planned`.
+- Planned parts (`built: false`) count in the editor and `schedule`, without what they replace; a drawing set leaves them out unless `--planned`.
 
 #### The area and boundary length a person reads
 
@@ -1455,7 +1508,7 @@ The types are:
 | Living room | `sofa`, `armchair`, `rug`, `sideboard`, `bookcase`, `piano`, `plant`, `tv`, `speaker` |
 | Tables, chairs and storage | `table`, `round_table`, `chair`, `desk`, `wardrobe`, `closet` (a box with doors: `doors`, `door_style`: `sliding` or `hinged`; `material` the doors, `frame` the carcass; `sensor_doors: [2, 3]` with an `entity` (a binary_sensor): those sliding doors, counted from the left as seen from the front, open while the sensor is on, each sliding one door width towards its left neighbour (the first one to the right); sliding closets only) |
 | Bedroom | `bed` |
-| Kitchen | `kitchen` (a fitted run of standard units: `units` a count of equal fronts or a list of front widths in metres from the left as seen from the front (`[0.6, 0.4, 0.8]`; what is left of the run becomes a filler panel at the right); an entry may be `{w, kind, drawers}` (#222): `kind: drawers` a stack of drawer fronts (`drawers`, 1 to 6, default 3) with a handle on each, `tall` a tall cabinet from the plinth to the wall units' top (or 2 m when there are none) with an upright handle, no worktop or wall unit over it (never where the sink or hob is: put it at an end), `corner` a blind corner (a plain panel without a handle where another run meets this one), `door` the plain front, `filler` a panel without a handle of any width (a mirrored run uses it for the leftover, which is then on the left); the plan draws a tall unit as a box with a cross, a corner with a diagonal and drawers as two lines along the front (`units: [{w: 0.8, kind: corner}, 0.6, {w: 0.6, kind: drawers}, {w: 0.6, kind: tall}]`); a run without kinds builds and draws as before, `handle`: `bar`, `knob` or `none`, `plinth` the toe kick's height (0.1; 0 for none), `counter` the worktop's top height (0.91), `sink`, `hob` (`true`: at the left end as seen from the front; `right`: at the other end), wall units `upper`; `material` the fronts, `worktop`), `island` (the same keys, no wall units), `fridge`, `oven` (a tall cabinet with a built-in oven), `dishwasher` |
+| Kitchen | `kitchen` (a fitted run of standard units: `units` a count of equal fronts or a list of front widths in metres from the left as seen from the front (`[0.6, 0.4, 0.8]`; what is left of the run becomes a filler panel at the right); an entry may be `{w, kind, drawers}` (#222): `kind: drawers` a stack of drawer fronts (`drawers`, 1 to 6, default 3) with a handle on each, `tall` a tall cabinet from the plinth to the wall units' top (or 2 m when there are none) with an upright handle, no worktop or wall unit over it (never where the sink or hob is: put it at an end), `corner` a blind corner (a plain panel without a handle where another run meets this one), `door` the plain front, `filler` a panel without a handle of any width (a mirrored run uses it for the leftover, which is then on the left); the plan draws a tall unit as a box with a cross, a corner with a diagonal and drawers as two lines along the front (`units: [{w: 0.8, kind: corner}, 0.6, {w: 0.6, kind: drawers}, {w: 0.6, kind: tall}]`); a run without kinds builds and draws as before, `handle`: `bar`, `knob` or `none`, `plinth` the toe kick's height (0.1; 0 for none), `counter` the worktop's top height (0.91), `sink`, `hob` (`true`: at the left end as seen from the front; `right`: at the other end), wall units `upper`; `material` the fronts, `worktop`), `island` (the same keys, no wall units), `kitchen_unit` (one cabinet, see below), `fridge`, `oven` (a tall cabinet with a built-in oven), `dishwasher` |
 | Bathroom and laundry | `toilet`, `washbasin`, `bathtub`, `shower`, `washer`, `dryer`, `sauna_heater` (a floor-standing electric heater with its stones), `sauna_bench` (slatted benches that fill their width; `levels`: 1, or 2 (default) with the upper step behind and the lower one at half its height; `material` the wood) |
 | Heating | `radiator`, `wood_stove` (`base`: `legs` (default) or `pedestal`), `fireplace` (an open fire in a surround with a mantel shelf and a chimney breast; `front: insert` gives it a glass door), `tiled_stove` (a kakelugn; `shape`: `round` (default) or `square`), `water_heater`, `wall_heat_pump` (the indoor unit; placed 2 m up) |
 | Garden and driveway | `car`, `tree` (`r`, `trunk`, `shape`: `round`, `conifer` (a spruce), `pine` or `birch`; `h` its height, which a conifer or pine is drawn to; each tree is drawn a little different in height, width, lean and turn, from where it stands and `seed` (a measured one, with `source`, within a few per cent). A pine has a grey-brown foot, orange-brown bark above it (`pine_bark_grey`, `pine_bark`) and `pine_needles`; a spruce is `conifer`. In the editor, Properties ▸ Kind (Round, Birch, Spruce, Pine) changes one or several selected trees at the height they have: it writes `shape` with `h` for a spruce or pine, or `trunk` for a round tree or birch; `source: chm` or `osm` for one from open data, see Trees from open data), `bush` (`r`, `shape`: `clump`, `ball`, `grass` or `column`; `alt` a second green), `hedge` (`leafy: false` for a plain block), `paving` (`h`), `pergola` (`h`, `roof`: `slats`, `solid` or `glass`, `open`: the side against the house; shows only in the outside view, like the roofs, unless `exterior: false`), `fence`, `water` (a pond, `rim: false` for no stones), `flowerbed` (`colors`, `density`), `planter`, `shed` (`roof`, `door`), `parasol` (`r`), `trampoline` (`r`), `mailbox`, `lamppost` (`h`), `stones` (stepping stones along `points`) |
@@ -1464,6 +1517,8 @@ The types are:
 **Fires and their flue pipes (#879).** `wood_stove`, `fireplace` and `tiled_stove` have `flue`: `ceiling` (default) takes the pipe straight up to the ceiling over it, which follows the roof on a floor with a sloping `ceiling`; `wall` bends it into the wall behind the stove; `none` leaves it out, for one that stands against a chimney. A `fireplace` has no pipe: `flue: ceiling` (default) builds a chimney breast in the surround's own material up to the ceiling, and `none` leaves it for one built against a real chimney. The pipe or breast is not counted in the thing's `size`, so clash and height checks do not see it: they say nothing about a cabinet over a stove or a floor or opening the flue runs into, so check those yourself. A chimney stack through the floors is not made by these.
 
 **Appliances (#880).** `dishwasher`, `dryer` and `oven` are drawn with ready-made models, painted white unless `material` says otherwise. Linked to Home Assistant (`entity`) they behave as any furniture with an entity does; a `water_heater` or `wall_heat_pump` placed from the Furniture tab is written with `kind: heat`.
+
+**Kitchen cabinets one by one (#937).** `kitchen` draws a whole run at once; `kitchen_unit` is one cabinet of it, to pick and put side by side as in a flat-pack kitchen. `unit` says which: `base_door` (default), `base_drawers`, `base_oven`, `base_dishwasher` (a front for a built-in one), `base_pullout`, `base_corner`, `base_open`; `wall_door`, `wall_glass`, `wall_open`, `wall_corner`, `wall_hood`; `tall_larder`, `tall_fridge`, `tall_oven`; and the loose parts `worktop`, `plinth` and `panel` (a cover panel for an end). `front_style` is `flat` (default) or `framed`; `handle` `bar`, `knob` or `none`; `hinge` the side a single door hangs on seen from the front (`left`; a front wider than 0.6 m has two doors); `drawers` 1 to 6 (3); `sink: true` or `hob: true` on a base cabinet; `plinth` the toe kick's height (0.08). `material` paints the fronts, `frame` the body (as the fronts unless given), `worktop` its piece of worktop (`none` leaves it off, for one long `worktop` over several), `metal` the handles. Any width works, usual ones are 0.2, 0.3, 0.4, 0.6 and 0.8 m, and the frames, handles and gaps keep their size. Cabinets of one height and depth meet exactly when their centres are half their widths apart: base and tall ones are 0.62 m deep with one front plane, the worktop is at 0.91 m as a run's is, wall ones are 0.39 m deep and hang at `z: 1.48` (the hood at 1.68), and their tops meet a tall cabinet's: 2.08, 2.28 or 2.48 m for wall cabinets 0.6, 0.8 or 1.0 m high. A corner cabinet (0.88 × 0.88 m, on the wall 0.65 × 0.65 m) has its corner at the back on the left of its own axes (−x, −y) and takes a run on both sides. In the editor a new cabinet let go near the end of another goes against it.
 
 **Boats and water (#852).** A boat whose middle lies in drawn water (a `water` or `pool` feature of the site, or past the plot's edge where a lake goes on) floats: it is drawn at its waterline in that water, whatever the ground's height there, with its motor down, and `z` (usually none) lifts it from that. This is the same for a boat in `site.outdoor` and one in a floor's `furniture`. Anywhere else it stands on its keel at the ground or the floor, with the motor tilted up. `afloat: true` floats it where no water is drawn, at the level of the ground; `afloat: false` stands it on the ground even in drawn water.
 

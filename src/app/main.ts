@@ -111,6 +111,7 @@ import { RealisticView } from './realistic.ts';
 import { SurroundingsView } from './surroundings-view.ts';
 import { openHomeBuilding } from './home-building.ts';
 import { nextSteps } from './panel-house.ts';
+import { showWithinMode } from './within-mode.ts';
 import { WithinView, withinPlanSvg } from './within-view.ts';
 import { mountDetail } from './detail.ts';
 import { LineUp } from './align-map.ts';
@@ -431,7 +432,7 @@ function drawRooms(): void {
     try {
       const g = roomGeometry(room), { label } = g;
       // less voids and hatches (#475), hidden ones too: hiding one does not close the floor
-      const area = roomInside(ed.house?.floors[vp.floor] ?? floor!, room).net;
+      const area = roomInside(ed.stateHouse?.floors[vp.floor] ?? floor!, room).net;
       const name = 'room:' + room.src;
       ed.overlay.label(name, (room.name || room.key) + '\n' + showArea(area), [label[0], label[1], vp.floorZ()]);
       tags.push({ name, geometry: g });
@@ -453,9 +454,8 @@ function showDims(): void {
   const s = ed.selection;
   const src = s?.kind === 'wall' ? s.src : s?.kind === 'opening' ? s.wall : undefined;
   if (!dimsOn || vp.mode !== 'plan' || !src || !ed.doc || ed.bare || ed.floorOfSrc(src) !== vp.floor) return;
-  const walls = floorWalls(ed.raw, vp.floor), w = walls.find(x => x.src === src);
+  const { walls, openings } = planScene(ed.raw, null, vp.floor, (x) => ed.states.out(x)), w = walls.find(x => x.src === src);
   if (!w) return;
-  const openings = planScene(ed.raw, null, vp.floor).openings;
   const d = wallDims(w, walls, openings);
   // a number here opens the field where a new length is typed (#453)
   const type = (span: () => SpanOr) => () => {
@@ -1610,7 +1610,7 @@ function loadText(text: string, source: files.Source, view: ViewMode = 'floor', 
     setView(view);
     // #744: a house opens whole, walls and roof (the roof level); the choice made in a session (H, Whole walls) holds
     // until another house is opened. A link that names a view, floor or tool shows just that.
-    if (fresh) cutChosen = false;
+    if (fresh) { cutChosen = false; showWithinMode(); }        // the building round the home: the person's own choice, not a view's (#924)
     if (fresh && view === 'floor') {
       setWholeWalls(true);
       roofWhenBuilt = true;               // the roof level needs the built house
@@ -2017,14 +2017,14 @@ async function showQuantities(part?: 'rooms' | 'shopping'): Promise<void> {
   if (!ed.doc) return ed.toast(t('Open a house first.'));
   const { openQuantities } = await import('./quantities-panel.ts');
   openQuantities(ed, { pick: (p) => {
-    const floors = ed.house?.floors ?? [];
+    const floors = ed.stateHouse?.floors ?? [];
     if (p.kind === 'room') {
       const i = floors.findIndex((f) => f.id === p.floor), ri = floors[i]?.rooms.findIndex((r) => r.key === p.key) ?? -1;
       const s = ri >= 0 ? ed.selectionFrom({ src: `${p.floor}.rooms[${ri}]` }) : null;
       if (s) showInHouse(s);
       return;
     }
-    const found = countedItems(ed.house!, p.type, p.floor, p.key);
+    const found = countedItems(ed.stateHouse!, p.type, p.floor, p.key);
     // a selection is on one floor: the floor on show when it has any, else the first that does
     const on = found.some((x) => x.floor === ed.floorId) && !vp.site && !vp.roof ? ed.floorId : found[0]?.floor;
     const [first, ...rest] = found.filter((x) => x.floor === on).flatMap((x) => ed.selectionFrom({ uid: x.item.uid }) ?? []);

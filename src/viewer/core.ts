@@ -4717,6 +4717,7 @@ export class HouseCore {
           const z0 = Math.max(b.min.z + 0.05, h.min.z), z1 = Math.min(b.max.z - 0.05, h.max.z);
           if (x1 > x0 && z1 > z0) cut.push({ x0, z0, x1, z1 });
         }
+        cut.push(...(this._ceilVoids?.[k] ?? []));      // openings in the floor above, where the host knows them (cli/card-stand.ts, #931)
         // the floor's own shape inside its outer walls, not the box round them: that hung over the garden
         // beside a wing, a veranda or an extension (#922)
         const outline = floorOutline(this._twin || {}, k);

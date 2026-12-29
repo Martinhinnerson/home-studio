@@ -29,6 +29,7 @@ import { libraryEntries, walk } from './assets.ts';
 import { violationsOf } from './query.ts';
 import { CliFailure } from './failure.ts';
 import { loadSnapshot, saveSnapshot, type Snapshot } from './revision-store.ts';
+import { inEveryState } from '../core/part-states.ts';
 
 const HELP = `usage: home-studio health <house.yaml> [--snapshot f.json]... [--since REV] [--json]
 One health report: check/--strict warnings, geometry and clearance, assets (missing, unsafe, duplicate, unused),
@@ -44,14 +45,14 @@ export async function layoutWarnings(house: Loaded['house']) {
   const { layoutFindings } = await import('../core/inspect/layout.ts');
   const { CATALOGUE } = await import('../app/catalogue.ts');
   const { padPathFindings } = await import('../core/inspect/terrain.ts');
-  const lay = layoutFindings(house, { nominal: (t: string) => CATALOGUE.find(c => c.type === t)?.size }).sort((a, b) => b.score - a.score);
-  return { lay, pads: padPathFindings(house) };
+  const lay = inEveryState(house, h => layoutFindings(h, { nominal: (t: string) => CATALOGUE.find(c => c.type === t)?.size }), f => f.key).sort((a, b) => b.score - a.score);
+  return { lay, pads: inEveryState(house, h => padPathFindings(h), f => f.key) };
 }
 
 /** What is wrong with the owner's limits (#687), as `check` and `health` list it. */
 export const limitIssues = (house: Loaded['house']): NonNullable<HealthInput['limits']> =>
-  checkLimits(house).flatMap((l) => l.findings.map((f) => ({ code: f.status === 'missing' ? 'limit-no-building' as const : f.status === 'unknown' ? 'limit-unknown' as const : 'limit-not-met' as const,
-    message: f.message, ids: f.buildings.map((b) => `building:${b}`) })));
+  inEveryState(house, (h) => checkLimits(h).flatMap((l) => l.findings.map((f) => ({ code: f.status === 'missing' ? 'limit-no-building' as const : f.status === 'unknown' ? 'limit-unknown' as const : 'limit-not-met' as const,
+    message: f.message, ids: f.buildings.map((b) => `building:${b}`) }))), (x) => x.message);
 
 /** The health report of a loaded house (the file, or text staged in memory) whose assets live in `dir`. Writes nothing. */
 export async function reportOf(loaded: Loaded, dir: string, revision: string, snapshots: string[] = []): Promise<HealthReport & { setAside: number }> {
@@ -59,15 +60,16 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
   const input: HealthInput = { warnings: loaded.warnings };
   input.unknownMaterials = unknownMaterials(raw).map(u => ({ text: unknownMaterialText(u), at: u.at.map((p, i) => (typeof p === 'number' ? `[${p}]` : i ? `.${p}` : p)).join('') }));
   input.violations = violationsOf(loaded);
+  const every = <T extends object>(check: (h: Loaded['house']) => T[]): T[] => inEveryState(loaded.house, check, (x) => JSON.stringify(x));      // today's house and the planned one, never both at once (#935)
   const off = (id: RuleId) => ownLevel(loaded.house, id) === 'off';      // a rule the house turned off (#827)
-  const sw = off('stairs') ? [] : stairwellProblems(loaded.house);
+  const sw = off('stairs') ? [] : every(stairwellProblems);
   if (sw.length) input.stairwells = sw;
-  input.checks = houseChecks(loaded.house).filter(c => !off(c.code)).map(c => c.code === 'far-off' ? { code: c.code, message: c.message, ids: [c.id], floor: c.floor } : { code: c.code, message: c.message, ids: [c.lower, c.upper] });
-  const df = off('door-form') ? [] : houseDoorFormIssues(loaded.house);
+  input.checks = every((h) => houseChecks(h)).filter(c => !off(c.code)).map(c => c.code === 'far-off' ? { code: c.code, message: c.message, ids: [c.id], floor: c.floor } : { code: c.code, message: c.message, ids: [c.lower, c.upper] });
+  const df = off('door-form') ? [] : every(houseDoorFormIssues);
   if (df.length) input.doorForms = df;
-  const oo = off('opening-overlap') ? [] : openingOverlaps(loaded.house);
+  const oo = off('opening-overlap') ? [] : every((h) => openingOverlaps(h));
   if (oo.length) input.openingOverlaps = oo;
-  const same = sameOutlines(loaded.house);
+  const same = every((h) => sameOutlines(h));
   if (same.length) input.sameRooms = same;
   const lw = await layoutWarnings(loaded.house);
   // outside-rooms already reports a thing outside every room; what the house sets aside (inspect.ignore) is left out, as in check (#671)
@@ -78,10 +80,10 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
   input.layout = listed.kept.map(f => ({ message: `${f.reason}`, ref: String(f.ref) }));
   const names = walk(dir), files = new Map<string, Uint8Array>();
   for (const p of names) if (/\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i.test(p)) files.set(p, new Uint8Array(readFileSync(join(dir, p))));
-  const sb = off('setback') ? null : setbackReport(loaded.house);
-  if (sb) input.parcel = sb.buildings.map(b => { const e = b.edges.reduce((m, x) => (x.short > m.short ? x : m), b.edges[0]); return { building: b.building, status: b.status, minDistance: b.minDistance, nearestEdge: b.nearestEdge, short: e.short, setback: e.setback }; });
+  const sb = off('setback') || !loaded.house.site.parcel ? null : every((h) => setbackReport(h)?.buildings ?? []);
+  if (sb) input.parcel = sb.map(b => { const e = b.edges.reduce((m, x) => (x.short > m.short ? x : m), b.edges[0]); return { building: b.building, status: b.status, minDistance: b.minDistance, nearestEdge: b.nearestEdge, short: e.short, setback: e.setback }; });
   if (loaded.house.site.limits && !off('building-limits')) input.limits = limitIssues(loaded.house);
-  const grid = solveTerrain(loaded.house.site), sl = slopeProblems(loaded.house.site.features, grid ? (x, y) => groundAt(grid, x, y) - loaded.house.site.grade : undefined);
+  const grid = solveTerrain(loaded.house.site), sl = every((h) => slopeProblems(h.site.features, grid ? (x, y) => groundAt(grid, x, y) - h.site.grade : undefined));
   if (sl.length && !off('path-slope')) input.slopes = sl;
   input.inventory = inventory(raw, files, libraryEntries(), names);
   if (snapshots.length) input.graph = (await graphQuery(loaded.house, raw, revision, { sub: 'problems', snapshots })).result;

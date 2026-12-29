@@ -49,7 +49,7 @@ export class OpeningSlider {
 
   /** The host of a wall on the viewed floor, from the normalized house (cached per build). */
   host(src: string): OpeningHost | null {
-    const house = this.ed.house ?? null;
+    const house = this.ed.stateHouse;
     if (this.hosts.house !== house) this.hosts = { house, map: new Map() };
     if (!this.hosts.map.has(src)) {
       const f = house?.floors[this.vp.floor];

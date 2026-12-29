@@ -536,7 +536,7 @@ export class WallTool extends Tool {
     this.ov.set('move-follow', follow.children.length ? follow : null);
     this.ov.set('move-openings', ops.children.length ? ops : null);
     const others = moved.filter((s) => s !== g.src).length;
-    const nRooms = this.previewRooms(raw, r.doc.house().floors[fi], r.changes[0].rooms ?? []);
+    const nRooms = this.previewRooms(raw, this.ed.states.state(r.doc.house()).floors[fi], r.changes[0].rooms ?? []);
     if (g.kind === 'bend') { this.ov.tag('move-state', nRooms ? tn(nRooms, '{n} room follows', '{n} rooms follow') : null, this.at3(w0.from, 0.1), 'ok'); this.ov.clearNote(); return; }
     this.ov.tag('move-state', [others ? tn(others, '{n} joined wall follows', '{n} joined walls follow') : g.detach ? t('on its own') : t('nothing joined'), nOps ? tn(nOps, '{n} opening goes along', '{n} openings go along') : '', nRooms ? tn(nRooms, '{n} room follows', '{n} rooms follow') : ''].filter(Boolean).join(' · '),
       this.at3(g.kind === 'end' ? g.to : [(w0.from[0] + w0.to[0]) / 2 + g.by[0], (w0.from[1] + w0.to[1]) / 2 + g.by[1]], 0.1), 'ok');
@@ -549,7 +549,7 @@ export class WallTool extends Tool {
     const g = new THREE.Group();
     this.ov.clear('move-room');
     for (const r of rooms) {
-      const from = floorArea(this.ed.house?.floors[fi], this.ed.raw.floors[fi].rooms ?? [], r.key) ?? r.from, to = floorArea(built, raw.floors[fi].rooms ?? [], r.key) ?? r.to;
+      const from = floorArea(this.ed.stateHouse?.floors[fi], this.ed.raw.floors[fi].rooms ?? [], r.key) ?? r.from, to = floorArea(built, raw.floors[fi].rooms ?? [], r.key) ?? r.to;
       for (const ring of r.rings) g.add(polyline(ring.map((p) => this.at3(p, 0.03)), OK, true));
       this.ov.tag(`move-room-${r.key}`, displayUnits() === 'm' ? `${from.toFixed(2)} → ${to.toFixed(2)} m²` : `${showArea(from)} → ${showArea(to)}`, this.at3(r.at, 0.1), 'plain');
     }

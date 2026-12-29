@@ -19,6 +19,7 @@ import { doorConflicts, isHabitable, windowChecks } from '../feasibility-checks.
 import { showLength } from '../display-units.ts';
 import { CLIP_TOL, finding } from './items.ts';
 import { r3, type Box3, type Finding } from './types.ts';
+import { wallAt } from '../file-places.ts';
 
 /** How far the way through a door runs on each side of the wall, metres. */
 export const PASSAGE = 0.8;
@@ -82,7 +83,7 @@ function segCrossesPoly(poly: Poly, p: P2, q: P2): boolean {
 /** How deep a door's leaf swings into another wall, counting only beyond its own wall's face: a wall that meets the
  *  door's own at a corner or a T, or carries on in line with it (a leaf that opens 180° lies in it), is not hit. */
 function wallDepth(c: Ctx, z: FloorScene['doors'][number], wallIdOf: string): number {
-  const wi = Number(/walls\[(\d+)\]/.exec(z.id)?.[1] ?? -1), own = c.f.walls[wi];
+  const wi = wallAt(c.f, z.id), own = c.f.walls[wi];
   if (!own) return 0;
   const door = c.f.doors.find(d => d.src === z.id);
   if (!door) return 0;
@@ -186,7 +187,7 @@ function entries(c: Ctx): Map<string, Entry[]> {
   for (const d of c.f.doors) {
     const dx = d.free[0] - d.hinge[0], dy = d.free[1] - d.hinge[1], l = Math.hypot(dx, dy);
     if (l < 1e-6) continue;
-    const wi = Number(/walls\[(\d+)\]/.exec(d.src)?.[1] ?? -1), t = c.f.walls[wi] ? wallFrame(c.f.walls[wi], wi).seg.thickness : 0.12;
+    const wi = wallAt(c.f, d.src), t = c.f.walls[wi] ? wallFrame(c.f.walls[wi], wi).seg.thickness : 0.12;
     add({ id: d.src, label: doorName(d.name), outer: d.outer, mid: [(d.hinge[0] + d.free[0]) / 2, (d.hinge[1] + d.free[1]) / 2], along: [dx / l, dy / l], width: l, face: t / 2 });
   }
   c.f.walls.forEach((w, wi) => {
@@ -194,7 +195,7 @@ function entries(c: Ctx): Map<string, Entry[]> {
     w.ops.forEach((op, j) => {
       if (op.kind !== 'open' || (op.sill && op.sill > 0)) return;
       const s = openingSpan(fr, op);
-      add({ id: `${c.f.id}.walls[${wi}].openings[${j}]`, label: '', outer: false, mid: pointAt(fr, (s.from + s.to) / 2), along: fr.seg.dir, width: s.width, face: fr.seg.thickness / 2 });
+      add({ id: op.src ?? `${w.src}.openings[${j}]`, label: '', outer: false, mid: pointAt(fr, (s.from + s.to) / 2), along: fr.seg.dir, width: s.width, face: fr.seg.thickness / 2 });
     });
   });
   return out;

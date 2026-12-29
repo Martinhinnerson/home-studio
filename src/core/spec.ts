@@ -40,6 +40,7 @@ export interface Opening {
   thermal?: Thermal;       // a window's or door's u or construction (#591), when given
   pocket?: 'a' | 'b';      // a pocket door's leaf slides into the wall at this end (#357)
   side_lights?: { a?: number; b?: number; bar: number };   // a door style's side lights (#883): their widths at the two ends, and the post between each and the leaf
+  src?: string;            // where in the house file ("ground.walls[3].openings[0]"): only in a wall with an opening that a part of the house names (#935)
 }
 
 export type CoveringType = 'venetian' | 'roller' | 'curtain' | 'shutter' | 'pleated';
@@ -728,7 +729,7 @@ export interface House {
   radio?: import('./radio-spec.ts').RadioSettings;   // the radio coverage estimate's settings (#589); only when the file has `radio:`
   installs?: import('./installs.ts').InstallRecord[];   // installation histories (#319); only when the file has any
   rules?: import('./rules.ts').RuleSettings;   // the design rules the house changed (`inspect.rules`, #827); only when it has any
-  /** parts of the house (`house_parts`, #843) with their members' places; only when it has any. builtOnly() leaves the planned ones out */
+  /** parts of the house (`house_parts`, #843) with their members' places; only when it has any. builtOnly() leaves the planned ones out, and what the built ones replace (#935) */
   parts?: import('./house-parts.ts').ResolvedPart[];
   grid?: Record<string, unknown> | null;     // pass-through: the fuse box (HA)
   circuits?: Circuit[];                      // the fuse box's circuits (B9, #232); only when the file has any

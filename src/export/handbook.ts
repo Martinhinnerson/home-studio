@@ -29,6 +29,8 @@ import { drawingSet } from './drawing-set.ts';
 import { sheetSet } from './sheets.ts';
 import { textWidth } from './drawing.ts';
 import { svgsToPdf } from './pdf.ts';
+import { builtOnly } from '../core/house-parts.ts';
+import { replacesAny } from '../core/part-states.ts';
 
 export type Sensitive = 'location' | 'people' | 'entity' | 'network' | 'code' | 'security' | 'private-file' | 'private-note' | 'private-record' | 'cost';
 export const SECTION_IDS = ['plans', 'rooms', 'devices', 'maintenance', 'renovation', 'electrical', 'materials', 'costs', 'photos'] as const;
@@ -146,6 +148,7 @@ function faceOf(w: Wall, left: boolean, u: [number, number]): string {
 // ---- building ---------------------------------------------------------------------------------------------------------
 
 export function handbook(input: HandbookInput): Handbook {
+  if (replacesAny(input.house)) input = { ...input, house: builtOnly(input.house) };      // the house as it stands, in the lists as in the drawings (#935)
   const { house: h, raw } = input;
   const date = input.date ?? new Date().toISOString().slice(0, 10);
   const want = new Set(input.sections ?? SECTION_IDS);
@@ -374,7 +377,7 @@ export function handbook(input: HandbookInput): Handbook {
       const name = v.name ?? v.key ?? v.id;
       const mine: Sensitive[] = [...tags, ...(SECURITY.test(`${v.kind ?? ''} ${v.type ?? ''} ${domainOf(v.entity)}`) ? ['security' as const] : []), ...(PEOPLE_DOMAINS.test(v.entity ?? '') ? ['people' as const] : [])];
       for (const [k, x] of Object.entries(v)) {
-        if (k === 'models') continue;
+        if (k === 'models' || (v === raw && k === 'views')) continue;      // a view's photo is the owner's own to compare with (#934)
         if (typeof x === 'string') {
           if (/\.(png|jpe?g|webp|gif)$/i.test(x)) add(x, [/underlay/.test(k) || k === 'image' ? say('Plan image') : typeof name === 'string' ? name : x.split('/').pop(), floor].filter(Boolean).join(' · '), mine);
         } else if (k === 'floors' && Array.isArray(x)) x.forEach((f: any) => walk(f, '', String(f?.name ?? f?.id ?? ''), mine));

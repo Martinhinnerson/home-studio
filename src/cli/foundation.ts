@@ -8,6 +8,7 @@ import { toSite } from '../core/frame.ts';
 import type { P2 } from '../core/spec.ts';
 import type { Surface } from '../geom/cut-fill.ts';
 import { analyseFoundation, buildingAlone, compareFoundations, FOUNDATION_TYPES, type FoundationReport, type FoundationType } from '../geom/foundation.ts';
+import { plannedHouse } from '../core/part-states.ts';
 
 const HELP = `usage: home-studio foundation <house.yaml> [--building NAME] [--compare slab,piers] [--json]
 How the house meets the solved ground under its footprint (the house's \`foundation:\`, default slab): exposed foundation height
@@ -50,6 +51,7 @@ export function runFoundation(argv: string[]): number {
     const path = resolve(pos[0]);
     const l = loadHouse(readFileSync(path, 'utf8'), { dir: dirname(path), lenient: true });
     if (l.problems.length) throw new Error(`${pos[0]}: ${problemText(l.problems)}`);
+    l.house = plannedHouse(l.house);      // as planned: planned parts in, what they replace out (#935)
     let house = l.house, ground: Surface | undefined, place = (p: P2): P2 => p;
     if (building !== null) {
       const names = [...buildings(l.house.floors).keys()], name = names.find((n) => n.toLowerCase() === building!.toLowerCase());

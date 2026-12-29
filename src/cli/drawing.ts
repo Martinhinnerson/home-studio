@@ -55,8 +55,8 @@ const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf|.
   --format dxf           (or --out x.dxf) CAD file in metres instead of a sheet: --floor F, --site or --facade SIDE; layers WALLS, DOORS,
                          WINDOWS, ROOMS, ROOM-LABELS, FURNITURE, DIMENSIONS, ...; same layer toggles; --units for figures
   --site                 the site plan (same as --floor site)
-  --planned              also draw the planned parts of the house (house_parts with built: false), for drawings of a
-                         planned change such as a building permit; by default only what is built is drawn
+  --planned              also draw the planned parts of the house (house_parts with built: false), without what
+                         they replace, for drawings of a planned change such as a building permit; by default only what is built is drawn
   --list FILE.csv        also write the measurement list: every door, window and room with its size, and empty
                          columns for what you measure on site (all floors; with --floor only that one)
 The sheet is in real millimetres: print at 100 % (no fit-to-page) and measure with a ruler.`;

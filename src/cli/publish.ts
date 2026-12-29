@@ -10,6 +10,7 @@ import { drift, driftSummary } from '../core/drift.ts';
 import { modelFromHouse } from '../core/home-graph-model.ts';
 import { planHash, planPreviewHtml, planText, sha256, type BuildManifest } from '../core/publish-plan.ts';
 import { houseFileNames } from '../core/ha-files.ts';
+import { withoutViewPhotos } from '../core/view-photo-text.ts';
 import { builtBy } from '../io/built-by.ts';
 import { referencedFiles } from '../io/project-deps.ts';
 import { exportReader, isPrivatePath, openProject, privateMatch } from '../io/project.ts';
@@ -95,7 +96,7 @@ export async function makeDraft(housePath: string, opts: { viewer?: string; at?:
     ...(opts.viewer ? { viewer: { apiVersion: VIEWER_API, version: VIEWER_VERSION } } : {}),
     ...(missing.length ? { missing } : {}),
   };
-  return { manifest, files, houseText: text, houseFiles, ...(skipped.length ? { skipped } : {}) };
+  return { manifest, files, houseText: withoutViewPhotos(text), houseFiles, ...(skipped.length ? { skipped } : {}) };
 }
 
 export async function runPublish(argv: string[]): Promise<number> {

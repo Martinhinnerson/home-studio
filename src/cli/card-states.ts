@@ -9,7 +9,7 @@ import { clock } from '../core/automation-draft.ts';
 import { readScenario } from '../core/scenario.ts';
 
 /** What `preview --shot` takes (card-shots.ts parseShot). */
-export const SHOT_KINDS = 'all | outdoor | floor:ID | room:KEY (or FLOOR/KEY) | item:ID | view:ID | camera:FLOOR:x,y,z,tx,ty,tz';
+export const SHOT_KINDS = 'all | outdoor | floor:ID | room:KEY (or FLOOR/KEY) | item:ID | view:ID | camera:FLOOR:x,y,z,tx,ty,tz[,FOV]';
 
 export interface CardStates {
   states: Record<string, { state: string; attributes?: Record<string, unknown> }>;

@@ -23,6 +23,7 @@ import { showLength } from '../display-units.ts';
 import { ruleLimit } from '../rules.ts';
 import { finding } from './items.ts';
 import type { Box3, Finding, InspectSeverity } from './types.ts';
+import { wallAt } from '../file-places.ts';
 
 /** soft: foliage (only its middle is solid); trunk: a tree; line: a hedge or fence; post: a mailbox or post light. */
 type Kind = 'soft' | 'trunk' | 'line' | 'post' | 'solid';
@@ -258,7 +259,7 @@ const reaches = (hits: { t: Thing; depth: number }[], detail?: boolean) =>
 function doorFindings(house: House, things: Thing[], built: Built[], detail?: boolean): Finding[] {
   const out: Finding[] = [];
   for (const b of built) {
-    const f = b.floor, thickness = (i: number) => (f.walls[i] ? wallSegment(f.walls[i], i).thickness : undefined);
+    const f = b.floor, thickness = (src: string) => { const i = wallAt(f, src); return i < 0 ? undefined : wallSegment(f.walls[i], i).thickness; };
     for (const door of f.doors.filter((d: Door) => d.outer)) {
       const zones = swingLeaves(door).map(d => doorZone(d, { thickness, passageDepth: ruleLimit(house, 'door-blocked') })).filter(z => !!z)
         .flatMap(z => [z.swing, z.passage]).filter(z => z.length >= 3).map(z => z.map(q => toSite(f.frame, q)) as Poly);

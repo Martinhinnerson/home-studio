@@ -1,0 +1,43 @@
+{
+  "id": "chair-upholstered",
+  "name": "Chair, upholstered",
+  "category": "Dining",
+  "size": [
+    0.47,
+    0.576,
+    0.854
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "frame": "frame"
+  },
+  "default_materials": {
+    "fabric": "grey",
+    "frame": "oak"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#8a8f94",
+      "rough": 0.6,
+      "role": "fabric"
+    },
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "dining padded fabric chair matstol stoppad tygklädd",
+  "type": "chair",
+  "plan": "chair",
+  "main": "fabric"
+}

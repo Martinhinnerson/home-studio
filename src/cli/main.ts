@@ -19,6 +19,7 @@ import { stringify } from 'yaml';
 import { DISPLAY_UNITS, isDisplayUnits, setDisplayUnits } from '../core/display-units.ts';
 import { exportReader, houseArgs, openProject } from '../io/project.ts';
 import { everything, isCommand, NO_HELP, overview, unknownText, usageOf } from './help.ts';
+import { inEveryState } from '../core/part-states.ts';
 
 function args(argv: string[]) {
   const pos: string[] = [], opt: Record<string, string> = {};
@@ -101,6 +102,7 @@ async function main() {
   if (cmd === 'marks') { process.exitCode = await (await import('./mark-refs.ts')).runMarks(rest); return; }
   if (cmd === 'preview') return (await import('./preview.ts')).runPreview(rest);
   if (cmd === 'photo') { process.exitCode = await (await import('./photo.ts')).runPhoto(rest); return; }
+  if (cmd === 'film') { process.exitCode = await (await import('./film.ts')).runFilm(rest); return; }
   if (cmd === 'palette') { process.exitCode = await (await import('./palette.ts')).runPalette(rest); return; }
   if (cmd === 'new') { process.exitCode = await (await import('./new.ts')).runNew(rest); return; }
   if (cmd === 'import') { process.exitCode = await (await import('./import.ts')).runImport(rest); return; }
@@ -195,7 +197,7 @@ async function main() {
     if (L) out.push(`${L.id.padEnd(10)} ${L.name.padEnd(16)} z ${L.z.toFixed(2).padStart(6)}  roof level: ${house.site.roofs.length} roof(s)${L.src ? '' : ' (site.roofs: home-studio migrate moves them here)'}`);
     const warnings: string[] = [];
     const { ownLevel } = await import('../core/rules.ts');      // a rule the house turned off (#827)
-    const sw = ownLevel(house, 'stairs') === 'off' ? [] : stairwellProblems(house);
+    const sw = ownLevel(house, 'stairs') === 'off' ? [] : inEveryState(house, stairwellProblems, (p) => p.message);
     for (const p of sw) warnings.push(p.message);
     // layout (#498): blocked doors and walkways, covered windows, things through walls; all of them: home-studio tour
     const { layoutWarnings, limitIssues, reportOf } = await import('./health.ts');
@@ -211,7 +213,7 @@ async function main() {
     for (const f of pads) warnings.push(`${f.reason} [${f.ref}]`);
     // far off the plot or house, floors in the same height (#580)
     const { houseChecks } = await import('../core/house-checks.ts');
-    const checks = houseChecks(house).filter((c) => ownLevel(house, c.code) !== 'off');
+    const checks = inEveryState(house, (h) => houseChecks(h), (c) => c.message).filter((c) => ownLevel(house, c.code) !== 'off');
     for (const c of checks.slice(0, 20)) warnings.push(c.message);
     if (checks.length > 20) warnings.push(`and ${checks.length - 20} more`);
     const limits = ownLevel(house, 'building-limits') === 'off' ? [] : limitIssues(house);      // the owner's limits (#687)

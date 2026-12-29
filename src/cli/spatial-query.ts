@@ -10,6 +10,7 @@ import { setbackReport } from '../geom/setbacks.ts';
 import { pathProfile } from '../geom/path-profile.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { wallId } from '../geom/wall-graph.ts';
+import { plannedHouse } from '../core/part-states.ts';
 
 export const SPATIAL_SUBS = ['spans', 'adjacent', 'place', 'footprint', 'setbacks', 'profile'];
 export const SPATIAL_FLAGS = ['fields', 'size', 'rot', 'grid', 'clear', 'width', 'depth', 'height', 'step'];
@@ -70,6 +71,7 @@ function check(house: House, floor?: string) {
 }
 
 export function spatialQuery(house: House, a: SpatialArgs): { result: any; text: string } {
+  house = plannedHouse(house);      // as planned: planned parts in, what they replace out (#935)
   const limit = num(a.opts, 'limit', 10, 1);
   if (!Number.isInteger(limit) || limit > 500) throw new SpatialError('limit must be 1..500');
   const fields = fieldList(a.opts);

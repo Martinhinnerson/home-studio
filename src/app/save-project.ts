@@ -4,6 +4,7 @@ import { parse, stringify } from 'yaml';
 import { revisionOf } from '../core/sha256.ts';
 import { MANIFEST, newManifest, parseManifest, projectFiles, relinkAssets, writeProjectFiles, type ProjectFile } from '../io/project-format.ts';
 import { HA_SYNC_FILE, PROJECT_DIRS, contextFile, dependencyPaths, isCredentialPath, isPrivateName, referencedFiles, safeRelativePath } from '../io/project-deps.ts';
+import { viewPhotoFiles } from '../core/view-photo.ts';
 import type { Source } from './files.ts';
 
 export interface Gathered {
@@ -22,7 +23,7 @@ const wanted = (p: string) => safeRelativePath(p) && !isPrivateName(p) && !isCre
 /** Every file to copy: those the house names, held underlay images, and the folder's models, images and palettes. */
 export async function gatherProject(source: Source, text: string): Promise<Gathered> {
   const raw = parsed(text);
-  const paths = new Set([...dependencyPaths(raw), ...Object.keys(source.held ?? {}).filter(wanted)]);
+  const paths = new Set([...dependencyPaths(raw), ...viewPhotoFiles(raw).filter(wanted), ...Object.keys(source.held ?? {}).filter(wanted)]);
   const alts: string[] = [];
   for (const p of await source.list?.() ?? []) {
     if (!wanted(p) || !p.includes('/')) continue;

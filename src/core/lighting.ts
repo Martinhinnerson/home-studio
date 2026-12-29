@@ -8,6 +8,7 @@ import { roomGeometry } from '../geom/room-geometry.ts';
 import { roomInside } from '../geom/room-inside.ts';
 import { blockersFor, floorBlockers, insideSolid, rayBlocked } from '../geom/light-blocking.ts';
 import { advise, candelaFunction, illuminancePoint, roomTarget, sceneEmitters, type Advice, type PointSource, type Scene, type StripSource, type V3 } from '../geom/photometry.ts';
+import { plannedHouse } from './part-states.ts';
 
 export const LIGHT_EFFICACY = 90;   // lm/W assumed for a lamp that gives watts but no lumens
 /** Where a lamp with no height of its own is taken to be, metres: under the ceiling (ceiling and pendant kinds, strips,
@@ -166,7 +167,7 @@ export function lightingReport(house: House, o: LightingOptions = {}): LightingR
 export function loadForLighting(source: string): House {
   const loaded = loadHouse(source, { lenient: true });
   if (loaded.problems.length) throw new LightingError('invalid_input', `the house does not load: ${problemText(loaded.problems)}`);
-  return loaded.house;
+  return plannedHouse(loaded.house);      // as planned: planned parts in, what they replace out (#935)
 }
 
 const f0 = (v: number) => String(Math.round(v));

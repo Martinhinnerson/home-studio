@@ -1,0 +1,36 @@
+{
+  "id": "dining-table-8",
+  "name": "Dining table for eight, trestle",
+  "category": "Dining",
+  "size": [
+    2.4,
+    0.96,
+    0.745
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame"
+  },
+  "default_materials": {
+    "frame": "walnut"
+  },
+  "materials": {
+    "frame": {
+      "color": "#6b4a33",
+      "rough": 0.6,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "long kitchen table farmhouse 240 långbord köksbord lantligt 8",
+  "type": "table",
+  "plan": "table",
+  "main": "frame"
+}

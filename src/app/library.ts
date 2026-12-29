@@ -8,6 +8,8 @@ import { CATALOGUE, LIBRARY_MODELS, placeable, searchCatalogue, searchLibraryMod
 import { canPickModel, pickModel } from './own-model-ui.ts';
 import { thumbUrl } from './thumbs.ts';
 import { GARDEN_THINGS, gardenThing, searchGarden } from './garden-things.ts';
+import { KITCHEN_THINGS, searchKitchenThings } from './kitchen-things.ts';
+import { byGroup, libraryGroup } from './library-groups.ts';
 import { swedishComing } from './lang/pack.ts';
 import { modelName, modelWords } from './model-names.ts';
 import { icon } from './icons.ts';
@@ -40,7 +42,7 @@ export function startMyFurniture(): void {
 }
 
 export const DRAG_TYPE = 'application/x-home-studio-furniture';
-type Entry = (typeof CATALOGUE)[number] | (typeof GARDEN_THINGS)[number];
+type Entry = (typeof CATALOGUE)[number] | (typeof GARDEN_THINGS)[number] | (typeof KITCHEN_THINGS)[number];
 
 const RECENT_KEY = 'home-studio:recent-furniture';
 let query = '';
@@ -256,7 +258,7 @@ function recentCard(r: ReturnType<typeof availableRecent<LibraryModel, ReturnTyp
 }
 
 const sources = (raw?: any, garden = false) => ({
-  types: new Set([...CATALOGUE, ...(garden ? GARDEN_THINGS : [])].map(c => c.type)), library: LIBRARY_MODELS, models: raw?.models ?? {}, used: houseModels(raw),
+  types: new Set([...CATALOGUE, ...KITCHEN_THINGS, ...(garden ? GARDEN_THINGS : [])].map(c => c.type)), library: LIBRARY_MODELS, models: raw?.models ?? {}, used: houseModels(raw),
   mine: hasLibrary() ? myModels() : [], kit: (model: string) => !!thumbUrl('kenney:' + model),
 });
 
@@ -278,7 +280,7 @@ export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false, 
   chips.setAttribute('role', 'group');
   chips.setAttribute('aria-label', t('Categories'));
   const results = el('div', 'lib-results');
-  const cats = ['All', ...new Set([...(garden ? ['Outdoors'] : []), ...CATALOGUE.map(c => c.category)]), ...(LIBRARY_MODELS.length ? ['Library'] : [])];
+  const cats = ['All', ...new Set([...(garden ? ['Outdoors'] : []), ...CATALOGUE.map(c => c.category), ...byGroup(LIBRARY_MODELS).map(([g]) => g)]), ...(LIBRARY_MODELS.length ? ['Library'] : [])];
   if (!cats.includes(category)) category = 'All';
   const create = el('button', 'ai-create');
   create.type = 'button';
@@ -325,7 +327,7 @@ export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false, 
     results.replaceChildren();
     // things are found by their Swedish names too, once those are here (#910)
     const waits = !!query.trim() && swedishComing(results, () => { if (results.isConnected) update(); });
-    const found: Entry[] = [...(garden ? searchGarden(query, t) : []), ...searchCatalogue(query)].filter(e => category === 'All' || e.category === category);
+    const found: Entry[] = [...(garden ? searchGarden(query, t) : []), ...searchCatalogue(query), ...searchKitchenThings(query, t)].filter(e => category === 'All' || e.category === category);
     const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
     const own = category !== 'All' ? [] : houseModels(raw).filter(m => words.every(w => `${m.name} ${m.type} ${modelWords(m.model)}`.toLowerCase().includes(w)));
     const ownGrid = () => {
@@ -333,11 +335,17 @@ export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false, 
       for (const m of own) g.append(withPieceEdit(wrap(houseCard(m, place, raw), houseEntry(m)), m));
       return g;
     };
-    const libFound = category === 'All' || category === 'Library' ? searchLibraryModels(query) : [];
+    const libFound = searchLibraryModels(query).filter(m => category === 'All' || category === 'Library' || libraryGroup(m) === category);
     const libGrid = () => {
-      const g = el('div', 'grid');
-      for (const lm of libFound) g.append(wrap(libraryCard(lm, place), libraryEntry(lm)));
-      return g;
+      // group by group (#937): under one chip, or for a few hits, without the small heads
+      const all = document.createDocumentFragment(), groups = byGroup(libFound), heads = groups.length > 1 && libFound.length > 12;
+      for (const [name, models] of heads ? groups : [['', groups.flatMap(([, l]) => l)] as const]) {
+        if (name) all.append(el('p', 'muted lib-group', t(name)));
+        const g = el('div', 'grid');
+        for (const lm of models) g.append(wrap(libraryCard(lm, place), libraryEntry(lm)));
+        all.append(g);
+      }
+      return all;
     };
     create.hidden = !canCreate;
     const mine = category !== 'All' || !hasLibrary() ? [] : myModels().filter(e => words.every(w => `${e.spec.name} ${e.spec.category} ${categoryName(e.spec.category)}`.toLowerCase().includes(w)));
@@ -366,7 +374,7 @@ export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false, 
     if (own.length) results.append(head(t('This house · {n}', { n: own.length }), t('own models')), ownGrid());
     if (query.trim() || category !== 'All') {
       if (found.length) results.append(grid(found));
-      if (libFound.length) results.append(head(t('Library · {n}', { n: libFound.length }), t('measured models')), libGrid());
+      if (libFound.length) results.append(head(t('Library · {n}', { n: libFound.length }), t('real sizes')), libGrid());
       return;
     }
     const last = availableRecent(recent(), sources(raw, garden));
@@ -382,7 +390,7 @@ export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false, 
       results.append(head(`${t(c)} · ${items.length}`, first ? t('W × D') : ''), grid(items));
       first = false;
     }
-    if (libFound.length) results.append(head(t('Library · {n}', { n: libFound.length }), 'measured models'), libGrid());
+    if (libFound.length) results.append(head(t('Library · {n}', { n: libFound.length }), t('real sizes')), libGrid());
   };
   search.oninput = update;
   search.onkeydown = e => {

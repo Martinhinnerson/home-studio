@@ -181,7 +181,30 @@ $ hs check v.yaml --strict       # before handing over; exit 0 = ok
 
 `hs preview v.yaml --out outside.png --floor all` (iso) draws the whole house from outside with its roofs, like the editor's Outside view; it takes no `--focus` or `--marks`.
 
-For a realistic picture to show a person, not to check your work: `hs photo v.yaml --out photo.png` (Apple silicon, after `photo setup`; [photos.md](photos.md)).
+From a place and with a lens of your own, outside or in a room, without a states file (#931):
+
+```console
+$ hs preview v.yaml --camera=-7,-9,1.6 --target 5,4,2.2 --fov 55 --out garden.png    # the whole house with its roofs
+$ hs preview v.yaml --camera 0.4,3.6,1.5 --target 6,0.8,1.2 --fov 75 --out room.png  # whole walls and the ceiling
+```
+
+House metres, z up; `--fov` is up and down, 5 to 100 (38 outside and 65 in a room when left out). It is a clear afternoon in June with the lamps
+off; `--states FILE` gives another day, hour, weather or lit lamps. A camera inside something is refused (`--anyway` draws it).
+
+**Beside a photo (#934).** When the person has a photo of the house, put it in the house's folder and compare:
+
+```
+$ hs edit v.yaml --write --expect <revision> <<< '[{"op":"view.add","id":"south","name":"From the south","floor":"all","camera":{"position":[4,-12,1.6],"target":[4,0,2.5],"fov":50},"photo":"views/south.jpg"}]'
+$ hs preview v.yaml --compare south --out south.png      # photo to the left, model to the right; --blend lays them over each other
+```
+
+First move the view's camera (`view.set`) until edges you are sure of agree, then correct the model. The camera is drawn just
+where the view says. The picture shows somebody's home: keep it, and the compared picture, out of what you send or publish.
+Only the photo in the house's folder is left out of shares by itself, not the PNG you made from it.
+
+For a realistic picture to show a person, not to check your work: `hs photo v.yaml --out photo.png` (Apple silicon, after `photo setup`; [photos.md](photos.md)). With `--camera` in a room, its lamps are lit and the room is light (`--lights off`: daylight only).
+For a film along a saved walkthrough or the tour: `hs film v.yaml --path ID | --tour --dry-run` first (it says how long it takes, often an hour or more), then
+`--quick --out try.mp4` to look at the way, then `--out film.mp4` ([film.md](film.md)). Doors on the way stand open; the house file is not changed.
 
 `preview` (no `--view`) is iso and needs Chrome; add `--fast` for a quicker 720 px image. `--focus <room key>` works only with `--view plan`.
 For a small sensor check, use `--view plan --layers walls,devices --focus "ground.power[0]" --pixels 60000`. Substitute the floor ID and zero-based index from the current file. Motion and leak references use `motion` and `leaks`. The devices layer also shows lamps and device footprints.
@@ -349,6 +372,21 @@ building its roof and its sloping ceiling move up. `gap` (also on `floor.insert`
 **Don't:** read or rewrite the YAML by hand (comments, HA bindings and ids are preserved by `edit`); drop an HA binding
 without `"drop_refs":true` and the owner's say-so; write to a house you were not given.
 
+## A planned change beside today's house (`replaces`, #935)
+
+Do not delete what a planned change takes away: let the part replace it, and the file holds both houses (docs/format.md,
+What a part replaces). A window that becomes a doorway to an extension, in one batch:
+
+```json
+[{"op": "part.add", "id": "extension", "name": "Extension", "built": false, "members": ["w-new1", "w-new2", "r-new"], "replaces": ["o-window"]},
+ {"op": "opening.add", "wall": "w-east", "kind": "door", "from_start": 1.6, "width": 1},
+ {"op": "part.set", "id": "extension", "add": ["ground.walls[1].openings[1]"]}]
+```
+
+Order matters: replace the old opening first, then the new one may lie over it. `drawing` draws today's house, `drawing
+--planned` the planned one; look at both. When it is built: `part.set` with `built: true`, then, when the owner wants the
+old things gone, `group.delete` them and `part.set` with `replaces: []`.
+
 ## Semantic commands: `do`
 Say what you want and `do` works out the geometry, then emits **ordinary edit ops**, so staging, `--write --expect`, undo and
 `inspect --since` all work the same way. The default is a dry run: the reply has the `ops`, the `changes` they would make and
@@ -481,7 +519,8 @@ the way), 3 stale revision. Code calls `planRecipe` / `runRecipe` in `src/core/r
 ## The design rules: `hs rules house.yaml`
 
 **Free editing (#914).** `edit` (and the MCP tools) make a change that breaks a design rule instead of refusing it: a door
-or window pushed off its wall or into another wall (`opening-host`) or over another (`opening-overlap`), a wall moved past
+or window pushed off its wall or into another wall (`opening-host`) or over another (`opening-overlap`), with less than 10 cm of wall to another wall, its wall's end or the next one
+(`opening-clearance`, a warning), a wall moved past
 the end of a neighbour (the neighbour stays and their corner opens: `wall-joint`) or over the whole room beside it (the room stays, under
 the one that grew: `room-overlap`), a constraint that no longer holds (kept,
 left unmet: `constraint`). The JSON's `breaks` lists what the change added, and each is also first in `warnings` (also
@@ -594,8 +633,10 @@ $ hs preview v.yaml --states evening.yaml --shot floor:ground --shot cook=room:k
 ```
 
 - `--shot [NAME=]WHAT`, once per picture, all from one browser start: `all`, `outdoor`, `floor:ID`, `room:KEY` (or
-  `room:FLOOR/KEY`), `item:ID`, `view:ID` (a saved view, with its own layers and cutaway) or
-  `camera:FLOOR:x,y,z,tx,ty,tz`. Several need `--out FOLDER`; for one, `--out x.png` with `--shot`, `--floor` or `--focus`.
+  `room:FLOOR/KEY`), `item:ID`, `view:ID` (a saved view, with its own layers, cutaway and building) or
+  `camera:FLOOR:x,y,z,tx,ty,tz[,FOV]`. With a lens FOV it stands exactly there, and in a room shows the ceiling, as `--camera`
+  does; without one it is the card's own camera, which keeps to the plot and shows a floor cut open. Several need `--out FOLDER`; for one, `--out x.png` with `--shot`, `--floor` or `--focus`.
+  A `camera:` inside a wall, a plant, a neighbour's building or the ground is refused, with what it stands in; `--anyway` draws it.
 - A blind half down is `cover.x: {state: open, attributes: {current_position: 50}}` (0 is closed).
 - What the file leaves out: lamps off, doors shut, blinds up, rooms 21 °C. Other sensors have no state, and the
   `availability` and `problems` layers say so.
@@ -912,12 +953,12 @@ Not yet: a card-rendered preview, editor UI (the panel's own Publish and Version
 Not yet: photo/image registration (underlay calibration #224 is the starting point), Polycam and E57/PLY point clouds, finish and material suggestions, curved walls (RoomPlan curves are taken as straight, with a warning). The editor has a review of its own (above, #389). Code: `src/io/capture-import.ts`, `src/io/roomplan.ts`, `src/core/capture-suggest.ts`, `src/core/capture-rooms.ts`, `src/cli/capture.ts`; fixtures `test/fixtures/capture/` (`roomplan.json`, `roomplan-moved.json` are fictional).
 
 ## Saved views and walkthrough paths (`views`, G3 #258, first slice)
-Project scope, in the house file: `views: [{id, name, camera: {position: [x,y,z], target: [x,y,z], fov?, ortho?}, floor?, cutaway?, layers?: [lighting|temperature|availability|problems], travel?, hold?}]` (house coordinates, metres; `travel`/`hold` time the editor's tour, format.md; `cutaway: true` = walls near the camera cut away; `layers` = exactly these on) and `paths: [{id, name, duration?: seconds, views: [view id ...]}]` or `keyframes: [{at: seconds, camera, floor?, cutaway?, layers?}]` (one of the two). Views are evenly spaced over `duration` (default 3 s a leg); keyframes keep their `at`, stretched to `duration`. Schema and normalize check them (unknown layer, duplicate id, a path naming a missing view, `at` not increasing).
-Change views with edit commands (`hs edit`, one batch, comments and ids kept): `view.add {name, camera, id?, floor?, cutaway?, layers?, travel?, hold?}`, `view.set {view, name?, camera?, floor?, cutaway?, layers?, travel?, hold?}` (null removes all but the camera), `view.move {view, to}` (0 is first) and `view.delete {view, drop_refs?}` (refused while a walkthrough uses the view; `drop_refs` takes it out, and removes a path left empty). `floor` is a floor id or `all` (the whole house and garden). `hs views house.yaml list [--json]` shows them. `hs views house.yaml export-path <id> [--fps 30]` prints JSON `{path, fps, duration, frames, keyframes:[{frame, t, camera:{position,target,fov?}, floor?, cutaway?, layers?, view}]}` sampled for a renderer: each leg eases in and out (smoothstep), the target moves straight, the camera turns about it by the shortest arc, floor/cutaway/layers switch at a leg's halfway point. Exit 4 for an unknown path.
+Project scope, in the house file: `views: [{id, name, camera: {position: [x,y,z], target: [x,y,z], fov?, ortho?}, floor?, cutaway?, layers?: [lighting|temperature|availability|problems], building?: whole|through|cut|off, travel?, hold?}]` (house coordinates, metres; `travel`/`hold` time the editor's tour, format.md; `cutaway: true` = walls near the camera cut away; `layers` = exactly these on; `building` = how the building round the home, `site.within`, is shown) and `paths: [{id, name, duration?: seconds, views: [view id ...]}]` or `keyframes: [{at: seconds, camera, floor?, cutaway?, layers?, building?}]` (one of the two). Views are evenly spaced over `duration` (default 3 s a leg); keyframes keep their `at`, stretched to `duration`. Schema and normalize check them (unknown layer, duplicate id, a path naming a missing view, `at` not increasing).
+Change views with edit commands (`hs edit`, one batch, comments and ids kept): `view.add {name, camera, id?, floor?, cutaway?, layers?, building?, travel?, hold?}`, `view.set {view, name?, camera?, floor?, cutaway?, layers?, building?, travel?, hold?}` (null removes all but the camera), `view.move {view, to}` (0 is first) and `view.delete {view, drop_refs?}` (refused while a walkthrough uses the view; `drop_refs` takes it out, and removes a path left empty). `floor` is a floor id or `all` (the whole house and garden). `hs views house.yaml list [--json]` shows them. `hs views house.yaml export-path <id> [--fps 30]` prints JSON `{path, fps, duration, frames, keyframes:[{frame, t, camera:{position,target,fov?}, floor?, cutaway?, layers?, building?, view}]}` sampled for a renderer: each leg eases in and out (smoothstep), the target moves straight, the camera turns about it by the shortest arc, floor/cutaway/layers/building switch at a leg's halfway point. Exit 4 for an unknown path.
 Viewer 1.5 (`getView()`, `setView(view, {transition: ms})`, `playPath(waypoints)`, `stopPath()`; maths in `src/viewer/view-tween.ts`, shape in `src/core/views.ts`): a transition of 0 or `prefers-reduced-motion: reduce` jumps; `fov`/`ortho` are stored and interpolated but not applied by the viewer yet. Device scope (this browser, `localStorage` key `home-studio-views:<project>`, same shape; `src/viewer/view-store.ts`): on an id or name clash the project's view wins unless the device view has `override: true`.
 The editor (#387) has a Views button in the display column: save the camera, show, rename, update, reorder and delete, one undo step each. It applies `fov`, shows an `ortho` view in the Plan (`ortho` = metres shown top to bottom) and remembers each house's last camera in the browser (`localStorage` `home-studio:camera:<house>`, never in the file). It neither sets nor changes `layers`.
-The same panel plays a tour of the views or a turntable and records it as an MP4 or WebM video (#404, browser only; no CLI).
-Not yet: card integration (presets/`views`, #298), ortho in the viewer, per-leg holds and easing in the viewer and in `paths` (only the editor's tour uses `travel`/`hold`), exporting to an outside video renderer.
+The same panel plays a tour of the views or a turntable and records it as an MP4 or WebM video (#404, in the browser); `hs film` makes one from the command line (#936, [film.md](film.md)).
+Not yet: card integration (presets/`views`, #298), ortho in the viewer, per-leg holds and easing in the viewer and in `paths` (only the editor's tour uses `travel`/`hold`).
 
 ## Heat loss (`heatloss`, #591)
 `hs heatloss house.yaml [--room R] [--outdoor -18] [--indoor 21] [--ach 0.5] [--history f.json] [--json]`: per heated room W, W/m² and each element's share (walls less openings, windows, doors, roof or cold attic, floor on the ground or over unheated space, ventilation); the house's W, W/m², W/K; `assumed` lists every default U and guessed λ. On a floor with `above: closed` the ceiling borders a heated neighbour and counts as no loss (`neighbourCeiling` in `--json`), and on a lowest floor with `below: closed` so does the floor (`neighbourFloor`); say so when you report the number. Settings and U-values (`u`, `layers`, `construction` on walls, roofs, floors, windows and doors; `heat:` at the top): docs/format.md, Heat loss. `--history` takes fake or exported samples from a file; nothing contacts Home Assistant. Code: `src/core/heat-spec.ts` (U, λ), `src/core/heatloss.ts` (estimate, `historyFit`), `src/cli/heatloss.ts`.
@@ -979,9 +1020,15 @@ Opt in with a top-level block in the house file; default none (a house without i
 
 `hs geo house.yaml show` prints the placement. To place it on a building of the map, `hs geo house.yaml fit --building <osm way id | lat,lon>` lists the directions with their errors without writing; check `verdict` (`good`, `similar`, `other`), `tied` (more than one: ask the owner which way the entrance faces) and `sameShapeNearby`, then `--write` (`--direction N` for another). `matched` says what of the house was compared: walls or roof (eaves), terrace and porch roofs by name, without small bays, or the rectangle round it; a right-angled house and building are laid square to each other. It sends the way number or point to Overpass only when `site.context` lacks the building: ask the owner first. It never resizes or mirrors the house, and a `good` fit on the wrong house looks the same as on the right one, so do not say the house is found. The editor's way is House settings ▸ Place on map ▸ **Place on the map…**.
 
+**What the map account gives** (#928): `hs geo account` asks each Lantmäteriet product once, direct services and downloads, and lists `state` (`answers`, `not ordered`, `login refused`, `unclear`, `not asked`) with the command that uses it. It sends the account to Lantmäteriet and nothing of any house; run it before the fetches. `geo fetch-context --source lantmateriet` takes the municipality's downloaded buildings file when Byggnad Direkt answers 403 and says so (`product: download`, `note`). What each fetch sends: docs/map-sources.md.
+
+**The aerial photo under the plan** (#929): `hs geo house.yaml fetch-photo` alone sends and writes nothing and says what it would. `--list` sends the box round the plot to Lantmäteriet's open catalogue and lists the photos (`date`, `leaves`, `metresPerPixel`, `covers`); `--write` fetches the newest one in colour, or `--leaves off` (ground, hedges, shores), `--leaves on` (crowns), `--year N`, turns it to the model's axes and places it, locked, as the ground floor's `underlay` with its credit. It needs `site.geo` or survey points with a system, and "Ortofoto Nedladdning" on the account. A picture that is there already stays unless `--replace`. Read `accuracy` and `warnings`. What is traced from it is `guessed`.
+
+**Check outlines against the photo** (#930): `hs preview house.yaml --view plan --floor site --underlay --out site.png` draws the ground floor's reference picture under the site plan. Surfaces become see-through and every outline is drawn over the photo: yellow the outer walls, dashed orange the roof's edge (what a photo from above shows of a house), light blue the garden. `underlay` in the answer names the picture, `--bounds x0,y0,x1,y1 --pixels N` goes closer, and the credit is written in the corner. Works for any underlay kept in the house's folder, a scanned site plan too, but not for a web map, which is never kept. Without the option the picture is as before.
+
 ## The apartment house a flat is in (site.within)
 
-`hs site house.yaml within` shows it. `hs site house.yaml within --building <osm way id | lat,lon> --on-floor 3` lays the flat against the walls of that building of the map (the ways best first, `--direction N` for another), places the house on the map and reads floors, height and roof from OpenStreetMap's tags; without a map, `--size 36x14` or `--outline '[[x,y],...]'`. What was not known is listed under `guessed`: ask the owner for the number of floors, the flat's floor and the roof, and set them with `--floors`, `--on-floor`, `--floor-height`, `--roof`. Dry run unless `--write`; it asks Overpass only when `site.context` lacks the building, so ask the owner first. `windowsFacingTheBuilding` in the answer means the flat lies the wrong way or too far in. Facade and section drawings, exported plans and sheets, and `photo` show the flat without the building. As an edit: `site.set {within: {on_floor: 3}}`, merged key by key. Never set `site.grade` beside it: the ground follows from the floor. To move the flat in the building, move `outline` the other way (and `site.geo`'s `anchor` with it); the flat's own coordinates stay.
+`hs site house.yaml within` shows it. `hs site house.yaml within --building <osm way id | lat,lon> --on-floor 3` lays the flat against the walls of that building of the map (the ways best first, `--direction N` for another), places the house on the map and reads floors, height and roof from OpenStreetMap's tags; without a map, `--size 36x14` or `--outline '[[x,y],...]'`. What was not known is listed under `guessed`: ask the owner for the number of floors, the flat's floor and the roof, and set them with `--floors`, `--on-floor`, `--floor-height`, `--roof`. Its windows: `--windows yes|no`, `--window-spacing`, `--window-width`, `--window-height` and `--window-sill` in metres; those not named stay. Dry run unless `--write`; it asks Overpass only when `site.context` lacks the building, so ask the owner first. `windowsFacingTheBuilding` in the answer means the flat lies the wrong way or too far in. Facade and section drawings, exported plans and sheets, and `photo` show the flat without the building. As an edit: `site.set {within: {on_floor: 3}}`, merged key by key. Never set `site.grade` beside it: the ground follows from the floor. To move the flat in the building, move `outline` the other way (and `site.geo`'s `anchor` with it); the flat's own coordinates stay.
 
 ## Sun sensors for HA (`sun --table`, K10 #287)
 Opt in per element: `ha_entities: {sun: [windows, terraces]}` (every outer window / every terrace and deck), or list elements: an opening's id or reference (`main.south`, `south`, `main.walls[2].openings[0]`), a terrace's id or name. `hs sun house.yaml --table [--at ISO] [--json]` shows what ships: each element in sun or not at `--at` and its sun minutes that UTC day; entries that name nothing are listed as unresolved.
@@ -1002,6 +1049,21 @@ Not yet: runs across floors (a riser), wall-to-wall routing, a clash check with 
 ## Viewer styles (#259)
 
 The viewer draws the house in a style without changing it: `viewer.setStyle('white' | 'clay' | 'xray' | 'exploded' | 'material')`, `viewer.getStyle()` (viewer 1.6; see docs/viewer-contract.md). The pure style table is `src/viewer/styles.ts`; `bun run test:styles` checks that every style switches back to the original materials and positions. No CLI or URL option yet (`?style=` for shots is remaining scope); the editor's Live-mode UI for styles is not built yet.
+
+## A real house and plot: the skills (#927)
+
+Four skills hold the order of work, the checks and the known traps for modelling a real house from map data, flight
+images, photos and height data. They live in `.agents/skills/<name>/SKILL.md`; `.claude/skills` is a link to the same
+folder, so there is one copy. Each has its longer matter in `references/`, read only when needed.
+
+| Skill | When |
+| --- | --- |
+| `house-project-start` | a new project from an address: what data there is, what to ask the owner, placing, outlines, heights, the first check |
+| `house-from-photos` | the house's outside from pictures: a written reading per side, then a picture from each photo's camera place beside the photo (`scripts/compare-page.ts` makes the page) |
+| `plot-surroundings` | water and land, neighbours as blocks, hedges, trees, decks and ground cover, before any final picture |
+| `house-proposals-and-renders` | ideas as alternatives and planned parts, before and after, pictures, a film, a page to send |
+
+The two sections below remain the reference for a house drawn from a floor plan and for single photo matches.
 
 ## Starting from a plan (#396; legacy skill "from a plan")
 
@@ -1054,7 +1116,7 @@ When the owner shares photos of the house, the garden or rooms.
   columns in the photo). **Windows and doors:** count them per wall from outside; sill and head from brick courses (about 7.5 cm).
 - **Garden:** `feature.add` (paving, deck, lawn, beds, paths), `planting.add`, fences and gates, positions estimated
   from the house's own size in the photo.
-- **Compare:** `preview --floor all --out out.png` from outside, `preview --view elevation --wall ID --side s` for
+- **Compare:** `preview --camera x,y,z --target x,y,z --fov N --out out.png` from where the photo was taken, `preview --view elevation --wall ID --side s` for
   one façade. Say what still differs and what you guessed; never add objects the photos do not show.
 
 ## Wishes left in the viewer: `notes` (#396)

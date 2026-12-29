@@ -18,6 +18,7 @@ import * as actions from './selection-actions.ts';
 import type { SelectionBar } from './selection-bar.ts';
 import { exitRoom } from './room-view.ts';
 import { anythingHidden, makePart, selectPart, showEverything } from './house-parts-ui.ts';
+import { replaceSelection, showPlannedHouse } from './part-states-ui.ts';
 import { partsOf } from '../core/house-parts.ts';
 import { attachedRailingOf, joinable, joinRailing, makeRailingEditable, makeStepsStair, selectedRailing, splitRailing, stepsOf } from './railing-actions.ts';
 import { floorAlignCommands } from './floor-align-ui.ts';
@@ -236,6 +237,9 @@ export const WORDS: Record<string, string> = {
   automations: 'automation drafts|automations|rule|when motion then light|utkast till automation|automationer|regel',
   properties: 'properties|inspector|egenskaper',
   'show-all': 'show all|unhide|visa alla',
+  'house-today': 'today|existing|before|as it is|now|planned part|idag|dagens hus|befintligt|före|nu',
+  'house-planned': 'planned|after|new|proposed|future|planerat|efter|nytt|förslag|framtida',
+  'part-replaces': 'replace|replaces|instead of|becomes|remove|goes|ersätter|ersätt|i stället för|blir|rivs|tas bort',
   'make-part': 'make a part|part|extension|group|hide|gör en del|del|tillbyggnad|grupp|dölj',
   'show-everything': 'show everything|show all|unhide|hidden|hide|visa allt|visa alla|dolda|dölj|parts|delar',
   part: 'part|parts|extension|planned|built|hide|del|delar|tillbyggnad|planerad|byggd|dölj',
@@ -615,6 +619,13 @@ export function commandList(deps: CommandDeps): Command[] {
   let parts: ReturnType<typeof partsOf> = [];
   try { parts = ed.doc ? partsOf(ed.raw) : []; } catch { /* a part list that cannot be read: the check says why */ }
   for (const p of parts) add(`part:${p.id}`, t('Part'), t('Select the part: {name}', { name: p.name }), () => selectPart(ed, p), { words: `${p.name}|${WORDS.part}` });
+  // #935: a planned part and what it replaces: today's house or the planned one, and what is selected as what a part replaces
+  const states = ed.doc ? ed.states.switching : [], off = ed.states.off.length;
+  if (states.length) {
+    add('house-today', t('View'), t('Show today’s house'), () => showPlannedHouse(ed, false), { reason: off < states.length ? '' : t('It is shown already') });
+    add('house-planned', t('View'), t('Show the planned house'), () => showPlannedHouse(ed, true), { reason: off ? '' : t('It is shown already') });
+  }
+  for (const p of parts) add(`part-replaces:${p.id}`, t('Selection'), t('Let {name} replace the selection', { name: p.name }), () => replaceSelection(ed, p), { words: `${p.name}|${WORDS['part-replaces']}`, reason: ed.selected.length ? '' : t('Select something first') });
   add('unlock-all', t('Selection'), t('Unlock all'), () => actions.unlockAll(ed), { reason: noHouse || (ed.states.locked ? '' : t('Nothing is locked')) });
   add('restore', t('Selection'), t('Show and unlock everything'), () => bar.run('restore'), { key: key('sel:restore'), reason: noHouse || (ed.states.hidden || ed.states.locked ? '' : t('Nothing is hidden or locked')) });
   if (ed.doc) {

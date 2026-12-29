@@ -35,13 +35,13 @@ export function piecesOf(raw: any, fi: number, hidden: (id: string) => boolean =
 }
 
 /** The solid parts of a floor's walls in the plan: a doorway or an opening is not one, a window is. */
-export function solidWalls(raw: any, fi: number): P[][] {
+export function solidWalls(raw: any, fi: number, away: (src: string) => boolean = () => false): P[][] {
   const f = raw?.floors?.[fi], out: P[][] = [];
   for (const w of floorWalls(raw, fi)) {
     const L = wallLength(w);
-    if (L < 0.01) continue;
+    if (L < 0.01 || away(w.src)) continue;
     const wall = f.walls[w.index];
-    const gaps = (Array.isArray(wall) ? [] : wall.openings ?? []).filter((o: any) => o?.type === 'door' || o?.type === 'opening')
+    const gaps = (Array.isArray(wall) ? [] : wall.openings ?? []).filter((o: any, j: number) => (o?.type === 'door' || o?.type === 'opening') && !away(`${w.src}.openings[${j}]`))
       .map((o: any): P => [+(o.offset ?? 0), +(o.offset ?? 0) + +(o.width ?? 0.9)]).sort((a: P, b: P) => a[0] - b[0]);
     let from = 0;
     for (const [a, b] of [...gaps, [L, L] as P]) {
@@ -86,7 +86,7 @@ export function intoWalls(before: { pieces: Piece[]; walls: P[][] }, after: { pi
 /** The marks on the drawing, shared by every tool of an editor. */
 export class WallClash {
   private shown: Piece[] = [];
-  private base: { raw: any; fi: number; pieces: Piece[]; walls: P[][] } | null = null;
+  private base: { raw: any; fi: number; version: number; pieces: Piece[]; walls: P[][] } | null = null;
 
   constructor(private ed: Editor) {
     ed.onLive?.add(() => {
@@ -96,7 +96,7 @@ export class WallClash {
       ed.asDrawn(() => { now = ed.raw; });
       if (now === raw || ed.vp.site || ed.vp.roof) return this.show([]);
       const from = this.before();
-      this.show(intoWalls(from, { pieces: piecesOf(now, ed.vp.floor, (id) => ed.states.hides(id)), walls: solidWalls(now, ed.vp.floor) }));
+      this.show(intoWalls(from, { pieces: piecesOf(now, ed.vp.floor, (id) => ed.states.hides(id)), walls: solidWalls(now, ed.vp.floor, (src) => ed.states.out(src)) }));
     });
     // the release: said once more, as the marks go with the drag
     ed.on?.((what) => {
@@ -110,7 +110,7 @@ export class WallClash {
   /** The floor as it is, read once per version of the house. */
   private before() {
     const { ed } = this, raw = ed.raw, fi = ed.vp.floor;
-    if (this.base?.raw !== raw || this.base?.fi !== fi) this.base = { raw, fi, pieces: piecesOf(raw, fi, (id) => ed.states.hides(id)), walls: solidWalls(raw, fi) };
+    if (this.base?.raw !== raw || this.base?.fi !== fi || this.base.version !== ed.states.version) this.base = { raw, fi, version: ed.states.version, pieces: piecesOf(raw, fi, (id) => ed.states.hides(id)), walls: solidWalls(raw, fi, (src) => ed.states.out(src)) };
     return this.base!;
   }
 

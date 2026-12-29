@@ -89,7 +89,7 @@ describe('library models', async () => {
       const { nodes } = await buildThing(item, ctx);
       const bb = nodes[0].mesh!.bounds()!;
       [0, 1, 2].forEach(k => expect(bb.max[k] - bb.min[k]).toBeCloseTo(info.size[k], 2));
-      const painted = await buildThing({ ...item, keep_materials: false, frame: '#aa0000', fabric: '#00aa00' }, ctx);
+      const painted = await buildThing({ ...item, keep_materials: false, frame: '#aa0000', fabric: '#00aa00', material: '#0000aa' }, ctx);
       const colours = (n: typeof nodes) => [...n[0].mesh!.groups.keys()].map(m => m.color).sort().join();
       expect(colours(painted.nodes)).not.toBe(colours(nodes));         // the house's materials paint the roles
     }

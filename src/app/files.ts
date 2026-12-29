@@ -11,6 +11,7 @@ import type { ReadFile } from '../io/contracts.ts';
 import { ARCHIVE_EXT, unpackArchive } from '../io/archive.ts';
 import { leftKinds } from '../io/archive-share.ts';
 import { archiveFiles, filesId, livesNowhere, splitFiles, type ArchiveOrigin } from './archive-origin.ts';
+import { viewPhotoFiles } from '../core/view-photo.ts';
 import { PROJECT_DIRS, cleanPath, dependencyPaths, isPrivateName, safeRelativePath } from '../io/project-deps.ts';
 import { tx } from './idb.ts';
 import { heldFiles, writeHeld, type HeldFiles } from './house-files.ts';
@@ -298,7 +299,7 @@ export async function openExample(name: string): Promise<{ text: string; source:
   const base = new URL(`examples/${encodeURIComponent(name)}/`, location.href).href;
   const [r, mine] = await Promise.all([fetch(new URL('house.yaml', base)), serverHandleFor(name, location.href)]);
   if (!r.ok) throw new Error(`example ${name}: ${r.status}`);
-  const text = await r.text(), named = new Set(dependencyPaths(parseYaml(text)));
+  const text = await r.text(), raw = parseYaml(text), named = new Set([...dependencyPaths(raw), ...viewPhotoFiles(raw)]);
   const source: Source = { name: 'house.yaml', label: `example: ${name}`, handle: null, readFile: urlReader(base), example: name, absent: (p) => !named.has(p),
     list: async () => { const l = await fetch(`api/project-files?house=${encodeURIComponent(name)}`); return l.ok ? await l.json() : []; } };
   if (mine) {      // a folder the local server was started with: Save writes there (#804)

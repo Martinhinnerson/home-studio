@@ -38,6 +38,16 @@ function place(vp: Viewport, c: ViewCamera): void {
   vp.requestRender();
 }
 
+/** Exactly where a 3D view's camera says, for a comparison with a photo (#934): also looking up, as from a garden at a
+ *  roof, which turning the view by hand stops short of (OrbitControls' maxPolarAngle moves the camera instead). */
+export function standAt(vp: Viewport, c: ViewCamera): void {
+  const own = (q: readonly number[]) => (vp.roof ? toOwn(vp.placedAs, [q[0]!, q[1]!]) : q) as [number, number];
+  const [px, py] = own(c.position), [x, y] = own(c.target);
+  vp.persp.position.set(px, c.position[2], -py);
+  vp.persp.lookAt(x, c.target[2], -y);
+  vp.requestRender();
+}
+
 let stop: (() => void) | null = null;
 
 /** Moves the camera from `from` to `to` over `ms`; at once for reduced motion, or without `from`. A new move, a press

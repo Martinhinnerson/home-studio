@@ -8,7 +8,8 @@ import { chatChoices, dollars, limitText } from './chat-choices.ts';
 import { chatMarks } from './chat-marks.ts';
 import { kb, photoTray } from './chat-photos.ts';
 import type { Editor, Selection } from './editor.ts';
-import { proposalCard } from './proposal-review.ts';
+import { proposalCard, revisionOf } from './proposal-review.ts';
+import { withoutViewPhotos } from '../core/view-photo-text.ts';
 import { refOf } from './selection-set.ts';
 import type { Viewport } from './viewport.ts';
 import { lang, msg, t, tn } from './i18n.ts';
@@ -213,7 +214,7 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
   }
 
   function measureDraft(): void {
-    draftChars = ed.doc ? ed.doc.toString().length : 0;
+    draftChars = ed.doc ? withoutViewPhotos(ed.doc.toString()).length : 0;
   }
 
   function refresh(): void {
@@ -273,7 +274,7 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     if (opts.commit && !opts.commit()) return;
     const chosen = choices.take();
     if (!chosen) return;
-    const text = ed.doc.toString();
+    const whole = ed.doc.toString(), text = withoutViewPhotos(whole);      // photos of the home stay here, their names too (#934)
     if (text.length > LIMITS.draft) return void add(el('p', { class: 'chat-error', role: 'alert' }, t('The draft is too large to send ({n} of at most {max} characters).', { n: count(text.length), max: count(LIMITS.draft) })));
     const request: ChatRequest = { provider: connected.id, conversation, message, draft: { text }, context: context(), ...chosen };
     if (ed.source?.example) request.house = ed.source.example;
@@ -333,6 +334,8 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
         words = null;
         decided.delete(event.proposal.id);      // a rebased proposal is a new question
         told.delete(event.proposal.id);
+        // made on the text without the photos' names: the same house as the one it was asked about
+        if (whole !== text && event.proposal.revision === revisionOf(text)) event.proposal.revision = revisionOf(whole);
         const card = proposalCard(ed, event.proposal, { goTo: opts.goTo }), old = cards.get(event.proposal.id);
         if (old?.isConnected) old.replaceWith(card);
         else add(card, reply);

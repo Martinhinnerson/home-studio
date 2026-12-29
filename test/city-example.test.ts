@@ -19,6 +19,12 @@ test('it loads without a warning, and the tour has nothing to say: a home up in 
   expect(inspectHouse(house).findings).toEqual([]);
 });
 
+test('its views say how the building is shown: whole from the street, cut at the apartment (#924)', () => {
+  const by = new Map(read().house.views!.map((v) => [v.id, v]));
+  expect(by.get('street')!.building).toBe('whole');
+  expect(by.get('cut')).toMatchObject({ floor: 'all', building: 'cut' });
+});
+
 test('the home is flush with two facades, its windows look out and stand in the building\'s rows', () => {
   const { house } = read(), w = house.site.within!, windows = w.windows as Exclude<typeof w.windows, false>;
   expect(w.on_floor).toBeGreaterThan(0);

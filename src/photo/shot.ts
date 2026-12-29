@@ -53,17 +53,17 @@ export function hidden(g: Gathered, eye: V3, { min, max }: { min: V3; max: V3 },
   return n / look.length;
 }
 
-/** A photo of the whole house from where it shows best: a little above eye height, from the south-west when nothing is in the way. */
-export function findView(g: Gathered, aspect: number, box: { min: V3; max: V3 } = g): Camera {
+/** A photo of the whole house from where it shows best (`stuck`: and where one can see from): a little above eye height, from the south-west when nothing is in the way. */
+export function findView(g: Gathered, aspect: number, box: { min: V3; max: V3 } = g, stuck?: (eye: V3) => boolean): Camera {
   const height = groundUnder(g);
   let best: Camera | null = null, least = Infinity;
   for (let azimuth = 0; azimuth < 360; azimuth += 15) for (const polar of [82, 74]) {
     const o = frameBox(box.min, box.max, aspect, { azimuth, polar, fov: FOV, margin: 0.12 }), eye = orbitPosition(o), floor = height(eye[0], eye[1]);
     if (floor !== null) eye[2] = Math.max(eye[2], floor + EYE);
     const away = Math.abs(((azimuth - 205 + 540) % 360) - 180) / 180, cost = hidden(g, eye, box, height) + away * 0.35 + (polar === 74 ? 0.04 : 0) + (floor === null && g.plot ? 0.05 : 0);
-    if (cost < least) { least = cost; best = { position: eye, target: o.target, fov: FOV }; }
+    if (cost < least && !stuck?.(eye)) { least = cost; best = { position: eye, target: o.target, fov: FOV }; }
   }
-  return best!;
+  return best ?? findView(g, aspect, box);            // stuck all round: as if nobody had asked
 }
 
 export interface Sun { towards: V3; elevation: number }

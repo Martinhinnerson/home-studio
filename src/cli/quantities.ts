@@ -6,6 +6,7 @@ import { areaText, lenText } from '../core/display-units.ts';
 import { loadHouse, problemText } from '../core/index.ts';
 import { quantities, type Quantities } from '../core/quantities.ts';
 import { amount, buyDiffers, measureText, money, quantitiesCsv } from '../core/quantities-text.ts';
+import { plannedHouse } from '../core/part-states.ts';
 export { quantitiesCsv };
 
 const HELP = `usage: home-studio quantities <house.yaml> [--room KEY|NAME|floor/key]... [--alternative NAME[,NAME]] [--shopping] [--json|--csv]
@@ -65,7 +66,7 @@ export async function runQuantities(argv: string[]): Promise<number> {
       if (name !== 'base') { const { loadAlt, altText } = await import('./alt.ts'); text = altText(await loadAlt(path, name)); }
       const l = loadHouse(text, { dir: dirname(path), lenient: true });
       if (l.problems.length) throw new Error(`${pos[0]}${name === 'base' ? '' : ` (alternative ${name})`}: ${problemText(l.problems)}`);
-      results.push({ source: name, q: quantities(l.document.raw(), l.house, { rooms }) });
+      results.push({ source: name, q: quantities(l.document.raw(), plannedHouse(l.house), { rooms }) });
     }
     if (asCsv) console.log(quantitiesCsv(results, shopping));
     else if (json) console.log(JSON.stringify(results.length === 1 ? { source: results[0].source, ...results[0].q } : results.map((r) => ({ source: r.source, ...r.q })), null, 2));

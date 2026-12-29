@@ -5,6 +5,7 @@ import type { AddCommand, CommandDeps } from './command-list.ts';
 import { startLineUp } from './align-map.ts';
 import { openFind } from './find.ts';
 import { studiesOf } from './studies.ts';
+import { onlyView } from './view-compare.ts';
 import { viewsOf } from '../core/views.ts';
 import type { Editor } from './editor.ts';
 import { goAndRun, type Going, type Needs } from './command-go.ts';
@@ -159,6 +160,13 @@ export function panelCommands(deps: CommandDeps, add: AddCommand): void {
   try { views = viewsOf(ed.raw?.views).length; } catch { /* a views list with a mistake: the panel says so */ }
   add('save-view', t('View'), t('Save current view'), film('#views-add', true));
   add('tour', t('View'), t('Play tour'), film('#film-play', true), { reason: views < 2 ? t('Save two views to make a tour.') : '' });
+  // the photo of a saved view over the model (#934): at once when only one view has one, else its row is chosen in the panel
+  add('compare-photo', t('View'), t('Compare with a photo'), () => {
+    const id = onlyView(ed);
+    if (id) return void document.dispatchEvent(new CustomEvent('saved-view-compare', { detail: id }));
+    if (one('#views-menu')?.hidden !== false) one('#views-button')!.click();
+    ed.toast(views ? t('Open ⋯ at a view to add a photo taken from there, or to compare with it.') : t('Save a view from where the photo was taken first, then add the photo under its ⋯.'));
+  }, { reason: noHouse });
   add('turntable', t('View'), t('Turntable'), film('#film-turn', true));
   add('video', t('View'), t('Record video'), film('#film-record', false));
 

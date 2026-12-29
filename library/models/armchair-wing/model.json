@@ -1,0 +1,43 @@
+{
+  "id": "armchair-wing",
+  "name": "Wing chair",
+  "category": "Living",
+  "size": [
+    0.78,
+    0.921,
+    1.051
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "frame": "frame"
+  },
+  "default_materials": {
+    "fabric": "plant",
+    "frame": "walnut"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#5e9a5a",
+      "rough": 0.9,
+      "role": "fabric"
+    },
+    "frame": {
+      "color": "#6b4a33",
+      "rough": 0.6,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "armchair high back reading fåtölj läsfåtölj hög rygg öronlapp",
+  "type": "armchair",
+  "plan": "armchair",
+  "main": "fabric"
+}

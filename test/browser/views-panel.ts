@@ -28,7 +28,10 @@ const camera = (page: Page) => page.evaluate(() => {
 });
 const near = (a: number[], b: number[], why: string) => a.forEach((v, i) => assert(Math.abs(v - b[i]!) < 0.02, `${why}: ${a} vs ${b}`));
 const same = async (page: Page, want: Awaited<ReturnType<typeof camera>>, why: string) => {
-  const got = await camera(page);
+  // the camera may still be on its way on a busy machine: wait until it stands there, then say what differs if it never does
+  const off = (a: number[], b: number[]) => a.some((v, i) => Math.abs(v - b[i]!) >= 0.02);
+  let got = await camera(page);
+  for (const end = Date.now() + 5000; Date.now() < end && (got.mode !== want.mode || off(got.t, want.t) || (want.mode === 'floor' ? off(got.p, want.p) : off([got.height], [want.height]))); got = await camera(page)) await page.waitForTimeout(50);
   assert.equal(got.mode, want.mode, why);
   near(got.t, want.t, why + ' target');
   if (want.mode === 'floor') near(got.p, want.p, why + ' position');

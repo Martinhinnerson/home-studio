@@ -15,6 +15,7 @@ import { outwardNormal } from './outer-side.ts';
 import { areaMinus, areaOf, ccw, inside, type P } from './site-shape.ts';
 import { siteSurface } from './cut-fill.ts';
 import { withinBlocks, type WithinData } from './within-mesh.ts';
+import { openingOrder } from '../core/file-places.ts';
 
 const HAIR = 0.02, STRIP = LOOK_IN;
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -119,7 +120,7 @@ export function homeWindows(house: House): (Look & { floor: string; src: string 
     faces(f).forEach((s, i) => walls[i]!.ops.forEach((o, k) => {
       if (o.kind !== 'window') return;
       const [p, q] = s.ops[k]!;
-      out.push({ floor: f.id, src: `${walls[i]!.src}.openings[${k}]`, at: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], n: s.n });
+      out.push({ floor: f.id, src: o.src ?? `${walls[i]!.src}.openings[${k}]`, at: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], n: s.n });
     }));
   }
   return out;
@@ -157,7 +158,7 @@ export function facingInside(house: House, { doors = false, raw }: { doors?: boo
       const wall = walls[i]!, wi = Number(/\.walls\[(\d+)\]$/.exec(wall.src)?.[1] ?? 0), sign = wallFrame(wall, wi).sign;
       // wall.ops goes along the axis, the file's order is the reference (as core/sun-table.ts)
       const ops: any[] = Array.isArray(given?.[wi]?.openings) ? given[wi].openings : [];
-      const order = ops.length === wall.ops.length ? ops.map((_, j) => j).sort((p, q) => (+(ops[p]?.offset ?? 0) - +(ops[q]?.offset ?? 0)) * sign)
+      const order = ops.length === wall.ops.length || wall.ops.some((o) => o.src) ? openingOrder(wall, ops, sign)
         : wall.ops.map((_, j) => (sign > 0 ? j : wall.ops.length - 1 - j));
       wall.ops.forEach((o, k) => {
         if (o.kind === 'open' || (o.kind === 'door' && !doors)) return;

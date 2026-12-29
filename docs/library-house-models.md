@@ -8,7 +8,7 @@ redistributable library (CC0, `library/models/`). Building geometry of their hou
 * Every model in the audited folder was made by the owner's own build scripts (one script per floor, plus small
   `make_*` scripts). The owner's repository history shows only the owner's commits touching them; no download,
   no Sketchfab / Poly Haven / other third-party origin is mentioned in any file or note next to them.
-* One sofa is modelled to look like a well-known retail sofa (already in the library as `lib:sofa-jattebo`, the
+* One sofa is a general U-shaped one of modules (already in the library as `lib:sofa-jattebo`, the
   generated version) and one car to look like a real electric hatchback. Both are the owner's own geometry; the
   library names are generic ("Sofa, U-shaped", "Car, electric hatchback"), no brand in names or materials.
 * Result: nothing was left out for licence reasons. If a third-party model turns up later, leave it out unless its

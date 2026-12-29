@@ -1,0 +1,63 @@
+{
+  "id": "cube-shelf-doors",
+  "name": "Cube shelf with doors, drawers and baskets",
+  "category": "Storage",
+  "size": [
+    0.769,
+    0.408,
+    1.474
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "fabric": "fabric",
+    "metal": "metal",
+    "frame_dark": "frame_dark",
+    "fabric_dark": "fabric_dark"
+  },
+  "default_materials": {
+    "frame": "oak",
+    "fabric": "fabric_warm",
+    "metal": "steel"
+  },
+  "materials": {
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "fabric": {
+      "color": "#dfa94b",
+      "rough": 0.95,
+      "role": "fabric"
+    },
+    "metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "metal"
+    },
+    "frame_dark": {
+      "color": "#b59067",
+      "rough": 0.6,
+      "role": "frame_dark"
+    },
+    "fabric_dark": {
+      "color": "#c09141",
+      "rough": 0.95,
+      "role": "fabric_dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "bookcase cube shelving inserts 2 × 4 kuber hylla inredning korg låda lucka",
+  "type": "bookcase",
+  "plan": "bookcase",
+  "main": "frame"
+}

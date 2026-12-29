@@ -1,6 +1,7 @@
 // The "Save as project…" dialog (#398): name, where, what cannot be copied, then the editor moves into the new
 // folder. The files are handled by save-project.ts.
 import { parse } from 'yaml';
+import { viewPhotoFiles } from '../core/view-photo.ts';
 import { dependencyPaths } from '../io/project-deps.ts';
 import type { Editor } from './editor.ts';
 import { dirWriter, openDirectory, type Source } from './files.ts';
@@ -129,7 +130,7 @@ async function copyLater(text: string, from: Source, root: FileSystemDirectoryHa
   let raw: unknown = null;
   try { raw = parse(text); } catch { return; }
   const write = dirWriter(root);
-  for (const p of dependencyPaths(raw)) {
+  for (const p of [...dependencyPaths(raw), ...viewPhotoFiles(raw)]) {
     if (found.assets.has(p)) continue;
     try {
       const bytes = await from.readFile(p);

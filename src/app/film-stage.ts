@@ -7,9 +7,11 @@ import { LOOK } from './look.ts';
 import { fromAbove, orbitDistance, TURNTABLE_ELEVATION, type Orbit } from './film-plan.ts';
 import { cameraNow, moveCamera } from './views-camera.ts';
 import type { ViewsHost } from './views-panel.ts';
+import type { WithinMode } from '../core/within.ts';
+import { showWithinMode, withinMode } from './within-mode.ts';
 
-/** The floor and walls something is shown with: a saved view's `floor` and `cutaway`. */
-export interface Level { floor?: string; cutaway?: boolean }
+/** What something is shown with: a saved view's `floor`, `cutaway` and `building`. */
+export interface Level { floor?: string; cutaway?: boolean; building?: WithinMode }
 
 export function borrowView(host: ViewsHost) {
   const { ed, vp } = host;
@@ -18,28 +20,30 @@ export function borrowView(host: ViewsHost) {
   } : null;
   if (plan) { host.setView('floor'); vp.stopGlide(); }
   const before = {
-    floor: vp.floor, site: vp.site, whole: vp.wholeWalls,
+    floor: vp.floor, site: vp.site, whole: vp.wholeWalls, building: withinMode(),
     target: vp.controls.target.clone(), position: vp.persp.position.clone(), fov: vp.persp.fov,
   };
   vp.setFilming({});
   document.body.classList.add('filming');
 
-  function level(to: { floor: number; site: boolean; whole: boolean }): void {
+  function level(to: { floor: number; site: boolean; whole: boolean; building: WithinMode }): void {
     if (to.site !== vp.site) {
       if (to.site) vp.siteZ = ed.house?.site.grade ?? 0;
       vp.setSite(to.site);
     }
     if (to.floor !== vp.floor) vp.changeFloor(to.floor);
     if (to.whole !== vp.wholeWalls) { vp.wholeWalls = to.whole; vp.updateVisibility(); }
+    showWithinMode(to.building);
   }
 
-  /** What a view with this floor and cutaway shows; what it does not say stays as it was before the film. */
+  /** What a view with this floor, cutaway and building shows; what it does not say stays as it was before the film. */
   function levelOf(v: Level) {
+    const building = v.building ?? before.building;
     // at the whole plot the walls are whole anyway: the choice for the floors stays (#845)
-    if (v.floor === 'all' || v.floor === 'outdoor') return { floor: vp.floor, site: true, whole: before.whole };
+    if (v.floor === 'all' || v.floor === 'outdoor') return { floor: vp.floor, site: true, whole: before.whole, building };
     const whole = v.cutaway === undefined ? before.whole : !v.cutaway;
     const i = vp.floors.findIndex((f) => f.id === v.floor);
-    return i >= 0 ? { floor: i, site: false, whole } : { floor: before.floor, site: before.site, whole };
+    return i >= 0 ? { floor: i, site: false, whole, building } : { floor: before.floor, site: before.site, whole, building };
   }
 
   function put(target: THREE.Vector3, position: THREE.Vector3, fov: number): void {
@@ -82,13 +86,14 @@ export function borrowView(host: ViewsHost) {
     },
     /** Stay here: the editor's floor buttons and wall toggle take over what is on screen. */
     keep(): void {
-      const shown = { floor: vp.floor, site: vp.site, whole: vp.wholeWalls };
+      const shown = { floor: vp.floor, site: vp.site, whole: vp.wholeWalls, building: withinMode() };
       const camera = cameraNow(vp);
       done();
       level(before);
       if (shown.site) { if (!vp.site) host.setSite(); }
       else if (shown.site !== vp.site || shown.floor !== vp.floor) host.setFloor(shown.floor);
       if (shown.whole !== vp.wholeWalls) host.setWholeWalls(shown.whole);
+      showWithinMode(shown.building);
       moveCamera(vp, camera, null);
     },
   };

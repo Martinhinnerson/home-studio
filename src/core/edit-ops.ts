@@ -18,7 +18,8 @@ import type { House, Opening, P2, Wall, WallArc } from './spec.ts';
 import { analyzeWalls, runOf } from '../geom/wall-graph.ts';
 import { faceSegmentAt, type FaceSide } from '../geom/face-segment.ts';
 import { paintFace, type FaceValue } from '../geom/face-paint.ts';
-import { openingSpan, placeOpening, resolveOpening, solidSpans, validateOpening, wallFrame, type FloorHeights, type OpeningIssue } from '../geom/openings.ts';
+import { Apart } from './part-states.ts';
+import { openingSpan, placeOpening, resolveOpening, solidSpans, validateOpening, wallFrame, type FloorHeights, type OpeningIssue, type Solid } from '../geom/openings.ts';
 import { selfCrossing } from '../geom/opening-shapes.ts';
 import { findEnclosure } from '../geom/enclosure.ts';
 import { blockWalls, inBlock } from '../geom/block.ts';
@@ -163,6 +164,15 @@ function yamlWall(h: House, raw: any, t: WallT) {
   return { wall: { ...w, ops } as Wall, frame, ops };
 }
 
+/** What an opening at `me` (its index; undefined: one being made) is judged without: the openings and walls that are
+ *  never in the house together with it (#935). */
+function apartFrom(raw: any, h: House, t: WallT, me: number | undefined, solids: Solid[], apart = Apart.of(raw)): { solids: Solid[]; apart?: Set<number> } {
+  if (!apart) return { solids };
+  const src = (wi: number) => h.floors[t.fi].walls[wi]!.src, own = me === undefined ? null : `${src(t.wi)}.openings[${me}]`;
+  return { solids: solids.filter((s) => s.by.index === undefined || apart.blocks(own, src(s.by.index))),
+    apart: new Set(rawOpenings(raw, t).flatMap((_, j) => (j === me || apart.blocks(own, `${src(t.wi)}.openings[${j}]`) ? [] : [j]))) };
+}
+
 export type Issues = Map<string, Map<string, string>>;
 const STRAND = ['outside-host', 'blocked', 'overlap'];
 export function floorIssues(h: House, raw: any, fi: number): Issues {
@@ -170,13 +180,13 @@ export function floorIssues(h: House, raw: any, fi: number): Issues {
   const walls = h.floors[fi].walls;
   if (!walls.some((_, wi) => rawOpenings(raw, { fi, wi }).length)) return out;
   const g = analyzeWalls(walls);
-  const floor = heights(h, fi);
+  const floor = heights(h, fi), apart = Apart.of(raw);
   walls.forEach((_, wi) => {
     const y = yamlWall(h, raw, { fi, wi });
     if (!y.ops.length) return;
     const solids = solidSpans(walls, wi, g);
     y.ops.forEach((op, j) => {
-      const v = validateOpening(y.wall, op, { floor, solids, ignore: j }, wi);
+      const v = validateOpening(y.wall, op, { floor, ignore: j, ...apartFrom(raw, h, { fi, wi }, j, solids, apart) }, wi);
       out.set(`${wi}:${j}`, new Map(v.issues.filter((i) => i.severity === 'error').map((i) => [i.code, i.message])));
     });
   });
@@ -800,6 +810,8 @@ function issueError(issues: OpeningIssue[]) {
   if (errs.length) throw new OpError(errs.map(humanIssue).join(' '), errs[0].field === 'position' ? 'at' : errs[0].field, errs.map((i) => i.message).join('; '));
   return issues.filter((i) => i.severity === 'warning').map((i) => i.message);
 }
+/** What a free document lets a door or window be placed with. */
+const FREE_OPENING: OpeningIssue['code'][] = ['blocked', 'overlap', 'end-clearance', 'neighbour-clearance'];
 const spanOut = (s: { from: number; to: number; width: number }) => ({ from: r3(s.from), to: r3(s.to), width: r3(s.width) });
 
 function uniqueDoorName(raw: any): string {
@@ -832,8 +844,8 @@ function check(doc: HouseDocument, t: WallT, cand: { kind: Opening['kind']; offs
   const op = placeOpening(y.frame, { kind: cand.kind, width: cand.width, at: { fromStart: cand.offset }, sill: cand.sill, head: cand.head });
   const walls = h.floors[t.fi].walls;
   const fh = heights(h, t.fi);
-  const solids = solidSpans(walls, t.wi);
-  const v = validateOpening(y.wall, op, { floor: fh, solids, ignore }, t.wi);
+  const there = apartFrom(raw, h, t, ignore, solidSpans(walls, t.wi));
+  const v = validateOpening(y.wall, op, { floor: fh, ...there, ignore }, t.wi);
   // An opening that stays within the stretch of wall it had (left alone, or narrowed) is no worse off than before:
   // what is already tight there (a door drawn right up to a crossing wall) must not stop the change (#778). Only the
   // findings it had already: a new conflict is still refused, and so is narrowing below the least width.
@@ -841,12 +853,13 @@ function check(doc: HouseDocument, t: WallT, cand: { kind: Opening['kind']; offs
   if (was && cand.offset >= was.offset - 1e-3 && cand.offset + cand.width <= was.offset + was.width + 1e-3) {
     const old = placeOpening(y.frame, { kind: cand.kind, width: was.width, at: { fromStart: was.offset }, sill: cand.sill, head: cand.head });
     const what = (i: OpeningIssue) => (i.other === undefined ? i.field : typeof i.other === 'number' ? `opening ${i.other}` : `wall ${i.other.id}`);
-    const had = new Set(validateOpening(y.wall, old, { floor: fh, solids, ignore }, t.wi).issues.filter((i) => i.severity === 'error').map(what));
+    const had = new Set(validateOpening(y.wall, old, { floor: fh, ...there, ignore }, t.wi).issues.filter((i) => i.severity === 'error').map(what));
     issues = issues.map((i) => ((i.field === 'position' || i.field === 'width') && had.has(what(i)) && !(i.code === 'min-width' && cand.width < was.width - 1e-3) ? { ...i, severity: 'warning' as const } : i));
   }
-  // free (#914): a door or window inside another wall or over another opening is placed all the same; the house check
-  // names it (opening-host, opening-overlap). One placed off its wall's ends is a request that cannot be: refused.
-  if (doc.free) issues = issues.map((i) => (i.code === 'blocked' || i.code === 'overlap' ? { ...i, severity: 'warning' as const } : i));
+  // free (#914): a door or window inside another wall, over another opening or with too little wall beside it (#938) is
+  // placed all the same; the house check names it (opening-host, opening-overlap, opening-clearance). One placed off its
+  // wall's ends is a request that cannot be: refused.
+  if (doc.free) issues = issues.map((i) => (FREE_OPENING.includes(i.code) ? { ...i, severity: 'warning' as const } : i));
   const warnings = issueError(issues);
   let points: P2[] | undefined;
   if (cand.poly) {

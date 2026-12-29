@@ -12,9 +12,15 @@ import { cameraNow, moveCamera } from './views-camera.ts';
 import { wallsNow } from './cutaway.ts';
 import { initFilm, timingFields } from './film-panel.ts';
 import { cameraKey, readLast, writeLast } from './views-memory.ts';
-import { t } from './i18n.ts';
+import { listenViews, photoActions } from './view-compare.ts';
+import { msg, t } from './i18n.ts';
+import type { WithinMode } from '../core/within.ts';
+import { showWithinMode, withinMode } from './within-mode.ts';
 
 export interface ViewsHost { ed: Editor; vp: Viewport; setView(mode: ViewMode): void; setFloor(i: number): void; setSite(): void; setWholeWalls(on: boolean): void }
+
+/** What a view's line says of the building round the home, when it is not all of it. */
+const BUILDING: Partial<Record<WithinMode, string>> = { through: msg('building see-through'), cut: msg('building cut'), off: msg('without the building') };
 
 const ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 
@@ -50,8 +56,9 @@ export function initViews(host: ViewsHost): void {
   }
 
   /** What saving or updating stores now. Cutaway is the 3D view's: false with whole walls, as they always are
-   *  at the whole plot and the roof. */
-  const current = () => ({ camera: cameraNow(vp), ...(floorId() ? { floor: floorId()! } : {}), ...(vp.mode === 'floor' ? { cutaway: !wallsNow(vp).whole } : {}) });
+   *  at the whole plot and the roof. How the building round the home is shown goes along when there is one (#924). */
+  const current = () => ({ camera: cameraNow(vp), ...(floorId() ? { floor: floorId()! } : {}), ...(vp.mode === 'floor' ? { cutaway: !wallsNow(vp).whole } : {}),
+    ...(ed.raw.site?.within ? { building: withinMode() } : {}) });
 
   const film = initFilm(host, menu, () => views());
 
@@ -67,6 +74,7 @@ export function initViews(host: ViewsHost): void {
     }
     // at the whole plot the walls are whole anyway: what was chosen for the floors stays (#845)
     if (mode === 'floor' && !vp.site && !vp.roof && view.cutaway !== undefined && vp.wholeWalls === view.cutaway) host.setWholeWalls(!view.cutaway);
+    if (view.building !== undefined) showWithinMode(view.building);       // for now: the person's own choice is kept (within-mode.ts)
     moveCamera(vp, view.camera, from);
   }
 
@@ -132,7 +140,7 @@ export function initViews(host: ViewsHost): void {
     }
     const where = v.floor === 'all' || v.floor === 'outdoor' ? t('Whole house') : vp.floors.find((f) => f.id === v.floor)?.name ?? '';
     const name = el('button', { type: 'button', class: 'views-name', id: `vw-show-${v.id}`, title: t('Show this view') },
-      el('span', {}, nameOf(v)), el('small', {}, [v.camera.ortho !== undefined ? t('Plan') : '3D', where].filter(Boolean).join(' · ')));
+      el('span', {}, nameOf(v)), el('small', {}, [v.camera.ortho !== undefined ? t('Plan') : '3D', where, ed.raw.site?.within && v.building && BUILDING[v.building] ? t(BUILDING[v.building]!) : ''].filter(Boolean).join(' · ')));
     name.onclick = () => show(v);
     const more = act(`vw-more-${v.id}`, t('Actions for {name}', { name: nameOf(v) }), '⋯', () => { actions = actions === v.id ? '' : v.id; render(); });
     more.className = 'views-more';
@@ -157,6 +165,7 @@ export function initViews(host: ViewsHost): void {
         focus(next ? `vw-show-${next.id}` : 'views-add');
         ed.toast(t('Deleted {n}. Undo brings it back.', { n: nameOf(v) }));
       }),
+      ...photoActions(host, v, nameOf(v), show, () => open(false)),
       timingFields(v, i === 0, (key, value) => { if (command({ op: 'view.set', view: v.id, [key]: value })) render(); })));
     return li;
   }
@@ -189,6 +198,7 @@ export function initViews(host: ViewsHost): void {
   }
 
   button.onclick = () => open(!!menu.hidden);
+  listenViews(host, views, nameOf, show, () => open(false));      // #934
   document.addEventListener('display-list-open', (e) => { if ((e as CustomEvent).detail !== 'views') open(false); });
   ed.on((what) => { if (what === 'doc') { film.stop(); render(); } else if (what === 'model') film.refresh(); });
   // The editor's one-letter keys and Delete stay out of the panel; Ctrl and Cmd (undo) pass.

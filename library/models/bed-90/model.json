@@ -1,0 +1,50 @@
+{
+  "id": "bed-90",
+  "name": "Bed, 90 cm",
+  "category": "Bedroom",
+  "size": [
+    0.98,
+    2.08,
+    0.8
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "soft": "soft",
+    "fabric": "fabric"
+  },
+  "default_materials": {
+    "frame": "oak",
+    "soft": "bedding",
+    "fabric": "fabric_light"
+  },
+  "materials": {
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "soft": {
+      "color": "#f4f1ea",
+      "rough": 1,
+      "role": "soft"
+    },
+    "fabric": {
+      "color": "#e9dfcd",
+      "rough": 1,
+      "role": "fabric"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "single bed wooden enkelsäng träsäng 90",
+  "type": "bed",
+  "plan": "bed",
+  "main": "frame"
+}

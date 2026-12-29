@@ -17,3 +17,14 @@
 .views-menu p { margin: 4px 10px; }
 .rendering .views-menu { display: none; }
 @media (max-width: 520px) { .views-menu { right: 70px; bottom: 58px; max-width: calc(100% - 78px); } }
+
+/* A saved view's photo over the model (#934): the drawing beside the photo is dimmed, the slider moves the edge between them. */
+#view-compare { position: absolute; inset: 0; z-index: 45; overflow: hidden; display: grid; place-items: center; touch-action: none; }
+#viewport:has(> #view-compare) > :not(canvas, #toast, #view-compare) { visibility: hidden; }      /* they do nothing meanwhile */
+.compare-box { --photo: 50%; position: relative; cursor: ew-resize; box-shadow: 0 0 0 200vmax rgb(0 0 0 / .55); }
+.compare-box img { display: block; width: 100%; height: 100%; clip-path: inset(0 calc(100% - var(--photo)) 0 0); user-select: none; }
+.compare-box::after { content: ''; position: absolute; top: 0; bottom: 0; left: var(--photo); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 3px #000; }
+.compare-bar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: min(420px, calc(100% - 24px)); box-sizing: border-box;
+  padding: 6px 8px 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); }
+.compare-bar input { flex: 1; min-width: 0; }
+.compare-bar button { min-width: 32px; }

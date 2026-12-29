@@ -1,0 +1,47 @@
+{
+  "id": "sofa-corner",
+  "name": "Corner sofa",
+  "category": "Living",
+  "size": [
+    2.5,
+    2.5,
+    0.842
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "frame": "frame"
+  },
+  "default_materials": {
+    "fabric": "fabric",
+    "frame": "oak"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#7d8fa3",
+      "rough": 0.95,
+      "role": "fabric"
+    },
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "couch sectional L-shaped five seats vinkelsoffa femsits",
+  "type": "sofa",
+  "plan": "model",
+  "main": "fabric",
+  "footprint": [
+    [0, 0, 1, 0.4],
+    [0, 0.4, 0.4, 1]
+  ]
+}

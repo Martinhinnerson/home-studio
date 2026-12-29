@@ -185,10 +185,10 @@ export function itemToFeature(doc: HouseDocument, uid: string, unlocks: Unlock[]
   // house parts that name a thing by its place in the list name it by its id
   const all = uids(raw);
   (Array.isArray(raw[PARTS_KEY]) ? raw[PARTS_KEY] : []).forEach((p: any, k: number) => {
-    (Array.isArray(p?.members) ? p.members : []).forEach((m: unknown, j: number) => {
+    for (const key of ['members', 'replaces']) (Array.isArray(p?.[key]) ? p[key] : []).forEach((m: unknown, j: number) => {
       const at = /^site\.outdoor\[(\d+)\]$/.exec(String(m));
       const to = at && all.get(uidKey('site', 'outdoor', Number(at[1])));
-      if (to) doc.set([PARTS_KEY, k, 'members', j], to);
+      if (to) doc.set([PARTS_KEY, k, key, j], to);
     });
   });
 

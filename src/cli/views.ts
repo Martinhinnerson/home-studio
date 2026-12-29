@@ -8,9 +8,9 @@ import { samplePath } from '../viewer/view-tween.ts';
 
 const HELP = `usage: home-studio views <house.yaml> list [--json]
        home-studio views <house.yaml> export-path <path id> [--fps 30] [--json]
-list: the project's saved views (id, name, floor, cutaway, layers) and walkthrough paths (id, duration, views or keyframes).
+list: the project's saved views (id, name, floor, cutaway, layers, building) and walkthrough paths (id, duration, views or keyframes).
 export-path: the walkthrough sampled at --fps (default 30, up to 240) as JSON {path, fps, duration, frames, keyframes:[{frame, t, camera:{position,target,fov?},
-  floor?, cutaway?, layers?, view}]}, house coordinates (x east, y north, z up, metres), for a renderer. Always JSON; --json is accepted.
+  floor?, cutaway?, layers?, building?, view}]}, house coordinates (x east, y north, z up, metres), for a renderer. Always JSON; --json is accepted.
 Never writes. Exit 0 ok, 2 bad input, 4 unknown path.`;
 
 export async function runViews(argv: string[]): Promise<number> {
@@ -30,7 +30,7 @@ export async function runViews(argv: string[]): Promise<number> {
   if (sub === 'list') {
     if (json) { console.log(JSON.stringify({ views, paths })); return 0; }
     if (!views.length && !paths.length) console.log('no saved views or paths');
-    for (const v of views) console.log(`view ${v.id}${v.name ? ` "${v.name}"` : ''}  floor=${v.floor ?? '-'} cutaway=${v.cutaway ?? '-'} layers=${v.layers ? v.layers.join(',') || 'none' : '-'}`);
+    for (const v of views) console.log(`view ${v.id}${v.name ? ` "${v.name}"` : ''}  floor=${v.floor ?? '-'} cutaway=${v.cutaway ?? '-'} layers=${v.layers ? v.layers.join(',') || 'none' : '-'}${v.building ? ` building=${v.building}` : ''}`);
     for (const p of paths) console.log(`path ${p.id}${p.name !== p.id ? ` "${p.name}"` : ''}  ${p.duration}s  ${p.views ? `views: ${p.views.join(' > ')}` : `${p.keyframes!.length} keyframes`}`);
     return 0;
   }
@@ -39,7 +39,7 @@ export async function runViews(argv: string[]): Promise<number> {
   const fps = o.fps === undefined ? 30 : Number(o.fps);
   if (!Number.isFinite(fps) || fps <= 0 || fps > 240) { console.error('--fps must be a number from 0 to 240'); return 2; }
   const keyframes = samplePath(resolvePath(path, views), fps).map((s) => ({ frame: s.frame, t: Math.round(s.t * 1e4) / 1e4, camera: round(s.camera), ...(s.floor !== undefined ? { floor: s.floor } : {}),
-    ...(s.cutaway !== undefined ? { cutaway: s.cutaway } : {}), ...(s.layers ? { layers: s.layers } : {}), view: s.view }));
+    ...(s.cutaway !== undefined ? { cutaway: s.cutaway } : {}), ...(s.layers ? { layers: s.layers } : {}), ...(s.building ? { building: s.building } : {}), view: s.view }));
   console.log(JSON.stringify({ path: path.id, fps, duration: path.duration, frames: keyframes.length, keyframes }));
   return 0;
 }

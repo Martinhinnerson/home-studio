@@ -12,6 +12,7 @@ import { buildTree, filterTree, ofGround, refsUnder, type Node, type Tree } from
 import { MemberIndex, memberPaths, PART_LISTS, plannedRefs, srcOfPath } from '../core/house-parts.ts';
 import type { Path } from '../core/document.ts';
 import { anythingHidden, partMenu, partNamed, selectPart, showEverything } from './house-parts-ui.ts';
+import { partShown, showParts } from './part-states-ui.ts';
 import { ContentsLists } from './contents-lists.ts';
 import { siteDetails } from './contents-detail.ts';
 import { exitRoom } from './room-view.ts';
@@ -165,6 +166,7 @@ class Navigator {
     this.filtered = filterTree(this.tree, this.index, this.input.value);
     this.locks = this.ed.states.lockedRefs(this.ed.raw);
     this.painted = this.signature();
+    this.everything.hidden = !anythingHidden(this.ed);
     this.render();
     this.selection(true);
     if (focused) this.rows.get(this.tree.byId.get(this.current ?? '')!)?.el.focus({ preventScroll: true });
@@ -306,9 +308,17 @@ class Navigator {
   private index_: MemberIndex | null = null;
   /** How many of a row's things are hidden, of how many. */
   private shownOf(n: Node, own = false): { all: number; hidden: number; paths: Path[] } {
-    const paths = this.pathsOf(n, own), raw = this.ed.raw;
+    const { raw, states } = this.ed;
+    if (n.id === 'parts') return n.children.map((c) => this.shownOf(c)).reduce((a, b) => ({ all: a.all + b.all, hidden: a.hidden + b.hidden, paths: [...a.paths, ...b.paths] }), { all: 0, hidden: 0, paths: [] });
+    // what is not in the house as it is shown (#935) is neither hidden nor shown; a planned part that is not shown is hidden whole
+    const whole = this.pathsOf(n, own), off = !!n.part && states.off.includes(n.part.id), all = Math.max(whole.length, 1);
+    if (off) return { all, hidden: all, paths: whole };
+    const paths = whole.filter((p) => !states.out(srcOfPath(raw, p) ?? undefined));
+    if (n.part && states.switches(n.part.id) && !paths.length) return { all, hidden: 0, paths };
     return { all: paths.length, hidden: paths.filter((p) => this.ed.states.hides(srcOfPath(raw, p) ?? undefined)).length, paths };
   }
+  /** Not in the house as it is shown: a part replaces it, or it is in a planned part that is not shown (#935). */
+  private away(n: Node): boolean { return !!n.entry && this.ed.states.out(n.entry.ref); }
   private isPlanned(n: Node): boolean {
     return n.part ? n.part.built === false : !!n.entry?.ref && this.planned.has(n.entry.ref);
   }
@@ -322,23 +332,26 @@ class Navigator {
     const locked = this.locked(n);
     let within = 0;
     if (this.ed.states.hidden || this.ed.states.room) {
-      const count = (x: Node) => { for (const c of x.children) { if (c.entry && c.entry.group !== 'rooms' && this.hidden(c)) within++; count(c); } };
+      const count = (x: Node) => { for (const c of x.children) { if (c.entry && c.entry.group !== 'rooms' && this.hidden(c) && !this.away(c)) within++; count(c); } };
       count(n);
     }
-    if (hidden) states.push(t('hidden'));
+    const by = this.away(n) ? this.ed.states.outBy(n.entry!.ref!) : null;
+    if (by) states.push(by.replaced ? t('replaced by {name}', { name: by.part.name }) : t('not shown|part'));
+    else if (hidden) states.push(t('hidden'));
     if (off) states.push(t('its layer is off'));
     if (locked) states.push(t('locked'));
     if (within) states.push(t('Hidden: {n}', { n: within }));
     row.el.classList.toggle('nav-hidden', hidden || off);
     row.el.classList.toggle('nav-locked', locked);
-    row.note.textContent = within ? t('Hidden: {n}', { n: within }) : n.part?.built === false ? t('Planned|part') : '';
+    row.note.textContent = within ? t('Hidden: {n}', { n: within }) : n.part?.built === false ? t('Planned|part') : by?.replaced ? t('Replaced|part') : '';
     row.el.setAttribute('aria-label', [row.name, ...(row.detail ? [row.detail] : []), ...(n.children.length ? [tn(n.count, '{n} thing', '{n} things')] : []), ...(n.entities.length ? [t('linked to Home Assistant')] : []), ...states].join(', '));
-    const group = !n.entry || n.entry.group === 'rooms';
+    const group = !n.entry || (n.entry.group === 'rooms' && !by);
     if (row.eye && group) {
       // a level, group, part or room: everything under it; some hidden is "mixed", and a click shows all
       const c = this.shownOf(n), some = c.hidden > 0, all = some && c.hidden === c.all;
       const room = !!n.entry;
-      const label = some ? t('Show all of {name}', { name: row.name })
+      const label = n.part && this.ed.states.switches(n.part.id) && (all || !some) ? all ? t('Show {name}, without what it replaces', { name: row.name }) : t('Show today’s house where {name} will be', { name: row.name })
+        : some ? t('Show all of {name}', { name: row.name })
         : room ? t('Hide {name} and what is in it (Alt: the room only). Its walls stay: other rooms share them.', { name: row.name })
         : t('Hide all of {name}', { name: row.name });
       row.eye.hidden = !c.all && !(room && (hidden || n.hideable));
@@ -351,8 +364,9 @@ class Navigator {
       if (!room && all) states.push(t('hidden'));
       row.el.setAttribute('aria-label', [row.name, ...(n.children.length || n.part ? [tn(n.count, '{n} thing', '{n} things')] : []), ...states].join(', '));
     } else if (row.eye) {
-      const unseen = hidden || off, can = unseen || n.hideable;
-      const label = !unseen ? t('Hide {name}', { name: row.name }) : off ? t('Show {name}: its plan layer is off', { name: row.name }) : t('Show {name}', { name: row.name });
+      const unseen = hidden || off, can = by ? this.ed.states.switches(by.part.id) : unseen || n.hideable;
+      const label = !unseen ? t('Hide {name}', { name: row.name }) : off ? t('Show {name}: its plan layer is off', { name: row.name })
+        : by ? by.replaced ? t('Show {name}: today’s house, without {part}', { name: row.name, part: by.part.name }) : t('Show {name}: {part}, without what it replaces', { name: row.name, part: by.part.name }) : t('Show {name}', { name: row.name });
       row.eye.hidden = !can;
       row.eye.title = label;
       row.eye.setAttribute('aria-label', label);
@@ -461,6 +475,9 @@ class Navigator {
   /** A click on a row: what a click on the thing does, without moving the camera sideways. Its floor is shown. */
   private select(n: Node, add: boolean): void {
     const e = n.entry!;
+    const by = this.away(n) ? this.ed.states.outBy(e.ref!) : null;
+    if (by) return this.ed.toast(!this.ed.states.switches(by.part.id) ? t('{part} has replaced {name}.', { name: n.title, part: by.part.name })
+      : by.replaced ? t('{part} replaces {name}. Its eye button shows today’s house.', { name: n.title, part: by.part.name }) : t('{part} is not shown. Its eye button shows it.', { part: by.part.name }));
     if (this.hidden(n) || this.layerOff(n)) return this.ed.toast(t('{name} is hidden. Its eye button shows it.', { name: n.title }));
     this.own = true;
     try {
@@ -481,7 +498,15 @@ class Navigator {
 
   /** A level, group, part or room row's eye (#843): hide all under it, or when any is hidden, show all. */
   private eyeAll(n: Node): void {
-    const { hidden, paths } = this.shownOf(n);
+    let { hidden, paths } = this.shownOf(n);
+    // planned parts that replace something (#935): shown in place of today's house, or not
+    const own = n.part ? [n.part.id] : n.id === 'parts' ? n.children.map((c) => c.part!.id) : [], ids = own.filter((id) => this.ed.states.switches(id));
+    if (ids.length && !(hidden && n.part && partShown(this.ed, n.part.id))) {
+      showParts(this.ed, ids, !!hidden);
+      if (n.part) { this.ed.toast(hidden ? t('{name} is shown, without what it replaces.', { name: n.title }) : t('Today’s house is shown, without {name}.', { name: n.title })); return this.states(); }
+      paths = hidden ? paths : n.children.filter((c) => !ids.includes(c.part!.id)).flatMap((c) => this.shownOf(c).paths);
+      if (!paths.length) return this.states();
+    }
     if (!paths.length) return this.ed.toast(t('There is nothing to hide in {name}.', { name: n.title }));
     if (hidden) {
       if (this.ed.states.room) exitRoom(this.ed);
@@ -498,7 +523,7 @@ class Navigator {
   }
 
   private eye(n: Node, alt = false): void {
-    if (!n.entry || (n.entry.group === 'rooms' && !alt)) return this.eyeAll(n);
+    if (!n.entry || (n.entry.group === 'rooms' && !alt && !this.away(n))) return this.eyeAll(n);
     const s = this.selectionOf(n);
     if (!s) return this.ed.toast(t('That cannot be selected on screen.'));
     if (this.hidden(n) || this.layerOff(n)) {

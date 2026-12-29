@@ -3,7 +3,7 @@
 import { packGlb } from '../export/glb.ts';
 import type { TriMesh } from './foliage.ts';
 
-export interface Look { color?: readonly number[]; rough?: number; metal?: number; picture?: number; bumps?: number; bumpiness?: number }
+export interface Look { color?: readonly number[]; rough?: number; metal?: number; picture?: number; bumps?: number; bumpiness?: number; /** light it gives off, red, green and blue */ glow?: readonly number[] }
 
 export class Gltf {
   private parts: Uint8Array[] = []; private length = 0;
@@ -36,7 +36,8 @@ export class Gltf {
   look(l: Look): number {
     const c = (l.color ?? [1, 1, 1]).map((v) => Math.max(0, Math.min(1, v)));
     this.materials.push({ pbrMetallicRoughness: { baseColorFactor: [...c, 1], roughnessFactor: l.rough ?? 0.8, metallicFactor: l.metal ?? 0, ...(l.picture === undefined ? {} : { baseColorTexture: { index: l.picture } }) },
-      ...(l.bumps === undefined ? {} : { normalTexture: { index: l.bumps, scale: l.bumpiness ?? 1 } }) });
+      ...(l.bumps === undefined ? {} : { normalTexture: { index: l.bumps, scale: l.bumpiness ?? 1 } }),
+      ...(l.glow ? { emissiveFactor: l.glow.map((v) => v / Math.max(...l.glow!, 1)), extensions: { KHR_materials_emissive_strength: { emissiveStrength: Math.max(...l.glow, 1) } } } : {}) });
     return this.materials.length - 1;
   }
   /** Positions and normals already y up. -1: it has no triangle with an area, and placing it does nothing. */

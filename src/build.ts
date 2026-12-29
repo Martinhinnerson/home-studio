@@ -4,6 +4,7 @@
 import { insideAreas, makeElements } from './export/elements.ts';
 import { isMarker, type Floor, type House, type Wall } from './core/spec.ts';
 import { builtOnly, plannedWalls } from './core/house-parts.ts';
+import { inEveryState, plannedHouse } from './core/part-states.ts';
 import { Mesh } from './geom/mesh.ts';
 import type { BuildResult, FloorBuild, SceneNode } from './geom/scene.ts';
 import type { ReadFile } from './io/contracts.ts';
@@ -82,6 +83,9 @@ function registerSizes(reg: Record<string, unknown> | null | undefined): Record<
 /** The errors the geometry build would throw for the structure (floors, roofs and their dormers, outbuildings), without
  *  furniture, lamps, ground, twin or export, so `check` can report them cheaply (#511). Empty when it builds. */
 export function structureErrors(house: House): string[] {
+  return inEveryState(house, oneStateErrors, (m) => m);
+}
+function oneStateErrors(house: House): string[] {
   const errors: string[] = [];
   const mats = new Materials(house.materials, true);
   const floors: FloorBuild[] = [];
@@ -115,7 +119,8 @@ export function twinElements(house: House): Record<string, unknown>[] {
 }
 
 export async function build(house: House, opts: BuildOptions): Promise<BuildResult> {
-  if (!opts.planned) house = builtOnly(house);    // the one place a planned part is left out of what is made of the house
+  // the one place a planned part is left out of what is made of the house, and else what the parts replace (#935): one state, never both
+  house = opts.planned ? plannedHouse(house) : builtOnly(house);
   const ghosts = opts.planned ? plannedWalls(house) : null;   // the editor: planned walls as ghosts of their own (#844)
   if (ghosts) house = ghosts.house;
   const done = pinTerrain(house.site);      // the site is not changed while it is built

@@ -1,11 +1,12 @@
 // What free editing (#914) lets an edit leave behind, for the house check (rule-check.ts): a door or window that runs
-// off its wall or into another wall, two walls whose corner an edit pulled apart, two rooms
+// off its wall, into another wall or has too little wall beside it, two walls whose corner an edit pulled apart, two rooms
 // in the same place, a constraint that does not hold.
 // The editor and `edit` make such edits unless asked to refuse them (HouseDocument.free); these say what they left.
 // Pure: a document in, lists out.
 import type { HouseDocument } from './document.ts';
 import { floorIssues, openingSrc, wallSrc, widthOf } from './edit-ops.ts';
-import { solidSpans } from '../geom/openings.ts';
+import { DEFAULT_LIMITS, FLUSH, shortLenText, solidSpans } from '../geom/openings.ts';
+import { lenText } from './display-units.ts';
 import { listConstraints } from './constraints.ts';
 import type { House, P2 } from './spec.ts';
 import { analyzeWalls } from '../geom/wall-graph.ts';
@@ -41,6 +42,38 @@ const IN_WALL = 0.02;
 function deepIn(walls: House['floors'][number]['walls'], wi: number, g: ReturnType<typeof analyzeWalls>, off: number, width: number): boolean {
   if (!Number.isFinite(off) || !Number.isFinite(width)) return true;
   return solidSpans(walls, wi, g).some((s) => Math.min(s.to, off + width) - Math.max(s.from, off) > IN_WALL);
+}
+
+export interface ClearanceIssue { floor: string; wall: string; opening: string; kind: string;
+  /** the opening it stands too close to; none: too close to another wall or to its own wall's end */
+  other?: string; message: string }
+
+/** The doors and windows of the file with less wall than is needed to another wall, their wall's ends or the next door
+ *  or window (#938). Two openings too close are listed once, as a pair; two that touch, with no sliver of wall between
+ *  them (a door and its side light), are drawn so on purpose, as one flush against a joining wall is, and not listed. */
+export function openingClearanceIssues(doc: HouseDocument): ClearanceIssue[] {
+  const raw = doc.raw(), out: ClearanceIssue[] = [], jamb = DEFAULT_LIMITS.jamb;
+  let house: House;
+  try { house = doc.house(); } catch { return out; }
+  house.floors.forEach((f, fi) => {
+    const issues = floorIssues(house, raw, fi);
+    for (const [k, codes] of issues) {
+      const [wi, j] = k.split(':').map(Number) as [number, number];
+      const ops = raw.floors[fi].walls[wi]?.openings ?? [], o = ops[j];
+      const at = { floor: f.id, wall: wallSrc(raw, { fi, wi }), opening: openingSrc(raw, { fi, wi, j }), kind: String(o?.type ?? 'window') };
+      const end = codes.get('end-clearance');
+      if (end) out.push({ ...at, message: end });
+      if (!codes.has('neighbour-clearance')) continue;
+      for (let i = 0; i < j; i++) {
+        if (!issues.get(`${wi}:${i}`)?.has('neighbour-clearance')) continue;
+        const a = +ops[i].offset, b = +o.offset, gap = Math.max(a - b - widthOf(raw, fi, o), b - a - widthOf(raw, fi, ops[i]));
+        if (!(gap >= FLUSH && gap < jamb - 1e-6)) continue;
+        const other = openingSrc(raw, { fi, wi, j: i });
+        out.push({ ...at, other, message: `only ${shortLenText(gap)} of wall between it and ${other}, need ${lenText(jamb, 2)}` });
+      }
+    }
+  });
+  return out;
 }
 
 export interface OpenJoint { floor: string; a: string; b: string; at: P2; gap: number }

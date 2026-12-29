@@ -22,7 +22,7 @@ import type { House, Item } from './spec.ts';
 const NOT_PIECES = new Set(['tree', 'bush', 'hedge', 'paving', 'water', 'flowerbed', 'planter', 'stones', 'import']);
 const CATEGORY: Record<string, ModelCategory> = {
   sofa: 'Living', armchair: 'Living', rug: 'Living', tv: 'Living', piano: 'Living', speaker: 'Living', plant: 'Living', table: 'Dining', round_table: 'Dining', chair: 'Dining',
-  desk: 'Office', bed: 'Bedroom', wardrobe: 'Storage', closet: 'Storage', bookcase: 'Storage', sideboard: 'Storage', kitchen: 'Kitchen', island: 'Kitchen', fridge: 'Kitchen',
+  desk: 'Office', bed: 'Bedroom', wardrobe: 'Storage', closet: 'Storage', bookcase: 'Storage', sideboard: 'Storage', kitchen: 'Kitchen', island: 'Kitchen', kitchen_unit: 'Kitchen', fridge: 'Kitchen',
   washer: 'Bathroom', toilet: 'Bathroom', washbasin: 'Bathroom', bathtub: 'Bathroom', shower: 'Bathroom', lamppost: 'Lighting',
   wood_stove: 'Other', fireplace: 'Other', tiled_stove: 'Other', sauna_heater: 'Bathroom', sauna_bench: 'Bathroom', dryer: 'Bathroom', dishwasher: 'Kitchen', oven: 'Kitchen', water_heater: 'Other', wall_heat_pump: 'Other',
   car: 'Outdoor', fence: 'Outdoor', parasol: 'Outdoor', trampoline: 'Outdoor', mailbox: 'Outdoor', shed: 'Outdoor', pergola: 'Outdoor',

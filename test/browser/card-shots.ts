@@ -66,6 +66,17 @@ try {
   const lamp = compare(dark.pictures[0]!, lit.pictures[0]!);
   assert(lamp.changed > 5000 && lamp.brighter > 3, `the lit lamp lights the room: ${JSON.stringify(lamp)}`);
 
+  // a place and a lens of one's own (#931): the room whole, with its ceiling over it, and more of it the wider the lens
+  const mean = (p: Picture, y0: number, y1: number) => { let r = 0, b = 0, n = 0; for (let y = y0; y < y1; y++) for (let x = 200; x < 440; x++) { const i = (y * p.width + x) * 4; r += p.rgba[i]!; b += p.rgba[i + 2]!; n++; } return { r: r / n, b: b / n }; };
+  const stood = await shoot('', ['in=camera:main:5,2,1.5,5,3.9,2.4,90', 'near=camera:outdoor:5,-9,1.6,5,2,1.4,25', 'far=camera:outdoor:5,-9,1.6,5,2,1.4,60']);
+  assert.deepEqual(stood.summary.shots.map((s: any) => [s.name, s.floor, s.inside, s.camera.fov]), [['in', 'main', true, 90], ['near', 'outdoor', false, 25], ['far', 'outdoor', false, 60]]);
+  const lid = mean(stood.pictures[0]!, 0, 60), sky = mean(stood.pictures[2]!, 0, 60);
+  assert(lid.r > 120 && lid.b - lid.r < 25, `the ceiling is over it: ${JSON.stringify(lid)}`); assert(sky.b - sky.r > 25, `the sky is over the garden: ${JSON.stringify(sky)}`);
+  assert(compare(stood.pictures[1]!, stood.pictures[2]!).changed > 50_000, 'the lens shows');
+  let alone: any;
+  await runPreview([house, '--camera', '5,-9,1.6', '--target', '5,2,1.4', '--fov', '60', '--width', '640', '--profile', 'draft', '--out', join(dir, 'alone.png')], (s) => { alone = s; });
+  assert.deepEqual([alone.states.date, alone.shots[0].camera], ['2026-06-21', { position: [5, -9, 1.6], target: [5, 2, 1.4], fov: 60 }]);
+
   // a picture per wish, for the owner alone
   const register = join(dir, 'register.json'), wishes = join(dir, 'wishes');
   await writeFile(register, JSON.stringify({ items: { 'floor:main:studio': { requests: [{ text: 'A lighter floor', status: 'open' }, { text: 'Old', status: 'done' }] }, 'window:x': { requests: [{ text: 'Wider', at: [1, 4, 1.4], status: 'open' }] } } }));
@@ -83,7 +94,7 @@ try {
   assert.deepEqual(asked, [], 'Home Assistant was never asked');
   if (process.env.KEEP_PNG) {
     await mkdir(process.env.KEEP_PNG, { recursive: true });
-    for (const [n, f] of [['day', 'p1/view-north'], ['blinds', 'p3/view-north'], ['door-shut', 'p1/door'], ['door-open', 'p3/door'], ['dark', 'p4/whole'], ['lit', 'p5/whole'], ['r1', 'wishes/r1'], ['r2', 'wishes/r2']]) await copyFile(join(dir, f + '.png'), join(process.env.KEEP_PNG, n + '.png'));
+    for (const [n, f] of [['day', 'p1/view-north'], ['blinds', 'p3/view-north'], ['door-shut', 'p1/door'], ['door-open', 'p3/door'], ['dark', 'p4/whole'], ['lit', 'p5/whole'], ['stood-in', `p${run}/in`], ['stood-near', `p${run}/near`], ['stood-far', `p${run}/far`], ['r1', 'wishes/r1'], ['r2', 'wishes/r2']]) await copyFile(join(dir, f + '.png'), join(process.env.KEEP_PNG, n + '.png'));
   }
   console.log(`card-shots: ok (blinds ${blinds.changed} px, door ${door.changed} px, lamp ${lamp.changed} px)`);
 } finally { ha.stop(true); await rm(dir, { recursive: true, force: true }); }

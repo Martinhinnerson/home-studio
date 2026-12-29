@@ -21,8 +21,8 @@ const COMMON = `  -o, --out FILE         .svg, .pdf or .png (default: <house>-<n
   --orientation landscape|portrait
   --lang en|sv           the language of the sheet's words (default the house's language, else English)
   --title TEXT  --date TEXT  --note TEXT  --no-check  --units mm|m  --dpi N (PNG)  --json (also print what is drawn)
-  --planned              also draw the planned parts of the house (house_parts with built: false), for drawings of
-                         a planned change such as a building permit; by default only what is built is drawn`;
+  --planned              also draw the planned parts of the house (house_parts with built: false), without what
+                         they replace, for drawings of a planned change such as a building permit; by default only what is built is drawn`;
 const SECTION_HELP = `usage: home-studio section <house.yaml> <id> [options]
 A vertical cut along a line of the house's sections: (format.md, Sections): earth, ramps, slabs (open over stairs
 and voids), walls, roof, dormers and stairs cut and hatched; sloping ceilings along the roof; walls, stairs,
