@@ -198,7 +198,7 @@ export function houseFootprints(house: House, o: { eaves?: boolean } = {}): Foot
         if (!fl || (fl.building ?? null) !== name) continue;
         const r = roof.rect ?? bb, eave = roof.overhang ?? 0, verge = roof.verge ?? eave;
         const alongX = (roof.ridge ?? (r[2] - r[0] >= r[3] - r[1] ? 'x' : 'y')) === 'x';
-        const gable = roof.type === 'gable' || roof.type === 'gambrel';
+        const gable = roof.type === 'gable' || roof.type === 'gambrel' || roof.type === 'half-hip';
         const rx = gable ? (alongX ? verge : eave) : eave, ry = gable ? (alongX ? eave : verge) : eave;
         if (roof.rect) extra.push([r[0] - rx, r[1] - ry, r[2] + rx, r[3] + ry]);
         else { dx = Math.max(dx, rx); dy = Math.max(dy, ry); }

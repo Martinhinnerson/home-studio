@@ -5,6 +5,7 @@
 // centre, lift, the roof for rain) is worked out from the house here.
 
 import { gambrelOf } from '../geom/gambrel.ts';
+import { gableShape } from '../geom/gable-shape.ts';
 import { boxOnSite } from '../core/frame.ts';
 import { exportHidden } from '../core/hidden.ts';
 import { twinElectrical } from '../core/electrical.ts';
@@ -294,7 +295,7 @@ export function rainRoof(house: House, floors: FloorBuild[]): Record<string, unk
     return { r, fb, rect, eave };
   }).filter((p) => p.rect);
   // (not a roof of a building with a place of its own, #603: the ridge here is straight along the site's x or y)
-  const shaped = placed.filter((p) => (p.r.type === 'gable' || p.r.type === 'hip' || p.r.type === 'gambrel') && !p.fb.frame);
+  const shaped = placed.filter((p) => (p.r.type === 'gable' || p.r.type === 'hip' || p.r.type === 'gambrel' || p.r.type === 'half-hip') && !p.fb.frame);
   if (!shaped.length) return null;
   const main = shaped.reduce((a, b) => (area(b.rect!) > area(a.rect!) ? b : a));
   const { r, fb, eave } = main;
@@ -313,7 +314,12 @@ export function rainRoof(house: House, floors: FloorBuild[]): Record<string, unk
     out = { axis, ridge: pyRound(mid, 3), half: pyRound(half, 3), eave: pyRound(fb.z + lo, 3), slope: pyRound(slope, 3), type: 'hip' };
   } else {
     const [a0, a1] = axis === 'x' ? [y0, y1] : [x0, x1];
-    out = { axis, ridge: pyRound((a0 + a1) / 2, 3), half: pyRound((a1 - a0) / 2 + over, 3), eave: pyRound(fb.z + lo, 3),
+    let sh = null;
+    try { sh = gableShape(r, halfW); } catch { /* the build says so */ }
+    if (sh) {                      // its ridge off centre (#887): as if both slopes were its lower eaves'
+      const k = sh.e0 <= sh.e1 ? 0 : 1, run = k ? sh.r1 : sh.r0, sk = k ? sh.s1 : sh.s0;
+      out = { axis, ridge: pyRound(a0 + sh.r0, 3), half: pyRound(run + over, 3), eave: pyRound(fb.z + eave - over * sk, 3), slope: pyRound(sk, 3) };
+    } else out = { axis, ridge: pyRound((a0 + a1) / 2, 3), half: pyRound((a1 - a0) / 2 + over, 3), eave: pyRound(fb.z + lo, 3),
             slope: pyRound(slope, 3) };
   }
   const others = placed.filter((p) => p !== main);

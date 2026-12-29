@@ -11,6 +11,7 @@
 //   its roof, or a porch roof. Over a lower wing the boards go on from its roof.
 // - Beside a window or door nearer the corner than the board is wide, the board is narrower.
 import type { Floor, House, P2, Rect, Roof, Side, Wall } from '../core/spec.ts';
+import { houseParapets, parapetOver } from './parapet.ts';
 import { toOwn, toSite } from '../core/frame.ts';
 import { arcFrame, arcPoint, flatWalls, wallEnds } from './arc.ts';
 import { analyzeWalls } from './wall-graph.ts';
@@ -164,7 +165,9 @@ export function cornerBoards(house: House, i: number, skinTop: number): CornerBo
   };
 
   const bottom = Math.max(0, Number(f.facade_from ?? 0));
-  const topOf = (w: Wall) => (w.top != null ? Math.max(f.height, Number(w.top)) : Math.max(skinTop, f.height));
+  const parapets = (house.site.roofs ?? []).some((r) => r.parapet) ? houseParapets(house).filter((p) => p.floor === f) : [];
+  /** `p`: the walls' corner; under a parapet the boards go on up it (#881) */
+  const topOf = (w: Wall, p: P2) => Math.max(w.top != null ? Math.max(f.height, Number(w.top)) : Math.max(skinTop, f.height), ...parapets.map((o) => parapetOver(o.shape, w.src, p) ?? 0));
 
   for (const [a, b] of pairs) {
     const turn = 180 - Math.acos(Math.max(-1, Math.min(1, dot(a.d, b.d)))) * 180 / Math.PI;
@@ -179,7 +182,7 @@ export function cornerBoards(house: House, i: number, skinTop: number): CornerBo
       if (!has(A) || !has(B)) continue;
       const C = at(SKIN - HAIR), s = INNER + HAIR, base = ccw([C, add(C, a.d, s), add(add(C, a.d, s), b.d, s), add(C, b.d, s)]);
       if ([a, b].some((e) => nearest(f, e, at(SKIN)).some((o) => o.from < INNER))) continue;
-      const z1 = Math.min(topOf(A), topOf(B));
+      const z1 = Math.min(topOf(A, at(0)), topOf(B, at(0)));
       for (const [z0, z] of free(bottom, z1, takenAt(add(at(SKIN), mid, INNER + 0.03), home)))
         push({ src: A.src, kind: 'inner', material: A.corners!.material, width: INNER, stock: INNER, base, z0, top: base.map((p) => (ceil ? Math.min(z, ceil(...p)) : z)) });
       continue;
@@ -189,7 +192,7 @@ export function cornerBoards(house: House, i: number, skinTop: number): CornerBo
     for (const e of [a, b]) {
       const w = f.walls[e.wall]!;
       if (!has(w)) continue;
-      const { material, width } = w.corners!, z1 = topOf(w), near = nearest(f, e, at(SKIN)).filter((o) => o.from < width - past);
+      const { material, width } = w.corners!, z1 = topOf(w, at(0)), near = nearest(f, e, at(SKIN)).filter((o) => o.from < width - past);
       const quad = (wide: number, back: number): P2[] => { const q = add(M, e.d, wide); return ccw([at(back), M, q, add(q, e.n, back - SKIN - BOARD)]); };
       for (const [lo, hi] of free(bottom, z1, beside)) {
         const cuts = [lo, ...new Set(near.flatMap((o) => [o.z0, o.z1]).filter((z) => z > lo + 1e-4 && z < hi - 1e-4))].sort((p, q) => p - q).concat(hi);
@@ -201,7 +204,7 @@ export function cornerBoards(house: House, i: number, skinTop: number): CornerBo
         }
       }
       // the gable's wall stands behind the facade under it: this piece reaches in to it
-      if (w.top == null) {
+      if (w.top == null && !parapets.length) {
         const base = quad(width, -HAIR), top = base.map((p) => Math.max(z1, overAt(p, home) ?? z1));
         if (Math.max(...top) > z1 + 0.005 && !beside.some(([p, q]) => p < z1 + 0.01 && q > z1 + 0.01)) push({ src: w.src, kind: 'outer', material, width, stock: width, base, z0: z1, top, gable: true });
       }

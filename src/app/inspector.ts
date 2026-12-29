@@ -5,7 +5,7 @@ import { showLength } from '../core/display-units.ts';
 import { outerSide } from '../geom/outer-side.ts';
 import { allPlants, houseNow, isPlantingPath, plantingTitle } from './planting-logic.ts';
 import type { Editor, Selection } from './editor.ts';
-import { roofAt } from '../core/roof-level.ts';
+import { roofPart } from '../core/roof-level.ts';
 import { isTerrainPath } from './terrain-edit.ts';
 import { isPointPath, typeName } from './electrical-view.ts';
 import { wallLine } from './edits.ts';
@@ -103,7 +103,7 @@ export function describe(ed: Editor, s: Selection): Described {
   if (/\.blocks\[\d+\]$/.test(s.src ?? '')) return { icon: 'wall', title: String(value?.name || t('Solid block')), where: floor };
   if (s.kind === 'stair') return { icon: 'stairs', title: t('Stairs'), where: floor };
   if (s.kind === 'void') return { icon: 'stairs', title: String(value?.name || (value?.kind === 'hatch' ? t('Hatch') : t('Floor void'))), where: floor };
-  if (s.kind === 'roof') return { icon: 'house', title: roofAt(s.path)?.w !== undefined ? t('Roof window') : roofAt(s.path)?.k !== undefined ? t('Dormer') : t('Roof'), where: s.path[0] === 'floors' ? floor : t('Whole plot') };
+  if (s.kind === 'roof') return { icon: 'house', title: { window: t('Roof window'), dormer: t('Dormer'), solar: t('Solar panels'), roof: t('Roof') }[roofPart(s.path) ?? 'roof'], where: s.path[0] === 'floors' ? floor : t('Whole plot') };
   return { icon: 'layers', title: s.label, where: floor };
 }
 

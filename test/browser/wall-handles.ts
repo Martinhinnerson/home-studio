@@ -229,6 +229,72 @@ try {
   await handles.first().waitFor();
   await page.click('[data-view=floor]');
   await page.waitForFunction(() => ![...document.querySelectorAll<HTMLElement>('.wall-handle')].some((h) => h.offsetParent));
+
+  // 3D: a low wall has a handle on its top (#908), a full one none; a drag is one step, Escape none, a tap asks
+  const top = page.locator('.wall-top-handle:visible');
+  const heightOf = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[4].height as number | undefined);
+  const built = () => page.waitForFunction(() => { const ed = (window as any).studio.ed; return ed.ready && ed.lastBuild?.revision === ed.revision; });
+  /** The handle's middle, once it stands where a wall this high has its top. */
+  const topAt = async (h: number): Promise<[number, number]> => {
+    await page.waitForFunction((h) => {
+      const { vp } = (window as any).studio, el = document.querySelector<HTMLElement>('.wall-top-handle');
+      if (!el?.offsetParent) return false;
+      const b = el.getBoundingClientRect(), v = vp.el.getBoundingClientRect(), [x, y] = vp.toScreen([8, 1.5, vp.floorZ() + h]);
+      return Math.hypot(b.x + b.width / 2 - v.x - x, b.y + b.height / 2 - v.y - y) < 1.5;
+    }, h);
+    const b = (await top.boundingBox())!;
+    return [b.x + b.width / 2, b.y + b.height / 2];
+  };
+  const pullTop = async (from: number, to: number) => {
+    const p = await topAt(from), dy = await page.evaluate(([a, b]) => { const { vp } = (window as any).studio, y = (h: number) => vp.toScreen([8, 1.5, vp.floorZ() + h])[1]; return y(b!) - y(a!); }, [from, to]);
+    await page.mouse.move(...p);
+    await page.mouse.down();
+    await page.mouse.move(p[0], p[1] + dy / 2);
+    await page.mouse.move(p[0], p[1] + dy);
+  };
+  await select(4);
+  assert.equal(await top.count(), 0, 'a full wall has none');
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.edit((d: any) => d.set(['floors', 0, 'walls', 4, 'height'], 1.1)); });
+  await built();
+  await select(4);
+  const lowFile = await yaml();
+  await topAt(1.1);
+  await shot('low-wall-top');
+  await pullTop(1.1, 0.6);
+  await page.waitForFunction(() => Math.abs(((window as any).studio.ed.trialHouse?.floors[0].walls[4].height ?? 9) - 0.6) < 0.06);
+  await shot('low-wall-dragging');
+  assert.equal(await yaml(), lowFile, 'nothing written while dragging');
+  await page.mouse.up();
+  await built();
+  assert.ok(Math.abs((await heightOf())! - 0.6) < 0.06, `lower: ${await heightOf()}`);
+  await undo();
+  assert.equal(await yaml(), lowFile, 'one step');
+  await select(4);
+  await pullTop(1.1, 0.6);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await built();
+  assert.equal(await yaml(), lowFile, 'Escape: as it was');
+  await topAt(1.1);
+  await page.mouse.click(...await topAt(1.1));
+  await page.locator('#wall-top-height').fill('140 cm');
+  await page.keyboard.press('Enter');
+  await built();
+  assert.equal(await heightOf(), 1.4);
+  // half walls: drawn to the cut (1.25 m), so no handle at a height that is not there
+  await select(4);
+  if (await page.evaluate(() => (window as any).studio.vp.wholeWalls)) await page.keyboard.press('h');
+  await page.waitForFunction(() => !(window as any).studio.vp.wholeWalls && !document.querySelector<HTMLElement>('.wall-top-handle')?.offsetParent);
+  await undo();
+  await select(4);
+  await topAt(1.1);
+  // up to the ceiling: no height of its own, and no handle
+  await pullTop(1.1, 2.7);
+  await page.mouse.up();
+  await built();
+  assert.equal(await heightOf(), undefined);
+  assert.equal(await top.count(), 0);
+
   assert.deepEqual(errors, []);
   console.log('wall-handles: ok');
 } finally {

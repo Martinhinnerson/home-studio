@@ -32,6 +32,7 @@ export function partDeletion(ed: Editor, s: Selection): EditCommand[] | null {
   if (s.kind === 'void') return [{ op: 'void.delete', void: s.src! } as unknown as EditCommand];      // a floor opening (#486)
   if (isPlantingPath(s.path)) return [{ op: 'planting.delete', id: (ed.doc!.get(s.path) as { id: string }).id }];     // drops an empty site.plantings
   const at = s.kind === 'roof' ? roofAt(s.path) : null;
+  if (at?.solar !== undefined) return [{ op: 'solar.remove', solar: `${roofRef(ed.house!, at.i)}.solar[${at.solar}]` }];      // solar panels (#878)
   if (at && at.w === undefined && ed.house) return roofDeletion(ed.house, ed.raw, s);      // a roof, a dormer (#872)
   return at?.w !== undefined ? [{ op: 'roof_window.remove', window: `${roofRef(ed.house!, at.i)}.windows[${at.w}]` }] : null;   // a roof window (#202)
 }

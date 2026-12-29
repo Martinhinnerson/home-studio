@@ -16,7 +16,7 @@ const FAMILY: Record<string, string> = {
   move: 'item', turn: 'item', setBase: 'item',
   confirm: 'certainty', guess: 'certainty', unmark: 'certainty', unlock: 'certainty',
   grid: 'house', car: 'house', twin: 'house',
-  stairwell: 'stair', dormer: 'roof', roof_window: 'roof', roofwin: 'roof', canopy: 'roof',
+  stairwell: 'stair', dormer: 'roof', roof_window: 'roof', roofwin: 'roof', solar: 'roof', canopy: 'roof',
   feature: 'garden', gate: 'garden', ground: 'garden',
 };
 

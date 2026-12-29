@@ -6,6 +6,7 @@ import type { House, Roof } from '../core/spec.ts';
 import { roofInfo } from '../core/ops/roof.ts';
 import { roofIndexOfSrc, roofRef } from '../core/roof-level.ts';
 import { slopeOf } from '../geom/dormer.ts';
+import { gableShape } from '../geom/gable-shape.ts';
 import type { EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
 import { ACCENT, DRAW, polyline } from './overlay.ts';
@@ -32,10 +33,13 @@ export function roofWindowSpot(h: House, i: number, p: P, size = ROOF_WINDOW_SIZ
   if (p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1) return null;
   const axis = info.axis;
   const v = axis === 'x' ? p[1] : p[0], u = axis === 'x' ? p[0] : p[1];
-  const mid = axis === 'x' ? (y0 + y1) / 2 : (x0 + x1) / 2;
+  // the ridge: in the middle, or off centre (#887)
+  let sh = null;
+  try { sh = gableShape(roof, (axis === 'x' ? y1 - y0 : x1 - x0) / 2); } catch { /* drawn in the middle */ }
+  const mid = (axis === 'x' ? y0 : x0) + (sh ? sh.r0 : (axis === 'x' ? y1 - y0 : x1 - x0) / 2);
   const side = roof.type === 'shed' ? roof.low ?? 's' : v < mid ? (axis === 'x' ? 's' : 'w') : (axis === 'x' ? 'n' : 'e');
-  const { edge, inn } = slopeOf(roof, axis, info.rect, side as Roof['low'] & string);
-  const pitch = (roof.pitch * Math.PI) / 180, cos = Math.cos(pitch), tan = Math.tan(pitch);
+  const { edge, inn, pitch: deg } = slopeOf(roof, axis, info.rect, side as Roof['low'] & string);
+  const pitch = (deg * Math.PI) / 180, cos = Math.cos(pitch), tan = Math.tan(pitch);
   const s = Math.max(0, inn * (v - edge)) / cos;
   const { width, height } = size;
   const up = Math.max(0, r05(s - height / 2)), at = r05(u);

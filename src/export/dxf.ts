@@ -24,6 +24,7 @@ import { footprint, itemFootprint } from '../geom/site-features.ts';
 import { setbackReport } from '../geom/setbacks.ts';
 import { itemRect } from '../cli/render-plan.ts';
 import { facadeSvg, type FacadeSide } from './facade.ts';
+import type { FacadeModels } from './facade-things.ts';
 import type { SheetLanguage } from './sheet-words.ts';
 import { areaLabel, defaultLayers, lengthText, type DrawingLayer, type Units } from './drawing.ts';
 
@@ -39,7 +40,9 @@ export const DXF_LAYERS: Record<string, [number, string]> = {
   'WINDOW-WELLS': [8, 'CONTINUOUS'],       // #890
   PARCEL: [200, 'DASHDOT'], SETBACK: [200, 'DASHED'],
   // a facade's lines by weight (#874)
-  'FACADE-OUTLINE': [7, 'CONTINUOUS'], 'FACADE-EDGE': [8, 'CONTINUOUS'], 'FACADE-DETAIL': [9, 'CONTINUOUS'], 'FACADE-THROUGH': [9, 'CONTINUOUS'], GROUND: [94, 'CONTINUOUS'], LEVELS: [4, 'DASHED'],
+  'FACADE-OUTLINE': [7, 'CONTINUOUS'], 'FACADE-EDGE': [8, 'CONTINUOUS'], 'FACADE-DETAIL': [9, 'CONTINUOUS'], 'FACADE-THROUGH': [9, 'CONTINUOUS'], 
+  'FACADE-OUTDOOR': [8, 'CONTINUOUS'], 'FACADE-BLINDS': [8, 'CONTINUOUS'], 'FACADE-LAMPS': [8, 'CONTINUOUS'],   // what stands and hangs outside (#907)
+  GROUND: [94, 'CONTINUOUS'], LEVELS: [4, 'DASHED'],
 };
 
 const g = (n: number) => String(Math.round(n * 1e5) / 1e5);
@@ -333,10 +336,10 @@ export function drawingDxf(house: House, opts: DxfOptions = {}): Dxf {
 }
 
 /** A facade (#874) in metres: x from the building's left end as seen, y the height over the ground floor. The lines are
- *  the drawing's own (facade.ts), one layer a line weight; the marks for the levels and the dimensions beside them. */
-export function facadeDxf(house: House, side: FacadeSide, opts: PlannedOption & SheetLanguage & { building?: string | null; units?: Units } = {}): Dxf & { name: string } {
+ *  the drawing's own (facade.ts), one layer a line weight, and one each for the pieces, blinds and lamps outside (#907); the marks for the levels and the dimensions beside them. */
+export function facadeDxf(house: House, side: FacadeSide, opts: PlannedOption & SheetLanguage & { building?: string | null; units?: Units; models?: FacadeModels; loose?: boolean } = {}): Dxf & { name: string } {
   const d = facadeSvg(house, side, { ...opts, bare: true, scale: 100 }), W = new Writer(), units = opts.units ?? 'mm';
-  for (const l of d.lines) W.line(`FACADE-${l.kind.toUpperCase()}`, l.a, l.b);
+  for (const l of d.lines) W.line(`FACADE-${(l.of ?? l.kind).toUpperCase()}`, l.a, l.b);
   W.poly('GROUND', d.ground, false);
   const xs = d.lines.flatMap((l) => [l.a[0], l.b[0]]), x1 = xs.reduce((a, b) => Math.max(a, b), d.length), x0 = xs.reduce((a, b) => Math.min(a, b), 0);
   for (const l of d.levels) { W.line('LEVELS', [d.length, l.z], [x1 + 1, l.z]); W.text('LEVELS', [x1 + 2.2, l.z], l.label, .15); }

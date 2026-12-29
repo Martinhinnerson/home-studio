@@ -6,6 +6,7 @@ import { lenText } from '../core/display-units.ts';
 import type { Rect, Roof, RoofWindow } from '../core/spec.ts';
 import { slopeOf } from './dormer.ts';
 import { gambrelOf } from './gambrel.ts';
+import { halfHipOf } from './half-hip.ts';
 import { Mesh, type V3 } from './mesh.ts';
 import type { Materials } from './materials.ts';
 import { slab3, zAt, type Plane } from './roof-faces.ts';
@@ -20,12 +21,12 @@ export interface WinFrame {
 /** The frame of each roof window of a roof with ridge `axis` over `rect`; throws with the window's src when it does not fit. */
 export function roofWindowFrames(roof: Roof, rect: Rect, axis: 'x' | 'y'): WinFrame[] {
   const list = roof.windows ?? [];
-  const cos = Math.cos((Number(roof.pitch) * Math.PI) / 180);
   return list.map((w) => {
     if (roof.type !== 'shed' && (axis === 'x') !== (w.side === 'n' || w.side === 's')) {
       throw new Error(`${w.src}: the ridge runs along ${axis}, so the slopes face ${axis === 'x' ? 'n and s' : 'e and w'}, not ${w.side}`);
     }
-    const { edge, inn, span } = slopeOf(roof, axis, rect, w.side);
+    const { edge, inn, span, pitch } = slopeOf(roof, axis, rect, w.side);
+    const cos = Math.cos((pitch * Math.PI) / 180);             // (a gable's sides may have unlike pitches, #887)
     const [w0, w1] = axis === 'x' ? [rect[0], rect[2]] : [rect[1], rect[3]];
     const uL = w.at - w.width / 2, uR = w.at + w.width / 2;
     if (uL < w0 + 0.05 || uR > w1 - 0.05) {
@@ -47,6 +48,15 @@ export function roofWindowFrames(roof: Roof, rect: Rect, axis: 'x' | 'y'): WinFr
     }
     if (roof.type === 'hip' && Math.max(d1, 0) > Math.min(uL - w0, w1 - uR) + 1e-6) {
       throw new Error(`${w.src}: on a hip roof the window must lie clear of the hips (${lenText(Math.min(uL - w0, w1 - uR), 2)} from the wall corner, it reaches ${lenText(d1, 2)} up): move it towards the middle of the slope`);
+    }
+    // on a half-hipped roof clear of its hips, which start where the slope reaches their eaves at the gable walls (#886)
+    const hh = halfHipOf(roof, span, Math.tan((Number(roof.pitch) * Math.PI) / 180));
+    if (hh) {
+      const ends = new Set(roof.against ?? []), [sW0, sW1] = axis === 'x' ? ['w', 'e'] : ['s', 'n'];
+      const room = Math.min(ends.has(sW0 as RoofWindow['side']) ? Infinity : uL - w0, ends.has(sW1 as RoofWindow['side']) ? Infinity : w1 - uR);
+      if (d1 - hh.k > room + 1e-6) {
+        throw new Error(`${w.src}: on a half-hipped roof the window must lie clear of the hips (it reaches ${lenText(d1, 2)} up, ${lenText(Math.max(0, room + hh.k), 2)} there): move it towards the middle of the slope, or lower it`);
+      }
     }
     const [a, b] = [edge + inn * d0, edge + inn * d1].sort((p, q) => p - q);
     const hole: Rect = axis === 'x' ? [uL, a, uR, b] : [a, uL, b, uR];

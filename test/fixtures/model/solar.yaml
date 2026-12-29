@@ -1,0 +1,74 @@
+# Solar panels (#878): one house with a roof of each kind side by side (a gable with a roof window, a dormer
+# and a chimney, a hip, a lean-to and a gambrel), panels on every slope they can lie on.
+format: 1
+house: Solar panels
+site:
+  grade: -0.2
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    facade: render
+    walls:
+      - {from: [0, 0], to: [12, 0], outer: true}
+      - {from: [12, 0], to: [12, 8], outer: true}
+      - {from: [12, 8], to: [0, 8], outer: true}
+      - {from: [0, 8], to: [0, 0], outer: true}
+      - {from: [14, 0], to: [26, 0], outer: true}
+      - {from: [26, 0], to: [26, 9], outer: true}
+      - {from: [26, 9], to: [14, 9], outer: true}
+      - {from: [14, 9], to: [14, 0], outer: true}
+      - {from: [28, 0], to: [36, 0], outer: true}
+      - {from: [36, 0], to: [36, 8], outer: true}
+      - {from: [36, 8], to: [28, 8], outer: true}
+      - {from: [28, 8], to: [28, 0], outer: true}
+    rooms:
+      - {key: hall, rects: [[0, 0, 12, 8]]}
+      - {key: studio, rects: [[14, 0, 26, 9]]}
+      - {key: barn, rects: [[28, 0, 36, 8]]}
+  - id: roof
+    kind: roof
+    roofs:
+      - name: Gable
+        rect: [0, 0, 12, 8]
+        type: gable
+        ridge: x
+        pitch: 35
+        overhang: 0.4
+        chimney: {at: [10.5, 5], size: [0.6, 0.6]}
+        windows:
+          - {side: n, at: 2, up: 1.5}
+        dormers:
+          - {type: gable, side: n, at: 6, width: 1.8, setback: 0.6}
+        solar:
+          - {side: s, at: 6, up: 0.6, rows: 2, columns: 5, entity: sensor.solar_power}   # the whole south slope
+      - name: Hip
+        rect: [14, 0, 26, 9]
+        type: hip
+        ridge: x
+        pitch: 30
+        overhang: 0.4
+        solar:
+          - {side: s, at: 20, up: 0.5, rows: 2, columns: 3}
+          - {side: e, at: 4.5, up: 0.3, rows: 1, columns: 2}
+      - name: Gambrel
+        rect: [28, 0, 36, 8]
+        type: gambrel
+        ridge: x
+        pitch: 25
+        lower_pitch: 60
+        break: 1.4
+        overhang: 0.3
+        solar:
+          - {side: s, at: 32, up: 0.4, rows: 1, columns: 4}
+          - {side: s, at: 32, up: 3.05, rows: 1, columns: 3, lay: landscape}
+      - name: Lean-to
+        rect: [0, 8, 6, 11]
+        type: shed
+        low: n
+        pitch: 15
+        eave: 2.2
+        overhang: 0.3
+        against: s
+        solar:
+          - {side: n, at: 3, up: 0.3, rows: 1, columns: 3}

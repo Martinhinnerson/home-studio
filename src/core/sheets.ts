@@ -16,6 +16,7 @@ export interface SheetViewSpec {
   face?: 'inner' | 'outer' | 'left' | 'right';
   side?: FacadeSide;       // facade: the side of the building (#874)
   building?: string;       // facade: a detached building's name (default the house itself)
+  loose?: boolean;         // facade: garden furniture and other loose things outside too (#907)
   preset?: string;         // plan: a drawing preset (default drawing)
   layers?: string;         // plan: `+dims,-furniture` on top of the preset
   overlay?: string;        // plan: another level as a faint reference, `above:0.3,below:0.2` (#226)
@@ -67,6 +68,10 @@ function viewOf(v: unknown, at: string): SheetViewSpec {
   if (v.side !== undefined) {
     if (!FACADE_SIDES.includes(v.side)) throw new Error(`${at}.side is ${FACADE_SIDES.join(', ')}`);
     out.side = v.side;
+  }
+  if (v.loose !== undefined) {
+    if (typeof v.loose !== 'boolean') throw new Error(`${at}.loose is true or false`);
+    out.loose = v.loose;
   }
   if (view === 'facade' && !out.side) throw new Error(`${at}: a facade view names its side (side: north)`);
   if (view === 'section' && !out.section) throw new Error(`${at}: a section view names its cut (section: <id>)`);

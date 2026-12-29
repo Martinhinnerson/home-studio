@@ -14,7 +14,7 @@ track(() => rm(dir, { recursive: true, force: true }));
 const shots = process.env.SHEET_SHOTS ?? join(dir, 'shots');
 await mkdir(shots, { recursive: true });
 const house = (inner: string) => `house: Sheets   # keep me
-site: {ground: false}
+site: {ground: false, outdoor: [{type: box, name: Bench, at: [6, -0.8], size: [1.4, 0.5, 0.8]}, {type: chair, name: Garden chair, at: [4.6, -0.8]}]}
 floors:
   - id: ground
     name: Ground floor
@@ -100,11 +100,21 @@ try {
   assert.equal(await d.locator('[name=levels]').isVisible(), false);
   assert.equal(await d.locator('[data-list]').isVisible(), false);
   await d.locator('[name=format]').selectOption('SVG');
+  assert.equal(await d.locator('[name=loose]').isChecked(), false, 'loose things only when asked for (#907)');
+  file = await download(page, () => d.locator('[type=submit]').click());
+  assert.doesNotMatch(file.bytes.toString(), /data-of="outdoor"/);
+  await menu(page, '#export-drawing');
+  await d.locator('[name=plan]').selectOption('facade:south');
+  await d.locator('[name=loose]').check();
   await page.screenshot({ path: join(shots, 'desktop-facade.png') });
   file = await download(page, () => d.locator('[type=submit]').click());
   assert.match(file.name, /facade-south.*\.svg$/);
   assert.match(file.bytes.toString(), /data-facade="south"/);
+  assert.match(file.bytes.toString(), /data-of="outdoor"/, 'the bench by the wall (#907)');
+  assert.doesNotMatch(file.bytes.toString(), /drawn as a box/, 'the library chair was read before the download');
   await menu(page, '#export-drawing');
+  assert.equal(await d.locator('[name=loose]').isVisible(), false, 'a plan does not ask');
+  assert.equal(await d.locator('[name=loose]').isChecked(), true, 'remembered');
   await d.locator('[name=format]').selectOption('PDF');
   assert.equal(await d.locator('[name=preset]').isVisible(), true, 'a plan has its layers again');
   await d.locator('[data-cancel]').click();

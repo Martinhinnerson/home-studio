@@ -558,6 +558,12 @@ function barBoxes(b: GlazingBars, u0: number, u1: number, z0: number, z1: number
   return out;
 }
 
+/** The transom a door gets in a hole `head` high: none where less than 1.5 m would be left under it. */
+export function doorTransom(st: OpeningStyle | undefined, head: number): Transom | undefined {
+  const t = st?.kind === 'door' ? st.transom : undefined;
+  return t && head - t.height - t.bar >= 1.5 ? t : undefined;
+}
+
 /** A side light beside a door (#883) from a to b along the wall (its post not counted), floor to `top`, and the post
  *  from b to `post` (which may lie before a). In the wall's own frame, as the transom's light. */
 export function sideLightBoxes(a: number, b: number, post: number, top: number): StyleBox[] {

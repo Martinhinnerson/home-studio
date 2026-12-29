@@ -14,6 +14,10 @@ import { plannedChoice } from './planned-choice.ts';
 import type { PlannedOption } from '../core/house-parts.ts';
 import { presetOptions, PRESET_NAMES, type PresetName } from '../export/presets.ts';
 import { presetPicker } from './drawing-picker.ts';
+import { facadeFiles } from './facade-files.ts';
+import { looseChoice } from './loose-choice.ts';
+import type { Source } from './files.ts';
+import type { FacadeModels } from '../export/facade-things.ts';
 import { lang, t } from './i18n.ts';
 import { languageSelect, sheetLanguage } from './sheet-names.ts';
 
@@ -21,6 +25,8 @@ export type DrawingFormat = 'svg' | 'png' | 'pdf';
 export interface DrawingExportOptions extends DrawingOptions {
   format?: DrawingFormat;   // default pdf
   facade?: { side: FacadeSide; building: string | null } | null;   // a whole side of a building (#874) instead of `floor`
+  models?: FacadeModels;    // for a facade: the model files of what stands outside (#907)
+  loose?: boolean;          // and garden furniture and other loose things on it
   dpi?: number;             // PNG resolution (default 200; kept under 16 megapixels)
 }
 export { DrawingFitError } from '../export/drawing.ts';
@@ -96,7 +102,7 @@ export function downloadMeasurements(house: House, floor?: string, words: SheetL
 }
 
 /** `raw` is the house file's data: its own `language` counts before the editor's. */
-export function drawingDialog(house: House, floor: string, raw?: { language?: unknown }) {
+export function drawingDialog(house: House, floor: string, raw?: { language?: unknown }, source?: Source | null) {
   let saved: Record<string, unknown> = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { /* none saved */ }
   const dialog = document.createElement('dialog');
@@ -142,27 +148,37 @@ export function drawingDialog(house: House, floor: string, raw?: { language?: un
   check.checked = saved.check !== false;
   const planned = plannedChoice(house, 'drawing-export');      // off each time (#843)
   field('format').closest('label')!.after(planned.row);
+  const loose = looseChoice(house, saved.loose === true);
+  check.closest('label')!.after(loose.row);
 
   const look = () => {
     const { preset, style, electrical } = presetOptions(picker.preset || 'drawing');
     return { preset, style, electrical: !!electrical && plan.value !== 'site' };
   };
+  const files = facadeFiles(source);
+  let models: FacadeModels | undefined, read: Promise<void> | undefined, readLoose = false;      // read when a facade is first asked for, and when its loose things are; it has boxes until then (#907)
   const options = (): DrawingExportOptions => {
     const v = (n: string) => field(n).value;
     return { floor: plan.value, facade: chosenFacade(house, plan.value), sheet: v('paper') as DrawingOptions['sheet'], orientation: (v('orientation') || undefined) as DrawingOptions['orientation'],
       scale: v('ratio') ? Number(v('ratio')) as DrawingOptions['scale'] : undefined, units: v('units') as Units,
       title: v('title') || undefined, note: v('note') || undefined, levels: (field('levels') as HTMLInputElement).checked,
-      check: check.checked ? undefined : false, ...words(), planned: planned.on(),
+      check: check.checked ? undefined : false, ...words(), planned: planned.on(), models, loose: loose.box.checked,
       ...look(), layers: picker.layers(), format: v('format').toLowerCase() as DrawingFormat };
   };
   const alert = q('[role=alert]'), img = q<HTMLImageElement>('.drawing-preview'), info = q('.drawing-info'), submit = q<HTMLButtonElement>('[type=submit]');
   let url = '';
   const preview = () => {          // the live preview: the same SVG that is downloaded
     const o = options();
+    if (o.facade && (!read || (o.loose && !readLoose))) {
+      readLoose = !!o.loose;
+      const mine: Promise<void> = files(house, readLoose).then((m) => { if (read !== mine) return; models = m; if (dialog.isConnected) preview(); });
+      read = mine;
+    }
+    loose.show(!!o.facade);
     // a facade has no layers, no level of its own and no list of doors to measure
     picker.el.hidden = field('levels').closest('label')!.hidden = q<HTMLElement>('[data-list]').hidden = !!o.facade;
     check.disabled = !!o.note;                              // a note of one's own takes the line's place
-    try { localStorage.setItem(KEY, JSON.stringify({ ...o, planned: undefined, language: undefined, check: check.checked, style: undefined, electrical: undefined, floor: undefined, facade: undefined, ratio: field('ratio').value, paper: o.sheet, orientation: field('orientation').value, format: field('format').value })); } catch { /* private mode */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...o, models: undefined, planned: undefined, language: undefined, check: check.checked, style: undefined, electrical: undefined, floor: undefined, facade: undefined, ratio: field('ratio').value, paper: o.sheet, orientation: field('orientation').value, format: field('format').value })); } catch { /* private mode */ }
     try {
       const d = drawn(house, o);
       if (url) URL.revokeObjectURL(url);
@@ -181,6 +197,7 @@ export function drawingDialog(house: House, floor: string, raw?: { language?: un
     ev.preventDefault();
     submit.disabled = true;
     try {
+      await read;
       const { missing } = await downloadDrawing(house, options());
       if (missing.length) alert.textContent = missingLetters(missing);
       else dialog.close();

@@ -212,7 +212,7 @@ export function shiftRoof(r: Record<string, any>, f: Frame, covers: Rect | null)
     if (odd(f) && isPt(r.chimney.size)) r.chimney.size = [r.chimney.size[1], r.chimney.size[0]];
     else if (odd(f) && !r.chimney.size) { /* the default is square */ }
   }
-  for (const k of ['dormers', 'windows'] as const) for (const d of list(r[k])) {
+  for (const k of ['dormers', 'windows', 'solar'] as const) for (const d of list(r[k])) {
     if (!isObj(d)) continue;
     const was = d.side, now = side(f, was);
     // `at` is the coordinate along the ridge: x on a slope facing n or s, y on one facing e or w

@@ -3,7 +3,7 @@
 // own, so a hip roof over a half circle is half a cone and over a round end the ridge runs out in one.
 // Pure: plan geometry only.
 import type { P2, RoofOutline, Wall } from '../core/spec.ts';
-import { arcPolyline, wallEnds } from './arc.ts';
+import { ARC_TOL, arcPoint, arcPolyline, arcStations, wallEnds } from './arc.ts';
 import { signedArea, type V2 } from './mesh.ts';
 import { clipHalf, type Face, type Plane } from './roof-faces.ts';
 
@@ -33,11 +33,20 @@ const convex = (pts: P2[]): boolean => pts.every((p, i) => {
   return (p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0]) > -1e-6 * dist(a, p) * dist(p, b);
 });
 
-/** The outer faces of the outer walls, when they make one closed ring; else null. */
-export function wallsOutline(walls: Wall[]): RoofOutline | null {
+/** A curved wall's line at the very bends floor.ts gives it (`reach`: how far outside the wall's face it reckons them,
+ *  0.05 with a facade, else 0.01), for what goes on up from it (a parapet, #881). */
+export const bendsAt = (facade: unknown): number => (facade ? 0.05 : 0.01);
+const bends = (w: Wall, reach: number, v = 0): P2[] => arcStations(w.arc!, ARC_TOL, (w.thickness ?? 0.3) / 2 + reach,
+  [...w.ops.flatMap((o) => [o.a, o.b]), ...Object.values(w.bands ?? {}).flatMap((l) => l!.flatMap((b) => [b.a, b.b])).filter((u): u is number => u != null)]).map((u) => arcPoint(w.arc!, u, v));
+
+/** A rectangle along x and y. */
+export const isBox = (o: RoofOutline): boolean => o.points.length === 4 && o.points.every((p, i) => { const q = o.points[(i + 1) % 4]!; return Math.abs(p[0] - q[0]) < 1e-4 || Math.abs(p[1] - q[1]) < 1e-4; });
+
+/** The outer faces of the outer walls, when they make one closed ring; else null. `exact` (bendsAt): a curved wall bends where the wall itself does. */
+export function wallsOutline(walls: Wall[], exact?: number): RoofOutline | null {
   const left = walls.filter((w) => w.outer).map((w) => {
     const [[a], [b]] = w.line ? [[w.line[0]], [w.line[1]]] : wallEnds(w);
-    return { pts: w.arc ? arcPolyline(w.arc, 0, w.arc.length) : [a, b], half: (w.line?.[2] ?? w.thickness ?? 0.3) / 2 };
+    return { pts: w.arc ? (exact ? bends(w, exact) : arcPolyline(w.arc, 0, w.arc.length)) : [a, b], half: (w.line?.[2] ?? w.thickness ?? 0.3) / 2 };
   });
   const first = left.shift();
   if (!first) return null;
@@ -62,9 +71,9 @@ export function wallsOutline(walls: Wall[]): RoofOutline | null {
 }
 
 /** What stands between a curved wall and the straight line between its ends; that line is against the house. */
-export function bayOutline(w: Wall): RoofOutline | null {
+export function bayOutline(w: Wall, exact?: number): RoofOutline | null {
   if (!w.arc) return null;
-  const h = (w.thickness ?? 0.3) / 2, points = arcPolyline(w.arc, 0, w.arc.length, Math.sign(w.arc.bulge) * h);
+  const h = (w.thickness ?? 0.3) / 2, v = Math.sign(w.arc.bulge) * h, points = exact ? bends(w, exact, v) : arcPolyline(w.arc, 0, w.arc.length, v);
   if (signedArea(points) < 0) points.reverse();
   return { points, against: points.length - 1 };
 }

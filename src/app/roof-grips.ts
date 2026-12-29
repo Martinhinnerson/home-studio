@@ -4,14 +4,18 @@
 // tool-roof-handles.ts.
 import type { House, Rect, Roof } from '../core/spec.ts';
 import { roofInfo, type RoofInfo } from '../core/ops/roof.ts';
+import { solarCorners, solarFrame } from '../geom/solar.ts';
+import { sitesOf } from './solar-spot.ts';
 import { GAMBREL_LOWER, gambrelOf } from '../geom/gambrel.ts';
+import { ridgeAcross } from '../geom/gable-shape.ts';
+import { slopeOf } from '../geom/dormer.ts';
 import { rawRoofs, roofRef } from '../core/roof-level.ts';
 import type { EditCommand } from './commands.ts';
 
 export type P = [number, number];
 export type RoofSide = 'n' | 's' | 'e' | 'w';
 export type RoofGrip = { at: [number, number, number] } & (
-  | { kind: 'pitch' | 'overhang' | 'chimney' | 'move' } | { kind: 'dormer' | 'window'; k: number } | { kind: 'size'; side: RoofSide });
+  | { kind: 'pitch' | 'overhang' | 'chimney' | 'move' } | { kind: 'dormer' | 'window' | 'solar'; k: number } | { kind: 'size'; side: RoofSide });
 
 export const SIDES: RoofSide[] = ['s', 'n', 'w', 'e'];
 /** A roof is at least this wide each way. */
@@ -36,21 +40,29 @@ export function roofGrips(house: House, i: number, mover = false): RoofGrip[] {
   const [x0, y0, x1, y1] = info.rect, z0 = roofBase(house, info), mx = (x0 + x1) / 2, my = (y0 + y1) / 2, o = roof.overhang, ax = info.axis === 'x';
   const s = roof.type === 'flat' ? 0 : Math.tan((roof.pitch * Math.PI) / 180);
   const out: RoofGrip[] = [];
-  if (roof.type !== 'flat' && !roof.continues) out.push({ kind: 'pitch', at: [mx, my, z0 + info.ridgeHeight] });
+  // on the ridge: in the middle, or where it lies off centre (#887)
+  const rc = roof.type === 'gable' ? ridgeAcross(roof, info.rect, info.axis) : ax ? my : mx, rx = ax ? mx : rc, ry = ax ? rc : my;
+  if (roof.type !== 'flat' && !roof.continues) out.push({ kind: 'pitch', at: [rx, ry, z0 + info.ridgeHeight] });
   const eaves = eavesSide(roof, info), ez = z0 + info.eave - o * (gambrelOf(roof, info.half)?.s1 ?? s);
-  out.push({ kind: 'overhang', at: eaves === 's' ? [mx, y0 - o, ez] : [x0 - o, my, ez] });
+  if (!roof.parapet) out.push({ kind: 'overhang', at: eaves === 's' ? [mx, y0 - o, ez] : [x0 - o, my, ez] });
   if (!roof.outline) {           // one along curved walls has the walls' size
-    const past = (side: RoofSide) => ((roof.type === 'gable' || roof.type === 'gambrel') && (ax ? 'ew' : 'ns').includes(side) ? roof.verge ?? o : o);
+    const past = (side: RoofSide) => ((roof.type === 'gable' || roof.type === 'gambrel' || roof.type === 'half-hip') && (ax ? 'ew' : 'ns').includes(side) ? roof.verge ?? o : o);
     for (const side of SIDES) {
       // beside the overhang's handle, not under it
       const f = side === eaves ? 0.25 : 0.5, edge = info.rect[EDGE[side]]! + outward(side) * past(side);
       out.push({ kind: 'size', side, at: across(side) ? [x0 + (x1 - x0) * f, edge, z0 + info.eave] : [edge, y0 + (y1 - y0) * f, z0 + info.eave] });
     }
-    if (mover) out.push({ kind: 'move', at: ax ? [x0 + (x1 - x0) * 0.75, my, z0 + info.ridgeHeight] : [mx, y0 + (y1 - y0) * 0.75, z0 + info.ridgeHeight] });
+    if (mover) out.push({ kind: 'move', at: ax ? [x0 + (x1 - x0) * 0.75, ry, z0 + info.ridgeHeight] : [rx, y0 + (y1 - y0) * 0.75, z0 + info.ridgeHeight] });
   }
   const on = (side: string, at: number, into: number): P => (side === 's' ? [at, y0 + into] : side === 'n' ? [at, y1 - into] : side === 'w' ? [x0 + into, at] : [x1 - into, at]);
-  (roof.dormers ?? []).forEach((d, k) => { const into = d.setback + 0.6; out.push({ kind: 'dormer', k, at: [...on(d.side, d.at, into), z0 + info.eave + into * s] }); });
-  (roof.windows ?? []).forEach((w, k) => { const into = (w.up + w.height / 2) * Math.cos((roof.pitch * Math.PI) / 180); out.push({ kind: 'window', k, at: [...on(w.side, w.at, into), z0 + info.eave + into * s] }); });
+  // on their own slope: its pitch and eaves (a gable's sides may differ, #887)
+  const slope = (side: string) => { const sl = slopeOf(roof, info.axis, info.rect, side as RoofSide), p = (sl.pitch * Math.PI) / 180; return { lift: sl.lift, s: Math.tan(p), cos: Math.cos(p) }; };
+  (roof.dormers ?? []).forEach((d, k) => { const into = d.setback + 0.6, sl = slope(d.side); out.push({ kind: 'dormer', k, at: [...on(d.side, d.at, into), z0 + info.eave + sl.lift + into * sl.s] }); });
+  (roof.windows ?? []).forEach((w, k) => { const sl = slope(w.side), into = (w.up + w.height / 2) * sl.cos; out.push({ kind: 'window', k, at: [...on(w.side, w.at, into), z0 + info.eave + sl.lift + into * sl.s] }); });
+  (roof.solar ?? []).forEach((p, k) => {        // the middle of the group
+    const site = sitesOf(house).get(roof.src), c = site ? solarCorners(site, p) : [];
+    if (c.length) out.push({ kind: 'solar', k, at: [(c[0]![0] + c[2]![0]) / 2, (c[0]![1] + c[2]![1]) / 2, z0 + (c[0]![2] + c[2]![2]) / 2] });
+  });
   if (roof.chimney) out.push({ kind: 'chimney', at: [roof.chimney.at[0], roof.chimney.at[1], z0 + info.ridgeHeight + 0.7] });
   return out;
 }
@@ -139,8 +151,13 @@ export function gripCommand(house: House, raw: unknown, i: number, g: RoofGrip, 
     }
     case 'window': {
       const w = roof.windows![g.k]!, at = along(w.side, w.at), inward = w.side === 's' ? dy : w.side === 'n' ? -dy : w.side === 'w' ? dx : -dx;
-      const up = r2(Math.max(0, w.up + inward / Math.cos((roof.pitch * Math.PI) / 180)));
+      const up = r2(Math.max(0, w.up + inward / Math.cos((slopeOf(roof, info.axis, info.rect, w.side).pitch * Math.PI) / 180)));   // its own slope's (#887)
       return at === w.at && up === r2(w.up) ? null : { op: 'roof_window.set', window: `${ref}.windows[${g.k}]`, at, up } as EditCommand;
+    }
+    case 'solar': {
+      const p = roof.solar![g.k]!, at = along(p.side, p.at), inward = p.side === 's' ? dy : p.side === 'n' ? -dy : p.side === 'w' ? dx : -dx;
+      const up = r2(Math.max(0, p.up + inward * (solarFrame(sitesOf(house).get(roof.src)!, p)?.k ?? 1)));
+      return at === p.at && up === r2(p.up) ? null : { op: 'solar.set', solar: `${ref}.solar[${g.k}]`, at, up } as EditCommand;
     }
     case 'chimney': {
       const at: P = [r2(roof.chimney!.at[0] + dx), r2(roof.chimney!.at[1] + dy)];

@@ -3,6 +3,8 @@
 // furniture.ts.
 
 import { gambrelIn, gambrelOf, gambrelRise } from './gambrel.ts';
+import { halfHipOf } from './half-hip.ts';
+import { gableShape } from './gable-shape.ts';
 import { Mesh } from './mesh.ts';
 import type { Materials } from './materials.ts';
 import type { FloorBuild, SceneNode } from './scene.ts';
@@ -96,13 +98,30 @@ export function ceilingOf(floor: Floor, house: House): Ceiling | null {
     // its dormers' rooms and roof windows' holes as on any roof (#877)
     return withRoofWindows(withDormers({ ceil, kinks: axis === 'x' ? [[], k] : [k, []], knee }, r as Roof, box, full, axis, floor), r as Roof, box, knee, full, axis);
   }
+  const sh = gableShape(r as Roof, half);
+  if (sh) {                        // a ridge off centre or unlike pitches (#887): each side from its own knee wall, up its own slope
+    const [a0, a1] = axis === 'x' ? [y0, y1] : [x0, x1];
+    const ceil: CeilingFn = (x, y) => {
+      const u = axis === 'x' ? y : x;
+      return Math.min(full, knee + sh.e0 + Math.max(0, u - a0) * sh.s0, knee + sh.e1 + Math.max(0, a1 - u) * sh.s1);
+    };
+    const ins = [a0 + (full - knee - sh.e0) / sh.s0, a1 - (full - knee - sh.e1) / sh.s1].filter((v) => v > a0 && v < a1);
+    if (knee + sh.rise < full) ins.push(a0 + sh.r0);
+    const k = [...new Set(ins)];
+    return withRoofWindows(withDormers({ ceil, kinks: axis === 'x' ? [[], k] : [k, []], knee }, r as Roof, box, full, axis, floor), r as Roof, box, knee, full, axis);
+  }
+  // a half-hipped roof (#886): its hips come down at the gable walls to `hh.k` in from the eaves' wall line
+  const hh = halfHipOf(r as Roof, half, slope), ends = new Set(r.against ?? []), ahead = hh ? hh.k : 0;
+  const hipped = hh ? (axis === 'x' ? [!ends.has('w'), !ends.has('e')] : [!ends.has('s'), !ends.has('n')]) : [hip, hip];
   const ceil: CeilingFn = (x, y) => {
     const ds = axis === 'x' ? [y - y0, y1 - y] : [x - x0, x1 - x];
-    if (hip) ds.push(...(axis === 'x' ? [x - x0, x1 - x] : [y - y0, y1 - y]));
+    const along = axis === 'x' ? [x - x0, x1 - x] : [y - y0, y1 - y];
+    along.forEach((d, k) => { if (hipped[k]) ds.push(d + ahead); });
     return Math.min(full, knee + Math.max(0, Math.min(...ds)) * slope);
   };
-  const kx = axis === 'y' || hip ? [x0 + run, x1 - run] : [];
-  const ky = axis === 'x' || hip ? [y0 + run, y1 - run] : [];
+  const ka = (lo: number, hi: number) => [lo + run - ahead, hi - run + ahead].filter((v, k) => hipped[k] && v > lo && v < hi);
+  const kx = axis === 'y' ? [x0 + run, x1 - run] : hip ? [x0 + run, x1 - run] : hh ? ka(x0, x1) : [];
+  const ky = axis === 'x' ? [y0 + run, y1 - run] : hip ? [y0 + run, y1 - run] : hh ? ka(y0, y1) : [];
   return withRoofWindows(withDormers({ ceil, kinks: [kx, ky], knee }, r as Roof, box, full, axis, floor), r as Roof, box, knee, full, axis);
 }
 
@@ -115,8 +134,8 @@ function withRoofWindows(c: Ceiling, r: Roof, box: Rect, knee: number, full: num
   try { frames = roofWindowFrames(r, rect, axis); } catch { return c; }
   const eave = r.eave ?? (knee || full);
   const holes: CeilingHole[] = frames.map((f) => {
-    const { edge, inn, span } = slopeOf(r, axis, rect, f.win.side), P = slopeProfile(r, span, 0);   // (a gambrel's bends)
-    const top: CeilingFn = (x, y) => eave + P.rise(Math.max(0, inn * ((axis === 'x' ? y : x) - edge)));
+    const { edge, inn, span, pitch, lift } = slopeOf(r, axis, rect, f.win.side), P = slopeProfile(r, span, 0, pitch);   // (a gambrel's bends)
+    const top: CeilingFn = (x, y) => eave + lift + P.rise(Math.max(0, inn * ((axis === 'x' ? y : x) - edge)));
     return { rect: f.hole, top };
   });
   const [kx, ky] = [[...c.kinks[0]], [...c.kinks[1]]];

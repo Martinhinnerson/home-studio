@@ -15,7 +15,7 @@ export const lift = (p: Plane, dz: number): Plane => ({ a: p.a, b: p.b, c: p.c +
 /** A roof face: its outline in plan (convex, counter-clockwise) and the plane of its underside. */
 /** `frame`: where its building stands on the site, when the face is in that building's own coordinates (#603). */
 export interface Face { poly: V2[]; plane: Plane; frame?: SiteFrame; /** the plane of its covering's top, when not its own slope's
- *  usual thickness above the underside (a gambrel's: each slope its own, the steep one mitred to the flatter, #877) */ top?: Plane }
+ *  usual thickness above the underside (a gambrel's: each slope its own, the steep one mitred to the flatter, #877) */ top?: Plane; /** a flat roof inside a parapet (#881), on whose line it ends */ parapet?: true }
 
 /** How high a face's covering's top is at (x, y): its own top plane, or the roof's usual thickness above the underside. */
 export const topAt = (f: Face, x: number, y: number, T = 0.12): number =>

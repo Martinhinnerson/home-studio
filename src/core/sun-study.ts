@@ -3,6 +3,7 @@
 // the house's own walls (boxes, angled ones turned) and its roofs' slopes. Not yet: gable triangles, balconies,
 // terrain, neighbours, terrace shade, weather.
 import type { House, Wall, Floor, P2 } from './spec.ts';
+import { houseParapets } from '../geom/parapet.ts';
 import { sunPosition, sunTimes, sunVector, zonedMinutes, zonedTime, type Zone } from './solar.ts';
 import { roofFaces } from '../geom/roof.ts';
 import { zAt, type Face } from '../geom/roof-faces.ts';
@@ -93,6 +94,13 @@ export function houseBox(f: Floor): [number, number, number, number] {
   return b;
 }
 
+/** A parapet's stretch as a wall at an angle: from the middle of one end to the middle of the other. */
+function standing([a, b, c, d]: P2[]): Wall {
+  const t = Math.abs((b![0] - a![0]) * (d![1] - a![1]) - (b![1] - a![1]) * (d![0] - a![0])) / (Math.hypot(b![0] - a![0], b![1] - a![1]) || 1);
+  const p: P2 = [(a![0] + d![0]) / 2, (a![1] + d![1]) / 2], q: P2 = [(b![0] + c![0]) / 2, (b![1] + c![1]) / 2];
+  return { origin: p, length: Math.hypot(q[0] - p[0], q[1] - p[1]), angle: Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI, thickness: t } as Wall;
+}
+
 type V3 = [number, number, number];
 /** Does a wall or a roof stand in the way of the ray from `o` along `d` (both on the site)? A turned building is
  *  tested in its own coordinates (#603): the ray is turned, not the walls. */
@@ -101,6 +109,7 @@ export function shadowTest(h: House): (o: V3, d: V3) => boolean {
   const of = (frame?: SiteFrame) => { const k = frameKey({ frame }); return groups.get(k) ?? groups.set(k, { frame, walls: [], faces: [] }).get(k)!; };
   for (const f of h.floors) for (const w of f.walls) of(f.frame).walls.push({ w, z0: f.z, z1: f.z + wallHeight(w, f) });
   for (const r of roofFaces(h)) of(r.frame).faces.push(r);
+  for (const p of houseParapets(h)) for (const s of p.solids) if (s.kind === 'wall') of(s.frame).walls.push({ w: standing(s.poly), z0: s.z0, z1: s.z1 });   // (#881)
   const all = [...groups.values()];
   return (o, d) => all.some((g) => {
     const p: V3 = g.frame ? [...toOwn(g.frame, o), o[2]] : o, v: V3 = g.frame ? [...dirToOwn(g.frame, d), d[2]] : d;

@@ -5,6 +5,7 @@
 // splitRoom and mergeRooms are the two repairs on their own.
 import { HouseDocument, type Path } from './document.ts';
 import type { P2 } from './spec.ts';
+import { areaTotals, type Counts, type RoomCount } from '../geom/area-totals.ts';
 import { addWalls, deleteWall, floorIndex, moveWall, OpError, parseWallRef, wallSegments, type RoomT, type WallAddOptions } from './edit-ops.ts';
 import { backsEdge, roomRing, signedArea } from './ops/room-follow.ts';
 import { newStableId } from './stable-ids.ts';
@@ -41,7 +42,11 @@ export interface RoomSplit {
   choices: number[];
   why: string;          // why that part keeps it, or why it is unclear
 }
-export type MergeField = 'area' | 'temperature' | 'humidity' | 'floor' | 'ceiling' | 'buildup';
+export type MergeField = 'area' | 'temperature' | 'humidity' | 'floor' | 'ceiling' | 'buildup' | 'counts_as';
+/** What a room counts as in the area totals (#882): what the file says, else worked out ('both': partly each). */
+export type CountsNow = Counts | RoomCount['auto'];
+/** Rooms of a merge that counted otherwise than the merged room does: it keeps `kept`; `dropped` by room key. */
+export interface CountsDropped { kept: CountsNow; dropped: Record<string, CountsNow> }
 export interface MergeConflict { field: MergeField; values: { key: string; value: unknown }[] }
 export interface RoomMerge {
   floor: string;
@@ -74,7 +79,7 @@ export interface RoomChoices {
 
 export interface RepairResult {
   split: { key: string; keys: string[]; kept: number }[];
-  merged: { into: string; from: string[] }[];
+  merged: { into: string; from: string[]; counts_as?: CountsDropped }[];
 }
 
 // ---- geometry -----------------------------------------------------------------------------------
@@ -278,6 +283,13 @@ function newKey(raw: any, fi: number, base: string, taken: Set<string>): string 
   return k;
 }
 
+/** How each of these rooms counts now; null while none of them says (nothing can be lost then). */
+function countsOf(doc: HouseDocument, fi: number, rooms: any[]): { key: string; value: CountsNow }[] | null {
+  if (!rooms.some((r) => r.counts_as != null)) return null;
+  const floor = String(doc.raw().floors[fi].id), all = areaTotals(doc.house()).flatMap((a) => a.rooms).filter((r) => r.floor === floor);
+  return rooms.map((r) => ({ key: String(r.key), value: (r.counts_as ?? all.find((x) => x.key === String(r.key))?.auto ?? 'living') as CountsNow }));
+}
+
 // ---- what a change would do ---------------------------------------------------------------------
 
 function planSplit(raw: any, fi: number, room: any, ring: P2[], path: P2[], taken: Set<string>): RoomSplit | null {
@@ -299,7 +311,8 @@ function planSplit(raw: any, fi: number, room: any, ring: P2[], path: P2[], take
   return { floor: String(raw.floors[fi].id), key, name, parts, keep, ambiguous, choices: ambiguous ? parts.map((_, i) => i) : [keep], why };
 }
 
-function planMerge(raw: any, fi: number, rooms: { room: any; ring: P2[] }[]): RoomMerge | { note: string } {
+function planMerge(doc: HouseDocument, fi: number, rooms: { room: any; ring: P2[] }[]): RoomMerge | { note: string } {
+  const raw = doc.raw();
   const keys = rooms.map((r) => String(r.room.key));
   const outline = unionRings(rooms.map((r) => r.ring));
   if (!outline) return { note: `rooms ${keys.join(', ')} would open into each other but make no single outline: they stay apart` };
@@ -311,6 +324,8 @@ function planMerge(raw: any, fi: number, rooms: { room: any; ring: P2[] }[]): Ro
     const values = order.filter((r) => r.room[field] !== undefined && r.room[field] !== null).map((r) => ({ key: String(r.room.key), value: r.room[field] }));
     if (new Set(values.map((v) => JSON.stringify(v.value))).size > 1) conflicts.push({ field, values });
   }
+  const counts = countsOf(doc, fi, order.map((r) => r.room));   // a room that says nothing differs only where the worked-out value does
+  if (counts && new Set(counts.map((v) => v.value)).size > 1) conflicts.push({ field: 'counts_as', values: counts });
   const ambiguous = conflicts.some((c) => c.field === 'area' || c.field === 'temperature' || c.field === 'humidity');
   return {
     floor: String(raw.floors[fi].id), keys: order.map((r) => String(r.room.key)), outline, area: areaOf(outline),
@@ -375,7 +390,7 @@ export function roomChangeFor(doc: HouseDocument, change: BoundaryChange): RoomC
     for (const r of new Set(along.map((_, i) => root(i)))) {
       const members = along.filter((_, i) => root(i) === r);
       if (members.length < 2) continue;
-      const m = planMerge(raw, t.fi, members);
+      const m = planMerge(doc, t.fi, members);
       if ('note' in m) notes.push(m.note); else merge.push(m);
     }
     return out(t.fi, { merge });
@@ -398,7 +413,7 @@ export function roomMergeFor(doc: HouseDocument, floor: string, keys: string[]):
   const raw = doc.raw(), fi = floorIndex(raw, floor);
   const rooms = ringsOf(raw, fi, []).filter((r) => keys.includes(String(r.room.key)));
   if (rooms.length !== keys.length || keys.length < 2) return null;
-  const m = planMerge(raw, fi, rooms);
+  const m = planMerge(doc, fi, rooms);
   return 'note' in m ? null : m;
 }
 
@@ -486,7 +501,8 @@ export function splitRoom(doc: HouseDocument, t: RoomT, parts: P2[][], o: { keep
 
 /** room.merge (#397): rooms `keys` of floor fi become one with outline `outline`. Room `keep` stays (key,
  *  name, id, bindings); a field it lacks comes from the others in order; `take` picks the room whose value
- *  a field gets. Motion sensors of the others become the kept room's. */
+ *  a field gets. Motion sensors of the others become the kept room's. How the room counts in the area totals
+ *  is kept when they all count the same; else the kept room's holds and the result says what was dropped. */
 export function mergeRooms(doc: HouseDocument, fi: number, keys: string[], outline: P2[], o: { keep?: string; name?: string; take?: Partial<Record<MergeField, string>> } = {}) {
   const raw = doc.raw();
   if (new Set(keys).size < 2) throw new OpError('a merge needs two rooms or more', 'rooms');
@@ -494,9 +510,12 @@ export function mergeRooms(doc: HouseDocument, fi: number, keys: string[], outli
   if (!keys.includes(keep)) throw new OpError(`keep is one of ${keys.join(', ')}`, 'keep');
   const rooms = keys.map((k) => raw.floors[fi].rooms[roomIndex(raw, fi, k)]);
   const ri = roomIndex(raw, fi, keep), path: Path = ['floors', fi, 'rooms', ri], winner = raw.floors[fi].rooms[ri];
-  for (const field of ['area', 'temperature', 'humidity', 'floor', 'ceiling', 'buildup'] as const) {
+  const counts = countsOf(doc, fi, rooms);   // before anything is written
+  for (const field of ['area', 'temperature', 'humidity', 'floor', 'ceiling', 'buildup', 'counts_as'] as const) {
     const from = o.take?.[field];
     if (from !== undefined && !keys.includes(from)) throw new OpError(`take.${field} is one of ${keys.join(', ')}`, 'take');
+    // unlike the others, a kept room that says nothing takes another's counts_as only when they all count the same
+    if (field === 'counts_as' && from === undefined && new Set(counts?.map((c) => c.value)).size !== 1) continue;
     const src = from !== undefined ? rooms[keys.indexOf(from)] : winner[field] != null ? null : rooms.find((r) => r[field] != null);
     if (!src || src === winner) continue;
     if (src[field] == null) { if (winner[field] !== undefined) doc.remove([...path, field]); } else doc.set([...path, field], src[field]);
@@ -510,7 +529,10 @@ export function mergeRooms(doc: HouseDocument, fi: number, keys: string[], outli
   const gone = keys.filter((k) => k !== keep).map((k) => roomIndex(doc.raw(), fi, k)).sort((a, b) => b - a);
   for (const i of gone) doc.remove(['floors', fi, 'rooms', i]);
   doc.house();
-  return { into: keep, from: keys.filter((k) => k !== keep) };
+  const kept = counts?.[keys.indexOf(o.take?.counts_as ?? keep)].value;
+  const dropped = counts?.filter((c) => c.value !== kept) ?? [];
+  return { into: keep, from: keys.filter((k) => k !== keep),
+    ...(dropped.length ? { counts_as: { kept: kept!, dropped: Object.fromEntries(dropped.map((c) => [c.key, c.value])) } } : {}) };
 }
 
 /** Applies the room side of a planned change with the caller's choices (defaults where none). */

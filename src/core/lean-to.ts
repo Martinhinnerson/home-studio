@@ -45,6 +45,7 @@ function beside(main: Rect, lean: Rect, s: Side): { from: number; to: number; al
 function unfit(m: Roof): string | null {
   if (m.type === 'flat' || m.pitch <= 0) return `'${m.name}' is flat: it has no slope to continue`;
   if (m.outline) return `'${m.name}' follows curved walls: only a roof over a rectangle can be continued`;
+  if ((m.ridge_offset ?? null) !== null || (m.other_pitch ?? null) !== null) return `'${m.name}' has its ridge off centre or a pitch per side: a lean-to cannot continue it yet`;
   if (m.continues) return `'${m.name}' itself continues '${m.continues}': continue that one`;
   return null;
 }
@@ -112,7 +113,7 @@ export function continueRoofs(roofs: Roof[], raws: readonly any[], floors: Floor
     if (gam) r.pitch = Math.round(r.pitch * 1e6) / 1e6;
     const slope = tan(r.pitch);
     // the main roof's knee, as the build has it; its dormers and roof windows do not matter for that
-    const knee = main.eave === null && fm.ceiling ? ceilingOf(fm, { ...house, site: { roofs: roofs.map((o) => ({ ...o, dormers: undefined, windows: undefined })) } } as unknown as House)?.knee : null;
+    const knee = main.eave === null && fm.ceiling ? ceilingOf(fm, { ...house, site: { roofs: roofs.map((o) => ({ ...o, dormers: undefined, windows: undefined, solar: undefined })) } } as unknown as House)?.knee : null;
     const eave = main.eave ?? (knee || fm.height);
     // the undersides lie in one plane, and so do the tops: every roof is covered 12 cm square to its slope (a gambrel's
     // steep slope too, #877)

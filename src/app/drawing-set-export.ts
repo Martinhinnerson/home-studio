@@ -18,11 +18,13 @@ import { downloadBytes, type Source } from './files.ts';
 import { phasePlan } from './renovation-logic.ts';
 import { readAlternatives } from './renovation-source.ts';
 import { h } from './panel.ts';
+import { facadeFiles } from './facade-files.ts';
+import { looseChoice } from './loose-choice.ts';
 import { lang, t, tn } from './i18n.ts';
 import { languageSelect, sheetLanguage } from './sheet-names.ts';
 
 const KEY = 'home-studio.drawing-set';
-interface Choice { paper?: SheetSize; scale?: DrawingScale; site?: boolean; check?: boolean; schedules?: boolean; electrical?: boolean; sections?: boolean; elevations?: boolean; facades?: boolean; preset?: PresetName | ''; layers?: string }
+interface Choice { paper?: SheetSize; scale?: DrawingScale; site?: boolean; check?: boolean; schedules?: boolean; electrical?: boolean; sections?: boolean; elevations?: boolean; facades?: boolean; loose?: boolean; preset?: PresetName | ''; layers?: string }
 const PAPERS: SheetSize[] = ['A4', 'A3', 'A2', 'A1'];
 
 /** The house's name as a file name: only what file systems refuse is replaced. */
@@ -72,9 +74,11 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
     box.checked = checked;
     return { name, box, row: h('label', {}, h('span', {}, label), box) };
   });
+  const loose = looseChoice(house, !!saved.loose);
   const chosen = h('summary', {}), which = h('details', { class: 'set-walls' }, chosen,
     ...walls.map((w) => w.row));
   const showWalls = () => {
+    loose.show(!!boxes.find((b) => b.name === 'facades')?.box.checked);
     which.hidden = !boxes.find((b) => b.name === 'elevations')?.box.checked;
     chosen.textContent = t('Walls to include: {n} of {total}', { n: walls.filter((w) => w.box.checked).length, total: walls.length });
   };
@@ -104,7 +108,7 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
     h('label', {}, h('span', {}, t('“Check measurements on site” line')), check),
     renovation,
     planned.row,
-    ...(boxes.length ? [h('fieldset', {}, h('legend', {}, t('Also include')), ...boxes.flatMap((b) => (b.name === 'elevations' ? [b.row, which] : [b.row])))] : []),
+    ...(boxes.length ? [h('fieldset', {}, h('legend', {}, t('Also include')), ...boxes.flatMap((b) => (b.name === 'elevations' ? [b.row, which] : b.name === 'facades' ? [b.row, loose.row] : [b.row])))] : []),
     status, alert,
     h('div', { class: 'acts' }, cancel, go)) as HTMLFormElement;
   const dialog = h('dialog', { class: 'sheet-dialog drawing-set-dialog', 'aria-labelledby': 'drawing-set-title' }, form) as HTMLDialogElement;
@@ -116,6 +120,7 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
     form.onchange!(event);
     const choice: Choice = { paper: paper.value as SheetSize, scale: Number(scale.value) as DrawingScale };
     for (const b of boxes) choice[b.name] = b.box.checked;
+    choice.loose = loose.box.checked;
     choice.check = check.checked;
     choice.preset = picker.preset;
     // only a changed look is kept and sent: untouched, the set draws as it always has
@@ -134,7 +139,8 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
         if ('error' in plan) { alert.textContent = t('This alternative cannot be shown: {n}', { n: plan.error }); return; }
         phases = plan.renovation;
       }
-      const set = drawingSet(now.house, { ...(imperial() ? { units: 'ft-in' as const } : {}), paper: choice.paper, scale: choice.scale, site: !!choice.site, check: choice.check ? undefined : false, schedules: !!choice.schedules,
+      const models = choice.facades ? await facadeFiles(source)(now.house, choice.loose) : undefined;
+      const set = drawingSet(now.house, { models, loose: choice.loose, ...(imperial() ? { units: 'ft-in' as const } : {}), paper: choice.paper, scale: choice.scale, site: !!choice.site, check: choice.check ? undefined : false, schedules: !!choice.schedules,
         // the electrical preset already is the electrical plan
         electrical: !!choice.electrical && choice.preset !== 'electrical', sections: !!choice.sections, facades: !!choice.facades, elevations: choice.elevations ? walls.filter((w) => w.box.checked).map((w) => w.box.value) : 'none', raw: now.raw, ...sheetLanguage(now.raw, lang, language.value),
         preset: choice.preset || undefined, layers: choice.layers, renovation: phases, planned: planned.on(now.house) });

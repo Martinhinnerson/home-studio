@@ -47,5 +47,5 @@ export const DYNAMIC_WORDS = [
   msg('Thunder and rain'), msg('Windy'), msg('Exceptional weather'),
   msg('While drawing'), msg('Drawing tools'), msg('Move the camera'), msg('Help'), msg('m along'),
   msg('Low'), msg('Medium'), msg('High'),
-  msg('flat'), msg('shed'), msg('gable'), msg('hip'), msg('gambrel'), msg('north'), msg('south'), msg('east'), msg('west'),
+  msg('flat'), msg('shed'), msg('gable'), msg('hip'), msg('gambrel'), msg('half-hip'), msg('north'), msg('south'), msg('east'), msg('west'),
 ];

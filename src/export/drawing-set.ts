@@ -14,6 +14,7 @@ import { overrideLayers, presetOptions } from './presets.ts';
 import type { PhaseMarks, Renovation } from '../core/renovation.ts';
 import { sectionSvg } from './section.ts';
 import { elevationSvg, pickElevations, type ElevationPick } from './elevation.ts';
+import type { FacadeModels } from './facade-things.ts';
 import { facadeChoices, facadeSvg, type FacadeChoice, type FacadeDrawing } from './facade.ts';
 import { faceNames } from './elevation-names.ts';
 import { readableSchedule } from './schedule-sheet.ts';
@@ -39,6 +40,8 @@ export interface DrawingSetOptions extends SheetLanguage, PlannedOption {
   sections?: boolean;
   /** Also the facades (#874): four pages for each building, a whole side each. Default: with `elevations` 'facades' or 'all'. */
   facades?: boolean;
+  models?: FacadeModels;     // for the facades: the model files of what stands outside (#907)
+  loose?: boolean;           // and garden furniture and other loose things on them
   /** Which wall elevations follow them (#719): a wall's face on one floor. Default: the facades with `sections`, else none. Needs `raw`. */
   elevations?: ElevationPick;
   /** The floor pages' drawing preset (#228; default the set's own: the drawing with room sizes), and `layers`
@@ -141,7 +144,7 @@ export function drawingSet(house: House, o: DrawingSetOptions = {}): DrawingSet 
       svgs.push(d.svg); pages.push({ kind: 'section', name: d.name, scale: d.scale, ...(reason ? { reason } : {}) });
     }
     // the four sides of a building are read together, so they are drawn at one scale: the asked one, else one that fits them all
-    const draw = (c: FacadeChoice, scale?: DrawingScale) => facadeSvg(house, c.side, { ...base, building: c.building, scale });
+    const draw = (c: FacadeChoice, scale?: DrawingScale) => facadeSvg(house, c.side, { ...base, models: o.models, loose: o.loose, building: c.building, scale });
     const sides = facades ? facadeChoices(house, o) : [];
     for (const building of new Set(sides.map((c) => c.building))) {
       const own = sides.filter((c) => c.building === building);

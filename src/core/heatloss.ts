@@ -5,7 +5,7 @@
 // Where the surfaces come from: each heated room's edges are walked in steps; a step on an outer wall with
 // nothing beyond is outside wall (its part below the garden's grade: ground), one on a wall with an unheated
 // room beyond is wall to unheated. Each window and door is given to the room on its inside and taken off that
-// wall. Over the room: a heated room on the floor above covers it, an unheated one is a floor to unheated,
+// wall; a door's side lights (#883) count as windows, their posts and a transom as door (#906). Over the room: a heated room on the floor above covers it, an unheated one is a floor to unheated,
 // nothing is a roof (a cold attic or the roof itself; a floor under the roof has its sloped ceiling's true
 // area). On a floor with `above: closed` (#676) a heated neighbour lies over it instead of that roof, and the
 // ceiling is counted as no loss. Under it: the lowest floor is on the ground (on a heated neighbour with
@@ -24,6 +24,8 @@ import { ceilingOf, roofFloor, type Ceiling } from '../geom/site.ts';
 import { stackOf } from './outbuild.ts';
 import { areaText, imperial, airVolText } from './display-units.ts';
 import { wallTop } from './wall-top.ts';
+import { doorTransom, lookupStyle } from '../geom/opening-styles.ts';
+import { sideLightSpans } from '../geom/plan-walls.ts';
 
 const STEP = 0.25;
 const ON_WALL = 0.06;
@@ -197,10 +199,10 @@ export function heatLoss(house: House, opts: HeatOptions = {}): HeatEstimate {
     const ach = opts.ach ?? set?.ach ?? achDefault;
     const dT = indoor - outdoor;
     const els = new Map<string, HeatElement>();
-    const add = (type: ElementType, to: Facing, ref: string, label: string, kind: ElementKind, area: number, ur: UResult) => {
+    const add = (type: ElementType, to: Facing, ref: string, label: string, kind: ElementKind, area: number, ur: UResult, part = '') => {
       if (area <= 1e-6) return;
       const factor = to === 'outside' ? 1 : to === 'ground' ? gf : uf;
-      const k = `${type}|${to}|${ref}`;
+      const k = `${type}|${to}|${ref}${part}`;
       const e = els.get(k) ?? { type, to, ref, label, kind, area: 0, u: ur.u, factor, h: 0, watts: 0, source: ur.source,
         ...(ur.construction ? { construction: ur.construction } : {}), assumed: ur.assumed };
       e.area += area;
@@ -319,7 +321,16 @@ export function heatLoss(house: House, opts: HeatOptions = {}): HeatEstimate {
         else area = (op.b - op.a) * Math.max(0, (op.head ?? f.head) - (isDoor ? 0 : op.sill ?? f.sill));
         const ur = u(isDoor ? 'door' : 'window', op.thermal, `${w.src} ${op.kind} at ${r2(op.a)}`);
         const look = facing([-nrm[0] * (k === 0 ? 1 : -1), -nrm[1] * (k === 0 ? 1 : -1)]);
-        add(isDoor ? 'door' : 'window', to, w.src, isDoor ? (to === 'outside' ? `outer door ${look}` : 'door to unheated') : `window ${look}`, isDoor ? 'door' : 'window', area, ur);
+        // the glass beside a door's leaf, up to where a transom starts
+        let glass = 0;
+        const lights = isDoor ? sideLightSpans(op) : [];
+        if (lights.length) {
+          const head = op.head ?? f.head, tr = doorTransom(op.style ? lookupStyle(op.style, house.openingStyles) : undefined, head);
+          glass = lights.reduce((acc, [a0, a1]) => acc + a1 - a0, 0) * (tr ? head - tr.height - tr.bar : head);
+        }
+        add(isDoor ? 'door' : 'window', to, w.src, isDoor ? (to === 'outside' ? `outer door ${look}` : 'door to unheated') : `window ${look}`, isDoor ? 'door' : 'window', area - glass, ur, `|${ur.u}`);      // a wall's openings together, those with another U-value apart
+        // kept apart from the wall's windows, whose own U-value it must not take or give
+        if (glass) add('window', to, w.src, `side light ${look}`, 'window', glass, u('window', undefined, `${w.src} side light at ${r2(op.a)}`), '|side');
         // off its wall
         const wk = `wall|${to}|${w.src}`, we = els.get(wk);
         if (we) we.area = Math.max(0, we.area - area);

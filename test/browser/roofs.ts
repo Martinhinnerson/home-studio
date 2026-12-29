@@ -3,7 +3,8 @@
 // marker changes the pitch, undo takes a step back, and the Outside view builds the roof.
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
+import type { Page } from 'playwright-core';
 import { chromium, serveEditor } from './guard.ts';
 
 const shots = process.env.ROOF_SHOTS ?? join(import.meta.dir, '../../out/roofs-shots');
@@ -141,6 +142,64 @@ try {
   assert(clear.bottom <= clear.bar.top, `the roof clears the tool bar: ${JSON.stringify(clear)}`);
   assert(clear.top >= clear.view.top && clear.left >= clear.view.left - 1 && clear.right <= clear.view.right + 1, `the roof is in view: ${JSON.stringify(clear)}`);
   await phone.screenshot({ path: join(shots, 'roof-phone.png') });
+
+  // #881: a flat roof's edge is an overhang or a parapet, in Properties and in Search; one undo step each
+  const flat = (parapet: string) => readFileSync(join(import.meta.dir, '../fixtures/parapet/house.yaml'), 'utf8').replace('parapet: {height: 0.5, cap: black}', parapet);
+  const roofState = (p: Page) => p.evaluate(() => (window as any).studio.ed.raw.floors.at(-1).roofs[0]);
+  const openFlat = async (p: Page, text: string) => {
+    await p.goto(server.url + '?example=workshop&view=plan');
+    await p.waitForFunction(() => (window as any).studio?.ed.ready);
+    await p.evaluate((t) => { const { ed } = (window as any).studio; ed.load(t, ed.source); }, text);
+    await p.waitForFunction(() => (window as any).studio.ed.ready && (window as any).studio.ed.raw.house === 'L-house');
+    await p.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'roof.roofs[0]' })); });
+    await p.waitForFunction(() => (window as any).studio.ed.selection?.kind === 'roof');
+  };
+  await openFlat(page, flat('overhang: 0.4'));
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type('parapet');
+  await page.waitForFunction(() => /Edge of a flat roof/.test([...document.querySelectorAll('.cmd-row')].find((b) => (b as HTMLElement).dataset.command === 'roof-edge' && !b.querySelector('.cmd-why'))?.textContent ?? ''));
+  await page.locator('.cmd-row[data-command="roof-edge"]').press('Enter');
+  const edge = page.locator('#panel-body [data-roof="edge"] select');
+  await edge.waitFor({ state: 'visible' });
+  await page.waitForFunction(() => document.activeElement?.closest('[data-roof="edge"]'));
+  await page.keyboard.type('parapet');                                     // by keyboard alone
+  await page.waitForFunction(() => (window as any).studio.ed.raw.floors.at(-1).roofs[0].parapet?.height === 0.4);
+  const height = page.locator('#panel-body').getByLabel('Parapet height', { exact: true });
+  await height.fill('0.6');
+  await height.press('Enter');
+  await page.waitForFunction(() => (window as any).studio.ed.raw.floors.at(-1).roofs[0].parapet?.height === 0.6);
+  assert.equal(await page.locator('#panel-body').getByLabel('Overhang', { exact: true }).count(), 0, 'no overhang beside a parapet');
+  assert.ok(await page.locator('#panel-body').getByText('Capping', { exact: true }).count(), 'the capping is under Look');
+  assert.equal((await roofState(page)).overhang, 0.4, 'the overhang waits in the file');
+  await page.screenshot({ path: join(shots, 'parapet-panel.png') });
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.press('1');
+  await page.waitForFunction(() => (window as any).studio.vp.site && (window as any).studio.ed.ready);
+  await page.waitForFunction(() => (window as any).studio.vp.objectsWhere((x: any) => String(x.src ?? '').startsWith('roof.roofs[0]')).length > 0);
+  await page.screenshot({ path: join(shots, 'parapet-outside.png') });
+  await page.evaluate(() => (window as any).studio.ed.undo());
+  assert.deepEqual((await roofState(page)).parapet, { height: 0.4 }, 'one step back: the height');
+  await page.evaluate(() => (window as any).studio.ed.undo());
+  assert.equal((await roofState(page)).parapet, undefined, 'one more: the overhang');
+
+  // on a phone, in Swedish, dark, in feet and inches
+  const small = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+  await small.addInitScript(() => { localStorage.setItem('home-studio:language', 'sv'); localStorage.setItem('home-studio:theme', 'dark'); localStorage.setItem('home-studio:units', 'ft-in'); });
+  const sv = await small.newPage();
+  sv.on('pageerror', (e) => errors.push(e.message));
+  await openFlat(sv, flat('parapet: {height: 0.6096}'));
+  await sv.evaluate(() => (document.querySelector('[role=tab][data-tab=properties]') as HTMLElement).click());
+  const high = sv.locator('#panel-body').getByLabel('Sarghöjd', { exact: true });
+  await high.waitFor({ state: 'visible' });
+  assert.match(await high.inputValue(), /2['′]/, 'two feet');
+  await high.fill('1\' 6"');
+  await high.press('Enter');
+  await sv.waitForFunction(() => Math.abs((window as any).studio.ed.raw.floors.at(-1).roofs[0].parapet?.height - 0.4572) < 0.001);
+  assert.ok(await sv.locator('#panel-body').getByText('Krönbeslag', { exact: true }).count());
+  const wide = await sv.evaluate(() => { const b = document.querySelector('#panel-body')!; return [b.scrollWidth, b.clientWidth]; });
+  assert.ok(wide[0]! <= wide[1]! + 1, `the panel fits 390 px: ${wide}`);
+  await high.scrollIntoViewIfNeeded();
+  await sv.screenshot({ path: join(shots, 'parapet-phone-sv.png') });
 
   assert.deepEqual(errors, []);
   console.log('roofs: ok');

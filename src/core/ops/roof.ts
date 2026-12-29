@@ -11,9 +11,10 @@
 // keeps them: on its roof level (src/core/roof-level.ts), else in site.roofs (until `home-studio migrate`).
 // The old single `site.roof` becomes a one-roof `site.roofs` on the first roof command.
 import { gambrelOf } from '../../geom/gambrel.ts';
+import { gableShape } from '../../geom/gable-shape.ts';
 import { slopeOf, slopeProfile } from '../../geom/dormer.ts';
 import type { HouseDocument } from '../document.ts';
-import { normalize } from '../normalize.ts';
+import { normalize, PARAPET } from '../normalize.ts';
 import type { Floor, House, Rect, Roof, Side } from '../spec.ts';
 import { parseLength } from '../units.ts';
 import { OpError, parseWallRef } from '../edit-ops.ts';
@@ -27,16 +28,16 @@ import { rawRoofs, roofLevelIndex, roofsPath, roofSrcPrefix } from '../roof-leve
 import { moveRoofsToLevel } from '../../migrate/roof-level.ts';
 import { floorIdProblem } from '../stable-ids.ts';
 
-export const ROOF_TYPES = ['gable', 'hip', 'shed', 'flat', 'gambrel'] as const;
+export const ROOF_TYPES = ['gable', 'hip', 'shed', 'flat', 'gambrel', 'half-hip'] as const;
 export type RoofType = typeof ROOF_TYPES[number];
 const SIDES = ['n', 's', 'e', 'w'];
 const MATERIALS = ['material', 'gables', 'fascia', 'barge', 'ridge_cap'] as const;
 /** The keys roof.add and roof.set take beyond `roof`/`floor`: as in the file, plus the outline (walls, points) and ridge_height. */
-export const ROOF_FIELDS = ['name', 'floor', 'type', 'rect', 'walls', 'points', 'ridge', 'pitch', 'lower_pitch', 'break', 'ridge_height', 'overhang', 'eave', 'low', 'against', 'joins', 'continues', 'follow', 'wall',
-  'material', 'gables', 'gutters', 'fascia', 'barge', 'ridge_cap', 'gable_facade', 'chimney'];
+export const ROOF_FIELDS = ['name', 'floor', 'type', 'rect', 'walls', 'points', 'ridge', 'pitch', 'lower_pitch', 'break', 'hip_drop', 'ridge_offset', 'other_pitch', 'ridge_height', 'overhang', 'eave', 'low', 'against', 'joins', 'continues', 'follow', 'wall',
+  'material', 'gables', 'gutters', 'fascia', 'barge', 'ridge_cap', 'gable_facade', 'chimney', 'parapet'];
 export const DORMER_FIELDS = ['type', 'side', 'at', 'width', 'setback', 'eave', 'pitch', 'overhang', 'material', 'walls', 'window'];
 /** The order the keys are written in, so a roof reads the same however it was made. */
-const ROOF_ORDER = ['name', 'floor', 'type', 'rect', 'wall', 'follow', 'ridge', 'pitch', 'lower_pitch', 'break', 'overhang', 'eave', 'low', 'against', 'joins', 'continues', 'material', 'gables', 'gutters', 'fascia', 'barge', 'ridge_cap', 'gable_facade', 'chimney', 'dormers'];
+const ROOF_ORDER = ['name', 'floor', 'type', 'rect', 'wall', 'follow', 'ridge', 'pitch', 'lower_pitch', 'break', 'hip_drop', 'ridge_offset', 'other_pitch', 'overhang', 'parapet', 'eave', 'low', 'against', 'joins', 'continues', 'material', 'gables', 'gutters', 'fascia', 'barge', 'ridge_cap', 'gable_facade', 'chimney', 'dormers'];
 
 export type RoofCommand = { op: string; [k: string]: unknown };
 /** A roof or dormer alias of the batch: the roof's index in site.roofs, and the dormer's. */
@@ -166,7 +167,9 @@ export function roofInfo(house: House, i: number): RoofInfo | null {
   const run = roof.outline ? reachOf(roof.outline) : roof.type === 'shed' ? (roof.low === 'e' || roof.low === 'w' ? w : d) : (axis === 'x' ? d : w) / 2;
   const slope = roof.type === 'flat' ? 0 : Math.tan((roof.pitch * Math.PI) / 180);
   const gam = roof.outline ? null : gambrelOf(roof, run);        // two slopes a side (#871)
-  return { rect: rect.map(r3) as Rect, axis, eave, half: run, ridgeHeight: eave + (gam ? gam.ridgeRise : run * slope), floor: floor.id };
+  let sh = null;
+  try { sh = roof.outline ? null : gableShape(roof, run); } catch { /* a ridge outside the walls: the builder says so */ }
+  return { rect: rect.map(r3) as Rect, axis, eave, half: run, ridgeHeight: eave + (gam ? gam.ridgeRise : sh ? sh.rise : run * slope), floor: floor.id };
 }
 
 /** Normalize, then build the roofs: what the builder refuses (a dormer past a hip, on the wrong slope) is refused here. */
@@ -232,7 +235,7 @@ function roofKeys(c: RoofCommand, type: RoofType): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const put = (k: string, f: (v: unknown) => unknown) => { if (c[k] !== undefined) out[k] = c[k] === null ? null : f(c[k]); };
   put('name', (v) => { if (typeof v !== 'string' || !v.trim()) fail('name must be a non-empty string', 'name'); return (v as string).trim(); });
-  put('type', (v) => { if (!ROOF_TYPES.includes(v as RoofType)) fail('type is gable, hip, shed, flat or gambrel', 'type'); return v; });
+  put('type', (v) => { if (!ROOF_TYPES.includes(v as RoofType)) fail('type is gable, hip, shed, flat, gambrel or half-hip', 'type'); return v; });
   put('ridge', (v) => { if (v !== 'x' && v !== 'y') fail('ridge is x or y (the direction it runs)', 'ridge'); return v; });
   put('pitch', (v) => r3(deg(v, 'pitch')));
   if (type !== 'flat' && out.pitch === 0) fail(`a ${type} roof needs a pitch above 0 (a flat roof has none)`, 'pitch');
@@ -249,6 +252,9 @@ function roofKeys(c: RoofCommand, type: RoofType): Record<string, unknown> {
   put('eave', (v) => r3(len(v, 'eave')));
   put('lower_pitch', (v) => { if (type !== 'gambrel') fail('only a gambrel roof has a lower pitch', 'lower_pitch'); return r3(deg(v, 'lower_pitch')); });
   put('break', (v) => { if (type !== 'gambrel') fail('only a gambrel roof has a break', 'break'); return r3(len(v, 'break')); });
+  put('hip_drop', (v) => { if (type !== 'half-hip') fail('only a half-hipped roof (type half-hip) has hip_drop', 'hip_drop'); const h = r3(len(v, 'hip_drop')); if (h <= 0) fail('hip_drop is metres down from the ridge, above 0', 'hip_drop'); return h; });
+  put('ridge_offset', (v) => { if (type !== 'gable') fail('only a gable roof has its ridge off centre', 'ridge_offset'); return r3(len(v, 'ridge_offset', true)); });
+  put('other_pitch', (v) => { if (type !== 'gable') fail('only a gable roof has a pitch per side', 'other_pitch'); const p = r3(deg(v, 'other_pitch')); if (p === 0) fail('other_pitch is above 0 degrees', 'other_pitch'); return p; });
   put('low', (v) => { if (!SIDES.includes(v as string)) fail('low is the side a shed roof slopes down to: n, s, e or w', 'low'); return v; });
   put('against', (v) => {
     const list = Array.isArray(v) ? v : [v];
@@ -285,6 +291,23 @@ function chimneyValue(v: unknown, old: any, info: RoofInfo | null): Record<strin
   return base;
 }
 
+/** A flat roof's parapet (#881): true, a height, or {height, cap} merged over the one there; null or false takes it away. */
+function parapetValue(v: unknown, old: unknown, type: RoofType): unknown {
+  if (v === null || v === false) return null;
+  if (type !== 'flat') fail(`only a flat roof has a parapet, not a ${type} one`, 'parapet');
+  const was: Record<string, unknown> = isObj(old) ? { ...old } : typeof old === 'number' ? { height: old } : {};
+  if (v !== true && !isObj(v)) v = { height: v };
+  for (const [k, x] of Object.entries(isObj(v) ? v : {})) {
+    if (k !== 'height' && k !== 'cap') fail(`parapet takes height and cap, not ${k}`, 'parapet');
+    if (x === null) { delete was[k]; continue; }
+    if (k === 'cap') { was.cap = material(x, 'parapet'); continue; }
+    const h = r3(len(x, 'parapet'));
+    if (h < PARAPET.min || h > PARAPET.max) fail(`a parapet is ${PARAPET.min} to ${PARAPET.max} m high, from the roof's surface to the top of its capping`, 'parapet');
+    was.height = h;
+  }
+  return Object.keys(was).length ? was : true;
+}
+
 // ---- a lean-to that continues the roof it leans on (#858) ------------------------------------------
 
 /** Ties roof i to the roof it leans on (a name, or true: the one it stands against): the relation goes in the file, its
@@ -315,6 +338,7 @@ function writeRoof(doc: HouseDocument, i: number, keys: Record<string, unknown>)
   for (const [k, v] of Object.entries(keys)) {
     if (v === null || v === undefined) { if (cur[k] !== undefined) doc.remove(roofPathOf(doc, i, k)); continue; }
     if (k === 'overhang' && isObj(cur[k]) !== isObj(v) && cur[k] !== undefined) doc.remove(roofPathOf(doc, i, k));
+    if (k === 'parapet' && cur[k] !== undefined && !(isObj(cur[k]) && isObj(v))) doc.remove(roofPathOf(doc, i, k));
     if (k === 'against' && Array.isArray(cur[k]) !== Array.isArray(v) && cur[k] !== undefined) doc.remove(roofPathOf(doc, i, k));
     if (k === 'chimney' && cur[k] !== undefined) doc.remove(roofPathOf(doc, i, k));
   }
@@ -341,17 +365,21 @@ function pitchFor(house: House, i: number, height: number): number {
     if (pitch >= (roof.lower_pitch ?? 60)) fail(`ridge_height ${height} would make the upper slopes steeper than the lower ones (${roof.lower_pitch ?? 60}°)`, 'ridge_height');
     return pitch;
   }
-  return r3((Math.atan((height - info.eave) / info.half) * 180) / Math.PI);
+  if (roof.other_pitch != null) fail('a roof with a pitch per side: give pitch and other_pitch, not ridge_height', 'ridge_height');
+  const sh = roof.outline ? null : gableShape(roof, info.half);   // off centre (#887): the longer slope reaches the ridge
+  return r3((Math.atan((height - info.eave) / (sh ? Math.max(sh.r0, sh.r1) : info.half)) * 180) / Math.PI);
 }
 
 function report(house: House, i: number): Record<string, unknown> {
   const info = roofInfo(house, i), roof = house.site.roofs[i];
-  return { id: roof.name, src: roof.src, type: roof.type, ...(info ? { rect: info.rect, ridge: info.axis, eave: r3(info.eave), ridge_height: r3(info.ridgeHeight) } : {}), pitch: roof.pitch };
+  return { id: roof.name, src: roof.src, type: roof.type, ...(info ? { rect: info.rect, ridge: info.axis, eave: r3(info.eave), ridge_height: r3(info.ridgeHeight) } : {}), pitch: roof.pitch, ...(roof.parapet ? { parapet: roof.parapet } : {}) };
 }
 
 // ---- the operations -----------------------------------------------------------------------------
 
 const FOLLOWS = 'its pitch and eaves follow the roof it continues: leave pitch, eave and ridge_height out, or set continues to null';
+
+const NO_OVERHANG = 'a roof with a parapet has no overhang: set parapet to null first';
 
 export function addRoof(doc: HouseDocument, c: RoofCommand, aliases: Aliases = new Map()): { change: Record<string, unknown>; target: RoofTarget } {
   migrate(doc);
@@ -364,7 +392,7 @@ export function addRoof(doc: HouseDocument, c: RoofCommand, aliases: Aliases = n
     fail(`there is no floor '${c.floor}'; floors are ${floors.map((f) => f?.id).join(', ')}`, 'floor');
   }
   const type = (c.type ?? 'gable') as RoofType;
-  if (!ROOF_TYPES.includes(type)) fail('type is gable, hip, shed, flat or gambrel', 'type');
+  if (!ROOF_TYPES.includes(type)) fail('type is gable, hip, shed, flat, gambrel or half-hip', 'type');
   const over = onWall(doc, c);
   if (over) c = { ...c, wall: over.id };
   const shape = over ? { floor: over.floor, rect: undefined } : outline(doc, c, (c.floor as string | undefined) ?? null);
@@ -375,6 +403,8 @@ export function addRoof(doc: HouseDocument, c: RoofCommand, aliases: Aliases = n
   }
   if (c.pitch !== undefined && c.ridge_height !== undefined) fail('give pitch or ridge_height, not both', 'ridge_height');
   const keys = roofKeys(c, type);
+  if (c.parapet !== undefined) keys.parapet = parapetValue(c.parapet, undefined, type);
+  if (keys.parapet && c.overhang != null) fail(NO_OVERHANG, 'overhang');
   pinNames(doc);
   const list = roofsOf(doc.raw());
   const names = list.map((_, k) => nameAt(list, k));
@@ -422,6 +452,10 @@ export function setRoof(doc: HouseDocument, c: RoofCommand, aliases: Aliases = n
   const oldName = nameAt(list, i);
   const type = (c.type ?? cur.type ?? 'gable') as RoofType;
   const keys = roofKeys(c, type);
+  // a parapet takes the overhang's place; an overhang in the file waits for it to go (#881)
+  if (c.parapet !== undefined) keys.parapet = parapetValue(c.parapet, cur.parapet, type);
+  else if (type !== 'flat' && cur.parapet !== undefined) keys.parapet = null;
+  if (c.overhang != null && (keys.parapet === undefined ? cur.parapet : keys.parapet)) fail(NO_OVERHANG, 'overhang');
   if (c.floor !== undefined) {
     if (c.floor === null) keys.floor = null;
     else {
@@ -444,10 +478,12 @@ export function setRoof(doc: HouseDocument, c: RoofCommand, aliases: Aliases = n
   if (keys.rect) Object.assign(keys, { wall: null, ...(cur.follow ? { follow: null } : {}) });
   else if (keys.wall || keys.follow) keys.rect = null;
   if (keys.follow && c.wall === undefined) keys.wall = null;
-  if ((type === 'gable' || type === 'shed' || type === 'gambrel') && c.type !== undefined) for (const k of ['wall', 'follow'] as const) if (c[k] === undefined && cur[k] !== undefined) keys[k] = null;
+  if ((type === 'gable' || type === 'shed' || type === 'gambrel' || type === 'half-hip') && c.type !== undefined) for (const k of ['wall', 'follow'] as const) if (c[k] === undefined && cur[k] !== undefined) keys[k] = null;
   // a flat roof has no pitch to keep; a sloped one made from a flat one gets the default
   if (keys.type === 'flat' && cur.pitch !== undefined && c.pitch === undefined) keys.pitch = null;
   if (keys.type !== undefined && keys.type !== 'gambrel') for (const k of ['lower_pitch', 'break'] as const) if (cur[k] !== undefined && c[k] === undefined) keys[k] = null;
+  if (keys.type !== undefined && keys.type !== 'gable') for (const k of ['ridge_offset', 'other_pitch'] as const) if (cur[k] !== undefined && c[k] === undefined) keys[k] = null;
+  if (keys.type !== undefined && keys.type !== 'half-hip' && cur.hip_drop !== undefined && c.hip_drop === undefined) keys.hip_drop = null;
   // a lean-to that continues another roof has no pitch or eaves of its own (#858); let go, it stays as it is
   const tied = typeof cur.continues === 'string', free = c.continues === null || type !== 'shed';
   if ((c.continues != null || (tied && !free)) && (c.pitch != null || c.eave != null || c.ridge_height != null)) fail(FOLLOWS, c.pitch != null ? 'pitch' : c.eave != null ? 'eave' : 'ridge_height');
@@ -556,11 +592,10 @@ export function addDormer(doc: HouseDocument, c: RoofCommand, aliases: Aliases =
 
 /** The first smaller dormer that fits roof i (written in place of dormer k), or null (the entry is left as it was). */
 function smallerDormer(doc: HouseDocument, i: number, k: number, entry: Record<string, unknown>, roof: Roof, info: RoofInfo): Record<string, unknown> | null {
-  const slope = Math.tan((roof.pitch * Math.PI) / 180), tp = 0.12 / Math.cos((roof.pitch * Math.PI) / 180);
   const setback = typeof entry.setback === 'number' ? entry.setback : 0.5;
-  // the roof's top at the dormer's front (on a gambrel's steep slope, or past its break: #877)
-  const prof = roof.type === 'gambrel' ? slopeProfile(roof, slopeOf(roof, info.axis, info.rect, entry.side as Side).span, 0.12) : null;
-  const front = prof ? info.eave + prof.top(setback) : info.eave + setback * slope + tp;
+  // the roof's top at the dormer's front (on a gambrel's steep slope, or past its break: #877; on its own side's slope, #887)
+  const sl = slopeOf(roof, info.axis, info.rect, entry.side as Side);
+  const front = info.eave + sl.lift + slopeProfile(roof, sl.span, 0.12, sl.pitch).top(setback);
   const path = roofPathOf(doc, i, 'dormers', k);
   for (const rise of [1.2, 1.0, 0.8, 0.6]) {
     for (const width of [1.6, 1.2, 1.0, 0.8]) {
@@ -638,8 +673,8 @@ export const ROOF_OPS = ['roof.add', 'roof.set', 'roof.delete', 'roof.level', 'd
 
 /** The commands' help (COMMANDS in src/app/commands.ts). */
 export const ROOF_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
-  { op: 'roof.add', fields: ROOF_FIELDS, summary: 'add a roof: type gable|hip|shed|flat|gambrel (lower_pitch: its steep lower slopes, default 60°; pitch: its upper ones, default 30°; break: metres in from the walls where they meet) over its floor\'s outer walls, or over rect, the walls it rests on (their outer faces) or a rectangular outline of points; a flat or hip roof follows curved outer walls (follow: true|false says so), or covers one curved wall (wall: its id or ref); pitch or ridge_height (above the floor), overhang (metres or {eaves, gables}), eave, ridge x|y, low (shed), against, joins, continues (a lean-to: the roof it leans on, or true; pitch and eaves then follow that roof), materials (fascia, barge, ridge_cap, gables, gutters: false for none), chimney {at, size, material} or true. Default name Roof, Roof 2 …; alias names it', example: '{"op":"roof.add","floor":"upper","type":"gable","ridge":"x","pitch":38,"overhang":{"eaves":0.45,"gables":0.3},"chimney":{"at":[6,3.6]},"as":"roof"}' },
-  { op: 'roof.set', fields: ['roof', ...ROOF_FIELDS], summary: 'change a roof (by name, "roof.roofs[0]" (its index on the roof level; "site.roofs[0]" too) or alias); null removes a key (rect null: back over the outer walls); renaming renames joins and continues; continues null: a lean-to keeps the pitch and eaves it has; chimney merges ({at} moves it), null removes it', example: '{"op":"roof.set","roof":"Roof","pitch":30,"overhang":0.5}' },
+  { op: 'roof.add', fields: ROOF_FIELDS, summary: 'add a roof: type gable|hip|shed|flat|gambrel|half-hip (a gambrel: lower_pitch: its steep lower slopes, default 60°; pitch: its upper ones, default 30°; break: metres in from the walls where they meet; a half-hip: hip_drop: how far down from the ridge its hips come, default a third of the way to the eaves; a gable: ridge_offset: metres its ridge lies off the middle, + towards n (ridge x) or e (ridge y), and other_pitch: the n or e slope\'s pitch, pitch then the s or w one\'s; the lower eaves stay at eave) over its floor\'s outer walls, or over rect, the walls it rests on (their outer faces) or a rectangular outline of points; a flat or hip roof follows curved outer walls (follow: true|false says so), or covers one curved wall (wall: its id or ref); pitch or ridge_height (above the floor), overhang (metres or {eaves, gables}), parapet (a flat roof, in the overhang\'s place: the outer walls go up round it; true, its height over the roof in metres (0.4), or {height, cap: the capping\'s material}), eave, ridge x|y, low (shed), against (sides against a wall), joins (the higher roof it runs into: a gable, hip or shed wing), continues (a lean-to: the roof it leans on, or true; pitch and eaves then follow that roof), materials (fascia, barge, ridge_cap, gables, gutters: false for none), chimney {at, size, material} or true. Default name Roof, Roof 2 …; alias names it', example: '{"op":"roof.add","floor":"upper","type":"gable","ridge":"x","pitch":38,"overhang":{"eaves":0.45,"gables":0.3},"chimney":{"at":[6,3.6]},"as":"roof"}' },
+  { op: 'roof.set', fields: ['roof', ...ROOF_FIELDS], summary: 'change a roof (by name, "roof.roofs[0]" (its index on the roof level; "site.roofs[0]" too) or alias); null removes a key (rect null: back over the outer walls); renaming renames joins and continues; continues null: a lean-to keeps the pitch and eaves it has; chimney merges ({at} moves it), null removes it; parapet merges too ({cap} keeps its height), null or false gives the overhang back', example: '{"op":"roof.set","roof":"Roof","pitch":30,"overhang":0.5}' },
   { op: 'roof.delete', fields: ['roof'], summary: 'delete a roof with its dormers and chimney (refused while another roof joins or continues it)', example: '{"op":"roof.delete","roof":"Roof 2"}' },
   { op: 'roof.level', fields: ['id'], summary: 'put the roofs on a roof level of their own, the last entry of floors (what `home-studio migrate` does): site.roofs (or the old site.roof) move there, a file with no roofs gets an empty level; nothing changes when it has one. id: the new level\'s id (default roof)', example: '{"op":"roof.level"}' },
   { op: 'dormer.add', fields: ['roof', ...DORMER_FIELDS], summary: 'add a dormer to a roof\'s slope: side (the way the slope faces; default s, or e on a ridge along y, a shed roof\'s low side), at (its middle along the ridge; default the middle), width, type gable|shed, setback, eave, pitch, overhang, material, walls, window {width, sill, head} or false. Refused where the builder would fail (past the ridge, a hip or the walls). Alias names it', example: '{"op":"dormer.add","roof":"Roof","side":"s","at":5.4,"width":3.5,"pitch":27,"window":{"width":1.3}}' },

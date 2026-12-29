@@ -133,7 +133,7 @@ export function selectGroups(p: Pick<Proposal, 'groups'>, chosen?: readonly stri
 
 // ---- references of an operation -----------------------------------------------------------------
 
-const REF_FIELDS = ['id', 'wall', 'opening', 'room', 'sensor', 'stair', 'roof', 'dormer', 'window', 'balcony', 'block', 'chimney', 'feature', 'gate', 'building', 'ramp', 'point', 'line'] as const;
+const REF_FIELDS = ['id', 'wall', 'opening', 'room', 'sensor', 'stair', 'roof', 'dormer', 'window', 'solar', 'balcony', 'block', 'chimney', 'feature', 'gate', 'building', 'ramp', 'point', 'line'] as const;
 /** The fields of an op that name an existing entry (not an alias, not the id of a new thing). */
 function refFields(c: Record<string, any>): string[] {
   const op = String(c.op), makes = op.endsWith('.add') || op.startsWith('material.') || op === 'house.init';

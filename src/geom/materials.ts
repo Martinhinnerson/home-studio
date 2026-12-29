@@ -69,6 +69,7 @@ export const LIBRARY: Record<string, Entry> = {
   plinth: ['Plinth', '#5b6066', 0.95],
   roof_tiles: ['Roof tiles', '#2e3033', 0.7],
   roof_metal: ['Roof metal', '#222327', 0.5],
+  solar_panel: ['Solar panel', '#1b2a41', 0.15],
   roof_seam: ['Standing seam', '#2e3134', 0.45],
   garage_panel: ['Garage panel', '#6f7a86', 0.6],
   // floors

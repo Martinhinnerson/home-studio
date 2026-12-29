@@ -16,6 +16,7 @@ import * as stairOps from '../core/ops/stair.ts';
 import * as stairFreeOps from '../core/ops/stair-free.ts';
 import * as roofOps from '../core/ops/roof.ts';
 import * as roofWinOps from '../core/ops/roofwin.ts';
+import * as solarOps from '../core/ops/solar.ts';
 import { ROOF_PLACE_COMMANDS, roofPlaceCommand } from '../core/ops/roof-place.ts';
 import { Materials } from '../geom/materials.ts';
 import * as balconyOps from '../core/ops/balcony.ts';
@@ -163,6 +164,7 @@ export type EditCommand = Base & (
   | { op: 'dormer.set'; dormer: string; [field: string]: unknown }
   | { op: 'dormer.delete'; dormer: string }
   | { op: 'roof_window.add' | 'roof_window.set' | 'roof_window.remove' | 'roofwin.add' | 'roofwin.set' | 'roofwin.delete'; roof?: string; window?: string; [field: string]: unknown }
+  | { op: 'solar.add' | 'solar.set' | 'solar.remove'; roof?: string; solar?: string; [field: string]: unknown }   // #878
   | { op: 'balcony.add' | 'balcony.set' | 'balcony.delete'; floor?: string; balcony?: string; [field: string]: unknown }
   | { op: 'electrical.add' | 'electrical.set' | 'electrical.delete' | 'circuit.add' | 'circuit.set' | 'circuit.delete' | 'circuit.assign' | 'circuit.link' | 'circuit.unlink'; [field: string]: unknown }
   | { op: 'block.add' | 'block.set' | 'block.delete' | 'block.push' | 'block.cut.add' | 'block.cut.set' | 'block.cut.delete'; floor?: string; block?: string; [field: string]: unknown }
@@ -258,6 +260,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...roofOps.ROOF_COMMANDS,
   ...ROOF_PLACE_COMMANDS,
   ...roofWinOps.ROOFWIN_COMMANDS,
+  ...solarOps.SOLAR_COMMANDS,   // #878
   ...balconyOps.BALCONY_COMMANDS,
   ...electricalOps.ELECTRICAL_COMMANDS,
   ...dimensionOps.DIMENSION_COMMANDS,
@@ -304,6 +307,7 @@ type Target =
   | stairOps.StairTarget
   | roofOps.RoofTarget
   | roofWinOps.RoofWinTarget
+  | solarOps.SolarTarget
   | balconyOps.BalconyTarget
   | blockOps.BlockTarget
   | chimneyOps.ChimneyTarget
@@ -942,6 +946,11 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
+      case 'solar.add': case 'solar.set': case 'solar.remove': {   // #878
+        const r = solarOps.solarCommand(doc, c as solarOps.SolarCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
       case 'balcony.add': case 'balcony.set': case 'balcony.delete': {
         const r = balconyOps.balconyCommand(doc, c as balconyOps.BalconyCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
@@ -965,6 +974,7 @@ class Run {
       }
       case 'chimney.add': case 'chimney.set': case 'chimney.push': case 'chimney.delete': case 'chimney.opening.add': case 'chimney.opening.set': case 'chimney.opening.delete': case 'chimney.from': {   // #859
         const r = chimneyOps.chimneyCommand(doc, c as chimneyOps.ChimneyCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
+        solarOps.solarStillFits(doc, 'at');
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }

@@ -56,7 +56,7 @@ const ROWS: Record<string, string> = {
   balcony: 'rect railing thickness material',
   block: 'height material name cuts cuts.side cuts.at cuts.size cuts.depth cuts.hole',
   ramp: 'name points levels width material walls installs',
-  roof: 'type rect pitch lower_pitch break overhang eave ridge follow wall low chimney dormers windows posts continues material gables fascia barge gutters',
+  roof: 'type rect pitch lower_pitch break hip_drop ridge_offset other_pitch overhang parapet eave ridge follow wall low chimney dormers windows solar posts continues material gables fascia barge gutters',
   feature: 'type name width thickness height depth z material points gates steps rim retain style kerbs component building pattern centre railing spacing profile widths confirmed guessed provenance',
 };
 

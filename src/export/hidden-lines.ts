@@ -16,10 +16,15 @@ export interface SeenTriangle {
   part: number;
   /** Clear glass (a railing's): what is behind it is seen through it, in the lightest lines. */
   clear?: boolean;
+  /** Something that stands or hangs outside the building (#907): the lines round it are its own. */
+  of?: ThingKind;
+  /** Part of a silhouette: no lines inside it, but round its glass (another `mat`). */
+  card?: boolean;
 }
+export type ThingKind = 'outdoor' | 'blinds' | 'lamps';
 /** outline: against the sky; edge: something stands well in front of what is behind it; detail: the rest; through: behind clear glass. */
 export type LineKind = 'outline' | 'edge' | 'detail' | 'through';
-export interface SeenLine { a: P2D; b: P2D; kind: LineKind }
+export interface SeenLine { a: P2D; b: P2D; kind: LineKind; /** the thing outside the building it belongs to; none: the building */ of?: ThingKind }
 
 export interface HiddenOptions {
   /** Below this a surface point is under the ground there (metres; x, z, d of the point): neither drawn nor seen through. */
@@ -41,12 +46,22 @@ const FOOT = 0.5;              // a line whose step in depth runs out over no mo
 const BEND = Math.cos(8 * Math.PI / 180), ROUND = Math.cos(31 * Math.PI / 180);
 const CELL = 0.25;
 
-interface Tri { x: [number, number, number]; z: [number, number, number]; a: number; b: number; c: number; n: [number, number, number]; front: boolean; mat: string; smooth: boolean; part: number; d0: number; d1: number; p: SeenTriangle['p'] }
+interface Tri { x: [number, number, number]; z: [number, number, number]; a: number; b: number; c: number; n: [number, number, number]; front: boolean; mat: string; smooth: boolean; part: number; d0: number; d1: number; p: SeenTriangle['p']; of?: ThingKind; card?: boolean }
 
 export function visibleLines(input: readonly SeenTriangle[], o: HiddenOptions = {}): SeenLine[] {
   const own = piecesSeen(input, o), clear = input.filter((t) => t.clear);
   // behind clear glass: the lines of the house without the glass, where the glass stands in front of them
-  return joined(clear.length ? [...own, ...piecesSeen(input.filter((t) => !t.clear), o, clear)] : own, undefined, true);
+  const all = clear.length ? [...own, ...piecesSeen(input.filter((t) => !t.clear), o, clear)] : own;
+  // a lamp or a blind is small: strong lines round it would run together on paper, as a baluster's would
+  for (const l of all) if ((l.of === 'lamps' || l.of === 'blinds') && l.kind !== 'through') l.kind = 'detail';
+  return byThing(all, (lines) => joined(lines, undefined, true));
+}
+
+/** `join` for the building's lines, and for those of each kind of thing outside it by themselves. */
+export function byThing(lines: readonly SeenLine[], join: (lines: readonly SeenLine[]) => SeenLine[]): SeenLine[] {
+  const kinds = new Set(lines.flatMap((l) => l.of ?? []));
+  if (!kinds.size) return join(lines);
+  return [...join(lines.filter((l) => !l.of)), ...[...kinds].flatMap((of) => join(lines.filter((l) => l.of === of)).map((l) => ({ ...l, of })))];
 }
 
 /** `veil`: only the pieces with one of these in front of them, all as `through`. */
@@ -68,7 +83,7 @@ function piecesSeen(input: readonly SeenTriangle[], o: HiddenOptions, veil?: rea
     if (nd > 0) { nx = -nx; nz = -nz; nd = -nd; }
     const a = -nx / nd, b = -nz / nd, i = tris.length;
     tris.push({ x: [A[0], B[0], C[0]], z: [A[1], B[1], C[1]], a, b, c: A[2] - a * A[0] - b * A[1], n: [nx, nz, nd], front, mat: t.mat, smooth: !!t.smooth, part: t.part,
-      d0: Math.min(A[2], B[2], C[2]), d1: Math.max(A[2], B[2], C[2]), p: t.p });
+      d0: Math.min(A[2], B[2], C[2]), d1: Math.max(A[2], B[2], C[2]), p: t.p, of: t.of, card: t.card });
     for (let k = 0; k < 3; k++) {
       const p = t.p[k]!, r = t.p[(k + 1) % 3]!, kp = vkey(p), kr = vkey(r);
       if (kp === kr) continue;
@@ -173,12 +188,12 @@ function piecesSeen(input: readonly SeenTriangle[], o: HiddenOptions, veil?: rea
     if (veil && !over.length) continue;
     for (const v of over) cuts.push(v.t0, v.t1);
     let from = 0;
-    const runs: { t0: number; t1: number; kind: LineKind; was: LineKind; step: number; end: number }[] = [];   // step, end: how deep the step is where the run begins and ends
-    const put = (t0: number, t1: number, { kind, was, step }: { kind: LineKind | null; was: LineKind | null; step: number }) => {
+    const runs: { t0: number; t1: number; kind: LineKind; was: LineKind; step: number; end: number; of?: ThingKind }[] = [];   // step, end: how deep the step is where the run begins and ends
+    const put = (t0: number, t1: number, { kind, was, step, of }: { kind: LineKind | null; was: LineKind | null; step: number; of?: ThingKind }) => {
       if (!kind) return;
       const run = runs[runs.length - 1];
-      if (run && run.kind === kind && run.was === was && t0 - run.t1 < 0.0011) { run.t1 = t1; run.end = step; }
-      else runs.push({ t0, t1, kind, was: was!, step, end: step });
+      if (run && run.kind === kind && run.was === was && run.of === of && t0 - run.t1 < 0.0011) { run.t1 = t1; run.end = step; }
+      else runs.push({ t0, t1, kind, was: was!, step, end: step, of });
     };
     for (const c of cuts) {
       if (c - from < SHORT) continue;
@@ -186,15 +201,16 @@ function piecesSeen(input: readonly SeenTriangle[], o: HiddenOptions, veil?: rea
       const look = (t: number) => {
         const x = A[0] + dx * t, z = A[1] + dz * t;
         const l = nearest(on[0]!, x, z, -dz, dx), r = nearest(on[1]!, x, z, dz, -dx);
+        const of = tris[l < 0 || (r >= 0 && depthAt(r, x, z) < depthAt(l, x, z)) ? r : l]?.of;      // the nearer of the two has the line
         const was = between(l, r, x, z), step = l >= 0 && r >= 0 ? Math.abs(depthAt(l, x, z) - depthAt(r, x, z)) : 0;
         if (veil) {
           const d = Math.min(l >= 0 ? depthAt(l, x, z) : Infinity, r >= 0 ? depthAt(r, x, z) : Infinity);
           const seen = was && over.some((v) => t >= v.t0 && t <= v.t1 && v.t.a * x + v.t.b * z + v.t.c < d - TIE);
-          return { l, r, kind: seen ? 'through' as const : null, was: seen ? 'through' as const : null, step: 0 };
+          return { l, r, kind: seen ? 'through' as const : null, was: seen ? 'through' as const : null, step: 0, of };
         }
-        return { l, r, kind: lighter(was, l, r, x, z, dx, dz), was, step };
+        return { l, r, kind: lighter(was, l, r, x, z, dx, dz), was, step, of };
       };
-      const same = (p: ReturnType<typeof look>, q: ReturnType<typeof look>) => p.l === q.l && p.r === q.r && p.kind === q.kind;
+      const same = (p: ReturnType<typeof look>, q: ReturnType<typeof look>) => p.l === q.l && p.r === q.r && p.kind === q.kind && p.of === q.of;
       const w = c - from, e = Math.min(w * 0.05, 0.002);
       const split = (t0: number, p: ReturnType<typeof look>, t1: number, q: ReturnType<typeof look>, deep: number) => {
         if (same(p, q)) { put(t0, t1, p); return; }
@@ -209,12 +225,12 @@ function piecesSeen(input: readonly SeenTriangle[], o: HiddenOptions, veil?: rea
     // a step that runs out into a slope: the line stays as strong to its end
     runs.forEach((r, i) => {
       if (r.kind !== 'detail' || r.was !== 'detail' || r.t1 - r.t0 > FOOT) return;
-      const from = (o: typeof r | undefined, at: number, there: number) => !!o && o.kind === 'edge' && o.t1 - o.t0 > r.t1 - r.t0 && Math.min(Math.abs(o.t0 - r.t1), Math.abs(o.t1 - r.t0)) < 0.0011 && at > DEEP - 0.02 && at > there + 0.01;
+      const from = (o: typeof r | undefined, at: number, there: number) => !!o && o.of === r.of && o.kind === 'edge' && o.t1 - o.t0 > r.t1 - r.t0 && Math.min(Math.abs(o.t0 - r.t1), Math.abs(o.t1 - r.t0)) < 0.0011 && at > DEEP - 0.02 && at > there + 0.01;
       if (from(runs[i - 1], r.step, r.end) || from(runs[i + 1], r.end, r.step)) r.kind = 'edge';
     });
     // only in a corner is there something beside the line: it stays as strong as the rest of it
-    runs.forEach((r, i) => { if (r.kind !== r.was && r.t1 - r.t0 < 0.4 && [runs[i - 1], runs[i + 1]].some((o) => o && o.kind === r.was && Math.min(Math.abs(o.t0 - r.t1), Math.abs(o.t1 - r.t0)) < 0.0011)) r.kind = r.was; });
-    for (const r of runs) found.push({ a: [A[0] + dx * r.t0, A[1] + dz * r.t0], b: [A[0] + dx * r.t1, A[1] + dz * r.t1], kind: r.kind });
+    runs.forEach((r, i) => { if (r.kind !== r.was && r.t1 - r.t0 < 0.4 && [runs[i - 1], runs[i + 1]].some((o) => o && o.of === r.of && o.kind === r.was && Math.min(Math.abs(o.t0 - r.t1), Math.abs(o.t1 - r.t0)) < 0.0011)) r.kind = r.was; });
+    for (const r of runs) found.push({ a: [A[0] + dx * r.t0, A[1] + dz * r.t0], b: [A[0] + dx * r.t1, A[1] + dz * r.t1], kind: r.kind, ...(r.of ? { of: r.of } : {}) });
   }
   return found;
 
@@ -255,7 +271,9 @@ function piecesSeen(input: readonly SeenTriangle[], o: HiddenOptions, veil?: rea
   function between(l: number, r: number, x: number, z: number): LineKind | null {
     if (l === r || l === -2 || r === -2) return null;     // the ground has its own line
     if (l === -1 || r === -1) return 'outline';
-    const s = tris[l]!, t = tris[r]!, step = Math.abs(s.a * x + s.b * z + s.c - (t.a * x + t.b * z + t.c));
+    const s = tris[l]!, t = tris[r]!;
+    if (s.card && s.part === t.part && s.mat === t.mat) return null;
+    const step = Math.abs(s.a * x + s.b * z + s.c - (t.a * x + t.b * z + t.c));
     if (step > DEEP) return 'edge';
     if (step > minStep) return 'detail';
     const c = s.n[0] * t.n[0] + s.n[1] * t.n[1] + s.n[2] * t.n[2];

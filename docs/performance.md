@@ -308,7 +308,7 @@ A first visit to the published site with examples/small-villa, one run on the sl
 | Scripts before the first picture | 6 files, 6.82 MB (2.28 MB compressed) | 6 files, 5.90 MB (2.00 MB compressed) |
 | The next visit, normal line: house | 0.73 s | 0.55 s |
 
-**The guard.** All of it counts, nothing is timed. `bun run test:perf-guard`: opening builds a house once, the build is asked for before the panels are drawn, the panel is drawn at most three times, at most 12 requests, nothing asked for twice. `bun run test:offline`: at most 65 requests before the house of a first visit is there, and none of them for what is only kept for later. `test/offline-site.test.ts`: the scripts before the first picture are at most 7 files and 2.2 MiB compressed. `test/open-work.test.ts`: the files asked for ahead are those the build reads.
+**The guard.** All of it counts, nothing is timed. `bun run test:perf-guard`: opening builds a house once, the build is asked for before the panels are drawn, the panel is drawn at most three times, at most 12 requests, nothing asked for twice. `bun run test:offline`: at most 65 requests before the house of a first visit is there, and none of them for what is only kept for later. `test/offline-site.test.ts`: the scripts before the first picture are at most 7 files and 2.25 MiB compressed (2.2 until round 31; #910 is to bring it down). `test/open-work.test.ts`: the files asked for ahead are those the build reads.
 
 **Left.**
 

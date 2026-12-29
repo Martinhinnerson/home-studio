@@ -1,0 +1,24 @@
+# A made-up L-shaped house of one storey with a flat roof inside a parapet (#881) and a deck with a
+# railing on it. Its south wall has a facade of its own.
+house: L-house
+site: {grade: 0, plot: [-3, -3, 15, 12],
+  features: [{type: deck, id: terrace, name: Roof terrace, level: ground, z: 2.82, points: [[6, 1], [10, 1], [10, 3.5], [6, 3.5]], material: decking, railing: {style: glass, height: 1.0}}]}
+defaults: {outer_wall: 0.3}
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    facade: brick
+    walls:
+      - {from: [0.15, 0.15], to: [11.85, 0.15], outer: true, facade: boards, openings: [{type: window, offset: 6.5, width: 1.8, sill: 0.8, head: 2.1}]}
+      - {from: [11.85, 0.15], to: [11.85, 8.85], outer: true}
+      - {from: [11.85, 8.85], to: [7.15, 8.85], outer: true}
+      - {from: [7.15, 8.85], to: [7.15, 4.85], outer: true}
+      - {from: [7.15, 4.85], to: [0.15, 4.85], outer: true}
+      - {from: [0.15, 4.85], to: [0.15, 0.15], outer: true}
+    rooms:
+      - {key: all, name: All, points: [[0.3, 0.3], [11.7, 0.3], [11.7, 8.7], [7.3, 8.7], [7.3, 4.7], [0.3, 4.7]]}
+  - id: roof
+    kind: roof
+    roofs:
+      - {name: Main, type: flat, material: roof_metal, parapet: {height: 0.5, cap: black}, chimney: {at: [10, 6]}}

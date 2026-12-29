@@ -1,6 +1,6 @@
 // What the keys, the right-click menu, the command box and Properties do to a selected roof (#872): turn, move a
 // step, duplicate, delete, and go to the roof level, where its handles are. The same wherever the file keeps the roof.
-import { rawRoofs, roofAt, roofRef } from '../core/roof-level.ts';
+import { rawRoofs, roofAt, roofPart, roofRef } from '../core/roof-level.ts';
 import type { House } from '../core/spec.ts';
 import { arrowStep } from './arrow-step.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
@@ -13,7 +13,7 @@ export interface SelectedRoof { i: number; ref: string; /** it follows curved wa
 /** The one selected roof, not a dormer or roof window on it. */
 export function selectedRoof(ed: Ed): SelectedRoof | null {
   const s = ed.selection, at = s?.kind === 'roof' && ed.selected.length === 1 ? roofAt(s.path) : null, roof = at && ed.house?.site.roofs[at.i];
-  return roof && at.k === undefined && at.w === undefined ? { i: at.i, ref: roofRef(ed.house!, at.i), follows: !!roof.outline } : null;
+  return roof && !roofPart(s!.path) ? { i: at.i, ref: roofRef(ed.house!, at.i), follows: !!roof.outline } : null;
 }
 
 export function turnRoofCommands(ed: Ed, deg: number): EditCommand[] {
@@ -28,7 +28,7 @@ export function copyRoofCommands(ed: Ed): EditCommand[] {
 /** Delete for a roof or a dormer (a roof window has its own); roofs that ran into the roof stand by themselves. */
 export function roofDeletion(house: House, raw: unknown, s: Pick<Selection, 'path'>): EditCommand[] | null {
   const at = roofAt(s.path), roof = at && house.site.roofs[at.i];
-  if (!at || !roof || at.w !== undefined) return null;
+  if (!at || !roof || at.w !== undefined || at.solar !== undefined) return null;
   const ref = roofRef(house, at.i);
   if (at.k !== undefined) return [{ op: 'dormer.delete', dormer: `${ref}.dormers[${at.k}]` }];
   const joined = rawRoofs(raw).flatMap((r, i) => (i !== at.i && r?.joins === roof.name || r?.continues === roof.name ? [{ op: 'roof.set', roof: roofRef(house, i), [r.joins === roof.name ? 'joins' : 'continues']: null } as EditCommand] : []));

@@ -377,6 +377,19 @@ export interface RoofWindow {
   src: string;
 }
 
+/** Solar panels lying on a roof's slope, in rows and columns, a little above its covering (#878, core/solar-panels.ts). */
+export interface SolarPanels {
+  side: Side;              // the slope they lie on, by the way that slope faces
+  at: number;              // their middle along the ridge (x on a slope facing n or s)
+  up: number;              // metres up the slope from the wall line to their lower edge
+  rows: number;            // up the slope
+  columns: number;         // along the ridge
+  lay: 'portrait' | 'landscape';   // the panels' long side up the slope, or along the ridge
+  panel?: [number, number];        // one panel's short and long side (default SOLAR_PANEL)
+  entity?: string | null;  // what they produce now (a power sensor): the twin lists it
+  src: string;
+}
+
 /** A dormer on a roof's slope: it cuts into the slope and has its own front wall with a window. */
 export interface Dormer {
   type: 'gable' | 'shed';
@@ -399,9 +412,15 @@ export interface RoofOutline {
   against?: number;        // the edge (from this point to the next) that stands against the house: no slope or overhang
 }
 
+/** A flat roof's parapet (#881). */
+export interface Parapet {
+  height: number;          // from the roof's surface to the top of the capping
+  cap: string;             // the capping's material
+}
+
 export interface Roof {
   name: string;
-  type: 'gable' | 'hip' | 'flat' | 'shed' | 'gambrel';
+  type: 'gable' | 'hip' | 'flat' | 'shed' | 'gambrel' | 'half-hip';
   rect?: Rect | null;      // the walls it covers; default: the outer walls of `floor`
   floor?: string | null;   // the floor it sits on (default: the top floor)
   eave?: number | null;    // height of the eaves above that floor (default: its height, or an attic's knee)
@@ -409,6 +428,9 @@ export interface Roof {
   pitch: number;           // degrees (a gambrel: its upper slopes)
   lower_pitch?: number | null;   // a gambrel's lower slopes, degrees (default 60, #871)
   break?: number | null;   // a gambrel: how far in from the walls its slopes break, metres (default a quarter of the half span)
+  ridge_offset?: number | null;   // a gable roof: how far its ridge lies off the middle, metres (+: towards the north on a ridge along x, the east along y, #887)
+  other_pitch?: number | null;    // a gable roof: the north (east) slope's pitch when unlike `pitch` (then the south or west one's), degrees (#887)
+  hip_drop?: number | null;   // a half-hipped roof: how far down from the ridge its hips come, metres (default a third of the way to the eaves, #886)
   overhang: number;
   material: string;
   gables?: string | null;  // gable triangles' material (default: the floor's façade)
@@ -425,9 +447,11 @@ export interface Roof {
   continues?: string | null;   // a shed roof: the name of the roof it leans on; its pitch and eave are worked out from that one (lean-to.ts, #858)
   dormers?: Dormer[];
   windows?: RoofWindow[];  // roof windows in the slopes
+  solar?: SolarPanels[];   // solar panels on the slopes (#878)
   posts?: Posts | null;    // a canopy on posts (a porch roof, a carport): the posts under its free corners (#122)
   follow?: boolean;        // a flat or hip roof: along the outer walls' outline (default: when one of them is curved), not their box
   wall?: string | null;    // over one curved wall only (a bay, a round end): its id or src
+  parapet?: Parapet;       // a flat roof: the walls carried up round it in place of an overhang (#881)
   outline?: RoofOutline;   // what it covers then, worked out from the walls
   thermal?: Thermal;       // its u, layers (top-down) or construction (#591), when given
   src: string;

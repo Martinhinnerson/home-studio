@@ -1,7 +1,7 @@
 // What a facade drawing is made of (#874): the outside of one building as src/build.ts makes it (its floors with
 // their doors and windows, its roofs with dormers, chimneys and gutters, balconies, the posts of porch roofs and
 // carports, the decks, railings and ramps at its walls), as triangles in the building's own coordinates. Built by the same
-// builders, without furniture, lamps and models, so it needs no files and answers at once. No roof is worked out
+// builders, so it needs no files and answers at once; what stands and hangs outside is facade-things.ts (#907). No roof is worked out
 // here: a roof type added to geom/roof.ts is drawn as it is built. Pure.
 
 import { buildWells } from '../geom/window-wells.ts';
@@ -21,9 +21,9 @@ import { inside } from '../geom/site-shape.ts';
 import { siteSurface } from '../geom/cut-fill.ts';
 import { drawnFromModel } from '../geom/furniture.ts';
 import { B, TYPES } from '../geom/furniture-shapes.ts';
-import { coveringSide } from '../geom/coverings.ts';
 import { flatWalls } from '../geom/arc.ts';
 import { wallAxis } from '../core/electrical.ts';
+import { outsideThings, withoutInsideBlinds, type FacadeModels, type OutsideThing } from './facade-things.ts';
 
 export interface ShellTriangle { p: [V3, V3, V3]; mat: string; smooth: boolean; part: number; /** a railing's glass */ clear?: true }
 /** `corner`: boards over the façade's corners (#885), outside the wall itself. */
@@ -40,6 +40,10 @@ export interface Shell {
   flat: number | null;
   /** What stands at the building in the house file and is not drawn, as sheet words. */
   left: string[];
+  /** What stands and hangs outside it (#907), and the names of those drawn as a box, their model file not read. */
+  things: OutsideThing[];
+  firstThing: number;      // its number among `parts`; the others follow it
+  boxes: string[];
 }
 
 const NEAR = 0.35;     // a deck this near a building's wall is part of it
@@ -88,11 +92,11 @@ const topOf = (n: SceneNode): number => {
 const SOLID = new Set(['window', 'door', 'walls', 'wall_upper', 'roof', 'thing']);
 
 /** One building of the house, ready to be seen from any side. */
-export function facadeShell(house: House, building: string | null): Shell {
+export function facadeShell(house: House, building: string | null, models?: FacadeModels, loose = false): Shell {
   const mats = new Materials(house.materials, true);
   const mine = (f: Floor | undefined) => !!f && (f.building ?? null) === building;
   const built: FloorBuild[] = house.floors.map((own, i) => {
-    const { floor } = bindOverheadDoors(own, house), sl = ceilingOf(floor, house);
+    const { floor } = bindOverheadDoors(withoutInsideBlinds(own), house), sl = ceilingOf(floor, house);
     const fb = buildFloor(floor, house, mats, { ...floorOptions(house, i), ceil: sl?.ceil ?? null, ceilKinks: sl?.kinks, ...(sl?.holes ? { ceilHoles: sl.holes } : {}), knee: sl?.knee ?? null, registerSizes: {} });
     if (own.frame) fb.frame = own.frame;
     return fb;
@@ -123,31 +127,31 @@ export function facadeShell(house: House, building: string | null): Shell {
   const ramps = (house.site.ramps ?? []).filter((r) => at([rampOutline(r) as P2[]], 0.6));
   if (ramps.length) nodes.push(...buildOutbuild({ ...house, site: { ...house.site, roofs: [], ramps } } as House, mats).objects.map((n) => ({ n, site: true })));
   nodes.push(...buildWells(house, mats, building).map((n) => ({ n, site: true })));       // the edges of its window wells (#890)
-  const surface = siteSurface(house.site);
+  const surface = siteSurface(house.site), drawn = new Set<Item>();
   for (const it of house.site.outdoor) {
     const s = it.size?.map(Number), p = it.at?.map(Number);
     if (it.type === 'pergola' && p && s && at([box(p as P2, s[0]!, s[1]!, Number(it.rot ?? 0))])) {
       const n = plainThing(house, it, mats, surface(p[0]!, p[1]!));
-      if (n) { nodes.push({ n, site: true }); continue; }
+      if (n) { nodes.push({ n, site: true }); drawn.add(it); }
     }
-    left.add('garden');
   }
   if (features.some((f) => !kept.includes(f) && !f.stair)) left.add('garden');
   // a stove's pipe or another thing that reaches out through the roof is seen from outside
   for (const f of floors) {
     for (const it of f.furniture) {
       const n = plainThing(house, it, mats, f.z);
-      if (n && topOf(n) > f.z + f.height + 0.3) nodes.push({ n, site: false });
-      else if (it.exterior === true || it.shell) left.add('own models');
+      if (n && topOf(n) > f.z + f.height + 0.3) { nodes.push({ n, site: false }); drawn.add(it); }
     }
-    if (f.walls.some((w) => w.ops.some((o) => o.covering && coveringSide(o.covering) === 'out'))) left.add('outside blinds');
-    if (f.lamps.some((l) => l.outdoor === true)) left.add('outdoor lamps');
   }
+  // --- what stands and hangs outside (#907) ---
+  const boxes = new Set<string>(), things = outsideThings(house, { building, ...(frame ? { frame } : {}), mats, surface, apart, drawn, models, loose, buildings: facadeBuildings(house),
+    walls: (b) => house.floors.filter((f) => (f.building ?? null) === b).flatMap(wallCorners), decks: [...decks].flatMap((d) => footprint(d) as P2[][]),
+    nodes: house.floors.flatMap((f, i) => (mine(f) ? built[i]!.objects : [])) }, left, boxes);
   if (facadeBuildings(house).length > 1 || house.site.context) left.add('other buildings');
 
   // --- to triangles, in the building's own coordinates ---
   const triangles: ShellTriangle[] = [], parts: ShellPart[] = [];
-  const round = new Set(roofs.filter((r) => r.outline).map((r) => r.src));      // over a curved wall: its facets are one bend
+  const round = new Set(roofs.filter((r) => r.outline && (!r.parapet || r.wall || roofFloor(r, house)?.walls.some((w) => w.outer && w.arc))).map((r) => r.src));      // over a curved wall: its facets are one bend
   const add = (n: SceneNode, move: (p: V3) => V3) => {
     const e = n.extras ?? {}, role = String(e.role ?? '');
     if (e.room !== undefined || e.cover !== undefined || role === 'electrical' || role.startsWith('ceiling')) return;   // inside
@@ -167,12 +171,14 @@ export function facadeShell(house: House, building: string | null): Shell {
   const own = (p: V3): V3 => { const [x, y] = toOwn(frame, p); return [x, y, p[2]]; };
   for (const { n, site } of nodes) for (const full of fullDoors([n])) add(full, site && frame ? own : (p) => p);
 
+  const first = parts.length;
+  for (const t of things) parts.push({ role: t.of, name: t.name });
   const outlines = ramps.map((r) => rampOutline(r));
   const height = (x: number, y: number): number => {
     const p = toSite(frame, [x, y]), k = outlines.findIndex((o) => inside(p, o));
     return k < 0 ? surface(p[0], p[1]) : grade + rampLevel(ramps[k]!, p);
   };
-  return { building, floors, roofs, ...(frame ? { frame } : {}), triangles, parts, ground: height, flat: house.site.terrain || ramps.length ? null : grade, left: [...left] };
+  return { building, floors, roofs, ...(frame ? { frame } : {}), triangles, parts, ground: height, firstThing: first, flat: house.site.terrain || ramps.length ? null : grade, left: [...left], things, boxes: [...boxes] };
 }
 
 function box(at: P2, w: number, d: number, rot: number): P2[] {

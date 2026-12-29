@@ -7,6 +7,8 @@ import { usedAreas, usedEntities } from '../ha/match.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import { dependencyPaths } from '../io/project-deps.ts';
 import { shareReader } from '../share/reader.ts';
+import { facadeFiles, library } from './facade-files.ts';
+import { looseChoice } from './loose-choice.ts';
 import { addFacades, checkPlanned, chosenFacade } from './facade-options.ts';
 import { downloadBytes, type Source } from './files.ts';
 import { isModelFile } from './home-logic.ts';
@@ -40,13 +42,6 @@ export function holdsHaNames(house: House, kind: Kind): boolean {
   return [...usedEntities(built).keys()].some((id) => !isModelFile(id)) || (kind === 'ifc' && usedAreas(built).size > 0);
 }
 
-/** A model of the built-in library, served next to the editor. */
-async function library(path: string): Promise<Uint8Array> {
-  const r = await fetch(new URL(`library/${path.slice('library:'.length)}`, location.href));
-  if (!r.ok) throw new Error(`${path}: ${r.status}`);
-  return new Uint8Array(await r.arrayBuffer());
-}
-
 /** `draft` gives the house on screen; it is asked again on every export. `shown` says what that is besides the house. */
 export function modelExportDialog(draft: () => House, shown: { floor: string; alternative: string | null; designs: string }, done: (message: string) => void, source?: Source | null): void {
   let house: House;
@@ -72,6 +67,7 @@ export function modelExportDialog(draft: () => House, shown: { floor: string; al
   const haBox = h('input', { type: 'checkbox', name: 'ha-names', 'aria-describedby': 'model-export-ha' }) as HTMLInputElement;
   const ha = h('div', { class: 'ha-names' }, h('label', {}, haBox, t('Include Home Assistant names')),
     h('p', { class: 'note', id: 'model-export-ha' }, t('Without them, the file does not say what things and rooms are called in Home Assistant. The names you have given stay.')));
+  const loose = looseChoice(house, false);                     // off each time, as the choices beside it
   const planned = plannedChoice(house, 'model-export');      // off each time (#843)
   const status = h('div', { role: 'status' });
   const alert = h('p', { role: 'alert' });
@@ -84,7 +80,7 @@ export function modelExportDialog(draft: () => House, shown: { floor: string; al
     h('h2', { id: 'model-export-title' }, t('Export for other programs')),
     h('p', { class: 'what' }, what),
     h('fieldset', {}, h('legend', {}, t('What is it for?')), ...radios.map((r) => r.row)),
-    planRow, h('label', {}, t('File name'), h('span', { class: 'file-name' }, name, ending)), ha, planned.row,
+    planRow, loose.row, h('label', {}, t('File name'), h('span', { class: 'file-name' }, name, ending)), ha, planned.row,
     status, alert,
     h('div', { class: 'acts' }, cancel, go)) as HTMLFormElement;
   const dialog = h('dialog', { class: 'sheet-dialog drawing-set-dialog model-export-dialog', 'aria-labelledby': 'model-export-title' }, form) as HTMLDialogElement;
@@ -93,6 +89,7 @@ export function modelExportDialog(draft: () => House, shown: { floor: string; al
   const show = () => {
     const kind = kindNow();
     planRow.hidden = kind !== 'dxf';
+    loose.show(kind === 'dxf' && !!chosenFacade(house, plan.value));
     ha.hidden = !holdsHaNames(house, kind);
     ending.textContent = `.${kind}`;
     if (typed) return;
@@ -111,7 +108,7 @@ export function modelExportDialog(draft: () => House, shown: { floor: string; al
     return out;
   };
   const working = (on: boolean) => {
-    for (const el of [go, name, plan, haBox, planned.box, ...radios.map((r) => r.box)]) el.disabled = on;
+    for (const el of [go, name, plan, haBox, planned.box, loose.box, ...radios.map((r) => r.box)]) el.disabled = on;
     status.replaceChildren(...(on ? [h('p', {}, t('Making the file… A large house can take a while.')), h('progress', { 'aria-label': t('Making the file…') })] : []));
   };
 
@@ -127,7 +124,7 @@ export function modelExportDialog(draft: () => House, shown: { floor: string; al
       if (kind === 'dxf') {
         const facade = chosenFacade(house, plan.value), o = { planned: planned.on(house), ...(imperial() ? { units: 'ft-in' as const } : {}) };
         if (facade) checkPlanned(house, facade.building, o.planned);
-        const { dxf } = facade ? facadeDxf(house, facade.side, { ...o, building: facade.building, ...sheetLanguage(undefined, lang, lang) }) : drawingDxf(house, { ...o, floor: plan.value });
+        const { dxf } = facade ? facadeDxf(house, facade.side, { ...o, building: facade.building, models: await facadeFiles(source)(house, loose.box.checked), loose: loose.box.checked, ...sheetLanguage(undefined, lang, lang) }) : drawingDxf(house, { ...o, floor: plan.value });
         downloadBytes(file, new TextEncoder().encode(dxf), MIME[kind]);
       } else {
         working(true);

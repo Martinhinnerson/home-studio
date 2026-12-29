@@ -38,7 +38,7 @@ function turnOf(quarters: number, c: P): Shift {
 function place(doc: HouseDocument, i: number, rect: Rect, by: Shift): void {
   const raw = roofsOf(doc.raw())[i], to = (...p: (string | number)[]) => roofAt(doc, i, ...p);
   doc.set(to('rect'), rect);
-  for (const [list, own] of [['dormers', 'at'], ['windows', 'at']] as const) {
+  for (const [list, own] of [['dormers', 'at'], ['windows', 'at'], ['solar', 'at']] as const) {
     (Array.isArray(raw[list]) ? raw[list] : []).forEach((d: any, k: number) => {
       if (!isObj(d) || typeof d[own] !== 'number' || typeof d.side !== 'string') return;
       const at = by.along(d[own], d.side), side = by.side(d.side);
@@ -85,7 +85,7 @@ function turn(doc: HouseDocument, i: number, deg: unknown): void {
   if (half) return;
   // the ridge turns too: by itself when it runs along the long side, else it is said
   const ridge = axis === 'x' ? 'y' : 'x', itself = rect[2] - rect[0] >= rect[3] - rect[1] ? 'x' : 'y';
-  if (raw.ridge !== undefined || ((type === 'gable' || type === 'hip' || type === 'gambrel') && ridge !== itself)) set('ridge', ridge);
+  if (raw.ridge !== undefined || ((type === 'gable' || type === 'hip' || type === 'gambrel' || type === 'half-hip') && ridge !== itself)) set('ridge', ridge);
 }
 
 /** A new roof like roof i, its links to Home Assistant left out, at the end of the list. */
@@ -99,14 +99,14 @@ function copy(doc: HouseDocument, i: number, name: unknown): number {
   if (!to) { const stem = was.replace(/ \d+$/, ''); let n = 2; while (names.has(`${stem} ${n}`)) n++; to = `${stem} ${n}`; }
   const { id: _id, confirmed: _c, guessed: _g, ...entry } = structuredClone(list[i]);
   if (entry.continues) { const { pitch, eave } = ownSlope(doc.house(), i); delete entry.continues; Object.assign(entry, { pitch, eave }); }   // it stands elsewhere (#858)
-  for (const w of Array.isArray(entry.windows) ? entry.windows : []) if (isObj(w)) delete w.entity;
+  for (const k of ['windows', 'solar']) for (const w of Array.isArray(entry[k]) ? entry[k] : []) if (isObj(w)) { delete w.entity; delete w.installs; }
   doc.insert(roofAt(doc), list.length, { ...entry, name: to });
   return list.length;
 }
 
 export const ROOF_PLACE_COMMANDS = [
-  { op: 'roof.move', fields: ['roof', 'by'], summary: 'move a roof by [dx, dy] (metres) with its dormers, roof windows, chimney and posts; one over its floor\'s outer walls gets a rect of its own; one that follows curved walls is refused', example: '{"op":"roof.move","roof":"Porch roof","by":[0.5,0]}' },
-  { op: 'roof.turn', fields: ['roof', 'deg'], summary: 'turn a roof about its middle, deg 90 (counter-clockwise), -90 or 180, with its ridge or low side, dormers, roof windows, chimney and posts', example: '{"op":"roof.turn","roof":"Porch roof","deg":90}' },
+  { op: 'roof.move', fields: ['roof', 'by'], summary: 'move a roof by [dx, dy] (metres) with its dormers, roof windows, solar panels, chimney and posts; one over its floor\'s outer walls gets a rect of its own; one that follows curved walls is refused', example: '{"op":"roof.move","roof":"Porch roof","by":[0.5,0]}' },
+  { op: 'roof.turn', fields: ['roof', 'deg'], summary: 'turn a roof about its middle, deg 90 (counter-clockwise), -90 or 180, with its ridge or low side, dormers, roof windows, solar panels, chimney and posts', example: '{"op":"roof.turn","roof":"Porch roof","deg":90}' },
   { op: 'roof.copy', fields: ['roof', 'by', 'name'], summary: 'a copy of a roof with what is on it, moved by [dx, dy] (default 0.5 m aside); links to Home Assistant are not copied. Default name: the roof\'s with a number; alias names it', example: '{"op":"roof.copy","roof":"Porch roof","by":[4,0],"as":"copy"}' },
 ];
 

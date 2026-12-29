@@ -21,6 +21,7 @@ import { resolveOpening } from '../geom/openings.ts';
 import { roofFaces } from '../geom/roof.ts';
 import { topAt } from '../geom/roof-faces.ts';
 import { frameKey, toOwn, toSite, type SiteFrame } from '../core/frame.ts';
+import { FLAT, houseParapets } from '../geom/parapet.ts';
 import { ceilingOf, outerBox, topFloor, type CeilingFn } from '../geom/site.ts';
 import { DORMER_WALL, dormerFrame, dormerHole, type DormerFrame } from '../geom/dormer.ts';
 import { stairLayout, treadPoly, treadThickness } from '../geom/stair-layout.ts';
@@ -298,20 +299,38 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   }
   const dormerHoles = merge(dormers.flatMap(({ f, frame, over }) => { const { A, B } = cutIn({ frame }), t = clipConvex(A, B, rectPoly(dormerHole(f, over))); return t ? [[t[0] * L, t[1] * L] as Iv] : []; }), 1e-6);
 
-  // --- roofs: each face's slab along the cut, open where a dormer stands in it ---
+  // --- parapets (#881): the walls under them go on up, the capping on top; the roof lies between them ---
   let ridge = -Infinity;
+  const parapets = houseParapets(house), solids = parapets.flatMap((p) => p.solids), between: Iv[] = [];
+  let parapetTop = -Infinity;
+  for (const p of solids) {
+    const { A, B } = cutIn(p), t = clipConvex(A, B, p.poly);
+    if (!t || (t[1] - t[0]) * L < 1e-4) continue;
+    const s0 = t[0] * L, s1 = t[1] * L;
+    if (p.kind === 'cap') { addPiece('roof', p.roof.src, undefined, boxPts(s0, s1, p.z0, p.z1)); parapetTop = Math.max(parapetTop, p.z1); continue; }
+    between.push([s0, s1]);
+    const on = pieces.find((w) => w.kind === 'wall' && w.floor === p.floor.id && w.pts.length === 4 && Math.abs(w.z1 - p.z0) < 0.02 && Math.abs(w.s0 - s0) < 0.03 && Math.abs(w.s1 - s1) < 0.03);
+    if (on) { on.z1 = p.z1; on.pts = boxPts(on.s0, on.s1, on.z0, on.z1); } else addPiece('wall', p.src ?? p.roof.src, p.floor.id, boxPts(s0, s1, p.z0, p.z1));
+  }
+
+  // --- roofs: each face's slab along the cut, open where a dormer stands in it ---
+  const flats = new Map<string, Iv[]>();          // a roof inside a parapet is one slab, however its outline is divided
   for (const face of roofFaces(house)) {
     const { A, B, at } = cutIn(face), t = clipConvex(A, B, face.poly as P2[]);
     if (!t) continue;
     const { a, b, c } = face.plane;
     const zOf = (s: number) => { const p = at(s); return a * p[0] + b * p[1] + c; };
     const tOf = (s: number) => { const p = at(s); return topAt(face, p[0], p[1], ROOF_T); };
-    for (const [s0, s1] of minus([[t[0] * L, t[1] * L]], dormerHoles)) {
+    if (face.parapet) { const key = `${c}`; flats.set(key, [...(flats.get(key) ?? []), [t[0] * L, t[1] * L]]); }
+    else for (const [s0, s1] of minus([[t[0] * L, t[1] * L]], dormerHoles)) {
       const z0 = zOf(s0), z1 = zOf(s1);
       addPiece('roof', 'roof', undefined, [[s0, z0], [s1, z1], [s1, tOf(s1)], [s0, tOf(s0)]]);
     }
     ridge = Math.max(ridge, tOf(t[0] * L), tOf(t[1] * L));
   }
+
+  for (const [z, ivs] of flats) for (const [s0, s1] of minus(merge(ivs, 1e-3), merge(between, 1e-6))) if (s1 - s0 > 1e-3) addPiece('roof', 'roof', undefined, boxPts(s0, s1, Number(z), Number(z) + FLAT));
+  ridge = Math.max(ridge, parapetTop);
 
   // --- dormers cut: the front wall (under and over its window), the cheeks, its roof ---
   for (const { d, f, z: fz, id, frame } of dormers) {
@@ -608,6 +627,15 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
     }).filter((o) => o.s1 - o.s0 > 0.01);
     beyond.push({ id: w.src, floor: f.id, distance: Math.round(d0 * 1000) / 1000, s0, s1, z0: f.z, z1: Math.max(...topLine.map((p) => p[1])), top: topLine, ops });
   }
+  for (const p of solids) {       // the parapets past the cut: a wall's own goes on up from it, without a line between them
+    const { A, B, sOf, dOf } = cutIn(p);
+    if (clipConvex(A, B, p.poly)) continue;
+    const ds = p.poly.map(dOf), sv = p.poly.map(sOf), d0 = Math.min(...ds), s0 = Math.max(0, Math.min(...sv)), s1 = Math.min(L, Math.max(...sv));
+    if (d0 <= 0 || d0 > cut.depth || s1 - s0 < 0.02) continue;
+    const w = p.kind === 'wall' && beyond.find((b) => b.floor === p.floor.id && b.id === p.src && b.top.length === 2 && Math.abs(b.z1 - p.z0) < 0.02 && Math.abs(b.s0 - s0) < 0.35 && Math.abs(b.s1 - s1) < 0.35);
+    if (w) { w.z1 = p.z1; w.top = w.top.map(([s]) => [s, p.z1]); continue; }
+    beyond.push({ id: p.roof.src, floor: p.floor.id, distance: Math.round(d0 * 1000) / 1000, s0, s1, z0: p.z0, z1: p.z1, top: [[s0, p.z1], [s1, p.z1]], ops: [] });
+  }
   beyond.sort((p, q) => q.distance - p.distance);
   const box = (s0: number, s1: number, z0: number, z1: number): Pt[] => [[X(s0), Y(z0)], [X(s1), Y(z0)], [X(s1), Y(z1)], [X(s0), Y(z1)]];
   S.push('<g data-beyond="">');
@@ -696,7 +724,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
     levels.push({ label: `${floorTitle(f)} ${levelText(f.z)}`, z: f.z });
     if (topOfStack.has(f)) levels.push({ label: say('ceiling {z}', { z: levelText(f.z + f.height) }), z: f.z + f.height });
   }
-  if (Number.isFinite(ridge)) levels.push({ label: say('ridge {z}', { z: levelText(ridge) }), z: ridge });
+  if (Number.isFinite(ridge)) levels.push({ label: say(ridge === parapetTop ? 'top of parapet {z}' : 'ridge {z}', { z: levelText(ridge) }), z: ridge });
   levels.sort((p, q) => p.z - q.z);
   const rx = ox + dw + 3;
   let lastY = Infinity;

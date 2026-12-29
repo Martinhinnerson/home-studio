@@ -6,6 +6,7 @@
 import { lenText } from '../core/display-units.ts';
 import type { Dormer, Floor, Rect, Roof, Side } from '../core/spec.ts';
 import { gambrelOf, type Gambrel } from './gambrel.ts';
+import { gableShape, sideIndex } from './gable-shape.ts';
 
 export const DORMER_WALL = 0.1;          // its front and cheeks' thickness
 
@@ -37,16 +38,20 @@ export interface DormerFrame {
   hole: Rect;
 }
 
-/** The slope a dormer's side faces on a roof with ridge `axis` over rect: its wall line and inward sign. */
-export function slopeOf(roof: Roof, axis: 'x' | 'y', rect: Rect, side: Side): { edge: number; inn: 1 | -1; span: number } {
+/** The slope a dormer's side faces on a roof with ridge `axis` over rect: its wall line and inward sign, how far in the
+ *  ridge is, its pitch (degrees) and how far above the roof's eave height its eaves stand (a gable roof with its ridge
+ *  off centre or unlike pitches: each side its own, #887). */
+export function slopeOf(roof: Roof, axis: 'x' | 'y', rect: Rect, side: Side): { edge: number; inn: 1 | -1; span: number; pitch: number; lift: number } {
   const [x0, y0, x1, y1] = rect;
   const across = axis === 'x' ? y1 - y0 : x1 - x0;
-  const span = roof.type === 'shed' ? across : across / 2;
+  let span = roof.type === 'shed' ? across : across / 2, pitch = Number(roof.pitch), lift = 0;
+  const sh = gableShape(roof, across / 2);
+  if (sh) { const k = sideIndex(side); span = k ? sh.r1 : sh.r0; pitch = k ? sh.p1 : sh.p0; lift = k ? sh.e1 : sh.e0; }
   switch (side) {
-    case 's': return { edge: y0, inn: 1, span };
-    case 'n': return { edge: y1, inn: -1, span };
-    case 'w': return { edge: x0, inn: 1, span };
-    default: return { edge: x1, inn: -1, span };
+    case 's': return { edge: y0, inn: 1, span, pitch, lift };
+    case 'n': return { edge: y1, inn: -1, span, pitch, lift };
+    case 'w': return { edge: x0, inn: 1, span, pitch, lift };
+    default: return { edge: x1, inn: -1, span, pitch, lift };
   }
 }
 
@@ -55,10 +60,10 @@ export function slopeOf(roof: Roof, axis: 'x' | 'y', rect: Rect, side: Side): { 
  *  (#877). */
 export interface SlopeProfile { rise(d: number): number; top(d: number): number; riseIn(z: number): number; topIn(z: number): number; gam: Gambrel | null }
 
-export function slopeProfile(roof: Roof, span: number, T: number): SlopeProfile {
+export function slopeProfile(roof: Roof, span: number, T: number, pitch: number = Number(roof.pitch)): SlopeProfile {
   const gam = roof.type === 'gambrel' ? gambrelOf(roof, span) : null;
   if (!gam) {
-    const s = Math.tan((Number(roof.pitch) * Math.PI) / 180), tp = T / Math.cos(Math.atan(s));
+    const s = Math.tan((pitch * Math.PI) / 180), tp = T / Math.cos(Math.atan(s));
     return { rise: (d) => d * s, top: (d) => d * s + tp, riseIn: (z) => z / s, topIn: (z) => (z - tp) / s, gam: null };
   }
   const { s1, s2, run, breakRise } = gam, dL = T * Math.hypot(1, s1), dU = T * Math.hypot(1, s2);
@@ -101,18 +106,19 @@ function wallUnder(floor: Floor | undefined, axis: 'x' | 'y', edge: number, inn:
  *  height when the floor is under the roof (knee walls), else null. Throws with the dormer's src
  *  when it does not fit. */
 export function dormerFrame(d: Dormer, roof: Roof, rect: Rect, eave: number, axis: 'x' | 'y', full: number | null, T: number, floor?: Floor): DormerFrame {
-  const pitch = (Number(roof.pitch) * Math.PI) / 180;
+  const { edge, inn, span, pitch: deg, lift } = slopeOf(roof, axis, rect, d.side);
+  eave += lift;                                  // a side whose eaves stand higher (#887)
+  const pitch = (deg * Math.PI) / 180;
   let slope = Math.tan(pitch);
   let tp = T / Math.cos(pitch);
   const sd = Math.tan((d.pitch * Math.PI) / 180);
-  const { edge, inn, span } = slopeOf(roof, axis, rect, d.side);
   const [w0, w1] = axis === 'x' ? [rect[0], rect[2]] : [rect[1], rect[3]];
   const uL = d.at - d.width / 2, uR = d.at + d.width / 2;
   if (uL < w0 + 0.05 || uR > w1 - 0.05) {
     throw new Error(`${d.src}: the dormer (${uL.toFixed(2)} to ${uR.toFixed(2)} along ${axis}) does not fit inside the roof's walls (${w0.toFixed(2)} to ${w1.toFixed(2)})`);
   }
   const vf = d.setback;
-  const P = slopeProfile(roof, span, T), gam = P.gam;
+  const P = slopeProfile(roof, span, T, deg), gam = P.gam;
   const zp = (v: number) => (gam ? eave + P.rise(v) : eave + v * slope);
   const zb = zp(vf);
   if (gam) { tp = P.top(vf) - P.rise(vf); slope = gam.s1; }
@@ -145,7 +151,7 @@ export function dormerFrame(d: Dormer, roof: Roof, rect: Rect, eave: number, axi
     holeEnd = (zf - eave - tp) / slope;
     end = (u) => (zf + (d.width / 2 - Math.abs(u - d.at)) * sd - eave) / slope;
   } else {
-    if (sd >= slope - 1e-3) throw new Error(`${d.src}: a shed dormer's pitch (${d.pitch}°) must be less than the roof's (${roof.pitch}°)`);
+    if (sd >= slope - 1e-3) throw new Error(`${d.src}: a shed dormer's pitch (${d.pitch}°) must be less than the roof's (${deg}°)`);
     ve = (zf - vf * sd - eave) / (slope - sd);
     holeEnd = (zf - vf * sd - eave - tp) / (slope - sd);
     zr = zf + (ve - vf) * sd;

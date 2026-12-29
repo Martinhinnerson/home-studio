@@ -532,7 +532,7 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
     const shape = m.shape(items, 'Tessellation');
     const isChimney = role === 'roof' && /chimney/i.test(n.name);
     const railing = n.extras?.feature === 'railing';          // a railing of its own (#762)
-    const kind = role === 'facade' || corner ? { t: 'IFCCOVERING', p: en('CLADDING') } : isChimney ? { t: 'IFCCHIMNEY', p: en('NOTDEFINED') } : railing ? { t: 'IFCRAILING', p: en('GUARDRAIL') } : cls;
+    const kind = role === 'facade' || corner ? { t: 'IFCCOVERING', p: en('CLADDING') } : isChimney ? { t: 'IFCCHIMNEY', p: en('NOTDEFINED') } : railing ? { t: 'IFCRAILING', p: en('GUARDRAIL') } : n.extras?.part === 'solar' ? { t: 'IFCSOLARDEVICE', p: en('SOLARPANEL') } : cls;
     const attrs: Val[] = [null, null, place, shape, null];
     if (kind.p) attrs.push(kind.p);
     const el = m.root(kind.t, uid, n.name, ...attrs);

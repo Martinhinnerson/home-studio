@@ -77,6 +77,9 @@ function building(ed: Editor, house: House, a: AreaTotals, several: boolean): HT
   return [table, ...(notes.length ? [h('ul', { class: 'areas-notes' }, ...notes.map((n) => h('li', {}, ...n)))] : [])];
 }
 
+/** How a room counts, in words; 'both' is a floor partly under the ground. */
+export const countsWords = (v: string) => (v in NAMES ? t(NAMES[v as Counts]) : v === 'both' ? t('Partly living, partly secondary') : v);
+
 /** The choice in a room's Properties. `src`: the room's place, "ground.rooms[1]". */
 export function countsAsSelect(house: House | null, src: string, now: unknown, set: (v: Counts | null) => void): HTMLSelectElement {
   const auto = house ? areaTotals(house).flatMap((a) => a.rooms).find((r) => r.src === src)?.auto ?? 'living' : 'living';

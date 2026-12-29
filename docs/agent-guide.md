@@ -257,7 +257,7 @@ wins). The result does not depend on the order of `walls`.
 `chain` every wall joined end to end with it, corners mitred) to one side; `copy:false` moves them instead.
 `{"op":"wall.extend","wall":"…","end":"to","to":"<wall>"}` runs an end on to meet a wall (a T junction) or a point.
 `{"op":"wall.trim","wall":"…","at":"<wall>","keep":"from"}` cuts where that wall meets it and drops the other part.
-Rooms follow both (room-repair, #397): an extended wall that now crosses a room from side to side splits it, and a trim merges rooms that only the dropped part kept apart, with room-repair's default choices (the change reports `rooms: {split, merged}`). `rooms: false` leaves the rooms alone. Walls an extend drags along at the moved end, and wall.offset, do not repair rooms yet.
+Rooms follow both (room-repair, #397): an extended wall that now crosses a room from side to side splits it, and a trim merges rooms that only the dropped part kept apart, with room-repair's default choices (the change reports `rooms: {split, merged}`). A merge keeps `counts_as` when the rooms count the same in the area totals; else the kept room holds its own and its `merged` entry says `counts_as: {kept, dropped: {room: value}}`. `rooms: false` leaves the rooms alone. Walls an extend drags along at the moved end, and wall.offset, do not repair rooms yet.
 Openings keep their place in the plan; one across a cut is refused, one on a dropped part needs `drop_openings`. Add
 `"preview":true` (also on `wall.split`) to get `conflicts` and the result without changing anything. Rooms are not
 reshaped by a trim or extend.
@@ -1030,8 +1030,10 @@ When the owner shares photos of the house, the garden or rooms.
 - **Chimney:** one that goes through the house is `chimney.add` on the floor where it starts, with `chimney.opening.add` for
   each fireplace; not a block per floor and a `chimney` on the roof. Leave an older house's parts alone unless asked
   (`chimney.from` joins them). `inspect --kind chimney --fields id,type,at,size,material,dims` lists them and their openings.
+- **Parapet:** `roof.set {parapet: {height: 0.5, cap: roof_metal}}` on a flat roof: the outer walls go up round it in the overhang's place; `true` takes the usual 0.4 m, `null` gives the overhang back (#881).
 - **Roof:** `roof.set` type, pitch (rise ÷ half the gable's width), overhang, material; dormers, roof windows, the
-  chimney. **Windows and doors:** count them per wall from outside; sill and head from brick courses (about 7.5 cm).
+  chimney, solar panels (`solar.add {roof, rows, columns}` finds the sunny slope and a place that fits; count the rows and
+  columns in the photo). **Windows and doors:** count them per wall from outside; sill and head from brick courses (about 7.5 cm).
 - **Garden:** `feature.add` (paving, deck, lawn, beds, paths), `planting.add`, fences and gates, positions estimated
   from the house's own size in the photo.
 - **Compare:** `preview --floor all --out out.png` from outside, `preview --view elevation --wall ID --side s` for

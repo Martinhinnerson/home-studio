@@ -137,7 +137,7 @@ describe('roofs: errors', () => {
   test('a dormer without at', () => fails((r) => { delete main(r).dormers[0].at; }, /dormers\[0\]: needs at/));
   test('a window wider than its dormer', () => fails((r) => { main(r).dormers[0].window = { width: 1.75 }; }, /window: width 1.75/));
   test('joins an unknown roof', () => fails((r) => { r.site.roofs[1].joins = 'Nope'; }, /site.roofs\[1\].joins: no roof is named 'Nope'/));
-  test('a hip roof cannot join', () => fails((r) => { r.site.roofs[1].type = 'hip'; }, /only a gable or shed roof can run into another roof/));
+  test('a flat roof cannot join', () => fails((r) => { r.site.roofs[1].type = 'flat'; }, /only a gable, hip or shed roof can run into another roof/));
   test('against: sides', () => fails((r) => { r.site.roofs[2].against = ['up']; }, /against: sides are n, s, e and w/));
   test('the schema knows the keys', () => {
     const r = raw();

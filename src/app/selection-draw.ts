@@ -85,8 +85,8 @@ export function markOf(ed: Editor, s: Selection, strokes: Group, vp: MarkView = 
   if (vp.roof && vp.drafting && s.kind === 'roof') {     // the roof plan has no meshes to outline
     const at = roofAt(s.path), shape = at && ed.house ? roofShapes(ed.house).find((x) => x.i === at.i) : null;
     if (!at || !shape) return null;
-    const part = at.w !== undefined ? 'windows' : at.k !== undefined ? 'dormers' : null;
-    const box = part ? shape.parts.find((p) => p.src.endsWith(`.${part}[${at.w ?? at.k}]`))?.box : shape.outline;
+    const part = at.w !== undefined ? 'windows' : at.k !== undefined ? 'dormers' : at.solar !== undefined ? 'solar' : null;
+    const box = part ? shape.parts.find((p) => p.src.endsWith(`.${part}[${at.w ?? at.k ?? at.solar}]`))?.box : shape.outline;
     if (box) strokes.add(selectionPrism(boxRing(box), vp.floorZ() + 0.03, vp.floorZ() + 0.03));
     return null;
   }

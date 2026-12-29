@@ -25,7 +25,7 @@ import { editNew, roundedBox, snapshot, type Snapshot } from './floor-mesh.ts';
 import { between, clipOutline, cutAt, inset } from './opening-shapes.ts';
 import { buildCovering, coverPlace } from './coverings.ts';
 import { doorFrame, foldPanel, LEAF_HALF, slidePanels } from './door-forms.ts';
-import { doorLeaf, lookupStyle, sideLightBoxes, type StyleBox, transomBoxes, windowBoxes, type DoorStyle, type OpeningStyle, type Transom, type WindowStyle } from './opening-styles.ts';
+import { doorLeaf, doorTransom, lookupStyle, sideLightBoxes, type StyleBox, transomBoxes, windowBoxes, type DoorStyle, type OpeningStyle, type Transom, type WindowStyle } from './opening-styles.ts';
 import { ROOM_FLOOR } from '../core/normalize.ts';
 import { bar, minusRects } from './roof-faces.ts';
 import { stairLayout, treadThickness } from './stair-layout.ts';
@@ -868,6 +868,12 @@ class FloorBuilder {
     this.uppersPending.push(ob);                     // a diagonal wall turns it into place
   }
 
+  /** What an outer wall shows outside, to compare two of them: façade, plinth, and the finish over it. */
+  private outerLook(w: W): string {
+    const side = this.outSide(w);
+    return JSON.stringify([w.facade || null, w.plinth || null, w.finish?.[side] ?? null, w.bands?.[side] ?? null]);
+  }
+
   /** An outer wall carries the façade on its outside face: a layer t thick in the same objects as
    *  the wall, up to the next floor's level (TOP), past the wall's ends to close the corners. The
    *  base floor's goes on down to the garden as a plinth: the wall's own as well (its `plinth:`
@@ -899,6 +905,8 @@ class FloorBuilder {
     const gap = 0.001;
     const thick = horiz ? y1 - y0 : x1 - x0;
     let inLo = cLo, inHi = cHi;   // ends at inner corners (#904)
+    let trimLo = -Infinity, trimHi = Infinity;   // where unlike façades meet: the mesh only, the building data keeps the layer whole
+    const look = this.outerLook(w);
     for (const o of this.walls) {
       // (o === w never holds for an angled wall's local copy: floor.py compares it with the floor's
       // walls in its own coordinates as well)
@@ -916,6 +924,11 @@ class FloorBuilder {
       if (Math.abs((side === 'n' || side === 'e' ? e1 : e0) - face) > 0.02) continue;
       if (!onLo && Math.abs(a1 - lo) < 0.02) cLo = Math.min(cLo, a0);
       if (!onHi && Math.abs(a0 - hi) < 0.02) cHi = Math.max(cHi, a1);
+      // Both layers fill the corner. Where they look different each stops a hair inside the other's face, so that
+      // the two do not flicker through each other there (alike, nothing shows and nothing changes)
+      if (this.outerLook(o) === look) continue;
+      if (mLo == null && !onLo && Math.abs(a0 - lo) < 0.02 && this.outSide(o) === (horiz ? 'w' : 's')) trimLo = a0 - t + gap;
+      if (mHi == null && !onHi && Math.abs(a1 - hi) < 0.02 && this.outSide(o) === (horiz ? 'e' : 'n')) trimHi = a1 + t - gap;
     }
     cLo = Math.max(cLo, inLo);
     cHi = Math.min(cHi, inHi);
@@ -927,6 +940,7 @@ class FloorBuilder {
     // a hair into the wall behind it: side by side they left cracks, dashed lines along the cut faces
     const [i0, i1] = side === 'n' || side === 'e' ? [v0 - OVERLAP, v1] : [v0, v1 + OVERLAP];
     const put = (a: number, b: number, z0: number, z1: number) => {
+      a = Math.max(a, trimLo); b = Math.min(b, trimHi);
       if (b - a < 1e-4) return;
       const parts: [Part, number, number, Material][] = [
         [low, z0, this.o.openCrawl ? z0 : Math.min(z1, 0), plinth], [low, Math.max(z0, 0), Math.min(z1, H), mf], [ub, z0 > H ? z0 : H - OVERLAP, z1, mf]];
@@ -1127,8 +1141,7 @@ class FloorBuilder {
 
   /** The transom of a door style (#357), when the hole is tall enough for it over a leaf of 1.5 m or more. */
   doorTransom(st: OpeningStyle | undefined, head = this.HEAD): Transom | undefined {
-    const t = st?.kind === 'door' ? st.transom : undefined;
-    return t && head - t.height - t.bar >= 1.5 ? t : undefined;
+    return doorTransom(st, head);
   }
 
   /** The fixed light over a door's leaf, in the wall's frame and glass parts, from z lo up to hi. */

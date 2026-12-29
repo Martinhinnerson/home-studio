@@ -83,13 +83,16 @@ export function mergeLosses(doc: HouseDocument, m: RoomMerge, keep = m.keep, nam
   const before = roomsByKey(doc, m.floor);
   const trial = doc.clone();
   const fi = (trial.raw().floors ?? []).findIndex((f: any) => String(f?.id) === m.floor);
-  mergeRooms(trial, fi, m.keys, m.outline, { keep, ...(name ? { name } : {}) });
+  const { counts_as } = mergeRooms(trial, fi, m.keys, m.outline, { keep, ...(name ? { name } : {}) });
   const result = roomsByKey(trial, m.floor).get(keep);
-  return [keep, ...m.keys.filter((k) => k !== keep)].flatMap((key) => {
+  // a room that said nothing about the area totals, and will count otherwise than it did
+  const counted = Object.entries(counts_as?.dropped ?? {}).filter(([key]) => before.get(key)?.counts_as === undefined)
+    .map(([key, value]) => ({ key, name: String(before.get(key)?.name ?? key), field: 'counts_as', value }));
+  return [...counted, ...[keep, ...m.keys.filter((k) => k !== keep)].flatMap((key) => {
     const room = before.get(key);
     return Object.keys(room ?? {}).filter((f) => !['key', 'id', 'rects', 'points'].includes(f) && JSON.stringify(result?.[f]) !== JSON.stringify(room[f]))
       .map((field) => ({ key, name: String(room.name ?? key), field, value: room[field] }));
-  });
+  })];
 }
 
 /** A merge after a deleted wall is made at once only when nothing but a name is dropped. */

@@ -4,6 +4,7 @@
 // uids, slug): the same uids, the same `src` strings, the same defaults. Runs in Bun and the browser.
 
 import { addChimneys } from './chimneys.ts';
+import { solarPanels } from './solar-panels.ts';
 import { placeCornerBoards } from './corner-boards.ts';
 import { cutVolumes } from '../geom/block-solid.ts';
 import { lenRaw, lenText } from './display-units.ts';
@@ -17,7 +18,7 @@ import { lightingProblem } from '../geom/photometry.ts';
 import { addWells, outlineRects } from '../geom/stairwell.ts';
 import { soilWarnings } from '../geom/settle.ts';
 import { arcOf, arcPoint, arcPolyline, edgeAlongArc, wallEnds } from '../geom/arc.ts';
-import { bayOutline, canHip, wallsOutline } from '../geom/roof-outline.ts';
+import { bayOutline, bendsAt, canHip, isBox, wallsOutline } from '../geom/roof-outline.ts';
 import type {
   Defaults, Door, FinishBand, Floor, House, Item, Covering, Opening, P2, Rect, Roof, RoofLevel, Room, Side, Site, Stair, Underlay, Wall, WallArc,
 } from './spec.ts';
@@ -112,7 +113,10 @@ export const ROOM_FLOOR = 'wood_floor';
 export const ROOM_CEILING = 'ceiling';
 
 /** Roof defaults when the house file leaves them out. */
-export const ROOF_DEFAULTS = { type: 'gable', pitch: { gable: 35, hip: 35, shed: 10, flat: 0, gambrel: 30 }, overhang: 0.4, material: 'roof_tiles', gutters: 'roof_metal', chimney: { size: [0.6, 0.6] as P2, material: 'chimney' } } as const;
+export const ROOF_DEFAULTS = { type: 'gable', pitch: { gable: 35, hip: 35, shed: 10, flat: 0, gambrel: 30, 'half-hip': 35 }, overhang: 0.4, material: 'roof_tiles', gutters: 'roof_metal', chimney: { size: [0.6, 0.6] as P2, material: 'chimney' } } as const;
+
+/** A flat roof's parapet where the file says no more than `true` (#881): a height that suits a roof nobody walks on, and the least and most taken. */
+export const PARAPET = { height: 0.4, cap: 'roof_metal', min: 0.1, max: 3 } as const;
 
 const DIRS: Record<Side, P2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
 const SIDES: Side[] = ['n', 's', 'e', 'w'];
@@ -1137,7 +1141,7 @@ function items(list: unknown, sec: string, lst: string, ids: Map<string, string>
 function roof(r: any, src: string, floorIds: string[]): Roof {
   if (!isObj(r)) throw new HouseError(`${src}: a roof is a mapping ({type, pitch, overhang, material ...})`);
   const type = get(r, 'type', ROOF_DEFAULTS.type);
-  if (!['gable', 'hip', 'flat', 'shed', 'gambrel'].includes(type)) throw new HouseError(`${src}: type must be gable, hip, flat, shed or gambrel`);
+  if (!['gable', 'hip', 'flat', 'shed', 'gambrel', 'half-hip'].includes(type)) throw new HouseError(`${src}: type must be gable, hip, flat, shed, gambrel or half-hip`);
   const t = type as Roof['type'];
   if (r.floor !== undefined && r.floor !== null && !floorIds.includes(String(r.floor))) {
     throw new HouseError(`${src}: floor '${r.floor}' is not one of the floors (${floorIds.join(', ')})`);
@@ -1185,7 +1189,41 @@ function roof(r: any, src: string, floorIds: string[]): Roof {
   else delete out.low;
   roofExtras(out, r, src, verge);
   gambrelKeys(out, r, src);
+  parapetKeys(out, r, src);
+  halfHipKeys(out, r, src);
+  gableShapeKeys(out, r, src);
   return out;
+}
+
+/** A gable roof's ridge off centre and the other slope's pitch (#887); refused on any other roof. */
+function gableShapeKeys(out: Roof, r: Record<string, any>, src: string): void {
+  const given = (k: string) => r[k] !== undefined && r[k] !== null;
+  if (out.type !== 'gable') {
+    for (const k of ['ridge_offset', 'other_pitch']) if (given(k)) throw new HouseError(`${src}.${k}: only a gable roof has ${k === 'ridge_offset' ? 'its ridge off centre' : 'a pitch per side'}`);
+    return;
+  }
+  if (given('ridge_offset')) out.ridge_offset = num(r.ridge_offset, `${src}.ridge_offset`);
+  if (given('other_pitch')) {
+    const p = num(r.other_pitch, `${src}.other_pitch`);
+    if (p <= 0 || p >= 80) throw new HouseError(`${src}.other_pitch: degrees, from above 0 to under 80`);
+    out.other_pitch = p;
+  }
+  if ((given('ridge_offset') || given('other_pitch')) && (out.pitch <= 0 || out.pitch >= 80)) throw new HouseError(`${src}.pitch: from above 0 to under 80 degrees`);
+}
+
+/** A half-hipped roof's hip_drop (#886); refused on any other roof. Its pitch is all its slopes', the hips' too. */
+function halfHipKeys(out: Roof, r: Record<string, any>, src: string): void {
+  const given = r.hip_drop !== undefined && r.hip_drop !== null;
+  if (out.type !== 'half-hip') {
+    if (given) throw new HouseError(`${src}.hip_drop: only a half-hipped roof (type: half-hip) has hips that come part of the way down`);
+    return;
+  }
+  if (out.pitch <= 0 || out.pitch >= 80) throw new HouseError(`${src}.pitch: a half-hipped roof's slopes, from above 0 to under 80 degrees`);
+  if (given) {
+    const h = num(r.hip_drop, `${src}.hip_drop`);
+    if (h <= 0) throw new HouseError(`${src}.hip_drop: metres down from the ridge, above 0`);
+    out.hip_drop = h;
+  }
 }
 
 /** A gambrel's lower pitch and break (#871); refused on any other roof. It cannot run into another roof yet. */
@@ -1251,7 +1289,8 @@ function roofExtras(out: Roof, r: Record<string, any>, src: string, verge: numbe
   }
   if (has(r, 'joins') && r.joins !== null) {
     if (typeof r.joins !== 'string' || !r.joins) throw new HouseError(`${src}.joins: the name of the higher roof it runs into`);
-    if (t !== 'gable' && t !== 'shed' && t !== 'gambrel') throw new HouseError(`${src}.joins: only a gable or shed roof can run into another roof`);
+    if (t === 'half-hip') throw new HouseError(`${src}.joins: a half-hipped roof cannot run into another roof yet (another roof can run into it)`);
+    if (t !== 'gable' && t !== 'shed' && t !== 'gambrel' && t !== 'hip') throw new HouseError(`${src}.joins: only a gable, hip or shed roof can run into another roof`);
     out.joins = r.joins;
   }
   if (has(r, 'dormers') && r.dormers !== null) {
@@ -1265,28 +1304,50 @@ function roofExtras(out: Roof, r: Record<string, any>, src: string, verge: numbe
     if (t === 'flat') throw new HouseError(`${src}.windows: a flat roof has no slope for a roof window`);
     out.windows = r.windows.map((w: unknown, k: number) => roofWindow(w, `${src}.windows[${k}]`, out));
   }
+  if (has(r, 'solar') && r.solar !== null) {             // solar panels (#878)
+    if (!Array.isArray(r.solar)) throw new HouseError(`${src}.solar: a list of solar panels ({side, at, up, rows, columns, lay})`);
+    if (t === 'flat' && r.solar.length) throw new HouseError(`${src}.solar: a flat roof has no slope for solar panels`);
+    out.solar = r.solar.map((s: unknown, k: number) => solarPanels(s, `${src}.solar[${k}]`, out, (m) => { throw new HouseError(m); }));
+  }
 }
 
 /** The outline of a roof that follows its walls (#546), once the walls are known. */
 function followWalls(r: Roof, floors: Floor[], raw: any[]): void {
   const top = mainFloors(floors).reduce((m, f) => (f.z > m.z ? f : m)), floor = floors.find((f) => f.id === (r.floor ?? top.id));
-  const slopes = (r.dormers?.length ?? 0) + (r.windows?.length ?? 0) > 0;
+  const slopes = (r.dormers?.length ?? 0) + (r.windows?.length ?? 0) + (r.solar?.length ?? 0) > 0;
   if (r.wall) {
     const byId = raw.flatMap((f) => (Array.isArray(f?.walls) ? f.walls : []).flatMap((x: any, k: number) => (x?.id === r.wall ? [`${f.id}.walls[${k}]`] : [])))[0];
     const w = floors.flatMap((f) => f.walls).find((x) => x.src === (byId ?? r.wall));
     if (!w) throw new HouseError(`${r.src}.wall: there is no wall '${r.wall}' (this roof lies over it: remove the roof first, or give it another wall)`);
     if (!w.arc) throw new HouseError(`${r.src}.wall: '${r.wall}' is not a curved wall (this roof lies over it: remove the roof first, or give it another wall)`);
-    if (slopes) throw new HouseError(`${r.src}: a roof over a curved wall takes no dormers or roof windows`);
-    r.outline = bayOutline(w)!;
+    if (slopes) throw new HouseError(`${r.src}: a roof over a curved wall takes no dormers, roof windows or solar panels`);
+    r.outline = bayOutline(w, r.parapet && bendsAt(floors.find((f) => f.walls.includes(w))!.facade))!;
     const xs = r.outline.points.map((p) => p[0]), ys = r.outline.points.map((p) => p[1]);
     r.rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     r.floor ??= floors.find((f) => f.walls.includes(w))!.id;
     return;
   }
-  if (r.follow && slopes) throw new HouseError(`${r.src}.follow: a roof with dormers or roof windows keeps to a rectangle`);
-  if (!floor || r.rect || slopes || r.posts || (r.type !== 'flat' && r.type !== 'hip') || !(r.follow ?? floor.walls.some((w) => w.outer && w.arc))) return;
-  const outline = wallsOutline(floor.walls);
+  if (r.follow && slopes) throw new HouseError(`${r.src}.follow: a roof with dormers, roof windows or solar panels keeps to a rectangle`);
+  if (!floor || r.rect || slopes || r.posts || (r.type !== 'flat' && r.type !== 'hip') || !(r.follow ?? (!!r.parapet || floor.walls.some((w) => w.outer && w.arc)))) return;
+  const outline = wallsOutline(floor.walls, r.parapet && bendsAt(floor.facade));
+  if (outline && r.parapet && isBox(outline)) return;          // the walls carried up round a plain box: the box says it all
   if (outline && (r.type === 'flat' || canHip(outline))) r.outline = outline;
+}
+
+/** A flat roof's parapet (#881): `true`, a height, or {height, cap}. It takes the overhang's place: the file may keep
+ *  one for when the parapet goes, here it is 0. */
+function parapetKeys(out: Roof, r: Record<string, any>, src: string): void {
+  const v = r.parapet;
+  delete out.parapet;
+  if (v === undefined || v === null || v === false) return;
+  if (out.type !== 'flat') throw new HouseError(`${src}.parapet: only a flat roof has a parapet`);
+  if (v !== true && typeof v !== 'number' && !isObj(v)) throw new HouseError(`${src}.parapet: true, a height in metres, or {height, cap}`);
+  if (isObj(v)) for (const k of Object.keys(v)) if (k !== 'height' && k !== 'cap') throw new HouseError(`${src}.parapet: takes height and cap, not ${k}`);
+  const height = typeof v === 'number' ? v : num((isObj(v) ? v.height : null) ?? PARAPET.height, `${src}.parapet.height`);
+  if (!(height >= PARAPET.min && height <= PARAPET.max)) throw new HouseError(`${src}.parapet.height: ${PARAPET.min} to ${PARAPET.max} m above the roof`);
+  out.parapet = { height, cap: String((isObj(v) ? v.cap : null) ?? PARAPET.cap) };
+  out.overhang = 0;
+  delete out.verge;
 }
 
 /** One roof window: {side, at, up, width, height}, a rectangle on the slope. */
@@ -1632,6 +1693,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     if (!to) throw new HouseError(`${r.src}.joins: no roof is named '${r.joins}' (the roofs: ${roofs.map((o) => o.name).join(', ')})`);
     if (to === r) throw new HouseError(`${r.src}.joins: a roof cannot run into itself`);
     if (to.joins === r.name) throw new HouseError(`${r.src}.joins: '${r.name}' and '${to.name}' run into each other: only the lower one joins the higher`);
+    if (r.outline) throw new HouseError(`${r.src}.joins: a roof along curved walls cannot run into another roof`);
   }
   // a canopy's posts (#122): under its free corners by default, standing on the garden
   const rawRoofs: any[] = levelRaw ? (Array.isArray(levelRaw.roofs) ? levelRaw.roofs : []) : truthy(site0.roofs) ? site0.roofs : truthy(site0.roof) ? [site0.roof] : [];

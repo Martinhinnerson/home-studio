@@ -9,6 +9,7 @@ import type { Editor } from './editor.ts';
 import type { RoomChange, RoomMerge, RoomSplit } from '../core/room-repair.ts';
 import { neighbourRooms } from '../core/room-repair.ts';
 import type { HouseDocument } from './document.ts';
+import { countsWords } from './panel-areas.ts';
 import { applyMerge, applySplit, mergeLosses, mergeNeedsAsk, mergePlan, needsAsk, roomsByKey, type Loss } from './room-choices.ts';
 import { polyline } from './overlay.ts';
 import * as THREE from 'three';
@@ -75,10 +76,11 @@ function choice(name: string, value: string, checked: boolean, text: string): HT
 
 const roomName = (ed: Editor, floor: string, key: string) => String(roomsByKey(ed.doc!, floor).get(key)?.name ?? key);
 const fieldName = (field: string) => ({ name: t('name'), floor: t('floor finish'), ceiling: t('ceiling finish'), buildup: t('floor build-up'), area: t('Home Assistant area'),
-  temperature: t('temperature sensor'), humidity: t('humidity sensor') } as Record<string, string>)[field] ?? field;
+  temperature: t('temperature sensor'), humidity: t('humidity sensor'), counts_as: t('how it counts in the area totals') } as Record<string, string>)[field] ?? field;
 /** A material's id as words. */
 const plain = (v: unknown) => String(v).replace(/_/g, ' ');
-const lossText = (l: Loss) => `${l.name}: ${fieldName(l.field)}${typeof l.value === 'string' ? ` “${l.field === 'floor' || l.field === 'ceiling' ? plain(l.value) : l.value}”` : ''}`;
+const lossValue = (field: string, v: string) => (field === 'floor' || field === 'ceiling' ? plain(v) : field === 'counts_as' ? countsWords(v) : v);
+const lossText = (l: Loss) => `${l.name}: ${fieldName(l.field)}${typeof l.value === 'string' ? ` “${lossValue(l.field, l.value)}”` : ''}`;
 export const droppedText = (losses: Loss[]) => (losses.length ? t('Dropped: {list}', { list: losses.map(lossText).join('; ') }) : t('Nothing is dropped.'));
 
 /** Selects a room by its key, wherever it now stands in the list. */

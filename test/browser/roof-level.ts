@@ -1,10 +1,10 @@
 // The Roof entry of the floor list (#423), with the roofs on a roof level (#368) and the old way
 // (site.roofs): the roof plan and 3D, selecting a roof, dormer and roof window, the Roof tool, the
 // inspector, delete and one undo each, and ordinary tools going back to the top floor.
-// Screenshots: ROOFLEVEL_SHOTS (default out/roof-level-shots).
+// And solar panels on the slopes (#878). Screenshots: ROOFLEVEL_SHOTS (default out/roof-level-shots).
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium, serveEditor } from './guard.ts';
 import { pressInShow } from './show-open.ts';
 
@@ -298,6 +298,38 @@ try {
     await page.close();
     console.log('roof-level (lean-to, #858): ok');
   }
+  // #889: a hip wing runs into the main roof from its Properties (offered as it overlaps), and a side against a wall
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(server.url + '?example=workshop&view=plan');
+    await page.waitForFunction(() => (window as any).studio?.ed?.house, null, { timeout: 15000 });
+    const text = `house: Ell\nsite: {ground: false}\nfloors:\n  - id: ground\n    z: 0\n    walls:\n${walls}\n  - {id: roof, kind: roof, roofs: [{name: Main, type: gable, ridge: x, pitch: 35}, {name: Wing, type: hip, pitch: 35, rect: [2, -3, 5, -0.125]}]}\n`;
+    await page.evaluate((t) => { const { ed } = (window as any).studio; ed.load(t, ed.source); }, text);
+    const until = (fn: string) => page.waitForFunction(`(() => { const [main, wing] = window.studio.ed.doc.house().site.roofs; return ${fn}; })()`, null, { timeout: 8000 });
+    await until(`wing?.name === 'Wing'`);
+    const select = (i: number) => page.evaluate((i) => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: `roof.roofs[${i}]` })); }, i);
+    await page.click('[role=tab][data-tab=properties]');
+    await select(1);
+    const runs = page.locator('#properties #roof-joins');
+    assert.deepEqual(await runs.locator('option').allTextContents(), ['none', 'Main']);
+    assert.equal(await page.locator('#properties [data-roof=against]').count(), 0, 'a hip roof has no sides against a wall');
+    await runs.selectOption('Main');
+    await until(`wing.joins === 'Main' && wing.ridge === 'y'`);
+    await page.keyboard.press('3');
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: join(shots, 'hip-wing.png') });
+    await page.keyboard.press('1');
+    await select(0);
+    await page.waitForSelector('#properties [data-roof=against]');
+    assert.equal(await page.locator('#properties #roof-joins').count(), 0, 'nothing higher for the main roof to run into');
+    await page.click('#properties [data-roof=against] [data-side=e]');
+    await until(`JSON.stringify(main.against) === '["e"]'`);
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log('roof-level (runs into, #889): ok');
+  }
   // #744: a house opened as a person opens one is whole, walls and roof; going down to a floor keeps whole walls, H cuts
   {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -313,6 +345,106 @@ try {
     assert.equal((await state()).whole, false, 'the Whole walls button cuts down');
     await page.close();
     console.log('roof-level (open whole, #744): ok');
+  }
+  // #878: solar panels: placed on the slope under the pointer or by Enter, dragged, changed and removed, one undo each
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(server.url + '?example=workshop&view=plan');
+    const ready = () => page.waitForFunction(() => (window as any).studio.ed.ready, null, { timeout: 15000 });
+    const until = (fn: string) => page.waitForFunction(fn, null, { timeout: 8000 }).catch(async (e) => { await page.screenshot({ path: join(shots, 'solar-fail.png') }); console.log('waited for', fn); throw e; });
+    await ready();
+    await page.evaluate((t) => { const { ed } = (window as any).studio; ed.load(t, ed.source); }, readFileSync(join(import.meta.dir, '../fixtures/model/solar.yaml'), 'utf8'));
+    await ready();
+    const bar = () => page.evaluate(() => document.querySelector('#context-bar')!.getBoundingClientRect().height);
+    const at = async (x: number, y: number) => page.evaluate(([x, y]) => { const { vp } = (window as any).studio, b = vp.el.getBoundingClientRect(), [a, c] = vp.toScreen([x, y, vp.floorZ()]); return [b.left + a, b.top + c] as [number, number]; }, [x, y] as const);
+    const solar = (i: number) => `(window.studio.ed.raw.floors.at(-1).roofs[${i}].solar ?? [])`;
+    const undo = async (fn: string) => { await page.keyboard.press('Control+z'); await until(fn); await ready(); };
+    await page.click('#floors [data-roof]');
+    await until(`window.studio.vp.roof && document.querySelectorAll('[data-roof-part=solar]').length === 6`);
+    await page.screenshot({ path: join(shots, 'solar-plan.png') });
+    await page.locator('#tools [data-tool=roof]').first().evaluate((e: HTMLElement) => e.click());
+    const low = await bar();
+
+    // a click takes a group; Properties counts it, and fields and the handle change it
+    let p = await at(6, 1.5);
+    await page.mouse.click(p[0], p[1]);
+    await until(`window.studio.ed.selection?.src === 'roof.roofs[0].solar[0]'`);
+    await page.click('[role=tab][data-tab=properties]');
+    assert.equal(await page.locator('#properties [data-solar=sum]').innerText(), '10 · 19.53 m²');
+    await page.screenshot({ path: join(shots, 'solar-properties.png') });
+    await page.locator('#properties').getByLabel('Columns', { exact: true }).fill('4');
+    await page.locator('#properties').getByLabel('Columns', { exact: true }).press('Enter');
+    await until(`${solar(0)}[0].columns === 4`);
+    await ready();
+    await until(`document.querySelector('#properties [data-solar=sum]').textContent === '8 · 15.62 m²'`);
+    const foot = { d0: 0.6 * Math.cos(35 * Math.PI / 180), d1: (0.6 + 3.464) * Math.cos(35 * Math.PI / 180) }, y = (foot.d0 + foot.d1) / 2;
+    p = await at(6, y);
+    const to = await at(7, y);
+    await page.mouse.move(p[0], p[1]);
+    await page.mouse.down();
+    await page.mouse.move(to[0], to[1], { steps: 5 });
+    await page.mouse.up();
+    await until(`Math.abs(${solar(0)}[0].at - 7) < 0.08`);
+    await ready();
+    await undo(`${solar(0)}[0].at === 6`);
+    await undo(`${solar(0)}[0].columns === 5`);
+
+    // Properties of the roof: how many there are, and more of them; Escape leaves it, a click on a slope lays them
+    p = await at(16.2, 4.5);
+    await page.mouse.click(p[0], p[1]);
+    await until(`window.studio.ed.selection?.src === 'roof.roofs[1]'`);
+    await page.click('#properties [data-act=add-solar]');
+    await until(`/Click a roof slope/.test(document.body.innerText)`);
+    assert.equal(await bar(), low, 'the tool bar is no taller while placing');
+    await page.keyboard.press('Escape');
+    await until(`!/Click a roof slope/.test(document.body.innerText)`);
+    await page.click('#properties [data-act=add-solar]');
+    p = await at(20, 7.5);
+    await page.mouse.move(p[0] - 10, p[1]);
+    await page.mouse.move(p[0], p[1]);
+    await until(`[...document.querySelectorAll('.tool-tag')].some((e) => /Solar panels · Hip · 2 × 4/.test(e.textContent))`);
+    await page.screenshot({ path: join(shots, 'solar-ghost.png') });
+    await page.mouse.click(p[0], p[1]);
+    await until(`${solar(1)}.length === 3 && window.studio.ed.selection?.src === 'roof.roofs[1].solar[2]'`);
+    await ready();
+    assert.equal(await page.evaluate(`${solar(1)}[2].side`), 'n');
+    await page.keyboard.press('Delete');
+    await until(`${solar(1)}.length === 2`);
+    await ready();
+    await undo(`${solar(1)}.length === 3`);
+    await undo(`${solar(1)}.length === 2`);
+    p = await at(16.2, 4.5);
+    await page.mouse.click(p[0], p[1]);
+    await until(`window.studio.ed.selection?.src === 'roof.roofs[1]'`);
+    await page.click('#properties [data-act=add-solar]');
+    await page.keyboard.press('Enter');                       // for the drawing, not the button again: on the selected roof
+    await until(`${solar(1)}.length === 3`);
+    await ready();
+    await undo(`${solar(1)}.length === 2`);
+
+    // by keyboard, from Search on a floor: the roof level opens and Enter lays them where there is most sun
+    await page.locator('#floors button[title^="ground ·"]').click();
+    await until(`!window.studio.vp.roof`);
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('solceller');
+    await until(`document.querySelector('#find .cmd-row')?.dataset.command === 'roof-solar'`);
+    await page.keyboard.press('Enter');
+    await until(`window.studio.vp.roof && /Click a roof slope/.test(document.body.innerText)`);
+    const before = await page.evaluate(`[0,1,2,3].reduce((n, i) => n + window.studio.ed.raw.floors.at(-1).roofs[i].solar.length, 0)`) as number;
+    await page.keyboard.press('Enter');
+    await until(`[0,1,2,3].reduce((n, i) => n + window.studio.ed.raw.floors.at(-1).roofs[i].solar.length, 0) === ${before + 1} && window.studio.ed.selection?.path.includes('solar')`);
+    await ready();
+
+    // in 3D the built panels are taken by a click
+    await page.keyboard.press('3');
+    await ready();
+    await until(`window.studio.vp.objectsWhere((x) => x.part === 'solar').length >= 7`);
+    await page.screenshot({ path: join(shots, 'solar-3d.png') });
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log('roof-level (solar panels, #878): ok');
   }
 } finally {
   await browser.close();

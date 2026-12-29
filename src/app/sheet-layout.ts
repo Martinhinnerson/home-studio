@@ -19,6 +19,9 @@ import { lang, msg, t, tn } from './i18n.ts';
 import { languageSelect, sheetLanguage } from './sheet-names.ts';
 import { facadeNames } from './facade-options.ts';
 import { parseFacade } from '../export/facade.ts';
+import { facadeFiles } from './facade-files.ts';
+import { looseChoice } from './loose-choice.ts';
+import type { FacadeModels } from '../export/facade-things.ts';
 import { h } from './panel.ts';
 import { plannedChoice } from './planned-choice.ts';
 import { freeSpot, fullBox, pageOf, problemsOf, viewName, wallChoices, type WallChoice } from './sheet-model.ts';
@@ -100,7 +103,7 @@ export function sheetsDialog(ed: Editor): void {
       Object.assign(v, { wall: w.wall, face: w.face, floor: w.floor, title: w.label });
     }
     // try it on the sheet to learn its size, then put it where it is clear of the others
-    const trial = composeSheet(house, ed.raw, { ...spec, views: [...spec.views, { ...v, at: [0, 0], src: 'new' } as unknown as SheetViewSpec] }, words());
+    const trial = composeSheet(house, ed.raw, { ...spec, views: [...spec.views, { ...v, at: [0, 0], src: 'new' } as unknown as SheetViewSpec] }, { ...words(), models });
     const own = trial.views.find((p) => p.index === spec.views.length + 1);
     if (own) {
       const box = fullBox(own, v.title as string | undefined);
@@ -152,16 +155,17 @@ export function sheetsDialog(ed: Editor): void {
 
   async function exportFile(what: 'pdf' | 'svg' | 'all'): Promise<void> {
     try {
+      await reading;
       const now = ed.fileDoc!.house({ dir: '.' }), title = now.name || 'House';
       let name: string, problems: number, missing: string[] = [];
       const save = async (svgs: string[], pdfTitle: string) => { const w = await writePdf(svgs, pdfTitle, pdfFonts); missing = w.missing; downloadBytes(name, w.bytes, 'application/pdf'); };
       if (what === 'all') {
-        const set = sheetSet(now, ed.raw, { check, planned, ...words() });
+        const set = sheetSet(now, ed.raw, { check, planned, models, ...words() });
         name = `${fileBase(title)}-sheets.pdf`;
         problems = set.problems.length;
         await save(set.sheets.map((s) => s.svg), set.pdfTitle);
       } else {
-        const c = composeSheet(now, ed.raw, now.sheets!.find((s) => s.id === sheetId)!, { check, planned, ...words() });
+        const c = composeSheet(now, ed.raw, now.sheets!.find((s) => s.id === sheetId)!, { check, planned, models, ...words() });
         name = `${fileBase(title)}-sheet-${fileBase(c.number)}.${what}`;
         problems = c.problems.length;
         if (what === 'svg') downloadBytes(name, new TextEncoder().encode(c.svg), 'image/svg+xml');
@@ -275,6 +279,13 @@ export function sheetsDialog(ed: Editor): void {
       h('label', {}, t('From the left, mm'), field({ 'data-key': 'view-x', name: 'view-x', type: 'number', step: '1' }, String(Math.round(at[0]!)), (x) => x !== '' && move(i, [Number(x), at[1]!]))),
       h('label', {}, t('From the top, mm'), field({ 'data-key': 'view-y', name: 'view-y', type: 'number', step: '1' }, String(Math.round(at[1]!)), (y) => y !== '' && move(i, [at[0]!, Number(y)]))),
     ];
+    if (v.view === 'facade') {
+      const loose = looseChoice(house, !!v.loose, 'sl-check');
+      loose.box.dataset.key = 'view-loose';
+      loose.box.onchange = () => setView(i, { loose: loose.box.checked || null });
+      loose.show(true);
+      parts.push(loose.row);
+    }
     if (v.view === 'plan') {
       const preset = (v.preset && v.preset in PRESETS ? v.preset : 'drawing') as PresetName;
       let layers: DrawingLayer[] | undefined;
@@ -328,6 +339,18 @@ export function sheetsDialog(ed: Editor): void {
       addPanel());
   }
 
+  /** The model files of what stands outside, for the facades (#907): read anew when those things change, then drawn. */
+  let models: FacadeModels | undefined, modelsFor = '', reading: Promise<void> = Promise.resolve();
+  const files = facadeFiles(ed.source);
+  function readModels(): void {
+    const sides = specs().flatMap((s) => s.views.filter((v) => v.view === 'facade')), loose = sides.some((v) => v.loose);
+    if (!sides.length) return;
+    const key = JSON.stringify([loose, house.site.outdoor, house.floors.map((f) => [f.furniture, f.devices]), house.models, house.defaults]);
+    if (key === modelsFor) return;
+    modelsFor = key;
+    reading = files(house, loose).then((m) => { if (key === modelsFor) { models = m; render(); } });
+  }
+
   function render(): void {
     if (!dialog.isConnected || !ed.doc) return;
     const key = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-key]')?.dataset.key;
@@ -339,7 +362,8 @@ export function sheetsDialog(ed: Editor): void {
       const spec = sheet();
       selected = Math.max(0, Math.min(selected, (spec?.views.length ?? 1) - 1));
       if (hasElevation()) wallList();
-      composed = spec ? composeSheet(house, ed.raw, spec, { check, planned, ...words() }) : null;
+      readModels();
+      composed = spec ? composeSheet(house, ed.raw, spec, { check, planned, models, ...words() }) : null;
       drawHead();
       drawList();
       drawStage(spec);

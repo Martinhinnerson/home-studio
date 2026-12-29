@@ -53,7 +53,7 @@ export type Home = keyof typeof HOMES;
 /** By command id, or by the part before its ':' (the whole id wins). */
 const PLACES: Record<string, [Kind, Home]> = {
   tool: ['draw', 'tools'], 'tool:railings': ['draw', 'tools'], wall: ['draw', 'tools'], 'place-devices': ['draw', 'devices'], 'garden-things': ['draw', 'panel'],
-  'piece:balcony': ['draw', 'openings'], 'piece:porch': ['draw', 'openings'], 'piece:carport': ['draw', 'building'],
+  'piece:balcony': ['draw', 'openings'], 'piece:porch': ['draw', 'openings'], 'piece:carport': ['draw', 'building'], 'roof-solar': ['draw', 'tools'],
   view: ['go', 'views'], split: ['go', 'views'], render: ['go', 'views'], 'render-picture': ['go', 'views'], floor: ['go', 'floors'], roof: ['go', 'floors'], site: ['go', 'floors'],
   fit: ['go', 'display'], 'fit-house': ['go', 'display'], 'zoom-in': ['go', 'display'], 'zoom-out': ['go', 'display'], walk: ['go', 'display'],
   'camera-back': ['go', 'display'], 'camera-forward': ['go', 'display'], 'look-back': ['go', 'panel'], 'look-forward': ['go', 'panel'],
@@ -66,7 +66,7 @@ const PLACES: Record<string, [Kind, Home]> = {
   'sun-hours': ['study', 'studies'], sections: ['study', 'studies'], 'heat-loss': ['study', 'studies'], 'radio-reach': ['study', 'studies'], 'cut-fill': ['study', 'studies'], 'check-house': ['study', 'house'], 'design-rules': ['house', 'house'], missing: ['study', 'house'],
   copy: ['selection', 'menu'], paste: ['selection', 'menu'], sel: ['selection', 'many'], 'copy-to': ['selection', 'many'], arrange: ['selection', 'arrange'],
   'steps-stair': ['selection', 'panel'], repeat: ['selection', 'panel'],
-  'whole-house': ['selection', 'menu'], 'show-all': ['selection', 'menu'], 'door-opens': ['selection', 'panel'], 'opening-look': ['selection', 'panel'], 'window-well': ['selection', 'panel'], 'opening-shape': ['selection', 'panel'],
+  'whole-house': ['selection', 'menu'], 'show-all': ['selection', 'menu'], 'door-opens': ['selection', 'panel'], 'opening-look': ['selection', 'panel'], 'window-well': ['selection', 'panel'], 'opening-shape': ['selection', 'panel'], 'roof-edge': ['selection', 'panel'],
   'make-part': ['selection', 'panel'], 'show-everything': ['see', 'panel'], part: ['see', 'panel'],
   houses: ['house', 'plot'], 'try-house': ['house', 'plot'], 'make-house': ['house', 'plot'],
   'ground-heights': ['house', 'plot'], 'suggest-retaining': ['house', 'plot'], 'level-area': ['draw', 'tools'], 'level-here': ['selection', 'panel'], 'ramp-profile': ['selection', 'panel'], plot: ['house', 'plot'], automations: ['house', 'render'],

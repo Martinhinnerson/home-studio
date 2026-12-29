@@ -31,7 +31,7 @@ const LIB_TAG: Record<string, string> = {
   roof_tiles: 'roof', roof_metal: 'roof', roof_seam: 'roof',
 };
 /** Library ids that are the builder's internals, not finishes anyone picks. */
-const HIDDEN = new Set(['wall_cap', 'room_glow', 'car_glass', 'screen']);
+const HIDDEN = new Set(['wall_cap', 'room_glow', 'car_glass', 'screen', 'solar_panel']);
 
 export interface CatalogueEntry {
   id: string; name: string; kind: MaterialKind; color: string; source: 'library' | 'house' | 'colour';

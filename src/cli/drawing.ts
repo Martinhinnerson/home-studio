@@ -5,6 +5,8 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
+import type { FacadeModels } from '../export/facade-things.ts';
+import { modelsBeside } from './facade-files.ts';
 import { facadeChoices, facadeKey, facadeSvg, parseFacade } from '../export/facade.ts';
 import { loadHouse, problemText } from '../core/index.ts';
 import { forOthers } from '../core/house-parts.ts';
@@ -22,6 +24,8 @@ const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf|.
   --floor ID|site        a floor id (default the first) or the site plan
   --facade SIDE          instead of a floor: a whole side of the house as it is seen, north, east, south or west, with roof,
                          levels and the ground line; --facade Garage:north for a detached building
+  --loose                with --facade: also garden furniture and other loose things outside; by default only what is
+                         fixed to the building is drawn, and the title block names the rest
   --sheet A4|A3          default A3
   --scale 50|100|200|500|1/4"=1'-0" default: the most detailed that fits; a scale that does not fit is an error
   --orientation landscape|portrait   default landscape, else portrait when only that fits
@@ -70,6 +74,7 @@ export async function runDrawing(argv: string[]) {
     else if (a === '--site') opt.floor = 'site';
     else if (a === '--electrical') opt.electrical = 'on';
     else if (a === '--planned') opt.planned = 'on';
+    else if (a === '--loose') opt.loose = 'on';
     else if (a === '--levels') opt.levels = /^(off|false|no)$/.test(argv[i + 1] ?? '') ? (i++, '') : 'on';
     else if (a.startsWith('--')) opt[a.slice(2)] = argv[++i] ?? '';
     else pos.push(argv[i]);
@@ -132,14 +137,16 @@ export async function runDrawing(argv: string[]) {
   if (opt.note) o.note = opt.note;
   if (opt.check) o.check = opt.check === 'on';
   if (opt.date) o.date = opt.date;
-  let facade: ReturnType<typeof parseFacade> | undefined;
+  let facade: ReturnType<typeof parseFacade> | undefined, models: FacadeModels | undefined;
+  if (opt.loose && opt.facade === undefined) { console.error('--loose: only with --facade'); process.exit(1); }
   if (opt.facade !== undefined) {
     const not = ['floor', 'preset', 'layers', 'overlay', 'electrical', 'levels', 'list', 'phase'].filter((k) => opt[k]);
     if (not.length || toggles.size) { console.error(`--facade: not with ${not.length ? not.map((k) => `--${k}`).join(', ') : 'layers'}`); process.exit(1); }
     try { facade = parseFacade(forOthers(house, !!opt.planned), opt.facade); }
     catch (e) { console.error(`--facade: ${(e as Error).message}\nfacades: ${facadeChoices(house, o).map((c) => `${facadeKey(c)} (${c.name})`).join(', ')}`); process.exit(1); }
+    models = await modelsBeside(house, file, !!opt.loose);
     if (dxf) {
-      const x = (await import('../export/dxf.ts')).facadeDxf(house, facade.side, { ...o, building: facade.building });
+      const x = (await import('../export/dxf.ts')).facadeDxf(house, facade.side, { ...o, building: facade.building, models, loose: !!opt.loose });
       await writeFile(out, x.dxf);
       return console.log(`${x.name}: DXF in metres -> ${out}\nlayers: ${Object.entries(x.layers).map(([n, c]) => `${n} ${c}`).join(', ')}`);
     }
@@ -150,7 +157,7 @@ export async function runDrawing(argv: string[]) {
     return console.log(`${x.floor === 'site' ? 'site plan' : `floor ${x.floor}`}: DXF in metres -> ${out}\nlayers: ${Object.entries(x.layers).map(([n, c]) => `${n} ${c}`).join(', ')}`);
   }
   let d;
-  try { d = facade ? facadeSvg(house, facade.side, { ...o, building: facade.building }) : drawingSvg(house, o); }
+  try { d = facade ? facadeSvg(house, facade.side, { ...o, building: facade.building, models, loose: !!opt.loose }) : drawingSvg(house, o); }
   catch (e) {
     if (e instanceof DrawingFitError) { console.error(e.message); process.exit(3); }
     throw e;

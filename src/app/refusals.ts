@@ -70,6 +70,7 @@ const PLAIN: [RegExp, string, boolean?][] = [
   [/follows the walls under it: give it a rectangle/, msg('This roof follows the walls under it. Choose a rectangle under Covers in Properties to move or size it.')],
   [/\.joins: neither end of it lies under/, msg('One of these roofs runs into the other, and they would no longer meet')],
   [/: it cannot run into it/, msg('The roof is too high to run into the other one')],
+  [/\.joins: (only a gable, hip or shed roof|a gambrel roof cannot|a roof along curved walls cannot)/, msg('Only a gable, hip or shed roof can run into another roof')],
   // a lean-to that continues another roof (#858)
   [/does not stand against an eaves side|, so it slopes down to the /, msg('A lean-to continues this roof, or is to: it has to stand against its eaves side')],
   [/a floor cannot be called 'site'|a floor id cannot start with @/, msg('That name cannot be used for a floor. Choose another.')],
@@ -77,6 +78,20 @@ const PLAIN: [RegExp, string, boolean?][] = [
   [/^its pitch and eaves follow the roof it continues/, msg('Its pitch and eaves follow the roof it continues. Untick that first to set them.')],
   [/is marked confirmed, so it cannot follow/, msg('Its pitch or eaves are marked confirmed, so it cannot follow another roof')],
   [/\.continues: (only a shed roof|'.*'( is flat| follows curved walls| itself continues))/, msg('A lean-to continues this roof and needs its slope. Untick that on the lean-to first.')],
+  // solar panels (#878)
+  [/solar panels do not fit on the slope: .* below the break/, msg('The solar panels reach over the break in the roof. Use fewer rows, or lay them higher or lower.')],
+  [/solar panels do not fit on the slope: .* up it, and there is room/, msg('There is no room for that many rows of solar panels there. Use fewer rows, or lay them lower down.')],
+  [/solar panels do not fit on the slope: their lower edge/, msg('The solar panels come too near the eaves or the break. Lay them higher up.')],
+  [/solar panels do not fit on the slope: they run/, msg('The solar panels come too near the end of the slope. Use fewer columns, or move them in.')],
+  [/solar panels do not fit on the slope: .* a hip/, msg('The solar panels come too near the hip, where two slopes meet. Use fewer columns, or move them away from it.')],
+  [/solar panels lie over or too near a roof window/, msg('A roof window is in the way of the solar panels')],
+  [/solar panels lie over or too near a dormer/, msg('A dormer is in the way of the solar panels')],
+  [/solar panels lie over or too near a chimney/, msg('A chimney is in the way of the solar panels')],
+  [/another roof is in the way of the solar panels/, msg('Another roof is in the way of the solar panels')],
+  [/solar panels lie over other solar panels/, msg('There are solar panels there already')],
+  [/no slope facing . for solar panels|\.solar\[\d+\]: a shed roof has one slope/, msg('The roof has no slope on the side the solar panels lie on. Move or remove them first.')],
+  [/flat roof.* no slope for solar panels/, msg('A flat roof has no slope for solar panels. Remove them first.')],
+  [/takes no solar panels|takes no dormers, roof windows or solar panels|with dormers, roof windows or solar panels keeps to a rectangle/, msg('A roof along curved walls takes no dormers, roof windows or solar panels')],
   [/a shed roof has one slope/, msg('A shed roof has one slope. Move or remove the dormers and roof windows on the other side first.')],
   [/flat roof.* no slope for a (dormer|roof window)/, msg('A flat roof has no slope for dormers or roof windows. Remove them first.')],
   // the foundation's settings (#379)

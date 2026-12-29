@@ -3007,15 +3007,6 @@
      "coverage": {"type": "number", "exclusiveMinimum": 0, "description": "paint: m² per litre per coat"},
      "coats": {"type": "number", "exclusiveMinimum": 0, "description": "paint: coats (default 2)"},
      "name": {"type": "string"}
-    }, "additionalProperties": false},
-    "ceiling": {"type": "object", "description": "a unit price (#587)", "properties": {
-     "price": {"type": "number", "minimum": 0, "description": "per unit"},
-     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting and corner boards; pcs for items); l is paint litres and needs coverage"},
-     "waste": {"type": "number", "minimum": 0, "description": "per cent extra for cuts and spill"},
-     "pack": {"type": "number", "exclusiveMinimum": 0, "description": "the shop's pack size in unit: the shopping list rounds up to whole packs"},
-     "coverage": {"type": "number", "exclusiveMinimum": 0, "description": "paint: m² per litre per coat"},
-     "coats": {"type": "number", "exclusiveMinimum": 0, "description": "paint: coats (default 2)"},
-     "name": {"type": "string"}
     }, "additionalProperties": false}
    },
    "additionalProperties": false
@@ -3177,6 +3168,7 @@
      "face": {"enum": ["inner", "outer", "left", "right"]},
      "side": {"enum": ["north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest"], "description": "facade: the side of the building, by where it looks (#874)"},
      "building": {"type": "string", "description": "facade: a detached building's name; default the house itself"},
+     "loose": {"type": "boolean", "description": "facade: also garden furniture and other loose things outside (#907), default false"},
      "preset": {"enum": ["drawing", "furnished", "technical", "presentation", "electrical"], "description": "plan: the drawing preset (#228), default drawing"},
      "layers": {"type": "string", "description": "plan: layer overrides on the preset, e.g. +dims,-furniture"},
      "scale": {"type": ["string", "number"], "description": "1:50, 1:100, 1:200 or 1:500"},
@@ -3356,9 +3348,10 @@
       "hip",
       "flat",
       "shed",
-      "gambrel"
+      "gambrel",
+      "half-hip"
      ],
-     "description": "default gable; gambrel: a steep lower and a flatter upper slope a side (brutet tak)"
+     "description": "default gable; gambrel: a steep lower and a flatter upper slope a side (brutet tak); half-hip: a gable roof whose gables' tops are hipped (halvvalmat tak)"
     },
     "rect": {
      "type": "array",
@@ -3399,6 +3392,21 @@
      "exclusiveMinimum": 0,
      "description": "a gambrel: how far in from the walls (m, across the ridge) its slopes break (default a quarter of the half span)"
     },
+    "ridge_offset": {
+     "type": "number",
+     "description": "a gable roof: how far its ridge lies off the middle, metres (+: towards the north on a ridge along x, the east on one along y); the lower eaves stay at eave, the other side's stand higher"
+    },
+    "other_pitch": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "exclusiveMaximum": 80,
+     "description": "a gable roof: the north (ridge along x) or east (along y) slope's pitch, degrees, when unlike pitch (then the south or west slope's); without ridge_offset the ridge goes where both eaves are level"
+    },
+    "hip_drop": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "description": "a half-hipped roof: how far down from the ridge its hips come, metres (default a third of the way to the eaves)"
+    },
     "overhang": {
      "anyOf": [
       {
@@ -3423,6 +3431,22 @@
       }
      ],
      "description": "metres past the walls (default 0.4), or {eaves, gables} for each its own"
+    },
+    "parapet": {
+     "anyOf": [
+      {"type": "boolean"},
+      {"type": "null"},
+      {"type": "number", "minimum": 0.1, "maximum": 3},
+      {
+       "type": "object",
+       "properties": {
+        "height": {"type": ["number", "null"], "minimum": 0.1, "maximum": 3, "description": "metres from the roof's surface to the top of the capping (default 0.4)"},
+        "cap": {"type": ["string", "null"], "description": "the capping: a material id or \"#rrggbb\" (default roof_metal)"}
+       },
+       "additionalProperties": false
+      }
+     ],
+     "description": "a flat roof: the outer walls go up round it in place of an overhang, with a capping (#881). true, the height in metres, or {height, cap}"
     },
     "material": {
      "type": "string",
@@ -3560,7 +3584,7 @@
     },
     "joins": {
      "type": "string",
-     "description": "the name of a higher roof this (gable or shed) roof runs into: its ends under that roof run on to where the two meet, cut along the valleys"
+     "description": "the name of a higher roof this (gable, hip or shed) roof runs into: its ends under that roof run on to where the two meet, cut along the valleys; a hip roof is hipped only at its free end"
     },
     "continues": {
      "type": ["string", "null"],
@@ -3579,6 +3603,13 @@
       "$ref": "#/$defs/roofWindow"
      },
      "description": "roof windows lying in the slopes (a slope is cut through for each, with a frame and glass)"
+    },
+    "solar": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/solarPanels"
+     },
+     "description": "solar panels lying on the slopes, a group an entry (not on a flat roof)"
     },
     "posts": {
      "description": "a canopy on posts (a porch roof, a carport; needs rect): true puts them under the free corners; a list of [x, y]; or {at, size, material, base}",
@@ -3609,6 +3640,23 @@
     "frame": {"type": "string", "description": "the sash's material (default frame)"},
     "installs": {"$ref": "#/$defs/installs"},
     "entity": {"type": "string", "description": "a contact sensor (or cover) for it: the twin lists it as a window device"}
+   }
+  },
+  "solarPanels": {
+   "type": "object",
+   "required": ["side", "at"],
+   "additionalProperties": false,
+   "description": "solar panels on a roof's slope in rows and columns, 8 cm above its covering: at least 0.2 m from the slope's edges and 0.15 m from roof windows, dormers and chimneys",
+   "properties": {
+    "side": {"enum": ["n", "s", "e", "w"], "description": "the slope they lie on, by the way that slope faces"},
+    "at": {"type": "number", "description": "their middle along the ridge (x on a slope facing n or s, else y)"},
+    "up": {"type": "number", "minimum": 0, "description": "metres up the slope from the wall line to their lower edge (default 0.5)"},
+    "rows": {"type": "integer", "minimum": 1, "maximum": 30, "description": "how many up the slope (default 2)"},
+    "columns": {"type": "integer", "minimum": 1, "maximum": 30, "description": "how many along the ridge (default 4)"},
+    "lay": {"enum": ["portrait", "landscape"], "description": "each panel's long side up the slope (portrait, the default) or along the ridge"},
+    "panel": {"type": "array", "items": {"type": "number", "minimum": 0.2, "maximum": 4}, "minItems": 2, "maxItems": 2, "description": "one panel's [short side, long side], metres (default [1.134, 1.722])"},
+    "installs": {"$ref": "#/$defs/installs"},
+    "entity": {"type": "string", "description": "what they produce now (a power sensor): the twin lists it as a meter"}
    }
   },
   "dormer": {

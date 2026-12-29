@@ -13,7 +13,7 @@ const NAMES: Record<string, [name: string, words?: string]> = {
   brick: [msg('Brick|material'), 'tegelsten fasad'], render: [msg('Render|material'), 'stucco putsad fasad'],
   panel_white: [msg('Panel white|material'), 'fasad pärlspont'], boards_black: [msg('Boards black|material'), 'wood trä fasad brädor'],
   boards: [msg('Boards|material'), 'wood trä fasad brädor'], plinth: [msg('Plinth|material'), 'grund betong'],
-  roof_tiles: [msg('Roof tiles|material'), 'tegel taktegel tak'], roof_metal: [msg('Roof metal|material'), 'tak takplåt'], roof_seam: [msg('Standing seam|material'), 'tak bandtäckt takplåt'],
+  roof_tiles: [msg('Roof tiles|material'), 'tegel taktegel tak'], roof_metal: [msg('Roof metal|material'), 'tak takplåt'], roof_seam: [msg('Standing seam|material'), 'tak bandtäckt takplåt'], solar_panel: [msg('Solar panel|material'), 'solceller solpanel tak'],
   garage_panel: [msg('Garage panel|material')],
   wood_floor: [msg('Wood floor|material'), 'planks parkett plankgolv brädgolv'], herringbone: [msg('Herringbone|material'), 'parquet parkett trägolv'],
   floor_tiles: [msg('Floor tiles|material'), 'golvplattor kakel'], stone_tiles: [msg('Stone tiles|material'), 'stengolv klinker skiffer kalksten'],

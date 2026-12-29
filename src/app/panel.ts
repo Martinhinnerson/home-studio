@@ -105,7 +105,7 @@ import { balconySections, canopySections, isBalconyPath, type PieceUi } from './
 import { isTerrainPath } from './terrain-edit.ts';
 import { roofLook } from './panel-roof.ts';
 import { bayRoofCommand, docHouse, roofSection } from './tool-roof.ts';
-import { roofAt, roofRef } from '../core/roof-level.ts';
+import { roofPart, roofRef } from '../core/roof-level.ts';
 import { cornerBlock, cornerWallRows } from './panel-corners.ts';
 import { COVERING_COLOURS } from '../geom/coverings.ts';
 import { t } from './i18n.ts';
@@ -400,7 +400,7 @@ export class Panel {
       b.dataset.act = 'repeat';
       act.append(b);
     }
-    const del = iconBtn('trash', several ? t('Delete selected') : t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && (roofAt(s.path)?.w ?? roofAt(s.path)?.k) !== undefined) ? d.title : isPointSelection(s) ? t('Point') : isPlantingPath(s.path) ? t('Planting') : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
+    const del = iconBtn('trash', several ? t('Delete selected') : t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && roofPart(s.path)) ? d.title : isPointSelection(s) ? t('Point') : isPlantingPath(s.path) ? t('Planting') : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
     del.classList.add('danger');
     del.title = t('Delete (Del)');
     del.append(h('kbd', {}, t('Del')));

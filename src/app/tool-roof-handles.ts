@@ -6,7 +6,7 @@
 import { pairText, saidIn, showLength } from '../core/display-units.ts';
 import { frameKey } from '../core/frame.ts';
 import { roofInfo } from '../core/ops/roof.ts';
-import { rawRoofs, roofAt, roofIndexOfSrc, roofRef } from '../core/roof-level.ts';
+import { rawRoofs, roofAt, roofIndexOfSrc, roofPart, roofRef } from '../core/roof-level.ts';
 import type { House } from '../core/spec.ts';
 import type { EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
@@ -22,7 +22,7 @@ const REACH = 14, TOUCH_REACH = 24;
 /** Two opposite sides nearer than this on the screen show no handles. */
 const ROOM = 34;
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const PART: Record<RoofGrip['kind'], string> = { size: 'size', move: 'move', pitch: 'pitch', overhang: 'overhang', dormer: 'on', window: 'on', chimney: 'on' };
+const PART: Record<RoofGrip['kind'], string> = { size: 'size', move: 'move', pitch: 'pitch', overhang: 'overhang', dormer: 'on', window: 'on', solar: 'on', chimney: 'on' };
 
 export class RoofHandles extends Tool {
   readonly name = 'roof-handles';
@@ -90,10 +90,10 @@ export class RoofHandles extends Tool {
     const near = this.grips(at.house, at.i).map((g) => { const [sx, sy] = this.screen(g); return { g, d: Math.hypot(sx - x, sy - y) }; }).sort((a, b) => a.d - b.d)[0];
     if (near && near.d <= (ev.pointerType === 'touch' ? TOUCH_REACH : REACH)) return { ...at, g: near.g };
     // the roof itself, in the plan: only the selected one, so a drag elsewhere still moves the view
-    const s = this.ed.selection!, part = roofAt(s.path)!;
-    if (!this.body || !this.flat || ev.shiftKey || part.k !== undefined || part.w !== undefined) return null;
-    const hit = roofAt(this.ed.pickSelection(ev)?.path ?? []);
-    return hit?.i === at.i && hit.k === undefined && hit.w === undefined ? { ...at, g: { kind: 'move', at: [0, 0, this.fz] } } : null;
+    const s = this.ed.selection!;
+    if (!this.body || !this.flat || ev.shiftKey || roofPart(s.path)) return null;
+    const path = this.ed.pickSelection(ev)?.path ?? [];
+    return roofAt(path)?.i === at.i && !roofPart(path) ? { ...at, g: { kind: 'move', at: [0, 0, this.fz] } } : null;
   }
 
   hover(ev: PointerEvent): void { this.hovering(ev); }

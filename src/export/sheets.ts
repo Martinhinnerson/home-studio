@@ -13,6 +13,7 @@ import { presetOf, presetOptions } from './presets.ts';
 import { sectionSvg } from './section.ts';
 import { elevationSvg } from './elevation.ts';
 import { facadeSvg } from './facade.ts';
+import type { FacadeModels } from './facade-things.ts';
 import { FRAME, Ink, INK, PAD, STRIP, esc, f2, frame, scaleBar, svgDoc, type Placement, type Pt } from './sheet.ts';
 import { svgsToPdf } from './pdf.ts';
 import { sheetWords, type SheetLanguage } from './sheet-words.ts';
@@ -30,7 +31,7 @@ export interface PlacedView {
 }
 export interface ComposedSheet { id: string; number: string; title: string; svg: string; views: PlacedView[]; problems: string[] }
 export interface SheetSetResult { /** with Helvetica only, as DrawingSet's */ readonly pdf: Uint8Array; pdfTitle: string; sheets: ComposedSheet[]; problems: string[] }
-export interface SheetOptions extends SheetLanguage, PlannedOption { date?: string; units?: Units; title?: string; check?: boolean }
+export interface SheetOptions extends SheetLanguage, PlannedOption { date?: string; units?: Units; title?: string; check?: boolean; /** for the facades (#907) */ models?: FacadeModels }
 
 interface Drawn { svg: string; w: number; h: number; name: string; toSheet(a: number, b: number): Pt; preset?: string }
 
@@ -49,7 +50,7 @@ function drawView(house: House, raw: unknown, v: SheetViewSpec, o: SheetOptions)
     return { svg: d.svg, w: d.width, h: d.height, name: d.name, toSheet: d.toSheet };
   }
   if (v.view === 'facade') {
-    const d = facadeSvg(house, v.side!, { building: v.building, scale, bare: true, units: o.units, ...lang });
+    const d = facadeSvg(house, v.side!, { building: v.building, models: o.models, loose: v.loose, scale, bare: true, units: o.units, ...lang });
     return { svg: d.svg, w: d.width, h: d.height, name: d.name, toSheet: d.toSheet };
   }
   const d = elevationSvg(house, raw, v.wall!, { scale, bare: true, units: o.units, ...lang, face: v.face, floor: v.floor });

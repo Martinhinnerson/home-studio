@@ -31,10 +31,13 @@ import { splitOpen } from './split-view.ts';
 import type { ShowRow } from './show-rows.ts';
 import { panelCommands, reveal } from './command-panels.ts';
 import { msg, t } from './i18n.ts';
+import { selectedRoof } from './roof-actions.ts';
+import { joinChoices } from '../core/roof-joins.ts';
 import { plotHouseCommands } from './plot-houses-commands.ts';
 import { drawnAreaCommands } from './drawn-area.ts';
 import { siteHandCommands } from './site-handedit-commands.ts';
 import { piecePick } from './piece-pick.ts';
+import { startSolar } from './tool-solar.ts';
 import { stairPick } from './stair-pick.ts';
 import { wallPick } from './wall-pick.ts';
 import { underActions } from './stair-under.ts';
@@ -91,7 +94,8 @@ export const WORDS: Record<string, string> = {
   'tool:stairs': 'stairs|floor opening|void|hatch|trappa trappor|bjälklagsöppning|lucka',
   'tool:furniture': 'furniture|library|möbler|möbelbibliotek',
   'tool:devices': 'devices|lamps|sensors|enheter|lampor|sensorer',
-  'tool:roof': 'roof|dormer|chimney|tak|takkupa|skorsten',
+  'roof-edge': 'parapet|flat roof|roof edge|coping|capping|overhang|sarg|taksarg|platt tak|krönbeslag|krönplåt|takkant|utsprång',
+  'tool:roof': 'roof|dormer|chimney|half-hip|half-hipped|jerkinhead|hip drop|ridge off centre|off-centre ridge|asymmetric roof|pitch per side|other side pitch|tak|takkupa|skorsten|halvvalmat|halvvalm|valm|förskjuten nock|osymmetriskt tak|andra sidans lutning',
   'tool:paint': 'paint|colour|color|material|måla|färg',
   'paint-ceiling': 'ceiling|ceiling material|ceiling colour|panel ceiling|panelled ceiling|innertak|tak i rummet|måla tak|måla taket|paneltak|panel i taket',
   'tool:dimension': 'dimension|annotation|mått|måttsätt',
@@ -108,6 +112,7 @@ export const WORDS: Record<string, string> = {
   'railing-join': 'join railings|merge railing|sammanfoga räcken',
   'piece:balcony': 'balcony|add a balcony|balkong|lägg till balkong',
   'piece:porch': 'porch roof|canopy|entrance roof|door canopy|lean-to|skärmtak|förstutak|entrétak|tak över dörren',
+  'roof-solar': 'solar panels|photovoltaic|pv|solar cells|solceller|solpaneler|solcellsanläggning',
   'piece:carport': 'carport|car shelter|car port|parking roof|biltak|bilskydd',
   'tool:railings': 'railings|railing|handrail|balustrade|guard rail|balcony railing|deck railing|räcke|räcken|ledstång|balkongräcke|trallräcke',
   'tool:building': 'building|add building house cottage garage shed outbuilding template|byggnad|lägg till byggnad hus stuga garage förråd mall|second house|another house|ett hus till|andra huset',
@@ -211,6 +216,8 @@ export const WORDS: Record<string, string> = {
   'remove-point': 'remove point|delete corner|remove corner|ta bort punkt|ta bort hörn',
   'turn-back': 'turn rotate back -90|vrid tillbaka rotera',
   'edit-roof': 'edit roof|roof handles|change roof|redigera tak|ändra tak',
+  'roof-joins': 'runs into|joins|wing roof|l-shaped house|t-shaped house|valley|roof meets roof|löper in i|vinkelhus|flygeltak|ränndal|tak möter tak',
+  'roof-against': 'against a wall|butts against|no overhang|mot en vägg|mot vägg|inget utsprång',
   'edit-piece': 'edit piece|edit furniture|change parts|furniture editor|parts of a piece|legs|cushions|redigera möbel|ändra delar|möbelredigerare|möbelns delar|bygg möbel',
   replace: 'replace|swap|exchange furniture|change type|byt ut|ersätt|byt möbel',
   duplicate: 'duplicate|clone|duplicera',
@@ -392,6 +399,7 @@ export function commandList(deps: CommandDeps): Command[] {
   piece('balcony', t('Add a balcony'), 'openings', 'floor');
   piece('porch', t('Add a porch roof'), 'openings', 'floor');
   piece('carport', t('Add a carport'), 'building', 'site');
+  add('roof-solar', t('Tools'), t('Add solar panels'), () => startSolar(ed), { reason: noHouse || (ed.house?.site.roofs.some((r) => r.type !== 'flat' && !r.outline) ? '' : t('The house needs a sloping roof first')) });   // #878
   // #875, #876: the turning stairs are kinds of the Stair tool; #893: the row in Properties
   for (const [k, label] of [['lw', t('Add an L stair with wedge steps')], ['uw', t('Add a U stair with wedge steps')], ['spiral', t('Add a spiral stair')]] as const) {
     add(`stair:${k}`, t('Tools'), label, () => { if (ed.alternative) return void ed.lookOnly(); stairPick.want = k; deps.setTool('stairs'); }, { reason: noHouse, needs: { level: 'floor' } });
@@ -553,6 +561,14 @@ export function commandList(deps: CommandDeps): Command[] {
     { reason: noHouse || (!wellKind ? t('Select a door or window first') : offersWell(ed, ed.selected[0]) ? '' : t('Select a window or door whose lower edge is below the ground outside')) });
   add('opening-shape', t('Selection'), t('Shape of the window or passage: round, arched, six-sided'), rowOf('#panel-body .shape-pictures'),
     { reason: noHouse || (kinds.length && kinds.every((k) => k === 'window' || k === 'open') ? '' : t('Select a window or a passage first')) });
+  // a roof of an L- or T-shaped house running into another, and the sides against a wall (#889): rows of its Properties
+  const sr = ed.house ? selectedRoof(ed) : null, roofNow = sr ? ed.house!.site.roofs[sr.i] : undefined;
+  add('roof-joins', t('Selection'), t('Runs into (another roof)'), rowOf('#panel-body [data-roof=joins]'),
+    { reason: noHouse || (!sr ? t('Select a roof first') : joinChoices(ed.house!, sr.i).length || roofNow?.joins ? '' : t('Select a roof that overlaps another roof')) });
+  add('roof-against', t('Selection'), t('Against a wall'), rowOf('#panel-body [data-roof=against]'),
+    { reason: noHouse || (!sr ? t('Select a roof first') : roofNow?.type !== 'hip' && !roofNow?.continues && !roofNow?.outline ? '' : t('Select a gable, shed or flat roof first')) });
+  const flatRoof = ed.selected.length === 1 && ed.selected[0]!.kind === 'roof' && (ed.doc?.get(ed.selected[0]!.path) as { type?: unknown } | undefined)?.type === 'flat';
+  add('roof-edge', t('Selection'), t('Edge of a flat roof: overhang or parapet'), rowOf('#panel-body [data-roof="edge"] select'), { reason: noHouse || (flatRoof ? '' : t('Select a flat roof first')) });
   add('repeat', t('Selection'), t('Repeat'), () => openRepeat(ed), { reason: noHouse || (repeatable(ed) ? '' : t('Select something that can be copied')) });
   // a point of the selected garden shape (#848): the panel's button; on the canvas a click on a +
   add('add-point', t('Selection'), t('Add point'), () => pointEdit(ed)?.add(), { reason: noHouse || (pointEdit(ed)?.points() ? '' : t('Select a garden shape first')) });

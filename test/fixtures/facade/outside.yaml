@@ -1,0 +1,68 @@
+# Made up for what stands and hangs outside on the facade drawings (#907): one storey, a deck to the south with
+# furniture on it (one with a model of the house's own), blinds and a shutter outside three windows and one inside,
+# lamps on the walls and along a path, a garage to the east, and garden things too far away to be the house's.
+house: Outside house
+site:
+  grade: -0.2
+  plot: [-15, -20, 30, 20]
+  geo: {lat: 60.0, lon: 15.0, north_deg: 0}
+  features:
+    - {id: terrace, type: deck, points: [[1, -3.15], [7, -3.15], [7, -0.15], [1, -0.15]], height: 0.2}
+  outdoor:
+    - {type: box, name: Bench, at: [8.6, -0.6], size: [1.6, 0.5, 0.8]}
+    - {type: box, name: Hidden box, at: [8.0, 7.0], size: [0.8, 0.8, 1.0]}
+    - {type: parts, name: Table, at: [3, -1.8], z: 0.2, model: "house:lounger", size: [1.8, 0.8, 0.9]}
+    - {type: box, name: Far shed, at: [-10, -12], size: [2, 2, 2]}
+    - {type: tree, at: [-4, -6], size: [3, 3, 6]}
+models:
+  lounger:
+    name: Lounger
+    category: Outdoor
+    size: [1.8, 0.8, 0.9]
+    materials: {wood: {role: frame, color: "#aa8855"}}
+    parts:
+      - {shape: box, size: [1.8, 0.8, 0.1], at: [0, 0, 0.3], material: wood}
+      - {shape: box, size: [0.1, 0.8, 0.9], at: [-0.85, 0, 0], material: wood}
+      - {shape: box, size: [0.1, 0.8, 0.3], at: [0.85, 0, 0], material: wood}
+buildings:
+  - {name: Garage, at: [16, 0], rot: 0}
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+    height: 2.5
+    facade: render
+    walls:
+      - from: [0, 0]
+        to: [10, 0]
+        outer: true
+        thickness: 0.3
+        openings:
+          - {type: window, offset: 0.5, width: 1.2, sill: 0.9, head: 2.1, covering: {type: roller, side: out}}
+          - {type: window, offset: 5, width: 1.2, sill: 0.9, head: 2.1, covering: {type: shutter}}
+          - {type: window, offset: 8, width: 1.2, sill: 0.9, head: 2.1, covering: {type: venetian}}
+      - {from: [10, 0], to: [10, 6], outer: true, thickness: 0.3, openings: [{type: window, offset: 2, width: 1.2, sill: 0.9, head: 2.1, covering: {type: venetian, side: out}}]}
+      - {from: [10, 6], to: [0, 6], outer: true, thickness: 0.3}
+      - {from: [0, 6], to: [0, 0], outer: true, thickness: 0.3}
+    rooms: [{key: living, name: Living room, rects: [[0.15, 0.15, 9.85, 5.85]]}]
+    lamps:
+      - {kind: lantern, name: Door lamp, at: [4, -0.19], out: s, z: 1.8, outdoor: true}
+      - {kind: bollard, name: Path lights, points: [[-1, -1], [-1, -9]], outdoor: true}
+      - {kind: floor, name: Reading lamp, at: [2, 2]}
+  - id: garage
+    name: Garage
+    building: Garage
+    z: -0.2
+    height: 2.4
+    facade: boards
+    walls:
+      - {from: [0, 0], to: [4, 0], outer: true, thickness: 0.2}
+      - {from: [4, 0], to: [4, 5], outer: true, thickness: 0.2}
+      - {from: [4, 5], to: [0, 5], outer: true, thickness: 0.2}
+      - {from: [0, 5], to: [0, 0], outer: true, thickness: 0.2}
+    rooms: [{key: car, name: Car, rects: [[0.1, 0.1, 3.9, 4.9]]}]
+  - id: roof
+    kind: roof
+    roofs:
+      - {name: Roof, type: gable, floor: ground, ridge: x, pitch: 30, overhang: 0.4}
+      - {name: Garage roof, type: gable, floor: garage, ridge: y, pitch: 25, overhang: 0.3}

@@ -54,6 +54,7 @@ import { alongWall, lengthLabel, scaleBar, wallDims } from './plan-dims.ts';
 import { typeLength } from './type-length.ts';
 import { wallLengthSpan, wallPieceSpan, type SpanOr } from './type-length-logic.ts';
 import { floorWalls } from './edits.ts';
+import { solarPick } from './solar-pick.ts';
 import { deletionDraft, deviceDeletion, partDeletion, wallRooms } from './removal.ts';
 import { linkAgain, showDimensions } from './tool-dimension.ts';
 import { sizeLabels } from './size-labels.ts';
@@ -890,6 +891,8 @@ ed.openRoof = (s) => {
   openFromSite(() => setRoof(roofBuildings(house)?.get(at.i) ?? null));
   ed.select(s);
 };
+
+solarPick.open = () => { if (ed.selection?.kind === 'roof' && vp.site) ed.openRoof(ed.selection); else if (!vp.roof) setRoof(); solarPick.want = true; setTool('roof'); };      // #878
 
 /** The building on screen (#598); undefined at the Site level, which all of them share. */
 const shownBuilding = () => (vp.site ? undefined : vp.roof ? vp.roofBuilding : buildingAt(vp.floors, vp.floor));
@@ -2305,7 +2308,7 @@ $('#export-drawing').onclick = async () => {
   if (!ed.ready || !ed.house) return ed.toast(t('Open a valid house and wait for it to build.'));
   const { drawingDialog } = await import('./drawing-export.ts');
   fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
-  drawingDialog(ed.house, ed.floorId, ed.raw);
+  drawingDialog(ed.house, ed.floorId, ed.raw, ed.source);
 };
 $('#menu-sheets').onclick = async () => {
   if (!panel.commitPending()) return;

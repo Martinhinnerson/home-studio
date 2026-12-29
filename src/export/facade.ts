@@ -15,7 +15,8 @@ import { checkLine } from './drawing.ts';
 import { sheetWords, type SheetLanguage, type SheetWords } from './sheet-words.ts';
 import { COMPASS, compassWord, facadeName } from './elevation-names.ts';
 import { facadeBuildings, facadeShell, type Shell, type ShellTriangle } from './facade-model.ts';
-import { joined, visibleLines, type LineKind, type P2D, type SeenLine, type SeenTriangle } from './hidden-lines.ts';
+import { seenThings, type FacadeModels } from './facade-things.ts';
+import { byThing, joined, visibleLines, type LineKind, type P2D, type SeenLine, type SeenTriangle } from './hidden-lines.ts';
 import { INK, Ink, LW, THIN, esc, f2, frame, levelText, place, placeBare, slug, svgDoc, type Pt } from './sheet.ts';
 
 export { FACADE_SIDES, type FacadeSide } from '../core/sheets.ts';
@@ -26,6 +27,8 @@ export interface FacadeOptions extends SheetLanguage, PlannedOption {
   sheet?: SheetSize; scale?: DrawingScale; orientation?: Orientation;
   title?: string; date?: Date | string; units?: Units; note?: string; check?: boolean;
   bare?: boolean;            // only the drawing at `scale` (required), no frame or title block (#230)
+  models?: FacadeModels;     // the model files of what stands outside (facade-things.ts facadeModels, #907); without them those are boxes
+  loose?: boolean;           // garden furniture and other things outside that are not fixed to the building too; default off: they are named as left out (#907)
 }
 export interface FacadeLevel { kind: 'floor' | 'eaves' | 'ridge' | 'roof'; label: string; z: number }
 /** x: metres from the facade's left end as seen; z: the house's heights (the ground floor is 0). */
@@ -91,13 +94,16 @@ function checkBuilding(house: House, building: string | null): void {
 }
 
 /** What does not depend on the sheet: kept for a house while it is the same object, as a dialog draws it over and over. */
-interface Seen { side: Side; length: number; lines: SeenLine[]; ground: P2D[]; ends: { x0: number; x1: number; z0: number; z1: number }; roofs: RoofFacts[]; shell: Shell }
-interface RoofFacts { name: string; area: number; eaves: number; ridge: number; pitches: { deg: number; at?: P2D; turn: number }[] }
-const shells = new WeakMap<House, Map<string, Shell>>(), views = new WeakMap<Shell, Map<Side, Seen>>();
+interface Seen { side: Side; length: number; lines: SeenLine[]; ground: P2D[]; ends: { x0: number; x1: number; z0: number; z1: number }; roofs: RoofFacts[]; shell: Shell; /** what is not drawn from this side */ left: string[] }
+interface RoofFacts { name: string; parapet?: true; area: number; eaves: number; ridge: number; pitches: { deg: number; at?: P2D; turn: number }[] }
+const shells = new WeakMap<House, Map<string, { shell: Shell; models?: FacadeModels }>>(), views = new WeakMap<Shell, Map<Side, Seen>>();
 
-function shellOf(house: House, building: string | null): Shell {
-  const m = shells.get(house) ?? shells.set(house, new Map()).get(house)!, k = building ?? '';
-  return m.get(k) ?? m.set(k, facadeShell(house, building)).get(k)!;
+function shellOf(house: House, building: string | null, models?: FacadeModels, loose = false): Shell {
+  const m = shells.get(house) ?? shells.set(house, new Map()).get(house)!, k = `${loose ? 'loose' : ''}:${building ?? ''}`, kept = m.get(k);
+  if (kept && kept.models === models) return kept.shell;
+  const shell = facadeShell(house, building, models, loose);
+  m.set(k, { shell, models });
+  return shell;
 }
 
 function look(shell: Shell, side: Side): Seen {
@@ -109,6 +115,12 @@ function look(shell: Shell, side: Side): Seen {
   const tris: SeenTriangle[] = shell.triangles.map((t) => ({ p: t.p.map((p) => [X(p) - w0, p[2], D(p)]) as SeenTriangle['p'], mat: t.mat, smooth: t.smooth, part: t.part, ...(t.clear ? { clear: true } : {}) }));
   const at = (x: number, d: number): P2 => [(x + w0) * right[0] - d * n[0], (x + w0) * right[1] - d * n[1]];
   const groundAt = (x: number, d: number) => shell.ground(...at(x, d));
+  const wall = least(tris.flatMap((t) => (WALLS.has(shell.parts[t.part]!.role) ? t.p.map((p) => p[2]) : [])));
+  const things = !shell.things.length ? null : seenThings(shell.things, (p) => [X(p) - w0, p[2], D(p)], shell.firstThing, wall, (from, to) => {   // #907
+    const line = groundLine(shell, tris, w1 - w0, groundAt, Math.min(0, from), Math.max(w1 - w0, to) + 0.1);
+    return (x) => heightOn(line, x);
+  });
+  if (things) tris.push(...things.tris);
   const reach = tris.flatMap((t) => t.p.filter((p) => p[1] < groundAt(p[0], p[2]) + 0.05).map((p) => p[0]));   // a deck past the end wall stands on it too
   const ground = groundLine(shell, tris, w1 - w0, groundAt, Math.min(-PAST, least(reach) - 0.4), Math.max(w1 - w0 + PAST, most(reach) + 0.4));
   const lines = visibleLines(tris, {
@@ -116,7 +128,7 @@ function look(shell: Shell, side: Side): Seen {
     ...(shell.flat === null ? { groundRange: [Math.min(...ground.map((p) => p[1])) - 3, Math.max(...ground.map((p) => p[1])) + 3] as [number, number] } : { groundRange: [shell.flat, shell.flat] as [number, number] }),
   });
   const xs = [...lines.flatMap((l) => [l.a[0], l.b[0]]), ...ground.map((p) => p[0])], hs = [...lines.flatMap((l) => [l.a[1], l.b[1]]), ...ground.map((p) => p[1])];
-  const seen: Seen = { side, length: w1 - w0, lines, ground, shell, roofs: roofFacts(shell, tris, lines),
+  const seen: Seen = { side, length: w1 - w0, lines, ground, shell, left: things?.left ?? [], roofs: roofFacts(shell, tris, lines),
     ends: { x0: least(xs), x1: most(xs), z0: least(hs), z1: most(hs) } };
   kept.set(side, seen);
   return seen;
@@ -206,9 +218,10 @@ function roofFacts(shell: Shell, tris: readonly SeenTriangle[], lines: readonly 
       const e = by.get(deg) ?? by.set(deg, { area: 0, tris: [] }).get(deg)!;
       e.area += plan; e.tris.push(tris[i]!);
     });
+    if (roof.parapet) eaves = ridge = ridge + roof.parapet.height;      // the top of the parapet (#881)
     if (area < 1) return [];
     const pitches = [...by].filter(([, e]) => e.area > area * 0.1).sort((p, q) => q[1].area - p[1].area).map(([deg, e]) => ({ deg, ...spotFor(deg, e.tris, tris, lines) }));
-    return [{ name: roof.name, area, eaves, ridge, pitches }];
+    return [{ name: roof.name, ...(roof.parapet ? { parapet: true as const } : {}), area, eaves, ridge, pitches }];
   }).sort((p, q) => q.area - p.area);
 }
 
@@ -247,7 +260,7 @@ export function facadeSvg(house: House, want: FacadeSide, opts: FacadeOptions = 
   house = forOthers(house, opts.planned);   // a planned part (#843) is not drawn for others unless asked for
   const building = opts.building || null, words = sheetWords(opts, house.language), { say } = words;
   checkBuilding(house, building);
-  const side = sideOfFacade(house, want, building), v = look(shellOf(house, building), side), { shell, ends, length } = v;
+  const side = sideOfFacade(house, want, building), v = look(shellOf(house, building, opts.models, opts.loose), side), { shell, ends, length } = v;
   const name = nameOf(house, building, side, words);
   const title = opts.title ?? (house.name || say('House')), units = opts.units ?? 'mm', sheet = opts.sheet ?? 'A3';
 
@@ -261,7 +274,7 @@ export function facadeSvg(house: House, want: FacadeSide, opts: FacadeOptions = 
   big.forEach((r, i) => {
     const of = i ? `${r.name}, ` : '';
     const add = (kind: FacadeLevel['kind'], text: string, z: number) => { if (!levels.some((l) => l.kind === kind && Math.abs(l.z - z) < 0.01)) levels.push({ kind, label: of + say(text, { z: levelText(z) }), z }); };
-    if (r.ridge - r.eaves < 0.02) add('roof', 'top of roof {z}', r.ridge);
+    if (r.ridge - r.eaves < 0.02) add('roof', r.parapet ? 'top of parapet {z}' : 'top of roof {z}', r.ridge);
     else { add('eaves', 'eaves {z}', r.eaves); add('ridge', 'ridge {z}', r.ridge); }
   });
   levels.sort((p, q) => p.z - q.z);
@@ -277,10 +290,10 @@ export function facadeSvg(house: House, want: FacadeSide, opts: FacadeOptions = 
   const S = new Ink('fa');
 
   // lines nearer each other than the pen is wide are one line on paper
-  const drawn = joined(v.lines.filter((l) => Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]) * K > 0.12), Math.max(0.0012, 0.08 / K));
-  for (const kind of ['through', 'detail', 'edge', 'outline'] as const) {
-    const of = drawn.filter((l) => l.kind === kind);
-    if (of.length) S.push(`<path data-lines="${kind}" d="${pathOf(of, toSheet)}" fill="none" stroke="${kind === 'through' ? THIN : INK}" stroke-width="${FACADE_LW[kind]}" stroke-linecap="round" stroke-linejoin="round"/>`);
+  const drawn = byThing(v.lines.filter((l) => l.of || Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]) * K > 0.12), (l) => joined(l, Math.max(0.0012, 0.08 / K)));
+  for (const thing of [undefined, ...new Set(drawn.flatMap((l) => l.of ?? []))]) for (const kind of ['through', 'detail', 'edge', 'outline'] as const) {
+    const of = drawn.filter((l) => l.kind === kind && l.of === thing);
+    if (of.length) S.push(`<path data-lines="${kind}"${thing ? ` data-of="${thing}"` : ''} d="${pathOf(of, toSheet)}" fill="none" stroke="${kind === 'through' ? THIN : INK}" stroke-width="${FACADE_LW[kind]}" stroke-linecap="round" stroke-linejoin="round"/>`);
   }
   S.poly(v.ground.map(([x, z]) => toSheet(x, z)), { stroke: INK, w: FACADE_LW.ground, closed: false, data: 'data-ground=""' });
 
@@ -309,8 +322,9 @@ export function facadeSvg(house: House, want: FacadeSide, opts: FacadeOptions = 
   const heights = main ? [base, ...(main.ridge - main.eaves < 0.02 ? [] : [main.eaves]), main.ridge] : [];
   if (main) S.vChain(heights.map(Y), ox - 8, K, units, { from: ox, key: 'heights' });
 
-  const left = shell.left.map((w) => say(w));
-  const notes = [...(compassWord(house, [0, 1]) ? [] : [say('sides as on the plan')]), ...(left.length ? [say('not drawn: {what}', { what: left.join(', ') })] : [])];
+  const left = [...new Set([...shell.left, ...v.left])].map((w) => say(w));
+  const notes = [...(compassWord(house, [0, 1]) ? [] : [say('sides as on the plan')]), ...(left.length ? [say('not drawn: {what}', { what: left.join(', ') })] : []),
+    ...(shell.boxes.length ? [say('drawn as a box: {what}', { what: shell.boxes.slice(0, 3).join(', ') + (shell.boxes.length > 3 ? ' …' : '') })] : [])];
   if (!opts.bare) frame(S, P, { sheet, title, subject: name, note: [...notes, opts.note ?? ''].filter(Boolean).join(' · '), words, check: checkLine(opts, words.lang), date: opts.date, units });
   const svg = svgDoc(P, sheet, `${title} · ${name} · 1:${P.scale}`, S.parts, ` data-facade="${want}"${building ? ` data-building="${esc(building)}"` : ''}`, !!opts.bare);
   const fileName = [slug(title) || 'house', ...(building ? [slug(building) || 'building'] : []), 'facade', want, '1', String(P.scale), sheet.toLowerCase()].join('-');

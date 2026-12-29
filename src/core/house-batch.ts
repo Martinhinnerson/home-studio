@@ -51,7 +51,7 @@ const same = (a: unknown, b: unknown) => a === b || canon(a) === canon(b);
 const TOP_LISTS = ['views', 'sheets', 'sections', 'circuits', 'constraints', 'paths', 'collections', 'ha_sensors', 'buildings', 'material_favourites', 'materials', 'components', 'opening_styles', 'models', 'house_parts'];
 const FLOOR_LISTS = ['walls', 'rooms', 'furniture', 'devices', 'lamps', 'motion', 'leaks', 'power', 'stairs', 'balconies', 'blocks', 'chimneys', 'voids', 'hidden'];
 const SITE_LISTS = ['features', 'outdoor', 'ramps', 'plantings', 'limits'];
-const IN_LISTS: Record<string, string[]> = { walls: ['openings', 'electrical'], features: ['gates'], blocks: ['cuts'], chimneys: ['openings'], roofs: ['dormers', 'windows'] };
+const IN_LISTS: Record<string, string[]> = { walls: ['openings', 'electrical'], features: ['gates'], blocks: ['cuts'], chimneys: ['openings'], roofs: ['dormers', 'windows', 'solar'] };
 
 /** The house as data, in one way of writing: a wall [x0, y0, x1, y1] as from and to, an empty list of things as none, marks
  *  in one order. Nothing else is evened out. */
@@ -195,7 +195,7 @@ const KINDS: Record<string, Kind> = {
   chimneys: { add: 'chimney.add', set: 'chimney.set', del: 'chimney.delete', target: 'chimney', place: true },
   voids: { add: 'void.add', set: 'void.set', del: 'void.delete', target: 'void', place: true, how: { names: { id: 'id' } } },
   hidden: { add: 'hidden.add', set: 'hidden.set', del: 'hidden.delete', target: 'id', how: { merge: ['in_wall'], names: { confirmed: 'confirmed', guessed: 'guessed' } } },
-  roofs: { add: 'roof.add', set: 'roof.set', del: 'roof.delete', target: 'roof', how: { merge: ['chimney'] } },
+  roofs: { add: 'roof.add', set: 'roof.set', del: 'roof.delete', target: 'roof', how: { merge: ['chimney', 'parapet'] } },
   features: { add: 'feature.add', set: 'feature.set', del: 'feature.delete', target: 'feature' },
   ramps: { add: 'ramp.add', set: 'ramp.set', del: 'ramp.delete', target: 'ramp' },
   plantings: { add: 'planting.add', set: 'planting.set', del: 'planting.delete', target: 'id' },
@@ -325,6 +325,7 @@ function parts(list: string, ref: string, a: Obj, b: Obj): Op[][] {
     ...(a.continues && !b.continues ? [[{ op: 'roof.set', roof: ref, continues: null, pitch: b.pitch ?? null, eave: b.eave ?? null, low: b.low ?? null }]] : []),
     ...inside(a.dormers, b.dormers, { del: (i) => ({ op: 'dormer.delete', dormer: `${ref}.dormers[${i}]` }), set: (i, x, y) => setting('dormer.set', { dormer: `${ref}.dormers[${i}]` }, x, y), add: (y) => adding('dormer.add', { roof: ref }, y) }),
     ...inside(a.windows, b.windows, { del: (i) => ({ op: 'roof_window.remove', window: `${ref}.windows[${i}]` }), set: (i, x, y) => setting('roof_window.set', { window: `${ref}.windows[${i}]` }, x, y), add: (y) => adding('roof_window.add', { roof: ref }, y) }),
+    ...inside(a.solar, b.solar, { del: (i) => ({ op: 'solar.remove', solar: `${ref}.solar[${i}]` }), set: (i, x, y) => setting('solar.set', { solar: `${ref}.solar[${i}]` }, x, y), add: (y) => adding('solar.add', { roof: ref }, y) }),
     ...single(setting('canopy.set', { roof: ref }, a, b)),
   ];
   if (list === 'features') return inside(a.gates, b.gates, { del: (i) => ({ op: 'gate.delete', gate: `${ref}.gates[${i}]` }), set: (i, x, y) => setting('gate.set', { gate: `${ref}.gates[${i}]` }, x, y), add: (y) => adding('gate.add', { feature: ref }, y) });

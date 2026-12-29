@@ -7,6 +7,7 @@ import { loadHouse, problemText } from '../core/index.ts';
 import { sheetSet } from '../export/sheets.ts';
 import { savePdf } from './pdf-fonts.ts';
 import { cliLanguage } from '../app/sheet-names.ts';
+import { modelsBeside } from './facade-files.ts';
 
 const HELP = `usage: home-studio sheets <house.yaml> -o set.pdf [--sheet ID[,ID]] [--svg DIR] [--units mm|m] [--date TEXT] [--no-check] [--lang en|sv] [--planned] [--force]
 The sheets: list of the house file as one PDF, a page per sheet (docs/format.md, Sheets). Each view keeps its
@@ -42,7 +43,8 @@ export async function runSheets(argv: string[]): Promise<number> {
   const only = opt.sheet ? opt.sheet.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
   let lang;
   try { lang = cliLanguage(opt.lang, loaded.house.language); } catch (e) { console.error((e as Error).message); return 1; }
-  const set = sheetSet(loaded.house, loaded.document.raw(), { ...lang, only, check, planned, date: opt.date, units: opt.units as 'mm' | 'm' | undefined });
+  const sides = loaded.house.sheets.flatMap((s) => s.views.filter((v) => v.view === 'facade'));
+  const set = sheetSet(loaded.house, loaded.document.raw(), { ...lang, ...(sides.length ? { models: await modelsBeside(loaded.house, file, sides.some((v) => v.loose)) } : {}), only, check, planned, date: opt.date, units: opt.units as 'mm' | 'm' | undefined });
   if (!set.sheets.length) { console.error(`no sheet ${only!.join(', ')}; sheets: ${loaded.house.sheets.map((s) => s.number).join(', ')}`); return 2; }
   for (const p of set.problems) console.error(p);
   if (set.problems.length && !force) { console.error(`${set.problems.length} problem${set.problems.length === 1 ? '' : 's'}; nothing written (--force writes them flagged)`); return 3; }

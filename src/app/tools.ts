@@ -21,6 +21,7 @@ import { VoidHandles } from './tool-void-handles.ts';
 import { BlockHandles } from './tool-block-handles.ts';
 import { SizeHandles } from './tool-size-handles.ts';
 import { RoofHandles } from './tool-roof-handles.ts';
+import { WallTopHandle } from './tool-wall-top.ts';
 import { nudgeRoof, turnRoof, turnRoofCommands } from './roof-actions.ts';
 import { OpeningTool } from './tool-openings.ts';
 import { RoomTool } from './tool-rooms.ts';
@@ -62,6 +63,8 @@ export class SelectTool extends MoveTool {
   private readonly sizes = new SizeHandles(this.ed, () => this.handling, this.slider);
   /** The faces of a selected solid block (#223). */
   private readonly blocks = new BlockHandles(this.ed, () => this.handling);
+  /** The top of a selected low wall, in 3D (#908). */
+  private readonly wallTop = new WallTopHandle(this.ed, () => this.handling);
   /** A selected roof's sides, ridge, eaves and what is on it, at the roof level (#872). */
   private readonly roofs = new RoofHandles(this.ed, () => this.handling && this.vp.roof, true);
   readonly gaps = new RailingGapHandles(this.ed, () => this.handling);      // a deck railing's openings (#847)
@@ -123,7 +126,7 @@ export class SelectTool extends MoveTool {
   }
   hover(ev: PointerEvent): void {
     if (this.vp.roof) return this.roofs.hovering(ev) || this.points.hovering(ev) ? this.leave() : this.ed.hover(this.roofTarget(ev));
-    if (this.handles.hover(ev) || this.openings.hovering(ev) || this.sizes.hovering(ev) || this.blocks.hovering(ev) || this.points.hovering(ev)) return this.leave();
+    if (this.handles.hover(ev) || this.openings.hovering(ev) || this.sizes.hovering(ev) || this.blocks.hovering(ev) || this.wallTop.hovering(ev) || this.points.hovering(ev)) return this.leave();
     super.hover(ev);
     // once a frame: in 3D each look under the pointer casts a ray through the model
     if (!this.over) requestAnimationFrame(() => {
@@ -162,7 +165,7 @@ export class SelectTool extends MoveTool {
     // a floor or the ground selected from a floor view does not move with a drag (#366)
     this.points.bodyDrags = !this.passes(this.ed.selection);
     if (this.buildings.down(ev)) return true;
-    if (this.openings.down(ev) || this.sizes.down(ev) || this.blocks.down(ev)) return true;
+    if (this.openings.down(ev) || this.sizes.down(ev) || this.blocks.down(ev) || this.wallTop.down(ev)) return true;
     this.grabbing = this.points.down(ev);
     if (this.grabbing || this.handles.down(ev) || this.pressHandle(ev)) return true;
     // an end of the selected section line (#439)
@@ -193,6 +196,7 @@ export class SelectTool extends MoveTool {
     else if (this.openings.dragging) this.openings.drag(ev);
     else if (this.sizes.dragging) this.sizes.drag(ev);
     else if (this.blocks.dragging) this.blocks.drag(ev);
+    else if (this.wallTop.dragging) this.wallTop.drag(ev);
     else if (this.grabbing) this.points.drag(ev);
     else if (this.box.active) this.box.move(ev);
     else super.drag(ev);
@@ -206,12 +210,13 @@ export class SelectTool extends MoveTool {
     if (this.openings.dragging) { this.openings.up(ev, moved); if (!moved && ev.altKey) this.click(ev); return; }
     if (this.sizes.dragging) return this.sizes.up(ev, moved);
     if (this.blocks.dragging) return this.blocks.up(ev, moved);
+    if (this.wallTop.dragging) return this.wallTop.up(ev, moved);
     if (this.grabbing) { this.grabbing = false; if (!moved && ev.shiftKey) { this.points.cancel(); return this.click(ev); } return this.points.up(ev, moved); }
     if (this.box.active) { if (moved) return this.box.end(); this.box.cancel(); return this.click(ev); }
     super.up(ev, moved);
   }
-  cancel(): void { this.roofs.cancel(); this.buildings.cancel(); this.grabbing = false; this.handles.cancel(); this.openings.cancel(); this.sizes.cancel(); this.blocks.cancel(); this.box.cancel(); this.points.cancel(); autoDims(this.ed)?.cancel(); sectionLines(this.ed)?.cancel(); super.cancel(); }
-  deactivate(): void { this.roofs.cancel(); this.buildings.cancel(); this.buildings.pick(null); typeLength(this.ed).close(); this.leave(); this.handles.show(false); this.handling = false; this.openings.cancel(); this.sizes.cancel(); this.blocks.cancel(); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); super.deactivate(); }
+  cancel(): void { this.roofs.cancel(); this.buildings.cancel(); this.grabbing = false; this.handles.cancel(); this.openings.cancel(); this.sizes.cancel(); this.blocks.cancel(); this.wallTop.cancel(); this.box.cancel(); this.points.cancel(); autoDims(this.ed)?.cancel(); sectionLines(this.ed)?.cancel(); super.cancel(); }
+  deactivate(): void { this.roofs.cancel(); this.buildings.cancel(); this.buildings.pick(null); typeLength(this.ed).close(); this.leave(); this.handles.show(false); this.handling = false; this.openings.cancel(); this.sizes.cancel(); this.blocks.cancel(); this.wallTop.cancel(); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); super.deactivate(); }
   click(ev: PointerEvent): void {
     if (this.vp.roof) return this.ed.select(this.roofTarget(ev));
     if (ev.altKey) {

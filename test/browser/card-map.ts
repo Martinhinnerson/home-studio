@@ -214,4 +214,5 @@ try {
   console.log(`card-map: ok (${shots})`);
 } finally {
   await browser.close();
+  await server.stop(true);      // else the process never ends
 }

@@ -13,6 +13,7 @@ import { pinView, solveTerrain } from './terrain.ts';
 import { ceilingOf, outerBox } from './site.ts';
 import { buildLamp } from './lamps.ts';
 import { buildRoofs } from './roof.ts';
+import { parapetWalls } from './parapet.ts';
 import type { ThingContext } from './furniture.ts';
 
 /** What a feature may be made from, and so what a kept one is compared by. A feature is built from a house that
@@ -149,7 +150,10 @@ export function buildRoofsKept(house: House, built: FloorBuild[], mats: Material
   const kind = keep.kind<Roofs>('roofs'), site = { roofs, grade: house.site.grade } as Site;
   // a dormer on the wall line reads the straight outer walls under it (dormer.ts, wallUnder): only those, and only what it reads
   const outer = (f: Floor) => f.walls.filter((w) => w.outer && w.angle == null && !w.arc).map((w) => ({ outer: true, horiz: w.horiz, rect: w.rect }));
-  const floors = house.floors.map((f) => ({ id: f.id, z: f.z, height: f.height, facade: f.facade, building: f.building, frame: f.frame, walls: outer(f) }) as unknown as Floor);
+  // a parapet is the walls carried up (#881): what it reads of them is all in parapetWalls()
+  const walls = roofs.some((r) => r.parapet) ? parapetWalls : outer;
+  const solar = roofs.some((r) => r.solar?.length);                 // solar panels keep clear of the chimneys (solar.ts)
+  const floors = house.floors.map((f) => ({ id: f.id, z: f.z, height: f.height, facade: f.facade, building: f.building, frame: f.frame, walls: walls(f), ...(solar && f.chimneys ? { chimneys: f.chimneys } : {}) }) as unknown as Floor);
   const shells = built.map((b, i) => ({ key: b.key, boxOut: b.boxOut ?? outerBox(house.floors[i]!) ?? undefined, knee: b.knee }));
   const inputs = { site, floors, shells };
   let hit = kind.get('', inputs);

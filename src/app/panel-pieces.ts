@@ -4,7 +4,7 @@
 // one undo step. Placed with the Doors & windows tool's Balcony and Porch roof and the Building tool's Carport
 // (tool-pieces.ts, tool-building.ts).
 import type { Rect } from '../core/spec.ts';
-import { rawRoofs, roofRef } from '../core/roof-level.ts';
+import { rawRoofs, roofPart, roofRef } from '../core/roof-level.ts';
 import { fieldUnit } from '../core/display-units.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { editRefusal, numberField, type Refusal } from './controls.ts';
@@ -81,7 +81,7 @@ const wrap = (el: HTMLElement): HTMLElement => { el.style.flexWrap = 'wrap'; ret
 /** A selected roof on posts (a porch roof, a carport): its size and its posts (its covering is under Look, panel-roof.ts); [] for another roof. */
 export function canopySections(ui: PieceUi, s: Selection): HTMLElement[] {
   const ed = ui.ed, target = roofOfSelection(s), house = docHouse(ed);
-  if (!target || target.k !== undefined || target.w !== undefined || !house) return [];
+  if (!target || roofPart(s.path) || !house) return [];
   const roof = house.site.roofs[target.i], raw = rawRoofs(ed.raw)[target.i];
   if (!roof?.posts || !roof.rect || !raw) return [];
   const ref = roofRef(house, target.i);
