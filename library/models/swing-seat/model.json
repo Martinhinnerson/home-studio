@@ -1,0 +1,48 @@
+{
+  "id": "swing-seat",
+  "name": "Garden swing seat",
+  "category": "Garden",
+  "size": [
+    2.1,
+    1.2,
+    1.71
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "metal": "metal"
+  },
+  "default_materials": {
+    "fabric": "fabric",
+    "metal": "white"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#7d8fa3",
+      "rough": 0.95,
+      "role": "fabric"
+    },
+    "metal": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "outdoor swinging sofa canopy porch gungsoffa hammock trädgård",
+  "type": "sofa",
+  "plan": "swing",
+  "main": "fabric",
+  "footprint": [
+    [0, 0, 1, 0.769],
+    [0, 0.769, 0.048, 1],
+    [0.952, 0.769, 1, 1]
+  ]
+}

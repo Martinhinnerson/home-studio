@@ -1,0 +1,44 @@
+{
+  "id": "gas-grill",
+  "name": "Gas grill",
+  "category": "Garden",
+  "size": [
+    1.3,
+    0.546,
+    1.155
+  ],
+  "facing": "n",
+  "roles": {
+    "dark": "dark",
+    "metal": "metal"
+  },
+  "default_materials": {
+    "dark": "black",
+    "metal": "steel"
+  },
+  "materials": {
+    "dark": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "dark"
+    },
+    "metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "barbecue bbq outdoor cooking grill grilla altan",
+  "type": "box",
+  "plan": "grill",
+  "main": "dark"
+}

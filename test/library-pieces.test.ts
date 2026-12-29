@@ -10,7 +10,8 @@ import { HouseDocument } from '../src/core/document.ts';
 import { words as SV } from '../src/app/lang/sv.ts';
 import { LIBRARY_GROUPS, libraryGroup } from '../src/app/library-groups.ts';
 import { modelName } from '../src/app/model-names.ts';
-import { itemSvg } from '../src/app/plan-items.ts';
+import { modelSymbol, PLAN_AS } from '../src/app/plan-models.ts';
+import { itemFootprint, itemSvg } from '../src/app/plan-items.ts';
 import { TYPES } from '../src/geom/furniture-shapes.ts';
 import type { Mesh } from '../src/geom/mesh.ts';
 
@@ -41,7 +42,7 @@ const parts = (tris: number[][]) => {
   tris.forEach((t, i) => { const b = boxes.get(find(i)) ?? [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let k = 0; k < 9; k++) { b[k % 3] = Math.min(b[k % 3]!, t[k]!); b[3 + (k % 3)] = Math.max(b[3 + (k % 3)]!, t[k]!); } boxes.set(find(i), b); });
   return [...boxes.values()];
 };
-/** Parts (by their boxes) that reach neither the floor, the wall or ceiling the piece hangs on, nor a part that does. */
+/** Parts (by their boxes; a shower's tap and head are on the wall behind it) that reach neither the floor, the wall or ceiling the piece hangs on, nor a part that does. */
 export function floating(mesh: Mesh, hangs: boolean): number[][] {
   const boxes = parts(triangles(mesh)), b = mesh.bounds()!, e = 0.0045, held = new Set<number>();
   boxes.forEach((q, i) => { if (q[2]! < b.min[2] + e || (hangs && (q[5]! > b.max[2] - e || q[1]! < b.min[1] + e))) held.add(i); });
@@ -66,6 +67,22 @@ export function doubled(mesh: Mesh): string[] {
   return [...new Set(out.map((s) => s.split(' at ')[0]!))].map((k) => out.find((s) => s.startsWith(k + ' '))!);
 }
 
+/** Closed parts whose faces look inwards: their volume comes out negative, and from outside one looks into them. */
+export function insideOut(mesh: Mesh): number[][] {
+  const tris = triangles(mesh), key = (t: number[], k: number) => `${Math.round(t[k]! * 1e4)},${Math.round(t[k + 1]! * 1e4)},${Math.round(t[k + 2]! * 1e4)}`;
+  const parent = tris.map((_, i) => i), find = (i: number): number => { while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!; return i; }, seen = new Map<string, number>();
+  tris.forEach((t, i) => { for (const k of [0, 3, 6]) { const j = seen.get(key(t, k)); if (j === undefined) seen.set(key(t, k), i); else parent[find(i)] = find(j); } });
+  const groups = new Map<number, number[][]>();
+  tris.forEach((t, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), t]));
+  return [...groups.values()].filter((g) => {
+    const edges = new Set<string>();
+    for (const t of g) for (const [a, b] of [[0, 3], [3, 6], [6, 0]] as const) edges.add(`${key(t, a)}>${key(t, b)}`);
+    if ([...edges].some((e) => { const [a, b] = e.split('>'); return !edges.has(`${b}>${a}`); })) return false;         // not closed: a leaf, a cloth
+    const o = g[0]!, v = g.reduce((s, t) => { const [ax, ay, az, bx, by, bz, cx, cy, cz] = t.map((q, k) => q - o[k % 3]!) as number[]; return s + ax! * (by! * cz! - bz! * cy!) - ay! * (bx! * cz! - bz! * cx!) + az! * (bx! * cy! - by! * cx!); }, 0) / 6;
+    return v < -1e-7;
+  }).map((g) => g[0]!);
+}
+
 describe('the pieces drawn for the library', () => {
   test('stand on their base in the size stated, light enough, whole and without doubled faces', async () => {
     const wrong: string[] = [];
@@ -76,27 +93,33 @@ describe('the pieces drawn for the library', () => {
       if (mesh.triangles() > 1800) wrong.push(`${m.id}: ${mesh.triangles()} triangles`);
       const kb = statSync(join(root, 'library/models', m.id, 'model.glb')).size / 1000;
       if (kb > 48) wrong.push(`${m.id}: ${kb} kB`);
-      for (const f of floating(mesh, !!m.z)) wrong.push(`${m.id}: a part hangs in the air at ${f.map((v) => v.toFixed(3)).join(' ')}`);
+      for (const f of floating(mesh, !!m.z || m.type === 'shower')) wrong.push(`${m.id}: a part hangs in the air at ${f.map((v) => v.toFixed(3)).join(' ')}`);
+      for (const f of insideOut(mesh)) wrong.push(`${m.id}: a part is inside out at ${f.slice(0, 3).map((v) => v.toFixed(3)).join(' ')}`);
       for (const d of doubled(mesh)) wrong.push(`${m.id}: two faces in one place, ${d}`);
       for (const g of mesh.groups.values()) if (g.pos.some((v) => !Number.isFinite(v)) || g.nrm.some((v) => !Number.isFinite(v))) wrong.push(`${m.id}: a point is not a number`);
     }
     expect(wrong).toEqual([]);
-  });
+  }, 20_000);
   test('are placed as their type at their height, drawn in the plan in their own way, and found by their words', () => {
-    const doc = HouseDocument.parse('house: T\nfloors:\n  - {id: g, z: 0, walls: [[0, 0, 40, 0]]}\n');
+    let count = 0;
     for (const m of LIBRARY_MODELS.filter((x) => x.words)) {
+      const doc = HouseDocument.parse('house: T\nfloors:\n  - {id: g, z: 0, walls: [[0, 0, 40, 0]]}\n');      // one each: each insert goes over the whole house
       const p = libraryPlacement(m), entry = made.find((x) => x.id === m.id)!;
       expect(Object.keys(TYPES), m.id).toContain(p.type);
       const id = insertFurniture(doc, 0, p.type, [2, 2], 0, Number(p.extra.z ?? 0), p.extra), it = doc.findItem(id)!.item;
       expect(it).toMatchObject({ type: p.type, model: m.model, size: m.size });
       expect(Number(it.z ?? 0)).toBe(m.z ?? 0);
       const svg = itemSvg({ furniture: [{ ...it, uid: id, src: id }], devices: [], stairs: [], wells: [] } as never);
+      const plan = itemFootprint({ ...it, uid: id, src: id } as never)!;
+      expect([m.id, p.type, plan.w, plan.d]).toEqual([m.id, p.type, m.size[0], p.type === 'round_table' ? m.size[0] : m.size[1]]);
       expect(entry.plan, m.id).toBeTruthy();
+      expect(modelSymbol(entry.plan!, m.model, 1, 1) ?? PLAN_AS[entry.plan!], `${m.id}: plan ${entry.plan}`).toBeTruthy();
       expect(svg.includes('data-proxy'), m.id).toBe(false);
       expect(svg, m.id).not.toMatch(/NaN|undefined/);
       expect(entry.facing).toBe('n');
       for (const q of [m.name, SV[m.name]!, m.words!.split(' ')[0]!]) expect(searchLibraryModels(q.replace(/[,×]/g, ' ')).map((x) => x.id), `${m.id}: ${q}`).toContain(m.id);
+      count += doc.house().floors[0]!.furniture.length;
     }
-    expect(doc.house().floors[0]!.furniture.length).toBe(made.length);
+    expect(count).toBe(made.length);
   });
 });

@@ -1,0 +1,50 @@
+{
+  "id": "hall-bench",
+  "name": "Hall bench with shoe rack",
+  "category": "Hall",
+  "size": [
+    0.9,
+    0.34,
+    0.49
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "fabric": "fabric",
+    "metal": "metal"
+  },
+  "default_materials": {
+    "frame": "oak",
+    "fabric": "grey",
+    "metal": "black"
+  },
+  "materials": {
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "fabric": {
+      "color": "#8a8f94",
+      "rough": 0.6,
+      "role": "fabric"
+    },
+    "metal": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "entry seat shoes hallway sittbänk skor skoställ",
+  "type": "box",
+  "plan": "bench",
+  "main": "frame"
+}

@@ -1,0 +1,36 @@
+{
+  "id": "picnic-table",
+  "name": "Picnic table",
+  "category": "Garden",
+  "size": [
+    1.8,
+    1.606,
+    0.745
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame"
+  },
+  "default_materials": {
+    "frame": "timber"
+  },
+  "materials": {
+    "frame": {
+      "color": "#b8895c",
+      "rough": 0.75,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "outdoor table with benches garden rastbord bänkbord uteplats",
+  "type": "table",
+  "plan": "picnic",
+  "main": "frame"
+}

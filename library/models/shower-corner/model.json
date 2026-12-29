@@ -1,0 +1,59 @@
+{
+  "id": "shower-corner",
+  "name": "Shower corner, glass",
+  "category": "Bathroom",
+  "size": [
+    0.9,
+    0.928,
+    2.13
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "soft": "soft",
+    "glass": "glass",
+    "metal": "metal"
+  },
+  "default_materials": {
+    "frame": "steel",
+    "soft": "porcelain",
+    "glass": "glass",
+    "metal": "steel"
+  },
+  "materials": {
+    "frame": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "frame"
+    },
+    "soft": {
+      "color": "#fbfbfa",
+      "rough": 0.2,
+      "role": "soft"
+    },
+    "glass": {
+      "color": "#bfe3f2",
+      "rough": 0.1,
+      "role": "glass"
+    },
+    "metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "shower cabin enclosure screen dusch duschkabin duschvägg",
+  "type": "shower",
+  "plan": "shower",
+  "main": "frame"
+}

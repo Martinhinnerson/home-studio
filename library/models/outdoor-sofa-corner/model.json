@@ -1,0 +1,43 @@
+{
+  "id": "outdoor-sofa-corner",
+  "name": "Outdoor sofa module, corner",
+  "category": "Garden",
+  "size": [
+    0.8,
+    0.8,
+    0.8
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "fabric": "fabric"
+  },
+  "default_materials": {
+    "frame": "timber",
+    "fabric": "fabric_light"
+  },
+  "materials": {
+    "frame": {
+      "color": "#b8895c",
+      "rough": 0.75,
+      "role": "frame"
+    },
+    "fabric": {
+      "color": "#e9dfcd",
+      "rough": 1,
+      "role": "fabric"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "garden lounge patio modular terrace loungesoffa altan uteplats modulsoffa",
+  "type": "sofa",
+  "plan": "model",
+  "main": "frame"
+}

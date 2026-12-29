@@ -15,6 +15,15 @@ const listed = async () => {
   return JSON.parse(p.stdout.toString());
 };
 
+/** The same model: the same materials and triangles in the same order. Not the same bytes: sin and cos may differ in their last
+ *  digit from one kind of computer to another, and the files are made on one kind and checked on others. */
+export function sameModel(a: Uint8Array, b: Uint8Array): boolean {
+  if (Buffer.from(a).equals(Buffer.from(b))) return true;
+  const [p, q] = [a, b].map((x) => readGlb(x, { name: 'm' }).nodes.flatMap((n) => [...n.mesh!.groups.values()]));
+  const near = (x: ArrayLike<number>, y: ArrayLike<number>, by: number) => x.length === y.length && Array.prototype.every.call(x, (v: number, i: number) => Math.abs(v - y[i]!) <= by);
+  return p!.length === q!.length && p!.every((g, i) => Bun.deepEquals(g.material, q![i]!.material) && near(g.pos, q![i]!.pos, 1e-5) && near(g.nrm, q![i]!.nrm, 0.01));
+}
+
 describe('library models', async () => {
   const all = await ids();
   test('the first two models exist', () => {
@@ -40,7 +49,7 @@ describe('library models', async () => {
       test('model.glb is what the generator makes now (run bun run library:build)', async () => {
         const g = await generator(id);
         const bytes = new Uint8Array(await readFile(join(MODELS, id, 'model.glb')));
-        expect(Buffer.from(bytes).equals(Buffer.from(glbOf(g.build(), id)))).toBe(true);
+        expect(sameModel(bytes, glbOf(g.build(), id))).toBe(true);
         const m = await readGlb(bytes, { name: id });
         const info = JSON.parse(await readFile(join(MODELS, id, 'model.json'), 'utf8'));
         const names = new Set<string>();
@@ -95,11 +104,26 @@ describe('library models', async () => {
     }
   });
 
-  test('regenerating changes nothing', async () => {
+  // over 200 models: the usual 5 s is short when the machine is busy
+  test('regenerating changes nothing', { timeout: 20_000 }, async () => {
     const before = await Promise.all(all.map(id => readFile(join(MODELS, id, 'model.glb'))));
     await buildAll();
     const after = await Promise.all(all.map(id => readFile(join(MODELS, id, 'model.glb'))));
-    before.forEach((b, i) => expect(Buffer.from(b).equals(Buffer.from(after[i]))).toBe(true));
+    before.forEach((b, i) => expect(sameModel(b, after[i]!)).toBe(true));
+  });
+
+  test('another computer\'s last digit is the same model, a moved corner is not', async () => {
+    const g = await generator('sofa-2-seat'), was = { sin: Math.sin, cos: Math.cos }, mac = glbOf(g.build(), 'm');
+    let other: Uint8Array;
+    try {
+      let n = 0; const off = (f: (x: number) => number) => (x: number) => f(x) * (1 + ((n++ % 3) - 1) * 2 ** -40);
+      Math.sin = off(was.sin); Math.cos = off(was.cos);
+      other = glbOf(g.build(), 'm');
+    } finally { Object.assign(Math, was); }
+    expect(Buffer.from(mac).equals(Buffer.from(other))).toBe(false);
+    expect(sameModel(mac, other)).toBe(true);
+    const moved = g.build(), first = [...moved.groups.values()][0]!; first.pos[0]! += 0.001;
+    expect(sameModel(mac, glbOf(moved, 'm'))).toBe(false);
   });
 
   // models that came in as a .glb (tools/library/import-glb.ts)

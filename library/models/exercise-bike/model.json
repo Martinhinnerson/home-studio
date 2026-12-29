@@ -1,0 +1,43 @@
+{
+  "id": "exercise-bike",
+  "name": "Exercise bike",
+  "category": "Hobby",
+  "size": [
+    0.52,
+    1.12,
+    1.109
+  ],
+  "facing": "n",
+  "roles": {
+    "dark": "dark",
+    "metal": "metal"
+  },
+  "default_materials": {
+    "dark": "black",
+    "metal": "grey"
+  },
+  "materials": {
+    "dark": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "dark"
+    },
+    "metal": {
+      "color": "#8a8f94",
+      "rough": 0.6,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "spinning gym indoor cycle fitness träningscykel spinningcykel gym",
+  "type": "box",
+  "plan": "bike",
+  "main": "dark"
+}

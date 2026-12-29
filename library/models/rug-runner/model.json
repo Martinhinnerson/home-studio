@@ -1,0 +1,42 @@
+{
+  "id": "rug-runner",
+  "name": "Rug, runner",
+  "category": "Decor",
+  "size": [
+    2.5,
+    0.8,
+    0.012
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "fabric_dark": "fabric_dark"
+  },
+  "default_materials": {
+    "fabric": "fabric"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#7d8fa3",
+      "rough": 0.95,
+      "role": "fabric"
+    },
+    "fabric_dark": {
+      "color": "#6c7b8c",
+      "rough": 0.95,
+      "role": "fabric_dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "carpet hallway long narrow stripes matta hall avlång ränder",
+  "type": "rug",
+  "plan": "rug",
+  "main": "fabric"
+}

@@ -1,0 +1,50 @@
+{
+  "id": "pot-large",
+  "name": "Large pot with shrub",
+  "category": "Garden",
+  "size": [
+    0.565,
+    0.588,
+    1.042
+  ],
+  "facing": "n",
+  "roles": {
+    "plant": "plant",
+    "soft": "soft",
+    "dark": "dark"
+  },
+  "default_materials": {
+    "plant": "hedge",
+    "soft": "grey",
+    "dark": "soil"
+  },
+  "materials": {
+    "plant": {
+      "color": "#5c8a54",
+      "rough": 0.95,
+      "role": "plant"
+    },
+    "soft": {
+      "color": "#8a8f94",
+      "rough": 0.6,
+      "role": "soft"
+    },
+    "dark": {
+      "color": "#5a4636",
+      "rough": 1,
+      "role": "dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "planter outdoor terrace plant olive kruka utekruka buxbom altan",
+  "type": "plant",
+  "plan": "plant",
+  "main": "plant"
+}

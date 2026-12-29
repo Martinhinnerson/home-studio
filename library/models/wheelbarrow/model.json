@@ -1,0 +1,57 @@
+{
+  "id": "wheelbarrow",
+  "name": "Wheelbarrow",
+  "category": "Garden",
+  "size": [
+    0.64,
+    1.673,
+    0.621
+  ],
+  "facing": "n",
+  "roles": {
+    "metal": "metal",
+    "dark": "dark",
+    "soft_metal": "soft_metal"
+  },
+  "default_materials": {
+    "metal": "plant",
+    "dark": "black",
+    "soft_metal": "steel"
+  },
+  "materials": {
+    "metal": {
+      "color": "#5e9a5a",
+      "rough": 0.9,
+      "role": "metal"
+    },
+    "dark": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "dark"
+    },
+    "soft_metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "soft_metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "garden tool cart skottkärra trädgård",
+  "type": "box",
+  "plan": "shelves",
+  "main": "metal",
+  "footprint": [
+    [0, 0, 0.143, 0.882],
+    [0.857, 0, 1, 0.882],
+    [0.143, 0.235, 0.857, 0.882],
+    [0.286, 0.882, 0.714, 1]
+  ]
+}

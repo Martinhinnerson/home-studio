@@ -2,6 +2,33 @@
   "about": "The open model library (CC0); written by `bun run library:build`",
   "models": [
     {
+      "id": "aquarium",
+      "name": "Aquarium on a cabinet",
+      "category": "Hobby",
+      "size": [
+        1,
+        0.448,
+        1.252
+      ],
+      "facing": "n",
+      "model": "lib:aquarium",
+      "thumb": "models/aquarium/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "glass": "glass",
+        "plant": "plant",
+        "soft": "soft",
+        "dark": "dark",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "fish tank pet water akvarium fiskar husdjur",
+      "type": "sideboard",
+      "plan": "aquarium",
+      "mirror": "handed"
+    },
+    {
       "id": "armchair-bentwood",
       "name": "Lounge chair, bent wood",
       "category": "Living",
@@ -110,6 +137,28 @@
       "plan": "armchair"
     },
     {
+      "id": "balcony-set",
+      "name": "Balcony table with two folding chairs",
+      "category": "Garden",
+      "size": [
+        1.774,
+        0.6,
+        0.841
+      ],
+      "facing": "n",
+      "model": "lib:balcony-set",
+      "thumb": "models/balcony-set/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "bistro cafe set small outdoor balkong cafébord uteplats",
+      "type": "table",
+      "plan": "table_two"
+    },
+    {
       "id": "bar-stool",
       "name": "Bar stool with back",
       "category": "Dining",
@@ -152,6 +201,28 @@
       "words": "standing tall cafe table ståbord cafébord högt",
       "type": "round_table",
       "plan": "round_table"
+    },
+    {
+      "id": "bath-freestanding",
+      "name": "Bath, freestanding",
+      "category": "Bathroom",
+      "size": [
+        1.7,
+        0.76,
+        0.58
+      ],
+      "facing": "n",
+      "model": "lib:bath-freestanding",
+      "thumb": "models/bath-freestanding/thumb.webp",
+      "roles": {
+        "soft": "soft",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "bathtub oval tub soaking badkar",
+      "type": "bathtub",
+      "plan": "bath"
     },
     {
       "id": "bathroom-tall",
@@ -242,6 +313,28 @@
       "words": "single bed wooden enkelsäng träsäng 90",
       "type": "bed",
       "plan": "bed"
+    },
+    {
+      "id": "bed-bench",
+      "name": "Bench for the foot of the bed",
+      "category": "Bedroom",
+      "size": [
+        1.2,
+        0.4,
+        0.47
+      ],
+      "facing": "n",
+      "model": "lib:bed-bench",
+      "thumb": "models/bed-bench/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "end of bed ottoman upholstered seat sittbänk pall sovrum",
+      "type": "box",
+      "plan": "model"
     },
     {
       "id": "bed-child",
@@ -352,6 +445,36 @@
       "words": "nightstand night table sängbord nattygsbord låda",
       "type": "sideboard",
       "plan": "chest"
+    },
+    {
+      "id": "bicycle",
+      "name": "Bicycle",
+      "category": "Hobby",
+      "size": [
+        0.614,
+        1.754,
+        1.031
+      ],
+      "facing": "n",
+      "model": "lib:bicycle",
+      "thumb": "models/bicycle/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "dark": "dark",
+        "soft_metal": "soft_metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0.286, 0, 0.714, 0.833],
+        [0, 0.333, 0.286, 0.722],
+        [0.714, 0.5, 1, 0.722],
+        [0.429, 0.833, 0.571, 1]
+      ],
+      "words": "bike city garage hallway cykel garage hoj",
+      "type": "box",
+      "plan": "bike",
+      "mirror": "handed"
     },
     {
       "id": "bin-wheelie",
@@ -532,6 +655,30 @@
       "keep_materials": true
     },
     {
+      "id": "cat-tree",
+      "name": "Cat tree",
+      "category": "Hobby",
+      "size": [
+        0.56,
+        0.48,
+        1.225
+      ],
+      "facing": "n",
+      "model": "lib:cat-tree",
+      "thumb": "models/cat-tree/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame",
+        "fabric_dark": "fabric_dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "scratching post pet climbing katt klösstolpe husdjur",
+      "type": "box",
+      "plan": "shelves",
+      "mirror": "handed"
+    },
+    {
       "id": "chair-shell",
       "name": "Chair, moulded seat",
       "category": "Dining",
@@ -708,6 +855,30 @@
       "plan": "chest"
     },
     {
+      "id": "chest-freezer",
+      "name": "Chest freezer",
+      "category": "Kitchen",
+      "size": [
+        1.11,
+        0.67,
+        0.85
+      ],
+      "facing": "n",
+      "model": "lib:chest-freezer",
+      "thumb": "models/chest-freezer/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "deep freeze ice cellar garage frys box källare",
+      "type": "fridge",
+      "plan": "cabinet",
+      "mirror": "handed"
+    },
+    {
       "id": "chest-tall",
       "name": "Chest of 6 drawers, tall",
       "category": "Bedroom",
@@ -778,6 +949,55 @@
       "mirror": "handed"
     },
     {
+      "id": "coat-hooks",
+      "name": "Coat hooks on a board",
+      "category": "Hall",
+      "size": [
+        0.8,
+        0.094,
+        0.139
+      ],
+      "facing": "n",
+      "model": "lib:coat-hooks",
+      "thumb": "models/coat-hooks/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "wall rack peg hallway krokar hängare klädkrokar hall",
+      "type": "box",
+      "z": 1.6,
+      "plan": "shelf"
+    },
+    {
+      "id": "coat-stand",
+      "name": "Coat stand",
+      "category": "Hall",
+      "size": [
+        0.536,
+        0.536,
+        1.806
+      ],
+      "facing": "n",
+      "model": "lib:coat-stand",
+      "thumb": "models/coat-stand/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0.333, 0, 0.667, 1],
+        [0, 0.333, 0.333, 0.667],
+        [0.667, 0.333, 1, 0.667]
+      ],
+      "words": "coat tree rack hat hallway klädträd rockhängare hall",
+      "type": "box",
+      "plan": "stand"
+    },
+    {
       "id": "coffee-table",
       "name": "Coffee table with shelf",
       "category": "Living",
@@ -840,6 +1060,29 @@
       "words": "hallway narrow entry table konsolbord hallbord smalt",
       "type": "table",
       "plan": "table"
+    },
+    {
+      "id": "cooker",
+      "name": "Cooker, freestanding",
+      "category": "Kitchen",
+      "size": [
+        0.6,
+        0.632,
+        0.907
+      ],
+      "facing": "n",
+      "model": "lib:cooker",
+      "thumb": "models/cooker/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "dark": "dark",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "stove oven hob range electric induction spis ugn häll",
+      "type": "oven",
+      "plan": "cooker"
     },
     {
       "id": "cooker-hood",
@@ -994,6 +1237,29 @@
       "mirror": "handed"
     },
     {
+      "id": "cushion-box",
+      "name": "Cushion box",
+      "category": "Garden",
+      "size": [
+        1.3,
+        0.618,
+        0.6
+      ],
+      "facing": "n",
+      "model": "lib:cushion-box",
+      "thumb": "models/cushion-box/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal",
+        "frame_dark": "frame_dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "garden storage chest patio dynlåda förvaring altan",
+      "type": "sideboard",
+      "plan": "chest"
+    },
+    {
       "id": "daybed",
       "name": "Daybed with drawers",
       "category": "Bedroom",
@@ -1038,6 +1304,34 @@
       "keep_materials": true
     },
     {
+      "id": "desk-corner",
+      "name": "Desk, corner",
+      "category": "Office",
+      "size": [
+        1.6,
+        1.6,
+        0.738
+      ],
+      "facing": "n",
+      "model": "lib:desk-corner",
+      "thumb": "models/desk-corner/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0, 1, 0.471],
+        [0, 0.471, 0.529, 0.529],
+        [0, 0.529, 0.471, 1]
+      ],
+      "words": "L-shaped work table vinkelskrivbord hörnbord arbetsbord",
+      "type": "desk",
+      "plan": "model",
+      "mirror": "diagonal"
+    },
+    {
       "id": "desk-long",
       "name": "Desk, long",
       "category": "Office",
@@ -1055,6 +1349,29 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "desk-standing",
+      "name": "Desk, sit and stand",
+      "category": "Office",
+      "size": [
+        1.6,
+        0.8,
+        0.74
+      ],
+      "facing": "n",
+      "model": "lib:desk-standing",
+      "thumb": "models/desk-standing/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "height adjustable standing work table ståbord arbetsbord elbord",
+      "type": "desk",
+      "plan": "table",
+      "mirror": "handed"
     },
     {
       "id": "dining-bench",
@@ -1203,6 +1520,28 @@
       "keep_materials": true
     },
     {
+      "id": "dog-bed",
+      "name": "Dog bed",
+      "category": "Hobby",
+      "size": [
+        0.9,
+        0.702,
+        0.2
+      ],
+      "facing": "n",
+      "model": "lib:dog-bed",
+      "thumb": "models/dog-bed/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "soft": "soft"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "pet basket sleep hund bädd korg husdjur",
+      "type": "box",
+      "plan": "round"
+    },
+    {
       "id": "drawer-unit",
       "name": "Drawer unit on wheels",
       "category": "Office",
@@ -1268,6 +1607,30 @@
       "words": "vanity make-up makeup toalettbord spegel",
       "type": "desk",
       "plan": "table"
+    },
+    {
+      "id": "drying-rack",
+      "name": "Clothes drying rack",
+      "category": "Laundry",
+      "size": [
+        1.774,
+        0.558,
+        1.025
+      ],
+      "facing": "n",
+      "model": "lib:drying-rack",
+      "thumb": "models/drying-rack/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "fabric": "fabric",
+        "soft": "soft"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "airer laundry washing tvätt torkställ tvättställning",
+      "type": "box",
+      "plan": "rack",
+      "mirror": "handed"
     },
     {
       "id": "electrical-panel",
@@ -1340,6 +1703,98 @@
       "keep_materials": true
     },
     {
+      "id": "exercise-bike",
+      "name": "Exercise bike",
+      "category": "Hobby",
+      "size": [
+        0.52,
+        1.12,
+        1.109
+      ],
+      "facing": "n",
+      "model": "lib:exercise-bike",
+      "thumb": "models/exercise-bike/thumb.webp",
+      "roles": {
+        "dark": "dark",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "spinning gym indoor cycle fitness träningscykel spinningcykel gym",
+      "type": "box",
+      "plan": "bike",
+      "mirror": "handed"
+    },
+    {
+      "id": "filing-cabinet",
+      "name": "Filing cabinet",
+      "category": "Office",
+      "size": [
+        0.4,
+        0.629,
+        1.32
+      ],
+      "facing": "n",
+      "model": "lib:filing-cabinet",
+      "thumb": "models/filing-cabinet/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "archive drawers steel files arkivskåp pärmar plåt",
+      "type": "sideboard",
+      "plan": "chest"
+    },
+    {
+      "id": "fire-bowl",
+      "name": "Fire bowl",
+      "category": "Garden",
+      "size": [
+        0.8,
+        0.794,
+        0.314
+      ],
+      "facing": "n",
+      "model": "lib:fire-bowl",
+      "thumb": "models/fire-bowl/thumb.webp",
+      "roles": {
+        "dark": "dark",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "fire pit outdoor campfire eldkorg brasa eldstad trädgård",
+      "type": "box",
+      "plan": "grill_round",
+      "mirror": "handed"
+    },
+    {
+      "id": "firewood-rack",
+      "name": "Firewood rack",
+      "category": "Garden",
+      "size": [
+        1.224,
+        0.344,
+        1.1
+      ],
+      "facing": "n",
+      "model": "lib:firewood-rack",
+      "thumb": "models/firewood-rack/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "frame": "frame",
+        "frame_dark": "frame_dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "log store wood pile ved vedförvaring",
+      "type": "box",
+      "plan": "shelves",
+      "mirror": "handed"
+    },
+    {
       "id": "flower-bed",
       "name": "Flower bed, shrubs and flowers",
       "category": "Garden",
@@ -1390,6 +1845,51 @@
       "plan": "model"
     },
     {
+      "id": "fridge-wide",
+      "name": "Fridge and freezer, side by side",
+      "category": "Kitchen",
+      "size": [
+        0.91,
+        0.745,
+        1.78
+      ],
+      "facing": "n",
+      "model": "lib:fridge-wide",
+      "thumb": "models/fridge-wide/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "dark": "dark",
+        "frame_dark": "frame_dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "american refrigerator two doors ice kylskåp dubbeldörr amerikansk",
+      "type": "fridge",
+      "plan": "fridge_wide",
+      "mirror": "handed"
+    },
+    {
+      "id": "garden-chair",
+      "name": "Garden chair",
+      "category": "Garden",
+      "size": [
+        0.57,
+        0.584,
+        0.892
+      ],
+      "facing": "n",
+      "model": "lib:garden-chair",
+      "thumb": "models/garden-chair/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "outdoor patio armchair terrace utestol uteplats altan karmstol",
+      "type": "chair",
+      "plan": "chair"
+    },
+    {
       "id": "garden-pond",
       "name": "Garden pond with stone rim and plants",
       "category": "Garden",
@@ -1425,6 +1925,27 @@
       ]
     },
     {
+      "id": "garden-table",
+      "name": "Garden table",
+      "category": "Garden",
+      "size": [
+        1.8,
+        0.898,
+        0.74
+      ],
+      "facing": "n",
+      "model": "lib:garden-table",
+      "thumb": "models/garden-table/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "outdoor patio dining table terrace utebord uteplats altan matbord",
+      "type": "table",
+      "plan": "table"
+    },
+    {
       "id": "garden-tap",
       "name": "Garden tap with hose",
       "category": "Garden",
@@ -1444,6 +1965,84 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "gas-grill",
+      "name": "Gas grill",
+      "category": "Garden",
+      "size": [
+        1.3,
+        0.546,
+        1.155
+      ],
+      "facing": "n",
+      "model": "lib:gas-grill",
+      "thumb": "models/gas-grill/thumb.webp",
+      "roles": {
+        "dark": "dark",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "barbecue bbq outdoor cooking grill grilla altan",
+      "type": "box",
+      "plan": "grill"
+    },
+    {
+      "id": "hall-bench",
+      "name": "Hall bench with shoe rack",
+      "category": "Hall",
+      "size": [
+        0.9,
+        0.34,
+        0.49
+      ],
+      "facing": "n",
+      "model": "lib:hall-bench",
+      "thumb": "models/hall-bench/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "fabric": "fabric",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "entry seat shoes hallway sittbänk skor skoställ",
+      "type": "box",
+      "plan": "bench"
+    },
+    {
+      "id": "hammock-stand",
+      "name": "Hammock on a stand",
+      "category": "Garden",
+      "size": [
+        3.066,
+        1,
+        1.221
+      ],
+      "facing": "n",
+      "model": "lib:hammock-stand",
+      "thumb": "models/hammock-stand/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame",
+        "metal": "metal",
+        "fabric_dark": "fabric_dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0.194, 0, 0.806, 1],
+        [0.161, 0.2, 0.194, 0.8],
+        [0.806, 0.2, 0.839, 0.8],
+        [0.129, 0.3, 0.161, 0.7],
+        [0.839, 0.3, 0.871, 0.7],
+        [0, 0.4, 0.129, 0.6],
+        [0.871, 0.4, 1, 0.6]
+      ],
+      "words": "hanging bed outdoor relax hängmatta ställning trädgård vila",
+      "type": "bed",
+      "plan": "hammock"
     },
     {
       "id": "hat-shelf",
@@ -1528,6 +2127,64 @@
       "keep_materials": true
     },
     {
+      "id": "hot-tub",
+      "name": "Hot tub, wood",
+      "category": "Garden",
+      "size": [
+        1.944,
+        2.162,
+        0.98
+      ],
+      "facing": "n",
+      "model": "lib:hot-tub",
+      "thumb": "models/hot-tub/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "glass": "glass",
+        "metal": "metal",
+        "frame_dark": "frame_dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0.2, 0, 0.8, 0.864],
+        [0.1, 0.091, 0.2, 0.773],
+        [0.8, 0.091, 0.9, 0.773],
+        [0, 0.182, 0.1, 0.727],
+        [0.9, 0.182, 1, 0.727],
+        [0.15, 0.773, 0.2, 0.818],
+        [0.8, 0.773, 0.85, 0.818],
+        [0.3, 0.864, 0.7, 1]
+      ],
+      "words": "spa outdoor bath wooden barrel badtunna bubbelpool spabad",
+      "type": "box",
+      "plan": "tub"
+    },
+    {
+      "id": "ironing-board",
+      "name": "Ironing board",
+      "category": "Laundry",
+      "size": [
+        1.22,
+        0.39,
+        1
+      ],
+      "facing": "n",
+      "model": "lib:ironing-board",
+      "thumb": "models/ironing-board/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "metal": "metal",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "iron laundry stryka strykjärn tvätt",
+      "type": "box",
+      "plan": "board",
+      "mirror": "handed"
+    },
+    {
       "id": "kettle",
       "name": "Electric kettle",
       "category": "Appliances",
@@ -1546,6 +2203,29 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "kettle-grill",
+      "name": "Charcoal grill, round",
+      "category": "Garden",
+      "size": [
+        0.628,
+        0.627,
+        1.017
+      ],
+      "facing": "n",
+      "model": "lib:kettle-grill",
+      "thumb": "models/kettle-grill/thumb.webp",
+      "roles": {
+        "dark": "dark",
+        "metal": "metal",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "barbecue bbq kettle outdoor cooking klotgrill grilla altan",
+      "type": "box",
+      "plan": "grill_round"
     },
     {
       "id": "kids-table",
@@ -1567,7 +2247,7 @@
       "measured": false,
       "words": "kids play set small lekbord barnrum litet bord stol",
       "type": "table",
-      "plan": "model"
+      "plan": "table_two"
     },
     {
       "id": "kitchen-settle",
@@ -1655,6 +2335,87 @@
       ]
     },
     {
+      "id": "lamp-desk",
+      "name": "Desk lamp, jointed",
+      "category": "Lamps",
+      "size": [
+        0.39,
+        0.16,
+        0.484
+      ],
+      "facing": "n",
+      "model": "lib:lamp-desk",
+      "thumb": "models/lamp-desk/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "keep_materials": true,
+      "words": "work lamp adjustable arm arbetslampa skrivbordslampa",
+      "type": "box",
+      "z": 0.74,
+      "plan": "lamp",
+      "mirror": "handed"
+    },
+    {
+      "id": "lamp-floor-arc",
+      "name": "Floor lamp, arc",
+      "category": "Lamps",
+      "size": [
+        1.473,
+        0.34,
+        1.91
+      ],
+      "facing": "n",
+      "model": "lib:lamp-floor-arc",
+      "thumb": "models/lamp-floor-arc/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "soft": "soft",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0, 0.267, 1]
+      ],
+      "keep_materials": true,
+      "words": "standing lamp curved living room båglampa golvlampa",
+      "type": "box",
+      "plan": "lamp",
+      "mirror": "handed"
+    },
+    {
+      "id": "lamp-floor-tripod",
+      "name": "Floor lamp, three legs",
+      "category": "Lamps",
+      "size": [
+        0.541,
+        0.541,
+        1.522
+      ],
+      "facing": "n",
+      "model": "lib:lamp-floor-tripod",
+      "thumb": "models/lamp-floor-tripod/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0, 1, 0.5],
+        [0.333, 0.5, 0.667, 1]
+      ],
+      "keep_materials": true,
+      "words": "tripod standing lamp living room stativlampa golvlampa",
+      "type": "box",
+      "plan": "lamp"
+    },
+    {
       "id": "lamp-garden-spot",
       "name": "Garden spot light",
       "category": "Lamps",
@@ -1735,6 +2496,79 @@
       "keep_materials": true
     },
     {
+      "id": "lamp-pendant-dome",
+      "name": "Pendant lamp, dome",
+      "category": "Lamps",
+      "size": [
+        0.4,
+        0.397,
+        1
+      ],
+      "facing": "n",
+      "model": "lib:lamp-pendant-dome",
+      "thumb": "models/lamp-pendant-dome/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "soft": "soft",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "keep_materials": true,
+      "words": "hanging ceiling lamp kitchen island dining taklampa pendel kökslampa matbord",
+      "type": "box",
+      "z": 1.5,
+      "plan": "lamp"
+    },
+    {
+      "id": "lamp-pendant-globes",
+      "name": "Pendant lamp, three globes",
+      "category": "Lamps",
+      "size": [
+        0.76,
+        0.175,
+        0.95
+      ],
+      "facing": "n",
+      "model": "lib:lamp-pendant-globes",
+      "thumb": "models/lamp-pendant-globes/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "keep_materials": true,
+      "words": "hanging ceiling lamp glass balls dining taklampa pendel glob matbord",
+      "type": "box",
+      "z": 1.55,
+      "plan": "lamp",
+      "mirror": "handed"
+    },
+    {
+      "id": "lamp-reading",
+      "name": "Floor lamp, reading",
+      "category": "Lamps",
+      "size": [
+        0.26,
+        0.428,
+        1.43
+      ],
+      "facing": "n",
+      "model": "lib:lamp-reading",
+      "thumb": "models/lamp-reading/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "keep_materials": true,
+      "words": "standing adjustable lamp armchair läslampa golvlampa",
+      "type": "box",
+      "plan": "lamp"
+    },
+    {
       "id": "lamp-spot-rail",
       "name": "Spot rail, ceiling",
       "category": "Lamps",
@@ -1773,6 +2607,31 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "lamp-table-shade",
+      "name": "Table lamp with shade",
+      "category": "Lamps",
+      "size": [
+        0.3,
+        0.3,
+        0.44
+      ],
+      "facing": "n",
+      "model": "lib:lamp-table-shade",
+      "thumb": "models/lamp-table-shade/thumb.webp",
+      "roles": {
+        "soft": "soft",
+        "metal": "metal",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "keep_materials": true,
+      "words": "bedside lamp sideboard bordslampa sänglampa fönsterlampa",
+      "type": "box",
+      "z": 0.75,
+      "plan": "lamp"
     },
     {
       "id": "lamp-tube",
@@ -1833,6 +2692,29 @@
       "keep_materials": true
     },
     {
+      "id": "laundry-basket",
+      "name": "Laundry basket",
+      "category": "Laundry",
+      "size": [
+        0.456,
+        0.456,
+        0.58
+      ],
+      "facing": "n",
+      "model": "lib:laundry-basket",
+      "thumb": "models/laundry-basket/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "frame": "frame",
+        "fabric_dark": "fabric_dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "hamper washing clothes bin tvätt korg",
+      "type": "box",
+      "plan": "round"
+    },
+    {
       "id": "loft-bed",
       "name": "Loft bed with desk",
       "category": "Children",
@@ -1883,6 +2765,30 @@
       "keep_materials": true
     },
     {
+      "id": "microwave",
+      "name": "Microwave oven",
+      "category": "Kitchen",
+      "size": [
+        0.49,
+        0.395,
+        0.28
+      ],
+      "facing": "n",
+      "model": "lib:microwave",
+      "thumb": "models/microwave/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "micro worktop appliance mikro köksbänk",
+      "type": "box",
+      "z": 0.91,
+      "plan": "cabinet",
+      "mirror": "handed"
+    },
+    {
       "id": "mirror-cabinet",
       "name": "Mirror cabinet",
       "category": "Bathroom",
@@ -1904,6 +2810,76 @@
       "type": "box",
       "z": 1.2,
       "plan": "cabinet"
+    },
+    {
+      "id": "mirror-floor",
+      "name": "Mirror, full length",
+      "category": "Hall",
+      "size": [
+        0.6,
+        0.202,
+        1.644
+      ],
+      "facing": "n",
+      "model": "lib:mirror-floor",
+      "thumb": "models/mirror-floor/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "glass": "glass"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "standing leaning tall mirror golvspegel spegel hall",
+      "type": "box",
+      "plan": "mirror"
+    },
+    {
+      "id": "mirror-round",
+      "name": "Mirror, round",
+      "category": "Hall",
+      "size": [
+        0.7,
+        0.026,
+        0.7
+      ],
+      "facing": "n",
+      "model": "lib:mirror-round",
+      "thumb": "models/mirror-round/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "glass": "glass"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "wall mirror hallway bathroom väggspegel spegel badrum",
+      "type": "box",
+      "z": 1.2,
+      "plan": "mirror"
+    },
+    {
+      "id": "monitor",
+      "name": "Computer screen and keyboard",
+      "category": "Office",
+      "size": [
+        0.62,
+        0.42,
+        0.49
+      ],
+      "facing": "n",
+      "model": "lib:monitor",
+      "thumb": "models/monitor/thumb.webp",
+      "roles": {
+        "dark": "dark",
+        "glass": "glass",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "monitor display pc mouse dator skärm mus",
+      "type": "box",
+      "z": 0.74,
+      "plan": "screen",
+      "mirror": "handed"
     },
     {
       "id": "nest-tables",
@@ -1929,6 +2905,95 @@
       "mirror": "handed"
     },
     {
+      "id": "office-chair",
+      "name": "Office chair",
+      "category": "Office",
+      "size": [
+        0.63,
+        0.671,
+        1.077
+      ],
+      "facing": "n",
+      "model": "lib:office-chair",
+      "thumb": "models/office-chair/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "dark": "dark",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "desk swivel chair wheels skrivbordsstol snurrstol hjul arbetsstol",
+      "type": "chair",
+      "plan": "chair"
+    },
+    {
+      "id": "outdoor-sofa-corner",
+      "name": "Outdoor sofa module, corner",
+      "category": "Garden",
+      "size": [
+        0.8,
+        0.8,
+        0.8
+      ],
+      "facing": "n",
+      "model": "lib:outdoor-sofa-corner",
+      "thumb": "models/outdoor-sofa-corner/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "garden lounge patio modular terrace loungesoffa altan uteplats modulsoffa",
+      "type": "sofa",
+      "plan": "model",
+      "mirror": "diagonal"
+    },
+    {
+      "id": "outdoor-sofa-seat",
+      "name": "Outdoor sofa module, seat",
+      "category": "Garden",
+      "size": [
+        0.8,
+        0.8,
+        0.8
+      ],
+      "facing": "n",
+      "model": "lib:outdoor-sofa-seat",
+      "thumb": "models/outdoor-sofa-seat/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "garden lounge patio modular terrace loungesoffa altan uteplats modulsoffa",
+      "type": "sofa",
+      "plan": "model"
+    },
+    {
+      "id": "outdoor-sofa-table",
+      "name": "Outdoor sofa module, table",
+      "category": "Garden",
+      "size": [
+        0.8,
+        0.8,
+        0.3
+      ],
+      "facing": "n",
+      "model": "lib:outdoor-sofa-table",
+      "thumb": "models/outdoor-sofa-table/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "garden lounge patio modular low table stool terrace loungebord altan uteplats",
+      "type": "table",
+      "plan": "table"
+    },
+    {
       "id": "oven-cabinet",
       "name": "Tall cabinet with built-in oven",
       "category": "Appliances",
@@ -1947,6 +3012,110 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "parasol-cantilever",
+      "name": "Parasol, cantilever",
+      "category": "Garden",
+      "size": [
+        2.772,
+        3.166,
+        2.785
+      ],
+      "facing": "n",
+      "model": "lib:parasol-cantilever",
+      "thumb": "models/parasol-cantilever/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "metal": "metal",
+        "dark": "dark",
+        "fabric_dark": "fabric_dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0.321, 0, 0.679, 0.313]
+      ],
+      "words": "umbrella sunshade side pole hanging parasoll solskydd altan",
+      "type": "box",
+      "plan": "parasol"
+    },
+    {
+      "id": "park-bench",
+      "name": "Garden bench",
+      "category": "Garden",
+      "size": [
+        1.5,
+        0.58,
+        0.841
+      ],
+      "facing": "n",
+      "model": "lib:park-bench",
+      "thumb": "models/park-bench/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "outdoor park seat bench parkbänk bänk uteplats",
+      "type": "sofa",
+      "plan": "bench"
+    },
+    {
+      "id": "pedal-bin",
+      "name": "Pedal bin",
+      "category": "Kitchen",
+      "size": [
+        0.298,
+        0.337,
+        0.645
+      ],
+      "facing": "n",
+      "model": "lib:pedal-bin",
+      "thumb": "models/pedal-bin/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "waste rubbish trash kitchen bin sophink papperskorg soptunna",
+      "type": "box",
+      "plan": "round"
+    },
+    {
+      "id": "piano-grand",
+      "name": "Grand piano",
+      "category": "Hobby",
+      "size": [
+        1.497,
+        1.56,
+        1.747
+      ],
+      "facing": "n",
+      "model": "lib:piano-grand",
+      "thumb": "models/piano-grand/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "dark": "dark",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0.533, 0, 1, 1],
+        [0.467, 0.188, 0.533, 1],
+        [0.4, 0.25, 0.467, 1],
+        [0.267, 0.375, 0.4, 1],
+        [0.133, 0.438, 0.267, 1],
+        [0, 0.5, 0.133, 1]
+      ],
+      "words": "music instrument concert baby grand flygel musik piano",
+      "type": "piano",
+      "plan": "piano",
+      "mirror": "handed"
     },
     {
       "id": "piano-upright",
@@ -1971,6 +3140,157 @@
         [0.375, 0, 1, 1],
         [0, 0.231, 0.375, 0.769]
       ]
+    },
+    {
+      "id": "picnic-table",
+      "name": "Picnic table",
+      "category": "Garden",
+      "size": [
+        1.8,
+        1.606,
+        0.745
+      ],
+      "facing": "n",
+      "model": "lib:picnic-table",
+      "thumb": "models/picnic-table/thumb.webp",
+      "roles": {
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "outdoor table with benches garden rastbord bänkbord uteplats",
+      "type": "table",
+      "plan": "picnic",
+      "mirror": "handed"
+    },
+    {
+      "id": "picture-frames",
+      "name": "Pictures, three frames",
+      "category": "Decor",
+      "size": [
+        1.12,
+        0.025,
+        0.7
+      ],
+      "facing": "n",
+      "model": "lib:picture-frames",
+      "thumb": "models/picture-frames/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "fabric": "fabric",
+        "plant": "plant"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "art wall painting poster frames tavla poster konst vägg",
+      "type": "box",
+      "z": 1.2,
+      "plan": "shelf",
+      "mirror": "handed"
+    },
+    {
+      "id": "plant-large-leaf",
+      "name": "Plant, large split leaves",
+      "category": "Decor",
+      "size": [
+        0.975,
+        1.196,
+        1.04
+      ],
+      "facing": "n",
+      "model": "lib:plant-large-leaf",
+      "thumb": "models/plant-large-leaf/thumb.webp",
+      "roles": {
+        "plant": "plant",
+        "soft": "soft",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "houseplant pot green krukväxt monstera grön",
+      "type": "plant",
+      "plan": "plant",
+      "mirror": "handed"
+    },
+    {
+      "id": "plant-palm",
+      "name": "Palm in a pot",
+      "category": "Decor",
+      "size": [
+        1.253,
+        1.341,
+        1.584
+      ],
+      "facing": "n",
+      "model": "lib:plant-palm",
+      "thumb": "models/plant-palm/thumb.webp",
+      "roles": {
+        "plant": "plant",
+        "soft": "soft",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0, 1, 0.5],
+        [0.154, 0.5, 1, 0.714],
+        [0.154, 0.714, 0.769, 0.786],
+        [0.385, 0.786, 0.769, 1]
+      ],
+      "words": "houseplant green indoor tree krukväxt grön kentia",
+      "type": "plant",
+      "plan": "plant",
+      "mirror": "handed"
+    },
+    {
+      "id": "plant-snake",
+      "name": "Plant, tall upright leaves",
+      "category": "Decor",
+      "size": [
+        0.367,
+        0.392,
+        0.99
+      ],
+      "facing": "n",
+      "model": "lib:plant-snake",
+      "thumb": "models/plant-snake/thumb.webp",
+      "roles": {
+        "plant": "plant",
+        "soft": "soft",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "houseplant snake plant pot krukväxt svärmorstunga grön",
+      "type": "plant",
+      "plan": "plant",
+      "mirror": "handed"
+    },
+    {
+      "id": "plant-tree",
+      "name": "Indoor tree",
+      "category": "Decor",
+      "size": [
+        0.752,
+        0.762,
+        1.803
+      ],
+      "facing": "n",
+      "model": "lib:plant-tree",
+      "thumb": "models/plant-tree/thumb.webp",
+      "roles": {
+        "plant": "plant",
+        "frame": "frame",
+        "soft": "soft",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "houseplant ficus fig olive green krukväxt fikus grön krukträd",
+      "type": "plant",
+      "plan": "plant",
+      "mirror": "handed"
     },
     {
       "id": "planter-pallet-large",
@@ -2081,6 +3401,55 @@
       "plan": "tent"
     },
     {
+      "id": "pool-table",
+      "name": "Pool table",
+      "category": "Hobby",
+      "size": [
+        2.4,
+        1.34,
+        0.826
+      ],
+      "facing": "n",
+      "model": "lib:pool-table",
+      "thumb": "models/pool-table/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "fabric": "fabric",
+        "dark": "dark",
+        "soft": "soft"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "billiards snooker game biljard spel spelrum",
+      "type": "table",
+      "plan": "pool-table",
+      "mirror": "handed"
+    },
+    {
+      "id": "pot-large",
+      "name": "Large pot with shrub",
+      "category": "Garden",
+      "size": [
+        0.565,
+        0.588,
+        1.042
+      ],
+      "facing": "n",
+      "model": "lib:pot-large",
+      "thumb": "models/pot-large/thumb.webp",
+      "roles": {
+        "plant": "plant",
+        "soft": "soft",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "planter outdoor terrace plant olive kruka utekruka buxbom altan",
+      "type": "plant",
+      "plan": "plant",
+      "mirror": "handed"
+    },
+    {
       "id": "pouffe",
       "name": "Pouffe, round",
       "category": "Living",
@@ -2187,6 +3556,104 @@
       "plan": "armchair"
     },
     {
+      "id": "rotary-dryer",
+      "name": "Rotary clothes line",
+      "category": "Garden",
+      "size": [
+        1.923,
+        1.923,
+        1.95
+      ],
+      "facing": "n",
+      "model": "lib:rotary-dryer",
+      "thumb": "models/rotary-dryer/thumb.webp",
+      "roles": {
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0.45, 0.45, 0.55, 0.55]
+      ],
+      "words": "outdoor laundry washing line dryer tvätt torkställning trädgård",
+      "type": "box",
+      "plan": "tent"
+    },
+    {
+      "id": "rug-round",
+      "name": "Rug, round",
+      "category": "Decor",
+      "size": [
+        2,
+        2,
+        0.014
+      ],
+      "facing": "n",
+      "model": "lib:rug-round",
+      "thumb": "models/rug-round/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "fabric_dark": "fabric_dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0.2, 0, 0.8, 1],
+        [0.1, 0.1, 0.2, 0.9],
+        [0.8, 0.1, 0.9, 0.9],
+        [0, 0.2, 0.1, 0.8],
+        [0.9, 0.2, 1, 0.8]
+      ],
+      "words": "carpet circular matta rund vardagsrum",
+      "type": "rug",
+      "plan": "rug_round"
+    },
+    {
+      "id": "rug-runner",
+      "name": "Rug, runner",
+      "category": "Decor",
+      "size": [
+        2.5,
+        0.8,
+        0.012
+      ],
+      "facing": "n",
+      "model": "lib:rug-runner",
+      "thumb": "models/rug-runner/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "fabric_dark": "fabric_dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "carpet hallway long narrow stripes matta hall avlång ränder",
+      "type": "rug",
+      "plan": "rug"
+    },
+    {
+      "id": "sandpit",
+      "name": "Sandpit",
+      "category": "Garden",
+      "size": [
+        1.56,
+        1.56,
+        0.27
+      ],
+      "facing": "n",
+      "model": "lib:sandpit",
+      "thumb": "models/sandpit/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "sandbox children play sand barn lek",
+      "type": "box",
+      "plan": "sandpit",
+      "mirror": "handed"
+    },
+    {
       "id": "shelf-tall-black",
       "name": "Shelf, tall, black frame",
       "category": "Storage",
@@ -2204,6 +3671,53 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "shelving-boxes",
+      "name": "Shelving with boxes",
+      "category": "Storage",
+      "size": [
+        1.6,
+        0.5,
+        1.9
+      ],
+      "facing": "n",
+      "model": "lib:shelving-boxes",
+      "thumb": "models/shelving-boxes/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "fabric": "fabric",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "garage storage rack bins cellar attic plastlådor kartonger förråd garage",
+      "type": "bookcase",
+      "plan": "shelves",
+      "mirror": "handed"
+    },
+    {
+      "id": "shelving-steel",
+      "name": "Shelving, steel",
+      "category": "Storage",
+      "size": [
+        0.9,
+        0.45,
+        1.8
+      ],
+      "facing": "n",
+      "model": "lib:shelving-steel",
+      "thumb": "models/shelving-steel/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "garage storage rack cellar workshop förrådshylla plåthylla garage källare",
+      "type": "bookcase",
+      "plan": "shelves"
     },
     {
       "id": "shoe-cabinet",
@@ -2226,6 +3740,57 @@
       "words": "shoes narrow hallway tip-out skor smalt hall förvaring",
       "type": "sideboard",
       "plan": "chest"
+    },
+    {
+      "id": "shower-corner",
+      "name": "Shower corner, glass",
+      "category": "Bathroom",
+      "size": [
+        0.9,
+        0.928,
+        2.13
+      ],
+      "facing": "n",
+      "model": "lib:shower-corner",
+      "thumb": "models/shower-corner/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "glass": "glass",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "shower cabin enclosure screen dusch duschkabin duschvägg",
+      "type": "shower",
+      "plan": "shower",
+      "mirror": "handed"
+    },
+    {
+      "id": "shower-screen",
+      "name": "Shower screen, glass",
+      "category": "Bathroom",
+      "size": [
+        1,
+        0.714,
+        2.01
+      ],
+      "facing": "n",
+      "model": "lib:shower-screen",
+      "thumb": "models/shower-screen/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "glass": "glass"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0.875, 1, 1]
+      ],
+      "words": "walk-in glass wall panel dusch glasvägg",
+      "type": "box",
+      "plan": "glass",
+      "mirror": "handed"
     },
     {
       "id": "side-table-square",
@@ -2437,6 +4002,153 @@
       "plan": "model"
     },
     {
+      "id": "sun-lounger",
+      "name": "Sun lounger",
+      "category": "Garden",
+      "size": [
+        0.77,
+        1.9,
+        0.749
+      ],
+      "facing": "n",
+      "model": "lib:sun-lounger",
+      "thumb": "models/sun-lounger/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "deck chair sunbed pool solsäng vilstol däck altan",
+      "type": "bed",
+      "plan": "lounger"
+    },
+    {
+      "id": "swing-seat",
+      "name": "Garden swing seat",
+      "category": "Garden",
+      "size": [
+        2.1,
+        1.2,
+        1.71
+      ],
+      "facing": "n",
+      "model": "lib:swing-seat",
+      "thumb": "models/swing-seat/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0, 1, 0.769],
+        [0, 0.769, 0.048, 1],
+        [0.952, 0.769, 1, 1]
+      ],
+      "words": "outdoor swinging sofa canopy porch gungsoffa hammock trädgård",
+      "type": "sofa",
+      "plan": "swing"
+    },
+    {
+      "id": "swing-set",
+      "name": "Swing set",
+      "category": "Garden",
+      "size": [
+        3.09,
+        1.784,
+        2.152
+      ],
+      "facing": "n",
+      "model": "lib:swing-set",
+      "thumb": "models/swing-set/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "fabric": "fabric",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0, 0.065, 1],
+        [0.935, 0, 1, 1],
+        [0.226, 0.444, 0.387, 0.556],
+        [0.613, 0.444, 0.774, 0.556]
+      ],
+      "words": "playground children two swings gunga lekplats barn",
+      "type": "box",
+      "plan": "swing"
+    },
+    {
+      "id": "table-tennis",
+      "name": "Table tennis table",
+      "category": "Hobby",
+      "size": [
+        2.74,
+        1.845,
+        0.912
+      ],
+      "facing": "n",
+      "model": "lib:table-tennis",
+      "thumb": "models/table-tennis/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "ping pong game sport bordtennis pingis spel",
+      "type": "table",
+      "plan": "table-tennis"
+    },
+    {
+      "id": "toilet-wall",
+      "name": "Toilet, wall-hung",
+      "category": "Bathroom",
+      "size": [
+        0.56,
+        0.71,
+        1.12
+      ],
+      "facing": "n",
+      "model": "lib:toilet-wall",
+      "thumb": "models/toilet-wall/thumb.webp",
+      "roles": {
+        "soft": "soft",
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "wc floating concealed cistern toalettstol väggtoalett inbyggd",
+      "type": "toilet",
+      "plan": "toilet_wall"
+    },
+    {
+      "id": "towel-rail",
+      "name": "Towel rail",
+      "category": "Bathroom",
+      "size": [
+        0.5,
+        0.086,
+        1.2
+      ],
+      "facing": "n",
+      "model": "lib:towel-rail",
+      "thumb": "models/towel-rail/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "towel warmer radiator ladder heated handduk element",
+      "type": "radiator",
+      "z": 0.6,
+      "plan": "shelf"
+    },
+    {
       "id": "toy-storage",
       "name": "Toy storage with bins",
       "category": "Children",
@@ -2458,6 +4170,28 @@
       "words": "boxes trays kids shelf backar lådor barn leksaker barnrum hylla",
       "type": "sideboard",
       "plan": "chest"
+    },
+    {
+      "id": "treadmill",
+      "name": "Treadmill",
+      "category": "Hobby",
+      "size": [
+        0.76,
+        1.5,
+        1.346
+      ],
+      "facing": "n",
+      "model": "lib:treadmill",
+      "thumb": "models/treadmill/thumb.webp",
+      "roles": {
+        "dark": "dark",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "running gym exercise fitness träning motion gym",
+      "type": "box",
+      "plan": "treadmill"
     },
     {
       "id": "trolley",
@@ -2546,6 +4280,30 @@
       "keep_materials": true
     },
     {
+      "id": "umbrella-stand",
+      "name": "Umbrella stand",
+      "category": "Hall",
+      "size": [
+        0.23,
+        0.227,
+        0.847
+      ],
+      "facing": "n",
+      "model": "lib:umbrella-stand",
+      "thumb": "models/umbrella-stand/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "fabric": "fabric",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "umbrella holder hallway paraply hall",
+      "type": "box",
+      "plan": "round",
+      "mirror": "handed"
+    },
+    {
       "id": "utility-counter",
       "name": "Utility counter with doors",
       "category": "Storage",
@@ -2585,6 +4343,30 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "wall-clock",
+      "name": "Wall clock",
+      "category": "Decor",
+      "size": [
+        0.32,
+        0.04,
+        0.32
+      ],
+      "facing": "n",
+      "model": "lib:wall-clock",
+      "thumb": "models/wall-clock/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "soft": "soft",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "time round kitchen klocka ur kök",
+      "type": "box",
+      "z": 1.8,
+      "plan": "shelf"
     },
     {
       "id": "wall-shelf",
@@ -2701,6 +4483,30 @@
       "mirror": "handed"
     },
     {
+      "id": "washer-dryer-tower",
+      "name": "Washing machine and dryer, stacked",
+      "category": "Laundry",
+      "size": [
+        0.596,
+        0.612,
+        1.72
+      ],
+      "facing": "n",
+      "model": "lib:washer-dryer-tower",
+      "thumb": "models/washer-dryer-tower/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "washer tumble dryer tower laundry tvättmaskin torktumlare",
+      "type": "washer",
+      "plan": "washer",
+      "mirror": "handed"
+    },
+    {
       "id": "washstand-120",
       "name": "Washstand, double",
       "category": "Bathroom",
@@ -2747,6 +4553,35 @@
       "words": "vanity unit basin sink bathroom cabinet tvättställ handfat badrumsskåp",
       "type": "washbasin",
       "plan": "washbasin"
+    },
+    {
+      "id": "wheelbarrow",
+      "name": "Wheelbarrow",
+      "category": "Garden",
+      "size": [
+        0.64,
+        1.673,
+        0.621
+      ],
+      "facing": "n",
+      "model": "lib:wheelbarrow",
+      "thumb": "models/wheelbarrow/thumb.webp",
+      "roles": {
+        "metal": "metal",
+        "dark": "dark",
+        "soft_metal": "soft_metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0, 0.143, 0.882],
+        [0.857, 0, 1, 0.882],
+        [0.143, 0.235, 0.857, 0.882],
+        [0.286, 0.882, 0.714, 1]
+      ],
+      "words": "garden tool cart skottkärra trädgård",
+      "type": "box",
+      "plan": "shelves"
     },
     {
       "id": "wine-rack",

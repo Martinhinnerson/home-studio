@@ -1,0 +1,59 @@
+{
+  "id": "parasol-cantilever",
+  "name": "Parasol, cantilever",
+  "category": "Garden",
+  "size": [
+    2.772,
+    3.166,
+    2.785
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "metal": "metal",
+    "dark": "dark",
+    "fabric_dark": "fabric_dark"
+  },
+  "default_materials": {
+    "fabric": "fabric_light",
+    "metal": "grey",
+    "dark": "stone"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#e9dfcd",
+      "rough": 1,
+      "role": "fabric"
+    },
+    "metal": {
+      "color": "#8a8f94",
+      "rough": 0.6,
+      "role": "metal"
+    },
+    "dark": {
+      "color": "#a7a49c",
+      "rough": 0.9,
+      "role": "dark"
+    },
+    "fabric_dark": {
+      "color": "#c8c0b0",
+      "rough": 1,
+      "role": "fabric_dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "umbrella sunshade side pole hanging parasoll solskydd altan",
+  "type": "box",
+  "plan": "parasol",
+  "main": "fabric",
+  "footprint": [
+    [0.321, 0, 0.679, 0.313]
+  ]
+}

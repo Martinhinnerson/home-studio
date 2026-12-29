@@ -1,0 +1,5 @@
+import { piece, soft, leaning } from '../../../tools/library/parts.ts';
+
+export const { meta, defaults, build } = piece({
+  id: 'garden-chair', name: 'Garden chair', sv: 'Trädgårdsstol', category: 'Garden', words: 'outdoor patio armchair terrace utestol uteplats altan karmstol', type: 'chair', plan: 'chair', paint: { frame: 'timber' } },
+  (m, p) => { for (let i = 0; i < 6; i++) m.box(-0.23, -0.2 + i * 0.075, 0.23, -0.2 + i * 0.075 + 0.064, 0.42, 0.44, p.frame); for (const s of [-1, 1]) { const x = s * 0.255; m.box(x - 0.02, 0.18, x + 0.02, 0.22, 0, 0.62, p.frame); m.box(x - 0.02, -0.24, x + 0.02, -0.2, 0, 0.62, p.frame); m.box(x - 0.012, -0.2, x + 0.012, 0.18, 0.36, 0.42, p.frame); soft(m, x - 0.03, -0.25, 0.62, x + 0.03, 0.25, 0.642, 0.005, p.frame); m.box(s > 0 ? 0.228 : -0.245, -0.2, s > 0 ? 0.245 : -0.228, 0.18, 0.4, 0.422, p.frame); } leaning(m, 12, -0.22, 0.42, (t) => { for (const s of [-1, 1]) t.box(s * 0.21 - 0.018, -0.235, s * 0.21 + 0.018, -0.21, 0.4, 0.9, p.frame); for (let i = 0; i < 5; i++) t.box(-0.225, -0.212, 0.225, -0.197, 0.5 + i * 0.08, 0.562 + i * 0.08, p.frame); }); });

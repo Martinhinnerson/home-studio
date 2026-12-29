@@ -1,0 +1,43 @@
+{
+  "id": "fire-bowl",
+  "name": "Fire bowl",
+  "category": "Garden",
+  "size": [
+    0.8,
+    0.794,
+    0.314
+  ],
+  "facing": "n",
+  "roles": {
+    "dark": "dark",
+    "frame": "frame"
+  },
+  "default_materials": {
+    "dark": "black",
+    "frame": "trunk"
+  },
+  "materials": {
+    "dark": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "dark"
+    },
+    "frame": {
+      "color": "#8a6a4f",
+      "rough": 0.9,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "fire pit outdoor campfire eldkorg brasa eldstad trädgård",
+  "type": "box",
+  "plan": "grill_round",
+  "main": "dark"
+}

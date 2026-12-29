@@ -1,0 +1,49 @@
+{
+  "id": "rug-round",
+  "name": "Rug, round",
+  "category": "Decor",
+  "size": [
+    2,
+    2,
+    0.014
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "fabric_dark": "fabric_dark"
+  },
+  "default_materials": {
+    "fabric": "fabric_light"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#e9dfcd",
+      "rough": 1,
+      "role": "fabric"
+    },
+    "fabric_dark": {
+      "color": "#c8c0b0",
+      "rough": 1,
+      "role": "fabric_dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "carpet circular matta rund vardagsrum",
+  "type": "rug",
+  "plan": "rug_round",
+  "main": "fabric",
+  "footprint": [
+    [0.2, 0, 0.8, 1],
+    [0.1, 0.1, 0.2, 0.9],
+    [0.8, 0.1, 0.9, 0.9],
+    [0, 0.2, 0.1, 0.8],
+    [0.9, 0.2, 1, 0.8]
+  ]
+}

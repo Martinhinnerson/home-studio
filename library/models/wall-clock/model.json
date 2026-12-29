@@ -1,0 +1,51 @@
+{
+  "id": "wall-clock",
+  "name": "Wall clock",
+  "category": "Decor",
+  "size": [
+    0.32,
+    0.04,
+    0.32
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "soft": "soft",
+    "dark": "dark"
+  },
+  "default_materials": {
+    "frame": "oak",
+    "soft": "white",
+    "dark": "black"
+  },
+  "materials": {
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "soft": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "soft"
+    },
+    "dark": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "time round kitchen klocka ur kök",
+  "type": "box",
+  "z": 1.8,
+  "plan": "shelf",
+  "main": "frame"
+}

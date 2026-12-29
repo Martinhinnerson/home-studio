@@ -1,0 +1,57 @@
+{
+  "id": "pool-table",
+  "name": "Pool table",
+  "category": "Hobby",
+  "size": [
+    2.4,
+    1.34,
+    0.826
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "fabric": "fabric",
+    "dark": "dark",
+    "soft": "soft"
+  },
+  "default_materials": {
+    "frame": "walnut",
+    "fabric": "plant",
+    "dark": "black",
+    "soft": "white"
+  },
+  "materials": {
+    "frame": {
+      "color": "#6b4a33",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "fabric": {
+      "color": "#5e9a5a",
+      "rough": 0.9,
+      "role": "fabric"
+    },
+    "dark": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "dark"
+    },
+    "soft": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "soft"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "billiards snooker game biljard spel spelrum",
+  "type": "table",
+  "plan": "pool-table",
+  "main": "frame"
+}

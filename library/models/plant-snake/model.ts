@@ -1,0 +1,5 @@
+import { piece, loft, pot, type V3 } from '../../../tools/library/parts.ts';
+
+export const { meta, defaults, build } = piece({
+  id: 'plant-snake', name: 'Plant, tall upright leaves', sv: 'Växt, höga upprätta blad', category: 'Decor', words: 'houseplant snake plant pot krukväxt svärmorstunga grön', type: 'plant', plan: 'plant', paint: { plant: 'plant', soft: 'pot', dark: 'soil' } },
+  (m, p) => { pot(m, 0, 0, 0.13, 0.22, p.soft, p.dark); for (let i = 0; i < 13; i++) { const a = (i * 137.5) / 57.2958, r = 0.015 + 0.0055 * i, h = 0.8 - i * 0.032, x = Math.cos(a) * r, y = Math.sin(a) * r, tx = Math.cos(a + 1.2), ty = Math.sin(a + 1.2), o = 0.05 + i * 0.008; loft(m, [[0.19, 0.016], [0.3, 0.026], [0.19 + h * 0.6, 0.028], [0.19 + h * 0.88, 0.015], [0.19 + h, 0.002]].map(([z, w]): V3[] => { const k = ((z! - 0.19) / h) ** 1.5 * o, X = x + Math.cos(a) * k, Y = y + Math.sin(a) * k, n = 0.004; return [[X - tx * w!, Y - ty * w!, z!], [X + ty * n, Y - tx * n, z!], [X + tx * w!, Y + ty * w!, z!], [X - ty * n, Y + tx * n, z!]]; }), p.plant); } });

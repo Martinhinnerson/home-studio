@@ -1,0 +1,5 @@
+import { piece, soft, turned } from '../../../tools/library/parts.ts';
+
+export const { meta, defaults, build } = piece({
+  id: 'cat-tree', name: 'Cat tree', sv: 'Klösträd', category: 'Hobby', words: 'scratching post pet climbing katt klösstolpe husdjur', type: 'box', plan: 'shelves', paint: { fabric: 'fabric_light', frame: 'oak' } },
+  (m, p) => { soft(m, -0.28, -0.24, 0, 0.28, 0.24, 0.05, 0.012, p.fabric); const post = (x: number, y: number, a: number, b: number) => m.cyl(x, y, 0.045, a, b, p.frame, 12); soft(m, -0.26, -0.22, 0.05, 0.08, 0.14, 0.36, 0.025, p.fabric); m.hcyl(-0.09, 0.141, 0.2, 0.085, 0.006, p.fabric_dark, 'y', 18); soft(m, -0.28, -0.24, 0.36, 0.1, 0.17, 0.39, 0.01, p.fabric); post(0.19, 0.1, 0.05, 0.72); post(-0.17, -0.13, 0.39, 1.1); post(0.02, -0.13, 0.39, 1.1); soft(m, 0.02, -0.08, 0.72, 0.28, 0.24, 0.75, 0.01, p.fabric); soft(m, -0.28, -0.24, 1.1, 0.13, 0.12, 1.13, 0.01, p.fabric); turned(m, -0.075, -0.06, [[0.14, 1.13], [0.175, 1.16], [0.18, 1.22], [0.15, 1.225], [0.13, 1.17]], p.fabric, 18); });

@@ -1,0 +1,46 @@
+{
+  "id": "mirror-round",
+  "name": "Mirror, round",
+  "category": "Hall",
+  "size": [
+    0.7,
+    0.026,
+    0.7
+  ],
+  "facing": "n",
+  "roles": {
+    "metal": "metal",
+    "glass": "glass"
+  },
+  "default_materials": {
+    "metal": "brass",
+    "glass": "steel"
+  },
+  "materials": {
+    "metal": {
+      "color": "#b8913f",
+      "rough": 0.35,
+      "metal": 0.8,
+      "role": "metal"
+    },
+    "glass": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "glass"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "wall mirror hallway bathroom väggspegel spegel badrum",
+  "type": "box",
+  "z": 1.2,
+  "plan": "mirror",
+  "main": "metal"
+}

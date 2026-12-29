@@ -1,0 +1,50 @@
+{
+  "id": "plant-snake",
+  "name": "Plant, tall upright leaves",
+  "category": "Decor",
+  "size": [
+    0.367,
+    0.392,
+    0.99
+  ],
+  "facing": "n",
+  "roles": {
+    "plant": "plant",
+    "soft": "soft",
+    "dark": "dark"
+  },
+  "default_materials": {
+    "plant": "plant",
+    "soft": "pot",
+    "dark": "soil"
+  },
+  "materials": {
+    "plant": {
+      "color": "#5e9a5a",
+      "rough": 0.9,
+      "role": "plant"
+    },
+    "soft": {
+      "color": "#c9805a",
+      "rough": 0.9,
+      "role": "soft"
+    },
+    "dark": {
+      "color": "#5a4636",
+      "rough": 1,
+      "role": "dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "houseplant snake plant pot krukväxt svärmorstunga grön",
+  "type": "plant",
+  "plan": "plant",
+  "main": "plant"
+}

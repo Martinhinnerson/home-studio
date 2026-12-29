@@ -1,0 +1,56 @@
+{
+  "id": "plant-palm",
+  "name": "Palm in a pot",
+  "category": "Decor",
+  "size": [
+    1.253,
+    1.341,
+    1.584
+  ],
+  "facing": "n",
+  "roles": {
+    "plant": "plant",
+    "soft": "soft",
+    "dark": "dark"
+  },
+  "default_materials": {
+    "plant": "plant",
+    "soft": "grey",
+    "dark": "soil"
+  },
+  "materials": {
+    "plant": {
+      "color": "#5e9a5a",
+      "rough": 0.9,
+      "role": "plant"
+    },
+    "soft": {
+      "color": "#8a8f94",
+      "rough": 0.6,
+      "role": "soft"
+    },
+    "dark": {
+      "color": "#5a4636",
+      "rough": 1,
+      "role": "dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "houseplant green indoor tree krukväxt grön kentia",
+  "type": "plant",
+  "plan": "plant",
+  "main": "plant",
+  "footprint": [
+    [0, 0, 1, 0.5],
+    [0.154, 0.5, 1, 0.714],
+    [0.154, 0.714, 0.769, 0.786],
+    [0.385, 0.786, 0.769, 1]
+  ]
+}

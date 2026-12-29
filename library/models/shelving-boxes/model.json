@@ -1,0 +1,57 @@
+{
+  "id": "shelving-boxes",
+  "name": "Shelving with boxes",
+  "category": "Storage",
+  "size": [
+    1.6,
+    0.5,
+    1.9
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "soft": "soft",
+    "fabric": "fabric",
+    "dark": "dark"
+  },
+  "default_materials": {
+    "frame": "timber",
+    "soft": "fabric_light",
+    "fabric": "fabric",
+    "dark": "black"
+  },
+  "materials": {
+    "frame": {
+      "color": "#b8895c",
+      "rough": 0.75,
+      "role": "frame"
+    },
+    "soft": {
+      "color": "#e9dfcd",
+      "rough": 1,
+      "role": "soft"
+    },
+    "fabric": {
+      "color": "#7d8fa3",
+      "rough": 0.95,
+      "role": "fabric"
+    },
+    "dark": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "garage storage rack bins cellar attic plastlådor kartonger förråd garage",
+  "type": "bookcase",
+  "plan": "shelves",
+  "main": "frame"
+}

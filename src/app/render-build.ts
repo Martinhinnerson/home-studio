@@ -24,6 +24,14 @@ export interface Pair {
 
 type Pending = { resolve: (p: Pair) => void; reject: (e: Error) => void };
 
+/** A house's own files, and the furniture library from this page's server. */
+export const withLibrary = (own: ReadFile): ReadFile => async (p) => {
+  if (!p.startsWith('library:')) return own(p);
+  const r = await fetch(new URL('library/' + p.slice('library:'.length), location.href));
+  if (!r.ok) throw new Error(`no library file ${p}`);
+  return new Uint8Array(await r.arrayBuffer());
+};
+
 export class PairBuilder {
   private worker: Worker | null = null;
   private failed = false;

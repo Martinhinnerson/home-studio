@@ -1,0 +1,5 @@
+import { piece, soft, rod, leaning, tube } from '../../../tools/library/parts.ts';
+
+export const { meta, defaults, build } = piece({
+  id: 'park-bench', name: 'Garden bench', sv: 'Trädgårdssoffa', category: 'Garden', words: 'outdoor park seat bench parkbänk bänk uteplats', type: 'sofa', plan: 'bench', paint: { frame: 'timber', metal: 'black' } },
+  (m, p) => { for (let i = 0; i < 4; i++) soft(m, -0.75, -0.13 + i * 0.105, 0.42, 0.75, -0.035 + i * 0.105, 0.445, 0.004, p.frame); leaning(m, 12, -0.17, 0.44, (t) => { for (const x of [-0.6, 0.6]) t.box(x - 0.02, -0.2, x + 0.02, -0.18, 0.36, 0.84, p.metal); for (let i = 0; i < 3; i++) soft(t, -0.75, -0.18, 0.54 + i * 0.105, 0.75, -0.157, 0.635 + i * 0.105, 0.004, p.frame); }); for (const x of [-0.6, 0.6]) { m.box(x - 0.02, -0.19, x + 0.02, 0.27, 0.395, 0.42, p.metal); rod(m, [x, 0.24, 0.4], [x, 0.28, 0], 0.018, p.metal); rod(m, [x, -0.17, 0.4], [x, -0.24, 0], 0.018, p.metal); tube(m, [[x, 0.25, 0.41], [x, 0.26, 0.6], [x, 0.22, 0.64], [x, -0.21, 0.64]], 0.014, p.metal, 6); } });

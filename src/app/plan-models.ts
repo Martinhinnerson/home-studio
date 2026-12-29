@@ -41,6 +41,18 @@ export function modelSymbol(kind: string, model: string, w: number, d: number): 
     case 'stand': return oval(0.5, 0.5, 0.5, 0.5, 'none') + line([0.15, 0.15], [0.85, 0.85]) + line([0.15, 0.85], [0.85, 0.15]) + oval(0.5, 0.5, 0.08, 0.08, wood);
     case 'screen': return rect(0, 0.1, 1, 0.14, '#e3e3e3', 0.005) + rect(0.2, 0.62, 0.72, 0.34, white, 0.01);
     case 'rug_round': return oval(0.5, 0.5, 0.5, 0.5, '#eee8df') + oval(0.5, 0.5, 0.46, 0.46, 'none');
+    case 'table_two': return rect(0, 0.12, 0.27, 0.76, cloth, 0.02) + rect(0, 0.12, 0.05, 0.76, wood, 0.01) + rect(0.73, 0.12, 0.27, 0.76, cloth, 0.02) + rect(0.95, 0.12, 0.05, 0.76, wood, 0.01) + rect(0.31, 0, 0.38, 1, wood, 0.01);
+    case 'picnic': return rect(0, 0.23, 1, 0.54, wood, 0.01) + rect(0, 0, 1, 0.18, wood, 0.01) + rect(0, 0.82, 1, 0.18, wood, 0.01);
+    case 'grill': return rect(0, 0.04, 1, 0.88, white, 0.01) + rect(0.24, 0, 0.52, 1, '#e3e3e3', 0.02) + line([0.24, 0.85], [0.76, 0.85]);
+    case 'grill_round': return oval(0.5, 0.5, 0.5, 0.5, '#e3e3e3') + [0.35, 0.5, 0.65].map((v) => line([0.12, v], [0.88, v])).join('');
+    case 'swing': return line([0, 0], [0, 1]) + line([1, 0], [1, 1]) + line([0, 0.5], [1, 0.5]) + rect(0.12, 0.32, 0.76, 0.42, cloth, 0.03);
+    case 'hammock': return `<path d="M${n(0.1 * w)} ${n(d / 2)}Q${n(w / 2)} ${n(-0.35 * d)} ${n(0.9 * w)} ${n(d / 2)}Q${n(w / 2)} ${n(1.35 * d)} ${n(0.1 * w)} ${n(d / 2)}Z" fill="${cloth}"/>` + line([0, 0.5], [0.1, 0.5]) + line([0.9, 0.5], [1, 0.5]) + line([0.3, 0], [0.3, 1]) + line([0.7, 0], [0.7, 1]);
+    case 'sandpit': return rect(0, 0, 1, 1, wood) + rect(0.1, 0.1, 0.8, 0.8, '#eee8df');
+    case 'tub': { const r = n(Math.min(w, d) / 2); return rect(0.34, 0.86, 0.32, 0.14, wood) + `<circle cx="${n(w / 2)}" cy="${r}" r="${r}" fill="${wood}"/><circle cx="${n(w / 2)}" cy="${r}" r="${n(r * 0.92)}" fill="#e5eeee"/>`; }
+    case 'fridge_wide': return rect(0, 0, 1, 1, white, 0.03) + line([0, 0.86], [1, 0.86]) + line([0.55, 0.86], [0.55, 1]) + line([0.3, 0.2], [0.7, 0.66]) + line([0.3, 0.66], [0.7, 0.2]);
+    case 'treadmill': return rect(0, 0, 1, 1, white, 0.03) + rect(0.17, 0.25, 0.66, 0.7, '#e3e3e3', 0.01) + line([0, 0.2], [1, 0.2]);
+    case 'bike': return rect(0.46, 0, 0.08, 0.38, '#e3e3e3', 0.02) + rect(0.46, 0.62, 0.08, 0.38, '#e3e3e3', 0.02) + line([0.5, 0.2], [0.5, 0.8]) + line([0, 0.68], [0.5, 0.74], [1, 0.68]) + oval(0.5, 0.33, 0.14, 0.08);
+    case 'aquarium': return rect(0, 0, 1, 1, white, 0.01) + rect(0.03, 0.07, 0.94, 0.8, '#e5eeee', 0.005) + line([0.1, 0.4], [0.35, 0.4]) + line([0.55, 0.6], [0.85, 0.6]);
     case 'mirror': return rect(0, 0, 1, 1, '#e5eeee', 0.004);
     case 'table-tennis': return rect(0, 0, 1, 1, '#d6e2ea', 0.005) + line([0.5, -0.05], [0.5, 1.05]) + line([0, 0.5], [1, 0.5]);
     case 'pool-table': return rect(0, 0, 1, 1, wood, 0.04) + rect(0.06, 0.1, 0.88, 0.8, '#cfe0d2', 0.02) + [0.06, 0.5, 0.94].flatMap((u) => [0.1, 0.9].map((v) => `<circle cx="${n(u * w)}" cy="${n(v * d)}" r=".05" fill="${white}"/>`)).join('');

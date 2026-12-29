@@ -1,0 +1,49 @@
+{
+  "id": "firewood-rack",
+  "name": "Firewood rack",
+  "category": "Garden",
+  "size": [
+    1.224,
+    0.344,
+    1.1
+  ],
+  "facing": "n",
+  "roles": {
+    "metal": "metal",
+    "frame": "frame",
+    "frame_dark": "frame_dark"
+  },
+  "default_materials": {
+    "metal": "black",
+    "frame": "oak"
+  },
+  "materials": {
+    "metal": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "metal"
+    },
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "frame_dark": {
+      "color": "#b59067",
+      "rough": 0.6,
+      "role": "frame_dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "log store wood pile ved vedförvaring",
+  "type": "box",
+  "plan": "shelves",
+  "main": "metal"
+}

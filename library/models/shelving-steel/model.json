@@ -1,0 +1,43 @@
+{
+  "id": "shelving-steel",
+  "name": "Shelving, steel",
+  "category": "Storage",
+  "size": [
+    0.9,
+    0.45,
+    1.8
+  ],
+  "facing": "n",
+  "roles": {
+    "metal": "metal",
+    "frame": "frame"
+  },
+  "default_materials": {
+    "metal": "grey",
+    "frame": "oak"
+  },
+  "materials": {
+    "metal": {
+      "color": "#8a8f94",
+      "rough": 0.6,
+      "role": "metal"
+    },
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "garage storage rack cellar workshop förrådshylla plåthylla garage källare",
+  "type": "bookcase",
+  "plan": "shelves",
+  "main": "metal"
+}

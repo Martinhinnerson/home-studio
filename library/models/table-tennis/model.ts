@@ -1,0 +1,7 @@
+import { piece } from '../../../tools/library/parts.ts';
+
+export const { meta, defaults, build } = piece({
+  id: 'table-tennis', name: 'Table tennis table', sv: 'Pingisbord', category: 'Hobby', words: 'ping pong game sport bordtennis pingis spel', type: 'table', plan: 'table-tennis', paint: { frame: 'fabric', soft: 'white', metal: 'black' } },
+  (m, p) => { const L = 1.37, W = 0.7625; for (const s of [-1, 1]) m.box(s > 0 ? 0.002 : -L, -W, s > 0 ? L : -0.002, W, 0.735, 0.76, p.frame); for (const s of [-1, 1]) { m.box(-L, s > 0 ? W - 0.02 : -W, L, s > 0 ? W : -W + 0.02, 0.76, 0.7612, p.soft); m.box(s > 0 ? L - 0.02 : -L, -W + 0.02, s > 0 ? L : -L + 0.02, W - 0.02, 0.76, 0.7612, p.soft); } m.box(-L + 0.02, -0.0015, L - 0.02, 0.0015, 0.76, 0.7612, p.soft);
+    m.box(-0.003, -W - 0.15, 0.003, W + 0.15, 0.765, 0.9, p.metal); m.box(-0.006, -W - 0.15, 0.006, W + 0.15, 0.9, 0.9125, p.soft); for (const s of [-1, 1]) m.box(-0.01, s * (W + 0.15) - 0.01, 0.01, s * (W + 0.15) + 0.01, 0.73, 0.914, p.metal); for (const s of [-1, 1]) m.box(-0.01, s > 0 ? W - 0.05 : -W - 0.14, 0.01, s > 0 ? W + 0.14 : -W + 0.05, 0.71, 0.735, p.metal);
+    for (const x of [-1.05, -0.25, 0.25, 1.05]) { for (const y of [-0.55, 0.55]) { m.box(x - 0.02, y - 0.02, x + 0.02, y + 0.02, 0.07, 0.735, p.metal); m.hcyl(x, y, 0.045, 0.045, 0.03, p.metal, 'x', 10); } m.box(x - 0.015, -0.53, x + 0.015, 0.53, 0.2, 0.23, p.metal); } for (const s of [-1, 1]) for (const y of [-0.55, 0.55]) m.box(s > 0 ? 0.27 : -1.03, y - 0.015, s > 0 ? 1.03 : -0.27, y + 0.015, 0.68, 0.72, p.metal); });

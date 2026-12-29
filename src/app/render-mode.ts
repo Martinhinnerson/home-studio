@@ -16,7 +16,7 @@ import type { ReadFile } from '../io/contracts.ts';
 import type { CameraState, HouseViewer, LensChoice, TwinLayer, ViewerError, ViewerModule, WallChoice } from '../viewer/contract.ts';
 import { buildId } from '../export/twin.ts';
 import { h } from './panel.ts';
-import { PairBuilder, type Pair } from './render-build.ts';
+import { PairBuilder, withLibrary, type Pair } from './render-build.ts';
 import { SimulatedStates } from './render-sim.ts';
 import { simAdapter, simSelect } from './render-sim-tap.ts';
 import { withSimThings } from './sim-things.ts';
@@ -490,12 +490,7 @@ export class RenderMode {
 
   private readFile(): ReadFile {
     const own: ReadFile = this.host.ed.source?.readFile ?? (async (p) => { throw new Error(`no file ${p}`); });
-    return async (p) => {
-      if (!p.startsWith('library:')) return own(p);
-      const r = await fetch(new URL('library/' + p.slice('library:'.length), location.href));
-      if (!r.ok) throw new Error(`no library file ${p}`);
-      return new Uint8Array(await r.arrayBuffer());
-    };
+    return withLibrary(own);
   }
 
   // --- building and showing ---------------------------------------------------------------------

@@ -1,0 +1,5 @@
+import { piece, soft, loft } from '../../../tools/library/parts.ts';
+
+export const { meta, defaults, build } = piece({
+  id: 'picnic-table', name: 'Picnic table', sv: 'Picknickbord', category: 'Garden', words: 'outdoor table with benches garden rastbord bänkbord uteplats', type: 'table', plan: 'picnic', paint: { frame: 'timber' } },
+  (m, p) => { for (let i = 0; i < 5; i++) soft(m, -0.9, -0.365 + i * 0.147, 0.71, 0.9, -0.223 + i * 0.147, 0.745, 0.004, p.frame); for (const s of [-1, 1]) for (const k of [0, 1]) soft(m, -0.9, s * 0.66 - 0.143 + k * 0.146, 0.415, 0.9, s * 0.66 - 0.003 + k * 0.146, 0.45, 0.004, p.frame); for (const x of [-0.62, 0.62]) { m.box(x - 0.045, -0.79, x, 0.79, 0.32, 0.415, p.frame); m.box(x - 0.045, -0.35, x, 0.35, 0.625, 0.71, p.frame); for (const s of [-1, 1]) { const a = s * 0.27, b = s * 0.62; loft(m, [[[x + 0.045, b - 0.05, 0], [x + 0.045, b + 0.05, 0], [x, b + 0.05, 0], [x, b - 0.05, 0]], [[x + 0.045, a - 0.05, 0.709], [x + 0.045, a + 0.05, 0.709], [x, a + 0.05, 0.709], [x, a - 0.05, 0.709]]], p.frame, [true, true], true); } } });

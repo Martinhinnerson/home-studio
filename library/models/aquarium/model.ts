@@ -1,0 +1,5 @@
+import { piece, soft, cabinet, leaf } from '../../../tools/library/parts.ts';
+
+export const { meta, defaults, build } = piece({
+  id: 'aquarium', name: 'Aquarium on a cabinet', sv: 'Akvarium på bänk', category: 'Hobby', words: 'fish tank pet water akvarium fiskar husdjur', type: 'sideboard', plan: 'aquarium', paint: { frame: 'white', glass: 'glass', plant: 'plant', soft: 'fabric_light', dark: 'black', metal: 'steel' } },
+  (m, p) => { cabinet(m, { w: 1, d: 0.42, h: 0.7, z: 0.05, columns: [{ cells: [{ is: 'doors' }] }], body: p.frame, pulls: p.metal }); m.box(-0.48, -0.2, 0.48, 0.17, 0, 0.05, p.dark); const z = 0.752; m.box(-0.49, -0.2, 0.49, 0.2, z + 0.004, z + 0.055, p.soft); m.box(-0.49, -0.2, 0.49, 0.2, z + 0.056, z + 0.46, p.glass); soft(m, -0.5, -0.21, z + 0.45, 0.5, 0.21, z + 0.5, 0.008, p.dark); m.box(-0.5, -0.21, 0.5, 0.21, z - 0.002, z + 0.008, p.dark); for (const [x, y] of [[-0.35, -0.1], [-0.2, 0.02], [0.28, -0.08], [0.38, 0.05]] as const) for (let i = 0; i < 4; i++) leaf(m, x, y, z + 0.05, i * 90 + x * 100, 0.06, 0.24 - i * 0.03, 0.03, p.plant, 0.2, 2); });

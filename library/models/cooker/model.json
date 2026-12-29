@@ -1,0 +1,51 @@
+{
+  "id": "cooker",
+  "name": "Cooker, freestanding",
+  "category": "Kitchen",
+  "size": [
+    0.6,
+    0.632,
+    0.907
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "dark": "dark",
+    "metal": "metal"
+  },
+  "default_materials": {
+    "frame": "white",
+    "dark": "black",
+    "metal": "steel"
+  },
+  "materials": {
+    "frame": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "frame"
+    },
+    "dark": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "dark"
+    },
+    "metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "stove oven hob range electric induction spis ugn häll",
+  "type": "oven",
+  "plan": "cooker",
+  "main": "frame"
+}

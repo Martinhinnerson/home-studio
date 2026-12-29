@@ -1,0 +1,51 @@
+{
+  "id": "toilet-wall",
+  "name": "Toilet, wall-hung",
+  "category": "Bathroom",
+  "size": [
+    0.56,
+    0.71,
+    1.12
+  ],
+  "facing": "n",
+  "roles": {
+    "soft": "soft",
+    "frame": "frame",
+    "metal": "metal"
+  },
+  "default_materials": {
+    "soft": "porcelain",
+    "frame": "white",
+    "metal": "steel"
+  },
+  "materials": {
+    "soft": {
+      "color": "#fbfbfa",
+      "rough": 0.2,
+      "role": "soft"
+    },
+    "frame": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "frame"
+    },
+    "metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "wc floating concealed cistern toalettstol väggtoalett inbyggd",
+  "type": "toilet",
+  "plan": "toilet_wall",
+  "main": "soft"
+}

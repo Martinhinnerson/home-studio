@@ -1,0 +1,36 @@
+{
+  "id": "garden-chair",
+  "name": "Garden chair",
+  "category": "Garden",
+  "size": [
+    0.57,
+    0.584,
+    0.892
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame"
+  },
+  "default_materials": {
+    "frame": "timber"
+  },
+  "materials": {
+    "frame": {
+      "color": "#b8895c",
+      "rough": 0.75,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "outdoor patio armchair terrace utestol uteplats altan karmstol",
+  "type": "chair",
+  "plan": "chair",
+  "main": "frame"
+}

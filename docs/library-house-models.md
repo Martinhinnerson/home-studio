@@ -145,6 +145,21 @@ walls, parts above a cut) or needs a feature the library lacks (a lamp with two 
 Added: 46 models from 53 files (identical lamps, bins and candlesticks share one model), next to the two that were
 already in the library (48 in all). Left out: 47 files (see the table); 2 of those already are library models, 1 is a second size of `tv-wall`.
 
+## Pieces drawn for the library (#937)
+
+Most pieces are not imported but drawn in code from usual sizes: `library/models/<id>/model.ts` is one call of `piece({...},
+(m, p) => ...)` from `tools/library/parts.ts`, which has the shared parts (round-edged boxes, legs, tops, turned and lofted
+shapes, cushions, cabinets with doors and drawers). Families share a file beside it: `storage.ts`, `seats.ts`, `bath.ts`,
+`outdoor.ts`. No downloads, no particular product, no brand or product names.
+
+* It stands as at `rot: 0`: back at -y, front to +y, metres, its base at 0. `paint` gives each part's material by role; the first
+  is what `material` paints. Say its English and Swedish name, category, search words, the `type` it is placed as, the plan
+  symbol (`plan`, `src/app/plan-models.ts`), and `z` when it hangs on a wall or from a ceiling.
+* `bun run library:build`, `bun tools/library/names.ts` (names into the editor), `bun run thumbs --only lib:<id>`, then
+  `bun test test/library-pieces.test.ts`: size, base, weight, floating parts, doubled and inside-out faces, words, plan and picture.
+  Look at it too.
+* Kitchen cabinets are not models but the type `kitchen_unit` (docs/format.md): they must keep their handles and frames at any width.
+
 ## Check
 
 Scratch copy of the owner's `house.yaml` with 53 `model: models/x.glb` lines replaced by `lib:` references, built with

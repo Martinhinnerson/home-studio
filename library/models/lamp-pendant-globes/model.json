@@ -1,0 +1,46 @@
+{
+  "id": "lamp-pendant-globes",
+  "name": "Pendant lamp, three globes",
+  "category": "Lamps",
+  "size": [
+    0.76,
+    0.175,
+    0.95
+  ],
+  "facing": "n",
+  "roles": {
+    "metal": "metal",
+    "Glow": "lamp"
+  },
+  "default_materials": {
+    "metal": "brass",
+    "lamp": "#fff1d0"
+  },
+  "materials": {
+    "metal": {
+      "color": "#b8913f",
+      "rough": 0.35,
+      "metal": 0.8,
+      "role": "metal"
+    },
+    "Glow": {
+      "color": "#fff1d0",
+      "rough": 0.7,
+      "role": "lamp"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "hanging ceiling lamp glass balls dining taklampa pendel glob matbord",
+  "type": "box",
+  "z": 1.55,
+  "plan": "lamp",
+  "main": "metal",
+  "keep_materials": true
+}

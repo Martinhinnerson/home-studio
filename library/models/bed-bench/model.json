@@ -1,0 +1,43 @@
+{
+  "id": "bed-bench",
+  "name": "Bench for the foot of the bed",
+  "category": "Bedroom",
+  "size": [
+    1.2,
+    0.4,
+    0.47
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "frame": "frame"
+  },
+  "default_materials": {
+    "fabric": "grey",
+    "frame": "oak"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#8a8f94",
+      "rough": 0.6,
+      "role": "fabric"
+    },
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "end of bed ottoman upholstered seat sittbänk pall sovrum",
+  "type": "box",
+  "plan": "model",
+  "main": "fabric"
+}

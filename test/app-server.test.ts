@@ -1,3 +1,4 @@
+import { cardFrontend } from '../src/app/designer-api.ts';
 import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,6 +37,24 @@ test('a house folder is served without its private files, hidden files, credenti
     }
     for (const f of ['models/outside.glb', 'models/env.glb', 'house%2erecords.yaml', '%2eenv']) expect([f, await status(`loose/${f}`)]).toEqual([f, 404]);
   } finally { await server.stop(true); rmSync(root, { recursive: true, force: true }); }
+});
+
+test('the dashboard designer takes the open house from this server\'s own page only, and keeps the last few (#946)', async () => {
+  const server = serveEditor(() => new Map(), 0, true), own = server.url.origin;
+  const give = (origin: string | null, twin = '{}') => {
+    const body = new FormData(); body.set('glb', new Blob(['glb'])); body.set('twin', new Blob([twin]));
+    return fetch(new URL('/designer/open', server.url), { method: 'POST', body, headers: origin ? { origin } : {} });
+  };
+  try {
+    for (const o of ['https://evil.example', null]) expect((await give(o)).status).toBe(403);
+    expect((await fetch(new URL('/designer/open', server.url), { method: 'POST', body: 'x', headers: { origin: own } })).status).toBe(400);
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) ids.push(((await (await give(own, `{"n":${i}}`)).json()) as { house: string }).house);
+    if (!cardFrontend()) return;
+    const twin = (id: string) => fetch(new URL(`/card/${id}/twin.json`, server.url));
+    expect((await twin(ids[0]!)).status).toBe(404);
+    expect(await (await twin(ids[4]!)).json()).toEqual({ n: 4 });
+  } finally { await server.stop(true); }
 });
 
 test('a request for another name than this computer\'s is refused on every route (#565)', async () => {

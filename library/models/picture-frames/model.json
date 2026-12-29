@@ -1,0 +1,58 @@
+{
+  "id": "picture-frames",
+  "name": "Pictures, three frames",
+  "category": "Decor",
+  "size": [
+    1.12,
+    0.025,
+    0.7
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "soft": "soft",
+    "fabric": "fabric",
+    "plant": "plant"
+  },
+  "default_materials": {
+    "frame": "oak",
+    "soft": "white",
+    "fabric": "fabric",
+    "plant": "fabric_warm"
+  },
+  "materials": {
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "soft": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "soft"
+    },
+    "fabric": {
+      "color": "#7d8fa3",
+      "rough": 0.95,
+      "role": "fabric"
+    },
+    "plant": {
+      "color": "#dfa94b",
+      "rough": 0.95,
+      "role": "plant"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "art wall painting poster frames tavla poster konst vägg",
+  "type": "box",
+  "z": 1.2,
+  "plan": "shelf",
+  "main": "frame"
+}

@@ -1,0 +1,57 @@
+{
+  "id": "plant-tree",
+  "name": "Indoor tree",
+  "category": "Decor",
+  "size": [
+    0.752,
+    0.762,
+    1.803
+  ],
+  "facing": "n",
+  "roles": {
+    "plant": "plant",
+    "frame": "frame",
+    "soft": "soft",
+    "dark": "dark"
+  },
+  "default_materials": {
+    "plant": "plant",
+    "frame": "trunk",
+    "soft": "white",
+    "dark": "soil"
+  },
+  "materials": {
+    "plant": {
+      "color": "#5e9a5a",
+      "rough": 0.9,
+      "role": "plant"
+    },
+    "frame": {
+      "color": "#8a6a4f",
+      "rough": 0.9,
+      "role": "frame"
+    },
+    "soft": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "soft"
+    },
+    "dark": {
+      "color": "#5a4636",
+      "rough": 1,
+      "role": "dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "houseplant ficus fig olive green krukväxt fikus grön krukträd",
+  "type": "plant",
+  "plan": "plant",
+  "main": "plant"
+}

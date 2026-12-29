@@ -3,7 +3,8 @@
 // so there is one model); the previews are the card's preview page on made-up states (preview.html?preset=on) in
 // iframes, told about every change by postMessage. Changes stay a draft until Save (this browser's storage);
 // Export writes the JSON that goes into the card's configuration (`views:`). Never touches the house file.
-// /designer?house=<example name> picks the house (default: the first example).
+// /designer?house=<name> picks the house: a served one, or what the editor gave for the house on its screen (#946), with
+// &name=<what to call it>. Without it, the first example.
 
 export {};
 type View = Record<string, any> & { id: string; name: string };
@@ -19,6 +20,11 @@ const SIZES = [
 const q = new URLSearchParams(location.search);
 const house = q.get('house') || ((await (await fetch('/api/examples')).json()) as string[])[0] || '';
 const base = `/card/${encodeURIComponent(house)}/`;
+const got = await fetch(base + 'twin.json').catch(() => null);
+if (got?.status === 404 && house.startsWith('open-')) {
+  $('previews').innerHTML = '<p id="missing">This house is no longer held for the designer. Open the designer again from the editor.</p>';
+  throw new Error('designer: the house is gone');
+}
 const coreUrl = base + 'home-studio-presets-core.js';
 let core: any = null;
 try { core = await import(/* @vite-ignore */ coreUrl); } catch { /* shown below */ }
@@ -33,7 +39,8 @@ const shift = Date.now() - Date.parse(sample.now);
 const moved = (t?: string) => (t ? new Date(Date.parse(t) + shift).toISOString() : t);
 const states: Record<string, any> = {};
 for (const [e, s] of Object.entries<any>(sample.states)) states[e] = { ...s, last_changed: moved(s.last_changed), last_updated: moved(s.last_updated ?? s.last_changed), last_reported: moved(s.last_reported) };
-const twin: any = await fetch(base + 'twin.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+const twin: any = got?.ok ? await got.json().catch(() => ({})) : {};
+$('house').textContent = q.get('name') || house;
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 // what this house has, for missing floors and rooms (entities are made up here, so not checked)

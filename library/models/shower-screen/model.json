@@ -1,0 +1,47 @@
+{
+  "id": "shower-screen",
+  "name": "Shower screen, glass",
+  "category": "Bathroom",
+  "size": [
+    1,
+    0.714,
+    2.01
+  ],
+  "facing": "n",
+  "roles": {
+    "metal": "metal",
+    "glass": "glass"
+  },
+  "default_materials": {
+    "metal": "steel",
+    "glass": "glass"
+  },
+  "materials": {
+    "metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "metal"
+    },
+    "glass": {
+      "color": "#bfe3f2",
+      "rough": 0.1,
+      "role": "glass"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "walk-in glass wall panel dusch glasvägg",
+  "type": "box",
+  "plan": "glass",
+  "main": "metal",
+  "footprint": [
+    [0, 0.875, 1, 1]
+  ]
+}

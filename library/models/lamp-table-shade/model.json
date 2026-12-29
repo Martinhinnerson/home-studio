@@ -1,0 +1,53 @@
+{
+  "id": "lamp-table-shade",
+  "name": "Table lamp with shade",
+  "category": "Lamps",
+  "size": [
+    0.3,
+    0.3,
+    0.44
+  ],
+  "facing": "n",
+  "roles": {
+    "soft": "soft",
+    "metal": "metal",
+    "Glow": "lamp"
+  },
+  "default_materials": {
+    "soft": "plant",
+    "metal": "brass",
+    "lamp": "#fff1d0"
+  },
+  "materials": {
+    "soft": {
+      "color": "#5e9a5a",
+      "rough": 0.9,
+      "role": "soft"
+    },
+    "metal": {
+      "color": "#b8913f",
+      "rough": 0.35,
+      "metal": 0.8,
+      "role": "metal"
+    },
+    "Glow": {
+      "color": "#fff1d0",
+      "rough": 0.7,
+      "role": "lamp"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "bedside lamp sideboard bordslampa sänglampa fönsterlampa",
+  "type": "box",
+  "z": 0.75,
+  "plan": "lamp",
+  "main": "soft",
+  "keep_materials": true
+}

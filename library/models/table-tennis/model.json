@@ -1,0 +1,50 @@
+{
+  "id": "table-tennis",
+  "name": "Table tennis table",
+  "category": "Hobby",
+  "size": [
+    2.74,
+    1.845,
+    0.912
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "soft": "soft",
+    "metal": "metal"
+  },
+  "default_materials": {
+    "frame": "fabric",
+    "soft": "white",
+    "metal": "black"
+  },
+  "materials": {
+    "frame": {
+      "color": "#7d8fa3",
+      "rough": 0.95,
+      "role": "frame"
+    },
+    "soft": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "soft"
+    },
+    "metal": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "ping pong game sport bordtennis pingis spel",
+  "type": "table",
+  "plan": "table-tennis",
+  "main": "frame"
+}

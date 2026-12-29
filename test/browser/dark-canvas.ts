@@ -2,7 +2,8 @@
 // plan, the Site level, 3D and side by side are dark at once, remembered across a reload, and light again when
 // switched off. Exported drawings are the same bytes either way. Screenshots: SHOT_DIR.
 import { strict as assert } from 'node:assert';
-import { readFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from 'playwright-core';
 import { chromium, serveEditor, deadline, stepTimeout } from './guard.ts';
@@ -94,7 +95,13 @@ try {
   // exports: the same bytes with the option on
   const after = await exports();
   assert.equal(before.length, 6);
-  before.forEach((b, i) => assert.ok(b.equals(after[i]!), `export ${i} differs with the dark drawing area`));
+  before.forEach((b, i) => {
+    if (b.equals(after[i]!)) return;
+    // seen once, in the PNG only, on a busy machine (#915): kept outside the checked copy, to see what differs
+    const kept = join(tmpdir(), 'home-studio-dark-canvas-differ'); mkdirSync(kept, { recursive: true });
+    writeFileSync(join(kept, `${i}-before`), b); writeFileSync(join(kept, `${i}-after`), after[i]!);
+    assert.fail(`export ${i} differs with the dark drawing area: both are in ${kept}`);
+  });
 
   // the Site level, with terrain
   await page.click('#floors [data-site]');

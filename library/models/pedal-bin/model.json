@@ -1,0 +1,44 @@
+{
+  "id": "pedal-bin",
+  "name": "Pedal bin",
+  "category": "Kitchen",
+  "size": [
+    0.298,
+    0.337,
+    0.645
+  ],
+  "facing": "n",
+  "roles": {
+    "metal": "metal",
+    "dark": "dark"
+  },
+  "default_materials": {
+    "metal": "steel",
+    "dark": "black"
+  },
+  "materials": {
+    "metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "metal"
+    },
+    "dark": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "waste rubbish trash kitchen bin sophink papperskorg soptunna",
+  "type": "box",
+  "plan": "round",
+  "main": "metal"
+}

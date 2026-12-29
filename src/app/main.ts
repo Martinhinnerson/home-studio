@@ -1801,7 +1801,7 @@ void mountAgentPanel(ed, vp, {
 // Home Assistant settings (#31): only where the server offers the connection.
 $('#menu-ha').onclick = () => { showSettings(false); settingsButton.focus(); void openHaSettings(); };
 mountHaPart(ed, { before: $('#save'), stage: $('#viewport'), menu: $('#menu-ha-house'), save: () => save(), commit: () => panel.commitPending(), look: () => disk.check(), files: () => void missing.check(), settings: openHaSettings });      // #812
-$('#menu-designer').onclick = () => { showSettings(false); settingsButton.focus(); window.open('/designer', '_blank'); };
+$('#menu-designer').onclick = () => { showSettings(false); settingsButton.focus(); void import('./open-designer.ts').then((m) => m.openDesigner(ed)); };
 void fetchFeatures().then(r => r.ok ? r.json() : null).then(f => {
   if (f?.ha === true) for (const x of document.querySelectorAll<HTMLElement>('.ha-only')) x.hidden = false;
 }).catch(() => {});

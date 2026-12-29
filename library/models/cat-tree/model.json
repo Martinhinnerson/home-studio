@@ -1,0 +1,49 @@
+{
+  "id": "cat-tree",
+  "name": "Cat tree",
+  "category": "Hobby",
+  "size": [
+    0.56,
+    0.48,
+    1.225
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "frame": "frame",
+    "fabric_dark": "fabric_dark"
+  },
+  "default_materials": {
+    "fabric": "fabric_light",
+    "frame": "oak"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#e9dfcd",
+      "rough": 1,
+      "role": "fabric"
+    },
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "fabric_dark": {
+      "color": "#c8c0b0",
+      "rough": 1,
+      "role": "fabric_dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "scratching post pet climbing katt klösstolpe husdjur",
+  "type": "box",
+  "plan": "shelves",
+  "main": "fabric"
+}

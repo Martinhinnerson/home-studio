@@ -15,7 +15,7 @@ stepTimeout(60000);
 if (!cardFrontend()) { console.log('designer: skipped, ha-home-studio checkout not found (set HOME_STUDIO_FRONTEND)'); process.exit(0); }
 const shots = process.env.KEEP_PNG ?? mkdtempSync(join(tmpdir(), 'designer-'));
 mkdirSync(shots, { recursive: true });
-const server = serveEditor(() => new Map([['small-villa', join(import.meta.dir, '../fixtures/viewer/small-villa')]]), 0, true);
+const server = serveEditor(() => new Map([['another', join(import.meta.dir, '../../examples/city-apartment')], ['small-villa', join(import.meta.dir, '../fixtures/viewer/small-villa')]]), 0, true);
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
   args: ['--enable-unsafe-swiftshader'],
@@ -125,6 +125,26 @@ try {
   await page.waitForFunction(() => (window as any).designer?.draft.length === 2);
   assert.deepEqual(await page.$$eval('#views li small', (s) => s.map((x) => x.textContent)), ['leaving-home-copy', 'leaving-home']);
   await allShow({ id: 'leaving-home-copy', representation: 'plan' }, 90000);
+
+  // from the editor's menu (#946): the house on the screen, unsaved change and all, not the first of the examples; also in
+  // a house the server does not know, as one opened from a file
+  const edit = await ctx.newPage();
+  await edit.goto(server.url + '?example=small-villa');
+  await edit.waitForFunction(() => (window as any).studio?.ed?.lastBuild);
+  await edit.evaluate(() => { const { ed } = (window as any).studio; ed.edit((d: any) => { d.set(['house'], 'Not saved'); d.set(['floors', 0, 'name'], 'Not saved floor'); }); ed.source = { ...ed.source, example: undefined }; });
+  const [mine] = await Promise.all([ctx.waitForEvent('page'), edit.evaluate(() => document.querySelector<HTMLElement>('#menu-designer')!.click())]);
+  await mine.waitForURL(/designer\?house=open-/);
+  await mine.waitForFunction(() => ['phone', 'tablet', 'desktop'].every((k) => (window as any).designer?.applied[k]), undefined, { timeout: 90000 });
+  assert.equal(await mine.textContent('#house'), 'Not saved');
+  assert.ok((await mine.$$eval('#f-floor option', (l) => l.map((o) => o.textContent))).includes('Not saved floor'), 'the floors are those on the screen');
+  await mine.selectOption('#f-representation', '3d');
+  await mine.waitForFunction(() => ['phone', 'tablet', 'desktop'].every((k) => (window as any).designer.applied[k].representation === '3d'), undefined, { timeout: 60000 });
+  await mine.waitForTimeout(800);
+  await mine.screenshot({ path: join(shots, 'designer-5-from-the-editor.png') });
+
+  // one that the server no longer holds says so, and shows no other house
+  await mine.goto(server.url + 'designer?house=open-gone');
+  assert.match((await mine.textContent('#missing'))!, /Open the designer again from the editor/);
 
   assert.deepEqual(errors.filter((e) => !/WebGL|GPU|swiftshader|devices\/index\.json|404/i.test(e)), []);
   console.log('designer passed; screenshots in', shots);

@@ -1,0 +1,50 @@
+{
+  "id": "fridge-wide",
+  "name": "Fridge and freezer, side by side",
+  "category": "Kitchen",
+  "size": [
+    0.91,
+    0.745,
+    1.78
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "dark": "dark",
+    "frame_dark": "frame_dark"
+  },
+  "default_materials": {
+    "frame": "steel",
+    "dark": "black"
+  },
+  "materials": {
+    "frame": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "frame"
+    },
+    "dark": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "dark"
+    },
+    "frame_dark": {
+      "color": "#92979c",
+      "rough": 0.3,
+      "role": "frame_dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "american refrigerator two doors ice kylskåp dubbeldörr amerikansk",
+  "type": "fridge",
+  "plan": "fridge_wide",
+  "main": "frame"
+}

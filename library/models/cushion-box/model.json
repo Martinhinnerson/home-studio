@@ -1,0 +1,50 @@
+{
+  "id": "cushion-box",
+  "name": "Cushion box",
+  "category": "Garden",
+  "size": [
+    1.3,
+    0.618,
+    0.6
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "metal": "metal",
+    "frame_dark": "frame_dark"
+  },
+  "default_materials": {
+    "frame": "grey",
+    "metal": "steel"
+  },
+  "materials": {
+    "frame": {
+      "color": "#8a8f94",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "metal"
+    },
+    "frame_dark": {
+      "color": "#777b7f",
+      "rough": 0.6,
+      "role": "frame_dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "garden storage chest patio dynlåda förvaring altan",
+  "type": "sideboard",
+  "plan": "chest",
+  "main": "frame"
+}

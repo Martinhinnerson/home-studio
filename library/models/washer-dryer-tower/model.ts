@@ -1,0 +1,5 @@
+import { piece, soft } from '../../../tools/library/parts.ts';
+
+export const { meta, defaults, build } = piece({
+  id: 'washer-dryer-tower', name: 'Washing machine and dryer, stacked', sv: 'Tvättpelare', category: 'Laundry', words: 'washer tumble dryer tower laundry tvättmaskin torktumlare', type: 'washer', plan: 'washer', paint: { frame: 'white', metal: 'steel', dark: 'black' } },
+  (m, p) => { for (const z of [0, 0.87]) { soft(m, -0.298, -0.3, z + 0.012, 0.298, 0.28, z + 0.85, 0.008, p.frame); m.box(-0.27, 0.28, 0.27, 0.286, z + 0.72, z + 0.82, p.frame); m.box(-0.02, 0.286, 0.2, 0.29, z + 0.745, z + 0.795, p.dark); m.hcyl(-0.12, 0.297, z + 0.77, 0.026, 0.022, p.metal, 'y', 14); m.hcyl(0, 0.29, z + 0.4, 0.2, 0.02, p.metal, 'y', 24); m.hcyl(0, 0.302, z + 0.4, 0.16, 0.008, p.dark, 'y', 24); m.box(0.16, 0.298, 0.185, 0.312, z + 0.36, z + 0.44, p.metal); } m.box(-0.29, -0.29, 0.29, 0.27, 0.85, 0.884, p.metal); for (const x of [-0.24, 0.24]) for (const y of [-0.24, 0.22]) m.cyl(x, y, 0.02, 0, 0.014, p.dark, 8); });

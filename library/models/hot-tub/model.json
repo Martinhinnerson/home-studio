@@ -1,0 +1,66 @@
+{
+  "id": "hot-tub",
+  "name": "Hot tub, wood",
+  "category": "Garden",
+  "size": [
+    1.944,
+    2.162,
+    0.98
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "glass": "glass",
+    "metal": "metal",
+    "frame_dark": "frame_dark"
+  },
+  "default_materials": {
+    "frame": "timber",
+    "glass": "water",
+    "metal": "black"
+  },
+  "materials": {
+    "frame": {
+      "color": "#b8895c",
+      "rough": 0.75,
+      "role": "frame"
+    },
+    "glass": {
+      "color": "#a9dbe8",
+      "rough": 0.15,
+      "role": "glass"
+    },
+    "metal": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "metal"
+    },
+    "frame_dark": {
+      "color": "#9e764f",
+      "rough": 0.75,
+      "role": "frame_dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "spa outdoor bath wooden barrel badtunna bubbelpool spabad",
+  "type": "box",
+  "plan": "tub",
+  "main": "frame",
+  "footprint": [
+    [0.2, 0, 0.8, 0.864],
+    [0.1, 0.091, 0.2, 0.773],
+    [0.8, 0.091, 0.9, 0.773],
+    [0, 0.182, 0.1, 0.727],
+    [0.9, 0.182, 1, 0.727],
+    [0.15, 0.773, 0.2, 0.818],
+    [0.8, 0.773, 0.85, 0.818],
+    [0.3, 0.864, 0.7, 1]
+  ]
+}

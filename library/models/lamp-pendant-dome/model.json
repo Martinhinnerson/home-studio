@@ -1,0 +1,52 @@
+{
+  "id": "lamp-pendant-dome",
+  "name": "Pendant lamp, dome",
+  "category": "Lamps",
+  "size": [
+    0.4,
+    0.397,
+    1
+  ],
+  "facing": "n",
+  "roles": {
+    "metal": "metal",
+    "soft": "soft",
+    "Glow": "lamp"
+  },
+  "default_materials": {
+    "metal": "black",
+    "soft": "white",
+    "lamp": "#fff1d0"
+  },
+  "materials": {
+    "metal": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "metal"
+    },
+    "soft": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "soft"
+    },
+    "Glow": {
+      "color": "#fff1d0",
+      "rough": 0.7,
+      "role": "lamp"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "hanging ceiling lamp kitchen island dining taklampa pendel kökslampa matbord",
+  "type": "box",
+  "z": 1.5,
+  "plan": "lamp",
+  "main": "metal",
+  "keep_materials": true
+}

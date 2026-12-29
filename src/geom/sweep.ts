@@ -28,8 +28,8 @@ export function tube(m: Mesh, pts: V3[], r: number | number[], mat: Material, se
   });
   for (let i = 0; i < (closed ? n : n - 1); i++) {
     const A = rings[i]!, B = rings[(i + 1) % n]!;
-    let shift = 0;                                                             // a ring comes back turned: join the nearest points
-    if (closed && i === n - 1) { let best = Infinity; for (let s = 0; s < seg; s++) { const d = Math.hypot(...sub(A[0]!.p, B[s]!.p)); if (d < best) { best = d; shift = s; } } }
+    let shift = 0;                                                             // a ring comes back turned: join the nearest points, the first of two as near
+    if (closed && i === n - 1) { let best = Infinity; for (let s = 0; s < seg; s++) { const d = Math.hypot(...sub(A[0]!.p, B[s]!.p)); if (d < best - 1e-9) { best = d; shift = s; } } }
     for (let j = 0; j < seg; j++) {
       const k = (j + 1) % seg, a = A[j]!, b = A[k]!, c = B[(k + shift) % seg]!, d = B[(j + shift) % seg]!;
       m.tri(a.p, b.p, c.p, mat, [a.n, b.n, c.n]);

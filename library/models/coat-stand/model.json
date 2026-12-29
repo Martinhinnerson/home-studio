@@ -1,0 +1,41 @@
+{
+  "id": "coat-stand",
+  "name": "Coat stand",
+  "category": "Hall",
+  "size": [
+    0.536,
+    0.536,
+    1.806
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame"
+  },
+  "default_materials": {
+    "frame": "oak"
+  },
+  "materials": {
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "coat tree rack hat hallway klädträd rockhängare hall",
+  "type": "box",
+  "plan": "stand",
+  "main": "frame",
+  "footprint": [
+    [0.333, 0, 0.667, 1],
+    [0, 0.333, 0.333, 0.667],
+    [0.667, 0.333, 1, 0.667]
+  ]
+}

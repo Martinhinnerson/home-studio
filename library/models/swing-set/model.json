@@ -1,0 +1,57 @@
+{
+  "id": "swing-set",
+  "name": "Swing set",
+  "category": "Garden",
+  "size": [
+    3.09,
+    1.784,
+    2.152
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "fabric": "fabric",
+    "metal": "metal"
+  },
+  "default_materials": {
+    "frame": "timber",
+    "fabric": "black",
+    "metal": "steel"
+  },
+  "materials": {
+    "frame": {
+      "color": "#b8895c",
+      "rough": 0.75,
+      "role": "frame"
+    },
+    "fabric": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "fabric"
+    },
+    "metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "playground children two swings gunga lekplats barn",
+  "type": "box",
+  "plan": "swing",
+  "main": "frame",
+  "footprint": [
+    [0, 0, 0.065, 1],
+    [0.935, 0, 1, 1],
+    [0.226, 0.444, 0.387, 0.556],
+    [0.613, 0.444, 0.774, 0.556]
+  ]
+}

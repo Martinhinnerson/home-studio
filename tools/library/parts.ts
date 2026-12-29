@@ -93,6 +93,15 @@ export const block = (m: Mesh, cx: number, cy: number, z0: number, w: number, d:
 
 /** A skin over rings of points (each the same count), smooth, its ends closed. Rings run counter-clockwise seen from the end. */
 export function loft(m: Mesh, rings: V3[][], mat: Material, caps: [boolean, boolean] = [true, true], hard = false): void {
+  // closed at both ends, it has an inside: rings given the other way round are taken from the other end
+  if (caps[0] && caps[1]) {
+    const o = rings[0]![0]!, six = (a: V3, b: V3, c: V3) => { const [ax, ay, az] = a.map((v, k) => v - o[k]!), [bx, by, bz] = b.map((v, k) => v - o[k]!), [cx, cy, cz] = c.map((v, k) => v - o[k]!); return ax! * (by! * cz! - bz! * cy!) - ay! * (bx! * cz! - bz! * cx!) + az! * (bx! * cy! - by! * cx!); };
+    let v = 0;
+    const fan = (ring: V3[], sign: number) => { for (let i = 1; i + 1 < ring.length; i++) v += sign * six(ring[0]!, ring[i]!, ring[i + 1]!); };
+    for (let i = 0; i + 1 < rings.length; i++) rings[i]!.forEach((p, j) => { const q = (j + 1) % rings[i]!.length; v += six(p, rings[i]![q]!, rings[i + 1]![q]!) + six(p, rings[i + 1]![q]!, rings[i + 1]![j]!); });
+    fan(rings[0]!, -1); fan(rings[rings.length - 1]!, 1);
+    if (v < 0) rings = [...rings].reverse();
+  }
   const n = rings[0]!.length, at = (i: number, j: number) => rings[Math.max(0, Math.min(rings.length - 1, i))]![(j + n) % n]!;
   const normal = (i: number, j: number): V3 => {
     const a = at(i, j - 1), b = at(i, j + 1), c = at(i - 1, j), d = at(i + 1, j), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - c[0], d[1] - c[1], d[2] - c[2]];

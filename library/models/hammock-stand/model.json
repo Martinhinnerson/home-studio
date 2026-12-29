@@ -1,0 +1,66 @@
+{
+  "id": "hammock-stand",
+  "name": "Hammock on a stand",
+  "category": "Garden",
+  "size": [
+    3.066,
+    1,
+    1.221
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "frame": "frame",
+    "metal": "metal",
+    "fabric_dark": "fabric_dark"
+  },
+  "default_materials": {
+    "fabric": "fabric_warm",
+    "frame": "timber",
+    "metal": "steel"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#dfa94b",
+      "rough": 0.95,
+      "role": "fabric"
+    },
+    "frame": {
+      "color": "#b8895c",
+      "rough": 0.75,
+      "role": "frame"
+    },
+    "metal": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "metal": 0.6,
+      "role": "metal"
+    },
+    "fabric_dark": {
+      "color": "#c09141",
+      "rough": 0.95,
+      "role": "fabric_dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "hanging bed outdoor relax hängmatta ställning trädgård vila",
+  "type": "bed",
+  "plan": "hammock",
+  "main": "fabric",
+  "footprint": [
+    [0.194, 0, 0.806, 1],
+    [0.161, 0.2, 0.194, 0.8],
+    [0.806, 0.2, 0.839, 0.8],
+    [0.129, 0.3, 0.161, 0.7],
+    [0.839, 0.3, 0.871, 0.7],
+    [0, 0.4, 0.129, 0.6],
+    [0.871, 0.4, 1, 0.6]
+  ]
+}

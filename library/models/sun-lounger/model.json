@@ -1,0 +1,43 @@
+{
+  "id": "sun-lounger",
+  "name": "Sun lounger",
+  "category": "Garden",
+  "size": [
+    0.77,
+    1.9,
+    0.749
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "fabric": "fabric"
+  },
+  "default_materials": {
+    "frame": "timber",
+    "fabric": "fabric_light"
+  },
+  "materials": {
+    "frame": {
+      "color": "#b8895c",
+      "rough": 0.75,
+      "role": "frame"
+    },
+    "fabric": {
+      "color": "#e9dfcd",
+      "rough": 1,
+      "role": "fabric"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "deck chair sunbed pool solsäng vilstol däck altan",
+  "type": "bed",
+  "plan": "lounger",
+  "main": "frame"
+}

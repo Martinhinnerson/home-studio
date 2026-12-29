@@ -1,0 +1,43 @@
+{
+  "id": "dog-bed",
+  "name": "Dog bed",
+  "category": "Hobby",
+  "size": [
+    0.9,
+    0.702,
+    0.2
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "soft": "soft"
+  },
+  "default_materials": {
+    "fabric": "grey",
+    "soft": "fabric_light"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#8a8f94",
+      "rough": 0.6,
+      "role": "fabric"
+    },
+    "soft": {
+      "color": "#e9dfcd",
+      "rough": 1,
+      "role": "soft"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "pet basket sleep hund bädd korg husdjur",
+  "type": "box",
+  "plan": "round",
+  "main": "fabric"
+}
