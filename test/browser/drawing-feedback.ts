@@ -72,6 +72,12 @@ try {
     assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].rooms.length), 2);
     await undo();
     await choose('walls');
+    // a message never lies over the guide's buttons, also one that stays a while
+    assert(await page.evaluate(() => {
+      (window as any).studio.ed.toast('A message', { label: 'Do it', run: () => {} });
+      const a = document.querySelector('#toast')!.getBoundingClientRect(), b = document.querySelector('#drawing-guide')!.getBoundingClientRect();
+      return a.height > 0 && b.height > 0 && (a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right);
+    }), 'the message is clear of the guide');
     await click(1, 3.5);     // clear of the Walls option bar, which covers more of the plan at 375 px (#198)
     await cancel.click();
     assert(!await edited());

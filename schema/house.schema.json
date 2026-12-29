@@ -182,6 +182,25 @@
       }
      }
     },
+    "within": {
+     "type": "object",
+     "description": "the building the home is in (an apartment house round a flat), drawn as context and never part of the home. The ground's level follows from it: leave site.grade out",
+     "required": ["outline", "floors", "on_floor"],
+     "additionalProperties": false,
+     "properties": {
+      "name": {"type": "string"},
+      "outline": {"type": "array", "minItems": 3, "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "the building's corners [x, y] in the home's metres; may be concave. Side i runs from corner i to i+1"},
+      "floors": {"type": "integer", "minimum": 1, "maximum": 120, "description": "storeys above the ground"},
+      "on_floor": {"type": "integer", "minimum": 0, "description": "the storey the home's lowest floor is on; 0 is the ground floor"},
+      "floor_height": {"type": "number", "description": "floor to floor, m (2.9)"},
+      "ground_height": {"type": "number", "description": "the ground floor's, when it differs"},
+      "plinth": {"type": "number", "description": "the ground floor's level above the ground, m (0)"},
+      "roof": {"anyOf": [{"enum": ["flat", "gable", "hip"]}, {"type": "object", "additionalProperties": false, "properties": {"type": {"enum": ["flat", "gable", "hip"]}, "height": {"type": "number"}, "overhang": {"type": "number"}}}], "description": "flat (default), gable or hip; the ridge follows the longer side"},
+      "windows": {"anyOf": [{"type": "boolean"}, {"type": "object", "additionalProperties": false, "properties": {"spacing": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"}, "sill": {"type": "number"}, "sides": {"type": "object", "additionalProperties": {"type": "boolean"}}}}], "description": "the rows of windows; false for none, sides: {2: false} for none on side 2"},
+      "color": {"type": "string", "description": "#rrggbb (off-white)"},
+      "guessed": {"type": "array", "items": {"type": "string"}, "description": "the keys above that are guesses"}
+     }
+    },
     "context": {
      "type": "string",
      "description": "a GeoJSON file of neighbouring building footprints (relative to the house file), drawn as grey blocks for context; never part of the model. `home-studio geo fetch-context` writes one"

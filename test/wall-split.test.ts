@@ -256,7 +256,7 @@ function sound(before: { walls: Line[]; rings: P2[][] }, after: { walls: Line[];
 }
 
 describe('the sample houses, split everywhere', () => {
-  for (const name of ['small-villa', 'bungalow', 'hillside-house']) {
+  for (const name of ['small-villa', 'bungalow', 'hillside-house', 'city-apartment']) {
     test(name, async () => {
       const text = await Bun.file(`${import.meta.dir}/../examples/${name}/house.yaml`).text();
       const house = loadHouse(text, { lenient: true }).house;

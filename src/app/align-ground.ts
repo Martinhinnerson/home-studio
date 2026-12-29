@@ -17,7 +17,7 @@ import { twinTerrain } from '../export/twin.ts';
 import { groundMap, neighbourBlocks } from '../viewer/ground-map.ts';
 import { siteFrom } from '../viewer/site.ts';
 import type { Editor } from './editor.ts';
-import { noPhoto } from './place-map.ts';
+import { noPhoto } from './map-view.ts';
 import { mapTiles, type MapSource } from './render-map.ts';
 import { stitch, type MapService } from './underlay-map.ts';
 import { cutPlacement, cutSize, mapCut } from './underlay-map-logic.ts';

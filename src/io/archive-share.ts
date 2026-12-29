@@ -6,7 +6,7 @@ import { parse, parseDocument, stringify, visit, isMap, isScalar, isSeq, isPair,
 import { revisionOf } from '../core/sha256.ts';
 import { cleanImage, pictureType } from './picture-clean.ts';
 import { PROJECT_DIRS, cleanPath, contextFile, dependencyPaths, isPrivateName } from './project-deps.ts';
-import { MANIFEST, isAltFile, manifestText, pdfSources, stripLinks, stripLocation, type ProjectManifest } from './project-format.ts';
+import { MANIFEST, isAltFile, manifestText, pdfSources, hasLocation, stripLinks, stripLocation, type ProjectManifest } from './project-format.ts';
 
 /** The kinds of thing an archive says were left out of it: never which, where or how many. */
 export const LEFT_KINDS = ['position', 'neighbours', 'maps', 'links', 'private', 'history', 'notes', 'comments', 'pictures', 'other'] as const;
@@ -64,6 +64,8 @@ const lastPart = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ??
 class Cleaner {
   /** The house's own coordinates as they are written, to be found in other words. */
   private readonly known = new Set<string>();
+  /** Some house in it says where it is, so the outline of the building an apartment is in goes too (#917). */
+  private placed = false;
   constructor(readonly keep: Keep, readonly left: LeftOut) {}
 
   /** Remember the numbers that say where a house is. */
@@ -74,6 +76,7 @@ class Cleaner {
       else if (typeof x === 'number' && (/\.\d{3,}/.test(String(x)) || Math.abs(x) >= 10_000)) this.known.add(String(Math.abs(x)));
     };
     const site = v?.site;
+    this.placed ||= hasLocation(v) || (Array.isArray(v?.ops) && v.ops.some((o: any) => o?.geo || o?.fields?.geo));
     if (site && typeof site === 'object') { note(site.geo?.lat); note(site.geo?.lon); note(site.latitude); note(site.longitude); note(site.registration?.controls?.map?.((c: any) => c?.survey)); }
     for (const op of Array.isArray(v?.ops) ? v.ops : []) if (op && typeof op === 'object') { note(op.geo?.lat); note(op.geo?.lon); note(op.latitude); note(op.longitude); }
     for (const t of [v?.base?.text, v?.text]) if (typeof t === 'string') try { this.learn(parse(t)); } catch { /* cleaned as words */ }
@@ -134,7 +137,7 @@ class Cleaner {
     let out = withoutCredentials(text);
     if (out !== text) this.left.add('credentials');
     if (!this.keep.position) {
-      const s = stripLocation(out);
+      const s = stripLocation(out, this.placed);
       out = s.text;
       for (const r of s.removed) this.left.add(r === 'site.context' ? 'neighbours' : 'position');
     }
@@ -203,7 +206,7 @@ class Cleaner {
         if (Array.isArray(v)) return v.map(place);
         if (!v || typeof v !== 'object') return v;
         return Object.fromEntries(Object.entries(v).flatMap(([k, x]) => {
-          const gone = ['geo', 'latitude', 'longitude', 'registration', 'datum', 'survey', 'crs'].includes(k) || (k === 'context' && typeof x === 'string');
+          const gone = ['geo', 'latitude', 'longitude', 'registration', 'datum', 'survey', 'crs'].includes(k) || (k === 'context' && typeof x === 'string') || (k === 'within' && this.placed);
           if (gone) this.left.add(k === 'context' ? 'neighbours' : 'position');
           return gone ? [] : [[k, place(x)]];
         }));

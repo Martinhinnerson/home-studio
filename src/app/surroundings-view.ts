@@ -26,6 +26,7 @@ import { cutPlacement, cutSize, mapCut } from './underlay-map-logic.ts';
 import { imageTransform } from './underlay.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
+import { buildingRow } from './home-building-show.ts';
 
 type P = [number, number];
 
@@ -36,6 +37,8 @@ export class SurroundingsView {
   private readonly ground = h('select', { 'data-around': 'ground', 'aria-label': t('Ground') }) as HTMLSelectElement;
   private readonly near = box('neighbours');
   private readonly xmas = box('christmas');
+  /** "Building round the home" (#917): only for a home that is in one. */
+  private readonly round = buildingRow();
   private readonly far: ReturnType<typeof distanceRow>;
   private readonly outside: Outside;
   /** "Line up with the map" (#763): under Map on the ground, and small over the drawing while the map shows. */
@@ -60,6 +63,7 @@ export class SurroundingsView {
     this.menu.append(
       row('map', this.map, t('Map on the ground'), t('The same choice as Live\'s, kept in this browser. Shown in 3D and on the plan of the whole plot.'), this.ground),
       h('div', { class: 'row' }, this.lineUp),
+      this.round.row,
       row('neighbours', this.near, t('Neighbouring buildings'), t('The buildings round the plot, as saved with the house')),
       h('div', { class: 'row', 'data-show': 'distance' }, this.far.label, this.far.select, this.far.note),
       row('christmas', this.xmas, t('Christmas decorations'), t('Here, lights along the eaves; Live also hangs the wreath and the stars and candles in the windows.')));
@@ -105,6 +109,7 @@ export class SurroundingsView {
     this.xmas.checked = christmas && now.christmas;
     this.lineUp.disabled = liningUp;
     this.far.fill();
+    this.round.fill(!!this.ed.house?.site.within);
     this.opts.changed();
   }
 

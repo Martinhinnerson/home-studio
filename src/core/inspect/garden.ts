@@ -15,6 +15,7 @@ import { wallId, wallSegment } from '../../geom/wall-graph.ts';
 import { gateFrames, runsOf, shapeOf } from '../../geom/site-features.ts';
 import { groundAt, solveTerrain } from '../../geom/terrain.ts';
 import { inside, stripQuads } from '../../geom/site-shape.ts';
+import { standing } from '../../geom/outdoor-level.ts';
 import { roomGeometry } from '../../geom/room-geometry.ts';
 import { toOwn, toSite } from '../frame.ts';
 import { stackOf } from '../outbuild.ts';
@@ -375,7 +376,7 @@ export function gardenFindings(house: House, opts: BodyOptions & { detail?: bool
   const floorZ = (id: string) => house.floors.find(f => f.id === id)?.z;
   const body = { models: house.models, ...opts };
   const things = [
-    ...(house.site.outdoor ?? []).map(it => outdoorThing(it, ground, body)),
+    ...(house.site.outdoor ?? []).map(it => outdoorThing(standing(house, it), ground, body)),
     ...(house.site.features ?? []).map(f => featureThing(f, ground, floorZ)),
   ].filter((t): t is Thing => !!t);
   if (!things.length) return [];

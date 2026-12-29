@@ -9,6 +9,7 @@ import { editRefusal, numberField } from './controls.ts';
 import { itemPlace } from './edits.ts';
 import { r3 } from './snap.ts';
 import { t } from './i18n.ts';
+import { rawGrade } from '../core/within.ts';
 
 interface Elevation {
   base: number;
@@ -39,8 +40,11 @@ export function elevation(doc: HouseDocument, path: Path, site?: Site): Elevatio
   const floor = raw.floors?.[Number(path[1])];
   const grid = outdoor && site?.terrain && solveTerrain(site);
   const at = grid && itemPlace(item)?.at;
-  const datum = grid && at ? groundAt(grid, ...at) : Number((outdoor ? raw.site?.grade : floor?.z) ?? 0);
-  const base = Number(item.z ?? 0);
+  const datum = grid && at ? groundAt(grid, ...at) : outdoor ? rawGrade(raw) : Number(floor?.z ?? 0);
+  // a garden thing with a level and no z stands on that floor (geom/outdoor-level.ts, #925)
+  const held = outdoor && typeof item.level === 'string' && (item.z ?? raw.components?.[item.component]?.z ?? null) === null
+    ? raw.floors?.find((f: any) => String(f?.id) === item.level) : null;
+  const base = held ? r3(Number(held.z ?? 0) - datum) : Number(item.z ?? 0);
   if (!Number.isFinite(datum) || !Number.isFinite(base)) return null;
   const type = item.type ?? 'box';
   const library = item.model || ((item.style ?? raw.defaults?.furniture ?? 'library') === 'library' && Object.hasOwn(LIB, type));

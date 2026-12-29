@@ -45,7 +45,7 @@ try {
   await page.goto(url);
   await page.waitForSelector('#start-examples [data-example]');
   const names = await page.$$eval('#start-examples [data-example]', bs => bs.map(b => (b as HTMLElement).dataset.example!));
-  assert.deepEqual(names, ['bungalow', 'hillside-house', 'small-villa']);
+  assert.deepEqual(names, ['bungalow', 'city-apartment', 'hillside-house', 'small-villa']);
   await page.click('#start-examples [data-example=small-villa]');
   await built('small-villa');
   assert(workers.some(u => u === url + 'build-worker.js'), 'the worker loads from the subfolder: ' + workers.join());

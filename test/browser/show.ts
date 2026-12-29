@@ -245,7 +245,7 @@ async function phone(sv: boolean, width: number, height: number): Promise<void> 
   await openShow(page);
   await settle(page);
   await fits(page, false);
-  assert.deepEqual(Object.keys(await page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('#show-list [data-show]')].map((r) => [r.dataset.show!, 1])))), ROWS);
+  assert.deepEqual(Object.keys(await page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('#show-list [data-show]:not([data-show=building])')].map((r) => [r.dataset.show!, 1])))), ROWS);
   const share = await page.evaluate(() => document.querySelector('#show-list')!.getBoundingClientRect().height / document.querySelector('#viewport')!.getBoundingClientRect().height);
   if (height > width) assert.ok(share < 0.62, `the drawing keeps its share: ${share}`);
   const small = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#show-list :is(.row > button, .row > label, .why button, #show-foot button)')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().height < 43).map((e) => e.textContent));

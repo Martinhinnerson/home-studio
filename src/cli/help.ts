@@ -43,7 +43,8 @@ export const USAGE: Record<string, string> = {
   home-studio building refresh <house.yaml> <building> [--dry-run] [--expect REV]  (bring that file's changes in)`,
   register: `  home-studio register <house.yaml> --control "x,y=E,N" ...   (register --help)`,
   geo: `  home-studio geo     <house.yaml> <show|set|from-registration|fit|fetch-context|fetch-boundary|fetch-heights>  (place it on the map, neighbours, the property line and ground heights from OSM, Lantmäteriet or Copernicus; geo --help)`,
-  site: `  home-studio site    trees <house.yaml> --chm file.tif [--osm file.geojson] [--min-height 3] [--replace-guessed] [--write] [--json]  (trees from a canopy height raster and OpenStreetMap; site --help)`,
+  site: `  home-studio site    <house.yaml> within --building <osm way id | lat,lon> | --size WxD | --outline JSON [--floors N] [--on-floor N] [--floor-height M] [--roof flat|gable|hip] [--write]  (the building an apartment is in; site within --help)
+  home-studio site    trees <house.yaml> --chm file.tif [--osm file.geojson] [--min-height 3] [--replace-guessed] [--write] [--json]  (trees from a canopy height raster and OpenStreetMap; site --help)`,
   terrain: `  home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)`,
   preview: `  home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast] [--profile draft|studio|presentation]\n                         [--states FILE [--shot WHAT ...]]  (the dashboard card on made-up states)`,
   photo: `  home-studio photo   <house.yaml> --out picture.png [--view ID | --camera x,y,z --target x,y,z | --building NAME] [--date D --time HH:MM] [--fast]  (a realistic picture, on a Mac with Apple silicon; once first: photo setup; photo --help)`,

@@ -537,7 +537,7 @@ export class Viewport {
       this.model.add(obj);
     }
     this.mats.prune(this.model.children);
-    this.look.fit(this.modelBox());
+    this.fitSun();
     this.updateVisibility();
     this.nature.rebuild(this.model, this.root);
     this.trees.collect(this.model);
@@ -774,6 +774,7 @@ export class Viewport {
     this.controls.target.y += dy;
     this.controls.update();
     this.updateVisibility();
+    if (this.around) this.fitSun();
   }
 
   changeFloor(index: number): void {
@@ -851,6 +852,12 @@ export class Viewport {
     const spacing = this.grid.update(show, { centre: [t.x, -t.z], half, z: this.floorZ() + 0.012, step: this.gridStep, mpp, fade: !plan });
     if (spacing !== undefined) this.onGrid?.(spacing);
   }
+
+  /** The box of the building the home is in, when it is shown (#917, within-view.ts), in house coordinates. */
+  around?: () => THREE.Box3 | null;
+  private aroundOutside(): THREE.Box3 | null { return this.site ? this.around?.() ?? null : null; }
+  /** The sun's shadow reaches over the house, and from outside over the building it is in. */
+  fitSun(): void { this.look.fit(this.modelBox(), this.aroundOutside() ?? undefined); }
 
   /** The bounding box of the house (its walls and floors, not the garden, roofs or things outside), in house coordinates.
    *  floorOnly: the floor looked at (the whole house when that floor has nothing built yet). */
@@ -978,7 +985,9 @@ export class Viewport {
    *  by default coverInsets(); a caller that has made room for its own card already passes none. */
   frame(focus?: THREE.Box3, cover = this.coverInsets()): void {
     focus ??= this.roof ? this.roofFocus?.() : undefined;
+    const round = focus ? null : this.aroundOutside();              // from outside: the whole building the home is in (#917)
     const b = focus ?? this.modelBox(!this.site);
+    if (round) b.union(round);
     const c = b.getCenter(new THREE.Vector3());
     const size = b.getSize(new THREE.Vector3());
     const target = new THREE.Vector3(c.x, this.floorZ(), -c.y);       // to world (y up)
@@ -986,7 +995,8 @@ export class Viewport {
     const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1;
     const free = Math.max(h - cover.top - cover.bottom, h * 0.3) / h;       // the share of the height left for the box
     const lift = (cover.bottom - cover.top) / 2;                              // px the free area's middle sits above the view's
-    const r = Math.max(size.x, size.y, 4) / free;
+    const r = Math.max(size.x, size.y, 4, round ? size.z * 1.3 : 0) / free;
+    if (round && this.mode !== 'plan') { target.y = c.z; this.controls.target.y = c.z; }
     if (this.mode === 'plan') {
       const fit = Math.max(size.y / 2, ((size.x / 2) * h * free) / w);
       const half = (focus ? fit * 1.1 + 0.15 : fit * 1.22 + 1) / free;

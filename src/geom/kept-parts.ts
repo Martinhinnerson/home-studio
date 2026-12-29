@@ -60,14 +60,16 @@ export class FeatureKeep {
     if (f.type === 'railing' || f.railing) return buildFeature(house, f, this.mats, k);
     const lawn = f.type === 'lawn' ? this.lawnView() : null;
     const waters = f.type === 'deck' && f.under === 'posts' ? (site.features ?? []).filter((x) => x.type === 'water') : null;
+    // a deck at a floor of a flat up in its apartment house is a balcony (#917)
+    const aloft = !!f.level && (site.within?.on_floor ?? 0) > 0;
     const floors = lawn || f.level || waters?.some((w) => w.level) ? this.floorsView() : null;
     const inputs = { f, k, grade: site.grade, plot: site.plot, grid: this.grid, floors: floors ? this.floorsToken : 0, lawn: lawn ? lawn.token : 0, ...(f.type === 'water' ? { ground: site.ground } : {}),
-      ...(waters ? { waters } : {}) };
+      ...(waters ? { waters } : {}), ...(aloft ? { aloft } : {}) };
     const slot = `${f.type}|${f.uid}`;
     let hit = this.nodes.get(slot, inputs);
     if (!hit) {
       const part = { grade: site.grade, plot: site.plot, terrain: site.terrain, ...(f.type === 'water' ? { ground: site.ground } : {}), features: lawn ? lawn.features : waters ? [f, ...waters] : [f], outdoor: lawn ? lawn.outdoor : [],
-        ...(lawn && lawn.ramps ? { ramps: lawn.ramps } : {}) } as Site;
+        ...(lawn && lawn.ramps ? { ramps: lawn.ramps } : {}), ...(aloft ? { within: site.within } : {}) } as Site;
       const made = fromPart(site, part, () => buildFeature({ site: part, floors: floors ?? [] } as unknown as House, f, this.mats, k));
       if (!made) return buildFeature(house, f, this.mats, k);
       hit = this.nodes.put(slot, inputs, made, trianglesOf(made));

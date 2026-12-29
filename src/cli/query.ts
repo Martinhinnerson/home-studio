@@ -9,6 +9,7 @@ import { dirname } from 'node:path';
 import { loadHouse, HouseError } from '../core/index.ts';
 import { CliFailure } from './failure.ts';
 import { floorViolations } from '../geom/violations.ts';
+import { standing } from '../geom/outdoor-level.ts';
 import { graphQuery, GRAPH_SUBS } from './graph-query.ts';
 import { automationQuery } from './automation-query.ts';
 import { spatialQuery, spatialHelp, SPATIAL_SUBS, SPATIAL_FLAGS } from './spatial-query.ts';
@@ -172,7 +173,7 @@ function context(house: House, raw: any): Ctx {
     }));
   }
   ctx.floors.set('site', null);
-  ctx.scenes.set('site', outdoorScene(house.site.outdoor, { nominal }));
+  ctx.scenes.set('site', outdoorScene(house.site.outdoor.map(it => standing(house, it)), { nominal }));
   ctx.items.set('site', house.site.outdoor.map(item => ({ item, kind: 'outdoor' as const, floor: 'site' })));
   ctx.rooms.set('site', []);
   return ctx;

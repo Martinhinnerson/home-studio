@@ -36,7 +36,7 @@ function once<T>(key: string, run: () => Promise<T>, fresh = false): Promise<T> 
   return p;
 }
 
-/** The buildings within RADIUS metres of a point, as GeoJSON with its credit, and the streets there. `fresh`: asked
+/** The buildings within RADIUS metres of a point, as GeoJSON with its credit, the streets there and what the map says of each building. `fresh`: asked
  *  again, not from what the page kept (#794). A larger `radius` asks for the buildings only (#894). */
 export const fetchBuildings = (lat: number, lon: number, fresh = false, radius = RADIUS): Promise<{ file: ReturnType<typeof overpassToGeoJSON> & { attribution: string }; streets: [number, number][][] }> =>
   once(`b ${lat.toFixed(4)} ${lon.toFixed(4)}${radius > RADIUS ? ` ${radius}` : ''}`, async () => {

@@ -24,6 +24,7 @@ import { slug } from '../core/normalize.ts';
 import { convertDocument } from './house3d.ts';
 import { type Gltf, type Prim, type V3, bounds, materialSpec, parseGlb, round, writeObjectGlb } from './gltf.ts';
 import { type ImportEntry, type InventoryObject, type Pose, atOrigin, importEntries, inventoryOf, poseOf } from './inventory.ts';
+import { rawGrade } from '../core/within.ts';
 
 export interface Decision {
   as?: string;
@@ -99,7 +100,7 @@ export async function debake(text: string, map: DebakeMap, readFile: (p: string)
   const decisions = map.objects ?? {};
   for (const k of Object.keys(decisions)) if (!byUid.has(k)) throw new Error(`debake map: no object ${k} in the imported models`);
 
-  const grade = Number(raw.site?.grade ?? 0);
+  const grade = rawGrade(raw);
   const floorZ = new Map<string, number>((raw.floors ?? []).map((f: any) => [String(f.id), Number(f.z ?? 0)]));
   const materials: Record<string, any> = { ...(raw.materials ?? {}) };
   const newMaterials: Record<string, any> = {};

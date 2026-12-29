@@ -5,6 +5,7 @@
 // with the reason; what is drawn another way is said (`notes`). How each is drawn: geom/furniture-shapes.ts before,
 // geom/site-features.ts after.
 import { riseAt } from '../../geom/terrain-drape.ts';
+import { standing } from '../../geom/outdoor-level.ts';
 import type { HouseDocument, Path } from '../document.ts';
 import { OpError } from '../edit-ops.ts';
 import { normalize, uids, uidKey } from '../normalize.ts';
@@ -58,7 +59,7 @@ export const canBeDrawn = (it: { type?: unknown; model?: unknown } | null | unde
 /** The drawn form of `site.outdoor[i]` (raw: its entry as written, house: the normalized house); throws OpError with
  *  the reason when it cannot be kept. */
 export function drawnForm(house: House, raw: Record<string, unknown>, i: number): DrawnForm {
-  const it = house.site.outdoor[i]! as Item & Record<string, any>;
+  const it = standing(house, house.site.outdoor[i]!) as Item & Record<string, any>;
   if (!isDrawnKind(it.type)) fail(`only a placed ${DRAWN_KINDS.join(', ')} can be made a drawn area`);
   const kind = it.type as DrawnKind;
   if (it.model) fail('it is drawn as a 3D model, which a drawn area cannot be');

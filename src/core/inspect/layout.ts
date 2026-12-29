@@ -9,7 +9,7 @@
 import type { Floor, House, Item, P2 } from '../spec.ts';
 import { floorScene, footprint, penetration, rotatedRect, type Body, type BodyOptions, type FloorScene, type Poly } from '../../geom/clearance.ts';
 import { BOATS } from '../../geom/boats.ts';
-import { onDeck } from '../../geom/site-features.ts';
+import { onBalcony } from '../../geom/site-features.ts';
 import { roomGeometry, type RoomGeometry } from '../../geom/room-geometry.ts';
 import { openingSpan, pointAt, wallFrame } from '../../geom/openings.ts';
 import { wallId } from '../../geom/wall-graph.ts';
@@ -303,14 +303,13 @@ function walkwayFindings(c: Ctx, blocked: Map<string, Set<string>>): Finding[] {
 function placementFindings(c: Ctx): Finding[] {
   const out: Finding[] = [];
   if (!c.rooms.length) return out;
-  const inBalcony = (p: P2) => (c.f.balconies ?? []).some(b => p[0] >= b.rect[0] && p[0] <= b.rect[2] && p[1] >= b.rect[1] && p[1] <= b.rect[3]);
   for (const b of c.sc.bodies) {
     if (b.kind !== 'furniture' || b.covering) continue;
     const name = thingName(c, b.id), Name = name[0].toUpperCase() + name.slice(1);
     const home = roomAt(c, b.at);
     if (!home) {
       if (Object.hasOwn(BOATS, b.type)) continue;      // a boat belongs out of doors, in the water or beside it (#852)
-      if (inBalcony(b.at) || onDeck(c.house, c.f.z, b.at)) continue;
+      if (onBalcony(c.house, c.f, b.at)) continue;
       out.push(finding('placement', 'medium', Math.min(b.size[0], b.size[1]), {
         ref: b.id, place: b.src !== b.id ? b.src : undefined, floor: c.f.id, what: 'outside', ids: [b.id], uids: [b.uid],
         reason: `${Name} stands outside every room on the ${/floor|plan|våning/i.test(c.f.name) ? lowerFirst(c.f.name) : `${c.f.name || c.f.id} floor`}`, box: boxOf(c, [b.shape], Math.max(b.z1, 1)), interior: true,

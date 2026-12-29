@@ -7,6 +7,7 @@ import type { HouseDocument, Path } from './document.ts';
 import { normalize } from './normalize.ts';
 import { OpError } from './edit-ops.ts';
 import { movedPoint, turned, type SiteMove } from '../geom/turn-outline.ts';
+import { standing } from '../geom/outdoor-level.ts';
 export { movedPoint, type SiteMove };
 import { turnedSides } from './ops/garden.ts';
 import { FEATURE_TYPES } from './site-features.ts';
@@ -113,8 +114,13 @@ export function releaseBelongs(doc: HouseDocument, before: House | null): string
   return out;
 }
 
-/** `level` (a floor that is going away or not coming along) written as a height over the garden (`z`). */
-export function heightOverGarden(e: Record<string, any>, house: House): number | null {
+/** `level` (a floor that is going away or not coming along) written as a height over the garden (`z`); null: as it is.
+ *  `i`: the place of a garden thing in `house`'s site.outdoor: a `z` it has counts from the garden already (#925). */
+export function heightOverGarden(e: Record<string, any>, house: House, i?: number): number | null {
+  if (i !== undefined) {
+    const it = house.site.outdoor[i], at = it && standing(house, it);
+    return at && at !== it ? r3(Number(at.z)) : null;
+  }
   const fl = house.floors.find((f) => f.id === String(e.level));
   if (!fl) return null;
   const deck = e.type === 'deck' || e.type === 'terrace';
@@ -123,7 +129,7 @@ export function heightOverGarden(e: Record<string, any>, house: House): number |
 }
 
 function overGarden(doc: HouseDocument, path: Path, e: Record<string, any>, before: House | null): void {
-  const z = before && heightOverGarden(e, before);
+  const z = before && heightOverGarden(e, before, path[1] === 'outdoor' ? Number(path[2]) : undefined);
   doc.remove([...path, 'level']);
   if (typeof z === 'number') doc.set([...path, 'z'], z);
 }

@@ -71,8 +71,9 @@ test('every file is listed once with its own hash: the shell at once, library an
   expect(limit).toBe(LATER_LIMIT);
   expect(readFileSync(join(dir, 'index.html'), 'utf8')).toContain(`name="home-studio-version" content="${version}"`);
   // a first visit stays reasonable: say so here when something large is added on purpose (9 to 9.2 MB: nothing large, the
-  // editor had grown to 8.97 when solar panels, #878, added 0.05)
-  expect(Object.values(shell).reduce((n, l) => n + l[1], 0)).toBeLessThan(9.2 * 1048576);
+  // editor had grown to 8.97 when solar panels, #878, added 0.05; 9.2 to 9.4: it stood at 9.15 when the building round a
+  // home, #917, added 0.1, and the City apartment, #919, adds 0.06 with its file and the models it is drawn with)
+  expect(Object.values(shell).reduce((n, l) => n + l[1], 0)).toBeLessThan(9.4 * 1048576);
 });
 
 /** The scripts a page asks for before it can draw anything: its own and those it names ahead, and whatever those import. */

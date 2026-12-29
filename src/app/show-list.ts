@@ -54,7 +54,7 @@ export class ShowList {
       why.id = `show-why-${id}`;
       why.hidden = true;
       el.append(why);
-      this.rows.set(id, { el, control: el.querySelector<HTMLElement>(id === 'distance' ? 'select' : 'button, summary, input')!, why });
+      this.rows.set(id, { el, control: el.querySelector<HTMLElement>(id === 'distance' || id === 'building' ? 'select' : 'button, summary, input')!, why });
     }
     one('#show-head-light').textContent = t('Light|sun and lamps');       // not the theme's word
     this.button.onclick = (e) => this.open(!this.isOpen, e.detail === 0);

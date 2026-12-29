@@ -23,6 +23,7 @@ import { lensMove } from './lens-logic.ts';
 import { groundAxes, orbitRound, panGround, type CameraPane } from './camera-moves.ts';
 import { wallsNow } from './cutaway.ts';
 import { applyVisibility, nearPlane } from './viewport.ts';
+import { WithinView } from './within-view.ts';
 
 const CLICK_PX = 5;
 
@@ -38,6 +39,8 @@ export class Companion implements CameraPane {
   private readonly none = new THREE.Group();
   private readonly look: Look;
   private readonly highlight: Highlight;
+  /** The building the home is in (#917), beside the copies as it is beside the editor's model: never picked. */
+  readonly within: WithinView;
   /** Walls between this camera and what it looks at, lowered. */
   readonly cutaway = new Cutaway();
   private readonly prepared = new Set<THREE.Object3D>();   // the copies that have materials for it
@@ -71,6 +74,7 @@ export class Companion implements CameraPane {
     this.look = createLook(this.renderer, this.scene);
     this.look.shadows(detailLook().shadows);
     this.look.setMode('floor');
+    this.within = new WithinView(ed, ed.vp, { root: this.root, solid: () => true, changed: () => { this.fitSun(); this.requestRender(); } });
     onCanvasChange(() => this.requestRender());
     this.offDetail = onDetail(() => {
       const r = this.el.getBoundingClientRect();
@@ -133,6 +137,7 @@ export class Companion implements CameraPane {
   /** The editor drew a frame or changed something: draw here too if what is shown here changed. */
   changed(): void {
     const h = this.ed.vp.highlight;
+    this.within.sync();
     const walls = `${this.ed.vp.wholeWalls}|${this.ed.vp.autoHalfWalls}`;
     if (walls !== this.wallChoice) { this.wallChoice = walls; this.shownKey = ''; }   // show the parts again
     if (this.camera.fov !== this.ed.vp.lens) {              // the lens is the 3D view's too (#832)
@@ -193,9 +198,13 @@ export class Companion implements CameraPane {
       if (layer && layer !== 'electrical' && vp.hiddenLayers.has(layer)) { o.visible = false; this.layered.push(o); }
     });
     this.prepareCuts();
-    this.look.fit(vp.modelBox());
+    this.fitSun();
     this.place();
   }
+
+  /** The building the home is in, seen from the whole plot, as the editor's own 3D has it. */
+  private around(): THREE.Box3 | null { return this.ed.vp.site ? this.within.box() : null; }
+  private fitSun(): void { this.look.fit(this.ed.vp.modelBox(), this.around() ?? undefined); }
 
   /** Keep the camera with the floor: it moves up and down with it, and frames a new house, level or isolated room. */
   private place(): void {
@@ -225,6 +234,8 @@ export class Companion implements CameraPane {
       box.min.z = vp.floorZ();
       box.max.z = box.min.z + ((vp.wholeWalls ? f?.height : f?.cut) ?? 1.2);
     }
+    const round = this.around();
+    if (round) box.union(round);
     this.frame(box);
     this.fitted = !house;                               // a new size fits the floor again
   }
@@ -296,6 +307,7 @@ export class Companion implements CameraPane {
     this.frame3d = 0;
     this.sync();
     this.follow();
+    this.within.frame();
     if (this.marksDirty) this.mark();
     const lowering = this.lower();
     const near = nearPlane(this.camera.position.distanceTo(this.controls.target));
@@ -385,6 +397,7 @@ export class Companion implements CameraPane {
     this.resize.disconnect();
     this.controls.dispose();
     this.highlight.dispose();
+    this.within.dispose();
     const textures = new Set<THREE.Texture>();
     this.model.traverse((o) => {
       const mesh = o as THREE.Mesh;

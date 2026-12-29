@@ -23,7 +23,7 @@ async function modelOf(example: string): Promise<ShareModel> {
 }
 
 const models: ShareModel[] = [];
-beforeAll(async () => { for (const n of ['small-villa', 'bungalow', 'hillside-house']) models.push(await modelOf(n)); }, 120_000);
+beforeAll(async () => { for (const n of ['small-villa', 'bungalow', 'hillside-house', 'city-apartment']) models.push(await modelOf(n)); }, 120_000);
 const villa = () => models[0]!;
 /** The villa's data as a file holds it, to be spoiled. */
 const data = (): any => JSON.parse(JSON.stringify(shareData(villa())));
@@ -31,7 +31,7 @@ const why = (f: () => unknown): string => { try { f(); return 'accepted'; } catc
 const whyLater = async (p: Promise<unknown>): Promise<string> => { try { await p; return 'accepted'; } catch (e) { return e instanceof ShareError ? e.why : `threw ${e}`; } };
 
 describe('what a shared view of ours holds is all kept', () => {
-  test('the three examples: twin, views and every part of the model', () => {
+  test('the examples: twin, views and every part of the model', () => {
     for (const m of models) {
       for (const html of [singleFile(m, '1'), folderFiles(m, '1').get('house.js')!]) {
         const out = validateShare(extractData(html));

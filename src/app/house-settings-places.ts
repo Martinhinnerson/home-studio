@@ -7,7 +7,7 @@ export const CATEGORIES = [
   { id: 'general', name: msg('General'), sections: ['rename-house', 'house-language', 'measured', 'files'] },
   { id: 'sizes', name: msg('Usual sizes'), sections: ['usual-sizes'] },
   { id: 'components', name: msg('Components and styles'), sections: ['components'] },
-  { id: 'place', name: msg('Place on map'), sections: ['place-on-map', 'fetch-neighbours'] },
+  { id: 'place', name: msg('Place on map'), sections: ['place-on-map', 'home-building', 'fetch-neighbours'] },
   { id: 'plot', name: msg('Plot and property line'), sections: ['plot-ground', 'plot:line'] },
   { id: 'ground', name: msg('Ground and foundation'), sections: ['plot:ground', 'foundation', 'sit-on-ground'] },
   { id: 'rules', name: msg('Rules and limits'), sections: ['design-rules', 'kept-rules', 'plot:limits'] },

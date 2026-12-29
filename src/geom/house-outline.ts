@@ -33,7 +33,7 @@ function groundFloorOf(house: House, building: string | null) {
 }
 
 /** A wall's footprint on the ground: a curved or turned one by its own line, else its rectangle. */
-function footprint(w: Wall): P2[] {
+export function footprint(w: Wall): P2[] {
   if (w.arc || w.angle == null || !w.origin) return wallOutline(w);
   const h = (w.thickness ?? 0.12) / 2, c = Math.cos(w.angle * Math.PI / 180), s = Math.sin(w.angle * Math.PI / 180);
   const at = (u: number, v: number): P2 => [w.origin![0] + u * c - v * s, w.origin![1] + u * s + v * c];

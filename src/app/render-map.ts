@@ -6,6 +6,7 @@
 import type { House } from '../core/spec.ts';
 import { aroundDistance } from '../viewer/around.ts';
 import type { MountOptions } from '../viewer/contract.ts';
+import { buildingSelect } from './home-building-show.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
 import { fetchFeatures, inHomeAssistant } from './hosted.ts';
@@ -203,6 +204,7 @@ export function surroundingsSection(host: SurroundingsHost, show: { christmas?: 
     const n = check(t('Neighbouring buildings'), 'neighbours', choice.neighbours);
     n.onchange = () => { choice.neighbours = n.checked; write(NEIGHBOURS_KEY, n.checked ? null : 'off'); host.neighbours(n.checked); changed(); };
   }
+  if (host.house?.site.within) el.append(h('label', { class: 'r' }, t('Building round the home'), buildingSelect('data-surround')));      // #917
   if (host.distance) el.append(host.distance());
   if (show.christmas !== false) {
     const xmas = check(t('Christmas decorations'), 'christmas', choice.christmas);

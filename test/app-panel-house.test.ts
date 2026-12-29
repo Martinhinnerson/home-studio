@@ -23,4 +23,8 @@ test('next steps name what a house still lacks (#572)', () => {
   expect(nextSteps({ floors: [{}] })).toEqual(['rooms', 'place']);
   expect(nextSteps({ floors: [{ rooms: [{}], walls: [{}] }] })).toEqual(['openings', 'furniture', 'place']);
   expect(nextSteps({ floors: [{ rooms: [{}], walls: [{ openings: [{}] }], furniture: [{}] }], site: { geo: { lat: 1, lon: 2 } } })).toEqual([]);
+  // a flat is offered its building, which has the place on the map (#917)
+  const flat = { above: 'closed', below: 'closed', rooms: [{}], walls: [{ openings: [{}] }], furniture: [{}] };
+  expect(nextSteps({ floors: [flat] })).toEqual(['building']);
+  expect(nextSteps({ floors: [flat], site: { within: {} } })).toEqual(['place']);
 });

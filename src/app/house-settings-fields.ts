@@ -22,6 +22,7 @@ export interface SettingsField {
 const size = (key: string, label: string, words: string, name?: string): SettingsField => ({ id: key, label, words, section: 'usual-sizes', find: `#hs-default-${key}`, ...(name ? { name } : {}) });
 const site = (id: string, label: string, words: string): SettingsField => ({ id, label, words, section: 'plot-ground', find: `#hs-site-${id}` });
 const place = (id: string, label: string, words: string): SettingsField => ({ id: id.replace(/^\w+-/, ''), label, words, section: 'place-on-map', find: `#hs-${id}` });
+const round = (id: string, label: string, words: string, name?: string): SettingsField => ({ id: `building-${id}`, label, words, section: 'home-building', find: `#wb-${id}`, ...(name ? { name } : {}) });
 const slope = (id: string, label: string, words: string): SettingsField => ({ id, label, words, section: 'plot:ground', find: `#terrain-${id}` });
 const base = (id: string, label: string, words: string, name?: string): SettingsField => ({ id: `foundation-${id}`, label, words, section: 'foundation', find: `#fnd-${id}`, ...(name ? { name } : {}) });
 
@@ -41,6 +42,20 @@ export const FIELDS: SettingsField[] = [
   place('geo-north', msg('North'), 'north|compass|direction of north|orientation|norr|väderstreck|kompass|riktning mot norr'),
   place('geo-anchor-x', msg('Point x'), 'point on the map x|kartpunktens x'),
   place('geo-anchor-y', msg('Point y'), 'point on the map y|kartpunktens y'),
+  round('name', msg('Name of the building'), 'name of the apartment house|husets namn|byggnadens namn'),
+  round('floors', msg('Floors above the ground'), 'number of floors|storeys of the building|antal våningar|våningsantal'),
+  round('on-floor', msg('Your home is on'), 'which floor|floor of the apartment|floors up|vilken våning|trappor upp|lägenhetens våning', msg('Which floor your home is on')),
+  round('floor-height', msg('Floor to floor'), 'floor height of the building|storey height|våningshöjd', msg('Floor to floor in the building')),
+  round('ground-height', msg('Ground floor’s height'), 'height of the ground floor|shop floor|bottenvåningens höjd|entréplan'),
+  round('plinth', msg('Ground floor above the ground'), 'plinth|raised ground floor|sockel|sockelhöjd'),
+  round('roof', msg('Roof'), 'roof of the apartment house|roof of the building|flerfamiljshusets tak|byggnadens tak', msg('Roof of the building round the home')),
+  round('roof-height', msg('Roof’s height'), 'roof height of the building|byggnadens takhöjd', msg('Roof height of the building round the home')),
+  round('windows', msg('Draw windows on the building'), 'windows on the apartment house|fönster på flerfamiljshuset|fönster på byggnaden'),
+  round('window-spacing', msg('Between window centres'), 'window spacing|avstånd mellan fönster'),
+  round('window-width', msg('The windows’ width'), 'width of the building’s windows|byggnadens fönsterbredd', msg('Window width on the building round the home')),
+  round('window-height', msg('The windows’ height'), 'height of the building’s windows|byggnadens fönsterhöjd', msg('Window height on the building round the home')),
+  round('window-sill', msg('Floor to window'), 'sill of the building’s windows|byggnadens bröstningshöjd', msg('Floor to window on the building round the home')),
+  round('colour', msg('Colour of the building'), 'color of the building|white model|byggnadens färg|husets färg'),
   site('grade', msg('Grade'), 'grade|garden level|level of the garden|marknivå|trädgårdens nivå'),
   ...['x0', 'y0', 'x1', 'y1'].map((a) => ({ ...site(`plot-${a}`, msg('Plot {a}'), 'plot size|extent of the plot|tomtens storlek|tomtens mått'), a })),
   ...['x', 'y'].map((a) => ({ ...site(`center-${a}`, msg('Centre {a}'), 'centre of the plot|plot center|tomtens mitt|centrum'), a })),

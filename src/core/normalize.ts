@@ -46,6 +46,7 @@ import { sheetsOf } from './sheets.ts';
 import { haEntitiesOf } from './derived-entities.ts';
 import { haSensorsOf } from './spatial-sensors.ts';
 import { outlineProblem } from '../geom/setbacks.ts';
+import { closedBy, lowestHomeZ, parseWithin, rawGrade, withinGrade, withinStoreys } from './within.ts';
 import { bearing, geoProblem, type SiteGeo } from './geo.ts';
 import { fitDatum, UNIT_FACTOR } from '../io/registration.ts';
 import { parseLimits } from './limits.ts';
@@ -102,9 +103,8 @@ export const thicknessKey = (outer: unknown): 'outer_wall' | 'wall' => (truthy(o
 /** The façade of a floor that says nothing of its own: the house's (brick), none below ground. */
 export function houseFacade(house: unknown, floor: unknown): unknown {
   const h = isObj(house) ? house : {}, fl = isObj(floor) ? floor : {};
-  const site: Record<string, any> = isObj(h.site) ? h.site : {};
   const z = Number(get(fl, 'z', 0));
-  return z >= (buildingOf(fl, String(fl.id)) ? Number(site.grade ?? 0) - 1e-6 : 0) ? get(h, 'facade', 'brick') : false;
+  return z >= (buildingOf(fl, String(fl.id)) ? rawGrade(h) - 1e-6 : 0) ? get(h, 'facade', 'brick') : false;
 }
 /** A wall face and a room floor that name no material. */
 export const WALL_MATERIAL = 'wall';
@@ -213,6 +213,19 @@ function geoOf(site0: Record<string, unknown>, site: { latitude?: number; longit
   if ((site.latitude !== undefined && site.latitude !== lat) || (site.longitude !== undefined && site.longitude !== lon))
     warn('site.latitude/longitude differ from site.geo: site.geo is used (remove the old keys)');
   return { lat, lon, north: bearing(north), anchor: has(g, 'anchor') && g.anchor !== null ? pt(g.anchor, 'site.geo.anchor') as P2 : [0, 0] };
+}
+
+/** site.within (#917) and the ground's level it gives; without it the file's own site.grade. The home's lowest and
+ *  highest floors count as closed where the building goes on under or over them. */
+function withinOf(site0: Record<string, unknown>, floors: Floor[], warn: (m: string) => void): { within?: import('./spec.ts').Within; grade: number } {
+  if (!has(site0, 'within') || site0.within === null) return { grade: num(get(site0, 'grade', 0), 'site.grade') };
+  const within = parseWithin(site0.within, (m) => { throw new HouseError(m); });
+  if (has(site0, 'grade') && site0.grade !== null) throw new HouseError('site.grade: the ground\'s level follows from the building the home is in (site.within: on_floor, floor_height, plinth). Remove grade');
+  const own = mainFloors(floors).sort((a, b) => a.z - b.z), closed = closedBy(within, floors), attic = withinStoreys(within, floors).filter((s) => s.attic).length;
+  if (own.length && closed.below) own[0]!.below ??= 'closed';
+  if (own.length && closed.above) own.at(-1)!.above ??= 'closed';
+  if (attic) warn(`site.within: the home has ${attic} floor${attic === 1 ? '' : 's'} above the building's ${within.floors}: drawn in its roof (raise floors if the building is higher)`);
+  return { within, grade: withinGrade(within, lowestHomeZ(floors)) };
 }
 
 function parcelOf(v: unknown): import('./spec.ts').Parcel {
@@ -1700,20 +1713,21 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     if (to.joins === r.name) throw new HouseError(`${r.src}.joins: '${r.name}' and '${to.name}' run into each other: only the lower one joins the higher`);
     if (r.outline) throw new HouseError(`${r.src}.joins: a roof along curved walls cannot run into another roof`);
   }
+  const { within, grade } = withinOf(site0, outFloors, warn);
   // a canopy's posts (#122): under its free corners by default, standing on the garden
   const rawRoofs: any[] = levelRaw ? (Array.isArray(levelRaw.roofs) ? levelRaw.roofs : []) : truthy(site0.roofs) ? site0.roofs : truthy(site0.roof) ? [site0.roof] : [];
   continueRoofs(roofs, rawRoofs, outFloors, (m) => { throw new HouseError(m); });     // before the posts: they reach up to its eaves
   roofs.forEach((r, i) => {
     if (!isObj(rawRoofs[i]) || !has(rawRoofs[i], 'posts')) return;
     const fz = outFloors.find((f) => f.id === r.floor)?.z ?? null;
-    const p = postsOf(rawRoofs[i].posts, r, r.src, num(get(site0, 'grade', 0), 'site.grade'), fz, (m) => { throw new HouseError(m); });
+    const p = postsOf(rawRoofs[i].posts, r, r.src, grade, fz, (m) => { throw new HouseError(m); });
     if (p) r.posts = p;
   });
   if (has(site0, 'card')) warn('site.card is not read any more (home-studio works the site values out itself); it is ignored');
 
   const site: Site = {
     ...site0,
-    grade: num(get(site0, 'grade', 0), 'site.grade'),
+    grade,
     plot: has(site0, 'plot') ? rect(site0.plot, 'site.plot') : [fp[0] - 10, fp[1] - 10, fp[2] + 10, fp[3] + 10],
     footprint: fp.map((v) => round(v, 3)) as Rect,
     ground: site0.ground === false ? false : site0.ground === undefined || site0.ground === null ? 'ground' : String(site0.ground),
@@ -1729,6 +1743,8 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   delete (site as any).parcel;
   delete (site as any).registration;
   delete (site as any).limits;
+  delete (site as any).within;
+  if (within) site.within = within;
   const limits = parseLimits(site0.limits, (m) => { throw new HouseError(m); });
   if (limits.length) site.limits = limits;
   if (has(site0, 'registration') && site0.registration !== null) site.registration = registrationOf(site0.registration);
@@ -1827,7 +1843,8 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     if (m !== null && !Object.hasOwn(models, m)) warn(`${it.src}: this house has no valid model '${m}' under models:`);
   }
   const language = get(house, 'language', 'en');
-  const foundation = has(house, 'foundation') && house.foundation !== null ? foundationOf(house.foundation) : null;
+  let foundation = has(house, 'foundation') && house.foundation !== null ? foundationOf(house.foundation) : null;
+  if (foundation && site.within && site.within.on_floor > 0) { foundation = null; warn('foundation: the home stands on another storey of its building (site.within), so it has none of its own: ignored'); }
   // a detached building's own (#640): on its entry in `buildings:`, which framesOf has checked
   const ofBuildings = Object.fromEntries(((house.buildings ?? []) as any[]).flatMap((e, i) => (e.foundation === undefined || e.foundation === null ? [] : [[String(e.name).trim(), foundationOf(e.foundation, `buildings[${i}].foundation`)]])));
   let views: ReturnType<typeof viewsOf> = [], paths: ReturnType<typeof pathsOf> = [], sections: ReturnType<typeof sectionsOf> = [], sheets: ReturnType<typeof sheetsOf> = [];

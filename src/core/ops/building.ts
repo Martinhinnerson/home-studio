@@ -20,6 +20,7 @@ import { REFRESH_COMMAND } from './building-refresh.ts';
 import { FROM_SHED_COMMAND } from './from-shed.ts';
 import { buildingEntry, dropEmptyEntry, hasPlace, shiftFoundation } from '../building-foundation.ts';
 import { floorIdProblem } from '../stable-ids.ts';
+import { rawGrade } from '../within.ts';
 
 export type BuildingCommand = { op: string; [k: string]: unknown };
 export type BuildingTarget = { kind: 'building'; name: string };
@@ -88,7 +89,7 @@ export function addBuilding(doc: HouseDocument, c: BuildingCommand, len: Len) {
   const t = c.thickness === undefined ? 0.2 : r3(len(c.thickness, 'thickness'));
   if (!(t >= 0.05 && t <= 0.6)) fail('thickness is 0.05 to 0.6 m', 'thickness');
   // the highest ground under the rectangle when the site has terrain (#158), else the garden's level
-  let ground = Number(raw.site?.grade ?? 0);
+  let ground = rawGrade(raw);
   if (c.z === undefined && raw.site?.terrain) {
     try { ground = highestGround(normalize(raw).site, q as [number, number, number, number]); } catch { /* the garden's level */ }
   }

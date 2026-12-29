@@ -21,11 +21,13 @@ import { buildFloorKept, buildLampKept, buildRoofsKept } from './geom/kept-parts
 import { buildElectrical } from './geom/electrical.ts';
 import { buildId, floorRoots, makeBuilding, makeTwin } from './export/twin.ts';
 import { writeGlb } from './export/glb.ts';
+import { sameBuilding } from './geom/within.ts';
 import { contextBuildings, type ContextBuilding } from './core/geo.ts';
 import { mainFloors } from './core/outbuild.ts';
 import { addChimneyNodes } from './geom/chimney.ts';
 import { buildOutbuild } from './geom/outbuild.ts';
 import { riseAt } from './geom/terrain-drape.ts';
+import { standing } from './geom/outdoor-level.ts';
 import { putAfloat } from './geom/afloat.ts';
 import { pinTerrain, solveTerrain } from './geom/terrain.ts';
 import { plantingItems } from './geom/planting.ts';
@@ -57,7 +59,8 @@ export async function neighbours(house: House, readFile: ReadFile, radius?: numb
   if (!context) return null;
   if (!geo) { console.warn(`site.context ${context}: needs site.geo to place it; left out`); return null; }
   try {
-    return contextBuildings(JSON.parse(new TextDecoder().decode(await readFile(context))), geo, { plot, radius });
+    const list = contextBuildings(JSON.parse(new TextDecoder().decode(await readFile(context))), geo, { plot, radius }), own = house.site.within?.outline;
+    return own ? list.filter((b) => !sameBuilding(own, b.p)) : list;      // the building the home is in is drawn round it (#917), not once more
   } catch (e) { console.warn(`site.context ${context}: ${(e as Error).message}; left out`); return null; }
 }
 
@@ -178,11 +181,12 @@ async function buildNow(house: House, opts: BuildOptions, ghosts?: ReadonlyMap<s
   }
   const gctx: ThingContext = { house, floor: house.floors[bi], z: base.z, zBase: house.site.grade - base.z, ground: true, mats, readFile: opts.readFile };
   // the plantings' plants (#254) are grown here, from their seed, and built like garden trees and bushes
-  for (const it of [...house.site.outdoor, ...plantingItems(house)]) {
+  for (const own of [...house.site.outdoor, ...plantingItems(house)]) {
+    const it = standing(house, own);          // on the floor it names, when it has no height of its own (#925)
     // on a sloped ground a garden thing stands on the ground at its middle (#155)
     const at = it.at ? it.at.map(Number) : it.rect ? [(Number(it.rect[0]) + Number(it.rect[2])) / 2, (Number(it.rect[1]) + Number(it.rect[3])) / 2] : null;
     const rise = at ? riseAt(house.site, at[0], at[1]) : null;
-    const draped = it.type === 'paving' && rise !== null && !it.model;   // paving drapes on the ground (#180)
+    const draped = it.type === 'paving' && rise !== null && !it.model && it === own;   // paving drapes on the ground (#180)
     const r = await buildThingKept(...putAfloat(house, it, draped ? { ...gctx, terrain: solveTerrain(house.site) ?? undefined } : rise === null ? gctx : { ...gctx, zBase: gctx.zBase + rise }), opts.keep);
     // a garden thing with `level` is held at that floor like a deck (#682): the floor views below it leave it out
     const held = typeof it.level === 'string' ? floors.find((f, k) => !house.floors[k].building && f.key === it.level) : undefined;

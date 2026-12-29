@@ -175,7 +175,7 @@ floors:
   });
 
   test('no example house is reported', () => {
-    for (const name of ['small-villa', 'bungalow', 'hillside-house']) {
+    for (const name of ['small-villa', 'bungalow', 'hillside-house', 'city-apartment']) {
       const doc = HouseDocument.parse(readFileSync(join(import.meta.dir, '../examples', name, 'house.yaml'), 'utf8'));
       const h = doc.house({ dir: '.' });
       for (const f of h.floors) expect([name, f.id, floorLevelGap(doc.raw(), h, f.id)]).toEqual([name, f.id, null]);

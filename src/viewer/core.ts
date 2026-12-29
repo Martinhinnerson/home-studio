@@ -73,6 +73,8 @@
 //   neighbour_fade: metres from the plot's edge at which the neighbours have faded out (default 150)
 //   around: metres from the plot's edge to which the land, the streets, the map and the neighbours all reach (20 to
 //            1000; default: each its own). map.radius and neighbour_fade, when given, win for theirs
+//   building: how the building an apartment is in is shown (twin.json site.within, #917): whole (default), through
+//            (see-through), cut (without what is above the home) or off. A floor's own view always ends under it
 //   view_from: where the usual view looks from: a compass point (n, ne, e, se, s, sw, w, nw) or degrees
 //            clockwise from north (default sw); e.g. the street side. The start view and ⌂ use it
 //   chimney_smoke: smoke rises from the chimney in the outside view. Default: while it is below 5 °C
@@ -173,6 +175,8 @@ import { soilBlock, stackShadow } from './soil.ts';
 import { groundMap, neighbourBlocks } from './ground-map.ts';
 import { aroundDistance, WHOLE } from './around.ts';
 import { fadeDistance, plotRing } from './neighbours.ts';
+import { isWithin, withinObject } from './within.ts';
+import { WITHIN_MODES } from '../core/within.ts';
 import { buildPower, powerFrame } from './power-flow.ts';
 import { chimneySmoke, fireflies, firefliesFrame, smokeFrame } from './garden-life.ts';
 import { birdFlock, birdsFrame, buildSleigh, sleighFrame } from './flights.ts';
@@ -246,6 +250,8 @@ export class HouseCore {
     this._showProblems = startLayers.includes('problems');
     this._problemLayer = new ProblemLayer(this);
     this._showNeighbours = this._config.neighbours !== false;   // the neighbours' houses (#691; the host may replace it)
+    const bw = this._config.building;
+    this._withinMode = bw === false ? 'off' : WITHIN_MODES.includes(bw) ? bw : 'whole';   // the building round the home (#917)
     this._site = siteFrom({});
     this._floor = this._config.floor;
     if (host._attachCore) host._attachCore(this);
@@ -741,6 +747,7 @@ export class HouseCore {
     });
     if (this._config.surroundings !== false) this._surround(model);
     this._mapAndContext();
+    this._buildWithin();
     this._tags = [];            // HTML labels pinned to a point on a floor (heat pump, batteries, power)
     // Where each entity in the model is (for battery markers): objects, doors, leaks, lamps and rooms
     this._where = {};
@@ -1709,10 +1716,10 @@ export class HouseCore {
       this._gameWalls();
       const fk = this._vf(key);
       const focusY = this._floors[fk] ? this._floors[fk].z : 0;
-      const c = key === 'outdoor' ? this._outdoorAt() : this._centerOf(fk);
+      const c = key === 'outdoor' ? this._outdoorAt() : this._centerOf(fk), W = key === 'outdoor' ? this._withinSize() : null;
       if (this._game) this._gameFloor(this._vf(key));     // the figure moves to that floor; the camera stays on it
       else {
-        this._focusTo = { x: c.x, z: c.z, y: focusY + 0.2, dist: key === 'outdoor' ? this._outdoorDist() : this._viewDist(fk) };
+        this._focusTo = { x: c.x, z: c.z, y: W ? W.y : focusY + 0.2, dist: key === 'outdoor' ? this._outdoorDist() : this._viewDist(fk) };
         if (instant || !this._focus) this._focus = { ...this._focusTo };
         if (instant) this._placeCamera();
       }
@@ -2013,7 +2020,7 @@ export class HouseCore {
     if (!this._controls) return;
     const now = this._lensDist(), was = this._lensAway ?? now, k = now / was;
     this._lensAway = now;
-    this._controls.maxDistance = 80 * Math.max(1, now);
+    this._controls.maxDistance = Math.max(80, this._within ? this._withinReach() : 0) * Math.max(1, now);
     this._controls.minDistance = 2.5 * Math.min(1, now);
     if (Math.abs(k - 1) > 1e-9 && !(this._game && this._game.cam === 'first')) {
       for (const f of new Set([this._focus, this._focusTo])) if (f) f.dist *= k;
@@ -2036,7 +2043,7 @@ export class HouseCore {
   _aimLens() {
     const c = this._camera, walk = this._game && this._game.cam === 'first';
     c.fov = walk ? this._lens.walk ?? Math.max(72, cameraFov(c.aspect)) : lensFov(c.aspect, this._viewLens ?? this._lens.orbit);
-    c.far = Math.max(CAMERA.far, (this._around() ?? 0) + CAMERA.far) * Math.max(1, this._lensDist());
+    c.far = Math.max(CAMERA.far, (this._around() ?? 0) + CAMERA.far, this._within ? this._withinReach() * 2 : 0) * Math.max(1, this._lensDist());
     c.updateProjectionMatrix();
   }
 
@@ -2700,6 +2707,53 @@ export class HouseCore {
     if (this._saveOverlays) this._saveOverlays(false);
     this._shadowDirty = true;
     this._invalidate();
+  }
+
+  // The building the home is in (#917, twin.json site.within): context round the model, of its own in the scene (the
+  // ground may be hidden while it is not). How much of it is drawn follows the mode and the floor shown (_showWithin).
+  _buildWithin() {
+    const w = this._site.within;
+    if (!w) return;
+    const b = (this._within = withinObject(w));
+    this._scene.add(b.group);
+    // the view may be moved over all of it, and shadows are cast from all of it
+    const P = this._pan, { min, max } = b.box;
+    this._pan = { x0: Math.min(P.x0, min.x), x1: Math.max(P.x1, max.x), z0: Math.min(P.z0, min.z), z1: Math.max(P.z1, max.z) };
+    this._showWithin();
+  }
+
+  _showWithin() {
+    if (!this._within) return;
+    const g = this._game, full = !!g && g.cam === 'first', outside = full || this._floor === 'outdoor';
+    const changed = this._within.show({ mode: this._withinMode, floor: outside ? null : this._floor === 'all' ? this._base : this._vf(this._floor) });
+    // the sun's shadows reach round the whole building from outside, round the home else
+    const { min, max } = this._within.box, wide = outside && this._withinMode !== 'off';
+    const R = wide ? Math.min(70, Math.max(16, Math.hypot(max.x - min.x, max.y - min.y, max.z - min.z) / 2 + 4)) : 16, cam = this._sun.shadow.camera;
+    this._sunAway = wide ? 40 + R : 40;
+    if (cam.right !== R) { Object.assign(cam, { left: -R, right: R, top: R, bottom: -R, far: this._sunAway + Math.max(40, R) }); cam.updateProjectionMatrix(); this._shadowDirty = true; }
+    if (changed) { this._shadowDirty = true; this._invalidate(); }
+  }
+
+  // how the building is shown, at once (no new scene); outside, the view follows what is to be seen
+  _setWithin(mode) {
+    if (!WITHIN_MODES.includes(mode) || mode === this._withinMode) return;
+    const was = this._withinSize();
+    this._withinMode = mode;
+    if (!this._within) return;
+    this._showWithin();
+    const now = this._withinSize();
+    if (this._ready && this._floor === 'outdoor' && !this._game && !!was !== !!now) this._setFloor('outdoor');
+    if (this._saveOverlays) this._saveOverlays(false);
+  }
+
+  // how far off the camera may go round it
+  _withinReach() { const { min, max } = this._within.box; return Math.hypot(max.x - min.x, max.y - min.y, max.z - min.z) * 4; }
+
+  // the building's middle and reach (m) for the outside view, or null when it is not shown
+  _withinSize() {
+    if (!this._within || this._withinMode === 'off') return null;
+    const { min, max } = this._within.box;
+    return { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2, r: Math.hypot(max.x - min.x, max.y - min.y, max.z - min.z) / 2 };
   }
 
   // A group in world coordinates under the ground plate (or the scene)
@@ -3491,7 +3545,7 @@ export class HouseCore {
       if (sway) { next = Math.min(next || 50, 50); this._shadowDirty = true; }
     }
     // rain and snow only outdoors and on the ground floor views, where the ground is shown
-    const outside = this._floor === 'outdoor', ground = outside || this._floor === this._base || this._floor === 'all';
+    const outside = this._floor === 'outdoor', ground = outside || (!this._within && (this._floor === this._base || this._floor === 'all'));   // (not on a flat up in its house, #917)
     const drops = this._drops, n = drops.length;
     const rainN = ground ? Math.round(n * w.rain) : 0, snowN = ground ? Math.round(n * w.snow) : 0;
     this._rain.visible = rainN > 0;
@@ -3581,12 +3635,16 @@ export class HouseCore {
   // there it comes a quarter closer, half that on an upright tablet.
   _outdoorDist() {
     const k = THREE.MathUtils.clamp((1 - this._camera.aspect) / 0.5, 0, 1);
+    const W = this._withinSize();                       // an apartment house is seen whole (#917)
+    if (W) { const v = THREE.MathUtils.degToRad(this._camera.fov / 2); return Math.max(30, W.r / Math.sin(Math.min(v, Math.atan(Math.tan(v) * this._camera.aspect)))); }
     return 52 * (1 - 0.25 * k) * this._lensDist();
   }
 
   // and where it looks: the plot's middle (garage and all), on a tall card half-way to the house's, which
   // the closer view would otherwise cut off at the side
   _outdoorAt() {
+    const W = this._withinSize();
+    if (W) return { x: W.x, z: W.z };
     const k = THREE.MathUtils.clamp((1 - this._camera.aspect) / 0.5, 0, 1), o = this._site.outdoor, h = this._site.center;
     return { x: o.x + (h.x - o.x) * 0.5 * k, z: o.z + (h.z - o.z) * 0.5 * k };
   }
@@ -3890,7 +3948,7 @@ export class HouseCore {
     if (this._sunDir) {
       const target = this._controls.target;
       this._sun.target.position.copy(target);
-      this._sun.position.copy(target).addScaledVector(this._keyDir || this._sunDir, 40);
+      this._sun.position.copy(target).addScaledVector(this._keyDir || this._sunDir, this._sunAway ?? 40);
       this._fill.target.position.copy(target);
       this._fill.position.set(target.x - this._sunDir.x * 40, target.y + 22, target.z - this._sunDir.z * 40);
     }
@@ -4546,6 +4604,7 @@ export class HouseCore {
     // First person shows the real house: every floor, the roofs and façades, the walls' and
     // furniture's parts above the cut, and ceilings. The other views show one floor, cut.
     // Övervåning stands on the ground floor (shown whole below it, with the garden round it)
+    this._showWithin();
     const under = this._under(this._floor);
     for (const [k, f] of Object.entries(this._floors)) f.node.visible = full || (this._floor === 'all' ? f.of === this._stack : this._vf(this._floor) === k || k === under
       || standsBeside(this._floors, k, this._vf(this._floor), this._base));   // a detached building stands in the garden in every view (its footprint is cut out of the lawn)

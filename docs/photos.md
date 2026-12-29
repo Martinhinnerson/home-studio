@@ -74,7 +74,7 @@ Nothing about the house leaves the computer: setup only downloads, and the pictu
   plants cover a slope; other bushes there grow loose. In a lawn on a wild plot
   the heather makes smaller patches; in an ordinary garden plants keep to the size and shape they were given.
 - By a lake or the sea a wild plot's rock is bare and goes on down under the water.
-- Outside the plot the picture makes up plain land with woods in the distance, or open water when the plot has more than 500 m² of it.
+- Outside the plot the picture makes up plain land with woods in the distance. By more than 500 m² of water, that water goes on to the horizon; where a whole side of the plot is land, the land goes on behind it (#926).
 - It is always a summer day with some clouds. Lamps are not lit.
 
 ## How it works

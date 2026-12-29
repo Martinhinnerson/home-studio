@@ -196,7 +196,7 @@ function fitFrom(house: P2[], points: P2[], building: P2[], theirs: P2[], theta:
 }
 
 /** The pose of a fit: site.geo's numbers. */
-function poseOf(f: Fitted, house: P2[], anchor: P2): Pose {
+export function poseOf(f: Pick<Fitted, 'theta' | 'c'> & Partial<Fitted>, house: P2[], anchor: P2): Pose {
   const north = bearing(-f.theta / RAD), from = middle(house);
   const [at] = moved([anchor], from, f.theta, f.c);
   return { north, at: at! };

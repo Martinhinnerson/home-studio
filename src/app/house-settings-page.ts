@@ -5,6 +5,7 @@ import type { Editor } from './editor.ts';
 import { openRules } from './house-check.ts';
 import type { CategoryId } from './house-settings-places.ts';
 import { t } from './i18n.ts';
+import { homeBuildingSection } from './home-building-panel.ts';
 import { limitsSection } from './limits-panel.ts';
 import { missingSection } from './missing-panel.ts';
 import { neighbourRows } from './neighbour-rows.ts';
@@ -61,6 +62,7 @@ export function pageOf(ed: Editor, category: CategoryId, again: () => void): HTM
     components: () => [section('components', t('Components and styles'), [definitionsSection(ed)], false)],
     place: () => [
       section('place-on-map', t('Place on map'), [placeSection(ed)], false),
+      section('home-building', t('The building your home is in'), [homeBuildingSection(ed)]),
       section('fetch-neighbours', t('Neighbouring houses'), [neighbourRows(ed)]),
     ],
     plot: () => [section('plot-ground', t('Plot and garden level'), [plotSection(ed)]), section('plot:line', t('Property line'), [parcelSection(ed)])],

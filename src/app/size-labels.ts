@@ -8,6 +8,7 @@ import type { Editor, Selection } from './editor.ts';
 import { prismEdges } from './overlay.ts';
 import { anyApprox, blockBox, commonBox, compactText, corners, itemBox, point, sizeText, stairBox, type Box, type Measured, type P } from './size-box.ts';
 import { t } from './i18n.ts';
+import { standing } from '../geom/outdoor-level.ts';
 
 /** Below this width of the view there is room for one label only. */
 const NARROW = 520;
@@ -54,7 +55,7 @@ class SizeLabels {
     if (vp.site) {
       if (s.path[0] !== 'site' || s.path[1] !== 'outdoor') return null;
       const item = house.site.outdoor.find((i) => (s.uid ? i.uid === s.uid : i.src === s.src));
-      return item ? this.item(item, house.site.grade) : null;
+      return item ? this.item(standing(house, item), house.site.grade) : null;
     }
     if (s.path[2] === 'chimneys') { const f = house.floors[vp.floor], b = f?.blocks?.find((x) => x.src === s.src); return b ? blockBox(b, f!.z, f!.height) : null; }   // on every floor it passes (#859)
     if (s.path[0] !== 'floors' || s.path[1] !== vp.floor) return null;

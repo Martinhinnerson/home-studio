@@ -62,6 +62,12 @@ function showRow(ed: Editor, { v }: Row): void {
   if (a.kind === 'limit') return void deps?.section('plot:limits');
   if (a.kind === 'setback') return void deps?.section('plot:line');
   if (v.rule === 'floor-overlap') { hooks.goTo(v.floor); return changed(); }
+  if (a.kind === 'within' && a.issue.code === 'out') {
+    const [x0, y0, x1, y1] = v.box!;
+    hooks.goTo(v.floor);
+    ed.vp.frame(new Box3(new Vector3(x0 - 4, y0 - 4, ed.vp.floorZ()), new Vector3(x1 + 4, y1 + 4, ed.vp.floorZ() + 1)));
+    return changed();
+  }
   const f = a.kind === 'finding' ? a.finding : null;
   const s = byRef(ed, f ? target(f) : v.ref) ?? (f?.uids?.[0] ? ed.selectionFrom({ uid: f.uids[0] }) : null) ?? (v.place ? ed.selectionFrom({ src: v.place }) : null);
   if (!s) return ed.toast(t('That is no longer in the house.'));

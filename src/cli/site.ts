@@ -11,7 +11,8 @@ import { parseGeoTiff } from '../io/terrain-tiff.ts';
 import { chmTrees, osmTrees, planTrees, type FoundTree } from '../geom/chm-trees.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
 
-const HELP = `home-studio site trees <house.yaml> --chm file.tif [--osm file.geojson] [--min-height 3] [--conifers pine|spruce] [--replace-guessed] [--all]
+const HELP = `home-studio site <house.yaml> within ...   the building an apartment is in (site within --help)
+home-studio site trees <house.yaml> --chm file.tif [--osm file.geojson] [--min-height 3] [--conifers pine|spruce] [--replace-guessed] [--all]
                        [--crs EPSG:3006] [--units dm|m] [--write] [--json]
 Trees from open data, at their real places with their real heights and crowns (the house must be placed: geo set).
   --chm     a canopy height model GeoTIFF (heights above the ground), such as Skogsstyrelsen's "Trädhöjd laserdata"
@@ -36,6 +37,7 @@ const num = (v: string | undefined, name: string, d: number) => {
 };
 
 export async function runSite(argv: string[]): Promise<number> {
+  if (argv[0] === 'within' || argv[1] === 'within') return (await import('./site-within.ts')).runWithin(argv.filter((a, i) => !(a === 'within' && i < 2)));
   try {
     const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
       chm: { type: 'string' }, osm: { type: 'string' }, 'min-height': { type: 'string' }, 'replace-guessed': { type: 'boolean' }, all: { type: 'boolean' }, conifers: { type: 'string' },

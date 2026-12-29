@@ -287,6 +287,26 @@ Optional, for the viewer: `center` (`[x, y]`, the middle of the house it turns r
 
 **Line up with the map…** (#763, under it, in Show ▸ Around it, by the map's credit while the map shows, and in Search) does the fine adjustment in the drawing itself, in 3D or on the site plan: the map slides and turns under the plot until the roads meet. It writes the same thing, one `site.set` `geo` with `lat`, `lon` and, when turned, `north_deg`, as one undo step; `anchor` and everything on the plot stay as they are. When the plot has a drawn road (a `site.features` road) and OpenStreetMap has a street near it, **Fit to the road** is offered. A plot with `site.registration` is asked about first, as its survey points are more exact than a map.
 
+`site.within` is the apartment house a home is in (#917): a plain building round it, so that the home is seen on the right floor and in the right place.
+
+```yaml
+site:
+  within:
+    name: Lakeside court                                # optional
+    outline: [[-14, -6], [22, -6], [22, 8], [-14, 8]]   # model metres, may be concave
+    floors: 6              # storeys above the ground
+    on_floor: 3            # the storey of the home's lowest floor; 0 is the ground floor
+    floor_height: 2.9      # floor to floor (2.9)
+    ground_height: 3.4     # the ground floor's, when it differs
+    plinth: 0.4            # the ground floor's level above the ground (0)
+    roof: {type: gable, height: 3, overhang: 0.4}       # flat (default), gable or hip
+    windows: {spacing: 3, width: 1.4, height: 1.4, sill: 0.8, sides: {2: false}}   # or false; a side runs from corner n to n+1
+    color: '#f4f3ef'
+    guessed: [floors, floor_height]                     # which of these are guesses
+```
+
+`outline`, `floors` and `on_floor` are needed. The home keeps its own numbers: the ground lies `plinth` plus the storeys below under its lowest floor, which gives `site.grade` (a file with both is refused). On the home's storeys the building gives way to the home's walls, balconies and decks of that floor; a deck at such a floor is a slab, not a block down to the ground. `on_floor` above 0 counts as `below: closed`, and storeys above the home as `above: closed`. The building is context: seen in 3D (Side by side's too), in the plan (faint under a floor, a light area with a firm edge on the whole plot), in the published view and by the sun studies and sun sensors. It is in no area, quantity, facade or section drawing, exported plan or sheet, `photo` picture, GLB, IFC or DXF. A neighbour of `site.context` on the same place is left out. Sharing without the place leaves `site.within` out too, unless nothing in the file says where the house is. Set it with `site <house.yaml> within` or `site.set {within: {...}}`, which merges key by key (null goes back to the usual value).
+
 `site.context: file.geojson` (relative to the house file) holds neighbouring building footprints (GeoJSON Polygons and MultiPolygons; `height` gives the height, else `building:levels` x 2.8 m plus 1 m, else 6 m). The build turns them into model metres for the viewer, which draws them as plain massing (a gable roof along the longer side of a roughly rectangular outline, else a flat top) that is whole near the plot and fades out with distance from its edge (`site.parcel`'s outline when there is one, else the plot; gone at 150 m by default). Live's Surroundings and the Home Assistant card's Layers menu switch them on and off (#691). They are context only, never part of the model: footprints whose middle lies on the plot (the house itself) are left out, and nothing is fetched while loading. Set it with House settings ▸ Place on map ▸ Fetch neighbouring houses (#794), `geo fetch-context --write`, or `{"op":"site.set","context":"context.geojson"}` for a file already there (null removes it).
 
 ```
@@ -631,7 +651,7 @@ site:
 
 **What belongs to a building (#857).** An entry of `site.features` or `site.outdoor` may have `building: <name>`, a detached building's name as its floors write it, or `building: house` for the house's own floors. It then goes with that building: `building.move`, `.turn`, `.place` and `.copy` move it round the same point of the site (a copy gets copies, with ids of their own), "Save to My houses" keeps it, and `building.import` and "Try a house here" bring it. The railings `on` a belonging deck go along without the key. A turn renames the sides a deck's steps and railing name (and is refused at an angle where no side names the edge), a `rect` garden thing turned is written as `at`, `size` and `rot`, and confirmed positions are expected moved along. Renaming the building renames the reference; deleting it (or its last floor) keeps the things and removes the reference (`kept`); a thing held at a deleted floor's `level` keeps its height as `z`. `building.refresh` leaves them as they are. A reference to a building that is not there is warned about. Set it with `feature.add`/`feature.set` or `item.add`/`item.set` (`building`, null removes it), or with **Belongs to** in Properties; the editor offers it when a deck, terrace or garden thing is drawn or placed against a building's wall. Ramps, plantings and ground lines cannot belong to a building. In a My houses file `building: house` marks what comes with the house, and `site.grade` says how high its floors stand over the ground. Without the key nothing changes.
 
-**A garden thing on a raised level.** An entry of `site.outdoor` with `level: <floor key>` (a raised terrace's paving, its steps, rails and furniture) belongs to that floor: floor views show it with that floor and hide it below, as decks in `site.features` are. Set it with `item.add` / `item.set` (`level`, null removes it).
+**A garden thing on a raised level.** An entry of `site.outdoor` with `level: <floor key>` (a raised terrace's paving, its steps, rails and furniture) belongs to that floor: floor views show it with that floor and hide it below, as decks in `site.features` are. Set it with `item.add` / `item.set` (`level`, null removes it). Without a `z`, its own or its component's, it stands on that floor's level, also when the home is up in its building (`site.within`) or the ground slopes (#925). A `z` that is written is a height over the ground, as for every garden thing. The simplest for a balcony, or a deck at a floor's height, is the floor's own `furniture`: it stands on the floor, is drawn on its plan and is not "outside every room" there.
 
 **Paving in `site.outdoor`.** With `site.terrain`, an outdoor `paving` item (`{type: paving, rect, material: asphalt}`, a street or a yard) is draped like the garden's paths: built as a flat plate at `site.grade`, cut along the ground grid's lines and cell diagonals, and each vertex lifted by the ground there, so it follows the slope across the whole rect (the plate keeps its thickness `h` above the ground) instead of standing half-buried at its centre's height. Other outdoor things stand level at their middle's ground. Without terrain nothing changes (byte-identical).
 

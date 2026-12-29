@@ -29,6 +29,8 @@ test('what the house, the season or the device lacks has no Switch', () => {
   expect(rowNow('roof', { ...base, hasRoof: false })).toEqual({ why: 'No roof yet', shown: false });
   expect(rowNow('map', { ...base, placed: false })).toEqual({ why: 'Not on the map yet', place: true });
   expect(rowNow('neighbours', { ...base, hasNeighbours: false })).toEqual({ why: 'None saved for this house', fetch: true });
+  expect(rowNow('building', { ...base, showContext: false })).toEqual({ why: 'Turn on the garden first', can: true });
+  expect(rowNow('building', plan)).toEqual({});
   expect(rowNow('christmas', { ...plan, christmas: false })).toEqual({ why: 'From Advent to 13 January' });
   expect(rowNow('auto', { ...base, wholeWalls: false }).needs).toBeUndefined();
   expect(rowNow('realistic', { ...base, plain: 'small' }).why).toBe('Needs a larger screen');

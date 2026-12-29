@@ -38,6 +38,7 @@ export const RULE_NAMES: Record<RuleId, { name: string; limit?: string; note?: s
   'door-form': { name: msg('Sliding, pocket and double doors have the room they need') },
   'floor-overlap': { name: msg('Floors do not overlap in height') },
   'part-member': { name: msg('Parts of the house name only what is there') },
+  'home-in-building': { name: msg('The home stands right in its building'), limit: msg('Farthest out of the building') },
   gaps: { name: msg('No gaps: walls all round and a roof above'), note: msg('For a house that is drawn to the end.') },
   ground: { name: msg('The ground stays below the floors') },
   'window-well': { name: msg('Window wells are safe and have room'), limit: msg('Deepest without a grating') },
@@ -104,6 +105,8 @@ export function resultWords(ed: Editor, house: House): (v: Violation) => string 
           : w.code === 'dry' ? t('{name}: the ground does not reach up to the window well, so nothing is dug out.', { name: at })
           : t('{name}: the window well is where {thing} stands.', { name: at, thing: w.building !== undefined ? otherName(w.building) : name(w.thing!) });
       }
+      case 'within': return a.issue.code === 'out' ? t('The home stands {distance} out of the building it is in. Move the building, or check its outline.', { distance: metres(a.issue.by) })
+        : t('{name} looks into the building instead of out', { name: name(a.issue.src) });
       case 'limit': {
         const l = house.site.limits?.find((x) => x.name === a.limit.name);
         return `${a.limit.name}: ${(l ? findingWords(house, l, { ...a.limit, missing: [] }, new Set()) : []).join(' ') || t('Cannot be checked')}`;

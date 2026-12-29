@@ -19,6 +19,7 @@ import { bindOverheadDoors } from '../geom/overhead-door.ts';
 import { buildFeatures, footprint, railingDeck } from '../geom/site-features.ts';
 import { inside } from '../geom/site-shape.ts';
 import { siteSurface } from '../geom/cut-fill.ts';
+import { standing } from '../geom/outdoor-level.ts';
 import { drawnFromModel } from '../geom/furniture.ts';
 import { B, TYPES } from '../geom/furniture-shapes.ts';
 import { flatWalls } from '../geom/arc.ts';
@@ -131,7 +132,7 @@ export function facadeShell(house: House, building: string | null, models?: Faca
   for (const it of house.site.outdoor) {
     const s = it.size?.map(Number), p = it.at?.map(Number);
     if (it.type === 'pergola' && p && s && at([box(p as P2, s[0]!, s[1]!, Number(it.rot ?? 0))])) {
-      const n = plainThing(house, it, mats, surface(p[0]!, p[1]!));
+      const n = plainThing(house, standing(house, it), mats, surface(p[0]!, p[1]!));
       if (n) { nodes.push({ n, site: true }); drawn.add(it); }
     }
   }

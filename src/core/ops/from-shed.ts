@@ -4,6 +4,7 @@
 // drawn as (src/geom/furniture-shapes.ts) is followed: its outer size, angle, wall height, materials and, for a
 // shed, its gable roof with the ridge along its width. Its door and window are added only when asked (doors: true).
 import { riseAt } from '../../geom/terrain-drape.ts';
+import { standing } from '../../geom/outdoor-level.ts';
 import { toSite } from '../frame.ts';
 import type { HouseDocument } from '../document.ts';
 import { OpError } from '../edit-ops.ts';
@@ -42,7 +43,7 @@ export function canBeHouse(it: Item): boolean {
 /** The level a garden thing stands on: the ground at its middle, plus its own z (src/build.ts). */
 export function itemBase(house: House, it: Item): number {
   const [x, y] = it.at!.map(Number) as [number, number];
-  return r3(house.site.grade + (riseAt(house.site, x, y) ?? 0) + Number(it.z ?? 0));
+  return r3(house.site.grade + (riseAt(house.site, x, y) ?? 0) + Number(standing(house, it).z ?? 0));
 }
 
 export const SHED_SIDES = ['front', 'back', 'left', 'right'] as const;

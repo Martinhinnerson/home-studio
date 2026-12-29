@@ -11,6 +11,7 @@ import { HOUSE_MODEL } from './model-spec.ts';
 import { rawRoofs } from './roof-level.ts';
 import modelIndex from '../../library/models/index.json';
 import { applyComponent, resolveComponents } from './components.ts';
+import { rawGrade } from './within.ts';
 
 /** 'here': written on the object. 'model': a library or house model's own. 'watts': worked out from the lamp's watts.
  *  'component': the component the thing uses (#222, #547); the fallback's `key` is the component's id. */
@@ -115,7 +116,7 @@ function fallback(raw: any, cls: ObjectClass, path: readonly (string | number)[]
     case 'lamp': {
       const kind = String(obj.kind ?? 'ceiling'), floor = raw.floors[fi];
       if (key === 'z') {
-        const z = obj.mesh === false ? null : lampZ(kind, Number(floorDefaults(raw, floor).height), Number(raw.site?.grade ?? 0) - Number(floor.z ?? 0));
+        const z = obj.mesh === false ? null : lampZ(kind, Number(floorDefaults(raw, floor).height), rawGrade(raw) - Number(floor.z ?? 0));
         return z === null ? null : builtIn(Math.round(z * 1000) / 1000);
       }
       if (key === 'lumens') return kind !== 'strip' && written(obj.watts) ? { value: Math.round(lumensFromWatts(Number(obj.watts))), from: 'watts' } : null;

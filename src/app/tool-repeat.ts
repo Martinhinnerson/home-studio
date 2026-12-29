@@ -5,6 +5,8 @@
 import { dragEscape } from './drag-escape.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { uidKey } from '../core/normalize.ts';
+import type { Item } from '../core/spec.ts';
+import { standing } from '../geom/outdoor-level.ts';
 import { showLength } from '../core/display-units.ts';
 import { applyCommands } from './commands.ts';
 import type { Editor } from './editor.ts';
@@ -18,6 +20,7 @@ import * as logic from './repeat-logic.ts';
 import { onAxis } from './tool-base.ts';
 import { OK, toolOverlay } from './tool-overlay.ts';
 import { r3, type P } from './snap.ts';
+import { rawGrade } from '../core/within.ts';
 
 /** What the selection would repeat; null when the button is not for it. */
 export const repeatable = (ed: Editor): logic.RepeatThing[] | null =>
@@ -91,7 +94,7 @@ export function openRepeat(ed: Editor): void {
     if (vp.drafting) return floorZ();
     if (!thing.site) return floorZ() + (elevation(ed.doc!, thing.path)?.base ?? 0);
     const site = ed.house?.site, grid = site?.terrain && solveTerrain(site);
-    return (grid ? groundAt(grid, at[0], at[1]) : Number(ed.raw.site?.grade ?? 0)) + 0.05 + Number(thing.item.z ?? 0);
+    return (grid ? groundAt(grid, at[0], at[1]) : rawGrade(ed.raw)) + 0.05 + Number((ed.house ? standing(ed.house, { ...thing.item, at } as unknown as Item) : thing.item).z ?? 0);
   };
   const clear = () => { ov.clear('repeat-row-'); ov.clear('repeat-end'); };
   const draw = () => {

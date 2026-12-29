@@ -162,42 +162,76 @@ function onFace(pos: number[], turn: number, w: number, h: number, upSlope = fal
   };
 }
 
-/** The land outside the plot: from its edge, the ground goes on and evens out, to the horizon. */
-export function beyond(ground: readonly Piece[], [x0, y0, x1, y1]: [number, number, number, number], level: number | null): { pos: number[]; nrm: number[] } {
+/** Whether a corner is of the ground's top: its underside and side walls reach the plot's edge too, metres further down. */
+const isTop = (g: Piece, i: number) => { const t = i - (i % 9), up = cross(minus(corner(g.pos, t + 3), corner(g.pos, t)), minus(corner(g.pos, t + 6), corner(g.pos, t))); return up[2] > 0.05 * Math.hypot(...up); };
+/** How far under open water the land that ends there goes, and how far from the shore it has its whole height, metres. */
+const UNDER = 3, FROM_SHORE = 20;
+/** The land outside the plot: from its edge, the ground goes on and evens out, to the horizon. By open water (`sea`, its level)
+ *  it goes down under the water, except where a whole side of the plot is land: there the mainland goes on (#926).
+ *  `mainland` tells how high it is in the direction of a point; null: water there. */
+export function beyond(ground: readonly Piece[], [x0, y0, x1, y1]: [number, number, number, number], sea: number | null, water: readonly Piece[] = []): { pos: number[]; nrm: number[]; mainland: (x: number, y: number) => number | null } {
   const edge = new Map<string, V3>(), near = 0.02;
   for (const g of ground) for (let i = 0; i < g.pos.length; i += 3) {
     const p = corner(g.pos, i);
+    if (!isTop(g, i)) continue;
     if (Math.abs(p[0] - x0) > near && Math.abs(p[0] - x1) > near && Math.abs(p[1] - y0) > near && Math.abs(p[1] - y1) > near) continue;
     const key = `${p[0].toFixed(2)},${p[1].toFixed(2)}`, was = edge.get(key);
     if (!was || was[2] < p[2]) edge.set(key, p);
   }
   const pos: number[] = [], nrm: number[] = [], cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   const turn = (p: V3) => Math.atan2((p[1] - cy) / (y1 - y0), (p[0] - cx) / (x1 - x0)), round = [...edge.values()].sort((a, b) => turn(a) - turn(b));
-  if (round.length < 4) return { pos, nrm };
-  const even = level ?? round.reduce((s, p) => s + p[2], 0) / round.length, out = [0, 4, 15, 50, 160, 900], share = [0, 0.1, 0.4, 0.8, 1, 1];
-  const at = (p: V3, k: number): V3 => { const d = Math.hypot(p[0] - cx, p[1] - cy) || 1, s = 1 + out[k]! / d; return [cx + (p[0] - cx) * s, cy + (p[1] - cy) * s, p[2] + (even - p[2]) * share[k]!]; };
-  // two neighbours on different sides of the plot have a lake between them, unless one is the corner: no land there
-  const sides = (p: V3) => [p[0] - x0, x1 - p[0], p[1] - y0, y1 - p[1]].map((d) => Math.abs(d) <= near), joined = (a: V3, b: V3) => { const s = sides(b); return level === null || sides(a).some((v, k) => v && s[k]); };
-  for (let i = 0; i < round.length; i++) for (let k = 0; k + 1 < out.length; k++) {
-    const a = round[i]!, b = round[(i + 1) % round.length]!; if (!joined(a, b)) break;
-    const q = [at(a, k), at(a, k + 1), at(b, k + 1), at(b, k)] as const;
+  if (round.length < 4) return { pos, nrm, mainland: () => null };
+  const mean = (l: readonly V3[]) => l.reduce((s, p) => s + p[2], 0) / l.length, n = round.length, out = [0, 4, 15, 30, 50, 90, 160, 280, 500, 900, 2400], share = [0, 0.1, 0.4, 0.57, 0.8, 0.88, 1, 1, 1, 1, 1];
+  const at = (p: V3, k: number, even: number): V3 => { const d = Math.hypot(p[0] - cx, p[1] - cy) || 1, s = 1 + out[k]! / d; return [cx + (p[0] - cx) * s, cy + (p[1] - cy) * s, p[2] + (even - p[2]) * share[k]!]; };
+  // two neighbours on different sides of the plot have a lake between them, unless one is the corner: no land there. Nor where the lake itself lies on the edge
+  const sides = (p: V3) => [p[0] - x0, x1 - p[0], p[1] - y0, y1 - p[1]].map((d) => Math.abs(d) <= near), wet: [number, number, number][] = [];
+  if (sea !== null) for (const w of water) for (let i = 0; i < w.pos.length; i += 9) for (const [a, b] of [[0, 3], [3, 6], [6, 0]] as const) {
+    const p = corner(w.pos, i + a), q = corner(w.pos, i + b), s = sides(q);
+    sides(p).forEach((v, k) => { if (v && s[k]) wet.push([k, Math.min(p[k < 2 ? 1 : 0], q[k < 2 ? 1 : 0]), Math.max(p[k < 2 ? 1 : 0], q[k < 2 ? 1 : 0])]); });
+  }
+  const joined = (a: V3, b: V3) => {
+    const s = sides(b), k = sides(a).findIndex((v, i) => v && s[i]); if (sea === null) return true; if (k < 0) return false;
+    const m = (a[k < 2 ? 1 : 0] + b[k < 2 ? 1 : 0]) / 2; return !wet.some(([on, from, to]) => on === k && m > from && m < to);
+  };
+  const next = round.map((p, i) => joined(p, round[(i + 1) % n]!)), low = sea === null ? mean(round) : sea - UNDER, lies = round.map(() => out.map(() => low)), high: (number | null)[] = round.map(() => null);
+  if (sea !== null) {
+    // the stretches of land between the water, each from its first point round
+    const gap = next.indexOf(false), runs: number[][] = [];
+    for (let j = 0, run: number[] = []; j < n; j++) { const i = (gap + 1 + j) % n; run.push(i); if (!next[i] || j === n - 1) { runs.push(run); run = []; } }
+    for (const run of runs) {
+      const corners = run.filter((i) => sides(round[i]!).filter(Boolean).length > 1);
+      if (gap >= 0 && corners.length < 2) continue;         // no whole side: a point or a strip of land
+      const even = Math.max(mean(run.map((i) => round[i]!)), sea + 0.5), along = [0];
+      for (let j = 1; j < run.length; j++) { const p = round[run[j - 1]!]!, q = round[run[j]!]!; along.push(along[j - 1]! + Math.hypot(q[0] - p[0], q[1] - p[1])); }
+      // out there the shore winds a little, so the coast is no straight line
+      const winds = (k: number, end: number) => (k < 3 ? 0 : (1 + Math.sin(k * 2.3 + end * 1.7 + run[0]!)) * 6);
+      run.forEach((i, j) => {
+        const from = along[j]!, to = along.at(-1)! - from, w = (k: number) => (gap < 0 ? 1 : Math.max(0, Math.min(1, (from - winds(k, 0)) / FROM_SHORE, (to - winds(k, 1)) / FROM_SHORE)));
+        lies[i] = out.map((_, k) => low + (even - low) * w(k)); if (from > FROM_SHORE + 12 && to > FROM_SHORE + 12 || gap < 0) high[i] = even;
+      });
+    }
+  }
+  for (let i = 0; i < n; i++) for (let k = 0; k + 1 < out.length; k++) {
+    const j = (i + 1) % n, a = round[i]!, b = round[j]!; if (!next[i]) break;
+    const q = [at(a, k, lies[i]![k]!), at(a, k + 1, lies[i]![k + 1]!), at(b, k + 1, lies[j]![k + 1]!), at(b, k, lies[j]![k]!)] as const;
     pos.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
     for (let c = 0; c < 6; c++) nrm.push(0, 0, 1);
   }
-  return { pos, nrm };
+  const turns = round.map(turn);
+  return { pos, nrm, mainland: (x, y) => { const t = turn([x, y, 0]), i = turns.findIndex((v) => v > t), b = i < 0 ? 0 : i, a = (b + n - 1) % n; return next[a] && high[b] !== null ? high[a]! : null; } };
 }
 
 /** The height the land evens out to outside the plot: the mean along its edge. */
 function beyondLevel(ground: readonly Piece[], [x0, y0, x1, y1]: [number, number, number, number]): number {
   let sum = 0, n = 0;
-  for (const g of ground) for (let i = 0; i < g.pos.length; i += 3) if (Math.min(Math.abs(g.pos[i]! - x0), Math.abs(g.pos[i]! - x1), Math.abs(g.pos[i + 1]! - y0), Math.abs(g.pos[i + 1]! - y1)) < 0.02) { sum += g.pos[i + 2]!; n++; }
+  for (const g of ground) for (let i = 0; i < g.pos.length; i += 3) if (isTop(g, i) && Math.min(Math.abs(g.pos[i]! - x0), Math.abs(g.pos[i]! - x1), Math.abs(g.pos[i + 1]! - y0), Math.abs(g.pos[i + 1]! - y1)) < 0.02) { sum += g.pos[i + 2]!; n++; }
   return n ? sum / n : 0;
 }
-/** Woods 170 to 420 m from the plot, in stands with gaps; always the same. */
-export function farTrees([x0, y0, x1, y1]: [number, number, number, number], z: number): TreeSpot[] {
-  const rnd = random(823), out: TreeSpot[] = [], cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, plot = Math.hypot(x1 - x0, y1 - y0) / 2;
-  for (let i = 0; i < 1500; i++) {
-    const a = rnd() * 2 * Math.PI, d = plot + 170 + 250 * rnd(), stand = Math.sin(a * 5 + 1) + Math.sin(a * 11 + d * 0.01) * 0.8, kind: TreeName = rnd() < 0.45 ? 'spruce' : 'leafy', height = 9 + 9 * rnd(), turn = rnd() * 2 * Math.PI;
+/** Woods, 170 to 420 m from the plot unless said otherwise, in stands with gaps; always the same. */
+export function farTrees([x0, y0, x1, y1]: [number, number, number, number], z: number, from = 170, over = 250, count = 1500, seed = 823): TreeSpot[] {
+  const rnd = random(seed), out: TreeSpot[] = [], cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, plot = Math.hypot(x1 - x0, y1 - y0) / 2;
+  for (let i = 0; i < count; i++) {
+    const a = rnd() * 2 * Math.PI, d = plot + from + over * rnd(), stand = Math.sin(a * 5 + 1) + Math.sin(a * 11 + d * 0.01) * 0.8, kind: TreeName = rnd() < 0.45 ? 'spruce' : 'leafy', height = 9 + 9 * rnd(), turn = rnd() * 2 * Math.PI;
     if (stand > -0.6) out.push({ kind, at: [cx + Math.cos(a) * d, cy + Math.sin(a) * d, z], height, radius: height * (kind === 'leafy' ? 0.42 : 0.24), turn });
   }
   return out;
@@ -315,13 +349,22 @@ export function writeScene(g: Gathered, assets: PhotoAssets, opts: SceneOptions 
     const blades = out.look({ rough: 0.6 }), dull = out.look({ rough: 1 });
     for (const s of grow(turf, eye, kinds)) { const mesh = out.mesh(s.mesh, s.dull ? dull : blades); for (const t of s.at) out.place('leaf', mesh, t); }
   }
-  if (g.plot) {
-    const rest = beyond(land, g.plot, sea === null ? null : sea - 3), main = [...land].sort((a, b) => area(b) - area(a))[0], c = cut(rest.pos, rest.nrm, 12, 60_000);
-    const on = main ? groundOf(main.material) ?? 'grass' : 'grass';
-    ground(on, lean(main ? hexToLinear(main.material.color) : assets.grounds[on].mean, assets.grounds[on].mean, HUE[on]), c.pos, c.nrm);
+  const rest = g.plot ? beyond(land, g.plot, sea, g.pieces.filter((p) => isWater(p.material))) : null;
+  if (rest) {
+    const main = [...land].sort((a, b) => area(b) - area(a))[0], on = main ? groundOf(main.material) ?? 'grass' : 'grass', mean = assets.grounds[on].mean;
+    // cut small near the plot, where its colour changes from spot to spot; the rest is large and far away
+    const close: [number[], number[]] = [[], []], far: [number[], number[]] = [[], []], [x0, y0, x1, y1] = g.plot!;
+    for (let i = 0; i < rest.pos.length; i += 9) {
+      let off = 0; for (let k = i; k < i + 9; k += 3) off = Math.max(off, x0 - rest.pos[k]!, rest.pos[k]! - x1, y0 - rest.pos[k + 1]!, rest.pos[k + 1]! - y1);
+      const to = off > 200 ? far : close; for (let k = i; k < i + 9; k++) { to[0].push(rest.pos[k]!); to[1].push(rest.nrm[k]!); }
+    }
+    const c = cut(close[0], close[1], 12, 60_000), bare = lean(main ? hexToLinear(main.material.color) : mean, mean, HUE[on]);
+    // wild ground is seen through what grows on it; that is not drawn so far away, so the ground has its green
+    const green = GROWS[on] === 'wild' ? bare.map((v, q) => v * 0.45 + ([0.115, 0.165, 0.04][q]! / Math.max(0.02, mean[q]!)) * 0.4) : bare;
+    ground(on, green, [...c.pos, ...far[0]], [...c.nrm, ...far[1]]);
   }
-  // on land, woods in the distance instead of an empty horizon
-  const wood = g.plot && sea === null ? farTrees(g.plot, beyondLevel(land, g.plot)) : [];
+  // on land, woods in the distance instead of an empty horizon; by open water only on the mainland
+  const wood = !g.plot ? [] : sea === null ? farTrees(g.plot, beyondLevel(land, g.plot)) : [...farTrees(g.plot, 0), ...farTrees(g.plot, 0, 30, 140, 900, 411)].flatMap((t) => { const z = rest!.mainland(t.at[0], t.at[1]); return z === null ? [] : [{ ...t, at: [t.at[0], t.at[1], z] as V3 }]; });
   const grown = new Map<TreeName, { parts: [string, number][]; height: number; radius: number }>();
   for (const t of [...g.trees, ...wood]) {
     if (opts.without?.has(t)) continue;

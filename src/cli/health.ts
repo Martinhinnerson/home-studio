@@ -71,7 +71,10 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
   if (same.length) input.sameRooms = same;
   const lw = await layoutWarnings(loaded.house);
   // outside-rooms already reports a thing outside every room; what the house sets aside (inspect.ignore) is left out, as in check (#671)
-  const listed = setAside([...lw.lay.filter(f => !f.key.endsWith(':outside')), ...(off('ground') ? [] : lw.pads)], houseIgnore(raw));
+  const ignore = houseIgnore(raw), listed = setAside([...lw.lay.filter(f => !f.key.endsWith(':outside')), ...(off('ground') ? [] : lw.pads)], ignore);
+  // the same for the things outside every room: the tour's finding decides, a device (which the tour does not name) goes by its id (#925)
+  const out = lw.lay.filter(f => f.key.endsWith(':outside')), left = setAside(out, ignore), quiet = new Set([...ignore, ...out.filter(f => !left.kept.includes(f)).flatMap(f => f.ids)]);
+  input.violations = input.violations.map(v => ({ ...v, outside: v.outside?.filter(o => !quiet.has(o.id)) }));
   input.layout = listed.kept.map(f => ({ message: `${f.reason}`, ref: String(f.ref) }));
   const names = walk(dir), files = new Map<string, Uint8Array>();
   for (const p of names) if (/\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i.test(p)) files.set(p, new Uint8Array(readFileSync(join(dir, p))));
@@ -99,7 +102,7 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
     } catch { /* an unreadable snapshot is reported by the graph */ }
     try { input.completeness = completenessHealth(completeness(modelFromHouse(loaded.house, raw, revision), JSON.parse(readFileSync(snapshots[0], 'utf8')), raw)); } catch { /* an unreadable snapshot is reported by the graph */ }
   }
-  return { ...healthReport(input), setAside: listed.aside };
+  return { ...healthReport(input), setAside: listed.aside + left.aside };
 }
 
 /** The report as `--json` prints it, the same as text, and whether it has errors. Throws CliFailure when the house does not load. */

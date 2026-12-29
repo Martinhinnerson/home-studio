@@ -23,6 +23,7 @@ import { Mesh, type V3 } from '../geom/mesh.ts';
 import { bindOverheadDoors } from '../geom/overhead-door.ts';
 import type { SceneNode } from '../geom/scene.ts';
 import { inside } from '../geom/site-shape.ts';
+import { standing } from '../geom/outdoor-level.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import type { SeenTriangle, ThingKind } from './hidden-lines.ts';
 import { between, silhouette } from './silhouette.ts';
@@ -203,7 +204,7 @@ export function outsideThings(house: House, a: Around, left: Set<string>, boxes:
     if (a.drawn.has(it)) continue;
     const p = byRect(it).at?.map(Number);
     if (PLANTS.has(typeOf(it)) || !a.loose) left.add('garden');
-    else put(it, typeOf(it) === 'import' ? ground : p ? a.surface(p[0]!, p[1]!) : 0, undefined, 'garden');
+    else put(standing(house, it), typeOf(it) === 'import' ? ground : p ? a.surface(p[0]!, p[1]!) : 0, undefined, 'garden');
   }
   const noFiles: ReadFile = async (p) => { throw new Error(p); };
   for (const f of house.floors) {

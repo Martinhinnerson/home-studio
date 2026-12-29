@@ -209,10 +209,12 @@ try {
   // --- every field is in the table that Search reads (house-settings-fields.ts), by the name the page gives it --------
   {
     const p = await start(1440, 900), onPages = new Map<string, string>();
-    // one per thing, or not a setting: components, limits, steps, links, what is not linked, which building the page is about
-    const APART = '.comp-defs, .site-limits, [data-step-row], [data-settings=ha-links], [data-settings=missing], #settings-building';
+    // one per thing, or not a setting: components, limits, steps, links, what is not linked, which building the page is about,
+    // which sides of the building round the home have windows
+    const APART = '.comp-defs, .site-limits, [data-step-row], [data-settings=ha-links], [data-settings=missing], #settings-building, [data-building-sides]';
     const read = async () => { for (const [id, name] of await p.evaluate((not) => [...document.querySelectorAll<HTMLInputElement>('.settings-page :is(input, select, textarea)')].filter((e) => !e.closest(not))
       .map((e) => [`#${e.id}`, e.getAttribute('aria-label') ?? e.labels?.[0]?.textContent ?? ''] as const), APART)) onPages.set(id, name); };
+    await p.evaluate(() => { const { ed } = (window as any).studio; ed.edit((d: any) => { d.remove(['site', 'grade']); d.set(['site', 'within'], { outline: [[-5, -5], [30, -5], [30, 20], [-5, 20]], floors: 4, on_floor: 0, roof: { type: 'gable' } }); }); });      // a building round it (#917)
     for (const c of CATEGORIES) { await openSection(p, c.sections.find((id) => !MAY_LACK.has(id))!); await read(); }
     for (const type of FOUNDATION_TYPES) {
       await p.evaluate((x) => { const { ed } = (window as any).studio; ed.edit((d: any) => d.set(['foundation'], { type: x })); }, type);

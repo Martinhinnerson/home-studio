@@ -39,6 +39,7 @@ import { neighbours } from '../build.ts';
 import { aroundDistance, contextReach } from '../viewer/around.ts';
 import { distanceRow } from './around-distance.ts';
 import { neighbourFileVersion } from './neighbour-file.ts';
+import { onWithinMode, withinMode } from './within-mode.ts';
 import { mapCredit, surroundingsKey, surroundingsOptions, surroundingsSection } from './render-map.ts';
 import { msg, t } from './i18n.ts';
 import { rendered } from './render-shown.ts';
@@ -136,6 +137,7 @@ export class RenderMode {
   private automationHouse = '';
 
   constructor(private host: RenderHost) {
+    onWithinMode(() => this.viewer?.setBuilding?.(withinMode()));       // the building round the home, at once (#917)
     // a change to the draft while Render is shown (an autosave restore, a script): build again
     host.ed.on((what) => {
       // another alternative shown, or back to the house (#820): build what is shown now
@@ -592,7 +594,7 @@ export class RenderMode {
     const view = this.viewKey(), around = surroundingsOptions(this.drawn ?? undefined);
     const look = graphicsOptions(this.graphics);
     const v = this.module!.mount(canvas, {
-      ...look, features: { ...look.features, ...(around.neighbours === false && { neighbours: false }), ...(around.decorations && { decorations: around.decorations }) }, map: around.map, ...(around.around !== undefined && { around: around.around }),
+      ...look, features: { ...look.features, ...(around.neighbours === false && { neighbours: false }), ...(around.decorations && { decorations: around.decorations }), building: withinMode() }, map: around.map, ...(around.around !== undefined && { around: around.around }),
       model: { glbUrl: this.url, twin: pair.twin, buildId: expect },
       states: live ? live.viewStates : sim, actions: live ? (live.controlOn ? live.adapter : undefined) : this.simActions,
       strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()), layers: this.layers,

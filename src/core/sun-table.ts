@@ -14,7 +14,8 @@
 //                               A..S direct sun; the incidence (angle from the surface's normal) is 5° × (code − 'A')
 // A day's row is run-length coded: an optional count before each character ("38.4-6#AB2C…").
 //
-// Modelled obstructions: the house's walls (every floor and detached building) and roof slopes, the neighbours from
+// Modelled obstructions: the house's walls (every floor and detached building) and roof slopes, the building it is in
+// (site.within), the neighbours from
 // site.context (prisms of their footprint and height), and the terrain. Not modelled: gables, balconies, trees,
 // fences, weather. A window is sampled at its centre; a terrace at a few points over its top and counts as in sun
 // when at least half of them are.
@@ -230,7 +231,7 @@ export function sunTable(house: House, raw: any, opts: SunTableOptions = {}): Su
   const now = opts.now ?? new Date().toISOString();
   const neighbours = opts.neighbours ?? [];
   const grid = terrainOf(house.site);
-  const obstructions = ['walls', 'roofs', ...(neighbours.length ? ['neighbours'] : []), ...(grid ? ['terrain'] : [])];
+  const obstructions = ['walls', 'roofs', ...(house.site.within ? ['building'] : []), ...(neighbours.length ? ['neighbours'] : []), ...(grid ? ['terrain'] : [])];
   const base: Omit<SunTable, 'available' | 'elements'> = {
     schema: SUN_SCHEMA, version: SUN_VERSION, revision: buildId(house), computed_at: now,
     valid_until: new Date(Date.parse(now) + VALID_DAYS * 86400000).toISOString(),

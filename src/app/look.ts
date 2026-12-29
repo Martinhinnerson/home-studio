@@ -38,8 +38,8 @@ export interface Light {
 export interface Look {
   /** 3D (floor, outside) gets the look; the plan the flat one. */
   setMode(mode: string): void;
-  /** Size the sun's shadow to the house (a box in house coordinates). */
-  fit(box: THREE.Box3): void;
+  /** Size the sun's shadow to the house (a box in house coordinates), and to the building round it when that is given. */
+  fit(box: THREE.Box3, around?: THREE.Box3): void;
   /** The realistic view's light (realistic.ts) instead of the fixed one; null: the fixed one again. */
   light(l: Light | null): void;
   /** Before each render: the lights follow the orbit target; overlay materials skip tone mapping. */
@@ -84,7 +84,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
   let on = true;
   let mode = 'floor';
   let other: THREE.Vector3 | null = null;     // the realistic view's sun direction
-  let half = s.minHalf;
+  let half = s.minHalf, away: number = s.distance;
   const setHalf = (h: number) => {
     half = h;
     cam.left = cam.bottom = -h; cam.right = cam.top = h;
@@ -127,16 +127,22 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       sun.shadow.map?.dispose();
       sun.shadow.map = null;                     // made again in the new size at the next frame
     },
-    fit(box) {
+    fit(box, around) {
       if (box.isEmpty()) return;
       const size = box.getSize(new THREE.Vector3());
+      away = s.distance; cam.far = s.far;
+      if (around) {                              // seen whole, high as it is (#917)
+        const r = Math.min(70, Math.max(s.minHalf, around.getSize(size).length() / 2 + 4));
+        away = s.distance + r; cam.far = away + Math.max(s.distance, r);
+        return setHalf(r);
+      }
       setHalf(THREE.MathUtils.clamp(Math.max(size.x, size.y) * 0.75 + 4, s.minHalf, s.maxHalf));
     },
     sync(target, overlay) {
       const d = other ?? dir;
       if (!other) scene.background = backdrop();
       sun.target.position.copy(target);
-      sun.position.copy(target).addScaledVector(d, s.distance);
+      sun.position.copy(target).addScaledVector(d, away);
       fill.target.position.copy(target);
       fill.position.set(target.x - d.x * s.distance, target.y + LOOK.fill.up, target.z - d.z * s.distance);
       if (!on) return;

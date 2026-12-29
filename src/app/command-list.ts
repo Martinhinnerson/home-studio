@@ -154,6 +154,7 @@ export const WORDS: Record<string, string> = {
   'around-ground': 'map|ground|street map|aerial photo|orthophoto|satellite|karta|mark|gatukarta|flygfoto|ortofoto',
   'around-neighbours': 'neighbours|neighbors|neighbouring buildings|houses around|grannar|grannhus|grannbyggnader',
   'around-distance': 'distance|radius|how far|surroundings|horizon|avstånd|radie|hur långt|omgivning',
+  'around-building': 'building round the home|apartment house|see through the building|cut the building|hide the building|huset runt hemmet|flerfamiljshus|dölj huset|genomskinligt hus',
   'around-christmas': 'christmas|decorations|eave lights|jul|juldekorationer|julbelysning',
   walk: 'walk|first person|eye height|game|walkthrough|gå|promenad|ögonhöjd',
   drawing: 'drawing|drawing view|drawn plan|ritning|rendered plan',
@@ -313,6 +314,7 @@ export const WORDS: Record<string, string> = {
   'add-floor': 'add floor|new floor|upper floor|another storey|copy floor|lägg till våning|ny våning|övervåning|kopiera våning',
   'line-up': 'align with the map|match the road|move the plot|move the house and the plot|shift the map|rotate the map|turn the plot|road does not match|passa in tomten|rikta in|flytta tomten|flytta kartan|vrid tomten|vrid kartan|vägen stämmer inte|justera mot vägen|linjera',
   'place-on-map': 'position|where the house is|address|coordinates|läge|plats|adress|koordinater|placera på kartan',
+  'home-building': 'apartment house|apartment building|apartment block|block of flats|building round the home|put the apartment in its building|which floor|floors up|stairwell|condominium|flerfamiljshus|flerbostadshus|hyreshus|lägenhetshus|lägenhet|bostadsrätt|våning|trapphus|huset lägenheten ligger i|byggnaden runt hemmet',
   'fetch-neighbours': 'fetch neighbours|get neighbours|neighbouring houses|download buildings|hämta grannar|hämta grannhus|hämta byggnader',
   areas: 'areas|living area|secondary area|footprint|gross area|floor area|boarea|biarea|byggnadsarea|bruttoarea|boyta|biyta|kvadratmeter',
   'house-settings': 'house settings|project settings|settings of the house|husets inställningar|projektinställningar|inställningar för huset',
@@ -478,6 +480,8 @@ export function commandList(deps: CommandDeps): Command[] {
   }
   const far = one<HTMLSelectElement>('#around-menu [data-around=distance]');
   if (far) add('around-distance', t('View'), t('How far round the house'), () => { openShow(); far.focus(); }, { needs: aroundNeeds, reason: rowReason('distance') });
+  const round = one<HTMLSelectElement>('#around-menu [data-around=building]');       // #917: for a home in a building
+  if (round && !round.closest<HTMLElement>('.row')!.hidden) add('around-building', t('View'), t('Building round the home'), () => { openShow(); round.focus(); });
   for (const id of ['neighbours', 'christmas'] as const) {
     const box = one<HTMLInputElement>(`#around-menu [data-around=${id}]`);
     if (!box) continue;

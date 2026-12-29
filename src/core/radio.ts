@@ -240,7 +240,8 @@ export function radioNodes(house: House): { nodes: RadioNode[]; skipped: string[
   const ground = house.floors.find(f => !f.building) ?? house.floors[0];
   const lists: [Item[], string, number][] = house.floors.map(f => [f.devices, f.id, f.z] as [Item[], string, number]);
   lists.push([house.site.outdoor ?? [], 'site', ground?.z ?? 0]);
-  for (const [items, floor, z0] of lists) for (const it of items) {
+  for (const [items, floor, base] of lists) for (const it of items) {
+    const held = floor === 'site' && typeof it.level === 'string' && !num(it.z) ? house.floors.find(f => f.id === it.level) : undefined, z0 = held?.z ?? base;   // on the floor it names (#925)
     const radios = deviceRadios(it);
     if (!radios.length) continue;
     if (!Array.isArray(it.at) || it.at.length < 2 || !it.at.slice(0, 2).every(Number.isFinite)) { skipped.push(`${it.uid}: no at [x, y], cannot place its radio`); continue; }

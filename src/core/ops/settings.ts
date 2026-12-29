@@ -11,6 +11,7 @@ import { parseLength } from '../units.ts';
 import { buildupRaw, zonesRaw } from '../buildup.ts';
 import { dimensionsRaw } from '../dims-settings.ts';
 import { cornerBoardsRaw } from '../corner-boards.ts';
+import { parseWithin, WITHIN_KEYS } from '../within.ts';
 import { levelGapOf, watchCeilings } from './floor-height.ts';
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -243,7 +244,7 @@ export function setRule(doc: HouseDocument, c: { rule?: unknown; level?: unknown
 
 // ---- site -----------------------------------------------------------------------------------------
 
-export const SITE_FIELDS = ['grade', 'plot', 'ground', 'geo', 'datum', 'latitude', 'longitude', 'center', 'outdoor_center', 'lift', 'context'] as const;
+export const SITE_FIELDS = ['grade', 'plot', 'ground', 'geo', 'datum', 'latitude', 'longitude', 'center', 'outdoor_center', 'lift', 'context', 'within'] as const;
 
 const GEO_KEYS = ['lat', 'lon', 'north_deg', 'anchor'] as const;
 
@@ -280,6 +281,37 @@ function mergeGeo(site: Record<string, any>, change: Record<string, unknown> | n
   return cur;
 }
 
+const withoutNulls = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null));
+const WITHIN_LENGTHS: Record<string, readonly string[]> = { '': ['floor_height', 'ground_height', 'plinth'], roof: ['height', 'overhang'], windows: ['spacing', 'width', 'height', 'sill'] };
+
+/** What site.within becomes (#917): the keys given merged into what is there (null goes back to the usual), lengths as
+ *  metres or text, and a guess no longer one once its key is set. `change` is what to write key by key. */
+function mergeWithin(site: Record<string, any>, v: unknown): Record<string, unknown> {
+  if (!isObj(v)) throw new OpError(`within is {${WITHIN_KEYS.join(', ')}}: the building the home is in, or null to remove it`, 'within');
+  const cur = isObj(site.within) ? site.within : {}, change: Record<string, unknown> = {};
+  const lengths = (o: Record<string, any>, of: string) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined).map(([k, x]) => [k, x !== null && WITHIN_LENGTHS[of]!.includes(k) ? len(x, `within.${of ? `${of}.` : ''}${k}`, { signed: true }) : x]));
+  for (const [k, x] of Object.entries(lengths(v, ''))) {
+    if (k === 'outline' && Array.isArray(x)) change[k] = x.map((p) => point(p, 'within.outline'));
+    else if ((k === 'roof' || k === 'windows') && isObj(x)) {
+      const had = isObj(cur[k]) ? cur[k] : {};
+      change[k] = Object.fromEntries(Object.entries({ ...had, ...lengths(x, k) }).filter(([, y]) => y !== null));
+    } else change[k] = x;
+  }
+  if (change.guessed === undefined && Array.isArray(cur.guessed)) {
+    const left = cur.guessed.filter((k: unknown) => !(String(k) in change));
+    if (left.length !== cur.guessed.length) change.guessed = left.length ? left : null;
+  }
+  // an outline with fewer corners: what was said of a side that is gone goes with it
+  const corners = Array.isArray(change.outline) ? change.outline.length : Infinity, windows = (change.windows ?? cur.windows) as Record<string, any> | undefined;
+  if (v.windows === undefined && isObj(windows) && isObj(windows.sides) && Object.keys(windows.sides).some((k) => Number(k) >= corners)) {
+    const { sides, ...other } = windows, left = Object.fromEntries(Object.entries(sides).filter(([k]) => Number(k) < corners));
+    change.windows = Object.keys(left).length ? { ...other, sides: left } : other;
+  }
+  const next = Object.fromEntries(Object.entries({ ...cur, ...change }).filter(([, x]) => x !== null));
+  parseWithin(next, (m) => { throw new OpError(m.replace(/^site\./, ''), 'within'); });
+  return change;
+}
+
 /** site.set: the site's scalar settings. Roofs, features and outdoor things have their own commands. */
 export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
   const raw = doc.raw();
@@ -292,6 +324,7 @@ export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
     if (!(SITE_FIELDS as readonly string[]).includes(k)) throw new OpError(`site.set has no setting '${k}'; use ${SITE_FIELDS.join(', ')}`, k);
     if (v === null) next = null;
     else if (k === 'geo') next = geoChange(v);
+    else if (k === 'within') next = mergeWithin(isObj(raw.site) ? raw.site : {}, v);
     else if (k === 'grade') next = len(v, k, { signed: true, min: -20, max: 20 });
     else if (k === 'datum') next = len(v, k, { signed: true, min: -500, max: 9000 });
     else if (k === 'lift') next = len(v, k, { signed: true, min: -50, max: 200 });
@@ -316,6 +349,9 @@ export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
   }
   if (raw.site !== undefined && !isObj(raw.site)) throw new OpError('site is not a mapping', 'site');
   const site: Record<string, any> = raw.site ?? {};
+  // the ground's level follows from the building the home is in (#917): one of the two, never both
+  if (out.grade !== undefined && out.grade !== null && (out.within === undefined ? isObj(site.within) : out.within !== null)) throw new OpError('the ground\'s level follows from the building the home is in: change within (on_floor, floor_height, plinth), not grade', 'grade');
+  if (out.within && site.grade !== undefined) put(doc, ['site', 'grade'], null);
   // The position has one home, site.geo (#406): latitude/longitude from old callers change it there once it exists.
   const old = keys.filter((k) => k === 'latitude' || k === 'longitude');
   let change = out.geo as Record<string, unknown> | null | undefined;
@@ -330,14 +366,19 @@ export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
     }
   }
   const geo = change === undefined ? undefined : mergeGeo(site, change);
-  const rest = keys.filter((k) => k !== 'geo' && !(change !== undefined && (old as string[]).includes(k)));
+  const rest = keys.filter((k) => k !== 'geo' && !(k === 'within' && out.within) && !(change !== undefined && (old as string[]).includes(k)));
   if (raw.site === undefined) {
     const set = Object.fromEntries(rest.filter((k) => out[k] !== null).map((k) => [k, out[k]]));
     if (geo) set.geo = geo;
+    if (out.within) set.within = withoutNulls(out.within as Record<string, unknown>);
     if (Object.keys(set).length) doc.set(['site'], set);
     return { fields: out };
   }
   for (const k of rest) put(doc, ['site', k], out[k]);
+  if (out.within) {
+    if (!isObj(site.within)) doc.set(['site', 'within'], withoutNulls(out.within as Record<string, unknown>));
+    else for (const [k, v] of Object.entries(out.within)) if (JSON.stringify(site.within[k]) !== JSON.stringify(v)) put(doc, ['site', 'within', k], v);   // key by key: its comments stay
+  }
   if (geo === null) put(doc, ['site', 'geo'], null);
   else if (geo) {
     if (!isObj(site.geo)) doc.set(['site', 'geo'], geo);

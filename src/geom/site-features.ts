@@ -267,6 +267,10 @@ export function railingRuns(house: House, f: SiteFeature): P[][] {
 }
 
 /** The levels of a feature: its base and (deck, terrace) its top, absolute. */
+/** Whether a floor's thing at `at` has a place out of doors: on a balcony of the floor, or on a deck or terrace at its height. */
+export const onBalcony = (house: House | undefined, f: Floor, at: readonly number[]): boolean =>
+  (f.balconies ?? []).some(({ rect: b }) => at[0] >= b[0] && at[0] <= b[2] && at[1] >= b[1] && at[1] <= b[3]) || onDeck(house, f.z, at);
+
 /** Whether a floor's thing at `at` stands on a deck or terrace at about that floor's height: garden furniture there
  *  has a place, so it is not "outside every room" (#659). */
 export function onDeck(house: House | undefined, floorZ: number, at: readonly number[]): boolean {
@@ -603,7 +607,8 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       // a deck or terrace held at a floor's level may lie below grade (a walk-out terrace): then it is a thin slab at
       // its level, never inverted or dropped (the ground over it is not cut away)
       // a deck over a room of a floor below (a carport under the ground floor's deck, #524) is a slab, not a block to the ground
-      const over = f.level && overRoom(house, line, top);
+      // and so is the balcony of a flat up in its apartment house (#917)
+      const over = f.level && ((house.site.within?.on_floor ?? 0) > 0 || overRoom(house, line, top));
       if (f.type === 'deck' && f.under === 'posts' && !over) {
         // on posts (#913): a thin top of boards and joists, open beneath, on posts down to the ground or a lake's bottom
         postedDeck(mesh, house, f, line, top, m, sides, grid);

@@ -215,7 +215,7 @@ export function overpassToGeoJSON(j: unknown): { type: 'FeatureCollection'; feat
     if (e.type !== 'way' || !Array.isArray(e.geometry) || e.geometry.length < 4) continue;
     const ring = e.geometry.map((p) => [Math.round(p.lon * 1e7) / 1e7, Math.round(p.lat * 1e7) / 1e7]);
     const t = e.tags || {}, props: Record<string, unknown> = { osm_id: e.id };
-    for (const k of ['building', 'height', 'building:levels']) if (t[k] !== undefined) props[k] = t[k];
+    for (const k of ['building', 'height', 'building:height', 'building:levels', 'roof:shape', 'roof:height']) if (t[k] !== undefined) props[k] = t[k];
     features.push({ type: 'Feature', properties: props, geometry: { type: 'Polygon', coordinates: [ring] } });
   }
   return { type: 'FeatureCollection', features };

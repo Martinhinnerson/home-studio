@@ -215,15 +215,17 @@ const LOCATION_KEYS = ['geo', 'latitude', 'longitude', 'registration', 'datum', 
  * goes with it), `site.latitude`/`longitude`, `site.registration` (its control points are survey coordinates, #384),
  * `site.datum` (the height above the sea, #765) and `site.context` out of a house file's text. YAML comments elsewhere and the
  * formatting stay; a removed key takes its own comments with it (they may name an address). `removed` lists the dotted
- * keys taken out, `contextFile` is the exact site.context path, so callers leave out that file and no other.
+ * keys taken out, `site.within` too (#917: the outline of an apartment house can be found on a map) unless nothing says
+ * where the house is; `placed` says that something else does. `contextFile` is the exact site.context path, so callers leave out that file and no other.
  */
-export function stripLocation(text: string): { text: string; removed: string[]; contextFile?: string } {
+export function stripLocation(text: string, placed = false): { text: string; removed: string[]; contextFile?: string } {
   const doc = parseDocument(text);
   const site = doc.get('site', true);
   const removed: string[] = [];
   let contextFile: string | undefined;
   if (isMap(site)) {
-    for (const key of LOCATION_KEYS) {
+    const known = placed || LOCATION_KEYS.some((k) => site.has(k));
+    for (const key of [...LOCATION_KEYS, ...(known ? ['within'] : [])]) {
       if (!site.has(key)) continue;
       if (key === 'context') { const c = site.get('context'); if (typeof c === 'string') contextFile = c; }
       if (site.items[0] && isScalar(site.items[0].key) && site.items[0].key.value === key) site.commentBefore = undefined;   // a note above the first key lands on the map
@@ -235,6 +237,14 @@ export function stripLocation(text: string): { text: string; removed: string[]; 
   }
   if (!removed.length) return { text, removed };
   return { text: String(doc), removed, ...(contextFile ? { contextFile } : {}) };
+}
+
+/** Whether a house's text (or its parsed data) says where on the earth it is. */
+export function hasLocation(house: unknown): boolean {
+  let v = house;
+  if (typeof v === 'string') try { v = parse(v); } catch { return false; }
+  const site = (v as { site?: Record<string, unknown> } | null)?.site;
+  return !!site && typeof site === 'object' && LOCATION_KEYS.some((k) => site[k] !== undefined && site[k] !== null);
 }
 
 /** Keys of a house file that are the owner's own and never leave in an archive for others (#641):
@@ -291,10 +301,11 @@ export function stripAltLocation(text: string): { text: string; removed: string[
   const a = parse(text) as { base: { text: string }; text?: string; ops?: unknown[] };
   const removed = new Set<string>();
   let contextFile: string | undefined;
-  const one = (t: string) => { const s = stripLocation(t); s.removed.forEach((r) => removed.add(r)); contextFile ??= s.contextFile; return s.text; };
+  const placed = [a.base.text, a.text].some((t) => typeof t === 'string' && hasLocation(t)) || JSON.stringify(a.ops ?? []).includes('"geo"');
+  const one = (t: string) => { const s = stripLocation(t, placed); s.removed.forEach((r) => removed.add(r)); contextFile ??= s.contextFile; return s.text; };
   a.base.text = one(a.base.text);
   if (typeof a.text === 'string') a.text = one(a.text);
-  const LOC = LOCATION_KEYS;
+  const LOC = [...LOCATION_KEYS, ...(placed ? ['within'] : [])];
   const scrub = (v: unknown): void => {
     if (Array.isArray(v)) { v.forEach(scrub); return; }
     if (!v || typeof v !== 'object') return;

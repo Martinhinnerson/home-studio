@@ -59,6 +59,7 @@ export const SECTIONS: { id: string; label: string; level?: 'floor' | 'site'; fi
   { id: 'rename-house', label: msg('Name of the house') },
   { id: 'add-floor', label: msg('Add a floor above'), level: 'floor', find: round('[data-floor-above]') },
   { id: 'place-on-map', label: msg('Place on map') },
+  { id: 'home-building', label: msg('The building your home is in') },
   { id: 'fetch-neighbours', label: msg('Fetch neighbouring houses…') },
   { id: 'areas', label: msg('Areas|house') },
   { id: 'usual-sizes', label: msg('Usual sizes') },

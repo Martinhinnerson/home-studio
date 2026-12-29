@@ -642,8 +642,25 @@ export interface SiteRegistration {
   controls: { name?: string; local: P2; survey: P2; local_z?: number; survey_z?: number }[];
 }
 
+/** The building the home is in (site.within, #917), with its defaults filled in (within.ts): context, never part of the
+ *  home. Its outline is in the home's metres; side i runs from corner i to i+1. */
+export interface Within {
+  name?: string;
+  outline: P2[];
+  floors: number;          // storeys above the ground
+  on_floor: number;        // the storey of the home's lowest floor; 0 is the ground floor
+  floor_height: number;    // floor to floor
+  ground_height?: number;  // the ground floor's, when it differs
+  plinth: number;          // the ground floor's level above the ground
+  roof: { type: 'flat' | 'gable' | 'hip'; height: number; overhang: number };
+  windows: { spacing: number; width: number; height: number; sill: number; sides: Record<number, boolean> } | false;   // sides: false where a side has none
+  color: string;
+  guessed: string[];       // the keys that are guesses
+}
+
 export interface Site {
-  grade: number;           // the garden's level relative to z = 0
+  grade: number;           // the garden's level relative to z = 0 (with `within`: worked out from the storey the home is on)
+  within?: Within;         // the building the home is in (site.within, #917)
   plot: Rect;
   footprint: Rect;         // the house's outer walls (lowest floor at or above ground)
   ground: string | false;

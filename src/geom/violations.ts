@@ -4,7 +4,7 @@ import type { Floor, House, Item, P2 } from '../core/spec.ts';
 import { findPairs, doorHits, piecesAt, wallIntrusions, type FloorScene } from './clearance.ts';
 import type { RoomGeometry } from './room-geometry.ts';
 import { isBoat } from './boats.ts';
-import { onDeck } from './site-features.ts';
+import { onBalcony } from './site-features.ts';
 import { analyzeWalls } from './wall-graph.ts';
 
 const r3 = (v: number) => Math.round(v * 1e3) / 1e3;
@@ -25,7 +25,7 @@ export function floorViolations(scene: FloorScene, floor: Floor | null | undefin
     if (isBoat(item)) return [];                 // out of doors, in the water or beside it (#852)
     if (kind === 'lamp') return [];
     const c: P2 | null = Array.isArray(item.at) ? [item.at[0], item.at[1]] : Array.isArray(item.rect) ? [(item.rect[0] + item.rect[2]) / 2, (item.rect[1] + item.rect[3]) / 2] : null;
-    if (!c || rooms.some(r => r.geom?.contains(c)) || (floor && onDeck(house, floor.z, c))) return [];
+    if (!c || rooms.some(r => r.geom?.contains(c)) || (floor && onBalcony(house, floor, c))) return [];
     return [{ id: (item as { id?: string }).id || item.uid, kind, at: c.map(r3) }];
   });
   const diag = floor ? analyzeWalls(floor.walls).diagnostics : [];

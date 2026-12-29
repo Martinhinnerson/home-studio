@@ -277,7 +277,7 @@ describe('houses with a roof level (#622)', () => {
   };
   test('certainty report works on every example house', () => {
     let withRoofLevel = 0;
-    for (const dir of ['bungalow', 'hillside-house', 'small-villa']) {
+    for (const dir of ['bungalow', 'city-apartment', 'hillside-house', 'small-villa']) {
       const raw = HouseDocument.parse(readFileSync(join(import.meta.dir, '..', 'examples', dir, 'house.yaml'), 'utf8')).raw();
       if (raw.floors.some((f: any) => f.kind === 'roof')) withRoofLevel++;
       expect(() => certaintyReport(raw)).not.toThrow();

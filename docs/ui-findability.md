@@ -85,6 +85,7 @@ Already in the editor, though hard to find: confirm/guess a measurement (Propert
 | Properties | Geometry, Appearance, Relationships, Home Assistant, Advanced; actions at the foot | By selection; tool pickers (Paint) when nothing is selected |
 | House tab (short since #868) | On a floor: name, Needs a look or Next steps, Rooms, This floor, Alternatives and designs, the work buttons. At Roof the roofs and the houses on the plot, at Site those houses and a line about the garden | At most six blocks at each level |
 | House settings (#868) | A window with a search field: General, Usual sizes, Components and styles, Place on map, Plot and property line, Ground and foundation, Rules and limits, Home Assistant | **House settings…** in the House tab, the gear, or Search, which also finds each field |
+| The building your home is in (#917) | A section of House settings ▸ Place on map, and its dialog in three steps | Next steps for a flat, a line after a new apartment, Search ("apartment building", "flerfamiljshus", "which floor", "trappor upp"); how it is seen: Show ▸ Around it ▸ Building round the home |
 | Right-click menu | The selection's actions; on empty canvas paste, fit, show all, measure | Select tool; Menu key; ⋯ on touch |
 | Live mode | Its own panel: Live, graphics, layers, Surroundings, season, sun and time, weather, doors | Live pressed; the editor's tools are gone |
 | Status bar | Coordinates, Grid tick box, Snap, file | Not on a phone |

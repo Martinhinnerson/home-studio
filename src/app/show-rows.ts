@@ -3,7 +3,7 @@
 import { missingFor, type Needs } from './command-go.ts';
 import { msg } from './i18n.ts';
 
-export const SHOW_ROWS = ['whole', 'roof', 'auto', 'xray', 'walls-hidden', 'below', 'plot', 'map', 'neighbours', 'distance', 'christmas', 'realistic', 'drawing', 'layers', 'lens', 'grid'] as const;
+export const SHOW_ROWS = ['whole', 'roof', 'auto', 'xray', 'walls-hidden', 'below', 'plot', 'map', 'building', 'neighbours', 'distance', 'christmas', 'realistic', 'drawing', 'layers', 'lens', 'grid'] as const;
 export type ShowRow = (typeof SHOW_ROWS)[number];
 
 export interface ShowState {
@@ -88,6 +88,8 @@ export function rowNow(row: ShowRow, s: ShowState): RowNow {
     }
     case 'realistic': return at({ view: 'floor' }) ?? (s.plain ? { why: s.plain === 'small' ? msg('Needs a larger screen') : msg('This device is too weak') } : {});
     case 'drawing': case 'layers': return at({ view: 'plan' }) ?? {};
+    // the building the home is in (#917): the plan has its outline; the row is there only when the home is in one
+    case 'building': return s.mode !== 'plan' && !outside && !s.showContext ? { why: msg('Turn on the garden first'), can: true } : {};
     case 'grid': return {};
   }
 }

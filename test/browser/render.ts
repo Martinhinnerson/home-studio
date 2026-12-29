@@ -295,7 +295,7 @@ async function wallsAndLens(browser: Browser, url: string, errors: string[]): Pr
       // a choice of walls made here holds after Live; without one the 3D view is as it was
       await page.click('#render-button');
       const back = await page.evaluate(() => { const { vp } = (window as any).studio; return { whole: vp.wholeWalls, fov: Math.round(vp.persp.fov), rows: document.querySelectorAll('#show-list [data-show]').length, own: localStorage.getItem('home-studio-walls') }; });
-      assert.deepEqual(back, { whole: true, fov: 40, rows: 16, own: null });
+      assert.deepEqual(back, { whole: true, fov: 40, rows: 17, own: null });
       await page.reload();
       await page.waitForFunction(() => (window as any).studio?.ed.ready);
       assert.equal(await page.evaluate(() => Math.round((window as any).studio.vp.persp.fov)), 40, 'the lens is remembered');

@@ -2,6 +2,7 @@
 // Where the house stands: its site, and the outline of its outer walls.
 import * as THREE from 'three';
 import { frameOfFloor, toOwn } from './frames.ts';
+import { isWithin } from './within.ts';
 import { groundFn, isTwinTerrain } from './terrain.ts';
 
 // Where the house stands (twin.json `site`, Blender metres), with defaults from the outer walls.
@@ -38,6 +39,7 @@ export function siteFrom(twin) {
       ? { lat: Number(s.geo.lat), lon: Number(s.geo.lon), north: Number(s.geo.north) || 0, anchor: Array.isArray(s.geo.anchor) ? s.geo.anchor : [0, 0] } : null,
     north: (s.geo && Number(s.geo.north)) || 0,
     context: Array.isArray(s.context) ? s.context : null,
+    within: isWithin(s.within) ? s.within : null,      // the building the home is in (#917)
   };
 }
 

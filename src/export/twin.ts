@@ -15,6 +15,7 @@ import type { ContextBuilding } from '../core/geo.ts';
 import type { BimBuildup, BimFloor, FloorBuild, SceneNode } from '../geom/scene.ts';
 import type { V3 } from '../geom/mesh.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
+import { withinData } from '../geom/within.ts';
 import { insideAreas, makeElements, makeWalls, pyRound } from './elements.ts';
 
 type Rect = [number, number, number, number];
@@ -370,6 +371,9 @@ function makeSite(house: House, floors: FloorBuild[], rain: Record<string, unkno
   // where it is on the map (#406): additive, the card ignores it; north is the bearing of +y
   if (st.geo) site.geo = { lat: st.geo.lat, lon: st.geo.lon, north: st.geo.north, anchor: st.geo.anchor };
   if (context?.length) site.context = context;
+  // the building the home is in (#917): context the viewer draws round it, never part of the model
+  const within = withinData(house);
+  if (within) site.within = within;
   // the property outline, for the neighbours' fade from the plot's edge (#691); only beside them
   if (context?.length && st.parcel && st.parcel.outline.length >= 3) site.parcel = st.parcel.outline;
   if (rain) site.roof = rain;

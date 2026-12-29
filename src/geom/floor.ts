@@ -154,7 +154,8 @@ export function floorOptions(house: House, i: number): FloorOptions {
     skinTop,
     isBase,
     // the base floor's façade runs down to the garden as a plinth, unless a basement has a façade of its own
-    plinth: isBase && !stackOf(house.floors, fs).some((o) => o.z < fs.z - 1e-6 && !!o.facade),
+    // (none for a home up in an apartment house: the storey below is someone else's, #917)
+    plinth: isBase && !(!fs.building && house.site.within && house.site.within.on_floor > 0) && !stackOf(house.floors, fs).some((o) => o.z < fs.z - 1e-6 && !!o.facade),
     openCrawl: (fs.building ? house.buildingFoundations?.[fs.building] : house.foundation)?.type === 'piers',
     ...(corners.length ? { corners } : {}),
     ...(underRoof.length ? { underRoof } : {}),

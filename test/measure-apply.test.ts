@@ -256,7 +256,7 @@ describe('older logs', () => {
 });
 
 describe('the bundled houses: apply, measure again, and the reading agrees', () => {
-  for (const name of ['bungalow', 'small-villa', 'hillside-house']) test(name, () => {
+  for (const name of ['bungalow', 'small-villa', 'hillside-house', 'city-apartment']) test(name, () => {
     const text = readFileSync(join(import.meta.dir, '../examples', name, 'house.yaml'), 'utf8'), r = raw(text);
     const list = buildTargets(r).filter((t) => t.what === 'wall.length' || t.what === 'room.width');
     expect(list.filter((t) => !isFallback(t.span)).length).toBeGreaterThan(list.length / 3);

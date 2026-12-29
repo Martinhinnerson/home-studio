@@ -76,7 +76,8 @@ export function terrainFindings(house: House): Finding[] {
   for (const f of house.floors) {
     // the building's own foundation (#640), else the house's
     const type = ((f.building && house.buildingFoundations?.[f.building]) || house.foundation)?.type;
-    const piered = !!type && ['piers', 'raised', 'walkout'].includes(type);
+    // up in an apartment house (site.within) it stands on the storeys below, not on the ground
+    const piered = (!!type && ['piers', 'raised', 'walkout'].includes(type)) || (!f.building && (house.site.within?.on_floor ?? 0) > 0);
     const lowest = stackOf(house.floors, f).reduce((a, b) => (b.z < a.z ? b : a), f) === f;
     const ground = onSite(f, height);                // under a turned building too (#603)
     for (const room of f.rooms) {

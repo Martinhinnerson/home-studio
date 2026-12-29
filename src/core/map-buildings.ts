@@ -5,8 +5,9 @@ import { latLonToModel, metresPerDegree, type SiteGeo } from './geo.ts';
 import { beyond, boxRound, cleanRing, clearlyLarger, fitInside, fitOutline, inOutline, middle, placed, sameShape, sizeOf, type FitOptions, type FitResult, type Placement, type Pose } from './map-fit.ts';
 import type { HouseShape } from '../geom/house-outline.ts';
 
-/** A building of the map: its outline as [lat, lon], and OpenStreetMap's way number where it is known. */
-export interface MapBuilding { id?: number; ring: [number, number][] }
+/** A building of the map: its outline as [lat, lon], and where they are known OpenStreetMap's way number and what the
+ *  map says of it (height, building:levels). */
+export interface MapBuilding { id?: number; ring: [number, number][]; tags?: Record<string, string> }
 
 /** Where the maths is done: metres east and north of a point on the ground. */
 export const frameAt = (lat: number, lon: number): SiteGeo => ({ lat, lon, north: 0, anchor: [0, 0] });
@@ -17,19 +18,22 @@ export const fromFrame = (f: SiteGeo, p: P2): [number, number] => {
 };
 export const ringIn = (f: SiteGeo, b: MapBuilding): P2[] => b.ring.map(([lat, lon]) => toFrame(f, lat, lon));
 
+/** What a map may say of how high a building is and of its roof: read here only, into a building's `tags`. */
+const TOLD = ['height', 'building:height', 'building:levels', 'roof:shape', 'roof:height'];
 /** The outlines of a GeoJSON FeatureCollection's polygons (outer rings). Anything else in it is left out. */
 export function buildingsOf(geojson: unknown): MapBuilding[] {
   const features = (geojson as { features?: unknown })?.features;
   if (!Array.isArray(features)) return [];
   return features.flatMap((f): MapBuilding[] => {
     const g = f?.geometry, id = Number(f?.properties?.osm_id);
+    const said = Object.entries(f?.properties ?? {}).filter(([k, v]) => TOLD.includes(k) && (typeof v === 'string' || typeof v === 'number')).map(([k, v]) => [k, String(v)]);
     const polys: unknown[] = g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' && Array.isArray(g.coordinates) ? g.coordinates : [];
     return polys.flatMap((poly): MapBuilding[] => {
       const outer = Array.isArray(poly) ? poly[0] : null;
       if (!Array.isArray(outer)) return [];
       const ring = cleanRing(outer.filter((c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[1]) <= 90).map((c) => [c[1], c[0]] as P2).map((p) => [p[0] * 1e5, p[1] * 1e5] as P2))
         .map((p) => [p[0] / 1e5, p[1] / 1e5] as [number, number]);
-      return ring.length < 3 ? [] : [{ ...(id > 0 && Number.isSafeInteger(id) ? { id } : {}), ring }];
+      return ring.length < 3 ? [] : [{ ...(id > 0 && Number.isSafeInteger(id) ? { id } : {}), ring, ...(said.length ? { tags: Object.fromEntries(said) } : {}) }];
     });
   });
 }

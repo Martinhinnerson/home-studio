@@ -10,6 +10,7 @@ import { zAt, type Face } from '../geom/roof-faces.ts';
 import { dirToOwn, dirToSite, frameKey, toOwn, toSite, type SiteFrame } from './frame.ts';
 import { COMPASS as SIDE_DIRS, outerSide, outwardNormal, type Sided } from '../geom/outer-side.ts';
 import { wallHeight } from './wall-top.ts';
+import { withinShade } from '../geom/within.ts';
 
 export interface Place { latitude: number; longitude: number; north: number; tz: Zone }
 export interface WindowSun {
@@ -110,8 +111,8 @@ export function shadowTest(h: House): (o: V3, d: V3) => boolean {
   for (const f of h.floors) for (const w of f.walls) of(f.frame).walls.push({ w, z0: f.z, z1: f.z + wallHeight(w, f) });
   for (const r of roofFaces(h)) of(r.frame).faces.push(r);
   for (const p of houseParapets(h)) for (const s of p.solids) if (s.kind === 'wall') of(s.frame).walls.push({ w: standing(s.poly), z0: s.z0, z1: s.z1 });   // (#881)
-  const all = [...groups.values()];
-  return (o, d) => all.some((g) => {
+  const all = [...groups.values()], building = withinShade(h);      // the apartment house round it (#917)
+  return (o, d) => !!building?.(o, d) || all.some((g) => {
     const p: V3 = g.frame ? [...toOwn(g.frame, o), o[2]] : o, v: V3 = g.frame ? [...dirToOwn(g.frame, d), d[2]] : d;
     return g.walls.some((b) => wallHits(p, v, b.w, b.z0, b.z1)) || g.faces.some((r) => roofHits(p, v, r));
   });

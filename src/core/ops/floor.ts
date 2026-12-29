@@ -18,6 +18,7 @@ import { stackOf } from '../outbuild.ts';
 import { floorReached } from '../../geom/stairwell.ts';
 import { isRoofLevel, roofLevelIndex } from '../roof-level.ts';
 import { floorIdProblem } from '../stable-ids.ts';
+import { rawGrade } from '../within.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const EPS = 1e-6;
@@ -275,7 +276,7 @@ export function deleteFloor(doc: HouseDocument, c: { floor: string; force?: bool
 
   // repair or drop the references in the file (deepest and last first, so the paths stay right)
   const below = s[p - 1]?.id, above = s[p + 1]?.id;
-  const fz = s[p].z, grade = Number(raw.site?.grade ?? 0);
+  const fz = s[p].z, grade = rawGrade(raw);
   const repaired = new Map<string, string>();
   const drops: Path[] = [];
   const sets: { path: Path; value: unknown; note: string }[] = [];

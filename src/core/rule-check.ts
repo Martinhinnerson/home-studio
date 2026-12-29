@@ -16,6 +16,7 @@ import { houseIgnore, inspectHouse, setAside } from './inspect/index.ts';
 import type { Finding } from './inspect/types.ts';
 import { stairwellProblems, type StairwellProblem } from './overlay.ts';
 import { wellIssues, type WellIssue } from './well-checks.ts';
+import { withinIssues, type WithinIssue } from './within-checks.ts';
 import { RULES, ruleLevel, ruleLimit, type RuleId, type RuleLevel } from './rules.ts';
 import type { HouseDocument } from './document.ts';
 import { openJoints, openingHostIssues, roomOverlaps, unmetConstraints, type HostIssue, type OpenJoint, type RoomOverlap, type UnmetConstraint } from './free-breaks.ts';
@@ -33,6 +34,7 @@ export type About =
   | { kind: 'stairwell'; problem: StairwellProblem }
   | { kind: 'setback'; building: string | null; outside: boolean; distance: number; setback: number }
   | { kind: 'well'; issue: WellIssue }
+  | { kind: 'within'; issue: WithinIssue }
   | { kind: 'limit'; limit: LimitResult }
   | { kind: 'slope'; name: string; type: string; slope: number; limit: number; stretches: number }
   | { kind: 'host'; issue: HostIssue }
@@ -111,6 +113,12 @@ export function checkRules(house: House, ignore: readonly string[] = [], doc?: H
   if (on('window-well')) for (const w of wellIssues(house, ruleLimit(house, 'window-well'))) add('window-well', { key: `window-well:${w.code}:${w.src}${w.thing ? `:${w.thing}` : ''}`, floor: w.floor, ref: w.src, place: w.src, ids: [w.src, ...(w.thing ? [w.thing] : [])], box: w.box,
     text: w.code === 'deep' ? `the window well at ${w.src} is ${lenRaw(w.size)} deep and has no grating (window_well: {grating: true}) or other guard`
       : w.code === 'dry' ? `the ground does not reach the window well at ${w.src}, so nothing is dug out` : `the window well at ${w.src} is where ${w.name} stands`, about: { kind: 'well', issue: w } });
+
+  if (on('home-in-building')) for (const w of withinIssues(house, ruleLimit(house, 'home-in-building'), doc?.raw())) {
+    const at = { floor: w.floor, box: round(w.at, w.code === 'out' ? 2 : 0.8), about: { kind: 'within' as const, issue: w } };
+    if (w.code === 'out') add('home-in-building', { key: 'home-in-building:out', ref: w.floor, ids: [w.floor], text: `the home stands ${lenRaw(w.by)} out of the building it is in (site.within.outline)`, ...at });
+    else add('home-in-building', { key: `home-in-building:${w.src}`, ref: w.src, place: w.src, ids: [w.src], text: `${w.src} (${w.kind}) looks into the building the home is in instead of out`, ...at });
+  }
 
   if (on('setback')) {
     const prints = new Map(houseFootprints(house).map((f) => [f.building, f.rect]));

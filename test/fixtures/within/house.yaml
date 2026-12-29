@@ -1,0 +1,37 @@
+# A made-up flat on the third floor of a made-up L-shaped apartment house (#917). Not a real place.
+house: Lakeside flat
+site:
+  plot: [-24, -20, 34, 28]
+  ground: lawn
+  # the building the flat is in
+  within:
+    name: Lakeside court       # its name
+    outline: [[-14, -6], [22, -6], [22, 18], [10, 18], [10, 8], [-14, 8]]   # an L
+    floors: 6
+    on_floor: 3                # counted from the ground floor, 0
+    floor_height: 2.9
+    ground_height: 3.4
+    plinth: 0.4
+    roof: {type: gable, height: 3}
+    windows: {spacing: 3, width: 1.4, height: 1.4, sill: 0.8, sides: {5: false}}
+    guessed: [floor_height, roof]
+  features:
+    - {type: deck, name: Balcony, level: flat, points: [[2, -7.6], [6, -7.6], [6, -6], [2, -6]], height: 0.1}
+floors:
+  - id: flat
+    name: Flat
+    z: 0
+    height: 2.6
+    facade: "#b5533c"
+    walls:
+      - {from: [0, -5.85], to: [9.85, -5.85], outer: true, openings: [{type: window, offset: 1.6, width: 1.4}, {type: door, offset: 4, width: 1.6}, {type: window, offset: 7.6, width: 1.8}]}
+      - {from: [9.85, -5.85], to: [9.85, 1.85], outer: true}
+      - {from: [9.85, 1.85], to: [0, 1.85], outer: true, openings: [{type: door, offset: 3, width: 0.9}]}
+      - {from: [0, 1.85], to: [0, -5.85], outer: true}
+      - {from: [5, -5.7], to: [5, 1.7]}
+    rooms:
+      - {key: living, name: Living room, rects: [[0.15, -5.7, 4.94, 1.7]], floor: wood_floor}
+      - {key: bedroom, name: Bedroom, rects: [[5.06, -5.7, 9.7, 1.7]], floor: carpet}
+    furniture:
+      - {id: sofa, type: sofa, at: [2.5, 0.8], size: [2, 0.9, 0.8]}
+      - {id: bed, type: bed, at: [7.5, 0], size: [1.6, 2, 0.5]}

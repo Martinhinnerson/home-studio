@@ -23,6 +23,10 @@ export function foundationSection(ed: Editor, building: string | null = null): H
     root.append(h('div', { class: 'sub' }, building ? t('Draw the outer walls of the building first.') : t('Draw the outer walls of the house first.')));
     return root;
   }
+  if (!building && (house.site.within?.on_floor ?? 0) > 0) {          // up in an apartment house (#917)
+    root.append(h('div', { class: 'sub', 'data-foundation-none': '' }, t('Your home is up in its building, so it has no foundation of its own.')));
+    return root;
+  }
   const f = house.foundation, type: FoundationType = f?.type ?? 'slab';
   const send = (fields: Record<string, unknown>): Refusal | undefined =>
     editRefusal(ed, ed.edit((d) => { applyCommands(d, [{ op: 'foundation.set', ...(building ? { building } : {}), ...fields } as EditCommand]); }));

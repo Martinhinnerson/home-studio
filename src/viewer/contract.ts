@@ -207,6 +207,10 @@ export interface ProfileInfo { profile: RenderProfileName; requested: RenderProf
 // ------------------------------------------------------------------------------------------------
 // mount and the viewer
 
+/** The building round the home (1.18, #917): whole, see-through, without what is above the home, or not at all. A floor's
+ *  own view ends under that floor in every mode, with a flat area for what lies beside the home. */
+export type BuildingMode = 'whole' | 'through' | 'cut' | 'off';
+
 /** Renderer features a host may turn off (all default on, as the card's config does). Dashboard UI
  *  (tabs, room sheet, alarm, kiosk, editor) is never a viewer feature: it lives in the host. */
 export interface ViewerFeatures {
@@ -214,6 +218,8 @@ export interface ViewerFeatures {
   /** The neighbours from twin.json site.context (1.8, #406; default on when the twin has them): plain massing that fades
    *  out with distance from the plot (1.15, #691). false starts them hidden; setNeighbours() switches them. */
   neighbours?: boolean;
+  /** How the building an apartment is in is shown at start (1.18, twin.json site.within, #917); absent: 'whole'. */
+  building?: BuildingMode;
   shadows?: boolean; ao?: boolean; cutaway?: boolean; labels?: boolean; power?: boolean; temperatures?: boolean;
   /** Opt-in decorations (the twin shows only what is real unless the owner asks). */
   decorations?: { advent_stars?: boolean; advent_candles?: boolean; wreath?: boolean; eave_lights?: boolean | string };
@@ -332,6 +338,10 @@ export interface HouseViewer {
   setNeighbours?(on: boolean): void;
   /** Whether the neighbours are switched on, and whether the twin has any to show. (1.15) */
   getNeighbours?(): { on: boolean; available: boolean };
+  /** Show the building the home is in another way, at once, without a new scene. (1.18, #917) */
+  setBuilding?(mode: BuildingMode): void;
+  /** How it is shown, and whether the twin has one. (1.18) */
+  getBuilding?(): { mode: BuildingMode; available: boolean };
   /** Change how the walls stand; what is left out stays. Not remembered by the viewer: that is the host's. (1.16, #831) */
   setWalls?(walls: WallChoice): void;
   /** The walls now. (1.16) */

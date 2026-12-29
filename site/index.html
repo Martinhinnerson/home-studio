@@ -58,7 +58,7 @@
       <h2 id="start-h">Try it in a minute</h2>
       <p>The <a href="https://martinhinnerson.github.io/home-studio/">online editor</a> needs no account. Open a sample house and change it: your work stays on your device. Drop a house file or its folder on the page to open it. Save writes to the file you opened, and the top bar says where the house is and whether it is saved. Settings has a switch to save automatically after each change. On a phone, in Safari and in Firefox, Save keeps the house in the browser, where you can download a copy at any time.</p>
       <p>Running it on your computer lets every browser save into your house's folder, and adds the Home Assistant connection, the command line and the agent tools.</p>
-      <p class="links">Open a sample: <a href="https://martinhinnerson.github.io/home-studio/?example=small-villa">Small villa</a> · <a href="https://martinhinnerson.github.io/home-studio/?example=bungalow">Bungalow</a> · <a href="https://martinhinnerson.github.io/home-studio/?example=hillside-house">Hillside house</a></p>
+      <p class="links">Open a sample: <a href="https://martinhinnerson.github.io/home-studio/?example=small-villa">Small villa</a> · <a href="https://martinhinnerson.github.io/home-studio/?example=bungalow">Bungalow</a> · <a href="https://martinhinnerson.github.io/home-studio/?example=hillside-house">Hillside house</a> · <a href="https://martinhinnerson.github.io/home-studio/?example=city-apartment">City apartment</a></p>
     </div>
     <div class="code" role="region" aria-label="Install commands" tabindex="0">
 <pre><code><span class="c"># needs Bun 1.5 or later</span>
@@ -126,7 +126,21 @@ bun run dev ~/houses/cabin</code></pre>
       </figure>
     </article>
 
-    <article class="feature">
+    <article class="feature" id="apartment">
+      <div class="feature-text">
+        <p class="eyebrow">Apartments</p>
+        <h2>See your flat in the building it is in</h2>
+        <p>Click the apartment house on the map, or draw it as a rectangle, say which floor you live on and slide your home into place. The rest of the building stands round it as a plain model with its floors, windows and roof: whole, see-through, cut above your home, or not at all.</p>
+        <p>With the neighbouring houses round it, you see what the balcony looks out on, and which hours a higher house keeps the sun away.</p>
+        <p><a class="more" href="https://martinhinnerson.github.io/home-studio/?example=city-apartment">Open the city apartment</a></p>
+      </div>
+      <figure class="shot">
+        <div class="frame"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><img src="images/city-apartment-3d.jpg" width="1280" height="800" alt="A seven-storey apartment house on a street corner, seen from across the crossing in the 3D editor. One flat on an upper floor has its own windows, a balcony and furniture, the rest of the building is a plain model. Trees, parked cars and shops line the streets, with higher houses behind." loading="lazy"></div>
+        <figcaption>City apartment, a fictional example, in its building and its city.</figcaption>
+      </figure>
+    </article>
+
+    <article class="feature flip">
       <div class="feature-text">
         <p class="eyebrow">House file</p>
         <h2>Your home is a text file you can read</h2>
@@ -152,7 +166,7 @@ floors:
       </div>
     </article>
 
-    <article class="feature flip" id="agents">
+    <article class="feature" id="agents">
       <div class="feature-text">
         <p class="eyebrow">AI agents</p>
         <h2>Let an agent edit, with checks on every change</h2>
@@ -176,7 +190,7 @@ home-studio propose house.yaml list</code></pre>
       </div>
     </article>
 
-    <article class="feature" id="home-assistant">
+    <article class="feature flip" id="home-assistant">
       <div class="feature-text">
         <p class="eyebrow">Home Assistant</p>
         <h2>See your home live, where things really are</h2>
@@ -194,7 +208,7 @@ home-studio propose house.yaml list</code></pre>
       </figure>
     </article>
 
-    <article class="feature flip" id="analysis">
+    <article class="feature" id="analysis">
       <div class="feature-text">
         <p class="eyebrow">Analysis</p>
         <h2>Answer questions about the house before you build</h2>

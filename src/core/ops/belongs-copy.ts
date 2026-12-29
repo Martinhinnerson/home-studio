@@ -45,7 +45,7 @@ export function carried(o: CarryInput): Carried[] {
       const level = o.floorId.get(String(e.level));
       if (level !== undefined) e.level = level;
       else {                                       // the floor does not come: the height over the garden instead
-        const z = heightOverGarden(e, o.house);
+        const z = heightOverGarden(e, o.house, list === 'outdoor' ? i : undefined);
         delete e.level;
         if (z !== null) e.z = z;
       }

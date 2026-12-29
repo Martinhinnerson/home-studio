@@ -1,4 +1,4 @@
-// The three example houses have a fictional place and rated lamps (#633), so that the sun study, simulated seasons
+// The example houses have a fictional place and rated lamps (#633), so that the sun study, simulated seasons
 // and the room lighting check work on them out of the box. Mechanics: the commands run without flags and answer
 // something; some rooms reach their lighting target and some do not.
 import { expect, test } from 'bun:test';
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { loadHouse } from '../src/core/index.ts';
 
 const root = join(import.meta.dir, '..');
-const names = ['bungalow', 'hillside-house', 'small-villa'];
+const names = ['bungalow', 'city-apartment', 'hillside-house', 'small-villa'];
 // the seasons pictures need Chrome; GitHub's unit test job has none (docs/testing.md)
 const chrome = process.env.CHROME_PATH ? existsSync(process.env.CHROME_PATH) : existsSync('/Applications/Google Chrome.app');
 

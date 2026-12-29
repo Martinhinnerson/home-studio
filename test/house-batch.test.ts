@@ -198,7 +198,7 @@ describe('id.set', () => {
 
 // Random edits, made as the panel makes them, on houses that nobody wrote for this test. Each comes out whole, or says what it lacks.
 describe('random edits on the examples', () => {
-  for (const [name, seed] of [['bungalow', 3], ['hillside-house', 11], ['small-villa', 5]] as const) test(name, () => {
+  for (const [name, seed] of [['bungalow', 3], ['hillside-house', 11], ['small-villa', 5], ['city-apartment', 7]] as const) test(name, () => {
     const text = readFileSync(join(import.meta.dir, '..', 'examples', name, 'house.yaml'), 'utf8'), d = HouseDocument.parse(text);
     let s: number = seed;
     const rnd = () => { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; return s / 0x80000000; }, pick = <T>(a: T[]): T => a[Math.floor(rnd() * a.length)]!, r2 = (x: number) => Math.round(x * 100) / 100;

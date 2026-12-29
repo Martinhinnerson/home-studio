@@ -75,3 +75,70 @@
 }
 /* the neighbouring buildings' rows (#794) */
 .place-map .place-neighbours { margin: 10px 0; }
+
+/* "Put the home in its building" (#917): the same window with three steps */
+.hb-steps { display: flex; gap: 4px; margin: 0; padding: 6px 12px; list-style: none; border-bottom: 1px solid var(--line); counter-reset: step; }
+.hb-steps li { counter-increment: step; }
+.hb-steps button { border-color: transparent; background: transparent; }
+.hb-steps button::before { content: counter(step) '. '; }
+.hb-steps button[aria-current] { background: var(--soft); color: var(--accent-text, var(--fg)); font-weight: 650; }
+.hb-stage { position: relative; display: grid; min-width: 0; min-height: 0; }
+.hb-stage > * { min-width: 0; }
+.home-building .pm-acts [hidden] { display: none; }
+.hb-refused { flex: 1; color: var(--danger); }
+.hb-refused:empty { display: none; }
+/* the storeys from the side; light in the dark theme too, like the map */
+.hb-side { overflow: auto; display: flex; background: #dfeaf2; color: #202823; color-scheme: light; }
+.hb-house { width: min(440px, 88%); margin: auto auto 0; padding-top: 24px; }
+.hb-roof { height: 8px; margin: 0 -8px; background: #8b9096; }
+.hb-roof[data-roof=gable], .hb-roof[data-roof=hip] { height: 46px; margin: 0 -14px; clip-path: polygon(0 100%, 50% 0, 100% 100%); }
+.hb-roof[data-roof=hip] { clip-path: polygon(0 100%, 24% 0, 76% 0, 100% 100%); }
+.hb-stack { border: solid #8b9096; border-width: 0 2px; background: #fbfaf7; }
+.home-building .hb-storey { justify-content: flex-start; -webkit-tap-highlight-color: transparent; position: relative; display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 10px; border-bottom: 1px solid #c9c6bd; cursor: pointer; box-sizing: border-box; }
+.home-building .hb-storey:last-child { border-bottom: 0; }
+.hb-storey input { margin: 0; }
+.hb-name { flex: 0 0 104px; font-size: 13px; background: inherit; }
+.hb-windows { order: 3; flex: 1; align-self: stretch; margin: 8px 0; background: repeating-linear-gradient(90deg, transparent 0 14px, #9fb0bd 14px 32px); opacity: .75; }
+.hb-storey:hover { background: #1769e01f; }
+.hb-storey.home { background: #ffd9bd; box-shadow: inset 0 0 0 2px #b64d00; font-weight: 650; }
+.hb-storey:focus-within { outline: 3px solid #1769e0; outline-offset: -3px; }
+.hb-storey input:focus-visible { outline: none; }
+.hb-ground { height: 26px; margin: 0 -400px; background: #b9c9a4; border-top: 2px solid #7f9466; }
+.hb-side { overflow-x: hidden; }
+.hb-floor-words { font-size: 16px; font-weight: 650; }
+.hb-ask input { max-width: 80px; }
+.hb-ask .pm-line { margin-top: 8px; }
+.hb-ask .pm-line button { min-width: 34px; }
+.home-building .unit { border: 0; background: none; color: var(--muted); }
+.home-building .pm-line + .pm-line { margin-top: 6px; }
+.hb-look .actions { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.hb-hand .pm-line { margin-bottom: 6px; }
+.hb-hand .pm-line > label { flex: 0 0 60px; }
+.hb-hand .pm-line > input { flex: 0 1 100px; }
+.hb-look p { margin: 4px 0; }
+/* one storey from above */
+.hb-plan .pm-north span { display: inline-block; }
+.hb-building { fill: #fbfaf7; stroke: #5b4a3a; stroke-width: 3; }
+.hb-balcony { fill: #ff7a1a24; stroke: #b64d00; stroke-width: 1.5; stroke-dasharray: 5 3; }
+.hb-home { cursor: move; }
+.hb-wall { fill: #6b3a14; }
+.hb-window { fill: none; stroke: #1c86d6; stroke-width: 5; }
+.hb-door { fill: none; stroke: #155745; stroke-width: 5; }
+.pm-legend .k-window::before { height: 5px; background: #1c86d6; vertical-align: 2px; }
+.home-building .pm-legend .k-door::before { height: 5px; border: 0; border-radius: 0; vertical-align: 2px; }
+.home-building .pm-legend .k-map::before { background: #fbfaf7; border: 2px solid #5b4a3a; }
+/* its rows in House settings */
+.home-building-rows .actions { margin: 6px 0 10px; }
+.hb-summary { margin: 4px 0; font-weight: 650; }
+.hb-guess { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.hb-mark { padding: 1px 7px; border-radius: 9px; background: var(--soft); border: 1px dashed var(--muted); color: var(--muted); }
+.home-building-rows .hb-tick { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.hb-sides { margin: 6px 0; }
+.hb-sides summary { cursor: pointer; }
+@media (max-width: 700px) {
+  .hb-steps { padding: 4px 8px; justify-content: space-between; }
+  .hb-steps button { padding: 6px 8px; }
+  .home-building footer { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+}
+/* links to look at the place: the theme's own colour, readable in the dark too */
+.hb-look a, .place-look a { color: var(--link); }

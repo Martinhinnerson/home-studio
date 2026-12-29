@@ -149,8 +149,25 @@ test('by open water the rock is bare all the way down, above the ground it lies 
 });
 test('no made-up land lies across a lake between two far sides of the plot', () => {
   const land = (r: number[]) => gather([box('grass', [...r, -1, 0], 'ground')]).pieces, plot = [0, 0, 100, 100] as [number, number, number, number];
-  const pieces = [...land([80, 0, 100, 20]), ...land([80, 80, 100, 100])], out = beyond(pieces, plot, -3).pos;
+  const pieces = [...land([80, 0, 100, 20]), ...land([80, 80, 100, 100])], out = beyond(pieces, plot, 0).pos;
   expect(out.length).toBeGreaterThan(0); expect(Math.min(...out.filter((_, i) => i % 3 === 0))).toBeGreaterThan(-900); expect(out.some((x, i) => i % 3 === 0 && x > 0 && x < 60 && out[i + 1]! > 0 && out[i + 1]! < 100)).toBe(false);
+});
+test('by a lake on one side the land goes on behind the others; an island is left with water all round (#926)', () => {
+  const plot = [0, 0, 100, 100] as [number, number, number, number], piece = (id: string, r: number[], z: number) => gather([box(id, [...r, z - 1, z], 'ground')]).pieces;
+  const highest = (o: number[], on: (x: number, y: number) => boolean) => Math.max(-99, ...o.flatMap((x, i) => (i % 3 === 0 && on(x, o[i + 1]!) ? [o[i + 2]!] : [])));
+  const lake = piece('pond', [0, 0, 40, 100], 0), one = beyond(piece('grass', [40, 0, 100, 100], 2), plot, 0, lake);
+  expect(highest(one.pos, (x) => x > 500)).toBeGreaterThan(0.4); expect(one.mainland(600, 50)).toBeGreaterThan(0.4);
+  expect(highest(one.pos, (x) => x < -100)).toBeLessThan(0); expect(one.mainland(-600, 50)).toBeNull();
+  // two strips along the edge with the lake between them: no land over the water, none that goes on
+  const strips = beyond([...piece('grass', [0, 60, 30, 100], 1), ...piece('grass', [70, 60, 100, 100], 1)], plot, 0, piece('pond', [30, 0, 70, 100], 0));
+  expect(highest(strips.pos, (x, y) => x > 31 && x < 69 && y > 99 && y < 160)).toBe(-99); expect(strips.mainland(50, 600)).toBeNull(); expect(highest(strips.pos, (x, y) => Math.hypot(x, y) > 700)).toBeLessThan(0);
+});
+test('the land outside starts at the top of the ground, never at its underside (#926)', () => {
+  // the underside is cut in other places than the top, as on a sloping plot
+  const flat = (r: number[], z: number, up: boolean) => { const [a, b, c, d] = r as [number, number, number, number], t = [a, b, z, c, b, z, c, d, z, a, b, z, c, d, z, a, d, z]; return up ? t : [0, 6, 3, 9, 15, 12].flatMap((k) => t.slice(k, k + 3)); };
+  const [top] = gather([box('grass', [0, 0, 100, 100, -1, 0], 'ground')]).pieces, pos = [...flat([0, 0, 100, 50], 5, true), ...flat([0, 50, 100, 100], 5, true), ...flat([0, 0, 100, 30], -2, false), ...flat([0, 30, 100, 100], -2, false)];
+  const out = beyond([{ ...top!, pos, nrm: pos.map(() => 0) }], [0, 0, 100, 100], null).pos.filter((_, i) => i % 3 === 2);
+  expect(Math.min(...out)).toBeCloseTo(5, 6); expect(Math.max(...out)).toBeCloseTo(5, 6);
 });
 
 describe('patterns in pictures (#839)', () => {

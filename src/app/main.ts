@@ -109,6 +109,9 @@ import { Lens } from './lens.ts';
 import { editorPlace } from './walk-mode.ts';
 import { RealisticView } from './realistic.ts';
 import { SurroundingsView } from './surroundings-view.ts';
+import { openHomeBuilding } from './home-building.ts';
+import { nextSteps } from './panel-house.ts';
+import { WithinView, withinPlanSvg } from './within-view.ts';
 import { mountDetail } from './detail.ts';
 import { LineUp } from './align-map.ts';
 import { ShowList } from './show-list.ts';
@@ -268,7 +271,11 @@ let show: ShowList | undefined, lens: Lens | undefined;
 const around = new SurroundingsView(ed, vp, { plan: () => { if (vp.site && vp.drafting) showRooms(); }, changed: () => show?.sync(),
   lineUp: () => void lineUp.start(), planUnder: () => lineUp.planUnder() });
 const lineUp = new LineUp({ ed, setSite, setView, toFloor, setTool, tool: () => tool.name, busy: () => drawingNow(), leaveRender: () => render.leave(), redrawPlan: () => { if (vp.site && vp.drafting) showRooms(); } });   // #763
-vp.beforeFrame = (real) => { around.frame(real); lineUp.frame(); };
+const within = new WithinView(ed, vp, { root: vp.root, solid: () => vp.mode !== 'plan',       // the building an apartment is in (#917)
+  changed: (mode) => { vp.fitSun(); if (mode) { vp.requestRender(); if (vp.drafting) showRooms(); } } });
+vp.around = () => within.box();
+vp.beforeFrame = (real) => { around.frame(real); within.frame(); lineUp.frame(); };
+(window as any).studio.within = within;
 (window as any).studio.lineUp = lineUp;
 (window as any).studio.around = around;
 // the Show list (#755): everything that decides what is seen, the same rows in every view
@@ -412,7 +419,7 @@ function drawRooms(): void {
   $('#show-labels').hidden = vp.mode !== 'plan';
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
   const shown = ed.drawnHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
-  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(withoutHidden(shown, vp.hiddenBuildings), { rank: true, contours: contourToggle.checked, relief: reliefToggle.checked, ...around.planExtras(shown) }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor, (i) => vp.otherRoof(i)) : underlay.markup() + planDrawing(floor, false, itemTint(shown)) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown, floor.frame) : '') : '');
+  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(withoutHidden(shown, vp.hiddenBuildings), { rank: true, contours: contourToggle.checked, relief: reliefToggle.checked, ...around.planExtras(shown), within: withinPlanSvg(shown, true) }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor, (i) => vp.otherRoof(i)) : (floor.building ? '' : withinPlanSvg(shown)) + underlay.markup() + planDrawing(floor, false, itemTint(shown)) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown, floor.frame) : '') : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   if (vp.roof) {
@@ -1443,7 +1450,7 @@ function run(id: string, e?: KeyboardEvent): void {
 // Side by side they move the pane used last (#851), as F, Home, + and - do
 const keyPane = (): CameraPane => split.keyed ?? vp;
 const fitKey = () => { if (split.keyed) split.keyed.fit(); else fitView(); };
-const fitHouse = () => { if (split.keyed) split.keyed.fit(true); else vp.frame(vp.modelBox()); };
+const fitHouse = () => { if (split.keyed) split.keyed.fit(true); else vp.frame(vp.site ? undefined : vp.modelBox()); };
 const PAN_KEYS: Record<string, [number, number]> = {
   w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1],
   a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0],
@@ -2126,6 +2133,8 @@ async function newHouse(): Promise<void> {
   newHouseDialog(emptyHouse, async (text, template) => {
     if (!await confirmDiscard() || !loadText(text, unsaved(), 'plan', template)) return false;
     if (template) ed.drafts.update(ed.doc!.toString(), ed.source, ed.base);   // the answers are work: closing the tab keeps them
+    // a flat can stand in the building it is in (#917): offered once, in a line that goes by itself
+    if (template && nextSteps(ed.raw).includes('building')) ed.toast(t('Your home can stand in the apartment house it is in.'), { label: t('Put it in its building…'), run: () => openHomeBuilding(ed) });
     return true;
   });
 }

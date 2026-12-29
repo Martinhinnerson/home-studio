@@ -208,7 +208,7 @@ describe('hidden', () => {
     expect(f.furniture.map((x) => x.uid)).toEqual(['oak', 'fresh']);
   });
   test('the examples build with any one object isolated', async () => {
-    for (const name of ['small-villa', 'hillside-house', 'bungalow']) {
+    for (const name of ['small-villa', 'hillside-house', 'bungalow', 'city-apartment']) {
       const doc = HouseDocument.parse(readFileSync(new URL(`../examples/${name}/house.yaml`, import.meta.url), 'utf8')), raw = doc.raw();
       for (const path of [['floors', 0, 'walls', 0], ['floors', 0, 'rooms', 0], ['floors', 0, 'furniture', 0], ['site', 'features', 0], ['site', 'outdoor', 0]]) {
         if (doc.get(path) === undefined) continue;

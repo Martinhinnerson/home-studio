@@ -128,6 +128,7 @@ export function openCrawls(house: House): Set<string> {
     if (r && r.ground.max < r.floor.min - Math.min(UNDER, h.foundation.crawl ?? CRAWL_DEFAULT) - 0.005) out.add(name);
   };
   look('', house);
+  if (house.site.within && house.site.within.on_floor > 0) out.add('');   // up in an apartment house (#917): the ground runs on under it
   for (const name of Object.keys(house.buildingFoundations ?? {})) { const a = buildingAlone(house, name); look(name, a.house, a.ground); }
   return out;
 }

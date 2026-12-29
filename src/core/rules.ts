@@ -35,6 +35,8 @@ export const RULES = [
   { id: 'door-form', group: 'building', level: 'warning', what: 'sliding, pocket and double doors have the room they need' },
   { id: 'floor-overlap', group: 'building', level: 'error', what: 'two floors are not in the same height' },
   { id: 'part-member', group: 'building', level: 'warning', what: 'every thing a part of the house names is still in the house' },
+  // the building an apartment is in (#917)
+  { id: 'home-in-building', group: 'building', level: 'warning', limit: m(2, 0.1, 5), what: 'a home in a larger building stands out of it no farther than this, and its windows and balcony doors look out of it' },
   { id: 'gaps', group: 'building', level: 'off', what: 'rooms are closed by walls and have a roof or a floor over them (off until the house is drawn)' },
   { id: 'ground', group: 'plot', level: 'warning', what: 'the ground does not come up through a floor, and no floor stands in the air' },
   // 44 in, 1.12 m: the depth of a window well from which the International Residential Code wants a ladder or steps (R310)

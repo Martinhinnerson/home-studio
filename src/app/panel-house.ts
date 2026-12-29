@@ -9,6 +9,7 @@ import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
 import { editRefusal, numberField, textField, type Field, type Refusal } from './controls.ts';
 import { openHouseSettings } from './house-settings-ways.ts';
+import { openHomeBuilding } from './home-building.ts';
 import { levelNote } from './ceiling-follow.ts';
 import { LINKS_READ, linksLine } from './panel-ha-links.ts';
 import { h } from './panel.ts';
@@ -39,7 +40,7 @@ export function languageMessage(to: string): string {
 }
 
 /** What a house still lacks, in the order one would add it: the tool to take up, or the map position. */
-export function nextSteps(raw: any): ('rooms' | 'openings' | 'furniture' | 'place')[] {
+export function nextSteps(raw: any): ('rooms' | 'openings' | 'furniture' | 'building' | 'place')[] {
   const floors: any[] = Array.isArray(raw?.floors) ? raw.floors : [];
   const any = (key: string) => floors.some((f) => Array.isArray(f?.[key]) && f[key].length > 0);
   const openings = floors.some((f) => Array.isArray(f?.walls) && f.walls.some((w: any) => Array.isArray(w?.openings) && w.openings.length));
@@ -49,19 +50,22 @@ export function nextSteps(raw: any): ('rooms' | 'openings' | 'furniture' | 'plac
     if (!openings) out.push('openings');
     if (!any('furniture')) out.push('furniture');
   }
-  if (typeof (raw?.site?.geo?.lat ?? raw?.site?.latitude) !== 'number') out.push('place');
+  // a flat, with somebody else's over or under it (#917): its building, which has a place on the map
+  if (any('rooms') && !raw?.site?.within && floors.some((f) => f?.above === 'closed' || f?.below === 'closed')) out.push('building');
+  else if (typeof (raw?.site?.geo?.lat ?? raw?.site?.latitude) !== 'number') out.push('place');
   return out;
 }
 
-const STEP_NAMES = { rooms: msg('Draw the first room'), openings: msg('Add doors and windows'), furniture: msg('Add furniture'), place: msg('Set where the house is') };
+const STEP_NAMES = { rooms: msg('Draw the first room'), openings: msg('Add doors and windows'), furniture: msg('Add furniture'), building: msg('Put the home in its building…'), place: msg('Set where the house is') };
 
 /** What to do next with a new house; null when nothing is missing. */
-function stepsSection(raw: any): HTMLElement | null {
-  const steps = nextSteps(raw);
+function stepsSection(ed: Editor): HTMLElement | null {
+  const steps = nextSteps(ed.raw);
   if (!steps.length) return null;
   const buttons = steps.map((step) => {
     const b = h('button', { type: 'button', 'data-next-step': step }, t(STEP_NAMES[step])) as HTMLButtonElement;
     b.onclick = () => {
+      if (step === 'building') return openHomeBuilding(ed);
       if (step !== 'place') return document.querySelector<HTMLButtonElement>(`#tools [data-tool=${step}]`)?.click();
       openHouseSettings('place-on-map');
     };
@@ -76,7 +80,7 @@ export function attention(ed: Editor, floor: string | null): HTMLElement {
   const el = h('div', { class: 'house-attention' });
   const draw = (links: HTMLElement) => {
     const gap = floor === null ? null : levelNote(ed, floor);
-    if (links.hidden && !gap) return el.replaceChildren(links, (ed.raw && stepsSection(ed.raw)) ?? '');
+    if (links.hidden && !gap) return el.replaceChildren(links, (ed.raw && stepsSection(ed)) ?? '');
     el.replaceChildren(h('section', { class: 'needs-look', 'data-needs-look': '', 'aria-label': t('Needs a look') }, h('h4', {}, t('Needs a look')), links, gap ?? ''));
   };
   draw(linksLine(ed));
@@ -163,7 +167,12 @@ export function sizesSection(ed: Editor): HTMLElement {
 export function plotSection(ed: Editor): HTMLElement {
   const site = ed.raw?.site && typeof ed.raw.site === 'object' ? ed.raw.site : {}, { refusal, num } = rowsFor(ed);
   const ss = h('div', { 'data-house-more': 'site' });
-  ss.append(num(t('Grade'), 'site-grade', site.grade, 'm', (v) => refusal({ op: 'site.set', grade: v }), '0'));
+  const grade = num(t('Grade'), 'site-grade', site.grade, 'm', (v) => refusal({ op: 'site.set', grade: v }), site.within ? String(ed.house?.site.grade ?? '') : '0');
+  ss.append(grade);
+  if (site.within) {                                      // it follows from the building's floors (#917)
+    grade.querySelector('input')!.disabled = true;
+    ss.append(h('div', { class: 'place-note', 'data-grade-why': '' }, t('The ground’s level follows from the building your home is in: its floors and which one you live on.')));
+  }
   const coord = (label: string, name: string, key: 'plot' | 'center', size: number, i: number, placeholder = '') =>
     num(label, name, Array.isArray(site[key]) ? site[key][i] : undefined, 'm', (v) => {
       const c = listCommand(key, site[key], size, i, v === null ? '' : String(v));
