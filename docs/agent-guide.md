@@ -1052,7 +1052,7 @@ The viewer draws the house in a style without changing it: `viewer.setStyle('whi
 
 ## A real house and plot: the skills (#927)
 
-Four skills hold the order of work, the checks and the known traps for modelling a real house from map data, flight
+Five skills hold the order of work, the checks and the known traps for modelling a real house from map data, flight
 images, photos and height data. They live in `.agents/skills/<name>/SKILL.md`; `.claude/skills` is a link to the same
 folder, so there is one copy. Each has its longer matter in `references/`, read only when needed.
 
@@ -1061,6 +1061,7 @@ folder, so there is one copy. Each has its longer matter in `references/`, read 
 | `house-project-start` | a new project from an address: what data there is, what to ask the owner, placing, outlines, heights, the first check |
 | `house-from-photos` | the house's outside from pictures: a written reading per side, then a picture from each photo's camera place beside the photo (`scripts/compare-page.ts` makes the page) |
 | `plot-surroundings` | water and land, neighbours as blocks, hedges, trees, decks and ground cover, before any final picture |
+| `furnish-and-style-rooms` | new styles, layouts and colours that look like real homes: what goes in each room, the small things, common faults |
 | `house-proposals-and-renders` | ideas as alternatives and planned parts, before and after, pictures, a film, a page to send |
 
 The two sections below remain the reference for a house drawn from a floor plan and for single photo matches.
